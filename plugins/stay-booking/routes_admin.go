@@ -22,6 +22,10 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 	switch {
 	case get && r.Pattern == "/admin/me":
 		return serveMe(r.User), true
+	case get && r.Pattern == "/admin/channels":
+		return serveChannelsGet(r.User), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/channels":
+		return serveChannelsPost(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }
