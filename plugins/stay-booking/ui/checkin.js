@@ -13,6 +13,9 @@ const STATUS_LABELS = { none: "None", partial: "Started", done: "Done" };
 // statusLabel is the text of a check-in status.
 function statusLabel(s) { return STATUS_LABELS[s] || STATUS_LABELS.none; }
 
+// registerNotice is the message under a register shown for date.
+const registerNotice = (date) => `Register for ${date} ready. Copy it (Ctrl+C) and paste it into a spreadsheet or a file named .csv.`;
+
 // cardPath is the plugin route of a card; its print view adds printQuery.
 function cardPath(id) { return `/admin/checkin/${encodeURIComponent(id)}`; }
 const printQuery = { format: "print" };
@@ -163,7 +166,7 @@ if (typeof document !== "undefined" && document.querySelector("#ck-load")) {
     box.value = res.body || "";
     box.hidden = false;
     box.select();
-    say("Register ready. Copy it (Ctrl+C) and paste it into a spreadsheet or a file named .csv.");
+    say(registerNotice(state.date));
   };
 
   const rowFor = (a) => {
@@ -190,7 +193,10 @@ if (typeof document !== "undefined" && document.querySelector("#ck-load")) {
     q("#ck-settings").textContent = `Registration: ${s.preset || "off"}, link sent ${s.days_before} days before arrival, ID details kept ${s.retention_days} days. Change these on the Settings tab.`;
     const owner = data.role === "owner" && s.preset && s.preset !== "off";
     q("#ck-export").hidden = !owner;
-    if (!owner) q("#ck-csv").hidden = true;
+    // The register box and the print view belong to the day they were made for.
+    q("#ck-csv").value = "";
+    q("#ck-csv").hidden = true;
+    closePrint();
   };
 
   // open is called by ui/app.js when the Check-in tab or a booking's card button is used.
@@ -206,7 +212,7 @@ if (typeof document !== "undefined" && document.querySelector("#ck-load")) {
   q("#ck-close").addEventListener("click", () => { q("#ck-card").hidden = true; state.id = ""; });
 }
 
-return { statusLabel, cardPath, printQuery, exportPath, exportQuery, printParts, guestLines, cardModel, open: (id) => open(id) };
+return { statusLabel, cardPath, printQuery, exportPath, exportQuery, printParts, guestLines, cardModel, registerNotice, open: (id) => open(id) };
 })();
 
 if (typeof module !== "undefined") module.exports = CheckinTab;

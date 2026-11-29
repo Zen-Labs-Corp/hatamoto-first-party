@@ -3,7 +3,10 @@
 // everything under ui/ is served.
 "use strict";
 const assert = require("node:assert/strict");
-const { statusLabel, cardPath, printQuery, exportPath, exportQuery, printParts, guestLines, cardModel } = require("../ui/checkin.js");
+const fs = require("node:fs");
+const path = require("node:path");
+const ui = (f) => fs.readFileSync(path.join(__dirname, "..", "ui", f), "utf8");
+const { statusLabel, cardPath, printQuery, exportPath, exportQuery, printParts, guestLines, cardModel, registerNotice } = require("../ui/checkin.js");
 
 assert.equal(statusLabel("done"), "Done");
 assert.equal(statusLabel("partial"), "Started");
@@ -54,11 +57,13 @@ assert.equal(m.qr, "data:image/png;base64,AAAA");
 assert.equal(cardModel({ code: "X", qr: "https://evil.example/x.png", guests: [] }).qr, "");
 assert.equal(cardModel({ code: "X", guests: [] }).canReveal, false);
 assert.equal(cardModel({ code: "X", id_deleted_at: "2027-07-16", guests: [] }).retention, "ID details deleted on 2027-07-16");
+// The register notice names its day, and a day change clears the box and the print view.
+assert.match(registerNotice("2027-06-12"), /^Register for 2027-06-12 ready\./);
+const load = ui("checkin.js").split("const loadArrivals")[1].split("open = ")[0];
+assert.ok(/#ck-csv"\)\.value = ""/.test(load) && /#ck-csv"\)\.hidden = true/.test(load) && /closePrint\(\)/.test(load));
+
 // The admin frame is sandboxed without allow-modals: window.print() is a silent
 // no-op there, so the page must not call it or promise a dialog.
-const fs = require("node:fs");
-const path = require("node:path");
-const ui = (f) => fs.readFileSync(path.join(__dirname, "..", "ui", f), "utf8");
 assert.ok(!/window\.print\s*\(/.test(ui("checkin.js")));
 assert.ok(/Printable card/.test(ui("index.html")));
 assert.ok(!/dialog/i.test(ui("index.html")));
