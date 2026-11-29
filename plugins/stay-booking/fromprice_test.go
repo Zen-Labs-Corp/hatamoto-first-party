@@ -92,7 +92,7 @@ func TestFromPriceWithoutKeys(t *testing.T) {
 
 func roomPathHost(h *fakeHost, cell string) {
 	h.entities = func(fn string, a map[string]any) (string, error) {
-		if fn == sdk.FnEntitiesGet && (a["path"] == "/rooms/garden-double" || a["path"] == "/xx/rooms/garden-double") {
+		if fn == sdk.FnEntitiesGet && (a["path"] == "/rooms/garden-double") {
 			return cell, nil
 		}
 		return "", &sdk.HostError{Code: sdk.ErrNotFound, Message: "no"}
@@ -111,7 +111,9 @@ func TestFromPricePath(t *testing.T) {
 	if len(h.entityCalls) != 1 {
 		t.Errorf("entity calls = %d", len(h.entityCalls))
 	}
-	if got := fromPrice(t, `["/xx/rooms/garden-double"]`); got != "from EUR 139" {
+	// A localized path is the translated entry, which has its own id and
+	// no prices here, so it renders nothing.
+	if got := fromPrice(t, `["/xx/rooms/garden-double"]`); got != "" {
 		t.Errorf("locale prefix: %q", got)
 	}
 }
