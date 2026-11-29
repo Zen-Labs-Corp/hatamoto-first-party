@@ -98,6 +98,32 @@ func TestCheckinExportOwnerGetsOpenedValues(t *testing.T) {
 	}
 }
 
+// An export leaves one log line with the preset, the date and the booking
+// count, and nothing a guest typed.
+func TestCheckinExportLogsOneLineWithoutValues(t *testing.T) {
+	h := exportHost(t, `{"checkin_preset":"es"}`, func() []regRow {
+		return []regRow{esRow(1), esRow(2), esRow(3, func(r *regRow) { r.BookingID = 43 })}
+	})
+	res, err := serve(csvReq("owner", map[string][]string{"preset": {"es"}, "date": {"2027-06-12"}}))
+	if err != nil || res.Status != 200 {
+		t.Fatalf("%d %v", res.Status, err)
+	}
+	if len(h.logs) != 1 || h.logs[0] != "checkin export preset=es date=2027-06-12 bookings=2" {
+		t.Errorf("logs %q", h.logs)
+	}
+	for _, l := range h.logs {
+		for _, v := range []string{secretDoc, secretAddr, "Marta", "Lindqvist", "marta@example.com", "600 000 000", "Cadiz"} {
+			if strings.Contains(l, v) {
+				t.Errorf("log %q holds %q", l, v)
+			}
+		}
+	}
+	h.logs = nil
+	if res, _ := serve(csvReq("editor", nil)); res.Status != 403 || len(h.logs) != 0 {
+		t.Errorf("a refused export logged %q", h.logs)
+	}
+}
+
 func TestCheckinExportOwnerOnly(t *testing.T) {
 	h := exportHost(t, `{"checkin_preset":"es"}`, func() []regRow { return []regRow{esRow(1)} })
 	for _, role := range []string{"editor", "viewer", ""} {

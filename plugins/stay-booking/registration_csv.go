@@ -115,6 +115,7 @@ func serveCheckinCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 	_ = w.Write(append([]string{"code", "room", "check_in", "check_out"}, pr.CSV...))
 	var after int64
 	total := 0
+	bookings := map[int64]bool{}
 	for {
 		rows, err := regBatch(date, after)
 		if err != nil {
@@ -124,6 +125,7 @@ func serveCheckinCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 			if total++; total > maxCSVRows {
 				return csvTooLarge()
 			}
+			bookings[row.BookingID] = true
 			cells := row.cells(pr)
 			rec := []string{csvCell(cells["code"]), csvCell(cells["room"]), cells["check_in"], cells["check_out"]}
 			for _, k := range pr.CSV {
@@ -146,6 +148,7 @@ func serveCheckinCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if w.Error() != nil {
 		return unavailable()
 	}
+	checkinExportLog(code, date, len(bookings))
 	return sdk.HTTPResponse{Status: http.StatusOK, Body: buf.String(), Headers: map[string]string{
 		"Content-Type":        "text/csv; charset=utf-8",
 		"Content-Disposition": `attachment; filename="registration-` + code + `-` + date + `.csv"`,

@@ -90,3 +90,10 @@ func checkinLog(bookingID int64, step string) {
 	}
 	_ = callHost(sdk.FnLog, map[string]any{"level": "info", "message": "checkin " + step + " booking=" + strconv.FormatInt(bookingID, 10)}, nil)
 }
+
+// checkinExportLog writes one line per owner export: the preset code, the
+// date and how many bookings the file covers. Both words are validated before
+// they get here, and no guest value or booking id is ever passed in.
+func checkinExportLog(preset, date string, bookings int) {
+	_ = callHost(sdk.FnLog, map[string]any{"level": "info", "message": "checkin export preset=" + preset + " date=" + date + " bookings=" + strconv.Itoa(bookings)}, nil)
+}
