@@ -13,6 +13,7 @@
 # Usage: scripts/check-kit.sh kits/<name>
 # Env: HATAMOTO_BIN        hatamoto binary (default: scripts/hatamoto-bin.sh builds the pinned core)
 #      BUILTIN_SECTIONS    block types that need no plugin (default "content")
+#                          (block types of the kit's themes: scripts/kit-theme-sections.txt)
 #      CARE_PERMISSIONS    permissions the review screen leaves to the owner's own tick
 #                          (default below; ui.allow:* is always one)
 set -euo pipefail
@@ -51,6 +52,12 @@ done < <(jq -r '.plugins[]?.name' "$k")
 sections_of() { for f in "plugins/$1"/sections/*.html; do [ -f "$f" ] && basename "$f" .html; done; }
 # a JSON array of every section type of the kit's repo plugins
 all_sections=$(for p in "${plugs[@]}"; do sections_of "$p"; done | jq -R . | jq -cs .)
+# a JSON array of the section types of the kit's themes (scripts/kit-theme-sections.txt)
+theme_sections=$(jq -r '.themes[]?.name' "$k" | while read -r t; do
+  if [ -f scripts/kit-theme-sections.txt ]; then
+    awk -v t="$t" '!/^#/ && $1 == t && NF == 2 {print $2}' scripts/kit-theme-sections.txt
+  fi
+done | jq -R . | jq -cs .)
 
 # 1. files: only what core allows in a kit directory
 extra=$(git ls-files --cached --others --exclude-standard -- "$dir" | sed "s#^$dir/##" \
@@ -85,13 +92,13 @@ for p in "${plugs[@]}"; do
 done
 report "schema parity" "$probs" "${plugs[*]:-no plugin}: kit schema equals the plugin schema file"
 
-# 4. sections: every block type is a built-in or a section of a kit plugin
-probs=$(jq -r --argjson known "$all_sections" --arg builtin "$builtin" '
+# 4. sections: every block type is a built-in or a section of a kit plugin or theme
+probs=$(jq -r --argjson known "$all_sections" --argjson theme "$theme_sections" --arg builtin "$builtin" '
   ($builtin | split(" ")) as $b
   | .pages[]? | .slug as $s | .blocks[]?.type
-  | select(. as $t | ($b + $known) | index($t) | not)
-  | "page \($s): block type \(.) is no section of a kit plugin or built-in"' "$k")
-report sections "$probs" "every block type is a plugin section or built-in"
+  | select(. as $t | ($b + $known + $theme) | index($t) | not)
+  | "page \($s): block type \(.) is no section of a kit plugin or theme, or built-in"' "$k")
+report sections "$probs" "every block type is a plugin or theme section, or built-in"
 
 # 5. page parity: one kit page per plugin page path, and no stray plugin page
 probs=""
