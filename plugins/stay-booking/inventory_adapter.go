@@ -275,14 +275,15 @@ func extendRoomHold(holdID int64, minutes int) (bool, error) {
 }
 
 // minNightlySQL is the lowest nightly price of a room type at occupancy
-// min(2, max_adults), over active plans and seasons that have not ended.
+// min(2, max_adults), over active plans, base prices and seasons that have not
+// ended and start within the next 365 days.
 const minNightlySQL = `SELECT jsonb_build_object('cents', min(x.cents))
 FROM stay_prices x
 JOIN stay_rate_plans p ON p.id = x.rate_plan_id AND p.active
 JOIN stay_room_types r ON r.id = x.room_type_id AND r.active
 LEFT JOIN stay_seasons s ON s.id = x.season_id
 WHERE x.room_type_id = $1 AND x.adults = LEAST(2, r.max_adults)
-  AND (x.season_id IS NULL OR s.last_night >= current_date)`
+  AND (x.season_id IS NULL OR (s.last_night >= current_date AND s.first_night <= current_date + 365))`
 
 // minNightly is the "from" price per night, tax included. No price: ok false.
 func minNightly(roomTypeID string, s settings) (cents int64, ok bool, err error) {

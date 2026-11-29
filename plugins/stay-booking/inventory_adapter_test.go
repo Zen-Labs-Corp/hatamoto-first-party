@@ -268,3 +268,13 @@ func TestAdapterStatementsPassGuard(t *testing.T) {
 		assertGuardWords(t, s)
 	}
 }
+
+// The from-price counts base prices and seasons of the coming 365 days only;
+// the fake host runs no SQL, so the clause is pinned as text.
+func TestMinNightlyBoundsSeasons(t *testing.T) {
+	for _, want := range []string{"x.season_id IS NULL OR (", "s.last_night >= current_date", "s.first_night <= current_date + 365"} {
+		if !strings.Contains(minNightlySQL, want) {
+			t.Errorf("minNightlySQL lacks %q", want)
+		}
+	}
+}
