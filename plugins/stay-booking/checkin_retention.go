@@ -69,3 +69,13 @@ func idDeletesOn(checkOut string, days int) string {
 	}
 	return d.AddDate(0, 0, days+1).Format(dateLayout)
 }
+
+// retentionDay is the day retention counts from: the check-out, or for a
+// cancelled booking the earlier of check-out and the cancellation day, as in
+// pastRetention.
+func retentionDay(status, checkOut, cancelledOn string) string {
+	if status == "cancelled" && len(cancelledOn) >= len(dateLayout) && cancelledOn[:len(dateLayout)] < checkOut {
+		return cancelledOn[:len(dateLayout)]
+	}
+	return checkOut
+}

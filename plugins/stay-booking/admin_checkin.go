@@ -71,14 +71,15 @@ LEFT JOIN stay_checkin c ON c.booking_id = b.id`, &arrivals, date)
 // guests with their sealed blobs (read here, opened per row).
 type cardDoc struct {
 	B struct {
-		ID         int64  `json:"id"`
-		Code       string `json:"code"`
-		Status     string `json:"status"`
-		Secret     string `json:"secret"`
-		CheckIn    string `json:"check_in"`
-		CheckOut   string `json:"check_out"`
-		GuestName  string `json:"guest_name"`
-		SiteOrigin string `json:"site_origin"`
+		ID          int64  `json:"id"`
+		Code        string `json:"code"`
+		Status      string `json:"status"`
+		Secret      string `json:"secret"`
+		CheckIn     string `json:"check_in"`
+		CheckOut    string `json:"check_out"`
+		GuestName   string `json:"guest_name"`
+		SiteOrigin  string `json:"site_origin"`
+		CancelledOn string `json:"cancelled_on"`
 	} `json:"b"`
 	Room string `json:"room"`
 	Unit string `json:"unit"`
@@ -96,7 +97,8 @@ func loadCard(id int64) (*cardDoc, error) {
 	var d *cardDoc
 	err := dbJSON(`SELECT COALESCE((SELECT jsonb_build_object(
     'b', jsonb_build_object('id', b.id, 'code', b.code, 'status', b.status, 'secret', b.secret, 'check_in', b.check_in,
-      'check_out', b.check_out, 'guest_name', b.guest_name, 'site_origin', b.site_origin),
+      'check_out', b.check_out, 'guest_name', b.guest_name, 'site_origin', b.site_origin,
+      'cancelled_on', b.cancelled_at::date),
     'room', rt.name, 'unit', u.label, 'c', (SELECT to_jsonb(c) FROM stay_checkin c WHERE c.booking_id = b.id),
     'g', COALESCE((SELECT jsonb_agg(jsonb_build_object('no', g.guest_no, 'first_name', g.first_name, 'surname', g.surname,
         'nationality', g.nationality, 'birth_date', g.birth_date, 'masked', g.fields_masked, 'complete', g.complete,
@@ -184,7 +186,7 @@ type cardView struct {
 
 func buildCard(d *cardDoc, s checkinSettings) cardView {
 	v := cardView{OK: true, Code: d.B.Code, Hotel: s.Flow.Base.HotelName, Stay: dateRange(d.B.CheckIn, d.B.CheckOut),
-		Room: d.Room, Unit: d.Unit, Status: ckNone, DeletesOn: idDeletesOn(d.B.CheckOut, s.RetentionDays)}
+		Room: d.Room, Unit: d.Unit, Status: ckNone, DeletesOn: idDeletesOn(retentionDay(d.B.Status, d.B.CheckOut, d.B.CancelledOn), s.RetentionDays)}
 	if a, err1 := time.Parse(dateLayout, d.B.CheckIn); err1 == nil {
 		if z, err2 := time.Parse(dateLayout, d.B.CheckOut); err2 == nil {
 			v.Nights = int(z.Sub(a).Hours() / 24)

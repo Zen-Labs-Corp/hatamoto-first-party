@@ -257,3 +257,41 @@ func TestCheckinCardQueriesPassGuard(t *testing.T) {
 		assertGuardWords(t, c.sql)
 	}
 }
+
+// A cancelled booking's data goes at the earlier of check-out and the
+// cancellation day, like the retention statements; the card says so.
+func TestCheckinCardDeletesOnForCancelledBooking(t *testing.T) {
+	h := cardHost(t, nil)
+	inner := h.db
+	h.db = func(c call) (string, error) {
+		out, err := inner(c)
+		if strings.Contains(c.sql, "'sealed', g.fields_sealed") {
+			if !strings.Contains(c.sql, "cancelled_at::date") {
+				t.Error("the card does not select the cancellation day")
+			}
+			out = strings.Replace(out, `"status":"confirmed"`, `"status":"cancelled","cancelled_on":"2027-05-01"`, 1)
+		}
+		return out, err
+	}
+	res, err := serve(adminReq("GET", routeAdminCheckinCard, "owner", "42", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := decodeCard(t, res); v.DeletesOn != "2027-06-01" {
+		t.Errorf("deletes on %q: want 2027-05-01 plus 30 days plus 1", v.DeletesOn)
+	}
+}
+
+func TestRetentionDay(t *testing.T) {
+	for _, c := range []struct{ status, out, cancelled, want string }{
+		{"confirmed", "2027-06-15", "", "2027-06-15"},
+		{"confirmed", "2027-06-15", "2027-05-01", "2027-06-15"},
+		{"cancelled", "2027-06-15", "2027-05-01", "2027-05-01"},
+		{"cancelled", "2027-06-15", "2027-07-01", "2027-06-15"},
+		{"cancelled", "2027-06-15", "", "2027-06-15"},
+	} {
+		if got := retentionDay(c.status, c.out, c.cancelled); got != c.want {
+			t.Errorf("%+v: %q", c, got)
+		}
+	}
+}
