@@ -2,7 +2,6 @@ package main
 
 import (
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 
@@ -25,16 +24,10 @@ func serveICS(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if facts, err := roomFacts([]string{b.RoomTypeID}); err == nil {
 		room = facts[b.RoomTypeID].Name
 	}
-	manage := ""
-	if origin := originOf(b.SiteOrigin); origin != "" {
-		if key, err := hmacSecret(); err == nil {
-			manage = origin + pathManage + "?" + url.Values{qToken: {signCode(key, kindBooking, b.Secret)}}.Encode()
-		}
-	}
 	code := icsNameRe.ReplaceAllString(strings.ToUpper(b.Code), "")
 	return sdk.HTTPResponse{Status: http.StatusOK, Headers: map[string]string{
 		"Content-Type":        "text/calendar; charset=utf-8",
 		"Content-Disposition": `attachment; filename="stay-` + code + `.ics"`,
 		"Cache-Control":       "private, no-store",
-	}, Body: writeStayICS(*b, s, room, manage, now())}
+	}, Body: writeStayICS(*b, s, room, now())}
 }

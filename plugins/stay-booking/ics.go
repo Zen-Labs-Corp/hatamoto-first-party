@@ -57,11 +57,12 @@ func icsDay(day string) string {
 }
 
 // writeStayICS renders one booking as a calendar with one all-day event, CRLF
-// line ends. room is the room's name and manage the guest's manage link ("" for
-// none). The end date is the check-out day, which iCalendar already treats as
+// line ends. room is the room's name. The file carries no link to the booking: a
+// calendar file is shared and synced, and a manage link would let its readers
+// cancel. The end date is the check-out day, which iCalendar already treats as
 // exclusive. A cancelled booking is the same event with STATUS:CANCELLED, so a
 // calendar that fetched it before drops it.
-func writeStayICS(b bookingView, hotel flowSettings, room, manage string, stamp time.Time) string {
+func writeStayICS(b bookingView, hotel flowSettings, room string, stamp time.Time) string {
 	var out strings.Builder
 	line := func(s string) {
 		out.WriteString(fold(s))
@@ -85,9 +86,6 @@ func writeStayICS(b bookingView, hotel flowSettings, room, manage string, stamp 
 	}
 	desc := []string{"Booking " + b.Code,
 		"Check-in from " + hotel.Base.CheckinFrom + ", check-out by " + hotel.Base.CheckoutBy}
-	if manage != "" {
-		desc = append(desc, "Manage your booking: "+manage)
-	}
 	status := "CONFIRMED"
 	if b.Status == "cancelled" {
 		status = "CANCELLED"

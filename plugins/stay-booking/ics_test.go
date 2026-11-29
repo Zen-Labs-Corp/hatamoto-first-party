@@ -56,7 +56,7 @@ func icsHotel() flowSettings {
 
 func TestICSGolden(t *testing.T) {
 	stamp := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
-	got := writeStayICS(icsBooking(), icsHotel(), "Double", "https://hotel.example/my-booking?t=abc", stamp)
+	got := writeStayICS(icsBooking(), icsHotel(), "Double", stamp)
 	want := strings.Join([]string{
 		"BEGIN:VCALENDAR",
 		"VERSION:2.0",
@@ -70,7 +70,7 @@ func TestICSGolden(t *testing.T) {
 		"DTEND;VALUE=DATE:20270622",
 		"SUMMARY:Casa Albero - Double",
 		`LOCATION:Casa Albero\, Via Roma 1\; Lucca`,
-		`DESCRIPTION:Booking AB-2345\nCheck-in from 15:00\, check-out by 11:00\nManage your booking: https://hotel.example/my-booking?t=abc`,
+		`DESCRIPTION:Booking AB-2345\nCheck-in from 15:00\, check-out by 11:00`,
 		"STATUS:CONFIRMED",
 		"END:VEVENT",
 		"END:VCALENDAR",
@@ -90,15 +90,12 @@ func TestICSGolden(t *testing.T) {
 }
 
 func TestICSCancelledStatus(t *testing.T) {
-	got := writeStayICS(icsBooking("status", "cancelled"), icsHotel(), "Double", "", time.Now())
+	got := writeStayICS(icsBooking("status", "cancelled"), icsHotel(), "Double", time.Now())
 	if !strings.Contains(got, "STATUS:CANCELLED\r\n") || strings.Contains(got, "STATUS:CONFIRMED") {
 		t.Errorf("status: %q", got)
 	}
 	if !strings.Contains(got, "UID:AB-2345-4@stay-booking.hatamoto\r\n") {
 		t.Error("the UID must stay the same so a calendar drops the event")
-	}
-	if strings.Contains(got, "Manage your booking") {
-		t.Error("an empty manage link was printed")
 	}
 }
 
@@ -141,9 +138,15 @@ func TestICSRoute(t *testing.T) {
 			}
 		}
 		body := unfold(res.Body)
-		if !strings.HasPrefix(body, "BEGIN:VCALENDAR\r\n") || !strings.Contains(body, "SUMMARY:Double\r\n") ||
-			!strings.Contains(body, "Manage your booking: https://hotel.example/my-booking?t=") {
+		if !strings.HasPrefix(body, "BEGIN:VCALENDAR\r\n") || !strings.Contains(body, "SUMMARY:Double\r\n") {
 			t.Errorf("body = %q", res.Body)
+		}
+		// The file is shared and synced: it must not carry a booking token or
+		// any link to the manage page.
+		for _, leak := range []string{icsToken(kindBooking), detailSecret, "my-booking", "?t="} {
+			if strings.Contains(body, leak) {
+				t.Errorf("the calendar file carries %q", leak)
+			}
 		}
 	}
 }
