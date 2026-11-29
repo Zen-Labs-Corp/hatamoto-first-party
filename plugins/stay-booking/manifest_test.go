@@ -12,12 +12,13 @@ import (
 )
 
 type manifestFile struct {
-	Name        string   `json:"name"`
-	Version     string   `json:"version"`
-	SDK         string   `json:"sdk"`
-	Description string   `json:"description"`
-	Permissions []string `json:"permissions"`
-	Routes      []struct {
+	Name         string   `json:"name"`
+	Version      string   `json:"version"`
+	SDK          string   `json:"sdk"`
+	Description  string   `json:"description"`
+	Permissions  []string `json:"permissions"`
+	AllowedHosts []string `json:"allowed_hosts"`
+	Routes       []struct {
 		Method string   `json:"method"`
 		Path   string   `json:"path"`
 		Public bool     `json:"public"`
@@ -70,9 +71,12 @@ func TestManifest(t *testing.T) {
 	if m.SDK != "^0.29" || got == nil || !strings.HasPrefix(string(got[1]), "0.29.") {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
-	want := []string{"db", "entities.read", "log", "settings"}
+	want := []string{"db", "entities.read", "http.fetch", "log", "settings"}
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
 		t.Errorf("permissions = %v, want %v", perms, want)
+	}
+	if !slices.Equal(m.AllowedHosts, []string{"api.stripe.com"}) {
+		t.Errorf("allowed_hosts = %v, want only api.stripe.com", m.AllowedHosts)
 	}
 	if slices.Contains(m.Permissions, "site.scripts") {
 		t.Error("site.scripts must not be requested")

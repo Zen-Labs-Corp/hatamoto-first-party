@@ -7,8 +7,10 @@
     "entities.read",
     "db",
     "settings",
+    "http.fetch",
     "log"
   ],
+  "allowed_hosts": ["api.stripe.com"],
   "ui": { "title": "Stay booking", "roles": ["owner", "editor"] },
   "routes": [
     { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] },
