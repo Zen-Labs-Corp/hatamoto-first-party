@@ -35,7 +35,10 @@ func completeStripe(b *bookingView, sessionID, paymentIntent string, amount int6
 	case outConfirmed:
 		return out, finishConfirmed(b, sessionID, paymentIntent)
 	case outDuplicate:
-		return out, markPaymentPaid(b.ID, sessionID, paymentIntent)
+		if err := markPaymentPaid(b.ID, sessionID, paymentIntent); err != nil {
+			return out, err
+		}
+		return out, ensureConfirmMail(b.ID)
 	case outMismatch:
 		_ = enqueueMail(mailOwnerAlert, b.ID, "")
 		return out, nil
@@ -56,6 +59,21 @@ func finishConfirmed(b *bookingView, sessionID, paymentIntent string) error {
 	}
 	_ = enqueueMail(mailOwnerNew, b.ID, "")
 	return nil
+}
+
+// ensureConfirmMail repairs a crash between the confirmation and the queuing of
+// its mail: a repeated delivery finds the booking confirmed (duplicate) with no
+// confirmation sent and none queued, and queues it. A mail that is queued or
+// already sent (mailed_at) is not queued again.
+func ensureConfirmMail(id int64) error {
+	b, err := bookingByID(id)
+	if err != nil {
+		return err
+	}
+	if b == nil || !isConfirmed(b.Status) || b.MailedAt != "" || b.GuestEmail == "" {
+		return nil
+	}
+	return enqueueMail(mailConfirm, id, "")
 }
 
 // lateAfterExpiry handles a payment for a booking that is not confirmed and
@@ -118,7 +136,10 @@ func retakeAndConfirm(b *bookingView, h holdOut, sessionID, paymentIntent string
 		return outConfirmedLate, finishConfirmed(b, sessionID, paymentIntent)
 	case outDuplicate:
 		_ = releaseRoomHold(h.HoldID)
-		return out, markPaymentPaid(b.ID, sessionID, paymentIntent)
+		if err := markPaymentPaid(b.ID, sessionID, paymentIntent); err != nil {
+			return out, err
+		}
+		return out, ensureConfirmMail(b.ID)
 	case outMismatch:
 		_ = enqueueMail(mailOwnerAlert, b.ID, "")
 	}

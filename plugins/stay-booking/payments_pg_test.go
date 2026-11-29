@@ -299,3 +299,47 @@ func TestPGMailDrain(t *testing.T) {
 		t.Errorf("mail = %+v", s.mails[0])
 	}
 }
+
+// The crash between the confirmation and the queuing of its mail, on real
+// Postgres: the repeated delivery queues the guest's mail once, however often
+// it comes, and not at all once it was sent.
+func TestPGConfirmationMailAfterCrash(t *testing.T) {
+	s := openShop(t)
+	rt, plan := pgFixture(t, s.pgEnvT, 1)
+	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
+	if err := recordPayment(id, "cs_test_crash1", "https://checkout.stripe.com/c/pay/cs_test_crash1", 20000, "EUR"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := saveGuest(id, guestIn{Name: "Ana Lopez", Email: "ana@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	// The first delivery confirmed the booking and died before queuing any mail.
+	if out, err := confirmBooking(id, 20000, "EUR"); err != nil || out != outConfirmed {
+		t.Fatalf("confirm = %q %v", out, err)
+	}
+	for i := 0; i < 3; i++ {
+		out, err := completeStripe(s.view(t, id), "cs_test_crash1", "pi_test_crash1", 20000, "eur")
+		if err != nil || out != outDuplicate {
+			t.Fatalf("delivery %d = %q %v", i+1, out, err)
+		}
+		if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_mail_queue WHERE kind = 'confirm' AND ref_id = $1`, id); n != 1 {
+			t.Fatalf("delivery %d: %d confirmation mails queued, want 1", i+1, n)
+		}
+	}
+	if err := drainMail(func() bool { return false }, 10); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.mails) != 1 || s.mails[0].To != "ana@example.com" || !strings.Contains(s.mails[0].Subject, "Booking confirmed") {
+		t.Fatalf("mails sent = %+v", s.mails)
+	}
+	// Sent: another delivery queues nothing.
+	if _, err := completeStripe(s.view(t, id), "cs_test_crash1", "pi_test_crash1", 20000, "eur"); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_mail_queue WHERE kind = 'confirm'`); n != 0 {
+		t.Errorf("%d confirmation mails queued after it was sent", n)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_bookings WHERE id = $1 AND mailed_at IS NOT NULL`, id); n != 1 {
+		t.Error("mailed_at not set")
+	}
+}

@@ -383,3 +383,31 @@ func TestManifestHasWebhookRoute(t *testing.T) {
 		t.Error("manifest lacks the public POST /stripe/webhook")
 	}
 }
+
+// A crash between the confirmation and the queuing of its mail must not lose
+// the guest's mail: the repeated delivery sees "duplicate" and queues it.
+func TestDuplicateQueuesLostConfirmationMail(t *testing.T) {
+	h := hookHost(t, `"status":"held"`, `"status":"confirmed"`, `"hold_id":7`, `"hold_id":7,"guest_email":"ana@example.com"`)
+	h.outcome = `{"outcome":"duplicate"}`
+	if status, _ := postHook(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid"))); status != 200 {
+		t.Fatalf("status %d", status)
+	}
+	if k := h.mailKinds(); len(k) != 1 || k[0] != mailConfirm {
+		t.Errorf("mails = %v, want the confirmation", k)
+	}
+}
+
+func TestDuplicateQueuesNothingWhenMailed(t *testing.T) {
+	for name, mods := range map[string][]string{
+		"already sent":  {`"status":"held"`, `"status":"confirmed","mailed_at":"2027-01-01T11:00:00Z","guest_email":"ana@example.com"`},
+		"not confirmed": {`"status":"held"`, `"status":"attention","guest_email":"ana@example.com"`},
+		"no address":    {`"status":"held"`, `"status":"confirmed"`},
+	} {
+		h := hookHost(t, mods...)
+		h.outcome = `{"outcome":"duplicate"}`
+		postHook(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid")))
+		if k := h.mailKinds(); len(k) != 0 {
+			t.Errorf("%s: mails = %v", name, k)
+		}
+	}
+}

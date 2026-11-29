@@ -161,6 +161,8 @@ func payAtHotel(p posted) sdk.HTTPResponse {
 			return formError(http.StatusServiceUnavailable)
 		}
 		_ = enqueueMail(mailOwnerNew, b.ID, "")
+	} else if err := ensureConfirmMail(b.ID); err != nil { // a repeated post after a crash
+		return formError(http.StatusServiceUnavailable)
 	}
 	return see303(pathConfirmed, p.back())
 }
