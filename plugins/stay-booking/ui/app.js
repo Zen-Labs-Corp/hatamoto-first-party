@@ -642,7 +642,7 @@ function openBlock(pre) {
 // ---- Check-in
 
 // openCheckin is the desk in ui/checkin.js (CheckinTab).
-function openCheckin() { CheckinTab.open(); }
+function openCheckin() { return CheckinTab.open(); }
 
 // ---- Owner tables
 

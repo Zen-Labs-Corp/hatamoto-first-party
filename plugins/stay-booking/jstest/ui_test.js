@@ -178,6 +178,7 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   await one.api.openDetail(9);
   assert.ok(textOf(one.els["#panel-detail"]).includes("1 adult 1 child,"));
   assert.ok(textOf(one.els["#panel-detail"]).includes("Done"));
+  assert.ok(!textOf(one.els["#panel-detail"]).includes("Not started"), "a finished check-in is not shown as not started");
   assert.ok(one.els["#tab-bookings"].classes.has("active"), "detail highlights Bookings");
   // Cancel is two clicks and sends refund:false
   const cancel = find(det, (n) => n.tag === "button" && n.textContent === "Cancel booking")[0];

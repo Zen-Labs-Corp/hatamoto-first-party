@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -102,6 +103,36 @@ func TestBookingDetail(t *testing.T) {
 	}
 	if res, _ := serve(sdk.HTTPRequest{Method: "GET", Pattern: "/admin/bookings/{id}", PathValues: map[string]string{"id": "x"}, User: asEditor}); res.Status != http.StatusNotFound {
 		t.Errorf("bad id: %d", res.Status)
+	}
+}
+
+func TestBookingDetailCheckin(t *testing.T) {
+	h := newFakeHost(t)
+	var fail bool
+	status := `[{"id":7,"status":"done"}]`
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "FROM stay_checkin WHERE booking_id") {
+			if fail {
+				return "", errors.New("db down")
+			}
+			return status, nil
+		}
+		return detailCell, nil
+	}
+	get := func() (int, string) {
+		res, _ := serve(sdk.HTTPRequest{Method: "GET", Pattern: "/admin/bookings/{id}", PathValues: map[string]string{"id": "7"}, User: asEditor})
+		return res.Status, res.Body
+	}
+	if st, body := get(); st != http.StatusOK || !strings.Contains(body, `"checkin":"done"`) {
+		t.Errorf("done: %d %s", st, body)
+	}
+	status = `[{"id":7,"status":"partial"}]`
+	if _, body := get(); !strings.Contains(body, `"checkin":"half_done"`) {
+		t.Errorf("half done: %s", body)
+	}
+	fail = true
+	if st, body := get(); st != http.StatusOK || strings.Contains(body, `"checkin"`) {
+		t.Errorf("lookup error must leave the field unset: %d %s", st, body)
 	}
 }
 

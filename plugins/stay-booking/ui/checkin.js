@@ -210,8 +210,9 @@ if (typeof document !== "undefined" && document.querySelector("#ck-load")) {
 
   // open is called by ui/app.js when the Check-in tab or a booking's card button is used.
   open = (id) => {
-    if (!state.date) loadArrivals();
+    const loaded = state.date ? undefined : loadArrivals();
     if (id) showCard(id);
+    return loaded;
   };
   q("#ck-print").addEventListener("click", showPrint);
   q("#ck-printclose").addEventListener("click", closePrint);

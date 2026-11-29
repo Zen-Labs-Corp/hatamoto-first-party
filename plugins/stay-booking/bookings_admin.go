@@ -176,6 +176,7 @@ type bookingDetail struct {
 	CancelDeadline *string         `json:"cancel_deadline"`
 	Notes          []bookingNote   `json:"notes"`
 	CanRefund      bool            `json:"can_refund"`
+	Checkin        string          `json:"checkin,omitempty"` // checkinState, as on Today; unset when unknown
 }
 
 // bookingDetailSQL ($1 booking id) is one jsonb cell, null when there is none.
@@ -222,6 +223,13 @@ func serveBookingDetail(r sdk.HTTPRequest) sdk.HTTPResponse {
 		d.Quote = json.RawMessage("[]")
 	}
 	d.CanRefund = r.User.Role == "owner" && d.Status == "confirmed"
+	// Fail open: a lookup error only leaves the check-in line unset.
+	if d.Source != "ical" {
+		if status, err := checkinStatusFor([]int64{id}); err == nil {
+			st := status[id]
+			d.Checkin = checkinState(st == ckPartial || st == ckDone, st == ckDone)
+		}
+	}
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "booking": d})
 }
 
