@@ -61,8 +61,11 @@ func TestExpireStripeFailureStillExpires(t *testing.T) {
 	if err := expireHeldBookings(never); err != nil {
 		t.Fatal(err)
 	}
-	if len(h.statements("DELETE FROM stay_nights WHERE hold_id")) != 1 || len(h.statements("UPDATE stay_payments SET status = 'expired'")) != 1 {
+	if len(h.statements("DELETE FROM stay_nights WHERE hold_id")) != 1 {
 		t.Error("a Stripe failure left the room held")
+	}
+	if len(h.statements("UPDATE stay_payments SET status = 'expired'")) != 0 {
+		t.Error("a session Stripe did not close was closed in the books")
 	}
 }
 
@@ -168,7 +171,7 @@ VALUES ($1, md5($1), 'sb' || $1, $2, $3, '2027-05-10', '2027-05-12', 2, $4)`, co
 	if n := count(t, e, `SELECT count(*) FROM stay_nights WHERE booking_id = $1`, conf); n != 2 {
 		t.Errorf("confirmed nights = %d, want 2", n)
 	}
-	if n := count(t, e, `SELECT count(*) FROM stay_payments WHERE status = 'expired'`); n != 1 {
+	if n := count(t, e, `SELECT count(*) FROM stay_payments WHERE status = 'expired'`); n != 0 { // no Stripe keys here: nothing confirmed the expiry
 		t.Errorf("expired sessions = %d", n)
 	}
 	// Running it again changes nothing.

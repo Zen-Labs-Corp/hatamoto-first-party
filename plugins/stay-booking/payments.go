@@ -38,14 +38,16 @@ WHERE id = $1 AND status = 'held'`, id, p.Mode, p.PayNow, p.Balance)
 }
 
 // markPaymentPaid closes the session in the books as paid and keeps Stripe's
-// payment intent id for refunds. A paid session stays paid.
+// payment intent id for refunds. Stripe's event is the truth: a session the
+// books had closed (expired, even when Stripe's expire call failed) is paid
+// all the same. A paid or refunded session stays as it is.
 func markPaymentPaid(bookingID int64, sessionID, paymentIntent string) error {
 	var pi any
 	if strings.HasPrefix(paymentIntent, "pi_") && idRe.MatchString(paymentIntent) {
 		pi = paymentIntent
 	}
 	return dbExec(`UPDATE stay_payments SET status = 'paid', payment_intent = $3, updated_at = now()
-WHERE booking_id = $1 AND session_id = $2 AND status = 'open'`, bookingID, sessionID, pi)
+WHERE booking_id = $1 AND session_id = $2 AND status IN ('open', 'expired')`, bookingID, sessionID, pi)
 }
 
 // markSessionExpired closes one session in the books. A paid one is left.
@@ -58,7 +60,7 @@ WHERE booking_id = $1 AND session_id = $2 AND status = 'open'`, bookingID, sessi
 // booking that was never confirmed.
 func markPaymentRefunded(bookingID int64, sessionID, refundID string, amount int64) error {
 	return dbExec(`UPDATE stay_payments SET status = 'refunded', refund_id = $3, refunded_cents = $4, updated_at = now()
-WHERE booking_id = $1 AND session_id = $2 AND status IN ('open', 'paid')`, bookingID, sessionID, refundID, amount)
+WHERE booking_id = $1 AND session_id = $2 AND status IN ('open', 'expired', 'paid')`, bookingID, sessionID, refundID, amount)
 }
 
 // reviveBooking points a booking whose hold ran out (held, or already expired)

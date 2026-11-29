@@ -35,7 +35,7 @@ type expiredBooking struct {
 // expireHeldBookings flips held bookings without a live hold to expired, in
 // batches while over() is false. Each ended booking gets its room released
 // (a no-op when the hold row is already gone) and its open Stripe sessions
-// closed, best effort: a session that cannot be closed ends by itself, and a
+// closed, best effort (a session Stripe did not close stays open in the books): a session that cannot be closed ends by itself, and a
 // payment that still arrives is handled as a late one. A confirmed booking is
 // never touched: only held ones are selected.
 func expireHeldBookings(over func() bool) error {
@@ -64,10 +64,11 @@ func closeEnded(done []expiredBooking) {
 			_ = releaseRoomHold(*b.HoldID)
 		}
 		for _, id := range b.Sessions {
-			if ready && s.stripeReady() {
-				_ = stripeExpireSessionBy(s, id, dl)
+			// Closed in the books only once Stripe confirmed it: a session
+			// Stripe could not close may still be paid, and stays open here.
+			if ready && s.stripeReady() && stripeExpireSessionBy(s, id, dl) == nil {
+				_ = markSessionExpired(b.ID, id)
 			}
-			_ = markSessionExpired(b.ID, id)
 		}
 	}
 }

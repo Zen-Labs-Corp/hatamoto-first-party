@@ -211,8 +211,8 @@ func startPayment(p posted, replacing *paymentView) sdk.HTTPResponse {
 		return formError(http.StatusServiceUnavailable)
 	}
 	if replacing != nil {
-		if markPaymentExpired(replacing.ID) == nil {
-			_ = stripeExpireSession(p.S, replacing.SessionID) // best effort: it is closed in the books
+		if stripeExpireSession(p.S, replacing.SessionID) == nil {
+			_ = markPaymentExpired(replacing.ID) // closed in the books only once Stripe closed it
 		}
 	}
 	return see303(pathDetails, p.backStep(stepPay))

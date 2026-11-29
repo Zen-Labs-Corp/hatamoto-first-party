@@ -343,3 +343,50 @@ func TestPGConfirmationMailAfterCrash(t *testing.T) {
 		t.Error("mailed_at not set")
 	}
 }
+
+// A session the books closed but Stripe did not (its expire call failed) and
+// that is paid later keeps its payment intent, so a cancel can refund it.
+func TestPGPaidAfterLocalExpiryKeepsIntent(t *testing.T) {
+	s := openShop(t)
+	rt, plan := pgFixture(t, s.pgEnvT, 1)
+	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
+	if err := recordPayment(id, "cs_test_exp1", "https://checkout.stripe.com/c/pay/cs_test_exp1", 20000, "EUR"); err != nil {
+		t.Fatal(err)
+	}
+	if err := markSessionExpired(id, "cs_test_exp1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := markPaymentPaid(id, "cs_test_exp1", "pi_test_exp1"); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_payments WHERE session_id = 'cs_test_exp1' AND status = 'paid' AND payment_intent = 'pi_test_exp1'`); n != 1 {
+		t.Fatal("a session closed in the books was not stored as paid with its intent")
+	}
+	if p, err := paidPayment(id); err != nil || p == nil || p.PaymentIntent != "pi_test_exp1" {
+		t.Errorf("paidPayment = %+v %v", p, err)
+	}
+}
+
+// The expiry job closes a session in the books only when Stripe closed it.
+func TestPGExpiryKeepsSessionOpenWhenStripeRefuses(t *testing.T) {
+	s := openShop(t)
+	rt, plan := pgFixture(t, s.pgEnvT, 1)
+	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
+	if err := recordPayment(id, "cs_test_exp2", "https://checkout.stripe.com/c/pay/cs_test_exp2", 20000, "EUR"); err != nil {
+		t.Fatal(err)
+	}
+	s.lapse(t, id)
+	shop := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnHTTPFetch {
+			return jsonInto(`{"status":400,"body":"{}"}`, out) // Stripe: the session is complete
+		}
+		return shop(fn, args, out)
+	}
+	if err := expireHeldBookings(func() bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_payments WHERE session_id = 'cs_test_exp2' AND status = 'open'`); n != 1 {
+		t.Error("a session Stripe did not close was closed in the books")
+	}
+}
