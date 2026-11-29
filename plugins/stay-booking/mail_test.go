@@ -348,6 +348,8 @@ func TestMailAlertAndLateRefund(t *testing.T) {
 
 func TestMailCronDrainsAndNeverFails(t *testing.T) {
 	h := newMailHost(t)
+	// The pre-arrival step runs only when a registration form is chosen.
+	h.settings = strings.Replace(mailSettings, `{`, `{"checkin_preset":"basic",`, 1)
 	h.put(4)
 	_ = enqueueMail(mailConfirm, 4, "")
 	mailCron(8 * time.Second)
