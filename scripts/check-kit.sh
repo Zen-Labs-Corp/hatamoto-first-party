@@ -49,7 +49,7 @@ while read -r p; do
 done < <(jq -r '.plugins[]?.name' "$k")
 
 # section types of a plugin, one per line
-sections_of() { for f in "plugins/$1"/sections/*.html; do [ -f "$f" ] && basename "$f" .html; done; }
+sections_of() { for f in "plugins/$1"/sections/*.html; do if [ -f "$f" ]; then basename "$f" .html; fi; done; }
 # a JSON array of every section type of the kit's repo plugins
 all_sections=$(for p in "${plugs[@]}"; do sections_of "$p"; done | jq -R . | jq -cs .)
 # a JSON array of the section types of the kit's themes (scripts/kit-theme-sections.txt)
