@@ -128,3 +128,95 @@ func TestPriceNoRow(t *testing.T) {
 		t.Errorf("fallback = %+v, %v", n, ok)
 	}
 }
+
+func stayOf(cents ...int64) []night {
+	ns := make([]night, len(cents))
+	for i, c := range cents {
+		ns[i] = night{Cents: c}
+	}
+	return ns
+}
+
+// Rounding rule: tax is rounded half up per line, then the lines are summed.
+func TestPriceTaxes(t *testing.T) {
+	cases := []struct {
+		name                 string
+		ns                   []night
+		fees                 []fee
+		incl                 bool
+		wantTax, wantTotal   int64
+		wantRoom, wantFeeSum int64
+	}{
+		// 33333 * 10 = 333330, +50 = 333380, /100 = 3333; total 33333 + 3333 = 36666.
+		{"exclusive", stayOf(33333), nil, false, 3333, 36666, 33333, 0},
+		// Gross 11000 at 10%: (110000 + 55) / 110 = 1000; total stays 11000.
+		{"inclusive", stayOf(11000), nil, true, 1000, 11000, 11000, 0},
+		// Room 10000 -> 1000; taxable fee 2000 -> 200; total 10000 + 2000 + 1200.
+		{"taxable per-stay fee", stayOf(10000), []fee{{Name: "Cleaning", Kind: "per_stay", Cents: 2000, Taxable: true}}, false, 1200, 13200, 10000, 2000},
+		// Untaxed per-stay fee: no tax on it.
+		{"untaxed fee", stayOf(10000), []fee{{Name: "Cleaning", Kind: "per_stay", Cents: 2000}}, false, 1000, 13000, 10000, 2000},
+		// 500 x 3 nights = 1500.
+		{"per night", stayOf(0, 0, 0), []fee{{Name: "Linen", Kind: "per_night", Cents: 500}}, false, 0, 1500, 0, 1500},
+		// 100 x 2 persons x 3 nights = 600.
+		{"per person night", stayOf(0, 0, 0), []fee{{Name: "Breakfast", Kind: "per_person_night", Cents: 100}}, false, 0, 600, 0, 600},
+		// 5 cents at 10%: (50 + 50) / 100 = 1; 4 cents: (40 + 50) / 100 = 0.
+		{"half up edge", stayOf(5), nil, false, 1, 6, 5, 0},
+		{"below half", stayOf(4), nil, false, 0, 4, 4, 0},
+		// Per line: 5 -> 1 and 5 -> 1 (sum 2), not 10 -> 1.
+		{"rounded per line", stayOf(5), []fee{{Name: "A", Kind: "per_stay", Cents: 5, Taxable: true}}, false, 2, 12, 5, 5},
+	}
+	for _, c := range cases {
+		s := defaultSettings()
+		s.TaxPercent, s.PricesIncludeTax, s.CityTaxCents = 10, c.incl, 0
+		q := buildQuote(c.ns, c.fees, 2, nil, s)
+		if q.TaxCents != c.wantTax || q.TotalCents != c.wantTotal || q.RoomCents != c.wantRoom {
+			t.Errorf("%s: tax %d total %d room %d, want %d %d %d", c.name, q.TaxCents, q.TotalCents, q.RoomCents, c.wantTax, c.wantTotal, c.wantRoom)
+		}
+		var sum int64
+		for _, l := range q.Fees {
+			sum += l.Cents
+		}
+		if sum != c.wantFeeSum {
+			t.Errorf("%s: fees %d, want %d", c.name, sum, c.wantFeeSum)
+		}
+	}
+}
+
+func TestPriceTaxOfEdges(t *testing.T) {
+	for _, c := range []struct {
+		cents, pct int64
+		incl       bool
+		want       int64
+	}{
+		{5, 10, false, 1}, {4, 10, false, 0}, {0, 10, true, 0}, {100, 0, true, 0}, {100, 0, false, 0},
+		{110, 10, true, 10}, // (1100 + 55) / 110 = 10
+	} {
+		if got := taxOf(c.cents, c.pct, c.incl); got != c.want {
+			t.Errorf("taxOf(%d, %d, %v) = %d, want %d", c.cents, c.pct, c.incl, got, c.want)
+		}
+	}
+}
+
+// City tax 150: 2 adults + a 10-year-old (a 3-year-old is free under 4) = 3
+// persons; 10 nights capped at 7: 150 x 3 x 7 = 3150, never taxed.
+func TestPriceCityTax(t *testing.T) {
+	ns := make([]night, 10)
+	for _, c := range []struct {
+		collect string
+		ages    []int
+		tax     int64
+		hotel   bool
+		due     int64
+	}{
+		{"hotel", []int{10, 3}, 3150, true, 3150},
+		{"online", []int{10, 3}, 3150, false, 0},
+		{"hotel", nil, 2100, true, 2100}, // 150 x 2 x 7
+	} {
+		s := defaultSettings()
+		s.PricesIncludeTax, s.CityTaxCents, s.CityTaxMaxNights, s.ChildFreeUnderAge, s.CityTaxCollect = false, 150, 7, 4, c.collect
+		q := buildQuote(ns, nil, 2, c.ages, s)
+		if q.CityTaxCents != c.tax || q.CityTaxAtHotel != c.hotel || q.DueAtHotelCents != c.due || q.TotalCents != c.tax {
+			t.Errorf("%s %v: %+v", c.collect, c.ages, q)
+		}
+	}
+}

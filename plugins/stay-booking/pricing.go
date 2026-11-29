@@ -160,3 +160,94 @@ func sameID(a, b *int64) bool {
 	}
 	return *a == *b
 }
+
+type fee struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"` // per_stay | per_night | per_person_night
+	Cents   int64  `json:"cents"`
+	Taxable bool   `json:"taxable"`
+}
+
+type line struct {
+	Name  string `json:"name"`
+	Cents int64  `json:"cents"`
+}
+
+// quote is what a stay costs. TotalCents is everything, city tax included;
+// DueAtHotelCents is the part paid at the hotel (the city tax when it is
+// collected there).
+type quote struct {
+	Nights          []night `json:"nights"`
+	RoomCents       int64   `json:"room_cents"`
+	Fees            []line  `json:"fees"`
+	TaxCents        int64   `json:"tax_cents"`
+	CityTaxCents    int64   `json:"city_tax_cents"`
+	CityTaxAtHotel  bool    `json:"city_tax_at_hotel"`
+	TotalCents      int64   `json:"total_cents"`
+	DueAtHotelCents int64   `json:"due_at_hotel_cents"`
+	Currency        string  `json:"currency"`
+}
+
+// taxOf is the tax on one line, rounded half up to the cent. Inclusive: cents
+// is the gross and the tax is the part of it, cents*pct/(100+pct). Exclusive:
+// cents is the net and the tax is cents*pct/100. Taxes are rounded per line,
+// then summed.
+func taxOf(cents, pct int64, inclusive bool) int64 {
+	if inclusive {
+		return (cents*pct + (100+pct)/2) / (100 + pct)
+	}
+	return (cents*pct + 50) / 100
+}
+
+// buildQuote totals a priced stay. Tax lines are the room subtotal (nights,
+// child supplements included) and each taxable fee. Exclusive prices add the
+// tax to the total, inclusive prices already hold it. City tax is never taxed.
+func buildQuote(ns []night, fees []fee, adults int, childAges []int, s settings) quote {
+	q := quote{Nights: ns, Fees: []line{}, Currency: s.Currency, CityTaxAtHotel: s.CityTaxCollect == "hotel"}
+	for _, n := range ns {
+		q.RoomCents += n.Cents
+	}
+	count := int64(len(ns))
+	paying := int64(adults) // persons who pay city tax
+	for _, a := range childAges {
+		if int64(a) >= s.ChildFreeUnderAge {
+			paying++
+		}
+	}
+	persons := int64(adults + len(childAges))
+
+	taxable := []int64{q.RoomCents}
+	var feesTotal int64
+	for _, f := range fees {
+		var c int64
+		switch f.Kind {
+		case "per_stay":
+			c = f.Cents
+		case "per_night":
+			c = f.Cents * count
+		case "per_person_night":
+			c = f.Cents * persons * count
+		default:
+			continue
+		}
+		q.Fees = append(q.Fees, line{Name: f.Name, Cents: c})
+		feesTotal += c
+		if f.Taxable {
+			taxable = append(taxable, c)
+		}
+	}
+	for _, c := range taxable {
+		q.TaxCents += taxOf(c, s.TaxPercent, s.PricesIncludeTax)
+	}
+	q.CityTaxCents = s.CityTaxCents * paying * min(count, s.CityTaxMaxNights)
+
+	q.TotalCents = q.RoomCents + feesTotal + q.CityTaxCents
+	if !s.PricesIncludeTax {
+		q.TotalCents += q.TaxCents
+	}
+	if q.CityTaxAtHotel {
+		q.DueAtHotelCents = q.CityTaxCents
+	}
+	return q
+}
