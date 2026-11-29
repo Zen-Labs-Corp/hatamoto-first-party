@@ -83,7 +83,10 @@ func stripeCall(f flowSettings, method, path string, form url.Values, idemKey st
 
 // stripeCreateSession opens a Checkout session for a booking and returns its id
 // and the page to send the buyer to. The amount is one line item for the
-// whole payment; the idempotency key makes a retry give the same session.
+// whole payment. The idempotency key covers every parameter of the call
+// (amount, expiry, address, return URLs): an identical retry gives the same
+// session, while a new attempt with other parameters gets a key of its own,
+// because Stripe refuses a reused key with other parameters for 24 hours.
 func stripeCreateSession(f flowSettings, o payIn) (id, pageURL string, err error) {
 	form := url.Values{}
 	form.Set("mode", "payment")
@@ -100,7 +103,7 @@ func stripeCreateSession(f flowSettings, o payIn) (id, pageURL string, err error
 		form.Set("customer_email", o.Email)
 	}
 	var res stripeSession
-	if err := stripeCall(f, "POST", "/v1/checkout/sessions", form, idemKey(o.PayCode, "create"), deadline{}, &res); err != nil {
+	if err := stripeCall(f, "POST", "/v1/checkout/sessions", form, idemKey(o.PayCode, "create-"+attemptHash(form)), deadline{}, &res); err != nil {
 		return "", "", err
 	}
 	if !idRe.MatchString(res.ID) || res.URL == "" {
@@ -208,6 +211,13 @@ func verifyStripeSignature(secret, header, body string, at time.Time) bool {
 		}
 	}
 	return match
+}
+
+// attemptHash names the parameters of one Stripe call: equal forms give equal
+// hashes.
+func attemptHash(form url.Values) string {
+	sum := sha256.Sum256([]byte(form.Encode()))
+	return hex.EncodeToString(sum[:8])
 }
 
 // idemKey is the Idempotency-Key of one Stripe call for a pay code.

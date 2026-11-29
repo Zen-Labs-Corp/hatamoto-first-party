@@ -124,6 +124,31 @@ func TestVerifyStripeSignature(t *testing.T) {
 	}
 }
 
+// A retry of the same attempt keeps its key; a new attempt (other expiry or
+// amount) gets another one, or Stripe refuses it for 24 hours.
+func TestCreateSessionKeyPerAttempt(t *testing.T) {
+	h := newProvHost(t)
+	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}`}
+	in := payIn{BookingID: 42, PayCode: "paycode", Currency: "USD", Amount: 1250, Title: "Stay",
+		SuccessURL: "https://example.org/a", CancelURL: "https://example.org/b", ExpiresAt: now().Add(31 * time.Minute)}
+	later := in
+	later.ExpiresAt = in.ExpiresAt.Add(time.Minute)
+	cheaper := in
+	cheaper.Amount = 900
+	for _, o := range []payIn{in, in, later, cheaper} {
+		if _, _, err := stripeCreateSession(stripeSettings(), o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	key := func(i int) string { return h.calls[i].headers["Idempotency-Key"] }
+	if len(h.calls) != 4 || key(0) != key(1) {
+		t.Fatalf("an identical retry changed its key: %d calls %q %q", len(h.calls), key(0), key(1))
+	}
+	if key(2) == key(0) || key(3) == key(0) || key(3) == key(2) {
+		t.Errorf("a new attempt reused a key: %q %q %q", key(0), key(2), key(3))
+	}
+}
+
 func TestStripeCreateSession(t *testing.T) {
 	h := newProvHost(t)
 	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}`}
@@ -136,7 +161,7 @@ func TestStripeCreateSession(t *testing.T) {
 		t.Fatalf("%q %q %v", id, page, err)
 	}
 	c := h.only(t)
-	if c.headers["Authorization"] != "Bearer "+testStripeKey || c.headers["Idempotency-Key"] != "sb-paycode-create" ||
+	if c.headers["Authorization"] != "Bearer "+testStripeKey || !strings.HasPrefix(c.headers["Idempotency-Key"], "sb-paycode-create-") ||
 		c.headers["Content-Type"] != "application/x-www-form-urlencoded" {
 		t.Fatalf("headers %v", c.headers)
 	}
