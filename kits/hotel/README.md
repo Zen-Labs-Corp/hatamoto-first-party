@@ -46,12 +46,10 @@ terms, house rules) depends on who runs the hotel: write it yourself.
 `grant: "all"` covers `stay-booking`: `entities.read`, `db`, `settings`, `http.fetch`, `mail.send`,
 `log` and `data.seal`, and the web addresses `api.stripe.com`, `*.booking.com`, `*.airbnb.com`,
 `*.expedia.com`, `*.vrbo.com` and `calendar.google.com`. Every permission the review screen marks
-"Handle with care" stays a separate tick. For this kit there is one:
+"Handle with care" stays a separate tick.
 
-- `site.scripts` (`popups`): shows a popup on your pages. Handle with care, your own tick. Without
-  it `popups` still work as plain notices.
-
-Nothing else here is Handle with care.
+`popups` declares `site.scripts`. Hatamoto does not grant it to a community package, so you have
+nothing to tick, and until it can be granted `popups` shows nothing.
 
 ## After applying
 
