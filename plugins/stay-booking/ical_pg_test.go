@@ -265,3 +265,51 @@ func TestICalImportPGHoldRace(t *testing.T) {
 		}
 	}
 }
+
+// feedDay is the compact date n days from the hotel's today, as a feed writes it.
+func feedDay(n int) string {
+	s, _ := readFlowSettings()
+	return now().In(s.Loc).AddDate(0, 0, n).Format("20060102")
+}
+
+func TestICalImportPGLongStayUnderWayKeepsItsNights(t *testing.T) {
+	p := newICalPG(t, 1)
+	p.body = calendar("a " + feedDay(-60) + " " + feedDay(30))
+	for i := 0; i < 2; i++ {
+		p.sync(t)
+		if n := p.icalNights(t); n != 30 {
+			t.Fatalf("sync %d: %d nights, want the 30 still to come", i+1, n)
+		}
+		if n := count(t, p.e, `SELECT count(*) FROM stay_ical_events`); n != 1 {
+			t.Fatalf("sync %d: %d events", i+1, n)
+		}
+	}
+}
+
+func TestICalImportPGEventThatBecameLongIsNotReleased(t *testing.T) {
+	p := newICalPG(t, 1)
+	p.body = calendar("a " + feedDay(2) + " " + feedDay(5))
+	p.sync(t)
+	if n := p.icalNights(t); n != 3 {
+		t.Fatalf("%d nights, want 3", n)
+	}
+	p.body = calendar("a " + feedDay(2) + " " + feedDay(150))
+	p.sync(t)
+	if n := p.icalNights(t); n != 148 {
+		t.Errorf("%d nights after the event grew, want 148", n)
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_events`); n != 1 {
+		t.Errorf("%d events", n)
+	}
+}
+
+func TestICalImportPGLongOwnerBlockStaysBlocked(t *testing.T) {
+	p := newICalPG(t, 1)
+	p.body = calendar("owner " + feedDay(10) + " " + feedDay(210))
+	for i := 0; i < 2; i++ {
+		p.sync(t)
+		if n := p.icalNights(t); n != 200 {
+			t.Fatalf("sync %d: %d nights, want 200", i+1, n)
+		}
+	}
+}

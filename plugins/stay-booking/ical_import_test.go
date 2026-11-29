@@ -280,23 +280,38 @@ func icalOneEvent(uid, in, out string) string {
 	return "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:" + uid + "\r\nDTSTART;VALUE=DATE:" + in + "\r\nDTEND;VALUE=DATE:" + out + "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
 }
 
-func TestICalImportSkipsLongAndFarEvents(t *testing.T) {
-	for name, c := range map[string][2]string{
-		"until 2099":     {"20270301", "20991231"},
-		"over the max":   {"20270301", "20270702"}, // 123 nights
-		"beyond horizon": {"20300101", "20300103"},
+func TestICalImportKeepsLongEventsClamped(t *testing.T) { // today 2027-01-01
+	for name, c := range map[string][4]string{
+		"stay under way":   {"20261001", "20270115", "2027-01-01", "2027-01-15"},
+		"owner block":      {"20270301", "20270918", "2027-03-01", "2027-09-18"}, // 200 nights
+		"until 2099":       {"20270301", "20991231", "2027-03-01", "2028-12-31"},
+		"started long ago": {"20250101", "20270110", "2027-01-01", "2027-01-10"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newICalFetchHost(t)
 			h.body = icalOneEvent("x", c[0], c[1])
 			runICal(newDeadline(icalBudget))
-			if n := len(h.sqls("INSERT INTO stay_ical_events")) + len(h.sqls("INSERT INTO stay_nights")); n != 0 {
-				t.Fatalf("%d writes for a skipped event", n)
+			up := h.sqls("INSERT INTO stay_ical_events")
+			if len(up) != 1 || up[0].args[3] != c[2] || up[0].args[4] != c[3] {
+				t.Fatalf("upserts = %+v, want %s..%s", up, c[2], c[3])
 			}
-			if len(h.sqls("SET last_ok_at = now()")) != 1 || len(h.sqls("SET last_error = $2")) != 0 {
-				t.Error("a skipped event must not fail the feed")
+			del := h.sqls("DELETE FROM stay_ical_events")
+			if len(del) != 1 || len(del[0].args) != 2 || !strings.Contains(fmt.Sprint(del[0].args[1]), "x") {
+				t.Errorf("the event is not kept at release: %+v", del)
 			}
 		})
+	}
+}
+
+func TestICalImportSkipsEventsBeyondHorizon(t *testing.T) {
+	h := newICalFetchHost(t)
+	h.body = icalOneEvent("x", "20300101", "20300103")
+	runICal(newDeadline(icalBudget))
+	if n := len(h.sqls("INSERT INTO stay_ical_events")) + len(h.sqls("INSERT INTO stay_nights")); n != 0 {
+		t.Fatalf("%d writes for an event beyond the horizon", n)
+	}
+	if len(h.sqls("SET last_ok_at = now()")) != 1 || len(h.sqls("SET last_error = $2")) != 0 {
+		t.Error("a skipped event must not fail the feed")
 	}
 }
 
