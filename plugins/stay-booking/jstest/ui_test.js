@@ -8,6 +8,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const src = fs.readFileSync(path.join(__dirname, "..", "ui", "app.js"), "utf8");
+const deskSrc = fs.readFileSync(path.join(__dirname, "..", "ui", "checkin.js"), "utf8");
 
 class Node {
   constructor(tag) {
@@ -19,7 +20,7 @@ class Node {
     this.textContent = "";
     this.className = "";
     this.classes = new Set();
-    this.classList = { toggle: (c, on) => (on ? this.classes.add(c) : this.classes.delete(c)) };
+    this.classList = { toggle: (c, on) => (on ? this.classes.add(c) : this.classes.delete(c)), add: (c) => this.classes.add(c), remove: (c) => this.classes.delete(c) };
   }
   append(...kids) { this.children.push(...kids); }
   replaceChildren(...kids) { this.children = kids; }
@@ -55,7 +56,7 @@ const ME = {
 async function load({ role = "owner", respond, timers = [] }) {
   const els = new Proxy({}, { get(t, k) { return (t[k] ??= new Node(k)); } });
   const routes = [];
-  const document = { querySelector: (s) => els[s], createElement: (t) => new Node(t) };
+  const document = { querySelector: (s) => els[s], createElement: (t) => new Node(t), body: new Node("body") };
   const hatamoto = {
     ready: Promise.resolve(),
     route: async (method, p, body, query) => {
@@ -69,6 +70,7 @@ async function load({ role = "owner", respond, timers = [] }) {
   class FakeDate extends Date { static now() { return clock; } }
   const location = { hash: "" };
   const context = vm.createContext({ document, hatamoto, module: mod, location, setTimeout: (fn) => timers.push(fn), Date: FakeDate });
+  vm.runInContext(deskSrc, context);
   vm.runInContext(src, context);
   await mod.exports.started;
   await new Promise((r) => setTimeout(r, 5));
@@ -151,7 +153,7 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   await prev.handlers.click();
   assert.equal(ctx.routes[0].query.from, "2027-02-26");
 
-  // booking detail: a guest name with markup renders as text; a phone booking reads Phone; Print is disabled
+  // booking detail: a guest name with markup renders as text; a phone booking reads Phone; Print opens the card on the Check-in tab
   const DETAIL = { id: 9, code: "CA-4K7Q", guest_name: "<img src=x>", guest_email: "a@example.test", guest_phone: "", arrival_time: "18:00",
     unit: { id: 1, label: "104" }, room_type: "Courtyard", check_in: "2027-03-14", check_out: "2027-03-17", nights: 3, adults: 2, children: 0,
     rate_plan_name: "Flexible", quote: [{ label: "3 nights", cents: 36000 }], total_cents: 36000, paid_cents: 0, balance_cents: 36000, refunded_cents: 0,
@@ -163,8 +165,12 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   assert.ok(textOf(det).includes("Source: Phone"));
   assert.ok(textOf(det).includes("quiet room"));
   const card = find(det, (n) => n.tag === "button" && n.textContent === "Print registration card")[0];
-  assert.equal(card.disabled, true);
-  assert.ok(textOf(det).includes("arrives with check-in"));
+  assert.notEqual(card.disabled, true);
+  ctx.routes.length = 0;
+  await card.handlers.click();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.ok(ctx.routes.some((r) => r.method === "GET" && r.p === "/admin/checkin/9"), "the card button opens the card on the Check-in tab");
+  assert.equal(ctx.els["#panel-checkin"].hidden, false);
   assert.ok(textOf(det).includes("Check-in Not started") || textOf(det).includes("Check-in  Not started"), "Check-in line");
   assert.ok(textOf(det).includes("2 adults 0 children") && textOf(det).includes("3 nights"));
   // a single child reads singular; the detail highlights Bookings
@@ -172,6 +178,7 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   await one.api.openDetail(9);
   assert.ok(textOf(one.els["#panel-detail"]).includes("1 adult 1 child,"));
   assert.ok(textOf(one.els["#panel-detail"]).includes("Done"));
+  assert.ok(!textOf(one.els["#panel-detail"]).includes("Not started"), "a finished check-in is not shown as not started");
   assert.ok(one.els["#tab-bookings"].classes.has("active"), "detail highlights Bookings");
   // Cancel is two clicks and sends refund:false
   const cancel = find(det, (n) => n.tag === "button" && n.textContent === "Cancel booking")[0];

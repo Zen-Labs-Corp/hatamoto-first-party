@@ -2,7 +2,7 @@
 
 Direct booking for small hotels: availability, rate plans, extras, Stripe payments, manage-booking links, iCal sync and online check-in with a registration card.
 
-This release has the data and API layer (rooms, units, rates, availability, prices and short holds) and the guest booking flow on top of it: search, rooms and rates, guest details, payment on Stripe, confirmation emails, a calendar file, and a page where the guest cancels or asks the hotel. The admin page and the calendar sync (iCal) are in this release too. Online check-in arrives in a later release. The shared names those parts agree on are in [CONTRACT.md](CONTRACT.md).
+This release has the data and API layer (rooms, units, rates, availability, prices and short holds) and the guest booking flow on top of it: search, rooms and rates, guest details, payment on Stripe, confirmation emails, a calendar file, and a page where the guest cancels or asks the hotel. The admin page and the calendar sync (iCal) are in this release too. Online check-in with a registration card is part of it too. The shared names those parts agree on are in [CONTRACT.md](CONTRACT.md).
 
 ## Use
 
@@ -12,21 +12,23 @@ This release has the data and API layer (rooms, units, rates, availability, pric
 4. **Admin page.** Open Plugins > Stay booking. It has one page with tabs:
    - **Today**: arrivals, departures and guests in house, with *Mark arrived* and *Mark departed*, the day's occupancy, a warning row when a channel booking clashes with another booking, and **+ Phone booking**. An arrival from a channel shows the channel's name and "at OTA", never a guest.
    - **Calendar**: 14 days at a time, one row per room, with earlier, today and later buttons. Blue bars are direct and phone bookings, purple bars come from a channel, hatched bars are blocked nights, a faded bar is a room held while a guest pays and **!** marks a clash. Click a bar to open the booking, or an empty night to start a phone booking or block dates.
-   - **Bookings**: search by reference, name or email, filter by status, source and arrival dates, open a booking to read it, add staff notes, move it to another room of the same type, cancel it or refund it. **Print registration card** stays disabled until the check-in release.
+   - **Bookings**: search by reference, name or email, filter by status, source and arrival dates, open a booking to read it, add staff notes, move it to another room of the same type, cancel it or refund it. **Print registration card** opens the card on the Check-in tab (see step 11).
    - **Phone booking** and **Block dates** (from Today or the Calendar): a phone booking takes the room the same way the website does, so it can never double-book; you pick *Paid at the desk* or *Pay at hotel*. Blocking a room, a room type or the whole hotel is refused, with the bookings in the way listed, when guests already hold nights in the range.
    - **Rooms and rates** (owner only): the units behind each room type (room numbers are unique across the hotel), rate plans (payment mode, deposit percent, child supplement, extra adult, free cancellation days or non-refundable), seasons, prices by number of adults, restrictions (minimum stay, no arrival, no departure) and fees. Each row has Save and Delete; a row that nights, bookings or holds still use is not deleted.
    - **Extras** (owner only): breakfast, parking and the like, priced per stay, per night, per guest or per guest per night, with an optional cap per night.
    - **Channels** (owner only) and **Emails** (owner only): see below.
-   - **Check-in**: a placeholder until the check-in release.
+   - **Check-in**: the arrivals of a day with their check-in status, the registration card, and for owners the register export (steps 10 and 11).
 
    **Roles.** The owner sees every tab. An editor (front desk) sees Today, Calendar, Bookings and Check-in, can take phone bookings, block dates, add notes, move rooms and mark arrivals and departures. Rooms and rates, Extras, Channels, Emails, refunds, cancelling a booking and the bookings CSV are owner only: the tabs are hidden for editors and the routes refuse them.
    - **Refunds** follow the booking's rate plan: *Refund* cancels and returns the money when the free cancellation period allows it, and says so when it does not; *Cancel booking* cancels without a refund (a booking paid at the desk is refunded there). Both ask for a second click.
-   - **Emails** (confirmation, cancellation, pre-arrival): the subject and the opening lines can be changed, with the placeholders `{guest} {room} {check_in} {check_out} {code} {link}`. The booking details, prices and links are always added. *Reset to default* goes back to the shipped text. The pre-arrival text is sent by online check-in.
+   - **Emails** (confirmation, cancellation, pre-arrival): the subject and the opening lines can be changed, with the placeholders `{guest} {room} {check_in} {check_out} {code} {link}`. The booking details, prices and links are always added. *Reset to default* goes back to the shipped text. The pre-arrival text is sent by online check-in; in it `{link}` is the online check-in link (in the other two it is the manage link).
 5. Open the plugin's **Settings** tab to set the currency, taxes and hold time, and paste your Stripe keys (below).
 6. **Guest journey.** The booking pages are `stay-page` pages of your site: `/book` (search, then rooms and rates), `/book/details` and `/book/confirmed` (child pages under `book`) and `/my-booking`. The plugin fills the block that carries the `stay-booking` anchor on each of them. The guest searches, picks a room and a rate, enters name, email and arrival time, and pays on Stripe's own page (or chooses to pay at the hotel when you allow it). The room is held while the guest pays. After payment the guest sees a confirmation, gets an email with a link to a calendar file and to the manage page, and can cancel there.
 7. **Offers.** A button that links to `/book?rate=<rate_code>` opens the booking page with that rate plan preselected and the offer shown.
 8. **Stripe setup.** Create a webhook endpoint in your Stripe dashboard with the URL `https://<your site>/p/stay-booking/stripe/webhook` and these events: `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed`. Paste the signing secret (`whsec_`) and a secret or restricted key (`sk_` or `rk_`) into the plugin's settings. Until both are set the booking pages show that online booking opens soon. The site address must be set so the plugin knows where to send guests back from Stripe.
 9. **Template helpers.** Themes show a room's price with the `room_from_price` section: `{{template "section-dispatch" dict "Type" "room_from_price" "Content" (dict "room" <room entry id or room path>)}}` prints "from EUR 139", the lowest nightly price with tax over the next 365 days (the room structured data offer uses the same window), and nothing when there is none or the plugin is not installed. The same value is the func `plugin_stay_booking_from_price <room entry id or room path>`. `plugin_stay_booking_search_date <days>` prints today plus that many days for a search form. The plugin also adds hotel and room structured data (JSON-LD) to the home page and the room entries.
+10. **Check-in.** Create two more `stay-page` pages for it: `/check-in` and `/check-in/done` (a child page under `check-in`), each with the `stay-booking` anchor, like the booking pages. When a registration form is chosen, the guest gets an email a few days before arrival with a link to the check-in page; the guest reaches check-in through that email link. Step by step the guest gives arrival time, car number plate and requests, then each guest's details, then signs by typing their name. Afterwards the guest sees a page with a QR code and your arrival notes. Document numbers and addresses are encrypted when they are saved (`data.seal`) and the plugin keeps no readable copy. The country presets list the fields a local guest register usually asks for; check local rules, they change and differ by municipality.
+11. **At the desk.** The admin page lists the arrivals of a day with their check-in status and opens a **registration card** per booking. Document numbers are masked on the card (`•••••4821`); **Show full numbers** reads the booking's details once for the screen and is logged with the booking id and your role, never the values. Owners and editors can open the card. **Printable card** shows the card in a print layout on the admin page. The sandboxed admin page cannot open a print dialog, so print it from the browser menu (Ctrl+P or ⌘P); the admin menu around the card prints too. Owners can also export a day's arrivals for a country's register: **Show register** puts the CSV in a box to copy into a spreadsheet or a `.csv` file, because the sandboxed admin page cannot download a file or open a new tab.  Each export is logged with the preset, the date and the number of bookings, never the values. A phone number that starts with `+` is exported as `'+34...` so a spreadsheet does not read it as a formula.
 
 ### Channels (iCal)
 
@@ -58,6 +60,12 @@ Each room type can read the calendars of Booking.com, Airbnb, Expedia, Vrbo and 
 - **Phone** and **Address**: printed in guest emails and on the booking pages.
 - **Time zone**: IANA name such as `Europe/Rome`, default `UTC`. It sets today's date and the cancellation deadline.
 
+- **Registration form** (`checkin_preset`): `off` (default, no check-in and no email), `basic` (name, nationality, birth date), `es`, `it`, `pt` or `de` (the fields the local guest register asks for).
+- **Send the check-in link (days before arrival)** (`checkin_days_before`): default 3, 0 to 30. The email is sent only when a registration form other than `off` is chosen; 0 sends no email.
+- **Keep ID details for (days)** (`retention_id_days`): default 30, 1 to 1825, counted from check-out.
+- **Arrival notes** (`arrival_notes`): plain text shown after check-in (door code instructions, parking), one note per line, up to 1000 characters.
+- **Germany: foreign guests only** (`de_foreign_only`): default on. German nationals skip the extra fields.
+
 A value out of range falls back to its default.
 
 The form on the rates page carries a single-use token: a booking form can be sent once, and the used tokens are kept in the plugin's own table until they would have expired anyway (one hour).
@@ -70,6 +78,7 @@ The form on the rates page carries a single-use token: a booking form can be sen
 - `http.fetch`: talks to Stripe (`api.stripe.com`) to open Checkout sessions, read their state and send refunds, and reads the calendar addresses you paste on the Channels tab, only on these hosts: `*.booking.com`, `*.airbnb.com`, `*.expedia.com`, `*.vrbo.com` and `calendar.google.com`. The Stripe key goes only in the request header; Stripe's and the channels' answers are never logged.
 - `mail.send`: sends the booking confirmation, cancellation and refund emails to guests and the booking notices to your contact email. Each message goes to one address; a failed send is retried later and never sent twice.
 - `log`: writes a short warning when a room copy or the hourly upkeep fails (the step and the error code, or a room entry id); it never logs a guest's personal data.
+- `data.seal`: encrypts guests' ID details with the site's secret key, so only this plugin can read them back.
 
 Nothing else: no other outside hosts (a calendar address on another host is refused), no scripts added to your pages.
 
@@ -89,7 +98,9 @@ All of it lives in the plugin's own database:
 - **Imported events and their nights** from the channel calendars (dates and the channel only, no guest data), until the event leaves the calendar, and the **clashes** found between them and your own bookings, until the clash ends.
 - **Staff notes** on a booking (the note, the user who wrote it and when). They are erased with the booking.
 - **Email texts**: the subject and opening text you save for the confirmation, cancellation and pre-arrival emails.
+- **Check-in**: per booking the status, arrival time, car number plate, requests, the typed signature and its time; per guest the name, nationality and birth date, and the encrypted document and address details with a masked hint (the last characters). Nothing else.
 - **Mail queue**: the kind of each message and the booking it belongs to, until it is sent. The text of a guest's "Ask us" message is kept there until it is sent.
+- **ID retention**: **Keep ID details for (days)** after check-out the upkeep clears each guest's details and the signature; the check-in status stays. Details of a booking that no longer exists are deleted too.
 - **Retention**: a booking and its guest, payment and mail rows are deleted **Keep bookings for (days)** after check-out (`retention_booking_days`, 1095 days, three years, by default; 365 to 3650). A held booking that is not paid in time is ended and its room released by the upkeep; its record is erased with the others, on the same date rule. The hourly upkeep does the erasing, in small batches.
 
 ## Limits
@@ -117,6 +128,12 @@ All of it lives in the plugin's own database:
 - **Clash window**: the sync runs every 15 minutes, so a night can be sold twice inside that window. Today warns about clashes from today on.
 - **Calendar**: at most 62 days at a time (the page asks for 14); many rooms are shown in pages, with *More rooms*.
 - **Bookings CSV**: at most 10000 rows and 700 KiB; narrow the dates or the status when it is refused.
+- **Check-in languages and scans**: the check-in pages are in English; no document photo is taken or stored. The document number is required; only when the encrypted storage is unavailable is it left out, and the guest is told to show it at the desk.
+- **No filing**: we do not file with authorities. The owner files, using the card or the CSV export.
+- **Check-in QR**: the QR code on the done page is an image served by `/qr/<token>`; it opens the guest's done page.
+- **France** is not in the presets yet.
+- **Print is masked**: the printable card shows document numbers masked.
+- **Export size**: one day's export is limited to 10000 guests and about 700 KB; a larger one is refused rather than cut short.
 - Cancellation: a refundable booking cancels with a refund up to and including its deadline day (hotel time zone); after that the guest can only ask the hotel. A non-refundable booking cancels until the check-in day with no refund. A booking paid at the hotel cancels with no payment movement.
 
 ## Build

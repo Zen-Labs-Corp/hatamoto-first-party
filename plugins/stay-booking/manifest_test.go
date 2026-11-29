@@ -70,10 +70,10 @@ func TestManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+\.\d+\.\d+)`).FindSubmatch(mod)
-	if m.SDK != "^0.29" || got == nil || !strings.HasPrefix(string(got[1]), "0.29.") {
+	if m.SDK != "^0.30" || got == nil || !strings.HasPrefix(string(got[1]), "0.30.") {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
-	want := []string{"db", "entities.read", "http.fetch", "log", "mail.send", "settings"}
+	want := []string{"data.seal", "db", "entities.read", "http.fetch", "log", "mail.send", "settings"}
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
 		t.Errorf("permissions = %v, want %v", perms, want)
 	}
@@ -93,7 +93,7 @@ func TestManifest(t *testing.T) {
 	// The public routes are the booking flow's rows of contract section 7.
 	allowed := map[string]bool{"POST /book/hold": true, "POST /book/details": true, "POST /book/pay": true,
 		"POST /stripe/webhook": true, "POST /my-booking/cancel": true, "GET /ics/{token}": true,
-		"GET /ical/{room_type}": true}
+		"GET /ical/{room_type}": true, "POST /checkin/step": true, "POST /checkin/sign": true, "GET /qr/{token}": true}
 	for _, r := range m.Routes {
 		if r.Public && !allowed[r.Method+" "+r.Path] {
 			t.Errorf("route %s %s is public", r.Method, r.Path)
@@ -113,6 +113,8 @@ func TestManifestSettings(t *testing.T) {
 		"max_unpaid_holds": 0.0, "max_pay_at_hotel_per_email": 3.0,
 		"stripe_secret_key": "", "stripe_webhook_secret": "",
 		"contact_email": "", "phone": "", "address": "", "timezone": "UTC",
+		"checkin_preset": "off", "checkin_days_before": 3.0, "retention_id_days": 30.0,
+		"arrival_notes": "", "de_foreign_only": true,
 	}
 	for k, def := range want {
 		p, ok := m.Settings.Properties[k]
@@ -162,6 +164,9 @@ func TestManifestSDKValidate(t *testing.T) {
 // Later parts append their rows here.
 var routeRoles = []struct{ method, path, access string }{
 	{"GET", "/admin/status", "owner,editor"},
+	{"GET", "/admin/checkin", "owner,editor"},
+	{"GET", "/admin/checkin/{id}", "owner,editor"},
+	{"POST", "/admin/checkin/{id}/reveal", "owner,editor"},
 	{"GET", "/admin/me", "owner,editor"},
 	{"GET", "/admin/today", "owner,editor"},
 	{"POST", "/admin/bookings/{id}/arrived", "owner,editor"},
@@ -176,6 +181,7 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/admin/bookings/{id}/move", "owner,editor"},
 	{"POST", "/admin/bookings/{id}/refund", "owner"},
 	{"GET", "/admin/exports/bookings.csv", "owner"},
+	{"GET", "/admin/exports/checkin.csv", "owner"},
 	{"GET", "/admin/emails", "owner"},
 	{"POST", "/admin/emails", "owner"},
 	{"GET", "/admin/rates", "owner"},
@@ -191,6 +197,9 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/stripe/webhook", "public"},
 	{"POST", "/my-booking/cancel", "public"},
 	{"GET", "/ics/{token}", "public"},
+	{"POST", "/checkin/step", "public"},
+	{"POST", "/checkin/sign", "public"},
+	{"GET", "/qr/{token}", "public"},
 }
 
 // TestManifestRoles pins the admin page and every route's access to the table.
@@ -415,11 +424,11 @@ func TestManifestPagePaths(t *testing.T) {
 func TestFlowManifest(t *testing.T) {
 	m := loadManifest(t)
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms,
-		[]string{"db", "entities.read", "http.fetch", "log", "mail.send", "settings"}) {
+		[]string{"data.seal", "db", "entities.read", "http.fetch", "log", "mail.send", "settings"}) {
 		t.Errorf("permissions = %v", perms)
 	}
 	for _, p := range m.Permissions {
-		if p == "data.seal" || p == "site.scripts" || strings.HasPrefix(p, "builder.") {
+		if p == "site.scripts" || strings.HasPrefix(p, "builder.") {
 			t.Errorf("permission %s is not for this plugin", p)
 		}
 	}
@@ -439,7 +448,7 @@ func TestFlowManifest(t *testing.T) {
 			public = append(public, r.Method+" "+r.Path)
 		}
 	}
-	wantRoutes := []string{"GET /ical/{room_type}", "GET /ics/{token}", "POST /book/details", "POST /book/hold", "POST /book/pay", "POST /my-booking/cancel", "POST /stripe/webhook"}
+	wantRoutes := []string{"GET /ical/{room_type}", "GET /ics/{token}", "GET /qr/{token}", "POST /book/details", "POST /book/hold", "POST /book/pay", "POST /checkin/sign", "POST /checkin/step", "POST /my-booking/cancel", "POST /stripe/webhook"}
 	if slices.Sort(public); !slices.Equal(public, wantRoutes) {
 		t.Errorf("public routes = %v, want %v", public, wantRoutes)
 	}

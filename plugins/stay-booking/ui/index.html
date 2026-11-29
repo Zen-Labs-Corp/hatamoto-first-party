@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <title>Stay booking</title>
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="checkin.css">
 </head>
 <body>
   <main>
@@ -26,7 +27,43 @@
     <section id="panel-rates" hidden></section>
     <section id="panel-extras" hidden></section>
     <section id="panel-channels" hidden></section>
-    <section id="panel-checkin" hidden></section>
+    <section id="panel-checkin" hidden>
+      <p id="ck-notice" class="notice" role="status" hidden></p>
+      <p>
+        <label>Arrivals on <input id="ck-date" type="date"></label>
+        <button id="ck-load" type="button">Show</button>
+      </p>
+      <p id="ck-settings" class="muted"></p>
+      <table id="ck-table" hidden>
+        <thead><tr><th>Booking</th><th>Guest</th><th>Room</th><th>Check-in</th><th></th></tr></thead>
+        <tbody id="ck-rows"></tbody>
+      </table>
+      <p id="ck-empty" class="muted" hidden>No arrivals on this day.</p>
+      <article id="ck-card" hidden>
+        <h2 id="ck-title"></h2>
+        <p id="ck-stay"></p>
+        <img id="ck-qr" alt="Check-in QR code" width="120" height="120" hidden>
+        <div id="ck-guests"></div>
+        <p id="ck-sign"></p>
+        <p id="ck-retention" class="muted"></p>
+        <p>
+          <button id="ck-reveal" type="button" hidden>Show full numbers</button>
+          <button id="ck-close" type="button">Close</button>
+        </p>
+        <p><button id="ck-print" type="button">Printable card</button></p>
+      </article>
+      <div id="ck-export" class="copy" hidden>
+        <h2>Register export</h2>
+        <p class="muted">Owner only. Shows the register of this day here to copy: this page cannot download a file.</p>
+        <p><button id="ck-getcsv" type="button">Show register</button></p>
+        <textarea id="ck-csv" readonly rows="8" aria-label="Register CSV" hidden></textarea>
+      </div>
+      <article id="ck-printview" hidden>
+        <p class="muted noprint">Print this page from the browser menu (Ctrl+P or ⌘P). Only the card is printed from this panel; the admin menu around it prints too.</p>
+        <p class="noprint"><button id="ck-printclose" type="button">Back</button></p>
+        <div id="ck-printbody"></div>
+      </article>
+    </section>
     <section id="panel-emails" hidden></section>
     <section id="panel-detail" hidden></section>
     <section id="panel-phone" hidden></section>
@@ -34,5 +71,6 @@
   </main>
   <script src="/plugin-ui/_sdk/bridge.js"></script>
   <script src="app.js"></script>
+  <script src="checkin.js"></script>
 </body>
 </html>

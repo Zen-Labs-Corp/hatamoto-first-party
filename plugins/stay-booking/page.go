@@ -11,16 +11,19 @@ func init() { guest.OnFilter(sdk.RenderPage, pageFilter) }
 
 const mainBlockID = "stay-booking-main"
 
-// pageFilter fills the four booking pages. Every other path, the check-in
-// pages included (a later part owns them), returns at once, before any host
-// call: the hook runs on every public page view of the site. It never fails a
-// render: a host error or a panic leaves the page as it was.
+// pageFilter fills the four booking pages and the two check-in pages (the
+// latter work without Stripe keys). Every other path returns at once, before
+// any host call: the hook runs on every public page view of the site. It never
+// fails a render: a host error or a panic leaves the page as it was.
 func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			out, err = p, nil
 		}
 	}()
+	if p.Path == pathCheckIn || p.Path == pathCheckInDone {
+		return checkinPage(p), nil
+	}
 	step := stepPage(p.Path)
 	if step == nil {
 		return p, nil

@@ -1,0 +1,14 @@
+{{define "section-stay_checkin_arrival"}}{{$c := .Content}}{{if $c.token}}<section class="sb sb-checkin" style="max-width:720px;margin:0 auto">
+<h2>Check in · {{$c.code}}</h2>
+<p>Hi {{$c.first_name}}, you arrive on {{$c.arrive_on}}.</p>
+<p>Two minutes now saves the queue at the desk.</p>
+{{with $c.message}}<p class="sb-problem" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/p/stay-booking/checkin/step">
+<input type="hidden" name="t" value="{{$c.token}}">
+<input type="hidden" name="step" value="arrival">
+<label>Arriving around <input type="time" name="arrival_time" value="{{$c.arrival}}"></label>
+<label>Car plate (garage) <input type="text" name="car_plate" maxlength="20" value="{{$c.plate}}"></label>
+<label>Anything we should know? <input type="text" name="requests" maxlength="500" value="{{$c.requests}}"></label>
+<button type="submit">{{$c.next_label}}</button>
+</form>
+</section>{{end}}{{end}}

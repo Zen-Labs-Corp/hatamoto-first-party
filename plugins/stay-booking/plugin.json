@@ -1,7 +1,7 @@
 {
   "name": "stay-booking",
   "version": "0.1.0",
-  "sdk": "^0.29",
+  "sdk": "^0.30",
   "description": "Direct booking for small hotels: availability, rate plans, extras, Stripe payments, manage-booking links, iCal sync and online check-in with a registration card.",
   "permissions": [
     "entities.read",
@@ -9,7 +9,8 @@
     "settings",
     "http.fetch",
     "mail.send",
-    "log"
+    "log",
+    "data.seal"
   ],
   "allowed_hosts": ["api.stripe.com", "*.booking.com", "*.airbnb.com", "*.expedia.com", "*.vrbo.com", "calendar.google.com"],
   "request_headers": ["stripe-signature"],
@@ -38,13 +39,20 @@
     { "method": "POST", "path": "/admin/extras" },
     { "method": "GET", "path": "/admin/channels" },
     { "method": "POST", "path": "/admin/channels" },
+    { "method": "GET", "path": "/admin/checkin", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/checkin/{id}", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/checkin/{id}/reveal", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/exports/checkin.csv" },
     { "method": "POST", "path": "/book/hold", "public": true },
     { "method": "POST", "path": "/book/details", "public": true },
     { "method": "POST", "path": "/book/pay", "public": true },
     { "method": "POST", "path": "/stripe/webhook", "public": true },
     { "method": "POST", "path": "/my-booking/cancel", "public": true },
     { "method": "GET", "path": "/ics/{token}", "public": true },
-    { "method": "GET", "path": "/ical/{room_type}", "public": true }
+    { "method": "GET", "path": "/ical/{room_type}", "public": true },
+    { "method": "POST", "path": "/checkin/step", "public": true },
+    { "method": "POST", "path": "/checkin/sign", "public": true },
+    { "method": "GET", "path": "/qr/{token}", "public": true }
   ],
   "page_paths": ["/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"],
   "page_query": ["checkin", "checkout", "adults", "children", "room", "rate", "t", "step", "guest"],
@@ -56,6 +64,7 @@
       "entity.updated": 5000,
       "entity.deleted": 5000,
       "render.page": 5000,
+      "http_handle": 10000,
       "jsonld.enrich": 1000,
       "func_from_price": 1000,
       "on_cron_maintain": 10000,
@@ -229,6 +238,49 @@
         "description": "IANA name of the hotel's time zone, for example Europe/Rome. It sets the cancellation deadline and today's date.",
         "default": "UTC",
         "maxLength": 64
+      },
+      "checkin_preset": {
+        "type": "string",
+        "title": "Online check-in: country preset",
+        "description": "Which registration details guests are asked for at online check-in. Off turns online check-in and its email off. Check your local rules.",
+        "default": "off",
+        "enum": [
+          "off",
+          "basic",
+          "es",
+          "it",
+          "de",
+          "pt"
+        ]
+      },
+      "checkin_days_before": {
+        "type": "integer",
+        "title": "Check-in email: days before arrival",
+        "description": "The online check-in email goes out this many days before arrival, when a registration form is chosen. 0 sends none.",
+        "default": 3,
+        "minimum": 0,
+        "maximum": 30
+      },
+      "retention_id_days": {
+        "type": "integer",
+        "title": "Keep guest ID details for (days)",
+        "description": "Registration details and the typed signature are deleted this many days after check-out.",
+        "default": 30,
+        "minimum": 1,
+        "maximum": 1825
+      },
+      "arrival_notes": {
+        "type": "string",
+        "title": "Arrival notes",
+        "description": "Plain text shown to guests after online check-in, for example parking and late arrival. One note per line.",
+        "default": "",
+        "maxLength": 1000
+      },
+      "de_foreign_only": {
+        "type": "boolean",
+        "title": "Germany preset: foreign guests only",
+        "description": "Guests who are German nationals skip the extra Germany fields.",
+        "default": true
       }
     }
   }

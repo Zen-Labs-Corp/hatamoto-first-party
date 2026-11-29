@@ -1,0 +1,14 @@
+{{define "section-stay_checkin_card"}}{{$c := .Content}}{{if $c.token}}<section class="sb sb-checkin" style="max-width:720px;margin:0 auto">
+<h2>Registration card</h2>
+<p>Stay: {{$c.stay}}<br>Room: {{$c.room}}<br>Guests: {{$c.guests}}</p>
+{{with $c.balance}}<p>Balance due: {{.}}</p>
+{{end}}{{with $c.city_tax}}<p>City tax at the hotel: {{.}}</p>
+{{end}}{{with $c.message}}<p class="sb-problem" role="alert">{{.}}</p>
+{{end}}<form method="post" action="/p/stay-booking/checkin/sign">
+<input type="hidden" name="t" value="{{$c.token}}">
+<label>Type your full name to sign <input type="text" name="signed_name" maxlength="120" autocomplete="name" required></label>
+<label><input type="checkbox" name="agree" value="1" required> The details above are correct and I agree to the house rules</label>
+<button type="submit">Sign and check in</button>
+</form>
+{{if eq $c.back "arrival"}}<p><a href="/check-in?t={{$c.token}}&amp;step=arrival">Back</a></p>{{else}}<p><a href="/check-in?t={{$c.token}}&amp;step=guest&amp;guest={{$c.back}}">Back</a></p>{{end}}
+</section>{{end}}{{end}}

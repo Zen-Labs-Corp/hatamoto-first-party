@@ -31,6 +31,9 @@ const pgEnv = "STAY_TEST_DATABASE_URL"
 type pgEnvT struct {
 	pool   *pgxpool.Pool
 	schema string
+	// settings is the JSON the fake host answers for settings.get; empty means
+	// the default {"hold_minutes":30}.
+	settings string
 }
 
 // openPG connects, creates the schema, applies the migrations and installs the
@@ -130,7 +133,11 @@ func (e *pgEnvT) migrate(t *testing.T) {
 func (e *pgEnvT) host(fn string, args, out any) error {
 	switch fn {
 	case sdk.FnSettingsGet:
-		return json.Unmarshal([]byte(`{"hold_minutes":30}`), out)
+		raw := e.settings
+		if raw == "" {
+			raw = `{"hold_minutes":30}`
+		}
+		return json.Unmarshal([]byte(raw), out)
 	case sdk.FnLog:
 		return nil
 	case sdk.FnDBQuery, sdk.FnDBExec:

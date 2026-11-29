@@ -61,6 +61,9 @@ func stepHTML(t *testing.T) map[string]string {
 	now = old
 	m.booking = confirmedCell(`"status":"confirmed"`, `"status":"cancelled"`)
 	add("manage cancelled", managePage(t, m, nil).Blocks[0])
+	for k, v := range checkinStepHTML(t) {
+		out[k] = v
+	}
 	return out
 }
 

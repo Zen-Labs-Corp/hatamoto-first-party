@@ -271,6 +271,23 @@ Added by the admin-ical part. Sections 1 to 19 are unchanged.
 | route | `GET /admin/rates`, `POST /admin/rates` | admin-ical | owner; `{kind: unit\|rate_plan\|season\|price\|restriction\|fee, op: save\|delete, row}`; a row that nights, bookings or holds use answers 409 on delete |
 | route | `GET /admin/extras`, `POST /admin/extras` | admin-ical | owner; `{op: save\|delete, row}`; an extra a booking carries answers 409 on delete |
 
+## 21. checkin additions
+
+Added by the check-in part. Sections 1 to 20 are unchanged.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| token kind | `checkin` | checkin | signs the booking's secret; a `booking` or `ics` token never opens check-in |
+| admin route | `GET /admin/checkin` (owner, editor) | checkin | arrivals of a date (`?date=YYYY-MM-DD`) with their check-in status |
+| admin route | `GET /admin/checkin/{id}` (owner, editor) | checkin | masked registration card as JSON; `?format=print` is a standalone page |
+| admin route | `POST /admin/checkin/{id}/reveal` (owner, editor) | checkin | full numbers for the screen; logged with booking id and role |
+| admin route | `GET /admin/exports/checkin.csv` (owner) | checkin | `?preset=&date=`; 413 when over 10000 rows or 700 KB |
+| admin route | `POST /admin/settings/checkin` | checkin | reserved, not served in 0.1.0: a plugin cannot write its own settings, the keys are edited on the Settings tab |
+| setting | `arrival_notes` (string, max 1000, default empty) | checkin | plain text shown after check-in, one note per line |
+| setting | `de_foreign_only` (boolean, default true) | checkin | German nationals skip the extra Germany fields |
+| status | `stay_checkin.status` is `none`, `partial` or `done` | checkin | read through `checkinStatusFor`; no other check-in value is shared |
+| mail kind | `checkin_invite` | checkin | the pre-arrival email; carries the link only |
+
 ## Appendix: room schema
 
 ```json

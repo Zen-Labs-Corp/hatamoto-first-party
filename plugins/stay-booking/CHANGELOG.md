@@ -7,7 +7,7 @@
 - Edit units, rate plans, seasons, prices, restrictions, fees, extras and the confirmation, cancellation and pre-arrival email texts.
 - iCal sync per room type: import from Booking.com, Airbnb, Expedia, Vrbo and Google every 15 minutes, a clash warning on Today, and an export link of your own bookings and blocks.
 
-## Unreleased: guest booking flow
+## Unreleased: guest booking flow and check-in
 
 The plugin's first release; its version stays 0.1.0 until it is released.
 
@@ -20,3 +20,7 @@ The plugin's first release; its version stays 0.1.0 until it is released.
 - Template helper `from_price` and section `room_from_price` (a room's lowest nightly price for room pages and room cards), hotel and room structured data (JSON-LD).
 - Hourly upkeep ends unpaid holds and erases bookings after the retention period.
 - The Stripe return address comes only from the site address, never from the request.
+- Online check-in: a pre-arrival email, a step-by-step check-in page (arrival, guests, signature), and a page with a QR code and arrival notes after check-in. Registration presets for Spain, Italy, Portugal, Germany and a basic one.
+- Document numbers and addresses are sealed with `data.seal` (new permission, SDK 0.30) and opened only for the desk's card, "Show full numbers" and the owner's export.
+- Desk: arrivals of a day, a masked registration card with a print view, and an owner-only CSV export per country.
+- ID details and signatures are cleared a set number of days after check-out (default 30).
