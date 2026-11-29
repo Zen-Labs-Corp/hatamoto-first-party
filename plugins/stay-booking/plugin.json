@@ -141,6 +141,35 @@
         "default": "",
         "writeOnly": true,
         "pattern": "^$|^whsec_[A-Za-z0-9]{10,200}$"
+      },
+      "contact_email": {
+        "type": "string",
+        "title": "Contact email",
+        "description": "Receives booking notices and is printed in guest emails. Leave empty to send no notices.",
+        "default": "",
+        "format": "email",
+        "maxLength": 254
+      },
+      "phone": {
+        "type": "string",
+        "title": "Phone",
+        "description": "Printed in guest emails and on the booking pages.",
+        "default": "",
+        "maxLength": 40
+      },
+      "address": {
+        "type": "string",
+        "title": "Address",
+        "description": "Printed in guest emails and the calendar entry.",
+        "default": "",
+        "maxLength": 300
+      },
+      "timezone": {
+        "type": "string",
+        "title": "Time zone",
+        "description": "IANA name of the hotel's time zone, for example Europe/Rome. It sets the cancellation deadline and today's date.",
+        "default": "UTC",
+        "maxLength": 64
       }
     }
   }

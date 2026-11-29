@@ -27,6 +27,10 @@ This first release is the data and API layer: rooms, units, rates, availability,
 - **Allow pay at hotel**: default off. Lets a rate plan use the pay at hotel payment mode.
 - **Stripe secret key** and **Stripe webhook signing secret**: write-only, stored and never shown. They are used from a later release.
 
+- **Contact email**: receives booking notices and is printed in guest emails. Empty sends no notices.
+- **Phone** and **Address**: printed in guest emails and on the booking pages.
+- **Time zone**: IANA name such as `Europe/Rome`, default `UTC`. It sets today's date and the cancellation deadline.
+
 A value out of range falls back to its default.
 
 ## Permissions

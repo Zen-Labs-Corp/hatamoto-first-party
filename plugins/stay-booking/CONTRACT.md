@@ -232,6 +232,28 @@ The room and offer schemas (appendices below) are single kit `schemas[]` entries
 
 - (none yet)
 
+## 19. booking-flow additions
+
+Added by the booking-flow part. Sections 1 to 18 are unchanged.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| setting | `contact_email` (string, email, default empty) | booking-flow | owner notices go here; empty sends none |
+| setting | `phone` (string, max 40) | booking-flow | printed in guest mail and pages |
+| setting | `address` (string, max 300) | booking-flow | printed in guest mail and the calendar entry |
+| setting | `timezone` (IANA name, default `UTC`) | booking-flow | today's date and the cancellation deadline |
+| table | `stay_meta` (`key`, `value`) in `003_bookings.sql` | booking-flow | internal; holds the signing key of booking links |
+| column | `stay_rate_plans.cancel_days_before` in `003_bookings.sql` | booking-flow | `cancel_days_before` NULL means non-refundable |
+| column | `stay_rate_plans.cancellation_key` (002) | scaffold-inventory | not read by booking-flow |
+| func | `search_date` (template `plugin_stay_booking_search_date <day offset>`) | booking-flow | hotel-local `YYYY-MM-DD` for search defaults |
+| sections | `stay_search`, `stay_results`, `stay_rates`, `stay_details`, `stay_pay`, `stay_confirmed`, `stay_manage`, `stay_notice` | booking-flow | informative; rendered by `render.page` |
+| placeholder block | `fields.anchor` `stay-booking`, or type `stay_booking` | booking-flow | the page hook replaces it; without one it appends a block |
+| token kinds | `booking`, `ics` | booking-flow | check-in adds `checkin` |
+| page_query `step` | also read on `/book`, `/book/details`, `/my-booking` | booking-flow | one flat key list |
+| page_query `rate` | the rate plan `code` | booking-flow | offer links use `/book?rate=<rate_code>` |
+| field `intent` | `cancel` or `ask` on `POST /my-booking/cancel` | booking-flow | `ask` mails the hotel and changes nothing |
+| Go API | `createBooking`, `cancelBooking`, `enqueueMail` | booking-flow | later parts build on them |
+
 ## Appendix: room schema
 
 ```json
