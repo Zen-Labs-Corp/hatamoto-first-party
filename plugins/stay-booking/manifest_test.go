@@ -164,6 +164,9 @@ func TestManifestSDKValidate(t *testing.T) {
 // Later parts append their rows here.
 var routeRoles = []struct{ method, path, access string }{
 	{"GET", "/admin/status", "owner,editor"},
+	{"GET", "/admin/checkin", "owner,editor"},
+	{"GET", "/admin/checkin/{id}", "owner,editor"},
+	{"POST", "/admin/checkin/{id}/reveal", "owner,editor"},
 	{"GET", "/admin/me", "owner,editor"},
 	{"GET", "/admin/today", "owner,editor"},
 	{"POST", "/admin/bookings/{id}/arrived", "owner,editor"},
@@ -193,6 +196,9 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/stripe/webhook", "public"},
 	{"POST", "/my-booking/cancel", "public"},
 	{"GET", "/ics/{token}", "public"},
+	{"POST", "/checkin/step", "public"},
+	{"POST", "/checkin/sign", "public"},
+	{"GET", "/qr/{token}", "public"},
 }
 
 // TestManifestRoles pins the admin page and every route's access to the table.

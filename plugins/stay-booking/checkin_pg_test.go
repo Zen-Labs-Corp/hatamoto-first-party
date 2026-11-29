@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -166,5 +167,30 @@ VALUES (7, 'CA-4K7Q', $1, 'paycode-0007', 'confirmed', 'double', '2027-06-12', '
 	}
 	if n := count(t, e, `SELECT count(*) FROM stay_checkin WHERE booking_id = 7 AND signed_name = 'Marta Lindqvist'`); n != 1 {
 		t.Error("the second sign replaced the name")
+	}
+}
+
+// TestPGCheckinDeskQueries runs the desk's card and list queries against a
+// real database.
+func TestPGCheckinDeskQueries(t *testing.T) {
+	e := openPG(t)
+	old := now
+	t.Cleanup(func() { now = old })
+	now = func() time.Time { return time.Date(2027, 6, 10, 12, 0, 0, 0, time.UTC) }
+	seed(t, e, `INSERT INTO stay_bookings (id, code, secret, pay_code, status, room_type_id, check_in, check_out, adults, guest_name)
+VALUES (7, 'CA-4K7Q', '0123456789abcdef0123456789abcdef', 'paycode-0007', 'confirmed', 'double', '2027-06-12', '2027-06-15', 2, 'Marta Lindqvist')`)
+	seed(t, e, `INSERT INTO stay_checkin (booking_id, status, preset) VALUES (7, 'partial', 'es')`)
+	seed(t, e, `INSERT INTO stay_checkin_guests (booking_id, guest_no, first_name, surname, fields_sealed, fields_masked)
+VALUES (7, 1, 'Marta', 'Lindqvist', 'fake-seal:abc', '{"document_no":"•••••4821"}')`)
+	d, err := loadCard(7)
+	if err != nil || d == nil || d.B.Code != "CA-4K7Q" || d.C == nil || d.C.Preset != "es" || len(d.G) != 1 || d.G[0].Sealed != "fake-seal:abc" {
+		t.Fatalf("card %+v err %v", d, err)
+	}
+	if d, err := loadCard(8); err != nil || d != nil {
+		t.Errorf("unknown booking: %+v %v", d, err)
+	}
+	res := serveCheckinList(adminReq("GET", routeAdminCheckinList, "owner", "", map[string][]string{"date": {"2027-06-12"}}))
+	if res.Status != 200 || !strings.Contains(res.Body, `"code":"CA-4K7Q"`) || !strings.Contains(res.Body, `"status":"partial"`) {
+		t.Errorf("list %d %s", res.Status, res.Body)
 	}
 }

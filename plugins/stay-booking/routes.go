@@ -24,6 +24,17 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.Pattern == "/admin/status" {
 		return serveStatus(r.User), nil
 	}
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		switch r.Pattern {
+		case routeAdminCheckinList:
+			return serveCheckinList(r), nil
+		case routeAdminCheckinCard:
+			return serveCheckinCard(r), nil
+		}
+	}
+	if r.Method == http.MethodPost && r.Pattern == routeAdminCheckinReveal {
+		return serveCheckinReveal(r), nil
+	}
 	return plain(http.StatusNotFound, "not found"), nil
 }
 
