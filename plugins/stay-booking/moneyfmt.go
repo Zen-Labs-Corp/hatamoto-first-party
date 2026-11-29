@@ -61,3 +61,16 @@ func formatWhole(c int64, cur string) string {
 	}
 	return strings.ToUpper(cur) + " " + strconv.FormatInt((c+unit-1)/unit, 10)
 }
+
+// shortMoney is a price as a short label: "EUR 462" for whole units,
+// "EUR 462.50" otherwise.
+func shortMoney(c int64, cur string) string {
+	unit := int64(1)
+	for range currencyExp(cur) {
+		unit *= 10
+	}
+	if c%unit == 0 {
+		return strings.ToUpper(cur) + " " + strconv.FormatInt(c/unit, 10)
+	}
+	return formatMoney(c, cur)
+}

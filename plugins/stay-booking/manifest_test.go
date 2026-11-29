@@ -80,8 +80,11 @@ func TestManifest(t *testing.T) {
 	if n := len(m.Description); n == 0 || n > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
 		t.Errorf("description length %d or forbidden character", n)
 	}
+	// The public routes are the booking flow's rows of contract section 7.
+	allowed := map[string]bool{"POST /book/hold": true, "POST /book/details": true, "POST /book/pay": true,
+		"POST /stripe/webhook": true, "POST /my-booking/cancel": true, "GET /ics/{token}": true}
 	for _, r := range m.Routes {
-		if r.Public {
+		if r.Public && !allowed[r.Method+" "+r.Path] {
 			t.Errorf("route %s %s is public", r.Method, r.Path)
 		}
 	}
@@ -145,11 +148,18 @@ func TestManifestAdminSurface(t *testing.T) {
 	if m.UI.Title != "Stay booking" || !slices.Equal(m.UI.Roles, owners) {
 		t.Errorf("ui = %+v", m.UI)
 	}
-	if len(m.Routes) != 1 || m.Routes[0].Method != "GET" || m.Routes[0].Path != "/admin/status" {
-		t.Fatalf("routes = %+v", m.Routes)
+	var admin int
+	for _, r := range m.Routes {
+		if r.Public {
+			continue
+		}
+		admin++
+		if r.Method != "GET" || r.Path != "/admin/status" || !slices.Equal(r.Roles, owners) {
+			t.Errorf("non-public route = %+v", r)
+		}
 	}
-	if m.Routes[0].Public || !slices.Equal(m.Routes[0].Roles, owners) {
-		t.Errorf("route = %+v", m.Routes[0])
+	if admin != 1 {
+		t.Fatalf("%d non-public routes, want GET /admin/status only: %+v", admin, m.Routes)
 	}
 }
 

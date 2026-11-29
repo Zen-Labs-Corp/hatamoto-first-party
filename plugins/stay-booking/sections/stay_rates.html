@@ -1,0 +1,23 @@
+{{define "section-stay_rates"}}{{$c := .Content}}{{if $c.plans}}<section class="sb sb-rates" style="max-width:720px;margin:0 auto">
+<p><a href="{{$c.back_href}}">Back to rooms</a></p>
+<h2>{{$c.room_name}}</h2>
+{{with $c.problem}}<p class="sb-problem" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/p/stay-booking/book/hold">
+<fieldset>
+<legend>Choose your rate</legend>
+{{range $c.plans}}<label class="sb-plan">{{if .checked}}<input type="radio" name="rate" value="{{.key}}" required checked>{{else}}<input type="radio" name="rate" value="{{.key}}" required>{{end}} <strong>{{.name}}</strong> {{.price}}<br><span>{{.policy}}</span> <span>{{.pay_text}}</span></label>
+{{end}}</fieldset>
+{{if $c.extras}}<fieldset>
+<legend>Add to your stay</legend>
+{{range $c.extras}}<label class="sb-extra">{{if .disabled}}<input type="checkbox" name="extra" value="{{.id}}" disabled>{{else}}<input type="checkbox" name="extra" value="{{.id}}">{{end}} {{.label}}</label>
+{{end}}</fieldset>{{end}}
+<input type="hidden" name="checkin" value="{{$c.checkin}}">
+<input type="hidden" name="checkout" value="{{$c.checkout}}">
+<input type="hidden" name="adults" value="{{$c.adults}}">
+<input type="hidden" name="children" value="{{$c.children}}">
+<input type="hidden" name="room" value="{{$c.room}}">
+<input type="hidden" name="ft" value="{{$c.ft}}">
+<div style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+<button type="submit">Continue</button>
+</form>
+</section>{{end}}{{end}}

@@ -1,0 +1,148 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+var ratesQuery = map[string]string{"checkin": "2027-06-19", "checkout": "2027-06-22", "adults": "2", "children": "0", "room": "r1"}
+
+func ratesPage(t *testing.T, h *flowHostT, extra map[string]string) sdk.PageContext {
+	t.Helper()
+	q := map[string]string{}
+	for k, v := range ratesQuery {
+		q[k] = v
+	}
+	for k, v := range extra {
+		q[k] = v
+	}
+	out, err := pageFilter(sdk.PageContext{Path: pathBook, Query: q, Blocks: []sdk.Block{{ID: "ph", Type: placeholderType}}})
+	if err != nil || len(out.Blocks) != 1 {
+		t.Fatalf("%+v %v", out, err)
+	}
+	return out
+}
+
+func TestRatesContentPolicies(t *testing.T) {
+	h := flowHost(t)
+	out := ratesPage(t, h, map[string]string{"rate": "saver"})
+	b := out.Blocks[0]
+	if b.Type != "stay_rates" || b.ID != "ph" {
+		t.Fatalf("block = %+v", b)
+	}
+	c := b.Content
+	plans := c["plans"].([]map[string]any)
+	if len(plans) != 2 || c["room_name"] != "Double" || c["back_href"] != "/book?adults=2&checkin=2027-06-19&checkout=2027-06-22&children=0&rate=saver" {
+		t.Fatalf("content = %+v", c)
+	}
+	flex, saver := plans[0], plans[1]
+	if flex["key"] != "flex" || flex["price"] != "EUR 300" || flex["policy"] != "Free cancellation until 5 Jun." ||
+		flex["pay_text"] != "Pay EUR 300 now." || flex["checked"] != false {
+		t.Errorf("flex = %+v", flex)
+	}
+	if saver["key"] != "saver" || saver["price"] != "EUR 240" || saver["policy"] != "Paid now. No refund if you cancel." || saver["checked"] != true {
+		t.Errorf("saver = %+v", saver)
+	}
+	if c["checkin"] != "2027-06-19" || c["room"] != "r1" || c["adults"] != "2" || c["problem"] != nil || c["ft"] == "" {
+		t.Errorf("hidden = %+v", c)
+	}
+	if n := len(h.statements("room_types")); n != 1 {
+		t.Errorf("%d availability reads, want 1", n)
+	}
+}
+
+func TestRatesDepositAndHotelText(t *testing.T) {
+	h := flowHost(t)
+	h.plans = `[{"id":1,"code":"flex","name":"Flex","payment_mode":"deposit","deposit_percent":30,"cancel_days_before":14},
+{"id":2,"code":"saver","name":"Saver","payment_mode":"pay_at_hotel","deposit_percent":0,"cancel_days_before":null}]`
+	plans := ratesPage(t, h, nil).Blocks[0].Content["plans"].([]map[string]any)
+	if plans[0]["pay_text"] != "Pay EUR 90 now, EUR 210 at the hotel." || plans[1]["pay_text"] != "Pay at the hotel." || plans[1]["policy"] != "No refund if you cancel." {
+		t.Errorf("plans = %+v", plans)
+	}
+	if plans[0]["checked"] != false || plans[1]["checked"] != false {
+		t.Error("a plan is preselected without a rate")
+	}
+}
+
+func TestRatesExtraFull(t *testing.T) {
+	h := flowHost(t)
+	h.extras = `[{"id":3,"code":"parking","name":"Parking","unit":"night","price_cents":1800,"cap_per_night":5,"left":4},
+{"id":4,"code":"cot","name":"Cot","unit":"stay","price_cents":0,"cap_per_night":1,"left":0},
+{"id":5,"code":"late","name":"Late check-out","unit":"stay","price_cents":2050,"cap_per_night":null,"left":-1}]`
+	ex := ratesPage(t, h, nil).Blocks[0].Content["extras"].([]map[string]any)
+	if len(ex) != 3 || ex[0]["label"] != "Parking, EUR 18 a night (4 left)" || ex[0]["disabled"] != false ||
+		ex[1]["label"] != "Cot, EUR 0 (sold out)" || ex[1]["disabled"] != true || ex[2]["label"] != "Late check-out, EUR 20.50" || ex[2]["id"] != "5" {
+		t.Errorf("extras = %+v", ex)
+	}
+	html := renderSection(t, "stay_rates", ratesPage(t, h, nil).Blocks[0].Content)
+	if !strings.Contains(html, `name="extra" value="4" disabled`) || !strings.Contains(html, `name="extra" value="3">`) {
+		t.Errorf("html = %s", html)
+	}
+}
+
+func TestRatesTakenNotice(t *testing.T) {
+	h := flowHost(t)
+	c := ratesPage(t, h, map[string]string{"step": stepTaken}).Blocks[0].Content
+	if p, _ := c["problem"].(string); !strings.Contains(p, "Someone just booked the last one") {
+		t.Errorf("problem = %v", c["problem"])
+	}
+	c = ratesPage(t, h, map[string]string{"step": stepExtraFull}).Blocks[0].Content
+	if p, _ := c["problem"].(string); !strings.Contains(p, "That extra just sold out") {
+		t.Errorf("problem = %v", c["problem"])
+	}
+	if !strings.Contains(renderSection(t, "stay_rates", c), `role="alert"`) {
+		t.Error("problem is not shown")
+	}
+}
+
+func TestRatesNothingOfferedAndUnknownRoom(t *testing.T) {
+	h := flowHost(t)
+	h.avail = strings.Replace(twoPlanCell, `"free_units":[11,12]`, `"free_units":[]`, 1)
+	b := ratesPage(t, h, nil).Blocks[0]
+	if b.Type != "stay_notice" || b.Content["title"] != "No rooms available" {
+		t.Errorf("sold out: %+v", b)
+	}
+	b = ratesPage(t, h, map[string]string{"room": "r9x"}).Blocks[0]
+	if b.Type != "stay_notice" || b.Content["title"] != "This link does not work" {
+		t.Errorf("unknown room: %+v", b)
+	}
+}
+
+// Nothing in the form is a price, an offer or an extra the guest could edit.
+func TestRatesFormHasNoPrices(t *testing.T) {
+	h := flowHost(t)
+	h.extras = `[{"id":3,"code":"parking","name":"Parking","unit":"night","price_cents":1800,"cap_per_night":5,"left":4}]`
+	html := renderSection(t, "stay_rates", ratesPage(t, h, map[string]string{"rate": "flex"}).Blocks[0].Content)
+	if !strings.Contains(html, `method="post" action="`+routePrefix+routeHold+`"`) {
+		t.Errorf("form target: %s", html)
+	}
+	var hidden []string
+	for _, part := range strings.Split(html, `<input type="hidden" name="`)[1:] {
+		hidden = append(hidden, part[:strings.IndexByte(part, '"')])
+	}
+	if strings.Join(hidden, ",") != "checkin,checkout,adults,children,room,ft" {
+		t.Errorf("hidden fields = %v", hidden)
+	}
+	for _, want := range []string{`name="website" tabindex="-1" autocomplete="off"`, `value="flex" required checked`, `value="saver" required>`, "<button type=\"submit\">Continue</button>"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+	if strings.Contains(html, "<script") || strings.Contains(html, "<textarea") {
+		t.Error("banned markup")
+	}
+}
+
+func TestShortMoney(t *testing.T) {
+	for _, c := range []struct {
+		cents int64
+		cur   string
+		want  string
+	}{{46200, "EUR", "EUR 462"}, {2050, "eur", "EUR 20.50"}, {0, "EUR", "EUR 0"}, {1200, "JPY", "JPY 1200"}, {1500, "KWD", "KWD 1.500"}} {
+		if got := shortMoney(c.cents, c.cur); got != c.want {
+			t.Errorf("shortMoney(%d, %s) = %q, want %q", c.cents, c.cur, got, c.want)
+		}
+	}
+}

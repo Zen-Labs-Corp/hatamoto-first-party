@@ -11,7 +11,8 @@
   ],
   "ui": { "title": "Stay booking", "roles": ["owner", "editor"] },
   "routes": [
-    { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] }
+    { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/book/hold", "public": true }
   ],
   "page_paths": ["/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"],
   "page_query": ["checkin", "checkout", "adults", "children", "room", "rate", "t", "step", "guest"],
