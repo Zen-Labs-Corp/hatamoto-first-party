@@ -147,7 +147,10 @@ func availability(q availQuery) ([]offer, error) {
 	if validQuery(q) != nil {
 		return invalidOffers(), nil
 	}
-	s, _ := loadSettings()
+	s, err := loadSettings()
+	if err != nil {
+		return nil, err
+	}
 	d, err := loadAvailability(q)
 	if err != nil {
 		return nil, err

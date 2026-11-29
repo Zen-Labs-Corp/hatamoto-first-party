@@ -39,11 +39,12 @@ func defaultSettings() settings {
 	}
 }
 
-// loadSettings never fails the caller: a host error gives the defaults.
+// loadSettings returns the host error. Money paths (availability, hold) must
+// not quote from defaults; hooks and cron do not call it and keep working.
 func loadSettings() (settings, error) {
-	var s settings
+	s := defaultSettings()
 	if err := callHost("settings.get", struct{}{}, &s); err != nil {
-		return defaultSettings(), nil
+		return settings{}, err
 	}
 	return s, nil
 }

@@ -134,7 +134,10 @@ func hold(r holdRequest) (holdResult, error) {
 		}
 		return holdResult{Status: "unavailable", Reason: o.Reason}, nil
 	}
-	s, _ := loadSettings()
+	s, err := loadSettings()
+	if err != nil {
+		return holdResult{}, err
+	}
 	for range min(o.FreeUnits+1, maxHoldAttempts) {
 		code, err := newHoldCode()
 		if err != nil {

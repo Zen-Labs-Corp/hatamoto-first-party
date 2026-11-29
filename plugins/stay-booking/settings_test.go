@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+
+	"hatamoto.dev/sdk"
 )
 
 // withSettings fakes settings.get with raw JSON, or a host error.
@@ -63,13 +65,40 @@ func TestSettingsRanges(t *testing.T) {
 	}
 }
 
-func TestSettingsHostErrorGivesDefaults(t *testing.T) {
-	withSettings(t, "", errors.New("host down"))
-	s, err := loadSettings()
-	if err != nil {
-		t.Fatalf("loadSettings failed: %v", err)
+func TestSettingsHostErrorIsReturned(t *testing.T) {
+	hostErr := errors.New("host down")
+	withSettings(t, "", hostErr)
+	if _, err := loadSettings(); !errors.Is(err, hostErr) {
+		t.Fatalf("loadSettings err = %v", err)
 	}
-	if s != defaultSettings() || !s.PricesIncludeTax || s.HoldMinutes != 30 {
-		t.Fatalf("settings = %+v", s)
+}
+
+func TestSettingsNullKeepsDefaults(t *testing.T) {
+	withSettings(t, "null", nil)
+	s, err := loadSettings()
+	if err != nil || s != defaultSettings() {
+		t.Fatalf("settings = %+v, %v", s, err)
+	}
+}
+
+func TestMoneyPathsRefuseWithoutSettings(t *testing.T) {
+	h := newFakeHost(t)
+	inner := callHost
+	hostErr := &sdk.HostError{Code: sdk.ErrCapabilityDenied, Message: "denied"}
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnSettingsGet {
+			return hostErr
+		}
+		return inner(fn, args, out)
+	}
+	h.answer = func(call) (string, error) { return availCell("2"), nil }
+	if got, err := availability(availQuery{CheckIn: "2027-05-10", CheckOut: "2027-05-13", Adults: 2}); !errors.Is(err, hostErr) || got != nil {
+		t.Errorf("availability = %+v, %v", got, err)
+	}
+	if res, err := hold(holdReq()); !errors.Is(err, hostErr) || res.Status == "held" {
+		t.Errorf("hold = %+v, %v", res, err)
+	}
+	if n := len(h.dbCalls()); n != 0 {
+		t.Errorf("%d db calls, want none", n)
 	}
 }
