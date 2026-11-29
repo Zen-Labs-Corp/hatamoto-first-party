@@ -111,3 +111,24 @@ func TestInventoryInvariants(t *testing.T) {
 		t.Error("stay_bookings belongs to a later part")
 	}
 }
+
+func TestRatesTables(t *testing.T) {
+	text := migrationText(t)
+	for _, tbl := range []string{
+		"stay_room_types", "stay_units", "stay_closed_dates", "stay_holds", "stay_nights",
+		"stay_rate_plans", "stay_seasons", "stay_prices", "stay_restrictions", "stay_fees",
+	} {
+		if !strings.Contains(text, "CREATE TABLE "+tbl+" (") {
+			t.Errorf("no migration creates %s", tbl)
+		}
+	}
+	raw, err := os.ReadFile("migrations/002_rates.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Same pattern as the offer rate_code of the room schema: an offer code
+	// with an underscore must be able to match a plan.
+	if !strings.Contains(string(raw), "^[a-z0-9_-]{1,40}$") {
+		t.Error("002_rates.sql: rate plan code pattern differs from the offer rate_code pattern")
+	}
+}
