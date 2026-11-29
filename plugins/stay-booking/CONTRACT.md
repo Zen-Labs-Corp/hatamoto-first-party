@@ -172,7 +172,8 @@ Rate-plan columns (not settings): `payment_mode` (`full`/`deposit`/`pay_at_hotel
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `booking_search` | section: date + guests GET form to `/book` | booking-flow | theme partial calls it |
-| `from_price` | func; template `plugin_stay_booking_from_price <room entry id>` gives "from EUR 417" or "" | booking-flow | |
+| `room_from_price` | section: `<p class="sb sb-from-price">from EUR 139</p>` for `Content.room` (room entry id or room path), nothing when there is no price or no room | stay-from-price | themes call it through section-dispatch (renders nothing when the plugin is absent) |
+| `from_price` | func; template `plugin_stay_booking_from_price <room entry id or room path>` gives "from EUR 417" or ""; a path (e.g. `/rooms/garden-double`, locale prefix allowed, ASCII letters, digits, `-`, `_`, `/`, up to 200 characters) is resolved with entities.get and must be a room entry; lowest nightly price over active plans, base prices and seasons starting within 365 days | booking-flow | themes use the room_from_price section instead |
 
 ## 13. Migrations
 
@@ -194,7 +195,7 @@ Per plugin, goose Up only; append, never renumber.
 | schemas | `room` (`/rooms/{slug}`), `offer` (`/offers/{slug}`), `stay-page` (`/{path}`, `{"type":"object"}`) | hotel-kit | 3 of 16; room and offer entries are the JSON in the two appendices below |
 | pages | `home` (homepage), `rooms`, `offers`, `book`, `details`, `confirmed`, `my-booking`, `check-in`, `done`, `about`, `dining`, `location`, `gallery`, `faq`, `policies`, `book-direct`, `contact`, `privacy` | hotel-kit | 18 of 32; `details`, `confirmed` under `book`, `done` under `check-in` |
 | plugins | `stay-booking` `^0.1` (grant all), `reviews`, `form-alerts`, `subscriber-sync`, `popups` | hotel-kit | 5 of 8 |
-| theme | `yuugen`, activate | hotel-kit | 1 of 8; calls `plugin_stay_booking_from_price` |
+| theme | `yuugen`, activate | hotel-kit | 1 of 8; prices through section room_from_price: room single (dot = page root) `{{with .Entity}}{{template "section-dispatch" dict "Type" "room_from_price" "Content" (dict "room" .ID)}}{{end}}`; room card in a range (dot = the list item) `{{template "section-dispatch" dict "Type" "room_from_price" "Content" (dict "room" .URL)}}`; style `.sb-from-price`; never name plugin_stay_booking_* in the theme |
 | menus | `header`, `footer` | hotel-kit | theme menu locations `header`, `footer` |
 | switches | `homepage: home` | hotel-kit | |
 | kit `sdk` | `"sdk": "^0.30"` | hotel-kit | needs core with `pages[].parent` |
