@@ -1,1 +1,1 @@
-{{define "section-room_from_price"}}{{$id := ""}}{{with .Content}}{{with .room}}{{$id = .}}{{end}}{{end}}{{with plugin_stay_booking_from_price $id}}<p class="sb sb-from-price">{{.}}</p>{{end}}{{end}}
+{{define "section-room_from_price"}}{{$id := ""}}{{with .Content}}{{with .room}}{{$id = .}}{{end}}{{end}}{{with $id}}{{with plugin_stay_booking_from_price .}}<p class="sb sb-from-price">{{.}}</p>{{end}}{{end}}{{end}}
