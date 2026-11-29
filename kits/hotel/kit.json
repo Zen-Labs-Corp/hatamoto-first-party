@@ -1,0 +1,181 @@
+{
+  "name": "hotel",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.30",
+  "title": "Boutique hotel",
+  "description": "Direct booking and online check-in for a small hotel. Room pages, a booking engine with Stripe, pre-arrival check-in and a desk view.",
+  "plugins": [
+    {
+      "name": "stay-booking",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.1"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1"
+    }
+  ],
+  "themes": [
+    {
+      "name": "yuugen",
+      "range": "^0.1",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "room",
+      "name": "Rooms",
+      "schema": {
+        "type": "object",
+        "title": "Room",
+        "description": "A room type guests can book.",
+        "properties": {
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          },
+          "size_m2": {
+            "type": "integer",
+            "title": "Size (m²)",
+            "minimum": 0
+          },
+          "beds": {
+            "type": "string",
+            "title": "Beds",
+            "x-hm-field": "plaintext"
+          },
+          "max_adults": {
+            "type": "integer",
+            "title": "Max adults",
+            "minimum": 1,
+            "default": 2
+          },
+          "max_children": {
+            "type": "integer",
+            "title": "Max children",
+            "minimum": 0,
+            "default": 0
+          },
+          "amenities": {
+            "type": "array",
+            "title": "Amenities",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "view": {
+            "type": "string",
+            "title": "View",
+            "x-hm-field": "plaintext"
+          },
+          "highlights": {
+            "type": "array",
+            "title": "Highlights",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          }
+        },
+        "required": [
+          "max_adults"
+        ],
+        "x-hm-order": [
+          "gallery",
+          "size_m2",
+          "beds",
+          "max_adults",
+          "max_children",
+          "amenities",
+          "view",
+          "highlights"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/rooms/{slug}"
+      }
+    },
+    {
+      "slug": "offer",
+      "name": "Offers",
+      "schema": {
+        "type": "object",
+        "title": "Offer",
+        "description": "A package or special offer shown on the offers page.",
+        "properties": {
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "x-hm-field": "image"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "valid_from": {
+            "type": "string",
+            "title": "Valid from",
+            "format": "date"
+          },
+          "valid_to": {
+            "type": "string",
+            "title": "Valid to",
+            "format": "date"
+          },
+          "rate_code": {
+            "type": "string",
+            "title": "Rate code",
+            "description": "Matches a rate plan code in stay-booking.",
+            "pattern": "^[a-z0-9_-]{1,40}$"
+          }
+        },
+        "x-hm-order": [
+          "image",
+          "summary",
+          "valid_from",
+          "valid_to",
+          "rate_code"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/offers/{slug}"
+      }
+    },
+    {
+      "slug": "stay-page",
+      "name": "Stay pages",
+      "schema": {
+        "type": "object"
+      },
+      "settings": {
+        "url_pattern": "/{path}"
+      }
+    }
+  ],
+  "pages": [],
+  "menus": [],
+  "switches": {
+    "homepage": "home"
+  }
+}
