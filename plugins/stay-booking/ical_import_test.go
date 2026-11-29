@@ -309,3 +309,25 @@ func TestICalImportClampsToHorizon(t *testing.T) {
 		t.Fatalf("upserts = %+v", up)
 	}
 }
+
+func TestICalImportDatabaseErrorIsRecorded(t *testing.T) {
+	h := newICalFetchHost(t)
+	h.body = readTestdata(t, "booking.ics")
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "INSERT INTO stay_ical_events") {
+			return "", errors.New("db down")
+		}
+		return inner(c)
+	}
+	runICal(newDeadline(icalBudget))
+	bad := h.sqls("SET last_error = $2")
+	if len(bad) != 1 {
+		t.Fatalf("%d error updates, want 1", len(bad))
+	}
+	for _, w := range []string{"DELETE FROM stay_ical_events", "last_ok_at = now()"} {
+		if n := len(h.sqls(w)); n != 0 {
+			t.Errorf("%d statements with %q after a database error", n, w)
+		}
+	}
+}

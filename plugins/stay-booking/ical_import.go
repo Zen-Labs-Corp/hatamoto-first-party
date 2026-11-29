@@ -60,6 +60,16 @@ func runICal(dl deadline) {
 // or incomplete read keeps every row and only records the reason. A feed that
 // runs out of time is left due. Every step can run again.
 func syncFeed(f feedRow, loc *time.Location, today string, dl deadline) error {
+	err := readFeed(f, loc, today, dl)
+	if err != nil {
+		// A database error must not leave "Last sync OK" on the feed. Nothing
+		// was released: the release step is the last one and never ran.
+		_ = feedFailed(f.ID, "the calendar could not be stored")
+	}
+	return err
+}
+
+func readFeed(f feedRow, loc *time.Location, today string, dl deadline) error {
 	body, reason := fetchICal(f.URL, dl)
 	if reason == reasonNoTime {
 		return nil
