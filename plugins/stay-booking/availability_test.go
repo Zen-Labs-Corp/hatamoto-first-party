@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -137,6 +138,10 @@ func TestAvailabilityInvalid(t *testing.T) {
 		"age 18":       func(q *availQuery) { q.ChildAges = []int{18} },
 		"negative age": func(q *availQuery) { q.ChildAges = []int{-1} },
 		"21 children":  func(q *availQuery) { q.ChildAges = make([]int, 21) },
+		"two days ago": func(q *availQuery) { q.CheckIn, q.CheckOut = "2026-12-30", "2026-12-31" },
+		"3 years out":  func(q *availQuery) { q.CheckIn, q.CheckOut = "2030-01-01", "2030-01-02" },
+		"year 0":       func(q *availQuery) { q.CheckIn, q.CheckOut = "0000-01-01", "0000-01-02" },
+		"year 2101":    func(q *availQuery) { q.CheckIn, q.CheckOut = "2101-01-01", "2101-01-02" },
 	} {
 		qq := q
 		mod(&qq)
@@ -196,5 +201,18 @@ func TestAvailabilityInvalidSkipsDatabase(t *testing.T) {
 	got, err := availability(availQuery{CheckIn: "nope", CheckOut: "2027-05-12", Adults: 2})
 	if err != nil || len(got) != 1 || got[0].Reason != "invalid" || len(h.dbCalls()) != 0 {
 		t.Errorf("got %+v, %v, calls %d", got, err, len(h.dbCalls()))
+	}
+}
+
+func TestAvailabilityDateBoundsEdges(t *testing.T) {
+	// the clock is 2027-01-01 12:00 UTC
+	for in, ok := range map[string]bool{
+		"2026-12-31": true, "2026-12-30": false, "2027-01-01": true, "2028-12-31": true, "2029-01-01": true, "2029-01-02": false,
+	} {
+		d, _ := time.Parse(dateLayout, in)
+		q := availQuery{CheckIn: in, CheckOut: d.AddDate(0, 0, 1).Format(dateLayout), Adults: 2}
+		if got := validQuery(q) == nil; got != ok {
+			t.Errorf("check_in %s valid = %v, want %v", in, got, ok)
+		}
 	}
 }

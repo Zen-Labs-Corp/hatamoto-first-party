@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"time"
 )
 
 // Limits that keep one availability answer small.
@@ -124,6 +125,9 @@ func validQuery(q availQuery) error {
 	if _, err := nights(q.CheckIn, q.CheckOut); err != nil {
 		return err
 	}
+	if err := checkInBounds(q.CheckIn); err != nil {
+		return err
+	}
 	if q.Adults < 1 || q.Adults > maxAdults {
 		return errors.New("adults is 1 to 20")
 	}
@@ -137,6 +141,29 @@ func validQuery(q availQuery) error {
 	}
 	return nil
 }
+
+// checkInBounds refuses a check-in in the past, too far ahead, or in a year
+// the database does not take. UTC today minus one day tolerates every hotel
+// time zone without knowing the hotel's.
+func checkInBounds(checkIn string) error {
+	d, err := time.Parse(dateLayout, checkIn)
+	if err != nil {
+		return err
+	}
+	today := now().UTC().Truncate(24 * time.Hour)
+	switch {
+	case d.Year() < 2000 || d.Year() > 2100:
+		return errors.New("check_in year is 2000 to 2100")
+	case d.Before(today.AddDate(0, 0, -1)):
+		return errors.New("check_in is in the past")
+	case d.After(today.AddDate(maxAheadYears, 0, 0)):
+		return errors.New("check_in is too far ahead")
+	}
+	return nil
+}
+
+// maxAheadYears is how far ahead a stay may start.
+const maxAheadYears = 2
 
 // invalidOffers is the answer to a malformed question.
 func invalidOffers() []offer { return []offer{{Reason: "invalid"}} }

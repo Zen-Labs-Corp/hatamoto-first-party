@@ -3,12 +3,21 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
+
+// TestMain fixes the clock so the 2027 stays in the tests stay inside the
+// date bounds.
+func TestMain(m *testing.M) {
+	now = func() time.Time { return time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC) }
+	os.Exit(m.Run())
+}
 
 func jsonInto(raw string, out any) error { return json.Unmarshal([]byte(raw), out) }
 
