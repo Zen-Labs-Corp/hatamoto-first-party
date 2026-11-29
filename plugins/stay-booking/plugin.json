@@ -20,6 +20,7 @@
     { "method": "GET", "path": "/admin/today", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/bookings/{id}/arrived", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/bookings/{id}/departed", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/calendar", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/admin/bookings", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/bookings", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/admin/bookings/{id}", "roles": ["owner", "editor"] },

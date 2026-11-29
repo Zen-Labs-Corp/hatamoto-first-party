@@ -28,6 +28,8 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return markStay(r.User, r, "arrived"), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/bookings/{id}/departed":
 		return markStay(r.User, r, "departed"), true
+	case get && r.Pattern == "/admin/calendar":
+		return serveCalendar(r), true
 	case get && r.Pattern == "/admin/bookings":
 		return serveBookingList(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/bookings":
