@@ -29,6 +29,9 @@ func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.Pattern == routeICS {
 		return serveICS(r), true
 	}
+	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.Pattern == routeICalExport {
+		return serveICalExport(r), true
+	}
 	return sdk.HTTPResponse{}, false
 }
 
