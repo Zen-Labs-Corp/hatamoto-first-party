@@ -115,6 +115,7 @@ func pageResults(p sdk.PageContext, s flowSettings, st stepState, today string) 
 		return notice(p, s, "error")
 	}
 	back := stayHref(stepState{Rate: st.Rate})
+	hints := freeFromHints(st.Q, avail, facts)
 	rooms, bookable := []map[string]any{}, false
 	for _, a := range avail {
 		f, ok := facts[a.RoomTypeID]
@@ -132,14 +133,16 @@ func pageResults(p sdk.PageContext, s flowSettings, st stepState, today string) 
 				card["left"] = strconv.Itoa(a.UnitsLeft) + " left"
 			}
 			card["href"] = stayHref(stepState{Q: st.Q, Room: a.RoomTypeID, Rate: st.Rate})
-		} else if t, ok := reasonText[a.Reason]; ok {
-			card["reason_text"] = t
 		} else {
-			card["reason_text"] = "Not available."
+			card["reason_text"] = reasonOr(a.Reason)
+			if d, ok := hints[a.RoomTypeID]; ok {
+				card["hint"] = "Free from " + shortDate(d) + "."
+				card["hint_href"] = stayHref(stepState{Q: shiftStay(st.Q, d), Rate: st.Rate})
+			}
 		}
 		rooms = append(rooms, card)
 	}
-	if !bookable {
+	if !bookable && len(hints) == 0 {
 		return noticeBack(p, s, "no_rooms", back)
 	}
 	note := "Prices for the whole stay, taxes included."
@@ -149,6 +152,40 @@ func pageResults(p sdk.PageContext, s flowSettings, st stepState, today string) 
 	return placeBlock(p, "stay_results", map[string]any{
 		"title": "Choose your room", "summary": summaryLine(st.Q), "change_href": back,
 		"note": note, "rooms": rooms})
+}
+
+func reasonOr(reason string) string {
+	if t, ok := reasonText[reason]; ok {
+		return t
+	}
+	return "Not available."
+}
+
+// freeFromHints asks for the next free arrival of the shown rooms that are
+// sold out or closed, and only then: nothing is asked when every room is free.
+// A failing query gives no hint.
+func freeFromHints(q stayQuery, avail []roomAvail, facts map[string]roomFact) map[string]string {
+	var ids []string
+	for _, a := range avail {
+		if _, shown := facts[a.RoomTypeID]; shown && !a.Available && (a.Reason == "sold_out" || a.Reason == "closed") {
+			ids = append(ids, a.RoomTypeID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	hints, err := freeFrom(ids, q)
+	if err != nil {
+		return nil
+	}
+	return hints
+}
+
+// shiftStay is the same stay length starting on arrive.
+func shiftStay(q stayQuery, arrive string) stayQuery {
+	n, _ := nights(q.CheckIn, q.CheckOut)
+	q.CheckIn, q.CheckOut = arrive, addDays(arrive, len(n))
+	return q
 }
 
 // summaryLine is "3 nights · 2 adults, 1 child".

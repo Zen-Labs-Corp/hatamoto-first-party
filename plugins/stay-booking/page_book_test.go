@@ -11,14 +11,28 @@ import (
 // availability of the adapter tests and the rooms list.
 func bookPage(t *testing.T, cell string, query map[string]string) (sdk.PageContext, *fakeHost) {
 	t.Helper()
+	return bookPageHint(t, cell, hintCell, query)
+}
+
+// bookPageHint is bookPage with its own answer to the free-from query.
+func bookPageHint(t *testing.T, cell, hint string, query map[string]string) (sdk.PageContext, *fakeHost) {
+	t.Helper()
 	h := roomsHost(t)
-	h.answer = func(call) (string, error) { return cell, nil }
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "generate_series(1, 60)") {
+			return hint, nil
+		}
+		return cell, nil
+	}
 	out, err := pageFilter(sdk.PageContext{Path: pathBook, Query: query, Blocks: []sdk.Block{{ID: "ph", Type: placeholderType}}})
 	if err != nil || len(out.Blocks) != 1 {
 		t.Fatalf("%+v %v", out, err)
 	}
 	return out, h
 }
+
+// hintCell answers the free-from query of the sold-out room r2.
+const hintCell = `{"r2":"2027-05-20"}`
 
 var searchQuery = map[string]string{"checkin": "2027-05-10", "checkout": "2027-05-13", "adults": "2", "children": "0"}
 
@@ -105,8 +119,8 @@ func TestBookResultsCards(t *testing.T) {
 			t.Errorf("missing %q in %s", want, html)
 		}
 	}
-	if n := len(h.calls); n != 1 {
-		t.Errorf("%d db calls, want 1 availability read", n)
+	if n := len(h.calls); n != 2 {
+		t.Errorf("%d db calls, want the availability read and the free-from hint", n)
 	}
 	if n := len(h.entityCalls); n != 1 {
 		t.Errorf("%d entity calls, want 1", n)
@@ -124,10 +138,16 @@ func TestBookUnpublishedRoomNotShown(t *testing.T) {
 
 func TestBookNoneAvailableNotice(t *testing.T) {
 	cell := strings.Replace(twoPlanCell, `"free_units":[11,12]`, `"free_units":[]`, 1)
-	out, _ := bookPage(t, cell, searchQuery)
+	// Nothing free and no later date either: the notice.
+	out, _ := bookPageHint(t, cell, `{}`, searchQuery)
 	b := out.Blocks[0]
 	if b.Type != "stay_notice" || b.Content["title"] != "No rooms available" || b.Content["back"] != "/book" {
 		t.Errorf("block = %+v", b)
+	}
+	// A later free date is worth showing: the cards carry it.
+	out, _ = bookPage(t, cell, searchQuery)
+	if out.Blocks[0].Type != "stay_results" {
+		t.Errorf("with a free-from hint: %+v", out.Blocks[0])
 	}
 }
 
