@@ -140,3 +140,29 @@ func TestCheckinFlowCardPage(t *testing.T) {
 		t.Errorf("online tax or message wrong: %s", html)
 	}
 }
+
+func TestCheckinFlowGuestPageSavedSealedFieldsNotRequired(t *testing.T) {
+	h := guestPageHost(t, `{"checkin_preset":"es"}`)
+	field := func(html, key string) string {
+		return regexp.MustCompile(`<(?:input|select)\b[^>]*\sname="` + key + `"[^>]*>`).FindString(html)
+	}
+	page := func(guest string) string {
+		b := checkinGet(t, h, pathCheckIn, map[string]string{qStep: "guest", qGuest: guest})
+		return renderSection(t, b.Type, b.Content)
+	}
+	saved := page("1") // has a sealed blob: leaving the sealed fields empty keeps them
+	for _, key := range []string{"document_no", "document_type", "sex", "address_street", "phone"} {
+		if f := field(saved, key); f == "" || strings.Contains(f, "required") {
+			t.Errorf("saved guest, %s: %q", key, f)
+		}
+	}
+	if f := field(saved, "surname"); !strings.Contains(f, "required") {
+		t.Errorf("a plain field lost required: %q", f)
+	}
+	fresh := page("2") // nothing saved yet: the sealed fields are still required
+	for _, key := range []string{"document_no", "document_type"} {
+		if f := field(fresh, key); !strings.Contains(f, "required") {
+			t.Errorf("new guest, %s not required: %q", key, f)
+		}
+	}
+}

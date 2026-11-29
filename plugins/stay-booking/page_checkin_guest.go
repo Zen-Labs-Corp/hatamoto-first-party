@@ -48,8 +48,10 @@ func guestContent(v *checkinView, s checkinSettings, n int, step string) map[str
 	values := map[string]string{"first_name": g.FirstName, "surname": g.Surname, "nationality": g.Nationality, "birth_date": g.BirthDate}
 	fields := make([]map[string]any, 0, len(asked))
 	for _, f := range asked {
+		// A guest with saved details may leave the sealed fields empty to keep
+		// them (the server takes them all or none).
 		fc := map[string]any{"key": f.Key, "label": f.Label, "type": f.Type, "max": f.Max,
-			"required": f.Required && !(p.Code == "de" && s.DEForeignOnly && f.Sealed)}
+			"required": f.Required && !(p.Code == "de" && s.DEForeignOnly && f.Sealed) && !(f.Sealed && g.HasSealed)}
 		if f.Sealed {
 			// A sealed value is never shown back: the hint, or just "saved".
 			if hint := g.Masked[f.Key]; hint != "" {
