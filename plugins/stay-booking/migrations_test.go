@@ -107,8 +107,12 @@ func TestInventoryInvariants(t *testing.T) {
 			t.Errorf("001_inventory.sql lacks %q", want)
 		}
 	}
-	if strings.Contains(migrationText(t), "stay_bookings") {
-		t.Error("stay_bookings belongs to a later part")
+	// The inventory migrations know nothing of bookings; the booking flow's own
+	// migrations (003 on) create them.
+	for _, f := range []string{"migrations/001_inventory.sql", "migrations/002_rates.sql"} {
+		if strings.Contains(readFile(t, f), "stay_bookings") {
+			t.Errorf("%s mentions stay_bookings, which belongs to the booking flow", f)
+		}
 	}
 }
 
