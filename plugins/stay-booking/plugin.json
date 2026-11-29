@@ -242,7 +242,7 @@
       "checkin_preset": {
         "type": "string",
         "title": "Online check-in: country preset",
-        "description": "Which registration details guests are asked for at online check-in. Off skips the guest details. Check your local rules.",
+        "description": "Which registration details guests are asked for at online check-in. Off turns online check-in and its email off. Check your local rules.",
         "default": "off",
         "enum": [
           "off",
@@ -256,7 +256,7 @@
       "checkin_days_before": {
         "type": "integer",
         "title": "Check-in email: days before arrival",
-        "description": "The online check-in email goes out this many days before arrival. 0 sends none.",
+        "description": "The online check-in email goes out this many days before arrival, when a registration form is chosen. 0 sends none.",
         "default": 3,
         "minimum": 0,
         "maximum": 30
