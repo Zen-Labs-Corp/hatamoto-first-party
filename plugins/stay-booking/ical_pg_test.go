@@ -309,6 +309,22 @@ func TestICalImportPGStartedEventIsNotAnArrival(t *testing.T) {
 	}
 }
 
+// A grown event puts its new nights on the unit it already holds, even when a
+// lower-id unit has become free.
+func TestICalImportPGGrownEventStaysOnItsUnit(t *testing.T) {
+	p := newICalPG(t, 2)
+	d := func(n int) string { return now().AddDate(0, 0, n).Format(dateLayout) }
+	seedBookingNights(t, p.e, "BLOCK001", "confirmed", "101", "Ito", d(0), d(1))
+	p.body = calendar("a " + feedDay(0) + " " + feedDay(2))
+	p.sync(t) // 101 is taken on the first night, so the event goes to 102
+	seed(t, p.e, `DELETE FROM stay_nights WHERE booking_id IS NOT NULL`)
+	p.body = calendar("a " + feedDay(0) + " " + feedDay(4))
+	p.sync(t)
+	if n := count(t, p.e, `SELECT count(*) FROM stay_nights n JOIN stay_units u ON u.id = n.unit_id WHERE n.ical_event_id IS NOT NULL AND u.label = '102'`); n != 4 {
+		t.Errorf("%d nights on unit 102, want all 4", n)
+	}
+}
+
 func TestICalImportPGEventThatBecameLongIsNotReleased(t *testing.T) {
 	p := newICalPG(t, 1)
 	p.body = calendar("a " + feedDay(2) + " " + feedDay(5))

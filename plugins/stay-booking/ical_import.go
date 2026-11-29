@@ -207,7 +207,8 @@ want AS (
    AND NOT EXISTS (SELECT 1 FROM stay_closed_dates c, stay_units su2 WHERE su2.id = cand.id
          AND c.first_night <= want.night AND c.last_night >= want.night
          AND (c.unit_id = su2.id OR (c.unit_id IS NULL AND (c.room_type_id IS NULL OR c.room_type_id = su2.room_type_id))))
-  ORDER BY want.night, cand.whole DESC, cand.id
+  ORDER BY want.night, cand.whole DESC,
+    cand.id IN (SELECT n.unit_id FROM stay_nights n WHERE n.ical_event_id = (SELECT ev FROM w)) DESC, cand.id
 )
 INSERT INTO stay_nights (unit_id, night, source, ical_event_id, expires_at)
 SELECT unit_id, night, 'ical', (SELECT ev FROM w), 'infinity' FROM pick
