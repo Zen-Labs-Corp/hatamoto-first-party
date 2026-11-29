@@ -11,8 +11,14 @@
   ],
   "limits": {
     "memory_pages": 256,
-    "max_instances": 4
+    "max_instances": 4,
+    "hook_timeouts_ms": {
+      "on_cron_maintain": 10000
+    }
   },
+  "cron": [
+    { "name": "maintain", "every": "1h" }
+  ],
   "settings_schema": {
     "type": "object",
     "properties": {

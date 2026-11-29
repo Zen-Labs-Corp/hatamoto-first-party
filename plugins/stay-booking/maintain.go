@@ -1,0 +1,60 @@
+package main
+
+import (
+	"time"
+
+	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
+)
+
+const (
+	maintainBudget = 8 * time.Second // the cron call may run 10 s
+	expireBatch    = 50
+	expireBatches  = 5
+)
+
+func init() {
+	guest.OnCron("maintain", func(sdk.CronEvent) error {
+		maintain(maintainBudget)
+		return nil
+	})
+}
+
+// maintain is the hourly upkeep. Each step stops when the budget is used and
+// swallows its own errors: the next run starts again where this one stopped,
+// and the cron never fails.
+func maintain(budget time.Duration) {
+	deadline := now().Add(budget)
+	over := func() bool { return !now().Before(deadline) }
+	expireStep(over)
+}
+
+// releaseLapsed deletes up to limit lapsed holds and their unbooked nights in
+// one statement and returns how many holds it released. Rows another run has
+// locked are skipped, so two runs never wait for each other; a night that
+// carries a booking is never deleted. Running it again finds nothing new.
+func releaseLapsed(limit int) (int64, error) {
+	var res struct {
+		Released int64 `json:"released"`
+		Nights   int64 `json:"nights"`
+	}
+	err := dbJSON(`WITH d AS (DELETE FROM stay_holds WHERE id IN (
+    SELECT id FROM stay_holds WHERE expires_at <= now() ORDER BY expires_at LIMIT $1::int FOR UPDATE SKIP LOCKED) RETURNING id),
+ n AS (DELETE FROM stay_nights WHERE hold_id IN (SELECT id FROM d) AND booking_id IS NULL RETURNING 1)
+SELECT jsonb_build_object('released', (SELECT count(*) FROM d), 'nights', (SELECT count(*) FROM n))`, &res, limit)
+	return res.Released, err
+}
+
+// expireStep releases lapsed holds in batches while over() is false. A host
+// error or a short batch ends it.
+func expireStep(over func() bool) {
+	for range expireBatches {
+		if over() {
+			return
+		}
+		n, err := releaseLapsed(expireBatch)
+		if err != nil || n < expireBatch {
+			return
+		}
+	}
+}
