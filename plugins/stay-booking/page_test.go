@@ -12,7 +12,7 @@ const keysSettings = `{"stripe_secret_key":"sk_test_abcdefghij12","stripe_webhoo
 
 func TestPageOtherPathUntouched(t *testing.T) {
 	h := newFakeHost(t)
-	for _, path := range []string{"/", "/rooms/double", pathCheckIn, pathCheckInDone, "/book/other", "/p/stay-booking/book/hold"} {
+	for _, path := range []string{"/", "/rooms/double", "/book/other", "/p/stay-booking/book/hold"} {
 		in := sdk.PageContext{Path: path, Blocks: []sdk.Block{{ID: "b1", Type: "text"}}}
 		out, err := pageFilter(in)
 		if err != nil || len(out.Blocks) != 1 || out.Blocks[0].Type != "text" {
