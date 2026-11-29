@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -25,6 +26,8 @@ type checkinHost struct {
 	openErr  error
 	origin   string
 	opened   []string // contexts passed to data.open
+	// affected answers rows_affected of a db.exec; nil means 1.
+	affected func(c call) int64
 }
 
 func newCheckinHost(t *testing.T) *checkinHost {
@@ -98,7 +101,11 @@ func (h *checkinHost) call(fn string, args, out any) error {
 			return nil
 		}
 		if fn == sdk.FnDBExec {
-			return jsonInto(`{"rows_affected":1}`, out)
+			n := int64(1)
+			if h.affected != nil {
+				n = h.affected(c)
+			}
+			return jsonInto(`{"rows_affected":`+strconv.FormatInt(n, 10)+`}`, out)
 		}
 		return jsonInto(`{"rows":[[`+cell+`]]}`, out)
 	}
@@ -144,4 +151,35 @@ func scanForSecrets(t *testing.T, h *checkinHost, allowSQL string, secrets ...st
 			}
 		}
 	}
+}
+
+// Fixtures shared by the check-in tests: the signing key is route_hold_test.go's
+// testKeyHex, the booking secret is testSecret.
+const (
+	testSecret = "0123456789abcdef0123456789abcdef"
+)
+
+// tokenOfKind is the link token of the test booking for a token kind.
+func tokenOfKind(kind string) string { return signCode(testKeyBytes(), kind, testSecret) }
+
+// bookingDB answers the signing-key reads and the view query with doc (a JSON
+// document in the shape of checkinViewSQL); anything else answers null.
+func bookingDB(doc string) func(c call) (string, error) {
+	return func(c call) (string, error) {
+		switch {
+		case strings.Contains(c.sql, "FROM stay_meta"):
+			return `"` + testKeyHex + `"`, nil
+		case strings.Contains(c.sql, "FROM stay_bookings b"):
+			return doc, nil
+		}
+		return "null", nil
+	}
+}
+
+// bookingDoc is a confirmed two-adult booking of 12 to 15 June 2027.
+func bookingDoc(status string) string {
+	return `{"b":{"id":42,"code":"CA-4K7Q","status":"` + status + `","guest_name":"Marta Lindqvist","guest_email":"marta@example.com",
+"check_in":"2027-06-12","check_out":"2027-06-15","adults":2,"currency":"EUR","balance_cents":600,"city_tax_cents":600,
+"arrival_time":"after 6pm","site_origin":"https://casa-albero.example"},
+"room":"Courtyard Double","unit":"104","c":null,"g":[]}`
 }
