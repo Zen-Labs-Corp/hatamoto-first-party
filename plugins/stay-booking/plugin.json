@@ -25,7 +25,7 @@
   ],
   "page_paths": ["/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"],
   "page_query": ["checkin", "checkout", "adults", "children", "room", "rate", "t", "step", "guest"],
-  "funcs": ["search_date"],
+  "funcs": ["search_date", "from_price"],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,
@@ -33,6 +33,8 @@
       "entity.updated": 5000,
       "entity.deleted": 5000,
       "render.page": 5000,
+      "jsonld.enrich": 1000,
+      "func_from_price": 1000,
       "on_cron_maintain": 10000,
       "on_cron_mail": 10000
     }
