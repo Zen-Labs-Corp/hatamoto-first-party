@@ -27,6 +27,9 @@ func maintain(budget time.Duration) {
 	deadline := now().Add(budget)
 	over := func() bool { return !now().Before(deadline) }
 	expireStep(over)
+	if !over() {
+		_ = syncRooms()
+	}
 }
 
 // releaseLapsed deletes up to limit lapsed holds and their unbooked nights in

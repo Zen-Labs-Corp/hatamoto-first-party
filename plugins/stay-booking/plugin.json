@@ -13,6 +13,8 @@
     "memory_pages": 256,
     "max_instances": 4,
     "hook_timeouts_ms": {
+      "entity.updated": 5000,
+      "entity.deleted": 5000,
       "on_cron_maintain": 10000
     }
   },
