@@ -1,0 +1,301 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+// pgShop is the real database with a settings answer that has the Stripe keys
+// and a contact, a Stripe that refunds, and a mail.send that records.
+type pgShop struct {
+	*pgEnvT
+	fetches []string
+	mails   []outMail
+}
+
+func openShop(t *testing.T) *pgShop {
+	e := openPG(t)
+	s := &pgShop{pgEnvT: e}
+	base := callHost
+	callHost = func(fn string, args, out any) error {
+		switch fn {
+		case sdk.FnSettingsGet:
+			return jsonInto(`{"hold_minutes":30,"contact_email":"desk@hotel.example","stripe_secret_key":"sk_test_abcdefghij12","stripe_webhook_secret":"`+hookSecret+`"}`, out)
+		case sdk.FnHTTPFetch:
+			a := args.(map[string]any)
+			s.fetches = append(s.fetches, a["method"].(string)+" "+a["url"].(string))
+			return jsonInto(`{"status":200,"body":"{\"id\":\"re_test_1\"}"}`, out)
+		case sdk.FnMailSend:
+			a := args.(map[string]any)
+			s.mails = append(s.mails, outMail{To: a["to"].([]string)[0], Subject: a["subject"].(string), Text: a["text"].(string)})
+			return nil
+		}
+		return base(fn, args, out)
+	}
+	return s
+}
+
+func (s *pgShop) view(t *testing.T, id int64) *bookingView {
+	t.Helper()
+	b, err := bookingByID(id)
+	if err != nil || b == nil {
+		t.Fatalf("booking %d: %v", id, err)
+	}
+	return b
+}
+
+func (s *pgShop) lapse(t *testing.T, id int64) {
+	t.Helper()
+	seed(t, s.pgEnvT, `UPDATE stay_holds SET expires_at = now() - interval '1 minute' WHERE id = (SELECT hold_id FROM stay_bookings WHERE id = $1)`, id)
+	seed(t, s.pgEnvT, `UPDATE stay_nights SET expires_at = now() - interval '1 minute' WHERE hold_id = (SELECT hold_id FROM stay_bookings WHERE id = $1)`, id)
+}
+
+func TestPGPaymentStatements(t *testing.T) {
+	s := openShop(t)
+	rt, plan := pgFixture(t, s.pgEnvT, 1)
+	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
+	if p, err := openPayment(id); err != nil || p != nil {
+		t.Fatalf("no session yet: %+v %v", p, err)
+	}
+	if err := recordPayment(id, "cs_test_a1", "https://checkout.stripe.com/c/pay/cs_test_a1", 20000, "EUR"); err != nil {
+		t.Fatal(err)
+	}
+	if err := recordPayment(id, "cs_test_a2", "https://checkout.stripe.com/c/pay/cs_test_a2", 20000, "EUR"); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := openPayment(id); err != nil || p == nil || p.SessionID != "cs_test_a2" || !strings.HasPrefix(p.CheckoutURL, "https://checkout.stripe.com/") {
+		t.Fatalf("newest open session: %+v %v", p, err)
+	}
+	if err := markPaymentExpired(newestOpen(t, id).ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := newestOpen(t, id); got.SessionID != "cs_test_a1" {
+		t.Errorf("after closing the newest: %+v", got)
+	}
+	if err := markPaymentPaid(id, "cs_test_a1", "pi_test_9"); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_payments WHERE session_id = 'cs_test_a1' AND status = 'paid' AND payment_intent = 'pi_test_9'`); n != 1 {
+		t.Error("session not paid with its payment intent")
+	}
+	// A paid session is never closed or refunded by the other helpers' guards.
+	if err := markSessionExpired(id, "cs_test_a1"); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_payments WHERE status = 'paid'`); n != 1 {
+		t.Error("a paid session was closed")
+	}
+	if err := markPaymentPaid(id, "cs_test_a2", "not-an-intent"); err != nil { // a bad id is stored as none
+		t.Fatal(err)
+	}
+	// The pay plan of a held booking, and only of a held one.
+	if ok, err := setPayPlan(id, payPlan{Mode: "pay_at_hotel", Balance: 20000}); !ok || err != nil {
+		t.Fatalf("setPayPlan = %v %v", ok, err)
+	}
+	if b := s.view(t, id); b.PayMode != "pay_at_hotel" || b.PayNowCents != 0 || b.BalanceCents != 20000 {
+		t.Errorf("booking = %+v", b)
+	}
+	if got, err := confirmBooking(id, 0, "EUR"); err != nil || got != outConfirmed {
+		t.Fatalf("confirm = %q %v", got, err)
+	}
+	if ok, _ := setPayPlan(id, payPlan{Mode: "full", PayNow: 1}); ok {
+		t.Error("a confirmed booking's plan changed")
+	}
+	if ok, _ := flagAttention(id, "x"); ok {
+		t.Error("a confirmed booking was flagged")
+	}
+	if ok, _ := reviveBooking(id, 1, 1); ok {
+		t.Error("a confirmed booking was revived")
+	}
+}
+
+func newestOpen(t *testing.T, id int64) *paymentView {
+	t.Helper()
+	got, err := openPayment(id)
+	if err != nil || got == nil {
+		t.Fatalf("open payment: %+v %v", got, err)
+	}
+	return got
+}
+
+// A payment that arrives after the hold lapsed takes the room again when it is
+// free, on real Postgres: the new hold is the inventory's, the nights are the
+// booking's, nothing is booked twice.
+func TestPGLatePaymentRetakes(t *testing.T) {
+	s := openShop(t)
+	rt, plan := pgFixture(t, s.pgEnvT, 1)
+	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
+	if err := recordPayment(id, "cs_test_late1", "https://checkout.stripe.com/c/pay/cs_test_late1", 20000, "EUR"); err != nil {
+		t.Fatal(err)
+	}
+	s.lapse(t, id)
+	seed(t, s.pgEnvT, `UPDATE stay_bookings SET status = 'expired' WHERE id = $1`, id) // the expiry job came first
+
+	out, err := completeStripe(s.view(t, id), "cs_test_late1", "pi_test_late1", 20000, "eur")
+	if err != nil || out != outConfirmedLate {
+		t.Fatalf("outcome %q %v", out, err)
+	}
+	b := s.view(t, id)
+	if b.Status != "confirmed" || b.PaidCents != 20000 {
+		t.Errorf("booking = %+v", b)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_nights WHERE booking_id = $1`, id); n != 2 {
+		t.Errorf("%d nights of the booking, want 2", n)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_nights`) + count(t, s.pgEnvT, `SELECT count(*) FROM stay_holds`); n != 2 {
+		t.Errorf("%d nights and holds in all, want the 2 booked nights", n)
+	}
+	// The same payment again is a duplicate and changes nothing.
+	if out, err := completeStripe(s.view(t, id), "cs_test_late1", "pi_test_late1", 20000, "eur"); err != nil || out != outDuplicate {
+		t.Errorf("second delivery = %q %v", out, err)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_mail_queue WHERE kind = 'confirm'`); n != 1 {
+		t.Errorf("%d confirmation mails queued", n)
+	}
+	if len(s.fetches) != 0 {
+		t.Errorf("refunded a booking that was confirmed: %v", s.fetches)
+	}
+}
+
+func TestPGLatePaymentRefundsWhenTaken(t *testing.T) {
+	s := openShop(t)
+	rt, plan := pgFixture(t, s.pgEnvT, 1)
+	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
+	if err := recordPayment(id, "cs_test_late2", "https://checkout.stripe.com/c/pay/cs_test_late2", 20000, "EUR"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := saveGuest(id, guestIn{Name: "Ana Lopez", Email: "ana@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	s.lapse(t, id)
+	other, err := hold(stayReq(rt, plan, "2027-06-01", "2027-06-03")) // another guest takes the room
+	if err != nil || other.Status != "held" {
+		t.Fatalf("other guest: %+v %v", other, err)
+	}
+	out, err := completeStripe(s.view(t, id), "cs_test_late2", "pi_test_late2", 20000, "eur")
+	if err != nil || out != outRefunded {
+		t.Fatalf("outcome %q %v", out, err)
+	}
+	b := s.view(t, id)
+	if b.Status != "attention" || b.Problem != problemLatePayment {
+		t.Errorf("booking = %+v", b)
+	}
+	if len(s.fetches) != 1 || s.fetches[0] != "POST https://api.stripe.com/v1/refunds" {
+		t.Errorf("fetches = %v", s.fetches)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_nights WHERE booking_id IS NOT NULL`); n != 0 {
+		t.Errorf("%d nights booked for a refunded booking", n)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_holds WHERE id = $1`, other.HoldID); n != 1 {
+		t.Error("the other guest's hold was touched")
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_payments WHERE session_id = 'cs_test_late2' AND status = 'refunded' AND refund_id = 're_test_1' AND refunded_cents = 20000`); n != 1 {
+		t.Error("refund not recorded")
+	}
+	var kinds []string
+	if err := dbJSON(`SELECT coalesce(jsonb_agg(kind ORDER BY id), '[]'::jsonb) FROM stay_mail_queue`, &kinds); err != nil || strings.Join(kinds, ",") != "owner_alert,late_refund" {
+		t.Errorf("mails = %v %v", kinds, err)
+	}
+	// A repeated delivery tries the refund again under the same key and records nothing twice.
+	if out, err := completeStripe(s.view(t, id), "cs_test_late2", "pi_test_late2", 20000, "eur"); err != nil || out != outRefunded {
+		t.Errorf("retry = %q %v", out, err)
+	}
+}
+
+// The webhook route on real Postgres: signature, idempotence, confirmation.
+func TestPGWebhookConfirmsOnce(t *testing.T) {
+	s := openShop(t)
+	rt, plan := pgFixture(t, s.pgEnvT, 1)
+	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
+	payCode := s.view(t, id).PayCode
+	if err := recordPayment(id, "cs_test_hook1", "https://checkout.stripe.com/c/pay/cs_test_hook1", 20000, "EUR"); err != nil {
+		t.Fatal(err)
+	}
+	body := func(evt string) string {
+		return `{"id":"` + evt + `","type":"checkout.session.completed","data":{"object":{"id":"cs_test_hook1","client_reference_id":"` + payCode +
+			`","payment_status":"paid","amount_total":20000,"currency":"eur","payment_intent":"pi_test_hook1"}}}`
+	}
+	if code, out := postHook(t, signedHook(body("evt_x"))); code != 200 || out != `{"status":"confirmed"}` {
+		t.Fatalf("first delivery: %d %s", code, out)
+	}
+	if code, out := postHook(t, signedHook(body("evt_x"))); code != 200 || out != `{"status":"duplicate"}` {
+		t.Errorf("replay: %d %s", code, out)
+	}
+	if code, out := postHook(t, signedHook(body("evt_y"))); code != 200 || out != `{"status":"duplicate"}` {
+		t.Errorf("a second event of the paid session: %d %s", code, out)
+	}
+	if b := s.view(t, id); b.Status != "confirmed" || b.PaidCents != 20000 {
+		t.Errorf("booking = %+v", b)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_webhook_events`); n != 2 {
+		t.Errorf("%d events recorded, want 2", n)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_mail_queue`); n != 2 { // confirm and owner_new, once
+		t.Errorf("%d mails queued, want 2", n)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_payments WHERE status = 'paid' AND payment_intent = 'pi_test_hook1'`); n != 1 {
+		t.Error("payment not marked paid")
+	}
+	// A wrong amount flags the booking and mails nobody.
+	id2, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-07-01", "2027-07-03", nil)
+	pc2 := s.view(t, id2).PayCode
+	if err := recordPayment(id2, "cs_test_hook2", "https://checkout.stripe.com/c/pay/cs_test_hook2", 20000, "EUR"); err != nil {
+		t.Fatal(err)
+	}
+	bad := strings.NewReplacer("cs_test_hook1", "cs_test_hook2", payCode, pc2, "20000", "100").Replace(body("evt_z"))
+	if code, out := postHook(t, signedHook(bad)); code != 200 || out != `{"status":"mismatch"}` {
+		t.Errorf("mismatch: %d %s", code, out)
+	}
+	if b := s.view(t, id2); b.Status != "attention" || b.Problem != "amount_mismatch" {
+		t.Errorf("booking = %+v", b)
+	}
+}
+
+// The mail queue on real Postgres: claim, send once, mark, delete.
+func TestPGMailDrain(t *testing.T) {
+	s := openShop(t)
+	rt, plan := pgFixture(t, s.pgEnvT, 1)
+	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
+	if _, err := saveGuest(id, guestIn{Name: "Ana Lopez", Email: "ana@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	// Queued before the confirmation: nothing may go out.
+	if err := enqueueMail(mailConfirm, id, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := drainMail(func() bool { return false }, 10); err != nil || len(s.mails) != 0 {
+		t.Fatalf("mail before the confirmation: %v %v", err, s.mails)
+	}
+	if got, err := confirmBooking(id, 20000, "EUR"); err != nil || got != outConfirmed {
+		t.Fatalf("confirm = %q %v", got, err)
+	}
+	for _, kind := range []string{mailConfirm, mailOwnerNew} {
+		if err := enqueueMail(kind, id, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if q, err := claimMail(); err != nil || q == nil || q.Kind != mailConfirm {
+		t.Fatalf("claim = %+v %v", q, err)
+	}
+	if q, _ := claimMail(); q == nil || q.Kind != mailOwnerNew { // the first is leased
+		t.Errorf("a leased entry was claimed again: %+v", q)
+	}
+	seed(t, s.pgEnvT, `UPDATE stay_mail_queue SET next_at = now()`)
+	if err := drainMail(func() bool { return false }, 10); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.mails) != 2 || s.mails[0].To != "ana@example.com" || s.mails[1].To != "desk@hotel.example" {
+		t.Fatalf("mails = %+v", s.mails)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_mail_queue`); n != 0 {
+		t.Errorf("%d queue rows left", n)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_bookings WHERE id = $1 AND mailed_at IS NOT NULL`, id); n != 1 {
+		t.Error("the confirmation is not marked sent")
+	}
+	if !strings.HasPrefix(s.mails[0].Subject, "Booking confirmed ") || !strings.Contains(s.mails[0].Text, "Booking: "+s.view(t, id).Code) {
+		t.Errorf("mail = %+v", s.mails[0])
+	}
+}

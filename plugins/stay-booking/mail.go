@@ -45,9 +45,6 @@ func mailCron(budget time.Duration) {
 	}
 }
 
-// expireHeldBookings is the expiry of unpaid holds (a later todo replaces it).
-func expireHeldBookings(over func() bool) error { return nil }
-
 // logMailStep writes one warn line: the step and the host error code only.
 func logMailStep(step string, err error) {
 	code := "error"

@@ -112,6 +112,9 @@ func retakeAndConfirm(b *bookingView, h holdOut, sessionID, paymentIntent string
 	}
 	switch out {
 	case outConfirmed:
+		if b.HoldID != 0 && b.HoldID != h.HoldID {
+			_ = releaseRoomHold(b.HoldID) // the lapsed row, if the cleanup has not deleted it yet
+		}
 		return outConfirmedLate, finishConfirmed(b, sessionID, paymentIntent)
 	case outDuplicate:
 		_ = releaseRoomHold(h.HoldID)

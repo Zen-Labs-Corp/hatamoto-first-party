@@ -27,12 +27,20 @@ func init() {
 func maintain(budget time.Duration) {
 	deadline := now().Add(budget)
 	over := func() bool { return !now().Before(deadline) }
+	if err := expireHeldBookings(over); err != nil {
+		logStep("held", err)
+	}
 	if err := expireStep(over); err != nil {
 		logStep("expire", err)
 	}
 	if !over() {
 		if err := syncRooms(); err != nil {
 			logStep("rooms", err)
+		}
+	}
+	if !over() {
+		if err := pruneOldBookings(loadFlowSettings().Base.RetentionBookingDays, over); err != nil {
+			logStep("prune", err)
 		}
 	}
 }
