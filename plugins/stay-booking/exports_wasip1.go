@@ -26,3 +26,6 @@ func onCronMaintainExport() int32 { return guest.Run(guest.CronExport("maintain"
 
 //go:wasmexport filter_render_page
 func filterRenderPageExport() int32 { return guest.Run(sdk.RenderPage.Export()) }
+
+//go:wasmexport func_search_date
+func funcSearchDateExport() int32 { return guest.Run(guest.FuncExport("search_date")) }

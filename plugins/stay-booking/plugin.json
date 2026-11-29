@@ -15,6 +15,7 @@
   ],
   "page_paths": ["/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"],
   "page_query": ["checkin", "checkout", "adults", "children", "room", "rate", "t", "step", "guest"],
+  "funcs": ["search_date"],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,

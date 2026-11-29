@@ -29,6 +29,7 @@ type manifestFile struct {
 	} `json:"ui"`
 	PagePaths []string `json:"page_paths"`
 	PageQuery []string `json:"page_query"`
+	Funcs     []string `json:"funcs"`
 	Cron      []struct {
 		Name string `json:"name"`
 	} `json:"cron"`
@@ -180,6 +181,11 @@ func TestManifestWasmExports(t *testing.T) {
 		}
 		if !has(name) {
 			t.Errorf("hook timeout %q has no //go:wasmexport %s", hook, name)
+		}
+	}
+	for _, f := range m.Funcs {
+		if name := "func_" + f; !has(name) {
+			t.Errorf("func %q has no //go:wasmexport %s", f, name)
 		}
 	}
 	if len(m.Routes) > 0 && !has("http_handle") {
