@@ -1,8 +1,8 @@
 # Stay-booking contract
 
-Canonical names for stay-booking, yuugen and the hotel kit. Later parts may append; never rename or renumber. Copied into hatamoto-first-party/plugins/stay-booking/CONTRACT.md by stay-scaffold-inventory.
+Canonical names for stay-booking, yuugen and the hotel kit. Later releases may append; never rename or renumber.
 
-Owners are the parts: `scaffold-inventory`, `booking-flow`, `admin-ical`, `checkin`. Checked in the hatamoto repo.
+The owner column names the area that ships each item: `scaffold-inventory`, `booking-flow`, `admin-ical`, `checkin`.
 
 ## 1. Plugin
 
@@ -11,7 +11,7 @@ Owners are the parts: `scaffold-inventory`, `booking-flow`, `admin-ical`, `check
 | name | `stay-booking` | scaffold-inventory | manifest `name` |
 | DB schema | `plugin_stay_booking` | scaffold-inventory | one schema per plugin |
 | version | `0.1.0` | scaffold-inventory | the plugin's own semver |
-| `sdk` | `^0.30` | scaffold-inventory | needs core v1.4.7 (SDK 0.30.0); lanes before the release use rc `v0.30.0-rc.1` |
+| `sdk` | `^0.30` | scaffold-inventory | the contract targets SDK 0.30 (core v1.4.7); this release declares `^0.29` in `plugin.json` and a later release raises it to `^0.30` |
 
 ## 2. Permissions
 
@@ -203,28 +203,28 @@ Per plugin, goose Up only; append, never renumber.
 
 ## 16. Renamed
 
-These override the briefs and prompt.md.
+These names are the ones to use.
 
 | Was | Now |
 |---|---|
 | `child_free_age` | `child_free_under_age` |
 | `keep_bookings_years` | `retention_booking_days` (days) |
-| brief `pay_at_hotel` setting | `allow_pay_at_hotel` (avoids a clash with the `payment_mode` value) |
+| `pay_at_hotel` setting | `allow_pay_at_hotel` (avoids a clash with the `payment_mode` value) |
 | kit slugs `book-details`, `book-confirmed`, `check-in-done` | `details`, `confirmed`, `done` under parents |
 | `/ical/{roomtype}.ics` | `/ical/{room_type}` |
 | `/admin/checkin/export.csv` | `/admin/exports/checkin.csv` |
 | `/admin/checkin/settings` | `/admin/settings/checkin` |
-| plugin-seal brief `FnSeal` / `FnOpen`, `SealArgs` etc. | `sdk.FnDataSeal` / `sdk.FnDataOpen` (wire `data.seal` / `data.open`); types `DataSealArgs`, `DataSealResult`, `DataOpenArgs`, `DataOpenResult` |
+| `FnSeal` / `FnOpen`, `SealArgs` etc. | `sdk.FnDataSeal` / `sdk.FnDataOpen` (wire `data.seal` / `data.open`); types `DataSealArgs`, `DataSealResult`, `DataOpenArgs`, `DataOpenResult` |
 
 ## 17. SDK 0.30 surface
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | permission | `data.seal` (`sdk.PermDataSeal`) | hotel-contract | plain wording, not a warning |
-| `data.seal` | `{plaintext, context}` -> `{sealed}` | plugin-seal | `sdk.FnDataSeal` |
-| `data.open` | `{sealed, context}` -> `{plaintext}` | plugin-seal | `sdk.FnDataOpen` |
+| `data.seal` | `{plaintext, context}` -> `{sealed}` | hotel-contract | `sdk.FnDataSeal` |
+| `data.open` | `{sealed, context}` -> `{plaintext}` | hotel-contract | `sdk.FnDataOpen` |
 | limits | `sdk.MaxSealPlaintextBytes` 65536, `sdk.MaxSealContextBytes` 128, `sdk.ValidSealContext` | hotel-contract | |
-| errors | until plugin-seal ships, calls answer `unknown_function`; with plugin-seal, `unavailable` without a key or when a value does not open | plugin-seal | |
+| errors | until the host provides sealing, calls answer `unknown_function`; once it does, `unavailable` without a key or when a value does not open | hotel-contract | |
 
 ## 18. Schema notes
 
