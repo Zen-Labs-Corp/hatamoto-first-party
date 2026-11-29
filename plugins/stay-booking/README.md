@@ -2,7 +2,7 @@
 
 Direct booking for small hotels: availability, rate plans, extras, Stripe payments, manage-booking links, iCal sync and online check-in with a registration card.
 
-This release has the data and API layer (rooms, units, rates, availability, prices and short holds) and the guest booking flow on top of it: search, rooms and rates, guest details, payment on Stripe, confirmation emails, a calendar file, and a page where the guest cancels or asks the hotel. The admin page and the calendar sync (iCal) are in this release too. Online check-in arrives in a later release. The shared names those parts agree on are in [CONTRACT.md](CONTRACT.md).
+This release has the data and API layer (rooms, units, rates, availability, prices and short holds) and the guest booking flow on top of it: search, rooms and rates, guest details, payment on Stripe, confirmation emails, a calendar file, and a page where the guest cancels or asks the hotel. The admin page and the calendar sync (iCal) are in this release too. Online check-in with a registration card is part of it too. The shared names those parts agree on are in [CONTRACT.md](CONTRACT.md).
 
 ## Use
 
@@ -12,12 +12,12 @@ This release has the data and API layer (rooms, units, rates, availability, pric
 4. **Admin page.** Open Plugins > Stay booking. It has one page with tabs:
    - **Today**: arrivals, departures and guests in house, with *Mark arrived* and *Mark departed*, the day's occupancy, a warning row when a channel booking clashes with another booking, and **+ Phone booking**. An arrival from a channel shows the channel's name and "at OTA", never a guest.
    - **Calendar**: 14 days at a time, one row per room, with earlier, today and later buttons. Blue bars are direct and phone bookings, purple bars come from a channel, hatched bars are blocked nights, a faded bar is a room held while a guest pays and **!** marks a clash. Click a bar to open the booking, or an empty night to start a phone booking or block dates.
-   - **Bookings**: search by reference, name or email, filter by status, source and arrival dates, open a booking to read it, add staff notes, move it to another room of the same type, cancel it or refund it. **Print registration card** stays disabled until the check-in release.
+   - **Bookings**: search by reference, name or email, filter by status, source and arrival dates, open a booking to read it, add staff notes, move it to another room of the same type, cancel it or refund it. **Print registration card** shows the card's print address to copy (see step 11).
    - **Phone booking** and **Block dates** (from Today or the Calendar): a phone booking takes the room the same way the website does, so it can never double-book; you pick *Paid at the desk* or *Pay at hotel*. Blocking a room, a room type or the whole hotel is refused, with the bookings in the way listed, when guests already hold nights in the range.
    - **Rooms and rates** (owner only): the units behind each room type (room numbers are unique across the hotel), rate plans (payment mode, deposit percent, child supplement, extra adult, free cancellation days or non-refundable), seasons, prices by number of adults, restrictions (minimum stay, no arrival, no departure) and fees. Each row has Save and Delete; a row that nights, bookings or holds still use is not deleted.
    - **Extras** (owner only): breakfast, parking and the like, priced per stay, per night, per guest or per guest per night, with an optional cap per night.
    - **Channels** (owner only) and **Emails** (owner only): see below.
-   - **Check-in**: a placeholder until the check-in release.
+   - **Check-in**: the arrivals of a day with their check-in status, the registration card, and for owners the register export (steps 10 and 11).
 
    **Roles.** The owner sees every tab. An editor (front desk) sees Today, Calendar, Bookings and Check-in, can take phone bookings, block dates, add notes, move rooms and mark arrivals and departures. Rooms and rates, Extras, Channels, Emails, refunds, cancelling a booking and the bookings CSV are owner only: the tabs are hidden for editors and the routes refuse them.
    - **Refunds** follow the booking's rate plan: *Refund* cancels and returns the money when the free cancellation period allows it, and says so when it does not; *Cancel booking* cancels without a refund (a booking paid at the desk is refunded there). Both ask for a second click.
@@ -27,6 +27,9 @@ This release has the data and API layer (rooms, units, rates, availability, pric
 7. **Offers.** A button that links to `/book?rate=<rate_code>` opens the booking page with that rate plan preselected and the offer shown.
 8. **Stripe setup.** Create a webhook endpoint in your Stripe dashboard with the URL `https://<your site>/p/stay-booking/stripe/webhook` and these events: `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed`. Paste the signing secret (`whsec_`) and a secret or restricted key (`sk_` or `rk_`) into the plugin's settings. Until both are set the booking pages show that online booking opens soon. The site address must be set so the plugin knows where to send guests back from Stripe.
 9. **Template helpers.** Themes show a room's price with the `room_from_price` section: `{{template "section-dispatch" dict "Type" "room_from_price" "Content" (dict "room" <room entry id or room path>)}}` prints "from EUR 139", the lowest nightly price with tax over the next 365 days (the room structured data offer uses the same window), and nothing when there is none or the plugin is not installed. The same value is the func `plugin_stay_booking_from_price <room entry id or room path>`. `plugin_stay_booking_search_date <days>` prints today plus that many days for a search form. The plugin also adds hotel and room structured data (JSON-LD) to the home page and the room entries.
+
+10. **Check-in.** When a registration form is chosen, the guest gets an email a few days before arrival with a link to a check-in page (also linked from the manage page). Step by step the guest gives arrival time, car number plate and requests, then each guest's details, then signs by typing their name. Afterwards the guest sees a page with a QR code and your arrival notes. Document numbers and addresses are encrypted when they are saved (`data.seal`) and the plugin keeps no readable copy.
+11. **At the desk.** The admin page lists the arrivals of a day with their check-in status and opens a **registration card** per booking. Document numbers are masked on the card (`•••••4821`); **Show full numbers** reads the booking's details once for the screen and is logged with the booking id and your role, never the values. Owners and editors can open the card. The card has a print view; the admin page is sandboxed, so it shows the address to copy into a new tab. Owners can also export a day's arrivals as a CSV for a country's register (`/admin/exports/checkin.csv?preset=es&date=2027-06-12`). A phone number that starts with `+` is exported as `'+34...` so a spreadsheet does not read it as a formula.
 
 ### Channels (iCal)
 
@@ -57,6 +60,12 @@ Each room type can read the calendars of Booking.com, Airbnb, Expedia, Vrbo and 
 - **Contact email**: receives booking notices and is printed in guest emails. Empty sends no notices.
 - **Phone** and **Address**: printed in guest emails and on the booking pages.
 - **Time zone**: IANA name such as `Europe/Rome`, default `UTC`. It sets today's date and the cancellation deadline.
+
+- **Registration form** (`checkin_preset`): `off` (default, no check-in), `basic` (name, nationality, birth date), `es`, `it`, `pt` or `de` (the fields the local guest register asks for).
+- **Send the check-in link (days before arrival)** (`checkin_days_before`): default 3, 0 to 30. 0 sends no email; the link on the manage page still works.
+- **Keep ID details for (days)** (`retention_id_days`): default 30, 1 to 1825, counted from check-out.
+- **Arrival notes** (`arrival_notes`): plain text shown after check-in (door code instructions, parking), one note per line, up to 1000 characters.
+- **Germany: foreign guests only** (`de_foreign_only`): default on. German nationals skip the extra fields.
 
 A value out of range falls back to its default.
 
@@ -90,7 +99,9 @@ All of it lives in the plugin's own database:
 - **Imported events and their nights** from the channel calendars (dates and the channel only, no guest data), until the event leaves the calendar, and the **clashes** found between them and your own bookings, until the clash ends.
 - **Staff notes** on a booking (the note, the user who wrote it and when). They are erased with the booking.
 - **Email texts**: the subject and opening text you save for the confirmation, cancellation and pre-arrival emails.
+- **Check-in**: per booking the status, arrival time, car number plate, requests, the typed signature and its time; per guest the name, nationality and birth date, and the encrypted document and address details with a masked hint (the last characters). Nothing else.
 - **Mail queue**: the kind of each message and the booking it belongs to, until it is sent. The text of a guest's "Ask us" message is kept there until it is sent.
+- **ID retention**: **Keep ID details for (days)** after check-out the upkeep clears each guest's details and the signature; the check-in status stays. Details of a booking that no longer exists are deleted too.
 - **Retention**: a booking and its guest, payment and mail rows are deleted **Keep bookings for (days)** after check-out (`retention_booking_days`, 1095 days, three years, by default; 365 to 3650). A held booking that is not paid in time is ended and its room released by the upkeep; its record is erased with the others, on the same date rule. The hourly upkeep does the erasing, in small batches.
 
 ## Limits
@@ -118,6 +129,8 @@ All of it lives in the plugin's own database:
 - **Clash window**: the sync runs every 15 minutes, so a night can be sold twice inside that window. Today warns about clashes from today on.
 - **Calendar**: at most 62 days at a time (the page asks for 14); many rooms are shown in pages, with *More rooms*.
 - **Bookings CSV**: at most 10000 rows and 700 KiB; narrow the dates or the status when it is refused.
+- **Check-in languages and scans**: the check-in pages are in English; no document photo is taken or stored. A guest who cannot enter the document number can leave it for the desk.
+- **Export size**: one day's export is limited to 10000 guests and about 700 KB; a larger one is refused rather than cut short.
 - Cancellation: a refundable booking cancels with a refund up to and including its deadline day (hotel time zone); after that the guest can only ask the hotel. A non-refundable booking cancels until the check-in day with no refund. A booking paid at the hotel cancels with no payment movement.
 
 ## Build
