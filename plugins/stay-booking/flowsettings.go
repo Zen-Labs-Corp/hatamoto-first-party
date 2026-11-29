@@ -47,17 +47,24 @@ type flowOnly struct {
 // host error or a bad value falls back to the defaults, so pages and hooks
 // keep working.
 func loadFlowSettings() flowSettings {
+	f, _ := readFlowSettings()
+	return f
+}
+
+// readFlowSettings is loadFlowSettings that also tells whether the host
+// answered, for hooks that leave the page alone when it did not.
+func readFlowSettings() (flowSettings, bool) {
 	f := flowSettings{Base: defaultSettings(), Loc: time.UTC}
 	var raw json.RawMessage
 	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
-		return f
+		return f, false
 	}
 	if json.Unmarshal(raw, &f.Base) != nil {
 		f.Base = defaultSettings()
 	}
 	var o flowOnly
 	if json.Unmarshal(raw, &o) != nil {
-		return f
+		return f, true
 	}
 	if stripeKeyRe.MatchString(o.StripeKey) {
 		f.StripeKey = o.StripeKey
@@ -73,7 +80,7 @@ func loadFlowSettings() flowSettings {
 	if loc, err := time.LoadLocation(o.Timezone); err == nil && o.Timezone != "" {
 		f.Loc = loc
 	}
-	return f
+	return f, true
 }
 
 // stripeReady reports whether both Stripe keys are present and well formed.

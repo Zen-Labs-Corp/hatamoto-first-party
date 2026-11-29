@@ -27,7 +27,9 @@ type manifestFile struct {
 		Title string   `json:"title"`
 		Roles []string `json:"roles"`
 	} `json:"ui"`
-	Cron []struct {
+	PagePaths []string `json:"page_paths"`
+	PageQuery []string `json:"page_query"`
+	Cron      []struct {
 		Name string `json:"name"`
 	} `json:"cron"`
 	Limits struct {
@@ -169,7 +171,12 @@ func TestManifestWasmExports(t *testing.T) {
 	for hook := range m.Limits.HookTimeouts {
 		name := hook
 		if strings.Contains(hook, ".") {
-			name = "on_" + strings.ReplaceAll(hook, ".", "_")
+			// Filters export as filter_<hook>, actions as on_<hook>.
+			prefix := "on_"
+			if slices.Contains(sdk.FilterNames, hook) {
+				prefix = "filter_"
+			}
+			name = prefix + strings.ReplaceAll(hook, ".", "_")
 		}
 		if !has(name) {
 			t.Errorf("hook timeout %q has no //go:wasmexport %s", hook, name)
@@ -241,5 +248,22 @@ func TestContractCopy(t *testing.T) {
 		if strings.Contains(c, bad) {
 			t.Errorf("CONTRACT.md mentions %s", bad)
 		}
+	}
+}
+
+// TestManifestPagePaths pins the contract's six page paths (section 5) and
+// nine page_query keys (section 6), and the render.page timeout.
+func TestManifestPagePaths(t *testing.T) {
+	m := loadManifest(t)
+	paths := []string{"/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"}
+	if !slices.Equal(slices.Sorted(slices.Values(m.PagePaths)), slices.Sorted(slices.Values(paths))) {
+		t.Errorf("page_paths = %v", m.PagePaths)
+	}
+	keys := []string{"checkin", "checkout", "adults", "children", "room", "rate", "t", "step", "guest"}
+	if !slices.Equal(slices.Sorted(slices.Values(m.PageQuery)), slices.Sorted(slices.Values(keys))) {
+		t.Errorf("page_query = %v", m.PageQuery)
+	}
+	if got := m.Limits.HookTimeouts["render.page"]; got != 5000 {
+		t.Errorf("render.page timeout = %d", got)
 	}
 }

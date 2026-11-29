@@ -13,12 +13,15 @@
   "routes": [
     { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] }
   ],
+  "page_paths": ["/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"],
+  "page_query": ["checkin", "checkout", "adults", "children", "room", "rate", "t", "step", "guest"],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,
     "hook_timeouts_ms": {
       "entity.updated": 5000,
       "entity.deleted": 5000,
+      "render.page": 5000,
       "on_cron_maintain": 10000
     }
   },
