@@ -5,9 +5,16 @@
 # permission grants, neutrality, and a pack round trip. One ok/FAIL line per
 # step, all steps run; exit 1 on any FAIL.
 #
+# A kit page's full path is its parent's path + "/" + its slug (core's nested
+# pages). A block counts as plugin <p>'s when its type is a <p> section or its
+# props.anchor is <p> (the plugin's placeholder block). The homepage page
+# renders at "/", so it is never a stray plugin page.
+#
 # Usage: scripts/check-kit.sh kits/<name>
 # Env: HATAMOTO_BIN        hatamoto binary (default: scripts/hatamoto-bin.sh builds the pinned core)
 #      BUILTIN_SECTIONS    block types that need no plugin (default "content")
+#                          (block types of the kit's themes: scripts/kit-theme-sections.txt;
+#                          plugins that own a props.anchor block: scripts/kit-anchor-plugins.txt)
 #      CARE_PERMISSIONS    permissions the review screen leaves to the owner's own tick
 #                          (default below; ui.allow:* is always one)
 set -euo pipefail
@@ -43,9 +50,18 @@ while read -r p; do
 done < <(jq -r '.plugins[]?.name' "$k")
 
 # section types of a plugin, one per line
-sections_of() { for f in "plugins/$1"/sections/*.html; do [ -f "$f" ] && basename "$f" .html; done; }
+sections_of() { for f in "plugins/$1"/sections/*.html; do if [ -f "$f" ]; then basename "$f" .html; fi; done; }
 # a JSON array of every section type of the kit's repo plugins
 all_sections=$(for p in "${plugs[@]}"; do sections_of "$p"; done | jq -R . | jq -cs .)
+# a JSON array of the section types of the kit's themes (scripts/kit-theme-sections.txt)
+theme_sections=$(jq -r '.themes[]?.name' "$k" | while read -r t; do
+  if [ -f scripts/kit-theme-sections.txt ]; then
+    awk -v t="$t" '!/^#/ && $1 == t && NF == 2 {print $2}' scripts/kit-theme-sections.txt
+  fi
+done | jq -R . | jq -cs .)
+
+# a JSON array of the plugins whose pages replace a props.anchor block (scripts/kit-anchor-plugins.txt)
+anchor_plugins=$({ [ ! -f scripts/kit-anchor-plugins.txt ] || awk '!/^#/ && NF == 1 {print $1}' scripts/kit-anchor-plugins.txt; } | jq -R . | jq -cs .)
 
 # 1. files: only what core allows in a kit directory
 extra=$(git ls-files --cached --others --exclude-standard -- "$dir" | sed "s#^$dir/##" \
@@ -80,31 +96,37 @@ for p in "${plugs[@]}"; do
 done
 report "schema parity" "$probs" "${plugs[*]:-no plugin}: kit schema equals the plugin schema file"
 
-# 4. sections: every block type is a built-in or a section of a kit plugin
-probs=$(jq -r --argjson known "$all_sections" --arg builtin "$builtin" '
+# 4. sections: every block type is a built-in or a section of a kit plugin or theme
+probs=$(jq -r --argjson known "$all_sections" --argjson theme "$theme_sections" --arg builtin "$builtin" '
   ($builtin | split(" ")) as $b
   | .pages[]? | .slug as $s | .blocks[]?.type
-  | select(. as $t | ($b + $known) | index($t) | not)
-  | "page \($s): block type \(.) is no section of a kit plugin or built-in"' "$k")
-report sections "$probs" "every block type is a plugin section or built-in"
+  | select(. as $t | ($b + $known + $theme) | index($t) | not)
+  | "page \($s): block type \(.) is no section of a kit plugin or theme, or built-in"' "$k")
+report sections "$probs" "every block type is a plugin or theme section, or built-in"
 
 # 5. page parity: one kit page per plugin page path, and no stray plugin page
 probs=""
 for p in "${plugs[@]}"; do
   psec=$(sections_of "$p" | jq -R . | jq -cs .)
-  out=$(jq -r --slurpfile m "plugins/$p/plugin.json" --argjson psec "$psec" --arg p "$p" '
-    ($m[0].page_paths // []) as $paths
+  out=$(jq -r --slurpfile m "plugins/$p/plugin.json" --argjson psec "$psec" --argjson anchors "$anchor_plugins" --arg p "$p" '
+    def fp($all): . as $x
+      | if ($x.parent // "") == "" then "/" + $x.slug
+        else first($all[] | select(.slug == $x.parent and (.parent // "") == "")) | "/" + .slug + "/" + $x.slug end;
+    def has_sec: any(.blocks[]?; (.type as $t | $psec | index($t) != null) or (($anchors | index($p)) != null and (.props.anchor? // "") == $p));
+    . as $root
+    | ($m[0].page_paths // []) as $paths
     | (.pages // []) as $pages
-    | def has_sec: any(.blocks[]?; .type as $t | $psec | index($t) != null);
-      ($paths[] | select(. != "/") | . as $path | ltrimstr("/") as $slug
-       | select(any($pages[]; .slug == $slug and has_sec) | not)
-       | "\($p): page path \($path) has no kit page \($slug) with a \($p) section"),
-      ($pages[] | select(has_sec) | "/\(.slug)" as $path
+    | ($root.switches.homepage // "") as $hp
+    | [$pages[] | . as $x | {pg: $x, path: ($x | fp($pages)), home: (($x.homepage // false) or $x.slug == $hp)}] as $fp
+    | ($paths[] | select(. != "/") | . as $path
+       | select(any($fp[]; .path == $path and (.pg | has_sec)) | not)
+       | "\($p): page path \($path) has no kit page at that path with a \($p) section"),
+      ($fp[] | select((.pg | has_sec) and (.home | not)) | .path as $path | .pg.slug as $s
        | select($paths | index($path) | not)
-       | "\($p): kit page \(.slug) carries a \($p) section but \($path) is not in its page_paths")' "$k")
+       | "\($p): kit page \($s) (\($path)) carries a \($p) section but \($path) is not in its page_paths")' "$k")
   [ -z "$out" ] || probs+="$out"$'\n'
 done
-report "page parity" "${probs%$'\n'}" "every page path (except /) has a kit page, no stray plugin page"
+report "page parity" "${probs%$'\n'}" "every page path (except /) has a kit page at its full path, no stray plugin page"
 
 # 6. comments: ranges core checks only at apply
 probs=$(jq -r '
@@ -127,7 +149,12 @@ for p in "${plugs[@]}"; do
   prefixes=$(jq -c --slurpfile m "plugins/$p/plugin.json" '. + ($m[0].page_path_prefixes // [])' <<<"$prefixes")
 done
 probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" '
-  [.pages[]? | "/" + .slug] as $pages
+  def fp($all): . as $x
+    | if ($x.parent // "") == "" then "/" + $x.slug
+      else first($all[] | select(.slug == $x.parent and (.parent // "") == "")) | "/" + .slug + "/" + $x.slug end;
+  . as $root
+  | (.pages // []) as $ps
+  | ([$ps[] | fp($ps)] + (if any($ps[]; (.homepage // false) or .slug == ($root.switches.homepage // "")) then ["/"] else [] end)) as $pages
   | .menus[]? | .name as $m | .items[]? | .url as $u
   | select(($pages | index($u)) == null and ($paths | index($u)) == null
            and (any($prefixes[]; . as $x | $u | startswith($x)) | not))

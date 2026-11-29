@@ -1,0 +1,559 @@
+{
+  "name": "hotel",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.30",
+  "title": "Boutique hotel",
+  "description": "Direct booking and online check-in for a small hotel. Room pages, a booking engine with Stripe, pre-arrival check-in and a desk view.",
+  "plugins": [
+    {
+      "name": "stay-booking",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.1"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1"
+    }
+  ],
+  "themes": [
+    {
+      "name": "yuugen",
+      "range": "^0.1",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "room",
+      "name": "Rooms",
+      "schema": {
+        "type": "object",
+        "title": "Room",
+        "description": "A room type guests can book.",
+        "properties": {
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          },
+          "size_m2": {
+            "type": "integer",
+            "title": "Size (m²)",
+            "minimum": 0
+          },
+          "beds": {
+            "type": "string",
+            "title": "Beds",
+            "x-hm-field": "plaintext"
+          },
+          "max_adults": {
+            "type": "integer",
+            "title": "Max adults",
+            "minimum": 1,
+            "default": 2
+          },
+          "max_children": {
+            "type": "integer",
+            "title": "Max children",
+            "minimum": 0,
+            "default": 0
+          },
+          "amenities": {
+            "type": "array",
+            "title": "Amenities",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "view": {
+            "type": "string",
+            "title": "View",
+            "x-hm-field": "plaintext"
+          },
+          "highlights": {
+            "type": "array",
+            "title": "Highlights",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          }
+        },
+        "required": [
+          "max_adults"
+        ],
+        "x-hm-order": [
+          "gallery",
+          "size_m2",
+          "beds",
+          "max_adults",
+          "max_children",
+          "amenities",
+          "view",
+          "highlights"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/rooms/{slug}"
+      }
+    },
+    {
+      "slug": "offer",
+      "name": "Offers",
+      "schema": {
+        "type": "object",
+        "title": "Offer",
+        "description": "A package or special offer shown on the offers page.",
+        "properties": {
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "x-hm-field": "image"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "valid_from": {
+            "type": "string",
+            "title": "Valid from",
+            "format": "date"
+          },
+          "valid_to": {
+            "type": "string",
+            "title": "Valid to",
+            "format": "date"
+          },
+          "rate_code": {
+            "type": "string",
+            "title": "Rate code",
+            "description": "Matches a rate plan code in stay-booking.",
+            "pattern": "^[a-z0-9_-]{1,40}$"
+          }
+        },
+        "x-hm-order": [
+          "image",
+          "summary",
+          "valid_from",
+          "valid_to",
+          "rate_code"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/offers/{slug}"
+      }
+    },
+    {
+      "slug": "stay-page",
+      "name": "Stay pages",
+      "schema": {
+        "type": "object"
+      },
+      "settings": {
+        "url_pattern": "/{path}"
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "booking_search",
+          "props": {}
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Welcome",
+            "body": "<p>Welcome. Introduce your hotel in a few warm sentences: where it is, what makes a stay here different. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "room_cards",
+          "props": {
+            "heading": "Our rooms",
+            "linkLabel": "See all rooms",
+            "linkUrl": "/rooms"
+          }
+        },
+        {
+          "type": "offer_cards",
+          "props": {
+            "heading": "Offers",
+            "linkLabel": "See all offers",
+            "linkUrl": "/offers"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "rooms",
+      "name": "Rooms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Our rooms",
+            "body": "<p>Introduce your rooms and what they have in common. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "room_cards",
+          "props": {
+            "limit": 12
+          }
+        }
+      ]
+    },
+    {
+      "slug": "offers",
+      "name": "Offers",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Offers",
+            "body": "<p>Say what your offers are and who they suit. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "offer_cards",
+          "props": {
+            "limit": 12
+          }
+        }
+      ]
+    },
+    {
+      "slug": "book",
+      "name": "Book",
+      "schema": "stay-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "stay-booking",
+            "headline": "Book a room",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book or to change a booking.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "details",
+      "name": "Your details",
+      "schema": "stay-page",
+      "parent": "book",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "stay-booking",
+            "headline": "Your details",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book or to change a booking.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "confirmed",
+      "name": "Booking confirmed",
+      "schema": "stay-page",
+      "parent": "book",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "stay-booking",
+            "headline": "Booking confirmed",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book or to change a booking.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Online check-in",
+            "body": "<p>Before you arrive we send you an email with your personal check-in link. It opens <a href=\"/check-in\">online check-in</a>, where you add your arrival time and your guests' details, so the desk has everything ready.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "my-booking",
+      "name": "My booking",
+      "schema": "stay-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "stay-booking",
+            "headline": "My booking",
+            "body": "<p>Online booking is not available on this page right now. Please contact us to book or to change a booking.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Online check-in",
+            "body": "<p>Before you arrive we send you an email with your personal check-in link. It opens <a href=\"/check-in\">online check-in</a>, where you add your arrival time and your guests' details, so the desk has everything ready.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "check-in",
+      "name": "Check in",
+      "schema": "stay-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "stay-booking",
+            "headline": "Check in",
+            "body": "<p>Online check-in is not available right now. Please check in at the desk when you arrive.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "done",
+      "name": "Checked in",
+      "schema": "stay-page",
+      "parent": "check-in",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "stay-booking",
+            "headline": "Checked in",
+            "body": "<p>Online check-in is not available right now. Please check in at the desk when you arrive.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About us",
+            "body": "<p>Tell guests who you are and the story of the house. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "dining",
+      "name": "Dining",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Dining",
+            "body": "<p>Describe breakfast, the restaurant or bar, and any dietary options. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "location",
+      "name": "Location",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Getting here",
+            "body": "<p>Explain how to get here, where to park and what is nearby, and add a map. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "gallery",
+      "name": "Gallery",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Gallery",
+            "body": "<p>Show your best photos of the house, the rooms and the surroundings. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Frequently asked questions",
+            "body": "<h3>What time can I arrive and leave?</h3><p>Write your arrival and departure times here. Replace this text with your own.</p><h3>Can I check in online?</h3><p>Yes. Before you arrive we send you an email with your personal check-in link. It opens <a href=\"/check-in\">online check-in</a>, where you add your arrival time and your guests' details.</p><h3>Can I change or cancel my booking?</h3><p>Explain how, and point guests to the Manage booking page. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "policies",
+      "name": "Policies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Policies",
+            "body": "<p>Write your cancellation terms, house rules, and your policies on pets and children. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "book-direct",
+      "name": "Book direct",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Why book direct",
+            "body": "<p>Explain why booking on this site is the best way to book with you. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact us",
+            "body": "<p>Add the ways guests can reach you. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>Write the privacy notice for your own business. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Rooms",
+          "url": "/rooms"
+        },
+        {
+          "label": "Offers",
+          "url": "/offers"
+        },
+        {
+          "label": "Dining",
+          "url": "/dining"
+        },
+        {
+          "label": "Location",
+          "url": "/location"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Book now",
+          "url": "/book"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Policies",
+          "url": "/policies"
+        },
+        {
+          "label": "Manage booking",
+          "url": "/my-booking"
+        },
+        {
+          "label": "Check in online",
+          "url": "/check-in"
+        },
+        {
+          "label": "Book direct",
+          "url": "/book-direct"
+        },
+        {
+          "label": "Gallery",
+          "url": "/gallery"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}

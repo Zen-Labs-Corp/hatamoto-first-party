@@ -1,0 +1,6 @@
+# kit-theme-sections.txt - section types a kit theme ships, for scripts/check-kit.sh step 4
+# (themes live outside this repo; CI checks kits offline). One "<theme> <section>" per line,
+# '#' comments. Update it in the same pull request that makes a kit use a new theme section.
+# yuugen 0.1.0: sections/room_cards.html, sections/offer_cards.html
+yuugen room_cards
+yuugen offer_cards

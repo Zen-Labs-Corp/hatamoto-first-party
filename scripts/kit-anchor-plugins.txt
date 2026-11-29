@@ -1,0 +1,6 @@
+# kit-anchor-plugins.txt - plugins that replace a content block whose props.anchor is the plugin
+# name with their own page, for scripts/check-kit.sh step 5. One plugin name per line, '#' comments.
+# Only list a plugin whose page code matches the block by that anchor (plugins/<name>/).
+# stay-booking: names.go placeholderAnchor = "stay-booking" (page.go); devportal: page.go
+stay-booking
+devportal

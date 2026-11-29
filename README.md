@@ -54,6 +54,7 @@ comment settings, reviewed and ticked by the owner.
 | Kit | Folder | What it sets up |
 |---|---|---|
 | `hn` | [kits/hn](kits/hn) | Hacker News style community: the hn plugin, the hn-classic theme, pages, menu and comment settings |
+| `hotel` | [kits/hotel](kits/hotel) | Small hotel: direct booking and online check-in (stay-booking, reviews, form-alerts, subscriber-sync, popups), the yuugen theme, rooms and offers, pages and menus |
 
 ## Layout
 
@@ -65,8 +66,9 @@ scripts/load-check.sh     load plugin builds through the core loader at .hatamot
 scripts/test-load-check.sh prove load-check.sh refuses a file the loader refuses
 scripts/new-plugin.sh     create plugins/<name> from the template
 scripts/changed-plugins.sh  which plugins a change touches (CI)
-kits/<name>/           one kit: kit.json (+ README.md)
+kits/<name>/           one kit: kit.json (+ README.md, LICENSE, CHANGELOG.md)
 scripts/check-kit.sh      check a kit (core's checker + parity with the plugins)
+scripts/kit-theme-sections.txt  section types of the themes kits use (check-kit.sh, offline)
 scripts/build-kit.sh      check a kit and pack it for local tests
 scripts/test-check-kit.sh prove check-kit.sh refuses broken kits
 scripts/changed-kits.sh   which kits a change touches (CI)
