@@ -11,7 +11,8 @@
   every plugin you touched. CI runs the same script.
 - **Before a pull request that touches a kit** or a plugin a kit names, run
   `scripts/check-kit.sh kits/<name>`. A kit's schema must equal the plugin's
-  `schemas/<slug>.json`, and it has one page per plugin page path.
+  `schemas/<slug>.json`, and it has one page per plugin page path. A block type that comes from the kit's
+  theme must be listed in `scripts/kit-theme-sections.txt`.
 - **Keep permissions minimal.** A new permission in `plugin.json` needs a
   reason in the pull request.
 - **Migrations** (`migrations/*.sql`) are append-only once released.
