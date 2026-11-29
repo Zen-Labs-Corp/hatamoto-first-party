@@ -225,6 +225,14 @@ func serveBookingDetail(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "booking": d})
 }
 
+// insertNote adds a staff note; false when the booking does not exist. The
+// author is the admin user's id (a long id is cut to the column's 64).
+func insertNote(id int64, body, author string) (bool, error) {
+	n, err := dbExecN(`INSERT INTO stay_notes (booking_id, body, author_id)
+SELECT $1, $2, $3 WHERE EXISTS (SELECT 1 FROM stay_bookings WHERE id = $1)`, id, body, capRunes(author, 64))
+	return n > 0, err
+}
+
 // serveBookingNote is POST /admin/bookings/{id}/notes for owner and editor.
 func serveBookingNote(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if r.User == nil {
@@ -244,12 +252,11 @@ func serveBookingNote(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if n := utf8.RuneCountInString(body); n < 1 || n > maxNoteChars || !utf8.ValidString(body) {
 		return failReply(http.StatusBadRequest, "a note is 1 to 2000 characters")
 	}
-	n, err := dbExecN(`INSERT INTO stay_notes (booking_id, body, author_id)
-SELECT $1, $2, $3 WHERE EXISTS (SELECT 1 FROM stay_bookings WHERE id = $1)`, id, body, capRunes(r.User.ID, 64))
+	added, err := insertNote(id, body, r.User.ID)
 	switch {
 	case err != nil:
 		return unavailable()
-	case n == 0:
+	case !added:
 		return failReply(http.StatusNotFound, "not found")
 	}
 	return jsonReply(http.StatusOK, map[string]any{"ok": true})

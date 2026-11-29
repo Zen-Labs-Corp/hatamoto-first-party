@@ -30,6 +30,12 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return markStay(r.User, r, "departed"), true
 	case get && r.Pattern == "/admin/bookings":
 		return serveBookingList(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/bookings":
+		return servePhoneBook(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/blocks":
+		return serveBlockCreate(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/blocks/{id}/delete":
+		return serveBlockDelete(r), true
 	case get && r.Pattern == "/admin/bookings/{id}":
 		return serveBookingDetail(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/bookings/{id}/notes":
