@@ -1,5 +1,7 @@
 package main
 
+import "strings"
+
 // paymentView is an open Stripe Checkout session of a booking.
 type paymentView struct {
 	ID          int64  `json:"id"`
@@ -33,4 +35,15 @@ func setPayPlan(id int64, p payPlan) (bool, error) {
 	n, err := dbExecN(`UPDATE stay_bookings SET pay_mode = $2, pay_now_cents = $3, balance_cents = $4, updated_at = now()
 WHERE id = $1 AND status = 'held'`, id, p.Mode, p.PayNow, p.Balance)
 	return n > 0, err
+}
+
+// markPaymentPaid closes the session in the books as paid and keeps Stripe's
+// payment intent id for refunds. A paid session stays paid.
+func markPaymentPaid(bookingID int64, sessionID, paymentIntent string) error {
+	var pi any
+	if strings.HasPrefix(paymentIntent, "pi_") && idRe.MatchString(paymentIntent) {
+		pi = paymentIntent
+	}
+	return dbExec(`UPDATE stay_payments SET status = 'paid', payment_intent = $3, updated_at = now()
+WHERE booking_id = $1 AND session_id = $2 AND status = 'open'`, bookingID, sessionID, pi)
 }

@@ -1,0 +1,19 @@
+{{define "section-stay_confirmed"}}{{$c := .Content}}{{if $c.pending}}<section class="sb sb-confirmed" style="max-width:720px;margin:0 auto">
+<h2>Payment is being confirmed</h2>
+<p>We are confirming your payment. Your confirmation is sent by email as soon as it is done.</p>
+<p><a href="{{$c.reload_href}}">Check again</a></p>
+</section>{{else if $c.code}}<section class="sb sb-confirmed" style="max-width:720px;margin:0 auto">
+<h2>{{if $c.first_name}}Thank you, {{$c.first_name}}. {{end}}Your booking is confirmed</h2>
+<p>{{$c.room}}<br>{{$c.dates}}</p>
+<p>Booking code: <strong>{{$c.code}}</strong></p>
+{{with $c.email}}<p>A confirmation is on its way to {{.}}.</p>{{end}}
+<table class="sb-breakdown">
+<tr><th>Total</th><th>{{$c.total}}</th></tr>
+<tr><td colspan="2">{{$c.payment_text}}</td></tr>
+{{with $c.balance_text}}<tr><td colspan="2">{{.}}</td></tr>
+{{end}}</table>
+{{with $c.times}}<p>{{.}}</p>{{end}}
+{{with $c.deadline_text}}<p>{{.}}</p>{{end}}
+<p><a href="{{$c.ics_href}}">Add to your calendar</a></p>
+<p><a href="{{$c.manage_href}}">Manage or cancel your booking</a></p>
+</section>{{end}}{{end}}

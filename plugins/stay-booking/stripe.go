@@ -112,11 +112,16 @@ func stripeCreateSession(f flowSettings, o payIn) (id, pageURL string, err error
 // stripeGetSession reads a session, to reconcile a booking when the buyer
 // returns before the webhook arrived.
 func stripeGetSession(f flowSettings, id string) (stripeSession, error) {
+	return stripeGetSessionBy(f, id, deadline{})
+}
+
+// stripeGetSessionBy is stripeGetSession within an overall deadline.
+func stripeGetSessionBy(f flowSettings, id string, dl deadline) (stripeSession, error) {
 	var res stripeSession
 	if !idRe.MatchString(id) {
 		return res, errProviderRefused
 	}
-	err := stripeCall(f, "GET", "/v1/checkout/sessions/"+id, nil, "", deadline{}, &res)
+	err := stripeCall(f, "GET", "/v1/checkout/sessions/"+id, nil, "", dl, &res)
 	return res, err
 }
 
