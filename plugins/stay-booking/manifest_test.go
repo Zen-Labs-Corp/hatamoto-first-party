@@ -18,10 +18,21 @@ type manifestFile struct {
 	Description string   `json:"description"`
 	Permissions []string `json:"permissions"`
 	Routes      []struct {
-		Method string `json:"method"`
-		Path   string `json:"path"`
-		Public bool   `json:"public"`
+		Method string   `json:"method"`
+		Path   string   `json:"path"`
+		Public bool     `json:"public"`
+		Roles  []string `json:"roles"`
 	} `json:"routes"`
+	UI struct {
+		Title string   `json:"title"`
+		Roles []string `json:"roles"`
+	} `json:"ui"`
+	Cron []struct {
+		Name string `json:"name"`
+	} `json:"cron"`
+	Limits struct {
+		HookTimeouts map[string]int `json:"hook_timeouts_ms"`
+	} `json:"limits"`
 	Settings struct {
 		Properties map[string]struct {
 			WriteOnly bool `json:"writeOnly"`
@@ -119,5 +130,51 @@ func TestManifestSDKValidate(t *testing.T) {
 	}
 	if err := m.Validate(); err != nil {
 		t.Errorf("core would refuse this manifest: %v", err)
+	}
+}
+
+// TestManifestAdminSurface pins the admin page and its one route (contract
+// section 8): owner and editor only, nothing public.
+func TestManifestAdminSurface(t *testing.T) {
+	m := loadManifest(t)
+	owners := []string{"owner", "editor"}
+	if m.UI.Title != "Stay booking" || !slices.Equal(m.UI.Roles, owners) {
+		t.Errorf("ui = %+v", m.UI)
+	}
+	if len(m.Routes) != 1 || m.Routes[0].Method != "GET" || m.Routes[0].Path != "/admin/status" {
+		t.Fatalf("routes = %+v", m.Routes)
+	}
+	if m.Routes[0].Public || !slices.Equal(m.Routes[0].Roles, owners) {
+		t.Errorf("route = %+v", m.Routes[0])
+	}
+}
+
+// TestManifestWasmExports fails when the manifest needs an export that
+// exports_wasip1.go does not declare: core then skips the hook silently.
+func TestManifestWasmExports(t *testing.T) {
+	m := loadManifest(t)
+	raw, err := os.ReadFile("exports_wasip1.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	has := func(name string) bool {
+		return regexp.MustCompile(`(?m)^//go:wasmexport ` + regexp.QuoteMeta(name) + `$`).Match(raw)
+	}
+	for _, c := range m.Cron {
+		if name := "on_cron_" + c.Name; !has(name) {
+			t.Errorf("cron job %q has no //go:wasmexport %s", c.Name, name)
+		}
+	}
+	for hook := range m.Limits.HookTimeouts {
+		name := hook
+		if strings.Contains(hook, ".") {
+			name = "on_" + strings.ReplaceAll(hook, ".", "_")
+		}
+		if !has(name) {
+			t.Errorf("hook timeout %q has no //go:wasmexport %s", hook, name)
+		}
+	}
+	if len(m.Routes) > 0 && !has("http_handle") {
+		t.Error("routes are declared but there is no //go:wasmexport http_handle")
 	}
 }

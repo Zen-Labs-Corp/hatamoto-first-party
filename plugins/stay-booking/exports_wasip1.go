@@ -18,5 +18,8 @@ func onEntityUpdatedExport() int32 { return guest.Run(sdk.EntityUpdated.Export()
 //go:wasmexport on_entity_deleted
 func onEntityDeletedExport() int32 { return guest.Run(sdk.EntityDeleted.Export()) }
 
+//go:wasmexport http_handle
+func httpHandle() int32 { return guest.Run(guest.HTTPExport) }
+
 //go:wasmexport on_cron_maintain
 func onCronMaintainExport() int32 { return guest.Run(guest.CronExport("maintain")) }

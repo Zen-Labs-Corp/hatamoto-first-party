@@ -9,6 +9,10 @@
     "settings",
     "log"
   ],
+  "ui": { "title": "Stay booking", "roles": ["owner", "editor"] },
+  "routes": [
+    { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] }
+  ],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,
