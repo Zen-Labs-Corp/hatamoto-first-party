@@ -68,6 +68,8 @@ func todayHost(t *testing.T, settings string) *fakeHost {
 			return todayCell, nil
 		case strings.Contains(c.sql, "FROM stay_ical_clashes"):
 			return clashCell, nil
+		case strings.Contains(c.sql, "FROM stay_checkin WHERE booking_id"):
+			return `[{"id":7,"status":"partial"}]`, nil
 		}
 		return "null", nil
 	}
@@ -99,7 +101,7 @@ func TestTodayReply(t *testing.T) {
 	if ical["channel"] != "Booking.com" || ical["guest"] != "" || ical["source"] != "ical" || ical["balance_cents"] != 0.0 {
 		t.Errorf("imported arrival = %v", ical)
 	}
-	if first["checkin"] != "not_started" || ical["checkin"] != nil {
+	if first["checkin"] != "half_done" || ical["checkin"] != nil {
 		t.Errorf("check-in state: booking %v, channel %v", first["checkin"], ical["checkin"])
 	}
 	clash := body["clashes"].([]any)[0].(map[string]any)

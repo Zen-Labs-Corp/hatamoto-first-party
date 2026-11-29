@@ -62,8 +62,8 @@ func occupancyPct(occupied, active int) int {
 	return (occupied*200 + active) / (2 * active)
 }
 
-// checkinState is the online check-in state shown per arrival. The check-in
-// part of the plugin supplies the inputs; until then both are false.
+// checkinState is the online check-in state shown per arrival, from the
+// status checkinStatusFor reads (none, partial or done).
 func checkinState(started, done bool) string {
 	switch {
 	case done:
@@ -197,12 +197,23 @@ func serveToday(u *sdk.HTTPUser) sdk.HTTPResponse {
 		Arrivals: orEmpty(raw.Arrivals), Departures: orEmpty(raw.Departures), Staying: orEmpty(raw.Staying),
 		Clashes: []clashRow{}, Leaving: len(raw.Departures), InHouse: len(raw.Staying), Arriving: len(raw.Arrivals),
 	}
+	var ids []int64
+	for _, a := range out.Arrivals {
+		if a.Channel == "" {
+			ids = append(ids, a.ID)
+		}
+	}
+	status, err := checkinStatusFor(ids)
+	if err != nil {
+		return unavailable()
+	}
 	for i := range out.Arrivals {
 		a := &out.Arrivals[i]
 		if a.Channel != "" {
 			a.Channel = channelLabel(a.Channel)
 		} else {
-			a.CheckinState = checkinState(false, false)
+			st := status[a.ID]
+			a.CheckinState = checkinState(st == ckPartial || st == ckDone, st == ckDone)
 		}
 		if a.Status == "arrived" {
 			out.CheckedIn++

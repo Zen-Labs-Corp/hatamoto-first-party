@@ -218,3 +218,28 @@ func TestCheckinPrearrivalCronOrder(t *testing.T) {
 		t.Errorf("order %v queued %v", order, sh.queue)
 	}
 }
+
+// A saved pre-arrival text rewords the invitation; {link} is the check-in
+// link (the guest's token opens check-in only), not the manage link.
+func TestCheckinPrearrivalUsesSavedText(t *testing.T) {
+	h := newCheckinHost(t)
+	atDay(t, 2027, 6, 10)
+	newShop(h, inviteBooking(7, "confirmed", "2027-06-12"))
+	inner := h.db
+	h.db = func(c call) (string, error) {
+		if strings.Contains(c.sql, "FROM stay_email_templates WHERE kind = $1") && c.args[0] == "pre_arrival" {
+			return `{"subject":"Check in, {guest} {code}","body":"Online: {link}"}`, nil
+		}
+		return inner(c)
+	}
+	m, ok, _ := compose(mailCheckinInvite, 7, "")
+	if !ok {
+		t.Fatal("no mail")
+	}
+	if !strings.HasPrefix(m.Subject, "Check in, ") {
+		t.Errorf("subject = %q", m.Subject)
+	}
+	if !strings.Contains(m.Text, "Online: ") || !strings.Contains(m.Text, pathCheckIn+"?"+qToken+"=") || strings.Contains(m.Text, pathManage) {
+		t.Errorf("text = %q", m.Text)
+	}
+}

@@ -18,15 +18,15 @@ const (
 	maxEmailBody    = 8000
 )
 
-// emailKinds are the texts the owner edits. pre_arrival is stored here and
-// sent by the check-in part.
+// emailKinds are the texts the owner edits. pre_arrival rewords the check-in
+// invitation.
 var emailKinds = []string{"confirmation", "cancellation", "pre_arrival"}
 
 // emailPlaceholders are the only words a text may use; anything else stays as typed.
 var emailPlaceholders = []string{"{guest}", "{room}", "{check_in}", "{check_out}", "{code}", "{link}"}
 
 // mailKindText maps a mail kind of the flow to the text kind that rewords it.
-var mailKindText = map[string]string{mailConfirm: "confirmation", mailCancel: "cancellation"}
+var mailKindText = map[string]string{mailConfirm: "confirmation", mailCancel: "cancellation", mailCheckinInvite: "pre_arrival"}
 
 // defaultEmail is the subject and body used until the owner saves a text.
 func defaultEmail(kind string) (subject, body string) {
@@ -119,7 +119,13 @@ func withEmailText(kind string, doc mailDoc, b *bookingView, keep string) mailDo
 	if !ok {
 		return doc
 	}
-	subject, body, custom := emailText(textKind, func() map[string]string { return emailVars(b) })
+	subject, body, custom := emailText(textKind, func() map[string]string {
+		v := emailVars(b)
+		if kind == mailCheckinInvite && len(doc.Links) > 0 {
+			v["link"] = doc.Links[0][1] // the check-in link, not the manage link
+		}
+		return v
+	})
 	if !custom {
 		return doc
 	}
