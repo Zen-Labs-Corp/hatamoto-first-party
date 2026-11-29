@@ -11,7 +11,7 @@
     "mail.send",
     "log"
   ],
-  "allowed_hosts": ["api.stripe.com"],
+  "allowed_hosts": ["api.stripe.com", "*.booking.com", "*.airbnb.com", "*.expedia.com", "*.vrbo.com", "calendar.google.com"],
   "request_headers": ["stripe-signature"],
   "ui": { "title": "Stay booking", "roles": ["owner", "editor"] },
   "routes": [
@@ -37,12 +37,14 @@
       "jsonld.enrich": 1000,
       "func_from_price": 1000,
       "on_cron_maintain": 10000,
-      "on_cron_mail": 10000
+      "on_cron_mail": 10000,
+      "on_cron_ical": 10000
     }
   },
   "cron": [
     { "name": "maintain", "every": "1h" },
-    { "name": "mail", "every": "5m" }
+    { "name": "mail", "every": "5m" },
+    { "name": "ical", "every": "15m" }
   ],
   "settings_schema": {
     "type": "object",

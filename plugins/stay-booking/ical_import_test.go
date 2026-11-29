@@ -1,0 +1,236 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+const feedTestURL = "https://admin.booking.com/ical/room-1.ics"
+
+// icalFetchHost is a fake host with an http.fetch answer on top of newFakeHost.
+// Each fetch moves the clock by tick. dueFeeds is the answer to the due-feeds
+// query; events maps a UID to the answer of its upsert statement.
+type icalFetchHost struct {
+	*fakeHost
+	status    int
+	body      string
+	truncated bool
+	netErr    error
+	tick      time.Duration
+	clock     time.Time
+	fetches   int
+	dueFeeds  string
+	events    map[string]string
+}
+
+func newICalFetchHost(t *testing.T) *icalFetchHost {
+	h := &icalFetchHost{fakeHost: newFakeHost(t), status: 200, clock: time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)}
+	h.dueFeeds = fmt.Sprintf(`[{"id":1,"room_type_id":"courtyard","url":%q}]`, feedTestURL)
+	orig := now
+	now = func() time.Time { return h.clock }
+	t.Cleanup(func() { now = orig })
+	h.answer = func(c call) (string, error) {
+		switch {
+		case strings.Contains(c.sql, "FROM stay_ical_feeds WHERE next_due"):
+			return h.dueFeeds, nil
+		case strings.Contains(c.sql, "INSERT INTO stay_ical_events"):
+			if a, ok := h.events[c.args[1].(string)]; ok {
+				return a, nil
+			}
+			return `{"id":7,"new":true,"changed":false,"placed":0,"clashes":0}`, nil
+		}
+		return "null", nil
+	}
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn != sdk.FnHTTPFetch {
+			return inner(fn, args, out)
+		}
+		h.fetches++
+		h.clock = h.clock.Add(h.tick)
+		if h.netErr != nil {
+			return h.netErr
+		}
+		return jsonInto(fmt.Sprintf(`{"status":%d,"body":%s,"truncated":%v}`, h.status, jsonText(h.body), h.truncated), out)
+	}
+	return h
+}
+
+// sqls returns the recorded statements that contain every word.
+func (h *icalFetchHost) sqls(words ...string) []call {
+	var out []call
+	for _, c := range h.dbCalls() {
+		ok := true
+		for _, w := range words {
+			ok = ok && strings.Contains(c.sql, w)
+		}
+		if ok {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func readTestdata(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestICalImportSyncsEvents(t *testing.T) {
+	h := newICalFetchHost(t)
+	h.body = readTestdata(t, "booking.ics")
+	runICal(newDeadline(icalBudget))
+
+	// Two live events: the past one and the cancelled one are dropped.
+	if up := h.sqls("INSERT INTO stay_ical_events"); len(up) != 2 {
+		t.Fatalf("%d event upserts, want 2", len(up))
+	}
+	if n := len(h.sqls("INSERT INTO stay_nights")); n != 2 {
+		t.Errorf("%d placements, want 2", n)
+	}
+	if n := len(h.sqls("INSERT INTO stay_ical_clashes")); n != 2 {
+		t.Errorf("%d clash writes, want 2", n)
+	}
+	rel := h.sqls("DELETE FROM stay_ical_events")
+	if len(rel) != 1 {
+		t.Fatalf("%d release statements", len(rel))
+	}
+	if uids, _ := rel[0].args[1].([]string); len(uids) != 2 || uids[0] != "bk-1001@example.test" || uids[1] != "bk-1002@example.test" {
+		t.Errorf("kept uids = %v", rel[0].args[1])
+	}
+	ok := h.sqls("SET last_ok_at = now()")
+	if len(ok) != 1 || ok[0].args[1] != 2 {
+		t.Errorf("done update = %v", ok)
+	}
+	f := h.fakeHost
+	for _, l := range f.logs {
+		if strings.Contains(l, "example") || strings.Contains(l, "booking.com") {
+			t.Errorf("log holds feed data: %q", l)
+		}
+	}
+	if h.fetches != 1 {
+		t.Errorf("%d fetches", h.fetches)
+	}
+}
+
+func TestICalImportUnchangedFeedWritesNoNights(t *testing.T) {
+	h := newICalFetchHost(t)
+	h.body = readTestdata(t, "booking.ics")
+	done := `{"id":7,"new":false,"changed":false,"placed":2,"clashes":0}`
+	h.events = map[string]string{"bk-1001@example.test": done, "bk-1002@example.test": done}
+	runICal(newDeadline(icalBudget))
+	if n := len(h.sqls("INSERT INTO stay_nights")) + len(h.sqls("INSERT INTO stay_ical_clashes")); n != 0 {
+		t.Errorf("%d night or clash writes for an unchanged feed", n)
+	}
+
+	// A moved event is placed again, a half-placed one too, one with open clashes too.
+	h = newICalFetchHost(t)
+	h.body = readTestdata(t, "booking.ics")
+	h.events = map[string]string{
+		"bk-1001@example.test": `{"id":7,"new":false,"changed":true,"placed":0,"clashes":0}`,
+		"bk-1002@example.test": `{"id":8,"new":false,"changed":false,"placed":1,"clashes":0}`,
+	}
+	runICal(newDeadline(icalBudget))
+	if n := len(h.sqls("INSERT INTO stay_nights")); n != 2 {
+		t.Errorf("%d placements, want 2", n)
+	}
+	h = newICalFetchHost(t)
+	h.body = readTestdata(t, "booking.ics")
+	one := `{"id":7,"new":false,"changed":false,"placed":1,"clashes":1}`
+	h.events = map[string]string{"bk-1001@example.test": one, "bk-1002@example.test": one}
+	runICal(newDeadline(icalBudget))
+	if n := len(h.sqls("INSERT INTO stay_nights")); n != 2 {
+		t.Errorf("%d placements for open clashes, want 2", n)
+	}
+}
+
+func TestICalImportKeepsDataOnFailure(t *testing.T) {
+	cases := map[string]func(h *icalFetchHost){
+		"truncated": func(h *icalFetchHost) { h.truncated = true; h.body = readTestdata(t, "booking.ics") },
+		"status":    func(h *icalFetchHost) { h.status = 500 },
+		"html":      func(h *icalFetchHost) { h.body = "<html><body>maintenance</body></html>" },
+		"network":   func(h *icalFetchHost) { h.netErr = errors.New("boom") },
+	}
+	for name, set := range cases {
+		t.Run(name, func(t *testing.T) {
+			h := newICalFetchHost(t)
+			set(h)
+			runICal(newDeadline(icalBudget))
+			bad := h.sqls("SET last_error = $2")
+			if len(bad) != 1 {
+				t.Fatalf("%d error updates", len(bad))
+			}
+			if r, _ := bad[0].args[1].(string); r == "" || len(r) > 200 || strings.Contains(r, "booking.com") {
+				t.Errorf("reason = %q", r)
+			}
+			for _, w := range []string{"DELETE FROM", "INSERT INTO", "last_ok_at = now()"} {
+				if n := len(h.sqls(w)); n != 0 {
+					t.Errorf("%d statements with %q after a failed read", n, w)
+				}
+			}
+		})
+	}
+}
+
+func TestICalImportRefusesBadAddress(t *testing.T) {
+	h := newICalFetchHost(t)
+	h.dueFeeds = `[{"id":1,"room_type_id":"courtyard","url":"https://evil.example.test/a.ics"}]`
+	runICal(newDeadline(icalBudget))
+	if h.fetches != 0 || len(h.sqls("SET last_error = $2")) != 1 {
+		t.Errorf("fetches %d, error updates %d", h.fetches, len(h.sqls("SET last_error = $2")))
+	}
+}
+
+func TestICalImportBudget(t *testing.T) {
+	h := newICalFetchHost(t)
+	h.tick = time.Second
+	h.body = "BEGIN:VCALENDAR\nEND:VCALENDAR\n"
+	var feeds []string
+	for i := 1; i <= 12; i++ {
+		feeds = append(feeds, fmt.Sprintf(`{"id":%d,"room_type_id":"courtyard","url":%q}`, i, feedTestURL))
+	}
+	h.dueFeeds = "[" + strings.Join(feeds, ",") + "]"
+	runICal(newDeadline(icalBudget))
+	// A feed starts while 1.5 s or more of the 8 s are left: feeds at 8..2 s left.
+	if got := len(h.sqls("SET last_ok_at = now()")); got != 7 || h.fetches != 7 {
+		t.Errorf("synced %d feeds with %d fetches, want 7", got, h.fetches)
+	}
+}
+
+func TestICalFeedHostOK(t *testing.T) {
+	for host, want := range map[string]bool{
+		"admin.booking.com": true, "ADMIN.Booking.com": true, "a.b.airbnb.com": true, "www.expedia.com": true,
+		"www.vrbo.com": true, "calendar.google.com": true,
+		"booking.com": false, "airbnb.com": false, "evil.booking.com.example.test": false,
+		"notbooking.com": false, "mail.google.com": false, "google.com": false, "": false,
+	} {
+		if got := feedHostOK(host); got != want {
+			t.Errorf("feedHostOK(%q) = %v, want %v", host, got, want)
+		}
+	}
+	for raw, want := range map[string]bool{
+		feedTestURL:                                              true,
+		"http://admin.booking.com/x":                             false,
+		"https://user@admin.booking.com/x":                       false,
+		"https://admin.booking.com:8443/x":                       false,
+		"https://admin.booking.com/" + strings.Repeat("a", 2048): false,
+	} {
+		if got := feedURLOK(raw); got != want {
+			t.Errorf("feedURLOK(%.40q) = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+func TestICalImportSQLGuardWords(t *testing.T) {
+	assertGuardWords(t, placeEventSQL)
+}

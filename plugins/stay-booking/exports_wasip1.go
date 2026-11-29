@@ -27,6 +27,9 @@ func onCronMaintainExport() int32 { return guest.Run(guest.CronExport("maintain"
 //go:wasmexport on_cron_mail
 func onCronMailExport() int32 { return guest.Run(guest.CronExport("mail")) }
 
+//go:wasmexport on_cron_ical
+func onCronICalExport() int32 { return guest.Run(guest.CronExport("ical")) }
+
 //go:wasmexport filter_render_page
 func filterRenderPageExport() int32 { return guest.Run(sdk.RenderPage.Export()) }
 

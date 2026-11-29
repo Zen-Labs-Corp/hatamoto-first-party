@@ -1,0 +1,267 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+// icalPG is a real-Postgres fixture with one feed whose calendar the test sets.
+type icalPG struct {
+	e      *pgEnvT
+	rt     string
+	plan   int64
+	feed   int64
+	body   string
+	status int
+}
+
+func newICalPG(t *testing.T, units int) *icalPG {
+	t.Helper()
+	e := openPG(t)
+	rt, plan := pgFixture(t, e, units)
+	seed(t, e, `INSERT INTO stay_ical_feeds (room_type_id, channel, url, url_host, url_tail)
+VALUES ($1, 'booking', $2, 'admin.booking.com', '.ics')`, rt, feedTestURL)
+	p := &icalPG{e: e, rt: rt, plan: plan, status: 200}
+	p.feed = count(t, e, `SELECT id FROM stay_ical_feeds`)
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn != sdk.FnHTTPFetch {
+			return inner(fn, args, out)
+		}
+		return jsonInto(fmt.Sprintf(`{"status":%d,"body":%s}`, p.status, jsonText(p.body)), out)
+	}
+	return p
+}
+
+// calendar is a feed body with one all-day event per "uid check-in check-out".
+func calendar(events ...string) string {
+	var b strings.Builder
+	b.WriteString("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n")
+	for _, ev := range events {
+		f := strings.Fields(ev)
+		fmt.Fprintf(&b, "BEGIN:VEVENT\r\nUID:%s@example.test\r\nDTSTART;VALUE=DATE:%s\r\nDTEND;VALUE=DATE:%s\r\nSUMMARY:Reserved\r\nEND:VEVENT\r\n", f[0], f[1], f[2])
+	}
+	b.WriteString("END:VCALENDAR\r\n")
+	return b.String()
+}
+
+// sync makes the feed due and runs the cron once.
+func (p *icalPG) sync(t *testing.T) {
+	t.Helper()
+	seed(t, p.e, `UPDATE stay_ical_feeds SET next_due = now()`)
+	runICal(newDeadline(icalBudget))
+}
+
+func (p *icalPG) icalNights(t *testing.T) int64 {
+	return count(t, p.e, `SELECT count(*) FROM stay_nights WHERE ical_event_id IS NOT NULL AND source = 'ical' AND expires_at = 'infinity' AND hold_id IS NULL AND booking_id IS NULL`)
+}
+
+func TestICalImportPGPlacesAndIsIdempotent(t *testing.T) {
+	p := newICalPG(t, 2)
+	p.body = calendar("a 20270314 20270316", "b 20270316 20270318")
+	p.sync(t)
+	if n := p.icalNights(t); n != 4 {
+		t.Fatalf("%d imported nights, want 4", n)
+	}
+	if n := count(t, p.e, `SELECT count(DISTINCT unit_id) FROM stay_nights`); n != 1 {
+		t.Errorf("back-to-back stays use %d units, want the lowest one", n)
+	}
+	if n := count(t, p.e, `SELECT last_count FROM stay_ical_feeds`); n != 2 {
+		t.Errorf("last_count = %d", n)
+	}
+	p.sync(t)
+	if n := p.icalNights(t); n != 4 {
+		t.Errorf("second run: %d nights", n)
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_events`); n != 2 {
+		t.Errorf("%d events", n)
+	}
+
+	// A UID that disappears releases its nights; a moved one is placed again.
+	p.body = calendar("a 20270320 20270321")
+	p.sync(t)
+	if n := p.icalNights(t); n != 1 {
+		t.Errorf("after move and removal: %d nights, want 1", n)
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_nights WHERE night = '2027-03-20'`); n != 1 {
+		t.Errorf("the moved event is not on its new night")
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_events`); n != 1 {
+		t.Errorf("%d events after removal", n)
+	}
+
+	// A failed read keeps everything and records the reason.
+	p.status = 500
+	p.sync(t)
+	if n := p.icalNights(t); n != 1 {
+		t.Errorf("failed read changed the nights: %d", n)
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_feeds WHERE last_error IS NOT NULL`); n != 1 {
+		t.Error("no last_error after a failed read")
+	}
+}
+
+func TestICalImportPGClashesWithBooking(t *testing.T) {
+	p := newICalPG(t, 1)
+	seed(t, p.e, `INSERT INTO stay_nights (unit_id, night, booking_id) SELECT id, '2027-03-15', 1 FROM stay_units`)
+	p.body = calendar("a 20270314 20270317")
+	p.sync(t)
+	if n := count(t, p.e, `SELECT count(*) FROM stay_nights WHERE night = '2027-03-15' AND booking_id = 1 AND ical_event_id IS NULL AND source = 'direct'`); n != 1 {
+		t.Error("the booking night was changed")
+	}
+	if n := p.icalNights(t); n != 2 {
+		t.Errorf("%d imported nights, want the 2 free ones", n)
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_clashes WHERE night = '2027-03-15'`); n != 1 {
+		t.Errorf("%d clash rows, want 1", n)
+	}
+	// The clash clears when the night frees up.
+	seed(t, p.e, `DELETE FROM stay_nights WHERE booking_id = 1`)
+	p.sync(t)
+	if n := p.icalNights(t); n != 3 {
+		t.Errorf("%d imported nights after the booking went, want 3", n)
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_clashes`); n != 0 {
+		t.Errorf("%d clash rows left", n)
+	}
+}
+
+func TestICalImportPGBlocksSearchAndHold(t *testing.T) {
+	p := newICalPG(t, 1)
+	p.body = calendar("a 20270314 20270316")
+	p.sync(t)
+	res, err := hold(stayReq(p.rt, p.plan, "2027-03-14", "2027-03-16"))
+	if err != nil || res.Status != "unavailable" {
+		t.Fatalf("hold over an imported night = %+v, %v", res, err)
+	}
+	res, err = hold(stayReq(p.rt, p.plan, "2027-03-15", "2027-03-17"))
+	if err != nil || res.Status != "unavailable" {
+		t.Fatalf("overlapping hold = %+v, %v", res, err)
+	}
+	offers, err := availability(availQuery{CheckIn: "2027-03-14", CheckOut: "2027-03-16", Adults: 2, RoomTypeID: p.rt})
+	if err != nil || len(offers) == 0 {
+		t.Fatalf("availability: %v %v", offers, err)
+	}
+	for _, o := range offers {
+		if o.Available || o.FreeUnits != 0 {
+			t.Errorf("offer %+v is bookable over an imported night", o)
+		}
+	}
+	free, err := freeFrom([]string{p.rt}, stayQuery{CheckIn: "2027-03-14", CheckOut: "2027-03-16"})
+	if err != nil || free[p.rt] != "2027-03-16" {
+		t.Errorf("freeFrom = %v, %v; want the night after the import", free, err)
+	}
+	// The night right after is bookable.
+	if res, err = hold(stayReq(p.rt, p.plan, "2027-03-16", "2027-03-18")); err != nil || res.Status != "held" {
+		t.Errorf("hold after the import = %+v, %v", res, err)
+	}
+}
+
+func TestICalImportPGTakesOverLapsedHold(t *testing.T) {
+	p := newICalPG(t, 1)
+	res, err := hold(stayReq(p.rt, p.plan, "2027-03-14", "2027-03-16"))
+	if err != nil || res.Status != "held" {
+		t.Fatalf("hold = %+v, %v", res, err)
+	}
+	// A live hold wins over the import.
+	p.body = calendar("a 20270314 20270316")
+	p.sync(t)
+	if n := p.icalNights(t); n != 0 {
+		t.Fatalf("import took %d nights of a live hold", n)
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_clashes`); n != 2 {
+		t.Errorf("%d clashes, want 2", n)
+	}
+	// Once the hold has lapsed the nights are the import's.
+	seed(t, p.e, `UPDATE stay_nights SET expires_at = now() - interval '1 minute' WHERE hold_id IS NOT NULL`)
+	seed(t, p.e, `UPDATE stay_holds SET expires_at = now() - interval '1 minute'`)
+	p.sync(t)
+	if n := p.icalNights(t); n != 2 {
+		t.Errorf("%d imported nights after the hold lapsed, want 2", n)
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_clashes`); n != 0 {
+		t.Errorf("%d clashes after takeover", n)
+	}
+}
+
+// TestICalImportPGSurvivesMaintenance runs the writers that delete nights and
+// checks they leave imported nights alone (every one filters on a hold or
+// booking id, and a hold never takes over an 'infinity' night).
+func TestICalImportPGSurvivesMaintenance(t *testing.T) {
+	p := newICalPG(t, 2)
+	p.body = calendar("a 20270314 20270316")
+	p.sync(t)
+	// A lapsed hold elsewhere, so the sweeps have work to do.
+	res, err := hold(stayReq(p.rt, p.plan, "2027-05-10", "2027-05-12"))
+	if err != nil || res.Status != "held" {
+		t.Fatalf("hold = %+v, %v", res, err)
+	}
+	seed(t, p.e, `UPDATE stay_nights SET expires_at = now() - interval '1 minute' WHERE hold_id IS NOT NULL`)
+	seed(t, p.e, `UPDATE stay_holds SET expires_at = now() - interval '1 minute'`)
+	never := func() bool { return false }
+	if n, err := releaseLapsed(100); err != nil || n != 1 {
+		t.Fatalf("releaseLapsed = %d, %v", n, err)
+	}
+	if err := expireHeldBookings(never); err != nil {
+		t.Fatal(err)
+	}
+	if err := pruneOldBookings(1, never); err != nil {
+		t.Fatal(err)
+	}
+	if n := p.icalNights(t); n != 2 {
+		t.Errorf("%d imported nights after maintenance, want 2", n)
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_nights WHERE hold_id IS NOT NULL`); n != 0 {
+		t.Errorf("%d hold nights left", n)
+	}
+	// Cancelling the lapsed hold's nights must not have moved the import.
+	if n := count(t, p.e, `SELECT count(*) FROM stay_nights WHERE night IN ('2027-03-14','2027-03-15') AND source = 'ical'`); n != 2 {
+		t.Errorf("imported nights moved")
+	}
+}
+
+func TestICalImportPGHoldRace(t *testing.T) {
+	p := newICalPG(t, 1)
+	for i := range 10 {
+		day := fmt.Sprintf("2027-04-%02d", 1+2*i)
+		next := fmt.Sprintf("2027-04-%02d", 2+2*i)
+		p.body = calendar(fmt.Sprintf("r%d %s %s", i, strings.ReplaceAll(day, "-", ""), strings.ReplaceAll(next, "-", "")))
+		seed(t, p.e, `UPDATE stay_ical_feeds SET next_due = now()`)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		var res holdResult
+		var herr error
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			res, herr = hold(stayReq(p.rt, p.plan, day, next))
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			runICal(newDeadline(icalBudget))
+		}()
+		close(start)
+		wg.Wait()
+		if herr != nil {
+			t.Fatalf("round %d: %v", i, herr)
+		}
+		rows := count(t, p.e, `SELECT count(*) FROM stay_nights WHERE night = $1::date`, day)
+		imported := count(t, p.e, `SELECT count(*) FROM stay_nights WHERE night = $1::date AND ical_event_id IS NOT NULL`, day)
+		clashes := count(t, p.e, `SELECT count(*) FROM stay_ical_clashes WHERE night = $1::date`, day)
+		if rows != 1 {
+			t.Fatalf("round %d: %d rows for the night, want exactly 1", i, rows)
+		}
+		switch {
+		case res.Status == "held" && (imported != 0 || clashes != 1):
+			t.Errorf("round %d: hold won but imported=%d clashes=%d", i, imported, clashes)
+		case res.Status != "held" && (imported != 1 || clashes != 0):
+			t.Errorf("round %d: import won but imported=%d clashes=%d (hold %s)", i, imported, clashes, res.Status)
+		}
+	}
+}

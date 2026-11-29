@@ -77,8 +77,9 @@ func TestManifest(t *testing.T) {
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
 		t.Errorf("permissions = %v, want %v", perms, want)
 	}
-	if !slices.Equal(m.AllowedHosts, []string{"api.stripe.com"}) {
-		t.Errorf("allowed_hosts = %v, want only api.stripe.com", m.AllowedHosts)
+	// Contract section 3: Stripe plus the five channel hosts.
+	if wantHosts := []string{"api.stripe.com", "*.booking.com", "*.airbnb.com", "*.expedia.com", "*.vrbo.com", "calendar.google.com"}; !slices.Equal(m.AllowedHosts, wantHosts) {
+		t.Errorf("allowed_hosts = %v, want %v", m.AllowedHosts, wantHosts)
 	}
 	if !slices.Equal(m.RequestHeaders, []string{"stripe-signature"}) {
 		t.Errorf("request_headers = %v, want only stripe-signature", m.RequestHeaders)
@@ -332,7 +333,7 @@ func TestFlowManifest(t *testing.T) {
 	for _, c := range m.Cron {
 		every[c.Name] = c.Every
 	}
-	if len(every) != 2 || every["mail"] != "5m" || every["maintain"] != "1h" {
+	if len(every) != 3 || every["mail"] != "5m" || every["maintain"] != "1h" || every["ical"] != "15m" {
 		t.Errorf("cron = %v", every)
 	}
 	if !slices.Equal(m.Funcs, []string{"search_date", "from_price"}) {
@@ -378,5 +379,21 @@ func TestFlowManifest(t *testing.T) {
 	}
 	if !has("filter_jsonld_enrich") || !has("filter_render_page") {
 		t.Error("the page and structured-data filters are not exported")
+	}
+}
+
+func TestICalHostsMatchManifest(t *testing.T) {
+	m := loadManifest(t)
+	var want []string
+	for _, h := range m.AllowedHosts {
+		if h != "api.stripe.com" {
+			want = append(want, h)
+		}
+	}
+	if !slices.Equal(icalHosts, want) {
+		t.Errorf("icalHosts = %v, manifest channel hosts = %v", icalHosts, want)
+	}
+	if m.Limits.HookTimeouts["on_cron_ical"] != 10000 {
+		t.Errorf("on_cron_ical timeout = %d", m.Limits.HookTimeouts["on_cron_ical"])
 	}
 }
