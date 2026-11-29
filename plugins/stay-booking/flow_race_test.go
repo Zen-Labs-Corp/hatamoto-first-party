@@ -78,6 +78,8 @@ func openRaceShop(t *testing.T, units int) *raceShop {
 	return s
 }
 
+var raceTokens int // each token is single-use, so each one is issued a millisecond apart
+
 // formToken issued ten seconds ago: the plugin refuses a form posted too fast.
 func raceFormToken(t *testing.T) string {
 	t.Helper()
@@ -88,7 +90,8 @@ func raceFormToken(t *testing.T) string {
 	old := now
 	t.Cleanup(func() { now = old })
 	issued := now()
-	now = func() time.Time { return issued.Add(-10 * time.Second) }
+	raceTokens++
+	now = func() time.Time { return issued.Add(-10*time.Second - time.Duration(raceTokens)*time.Millisecond) }
 	ft := formToken(key)
 	now = old
 	return ft
@@ -170,9 +173,12 @@ func (s *raceShop) lapseEverything(t *testing.T) {
 // a hold that covers it.
 func TestHoldLastUnitRace(t *testing.T) {
 	s := openRaceShop(t, 1)
-	ft := raceFormToken(t)
 	const guests = 50
 	locs := make([]*url.URL, guests)
+	fts := make([]string, guests)
+	for i := range fts {
+		fts[i] = raceFormToken(t)
+	}
 	start := make(chan struct{})
 	var wg sync.WaitGroup
 	for i := range guests {
@@ -180,7 +186,7 @@ func TestHoldLastUnitRace(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			res, err := serve(s.holdRequest(ft))
+			res, err := serve(s.holdRequest(fts[i]))
 			if err != nil || res.Status != http.StatusSeeOther {
 				t.Errorf("guest %d: %d %q %v", i, res.Status, res.Body, err)
 				return
@@ -343,4 +349,19 @@ func mailKindsPG(t *testing.T) []string {
 		t.Fatal(err)
 	}
 	return kinds
+}
+
+// A form token works once: the same form posted again takes no second room.
+func TestHoldFormTokenReplay(t *testing.T) {
+	s := openRaceShop(t, 3)
+	ft := raceFormToken(t)
+	if first := s.holdLocation(t, ft); first.Path != pathDetails {
+		t.Fatalf("first post: %s", first)
+	}
+	if again := s.holdLocation(t, ft); again.Path != pathBook || again.Query().Get("step") != "" {
+		t.Errorf("replayed post: %s", again)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_bookings`); n != 1 {
+		t.Errorf("%d bookings from one token, want 1", n)
+	}
 }

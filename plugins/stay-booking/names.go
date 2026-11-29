@@ -27,7 +27,8 @@ const (
 	stepTaken     = "taken"
 	stepExtraFull = "extra_full"
 	stepPay       = "pay"
-	stepInvalid   = "invalid" // the details form was refused
+	stepInvalid   = "invalid"   // the details form was refused
+	stepHotelCap  = "hotel_cap" // too many pay at hotel bookings for the address today
 	stepCancelled = "cancelled"
 	stepAsked     = "asked"
 	stepTryAgain  = "tryagain"

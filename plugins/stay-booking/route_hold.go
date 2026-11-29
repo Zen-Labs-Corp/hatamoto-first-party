@@ -41,6 +41,17 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if v.Get("website") != "" || !tokenFresh(key, v.Get("ft")) {
 		return ratesStep("") // a bot or a stale form: back to the step, silently
 	}
+	// The form token works once: a replayed form is a stale form.
+	if first, err := consumeFormToken(v.Get("ft")); err != nil {
+		return formError(http.StatusServiceUnavailable)
+	} else if !first {
+		return ratesStep("")
+	}
+	if full, err := holdCapReached(s.Base); err != nil {
+		return formError(http.StatusServiceUnavailable)
+	} else if full {
+		return ratesStep(stepTaken) // too many unpaid holds: try again later
+	}
 	plans, err := ratePlans()
 	if err != nil {
 		return formError(http.StatusServiceUnavailable)

@@ -14,6 +14,7 @@ func TestSettingsDefaults(t *testing.T) {
 		Currency: "EUR", CheckinFrom: "15:00", CheckoutBy: "11:00",
 		PricesIncludeTax: true, CityTaxMaxNights: 7, CityTaxCollect: "hotel",
 		ChildFreeUnderAge: 4, HoldMinutes: 30, RetentionBookingDays: 1095,
+		MaxHotelPayPerEmail: 3,
 	}
 	if got != want {
 		t.Fatalf("defaults = %+v, want %+v", got, want)

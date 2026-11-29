@@ -56,6 +56,9 @@ func pageDetails(p sdk.PageContext, s flowSettings) sdk.PageContext {
 	if st.Step == stepInvalid {
 		c["problem"] = "Please check your name, a valid email address and the booking terms."
 	}
+	if st.Step == stepHotelCap {
+		c["problem"] = "Pay at hotel is not available for this email address today. Please pay now, or try again tomorrow."
+	}
 	if b.Children > 0 {
 		c["children_note"] = "Children under " + strconv.FormatInt(s.Base.ChildFreeUnderAge, 10) +
 			" stay free: tell us and we adjust it at check-in."

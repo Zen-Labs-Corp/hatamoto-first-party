@@ -140,6 +140,8 @@ Write-only keys are marked WO.
 | `hold_minutes` | 30 | scaffold-inventory | 5-120 |
 | `retention_booking_days` | 1095 | scaffold-inventory | days |
 | `allow_pay_at_hotel` | false | scaffold-inventory | |
+| `max_unpaid_holds` | 0 | booking-flow | 0 = 3 x active units; 0-1000 |
+| `max_pay_at_hotel_per_email` | 3 | booking-flow | per address and day; 1-50 |
 | `stripe_secret_key` | WO | scaffold-inventory | write-only |
 | `stripe_webhook_secret` | WO | scaffold-inventory | write-only |
 | `checkin_preset` | "off" | checkin | off/basic/es/it/de/pt |

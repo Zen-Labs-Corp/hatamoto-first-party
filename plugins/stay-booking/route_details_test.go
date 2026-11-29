@@ -34,6 +34,7 @@ type payHostT struct {
 	outcomes   []string // answers of the first confirmations, then outcome
 	seen       string   // answer of the webhook event lookup
 	dbErr      error    // returned by the webhook event lookup
+	hotelCount string   // answer of the pay at hotel count of the address
 	opens      string   // answer of the list of every open payment
 	paying     string   // answer of who a paid session of a confirmed booking is for
 }
@@ -49,7 +50,7 @@ func heldBookingCell(mods ...string) string {
 
 func newPayHost(t *testing.T, mods ...string) *payHostT {
 	h := &payHostT{flowHostT: flowHost(t), answers: map[string][2]string{stripeSess: {"200", sessionOK}},
-		open: `null`, outcome: `{"outcome":"confirmed"}`, seen: `false`, opens: `[]`, paying: `"own"`}
+		open: `null`, outcome: `{"outcome":"confirmed"}`, seen: `false`, opens: `[]`, paying: `"own"`, hotelCount: `0`}
 	h.booking = heldBookingCell(mods...)
 	h.held = `{"held":true,"hold_id":8,"code":"ABCDEFGHJK","unit_id":12,"expires_at":"2027-05-10T10:30:00Z"}`
 	inner := h.answer
@@ -74,6 +75,8 @@ func newPayHost(t *testing.T, mods ...string) *payHostT {
 				h.open = h.openAfter
 			}
 			return `null`, nil
+		case strings.Contains(c.sql, "pay_mode = 'pay_at_hotel' AND confirmed_at > now()"):
+			return h.hotelCount, nil
 		case strings.Contains(c.sql, "SELECT to_jsonb(EXISTS (SELECT 1 FROM over))"):
 			return `false`, nil
 		case c.sql == payingSessionSQL:
@@ -306,6 +309,18 @@ func TestDetailsPayAtHotelConfirmsNoStripe(t *testing.T) {
 		mails := h.statements("INSERT INTO stay_mail_queue")
 		if len(mails) != 2 || mails[0].args[0] != mailConfirm || mails[1].args[0] != mailOwnerNew {
 			t.Errorf("mails = %+v", mails)
+		}
+	})
+	t.Run("too many for the address today", func(t *testing.T) {
+		h := newPayHost(t, deposit...)
+		h.settings = `{"allow_pay_at_hotel":true,"stripe_secret_key":"sk_test_abcdefghij12","stripe_webhook_secret":"whsec_abcdefghij12"}`
+		h.hotelCount = `3`
+		loc := post(t, detailsPost(url.Values{"pay": {"hotel"}}, routeDetails))
+		if loc.Get("_path") != "/book/details" || loc.Get("step") != stepHotelCap {
+			t.Errorf("location = %v", loc)
+		}
+		if len(h.statements("WITH b AS (SELECT id, hold_id")) != 0 || len(h.statements("INSERT INTO stay_mail_queue")) != 0 || len(h.statements("guest_email = $")) != 0 {
+			t.Error("a booking was confirmed or a mail queued past the limit")
 		}
 	})
 	t.Run("not allowed by the owner", func(t *testing.T) {

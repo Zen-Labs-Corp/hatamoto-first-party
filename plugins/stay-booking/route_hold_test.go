@@ -20,13 +20,15 @@ type flowHostT struct {
 	*fakeHost
 	plans, extras, held, insert, withdraw, avail, booking string
 	holdErr, insertErr                                    error
+	firstUse, capFull                                     string // answers of the form token use and the hold cap
 }
 
 func flowHost(t *testing.T) *flowHostT {
 	h := &flowHostT{fakeHost: roomsHost(t),
 		plans: `[{"id":1,"code":"flex","name":"Flex","payment_mode":"full","deposit_percent":0,"cancel_days_before":14},
 {"id":2,"code":"saver","name":"Saver","payment_mode":"full","deposit_percent":0,"cancel_days_before":null}]`,
-		avail: twoPlanCell, extras: `[]`, booking: `null`, held: heldCell, insert: `{"id":9,"full":false}`, withdraw: `{"withdrawn":false}`}
+		avail: twoPlanCell, extras: `[]`, booking: `null`, held: heldCell, insert: `{"id":9,"full":false}`, withdraw: `{"withdrawn":false}`,
+		firstUse: `true`, capFull: `false`}
 	// The site's own address comes from the /book entry, never from a header.
 	h.entities = func(fn string, a map[string]any) (string, error) {
 		if fn == sdk.FnEntitiesGet {
@@ -36,6 +38,10 @@ func flowHost(t *testing.T) *flowHostT {
 	}
 	h.answer = func(c call) (string, error) {
 		switch {
+		case c.sql == consumeTokenSQL:
+			return h.firstUse, nil
+		case c.sql == holdCapSQL:
+			return h.capFull, nil
 		case strings.Contains(c.sql, "FROM stay_meta"):
 			return `"` + testKeyHex + `"`, nil
 		case strings.Contains(c.sql, "FROM stay_bookings b"):
@@ -343,5 +349,28 @@ func TestServePublicLeavesOtherRoutes(t *testing.T) {
 	res, _ := serve(sdk.HTTPRequest{Method: "POST", Pattern: "/nope"})
 	if res.Status != 404 {
 		t.Errorf("unknown route = %d", res.Status)
+	}
+}
+
+// The form token works once, and an anonymous visitor cannot hold more than the
+// site's cap: a replayed form and a capped site take no room.
+func TestHoldTokenSingleUseAndCap(t *testing.T) {
+	for name, tc := range map[string]struct{ first, capFull, step string }{
+		"replayed token": {first: `false`, capFull: `false`, step: ""},
+		"cap reached":    {first: `true`, capFull: `true`, step: stepTaken},
+	} {
+		h := flowHost(t)
+		h.firstUse, h.capFull = tc.first, tc.capFull
+		res, err := serve(holdForm(t, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		loc := location(t, res)
+		if loc.Get("_path") != "/book" || loc.Get("step") != tc.step {
+			t.Errorf("%s: location = %v", name, loc)
+		}
+		if n := len(h.statements("INSERT INTO stay_bookings")) + len(h.statements("WITH w AS (SELECT $1::text AS rt")); n != 0 {
+			t.Errorf("%s: %d statements took a room", name, n)
+		}
 	}
 }

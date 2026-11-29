@@ -108,6 +108,7 @@ func TestManifestSettings(t *testing.T) {
 		"tax_percent": 0.0, "prices_include_tax": true, "city_tax_cents": 0.0,
 		"city_tax_max_nights": 7.0, "city_tax_collect": "hotel", "child_free_under_age": 4.0,
 		"hold_minutes": 30.0, "retention_booking_days": 1095.0, "allow_pay_at_hotel": false,
+		"max_unpaid_holds": 0.0, "max_pay_at_hotel_per_email": 3.0,
 		"stripe_secret_key": "", "stripe_webhook_secret": "",
 		"contact_email": "", "phone": "", "address": "", "timezone": "UTC",
 	}

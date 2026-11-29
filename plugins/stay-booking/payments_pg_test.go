@@ -501,3 +501,60 @@ func TestPGLatePaymentRefundsWhenExtraTaken(t *testing.T) {
 		t.Error("the owner was not told")
 	}
 }
+
+// The single-use form token, the cap of live unpaid holds and the pay at hotel
+// count, against real Postgres.
+func TestPGHoldAbuseLimits(t *testing.T) {
+	s := openShop(t)
+	rt, plan := pgFixture(t, s.pgEnvT, 1) // one active unit: automatic cap 3
+	if first, err := consumeFormToken("1800000000000.aa"); err != nil || !first {
+		t.Fatalf("first use = %v %v", first, err)
+	}
+	if first, err := consumeFormToken("1800000000000.aa"); err != nil || first {
+		t.Errorf("second use = %v %v", first, err)
+	}
+	if first, _ := consumeFormToken("1800000000001.bb"); !first {
+		t.Error("another token was refused")
+	}
+	// A token past its expiry is dropped by the next use.
+	seed(t, s.pgEnvT, `INSERT INTO stay_meta (key, value) VALUES ('ft:old', '1')`)
+	if _, err := consumeFormToken("1800000000002.cc"); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_meta WHERE key = 'ft:old'`); n != 0 {
+		t.Error("an expired used-token row stayed")
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_meta WHERE key LIKE 'ft:%'`); n != 3 {
+		t.Errorf("%d used tokens kept, want 3", n)
+	}
+
+	base := defaultSettings()
+	for i := range 3 {
+		if full, err := holdCapReached(base); err != nil || full {
+			t.Fatalf("cap reached with %d held: %v %v", i, full, err)
+		}
+		in := "2027-0" + string(rune('6'+i)) + "-01"
+		out := "2027-0" + string(rune('6'+i)) + "-03"
+		pgBooking(t, s.pgEnvT, rt, plan, in, out, nil)
+	}
+	if full, err := holdCapReached(base); err != nil || !full {
+		t.Errorf("3 live holds on 1 unit: full = %v %v", full, err)
+	}
+	base.MaxUnpaidHolds = 10
+	if full, _ := holdCapReached(base); full {
+		t.Error("the setting did not raise the cap")
+	}
+
+	id := count(t, s.pgEnvT, `SELECT id FROM stay_bookings ORDER BY id LIMIT 1`)
+	if n, err := hotelPayCount("Ana@Example.com"); err != nil || n != 0 {
+		t.Fatalf("count = %d %v", n, err)
+	}
+	seed(t, s.pgEnvT, `UPDATE stay_bookings SET guest_email = 'ana@example.com', pay_mode = 'pay_at_hotel', status = 'cancelled', confirmed_at = now() WHERE id = $1`, id)
+	if n, _ := hotelPayCount("Ana@Example.com"); n != 1 {
+		t.Errorf("count = %d, want 1 (case ignored, cancelled counted)", n)
+	}
+	seed(t, s.pgEnvT, `UPDATE stay_bookings SET confirmed_at = now() - interval '2 days' WHERE id = $1`, id)
+	if n, _ := hotelPayCount("ana@example.com"); n != 0 {
+		t.Errorf("count = %d, want 0 after a day", n)
+	}
+}

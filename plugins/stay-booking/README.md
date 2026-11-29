@@ -29,12 +29,16 @@ This release has the data and API layer (rooms, units, rates, availability, pric
 - **Hold time (minutes)**: how long a room stays reserved while a guest completes the booking, default 30, 5 to 120.
 - **Keep bookings for (days)**: default 1095, 365 to 3650.
 - **Allow pay at hotel**: default off. Lets a rate plan use the pay at hotel payment mode.
+- **Most unpaid held bookings** (`max_unpaid_holds`): how many online bookings may hold a room without being paid or confirmed, all guests together. Default 0, which means three times the number of active units; up to 1000. Past the limit a guest is told to try again later. This stops a script from holding every room.
+- **Pay at hotel bookings per email and day** (`max_pay_at_hotel_per_email`): default 3, 1 to 50. Pay at hotel confirms a booking and sends a mail to the address typed, with no payment to prove it, so one address can confirm only this many in 24 hours.
 - **Stripe secret key** and **Stripe webhook signing secret**: write-only, stored and never shown. Both are needed for online booking.
 - **Contact email**: receives booking notices and is printed in guest emails. Empty sends no notices.
 - **Phone** and **Address**: printed in guest emails and on the booking pages.
 - **Time zone**: IANA name such as `Europe/Rome`, default `UTC`. It sets today's date and the cancellation deadline.
 
 A value out of range falls back to its default.
+
+The form on the rates page carries a single-use token: a booking form can be sent once, and the used tokens are kept in the plugin's own table until they would have expired anyway (one hour).
 
 ## Permissions
 

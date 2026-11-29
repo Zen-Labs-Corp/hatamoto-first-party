@@ -118,6 +118,15 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ok || !(choice == "now" && card && b.PayNowCents > 0 || choice == "hotel" && hotel) {
 		return see303(pathDetails, p.backStep(stepInvalid))
 	}
+	if choice == "hotel" { // anyone can type any address: a limit per address and day
+		n, err := hotelPayCount(g.Email)
+		if err != nil {
+			return formError(http.StatusServiceUnavailable)
+		}
+		if n >= p.S.Base.MaxHotelPayPerEmail {
+			return see303(pathDetails, p.backStep(stepHotelCap))
+		}
+	}
 	saved, err := saveGuest(b.ID, g)
 	if err != nil {
 		return formError(http.StatusServiceUnavailable)
