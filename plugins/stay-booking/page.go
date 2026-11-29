@@ -51,7 +51,6 @@ func stepPage(path string) func(sdk.PageContext, flowSettings) sdk.PageContext {
 }
 
 // Steps that later todos fill in answer with the error notice until then.
-func pageBook(p sdk.PageContext, s flowSettings) sdk.PageContext      { return notice(p, s, "error") }
 func pageDetails(p sdk.PageContext, s flowSettings) sdk.PageContext   { return notice(p, s, "error") }
 func pageConfirmed(p sdk.PageContext, s flowSettings) sdk.PageContext { return notice(p, s, "error") }
 func pageManage(p sdk.PageContext, s flowSettings) sdk.PageContext    { return notice(p, s, "error") }
