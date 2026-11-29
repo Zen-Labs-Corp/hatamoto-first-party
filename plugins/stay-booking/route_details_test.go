@@ -518,3 +518,51 @@ func TestDetailsPageShowsRefusedForm(t *testing.T) {
 		t.Errorf("problem shown without a refusal: %v", plain["problem"])
 	}
 }
+
+// The return URLs Stripe gets come from the /book entry's url only. A header
+// the sender sets is never trusted: with no known site address the routes
+// close, and a post from another origin is refused.
+func TestReturnURLNeverFromOriginHeader(t *testing.T) {
+	for _, route := range []string{routeDetails, routePay} {
+		h := newPayHost(t)
+		h.entities = func(string, map[string]any) (string, error) { return `{}`, nil } // the entry has no url
+		for _, origin := range []string{siteURL, "https://evil.example"} {
+			r := detailsPost(nil, route)
+			r.Headers["origin"] = origin
+			res, err := serve(r)
+			if err != nil || res.Status != http.StatusServiceUnavailable {
+				t.Errorf("%s with Origin %s and no site address: %d %v, want 503", route, origin, res.Status, err)
+			}
+		}
+		h.noStripe(t)
+		if n := len(h.statements("UPDATE stay_bookings")) + len(h.statements("INSERT INTO stay_payments")); n != 0 {
+			t.Errorf("%s: %d writes without a site address", route, n)
+		}
+	}
+	h := flowHost(t)
+	h.entities = func(string, map[string]any) (string, error) { return `{}`, nil }
+	res, _ := serve(holdForm(t, nil))
+	if res.Status != http.StatusServiceUnavailable || len(h.statements("INSERT INTO stay_")) != 0 {
+		t.Errorf("hold without a site address: %d", res.Status)
+	}
+}
+
+func TestReturnURLUsesEntityOriginNotHeader(t *testing.T) {
+	h := newPayHost(t)
+	h.entities = func(string, map[string]any) (string, error) { return `{"url":"https://hotel.example/book"}`, nil }
+	r := detailsPost(nil, routeDetails)
+	r.Headers["origin"] = "https://hotel.example"
+	post(t, r)
+	f := h.createForm(t)
+	if !strings.HasPrefix(f.Get("success_url"), "https://hotel.example/") || !strings.HasPrefix(f.Get("cancel_url"), "https://hotel.example/") {
+		t.Errorf("return urls = %q %q", f.Get("success_url"), f.Get("cancel_url"))
+	}
+	// A foreign Origin is refused before anything is read or written.
+	h2 := newPayHost(t)
+	h2.entities = h.entities
+	r = detailsPost(nil, routeDetails)
+	r.Headers["origin"] = "https://evil.example"
+	if res, _ := serve(r); res.Status != http.StatusForbidden || len(h2.fetches) != 0 || len(h2.statements("stay_bookings")) != 0 {
+		t.Errorf("foreign origin: %d", res.Status)
+	}
+}

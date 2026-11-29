@@ -19,7 +19,7 @@ func serveCancel(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ok || !s.stripeReady() {
 		return see303(pathBook, nil) // online booking opens soon
 	}
-	v, status := parseForm(r, siteOrigin(r))
+	v, status := parseForm(r, siteOrigin())
 	if status != 0 {
 		return formError(status)
 	}

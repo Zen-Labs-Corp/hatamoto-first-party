@@ -29,8 +29,8 @@ func headerValue(h map[string]string, name string) string {
 // parseForm reads a guest form post. The status is 0 when the body is usable,
 // else the answer: 415 for another content type, 400 for a base64 body or a
 // body that does not parse, 413 above 16 KiB, 403 for an Origin header that is
-// not the site origin (an absent one passes, and so does any when the site
-// origin is unknown).
+// not the site origin (an absent one passes; when the site origin is unknown
+// no Origin header can be proven to be the site's, so any is refused).
 func parseForm(r sdk.HTTPRequest, siteOrigin string) (url.Values, int) {
 	mt, _, err := mime.ParseMediaType(headerValue(r.Headers, "content-type"))
 	if err != nil || mt != "application/x-www-form-urlencoded" {
@@ -42,7 +42,7 @@ func parseForm(r sdk.HTTPRequest, siteOrigin string) (url.Values, int) {
 	if len(r.Body) > maxFormBody {
 		return nil, http.StatusRequestEntityTooLarge
 	}
-	if o := headerValue(r.Headers, "origin"); o != "" && siteOrigin != "" && o != siteOrigin {
+	if o := headerValue(r.Headers, "origin"); o != "" && o != siteOrigin {
 		return nil, http.StatusForbidden
 	}
 	v, err := url.ParseQuery(r.Body)

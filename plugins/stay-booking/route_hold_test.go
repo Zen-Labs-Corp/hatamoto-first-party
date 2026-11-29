@@ -27,6 +27,13 @@ func flowHost(t *testing.T) *flowHostT {
 		plans: `[{"id":1,"code":"flex","name":"Flex","payment_mode":"full","deposit_percent":0,"cancel_days_before":14},
 {"id":2,"code":"saver","name":"Saver","payment_mode":"full","deposit_percent":0,"cancel_days_before":null}]`,
 		avail: twoPlanCell, extras: `[]`, booking: `null`, held: heldCell, insert: `{"id":9,"full":false}`, withdraw: `{"withdrawn":false}`}
+	// The site's own address comes from the /book entry, never from a header.
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		if fn == sdk.FnEntitiesGet {
+			return `{"url":"` + siteURL + `/book"}`, nil
+		}
+		return roomsList, nil
+	}
 	h.answer = func(c call) (string, error) {
 		switch {
 		case strings.Contains(c.sql, "FROM stay_meta"):
@@ -123,7 +130,7 @@ func TestHoldRedirectsToDetailsToken(t *testing.T) {
 	}
 	// Server-side price: 3 x 10000, hold and plan from the server.
 	a := ins[0].args
-	if a[16] != int64(30000) || a[15] != "EUR" || a[9] != int64(1) || a[11] != int64(7) || a[7] != "r1" || a[6] != "direct" || a[22] != nil && a[22] != "" {
+	if a[16] != int64(30000) || a[15] != "EUR" || a[9] != int64(1) || a[11] != int64(7) || a[7] != "r1" || a[6] != "direct" || a[22] != siteURL {
 		t.Errorf("insert args = %v", a)
 	}
 	if res.Headers["Cache-Control"] != "no-store" {
@@ -304,16 +311,21 @@ func TestHoldFormRules(t *testing.T) {
 	}
 }
 
-func TestSiteOriginFallsBackToHeader(t *testing.T) {
+// The origin the sender names never decides where Stripe sends a guest back to:
+// only the /book entry's own url does.
+func TestSiteOriginIgnoresRequestHeader(t *testing.T) {
 	h := flowHost(t)
 	h.entities = nil
-	r := sdk.HTTPRequest{Headers: map[string]string{"Origin": "https://shop.example.com/x"}}
-	if got := siteOrigin(r); got != "https://shop.example.com" {
+	if got := siteOrigin(); got != "" {
+		t.Errorf("no entry url: origin = %q, want none", got)
+	}
+	h.entities = func(string, map[string]any) (string, error) { return `{"url":"https://hotel.example.com/book"}`, nil }
+	if got := siteOrigin(); got != "https://hotel.example.com" {
 		t.Errorf("origin = %q", got)
 	}
-	for _, bad := range []string{"", "null", "javascript:alert(1)", "//host"} {
-		r.Headers["Origin"] = bad
-		if got := siteOrigin(r); got != "" {
+	for _, bad := range []string{``, `{"url":"javascript:alert(1)"}`, `{"url":"//host/book"}`, `{"url":"/book"}`, `{}`} {
+		h.entities = func(string, map[string]any) (string, error) { return bad, nil }
+		if got := siteOrigin(); got != "" {
 			t.Errorf("%q gave %q", bad, got)
 		}
 	}

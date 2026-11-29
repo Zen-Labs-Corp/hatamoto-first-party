@@ -451,3 +451,21 @@ func TestPGCancelRefundsOnceAndReleasesOwnNights(t *testing.T) {
 		t.Errorf("the released room: %+v %v", h, err)
 	}
 }
+
+func TestCancelRefusesForeignOrigin(t *testing.T) {
+	h := newCancelHost(t)
+	r := cancelPost(nil)
+	r.Headers["origin"] = "https://evil.example"
+	if res, _ := serve(r); res.Status != http.StatusForbidden {
+		t.Errorf("foreign origin: %d", res.Status)
+	}
+	// Nor can a site address that is not known vouch for any Origin.
+	h.entities = func(string, map[string]any) (string, error) { return `{}`, nil }
+	if res, _ := serve(cancelPost(nil)); res.Status != http.StatusForbidden {
+		t.Errorf("unknown site address: %d", res.Status)
+	}
+	h.noStripe(t)
+	if len(h.statements("UPDATE stay_bookings")) != 0 {
+		t.Error("a refused post changed a booking")
+	}
+}

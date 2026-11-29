@@ -43,9 +43,13 @@ func TestFormPostRules(t *testing.T) {
 			t.Errorf("%s: status %d, want %d", c.name, got, c.want)
 		}
 	}
-	// An unknown site origin cannot be compared.
-	if _, got := parseForm(formReq("a=1", map[string]string{"origin": "https://x.example"}), ""); got != 0 {
-		t.Errorf("unknown site origin: %d", got)
+	// With an unknown site origin no Origin header can be shown to be the
+	// site's; a post without one still passes.
+	if _, got := parseForm(formReq("a=1", map[string]string{"origin": "https://x.example"}), ""); got != 403 {
+		t.Errorf("unknown site origin with a header: %d", got)
+	}
+	if _, got := parseForm(formReq("a=1", nil), ""); got != 0 {
+		t.Errorf("unknown site origin without a header: %d", got)
 	}
 	v, _ := parseForm(formReq("a=1&a=2&b=%20x%20", nil), origin)
 	if v.Get("a") != "1" || formValue(v, "b") != "x" {

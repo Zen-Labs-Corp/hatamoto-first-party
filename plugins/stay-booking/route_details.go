@@ -53,7 +53,10 @@ func readPost(r sdk.HTTPRequest) (posted, *sdk.HTTPResponse) {
 		return reply(see303(pathBook, nil)) // online booking opens soon
 	}
 	p.S = s
-	p.Origin = siteOrigin(r)
+	p.Origin = siteOrigin()
+	if p.Origin == "" {
+		return reply(formError(http.StatusServiceUnavailable)) // the site address is not known: closed, not guessed
+	}
 	v, status := parseForm(r, p.Origin)
 	if status != 0 {
 		return reply(formError(status))
@@ -185,9 +188,6 @@ func startPayment(p posted, replacing *paymentView) sdk.HTTPResponse {
 	}
 	if open != nil && replacing == nil {
 		return see303(pathDetails, p.backStep(stepPay))
-	}
-	if p.Origin == "" {
-		return formError(http.StatusServiceUnavailable)
 	}
 	title := strings.TrimSpace(p.S.Base.HotelName + " booking " + b.Code)
 	id, page, err := stripeCreateSession(p.S, payIn{

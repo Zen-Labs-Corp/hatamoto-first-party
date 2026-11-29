@@ -19,6 +19,9 @@ const offersList = `{"items":[
 func offerHost(t *testing.T) *flowHostT {
 	h := flowHost(t)
 	h.entities = func(fn string, a map[string]any) (string, error) {
+		if fn == sdk.FnEntitiesGet {
+			return `{"url":"` + siteURL + `/book"}`, nil
+		}
 		if a["schema_slug"] == offerSchema {
 			return offersList, nil
 		}

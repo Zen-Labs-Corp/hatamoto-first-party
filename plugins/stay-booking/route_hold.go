@@ -16,7 +16,10 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ok || !s.stripeReady() {
 		return see303(pathBook, nil) // online booking opens soon
 	}
-	origin := siteOrigin(r)
+	origin := siteOrigin()
+	if origin == "" {
+		return formError(http.StatusServiceUnavailable) // the site address is not known: closed, not guessed
+	}
 	v, status := parseForm(r, origin)
 	if status != 0 {
 		return formError(status)

@@ -33,18 +33,18 @@ func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 }
 
 // siteOrigin is the origin guests reach the site at: the origin of the /book
-// page's url (filled when the site address is set), else the origin the
-// request names. Empty when neither is usable.
-func siteOrigin(r sdk.HTTPRequest) string {
+// page's url (filled when the site address is set), which the host provides.
+// It is empty when that is not known. It is never read from the request: a
+// header the sender controls must not decide where Stripe sends the guest back
+// to, nor which Origin a form post may carry.
+func siteOrigin() string {
 	var e struct {
 		URL string `json:"url"`
 	}
-	if err := callHost(sdk.FnEntitiesGet, map[string]any{"path": pathBook}, &e); err == nil {
-		if o := originOf(e.URL); o != "" {
-			return o
-		}
+	if err := callHost(sdk.FnEntitiesGet, map[string]any{"path": pathBook}, &e); err != nil {
+		return ""
 	}
-	return originOf(headerValue(r.Headers, "origin"))
+	return originOf(e.URL)
 }
 
 // originOf is scheme and host of an http(s) URL, "" for anything else.
