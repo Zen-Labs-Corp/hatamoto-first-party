@@ -88,9 +88,14 @@ WHERE booking_id = $1 AND session_id = $2 AND status = 'open'`, bookingID, sessi
 
 // markPaymentRefunded records a full refund of a session that took money for a
 // booking that was never confirmed.
-func markPaymentRefunded(bookingID int64, sessionID, refundID string, amount int64) error {
-	return dbExec(`UPDATE stay_payments SET status = 'refunded', refund_id = $3, refunded_cents = $4, updated_at = now()
-WHERE booking_id = $1 AND session_id = $2 AND status IN ('open', 'expired', 'paid')`, bookingID, sessionID, refundID, amount)
+// It also keeps the payment intent, which a session never marked paid lacks.
+func markPaymentRefunded(bookingID int64, sessionID, paymentIntent, refundID string, amount int64) error {
+	var pi any
+	if strings.HasPrefix(paymentIntent, "pi_") && idRe.MatchString(paymentIntent) {
+		pi = paymentIntent
+	}
+	return dbExec(`UPDATE stay_payments SET status = 'refunded', payment_intent = COALESCE($5, payment_intent), refund_id = $3, refunded_cents = $4, updated_at = now()
+WHERE booking_id = $1 AND session_id = $2 AND status IN ('open', 'expired', 'paid')`, bookingID, sessionID, refundID, amount, pi)
 }
 
 // reviveBooking points a booking whose hold ran out (held, or already expired)

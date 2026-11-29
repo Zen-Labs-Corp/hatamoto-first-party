@@ -132,6 +132,14 @@ func composeDoc(kind string, b *bookingView, s flowSettings, payload string) (ma
 			Lead: []string{greeting(b), "Your payment arrived after the room was released, and no room was free for your dates. " +
 				"We refunded " + formatMoney(b.PayNowCents, b.Currency) + " in full. We are sorry."},
 			Rows: stayRows(b), Foot: hotelFoot(s)}, true
+	case mailExtrasRefund:
+		if b.GuestEmail == "" {
+			return mailDoc{}, false
+		}
+		return mailDoc{Subject: "Your payment is refunded " + code,
+			Lead: []string{greeting(b), "An extra you chose is no longer available for your dates, so we could not confirm your booking. " +
+				"We refunded " + formatMoney(b.PayNowCents, b.Currency) + " in full. We are sorry."},
+			Rows: stayRows(b), Foot: hotelFoot(s)}, true
 	case mailOwnerNew:
 		if !isConfirmed(b.Status) {
 			return mailDoc{}, false

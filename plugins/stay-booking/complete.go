@@ -72,11 +72,17 @@ func settleDuplicate(b *bookingView, sessionID, paymentIntent string, amount int
 	if who == payRefunded {
 		return outRefunded, nil
 	}
-	if err := markPaymentPaid(b.ID, sessionID, paymentIntent); err != nil {
-		return "", err
-	}
 	if who == payOwn {
+		if err := markPaymentPaid(b.ID, sessionID, paymentIntent); err != nil {
+			return "", err
+		}
 		return outDuplicate, ensureConfirmMail(b.ID)
+	}
+	// A surplus session is never marked paid: a cancel must not pick it as the
+	// booking's paying payment while its refund is still to be made. It is
+	// closed, and the refund (retried on the next delivery) records its intent.
+	if err := markSessionExpired(b.ID, sessionID); err != nil {
+		return "", err
 	}
 	_ = enqueueMail(mailOwnerAlert, b.ID, "")
 	return refundLate(b, sessionID, paymentIntent, amount, false)
@@ -161,7 +167,7 @@ func retakeAndConfirm(b *bookingView, h holdOut, sessionID, paymentIntent string
 			return outLapsed, nil
 		}
 		_ = enqueueMail(mailOwnerAlert, b.ID, "")
-		return refundLate(b, sessionID, paymentIntent, amount, true)
+		return refundLateMail(b, sessionID, paymentIntent, amount, true, mailExtrasRefund)
 	}
 	out, err := confirmBooking(b.ID, amount, cur)
 	if err != nil {
@@ -189,6 +195,11 @@ func retakeAndConfirm(b *bookingView, h holdOut, sessionID, paymentIntent string
 // an error: the webhook answers 503 and Stripe sends the event again. The
 // owner was told before the refund was tried.
 func refundLate(b *bookingView, sessionID, paymentIntent string, amount int64, tell bool) (string, error) {
+	return refundLateMail(b, sessionID, paymentIntent, amount, tell, mailLateRefund)
+}
+
+// refundLateMail is refundLate with the kind of guest mail to queue.
+func refundLateMail(b *bookingView, sessionID, paymentIntent string, amount int64, tell bool, kind string) (string, error) {
 	s, ok := readFlowSettings()
 	if !ok {
 		return "", errors.New("settings unavailable")
@@ -197,11 +208,11 @@ func refundLate(b *bookingView, sessionID, paymentIntent string, amount int64, t
 	if err != nil {
 		return "", err
 	}
-	if err := markPaymentRefunded(b.ID, sessionID, refundID, amount); err != nil {
+	if err := markPaymentRefunded(b.ID, sessionID, paymentIntent, refundID, amount); err != nil {
 		return "", err
 	}
 	if tell && b.GuestEmail != "" {
-		_ = enqueueMail(mailLateRefund, b.ID, "")
+		_ = enqueueMail(kind, b.ID, "")
 	}
 	return outRefunded, nil
 }

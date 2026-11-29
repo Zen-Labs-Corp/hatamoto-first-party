@@ -14,6 +14,8 @@ type pgShop struct {
 	fetches []string
 	keys    map[string]bool // idempotency keys of the refunds, when set
 	mails   []outMail
+	bodies  []string // request bodies of the Stripe calls
+	failing bool     // Stripe refuses every call
 }
 
 func openShop(t *testing.T) *pgShop {
@@ -29,6 +31,12 @@ func openShop(t *testing.T) *pgShop {
 			s.fetches = append(s.fetches, a["method"].(string)+" "+a["url"].(string))
 			if s.keys != nil {
 				s.keys[a["headers"].(map[string]string)["Idempotency-Key"]] = true
+			}
+			if b, ok := a["body"].(string); ok {
+				s.bodies = append(s.bodies, b)
+			}
+			if s.failing {
+				return jsonInto(`{"status":400,"body":"{}"}`, out)
 			}
 			return jsonInto(`{"status":200,"body":"{\"id\":\"re_test_1\"}"}`, out)
 		case sdk.FnMailSend:
@@ -477,7 +485,7 @@ func TestPGLatePaymentRefundsWhenExtraTaken(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.lapse(t, id)
-	seed(t, s.pgEnvT, `UPDATE stay_bookings SET status = 'expired' WHERE id = $1`, id)
+	seed(t, s.pgEnvT, `UPDATE stay_bookings SET status = 'expired', guest_email = 'guest@example.test' WHERE id = $1`, id)
 	if _, _, full := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", []extra{parking}); full {
 		t.Fatal("the last parking space of an expired booking was not free")
 	}
@@ -499,6 +507,42 @@ func TestPGLatePaymentRefundsWhenExtraTaken(t *testing.T) {
 	}
 	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_mail_queue WHERE kind = 'owner_alert' AND ref_id = $1`, id); n != 1 {
 		t.Error("the owner was not told")
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_mail_queue WHERE kind = $2 AND ref_id = $1`, id, mailExtrasRefund); n != 1 {
+		t.Error("the guest got no mail of their own for the extra")
+	}
+}
+
+// A second paid session whose refund fails must not become the booking's paying
+// payment: a cancel before the retry refunds the session that paid, and the
+// retried refund then goes through for the surplus one.
+func TestPGSurplusSessionIsNotThePayingOne(t *testing.T) {
+	s := openShop(t)
+	rt, plan := pgFixture(t, s.pgEnvT, 1)
+	id := confirmedPG(t, s, rt, plan, "2027-06-01", "2027-06-03", "cs_test_pa")
+	if err := recordPayment(id, "cs_test_pb", "https://checkout.stripe.com/c/pay/cs_test_pb", 20000, "EUR"); err != nil {
+		t.Fatal(err)
+	}
+	s.failing = true
+	if _, err := completeStripe(s.view(t, id), "cs_test_pb", "pi_test_pb", 20000, "eur"); err == nil {
+		t.Fatal("the failed refund was not reported")
+	}
+	s.failing, s.bodies = false, nil
+	if res, err := cancelBooking(id, "guest"); err != nil || res.Outcome != cancelDone {
+		t.Fatalf("cancel = %+v %v", res, err)
+	}
+	if len(s.bodies) != 1 || !strings.Contains(s.bodies[0], "pi_test_pa") {
+		t.Fatalf("the cancel refunded %v, want the paying session's pi_test_pa", s.bodies)
+	}
+	s.bodies = nil
+	if out, err := completeStripe(s.view(t, id), "cs_test_pb", "pi_test_pb", 20000, "eur"); err != nil || out != outRefunded {
+		t.Fatalf("retry = %q %v", out, err)
+	}
+	if len(s.bodies) != 1 || !strings.Contains(s.bodies[0], "pi_test_pb") {
+		t.Errorf("the retry refunded %v, want pi_test_pb", s.bodies)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_payments WHERE booking_id = $1 AND status = 'refunded' AND refunded_cents = 20000`, id); n != 2 {
+		t.Errorf("%d refunded payments, want both", n)
 	}
 }
 
