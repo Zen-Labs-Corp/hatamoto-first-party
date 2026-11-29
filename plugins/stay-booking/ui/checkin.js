@@ -16,6 +16,16 @@ function statusLabel(s) { return STATUS_LABELS[s] || STATUS_LABELS.none; }
 // registerNotice is the message under a register shown for date.
 const registerNotice = (date) => `Register for ${date} ready. Copy it (Ctrl+C) and paste it into a spreadsheet or a file named .csv.`;
 
+// failText is the message of a failed bridge reply: the JSON "error" of the
+// body when there is one, else the status.
+function failText(res) {
+  try {
+    const e = JSON.parse(res.body || "{}").error;
+    if (typeof e === "string" && e) return e;
+  } catch { /* not JSON */ }
+  return `HTTP ${res.status}`;
+}
+
 // cardPath is the plugin route of a card; its print view adds printQuery.
 function cardPath(id) { return `/admin/checkin/${encodeURIComponent(id)}`; }
 const printQuery = { format: "print" };
@@ -84,10 +94,8 @@ if (typeof document !== "undefined" && document.querySelector("#ck-load")) {
   };
   const api = async (method, path, body, query) => {
     const res = await hatamoto.route(method, path, body ?? null, query);
-    let data = {};
-    try { data = JSON.parse(res.body || "{}"); } catch { /* not JSON */ }
-    if (res.status >= 400) throw new Error(data.error || `HTTP ${res.status}`);
-    return data;
+    if (res.status >= 400) throw new Error(failText(res));
+    try { return JSON.parse(res.body || "{}"); } catch { return {}; }
   };
   const run = async (fn) => {
     try { return await fn(); } catch (e) { say(e.message, true); return undefined; }
@@ -144,7 +152,7 @@ if (typeof document !== "undefined" && document.querySelector("#ck-load")) {
     if (!state.id) return;
     const res = await run(async () => {
       const r = await hatamoto.route("GET", cardPath(state.id), null, printQuery);
-      if (r.status >= 400) throw new Error(`HTTP ${r.status}`);
+      if (r.status >= 400) throw new Error(failText(r));
       return r;
     });
     if (!res) return;
@@ -152,13 +160,14 @@ if (typeof document !== "undefined" && document.querySelector("#ck-load")) {
     q("#ck-printbody").replaceChildren(...parts.map(toNode));
     q("#ck-printview").hidden = false;
     document.body.classList.add("printing");
+    q("#ck-printview").scrollIntoView();
   };
 
   // showExport fetches the register CSV through the bridge into a box to copy.
   const showExport = async () => {
     const res = await run(async () => {
       const r = await hatamoto.route("GET", exportPath, null, exportQuery(state.date, state.preset));
-      if (r.status >= 400) throw new Error(`HTTP ${r.status}`);
+      if (r.status >= 400) throw new Error(failText(r));
       return r;
     });
     if (!res) return;
@@ -212,7 +221,7 @@ if (typeof document !== "undefined" && document.querySelector("#ck-load")) {
   q("#ck-close").addEventListener("click", () => { q("#ck-card").hidden = true; state.id = ""; });
 }
 
-return { statusLabel, cardPath, printQuery, exportPath, exportQuery, printParts, guestLines, cardModel, registerNotice, open: (id) => open(id) };
+return { statusLabel, cardPath, printQuery, exportPath, exportQuery, printParts, guestLines, cardModel, registerNotice, failText, open: (id) => open(id) };
 })();
 
 if (typeof module !== "undefined") module.exports = CheckinTab;
