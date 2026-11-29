@@ -213,9 +213,9 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   await new Promise((r) => setTimeout(r, 5));
   chan = ctx.els["#panel-channels"];
   assert.ok(!textOf(chan).includes("secret"), "the address is never shown again");
-  // the export field shows the link without a token and no .ics
-  const exportField = find(chan, (n) => n.className === "copy")[0];
-  assert.equal(exportField.value, "https://hotel.example.test/p/stay-booking/ical/courtyard");
+  // no copyable export field before New link: an address without its token never works
+  assert.equal(find(chan, (n) => n.className === "copy").length, 0, "no tokenless export address");
+  assert.ok(textOf(chan).includes("Link hidden. Press New link to get a new address (the old one stops working)."));
   // New link is two clicks and shows the new URL once; reopening the tab drops it
   const newLink = find(chan, (n) => n.tag === "button" && n.textContent === "New link")[0];
   await newLink.handlers.click();

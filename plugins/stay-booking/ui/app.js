@@ -49,6 +49,7 @@ const STRINGS = {
   exportLink: "Export", newLink: "New link", newLinkArmed: "Confirm new link",
   newLinkHint: "Click Confirm new link: the old link stops working at once.",
   copyNow: "Copy it now; we only keep a fingerprint.", exportHint: "It shows nights taken, no guest names.",
+  linkHidden: "Link hidden. Press New link to get a new address (the old one stops working).",
   noOrigin: "Set your site address (Settings > General) to get the full link.",
   emailPlaceholders: "You can use", emailBody: "Opening text (the booking details, prices and links are always added)",
   emailSubject: "Subject", reset: "Reset to default", resetArmed: "Confirm reset", resetHint: "Click Confirm reset to go back to the default text.",
@@ -832,12 +833,13 @@ function channelRoom(room, origin) {
     if (ok) { say(STRINGS.feedSaved); openChannels(); }
   })));
   const exportBox = el("div", { className: "row" }, el("b", { textContent: STRINGS.exportLink }));
-  if (origin) exportBox.append(copyField(`${origin}${room.export.path}`));
-  else exportBox.append(el("span", { className: "muted", textContent: STRINGS.noOrigin }));
+  // The stored link is a fingerprint: the address without its token never works,
+  // so only the New link reply shows an address.
+  exportBox.append(el("span", { className: "muted", textContent: STRINGS.linkHidden }));
   exportBox.append(confirmButton(STRINGS.newLink, STRINGS.newLinkArmed, STRINGS.newLinkHint, async () => {
     const data = await run(() => api("POST", "/admin/channels", { action: "new_export_link", room_type_id: room.id }));
     if (data) {
-      exportBox.replaceChildren(el("b", { textContent: STRINGS.exportLink }), copyField(data.url), el("span", { className: "muted", textContent: STRINGS.copyNow }));
+      exportBox.replaceChildren(el("b", { textContent: STRINGS.exportLink }), copyField(data.url), el("span", { className: "muted", textContent: origin ? STRINGS.copyNow : `${STRINGS.copyNow} ${STRINGS.noOrigin}` }));
     }
   }));
   box.append(exportBox, p(STRINGS.exportHint, "muted"));
