@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-check-kit.sh - prove scripts/check-kit.sh refuses broken kits: copies
-# kits/hn and what it reads from plugins/hn into a throwaway repo, applies one
-# mutation at a time and expects exit 1 with the named step failing.
+# kits/hn, what it reads from plugins/hn and scripts/kit-theme-sections.txt into a
+# throwaway repo, applies one mutation at a time (to the kit, or to plugins/hn/plugin.json) and expects exit 1 with the named step failing.
 #
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
 set -euo pipefail
@@ -17,7 +17,7 @@ r=$tmp/r
 fixture() { # a fresh throwaway repo at $r
   rm -rf "$r"
   mkdir -p "$r/scripts" "$r/plugins/hn" "$r/kits"
-  cp scripts/check-kit.sh scripts/hatamoto-bin.sh "$r/scripts/"
+  cp scripts/check-kit.sh scripts/hatamoto-bin.sh scripts/kit-theme-sections.txt "$r/scripts/"
   cp .hatamoto-core "$r/"
   cp -r plugins/hn/plugin.json plugins/hn/schemas plugins/hn/sections "$r/plugins/hn/"
   cp -r kits/hn "$r/kits/hn"
@@ -25,6 +25,10 @@ fixture() { # a fresh throwaway repo at $r
   git -C "$r" init -q
 }
 mutate() { jq "$1" "$r/kits/hn/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/hn/kit.json"; }
+pmutate() { jq "$1" "$r/plugins/hn/plugin.json" >"$tmp/m" && mv "$tmp/m" "$r/plugins/hn/plugin.json"; }
+passes() { # <label>: the mutated fixture must pass
+  if (cd "$r" && scripts/check-kit.sh kits/hn >/dev/null 2>&1); then echo "ok   $1"; else echo "FAIL $1: refused"; fails=$((fails + 1)); fi
+}
 expect_fail() { # <label> <regex the output must match>
   local out
   if out=$(cd "$r" && scripts/check-kit.sh kits/hn 2>&1); then
@@ -56,6 +60,32 @@ fixture; printf 'see /ho%s/someone/x\n' me >>"$r/kits/hn/README.md"; expect_fail
 fixture; mkdir "$r/kits/hn/sections"; touch "$r/kits/hn/sections/x.html"; expect_fail "extra file" 'FAIL  files'
 fixture; mutate '.plugins[0].grant = ["site.scripts"]'; expect_fail "care permission in a grant list" 'FAIL  grants'
 fixture; sed -i 's/site[.]scripts/the script permission/g' "$r/kits/hn/README.md"; expect_fail "care permission not in the README" 'FAIL  grants'
+
+# nested: core refuses a child in the built-in `page` type, so declare a nested kit type first
+nest='.schemas += [{"slug":"nested","name":"Nested","schema":{"type":"object"},"settings":{"url_pattern":"/{path}"}}] | (.pages[] | select(.slug == "submit" or .slug == "reply")).schema = "nested"'
+fixture; mutate "$nest | (.pages[] | select(.slug == \"reply\")).parent = \"submit\""
+expect_fail "nested page whose full path is not a page path" 'FAIL  page parity'
+fixture; mutate "$nest | (.pages[] | select(.slug == \"reply\")).parent = \"submit\""
+pmutate '.page_paths |= map(if . == "/reply" then "/submit/reply" else . end)'
+passes "nested page at its full path passes"
+fixture; mutate '.pages += [{"slug":"home","name":"Home","schema":"page","homepage":true,"blocks":[{"type":"hn_feed","props":{}}]}] | .switches.homepage = "home"'
+passes "homepage page carrying a plugin section passes"
+fixture; mutate "$nest | (.pages[] | select(.slug == \"reply\")).parent = \"nope\""
+expect_fail "unknown parent" 'FAIL  (kit check|page parity)'
+
+# anchor: a content block whose props.anchor is the plugin name marks a plugin page
+fixture; mutate '(.pages[] | select(.slug == "reply")).blocks = [{"type":"content","props":{"anchor":"hn","headline":"Reply"}}]'
+passes "plugin page marked by the plugin anchor passes"
+fixture; mutate '(.pages[] | select(.slug == "faq")).blocks[0].props.anchor = "hn"'
+expect_fail "plugin anchor on a page that is no page path" 'FAIL  page parity'
+
+# theme sections (scripts/kit-theme-sections.txt): only for themes the kit names
+fixture; mutate '.themes += [{"name":"yuugen","range":"^0.1"}] | (.pages[] | select(.slug == "faq")).blocks += [{"type":"room_cards","props":{}}]'
+passes "section of a theme the kit names passes"
+fixture; mutate '(.pages[] | select(.slug == "faq")).blocks += [{"type":"room_cards","props":{}}]'
+expect_fail "section of a theme the kit does not name" 'FAIL  sections'
+fixture; mutate '.themes += [{"name":"yuugen","range":"^0.1"}] | (.pages[] | select(.slug == "faq")).blocks += [{"type":"room_card","props":{}}]'
+expect_fail "theme section typo" 'FAIL  sections'
 
 ((fails == 0)) || { echo "test-check-kit: $fails case(s) failed" >&2; exit 1; }
 echo "test-check-kit: all cases passed"
