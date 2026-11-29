@@ -275,3 +275,37 @@ func TestICalImportOverCapIsAnError(t *testing.T) {
 		}
 	}
 }
+
+func icalOneEvent(uid, in, out string) string {
+	return "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:" + uid + "\r\nDTSTART;VALUE=DATE:" + in + "\r\nDTEND;VALUE=DATE:" + out + "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+}
+
+func TestICalImportSkipsLongAndFarEvents(t *testing.T) {
+	for name, c := range map[string][2]string{
+		"until 2099":     {"20270301", "20991231"},
+		"over the max":   {"20270301", "20270702"}, // 123 nights
+		"beyond horizon": {"20300101", "20300103"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newICalFetchHost(t)
+			h.body = icalOneEvent("x", c[0], c[1])
+			runICal(newDeadline(icalBudget))
+			if n := len(h.sqls("INSERT INTO stay_ical_events")) + len(h.sqls("INSERT INTO stay_nights")); n != 0 {
+				t.Fatalf("%d writes for a skipped event", n)
+			}
+			if len(h.sqls("SET last_ok_at = now()")) != 1 || len(h.sqls("SET last_error = $2")) != 0 {
+				t.Error("a skipped event must not fail the feed")
+			}
+		})
+	}
+}
+
+func TestICalImportClampsToHorizon(t *testing.T) {
+	h := newICalFetchHost(t) // today 2027-01-01, horizon 2028-12-31 (2028 is a leap year)
+	h.body = icalOneEvent("x", "20281220", "20290301")
+	runICal(newDeadline(icalBudget))
+	up := h.sqls("INSERT INTO stay_ical_events")
+	if len(up) != 1 || up[0].args[4] != "2028-12-31" {
+		t.Fatalf("upserts = %+v", up)
+	}
+}

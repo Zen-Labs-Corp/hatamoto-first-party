@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"strconv"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -11,6 +12,9 @@ import (
 const (
 	icalBudget   = 8 * time.Second // the cron call may run 10 s
 	icalFeedsMax = 60              // feeds read per run
+
+	icalHorizonDays   = 730 // imported nights stop this many days after today
+	icalMaxStayNights = 90  // longer events (a "not available until 2099" block) are skipped
 )
 
 func init() {
@@ -71,8 +75,14 @@ func syncFeed(f feedRow, loc *time.Location, today string, dl deadline) error {
 		return feedFailed(f.ID, "the answer was not a calendar")
 	}
 	var uids []string
+	skipped := 0
 	for _, st := range stays {
 		if st.Cancelled || st.CheckOut.Format(dateLayout) <= today {
+			continue
+		}
+		st, ok := withinLimits(st, today)
+		if !ok {
+			skipped++
 			continue
 		}
 		if dl.left() <= 0 {
@@ -86,6 +96,9 @@ func syncFeed(f feedRow, loc *time.Location, today string, dl deadline) error {
 	if dl.left() <= 0 {
 		return nil
 	}
+	if skipped > 0 {
+		_ = callHost(sdk.FnLog, map[string]any{"level": "warn", "message": "stay-booking ical skipped " + strconv.Itoa(skipped) + " events outside the limits"}, nil)
+	}
 	// Events that are gone from the feed (or cancelled, or past) release their
 	// nights; the nights and clashes follow the event by cascade.
 	if uids == nil {
@@ -97,6 +110,35 @@ func syncFeed(f feedRow, loc *time.Location, today string, dl deadline) error {
 	}
 	return dbExec(`UPDATE stay_ical_feeds SET last_ok_at = now(), last_error = NULL, last_count = $2::int,
   next_due = now() + interval '15 minutes' WHERE id = $1`, f.ID, len(uids))
+}
+
+// withinLimits keeps an event's nights inside the import window: an event
+// longer than icalMaxStayNights, or one that starts beyond the horizon, is
+// refused (not an error: the rest of the feed is read), and one that reaches
+// past the horizon ends there. today is a YYYY-MM-DD hotel date.
+func withinLimits(st icalStay, today string) (icalStay, bool) {
+	if daysBetween(st.CheckIn, st.CheckOut) > icalMaxStayNights {
+		return st, false
+	}
+	t, err := time.ParseInLocation(dateLayout, today, st.CheckIn.Location())
+	if err != nil {
+		return st, false
+	}
+	horizon := t.AddDate(0, 0, icalHorizonDays)
+	if !st.CheckIn.Before(horizon) {
+		return st, false
+	}
+	if st.CheckOut.After(horizon) {
+		st.CheckOut = horizon
+	}
+	return st, true
+}
+
+// daysBetween is the number of calendar days from a to b (both midnights).
+func daysBetween(a, b time.Time) int {
+	ay, am, ad := a.Date()
+	by, bm, bd := b.Date()
+	return int(time.Date(by, bm, bd, 0, 0, 0, 0, time.UTC).Sub(time.Date(ay, am, ad, 0, 0, 0, 0, time.UTC)).Hours() / 24)
 }
 
 // feedFailed records why a feed was not read and keeps its rows.
