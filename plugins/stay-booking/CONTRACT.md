@@ -265,6 +265,7 @@ Added by the admin-ical part. Sections 1 to 19 are unchanged.
 | table | `stay_email_templates` (`kind`, `subject`, `body`) in `005_ical.sql` | admin-ical | kinds `confirmation`, `cancellation`, `pre_arrival` |
 | column | `stay_nights.source` (`direct`/`ical`) and `stay_nights.ical_event_id` in `005_ical.sql` | admin-ical | an imported night has no hold or booking and `expires_at` = `infinity` |
 | column | `stay_room_types.ical_token_sha256`, `ical_token_created_at` in `005_ical.sql` | admin-ical | export link of `GET /ical/{room_type}`; the token itself is never stored |
+| route | `POST /admin/bookings/{id}/move` | admin-ical | owner+editor; move a confirmed booking to another unit of its room type |
 
 ## Appendix: room schema
 

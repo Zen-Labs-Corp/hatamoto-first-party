@@ -192,8 +192,8 @@ func seedBookingNights(t *testing.T, e *pgEnvT, code, status, label, guest, in, 
 	t.Helper()
 	seed(t, e, `WITH u AS (SELECT id, room_type_id FROM stay_units WHERE label = $4),
 b AS (INSERT INTO stay_bookings (code, secret, pay_code, source, status, room_type_id, unit_id, check_in, check_out, adults,
-    guest_name, guest_email, balance_cents, currency, total_cents)
-  SELECT $1, md5($1), $1 || '-pay-code', 'direct', $2, u.room_type_id, u.id, $5::date, $6::date, 2, $3, 'guest@example.test', 600, 'EUR', 20000 FROM u
+    guest_name, guest_email, balance_cents, currency, total_cents, quote)
+  SELECT $1, md5($1), $1 || '-pay-code', 'direct', $2, u.room_type_id, u.id, $5::date, $6::date, 2, $3, 'guest@example.test', 600, 'EUR', 20000, '{}' FROM u
   RETURNING id, unit_id)
 INSERT INTO stay_nights (unit_id, night, booking_id)
 SELECT b.unit_id, d::date, b.id FROM b, generate_series($5::date, $6::date - 1, interval '1 day') d`, code, status, guest, label, in, out)
