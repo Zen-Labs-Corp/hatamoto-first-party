@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: admin page and calendar sync
+
+- Admin page with Today, Calendar, Bookings, Rooms and rates, Extras, Channels, Check-in and Emails tabs. Owners see all of them; front desk (editor) sees Today, Calendar, Bookings and Check-in.
+- Phone bookings that take a room like the website does, block dates, staff notes, moving a booking to another room, mark arrived and departed, refund or cancel, bookings CSV.
+- Edit units, rate plans, seasons, prices, restrictions, fees, extras and the confirmation, cancellation and pre-arrival email texts.
+- iCal sync per room type: import from Booking.com, Airbnb, Expedia, Vrbo and Google every 15 minutes, a clash warning on Today, and an export link of your own bookings and blocks.
+
 ## Unreleased: guest booking flow
 
 The plugin's first release; its version stays 0.1.0 until it is released.
