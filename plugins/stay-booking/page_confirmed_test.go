@@ -243,4 +243,10 @@ func TestPayAndConfirmedStepsHaveNoScript(t *testing.T) {
 	if !strings.Contains(renderSection(t, "stay_confirmed", confirmed), "/p/stay-booking/ics/") {
 		t.Error("no calendar link")
 	}
+	if !strings.Contains(renderSection(t, "stay_confirmed", confirmed), "Three days before you arrive we'll send a link to check in online.") {
+		t.Error("no check-in promise")
+	}
+	if strings.Contains(renderSection(t, "stay_confirmed", pending), "check in online") {
+		t.Error("the check-in promise shows before the booking is confirmed")
+	}
 }

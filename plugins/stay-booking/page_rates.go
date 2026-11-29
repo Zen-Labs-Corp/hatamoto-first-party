@@ -46,7 +46,7 @@ func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext 
 	var offered []map[string]any
 	for _, pl := range plans {
 		if q, ok := rates[pl.ID]; ok && q.OK {
-			offered = append(offered, planCard(pl, q, st))
+			offered = append(offered, planCard(pl, q, st, s.Base.AllowPayAtHotel))
 		}
 	}
 	if len(offered) == 0 {
@@ -70,7 +70,7 @@ func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext 
 }
 
 // planCard is one rate plan of the form. key is the plan code the form posts.
-func planCard(pl ratePlan, q quoteResult, st stepState) map[string]any {
+func planCard(pl ratePlan, q quoteResult, st stepState, allowHotel bool) map[string]any {
 	pay := planPayment(q, pl, false)
 	card := map[string]any{"key": pl.Code, "name": pl.Name, "price": shortMoney(q.Total, q.Currency),
 		"checked": pl.Code == st.Rate}
@@ -87,6 +87,12 @@ func planCard(pl ratePlan, q quoteResult, st stepState) map[string]any {
 	case "deposit":
 		card["pay_text"] = "Pay " + shortMoney(pay.PayNow, q.Currency) + " now, " + shortMoney(pay.Balance, q.Currency) + " at the hotel."
 	default:
+		// The details step offers both buttons for a refundable plan when the
+		// owner allows pay at hotel (see payButtons), so say so here too.
+		if _, refundable := cancelDeadline(st.Q.CheckIn, pl); allowHotel && refundable {
+			card["pay_text"] = "Pay now or at the hotel."
+			break
+		}
 		card["pay_text"] = "Pay " + shortMoney(pay.PayNow, q.Currency) + " now."
 	}
 	return card

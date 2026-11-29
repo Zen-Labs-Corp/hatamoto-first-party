@@ -53,6 +53,18 @@ func TestRatesContentPolicies(t *testing.T) {
 	}
 }
 
+// With the owner's pay at hotel switch on, a refundable plan says guests may
+// pay either way (the details step offers both buttons); a non-refundable plan
+// keeps its pay now text.
+func TestRatesPayNowOrAtHotelText(t *testing.T) {
+	h := flowHost(t)
+	h.settings = `{"stripe_secret_key":"sk_test_abcdefghij12","stripe_webhook_secret":"whsec_abcdefghij12","allow_pay_at_hotel":true}`
+	plans := ratesPage(t, h, nil).Blocks[0].Content["plans"].([]map[string]any)
+	if plans[0]["pay_text"] != "Pay now or at the hotel." || plans[1]["pay_text"] != "Pay EUR 240 now." {
+		t.Errorf("plans = %+v", plans)
+	}
+}
+
 func TestRatesDepositAndHotelText(t *testing.T) {
 	h := flowHost(t)
 	h.plans = `[{"id":1,"code":"flex","name":"Flex","payment_mode":"deposit","deposit_percent":30,"cancel_days_before":14},
