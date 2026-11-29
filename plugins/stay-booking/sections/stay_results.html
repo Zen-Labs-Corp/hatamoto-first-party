@@ -1,5 +1,6 @@
 {{define "section-stay_results"}}{{$c := .Content}}{{if $c.rooms}}<section class="sb sb-results" style="max-width:720px;margin:0 auto">
 {{with $c.title}}<h2>{{.}}</h2>{{end}}
+{{with $c.offer}}<p class="sb-offer">Offer: {{.}}</p>{{end}}
 <p>{{$c.summary}} <a href="{{$c.change_href}}">Change search</a></p>
 {{with $c.note}}<p class="sb-note">{{.}}</p>{{end}}
 {{range $c.rooms}}<article class="sb-room">

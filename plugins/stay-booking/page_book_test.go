@@ -54,8 +54,9 @@ func TestBookNoDatesShowsSearch(t *testing.T) {
 			t.Errorf("missing %q in %s", want, html)
 		}
 	}
-	if len(h.calls) != 0 || len(h.entityCalls) != 0 {
-		t.Error("the search form needs no availability or entity read")
+	// Only the offer of the rate link is read.
+	if len(h.calls) != 0 || len(h.entityCalls) != 1 {
+		t.Errorf("%d db calls, %d entity calls", len(h.calls), len(h.entityCalls))
 	}
 }
 
@@ -122,8 +123,8 @@ func TestBookResultsCards(t *testing.T) {
 	if n := len(h.calls); n != 2 {
 		t.Errorf("%d db calls, want the availability read and the free-from hint", n)
 	}
-	if n := len(h.entityCalls); n != 1 {
-		t.Errorf("%d entity calls, want 1", n)
+	if n := len(h.entityCalls); n != 2 {
+		t.Errorf("%d entity calls, want the rooms and the offers of the rate link", n)
 	}
 }
 

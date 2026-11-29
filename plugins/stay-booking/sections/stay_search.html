@@ -1,5 +1,6 @@
 {{define "section-stay_search"}}{{$c := .Content}}{{if $c.checkin}}<section class="sb sb-search" style="max-width:720px;margin:0 auto">
 {{with $c.title}}<h2>{{.}}</h2>{{end}}
+{{with $c.offer}}<p class="sb-offer">Offer: {{.}}</p>{{end}}
 {{with $c.problem}}<p class="sb-problem" role="alert">{{.}}</p>{{end}}
 <form method="get" action="/book">
 <label>Arrive <input type="date" name="checkin" value="{{$c.checkin}}" min="{{$c.today}}" required></label>

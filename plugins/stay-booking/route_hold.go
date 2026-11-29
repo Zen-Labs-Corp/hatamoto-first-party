@@ -62,6 +62,7 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	quote = withExtras(quote, lines, s.Base)
 	pay := planPayment(quote, plan, false)
 
+	_, offerSlug, _ := offerForRate(plan.Code, hotelToday(s.Loc))
 	h, err := holdRoom(st.Q, st.Room, plan.ID)
 	if err != nil {
 		return formError(http.StatusServiceUnavailable)
@@ -70,7 +71,7 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return ratesStep(stepTaken)
 	}
 	_, _, secret, full, err := createBooking(bookingIn{Source: "direct", Q: st.Q, RoomTypeID: st.Room, Plan: plan,
-		HoldID: h.HoldID, UnitID: h.UnitID, Extras: chosen, Quote: quote, Pay: pay, Origin: origin, Offer: ""})
+		HoldID: h.HoldID, UnitID: h.UnitID, Extras: chosen, Quote: quote, Pay: pay, Origin: origin, Offer: offerSlug})
 	if err != nil {
 		_ = releaseRoomHold(h.HoldID)
 		return formError(http.StatusServiceUnavailable)

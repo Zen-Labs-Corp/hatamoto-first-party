@@ -1,6 +1,7 @@
 {{define "section-stay_rates"}}{{$c := .Content}}{{if $c.plans}}<section class="sb sb-rates" style="max-width:720px;margin:0 auto">
 <p><a href="{{$c.back_href}}">Back to rooms</a></p>
 <h2>{{$c.room_name}}</h2>
+{{with $c.offer}}<p class="sb-offer">Offer: {{.}}</p>{{end}}
 {{with $c.problem}}<p class="sb-problem" role="alert">{{.}}</p>{{end}}
 <form method="post" action="/p/stay-booking/book/hold">
 <fieldset>

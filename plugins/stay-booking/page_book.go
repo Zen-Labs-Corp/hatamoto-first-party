@@ -47,6 +47,9 @@ func searchForm(p sdk.PageContext, st stepState, today, problem string) sdk.Page
 	}
 	if st.Rate != "" {
 		c["rate"] = st.Rate
+		if t := offerTitle(st.Rate, today); t != "" {
+			c["offer"] = t
+		}
 	}
 	return placeBlock(p, "stay_search", c)
 }
@@ -149,9 +152,12 @@ func pageResults(p sdk.PageContext, s flowSettings, st stepState, today string) 
 	if !s.Base.PricesIncludeTax {
 		note = "Prices for the whole stay, plus tax."
 	}
-	return placeBlock(p, "stay_results", map[string]any{
-		"title": "Choose your room", "summary": summaryLine(st.Q), "change_href": back,
-		"note": note, "rooms": rooms})
+	c := map[string]any{"title": "Choose your room", "summary": summaryLine(st.Q), "change_href": back,
+		"note": note, "rooms": rooms}
+	if t := offerTitle(st.Rate, today); t != "" {
+		c["offer"] = t
+	}
+	return placeBlock(p, "stay_results", c)
 }
 
 func reasonOr(reason string) string {

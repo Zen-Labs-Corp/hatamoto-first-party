@@ -57,6 +57,9 @@ func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext 
 		"checkin": st.Q.CheckIn, "checkout": st.Q.CheckOut, "adults": strconv.Itoa(st.Q.Adults),
 		"children": strconv.Itoa(st.Q.Children), "room": st.Room, "ft": formToken(key),
 	}
+	if t := offerTitle(st.Rate, hotelToday(s.Loc)); t != "" {
+		c["offer"] = t
+	}
 	switch st.Step {
 	case stepTaken:
 		c["problem"] = "Someone just booked the last one. Please choose another rate, another room or other dates."
