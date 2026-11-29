@@ -33,7 +33,8 @@ type manifestFile struct {
 	PageQuery []string `json:"page_query"`
 	Funcs     []string `json:"funcs"`
 	Cron      []struct {
-		Name string `json:"name"`
+		Name  string `json:"name"`
+		Every string `json:"every"`
 	} `json:"cron"`
 	Limits struct {
 		HookTimeouts map[string]int `json:"hook_timeouts_ms"`
@@ -289,5 +290,91 @@ func TestManifestPagePaths(t *testing.T) {
 	}
 	if got := m.Limits.HookTimeouts["render.page"]; got != 5000 {
 		t.Errorf("render.page timeout = %d", got)
+	}
+}
+
+// TestFlowManifest pins what the booking flow adds to the manifest, as the
+// contract (sections 5 to 7, 10, 12 and 19) names it.
+func TestFlowManifest(t *testing.T) {
+	m := loadManifest(t)
+	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms,
+		[]string{"db", "entities.read", "http.fetch", "log", "mail.send", "settings"}) {
+		t.Errorf("permissions = %v", perms)
+	}
+	for _, p := range m.Permissions {
+		if p == "data.seal" || p == "site.scripts" || strings.HasPrefix(p, "builder.") {
+			t.Errorf("permission %s is not for this plugin", p)
+		}
+	}
+	if !slices.Contains(m.AllowedHosts, "api.stripe.com") || !slices.Contains(m.RequestHeaders, "stripe-signature") {
+		t.Errorf("allowed_hosts %v request_headers %v", m.AllowedHosts, m.RequestHeaders)
+	}
+	if want := []string{"/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"}; !slices.Equal(m.PagePaths, want) {
+		t.Errorf("page_paths = %v, want %v", m.PagePaths, want)
+	}
+	want := []string{"checkin", "checkout", "adults", "children", "room", "rate", "t", "step", "guest"}
+	if got := slices.Sorted(slices.Values(m.PageQuery)); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+		t.Errorf("page_query = %v, want %v", m.PageQuery, want)
+	}
+	var public []string
+	for _, r := range m.Routes {
+		if r.Public {
+			public = append(public, r.Method+" "+r.Path)
+		}
+	}
+	wantRoutes := []string{"GET /ics/{token}", "POST /book/details", "POST /book/hold", "POST /book/pay", "POST /my-booking/cancel", "POST /stripe/webhook"}
+	if slices.Sort(public); !slices.Equal(public, wantRoutes) {
+		t.Errorf("public routes = %v, want %v", public, wantRoutes)
+	}
+	every := map[string]string{}
+	for _, c := range m.Cron {
+		every[c.Name] = c.Every
+	}
+	if len(every) != 2 || every["mail"] != "5m" || every["maintain"] != "1h" {
+		t.Errorf("cron = %v", every)
+	}
+	if !slices.Equal(m.Funcs, []string{"search_date", "from_price"}) {
+		t.Errorf("funcs = %v", m.Funcs)
+	}
+	for _, k := range []string{"contact_email", "phone", "address", "timezone"} {
+		if _, ok := m.Settings.Properties[k]; !ok {
+			t.Errorf("settings_schema lacks %q", k)
+		}
+	}
+	for _, k := range []string{"child_free_age", "keep_bookings_years", "pay_at_hotel", "city_tax_at_hotel"} {
+		if _, ok := m.Settings.Properties[k]; ok {
+			t.Errorf("settings_schema has the renamed key %q", k)
+		}
+	}
+	// The version is the scaffold's, unreleased. Once a stay-booking/v* tag
+	// exists the PR must bump it here and in TestManifest.
+	if m.Version != "0.1.0" {
+		t.Errorf("version = %q", m.Version)
+	}
+	// Every func and every filter or action hook has its wasm export.
+	raw := readFile(t, "exports_wasip1.go")
+	has := func(name string) bool {
+		return regexp.MustCompile(`(?m)^//go:wasmexport ` + regexp.QuoteMeta(name) + `$`).MatchString(raw)
+	}
+	for _, f := range m.Funcs {
+		if !has("func_" + f) {
+			t.Errorf("func %s has no export", f)
+		}
+	}
+	for hook := range m.Limits.HookTimeouts {
+		name := hook
+		if strings.Contains(hook, ".") {
+			prefix := "on_"
+			if slices.Contains(sdk.FilterNames, hook) {
+				prefix = "filter_"
+			}
+			name = prefix + strings.ReplaceAll(hook, ".", "_")
+		}
+		if !has(name) {
+			t.Errorf("hook %s has no export %s", hook, name)
+		}
+	}
+	if !has("filter_jsonld_enrich") || !has("filter_render_page") {
+		t.Error("the page and structured-data filters are not exported")
 	}
 }
