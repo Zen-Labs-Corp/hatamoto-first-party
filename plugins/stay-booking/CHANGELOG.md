@@ -17,6 +17,6 @@ The plugin's first release; its version stays 0.1.0 until it is released.
 - Cancellation under the rate plan's rule: a refund up to the deadline, no refund for a non-refundable rate, "Ask us" after the deadline. One refund per booking, however often the button is pressed.
 - Emails to the guest (confirmation, cancellation, late-payment refund) and to the hotel (new booking, cancellation, questions, bookings that need attention), from a retrying queue.
 - Calendar file (`.ics`) per booking.
-- Template helper `from_price`, hotel and room structured data (JSON-LD).
+- Template helper `from_price` and section `room_from_price` (a room's lowest nightly price for room pages and room cards), hotel and room structured data (JSON-LD).
 - Hourly upkeep ends unpaid holds and erases bookings after the retention period.
 - The Stripe return address comes only from the site address, never from the request.

@@ -28,6 +28,7 @@ func stepHTML(t *testing.T) map[string]string {
 	}
 	add("search", searchForm(sdk.PageContext{}, stepState{}, testToday, "x").Blocks[0])
 	out["booking_search (booking_search)"] = renderSection(t, "booking_search", map[string]any{"note": "Best rate here"})
+	out["room_from_price (room_from_price)"] = renderSection(t, "room_from_price", map[string]any{"room": "r1"})
 
 	h := flowHost(t)
 	add("rates", ratesPage(t, h, nil).Blocks[0])

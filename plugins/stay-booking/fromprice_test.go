@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"hatamoto.dev/sdk"
@@ -86,5 +87,65 @@ func TestFromPriceWithoutKeys(t *testing.T) {
 	}
 	if got := fromPrice(t, `["r1"]`); got != "from EUR 139" {
 		t.Errorf("without Stripe keys: %q", got)
+	}
+}
+
+func roomPathHost(h *fakeHost, cell string) {
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		if fn == sdk.FnEntitiesGet && (a["path"] == "/rooms/garden-double") {
+			return cell, nil
+		}
+		return "", &sdk.HostError{Code: sdk.ErrNotFound, Message: "no"}
+	}
+}
+
+func TestFromPricePath(t *testing.T) {
+	h := priceHost(t, "13900")
+	roomPathHost(h, `{"id":"r1","schema_slug":"room"}`)
+	if got := fromPrice(t, `["/rooms/garden-double"]`); got != "from EUR 139" {
+		t.Errorf("got %q", got)
+	}
+	if c := h.dbCalls(); len(c) != 1 || c[0].args[0] != "r1" {
+		t.Errorf("db calls = %+v", c)
+	}
+	if len(h.entityCalls) != 1 {
+		t.Errorf("entity calls = %d", len(h.entityCalls))
+	}
+	// A localized path is the translated entry, which has its own id and
+	// no prices here, so it renders nothing.
+	if got := fromPrice(t, `["/xx/rooms/garden-double"]`); got != "" {
+		t.Errorf("locale prefix: %q", got)
+	}
+}
+
+func TestFromPricePathNotRoom(t *testing.T) {
+	h := priceHost(t, "13900")
+	roomPathHost(h, `{"id":"p1","schema_slug":"page"}`)
+	if got := fromPrice(t, `["/rooms/garden-double"]`); got != "" {
+		t.Errorf("not a room: %q", got)
+	}
+	if got := fromPrice(t, `["/rooms/unknown"]`); got != "" {
+		t.Errorf("unknown path: %q", got)
+	}
+	if len(h.dbCalls()) != 0 {
+		t.Errorf("db calls = %+v", h.dbCalls())
+	}
+	h.entities = nil
+	if got := fromPrice(t, `["/rooms/garden-double"]`); got != "" {
+		t.Errorf("host unavailable: %q", got)
+	}
+}
+
+func TestFromPriceBadPathNoHostCall(t *testing.T) {
+	h := priceHost(t, "13900")
+	roomPathHost(h, `{"id":"r1","schema_slug":"room"}`)
+	for _, p := range []string{"/", "//rooms/x", "/rooms//x", "/rooms/../x", "/rooms/a.b", "/rooms/a b", "/rooms/x?y=1", "rooms/x/", "/" + strings.Repeat("a", 200)} {
+		arg, _ := json.Marshal([]string{p})
+		if got := fromPrice(t, string(arg)); got != "" {
+			t.Errorf("%q = %q", p, got)
+		}
+	}
+	if len(h.entityCalls) != 0 || len(h.dbCalls()) != 0 {
+		t.Errorf("host called: %d entity, %d db", len(h.entityCalls), len(h.dbCalls()))
 	}
 }

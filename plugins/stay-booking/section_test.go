@@ -70,3 +70,46 @@ func TestSectionsAvoidBannedMarkup(t *testing.T) {
 		parseSection(t, file)
 	}
 }
+
+// renderRoomFromPrice renders section-room_from_price with dot, using a stub
+// that mirrors the real func: "" for "", a price otherwise.
+func renderRoomFromPrice(t *testing.T, dot any) string {
+	t.Helper()
+	tpl, err := template.New("room_from_price.html").Funcs(template.FuncMap{
+		"plugin_stay_booking_from_price": func(s string) string {
+			if s == "" {
+				return ""
+			}
+			return "from EUR 139 (" + s + ")"
+		},
+	}).ParseFiles("sections/room_from_price.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sb strings.Builder
+	if err := tpl.ExecuteTemplate(&sb, "section-room_from_price", dot); err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(sb.String())
+}
+
+func TestRoomFromPriceSection(t *testing.T) {
+	got := renderRoomFromPrice(t, map[string]any{"Type": "room_from_price", "Content": map[string]any{"room": "r1"}})
+	if want := `<p class="sb sb-from-price">from EUR 139 (r1)</p>`; got != want {
+		t.Errorf("id: got %q, want %q", got, want)
+	}
+	got = renderRoomFromPrice(t, map[string]any{"Content": map[string]any{"room": "/rooms/garden-double"}})
+	if want := `<p class="sb sb-from-price">from EUR 139 (/rooms/garden-double)</p>`; got != want {
+		t.Errorf("path: got %q, want %q", got, want)
+	}
+	for name, dot := range map[string]any{
+		"no content":  map[string]any{"Type": "room_from_price"},
+		"nil content": map[string]any{"Content": nil},
+		"no room":     map[string]any{"Content": map[string]any{}},
+		"empty room":  map[string]any{"Content": map[string]any{"room": ""}},
+	} {
+		if got := renderRoomFromPrice(t, dot); got != "" {
+			t.Errorf("%s: got %q, want nothing", name, got)
+		}
+	}
+}
