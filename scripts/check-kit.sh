@@ -5,6 +5,11 @@
 # permission grants, neutrality, and a pack round trip. One ok/FAIL line per
 # step, all steps run; exit 1 on any FAIL.
 #
+# A kit page's full path is its parent's path + "/" + its slug (core's nested
+# pages). A block counts as plugin <p>'s when its type is a <p> section or its
+# props.anchor is <p> (the plugin's placeholder block). The homepage page
+# renders at "/", so it is never a stray plugin page.
+#
 # Usage: scripts/check-kit.sh kits/<name>
 # Env: HATAMOTO_BIN        hatamoto binary (default: scripts/hatamoto-bin.sh builds the pinned core)
 #      BUILTIN_SECTIONS    block types that need no plugin (default "content")
@@ -93,18 +98,24 @@ probs=""
 for p in "${plugs[@]}"; do
   psec=$(sections_of "$p" | jq -R . | jq -cs .)
   out=$(jq -r --slurpfile m "plugins/$p/plugin.json" --argjson psec "$psec" --arg p "$p" '
-    ($m[0].page_paths // []) as $paths
+    def fp($all): . as $x
+      | if ($x.parent // "") == "" then "/" + $x.slug
+        else (first($all[] | select(.slug == $x.parent)) | fp($all)) + "/" + $x.slug end;
+    def has_sec: any(.blocks[]?; (.type as $t | $psec | index($t) != null) or ((.props.anchor? // "") == $p));
+    . as $root
+    | ($m[0].page_paths // []) as $paths
     | (.pages // []) as $pages
-    | def has_sec: any(.blocks[]?; .type as $t | $psec | index($t) != null);
-      ($paths[] | select(. != "/") | . as $path | ltrimstr("/") as $slug
-       | select(any($pages[]; .slug == $slug and has_sec) | not)
-       | "\($p): page path \($path) has no kit page \($slug) with a \($p) section"),
-      ($pages[] | select(has_sec) | "/\(.slug)" as $path
+    | ($root.switches.homepage // "") as $hp
+    | [$pages[] | . as $x | {pg: $x, path: ($x | fp($pages)), home: (($x.homepage // false) or $x.slug == $hp)}] as $fp
+    | ($paths[] | select(. != "/") | . as $path
+       | select(any($fp[]; .path == $path and (.pg | has_sec)) | not)
+       | "\($p): page path \($path) has no kit page at that path with a \($p) section"),
+      ($fp[] | select((.pg | has_sec) and (.home | not)) | .path as $path | .pg.slug as $s
        | select($paths | index($path) | not)
-       | "\($p): kit page \(.slug) carries a \($p) section but \($path) is not in its page_paths")' "$k")
+       | "\($p): kit page \($s) (\($path)) carries a \($p) section but \($path) is not in its page_paths")' "$k")
   [ -z "$out" ] || probs+="$out"$'\n'
 done
-report "page parity" "${probs%$'\n'}" "every page path (except /) has a kit page, no stray plugin page"
+report "page parity" "${probs%$'\n'}" "every page path (except /) has a kit page at its full path, no stray plugin page"
 
 # 6. comments: ranges core checks only at apply
 probs=$(jq -r '
@@ -127,7 +138,12 @@ for p in "${plugs[@]}"; do
   prefixes=$(jq -c --slurpfile m "plugins/$p/plugin.json" '. + ($m[0].page_path_prefixes // [])' <<<"$prefixes")
 done
 probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" '
-  [.pages[]? | "/" + .slug] as $pages
+  def fp($all): . as $x
+    | if ($x.parent // "") == "" then "/" + $x.slug
+      else (first($all[] | select(.slug == $x.parent)) | fp($all)) + "/" + $x.slug end;
+  . as $root
+  | (.pages // []) as $ps
+  | ([$ps[] | fp($ps)] + (if any($ps[]; (.homepage // false) or .slug == ($root.switches.homepage // "")) then ["/"] else [] end)) as $pages
   | .menus[]? | .name as $m | .items[]? | .url as $u
   | select(($pages | index($u)) == null and ($paths | index($u)) == null
            and (any($prefixes[]; . as $x | $u | startswith($x)) | not))
