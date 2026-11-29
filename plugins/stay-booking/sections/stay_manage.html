@@ -1,6 +1,6 @@
 {{define "section-stay_manage"}}{{$c := .Content}}{{if $c.code}}<section class="sb sb-manage" style="max-width:720px;margin:0 auto">
 <h2>Your booking {{$c.code}}</h2>
-{{with $c.message}}<p role="{{if $c.failed}}alert{{else}}status{{end}}">{{.}}</p>
+{{with $c.message}}{{if $c.failed}}<p role="alert">{{.}}</p>{{else}}<p role="status">{{.}}</p>{{end}}
 {{end}}{{with $c.status_text}}<p><strong>{{.}}</strong></p>
 {{end}}<p>{{$c.room}}<br>{{$c.dates}}<br>{{$c.guests}}{{with $c.plan}}<br>{{.}}{{end}}</p>
 <p>{{$c.paid}}</p>
