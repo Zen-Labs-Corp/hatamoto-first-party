@@ -1,0 +1,126 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"regexp"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+func jsonInto(raw string, out any) error { return json.Unmarshal([]byte(raw), out) }
+
+// call is one recorded host call.
+type call struct {
+	fn   string
+	sql  string
+	args []any
+}
+
+// fakeHost fakes the host API. answer returns the single jsonb cell a db
+// call yields (for db.exec it is ignored and rows_affected is 1). settings is
+// the settings.get answer.
+type fakeHost struct {
+	t        *testing.T
+	calls    []call
+	answer   func(c call) (string, error)
+	settings string
+}
+
+func newFakeHost(t *testing.T) *fakeHost {
+	h := &fakeHost{t: t, settings: "{}"}
+	orig := callHost
+	t.Cleanup(func() { callHost = orig })
+	callHost = func(fn string, args, out any) error {
+		a, _ := args.(map[string]any)
+		sql, _ := a["sql"].(string)
+		ar, _ := a["args"].([]any)
+		c := call{fn, sql, ar}
+		switch fn {
+		case sdk.FnSettingsGet:
+			return jsonInto(h.settings, out)
+		case sdk.FnLog:
+			return nil
+		case sdk.FnDBQuery, sdk.FnDBExec:
+			h.calls = append(h.calls, c)
+			cell := "null"
+			if h.answer != nil {
+				var err error
+				if cell, err = h.answer(c); err != nil {
+					return err
+				}
+			}
+			if out == nil {
+				return nil
+			}
+			if fn == sdk.FnDBExec {
+				return jsonInto(`{"rows_affected":1}`, out)
+			}
+			return jsonInto(`{"rows":[[`+cell+`]]}`, out)
+		}
+		t.Errorf("unexpected host call %q", fn)
+		return nil
+	}
+	return h
+}
+
+// dbCalls returns the recorded db.query and db.exec calls.
+func (h *fakeHost) dbCalls() []call { return h.calls }
+
+// guardWords are refused by core's SQL guard anywhere in a statement.
+var guardWords = map[string]bool{
+	"public": true, "set_config": true, "current_setting": true, "copy": true,
+	"information_schema": true, "session_user": true,
+}
+
+var guardWord = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
+
+// assertGuardWords fails when sql holds a word the host's SQL guard refuses.
+func assertGuardWords(t *testing.T, sql string) {
+	t.Helper()
+	for _, w := range guardWord.FindAllString(strings.ToLower(sql), -1) {
+		if guardWords[w] || strings.HasPrefix(w, "pg_") || strings.HasPrefix(w, "dblink") {
+			t.Errorf("SQL holds the refused word %q: %.80q", w, sql)
+		}
+	}
+}
+
+func TestIsLostRace(t *testing.T) {
+	inv := func(msg string) error { return &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: msg} }
+	cases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"all nights", inv(`database: new row for relation "stay_holds" violates check constraint "stay_holds_all_nights"`), true},
+		{"unit night", inv(`database: duplicate key value violates unique constraint "stay_nights_unit_night"`), true},
+		{"code collision", inv(`database: duplicate key value violates unique constraint "stay_holds_code_key"`), true},
+		{"other invalid", inv("database: syntax error"), false},
+		{"timeout", &sdk.HostError{Code: sdk.ErrTimeout, Message: "stay_holds_all_nights"}, false},
+		{"plain", errors.New("stay_holds_all_nights"), false},
+		{"nil", nil, false},
+	}
+	for _, c := range cases {
+		if got := isLostRace(c.err); got != c.want {
+			t.Errorf("%s: isLostRace = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestFakeHostRecordsDBCalls(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return `{"n":1}`, nil }
+	var got struct{ N int }
+	if err := dbJSON("SELECT 1", &got, 7); err != nil || got.N != 1 {
+		t.Fatalf("dbJSON = %+v, %v", got, err)
+	}
+	if n, err := dbExecN("DELETE FROM stay_units"); err != nil || n != 1 {
+		t.Fatalf("dbExecN = %d, %v", n, err)
+	}
+	if c := h.dbCalls(); len(c) != 2 || c[0].args[0] != 7 {
+		t.Fatalf("calls = %+v", c)
+	}
+	assertGuardWords(t, "SELECT 1")
+}
