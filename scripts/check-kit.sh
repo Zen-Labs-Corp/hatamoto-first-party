@@ -107,7 +107,7 @@ for p in "${plugs[@]}"; do
   out=$(jq -r --slurpfile m "plugins/$p/plugin.json" --argjson psec "$psec" --arg p "$p" '
     def fp($all): . as $x
       | if ($x.parent // "") == "" then "/" + $x.slug
-        else (first($all[] | select(.slug == $x.parent)) | fp($all)) + "/" + $x.slug end;
+        else first($all[] | select(.slug == $x.parent and (.parent // "") == "")) | "/" + .slug + "/" + $x.slug end;
     def has_sec: any(.blocks[]?; (.type as $t | $psec | index($t) != null) or ((.props.anchor? // "") == $p));
     . as $root
     | ($m[0].page_paths // []) as $paths
@@ -147,7 +147,7 @@ done
 probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" '
   def fp($all): . as $x
     | if ($x.parent // "") == "" then "/" + $x.slug
-      else (first($all[] | select(.slug == $x.parent)) | fp($all)) + "/" + $x.slug end;
+      else first($all[] | select(.slug == $x.parent and (.parent // "") == "")) | "/" + .slug + "/" + $x.slug end;
   . as $root
   | (.pages // []) as $ps
   | ([$ps[] | fp($ps)] + (if any($ps[]; (.homepage // false) or .slug == ($root.switches.homepage // "")) then ["/"] else [] end)) as $pages

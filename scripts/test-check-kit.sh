@@ -72,6 +72,11 @@ fixture; mutate '.pages += [{"slug":"home","name":"Home","schema":"page","homepa
 passes "homepage page carrying a plugin section passes"
 fixture; mutate "$nest | (.pages[] | select(.slug == \"reply\")).parent = \"nope\""
 expect_fail "unknown parent" 'FAIL  (kit check|page parity)'
+fixture; mutate "$nest | (.pages[] | select(.slug == \"reply\")).parent = \"reply\""
+out=$(cd "$r" && scripts/check-kit.sh kits/hn 2>&1 || true)
+if grep -q 'FAIL  kit check' <<<"$out" && grep -q 'check-kit: kit hn .*problem' <<<"$out" && [ "$(grep -cE '^(ok|FAIL)  ' <<<"$out")" -ge 10 ]; then
+  echo "ok   a page that is its own parent fails the kit check and every step still reports"
+else echo "FAIL a page that is its own parent: $out"; fails=$((fails + 1)); fi
 
 # anchor: a content block whose props.anchor is the plugin name marks a plugin page
 fixture; mutate '(.pages[] | select(.slug == "reply")).blocks = [{"type":"content","props":{"anchor":"hn","headline":"Reply"}}]'
