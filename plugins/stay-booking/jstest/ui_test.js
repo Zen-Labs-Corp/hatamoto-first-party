@@ -165,6 +165,14 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   const card = find(det, (n) => n.tag === "button" && n.textContent === "Print registration card")[0];
   assert.equal(card.disabled, true);
   assert.ok(textOf(det).includes("arrives with check-in"));
+  assert.ok(textOf(det).includes("Check-in Not started") || textOf(det).includes("Check-in  Not started"), "Check-in line");
+  assert.ok(textOf(det).includes("2 adults 0 children") && textOf(det).includes("3 nights"));
+  // a single child reads singular; the detail highlights Bookings
+  const one = await load({ respond: (m, p) => (p === "/admin/bookings/9" ? reply(200, { ok: true, booking: { ...DETAIL, adults: 1, children: 1, checkin: "done" } }) : quiet(m, p)) });
+  await one.api.openDetail(9);
+  assert.ok(textOf(one.els["#panel-detail"]).includes("1 adult 1 child,"));
+  assert.ok(textOf(one.els["#panel-detail"]).includes("Done"));
+  assert.ok(one.els["#tab-bookings"].classes.has("active"), "detail highlights Bookings");
   // Cancel is two clicks and sends refund:false
   const cancel = find(det, (n) => n.tag === "button" && n.textContent === "Cancel booking")[0];
   ctx.routes.length = 0;
@@ -179,6 +187,14 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   ctx = await load({ role: "editor", respond: (m, p) => (p === "/admin/bookings/9" ? reply(200, { ok: true, booking: { ...DETAIL, can_refund: false } }) : quiet(m, p)) });
   await ctx.api.openDetail(9);
   assert.equal(find(ctx.els["#panel-detail"], (n) => /Cancel booking|Refund/.test(n.textContent)).length, 0);
+
+  // phone and block forms keep the tab they were opened from highlighted
+  ctx = await load({ respond: quiet });
+  const openPhone = find(ctx.els["#panel-today"], (n) => n.tag === "button" && n.textContent === "+ Phone booking")[0];
+  await openPhone.handlers.click();
+  assert.equal(ctx.els["#panel-phone"].hidden, false);
+  assert.ok(ctx.els["#tab-today"].classes.has("active"), "Today stays highlighted");
+  assert.ok(!ctx.els["#tab-bookings"].classes.has("active"), "Bookings is not highlighted");
 
   // Today: an imported arrival shows the channel and "at OTA", no guest
   const T = { ...TODAY, arriving: 1, arrivals: [{ id: 0, code: "", guest: "", room: "201 Balcony", arrival_time: "", check_in: "2027-03-12", check_out: "2027-03-14", nights: 2, source: "ical", status: "confirmed", currency: "", balance_cents: 0, channel: "Booking.com" }],
@@ -208,6 +224,8 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   let chan = ctx.els["#panel-channels"];
   assert.ok(textOf(chan).includes("admin.booking.com…ab12"));
   assert.ok(textOf(chan).includes("failed") && textOf(chan).includes("we keep the last good data"));
+  // Booking.com already has a feed here: the select starts on the next free channel
+  assert.equal(find(chan, (n) => n.tag === "select")[0].value, "airbnb");
   const urlInput = find(chan, (n) => n.type === "url")[0];
   urlInput.value = "https://admin.booking.com/hotel/ical.html?t=secret";
   const saveBtn = find(chan, (n) => n.tag === "button" && n.textContent === "Save")[0];

@@ -54,7 +54,8 @@ const STRINGS = {
   emailPlaceholders: "You can use", emailBody: "Opening text (the booking details, prices and links are always added)",
   emailSubject: "Subject", reset: "Reset to default", resetArmed: "Confirm reset", resetHint: "Click Confirm reset to go back to the default text.",
   preArrivalNote: "Sent by online check-in.", emailReset: "Back to the default text.",
-  loading: "Loading...",
+  loading: "Loading...", choose: "Choose...",
+  checkin: "Check-in", notStarted: "Not started",
 };
 
 const STATUS_LABELS = {
@@ -107,6 +108,7 @@ async function run(fn) {
 
 function cell(...kids) { return el("td", {}, ...kids); }
 function th(text, className = "") { return el("th", { textContent: text, className }); }
+function scrolling(table) { return el("div", { className: "table-scroll" }, table); }
 function p(text, className = "") { return el("p", { textContent: text, className }); }
 
 function button(text, onClick, props = {}) {
@@ -242,7 +244,8 @@ const VIEWS = [...TABS, "detail", "phone", "block"];
 
 function showView(name) {
   for (const v of VIEWS) $(`#panel-${v}`).hidden = v !== name;
-  const tab = TABS.includes(name) ? name : "bookings";
+  // The detail belongs to Bookings; the phone and block forms keep the tab the user came from.
+  const tab = TABS.includes(name) ? name : name === "detail" ? "bookings" : state.prev;
   for (const t of TABS) $(`#tab-${t}`).classList.toggle("active", t === tab);
 }
 
@@ -307,7 +310,7 @@ function todayTable(rows, kind) {
     body.append(tr);
   }
   table.append(body);
-  return table;
+  return scrolling(table);
 }
 
 async function markStay(id, to) {
@@ -459,7 +462,7 @@ function bookingTable(rows) {
       cell(shortDay(r.check_in)), cell(shortDay(r.check_out)), cell(statusLabel(r.status)), cell(paid), cell(sourceLabel(r.source))));
   }
   table.append(body);
-  return table;
+  return scrolling(table);
 }
 
 // ---- Booking detail
@@ -471,6 +474,8 @@ async function openDetail(id) {
   say("");
   renderDetail(data.booking, data.booking.can_refund);
 }
+
+function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
 
 function field(dl, name, value) {
   dl.append(el("dt", { textContent: name }), el("dd", { textContent: value }));
@@ -487,8 +492,9 @@ function renderDetail(b, canRefund) {
   const dl = el("dl", { className: "fields" });
   field(dl, "Guest", [b.guest_name, b.guest_email, b.guest_phone].filter(Boolean).join("   "));
   field(dl, "Room", `${b.unit.label} ${b.room_type}`.trim());
-  field(dl, "Stay", `${shortDay(b.check_in)} -> ${shortDay(b.check_out)} (${b.nights} nights), ${b.adults} adults ${b.children} children, ${b.rate_plan_name}`);
+  field(dl, "Stay", `${shortDay(b.check_in)} -> ${shortDay(b.check_out)} (${plural(b.nights, "night", "nights")}), ${plural(b.adults, "adult", "adults")} ${plural(b.children, "child", "children")}, ${b.rate_plan_name}`);
   field(dl, "Status", `${statusLabel(b.status)}   Source: ${sourceLabel(b.source)}${b.arrival_time ? `   Arrival time: ${b.arrival_time}` : ""}`);
+  field(dl, STRINGS.checkin, CHECKIN_STATES[b.checkin] || STRINGS.notStarted);
   field(dl, "Price", priceText(b));
   if (b.city_tax_cents > 0) field(dl, "City tax at hotel", money(b.city_tax_cents, b.currency));
   field(dl, "Paid", `${money(b.paid_cents, b.currency)}   Balance ${money(b.balance_cents, b.currency)}${b.refunded_cents > 0 ? `   Refunded ${money(b.refunded_cents, b.currency)}` : ""}`);
@@ -665,7 +671,7 @@ function fieldInput(f, value, cur) {
       };
     }
     case "money": {
-      const node = el("input", { type: "text", value: plainMoney(value, cur) });
+      const node = el("input", { type: "text", className: "money", value: plainMoney(value, cur) });
       return {
         node,
         get: () => {
@@ -717,7 +723,7 @@ function editTable(fields, rows, { post, reload, cur, noID }) {
   for (const r of rows) addRow(r, false);
   addRow({}, true);
   table.append(body);
-  return table;
+  return scrolling(table);
 }
 
 const yes = { type: "bool" };
@@ -828,7 +834,8 @@ function channelRoom(room, origin) {
       }));
     box.append(row, p(feedStatus(f), "muted"));
   }
-  const channel = select(Object.entries(CHANNELS), "booking");
+  const free = Object.keys(CHANNELS).find((c) => !room.feeds.some((f) => f.channel === c));
+  const channel = select([["", STRINGS.choose], ...Object.entries(CHANNELS)], free || "");
   const url = el("input", { type: "url", className: "wide", placeholder: STRINGS.feedUrl, autocomplete: "off" });
   box.append(el("div", { className: "row" }, channel, url, button(STRINGS.save, async () => {
     const body = { action: "save_feed", room_type_id: room.id, channel: channel.value, url: url.value };

@@ -47,6 +47,13 @@ td.actions button { margin-right: 4px; }
 .bar .clash, .clash-mark { color: var(--color-danger, #b3261e); font-weight: 700; margin-left: 4px; }
 .legend { margin: 8px 0; }
 
-.edit input[type="number"] { width: 70px; }
-.edit input[type="date"] { width: 140px; }
-.edit input[type="text"] { width: 120px; }
+.table-scroll { overflow-x: auto; max-width: 100%; }
+.edit th, .edit td { padding: 4px 6px 4px 0; }
+.edit th { font-size: 12px; }
+.edit input, .edit select { padding: 2px 4px; box-sizing: border-box; }
+.edit input[type="number"] { width: 56px; }
+.edit input[type="date"] { width: 124px; }
+.edit input[type="text"] { width: 96px; }
+.edit input.money { width: 64px; }
+.edit select { max-width: 120px; }
+.edit td.actions { white-space: nowrap; }
