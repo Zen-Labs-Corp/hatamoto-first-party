@@ -186,6 +186,10 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   ctx = await load({ respond: (m, p) => (p === "/admin/today" ? reply(200, T) : quiet(m, p)) });
   const today = textOf(ctx.els["#panel-today"]);
   assert.ok(today.includes("Booking.com") && today.includes("at OTA"));
+  assert.ok(find(ctx.els["#panel-today"], (n) => n.tag === "th" && n.textContent === "Check-in").length === 1, "Check-in column");
+  const T2 = { ...T, arrivals: [{ ...T.arrivals[0], id: 5, code: "CA-1", guest: "Ito", channel: "", source: "direct", checkin: "not_started" }] };
+  const ctx2 = await load({ respond: (m, p) => (p === "/admin/today" ? reply(200, T2) : quiet(m, p)) });
+  assert.ok(textOf(ctx2.els["#panel-today"]).includes("Not started"));
   assert.ok(today.includes("overlaps Ito"));
   assert.equal(find(ctx.els["#panel-today"], (n) => n.textContent === "Mark arrived").length, 0, "no button for a channel row");
 

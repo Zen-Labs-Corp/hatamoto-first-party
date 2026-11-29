@@ -282,9 +282,12 @@ async function openToday() {
 
 // todayTable lists one group. An imported arrival is a channel row: the
 // channel's name and "at OTA", no guest.
+const CHECKIN_STATES = { done: "Done", half_done: "Half done", not_started: "Not started" };
+
 function todayTable(rows, kind) {
   if (!rows || rows.length === 0) return p(STRINGS.nothing, "muted");
-  const heads = kind === "stay" ? ["Guest", "Ref", "Room", "Until"] : ["Guest", "Ref", "Room", "Nights", "ETA", "Balance", ""];
+  const heads = kind === "stay" ? ["Guest", "Ref", "Room", "Until"]
+    : ["Guest", "Ref", "Room", "Nights", "ETA", ...(kind === "arrive" ? ["Check-in"] : []), "Balance", ""];
   const table = el("table", {}, el("thead", {}, el("tr", {}, ...heads.map((h) => th(h)))));
   const body = el("tbody");
   for (const r of rows) {
@@ -297,8 +300,9 @@ function todayTable(rows, kind) {
       const actions = el("td", { className: "actions" });
       if (!ota && kind === "arrive" && r.status === "confirmed") actions.append(button(STRINGS.markArrived, () => markStay(r.id, "arrived")));
       if (!ota && kind === "leave" && r.status !== "departed") actions.append(button(STRINGS.markDeparted, () => markStay(r.id, "departed")));
-      tr.append(cell(guest), cell(r.code), cell(r.room), cell(String(r.nights)), cell(r.arrival_time || "-"),
-        el("td", { className: "num", textContent: ota ? STRINGS.atOta : money(r.balance_cents, r.currency) }), actions);
+      tr.append(cell(guest), cell(r.code), cell(r.room), cell(String(r.nights)), cell(r.arrival_time || "-"));
+      if (kind === "arrive") tr.append(cell(CHECKIN_STATES[r.checkin] || "-"));
+      tr.append(el("td", { className: "num", textContent: ota ? STRINGS.atOta : money(r.balance_cents, r.currency) }), actions);
     }
     body.append(tr);
   }

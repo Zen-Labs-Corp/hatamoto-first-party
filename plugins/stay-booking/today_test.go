@@ -99,6 +99,9 @@ func TestTodayReply(t *testing.T) {
 	if ical["channel"] != "Booking.com" || ical["guest"] != "" || ical["source"] != "ical" || ical["balance_cents"] != 0.0 {
 		t.Errorf("imported arrival = %v", ical)
 	}
+	if first["checkin"] != "not_started" || ical["checkin"] != nil {
+		t.Errorf("check-in state: booking %v, channel %v", first["checkin"], ical["checkin"])
+	}
 	clash := body["clashes"].([]any)[0].(map[string]any)
 	if clash["text"] != "Balcony: Booking.com 14-16 Mar overlaps Ito (direct)" {
 		t.Errorf("clash = %v", clash)

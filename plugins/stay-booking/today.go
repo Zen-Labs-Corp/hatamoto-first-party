@@ -12,19 +12,20 @@ import (
 // imported from a channel calendar: it has no guest name, no code and no
 // balance (the channel collects it).
 type todayRow struct {
-	ID          int64  `json:"id,omitempty"`
-	Code        string `json:"code"`
-	Guest       string `json:"guest"`
-	Room        string `json:"room"`
-	ArrivalTime string `json:"arrival_time"`
-	Checkin     string `json:"check_in"`
-	Until       string `json:"check_out"`
-	Nights      int    `json:"nights"`
-	Source      string `json:"source"`
-	Status      string `json:"status"`
-	Currency    string `json:"currency"`
-	Balance     int64  `json:"balance_cents"`
-	Channel     string `json:"channel"`
+	ID           int64  `json:"id,omitempty"`
+	Code         string `json:"code"`
+	Guest        string `json:"guest"`
+	Room         string `json:"room"`
+	ArrivalTime  string `json:"arrival_time"`
+	Checkin      string `json:"check_in"`
+	Until        string `json:"check_out"`
+	Nights       int    `json:"nights"`
+	Source       string `json:"source"`
+	Status       string `json:"status"`
+	Currency     string `json:"currency"`
+	Balance      int64  `json:"balance_cents"`
+	Channel      string `json:"channel"`
+	CheckinState string `json:"checkin,omitempty"` // checkinState; Arrivals only, empty for a channel row
 }
 
 // clashRow is a stretch of an imported reservation that could not be placed
@@ -200,6 +201,8 @@ func serveToday(u *sdk.HTTPUser) sdk.HTTPResponse {
 		a := &out.Arrivals[i]
 		if a.Channel != "" {
 			a.Channel = channelLabel(a.Channel)
+		} else {
+			a.CheckinState = checkinState(false, false)
 		}
 		if a.Status == "arrived" {
 			out.CheckedIn++
