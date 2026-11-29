@@ -50,16 +50,19 @@
           <button id="ck-reveal" type="button" hidden>Show full numbers</button>
           <button id="ck-close" type="button">Close</button>
         </p>
-        <div class="copy">
-          <p class="muted">The page cannot print. Copy this address, open it in a new tab and print from there.</p>
-          <input id="ck-print" readonly aria-label="Print address">
-        </div>
+        <p><button id="ck-print" type="button">Print view</button></p>
       </article>
       <div id="ck-export" class="copy" hidden>
         <h2>Register export</h2>
-        <p class="muted">Owner only. Copy the address and open it in a new tab.</p>
-        <input id="ck-csv" readonly aria-label="Export address">
+        <p class="muted">Owner only. Shows the register of this day here to copy: this page cannot download a file.</p>
+        <p><button id="ck-getcsv" type="button">Show register</button></p>
+        <textarea id="ck-csv" readonly rows="8" aria-label="Register CSV" hidden></textarea>
       </div>
+      <article id="ck-printview" hidden>
+        <p class="muted noprint">Print view. If no print dialog opened, print this page from the browser menu (Ctrl+P).</p>
+        <p class="noprint"><button id="ck-printclose" type="button">Back</button></p>
+        <div id="ck-printbody"></div>
+      </article>
     </section>
     <section id="panel-emails" hidden></section>
     <section id="panel-detail" hidden></section>

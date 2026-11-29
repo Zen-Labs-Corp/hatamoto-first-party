@@ -20,7 +20,7 @@ class Node {
     this.textContent = "";
     this.className = "";
     this.classes = new Set();
-    this.classList = { toggle: (c, on) => (on ? this.classes.add(c) : this.classes.delete(c)) };
+    this.classList = { toggle: (c, on) => (on ? this.classes.add(c) : this.classes.delete(c)), add: (c) => this.classes.add(c), remove: (c) => this.classes.delete(c) };
   }
   append(...kids) { this.children.push(...kids); }
   replaceChildren(...kids) { this.children = kids; }
@@ -56,7 +56,7 @@ const ME = {
 async function load({ role = "owner", respond, timers = [] }) {
   const els = new Proxy({}, { get(t, k) { return (t[k] ??= new Node(k)); } });
   const routes = [];
-  const document = { querySelector: (s) => els[s], createElement: (t) => new Node(t) };
+  const document = { querySelector: (s) => els[s], createElement: (t) => new Node(t), body: new Node("body") };
   const hatamoto = {
     ready: Promise.resolve(),
     route: async (method, p, body, query) => {

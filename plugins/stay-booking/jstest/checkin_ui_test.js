@@ -3,17 +3,37 @@
 // everything under ui/ is served.
 "use strict";
 const assert = require("node:assert/strict");
-const { statusLabel, printPath, exportPath, guestLines, cardModel } = require("../ui/checkin.js");
+const { statusLabel, cardPath, printQuery, exportPath, exportQuery, printParts, guestLines, cardModel } = require("../ui/checkin.js");
 
 assert.equal(statusLabel("done"), "Done");
 assert.equal(statusLabel("partial"), "Started");
 assert.equal(statusLabel("none"), "None");
 assert.equal(statusLabel("weird"), "None");
 
-assert.equal(printPath("42"), "/api/v1/p/stay-booking/admin/checkin/42?format=print");
-assert.equal(printPath("4/2"), "/api/v1/p/stay-booking/admin/checkin/4%2F2?format=print");
-assert.equal(exportPath("2027-06-12", "es"), "/api/v1/p/stay-booking/admin/exports/checkin.csv?date=2027-06-12&preset=es");
-assert.equal(exportPath("2027-06-12", "a&b"), "/api/v1/p/stay-booking/admin/exports/checkin.csv?date=2027-06-12&preset=a%26b");
+// Both go through the bridge, as plugin routes: not as /api/v1 addresses, which
+// answer 401 to the admin session.
+assert.equal(cardPath("42"), "/admin/checkin/42");
+assert.equal(cardPath("4/2"), "/admin/checkin/4%2F2");
+assert.deepEqual(printQuery, { format: "print" });
+assert.equal(exportPath, "/admin/exports/checkin.csv");
+assert.deepEqual(exportQuery("2027-06-12", "es"), { date: "2027-06-12", preset: "es" });
+assert.ok(!/\/api\/v1/.test(cardPath("1") + exportPath));
+
+// printParts keeps text and a few plain elements of <main> and drops the rest.
+const text = (t) => ({ nodeType: 3, textContent: t });
+const elem = (tagName, kids, cls) => ({ nodeType: 1, tagName, childNodes: kids, getAttribute: (n) => (n === "class" ? cls || null : null) });
+const main = elem("MAIN", [
+  elem("H1", [text("Registration card CA-1")]),
+  elem("SCRIPT", [text("alert(1)")]),
+  elem("DIV", [elem("P", [elem("STRONG", [text("Guest 1")]), text(" Marta")])], "guest"),
+  elem("IMG", []),
+]);
+const parts = printParts({ querySelector: (sel) => (sel === "main" ? main : null) });
+assert.deepEqual(parts, [
+  { tag: "H1", kids: [{ tag: "#text", kids: "Registration card CA-1", cls: "" }], cls: "" },
+  { tag: "DIV", kids: [{ tag: "P", kids: [{ tag: "STRONG", kids: [{ tag: "#text", kids: "Guest 1", cls: "" }], cls: "" }, { tag: "#text", kids: " Marta", cls: "" }], cls: "" }], cls: "guest" },
+]);
+assert.deepEqual(printParts({ querySelector: () => null }), []);
 
 assert.deepEqual(guestLines({ no: 1, name: "Marta Lindqvist", nationality: "Sweden", birth_date: "1988-03-04", fields: [{ label: "Document number", value: "•••••4821" }] }),
   ["Guest 1: Marta Lindqvist · Sweden · 1988-03-04", "Document number: •••••4821"]);

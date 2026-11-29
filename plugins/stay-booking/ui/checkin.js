@@ -1,22 +1,41 @@
 // Stay booking admin page, Check-in tab: the arrivals of a day, the
 // registration card, "Show full numbers" and the register export. It runs in a
 // sandboxed iframe and reaches the plugin only through the hatamoto bridge.
-// Text is set with textContent, never as markup. The frame cannot download or
-// print, so the print and export addresses are shown in a field to copy.
+// Text is set with textContent, never as markup. The frame is sandboxed with
+// allow-scripts only: it cannot download, open a window or reliably print, and
+// core's /api/v1 does not read the admin session. So the print view and the
+// export are fetched through the bridge and shown in the page: the card in a
+// print layout (print the page from the browser), the CSV in a box to copy.
 // Everything below is private to CheckinTab: ui/app.js has its own BASE, el, api, say and statusLabel.
 const CheckinTab = (() => {
-const BASE = "/api/v1/p/stay-booking";
 const STATUS_LABELS = { none: "None", partial: "Started", done: "Done" };
 
 // statusLabel is the text of a check-in status.
 function statusLabel(s) { return STATUS_LABELS[s] || STATUS_LABELS.none; }
 
-// printPath is the address of a card's print view.
-function printPath(id) { return `${BASE}/admin/checkin/${encodeURIComponent(id)}?format=print`; }
+// cardPath is the plugin route of a card; its print view adds printQuery.
+function cardPath(id) { return `/admin/checkin/${encodeURIComponent(id)}`; }
+const printQuery = { format: "print" };
 
-// exportPath is the address of the register export of a day and preset.
-function exportPath(date, preset) {
-  return `${BASE}/admin/exports/checkin.csv?date=${encodeURIComponent(date)}&preset=${encodeURIComponent(preset)}`;
+// exportPath is the plugin route of the register export; exportQuery its query.
+const exportPath = "/admin/exports/checkin.csv";
+function exportQuery(date, preset) { return { date, preset }; }
+
+// printParts picks what the print view shows out of the page the plugin sends:
+// the elements of its <main>, as plain elements without scripts, styles,
+// links or attributes other than a class, so nothing in it can run.
+function printParts(doc) {
+  const keep = new Set(["H1", "H2", "P", "DIV", "STRONG", "SPAN"]);
+  const walk = (node, make) => {
+    const out = [];
+    for (const n of node.childNodes) {
+      if (n.nodeType === 3) out.push(make("#text", n.textContent, ""));
+      else if (n.nodeType === 1 && keep.has(n.tagName)) out.push(make(n.tagName, walk(n, make), n.getAttribute("class") || ""));
+    }
+    return out;
+  };
+  const main = doc.querySelector("main");
+  return main ? walk(main, (tag, kids, cls) => ({ tag, kids, cls })) : [];
 }
 
 // guestLines turns a card guest into the lines shown for it.
@@ -70,12 +89,6 @@ if (typeof document !== "undefined" && document.querySelector("#ck-load")) {
   const run = async (fn) => {
     try { return await fn(); } catch (e) { say(e.message, true); return undefined; }
   };
-  const copyOnClick = (node) => node.addEventListener("click", () => {
-    node.select();
-    try {
-      say(document.execCommand("copy") ? "Copied. If it did not work, press Ctrl+C." : "Selected. Press Ctrl+C to copy.");
-    } catch { say("Selected. Press Ctrl+C to copy."); }
-  });
 
   const renderGuests = (lines) => {
     const box = q("#ck-guests");
@@ -102,7 +115,7 @@ if (typeof document !== "undefined" && document.querySelector("#ck-load")) {
     const qr = q("#ck-qr");
     qr.hidden = !m.qr;
     if (m.qr) qr.src = m.qr;
-    q("#ck-print").value = printPath(id);
+    closePrint();
   };
 
   const reveal = async () => {
@@ -111,6 +124,46 @@ if (typeof document !== "undefined" && document.querySelector("#ck-load")) {
     if (!data) return;
     renderGuests((data.guests || []).map(guestLines));
     q("#ck-reveal").hidden = true;
+  };
+
+  const toNode = (p) => p.tag === "#text" ? document.createTextNode(p.kids)
+    : el(p.tag.toLowerCase(), p.cls ? { className: p.cls } : {}, ...p.kids.map(toNode));
+
+  const closePrint = () => {
+    q("#ck-printview").hidden = true;
+    document.body.classList.remove("printing");
+  };
+
+  // showPrint fetches the print page through the bridge and shows its card in
+  // the page, then asks the browser to print (a sandboxed frame may refuse).
+  const showPrint = async () => {
+    if (!state.id) return;
+    const res = await run(async () => {
+      const r = await hatamoto.route("GET", cardPath(state.id), null, printQuery);
+      if (r.status >= 400) throw new Error(`HTTP ${r.status}`);
+      return r;
+    });
+    if (!res) return;
+    const parts = printParts(new DOMParser().parseFromString(res.body || "", "text/html"));
+    q("#ck-printbody").replaceChildren(...parts.map(toNode));
+    q("#ck-printview").hidden = false;
+    document.body.classList.add("printing");
+    try { window.print(); } catch { /* the frame may not print */ }
+  };
+
+  // showExport fetches the register CSV through the bridge into a box to copy.
+  const showExport = async () => {
+    const res = await run(async () => {
+      const r = await hatamoto.route("GET", exportPath, null, exportQuery(state.date, state.preset));
+      if (r.status >= 400) throw new Error(`HTTP ${r.status}`);
+      return r;
+    });
+    if (!res) return;
+    const box = q("#ck-csv");
+    box.value = res.body || "";
+    box.hidden = false;
+    box.select();
+    say("Register ready. Copy it (Ctrl+C) and paste it into a spreadsheet or a file named .csv.");
   };
 
   const rowFor = (a) => {
@@ -137,7 +190,7 @@ if (typeof document !== "undefined" && document.querySelector("#ck-load")) {
     q("#ck-settings").textContent = `Registration: ${s.preset || "off"}, link sent ${s.days_before} days before arrival, ID details kept ${s.retention_days} days. Change these on the Settings tab.`;
     const owner = data.role === "owner" && s.preset && s.preset !== "off";
     q("#ck-export").hidden = !owner;
-    if (owner) q("#ck-csv").value = exportPath(data.date, s.preset);
+    if (!owner) q("#ck-csv").hidden = true;
   };
 
   // open is called by ui/app.js when the Check-in tab or a booking's card button is used.
@@ -145,14 +198,15 @@ if (typeof document !== "undefined" && document.querySelector("#ck-load")) {
     if (!state.date) loadArrivals();
     if (id) showCard(id);
   };
-  copyOnClick(q("#ck-print"));
-  copyOnClick(q("#ck-csv"));
+  q("#ck-print").addEventListener("click", showPrint);
+  q("#ck-printclose").addEventListener("click", closePrint);
+  q("#ck-getcsv").addEventListener("click", showExport);
   q("#ck-load").addEventListener("click", loadArrivals);
   q("#ck-reveal").addEventListener("click", reveal);
   q("#ck-close").addEventListener("click", () => { q("#ck-card").hidden = true; state.id = ""; });
 }
 
-return { statusLabel, printPath, exportPath, guestLines, cardModel, open: (id) => open(id) };
+return { statusLabel, cardPath, printQuery, exportPath, exportQuery, printParts, guestLines, cardModel, open: (id) => open(id) };
 })();
 
 if (typeof module !== "undefined") module.exports = CheckinTab;
