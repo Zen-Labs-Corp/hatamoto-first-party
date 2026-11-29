@@ -1,6 +1,6 @@
 package main
 
-// Names the online check-in adds to the contract (CONTRACT.md section 20).
+// Names the online check-in adds to the contract (CONTRACT.md section 21).
 // The page paths, query keys and settings the flow already names stay in
 // names.go.
 const (

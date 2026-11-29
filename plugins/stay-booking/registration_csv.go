@@ -4,30 +4,15 @@ import (
 	"bytes"
 	"encoding/csv"
 	"net/http"
-	"strings"
 	"time"
 
 	"hatamoto.dev/sdk"
 )
 
-const (
-	// maxCSVBytes keeps the file well under the 1 MiB answer cap of a plugin
-	// call, leaving room for the JSON escaping of the body.
-	maxCSVBytes = 700 << 10
-	maxCSVRows  = 10000
-	csvBatch    = 200
-)
-
-// csvCell neutralises a cell a spreadsheet would run as a formula: one that
-// starts with = + - @ or a tab, carriage return or line feed gets a leading
-// quote. A phone number's leading + is therefore exported as '+34...; the
-// README says so.
-func csvCell(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r\n", rune(s[0])) {
-		return "'" + s
-	}
-	return s
-}
+// regChunk is how many guests one read of the register export takes. The
+// size and row limits (maxCSVBytes, maxCSVRows) and csvCell are shared with
+// the bookings CSV.
+const regChunk = 200
 
 // regRow is one guest of an arriving booking as the export reads it.
 type regRow struct {
@@ -46,7 +31,7 @@ type regRow struct {
 	Deleted     bool   `json:"deleted"`
 }
 
-// regBatch reads up to csvBatch guests of the bookings arriving on date, after
+// regBatch reads up to regChunk guests of the bookings arriving on date, after
 // guest row id `after`.
 func regBatch(date string, after int64) ([]regRow, error) {
 	var rows []regRow
@@ -58,7 +43,7 @@ FROM (SELECT g.* FROM stay_checkin_guests g JOIN stay_bookings b ON b.id = g.boo
   WHERE b.check_in = $1::date AND b.status IN ('confirmed', 'arrived', 'departed') AND g.id > $2::bigint
   ORDER BY g.id LIMIT $3::int) g
 JOIN stay_bookings b ON b.id = g.booking_id
-LEFT JOIN stay_room_types rt ON rt.id = b.room_type_id`, &rows, date, after, csvBatch)
+LEFT JOIN stay_room_types rt ON rt.id = b.room_type_id`, &rows, date, after, regChunk)
 	return rows, err
 }
 
@@ -123,7 +108,7 @@ func serveCheckinCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 		for _, row := range rows {
 			if total++; total > maxCSVRows {
-				return csvTooLarge()
+				return registerTooLarge()
 			}
 			bookings[row.BookingID] = true
 			cells := row.cells(pr)
@@ -136,11 +121,11 @@ func serveCheckinCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 			}
 			w.Flush()
 			if buf.Len() > maxCSVBytes {
-				return csvTooLarge()
+				return registerTooLarge()
 			}
 			after = row.ID
 		}
-		if len(rows) < csvBatch {
+		if len(rows) < regChunk {
 			break
 		}
 	}
@@ -156,6 +141,6 @@ func serveCheckinCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}}
 }
 
-func csvTooLarge() sdk.HTTPResponse {
+func registerTooLarge() sdk.HTTPResponse {
 	return failReply(http.StatusRequestEntityTooLarge, "too many guests for one file: choose another date")
 }

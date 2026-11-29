@@ -29,13 +29,6 @@ func deskUser(u *sdk.HTTPUser) *sdk.HTTPUser {
 	return u
 }
 
-func queryValue(r sdk.HTTPRequest, key string) string {
-	if v := r.Query[key]; len(v) > 0 {
-		return v[0]
-	}
-	return ""
-}
-
 // serveCheckinList is GET /admin/checkin?date=: the arrivals of a day with
 // their check-in status, and the check-in settings (read only: a plugin cannot
 // write its own settings).

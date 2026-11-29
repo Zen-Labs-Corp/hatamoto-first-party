@@ -11,9 +11,9 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-// exportHost serves the guest rows makeRows returns (built once the fake host
+// registerHost serves the guest rows makeRows returns (built once the fake host
 // is installed, so they can be sealed) in keyset batches.
-func exportHost(t *testing.T, settingsJSON string, makeRows func() []regRow) *checkinHost {
+func registerHost(t *testing.T, settingsJSON string, makeRows func() []regRow) *checkinHost {
 	t.Helper()
 	h := newCheckinHost(t)
 	h.settings = settingsJSON
@@ -26,7 +26,7 @@ func exportHost(t *testing.T, settingsJSON string, makeRows func() []regRow) *ch
 		after := c.args[1].(int64)
 		var batch []regRow
 		for _, r := range rows {
-			if r.ID > after && len(batch) < csvBatch {
+			if r.ID > after && len(batch) < regChunk {
 				batch = append(batch, r)
 			}
 		}
@@ -66,7 +66,7 @@ func parseCSV(t *testing.T, body string) [][]string {
 }
 
 func TestCheckinExportOwnerGetsOpenedValues(t *testing.T) {
-	h := exportHost(t, `{"checkin_preset":"es"}`, func() []regRow { return []regRow{esRow(1)} })
+	h := registerHost(t, `{"checkin_preset":"es"}`, func() []regRow { return []regRow{esRow(1)} })
 	res, err := serve(csvReq("owner", map[string][]string{"preset": {"es"}, "date": {"2027-06-12"}}))
 	if err != nil || res.Status != 200 {
 		t.Fatalf("%d %v %s", res.Status, err, res.Body)
@@ -101,7 +101,7 @@ func TestCheckinExportOwnerGetsOpenedValues(t *testing.T) {
 // An export leaves one log line with the preset, the date and the booking
 // count, and nothing a guest typed.
 func TestCheckinExportLogsOneLineWithoutValues(t *testing.T) {
-	h := exportHost(t, `{"checkin_preset":"es"}`, func() []regRow {
+	h := registerHost(t, `{"checkin_preset":"es"}`, func() []regRow {
 		return []regRow{esRow(1), esRow(2), esRow(3, func(r *regRow) { r.BookingID = 43 })}
 	})
 	res, err := serve(csvReq("owner", map[string][]string{"preset": {"es"}, "date": {"2027-06-12"}}))
@@ -125,7 +125,7 @@ func TestCheckinExportLogsOneLineWithoutValues(t *testing.T) {
 }
 
 func TestCheckinExportOwnerOnly(t *testing.T) {
-	h := exportHost(t, `{"checkin_preset":"es"}`, func() []regRow { return []regRow{esRow(1)} })
+	h := registerHost(t, `{"checkin_preset":"es"}`, func() []regRow { return []regRow{esRow(1)} })
 	for _, role := range []string{"editor", "viewer", ""} {
 		res, _ := serve(csvReq(role, nil))
 		if res.Status != http.StatusForbidden || strings.Contains(res.Body, secretDoc) {
@@ -138,7 +138,7 @@ func TestCheckinExportOwnerOnly(t *testing.T) {
 }
 
 func TestCheckinExportUnavailableCells(t *testing.T) {
-	exportHost(t, `{"checkin_preset":"es"}`, func() []regRow {
+	registerHost(t, `{"checkin_preset":"es"}`, func() []regRow {
 		return []regRow{
 			esRow(1, func(r *regRow) { r.Deleted, r.Sealed, r.FirstName, r.Surname = true, "", "", "" }),
 			esRow(2, func(r *regRow) { r.Sealed = "fake-seal:wrong" }),
@@ -175,7 +175,7 @@ func TestCheckinExportUnavailableCells(t *testing.T) {
 }
 
 func TestCheckinExportFormulaCells(t *testing.T) {
-	exportHost(t, `{"checkin_preset":"basic"}`, func() []regRow {
+	registerHost(t, `{"checkin_preset":"basic"}`, func() []regRow {
 		return []regRow{{ID: 1, BookingID: 42, No: 1, Code: "=1+1", Room: "@SUM(A1)", CheckIn: "2027-06-12", CheckOut: "2027-06-15",
 			FirstName: "-2+3", Surname: "\tx", Nationality: "Sweden", BirthDate: "1988-03-04"}}
 	})
@@ -187,7 +187,7 @@ func TestCheckinExportFormulaCells(t *testing.T) {
 }
 
 func TestCheckinExportPresetFallbackAndDate(t *testing.T) {
-	h := exportHost(t, `{"checkin_preset":"it"}`, func() []regRow { return nil })
+	h := registerHost(t, `{"checkin_preset":"it"}`, func() []regRow { return nil })
 	res, _ := serve(csvReq("owner", map[string][]string{"preset": {"fr"}, "date": {"junk"}}))
 	if res.Status != 200 || !strings.Contains(res.Headers["Content-Disposition"], "registration-it-2027-06-10.csv") {
 		t.Errorf("%d %v", res.Status, res.Headers)
@@ -203,16 +203,16 @@ func TestCheckinExportPresetFallbackAndDate(t *testing.T) {
 
 func TestCheckinExportKeysetBatches(t *testing.T) {
 	var rows []regRow
-	for i := 1; i <= csvBatch+5; i++ {
+	for i := 1; i <= regChunk+5; i++ {
 		rows = append(rows, regRow{ID: int64(i), BookingID: int64(i), No: 1, Code: "C" + strconv.Itoa(i), CheckIn: "2027-06-12", CheckOut: "2027-06-15"})
 	}
-	h := exportHost(t, `{"checkin_preset":"basic"}`, func() []regRow { return rows })
+	h := registerHost(t, `{"checkin_preset":"basic"}`, func() []regRow { return rows })
 	res, _ := serve(csvReq("owner", map[string][]string{"preset": {"basic"}}))
 	if recs := parseCSV(t, res.Body); len(recs) != len(rows)+1 {
 		t.Errorf("%d records, want %d", len(recs), len(rows)+1)
 	}
 	qs := h.callsOf(sdk.FnDBQuery)
-	if len(qs) != 2 || qs[1].args[1] != int64(csvBatch) {
+	if len(qs) != 2 || qs[1].args[1] != int64(regChunk) {
 		t.Errorf("batches %d, second after %v", len(qs), qs[len(qs)-1].args)
 	}
 	for _, q := range qs {
@@ -226,7 +226,7 @@ func TestCheckinExportTooLarge(t *testing.T) {
 	for i := 1; i <= 9000; i++ {
 		rows = append(rows, regRow{ID: int64(i), BookingID: int64(i), No: 1, Code: big, Room: big, CheckIn: "2027-06-12", CheckOut: "2027-06-15", FirstName: big, Surname: big})
 	}
-	exportHost(t, `{"checkin_preset":"basic"}`, func() []regRow { return rows })
+	registerHost(t, `{"checkin_preset":"basic"}`, func() []regRow { return rows })
 	res, _ := serve(csvReq("owner", map[string][]string{"preset": {"basic"}}))
 	if res.Status != http.StatusRequestEntityTooLarge {
 		t.Errorf("status %d, %d bytes", res.Status, len(res.Body))
@@ -235,7 +235,7 @@ func TestCheckinExportTooLarge(t *testing.T) {
 	for i := 1; i <= maxCSVRows+1; i++ {
 		rows = append(rows, regRow{ID: int64(i), BookingID: int64(i), No: 1})
 	}
-	exportHost(t, `{"checkin_preset":"basic"}`, func() []regRow { return rows })
+	registerHost(t, `{"checkin_preset":"basic"}`, func() []regRow { return rows })
 	if res, _ := serve(csvReq("owner", map[string][]string{"preset": {"basic"}})); res.Status != http.StatusRequestEntityTooLarge {
 		t.Errorf("rows: status %d", res.Status)
 	}

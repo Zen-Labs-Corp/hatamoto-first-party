@@ -21,10 +21,11 @@ const (
 )
 
 // csvCell neutralises a text cell a spreadsheet would run as a formula: one
-// that starts with = + - @ or a tab or carriage return gets a leading quote.
-// Money and counts are written as they are.
+// that starts with = + - @ or a tab, carriage return or line feed gets a
+// leading quote (a phone number's leading + is exported as '+34...). Money and
+// counts are written as they are.
 func csvCell(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+	if s != "" && strings.ContainsRune("=+-@\t\r\n", rune(s[0])) {
 		return "'" + s
 	}
 	return s
