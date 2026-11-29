@@ -70,7 +70,7 @@ func inviteBooking(id int64, status, checkIn string) *shopBooking {
 
 func TestCheckinPrearrivalQueuesOnce(t *testing.T) {
 	h := newCheckinHost(t)
-	h.settings = `{"checkin_days_before":3}`
+	h.settings = `{"checkin_preset":"basic","checkin_days_before":3}`
 	atDay(t, 2027, 6, 10)
 	sh := newShop(h, inviteBooking(1, "confirmed", "2027-06-12"), inviteBooking(2, "confirmed", "2027-06-13"),
 		inviteBooking(3, "cancelled", "2027-06-12"), inviteBooking(4, "confirmed", "2027-06-20"), inviteBooking(5, "held", "2027-06-12"))
@@ -89,12 +89,19 @@ func TestCheckinPrearrivalQueuesOnce(t *testing.T) {
 
 func TestCheckinPrearrivalOffMakesNoDBCall(t *testing.T) {
 	h := newCheckinHost(t)
-	h.settings = `{"checkin_days_before":0}`
+	h.settings = `{"checkin_preset":"basic","checkin_days_before":0}`
 	if err := queuePrearrival(); err != nil {
 		t.Fatal(err)
 	}
 	if len(h.callsOf(sdk.FnDBQuery))+len(h.callsOf(sdk.FnDBExec)) != 0 {
 		t.Error("a db call with the email off")
+	}
+	h.settings = `{"checkin_preset":"off","checkin_days_before":3}`
+	if err := queuePrearrival(); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.callsOf(sdk.FnDBQuery))+len(h.callsOf(sdk.FnDBExec)) != 0 {
+		t.Error("a db call with the registration form off")
 	}
 	h.settings = `bad json`
 	if err := queuePrearrival(); err != nil || len(h.calls) != 0 {
@@ -104,7 +111,7 @@ func TestCheckinPrearrivalOffMakesNoDBCall(t *testing.T) {
 
 func TestCheckinPrearrivalStatementShape(t *testing.T) {
 	h := newCheckinHost(t)
-	h.settings = `{"checkin_days_before":5}`
+	h.settings = `{"checkin_preset":"basic","checkin_days_before":5}`
 	atDay(t, 2027, 6, 10)
 	newShop(h)
 	if err := queuePrearrival(); err != nil {
@@ -188,6 +195,7 @@ func TestCheckinPrearrivalComposeRefusals(t *testing.T) {
 
 func TestCheckinPrearrivalCronOrder(t *testing.T) {
 	h := newCheckinHost(t)
+	h.settings = `{"checkin_preset":"basic"}`
 	atDay(t, 2027, 6, 10)
 	sh := newShop(h, inviteBooking(7, "confirmed", "2027-06-12"))
 	var order []string

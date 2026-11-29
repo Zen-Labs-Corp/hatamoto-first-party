@@ -8,12 +8,12 @@ import (
 // queuePrearrival queues one check-in email for every confirmed booking that
 // arrives within checkin_days_before days and has not been mailed or checked
 // in. The claim (prearrival_sent_at) and the queue row are one statement, so
-// two overlapping runs never queue a booking twice. checkin_days_before 0
-// turns the email off. The email goes out for every preset, "off" included:
-// the guest still gives the arrival time and signs the card.
+// two overlapping runs never queue a booking twice. The email is an opt-in:
+// it goes out only when a registration form is chosen (preset other than
+// "off") and checkin_days_before is above 0.
 func queuePrearrival() error {
 	s, ok := loadCheckinSettings()
-	if !ok || s.DaysBefore == 0 {
+	if !ok || s.Preset == "off" || s.DaysBefore == 0 {
 		return nil
 	}
 	today := hotelToday(s.Flow.Loc)
