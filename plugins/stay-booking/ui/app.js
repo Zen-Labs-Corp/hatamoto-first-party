@@ -3,6 +3,7 @@
 // hatamoto bridge. Text is set with textContent, never as markup.
 (async () => {
   try {
+    await hatamoto.ready;
     const res = await hatamoto.route("GET", "/admin/status");
     if (res.status >= 400) return;
     const data = JSON.parse(res.body || "{}");
