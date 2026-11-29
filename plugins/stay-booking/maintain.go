@@ -43,6 +43,11 @@ func maintain(budget time.Duration) {
 			logStep("prune", err)
 		}
 	}
+	if !over() {
+		if err := checkinRetention(over); err != nil {
+			logStep("checkin", err)
+		}
+	}
 }
 
 // logStep writes one warn line for a failed step: the step name and the host
