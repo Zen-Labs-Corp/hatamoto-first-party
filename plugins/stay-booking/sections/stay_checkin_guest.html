@@ -1,0 +1,20 @@
+{{define "section-stay_checkin_guest"}}{{$c := .Content}}{{if $c.token}}<section class="sb sb-checkin" style="max-width:720px;margin:0 auto">
+<h2>Guest {{$c.n}} of {{$c.of}}{{with $c.preset_label}} <small>{{.}}</small>{{end}}</h2>
+{{with $c.message}}<p class="sb-problem" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/p/stay-booking/checkin/step">
+<input type="hidden" name="t" value="{{$c.token}}">
+<input type="hidden" name="step" value="guest">
+<input type="hidden" name="guest" value="{{$c.n}}">
+{{range $c.fields}}{{if eq .type "select"}}<label>{{.label}}{{with .masked}} ({{.}}){{end}}
+{{if .required}}<select name="{{.key}}" required><option value="">Choose</option>{{range .options}}<option value="{{.value}}">{{.label}}</option>{{end}}</select>{{else}}<select name="{{.key}}"><option value="">Choose</option>{{range .options}}<option value="{{.value}}">{{.label}}</option>{{end}}</select>{{end}}</label>
+{{else if eq .type "date"}}<label>{{.label}}
+{{if .required}}<input type="date" name="{{.key}}" value="{{.value}}" required>{{else}}<input type="date" name="{{.key}}" value="{{.value}}">{{end}}</label>
+{{else if .masked}}<label>{{.label}} ({{.masked}})
+{{if .required}}<input type="text" name="{{.key}}" maxlength="{{.max}}" autocomplete="off" required>{{else}}<input type="text" name="{{.key}}" maxlength="{{.max}}" autocomplete="off">{{end}}</label>
+{{else}}<label>{{.label}}
+{{if .required}}<input type="text" name="{{.key}}" value="{{.value}}" maxlength="{{.max}}" autocomplete="off" required>{{else}}<input type="text" name="{{.key}}" value="{{.value}}" maxlength="{{.max}}" autocomplete="off">{{end}}</label>
+{{end}}{{end}}<p>{{$c.privacy}}</p>
+<button type="submit">{{$c.next_label}}</button>
+</form>
+{{if eq $c.back "arrival"}}<p><a href="/check-in?t={{$c.token}}&amp;step=arrival">Back</a></p>{{else}}<p><a href="/check-in?t={{$c.token}}&amp;step=guest&amp;guest={{$c.back}}">Back</a></p>{{end}}
+</section>{{end}}{{end}}

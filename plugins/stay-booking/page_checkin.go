@@ -47,7 +47,18 @@ func pageCheckin(p sdk.PageContext) sdk.PageContext {
 	if v.C.Status == ckDone {
 		return checkinDonePage(p, v, s)
 	}
-	return placeBlock(p, "stay_checkin_arrival", arrivalContent(v, s, p.Query[qStep]))
+	step := p.Query[qStep]
+	switch {
+	case strings.HasPrefix(step, "guest"):
+		if _, ok := guestPreset(s); ok {
+			if n := guestPageNo(v, p.Query[qGuest]); n > 0 {
+				return placeBlock(p, "stay_checkin_guest", guestContent(v, s, n, step))
+			}
+		}
+	case strings.HasPrefix(step, "card"):
+		return placeBlock(p, "stay_checkin_card", cardContent(v, s, step))
+	}
+	return placeBlock(p, "stay_checkin_arrival", arrivalContent(v, s, step))
 }
 
 // checkinInvalid is the page for a link that does not open check-in: wrong,
@@ -70,7 +81,11 @@ func checkinInvalid(p sdk.PageContext, s checkinSettings) sdk.PageContext {
 
 // stepMessages are the fixed texts the step key can ask for.
 var stepMessages = map[string]string{
-	"arrival_bad": "Please give the arrival time as hours and minutes, for example 18:00.",
+	"arrival_bad":   "Please give the arrival time as hours and minutes, for example 18:00.",
+	"guest_missing": "Please fill in every field marked required.",
+	"guest_retype":  "To change the document details, type them all again. Leave them empty to keep what we saved.",
+	"guest_later":   "We could not store the document details online. Please bring the document to the desk.",
+	"card_missing":  "Please type your full name and tick the box to sign.",
 }
 
 // arrivalContent is the first screen: arrival time, car plate, requests.

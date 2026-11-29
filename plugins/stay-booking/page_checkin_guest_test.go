@@ -1,0 +1,142 @@
+package main
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+)
+
+const savedGuestDoc = `{"b":{"id":42,"code":"CA-4K7Q","status":"confirmed","guest_name":"Marta Lindqvist","check_in":"2027-06-12",
+"check_out":"2027-06-15","adults":2,"currency":"EUR","balance_cents":600,"city_tax_cents":600},"room":"Courtyard Double","unit":"104",
+"c":{"status":"partial"},"g":[{"no":1,"first_name":"Marta","surname":"Lindqvist","nationality":"Sweden","birth_date":"1988-03-04",
+"masked":{"document_no":"•••••4821"},"has_sealed":true,"complete":true,"deleted":false}]}`
+
+func guestPageHost(t *testing.T, settingsJSON string) *checkinHost {
+	t.Helper()
+	h := newCheckinHost(t)
+	h.db = bookingDB(savedGuestDoc)
+	h.settings = settingsJSON
+	atDay(t, 2027, 6, 10)
+	return h
+}
+
+func inputNames(html string) []string {
+	var out []string
+	for _, m := range regexp.MustCompile(`<(?:input|select)\b[^>]*?\sname="([^"]*)"`).FindAllStringSubmatch(html, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
+func TestCheckinFlowGuestPageES(t *testing.T) {
+	h := guestPageHost(t, `{"checkin_preset":"es","retention_id_days":30}`)
+	b := checkinGet(t, h, pathCheckIn, map[string]string{qStep: "guest", qGuest: "1"})
+	if b.Type != "stay_checkin_guest" {
+		t.Fatalf("block %+v", b)
+	}
+	html := renderSection(t, b.Type, b.Content)
+	names := inputNames(html)
+	// 3 hidden (t, step, guest) + 14 preset fields.
+	if len(names) != 17 {
+		t.Errorf("%d inputs: %v", len(names), names)
+	}
+	for _, want := range []string{"Guest 1 of 2", "Spain preset", "Spanish law asks hotels", "delete them 30 days after you leave", "Next: guest 2", "(•••••4821)", `value="Marta"`, `value="1988-03-04"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	// A sealed field never carries a value, the hint is text only.
+	for _, key := range []string{"document_no", "support_no", "address_street", "phone", "email"} {
+		if m := regexp.MustCompile(`name="` + key + `"[^>]*value="`).FindString(html); m != "" {
+			t.Errorf("%s has a value attribute", key)
+		}
+	}
+	if strings.Contains(html, "4821") && strings.Count(html, "4821") != 1 {
+		t.Errorf("document tail shown %d times", strings.Count(html, "4821"))
+	}
+	if len(h.callsOf("data.open"))+len(h.callsOf("data.seal")) != 0 {
+		t.Error("the page called the sealing host")
+	}
+}
+
+func TestCheckinFlowGuestPageLastAdultAndBasic(t *testing.T) {
+	h := guestPageHost(t, `{"checkin_preset":"basic","retention_id_days":7}`)
+	b := checkinGet(t, h, pathCheckIn, map[string]string{qStep: "guest", qGuest: "2"})
+	html := renderSection(t, b.Type, b.Content)
+	if n := len(inputNames(html)); n != 7 { // 3 hidden + 4 basic
+		t.Errorf("%d inputs", n)
+	}
+	for _, want := range []string{"Guest 2 of 2", "Next: review", "delete these details 7 days after you leave"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if strings.Contains(html, "preset") {
+		t.Error("basic shows a preset label")
+	}
+}
+
+func TestCheckinFlowGuestPageMessages(t *testing.T) {
+	h := guestPageHost(t, `{"checkin_preset":"es"}`)
+	for step, want := range map[string]string{
+		"guest_missing": "marked required", "guest_retype": "type them all again", "guest_later": "bring the document to the desk",
+	} {
+		b := checkinGet(t, h, pathCheckIn, map[string]string{qStep: step, qGuest: "1"})
+		if m, _ := b.Content["message"].(string); !strings.Contains(m, want) {
+			t.Errorf("%s message %q", step, m)
+		}
+	}
+}
+
+func TestCheckinFlowGuestPageOutOfRange(t *testing.T) {
+	h := guestPageHost(t, `{"checkin_preset":"es"}`)
+	for _, g := range []string{"0", "3", "-1", "x", ""} {
+		if b := checkinGet(t, h, pathCheckIn, map[string]string{qStep: "guest", qGuest: g}); b.Type != "stay_checkin_arrival" {
+			t.Errorf("guest %q: block %s", g, b.Type)
+		}
+	}
+}
+
+func TestCheckinFlowGuestPresetOffShowsNoGuestPage(t *testing.T) {
+	h := guestPageHost(t, `{"checkin_preset":"off"}`)
+	if b := checkinGet(t, h, pathCheckIn, map[string]string{qStep: "guest", qGuest: "1"}); b.Type != "stay_checkin_arrival" {
+		t.Errorf("block %s", b.Type)
+	}
+}
+
+func TestCheckinFlowGermanyShowsRequiredOnlyForForeigners(t *testing.T) {
+	h := guestPageHost(t, `{"checkin_preset":"de","de_foreign_only":true}`)
+	b := checkinGet(t, h, pathCheckIn, map[string]string{qStep: "guest", qGuest: "2"})
+	html := renderSection(t, b.Type, b.Content)
+	if m := regexp.MustCompile(`name="address_street"[^>]*required`).FindString(html); m != "" {
+		t.Error("a German national could not submit: the extra DE fields are required in the browser")
+	}
+	// Guest 1 is Swedish in the fixture and still skips nothing.
+	if !strings.Contains(html, `name="document_type"`) {
+		t.Error("DE fields missing")
+	}
+}
+
+func TestCheckinFlowCardPage(t *testing.T) {
+	h := guestPageHost(t, `{"checkin_preset":"es","city_tax_collect":"hotel","currency":"EUR"}`)
+	b := checkinGet(t, h, pathCheckIn, map[string]string{qStep: "card"})
+	if b.Type != "stay_checkin_card" {
+		t.Fatalf("block %s", b.Type)
+	}
+	html := renderSection(t, b.Type, b.Content)
+	for _, want := range []string{"Registration card", "Marta Lindqvist", "Courtyard Double", "Balance due", "City tax at the hotel", `action="/p/stay-booking/checkin/sign"`, `name="signed_name"`, `name="agree"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("card lacks %q", want)
+		}
+	}
+	if regexp.MustCompile(`(?i)document|4821|passport`).MatchString(html) {
+		t.Error("the card shows document data")
+	}
+	// Online city tax is not the hotel's to collect: no line for it.
+	h.settings = `{"checkin_preset":"es","city_tax_collect":"online"}`
+	b = checkinGet(t, h, pathCheckIn, map[string]string{qStep: "card_missing"})
+	html = renderSection(t, b.Type, b.Content)
+	if strings.Contains(html, "City tax") || !strings.Contains(html, "type your full name") {
+		t.Errorf("online tax or message wrong: %s", html)
+	}
+}
