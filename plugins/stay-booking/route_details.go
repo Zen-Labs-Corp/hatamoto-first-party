@@ -126,7 +126,7 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if choice == "hotel" {
 		return payAtHotel(p)
 	}
-	return startPayment(p)
+	return startPayment(p, nil)
 }
 
 // payAtHotel confirms the booking with nothing paid: the pay plan becomes pay
@@ -166,8 +166,11 @@ func payAtHotel(p posted) sdk.HTTPResponse {
 // for the booking's stored pay-now amount and sends the guest to the pay step.
 // A session that is already open is reused, so a repeated post makes no second
 // one. A Stripe failure leaves the booking held and the pay step offers a
-// restart.
-func startPayment(p posted) sdk.HTTPResponse {
+// restart. replacing is the open session a restart supersedes: it is closed
+// only after the new one is recorded, so a failed restart keeps the old link
+// and the expiry event of the old session never finds the booking without an
+// open one.
+func startPayment(p posted, replacing *paymentView) sdk.HTTPResponse {
 	b := p.B
 	ok, err := ensureHold(b, holdGraceMinutes)
 	if err != nil {
@@ -180,7 +183,7 @@ func startPayment(p posted) sdk.HTTPResponse {
 	if err != nil {
 		return formError(http.StatusServiceUnavailable)
 	}
-	if open != nil {
+	if open != nil && replacing == nil {
 		return see303(pathDetails, p.backStep(stepPay))
 	}
 	if p.Origin == "" {
@@ -204,6 +207,11 @@ func startPayment(p posted) sdk.HTTPResponse {
 	if err := recordPayment(b.ID, id, page, b.PayNowCents, b.Currency); err != nil {
 		_ = stripeExpireSession(p.S, id) // a session the books do not know must not take money
 		return formError(http.StatusServiceUnavailable)
+	}
+	if replacing != nil {
+		if markPaymentExpired(replacing.ID) == nil {
+			_ = stripeExpireSession(p.S, replacing.SessionID) // best effort: it is closed in the books
+		}
 	}
 	return see303(pathDetails, p.backStep(stepPay))
 }
@@ -240,9 +248,10 @@ func ensureHold(b *bookingView, minutes int) (ok bool, err error) {
 }
 
 // servePay is POST /book/pay: it starts Checkout again for a held booking
-// whose session failed to open, ran out or was left. The old session is closed
-// first, so one booking never has two open sessions, and a session that was
-// paid is never replaced: the guest goes to the confirmation instead.
+// whose session failed to open, ran out or was left. A session that was paid is
+// never replaced: the guest goes to the confirmation instead. The old session
+// is closed once the new one exists (startPayment), so one booking never ends
+// with two open sessions.
 func servePay(r sdk.HTTPRequest) sdk.HTTPResponse {
 	p, res := readPost(r)
 	if res != nil {
@@ -260,14 +269,6 @@ func servePay(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if sess.PaymentStatus == "paid" {
 			return see303(pathConfirmed, p.back())
 		}
-		if sess.Status == "open" {
-			if err := stripeExpireSession(p.S, open.SessionID); err != nil {
-				return see303(pathDetails, p.backStep(stepPay))
-			}
-		}
-		if err := markPaymentExpired(open.ID); err != nil {
-			return formError(http.StatusServiceUnavailable)
-		}
 	}
-	return startPayment(p)
+	return startPayment(p, open)
 }

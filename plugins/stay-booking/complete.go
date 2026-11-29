@@ -1,28 +1,145 @@
 package main
 
-import "strings"
+import (
+	"errors"
+	"strings"
+	"time"
+)
+
+// Outcomes of completeStripe beyond confirmBooking's four. They are stored in
+// stay_webhook_events.outcome (40 characters at most).
+const (
+	outConfirmedLate = "confirmed_late" // the hold had run out; a unit was held again
+	outRefunded      = "refunded"       // no unit was free; the payment was paid back
+)
+
+const problemLatePayment = "late_payment"
+
+// refundBudget is the time the late refund may spend on Stripe.
+const refundBudget = 6 * time.Second
 
 // completeStripe records a paid Checkout session on its booking, once. amount
 // and cur are what Stripe took (cur in Stripe's lower case): the guarded
-// confirmation compares them with the stored pay-now amount and currency. The
-// outcome is confirmBooking's. Only the call that flipped the booking queues
-// the mails.
+// confirmation compares them with the stored pay-now amount and currency. Only
+// the call that flipped the booking queues the mails. An amount or currency
+// that differs puts the booking in attention for the owner, without a guest
+// mail and without a refund. A hold that ran out first is taken again
+// (lateAfterExpiry).
 func completeStripe(b *bookingView, sessionID, paymentIntent string, amount int64, cur string) (string, error) {
-	out, err := confirmBooking(b.ID, amount, strings.ToUpper(cur))
+	cur = strings.ToUpper(cur)
+	out, err := confirmBooking(b.ID, amount, cur)
 	if err != nil {
 		return "", err
 	}
 	switch out {
-	case outConfirmed, outDuplicate:
-		if err := markPaymentPaid(b.ID, sessionID, paymentIntent); err != nil {
-			return "", err
-		}
-	}
-	if out == outConfirmed {
-		if err := enqueueMail(mailConfirm, b.ID, ""); err != nil {
-			return "", err
-		}
-		_ = enqueueMail(mailOwnerNew, b.ID, "")
+	case outConfirmed:
+		return out, finishConfirmed(b, sessionID, paymentIntent)
+	case outDuplicate:
+		return out, markPaymentPaid(b.ID, sessionID, paymentIntent)
+	case outMismatch:
+		_ = enqueueMail(mailOwnerAlert, b.ID, "")
+		return out, nil
+	case outLapsed:
+		return lateAfterExpiry(b, sessionID, paymentIntent, amount, cur)
 	}
 	return out, nil
+}
+
+// finishConfirmed is what follows the call that confirmed: the session is paid
+// in the books and the guest and the owner are told, once.
+func finishConfirmed(b *bookingView, sessionID, paymentIntent string) error {
+	if err := markPaymentPaid(b.ID, sessionID, paymentIntent); err != nil {
+		return err
+	}
+	if err := enqueueMail(mailConfirm, b.ID, ""); err != nil {
+		return err
+	}
+	_ = enqueueMail(mailOwnerNew, b.ID, "")
+	return nil
+}
+
+// lateAfterExpiry handles a payment for a booking that is not confirmed and
+// has no live hold: the hold ran out, the expiry job ended the booking, or the
+// scaffold's cleanup deleted the hold row. The room type is held again, any
+// free unit, with the inventory's own hold; the booking is then confirmed. With
+// no unit free the booking goes to attention and the payment is refunded in
+// full. A booking in any other status (cancelled, failed) is refunded without
+// a change of status; one already in attention for a late payment gets its
+// refund tried again. Nothing here can book a room twice: the new hold is the
+// inventory's, and the booking leaves held/expired through one guarded update.
+func lateAfterExpiry(b *bookingView, sessionID, paymentIntent string, amount int64, cur string) (string, error) {
+	switch {
+	case b.Status == "held" || b.Status == "expired":
+		h, err := holdRoom(stayQuery{CheckIn: b.CheckIn, CheckOut: b.CheckOut, Adults: b.Adults, Children: b.Children},
+			b.RoomTypeID, b.RatePlanID)
+		if err != nil {
+			return "", err
+		}
+		if h.Status == "held" {
+			return retakeAndConfirm(b, h, sessionID, paymentIntent, amount, cur)
+		}
+		flagged, err := flagAttention(b.ID, problemLatePayment)
+		if err != nil {
+			return "", err
+		}
+		if !flagged { // it changed under us: the next delivery looks again
+			return outLapsed, nil
+		}
+		_ = enqueueMail(mailOwnerAlert, b.ID, "")
+	case b.Status == "attention" && b.Problem == problemLatePayment:
+	case b.Status == "cancelled" || b.Status == "failed":
+		_ = enqueueMail(mailOwnerAlert, b.ID, "")
+	default:
+		return outLapsed, nil // confirmed, in attention for another reason, arrived: not ours to refund
+	}
+	return refundLate(b, sessionID, paymentIntent, amount)
+}
+
+// retakeAndConfirm confirms a booking on a hold taken after the payment. A
+// hold that cannot be used is released again.
+func retakeAndConfirm(b *bookingView, h holdOut, sessionID, paymentIntent string, amount int64, cur string) (string, error) {
+	revived, err := reviveBooking(b.ID, h.HoldID, h.UnitID)
+	if err != nil || !revived {
+		_ = releaseRoomHold(h.HoldID)
+		if err != nil {
+			return "", err
+		}
+		return outLapsed, nil
+	}
+	out, err := confirmBooking(b.ID, amount, cur)
+	if err != nil {
+		return "", err // held again with a live hold: the next delivery confirms it
+	}
+	switch out {
+	case outConfirmed:
+		return outConfirmedLate, finishConfirmed(b, sessionID, paymentIntent)
+	case outDuplicate:
+		_ = releaseRoomHold(h.HoldID)
+		return out, markPaymentPaid(b.ID, sessionID, paymentIntent)
+	case outMismatch:
+		_ = enqueueMail(mailOwnerAlert, b.ID, "")
+	}
+	return out, nil
+}
+
+// refundLate pays a payment back in full. The idempotency key is the same on
+// every try, so a retry reuses the refund. A refund that did not go through is
+// an error: the webhook answers 503 and Stripe sends the event again. The
+// owner was told before the refund was tried.
+func refundLate(b *bookingView, sessionID, paymentIntent string, amount int64) (string, error) {
+	s, ok := readFlowSettings()
+	if !ok {
+		return "", errors.New("settings unavailable")
+	}
+	refundID, err := stripeRefund(s, paymentIntent, amount, idemKey(b.PayCode, "refund-late"), newDeadline(refundBudget))
+	if err != nil {
+		return "", err
+	}
+	if err := markPaymentRefunded(b.ID, sessionID, refundID, amount); err != nil {
+		return "", err
+	}
+	if b.GuestEmail != "" {
+		_ = enqueueMail(mailLateRefund, b.ID, "")
+	}
+	return outRefunded, nil
 }

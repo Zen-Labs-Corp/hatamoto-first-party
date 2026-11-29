@@ -104,8 +104,8 @@ func TestConfirmedPriceEqualsStripeAmount(t *testing.T) {
 		if b.Type != "stay_notice" || b.Content["title"] != noticeText["attention"][0] {
 			t.Errorf("block = %+v", b)
 		}
-		if n := len(h.statements("INSERT INTO stay_mail_queue")); n != 0 {
-			t.Errorf("%d mails for a mismatch", n)
+		if k := h.mailKinds(); len(k) != 1 || k[0] != mailOwnerAlert {
+			t.Errorf("mails = %v: a mismatch tells the owner only", k)
 		}
 	})
 }

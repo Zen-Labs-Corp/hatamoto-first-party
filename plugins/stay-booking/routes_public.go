@@ -17,6 +17,9 @@ func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 	if r.Method == http.MethodPost && r.Pattern == routeDetails {
 		return serveDetails(r), true
 	}
+	if r.Method == http.MethodPost && r.Pattern == routeWebhook {
+		return serveStripeWebhook(r), true
+	}
 	if r.Method == http.MethodPost && r.Pattern == routePay {
 		return servePay(r), true
 	}

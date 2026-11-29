@@ -12,13 +12,14 @@ import (
 )
 
 type manifestFile struct {
-	Name         string   `json:"name"`
-	Version      string   `json:"version"`
-	SDK          string   `json:"sdk"`
-	Description  string   `json:"description"`
-	Permissions  []string `json:"permissions"`
-	AllowedHosts []string `json:"allowed_hosts"`
-	Routes       []struct {
+	Name           string   `json:"name"`
+	Version        string   `json:"version"`
+	SDK            string   `json:"sdk"`
+	Description    string   `json:"description"`
+	Permissions    []string `json:"permissions"`
+	AllowedHosts   []string `json:"allowed_hosts"`
+	RequestHeaders []string `json:"request_headers"`
+	Routes         []struct {
 		Method string   `json:"method"`
 		Path   string   `json:"path"`
 		Public bool     `json:"public"`
@@ -77,6 +78,9 @@ func TestManifest(t *testing.T) {
 	}
 	if !slices.Equal(m.AllowedHosts, []string{"api.stripe.com"}) {
 		t.Errorf("allowed_hosts = %v, want only api.stripe.com", m.AllowedHosts)
+	}
+	if !slices.Equal(m.RequestHeaders, []string{"stripe-signature"}) {
+		t.Errorf("request_headers = %v, want only stripe-signature", m.RequestHeaders)
 	}
 	if slices.Contains(m.Permissions, "site.scripts") {
 		t.Error("site.scripts must not be requested")

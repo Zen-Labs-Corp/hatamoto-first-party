@@ -11,12 +11,14 @@
     "log"
   ],
   "allowed_hosts": ["api.stripe.com"],
+  "request_headers": ["stripe-signature"],
   "ui": { "title": "Stay booking", "roles": ["owner", "editor"] },
   "routes": [
     { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/book/hold", "public": true },
     { "method": "POST", "path": "/book/details", "public": true },
-    { "method": "POST", "path": "/book/pay", "public": true }
+    { "method": "POST", "path": "/book/pay", "public": true },
+    { "method": "POST", "path": "/stripe/webhook", "public": true }
   ],
   "page_paths": ["/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"],
   "page_query": ["checkin", "checkout", "adults", "children", "room", "rate", "t", "step", "guest"],

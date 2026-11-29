@@ -28,8 +28,12 @@ type payHostT struct {
 	order      []string
 	extends    []bool // answers of successive hold extensions, then true
 	extendArgs [][]any
-	open       string // answer of the open payment lookup
-	outcome    string // answer of confirmBooking
+	open       string   // answer of the open payment lookup
+	openAfter  string   // what it answers once a payment row was recorded
+	outcome    string   // answer of confirmBooking
+	outcomes   []string // answers of the first confirmations, then outcome
+	seen       string   // answer of the webhook event lookup
+	dbErr      error    // returned by the webhook event lookup
 }
 
 // heldBookingCell is the Screen 4 booking with the columns the routes read.
@@ -43,7 +47,7 @@ func heldBookingCell(mods ...string) string {
 
 func newPayHost(t *testing.T, mods ...string) *payHostT {
 	h := &payHostT{flowHostT: flowHost(t), answers: map[string][2]string{stripeSess: {"200", sessionOK}},
-		open: `null`, outcome: `{"outcome":"confirmed"}`}
+		open: `null`, outcome: `{"outcome":"confirmed"}`, seen: `false`}
 	h.booking = heldBookingCell(mods...)
 	h.held = `{"held":true,"hold_id":8,"code":"ABCDEFGHJK","unit_id":12,"expires_at":"2027-05-10T10:30:00Z"}`
 	inner := h.answer
@@ -57,14 +61,29 @@ func newPayHost(t *testing.T, mods ...string) *payHostT {
 				ok, h.extends = h.extends[0], h.extends[1:]
 			}
 			return `{"extended":` + strconv.FormatBool(ok) + `}`, nil
+		case strings.Contains(c.sql, "INSERT INTO stay_payments"):
+			if h.openAfter != "" {
+				h.open = h.openAfter
+			}
+			return `null`, nil
 		case strings.Contains(c.sql, "UPDATE stay_payments SET status = 'expired'"):
 			h.open = `null`
+			if h.openAfter != "" {
+				h.open = h.openAfter
+			}
 			return `null`, nil
 		case strings.Contains(c.sql, "FROM stay_payments WHERE booking_id"):
 			return h.open, nil
 		case strings.Contains(c.sql, "WITH b AS (SELECT id, hold_id, status, pay_now_cents"):
 			h.order = append(h.order, "confirm")
+			if len(h.outcomes) > 0 {
+				o := h.outcomes[0]
+				h.outcomes = h.outcomes[1:]
+				return `{"outcome":"` + o + `"}`, nil
+			}
 			return h.outcome, nil
+		case strings.Contains(c.sql, "FROM stay_webhook_events"):
+			return h.seen, h.dbErr
 		case strings.Contains(c.sql, "UPDATE stay_bookings SET status = $2::text"):
 			return `{"done":true,"hold_id":7}`, nil
 		}
@@ -368,12 +387,15 @@ func TestPayRestartExpiresOldSession(t *testing.T) {
 		h.open = old
 		h.answers[stripeOldGet] = [2]string{"200", `{"id":"cs_test_old1","status":"open","payment_status":"unpaid"}`}
 		h.answers["POST https://api.stripe.com/v1/checkout/sessions/cs_test_old1/expire"] = [2]string{"200", `{}`}
+		h.openAfter = `{"id":6,"session_id":"cs_test_new1","checkout_url":"https://checkout.stripe.com/c/pay/cs_test_new1"}`
 		loc := post(t, detailsPost(nil, routePay))
 		if loc.Get("_path") != "/book/details" || loc.Get("step") != stepPay {
 			t.Fatalf("location = %v", loc)
 		}
-		if h.order[len(h.order)-1] != stripeSess {
-			t.Errorf("the new session was not created last: %v", h.order)
+		want := []string{"GET https://api.stripe.com/v1/checkout/sessions/cs_test_old1", "extend", stripeSess,
+			"POST https://api.stripe.com/v1/checkout/sessions/cs_test_old1/expire"}
+		if strings.Join(h.order, "|") != strings.Join(want, "|") {
+			t.Errorf("order = %v, want the old session closed after the new one exists", h.order)
 		}
 		exp := h.statements("UPDATE stay_payments SET status = 'expired'")
 		if len(exp) != 1 || exp[0].args[0] != int64(5) {
@@ -381,6 +403,16 @@ func TestPayRestartExpiresOldSession(t *testing.T) {
 		}
 		if n := len(h.statements("INSERT INTO stay_payments")); n != 1 {
 			t.Errorf("%d new sessions recorded", n)
+		}
+	})
+	t.Run("a failed restart keeps the old session", func(t *testing.T) {
+		h := newPayHost(t)
+		h.open = old
+		h.answers[stripeOldGet] = [2]string{"200", `{"id":"cs_test_old1","status":"open","payment_status":"unpaid"}`}
+		h.answers[stripeSess] = [2]string{"500", `{}`}
+		loc := post(t, detailsPost(nil, routePay))
+		if loc.Get("step") != stepPay || len(h.statements("INSERT INTO stay_payments"))+len(h.statements("UPDATE stay_payments")) != 0 || len(h.fetches) != 2 {
+			t.Errorf("location = %v, order = %v", loc, h.order)
 		}
 	})
 	t.Run("a paid session is never replaced", func(t *testing.T) {

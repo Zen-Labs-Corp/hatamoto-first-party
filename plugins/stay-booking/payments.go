@@ -47,3 +47,34 @@ func markPaymentPaid(bookingID int64, sessionID, paymentIntent string) error {
 	return dbExec(`UPDATE stay_payments SET status = 'paid', payment_intent = $3, updated_at = now()
 WHERE booking_id = $1 AND session_id = $2 AND status = 'open'`, bookingID, sessionID, pi)
 }
+
+// markSessionExpired closes one session in the books. A paid one is left.
+func markSessionExpired(bookingID int64, sessionID string) error {
+	return dbExec(`UPDATE stay_payments SET status = 'expired', updated_at = now()
+WHERE booking_id = $1 AND session_id = $2 AND status = 'open'`, bookingID, sessionID)
+}
+
+// markPaymentRefunded records a full refund of a session that took money for a
+// booking that was never confirmed.
+func markPaymentRefunded(bookingID int64, sessionID, refundID string, amount int64) error {
+	return dbExec(`UPDATE stay_payments SET status = 'refunded', refund_id = $3, refunded_cents = $4, updated_at = now()
+WHERE booking_id = $1 AND session_id = $2 AND status IN ('open', 'paid')`, bookingID, sessionID, refundID, amount)
+}
+
+// reviveBooking points a booking whose hold ran out (held, or already expired)
+// at a new hold and makes it held again, for a payment that arrived late. It
+// reports false when the booking is in any other status.
+func reviveBooking(id, holdID, unitID int64) (bool, error) {
+	n, err := dbExecN(`UPDATE stay_bookings SET status = 'held', problem = '', hold_id = $2, unit_id = $3, updated_at = now()
+WHERE id = $1 AND status IN ('held', 'expired')`, id, holdID, unitID)
+	return n > 0, err
+}
+
+// flagAttention puts a held or expired booking in attention with a problem
+// key: money arrived that the booking cannot take. It reports false when the
+// booking is in any other status.
+func flagAttention(id int64, problem string) (bool, error) {
+	n, err := dbExecN(`UPDATE stay_bookings SET status = 'attention', problem = $2, updated_at = now()
+WHERE id = $1 AND status IN ('held', 'expired')`, id, problem)
+	return n > 0, err
+}
