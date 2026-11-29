@@ -45,7 +45,9 @@
     { "method": "POST", "path": "/stripe/webhook", "public": true },
     { "method": "POST", "path": "/my-booking/cancel", "public": true },
     { "method": "GET", "path": "/ics/{token}", "public": true },
-    { "method": "GET", "path": "/ical/{room_type}", "public": true }
+    { "method": "GET", "path": "/ical/{room_type}", "public": true },
+    { "method": "POST", "path": "/checkin/step", "public": true },
+    { "method": "POST", "path": "/checkin/sign", "public": true }
   ],
   "page_paths": ["/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"],
   "page_query": ["checkin", "checkout", "adults", "children", "room", "rate", "t", "step", "guest"],
