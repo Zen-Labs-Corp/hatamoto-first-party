@@ -35,7 +35,7 @@ func hookRequest(body, sig string) sdk.HTTPRequest {
 	return sdk.HTTPRequest{Method: http.MethodPost, Pattern: routeWebhook, Path: routeWebhook, Headers: h, Body: body}
 }
 
-func deliver(t *testing.T, r sdk.HTTPRequest) (int, string) {
+func postHook(t *testing.T, r sdk.HTTPRequest) (int, string) {
 	t.Helper()
 	res, err := serve(r)
 	if err != nil {
@@ -85,7 +85,7 @@ func TestStripeWebhookRejectsBadSignatures(t *testing.T) {
 	}
 	for name, r := range cases {
 		h := hookHost(t)
-		if status, out := deliver(t, r); status != 400 {
+		if status, out := postHook(t, r); status != 400 {
 			t.Errorf("%s: %d %s", name, status, out)
 		}
 		if n := h.writes(); n != 0 {
@@ -96,7 +96,7 @@ func TestStripeWebhookRejectsBadSignatures(t *testing.T) {
 	h := hookHost(t)
 	r := signedHook(body)
 	r.Headers = map[string]string{"Content-Type": "application/json; charset=utf-8", "STRIPE-SIGNATURE": r.Headers["Stripe-Signature"]}
-	if status, out := deliver(t, r); status != 200 {
+	if status, out := postHook(t, r); status != 200 {
 		t.Errorf("upper-case header: %d %s", status, out)
 	}
 	// Shape rules.
@@ -106,7 +106,7 @@ func TestStripeWebhookRejectsBadSignatures(t *testing.T) {
 		"base64":    {Method: "POST", Pattern: routeWebhook, Headers: map[string]string{"content-type": "application/json"}, BodyB64: "AAEC"},
 		"too large": signedHook(strings.Repeat("x", maxWebhookBody+1)),
 	} {
-		if status, _ := deliver(t, r); status != 400 {
+		if status, _ := postHook(t, r); status != 400 {
 			t.Errorf("%s: %d", name, status)
 		}
 	}
@@ -115,7 +115,7 @@ func TestStripeWebhookRejectsBadSignatures(t *testing.T) {
 
 func TestStripeWebhookConfirmsOnce(t *testing.T) {
 	h := hookHost(t)
-	status, out := deliver(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid")))
+	status, out := postHook(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid")))
 	if status != 200 || out != `{"status":"confirmed"}` {
 		t.Fatalf("%d %s", status, out)
 	}
@@ -151,7 +151,7 @@ func TestStripeWebhookConfirmsOnce(t *testing.T) {
 	}
 	// A second event of the same session finds it confirmed: nothing more.
 	h.outcomes = []string{"duplicate"}
-	if status, out := deliver(t, signedHook(stripeBody("evt_2", "checkout.session.async_payment_succeeded", "paid"))); status != 200 || out != `{"status":"duplicate"}` {
+	if status, out := postHook(t, signedHook(stripeBody("evt_2", "checkout.session.async_payment_succeeded", "paid"))); status != 200 || out != `{"status":"duplicate"}` {
 		t.Errorf("%d %s", status, out)
 	}
 	if k := h.mailKinds(); len(k) != 2 {
@@ -165,7 +165,7 @@ func TestStripeWebhookConfirmsOnce(t *testing.T) {
 func TestStripeWebhookDuplicateEventNoop(t *testing.T) {
 	h := hookHost(t)
 	h.seen = `true`
-	status, out := deliver(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid")))
+	status, out := postHook(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid")))
 	if status != 200 || out != `{"status":"duplicate"}` {
 		t.Fatalf("%d %s", status, out)
 	}
@@ -177,7 +177,7 @@ func TestStripeWebhookDuplicateEventNoop(t *testing.T) {
 func TestStripeWebhookEventLookupErrorIs503(t *testing.T) {
 	h := hookHost(t)
 	h.dbErr = errors.New("down")
-	if status, _ := deliver(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid"))); status != 503 {
+	if status, _ := postHook(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid"))); status != 503 {
 		t.Errorf("status %d", status)
 	}
 	if h.writes() != 0 {
@@ -188,7 +188,7 @@ func TestStripeWebhookEventLookupErrorIs503(t *testing.T) {
 func TestWebhookExpiredReleasesEarly(t *testing.T) {
 	h := hookHost(t)
 	h.open = `null` // no other session is open
-	status, out := deliver(t, signedHook(stripeBody("evt_1", "checkout.session.expired", "unpaid")))
+	status, out := postHook(t, signedHook(stripeBody("evt_1", "checkout.session.expired", "unpaid")))
 	if status != 200 || out != `{"status":"expired"}` {
 		t.Fatalf("%d %s", status, out)
 	}
@@ -204,14 +204,14 @@ func TestWebhookExpiredReleasesEarly(t *testing.T) {
 	// A restart's new session is open: the old one's event ends nothing.
 	h2 := hookHost(t)
 	h2.openAfter = `{"id":6,"session_id":"cs_test_new1","checkout_url":"https://checkout.stripe.com/c/pay/cs_test_new1"}`
-	status, out = deliver(t, signedHook(stripeBody("evt_2", "checkout.session.expired", "unpaid")))
+	status, out = postHook(t, signedHook(stripeBody("evt_2", "checkout.session.expired", "unpaid")))
 	if status != 200 || out != `{"status":"ignored"}` || len(h2.statements("UPDATE stay_bookings SET status = $2::text")) != 0 {
 		t.Errorf("%d %s", status, out)
 	}
 	// A delayed payment that failed ends it the same way.
 	h3 := hookHost(t)
 	h3.open = `null`
-	if _, out := deliver(t, signedHook(stripeBody("evt_3", "checkout.session.async_payment_failed", "unpaid"))); out != `{"status":"expired"}` {
+	if _, out := postHook(t, signedHook(stripeBody("evt_3", "checkout.session.async_payment_failed", "unpaid"))); out != `{"status":"expired"}` {
 		t.Errorf("%s", out)
 	}
 	_ = h3
@@ -222,7 +222,7 @@ func TestWebhookLatePaymentRetakesOrFlags(t *testing.T) {
 		for _, status := range []string{"held", "expired"} {
 			h := hookHost(t, `"status":"held"`, `"status":"`+status+`"`)
 			h.outcomes = []string{"lapsed", "confirmed"}
-			code, out := deliver(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid")))
+			code, out := postHook(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid")))
 			if code != 200 || out != `{"status":"confirmed_late"}` {
 				t.Fatalf("%s: %d %s", status, code, out)
 			}
@@ -245,7 +245,7 @@ func TestWebhookLatePaymentRetakesOrFlags(t *testing.T) {
 		h := hookHost(t, `"status":"held"`, `"status":"expired"`, `"hold_id":7`, `"hold_id":7,"guest_email":"ana@example.com"`)
 		h.outcomes = []string{"lapsed"}
 		h.held = `{"held":false}`
-		code, out := deliver(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid")))
+		code, out := postHook(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid")))
 		if code != 200 || out != `{"status":"refunded"}` {
 			t.Fatalf("%d %s", code, out)
 		}
@@ -274,7 +274,7 @@ func TestWebhookLatePaymentRetakesOrFlags(t *testing.T) {
 		h.outcomes = []string{"lapsed"}
 		h.held = `{"held":false}`
 		h.answers[refundsURL] = [2]string{"500", `{}`}
-		if code, _ := deliver(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid"))); code != 503 {
+		if code, _ := postHook(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid"))); code != 503 {
 			t.Errorf("status %d", code)
 		}
 		if n := len(h.statements("INSERT INTO stay_webhook_events")); n != 0 {
@@ -283,7 +283,7 @@ func TestWebhookLatePaymentRetakesOrFlags(t *testing.T) {
 		// Stripe sends it again: the booking is in attention, the refund is tried again.
 		h2 := hookHost(t, `"status":"held"`, `"status":"attention"`, `"hold_id":7`, `"hold_id":7,"problem":"late_payment"`)
 		h2.outcomes = []string{"lapsed"}
-		if code, out := deliver(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid"))); code != 200 || out != `{"status":"refunded"}` {
+		if code, out := postHook(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid"))); code != 200 || out != `{"status":"refunded"}` {
 			t.Errorf("retry: %d %s", code, out)
 		}
 		if len(h2.statements("UPDATE stay_bookings SET status = 'attention', problem = $2")) != 0 {
@@ -293,7 +293,7 @@ func TestWebhookLatePaymentRetakesOrFlags(t *testing.T) {
 	t.Run("a cancelled booking is refunded, not revived", func(t *testing.T) {
 		h := hookHost(t, `"status":"held"`, `"status":"cancelled"`)
 		h.outcomes = []string{"lapsed"}
-		if code, out := deliver(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid"))); code != 200 || out != `{"status":"refunded"}` {
+		if code, out := postHook(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid"))); code != 200 || out != `{"status":"refunded"}` {
 			t.Fatalf("%d %s", code, out)
 		}
 		if len(h.statements("UPDATE stay_bookings SET status = 'held'"))+len(h.statements("UPDATE stay_bookings SET status = 'attention', problem = $2")) != 0 {
@@ -303,7 +303,7 @@ func TestWebhookLatePaymentRetakesOrFlags(t *testing.T) {
 	t.Run("a booking in attention for another reason is left alone", func(t *testing.T) {
 		h := hookHost(t, `"status":"held"`, `"status":"attention"`)
 		h.outcomes = []string{"lapsed"}
-		if _, out := deliver(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid"))); out != `{"status":"lapsed"}` || len(h.fetches) != 0 {
+		if _, out := postHook(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid"))); out != `{"status":"lapsed"}` || len(h.fetches) != 0 {
 			t.Errorf("%s %v", out, h.order)
 		}
 	})
@@ -312,7 +312,7 @@ func TestWebhookLatePaymentRetakesOrFlags(t *testing.T) {
 func TestWebhookAmountMismatchNoMail(t *testing.T) {
 	h := hookHost(t)
 	h.outcomes = []string{"mismatch"}
-	code, out := deliver(t, signedHook(strings.Replace(stripeBody("evt_1", "checkout.session.completed", "paid"), "51600", "100", 1)))
+	code, out := postHook(t, signedHook(strings.Replace(stripeBody("evt_1", "checkout.session.completed", "paid"), "51600", "100", 1)))
 	if code != 200 || out != `{"status":"mismatch"}` {
 		t.Fatalf("%d %s", code, out)
 	}
@@ -330,7 +330,7 @@ func TestWebhookAmountMismatchNoMail(t *testing.T) {
 func TestWebhookUnknownTypeIgnored(t *testing.T) {
 	h := hookHost(t)
 	for _, typ := range []string{"payment_intent.succeeded", "charge.refunded", "checkout.session.created", ""} {
-		code, out := deliver(t, signedHook(stripeBody("evt_1", typ, "paid")))
+		code, out := postHook(t, signedHook(stripeBody("evt_1", typ, "paid")))
 		if code != 200 || out != `{"status":"ignored"}` {
 			t.Errorf("%q: %d %s", typ, code, out)
 		}
@@ -341,16 +341,16 @@ func TestWebhookUnknownTypeIgnored(t *testing.T) {
 	// A session of another system: no booking, nothing recorded.
 	h2 := hookHost(t)
 	h2.booking = `null`
-	if code, out := deliver(t, signedHook(stripeBody("evt_9", "checkout.session.completed", "paid"))); code != 200 || out != `{"status":"ignored"}` || h2.writes() != 0 {
+	if code, out := postHook(t, signedHook(stripeBody("evt_9", "checkout.session.completed", "paid"))); code != 200 || out != `{"status":"ignored"}` || h2.writes() != 0 {
 		t.Errorf("%d %s", code, out)
 	}
 	// A delayed payment that is not paid yet changes nothing.
 	h3 := hookHost(t)
-	if _, out := deliver(t, signedHook(stripeBody("evt_8", "checkout.session.completed", "unpaid"))); out != `{"status":"ignored"}` || len(h3.statements("WITH b AS (SELECT id, hold_id")) != 0 {
+	if _, out := postHook(t, signedHook(stripeBody("evt_8", "checkout.session.completed", "unpaid"))); out != `{"status":"ignored"}` || len(h3.statements("WITH b AS (SELECT id, hold_id")) != 0 {
 		t.Errorf("%s", out)
 	}
 	// A bad event id is refused.
-	if code, _ := deliver(t, signedHook(stripeBody("nope", "checkout.session.completed", "paid"))); code != 400 {
+	if code, _ := postHook(t, signedHook(stripeBody("nope", "checkout.session.completed", "paid"))); code != 400 {
 		t.Errorf("bad id: %d", code)
 	}
 }
@@ -361,7 +361,7 @@ func TestWebhookRefusedWithoutKeys(t *testing.T) {
 		"hook only": `{"stripe_webhook_secret":"whsec_abcdefghij12"}`} {
 		h := hookHost(t)
 		h.settings = settings
-		code, out := deliver(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid")))
+		code, out := postHook(t, signedHook(stripeBody("evt_1", "checkout.session.completed", "paid")))
 		if code != 400 || out != `{"status":"not configured"}` {
 			t.Errorf("%s: %d %s", name, code, out)
 		}

@@ -72,7 +72,7 @@ func TestManifest(t *testing.T) {
 	if m.SDK != "^0.29" || got == nil || !strings.HasPrefix(string(got[1]), "0.29.") {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
-	want := []string{"db", "entities.read", "http.fetch", "log", "settings"}
+	want := []string{"db", "entities.read", "http.fetch", "log", "mail.send", "settings"}
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
 		t.Errorf("permissions = %v, want %v", perms, want)
 	}

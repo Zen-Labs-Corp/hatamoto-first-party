@@ -75,6 +75,7 @@ type bookingView struct {
 	SiteOrigin     string      `json:"site_origin"`
 	OfferSlug      string      `json:"offer_slug"`
 	ConfirmedAt    string      `json:"confirmed_at"`
+	MailedAt       string      `json:"mailed_at"`
 	HoldLive       bool        `json:"hold_live"`
 	HoldUntil      string      `json:"hold_until"`
 }
@@ -365,6 +366,13 @@ func bookingByToken(tok, kind string) (*bookingView, bool) {
 		return nil, false
 	}
 	return v, true
+}
+
+// bookingByID reads a booking for a mail. nil, nil when there is none.
+func bookingByID(id int64) (*bookingView, error) {
+	var v *bookingView
+	err := dbJSON(strings.Replace(bookingViewSQL, "%s", "b.id = $1", 1), &v, id)
+	return v, err
 }
 
 // bookingByPayRef finds the booking of a Stripe session: the session id and

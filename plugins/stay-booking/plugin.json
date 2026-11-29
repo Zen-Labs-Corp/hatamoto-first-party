@@ -8,6 +8,7 @@
     "db",
     "settings",
     "http.fetch",
+    "mail.send",
     "log"
   ],
   "allowed_hosts": ["api.stripe.com"],
@@ -30,11 +31,13 @@
       "entity.updated": 5000,
       "entity.deleted": 5000,
       "render.page": 5000,
-      "on_cron_maintain": 10000
+      "on_cron_maintain": 10000,
+      "on_cron_mail": 10000
     }
   },
   "cron": [
-    { "name": "maintain", "every": "1h" }
+    { "name": "maintain", "every": "1h" },
+    { "name": "mail", "every": "5m" }
   ],
   "settings_schema": {
     "type": "object",

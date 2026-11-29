@@ -39,9 +39,10 @@ A value out of range falls back to its default.
 - `db`: keeps room types, units, closed dates, rates, seasons, prices, restrictions, fees, holds and nights in the plugin's own database schema.
 - `settings`: reads the settings above. The Stripe keys are used only to call Stripe and are never logged.
 - `http.fetch`: talks to Stripe (`api.stripe.com`, the only outside host) to open Checkout sessions, read their state and send refunds. The Stripe key goes only in the request header; Stripe's answers are never logged.
+- `mail.send`: sends the booking confirmation, cancellation and refund emails to guests and the booking notices to your contact email. Each message goes to one address; a failed send is retried later and never sent twice.
 - `log`: writes a short warning when a room copy or the hourly upkeep fails (the step and the error code, or a room entry id); it never logs a guest's personal data.
 
-Nothing else: no other outside hosts, no email, no scripts added to your pages.
+Nothing else: no other outside hosts, no scripts added to your pages.
 
 ## Data kept
 
