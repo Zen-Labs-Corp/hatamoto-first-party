@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"sort"
 	"time"
 )
 
@@ -66,21 +67,27 @@ func nights(checkIn, checkOut string) ([]string, error) {
 	return days, nil
 }
 
-// seasonFor is the season that prices a night: among the seasons covering day
-// that belong to the plan (or to every plan), the highest priority, then the
-// narrowest range, then the lowest id. Dates compare as strings (ISO order).
-func seasonFor(day string, planID int64, ss []season) *season {
-	var best *season
-	for i := range ss {
-		s := &ss[i]
+// coveringSeasons lists the seasons covering day that belong to the plan (or
+// to every plan), best first: the highest priority, then the narrowest range,
+// then the lowest id. Dates compare as strings (ISO order).
+func coveringSeasons(day string, planID int64, ss []season) []season {
+	var out []season
+	for _, s := range ss {
 		if day < s.First || day > s.Last || (s.RatePlanID != nil && *s.RatePlanID != planID) {
 			continue
 		}
-		if best == nil || beats(*s, *best) {
-			best = s
-		}
+		out = append(out, s)
 	}
-	return best
+	sort.Slice(out, func(i, j int) bool { return beats(out[i], out[j]) })
+	return out
+}
+
+// seasonFor is the best covering season, nil when there is none.
+func seasonFor(day string, planID int64, ss []season) *season {
+	if c := coveringSeasons(day, planID, ss); len(c) > 0 {
+		return &c[0]
+	}
+	return nil
 }
 
 func beats(a, b season) bool {
@@ -104,14 +111,15 @@ func span(s season) int {
 }
 
 // nightPrice prices one night for a room type and party: the price row of the
-// season (else the base row) for exactly `adults`, else the highest row below
+// best covering season that can price it (else the base row) for exactly `adults`, else the highest row below
 // it plus extra_adult_cents per missing adult; plus child_supplement_cents per
 // child aged freeUnder or more. ok is false when there is no price row.
 func nightPrice(day string, p plan, roomType string, adults int, childAges []int, freeUnder int, ss []season, rows []priceRow) (night, bool) {
 	n := night{Date: day}
-	if s := seasonFor(day, p.ID, ss); s != nil {
+	for _, s := range coveringSeasons(day, p.ID, ss) {
 		if cents, ok := occupancyPrice(p, roomType, &s.ID, adults, rows); ok {
-			n.Cents, n.SeasonID = cents, &s.ID
+			id := s.ID
+			n.Cents, n.SeasonID = cents, &id
 			return withChildren(n, p, childAges, freeUnder), true
 		}
 	}

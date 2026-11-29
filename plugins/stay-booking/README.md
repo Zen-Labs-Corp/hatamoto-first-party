@@ -54,7 +54,7 @@ This release stores no guest personal data. When bookings arrive in a later rele
 - A stay is at most 30 nights.
 - The database pool is 2 connections, and a hold is one statement: when several guests ask for the last room at the same moment, exactly one gets it and the others are told it is sold out. A hold never keeps part of a stay.
 - A hold ends after the hold time. A lapsed hold never blocks another guest.
-- **Season rule**: a night is priced by the season that covers it and belongs to the rate plan (or to every plan). The highest priority wins, then the narrowest date range, then the lowest id. A night with no season uses the base price.
+- **Season rule**: a night is priced by the season that covers it and belongs to the rate plan (or to every plan). Covering seasons are tried in order: the highest priority, then the narrowest date range, then the lowest id. The first one with a price for the room type and number of adults is used. A night that no covering season can price uses the base price.
 - **Extra adult rule**: the price for exactly the number of adults is used. If there is none, the highest price for fewer adults is taken, plus the rate plan's extra adult amount for each missing adult. No price at all means the stay cannot be sold.
 - Children under the free age pay no supplement and no city tax. Older children pay the rate plan's child supplement per night and count for city tax.
 - **Tax rounding rule**: half up per line, then summed. The lines are the room subtotal (nights and child supplements) and each taxable fee. With tax added on top, tax = (net x percent + 50) / 100; with tax included in the price, tax = (gross x percent + (100 + percent) / 2) / (100 + percent), in whole cents. City tax is never taxed.

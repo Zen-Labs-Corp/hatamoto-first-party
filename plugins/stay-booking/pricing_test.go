@@ -220,3 +220,34 @@ func TestPriceCityTax(t *testing.T) {
 		}
 	}
 }
+
+// A season without a row for the room type or occupancy does not hide the
+// next covering season.
+func TestPriceFallsToNextSeason(t *testing.T) {
+	p := plan{ID: 1}
+	outer, inner := int64(1), int64(2)
+	ss := []season{
+		{ID: outer, First: "2027-07-01", Last: "2027-08-31"},
+		{ID: inner, First: "2027-07-10", Last: "2027-07-12", Priority: 10},
+	}
+	rows := []priceRow{
+		{RatePlanID: 1, RoomTypeID: "double", Adults: 2, Cents: 10000},
+		{RatePlanID: 1, RoomTypeID: "double", SeasonID: &outer, Adults: 2, Cents: 18000},
+		{RatePlanID: 1, RoomTypeID: "suite", SeasonID: &inner, Adults: 2, Cents: 30000},
+		{RatePlanID: 1, RoomTypeID: "single", Adults: 1, Cents: 7000},
+		{RatePlanID: 1, RoomTypeID: "single", SeasonID: &outer, Adults: 1, Cents: 9000},
+		{RatePlanID: 1, RoomTypeID: "single", SeasonID: &inner, Adults: 2, Cents: 20000},
+	}
+	n, ok := nightPrice("2027-07-11", p, "double", 2, nil, 4, ss, rows)
+	if !ok || n.Cents != 18000 || n.SeasonID == nil || *n.SeasonID != outer {
+		t.Errorf("room type: %+v, %v, want 18000 from season 1", n, ok)
+	}
+	n, ok = nightPrice("2027-07-11", p, "single", 1, nil, 4, ss, rows)
+	if !ok || n.Cents != 9000 {
+		t.Errorf("occupancy: %+v, %v, want 9000", n, ok)
+	}
+	n, ok = nightPrice("2027-07-11", p, "suite", 2, nil, 4, ss, rows)
+	if !ok || n.Cents != 30000 {
+		t.Errorf("suite: %+v, %v, want 30000", n, ok)
+	}
+}
