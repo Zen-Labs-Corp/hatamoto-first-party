@@ -256,6 +256,16 @@ Added by the booking-flow part. Sections 1 to 18 are unchanged.
 | field `intent` | `cancel` or `ask` on `POST /my-booking/cancel` | booking-flow | `ask` mails the hotel and changes nothing |
 | Go API | `createBooking`, `cancelBooking`, `enqueueMail` | booking-flow | later parts build on them |
 
+## 20. admin-ical additions
+
+Added by the admin-ical part. Sections 1 to 19 are unchanged.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| table | `stay_email_templates` (`kind`, `subject`, `body`) in `005_ical.sql` | admin-ical | kinds `confirmation`, `cancellation`, `pre_arrival` |
+| column | `stay_nights.source` (`direct`/`ical`) and `stay_nights.ical_event_id` in `005_ical.sql` | admin-ical | an imported night has no hold or booking and `expires_at` = `infinity` |
+| column | `stay_room_types.ical_token_sha256`, `ical_token_created_at` in `005_ical.sql` | admin-ical | export link of `GET /ical/{room_type}`; the token itself is never stored |
+
 ## Appendix: room schema
 
 ```json
