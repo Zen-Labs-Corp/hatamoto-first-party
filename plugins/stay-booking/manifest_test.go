@@ -113,6 +113,8 @@ func TestManifestSettings(t *testing.T) {
 		"max_unpaid_holds": 0.0, "max_pay_at_hotel_per_email": 3.0,
 		"stripe_secret_key": "", "stripe_webhook_secret": "",
 		"contact_email": "", "phone": "", "address": "", "timezone": "UTC",
+		"checkin_preset": "off", "checkin_days_before": 3.0, "retention_id_days": 30.0,
+		"arrival_notes": "", "de_foreign_only": true,
 	}
 	for k, def := range want {
 		p, ok := m.Settings.Properties[k]

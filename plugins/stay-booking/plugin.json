@@ -230,6 +230,49 @@
         "description": "IANA name of the hotel's time zone, for example Europe/Rome. It sets the cancellation deadline and today's date.",
         "default": "UTC",
         "maxLength": 64
+      },
+      "checkin_preset": {
+        "type": "string",
+        "title": "Online check-in: country preset",
+        "description": "Which registration details guests are asked for at online check-in. Off skips the guest details. Check your local rules.",
+        "default": "off",
+        "enum": [
+          "off",
+          "basic",
+          "es",
+          "it",
+          "de",
+          "pt"
+        ]
+      },
+      "checkin_days_before": {
+        "type": "integer",
+        "title": "Check-in email: days before arrival",
+        "description": "The online check-in email goes out this many days before arrival. 0 sends none.",
+        "default": 3,
+        "minimum": 0,
+        "maximum": 30
+      },
+      "retention_id_days": {
+        "type": "integer",
+        "title": "Keep guest ID details for (days)",
+        "description": "Registration details and the typed signature are deleted this many days after check-out.",
+        "default": 30,
+        "minimum": 1,
+        "maximum": 1825
+      },
+      "arrival_notes": {
+        "type": "string",
+        "title": "Arrival notes",
+        "description": "Plain text shown to guests after online check-in, for example parking and late arrival. One note per line.",
+        "default": "",
+        "maxLength": 1000
+      },
+      "de_foreign_only": {
+        "type": "boolean",
+        "title": "Germany preset: foreign guests only",
+        "description": "Guests who are German nationals skip the extra Germany fields.",
+        "default": true
       }
     }
   }

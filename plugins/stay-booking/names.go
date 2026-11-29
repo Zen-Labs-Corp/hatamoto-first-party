@@ -58,7 +58,7 @@ const (
 	funcFromPrice  = "from_price"
 	funcSearchDate = "search_date" // flow addition, CONTRACT.md section 19
 
-	// Token kinds; check-in adds its own.
+	// Token kinds; check-in adds its own (checkin_names.go).
 	kindBooking = "booking"
 	kindICS     = "ics"
 
