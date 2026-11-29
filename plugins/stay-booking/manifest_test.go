@@ -1,0 +1,123 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+type manifestFile struct {
+	Name        string   `json:"name"`
+	Version     string   `json:"version"`
+	SDK         string   `json:"sdk"`
+	Description string   `json:"description"`
+	Permissions []string `json:"permissions"`
+	Routes      []struct {
+		Method string `json:"method"`
+		Path   string `json:"path"`
+		Public bool   `json:"public"`
+	} `json:"routes"`
+	Settings struct {
+		Properties map[string]struct {
+			WriteOnly bool `json:"writeOnly"`
+			Default   any  `json:"default"`
+		} `json:"properties"`
+	} `json:"settings_schema"`
+}
+
+func loadManifest(t *testing.T) manifestFile {
+	t.Helper()
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m manifestFile
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestManifest(t *testing.T) {
+	m := loadManifest(t)
+	if m.Name != "stay-booking" || m.Version != "0.1.0" {
+		t.Errorf("name %q version %q", m.Name, m.Version)
+	}
+	mod, err := os.ReadFile("go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+\.\d+\.\d+)`).FindSubmatch(mod)
+	if m.SDK != "^0.29" || got == nil || !strings.HasPrefix(string(got[1]), "0.29.") {
+		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
+	}
+	want := []string{"db", "entities.read", "log", "settings"}
+	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
+		t.Errorf("permissions = %v, want %v", perms, want)
+	}
+	if slices.Contains(m.Permissions, "site.scripts") {
+		t.Error("site.scripts must not be requested")
+	}
+	if n := len(m.Description); n == 0 || n > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
+		t.Errorf("description length %d or forbidden character", n)
+	}
+	for _, r := range m.Routes {
+		if r.Public {
+			t.Errorf("route %s %s is public", r.Method, r.Path)
+		}
+	}
+}
+
+// TestManifestSettings pins the scaffold-inventory keys of the hotel contract
+// and their defaults.
+func TestManifestSettings(t *testing.T) {
+	m := loadManifest(t)
+	want := map[string]any{
+		"hotel_name": "", "currency": "EUR", "checkin_from": "15:00", "checkout_by": "11:00",
+		"tax_percent": 0.0, "prices_include_tax": true, "city_tax_cents": 0.0,
+		"city_tax_max_nights": 7.0, "city_tax_collect": "hotel", "child_free_under_age": 4.0,
+		"hold_minutes": 30.0, "retention_booking_days": 1095.0, "allow_pay_at_hotel": false,
+		"stripe_secret_key": "", "stripe_webhook_secret": "",
+	}
+	for k, def := range want {
+		p, ok := m.Settings.Properties[k]
+		if !ok {
+			t.Errorf("settings_schema lacks %q", k)
+			continue
+		}
+		if p.Default != def {
+			t.Errorf("%s default = %v, want %v", k, p.Default, def)
+		}
+	}
+	for k := range m.Settings.Properties {
+		if _, ok := want[k]; !ok {
+			t.Errorf("unexpected setting %q", k)
+		}
+	}
+	for _, k := range []string{"stripe_secret_key", "stripe_webhook_secret"} {
+		if !m.Settings.Properties[k].WriteOnly {
+			t.Errorf("%s is not writeOnly", k)
+		}
+	}
+}
+
+// TestManifestSDKValidate runs the manifest through the validation core
+// applies at load.
+func TestManifestSDKValidate(t *testing.T) {
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m sdk.Manifest
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Validate(); err != nil {
+		t.Errorf("core would refuse this manifest: %v", err)
+	}
+}
