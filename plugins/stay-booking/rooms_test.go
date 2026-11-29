@@ -1,0 +1,170 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
+)
+
+func TestListRoomsPagesByCursor(t *testing.T) {
+	h := newFakeHost(t)
+	var cursors []any
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		if a["schema_slug"] != roomSchema || a["limit"] != listLimit {
+			t.Errorf("args = %v", a)
+		}
+		cursors = append(cursors, a["cursor"])
+		switch a["cursor"] {
+		case nil:
+			return `{"items":[{"id":"a"},{"id":"b"}],"next_cursor":"c1"}`, nil
+		case "c1": // short page that still has a cursor
+			return `{"items":[{"id":"c"}],"next_cursor":"c2"}`, nil
+		}
+		return `{"items":[{"id":"d"}],"next_cursor":null}`, nil
+	}
+	got, err := listRooms()
+	if err != nil || len(got) != 4 || got[3].ID != "d" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	if len(cursors) != 3 {
+		t.Errorf("cursors = %v", cursors)
+	}
+}
+
+func TestListRoomsCapsPages(t *testing.T) {
+	h := newFakeHost(t)
+	h.entities = func(string, map[string]any) (string, error) {
+		return `{"items":[],"next_cursor":"more"}`, nil
+	}
+	if _, err := listRooms(); err == nil {
+		t.Error("endless cursors must end in an error")
+	}
+	if len(h.entityCalls) != maxListPages {
+		t.Errorf("%d pages, want %d", len(h.entityCalls), maxListPages)
+	}
+}
+
+func TestRoomRow(t *testing.T) {
+	cases := []struct {
+		name             string
+		e                roomEntry
+		adults, children int
+		size             any
+		active           bool
+	}{
+		{"published", roomEntry{Status: "published", Attributes: map[string]any{"max_adults": 3.0, "max_children": 1.0, "size_m2": 24.0}}, 3, 1, 24, true},
+		{"draft, missing attributes", roomEntry{Status: "draft"}, 2, 0, nil, false},
+		{"size 0 is NULL", roomEntry{Status: "published", Attributes: map[string]any{"size_m2": 0.0}}, 2, 0, nil, true},
+		{"strings", roomEntry{Status: "published", Attributes: map[string]any{"max_adults": "4", "max_children": "2", "size_m2": "30"}}, 4, 2, 30, true},
+		{"clamped", roomEntry{Status: "published", Attributes: map[string]any{"max_adults": 99.0, "max_children": -3.0, "size_m2": 99999.0}}, 20, 0, 10000, true},
+		{"adults below 1", roomEntry{Status: "published", Attributes: map[string]any{"max_adults": 0.0}}, 1, 0, nil, true},
+		{"junk", roomEntry{Status: "published", Attributes: map[string]any{"max_adults": "x", "size_m2": true}}, 2, 0, nil, true},
+	}
+	for _, c := range cases {
+		r := roomRow(c.e)
+		if r["max_adults"] != c.adults || r["max_children"] != c.children || r["size_m2"] != c.size || r["active"] != c.active {
+			t.Errorf("%s: %v", c.name, r)
+		}
+	}
+}
+
+func TestUpsertRoomsMarksMissingInactive(t *testing.T) {
+	h := newFakeHost(t)
+	if err := upsertRooms([]map[string]any{{"id": "a"}}, true); err != nil {
+		t.Fatal(err)
+	}
+	c := h.dbCalls()
+	if len(c) != 1 || len(c[0].args) != 2 || c[0].args[1] != true {
+		t.Fatalf("calls = %+v", c)
+	}
+	for _, want := range []string{"active = false", "NOT IN (SELECT id FROM r)", "ON CONFLICT (id) DO UPDATE"} {
+		if !strings.Contains(c[0].sql, want) {
+			t.Errorf("SQL lacks %q", want)
+		}
+	}
+	if strings.Contains(strings.ToUpper(c[0].sql), "DELETE") {
+		t.Error("room types are never deleted")
+	}
+	assertGuardWords(t, c[0].sql)
+}
+
+func TestSyncRoomsWritesOnce(t *testing.T) {
+	h := newFakeHost(t)
+	h.entities = func(string, map[string]any) (string, error) {
+		return `{"items":[{"id":"a","slug":"s","name":"N","status":"published"},{"id":"b","status":"draft"},{"status":"published"}],"next_cursor":null}`, nil
+	}
+	if err := syncRooms(); err != nil {
+		t.Fatal(err)
+	}
+	c := h.dbCalls()
+	if len(c) != 1 || c[0].args[1] != true {
+		t.Fatalf("calls = %+v", c)
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal([]byte(c[0].args[0].(string)), &rows); err != nil || len(rows) != 2 {
+		t.Fatalf("rows = %v, %v", rows, err)
+	}
+	if rows[0]["active"] != true || rows[1]["active"] != false {
+		t.Errorf("rows = %v", rows)
+	}
+}
+
+// fire runs an entity hook the way the host does.
+func fire(t *testing.T, hook sdk.Action[sdk.EntityEvent], schema, id string) {
+	t.Helper()
+	in, _ := json.Marshal(sdk.EntityEvent{SchemaSlug: schema, ID: id})
+	if _, err := guest.Handle(hook.Export(), in); err != nil {
+		t.Fatalf("hook returned an error: %v", err)
+	}
+}
+
+func TestRoomHooksIgnoreOtherSchemas(t *testing.T) {
+	h := newFakeHost(t)
+	fire(t, sdk.EntityUpdated, "page", "x")
+	fire(t, sdk.EntityDeleted, "page", "x")
+	fire(t, sdk.EntityUpdated, roomSchema, "")
+	if len(h.calls) != 0 || len(h.entityCalls) != 0 {
+		t.Errorf("calls %+v entities %+v", h.calls, h.entityCalls)
+	}
+}
+
+func TestRoomUpdatedReadsAndUpserts(t *testing.T) {
+	h := newFakeHost(t)
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		if fn != sdk.FnEntitiesGet || a["id"] != "r1" {
+			t.Errorf("%s %v", fn, a)
+		}
+		return `{"id":"r1","slug":"sea","name":"Sea","status":"published","attributes":{"max_adults":2}}`, nil
+	}
+	fire(t, sdk.EntityUpdated, roomSchema, "r1")
+	c := h.dbCalls()
+	if len(h.entityCalls) != 1 || len(c) != 1 || c[0].args[1] != false {
+		t.Fatalf("entities %d, db %+v", len(h.entityCalls), c)
+	}
+}
+
+func TestRoomDeletedDeactivatesWithoutRead(t *testing.T) {
+	h := newFakeHost(t)
+	fire(t, sdk.EntityDeleted, roomSchema, "r1")
+	c := h.dbCalls()
+	if len(c) != 1 || len(h.entityCalls) != 0 || c[0].args[0] != "r1" || !strings.Contains(c[0].sql, "active = false") {
+		t.Fatalf("db %+v, entities %d", c, len(h.entityCalls))
+	}
+	if strings.Contains(c[0].sql, "DELETE") {
+		t.Error("never delete")
+	}
+	assertGuardWords(t, c[0].sql)
+}
+
+func TestRoomHooksFailOpen(t *testing.T) {
+	h := newFakeHost(t) // entities.get fails
+	fire(t, sdk.EntityUpdated, roomSchema, "r1")
+	h.entities = func(string, map[string]any) (string, error) { return `{"id":"r1"}`, nil }
+	h.answer = func(call) (string, error) { return "", errors.New("db down") }
+	fire(t, sdk.EntityUpdated, roomSchema, "r1")
+	fire(t, sdk.EntityDeleted, roomSchema, "r1")
+}

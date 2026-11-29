@@ -1,0 +1,244 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+type manifestFile struct {
+	Name        string   `json:"name"`
+	Version     string   `json:"version"`
+	SDK         string   `json:"sdk"`
+	Description string   `json:"description"`
+	Permissions []string `json:"permissions"`
+	Routes      []struct {
+		Method string   `json:"method"`
+		Path   string   `json:"path"`
+		Public bool     `json:"public"`
+		Roles  []string `json:"roles"`
+	} `json:"routes"`
+	UI struct {
+		Title string   `json:"title"`
+		Roles []string `json:"roles"`
+	} `json:"ui"`
+	Cron []struct {
+		Name string `json:"name"`
+	} `json:"cron"`
+	Limits struct {
+		HookTimeouts map[string]int `json:"hook_timeouts_ms"`
+	} `json:"limits"`
+	Settings struct {
+		Properties map[string]struct {
+			WriteOnly bool `json:"writeOnly"`
+			Default   any  `json:"default"`
+		} `json:"properties"`
+	} `json:"settings_schema"`
+}
+
+func loadManifest(t *testing.T) manifestFile {
+	t.Helper()
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m manifestFile
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestManifest(t *testing.T) {
+	m := loadManifest(t)
+	if m.Name != "stay-booking" || m.Version != "0.1.0" {
+		t.Errorf("name %q version %q", m.Name, m.Version)
+	}
+	mod, err := os.ReadFile("go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+\.\d+\.\d+)`).FindSubmatch(mod)
+	if m.SDK != "^0.29" || got == nil || !strings.HasPrefix(string(got[1]), "0.29.") {
+		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
+	}
+	want := []string{"db", "entities.read", "log", "settings"}
+	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
+		t.Errorf("permissions = %v, want %v", perms, want)
+	}
+	if slices.Contains(m.Permissions, "site.scripts") {
+		t.Error("site.scripts must not be requested")
+	}
+	if n := len(m.Description); n == 0 || n > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
+		t.Errorf("description length %d or forbidden character", n)
+	}
+	for _, r := range m.Routes {
+		if r.Public {
+			t.Errorf("route %s %s is public", r.Method, r.Path)
+		}
+	}
+}
+
+// TestManifestSettings pins the scaffold-inventory keys of the hotel contract
+// and their defaults.
+func TestManifestSettings(t *testing.T) {
+	m := loadManifest(t)
+	want := map[string]any{
+		"hotel_name": "", "currency": "EUR", "checkin_from": "15:00", "checkout_by": "11:00",
+		"tax_percent": 0.0, "prices_include_tax": true, "city_tax_cents": 0.0,
+		"city_tax_max_nights": 7.0, "city_tax_collect": "hotel", "child_free_under_age": 4.0,
+		"hold_minutes": 30.0, "retention_booking_days": 1095.0, "allow_pay_at_hotel": false,
+		"stripe_secret_key": "", "stripe_webhook_secret": "",
+	}
+	for k, def := range want {
+		p, ok := m.Settings.Properties[k]
+		if !ok {
+			t.Errorf("settings_schema lacks %q", k)
+			continue
+		}
+		if p.Default != def {
+			t.Errorf("%s default = %v, want %v", k, p.Default, def)
+		}
+	}
+	for k := range m.Settings.Properties {
+		if _, ok := want[k]; !ok {
+			t.Errorf("unexpected setting %q", k)
+		}
+	}
+	for _, k := range []string{"stripe_secret_key", "stripe_webhook_secret"} {
+		if !m.Settings.Properties[k].WriteOnly {
+			t.Errorf("%s is not writeOnly", k)
+		}
+	}
+}
+
+// TestManifestSDKValidate runs the manifest through the validation core
+// applies at load.
+func TestManifestSDKValidate(t *testing.T) {
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m sdk.Manifest
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Validate(); err != nil {
+		t.Errorf("core would refuse this manifest: %v", err)
+	}
+}
+
+// TestManifestAdminSurface pins the admin page and its one route (contract
+// section 8): owner and editor only, nothing public.
+func TestManifestAdminSurface(t *testing.T) {
+	m := loadManifest(t)
+	owners := []string{"owner", "editor"}
+	if m.UI.Title != "Stay booking" || !slices.Equal(m.UI.Roles, owners) {
+		t.Errorf("ui = %+v", m.UI)
+	}
+	if len(m.Routes) != 1 || m.Routes[0].Method != "GET" || m.Routes[0].Path != "/admin/status" {
+		t.Fatalf("routes = %+v", m.Routes)
+	}
+	if m.Routes[0].Public || !slices.Equal(m.Routes[0].Roles, owners) {
+		t.Errorf("route = %+v", m.Routes[0])
+	}
+}
+
+// TestManifestWasmExports fails when the manifest needs an export that
+// exports_wasip1.go does not declare: core then skips the hook silently.
+func TestManifestWasmExports(t *testing.T) {
+	m := loadManifest(t)
+	raw, err := os.ReadFile("exports_wasip1.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	has := func(name string) bool {
+		return regexp.MustCompile(`(?m)^//go:wasmexport ` + regexp.QuoteMeta(name) + `$`).Match(raw)
+	}
+	for _, c := range m.Cron {
+		if name := "on_cron_" + c.Name; !has(name) {
+			t.Errorf("cron job %q has no //go:wasmexport %s", c.Name, name)
+		}
+	}
+	for hook := range m.Limits.HookTimeouts {
+		name := hook
+		if strings.Contains(hook, ".") {
+			name = "on_" + strings.ReplaceAll(hook, ".", "_")
+		}
+		if !has(name) {
+			t.Errorf("hook timeout %q has no //go:wasmexport %s", hook, name)
+		}
+	}
+	if len(m.Routes) > 0 && !has("http_handle") {
+		t.Error("routes are declared but there is no //go:wasmexport http_handle")
+	}
+}
+
+func readFile(t *testing.T, name string) string {
+	t.Helper()
+	raw, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func TestReadmeSections(t *testing.T) {
+	readme := readFile(t, "README.md")
+	for _, h := range []string{"Use", "Settings", "Permissions", "Data kept", "Limits", "Build", "License"} {
+		if !strings.Contains(readme, "\n## "+h+"\n") {
+			t.Errorf("README has no %q section", h)
+		}
+	}
+	for _, want := range []string{"Tax rounding rule", "Season rule", "1095"} {
+		if !strings.Contains(readme, want) {
+			t.Errorf("README does not mention %q", want)
+		}
+	}
+}
+
+// Every permission is explained in the README.
+func TestReadmeExplainsPermissions(t *testing.T) {
+	m := loadManifest(t)
+	_, after, ok := strings.Cut(readFile(t, "README.md"), "## Permissions")
+	if !ok {
+		t.Fatal("README has no Permissions section")
+	}
+	section, _, _ := strings.Cut(after, "\n## ")
+	for _, p := range m.Permissions {
+		if !strings.Contains(section, "- `"+p+"`") {
+			t.Errorf("README Permissions does not explain %s", p)
+		}
+	}
+}
+
+// CONTRACT.md is the shared contract: it names everything this plugin ships.
+func TestContractCopy(t *testing.T) {
+	c := readFile(t, "CONTRACT.md")
+	m := loadManifest(t)
+	want := []string{"## 16. Renamed", "## 17.", "001_inventory.sql", "002_rates.sql", `"rate_code"`, "`GET /admin/status`"}
+	for _, p := range m.Permissions {
+		want = append(want, "`"+p+"`")
+	}
+	for k := range m.Settings.Properties {
+		want = append(want, "`"+k+"`")
+	}
+	for _, cr := range m.Cron {
+		want = append(want, "`"+cr.Name+"`")
+	}
+	for _, w := range want {
+		if !strings.Contains(c, w) {
+			t.Errorf("CONTRACT.md lacks %s", w)
+		}
+	}
+	for _, bad := range []string{".pi/", "stay-checkin.md", "stay-admin-ical.md", "check-contract.sh", "brief", "prompt.md", "lane", "plugin-seal"} {
+		if strings.Contains(c, bad) {
+			t.Errorf("CONTRACT.md mentions %s", bad)
+		}
+	}
+}

@@ -1,0 +1,218 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+// fixture: one room type (max 2 adults, 1 child, units 11 and 12), one plan,
+// base price 10000 for 2 adults, a 3-night stay 2027-05-10..13.
+func fixture() (availData, availQuery) {
+	d := availData{
+		RoomTypes: []roomType{{ID: "r1", Name: "Double", MaxAdults: 2, MaxChildren: 1, FreeUnits: []int64{11, 12}}},
+		Plans:     []plan{{ID: 1, Code: "flex", PaymentMode: "full"}},
+		Prices:    []priceRow{{RatePlanID: 1, RoomTypeID: "r1", Adults: 2, Cents: 10000}},
+	}
+	return d, availQuery{CheckIn: "2027-05-10", CheckOut: "2027-05-13", Adults: 2}
+}
+
+func reasonOf(t *testing.T, d availData, q availQuery) offer {
+	t.Helper()
+	got := evaluate(d, q, defaultSettings())
+	if len(got) != 1 {
+		t.Fatalf("offers = %+v", got)
+	}
+	return got[0]
+}
+
+func TestAvailabilityAvailable(t *testing.T) {
+	d, q := fixture()
+	o := reasonOf(t, d, q)
+	// 3 nights x 10000, no tax (0%), no city tax, no fees.
+	if !o.Available || o.Reason != "" || o.UnitID != 11 || o.FreeUnits != 2 || o.Quote == nil || o.Quote.TotalCents != 30000 {
+		t.Errorf("offer = %+v", o)
+	}
+}
+
+// Brief check 6d: min_stay applies when its row covers the arrival night only.
+func TestAvailabilityMinStay(t *testing.T) {
+	d, q := fixture()
+	q.CheckOut = "2027-05-12" // 2 nights
+	d.Restrictions = []restriction{{First: "2027-05-09", Last: "2027-05-10", MinStay: ptr(3)}}
+	if o := reasonOf(t, d, q); o.Available || o.Reason != "min_stay" {
+		t.Errorf("covering arrival = %+v", o)
+	}
+	d.Restrictions = []restriction{{First: "2027-05-11", Last: "2027-05-11", MinStay: ptr(3)}}
+	if o := reasonOf(t, d, q); !o.Available {
+		t.Errorf("middle night only = %+v", o)
+	}
+	// Largest min stay of the rows covering the arrival wins; a row of another plan is ignored.
+	d.Restrictions = []restriction{
+		{First: "2027-05-10", Last: "2027-05-10", MinStay: ptr(2)},
+		{First: "2027-05-10", Last: "2027-05-10", MinStay: ptr(3)},
+		{RatePlanID: ptr(int64(2)), First: "2027-05-10", Last: "2027-05-10", MinStay: ptr(9)},
+	}
+	if o := reasonOf(t, d, q); o.Reason != "min_stay" {
+		t.Errorf("max of rows = %+v", o)
+	}
+}
+
+// Brief check 6e: closed arrival counts on check-in, closed departure on
+// check-out; a closed-arrival night inside the stay does not matter.
+func TestAvailabilityClosedArrivalDeparture(t *testing.T) {
+	d, q := fixture()
+	d.Restrictions = []restriction{{First: "2027-05-10", Last: "2027-05-10", ClosedArrival: true}}
+	if o := reasonOf(t, d, q); o.Reason != "closed_arrival" {
+		t.Errorf("CTA on check-in = %+v", o)
+	}
+	d.Restrictions = []restriction{{First: "2027-05-13", Last: "2027-05-14", ClosedDeparture: true}}
+	if o := reasonOf(t, d, q); o.Reason != "closed_departure" {
+		t.Errorf("CTD on check-out = %+v", o)
+	}
+	d.Restrictions = []restriction{{First: "2027-05-11", Last: "2027-05-11", ClosedArrival: true}}
+	if o := reasonOf(t, d, q); !o.Available {
+		t.Errorf("CTA on a middle night = %+v", o)
+	}
+	d.Restrictions = []restriction{{RoomTypeID: ptr("other"), First: "2027-05-10", Last: "2027-05-10", ClosedArrival: true}}
+	if o := reasonOf(t, d, q); !o.Available {
+		t.Errorf("other room type restriction = %+v", o)
+	}
+}
+
+// Brief check 6f, 6h and the reason order.
+func TestAvailabilityReasons(t *testing.T) {
+	d, q := fixture()
+	d.RoomTypes[0].Closed = true
+	if o := reasonOf(t, d, q); o.Reason != "closed" {
+		t.Errorf("closed = %+v", o)
+	}
+	d, q = fixture()
+	q.Adults = 3
+	if o := reasonOf(t, d, q); o.Reason != "capacity" {
+		t.Errorf("3 adults = %+v", o)
+	}
+	d, q = fixture()
+	q.ChildAges = []int{5, 6}
+	if o := reasonOf(t, d, q); o.Reason != "capacity" {
+		t.Errorf("2 children = %+v", o)
+	}
+	d, q = fixture()
+	d.RoomTypes[0].FreeUnits = nil
+	if o := reasonOf(t, d, q); o.Reason != "sold_out" || o.FreeUnits != 0 || o.UnitID != 0 || o.Quote != nil {
+		t.Errorf("sold out = %+v", o)
+	}
+	d.Prices = nil // sold_out comes before no_price
+	if o := reasonOf(t, d, q); o.Reason != "sold_out" {
+		t.Errorf("sold out without price = %+v", o)
+	}
+	d, q = fixture()
+	d.Prices = nil
+	if o := reasonOf(t, d, q); o.Reason != "no_price" || o.Available {
+		t.Errorf("no price = %+v", o)
+	}
+	// closed beats closed_arrival; capacity beats closed.
+	d, q = fixture()
+	d.RoomTypes[0].Closed = true
+	d.Restrictions = []restriction{{First: "2027-05-10", Last: "2027-05-10", ClosedArrival: true}}
+	if o := reasonOf(t, d, q); o.Reason != "closed" {
+		t.Errorf("closed vs closed_arrival = %+v", o)
+	}
+	q.Adults = 3
+	if o := reasonOf(t, d, q); o.Reason != "capacity" {
+		t.Errorf("capacity vs closed = %+v", o)
+	}
+}
+
+func TestAvailabilityInvalid(t *testing.T) {
+	d, q := fixture()
+	for name, mod := range map[string]func(*availQuery){
+		"bad date":     func(q *availQuery) { q.CheckIn = "2027-13-01" },
+		"out == in":    func(q *availQuery) { q.CheckOut = q.CheckIn },
+		"out < in":     func(q *availQuery) { q.CheckOut = "2027-05-01" },
+		"31 nights":    func(q *availQuery) { q.CheckOut = "2027-06-10" },
+		"0 adults":     func(q *availQuery) { q.Adults = 0 },
+		"21 adults":    func(q *availQuery) { q.Adults = 21 },
+		"age 18":       func(q *availQuery) { q.ChildAges = []int{18} },
+		"negative age": func(q *availQuery) { q.ChildAges = []int{-1} },
+		"21 children":  func(q *availQuery) { q.ChildAges = make([]int, 21) },
+		"two days ago": func(q *availQuery) { q.CheckIn, q.CheckOut = "2026-12-30", "2026-12-31" },
+		"3 years out":  func(q *availQuery) { q.CheckIn, q.CheckOut = "2030-01-01", "2030-01-02" },
+		"year 0":       func(q *availQuery) { q.CheckIn, q.CheckOut = "0000-01-01", "0000-01-02" },
+		"year 2101":    func(q *availQuery) { q.CheckIn, q.CheckOut = "2101-01-01", "2101-01-02" },
+	} {
+		qq := q
+		mod(&qq)
+		got := evaluate(d, qq, defaultSettings())
+		if len(got) != 1 || got[0].Available || got[0].Reason != "invalid" {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
+func TestAvailabilityFilters(t *testing.T) {
+	d, q := fixture()
+	d.RoomTypes = append(d.RoomTypes, roomType{ID: "r2", MaxAdults: 2, FreeUnits: []int64{21}})
+	d.Plans = append(d.Plans, plan{ID: 2})
+	if got := evaluate(d, q, defaultSettings()); len(got) != 4 {
+		t.Errorf("all = %d offers, want 4", len(got))
+	}
+	q.RoomTypeID, q.RatePlanID = "r2", 2
+	if got := evaluate(d, q, defaultSettings()); len(got) != 1 || got[0].RoomTypeID != "r2" || got[0].RatePlanID != 2 {
+		t.Errorf("filtered = %+v", got)
+	}
+}
+
+func TestAvailabilityIsOneQuery(t *testing.T) {
+	h := newFakeHost(t)
+	const evil = "x'; DROP TABLE stay_units; --"
+	h.answer = func(call) (string, error) {
+		return `{"room_types":[{"id":"x'; DROP TABLE stay_units; --","name":"Double","max_adults":2,"max_children":1,"closed":false,"free_units":[5,6]}],
+"plans":[{"id":1,"code":"flex","name":"Flex","payment_mode":"full"}],"seasons":[],
+"prices":[{"rate_plan_id":1,"room_type_id":"x'; DROP TABLE stay_units; --","season_id":null,"adults":2,"cents":10000}],
+"restrictions":[],"fees":[]}`, nil
+	}
+	got, err := availability(availQuery{CheckIn: "2027-05-10", CheckOut: "2027-05-12", Adults: 2, RoomTypeID: evil})
+	if err != nil || len(got) != 1 || !got[0].Available || got[0].UnitID != 5 {
+		t.Fatalf("availability = %+v, %v", got, err)
+	}
+	c := h.dbCalls()
+	if len(c) != 1 || c[0].fn != sdk.FnDBQuery {
+		t.Fatalf("db calls = %+v", c)
+	}
+	for _, want := range []string{"stay_nights", "expires_at > now()"} {
+		if !strings.Contains(c[0].sql, want) {
+			t.Errorf("SQL lacks %q", want)
+		}
+	}
+	if strings.Contains(c[0].sql, "DROP") || strings.Contains(c[0].sql, "2027") {
+		t.Error("input is in the SQL text")
+	}
+	assertGuardWords(t, c[0].sql)
+	if len(c[0].args) != 4 || c[0].args[2] != evil {
+		t.Errorf("args = %v", c[0].args)
+	}
+}
+
+func TestAvailabilityInvalidSkipsDatabase(t *testing.T) {
+	h := newFakeHost(t)
+	got, err := availability(availQuery{CheckIn: "nope", CheckOut: "2027-05-12", Adults: 2})
+	if err != nil || len(got) != 1 || got[0].Reason != "invalid" || len(h.dbCalls()) != 0 {
+		t.Errorf("got %+v, %v, calls %d", got, err, len(h.dbCalls()))
+	}
+}
+
+func TestAvailabilityDateBoundsEdges(t *testing.T) {
+	// the clock is 2027-01-01 12:00 UTC
+	for in, ok := range map[string]bool{
+		"2026-12-31": true, "2026-12-30": false, "2027-01-01": true, "2028-12-31": true, "2029-01-01": true, "2029-01-02": false,
+	} {
+		d, _ := time.Parse(dateLayout, in)
+		q := availQuery{CheckIn: in, CheckOut: d.AddDate(0, 0, 1).Format(dateLayout), Adults: 2}
+		if got := validQuery(q) == nil; got != ok {
+			t.Errorf("check_in %s valid = %v, want %v", in, got, ok)
+		}
+	}
+}
