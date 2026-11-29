@@ -288,6 +288,27 @@ func TestICalImportPGLongStayUnderWayKeepsItsNights(t *testing.T) {
 	}
 }
 
+// An event that started yesterday keeps its real dates: it is not an arrival
+// today and still shows its real length.
+func TestICalImportPGStartedEventIsNotAnArrival(t *testing.T) {
+	p := newICalPG(t, 1)
+	p.body = calendar("a " + feedDay(-1) + " " + feedDay(2))
+	for i := 0; i < 2; i++ {
+		p.sync(t)
+		if n := p.icalNights(t); n != 2 {
+			t.Fatalf("sync %d: %d nights, want the 2 still to come", i+1, n)
+		}
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_events WHERE check_in = $1::date AND check_out = $2::date`,
+		now().AddDate(0, 0, -1).Format(dateLayout), now().AddDate(0, 0, 2).Format(dateLayout)); n != 1 {
+		t.Fatalf("the event row does not keep the feed's dates")
+	}
+	_, body := adminGet(t, "/admin/today", asEditor, nil)
+	if body["arriving"] != 0.0 {
+		t.Errorf("an event under way is listed as arriving: %v", body)
+	}
+}
+
 func TestICalImportPGEventThatBecameLongIsNotReleased(t *testing.T) {
 	p := newICalPG(t, 1)
 	p.body = calendar("a " + feedDay(2) + " " + feedDay(5))

@@ -87,7 +87,7 @@ func readFeed(f feedRow, loc *time.Location, today string, dl deadline) error {
 		if st.Cancelled || st.CheckOut.Format(dateLayout) <= today {
 			continue
 		}
-		st, ok := clampToWindow(st, today)
+		win, ok := clampToWindow(st, today)
 		if !ok {
 			continue
 		}
@@ -95,7 +95,7 @@ func readFeed(f feedRow, loc *time.Location, today string, dl deadline) error {
 			return nil
 		}
 		uids = append(uids, st.UID)
-		if err := syncEvent(f, st); err != nil {
+		if err := syncEvent(f, st, win); err != nil {
 			return err
 		}
 	}
@@ -146,8 +146,11 @@ func feedFailed(id int64, reason string) error {
 // syncEvent stores one event and places its nights when they are not all
 // there: a new event, one whose range grew or whose placement was cut short,
 // or one with open clashes (a lapsed hold or a cancelled booking may have freed a night).
-func syncEvent(f feedRow, st icalStay) error {
-	in, out := st.CheckIn.Format(dateLayout), st.CheckOut.Format(dateLayout)
+// The event row keeps the feed's own dates (the Today page reads them as the
+// arrival and departure); win, st cut to the import window, bounds the nights.
+func syncEvent(f feedRow, st, win icalStay) error {
+	ci, co := st.CheckIn.Format(dateLayout), st.CheckOut.Format(dateLayout)
+	in, out := win.CheckIn.Format(dateLayout), win.CheckOut.Format(dateLayout)
 	var ev struct {
 		ID      int64 `json:"id"`
 		New     bool  `json:"new"`
@@ -164,17 +167,17 @@ func syncEvent(f feedRow, st icalStay) error {
     check_out = EXCLUDED.check_out, seen_at = now()
   RETURNING id, (xmax = 0) AS fresh
 ), gone AS (
-  DELETE FROM stay_nights WHERE ical_event_id IN (SELECT id FROM up) AND (night < $4::date OR night >= $5::date) RETURNING 1
+  DELETE FROM stay_nights WHERE ical_event_id IN (SELECT id FROM up) AND (night < $6::date OR night >= $7::date) RETURNING 1
 ), goneclash AS (
-  DELETE FROM stay_ical_clashes WHERE event_id IN (SELECT id FROM up) AND (night < $4::date OR night >= $5::date) RETURNING 1
+  DELETE FROM stay_ical_clashes WHERE event_id IN (SELECT id FROM up) AND (night < $6::date OR night >= $7::date) RETURNING 1
 )
 SELECT jsonb_build_object('id', up.id, 'new', up.fresh,
-  'placed', (SELECT count(*) FROM stay_nights WHERE ical_event_id = up.id AND night >= $4::date AND night < $5::date),
-  'clashes', (SELECT count(*) FROM stay_ical_clashes WHERE event_id = up.id AND night >= $4::date AND night < $5::date))
-FROM up`, &ev, f.ID, st.UID, st.Summary, in, out); err != nil {
+  'placed', (SELECT count(*) FROM stay_nights WHERE ical_event_id = up.id AND night >= $6::date AND night < $7::date),
+  'clashes', (SELECT count(*) FROM stay_ical_clashes WHERE event_id = up.id AND night >= $6::date AND night < $7::date))
+FROM up`, &ev, f.ID, st.UID, st.Summary, ci, co, in, out); err != nil {
 		return err
 	}
-	if !ev.New && ev.Clashes == 0 && ev.Placed >= st.nights() {
+	if !ev.New && ev.Clashes == 0 && ev.Placed >= win.nights() {
 		return nil
 	}
 	if err := placeEvent(ev.ID, f.RoomTypeID, in, out); err != nil {
