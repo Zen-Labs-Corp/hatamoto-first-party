@@ -52,6 +52,14 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveEmailsGet(r.User), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/emails":
 		return serveEmailsPost(r), true
+	case get && r.Pattern == "/admin/rates":
+		return serveRatesGet(r.User), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/rates":
+		return serveRatesPost(r), true
+	case get && r.Pattern == "/admin/extras":
+		return serveExtrasGet(r.User), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/extras":
+		return serveExtrasPost(r), true
 	case get && r.Pattern == "/admin/channels":
 		return serveChannelsGet(r.User), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/channels":
