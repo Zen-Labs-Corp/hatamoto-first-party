@@ -43,7 +43,7 @@ func newICalFetchHost(t *testing.T) *icalFetchHost {
 			if a, ok := h.events[c.args[1].(string)]; ok {
 				return a, nil
 			}
-			return `{"id":7,"new":true,"changed":false,"placed":0,"clashes":0}`, nil
+			return `{"id":7,"new":true,"placed":0,"clashes":0}`, nil
 		}
 		return "null", nil
 	}
@@ -126,19 +126,19 @@ func TestICalImportSyncsEvents(t *testing.T) {
 func TestICalImportUnchangedFeedWritesNoNights(t *testing.T) {
 	h := newICalFetchHost(t)
 	h.body = readTestdata(t, "booking.ics")
-	done := `{"id":7,"new":false,"changed":false,"placed":2,"clashes":0}`
+	done := `{"id":7,"new":false,"placed":2,"clashes":0}`
 	h.events = map[string]string{"bk-1001@example.test": done, "bk-1002@example.test": done}
 	runICal(newDeadline(icalBudget))
 	if n := len(h.sqls("INSERT INTO stay_nights")) + len(h.sqls("INSERT INTO stay_ical_clashes")); n != 0 {
 		t.Errorf("%d night or clash writes for an unchanged feed", n)
 	}
 
-	// A moved event is placed again, a half-placed one too, one with open clashes too.
+	// A grown event (nothing placed yet) is placed, a half-placed one too, one with open clashes too.
 	h = newICalFetchHost(t)
 	h.body = readTestdata(t, "booking.ics")
 	h.events = map[string]string{
-		"bk-1001@example.test": `{"id":7,"new":false,"changed":true,"placed":0,"clashes":0}`,
-		"bk-1002@example.test": `{"id":8,"new":false,"changed":false,"placed":1,"clashes":0}`,
+		"bk-1001@example.test": `{"id":7,"new":false,"placed":0,"clashes":0}`,
+		"bk-1002@example.test": `{"id":8,"new":false,"placed":1,"clashes":0}`,
 	}
 	runICal(newDeadline(icalBudget))
 	if n := len(h.sqls("INSERT INTO stay_nights")); n != 2 {
@@ -146,7 +146,7 @@ func TestICalImportUnchangedFeedWritesNoNights(t *testing.T) {
 	}
 	h = newICalFetchHost(t)
 	h.body = readTestdata(t, "booking.ics")
-	one := `{"id":7,"new":false,"changed":false,"placed":1,"clashes":1}`
+	one := `{"id":7,"new":false,"placed":1,"clashes":1}`
 	h.events = map[string]string{"bk-1001@example.test": one, "bk-1002@example.test": one}
 	runICal(newDeadline(icalBudget))
 	if n := len(h.sqls("INSERT INTO stay_nights")); n != 2 {

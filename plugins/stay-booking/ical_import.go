@@ -144,39 +144,37 @@ func feedFailed(id int64, reason string) error {
 }
 
 // syncEvent stores one event and places its nights when they are not all
-// there: a new or moved event, one whose placement was cut short, or one with
-// open clashes (a lapsed hold or a cancelled booking may have freed a night).
+// there: a new event, one whose range grew or whose placement was cut short,
+// or one with open clashes (a lapsed hold or a cancelled booking may have freed a night).
 func syncEvent(f feedRow, st icalStay) error {
 	in, out := st.CheckIn.Format(dateLayout), st.CheckOut.Format(dateLayout)
 	var ev struct {
 		ID      int64 `json:"id"`
 		New     bool  `json:"new"`
-		Changed bool  `json:"changed"`
 		Placed  int   `json:"placed"`
 		Clashes int   `json:"clashes"`
 	}
-	// A moved event drops its old nights and clashes in the same statement.
-	if err := dbJSON(`WITH prev AS (
-  SELECT id FROM stay_ical_events WHERE feed_id = $1 AND uid = $2
-    AND (check_in <> $4::date OR check_out <> $5::date)
-), gone AS (
-  DELETE FROM stay_nights WHERE ical_event_id IN (SELECT id FROM prev) RETURNING 1
-), goneclash AS (
-  DELETE FROM stay_ical_clashes WHERE event_id IN (SELECT id FROM prev) RETURNING 1
-), up AS (
+	// The event keeps the nights it still covers; the ones outside its range
+	// and their clashes go in the same statement. A range that grows or slides
+	// (an event cut at the horizon moves every day) leaves the rest in place,
+	// so no night is free for a hold in between.
+	if err := dbJSON(`WITH up AS (
   INSERT INTO stay_ical_events (feed_id, uid, summary, check_in, check_out) VALUES ($1, $2, $3, $4::date, $5::date)
   ON CONFLICT (feed_id, uid) DO UPDATE SET summary = EXCLUDED.summary, check_in = EXCLUDED.check_in,
     check_out = EXCLUDED.check_out, seen_at = now()
   RETURNING id, (xmax = 0) AS fresh
+), gone AS (
+  DELETE FROM stay_nights WHERE ical_event_id IN (SELECT id FROM up) AND (night < $4::date OR night >= $5::date) RETURNING 1
+), goneclash AS (
+  DELETE FROM stay_ical_clashes WHERE event_id IN (SELECT id FROM up) AND (night < $4::date OR night >= $5::date) RETURNING 1
 )
 SELECT jsonb_build_object('id', up.id, 'new', up.fresh,
-  'changed', EXISTS (SELECT 1 FROM prev),
-  'placed', CASE WHEN EXISTS (SELECT 1 FROM prev) THEN 0 ELSE (SELECT count(*) FROM stay_nights WHERE ical_event_id = up.id) END,
-  'clashes', CASE WHEN EXISTS (SELECT 1 FROM prev) THEN 0 ELSE (SELECT count(*) FROM stay_ical_clashes WHERE event_id = up.id) END)
+  'placed', (SELECT count(*) FROM stay_nights WHERE ical_event_id = up.id AND night >= $4::date AND night < $5::date),
+  'clashes', (SELECT count(*) FROM stay_ical_clashes WHERE event_id = up.id AND night >= $4::date AND night < $5::date))
 FROM up`, &ev, f.ID, st.UID, st.Summary, in, out); err != nil {
 		return err
 	}
-	if !ev.New && !ev.Changed && ev.Clashes == 0 && ev.Placed >= st.nights() {
+	if !ev.New && ev.Clashes == 0 && ev.Placed >= st.nights() {
 		return nil
 	}
 	if err := placeEvent(ev.ID, f.RoomTypeID, in, out); err != nil {

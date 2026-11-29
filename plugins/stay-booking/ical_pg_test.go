@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -311,5 +313,61 @@ func TestICalImportPGLongOwnerBlockStaysBlocked(t *testing.T) {
 		if n := p.icalNights(t); n != 200 {
 			t.Fatalf("sync %d: %d nights, want 200", i+1, n)
 		}
+	}
+}
+
+// An event cut at the horizon slides by a day every day. The nights it keeps
+// are not deleted and placed again: only the first goes and one is added.
+func TestICalImportPGSlidingHorizonLeavesKeptNightsAlone(t *testing.T) {
+	p := newICalPG(t, 1)
+	p.body = calendar("a " + feedDay(0) + " " + feedDay(900))
+	p.sync(t)
+	if n := p.icalNights(t); n != icalHorizonDays {
+		t.Fatalf("%d nights, want %d", n, icalHorizonDays)
+	}
+	version := func() map[string]string {
+		rows, err := p.e.pool.Query(context.Background(), `SELECT night::text, xmin::text FROM `+p.e.schema+`.stay_nights`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		m := map[string]string{}
+		for rows.Next() {
+			var night, xmin string
+			if err := rows.Scan(&night, &xmin); err != nil {
+				t.Fatal(err)
+			}
+			m[night] = xmin
+		}
+		return m
+	}
+	before := version()
+	first := feedDay(0)
+
+	orig := now
+	now = func() time.Time { return orig().AddDate(0, 0, 1) }
+	t.Cleanup(func() { now = orig })
+	p.sync(t)
+	after := version()
+	if n := p.icalNights(t); n != icalHorizonDays {
+		t.Fatalf("next day: %d nights, want %d", n, icalHorizonDays)
+	}
+	kept, added := 0, 0
+	for night, xmin := range after {
+		old, was := before[night]
+		switch {
+		case !was:
+			added++
+		case old != xmin:
+			t.Errorf("night %s was rewritten", night)
+		default:
+			kept++
+		}
+	}
+	if kept != icalHorizonDays-1 || added != 1 {
+		t.Errorf("kept %d, added %d; want %d and 1", kept, added, icalHorizonDays-1)
+	}
+	if _, still := after[first[:4]+"-"+first[4:6]+"-"+first[6:]]; still {
+		t.Error("the night that is now past is still held")
 	}
 }
