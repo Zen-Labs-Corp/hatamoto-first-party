@@ -75,6 +75,8 @@ AND id_deleted_at IS NOT NULL AND status = 'done'`, id) == 1
 // checked-in booking or one outside the window.
 func TestPGCheckinPrearrival(t *testing.T) {
 	e := openPG(t)
+	// The pre-arrival step does nothing while the preset is off.
+	e.settings = `{"hold_minutes":30,"checkin_preset":"basic","checkin_days_before":3}`
 	old := now
 	t.Cleanup(func() { now = old })
 	now = func() time.Time { return time.Date(2027, 6, 10, 3, 0, 0, 0, time.UTC) }
