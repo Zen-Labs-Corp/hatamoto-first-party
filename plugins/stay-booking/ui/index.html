@@ -8,8 +8,29 @@
 <body>
   <main>
     <h1>Stay booking</h1>
-    <p>Rooms and rates arrive with the admin part.</p>
-    <p id="counts"></p>
+    <nav class="tabs">
+      <button id="tab-today" type="button" class="tab">Today</button>
+      <button id="tab-calendar" type="button" class="tab">Calendar</button>
+      <button id="tab-bookings" type="button" class="tab">Bookings</button>
+      <button id="tab-rates" type="button" class="tab" hidden>Rooms and rates</button>
+      <button id="tab-extras" type="button" class="tab" hidden>Extras</button>
+      <button id="tab-channels" type="button" class="tab" hidden>Channels</button>
+      <button id="tab-checkin" type="button" class="tab">Check-in</button>
+      <button id="tab-emails" type="button" class="tab" hidden>Emails</button>
+    </nav>
+    <p id="notice" class="notice" hidden></p>
+
+    <section id="panel-today" hidden></section>
+    <section id="panel-calendar" hidden></section>
+    <section id="panel-bookings" hidden></section>
+    <section id="panel-rates" hidden></section>
+    <section id="panel-extras" hidden></section>
+    <section id="panel-channels" hidden></section>
+    <section id="panel-checkin" hidden></section>
+    <section id="panel-emails" hidden></section>
+    <section id="panel-detail" hidden></section>
+    <section id="panel-phone" hidden></section>
+    <section id="panel-block" hidden></section>
   </main>
   <script src="/plugin-ui/_sdk/bridge.js"></script>
   <script src="app.js"></script>
