@@ -30,6 +30,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 			return serveCheckinList(r), nil
 		case routeAdminCheckinCard:
 			return serveCheckinCard(r), nil
+		case routeAdminCheckinCSV:
+			return serveCheckinCSV(r), nil
 		}
 	}
 	if r.Method == http.MethodPost && r.Pattern == routeAdminCheckinReveal {

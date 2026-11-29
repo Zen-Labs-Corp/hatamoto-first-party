@@ -42,6 +42,7 @@
     { "method": "GET", "path": "/admin/checkin", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/admin/checkin/{id}", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/checkin/{id}/reveal", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/exports/checkin.csv" },
     { "method": "POST", "path": "/book/hold", "public": true },
     { "method": "POST", "path": "/book/details", "public": true },
     { "method": "POST", "path": "/book/pay", "public": true },

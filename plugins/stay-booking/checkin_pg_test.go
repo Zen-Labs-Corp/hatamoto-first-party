@@ -194,3 +194,27 @@ VALUES (7, 1, 'Marta', 'Lindqvist', 'fake-seal:abc', '{"document_no":"•••�
 		t.Errorf("list %d %s", res.Status, res.Body)
 	}
 }
+
+// TestPGCheckinExportBatch runs the export's guest query against a real
+// database: only guests of bookings arriving on the date, none of a cancelled
+// booking, in keyset order.
+func TestPGCheckinExportBatch(t *testing.T) {
+	e := openPG(t)
+	const booking = `INSERT INTO stay_bookings (id, code, secret, pay_code, status, room_type_id, check_in, check_out, adults)
+VALUES ($1, $2, $3, $4, $5, 'double', $6::date, '2027-06-20', 2)`
+	seed(t, e, booking, 1, "ARR-0001", "00000000000000000000000000000001", "paycode-arr-0001", "confirmed", "2027-06-12")
+	seed(t, e, booking, 2, "CAN-0002", "00000000000000000000000000000002", "paycode-can-0002", "cancelled", "2027-06-12")
+	seed(t, e, booking, 3, "LAT-0003", "00000000000000000000000000000003", "paycode-lat-0003", "confirmed", "2027-06-13")
+	for _, b := range []int{1, 2, 3} {
+		for g := 1; g <= 2; g++ {
+			seed(t, e, `INSERT INTO stay_checkin_guests (booking_id, guest_no, first_name, fields_sealed) VALUES ($1, $2, 'Marta', 'fake-seal:abc')`, b, g)
+		}
+	}
+	rows, err := regBatch("2027-06-12", 0)
+	if err != nil || len(rows) != 2 || rows[0].Code != "ARR-0001" || rows[0].No != 1 || rows[1].No != 2 || rows[0].Sealed != "fake-seal:abc" {
+		t.Fatalf("rows %+v err %v", rows, err)
+	}
+	if rows, err := regBatch("2027-06-12", rows[0].ID); err != nil || len(rows) != 1 {
+		t.Errorf("after the first row: %+v %v", rows, err)
+	}
+}
