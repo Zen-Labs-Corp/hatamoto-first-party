@@ -315,6 +315,22 @@ func TestICalImportSkipsEventsBeyondHorizon(t *testing.T) {
 	}
 }
 
+func TestICalImportSkipsEventsWithImpossibleDates(t *testing.T) {
+	h := newICalFetchHost(t)
+	good := icalOneEvent("good", "20270314", "20270316")
+	bad := strings.NewReplacer("BEGIN:VCALENDAR\r\n", "", "END:VCALENDAR\r\n", "")
+	h.body = "BEGIN:VCALENDAR\r\n" + bad.Replace(icalOneEvent("zero", "00000101", "00000102")) +
+		bad.Replace(icalOneEvent("zero-start", "00000101", "20270320")) + bad.Replace(good) + "END:VCALENDAR\r\n"
+	runICal(newDeadline(icalBudget))
+	up := h.sqls("INSERT INTO stay_ical_events")
+	if len(up) != 1 || up[0].args[1] != "good" {
+		t.Fatalf("upserts = %+v, want only the good event", up)
+	}
+	if len(h.sqls("SET last_ok_at = now()")) != 1 || len(h.sqls("SET last_error = $2")) != 0 {
+		t.Error("an impossible date must not fail the feed")
+	}
+}
+
 func TestICalImportClampsToHorizon(t *testing.T) {
 	h := newICalFetchHost(t) // today 2027-01-01, horizon 2028-12-31 (2028 is a leap year)
 	h.body = icalOneEvent("x", "20281220", "20290301")

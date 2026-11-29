@@ -43,7 +43,7 @@ type icalProp struct {
 // parseICalStays reads the VEVENTs of an iCalendar body as stays. Dates are
 // taken as-is for DATE values; date-times are converted to loc and their date
 // is used. Events without UID or start, overrides of one date (RECURRENCE-ID),
-// and events with no night are skipped, and so are events that end on or
+// events with no night or a date before 1900 are skipped, and so are events that end on or
 // before today (a YYYY-MM-DD hotel date). Alarms are ignored.
 func parseICalStays(body string, loc *time.Location, today string) ([]icalStay, error) {
 	if !strings.Contains(body, "BEGIN:VCALENDAR") {
@@ -127,10 +127,16 @@ func stayFromProps(props []icalProp, loc *time.Location) (icalStay, bool) {
 	default:
 		return st, false
 	}
-	if !st.CheckOut.After(st.CheckIn) {
+	if !st.CheckOut.After(st.CheckIn) || !plausibleYear(st.CheckIn) || !plausibleYear(st.CheckOut) {
 		return st, false
 	}
 	return st, true
+}
+
+// plausibleYear refuses dates PostgreSQL cannot store (year 0000 parses here
+// but not there) or that no booking calendar means: before 1900 or after 9999.
+func plausibleYear(t time.Time) bool {
+	return t.Year() >= 1900 && t.Year() <= 9999
 }
 
 // parseICalDate reads a DATE or DATE-TIME value as a hotel-local midnight.

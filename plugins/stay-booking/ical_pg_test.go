@@ -107,6 +107,18 @@ func TestICalImportPGPlacesAndIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestICalImportPGSkipsImpossibleDates(t *testing.T) {
+	p := newICalPG(t, 1)
+	p.body = calendar("zero 00000101 20270320", "a 20270314 20270316")
+	p.sync(t)
+	if n := p.icalNights(t); n != 2 {
+		t.Fatalf("%d imported nights, want 2", n)
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM stay_ical_feeds WHERE last_error IS NOT NULL`); n != 0 {
+		t.Error("the feed failed on a year-0000 event")
+	}
+}
+
 func TestICalImportPGClashesWithBooking(t *testing.T) {
 	p := newICalPG(t, 1)
 	seed(t, p.e, `INSERT INTO stay_nights (unit_id, night, booking_id) SELECT id, '2027-03-15', 1 FROM stay_units`)
