@@ -48,6 +48,10 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveBookingRefund(r), true
 	case get && r.Pattern == "/admin/exports/bookings.csv":
 		return serveBookingsCSV(r), true
+	case get && r.Pattern == "/admin/emails":
+		return serveEmailsGet(r.User), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/emails":
+		return serveEmailsPost(r), true
 	case get && r.Pattern == "/admin/channels":
 		return serveChannelsGet(r.User), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/channels":

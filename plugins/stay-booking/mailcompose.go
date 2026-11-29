@@ -110,7 +110,7 @@ func composeDoc(kind string, b *bookingView, s flowSettings, payload string) (ma
 		if !isConfirmed(b.Status) || b.MailedAt != "" {
 			return mailDoc{}, false
 		}
-		return confirmDoc(b, s), true
+		return withEmailText(kind, confirmDoc(b, s), b, ""), true
 	case mailCancel:
 		if b.Status != "cancelled" {
 			return mailDoc{}, false
@@ -119,11 +119,12 @@ func composeDoc(kind string, b *bookingView, s flowSettings, payload string) (ma
 		if b.RefundedCents > 0 {
 			refund = formatMoney(b.RefundedCents, b.Currency) + " is refunded to the card you paid with."
 		}
-		return mailDoc{Subject: "Booking cancelled " + code,
+		doc := mailDoc{Subject: "Booking cancelled " + code,
 			Lead:  []string{greeting(b), "Your booking " + code + " is cancelled. " + refund},
 			Rows:  stayRows(b),
 			After: []string{"We hope to welcome you another time."},
-			Foot:  hotelFoot(s)}, true
+			Foot:  hotelFoot(s)}
+		return withEmailText(kind, doc, b, refund), true
 	case mailLateRefund:
 		if b.GuestEmail == "" {
 			return mailDoc{}, false

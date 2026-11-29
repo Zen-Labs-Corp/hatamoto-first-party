@@ -30,6 +30,8 @@
     { "method": "POST", "path": "/admin/bookings/{id}/move", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/bookings/{id}/refund" },
     { "method": "GET", "path": "/admin/exports/bookings.csv" },
+    { "method": "GET", "path": "/admin/emails" },
+    { "method": "POST", "path": "/admin/emails" },
     { "method": "GET", "path": "/admin/channels" },
     { "method": "POST", "path": "/admin/channels" },
     { "method": "POST", "path": "/book/hold", "public": true },
