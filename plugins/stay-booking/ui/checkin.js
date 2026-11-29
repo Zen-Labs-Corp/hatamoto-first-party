@@ -135,7 +135,8 @@ if (typeof document !== "undefined" && document.querySelector("#ck-load")) {
   };
 
   // showPrint fetches the print page through the bridge and shows its card in
-  // the page, then asks the browser to print (a sandboxed frame may refuse).
+  // the page. The frame is sandboxed without allow-modals, so it cannot open a
+  // print dialog itself: the owner prints with the browser menu.
   const showPrint = async () => {
     if (!state.id) return;
     const res = await run(async () => {
@@ -148,7 +149,6 @@ if (typeof document !== "undefined" && document.querySelector("#ck-load")) {
     q("#ck-printbody").replaceChildren(...parts.map(toNode));
     q("#ck-printview").hidden = false;
     document.body.classList.add("printing");
-    try { window.print(); } catch { /* the frame may not print */ }
   };
 
   // showExport fetches the register CSV through the bridge into a box to copy.

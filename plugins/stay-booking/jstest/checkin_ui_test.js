@@ -54,4 +54,12 @@ assert.equal(m.qr, "data:image/png;base64,AAAA");
 assert.equal(cardModel({ code: "X", qr: "https://evil.example/x.png", guests: [] }).qr, "");
 assert.equal(cardModel({ code: "X", guests: [] }).canReveal, false);
 assert.equal(cardModel({ code: "X", id_deleted_at: "2027-07-16", guests: [] }).retention, "ID details deleted on 2027-07-16");
+// The admin frame is sandboxed without allow-modals: window.print() is a silent
+// no-op there, so the page must not call it or promise a dialog.
+const fs = require("node:fs");
+const path = require("node:path");
+const ui = (f) => fs.readFileSync(path.join(__dirname, "..", "ui", f), "utf8");
+assert.ok(!/window\.print\s*\(/.test(ui("checkin.js")));
+assert.ok(/Printable card/.test(ui("index.html")));
+assert.ok(!/dialog/i.test(ui("index.html")));
 console.log("checkin_ui_test ok");
