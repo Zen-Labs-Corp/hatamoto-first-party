@@ -31,26 +31,28 @@ type roomAvail struct {
 // quoteLine kinds: room, fee, extra, tax_included, tax_added, city_tax_hotel,
 // city_tax_online.
 type quoteLine struct {
-	Label string
-	Cents int64
-	Kind  string
+	Label string `json:"label"`
+	Cents int64  `json:"cents"`
+	Kind  string `json:"kind"`
 }
 
 // quoteResult is a priced stay. Total is what the flow charges: the inventory
 // total without the city tax due at the hotel. It holds CityTaxOnline and any
 // tax added on top of the prices, never CityTaxHotel.
+//
+// The JSON tags are the snapshot a booking stores in stay_bookings.quote.
 type quoteResult struct {
-	OK            bool
-	Reason        string
-	Lines         []quoteLine
-	RoomTotal     int64
-	Tax           int64
-	TaxIncluded   bool
-	CityTaxHotel  int64
-	CityTaxOnline int64
-	Total         int64
-	Currency      string
-	Nights        int
+	OK            bool        `json:"ok"`
+	Reason        string      `json:"reason,omitempty"`
+	Lines         []quoteLine `json:"lines"`
+	RoomTotal     int64       `json:"room_total"`
+	Tax           int64       `json:"tax"`
+	TaxIncluded   bool        `json:"tax_included"`
+	CityTaxHotel  int64       `json:"city_tax_hotel"`
+	CityTaxOnline int64       `json:"city_tax_online"`
+	Total         int64       `json:"total"`
+	Currency      string      `json:"currency"`
+	Nights        int         `json:"nights"`
 }
 
 // ratePlan is an active rate plan. CancelDaysBefore nil means non-refundable.
