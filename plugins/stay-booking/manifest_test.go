@@ -152,26 +152,119 @@ func TestManifestSDKValidate(t *testing.T) {
 	}
 }
 
-// TestManifestAdminSurface pins the admin page and its one route (contract
-// section 8): owner and editor only, nothing public.
-func TestManifestAdminSurface(t *testing.T) {
+// routeRoles is the one table of every route with its access (contract
+// sections 7 and 8). access is "public", "owner,editor", or "owner": the
+// owner-only routes carry no roles key and are not public. Check the manifest
+// by hand with:
+//
+//	jq -r '.routes[] | [.method, .path, (.public // false), (.roles | tostring)] | @tsv' plugins/stay-booking/plugin.json
+//
+// Later parts append their rows here.
+var routeRoles = []struct{ method, path, access string }{
+	{"GET", "/admin/status", "owner,editor"},
+	{"GET", "/admin/me", "owner,editor"},
+	{"GET", "/ical/{room_type}", "public"},
+	{"POST", "/book/hold", "public"},
+	{"POST", "/book/details", "public"},
+	{"POST", "/book/pay", "public"},
+	{"POST", "/stripe/webhook", "public"},
+	{"POST", "/my-booking/cancel", "public"},
+	{"GET", "/ics/{token}", "public"},
+}
+
+// TestManifestRoles pins the admin page and every route's access to the table.
+func TestManifestRoles(t *testing.T) {
 	m := loadManifest(t)
-	owners := []string{"owner", "editor"}
-	if m.UI.Title != "Stay booking" || !slices.Equal(m.UI.Roles, owners) {
+	both := []string{"owner", "editor"}
+	if m.UI.Title != "Stay booking" || !slices.Equal(m.UI.Roles, both) {
 		t.Errorf("ui = %+v", m.UI)
 	}
-	var admin int
+	want := map[string]string{}
+	for _, r := range routeRoles {
+		want[r.method+" "+r.path] = r.access
+	}
+	if len(want) != len(routeRoles) {
+		t.Fatal("routeRoles has a duplicate row")
+	}
+	contract := readFile(t, "CONTRACT.md")
+	seen := map[string]bool{}
 	for _, r := range m.Routes {
-		if r.Public {
+		key := r.Method + " " + r.Path
+		seen[key] = true
+		access, ok := want[key]
+		if !ok {
+			t.Errorf("route %s is not in routeRoles", key)
 			continue
 		}
-		admin++
-		if r.Method != "GET" || r.Path != "/admin/status" || !slices.Equal(r.Roles, owners) {
-			t.Errorf("non-public route = %+v", r)
+		if slices.Contains(r.Roles, "viewer") {
+			t.Errorf("%s allows viewer", key)
+		}
+		switch access {
+		case "public":
+			if !r.Public || r.Roles != nil {
+				t.Errorf("%s: public=%v roles=%v, want public and no roles", key, r.Public, r.Roles)
+			}
+		case "owner,editor":
+			if r.Public || !slices.Equal(r.Roles, both) {
+				t.Errorf("%s: public=%v roles=%v, want roles [owner editor]", key, r.Public, r.Roles)
+			}
+		case "owner":
+			if r.Public || r.Roles != nil {
+				t.Errorf("%s: public=%v roles=%v, owner-only means no roles key", key, r.Public, r.Roles)
+			}
+		default:
+			t.Errorf("%s: unknown access %q", key, access)
 		}
 	}
-	if admin != 1 {
-		t.Fatalf("%d non-public routes, want GET /admin/status only: %+v", admin, m.Routes)
+	for _, r := range routeRoles {
+		if !seen[r.method+" "+r.path] {
+			t.Errorf("routeRoles row %s %s is not in the manifest", r.method, r.path)
+		}
+		if !strings.Contains(contract, r.path) {
+			t.Errorf("%s is not in CONTRACT.md", r.path)
+		}
+	}
+	// Owner-only rows must stay without a roles key in the raw file too.
+	raw := readFile(t, "plugin.json")
+	if strings.Contains(raw, `"roles": ["owner"]`) || strings.Contains(raw, `"roles":["owner"]`) {
+		t.Error(`plugin.json writes "roles": ["owner"]; owner-only is no roles key`)
+	}
+}
+
+// TestEditorRoutesLeakNothing calls every owner+editor route as an editor
+// against a host whose database and settings hold secrets, and fails when any
+// of them reaches the body (an export token, an import address, a Stripe id, a
+// booking secret or pay code, a settings secret).
+func TestEditorRoutesLeakNothing(t *testing.T) {
+	secrets := []string{"SECRETTOKENHASH", "admin.booking.com/x?t=SECRET", "cs_test_x", "pi_test_x", "re_test_x",
+		"BOOKINGSECRETVALUE", "PAYCODEVALUE", "sk_test_SECRETSECRET", "whsec_SECRETSECRET"}
+	laced := `"ical_token_sha256":"SECRETTOKENHASH","url":"https://admin.booking.com/x?t=SECRET","session_id":"cs_test_x","payment_intent":"pi_test_x","refund_id":"re_test_x","secret":"BOOKINGSECRETVALUE","pay_code":"PAYCODEVALUE"`
+	h := newFakeHost(t)
+	h.settings = `{"currency":"EUR","stripe_secret_key":"sk_test_SECRETSECRET","stripe_webhook_secret":"whsec_SECRETSECRET"}`
+	h.answer = func(c call) (string, error) {
+		switch {
+		case strings.Contains(c.sql, "'live_holds'"):
+			// The shipped statement selects three counts and nothing else.
+			return `{"room_types":1,"units":1,"live_holds":0}`, nil
+		case strings.Contains(c.sql, "'rate_plans'"):
+			return `{"room_types":[{"id":"r","name":"R","active":true,"units":[],` + laced + `}],"rate_plans":[{"id":1,"code":"c","name":"P","payment_mode":"full","active":true,` + laced + `}]}`, nil
+		}
+		return `{` + laced + `}`, nil
+	}
+	for _, row := range routeRoles {
+		if row.access != "owner,editor" {
+			continue
+		}
+		res, err := serve(sdk.HTTPRequest{Method: row.method, Path: row.path, Pattern: row.path,
+			PathValues: map[string]string{"id": "1"}, User: asEditor, Body: "{}"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range secrets {
+			if strings.Contains(res.Body, s) {
+				t.Errorf("%s %s leaks %q to an editor", row.method, row.path, s)
+			}
+		}
 	}
 }
 

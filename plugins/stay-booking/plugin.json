@@ -16,6 +16,7 @@
   "ui": { "title": "Stay booking", "roles": ["owner", "editor"] },
   "routes": [
     { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/me", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/book/hold", "public": true },
     { "method": "POST", "path": "/book/details", "public": true },
     { "method": "POST", "path": "/book/pay", "public": true },
