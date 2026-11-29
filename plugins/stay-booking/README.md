@@ -2,18 +2,40 @@
 
 Direct booking for small hotels: availability, rate plans, extras, Stripe payments, manage-booking links, iCal sync and online check-in with a registration card.
 
-This release has the data and API layer (rooms, units, rates, availability, prices and short holds) and the guest booking flow on top of it: search, rooms and rates, guest details, payment on Stripe, confirmation emails, a calendar file, and a page where the guest cancels or asks the hotel. Calendar sync and online check-in arrive in later releases. The shared names those parts agree on are in [CONTRACT.md](CONTRACT.md).
+This release has the data and API layer (rooms, units, rates, availability, prices and short holds) and the guest booking flow on top of it: search, rooms and rates, guest details, payment on Stripe, confirmation emails, a calendar file, and a page where the guest cancels or asks the hotel. The admin page and the calendar sync (iCal) are in this release too. Online check-in arrives in a later release. The shared names those parts agree on are in [CONTRACT.md](CONTRACT.md).
 
 ## Use
 
 1. Install the plugin from Admin > Settings > Plugins and grant the permissions it asks for.
 2. Rooms come from your `room` entries (for example *Casa Albero double*): the plugin copies each published entry's name, maximum adults, maximum children and size into its own room types, when the entry changes and once an hour. A new or newly published room appears within the hour. An entry that is unpublished or deleted stops being offered; its history is kept.
-3. Units (the real rooms behind a room type), rate plans, seasons, prices, restrictions and fees are stored in the plugin's database. Editing them from the admin comes in a later release; the admin page only shows counts.
-4. Open the plugin's **Settings** tab to set the currency, taxes and hold time, and paste your Stripe keys (below).
-5. **Guest journey.** The booking pages are `stay-page` pages of your site: `/book` (search, then rooms and rates), `/book/details` and `/book/confirmed` (child pages under `book`) and `/my-booking`. The plugin fills the block that carries the `stay-booking` anchor on each of them. The guest searches, picks a room and a rate, enters name, email and arrival time, and pays on Stripe's own page (or chooses to pay at the hotel when you allow it). The room is held while the guest pays. After payment the guest sees a confirmation, gets an email with a link to a calendar file and to the manage page, and can cancel there.
-6. **Offers.** A button that links to `/book?rate=<rate_code>` opens the booking page with that rate plan preselected and the offer shown.
-7. **Stripe setup.** Create a webhook endpoint in your Stripe dashboard with the URL `https://<your site>/p/stay-booking/stripe/webhook` and these events: `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed`. Paste the signing secret (`whsec_`) and a secret or restricted key (`sk_` or `rk_`) into the plugin's settings. Until both are set the booking pages show that online booking opens soon. The site address must be set so the plugin knows where to send guests back from Stripe.
-8. **Template helpers.** `plugin_stay_booking_from_price <room entry id>` prints "from EUR 139", the lowest nightly price with tax. `plugin_stay_booking_search_date <days>` prints today plus that many days for a search form. The plugin also adds hotel and room structured data (JSON-LD) to the home page and the room entries.
+3. Units (the real rooms behind a room type), rate plans, seasons, prices, restrictions and fees are stored in the plugin's database. You edit them on the admin page (step 4). Room types and their descriptions stay in Content > Rooms.
+4. **Admin page.** Open Plugins > Stay booking. It has one page with tabs:
+   - **Today**: arrivals, departures and guests in house, with *Mark arrived* and *Mark departed*, the day's occupancy, a warning row when a channel booking clashes with another booking, and **+ Phone booking**. An arrival from a channel shows the channel's name and "at OTA", never a guest.
+   - **Calendar**: 14 days at a time, one row per room, with earlier, today and later buttons. Blue bars are direct and phone bookings, purple bars come from a channel, hatched bars are blocked nights, a faded bar is a room held while a guest pays and **!** marks a clash. Click a bar to open the booking, or an empty night to start a phone booking or block dates.
+   - **Bookings**: search by reference, name or email, filter by status, source and arrival dates, open a booking to read it, add staff notes, move it to another room of the same type, cancel it or refund it. **Print registration card** stays disabled until the check-in release.
+   - **Phone booking** and **Block dates** (from Today or the Calendar): a phone booking takes the room the same way the website does, so it can never double-book; you pick *Paid at the desk* or *Pay at hotel*. Blocking a room, a room type or the whole hotel is refused, with the bookings in the way listed, when guests already hold nights in the range.
+   - **Rooms and rates** (owner only): the units behind each room type (room numbers are unique across the hotel), rate plans (payment mode, deposit percent, child supplement, extra adult, free cancellation days or non-refundable), seasons, prices by number of adults, restrictions (minimum stay, no arrival, no departure) and fees. Each row has Save and Delete; a row that nights, bookings or holds still use is not deleted.
+   - **Extras** (owner only): breakfast, parking and the like, priced per stay, per night, per guest or per guest per night, with an optional cap per night.
+   - **Channels** (owner only) and **Emails** (owner only): see below.
+   - **Check-in**: a placeholder until the check-in release.
+
+   **Roles.** The owner sees every tab. An editor (front desk) sees Today, Calendar, Bookings and Check-in, can take phone bookings, block dates, add notes, move rooms and mark arrivals and departures. Rooms and rates, Extras, Channels, Emails, refunds, cancelling a booking and the bookings CSV are owner only: the tabs are hidden for editors and the routes refuse them.
+   - **Refunds** follow the booking's rate plan: *Refund* cancels and returns the money when the free cancellation period allows it, and says so when it does not; *Cancel booking* cancels without a refund (a booking paid at the desk is refunded there). Both ask for a second click.
+   - **Emails** (confirmation, cancellation, pre-arrival): the subject and the opening lines can be changed, with the placeholders `{guest} {room} {check_in} {check_out} {code} {link}`. The booking details, prices and links are always added. *Reset to default* goes back to the shipped text. The pre-arrival text is sent by online check-in.
+5. Open the plugin's **Settings** tab to set the currency, taxes and hold time, and paste your Stripe keys (below).
+6. **Guest journey.** The booking pages are `stay-page` pages of your site: `/book` (search, then rooms and rates), `/book/details` and `/book/confirmed` (child pages under `book`) and `/my-booking`. The plugin fills the block that carries the `stay-booking` anchor on each of them. The guest searches, picks a room and a rate, enters name, email and arrival time, and pays on Stripe's own page (or chooses to pay at the hotel when you allow it). The room is held while the guest pays. After payment the guest sees a confirmation, gets an email with a link to a calendar file and to the manage page, and can cancel there.
+7. **Offers.** A button that links to `/book?rate=<rate_code>` opens the booking page with that rate plan preselected and the offer shown.
+8. **Stripe setup.** Create a webhook endpoint in your Stripe dashboard with the URL `https://<your site>/p/stay-booking/stripe/webhook` and these events: `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed`. Paste the signing secret (`whsec_`) and a secret or restricted key (`sk_` or `rk_`) into the plugin's settings. Until both are set the booking pages show that online booking opens soon. The site address must be set so the plugin knows where to send guests back from Stripe.
+9. **Template helpers.** `plugin_stay_booking_from_price <room entry id>` prints "from EUR 139", the lowest nightly price with tax. `plugin_stay_booking_search_date <days>` prints today plus that many days for a search form. The plugin also adds hotel and room structured data (JSON-LD) to the home page and the room entries.
+
+### Channels (iCal)
+
+Each room type can read the calendars of Booking.com, Airbnb, Expedia, Vrbo and Google and offers one calendar of its own.
+
+- **Import.** On the Channels tab, paste a channel's calendar address under the room type and press Save. The plugin reads it every 15 minutes (or press *Sync now*), and the nights it shows are taken from your availability. An address is never shown again after you save it: you see the host and the last four characters. When a read fails the tab says why and the last good data stays.
+- **Clashes.** The sync is not instant, so a guest can book a night on the website while a channel books it too. Today then shows a warning row naming both bookings; the Calendar marks them with **!**. Nothing is cancelled for you.
+- **Export.** Each room type has a calendar address you paste into a channel's "import calendar" setting. It lists the nights taken by your own bookings, holds and blocked nights, never imported channel events (so channels do not feed each other), and no guest names. A night is listed only when **every** active unit of the room type is taken, so the channel never closes a room type that still has a free room. *New link* makes a new address and the old one stops working at once; the new address is shown once.
+- **Not a channel manager.** The plugin does not send prices or availability to a channel. The export link needs your site address (the page that carries the booking form), which the Channels tab reads from the `/book` page.
 
 ## Settings
 
@@ -45,11 +67,11 @@ The form on the rates page carries a single-use token: a booking form can be sen
 - `entities.read`: reads your `room` entries (name, maximum adults, maximum children, size) to build the room types.
 - `db`: keeps room types, units, closed dates, rates, seasons, prices, restrictions, fees, holds, nights, bookings, payments and the mail queue in the plugin's own database schema.
 - `settings`: reads the settings above. The Stripe keys are used only to call Stripe and are never logged.
-- `http.fetch`: talks to Stripe (`api.stripe.com`, the only outside host) to open Checkout sessions, read their state and send refunds. The Stripe key goes only in the request header; Stripe's answers are never logged.
+- `http.fetch`: talks to Stripe (`api.stripe.com`) to open Checkout sessions, read their state and send refunds, and reads the calendar addresses you paste on the Channels tab, only on these hosts: `*.booking.com`, `*.airbnb.com`, `*.expedia.com`, `*.vrbo.com` and `calendar.google.com`. The Stripe key goes only in the request header; Stripe's and the channels' answers are never logged.
 - `mail.send`: sends the booking confirmation, cancellation and refund emails to guests and the booking notices to your contact email. Each message goes to one address; a failed send is retried later and never sent twice.
 - `log`: writes a short warning when a room copy or the hourly upkeep fails (the step and the error code, or a room entry id); it never logs a guest's personal data.
 
-Nothing else: no other outside hosts, no scripts added to your pages.
+Nothing else: no other outside hosts (a calendar address on another host is refused), no scripts added to your pages.
 
 ## Data kept
 
@@ -62,6 +84,11 @@ All of it lives in the plugin's own database:
 - **Bookings**: the booking code and a private link secret; the stay (room type, unit, rate plan, dates, adults, children); the guest's **name, email address, phone number and arrival time**; whether the guest agreed to marketing mail (opt-in) and when the terms were accepted; the price lines, total, amount paid, amount refunded and the cancellation deadline; the site address at the time of booking; notes and the status. A held booking has no guest data until the guest submits the details form.
 - **Payments**: per Stripe Checkout session, only Stripe's ids (`cs_`, `pi_`, `re_`), the Checkout page address, the amount and currency and the status. **No card data** is ever received, stored or logged: the guest pays on Stripe's page.
 - **Webhook events**: the Stripe event ids already handled, with the outcome, so a repeated delivery changes nothing.
+- **Calendar feeds**: the address of each channel calendar you paste. It is a secret: it is never shown again and no route returns it; the Channels tab shows only the host and the last four characters. Removing a feed deletes it.
+- **Export links**: for each room type, a SHA-256 fingerprint of the current export link and when it was made. The link itself is not kept, so it is shown once.
+- **Imported events and their nights** from the channel calendars (dates and the channel only, no guest data), until the event leaves the calendar, and the **clashes** found between them and your own bookings, until the clash ends.
+- **Staff notes** on a booking (the note, the user who wrote it and when). They are erased with the booking.
+- **Email texts**: the subject and opening text you save for the confirmation, cancellation and pre-arrival emails.
 - **Mail queue**: the kind of each message and the booking it belongs to, until it is sent. The text of a guest's "Ask us" message is kept there until it is sent.
 - **Retention**: a booking and its guest, payment and mail rows are deleted **Keep bookings for (days)** after check-out (`retention_booking_days`, 1095 days, three years, by default; 365 to 3650). A held booking that is not paid in time is ended and its room released by the upkeep; its record is erased with the others, on the same date rule. The hourly upkeep does the erasing, in small batches.
 
@@ -86,6 +113,10 @@ All of it lives in the plugin's own database:
 - **English only**: the booking pages and emails are in English. Pages keep the paths the contract names (`/book`, `/book/details`, `/book/confirmed`, `/my-booking`), also on sites with other languages.
 - **Page cache**: the from price, the search form's default dates and the structured data come from pages the site may cache, so they can be stale for a while. Availability on the booking pages is read for each guest.
 - **Child ages**: a search asks for a number of children, not their ages; every child counts as at the free age for pricing, and the real ages are not asked.
+- **Export rule**: a night is in the export only when every active unit of the room type is taken by a booking, a hold or a block of your own, from yesterday up to a year ahead.
+- **Clash window**: the sync runs every 15 minutes, so a night can be sold twice inside that window. Today warns about clashes from today on.
+- **Calendar**: at most 62 days at a time (the page asks for 14); many rooms are shown in pages, with *More rooms*.
+- **Bookings CSV**: at most 10000 rows and 700 KiB; narrow the dates or the status when it is refused.
 - Cancellation: a refundable booking cancels with a refund up to and including its deadline day (hotel time zone); after that the guest can only ask the hotel. A non-refundable booking cancels until the check-in day with no refund. A booking paid at the hotel cancels with no payment movement.
 
 ## Build

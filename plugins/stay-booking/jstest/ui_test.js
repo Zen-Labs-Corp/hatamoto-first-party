@@ -1,0 +1,279 @@
+// Run with: node jstest/ui_test.js
+// Runs ui/app.js against a minimal DOM stub; no dependencies. Lives outside
+// ui/ because everything under ui/ is served.
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const src = fs.readFileSync(path.join(__dirname, "..", "ui", "app.js"), "utf8");
+
+class Node {
+  constructor(tag) {
+    this.tag = tag;
+    this.children = [];
+    this.handlers = {};
+    this.hidden = false;
+    this.value = "";
+    this.textContent = "";
+    this.className = "";
+    this.classes = new Set();
+    this.classList = { toggle: (c, on) => (on ? this.classes.add(c) : this.classes.delete(c)) };
+  }
+  append(...kids) { this.children.push(...kids); }
+  replaceChildren(...kids) { this.children = kids; }
+  addEventListener(type, fn) { this.handlers[type] = fn; }
+  select() {}
+}
+
+// textOf is every text in a subtree, as the page would show it.
+function textOf(n) {
+  if (typeof n === "string") return n;
+  return [n.textContent, ...n.children.map(textOf)].join(" ");
+}
+
+function find(n, pred, out = []) {
+  if (typeof n === "string") return out;
+  if (pred(n)) out.push(n);
+  n.children.forEach((c) => find(c, pred, out));
+  return out;
+}
+
+const reply = (status, obj) => ({ status, body: JSON.stringify(obj) });
+const same = (got, want, msg) => assert.equal(JSON.stringify(got), JSON.stringify(want), msg);
+
+const ME = {
+  ok: true, role: "owner", currency: "EUR", today: "2027-03-12", timezone: "UTC",
+  catalogue: {
+    room_types: [{ id: "courtyard", name: "Courtyard", active: true, units: [{ id: 1, label: "104", active: true }, { id: 2, label: "105", active: true }] }],
+    rate_plans: [{ id: 1, code: "flex", name: "Flexible", payment_mode: "full", active: true }],
+  },
+};
+
+// load runs the page; respond(method, path, body) returns {status, body}.
+async function load({ role = "owner", respond, timers = [] }) {
+  const els = new Proxy({}, { get(t, k) { return (t[k] ??= new Node(k)); } });
+  const routes = [];
+  const document = { querySelector: (s) => els[s], createElement: (t) => new Node(t) };
+  const hatamoto = {
+    ready: Promise.resolve(),
+    route: async (method, p, body, query) => {
+      routes.push({ method, p, body, query });
+      if (p === "/admin/me") return reply(200, { ...ME, role });
+      return respond(method, p, body, query);
+    },
+  };
+  const mod = { exports: {} };
+  let clock = 1000000;
+  class FakeDate extends Date { static now() { return clock; } }
+  const location = { hash: "" };
+  const context = vm.createContext({ document, hatamoto, module: mod, location, setTimeout: (fn) => timers.push(fn), Date: FakeDate });
+  vm.runInContext(src, context);
+  await mod.exports.started;
+  await new Promise((r) => setTimeout(r, 5));
+  return { els, routes, api: mod.exports, tick: (ms) => { clock += ms; } };
+}
+
+const TODAY = { ok: true, date: "2027-03-12", arriving: 0, checked_in: 0, leaving: 0, in_house: 0, occupancy_pct: 0, arrivals: [], departures: [], staying: [], clashes: [] };
+const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, rows: [], extras: [], emails: [], room_types: [] });
+
+(async () => {
+  // the sandbox has no modal dialogs, markup injection, network or storage
+  for (const bad of [/\b(confirm|alert|prompt)\s*\(/, /innerHTML|insertAdjacentHTML/, /\beval\s*\(/, /hatamoto\.host/, /localStorage/, /\bfetch\s*\(/, /100vh/]) {
+    assert.ok(!bad.test(src), `ui/app.js must not match ${bad}`);
+  }
+
+  // an editor sees Today, Calendar, Bookings and Check-in only
+  let ctx = await load({ role: "editor", respond: quiet });
+  for (const t of ["rates", "extras", "channels", "emails"]) assert.equal(ctx.els[`#tab-${t}`].hidden, true, `editor: ${t} hidden`);
+  for (const t of ["today", "calendar", "bookings", "checkin"]) assert.equal(ctx.els[`#tab-${t}`].hidden, false, `editor: ${t} shown`);
+  // an editor who opens an owner tab by hash lands on Today and never calls its route
+  ctx.els["#tab-rates"].hidden = true;
+  await ctx.api.showTab("rates");
+  assert.equal(ctx.els["#panel-today"].hidden, false);
+  assert.ok(!ctx.routes.some((r) => r.p === "/admin/rates"));
+
+  // the owner sees all eight
+  ctx = await load({ respond: quiet });
+  for (const t of ["today", "calendar", "bookings", "rates", "extras", "channels", "checkin", "emails"]) assert.equal(ctx.els[`#tab-${t}`].hidden, false, `owner: ${t}`);
+
+  // the first load failing with 503 asks for the Database permission
+  const notice503 = await (async () => {
+    const els = new Proxy({}, { get(t, k) { return (t[k] ??= new Node(k)); } });
+    const mod = { exports: {} };
+    const hatamoto = { ready: Promise.resolve(), route: async () => reply(503, { error: "unavailable" }) };
+    vm.runInContext(src, vm.createContext({ document: { querySelector: (s) => els[s], createElement: (t) => new Node(t) }, hatamoto, module: mod, location: { hash: "" }, setTimeout }));
+    await mod.exports.started;
+    return els["#notice"];
+  })();
+  assert.match(notice503.textContent, /Grant the Database permission/);
+
+  // money follows the currency setting
+  ctx = await load({ respond: quiet });
+  assert.match(ctx.api.money(600, "EUR"), /6/);
+  assert.match(ctx.api.money(600, "EUR"), /€|EUR/);
+  assert.equal(ctx.api.parseMoney("12,50", "EUR"), 1250);
+  assert.ok(Number.isNaN(ctx.api.parseMoney("12.505", "EUR")));
+  assert.equal(ctx.api.plainMoney(1250, "EUR"), "12.50");
+
+  // the calendar: channel bars are purple, a clash shows "!", a held bar is faded, a phone booking says Phone
+  const CAL = {
+    ok: true, from: "2027-03-12", days: 14, next_unit: 0,
+    units: [{ id: 1, label: "104", room_type: "Courtyard", bars: [
+      { first: "2027-03-12", end: "2027-03-15", source: "ical", label: "Airbnb", clash: true, held: false },
+      { first: "2027-03-16", end: "2027-03-18", source: "direct", label: "<img src=x>", booking_id: 9, clash: false, held: false },
+      { first: "2027-03-19", end: "2027-03-20", source: "direct", label: "held", clash: false, held: true },
+      { first: "2027-03-21", end: "2027-03-23", source: "block", label: "Painting", block_id: 4, clash: false, held: false },
+    ] }],
+  };
+  ctx = await load({ respond: (m, p) => (p === "/admin/calendar" ? reply(200, CAL) : quiet(m, p)) });
+  await ctx.api.showTab("calendar");
+  const panel = ctx.els["#panel-calendar"];
+  const ical = find(panel, (n) => n.className.includes("bar-ical"));
+  assert.equal(ical.length, 1);
+  assert.equal(ical[0].colSpan, 3);
+  assert.match(textOf(ical[0]), /Airbnb/);
+  assert.ok(find(ical[0], (n) => n.className.includes("clash") && n.textContent === "!").length === 1, "clash marker");
+  assert.equal(find(panel, (n) => n.className.includes("bar-block")).length, 1);
+  assert.ok(find(panel, (n) => n.className.includes("held")).length === 1);
+  // guest text stays text: no element is made from it
+  assert.ok(textOf(panel).includes("<img src=x>"));
+  assert.equal(find(panel, (n) => n.tag === "img").length, 0);
+  // empty nights are clickable
+  assert.ok(find(panel, (n) => n.className === "empty").every((n) => typeof n.handlers.click === "function"));
+  assert.equal(ctx.api.sourceLabel("manual"), "Phone");
+  assert.equal(ctx.api.sourceLabel("direct"), "Direct");
+
+  // calendar paging asks for the neighbouring 14 days
+  const prev = find(panel, (n) => n.tag === "button" && n.textContent === "< Earlier")[0];
+  ctx.routes.length = 0;
+  await prev.handlers.click();
+  assert.equal(ctx.routes[0].query.from, "2027-02-26");
+
+  // booking detail: a guest name with markup renders as text; a phone booking reads Phone; Print is disabled
+  const DETAIL = { id: 9, code: "CA-4K7Q", guest_name: "<img src=x>", guest_email: "a@example.test", guest_phone: "", arrival_time: "18:00",
+    unit: { id: 1, label: "104" }, room_type: "Courtyard", check_in: "2027-03-14", check_out: "2027-03-17", nights: 3, adults: 2, children: 0,
+    rate_plan_name: "Flexible", quote: [{ label: "3 nights", cents: 36000 }], total_cents: 36000, paid_cents: 0, balance_cents: 36000, refunded_cents: 0,
+    city_tax_cents: 0, currency: "EUR", status: "confirmed", source: "manual", pay_mode: "pay_at_hotel", cancel_deadline: null, notes: [{ body: "quiet room", author_id: "u", created_at: "2027-03-01T10:00:00Z" }], can_refund: true };
+  ctx = await load({ respond: (m, p) => (p === "/admin/bookings/9" ? reply(200, { ok: true, booking: DETAIL }) : quiet(m, p)) });
+  await ctx.api.openDetail(9);
+  const det = ctx.els["#panel-detail"];
+  assert.equal(find(det, (n) => n.tag === "img").length, 0);
+  assert.ok(textOf(det).includes("Source: Phone"));
+  assert.ok(textOf(det).includes("quiet room"));
+  const card = find(det, (n) => n.tag === "button" && n.textContent === "Print registration card")[0];
+  assert.equal(card.disabled, true);
+  assert.ok(textOf(det).includes("arrives with check-in"));
+  assert.ok(textOf(det).includes("Check-in Not started") || textOf(det).includes("Check-in  Not started"), "Check-in line");
+  assert.ok(textOf(det).includes("2 adults 0 children") && textOf(det).includes("3 nights"));
+  // a single child reads singular; the detail highlights Bookings
+  const one = await load({ respond: (m, p) => (p === "/admin/bookings/9" ? reply(200, { ok: true, booking: { ...DETAIL, adults: 1, children: 1, checkin: "done" } }) : quiet(m, p)) });
+  await one.api.openDetail(9);
+  assert.ok(textOf(one.els["#panel-detail"]).includes("1 adult 1 child,"));
+  assert.ok(textOf(one.els["#panel-detail"]).includes("Done"));
+  assert.ok(one.els["#tab-bookings"].classes.has("active"), "detail highlights Bookings");
+  // Cancel is two clicks and sends refund:false
+  const cancel = find(det, (n) => n.tag === "button" && n.textContent === "Cancel booking")[0];
+  ctx.routes.length = 0;
+  await cancel.handlers.click();
+  assert.equal(cancel.textContent, "Confirm cancel");
+  assert.equal(ctx.routes.length, 0, "first click: no call");
+  ctx.tick(1000);
+  await cancel.handlers.click();
+  same(ctx.routes[0].body, { refund: false });
+  assert.equal(ctx.routes[0].p, "/admin/bookings/9/refund");
+  // an editor sees neither Cancel nor Refund
+  ctx = await load({ role: "editor", respond: (m, p) => (p === "/admin/bookings/9" ? reply(200, { ok: true, booking: { ...DETAIL, can_refund: false } }) : quiet(m, p)) });
+  await ctx.api.openDetail(9);
+  assert.equal(find(ctx.els["#panel-detail"], (n) => /Cancel booking|Refund/.test(n.textContent)).length, 0);
+
+  // phone and block forms keep the tab they were opened from highlighted
+  ctx = await load({ respond: quiet });
+  const openPhone = find(ctx.els["#panel-today"], (n) => n.tag === "button" && n.textContent === "+ Phone booking")[0];
+  await openPhone.handlers.click();
+  assert.equal(ctx.els["#panel-phone"].hidden, false);
+  assert.ok(ctx.els["#tab-today"].classes.has("active"), "Today stays highlighted");
+  assert.ok(!ctx.els["#tab-bookings"].classes.has("active"), "Bookings is not highlighted");
+
+  // Today: an imported arrival shows the channel and "at OTA", no guest
+  const T = { ...TODAY, arriving: 1, arrivals: [{ id: 0, code: "", guest: "", room: "201 Balcony", arrival_time: "", check_in: "2027-03-12", check_out: "2027-03-14", nights: 2, source: "ical", status: "confirmed", currency: "", balance_cents: 0, channel: "Booking.com" }],
+    clashes: [{ text: "201 Balcony: Booking.com 14-16 Mar overlaps Ito (direct)" }] };
+  ctx = await load({ respond: (m, p) => (p === "/admin/today" ? reply(200, T) : quiet(m, p)) });
+  const today = textOf(ctx.els["#panel-today"]);
+  assert.ok(today.includes("Booking.com") && today.includes("at OTA"));
+  assert.ok(find(ctx.els["#panel-today"], (n) => n.tag === "th" && n.textContent === "Check-in").length === 1, "Check-in column");
+  const T2 = { ...T, arrivals: [{ ...T.arrivals[0], id: 5, code: "CA-1", guest: "Ito", channel: "", source: "direct", checkin: "not_started" }] };
+  const ctx2 = await load({ respond: (m, p) => (p === "/admin/today" ? reply(200, T2) : quiet(m, p)) });
+  assert.ok(textOf(ctx2.els["#panel-today"]).includes("Not started"));
+  assert.ok(today.includes("overlaps Ito"));
+  assert.equal(find(ctx.els["#panel-today"], (n) => n.textContent === "Mark arrived").length, 0, "no button for a channel row");
+
+  // Channels: the feed address field is empty after Save and only host…tail is shown
+  const CH = { ok: true, site_origin: "https://hotel.example.test", room_types: [{ id: "courtyard", name: "Courtyard", active: true, units: 2,
+    feeds: [{ id: 3, channel: "booking", host: "admin.booking.com", tail: "ab12", last_ok_at: null, last_error: "blocked host", last_count: 0 }],
+    export: { created_at: null, path: "/p/stay-booking/ical/courtyard" } }] };
+  let saved = false;
+  ctx = await load({ respond: (m, p, body) => {
+    if (p === "/admin/channels" && m === "GET") return reply(200, CH);
+    if (p === "/admin/channels" && body.action === "save_feed") { saved = true; return reply(200, { ok: true }); }
+    if (p === "/admin/channels" && body.action === "new_export_link") return reply(200, { ok: true, url: "https://hotel.example.test/p/stay-booking/ical/courtyard?token=abc", path: "/p/stay-booking/ical/courtyard" });
+    return quiet(m, p);
+  } });
+  await ctx.api.showTab("channels");
+  let chan = ctx.els["#panel-channels"];
+  assert.ok(textOf(chan).includes("admin.booking.com…ab12"));
+  assert.ok(textOf(chan).includes("failed") && textOf(chan).includes("we keep the last good data"));
+  // Booking.com already has a feed here: the select starts on the next free channel
+  assert.equal(find(chan, (n) => n.tag === "select")[0].value, "airbnb");
+  const urlInput = find(chan, (n) => n.type === "url")[0];
+  urlInput.value = "https://admin.booking.com/hotel/ical.html?t=secret";
+  const saveBtn = find(chan, (n) => n.tag === "button" && n.textContent === "Save")[0];
+  await saveBtn.handlers.click();
+  assert.ok(saved);
+  assert.equal(urlInput.value, "", "address cleared after save");
+  await new Promise((r) => setTimeout(r, 5));
+  chan = ctx.els["#panel-channels"];
+  assert.ok(!textOf(chan).includes("secret"), "the address is never shown again");
+  // no copyable export field before New link: an address without its token never works
+  assert.equal(find(chan, (n) => n.className === "copy").length, 0, "no tokenless export address");
+  assert.ok(textOf(chan).includes("Link hidden. Press New link to get a new address (the old one stops working)."));
+  // New link is two clicks and shows the new URL once; reopening the tab drops it
+  const newLink = find(chan, (n) => n.tag === "button" && n.textContent === "New link")[0];
+  await newLink.handlers.click();
+  assert.equal(newLink.textContent, "Confirm new link");
+  ctx.tick(1000);
+  await newLink.handlers.click();
+  assert.ok(find(chan, (n) => n.className === "copy").some((n) => n.value.includes("token=abc")));
+  assert.ok(textOf(chan).includes("Copy it now; we only keep a fingerprint"));
+  await ctx.api.openChannels();
+  assert.ok(find(ctx.els["#panel-channels"], (n) => n.className === "copy").every((n) => !n.value.includes("token=")));
+
+  // Emails: Reset to default is two clicks
+  const EM = { ok: true, emails: [{ kind: "confirmation", subject: "Your booking {code}", body: "Hello {guest}", custom: false, placeholders: ["{guest}", "{code}"] }] };
+  ctx = await load({ respond: (m, p) => (p === "/admin/emails" && m === "GET" ? reply(200, EM) : p === "/admin/emails" ? reply(200, { ok: true }) : quiet(m, p)) });
+  await ctx.api.showTab("emails");
+  const reset = find(ctx.els["#panel-emails"], (n) => n.tag === "button" && n.textContent === "Reset to default")[0];
+  ctx.routes.length = 0;
+  await reset.handlers.click();
+  assert.equal(reset.textContent, "Confirm reset");
+  assert.equal(ctx.routes.length, 0);
+  ctx.tick(1000);
+  await reset.handlers.click();
+  same(ctx.routes[0].body, { kind: "confirmation", op: "reset" });
+
+  // Extras: unit labels
+  assert.equal(ctx.api.EXTRA_UNITS.guest_night, "per guest per night");
+  assert.equal(ctx.api.EXTRA_UNITS.stay, "per stay");
+  const EX = { ok: true, extras: [{ id: 1, code: "breakfast", name: "Breakfast", unit: "guest_night", price_cents: 1200, cap_per_night: null, active: true, sort: 0 }] };
+  ctx = await load({ respond: (m, p) => (p === "/admin/extras" ? reply(200, EX) : quiet(m, p)) });
+  await ctx.api.showTab("extras");
+  const sel = find(ctx.els["#panel-extras"], (n) => n.tag === "select")[0];
+  assert.equal(sel.children.find((o) => o.value === "guest_night").textContent, "per guest per night");
+  // saving sends exactly the row's fields (the route refuses unknown keys)
+  ctx.routes.length = 0;
+  await find(ctx.els["#panel-extras"], (n) => n.tag === "button" && n.textContent === "Save")[0].handlers.click();
+  same(ctx.routes[0].body, { op: "save", row: { id: 1, code: "breakfast", name: "Breakfast", unit: "guest_night", price_cents: 1200, cap_per_night: null, active: true, sort: 0 } });
+
+  console.log("ui_test.js: ok");
+})().catch((e) => { console.error(e); process.exit(1); });

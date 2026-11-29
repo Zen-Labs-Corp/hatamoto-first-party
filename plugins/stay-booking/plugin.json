@@ -11,17 +11,40 @@
     "mail.send",
     "log"
   ],
-  "allowed_hosts": ["api.stripe.com"],
+  "allowed_hosts": ["api.stripe.com", "*.booking.com", "*.airbnb.com", "*.expedia.com", "*.vrbo.com", "calendar.google.com"],
   "request_headers": ["stripe-signature"],
   "ui": { "title": "Stay booking", "roles": ["owner", "editor"] },
   "routes": [
     { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/me", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/today", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/bookings/{id}/arrived", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/bookings/{id}/departed", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/calendar", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/bookings", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/bookings", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/bookings/{id}", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/blocks", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/blocks/{id}/delete", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/bookings/{id}/notes", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/bookings/{id}/move", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/bookings/{id}/refund" },
+    { "method": "GET", "path": "/admin/exports/bookings.csv" },
+    { "method": "GET", "path": "/admin/emails" },
+    { "method": "POST", "path": "/admin/emails" },
+    { "method": "GET", "path": "/admin/rates" },
+    { "method": "POST", "path": "/admin/rates" },
+    { "method": "GET", "path": "/admin/extras" },
+    { "method": "POST", "path": "/admin/extras" },
+    { "method": "GET", "path": "/admin/channels" },
+    { "method": "POST", "path": "/admin/channels" },
     { "method": "POST", "path": "/book/hold", "public": true },
     { "method": "POST", "path": "/book/details", "public": true },
     { "method": "POST", "path": "/book/pay", "public": true },
     { "method": "POST", "path": "/stripe/webhook", "public": true },
     { "method": "POST", "path": "/my-booking/cancel", "public": true },
-    { "method": "GET", "path": "/ics/{token}", "public": true }
+    { "method": "GET", "path": "/ics/{token}", "public": true },
+    { "method": "GET", "path": "/ical/{room_type}", "public": true }
   ],
   "page_paths": ["/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"],
   "page_query": ["checkin", "checkout", "adults", "children", "room", "rate", "t", "step", "guest"],
@@ -36,12 +59,14 @@
       "jsonld.enrich": 1000,
       "func_from_price": 1000,
       "on_cron_maintain": 10000,
-      "on_cron_mail": 10000
+      "on_cron_mail": 10000,
+      "on_cron_ical": 10000
     }
   },
   "cron": [
     { "name": "maintain", "every": "1h" },
-    { "name": "mail", "every": "5m" }
+    { "name": "mail", "every": "5m" },
+    { "name": "ical", "every": "15m" }
   ],
   "settings_schema": {
     "type": "object",

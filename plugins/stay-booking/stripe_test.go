@@ -39,8 +39,9 @@ func newProvHost(t *testing.T) *provHost {
 	t.Helper()
 	h := &provHost{answers: map[string][2]string{}}
 	clock := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	prev := now
 	now = func() time.Time { return clock }
-	t.Cleanup(func() { now = time.Now })
+	t.Cleanup(func() { now = prev })
 	callHost = func(fn string, args, out any) error {
 		a, _ := args.(map[string]any)
 		switch fn {
