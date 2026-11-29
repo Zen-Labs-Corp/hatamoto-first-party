@@ -17,7 +17,7 @@ r=$tmp/r
 fixture() { # a fresh throwaway repo at $r
   rm -rf "$r"
   mkdir -p "$r/scripts" "$r/plugins/hn" "$r/kits"
-  cp scripts/check-kit.sh scripts/hatamoto-bin.sh scripts/kit-theme-sections.txt "$r/scripts/"
+  cp scripts/check-kit.sh scripts/hatamoto-bin.sh scripts/kit-theme-sections.txt scripts/kit-anchor-plugins.txt "$r/scripts/"
   cp .hatamoto-core "$r/"
   cp -r plugins/hn/plugin.json plugins/hn/schemas plugins/hn/sections "$r/plugins/hn/"
   cp -r kits/hn "$r/kits/hn"
@@ -78,11 +78,14 @@ if grep -q 'FAIL  kit check' <<<"$out" && grep -q 'check-kit: kit hn .*problem' 
   echo "ok   a page that is its own parent fails the kit check and every step still reports"
 else echo "FAIL a page that is its own parent: $out"; fails=$((fails + 1)); fi
 
-# anchor: a content block whose props.anchor is the plugin name marks a plugin page
-fixture; mutate '(.pages[] | select(.slug == "reply")).blocks = [{"type":"content","props":{"anchor":"hn","headline":"Reply"}}]'
-passes "plugin page marked by the plugin anchor passes"
-fixture; mutate '(.pages[] | select(.slug == "faq")).blocks[0].props.anchor = "hn"'
-expect_fail "plugin anchor on a page that is no page path" 'FAIL  page parity'
+# anchor: a content block whose props.anchor is the name of a plugin in kit-anchor-plugins.txt marks a plugin page
+anchor_reply='(.pages[] | select(.slug == "reply")).blocks = [{"type":"content","props":{"anchor":"hn","headline":"Reply"}}]'
+fixture; echo hn >>"$r/scripts/kit-anchor-plugins.txt"; mutate "$anchor_reply"
+passes "plugin page marked by the anchor of a listed plugin passes"
+fixture; mutate "$anchor_reply"
+expect_fail "anchor of a plugin that is not in kit-anchor-plugins.txt" 'FAIL  page parity'
+fixture; echo hn >>"$r/scripts/kit-anchor-plugins.txt"; mutate '(.pages[] | select(.slug == "faq")).blocks[0].props.anchor = "hn"'
+expect_fail "listed plugin anchor on a page that is no page path" 'FAIL  page parity'
 
 # theme sections (scripts/kit-theme-sections.txt): only for themes the kit names
 fixture; mutate '.themes += [{"name":"yuugen","range":"^0.1"}] | (.pages[] | select(.slug == "faq")).blocks += [{"type":"room_cards","props":{}}]'

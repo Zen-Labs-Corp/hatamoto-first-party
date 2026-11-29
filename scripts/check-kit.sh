@@ -13,7 +13,8 @@
 # Usage: scripts/check-kit.sh kits/<name>
 # Env: HATAMOTO_BIN        hatamoto binary (default: scripts/hatamoto-bin.sh builds the pinned core)
 #      BUILTIN_SECTIONS    block types that need no plugin (default "content")
-#                          (block types of the kit's themes: scripts/kit-theme-sections.txt)
+#                          (block types of the kit's themes: scripts/kit-theme-sections.txt;
+#                          plugins that own a props.anchor block: scripts/kit-anchor-plugins.txt)
 #      CARE_PERMISSIONS    permissions the review screen leaves to the owner's own tick
 #                          (default below; ui.allow:* is always one)
 set -euo pipefail
@@ -58,6 +59,9 @@ theme_sections=$(jq -r '.themes[]?.name' "$k" | while read -r t; do
     awk -v t="$t" '!/^#/ && $1 == t && NF == 2 {print $2}' scripts/kit-theme-sections.txt
   fi
 done | jq -R . | jq -cs .)
+
+# a JSON array of the plugins whose pages replace a props.anchor block (scripts/kit-anchor-plugins.txt)
+anchor_plugins=$({ [ ! -f scripts/kit-anchor-plugins.txt ] || awk '!/^#/ && NF == 1 {print $1}' scripts/kit-anchor-plugins.txt; } | jq -R . | jq -cs .)
 
 # 1. files: only what core allows in a kit directory
 extra=$(git ls-files --cached --others --exclude-standard -- "$dir" | sed "s#^$dir/##" \
@@ -104,11 +108,11 @@ report sections "$probs" "every block type is a plugin or theme section, or buil
 probs=""
 for p in "${plugs[@]}"; do
   psec=$(sections_of "$p" | jq -R . | jq -cs .)
-  out=$(jq -r --slurpfile m "plugins/$p/plugin.json" --argjson psec "$psec" --arg p "$p" '
+  out=$(jq -r --slurpfile m "plugins/$p/plugin.json" --argjson psec "$psec" --argjson anchors "$anchor_plugins" --arg p "$p" '
     def fp($all): . as $x
       | if ($x.parent // "") == "" then "/" + $x.slug
         else first($all[] | select(.slug == $x.parent and (.parent // "") == "")) | "/" + .slug + "/" + $x.slug end;
-    def has_sec: any(.blocks[]?; (.type as $t | $psec | index($t) != null) or ((.props.anchor? // "") == $p));
+    def has_sec: any(.blocks[]?; (.type as $t | $psec | index($t) != null) or (($anchors | index($p)) != null and (.props.anchor? // "") == $p));
     . as $root
     | ($m[0].page_paths // []) as $paths
     | (.pages // []) as $pages
