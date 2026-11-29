@@ -21,7 +21,7 @@ type extra struct {
 // that cover the night.
 const usedExtras = `COALESCE((SELECT sum(be.qty) FROM stay_booking_extras be
       JOIN stay_bookings b ON b.id = be.booking_id
-      WHERE be.extra_id = %s AND b.status IN ('held', 'confirmed')
+      WHERE be.extra_id = %s AND b.status IN ('held', 'confirmed', 'arrived')
         AND b.check_in <= d.night::date AND b.check_out > d.night::date), 0)`
 
 // listExtrasSQL ($1 check-in, $2 check-out) lists the active extras with the

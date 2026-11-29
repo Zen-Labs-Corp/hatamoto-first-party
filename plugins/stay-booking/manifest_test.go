@@ -163,6 +163,9 @@ func TestManifestSDKValidate(t *testing.T) {
 var routeRoles = []struct{ method, path, access string }{
 	{"GET", "/admin/status", "owner,editor"},
 	{"GET", "/admin/me", "owner,editor"},
+	{"GET", "/admin/today", "owner,editor"},
+	{"POST", "/admin/bookings/{id}/arrived", "owner,editor"},
+	{"POST", "/admin/bookings/{id}/departed", "owner,editor"},
 	{"GET", "/admin/channels", "owner"},
 	{"POST", "/admin/channels", "owner"},
 	{"GET", "/ical/{room_type}", "public"},

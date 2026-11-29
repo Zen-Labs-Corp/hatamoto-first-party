@@ -135,7 +135,7 @@ const overCapCTE = `over AS (
   WHERE me.booking_id = $1
     AND COALESCE((SELECT sum(be.qty) FROM stay_booking_extras be
         JOIN stay_bookings b ON b.id = be.booking_id
-        WHERE be.extra_id = e.id AND b.status IN ('held', 'confirmed')
+        WHERE be.extra_id = e.id AND b.status IN ('held', 'confirmed', 'arrived')
           AND b.check_in <= d.night::date AND b.check_out > d.night::date), 0) > e.cap_per_night
   LIMIT 1)`
 
