@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -293,5 +294,19 @@ func TestRetentionDay(t *testing.T) {
 		if got := retentionDay(c.status, c.out, c.cancelled); got != c.want {
 			t.Errorf("%+v: %q", c, got)
 		}
+	}
+}
+
+// The date the arrivals list opens on is today in the hotel's time zone, not
+// the UTC date.
+func TestCheckinListDefaultsToHotelToday(t *testing.T) {
+	h := cardHost(t, nil)
+	old := now
+	t.Cleanup(func() { now = old })
+	now = func() time.Time { return time.Date(2027, 6, 10, 20, 0, 0, 0, time.UTC) }
+	h.settings = strings.Replace(h.settings, `{`, `{"timezone":"Pacific/Auckland",`, 1)
+	res, _ := serve(adminReq("GET", routeAdminCheckinList, "owner", "", nil))
+	if res.Status != 200 || !strings.Contains(res.Body, `"date":"2027-06-11"`) {
+		t.Errorf("status %d body %.80s", res.Status, res.Body)
 	}
 }
