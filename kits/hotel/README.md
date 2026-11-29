@@ -103,7 +103,6 @@ they are: new pages are created, and new menu items go in by hand.
 ```
 hatamoto kit apply hotel                                # fresh site
 hatamoto kit apply hotel --activate-theme --homepage    # existing site
-hmctl site create <slug> --domain <host> --kit hotel    # new hosted site
 ```
 
 Add `--dry-run` to print the steps and change nothing.
