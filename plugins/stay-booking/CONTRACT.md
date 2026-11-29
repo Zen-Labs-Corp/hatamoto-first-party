@@ -1,0 +1,283 @@
+# Stay-booking contract
+
+Canonical names for stay-booking, yuugen and the hotel kit. Later parts may append; never rename or renumber. Copied into hatamoto-first-party/plugins/stay-booking/CONTRACT.md by stay-scaffold-inventory.
+
+Owners are the parts: `scaffold-inventory`, `booking-flow`, `admin-ical`, `checkin`. Checked in the hatamoto repo.
+
+## 1. Plugin
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| name | `stay-booking` | scaffold-inventory | manifest `name` |
+| DB schema | `plugin_stay_booking` | scaffold-inventory | one schema per plugin |
+| version | `0.1.0` | scaffold-inventory | the plugin's own semver |
+| `sdk` | `^0.30` | scaffold-inventory | needs core v1.4.7 (SDK 0.30.0); lanes before the release use rc `v0.30.0-rc.1` |
+
+## 2. Permissions
+
+All plain; nothing Handle-with-care.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `entities.read` | permission | scaffold-inventory | rooms, offers |
+| `db` | permission | scaffold-inventory | |
+| `settings` | permission | scaffold-inventory | |
+| `log` | permission | scaffold-inventory | |
+| `mail.send` | permission | booking-flow | |
+| `http.fetch` | permission | booking-flow | Stripe, iCal import (hosts in section 3) |
+| `data.seal` | permission | checkin | seal context format `checkin:<booking_id>:<guest_no>` |
+
+## 3. `allowed_hosts`
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `api.stripe.com` | host | booking-flow | |
+| `*.booking.com` | host | admin-ical | iCal import |
+| `*.airbnb.com` | host | admin-ical | iCal import |
+| `*.expedia.com` | host | admin-ical | iCal import |
+| `*.vrbo.com` | host | admin-ical | iCal import |
+| `calendar.google.com` | host | admin-ical | not `*.google.com` |
+
+## 4. `request_headers`
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `stripe-signature` | header | booking-flow | Stripe webhook |
+
+## 5. Page paths and kit pages
+
+All six pages use kit schema `stay-page`, url_pattern `/{path}`. Manifest `page_paths` are these six paths.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `/book` | kit slug `book` (root) | booking-flow | search result, rooms and rates |
+| `/book/details` | kit slug `details`, parent `book` | booking-flow | guest details |
+| `/book/confirmed` | kit slug `confirmed`, parent `book` | booking-flow | |
+| `/my-booking` | kit slug `my-booking` (root) | booking-flow | |
+| `/check-in` | kit slug `check-in` (root) | checkin | |
+| `/check-in/done` | kit slug `done`, parent `check-in` | checkin | |
+
+## 6. `page_query` (9 keys)
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `checkin` | /book | booking-flow | arrival date |
+| `checkout` | /book | booking-flow | departure date |
+| `adults` | /book | booking-flow | |
+| `children` | /book | booking-flow | |
+| `room` | /book | booking-flow | room type |
+| `rate` | /book | booking-flow | rate plan code |
+| `t` | token: /book/details, /book/confirmed, /my-booking, /check-in, /check-in/done | booking-flow, checkin | booking token |
+| `step` | /check-in | checkin | |
+| `guest` | /check-in | checkin | guest number |
+
+## 7. Public routes
+
+Manifest path; served at `/p/stay-booking<path>`; `public: true`, no roles. Route wildcards are whole segments (PLUGIN_API.md), so no `{token}.png` or `{roomtype}.ics` (renamed, see section 16).
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `POST /book/hold` | public | booking-flow | search result to hold, 303 to `/book/details?t=` |
+| `POST /book/details` | public | booking-flow | guest details, terms tick, marketing opt-in |
+| `POST /book/pay` | public | booking-flow | start or restart Stripe Checkout for a held booking |
+| `POST /stripe/webhook` | public | booking-flow | uses `stripe-signature` |
+| `POST /my-booking/cancel` | public | booking-flow | |
+| `GET /ics/{token}` | public | booking-flow | guest calendar file |
+| `GET /ical/{room_type}` | public, query `token` | admin-ical | iCal export per room type |
+| `POST /checkin/step` | public | checkin | |
+| `POST /checkin/sign` | public | checkin | |
+| `GET /qr/{token}` | public, png | checkin | |
+
+## 8. Admin `ui` and admin routes
+
+`"ui": {"title": "Stay booking", "roles": ["owner","editor"]}`. Admin routes are not public. Role `owner+editor` means `"roles": ["owner","editor"]`; `owner` means the route has no `roles`.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `GET /admin/status` | owner+editor | scaffold-inventory | |
+| `GET /admin/me` | owner+editor | admin-ical | |
+| `GET /admin/today` | owner+editor | admin-ical | |
+| `GET /admin/calendar` | owner+editor | admin-ical | |
+| `GET /admin/bookings` | owner+editor | admin-ical | |
+| `GET /admin/bookings/{id}` | owner+editor | admin-ical | |
+| `POST /admin/bookings` | owner+editor | admin-ical | phone/manual booking |
+| `POST /admin/bookings/{id}/notes` | owner+editor | admin-ical | |
+| `POST /admin/bookings/{id}/arrived` | owner+editor | admin-ical | |
+| `POST /admin/bookings/{id}/departed` | owner+editor | admin-ical | |
+| `POST /admin/blocks` | owner+editor | admin-ical | |
+| `POST /admin/blocks/{id}/delete` | owner+editor | admin-ical | |
+| `GET /admin/checkin/{id}` | owner+editor | checkin | registration card |
+| `POST /admin/checkin/{id}/reveal` | owner+editor | checkin | |
+| `GET /admin/rates` | owner | admin-ical | |
+| `POST /admin/rates` | owner | admin-ical | |
+| `GET /admin/extras` | owner | admin-ical | |
+| `POST /admin/extras` | owner | admin-ical | |
+| `GET /admin/channels` | owner | admin-ical | |
+| `POST /admin/channels` | owner | admin-ical | |
+| `GET /admin/emails` | owner | admin-ical | |
+| `POST /admin/emails` | owner | admin-ical | |
+| `POST /admin/bookings/{id}/refund` | owner | admin-ical | |
+| `GET /admin/exports/bookings.csv` | owner | admin-ical | |
+| `GET /admin/exports/checkin.csv` | owner | checkin | (renamed, see section 16) was `/admin/checkin/export.csv` |
+| `POST /admin/settings/checkin` | owner | checkin | (renamed, see section 16) was `/admin/checkin/settings` |
+
+## 9. Settings keys (`settings_schema`)
+
+Write-only keys are marked WO.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `hotel_name` | "" | scaffold-inventory | |
+| `currency` | "EUR" | scaffold-inventory | |
+| `checkin_from` | "15:00" | scaffold-inventory | |
+| `checkout_by` | "11:00" | scaffold-inventory | |
+| `tax_percent` | 0 | scaffold-inventory | 0-100 |
+| `prices_include_tax` | true | scaffold-inventory | |
+| `city_tax_cents` | 0 | scaffold-inventory | per person per night |
+| `city_tax_max_nights` | 7 | scaffold-inventory | |
+| `city_tax_collect` | "hotel" | scaffold-inventory | `hotel` or `online` |
+| `child_free_under_age` | 4 | scaffold-inventory | |
+| `hold_minutes` | 30 | scaffold-inventory | 5-120 |
+| `retention_booking_days` | 1095 | scaffold-inventory | days |
+| `allow_pay_at_hotel` | false | scaffold-inventory | |
+| `stripe_secret_key` | WO | scaffold-inventory | write-only |
+| `stripe_webhook_secret` | WO | scaffold-inventory | write-only |
+| `checkin_preset` | "off" | checkin | off/basic/es/it/de/pt |
+| `checkin_days_before` | 3 | checkin | 0 = off |
+| `retention_id_days` | 30 | checkin | 1-1825 |
+
+Rate-plan columns (not settings): `payment_mode` (`full`/`deposit`/`pay_at_hotel`, default `full`), `deposit_percent`, `child_supplement_cents`.
+
+## 10. Cron
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `mail` | 5m, hook `on_cron_mail` | booking-flow | checkin adds pre-arrival |
+| `ical` | 15m, hook `on_cron_ical` | admin-ical | |
+| `maintain` | 1h, hook `on_cron_maintain` | scaffold-inventory | flow and checkin add steps |
+
+## 11. Hooks
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `entity.updated` | schema `room` only | scaffold-inventory | fail open |
+| `entity.deleted` | schema `room` only | scaffold-inventory | fail open |
+| `render.page` | the six page paths | booking-flow | checkin extends it for `/check-in*` |
+| `jsonld.enrich` | Hotel on home, HotelRoom + Offer on room entries | booking-flow | |
+
+## 12. Section and func
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `booking_search` | section: date + guests GET form to `/book` | booking-flow | theme partial calls it |
+| `from_price` | func; template `plugin_stay_booking_from_price <room entry id>` gives "from EUR 417" or "" | booking-flow | |
+
+## 13. Migrations
+
+Per plugin, goose Up only; append, never renumber.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `001_inventory.sql` | `stay_room_types`, `stay_units`, `stay_closed_dates`, `stay_holds`, `stay_nights` | scaffold-inventory | `UNIQUE (unit_id, night)` on `stay_nights` |
+| `002_rates.sql` | `stay_rate_plans`, `stay_seasons`, `stay_prices`, `stay_restrictions`, `stay_fees` | scaffold-inventory | |
+| `003_bookings.sql` | `stay_bookings`, `stay_extras`, `stay_booking_extras`, `stay_mail_queue` | booking-flow | |
+| `004_payments.sql` | `stay_payments`, `stay_webhook_events` | booking-flow | |
+| `005_ical.sql` | `stay_ical_feeds`, `stay_ical_events`, `stay_ical_clashes`, `stay_notes` | admin-ical | |
+| `006_checkin.sql` | `stay_checkin`, `stay_checkin_guests` | checkin | |
+
+## 14. Kit `hotel`
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| schemas | `room` (`/rooms/{slug}`), `offer` (`/offers/{slug}`), `stay-page` (`/{path}`, `{"type":"object"}`) | hotel-kit | 3 of 16; room and offer entries are the JSON in the two appendices below |
+| pages | `home` (homepage), `rooms`, `offers`, `book`, `details`, `confirmed`, `my-booking`, `check-in`, `done`, `about`, `dining`, `location`, `gallery`, `faq`, `policies`, `book-direct`, `contact`, `privacy` | hotel-kit | 18 of 32; `details`, `confirmed` under `book`, `done` under `check-in` |
+| plugins | `stay-booking` `^0.1` (grant all), `reviews`, `form-alerts`, `subscriber-sync`, `popups` | hotel-kit | 5 of 8 |
+| theme | `yuugen`, activate | hotel-kit | 1 of 8; calls `plugin_stay_booking_from_price` |
+| menus | `header`, `footer` | hotel-kit | theme menu locations `header`, `footer` |
+| switches | `homepage: home` | hotel-kit | |
+| kit `sdk` | `"sdk": "^0.30"` | hotel-kit | needs core with `pages[].parent` |
+
+## 15. Upfront notables
+
+- Stripe hold 30 minutes; children free under age 4 then a per-child supplement per rate plan; city tax per person per night with max-nights cap, paid at the hotel by default; `booking_search` as a plugin section plus a theme partial calling it; presets basic, ES, IT, DE, PT (FR later); editors: Today, Calendar, Bookings, registration cards, phone bookings, block dates, mark arrivals; owner only: rates, refunds, channels, Stripe, exports.
+
+## 16. Renamed
+
+These override the briefs and prompt.md.
+
+| Was | Now |
+|---|---|
+| `child_free_age` | `child_free_under_age` |
+| `keep_bookings_years` | `retention_booking_days` (days) |
+| brief `pay_at_hotel` setting | `allow_pay_at_hotel` (avoids a clash with the `payment_mode` value) |
+| kit slugs `book-details`, `book-confirmed`, `check-in-done` | `details`, `confirmed`, `done` under parents |
+| `/ical/{roomtype}.ics` | `/ical/{room_type}` |
+| `/admin/checkin/export.csv` | `/admin/exports/checkin.csv` |
+| `/admin/checkin/settings` | `/admin/settings/checkin` |
+| plugin-seal brief `FnSeal` / `FnOpen`, `SealArgs` etc. | `sdk.FnDataSeal` / `sdk.FnDataOpen` (wire `data.seal` / `data.open`); types `DataSealArgs`, `DataSealResult`, `DataOpenArgs`, `DataOpenResult` |
+
+## 17. SDK 0.30 surface
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| permission | `data.seal` (`sdk.PermDataSeal`) | hotel-contract | plain wording, not a warning |
+| `data.seal` | `{plaintext, context}` -> `{sealed}` | plugin-seal | `sdk.FnDataSeal` |
+| `data.open` | `{sealed, context}` -> `{plaintext}` | plugin-seal | `sdk.FnDataOpen` |
+| limits | `sdk.MaxSealPlaintextBytes` 65536, `sdk.MaxSealContextBytes` 128, `sdk.ValidSealContext` | hotel-contract | |
+| errors | until plugin-seal ships, calls answer `unknown_function`; with plugin-seal, `unavailable` without a key or when a value does not open | plugin-seal | |
+
+## 18. Schema notes
+
+The room and offer schemas (appendices below) are single kit `schemas[]` entries, pasted verbatim. Any change forced by `hatamoto kit check` is recorded here.
+
+- (none yet)
+
+## Appendix: room schema
+
+```json
+{
+  "slug": "room",
+  "name": "Rooms",
+  "schema": {
+    "type": "object",
+    "title": "Room",
+    "description": "A room type guests can book.",
+    "properties": {
+      "gallery": {"type": "array", "title": "Gallery", "items": {"type": "string", "x-hm-field": "image"}, "maxItems": 12},
+      "size_m2": {"type": "integer", "title": "Size (m²)", "minimum": 0},
+      "beds": {"type": "string", "title": "Beds", "x-hm-field": "plaintext"},
+      "max_adults": {"type": "integer", "title": "Max adults", "minimum": 1, "default": 2},
+      "max_children": {"type": "integer", "title": "Max children", "minimum": 0, "default": 0},
+      "amenities": {"type": "array", "title": "Amenities", "items": {"type": "string"}, "x-hm-field": "lines"},
+      "view": {"type": "string", "title": "View", "x-hm-field": "plaintext"},
+      "highlights": {"type": "array", "title": "Highlights", "items": {"type": "string"}, "x-hm-field": "lines"}
+    },
+    "required": ["max_adults"],
+    "x-hm-order": ["gallery", "size_m2", "beds", "max_adults", "max_children", "amenities", "view", "highlights"]
+  },
+  "settings": {"url_pattern": "/rooms/{slug}"}
+}
+```
+
+## Appendix: offer schema
+
+```json
+{
+  "slug": "offer",
+  "name": "Offers",
+  "schema": {
+    "type": "object",
+    "title": "Offer",
+    "description": "A package or special offer shown on the offers page.",
+    "properties": {
+      "image": {"type": "string", "title": "Image", "x-hm-field": "image"},
+      "summary": {"type": "string", "title": "Summary", "x-hm-field": "plaintext"},
+      "valid_from": {"type": "string", "title": "Valid from", "format": "date"},
+      "valid_to": {"type": "string", "title": "Valid to", "format": "date"},
+      "rate_code": {"type": "string", "title": "Rate code", "description": "Matches a rate plan code in stay-booking.", "pattern": "^[a-z0-9_-]{1,40}$"}
+    },
+    "x-hm-order": ["image", "summary", "valid_from", "valid_to", "rate_code"]
+  },
+  "settings": {"url_pattern": "/offers/{slug}"}
+}
+```

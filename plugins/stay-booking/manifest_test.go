@@ -178,3 +178,67 @@ func TestManifestWasmExports(t *testing.T) {
 		t.Error("routes are declared but there is no //go:wasmexport http_handle")
 	}
 }
+
+func readFile(t *testing.T, name string) string {
+	t.Helper()
+	raw, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func TestReadmeSections(t *testing.T) {
+	readme := readFile(t, "README.md")
+	for _, h := range []string{"Use", "Settings", "Permissions", "Data kept", "Limits", "Build", "License"} {
+		if !strings.Contains(readme, "\n## "+h+"\n") {
+			t.Errorf("README has no %q section", h)
+		}
+	}
+	for _, want := range []string{"Tax rounding rule", "Season rule", "1095"} {
+		if !strings.Contains(readme, want) {
+			t.Errorf("README does not mention %q", want)
+		}
+	}
+}
+
+// Every permission is explained in the README.
+func TestReadmeExplainsPermissions(t *testing.T) {
+	m := loadManifest(t)
+	_, after, ok := strings.Cut(readFile(t, "README.md"), "## Permissions")
+	if !ok {
+		t.Fatal("README has no Permissions section")
+	}
+	section, _, _ := strings.Cut(after, "\n## ")
+	for _, p := range m.Permissions {
+		if !strings.Contains(section, "- `"+p+"`") {
+			t.Errorf("README Permissions does not explain %s", p)
+		}
+	}
+}
+
+// CONTRACT.md is the shared contract: it names everything this plugin ships.
+func TestContractCopy(t *testing.T) {
+	c := readFile(t, "CONTRACT.md")
+	m := loadManifest(t)
+	want := []string{"## 16. Renamed", "## 17.", "001_inventory.sql", "002_rates.sql", `"rate_code"`, "`GET /admin/status`"}
+	for _, p := range m.Permissions {
+		want = append(want, "`"+p+"`")
+	}
+	for k := range m.Settings.Properties {
+		want = append(want, "`"+k+"`")
+	}
+	for _, cr := range m.Cron {
+		want = append(want, "`"+cr.Name+"`")
+	}
+	for _, w := range want {
+		if !strings.Contains(c, w) {
+			t.Errorf("CONTRACT.md lacks %s", w)
+		}
+	}
+	for _, bad := range []string{".pi/", "stay-checkin.md", "stay-admin-ical.md", "check-contract.sh"} {
+		if strings.Contains(c, bad) {
+			t.Errorf("CONTRACT.md mentions %s", bad)
+		}
+	}
+}
