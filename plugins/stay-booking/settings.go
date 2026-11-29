@@ -18,6 +18,12 @@ type settings struct {
 	HoldMinutes          int64  `json:"hold_minutes"`
 	RetentionBookingDays int64  `json:"retention_booking_days"`
 	AllowPayAtHotel      bool   `json:"allow_pay_at_hotel"`
+	// MaxUnpaidHolds caps the live unpaid held bookings of the site; 0 is
+	// three times the active units.
+	MaxUnpaidHolds int64 `json:"max_unpaid_holds"`
+	// MaxHotelPayPerEmail caps the pay at hotel confirmations of one email
+	// address per day.
+	MaxHotelPayPerEmail int64 `json:"max_pay_at_hotel_per_email"`
 }
 
 // UnmarshalJSON starts from the defaults so a missing key keeps its default
@@ -35,7 +41,7 @@ func defaultSettings() settings {
 	return settings{
 		Currency: "EUR", CheckinFrom: "15:00", CheckoutBy: "11:00",
 		PricesIncludeTax: true, CityTaxMaxNights: 7, CityTaxCollect: "hotel",
-		ChildFreeUnderAge: 4, HoldMinutes: 30, RetentionBookingDays: 1095,
+		ChildFreeUnderAge: 4, HoldMinutes: 30, RetentionBookingDays: 1095, MaxHotelPayPerEmail: 3,
 	}
 }
 
@@ -71,6 +77,8 @@ func (s *settings) normalize() {
 	s.ChildFreeUnderAge = clamp(s.ChildFreeUnderAge, 0, 17, d.ChildFreeUnderAge)
 	s.HoldMinutes = clamp(s.HoldMinutes, 5, 120, d.HoldMinutes)
 	s.RetentionBookingDays = clamp(s.RetentionBookingDays, 365, 3650, d.RetentionBookingDays)
+	s.MaxUnpaidHolds = clamp(s.MaxUnpaidHolds, 0, 1000, d.MaxUnpaidHolds)
+	s.MaxHotelPayPerEmail = clamp(s.MaxHotelPayPerEmail, 1, 50, d.MaxHotelPayPerEmail)
 }
 
 // clamp returns def when v is outside lo..hi.

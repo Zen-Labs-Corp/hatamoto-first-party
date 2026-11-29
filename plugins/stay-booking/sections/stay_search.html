@@ -1,0 +1,13 @@
+{{define "section-stay_search"}}{{$c := .Content}}{{if $c.checkin}}<section class="sb sb-search" style="max-width:720px;margin:0 auto">
+{{with $c.title}}<h2>{{.}}</h2>{{end}}
+{{with $c.offer}}<p class="sb-offer">Offer: {{.}}</p>{{end}}
+{{with $c.problem}}<p class="sb-problem" role="alert">{{.}}</p>{{end}}
+<form method="get" action="/book">
+<label>Arrive <input type="date" name="checkin" value="{{$c.checkin}}" min="{{$c.today}}" required></label>
+<label>Leave <input type="date" name="checkout" value="{{$c.checkout}}" min="{{$c.today}}" required></label>
+<label>Adults <select name="adults">{{range $c.adult_options}}{{if .sel}}<option value="{{.v}}" selected>{{.v}}</option>{{else}}<option value="{{.v}}">{{.v}}</option>{{end}}{{end}}</select></label>
+<label>Children <select name="children">{{range $c.child_options}}{{if .sel}}<option value="{{.v}}" selected>{{.v}}</option>{{else}}<option value="{{.v}}">{{.v}}</option>{{end}}{{end}}</select></label>
+{{with $c.rate}}<input type="hidden" name="rate" value="{{.}}">{{end}}
+<button type="submit">Check availability</button>
+</form>
+</section>{{end}}{{end}}

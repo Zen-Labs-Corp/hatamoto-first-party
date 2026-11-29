@@ -1,0 +1,216 @@
+package main
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+// confirmedCell is the Screen 4 booking, confirmed and paid in full.
+func confirmedCell(mods ...string) string {
+	s := strings.Replace(screen4Booking, `"status":"held",`, `"status":"confirmed","pay_code":"sbtestpay01","paid_cents":51600,"guest_email":"ana@example.com",`, 1)
+	for i := 0; i+1 < len(mods); i += 2 {
+		s = strings.Replace(s, mods[i], mods[i+1], 1)
+	}
+	return s
+}
+
+func managePage(t *testing.T, h *flowHostT, query map[string]string) sdk.PageContext {
+	t.Helper()
+	q := map[string]string{"t": detailToken()}
+	for k, v := range query {
+		q[k] = v
+	}
+	out, err := pageFilter(sdk.PageContext{Path: pathManage, Query: q, Blocks: []sdk.Block{{ID: "ph", Type: placeholderType}}})
+	if err != nil || len(out.Blocks) != 1 {
+		t.Fatalf("%+v %v", out, err)
+	}
+	return out
+}
+
+func manageHost(t *testing.T, mods ...string) *flowHostT {
+	h := flowHost(t)
+	h.settings = keysSettings
+	h.booking = confirmedCell(mods...)
+	return h
+}
+
+func TestManageShowsRefund(t *testing.T) {
+	h := manageHost(t)
+	b := managePage(t, h, nil).Blocks[0]
+	if b.Type != "stay_manage" || b.ID != "ph" {
+		t.Fatalf("block = %+v", b)
+	}
+	c := b.Content
+	if c["refund_text"] != "You get EUR 516.00 back." || c["can_cancel"] != true || c["ask_us"] != false ||
+		c["paid"] != "Paid EUR 516.00 (card)" || c["policy"] != "Free cancellation until 5 Jun." ||
+		c["code"] != "AB-2345" || c["room"] != "Double" || c["dates"] != "Sat 19 to Tue 22 Jun" || c["guests"] != "2 adults" {
+		t.Errorf("content = %+v", c)
+	}
+	html := renderSection(t, "stay_manage", c)
+	at, button := strings.Index(html, "EUR 516.00 back"), strings.Index(html, "Cancel this booking")
+	if at < 0 || button < 0 || at > button {
+		t.Errorf("the refund must be shown before the button:\n%s", html)
+	}
+	if strings.Count(html, `action="/p/stay-booking/my-booking/cancel"`) != 1 || strings.Contains(html, `value="ask"`) ||
+		!strings.Contains(html, `name="intent" value="cancel"`) || !strings.Contains(html, `name="t" value="`+detailToken()+`"`) {
+		t.Errorf("forms:\n%s", html)
+	}
+	if !strings.Contains(html, "/p/stay-booking/ics/") {
+		t.Error("no calendar link")
+	}
+	if n := len(h.statements("UPDATE")) + len(h.statements("INSERT INTO stay_b")); n != 0 {
+		t.Errorf("the page wrote %d times", n)
+	}
+}
+
+func TestManageDeadlineDayStillRefunds(t *testing.T) {
+	h := manageHost(t)
+	old := now
+	t.Cleanup(func() { now = old })
+	now = func() time.Time { return time.Date(2027, 6, 5, 20, 0, 0, 0, time.UTC) }
+	if c := managePage(t, h, nil).Blocks[0].Content; c["can_cancel"] != true {
+		t.Errorf("on the deadline day: %+v", c)
+	}
+}
+
+func TestManageAskUsAfterDeadline(t *testing.T) {
+	h := manageHost(t)
+	old := now
+	t.Cleanup(func() { now = old })
+	now = func() time.Time { return time.Date(2027, 6, 6, 9, 0, 0, 0, time.UTC) }
+	c := managePage(t, h, nil).Blocks[0].Content
+	if c["can_cancel"] != false || c["ask_us"] != true {
+		t.Fatalf("content = %+v", c)
+	}
+	html := renderSection(t, "stay_manage", c)
+	if strings.Contains(html, "Cancel this booking") || !strings.Contains(html, "Ask us") ||
+		!strings.Contains(html, `name="intent" value="ask"`) || !strings.Contains(html, `<input type="text" name="message" maxlength="500" required>`) ||
+		strings.Count(html, "<form") != 1 || strings.Contains(html, "<textarea") {
+		t.Errorf("after the deadline:\n%s", html)
+	}
+}
+
+func TestManageNonRefundableZero(t *testing.T) {
+	h := manageHost(t, `"cancel_deadline":"2027-06-05"`, `"cancel_deadline":""`)
+	c := managePage(t, h, nil).Blocks[0].Content
+	if c["refund_text"] != "No refund (non-refundable rate)." || c["can_cancel"] != true || c["ask_us"] != false ||
+		c["policy"] != "This rate cannot be refunded." {
+		t.Errorf("content = %+v", c)
+	}
+	if strings.Contains(renderSection(t, "stay_manage", c), "You get") {
+		t.Error("a refund is promised")
+	}
+}
+
+func TestManagePayAtHotel(t *testing.T) {
+	h := manageHost(t, `"paid_cents":51600`, `"paid_cents":0`, `"pay_now_cents":51600`, `"pay_now_cents":0`, `"balance_cents":0`, `"balance_cents":51600`,
+		`"pay_mode":"full"`, `"pay_mode":"pay_at_hotel"`)
+	c := managePage(t, h, nil).Blocks[0].Content
+	if c["paid"] != "Pay EUR 516 at the hotel" || c["can_cancel"] != true || !strings.Contains(c["refund_text"].(string), "nothing to refund") {
+		t.Errorf("content = %+v", c)
+	}
+}
+
+func TestManageDepositShowsBoth(t *testing.T) {
+	h := manageHost(t, `"paid_cents":51600`, `"paid_cents":15480`, `"balance_cents":0`, `"balance_cents":36120`)
+	c := managePage(t, h, nil).Blocks[0].Content
+	if c["paid"] != "Paid EUR 154.80 (card), EUR 361.20 at the hotel" || c["refund_text"] != "You get EUR 154.80 back." {
+		t.Errorf("content = %+v", c)
+	}
+}
+
+func TestManageCancelledShowsNoForms(t *testing.T) {
+	h := manageHost(t, `"status":"confirmed"`, `"status":"cancelled"`, `"paid_cents":51600`, `"paid_cents":51600,"refunded_cents":51600`)
+	c := managePage(t, h, map[string]string{"step": stepCancelled}).Blocks[0].Content
+	html := renderSection(t, "stay_manage", c)
+	if c["status_text"] == nil || c["message"] != manageSteps[stepCancelled] || strings.Contains(html, "<form") ||
+		!strings.Contains(html, "EUR 516.00 was refunded") {
+		t.Errorf("content = %+v\n%s", c, html)
+	}
+}
+
+func TestManageStepMessages(t *testing.T) {
+	h := manageHost(t)
+	for step, want := range manageSteps {
+		c := managePage(t, h, map[string]string{"step": step}).Blocks[0].Content
+		if c["message"] != want {
+			t.Errorf("%s: %v", step, c["message"])
+		}
+	}
+	if c := managePage(t, h, nil).Blocks[0].Content; c["message"] != nil {
+		t.Errorf("message without a step: %v", c["message"])
+	}
+	html := renderSection(t, "stay_manage", managePage(t, h, map[string]string{"step": stepTryAgain}).Blocks[0].Content)
+	if !strings.Contains(html, `role="alert"`) {
+		t.Error("a failed cancel is not an alert")
+	}
+}
+
+func TestTokenOtherBookingNotFound(t *testing.T) {
+	h := manageHost(t)
+	inner := h.answer
+	h.answer = func(c call) (string, error) { // the database finds a booking by its own secret only
+		if strings.Contains(c.sql, "FROM stay_bookings b") && c.args[0] != detailSecret {
+			return `null`, nil
+		}
+		return inner(c)
+	}
+	notFound := func(name, tok string) {
+		t.Helper()
+		b := managePage(t, h, map[string]string{"t": tok}).Blocks[0]
+		if b.Type != "stay_notice" || b.Content["title"] != noticeText["not_found"][0] || b.Content["code"] != nil {
+			t.Errorf("%s: block = %+v", name, b)
+		}
+	}
+	good := detailToken()
+	notFound("tampered", good[:len(good)-1]+"0")
+	notFound("ics token", signCode(testKeyBytes(), kindICS, detailSecret))
+	notFound("other secret", signCode(testKeyBytes(), kindBooking, strings.Repeat("2", 32)))
+	h.booking = `null` // a valid token of a booking that does not exist
+	notFound("unknown", good)
+	// A tampered token and an unknown booking read the same, byte for byte.
+	a := managePage(t, h, map[string]string{"t": good[:len(good)-1] + "0"}).Blocks[0]
+	b := managePage(t, h, nil).Blocks[0]
+	if a.Type != b.Type || a.Content["title"] != b.Content["title"] || a.Content["text"] != b.Content["text"] {
+		t.Error("a bad token and an unknown booking differ")
+	}
+}
+
+func TestManageNotConfirmedBookings(t *testing.T) {
+	for status, title := range map[string]string{"expired": "not_found", "failed": "not_found", "attention": "attention", "held": "bad_link"} {
+		h := manageHost(t, `"status":"confirmed"`, `"status":"`+status+`"`)
+		b := managePage(t, h, nil).Blocks[0]
+		if b.Type != "stay_notice" || b.Content["title"] != noticeText[title][0] {
+			t.Errorf("%s: %+v", status, b)
+		}
+	}
+}
+
+func TestManageNeedsStripeKeys(t *testing.T) {
+	h := manageHost(t)
+	h.settings = `{}`
+	if b := managePage(t, h, nil).Blocks[0]; b.Type != "stay_notice" || b.Content["title"] != noticeText["opens_soon"][0] {
+		t.Errorf("block = %+v", b)
+	}
+}
+
+func TestManageStepsHaveNoScript(t *testing.T) {
+	h := manageHost(t)
+	old := now
+	t.Cleanup(func() { now = old })
+	for _, day := range []time.Time{time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC), time.Date(2027, 6, 10, 12, 0, 0, 0, time.UTC)} {
+		now = func() time.Time { return day }
+		html := strings.ToLower(renderSection(t, "stay_manage", managePage(t, h, nil).Blocks[0].Content))
+		if html == "" || strings.Contains(html, "<script") || strings.Contains(html, "<textarea") || strings.Contains(html, "formaction") ||
+			regexp.MustCompile(`\son\w+\s*=`).MatchString(html) {
+			t.Errorf("html = %s", html)
+		}
+		if strings.Contains(html, "/p/stay-booking/cancel\"") || strings.Contains(html, "/p/stay-booking/ask") {
+			t.Errorf("a form posts to a route that is not in the contract:\n%s", html)
+		}
+	}
+}

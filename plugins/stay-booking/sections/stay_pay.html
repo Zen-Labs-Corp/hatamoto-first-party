@@ -1,0 +1,11 @@
+{{define "section-stay_pay"}}{{$c := .Content}}{{if or $c.pay_href $c.restart}}<section class="sb sb-pay" style="max-width:720px;margin:0 auto">
+<h2>Secure payment</h2>
+{{with $c.held_until}}<p>Your room is held until {{.}}.</p>{{end}}
+{{if $c.pay_href}}<p>You pay {{$c.amount}} now, on Stripe's secure page. We never see your card details.</p>
+<p><a class="sb-button" href="{{$c.pay_href}}" rel="noopener">Continue to secure payment</a></p>
+{{else}}<p>{{$c.problem}}</p>
+<form method="post" action="/p/stay-booking/book/pay">
+<input type="hidden" name="t" value="{{$c.token}}">
+<button type="submit">Start payment again</button>
+</form>
+{{end}}</section>{{end}}{{end}}

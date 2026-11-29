@@ -12,12 +12,14 @@ import (
 )
 
 type manifestFile struct {
-	Name        string   `json:"name"`
-	Version     string   `json:"version"`
-	SDK         string   `json:"sdk"`
-	Description string   `json:"description"`
-	Permissions []string `json:"permissions"`
-	Routes      []struct {
+	Name           string   `json:"name"`
+	Version        string   `json:"version"`
+	SDK            string   `json:"sdk"`
+	Description    string   `json:"description"`
+	Permissions    []string `json:"permissions"`
+	AllowedHosts   []string `json:"allowed_hosts"`
+	RequestHeaders []string `json:"request_headers"`
+	Routes         []struct {
 		Method string   `json:"method"`
 		Path   string   `json:"path"`
 		Public bool     `json:"public"`
@@ -27,8 +29,12 @@ type manifestFile struct {
 		Title string   `json:"title"`
 		Roles []string `json:"roles"`
 	} `json:"ui"`
-	Cron []struct {
-		Name string `json:"name"`
+	PagePaths []string `json:"page_paths"`
+	PageQuery []string `json:"page_query"`
+	Funcs     []string `json:"funcs"`
+	Cron      []struct {
+		Name  string `json:"name"`
+		Every string `json:"every"`
 	} `json:"cron"`
 	Limits struct {
 		HookTimeouts map[string]int `json:"hook_timeouts_ms"`
@@ -67,9 +73,15 @@ func TestManifest(t *testing.T) {
 	if m.SDK != "^0.29" || got == nil || !strings.HasPrefix(string(got[1]), "0.29.") {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
-	want := []string{"db", "entities.read", "log", "settings"}
+	want := []string{"db", "entities.read", "http.fetch", "log", "mail.send", "settings"}
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
 		t.Errorf("permissions = %v, want %v", perms, want)
+	}
+	if !slices.Equal(m.AllowedHosts, []string{"api.stripe.com"}) {
+		t.Errorf("allowed_hosts = %v, want only api.stripe.com", m.AllowedHosts)
+	}
+	if !slices.Equal(m.RequestHeaders, []string{"stripe-signature"}) {
+		t.Errorf("request_headers = %v, want only stripe-signature", m.RequestHeaders)
 	}
 	if slices.Contains(m.Permissions, "site.scripts") {
 		t.Error("site.scripts must not be requested")
@@ -77,8 +89,11 @@ func TestManifest(t *testing.T) {
 	if n := len(m.Description); n == 0 || n > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
 		t.Errorf("description length %d or forbidden character", n)
 	}
+	// The public routes are the booking flow's rows of contract section 7.
+	allowed := map[string]bool{"POST /book/hold": true, "POST /book/details": true, "POST /book/pay": true,
+		"POST /stripe/webhook": true, "POST /my-booking/cancel": true, "GET /ics/{token}": true}
 	for _, r := range m.Routes {
-		if r.Public {
+		if r.Public && !allowed[r.Method+" "+r.Path] {
 			t.Errorf("route %s %s is public", r.Method, r.Path)
 		}
 	}
@@ -93,7 +108,9 @@ func TestManifestSettings(t *testing.T) {
 		"tax_percent": 0.0, "prices_include_tax": true, "city_tax_cents": 0.0,
 		"city_tax_max_nights": 7.0, "city_tax_collect": "hotel", "child_free_under_age": 4.0,
 		"hold_minutes": 30.0, "retention_booking_days": 1095.0, "allow_pay_at_hotel": false,
+		"max_unpaid_holds": 0.0, "max_pay_at_hotel_per_email": 3.0,
 		"stripe_secret_key": "", "stripe_webhook_secret": "",
+		"contact_email": "", "phone": "", "address": "", "timezone": "UTC",
 	}
 	for k, def := range want {
 		p, ok := m.Settings.Properties[k]
@@ -141,11 +158,18 @@ func TestManifestAdminSurface(t *testing.T) {
 	if m.UI.Title != "Stay booking" || !slices.Equal(m.UI.Roles, owners) {
 		t.Errorf("ui = %+v", m.UI)
 	}
-	if len(m.Routes) != 1 || m.Routes[0].Method != "GET" || m.Routes[0].Path != "/admin/status" {
-		t.Fatalf("routes = %+v", m.Routes)
+	var admin int
+	for _, r := range m.Routes {
+		if r.Public {
+			continue
+		}
+		admin++
+		if r.Method != "GET" || r.Path != "/admin/status" || !slices.Equal(r.Roles, owners) {
+			t.Errorf("non-public route = %+v", r)
+		}
 	}
-	if m.Routes[0].Public || !slices.Equal(m.Routes[0].Roles, owners) {
-		t.Errorf("route = %+v", m.Routes[0])
+	if admin != 1 {
+		t.Fatalf("%d non-public routes, want GET /admin/status only: %+v", admin, m.Routes)
 	}
 }
 
@@ -168,10 +192,20 @@ func TestManifestWasmExports(t *testing.T) {
 	for hook := range m.Limits.HookTimeouts {
 		name := hook
 		if strings.Contains(hook, ".") {
-			name = "on_" + strings.ReplaceAll(hook, ".", "_")
+			// Filters export as filter_<hook>, actions as on_<hook>.
+			prefix := "on_"
+			if slices.Contains(sdk.FilterNames, hook) {
+				prefix = "filter_"
+			}
+			name = prefix + strings.ReplaceAll(hook, ".", "_")
 		}
 		if !has(name) {
 			t.Errorf("hook timeout %q has no //go:wasmexport %s", hook, name)
+		}
+	}
+	for _, f := range m.Funcs {
+		if name := "func_" + f; !has(name) {
+			t.Errorf("func %q has no //go:wasmexport %s", f, name)
 		}
 	}
 	if len(m.Routes) > 0 && !has("http_handle") {
@@ -240,5 +274,108 @@ func TestContractCopy(t *testing.T) {
 		if strings.Contains(c, bad) {
 			t.Errorf("CONTRACT.md mentions %s", bad)
 		}
+	}
+}
+
+// TestManifestPagePaths pins the contract's six page paths (section 5) and
+// nine page_query keys (section 6), and the render.page timeout.
+func TestManifestPagePaths(t *testing.T) {
+	m := loadManifest(t)
+	paths := []string{"/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"}
+	if !slices.Equal(slices.Sorted(slices.Values(m.PagePaths)), slices.Sorted(slices.Values(paths))) {
+		t.Errorf("page_paths = %v", m.PagePaths)
+	}
+	keys := []string{"checkin", "checkout", "adults", "children", "room", "rate", "t", "step", "guest"}
+	if !slices.Equal(slices.Sorted(slices.Values(m.PageQuery)), slices.Sorted(slices.Values(keys))) {
+		t.Errorf("page_query = %v", m.PageQuery)
+	}
+	if got := m.Limits.HookTimeouts["render.page"]; got != 5000 {
+		t.Errorf("render.page timeout = %d", got)
+	}
+}
+
+// TestFlowManifest pins what the booking flow adds to the manifest, as the
+// contract (sections 5 to 7, 10, 12 and 19) names it.
+func TestFlowManifest(t *testing.T) {
+	m := loadManifest(t)
+	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms,
+		[]string{"db", "entities.read", "http.fetch", "log", "mail.send", "settings"}) {
+		t.Errorf("permissions = %v", perms)
+	}
+	for _, p := range m.Permissions {
+		if p == "data.seal" || p == "site.scripts" || strings.HasPrefix(p, "builder.") {
+			t.Errorf("permission %s is not for this plugin", p)
+		}
+	}
+	if !slices.Contains(m.AllowedHosts, "api.stripe.com") || !slices.Contains(m.RequestHeaders, "stripe-signature") {
+		t.Errorf("allowed_hosts %v request_headers %v", m.AllowedHosts, m.RequestHeaders)
+	}
+	if want := []string{"/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"}; !slices.Equal(m.PagePaths, want) {
+		t.Errorf("page_paths = %v, want %v", m.PagePaths, want)
+	}
+	want := []string{"checkin", "checkout", "adults", "children", "room", "rate", "t", "step", "guest"}
+	if got := slices.Sorted(slices.Values(m.PageQuery)); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+		t.Errorf("page_query = %v, want %v", m.PageQuery, want)
+	}
+	var public []string
+	for _, r := range m.Routes {
+		if r.Public {
+			public = append(public, r.Method+" "+r.Path)
+		}
+	}
+	wantRoutes := []string{"GET /ics/{token}", "POST /book/details", "POST /book/hold", "POST /book/pay", "POST /my-booking/cancel", "POST /stripe/webhook"}
+	if slices.Sort(public); !slices.Equal(public, wantRoutes) {
+		t.Errorf("public routes = %v, want %v", public, wantRoutes)
+	}
+	every := map[string]string{}
+	for _, c := range m.Cron {
+		every[c.Name] = c.Every
+	}
+	if len(every) != 2 || every["mail"] != "5m" || every["maintain"] != "1h" {
+		t.Errorf("cron = %v", every)
+	}
+	if !slices.Equal(m.Funcs, []string{"search_date", "from_price"}) {
+		t.Errorf("funcs = %v", m.Funcs)
+	}
+	for _, k := range []string{"contact_email", "phone", "address", "timezone"} {
+		if _, ok := m.Settings.Properties[k]; !ok {
+			t.Errorf("settings_schema lacks %q", k)
+		}
+	}
+	for _, k := range []string{"child_free_age", "keep_bookings_years", "pay_at_hotel", "city_tax_at_hotel"} {
+		if _, ok := m.Settings.Properties[k]; ok {
+			t.Errorf("settings_schema has the renamed key %q", k)
+		}
+	}
+	// The version is the scaffold's, unreleased. Once a stay-booking/v* tag
+	// exists the PR must bump it here and in TestManifest.
+	if m.Version != "0.1.0" {
+		t.Errorf("version = %q", m.Version)
+	}
+	// Every func and every filter or action hook has its wasm export.
+	raw := readFile(t, "exports_wasip1.go")
+	has := func(name string) bool {
+		return regexp.MustCompile(`(?m)^//go:wasmexport ` + regexp.QuoteMeta(name) + `$`).MatchString(raw)
+	}
+	for _, f := range m.Funcs {
+		if !has("func_" + f) {
+			t.Errorf("func %s has no export", f)
+		}
+	}
+	for hook := range m.Limits.HookTimeouts {
+		name := hook
+		if strings.Contains(hook, ".") {
+			prefix := "on_"
+			if slices.Contains(sdk.FilterNames, hook) {
+				prefix = "filter_"
+			}
+			name = prefix + strings.ReplaceAll(hook, ".", "_")
+		}
+		if !has(name) {
+			t.Errorf("hook %s has no export %s", hook, name)
+		}
+	}
+	if !has("filter_jsonld_enrich") || !has("filter_render_page") {
+		t.Error("the page and structured-data filters are not exported")
 	}
 }

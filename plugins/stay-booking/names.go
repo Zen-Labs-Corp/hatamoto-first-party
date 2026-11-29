@@ -1,0 +1,84 @@
+package main
+
+// Every string the booking flow consumes from the contract (CONTRACT.md) lives
+// here, so a rename is one edit.
+const (
+	// Page paths (contract section 5). The check-in paths belong to a later
+	// part and are passed through.
+	pathBook        = "/book"
+	pathDetails     = "/book/details"
+	pathConfirmed   = "/book/confirmed"
+	pathManage      = "/my-booking"
+	pathCheckIn     = "/check-in"
+	pathCheckInDone = "/check-in/done"
+
+	// page_query keys (contract section 6): exactly nine.
+	qCheckin  = "checkin"
+	qCheckout = "checkout"
+	qAdults   = "adults"
+	qChildren = "children"
+	qRoom     = "room"
+	qRate     = "rate" // rate plan code; offer links use it too
+	qToken    = "t"
+	qStep     = "step"
+	qGuest    = "guest" // used by check-in only
+
+	// step values the flow uses on /book, /book/details and /my-booking.
+	stepTaken     = "taken"
+	stepExtraFull = "extra_full"
+	stepPay       = "pay"
+	stepInvalid   = "invalid"   // the details form was refused
+	stepHotelCap  = "hotel_cap" // too many pay at hotel bookings for the address today
+	stepCancelled = "cancelled"
+	stepAsked     = "asked"
+	stepTryAgain  = "tryagain"
+
+	// Form fields of the POST bodies (not page_query keys).
+	fRate   = "rate"
+	fExtra  = "extra"
+	fIntent = "intent" // cancel or ask
+
+	// Placeholder block the page hook replaces (CONTRACT.md section 19).
+	placeholderAnchor = "stay-booking"
+	placeholderType   = "stay_booking"
+
+	// Public routes (contract section 7), served at routePrefix + path.
+	routePrefix  = "/p/stay-booking"
+	routeHold    = "/book/hold"
+	routeDetails = "/book/details"
+	routePay     = "/book/pay"
+	routeCancel  = "/my-booking/cancel"
+	routeICS     = "/ics/{token}"
+	routeWebhook = "/stripe/webhook"
+
+	// Cron, section and funcs (contract sections 10 and 12).
+	cronMail       = "mail"
+	cronMaintain   = "maintain"
+	sectionSearch  = "booking_search"
+	funcFromPrice  = "from_price"
+	funcSearchDate = "search_date" // flow addition, CONTRACT.md section 19
+
+	// Token kinds; check-in adds its own.
+	kindBooking = "booking"
+	kindICS     = "ics"
+
+	// Mail kinds (stay_mail_queue.kind).
+	mailConfirm      = "confirm"
+	mailOwnerNew     = "owner_new"
+	mailOwnerAlert   = "owner_alert"
+	mailLateRefund   = "late_refund"
+	mailExtrasRefund = "extras_refund"
+	mailCancel       = "cancel"
+	mailOwnerCancel  = "owner_cancel"
+	mailAsk          = "ask"
+
+	// Settings the scaffold struct does not read.
+	setStripeKey  = "stripe_secret_key"
+	setStripeHook = "stripe_webhook_secret"
+
+	// Flow-only settings (CONTRACT.md section 19).
+	setContactEmail = "contact_email"
+	setPhone        = "phone"
+	setAddress      = "address"
+	setTimezone     = "timezone"
+)

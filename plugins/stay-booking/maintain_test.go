@@ -56,29 +56,39 @@ func TestExpireStepBounded(t *testing.T) {
 func TestMaintainSwallowsHostErrors(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrTimeout, Message: "timeout"} }
-	maintain(time.Second) // returns nothing and must not panic
-	if len(h.dbCalls()) != 1 {
-		t.Errorf("%d calls, want 1", len(h.dbCalls()))
+	maintain(time.Second)      // returns nothing and must not panic
+	if len(h.dbCalls()) != 3 { // held, expire and prune each fail once
+		t.Errorf("%d calls, want 3", len(h.dbCalls()))
 	}
+}
+
+// flowAnswer is the cell of a flow step's statement, else other.
+func flowAnswer(c call, other string) string {
+	switch {
+	case strings.Contains(c.sql, "UPDATE stay_bookings SET status = 'expired'"):
+		return `[]`
+	case strings.Contains(c.sql, "DELETE FROM stay_bookings"):
+		return `0`
+	}
+	return other
 }
 
 func TestExpireStepBudget(t *testing.T) {
 	h := newFakeHost(t)
-	h.answer = func(call) (string, error) { return `{"released":50}`, nil }
 	orig := now
 	t.Cleanup(func() { now = orig })
 	at := time.Date(2027, 5, 1, 12, 0, 0, 0, time.UTC)
 	now = func() time.Time { return at }
-	// the clock moves past the budget after two batches
-	h.answer = func(call) (string, error) {
-		if len(h.dbCalls()) == 2 {
+	// the clock moves past the budget after the held step and two batches
+	h.answer = func(c call) (string, error) {
+		if len(h.dbCalls()) == 3 {
 			at = at.Add(time.Minute)
 		}
-		return `{"released":50}`, nil
+		return flowAnswer(c, `{"released":50}`), nil
 	}
 	maintain(10 * time.Second)
-	if got := len(h.dbCalls()); got != 2 {
-		t.Errorf("%d calls, want 2 (budget used)", got)
+	if got := len(h.dbCalls()); got != 3 {
+		t.Errorf("%d calls, want 3 (budget used)", got)
 	}
 	at = at.Add(time.Hour)
 	before := len(h.dbCalls())
@@ -94,7 +104,8 @@ func TestMaintainLogsFailedSteps(t *testing.T) {
 		return "", &sdk.HostError{Code: sdk.ErrTimeout, Message: "guest jane@example.com"}
 	}
 	maintain(time.Second)
-	want := []string{"stay-booking maintain expire failed: timeout", "stay-booking maintain rooms failed: unavailable"}
+	want := []string{"stay-booking maintain held failed: timeout", "stay-booking maintain expire failed: timeout",
+		"stay-booking maintain rooms failed: unavailable", "stay-booking maintain prune failed: timeout"}
 	if len(h.logs) != len(want) {
 		t.Fatalf("logs = %q, want %q", h.logs, want)
 	}
@@ -107,7 +118,7 @@ func TestMaintainLogsFailedSteps(t *testing.T) {
 
 func TestMaintainLogsNothingWhenHealthy(t *testing.T) {
 	h := newFakeHost(t)
-	h.answer = func(call) (string, error) { return `{"released":0}`, nil }
+	h.answer = func(c call) (string, error) { return flowAnswer(c, `{"released":0}`), nil }
 	h.entities = func(string, map[string]any) (string, error) { return `{"items":[],"next_cursor":""}`, nil }
 	maintain(time.Second)
 	if len(h.logs) != 0 {

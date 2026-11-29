@@ -1,0 +1,114 @@
+package main
+
+import (
+	"errors"
+	"strconv"
+
+	"hatamoto.dev/sdk"
+)
+
+// extraUnitText is how the price of an extra reads next to its name.
+var extraUnitText = map[string]string{"stay": "", "night": " a night", "guest": " per guest", "guest_night": " per guest and night"}
+
+// pageRates is the rate and extras step of one room (Screen 3): the plans the
+// room can be sold under for the stay, the extras, and a form that posts to the
+// hold route. Nothing here is a price the form could change: the route prices
+// the stay again.
+func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext {
+	facts, err := roomFacts([]string{st.Room})
+	if err != nil {
+		return notice(p, s, "error")
+	}
+	room, ok := facts[st.Room]
+	if !ok {
+		return noticeBack(p, s, "bad_link", stayHref(stepState{Q: st.Q, Rate: st.Rate}))
+	}
+	plans, err := ratePlans()
+	if err != nil {
+		return notice(p, s, "error")
+	}
+	rates, err := roomRates(st.Q, st.Room)
+	if errors.Is(err, errInvalidSearch) {
+		return searchForm(p, stepState{}, hotelToday(s.Loc), problemText["dates"])
+	}
+	if err != nil {
+		return notice(p, s, "error")
+	}
+	extras, err := listExtras(st.Q)
+	if err != nil {
+		return notice(p, s, "error")
+	}
+	key, err := hmacSecret()
+	if err != nil {
+		return notice(p, s, "error")
+	}
+	back := stayHref(stepState{Q: st.Q, Rate: st.Rate})
+	var offered []map[string]any
+	for _, pl := range plans {
+		if q, ok := rates[pl.ID]; ok && q.OK {
+			offered = append(offered, planCard(pl, q, st, s.Base.AllowPayAtHotel))
+		}
+	}
+	if len(offered) == 0 {
+		return noticeBack(p, s, "no_rooms", back)
+	}
+	c := map[string]any{
+		"back_href": back, "room_name": room.Name, "plans": offered, "extras": extraCards(extras, s.Base.Currency),
+		"checkin": st.Q.CheckIn, "checkout": st.Q.CheckOut, "adults": strconv.Itoa(st.Q.Adults),
+		"children": strconv.Itoa(st.Q.Children), "room": st.Room, "ft": formToken(key),
+	}
+	if t := offerTitle(st.Rate, hotelToday(s.Loc)); t != "" {
+		c["offer"] = t
+	}
+	switch st.Step {
+	case stepTaken:
+		c["problem"] = "Someone just booked the last one. Please choose another rate, another room or other dates."
+	case stepExtraFull:
+		c["problem"] = "That extra just sold out. Please choose again."
+	}
+	return placeBlock(p, "stay_rates", c)
+}
+
+// planCard is one rate plan of the form. key is the plan code the form posts.
+func planCard(pl ratePlan, q quoteResult, st stepState, allowHotel bool) map[string]any {
+	pay := planPayment(q, pl, false)
+	card := map[string]any{"key": pl.Code, "name": pl.Name, "price": shortMoney(q.Total, q.Currency),
+		"checked": pl.Code == st.Rate}
+	if d, ok := cancelDeadline(st.Q.CheckIn, pl); ok {
+		card["policy"] = "Free cancellation until " + shortDate(d) + "."
+	} else if pay.PayNow > 0 {
+		card["policy"] = "Paid now. No refund if you cancel."
+	} else {
+		card["policy"] = "No refund if you cancel."
+	}
+	switch pay.Mode {
+	case "pay_at_hotel":
+		card["pay_text"] = "Pay at the hotel."
+	case "deposit":
+		card["pay_text"] = "Pay " + shortMoney(pay.PayNow, q.Currency) + " now, " + shortMoney(pay.Balance, q.Currency) + " at the hotel."
+	default:
+		// The details step offers both buttons for a refundable plan when the
+		// owner allows pay at hotel (see payButtons), so say so here too.
+		if _, refundable := cancelDeadline(st.Q.CheckIn, pl); allowHotel && refundable {
+			card["pay_text"] = "Pay now or at the hotel."
+			break
+		}
+		card["pay_text"] = "Pay " + shortMoney(pay.PayNow, q.Currency) + " now."
+	}
+	return card
+}
+
+func extraCards(extras []extra, cur string) []map[string]any {
+	var out []map[string]any
+	for _, e := range extras {
+		label := e.Name + ", " + shortMoney(e.PriceCents, cur) + extraUnitText[e.Unit]
+		switch {
+		case e.Left == 0:
+			label += " (sold out)"
+		case e.Left > 0:
+			label += " (" + strconv.Itoa(e.Left) + " left)"
+		}
+		out = append(out, map[string]any{"id": strconv.FormatInt(e.ID, 10), "label": label, "disabled": e.Left == 0})
+	}
+	return out
+}

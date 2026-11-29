@@ -1,0 +1,177 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+// bookPage renders /book with a query against a host that has the two plan
+// availability of the adapter tests and the rooms list.
+func bookPage(t *testing.T, cell string, query map[string]string) (sdk.PageContext, *fakeHost) {
+	t.Helper()
+	return bookPageHint(t, cell, hintCell, query)
+}
+
+// bookPageHint is bookPage with its own answer to the free-from query.
+func bookPageHint(t *testing.T, cell, hint string, query map[string]string) (sdk.PageContext, *fakeHost) {
+	t.Helper()
+	h := roomsHost(t)
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "generate_series(1, 60)") {
+			return hint, nil
+		}
+		return cell, nil
+	}
+	out, err := pageFilter(sdk.PageContext{Path: pathBook, Query: query, Blocks: []sdk.Block{{ID: "ph", Type: placeholderType}}})
+	if err != nil || len(out.Blocks) != 1 {
+		t.Fatalf("%+v %v", out, err)
+	}
+	return out, h
+}
+
+// hintCell answers the free-from query of the sold-out room r2.
+const hintCell = `{"r2":"2027-05-20"}`
+
+var searchQuery = map[string]string{"checkin": "2027-05-10", "checkout": "2027-05-13", "adults": "2", "children": "0"}
+
+func TestBookNoDatesShowsSearch(t *testing.T) {
+	out, h := bookPage(t, twoPlanCell, map[string]string{"rate": "summer-deal"})
+	b := out.Blocks[0]
+	if b.ID != "ph" || b.Type != "stay_search" {
+		t.Fatalf("block = %+v", b)
+	}
+	c := b.Content
+	if c["checkin"] != testToday || c["checkout"] != "2027-01-02" || c["rate"] != "summer-deal" || c["problem"] != nil {
+		t.Errorf("content = %+v", c)
+	}
+	html := renderSection(t, "stay_search", c)
+	for _, want := range []string{`method="get" action="/book"`, `name="checkin" value="2027-01-01" min="2027-01-01"`,
+		`name="checkout" value="2027-01-02"`, `<option value="2" selected>2</option>`, `<option value="0" selected>0</option>`,
+		`<input type="hidden" name="rate" value="summer-deal">`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %q in %s", want, html)
+		}
+	}
+	// Only the offer of the rate link is read.
+	if len(h.calls) != 0 || len(h.entityCalls) != 1 {
+		t.Errorf("%d db calls, %d entity calls", len(h.calls), len(h.entityCalls))
+	}
+}
+
+func TestBookBadDatesProblem(t *testing.T) {
+	for name, q := range map[string]map[string]string{
+		"past":   {"checkin": "2026-12-30", "checkout": "2027-01-03", "adults": "2"},
+		"order":  {"checkin": "2027-05-13", "checkout": "2027-05-10", "adults": "2"},
+		"guests": {"checkin": "2027-05-10", "checkout": "2027-05-13", "adults": "0"},
+	} {
+		out, h := bookPage(t, twoPlanCell, q)
+		c := out.Blocks[0].Content
+		if out.Blocks[0].Type != "stay_search" || c["problem"] == nil || c["problem"] == "" {
+			t.Errorf("%s: %+v", name, out.Blocks[0])
+		}
+		if len(h.calls) != 0 {
+			t.Errorf("%s: queried the database", name)
+		}
+		if h := renderSection(t, "stay_search", c); !strings.Contains(h, `role="alert"`) {
+			t.Errorf("%s: problem not shown: %s", name, h)
+		}
+	}
+}
+
+func TestBookResultsCards(t *testing.T) {
+	q := map[string]string{"rate": "saver"}
+	for k, v := range searchQuery {
+		q[k] = v
+	}
+	out, h := bookPage(t, twoPlanCell, q)
+	b := out.Blocks[0]
+	if b.Type != "stay_results" {
+		t.Fatalf("block = %+v", b)
+	}
+	c := b.Content
+	if c["summary"] != "3 nights · 2 adults" || c["note"] != "Prices for the whole stay, taxes included." ||
+		c["change_href"] != "/book?rate=saver" {
+		t.Errorf("content = %+v", c)
+	}
+	rooms := c["rooms"].([]map[string]any)
+	if len(rooms) != 2 {
+		t.Fatalf("rooms = %+v", rooms)
+	}
+	r1 := rooms[0]
+	// Plan 2 (saver) is the cheapest: 3 x 8000.
+	if r1["name"] != "Double" || r1["facts"] != "18 m² · queen bed · courtyard" || r1["from"] != "from EUR 240" ||
+		r1["left"] != "2 left" || r1["available"] != true || r1["photo"] != "https://img.example.com/a.jpg" {
+		t.Errorf("r1 = %+v", r1)
+	}
+	href := r1["href"].(string)
+	for _, want := range []string{"/book?", "checkin=2027-05-10", "checkout=2027-05-13", "adults=2", "children=0", "room=r1", "rate=saver"} {
+		if !strings.Contains(href, want) {
+			t.Errorf("href %q lacks %q", href, want)
+		}
+	}
+	if r2 := rooms[1]; r2["available"] != false || r2["reason_text"] != "Not available for these dates." || r2["href"] != nil {
+		t.Errorf("r2 = %+v", r2)
+	}
+	html := renderSection(t, "stay_results", c)
+	for _, want := range []string{"<h3>Double</h3>", "from EUR 240", "2 left", "Select this room", "Not available for these dates.", "Change search"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %q in %s", want, html)
+		}
+	}
+	if n := len(h.calls); n != 2 {
+		t.Errorf("%d db calls, want the availability read and the free-from hint", n)
+	}
+	if n := len(h.entityCalls); n != 2 {
+		t.Errorf("%d entity calls, want the rooms and the offers of the rate link", n)
+	}
+}
+
+func TestBookUnpublishedRoomNotShown(t *testing.T) {
+	cell := strings.Replace(twoPlanCell, `{"id":"r2","name":"Suite"`, `{"id":"r3","name":"Draft"`, 1)
+	out, _ := bookPage(t, cell, searchQuery)
+	rooms := out.Blocks[0].Content["rooms"].([]map[string]any)
+	if len(rooms) != 1 || rooms[0]["name"] != "Double" {
+		t.Errorf("rooms = %+v", rooms)
+	}
+}
+
+func TestBookNoneAvailableNotice(t *testing.T) {
+	cell := strings.Replace(twoPlanCell, `"free_units":[11,12]`, `"free_units":[]`, 1)
+	// Nothing free and no later date either: the notice.
+	out, _ := bookPageHint(t, cell, `{}`, searchQuery)
+	b := out.Blocks[0]
+	if b.Type != "stay_notice" || b.Content["title"] != "No rooms available" || b.Content["back"] != "/book" {
+		t.Errorf("block = %+v", b)
+	}
+	// A later free date is worth showing: the cards carry it.
+	out, _ = bookPage(t, cell, searchQuery)
+	if out.Blocks[0].Type != "stay_results" {
+		t.Errorf("with a free-from hint: %+v", out.Blocks[0])
+	}
+}
+
+func TestBookHostErrorsShowNotice(t *testing.T) {
+	h := roomsHost(t)
+	h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"} }
+	out, _ := pageFilter(sdk.PageContext{Path: pathBook, Query: searchQuery})
+	if len(out.Blocks) != 1 || out.Blocks[0].Content["title"] != "Something went wrong" {
+		t.Errorf("out = %+v", out.Blocks)
+	}
+}
+
+func TestStepsHaveNoScript(t *testing.T) {
+	out, _ := bookPage(t, twoPlanCell, searchQuery)
+	html := renderSection(t, "stay_results", out.Blocks[0].Content)
+	search := searchForm(sdk.PageContext{}, stepState{}, testToday, "x")
+	html += renderSection(t, "stay_search", search.Blocks[0].Content)
+	for _, bad := range []string{"<script", "javascript:", "<textarea", "formaction"} {
+		if strings.Contains(strings.ToLower(html), bad) {
+			t.Errorf("html contains %q", bad)
+		}
+	}
+	if strings.Count(html, "<form") != 1 {
+		t.Errorf("want only the GET search form:\n%s", html)
+	}
+}

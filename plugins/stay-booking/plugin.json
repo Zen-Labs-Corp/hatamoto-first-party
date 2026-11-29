@@ -7,23 +7,41 @@
     "entities.read",
     "db",
     "settings",
+    "http.fetch",
+    "mail.send",
     "log"
   ],
+  "allowed_hosts": ["api.stripe.com"],
+  "request_headers": ["stripe-signature"],
   "ui": { "title": "Stay booking", "roles": ["owner", "editor"] },
   "routes": [
-    { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] }
+    { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/book/hold", "public": true },
+    { "method": "POST", "path": "/book/details", "public": true },
+    { "method": "POST", "path": "/book/pay", "public": true },
+    { "method": "POST", "path": "/stripe/webhook", "public": true },
+    { "method": "POST", "path": "/my-booking/cancel", "public": true },
+    { "method": "GET", "path": "/ics/{token}", "public": true }
   ],
+  "page_paths": ["/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"],
+  "page_query": ["checkin", "checkout", "adults", "children", "room", "rate", "t", "step", "guest"],
+  "funcs": ["search_date", "from_price"],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,
     "hook_timeouts_ms": {
       "entity.updated": 5000,
       "entity.deleted": 5000,
-      "on_cron_maintain": 10000
+      "render.page": 5000,
+      "jsonld.enrich": 1000,
+      "func_from_price": 1000,
+      "on_cron_maintain": 10000,
+      "on_cron_mail": 10000
     }
   },
   "cron": [
-    { "name": "maintain", "every": "1h" }
+    { "name": "maintain", "every": "1h" },
+    { "name": "mail", "every": "5m" }
   ],
   "settings_schema": {
     "type": "object",
@@ -126,6 +144,22 @@
         "description": "Lets rate plans use the pay at hotel payment mode.",
         "default": false
       },
+      "max_unpaid_holds": {
+        "type": "integer",
+        "title": "Most unpaid held bookings",
+        "description": "Online bookings that hold a room and are not yet paid or confirmed, all guests together. 0 means three times the number of active units. Past the limit guests are told to try again later.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 1000
+      },
+      "max_pay_at_hotel_per_email": {
+        "type": "integer",
+        "title": "Pay at hotel bookings per email and day",
+        "description": "Most pay at hotel bookings one email address can confirm in 24 hours.",
+        "default": 3,
+        "minimum": 1,
+        "maximum": 50
+      },
       "stripe_secret_key": {
         "type": "string",
         "title": "Stripe secret key",
@@ -141,6 +175,35 @@
         "default": "",
         "writeOnly": true,
         "pattern": "^$|^whsec_[A-Za-z0-9]{10,200}$"
+      },
+      "contact_email": {
+        "type": "string",
+        "title": "Contact email",
+        "description": "Receives booking notices and is printed in guest emails. Leave empty to send no notices.",
+        "default": "",
+        "format": "email",
+        "maxLength": 254
+      },
+      "phone": {
+        "type": "string",
+        "title": "Phone",
+        "description": "Printed in guest emails and on the booking pages.",
+        "default": "",
+        "maxLength": 40
+      },
+      "address": {
+        "type": "string",
+        "title": "Address",
+        "description": "Printed in guest emails and the calendar entry.",
+        "default": "",
+        "maxLength": 300
+      },
+      "timezone": {
+        "type": "string",
+        "title": "Time zone",
+        "description": "IANA name of the hotel's time zone, for example Europe/Rome. It sets the cancellation deadline and today's date.",
+        "default": "UTC",
+        "maxLength": 64
       }
     }
   }

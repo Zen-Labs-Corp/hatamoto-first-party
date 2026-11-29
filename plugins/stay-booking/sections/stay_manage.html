@@ -1,0 +1,21 @@
+{{define "section-stay_manage"}}{{$c := .Content}}{{if $c.code}}<section class="sb sb-manage" style="max-width:720px;margin:0 auto">
+<h2>Your booking {{$c.code}}</h2>
+{{with $c.message}}{{if $c.failed}}<p role="alert">{{.}}</p>{{else}}<p role="status">{{.}}</p>{{end}}
+{{end}}{{with $c.status_text}}<p><strong>{{.}}</strong></p>
+{{end}}<p>{{$c.room}}<br>{{$c.dates}}<br>{{$c.guests}}{{with $c.plan}}<br>{{.}}{{end}}</p>
+<p>{{$c.paid}}</p>
+<p>{{$c.policy}}</p>
+{{with $c.ics_href}}<p><a href="{{.}}">Add to your calendar</a></p>
+{{end}}{{with $c.refund_text}}<p><strong>{{.}}</strong></p>
+{{end}}{{if $c.can_cancel}}<form method="post" action="/p/stay-booking/my-booking/cancel">
+<input type="hidden" name="t" value="{{$c.token}}">
+<input type="hidden" name="intent" value="cancel">
+<button type="submit">Cancel this booking</button>
+</form>
+{{end}}{{if $c.ask_us}}<form method="post" action="/p/stay-booking/my-booking/cancel">
+<input type="hidden" name="t" value="{{$c.token}}">
+<input type="hidden" name="intent" value="ask">
+<label>Your message <input type="text" name="message" maxlength="500" required></label>
+<button type="submit">Ask us</button>
+</form>
+{{end}}</section>{{end}}{{end}}

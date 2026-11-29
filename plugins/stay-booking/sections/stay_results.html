@@ -1,0 +1,15 @@
+{{define "section-stay_results"}}{{$c := .Content}}{{if $c.rooms}}<section class="sb sb-results" style="max-width:720px;margin:0 auto">
+{{with $c.title}}<h2>{{.}}</h2>{{end}}
+{{with $c.offer}}<p class="sb-offer">Offer: {{.}}</p>{{end}}
+<p>{{$c.summary}} <a href="{{$c.change_href}}">Change search</a></p>
+{{with $c.note}}<p class="sb-note">{{.}}</p>{{end}}
+{{range $c.rooms}}<article class="sb-room">
+{{with .photo}}<img src="{{.}}" alt="" loading="lazy" style="max-width:100%;height:auto">{{end}}
+<h3>{{.name}}</h3>
+{{with .facts}}<p>{{.}}</p>{{end}}
+{{if .available}}<p><strong>{{.from}}</strong>{{with .left}} · {{.}}{{end}}</p>
+<p><a href="{{.href}}">Select this room</a></p>
+{{else}}<p>{{.reason_text}}</p>
+{{if .hint}}<p>{{.hint}} <a href="{{.hint_href}}">Show those dates</a></p>{{end}}{{end}}
+</article>
+{{end}}</section>{{end}}{{end}}

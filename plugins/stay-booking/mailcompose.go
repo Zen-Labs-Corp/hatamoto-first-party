@@ -1,0 +1,256 @@
+package main
+
+import (
+	"html/template"
+	"net/url"
+	"strings"
+)
+
+// A mail is built from one small document: paragraphs, label and value rows,
+// links and the hotel's contact. The same document gives the text and the HTML
+// part, so the two never differ.
+type mailDoc struct {
+	Subject string
+	To      string
+	Lead    []string
+	Rows    [][2]string
+	After   []string
+	Links   [][2]string // label, URL
+	Foot    []string
+}
+
+var mailTmpl = template.Must(template.New("mail").Parse(`{{range .Lead}}<p>{{.}}</p>
+{{end}}{{if .Rows}}<table>{{range .Rows}}<tr><td>{{index . 0}}</td><td>{{index . 1}}</td></tr>
+{{end}}</table>
+{{end}}{{range .After}}<p>{{.}}</p>
+{{end}}{{range .Links}}<p>{{index . 0}}: <a href="{{index . 1}}">{{index . 1}}</a></p>
+{{end}}{{if .Foot}}<hr>
+{{range .Foot}}<p>{{.}}</p>
+{{end}}{{end}}`))
+
+func (d mailDoc) text() string {
+	var b strings.Builder
+	for _, l := range d.Lead {
+		b.WriteString(l + "\n\n")
+	}
+	for _, r := range d.Rows {
+		b.WriteString(r[0] + ": " + r[1] + "\n")
+	}
+	if len(d.Rows) > 0 {
+		b.WriteString("\n")
+	}
+	for _, l := range d.After {
+		b.WriteString(l + "\n\n")
+	}
+	for _, l := range d.Links {
+		b.WriteString(l[0] + ": " + l[1] + "\n")
+	}
+	if len(d.Links) > 0 {
+		b.WriteString("\n")
+	}
+	for _, l := range d.Foot {
+		b.WriteString(l + "\n")
+	}
+	return b.String()
+}
+
+func (d mailDoc) out() (outMail, bool, error) {
+	var h strings.Builder
+	if err := mailTmpl.Execute(&h, d); err != nil {
+		return outMail{}, false, err
+	}
+	return outMail{To: d.To, Subject: d.Subject, Text: d.text(), HTML: h.String()}, true, nil
+}
+
+// attentionText is what the owner reads for a booking in attention.
+var attentionText = map[string]string{
+	problemLatePayment: "A payment arrived after the room was released and no room was free. It is being refunded in full.",
+	"amount_mismatch":  "The amount Stripe took is not the amount the booking asks for. Nothing was refunded; please check the payment in Stripe.",
+}
+
+// compose builds the message of a queue entry. ok is false when there is
+// nothing to send: the booking is unknown, not in the state the mail needs, or
+// there is no recipient (an owner mail without a contact email is logged and
+// skipped).
+func compose(kind string, ref int64, payload string) (outMail, bool, error) {
+	b, err := bookingByID(ref)
+	if err != nil || b == nil {
+		return outMail{}, false, err
+	}
+	s := loadFlowSettings()
+	doc, ok := composeDoc(kind, b, s, payload)
+	if !ok {
+		return outMail{}, false, nil
+	}
+	if strings.HasPrefix(kind, "owner") || kind == mailAsk {
+		if s.ContactEmail == "" {
+			logLine("stay-booking mail " + kind + " skipped: no contact email")
+			return outMail{}, false, nil
+		}
+		doc.To = s.ContactEmail
+	} else {
+		if !validEmail(b.GuestEmail) {
+			return outMail{}, false, nil
+		}
+		doc.To = b.GuestEmail
+	}
+	return doc.out()
+}
+
+func isConfirmed(status string) bool {
+	return status == "confirmed" || status == "arrived" || status == "departed" || status == "no_show"
+}
+
+// composeDoc is the content of each kind. Nothing is sent for a confirmation
+// before the booking is confirmed, nor for one already mailed.
+func composeDoc(kind string, b *bookingView, s flowSettings, payload string) (mailDoc, bool) {
+	code := b.Code
+	switch kind {
+	case mailConfirm:
+		if !isConfirmed(b.Status) || b.MailedAt != "" {
+			return mailDoc{}, false
+		}
+		return confirmDoc(b, s), true
+	case mailCancel:
+		if b.Status != "cancelled" {
+			return mailDoc{}, false
+		}
+		refund := "No refund is due."
+		if b.RefundedCents > 0 {
+			refund = formatMoney(b.RefundedCents, b.Currency) + " is refunded to the card you paid with."
+		}
+		return mailDoc{Subject: "Booking cancelled " + code,
+			Lead:  []string{greeting(b), "Your booking " + code + " is cancelled. " + refund},
+			Rows:  stayRows(b),
+			After: []string{"We hope to welcome you another time."},
+			Foot:  hotelFoot(s)}, true
+	case mailLateRefund:
+		if b.GuestEmail == "" {
+			return mailDoc{}, false
+		}
+		return mailDoc{Subject: "Your payment is refunded " + code,
+			Lead: []string{greeting(b), "Your payment arrived after the room was released, and no room was free for your dates. " +
+				"We refunded " + formatMoney(b.PayNowCents, b.Currency) + " in full. We are sorry."},
+			Rows: stayRows(b), Foot: hotelFoot(s)}, true
+	case mailExtrasRefund:
+		if b.GuestEmail == "" {
+			return mailDoc{}, false
+		}
+		return mailDoc{Subject: "Your payment is refunded " + code,
+			Lead: []string{greeting(b), "An extra you chose is no longer available for your dates, so we could not confirm your booking. " +
+				"We refunded " + formatMoney(b.PayNowCents, b.Currency) + " in full. We are sorry."},
+			Rows: stayRows(b), Foot: hotelFoot(s)}, true
+	case mailOwnerNew:
+		if !isConfirmed(b.Status) {
+			return mailDoc{}, false
+		}
+		return mailDoc{Subject: "New booking " + code,
+			Lead: []string{"A booking was confirmed."}, Rows: append(guestRows(b), stayRows(b)...)}, true
+	case mailOwnerCancel:
+		if b.Status != "cancelled" {
+			return mailDoc{}, false
+		}
+		return mailDoc{Subject: "Booking cancelled " + code,
+			Lead: []string{"A guest cancelled a booking."},
+			Rows: append(append(guestRows(b), stayRows(b)...), [2]string{"Refunded", formatMoney(b.RefundedCents, b.Currency)})}, true
+	case mailAsk:
+		return mailDoc{Subject: "Guest request about booking " + code,
+			Lead: []string{"A guest asks about a booking after the free cancellation date.", capRunes(plainText(payload, false), 500)},
+			Rows: append(guestRows(b), stayRows(b)...)}, true
+	case mailOwnerAlert:
+		why := attentionText[b.Problem]
+		if why == "" {
+			why = "The booking needs a look."
+		}
+		return mailDoc{Subject: "Booking needs attention " + code,
+			Lead: []string{why}, Rows: append(guestRows(b), stayRows(b)...)}, true
+	}
+	return mailDoc{}, false
+}
+
+// greeting is "Hello Ana,".
+func greeting(b *bookingView) string {
+	if first, _, _ := strings.Cut(strings.TrimSpace(b.GuestName), " "); first != "" {
+		return "Hello " + plainText(capRunes(first, 40), false) + ","
+	}
+	return "Hello,"
+}
+
+func stayRows(b *bookingView) [][2]string {
+	guests := plural(b.Adults, "adult")
+	if b.Children > 0 {
+		guests += ", " + plural(b.Children, "child")
+	}
+	rows := [][2]string{{"Booking", b.Code}, {"Dates", dateRange(b.CheckIn, b.CheckOut)}, {"Guests", guests}}
+	if b.RatePlanName != "" {
+		rows = append(rows, [2]string{"Rate", plainText(b.RatePlanName, false)})
+	}
+	return rows
+}
+
+func guestRows(b *bookingView) [][2]string {
+	rows := [][2]string{{"Guest", plainText(b.GuestName, false)}, {"Email", plainText(b.GuestEmail, false)}}
+	if b.GuestPhone != "" {
+		rows = append(rows, [2]string{"Phone", plainText(b.GuestPhone, false)})
+	}
+	if b.ArrivalTime != "" {
+		rows = append(rows, [2]string{"Arriving around", plainText(b.ArrivalTime, false)})
+	}
+	return rows
+}
+
+// hotelFoot is the hotel's contact: the mail cannot carry a reply-to, so the
+// address is printed and the guest is asked to write to it.
+func hotelFoot(s flowSettings) []string {
+	var foot []string
+	if s.Base.HotelName != "" {
+		foot = append(foot, plainText(s.Base.HotelName, false))
+	}
+	if s.Address != "" {
+		foot = append(foot, plainText(s.Address, false))
+	}
+	if s.Phone != "" {
+		foot = append(foot, "Phone: "+plainText(s.Phone, false))
+	}
+	if s.ContactEmail != "" {
+		foot = append(foot, "Email: "+s.ContactEmail, "Reply to "+s.ContactEmail)
+	}
+	return foot
+}
+
+// confirmDoc is the booking confirmation: the stay, the price lines, what was
+// paid and what is left, the times, the links and the hotel contact.
+func confirmDoc(b *bookingView, s flowSettings) mailDoc {
+	rows := stayRows(b)
+	for _, l := range breakdownLines(b) {
+		rows = append(rows, [2]string{l["label"], l["amount"]})
+	}
+	rows = append(rows, [2]string{"Total", formatMoney(b.TotalCents, b.Currency)})
+	if b.PaidCents > 0 {
+		rows = append(rows, [2]string{"Paid", formatMoney(b.PaidCents, b.Currency)})
+		if b.BalanceCents > 0 {
+			rows = append(rows, [2]string{"To pay at the hotel", formatMoney(b.BalanceCents, b.Currency)})
+		}
+	} else {
+		rows = append(rows, [2]string{"To pay at the hotel", formatMoney(b.BalanceCents, b.Currency)})
+	}
+	rows = append(rows, [2]string{"Check-in", "from " + s.Base.CheckinFrom}, [2]string{"Check-out", "by " + s.Base.CheckoutBy})
+	after := []string{"We will email you a link for online check-in before you arrive."}
+	if b.CancelDeadline != "" {
+		after = append(after, "Free cancellation until "+shortDate(b.CancelDeadline)+".")
+	} else {
+		after = append(after, "This rate cannot be refunded.")
+	}
+	doc := mailDoc{Subject: "Booking confirmed " + b.Code,
+		Lead: []string{greeting(b), "Your booking " + b.Code + " is confirmed."}, Rows: rows, After: after, Foot: hotelFoot(s)}
+	if origin := originOf(b.SiteOrigin); origin != "" {
+		if key, err := hmacSecret(); err == nil {
+			manage := stepState{Token: signCode(key, kindBooking, b.Secret)}.query()
+			doc.Links = [][2]string{
+				{"Manage or cancel your booking", origin + pathManage + "?" + manage.Encode()},
+				{"Add to your calendar", origin + routePrefix + "/ics/" + url.PathEscape(signCode(key, kindICS, b.Secret))},
+			}
+		}
+	}
+	return doc
+}

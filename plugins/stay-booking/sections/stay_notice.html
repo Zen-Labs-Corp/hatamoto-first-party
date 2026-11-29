@@ -1,0 +1,7 @@
+{{define "section-stay_notice"}}{{$c := .Content}}{{if $c.title}}<section class="sb sb-notice" style="max-width:720px;margin:0 auto">
+<h2>{{$c.title}}</h2>
+<p>{{$c.text}}</p>
+{{with $c.mailto}}<p><a href="mailto:{{.}}">{{.}}</a></p>{{end}}
+{{with $c.tel}}<p><a href="tel:{{.}}">{{$c.phone}}</a></p>{{end}}
+<p><a href="{{or $c.back "/book"}}">{{or $c.back_label "Back to booking"}}</a></p>
+</section>{{end}}{{end}}
