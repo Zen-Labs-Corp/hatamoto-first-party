@@ -50,9 +50,6 @@ func stepPage(path string) func(sdk.PageContext, flowSettings) sdk.PageContext {
 	return nil
 }
 
-// Steps that later todos fill in answer with the error notice until then.
-func pageManage(p sdk.PageContext, s flowSettings) sdk.PageContext { return notice(p, s, "error") }
-
 // placeBlock puts a section on the page: it replaces the placeholder block
 // (anchor or type, CONTRACT.md section 19) and keeps its id and title, else it
 // appends one block. p is not changed.
