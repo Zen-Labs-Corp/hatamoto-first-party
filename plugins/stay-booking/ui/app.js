@@ -31,7 +31,7 @@ const STRINGS = {
   refundHint: "Click Confirm refund to cancel and refund under the rate plan's rule.",
   cancelled: "Booking cancelled.", refunded: "Booking cancelled and refunded.",
   printCard: "Print registration card",
-  printHint: "Open this address in a new tab, then use the browser's print.",
+  checkinHint: "opens the card on the Check-in tab",
   checkAvail: "Check availability", createBooking: "Create booking", cancel: "Cancel", block: "Block",
   availableRooms: "Available", totalIncl: "Total", unit: "Room",
   payDesk: "Paid at the desk", payHotel: "Pay at hotel", noRoomsFree: "Not available",
@@ -528,11 +528,10 @@ function renderDetail(b, canRefund) {
       if (ok) { say(STRINGS.refunded); openDetail(b.id); }
     }));
   }
-  const card = el("div", { className: "row" });
-  card.append(button(STRINGS.printCard, () => {
-    card.replaceChildren(copyField(printPath(b.id)), el("span", { className: "muted", textContent: STRINGS.printHint }));
-  }));
-  actions.append(card);
+  actions.append(button(STRINGS.printCard, async () => {
+    await showTab("checkin");
+    CheckinTab.open(b.id);
+  }), el("span", { className: "muted", textContent: STRINGS.checkinHint }));
 
   panel.replaceChildren(
     button(STRINGS.back, () => showTab("bookings"), { className: "link" }),
@@ -642,8 +641,8 @@ function openBlock(pre) {
 
 // ---- Check-in
 
-// openCheckin is the desk in ui/checkin.js.
-function openCheckin() { return openCheckinDesk(); }
+// openCheckin is the desk in ui/checkin.js (CheckinTab).
+function openCheckin() { CheckinTab.open(); }
 
 // ---- Owner tables
 

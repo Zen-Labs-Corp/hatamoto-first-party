@@ -153,7 +153,7 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   await prev.handlers.click();
   assert.equal(ctx.routes[0].query.from, "2027-02-26");
 
-  // booking detail: a guest name with markup renders as text; a phone booking reads Phone; Print shows the card address
+  // booking detail: a guest name with markup renders as text; a phone booking reads Phone; Print opens the card on the Check-in tab
   const DETAIL = { id: 9, code: "CA-4K7Q", guest_name: "<img src=x>", guest_email: "a@example.test", guest_phone: "", arrival_time: "18:00",
     unit: { id: 1, label: "104" }, room_type: "Courtyard", check_in: "2027-03-14", check_out: "2027-03-17", nights: 3, adults: 2, children: 0,
     rate_plan_name: "Flexible", quote: [{ label: "3 nights", cents: 36000 }], total_cents: 36000, paid_cents: 0, balance_cents: 36000, refunded_cents: 0,
@@ -166,8 +166,11 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   assert.ok(textOf(det).includes("quiet room"));
   const card = find(det, (n) => n.tag === "button" && n.textContent === "Print registration card")[0];
   assert.notEqual(card.disabled, true);
+  ctx.routes.length = 0;
   await card.handlers.click();
-  assert.ok(find(det, (n) => n.tag === "input" && n.value === "/api/v1/p/stay-booking/admin/checkin/9?format=print").length === 1);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.ok(ctx.routes.some((r) => r.method === "GET" && r.p === "/admin/checkin/9"), "the card button opens the card on the Check-in tab");
+  assert.equal(ctx.els["#panel-checkin"].hidden, false);
   assert.ok(textOf(det).includes("Check-in Not started") || textOf(det).includes("Check-in  Not started"), "Check-in line");
   assert.ok(textOf(det).includes("2 adults 0 children") && textOf(det).includes("3 nights"));
   // a single child reads singular; the detail highlights Bookings
