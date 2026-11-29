@@ -1,0 +1,273 @@
+package main
+
+import (
+	"net/http"
+	"net/mail"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"hatamoto.dev/sdk"
+)
+
+const (
+	// holdGraceMinutes is how long a held room is kept while the guest pays:
+	// the Checkout session's life plus a grace.
+	holdGraceMinutes = 35
+	// sessionLife is the session's life: Stripe's minimum plus a minute, so
+	// the minimum still holds when the call arrives. It ends before the hold.
+	sessionLife = stripeMinLife + time.Minute
+)
+
+var arrivalRe = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+
+// posted is a details or pay post that passed the shared rules: keys set,
+// form rules kept, a held booking behind a valid token.
+type posted struct {
+	S      flowSettings
+	Origin string
+	V      url.Values
+	B      *bookingView
+	Tok    string
+}
+
+// back is the booking's own query: the token only.
+func (p posted) back() url.Values { return stepState{Token: p.Tok}.query() }
+
+// backStep is back with a step.
+func (p posted) backStep(step string) url.Values {
+	return stepState{Token: p.Tok, Step: step}.query()
+}
+
+// readPost applies the rules both routes share. A non-nil response is the
+// answer; nothing was written. Only the token and the guest's own fields are
+// ever read from the form, never a price, room, rate, extra or date.
+func readPost(r sdk.HTTPRequest) (posted, *sdk.HTTPResponse) {
+	var p posted
+	reply := func(res sdk.HTTPResponse) (posted, *sdk.HTTPResponse) { return p, &res }
+	s, ok := readFlowSettings()
+	if !ok || !s.stripeReady() {
+		return reply(see303(pathBook, nil)) // online booking opens soon
+	}
+	p.S = s
+	p.Origin = siteOrigin(r)
+	v, status := parseForm(r, p.Origin)
+	if status != 0 {
+		return reply(formError(status))
+	}
+	p.V = v
+	tok := formValue(v, qToken)
+	if !tokenRe.MatchString(tok) {
+		return reply(see303(pathBook, nil))
+	}
+	b, ok := bookingByToken(tok, kindBooking)
+	if !ok {
+		return reply(see303(pathBook, nil))
+	}
+	p.B, p.Tok = b, tok
+	switch b.Status {
+	case "held":
+		return p, nil
+	case "confirmed", "arrived", "departed", "no_show":
+		return reply(see303(pathConfirmed, p.back()))
+	}
+	return reply(see303(pathDetails, p.back())) // the page tells what became of it
+}
+
+// guestFrom validates the details form. ok is false for any field that is
+// missing or malformed; the guest is sent back to the form.
+func guestFrom(v url.Values) (guestIn, bool) {
+	g := guestIn{Name: formValue(v, "name"), Email: formValue(v, "email"), Phone: formValue(v, "phone"),
+		Arrival: formValue(v, "arrival"), OptIn: v.Get("optin") == "1"}
+	switch {
+	case g.Name == "" || utf8.RuneCountInString(g.Name) > 100 || hasControl(g.Name):
+	case !validEmail(g.Email):
+	case utf8.RuneCountInString(g.Phone) > maxPhone || hasControl(g.Phone):
+	case g.Arrival != "" && !arrivalRe.MatchString(g.Arrival):
+	case v.Get("terms") != "1":
+	default:
+		return g, true
+	}
+	return g, false
+}
+
+func hasControl(s string) bool { return strings.IndexFunc(s, unicode.IsControl) >= 0 }
+
+func validEmail(e string) bool {
+	a, err := mail.ParseAddress(e)
+	return err == nil && a.Address == e && len(e) <= 254 && !hasControl(e)
+}
+
+// serveDetails is POST /book/details, Screen 4: it stores the guest on the held
+// booking, then confirms it at once (pay at hotel) or opens Stripe Checkout.
+func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
+	p, res := readPost(r)
+	if res != nil {
+		return *res
+	}
+	b := p.B
+	card, hotel := payButtons(b, p.S)
+	choice := p.V.Get("pay")
+	g, ok := guestFrom(p.V)
+	if !ok || !(choice == "now" && card && b.PayNowCents > 0 || choice == "hotel" && hotel) {
+		return see303(pathDetails, p.backStep(stepInvalid))
+	}
+	saved, err := saveGuest(b.ID, g)
+	if err != nil {
+		return formError(http.StatusServiceUnavailable)
+	}
+	if !saved {
+		return see303(pathDetails, p.back())
+	}
+	b.GuestEmail = g.Email
+	if choice == "hotel" {
+		return payAtHotel(p)
+	}
+	return startPayment(p)
+}
+
+// payAtHotel confirms the booking with nothing paid: the pay plan becomes pay
+// at hotel (all of the total at the hotel), then the guarded confirmation runs.
+// A booking that could not be confirmed gets its stored plan back, so the guest
+// may still pay now.
+func payAtHotel(p posted) sdk.HTTPResponse {
+	b := p.B
+	ok, err := ensureHold(b, 1)
+	if err != nil {
+		return formError(http.StatusServiceUnavailable)
+	}
+	if !ok {
+		return see303(pathDetails, p.back())
+	}
+	if set, err := setPayPlan(b.ID, planPayment(b.Quote, ratePlan{}, true)); err != nil || !set {
+		return formError(http.StatusServiceUnavailable)
+	}
+	out, err := confirmBooking(b.ID, 0, b.Currency)
+	if err != nil || (out != outConfirmed && out != outDuplicate) {
+		_, _ = setPayPlan(b.ID, payPlan{Mode: b.PayMode, PayNow: b.PayNowCents, Balance: b.BalanceCents})
+		if err != nil {
+			return formError(http.StatusServiceUnavailable)
+		}
+		return see303(pathDetails, p.back())
+	}
+	if out == outConfirmed {
+		if err := enqueueMail(mailConfirm, b.ID, ""); err != nil {
+			return formError(http.StatusServiceUnavailable)
+		}
+		_ = enqueueMail(mailOwnerNew, b.ID, "")
+	}
+	return see303(pathConfirmed, p.back())
+}
+
+// startPayment keeps the room held for the payment, opens one Checkout session
+// for the booking's stored pay-now amount and sends the guest to the pay step.
+// A session that is already open is reused, so a repeated post makes no second
+// one. A Stripe failure leaves the booking held and the pay step offers a
+// restart.
+func startPayment(p posted) sdk.HTTPResponse {
+	b := p.B
+	ok, err := ensureHold(b, holdGraceMinutes)
+	if err != nil {
+		return formError(http.StatusServiceUnavailable)
+	}
+	if !ok {
+		return see303(pathDetails, p.back())
+	}
+	open, err := openPayment(b.ID)
+	if err != nil {
+		return formError(http.StatusServiceUnavailable)
+	}
+	if open != nil {
+		return see303(pathDetails, p.backStep(stepPay))
+	}
+	if p.Origin == "" {
+		return formError(http.StatusServiceUnavailable)
+	}
+	title := strings.TrimSpace(p.S.Base.HotelName + " booking " + b.Code)
+	id, page, err := stripeCreateSession(p.S, payIn{
+		BookingID: b.ID, PayCode: b.PayCode, Email: b.GuestEmail, Title: capRunes(title, 120), Currency: b.Currency,
+		Amount:     b.PayNowCents,
+		SuccessURL: p.Origin + pathConfirmed + "?" + p.back().Encode(),
+		CancelURL:  p.Origin + pathDetails + "?" + p.backStep(stepPay).Encode(),
+		ExpiresAt:  now().Add(sessionLife),
+	})
+	if err == nil && !checkoutURLOK(page) {
+		err = errProviderBadAnswer
+		_ = stripeExpireSession(p.S, id)
+	}
+	if err != nil {
+		return see303(pathDetails, p.backStep(stepPay)) // held, nothing charged
+	}
+	if err := recordPayment(b.ID, id, page, b.PayNowCents, b.Currency); err != nil {
+		_ = stripeExpireSession(p.S, id) // a session the books do not know must not take money
+		return formError(http.StatusServiceUnavailable)
+	}
+	return see303(pathDetails, p.backStep(stepPay))
+}
+
+// ensureHold makes sure the booking's room is held for at least the next
+// minutes. A lapsed or deleted hold gets one new hold on the same room type;
+// when none is free the booking is expired. ok is false when the room is no
+// longer held (the booking is expired then, or was not held any more).
+func ensureHold(b *bookingView, minutes int) (ok bool, err error) {
+	if extended, err := extendRoomHold(b.HoldID, minutes); err != nil || extended {
+		return err == nil, err
+	}
+	h, err := holdRoom(stayQuery{CheckIn: b.CheckIn, CheckOut: b.CheckOut, Adults: b.Adults, Children: b.Children},
+		b.RoomTypeID, b.RatePlanID)
+	if err != nil {
+		return false, err
+	}
+	if h.Status != "held" {
+		_, err = failBooking(b.ID, "expired")
+		return false, err
+	}
+	extended, err := extendRoomHold(h.HoldID, minutes)
+	if err == nil && extended {
+		var set bool
+		if set, err = setBookingHold(b.ID, h.HoldID, h.UnitID); err == nil && set {
+			if b.HoldID != 0 {
+				_ = releaseRoomHold(b.HoldID) // the lapsed one, best effort
+			}
+			return true, nil
+		}
+	}
+	_ = releaseRoomHold(h.HoldID)
+	return false, err
+}
+
+// servePay is POST /book/pay: it starts Checkout again for a held booking
+// whose session failed to open, ran out or was left. The old session is closed
+// first, so one booking never has two open sessions, and a session that was
+// paid is never replaced: the guest goes to the confirmation instead.
+func servePay(r sdk.HTTPRequest) sdk.HTTPResponse {
+	p, res := readPost(r)
+	if res != nil {
+		return *res
+	}
+	open, err := openPayment(p.B.ID)
+	if err != nil {
+		return formError(http.StatusServiceUnavailable)
+	}
+	if open != nil {
+		sess, err := stripeGetSession(p.S, open.SessionID)
+		if err != nil {
+			return see303(pathDetails, p.backStep(stepPay)) // cannot tell: keep it
+		}
+		if sess.PaymentStatus == "paid" {
+			return see303(pathConfirmed, p.back())
+		}
+		if sess.Status == "open" {
+			if err := stripeExpireSession(p.S, open.SessionID); err != nil {
+				return see303(pathDetails, p.backStep(stepPay))
+			}
+		}
+		if err := markPaymentExpired(open.ID); err != nil {
+			return formError(http.StatusServiceUnavailable)
+		}
+	}
+	return startPayment(p)
+}

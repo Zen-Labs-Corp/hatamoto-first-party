@@ -27,6 +27,7 @@ const (
 	stepTaken     = "taken"
 	stepExtraFull = "extra_full"
 	stepPay       = "pay"
+	stepInvalid   = "invalid" // the details form was refused
 	stepCancelled = "cancelled"
 	stepAsked     = "asked"
 	stepTryAgain  = "tryagain"
@@ -59,6 +60,10 @@ const (
 	// Token kinds; check-in adds its own.
 	kindBooking = "booking"
 	kindICS     = "ics"
+
+	// Mail kinds (stay_mail_queue.kind).
+	mailConfirm  = "confirm"
+	mailOwnerNew = "owner_new"
 
 	// Settings the scaffold struct does not read.
 	setStripeKey  = "stripe_secret_key"

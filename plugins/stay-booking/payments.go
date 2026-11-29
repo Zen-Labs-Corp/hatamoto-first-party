@@ -1,0 +1,36 @@
+package main
+
+// paymentView is an open Stripe Checkout session of a booking.
+type paymentView struct {
+	ID          int64  `json:"id"`
+	SessionID   string `json:"session_id"`
+	CheckoutURL string `json:"checkout_url"`
+}
+
+// openPayment is the booking's newest open session, nil when it has none.
+func openPayment(bookingID int64) (*paymentView, error) {
+	var p *paymentView
+	err := dbJSON(`SELECT COALESCE((SELECT jsonb_build_object('id', id, 'session_id', session_id, 'checkout_url', checkout_url)
+  FROM stay_payments WHERE booking_id = $1 AND status = 'open' ORDER BY id DESC LIMIT 1), 'null'::jsonb)`, &p, bookingID)
+	return p, err
+}
+
+// recordPayment stores a Checkout session as open. Only Stripe ids and the
+// Checkout page URL are kept.
+func recordPayment(bookingID int64, sessionID, checkoutURL string, amount int64, currency string) error {
+	return dbExec(`INSERT INTO stay_payments (booking_id, session_id, checkout_url, amount_cents, currency)
+VALUES ($1, $2, $3, $4, $5)`, bookingID, sessionID, checkoutURL, amount, currency)
+}
+
+// markPaymentExpired closes an open session in the books. A paid one is left.
+func markPaymentExpired(id int64) error {
+	return dbExec(`UPDATE stay_payments SET status = 'expired', updated_at = now() WHERE id = $1 AND status = 'open'`, id)
+}
+
+// setPayPlan stores the split of a held booking: what is charged now and what
+// is left for the hotel. It reports false when the booking is not held.
+func setPayPlan(id int64, p payPlan) (bool, error) {
+	n, err := dbExecN(`UPDATE stay_bookings SET pay_mode = $2, pay_now_cents = $3, balance_cents = $4, updated_at = now()
+WHERE id = $1 AND status = 'held'`, id, p.Mode, p.PayNow, p.Balance)
+	return n > 0, err
+}

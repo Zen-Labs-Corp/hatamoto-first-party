@@ -26,7 +26,7 @@ const (
 var (
 	roomIDRe   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 	rateCodeRe = regexp.MustCompile(`^[a-z0-9_-]{1,40}$`)
-	validSteps = map[string]bool{stepTaken: true, stepExtraFull: true, stepPay: true,
+	validSteps = map[string]bool{stepTaken: true, stepExtraFull: true, stepPay: true, stepInvalid: true,
 		stepCancelled: true, stepAsked: true, stepTryAgain: true}
 )
 
