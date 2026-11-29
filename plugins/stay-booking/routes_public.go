@@ -32,6 +32,9 @@ func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 	if r.Method == http.MethodPost && r.Pattern == routeCheckinSign {
 		return serveCheckinSign(r), true
 	}
+	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.Pattern == routeCheckinQR {
+		return serveCheckinQR(r), true
+	}
 	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.Pattern == routeICS {
 		return serveICS(r), true
 	}

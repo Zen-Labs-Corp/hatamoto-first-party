@@ -1,0 +1,9 @@
+{{define "section-stay_checkin_done"}}{{$c := .Content}}{{if $c.qr_token}}<section class="sb sb-checkin" style="max-width:720px;margin:0 auto;text-align:center">
+<h2>{{$c.title}}</h2>
+<p>{{$c.see_you}}</p>
+<p><img src="/p/stay-booking/qr/{{$c.qr_token}}" width="240" height="240" alt="Check-in code {{$c.code}}"></p>
+<p>Booking {{$c.code}}. Show this at the desk and your key is ready. {{$c.rooms_from}}</p>
+{{range $c.notes}}<p>{{.}}</p>
+{{end}}{{with $c.address}}<p>{{.}}{{with $c.map_q}} <a href="https://www.openstreetmap.org/search?query={{.}}">Map</a>{{end}}</p>
+{{end}}{{with $c.tel}}<p><a href="tel:{{.}}">{{$c.phone}}</a></p>
+{{end}}</section>{{end}}{{end}}

@@ -33,5 +33,10 @@ func checkinStepHTML(t *testing.T) map[string]string {
 	add("card missing", "stay_checkin_card", cardContent(v, off, "card_missing"))
 	v.Balance, v.CityTax = 0, 0
 	add("card plain", "stay_checkin_card", cardContent(v, on, "card"))
+
+	hotel := checkinSettings{Flow: flowSettings{Base: settings{HotelName: "Casa Albero", CheckinFrom: "15:00"}, Address: "Calle Rosario 14, Cadiz", Phone: "+34 956 000 000"},
+		ArrivalNotes: "Garage: Calle Sopranis, 3 min\nLate arrival: call us"}
+	add("done notes", "stay_checkin_done", doneContent(v, hotel))
+	add("done plain", "stay_checkin_done", doneContent(v, checkinSettings{}))
 	return out
 }

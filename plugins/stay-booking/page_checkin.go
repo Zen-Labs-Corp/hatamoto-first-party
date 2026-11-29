@@ -45,7 +45,7 @@ func pageCheckin(p sdk.PageContext) sdk.PageContext {
 		return checkinInvalid(p, s)
 	}
 	if v.C.Status == ckDone {
-		return checkinDonePage(p, v, s)
+		return placeBlock(p, "stay_checkin_done", doneContent(v, s))
 	}
 	step := p.Query[qStep]
 	switch {
@@ -118,22 +118,4 @@ func arriveOn(day string) string {
 		return day
 	}
 	return d.Format("Monday 2 January")
-}
-
-// pageCheckinDone is /check-in/done: stubbed here and replaced with the done
-// screen in a later change.
-func pageCheckinDone(p sdk.PageContext) sdk.PageContext {
-	s, v, ok := loadCheckinView(p)
-	if !ok {
-		return p
-	}
-	if v == nil {
-		return checkinInvalid(p, s)
-	}
-	return checkinDonePage(p, v, s)
-}
-
-// checkinDonePage shows the checked-in message (stub).
-func checkinDonePage(p sdk.PageContext, v *checkinView, s checkinSettings) sdk.PageContext {
-	return placeBlock(p, "stay_notice", map[string]any{"title": "You're checked in", "text": "See you on " + arriveOn(v.CheckIn) + ".", "back": "/", "back_label": "Home page"})
 }
