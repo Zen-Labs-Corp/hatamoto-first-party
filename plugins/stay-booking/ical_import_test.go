@@ -234,3 +234,44 @@ func TestICalFeedHostOK(t *testing.T) {
 func TestICalImportSQLGuardWords(t *testing.T) {
 	assertGuardWords(t, placeEventSQL)
 }
+
+// icalBodyOf builds a calendar of n one-night events starting at first (a
+// YYYYMMDD day, counted forward by day).
+func icalBodyOf(n int, uidPrefix string, first time.Time) string {
+	var b strings.Builder
+	b.WriteString("BEGIN:VCALENDAR\r\n")
+	for i := 0; i < n; i++ {
+		d := first.AddDate(0, 0, i%300)
+		fmt.Fprintf(&b, "BEGIN:VEVENT\r\nUID:%s%d\r\nDTSTART;VALUE=DATE:%s\r\nDTEND;VALUE=DATE:%s\r\nEND:VEVENT\r\n",
+			uidPrefix, i, d.Format(icsDate), d.AddDate(0, 0, 1).Format(icsDate))
+	}
+	return b.String() + "END:VCALENDAR\r\n"
+}
+
+func TestICalImportPastEventsDoNotCountTowardCap(t *testing.T) {
+	h := newICalFetchHost(t)
+	// 2100 past events first, then 3 future ones: the future ones must be kept.
+	h.body = strings.TrimSuffix(icalBodyOf(2100, "old", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), "END:VCALENDAR\r\n") +
+		strings.TrimPrefix(icalBodyOf(3, "new", time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)), "BEGIN:VCALENDAR\r\n")
+	runICal(newDeadline(icalBudget))
+	if n := len(h.sqls("INSERT INTO stay_ical_events")); n != 3 {
+		t.Fatalf("%d event upserts, want 3", n)
+	}
+	if len(h.sqls("SET last_ok_at = now()")) != 1 {
+		t.Error("sync did not finish")
+	}
+}
+
+func TestICalImportOverCapIsAnError(t *testing.T) {
+	h := newICalFetchHost(t)
+	h.body = icalBodyOf(maxICalStays+1, "ev", time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC))
+	runICal(newDeadline(icalBudget))
+	if len(h.sqls("SET last_error = $2")) != 1 {
+		t.Fatal("no last_error recorded")
+	}
+	for _, w := range []string{"DELETE FROM", "INSERT INTO", "last_ok_at = now()"} {
+		if n := len(h.sqls(w)); n != 0 {
+			t.Errorf("%d statements with %q after an over-cap feed", n, w)
+		}
+	}
+}

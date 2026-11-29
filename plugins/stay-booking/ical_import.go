@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -62,7 +63,10 @@ func syncFeed(f feedRow, loc *time.Location, today string, dl deadline) error {
 	if reason != "" {
 		return feedFailed(f.ID, reason)
 	}
-	stays, err := parseICalStays(body, loc)
+	stays, err := parseICalStays(body, loc, today)
+	if errors.Is(err, errTooManyEvents) {
+		return feedFailed(f.ID, "the calendar has too many events")
+	}
 	if err != nil {
 		return feedFailed(f.ID, "the answer was not a calendar")
 	}

@@ -6,8 +6,12 @@ import (
 	"time"
 )
 
-// maxICalStays caps the events read from one feed.
+// maxICalStays caps the events read from one feed, after past events are
+// dropped. A feed above it is refused as a whole (errTooManyEvents): reading
+// only part of it would release the nights of the events left out.
 const maxICalStays = 2000
+
+var errTooManyEvents = errors.New("too many events in the calendar")
 
 // icalStay is one reservation read from an OTA calendar. CheckIn and CheckOut
 // are hotel-local midnights; CheckOut is exclusive, so the nights are
@@ -39,8 +43,9 @@ type icalProp struct {
 // parseICalStays reads the VEVENTs of an iCalendar body as stays. Dates are
 // taken as-is for DATE values; date-times are converted to loc and their date
 // is used. Events without UID or start, overrides of one date (RECURRENCE-ID),
-// and events with no night are skipped. Alarms are ignored.
-func parseICalStays(body string, loc *time.Location) ([]icalStay, error) {
+// and events with no night are skipped, and so are events that end on or
+// before today (a YYYY-MM-DD hotel date). Alarms are ignored.
+func parseICalStays(body string, loc *time.Location, today string) ([]icalStay, error) {
 	if !strings.Contains(body, "BEGIN:VCALENDAR") {
 		return nil, errors.New("not an iCalendar body")
 	}
@@ -49,7 +54,7 @@ func parseICalStays(body string, loc *time.Location) ([]icalStay, error) {
 		cur    []icalProp
 		inside bool
 		nested int
-		seen   int
+		kept   int
 	)
 	for _, line := range unfoldLines(body) {
 		p, ok := parseICalLine(line)
@@ -64,10 +69,10 @@ func parseICalStays(body string, loc *time.Location) ([]icalStay, error) {
 				continue
 			}
 			inside = false
-			if seen++; seen > maxICalStays {
-				return out, nil
-			}
-			if st, ok := stayFromProps(cur, loc); ok {
+			if st, ok := stayFromProps(cur, loc); ok && st.CheckOut.Format(dateLayout) > today {
+				if kept++; kept > maxICalStays {
+					return nil, errTooManyEvents
+				}
 				out = append(out, st)
 			}
 		case !inside:

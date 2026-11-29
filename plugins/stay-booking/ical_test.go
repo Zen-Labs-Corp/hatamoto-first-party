@@ -86,7 +86,7 @@ func TestICalParseBookingSample(t *testing.T) {
 		t.Fatal(err)
 	}
 	loc := time.UTC
-	got, err := parseICalStays(string(raw), loc)
+	got, err := parseICalStays(string(raw), loc, "1970-01-01")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestICalParseAirbnbSample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := parseICalStays(string(raw), loc)
+	got, err := parseICalStays(string(raw), loc, "1970-01-01")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,14 +154,14 @@ func TestICalParseAirbnbSample(t *testing.T) {
 	}
 	// A UTC time late in the evening is the next day in the hotel zone.
 	late := "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:x\nDTSTART:20270320T233000Z\nDTEND:20270322T100000Z\nEND:VEVENT\nEND:VCALENDAR\n"
-	got, _ = parseICalStays(late, loc)
+	got, _ = parseICalStays(late, loc, "1970-01-01")
 	if len(got) != 1 || !got[0].CheckIn.Equal(icalDay(t, loc, "2027-03-21")) {
 		t.Errorf("late UTC event = %+v", got)
 	}
 }
 
 func TestICalParseSkipsAndErrors(t *testing.T) {
-	if _, err := parseICalStays("<html>nope</html>", time.UTC); err == nil {
+	if _, err := parseICalStays("<html>nope</html>", time.UTC, "1970-01-01"); err == nil {
 		t.Fatal("expected error without VCALENDAR")
 	}
 	body := strings.Join([]string{
@@ -173,7 +173,7 @@ func TestICalParseSkipsAndErrors(t *testing.T) {
 		"BEGIN:VEVENT", "UID:d", "DTSTART:20270301T100000Z", "END:VEVENT", // datetime without end
 		"END:VCALENDAR",
 	}, "\r\n")
-	got, err := parseICalStays(body, time.UTC)
+	got, err := parseICalStays(body, time.UTC, "1970-01-01")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestICalWriteRoundTrip(t *testing.T) {
 	if !strings.Contains(body, "UID:courtyard-20270314@"+icsUIDDomain+"\r\n") || !strings.Contains(body, "SUMMARY:Reserved\r\n") {
 		t.Fatalf("unexpected body:\n%s", body)
 	}
-	got, err := parseICalStays(body, loc)
+	got, err := parseICalStays(body, loc, "1970-01-01")
 	if err != nil {
 		t.Fatal(err)
 	}
