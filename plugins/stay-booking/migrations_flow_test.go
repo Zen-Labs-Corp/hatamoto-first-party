@@ -51,3 +51,23 @@ func TestBookingsMigrationShape(t *testing.T) {
 		}
 	}
 }
+
+func TestPaymentsMigrationShape(t *testing.T) {
+	const file = "migrations/004_payments.sql"
+	got := strings.Join(createdTables(t, file), " ")
+	if want := "stay_payments stay_webhook_events"; got != want {
+		t.Errorf("tables = %q, want %q", got, want)
+	}
+	text := sqlLineComment.ReplaceAllString(readFile(t, file), "")
+	if strings.Contains(text, "stay_payment_events") {
+		t.Error("the table is stay_webhook_events")
+	}
+	for _, w := range []string{"PRIMARY KEY (provider, event_id)", "stay_payments_session_key UNIQUE (session_id)"} {
+		if !strings.Contains(text, w) {
+			t.Errorf("missing %s", w)
+		}
+	}
+	if regexp.MustCompile(`(?i)\b\w*(card|pan|cvc|cvv)\w*\s+(text|int|bigint|varchar)`).MatchString(text) {
+		t.Error("a column looks like card data")
+	}
+}
