@@ -20,6 +20,7 @@
     { "method": "POST", "path": "/book/details", "public": true },
     { "method": "POST", "path": "/book/pay", "public": true },
     { "method": "POST", "path": "/stripe/webhook", "public": true },
+    { "method": "POST", "path": "/my-booking/cancel", "public": true },
     { "method": "GET", "path": "/ics/{token}", "public": true }
   ],
   "page_paths": ["/book", "/book/details", "/book/confirmed", "/my-booking", "/check-in", "/check-in/done"],
