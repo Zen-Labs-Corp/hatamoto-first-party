@@ -138,6 +138,14 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 // may still pay now.
 func payAtHotel(p posted) sdk.HTTPResponse {
 	b := p.B
+	switch closed, err := closeOpenSessions(p.S, b.ID); {
+	case err != nil:
+		return formError(http.StatusServiceUnavailable)
+	case closed == sessionPaid:
+		return see303(pathConfirmed, p.back()) // the card payment went through: the confirmation takes it
+	case closed == sessionStuck:
+		return see303(pathDetails, p.backStep(stepPay)) // a card session could not be closed: no second way to pay
+	}
 	ok, err := ensureHold(b, 1)
 	if err != nil {
 		return formError(http.StatusServiceUnavailable)
@@ -165,6 +173,41 @@ func payAtHotel(p posted) sdk.HTTPResponse {
 		return formError(http.StatusServiceUnavailable)
 	}
 	return see303(pathConfirmed, p.back())
+}
+
+// What closeOpenSessions found.
+const (
+	sessionsClosed = "closed" // no card session is left open
+	sessionPaid    = "paid"   // one was paid at Stripe
+	sessionStuck   = "stuck"  // one could not be closed and is not known to be dead
+)
+
+// closeOpenSessions closes every open Checkout session of the booking at Stripe
+// and in the books, before the booking is confirmed another way. A session that
+// Stripe will not close is read: expired counts as closed, paid and anything
+// else are reported, and the session stays open in the books.
+func closeOpenSessions(s flowSettings, bookingID int64) (string, error) {
+	open, err := openPayments(bookingID)
+	if err != nil {
+		return "", err
+	}
+	result := sessionsClosed
+	for _, o := range open {
+		if stripeExpireSession(s, o.SessionID) != nil {
+			sess, err := stripeGetSession(s, o.SessionID)
+			switch {
+			case err == nil && sess.PaymentStatus == "paid":
+				return sessionPaid, nil
+			case err != nil || sess.Status != "expired":
+				result = sessionStuck
+				continue
+			}
+		}
+		if err := markPaymentExpired(o.ID); err != nil {
+			return "", err
+		}
+	}
+	return result, nil
 }
 
 // startPayment keeps the room held for the payment, opens one Checkout session

@@ -34,6 +34,8 @@ type payHostT struct {
 	outcomes   []string // answers of the first confirmations, then outcome
 	seen       string   // answer of the webhook event lookup
 	dbErr      error    // returned by the webhook event lookup
+	opens      string   // answer of the list of every open payment
+	paying     string   // answer of who a paid session of a confirmed booking is for
 }
 
 // heldBookingCell is the Screen 4 booking with the columns the routes read.
@@ -47,7 +49,7 @@ func heldBookingCell(mods ...string) string {
 
 func newPayHost(t *testing.T, mods ...string) *payHostT {
 	h := &payHostT{flowHostT: flowHost(t), answers: map[string][2]string{stripeSess: {"200", sessionOK}},
-		open: `null`, outcome: `{"outcome":"confirmed"}`, seen: `false`}
+		open: `null`, outcome: `{"outcome":"confirmed"}`, seen: `false`, opens: `[]`, paying: `"own"`}
 	h.booking = heldBookingCell(mods...)
 	h.held = `{"held":true,"hold_id":8,"code":"ABCDEFGHJK","unit_id":12,"expires_at":"2027-05-10T10:30:00Z"}`
 	inner := h.answer
@@ -72,6 +74,10 @@ func newPayHost(t *testing.T, mods ...string) *payHostT {
 				h.open = h.openAfter
 			}
 			return `null`, nil
+		case c.sql == payingSessionSQL:
+			return h.paying, nil
+		case strings.Contains(c.sql, "ORDER BY id), '[]'::jsonb)"):
+			return h.opens, nil
 		case strings.Contains(c.sql, "FROM stay_payments WHERE booking_id"):
 			return h.open, nil
 		case strings.Contains(c.sql, "WITH b AS (SELECT id, hold_id, status, pay_now_cents"):
@@ -565,4 +571,48 @@ func TestReturnURLUsesEntityOriginNotHeader(t *testing.T) {
 	if res, _ := serve(r); res.Status != http.StatusForbidden || len(h2.fetches) != 0 || len(h2.statements("stay_bookings")) != 0 {
 		t.Errorf("foreign origin: %d", res.Status)
 	}
+}
+
+// Pay at hotel closes the open card session first: otherwise the guest could
+// still pay it and be charged for a booking that is confirmed another way.
+func TestPayAtHotelClosesOpenCardSession(t *testing.T) {
+	const expire = "POST https://api.stripe.com/v1/checkout/sessions/cs_test_old1/expire"
+	setup := func(t *testing.T) *payHostT {
+		h := newPayHost(t)
+		h.settings = `{"allow_pay_at_hotel":true,"stripe_secret_key":"sk_test_abcdefghij12","stripe_webhook_secret":"whsec_abcdefghij12"}`
+		h.opens = `[` + oldSession + `]`
+		return h
+	}
+	hotel := func(t *testing.T) url.Values { return post(t, detailsPost(url.Values{"pay": {"hotel"}}, routeDetails)) }
+	confirms := func(h *payHostT) int { return len(h.statements("WITH b AS (SELECT id, hold_id")) }
+
+	t.Run("expired first, then confirmed", func(t *testing.T) {
+		h := setup(t)
+		h.answers[expire] = [2]string{"200", `{}`}
+		if loc := hotel(t); loc.Get("_path") != "/book/confirmed" {
+			t.Fatalf("location = %v", loc)
+		}
+		if len(h.order) == 0 || h.order[0] != expire || confirms(h) != 1 {
+			t.Errorf("order = %v, confirms %d", h.order, confirms(h))
+		}
+		if n := len(h.statements("UPDATE stay_payments SET status = 'expired'")); n != 1 {
+			t.Errorf("session closed in the books %d times", n)
+		}
+	})
+	t.Run("cannot be closed: no confirmation", func(t *testing.T) {
+		h := setup(t)
+		h.answers[expire] = [2]string{"400", `{}`}
+		h.answers[stripeOldGet] = [2]string{"200", `{"id":"cs_test_old1","status":"open","payment_status":"unpaid"}`}
+		if loc := hotel(t); loc.Get("_path") != "/book/details" || loc.Get("step") != stepPay || confirms(h) != 0 {
+			t.Errorf("location = %v, confirms %d", loc, confirms(h))
+		}
+	})
+	t.Run("already paid: to the confirmation, no pay at hotel", func(t *testing.T) {
+		h := setup(t)
+		h.answers[expire] = [2]string{"400", `{}`}
+		h.answers[stripeOldGet] = [2]string{"200", `{"id":"cs_test_old1","status":"complete","payment_status":"paid"}`}
+		if loc := hotel(t); loc.Get("_path") != "/book/confirmed" || confirms(h) != 0 || len(h.statements("SET pay_mode = $2")) != 0 {
+			t.Errorf("location = %v, confirms %d", loc, confirms(h))
+		}
+	})
 }

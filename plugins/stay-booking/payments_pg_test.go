@@ -12,6 +12,7 @@ import (
 type pgShop struct {
 	*pgEnvT
 	fetches []string
+	keys    map[string]bool // idempotency keys of the refunds, when set
 	mails   []outMail
 }
 
@@ -26,6 +27,9 @@ func openShop(t *testing.T) *pgShop {
 		case sdk.FnHTTPFetch:
 			a := args.(map[string]any)
 			s.fetches = append(s.fetches, a["method"].(string)+" "+a["url"].(string))
+			if s.keys != nil {
+				s.keys[a["headers"].(map[string]string)["Idempotency-Key"]] = true
+			}
 			return jsonInto(`{"status":200,"body":"{\"id\":\"re_test_1\"}"}`, out)
 		case sdk.FnMailSend:
 			a := args.(map[string]any)
@@ -388,5 +392,70 @@ func TestPGExpiryKeepsSessionOpenWhenStripeRefuses(t *testing.T) {
 	}
 	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_payments WHERE session_id = 'cs_test_exp2' AND status = 'open'`); n != 1 {
 		t.Error("a session Stripe did not close was closed in the books")
+	}
+}
+
+// A card session paid on a booking confirmed another way (pay at hotel after a
+// session was opened, or a second session of a restart) is recorded and paid
+// back in full under a key of its own session; the owner is told; the booking
+// keeps its state. A repeated delivery refunds nothing again.
+func TestPGSecondPaidSessionIsRefunded(t *testing.T) {
+	s := openShop(t)
+	rt, plan := pgFixture(t, s.pgEnvT, 1)
+	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
+	for _, cs := range []string{"cs_test_sa", "cs_test_sb"} {
+		if err := recordPayment(id, cs, "https://checkout.stripe.com/c/pay/"+cs, 20000, "EUR"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ok, err := setPayPlan(id, payPlan{Mode: "pay_at_hotel", Balance: 20000}); !ok || err != nil {
+		t.Fatalf("setPayPlan = %v %v", ok, err)
+	}
+	if out, err := confirmBooking(id, 0, "EUR"); err != nil || out != outConfirmed {
+		t.Fatalf("confirm = %q %v", out, err)
+	}
+	keys := map[string]bool{}
+	s.keys = keys
+	for _, cs := range []string{"cs_test_sa", "cs_test_sb"} {
+		out, err := completeStripe(s.view(t, id), cs, "pi_"+cs, 20000, "eur")
+		if err != nil || out != outRefunded {
+			t.Fatalf("%s: outcome %q %v", cs, out, err)
+		}
+		if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_payments WHERE session_id = $1 AND status = 'refunded' AND refunded_cents = 20000 AND payment_intent = $2`, cs, "pi_"+cs); n != 1 {
+			t.Errorf("%s: refund not recorded", cs)
+		}
+	}
+	if len(keys) != 2 {
+		t.Errorf("refund keys = %v, want one per session", keys)
+	}
+	if b := s.view(t, id); b.Status != "confirmed" || b.PaidCents != 0 {
+		t.Errorf("booking = %+v", b)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_mail_queue WHERE kind = 'owner_alert'`); n != 1 { // one alert per booking is queued
+		t.Errorf("%d owner alerts", n)
+	}
+	calls := len(s.fetches)
+	if out, err := completeStripe(s.view(t, id), "cs_test_sa", "pi_cs_test_sa", 20000, "eur"); err != nil || out != outRefunded || len(s.fetches) != calls {
+		t.Errorf("repeat = %q %v, %d new calls", out, err, len(s.fetches)-calls)
+	}
+}
+
+// The session that confirmed a booking is a duplicate when it is delivered
+// again, never a refund.
+func TestPGOwnSessionRepeatIsNotRefunded(t *testing.T) {
+	s := openShop(t)
+	rt, plan := pgFixture(t, s.pgEnvT, 1)
+	id, _, _ := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", nil)
+	if err := recordPayment(id, "cs_test_own", "https://checkout.stripe.com/c/pay/cs_test_own", 20000, "EUR"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := completeStripe(s.view(t, id), "cs_test_own", "pi_test_own", 20000, "eur"); err != nil || out != outConfirmed {
+		t.Fatalf("first = %q %v", out, err)
+	}
+	if out, err := completeStripe(s.view(t, id), "cs_test_own", "pi_test_own", 20000, "eur"); err != nil || out != outDuplicate {
+		t.Errorf("repeat = %q %v", out, err)
+	}
+	if len(s.fetches) != 0 {
+		t.Errorf("refunded the paying session: %v", s.fetches)
 	}
 }

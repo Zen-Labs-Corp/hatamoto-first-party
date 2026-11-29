@@ -256,7 +256,7 @@ func TestWebhookLatePaymentRetakesOrFlags(t *testing.T) {
 			t.Fatalf("order = %v", h.order)
 		}
 		f := h.fetches[0]
-		if f.headers["Idempotency-Key"] != "sb-sbtestpay01-refund-late" || !strings.Contains(f.body, "payment_intent=pi_test_1") || !strings.Contains(f.body, "amount=51600") {
+		if f.headers["Idempotency-Key"] != "sb-sbtestpay01-refund-late-cs_test_old1" || !strings.Contains(f.body, "payment_intent=pi_test_1") || !strings.Contains(f.body, "amount=51600") {
 			t.Errorf("refund = %+v", f)
 		}
 		if p := h.statements("SET status = 'refunded'"); len(p) != 1 || p[0].args[2] != "re_test_1" || p[0].args[3] != int64(51600) {

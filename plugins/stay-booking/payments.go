@@ -17,6 +17,36 @@ func openPayment(bookingID int64) (*paymentView, error) {
 	return p, err
 }
 
+// openPayments is every open session of the booking.
+func openPayments(bookingID int64) ([]paymentView, error) {
+	var out []paymentView
+	err := dbJSON(`SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'session_id', session_id, 'checkout_url', checkout_url) ORDER BY id), '[]'::jsonb)
+  FROM stay_payments WHERE booking_id = $1 AND status = 'open'`, &out, bookingID)
+	return out, err
+}
+
+// Who a paid session is for, on a booking that is already confirmed.
+const (
+	payOwn      = "own"      // the session that confirmed the booking
+	paySurplus  = "surplus"  // money for a booking that was paid or confirmed another way
+	payRefunded = "refunded" // a surplus session already paid back
+)
+
+// payingSessionSQL ($1 booking, $2 session) tells whether the session is the
+// one that paid a confirmed booking: the booking was confirmed with a payment
+// (paid_cents > 0, so not at the hotel) and no other session of it is paid.
+const payingSessionSQL = `SELECT to_jsonb(CASE
+  WHEN (SELECT status FROM stay_payments WHERE booking_id = $1 AND session_id = $2) = 'refunded' THEN 'refunded'
+  WHEN (SELECT paid_cents FROM stay_bookings WHERE id = $1) > 0
+    AND NOT EXISTS (SELECT 1 FROM stay_payments WHERE booking_id = $1 AND session_id <> $2 AND status = 'paid') THEN 'own'
+  ELSE 'surplus' END)`
+
+func payingSession(bookingID int64, sessionID string) (string, error) {
+	var who string
+	err := dbJSON(payingSessionSQL, &who, bookingID, sessionID)
+	return who, err
+}
+
 // recordPayment stores a Checkout session as open. Only Stripe ids and the
 // Checkout page URL are kept.
 func recordPayment(bookingID int64, sessionID, checkoutURL string, amount int64, currency string) error {

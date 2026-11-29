@@ -35,10 +35,7 @@ func completeStripe(b *bookingView, sessionID, paymentIntent string, amount int6
 	case outConfirmed:
 		return out, finishConfirmed(b, sessionID, paymentIntent)
 	case outDuplicate:
-		if err := markPaymentPaid(b.ID, sessionID, paymentIntent); err != nil {
-			return out, err
-		}
-		return out, ensureConfirmMail(b.ID)
+		return settleDuplicate(b, sessionID, paymentIntent, amount)
 	case outMismatch:
 		_ = enqueueMail(mailOwnerAlert, b.ID, "")
 		return out, nil
@@ -59,6 +56,30 @@ func finishConfirmed(b *bookingView, sessionID, paymentIntent string) error {
 	}
 	_ = enqueueMail(mailOwnerNew, b.ID, "")
 	return nil
+}
+
+// settleDuplicate handles a paid session on a booking that is already
+// confirmed. When it is the session that confirmed the booking (a repeated
+// delivery), nothing changes. Any other paid session is money the booking has
+// no use for (pay at hotel chosen after a card session was opened, an old
+// restart session): it is recorded, the owner is told and it is paid back in
+// full under a key of its own session.
+func settleDuplicate(b *bookingView, sessionID, paymentIntent string, amount int64) (string, error) {
+	who, err := payingSession(b.ID, sessionID)
+	if err != nil {
+		return "", err
+	}
+	if who == payRefunded {
+		return outRefunded, nil
+	}
+	if err := markPaymentPaid(b.ID, sessionID, paymentIntent); err != nil {
+		return "", err
+	}
+	if who == payOwn {
+		return outDuplicate, ensureConfirmMail(b.ID)
+	}
+	_ = enqueueMail(mailOwnerAlert, b.ID, "")
+	return refundLate(b, sessionID, paymentIntent, amount, false)
 }
 
 // ensureConfirmMail repairs a crash between the confirmation and the queuing of
@@ -110,7 +131,7 @@ func lateAfterExpiry(b *bookingView, sessionID, paymentIntent string, amount int
 	default:
 		return outLapsed, nil // confirmed, in attention for another reason, arrived: not ours to refund
 	}
-	return refundLate(b, sessionID, paymentIntent, amount)
+	return refundLate(b, sessionID, paymentIntent, amount, true)
 }
 
 // retakeAndConfirm confirms a booking on a hold taken after the payment. A
@@ -136,10 +157,7 @@ func retakeAndConfirm(b *bookingView, h holdOut, sessionID, paymentIntent string
 		return outConfirmedLate, finishConfirmed(b, sessionID, paymentIntent)
 	case outDuplicate:
 		_ = releaseRoomHold(h.HoldID)
-		if err := markPaymentPaid(b.ID, sessionID, paymentIntent); err != nil {
-			return out, err
-		}
-		return out, ensureConfirmMail(b.ID)
+		return settleDuplicate(b, sessionID, paymentIntent, amount)
 	case outMismatch:
 		_ = enqueueMail(mailOwnerAlert, b.ID, "")
 	}
@@ -147,22 +165,24 @@ func retakeAndConfirm(b *bookingView, h holdOut, sessionID, paymentIntent string
 }
 
 // refundLate pays a payment back in full. The idempotency key is the same on
-// every try, so a retry reuses the refund. A refund that did not go through is
+// every try of one session, so a retry reuses the refund, and differs between
+// sessions, so a second payment of a booking is refunded too. tell mails the
+// guest that the payment arrived after the room was released. A refund that did not go through is
 // an error: the webhook answers 503 and Stripe sends the event again. The
 // owner was told before the refund was tried.
-func refundLate(b *bookingView, sessionID, paymentIntent string, amount int64) (string, error) {
+func refundLate(b *bookingView, sessionID, paymentIntent string, amount int64, tell bool) (string, error) {
 	s, ok := readFlowSettings()
 	if !ok {
 		return "", errors.New("settings unavailable")
 	}
-	refundID, err := stripeRefund(s, paymentIntent, amount, idemKey(b.PayCode, "refund-late"), newDeadline(refundBudget))
+	refundID, err := stripeRefund(s, paymentIntent, amount, idemKey(b.PayCode, "refund-late-"+sessionID), newDeadline(refundBudget))
 	if err != nil {
 		return "", err
 	}
 	if err := markPaymentRefunded(b.ID, sessionID, refundID, amount); err != nil {
 		return "", err
 	}
-	if b.GuestEmail != "" {
+	if tell && b.GuestEmail != "" {
 		_ = enqueueMail(mailLateRefund, b.ID, "")
 	}
 	return outRefunded, nil
