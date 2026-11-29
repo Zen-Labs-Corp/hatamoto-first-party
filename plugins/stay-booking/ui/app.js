@@ -12,8 +12,6 @@ const ARM_GUARD_MS = 400;
 const STRINGS = {
   grantDb: "Grant the Database permission on the Permissions tab to finish setup.",
   unavailable: "Status unavailable right now.",
-  checkinSoon: "arrives with check-in",
-  checkinTab: "Check-in arrives with the check-in release: online registration and the registration card.",
   sourceDirect: "Direct", sourceManual: "Phone", sourceIcal: "Channel",
   today: "Today", phoneBooking: "+ Phone booking", blockDates: "Block dates", newPhone: "New phone booking",
   arriving: "arriving", checkedIn: "checked in", leaving: "leaving", inHouse: "in house", occupancy: "occupancy tonight",
@@ -33,6 +31,7 @@ const STRINGS = {
   refundHint: "Click Confirm refund to cancel and refund under the rate plan's rule.",
   cancelled: "Booking cancelled.", refunded: "Booking cancelled and refunded.",
   printCard: "Print registration card",
+  printHint: "Open this address in a new tab, then use the browser's print.",
   checkAvail: "Check availability", createBooking: "Create booking", cancel: "Cancel", block: "Block",
   availableRooms: "Available", totalIncl: "Total", unit: "Room",
   payDesk: "Paid at the desk", payHotel: "Pay at hotel", noRoomsFree: "Not available",
@@ -529,8 +528,11 @@ function renderDetail(b, canRefund) {
       if (ok) { say(STRINGS.refunded); openDetail(b.id); }
     }));
   }
-  actions.append(button(STRINGS.printCard, () => {}, { disabled: true, title: STRINGS.checkinSoon }),
-    el("span", { className: "muted", textContent: STRINGS.checkinSoon }));
+  const card = el("div", { className: "row" });
+  card.append(button(STRINGS.printCard, () => {
+    card.replaceChildren(copyField(printPath(b.id)), el("span", { className: "muted", textContent: STRINGS.printHint }));
+  }));
+  actions.append(card);
 
   panel.replaceChildren(
     button(STRINGS.back, () => showTab("bookings"), { className: "link" }),
@@ -640,9 +642,8 @@ function openBlock(pre) {
 
 // ---- Check-in
 
-function openCheckin() {
-  $("#panel-checkin").replaceChildren(p(STRINGS.checkinTab, "muted"));
-}
+// openCheckin is the desk in ui/checkin.js.
+function openCheckin() { return openCheckinDesk(); }
 
 // ---- Owner tables
 
