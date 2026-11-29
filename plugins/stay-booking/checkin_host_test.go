@@ -59,6 +59,9 @@ func (h *checkinHost) call(fn string, args, out any) error {
 	case sdk.FnEntitiesGet:
 		h.calls = append(h.calls, call{fn: fn})
 		return jsonInto(`{"url":"`+h.origin+`/book"}`, out)
+	case sdk.FnEntitiesList:
+		h.calls = append(h.calls, call{fn: fn})
+		return jsonInto(`{"items":[{"id":"double","slug":"courtyard-double","name":"Courtyard Double","status":"published","attributes":{}}]}`, out)
 	case sdk.FnMailSend:
 		h.calls = append(h.calls, call{fn: fn, args: []any{args}})
 		b, _ := json.Marshal(args)

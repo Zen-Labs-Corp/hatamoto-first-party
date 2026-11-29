@@ -111,6 +111,8 @@ func composeDoc(kind string, b *bookingView, s flowSettings, payload string) (ma
 			return mailDoc{}, false
 		}
 		return withEmailText(kind, confirmDoc(b, s), b, ""), true
+	case mailCheckinInvite:
+		return checkinInviteDoc(b, s)
 	case mailCancel:
 		if b.Status != "cancelled" {
 			return mailDoc{}, false
