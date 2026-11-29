@@ -106,14 +106,39 @@ func TestCheckinFlowGuestPresetOffShowsNoGuestPage(t *testing.T) {
 
 func TestCheckinFlowGermanyShowsRequiredOnlyForForeigners(t *testing.T) {
 	h := guestPageHost(t, `{"checkin_preset":"de","de_foreign_only":true}`)
-	b := checkinGet(t, h, pathCheckIn, map[string]string{qStep: "guest", qGuest: "2"})
-	html := renderSection(t, b.Type, b.Content)
-	if m := regexp.MustCompile(`name="address_street"[^>]*required`).FindString(html); m != "" {
-		t.Error("a German national could not submit: the extra DE fields are required in the browser")
+	req := func(html, key string) (marked bool, present bool) {
+		f := regexp.MustCompile(`<(?:input|select)\b[^>]*\sname="` + key + `"[^>]*>`).FindString(html)
+		return strings.Contains(f, "required"), f != ""
 	}
-	// Guest 1 is Swedish in the fixture and still skips nothing.
-	if !strings.Contains(html, `name="document_type"`) {
-		t.Error("DE fields missing")
+	page := func(guest string) string {
+		b := checkinGet(t, h, pathCheckIn, map[string]string{qStep: "guest", qGuest: guest})
+		return renderSection(t, b.Type, b.Content)
+	}
+	// Nationality not saved yet (guest 2): a German guest must be able to submit,
+	// so nothing is marked, and the label says who needs the field.
+	html := page("2")
+	if marked, present := req(html, "address_street"); marked || !present {
+		t.Errorf("unknown nationality: marked %v present %v", marked, present)
+	}
+	if !strings.Contains(html, "required for guests from abroad") {
+		t.Error("the page does not say the fields are for guests from abroad")
+	}
+	// Saved as Swedish: the server requires the fields, so the page marks them.
+	noBlob := strings.Replace(savedGuestDoc, `"has_sealed":true`, `"has_sealed":false`, 1)
+	h.db = bookingDB(noBlob)
+	html = page("1")
+	for _, key := range []string{"address_street", "document_type"} {
+		if marked, _ := req(html, key); !marked {
+			t.Errorf("foreign guest: %s not marked required", key)
+		}
+	}
+	if strings.Contains(html, "required for guests from abroad") {
+		t.Error("a known foreign guest still sees the hint")
+	}
+	// Saved as German: the extra fields are not asked at all.
+	h.db = bookingDB(strings.Replace(noBlob, "Sweden", "Germany", 1))
+	if _, present := req(page("1"), "address_street"); present {
+		t.Error("a German guest is asked for the address")
 	}
 }
 

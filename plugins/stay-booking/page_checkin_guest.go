@@ -48,10 +48,17 @@ func guestContent(v *checkinView, s checkinSettings, n int, step string) map[str
 	values := map[string]string{"first_name": g.FirstName, "surname": g.Surname, "nationality": g.Nationality, "birth_date": g.BirthDate}
 	fields := make([]map[string]any, 0, len(asked))
 	for _, f := range asked {
+		// Germany's extra fields are required for guests from abroad. Until the
+		// nationality is saved the page cannot tell, so it marks them in the
+		// label instead of blocking a German guest in the browser.
+		deUnknown := p.Code == "de" && s.DEForeignOnly && f.Sealed && g.Nationality == ""
 		// A guest with saved details may leave the sealed fields empty to keep
 		// them (the server takes them all or none).
 		fc := map[string]any{"key": f.Key, "label": f.Label, "type": f.Type, "max": f.Max,
-			"required": f.Required && !(p.Code == "de" && s.DEForeignOnly && f.Sealed) && !(f.Sealed && g.HasSealed)}
+			"required": f.Required && !deUnknown && !(f.Sealed && g.HasSealed)}
+		if deUnknown && f.Required {
+			fc["label"] = f.Label + " (required for guests from abroad)"
+		}
 		if f.Sealed {
 			// A sealed value is never shown back: the hint, or just "saved".
 			if hint := g.Masked[f.Key]; hint != "" {
