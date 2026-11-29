@@ -7,7 +7,7 @@ This first release is the data and API layer: rooms, units, rates, availability,
 ## Use
 
 1. Install the plugin from Admin > Settings > Plugins and grant the permissions it asks for.
-2. Rooms come from your `room` entries (for example *Casa Albero double*): the plugin copies each published entry's name, maximum adults, maximum children and size into its own room types, when the entry changes and once an hour. An entry that is unpublished or deleted stops being offered; its history is kept.
+2. Rooms come from your `room` entries (for example *Casa Albero double*): the plugin copies each published entry's name, maximum adults, maximum children and size into its own room types, when the entry changes and once an hour. A new or newly published room appears within the hour. An entry that is unpublished or deleted stops being offered; its history is kept.
 3. Units (the real rooms behind a room type), rate plans, seasons, prices, restrictions and fees are stored in the plugin's database. Editing them from the admin comes in a later release; this release has no guest pages and the admin page only shows counts.
 4. Open the plugin's **Settings** tab to set the currency, taxes and hold time.
 
@@ -34,7 +34,7 @@ A value out of range falls back to its default.
 - `entities.read`: reads your `room` entries (name, maximum adults, maximum children, size) to build the room types.
 - `db`: keeps room types, units, closed dates, rates, seasons, prices, restrictions, fees, holds and nights in the plugin's own database schema.
 - `settings`: reads the settings above. The Stripe keys are never read in this release and never logged.
-- `log`: writes short diagnostics about holds and expiry; it never logs a guest's personal data.
+- `log`: writes a short warning when a room copy or the hourly upkeep fails (the step and the error code, or a room entry id); it never logs a guest's personal data.
 
 Nothing else: no outside hosts, no email, no scripts added to your pages, no public routes.
 
@@ -55,13 +55,15 @@ This release stores no guest personal data. When bookings arrive in a later rele
 - The database pool is 2 connections, and a hold is one statement: when several guests ask for the last room at the same moment, exactly one gets it and the others are told it is sold out. A hold never keeps part of a stay.
 - A hold ends after the hold time. A lapsed hold never blocks another guest.
 - **Season rule**: a night is priced by the season that covers it and belongs to the rate plan (or to every plan). Covering seasons are tried in order: the highest priority, then the narrowest date range, then the lowest id. The first one with a price for the room type and number of adults is used. A night that no covering season can price uses the base price.
-- **Extra adult rule**: the price for exactly the number of adults is used. If there is none, the highest price for fewer adults is taken, plus the rate plan's extra adult amount for each missing adult. No price at all means the stay cannot be sold.
+- **Extra adult rule**: the price for exactly the number of adults is used. If there is none, the price for the nearest lower number of adults is taken, plus the rate plan's extra adult amount for each missing adult. No price at all means the stay cannot be sold.
 - Children under the free age pay no supplement and no city tax. Older children pay the rate plan's child supplement per night and count for city tax.
 - **Tax rounding rule**: half up per line, then summed. The lines are the room subtotal (nights and child supplements) and each taxable fee. With tax added on top, tax = (net x percent + 50) / 100; with tax included in the price, tax = (gross x percent + (100 + percent) / 2) / (100 + percent), in whole cents. City tax is never taxed.
 - City tax is charged per paying person and night, for at most **City tax: maximum nights** nights.
 - Amounts are whole cents; there are no fractions of a cent anywhere. One currency per site.
 - Fees are per stay, per night or per person and night; persons are adults plus children.
 - A stay cannot be sold when: the dates are not valid, the party is over the room's capacity, a closed date overlaps, the arrival or departure day is closed, the minimum stay is not met, no unit is free or there is no price.
+- **Translated rooms**: each language row of a room entry is copied as its own room type. This is a known limit; a site with several languages should keep its room entries in one language for now.
+- A stay cannot start more than one day in the past or more than two years ahead.
 - At most 60 free units of a room type are considered for one stay.
 
 ## Build
