@@ -18,19 +18,21 @@ const testKeyHex = "abababababababababababababababababababababababababababababab
 // can be replaced per test.
 type flowHostT struct {
 	*fakeHost
-	plans, extras, held, insert, withdraw, avail string
-	holdErr, insertErr                           error
+	plans, extras, held, insert, withdraw, avail, booking string
+	holdErr, insertErr                                    error
 }
 
 func flowHost(t *testing.T) *flowHostT {
 	h := &flowHostT{fakeHost: roomsHost(t),
 		plans: `[{"id":1,"code":"flex","name":"Flex","payment_mode":"full","deposit_percent":0,"cancel_days_before":14},
 {"id":2,"code":"saver","name":"Saver","payment_mode":"full","deposit_percent":0,"cancel_days_before":null}]`,
-		avail: twoPlanCell, extras: `[]`, held: heldCell, insert: `{"id":9,"full":false}`, withdraw: `{"withdrawn":false}`}
+		avail: twoPlanCell, extras: `[]`, booking: `null`, held: heldCell, insert: `{"id":9,"full":false}`, withdraw: `{"withdrawn":false}`}
 	h.answer = func(c call) (string, error) {
 		switch {
 		case strings.Contains(c.sql, "FROM stay_meta"):
 			return `"` + testKeyHex + `"`, nil
+		case strings.Contains(c.sql, "FROM stay_bookings b"):
+			return h.booking, nil
 		case strings.Contains(c.sql, "'cancel_days_before'"):
 			return h.plans, nil
 		case strings.Contains(c.sql, "FROM (SELECT * FROM stay_extras"):

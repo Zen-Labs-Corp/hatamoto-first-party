@@ -3,5 +3,5 @@
 <p>{{$c.text}}</p>
 {{with $c.mailto}}<p><a href="mailto:{{.}}">{{.}}</a></p>{{end}}
 {{with $c.tel}}<p><a href="tel:{{.}}">{{$c.phone}}</a></p>{{end}}
-<p><a href="{{or $c.back "/book"}}">Back to booking</a></p>
+<p><a href="{{or $c.back "/book"}}">{{or $c.back_label "Back to booking"}}</a></p>
 </section>{{end}}{{end}}

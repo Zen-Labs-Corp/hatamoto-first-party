@@ -1,0 +1,23 @@
+{{define "section-stay_details"}}{{$c := .Content}}{{if $c.token}}<section class="sb sb-details" style="max-width:720px;margin:0 auto">
+<h2>Your details <small>{{$c.step}}</small></h2>
+<p>{{$c.stay}}</p>
+{{with $c.held_until}}<p>Your room is held until {{.}}.</p>{{end}}
+<table class="sb-breakdown">
+{{range $c.lines}}<tr><td>{{.label}}</td><td>{{.amount}}</td></tr>
+{{end}}<tr><th>Total</th><th>{{$c.total}}</th></tr>
+</table>
+{{with $c.children_note}}<p>{{.}}</p>{{end}}
+<form method="post" action="/p/stay-booking/book/details">
+<label>Name <input type="text" name="name" maxlength="100" autocomplete="name" required></label>
+<label>Email <input type="email" name="email" maxlength="254" autocomplete="email" required></label>
+<label>Phone (optional) <input type="tel" name="phone" maxlength="40" autocomplete="tel"></label>
+<label>Arriving around <input type="time" name="arrival"></label>
+<label><input type="checkbox" name="terms" value="1" required> I accept the booking terms and the cancellation policy</label>
+<label><input type="checkbox" name="optin" value="1"> Send me news and offers (optional)</label>
+<input type="hidden" name="t" value="{{$c.token}}">
+{{if $c.show_card}}<button type="submit" name="pay" value="now">{{$c.pay_now_label}}</button>
+{{with $c.balance_text}}<p>{{.}}</p>{{end}}{{end}}
+{{if $c.show_hotel}}<button type="submit" name="pay" value="hotel">Pay at hotel</button>{{end}}
+{{if $c.show_card}}<p>Card details go to Stripe. We never see them.</p>{{end}}
+</form>
+</section>{{end}}{{end}}

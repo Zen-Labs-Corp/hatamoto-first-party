@@ -51,7 +51,6 @@ func stepPage(path string) func(sdk.PageContext, flowSettings) sdk.PageContext {
 }
 
 // Steps that later todos fill in answer with the error notice until then.
-func pageDetails(p sdk.PageContext, s flowSettings) sdk.PageContext   { return notice(p, s, "error") }
 func pageConfirmed(p sdk.PageContext, s flowSettings) sdk.PageContext { return notice(p, s, "error") }
 func pageManage(p sdk.PageContext, s flowSettings) sdk.PageContext    { return notice(p, s, "error") }
 
@@ -79,6 +78,9 @@ var noticeText = map[string][2]string{
 	"hold_ended": {"Your room is no longer held", "The time ran out and the room was released. Please choose it again."},
 	"not_found":  {"Booking not found", "We could not find that booking. Please use the link in your confirmation email."},
 	"error":      {"Something went wrong", "Please try again in a moment."},
+	"confirmed":  {"Your booking is confirmed", "Thank you. Your booking is confirmed."},
+	"cancelled":  {"This booking was cancelled", "This booking is cancelled. You are welcome to book again."},
+	"attention":  {"We are checking your booking", "Something needs a look on our side. Please contact us and we will sort it out."},
 }
 
 // notice shows a fixed message with the hotel contact and a link back to /book.
@@ -88,11 +90,19 @@ func notice(p sdk.PageContext, s flowSettings, kind string) sdk.PageContext {
 
 // noticeBack is notice with its own link target, a same-site path.
 func noticeBack(p sdk.PageContext, s flowSettings, kind, back string) sdk.PageContext {
+	return noticeLink(p, s, kind, back, "")
+}
+
+// noticeLink is noticeBack with its own link text ("" keeps "Back to booking").
+func noticeLink(p sdk.PageContext, s flowSettings, kind, back, label string) sdk.PageContext {
 	t, ok := noticeText[kind]
 	if !ok {
 		t = noticeText["error"]
 	}
 	c := map[string]any{"title": t[0], "text": t[1], "back": back}
+	if label != "" {
+		c["back_label"] = label
+	}
 	if s.ContactEmail != "" {
 		c["mailto"] = s.ContactEmail
 	}
