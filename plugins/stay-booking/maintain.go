@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -26,10 +27,25 @@ func init() {
 func maintain(budget time.Duration) {
 	deadline := now().Add(budget)
 	over := func() bool { return !now().Before(deadline) }
-	expireStep(over)
-	if !over() {
-		_ = syncRooms()
+	if err := expireStep(over); err != nil {
+		logStep("expire", err)
 	}
+	if !over() {
+		if err := syncRooms(); err != nil {
+			logStep("rooms", err)
+		}
+	}
+}
+
+// logStep writes one warn line for a failed step: the step name and the host
+// error code only, never the message text.
+func logStep(step string, err error) {
+	code := "error"
+	var he *sdk.HostError
+	if errors.As(err, &he) {
+		code = he.Code
+	}
+	_ = callHost(sdk.FnLog, map[string]any{"level": "warn", "message": "stay-booking maintain " + step + " failed: " + code}, nil)
 }
 
 // releaseLapsed deletes up to limit lapsed holds and their unbooked nights in
@@ -49,15 +65,16 @@ SELECT jsonb_build_object('released', (SELECT count(*) FROM d), 'nights', (SELEC
 }
 
 // expireStep releases lapsed holds in batches while over() is false. A host
-// error or a short batch ends it.
-func expireStep(over func() bool) {
+// error ends it and is returned; so does a short batch.
+func expireStep(over func() bool) error {
 	for range expireBatches {
 		if over() {
-			return
+			return nil
 		}
 		n, err := releaseLapsed(expireBatch)
 		if err != nil || n < expireBatch {
-			return
+			return err
 		}
 	}
+	return nil
 }

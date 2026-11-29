@@ -87,3 +87,30 @@ func TestExpireStepBudget(t *testing.T) {
 		t.Error("a step past its budget must not call the host")
 	}
 }
+
+func TestMaintainLogsFailedSteps(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) {
+		return "", &sdk.HostError{Code: sdk.ErrTimeout, Message: "guest jane@example.com"}
+	}
+	maintain(time.Second)
+	want := []string{"stay-booking maintain expire failed: timeout", "stay-booking maintain rooms failed: unavailable"}
+	if len(h.logs) != len(want) {
+		t.Fatalf("logs = %q, want %q", h.logs, want)
+	}
+	for i, w := range want {
+		if h.logs[i] != w {
+			t.Errorf("log %d = %q, want %q", i, h.logs[i], w)
+		}
+	}
+}
+
+func TestMaintainLogsNothingWhenHealthy(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return `{"released":0}`, nil }
+	h.entities = func(string, map[string]any) (string, error) { return `{"items":[],"next_cursor":""}`, nil }
+	maintain(time.Second)
+	if len(h.logs) != 0 {
+		t.Errorf("logs = %q", h.logs)
+	}
+}
