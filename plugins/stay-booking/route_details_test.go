@@ -74,6 +74,8 @@ func newPayHost(t *testing.T, mods ...string) *payHostT {
 				h.open = h.openAfter
 			}
 			return `null`, nil
+		case strings.Contains(c.sql, "SELECT to_jsonb(EXISTS (SELECT 1 FROM over))"):
+			return `false`, nil
 		case c.sql == payingSessionSQL:
 			return h.paying, nil
 		case strings.Contains(c.sql, "ORDER BY id), '[]'::jsonb)"):

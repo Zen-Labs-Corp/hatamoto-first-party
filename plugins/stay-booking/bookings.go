@@ -119,7 +119,15 @@ SELECT jsonb_build_object('id', (SELECT id FROM ins), 'full', NOT EXISTS (SELECT
 // booking is over its cap on any night, the booking is withdrawn (failed, its
 // extras deleted). Of two such racers the later committer always sees both;
 // both may withdraw, which is safe, and neither is ever over the cap.
-const withdrawOverCapSQL = `WITH over AS (
+const withdrawOverCapSQL = `WITH ` + overCapCTE + `,
+w AS (UPDATE stay_bookings SET status = 'failed', problem = 'extras_full', updated_at = now()
+  WHERE id = $1 AND status = 'held' AND EXISTS (SELECT 1 FROM over) RETURNING id),
+del AS (DELETE FROM stay_booking_extras WHERE booking_id IN (SELECT id FROM w))
+SELECT jsonb_build_object('withdrawn', EXISTS (SELECT 1 FROM w))`
+
+// overCapCTE ($1 booking id) is one row when a capped extra of the booking is
+// over its cap on any night, counting held and confirmed bookings.
+const overCapCTE = `over AS (
   SELECT 1 FROM stay_booking_extras me
   JOIN stay_bookings mb ON mb.id = me.booking_id
   JOIN stay_extras e ON e.id = me.extra_id AND e.cap_per_night IS NOT NULL
@@ -129,11 +137,15 @@ const withdrawOverCapSQL = `WITH over AS (
         JOIN stay_bookings b ON b.id = be.booking_id
         WHERE be.extra_id = e.id AND b.status IN ('held', 'confirmed')
           AND b.check_in <= d.night::date AND b.check_out > d.night::date), 0) > e.cap_per_night
-  LIMIT 1),
-w AS (UPDATE stay_bookings SET status = 'failed', problem = 'extras_full', updated_at = now()
-  WHERE id = $1 AND status = 'held' AND EXISTS (SELECT 1 FROM over) RETURNING id),
-del AS (DELETE FROM stay_booking_extras WHERE booking_id IN (SELECT id FROM w))
-SELECT jsonb_build_object('withdrawn', EXISTS (SELECT 1 FROM w))`
+  LIMIT 1)`
+
+// extrasOverCap reports whether a held or confirmed booking's extras are over
+// their caps, this booking counted.
+func extrasOverCap(id int64) (bool, error) {
+	var over bool
+	err := dbJSON(`WITH `+overCapCTE+` SELECT to_jsonb(EXISTS (SELECT 1 FROM over))`, &over, id)
+	return over, err
+}
 
 // createBooking inserts a held booking. full is true when an extra is capped
 // out, or went over its cap in a race (then the booking is withdrawn): the

@@ -459,3 +459,45 @@ func TestPGOwnSessionRepeatIsNotRefunded(t *testing.T) {
 		t.Errorf("refunded the paying session: %v", s.fetches)
 	}
 }
+
+// While a booking is expired its extras are not counted, so another guest can
+// take the last one. A late payment for the first booking must not bring its
+// extra back over the cap: nothing is confirmed, the payment is refunded in
+// full and the owner is told.
+func TestPGLatePaymentRefundsWhenExtraTaken(t *testing.T) {
+	s := openShop(t)
+	rt, plan := pgFixture(t, s.pgEnvT, 2)
+	parking := pgExtra(t, s.pgEnvT, "parking", 1)
+	id, _, full := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", []extra{parking})
+	if full {
+		t.Fatal("first booking refused")
+	}
+	b := s.view(t, id)
+	if err := recordPayment(id, "cs_test_x1", "https://checkout.stripe.com/c/pay/cs_test_x1", b.PayNowCents, "EUR"); err != nil {
+		t.Fatal(err)
+	}
+	s.lapse(t, id)
+	seed(t, s.pgEnvT, `UPDATE stay_bookings SET status = 'expired' WHERE id = $1`, id)
+	if _, _, full := pgBooking(t, s.pgEnvT, rt, plan, "2027-06-01", "2027-06-03", []extra{parking}); full {
+		t.Fatal("the last parking space of an expired booking was not free")
+	}
+	out, err := completeStripe(s.view(t, id), "cs_test_x1", "pi_test_x1", b.PayNowCents, "eur")
+	if err != nil || out != outRefunded {
+		t.Fatalf("outcome %q %v", out, err)
+	}
+	if got := s.view(t, id); got.Status != "attention" || got.Problem != problemLatePayment {
+		t.Errorf("booking = %+v", got)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_nights WHERE booking_id = $1`, id); n != 0 {
+		t.Errorf("%d nights booked for a refunded booking", n)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_nights WHERE expires_at > now() OR booking_id IS NOT NULL`); n != 2 { // the other guest's two nights only
+		t.Errorf("%d live nights, want the other booking's 2", n)
+	}
+	if len(s.fetches) != 1 || s.fetches[0] != "POST https://api.stripe.com/v1/refunds" {
+		t.Errorf("fetches = %v", s.fetches)
+	}
+	if n := count(t, s.pgEnvT, `SELECT count(*) FROM stay_mail_queue WHERE kind = 'owner_alert' AND ref_id = $1`, id); n != 1 {
+		t.Error("the owner was not told")
+	}
+}

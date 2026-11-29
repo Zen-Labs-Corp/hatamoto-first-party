@@ -145,6 +145,24 @@ func retakeAndConfirm(b *bookingView, h holdOut, sessionID, paymentIntent string
 		}
 		return outLapsed, nil
 	}
+	// While the booking was expired its extras were not counted: another guest
+	// may have taken the last one. Money for extras that are gone is paid back
+	// in full, as for a room that is gone, rather than confirming silently.
+	if over, err := extrasOverCap(b.ID); err != nil {
+		_ = releaseRoomHold(h.HoldID)
+		return "", err
+	} else if over {
+		_ = releaseRoomHold(h.HoldID)
+		flagged, err := flagAttention(b.ID, problemLatePayment)
+		if err != nil {
+			return "", err
+		}
+		if !flagged {
+			return outLapsed, nil
+		}
+		_ = enqueueMail(mailOwnerAlert, b.ID, "")
+		return refundLate(b, sessionID, paymentIntent, amount, true)
+	}
 	out, err := confirmBooking(b.ID, amount, cur)
 	if err != nil {
 		return "", err // held again with a live hold: the next delivery confirms it
