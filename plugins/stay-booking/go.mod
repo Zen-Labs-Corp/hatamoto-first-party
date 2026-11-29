@@ -6,7 +6,7 @@ toolchain go1.27.3
 
 require (
 	github.com/jackc/pgx/v5 v5.11.0
-	hatamoto.dev/sdk v0.29.0
+	hatamoto.dev/sdk v0.30.0
 )
 
 require (

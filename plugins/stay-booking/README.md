@@ -70,6 +70,7 @@ The form on the rates page carries a single-use token: a booking form can be sen
 - `http.fetch`: talks to Stripe (`api.stripe.com`) to open Checkout sessions, read their state and send refunds, and reads the calendar addresses you paste on the Channels tab, only on these hosts: `*.booking.com`, `*.airbnb.com`, `*.expedia.com`, `*.vrbo.com` and `calendar.google.com`. The Stripe key goes only in the request header; Stripe's and the channels' answers are never logged.
 - `mail.send`: sends the booking confirmation, cancellation and refund emails to guests and the booking notices to your contact email. Each message goes to one address; a failed send is retried later and never sent twice.
 - `log`: writes a short warning when a room copy or the hourly upkeep fails (the step and the error code, or a room entry id); it never logs a guest's personal data.
+- `data.seal`: encrypts guests' ID details with the site's secret key, so only this plugin can read them back.
 
 Nothing else: no other outside hosts (a calendar address on another host is refused), no scripts added to your pages.
 

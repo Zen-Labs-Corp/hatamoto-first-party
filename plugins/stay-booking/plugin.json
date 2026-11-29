@@ -1,7 +1,7 @@
 {
   "name": "stay-booking",
   "version": "0.1.0",
-  "sdk": "^0.29",
+  "sdk": "^0.30",
   "description": "Direct booking for small hotels: availability, rate plans, extras, Stripe payments, manage-booking links, iCal sync and online check-in with a registration card.",
   "permissions": [
     "entities.read",
@@ -9,7 +9,8 @@
     "settings",
     "http.fetch",
     "mail.send",
-    "log"
+    "log",
+    "data.seal"
   ],
   "allowed_hosts": ["api.stripe.com", "*.booking.com", "*.airbnb.com", "*.expedia.com", "*.vrbo.com", "calendar.google.com"],
   "request_headers": ["stripe-signature"],

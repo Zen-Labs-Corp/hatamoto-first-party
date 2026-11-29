@@ -70,10 +70,10 @@ func TestManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+\.\d+\.\d+)`).FindSubmatch(mod)
-	if m.SDK != "^0.29" || got == nil || !strings.HasPrefix(string(got[1]), "0.29.") {
+	if m.SDK != "^0.30" || got == nil || !strings.HasPrefix(string(got[1]), "0.30.") {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
-	want := []string{"db", "entities.read", "http.fetch", "log", "mail.send", "settings"}
+	want := []string{"data.seal", "db", "entities.read", "http.fetch", "log", "mail.send", "settings"}
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
 		t.Errorf("permissions = %v, want %v", perms, want)
 	}
@@ -415,11 +415,11 @@ func TestManifestPagePaths(t *testing.T) {
 func TestFlowManifest(t *testing.T) {
 	m := loadManifest(t)
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms,
-		[]string{"db", "entities.read", "http.fetch", "log", "mail.send", "settings"}) {
+		[]string{"data.seal", "db", "entities.read", "http.fetch", "log", "mail.send", "settings"}) {
 		t.Errorf("permissions = %v", perms)
 	}
 	for _, p := range m.Permissions {
-		if p == "data.seal" || p == "site.scripts" || strings.HasPrefix(p, "builder.") {
+		if p == "site.scripts" || strings.HasPrefix(p, "builder.") {
 			t.Errorf("permission %s is not for this plugin", p)
 		}
 	}
