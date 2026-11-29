@@ -266,6 +266,9 @@ Added by the admin-ical part. Sections 1 to 19 are unchanged.
 | column | `stay_nights.source` (`direct`/`ical`) and `stay_nights.ical_event_id` in `005_ical.sql` | admin-ical | an imported night has no hold or booking and `expires_at` = `infinity` |
 | column | `stay_room_types.ical_token_sha256`, `ical_token_created_at` in `005_ical.sql` | admin-ical | export link of `GET /ical/{room_type}`; the token itself is never stored |
 | route | `POST /admin/bookings/{id}/move` | admin-ical | owner+editor; move a confirmed booking to another unit of its room type |
+| route | `GET /admin/emails`, `POST /admin/emails` | admin-ical | owner; `{kind, op: save\|reset, subject, body}`; placeholders `{guest} {room} {check_in} {check_out} {code} {link}`; a saved text replaces the subject and opening paragraphs of the confirmation and cancellation mails |
+| route | `GET /admin/rates`, `POST /admin/rates` | admin-ical | owner; `{kind: unit\|rate_plan\|season\|price\|restriction\|fee, op: save\|delete, row}`; a row that nights, bookings or holds use answers 409 on delete |
+| route | `GET /admin/extras`, `POST /admin/extras` | admin-ical | owner; `{op: save\|delete, row}`; an extra a booking carries answers 409 on delete |
 
 ## Appendix: room schema
 
