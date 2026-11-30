@@ -62,6 +62,12 @@ stays a separate tick.
 switch off: ticking it stops the apply. `popups` installs with its settings only and cannot add its
 script to your pages until Hatamoto treats it as a first-party plugin.
 
+Grants are applied when a plugin is installed. On a fresh site the apply grants everything listed
+above. If an apply of 0.1.0 stopped part-way, the plugins it installed (`stay-booking`, `reviews`,
+`form-alerts`, `subscriber-sync`, `popups`) are still there without these permissions, and applying
+0.1.1 again does not add them. Either grant the permissions in each plugin's settings, or uninstall
+those plugins and apply the kit again.
+
 ## After applying
 
 1. Open Settings > Plugins > Stay booking. Paste the Stripe secret key and the webhook signing

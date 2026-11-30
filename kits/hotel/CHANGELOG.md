@@ -6,6 +6,8 @@ Fix: the Stay pages content type declared no `properties`, so Hatamoto refused t
 On a fresh site, reviews, form-alerts, subscriber-sync and popups are now installed with their
 permissions granted. `site.scripts` for popups stays off: Hatamoto does not grant it to a community
 package, so popups cannot add its script until it is treated as first-party.
+Plugins already installed by a 0.1.0 apply that stopped part-way keep their permissions as they are:
+grant them in each plugin's settings, or uninstall those plugins and apply again.
 Needs Hatamoto v1.4.7 or newer.
 
 ## 0.1.0
