@@ -69,6 +69,7 @@ if grep -q '^ok    schema shape' <<<"$out"; then echo "ok   object with empty pr
 fixture; mutate '.schemas[0].schema.additionalProperties = true'; expect_fail "additionalProperties" 'FAIL  schema shape.*additionalProperties'
 fixture; mutate '.schemas[0].schema.properties.tags = {"type":"array"}'; expect_fail "array without items" 'FAIL  schema shape.*missing .items'
 fixture; mutate '.schemas[0].schema.required = ["nope"]'; expect_fail "required names an unknown property" 'FAIL  schema shape.*unknown property'
+fixture; mutate '.schemas[0].schema.properties["ok\n"] = {"type":"string"}'; expect_fail "property name with a trailing newline" 'FAIL  schema shape.*must match'
 
 # nested: core refuses a child in the built-in `page` type, so declare a nested kit type first
 nest='.schemas += [{"slug":"nested","name":"Nested","schema":{"type":"object","properties":{}},"settings":{"url_pattern":"/{path}"}}] | (.pages[] | select(.slug == "submit" or .slug == "reply")).schema = "nested"'

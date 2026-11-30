@@ -101,7 +101,7 @@ def shape($p):
        else
          ([.properties | to_entries[] | . as $e
            | if (reserved | index($e.key)) != null then ["property name \($e.key | tojson) is reserved"]
-             elif ($e.key | test("^[A-Za-z_][A-Za-z0-9_]*$") | not) then ["property name \($e.key | tojson) must match ^[A-Za-z_][A-Za-z0-9_]*$"]
+             elif ($e.key | test("\\A[A-Za-z_][A-Za-z0-9_]*\\z") | not) then ["property name \($e.key | tojson) must match ^[A-Za-z_][A-Za-z0-9_]*$"]
              elif ($e.value | type) != "object" then ["properties.\($e.key) must be an object"]
              else $e.value | shape(jp($p; "properties." + $e.key)) end] | add // [])
          + (if $n | has("required") | not then []
