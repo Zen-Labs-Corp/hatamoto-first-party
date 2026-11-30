@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Shorter plugin description (at most 160 characters) so the plugin can be listed in the directory. 0.1.0 was tagged with a 161-character description and is not listed.
+
 ## Unreleased: admin page and calendar sync
 
 - Admin page with Today, Calendar, Bookings, Rooms and rates, Extras, Channels, Check-in and Emails tabs. Owners see all of them; front desk (editor) sees Today, Calendar, Bookings and Check-in.

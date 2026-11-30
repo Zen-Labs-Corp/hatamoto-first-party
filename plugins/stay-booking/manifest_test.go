@@ -62,7 +62,7 @@ func loadManifest(t *testing.T) manifestFile {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "stay-booking" || m.Version != "0.1.0" {
+	if m.Name != "stay-booking" || m.Version != "0.1.1" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	mod, err := os.ReadFile("go.mod")
@@ -87,7 +87,7 @@ func TestManifest(t *testing.T) {
 	if slices.Contains(m.Permissions, "site.scripts") {
 		t.Error("site.scripts must not be requested")
 	}
-	if n := len(m.Description); n == 0 || n > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
+	if n := len(m.Description); n < 20 || n > 160 || strings.ContainsAny(m.Description, "\"\\|&") {
 		t.Errorf("description length %d or forbidden character", n)
 	}
 	// The public routes are the booking flow's rows of contract section 7.
@@ -474,7 +474,7 @@ func TestFlowManifest(t *testing.T) {
 	}
 	// The version is the scaffold's, unreleased. Once a stay-booking/v* tag
 	// exists the PR must bump it here and in TestManifest.
-	if m.Version != "0.1.0" {
+	if m.Version != "0.1.1" {
 		t.Errorf("version = %q", m.Version)
 	}
 	// Every func and every filter or action hook has its wasm export.
