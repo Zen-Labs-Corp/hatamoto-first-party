@@ -68,6 +68,9 @@ out=$(cd "$r" && scripts/check-kit.sh kits/hn 2>&1 || true)
 if grep -q '^ok    schema shape' <<<"$out"; then echo "ok   object with empty properties passes the shape step"; else echo "FAIL empty properties refused by the shape step: $out"; fails=$((fails + 1)); fi
 fixture; mutate '.schemas[0].schema.additionalProperties = true'; expect_fail "additionalProperties" 'FAIL  schema shape.*additionalProperties'
 fixture; mutate '.schemas[0].schema.properties.tags = {"type":"array"}'; expect_fail "array without items" 'FAIL  schema shape.*missing .items'
+fixture; mutate '.schemas += ["x"]'
+out=$(cd "$r" && scripts/check-kit.sh kits/hn 2>&1 || true)
+if grep -q 'FAIL  schema shape.*not an object' <<<"$out" && grep -q 'check-kit: kit hn .*problem' <<<"$out"; then echo "ok   non-object schemas entry is reported, not a crash"; else echo "FAIL non-object schemas entry: $out"; fails=$((fails + 1)); fi
 fixture; mutate '.schemas[0].schema.required = ["nope"]'; expect_fail "required names an unknown property" 'FAIL  schema shape.*unknown property'
 fixture; mutate '.schemas[0].schema.properties["ok\n"] = {"type":"string"}'; expect_fail "property name with a trailing newline" 'FAIL  schema shape.*must match'
 
@@ -84,7 +87,7 @@ fixture; mutate "$nest | (.pages[] | select(.slug == \"reply\")).parent = \"nope
 expect_fail "unknown parent" 'FAIL  (kit check|page parity)'
 fixture; mutate "$nest | (.pages[] | select(.slug == \"reply\")).parent = \"reply\""
 out=$(cd "$r" && scripts/check-kit.sh kits/hn 2>&1 || true)
-if grep -q 'FAIL  kit check' <<<"$out" && grep -q 'check-kit: kit hn .*problem' <<<"$out" && [ "$(grep -cE '^(ok|FAIL)  ' <<<"$out")" -ge 10 ]; then
+if grep -q 'FAIL  kit check' <<<"$out" && grep -q 'check-kit: kit hn .*problem' <<<"$out" && [ "$(grep -cE '^(ok|FAIL)  ' <<<"$out")" -ge 11 ]; then
   echo "ok   a page that is its own parent fails the kit check and every step still reports"
 else echo "FAIL a page that is its own parent: $out"; fails=$((fails + 1)); fi
 

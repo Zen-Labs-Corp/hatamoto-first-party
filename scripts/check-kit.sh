@@ -120,10 +120,10 @@ def shape($p):
     elif (.enum | length) == 0 then ["\($p | pr) '"'"'enum'"'"' must contain at least one option"]
     else [.enum | to_entries[] | select(.value | type != "string") | "\($p | pr) '"'"'enum[\(.key)]'"'"' must be a string"] end
   else [] end;
-.schemas[]? | .slug as $s | .schema
+.schemas[]? | if type != "object" then "schemas[] entry is not an object" else (.slug as $s | .schema
 | if type != "object" then "schema \($s): root must be an object"
   elif (tojson | utf8bytelength) > 65536 then "schema \($s): schema too large: exceeds 65536-byte limit"
-  else shape("")[] | "schema \($s): \(.)" end' "$k")
+  else shape("")[] | "schema \($s): \(.)" end) end' "$k")
 report "schema shape" "$probs" "every schema follows core's shape rules"
 
 # 4. schema parity: the kit's schema is the plugin's schema file, same fields
@@ -133,14 +133,14 @@ for p in "${plugs[@]}"; do
   [ -n "$s" ] || continue
   f=plugins/$p/schemas/$s.json
   if [ ! -f "$f" ]; then probs+="$p: $f is missing"$'\n'; continue; fi
-  if ! jq -e --arg s "$s" 'any(.schemas[]?; .slug == $s)' "$k" >/dev/null; then
+  if ! jq -e --arg s "$s" 'any(.schemas[]? | objects; .slug == $s)' "$k" >/dev/null; then
     probs+="$p: kit has no schema $s"$'\n'; continue
   fi
-  if ! diff -q <(jq -S --arg s "$s" '.schemas[] | select(.slug == $s) | .schema' "$k") <(jq -S . "$f") >/dev/null; then
+  if ! diff -q <(jq -S --arg s "$s" '.schemas[]? | objects | select(.slug == $s) | .schema' "$k") <(jq -S . "$f") >/dev/null; then
     probs+="$p: kit schema $s differs from $f"$'\n'
   fi
   want=$(jq -c '(.entity_fields // []) | sort' "plugins/$p/plugin.json")
-  have=$(jq -c --arg s "$s" '[.schemas[] | select(.slug == $s) | .schema.properties // {} | keys[]] | sort' "$k")
+  have=$(jq -c --arg s "$s" '[.schemas[]? | objects | select(.slug == $s) | .schema.properties // {} | keys[]] | sort' "$k")
   [ "$want" = "$have" ] || probs+="$p: kit schema $s fields $have, plugin entity_fields $want"$'\n'
 done
 report "schema parity" "$probs" "${plugs[*]:-no plugin}: kit schema equals the plugin schema file"
@@ -179,7 +179,7 @@ report "page parity" "${probs%$'\n'}" "every page path (except /) has a kit page
 
 # 7. comments: ranges core checks only at apply
 probs=$(jq -r '
-  .schemas[]? | select(.settings.comments != null) | .slug as $s | .settings.comments as $c
+  .schemas[]? | objects | select(.settings.comments != null) | .slug as $s | .settings.comments as $c
   | (if ($c.order // "") != "" and (["newest","oldest","rank"] | index($c.order) | not)
        then "schema \($s): comments order \($c.order) is not newest, oldest or rank" else empty end),
     ($c.policy // {}) as $p
