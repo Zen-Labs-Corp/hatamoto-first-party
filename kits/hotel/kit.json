@@ -1,6 +1,6 @@
 {
   "name": "hotel",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.30",
   "title": "Boutique hotel",
@@ -13,19 +13,23 @@
     },
     {
       "name": "reviews",
-      "range": "^0.1"
+      "range": "^0.1",
+      "grant": "all"
     },
     {
       "name": "form-alerts",
-      "range": "^0.1"
+      "range": "^0.1",
+      "grant": "all"
     },
     {
       "name": "subscriber-sync",
-      "range": "^0.1"
+      "range": "^0.1",
+      "grant": "all"
     },
     {
       "name": "popups",
-      "range": "^0.1"
+      "range": "^0.1",
+      "grant": "all"
     }
   ],
   "themes": [
@@ -166,7 +170,8 @@
       "slug": "stay-page",
       "name": "Stay pages",
       "schema": {
-        "type": "object"
+        "type": "object",
+        "properties": {}
       },
       "settings": {
         "url_pattern": "/{path}"

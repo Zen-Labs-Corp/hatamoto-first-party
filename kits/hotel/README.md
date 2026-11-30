@@ -40,16 +40,27 @@ terms, house rules) depends on who runs the hotel: write it yourself.
 - Use **Home** as the homepage.
 - Make `yuugen` the active theme (a fresh site does this by itself).
 - Comments stay off: the kit does not use them.
+- Tick `site.scripts` for `popups`, or it shows nothing (see Permissions).
 
 ## Permissions
 
-`grant: "all"` covers `stay-booking`: `entities.read`, `db`, `settings`, `http.fetch`, `mail.send`,
-`log` and `data.seal`, and the web addresses `api.stripe.com`, `*.booking.com`, `*.airbnb.com`,
-`*.expedia.com`, `*.vrbo.com` and `calendar.google.com`. Every permission the review screen marks
-"Handle with care" stays a separate tick.
+`grant: "all"` covers all five plugins. Every permission the review screen marks "Handle with care"
+stays a separate tick.
 
-`popups` declares `site.scripts`. Hatamoto does not grant it to a community package, so you have
-nothing to tick, and until it can be granted `popups` shows nothing.
+- `stay-booking`: `entities.read`, `db`, `settings`, `http.fetch`, `mail.send`, `log` and
+  `data.seal`, and the web addresses `api.stripe.com`, `*.booking.com`, `*.airbnb.com`,
+  `*.expedia.com`, `*.vrbo.com` and `calendar.google.com`.
+- `reviews`: `settings`, `http.fetch`, `db`, `builder.data` and `log`, and the web addresses
+  `places.googleapis.com` and `api.trustpilot.com`.
+- `form-alerts`: `forms.read`, `settings`, `http.fetch`, `db` and `log`, and the web addresses
+  `hooks.slack.com`, `api.telegram.org`, `chat.googleapis.com`, `*.logic.azure.com` and
+  `*.environment.api.powerplatform.com`.
+- `subscriber-sync`: `forms.read`, `settings`, `http.fetch`, `db` and `log`, and the web addresses
+  `*.api.mailchimp.com`, `api.brevo.com`, `connect.mailerlite.com` and `api.kit.com`.
+- `popups`: `settings`.
+
+`popups` also declares `site.scripts`, which is a "Handle with care" permission: a grant never covers
+it. Tick it on the review screen; until you do, `popups` shows nothing.
 
 ## After applying
 
