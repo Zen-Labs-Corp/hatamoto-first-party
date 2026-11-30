@@ -77,26 +77,75 @@ else
   bad "kit check" "$(cat "$tmp/check")"
 fi
 
-# 3. schema parity: the kit's schema is the plugin's schema file, same fields
+# 3. schema shape: the rules core's schema validator enforces when a kit is applied
+# Replicates ValidateSchemaShape (backend/internal/entity/validation.go in the core
+# pinned in .hatamoto-core) with its wording: `kit check` and `kit apply --dry-run`
+# do not call it, so a schema core refuses at apply passes them. The Draft 2020-12
+# compile that core runs after the shape check is NOT replicated. Unlike core, which
+# stops at the first error, this reports every problem.
+probs=$(jq -r '
+def pr: if . == "" then "root" else . end;
+def jp($p; $c): if $p == "" then $c else $p + "." + $c end;
+def reserved: ["__proto__","constructor","prototype","hasOwnProperty","isPrototypeOf","propertyIsEnumerable","toString","valueOf","__defineGetter__","__defineSetter__","__lookupGetter__","__lookupSetter__"];
+def shape($p):
+  if has("type") | not then ["\($p | pr) missing '"'"'type'"'"'"]
+  elif (.type | type) != "string" then ["\($p | pr) '"'"'type'"'"' must be a string"]
+  elif .type as $t | (["string","number","integer","boolean","array","object"] | index($t)) == null then
+    ["\($p | pr) unsupported type \(.type | tojson) (allowed: string, number, integer, boolean, array, object)"]
+  elif .type == "object" then
+    . as $n
+    | (if has("additionalProperties") then ["\($p | pr) '"'"'additionalProperties'"'"' is not allowed (closed shapes only)"] else [] end)
+    + (if has("patternProperties") then ["\($p | pr) '"'"'patternProperties'"'"' is not allowed (closed shapes only)"] else [] end)
+    + (if has("properties") | not then ["\($p | pr) of type '"'"'object'"'"' missing '"'"'properties'"'"'"]
+       elif (.properties | type) != "object" then ["\($p | pr) '"'"'properties'"'"' must be an object"]
+       else
+         ([.properties | to_entries[] | . as $e
+           | if (reserved | index($e.key)) != null then ["property name \($e.key | tojson) is reserved"]
+             elif ($e.key | test("\\A[A-Za-z_][A-Za-z0-9_]*\\z") | not) then ["property name \($e.key | tojson) must match ^[A-Za-z_][A-Za-z0-9_]*$"]
+             elif ($e.value | type) != "object" then ["properties.\($e.key) must be an object"]
+             else $e.value | shape(jp($p; "properties." + $e.key)) end] | add // [])
+         + (if $n | has("required") | not then []
+            elif ($n.required | type) != "array" then ["\($p | pr) '"'"'required'"'"' must be an array"]
+            else [$n.required[] | . as $r | if ($r | type) != "string" then "\($p | pr) '"'"'required'"'"' entries must be strings"
+                  elif ($n.properties | has($r)) then empty
+                  else "\($p | pr) '"'"'required'"'"' references unknown property \($r | tojson)" end] end)
+       end)
+  elif .type == "array" then
+    if has("items") | not then ["\($p | pr) of type '"'"'array'"'"' missing '"'"'items'"'"'"]
+    elif (.items | type) != "object" then ["\($p | pr) '"'"'items'"'"' must be an object"]
+    elif .items.type == "array" then ["\(jp($p; "items.type")) '"'"'array'"'"' not allowed (nested repeater)"]
+    else .items | shape(jp($p; "items")) end
+  elif .type == "string" and has("enum") then
+    if (.enum | type) != "array" then ["\($p | pr) '"'"'enum'"'"' must be an array"]
+    elif (.enum | length) == 0 then ["\($p | pr) '"'"'enum'"'"' must contain at least one option"]
+    else [.enum | to_entries[] | select(.value | type != "string") | "\($p | pr) '"'"'enum[\(.key)]'"'"' must be a string"] end
+  else [] end;
+.schemas[]? | if type != "object" then "schemas[] entry is not an object" else (.slug as $s | .schema
+| if type != "object" then "schema \($s): root must be an object"
+  elif (tojson | utf8bytelength) > 65536 then "schema \($s): schema too large: exceeds 65536-byte limit"
+  else shape("")[] | "schema \($s): \(.)" end) end' "$k")
+report "schema shape" "$probs" "every schema follows core's shape rules"
+
+# 4. schema parity: the kit's schema is the plugin's schema file, same fields
 probs=""
 for p in "${plugs[@]}"; do
   s=$(jq -r '.entity_schema // empty' "plugins/$p/plugin.json")
   [ -n "$s" ] || continue
   f=plugins/$p/schemas/$s.json
   if [ ! -f "$f" ]; then probs+="$p: $f is missing"$'\n'; continue; fi
-  if ! jq -e --arg s "$s" 'any(.schemas[]?; .slug == $s)' "$k" >/dev/null; then
+  if ! jq -e --arg s "$s" 'any(.schemas[]? | objects; .slug == $s)' "$k" >/dev/null; then
     probs+="$p: kit has no schema $s"$'\n'; continue
   fi
-  if ! diff -q <(jq -S --arg s "$s" '.schemas[] | select(.slug == $s) | .schema' "$k") <(jq -S . "$f") >/dev/null; then
+  if ! diff -q <(jq -S --arg s "$s" '.schemas[]? | objects | select(.slug == $s) | .schema' "$k") <(jq -S . "$f") >/dev/null; then
     probs+="$p: kit schema $s differs from $f"$'\n'
   fi
   want=$(jq -c '(.entity_fields // []) | sort' "plugins/$p/plugin.json")
-  have=$(jq -c --arg s "$s" '[.schemas[] | select(.slug == $s) | .schema.properties // {} | keys[]] | sort' "$k")
+  have=$(jq -c --arg s "$s" '[.schemas[]? | objects | select(.slug == $s) | .schema.properties // {} | keys[]] | sort' "$k")
   [ "$want" = "$have" ] || probs+="$p: kit schema $s fields $have, plugin entity_fields $want"$'\n'
 done
 report "schema parity" "$probs" "${plugs[*]:-no plugin}: kit schema equals the plugin schema file"
 
-# 4. sections: every block type is a built-in or a section of a kit plugin or theme
+# 5. sections: every block type is a built-in or a section of a kit plugin or theme
 probs=$(jq -r --argjson known "$all_sections" --argjson theme "$theme_sections" --arg builtin "$builtin" '
   ($builtin | split(" ")) as $b
   | .pages[]? | .slug as $s | .blocks[]?.type
@@ -104,7 +153,7 @@ probs=$(jq -r --argjson known "$all_sections" --argjson theme "$theme_sections" 
   | "page \($s): block type \(.) is no section of a kit plugin or theme, or built-in"' "$k")
 report sections "$probs" "every block type is a plugin or theme section, or built-in"
 
-# 5. page parity: one kit page per plugin page path, and no stray plugin page
+# 6. page parity: one kit page per plugin page path, and no stray plugin page
 probs=""
 for p in "${plugs[@]}"; do
   psec=$(sections_of "$p" | jq -R . | jq -cs .)
@@ -128,9 +177,9 @@ for p in "${plugs[@]}"; do
 done
 report "page parity" "${probs%$'\n'}" "every page path (except /) has a kit page at its full path, no stray plugin page"
 
-# 6. comments: ranges core checks only at apply
+# 7. comments: ranges core checks only at apply
 probs=$(jq -r '
-  .schemas[]? | select(.settings.comments != null) | .slug as $s | .settings.comments as $c
+  .schemas[]? | objects | select(.settings.comments != null) | .slug as $s | .settings.comments as $c
   | (if ($c.order // "") != "" and (["newest","oldest","rank"] | index($c.order) | not)
        then "schema \($s): comments order \($c.order) is not newest, oldest or rank" else empty end),
     ($c.policy // {}) as $p
@@ -142,7 +191,7 @@ probs=$(jq -r '
        then "schema \($s): policy slow_mode_seconds \($p.slow_mode_seconds) is not 0-86400" else empty end)' "$k")
 report comments "$probs" "comment settings in range"
 
-# 7. menu targets: a kit page, a kit plugin page path or a path prefix of one
+# 8. menu targets: a kit page, a kit plugin page path or a path prefix of one
 paths='[]' prefixes='[]'
 for p in "${plugs[@]}"; do
   paths=$(jq -c --slurpfile m "plugins/$p/plugin.json" '. + ($m[0].page_paths // [])' <<<"$paths")
@@ -161,7 +210,7 @@ probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" '
   | "menu \($m): \($u) is no kit page, plugin page path or plugin prefix"' "$k")
 report "menu targets" "$probs" "every menu url is a kit page or a plugin page path"
 
-# 8. grants: care permissions are the owner's own ticks, never in a grant list
+# 9. grants: care permissions are the owner's own ticks, never in a grant list
 probs=$(jq -r --arg care "$care" '
   ($care | split(" ")) as $c
   | .plugins[]? | select((.grant | type) == "array") | .name as $n
@@ -179,7 +228,7 @@ done
 report grants "${probs%$'\n'}" "no care permission in a grant list; owner ticks: ${notes:-none}"
 [ -z "$notes" ] || echo "                      note: the review screen's reason text for these comes from core, not from the plugin manifest"
 
-# 9. neutrality: the generic public bans (the private list stays in the gate)
+# 10. neutrality: the generic public bans (the private list stays in the gate)
 mail=$(printf '%s|' gmail googlemail yahoo hotmail outlook icloud 'proton(mail)?')
 ban="/ho[m]e/[a-z]|/Users/[A-Za-z]|Goland[P]rojects|[.]pi/|@(${mail%|})[.]"
 mapfile -t files < <(git ls-files --cached --others --exclude-standard -- "$dir")
@@ -189,7 +238,7 @@ if [ ${#files[@]} -gt 0 ]; then
 fi
 report neutrality "$hits" "no private path or address in $dir"
 
-# 10. pack: signed with a throwaway key no site trusts (core always signs a pack)
+# 11. pack: signed with a throwaway key no site trusts (core always signs a pack)
 if "$BIN" keys generate --dir "$tmp" --name throwaway >/dev/null 2>"$tmp/pack" \
   && "$BIN" kit pack "$dir" --key "$tmp/throwaway.key" --out "$tmp/$name-$version.kit.hmp" --expect-name "$name" >/dev/null 2>>"$tmp/pack" \
   && "$BIN" kit check "$tmp/$name-$version.kit.hmp" --expect-name "$name" >/dev/null 2>>"$tmp/pack"; then

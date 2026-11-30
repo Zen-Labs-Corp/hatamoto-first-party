@@ -43,13 +43,30 @@ terms, house rules) depends on who runs the hotel: write it yourself.
 
 ## Permissions
 
-`grant: "all"` covers `stay-booking`: `entities.read`, `db`, `settings`, `http.fetch`, `mail.send`,
-`log` and `data.seal`, and the web addresses `api.stripe.com`, `*.booking.com`, `*.airbnb.com`,
-`*.expedia.com`, `*.vrbo.com` and `calendar.google.com`. Every permission the review screen marks
-"Handle with care" stays a separate tick.
+`grant: "all"` covers all five plugins. Every permission the review screen marks "Handle with care"
+stays a separate tick.
 
-`popups` declares `site.scripts`. Hatamoto does not grant it to a community package, so you have
-nothing to tick, and until it can be granted `popups` shows nothing.
+- `stay-booking`: `entities.read`, `db`, `settings`, `http.fetch`, `mail.send`, `log` and
+  `data.seal`, and the web addresses `api.stripe.com`, `*.booking.com`, `*.airbnb.com`,
+  `*.expedia.com`, `*.vrbo.com` and `calendar.google.com`.
+- `reviews`: `settings`, `http.fetch`, `db`, `builder.data` and `log`, and the web addresses
+  `places.googleapis.com` and `api.trustpilot.com`.
+- `form-alerts`: `forms.read`, `settings`, `http.fetch`, `db` and `log`, and the web addresses
+  `hooks.slack.com`, `api.telegram.org`, `chat.googleapis.com`, `*.logic.azure.com` and
+  `*.environment.api.powerplatform.com`.
+- `subscriber-sync`: `forms.read`, `settings`, `http.fetch`, `db` and `log`, and the web addresses
+  `*.api.mailchimp.com`, `api.brevo.com`, `connect.mailerlite.com` and `api.kit.com`.
+- `popups`: `settings`.
+
+`popups` also declares `site.scripts`. Hatamoto does not grant it to a community package, so leave the
+switch off: ticking it stops the apply. `popups` installs with its settings only and cannot add its
+script to your pages until Hatamoto treats it as a first-party plugin.
+
+Grants are applied when a plugin is installed. On a fresh site the apply grants everything listed
+above. If an apply of 0.1.0 stopped part-way, the plugins it installed without permissions (`reviews`, `form-alerts`,
+`subscriber-sync`, `popups`) are still there that way, and applying 0.1.1 again does not add them.
+`stay-booking` already had its permissions. Grant the permissions on the Permissions tab of each of
+those four plugins (Settings > Plugins > the plugin); there is no need to uninstall anything.
 
 ## After applying
 

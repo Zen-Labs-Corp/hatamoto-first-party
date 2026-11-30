@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.1
+
+Fix: the Stay pages content type declared no `properties`, so Hatamoto refused to apply the kit.
+On a fresh site, reviews, form-alerts, subscriber-sync and popups are now installed with their
+permissions granted. `site.scripts` for popups stays off: Hatamoto does not grant it to a community
+package, so popups cannot add its script until it is treated as first-party.
+Plugins already installed by a 0.1.0 apply that stopped part-way keep their permissions as they are:
+grant them on the Permissions tab of the plugin's page (reviews, form-alerts, subscriber-sync and
+popups; stay-booking already had its permissions).
+Needs Hatamoto v1.4.7 or newer.
+
 ## 0.1.0
 
 First release: stay-booking, reviews, form-alerts, subscriber-sync and popups; the yuugen theme;
