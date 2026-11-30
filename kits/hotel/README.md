@@ -63,10 +63,10 @@ switch off: ticking it stops the apply. `popups` installs with its settings only
 script to your pages until Hatamoto treats it as a first-party plugin.
 
 Grants are applied when a plugin is installed. On a fresh site the apply grants everything listed
-above. If an apply of 0.1.0 stopped part-way, the plugins it installed (`stay-booking`, `reviews`,
-`form-alerts`, `subscriber-sync`, `popups`) are still there without these permissions, and applying
-0.1.1 again does not add them. Either grant the permissions in each plugin's settings, or uninstall
-those plugins and apply the kit again.
+above. If an apply of 0.1.0 stopped part-way, the plugins it installed without permissions (`reviews`, `form-alerts`,
+`subscriber-sync`, `popups`) are still there that way, and applying 0.1.1 again does not add them.
+`stay-booking` already had its permissions. Grant the permissions on the Permissions tab of each of
+those four plugins (Settings > Plugins > the plugin); there is no need to uninstall anything.
 
 ## After applying
 
