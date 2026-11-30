@@ -40,7 +40,6 @@ terms, house rules) depends on who runs the hotel: write it yourself.
 - Use **Home** as the homepage.
 - Make `yuugen` the active theme (a fresh site does this by itself).
 - Comments stay off: the kit does not use them.
-- Tick `site.scripts` for `popups`, or it shows nothing (see Permissions).
 
 ## Permissions
 
@@ -59,8 +58,9 @@ stays a separate tick.
   `*.api.mailchimp.com`, `api.brevo.com`, `connect.mailerlite.com` and `api.kit.com`.
 - `popups`: `settings`.
 
-`popups` also declares `site.scripts`, which is a "Handle with care" permission: a grant never covers
-it. Tick it on the review screen; until you do, `popups` shows nothing.
+`popups` also declares `site.scripts`. Hatamoto does not grant it to a community package, so leave the
+switch off: ticking it stops the apply. `popups` installs with its settings only and cannot add its
+script to your pages until Hatamoto treats it as a first-party plugin.
 
 ## After applying
 
