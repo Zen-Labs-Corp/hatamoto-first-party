@@ -6,6 +6,7 @@
 <p>{{$c.paid}}</p>
 <p>{{$c.policy}}</p>
 {{with $c.ics_href}}<p><a href="{{.}}">Add to your calendar</a></p>
+{{end}}{{with $c.checkin_href}}<p><a href="{{.}}">Check in online</a></p>
 {{end}}{{with $c.refund_text}}<p><strong>{{.}}</strong></p>
 {{end}}{{if $c.can_cancel}}<form method="post" action="/p/stay-booking/my-booking/cancel">
 <input type="hidden" name="t" value="{{$c.token}}">

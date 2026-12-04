@@ -1,9 +1,6 @@
 package main
 
-import (
-	"net/url"
-	"time"
-)
+import "time"
 
 // queuePrearrival queues one check-in email for every confirmed booking that
 // arrives within checkin_days_before days and has not been mailed or checked
@@ -68,6 +65,6 @@ func checkinInviteDoc(b *bookingView, s flowSettings) (mailDoc, bool) {
 	return mailDoc{Subject: subject,
 		Lead:  []string{hello + ", you arrive on " + arriveOn(b.CheckIn) + ".", "Two minutes now saves the queue at the desk."},
 		Rows:  rows,
-		Links: [][2]string{{"Check in online", origin + pathCheckIn + "?" + qToken + "=" + url.QueryEscape(tok)}},
+		Links: [][2]string{{"Check in online", checkinURL(origin, tok)}},
 		Foot:  hotelFoot(s)}, true
 }

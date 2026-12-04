@@ -243,10 +243,70 @@ func TestPayAndConfirmedStepsHaveNoScript(t *testing.T) {
 	if !strings.Contains(renderSection(t, "stay_confirmed", confirmed), "/p/stay-booking/ics/") {
 		t.Error("no calendar link")
 	}
-	if !strings.Contains(renderSection(t, "stay_confirmed", confirmed), "Three days before you arrive we'll send a link to check in online.") {
-		t.Error("no check-in promise")
+	if strings.Contains(renderSection(t, "stay_confirmed", confirmed), "Three days before you arrive") {
+		t.Error("a fixed check-in promise shows without a check-in link")
 	}
-	if strings.Contains(renderSection(t, "stay_confirmed", pending), "check in online") {
+	if strings.Contains(renderSection(t, "stay_confirmed", pending), "heck in online") {
 		t.Error("the check-in promise shows before the booking is confirmed")
+	}
+}
+
+const checkinOnSettings = `{"checkin_preset":"basic","checkin_days_before":3,"stripe_secret_key":"sk_test_abcdefghij12","stripe_webhook_secret":"whsec_abcdefghij12"}`
+
+// confirmedPage runs the confirmation page for a booking confirmed with the
+// Screen 4 figures, and returns its content and rendered HTML.
+func confirmedPage(t *testing.T, settings string, mods ...string) (map[string]any, string) {
+	t.Helper()
+	h := newPayHost(t, append([]string{`"status":"held"`, `"status":"confirmed"`}, mods...)...)
+	h.settings = settings
+	c := flowPage(t, pathConfirmed, nil).Blocks[0].Content
+	return c, renderSection(t, "stay_confirmed", c)
+}
+
+func TestConfirmedShowsCheckinLink(t *testing.T) {
+	c, html := confirmedPage(t, checkinOnSettings)
+	href, _ := c["checkin_href"].(string)
+	tok := strings.TrimPrefix(href, "/check-in?t=")
+	if tok == href || tok == "" {
+		t.Fatalf("checkin_href = %q", href)
+	}
+	if got, ok := verifyToken(testKeyBytes(), kindCheckin, tok); !ok || got != "11111111111111111111111111111111" {
+		t.Errorf("token %q does not verify as checkin (%q, %v)", tok, got, ok)
+	}
+	if _, ok := verifyToken(testKeyBytes(), kindBooking, tok); ok {
+		t.Error("the link token also verifies as a booking token")
+	}
+	if !strings.Contains(html, `<a href="`+href+`">Check in online</a>`) ||
+		!strings.Contains(html, "We also email you this link 3 days before you arrive.") {
+		t.Errorf("html:\n%s", html)
+	}
+	if strings.Contains(html, "Three days") {
+		t.Error("the fixed three days line is back")
+	}
+	c, html = confirmedPage(t, strings.Replace(checkinOnSettings, `"checkin_days_before":3`, `"checkin_days_before":0`, 1))
+	if c["checkin_href"] == nil || c["checkin_note"] != nil || strings.Contains(html, "We also email") {
+		t.Errorf("no email: content %+v", c)
+	}
+}
+
+func TestConfirmedNoCheckinLinkWhenOff(t *testing.T) {
+	past := []string{`"check_out":"2027-06-22"`, `"check_out":"2026-12-30"`}
+	for name, tc := range map[string]struct {
+		settings string
+		mods     []string
+	}{
+		"preset off":        {keysSettings, nil},
+		"departed":          {checkinOnSettings, []string{`"status":"confirmed"`, `"status":"departed"`}},
+		"past the checkout": {checkinOnSettings, past},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, html := confirmedPage(t, tc.settings, tc.mods...)
+			if c["code"] == nil {
+				t.Fatalf("no booking shown: %+v", c)
+			}
+			if strings.Contains(html, "/check-in") || strings.Contains(html, "Three days") || strings.Contains(html, "We also email") {
+				t.Errorf("html:\n%s", html)
+			}
+		})
 	}
 }

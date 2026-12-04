@@ -228,3 +228,31 @@ func TestManageStepsHaveNoScript(t *testing.T) {
 		}
 	}
 }
+
+func TestManageShowsCheckinLink(t *testing.T) {
+	h := manageHost(t)
+	h.settings = checkinOnSettings
+	c := managePage(t, h, nil).Blocks[0].Content
+	want := "/check-in?t=" + tokenOfKindFor(kindCheckin, "11111111111111111111111111111111")
+	if c["checkin_href"] != want {
+		t.Fatalf("checkin_href = %v, want %s", c["checkin_href"], want)
+	}
+	if html := renderSection(t, "stay_manage", c); !strings.Contains(html, `<a href="`+want+`">Check in online</a>`) {
+		t.Errorf("html:\n%s", html)
+	}
+	h.settings = keysSettings
+	if c := managePage(t, h, nil).Blocks[0].Content; c["checkin_href"] != nil {
+		t.Errorf("preset off: %v", c["checkin_href"])
+	}
+}
+
+func TestManageCancelledNoCheckinLink(t *testing.T) {
+	for _, status := range []string{"cancelled", "departed", "no_show"} {
+		h := manageHost(t, `"status":"confirmed"`, `"status":"`+status+`"`)
+		h.settings = checkinOnSettings
+		c := managePage(t, h, nil).Blocks[0].Content
+		if c["checkin_href"] != nil {
+			t.Errorf("%s: link %v", status, c["checkin_href"])
+		}
+	}
+}
