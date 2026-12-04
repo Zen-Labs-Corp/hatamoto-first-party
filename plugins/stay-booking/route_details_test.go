@@ -633,3 +633,48 @@ func TestPayAtHotelClosesOpenCardSession(t *testing.T) {
 		}
 	})
 }
+
+// hotelPlanMods turns the Screen 4 booking into a pay at hotel plan booking.
+var hotelPlanMods = []string{`"pay_mode":"full"`, `"pay_mode":"pay_at_hotel"`, `"pay_now_cents":51600`, `"pay_now_cents":0`,
+	`"balance_cents":0`, `"balance_cents":51600`, `"cancel_deadline":"2027-06-05"`, `"cancel_deadline":null`}
+
+func TestDetailsKeylessPayAtHotelConfirms(t *testing.T) {
+	h := newPayHost(t, hotelPlanMods...)
+	h.settings = keylessSettings
+	loc := post(t, detailsPost(url.Values{"pay": {"hotel"}}, routeDetails))
+	if loc.Get("_path") != "/book/confirmed" || loc.Get("t") != detailToken() {
+		t.Fatalf("location = %v", loc)
+	}
+	h.noStripe(t)
+	if len(h.statements("WITH b AS (SELECT id, hold_id")) != 1 {
+		t.Error("the booking was not confirmed")
+	}
+}
+
+func TestDetailsKeylessRefusesCard(t *testing.T) {
+	h := newPayHost(t, hotelPlanMods...)
+	h.settings = keylessSettings
+	if loc := post(t, detailsPost(url.Values{"pay": {"now"}}, routeDetails)); loc.Get("step") != stepInvalid {
+		t.Errorf("hotel plan, pay now: %v", loc)
+	}
+	h = newPayHost(t) // a refundable card plan: no card, and no hotel button either
+	h.settings = keylessSettings
+	for _, pay := range []string{"now", "hotel"} {
+		if loc := post(t, detailsPost(url.Values{"pay": {pay}}, routeDetails)); loc.Get("step") != stepInvalid {
+			t.Errorf("card plan, pay=%s: %v", pay, loc)
+		}
+	}
+	h.noStripe(t)
+}
+
+func TestPayRouteKeyless(t *testing.T) {
+	h := newPayHost(t)
+	h.settings = keylessSettings
+	if loc := post(t, detailsPost(nil, routePay)); loc.Get("_path") != "/book/details" || loc.Get("t") != detailToken() {
+		t.Errorf("location = %v", loc)
+	}
+	h.noStripe(t)
+	if len(h.statements("stay_payments")) != 0 {
+		t.Error("a payment was looked up or written")
+	}
+}

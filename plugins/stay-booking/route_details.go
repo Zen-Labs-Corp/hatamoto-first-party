@@ -49,7 +49,7 @@ func readPost(r sdk.HTTPRequest) (posted, *sdk.HTTPResponse) {
 	var p posted
 	reply := func(res sdk.HTTPResponse) (posted, *sdk.HTTPResponse) { return p, &res }
 	s, ok := readFlowSettings()
-	if !ok || !s.stripeReady() {
+	if !ok || !s.stripeReady() && !s.keylessOpen() {
 		return reply(see303(pathBook, nil)) // online booking opens soon
 	}
 	p.S = s
@@ -310,6 +310,9 @@ func servePay(r sdk.HTTPRequest) sdk.HTTPResponse {
 	p, res := readPost(r)
 	if res != nil {
 		return *res
+	}
+	if !p.S.stripeReady() {
+		return see303(pathDetails, p.back())
 	}
 	open, err := openPayment(p.B.ID)
 	if err != nil {

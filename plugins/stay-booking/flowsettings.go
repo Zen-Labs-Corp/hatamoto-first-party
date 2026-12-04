@@ -88,6 +88,15 @@ func (s flowSettings) stripeReady() bool {
 	return s.StripeKey != "" && s.StripeHook != ""
 }
 
+// planSellable: with keys every plan; without keys only pay at hotel plans, and
+// only when the owner allows pay at hotel.
+func (s flowSettings) planSellable(payMode string) bool {
+	return s.stripeReady() || payMode == "pay_at_hotel" && s.Base.AllowPayAtHotel
+}
+
+// keylessOpen: no Stripe keys, but pay at hotel bookings can be taken.
+func (s flowSettings) keylessOpen() bool { return !s.stripeReady() && s.Base.AllowPayAtHotel }
+
 func capRunes(v string, n int) string {
 	r := []rune(v)
 	if len(r) > n {

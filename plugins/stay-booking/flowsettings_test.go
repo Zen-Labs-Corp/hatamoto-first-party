@@ -98,3 +98,32 @@ func TestContractListsFlowAdditions(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanSellable(t *testing.T) {
+	keys := flowSettings{StripeKey: "sk", StripeHook: "wh"}
+	for _, c := range []struct {
+		name  string
+		s     flowSettings
+		mode  string
+		allow bool
+		want  bool
+	}{
+		{"keys, full", keys, "full", false, true},
+		{"keys, deposit", keys, "deposit", false, true},
+		{"keys, hotel", keys, "pay_at_hotel", false, true},
+		{"no keys, full, allowed", flowSettings{}, "full", true, false},
+		{"no keys, deposit, allowed", flowSettings{}, "deposit", true, false},
+		{"no keys, hotel, allowed", flowSettings{}, "pay_at_hotel", true, true},
+		{"no keys, hotel, not allowed", flowSettings{}, "pay_at_hotel", false, false},
+	} {
+		c.s.Base.AllowPayAtHotel = c.allow
+		if got := c.s.planSellable(c.mode); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+	open := flowSettings{}
+	open.Base.AllowPayAtHotel = true
+	if !open.keylessOpen() || keys.keylessOpen() || (flowSettings{}).keylessOpen() {
+		t.Error("keylessOpen")
+	}
+}

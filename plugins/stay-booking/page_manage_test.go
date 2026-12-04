@@ -190,7 +190,21 @@ func TestManageNotConfirmedBookings(t *testing.T) {
 	}
 }
 
-func TestManageNeedsStripeKeys(t *testing.T) {
+func TestManageKeylessPayAtHotel(t *testing.T) {
+	h := manageHost(t, `"paid_cents":51600`, `"paid_cents":0`, `"pay_now_cents":51600`, `"pay_now_cents":0`,
+		`"balance_cents":0`, `"balance_cents":51600`)
+	h.settings = `{"allow_pay_at_hotel":true}`
+	hotelPlanAnswer(h.fakeHost, "true")
+	b := managePage(t, h, nil).Blocks[0]
+	if b.Type != "stay_manage" {
+		t.Fatalf("block = %+v", b)
+	}
+	if html := renderSection(t, "stay_manage", b.Content); !strings.Contains(html, `name="intent" value="cancel"`) {
+		t.Errorf("no cancel form:\n%s", html)
+	}
+}
+
+func TestManageKeylessSettingOffOpensSoon(t *testing.T) {
 	h := manageHost(t)
 	h.settings = `{}`
 	if b := managePage(t, h, nil).Blocks[0]; b.Type != "stay_notice" || b.Content["title"] != noticeText["opens_soon"][0] {

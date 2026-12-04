@@ -374,3 +374,36 @@ func TestHoldTokenSingleUseAndCap(t *testing.T) {
 		}
 	}
 }
+
+const keylessSettings = `{"allow_pay_at_hotel":true}`
+
+func TestHoldKeylessRefusesCardPlan(t *testing.T) {
+	h := flowHost(t) // flex is a full plan
+	h.settings = keylessSettings
+	loc := location(t, mustServe(t, holdForm(t, nil)))
+	if loc.Get("_path") != "/book" || loc.Get("step") != "" || loc.Get("rate") != "" {
+		t.Errorf("location = %v", loc)
+	}
+	if n := len(h.statements("INSERT INTO stay_bookings")) + len(h.statements("WITH w AS (SELECT $1::text AS rt")); n != 0 {
+		t.Errorf("%d writes for a card plan without keys", n)
+	}
+}
+
+func TestHoldKeylessPayAtHotelPlan(t *testing.T) {
+	h := flowHost(t)
+	h.settings = keylessSettings
+	h.plans = strings.Replace(h.plans, `"payment_mode":"full"`, `"payment_mode":"pay_at_hotel"`, 1)
+	loc := location(t, mustServe(t, holdForm(t, nil)))
+	if loc.Get("_path") != "/book/details" || len(h.statements("INSERT INTO stay_bookings")) != 1 {
+		t.Errorf("location = %v", loc)
+	}
+}
+
+func mustServe(t *testing.T, r sdk.HTTPRequest) sdk.HTTPResponse {
+	t.Helper()
+	res, err := serve(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}

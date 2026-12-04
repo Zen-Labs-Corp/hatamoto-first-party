@@ -13,7 +13,7 @@ import (
 // released again on every failure after it was taken.
 func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	s, ok := readFlowSettings()
-	if !ok || !s.stripeReady() {
+	if !ok || !s.stripeReady() && !s.keylessOpen() {
 		return see303(pathBook, nil) // online booking opens soon
 	}
 	origin := siteOrigin()
@@ -58,6 +58,10 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	plan, ok := planByCode(plans, st.Rate)
 	if !ok {
+		st.Rate = ""
+		return ratesStep("")
+	}
+	if !s.planSellable(plan.PayMode) {
 		st.Rate = ""
 		return ratesStep("")
 	}

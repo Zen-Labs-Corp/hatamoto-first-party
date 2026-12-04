@@ -34,9 +34,28 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	}
 	syncRoomsIfDue(p.Path)
 	if !s.stripeReady() {
-		return notice(p, s, "opens_soon"), nil
+		if !s.Base.AllowPayAtHotel {
+			return notice(p, s, "opens_soon"), nil // no DB call
+		}
+		has, err := hasHotelPlan()
+		if err != nil {
+			return p, nil // fail open
+		}
+		if !has {
+			return notice(p, s, "opens_soon"), nil
+		}
 	}
 	return step(p, s), nil
+}
+
+const hasHotelPlanSQL = `SELECT to_jsonb(EXISTS (SELECT 1 FROM stay_rate_plans WHERE active AND payment_mode = 'pay_at_hotel'))`
+
+// hasHotelPlan reports whether an active pay at hotel plan exists, the only
+// kind that can be sold without Stripe keys.
+func hasHotelPlan() (bool, error) {
+	var has bool
+	err := dbJSON(hasHotelPlanSQL, &has)
+	return has, err
 }
 
 // stepPage is the handler of a booking page path, nil for any other path.

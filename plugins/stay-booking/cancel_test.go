@@ -469,3 +469,15 @@ func TestCancelRefusesForeignOrigin(t *testing.T) {
 		t.Error("a refused post changed a booking")
 	}
 }
+
+func TestCancelKeylessPayAtHotel(t *testing.T) {
+	h := newCancelHost(t, `"paid_cents":51600`, `"paid_cents":0`, `"pay_now_cents":51600`, `"pay_now_cents":0`, `"balance_cents":0`, `"balance_cents":51600`)
+	h.settings = keylessSettings
+	if loc := post(t, cancelPost(nil)); loc.Get("step") != stepCancelled {
+		t.Fatalf("location = %v", loc)
+	}
+	h.noStripe(t)
+	if len(h.statements(cancelledSQLHas)) != 1 {
+		t.Error("the booking was not cancelled")
+	}
+}

@@ -243,3 +243,27 @@ func TestDetailsPayStepGoesToPay(t *testing.T) {
 		t.Errorf("step=pay rendered the details form: %+v", b)
 	}
 }
+
+func TestPayButtonsKeyless(t *testing.T) {
+	var s flowSettings
+	s.Base.AllowPayAtHotel = true
+	card, hotel := payButtons(&bookingView{PayMode: "full", CancelDeadline: "2027-06-05"}, s)
+	if card || hotel {
+		t.Errorf("refundable full plan keyless: card %v hotel %v", card, hotel)
+	}
+	card, hotel = payButtons(&bookingView{PayMode: "pay_at_hotel"}, s)
+	if card || !hotel {
+		t.Errorf("hotel plan keyless: card %v hotel %v", card, hotel)
+	}
+}
+
+func TestPayButtonsWithKeysUnchanged(t *testing.T) {
+	s := flowSettings{StripeKey: "sk", StripeHook: "wh"}
+	s.Base.AllowPayAtHotel = true
+	if card, hotel := payButtons(&bookingView{PayMode: "full", CancelDeadline: "2027-06-05"}, s); !card || !hotel {
+		t.Errorf("card %v hotel %v", card, hotel)
+	}
+	if card, hotel := payButtons(&bookingView{PayMode: "pay_at_hotel"}, s); card || !hotel {
+		t.Errorf("hotel plan: card %v hotel %v", card, hotel)
+	}
+}
