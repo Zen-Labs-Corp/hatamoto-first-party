@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -291,5 +292,147 @@ func TestExtrasCapStatusesIncludeArrived(t *testing.T) {
 		if !strings.Contains(sql, "'held', 'confirmed', 'arrived'") {
 			t.Errorf("%s does not count arrived bookings", name)
 		}
+	}
+}
+
+const (
+	deskSecret1 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1"
+	deskSecret2 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2"
+	deskSecret3 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3"
+)
+
+// checkinURLValue matches a finished link in a reply.
+var checkinURLValue = regexp.MustCompile(`"checkin_url":"[^"]*"`)
+
+const checkinPresetSettings = `{"timezone":"Europe/Madrid","checkin_preset":"basic"}`
+
+// checkinTodayHost is todayHost with three direct arrivals (7, 11, 12) and an
+// imported one, for a hotel whose settings are given. It answers the signing
+// key and the secrets of the arrivals, and counts both.
+func checkinTodayHost(t *testing.T, settings string) (h *fakeHost, keyReads, secretReads *int) {
+	h = todayHost(t, settings)
+	keyReads, secretReads = new(int), new(int)
+	arrivals := `[{"id":7,"code":"A7","guest":"Ito","room":"201","check_in":"2027-03-13","check_out":"2027-03-15","nights":2,"source":"direct","status":"confirmed","channel":""},
+{"id":11,"code":"A11","guest":"Mara","room":"202","check_in":"2027-03-13","check_out":"2027-03-14","nights":1,"source":"direct","status":"confirmed","channel":""},
+{"id":12,"code":"A12","guest":"Noor","room":"203","check_in":"2027-03-13","check_out":"2027-03-14","nights":1,"source":"direct","status":"confirmed","channel":""},
+{"id":0,"code":"","guest":"","room":"Balcony","check_in":"2027-03-13","check_out":"2027-03-14","nights":1,"source":"ical","status":"confirmed","channel":"booking"}]`
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		return `{"url":"https://hotel.example/book"}`, nil
+	}
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		switch {
+		case strings.Contains(c.sql, "'occupied'"):
+			return `{"occupied":3,"active":4,"arrivals":` + arrivals + `,"departures":[],"staying":[]}`, nil
+		case strings.Contains(c.sql, "FROM stay_meta"):
+			*keyReads++
+			return `"` + testKeyHex + `"`, nil
+		case strings.Contains(c.sql, "jsonb_object_agg(id::text"):
+			*secretReads++
+			return `{"7":{"secret":"` + deskSecret1 + `","site_origin":"https://casa-albero.example","status":"confirmed","check_out":"2027-03-15"},
+"11":{"secret":"` + deskSecret2 + `","site_origin":"","status":"confirmed","check_out":"2027-03-14"},
+"12":{"secret":"` + deskSecret3 + `","site_origin":"","status":"cancelled","check_out":"2027-03-14"}}`, nil
+		}
+		return inner(c)
+	}
+	return h, keyReads, secretReads
+}
+
+func TestTodayArrivalsCheckinURL(t *testing.T) {
+	orig := now
+	t.Cleanup(func() { now = orig })
+	now = func() time.Time { return time.Date(2027, 3, 13, 8, 0, 0, 0, time.UTC) }
+	h, _, _ := checkinTodayHost(t, checkinPresetSettings)
+	_, body := adminGet(t, "/admin/today", asEditor, nil)
+	rows := body["arrivals"].([]any)
+	url := func(i int) any { return rows[i].(map[string]any)["checkin_url"] }
+	if want := "https://casa-albero.example/check-in?t=" + signCode(testKeyBytes(), kindCheckin, deskSecret1); url(0) != want {
+		t.Errorf("booking origin: %v, want %s", url(0), want)
+	}
+	if want := "https://hotel.example/check-in?t=" + signCode(testKeyBytes(), kindCheckin, deskSecret2); url(1) != want {
+		t.Errorf("site origin: %v, want %s", url(1), want)
+	}
+	if url(2) != nil || url(3) != nil {
+		t.Errorf("cancelled %v and imported %v rows have no link", url(2), url(3))
+	}
+	for _, c := range h.calls {
+		assertGuardWords(t, c.sql)
+	}
+
+	h, _, secretReads := checkinTodayHost(t, `{"timezone":"Europe/Madrid"}`)
+	_, body = adminGet(t, "/admin/today", asEditor, nil)
+	for _, r := range body["arrivals"].([]any) {
+		if r.(map[string]any)["checkin_url"] != nil {
+			t.Errorf("preset off: %v", r)
+		}
+	}
+	if *secretReads != 0 {
+		t.Error("preset off still read the booking secrets")
+	}
+}
+
+func TestTodayCheckinFailsOpen(t *testing.T) {
+	orig := now
+	t.Cleanup(func() { now = orig })
+	now = func() time.Time { return time.Date(2027, 3, 13, 8, 0, 0, 0, time.UTC) }
+	h, _, _ := checkinTodayHost(t, checkinPresetSettings)
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "jsonb_object_agg(id::text") {
+			return "", fmt.Errorf("db down")
+		}
+		return inner(c)
+	}
+	status, body := adminGet(t, "/admin/today", asEditor, nil)
+	if status != http.StatusOK || len(body["arrivals"].([]any)) != 4 || body["arrivals"].([]any)[0].(map[string]any)["checkin_url"] != nil {
+		t.Errorf("%d %v", status, body)
+	}
+}
+
+func TestTodayCheckinKeyOnce(t *testing.T) {
+	orig := now
+	t.Cleanup(func() { now = orig })
+	now = func() time.Time { return time.Date(2027, 3, 13, 8, 0, 0, 0, time.UTC) }
+	_, keyReads, secretReads := checkinTodayHost(t, checkinPresetSettings)
+	adminGet(t, "/admin/today", asEditor, nil)
+	if *keyReads != 1 || *secretReads != 1 {
+		t.Errorf("signing key read %d times and secrets %d times for 3 arrivals, want once each", *keyReads, *secretReads)
+	}
+}
+
+func TestTodayNoSecretInJSON(t *testing.T) {
+	orig := now
+	t.Cleanup(func() { now = orig })
+	now = func() time.Time { return time.Date(2027, 3, 13, 8, 0, 0, 0, time.UTC) }
+	checkinTodayHost(t, checkinPresetSettings)
+	res, _ := serve(sdk.HTTPRequest{Method: "GET", Path: "/admin/today", Pattern: "/admin/today", User: asEditor})
+	// The finished link carries its booking's secret by design (a link token
+	// is the secret and its signature); nothing else may.
+	body := checkinURLValue.ReplaceAllString(res.Body, "")
+	for _, secret := range []string{deskSecret1, deskSecret2, deskSecret3, testKeyHex, `"secret"`} {
+		if strings.Contains(body, secret) {
+			t.Errorf("the reply holds %q", secret)
+		}
+	}
+	if !strings.Contains(res.Body, `"checkin_url":"https://`) {
+		t.Errorf("no link in %s", res.Body)
+	}
+}
+
+func TestCheckinSecretsQueryPassesGuard(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return `{}`, nil }
+	if _, err := checkinSecrets([]int64{1, 2}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.calls) != 1 {
+		t.Fatalf("calls = %d", len(h.calls))
+	}
+	assertGuardWords(t, h.calls[0].sql)
+	if h.calls[0].args[0] != "[1,2]" {
+		t.Errorf("args = %v", h.calls[0].args)
+	}
+	if _, err := checkinSecrets(nil); err != nil || len(h.calls) != 1 {
+		t.Error("an empty list must not query")
 	}
 }

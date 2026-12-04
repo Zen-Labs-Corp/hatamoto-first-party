@@ -25,7 +25,8 @@ type todayRow struct {
 	Currency     string `json:"currency"`
 	Balance      int64  `json:"balance_cents"`
 	Channel      string `json:"channel"`
-	CheckinState string `json:"checkin,omitempty"` // checkinState; Arrivals only, empty for a channel row
+	CheckinState string `json:"checkin,omitempty"`     // checkinState; Arrivals only, empty for a channel row
+	CheckinURL   string `json:"checkin_url,omitempty"` // the finished link only; Arrivals of direct bookings
 }
 
 // clashRow is a stretch of an imported reservation that could not be placed
@@ -207,6 +208,12 @@ func serveToday(u *sdk.HTTPUser) sdk.HTTPResponse {
 	if err != nil {
 		return unavailable()
 	}
+	// Fail open: a failed lookup only leaves the check-in links unset.
+	var secrets map[int64]secretRow
+	l := newCheckinLinker(today)
+	if l.on && len(ids) > 0 {
+		secrets, _ = checkinSecrets(ids)
+	}
 	for i := range out.Arrivals {
 		a := &out.Arrivals[i]
 		if a.Channel != "" {
@@ -214,6 +221,9 @@ func serveToday(u *sdk.HTTPUser) sdk.HTTPResponse {
 		} else {
 			st := status[a.ID]
 			a.CheckinState = checkinState(st == ckPartial || st == ckDone, st == ckDone)
+			if r, ok := secrets[a.ID]; ok {
+				a.CheckinURL = l.url(r.Secret, r.Status, r.CheckOut, r.Origin)
+			}
 		}
 		if a.Status == "arrived" {
 			out.CheckedIn++

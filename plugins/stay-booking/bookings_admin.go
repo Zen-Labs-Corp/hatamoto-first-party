@@ -176,7 +176,8 @@ type bookingDetail struct {
 	CancelDeadline *string         `json:"cancel_deadline"`
 	Notes          []bookingNote   `json:"notes"`
 	CanRefund      bool            `json:"can_refund"`
-	Checkin        string          `json:"checkin,omitempty"` // checkinState, as on Today; unset when unknown
+	Checkin        string          `json:"checkin,omitempty"`     // checkinState, as on Today; unset when unknown
+	CheckinURL     string          `json:"checkin_url,omitempty"` // the finished link only; unset when none applies
 }
 
 // bookingDetailSQL ($1 booking id) is one jsonb cell, null when there is none.
@@ -228,6 +229,14 @@ func serveBookingDetail(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if status, err := checkinStatusFor([]int64{id}); err == nil {
 			st := status[id]
 			d.Checkin = checkinState(st == ckPartial || st == ckDone, st == ckDone)
+		}
+		fs, _ := readFlowSettings()
+		if l := newCheckinLinker(hotelToday(fs.Loc)); l.on {
+			if secrets, err := checkinSecrets([]int64{id}); err == nil {
+				if r, ok := secrets[id]; ok {
+					d.CheckinURL = l.url(r.Secret, r.Status, r.CheckOut, r.Origin)
+				}
+			}
 		}
 	}
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "booking": d})
