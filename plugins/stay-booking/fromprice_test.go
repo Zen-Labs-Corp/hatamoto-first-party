@@ -22,7 +22,7 @@ func fromPrice(t *testing.T, arg string) string {
 // priceHost answers the lowest-price query with cents (JSON null for none).
 func priceHost(t *testing.T, cents string) *fakeHost {
 	h := newFakeHost(t)
-	h.settings = `{"currency":"EUR","prices_include_tax":true}`
+	h.settings = `{"currency":"EUR","prices_include_tax":true,"stripe_secret_key":"sk_test_abcdefghij12","stripe_webhook_secret":"whsec_abcdefghij12"}`
 	h.answer = func(c call) (string, error) {
 		return `{"cents":` + cents + `}`, nil
 	}
@@ -44,7 +44,7 @@ func TestFromPrice(t *testing.T) {
 	}
 	// Tax on top of the prices is added by the adapter.
 	h = priceHost(t, "10000")
-	h.settings = `{"currency":"EUR","prices_include_tax":false,"tax_percent":10}`
+	h.settings = `{"currency":"EUR","prices_include_tax":false,"tax_percent":10,"stripe_secret_key":"sk_test_abcdefghij12","stripe_webhook_secret":"whsec_abcdefghij12"}`
 	if got := fromPrice(t, `["r1"]`); got != "from EUR 110" {
 		t.Errorf("tax on top: %q", got)
 	}
@@ -80,13 +80,25 @@ func TestFromPriceFailsOpen(t *testing.T) {
 	}
 }
 
-func TestFromPriceWithoutKeys(t *testing.T) {
+func TestFromPriceKeylessSettingOff(t *testing.T) {
 	h := priceHost(t, "13900")
-	if h.settings == "" || json.Valid([]byte(h.settings)) == false {
-		t.Fatal("bad fixture")
+	h.settings = `{"currency":"EUR","prices_include_tax":true}`
+	if got := fromPrice(t, `["r1"]`); got != "" {
+		t.Errorf("keyless, pay at hotel off: %q", got)
 	}
+	if len(h.dbCalls()) != 0 {
+		t.Errorf("db calls: %+v", h.dbCalls())
+	}
+}
+
+func TestFromPriceKeylessHotelOnly(t *testing.T) {
+	h := priceHost(t, "13900")
+	h.settings = `{"currency":"EUR","prices_include_tax":true,"allow_pay_at_hotel":true}`
 	if got := fromPrice(t, `["r1"]`); got != "from EUR 139" {
-		t.Errorf("without Stripe keys: %q", got)
+		t.Errorf("got %q", got)
+	}
+	if c := h.dbCalls(); len(c) != 1 || c[0].args[1] != true {
+		t.Errorf("calls = %+v", c)
 	}
 }
 

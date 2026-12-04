@@ -404,7 +404,7 @@ func TestPGBookingConfirmLifecycle(t *testing.T) {
 		t.Errorf("duplicate: %q %v", got, err)
 	}
 	// The confirmed nights are live: the room cannot be held again for them.
-	rooms, err := availRooms(stayQuery{CheckIn: "2027-06-02", CheckOut: "2027-06-03", Adults: 2})
+	rooms, err := availRooms(stayQuery{CheckIn: "2027-06-02", CheckOut: "2027-06-03", Adults: 2}, nil)
 	if err != nil || len(rooms) != 1 || !rooms[0].Available || rooms[0].UnitsLeft != 1 {
 		t.Errorf("rooms = %+v %v", rooms, err)
 	}

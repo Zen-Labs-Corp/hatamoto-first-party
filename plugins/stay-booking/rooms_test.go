@@ -196,15 +196,6 @@ func TestRoomHooksFailOpen(t *testing.T) {
 	fire(t, sdk.EntityDeleted, roomSchema, "r1")
 }
 
-func claimCalls(h *fakeHost) (n int) {
-	for _, c := range h.calls {
-		if strings.Contains(c.sql, "rooms_synced_at") {
-			n++
-		}
-	}
-	return n
-}
-
 func TestSyncRoomsIfDueRunsOnClaim(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(c call) (string, error) {
@@ -218,8 +209,9 @@ func TestSyncRoomsIfDueRunsOnClaim(t *testing.T) {
 		return `{"items":[{"id":"a","slug":"s","name":"N","status":"published"}],"next_cursor":null}`, nil
 	}
 	syncRoomsIfDue(pathBook)
-	if len(h.entityCalls) != 1 || h.entityCalls[0].fn != sdk.FnEntitiesList || len(h.calls) != 2 || h.calls[1].args[1] != true {
-		t.Fatalf("entities %+v, db %+v", h.entityCalls, h.calls)
+	if len(h.entityCalls) != 1 || h.entityCalls[0].fn != sdk.FnEntitiesList || len(h.claimCalls) != 1 ||
+		len(h.calls) != 1 || h.calls[0].args[1] != true {
+		t.Fatalf("entities %+v, claims %+v, db %+v", h.entityCalls, h.claimCalls, h.calls)
 	}
 }
 
@@ -228,8 +220,8 @@ func TestSyncRoomsIfDueSkipsWhenFresh(t *testing.T) {
 		h := newFakeHost(t)
 		h.answer = func(call) (string, error) { return cell, nil }
 		syncRoomsIfDue(pathBook)
-		if len(h.entityCalls) != 0 || len(h.calls) != 1 {
-			t.Errorf("%s: entities %+v, db %+v", cell, h.entityCalls, h.calls)
+		if len(h.entityCalls) != 0 || len(h.claimCalls) != 1 || len(h.calls) != 0 {
+			t.Errorf("%s: entities %+v, claims %+v, db %+v", cell, h.entityCalls, h.claimCalls, h.calls)
 		}
 	}
 }
@@ -259,11 +251,11 @@ func TestSyncRoomsIfDueOtherPaths(t *testing.T) {
 	for _, path := range []string{pathManage, pathCheckIn, pathCheckInDone, "/about"} {
 		_, _ = pageFilter(sdk.PageContext{Path: path})
 	}
-	if n := claimCalls(h); n != 0 {
+	if n := len(h.claimCalls); n != 0 {
 		t.Errorf("%d claims on other paths", n)
 	}
 	_, _ = pageFilter(sdk.PageContext{Path: pathConfirmed})
-	if n := claimCalls(h); n != 1 {
+	if n := len(h.claimCalls); n != 1 {
 		t.Errorf("claims on /book/confirmed = %d", n)
 	}
 }

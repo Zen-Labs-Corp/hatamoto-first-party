@@ -93,9 +93,7 @@ func TestNoKeysNoHotelOpensSoon(t *testing.T) {
 		}
 	}
 	for _, c := range h.calls {
-		if !strings.Contains(c.sql, "rooms_synced_at") { // the room sync claim is expected
-			t.Errorf("db call without keys: %s", c.sql)
-		}
+		t.Errorf("db call without keys: %s", c.sql)
 	}
 }
 

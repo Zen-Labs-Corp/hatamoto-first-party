@@ -127,7 +127,8 @@ func nightsLabel(n int) string {
 }
 
 // availRooms answers a search for every room type with one availability call.
-func availRooms(q stayQuery) ([]roomAvail, error) {
+// sellable limits the plans that count (nil: every plan).
+func availRooms(q stayQuery, sellable func(planID int64) bool) ([]roomAvail, error) {
 	s, err := loadSettings()
 	if err != nil {
 		return nil, err
@@ -149,7 +150,7 @@ func availRooms(q stayQuery) ([]roomAvail, error) {
 			out = append(out, roomAvail{RoomTypeID: o.RoomTypeID, Reason: o.Reason, Currency: s.Currency})
 		}
 		r := &out[i]
-		if !o.Available {
+		if !o.Available || sellable != nil && !sellable(o.RatePlanID) {
 			continue
 		}
 		total := toQuoteResult(*o.Quote, s).Total
@@ -283,14 +284,16 @@ JOIN stay_rate_plans p ON p.id = x.rate_plan_id AND p.active
 JOIN stay_room_types r ON r.id = x.room_type_id AND r.active
 LEFT JOIN stay_seasons s ON s.id = x.season_id
 WHERE x.room_type_id = $1 AND x.adults = LEAST(2, r.max_adults)
-  AND (x.season_id IS NULL OR (s.last_night >= current_date AND s.first_night <= current_date + 365))`
+  AND (x.season_id IS NULL OR (s.last_night >= current_date AND s.first_night <= current_date + 365))
+  AND (NOT $2::boolean OR p.payment_mode = 'pay_at_hotel')`
 
 // minNightly is the "from" price per night, tax included. No price: ok false.
-func minNightly(roomTypeID string, s settings) (cents int64, ok bool, err error) {
+// hotelOnly counts only pay at hotel plans (no Stripe keys).
+func minNightly(roomTypeID string, s settings, hotelOnly bool) (cents int64, ok bool, err error) {
 	var out struct {
 		Cents *int64 `json:"cents"`
 	}
-	if err = dbJSON(minNightlySQL, &out, roomTypeID); err != nil || out.Cents == nil {
+	if err = dbJSON(minNightlySQL, &out, roomTypeID, hotelOnly); err != nil || out.Cents == nil {
 		return 0, false, err
 	}
 	c := *out.Cents

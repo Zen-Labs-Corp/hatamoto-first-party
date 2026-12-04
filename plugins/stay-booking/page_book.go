@@ -102,7 +102,21 @@ func stayHref(st stepState) string {
 // pageResults lists the room types that fit the search, one availability call
 // and one entity read.
 func pageResults(p sdk.PageContext, s flowSettings, st stepState, today string) sdk.PageContext {
-	avail, err := availRooms(st.Q)
+	var sellable func(int64) bool // nil with keys: every plan counts
+	if !s.stripeReady() {
+		plans, err := ratePlans()
+		if err != nil {
+			return notice(p, s, "error")
+		}
+		ok := map[int64]bool{}
+		for _, pl := range plans {
+			if s.planSellable(pl.PayMode) {
+				ok[pl.ID] = true
+			}
+		}
+		sellable = func(id int64) bool { return ok[id] }
+	}
+	avail, err := availRooms(st.Q, sellable)
 	if errors.Is(err, errInvalidSearch) {
 		return searchForm(p, stepState{}, today, problemText["dates"])
 	}

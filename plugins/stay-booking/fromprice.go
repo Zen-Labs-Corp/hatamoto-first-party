@@ -65,7 +65,10 @@ func fromPriceFunc(args []json.RawMessage) (out string, err error) {
 	if !ok {
 		return "", nil
 	}
-	cents, ok, err := minNightly(id, s.Base)
+	if !s.stripeReady() && !s.Base.AllowPayAtHotel {
+		return "", nil
+	}
+	cents, ok, err := minNightly(id, s.Base, !s.stripeReady())
 	if err != nil || !ok {
 		return "", nil
 	}

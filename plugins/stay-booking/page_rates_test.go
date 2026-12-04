@@ -158,3 +158,31 @@ func TestShortMoney(t *testing.T) {
 		}
 	}
 }
+
+// keylessPlans: flex is a card plan, saver pays at the hotel.
+const keylessPlans = `[{"id":1,"code":"flex","name":"Flex","payment_mode":"full","deposit_percent":0,"cancel_days_before":14},
+{"id":2,"code":"saver","name":"Saver","payment_mode":"pay_at_hotel","deposit_percent":0,"cancel_days_before":null}]`
+
+func TestRatesKeylessHidesCardPlans(t *testing.T) {
+	h := flowHost(t)
+	h.settings = keylessSettings
+	h.plans = keylessPlans
+	hotelPlanAnswer(h.fakeHost, "true")
+	plans := ratesPage(t, h, nil).Blocks[0].Content["plans"].([]map[string]any)
+	if len(plans) != 1 || plans[0]["key"] != "saver" {
+		t.Errorf("plans = %+v", plans)
+	}
+	h.plans = strings.ReplaceAll(keylessPlans, "pay_at_hotel", "full")
+	if b := ratesPage(t, h, nil).Blocks[0]; b.Type != "stay_notice" || b.Content["title"] != "No rooms available" {
+		t.Errorf("only card plans: %+v", b)
+	}
+}
+
+func TestRatesWithKeysShowsCardPlans(t *testing.T) {
+	h := flowHost(t)
+	h.plans = keylessPlans
+	plans := ratesPage(t, h, nil).Blocks[0].Content["plans"].([]map[string]any)
+	if len(plans) != 2 {
+		t.Errorf("plans = %+v", plans)
+	}
+}
