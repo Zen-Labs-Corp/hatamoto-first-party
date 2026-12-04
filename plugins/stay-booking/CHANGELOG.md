@@ -3,7 +3,7 @@
 ## 0.2.0
 
 - The confirmation and manage pages show the guest's online check-in link when a registration form is chosen. The desk's Today arrivals and booking details have **Copy check-in link** and **Open** (the admin page cannot open a new tab, so Open shows the link to paste into one).
-- Without Stripe keys the booking pages take pay at hotel bookings: rate plans with payment mode pay at hotel are offered when **Allow pay at hotel** is on, and card plans are hidden. "Online booking opens soon" shows only when no plan can be booked. With keys nothing changes. If you turn **Allow pay at hotel** off later, the manage page of bookings made without keys shows "opens soon" until you set the keys.
+- Without Stripe keys the booking pages take pay at hotel bookings: rate plans with payment mode pay at hotel are offered when **Allow pay at hotel** is on, and card plans are hidden. "Online booking opens soon" shows only when no plan can be booked. With keys nothing changes. Sites without keys that already have **Allow pay at hotel** on and an active pay at hotel rate plan start taking bookings after this update. The confirmation and manage pages of existing bookings keep working without keys, whatever the setting.
 - A room created or published in the admin or through the API appears as a room type at once. A room created with the CLI or a kit appears on the next booking page view (checked at most every 10 minutes).
 
 ## 0.1.1
