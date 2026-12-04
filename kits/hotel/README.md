@@ -72,15 +72,18 @@ those four plugins (Settings > Plugins > the plugin); there is no need to uninst
 
 1. Open Settings > Plugins > Stay booking. Paste the Stripe secret key and the webhook signing
    secret (test mode first). The webhook address and the four events are in the
-   [stay-booking README](../../plugins/stay-booking/README.md), step 8. Until both keys are set the
-   booking pages say online booking opens soon, with your contact details.
+   [stay-booking README](../../plugins/stay-booking/README.md), step 8. Without keys the
+   booking pages take pay at hotel bookings once `allow_pay_at_hotel` is on and a rate plan with
+   payment mode pay at hotel exists (step 4); otherwise they say online booking opens soon, with
+   your contact details.
 2. Fill in `contact_email`, `phone`, `address` and `timezone`, the currency, the room tax and the
    city tax per person and night (with its maximum nights; `city_tax_collect` is `hotel` by default).
-3. Create your rooms under Content > Rooms. Each published room becomes a room type within the hour.
+3. Create your rooms under Content > Rooms. Each published room becomes a room type at once (or on the next booking page view when it was
+   created with the CLI).
    Then, on the plugin's Rooms and rates tab, add the units, rate plans, seasons and prices. Prices
    are never typed into a room entry.
 4. Set the free cancellation days of each rate plan, the deposit percent where you want one, and
-   `allow_pay_at_hotel` (off by default). Other settings worth a look: `hold_minutes` (30) and
+   `allow_pay_at_hotel` (off by default; turn it on to take bookings without Stripe). Other settings worth a look: `hold_minutes` (30) and
    `child_free_under_age` (4, then the rate plan's child supplement).
 5. Online check-in: pick a `checkin_preset` (default `off`, which sends no check-in email; `basic`,
    `es`, `it`, `de` or `pt`), then `checkin_days_before` (3), `arrival_notes` and

@@ -62,7 +62,7 @@ func loadManifest(t *testing.T) manifestFile {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "stay-booking" || m.Version != "0.1.1" {
+	if m.Name != "stay-booking" || m.Version != "0.2.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	mod, err := os.ReadFile("go.mod")
@@ -472,9 +472,9 @@ func TestFlowManifest(t *testing.T) {
 			t.Errorf("settings_schema has the renamed key %q", k)
 		}
 	}
-	// The version is the scaffold's, unreleased. Once a stay-booking/v* tag
-	// exists the PR must bump it here and in TestManifest.
-	if m.Version != "0.1.1" {
+	// The version of the current release. After each release
+	// the PR that bumps it must change it here and in TestManifest.
+	if m.Version != "0.2.0" {
 		t.Errorf("version = %q", m.Version)
 	}
 	// Every func and every filter or action hook has its wasm export.

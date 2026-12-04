@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+Needs stay-booking 0.2 (pay at hotel without Stripe keys, the check-in link on the confirmation
+page, rooms appear when they are created). Needs Hatamoto v1.4.7 or newer.
+
 ## 0.1.1
 
 Fix: the Stay pages content type declared no `properties`, so Hatamoto refused to apply the kit.

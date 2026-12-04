@@ -1,6 +1,6 @@
 {
   "name": "stay-booking",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "sdk": "^0.30",
   "description": "Direct booking for small hotels: availability, rate plans, extras, Stripe payments, manage-booking links, iCal sync and online check-in.",
   "permissions": [
