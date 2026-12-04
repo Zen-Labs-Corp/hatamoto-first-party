@@ -520,3 +520,12 @@ func TestICalHostsMatchManifest(t *testing.T) {
 		t.Errorf("on_cron_ical timeout = %d", m.Limits.HookTimeouts["on_cron_ical"])
 	}
 }
+
+func TestManifestRoomHookTimeouts(t *testing.T) {
+	m := loadManifest(t)
+	for _, hook := range []string{"entity.created", "entity.published"} {
+		if got := m.Limits.HookTimeouts[hook]; got != 5000 {
+			t.Errorf("%s timeout = %d", hook, got)
+		}
+	}
+}

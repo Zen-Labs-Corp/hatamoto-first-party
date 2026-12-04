@@ -32,6 +32,7 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	if !ok {
 		return p, nil
 	}
+	syncRoomsIfDue(p.Path)
 	if !s.stripeReady() {
 		return notice(p, s, "opens_soon"), nil
 	}
