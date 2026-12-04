@@ -204,11 +204,20 @@ func TestManageKeylessPayAtHotel(t *testing.T) {
 	}
 }
 
-func TestManageKeylessSettingOffOpensSoon(t *testing.T) {
-	h := manageHost(t)
-	h.settings = `{}`
-	if b := managePage(t, h, nil).Blocks[0]; b.Type != "stay_notice" || b.Content["title"] != noticeText["opens_soon"][0] {
-		t.Errorf("block = %+v", b)
+// A booking made while the site could sell stays reachable without keys and
+// without a sellable plan: only /book and /book/details close.
+func TestManageKeylessNoPlanStillShowsBooking(t *testing.T) {
+	for _, settings := range []string{`{}`, `{"allow_pay_at_hotel":true}`} {
+		h := manageHost(t)
+		h.settings = settings
+		n := hotelPlanAnswer(h.fakeHost, "false")
+		b := managePage(t, h, nil).Blocks[0]
+		if b.Type != "stay_manage" {
+			t.Errorf("%s: block = %+v", settings, b)
+		}
+		if *n != 0 {
+			t.Errorf("%s: %d plan lookups", settings, *n)
+		}
 	}
 }
 

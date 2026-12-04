@@ -33,7 +33,8 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 		return p, nil
 	}
 	syncRoomsIfDue(p.Path)
-	if !s.stripeReady() {
+	if !s.stripeReady() && (p.Path == pathBook || p.Path == pathDetails) {
+		// Existing bookings stay reachable without keys (as the cancel route).
 		if !s.Base.AllowPayAtHotel {
 			return notice(p, s, "opens_soon"), nil // no DB call
 		}
