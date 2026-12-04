@@ -326,13 +326,43 @@ func TestCancelFormRules(t *testing.T) {
 	}
 }
 
-func TestCancelNeedsKeys(t *testing.T) {
+// Guests cancel and ask without Stripe keys, whatever Allow pay at hotel says,
+// as the manage page lets them.
+func TestCancelWorksWithoutKeys(t *testing.T) {
+	h := newCancelHost(t, `"paid_cents":51600`, `"paid_cents":0`)
+	h.settings = `{}`
+	loc := post(t, cancelPost(nil))
+	if loc.Get("_path") != "/my-booking" || loc.Get("step") != stepCancelled {
+		t.Fatalf("location = %v", loc)
+	}
+	if len(h.statements(cancelledSQLHas)) != 1 {
+		t.Error("the booking was not cancelled")
+	}
+	h.noStripe(t)
+}
+
+func TestAskUsWorksWithoutKeys(t *testing.T) {
+	h := newCancelHost(t)
+	h.settings = `{}`
+	atDay(t, 2027, 6, 6)
+	loc := post(t, cancelPost(url.Values{"intent": {"ask"}, "message": {"hello"}}))
+	if loc.Get("step") != stepAsked || len(h.mailKinds()) != 1 || h.mailKinds()[0] != mailAsk {
+		t.Errorf("location = %v, mails = %v", loc, h.mailKinds())
+	}
+	h.noStripe(t)
+}
+
+func TestRefundWithoutKeysTriesAgain(t *testing.T) {
 	h := newCancelHost(t)
 	h.settings = `{}`
 	loc := post(t, cancelPost(nil))
-	if loc.Get("_path") != "/book" || len(h.statements("stay_")) != 0 {
-		t.Errorf("location = %v", loc)
+	if loc.Get("step") != stepTryAgain || len(h.statements(cancelledSQLHas)) != 0 {
+		t.Fatalf("location = %v", loc)
 	}
+	if len(h.statements("cancel_claimed_at = NULL")) != 1 {
+		t.Error("the claim stayed")
+	}
+	h.noStripe(t)
 }
 
 func TestCancelPaidWithoutPaymentIntentAlertsOwner(t *testing.T) {
