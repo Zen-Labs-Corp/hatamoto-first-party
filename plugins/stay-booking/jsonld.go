@@ -101,7 +101,10 @@ func enrichRoom(doc map[string]any, add func(string, any), d sdk.JSONLDDoc, s fl
 			add("occupancy", map[string]any{"@type": "QuantitativeValue", "maxValue": n})
 		}
 	}
-	cents, ok, err := minNightly(d.Entity.ID, s.Base)
+	if !s.stripeReady() && !s.Base.AllowPayAtHotel {
+		return
+	}
+	cents, ok, err := minNightly(d.Entity.ID, s.Base, !s.stripeReady())
 	if err != nil || !ok {
 		return
 	}

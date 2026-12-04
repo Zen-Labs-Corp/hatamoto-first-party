@@ -28,7 +28,8 @@ func enrich(t *testing.T, d sdk.JSONLDDoc) sdk.JSONLDDoc {
 }
 
 const hotelSettings = `{"hotel_name":"Casa Albero","currency":"EUR","prices_include_tax":true,"checkin_from":"15:00","checkout_by":"11:00",` +
-	`"address":"Via Roma 1, Lucca","phone":"+39 0583 000000","contact_email":"desk@hotel.example"}`
+	`"address":"Via Roma 1, Lucca","phone":"+39 0583 000000","contact_email":"desk@hotel.example",` +
+	`"stripe_secret_key":"sk_test_abcdefghij12","stripe_webhook_secret":"whsec_abcdefghij12"}`
 
 func homeDoc() sdk.JSONLDDoc {
 	return sdk.JSONLDDoc{
@@ -162,5 +163,20 @@ func TestEnrichNeverReplacesSiteGraph(t *testing.T) {
 	}
 	if strings.Contains(readFile(t, "plugin.json"), "replace_site_graph") {
 		t.Error("replace_site_graph is set")
+	}
+}
+
+func TestJSONLDKeylessNoCardOffer(t *testing.T) {
+	h := enrichHost(t)
+	h.settings = strings.Replace(hotelSettings, `"stripe_secret_key":"sk_test_abcdefghij12","stripe_webhook_secret":"whsec_abcdefghij12"`, `"allow_pay_at_hotel":false`, 1)
+	if got := enrich(t, roomDoc()).Doc; got["offers"] != nil || len(h.dbCalls()) != 0 {
+		t.Errorf("setting off: offers %v, db %+v", got["offers"], h.dbCalls())
+	}
+	h.settings = strings.Replace(h.settings, `"allow_pay_at_hotel":false`, `"allow_pay_at_hotel":true`, 1)
+	if got := enrich(t, roomDoc()).Doc; got["offers"] == nil {
+		t.Errorf("setting on: no offer, doc %v", got)
+	}
+	if c := h.dbCalls(); len(c) != 1 || c[0].args[1] != true {
+		t.Errorf("the lowest price must count pay at hotel plans only: %+v", c)
 	}
 }

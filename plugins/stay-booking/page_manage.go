@@ -72,6 +72,9 @@ func manageContent(s flowSettings, b *bookingView, st stepState) map[string]any 
 	if key, err := hmacSecret(); err == nil {
 		c["ics_href"] = routePrefix + "/ics/" + url.PathEscape(signCode(key, kindICS, b.Secret))
 	}
+	if href := newCheckinLinker(hotelToday(s.Loc)).path(b.Secret, b.Status, b.CheckOut); href != "" {
+		c["checkin_href"] = href
+	}
 	if b.CancelDeadline != "" {
 		c["policy"] = "Free cancellation until " + shortDate(b.CancelDeadline) + "."
 	} else {

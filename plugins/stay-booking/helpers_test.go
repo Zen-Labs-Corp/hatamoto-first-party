@@ -40,6 +40,10 @@ type fakeHost struct {
 	// unavailable host. entityCalls records them.
 	entities    func(fn string, args map[string]any) (string, error)
 	entityCalls []call
+	// claimCalls holds the room sync claims (the page filter makes one on the
+	// booking pages); they are kept out of calls so a page test counts its own
+	// statements only.
+	claimCalls []call
 	// logs holds the message of each log call.
 	logs []string
 }
@@ -71,7 +75,11 @@ func newFakeHost(t *testing.T) *fakeHost {
 			}
 			return jsonInto(cell, out)
 		case sdk.FnDBQuery, sdk.FnDBExec:
-			h.calls = append(h.calls, c)
+			if strings.Contains(sql, "rooms_synced_at") {
+				h.claimCalls = append(h.claimCalls, c)
+			} else {
+				h.calls = append(h.calls, c)
+			}
 			cell := "null"
 			if h.answer != nil {
 				var err error

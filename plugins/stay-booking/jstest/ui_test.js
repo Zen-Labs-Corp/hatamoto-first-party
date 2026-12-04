@@ -25,7 +25,8 @@ class Node {
   append(...kids) { this.children.push(...kids); }
   replaceChildren(...kids) { this.children = kids; }
   addEventListener(type, fn) { this.handlers[type] = fn; }
-  select() {}
+  select() { this.selected = true; }
+  focus() { this.focused = true; }
 }
 
 // textOf is every text in a subtree, as the page would show it.
@@ -53,10 +54,10 @@ const ME = {
 };
 
 // load runs the page; respond(method, path, body) returns {status, body}.
-async function load({ role = "owner", respond, timers = [] }) {
+async function load({ role = "owner", respond, timers = [], navigator, execCommand }) {
   const els = new Proxy({}, { get(t, k) { return (t[k] ??= new Node(k)); } });
   const routes = [];
-  const document = { querySelector: (s) => els[s], createElement: (t) => new Node(t), body: new Node("body") };
+  const document = { querySelector: (s) => els[s], createElement: (t) => new Node(t), body: new Node("body"), execCommand };
   const hatamoto = {
     ready: Promise.resolve(),
     route: async (method, p, body, query) => {
@@ -69,7 +70,7 @@ async function load({ role = "owner", respond, timers = [] }) {
   let clock = 1000000;
   class FakeDate extends Date { static now() { return clock; } }
   const location = { hash: "" };
-  const context = vm.createContext({ document, hatamoto, module: mod, location, setTimeout: (fn) => timers.push(fn), Date: FakeDate });
+  const context = vm.createContext({ document, hatamoto, module: mod, location, setTimeout: (fn) => timers.push(fn), Date: FakeDate, navigator });
   vm.runInContext(deskSrc, context);
   vm.runInContext(src, context);
   await mod.exports.started;
@@ -215,6 +216,82 @@ const quiet = (m, p) => reply(200, p === "/admin/today" ? TODAY : { ok: true, ro
   assert.ok(textOf(ctx2.els["#panel-today"]).includes("Not started"));
   assert.ok(today.includes("overlaps Ito"));
   assert.equal(find(ctx.els["#panel-today"], (n) => n.textContent === "Mark arrived").length, 0, "no button for a channel row");
+
+  // Online check-in link: Copy and Open on a Today arrival and in the detail. The frame is sandboxed:
+  // Open never navigates (no link, no window.open), it shows the link selected in a read-only field.
+  const LINK = "https://hotel.example/check-in?t=abc.def";
+  const TL = { ...TODAY, arriving: 2, arrivals: [
+    { id: 5, code: "CA-1", guest: "Ito", room: "201", arrival_time: "", check_in: "2027-03-12", check_out: "2027-03-14", nights: 2, source: "direct", status: "confirmed", currency: "EUR", balance_cents: 0, channel: "", checkin: "half_done", checkin_url: LINK },
+    { id: 6, code: "CA-2", guest: "Mara", room: "202", arrival_time: "", check_in: "2027-03-12", check_out: "2027-03-14", nights: 2, source: "direct", status: "confirmed", currency: "EUR", balance_cents: 0, channel: "", checkin: "done" }] };
+  const todayWithLinks = (extra = {}) => load({ ...extra, respond: (m, p) => (p === "/admin/today" ? reply(200, TL) : quiet(m, p)) });
+  const linkParts = (root) => ({
+    line: find(root, (n) => n.className === "checkin-link")[0],
+    copy: find(root, (n) => n.tag === "button" && n.textContent === "Copy check-in link")[0],
+    open: find(root, (n) => n.tag === "button" && n.textContent === "Open")[0],
+    box: find(root, (n) => n.className === "linkbox")[0],
+    hint: (find(root, (n) => n.className === "checkin-link")[0] || { children: [] }).children[4],
+  });
+
+  // today arrival with checkin_url shows Copy and Open
+  ctx = await todayWithLinks();
+  let lp = linkParts(ctx.els["#panel-today"]);
+  assert.ok(lp.line && lp.copy && lp.open, "Copy and Open on the arrival with a link");
+  assert.equal(find(ctx.els["#panel-today"], (n) => n.className === "checkin-link").length, 1, "only the arrival with a link");
+  assert.ok(textOf(lp.line).includes("Online check-in: Half done"));
+  assert.equal(lp.box.hidden, true);
+  assert.equal(lp.box.value, LINK);
+
+  // today arrival without checkin_url shows the state only
+  const plainRow = find(ctx.els["#panel-today"], (n) => n.tag === "tr").find((r) => textOf(r).includes("Mara"));
+  assert.ok(textOf(plainRow).includes("Done") && !textOf(plainRow).includes("Copy check-in link"));
+
+  // detail shows Online check-in link actions
+  ctx = await load({ respond: (m, p) => (p === "/admin/bookings/9" ? reply(200, { ok: true, booking: { ...DETAIL, checkin_url: LINK, checkin: "done" } }) : quiet(m, p)) });
+  await ctx.api.openDetail(9);
+  lp = linkParts(ctx.els["#panel-detail"]);
+  assert.ok(lp.copy && lp.open && textOf(lp.line).includes("Online check-in: Done"));
+  ctx = await load({ respond: (m, p) => (p === "/admin/bookings/9" ? reply(200, { ok: true, booking: DETAIL }) : quiet(m, p)) });
+  await ctx.api.openDetail(9);
+  assert.equal(linkParts(ctx.els["#panel-detail"]).copy, undefined, "no link, no actions");
+
+  // copy uses the clipboard when it works
+  let written = [];
+  ctx = await todayWithLinks({ navigator: { clipboard: { writeText: async (t) => { written.push(t); } } }, execCommand: () => assert.fail("no fallback needed") });
+  lp = linkParts(ctx.els["#panel-today"]);
+  await lp.copy.handlers.click();
+  same(written, [LINK]);
+  assert.equal(ctx.els["#notice"].textContent, "Check-in link copied.");
+  assert.equal(lp.box.hidden, true);
+
+  // copy falls back to execCommand when clipboard rejects
+  ctx = await todayWithLinks({ navigator: { clipboard: { writeText: async () => { throw new Error("denied"); } } }, execCommand: (c) => c === "copy" });
+  lp = linkParts(ctx.els["#panel-today"]);
+  await lp.copy.handlers.click();
+  assert.equal(lp.box.hidden, false);
+  assert.equal(lp.box.selected, true, "the field is selected before execCommand");
+  assert.equal(ctx.els["#notice"].textContent, "Check-in link copied.");
+
+  // copy asks for Ctrl+C when both fail (and when there is no clipboard API at all)
+  for (const navigator of [{ clipboard: { writeText: async () => { throw new Error("denied"); } } }, {}, undefined]) {
+    ctx = await todayWithLinks({ navigator, execCommand: () => false });
+    lp = linkParts(ctx.els["#panel-today"]);
+    await lp.copy.handlers.click();
+    assert.equal(lp.box.hidden, false);
+    assert.equal(lp.box.selected, true);
+    assert.match(lp.hint.textContent, /Ctrl\+C/);
+    assert.equal(lp.hint.hidden, false);
+  }
+
+  // open reveals the selected link and never navigates
+  ctx = await todayWithLinks({ navigator: undefined });
+  lp = linkParts(ctx.els["#panel-today"]);
+  await lp.open.handlers.click();
+  assert.equal(lp.box.hidden, false);
+  assert.equal(lp.box.selected, true);
+  assert.equal(lp.box.readOnly, true);
+  assert.equal(lp.hint.textContent, "The admin page cannot open a new tab: paste this link into a new browser tab.");
+  assert.equal(find(ctx.els["#panel-today"], (n) => n.tag === "a").length, 0, "no anchor for the link");
+  assert.ok(!/window\.open|location\s*=|location\.(href|assign|replace)|target\s*[:=]/.test(src), "ui/app.js never opens or navigates");
 
   // Channels: the feed address field is empty after Save and only host…tail is shown
   const CH = { ok: true, site_origin: "https://hotel.example.test", room_types: [{ id: "courtyard", name: "Courtyard", active: true, units: 2,

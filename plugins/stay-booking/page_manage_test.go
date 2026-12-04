@@ -190,11 +190,34 @@ func TestManageNotConfirmedBookings(t *testing.T) {
 	}
 }
 
-func TestManageNeedsStripeKeys(t *testing.T) {
-	h := manageHost(t)
-	h.settings = `{}`
-	if b := managePage(t, h, nil).Blocks[0]; b.Type != "stay_notice" || b.Content["title"] != noticeText["opens_soon"][0] {
-		t.Errorf("block = %+v", b)
+func TestManageKeylessPayAtHotel(t *testing.T) {
+	h := manageHost(t, `"paid_cents":51600`, `"paid_cents":0`, `"pay_now_cents":51600`, `"pay_now_cents":0`,
+		`"balance_cents":0`, `"balance_cents":51600`)
+	h.settings = `{"allow_pay_at_hotel":true}`
+	hotelPlanAnswer(h.fakeHost, "true")
+	b := managePage(t, h, nil).Blocks[0]
+	if b.Type != "stay_manage" {
+		t.Fatalf("block = %+v", b)
+	}
+	if html := renderSection(t, "stay_manage", b.Content); !strings.Contains(html, `name="intent" value="cancel"`) {
+		t.Errorf("no cancel form:\n%s", html)
+	}
+}
+
+// A booking made while the site could sell stays reachable without keys and
+// without a sellable plan: only /book and /book/details close.
+func TestManageKeylessNoPlanStillShowsBooking(t *testing.T) {
+	for _, settings := range []string{`{}`, `{"allow_pay_at_hotel":true}`} {
+		h := manageHost(t)
+		h.settings = settings
+		n := hotelPlanAnswer(h.fakeHost, "false")
+		b := managePage(t, h, nil).Blocks[0]
+		if b.Type != "stay_manage" {
+			t.Errorf("%s: block = %+v", settings, b)
+		}
+		if *n != 0 {
+			t.Errorf("%s: %d plan lookups", settings, *n)
+		}
 	}
 }
 
@@ -211,6 +234,34 @@ func TestManageStepsHaveNoScript(t *testing.T) {
 		}
 		if strings.Contains(html, "/p/stay-booking/cancel\"") || strings.Contains(html, "/p/stay-booking/ask") {
 			t.Errorf("a form posts to a route that is not in the contract:\n%s", html)
+		}
+	}
+}
+
+func TestManageShowsCheckinLink(t *testing.T) {
+	h := manageHost(t)
+	h.settings = checkinOnSettings
+	c := managePage(t, h, nil).Blocks[0].Content
+	want := "/check-in?t=" + tokenOfKindFor(kindCheckin, "11111111111111111111111111111111")
+	if c["checkin_href"] != want {
+		t.Fatalf("checkin_href = %v, want %s", c["checkin_href"], want)
+	}
+	if html := renderSection(t, "stay_manage", c); !strings.Contains(html, `<a href="`+want+`">Check in online</a>`) {
+		t.Errorf("html:\n%s", html)
+	}
+	h.settings = keysSettings
+	if c := managePage(t, h, nil).Blocks[0].Content; c["checkin_href"] != nil {
+		t.Errorf("preset off: %v", c["checkin_href"])
+	}
+}
+
+func TestManageCancelledNoCheckinLink(t *testing.T) {
+	for _, status := range []string{"cancelled", "departed", "no_show"} {
+		h := manageHost(t, `"status":"confirmed"`, `"status":"`+status+`"`)
+		h.settings = checkinOnSettings
+		c := managePage(t, h, nil).Blocks[0].Content
+		if c["checkin_href"] != nil {
+			t.Errorf("%s: link %v", status, c["checkin_href"])
 		}
 	}
 }

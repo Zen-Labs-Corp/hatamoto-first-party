@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -73,10 +74,10 @@ func TestPlaceBlockReplacesOrAppends(t *testing.T) {
 	}
 }
 
-func TestNoKeysOpensSoon(t *testing.T) {
+func TestNoKeysNoHotelOpensSoon(t *testing.T) {
 	h := newFakeHost(t)
 	h.settings = `{"contact_email":"desk@example.com","phone":"+39 055 123"}`
-	for _, path := range []string{pathBook, pathDetails, pathConfirmed, pathManage} {
+	for _, path := range []string{pathBook, pathDetails} {
 		out, err := pageFilter(sdk.PageContext{Path: path, Query: map[string]string{"t": "x"}})
 		if err != nil || len(out.Blocks) != 1 || out.Blocks[0].Type != "stay_notice" {
 			t.Fatalf("%s: %+v %v", path, out, err)
@@ -93,6 +94,64 @@ func TestNoKeysOpensSoon(t *testing.T) {
 	}
 	for _, c := range h.calls {
 		t.Errorf("db call without keys: %s", c.sql)
+	}
+}
+
+// hotelPlanAnswer makes the fake host answer the "is there a pay at hotel plan"
+// lookup with cell, and counts the lookups.
+func hotelPlanAnswer(h *fakeHost, cell string) *int {
+	n := new(int)
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == hasHotelPlanSQL {
+			*n++
+			return cell, nil
+		}
+		if inner != nil {
+			return inner(c)
+		}
+		return "null", nil
+	}
+	return n
+}
+
+func TestNoKeysNoHotelPlanOpensSoon(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"allow_pay_at_hotel":true}`
+	n := hotelPlanAnswer(h, "false")
+	for _, path := range []string{pathBook, pathDetails} {
+		out, _ := pageFilter(sdk.PageContext{Path: path})
+		if len(out.Blocks) != 1 || out.Blocks[0].Content["title"] != "Online booking opens soon" {
+			t.Errorf("%s: %+v", path, out)
+		}
+	}
+	if *n != 2 {
+		t.Errorf("%d plan lookups", *n)
+	}
+}
+
+func TestNoKeysHotelPlanRunsStep(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"allow_pay_at_hotel":true}`
+	hotelPlanAnswer(h, "true")
+	out, _ := pageFilter(sdk.PageContext{Path: pathBook})
+	if len(out.Blocks) != 1 || out.Blocks[0].Content["title"] == "Online booking opens soon" {
+		t.Errorf("out = %+v", out)
+	}
+}
+
+func TestNoKeysPlanLookupFailsOpen(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"allow_pay_at_hotel":true}`
+	h.answer = func(c call) (string, error) {
+		if c.sql == hasHotelPlanSQL {
+			return "", errors.New("db down")
+		}
+		return "null", nil
+	}
+	in := sdk.PageContext{Path: pathBook, Blocks: []sdk.Block{{ID: "b1", Type: "text"}}}
+	if out, _ := pageFilter(in); len(out.Blocks) != 1 || out.Blocks[0].Type != "text" {
+		t.Errorf("out = %+v", out)
 	}
 }
 

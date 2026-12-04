@@ -71,8 +71,8 @@ func pageDetails(p sdk.PageContext, s flowSettings) sdk.PageContext {
 // allows it and the plan is a pay at hotel plan or can be cancelled for a
 // refund.
 func payButtons(b *bookingView, s flowSettings) (card, hotel bool) {
-	card = b.PayMode != "pay_at_hotel"
-	hotel = s.Base.AllowPayAtHotel && (b.PayMode == "pay_at_hotel" || b.CancelDeadline != "")
+	card = b.PayMode != "pay_at_hotel" && s.stripeReady()
+	hotel = s.Base.AllowPayAtHotel && (b.PayMode == "pay_at_hotel" || b.CancelDeadline != "" && s.stripeReady())
 	return card, hotel
 }
 

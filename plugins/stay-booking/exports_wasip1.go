@@ -12,6 +12,12 @@ import (
 // main is never called: a c-shared wasm module is a reactor.
 func main() {}
 
+//go:wasmexport on_entity_created
+func onEntityCreatedExport() int32 { return guest.Run(sdk.EntityCreated.Export()) }
+
+//go:wasmexport on_entity_published
+func onEntityPublishedExport() int32 { return guest.Run(sdk.EntityPublished.Export()) }
+
 //go:wasmexport on_entity_updated
 func onEntityUpdatedExport() int32 { return guest.Run(sdk.EntityUpdated.Export()) }
 

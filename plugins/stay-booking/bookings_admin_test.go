@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -432,5 +433,91 @@ func TestBookingsAdminPG(t *testing.T) {
 	}
 	if status, _ := adminPost(t, "/admin/bookings/{id}/refund", path, asOwner, `{"refund":false}`); status != http.StatusConflict {
 		t.Errorf("second cancel: %d, want 409", status)
+	}
+}
+
+// detailLinkHost answers the detail query and the signing inputs of booking 7.
+func detailLinkHost(t *testing.T, settings, cell, secretStatus string) *fakeHost {
+	h := newFakeHost(t)
+	h.settings = settings
+	h.entities = func(string, map[string]any) (string, error) { return `{"url":"https://hotel.example/book"}`, nil }
+	h.answer = func(c call) (string, error) {
+		switch {
+		case strings.Contains(c.sql, "FROM stay_meta"):
+			return `"` + testKeyHex + `"`, nil
+		case strings.Contains(c.sql, "jsonb_object_agg(id::text"):
+			return `{"7":{"secret":"` + deskSecret1 + `","site_origin":"","status":"` + secretStatus + `","check_out":"2027-03-16"}}`, nil
+		}
+		return cell, nil
+	}
+	return h
+}
+
+func getDetail(t *testing.T) string {
+	t.Helper()
+	res, _ := serve(sdk.HTTPRequest{Method: "GET", Pattern: "/admin/bookings/{id}", PathValues: map[string]string{"id": "7"}, User: asEditor})
+	if res.Status != http.StatusOK {
+		t.Fatalf("%d %s", res.Status, res.Body)
+	}
+	return res.Body
+}
+
+func TestBookingDetailCheckinURL(t *testing.T) {
+	orig := now
+	t.Cleanup(func() { now = orig })
+	now = func() time.Time { return time.Date(2027, 3, 14, 8, 0, 0, 0, time.UTC) }
+	want := `"checkin_url":"https://hotel.example/check-in?t=` + signCode(testKeyBytes(), kindCheckin, deskSecret1) + `"`
+	preset := `{"checkin_preset":"basic"}`
+	detailLinkHost(t, preset, detailCell, "confirmed")
+	if body := getDetail(t); !strings.Contains(body, want) {
+		t.Errorf("confirmed: no %s in %s", want, body)
+	}
+	detailLinkHost(t, preset, strings.Replace(detailCell, `"status":"confirmed"`, `"status":"cancelled"`, 1), "cancelled")
+	if body := getDetail(t); strings.Contains(body, "checkin_url") {
+		t.Errorf("cancelled: %s", body)
+	}
+	detailLinkHost(t, preset, strings.Replace(detailCell, `"source":"direct"`, `"source":"ical"`, 1), "confirmed")
+	if body := getDetail(t); strings.Contains(body, "checkin_url") {
+		t.Errorf("imported: %s", body)
+	}
+	h := detailLinkHost(t, `{}`, detailCell, "confirmed")
+	if body := getDetail(t); strings.Contains(body, "checkin_url") {
+		t.Errorf("preset off: %s", body)
+	}
+	for _, c := range h.calls {
+		if strings.Contains(c.sql, "jsonb_object_agg(id::text") {
+			t.Error("preset off read the booking secret")
+		}
+	}
+	// Fail open: the secrets lookup fails and the detail is still served.
+	h = detailLinkHost(t, preset, detailCell, "confirmed")
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "jsonb_object_agg(id::text") {
+			return "", errors.New("db down")
+		}
+		return inner(c)
+	}
+	if body := getDetail(t); strings.Contains(body, "checkin_url") || !strings.Contains(body, `"code":"ABCD1234"`) {
+		t.Errorf("lookup error: %s", body)
+	}
+}
+
+func TestBookingDetailNoSecretInJSON(t *testing.T) {
+	orig := now
+	t.Cleanup(func() { now = orig })
+	now = func() time.Time { return time.Date(2027, 3, 14, 8, 0, 0, 0, time.UTC) }
+	detailLinkHost(t, `{"checkin_preset":"basic"}`, detailCell, "confirmed")
+	body := getDetail(t)
+	// The finished link carries its booking's secret by design (a link token
+	// is the secret and its signature); nothing else may.
+	bare := checkinURLValue.ReplaceAllString(body, "")
+	for _, secret := range []string{deskSecret1, testKeyHex, "BOOKINGSECRETVALUE", `"secret"`} {
+		if strings.Contains(bare, secret) {
+			t.Errorf("the detail holds %q", secret)
+		}
+	}
+	if !strings.Contains(body, "checkin_url") {
+		t.Errorf("no link: %s", body)
 	}
 }

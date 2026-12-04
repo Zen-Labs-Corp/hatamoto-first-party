@@ -18,6 +18,8 @@ const (
 )
 
 func init() {
+	guest.OnAction(sdk.EntityCreated, onRoomUpdated)   // API or admin create
+	guest.OnAction(sdk.EntityPublished, onRoomUpdated) // a draft going live fires only this
 	guest.OnAction(sdk.EntityUpdated, onRoomUpdated)
 	guest.OnAction(sdk.EntityDeleted, onRoomDeleted)
 }
@@ -130,6 +132,30 @@ func syncRooms() error {
 		}
 	}
 	return upsertRooms(rows, true)
+}
+
+// claimRoomSyncSQL takes the sync window: true for the one caller that moved
+// the stamp. One statement, so instances do not race.
+const claimRoomSyncSQL = `WITH c AS (INSERT INTO stay_meta (key, value) VALUES ('rooms_synced_at', now()::text)
+  ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+  WHERE stay_meta.value::timestamptz < now() - CASE WHEN EXISTS (SELECT 1 FROM stay_room_types)
+    THEN interval '10 minutes' ELSE interval '1 minute' END
+  RETURNING 1)
+SELECT to_jsonb(EXISTS (SELECT 1 FROM c))`
+
+// syncRoomsIfDue is the next-request sync for rooms the CLI or a kit created
+// (no plugin events there). It never fails the page.
+func syncRoomsIfDue(path string) {
+	if path != pathBook && path != pathDetails && path != pathConfirmed {
+		return
+	}
+	var due bool
+	if dbJSON(claimRoomSyncSQL, &due) != nil || !due {
+		return
+	}
+	if err := syncRooms(); err != nil {
+		logRoom("room sync failed", "")
+	}
 }
 
 // logRoom writes one line to the host log; entry ids only, never content.

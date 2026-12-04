@@ -175,3 +175,43 @@ func TestStepsHaveNoScript(t *testing.T) {
 		t.Errorf("want only the GET search form:\n%s", html)
 	}
 }
+
+func keylessResults(t *testing.T, plans string) (map[string]any, *flowHostT) {
+	t.Helper()
+	h := flowHost(t)
+	h.settings = keylessSettings
+	h.plans = plans
+	hotelPlanAnswer(h.fakeHost, "true")
+	out, err := pageFilter(sdk.PageContext{Path: pathBook, Query: searchQuery, Blocks: []sdk.Block{{ID: "ph", Type: placeholderType}}})
+	if err != nil || len(out.Blocks) != 1 {
+		t.Fatalf("%+v %v", out, err)
+	}
+	rooms, _ := out.Blocks[0].Content["rooms"].([]map[string]any)
+	if len(rooms) == 0 { // nothing bookable and no hint: the notice
+		return out.Blocks[0].Content, h
+	}
+	return rooms[0], h
+}
+
+func TestResultsKeylessIgnoresCardPlans(t *testing.T) {
+	// r1 is 3 x 100 on the card plan and 3 x 80 on the hotel plan: from = the hotel plan.
+	r, _ := keylessResults(t, keylessPlans)
+	if r["available"] != true || r["from"] != "from EUR 240" {
+		t.Errorf("room = %+v", r)
+	}
+	// Every plan is a card plan: the room is not bookable.
+	r, _ = keylessResults(t, strings.ReplaceAll(keylessPlans, "pay_at_hotel", "full"))
+	if r["title"] != "No rooms available" || r["from"] != nil || r["href"] != nil {
+		t.Errorf("card-only room = %+v", r)
+	}
+}
+
+func TestResultsWithKeysUnchanged(t *testing.T) {
+	h := flowHost(t)
+	h.plans = keylessPlans
+	out, _ := pageFilter(sdk.PageContext{Path: pathBook, Query: searchQuery, Blocks: []sdk.Block{{ID: "ph", Type: placeholderType}}})
+	rooms := out.Blocks[0].Content["rooms"].([]map[string]any)
+	if rooms[0]["from"] != "from EUR 240" || len(h.statements("'cancel_days_before'")) != 0 {
+		t.Errorf("room = %+v, plan reads %d", rooms[0], len(h.statements("'cancel_days_before'")))
+	}
+}

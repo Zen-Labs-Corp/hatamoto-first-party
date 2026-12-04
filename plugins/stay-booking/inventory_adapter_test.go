@@ -25,7 +25,7 @@ func adapterQuery() stayQuery {
 func TestAdapterAvailGroupsByRoomType(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(call) (string, error) { return twoPlanCell, nil }
-	rooms, err := availRooms(adapterQuery())
+	rooms, err := availRooms(adapterQuery(), nil)
 	if err != nil || len(rooms) != 2 {
 		t.Fatalf("%+v %v", rooms, err)
 	}
@@ -45,7 +45,7 @@ func TestAdapterAvailInvalid(t *testing.T) {
 	newFakeHost(t)
 	q := adapterQuery()
 	q.Adults = 0
-	if _, err := availRooms(q); !errors.Is(err, errInvalidSearch) {
+	if _, err := availRooms(q, nil); !errors.Is(err, errInvalidSearch) {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -244,21 +244,21 @@ func TestReleaseRoomHoldKeepsBookedNights(t *testing.T) {
 func TestMinNightlyOneStatement(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(call) (string, error) { return `{"cents":13900}`, nil }
-	c, ok, err := minNightly("r1", settings{PricesIncludeTax: true, TaxPercent: 10})
+	c, ok, err := minNightly("r1", settings{PricesIncludeTax: true, TaxPercent: 10}, false)
 	if err != nil || !ok || c != 13900 {
 		t.Fatalf("%d %v %v", c, ok, err)
 	}
 	c2 := assertOneStatement(t, h, "current_date")
-	if len(c2.args) != 1 || c2.args[0] != "r1" {
+	if len(c2.args) != 2 || c2.args[0] != "r1" || c2.args[1] != false {
 		t.Errorf("args = %v", c2.args)
 	}
 	// Exclusive: 10000 + 10% = 11000.
 	h.answer = func(call) (string, error) { return `{"cents":10000}`, nil }
-	if c, _, _ := minNightly("r1", settings{TaxPercent: 10}); c != 11000 {
+	if c, _, _ := minNightly("r1", settings{TaxPercent: 10}, false); c != 11000 {
 		t.Errorf("exclusive = %d", c)
 	}
 	h.answer = func(call) (string, error) { return `{"cents":null}`, nil }
-	if _, ok, err := minNightly("r1", settings{}); ok || err != nil {
+	if _, ok, err := minNightly("r1", settings{}, false); ok || err != nil {
 		t.Errorf("no price: %v %v", ok, err)
 	}
 }
@@ -276,5 +276,35 @@ func TestMinNightlyBoundsSeasons(t *testing.T) {
 		if !strings.Contains(minNightlySQL, want) {
 			t.Errorf("minNightlySQL lacks %q", want)
 		}
+	}
+}
+
+func TestAdapterAvailSellableFilter(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return twoPlanCell, nil }
+	rooms, err := availRooms(adapterQuery(), func(id int64) bool { return id == 1 })
+	if err != nil || len(rooms) != 2 || rooms[0].FromTotal != 30000 {
+		t.Errorf("only plan 1 counts, from 3 x 10000: %+v %v", rooms, err)
+	}
+	rooms, _ = availRooms(adapterQuery(), func(int64) bool { return false })
+	if rooms[0].Available {
+		t.Errorf("no sellable plan: %+v", rooms[0])
+	}
+}
+
+func TestMinNightlyHotelOnlyArg(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return `{"cents":100}`, nil }
+	for _, hotelOnly := range []bool{true, false} {
+		h.calls = nil
+		if _, _, err := minNightly("r1", settings{}, hotelOnly); err != nil {
+			t.Fatal(err)
+		}
+		if c := h.dbCalls(); len(c) != 1 || c[0].args[1] != hotelOnly {
+			t.Errorf("hotelOnly %v: %+v", hotelOnly, c)
+		}
+	}
+	if !strings.Contains(minNightlySQL, "p.payment_mode = 'pay_at_hotel'") {
+		t.Error("minNightlySQL lacks the plan filter")
 	}
 }

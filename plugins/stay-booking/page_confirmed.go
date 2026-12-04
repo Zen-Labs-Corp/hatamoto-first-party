@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -110,7 +111,22 @@ func confirmedContent(s flowSettings, b *bookingView, tok string) map[string]any
 	if key, err := hmacSecret(); err == nil {
 		c["ics_href"] = routePrefix + "/ics/" + url.PathEscape(signCode(key, kindICS, b.Secret))
 	}
+	l := newCheckinLinker(hotelToday(s.Loc))
+	if href := l.path(b.Secret, b.Status, b.CheckOut); href != "" {
+		c["checkin_href"] = href
+		if l.days > 0 {
+			c["checkin_note"] = "We also email you this link " + dayCount(l.days) + " before you arrive."
+		}
+	}
 	return c
+}
+
+// dayCount is "1 day" or "3 days".
+func dayCount(n int) string {
+	if n == 1 {
+		return "1 day"
+	}
+	return strconv.Itoa(n) + " days"
 }
 
 // dateRange writes a stay as "Fri 19 to Mon 22 Jun" (months on both sides

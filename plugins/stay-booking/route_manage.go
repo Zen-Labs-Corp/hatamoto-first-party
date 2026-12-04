@@ -16,8 +16,8 @@ const maxAskRunes = 500
 // the manage page, which answers it like any unknown booking.
 func serveCancel(r sdk.HTTPRequest) sdk.HTTPResponse {
 	s, ok := readFlowSettings()
-	if !ok || !s.stripeReady() {
-		return see303(pathBook, nil) // online booking opens soon
+	if !ok {
+		return see303(pathBook, nil)
 	}
 	v, status := parseForm(r, siteOrigin())
 	if status != 0 {

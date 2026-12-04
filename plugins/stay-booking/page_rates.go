@@ -45,7 +45,7 @@ func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext 
 	back := stayHref(stepState{Q: st.Q, Rate: st.Rate})
 	var offered []map[string]any
 	for _, pl := range plans {
-		if q, ok := rates[pl.ID]; ok && q.OK {
+		if q, ok := rates[pl.ID]; ok && q.OK && s.planSellable(pl.PayMode) {
 			offered = append(offered, planCard(pl, q, st, s.Base.AllowPayAtHotel))
 		}
 	}

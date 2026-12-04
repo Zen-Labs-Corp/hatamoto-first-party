@@ -124,9 +124,11 @@ func fire(t *testing.T, hook sdk.Action[sdk.EntityEvent], schema, id string) {
 
 func TestRoomHooksIgnoreOtherSchemas(t *testing.T) {
 	h := newFakeHost(t)
-	fire(t, sdk.EntityUpdated, "page", "x")
+	for _, hook := range []sdk.Action[sdk.EntityEvent]{sdk.EntityCreated, sdk.EntityPublished, sdk.EntityUpdated} {
+		fire(t, hook, "page", "x")
+		fire(t, hook, roomSchema, "")
+	}
 	fire(t, sdk.EntityDeleted, "page", "x")
-	fire(t, sdk.EntityUpdated, roomSchema, "")
 	if len(h.calls) != 0 || len(h.entityCalls) != 0 {
 		t.Errorf("calls %+v entities %+v", h.calls, h.entityCalls)
 	}
@@ -147,6 +149,26 @@ func TestRoomUpdatedReadsAndUpserts(t *testing.T) {
 	}
 }
 
+func testRoomHookReadsAndUpserts(t *testing.T, hook sdk.Action[sdk.EntityEvent]) {
+	h := newFakeHost(t)
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		if fn != sdk.FnEntitiesGet || a["id"] != "r1" {
+			t.Errorf("%s %v", fn, a)
+		}
+		return `{"id":"r1","slug":"sea","name":"Sea","status":"published","attributes":{"max_adults":2}}`, nil
+	}
+	fire(t, hook, roomSchema, "r1")
+	c := h.dbCalls()
+	if len(h.entityCalls) != 1 || len(c) != 1 || c[0].args[1] != false {
+		t.Fatalf("entities %d, db %+v", len(h.entityCalls), c)
+	}
+}
+
+func TestRoomCreatedReadsAndUpserts(t *testing.T) { testRoomHookReadsAndUpserts(t, sdk.EntityCreated) }
+func TestRoomPublishedReadsAndUpserts(t *testing.T) {
+	testRoomHookReadsAndUpserts(t, sdk.EntityPublished)
+}
+
 func TestRoomDeletedDeactivatesWithoutRead(t *testing.T) {
 	h := newFakeHost(t)
 	fire(t, sdk.EntityDeleted, roomSchema, "r1")
@@ -162,9 +184,78 @@ func TestRoomDeletedDeactivatesWithoutRead(t *testing.T) {
 
 func TestRoomHooksFailOpen(t *testing.T) {
 	h := newFakeHost(t) // entities.get fails
-	fire(t, sdk.EntityUpdated, roomSchema, "r1")
+	hooks := []sdk.Action[sdk.EntityEvent]{sdk.EntityCreated, sdk.EntityPublished, sdk.EntityUpdated}
+	for _, hook := range hooks {
+		fire(t, hook, roomSchema, "r1")
+	}
 	h.entities = func(string, map[string]any) (string, error) { return `{"id":"r1"}`, nil }
 	h.answer = func(call) (string, error) { return "", errors.New("db down") }
-	fire(t, sdk.EntityUpdated, roomSchema, "r1")
+	for _, hook := range hooks {
+		fire(t, hook, roomSchema, "r1")
+	}
 	fire(t, sdk.EntityDeleted, roomSchema, "r1")
+}
+
+func TestSyncRoomsIfDueRunsOnClaim(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "rooms_synced_at") {
+			assertGuardWords(t, c.sql)
+			return "true", nil
+		}
+		return "null", nil
+	}
+	h.entities = func(string, map[string]any) (string, error) {
+		return `{"items":[{"id":"a","slug":"s","name":"N","status":"published"}],"next_cursor":null}`, nil
+	}
+	syncRoomsIfDue(pathBook)
+	if len(h.entityCalls) != 1 || h.entityCalls[0].fn != sdk.FnEntitiesList || len(h.claimCalls) != 1 ||
+		len(h.calls) != 1 || h.calls[0].args[1] != true {
+		t.Fatalf("entities %+v, claims %+v, db %+v", h.entityCalls, h.claimCalls, h.calls)
+	}
+}
+
+func TestSyncRoomsIfDueSkipsWhenFresh(t *testing.T) {
+	for _, cell := range []string{"false", "null"} {
+		h := newFakeHost(t)
+		h.answer = func(call) (string, error) { return cell, nil }
+		syncRoomsIfDue(pathBook)
+		if len(h.entityCalls) != 0 || len(h.claimCalls) != 1 || len(h.calls) != 0 {
+			t.Errorf("%s: entities %+v, claims %+v, db %+v", cell, h.entityCalls, h.claimCalls, h.calls)
+		}
+	}
+}
+
+func TestSyncRoomsIfDueFailsOpen(t *testing.T) {
+	h := newFakeHost(t) // entities.list fails
+	h.settings = keysSettings
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "rooms_synced_at") {
+			return "true", nil
+		}
+		return "null", nil
+	}
+	out, err := pageFilter(sdk.PageContext{Path: pathBook})
+	if err != nil || len(out.Blocks) != 1 || len(h.entityCalls) != 1 {
+		t.Fatalf("out %+v, err %v, entities %d", out, err, len(h.entityCalls))
+	}
+	h.answer = func(call) (string, error) { return "", errors.New("db down") }
+	if out, err = pageFilter(sdk.PageContext{Path: pathBook}); err != nil || len(out.Blocks) != 1 {
+		t.Fatalf("claim error: %+v %v", out, err)
+	}
+}
+
+func TestSyncRoomsIfDueOtherPaths(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = keysSettings
+	for _, path := range []string{pathManage, pathCheckIn, pathCheckInDone, "/about"} {
+		_, _ = pageFilter(sdk.PageContext{Path: path})
+	}
+	if n := len(h.claimCalls); n != 0 {
+		t.Errorf("%d claims on other paths", n)
+	}
+	_, _ = pageFilter(sdk.PageContext{Path: pathConfirmed})
+	if n := len(h.claimCalls); n != 1 {
+		t.Errorf("claims on /book/confirmed = %d", n)
+	}
 }

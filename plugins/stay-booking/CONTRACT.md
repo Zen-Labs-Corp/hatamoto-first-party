@@ -162,9 +162,11 @@ Rate-plan columns (not settings): `payment_mode` (`full`/`deposit`/`pay_at_hotel
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
+| `entity.created` | schema `room` only | stay-booking-demo | fail open |
+| `entity.published` | schema `room` only | stay-booking-demo | fail open; a draft made live fires only this |
 | `entity.updated` | schema `room` only | scaffold-inventory | fail open |
 | `entity.deleted` | schema `room` only | scaffold-inventory | fail open |
-| `render.page` | the six page paths | booking-flow | checkin extends it for `/check-in*` |
+| `render.page` | the six page paths | booking-flow | checkin extends it for `/check-in*`; `/book`, `/book/details` and `/book/confirmed` also run the throttled room sync (`stay_meta` key `rooms_synced_at`, at most every 10 minutes, every minute while there are no room types) for rooms the CLI or a kit created |
 | `jsonld.enrich` | Hotel on home, HotelRoom + Offer on room entries | booking-flow | |
 
 ## 12. Section and func
@@ -251,6 +253,7 @@ Added by the booking-flow part. Sections 1 to 18 are unchanged.
 | func | `search_date` (template `plugin_stay_booking_search_date <day offset>`) | booking-flow | hotel-local `YYYY-MM-DD` for search defaults |
 | sections | `stay_search`, `stay_results`, `stay_rates`, `stay_details`, `stay_pay`, `stay_confirmed`, `stay_manage`, `stay_notice` | booking-flow | informative; rendered by `render.page` |
 | placeholder block | `fields.anchor` `stay-booking`, or type `stay_booking` | booking-flow | the page hook replaces it; without one it appends a block |
+| page gate | the booking pages are open when both Stripe keys are set, or when `allow_pay_at_hotel` is on and an active rate plan has payment mode `pay_at_hotel` | stay-booking-demo | without keys only pay at hotel plans are offered; otherwise the page says online booking opens soon |
 | token kinds | `booking`, `ics` | booking-flow | check-in adds `checkin` |
 | page_query `step` | also read on `/book`, `/book/details`, `/my-booking` | booking-flow | one flat key list |
 | page_query `rate` | the rate plan `code` | booking-flow | offer links use `/book?rate=<rate_code>` |

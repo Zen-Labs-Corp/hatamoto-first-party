@@ -55,6 +55,9 @@ const STRINGS = {
   preArrivalNote: "Sent by online check-in.", emailReset: "Back to the default text.",
   loading: "Loading...", choose: "Choose...",
   checkin: "Check-in", notStarted: "Not started",
+  onlineCheckin: "Online check-in", copyLink: "Copy check-in link", openLink: "Open",
+  linkCopied: "Check-in link copied.", copyByHand: "Press Ctrl+C or \u2318C to copy the selected link.",
+  openHint: "The admin page cannot open a new tab: paste this link into a new browser tab.",
 };
 
 const STATUS_LABELS = {
@@ -286,6 +289,37 @@ async function openToday() {
 // channel's name and "at OTA", no guest.
 const CHECKIN_STATES = { done: "Done", half_done: "Half done", not_started: "Not started" };
 
+// checkinLink is the "Online check-in: <state>" line of a booking with Copy
+// and Open. The sandboxed page can neither open a tab nor always reach the
+// clipboard, so Open shows the link selected in a read-only field, and Copy
+// falls back to that field when the clipboard API is refused.
+function checkinLink(url, state) {
+  const box = el("input", { type: "text", readOnly: true, value: url, className: "linkbox", hidden: true });
+  const hint = el("span", { className: "muted", hidden: true });
+  const reveal = (text) => {
+    box.hidden = false;
+    hint.hidden = !text;
+    hint.textContent = text || "";
+    box.focus();
+    box.select();
+  };
+  const copy = button(STRINGS.copyLink, async () => {
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error("no clipboard");
+      await navigator.clipboard.writeText(url);
+      say(STRINGS.linkCopied);
+      return;
+    } catch { /* sandboxed frame: fall back to the selected field */ }
+    reveal("");
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch { /* not allowed either */ }
+    if (ok) say(STRINGS.linkCopied); else reveal(STRINGS.copyByHand);
+  });
+  const open = button(STRINGS.openLink, () => reveal(STRINGS.openHint));
+  return el("div", { className: "checkin-link" },
+    el("span", { textContent: `${STRINGS.onlineCheckin}: ${state}` }), copy, open, box, hint);
+}
+
 function todayTable(rows, kind) {
   if (!rows || rows.length === 0) return p(STRINGS.nothing, "muted");
   const heads = kind === "stay" ? ["Guest", "Ref", "Room", "Until"]
@@ -303,7 +337,9 @@ function todayTable(rows, kind) {
       if (!ota && kind === "arrive" && r.status === "confirmed") actions.append(button(STRINGS.markArrived, () => markStay(r.id, "arrived")));
       if (!ota && kind === "leave" && r.status !== "departed") actions.append(button(STRINGS.markDeparted, () => markStay(r.id, "departed")));
       tr.append(cell(guest), cell(r.code), cell(r.room), cell(String(r.nights)), cell(r.arrival_time || "-"));
-      if (kind === "arrive") tr.append(cell(CHECKIN_STATES[r.checkin] || "-"));
+      if (kind === "arrive") {
+        tr.append(cell(r.checkin_url ? checkinLink(r.checkin_url, CHECKIN_STATES[r.checkin] || STRINGS.notStarted) : CHECKIN_STATES[r.checkin] || "-"));
+      }
       tr.append(el("td", { className: "num", textContent: ota ? STRINGS.atOta : money(r.balance_cents, r.currency) }), actions);
     }
     body.append(tr);
@@ -528,6 +564,7 @@ function renderDetail(b, canRefund) {
       if (ok) { say(STRINGS.refunded); openDetail(b.id); }
     }));
   }
+  if (b.checkin_url) actions.append(checkinLink(b.checkin_url, CHECKIN_STATES[b.checkin] || STRINGS.notStarted));
   actions.append(button(STRINGS.printCard, async () => {
     await showTab("checkin");
     CheckinTab.open(b.id);
