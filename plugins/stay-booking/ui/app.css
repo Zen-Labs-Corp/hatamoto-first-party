@@ -57,3 +57,6 @@ td.actions button { margin-right: 4px; }
 .edit input.money { width: 64px; }
 .edit select { max-width: 120px; }
 .edit td.actions { white-space: nowrap; }
+
+.linkbox { width: 100%; max-width: 32rem; font: inherit; }
+.checkin-link { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
