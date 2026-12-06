@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- When a room has only one rate on offer, the booking page selects it, so **Continue** works at once.
+- Pressing **Continue** without a usable rate shows "Choose a rate to continue." above the rates instead of reloading the page silently; the dates and the room are kept.
+
 ## 0.2.0
 
 - The confirmation and manage pages show the guest's online check-in link when a registration form is chosen. The desk's Today arrivals and booking details have **Copy check-in link** and **Open** (the admin page cannot open a new tab, so Open shows the link to paste into one).
