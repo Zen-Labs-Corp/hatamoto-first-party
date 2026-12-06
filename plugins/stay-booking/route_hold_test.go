@@ -405,7 +405,7 @@ func TestHoldKeylessRefusesCardPlan(t *testing.T) {
 	h := flowHost(t) // flex is a full plan
 	h.settings = keylessSettings
 	loc := location(t, mustServe(t, holdForm(t, nil)))
-	if loc.Get("_path") != "/book" || loc.Get("step") != "" || loc.Get("rate") != "" {
+	if loc.Get("_path") != "/book" || loc.Get("step") != stepNoRate || loc.Get("rate") != "" {
 		t.Errorf("location = %v", loc)
 	}
 	if n := len(h.statements("INSERT INTO stay_bookings")) + len(h.statements("WITH w AS (SELECT $1::text AS rt")); n != 0 {
