@@ -52,6 +52,9 @@ func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext 
 	if len(offered) == 0 {
 		return noticeBack(p, s, "no_rooms", back)
 	}
+	if len(offered) == 1 {
+		offered[0]["checked"] = true // the only rate: Continue works at once
+	}
 	c := map[string]any{
 		"back_href": back, "room_name": room.Name, "plans": offered, "extras": extraCards(extras, s.Base.Currency),
 		"checkin": st.Q.CheckIn, "checkout": st.Q.CheckOut, "adults": strconv.Itoa(st.Q.Adults),
@@ -63,6 +66,8 @@ func pageRates(p sdk.PageContext, s flowSettings, st stepState) sdk.PageContext 
 	switch st.Step {
 	case stepTaken:
 		c["problem"] = "Someone just booked the last one. Please choose another rate, another room or other dates."
+	case stepNoRate:
+		c["problem"] = "Choose a rate to continue."
 	case stepExtraFull:
 		c["problem"] = "That extra just sold out. Please choose again."
 	}

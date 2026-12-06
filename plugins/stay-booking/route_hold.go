@@ -24,7 +24,12 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if status != 0 {
 		return formError(status)
 	}
-	st, problem := stateFromForm(v, hotelToday(s.Loc))
+	today := hotelToday(s.Loc)
+	st, problem := stateFromForm(v, today)
+	if problem == "rate" { // a malformed rate code: keep the search and the room, ask for a rate
+		v.Del(fRate)
+		st, problem = stateFromForm(v, today)
+	}
 	if problem != "" || st.Q.CheckIn == "" || st.Room == "" {
 		return see303(pathBook, nil)
 	}
@@ -57,13 +62,9 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return formError(http.StatusServiceUnavailable)
 	}
 	plan, ok := planByCode(plans, st.Rate)
-	if !ok {
+	if !ok || !s.planSellable(plan.PayMode) {
 		st.Rate = ""
-		return ratesStep("")
-	}
-	if !s.planSellable(plan.PayMode) {
-		st.Rate = ""
-		return ratesStep("")
+		return ratesStep(stepNoRate) // no usable rate: say so, keep dates and room
 	}
 	quote, err := quoteStay(st.Q, st.Room, plan.ID)
 	if err != nil {

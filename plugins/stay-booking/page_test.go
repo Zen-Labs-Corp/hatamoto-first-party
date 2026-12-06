@@ -188,3 +188,18 @@ func TestPageFilterRegistered(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// An owner who leaves the contact settings empty gets no contact lines, not placeholders.
+func TestNoticeWithoutContact(t *testing.T) {
+	for _, s := range []flowSettings{{}, {Phone: "n/a"}} {
+		c := notice(sdk.PageContext{}, s, "no_rooms").Blocks[0].Content
+		for _, k := range []string{"mailto", "tel", "phone"} {
+			if _, ok := c[k]; ok {
+				t.Errorf("%+v: %s = %v", s, k, c[k])
+			}
+		}
+		if h := renderSection(t, "stay_notice", c); strings.Contains(h, "mailto:") || strings.Contains(h, "tel:") {
+			t.Errorf("html = %s", h)
+		}
+	}
+}

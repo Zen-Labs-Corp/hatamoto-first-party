@@ -2,9 +2,9 @@
 <p><a href="{{$c.back_href}}">Back to rooms</a></p>
 <h2>{{$c.room_name}}</h2>
 {{with $c.offer}}<p class="sb-offer">Offer: {{.}}</p>{{end}}
-{{with $c.problem}}<p class="sb-problem" role="alert">{{.}}</p>{{end}}
+{{with $c.problem}}<p class="sb-problem" id="sb-rates-problem" role="alert">{{.}}</p>{{end}}
 <form method="post" action="/p/stay-booking/book/hold">
-<fieldset>
+{{if $c.problem}}<fieldset aria-describedby="sb-rates-problem">{{else}}<fieldset>{{end}}
 <legend>Choose your rate</legend>
 {{range $c.plans}}<label class="sb-plan">{{if .checked}}<input type="radio" name="rate" value="{{.key}}" required checked>{{else}}<input type="radio" name="rate" value="{{.key}}" required>{{end}} <strong>{{.name}}</strong> {{.price}}<br><span>{{.policy}}</span> <span>{{.pay_text}}</span></label>
 {{end}}</fieldset>

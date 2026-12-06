@@ -271,7 +271,8 @@ func TestHoldBadStateAndPlan(t *testing.T) {
 		t.Errorf("bad dates: %v", loc)
 	}
 	res, _ = serve(holdForm(t, url.Values{"rate": {"nope"}}))
-	if loc := location(t, res); loc.Get("_path") != "/book" || loc.Get("rate") != "" || loc.Get("room") != "r1" {
+	if loc := location(t, res); loc.Get("_path") != "/book" || loc.Get("rate") != "" || loc.Get("room") != "r1" ||
+		loc.Get("step") != stepNoRate || loc.Get("checkin") != "2027-06-19" || loc.Get("checkout") != "2027-06-22" {
 		t.Errorf("unknown plan: %v", loc)
 	}
 	res, _ = serve(holdForm(t, url.Values{"room": {""}}))
@@ -280,6 +281,29 @@ func TestHoldBadStateAndPlan(t *testing.T) {
 	}
 	if n := len(h.statements("INSERT INTO stay_nights")); n != 0 {
 		t.Errorf("%d holds", n)
+	}
+}
+
+func TestHoldNoRateComesBack(t *testing.T) {
+	for _, rate := range []string{"", "nope", "BAD!"} {
+		h := flowHost(t)
+		res, _ := serve(holdForm(t, url.Values{"rate": {rate}}))
+		loc := location(t, res)
+		if loc.Get("_path") != "/book" || loc.Get("step") != stepNoRate || loc.Get("room") != "r1" ||
+			loc.Get("checkin") != "2027-06-19" || loc.Get("checkout") != "2027-06-22" || loc.Get("rate") != "" {
+			t.Errorf("rate %q: %v", rate, loc)
+		}
+		if n := len(h.statements("INSERT INTO stay_nights")) + len(h.statements("INSERT INTO stay_bookings")); n != 0 {
+			t.Errorf("rate %q: %d hold writes", rate, n)
+		}
+	}
+}
+
+func TestHoldBotWithoutRateStaysSilent(t *testing.T) {
+	flowHost(t)
+	res, _ := serve(holdForm(t, url.Values{"website": {"http://spam.example"}, "rate": {""}}))
+	if loc := location(t, res); loc.Get("step") != "" {
+		t.Errorf("honeypot location = %v", loc)
 	}
 }
 
@@ -381,7 +405,7 @@ func TestHoldKeylessRefusesCardPlan(t *testing.T) {
 	h := flowHost(t) // flex is a full plan
 	h.settings = keylessSettings
 	loc := location(t, mustServe(t, holdForm(t, nil)))
-	if loc.Get("_path") != "/book" || loc.Get("step") != "" || loc.Get("rate") != "" {
+	if loc.Get("_path") != "/book" || loc.Get("step") != stepNoRate || loc.Get("rate") != "" {
 		t.Errorf("location = %v", loc)
 	}
 	if n := len(h.statements("INSERT INTO stay_bookings")) + len(h.statements("WITH w AS (SELECT $1::text AS rt")); n != 0 {
