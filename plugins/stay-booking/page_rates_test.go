@@ -186,3 +186,34 @@ func TestRatesWithKeysShowsCardPlans(t *testing.T) {
 		t.Errorf("plans = %+v", plans)
 	}
 }
+
+func TestRatesSingleRatePreselected(t *testing.T) {
+	h := flowHost(t)
+	h.plans = `[{"id":1,"code":"flex","name":"Flex","payment_mode":"full","deposit_percent":0,"cancel_days_before":14}]`
+	c := ratesPage(t, h, nil).Blocks[0].Content
+	plans, _ := c["plans"].([]map[string]any)
+	if len(plans) != 1 || plans[0]["checked"] != true {
+		t.Fatalf("plans = %v", c["plans"])
+	}
+	if html := renderSection(t, "stay_rates", c); !strings.Contains(html, `value="flex" required checked`) {
+		t.Errorf("html = %s", html)
+	}
+}
+
+func TestRatesNoRateNotice(t *testing.T) {
+	h := flowHost(t)
+	c := ratesPage(t, h, map[string]string{"step": stepNoRate}).Blocks[0].Content
+	if p, _ := c["problem"].(string); p != "Choose a rate to continue." {
+		t.Errorf("problem = %v", c["problem"])
+	}
+	html := renderSection(t, "stay_rates", c)
+	for _, want := range []string{`role="alert"`, `id="sb-rates-problem"`, `aria-describedby="sb-rates-problem"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %s: %s", want, html)
+		}
+	}
+	html = renderSection(t, "stay_rates", ratesPage(t, h, nil).Blocks[0].Content)
+	if strings.Contains(html, "aria-describedby") {
+		t.Errorf("no problem, but html = %s", html)
+	}
+}
