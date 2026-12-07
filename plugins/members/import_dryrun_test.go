@@ -686,3 +686,42 @@ func TestDryRunExistingPaid(t *testing.T) {
 		t.Errorf("reason %q", row.Reason)
 	}
 }
+
+// A default tier that is not a tier is never written: the paid row whose price is not
+// mapped goes to paid_missing with a check line. An archived tier is a tier (D21).
+func TestDryRunDefaultTierMustExist(t *testing.T) {
+	for _, c := range []struct {
+		name, tier, outcome, reason string
+		archive                     bool
+	}{
+		{"unknown", "ledger-pro", "paid_missing", "price not mapped, and the default tier does not exist", false},
+		{"known", "press", "paid_found", "price not mapped: default tier", false},
+		{"archived", "press", "paid_found", "price not mapped: default tier", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newDryRig(t, `{"stripe_secret_key":"`+testStripeKey+`","import_default_tier":"`+c.tier+`"}`)
+			r.m.tiers.rows[1].Archived = c.archive
+			r.stripeAccount("cus_Old1")
+			r.st.answer = func(f fetched) ([2]string, bool) { // a price no tier has
+				u, _ := url.Parse(f.url)
+				if u.Path == "/v1/subscriptions" {
+					return [2]string{"200", `{"data":[` + sub("sub_old", "active", "price_old", "month", 1) + `]}`}, true
+				}
+				return [2]string{"200", `{"id":"cus_Old1"}`}, true
+			}
+			body := chunkBody{Run: testRun, Chunk: 0, Chunks: 1, File: "l.csv", Preset: presetGeneric, Mapping: mapping{"email": "e", "stripe_customer_id": "c"},
+				Header: []string{"e", "c"}, Rows: [][]string{{"one@example.com", "cus_Old1"}}, FirstLine: 2}
+			if code, out := send(t, body); code != 200 {
+				t.Fatalf("%d %v", code, out)
+			}
+			r.runToDone(t)
+			row := r.m.findLine(2)
+			if row.Outcome != c.outcome || row.Reason != c.reason {
+				t.Fatalf("%s %q, want %s %q", row.Outcome, row.Reason, c.outcome, c.reason)
+			}
+			if c.outcome == "paid_missing" && row.TierSlug != "" {
+				t.Errorf("tier %q written", row.TierSlug)
+			}
+		})
+	}
+}

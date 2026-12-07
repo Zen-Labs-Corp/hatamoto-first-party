@@ -189,6 +189,10 @@ func reconcilePaid(s settings, run string, dl deadline) *sdk.HTTPResponse {
 		return fail("tiers", err)
 	}
 	prices, defTier := priceTiers(tiers), s.defaultTier()
+	badDefault := defTier != "" && !hasTier(tiers, defTier) // never write a tier that does not exist
+	if badDefault {
+		defTier = ""
+	}
 	for dl.left() > 2*minCallLeftMS {
 		var rows []stagedRow
 		if err := dbJSON(sqlNextPaid, &rows, run, reconcileBatch); err != nil {
@@ -199,6 +203,9 @@ func reconcilePaid(s settings, run string, dl deadline) *sdk.HTTPResponse {
 		}
 		for _, row := range rows {
 			res, err := reconcileRow(s, row, prices, defTier, dl)
+			if badDefault && res.Reason == "price not mapped" {
+				res.Reason = "price not mapped, and the default tier does not exist"
+			}
 			switch err {
 			case nil:
 			case errProviderRefused:

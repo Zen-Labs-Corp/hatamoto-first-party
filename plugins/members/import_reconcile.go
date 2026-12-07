@@ -38,6 +38,16 @@ func priceTiers(tiers []tier) []priceTier {
 	return out
 }
 
+// hasTier reports whether a tier has the slug; an archived one counts (D21).
+func hasTier(tiers []tier, slug string) bool {
+	for _, t := range tiers {
+		if t.Slug == slug {
+			return true
+		}
+	}
+	return false
+}
+
 // listedSub is a subscription of the list answer.
 type listedSub struct {
 	subscriptionObject
