@@ -75,7 +75,7 @@ It is deliberately not under `schemas/`: core installs every packaged `schemas/<
 <figure class="hm-code"><figcaption class="hm-code__title">install.sh</figcaption><pre><code class="language-bash">curl -fsSL https://example.org/install | sh</code></pre></figure>
 ```
 
-Syntax tokens: `span.hm-tok.hm-tok--k` (keyword), `--s` (string), `--c` (comment), `--n` (number), `--f` (function). Themes style all five and leave any other unstyled.
+Syntax tokens: `span.hm-tok.hm-tok--k` (keyword), `hm-tok--s` (string), `hm-tok--c` (comment), `hm-tok--n` (number), `hm-tok--f` (function). Themes style all five and leave any other unstyled.
 
 | GitHub alert | Class |
 |---|---|
