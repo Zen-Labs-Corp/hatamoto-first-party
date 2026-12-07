@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -191,10 +192,10 @@ func assertNoSecrets(t *testing.T, logs []string, secrets ...string) {
 // handlers only apply the arguments), so tests drive them with useClock.
 
 type memberRow struct {
-	ID                                   int64
-	Email, Name, Status, Source, AddedBy string
-	Created, LastActive                  time.Time
-	Confirmed                            *time.Time
+	ID                                         int64
+	Email, Name, Note, Status, Source, AddedBy string
+	Created, LastActive                        time.Time
+	Confirmed, CompUntil                       *time.Time
 }
 
 type consentRow struct {
@@ -289,6 +290,7 @@ func memberCell(rows ...*memberRow) string {
 func (h *fakeHost) useModel() *model {
 	m := &model{memberSegs: map[[2]int64]bool{}}
 	h.useSavedModel(m)
+	h.useAdminModel(m)
 	h.db[sqlMemberByEmail] = func(a []any) (string, int64, error) {
 		if r := m.byEmail(argStr(a, 0)); r != nil {
 			return memberCell(r), 0, nil
@@ -530,4 +532,117 @@ func (h *fakeHost) useSavedModel(m *model) {
 
 func sdkGet(pattern string, cookies map[string]string) sdk.HTTPRequest {
 	return sdk.HTTPRequest{Method: "GET", Path: pattern, Pattern: pattern, Cookies: cookies}
+}
+
+// useAdminModel installs the handlers of the admin statements.
+func (h *fakeHost) useAdminModel(m *model) {
+	labelNames := func(id int64) []string {
+		names := []string{}
+		for _, g := range m.segmentsOf(id, "label") {
+			names = append(names, g.Name)
+		}
+		sort.Strings(names)
+		return names
+	}
+	h.db[sqlAdminMembers] = func(a []any) (string, int64, error) {
+		needle := strings.ToLower(strings.NewReplacer(`\%`, "%", `\_`, "_", `\\`, `\`).Replace(strings.Trim(argStr(a, 0), "%")))
+		label, after := argStr(a, 1), argInt(a, 2)
+		var rows []*memberRow
+		for _, r := range m.members {
+			if (after == 0 || r.ID < after) &&
+				(needle == "" || strings.Contains(strings.ToLower(r.Email), needle) || strings.Contains(strings.ToLower(r.Name), needle)) &&
+				(label == "" || slices.Contains(labelNames(r.ID), label)) {
+				rows = append(rows, r)
+			}
+		}
+		sort.Slice(rows, func(i, j int) bool { return rows[i].ID > rows[j].ID })
+		if len(rows) > 51 {
+			rows = rows[:51]
+		}
+		listsTotal := 0
+		for _, g := range m.segments {
+			if g.Kind == "list" {
+				listsTotal++
+			}
+		}
+		out := []map[string]any{}
+		for _, r := range rows {
+			var comp any
+			if r.CompUntil != nil {
+				comp = rfc(*r.CompUntil)
+			}
+			out = append(out, map[string]any{"id": r.ID, "email": r.Email, "name": r.Name, "status": r.Status, "source": r.Source,
+				"since": rfc(r.Created), "labels": labelNames(r.ID), "lists_on": len(m.segmentsOf(r.ID, "list")), "lists_total": listsTotal, "comp_until": comp})
+		}
+		return mustJSON(out), 0, nil
+	}
+	h.db[sqlMemberByID] = func(a []any) (string, int64, error) {
+		if r := m.member(argInt(a, 0)); r != nil {
+			return memberCell(r), 0, nil
+		}
+		return "[]", 0, nil
+	}
+	h.db[sqlInsertAdminMember] = func(a []any) (string, int64, error) {
+		if m.byEmail(argStr(a, 0)) != nil {
+			return "[]", 0, nil
+		}
+		m.nextID++
+		t := argTime(a, 3)
+		r := &memberRow{ID: m.nextID, Email: argStr(a, 0), Name: argStr(a, 1), Note: argStr(a, 2), Status: "active", AddedBy: "admin", Created: t, LastActive: t, Confirmed: &t}
+		m.members = append(m.members, r)
+		return memberCell(r), 1, nil
+	}
+	h.db[sqlUpsertLabels] = func(a []any) (string, int64, error) {
+		var labels []labelEntry
+		_ = json.Unmarshal([]byte(argStr(a, 0)), &labels)
+		for _, l := range labels {
+			exists := false
+			for _, g := range m.segments {
+				exists = exists || (g.Kind == "label" && g.Slug == l.Slug)
+			}
+			if !exists {
+				m.segments = append(m.segments, &segmentRow{ID: int64(len(m.segments) + 1), Kind: "label", Slug: l.Slug, Name: l.Name})
+			}
+		}
+		return "null", 0, nil
+	}
+	labelSet := func(a []any) map[string]bool {
+		var labels []labelEntry
+		_ = json.Unmarshal([]byte(argStr(a, 1)), &labels)
+		set := map[string]bool{}
+		for _, l := range labels {
+			set[l.Slug] = true
+		}
+		return set
+	}
+	h.db[sqlLabelsRemove] = func(a []any) (string, int64, error) {
+		set := labelSet(a)
+		for _, g := range m.segments {
+			if g.Kind == "label" && !set[g.Slug] {
+				delete(m.memberSegs, [2]int64{argInt(a, 0), g.ID})
+			}
+		}
+		return "null", 0, nil
+	}
+	h.db[sqlLabelsAdd] = func(a []any) (string, int64, error) {
+		set := labelSet(a)
+		for _, g := range m.segments {
+			if g.Kind == "label" && set[g.Slug] {
+				m.memberSegs[[2]int64{argInt(a, 0), g.ID}] = true
+			}
+		}
+		return "null", 0, nil
+	}
+	h.db[sqlSetComp] = func(a []any) (string, int64, error) {
+		r := m.member(argInt(a, 0))
+		if r == nil {
+			return "null", 0, nil
+		}
+		r.CompUntil = nil
+		if a[1] != nil {
+			t := argTime(a, 1)
+			r.CompUntil = &t
+		}
+		return "null", 1, nil
+	}
 }

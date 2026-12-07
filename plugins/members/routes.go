@@ -36,10 +36,15 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	case "GET /export/me", "HEAD /export/me":
 		return serveExportMe(r), nil
 	case "GET /admin/me":
+		return serveAdminMe(r), nil
 	case "GET /admin/members":
+		return serveAdminMembers(r), nil
 	case "POST /admin/members":
+		return serveAdminAddMember(r), nil
 	case "POST /admin/members/{id}/labels":
+		return serveAdminLabels(r), nil
 	case "POST /admin/members/{id}/comp":
+		return serveAdminComp(r), nil
 	case "GET /admin/members.csv":
 	}
 	return plain(http.StatusNotFound, "not found"), nil
