@@ -292,9 +292,6 @@ func mailgunHookCases() []hookCase {
 	}
 }
 
-// sesHookCases holds the SES rows of the table.
-func sesHookCases() []hookCase { return nil }
-
 // TestWebhookEffectsPG runs the effects on real SQL: bounce and complaint
 // suppress by keyed hash and stop queued mail; opens and clicks count once.
 func TestWebhookEffectsPG(t *testing.T) {
