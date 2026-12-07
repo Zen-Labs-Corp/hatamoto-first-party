@@ -87,6 +87,12 @@ A text cell that starts with `=`, `+`, `-` or `@` gets a leading quote so a spre
 - The Members CSV holds up to about 900 KiB.
 - The admin list shows 50 members per page.
 
+## Security notes
+
+- **The sign-in link on the page.** Opening the emailed link moves the token to `/signin?t=...`, where a Continue button uses it. The link is not used up until Continue is pressed (so mail scanners cannot burn it), and it works for 15 minutes. While the page is open, the address with the token is visible to scripts on that page and to the browser history. A plugin cannot set response headers on a page, so this version cannot send a no-referrer policy for it. If the site runs analytics or tag-manager scripts, leave the query string of `/signin` out of what they collect.
+- **Equal answer, not equal timing.** Sign-in and signup give the same answer for every address, but a known address takes longer (it stores a token and sends a mail). Someone who measures response times can tell a member from a stranger. This version does not hide that.
+- **Per-address limit.** The limit of 5 requests per address and hour is counted for anyone who asks, so a third party can use up an address's requests for the hour and the owner of that address then gets no link until the next hour. The page still shows the same notice. The limit also bounds how many mails one address can be sent per hour.
+
 ## Build
 
 From the repository root: `scripts/build-plugin.sh plugins/members`.
