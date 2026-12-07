@@ -114,6 +114,9 @@ func TestManifestPermissions(t *testing.T) {
 var ownerOnlyRoutes = map[string]bool{
 	"GET /admin/tiers": true, "POST /admin/tiers": true, "POST /admin/tiers/{id}/sync": true,
 	"POST /admin/tiers/{id}/archive": true, "POST /admin/stripe/test": true,
+	"POST /admin/import/chunk": true, "POST /admin/import/dry-run": true, "GET /admin/import/dry-run.csv": true,
+	"POST /admin/import/commit": true, "GET /admin/import/runs": true,
+	"GET /admin/insights": true, "GET /admin/insights/posts": true, "GET /admin/insights/sources": true,
 }
 
 func TestManifestRoles(t *testing.T) {
@@ -155,7 +158,8 @@ func TestManifestPagePaths(t *testing.T) {
 	if !slices.Equal(m.PageQuery, []string{"from", "sent", "e", "t", "session_id", "claim"}) {
 		t.Fatalf("page_query %v", m.PageQuery)
 	}
-	if len(m.Cron) != 2 || m.Cron[0].Name != "prune" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "send" || m.Cron[1].Every != "1m" {
+	if len(m.Cron) != 3 || m.Cron[0].Name != "prune" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "send" || m.Cron[1].Every != "1m" ||
+		m.Cron[2].Name != "snapshot" || m.Cron[2].Every != "1h" {
 		t.Fatalf("cron %+v", m.Cron)
 	}
 	if got := m.Limits.HookTimeoutsMS["access.check"]; got != 1000 {
@@ -209,6 +213,10 @@ var contractRoutes = []string{
 	"POST /checkout", "GET /portal", "POST /hooks/stripe",
 	"GET /admin/tiers", "POST /admin/tiers", "POST /admin/tiers/{id}/sync",
 	"POST /admin/tiers/{id}/archive", "POST /admin/stripe/test",
+	// import and insights
+	"POST /admin/import/chunk", "POST /admin/import/dry-run", "GET /admin/import/dry-run.csv",
+	"POST /admin/import/commit", "GET /admin/import/runs",
+	"GET /admin/insights", "GET /admin/insights/posts", "GET /admin/insights/sources",
 }
 
 func TestManifestRoutesInContract(t *testing.T) {
@@ -233,11 +241,11 @@ func TestManifestWasmExports(t *testing.T) {
 		got = append(got, match[1])
 	}
 	want := []string{"http_handle", "filter_render_page", "filter_access_check", "filter_builder_data", "on_cron_prune",
-		"on_entity_published", "on_entity_updated", "on_entity_deleted", "on_cron_send"}
+		"on_entity_published", "on_entity_updated", "on_entity_deleted", "on_cron_send", "on_cron_snapshot"}
 	if !slices.Equal(sortedCopy(got), sortedCopy(want)) {
 		t.Fatalf("exports %v, want %v", got, want)
 	}
-	if len(m.Routes) == 0 || !m.AccessProvider || len(m.Cron) != 2 {
+	if len(m.Routes) == 0 || !m.AccessProvider || len(m.Cron) != 3 {
 		t.Fatalf("manifest no longer matches the exports: routes %d, access %v, cron %v", len(m.Routes), m.AccessProvider, m.Cron)
 	}
 }
@@ -261,7 +269,7 @@ func TestManifestNewsletterSettings(t *testing.T) {
 	if _, ok := schema.Properties["site_url"]; ok {
 		t.Error("site_url must not be a setting")
 	}
-	for hook, want := range map[string]uint64{"entity.published": 10000, "entity.updated": 5000, "entity.deleted": 5000, "on_cron_send": 10000} {
+	for hook, want := range map[string]uint64{"entity.published": 10000, "entity.updated": 5000, "entity.deleted": 5000, "on_cron_send": 10000, "on_cron_snapshot": 10000} {
 		if got := m.Limits.HookTimeoutsMS[hook]; got != want {
 			t.Errorf("%s timeout %d, want %d", hook, got, want)
 		}

@@ -25,7 +25,8 @@
       "entity.published": 10000,
       "entity.updated": 5000,
       "entity.deleted": 5000,
-      "on_cron_send": 10000
+      "on_cron_send": 10000,
+      "on_cron_snapshot": 10000
     }
   },
   "settings_schema": {
@@ -211,6 +212,23 @@
         "default": 7,
         "minimum": 0,
         "maximum": 30
+      },
+      "import_default_tier": {
+        "type": "string",
+        "maxLength": 40,
+        "pattern": "^$|^[a-z]([a-z0-9]|-[a-z0-9]){0,39}$",
+        "title": "Tier for imported paid members whose Stripe price is not mapped",
+        "description": "Optional. Leave empty to import such members as free and list them to check."
+      },
+      "reconcile_mode": {
+        "type": "string",
+        "enum": [
+          "dry",
+          "off"
+        ],
+        "default": "dry",
+        "title": "Match paid members in Stripe during the dry run",
+        "description": "Read only: the import never changes anything in Stripe."
       }
     }
   },
@@ -483,6 +501,38 @@
     {
       "method": "POST",
       "path": "/admin/stripe/test"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/import/chunk"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/import/dry-run"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/import/dry-run.csv"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/import/commit"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/import/runs"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/insights"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/insights/posts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/insights/sources"
     }
   ],
   "cron": [
@@ -493,6 +543,10 @@
     {
       "name": "send",
       "every": "1m"
+    },
+    {
+      "name": "snapshot",
+      "every": "1h"
     }
   ]
 }
