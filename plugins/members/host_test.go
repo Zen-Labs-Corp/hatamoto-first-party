@@ -36,6 +36,7 @@ type fakeHost struct {
 	mails    []map[string]any
 	logs     []string
 	entities []map[string]any
+	quota    int              // mail recipients per hour the permissions call reports; 0 = none
 	hostErr  map[string]error // fails every call of that function
 }
 
@@ -70,6 +71,11 @@ func (h *fakeHost) handle(fn string, args, out any) error {
 	case sdk.FnMailSend:
 		h.mails = append(h.mails, a)
 		return nil
+	case "permissions":
+		if h.quota == 0 {
+			return jsonInto(`{"granted":[],"requested":[]}`, out)
+		}
+		return jsonInto(fmt.Sprintf(`{"granted":["mail.send"],"requested":["mail.send"],"mail":{"recipients_per_hour":%d}}`, h.quota), out)
 	case sdk.FnEntitiesGet:
 		for _, e := range h.entities {
 			if p, ok := a["path"].(string); ok && e["path"] == p {

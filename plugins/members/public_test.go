@@ -378,7 +378,7 @@ func TestSignupBudgetSpent(t *testing.T) {
 		&memberRow{ID: 1, Email: "known@example.com", Status: "active"},
 		&memberRow{ID: 2, Email: "waiting@example.com", Status: "pending"})
 	m.nextID = 2
-	m.counters[[2]string{"new", timeArg(t0.Truncate(time.Hour))}] = newMailsPerHour
+	m.counters[[2]string{"new", timeArg(t0.Truncate(time.Hour))}] = defaultNewMailsPerHour
 	want := post("/signup", url.Values{"email": {"known@example.com"}}, nil)
 	h.mails, h.logs = nil, nil
 	m.tokens = nil
@@ -410,11 +410,11 @@ func TestSignupBudgetSpent(t *testing.T) {
 
 func TestSignupBudgetCountsStrangers(t *testing.T) {
 	h, m := site(t)
-	for i := 0; i < newMailsPerHour+10; i++ {
+	for i := 0; i < defaultNewMailsPerHour+10; i++ {
 		post("/signup", url.Values{"email": {fmt.Sprintf("u%d@example.com", i)}}, nil)
 	}
-	if len(m.members) != newMailsPerHour || len(h.mails) != newMailsPerHour {
-		t.Fatalf("members %d mails %d, want %d", len(m.members), len(h.mails), newMailsPerHour)
+	if len(m.members) != defaultNewMailsPerHour || len(h.mails) != defaultNewMailsPerHour {
+		t.Fatalf("members %d mails %d, want %d", len(m.members), len(h.mails), defaultNewMailsPerHour)
 	}
 }
 
@@ -452,5 +452,32 @@ func TestSigninLimitHoldsAfterManyAddresses(t *testing.T) {
 	}
 	if len(h.mails) != signInsPerHour || len(m.tokens) != signInsPerHour {
 		t.Fatalf("mails %d tokens %d, want %d", len(h.mails), len(m.tokens), signInsPerHour)
+	}
+}
+
+// The stranger budget is a third of the plugin's mail quota, at least 1.
+func TestSignupBudgetFollowsMailQuota(t *testing.T) {
+	for _, c := range []struct{ quota, want int }{{90, 30}, {3600, 1200}, {2, 1}, {1, 1}} {
+		h, m := site(t)
+		h.quota = c.quota
+		for i := 0; i < c.want+10; i++ {
+			post("/signup", url.Values{"email": {fmt.Sprintf("u%d@example.com", i)}}, nil)
+		}
+		if len(m.members) != c.want || len(h.mails) != c.want {
+			t.Errorf("quota %d: members %d mails %d, want %d", c.quota, len(m.members), len(h.mails), c.want)
+		}
+	}
+}
+
+// Without a quota in the answer, or when the call fails, the budget is 120.
+func TestSignupBudgetFallsBackWithoutQuota(t *testing.T) {
+	h, _ := site(t)
+	if got := newMailBudget(); got != 120 {
+		t.Fatalf("no quota: %d", got)
+	}
+	h.quota = 600
+	h.hostErr["permissions"] = &sdk.HostError{Code: sdk.ErrUnavailable}
+	if got := newMailBudget(); got != 120 {
+		t.Fatalf("call failed: %d", got)
 	}
 }

@@ -83,7 +83,7 @@ A text cell that starts with `=`, `+`, `-` or `@` gets a leading quote so a spre
 ## Limits
 
 - Sign-in and signup mails: 5 requests per address per hour. The page answers the same way whether or not the address is a member. The counters are database rows updated in one step per request, so concurrent requests are all counted. When a counter cannot be updated, the request is refused with the same answer: nothing is sent or stored.
-- Mail to addresses that are not active members yet (new signups and pending confirmations): 120 per hour for the whole site, a third of the host's default of 360 mail recipients per hour for a plugin. Over that, the page answers the same, nothing is stored and no mail is sent, so the rest of the quota stays for the sign-in links of members.
+- Mail to addresses that are not active members yet (new signups and pending confirmations): a third of the plugin's mail quota per hour for the whole site, at least 1 (120 when the host does not report the quota; the default quota is 360). Over that, the page answers the same, nothing is stored and no mail is sent, so the rest of the quota stays for the sign-in links of members.
 - The hourly clean-up deletes expired rows in batches of 1000 for up to 1.5 seconds per kind of row and continues the next hour.
 - The Members CSV holds up to about 900 KiB.
 - The admin list shows 50 members per page.

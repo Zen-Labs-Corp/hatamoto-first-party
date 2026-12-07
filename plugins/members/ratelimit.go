@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 // signInsPerHour is how many sign-in or signup mails one address may ask for
@@ -55,11 +57,21 @@ func rateAllow(email string) bool {
 	return n <= signInsPerHour
 }
 
-// newMailsPerHour is the site-wide budget of mails per UTC hour to addresses
-// that are not active members yet (new signups and pending resends). It is a
-// third of the host's default of 360 mail recipients per hour for a plugin, so
-// anonymous signups cannot use up the quota the sign-in links of members need.
-const newMailsPerHour = 120
+// defaultNewMailsPerHour is the budget when the host does not tell the mail
+// quota: a third of the default of 360 mail recipients per hour.
+const defaultNewMailsPerHour = 120
+
+// newMailBudget is the site-wide budget of mails per UTC hour to addresses that
+// are not active members yet (new signups and pending resends): a third of the
+// plugin's mail quota, at least 1, so anonymous signups cannot use up the quota
+// the sign-in links of members need.
+func newMailBudget() int {
+	var res sdk.PermissionsResult
+	if err := callHost("permissions", map[string]any{}, &res); err != nil || res.Mail == nil || res.Mail.RecipientsPerHour < 1 {
+		return defaultNewMailsPerHour
+	}
+	return max(1, res.Mail.RecipientsPerHour/3)
+}
 
 // newMailAllow counts one mail to a not-yet-active address in the current UTC
 // hour and reports whether the site-wide budget still has room. It fails
@@ -70,7 +82,7 @@ func newMailAllow() bool {
 		logWarn("signup: budget " + hostCode(err))
 		return false
 	}
-	if n > newMailsPerHour {
+	if n > newMailBudget() {
 		logWarn("signup: new-address mail budget spent")
 		return false
 	}
