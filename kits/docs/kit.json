@@ -81,31 +81,13 @@
     {
       "slug": "getting-started",
       "name": "Getting started",
-      "schema": "doc",
-      "blocks": [
-        {
-          "type": "content",
-          "props": {
-            "headline": "Getting started",
-            "body": "<p>This is starter text. Replace it with the first things a new reader needs to know about your product.</p><h2>What you need</h2><ul><li>An account</li><li>About five minutes</li></ul><p>Next, follow the Quickstart below this page.</p>"
-          }
-        }
-      ]
+      "schema": "doc"
     },
     {
       "slug": "quickstart",
       "name": "Quickstart",
       "schema": "doc",
-      "parent": "getting-started",
-      "blocks": [
-        {
-          "type": "content",
-          "props": {
-            "headline": "Quickstart",
-            "body": "<p>This is starter text under Getting started. Replace it with a short walk through your product, from install to a first result.</p><h2>Install</h2><p>Run <code>your-tool init</code> and follow the prompts.</p>"
-          }
-        }
-      ]
+      "parent": "getting-started"
     },
     {
       "slug": "changelog",

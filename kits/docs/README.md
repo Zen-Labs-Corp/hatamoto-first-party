@@ -9,9 +9,13 @@ Plugin details: [doc-tools](../../plugins/doc-tools/README.md).
 
 - Content type **Doc** (`doc`) at `/docs/<path>`, archive `/docs`, section pages on. If the site
   already has a `doc` type, an existing `doc` type is kept as it is: the kit does not overwrite it.
+  A kept `doc` type whose address pattern has no `{path}` or `{parent}` (for example `/docs/{slug}`)
+  cannot apply the kit, because core refuses the child page there: change the pattern first.
 - 5 pages: Docs home (`/docs`, also the homepage when you tick it), Getting started
   (`/docs/getting-started`), Quickstart (`/docs/getting-started/quickstart`), Changelog
-  (`/changelog`) and Support (`/support`). All are starter text you replace.
+  (`/changelog`) and Support (`/support`). Docs home, Changelog and Support carry starter text you
+  replace. Getting started and Quickstart are empty doc entries: you fill them in the editor, or
+  your docs tool fills them when it publishes.
 - Docs home is a new page `docs`. It does not replace a first-start `home` page: that page stays,
   unpublish or delete it yourself.
 - Menus: Header with Docs, Getting started, Changelog and Support. Sidebar with Getting started and
@@ -36,7 +40,8 @@ no Handle with care permission in the kit, so there is nothing extra to tick.
    (`edit_base_url`) and the version label (`version_label`), and add your logo.
 2. In the doc-tools settings, choose how long feedback is kept (180 days by default) and whether a
    No vote may add a comment.
-3. Replace the starter pages with your own docs, or publish them with your docs tool.
+3. Replace the starter text on Docs home, Changelog and Support, and fill Getting started and
+   Quickstart in the editor or publish them with your docs tool.
 4. Add Guides, Reference and the repository link to the header, and a Privacy page and footer item
    if you need one.
 5. Read the **Feedback** admin page of doc-tools now and then.

@@ -7,7 +7,8 @@
 #
 # A kit page's full path follows its kit content type's url_pattern ({slug},
 # {path}, {parent}, as core renders it); a `page` page or a type without
-# url_pattern is /<slug>, a child /<parent>/<slug> (core's nested pages). A block counts as plugin <p>'s when its type is a <p> section or its
+# url_pattern is /<slug>, a child /<parent>/<slug> (core's nested pages).
+# A block counts as plugin <p>'s when its type is a <p> section or its
 # props.anchor is <p> (the plugin's placeholder block). The homepage page
 # renders at "/", so it is never a stray plugin page. A plugin that declares no
 # page_paths owns no page, so its sections may sit on any page.
