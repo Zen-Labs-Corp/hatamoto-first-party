@@ -11,3 +11,6 @@ func main() {}
 
 //go:wasmexport http_handle
 func httpHandle() int32 { return guest.Run(guest.HTTPExport) }
+
+//go:wasmexport on_cron_gc
+func onCronGC() int32 { return guest.Run(guest.CronExport("gc")) }

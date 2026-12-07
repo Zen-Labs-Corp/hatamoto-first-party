@@ -1,0 +1,72 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+
+	"hatamoto.dev/sdk"
+)
+
+// serve routes one request. It never returns a Go error.
+func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
+	// Core mounts GET routes, which also match HEAD.
+	get := r.Method == http.MethodGet || r.Method == http.MethodHead
+	switch {
+	case get && r.Pattern == "/search":
+		return handleSearch(r), nil
+	case get && r.Pattern == "/md":
+		return handleMD(r), nil
+	case r.Method == http.MethodPost && r.Pattern == "/feedback":
+		return handleFeedback(r), nil
+	case get && r.Pattern == "/ping":
+		return ping(), nil
+	case get && r.Pattern == "/admin/feedback":
+		return handleAdmin(), nil
+	}
+	return plain(http.StatusNotFound, "not found"), nil
+}
+
+func plain(code int, body string) sdk.HTTPResponse {
+	return sdk.HTTPResponse{
+		Status:  code,
+		Headers: map[string]string{"Content-Type": "text/plain; charset=utf-8"},
+		Body:    body,
+	}
+}
+
+// reply sends v as JSON that must not be cached.
+func reply(code int, v any) sdk.HTTPResponse {
+	return replyWith(code, v, "no-store")
+}
+
+// replyCached sends v as JSON that a shared cache may keep for maxAge seconds.
+func replyCached(code int, v any, maxAge int) sdk.HTTPResponse {
+	return replyWith(code, v, "public, max-age="+strconv.Itoa(maxAge))
+}
+
+func replyWith(code int, v any, cache string) sdk.HTTPResponse {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return plain(http.StatusInternalServerError, "internal error")
+	}
+	return sdk.HTTPResponse{
+		Status:  code,
+		Headers: map[string]string{"Content-Type": "application/json; charset=utf-8", "Cache-Control": cache},
+		Body:    string(b),
+	}
+}
+
+type pingFeedback struct {
+	RetentionDays int  `json:"retention_days"`
+	Comment       bool `json:"comment"`
+}
+
+// ping tells a theme that the plugin is installed and how feedback behaves.
+// It always answers 200: any other status means "plugin absent" to the theme.
+func ping() sdk.HTTPResponse {
+	cfg := loadConfig()
+	return replyCached(http.StatusOK, struct {
+		Feedback pingFeedback `json:"feedback"`
+	}{pingFeedback{cfg.retention, cfg.comment}}, 300)
+}

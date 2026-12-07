@@ -12,7 +12,9 @@
     { "method": "GET", "path": "/ping", "public": true },
     { "method": "GET", "path": "/admin/feedback" }
   ],
-  "limits": { "memory_pages": 256, "max_instances": 4 },
+  "cron": [{ "name": "gc", "every": "24h" }],
+  "ui": { "title": "Feedback" },
+  "limits": { "memory_pages": 256, "max_instances": 4, "hook_timeouts_ms": { "http_handle": 10000, "on_cron_gc": 10000 } },
   "settings_schema": {
     "type": "object",
     "properties": {
