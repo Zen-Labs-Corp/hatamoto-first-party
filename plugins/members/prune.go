@@ -52,7 +52,9 @@ func onPrune(sdk.CronEvent) error {
 	steps = append(steps,
 		step{"tokens", sqlPruneTokens, t.Add(-tokenTTL)},
 		step{"sessions", sqlPruneSessions, t},
-		step{"counters", sqlPruneCounters, windowStart()})
+		step{"counters", sqlPruneCounters, windowStart()},
+		step{"sends", sqlPruneSends, t.AddDate(0, -13, 0)},
+		step{"webhook_events", sqlPruneHookEvents, t.Add(-30 * 24 * time.Hour)})
 	for i, st := range steps {
 		share := deadline.Sub(now()) / time.Duration(len(steps)-i)
 		pruneStep(st.name, st.sql, st.cutoff, now().Add(share))
