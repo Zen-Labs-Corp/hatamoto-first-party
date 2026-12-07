@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"io"
+	"mime"
 	"net/http"
 	"slices"
 	"strconv"
@@ -78,17 +79,26 @@ func adminRoute(r sdk.HTTPRequest, h func(sdk.HTTPRequest) sdk.HTTPResponse) sdk
 
 func badRequest(msg string) sdk.HTTPResponse { return failReply(http.StatusBadRequest, msg) }
 
-// adminBody decodes a JSON body of at most maxAdminBody bytes.
-func adminBody(r sdk.HTTPRequest, v any) bool {
+// adminBody decodes a JSON body of at most maxAdminBody bytes into v. The
+// request must say application/json, which a cross-site form cannot send, and
+// the body may hold no key v lacks. A non-nil response is the refusal.
+func adminBody(r sdk.HTTPRequest, v any) *sdk.HTTPResponse {
+	refuse := func(res sdk.HTTPResponse) *sdk.HTTPResponse { return &res }
+	if mt, _, err := mime.ParseMediaType(r.Headers["content-type"]); err != nil || mt != "application/json" {
+		return refuse(failReply(http.StatusUnsupportedMediaType, "unsupported media type"))
+	}
 	if r.BodyB64 != "" || len(r.Body) > maxAdminBody {
-		return false
+		return refuse(badRequest("bad request"))
 	}
 	dec := json.NewDecoder(strings.NewReader(r.Body))
+	dec.DisallowUnknownFields()
 	if dec.Decode(v) != nil {
-		return false
+		return refuse(badRequest("bad request"))
 	}
-	_, err := dec.Token()
-	return err == io.EOF
+	if _, err := dec.Token(); err != io.EOF {
+		return refuse(badRequest("bad request"))
+	}
+	return nil
 }
 
 func serveAdminMe(r sdk.HTTPRequest) sdk.HTTPResponse {
@@ -233,8 +243,8 @@ func serveAdminAddMember(r sdk.HTTPRequest) sdk.HTTPResponse {
 			Note   string   `json:"note"`
 			Labels []string `json:"labels"`
 		}
-		if !adminBody(r, &in) {
-			return badRequest("bad request")
+		if bad := adminBody(r, &in); bad != nil {
+			return *bad
 		}
 		email, ok := normEmail(in.Email)
 		if !ok {
@@ -286,8 +296,8 @@ func serveAdminLabels(r sdk.HTTPRequest) sdk.HTTPResponse {
 		var in struct {
 			Labels []string `json:"labels"`
 		}
-		if !adminBody(r, &in) {
-			return badRequest("bad request")
+		if bad := adminBody(r, &in); bad != nil {
+			return *bad
 		}
 		labels, ok := parseLabels(in.Labels)
 		if !ok {
@@ -321,8 +331,8 @@ func serveAdminComp(r sdk.HTTPRequest) sdk.HTTPResponse {
 		var in struct {
 			Until string `json:"until"`
 		}
-		if !adminBody(r, &in) {
-			return badRequest("bad request")
+		if bad := adminBody(r, &in); bad != nil {
+			return *bad
 		}
 		var until any // nil clears the date
 		if in.Until != "" {

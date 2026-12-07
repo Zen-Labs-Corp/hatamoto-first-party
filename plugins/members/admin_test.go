@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -19,7 +20,7 @@ var (
 
 func adminCall(t *testing.T, method, pattern string, pv map[string]string, user *sdk.HTTPUser, query map[string][]string, body string) (int, map[string]any) {
 	t.Helper()
-	res, err := serve(sdk.HTTPRequest{Method: method, Path: pattern, Pattern: pattern, PathValues: pv, User: user, Query: query, Body: body})
+	res, err := serve(sdk.HTTPRequest{Method: method, Path: pattern, Pattern: pattern, PathValues: pv, User: user, Query: query, Body: body, Headers: map[string]string{"content-type": "application/json; charset=utf-8"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,6 +215,35 @@ func TestAdminHidesDBError(t *testing.T) {
 	for _, l := range h.logs {
 		if strings.Contains(l, "secret") {
 			t.Errorf("log holds the host message: %q", l)
+		}
+	}
+}
+
+func TestAdminBodyNeedsJSON(t *testing.T) {
+	site(t)
+	post := func(ct, body string) int {
+		h := map[string]string{}
+		if ct != "" {
+			h["content-type"] = ct
+		}
+		res, err := serve(sdk.HTTPRequest{Method: http.MethodPost, Pattern: "/admin/members", User: asEditor, Body: body, Headers: h})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Status
+	}
+	const body = `{"email":"eve@example.com"}`
+	for _, ct := range []string{"", "text/plain", "application/x-www-form-urlencoded", "application/jsonx", "multipart/form-data; boundary=x"} {
+		if code := post(ct, body); code != 415 {
+			t.Errorf("content-type %q: %d, want 415", ct, code)
+		}
+	}
+	if code := post("application/json", `{"email":"eve@example.com","admin":true}`); code != 400 {
+		t.Errorf("unknown key: %d, want 400", code)
+	}
+	for i, ct := range []string{"application/json", "Application/JSON; charset=utf-8"} {
+		if code := post(ct, fmt.Sprintf(`{"email":"ok%d@example.com"}`, i)); code != 200 {
+			t.Errorf("content-type %q: %d, want 200", ct, code)
 		}
 	}
 }
