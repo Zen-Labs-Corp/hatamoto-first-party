@@ -17,6 +17,9 @@ var (
 	// errNoEmail is a Checkout session that names no usable address: it can
 	// never be applied, so it is not retried.
 	errNoEmail = errors.New("checkout session without a usable email")
+	// errNotOurs is a subscription event without our tier that names no member
+	// holding that subscription: another product's traffic, never recorded.
+	errNotOurs = errors.New("subscription of another product")
 )
 
 // planState is what the books say about one member's plan.
@@ -60,7 +63,7 @@ const sqlSetCheckoutPlan = `UPDATE members SET stripe_customer_id = coalesce(nul
 // older than the last one applied. It answers how many members matched and
 // changed, and whether the customer is a member at all.
 const sqlApplySubscription = `WITH m AS (SELECT id FROM members WHERE stripe_subscription_id = $1 ` +
-	`OR (stripe_customer_id = nullif($2::text, '') AND (stripe_subscription_id IS NULL OR plan_status IN ('canceled', 'incomplete_expired')))), ` +
+	`OR (nullif($3::text, '') IS NOT NULL AND stripe_customer_id = nullif($2::text, '') AND (stripe_subscription_id IS NULL OR plan_status IN ('canceled', 'incomplete_expired')))), ` +
 	`u AS (UPDATE members SET stripe_subscription_id = CASE WHEN plan_status IN ('canceled', 'incomplete_expired') THEN $1 ELSE coalesce(stripe_subscription_id, $1) END, ` +
 	`stripe_customer_id = coalesce(stripe_customer_id, nullif($2::text, '')), ` +
 	`tier_slug = coalesce((SELECT slug FROM tiers WHERE nullif($9::text, '') IN (monthly_price_id, annual_price_id)), tier_slug, nullif($3::text, '')), ` +
@@ -189,7 +192,10 @@ func applySubscription(p planPatch) error {
 		}
 		res.Matched, known = claim.Matched, known || claim.Known
 	}
-	if res.Matched == 0 && p.Ours && !known {
+	if res.Matched == 0 && !p.Ours {
+		return errNotOurs
+	}
+	if res.Matched == 0 && !known {
 		return errRetry
 	}
 	return nil

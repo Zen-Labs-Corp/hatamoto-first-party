@@ -83,7 +83,7 @@ func (h *fakeHost) useClaimModel(m *model) {
 		known := false
 		for _, c := range m.claims {
 			known = known || (c.Customer != "" && c.Customer == argStr(a, 1))
-			if c.Sub == argStr(a, 0) || c.Sub == "" && c.Customer != "" && c.Customer == argStr(a, 1) {
+			if c.Sub == argStr(a, 0) || argStr(a, 2) != "" && c.Sub == "" && c.Customer != "" && c.Customer == argStr(a, 1) {
 				matched++
 				if c.EventAt <= argInt(a, 7) {
 					updated++

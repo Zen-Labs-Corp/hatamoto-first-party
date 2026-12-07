@@ -115,7 +115,7 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return webhookReply(http.StatusOK, "ignored")
 	}
 	switch err := applyStripeEvent(ev, patch); {
-	case errors.Is(err, errNoEmail):
+	case errors.Is(err, errNoEmail), errors.Is(err, errNotOurs):
 		return webhookReply(http.StatusOK, "ignored") // can never be applied: retrying would not help
 	case err != nil:
 		return retry("effect", err)
