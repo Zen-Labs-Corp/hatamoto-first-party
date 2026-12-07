@@ -725,7 +725,9 @@ func (h *fakeHost) usePruneModel(m *model) {
 	h.db[sqlPruneClaims] = func(a []any) (string, int64, error) {
 		before := len(m.claims)
 		cutoff := argTime(a, 0)
-		m.claims = slices.DeleteFunc(m.claims, func(c *claimRow) bool { return c.Created.Before(cutoff) })
+		m.claims = slices.DeleteFunc(m.claims, func(c *claimRow) bool {
+			return c.Created.Before(cutoff) && (c.Status == "canceled" || c.Status == "incomplete_expired")
+		})
 		return "null", int64(before - len(m.claims)), nil
 	}
 	h.db[sqlPruneTokens] = func(a []any) (string, int64, error) {

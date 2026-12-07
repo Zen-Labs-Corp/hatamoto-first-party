@@ -1,5 +1,10 @@
 package main
 
+import (
+	"strings"
+	"unicode/utf8"
+)
+
 // A subscription paid at an anonymous Checkout by an address that already
 // belongs to a member is not written to that member: the address was typed by
 // the payer and nobody has shown they own the mailbox. It waits in
@@ -57,8 +62,32 @@ const sqlApplyClaimInvoice = `UPDATE pending_claims SET current_period_end = CAS
 	`WHERE subscription_id = $1 AND (plan_event_at IS NULL OR plan_event_at <= to_timestamp($4::bigint)) ` +
 	`AND (invoice_event_at IS NULL OR invoice_event_at <= to_timestamp($4::bigint))`
 
-// sqlPruneClaims drops claims nobody used within pendingTTL.
-const sqlPruneClaims = `DELETE FROM pending_claims WHERE id IN (SELECT id FROM pending_claims WHERE created_at < $1::timestamptz LIMIT $2::int)`
+// A claim is live unless its subscription ended: every status but these two.
+// Pruning never deletes a live claim, because its subscription keeps billing.
+const claimEnded = `plan_status IN ('canceled', 'incomplete_expired')`
+
+// sqlPruneClaims drops claims nobody used within pendingTTL, when their
+// subscription has ended.
+const sqlPruneClaims = `DELETE FROM pending_claims WHERE id IN (SELECT id FROM pending_claims WHERE created_at < $1::timestamptz AND ` + claimEnded + ` LIMIT $2::int)`
+
+// sqlStuckClaims counts the claims older than pendingTTL that prune keeps
+// because their subscription is live.
+const sqlStuckClaims = `SELECT count(*) FROM pending_claims WHERE created_at < $1::timestamptz AND NOT (` + claimEnded + `)`
+
+// sqlMemberClaim answers the id of the member's newest live claim, or 0.
+const sqlMemberClaim = `SELECT coalesce((SELECT id FROM pending_claims WHERE member_id = $1::bigint AND NOT (` + claimEnded + `) ` +
+	`ORDER BY created_at DESC, id DESC LIMIT 1), 0)`
+
+// sqlWaitingClaims answers the claims the owner may need to act on: how many,
+// and the newest waitingClaimsShown of them.
+const sqlWaitingClaims = `SELECT jsonb_build_object('total', (SELECT count(*) FROM pending_claims WHERE NOT (` + claimEnded + `)), ` +
+	`'rows', coalesce((SELECT jsonb_agg(r ORDER BY r.sort_at DESC, r.id DESC) FROM (SELECT c.id, m.email, c.tier_slug, c.plan_status, ` +
+	`to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS created, coalesce(c.customer_id, '') AS customer_id, c.created_at AS sort_at ` +
+	`FROM pending_claims c JOIN members m ON m.id = c.member_id WHERE NOT (c.` + claimEnded + `) ` +
+	`ORDER BY c.created_at DESC, c.id DESC LIMIT 50) r), '[]'::jsonb))`
+
+// waitingClaimsShown is the number of rows sqlWaitingClaims returns.
+const waitingClaimsShown = 50
 
 // holdClaim stores the paid subscription of an anonymous Checkout as a pending
 // claim of the member who owns the typed address, and mails that member the
@@ -96,4 +125,79 @@ func attachClaim(memberID, claimID int64) (bool, error) {
 		logWarn("claim: member already holds a plan or the claim is gone")
 	}
 	return n > 0, nil
+}
+
+// attachPending is attachClaim for any other email-verified sign-in: the
+// member proved the mailbox, so their newest live claim moves to them, once,
+// unless they hold a live subscription. Failures are logged and never stop the
+// sign-in.
+func attachPending(memberID int64) {
+	var id int64
+	if err := dbJSON(sqlMemberClaim, &id, memberID); err != nil {
+		logWarn("signin: claim lookup " + hostCode(err))
+		return
+	}
+	if id == 0 {
+		return
+	}
+	var n int
+	if err := dbJSON(sqlAttachClaim, &n, memberID, id); err != nil {
+		logWarn("signin: claim " + hostCode(err))
+		return
+	}
+	if n > 0 {
+		logWarn("signin: pending payment attached")
+	}
+}
+
+// waitingClaim is one row of sqlWaitingClaims.
+type waitingClaim struct {
+	ID         int64  `json:"id"`
+	Email      string `json:"email"`
+	Tier       string `json:"tier_slug"`
+	Status     string `json:"plan_status"`
+	Created    string `json:"created"`
+	CustomerID string `json:"customer_id"`
+}
+
+// claimView is a waiting claim as the owner sees it: the address is masked.
+type claimView struct {
+	ID         int64  `json:"id"`
+	Email      string `json:"email"`
+	Tier       string `json:"tier"`
+	Status     string `json:"status"`
+	Created    string `json:"created"`
+	CustomerID string `json:"customer_id"`
+}
+
+// waitingClaims is the answer of GET /admin/tiers about claims.
+type waitingClaims struct {
+	Total int         `json:"total"`
+	Rows  []claimView `json:"rows"`
+}
+
+// maskEmail keeps the first character and the domain: a***@example.com.
+func maskEmail(email string) string {
+	i := strings.LastIndex(email, "@")
+	if i < 1 {
+		return "***"
+	}
+	r, _ := utf8.DecodeRuneInString(email)
+	return string(r) + "***" + email[i:]
+}
+
+func listWaitingClaims() (waitingClaims, error) {
+	var raw struct {
+		Total int            `json:"total"`
+		Rows  []waitingClaim `json:"rows"`
+	}
+	out := waitingClaims{Rows: []claimView{}}
+	if err := dbJSON(sqlWaitingClaims, &raw); err != nil {
+		return out, err
+	}
+	out.Total = raw.Total
+	for _, c := range raw.Rows {
+		out.Rows = append(out.Rows, claimView{ID: c.ID, Email: maskEmail(c.Email), Tier: c.Tier, Status: c.Status, Created: c.Created, CustomerID: c.CustomerID})
+	}
+	return out, nil
 }

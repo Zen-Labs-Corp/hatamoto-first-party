@@ -36,6 +36,11 @@ assert.equal(tiers.stripeLabel({ ready: true, mode: "test" }), "Stripe: connecte
 assert.equal(tiers.stripeLabel({ ready: true, mode: "" }), "Stripe: connected");
 assert.match(tiers.stripeLabel({ ready: false }), /not set up/);
 assert.match(tiers.stripeLabel(undefined), /not set up/);
+assert.equal(tiers.waitingLines(undefined).heading, "Payments waiting for a sign-in: 0");
+assert.deepEqual(tiers.waitingLines({ total: 3, rows: [{ email: "a***@example.com", tier: "pro", status: "active", created: "2027-01-01", customer_id: "cus_1" }] }).rows,
+  [["a***@example.com", "pro", "active", "2027-01-01", "cus_1"]]);
+assert.equal(tiers.waitingLines({ total: 3, rows: [{}] }).more, "Showing the newest 1 of 3.");
+assert.equal(tiers.waitingLines({ total: 1, rows: [{}] }).more, "");
 assert.equal(tiers.syncMessage({ synced: true }, false), "Tier synced with Stripe.");
 assert.equal(tiers.syncMessage({ synced: true }, true), "Tier saved. Tier synced with Stripe.");
 assert.match(tiers.syncMessage({ reason: "again" }), /press Sync again/);

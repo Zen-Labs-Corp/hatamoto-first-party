@@ -189,6 +189,8 @@ func serveVerifyPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 			logWarn("verify: claim " + hostCode(err))
 		}
 		held = !attached
+	} else {
+		attachPending(row.MemberID)
 	}
 	raw, _, err := createSession(row.MemberID)
 	if err != nil {

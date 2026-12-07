@@ -102,7 +102,11 @@ func serveAdminTiers(r sdk.HTTPRequest) sdk.HTTPResponse {
 		for _, t := range tiers {
 			views = append(views, viewOf(t))
 		}
-		return jsonReply(http.StatusOK, map[string]any{"ok": true, "tiers": views, "stripe": stripeState(s)})
+		claims, err := listWaitingClaims()
+		if err != nil {
+			logWarn("admin: claims " + hostCode(err))
+		}
+		return jsonReply(http.StatusOK, map[string]any{"ok": true, "tiers": views, "stripe": stripeState(s), "claims": claims})
 	})
 }
 

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -14,8 +15,9 @@ import (
 // tierModel is the tiers table behind the fake host, enough for the Tiers
 // routes and the sync statements.
 type tierModel struct {
-	rows   []*tier
-	synced map[int64]bool
+	rows    []*tier
+	synced  map[int64]bool
+	waiting []waitingClaim // pending claims the owner sees
 }
 
 func (m *tierModel) byID(id int64) *tier {
@@ -40,6 +42,9 @@ func (h *fakeHost) useTiers() *tierModel {
 			}
 		}
 		return cellOf(out), 0, nil
+	}
+	h.db[sqlWaitingClaims] = func(a []any) (string, int64, error) {
+		return mustJSON(map[string]any{"total": len(m.waiting), "rows": m.waiting}), 0, nil
 	}
 	h.db[sqlTierByID] = func(a []any) (string, int64, error) {
 		out := []tier{}
@@ -298,6 +303,25 @@ func TestAdminTiers(t *testing.T) {
 			t.Error("the answer holds a secret")
 		}
 		assertNoSecrets(t, h.logs, testStripeKey, testStripeSecret)
+	})
+
+	t.Run("owner sees the payments waiting for a sign-in, masked", func(t *testing.T) {
+		h, m, _ := tiersRig(t, true)
+		m.waiting = []waitingClaim{{ID: 3, Email: "ada@example.com", Tier: "pro", Status: "active", Created: "2027-01-01", CustomerID: "cus_1"}}
+		code, body := adminGet(t, "/admin/tiers", asOwner, nil)
+		claims, _ := body["claims"].(map[string]any)
+		if code != 200 || claims == nil || claims["total"] != float64(1) {
+			t.Fatalf("%d %v", code, body)
+		}
+		row := claims["rows"].([]any)[0].(map[string]any)
+		want := map[string]any{"id": float64(3), "email": "a***@example.com", "tier": "pro", "status": "active", "created": "2027-01-01", "customer_id": "cus_1"}
+		if !reflect.DeepEqual(row, want) {
+			t.Fatalf("row %v", row)
+		}
+		if strings.Contains(mustJSON(body), "ada@") {
+			t.Error("the answer holds the full address")
+		}
+		assertNoSecrets(t, h.logs)
 	})
 
 	t.Run("sync route and Stripe failure", func(t *testing.T) {

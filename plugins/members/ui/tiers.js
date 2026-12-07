@@ -17,6 +17,10 @@
     save: "Save and sync", cancel: "Cancel", saved: "Tier saved.",
     syncedOk: "Tier synced with Stripe.", syncNotConfigured: "Saved. Stripe is not set up, so nothing was synced.",
     syncAgain: "Partly synced, press Sync again.", syncRefused: "Saved, but Stripe refused the change.", syncDown: "Saved, but Stripe could not be reached. Press Sync again.",
+    waiting: (n) => `Payments waiting for a sign-in: ${n}`,
+    waitingHelp: "These payers used an address that already belongs to a member and have not signed in since. Their Stripe subscription is billing. Find the customer in Stripe to refund or cancel it.",
+    waitingMore: (shown, total) => `Showing the newest ${shown} of ${total}.`,
+    email: "Email", status: "Status", created: "Created", customer: "Stripe customer",
     archivedOk: "Tier archived.", slugTaken: "That slug is already used.",
   };
 
@@ -55,7 +59,19 @@
     return days ? `${days} days` : "-";
   }
 
-  const helpers = { stripeLabel, syncMessage, keyMessage, priceLabel, foundingLabel, trialLabel, STR };
+  // waitingLines is the claims block as plain data: a heading, and one row of
+  // cells per claim (masked email, tier, status, date, Stripe customer id).
+  function waitingLines(claims) {
+    const c = claims || {};
+    const rows = c.rows || [];
+    return {
+      heading: STR.waiting(c.total || 0),
+      more: c.total > rows.length ? STR.waitingMore(rows.length, c.total) : "",
+      rows: rows.map((r) => [r.email, r.tier, r.status, r.created, r.customer_id || "-"]),
+    };
+  }
+
+  const helpers = { waitingLines, stripeLabel, syncMessage, keyMessage, priceLabel, foundingLabel, trialLabel, STR };
 
   if (typeof document !== "undefined") {
     const el = (tag, props = {}, ...kids) => {
@@ -73,7 +89,7 @@
     // mount draws the tab into panel. api(method, path, body) and say(text,
     // isError) are the page's own.
     function mount(panel, api, say) {
-      const state = { tiers: [], stripe: null, form: null };
+      const state = { tiers: [], stripe: null, claims: null, form: null };
       const attempt = async (fn) => {
         try { return await fn(); } catch (e) { say(e.status === 409 ? STR.slugTaken : e.message, true); return undefined; }
       };
@@ -83,6 +99,7 @@
         if (!data) return;
         state.tiers = data.tiers || [];
         state.stripe = data.stripe;
+        state.claims = data.claims;
         draw();
       }
 
@@ -165,6 +182,18 @@
         draw();
       }
 
+      function waiting() {
+        const w = waitingLines(state.claims);
+        if (!w.rows.length) return [el("p", { className: "muted", textContent: w.heading })];
+        const head = el("tr", {}, ...[STR.email, STR.tier, STR.status, STR.created, STR.customer].map((x) => el("th", { textContent: x })));
+        const body = el("tbody");
+        for (const cells of w.rows) body.append(el("tr", {}, ...cells.map((x) => el("td", { textContent: x }))));
+        const out = [el("h2", { textContent: w.heading }), el("p", { className: "muted", textContent: STR.waitingHelp }),
+          el("div", { className: "table-scroll" }, el("table", {}, el("thead", {}, head), body))];
+        if (w.more) out.push(el("p", { className: "muted", textContent: w.more }));
+        return out;
+      }
+
       function draw() {
         const out = [header()];
         if (state.tiers.length) {
@@ -176,6 +205,7 @@
           out.push(el("p", { className: "muted", textContent: STR.noTiers }));
         }
         out.push(state.form || el("div", { className: "row" }, button(STR.newTier, () => openForm(null))));
+        out.push(...waiting());
         panel.replaceChildren(...out);
       }
 

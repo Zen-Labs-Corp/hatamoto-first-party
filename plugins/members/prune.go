@@ -74,6 +74,12 @@ func onPrune(sdk.CronEvent) error {
 		share := deadline.Sub(now()) / time.Duration(len(steps)-i)
 		pruneStep(st.name, st.sql, st.cutoff, now().Add(share))
 	}
+	var stuck int
+	if err := dbJSON(sqlStuckClaims, &stuck, timeArg(t.Add(-pendingTTL))); err != nil {
+		logWarn("prune: stuck claims " + hostCode(err))
+	} else if stuck > 0 {
+		logWarn("prune: payments older than 30 days still wait for a sign-in; see the Tiers tab")
+	}
 	return nil
 }
 

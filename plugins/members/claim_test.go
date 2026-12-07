@@ -60,6 +60,24 @@ func (h *fakeHost) useClaimModel(m *model) {
 		}
 		return "0", 0, nil
 	}
+	h.db[sqlMemberClaim] = func(a []any) (string, int64, error) {
+		var id int64
+		for _, c := range m.claims {
+			if c.MemberID == argInt(a, 0) && c.Status != "canceled" && c.Status != "incomplete_expired" && c.ID > id {
+				id = c.ID
+			}
+		}
+		return fmt.Sprint(id), 0, nil
+	}
+	h.db[sqlStuckClaims] = func(a []any) (string, int64, error) {
+		n := 0
+		for _, c := range m.claims {
+			if c.Created.Before(argTime(a, 0)) && c.Status != "canceled" && c.Status != "incomplete_expired" {
+				n++
+			}
+		}
+		return fmt.Sprint(n), 0, nil
+	}
 	h.db[sqlApplyClaimSubscription] = func(a []any) (string, int64, error) {
 		var matched, updated int
 		known := false
@@ -300,10 +318,81 @@ func TestUnclaimedClaimIsPruned(t *testing.T) {
 		t.Fatal("pruned before 30 days")
 	}
 	*clock = clock.Add(2 * time.Hour)
+	r.m.claims[0].Status = "canceled"
 	_ = onPrune(sdk.CronEvent{})
 	if len(r.m.claims) != 0 {
 		t.Fatal("not pruned after 30 days")
 	}
+}
+
+// A claim whose mail was missed is attached by any other email-verified
+// sign-in; a member with a live plan keeps it and the claim stays.
+func TestSignInLinkAttachesPendingClaim(t *testing.T) {
+	r := newClaimRig(t, "active")
+	r.checkout(t)
+	// the claim link expires unused; the member asks for a normal sign-in link
+	r.h.mails = nil
+	if res := post("/signin", url.Values{"email": {"ada@example.com"}}, nil); loc(res) != sentPath {
+		t.Fatalf("signin: %q", loc(res))
+	}
+	raw := r.claimToken(t)
+	if r.m.tokens[len(r.m.tokens)-1].Purpose != "signin" {
+		t.Fatalf("token %+v", r.m.tokens)
+	}
+	res := verifyPost(t, raw)
+	if loc(res) != "/welcome" || len(res.SetCookies) != 1 {
+		t.Fatalf("location %q cookies %+v", loc(res), res.SetCookies)
+	}
+	if p := r.m.plans[5]; p.Tier != "pro" || p.Status != "active" || r.m.subs[5] != "sub_new1" || len(r.m.claims) != 0 {
+		t.Fatalf("plan %+v sub %q claims %+v", p, r.m.subs[5], r.m.claims)
+	}
+	assertNoSecrets(t, r.h.logs, raw)
+}
+
+func TestSignInLinkKeepsLivePlanAndClaim(t *testing.T) {
+	r := newClaimRig(t, "active")
+	r.m.plans[5] = planState{Tier: "basic", Status: "active", CustomerID: "cus_old"}
+	r.m.subs[5] = "sub_old"
+	r.checkout(t)
+	r.h.mails = nil
+	post("/signin", url.Values{"email": {"ada@example.com"}}, nil)
+	verifyPost(t, r.claimToken(t))
+	if p := r.m.plans[5]; p.Tier != "basic" || r.m.subs[5] != "sub_old" || len(r.m.claims) != 1 {
+		t.Fatalf("plan %+v sub %q claims %+v", p, r.m.subs[5], r.m.claims)
+	}
+}
+
+// Prune keeps a claim whose subscription is live, says so once with a fixed
+// message, and deletes one whose subscription ended.
+func TestPruneKeepsLiveClaims(t *testing.T) {
+	r := newClaimRig(t, "active")
+	clock := useClock(t, t0)
+	r.checkout(t)
+	r.m.claims = append(r.m.claims, &claimRow{ID: 9, MemberID: 5, Status: "canceled", Created: t0})
+	r.m.claims = append(r.m.claims, &claimRow{ID: 10, MemberID: 5, Status: "active", Created: t0})
+	r.h.settings = `{}`
+	*clock = clock.Add(pendingTTL + time.Hour)
+	_ = onPrune(sdk.CronEvent{})
+	ids := []int64{}
+	for _, c := range r.m.claims {
+		ids = append(ids, c.ID)
+	}
+	if !slices.Equal(ids, []int64{1, 10}) {
+		t.Fatalf("claims left %v", ids)
+	}
+	n := 0
+	for _, l := range r.h.logs {
+		if strings.HasPrefix(l, "prune: payments older") {
+			n++
+			if l != "prune: payments older than 30 days still wait for a sign-in; see the Tiers tab" {
+				t.Fatalf("log %q", l)
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d notices in %v", n, r.h.logs)
+	}
+	assertNoSecrets(t, r.h.logs)
 }
 
 func TestPendingClaimTierFollowsPrice(t *testing.T) {
