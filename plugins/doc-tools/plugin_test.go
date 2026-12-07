@@ -13,7 +13,6 @@ func TestStubs(t *testing.T) {
 		body, location        string
 		json                  bool
 	}{
-		{"feedback", "POST", "/feedback", 303, "", "/?fb=error", false},
 		{"admin feedback", "GET", "/admin/feedback", 200, `{"pages":[]}`, "", true},
 		{"post search", "POST", "/search", 404, "not found", "", false},
 		{"unknown", "GET", "/nope", 404, "not found", "", false},

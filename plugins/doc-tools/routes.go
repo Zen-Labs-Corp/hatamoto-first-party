@@ -8,7 +8,7 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-// serve never returns a Go error and reads no input.
+// serve routes one request. It never returns a Go error.
 func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	// Core mounts GET routes, which also match HEAD.
 	get := r.Method == http.MethodGet || r.Method == http.MethodHead
@@ -18,10 +18,7 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	case get && r.Pattern == "/md":
 		return handleMD(r), nil
 	case r.Method == http.MethodPost && r.Pattern == "/feedback":
-		return sdk.HTTPResponse{
-			Status:  http.StatusSeeOther,
-			Headers: map[string]string{"Location": "/?fb=error", "Cache-Control": "no-store"},
-		}, nil
+		return handleFeedback(r), nil
 	case get && r.Pattern == "/ping":
 		return ping(), nil
 	case get && r.Pattern == "/admin/feedback":
