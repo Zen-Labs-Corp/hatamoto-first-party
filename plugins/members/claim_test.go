@@ -129,14 +129,14 @@ const claimSubBody = `{"id":"evt_%s","type":"%s","created":%d,"data":{"object":{
 // claimRig is the webhook rig with a signed-out payer who paid with the
 // address of the existing member 5.
 type claimRig struct {
-	*hookRig
+	*stripeHookRig
 	m   *model
 	row *memberRow
 }
 
 func newClaimRig(t *testing.T, status string) *claimRig {
 	t.Helper()
-	r := &claimRig{hookRig: newHookRig(t)}
+	r := &claimRig{stripeHookRig: newStripeHookRig(t)}
 	r.applied.heldSub, r.applied.heldCustomer = "", ""
 	withSite(r.h)
 	r.m = r.applied.m

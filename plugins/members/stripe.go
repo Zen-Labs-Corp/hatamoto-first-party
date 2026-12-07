@@ -36,8 +36,8 @@ var (
 	portalHosts   = map[string]bool{"billing.stripe.com": true}
 )
 
-// idRe is what a provider id must match before it is put in a URL path.
-var idRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,255}$`)
+// stripeIDRe is what a provider id must match before it is put in a URL path.
+var stripeIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,255}$`)
 
 // Errors are fixed strings: they never carry a key, a token, a header, a URL
 // or a response body, so they are safe to show or store.

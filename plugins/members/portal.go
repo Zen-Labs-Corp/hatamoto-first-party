@@ -28,7 +28,7 @@ func servePortal(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logWarn("portal: plan " + hostCode(err))
 		return noticePage(http.StatusServiceUnavailable, "Try again later", "This page could not be prepared. Please try again in a moment.", pathAccount)
 	}
-	if !idRe.MatchString(plan.CustomerID) {
+	if !stripeIDRe.MatchString(plan.CustomerID) {
 		return see(pathSubscribe)
 	}
 	s, err := loadSettings()

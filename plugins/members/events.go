@@ -199,8 +199,8 @@ func mapEvent(ev stripeEvent) (p planPatch, handled bool, err error) {
 	return p, false, nil
 }
 
-// applyEvent runs the effect of a mapped patch.
-func applyEvent(ev stripeEvent, p planPatch) error {
+// applyStripeEvent runs the effect of a mapped patch.
+func applyStripeEvent(ev stripeEvent, p planPatch) error {
 	switch ev.Type {
 	case "checkout.session.completed":
 		_, _, err := applyCheckoutCompleted(p)

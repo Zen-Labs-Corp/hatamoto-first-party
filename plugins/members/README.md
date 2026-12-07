@@ -79,7 +79,7 @@ The From address of every mail is the site's own mail identity; a plugin cannot 
 - `entities.read`: finds the title of a saved post and the site address.
 - `log`: writes a step name and an error code when something fails; never an address, token or cookie value.
 - `terms.read`: resolves a tag segment of the newsletter to the posts that carry the tag.
-- `http.fetch`: calls the Stripe API (`api.stripe.com` only) to sync tiers, start Checkout, read a finished Checkout session and open the billing portal. It is never used on a page view or by the access check.
+- `http.fetch`: calls the Stripe API (`api.stripe.com` only) to sync tiers, start Checkout, read a finished Checkout session and open the billing portal, and posts newsletter batches to the email provider you chose and fetches the signing certificate of Amazon SNS messages. It reaches only the hosts the manifest lists. It is never used on a page view or by the access check.
 - `builder.data`: answers the `access_options` source, which lists the choices of the post editor's "Who can read this" setting (see Use). It returns tier names and levels only, no member data.
 
 ## Data kept

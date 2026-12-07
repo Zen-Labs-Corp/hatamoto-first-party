@@ -59,15 +59,15 @@ const (
 	sqlRecordEvent = `INSERT INTO stripe_events (event_id, type) VALUES ($1, $2) ON CONFLICT (event_id) DO NOTHING`
 )
 
-// eventSeen reports whether a Stripe event was handled before.
-func eventSeen(eventID string) (bool, error) {
+// stripeEventSeen reports whether a Stripe event was handled before.
+func stripeEventSeen(eventID string) (bool, error) {
 	var seen bool
 	err := dbJSON(sqlEventSeen, &seen, eventID)
 	return seen, err
 }
 
-// recordEvent remembers a handled event, so a replay does nothing.
-func recordEvent(eventID, typ string) error { return dbExec(sqlRecordEvent, eventID, typ) }
+// recordStripeEvent remembers a handled event, so a replay does nothing.
+func recordStripeEvent(eventID, typ string) error { return dbExec(sqlRecordEvent, eventID, typ) }
 
 // serveStripeWebhook is POST /hooks/stripe. The signature is checked over the
 // raw body before anything is decoded or stored, and without a webhook secret
@@ -100,7 +100,7 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logWarn("webhook: " + step + " " + hostCode(err))
 		return webhookReply(http.StatusServiceUnavailable, "unavailable")
 	}
-	seen, err := eventSeen(ev.ID)
+	seen, err := stripeEventSeen(ev.ID)
 	if err != nil {
 		return retry("seen", err)
 	}
@@ -114,13 +114,13 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !handled {
 		return webhookReply(http.StatusOK, "ignored")
 	}
-	switch err := applyEvent(ev, patch); {
+	switch err := applyStripeEvent(ev, patch); {
 	case errors.Is(err, errNoEmail):
 		return webhookReply(http.StatusOK, "ignored") // can never be applied: retrying would not help
 	case err != nil:
 		return retry("effect", err)
 	}
-	if err := recordEvent(ev.ID, ev.Type); err != nil {
+	if err := recordStripeEvent(ev.ID, ev.Type); err != nil {
 		return retry("record", err)
 	}
 	return webhookReply(http.StatusOK, "ok")

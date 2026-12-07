@@ -234,7 +234,7 @@ func serveAdminSaveTier(r sdk.HTTPRequest) sdk.HTTPResponse {
 
 // renameProduct puts the new tier name on the Stripe product.
 func renameProduct(s settings, productID, name string) error {
-	if !idRe.MatchString(productID) {
+	if !stripeIDRe.MatchString(productID) {
 		return errProviderRefused
 	}
 	form := url.Values{"name": {name}}
@@ -293,7 +293,7 @@ func serveAdminTierArchive(r sdk.HTTPRequest) sdk.HTTPResponse {
 			logWarn("admin: archive tier " + hostCode(err))
 			return unavailable()
 		}
-		if s.stripeReady() && idRe.MatchString(t.ProductID) {
+		if s.stripeReady() && stripeIDRe.MatchString(t.ProductID) {
 			form := url.Values{"active": {"false"}}
 			key := idemKey("tier", strconv.FormatInt(t.ID, 10), "archive")
 			if err := stripeCall(s, "POST", "/v1/products/"+t.ProductID, form, key, newDeadline(adminStripeWait), nil); err != nil {

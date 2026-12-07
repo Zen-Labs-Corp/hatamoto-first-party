@@ -71,7 +71,7 @@ func syncTier(s settings, t tier, dl deadline) (syncResult, error) {
 		if err := stripeCall(s, "POST", "/v1/products", form, idemKey("tier", t.Slug, "product", attemptHash(form)), dl, &out); err != nil {
 			return res, err
 		}
-		if !idRe.MatchString(out.ID) {
+		if !stripeIDRe.MatchString(out.ID) {
 			return res, errProviderBadAnswer
 		}
 		if err := dbExec(sqlSetProduct, t.ID, out.ID); err != nil {
@@ -137,7 +137,7 @@ func syncTier(s settings, t tier, dl deadline) (syncResult, error) {
 			if err := stripeCall(s, "POST", "/v1/prices", form, key, dl, &out); err != nil {
 				return res, err
 			}
-			if !idRe.MatchString(out.ID) {
+			if !stripeIDRe.MatchString(out.ID) {
 				return res, errProviderBadAnswer
 			}
 			if err := dbExec(side.set, t.ID, out.ID, *side.want, t.Currency); err != nil {
@@ -159,7 +159,7 @@ func syncTier(s settings, t tier, dl deadline) (syncResult, error) {
 
 // archivePrice stops Stripe offering a price; existing subscriptions keep it.
 func archivePrice(s settings, id string, dl deadline) error {
-	if !idRe.MatchString(id) {
+	if !stripeIDRe.MatchString(id) {
 		return errProviderRefused
 	}
 	form := url.Values{"active": {"false"}}

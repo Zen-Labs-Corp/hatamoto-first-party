@@ -10,9 +10,9 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-// hookRig is a fake host with the webhook statements: the event table and the
+// stripeHookRig is a fake host with the webhook statements: the event table and the
 // plan effects, every write recorded in call order.
-type hookRig struct {
+type stripeHookRig struct {
 	h       *fakeHost
 	seen    map[string]bool
 	writes  []string // "effect" or "record:<id>", in call order
@@ -20,11 +20,11 @@ type hookRig struct {
 	applied *planRig
 }
 
-func newHookRig(t *testing.T) *hookRig {
+func newStripeHookRig(t *testing.T) *stripeHookRig {
 	t.Helper()
 	pr := newPlanRig(t)
 	pr.heldSub, pr.heldCustomer = "sub_test1", "cus_test1"
-	r := &hookRig{h: pr.h, seen: map[string]bool{}, applied: pr}
+	r := &stripeHookRig{h: pr.h, seen: map[string]bool{}, applied: pr}
 	r.h.settings = `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `"}`
 	fail := func(step string) error {
 		if r.failing == step {
@@ -105,7 +105,7 @@ func TestStripeWebhook(t *testing.T) {
 			"too large": signedHook(strings.Repeat("x", maxWebhookBody+1)),
 		}
 		for name, req := range cases {
-			rig := newHookRig(t)
+			rig := newStripeHookRig(t)
 			if status, out := postHook(t, req); status != 400 {
 				t.Errorf("%s: %d %s", name, status, out)
 			}
@@ -116,7 +116,7 @@ func TestStripeWebhook(t *testing.T) {
 	})
 
 	t.Run("no webhook secret stored", func(t *testing.T) {
-		rig := newHookRig(t)
+		rig := newStripeHookRig(t)
 		rig.h.settings = `{"stripe_secret_key":"` + testStripeKey + `"}`
 		if status, out := postHook(t, signedHook(subUpdatedBody)); status != 400 || strings.Contains(out, testStripeSecret) {
 			t.Fatalf("%d %s", status, out)
@@ -124,7 +124,7 @@ func TestStripeWebhook(t *testing.T) {
 	})
 
 	t.Run("a header name in any case is read", func(t *testing.T) {
-		newHookRig(t)
+		newStripeHookRig(t)
 		r := signedHook(subUpdatedBody)
 		r.Headers = map[string]string{"Content-Type": "application/json; charset=utf-8", "STRIPE-SIGNATURE": r.Headers["Stripe-Signature"]}
 		if status, out := postHook(t, r); status != 200 {
@@ -133,7 +133,7 @@ func TestStripeWebhook(t *testing.T) {
 	})
 
 	t.Run("a valid event runs its effect, then is recorded once", func(t *testing.T) {
-		rig := newHookRig(t)
+		rig := newStripeHookRig(t)
 		status, out := postHook(t, signedHook(subUpdatedBody))
 		if status != 200 || out != `{"status":"ok"}` {
 			t.Fatalf("%d %s", status, out)
@@ -144,7 +144,7 @@ func TestStripeWebhook(t *testing.T) {
 	})
 
 	t.Run("a replayed event is a duplicate and writes nothing", func(t *testing.T) {
-		rig := newHookRig(t)
+		rig := newStripeHookRig(t)
 		rig.seen["evt_u1"] = true
 		status, out := postHook(t, signedHook(subUpdatedBody))
 		if status != 200 || out != `{"status":"duplicate"}` || len(rig.writes) != 0 {
@@ -153,7 +153,7 @@ func TestStripeWebhook(t *testing.T) {
 	})
 
 	t.Run("an unknown signed type is ignored with no write", func(t *testing.T) {
-		rig := newHookRig(t)
+		rig := newStripeHookRig(t)
 		body := strings.Replace(subUpdatedBody, "customer.subscription.updated", "charge.refunded", 1)
 		status, out := postHook(t, signedHook(body))
 		if status != 200 || out != `{"status":"ignored"}` || len(rig.writes) != 0 || len(rig.h.dbCalls()) != 0 {
@@ -162,7 +162,7 @@ func TestStripeWebhook(t *testing.T) {
 	})
 
 	t.Run("another product on the account is ignored and not recorded", func(t *testing.T) {
-		rig := newHookRig(t)
+		rig := newStripeHookRig(t)
 		body := strings.Replace(subUpdatedBody, `"hm_tier":"pro"`, `"other":"x"`, 1)
 		status, out := postHook(t, signedHook(body))
 		if status != 200 || out != `{"status":"ignored"}` || len(rig.writes) != 0 {
@@ -171,7 +171,7 @@ func TestStripeWebhook(t *testing.T) {
 	})
 
 	t.Run("a failing effect is a 503 and is not recorded", func(t *testing.T) {
-		rig := newHookRig(t)
+		rig := newStripeHookRig(t)
 		rig.failing = "effect"
 		status, out := postHook(t, signedHook(subUpdatedBody))
 		if status != http.StatusServiceUnavailable || len(rig.writes) != 0 || rig.seen["evt_u1"] {
@@ -185,7 +185,7 @@ func TestStripeWebhook(t *testing.T) {
 	})
 
 	t.Run("a member who is not known yet is retried", func(t *testing.T) {
-		rig := newHookRig(t)
+		rig := newStripeHookRig(t)
 		rig.applied.heldSub, rig.applied.heldCustomer = "", ""
 		status, _ := postHook(t, signedHook(subUpdatedBody))
 		if status != http.StatusServiceUnavailable || rig.seen["evt_u1"] {
@@ -195,7 +195,7 @@ func TestStripeWebhook(t *testing.T) {
 
 	t.Run("database trouble before the effect is a 503", func(t *testing.T) {
 		for _, step := range []string{"seen", "record"} {
-			rig := newHookRig(t)
+			rig := newStripeHookRig(t)
 			rig.failing = step
 			if status, _ := postHook(t, signedHook(subUpdatedBody)); status != http.StatusServiceUnavailable {
 				t.Errorf("%s: status %d", step, status)
@@ -205,7 +205,7 @@ func TestStripeWebhook(t *testing.T) {
 	})
 
 	t.Run("settings unavailable is a 503", func(t *testing.T) {
-		rig := newHookRig(t)
+		rig := newStripeHookRig(t)
 		rig.h.hostErr[sdk.FnSettingsGet] = errors.New("down")
 		if status, _ := postHook(t, signedHook(subUpdatedBody)); status != http.StatusServiceUnavailable {
 			t.Fatalf("status %d", status)
@@ -213,7 +213,7 @@ func TestStripeWebhook(t *testing.T) {
 	})
 
 	t.Run("a checkout without an address is acknowledged", func(t *testing.T) {
-		rig := newHookRig(t)
+		rig := newStripeHookRig(t)
 		body := `{"id":"evt_c1","type":"checkout.session.completed","created":1,"data":{"object":{"mode":"subscription","customer":"cus_x","subscription":"sub_x","customer_email":"nope","metadata":{"hm_tier":"pro"}}}}`
 		status, out := postHook(t, signedHook(body))
 		if status != 200 || out != `{"status":"ignored"}` || rig.seen["evt_c1"] {
