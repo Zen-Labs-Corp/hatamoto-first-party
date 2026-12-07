@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Feedback</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Feedback</h1>
+    <p class="muted">Last 30 days, ranked by No votes</p>
+    <p id="note" class="muted"></p>
+    <p id="notice" class="notice" hidden></p>
+
+    <section id="kpis" class="kpis" aria-label="Summary"></section>
+
+    <p id="empty" class="empty" hidden>No votes in the last 30 days.</p>
+    <table id="table" hidden>
+      <thead>
+        <tr><th>Page</th><th>Yes</th><th>No</th></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </main>
+  <script src="/plugin-ui/_sdk/bridge.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
