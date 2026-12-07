@@ -139,7 +139,7 @@ func (m *qmodel) rules() []sqlRule {
 				}
 				if r.state == "queued" && !r.next.After(now) && !r.lease.After(now) {
 					r.lease = lease
-					out = append(out, fmt.Sprintf(`{"id":%d,"issue_id":1,"code":"c%d","variant":"full","attempts":%d,"email":"m%d@example.com","status":"active","consent_at":null}`, r.id, r.id, r.attempts, r.id))
+					out = append(out, fmt.Sprintf(`{"id":%d,"issue_id":1,"code":"%032x","variant":"full","attempts":%d,"email":"m%d@example.com","status":"active","consent_at":null}`, r.id, r.id, r.attempts, r.id))
 				}
 			}
 			return "[" + strings.Join(out, ",") + "]", 0, nil
