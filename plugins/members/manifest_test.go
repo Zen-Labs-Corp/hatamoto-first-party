@@ -76,7 +76,7 @@ func TestManifestPermissions(t *testing.T) {
 		t.Fatalf("permissions %v", sortedCopy(got))
 	}
 	raw, _ := os.ReadFile("plugin.json")
-	for _, bad := range []string{"site.scripts", "client.key", "builder_sources", "full_blocks"} {
+	for _, bad := range []string{"site.scripts", "client.key", "full_blocks"} {
 		if strings.Contains(string(raw), bad) {
 			t.Errorf("plugin.json contains %q", bad)
 		}
@@ -86,6 +86,9 @@ func TestManifestPermissions(t *testing.T) {
 	}
 	if !m.AccessProvider {
 		t.Fatal("access_provider is not true")
+	}
+	if len(m.BuilderSources) != 1 || m.BuilderSources[0].Name != "access_options" || m.BuilderSources[0].Kind != sdk.BuilderSourceItems {
+		t.Fatalf("builder sources %+v", m.BuilderSources)
 	}
 	hosts := []string{"api.stripe.com", "api.postmarkapp.com", "api.mailgun.net", "api.eu.mailgun.net"}
 	for _, prefix := range []string{"email", "sns"} {
@@ -177,7 +180,7 @@ func TestManifestWasmExports(t *testing.T) {
 	for _, match := range regexp.MustCompile(`(?m)^//go:wasmexport (\w+)$`).FindAllStringSubmatch(string(raw), -1) {
 		got = append(got, match[1])
 	}
-	want := []string{"http_handle", "filter_render_page", "filter_access_check", "on_cron_prune"}
+	want := []string{"http_handle", "filter_render_page", "filter_access_check", "filter_builder_data", "on_cron_prune"}
 	if !slices.Equal(sortedCopy(got), sortedCopy(want)) {
 		t.Fatalf("exports %v, want %v", got, want)
 	}

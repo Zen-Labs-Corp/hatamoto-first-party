@@ -5,7 +5,28 @@ import (
 	"hatamoto.dev/sdk/guest"
 )
 
-func init() { guest.OnFilter(sdk.AccessCheck, accessCheck) }
+func init() {
+	guest.OnFilter(sdk.AccessCheck, accessCheck)
+	guest.OnFilter(sdk.BuilderData, builderData)
+}
+
+// accessOptionsSource is the builder.data source the core reads for the
+// "Who can read this" choices of the post editor. The core adds Public itself.
+const accessOptionsSource = "access_options"
+
+// builderData answers the access_options source with the levels this version
+// can grant. It reads nothing. Tier items come with the paid part.
+func builderData(r sdk.BuilderDataRequest) (sdk.BuilderDataRequest, error) {
+	for _, q := range r.Requests {
+		if q.Source != "ext.members."+accessOptionsSource {
+			continue
+		}
+		r.Results = append(r.Results, sdk.BuilderDataResult{ID: q.ID, Items: []sdk.BuilderDataItem{
+			{Title: "Members", Attrs: map[string]string{"level": sdk.AccessMembers}},
+		}})
+	}
+	return r, nil
+}
 
 // accessCheck answers the core's content-access question for the members
 // level. It fails closed and never returns an error: any doubt (no cookie, a

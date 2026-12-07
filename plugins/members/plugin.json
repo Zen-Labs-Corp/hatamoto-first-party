@@ -76,6 +76,13 @@
     }
   },
   "access_provider": true,
+  "builder_sources": [
+    {
+      "name": "access_options",
+      "label": "Access options",
+      "kind": "items"
+    }
+  ],
   "allowed_hosts": [
     "api.stripe.com",
     "api.postmarkapp.com",

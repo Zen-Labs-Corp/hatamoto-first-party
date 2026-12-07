@@ -22,6 +22,10 @@ Create these pages with a section of the matching type (`members_signin`, `membe
 
 The pages work without JavaScript.
 
+### Members-only posts
+
+The plugin is the site's access provider. In the post editor, **Who can read this** offers Public and Members. A visitor with a confirmed, active sign-in reads a Members post in full; everyone else sees the teaser (the part before the cut). The page of a signed-in visitor is not stored in the shared page cache. Paid and tier choices arrive with the paid part, and so does a sign-in prompt at the cut: until then a visitor who is not granted sees the teaser only. A theme can add a `members_gate` section to show its own prompt there.
+
 ## Settings
 
 - **Sender name**: signs the sign-in and confirmation mails. It appears in the mail body.
@@ -44,7 +48,7 @@ The From address of every mail is the site's own mail identity; a plugin cannot 
 - `log`: writes a step name and an error code when something fails; never an address, token or cookie value.
 - `terms.read`: declared now, used by later versions.
 - `http.fetch`: declared now, used by later versions.
-- `builder.data`: declared now, used by later versions.
+- `builder.data`: answers the `access_options` source, which lists the choices of the post editor's "Who can read this" setting (see Use). It reads nothing and returns no member data.
 
 ## Data kept
 
@@ -87,6 +91,7 @@ A text cell that starts with `=`, `+`, `-` or `@` gets a leading quote so a spre
 - The hourly clean-up deletes expired rows in batches of 1000 for up to 6 seconds in total, shared between the kinds of row, and continues the next hour.
 - The Members CSV holds up to about 900 KiB.
 - The admin list shows 50 members per page.
+- A members-only post checks the visitor's session once per request, in at most 1 second; any doubt or error shows the teaser, never the full post.
 
 ## Security notes
 

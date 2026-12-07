@@ -99,3 +99,25 @@ func TestAccessCheckRecoversFromPanic(t *testing.T) {
 		t.Fatalf("%+v %v", out, err)
 	}
 }
+
+func TestBuilderDataAccessOptions(t *testing.T) {
+	in, _ := json.Marshal(sdk.BuilderDataRequest{Requests: []sdk.BuilderDataQuery{
+		{ID: "a", Source: "ext.members.access_options", Limit: 1000},
+		{ID: "b", Source: "ext.members.other"},
+	}})
+	out, err := guest.Handle(sdk.BuilderData.Export(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got sdk.BuilderDataRequest
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Results) != 1 || got.Results[0].ID != "a" || got.Results[0].Error != "" {
+		t.Fatalf("results %+v", got.Results)
+	}
+	items := got.Results[0].Items
+	if len(items) != 1 || items[0].Title != "Members" || items[0].Attrs["level"] != "members" || items[0].Attrs["tier"] != "" {
+		t.Fatalf("items %+v", items)
+	}
+}

@@ -16,6 +16,9 @@ func httpHandle() int32 { return guest.Run(guest.HTTPExport) }
 //go:wasmexport filter_access_check
 func filterAccessCheck() int32 { return guest.Run(sdk.AccessCheck.Export()) }
 
+//go:wasmexport filter_builder_data
+func filterBuilderData() int32 { return guest.Run(sdk.BuilderData.Export()) }
+
 //go:wasmexport filter_render_page
 func filterRenderPage() int32 { return guest.Run(sdk.RenderPage.Export()) }
 

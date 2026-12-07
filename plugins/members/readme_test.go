@@ -47,11 +47,20 @@ func TestReadmeExplainsPermissions(t *testing.T) {
 			t.Errorf("README Permissions does not explain %s", p)
 		}
 	}
-	for _, later := range []string{"terms.read", "http.fetch", "builder.data"} {
+	for _, later := range []string{"terms.read", "http.fetch"} {
 		line := regexp.MustCompile("(?m)^- `" + regexp.QuoteMeta(later) + "`.*$").FindString(section)
 		if !strings.Contains(line, "declared now, used by later versions") {
 			t.Errorf("README does not say %s is for later versions: %q", later, line)
 		}
+	}
+}
+
+func TestReadmeExplainsAccess(t *testing.T) {
+	if p := readmeSection(t, "Permissions"); !strings.Contains(p, "access_options") {
+		t.Error("README Permissions does not explain the access_options source")
+	}
+	if u := readmeSection(t, "Use"); !strings.Contains(u, "Who can read this") {
+		t.Error("README Use does not explain restricting a post")
 	}
 }
 
