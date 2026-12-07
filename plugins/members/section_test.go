@@ -36,7 +36,7 @@ func renderSection(t *testing.T, typ string, content map[string]any) string {
 		t.Fatal(err)
 	}
 	var b bytes.Buffer
-	if err := tpl.ExecuteTemplate(&b, "section-"+typ, map[string]any{"Content": content}); err != nil {
+	if err := tpl.ExecuteTemplate(&b, "section-"+typ, map[string]any{"Content": content, "Page": map[string]any{"Path": "/posts/a"}}); err != nil {
 		t.Fatal(err)
 	}
 	return b.String()
@@ -87,5 +87,22 @@ func TestSectionsAvoidBannedMarkup(t *testing.T) {
 				t.Errorf("%s: form is not a POST to a declared public route: %s", file, f)
 			}
 		}
+	}
+}
+
+// The consent record names the page the form sits on, whatever the owner put
+// in the section's source content.
+func TestSignupSectionPostsPagePath(t *testing.T) {
+	for _, content := range []map[string]any{{}, {"source": "newsletter"}} {
+		out := renderSection(t, "members_signup", content)
+		if !strings.Contains(out, `name="page" value="/posts/a"`) {
+			t.Errorf("content %v: page not the page path: %s", content, out)
+		}
+	}
+	if out := renderSection(t, "members_signup", map[string]any{}); !strings.Contains(out, `name="source" value="/posts/a"`) {
+		t.Errorf("source does not default to the page path: %s", out)
+	}
+	if out := renderSection(t, "members_signup", map[string]any{"source": "newsletter"}); !strings.Contains(out, `name="source" value="newsletter"`) {
+		t.Errorf("owner source lost: %s", out)
 	}
 }
