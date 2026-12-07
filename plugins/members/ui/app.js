@@ -1,5 +1,5 @@
-// Members admin page: the Members tab (search, labels, add, comp, CSV address)
-// and a placeholder Emails tab. It runs in a sandboxed iframe and reaches the
+// Members admin page: the Members tab (search, labels, add, comp, CSV address);
+// the Emails tab is in emails.js. It runs in a sandboxed iframe and reaches the
 // plugin only through the hatamoto bridge. Text is set with textContent or
 // value, never as markup. The frame cannot download, so the CSV address is
 // shown in a field that selects on click.
@@ -20,7 +20,6 @@ const STRINGS = {
   addMember: "Add member", email: "Email", name: "Name", note: "Note", labels: "Labels (comma separated)", add: "Add", cancel: "Cancel",
   added: "Member added.", exists: "That address is already a member.",
   comp: "Give a comp", compUntil: "Comp ends on", save: "Save", clear: "Clear", compSaved: "Comp saved.", compCleared: "Comp cleared.",
-  emailsLater: "Arrives with sending.",
 };
 
 const TABS = ["members", "emails"]; // dashboard, tiers, import and settings arrive with their parts
@@ -124,8 +123,7 @@ function showTab(tab) {
     if (!state.labelSelect) $("#panel-members").replaceChildren(toolbar(), el("div", { id: "add-slot" }), el("div", { id: "results" }));
     return loadMembers(false);
   }
-  $("#panel-emails").replaceChildren(p(STRINGS.emailsLater, "muted"));
-  return undefined;
+  return renderEmails($("#panel-emails"), { api, el, say, run });
 }
 
 let searchTimer = 0;

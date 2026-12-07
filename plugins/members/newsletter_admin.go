@@ -18,8 +18,8 @@ const (
 
 const (
 	sqlAdminIssues = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'entity_id', x.entity_id, 'title', x.subject, 'audience', x.audience, ` +
-		`'mode', x.mode, 'state', x.state, 'total', x.total, 'settled', x.settled, 'sent', x.sent, 'opened', x.opened, 'unknown', x.unknown) ORDER BY x.id DESC), '[]'::jsonb) ` +
-		`FROM (SELECT i.id, i.entity_id, i.subject, i.audience, i.mode, i.state, count(s.id) AS total, ` +
+		`'mode', x.mode, 'state', x.state, 'finished_at', x.finished_at, 'total', x.total, 'settled', x.settled, 'sent', x.sent, 'opened', x.opened, 'unknown', x.unknown) ORDER BY x.id DESC), '[]'::jsonb) ` +
+		`FROM (SELECT i.id, i.entity_id, i.subject, i.audience, i.mode, i.state, i.finished_at, count(s.id) AS total, ` +
 		`count(s.id) FILTER (WHERE s.state IN ('sent', 'failed', 'suppressed', 'unknown', 'cancelled')) AS settled, ` +
 		`count(s.id) FILTER (WHERE s.state = 'sent') AS sent, count(s.id) FILTER (WHERE s.opened_at IS NOT NULL) AS opened, ` +
 		`count(s.id) FILTER (WHERE s.state = 'unknown') AS unknown ` +
@@ -114,6 +114,7 @@ func adminEmails(sdk.HTTPRequest) sdk.HTTPResponse {
 		Audience audience `json:"audience"`
 		Mode     string   `json:"mode"`
 		State    string   `json:"state"`
+		Finished *string  `json:"finished_at"`
 		Total    int      `json:"total"`
 		Settled  int      `json:"settled"`
 		Sent     int      `json:"sent"`
@@ -127,7 +128,7 @@ func adminEmails(sdk.HTTPRequest) sdk.HTTPResponse {
 	issues := make([]map[string]any, 0, len(rows))
 	for _, x := range rows {
 		issues = append(issues, map[string]any{
-			"id": x.ID, "entity_id": x.EntityID, "title": x.Title, "audience": x.Audience, "mode": x.Mode, "state": x.State,
+			"id": x.ID, "entity_id": x.EntityID, "title": x.Title, "audience": x.Audience, "mode": x.Mode, "state": x.State, "finished_at": x.Finished,
 			"total": x.Total, "progress_pct": pct(x.Settled, x.Total), "sent": x.Sent, "opens_pct": pct(x.Opened, x.Sent), "unknown": x.Unknown,
 		})
 	}
