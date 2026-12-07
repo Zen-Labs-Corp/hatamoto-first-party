@@ -16,12 +16,17 @@ func init() { guest.OnHTTP(serve) }
 func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	switch r.Method + " " + r.Pattern {
 	case "POST /signup":
+		return serveSignup(r), nil
 	case "POST /signin":
+		return serveSignin(r), nil
 	case "GET /verify", "HEAD /verify":
 		// GET only redirects; it never consumes a token (plan DEC-1).
+		return serveVerifyGet(r), nil
 	case "POST /verify":
 		// The only route that consumes a sign-in token.
+		return serveVerifyPost(r), nil
 	case "POST /signout":
+		return serveSignout(r), nil
 	case "POST /save":
 	case "POST /unsave":
 	case "POST /prefs":

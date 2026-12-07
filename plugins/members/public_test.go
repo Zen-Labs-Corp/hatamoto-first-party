@@ -1,0 +1,372 @@
+package main
+
+import (
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+// site is a fake host with the member model, a site address and settings.
+func site(t *testing.T) (*fakeHost, *model) {
+	t.Helper()
+	h := newFakeHost(t)
+	m := h.useModel()
+	withSite(h)
+	useClock(t, t0)
+	return h, m
+}
+
+func formReq(pattern string, vals url.Values, cookies map[string]string) sdk.HTTPRequest {
+	return sdk.HTTPRequest{
+		Method: "POST", Pattern: pattern, Cookies: cookies, Body: vals.Encode(),
+		Headers: map[string]string{"content-type": "application/x-www-form-urlencoded"},
+	}
+}
+
+func do(r sdk.HTTPRequest) sdk.HTTPResponse {
+	res, err := serve(r)
+	if err != nil {
+		panic(err)
+	}
+	return res
+}
+
+func post(pattern string, vals url.Values, cookies map[string]string) sdk.HTTPResponse {
+	return do(formReq(pattern, vals, cookies))
+}
+
+func loc(res sdk.HTTPResponse) string { return res.Headers["Location"] }
+
+var tokenInMail = regexp.MustCompile(`verify\?t=([A-Za-z0-9_-]{43})`)
+
+// lastToken returns the token of the newest mail.
+func lastToken(t *testing.T, h *fakeHost) string {
+	t.Helper()
+	if len(h.mails) == 0 {
+		t.Fatal("no mail sent")
+	}
+	mm := tokenInMail.FindStringSubmatch(h.mails[len(h.mails)-1]["text"].(string))
+	if mm == nil {
+		t.Fatalf("no verify link in %q", h.mails[len(h.mails)-1]["text"])
+	}
+	return mm[1]
+}
+
+func TestSignupConfirmSignIn(t *testing.T) {
+	h, m := site(t)
+	res := post("/signup", url.Values{"email": {"Ada@Example.com"}, "source": {"/posts/a"}, "page": {"/posts/a"}}, nil)
+	if res.Status != 303 || loc(res) != "/signin?sent=1" {
+		t.Fatalf("signup: %d %q", res.Status, loc(res))
+	}
+	if len(m.members) != 1 || m.members[0].Email != "ada@example.com" || m.members[0].Status != "pending" || m.members[0].Source != "/posts/a" {
+		t.Fatalf("members %+v", m.members)
+	}
+	if len(m.consents) != 1 {
+		t.Fatalf("consents %+v", m.consents)
+	}
+	c := m.consents[0]
+	if c.TextVersion != "signup-v1" || c.Page != "/posts/a" || c.How != "form" || c.Confirmed || c.Kind != "signup" || !c.Created.Equal(t0) {
+		t.Fatalf("consent %+v", c)
+	}
+	if len(h.mails) != 1 || h.mails[0]["to"].([]any)[0] != "ada@example.com" || h.mails[0]["subject"] != "Confirm your email" {
+		t.Fatalf("mails %v", h.mails)
+	}
+	raw := lastToken(t, h)
+	if len(m.tokens) != 1 || m.tokens[0].Hash == raw || !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(m.tokens[0].Hash) {
+		t.Fatalf("token row %+v", m.tokens)
+	}
+	for _, c := range h.dbCalls() {
+		for _, a := range c.args {
+			if a == raw {
+				t.Fatalf("raw token reached the database: %v", c.args)
+			}
+		}
+	}
+
+	res = do(sdk.HTTPRequest{Method: "GET", Pattern: "/verify", Query: map[string][]string{"t": {raw}}})
+	if res.Status != 303 || loc(res) != "/signin?t="+raw {
+		t.Fatalf("GET verify: %d %q", res.Status, loc(res))
+	}
+	res = post("/verify", url.Values{"t": {raw}}, nil)
+	if res.Status != 303 || loc(res) != "/welcome?from=%2Fposts%2Fa" {
+		t.Fatalf("POST verify: %d %q", res.Status, loc(res))
+	}
+	if len(res.SetCookies) != 1 || res.SetCookies[0].Name != "s" || res.SetCookies[0].MaxAge != 2592000 || res.SetCookies[0].Value == "" {
+		t.Fatalf("cookies %+v", res.SetCookies)
+	}
+	if m.members[0].Status != "active" || !m.consents[0].Confirmed || m.consents[0].ConfirmedAt == nil {
+		t.Fatalf("not confirmed: %+v %+v", m.members[0], m.consents[0])
+	}
+	sess, _ := sessionStatus(res.SetCookies[0].Value)
+	if sess == nil || sess.Status != "active" {
+		t.Fatalf("session %+v", sess)
+	}
+	kinds := []string{}
+	for _, e := range m.events {
+		kinds = append(kinds, e.Kind)
+	}
+	if strings.Join(kinds, ",") != "signup,confirmed,signin" {
+		t.Fatalf("events %v", kinds)
+	}
+}
+
+func TestVerifyGetDoesNotConsume(t *testing.T) {
+	h, m := site(t)
+	post("/signup", url.Values{"email": {"ada@example.com"}}, nil)
+	raw := lastToken(t, h)
+	before := len(h.calls)
+	for i := 0; i < 3; i++ {
+		for _, method := range []string{"GET", "HEAD"} {
+			res := do(sdk.HTTPRequest{Method: method, Pattern: "/verify", Query: map[string][]string{"t": {raw}}})
+			if res.Status != 303 || loc(res) != "/signin?t="+raw || len(res.SetCookies) != 0 {
+				t.Fatalf("%s verify: %d %q %v", method, res.Status, loc(res), res.SetCookies)
+			}
+		}
+	}
+	if len(h.calls) != before {
+		t.Fatalf("GET /verify made host calls: %v", h.calls[before:])
+	}
+	if m.tokens[0].Used != nil {
+		t.Fatal("GET consumed the token")
+	}
+	if res := post("/verify", url.Values{"t": {raw}}, nil); loc(res) != "/welcome" {
+		t.Fatalf("POST verify after GETs: %q", loc(res))
+	}
+	for _, bad := range []string{"//evil.example", strings.Repeat("a", 44), strings.Repeat("a", 42), "", strings.Repeat("a", 42) + "/", "https://evil.example"} {
+		res := do(sdk.HTTPRequest{Method: "GET", Pattern: "/verify", Query: map[string][]string{"t": {bad}}})
+		if loc(res) != "/signin?e=link" {
+			t.Errorf("t=%q -> %q", bad, loc(res))
+		}
+	}
+	if res := do(sdk.HTTPRequest{Method: "GET", Pattern: "/verify"}); loc(res) != "/signin?e=link" {
+		t.Errorf("no t -> %q", loc(res))
+	}
+}
+
+func TestTokenSingleUse(t *testing.T) {
+	h, _ := site(t)
+	post("/signup", url.Values{"email": {"ada@example.com"}}, nil)
+	raw := lastToken(t, h)
+	if res := post("/verify", url.Values{"t": {raw}}, nil); loc(res) != "/welcome" {
+		t.Fatalf("first use: %q", loc(res))
+	}
+	res := post("/verify", url.Values{"t": {raw}}, nil)
+	if res.Status != 303 || loc(res) != "/signin?e=link" || len(res.SetCookies) != 0 {
+		t.Fatalf("second use: %d %q %v", res.Status, loc(res), res.SetCookies)
+	}
+}
+
+func TestTokenExpires15Min(t *testing.T) {
+	h, _ := site(t)
+	clock := useClock(t, t0)
+	post("/signup", url.Values{"email": {"ada@example.com"}}, nil)
+	raw := lastToken(t, h)
+	*clock = t0.Add(16 * time.Minute)
+	res := post("/verify", url.Values{"t": {raw}}, nil)
+	if loc(res) != "/signin?e=link" || len(res.SetCookies) != 0 {
+		t.Fatalf("%q %v", loc(res), res.SetCookies)
+	}
+}
+
+func TestSignInDoesNotRevealAddress(t *testing.T) {
+	h, m := site(t)
+	m.members = append(m.members, &memberRow{ID: 1, Email: "known@example.com", Status: "active"})
+	m.nextID = 1
+	known := post("/signin", url.Values{"email": {"known@example.com"}, "from": {"/posts/a"}}, nil)
+	if len(h.mails) != 1 || h.mails[0]["subject"] != "Your sign-in link" {
+		t.Fatalf("known address got %v", h.mails)
+	}
+	for _, in := range []string{"unknown@example.com", "not an address", ""} {
+		unknown := post("/signin", url.Values{"email": {in}, "from": {"/posts/a"}}, nil)
+		if unknown.Status != known.Status || loc(unknown) != loc(known) || len(unknown.SetCookies) != 0 ||
+			len(unknown.Headers) != len(known.Headers) || unknown.Body != known.Body {
+			t.Fatalf("%q answered %+v, known answered %+v", in, unknown, known)
+		}
+	}
+	if loc(known) != "/signin?sent=1" || len(h.mails) != 1 {
+		t.Fatalf("location %q, %d mails", loc(known), len(h.mails))
+	}
+	// A pending address gets the confirm link.
+	m.members = append(m.members, &memberRow{ID: 2, Email: "wait@example.com", Status: "pending"})
+	post("/signin", url.Values{"email": {"wait@example.com"}}, nil)
+	if len(h.mails) != 2 || h.mails[1]["subject"] != "Confirm your email" {
+		t.Fatalf("pending address got %v", h.mails[1:])
+	}
+	// An unsubscribed one gets nothing.
+	m.members = append(m.members, &memberRow{ID: 3, Email: "gone@example.com", Status: "unsubscribed"})
+	post("/signin", url.Values{"email": {"gone@example.com"}}, nil)
+	if len(h.mails) != 2 {
+		t.Fatalf("unsubscribed address got mail: %v", h.mails[2:])
+	}
+}
+
+func TestSignupExistingMember(t *testing.T) {
+	h, m := site(t)
+	m.members = append(m.members, &memberRow{ID: 1, Email: "known@example.com", Status: "active"})
+	m.nextID = 1
+	res := post("/signup", url.Values{"email": {"known@example.com"}}, nil)
+	if loc(res) != "/signin?sent=1" || len(m.members) != 1 || len(m.consents) != 0 {
+		t.Fatalf("%q members %d consents %d", loc(res), len(m.members), len(m.consents))
+	}
+	if len(h.mails) != 1 || h.mails[0]["subject"] != "Your sign-in link" {
+		t.Fatalf("mails %v", h.mails)
+	}
+	if res := post("/signup", url.Values{"email": {"nope"}}, nil); loc(res) != "/signin?e=email" {
+		t.Fatalf("bad address: %q", loc(res))
+	}
+}
+
+func TestDoubleOptInOff(t *testing.T) {
+	h, m := site(t)
+	h.settings = `{"double_opt_in":false}`
+	res := post("/signup", url.Values{"email": {"ada@example.com"}, "page": {"/"}}, nil)
+	if loc(res) != "/signin?sent=1" {
+		t.Fatalf("%q", loc(res))
+	}
+	if len(m.members) != 1 || m.members[0].Status != "active" || m.members[0].Confirmed == nil {
+		t.Fatalf("members %+v", m.members)
+	}
+	if len(m.consents) != 1 || m.consents[0].How != "form" || m.consents[0].Confirmed {
+		t.Fatalf("consents %+v", m.consents)
+	}
+	if len(h.mails) != 0 || len(m.tokens) != 0 {
+		t.Fatalf("mails %v tokens %v", h.mails, m.tokens)
+	}
+}
+
+func TestSignupRefLabel(t *testing.T) {
+	cases := []struct {
+		cookie map[string]string
+		want   string
+	}{
+		{map[string]string{"ref": "social"}, "social"},
+		{map[string]string{"ref": "https://x.example/"}, "other"},
+		{map[string]string{"ref": "/posts/a"}, "other"},
+		{map[string]string{"ref": "Search"}, "other"},
+		{nil, "other"},
+	}
+	for _, c := range cases {
+		h, m := site(t)
+		res := post("/signup", url.Values{"email": {"ada@example.com"}}, c.cookie)
+		if len(m.events) == 0 || m.events[0].Kind != "signup" || m.events[0].Ref != c.want {
+			t.Errorf("cookie %v: events %+v, want ref %q", c.cookie, m.events, c.want)
+		}
+		raw := lastToken(t, h)
+		responses := []sdk.HTTPResponse{res,
+			post("/signin", url.Values{"email": {"ada@example.com"}}, c.cookie),
+			do(sdk.HTTPRequest{Method: "GET", Pattern: "/verify", Query: map[string][]string{"t": {raw}}}),
+			post("/verify", url.Values{"t": {raw}}, c.cookie),
+			post("/signout", url.Values{}, c.cookie),
+		}
+		for _, r := range responses {
+			for _, ck := range r.SetCookies {
+				if ck.Name == "ref" {
+					t.Errorf("a route set the ref cookie: %+v", ck)
+				}
+			}
+		}
+	}
+}
+
+func TestFormGuards(t *testing.T) {
+	h, m := site(t)
+	for _, pattern := range []string{"/signup", "/signin", "/verify", "/signout"} {
+		r := formReq(pattern, url.Values{"email": {"ada@example.com"}}, nil)
+		r.Headers["content-type"] = "application/json"
+		if res := do(r); res.Status != 415 {
+			t.Errorf("%s json: %d", pattern, res.Status)
+		}
+		r = formReq(pattern, url.Values{"email": {"ada@example.com"}}, nil)
+		r.Body = "email=" + strings.Repeat("a", 8200)
+		if res := do(r); res.Status != 413 {
+			t.Errorf("%s big: %d", pattern, res.Status)
+		}
+		r = formReq(pattern, url.Values{"email": {"ada@example.com"}}, nil)
+		r.BodyB64 = "YQ=="
+		if res := do(r); res.Status != 400 {
+			t.Errorf("%s b64: %d", pattern, res.Status)
+		}
+	}
+	if len(m.members) != 0 || len(h.dbCalls()) != 0 {
+		t.Fatalf("a refused form reached the database: %v", h.dbCalls())
+	}
+	// A charset parameter on the content type is fine.
+	r := formReq("/signin", url.Values{"email": {"x@example.com"}}, nil)
+	r.Headers["content-type"] = "application/x-www-form-urlencoded; charset=UTF-8"
+	if res := do(r); res.Status != 303 {
+		t.Errorf("charset: %d", res.Status)
+	}
+
+	// An open-redirect "from" never reaches a Location.
+	m.members = append(m.members, &memberRow{ID: 1, Email: "known@example.com", Status: "active"})
+	for _, from := range []string{"//evil.example", "https://evil.example/", `/\evil.example`, "javascript:alert(1)"} {
+		post("/signin", url.Values{"email": {"known@example.com"}, "from": {from}}, nil)
+		raw := lastToken(t, h)
+		res := post("/verify", url.Values{"t": {raw}}, nil)
+		if loc(res) != "/welcome" {
+			t.Errorf("from %q -> %q", from, loc(res))
+		}
+	}
+	// The hourly limit is five mails per address.
+	useClock(t, t0.Add(2*time.Hour))
+	post("/signin", url.Values{"email": {"known@example.com"}, "from": {"/posts/a b"}}, nil)
+	post("/signin", url.Values{"email": {"known@example.com"}, "from": {"/posts/a?x=1&y=2"}}, nil)
+	res := post("/verify", url.Values{"t": {lastToken(t, h)}}, nil)
+	if loc(res) != "/welcome?from=%2Fposts%2Fa%3Fx%3D1%26y%3D2" {
+		t.Errorf("good from -> %q", loc(res))
+	}
+}
+
+func TestSignout(t *testing.T) {
+	h, m := site(t)
+	post("/signup", url.Values{"email": {"ada@example.com"}}, nil)
+	res := post("/verify", url.Values{"t": {lastToken(t, h)}}, nil)
+	cookie := map[string]string{"s": res.SetCookies[0].Value}
+	if res := post("/signout", url.Values{"csrf": {"wrong"}}, cookie); res.Status != 403 || len(m.sessions) != 1 {
+		t.Fatalf("wrong csrf: %d, %d sessions", res.Status, len(m.sessions))
+	}
+	res = post("/signout", url.Values{"csrf": {m.sessions[0].CSRF}}, cookie)
+	if res.Status != 303 || loc(res) != "/" || len(m.sessions) != 0 || len(res.SetCookies) != 1 || res.SetCookies[0].Value != "" {
+		t.Fatalf("signout: %d %q %+v, %d sessions", res.Status, loc(res), res.SetCookies, len(m.sessions))
+	}
+	// Without a session it just goes home.
+	if res := post("/signout", url.Values{}, nil); res.Status != 303 || loc(res) != "/" {
+		t.Fatalf("no session: %d %q", res.Status, loc(res))
+	}
+}
+
+func TestNoSecretsInLogs(t *testing.T) {
+	h, m := site(t)
+	h.hostErr[sdk.FnMailSend] = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "cannot reach ada@example.com"}
+	post("/signup", url.Values{"email": {"ada@example.com"}}, nil)
+	post("/signin", url.Values{"email": {"ada@example.com"}}, nil)
+	if len(h.logs) == 0 {
+		t.Fatal("a failed mail logged nothing")
+	}
+	var secrets []string
+	for _, tk := range m.tokens {
+		secrets = append(secrets, tk.Hash)
+	}
+	assertNoSecrets(t, h.logs, secrets...)
+	tokenShaped := regexp.MustCompile(`[A-Za-z0-9_-]{40,}`)
+	for _, line := range h.logs {
+		if tokenShaped.MatchString(line) {
+			t.Errorf("log line looks like it holds a token: %q", line)
+		}
+	}
+	// A database failure also stays quiet about the address.
+	h.hostErr[sdk.FnDBExec] = &sdk.HostError{Code: sdk.ErrInternal, Message: "duplicate key ada@example.com"}
+	h.hostErr[sdk.FnDBQuery] = &sdk.HostError{Code: sdk.ErrInternal, Message: "duplicate key ada@example.com"}
+	res := post("/signup", url.Values{"email": {"bob@example.com"}}, nil)
+	if loc(res) != "/signin?sent=1" {
+		t.Fatalf("db failure answered %q", loc(res))
+	}
+	assertNoSecrets(t, h.logs)
+	if res := post("/verify", url.Values{"t": {newToken()}}, nil); loc(res) != "/signin?e=link" {
+		t.Fatalf("verify db failure: %q", loc(res))
+	}
+}
