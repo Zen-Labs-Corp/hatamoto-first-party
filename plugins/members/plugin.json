@@ -533,6 +533,10 @@
     {
       "method": "GET",
       "path": "/admin/insights/sources"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/members/{id}/delete"
     }
   ],
   "cron": [

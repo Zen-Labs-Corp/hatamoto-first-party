@@ -116,7 +116,8 @@ var ownerOnlyRoutes = map[string]bool{
 	"POST /admin/tiers/{id}/archive": true, "POST /admin/stripe/test": true,
 	"POST /admin/import/chunk": true, "POST /admin/import/dry-run": true, "GET /admin/import/dry-run.csv": true,
 	"POST /admin/import/commit": true, "GET /admin/import/runs": true,
-	"GET /admin/insights": true, "GET /admin/insights/posts": true, "GET /admin/insights/sources": true,
+	"POST /admin/members/{id}/delete": true,
+	"GET /admin/insights":             true, "GET /admin/insights/posts": true, "GET /admin/insights/sources": true,
 }
 
 func TestManifestRoles(t *testing.T) {
@@ -213,6 +214,8 @@ var contractRoutes = []string{
 	"POST /checkout", "GET /portal", "POST /hooks/stripe",
 	"GET /admin/tiers", "POST /admin/tiers", "POST /admin/tiers/{id}/sync",
 	"POST /admin/tiers/{id}/archive", "POST /admin/stripe/test",
+	// erasure (the contract's route table does not list it yet, like POST /verify)
+	"POST /admin/members/{id}/delete",
 	// import and insights
 	"POST /admin/import/chunk", "POST /admin/import/dry-run", "GET /admin/import/dry-run.csv",
 	"POST /admin/import/commit", "GET /admin/import/runs",
