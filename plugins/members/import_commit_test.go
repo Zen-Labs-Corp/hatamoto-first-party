@@ -46,6 +46,7 @@ func commitStub(t *testing.T, state string, windows int) (*fakeHost, *[]string) 
 		left--
 		return `[{"chunk":0,"line":5}]`, 0, nil
 	}
+	h.db[sqlCommitStale] = func([]any) (string, int64, error) { return `{"n":0}`, 0, nil }
 	for _, st := range commitSteps {
 		h.db[st.sql] = func([]any) (string, int64, error) { ran = append(ran, st.name); return "", 1, nil }
 	}
@@ -130,7 +131,7 @@ func TestCommitStatementsGuarded(t *testing.T) {
 	for _, st := range commitSteps {
 		assertGuardWords(t, st.sql)
 	}
-	for _, s := range []string{sqlCommitRun, sqlCommitWindow, sqlCommitCursor, sqlCommitResult, sqlCommitDelete, sqlCommitDone} {
+	for _, s := range []string{sqlCommitRun, sqlCommitWindow, sqlCommitCursor, sqlCommitStale, sqlCommitResult, sqlCommitDelete, sqlCommitDone} {
 		assertGuardWords(t, s)
 	}
 }
@@ -168,7 +169,7 @@ func seedRun(t *testing.T, e *pgEnv, run, file string, rows []commitRow) {
 		seed(t, e, `INSERT INTO import_rows (run_id, chunk, line, addr_hash, email, name, kind, suppress, comp_until, labels, outcome, tier_slug, sub_id, customer_id, plan_status, `+
 			`plan_interval, period_end, checked_at, created_at) VALUES ($1, 0, $2, $3, $4, 'N', $5, $6, $7::timestamptz, $8::jsonb, $9, $10, $11, $12, $13, `+
 			`CASE WHEN $11::text IS NULL THEN NULL ELSE 'month' END, CASE WHEN $11::text IS NULL THEN NULL ELSE '2027-03-01'::timestamptz END, `+
-			`CASE WHEN $11::text IS NULL THEN NULL ELSE '2027-01-31T10:00:00Z'::timestamptz END, now())`,
+			`CASE WHEN $11::text IS NULL THEN NULL ELSE '2027-02-01T10:00:00Z'::timestamptz END, now())`,
 			run, r.line, commitHash(r.email), r.email, r.kind, r.suppress, until, labels, r.outcome, tier, sub, cust, st)
 	}
 }
@@ -235,7 +236,7 @@ func TestCommitImport(t *testing.T) {
 	}
 	// plan columns, from the Stripe read
 	if n := count(t, e, `SELECT count(*) FROM members WHERE email = 'paid@example.com' AND tier_slug = 'supporter' AND plan_status = 'active' AND plan_interval = 'month' `+
-		`AND stripe_customer_id = 'cus_imp1' AND stripe_subscription_id = 'sub_imp1' AND plan_event_at = '2027-01-31T10:00:00Z' AND current_period_end = '2027-03-01'`); n != 1 {
+		`AND stripe_customer_id = 'cus_imp1' AND stripe_subscription_id = 'sub_imp1' AND plan_event_at = '2027-02-01T10:00:00Z' AND current_period_end = '2027-03-01'`); n != 1 {
 		t.Error("plan columns not written")
 	}
 	if n := count(t, e, `SELECT count(*) FROM members WHERE plan_status IS NOT NULL`); n != 1 {
@@ -408,5 +409,49 @@ func TestCommitExistingPlanPG(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM consents`); n != 0 {
 		t.Errorf("%d consents: an existing member is not a new signup", n)
+	}
+}
+
+// A plan read from Stripe more than a day before the commit is refused: an event of the
+// meantime was ignored, so the plan may no longer be true. Nothing is written.
+func TestCommitStalePlan(t *testing.T) {
+	h, ran := commitStub(t, "checked", 2)
+	h.db[sqlCommitStale] = func(a []any) (string, int64, error) {
+		if a[1] != timeArg(commitClock.Add(-24*time.Hour)) {
+			t.Errorf("bound %v", a[1])
+		}
+		return `{"n":3}`, 0, nil
+	}
+	code, out := commitCall(t, commitRunID)
+	if code != http.StatusConflict || !strings.Contains(fmt.Sprint(out["error"]), "check the file again") || len(*ran) != 0 {
+		t.Fatalf("%d %v ran %v", code, out, *ran)
+	}
+	// a commit that has started is not stopped half way
+	h, ran = commitStub(t, "importing", 1)
+	h.db[sqlCommitStale] = func([]any) (string, int64, error) {
+		t.Error("stale check on a started commit")
+		return `{"n":3}`, 0, nil
+	}
+	if code, out := commitCall(t, commitRunID); code != 200 || out["done"] != true {
+		t.Fatalf("%d %v", code, out)
+	}
+}
+
+func TestCommitStalePlanPG(t *testing.T) {
+	e := openPG(t)
+	useClock(t, commitClock)
+	rows := []commitRow{{line: 1, email: "paid@example.com", kind: "paid", outcome: "paid_found", tier: "supporter", sub: "sub_imp1", customer: "cus_imp1", pstatus: "active"}}
+	seedRun(t, e, commitRunID, "members.csv", rows)
+	seed(t, e, `UPDATE import_rows SET checked_at = '2027-01-31T11:59:00Z'`) // 24 h and 1 min before the commit
+	if code, out := commitCall(t, commitRunID); code != http.StatusConflict {
+		t.Fatalf("%d %v", code, out)
+	}
+	if n := count(t, e, `SELECT count(*) FROM members`); n != 0 {
+		t.Fatalf("%d members written", n)
+	}
+	seed(t, e, `UPDATE import_rows SET checked_at = '2027-01-31T12:01:00Z'`)
+	runCommit(t, commitRunID)
+	if n := count(t, e, `SELECT count(*) FROM members WHERE plan_status = 'active'`); n != 1 {
+		t.Fatal("a fresh plan was not written")
 	}
 }
