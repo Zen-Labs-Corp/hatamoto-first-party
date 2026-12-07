@@ -234,7 +234,7 @@ func TestDoubleOptInOff(t *testing.T) {
 	if len(m.consents) != 1 || m.consents[0].How != "form" || m.consents[0].Confirmed {
 		t.Fatalf("consents %+v", m.consents)
 	}
-	if len(h.mails) != 0 || len(m.tokens) != 0 {
+	if len(h.mails) != 1 || h.mails[0]["subject"] != "Your sign-in link" || len(m.tokens) != 1 || m.tokens[0].Purpose != "signin" {
 		t.Fatalf("mails %v tokens %v", h.mails, m.tokens)
 	}
 }

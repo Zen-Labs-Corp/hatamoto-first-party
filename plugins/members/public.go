@@ -81,9 +81,11 @@ func signup(email, source, page, ref string, st settings) {
 		logWarn("signup: consent " + hostCode(err))
 	}
 	logEvent(m.ID, "signup", ref)
-	if doubleOptIn {
-		mailLink(m, "confirm", source, st)
+	purpose := "confirm"
+	if !doubleOptIn {
+		purpose = "signin"
 	}
+	mailLink(m, purpose, source, st)
 }
 
 // mailExisting sends a known member the link that fits their state: pending
