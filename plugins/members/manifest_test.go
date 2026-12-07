@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -160,5 +161,27 @@ func TestManifestRoutesInContract(t *testing.T) {
 		if key := r.Method + " " + r.Path; !slices.Contains(contractRoutes, key) {
 			t.Errorf("route %q is not in the contract list", key)
 		}
+	}
+}
+
+// TestManifestWasmExports: exports_wasip1.go declares one export for every
+// hook, cron job and the routes, and nothing else. A missing one makes core
+// skip the hook silently.
+func TestManifestWasmExports(t *testing.T) {
+	m := loadManifest(t)
+	raw, err := os.ReadFile("exports_wasip1.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, match := range regexp.MustCompile(`(?m)^//go:wasmexport (\w+)$`).FindAllStringSubmatch(string(raw), -1) {
+		got = append(got, match[1])
+	}
+	want := []string{"http_handle", "filter_render_page", "filter_access_check", "on_cron_prune"}
+	if !slices.Equal(sortedCopy(got), sortedCopy(want)) {
+		t.Fatalf("exports %v, want %v", got, want)
+	}
+	if len(m.Routes) == 0 || !m.AccessProvider || len(m.Cron) != 1 || m.Cron[0].Name != "prune" {
+		t.Fatalf("manifest no longer matches the exports: routes %d, access %v, cron %v", len(m.Routes), m.AccessProvider, m.Cron)
 	}
 }
