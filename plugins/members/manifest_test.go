@@ -142,7 +142,7 @@ func TestManifestPagePaths(t *testing.T) {
 	if !slices.Equal(m.PageQuery, []string{"from", "sent", "e", "t"}) {
 		t.Fatalf("page_query %v", m.PageQuery)
 	}
-	if len(m.Cron) != 1 || m.Cron[0].Name != "prune" || m.Cron[0].Every != "1h" {
+	if len(m.Cron) != 2 || m.Cron[0].Name != "prune" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "send" || m.Cron[1].Every != "1m" {
 		t.Fatalf("cron %+v", m.Cron)
 	}
 	if got := m.Limits.HookTimeoutsMS["access.check"]; got != 1000 {
@@ -157,6 +157,11 @@ var contractRoutes = []string{
 	"POST /save", "POST /unsave", "POST /prefs", "GET /export/me",
 	"GET /admin/me", "GET /admin/members", "POST /admin/members",
 	"POST /admin/members/{id}/labels", "POST /admin/members/{id}/comp", "GET /admin/members.csv",
+	// newsletter
+	"GET /unsubscribe", "POST /unsubscribe", "POST /hooks/postmark/{secret}", "POST /hooks/mailgun", "POST /hooks/ses",
+	"GET /o/{token}", "GET /c/{token}",
+	"GET /admin/emails", "POST /admin/emails/plan", "POST /admin/emails/test", "POST /admin/emails/{id}/cancel",
+	"GET /admin/segments", "POST /admin/segments",
 }
 
 func TestManifestRoutesInContract(t *testing.T) {
@@ -180,11 +185,38 @@ func TestManifestWasmExports(t *testing.T) {
 	for _, match := range regexp.MustCompile(`(?m)^//go:wasmexport (\w+)$`).FindAllStringSubmatch(string(raw), -1) {
 		got = append(got, match[1])
 	}
-	want := []string{"http_handle", "filter_render_page", "filter_access_check", "filter_builder_data", "on_cron_prune"}
+	want := []string{"http_handle", "filter_render_page", "filter_access_check", "filter_builder_data", "on_cron_prune",
+		"on_entity_published", "on_entity_updated", "on_entity_deleted", "on_cron_send"}
 	if !slices.Equal(sortedCopy(got), sortedCopy(want)) {
 		t.Fatalf("exports %v, want %v", got, want)
 	}
-	if len(m.Routes) == 0 || !m.AccessProvider || len(m.Cron) != 1 || m.Cron[0].Name != "prune" {
+	if len(m.Routes) == 0 || !m.AccessProvider || len(m.Cron) != 2 {
 		t.Fatalf("manifest no longer matches the exports: routes %d, access %v, cron %v", len(m.Routes), m.AccessProvider, m.Cron)
+	}
+}
+
+func TestManifestNewsletterSettings(t *testing.T) {
+	m := loadManifest(t)
+	var schema struct {
+		Properties map[string]struct {
+			WriteOnly bool `json:"writeOnly"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(m.SettingsSchema, &schema); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"postmark_token", "postmark_webhook_secret", "ses_access_key_id", "ses_secret_key", "mailgun_key", "mailgun_webhook_signing_key"} {
+		p, ok := schema.Properties[key]
+		if !ok || !p.WriteOnly {
+			t.Errorf("secret setting %s: declared %v, writeOnly %v", key, ok, p.WriteOnly)
+		}
+	}
+	if _, ok := schema.Properties["site_url"]; ok {
+		t.Error("site_url must not be a setting")
+	}
+	for hook, want := range map[string]uint64{"entity.published": 10000, "entity.updated": 5000, "entity.deleted": 5000, "on_cron_send": 10000} {
+		if got := m.Limits.HookTimeoutsMS[hook]; got != want {
+			t.Errorf("%s timeout %d, want %d", hook, got, want)
+		}
 	}
 }
