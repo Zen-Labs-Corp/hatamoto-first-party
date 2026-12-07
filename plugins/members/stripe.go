@@ -197,11 +197,13 @@ func attemptHash(form url.Values) string {
 }
 
 // idemKey is the Idempotency-Key of one Stripe call: the parts joined under
-// one prefix, capped at Stripe's 255 characters.
+// one prefix. A key over Stripe's 255 characters is replaced by a hash of it,
+// so two long keys never collide by truncation.
 func idemKey(parts ...string) string {
 	k := "hm-members-" + strings.Join(parts, "-")
 	if len(k) > maxIdemKey {
-		k = k[:maxIdemKey]
+		sum := sha256.Sum256([]byte(k))
+		k = "hm-members-h-" + hex.EncodeToString(sum[:])
 	}
 	return k
 }

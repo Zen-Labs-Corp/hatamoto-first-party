@@ -32,6 +32,7 @@ func (f fetched) form() url.Values {
 // else goes to the fake host it wraps.
 type stripeFake struct {
 	answers map[string][2]string
+	answer  func(c fetched) ([2]string, bool) // consulted before answers
 	netErr  error
 	calls   []fetched
 }
@@ -60,7 +61,14 @@ func useStripe(t *testing.T) *stripeFake {
 		if f.netErr != nil {
 			return f.netErr
 		}
-		ans, ok := f.answers[a.Method+" "+a.URL]
+		var ans [2]string
+		ok := false
+		if f.answer != nil {
+			ans, ok = f.answer(f.calls[len(f.calls)-1])
+		}
+		if !ok {
+			ans, ok = f.answers[a.Method+" "+a.URL]
+		}
 		if !ok {
 			ans = [2]string{"404", `{"error":"` + testStripeKey + `"}`}
 		}
