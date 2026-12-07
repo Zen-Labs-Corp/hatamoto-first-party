@@ -167,15 +167,16 @@ for p in "${plugs[@]}"; do
     def has_sec: any(.blocks[]?; (.type as $t | $psec | index($t) != null) or (($anchors | index($p)) != null and (.props.anchor? // "") == $p));
     . as $root
     | ($m[0].page_paths // []) as $paths
+    | ($m[0].page_path_prefixes // []) as $prefixes
     | (.pages // []) as $pages
     | ($root.switches.homepage // "") as $hp
     | [$pages[] | . as $x | {pg: $x, path: ($x | fp($pages)), home: (($x.homepage // false) or $x.slug == $hp)}] as $fp
     | ($paths[] | select(. != "/") | . as $path
        | select(any($fp[]; .path == $path and (.pg | has_sec)) | not)
        | "\($p): page path \($path) has no kit page at that path with a \($p) section"),
-      ($fp[] | select(($paths | length) > 0 and (.pg | has_sec) and (.home | not)) | .path as $path | .pg.slug as $s
-       | select($paths | index($path) | not)
-       | "\($p): kit page \($s) (\($path)) carries a \($p) section but \($path) is not in its page_paths")' "$k")
+      ($fp[] | select((($paths + $prefixes) | length) > 0 and (.pg | has_sec) and (.home | not)) | .path as $path | .pg.slug as $s
+       | select(($paths | index($path) | not) and (any($prefixes[]; . as $x | $path | startswith($x)) | not))
+       | "\($p): kit page \($s) (\($path)) carries a \($p) section but \($path) is not in its page_paths or page_path_prefixes")' "$k")
   [ -z "$out" ] || probs+="$out"$'\n'
 done
 report "page parity" "${probs%$'\n'}" "every page path (except /) has a kit page at its full path, no stray plugin page"
