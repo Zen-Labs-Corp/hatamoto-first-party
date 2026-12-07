@@ -30,7 +30,7 @@ func TestAdapterSES(t *testing.T) {
 	}
 	msgs := testMsgs(10, 10)
 	batches := p.chunk(msgs)
-	if len(batches) != 10 || p.maxClaim() != 40 {
+	if len(batches) != 10 || p.maxClaim() != 26 {
 		t.Fatalf("%d batches, claim %d", len(batches), p.maxClaim())
 	}
 

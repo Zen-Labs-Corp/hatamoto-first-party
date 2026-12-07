@@ -45,9 +45,7 @@ type ses struct{ s nlSettings }
 
 func (p ses) name() string { return "ses" }
 
-// maxClaim: about 8 s of budget at roughly 0.2 s a call; the queue stops
-// earlier when the budget is spent.
-func (p ses) maxClaim() int { return 40 }
+func (p ses) maxClaim() int { return perRecipientClaim }
 
 // chunk gives one message per batch: SES v2 SendEmail takes one message.
 func (p ses) chunk(msgs []outMsg) [][]outMsg {

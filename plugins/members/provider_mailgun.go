@@ -16,7 +16,7 @@ import (
 type mailgun struct{ s nlSettings }
 
 func (p mailgun) name() string  { return "mailgun" }
-func (p mailgun) maxClaim() int { return 40 }
+func (p mailgun) maxClaim() int { return perRecipientClaim }
 
 func (p mailgun) chunk(msgs []outMsg) [][]outMsg {
 	out := make([][]outMsg, len(msgs))

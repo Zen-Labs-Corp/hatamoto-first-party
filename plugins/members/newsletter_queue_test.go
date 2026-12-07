@@ -1,0 +1,342 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+// qprov is a provider that answers at once. Each call advances the test clock
+// by step, on the offset clock when off is set.
+type qprov struct {
+	claim, batch int
+	step         time.Duration
+	off          *time.Duration
+	clock        *time.Time
+	outcome      string // "" = sent
+	reason       string
+	sent         []string // codes handed to the provider, in order
+	calls        int
+}
+
+func (p *qprov) name() string  { return "fake" }
+func (p *qprov) maxClaim() int { return p.claim }
+
+func (p *qprov) chunk(msgs []outMsg) [][]outMsg {
+	var out [][]outMsg
+	for len(msgs) > 0 {
+		n := min(p.batch, len(msgs))
+		out = append(out, msgs[:n])
+		msgs = msgs[n:]
+	}
+	return out
+}
+
+func (p *qprov) send(batch []outMsg, _ *budget) []sendResult {
+	p.calls++
+	if p.off != nil {
+		*p.off += p.step
+	} else if p.clock != nil {
+		*p.clock = p.clock.Add(p.step)
+	}
+	out := make([]sendResult, len(batch))
+	for i, m := range batch {
+		p.sent = append(p.sent, m.Code)
+		out[i] = sendResult{SendID: m.SendID, Outcome: outSent, MessageID: "m-" + m.Code}
+		if p.outcome != "" {
+			out[i] = sendResult{SendID: m.SendID, Outcome: p.outcome, Reason: p.reason}
+		}
+	}
+	return out
+}
+
+func uniq(s []string) map[string]bool {
+	m := map[string]bool{}
+	for _, x := range s {
+		m[x] = true
+	}
+	return m
+}
+
+// qrow and qmodel are the send queue in memory: just enough of the SQL of
+// newsletter_queue.go to run the tick without a database.
+type qrow struct {
+	id       int64
+	state    string
+	lease    time.Time
+	next     time.Time
+	attempts int
+	reason   string
+	msg      string
+}
+
+type qmodel struct {
+	rows       []*qrow
+	issueState string
+	cancelled  int
+}
+
+func newQModel(n int) *qmodel {
+	m := &qmodel{issueState: "sending"}
+	for i := 1; i <= n; i++ {
+		m.rows = append(m.rows, &qrow{id: int64(i), state: "queued"})
+	}
+	return m
+}
+
+func (m *qmodel) count(state string) int {
+	n := 0
+	for _, r := range m.rows {
+		if r.state == state {
+			n++
+		}
+	}
+	return n
+}
+
+func (m *qmodel) states() string {
+	var out []string
+	for _, s := range []string{"queued", "sending", "sent", "failed", "suppressed", "unknown", "cancelled"} {
+		if n := m.count(s); n > 0 {
+			out = append(out, fmt.Sprintf("%s=%d", s, n))
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+func qTime(v any) time.Time {
+	t, _ := time.Parse(time.RFC3339Nano, v.(string))
+	return t
+}
+
+func (m *qmodel) rules() []sqlRule {
+	return []sqlRule{
+		{"INSERT INTO newsletter_meta", okCell("")},
+		{"FROM newsletter_meta WHERE key", okCell(`"` + strings.Repeat("ab", 32) + `"`)},
+		{"state = 'unknown', reason = 'lease_expired'", func(a []any) (string, int64, error) {
+			var n int64
+			for _, r := range m.rows {
+				if r.state == "sending" && r.lease.Before(qTime(a[0])) {
+					r.state, r.reason, n = "unknown", "lease_expired", n+1
+				}
+			}
+			return "", n, nil
+		}},
+		{"FROM issues WHERE state IN", func([]any) (string, int64, error) {
+			if m.issueState != "started" && m.issueState != "sending" {
+				return `[]`, 0, nil
+			}
+			return `[{"id":1,"entity_id":"e1","subject":"Hello","audience":{"kind":"everyone"},"mode":"now","state":"` + m.issueState + `","provider":"site","fanout_after":""}]`, 0, nil
+		}},
+		{"FOR UPDATE SKIP LOCKED", func(a []any) (string, int64, error) {
+			now, lease, limit := qTime(a[0]), qTime(a[1]), int(a[2].(float64))
+			var out []string
+			for _, r := range m.rows {
+				if len(out) == limit {
+					break
+				}
+				if r.state == "queued" && !r.next.After(now) && !r.lease.After(now) {
+					r.lease = lease
+					out = append(out, fmt.Sprintf(`{"id":%d,"issue_id":1,"code":"c%d","variant":"full","attempts":%d,"email":"m%d@example.com","status":"active","consent_at":null}`, r.id, r.id, r.attempts, r.id))
+				}
+			}
+			return "[" + strings.Join(out, ",") + "]", 0, nil
+		}},
+		{"FROM suppressions", okCell(`[]`)},
+		{"SET state = 'sending', lease_until", func(a []any) (string, int64, error) {
+			var want []int64
+			_ = json.Unmarshal([]byte(a[0].(string)), &want)
+			got := []int64{}
+			for _, id := range want {
+				if r := m.rows[id-1]; r.state == "queued" {
+					r.state, r.lease = "sending", qTime(a[1])
+					got = append(got, id)
+				}
+			}
+			b, _ := json.Marshal(got)
+			return string(b), 0, nil
+		}},
+		{"FROM jsonb_to_recordset", func(a []any) (string, int64, error) {
+			var ups []update
+			_ = json.Unmarshal([]byte(a[0].(string)), &ups)
+			for _, u := range ups {
+				r := m.rows[u.ID-1]
+				if r.state != a[1].(string) {
+					continue
+				}
+				r.state, r.reason, r.msg, r.lease = u.State, u.Why, u.Msg, time.Time{}
+				r.attempts += u.Tries
+				if u.Next != "" {
+					r.next = qTime(u.Next)
+				}
+			}
+			return "", int64(len(ups)), nil
+		}},
+		{"SET lease_until = '-infinity'::timestamptz WHERE id IN", func(a []any) (string, int64, error) {
+			var want []int64
+			_ = json.Unmarshal([]byte(a[0].(string)), &want)
+			for _, id := range want {
+				if r := m.rows[id-1]; r.state == "queued" {
+					r.lease = time.Time{}
+				}
+			}
+			return "", int64(len(want)), nil
+		}},
+		{"UPDATE issues SET state = 'done'", func([]any) (string, int64, error) {
+			if m.issueState == "sending" && m.count("queued")+m.count("sending") == 0 {
+				m.issueState = "done"
+			}
+			return "", 0, nil
+		}},
+		{"UPDATE issues SET state = 'cancelled'", func([]any) (string, int64, error) { m.issueState = "cancelled"; return "", 1, nil }},
+		{"UPDATE sends SET state = 'cancelled', reason", func([]any) (string, int64, error) {
+			for _, r := range m.rows {
+				if r.state == "queued" {
+					r.state = "cancelled"
+					m.cancelled++
+				}
+			}
+			return "", 0, nil
+		}},
+	}
+}
+
+// queueFixture installs the model, the host, a post and settings that allow
+// sending, and the provider.
+func queueFixture(t *testing.T, n int, p *qprov) (*nlHost, *qmodel) {
+	t.Helper()
+	h := useNLHost(t)
+	clock := useClock(t, clock0)
+	p.clock = clock
+	h.settings = `{"postal_address":"1 Main St"}`
+	h.entities = []map[string]any{composeEntity("published", map[string]any{attrBody: "<p>Hi</p>"})}
+	m := newQModel(n)
+	interceptDB(t, m.rules()...)
+	providerFn = func(nlSettings) (provider, error) { return p, nil }
+	t.Cleanup(func() { providerFn = pickProvider })
+	return h, m
+}
+
+// TestQueueResume: a tick that runs out of budget after three sends leaves the
+// rest queued; the next tick sends them; every row is sent exactly once.
+func TestQueueResume(t *testing.T) {
+	p := &qprov{claim: 10, batch: 1, step: 2500 * time.Millisecond}
+	_, m := queueFixture(t, 10, p)
+	sendTick(newBudget())
+	if got := m.states(); got != "queued=7 sent=3" {
+		t.Fatalf("after tick 1: %s", got)
+	}
+	p.step = 0
+	sendTick(newBudget())
+	if got := m.states(); got != "sent=10" || m.issueState != "done" {
+		t.Fatalf("after tick 2: %s, issue %s", got, m.issueState)
+	}
+	if len(p.sent) != 10 || len(uniq(p.sent)) != 10 {
+		t.Fatalf("%d messages, %d distinct", len(p.sent), len(uniq(p.sent)))
+	}
+}
+
+// TestQueueIdempotent: a finished issue makes no call; a row left sending past
+// its lease is unknown and never sent (ISC-10); an unknown outcome stays unknown.
+func TestQueueIdempotent(t *testing.T) {
+	p := &qprov{claim: 10, batch: 10}
+	_, m := queueFixture(t, 4, p)
+	m.rows[0].state, m.rows[0].lease = "sending", clock0.Add(-time.Minute)
+	sendTick(newBudget())
+	if got := m.states(); got != "sent=3 unknown=1" || m.issueState != "done" {
+		t.Fatalf("after tick: %s, issue %s", got, m.issueState)
+	}
+	calls := p.calls
+	for range 3 {
+		sendTick(newBudget())
+	}
+	if p.calls != calls || len(p.sent) != 3 {
+		t.Fatalf("the provider was called again: %d calls, %d messages", p.calls, len(p.sent))
+	}
+
+	// The provider cannot say whether it took the message: unknown, once.
+	p2 := &qprov{claim: 10, batch: 10, outcome: outUnknown, reason: "timeout"}
+	_, m2 := queueFixture(t, 3, p2)
+	sendTick(newBudget())
+	sendTick(newBudget())
+	if got := m2.states(); got != "unknown=3" || p2.calls != 1 {
+		t.Fatalf("unknown outcome: %s after %d calls", got, p2.calls)
+	}
+}
+
+// TestQueueRetry: a transient failure waits for its backoff and gives up after
+// the fifth attempt; being refused for now (budget, quota) costs no attempt.
+func TestQueueRetry(t *testing.T) {
+	p := &qprov{claim: 10, batch: 10, outcome: outRetry, reason: "http_503"}
+	_, m := queueFixture(t, 1, p)
+	for i, wait := range []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour} {
+		sendTick(newBudget())
+		r := m.rows[0]
+		if r.state != "queued" || r.attempts != i+1 || !r.next.Equal(p.clock.Add(wait)) {
+			t.Fatalf("attempt %d: %s attempts %d next %v", i+1, r.state, r.attempts, r.next.Sub(*p.clock))
+		}
+		sendTick(newBudget()) // not due yet
+		if p.calls != i+1 {
+			t.Fatalf("sent before the backoff ended: %d calls", p.calls)
+		}
+		*p.clock = r.next
+	}
+	sendTick(newBudget())
+	if r := m.rows[0]; r.state != "failed" || r.reason != "gave_up_http_503" || m.issueState != "done" {
+		t.Fatalf("final: %s %s, issue %s", r.state, r.reason, m.issueState)
+	}
+
+	p3 := &qprov{claim: 10, batch: 10, outcome: outRetry, reason: "rate_limited"}
+	_, m3 := queueFixture(t, 1, p3)
+	for range 8 {
+		sendTick(newBudget())
+	}
+	if r := m3.rows[0]; r.state != "queued" || r.attempts != 0 {
+		t.Fatalf("rate limited: %s attempts %d", r.state, r.attempts)
+	}
+}
+
+// TestQueueRefusedIssues: a post Members may not read cancels the issue and
+// its queued rows; a missing postal address sends nothing and cancels nothing.
+func TestQueueRefusedIssues(t *testing.T) {
+	p := &qprov{claim: 10, batch: 10}
+	h, m := queueFixture(t, 5, p)
+	h.entities[0]["body_withheld"] = true
+	h.entities[0]["attributes"] = map[string]any{attrBody: "<p>x</p>", attrAccess: "paid"}
+	sendTick(newBudget())
+	if m.issueState != "cancelled" || m.count("cancelled") != 5 || p.calls != 0 {
+		t.Fatalf("withheld: issue %s, %s, %d calls", m.issueState, m.states(), p.calls)
+	}
+
+	p2 := &qprov{claim: 10, batch: 10}
+	h2, m2 := queueFixture(t, 5, p2)
+	h2.settings = `{}`
+	sendTick(newBudget())
+	if m2.issueState != "sending" || p2.calls != 0 || m2.count("queued") != 5 {
+		t.Fatalf("blocked: issue %s, %s, %d calls", m2.issueState, m2.states(), p2.calls)
+	}
+	assertNoSecrets(t, h2.logs)
+}
+
+// TestQueueDrains20k: 20,000 queued rows drain in the ticks the claim
+// arithmetic gives: ceil(N / (claim * maxCallsPerTick)). It asserts the tick
+// count, never wall time.
+func TestQueueDrains20k(t *testing.T) {
+	const n, claim = 20000, 50
+	p := &qprov{claim: claim, batch: claim}
+	_, m := queueFixture(t, n, p)
+	ticks := 0
+	for m.count("queued") > 0 && ticks < 100 {
+		sendTick(newBudget())
+		ticks++
+	}
+	want := (n + claim*maxCallsPerTick - 1) / (claim * maxCallsPerTick)
+	if ticks != want {
+		t.Errorf("%d ticks, want %d", ticks, want)
+	}
+	if m.count("sent") != n || len(uniq(p.sent)) != n || m.issueState != "done" {
+		t.Errorf("%d sent, %d distinct, issue %s", m.count("sent"), len(uniq(p.sent)), m.issueState)
+	}
+}

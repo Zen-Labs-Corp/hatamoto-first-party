@@ -194,14 +194,14 @@ func countAudience(a audience, post postAccess) (total, full, teaser int, err er
 
 // issue is the part of an issues row the tick works with.
 type issue struct {
-	ID          int64
-	EntityID    string
-	Subject     string
-	Audience    audience
-	Mode        string
-	State       string
-	Provider    string
-	FanoutAfter string
+	ID          int64    `json:"id"`
+	EntityID    string   `json:"entity_id"`
+	Subject     string   `json:"subject"`
+	Audience    audience `json:"audience"`
+	Mode        string   `json:"mode"`
+	State       string   `json:"state"`
+	Provider    string   `json:"provider"`
+	FanoutAfter string   `json:"fanout_after"`
 }
 
 type fanRow struct {
@@ -234,9 +234,9 @@ func ignoredSuppression(s suppRow, consent *time.Time) bool {
 }
 
 // fanoutPage writes the sends of the next page of the audience, after the
-// issue's cursor, and reports whether the audience is done. A member already
+// issue's cursor (and moves it), and reports whether the audience is done. A member already
 // in the issue is left alone, so a repeated page changes nothing.
-func fanoutPage(is issue, key []byte, post postAccess) (done bool, err error) {
+func fanoutPage(is *issue, key []byte, post postAccess) (done bool, err error) {
 	var after int64
 	if is.FanoutAfter != "" {
 		if after, err = strconv.ParseInt(is.FanoutAfter, 10, 64); err != nil {
@@ -306,5 +306,6 @@ func fanoutPage(is issue, key []byte, post postAccess) (done bool, err error) {
 	if err := dbExec(sqlFanoutCursor, is.ID, strconv.FormatInt(last, 10)); err != nil {
 		return false, err
 	}
+	is.FanoutAfter = strconv.FormatInt(last, 10)
 	return len(rows) < fanoutPageSize, nil
 }

@@ -170,7 +170,7 @@ func TestPaidUnresolvable(t *testing.T) {
 	if got := post.fullExpr(&args); got != "false" {
 		t.Errorf("full expr %q", got)
 	}
-	done, err := fanoutPage(issue{ID: 7, Audience: audience{"everyone", ""}}, key, post)
+	done, err := fanoutPage(&issue{ID: 7, Audience: audience{"everyone", ""}}, key, post)
 	if err != nil || !done {
 		t.Fatalf("fanout: %v %v", done, err)
 	}
@@ -193,7 +193,7 @@ func TestPaidUnresolvable(t *testing.T) {
 	}
 	// A later page of the same issue does not warn again.
 	h.logs = nil
-	_, _ = fanoutPage(issue{ID: 7, Audience: audience{"everyone", ""}, FanoutAfter: "2"}, key, post)
+	_, _ = fanoutPage(&issue{ID: 7, Audience: audience{"everyone", ""}, FanoutAfter: "2"}, key, post)
 	if len(h.logs) != 0 {
 		t.Errorf("warned again: %v", h.logs)
 	}
@@ -233,7 +233,7 @@ func TestFanoutSuppressed(t *testing.T) {
 		}},
 		sqlRule{"UPDATE issues SET fanout_after", okCell("")},
 	)
-	if _, err := fanoutPage(issue{ID: 1, Audience: audience{"everyone", ""}}, key, postAccess{Level: "public"}); err != nil {
+	if _, err := fanoutPage(&issue{ID: 1, Audience: audience{"everyone", ""}}, key, postAccess{Level: "public"}); err != nil {
 		t.Fatal(err)
 	}
 	want := map[int64][2]string{1: {"suppressed", "unsubscribe"}, 2: {"suppressed", "bounce"}, 3: {"queued", ""}, 4: {"queued", ""}}
@@ -268,7 +268,7 @@ func TestFanoutIdempotent(t *testing.T) {
 		}},
 	)
 	for range 2 {
-		done, err := fanoutPage(issue{ID: 3, Audience: audience{"everyone", ""}, FanoutAfter: "4"}, key, postAccess{Level: "members"})
+		done, err := fanoutPage(&issue{ID: 3, Audience: audience{"everyone", ""}, FanoutAfter: "4"}, key, postAccess{Level: "members"})
 		if err != nil || !done || cursor != "9" {
 			t.Fatalf("done=%v err=%v cursor=%q", done, err, cursor)
 		}
