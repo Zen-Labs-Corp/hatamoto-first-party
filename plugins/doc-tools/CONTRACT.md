@@ -7,10 +7,10 @@ These are the canonical names shared by doc-tools, the docs kit, the docs-publis
 - D1 Gate: `scripts/build-plugin.sh plugins/doc-tools` (gofmt, vet, test, wasm build) plus the contract check script.
 - D2 Plugin: name `doc-tools`, version `0.1.0`, `sdk ^0.30` (installs on core v1.4.7 and newer), listed in the public registry. Description: "Reader tools for documentation: instant search, page feedback and a Markdown copy of every doc page."
 - D3 Permissions, exactly: `entities.read` (list and read published doc entries for search and the Markdown copy), `db` (the feedback table), `kv` (search and Markdown caches, per page rate counters), `settings` (the three plugin settings), `log` (error and cleanup lines). No `http.fetch`, no `site.scripts`, no Handle-with-care permission. `request_headers` is exactly `["sec-fetch-site"]`, for the feedback origin rule.
-- D4 Routes. Public, under `/p/doc-tools/`: `GET /search`, `GET /md`, `POST /feedback`, `GET /ping`. Admin, owner only: `GET /admin/feedback`, served at `/api/v1/p/doc-tools/admin/feedback`. The admin page title is "Feedback". `/search?q=&limit=`: limit defaults to 10, at most 10 (larger values are clamped); q is cut at 100 characters; an empty q answers `{"results":[],"all_url":""}`. `/md?path=`: `text/markdown; charset=utf-8`; 404 for an unknown, draft, withheld or private path and for other content types. `/ping`: 204 with no body.
-- D5 `/search` JSON, exactly: `{"results":[{"title":string,"section":string,"group":string,"path":string,"excerpt":string}],"all_url":string}`, at most 10 results. `path` is the site path (`/docs/getting-started/quickstart`). `section` is the nav title of the first path segment, or "" at the root. `group` is one of `guide`, `reference`, `other`; version 0.1 derives it from the doc tree (a top level section `reference`, `api` or `cli` gives `reference`, any other doc inside a section gives `guide`, a root doc without a section gives `other`). `excerpt` is plain text, at most 160 characters. `all_url` is `/search?type=doc&q=<q>` with q URL encoded (the core results page). The theme shows All, Guides and Reference tabs and hides them when every result has the same group.
-- D6 Feedback form, rendered by the theme as plain HTML without JavaScript: `<form method="post" action="/p/doc-tools/feedback">` with a hidden `path` (site path of the page), `vote` = `yes` or `no`, and an optional `<textarea name="comment" maxlength="1000">` inside a `<details>` shown after No. No token, no cookie. Origin rule: the plugin accepts a post when `sec-fetch-site` is `same-origin`, or when the `Origin` host equals the host of the public URL of the doc at `path`, or when neither header is sent; an empty public URL host skips the Origin compare; anything else is refused. Answer: 303 to the page path plus `?fb=thanks`; refused or invalid input answers 303 to `?fb=error` and stores nothing. Rate limit per page per minute in kv. Stored: page path, vote, comment (at most 1000 characters), created at. No IP, no cookie id, no user agent. Kept 180 days by default (setting `feedback_retention_days`). The text next to the form states the purpose and the 180 days.
-- D7 Detection: `GET /p/doc-tools/ping` answers 204. The theme's one deferred script probes it once and sets `data-doc-tools="1"` on `<html>`. CSS shows `[data-needs-doc-tools]` blocks (feedback form, Copy as Markdown, View as Markdown) only under that attribute. Without JavaScript or without the plugin they stay hidden and the sidebar `/search` GET form (core `doc-search`) is the search. A core plugin presence value may replace the probe later without changing any other name here.
+- D4 Routes. Public, under `/p/doc-tools/`: `GET /search`, `GET /md`, `POST /feedback`, `GET /ping`. Admin, owner only: `GET /admin/feedback`, served at `/api/v1/p/doc-tools/admin/feedback`. The admin page title is "Feedback". `/search?q=&limit=`: limit defaults to 10, at most 10 (larger values are clamped); q is cut at 100 characters; an empty q answers `{"results":[],"all_url":""}`. `/md?path=`: `text/markdown; charset=utf-8`; 404 for an unknown, draft, withheld or private path and for other content types. `/ping`: `200`, see D7.
+- D5 `/search` JSON, exactly: `{"results":[{"title":string,"section":string,"group":string,"path":string,"excerpt":string}],"all_url":string}`, at most 10 results. `path` is the site path (`/docs/getting-started/quickstart`). `section` is the nav title of the first path segment, or "" at the root. `group` is one of `guide`, `reference`, `other`; version 0.1 derives it from the doc tree (a top level section `reference`, `api` or `cli` gives `reference`, any other doc inside a section gives `guide`, a root doc without a section gives `other`). `excerpt` is plain text, at most 160 characters. The theme inserts `title`, `section` and `excerpt` as text (`textContent`), never as HTML. `all_url` is `/search?type=<schema_slug>&q=<urlencoded q>` (the core results page). The theme shows All, Guides and Reference tabs and hides them when every result has the same group.
+- D6 Feedback form, rendered by the theme as plain HTML without JavaScript: `<form method="post" action="/p/doc-tools/feedback">` with a hidden `path` (site path of the page), `vote` = `yes` or `no`, and an optional `<textarea name="comment" maxlength="1000">` inside a `<details>` shown after No. No token, no cookie. Origin rule (a spam filter, not authentication): the plugin accepts a post only when `sec-fetch-site` is `same-origin`, or when `sec-fetch-site` is absent and the `Origin` (or else `Referer`) host equals the host of the public URL of the doc at `path`; anything else, including a doc with no known public host, is refused. Answer: 303 to the posted `path` when it is a same-site path (starts with `/`, no `//`, no scheme), else to `/`, with `?fb=thanks` appended (`&fb=thanks` when the path has a query); refused or invalid input answers 303 the same way with `fb=error` and stores nothing. Rate limits in kv: per page per minute, and 60 feedback rows per minute per site. Stored: page path, vote, comment (at most 1000 characters), created at. No IP, no cookie id, no user agent. Kept 180 days by default (setting `feedback_retention_days`). The text next to the form states the purpose and the retention days (see D7).
+- D7 Detection: `GET /p/doc-tools/ping` answers `200` `application/json` `{"feedback":{"retention_days":<int>,"comment":<bool>}}` with `Cache-Control: public, max-age=300`, the values of the settings `feedback_retention_days` and `feedback_comment`. The theme's one deferred script reads it, sets `data-doc-tools="1"` on `<html>`, writes the retention days into the privacy text and hides the comment box when `comment` is false. Any non-200 answer or bad JSON means the plugin is absent. CSS shows `[data-needs-doc-tools]` blocks (feedback form, Copy as Markdown, View as Markdown) only under that attribute. Without JavaScript or without the plugin they stay hidden and the sidebar `/search` GET form (core `doc-search`) is the search. A core plugin presence value may replace the probe later without changing any other name here.
 - D8 Content type `doc`: owned by the docs kit (and the docs-publish bootstrap), not by doc-tools. The reference file is `plugins/doc-tools/contract/doc.json`: core `docs/site/doc-schema.json` in its wrapper form `{name,slug,description,schema,settings}` with `schema.properties.source_path` = `{"type":"string","title":"Source path","x-hm-field":"plaintext"}` right after `source_hash`, nothing else changed. Settings: `url_pattern` `/docs/{path}`, `archive_path` `/docs`, `archive_title` Documentation, `archive_crumb_label` Docs, `section_pages` true, `sitemap_group` docs, `schema_org_type` Article, `editor` post. doc-tools sets no `entity_schema` and ships no `schemas/` directory: core installs every packaged `schemas/<slug>.json` as a content type, so a `schemas/doc.json` would clash with the kit owned `doc` and refuse the install. The kit's `doc` schema entry must equal this file (`jq -S`).
 - D9 Converter HTML (docs-publish emits it, the theme styles it, the core sanitiser keeps it). Callout: `<div class="hm-callout hm-callout--note|tip|warning|danger"><p class="hm-callout__title">Note</p><p>...</p></div>`; GitHub `[!NOTE]`, `[!TIP]`, `[!WARNING]`, `[!CAUTION]` map to note, tip, warning, danger. Titled code: `<figure class="hm-code"><figcaption class="hm-code__title">install.sh</figcaption><pre><code class="language-bash">...</code></pre></figure>`; an untitled fence stays `<pre><code class="language-x">`. Tokens: `span.hm-tok.hm-tok--k|s|c` (existing) plus `--n` (number) and `--f` (function); themes style all five and leave any other unstyled. No aside element and no data attributes: the core rich text sanitiser drops both. Themes style `.hm-callout` on any element.
 - D10 Theme settings keys (kawaakari `theme.json`): `accent` (colour, default `#2F5BD3`), `version_label`, `announcement_text`, `announcement_url`, `repo_url`, `edit_base_url`, `ai_menu` (boolean, default true), `search_shortcut` (boolean, default true). Edit link = `edit_base_url` + the `source_path` attribute, hidden when either is empty.
@@ -19,7 +19,7 @@ These are the canonical names shared by doc-tools, the docs kit, the docs-publis
 - D13 Names: `doc-tools` and `kawaakari` are used by nothing else. The class prefixes `hm-callout`, `hm-code` and `hm-tok` belong to core's namespace (`hm-tok` exists in core); no theme or plugin gives them another meaning.
 - D14 Doc URLs are `/docs/{path}` with parent entries (core); the docs site type seed follows.
 - D15 Static export: `/md` and feedback are not available on a static export; the Copy page menu hides the Markdown items there.
-- D16 Two copies: the programme keeps a copy of this Decisions block; a check script compares both byte for byte.
+- D16 Two copies: this Decisions block is mirrored in the project's planning notes and kept identical by tooling.
 
 ## C1 Routes
 
@@ -28,7 +28,7 @@ These are the canonical names shared by doc-tools, the docs kit, the docs-publis
 | GET | `/search` | yes | `/p/doc-tools/search` | JSON, see C2 |
 | GET | `/md` | yes | `/p/doc-tools/md` | `text/markdown; charset=utf-8`, 404 when the path is not a published public doc |
 | POST | `/feedback` | yes | `/p/doc-tools/feedback` | 303 to the page, see C3 |
-| GET | `/ping` | yes | `/p/doc-tools/ping` | 204, no body |
+| GET | `/ping` | yes | `/p/doc-tools/ping` | 200 JSON, see C7 |
 | GET | `/admin/feedback` | no (owner only) | `/api/v1/p/doc-tools/admin/feedback` | JSON for the admin page "Feedback" |
 
 Manifest: permissions are exactly `entities.read`, `db`, `kv`, `settings`, `log` (D3). `request_headers` is exactly `["sec-fetch-site"]`. Settings are exactly `schema_slug`, `feedback_retention_days` and `feedback_comment` (D11). The manifest declares no `entity_schema`.
@@ -41,7 +41,7 @@ Manifest: permissions are exactly `entities.read`, `db`, `kv`, `settings`, `log`
 {"results":[{"title":"Back up and restore","section":"Operating it","group":"guide","path":"/docs/operating/backup","excerpt":"Create a dump, copy it off the host, restore it with one command."}],"all_url":"/search?type=doc&q=backup"}
 ```
 
-`group` is one of `guide`, `reference`, `other`. At most 10 results, excerpt at most 160 characters of plain text.
+`group` is one of `guide`, `reference`, `other`. At most 10 results, excerpt at most 160 characters of plain text. The theme inserts `title`, `section` and `excerpt` as text, never as HTML.
 
 ## C3 Feedback form
 
@@ -49,9 +49,9 @@ Manifest: permissions are exactly `entities.read`, `db`, `kv`, `settings`, `log`
 <form method="post" action="/p/doc-tools/feedback"><input type="hidden" name="path" value="/docs/operating/backup"><button name="vote" value="yes">Yes</button><button name="vote" value="no">No</button><details><summary>Tell us more</summary><textarea name="comment" maxlength="1000"></textarea><button name="vote" value="no">Send</button></details></form>
 ```
 
-Origin rule: a post is accepted when `sec-fetch-site` is `same-origin`, or when the `Origin` host equals the host of the public URL of the doc at `path`, or when neither header is sent. An empty public URL host skips the Origin compare. Anything else is refused.
+Origin rule: a post is accepted only when `sec-fetch-site` is `same-origin`, or when `sec-fetch-site` is absent and the `Origin` (or else `Referer`) host equals the host of the public URL of the doc at `path`. Anything else, including a doc with no known public host, is refused.
 
-Answers: 303 to the page path plus `?fb=thanks`; refused or invalid input answers 303 to `?fb=error` and stores nothing. Posts are rate limited per page per minute.
+Answers: 303 to the posted `path` when it is a same-site path (starts with `/`, no `//`, no scheme), else to `/`, with `?fb=thanks` appended (`&fb=thanks` when the path has a query); refused or invalid input answers 303 the same way with `fb=error` and stores nothing. Posts are rate limited per page per minute and to 60 per minute for the whole site.
 
 Privacy:
 
@@ -59,7 +59,7 @@ Privacy:
 - no cookie id is stored, and no user agent
 - stored: page path, vote, comment, created at
 - comment at most 1000 characters
-- kept 180 days by default (setting `feedback_retention_days`)
+- kept 180 days by default (setting `feedback_retention_days`), and the theme shows the configured number
 - the plugin asks for `entities.read` to check that the page path is a published doc and to read its public URL; it reads no other content
 
 ## C4 Content type doc
@@ -101,8 +101,14 @@ The edit link is `edit_base_url` plus the `source_path` attribute, hidden when e
 
 ## C7 Plugin detection
 
-`GET /p/doc-tools/ping` answers 204. The theme's one deferred script probes it once and sets `data-doc-tools="1"` on `<html>`. CSS shows `[data-needs-doc-tools]` blocks only under that attribute. Without JavaScript or without the plugin they stay hidden and the sidebar search form is the search.
+`GET /p/doc-tools/ping` answers `200` `application/json` with `Cache-Control: public, max-age=300`:
+
+```json
+{"feedback":{"retention_days":180,"comment":true}}
+```
+
+The theme's one deferred script reads it, sets `data-doc-tools="1"` on `<html>`, writes `retention_days` into the privacy text and hides the comment box when `comment` is false. Any non-200 answer or bad JSON means the plugin is absent. CSS shows `[data-needs-doc-tools]` blocks only under that attribute. Without JavaScript or without the plugin they stay hidden and the sidebar search form is the search.
 
 ## C8 Two copies
 
-The programme keeps a copy of this file with an identical Decisions block; its check script compares both byte for byte.
+This file's Decisions block is mirrored in the project's planning notes and kept identical by tooling.

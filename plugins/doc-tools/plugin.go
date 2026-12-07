@@ -29,10 +29,10 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 			Headers: map[string]string{"Location": "/?fb=error", "Cache-Control": "no-store"},
 		}, nil
 	case get && r.Pattern == "/ping":
-		return sdk.HTTPResponse{
-			Status:  http.StatusNoContent,
-			Headers: map[string]string{"Cache-Control": "no-store"},
-		}, nil
+		// The scaffold reports the setting defaults; the feedback release reads the settings.
+		res := jsonReply(http.StatusOK, `{"feedback":{"retention_days":180,"comment":true}}`)
+		res.Headers["Cache-Control"] = "public, max-age=300"
+		return res, nil
 	case get && r.Pattern == "/admin/feedback":
 		return jsonReply(http.StatusOK, `{"pages":[]}`), nil
 	}
