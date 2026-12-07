@@ -17,16 +17,51 @@ import (
 // result at 1000 rows).
 const fanoutPageSize = 1000
 
-// Paid is not resolvable yet: the scaffold resolver answers the members level
-// only, and no paid columns exist (D31). While these are empty the Paid
-// segment counts nobody and a paid or tiers post sends the teaser to everyone.
-// A later change fills them from the paid columns and adds a drift test against
-// the Go resolver. tierMemberSQL may use $tiers, the post's tier slugs as a
-// jsonb array.
-var (
-	paidMemberSQL = ""
-	tierMemberSQL = ""
+// The paid fragments are SQL over members m with the same rule as access.check
+// (holdsPaid in access_paid.go): a subscription that is trialing or active, past
+// due within the grace days of past_due_since, or canceled until the end of the
+// period; or a live comp (an end date ahead, or a comp tier with no end date).
+// $at, $grace and $tiers are filled by planSQL: now, the grace days and the
+// post's tier slugs as a jsonb array. Each fragment is never null, so NOT of it
+// is the free members. A change here needs the same change in holdsPaid.
+const (
+	subLiveSQL = `(m.plan_status IN ('trialing', 'active') ` +
+		`OR (m.plan_status = 'past_due' AND m.past_due_since IS NOT NULL ` +
+		`AND $at::timestamptz < ((m.past_due_since AT TIME ZONE 'UTC') + $grace::int * interval '1 day') AT TIME ZONE 'UTC') ` +
+		`OR (m.plan_status = 'canceled' AND m.current_period_end IS NOT NULL AND $at::timestamptz < m.current_period_end))`
+	compLiveSQL = `((m.comp_until IS NOT NULL AND $at::timestamptz < m.comp_until) ` +
+		`OR (m.comp_tier IS NOT NULL AND m.comp_tier <> '' AND m.comp_until IS NULL))`
+
+	paidMemberSQL = `coalesce(` + subLiveSQL + ` OR ` + compLiveSQL + `, false)`
+	tierMemberSQL = `coalesce((` + subLiveSQL + ` AND m.tier_slug IN (SELECT jsonb_array_elements_text($tiers))) ` +
+		`OR (` + compLiveSQL + ` AND m.comp_tier IN (SELECT jsonb_array_elements_text($tiers))), false)`
 )
+
+// planSQL fills the placeholders of a paid fragment with arguments appended to
+// args. The grace days are read from the settings.
+func planSQL(frag string, args *[]any, tiers []string) (string, error) {
+	s, err := loadSettings()
+	if err != nil {
+		return "", err
+	}
+	if tiers == nil {
+		tiers = []string{}
+	}
+	b, _ := json.Marshal(tiers)
+	for _, p := range []struct {
+		name string
+		val  any
+	}{{"$at", timeArg(now())}, {"$grace", s.graceDays()}, {"$tiers", string(b)}} {
+		if strings.Contains(frag, p.name) {
+			n := addArg(args, p.val)
+			if p.name == "$tiers" {
+				n += "::jsonb"
+			}
+			frag = strings.ReplaceAll(frag, p.name, n)
+		}
+	}
+	return frag, nil
+}
 
 // audience is who an issue goes to. Kind is everyone, free, paid, list, tag,
 // source or label; Value names the list, label or tag slug or the source path.
@@ -86,15 +121,17 @@ func (a audience) whereSQL(args *[]any) (string, error) {
 	case "everyone":
 		seg = "true"
 	case "free":
-		seg = "true"
-		if paidMemberSQL != "" {
-			seg = "NOT (" + paidMemberSQL + ")"
+		frag, err := planSQL(paidMemberSQL, args, nil)
+		if err != nil {
+			return "", err
 		}
+		seg = "NOT (" + frag + ")"
 	case "paid":
-		seg = "false"
-		if paidMemberSQL != "" {
-			seg = "(" + paidMemberSQL + ")"
+		frag, err := planSQL(paidMemberSQL, args, nil)
+		if err != nil {
+			return "", err
 		}
+		seg = "(" + frag + ")"
 	case "list", "label":
 		seg = `EXISTS (SELECT 1 FROM member_segments ms JOIN segments g ON g.id = ms.segment_id WHERE ms.member_id = m.id AND g.kind = '` +
 			a.Kind + `' AND g.slug = ` + addArg(args, a.Value) + `)`
@@ -146,37 +183,18 @@ func tagPaths(slug string) ([]string, error) {
 }
 
 // fullExpr is a SQL boolean over members m: this member gets the full body.
-// The arguments of a tier predicate are appended to args.
-func (p postAccess) fullExpr(args *[]any) string {
+// The arguments of a paid or tier predicate are appended to args.
+func (p postAccess) fullExpr(args *[]any) (string, error) {
 	switch p.Level {
 	case "public", "members":
 		// The members level is every active member, and every recipient is one.
-		return "true"
+		return "true", nil
 	case "paid":
-		if paidMemberSQL != "" {
-			return "(" + paidMemberSQL + ")"
-		}
+		return planSQL(paidMemberSQL, args, nil)
 	case "tiers":
-		if tierMemberSQL != "" {
-			b, _ := json.Marshal(p.Tiers)
-			return "(" + strings.ReplaceAll(tierMemberSQL, "$tiers", addArg(args, string(b))+"::jsonb") + ")"
-		}
+		return planSQL(tierMemberSQL, args, p.Tiers)
 	}
-	return "false"
-}
-
-// unresolved is true when a gated post's variant cannot be told (D31): every
-// recipient gets the teaser.
-func (p postAccess) unresolved() bool {
-	switch p.Level {
-	case "paid":
-		return paidMemberSQL == ""
-	case "tiers":
-		return tierMemberSQL == ""
-	case "public", "members":
-		return false
-	}
-	return true
+	return "false", nil
 }
 
 // countAudience is the size of the audience and how many get the full body.
@@ -186,7 +204,10 @@ func countAudience(a audience, post postAccess) (total, full, teaser int, err er
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	expr := post.fullExpr(&args)
+	expr, err := post.fullExpr(&args)
+	if err != nil {
+		return 0, 0, 0, err
+	}
 	var res struct{ Total, Full int }
 	err = dbJSON(`SELECT jsonb_build_object('total', count(*), 'full', count(*) FILTER (WHERE `+expr+`)) FROM members m WHERE `+where, &res, args...)
 	return res.Total, res.Full, res.Total - res.Full, err
@@ -246,15 +267,15 @@ func fanoutPage(is *issue, key []byte, post postAccess) (done bool, err error) {
 			return false, fmt.Errorf("bad cursor")
 		}
 	}
-	if after == 0 && post.unresolved() {
-		logWarn("newsletter: access of the post cannot be resolved for members yet; every recipient gets the teaser")
-	}
 	args := []any{after}
 	where, err := is.Audience.whereSQL(&args)
 	if err != nil {
 		return false, err
 	}
-	expr := post.fullExpr(&args)
+	expr, err := post.fullExpr(&args)
+	if err != nil {
+		return false, err
+	}
 	var rows []fanRow
 	err = dbJSON(`SELECT coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'email', x.email, 'is_full', x.is_full, 'consent_at', x.consent_at) ORDER BY x.id), '[]'::jsonb) `+
 		`FROM (SELECT m.id, m.email, `+expr+` AS is_full, `+

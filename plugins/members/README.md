@@ -107,7 +107,7 @@ A member can download their profile, consents, lists and labels, saved posts and
 
 ## Newsletter
 
-A post can go out as an email. In the **Emails** tab (owner and editor) pick a post, choose **Don't send**, **Send now** or **Send when published**, choose who gets it, send yourself a test and press Save. A paid or tier post sends the full text to readers who may read it and the preview with a subscribe link to everyone else. Until the paid part arrives, the Paid segment is empty and every reader of a paid post gets the preview.
+A post can go out as an email. In the **Emails** tab (owner and editor) pick a post, choose **Don't send**, **Send now** or **Send when published**, choose who gets it, send yourself a test and press Save. A paid or tier post sends the full text to readers who may read it and the preview with a subscribe link to everyone else. Who may read it is decided as the site decides it for a visitor: an active or trialing subscription, a past-due one within the grace days, a canceled one until the end of its period, or a current complimentary plan (for a tier post, one of the post's tiers). The **Paid** segment is the same set.
 
 An issue needs a **postal address** in Settings before the first send; without it the tab says "Send blocked: set a postal address in Settings first." and Save is off. One issue goes out per post.
 
