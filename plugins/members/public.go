@@ -45,7 +45,7 @@ func serveSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logWarn("signup: settings " + hostCode(err))
 		return see(sentPath)
 	}
-	signup(email, pathOrEmpty(form.Get("source")), pathOrEmpty(form.Get("page")), refLabel(r), st)
+	signup(email, pathOrEmpty(form.Get("source")), pathOrEmpty(form.Get("page")), signupLabel(r, form), st)
 	return see(sentPath)
 }
 
