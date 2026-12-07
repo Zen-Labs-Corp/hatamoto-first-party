@@ -48,6 +48,9 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	case "GET /admin/members.csv", "HEAD /admin/members.csv":
 		return serveMembersCSV(r), nil
 	}
+	if resp, ok := newsletterRoute(r); ok {
+		return resp, nil
+	}
 	return plain(http.StatusNotFound, "not found"), nil
 }
 

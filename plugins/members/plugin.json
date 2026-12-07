@@ -21,7 +21,11 @@
       "render.page": 2000,
       "http_handle": 10000,
       "on_cron_prune": 10000,
-      "access.check": 1000
+      "access.check": 1000,
+      "entity.published": 10000,
+      "entity.updated": 5000,
+      "entity.deleted": 5000,
+      "on_cron_send": 10000
     }
   },
   "settings_schema": {
@@ -36,7 +40,7 @@
       "sender_email": {
         "type": "string",
         "title": "Sender email",
-        "description": "Shown in the mail footer as the contact address. It does not change the From address, which is the site's mail identity.",
+        "description": "Shown in the mail footer. With Postmark, Amazon SES or Mailgun it is also the From address and must be verified with that provider; site mail always sends from the site's own identity.",
         "format": "email",
         "maxLength": 254
       },
@@ -70,8 +74,119 @@
       "welcome_text": {
         "type": "string",
         "title": "Welcome text",
-        "description": "Shown on the page a member lands on after signing in.",
+        "description": "Shown on the welcome page and as the text of the welcome email.",
         "maxLength": 500
+      },
+      "email_provider": {
+        "type": "string",
+        "title": "Newsletter provider",
+        "description": "Where newsletter issues are sent from. Site mail uses the site's own mail identity and its hourly quota; the others use your own account with that provider.",
+        "enum": [
+          "site",
+          "postmark",
+          "ses",
+          "mailgun"
+        ],
+        "default": "site"
+      },
+      "postmark_stream": {
+        "type": "string",
+        "title": "Postmark message stream",
+        "default": "broadcast",
+        "maxLength": 100
+      },
+      "ses_region": {
+        "type": "string",
+        "title": "Amazon SES region",
+        "enum": [
+          "us-east-1",
+          "us-west-2",
+          "eu-west-1",
+          "eu-central-1"
+        ]
+      },
+      "ses_topic_arn": {
+        "type": "string",
+        "title": "Amazon SNS topic ARN",
+        "description": "The topic that delivers SES bounce and complaint events. Required for the SES webhook.",
+        "pattern": "^arn:aws:sns:",
+        "maxLength": 200
+      },
+      "mailgun_domain": {
+        "type": "string",
+        "title": "Mailgun sending domain",
+        "maxLength": 200
+      },
+      "mailgun_region": {
+        "type": "string",
+        "title": "Mailgun region",
+        "enum": [
+          "us",
+          "eu"
+        ]
+      },
+      "welcome_enabled": {
+        "type": "boolean",
+        "title": "Send a welcome email",
+        "description": "Sent once to members who confirm their signup.",
+        "default": true
+      },
+      "welcome_subject": {
+        "type": "string",
+        "title": "Welcome email subject",
+        "default": "Welcome",
+        "maxLength": 200
+      },
+      "footer_text": {
+        "type": "string",
+        "title": "Newsletter footer text",
+        "description": "Added to the footer of every issue.",
+        "maxLength": 500
+      },
+      "track_opens": {
+        "type": "boolean",
+        "title": "Count opens and clicks",
+        "description": "Adds a one-pixel image and redirecting links to your own site. Off sends plain links.",
+        "default": true
+      },
+      "postmark_token": {
+        "type": "string",
+        "title": "Postmark server token",
+        "description": "Server API token of the Postmark server that sends your issues.",
+        "maxLength": 200,
+        "writeOnly": true
+      },
+      "postmark_webhook_secret": {
+        "type": "string",
+        "title": "Postmark webhook secret",
+        "description": "At least 32 characters. Put it at the end of the webhook URL.",
+        "minLength": 32,
+        "maxLength": 200,
+        "writeOnly": true
+      },
+      "ses_access_key_id": {
+        "type": "string",
+        "title": "Amazon SES access key id",
+        "maxLength": 200,
+        "writeOnly": true
+      },
+      "ses_secret_key": {
+        "type": "string",
+        "title": "Amazon SES secret key",
+        "maxLength": 200,
+        "writeOnly": true
+      },
+      "mailgun_key": {
+        "type": "string",
+        "title": "Mailgun API key",
+        "maxLength": 200,
+        "writeOnly": true
+      },
+      "mailgun_webhook_signing_key": {
+        "type": "string",
+        "title": "Mailgun webhook signing key",
+        "maxLength": 200,
+        "writeOnly": true
       }
     }
   },
@@ -216,12 +331,107 @@
         "owner",
         "editor"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/unsubscribe",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/unsubscribe",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/hooks/postmark/{secret}",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/hooks/mailgun",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/hooks/ses",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/o/{token}",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/c/{token}",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/admin/emails",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/emails/plan",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/emails/test",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/emails/{id}/cancel",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/emails/{id}/stop",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/segments",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/segments",
+      "roles": [
+        "owner",
+        "editor"
+      ]
     }
   ],
   "cron": [
     {
       "name": "prune",
       "every": "1h"
+    },
+    {
+      "name": "send",
+      "every": "1m"
     }
   ]
 }
