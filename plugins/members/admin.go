@@ -19,7 +19,7 @@ import (
 // handlers check again so a manifest slip never opens a route.
 var (
 	memberRoles = []string{"owner", "editor"}
-	ownerOnly   = []string{"owner"} // for the owner-only routes of later parts
+	ownerOnly   = []string{"owner"} // the Tiers and Stripe routes
 )
 
 const (
@@ -77,6 +77,15 @@ func adminRoute(r sdk.HTTPRequest, h func(sdk.HTTPRequest) sdk.HTTPResponse) sdk
 	return h(r)
 }
 
+// ownerRoute is adminRoute for the owner-only routes: they carry no roles in
+// the manifest, so the host default (the owner) applies there too.
+func ownerRoute(r sdk.HTTPRequest, h func(sdk.HTTPRequest) sdk.HTTPResponse) sdk.HTTPResponse {
+	if !allow(r.User, ownerOnly) {
+		return forbidden()
+	}
+	return h(r)
+}
+
 func badRequest(msg string) sdk.HTTPResponse { return failReply(http.StatusBadRequest, msg) }
 
 // adminBody decodes a JSON body of at most maxAdminBody bytes into v. The
@@ -103,7 +112,11 @@ func adminBody(r sdk.HTTPRequest, v any) *sdk.HTTPResponse {
 
 func serveAdminMe(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return adminRoute(r, func(r sdk.HTTPRequest) sdk.HTTPResponse {
-		return jsonReply(http.StatusOK, map[string]any{"ok": true, "role": r.User.Role, "tabs": []string{"members", "emails"}})
+		tabs := []string{"members", "emails"}
+		if allow(r.User, ownerOnly) {
+			tabs = append(tabs, "tiers")
+		}
+		return jsonReply(http.StatusOK, map[string]any{"ok": true, "role": r.User.Role, "tabs": tabs})
 	})
 }
 

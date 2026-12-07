@@ -47,6 +47,16 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveAdminComp(r), nil
 	case "GET /admin/members.csv", "HEAD /admin/members.csv":
 		return serveMembersCSV(r), nil
+	case "GET /admin/tiers":
+		return serveAdminTiers(r), nil
+	case "POST /admin/tiers":
+		return serveAdminSaveTier(r), nil
+	case "POST /admin/tiers/{id}/sync":
+		return serveAdminTierSync(r), nil
+	case "POST /admin/tiers/{id}/archive":
+		return serveAdminTierArchive(r), nil
+	case "POST /admin/stripe/test":
+		return serveAdminStripeTest(r), nil
 	}
 	if resp, ok := newsletterRoute(r); ok {
 		return resp, nil

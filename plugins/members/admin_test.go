@@ -60,7 +60,7 @@ func TestAdminRoles(t *testing.T) {
 			t.Errorf("comp as %v: %d", u, code)
 		}
 	}
-	// The owner-only list has no route in this version; the helper is tested here.
+	// The role helper behind both route families.
 	if allow(asEditor, ownerOnly) || !allow(asOwner, ownerOnly) || allow(nil, ownerOnly) || !allow(asEditor, memberRoles) {
 		t.Error("allow")
 	}
