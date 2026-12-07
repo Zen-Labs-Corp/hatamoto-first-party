@@ -1,1 +1,1 @@
-{"match":"subscription","customer_id":"cus_test1","subscription_id":"sub_test1","tier":"pro","interval":"month","status":"trialing","period_end":1801200000,"cancel_at_period_end":false,"event_at":1800000010,"ours":true}
+{"match":"subscription","customer_id":"cus_test1","subscription_id":"sub_test1","tier":"pro","interval":"month","status":"trialing","period_end":1801200000,"cancel_at_period_end":false,"event_at":1800000010,"price_id":"price_test1","ours":true}

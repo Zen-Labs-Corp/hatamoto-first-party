@@ -29,6 +29,7 @@ type planPatch struct {
 	SubscriptionID string `json:"subscription_id,omitempty"`
 	Tier           string `json:"tier,omitempty"`
 	Interval       string `json:"interval,omitempty"`
+	PriceID        string `json:"price_id,omitempty"` // the subscription's current price: it decides the tier
 	Status         string `json:"status,omitempty"`
 	PeriodEnd      *int64 `json:"period_end,omitempty"`
 	CancelAtEnd    *bool  `json:"cancel_at_period_end,omitempty"`
@@ -83,6 +84,7 @@ type subscriptionObject struct {
 		Data []struct {
 			CurrentPeriodEnd *int64 `json:"current_period_end"`
 			Price            struct {
+				ID        string `json:"id"`
 				Recurring struct {
 					Interval string `json:"interval"`
 				} `json:"recurring"`
@@ -157,6 +159,7 @@ func mapEvent(ev stripeEvent) (p planPatch, handled bool, err error) {
 				p.PeriodEnd = o.Items.Data[0].CurrentPeriodEnd
 			}
 			p.Interval = o.Items.Data[0].Price.Recurring.Interval
+			p.PriceID = o.Items.Data[0].Price.ID
 		}
 		if ev.Type == "customer.subscription.deleted" {
 			p.Status = "canceled"

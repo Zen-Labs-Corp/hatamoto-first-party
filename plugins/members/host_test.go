@@ -239,6 +239,7 @@ type model struct {
 	events     []*eventRow
 	counters   map[[2]string]int // (key, window start)
 	plans      map[int64]planState
+	prices     map[string]string // tiers table: Stripe price id -> tier slug
 	claims     []*claimRow
 	subs       map[int64]string     // subscription id a member row holds
 	tiers      map[string]string    // slug -> name, for the Members tab label

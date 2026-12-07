@@ -52,7 +52,8 @@ const sqlApplySubscription = `WITH m AS (SELECT id FROM members WHERE stripe_sub
 	`OR (stripe_subscription_id IS NULL AND stripe_customer_id = nullif($2::text, ''))), ` +
 	`u AS (UPDATE members SET stripe_subscription_id = coalesce(stripe_subscription_id, $1), ` +
 	`stripe_customer_id = coalesce(stripe_customer_id, nullif($2::text, '')), ` +
-	`tier_slug = coalesce(nullif($3::text, ''), tier_slug), plan_status = $4::text, ` +
+	`tier_slug = coalesce((SELECT slug FROM tiers WHERE nullif($9::text, '') IN (monthly_price_id, annual_price_id)), nullif($3::text, ''), tier_slug), ` +
+	`plan_status = $4::text, ` +
 	`plan_interval = coalesce(nullif($5::text, ''), plan_interval), ` +
 	`current_period_end = coalesce(to_timestamp($6::bigint), current_period_end), ` +
 	`cancel_at_period_end = coalesce($7::boolean, cancel_at_period_end), plan_event_at = to_timestamp($8::bigint) ` +
@@ -150,7 +151,7 @@ func applySubscription(p planPatch) error {
 		Matched, Updated int
 		Known            bool
 	}
-	err := dbJSON(sqlApplySubscription, &res, p.SubscriptionID, p.CustomerID, p.Tier, p.Status, p.Interval, p.PeriodEnd, p.CancelAtEnd, p.EventAt)
+	err := dbJSON(sqlApplySubscription, &res, p.SubscriptionID, p.CustomerID, p.Tier, p.Status, p.Interval, p.PeriodEnd, p.CancelAtEnd, p.EventAt, p.PriceID)
 	if err != nil {
 		return err
 	}
@@ -160,7 +161,7 @@ func applySubscription(p planPatch) error {
 			Matched int
 			Known   bool
 		}
-		err := dbJSON(sqlApplyClaimSubscription, &claim, p.SubscriptionID, p.CustomerID, p.Tier, p.Status, p.Interval, p.PeriodEnd, p.CancelAtEnd, p.EventAt)
+		err := dbJSON(sqlApplyClaimSubscription, &claim, p.SubscriptionID, p.CustomerID, p.Tier, p.Status, p.Interval, p.PeriodEnd, p.CancelAtEnd, p.EventAt, p.PriceID)
 		if err != nil {
 			return err
 		}

@@ -34,7 +34,8 @@ const sqlApplyClaimSubscription = `WITH m AS (SELECT id FROM pending_claims WHER
 	`OR (subscription_id IS NULL AND customer_id = nullif($2::text, ''))), ` +
 	`u AS (UPDATE pending_claims SET subscription_id = coalesce(subscription_id, $1), ` +
 	`customer_id = coalesce(customer_id, nullif($2::text, '')), ` +
-	`tier_slug = coalesce(nullif($3::text, ''), tier_slug), plan_status = $4::text, ` +
+	`tier_slug = coalesce((SELECT slug FROM tiers WHERE nullif($9::text, '') IN (monthly_price_id, annual_price_id)), nullif($3::text, ''), tier_slug), ` +
+	`plan_status = $4::text, ` +
 	`plan_interval = coalesce(nullif($5::text, ''), plan_interval), ` +
 	`current_period_end = coalesce(to_timestamp($6::bigint), current_period_end), ` +
 	`cancel_at_period_end = coalesce($7::boolean, cancel_at_period_end), plan_event_at = to_timestamp($8::bigint) ` +

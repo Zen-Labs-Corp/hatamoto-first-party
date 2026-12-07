@@ -52,6 +52,7 @@ type planRig struct {
 	// the subscription row sqlApplySubscription sees
 	heldSub, heldCustomer string
 	heldEventAt           int64
+	heldTier              string
 	updated               int // rows the last subscription statement changed
 }
 
@@ -74,6 +75,7 @@ func newPlanRig(t *testing.T) *planRig {
 		if matched == 1 && argInt(a, 7) >= r.heldEventAt {
 			r.updated = 1
 			r.heldEventAt = argInt(a, 7)
+			r.heldTier = tierOf(r.m.prices, a)
 		}
 		known := r.heldCustomer != "" && r.heldCustomer == argStr(a, 1)
 		return mustJSON(map[string]any{"matched": matched, "updated": r.updated, "known": known}), 0, nil
@@ -86,6 +88,15 @@ func newPlanRig(t *testing.T) *planRig {
 		return "", 0, nil
 	}
 	return r
+}
+
+// tierOf is the tier a subscription statement writes: the tier whose price is
+// the event's price, else the metadata tier, else none (the row keeps its own).
+func tierOf(prices map[string]string, a []any) string {
+	if slug := prices[argStr(a, 8)]; slug != "" {
+		return slug
+	}
+	return argStr(a, 2)
 }
 
 func TestStripeEvents(t *testing.T) {
@@ -220,6 +231,27 @@ func TestStripeEvents(t *testing.T) {
 		a := r.subs[0]
 		if argStr(a, 0) != "sub_test1" || argStr(a, 3) != "active" || argStr(a, 4) != "year" || argInt(a, 5) != 1803800000 || a[6] != true {
 			t.Fatalf("args %v", a)
+		}
+	})
+
+	t.Run("a plan change in the portal switches the tier by price", func(t *testing.T) {
+		r := newPlanRig(t)
+		r.heldSub, r.heldCustomer = "sub_test1", "cus_test1"
+		r.m.prices = map[string]string{"price_pro_year": "pro", "price_founding_year": "founding"}
+		ev := fixtureEvent(t, "subscription_updated_items_period") // metadata still says pro
+		ev.Data.Object = json.RawMessage(strings.Replace(string(ev.Data.Object), "price_test1", "price_founding_year", 1))
+		p, _, _ := mapEvent(ev)
+		if p.PriceID != "price_founding_year" {
+			t.Fatalf("price %q", p.PriceID)
+		}
+		if err := applySubscription(p); err != nil || r.heldTier != "founding" {
+			t.Fatalf("err %v tier %q", err, r.heldTier)
+		}
+		// a price on no tier falls back to the metadata
+		p.PriceID = "price_unknown"
+		r.heldEventAt = 0
+		if err := applySubscription(p); err != nil || r.heldTier != "pro" {
+			t.Fatalf("err %v tier %q", err, r.heldTier)
 		}
 	})
 

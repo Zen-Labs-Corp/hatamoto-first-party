@@ -70,7 +70,7 @@ func (h *fakeHost) useClaimModel(m *model) {
 				if c.EventAt <= argInt(a, 7) {
 					updated++
 					c.Status, c.EventAt = argStr(a, 3), argInt(a, 7)
-					if s := argStr(a, 2); s != "" {
+					if s := tierOf(m.prices, a); s != "" {
 						c.Tier = s
 					}
 					if v, ok := a[5].(float64); ok {
@@ -302,5 +302,19 @@ func TestUnclaimedClaimIsPruned(t *testing.T) {
 	_ = onPrune(sdk.CronEvent{})
 	if len(r.m.claims) != 0 {
 		t.Fatal("not pruned after 30 days")
+	}
+}
+
+func TestPendingClaimTierFollowsPrice(t *testing.T) {
+	r := newClaimRig(t, "active")
+	r.m.prices = map[string]string{"price_founding_month": "founding"}
+	r.checkout(t)
+	body := strings.Replace(fmt.Sprintf(claimSubBody, "u2", "customer.subscription.updated", 1800100000, "active"),
+		`"price":{`, `"price":{"id":"price_founding_month",`, 1)
+	if code, out := postHook(t, signedHook(body)); code != 200 {
+		t.Fatalf("subscription.updated: %d %s", code, out)
+	}
+	if len(r.m.claims) != 1 || r.m.claims[0].Tier != "founding" {
+		t.Fatalf("claims %+v", r.m.claims)
 	}
 }
