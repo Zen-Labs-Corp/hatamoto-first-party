@@ -23,10 +23,7 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 			Headers: map[string]string{"Location": "/?fb=error", "Cache-Control": "no-store"},
 		}, nil
 	case get && r.Pattern == "/ping":
-		// The scaffold reports the setting defaults; the feedback release reads the settings.
-		res := jsonReply(http.StatusOK, `{"feedback":{"retention_days":180,"comment":true}}`)
-		res.Headers["Cache-Control"] = "public, max-age=300"
-		return res, nil
+		return ping(), nil
 	case get && r.Pattern == "/admin/feedback":
 		return jsonReply(http.StatusOK, `{"pages":[]}`), nil
 	}
@@ -70,4 +67,18 @@ func replyWith(code int, v any, cache string) sdk.HTTPResponse {
 		Headers: map[string]string{"Content-Type": "application/json; charset=utf-8", "Cache-Control": cache},
 		Body:    string(b),
 	}
+}
+
+type pingFeedback struct {
+	RetentionDays int  `json:"retention_days"`
+	Comment       bool `json:"comment"`
+}
+
+// ping tells a theme that the plugin is installed and how feedback behaves.
+// It always answers 200: any other status means "plugin absent" to the theme.
+func ping() sdk.HTTPResponse {
+	cfg := loadConfig()
+	return replyCached(http.StatusOK, struct {
+		Feedback pingFeedback `json:"feedback"`
+	}{pingFeedback{cfg.retention, cfg.comment}}, 300)
 }
