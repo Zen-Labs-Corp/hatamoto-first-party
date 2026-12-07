@@ -107,6 +107,7 @@ func TestPlanCard(t *testing.T) {
 	at := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
 	end := time.Date(2027, 12, 4, 0, 0, 0, 0, time.UTC)
 	past := at.AddDate(0, -1, 0)
+	recent := at.AddDate(0, 0, -3)
 	future := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
 	pro := &tier{Slug: "pro", Name: "Ledger Pro", Currency: "EUR", Monthly: i64(900), Annual: i64(9000)}
 	for _, c := range []struct {
@@ -119,7 +120,8 @@ func TestPlanCard(t *testing.T) {
 		{"trialing", planState{Tier: "pro", Status: "trialing", Interval: "month", PeriodEnd: &end, CustomerID: "cus_1"}, pro, "Ledger Pro, monthly", "EUR 9", "Trial ends 4 Dec 2027", portalPath, ""},
 		{"canceled at period end", planState{Tier: "pro", Status: "active", Interval: "year", PeriodEnd: &end, CancelAtEnd: true, CustomerID: "cus_1"}, pro, "Ledger Pro, yearly", "EUR 90", "Ends 4 Dec 2027", portalPath, ""},
 		{"canceled", planState{Tier: "pro", Status: "canceled", Interval: "year", PeriodEnd: &end, CustomerID: "cus_1"}, nil, "pro, yearly", "", "Ends 4 Dec 2027", portalPath, ""},
-		{"past due", planState{Tier: "pro", Status: "past_due", Interval: "month", PeriodEnd: &at, CustomerID: "cus_1"}, pro, "Ledger Pro, monthly", "EUR 9", "Payment failed: update your card", portalPath, ""},
+		{"past due", planState{Tier: "pro", Status: "past_due", Interval: "month", PeriodEnd: &future, PastDueSince: &recent, CustomerID: "cus_1"}, pro, "Ledger Pro, monthly", "EUR 9", "Payment failed: update your card", portalPath, ""},
+		{"past due beyond the grace is free", planState{Tier: "pro", Status: "past_due", Interval: "month", PeriodEnd: &future, PastDueSince: &past, CustomerID: "cus_1"}, pro, "Free member", "", "", portalPath, pathSubscribe},
 		{"comp with tier", planState{CompTier: "pro", CompUntil: &future}, pro, "Ledger Pro", "", "Complimentary until 1 Mar 2027", "", ""},
 		{"comp without end", planState{CompTier: "pro"}, pro, "Ledger Pro", "", "Complimentary", "", ""},
 		{"comp without tier", planState{CompUntil: &future}, nil, "Complimentary", "", "Complimentary until 1 Mar 2027", "", ""},
