@@ -8,13 +8,15 @@
 # A kit page's full path is its parent's path + "/" + its slug (core's nested
 # pages). A block counts as plugin <p>'s when its type is a <p> section or its
 # props.anchor is <p> (the plugin's placeholder block). The homepage page
-# renders at "/", so it is never a stray plugin page.
+# renders at "/", so it is never a stray plugin page. A plugin that declares no
+# page_paths owns no page, so its sections may sit on any page.
 #
 # Usage: scripts/check-kit.sh kits/<name>
 # Env: HATAMOTO_BIN        hatamoto binary (default: scripts/hatamoto-bin.sh builds the pinned core)
 #      BUILTIN_SECTIONS    block types that need no plugin (default "content")
 #                          (block types of the kit's themes: scripts/kit-theme-sections.txt;
 #                          plugins that own a props.anchor block: scripts/kit-anchor-plugins.txt)
+#      BUILTIN_PATHS       public paths core serves on a fresh site that a menu may link (default "/blog /feed.xml")
 #      CARE_PERMISSIONS    permissions the review screen leaves to the owner's own tick
 #                          (default below; ui.allow:* is always one)
 set -euo pipefail
@@ -33,6 +35,7 @@ jq -e 'type == "object"' "$k" >/dev/null 2>&1 || die "$k: not a JSON object"
 version=$(jq -r '.version // ""' "$k")
 BIN=${HATAMOTO_BIN:-$(scripts/hatamoto-bin.sh)}
 builtin=${BUILTIN_SECTIONS:-content}
+builtin_paths=${BUILTIN_PATHS:-/blog /feed.xml}
 care=${CARE_PERMISSIONS:-site.scripts builder.island http.fetch.any entities.filter client.key entities.write.own comments.moderate}
 
 fails=0
@@ -170,7 +173,7 @@ for p in "${plugs[@]}"; do
     | ($paths[] | select(. != "/") | . as $path
        | select(any($fp[]; .path == $path and (.pg | has_sec)) | not)
        | "\($p): page path \($path) has no kit page at that path with a \($p) section"),
-      ($fp[] | select((.pg | has_sec) and (.home | not)) | .path as $path | .pg.slug as $s
+      ($fp[] | select(($paths | length) > 0 and (.pg | has_sec) and (.home | not)) | .path as $path | .pg.slug as $s
        | select($paths | index($path) | not)
        | "\($p): kit page \($s) (\($path)) carries a \($p) section but \($path) is not in its page_paths")' "$k")
   [ -z "$out" ] || probs+="$out"$'\n'
@@ -191,24 +194,27 @@ probs=$(jq -r '
        then "schema \($s): policy slow_mode_seconds \($p.slow_mode_seconds) is not 0-86400" else empty end)' "$k")
 report comments "$probs" "comment settings in range"
 
-# 8. menu targets: a kit page, a kit plugin page path or a path prefix of one
+# 8. menu targets: a kit page, a kit plugin page path or a path prefix of one,
+#    a kit content type archive, or a path core serves itself
 paths='[]' prefixes='[]'
 for p in "${plugs[@]}"; do
   paths=$(jq -c --slurpfile m "plugins/$p/plugin.json" '. + ($m[0].page_paths // [])' <<<"$paths")
   prefixes=$(jq -c --slurpfile m "plugins/$p/plugin.json" '. + ($m[0].page_path_prefixes // [])' <<<"$prefixes")
 done
-probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" '
+probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" --arg core "$builtin_paths" '
   def fp($all): . as $x
     | if ($x.parent // "") == "" then "/" + $x.slug
       else first($all[] | select(.slug == $x.parent and (.parent // "") == "")) | "/" + .slug + "/" + $x.slug end;
   . as $root
   | (.pages // []) as $ps
-  | ([$ps[] | fp($ps)] + (if any($ps[]; (.homepage // false) or .slug == ($root.switches.homepage // "")) then ["/"] else [] end)) as $pages
+  | ([$ps[] | fp($ps)] + (if any($ps[]; (.homepage // false) or .slug == ($root.switches.homepage // "")) then ["/"] else [] end)
+     + [$root.schemas[]? | objects | .settings.archive_path? // empty | strings]
+     + ($core | split(" ") | map(select(. != "")))) as $pages
   | .menus[]? | .name as $m | .items[]? | .url as $u
   | select(($pages | index($u)) == null and ($paths | index($u)) == null
            and (any($prefixes[]; . as $x | $u | startswith($x)) | not))
-  | "menu \($m): \($u) is no kit page, plugin page path or plugin prefix"' "$k")
-report "menu targets" "$probs" "every menu url is a kit page or a plugin page path"
+  | "menu \($m): \($u) is no kit page, plugin page path or prefix, content type archive or core path"' "$k")
+report "menu targets" "$probs" "every menu url is a kit page, a plugin page path, a content type archive or a core path"
 
 # 9. grants: care permissions are the owner's own ticks, never in a grant list
 probs=$(jq -r --arg care "$care" '
