@@ -18,7 +18,7 @@ type stageModel struct {
 
 type stageRun struct {
 	Preset, HeaderHash, State string
-	Mapping                   json.RawMessage
+	Mapping, Counts           json.RawMessage
 	Chunks                    int
 }
 
