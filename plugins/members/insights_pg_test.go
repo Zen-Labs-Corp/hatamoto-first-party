@@ -566,8 +566,8 @@ func TestDryRunDuplicateKeepsPaidPG(t *testing.T) {
 	}
 }
 
-// Churn is the terminal canceled status in the day: a plan that was unpaid first is counted once
-// (on the day it was canceled), unpaid alone and incomplete_expired not at all, and a lapsed plan
+// Churn is the terminal canceled status in the day: unpaid (not yet canceled) and incomplete_expired
+// are not counted, a plan canceled in the day is counted once, and a lapsed plan
 // an import wrote never, whatever UTC day the commit ran on (the plan carries the dry run's read
 // time, at or before the member's creation); a cancellation after the commit counts.
 func TestChurnPG(t *testing.T) {
@@ -576,7 +576,7 @@ func TestChurnPG(t *testing.T) {
 	clock := useClock(t, day.Add(12*time.Hour))
 	seed(t, e, insightsTiers)
 	old := "2027-01-10T00:00:00Z"
-	pgMember(t, e, "unpaid@example.com", "active", "/a", "form", old, "plus", "unpaid", "month")              // unpaid on the 14th, canceled on the 15th
+	pgMember(t, e, "unpaid@example.com", "active", "/a", "form", old, "plus", "unpaid", "month")              // unpaid: not churn
 	pgMember(t, e, "unpaid-only@example.com", "active", "/a", "form", old, "plus", "unpaid", "month")         // unpaid on the 15th: not churn
 	pgMember(t, e, "expired@example.com", "active", "/a", "form", old, "plus", "incomplete_expired", "month") // never paid
 	pgMember(t, e, "canceled@example.com", "active", "/a", "form", old, "plus", "canceled", "month")
