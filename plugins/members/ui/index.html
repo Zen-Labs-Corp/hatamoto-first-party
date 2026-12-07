@@ -9,6 +9,7 @@
   <main>
     <h1>Members</h1>
     <nav class="tabs">
+      <button id="tab-dashboard" type="button" class="tab" hidden>Dashboard</button>
       <button id="tab-members" type="button" class="tab">Members</button>
       <button id="tab-emails" type="button" class="tab">Emails</button>
       <button id="tab-tiers" type="button" class="tab" hidden>Tiers</button>
@@ -16,6 +17,7 @@
     </nav>
     <p id="notice" class="notice" hidden></p>
 
+    <section id="panel-dashboard" hidden></section>
     <section id="panel-members" hidden></section>
     <section id="panel-emails" hidden></section>
     <section id="panel-tiers" hidden></section>
@@ -25,6 +27,7 @@
   <script src="emails.js"></script>
   <script src="tiers.js"></script>
   <script src="import.js"></script>
+  <script src="dashboard.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

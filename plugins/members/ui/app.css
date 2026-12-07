@@ -28,3 +28,8 @@ button.danger { color: var(--color-danger, #b3261e); }
 td.num { text-align: right; padding-right: 24px; white-space: nowrap; }
 progress { display: block; width: 100%; max-width: 480px; height: 12px; }
 textarea.wide { width: 100%; max-width: 640px; box-sizing: border-box; font: 12px/1.4 ui-monospace, monospace; }
+.headline { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 16px; font-weight: 600; margin: 4px 0 8px; }
+svg.bars { display: block; width: 100%; max-width: 640px; height: 120px; }
+svg.bars .bar { fill: var(--color-kinu, #e2e0da); }
+svg.bars .bar-paid { fill: var(--color-sumi, #1a1a1a); }
+th.num { text-align: right; }
