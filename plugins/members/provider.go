@@ -1,0 +1,111 @@
+package main
+
+import (
+	"fmt"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+const (
+	// cronBudget is the wall time one send tick may use.
+	cronBudget = 8 * time.Second
+	// minCall is the least time left for which a request is started.
+	minCall = 1500 * time.Millisecond
+	// callTimeout caps one provider request.
+	callTimeout = 6 * time.Second
+)
+
+// Send outcomes. unknown is never retried (the provider may have accepted).
+const (
+	outSent    = "sent"
+	outFailed  = "failed"
+	outRetry   = "retry"
+	outUnknown = "unknown"
+)
+
+// outMsg is one message for one recipient. Code is the send's opaque code (the
+// provider echoes it back as metadata); Variant is the body variant (full or
+// teaser) the html and text were rendered for.
+type outMsg struct {
+	SendID  int64
+	Code    string
+	To      string
+	Variant string
+	Subject string
+	HTML    string
+	Text    string
+	Headers [][2]string
+}
+
+// sendResult is what became of one message.
+type sendResult struct {
+	SendID    int64
+	Outcome   string
+	MessageID string
+	Reason    string // short code, never provider text or an address
+	Suppress  string // "" or "bounce": the address must stop receiving
+}
+
+type provider interface {
+	name() string
+	// chunk groups msgs by the provider's batching rule (count, bytes, variant).
+	chunk(msgs []outMsg) [][]outMsg
+	// send makes one HTTP call (or one mail.send per message) for a batch and
+	// returns one result per message it handled. A message left out was not
+	// attempted: the queue releases it.
+	send(batch []outMsg, b *budget) []sendResult
+	// maxClaim is the most rows one tick may claim.
+	maxClaim() int
+}
+
+// budget is the time left for one tick.
+type budget struct{ end time.Time }
+
+func newBudget() *budget { return &budget{end: now().Add(cronBudget)} }
+
+func (b *budget) left() time.Duration { return b.end.Sub(now()) }
+
+// ok reports whether a request may still be started.
+func (b *budget) ok() bool { return b.left() >= minCall }
+
+// pickProvider returns the adapter the settings choose.
+func pickProvider(s nlSettings) (provider, error) {
+	switch s.provider() {
+	}
+	return nil, fmt.Errorf("unknown provider")
+}
+
+// classify maps a failed fetch to an outcome and a short reason; ok is true
+// when the call was an HTTP 2xx and the caller must read the body.
+func classify(r fetchResp) (outcome, reason string, ok bool) {
+	switch r.Code {
+	case "":
+	case budgetCode:
+		return outRetry, "budget", false
+	case sdk.ErrRateLimited, sdk.ErrUnavailable:
+		return outRetry, r.Code, false
+	case sdk.ErrBlocked, sdk.ErrCapabilityDenied, sdk.ErrInvalidArgument:
+		return outFailed, r.Code, false
+	default:
+		// A timeout after the request started, or any other host error: the
+		// provider may have accepted it.
+		return outUnknown, r.Code, false
+	}
+	switch {
+	case r.Status >= 200 && r.Status < 300:
+		return "", "", true
+	case r.Status == 429 || r.Status >= 500:
+		return outRetry, fmt.Sprintf("http_%d", r.Status), false
+	}
+	return outFailed, fmt.Sprintf("http_%d", r.Status), false
+}
+
+// all returns the same outcome for every message of a batch.
+func all(batch []outMsg, outcome, reason string) []sendResult {
+	out := make([]sendResult, len(batch))
+	for i, m := range batch {
+		out[i] = sendResult{SendID: m.SendID, Outcome: outcome, Reason: reason}
+	}
+	return out
+}
