@@ -149,7 +149,9 @@ func TestPruneDatabaseError(t *testing.T) {
 func TestPruneBatchesAreBounded(t *testing.T) {
 	h, _ := site(t)
 	clock := useClock(t, t0)
+	steps := 0
 	for _, q := range []string{sqlPruneMembers, sqlPrunePending, sqlPruneTokens, sqlPruneSessions, sqlPruneCounters} {
+		steps++
 		h.db[q] = func(a []any) (string, int64, error) {
 			*clock = clock.Add(500 * time.Millisecond)
 			return "null", pruneBatch, nil
@@ -158,14 +160,42 @@ func TestPruneBatchesAreBounded(t *testing.T) {
 	if err := onPrune(sdk.CronEvent{}); err != nil {
 		t.Fatal(err)
 	}
-	perStep := int(pruneStepBudget / (500 * time.Millisecond))
-	if n := len(h.callsOf(sdk.FnDBExec)); n != 5*perStep {
-		t.Fatalf("%d statements, want %d", n, 5*perStep)
+	// One deadline for the run: it ends within one batch of it, whatever the
+	// number of steps, and every step got a turn.
+	if over := clock.Sub(t0) - pruneBudget; over < 0 || over > 500*time.Millisecond {
+		t.Fatalf("run took %v, budget %v", clock.Sub(t0), pruneBudget)
 	}
+	seen := map[string]bool{}
 	for _, c := range h.callsOf(sdk.FnDBExec) {
+		seen[c.sql] = true
 		if c.args[1] != float64(pruneBatch) {
 			t.Fatalf("batch %v", c.args[1])
 		}
+	}
+	if len(seen) != steps {
+		t.Fatalf("%d of %d steps ran", len(seen), steps)
+	}
+}
+
+// Slow batches in the first steps leave the later ones less time; the run never
+// starts a batch after the run deadline.
+func TestPruneDeadlineIsForTheWholeRun(t *testing.T) {
+	h, _ := site(t)
+	clock := useClock(t, t0)
+	var last time.Time
+	for _, q := range []string{sqlPruneMembers, sqlPrunePending, sqlPruneTokens, sqlPruneSessions, sqlPruneCounters} {
+		h.db[q] = func(a []any) (string, int64, error) {
+			last = *clock
+			*clock = clock.Add(2 * time.Second)
+			return "null", pruneBatch, nil
+		}
+	}
+	_ = onPrune(sdk.CronEvent{})
+	if !last.Before(t0.Add(pruneBudget)) {
+		t.Fatalf("a batch started at %v, after the run deadline", last.Sub(t0))
+	}
+	if total := clock.Sub(t0); total > pruneBudget+2*time.Second {
+		t.Fatalf("run took %v", total)
 	}
 }
 

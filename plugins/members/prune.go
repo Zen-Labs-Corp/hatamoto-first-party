@@ -11,9 +11,9 @@ func init() { guest.OnCron("prune", onPrune) }
 
 const (
 	pruneBatch = 1000
-	// pruneStepBudget stops one step that still finds full batches; five steps
-	// stay well under the 10 s cron limit.
-	pruneStepBudget = 1500 * time.Millisecond
+	// pruneBudget is the time one run may spend starting batches, across all
+	// steps; the 10 s cron limit leaves room for the batch in flight.
+	pruneBudget = 6 * time.Second
 	// pendingTTL is how long a member who never confirmed is kept.
 	pendingTTL = 30 * 24 * time.Hour
 )
@@ -31,26 +31,39 @@ const (
 
 // onPrune is the hourly retention job. It fails open: every step logs its own
 // failure by name and host code and the next step still runs; it never
-// returns an error.
+// returns an error. One deadline covers the whole run; each step gets an equal
+// share of what is left, so a backlog in one step cannot starve the others.
 func onPrune(sdk.CronEvent) error {
 	t := now()
+	deadline := t.Add(pruneBudget)
+	type step struct {
+		name, sql string
+		cutoff    time.Time
+	}
+	var steps []step
 	s, err := loadSettings()
 	if err != nil {
 		logWarn("prune: settings " + hostCode(err))
 	} else {
-		pruneStep("members", sqlPruneMembers, t.AddDate(0, -s.retention(), 0))
-		pruneStep("pending", sqlPrunePending, t.Add(-pendingTTL))
+		steps = append(steps,
+			step{"members", sqlPruneMembers, t.AddDate(0, -s.retention(), 0)},
+			step{"pending", sqlPrunePending, t.Add(-pendingTTL)})
 	}
-	pruneStep("tokens", sqlPruneTokens, t.Add(-tokenTTL))
-	pruneStep("sessions", sqlPruneSessions, t)
-	pruneStep("counters", sqlPruneCounters, windowStart())
+	steps = append(steps,
+		step{"tokens", sqlPruneTokens, t.Add(-tokenTTL)},
+		step{"sessions", sqlPruneSessions, t},
+		step{"counters", sqlPruneCounters, windowStart()})
+	for i, st := range steps {
+		share := deadline.Sub(now()) / time.Duration(len(steps)-i)
+		pruneStep(st.name, st.sql, st.cutoff, now().Add(share))
+	}
 	return nil
 }
 
 // pruneStep runs one delete in batches until a short batch (nothing expired is
-// left) or the step's time budget is spent; the next hour continues.
-func pruneStep(step, sql string, cutoff time.Time) {
-	for deadline := now().Add(pruneStepBudget); now().Before(deadline); {
+// left) or the step's deadline passes; the next hour continues.
+func pruneStep(step, sql string, cutoff, deadline time.Time) {
+	for now().Before(deadline) {
 		n, err := dbExecN(sql, timeArg(cutoff), pruneBatch)
 		if err != nil {
 			logWarn("prune: " + step + " " + hostCode(err))
