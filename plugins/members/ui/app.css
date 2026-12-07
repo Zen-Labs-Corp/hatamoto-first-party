@@ -25,3 +25,6 @@ input.copy, input.wide { width: 100%; max-width: 640px; box-sizing: border-box; 
 td.actions { white-space: nowrap; }
 .label-chip { display: inline-block; margin: 0 4px 0 0; padding: 0 6px; border-radius: 10px; background: var(--color-accent-soft, #e8eef6); font-size: 12px; }
 button.danger { color: var(--color-danger, #b3261e); }
+td.num { text-align: right; padding-right: 24px; white-space: nowrap; }
+progress { display: block; width: 100%; max-width: 480px; height: 12px; }
+textarea.wide { width: 100%; max-width: 640px; box-sizing: border-box; font: 12px/1.4 ui-monospace, monospace; }

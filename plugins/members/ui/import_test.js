@@ -1,0 +1,102 @@
+// Run with: node ui/import_test.js
+// Loads ui/import.js without a DOM and checks the pure helpers.
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const h = require("./import.js");
+
+// parseCSV
+assert.deepEqual(h.parseCSV("a,b\n1,2\n"), { header: ["a", "b"], rows: [["1", "2"]] });
+assert.deepEqual(h.parseCSV("\ufeffa,b\r\n1,2\r\n3,4").rows, [["1", "2"], ["3", "4"]]);
+assert.equal(h.parseCSV("\ufeffa,b\r\n").header[0], "a");
+assert.deepEqual(h.parseCSV('a,b\n"x, ""y""",2\n').rows, [['x, "y"', "2"]]);
+assert.deepEqual(h.parseCSV('a,b\n"line1\nline2",2\n').rows, [["line1\nline2", "2"]]);
+assert.deepEqual(h.parseCSV('a,b\n"line1\r\nline2",2\r\n').rows, [["line1\r\nline2", "2"]]);
+assert.deepEqual(h.parseCSV("a,b\n1,\n").rows, [["1", ""]]);
+assert.deepEqual(h.parseCSV(""), { header: [], rows: [] });
+assert.equal(h.parseCSV("a\n1\n\n").rows.length, 2); // a blank line is a row; only the final newline is not
+
+// detectPreset
+assert.equal(h.detectPreset(["email", "name", "subscribed_to_emails", "complimentary_plan", "stripe_customer_id"]), "platform-g");
+assert.equal(h.detectPreset(["Email", "Active_Subscription", "email_disabled"]), "platform-s");
+assert.equal(h.detectPreset(["\ufeffemail", "active_subscription", "email_disabled"]), "platform-s");
+assert.equal(h.detectPreset(["mail", "who"]), "generic");
+
+// chunkRows
+const meta = { run: "a".repeat(32), file: "m.csv", preset: "generic", mapping: { email: "mail" } };
+const enc = (v) => new TextEncoder().encode(JSON.stringify(v)).length;
+const rows = [];
+for (let i = 0; i < 3000; i++) rows.push([`user${i}@example.com`, "名前".repeat(120), "x".repeat(200)]);
+const bodies = h.chunkRows(meta, ["mail", "name", "note"], rows);
+assert.ok(bodies.length > 1);
+let next = 2;
+let total = 0;
+bodies.forEach((b, i) => {
+  assert.ok(enc(b) <= h.MAX_CHUNK_BYTES, `chunk ${i} is ${enc(b)} bytes`);
+  assert.equal(b.chunk, i);
+  assert.equal(b.chunks, bodies.length);
+  assert.equal(b.first_line, next);
+  assert.equal(b.run, meta.run);
+  next += b.rows.length;
+  total += b.rows.length;
+});
+assert.equal(total, rows.length);
+assert.deepEqual(bodies.flatMap((b) => b.rows), rows);
+const many = h.chunkRows(meta, ["mail"], Array.from({ length: 12001 }, (_, i) => [`${i}@example.com`]));
+assert.deepEqual(many.map((b) => b.rows.length), [5000, 5000, 2001]);
+assert.equal(h.chunkRows(meta, ["mail"], []).length, 1);
+
+// runId
+assert.match(h.runId(), /^[0-9a-f]{32}$/);
+assert.notEqual(h.runId(), h.runId());
+
+// dryRunLines / importTotal
+const counts = {
+  by_outcome: { free: 3706, paid_found: 1094, paid_missing: 12, comp: 18, unsubscribed: 402, duplicate: 7, existing: 2 },
+  paid_by_tier: { founding: 43, pro: 1051 }, checks: 12,
+};
+assert.deepEqual(h.dryRunLines(counts, { pro: "Ledger Pro", founding: "Founding" }), [
+  ["Free members", "3,706", ""],
+  ["Paid, found in Stripe", "1,094", "(Ledger Pro 1,051, Founding 43)"],
+  ["Paid, not found in Stripe", "12", "imported as free, listed to check"],
+  ["Complimentary", "18", "kept as comp"],
+  ["Unsubscribed or bounced", "402", "to the suppression list"],
+  ["Duplicates", "9", "merged"],
+]);
+assert.equal(h.importTotal(counts), 3706 + 1094 + 12 + 18 + 402);
+const unchecked = h.dryRunLines({ by_outcome: { free: 1, paid_unchecked: 5, invalid: 2 } });
+assert.deepEqual(unchecked.find((l) => l[0] === "Paid, not checked"), ["Paid, not checked", "5", "Connect Stripe to match paid subscribers; imported as free"]);
+assert.deepEqual(unchecked.find((l) => l[0] === "Invalid addresses"), ["Invalid addresses", "2", "skipped"]);
+assert.equal(h.importTotal({ by_outcome: { free: 1, paid_unchecked: 5, invalid: 2 } }), 6);
+assert.equal(h.importTotal(null), 0);
+
+// parts
+assert.equal(h.csvParts(1), 1);
+assert.equal(h.csvParts(10000), 1);
+assert.equal(h.csvParts(10001), 2);
+assert.equal(h.joinParts(["line,email\n1,a\n", "line,email\n2,b\n"]), "line,email\n1,a\n2,b\n");
+assert.deepEqual(h.guessMapping(["Email", "Full name", "stripe_customer_id"]), { email: "Email", stripe_customer_id: "stripe_customer_id" });
+assert.deepEqual(h.PRESETS, [["platform-s", "Platform S"], ["platform-g", "Platform G"], ["generic", "Generic"]]);
+
+// withRetry
+(async () => {
+  const waits = [];
+  const sleep = async (ms) => waits.push(ms);
+  let n = 0;
+  const ok = await h.withRetry(async () => { if (++n < 4) { const e = new Error("busy"); e.status = 429; throw e; } return "ok"; }, sleep);
+  assert.equal(ok, "ok");
+  assert.deepEqual(waits, [1000, 2000, 4000]);
+  waits.length = 0;
+  await assert.rejects(h.withRetry(async () => { const e = new Error("down"); e.status = 503; throw e; }, sleep), /down/);
+  assert.deepEqual(waits, [1000, 2000, 4000, 8000, 16000]);
+  waits.length = 0;
+  await assert.rejects(h.withRetry(async () => { const e = new Error("no"); e.status = 409; throw e; }, sleep), /no/);
+  assert.deepEqual(waits, []);
+
+  // source scan
+  const src = fs.readFileSync(`${__dirname}/import.js`, "utf8");
+  for (const banned of ["innerHTML", "fetch(", "Blob", "download", "localStorage", "onclick", " style="]) {
+    assert.ok(!src.includes(banned), `import.js contains ${banned}`);
+  }
+  console.log("import_test ok");
+})();

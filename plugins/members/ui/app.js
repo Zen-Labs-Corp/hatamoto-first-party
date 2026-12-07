@@ -1,5 +1,5 @@
 // Members admin page: the Members tab (search, labels, add, comp, CSV address);
-// the Emails tab is in emails.js. It runs in a sandboxed iframe and reaches the
+// the Emails, Tiers and Import tabs are in emails.js, tiers.js and import.js. It runs in a sandboxed iframe and reaches the
 // plugin only through the hatamoto bridge. Text is set with textContent or
 // value, never as markup. The frame cannot download, so the CSV address is
 // shown in a field that selects on click.
@@ -26,7 +26,7 @@ const STRINGS = {
   delHint: "Deletes the member and all their data. This cannot be undone.", deleted: "Member deleted.",
 };
 
-const TABS = ["members", "emails", "tiers"]; // dashboard, import and settings arrive with their parts; tiers is owner only
+const TABS = ["members", "emails", "tiers", "import"]; // settings arrives with its part; tiers and import are owner only
 
 const state = { me: null, tiers: [], tab: "", q: "", label: "", rows: [], labels: [], next: null, labelSelect: null };
 
@@ -159,6 +159,7 @@ function showTab(tab) {
   }
   say("");
   if (tab === "tiers") return membersTiers.mount($("#panel-tiers"), api, say);
+  if (tab === "import") return membersImport.mount($("#panel-import"), { api, el, say, run, confirmButton, copyField, tiers: state.tiers });
   if (tab === "members") {
     if (!state.labelSelect) $("#panel-members").replaceChildren(toolbar(), el("div", { id: "add-slot" }), el("div", { id: "results" }));
     return loadMembers(false);
@@ -300,7 +301,7 @@ if (typeof document !== "undefined" && typeof hatamoto !== "undefined") {
       for (const tab of TABS) $(`#tab-${tab}`).hidden = true;
       return;
     }
-    // The Tiers tab is the owner's: the server answers tabs without it for editors.
+    // The Tiers and Import tabs are the owner's: the server answers tabs without it for editors.
     const tabs = state.me.tabs || ["members", "emails"];
     for (const tab of TABS) $(`#tab-${tab}`).hidden = !tabs.includes(tab);
     if (tabs.includes("tiers")) {
@@ -308,7 +309,8 @@ if (typeof document !== "undefined" && typeof hatamoto !== "undefined") {
       const data = await run(() => api("GET", "/admin/tiers"));
       state.tiers = ((data && data.tiers) || []).filter((t) => !t.archived);
     }
-    await showTab("members");
+    // Open the first tab the server lists that this page has (the owner's list starts with the dashboard).
+    await showTab(tabs.find((t) => TABS.includes(t)) || "members");
   });
 }
 

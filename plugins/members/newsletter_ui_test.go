@@ -25,7 +25,7 @@ func TestEmailsUISafe(t *testing.T) {
 		" style=", `setAttribute("style"`, ".style.", "cssText", "onclick=", "onload=", "onchange=",
 		"<style", "javascript:", "fetch(", "XMLHttpRequest",
 	}
-	for _, name := range []string{"index.html", "app.js", "emails.js"} {
+	for _, name := range []string{"index.html", "app.js", "emails.js", "import.js"} {
 		src := readUI(t, name)
 		for _, b := range banned {
 			if strings.Contains(src, b) {
@@ -49,7 +49,7 @@ func TestEmailsUIScripts(t *testing.T) {
 		}
 		srcs = append(srcs, s[1])
 	}
-	if want := []string{"/plugin-ui/_sdk/bridge.js", "emails.js", "tiers.js", "app.js"}; !slices.Equal(srcs, want) {
+	if want := []string{"/plugin-ui/_sdk/bridge.js", "emails.js", "tiers.js", "import.js", "app.js"}; !slices.Equal(srcs, want) {
 		t.Fatalf("scripts %v, want %v", srcs, want)
 	}
 	if strings.Contains(readUI(t, "app.js"), "emailsLater") {
