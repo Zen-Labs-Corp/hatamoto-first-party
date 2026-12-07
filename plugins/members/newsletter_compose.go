@@ -34,6 +34,7 @@ const (
 // placeholder links (see linkPrefix); render wraps one per recipient.
 type issueBody struct {
 	Subject, Title, Origin, PostURL, PostPath  string
+	Status                                     string // published or scheduled
 	FullHTML, TeaserHTML, FullText, TeaserText string
 	Links                                      []string // same-site paths, by placeholder index
 	Gated                                      bool
@@ -113,7 +114,7 @@ func buildIssueBody(entityID string, s nlSettings) (issueBody, error) {
 	if err != nil {
 		return issueBody{}, errNoOrigin
 	}
-	b := issueBody{Title: oneLine(e.Name), Origin: origin, Level: level, Tiers: tiers, Gated: level != "public"}
+	b := issueBody{Title: oneLine(e.Name), Status: e.Status, Origin: origin, Level: level, Tiers: tiers, Gated: level != "public"}
 	b.Subject = truncateRunes(b.Title, 200)
 	b.PostPath = e.Path
 	if u, err := url.Parse(e.URL); err == nil && u.Host != "" {
