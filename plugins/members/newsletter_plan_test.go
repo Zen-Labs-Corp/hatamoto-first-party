@@ -193,13 +193,13 @@ func TestOnEntityPublished(t *testing.T) {
 	if _, code, _ := planIssue(planReq{EntityID: "e1", Mode: "on_publish", Audience: audience{"everyone", ""}}, editor); code != 200 {
 		t.Fatal(code)
 	}
-	if err := onEntityPublished(sdk.EntityEvent{ID: "other", Status: "published"}); err != nil || m.rows[0].state != "planned" {
+	if err := handleEntityPublished(sdk.EntityEvent{ID: "other", Status: "published"}); err != nil || m.rows[0].state != "planned" {
 		t.Fatalf("another post started the issue: %s", m.rows[0].state)
 	}
-	if err := onEntityPublished(sdk.EntityEvent{ID: "e1", Status: "published"}); err != nil || m.rows[0].state != "started" {
+	if err := handleEntityPublished(sdk.EntityEvent{ID: "e1", Status: "published"}); err != nil || m.rows[0].state != "started" {
 		t.Fatalf("publish: %v %s", err, m.rows[0].state)
 	}
-	if err := onEntityPublished(sdk.EntityEvent{ID: "e1", Status: "published"}); err != nil || m.rows[0].state != "started" {
+	if err := handleEntityPublished(sdk.EntityEvent{ID: "e1", Status: "published"}); err != nil || m.rows[0].state != "started" {
 		t.Fatalf("second publish: %v %s", err, m.rows[0].state)
 	}
 	if len(h.mails) != 0 || len(h.callsOf(sdk.FnHTTPFetch)) != 0 {
@@ -213,11 +213,11 @@ func TestUnpublishCancelsPlanned(t *testing.T) {
 		fire func() error
 		want string
 	}{
-		{"back to draft", func() error { return onEntityUpdated(sdk.EntityEvent{ID: "e1", Status: "draft"}) }, "cancelled"},
-		{"archived", func() error { return onEntityUpdated(sdk.EntityEvent{ID: "e1", Status: "archived"}) }, "cancelled"},
-		{"edited, still scheduled", func() error { return onEntityUpdated(sdk.EntityEvent{ID: "e1", Status: "scheduled"}) }, "planned"},
-		{"deleted", func() error { return onEntityDeleted(sdk.EntityEvent{ID: "e1"}) }, "cancelled"},
-		{"another post", func() error { return onEntityDeleted(sdk.EntityEvent{ID: "e2"}) }, "planned"},
+		{"back to draft", func() error { return handleEntityUpdated(sdk.EntityEvent{ID: "e1", Status: "draft"}) }, "cancelled"},
+		{"archived", func() error { return handleEntityUpdated(sdk.EntityEvent{ID: "e1", Status: "archived"}) }, "cancelled"},
+		{"edited, still scheduled", func() error { return handleEntityUpdated(sdk.EntityEvent{ID: "e1", Status: "scheduled"}) }, "planned"},
+		{"deleted", func() error { return handleEntityDeleted(sdk.EntityEvent{ID: "e1"}) }, "cancelled"},
+		{"another post", func() error { return handleEntityDeleted(sdk.EntityEvent{ID: "e2"}) }, "planned"},
 	} {
 		_, m := planFixture(t, "scheduled")
 		if _, code, _ := planIssue(planReq{EntityID: "e1", Mode: "on_publish", Audience: audience{"everyone", ""}}, editor); code != 200 {
@@ -230,8 +230,8 @@ func TestUnpublishCancelsPlanned(t *testing.T) {
 	// A started issue finishes whatever happens to its post.
 	_, m := planFixture(t, "published")
 	planIssue(planReq{EntityID: "e1", Mode: "now", Audience: audience{"everyone", ""}}, editor)
-	_ = onEntityUpdated(sdk.EntityEvent{ID: "e1", Status: "draft"})
-	_ = onEntityDeleted(sdk.EntityEvent{ID: "e1"})
+	_ = handleEntityUpdated(sdk.EntityEvent{ID: "e1", Status: "draft"})
+	_ = handleEntityDeleted(sdk.EntityEvent{ID: "e1"})
 	if m.rows[0].state != "started" {
 		t.Errorf("started issue became %s", m.rows[0].state)
 	}
@@ -311,7 +311,7 @@ func TestOnEntityPublishedPG(t *testing.T) {
 		t.Errorf("second plan: %d", code)
 	}
 	for range 3 {
-		_ = onEntityPublished(sdk.EntityEvent{ID: "e1", Status: "published"})
+		_ = handleEntityPublished(sdk.EntityEvent{ID: "e1", Status: "published"})
 	}
 	if n := count(t, e, `SELECT count(*) FROM issues WHERE state = 'started' AND started_at IS NOT NULL`); n != 1 {
 		t.Errorf("%d started issues, want 1", n)
@@ -328,7 +328,7 @@ func TestOnEntityPublishedPG(t *testing.T) {
 	if _, code, _ := planIssue(planReq{EntityID: "e2", Mode: "on_publish", Audience: audience{"everyone", ""}}, editor); code != 200 {
 		t.Fatal(code)
 	}
-	_ = onEntityUpdated(sdk.EntityEvent{ID: "e2", Status: "draft"})
+	_ = handleEntityUpdated(sdk.EntityEvent{ID: "e2", Status: "draft"})
 	if n := count(t, e, `SELECT count(*) FROM issues WHERE entity_id = 'e2' AND state = 'cancelled'`); n != 1 {
 		t.Errorf("planned issue not cancelled")
 	}

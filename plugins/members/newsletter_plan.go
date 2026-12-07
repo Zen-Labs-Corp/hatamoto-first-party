@@ -15,9 +15,9 @@ import (
 )
 
 func init() {
-	guest.OnAction(sdk.EntityPublished, onEntityPublished)
-	guest.OnAction(sdk.EntityUpdated, onEntityUpdated)
-	guest.OnAction(sdk.EntityDeleted, onEntityDeleted)
+	guest.OnAction(sdk.EntityPublished, handleEntityPublished)
+	guest.OnAction(sdk.EntityUpdated, handleEntityUpdated)
+	guest.OnAction(sdk.EntityDeleted, handleEntityDeleted)
 }
 
 // planReq is what the editor asks for: send the post's issue now, when the post
@@ -154,10 +154,10 @@ func sendable(entityID string, s nlSettings) (issueBody, int, string) {
 	return body, 0, ""
 }
 
-// onEntityPublished starts the planned issue of the post. It runs for every
+// handleEntityPublished starts the planned issue of the post. It runs for every
 // publish event, so it starts an issue only while it is planned: the second
 // event finds none. It sends nothing itself; the send tick does (D12).
-func onEntityPublished(ev sdk.EntityEvent) error {
+func handleEntityPublished(ev sdk.EntityEvent) error {
 	n, err := dbExecN(sqlStartPlanned, ev.ID, timeArg(now()))
 	if err != nil {
 		logWarn("publish: start " + hostCode(err))
@@ -169,9 +169,9 @@ func onEntityPublished(ev sdk.EntityEvent) error {
 	return nil
 }
 
-// onEntityUpdated takes back a planned issue when its post goes back to a draft
+// handleEntityUpdated takes back a planned issue when its post goes back to a draft
 // or is archived. An issue that has started finishes.
-func onEntityUpdated(ev sdk.EntityEvent) error {
+func handleEntityUpdated(ev sdk.EntityEvent) error {
 	if ev.Status != "draft" && ev.Status != "archived" {
 		return nil
 	}
@@ -181,8 +181,8 @@ func onEntityUpdated(ev sdk.EntityEvent) error {
 	return nil
 }
 
-// onEntityDeleted takes back a planned issue of a deleted post.
-func onEntityDeleted(ev sdk.EntityEvent) error {
+// handleEntityDeleted takes back a planned issue of a deleted post.
+func handleEntityDeleted(ev sdk.EntityEvent) error {
 	if err := dbExec(sqlCancelPlanned, ev.ID, timeArg(now())); err != nil {
 		logWarn("delete: cancel " + hostCode(err))
 	}
