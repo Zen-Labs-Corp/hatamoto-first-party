@@ -66,6 +66,7 @@ func accountContent(sess *session) map[string]any {
 		"state": "member", "plan": "Free member", "csrf": sess.CSRF, "export": exportPath,
 		"lists": []map[string]any{}, "saved": []map[string]any{}, "saved_count": 0,
 	}
+	accountPlan(c, sess.MemberID)
 	if lists, err := listsFor(sess.MemberID); err != nil {
 		logWarn("account: lists " + hostCode(err))
 	} else if len(lists) > 0 {

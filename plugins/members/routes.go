@@ -37,6 +37,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveExportMe(r), nil
 	case "POST /checkout":
 		return serveCheckout(r), nil
+	case "GET /portal", "HEAD /portal":
+		return servePortal(r), nil
 	case "POST /hooks/stripe":
 		return serveStripeWebhook(r), nil
 	case "GET /admin/me":
