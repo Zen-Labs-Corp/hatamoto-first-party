@@ -33,9 +33,9 @@ func importRoute(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 var importHandlers = map[string]func(sdk.HTTPRequest) sdk.HTTPResponse{
 	"POST /admin/import/chunk":      serveChunk,
 	"POST /admin/import/dry-run":    serveDryRun,
-	"GET /admin/import/dry-run.csv": notYet,
+	"GET /admin/import/dry-run.csv": serveDryRunCSV,
 	"POST /admin/import/commit":     notYet,
-	"GET /admin/import/runs":        notYet,
+	"GET /admin/import/runs":        serveRuns,
 	"GET /admin/insights":           notYet,
 	"GET /admin/insights/posts":     notYet,
 	"GET /admin/insights/sources":   notYet,
