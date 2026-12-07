@@ -45,7 +45,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveAdminLabels(r), nil
 	case "POST /admin/members/{id}/comp":
 		return serveAdminComp(r), nil
-	case "GET /admin/members.csv":
+	case "GET /admin/members.csv", "HEAD /admin/members.csv":
+		return serveMembersCSV(r), nil
 	}
 	return plain(http.StatusNotFound, "not found"), nil
 }
