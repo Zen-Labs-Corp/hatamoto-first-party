@@ -696,6 +696,7 @@ func (m *model) deleteMember(id int64) {
 // and the batch size they are given, as the statements do.
 func (h *fakeHost) usePruneModel(m *model) {
 	h.useNewsletterPrune()
+	h.useImportPrune()
 	members := func(match func(*memberRow, time.Time) bool) dbHandler {
 		return func(a []any) (string, int64, error) {
 			cutoff, limit := argTime(a, 0), int(argInt(a, 1))

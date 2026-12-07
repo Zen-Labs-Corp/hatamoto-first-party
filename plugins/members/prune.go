@@ -74,7 +74,10 @@ func onPrune(sdk.CronEvent) error {
 		step{"stripe_events", sqlPruneStripeEvents, t.Add(-stripeEventTTL)},
 		step{"counters", sqlPruneCounters, windowStart()},
 		step{"sends", sqlPruneSends, t.AddDate(0, -13, 0)},
-		step{"webhook_events", sqlPruneHookEvents, t.Add(-30 * 24 * time.Hour)})
+		step{"webhook_events", sqlPruneHookEvents, t.Add(-30 * 24 * time.Hour)},
+		step{"import rows", sqlPruneImportRows, t.Add(-importRowsTTL)},
+		step{"import runs", sqlPruneImportRuns, t.AddDate(0, -13, 0)},
+		step{"snapshots", sqlPruneSnapshots, t.AddDate(0, -36, 0)})
 	for i, st := range steps {
 		share := deadline.Sub(now()) / time.Duration(len(steps)-i)
 		pruneStep(st.name, st.sql, st.cutoff, now().Add(share))
