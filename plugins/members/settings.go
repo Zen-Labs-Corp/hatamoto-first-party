@@ -1,6 +1,19 @@
 package main
 
-import "hatamoto.dev/sdk"
+import (
+	"regexp"
+	"strings"
+
+	"hatamoto.dev/sdk"
+)
+
+var (
+	stripeKeyRe  = regexp.MustCompile(`^(sk|rk)_(test|live)_[A-Za-z0-9]{10,200}$`)
+	stripeHookRe = regexp.MustCompile(`^whsec_[A-Za-z0-9]{10,200}$`)
+)
+
+// defaultGraceDays is how long a subscriber keeps access after a failed payment.
+const defaultGraceDays = 7
 
 // settings are the plugin's own settings (plugin.json settings_schema).
 type settings struct {
@@ -11,6 +24,10 @@ type settings struct {
 	WelcomeText     string `json:"welcome_text"`
 	DoubleOptIn     *bool  `json:"double_opt_in"`
 	RetentionMonths int    `json:"retention_months"`
+
+	StripeSecretKey     string `json:"stripe_secret_key"`
+	StripeWebhookSecret string `json:"stripe_webhook_secret"`
+	PastDueGraceDays    *int   `json:"past_due_grace_days"`
 }
 
 func loadSettings() (settings, error) {
@@ -32,4 +49,42 @@ func (s settings) retention() int {
 		return 24
 	}
 	return s.RetentionMonths
+}
+
+// stripeKey is the Stripe key, or "" when unset or not shaped like one.
+func (s settings) stripeKey() string {
+	if stripeKeyRe.MatchString(s.StripeSecretKey) {
+		return s.StripeSecretKey
+	}
+	return ""
+}
+
+// hookSecret is the webhook signing secret, or "" when unset or malformed.
+func (s settings) hookSecret() string {
+	if stripeHookRe.MatchString(s.StripeWebhookSecret) {
+		return s.StripeWebhookSecret
+	}
+	return ""
+}
+
+func (s settings) stripeReady() bool { return s.stripeKey() != "" }
+func (s settings) hookReady() bool   { return s.hookSecret() != "" }
+
+// stripeMode is "test" or "live" from the key prefix, "" without a key.
+func (s settings) stripeMode() string {
+	switch k := s.stripeKey(); {
+	case strings.Contains(k, "_test_"):
+		return "test"
+	case k != "":
+		return "live"
+	}
+	return ""
+}
+
+// graceDays is the days of access after a failed payment: 0 to 30, 7 when unset.
+func (s settings) graceDays() int {
+	if s.PastDueGraceDays == nil {
+		return defaultGraceDays
+	}
+	return min(max(*s.PastDueGraceDays, 0), 30)
 }
