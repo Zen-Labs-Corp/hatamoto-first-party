@@ -1,0 +1,144 @@
+package main
+
+import (
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+const checkoutWait = 8 * time.Second // inside the 10 s http_handle limit
+
+// priceFor is the Stripe price of a tier at an interval, ok only when the tier
+// sells that interval and the stored price is the one the owner set now: what
+// is charged is what the pricing page shows.
+func (t tier) priceFor(interval string) (id string, ok bool) {
+	for _, side := range t.sides() {
+		if side.interval == interval && side.want != nil && side.id != "" && side.amount != nil &&
+			*side.amount == *side.want && t.PriceCurrency == t.Currency {
+			return side.id, true
+		}
+	}
+	return "", false
+}
+
+// serveCheckout is POST /checkout: it creates a Stripe Checkout session for a
+// tier and interval and answers a page with one link to it. The price, the
+// trial and the tier come from the server's tier row, never from the form; the
+// return addresses are built from the site's own origin and a same-site path.
+// Nothing is stored here: the plan is written only from the webhook, or from
+// the return page's server-side read of the finished session.
+func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
+	form, refused := readForm(r)
+	if refused != nil {
+		return *refused
+	}
+	from := pathOrEmpty(form.Get("from"))
+	if from == "" {
+		from = "/"
+	}
+	tryLater := func() sdk.HTTPResponse {
+		return noticePage(http.StatusServiceUnavailable, "Try again later", "This page could not be prepared. Please try again in a moment.", from)
+	}
+	origin, err := siteBase()
+	if err != nil {
+		return tryLater()
+	}
+	if o := headerValue(r.Headers, "origin"); o != "" && o != origin {
+		return noticePage(http.StatusForbidden, "Not allowed", "This request did not come from this site.", "")
+	}
+	s, err := loadSettings()
+	if err != nil {
+		return tryLater()
+	}
+	if !s.stripeReady() {
+		return noticePage(http.StatusOK, "Payments are not set up", "Payments are not set up on this site yet.", from)
+	}
+	unavailable := func(line string) sdk.HTTPResponse {
+		return noticePage(http.StatusUnprocessableEntity, "Not available", line, "/subscribe?from="+url.QueryEscape(from))
+	}
+
+	slug, interval := form.Get("tier"), form.Get("interval")
+	if !tierSlugRe.MatchString(slug) || (interval != "month" && interval != "year") {
+		return unavailable("That plan is not available.")
+	}
+	t, err := tierBySlug(slug)
+	if err != nil {
+		return tryLater()
+	}
+	if t == nil || t.Archived {
+		return unavailable("That plan is not available.")
+	}
+	priceID, ok := t.priceFor(interval)
+	if !ok {
+		return unavailable("That plan is not available.")
+	}
+	if t.FoundingCap != nil {
+		taken, err := foundingTaken(slug)
+		if err != nil {
+			return tryLater()
+		}
+		if taken >= *t.FoundingCap {
+			return unavailable("This plan is full.")
+		}
+	}
+
+	// A signed-in member is billed under their own address and customer; anyone
+	// else gives an address on the form.
+	var email, customerID string
+	var memberID int64
+	sess, err := sessionStatus(r.Cookies[sessionCookie])
+	if err != nil {
+		return tryLater()
+	}
+	if sess != nil && sess.Status == "active" {
+		email, memberID = sess.Email, sess.MemberID
+		plan, err := planOf(memberID)
+		if err != nil {
+			return tryLater()
+		}
+		customerID = plan.CustomerID
+	} else if email, ok = normEmail(form.Get("email")); !ok {
+		return unavailable("Enter a valid email address to continue.")
+	}
+
+	f := url.Values{
+		"mode":                                 {"subscription"},
+		"line_items[0][price]":                 {priceID},
+		"line_items[0][quantity]":              {"1"},
+		"allow_promotion_codes":                {"true"},
+		"metadata[hm_tier]":                    {t.Slug},
+		"metadata[hm_interval]":                {interval},
+		"subscription_data[metadata][hm_tier]": {t.Slug},
+		// The braces are Stripe's placeholder and stay literal.
+		"success_url": {origin + "/welcome?session_id={CHECKOUT_SESSION_ID}&from=" + url.QueryEscape(from)},
+		"cancel_url":  {origin + "/subscribe?from=" + url.QueryEscape(from)},
+	}
+	if customerID != "" {
+		f.Set("customer", customerID)
+	} else {
+		f.Set("customer_email", email)
+	}
+	if memberID != 0 {
+		f.Set("client_reference_id", strconv.FormatInt(memberID, 10))
+	}
+	if t.TrialDays > 0 {
+		f.Set("subscription_data[trial_period_days]", strconv.Itoa(t.TrialDays))
+	}
+
+	var out struct {
+		URL string `json:"url"`
+	}
+	err = stripeCall(s, "POST", "/v1/checkout/sessions", f, idemKey("co", attemptHash(f)), newDeadline(checkoutWait), &out)
+	if err != nil || !checkoutURLOK(out.URL) {
+		if err != nil {
+			logWarn("checkout: " + err.Error())
+		} else {
+			logWarn("checkout: unexpected address")
+		}
+		return noticePage(http.StatusServiceUnavailable, "Try again later", "Checkout could not be started. Please try again in a moment.", "/subscribe?from="+url.QueryEscape(from))
+	}
+	return leavePage("You are leaving for secure checkout", "You will pay on Stripe. Card details never reach this site.", out.URL, "Continue to secure checkout")
+}
