@@ -565,3 +565,41 @@ func TestDryRunDuplicateKeepsPaidPG(t *testing.T) {
 		}
 	}
 }
+
+// Churn is the terminal canceled status in the day: a plan that was unpaid first is counted once
+// (on the day it was canceled), unpaid alone and incomplete_expired not at all, and a lapsed plan
+// an import wrote never, whatever UTC day the commit ran on (the plan carries the dry run's read
+// time, at or before the member's creation); a cancellation after the commit counts.
+func TestChurnPG(t *testing.T) {
+	e := openPG(t)
+	day := time.Date(2027, 3, 15, 0, 0, 0, 0, time.UTC)
+	clock := useClock(t, day.Add(12*time.Hour))
+	seed(t, e, insightsTiers)
+	old := "2027-01-10T00:00:00Z"
+	pgMember(t, e, "unpaid@example.com", "active", "/a", "form", old, "plus", "unpaid", "month")              // unpaid on the 14th, canceled on the 15th
+	pgMember(t, e, "unpaid-only@example.com", "active", "/a", "form", old, "plus", "unpaid", "month")         // unpaid on the 15th: not churn
+	pgMember(t, e, "expired@example.com", "active", "/a", "form", old, "plus", "incomplete_expired", "month") // never paid
+	pgMember(t, e, "canceled@example.com", "active", "/a", "form", old, "plus", "canceled", "month")
+	// Imported: the dry run read on the 14th at 22:00, the commit ran on the 15th at 08:00.
+	pgMember(t, e, "lapsed@example.com", "active", "", "import", "2027-03-15T08:00:00Z", "plus", "canceled", "month")
+	// Imported live, canceled by Stripe on the 15th after the commit.
+	pgMember(t, e, "later@example.com", "active", "", "import", "2027-03-14T08:00:00Z", "plus", "canceled", "month")
+	seed(t, e, `UPDATE members SET plan_event_at = '2027-03-15T09:00:00Z' WHERE email IN ('unpaid@example.com', 'canceled@example.com', 'later@example.com')`)
+	seed(t, e, `UPDATE members SET plan_event_at = '2027-03-15T10:00:00Z' WHERE email = 'unpaid-only@example.com'`)
+	seed(t, e, `UPDATE members SET plan_event_at = '2027-03-15T11:00:00Z' WHERE email = 'expired@example.com'`)
+	seed(t, e, `UPDATE members SET plan_event_at = '2027-03-14T22:00:00Z' WHERE email = 'lapsed@example.com'`)
+	for _, d := range []time.Time{day.AddDate(0, 0, -1).Add(23 * time.Hour), *clock, day.AddDate(0, 0, 1).Add(time.Second)} {
+		*clock = d
+		if err := snapshotOnce(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 15th: canceled@ and later@ = 2; the unpaid, unpaid-only and incomplete_expired members are not.
+	if _, _, _, _, _, churned, _, _, _ := pgSnapshot(t, e, "2027-03-15"); churned != 2 {
+		t.Errorf("churned on the 15th = %d, want 2 (canceled@, later@)", churned)
+	}
+	// 14th: the lapsed import's read time is on this day and it is not counted.
+	if _, _, _, _, _, churned, _, _, _ := pgSnapshot(t, e, "2027-03-14"); churned != 0 {
+		t.Errorf("churned on the 14th = %d, want 0", churned)
+	}
+}

@@ -751,3 +751,11 @@ func TestDryRunDefaultTierMustExist(t *testing.T) {
 		})
 	}
 }
+
+func TestForExistingEndedPlan(t *testing.T) {
+	live := forExisting(stripeResult{Outcome: "paid_found", Status: "active"})
+	ended := forExisting(stripeResult{Outcome: "paid_found", Status: "canceled"})
+	if live.Outcome != "existing_paid_found" || ended.Outcome != "existing" || ended.Reason != "plan not imported: plan ended" {
+		t.Fatalf("%+v %+v", live, ended)
+	}
+}

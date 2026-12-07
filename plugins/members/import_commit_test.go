@@ -455,3 +455,17 @@ func TestCommitStalePlanPG(t *testing.T) {
 		t.Fatal("a fresh plan was not written")
 	}
 }
+
+// An existing member is not given a plan that had ended: it would only be stamped with the read time.
+func TestCommitExistingEndedPlanPG(t *testing.T) {
+	e := openPG(t)
+	useClock(t, commitClock)
+	seed(t, e, `INSERT INTO members (email, status, added_by, source) VALUES ('bare@example.com', 'active', 'form', '/signup')`)
+	seedRun(t, e, commitRunID, "members.csv", []commitRow{
+		{line: 1, email: "bare@example.com", kind: "paid", outcome: "existing_paid_found", tier: "supporter", sub: "sub_a", customer: "cus_a", pstatus: "canceled"},
+	})
+	runCommit(t, commitRunID)
+	if n := count(t, e, `SELECT count(*) FROM members WHERE plan_status IS NOT NULL`); n != 0 {
+		t.Fatal("an ended plan was written to an existing member")
+	}
+}

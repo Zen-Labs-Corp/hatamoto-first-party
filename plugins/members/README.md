@@ -191,7 +191,7 @@ The **Dashboard** tab (owner only) shows:
 - **Members**: confirmed members, with the number who joined in the last 30 days.
 - **Paid**: members with a live paid plan, with the change over 30 days. Complimentary plans are not counted.
 - **MRR**: monthly recurring revenue of active and past-due subscriptions, from the tier's price for the member's interval (an annual price divided by 12). Comps and trials are left out. Other currencies get their own line and are not converted. It reads "estimated" when a subscription's billing interval is unknown. It uses the tier's price, not what Stripe actually bills.
-- **Monthly churn**: paid members who ended in the last 30 days, divided by paid members at the start of that window. History begins at install, so it shows "-" until 30 days of snapshots exist.
+- **Monthly churn**: paid members who ended in the last 30 days, divided by paid members at the start of that window. A plan counts when its subscription is canceled; unpaid alone and never-paid (incomplete) subscriptions do not, and neither does a plan that had already ended when it was imported. A trial that is canceled without payment counts in this version. History begins at install, so it shows "-" until 30 days of snapshots exist.
 - **Free to paid, 90 days**: of the free signups in the last 90 days, the share that is paid now. Imports and checkout signups are left out.
 - **Members, last 12 weeks**: one bar per week, the dark part is paid.
 - **Posts**: signups and paid members per post, by the page the signup form was on, and the share of the post's emails that were opened ("-" for a post never emailed), plus opens and clicks per issue.

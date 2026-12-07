@@ -22,12 +22,16 @@ const (
 	// Stripe price for the member's interval, else the owner-set amount.
 	mrrExpr = "CASE m.plan_interval WHEN 'year' THEN round(coalesce(t.annual_price_amount, t.annual_amount) / 12.0) " +
 		"WHEN 'month' THEN coalesce(t.monthly_price_amount, t.monthly_amount) END"
-	// churnedCond: a plan that ended in [$2, $3): ended statuses stamped in that
-	// window (a canceled subscription gets no later event), minus members an
-	// import created in it with an already ended plan; they did not churn here.
-	churnedCond = "m.plan_status IN ('canceled','unpaid','incomplete_expired') " +
+	// churnedCond: a plan that ended in [$2, $3): the terminal status canceled, stamped in that window
+	// (a canceled subscription gets no later event). Not counted: unpaid (a dunning state that ends in
+	// canceled, which would be counted twice, or recovers), incomplete_expired (never paid), and a plan
+	// an import wrote that had ended already. That plan carries the time of the dry run's Stripe read,
+	// which is not later than the member's creation at commit, while any later Stripe event is; so the
+	// rule does not depend on which UTC day the commit ran. A trial that is cancelled unpaid counts
+	// (the members table cannot tell it from a paid plan that ended).
+	churnedCond = "m.plan_status = 'canceled' " +
 		"AND m.plan_event_at >= $2::timestamptz AND m.plan_event_at < $3::timestamptz " +
-		"AND NOT (m.added_by = 'import' AND m.created_at >= $2::timestamptz AND m.created_at < $3::timestamptz)"
+		"AND NOT (m.added_by = 'import' AND m.plan_event_at <= m.created_at)"
 )
 
 // sqlMRR answers, per currency, the monthly recurring revenue of the paid

@@ -81,7 +81,7 @@ const (
 	sqlCommitPlans = `UPDATE members m SET tier_slug = r.tier_slug, plan_status = r.plan_status, plan_interval = r.plan_interval, ` +
 		`stripe_customer_id = r.customer_id, stripe_subscription_id = r.sub_id, current_period_end = r.period_end, cancel_at_period_end = r.cancel_at_end, ` +
 		`past_due_since = CASE WHEN r.plan_status = 'past_due' THEN r.checked_at END, plan_event_at = r.checked_at FROM import_rows r ` +
-		`WHERE ` + win + ` AND (r.is_new AND r.outcome = 'paid_found' OR r.outcome = 'existing_paid_found') AND m.id = r.member_id AND m.plan_status IS NULL ` +
+		`WHERE ` + win + ` AND (r.is_new AND r.outcome = 'paid_found' OR r.outcome = 'existing_paid_found' AND r.plan_status NOT IN ('canceled', 'unpaid', 'incomplete_expired')) AND m.id = r.member_id AND m.plan_status IS NULL ` +
 		`AND m.stripe_subscription_id IS NULL ` +
 		`AND NOT EXISTS (SELECT 1 FROM members x WHERE x.id <> m.id AND (x.stripe_customer_id = r.customer_id OR x.stripe_subscription_id = r.sub_id))`
 

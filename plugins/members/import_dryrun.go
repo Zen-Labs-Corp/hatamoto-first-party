@@ -231,12 +231,18 @@ func reconcilePaid(s settings, run string, dl deadline) *sdk.HTTPResponse {
 // forExisting turns the result for a paid row of an existing member: a found plan is
 // kept to be written at commit, anything else leaves the member as it is, with a check line.
 func forExisting(res stripeResult) stripeResult {
-	if res.Outcome == "paid_found" {
+	if res.Outcome == "paid_found" && !endedStatus(res.Status) {
 		res.Outcome = "existing_paid_found"
 		return res
 	}
+	if res.Outcome == "paid_found" {
+		res.Reason = "plan ended"
+	}
 	return stripeResult{Outcome: "existing", Reason: "plan not imported: " + res.Reason}
 }
+
+// endedStatus is a plan that is over: an existing member gets no plan from it.
+func endedStatus(s string) bool { return s == "canceled" || s == "unpaid" || s == "incomplete_expired" }
 
 func storeStripe(run string, row stagedRow, res stripeResult) error {
 	var end, checked any
