@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -74,6 +75,11 @@ func pickProvider(s nlSettings) (provider, error) {
 	switch s.provider() {
 	case "postmark":
 		return postmark{s}, nil
+	case "ses":
+		if !slices.Contains(sesRegions, s.SESRegion) {
+			return nil, fmt.Errorf("ses region not allowed")
+		}
+		return ses{s}, nil
 	}
 	return nil, fmt.Errorf("unknown provider")
 }
