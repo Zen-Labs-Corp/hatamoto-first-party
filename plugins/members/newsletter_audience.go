@@ -194,15 +194,16 @@ func countAudience(a audience, post postAccess) (total, full, teaser int, err er
 
 // issue is the part of an issues row the tick works with.
 type issue struct {
-	ID          int64    `json:"id"`
-	EntityID    string   `json:"entity_id"`
-	Subject     string   `json:"subject"`
-	Audience    audience `json:"audience"`
-	Mode        string   `json:"mode"`
-	State       string   `json:"state"`
-	Provider    string   `json:"provider"`
-	FanoutAfter string   `json:"fanout_after"`
-	Blocked     string   `json:"blocked_reason"`
+	ID          int64           `json:"id"`
+	EntityID    string          `json:"entity_id"`
+	Subject     string          `json:"subject"`
+	Audience    audience        `json:"audience"`
+	Mode        string          `json:"mode"`
+	State       string          `json:"state"`
+	Provider    string          `json:"provider"`
+	FanoutAfter string          `json:"fanout_after"`
+	Blocked     string          `json:"blocked_reason"`
+	Access      json.RawMessage `json:"access"`
 }
 
 type fanRow struct {

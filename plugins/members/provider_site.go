@@ -62,7 +62,7 @@ func (p *siteMail) send(batch []outMsg, b *budget) []sendResult {
 		}
 		p.sent++
 		err := callHost(sdk.FnMailSend, map[string]any{
-			"to": []string{m.To}, "subject": m.Subject, "text": m.Text, "html": m.HTML,
+			"to": []string{m.To}, "subject": truncateBytes(m.Subject, maxSubjectBytes), "text": m.Text, "html": m.HTML,
 		}, nil)
 		r := sendResult{SendID: m.SendID, Outcome: outSent}
 		if err != nil {

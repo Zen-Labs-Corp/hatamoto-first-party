@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
 )
@@ -68,5 +69,21 @@ func TestAdapterSiteStops(t *testing.T) {
 	res := p.send(testMsgs(2, 1), nil)
 	if len(res) != 2 || res[0].Outcome != outFailed {
 		t.Errorf("invalid_argument: %+v", res)
+	}
+}
+
+// mail.send refuses a subject over 200 bytes, so a long non-Latin one is cut
+// on a rune boundary before the call.
+func TestAdapterSiteLongSubject(t *testing.T) {
+	h := useNLHost(t)
+	h.quota = 1200
+	p := &siteMail{}
+	m := testMsgs(1, 1)
+	m[0].Subject = strings.Repeat("日本語", 40)
+	if res := p.send(m, nil); len(res) != 1 || res[0].Outcome != outSent {
+		t.Fatalf("result %+v", res)
+	}
+	if got, _ := h.mails[0]["subject"].(string); len(got) > 200 || !utf8.ValidString(got) || got == "" {
+		t.Errorf("subject %d bytes valid=%v", len(got), utf8.ValidString(got))
 	}
 }

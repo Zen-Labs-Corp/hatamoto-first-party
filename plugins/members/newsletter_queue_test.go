@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,7 @@ type qprov struct {
 	outcome      string // "" = sent
 	reason       string
 	sent         []string // codes handed to the provider, in order
+	html         []string // rendered html handed to the provider
 	calls        int
 	windows      []int // rendered bytes handed to chunk, per window
 	callsAt      []int // calls made when each window arrived
@@ -53,6 +55,7 @@ func (p *qprov) send(batch []outMsg, _ *budget) []sendResult {
 	out := make([]sendResult, len(batch))
 	for i, m := range batch {
 		p.sent = append(p.sent, m.Code)
+		p.html = append(p.html, m.HTML)
 		out[i] = sendResult{SendID: m.SendID, Outcome: outSent, MessageID: "m-" + m.Code}
 		if p.outcome != "" {
 			out[i] = sendResult{SendID: m.SendID, Outcome: p.outcome, Reason: p.reason}
@@ -86,10 +89,12 @@ type qmodel struct {
 	issueState string
 	block      string // issues.blocked_reason
 	starts     int    // planned issues started
+	access     string // issues.access, frozen on the first tick
+	links      map[int]string
 }
 
 func newQModel(n int) *qmodel {
-	m := &qmodel{issueState: "sending"}
+	m := &qmodel{issueState: "sending", links: map[int]string{}}
 	for i := 1; i <= n; i++ {
 		m.rows = append(m.rows, &qrow{id: int64(i), state: "queued"})
 	}
@@ -116,6 +121,13 @@ func (m *qmodel) states() string {
 	return strings.Join(out, " ")
 }
 
+func (m *qmodel) accessJSON() string {
+	if m.access == "" {
+		return "null"
+	}
+	return `"` + m.access + `"`
+}
+
 func qTime(v any) time.Time {
 	t, _ := time.Parse(time.RFC3339Nano, v.(string))
 	return t
@@ -136,12 +148,12 @@ func (m *qmodel) rules() []sqlRule {
 		}},
 		{"FROM issues WHERE state IN", func([]any) (string, int64, error) {
 			if m.issueState == "planned" {
-				return `[{"id":1,"entity_id":"e1","subject":"Hello","audience":{"kind":"everyone"},"mode":"on_publish","state":"planned","provider":"site","fanout_after":"","blocked_reason":""}]`, 0, nil
+				return `[{"id":1,"entity_id":"e1","subject":"Hello","audience":{"kind":"everyone"},"mode":"on_publish","state":"planned","provider":"site","fanout_after":"","blocked_reason":"","access":null}]`, 0, nil
 			}
 			if m.issueState != "started" && m.issueState != "sending" {
 				return `[]`, 0, nil
 			}
-			return `[{"id":1,"entity_id":"e1","subject":"Hello","audience":{"kind":"everyone"},"mode":"now","state":"` + m.issueState + `","provider":"site","fanout_after":"","blocked_reason":"` + m.block + `"}]`, 0, nil
+			return `[{"id":1,"entity_id":"e1","subject":"Hello","audience":{"kind":"everyone"},"mode":"now","state":"` + m.issueState + `","provider":"site","fanout_after":"","blocked_reason":"` + m.block + `","access":` + m.accessJSON() + `}]`, 0, nil
 		}},
 		{"FOR UPDATE SKIP LOCKED", func(a []any) (string, int64, error) {
 			now, lease, limit := qTime(a[0]), qTime(a[1]), int(a[2].(float64))
@@ -203,6 +215,33 @@ func (m *qmodel) rules() []sqlRule {
 			}
 			m.issueState, m.starts = "started", m.starts+1
 			return "", 1, nil
+		}},
+		{"SET access = ", func(a []any) (string, int64, error) {
+			if m.access == "" {
+				_ = json.Unmarshal([]byte(a[1].(string)), &m.access)
+			}
+			return "", 1, nil
+		}},
+		{"INSERT INTO issue_links", func(a []any) (string, int64, error) {
+			var ls []struct {
+				I int    `json:"i"`
+				P string `json:"p"`
+			}
+			_ = json.Unmarshal([]byte(a[1].(string)), &ls)
+			for _, l := range ls {
+				if _, ok := m.links[l.I]; !ok {
+					m.links[l.I] = l.P
+				}
+			}
+			return "", int64(len(ls)), nil
+		}},
+		{"FROM issue_links WHERE issue_id", func([]any) (string, int64, error) {
+			var out []map[string]any
+			for i, p := range m.links {
+				out = append(out, map[string]any{"i": i, "p": p})
+			}
+			b, _ := json.Marshal(out)
+			return string(b), 0, nil
 		}},
 		{"SET blocked_reason", func(a []any) (string, int64, error) { m.block = a[1].(string); return "", 1, nil }},
 		{"UPDATE issues SET state = 'done'", func([]any) (string, int64, error) {
@@ -475,5 +514,49 @@ func TestQueueUnpublishMidSend(t *testing.T) {
 	sendTick(newBudget())
 	if m.issueState != "done" || m.states() != "sent=5" || len(p.sent) != 3 || len(uniq(p.sent)) != 3 || m.block != "" {
 		t.Fatalf("republished: issue %s, %s, %d messages, block %q", m.issueState, m.states(), len(p.sent), m.block)
+	}
+}
+
+// TestQueueFreezesAccessAndLinks: what the first tick saw is kept. A post made
+// paid mid-send pauses the issue instead of mailing its body to free members; a
+// link added or moved mid-send keeps the click target the first tick stored.
+func TestQueueFreezesAccessAndLinks(t *testing.T) {
+	post := func(access, body string) map[string]any {
+		return composeEntity("published", map[string]any{attrBody: body, attrAccess: access})
+	}
+	p := &qprov{claim: 2, batch: 2, step: 7 * time.Second}
+	h, m := queueFixture(t, 6, p)
+	h.entities = []map[string]any{post("members", `<p><a href="/a">A</a> <a href="/b">B</a></p>`)}
+	sendTick(newBudget())
+	if m.access != "members|" || len(p.sent) != 2 {
+		t.Fatalf("first tick: access %q, %d sent", m.access, len(p.sent))
+	}
+	sent := len(p.sent)
+	p.step = 0
+
+	h.entities = []map[string]any{post("paid", `<p><a href="/a">A</a> <a href="/b">B</a></p>`)}
+	sendTick(newBudget())
+	if len(p.sent) != sent || m.block != accessChangedReason {
+		t.Fatalf("paid mid-send: %d messages after %d, block %q", len(p.sent), sent, m.block)
+	}
+
+	// Back to members, with a new first link: /b still points at index 1.
+	h.entities = []map[string]any{post("members", `<p><a href="/new">New</a> <a href="/a">A</a> <a href="/b">B</a></p>`)}
+	sendTick(newBudget())
+	if len(p.sent) == sent {
+		t.Fatalf("nothing sent after the level was restored")
+	}
+	last := p.html[len(p.html)-1]
+	href := func(text string) string {
+		return regexp.MustCompile(`href="([^"]*)"[^>]*>` + text + `<`).FindStringSubmatch(last)[1]
+	}
+	if got := href("B"); !strings.Contains(got, "?l=1") {
+		t.Errorf("B points at %s, want click index 1", got)
+	}
+	if got := href("A"); !strings.Contains(got, "?l=0") {
+		t.Errorf("A points at %s, want click index 0", got)
+	}
+	if got := href("New"); got != "https://example.org/new" {
+		t.Errorf("a link added mid-send is %s, want it plain", got)
 	}
 }

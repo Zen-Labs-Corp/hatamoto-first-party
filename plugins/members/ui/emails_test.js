@@ -90,6 +90,7 @@ const segments = {
     { group: "built-in", name: "Everyone", audience: { kind: "everyone" }, count: 4812 },
     { group: "built-in", name: "Paid members", audience: { kind: "paid" }, count: 1106 },
     { group: "list", name: "Weekly", audience: { kind: "list", value: "weekly" }, count: 700 },
+    { group: "saved", name: "Readers", audience: { kind: "source", value: "/posts/a" }, count: 12 },
   ],
 };
 const base = {
@@ -129,6 +130,16 @@ const base = {
   await save.handlers.click();
   const plan = calls.find((c) => c.path === "/admin/emails/plan");
   assert.deepEqual(plan.body, { entity_id: "e1", mode: "on_publish", audience: { kind: "everyone" } });
+
+  // A saved source segment sends its own value, not the empty free-text field.
+  ({ root, calls } = await draw(base, segments));
+  const [postSel, toSel] = root.find((n) => n.tag === "select");
+  postSel.value = "e1";
+  postSel.handlers.change();
+  toSel.value = "source:/posts/a";
+  toSel.handlers.change();
+  await root.find((n) => n.tag === "button" && n.textContent === "Save")[0].handlers.click();
+  assert.deepEqual(calls.find((c) => c.path === "/admin/emails/plan").body.audience, { kind: "source", value: "/posts/a" });
 
   // Blocked: the line shows and Save is off.
   ({ root } = await draw({ ...base, ready: false, block: "Set a postal address in Settings first.", postal_set: false }, segments));

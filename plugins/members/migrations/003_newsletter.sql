@@ -18,6 +18,7 @@ CREATE TABLE issues (
   provider text NOT NULL,
   fanout_after text NOT NULL DEFAULT '',
   blocked_reason text NOT NULL DEFAULT '',
+  access jsonb,
   planned_by text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now(),
   started_at timestamptz,

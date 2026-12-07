@@ -77,8 +77,8 @@ func planIssue(r planReq, u *sdk.HTTPUser) (issueView, int, string) {
 		return issueView{}, http.StatusBadRequest, msg
 	}
 	subject := oneLine(r.Subject)
-	if len([]rune(subject)) > 200 {
-		return issueView{}, http.StatusBadRequest, "The subject is longer than 200 characters."
+	if len(subject) > maxSubjectBytes {
+		return issueView{}, http.StatusBadRequest, "The subject is too long: 200 bytes at most (a letter outside the Latin alphabet takes up to 4)."
 	}
 	s, err := loadNL()
 	if err != nil {
@@ -265,7 +265,7 @@ func testSend(entityID, to, variant string, u *sdk.HTTPUser) (int, string) {
 	pers := newPersonal(key, body.Origin, code, false)
 	h, t := body.render(variant, pers, s)
 	res := p.send([]outMsg{{
-		Code: code, To: addr, Variant: variant, Subject: "[Test] " + body.Subject,
+		Code: code, To: addr, Variant: variant, Subject: truncateBytes("[Test] "+body.Subject, maxSubjectBytes),
 		HTML: h, Text: t, Headers: listUnsubHeaders(pers.UnsubURL),
 	}}, newBudget())
 	if len(res) != 1 || res[0].Outcome != outSent {

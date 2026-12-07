@@ -70,7 +70,7 @@ Every row belongs to one member and is deleted with the member, except the reque
 - **Request counters**: for the limits below, one row per address and hour (and one for the site-wide count of new-address mails). The row holds a keyed hash of the address that changes every hour, never the address, and a count. Rows of past hours are deleted by the hourly clean-up, so a row lives at most about two hours.
 - **Cookies**: `s` is the session. `ref` (30 days) holds one coarse arrival label such as search or social, never a URL; it is read at signup and kept on the signup event.
 
-A member can download everything above from `/account`. This version has no route that deletes a member: only the retention rules above remove members, and an active member is kept until a later version adds deletion. Data is never sold. Nothing leaves the site except what the Newsletter section lists, to the email provider the owner chose, and to the payment provider in a later version.
+A member can download their profile, consents, lists and labels, saved posts and events from `/account`. The send logs and the welcome record are not in that file; the site team can give them on request. This version has no route that deletes a member: only the retention rules above remove members, and an active member is kept until a later version adds deletion. Data is never sold. Nothing leaves the site except what the Newsletter section lists, to the email provider the owner chose, and to the payment provider in a later version.
 
 ## Newsletter
 

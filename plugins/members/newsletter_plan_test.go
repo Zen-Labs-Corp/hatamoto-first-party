@@ -354,3 +354,15 @@ func TestUnpublishKeepsStartedIssue(t *testing.T) {
 		t.Errorf("send again: %d %q", code, msg)
 	}
 }
+
+// The [Test] prefix counts toward the 200 bytes the host allows.
+func TestPlanTestSendLongSubject(t *testing.T) {
+	h, _ := planFixture(t, "published")
+	h.entities[0]["name"] = strings.Repeat("日", 66) // 198 bytes: over 200 with the prefix
+	if code, msg := testSend("e1", "me@example.com", "full", editor); code != 200 {
+		t.Fatalf("test send: %d %q", code, msg)
+	}
+	if got, _ := h.mails[0]["subject"].(string); len(got) > 200 || !strings.HasPrefix(got, "[Test] 日") {
+		t.Errorf("subject %q (%d bytes)", got, len(got))
+	}
+}

@@ -199,7 +199,11 @@ async function renderEmails(root, h) {
 
   const audience = () => {
     const [kind, ...rest] = toSel.value.split(":");
-    const value = kind === "tag" || kind === "source" ? valueInput.value.trim() : rest.join(":");
+    const stored = rest.join(":");
+    // The free-text field belongs to the bare "tag:" and "source:" choices; a
+    // saved segment carries its own value.
+    const typed = (kind === "tag" || kind === "source") && stored === "";
+    const value = typed ? valueInput.value.trim() : stored;
     return value ? { kind, value } : { kind };
   };
   const box = el("div", { className: "panel-box" });
@@ -218,7 +222,7 @@ async function renderEmails(root, h) {
   };
   const drawChoice = () => {
     const a = audience();
-    const free = a.kind === "tag" || a.kind === "source";
+    const free = toSel.value === "tag:" || toSel.value === "source:";
     valueInput.hidden = !free;
     valueInput.placeholder = a.kind === "source" ? EM_STRINGS.sourceHint : EM_STRINGS.tagHint;
     explain.textContent = explainAudience(a);

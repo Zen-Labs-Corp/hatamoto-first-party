@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
 )
@@ -236,5 +237,13 @@ func TestWelcomePG(t *testing.T) {
 	// A welcome code works as a list unsubscribe code.
 	if n := count(t, e, `SELECT count(*) FROM members m WHERE m.id IN (SELECT member_id FROM welcomes WHERE code = (SELECT code FROM welcomes))`); n != 1 {
 		t.Errorf("welcome code finds %d members", n)
+	}
+}
+
+func TestWelcomeSubjectBytes(t *testing.T) {
+	s := nlSettings{WelcomeSubject: strings.Repeat("歓迎", 100)}
+	subject, _, _ := welcomeMail(s, "https://example.org/u")
+	if len(subject) > 200 || !utf8.ValidString(subject) || subject == "" {
+		t.Errorf("subject %d bytes", len(subject))
 	}
 }

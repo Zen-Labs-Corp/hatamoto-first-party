@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
 )
@@ -198,8 +199,29 @@ func TestIssueBodySubject(t *testing.T) {
 	e["name"] = "Line one\r\nLine two " + strings.Repeat("é", 300)
 	composeHost(t, e)
 	b, err := buildIssueBody("e1", composeSettings)
-	if err != nil || strings.ContainsAny(b.Subject, "\r\n") || len([]rune(b.Subject)) != 200 {
-		t.Fatalf("%v subject %q (%d)", err, b.Subject, len([]rune(b.Subject)))
+	if err != nil || strings.ContainsAny(b.Subject, "\r\n") || len(b.Subject) < 199 || len(b.Subject) > 200 || !utf8.ValidString(b.Subject) {
+		t.Fatalf("%v subject %q (%d bytes)", err, b.Subject, len(b.Subject))
+	}
+}
+
+// The host refuses a subject over 200 bytes: the cut is by bytes, on a rune
+// boundary, whatever the script.
+func TestTruncateBytes(t *testing.T) {
+	jp := strings.Repeat("日本語", 40) // 3 bytes a letter
+	for _, tc := range []struct {
+		in   string
+		want int
+	}{{"short", 5}, {strings.Repeat("a", 250), 200}, {jp, 198}, {"x" + strings.Repeat("é", 150), 199}} {
+		got := truncateBytes(tc.in, 200)
+		if len(got) != tc.want || !utf8.ValidString(got) || !strings.HasPrefix(tc.in, got) {
+			t.Errorf("%.12q... -> %d bytes, want %d", tc.in, len(got), tc.want)
+		}
+	}
+	e := composeEntity("published", map[string]any{attrBody: "<p>x</p>"})
+	e["name"] = strings.Repeat("日", 80)
+	composeHost(t, e)
+	if b, err := buildIssueBody("e1", composeSettings); err != nil || len(b.Subject) > 200 || b.Subject == "" {
+		t.Errorf("subject of a long Japanese title: %v %d bytes", err, len(b.Subject))
 	}
 }
 

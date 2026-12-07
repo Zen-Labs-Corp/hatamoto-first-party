@@ -144,7 +144,7 @@ func sendWelcomes(b *budget) {
 // welcomeMail is the welcome: the owner's text, the postal address and the
 // unsubscribe link.
 func welcomeMail(s nlSettings, unsubURL string) (subject, text, htmlPart string) {
-	subject = oneLine(s.WelcomeSubject)
+	subject = truncateBytes(oneLine(s.WelcomeSubject), maxSubjectBytes)
 	if subject == "" {
 		subject = "Welcome"
 	}

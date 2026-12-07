@@ -40,6 +40,7 @@ type issueBody struct {
 	Gated                                      bool
 	Level                                      string   // public, members, paid, tiers or unknown
 	Tiers                                      []string // for level tiers
+	ClickIdx                                   []int    // click index of each link, set by the queue; nil is the link's own index
 }
 
 type nlEntity struct {
@@ -115,7 +116,7 @@ func buildIssueBody(entityID string, s nlSettings) (issueBody, error) {
 		return issueBody{}, errNoOrigin
 	}
 	b := issueBody{Title: oneLine(e.Name), Status: e.Status, Origin: origin, Level: level, Tiers: tiers, Gated: level != "public"}
-	b.Subject = truncateRunes(b.Title, 200)
+	b.Subject = truncateBytes(b.Title, maxSubjectBytes)
 	b.PostPath = e.Path
 	if u, err := url.Parse(e.URL); err == nil && u.Host != "" {
 		b.PostURL = u.String()
@@ -157,11 +158,18 @@ func buildIssueBody(entityID string, s nlSettings) (issueBody, error) {
 	return b, nil
 }
 
-func truncateRunes(s string, n int) string {
-	if utf8.RuneCountInString(s) <= n {
+// maxSubjectBytes is the host's cap for a mail subject, in bytes.
+const maxSubjectBytes = 200
+
+// truncateBytes cuts s to at most n bytes on a rune boundary.
+func truncateBytes(s string, n int) string {
+	if len(s) <= n {
 		return s
 	}
-	return string([]rune(s)[:n])
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // personal is what differs per recipient: the one-click unsubscribe address,
@@ -268,7 +276,13 @@ func (b issueBody) render(variant string, p personal, s nlSettings) (htmlOut, te
 
 	href := func(i int) string {
 		if p.Click != nil {
-			return p.Click(i)
+			if b.ClickIdx != nil {
+				if i >= 0 && i < len(b.ClickIdx) && b.ClickIdx[i] >= 0 {
+					return p.Click(b.ClickIdx[i])
+				}
+			} else {
+				return p.Click(i)
+			}
 		}
 		if i >= 0 && i < len(b.Links) {
 			return b.Origin + b.Links[i]

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -39,7 +40,7 @@ const (
 	sqlExpireLeases = `UPDATE sends SET state = 'unknown', reason = 'lease_expired', lease_until = '-infinity'::timestamptz ` +
 		`WHERE state = 'sending' AND lease_until < $1::timestamptz`
 	sqlActiveIssues = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'entity_id', entity_id, 'subject', subject, 'audience', audience, ` +
-		`'mode', mode, 'state', state, 'provider', provider, 'fanout_after', fanout_after, 'blocked_reason', blocked_reason) ORDER BY id), '[]'::jsonb) ` +
+		`'mode', mode, 'state', state, 'provider', provider, 'fanout_after', fanout_after, 'blocked_reason', blocked_reason, 'access', access) ORDER BY id), '[]'::jsonb) ` +
 		`FROM (SELECT * FROM issues WHERE state IN ('started', 'sending') OR (state = 'planned' AND mode = 'on_publish') ` +
 		`ORDER BY (state = 'planned'), (blocked_reason <> ''), id LIMIT 10) i`
 	sqlClaim = `WITH c AS (SELECT s.id FROM sends s WHERE s.state = 'queued' AND s.next_attempt_at <= $1::timestamptz ` +
@@ -63,6 +64,8 @@ const (
 		`WHERE id IN (SELECT x::bigint FROM jsonb_array_elements_text($1::jsonb) x) AND state = 'queued'`
 	sqlLinksInsert = `INSERT INTO issue_links (issue_id, idx, path) SELECT $1::bigint, (x->>'i')::int, x->>'p' ` +
 		`FROM jsonb_array_elements($2::jsonb) x ON CONFLICT (issue_id, idx) DO NOTHING`
+	sqlLinksSelect    = `SELECT coalesce(jsonb_agg(jsonb_build_object('i', idx, 'p', path)), '[]'::jsonb) FROM issue_links WHERE issue_id = $1::bigint`
+	sqlFreezeAccess   = `UPDATE issues SET access = $2::jsonb WHERE id = $1::bigint AND access IS NULL`
 	sqlBounceSuppress = `INSERT INTO suppressions (hash, reason) VALUES ($1, $2) ON CONFLICT (hash) DO NOTHING`
 	sqlStartSending   = `UPDATE issues SET state = 'sending' WHERE id = $1::bigint AND state = 'started'`
 	sqlCloseIssues    = `UPDATE issues SET state = 'done', finished_at = $1::timestamptz WHERE state = 'sending' ` +
@@ -192,6 +195,39 @@ func promotePlanned(is issue) {
 	}
 }
 
+// accessChangedReason is shown while the post's access level is not the one
+// the issue started with.
+const accessChangedReason = "Sending is paused: the post's access level changed after sending started. Set it back to continue."
+
+// accessKey names an access level and its tiers, in a form that compares.
+func accessKey(level string, tiers []string) string {
+	t := slices.Clone(tiers)
+	slices.Sort(t)
+	return level + "|" + strings.Join(t, ",")
+}
+
+// freezeIssue records the click targets and the access level of an issue the
+// first time it is read. The level goes last: a failed step is redone.
+func freezeIssue(id int64, level string, links []string) bool {
+	if len(links) > 0 {
+		ls := make([]map[string]any, len(links))
+		for i, p := range links {
+			ls[i] = map[string]any{"i": i, "p": p}
+		}
+		b, _ := json.Marshal(ls)
+		if err := dbExec(sqlLinksInsert, id, string(b)); err != nil {
+			logWarn("send: links " + hostCode(err))
+			return false
+		}
+	}
+	lv, _ := json.Marshal(level)
+	if err := dbExec(sqlFreezeAccess, id, string(lv)); err != nil {
+		logWarn("send: freeze " + hostCode(err))
+		return false
+	}
+	return true
+}
+
 // pausedReason is shown while a started issue cannot read its post.
 const pausedReason = "Sending is paused: the post is not published, is too large, or its body cannot be read. It goes on when the post can be sent again."
 
@@ -220,17 +256,47 @@ func readyIssue(is issue, s nlSettings) (issueCtx, bool) {
 		logWarn("send: issue " + strconv.FormatInt(is.ID, 10) + " blocked: " + msg)
 		return issueCtx{}, false
 	}
-	// The click redirect looks its target up here; the links exist before the
-	// first mail leaves.
-	if len(body.Links) > 0 && is.State == "started" {
-		links := make([]map[string]any, len(body.Links))
-		for i, p := range body.Links {
-			links[i] = map[string]any{"i": i, "p": p}
+	// What the first tick saw is frozen: the access level and the click map.
+	// A later edit of the post cannot send its body to readers the level did
+	// not give it to, nor point a link at another page.
+	level := accessKey(body.Level, body.Tiers)
+	if len(is.Access) == 0 || string(is.Access) == "null" {
+		if !freezeIssue(is.ID, level, body.Links) {
+			return issueCtx{}, false
 		}
-		b, _ := json.Marshal(links)
-		if err := dbExec(sqlLinksInsert, is.ID, string(b)); err != nil {
+	} else {
+		var frozen string
+		_ = json.Unmarshal(is.Access, &frozen)
+		if frozen != level {
+			logWarn("send: issue " + strconv.FormatInt(is.ID, 10) + " paused: access level changed")
+			if is.Blocked != accessChangedReason {
+				if err := dbExec(sqlSetBlock, idsJSON([]int64{is.ID}), accessChangedReason); err != nil {
+					logWarn("send: pause " + hostCode(err))
+				}
+			}
+			return issueCtx{}, false
+		}
+	}
+	if len(body.Links) > 0 {
+		var stored []struct {
+			Idx  int    `json:"i"`
+			Path string `json:"p"`
+		}
+		if err := dbJSON(sqlLinksSelect, &stored, is.ID); err != nil {
 			logWarn("send: links " + hostCode(err))
 			return issueCtx{}, false
+		}
+		// Click index of each link of the body as it is now; -1 is a link the
+		// first tick did not see, written plain.
+		body.ClickIdx = make([]int, len(body.Links))
+		for i, p := range body.Links {
+			body.ClickIdx[i] = -1
+			for _, x := range stored {
+				if x.Path == p {
+					body.ClickIdx[i] = x.Idx
+					break
+				}
+			}
 		}
 	}
 	return issueCtx{is: is, body: body}, true
