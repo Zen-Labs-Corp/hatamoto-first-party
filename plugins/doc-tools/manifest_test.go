@@ -2,8 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"hatamoto.dev/sdk"
@@ -41,8 +44,25 @@ func TestManifestValidAndCompatible(t *testing.T) {
 	if m.Description != wantDescription || len(m.Description) > 160 {
 		t.Fatalf("description %q", m.Description)
 	}
-	if m.EntitySchema != "" || m.UI != nil || len(m.Cron) != 0 {
-		t.Fatal("scaffold must declare no entity_schema, ui or cron")
+	if m.EntitySchema != "" {
+		t.Fatalf("entity_schema %q, want none", m.EntitySchema)
+	}
+	if m.UI == nil || m.UI.Title != "Feedback" {
+		t.Fatalf("ui %+v, want title Feedback", m.UI)
+	}
+	if len(m.Cron) != 1 || m.Cron[0].Name != "gc" || m.Cron[0].Every != "24h" {
+		t.Fatalf("cron %+v, want one gc every 24h", m.Cron)
+	}
+	if m.Limits.MemoryPages != 256 || m.Limits.MaxInstances != 4 ||
+		!maps.Equal(m.Limits.HookTimeoutsMS, map[string]uint64{"http_handle": 10000, "on_cron_gc": 10000}) {
+		t.Fatalf("limits %+v", m.Limits)
+	}
+	if strings.ContainsAny(m.Description, `"\|&`) {
+		t.Fatalf("description %q has a character the registry refuses", m.Description)
+	}
+	mod, err := os.ReadFile("go.mod")
+	if err != nil || !strings.Contains(string(mod), "hatamoto.dev/sdk v0.30.0") {
+		t.Fatalf("go.mod must pin hatamoto.dev/sdk v0.30.0 (err %v)", err)
 	}
 }
 
@@ -55,6 +75,14 @@ func TestManifestPermissionsAndHeaders(t *testing.T) {
 	}
 	if want := []string{"sec-fetch-site"}; !slices.Equal(m.RequestHeaders, want) {
 		t.Fatalf("request_headers %v, want %v", m.RequestHeaders, want)
+	}
+	if len(m.AllowedHosts) != 0 || len(m.Cookies) != 0 {
+		t.Fatalf("allowed_hosts %v cookies %v, want none", m.AllowedHosts, m.Cookies)
+	}
+	for _, banned := range []string{"menus.read", "client.key", "site.scripts", "http.fetch"} {
+		if slices.Contains(m.Permissions, banned) {
+			t.Fatalf("permission %s must not be requested", banned)
+		}
 	}
 }
 
@@ -113,5 +141,21 @@ func TestManifestSettings(t *testing.T) {
 func TestNoShippedSchemas(t *testing.T) {
 	if _, err := os.Stat("schemas"); !os.IsNotExist(err) {
 		t.Fatalf("schemas/ must not exist (err %v)", err)
+	}
+}
+
+// The plugin answers routes and the gc cron only: no render hook.
+func TestExportsHaveNoRenderHook(t *testing.T) {
+	raw, err := os.ReadFile("exports_wasip1.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := regexp.MustCompile(`(?m)^//go:wasmexport (\S+)$`).FindAllStringSubmatch(string(raw), -1)
+	var names []string
+	for _, m := range got {
+		names = append(names, m[1])
+	}
+	if want := []string{"http_handle", "on_cron_gc"}; !slices.Equal(names, want) {
+		t.Fatalf("exports %v, want %v", names, want)
 	}
 }
