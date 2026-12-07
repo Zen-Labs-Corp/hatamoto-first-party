@@ -29,7 +29,7 @@ func readmeSection(t *testing.T, name string) string {
 }
 
 func TestReadmeSections(t *testing.T) {
-	for _, h := range []string{"Use", "Settings", "Permissions", "Data kept", "Members CSV", "Limits", "Security notes", "Build", "License"} {
+	for _, h := range []string{"Use", "Settings", "Permissions", "Data kept", "Newsletter", "Members CSV", "Limits", "Security notes", "Build", "License"} {
 		readmeSection(t, h)
 	}
 	use := readmeSection(t, "Use")
@@ -47,10 +47,16 @@ func TestReadmeExplainsPermissions(t *testing.T) {
 			t.Errorf("README Permissions does not explain %s", p)
 		}
 	}
-	for _, later := range []string{"terms.read", "http.fetch"} {
+	for _, later := range []string{"kv"} {
 		line := regexp.MustCompile("(?m)^- `" + regexp.QuoteMeta(later) + "`.*$").FindString(section)
 		if !strings.Contains(line, "declared now, used by later versions") {
 			t.Errorf("README does not say %s is for later versions: %q", later, line)
+		}
+	}
+	for perm, use := range map[string]string{"terms.read": "tag segment", "http.fetch": "email provider"} {
+		line := regexp.MustCompile("(?m)^- `" + regexp.QuoteMeta(perm) + "`.*$").FindString(section)
+		if !strings.Contains(line, use) || strings.Contains(line, "declared now, used by later versions") {
+			t.Errorf("README does not explain how the newsletter uses %s: %q", perm, line)
 		}
 	}
 }
@@ -100,5 +106,26 @@ func TestReadmeDoesNotPromiseErasure(t *testing.T) {
 	}
 	if !strings.Contains(readmeSection(t, "Data kept"), "no route that deletes a member") {
 		t.Error("README Data kept does not say members cannot be deleted yet")
+	}
+}
+
+// TestReadmeNewsletter: the section names the webhook URLs, the DNS records,
+// the tracking switch, the pace and what leaves the site.
+func TestReadmeNewsletter(t *testing.T) {
+	section := readmeSection(t, "Newsletter")
+	for _, want := range []string{
+		"/p/members/hooks/postmark/<secret>", "openssl rand -hex 32", "/p/members/hooks/mailgun", "/p/members/hooks/ses",
+		"SPF", "DKIM", "DMARC", "`track_opens`", "1,560 messages an hour", "Postmark", "Amazon SES", "Mailgun", "Site mail",
+		"RFC 8058", "postal address", "13 months", "30 days", "keyed hash",
+	} {
+		if !strings.Contains(section, want) {
+			t.Errorf("README Newsletter does not mention %q", want)
+		}
+	}
+	data := readmeSection(t, "Data kept")
+	for _, want := range []string{"Send logs", "13 months", "Webhook ids", "30 days", "Suppressions", "keyed hash"} {
+		if !strings.Contains(data, want) {
+			t.Errorf("README Data kept does not say %q", want)
+		}
 	}
 }
