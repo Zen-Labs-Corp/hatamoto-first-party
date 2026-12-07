@@ -84,7 +84,6 @@ type qrow struct {
 type qmodel struct {
 	rows       []*qrow
 	issueState string
-	cancelled  int
 	block      string // issues.blocked_reason
 	starts     int    // planned issues started
 }
@@ -212,16 +211,6 @@ func (m *qmodel) rules() []sqlRule {
 			}
 			return "", 0, nil
 		}},
-		{"UPDATE issues SET state = 'cancelled'", func([]any) (string, int64, error) { m.issueState = "cancelled"; return "", 1, nil }},
-		{"UPDATE sends SET state = 'cancelled', reason", func([]any) (string, int64, error) {
-			for _, r := range m.rows {
-				if r.state == "queued" {
-					r.state = "cancelled"
-					m.cancelled++
-				}
-			}
-			return "", 0, nil
-		}},
 	}
 }
 
@@ -320,16 +309,17 @@ func TestQueueRetry(t *testing.T) {
 	}
 }
 
-// TestQueueRefusedIssues: a post Members may not read cancels the issue and
-// its queued rows; a missing postal address sends nothing and cancels nothing.
+// TestQueueRefusedIssues: a post Members may not read pauses the issue (nothing
+// is sent, nothing is cancelled); a missing postal address sends nothing and
+// cancels nothing.
 func TestQueueRefusedIssues(t *testing.T) {
 	p := &qprov{claim: 10, batch: 10}
 	h, m := queueFixture(t, 5, p)
 	h.entities[0]["body_withheld"] = true
 	h.entities[0]["attributes"] = map[string]any{attrBody: "<p>x</p>", attrAccess: "paid"}
 	sendTick(newBudget())
-	if m.issueState != "cancelled" || m.count("cancelled") != 5 || p.calls != 0 {
-		t.Fatalf("withheld: issue %s, %s, %d calls", m.issueState, m.states(), p.calls)
+	if m.issueState != "sending" || m.count("queued") != 5 || p.calls != 0 || m.block != pausedReason {
+		t.Fatalf("withheld: issue %s, %s, %d calls, block %q", m.issueState, m.states(), p.calls, m.block)
 	}
 
 	p2 := &qprov{claim: 10, batch: 10}
@@ -466,5 +456,24 @@ func TestQueueStartsPlannedWhenPublished(t *testing.T) {
 	sendTick(newBudget())
 	if m.starts != 1 || p.calls == 0 {
 		t.Errorf("started %d times, %d sends", m.starts, p.calls)
+	}
+}
+
+// TestQueueUnpublishMidSend: a started issue whose post goes back to a draft is
+// paused, never cancelled; it resumes when the post is published again and
+// sends only to the rows that were not sent.
+func TestQueueUnpublishMidSend(t *testing.T) {
+	p := &qprov{claim: 10, batch: 10}
+	h, m := queueFixture(t, 5, p)
+	m.rows[0].state, m.rows[1].state = "sent", "sent"
+	h.entities[0]["status"] = "draft"
+	sendTick(newBudget())
+	if m.issueState != "sending" || m.count("queued") != 3 || p.calls != 0 || m.block != pausedReason {
+		t.Fatalf("unpublished: issue %s, %s, %d calls, block %q", m.issueState, m.states(), p.calls, m.block)
+	}
+	h.entities[0]["status"] = "published"
+	sendTick(newBudget())
+	if m.issueState != "done" || m.states() != "sent=5" || len(p.sent) != 3 || len(uniq(p.sent)) != 3 || m.block != "" {
+		t.Fatalf("republished: issue %s, %s, %d messages, block %q", m.issueState, m.states(), len(p.sent), m.block)
 	}
 }

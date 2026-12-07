@@ -41,7 +41,7 @@ const (
 	sqlActiveIssues = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'entity_id', entity_id, 'subject', subject, 'audience', audience, ` +
 		`'mode', mode, 'state', state, 'provider', provider, 'fanout_after', fanout_after, 'blocked_reason', blocked_reason) ORDER BY id), '[]'::jsonb) ` +
 		`FROM (SELECT * FROM issues WHERE state IN ('started', 'sending') OR (state = 'planned' AND mode = 'on_publish') ` +
-		`ORDER BY (state = 'planned'), id LIMIT 10) i`
+		`ORDER BY (state = 'planned'), (blocked_reason <> ''), id LIMIT 10) i`
 	sqlClaim = `WITH c AS (SELECT s.id FROM sends s WHERE s.state = 'queued' AND s.next_attempt_at <= $1::timestamptz ` +
 		`AND s.lease_until <= $1::timestamptz AND s.issue_id IN (SELECT x::bigint FROM jsonb_array_elements_text($4::jsonb) x) ` +
 		`ORDER BY s.issue_id, s.id LIMIT $3::int FOR UPDATE SKIP LOCKED), ` +
@@ -67,9 +67,7 @@ const (
 	sqlStartSending   = `UPDATE issues SET state = 'sending' WHERE id = $1::bigint AND state = 'started'`
 	sqlCloseIssues    = `UPDATE issues SET state = 'done', finished_at = $1::timestamptz WHERE state = 'sending' ` +
 		`AND NOT EXISTS (SELECT 1 FROM sends WHERE issue_id = issues.id AND state IN ('queued', 'sending'))`
-	sqlSetBlock    = `UPDATE issues SET blocked_reason = $2 WHERE id IN (SELECT x::bigint FROM jsonb_array_elements_text($1::jsonb) x) AND state IN ('started', 'sending')`
-	sqlCancelIssue = `UPDATE issues SET state = 'cancelled', finished_at = $2::timestamptz WHERE id = $1::bigint AND state IN ('started', 'sending')`
-	sqlCancelSends = `UPDATE sends SET state = 'cancelled', reason = $2 WHERE issue_id = $1::bigint AND state = 'queued'`
+	sqlSetBlock = `UPDATE issues SET blocked_reason = $2 WHERE id IN (SELECT x::bigint FROM jsonb_array_elements_text($1::jsonb) x) AND state IN ('started', 'sending')`
 )
 
 // queueRow is a claimed send with what the message needs.
@@ -194,22 +192,24 @@ func promotePlanned(is issue) {
 	}
 }
 
+// pausedReason is shown while a started issue cannot read its post.
+const pausedReason = "Sending is paused: the post is not published, is too large, or its body cannot be read. It goes on when the post can be sent again."
+
 // readyIssue builds the issue's body and checks it may still send. An issue
-// whose post is gone or whose body Members may not read is cancelled (nothing
-// of it is sent); one that is blocked or hit a host error waits for the next
-// tick.
+// that has started finishes (D16): when its post is gone, unpublished, too
+// large or withheld it is paused with a reason, never cancelled, so the post
+// cannot be planned again and sent twice to the readers who got it. One that is
+// blocked or hit a host error waits for the next tick.
 func readyIssue(is issue, s nlSettings) (issueCtx, bool) {
 	body, err := buildIssueBody(is.EntityID, s)
 	switch {
 	case err == nil:
 	case errors.Is(err, errWithheld), errors.Is(err, errNotSendable), errors.Is(err, errTooLarge):
-		logWarn("send: issue " + strconv.FormatInt(is.ID, 10) + " cancelled: " + err.Error())
-		if err := dbExec(sqlCancelIssue, is.ID, timeArg(now())); err != nil {
-			logWarn("send: cancel " + hostCode(err))
-			return issueCtx{}, false
-		}
-		if err := dbExec(sqlCancelSends, is.ID, "issue_cancelled"); err != nil {
-			logWarn("send: cancel rows " + hostCode(err))
+		logWarn("send: issue " + strconv.FormatInt(is.ID, 10) + " paused: " + err.Error())
+		if is.Blocked != pausedReason {
+			if err := dbExec(sqlSetBlock, idsJSON([]int64{is.ID}), pausedReason); err != nil {
+				logWarn("send: pause " + hostCode(err))
+			}
 		}
 		return issueCtx{}, false
 	default:

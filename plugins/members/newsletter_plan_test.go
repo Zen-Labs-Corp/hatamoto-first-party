@@ -336,3 +336,21 @@ func TestOnEntityPublishedPG(t *testing.T) {
 		t.Errorf("plan after cancel: %d", code)
 	}
 }
+
+// TestUnpublishKeepsStartedIssue: a draft event takes back only a planned
+// issue. One that has started stays, so "Send now" after a re-publish is
+// refused instead of mailing the readers a second time.
+func TestUnpublishKeepsStartedIssue(t *testing.T) {
+	_, m := planFixture(t, "published")
+	if _, code, msg := planIssue(planReq{EntityID: "e1", Mode: "now", Audience: audience{"everyone", ""}}, editor); code != 200 {
+		t.Fatalf("send: %d %q", code, msg)
+	}
+	_ = handleEntityUpdated(sdk.EntityEvent{ID: "e1", Status: "draft"})
+	_ = handleEntityDeleted(sdk.EntityEvent{ID: "e1"})
+	if m.rows[0].state != "started" {
+		t.Fatalf("issue became %s", m.rows[0].state)
+	}
+	if _, code, msg := planIssue(planReq{EntityID: "e1", Mode: "now", Audience: audience{"everyone", ""}}, editor); code != 409 || msg != "Already sent." {
+		t.Errorf("send again: %d %q", code, msg)
+	}
+}
