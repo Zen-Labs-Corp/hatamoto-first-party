@@ -71,7 +71,7 @@ func newPlanRig(t *testing.T) *planRig {
 		r.subs = append(r.subs, a)
 		matched := 0
 		ended := r.heldStatus == "canceled" || r.heldStatus == "incomplete_expired"
-		if r.heldSub != "" && r.heldSub == argStr(a, 0) || (r.heldSub == "" || ended) && r.heldCustomer != "" && r.heldCustomer == argStr(a, 1) {
+		if r.heldSub != "" && r.heldSub == argStr(a, 0) || argStr(a, 2) != "" && (r.heldSub == "" || ended) && r.heldCustomer != "" && r.heldCustomer == argStr(a, 1) {
 			matched = 1
 		}
 		r.updated = 0
@@ -116,6 +116,56 @@ func tierOf(prices map[string]string, stored string, a []any) string {
 	return argStr(a, 2)
 }
 
+func TestImportedSubscription(t *testing.T) {
+	rig := func(t *testing.T) *planRig {
+		r := newPlanRig(t)
+		r.heldSub, r.heldCustomer, r.heldTier, r.heldStatus = "sub_imp1", "cus_imp1", "pro", "active"
+		return r
+	}
+	foreign := func(t *testing.T, id, typ string) planPatch {
+		ev := fixtureEvent(t, "subscription_created")
+		obj := strings.NewReplacer(`"hm_tier":"pro"`, `"other":"x"`, "sub_test1", id, "cus_test1", "cus_imp1").Replace(string(ev.Data.Object))
+		ev.Type, ev.Data.Object = typ, json.RawMessage(obj)
+		p, handled, err := mapEvent(ev)
+		if !handled || err != nil || p.Ours {
+			t.Fatalf("handled %v err %v ours %v", handled, err, p.Ours)
+		}
+		return p
+	}
+
+	t.Run("deleting an imported subscription ends the plan and keeps the tier", func(t *testing.T) {
+		r := rig(t)
+		p := foreign(t, "sub_imp1", "customer.subscription.deleted")
+		if err := applySubscription(p); err != nil || r.updated != 1 || r.heldStatus != "canceled" || r.heldTier != "pro" {
+			t.Fatalf("err %v updated %d status %q tier %q", err, r.updated, r.heldStatus, r.heldTier)
+		}
+	})
+
+	t.Run("another product's subscription on the same customer is ignored", func(t *testing.T) {
+		r := rig(t)
+		p := foreign(t, "sub_other", "customer.subscription.created")
+		if err := applySubscription(p); !errors.Is(err, errNotOurs) {
+			t.Fatalf("err %v", err)
+		}
+		if r.updated != 0 || r.heldSub != "sub_imp1" || r.heldStatus != "active" || r.heldTier != "pro" {
+			t.Fatalf("changed: updated %d sub %q status %q tier %q", r.updated, r.heldSub, r.heldStatus, r.heldTier)
+		}
+		// not even once the imported plan has ended
+		r.heldStatus = "canceled"
+		if err := applySubscription(p); !errors.Is(err, errNotOurs) || r.heldSub != "sub_imp1" {
+			t.Fatalf("err %v sub %q", err, r.heldSub)
+		}
+	})
+
+	t.Run("a subscription of ours before its member is still retried", func(t *testing.T) {
+		newPlanRig(t)
+		p, _, _ := mapEvent(fixtureEvent(t, "subscription_created"))
+		if err := applySubscription(p); !errors.Is(err, errRetry) {
+			t.Fatalf("err %v", err)
+		}
+	})
+}
+
 func TestStripeEvents(t *testing.T) {
 	t.Run("fixtures map to the plan patch", func(t *testing.T) {
 		names := []string{"checkout_completed", "subscription_created", "subscription_updated_items_period",
@@ -150,8 +200,14 @@ func TestStripeEvents(t *testing.T) {
 			for _, fx := range []string{"checkout_completed", "subscription_created"} {
 				ev := fixtureEvent(t, fx)
 				edit(&ev)
-				if _, handled, err := mapEvent(ev); handled || err != nil {
+				_, handled, err := mapEvent(ev)
+				// a subscription without our tier is a plan event for a held subscription only
+				wantHandled := fx == "subscription_created" && name != "unknown type"
+				if handled != wantHandled || err != nil {
 					t.Errorf("%s / %s: handled %v err %v", name, fx, handled, err)
+				}
+				if p, _, _ := mapEvent(ev); wantHandled && (p.Ours || p.Tier != "") {
+					t.Errorf("%s / %s: ours %v tier %q", name, fx, p.Ours, p.Tier)
 				}
 			}
 		}

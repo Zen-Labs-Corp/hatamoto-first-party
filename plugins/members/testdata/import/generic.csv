@@ -1,0 +1,14 @@
+Mail,Full name,Remark,State,Customer,Until,Tags,Level
+free1@example.com,Free One,,free,,,"news, early",
+active1@example.com,Active One,,active,,,,
+subscribed1@example.com,Subscribed One,,subscribed,,,,
+paid1@example.com,Paid One,,paid,cus_ExampleOne1,,,Supporter
+paid2@example.com,Paid Two,,paid,,,,
+comp1@example.com,Comp One,,comp,,2027-06-30,press,Press
+comp2@example.com,Comp Two,,gift,,,,
+off1@example.com,Off One,,unsubscribed,,,,
+bounce1@example.com,Bounce One,,bounced,,,,
+weird1@example.com,Weird One,,pending,,,,
+FREE1@example.com,Free Again,,free,,,,
+broken@,Broken,,free,,,,
+idonly@example.com,Id Only,,,cus_ExampleThree3,,,

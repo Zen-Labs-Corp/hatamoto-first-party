@@ -28,6 +28,9 @@ type settings struct {
 	StripeSecretKey     string `json:"stripe_secret_key"`
 	StripeWebhookSecret string `json:"stripe_webhook_secret"`
 	PastDueGraceDays    *int   `json:"past_due_grace_days"`
+
+	ImportDefaultTier string `json:"import_default_tier"`
+	ReconcileMode     string `json:"reconcile_mode"`
 }
 
 func loadSettings() (settings, error) {
@@ -87,4 +90,22 @@ func (s settings) graceDays() int {
 		return defaultGraceDays
 	}
 	return min(max(*s.PastDueGraceDays, 0), 30)
+}
+
+// reconcileMode is "off" when the owner switched the Stripe lookup off during
+// an import, "dry" otherwise. Both are read only.
+func (s settings) reconcileMode() string {
+	if s.ReconcileMode == "off" {
+		return "off"
+	}
+	return "dry"
+}
+
+// defaultTier is the tier slug imported paid members fall back to when their
+// Stripe price is not mapped, or "" when unset or not a valid slug.
+func (s settings) defaultTier() string {
+	if tierSlugRe.MatchString(s.ImportDefaultTier) {
+		return s.ImportDefaultTier
+	}
+	return ""
 }

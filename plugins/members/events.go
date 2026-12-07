@@ -19,7 +19,8 @@ type stripeEvent struct {
 // planPatch is what one event says about a plan. Match says how the member is
 // found: "email" (a Checkout session: by client reference or address, created
 // when new) or "subscription" (by Stripe's subscription id). Ours is set when
-// the object carries this plugin's tier metadata.
+// the object carries this plugin's tier metadata; a subscription event without it
+// only updates a member who already holds that subscription.
 type planPatch struct {
 	Match          string `json:"match"`
 	Email          string `json:"email,omitempty"`
@@ -146,11 +147,14 @@ func mapEvent(ev stripeEvent) (p planPatch, handled bool, err error) {
 		if err := json.Unmarshal(ev.Data.Object, &o); err != nil {
 			return p, false, err
 		}
+		// Without our tier the object is still a plan event, but it applies only
+		// to a member who already holds this subscription id (an imported one):
+		// Ours stays false, so it is never matched by customer id.
 		tier := o.Metadata.ours()
-		if tier == "" || o.ID == "" || !planStatuses[o.Status] {
+		if o.ID == "" || !planStatuses[o.Status] {
 			return p, false, nil
 		}
-		p.Match, p.Ours = "subscription", true
+		p.Match, p.Ours = "subscription", tier != ""
 		p.SubscriptionID, p.CustomerID, p.Tier, p.Status = o.ID, o.Customer, tier, o.Status
 		p.CancelAtEnd = o.CancelAtPeriodEnd
 		p.PeriodEnd = o.CurrentPeriodEnd

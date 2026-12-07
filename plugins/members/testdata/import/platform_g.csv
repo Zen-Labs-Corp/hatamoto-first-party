@@ -1,0 +1,14 @@
+id,email,name,note,subscribed_to_emails,complimentary_plan,stripe_customer_id,created_at,deleted_at,labels,tiers
+1,free1@example.com,Free One,likes tea,true,false,,2023-01-05T10:00:00Z,,"news, early readers",
+2,paid1@example.com,Paid One,,true,false,cus_ExampleOne1,2022-03-01T10:00:00Z,,vip,Supporter
+3,paid2@example.com,Paid Two,,true,false,,2022-03-02T10:00:00Z,,,
+4,comp1@example.com,Comp One,,true,true,,2023-02-01T10:00:00Z,,"press,team","Press, Supporter"
+5,comp2@example.com,Comp Two,,true,true,,2023-02-02T10:00:00Z,,,
+6,off1@example.com,Off One,,false,false,,2021-05-05T10:00:00Z,,old,
+7,paidoff@example.com,Paid Off,,false,false,cus_ExampleTwo2,2021-06-06T10:00:00Z,,,Supporter
+8,gone1@example.com,Gone One,,true,false,cus_ExampleGone,2021-07-07T10:00:00Z,2024-01-01T00:00:00Z,,
+9,FREE1@example.com,Free Again,,true,false,,2023-03-03T10:00:00Z,,,
+10,not-an-address,Bad Address,,true,false,,2023-03-04T10:00:00Z,,,
+11,labels1@example.com,Labels One,,true,false,,2023-03-05T10:00:00Z,,"good, !!!, also good",
+12,"quoted@example.com","Quote, Name","line one
+line two",true,false,,2023-03-06T10:00:00Z,,"a,b",

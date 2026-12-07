@@ -51,6 +51,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveAdminLabels(r), nil
 	case "POST /admin/members/{id}/comp":
 		return serveAdminComp(r), nil
+	case "POST /admin/members/{id}/delete":
+		return serveAdminErase(r), nil
 	case "GET /admin/members.csv", "HEAD /admin/members.csv":
 		return serveMembersCSV(r), nil
 	case "GET /admin/tiers":
@@ -65,6 +67,9 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveAdminStripeTest(r), nil
 	}
 	if resp, ok := newsletterRoute(r); ok {
+		return resp, nil
+	}
+	if resp, ok := importRoute(r); ok {
 		return resp, nil
 	}
 	return plain(http.StatusNotFound, "not found"), nil

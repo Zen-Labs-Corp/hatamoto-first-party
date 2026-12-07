@@ -3,7 +3,7 @@
 // checks the pure helpers.
 "use strict";
 const assert = require("node:assert/strict");
-const { emailsLabel, sinceLabel, parseLabels, planLabel, csvPath, TABS } = require("./app.js");
+const { emailsLabel, sinceLabel, parseLabels, planLabel, csvPath, canDelete, TABS } = require("./app.js");
 
 assert.equal(emailsLabel(2, 3), "2 of 3");
 assert.deepEqual(parseLabels(" a, b ,,a"), ["a", "b"]);
@@ -28,8 +28,12 @@ assert.equal(planLabel({ plan_status: "canceled", tier_name: "Pro", plan_interva
 assert.equal(planLabel({ plan_status: "canceled", tier_name: "Pro", current_period_end: "2027-03-01T00:00:00Z" }, now), "Free");
 assert.equal(planLabel({ plan_status: "active", tier_name: "Pro", plan_interval: "year", comp_until: "2027-04-02T23:59:59Z" }, now), "Pro, yearly");
 
+assert.equal(canDelete({ role: "owner" }), true);
+assert.equal(canDelete({ role: "editor" }), false);
+assert.equal(canDelete(null), false);
+
 assert.equal(csvPath(), "/api/v1/p/members/admin/members.csv");
-assert.deepEqual(TABS, ["members", "emails", "tiers"]);
+assert.deepEqual(TABS, ["members", "emails", "tiers", "import", "dashboard"]);
 
 const tiers = require("./tiers.js");
 assert.equal(tiers.stripeLabel({ ready: true, mode: "test" }), "Stripe: connected, test mode");

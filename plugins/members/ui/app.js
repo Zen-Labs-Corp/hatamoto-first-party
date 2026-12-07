@@ -1,5 +1,5 @@
 // Members admin page: the Members tab (search, labels, add, comp, CSV address);
-// the Emails tab is in emails.js. It runs in a sandboxed iframe and reaches the
+// the Emails, Tiers, Import and Dashboard tabs are in emails.js, tiers.js, import.js and dashboard.js. It runs in a sandboxed iframe and reaches the
 // plugin only through the hatamoto bridge. Text is set with textContent or
 // value, never as markup. The frame cannot download, so the CSV address is
 // shown in a field that selects on click.
@@ -9,6 +9,8 @@ const BASE = "/api/v1/p/members";
 const SEARCH_DEBOUNCE_MS = 300;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY_MS = 24 * 60 * 60 * 1000;
+const CONFIRM_MS = 4000;
+const ARM_GUARD_MS = 400;
 
 const STRINGS = {
   grantDb: "The plugin needs the database permission.",
@@ -20,9 +22,11 @@ const STRINGS = {
   addMember: "Add member", email: "Email", name: "Name", note: "Note", labels: "Labels (comma separated)", add: "Add", cancel: "Cancel",
   added: "Member added.", exists: "That address is already a member.",
   comp: "Give a comp", compUntil: "Comp ends on", compTier: "Tier", compNoTier: "No tier (paid access only)", compNoEnd: "No end date", save: "Save", clear: "Clear", compSaved: "Comp saved.", compCleared: "Comp cleared.",
+  del: "Delete", delArmed: "Click again to delete",
+  delHint: "Deletes the member and all their data. This cannot be undone.", deleted: "Member deleted.",
 };
 
-const TABS = ["members", "emails", "tiers"]; // dashboard, import and settings arrive with their parts; tiers is owner only
+const TABS = ["members", "emails", "tiers", "import", "dashboard"]; // settings arrives with its part; tiers, import and dashboard are owner only
 
 const state = { me: null, tiers: [], tab: "", q: "", label: "", rows: [], labels: [], next: null, labelSelect: null };
 
@@ -103,6 +107,9 @@ function planLabel(row, nowIso) {
   return "Free";
 }
 
+// canDelete: only the owner sees Delete (the server refuses everyone else).
+function canDelete(me) { return Boolean(me && me.role === "owner"); }
+
 function csvPath() { return `${BASE}/admin/members.csv`; }
 
 // ---- Widgets
@@ -110,6 +117,23 @@ function csvPath() { return `${BASE}/admin/members.csv`; }
 function button(text, onClick, props = {}) {
   const b = el("button", { type: "button", textContent: text, ...props });
   b.addEventListener("click", onClick);
+  return b;
+}
+// confirmButton arms on the first click and acts on the second: the
+// sandboxed page has no modal dialogs.
+function confirmButton(label, armedLabel, hint, act) {
+  const b = button(label, async () => {
+    if (b.textContent !== armedLabel) {
+      b.textContent = armedLabel;
+      b.armedAt = Date.now();
+      say(hint);
+      setTimeout(() => { b.textContent = label; }, CONFIRM_MS);
+      return;
+    }
+    if (Date.now() - b.armedAt < ARM_GUARD_MS) return;
+    b.textContent = label;
+    await act();
+  }, { className: "danger" });
   return b;
 }
 function p(text, className = "") { return el("p", { textContent: text, className }); }
@@ -135,6 +159,8 @@ function showTab(tab) {
   }
   say("");
   if (tab === "tiers") return membersTiers.mount($("#panel-tiers"), api, say);
+  if (tab === "dashboard") return membersDashboard.mount($("#panel-dashboard"), { api, el, say, run });
+  if (tab === "import") return membersImport.mount($("#panel-import"), { api, el, say, run, confirmButton, copyField, tiers: state.tiers });
   if (tab === "members") {
     if (!state.labelSelect) $("#panel-members").replaceChildren(toolbar(), el("div", { id: "add-slot" }), el("div", { id: "results" }));
     return loadMembers(false);
@@ -203,6 +229,14 @@ function memberRow(r) {
     el("td", { textContent: planLabel(r) }), el("td", { textContent: sinceLabel(r.since) }),
     el("td", { textContent: r.source || "" }), el("td", { textContent: emailsLabel(r.lists_on, r.lists_total) }), actions);
   actions.append(button(STRINGS.comp, () => openComp(actions, r)));
+  if (canDelete(state.me)) {
+    actions.append(confirmButton(STRINGS.del, STRINGS.delArmed, STRINGS.delHint, async () => {
+      const ok = await run(() => api("POST", `/admin/members/${r.id}/delete`, { confirm: true }));
+      if (!ok) return;
+      say(STRINGS.deleted);
+      await loadMembers(false);
+    }));
+  }
   return tr;
 }
 
@@ -268,7 +302,7 @@ if (typeof document !== "undefined" && typeof hatamoto !== "undefined") {
       for (const tab of TABS) $(`#tab-${tab}`).hidden = true;
       return;
     }
-    // The Tiers tab is the owner's: the server answers tabs without it for editors.
+    // The Tiers, Import and Dashboard tabs are the owner's: the server answers tabs without it for editors.
     const tabs = state.me.tabs || ["members", "emails"];
     for (const tab of TABS) $(`#tab-${tab}`).hidden = !tabs.includes(tab);
     if (tabs.includes("tiers")) {
@@ -276,10 +310,11 @@ if (typeof document !== "undefined" && typeof hatamoto !== "undefined") {
       const data = await run(() => api("GET", "/admin/tiers"));
       state.tiers = ((data && data.tiers) || []).filter((t) => !t.archived);
     }
-    await showTab("members");
+    // Open the first tab the server lists that this page has (the owner's list starts with the dashboard).
+    await showTab(tabs.find((t) => TABS.includes(t)) || "members");
   });
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { emailsLabel, sinceLabel, parseLabels, planLabel, csvPath, STRINGS, TABS };
+  module.exports = { emailsLabel, sinceLabel, parseLabels, planLabel, csvPath, canDelete, confirmButton, STRINGS, TABS };
 }

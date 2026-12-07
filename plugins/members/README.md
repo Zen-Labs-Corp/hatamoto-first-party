@@ -79,12 +79,12 @@ The From address of every mail is the site's own mail identity; a plugin cannot 
 - `entities.read`: finds the title of a saved post and the site address.
 - `log`: writes a step name and an error code when something fails; never an address, token or cookie value.
 - `terms.read`: resolves a tag segment of the newsletter to the posts that carry the tag.
-- `http.fetch`: calls the Stripe API (`api.stripe.com` only) to sync tiers, start Checkout, read a finished Checkout session and open the billing portal, and posts newsletter batches to the email provider you chose and fetches the signing certificate of Amazon SNS messages. It reaches only the hosts the manifest lists. It is never used on a page view or by the access check.
+- `http.fetch`: calls the Stripe API (`api.stripe.com` only) to sync tiers, start Checkout, read a finished Checkout session and open the billing portal, reads customers and subscriptions (GET only, during the dry run of an import, to match paid members), and posts newsletter batches to the email provider you chose and fetches the signing certificate of Amazon SNS messages. It reaches only the hosts the manifest lists. It is never used on a page view or by the access check.
 - `builder.data`: answers the `access_options` source, which lists the choices of the post editor's "Who can read this" setting (see Use). It returns tier names and levels only, no member data.
 
 ## Data kept
 
-Every row belongs to one member and is deleted with the member, except the request counters and suppressions at the end of this list.
+Every row belongs to one member and is deleted with the member, except the request counters, suppressions, snapshots and import runs at the end of this list.
 
 - **Members**: email address, name, note, status, how they arrived (the page they signed up on), when they joined, confirmed and were last active, and an optional complimentary tier and end date. For a paying member also the plan: tier, status, interval, the end of the current period, whether it ends then, the Stripe customer and subscription ids and the time of the last Stripe event applied. Kept while the member is active. Unsubscribed or lapsed members with no activity for `retention_months` months (default 24) are deleted, unless they hold a plan, were paid up to a date inside that period, or have a complimentary plan that has no end or ended inside it. Unconfirmed (pending) members are deleted after 30 days. Neither rule deletes a member who holds a plan or has a signed-out purchase waiting to be claimed while its subscription is live.
 - **Consents**: the wording version, the page, how the consent was given (form, admin, import or checkout), whether it was confirmed and when. This is the proof of consent; it goes with the member.
@@ -95,15 +95,18 @@ Every row belongs to one member and is deleted with the member, except the reque
 - **Sessions**: a hash of the cookie value only, valid for 30 days and renewed while the member is active. Expired sessions are deleted hourly.
 - **Email lists and labels**: which lists a member is on and which labels the team gave them.
 - **Saved posts**: the id of each post a member saved.
-- **Events**: sign-up, confirmation, sign-in, preference and export events with a short reference, for the member's own export.
+- **Events**: sign-up, confirmation, sign-in, preference and export events with a short reference, for the member's own export. The sign-up event keeps the coarse arrival label (search, direct, social, newsletter, shared, import, added or other), never a URL.
 - **Send logs**: one row per email sent to a member (which issue, the state, when it was opened or clicked). Deleted after 13 months, or with the member.
 - **Welcome record**: one row per member who got the welcome email. Deleted with the member.
 - **Webhook ids**: the ids of provider events already handled, so a repeat does nothing. Deleted after 30 days.
 - **Suppressions**: a keyed hash of each address that bounced, complained or unsubscribed, never the address. Kept until the owner removes the row, so a refused address stays refused.
 - **Request counters**: for the limits below, one row per address and hour (and one for the site-wide count of new-address mails). The row holds a keyed hash of the address that changes every hour, never the address, and a count. Rows of past hours are deleted by the hourly clean-up, so a row lives at most about two hours.
+- **Snapshots**: one row per UTC day with counts only (members, paid, free, monthly recurring revenue and its currency, members who left, new paid members). No personal data. Deleted after 36 months.
+- **Import runs**: for each import the file name, the preset, the column mapping, the counts and the state. No address. Deleted after 13 months.
+- **Import staging** (`import_rows`): while an import is under way, the mapped fields of each row (address, name, note, tier hint, labels) and a keyed hash of the address. Deleted when the import ends, and in any case after 7 days. The uploaded file is never stored: the admin page reads it in your browser and sends only the mapped rows.
 - **Cookies**: `s` is the session. `ref` (30 days) holds one coarse arrival label such as search or social, never a URL; it is read at signup and kept on the signup event.
 
-A member can download their profile, consents, lists and labels, saved posts and events from `/account`. The send logs and the welcome record are not in that file; the site team can give them on request. This version has no route that deletes a member: only the retention rules above remove members, and an active member is kept until a later version adds deletion. Data is never sold. Nothing leaves the site except what the Newsletter section lists, to the email provider the owner chose, and to Stripe, which receives the buyer's email address, the tier and the interval (and the member number as a reference). No card data is ever sent to or stored by the site: it is entered on Stripe.
+A member can download their profile, consents, lists and labels, saved posts and events from `/account`. The send logs and the welcome record are not in that file; the site team can give them on request. The owner can delete a member from the Members tab (Delete, then click again). That removes the member and every row above that belongs to them at once (consents, sessions, saved posts, events, send logs and the welcome record), plus any import staging rows that hold their address. A member whose subscription still bills cannot be deleted until the subscription is cancelled in Stripe. Entries on the suppression list are kept, as a keyed hash and never the address, so an address that unsubscribed or bounced is never mailed again. Data is never sold. Nothing leaves the site except what the Newsletter section lists, to the email provider the owner chose, and to Stripe, which receives the buyer's email address, the tier and the interval (and the member number as a reference). No card data is ever sent to or stored by the site: it is entered on Stripe.
 
 ## Newsletter
 
@@ -160,6 +163,41 @@ Every issue and welcome email has an unsubscribe link at `/p/members/unsubscribe
 ### Data that leaves the site
 
 Only to the provider you chose: each recipient's email address and the rendered email, with a random send code so a bounce can be matched to its send. Nothing else, and nothing to any other party. The suppression list stores a keyed hash, not the address. Send logs are kept 13 months and webhook ids 30 days (see Data kept).
+
+## Import members
+
+The **Import** tab (owner only) moves a member list in from another platform. Do the steps in this order.
+
+1. Connect the same Stripe account the old platform used (see Stripe setup). The key also needs read access to Customers and Subscriptions. Without a key the tab says "Connect Stripe to match paid subscribers" and paid rows show as "not checked"; they are imported as free.
+2. Export the list from the old platform: a Platform S export, a Platform G members export, or any CSV (choose **Generic** and say which column holds the address, and optionally the name, note, status, Stripe customer id, comp end date, labels and tier). The page picks the preset from the header. If the file picker does not open in the admin frame, paste the file's text into the box under it.
+3. Press **Check file**. This is a dry run: nothing is written to your members. The page parses the file itself and sends it in chunks. Paid rows are matched read-only in Stripe (by customer id, then by address, then the subscription's price against your tiers); nobody is charged and no subscription is changed. A paid row with no match is imported as free and listed to check. Unsubscribed and bounced rows go to the suppression list as hashes and are never mailed. Duplicates are merged. Rows already on the site are left as they are (labels are added), except that a paid row of a member who has no plan yet is matched in Stripe too and its plan is written when you import, unless a payment event gave the member a plan first. The plans are written from the Stripe read of the check, so an import refuses a check older than 24 hours: check the file again. Invalid addresses are skipped. At most 100,000 rows per file; split a larger one.
+4. Read the counts. **Download dry-run CSV** loads the rows with their outcome into a box and shows the address to open in a new tab. Columns: `line,email,outcome,tier,stripe_status,check`.
+5. Press **Import N members** and stay on the page until it ends. It is safe to retry: a repeat, or a retry after an error, changes nothing that was already imported.
+
+Imported members get no welcome email. Each one gets a consent record (how: import, with the file name and the date). An imported subscription keeps following Stripe: renewals, failed payments and cancellations apply as for any other. Revenue counts each paid member at the price of their tier for the interval (see Dashboard), so an imported subscription on a different price counts at the tier price.
+
+Settings: `import_default_tier` (the tier for paid rows that Stripe cannot place and for comps without a tier) and `reconcile_mode` (`dry`, the default, reads Stripe in the dry run; `off` makes no Stripe call at all).
+
+**Then stop the old platform's fee.** The old platform may keep taking a fee on payments that now belong to this site.
+
+1. Check in the Members tab that the paid members are there with the right tier, and work through the rows the dry-run CSV marked to check.
+2. In the old platform, turn off its paid subscriptions or disconnect its Stripe connection. Do not cancel the subscriptions in Stripe: that ends the members' billing and this plugin follows it.
+3. After the next renewal, look at the payment in Stripe and confirm it was not split with the old platform. If it was, ask the old platform's support to stop its fee on the moved subscriptions.
+
+## Dashboard
+
+The **Dashboard** tab (owner only) shows:
+
+- **Members**: confirmed members, with the number who joined in the last 30 days.
+- **Paid**: members with a live paid plan, with the change over 30 days. Complimentary plans are not counted.
+- **MRR**: monthly recurring revenue of active and past-due subscriptions, from the tier's price for the member's interval (an annual price divided by 12). Comps and trials are left out. Other currencies get their own line and are not converted. It reads "estimated" when a subscription's billing interval is unknown. It uses the tier's price, not what Stripe actually bills.
+- **Monthly churn**: paid members who ended in the last 30 days, divided by paid members at the start of that window. A plan counts when its subscription is canceled; unpaid alone and never-paid (incomplete) subscriptions do not, and neither does a plan that had already ended when it was imported. A trial that is canceled without payment counts in this version. History begins at install, so it shows "-" until 30 days of snapshots exist.
+- **Free to paid, 90 days**: of the free signups in the last 90 days, the share that is paid now. Imports and checkout signups are left out.
+- **Members, last 12 weeks**: one bar per week, the dark part is paid.
+- **Posts**: signups and paid members per post, by the page the signup form was on, and the share of the post's emails that were opened ("-" for a post never emailed), plus opens and clicks per issue.
+- **Signup sources**: how members arrived: search, direct, social, other newsletters, shared links, import, added by you, other. The arrival label comes from the site's own visit tracking when the signup form is posted, needs a core version that sends `hm_attr`, and is known only for signups from this version on. Until a signup has one, the line shows on-site forms, import, added by you and checkout instead. Page traffic lives in Analytics.
+
+Counts are taken hourly into one snapshot row per UTC day (see Data kept). Imported paid members count as new paid on the import day.
 
 ## Members CSV
 

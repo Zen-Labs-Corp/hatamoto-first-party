@@ -163,10 +163,19 @@ func TestStripeWebhook(t *testing.T) {
 
 	t.Run("another product on the account is ignored and not recorded", func(t *testing.T) {
 		rig := newStripeHookRig(t)
-		body := strings.Replace(subUpdatedBody, `"hm_tier":"pro"`, `"other":"x"`, 1)
+		body := strings.Replace(strings.Replace(subUpdatedBody, `"hm_tier":"pro"`, `"other":"x"`, 1), "sub_test1", "sub_other", 1)
 		status, out := postHook(t, signedHook(body))
-		if status != 200 || out != `{"status":"ignored"}` || len(rig.writes) != 0 {
+		pr := rig.applied
+		if status != 200 || out != `{"status":"ignored"}` || rig.seen["evt_u1"] {
 			t.Fatalf("%d %s writes %v", status, out, rig.writes)
+		}
+		for _, w := range rig.writes {
+			if strings.HasPrefix(w, "record:") {
+				t.Fatalf("recorded: %v", rig.writes)
+			}
+		}
+		if pr.updated != 0 || pr.heldSub != "sub_test1" {
+			t.Fatalf("a member changed: updated %d sub %q", pr.updated, pr.heldSub)
 		}
 	})
 

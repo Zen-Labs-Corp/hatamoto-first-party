@@ -72,7 +72,7 @@ func TestAdminMe(t *testing.T) {
 	if code != 200 || body["ok"] != true || body["role"] != "editor" || !slices.Equal(toStrings(body["tabs"]), []string{"members", "emails"}) {
 		t.Fatalf("%d %v", code, body)
 	}
-	if _, body := adminGet(t, "/admin/me", asOwner, nil); body["role"] != "owner" {
+	if _, body := adminGet(t, "/admin/me", asOwner, nil); body["role"] != "owner" || !slices.Equal(toStrings(body["tabs"]), []string{"dashboard", "members", "emails", "tiers", "import"}) {
 		t.Fatalf("%v", body)
 	}
 	if code, _ := adminGet(t, "/admin/me", nil, nil); code != 403 {

@@ -117,7 +117,7 @@ func serveAdminMe(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return adminRoute(r, func(r sdk.HTTPRequest) sdk.HTTPResponse {
 		tabs := []string{"members", "emails"}
 		if allow(r.User, ownerOnly) {
-			tabs = append(tabs, "tiers")
+			tabs = []string{"dashboard", "members", "emails", "tiers", "import"}
 		}
 		return jsonReply(http.StatusOK, map[string]any{"ok": true, "role": r.User.Role, "tabs": tabs})
 	})

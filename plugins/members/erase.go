@@ -1,0 +1,67 @@
+package main
+
+import (
+	"net/http"
+
+	"hatamoto.dev/sdk"
+)
+
+// Deleting the member row deletes everything keyed to it: every foreign key
+// to members is ON DELETE CASCADE (consents, sign-in tokens, sessions,
+// segments, saved posts, events, pending claims, sends, welcome). Import
+// staging rows hold the address without a foreign key, so they go first.
+// Suppressions are kept on purpose: an address that unsubscribed or bounced
+// must never be mailed again. A member whose subscription still bills is
+// refused, because Stripe would keep charging someone the site no longer knows.
+const (
+	sqlEraseTarget = `SELECT coalesce((SELECT jsonb_build_object('email', email, 'live', ` +
+		`coalesce(plan_status, '') IN ('trialing', 'active', 'past_due', 'unpaid') ` +
+		`OR EXISTS (SELECT 1 FROM pending_claims c WHERE c.member_id = members.id AND NOT (c.` + claimEnded + `))) ` +
+		`FROM members WHERE id = $1::bigint), 'null'::jsonb)`
+	sqlEraseImportRows = `DELETE FROM import_rows WHERE email = $1`
+	sqlEraseMember     = `DELETE FROM members WHERE id = $1::bigint`
+)
+
+// serveAdminErase deletes a member and all their data (owner only).
+func serveAdminErase(r sdk.HTTPRequest) sdk.HTTPResponse {
+	return ownerRoute(r, func(r sdk.HTTPRequest) sdk.HTTPResponse {
+		id, ok := memberID(r)
+		if !ok {
+			return badRequest("bad id")
+		}
+		var in struct {
+			Confirm bool `json:"confirm"`
+		}
+		if bad := adminBody(r, &in); bad != nil {
+			return *bad
+		}
+		if !in.Confirm {
+			return badRequest("confirm")
+		}
+		var target *struct {
+			Email string `json:"email"`
+			Live  bool   `json:"live"`
+		}
+		if err := dbJSON(sqlEraseTarget, &target, id); err != nil {
+			logWarn("erase: member " + hostCode(err))
+			return unavailable()
+		}
+		if target == nil {
+			return failReply(http.StatusNotFound, "not found")
+		}
+		if target.Live {
+			return failReply(http.StatusConflict, "subscription live: cancel it in Stripe first")
+		}
+		if err := dbExec(sqlEraseImportRows, target.Email); err != nil {
+			logWarn("erase: staging " + hostCode(err))
+			return unavailable()
+		}
+		// The member row goes last: a failure above leaves the member in place
+		// and a retry finishes the job.
+		if err := dbExec(sqlEraseMember, id); err != nil {
+			logWarn("erase: member " + hostCode(err))
+			return unavailable()
+		}
+		return jsonReply(http.StatusOK, map[string]any{"ok": true})
+	})
+}

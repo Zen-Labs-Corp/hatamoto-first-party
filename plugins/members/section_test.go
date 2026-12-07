@@ -82,7 +82,7 @@ func TestSectionsAvoidBannedMarkup(t *testing.T) {
 			t.Errorf("%s has an action inside a tag outside quotes", file)
 		}
 		for _, f := range regexp.MustCompile(`(?s)<form[^>]*>`).FindAllString(src, -1) {
-			m := regexp.MustCompile(`^<form method="post" action="([^"]+)">$`).FindStringSubmatch(f)
+			m := regexp.MustCompile(`^<form method="post" action="([^"]+)"( data-hm-attr)?>$`).FindStringSubmatch(f)
 			if m == nil || !routes[m[1]] {
 				t.Errorf("%s: form is not a POST to a declared public route: %s", file, f)
 			}
@@ -98,6 +98,9 @@ func TestSignupSectionPostsPagePath(t *testing.T) {
 		if !strings.Contains(out, `name="page" value="/posts/a"`) {
 			t.Errorf("content %v: page not the page path: %s", content, out)
 		}
+	}
+	if out := renderSection(t, "members_signup", map[string]any{}); !strings.Contains(out, `data-hm-attr`) {
+		t.Errorf("the form does not ask core for the arrival touch: %s", out)
 	}
 	if out := renderSection(t, "members_signup", map[string]any{}); !strings.Contains(out, `name="source" value="/posts/a"`) {
 		t.Errorf("source does not default to the page path: %s", out)

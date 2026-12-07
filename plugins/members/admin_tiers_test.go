@@ -386,7 +386,7 @@ func TestAdminTiers(t *testing.T) {
 func TestAdminMeTiersTab(t *testing.T) {
 	site(t)
 	_, body := adminGet(t, "/admin/me", asOwner, nil)
-	if !slices.Equal(toStrings(body["tabs"]), []string{"members", "emails", "tiers"}) {
+	if !slices.Equal(toStrings(body["tabs"]), []string{"dashboard", "members", "emails", "tiers", "import"}) {
 		t.Errorf("owner tabs %v", body["tabs"])
 	}
 	_, body = adminGet(t, "/admin/me", asEditor, nil)
