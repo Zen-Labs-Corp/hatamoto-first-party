@@ -14,7 +14,7 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	get := r.Method == http.MethodGet || r.Method == http.MethodHead
 	switch {
 	case get && r.Pattern == "/search":
-		return jsonReply(http.StatusOK, `{"results":[],"all_url":""}`), nil
+		return handleSearch(r), nil
 	case get && r.Pattern == "/md":
 		return plain(http.StatusNotFound, "not found"), nil
 	case r.Method == http.MethodPost && r.Pattern == "/feedback":
