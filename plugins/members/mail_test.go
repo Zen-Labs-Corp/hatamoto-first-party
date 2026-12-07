@@ -35,6 +35,12 @@ func TestSendLink(t *testing.T) {
 			t.Errorf("text lacks %q:\n%s", want, text)
 		}
 	}
+	page, _ := m["html"].(string)
+	for _, want := range []string{`<a href="https://site.example.com/p/members/verify?t=` + tok + `">`, "1 Main Street, Town", "The Team Bcc: x"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("html lacks %q:\n%s", want, page)
+		}
+	}
 	if m["subject"] != "Your sign-in link" {
 		t.Errorf("subject %v", m["subject"])
 	}

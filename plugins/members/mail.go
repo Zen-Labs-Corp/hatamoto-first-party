@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"html"
 	"net/url"
 	"strings"
 	"unicode"
@@ -38,6 +39,28 @@ func oneLine(s string) string {
 	}, s))
 }
 
+// linkHTML is the HTML part of the link mail: the same words as the text part,
+// with every value escaped.
+func linkHTML(lead, link string, s settings) string {
+	var b strings.Builder
+	b.WriteString("<p>" + html.EscapeString(lead) + "</p>\n")
+	b.WriteString(`<p><a href="` + html.EscapeString(link) + `">` + html.EscapeString(link) + "</a></p>\n")
+	b.WriteString("<p>The link works once, for 15 minutes.<br>\nIf you did not ask for it, you can ignore this mail.</p>\n")
+	if name := oneLine(s.SenderName); name != "" {
+		b.WriteString("<p>" + html.EscapeString(name))
+		if rt := oneLine(s.ReplyTo); rt != "" {
+			b.WriteString("<br>\nReply to: " + html.EscapeString(rt))
+		}
+		b.WriteString("</p>\n")
+	} else if rt := oneLine(s.ReplyTo); rt != "" {
+		b.WriteString("<p>Reply to: " + html.EscapeString(rt) + "</p>\n")
+	}
+	if addr := strings.TrimSpace(s.PostalAddress); addr != "" {
+		b.WriteString("<p><small>" + strings.ReplaceAll(html.EscapeString(addr), "\n", "<br>\n") + "</small></p>\n")
+	}
+	return b.String()
+}
+
 // sendLink mails the confirm or sign-in link. It logs a step and a host error
 // code on failure, never the address or the link, and returns the error so a
 // caller can stop; callers still answer the visitor the same way.
@@ -69,6 +92,7 @@ func sendLink(to, purpose, raw string, s settings) error {
 		"to":      []string{to},
 		"subject": subject,
 		"text":    b.String(),
+		"html":    linkHTML(lead, link, s),
 	}, nil)
 	if err != nil {
 		logWarn("signin: mail " + hostCode(err))
