@@ -40,7 +40,8 @@ const (
 	// Staged plans the Stripe read of which is older than the bound. A subscription that changes after the read
 	// gets an event no member matches yet, which is not kept, so a plan is only written while its read is fresh.
 	sqlCommitStale = `SELECT jsonb_build_object('n', count(*)) FROM import_rows WHERE run_id = $1::text AND outcome IN ('paid_found', 'existing_paid_found') ` +
-		`AND checked_at < $2::timestamptz`
+		`AND checked_at < $2::timestamptz ` +
+		`AND (chunk, line) > ($3::int, $4::int)`
 
 	// The end of the next batch, or nothing when no row is left.
 	sqlCommitWindow = `SELECT coalesce(jsonb_agg(jsonb_build_object('chunk', chunk, 'line', line)), '[]'::jsonb) FROM (SELECT chunk, line FROM ` +
@@ -198,16 +199,15 @@ func serveCommit(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return failReply(http.StatusConflict, "run the dry run first")
 	}
 
-	if run.State == "checked" { // nothing is written yet: a stale read is refused, a started commit goes on
-		var stale struct {
-			N int `json:"n"`
-		}
-		if err := dbJSON(sqlCommitStale, &stale, b.Run, timeArg(now().Add(-maxPlanAge))); err != nil {
-			return fail("stale", err)
-		}
-		if stale.N > 0 {
-			return failReply(http.StatusConflict, "the Stripe check is more than 24 hours old: check the file again")
-		}
+	// a stale read is refused; a resumed commit checks only the rows it has not written yet
+	var stale struct {
+		N int `json:"n"`
+	}
+	if err := dbJSON(sqlCommitStale, &stale, b.Run, timeArg(now().Add(-maxPlanAge)), run.Chunk, run.Line); err != nil {
+		return fail("stale", err)
+	}
+	if stale.N > 0 {
+		return failReply(http.StatusConflict, "the Stripe check is more than 24 hours old: check the file again")
 	}
 	cur := commitPos{run.Chunk, run.Line}
 	for dl.left() > commitTail {

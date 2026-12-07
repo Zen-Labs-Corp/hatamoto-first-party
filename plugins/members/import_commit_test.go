@@ -426,14 +426,16 @@ func TestCommitStalePlan(t *testing.T) {
 	if code != http.StatusConflict || !strings.Contains(fmt.Sprint(out["error"]), "check the file again") || len(*ran) != 0 {
 		t.Fatalf("%d %v ran %v", code, out, *ran)
 	}
-	// a commit that has started is not stopped half way
+	// a resumed commit checks the rows after its cursor
 	h, ran = commitStub(t, "importing", 1)
-	h.db[sqlCommitStale] = func([]any) (string, int64, error) {
-		t.Error("stale check on a started commit")
+	h.db[sqlCommitStale] = func(a []any) (string, int64, error) {
+		if len(a) != 4 || fmt.Sprint(a[2]) != "-1" {
+			t.Errorf("cursor args %v", a[2:])
+		}
 		return `{"n":3}`, 0, nil
 	}
-	if code, out := commitCall(t, commitRunID); code != 200 || out["done"] != true {
-		t.Fatalf("%d %v", code, out)
+	if code, _ := commitCall(t, commitRunID); code != http.StatusConflict {
+		t.Fatalf("%d", code)
 	}
 }
 
@@ -453,6 +455,27 @@ func TestCommitStalePlanPG(t *testing.T) {
 	runCommit(t, commitRunID)
 	if n := count(t, e, `SELECT count(*) FROM members WHERE plan_status = 'active'`); n != 1 {
 		t.Fatal("a fresh plan was not written")
+	}
+}
+
+// A resumed commit refuses a stale read only in the rows it has not written yet.
+func TestCommitResumeStalePlanPG(t *testing.T) {
+	e := openPG(t)
+	useClock(t, commitClock)
+	seedRun(t, e, commitRunID, "members.csv", []commitRow{
+		{line: 1, email: "done@example.com", kind: "paid", outcome: "paid_found", tier: "supporter", sub: "sub_1", customer: "cus_1", pstatus: "active"},
+		{line: 2, email: "left@example.com", kind: "paid", outcome: "paid_found", tier: "supporter", sub: "sub_2", customer: "cus_2", pstatus: "active"},
+	})
+	seed(t, e, `UPDATE import_runs SET state = 'importing', commit_chunk = 0, commit_line = 1`)
+	seed(t, e, `UPDATE import_rows SET checked_at = '2027-01-30T00:00:00Z' WHERE line = 1`) // written before: not checked again
+	seed(t, e, `UPDATE import_rows SET checked_at = '2027-01-31T11:59:00Z' WHERE line = 2`)
+	if code, out := commitCall(t, commitRunID); code != http.StatusConflict {
+		t.Fatalf("%d %v", code, out)
+	}
+	seed(t, e, `UPDATE import_rows SET checked_at = '2027-01-31T12:01:00Z' WHERE line = 2`)
+	runCommit(t, commitRunID)
+	if n := count(t, e, `SELECT count(*) FROM members WHERE email = 'left@example.com' AND plan_status = 'active'`); n != 1 {
+		t.Fatal("the fresh row was not written")
 	}
 }
 
