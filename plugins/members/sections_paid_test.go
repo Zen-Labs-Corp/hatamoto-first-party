@@ -111,8 +111,15 @@ func TestPricingSection(t *testing.T) {
 		t.Errorf("signed-in payer is asked for an email: %s", out)
 	}
 	out = renderSection(t, "members_pricing", pricingSample(false))
-	if strings.Contains(out, "<form") || !strings.Contains(out, "Payments are not set up") || !strings.Contains(out, "Pro") {
-		t.Errorf("not ready: %s", out)
+	for _, w := range []string{"Payments are not set up yet.", "Monthly", "Annual", "Free", "Pro", "Team", "EUR 9 a month", "EUR 90 a year", "14 days free", "<li>Archive</li>"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("not ready: missing %q in %s", w, out)
+		}
+	}
+	for _, w := range []string{"<form", `name="email"`, `name="tier"`, "<button", "Continue to checkout"} {
+		if strings.Contains(out, w) {
+			t.Errorf("not ready: unexpected %q in %s", w, out)
+		}
 	}
 	noScript(t, out)
 }
