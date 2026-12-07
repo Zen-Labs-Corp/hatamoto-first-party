@@ -36,6 +36,7 @@ ALTER TABLE members
   ADD COLUMN stripe_customer_id text,
   ADD COLUMN stripe_subscription_id text,
   ADD COLUMN plan_event_at timestamptz,
+  ADD COLUMN invoice_event_at timestamptz,
   ADD COLUMN past_due_since timestamptz,
   ADD COLUMN checkout_ref text,
   ADD COLUMN comp_tier text CHECK (comp_tier IS NULL OR comp_tier ~ '^[a-z]([a-z0-9]|-[a-z0-9]){0,39}$');
@@ -58,6 +59,7 @@ CREATE TABLE pending_claims (
   current_period_end timestamptz,
   cancel_at_period_end boolean NOT NULL DEFAULT false,
   plan_event_at timestamptz,
+  invoice_event_at timestamptz,
   past_due_since timestamptz,
   created_at timestamptz NOT NULL);
 CREATE INDEX pending_claims_customer ON pending_claims (customer_id);

@@ -53,7 +53,9 @@ type planRig struct {
 	heldSub, heldCustomer string
 	heldEventAt           int64
 	heldTier              string
-	updated               int // rows the last subscription statement changed
+	heldStatus            string // the status invoices act on
+	heldInvoiceAt         int64  // invoice_event_at
+	updated               int    // rows the last subscription statement changed
 }
 
 func newPlanRig(t *testing.T) *planRig {
@@ -82,10 +84,17 @@ func newPlanRig(t *testing.T) *planRig {
 	}
 	r.h.db[sqlApplyInvoice] = func(a []any) (string, int64, error) {
 		r.invs = append(r.invs, a)
-		if argStr(a, 0) == r.heldSub && r.heldSub != "" {
-			return "", 1, nil
+		at := argInt(a, 3)
+		if argStr(a, 0) != r.heldSub || r.heldSub == "" || at < r.heldEventAt || at < r.heldInvoiceAt {
+			return "", 0, nil
 		}
-		return "", 0, nil
+		r.heldInvoiceAt = at
+		if argBool(a, 2) && (r.heldStatus == "active" || r.heldStatus == "trialing") {
+			r.heldStatus = "past_due"
+		} else if !argBool(a, 2) && r.heldStatus == "past_due" {
+			r.heldStatus = "active"
+		}
+		return "", 1, nil
 	}
 	return r
 }
@@ -311,6 +320,33 @@ func TestStripeEvents(t *testing.T) {
 		if len(r.invs) != 3 || argInt(r.invs[0], 1) != 1802900000 || r.invs[0][2] != false ||
 			r.invs[1][1] != nil || r.invs[1][2] != true || argInt(r.invs[1], 3) != failed.EventAt || failed.EventAt == 0 {
 			t.Fatalf("invoice args %v", r.invs)
+		}
+	})
+
+	t.Run("a late invoice event changes nothing", func(t *testing.T) {
+		r := newPlanRig(t)
+		r.heldSub, r.heldStatus = "sub_test1", "active"
+		paid, _, _ := mapEvent(fixtureEvent(t, "invoice_paid_parent"))
+		failed, _, _ := mapEvent(fixtureEvent(t, "invoice_payment_failed"))
+		paid.EventAt, failed.EventAt = 1800500000, 1800400000 // the failure is older than the payment
+		if err := applyInvoice(paid); err != nil {
+			t.Fatal(err)
+		}
+		if err := applyInvoice(failed); err != nil {
+			t.Fatal(err)
+		}
+		if r.heldStatus != "active" || r.heldInvoiceAt != 1800500000 {
+			t.Fatalf("status %q invoice at %d", r.heldStatus, r.heldInvoiceAt)
+		}
+		// in order, the failure does count
+		failed.EventAt = 1800600000
+		if err := applyInvoice(failed); err != nil || r.heldStatus != "past_due" {
+			t.Fatalf("err %v status %q", err, r.heldStatus)
+		}
+		// an invoice older than the last subscription event changes nothing either
+		r.heldStatus, r.heldEventAt = "active", 1800700000
+		if err := applyInvoice(failed); err != nil || r.heldStatus != "active" {
+			t.Fatalf("err %v status %q", err, r.heldStatus)
 		}
 	})
 

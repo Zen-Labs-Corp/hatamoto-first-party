@@ -66,16 +66,23 @@ const sqlApplySubscription = `WITH m AS (SELECT id FROM members WHERE stripe_sub
 	`SELECT jsonb_build_object('matched', (SELECT count(*) FROM m), 'updated', (SELECT count(*) FROM u), ` +
 	`'known', EXISTS (SELECT 1 FROM members WHERE stripe_customer_id = nullif($2::text, '')))`
 
-// sqlApplyInvoice only moves the period end forward. A paid invoice ends a
-// past due state; a failed one starts it from an active or trialing plan.
+// sqlApplyInvoice only moves the period end forward, and never of a canceled
+// plan. A paid invoice ends a past due state; a failed one starts it from an
+// active or trialing plan. An invoice event older than the last subscription
+// event applied changes nothing. Invoice events are ordered among themselves
+// by their own time, invoice_event_at; plan_event_at stays the subscription
+// events'.
 const sqlApplyInvoice = `UPDATE members SET current_period_end = CASE WHEN $2::bigint IS NULL THEN current_period_end ` +
+	`WHEN plan_status = 'canceled' THEN current_period_end ` +
 	`ELSE greatest(coalesce(current_period_end, to_timestamp(0)), to_timestamp($2::bigint)) END, ` +
 	`past_due_since = CASE WHEN $3::boolean THEN (CASE WHEN plan_status IN ('active', 'trialing') THEN to_timestamp($4::bigint) ` +
 	`WHEN plan_status = 'past_due' THEN coalesce(past_due_since, to_timestamp($4::bigint)) ELSE past_due_since END) ` +
 	`ELSE (CASE WHEN plan_status IN ('past_due', 'unpaid', 'incomplete') THEN NULL ELSE past_due_since END) END, ` +
 	`plan_status = CASE WHEN $3::boolean THEN (CASE WHEN plan_status IN ('active', 'trialing') THEN 'past_due' ELSE plan_status END) ` +
-	`ELSE (CASE WHEN plan_status IN ('past_due', 'unpaid', 'incomplete') THEN 'active' ELSE plan_status END) END ` +
-	`WHERE stripe_subscription_id = $1`
+	`ELSE (CASE WHEN plan_status IN ('past_due', 'unpaid', 'incomplete') THEN 'active' ELSE plan_status END) END, ` +
+	`invoice_event_at = to_timestamp($4::bigint) ` +
+	`WHERE stripe_subscription_id = $1 AND (plan_event_at IS NULL OR plan_event_at <= to_timestamp($4::bigint)) ` +
+	`AND (invoice_event_at IS NULL OR invoice_event_at <= to_timestamp($4::bigint))`
 
 // planOf reads the plan columns of a member. A member with none answers the
 // zero planState.

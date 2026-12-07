@@ -18,7 +18,7 @@ type claimRow struct {
 	Tier, Status, Interval string
 	PeriodEnd              *int64
 	CancelAtEnd            bool
-	EventAt                int64
+	EventAt, InvoiceAt     int64
 	Created                time.Time
 }
 
@@ -84,7 +84,8 @@ func (h *fakeHost) useClaimModel(m *model) {
 	}
 	h.db[sqlApplyClaimInvoice] = func(a []any) (string, int64, error) {
 		for _, c := range m.claims {
-			if c.Sub == argStr(a, 0) && c.Sub != "" {
+			if at := argInt(a, 3); c.Sub == argStr(a, 0) && c.Sub != "" && at >= c.EventAt && at >= c.InvoiceAt {
+				c.InvoiceAt = at
 				if argBool(a, 2) && (c.Status == "active" || c.Status == "trialing") {
 					c.Status = "past_due"
 				} else if !argBool(a, 2) && c.Status == "past_due" {
@@ -315,6 +316,23 @@ func TestPendingClaimTierFollowsPrice(t *testing.T) {
 		t.Fatalf("subscription.updated: %d %s", code, out)
 	}
 	if len(r.m.claims) != 1 || r.m.claims[0].Tier != "founding" {
+		t.Fatalf("claims %+v", r.m.claims)
+	}
+}
+
+func TestPendingClaimIgnoresLateInvoice(t *testing.T) {
+	r := newClaimRig(t, "active")
+	r.checkout(t)
+	paid, _, _ := mapEvent(fixtureEvent(t, "invoice_paid_parent"))
+	failed, _, _ := mapEvent(fixtureEvent(t, "invoice_payment_failed"))
+	paid.SubscriptionID, failed.SubscriptionID = "sub_new1", "sub_new1"
+	paid.EventAt, failed.EventAt = 1800500000, 1800400000
+	for _, p := range []planPatch{paid, failed} {
+		if err := applyInvoice(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(r.m.claims) != 1 || r.m.claims[0].Status != "active" || r.m.claims[0].InvoiceAt != 1800500000 {
 		t.Fatalf("claims %+v", r.m.claims)
 	}
 }
