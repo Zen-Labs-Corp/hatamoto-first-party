@@ -27,7 +27,7 @@ const (
 // added_by 'import', which the welcome rule skips.
 const (
 	// commitRows are the outcomes the commit writes or merges.
-	commitRows = `('existing', 'free', 'comp', 'unsubscribed', 'paid_found', 'paid_missing', 'paid_unchecked')`
+	commitRows = `('existing', 'existing_paid_found', 'free', 'comp', 'unsubscribed', 'paid_found', 'paid_missing', 'paid_unchecked')`
 	// newRows are the ones that become a member.
 	newRows = `('free', 'comp', 'unsubscribed', 'paid_found', 'paid_missing', 'paid_unchecked')`
 	win     = `r.run_id = $1::text AND (r.chunk, r.line) > ($2::int, $3::int) AND (r.chunk, r.line) <= ($4::int, $5::int)`
@@ -68,13 +68,14 @@ const (
 	sqlCommitEvents = `INSERT INTO events (member_id, kind, ref, created_at) SELECT r.member_id, 'signup', 'import', $6::timestamptz FROM import_rows r ` +
 		`WHERE ` + win + ` AND r.is_new AND r.member_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM events e WHERE e.member_id = r.member_id AND e.kind = 'signup')`
 
-	// The plan of a paid row, as the Stripe read found it. plan_event_at is the time of that read, so a later Stripe event
+	// The plan of a paid row of a new member, or of an existing member that had none at the dry run, as the Stripe read found it. plan_event_at is the time of that read, so a later Stripe event
 	// always applies and an older one does not. A member that already has a plan (a webhook got there first) is left alone,
 	// and so is a customer or subscription another member holds (unique indexes of 002).
 	sqlCommitPlans = `UPDATE members m SET tier_slug = r.tier_slug, plan_status = r.plan_status, plan_interval = r.plan_interval, ` +
 		`stripe_customer_id = r.customer_id, stripe_subscription_id = r.sub_id, current_period_end = r.period_end, cancel_at_period_end = r.cancel_at_end, ` +
 		`past_due_since = CASE WHEN r.plan_status = 'past_due' THEN r.checked_at END, plan_event_at = r.checked_at FROM import_rows r ` +
-		`WHERE ` + win + ` AND r.is_new AND r.outcome = 'paid_found' AND m.id = r.member_id AND m.plan_status IS NULL ` +
+		`WHERE ` + win + ` AND (r.is_new AND r.outcome = 'paid_found' OR r.outcome = 'existing_paid_found') AND m.id = r.member_id AND m.plan_status IS NULL ` +
+		`AND m.stripe_subscription_id IS NULL ` +
 		`AND NOT EXISTS (SELECT 1 FROM members x WHERE x.id <> m.id AND (x.stripe_customer_id = r.customer_id OR x.stripe_subscription_id = r.sub_id))`
 
 	sqlCommitCompTier = `UPDATE members m SET comp_tier = r.tier_slug FROM import_rows r WHERE ` + win + ` AND r.is_new AND r.outcome = 'comp' ` +
@@ -106,7 +107,7 @@ const (
 	// What the run did, kept with the dry run counts before its staged rows are removed.
 	sqlCommitResult = `UPDATE import_runs SET counts = counts || jsonb_build_object('result', (SELECT jsonb_build_object(` +
 		`'imported', count(*) FILTER (WHERE is_new), 'merged', count(*) FILTER (WHERE outcome IN ('existing', 'duplicate')), ` +
-		`'suppressed', count(*) FILTER (WHERE is_new AND suppress <> ''), 'invalid', count(*) FILTER (WHERE outcome = 'invalid')) ` +
+		`'plans_added', count(*) FILTER (WHERE outcome = 'existing_paid_found'), 'suppressed', count(*) FILTER (WHERE is_new AND suppress <> ''), 'invalid', count(*) FILTER (WHERE outcome = 'invalid')) ` +
 		`FROM import_rows WHERE run_id = $1::text)), updated_at = $2::timestamptz WHERE id = $1::text AND counts -> 'result' IS NULL`
 
 	sqlCommitDelete = `DELETE FROM import_rows WHERE ctid IN (SELECT ctid FROM import_rows WHERE run_id = $1::text LIMIT $2::int)`

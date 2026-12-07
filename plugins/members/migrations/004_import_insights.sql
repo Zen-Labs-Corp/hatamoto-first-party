@@ -47,7 +47,7 @@ CREATE TABLE import_rows (
   stripe_customer text NOT NULL DEFAULT '' CHECK (length(stripe_customer) <= 255),
   comp_until timestamptz,
   labels jsonb NOT NULL DEFAULT '[]'::jsonb,
-  outcome text NOT NULL DEFAULT '' CHECK (outcome IN ('','invalid','duplicate','existing','free','comp','unsubscribed','paid_found','paid_missing','paid_unchecked')),
+  outcome text NOT NULL DEFAULT '' CHECK (outcome IN ('','invalid','duplicate','existing','existing_paid','existing_paid_found','free','comp','unsubscribed','paid_found','paid_missing','paid_unchecked')),
   check_reason text NOT NULL DEFAULT '' CHECK (length(check_reason) <= 200),
   tier_slug text,
   price_id text,

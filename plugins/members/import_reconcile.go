@@ -17,6 +17,7 @@ type stagedRow struct {
 	Line           int    `json:"line"`
 	Email          string `json:"email"`
 	StripeCustomer string `json:"stripe_customer"`
+	Outcome        string `json:"outcome"` // existing_paid for the paid row of an existing member, else empty
 }
 
 // priceTier is one current Stripe price of a tier.

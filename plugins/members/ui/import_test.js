@@ -69,6 +69,9 @@ assert.deepEqual(unchecked.find((l) => l[0] === "Paid, not checked"), ["Paid, no
 assert.deepEqual(unchecked.find((l) => l[0] === "Invalid addresses"), ["Invalid addresses", "2", "skipped"]);
 assert.equal(h.importTotal({ by_outcome: { free: 1, paid_unchecked: 5, invalid: 2 } }), 6);
 assert.equal(h.importTotal(null), 0);
+assert.deepEqual(h.dryRunLines({ by_outcome: { existing_paid_found: 4, existing: 1 } }).find((l) => l[0] === "Existing members, paid plan added"),
+  ["Existing members, paid plan added", "4", "the rest of their record is kept"]);
+assert.equal(h.importTotal({ by_outcome: { existing_paid_found: 4 } }), 0);
 
 // parts
 assert.equal(h.csvParts(1), 1);

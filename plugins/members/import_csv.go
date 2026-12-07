@@ -35,15 +35,16 @@ const (
 
 // outcomeLabels are the words of the dry-run CSV, one per outcome.
 var outcomeLabels = map[string]string{
-	"free":           "free",
-	"paid_found":     "paid (found)",
-	"paid_missing":   "paid (not found: imported as free)",
-	"paid_unchecked": "paid (not checked: imported as free)",
-	"comp":           "comp",
-	"unsubscribed":   "unsubscribed or bounced",
-	"duplicate":      "duplicate (merged)",
-	"existing":       "already a member (merged)",
-	"invalid":        "invalid address",
+	"free":                "free",
+	"paid_found":          "paid (found)",
+	"paid_missing":        "paid (not found: imported as free)",
+	"paid_unchecked":      "paid (not checked: imported as free)",
+	"comp":                "comp",
+	"unsubscribed":        "unsubscribed or bounced",
+	"duplicate":           "duplicate (merged)",
+	"existing":            "already a member (merged)",
+	"existing_paid_found": "already a member (paid plan added)",
+	"invalid":             "invalid address",
 }
 
 type dryRunLine struct {

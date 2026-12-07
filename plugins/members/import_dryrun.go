@@ -23,7 +23,10 @@ const (
 	sqlMarkDuplicates = `UPDATE import_rows r SET outcome = 'duplicate' FROM (SELECT chunk, line, row_number() OVER (PARTITION BY addr_hash ORDER BY chunk, line) AS rn ` +
 		`FROM import_rows WHERE run_id = $1::text AND outcome <> 'invalid') d WHERE r.run_id = $1::text AND r.chunk = d.chunk AND r.line = d.line AND d.rn > 1`
 
-	sqlMarkExisting = `UPDATE import_rows r SET outcome = 'existing' FROM members m WHERE r.run_id = $1::text AND r.outcome = '' AND m.email = r.email`
+	// A member that is already here keeps everything but labels. A paid row whose member has no plan yet
+	// is held as existing_paid: Stripe is read for it like for a new row, and it may get its plan at commit.
+	sqlMarkExisting = `UPDATE import_rows r SET outcome = CASE WHEN r.kind = 'paid' AND m.plan_status IS NULL AND m.stripe_subscription_id IS NULL ` +
+		`THEN 'existing_paid' ELSE 'existing' END FROM members m WHERE r.run_id = $1::text AND r.outcome = '' AND m.email = r.email`
 
 	// An address already on the suppression list comes in unsubscribed (a bounce stays a bounce,
 	// every other reason is an unsubscribe) and is never re-enabled. Only rows of new members:
@@ -45,12 +48,14 @@ const (
 	sqlMarkSimple = `UPDATE import_rows SET outcome = CASE WHEN kind = 'comp' THEN 'comp' WHEN suppress <> '' THEN 'unsubscribed' ELSE 'free' END ` +
 		`WHERE run_id = $1::text AND outcome = '' AND kind <> 'paid'`
 
-	sqlUnchecked = `UPDATE import_rows SET outcome = 'paid_unchecked', check_reason = 'Stripe not checked' WHERE run_id = $1::text AND outcome = '' AND kind = 'paid'`
+	sqlUnchecked = `UPDATE import_rows SET outcome = CASE WHEN outcome = 'existing_paid' THEN 'existing' ELSE 'paid_unchecked' END, ` +
+		`check_reason = CASE WHEN outcome = 'existing_paid' THEN 'Stripe not checked: plan not imported' ELSE 'Stripe not checked' END ` +
+		`WHERE run_id = $1::text AND outcome IN ('', 'existing_paid') AND kind = 'paid'`
 
-	sqlNextPaid = `SELECT coalesce(jsonb_agg(jsonb_build_object('chunk', chunk, 'line', line, 'email', email, 'stripe_customer', stripe_customer) ORDER BY chunk, line), '[]'::jsonb) ` +
-		`FROM (SELECT chunk, line, email, stripe_customer FROM import_rows WHERE run_id = $1::text AND outcome = '' AND kind = 'paid' ORDER BY chunk, line LIMIT $2::int) x`
+	sqlNextPaid = `SELECT coalesce(jsonb_agg(jsonb_build_object('chunk', chunk, 'line', line, 'email', email, 'stripe_customer', stripe_customer, 'outcome', outcome) ORDER BY chunk, line), '[]'::jsonb) ` +
+		`FROM (SELECT chunk, line, email, stripe_customer, outcome FROM import_rows WHERE run_id = $1::text AND outcome IN ('', 'existing_paid') AND kind = 'paid' ORDER BY chunk, line LIMIT $2::int) x`
 
-	sqlPaidLeft = `SELECT jsonb_build_object('n', count(*)) FROM import_rows WHERE run_id = $1::text AND outcome = '' AND kind = 'paid'`
+	sqlPaidLeft = `SELECT jsonb_build_object('n', count(*)) FROM import_rows WHERE run_id = $1::text AND outcome IN ('', 'existing_paid') AND kind = 'paid'`
 
 	sqlSetStripe = `UPDATE import_rows SET outcome = $4::text, check_reason = $5::text, tier_slug = nullif($6::text, ''), price_id = nullif($7::text, ''), ` +
 		`sub_id = nullif($8::text, ''), customer_id = nullif($9::text, ''), plan_status = nullif($10::text, ''), period_end = $11::timestamptz, ` +
@@ -58,10 +63,12 @@ const (
 		`WHERE run_id = $1::text AND chunk = $2::int AND line = $3::int`
 
 	// A Stripe customer or subscription another member holds, or that two rows of this run matched,
-	// cannot be written (unique indexes of 002): the later rows become paid_missing.
-	sqlMarkLinked = `UPDATE import_rows r SET outcome = 'paid_missing', check_reason = 'Stripe customer already linked to another member' ` +
-		`WHERE r.run_id = $1::text AND r.outcome = 'paid_found' AND (EXISTS (SELECT 1 FROM members m WHERE m.stripe_customer_id = r.customer_id ` +
-		`OR m.stripe_subscription_id = r.sub_id) OR EXISTS (SELECT 1 FROM import_rows o WHERE o.run_id = $1::text AND o.outcome = 'paid_found' ` +
+	// cannot be written (unique indexes of 002): the later rows become paid_missing (existing, for an existing member).
+	sqlMarkLinked = `UPDATE import_rows r SET outcome = CASE WHEN r.outcome = 'existing_paid_found' THEN 'existing' ELSE 'paid_missing' END, ` +
+		`check_reason = 'Stripe customer already linked to another member' ` +
+		`WHERE r.run_id = $1::text AND r.outcome IN ('paid_found', 'existing_paid_found') AND (EXISTS (SELECT 1 FROM members m WHERE m.email <> r.email AND ` +
+		`(m.stripe_customer_id = r.customer_id OR m.stripe_subscription_id = r.sub_id)) OR EXISTS (SELECT 1 FROM import_rows o WHERE o.run_id = $1::text ` +
+		`AND o.outcome IN ('paid_found', 'existing_paid_found') ` +
 		`AND (o.customer_id = r.customer_id OR o.sub_id = r.sub_id) AND (o.chunk, o.line) < (r.chunk, r.line)))`
 
 	sqlDryCounts = `SELECT jsonb_build_object('by_outcome', (SELECT coalesce(jsonb_object_agg(outcome, n), '{}'::jsonb) FROM (SELECT outcome, count(*) AS n FROM import_rows ` +
@@ -202,12 +209,25 @@ func reconcilePaid(s settings, run string, dl deadline) *sdk.HTTPResponse {
 			default: // no time left, or Stripe unreachable: the row stays, the page calls again
 				return againReply(run)
 			}
+			if row.Outcome == "existing_paid" {
+				res = forExisting(res)
+			}
 			if err := storeStripe(run, row, res); err != nil {
 				return fail("store", err)
 			}
 		}
 	}
 	return againReply(run)
+}
+
+// forExisting turns the result for a paid row of an existing member: a found plan is
+// kept to be written at commit, anything else leaves the member as it is, with a check line.
+func forExisting(res stripeResult) stripeResult {
+	if res.Outcome == "paid_found" {
+		res.Outcome = "existing_paid_found"
+		return res
+	}
+	return stripeResult{Outcome: "existing", Reason: "plan not imported: " + res.Reason}
 }
 
 func storeStripe(run string, row stagedRow, res stripeResult) error {

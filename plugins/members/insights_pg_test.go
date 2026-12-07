@@ -506,3 +506,33 @@ func TestPruneImportPG(t *testing.T) {
 		t.Errorf("%d snapshots left", n)
 	}
 }
+
+// The dry run holds a paid row of a member without a plan for Stripe, and leaves one whose
+// member has a plan merged (here Stripe is off, so the held row ends merged with a check line).
+func TestDryRunExistingPaidPG(t *testing.T) {
+	e := openPG(t)
+	useClock(t, commitClock)
+	e.settings = `{"reconcile_mode":"off"}`
+	seed(t, e, `INSERT INTO members (email, status, added_by, source) VALUES ('bare@example.com', 'active', 'form', '/signup')`)
+	seed(t, e, `INSERT INTO members (email, status, added_by, source, tier_slug, plan_status, stripe_subscription_id) VALUES ('planned@example.com', 'active', 'form', '/signup', 'x', 'active', 'sub_x')`)
+	body := chunkBody{Run: testRun, Chunk: 0, Chunks: 1, File: "l.csv", Preset: presetGeneric, Mapping: mapping{"email": "e", "stripe_customer_id": "c"},
+		Header: []string{"e", "c"}, Rows: [][]string{{"bare@example.com", "cus_Bare1"}, {"planned@example.com", "cus_Plan1"}}, FirstLine: 2}
+	if code, out := send(t, body); code != 200 {
+		t.Fatalf("%d %v", code, out)
+	}
+	for i := 0; i < 5; i++ {
+		code, out := adminPost(t, "/admin/import/dry-run", nil, asOwner, `{"run":"`+testRun+`"}`)
+		if code != 200 {
+			t.Fatalf("dry run: %d %v", code, out)
+		}
+		if out["done"] == true {
+			break
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM import_rows WHERE email = 'bare@example.com' AND outcome = 'existing' AND check_reason = 'Stripe not checked: plan not imported'`); n != 1 {
+		t.Error("row of the member without a plan")
+	}
+	if n := count(t, e, `SELECT count(*) FROM import_rows WHERE email = 'planned@example.com' AND outcome = 'existing' AND check_reason = ''`); n != 1 {
+		t.Error("row of the member with a plan")
+	}
+}

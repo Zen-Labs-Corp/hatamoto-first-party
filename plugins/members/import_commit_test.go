@@ -377,3 +377,36 @@ func TestCommitSuppressionKeepsStronger(t *testing.T) {
 		t.Errorf("%d suppressions", n)
 	}
 }
+
+// A paid row of an address that was a member without a plan gives it the plan; a member
+// that got a plan first (a webhook) keeps it; labels are added either way.
+func TestCommitExistingPlanPG(t *testing.T) {
+	e := openPG(t)
+	useClock(t, commitClock)
+	seed(t, e, `INSERT INTO members (email, status, added_by, source) VALUES ('bare@example.com', 'active', 'form', '/signup')`)
+	seed(t, e, `INSERT INTO members (email, status, added_by, source, tier_slug, plan_status, stripe_subscription_id, stripe_customer_id) `+
+		`VALUES ('first@example.com', 'active', 'form', '/signup', 'press', 'active', 'sub_hook', 'cus_hook')`)
+	seedRun(t, e, commitRunID, "members.csv", []commitRow{
+		{line: 1, email: "bare@example.com", kind: "paid", outcome: "existing_paid_found", tier: "supporter", sub: "sub_a", customer: "cus_a", pstatus: "active",
+			labels: `[{"slug":"vip","name":"VIP"}]`},
+		{line: 2, email: "first@example.com", kind: "paid", outcome: "existing_paid_found", tier: "supporter", sub: "sub_b", customer: "cus_b", pstatus: "active"},
+	})
+	out := runCommit(t, commitRunID)
+	res, _ := out["counts"].(map[string]any)
+	if res["imported"] != float64(0) || res["plans_added"] != float64(2) {
+		t.Fatalf("counts %v", res)
+	}
+	if n := count(t, e, `SELECT count(*) FROM members WHERE email = 'bare@example.com' AND plan_status = 'active' AND tier_slug = 'supporter' `+
+		`AND stripe_subscription_id = 'sub_a' AND stripe_customer_id = 'cus_a' AND plan_interval = 'month' AND added_by = 'form'`); n != 1 {
+		t.Error("the member without a plan did not get it")
+	}
+	if n := count(t, e, `SELECT count(*) FROM members WHERE email = 'first@example.com' AND stripe_subscription_id = 'sub_hook' AND tier_slug = 'press'`); n != 1 {
+		t.Error("a plan that was there first was overwritten")
+	}
+	if n := count(t, e, `SELECT count(*) FROM member_segments ms JOIN members m ON m.id = ms.member_id WHERE m.email = 'bare@example.com'`); n != 1 {
+		t.Error("label not added")
+	}
+	if n := count(t, e, `SELECT count(*) FROM consents`); n != 0 {
+		t.Errorf("%d consents: an existing member is not a new signup", n)
+	}
+}

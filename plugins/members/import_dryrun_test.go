@@ -132,8 +132,11 @@ func (h *fakeHost) useDry() *dryModel {
 	}
 	h.db[sqlMarkExisting] = func([]any) (string, int64, error) {
 		return "", each(func(r *dryRow) bool {
-			if _, ok := m.members[r.Email]; ok && r.Outcome == "" {
+			if held, ok := m.members[r.Email]; ok && r.Outcome == "" {
 				r.Outcome = "existing"
+				if r.Kind == "paid" && held[1] == "" {
+					r.Outcome = "existing_paid"
+				}
 				return true
 			}
 			return false
@@ -208,6 +211,10 @@ func (h *fakeHost) useDry() *dryModel {
 	}
 	h.db[sqlUnchecked] = func([]any) (string, int64, error) {
 		return "", each(func(r *dryRow) bool {
+			if r.Outcome == "existing_paid" {
+				r.Outcome, r.Reason = "existing", "Stripe not checked: plan not imported"
+				return true
+			}
 			if r.Outcome == "" && r.Kind == "paid" {
 				r.Outcome, r.Reason = "paid_unchecked", "Stripe not checked"
 				return true
@@ -219,14 +226,14 @@ func (h *fakeHost) useDry() *dryModel {
 		limit := int(a[1].(float64))
 		out := []stagedRow{}
 		for _, r := range m.sync() {
-			if r.Outcome == "" && r.Kind == "paid" && len(out) < limit {
-				out = append(out, stagedRow{Chunk: r.Chunk, Line: r.Line, Email: r.Email, StripeCustomer: r.StripeCustomer})
+			if (r.Outcome == "" || r.Outcome == "existing_paid") && r.Kind == "paid" && len(out) < limit {
+				out = append(out, stagedRow{Chunk: r.Chunk, Line: r.Line, Email: r.Email, StripeCustomer: r.StripeCustomer, Outcome: r.Outcome})
 			}
 		}
 		return mustJSON(out), 0, nil
 	}
 	h.db[sqlPaidLeft] = func([]any) (string, int64, error) {
-		n := each(func(r *dryRow) bool { return r.Outcome == "" && r.Kind == "paid" })
+		n := each(func(r *dryRow) bool { return (r.Outcome == "" || r.Outcome == "existing_paid") && r.Kind == "paid" })
 		return fmt.Sprintf(`{"n":%d}`, n), 0, nil
 	}
 	h.db[sqlSetStripe] = func(a []any) (string, int64, error) {
@@ -242,19 +249,24 @@ func (h *fakeHost) useDry() *dryModel {
 	h.db[sqlMarkLinked] = func([]any) (string, int64, error) {
 		rows := m.sync()
 		return "", each(func(r *dryRow) bool {
-			if r.Outcome != "paid_found" {
+			if r.Outcome != "paid_found" && r.Outcome != "existing_paid_found" {
 				return false
 			}
+			wasExisting := r.Outcome == "existing_paid_found"
 			linked := false
-			for _, held := range m.members {
-				linked = linked || held[0] == r.CustomerID || held[1] == r.SubID
+			for email, held := range m.members {
+				linked = linked || email != r.Email && (held[0] == r.CustomerID || held[1] == r.SubID)
 			}
 			for _, o := range rows {
 				earlier := o.Chunk < r.Chunk || o.Chunk == r.Chunk && o.Line < r.Line
-				linked = linked || o.Outcome == "paid_found" && earlier && (o.CustomerID == r.CustomerID || o.SubID == r.SubID)
+				linked = linked || (o.Outcome == "paid_found" || o.Outcome == "existing_paid_found") && earlier && (o.CustomerID == r.CustomerID || o.SubID == r.SubID)
 			}
 			if linked {
-				r.Outcome, r.Reason = "paid_missing", "Stripe customer already linked to another member"
+				r.Reason = "Stripe customer already linked to another member"
+				r.Outcome = "paid_missing"
+				if wasExisting {
+					r.Outcome = "existing"
+				}
 			}
 			return linked
 		}), nil
@@ -642,4 +654,35 @@ func TestDryRunRefusals(t *testing.T) {
 		}
 		assertNoSecrets(t, r.h.logs, testStripeKey)
 	})
+}
+
+// A paid row of an address that is a member without a plan is read in Stripe like a new row and
+// gets its own outcome; a member that has a plan stays merged; a row Stripe cannot match is
+// left merged with a check line.
+func TestDryRunExistingPaid(t *testing.T) {
+	r := newDryRig(t, stripeOn)
+	r.stripeAccount("cus_Plain1", "cus_Had1")
+	r.m.members["plain@example.com"] = [2]string{}
+	r.m.members["had@example.com"] = [2]string{"cus_Had1", "sub_cus_Had1"}
+	r.m.members["nostripe@example.com"] = [2]string{}
+	rows := [][]string{
+		{"plain@example.com", "cus_Plain1"}, {"had@example.com", "cus_Had1"}, {"nostripe@example.com", "cus_Nobody"},
+	}
+	body := chunkBody{Run: testRun, Chunk: 0, Chunks: 1, File: "l.csv", Preset: presetGeneric, Mapping: mapping{"email": "e", "stripe_customer_id": "c"},
+		Header: []string{"e", "c"}, Rows: rows, FirstLine: 2}
+	if code, out := send(t, body); code != 200 {
+		t.Fatalf("%d %v", code, out)
+	}
+	counts := r.runToDone(t)
+	wantCounts(t, counts, map[string]float64{"existing_paid_found": 1, "existing": 2}, map[string]float64{}, 1)
+	o := r.m.outcomes()
+	if o[2] != "existing_paid_found" || o[3] != "existing" || o[4] != "existing" {
+		t.Errorf("outcomes: %v", o)
+	}
+	if row := r.m.findLine(2); row.SubID != "sub_cus_Plain1" || row.TierSlug != "supporter" {
+		t.Errorf("plan not staged: %+v", row)
+	}
+	if row := r.m.findLine(4); !strings.HasPrefix(row.Reason, "plan not imported") {
+		t.Errorf("reason %q", row.Reason)
+	}
 }
