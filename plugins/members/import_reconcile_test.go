@@ -89,7 +89,7 @@ func (r *reconRig) urls() []string {
 func TestReconcile(t *testing.T) {
 	t.Run("customer id hit", func(t *testing.T) {
 		r := newReconRig(t)
-		r.customers["cus_Abc1"] = `{"id":"cus_Abc1"}`
+		r.customers["cus_Abc1"] = `{"id":"cus_Abc1","email":"A@Example.com"}`
 		r.subs["cus_Abc1"] = "[" + sub("sub_1", "active", "price_sup_m", "month", 10) + "]"
 		res := r.run(t, stagedRow{Email: "a@example.com", StripeCustomer: "cus_Abc1"}, "")
 		if res.Outcome != "paid_found" || res.Tier != "supporter" || res.Interval != "month" || res.SubID != "sub_1" || res.CustomerID != "cus_Abc1" ||
@@ -101,6 +101,24 @@ func TestReconcile(t *testing.T) {
 		}
 		if len(r.f.calls) != 2 {
 			t.Errorf("calls: %v", r.urls())
+		}
+	})
+
+	t.Run("an id of another address is not trusted", func(t *testing.T) {
+		r := newReconRig(t)
+		r.customers["cus_Other1"] = `{"id":"cus_Other1","email":"someone.else@example.com"}`
+		r.customers["cus_NoMail1"] = `{"id":"cus_NoMail1"}`
+		r.subs["cus_Other1"] = "[" + sub("sub_other", "active", "price_sup_m", "month", 10) + "]"
+		r.subs["cus_NoMail1"] = r.subs["cus_Other1"]
+		for _, id := range []string{"cus_Other1", "cus_NoMail1"} {
+			if res := r.run(t, stagedRow{Email: "a@example.com", StripeCustomer: id}, ""); res.Outcome != "paid_missing" || res.Reason != "not found in Stripe" {
+				t.Fatalf("%s: %+v", id, res)
+			}
+		}
+		r.byEmail["a@example.com"] = []string{"cus_Mine1"}
+		r.subs["cus_Mine1"] = "[" + sub("sub_mine", "active", "price_sup_m", "month", 10) + "]"
+		if res := r.run(t, stagedRow{Email: "a@example.com", StripeCustomer: "cus_Other1"}, ""); res.Outcome != "paid_found" || res.SubID != "sub_mine" || res.CustomerID != "cus_Mine1" {
+			t.Fatalf("falls back to the address: %+v", res)
 		}
 	})
 
@@ -161,7 +179,7 @@ func TestReconcile(t *testing.T) {
 
 	t.Run("prefers a live subscription, else the newest", func(t *testing.T) {
 		r := newReconRig(t)
-		r.customers["cus_M1"] = `{"id":"cus_M1"}`
+		r.customers["cus_M1"] = `{"id":"cus_M1","email":"A@Example.com"}`
 		r.subs["cus_M1"] = "[" + sub("sub_new_dead", "canceled", "price_sup_m", "month", 300) + "," + sub("sub_live", "past_due", "price_sup_m", "month", 100) + "," +
 			sub("sub_live_newer", "active", "price_sup_y", "year", 200) + "]"
 		if res := r.run(t, stagedRow{Email: "a@example.com", StripeCustomer: "cus_M1"}, ""); res.SubID != "sub_live_newer" {
@@ -176,7 +194,7 @@ func TestReconcile(t *testing.T) {
 
 	t.Run("archived tier price and unmapped price", func(t *testing.T) {
 		r := newReconRig(t)
-		r.customers["cus_P1"] = `{"id":"cus_P1"}`
+		r.customers["cus_P1"] = `{"id":"cus_P1","email":"A@Example.com"}`
 		r.subs["cus_P1"] = "[" + sub("sub_a", "active", "price_old_m", "month", 1) + "]"
 		if res := r.run(t, stagedRow{Email: "a@example.com", StripeCustomer: "cus_P1"}, ""); res.Tier != "retired" {
 			t.Fatalf("archived tier: %+v", res)
@@ -194,7 +212,7 @@ func TestReconcile(t *testing.T) {
 
 	t.Run("unknown subscription state", func(t *testing.T) {
 		r := newReconRig(t)
-		r.customers["cus_S1"] = `{"id":"cus_S1"}`
+		r.customers["cus_S1"] = `{"id":"cus_S1","email":"A@Example.com"}`
 		r.subs["cus_S1"] = "[" + sub("sub_a", "mystery", "price_sup_m", "month", 1) + "]"
 		if res := r.run(t, stagedRow{Email: "a@example.com", StripeCustomer: "cus_S1"}, ""); res.Outcome != "paid_missing" {
 			t.Fatalf("%+v", res)
@@ -238,7 +256,7 @@ func TestReconcile(t *testing.T) {
 
 	t.Run("only GET without body or write headers, key not leaked", func(t *testing.T) {
 		r := newReconRig(t)
-		r.customers["cus_G1"] = `{"id":"cus_G1"}`
+		r.customers["cus_G1"] = `{"id":"cus_G1","email":"A@Example.com"}`
 		r.subs["cus_G1"] = "[" + sub("sub_g", "active", "price_sup_m", "month", 1) + "]"
 		r.run(t, stagedRow{Email: "a@example.com", StripeCustomer: "cus_G1"}, "")
 		r.run(t, stagedRow{Email: "nobody@example.com"}, "")

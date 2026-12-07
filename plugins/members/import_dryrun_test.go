@@ -317,6 +317,8 @@ type dryRig struct {
 	m     *dryModel
 	st    *stripeFake
 	clock *time.Time
+	// byEmail answers the customer search and list: address -> customer id.
+	byEmail map[string]string
 }
 
 func newDryRig(t *testing.T, settingsJSON string) *dryRig {
@@ -330,7 +332,7 @@ func newDryRig(t *testing.T, settingsJSON string) *dryRig {
 		{ID: 1, Slug: "supporter", Name: "Supporter", MonthlyPriceID: "price_sup_m", AnnualPriceID: "price_sup_y"},
 		{ID: 2, Slug: "press", Name: "Press"},
 	}
-	return &dryRig{h: h, m: m, st: st, clock: clock}
+	return &dryRig{h: h, m: m, st: st, clock: clock, byEmail: map[string]string{}}
 }
 
 const stripeOn = `{"stripe_secret_key":"` + testStripeKey + `"}`
@@ -342,18 +344,31 @@ func (r *dryRig) stripeAccount(known ...string) {
 	for _, id := range known {
 		have[id] = true
 	}
+	owner := func(id string) string { // the address of the first staged row that names the customer
+		for _, row := range r.m.sync() {
+			if row.StripeCustomer == id {
+				return row.Email
+			}
+		}
+		return ""
+	}
 	r.st.answer = func(c fetched) ([2]string, bool) {
 		u, _ := url.Parse(c.url)
 		switch {
 		case strings.HasPrefix(u.Path, "/v1/customers/") && u.Path != "/v1/customers/search":
 			id := strings.TrimPrefix(u.Path, "/v1/customers/")
 			if have[id] {
-				return [2]string{"200", `{"id":"` + id + `"}`}, true
+				return [2]string{"200", `{"id":"` + id + `","email":"` + owner(id) + `"}`}, true
 			}
 		case u.Path == "/v1/subscriptions":
 			id := u.Query().Get("customer")
 			return [2]string{"200", `{"data":[` + sub("sub_"+id, "active", "price_sup_m", "month", 1) + `]}`}, true
 		case u.Path == "/v1/customers/search" || u.Path == "/v1/customers":
+			for email, id := range r.byEmail {
+				if strings.Contains(u.Query().Get("query")+u.Query().Get("email"), email) {
+					return [2]string{"200", `{"data":[{"id":"` + id + `"}]}`}, true
+				}
+			}
 			return [2]string{"200", `{"data":[]}`}, true
 		}
 		return [2]string{"404", `{}`}, true
@@ -580,6 +595,7 @@ func TestDryRunSuppressed(t *testing.T) {
 func TestDryRunLinked(t *testing.T) {
 	r := newDryRig(t, stripeOn)
 	r.stripeAccount("cus_Same1", "cus_Held1", "cus_Solo1")
+	r.byEmail["two@example.com"] = "cus_Same1" // found by address: the same customer as one@
 	r.m.members["held@example.com"] = [2]string{"cus_Held1", "sub_cus_Held1"}
 	rows := [][]string{
 		{"one@example.com", "cus_Same1"}, {"two@example.com", "cus_Same1"}, {"three@example.com", "cus_Held1"}, {"four@example.com", "cus_Solo1"},
@@ -717,7 +733,7 @@ func TestDryRunDefaultTierMustExist(t *testing.T) {
 				if u.Path == "/v1/subscriptions" {
 					return [2]string{"200", `{"data":[` + sub("sub_old", "active", "price_old", "month", 1) + `]}`}, true
 				}
-				return [2]string{"200", `{"id":"cus_Old1"}`}, true
+				return [2]string{"200", `{"id":"cus_Old1","email":"one@example.com"}`}, true
 			}
 			body := chunkBody{Run: testRun, Chunk: 0, Chunks: 1, File: "l.csv", Preset: presetGeneric, Mapping: mapping{"email": "e", "stripe_customer_id": "c"},
 				Header: []string{"e", "c"}, Rows: [][]string{{"one@example.com", "cus_Old1"}}, FirstLine: 2}

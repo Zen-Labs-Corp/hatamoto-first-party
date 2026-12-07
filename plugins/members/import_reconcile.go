@@ -66,6 +66,7 @@ type stripeResult struct {
 
 type customerAnswer struct {
 	ID      string `json:"id"`
+	Email   string `json:"email"`
 	Deleted bool   `json:"deleted"`
 }
 
@@ -98,7 +99,9 @@ func reconcileRow(s settings, rec stagedRow, prices []priceTier, defTier string,
 		if err != nil {
 			return stripeResult{}, err
 		}
-		if st == http.StatusOK && !c.Deleted && c.ID == rec.StripeCustomer {
+		// An id from the file is only trusted for the address it belongs to: a shifted column or an
+		// id from another account must not hand its subscription to this row.
+		if mail, ok := normEmail(c.Email); st == http.StatusOK && !c.Deleted && c.ID == rec.StripeCustomer && ok && mail == rec.Email {
 			customers = append(customers, c.ID)
 		}
 	}
