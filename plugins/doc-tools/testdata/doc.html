@@ -1,0 +1,30 @@
+<h2>Before you start</h2>
+<p>Stop the site first. See the <a href="/docs/install">install guide</a> or run <code>hatamoto stop</code>. <strong>Important:</strong> keep a <em>copy</em> of the data.</p>
+<div class="hm-callout hm-callout--note"><p class="hm-callout__title">Note</p><p>Backups include uploads.</p></div>
+<div class="hm-callout hm-callout--tip"><p class="hm-callout__title">Tip</p><p>Run it from cron.</p></div>
+<div class="hm-callout hm-callout--warning"><p class="hm-callout__title">Warning</p><p>Stop the site before restoring.</p></div>
+<div class="hm-callout hm-callout--danger"><p class="hm-callout__title">Danger</p><p>Restoring replaces all data.</p><p>There is no undo.</p></div>
+<aside class="hm-callout hm-callout--note"><p class="hm-callout__title">Heads up</p><p>An aside works too.</p></aside>
+<h3>Steps</h3>
+<ol>
+<li>Create the archive.
+<ul>
+<li>Pick a folder</li>
+<li>Check the free space</li>
+</ul>
+</li>
+<li>Copy it away.</li>
+</ol>
+<figure class="hm-code"><figcaption class="hm-code__title">backup.sh</figcaption><pre><code class="language-bash"><span class="hm-tok hm-tok--k">set</span> -e
+<span class="hm-tok hm-tok--f">tar</span> czf out.tgz data/ <span class="hm-tok hm-tok--s">"x"</span> <span class="hm-tok hm-tok--n">42</span> <span class="hm-tok hm-tok--c"># done</span>
+</code></pre></figure>
+<pre><code class="language-sh">hatamoto restore &lt;file&gt;
+</code></pre>
+<table>
+<thead><tr><th>Flag</th><th>Meaning</th></tr></thead>
+<tbody><tr><td><code>--dry</code></td><td>Show only</td></tr><tr><td>--out</td><td>Target a|b</td></tr></tbody>
+</table>
+<blockquote><p>Quoted advice.</p></blockquote>
+<p>- not a list</p>
+<script>alert(1)</script>
+<p>Last paragraph.</p>
