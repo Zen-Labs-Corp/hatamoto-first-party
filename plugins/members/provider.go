@@ -72,6 +72,8 @@ func (b *budget) ok() bool { return b.left() >= minCall }
 // pickProvider returns the adapter the settings choose.
 func pickProvider(s nlSettings) (provider, error) {
 	switch s.provider() {
+	case "postmark":
+		return postmark{s}, nil
 	}
 	return nil, fmt.Errorf("unknown provider")
 }
