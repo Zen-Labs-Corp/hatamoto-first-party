@@ -11,7 +11,7 @@ func init() { guest.OnCron("prune", onPrune) }
 
 const (
 	pruneBatch = 1000
-	// pruneStepBudget stops one step that still finds full batches; four steps
+	// pruneStepBudget stops one step that still finds full batches; five steps
 	// stay well under the 10 s cron limit.
 	pruneStepBudget = 1500 * time.Millisecond
 	// pendingTTL is how long a member who never confirmed is kept.
@@ -43,6 +43,7 @@ func onPrune(sdk.CronEvent) error {
 	}
 	pruneStep("tokens", sqlPruneTokens, t.Add(-tokenTTL))
 	pruneStep("sessions", sqlPruneSessions, t)
+	pruneStep("counters", sqlPruneCounters, windowStart())
 	return nil
 }
 

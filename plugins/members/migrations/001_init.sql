@@ -54,3 +54,8 @@ CREATE TABLE events (
   ref text NOT NULL DEFAULT '' CHECK (length(ref) <= 512),
   created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX events_member_idx ON events (member_id, created_at);
+CREATE TABLE rate_counters (
+  key text NOT NULL CHECK (length(key) <= 64),
+  window_start timestamptz NOT NULL,
+  n int NOT NULL, PRIMARY KEY (key, window_start));
+CREATE INDEX rate_counters_window_idx ON rate_counters (window_start);

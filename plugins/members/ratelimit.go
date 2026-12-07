@@ -1,35 +1,58 @@
 package main
 
 import (
-	"hatamoto.dev/sdk"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"time"
 )
 
 // signInsPerHour is how many sign-in or signup mails one address may ask for
 // in one UTC hour.
 const signInsPerHour = 5
 
+// Both counters live in the rate_counters table, one row per key and UTC hour.
+// One upsert adds one and returns the new count, so concurrent requests never
+// lose an increment and an attacker cannot fill the store: the table holds at
+// most one row per address asked for in the hour, and prune drops past hours.
+// A failed upsert refuses the request; the visible answer never changes.
+const sqlCounterBump = `WITH c AS (INSERT INTO rate_counters AS r (key, window_start, n) VALUES ($1, $2::timestamptz, 1) ` +
+	`ON CONFLICT (key, window_start) DO UPDATE SET n = r.n + 1 RETURNING r.n) SELECT to_jsonb(n) FROM c`
+
+// sqlPruneCounters deletes the counters of past hours.
+const sqlPruneCounters = `DELETE FROM rate_counters WHERE (key, window_start) IN ` +
+	`(SELECT key, window_start FROM rate_counters WHERE window_start < $1::timestamptz LIMIT $2::int)`
+
+// windowStart is the start of the current UTC hour.
+func windowStart() time.Time { return now().UTC().Truncate(time.Hour) }
+
+// counterBump adds one to the counter of key in the current hour and returns
+// the new count.
+func counterBump(key string) (int, error) {
+	var n int
+	err := dbJSON(sqlCounterBump, &n, key, timeArg(windowStart()))
+	return n, err
+}
+
+// addressKey is a keyed hash of the address for one hour: the table never
+// holds the address, and the same address has an unrelated key in the next
+// hour.
+func addressKey(email string, window time.Time) string {
+	mac := hmac.New(sha256.New, []byte("members rate "+timeArg(window)))
+	mac.Write([]byte(email))
+	return "a:" + hex.EncodeToString(mac.Sum(nil))[:32]
+}
+
 // rateAllow counts one request for an address in the current UTC hour and
-// reports whether it is within the limit. The counter lives in kv under a hash
-// of the address. A kv error allows the request: the host's own route limits
-// still apply, and the visible answer never changes either way.
+// reports whether it is within the limit. It fails closed: when the counter
+// does not answer, nothing is sent.
 func rateAllow(email string) bool {
-	key := "rl:" + hashToken(email)[:32] + ":" + now().UTC().Format("2006010215")
-	var res struct {
-		Found bool `json:"found"`
-		Value int  `json:"value"`
-	}
-	if err := callHost(sdk.FnKVGet, map[string]string{"key": key}, &res); err != nil {
-		return true
-	}
-	if res.Found && res.Value >= signInsPerHour {
+	n, err := counterBump(addressKey(email, windowStart()))
+	if err != nil {
+		logWarn("signin: counter " + hostCode(err))
 		return false
 	}
-	n := res.Value + 1
-	if !res.Found {
-		n = 1
-	}
-	_ = callHost(sdk.FnKVSet, map[string]any{"key": key, "value": n, "ttl_seconds": 3600}, nil)
-	return true
+	return n <= signInsPerHour
 }
 
 // newMailsPerHour is the site-wide budget of mails per UTC hour to addresses
@@ -40,27 +63,15 @@ const newMailsPerHour = 120
 
 // newMailAllow counts one mail to a not-yet-active address in the current UTC
 // hour and reports whether the site-wide budget still has room. It fails
-// closed: when kv does not answer, nothing is sent to a stranger.
+// closed: when the counter does not answer, nothing is sent to a stranger.
 func newMailAllow() bool {
-	key := "rl:new:" + now().UTC().Format("2006010215")
-	var res struct {
-		Found bool `json:"found"`
-		Value int  `json:"value"`
-	}
-	if err := callHost(sdk.FnKVGet, map[string]string{"key": key}, &res); err != nil {
+	n, err := counterBump("new")
+	if err != nil {
 		logWarn("signup: budget " + hostCode(err))
 		return false
 	}
-	if res.Found && res.Value >= newMailsPerHour {
+	if n > newMailsPerHour {
 		logWarn("signup: new-address mail budget spent")
-		return false
-	}
-	n := 1
-	if res.Found {
-		n = res.Value + 1
-	}
-	if err := callHost(sdk.FnKVSet, map[string]any{"key": key, "value": n, "ttl_seconds": 3600}, nil); err != nil {
-		logWarn("signup: budget " + hostCode(err))
 		return false
 	}
 	return true

@@ -33,8 +33,6 @@ type fakeHost struct {
 	calls    []call // every host call
 	db       map[string]dbHandler
 	settings string
-	kv       map[string]any
-	kvTTL    map[string]int
 	mails    []map[string]any
 	logs     []string
 	entities []map[string]any
@@ -44,7 +42,7 @@ type fakeHost struct {
 func newFakeHost(t *testing.T) *fakeHost {
 	h := &fakeHost{
 		t: t, settings: "{}", db: map[string]dbHandler{},
-		kv: map[string]any{}, kvTTL: map[string]int{}, hostErr: map[string]error{},
+		hostErr: map[string]error{},
 	}
 	orig := callHost
 	t.Cleanup(func() { callHost = orig })
@@ -71,19 +69,6 @@ func (h *fakeHost) handle(fn string, args, out any) error {
 		return nil
 	case sdk.FnMailSend:
 		h.mails = append(h.mails, a)
-		return nil
-	case sdk.FnKVGet:
-		v, ok := h.kv[a["key"].(string)]
-		vb, _ := json.Marshal(v)
-		return jsonInto(fmt.Sprintf(`{"found":%v,"value":%s}`, ok, vb), out)
-	case sdk.FnKVSet:
-		key := a["key"].(string)
-		h.kv[key] = a["value"]
-		ttl, _ := a["ttl_seconds"].(float64)
-		h.kvTTL[key] = int(ttl)
-		return nil
-	case sdk.FnKVDelete:
-		delete(h.kv, a["key"].(string))
 		return nil
 	case sdk.FnEntitiesGet:
 		for _, e := range h.entities {
@@ -245,6 +230,7 @@ type model struct {
 	tokens     []*tokenRecord
 	sessions   []*sessionRecord
 	events     []*eventRow
+	counters   map[[2]string]int // (key, window start)
 	nextID     int64
 }
 
@@ -288,10 +274,15 @@ func memberCell(rows ...*memberRow) string {
 
 // useModel installs handlers for the store statements and returns the model.
 func (h *fakeHost) useModel() *model {
-	m := &model{memberSegs: map[[2]int64]bool{}}
+	m := &model{memberSegs: map[[2]int64]bool{}, counters: map[[2]string]int{}}
 	h.useSavedModel(m)
 	h.useAdminModel(m)
 	h.usePruneModel(m)
+	h.db[sqlCounterBump] = func(a []any) (string, int64, error) {
+		k := [2]string{argStr(a, 0), argStr(a, 1)}
+		m.counters[k]++
+		return fmt.Sprint(m.counters[k]), 0, nil
+	}
 	h.db[sqlMemberByEmail] = func(a []any) (string, int64, error) {
 		if r := m.byEmail(argStr(a, 0)); r != nil {
 			return memberCell(r), 0, nil
@@ -691,6 +682,17 @@ func (h *fakeHost) usePruneModel(m *model) {
 		cutoff := argTime(a, 0)
 		m.tokens = slices.DeleteFunc(m.tokens, func(r *tokenRecord) bool { return r.Created.Before(cutoff) })
 		return "null", int64(before - len(m.tokens)), nil
+	}
+	h.db[sqlPruneCounters] = func(a []any) (string, int64, error) {
+		cutoff, limit := argTime(a, 0), int(argInt(a, 1))
+		var n int64
+		for k := range m.counters {
+			if int(n) < limit && argTime([]any{k[1]}, 0).Before(cutoff) {
+				delete(m.counters, k)
+				n++
+			}
+		}
+		return "null", n, nil
 	}
 	h.db[sqlPruneSessions] = func(a []any) (string, int64, error) {
 		before := len(m.sessions)

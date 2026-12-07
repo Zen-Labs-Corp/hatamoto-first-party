@@ -70,6 +70,7 @@ func TestSendLinkFailures(t *testing.T) {
 
 func TestRateLimit(t *testing.T) {
 	h := newFakeHost(t)
+	m := h.useModel()
 	useClock(t, t0)
 	for i := 1; i <= 5; i++ {
 		if !rateAllow("ada@example.com") {
@@ -82,21 +83,60 @@ func TestRateLimit(t *testing.T) {
 	if !rateAllow("bob@example.com") {
 		t.Fatal("another address shares the counter")
 	}
-	for k, ttl := range h.kvTTL {
-		if ttl != 3600 || strings.Contains(k, "ada") || strings.Contains(k, "@") {
-			t.Errorf("key %q ttl %d", k, ttl)
+	// The table holds a keyed hash, never the address.
+	for k := range m.counters {
+		if strings.Contains(k[0], "ada") || strings.Contains(k[0], "bob") || strings.Contains(k[0], "@") || len(k[0]) > 64 {
+			t.Errorf("key %q", k[0])
 		}
 	}
-	// A new hour starts a new counter.
+	// A new hour starts a new counter, under a different key.
 	useClock(t, t0.Add(time.Hour))
 	if !rateAllow("ada@example.com") {
 		t.Fatal("next hour refused")
 	}
-	// kv down: fail open.
-	h.hostErr[sdk.FnKVGet] = &sdk.HostError{Code: sdk.ErrUnavailable}
-	for i := 0; i < 10; i++ {
-		if !rateAllow("ada@example.com") {
-			t.Fatal("kv error refused")
+	if len(m.counters) != 3 {
+		t.Fatalf("counters %v", m.counters)
+	}
+}
+
+// Increments are atomic in the table, so a run of calls (the 4 instances of the
+// plugin interleave like this) never counts fewer than were made.
+func TestRateLimitCountsEveryCall(t *testing.T) {
+	h := newFakeHost(t)
+	m := h.useModel()
+	useClock(t, t0)
+	allowed := 0
+	for i := 0; i < 20; i++ {
+		if rateAllow("ada@example.com") {
+			allowed++
 		}
+	}
+	if allowed != signInsPerHour {
+		t.Fatalf("%d allowed, want %d", allowed, signInsPerHour)
+	}
+	for _, n := range m.counters {
+		if n != 20 {
+			t.Fatalf("counter %d, want 20", n)
+		}
+	}
+}
+
+// A failing counter refuses (no fail open) and never calls kv.
+func TestRateLimitFailsClosed(t *testing.T) {
+	h := newFakeHost(t)
+	h.useModel()
+	useClock(t, t0)
+	h.hostErr[sdk.FnDBQuery] = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "ada@example.com"}
+	for i := 0; i < 10; i++ {
+		if rateAllow("ada@example.com") {
+			t.Fatal("counter error allowed")
+		}
+	}
+	if newMailAllow() {
+		t.Fatal("counter error allowed a stranger")
+	}
+	assertNoSecrets(t, h.logs)
+	if len(h.callsOf("kv.get"))+len(h.callsOf("kv.set")) != 0 {
+		t.Fatal("kv used")
 	}
 }

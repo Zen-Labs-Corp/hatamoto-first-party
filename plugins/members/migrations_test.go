@@ -25,13 +25,13 @@ func TestMigrationShape(t *testing.T) {
 		t.Fatalf("migration contains %q", bad)
 	}
 	flat := regexp.MustCompile(`\s+`).ReplaceAllString(sql, " ")
-	for _, table := range []string{"members", "consents", "sign_in_tokens", "sessions", "segments", "member_segments", "saved", "events"} {
+	for _, table := range []string{"members", "consents", "sign_in_tokens", "sessions", "segments", "member_segments", "saved", "events", "rate_counters"} {
 		if !strings.Contains(flat, "CREATE TABLE "+table+" (") {
 			t.Errorf("migration lacks table %s", table)
 		}
 	}
-	if n := strings.Count(sql, "CREATE TABLE"); n != 8 {
-		t.Errorf("%d tables, want 8", n)
+	if n := strings.Count(sql, "CREATE TABLE"); n != 9 {
+		t.Errorf("%d tables, want 9", n)
 	}
 	for _, want := range []string{"token_hash text PRIMARY KEY CHECK (length(token_hash) = 64)", "id_hash text PRIMARY KEY CHECK (length(id_hash) = 64)"} {
 		if !strings.Contains(flat, want) {

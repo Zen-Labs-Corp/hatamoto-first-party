@@ -137,10 +137,10 @@ func TestPruneDatabaseError(t *testing.T) {
 	if err := onPrune(sdk.CronEvent{}); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(h.callsOf(sdk.FnDBExec)); n != 4 {
+	if n := len(h.callsOf(sdk.FnDBExec)); n != 5 {
 		t.Fatalf("%d statements", n)
 	}
-	if len(h.logs) != 4 {
+	if len(h.logs) != 5 {
 		t.Fatalf("logs %v", h.logs)
 	}
 	assertNoSecrets(t, h.logs)
@@ -149,7 +149,7 @@ func TestPruneDatabaseError(t *testing.T) {
 func TestPruneBatchesAreBounded(t *testing.T) {
 	h, _ := site(t)
 	clock := useClock(t, t0)
-	for _, q := range []string{sqlPruneMembers, sqlPrunePending, sqlPruneTokens, sqlPruneSessions} {
+	for _, q := range []string{sqlPruneMembers, sqlPrunePending, sqlPruneTokens, sqlPruneSessions, sqlPruneCounters} {
 		h.db[q] = func(a []any) (string, int64, error) {
 			*clock = clock.Add(500 * time.Millisecond)
 			return "null", pruneBatch, nil
@@ -159,8 +159,8 @@ func TestPruneBatchesAreBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 	perStep := int(pruneStepBudget / (500 * time.Millisecond))
-	if n := len(h.callsOf(sdk.FnDBExec)); n != 4*perStep {
-		t.Fatalf("%d statements, want %d", n, 4*perStep)
+	if n := len(h.callsOf(sdk.FnDBExec)); n != 5*perStep {
+		t.Fatalf("%d statements, want %d", n, 5*perStep)
 	}
 	for _, c := range h.callsOf(sdk.FnDBExec) {
 		if c.args[1] != float64(pruneBatch) {
@@ -181,5 +181,21 @@ func TestPruneDrainsManyBatches(t *testing.T) {
 	}
 	if len(m.tokens) != 0 {
 		t.Fatalf("%d expired tokens left after one run", len(m.tokens))
+	}
+}
+
+func TestPruneDropsPastCounters(t *testing.T) {
+	h, m := site(t)
+	h.usePruneModel(m)
+	hour := t0.Truncate(time.Hour)
+	past, cur := timeArg(hour.Add(-time.Hour)), timeArg(hour)
+	m.counters[[2]string{"new", past}] = 7
+	m.counters[[2]string{"a:x", past}] = 2
+	m.counters[[2]string{"new", cur}] = 3
+	if err := onPrune(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.counters) != 1 || m.counters[[2]string{"new", cur}] != 3 {
+		t.Fatalf("counters left %v", m.counters)
 	}
 }

@@ -378,7 +378,7 @@ func TestSignupBudgetSpent(t *testing.T) {
 		&memberRow{ID: 1, Email: "known@example.com", Status: "active"},
 		&memberRow{ID: 2, Email: "waiting@example.com", Status: "pending"})
 	m.nextID = 2
-	h.kv["rl:new:"+t0.UTC().Format("2006010215")] = float64(newMailsPerHour)
+	m.counters[[2]string{"new", timeArg(t0.Truncate(time.Hour))}] = newMailsPerHour
 	want := post("/signup", url.Values{"email": {"known@example.com"}}, nil)
 	h.mails, h.logs = nil, nil
 	m.tokens = nil
@@ -415,5 +415,42 @@ func TestSignupBudgetCountsStrangers(t *testing.T) {
 	}
 	if len(m.members) != newMailsPerHour || len(h.mails) != newMailsPerHour {
 		t.Fatalf("members %d mails %d, want %d", len(m.members), len(h.mails), newMailsPerHour)
+	}
+}
+
+// A counter that fails must not let a flood through: same answer, no token,
+// no mail, no other row.
+func TestSigninCounterFailureWritesNothing(t *testing.T) {
+	h, m := site(t)
+	m.members = append(m.members, &memberRow{ID: 1, Email: "known@example.com", Status: "active"})
+	m.nextID = 1
+	h.hostErr[sdk.FnDBQuery] = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "known@example.com"}
+	for _, p := range []string{"/signin", "/signup"} {
+		for _, e := range []string{"known@example.com", "new@example.com"} {
+			if r := post(p, url.Values{"email": {e}}, nil); r.Status != 303 || loc(r) != "/signin?sent=1" {
+				t.Fatalf("%s answered %d %q", p, r.Status, loc(r))
+			}
+		}
+	}
+	if len(m.members) != 1 || len(m.tokens) != 0 || len(m.consents) != 0 || len(m.events) != 0 || len(h.mails) != 0 {
+		t.Fatalf("written: members %d tokens %d mails %d", len(m.members), len(m.tokens), len(h.mails))
+	}
+	assertNoSecrets(t, h.logs)
+}
+
+// Active-member sign-ins stop at the per-address limit, however many other
+// addresses were asked for first.
+func TestSigninLimitHoldsAfterManyAddresses(t *testing.T) {
+	h, m := site(t)
+	m.members = append(m.members, &memberRow{ID: 1, Email: "known@example.com", Status: "active"})
+	m.nextID = 1
+	for i := 0; i < 12000; i++ {
+		post("/signin", url.Values{"email": {fmt.Sprintf("r%d@example.com", i)}}, nil)
+	}
+	for i := 0; i < 50; i++ {
+		post("/signin", url.Values{"email": {"known@example.com"}}, nil)
+	}
+	if len(h.mails) != signInsPerHour || len(m.tokens) != signInsPerHour {
+		t.Fatalf("mails %d tokens %d, want %d", len(h.mails), len(m.tokens), signInsPerHour)
 	}
 }
