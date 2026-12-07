@@ -59,7 +59,7 @@ Every row belongs to one member and is deleted with the member.
 - **Events**: sign-up, confirmation, sign-in, preference and export events with a short reference, for the member's own export.
 - **Cookies**: `s` is the session. `ref` (30 days) holds one coarse arrival label such as search or social, never a URL; it is read at signup and kept on the signup event.
 
-A member can download everything above from `/account`, and erasure deletes the member and all their rows. Data is never sold. Nothing leaves the site except to the payment and email providers in later versions.
+A member can download everything above from `/account`. This version has no route that deletes a member: only the retention rules above remove members, and an active member is kept until a later version adds deletion. Data is never sold. Nothing leaves the site except to the payment and email providers in later versions.
 
 ## Members CSV
 

@@ -82,3 +82,14 @@ func TestReadmeDataKept(t *testing.T) {
 		}
 	}
 }
+
+// No route deletes a member in this version, so the README must not promise it.
+func TestReadmeDoesNotPromiseErasure(t *testing.T) {
+	text := strings.ToLower(readme(t))
+	if strings.Contains(text, "erasure deletes") {
+		t.Error("README promises erasure")
+	}
+	if !strings.Contains(readmeSection(t, "Data kept"), "no route that deletes a member") {
+		t.Error("README Data kept does not say members cannot be deleted yet")
+	}
+}
