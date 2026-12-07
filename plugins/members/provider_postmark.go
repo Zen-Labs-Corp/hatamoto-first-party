@@ -33,7 +33,7 @@ type pmMsg struct {
 type postmark struct{ s nlSettings }
 
 func (p postmark) name() string  { return "postmark" }
-func (p postmark) maxClaim() int { return 2000 }
+func (p postmark) maxClaim() int { return pmMaxMsgs }
 
 func (p postmark) wire(m outMsg) pmMsg {
 	stream := p.s.PostmarkStream

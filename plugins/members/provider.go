@@ -64,8 +64,7 @@ type provider interface {
 // takes one recipient per call (SES, Mailgun): the budget that is left for
 // starting calls, at about 250 ms a call, is (8 s - 1.5 s) / 250 ms = 26.
 // Rows claimed and not sent are released, so a larger claim buys nothing.
-// Postmark batches 500, so its claim of four batches (2000) fits the same
-// budget at about 1.5 s a call.
+// Postmark claims 500 rows; they are rendered and sent a window at a time.
 const perRecipientClaim = int((cronBudget - minCall) / (250 * time.Millisecond))
 
 // budget is the time left for one tick.

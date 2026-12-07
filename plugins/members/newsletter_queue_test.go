@@ -19,12 +19,19 @@ type qprov struct {
 	reason       string
 	sent         []string // codes handed to the provider, in order
 	calls        int
+	windows      []int // rendered bytes handed to chunk, per window
+	callsAt      []int // calls made when each window arrived
 }
 
 func (p *qprov) name() string  { return "fake" }
 func (p *qprov) maxClaim() int { return p.claim }
 
 func (p *qprov) chunk(msgs []outMsg) [][]outMsg {
+	bytes := 0
+	for _, m := range msgs {
+		bytes += len(m.HTML) + len(m.Text)
+	}
+	p.windows, p.callsAt = append(p.windows, bytes), append(p.callsAt, p.calls)
 	var out [][]outMsg
 	for len(msgs) > 0 {
 		n := min(p.batch, len(msgs))
@@ -338,5 +345,31 @@ func TestQueueDrains20k(t *testing.T) {
 	}
 	if m.count("sent") != n || len(uniq(p.sent)) != n || m.issueState != "done" {
 		t.Errorf("%d sent, %d distinct, issue %s", m.count("sent"), len(uniq(p.sent)), m.issueState)
+	}
+}
+
+// TestQueueRendersOneWindowAtATime: a large post is rendered, sent and dropped
+// a window at a time, never for the whole claim before the first send (the
+// plugin runs in 16 MiB).
+func TestQueueRendersOneWindowAtATime(t *testing.T) {
+	p := &qprov{claim: 100, batch: 1}
+	h, m := queueFixture(t, 100, p)
+	h.entities = []map[string]any{composeEntity("published", map[string]any{
+		attrBody: "<p>" + strings.Repeat("word ", 8000) + "</p>",
+	})}
+	sendTick(newBudget())
+	if m.count("sent") != 100 {
+		t.Fatalf("%s", m.states())
+	}
+	if len(p.windows) < 10 {
+		t.Fatalf("%d windows for 100 large messages", len(p.windows))
+	}
+	for i, w := range p.windows {
+		if w > renderWindow+200<<10 {
+			t.Errorf("window %d holds %d bytes", i, w)
+		}
+		if i > 0 && p.callsAt[i] == p.callsAt[i-1] {
+			t.Errorf("window %d rendered before window %d was sent", i, i-1)
+		}
 	}
 }

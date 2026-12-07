@@ -18,6 +18,10 @@ const (
 	maxFanoutPages = 3
 	// maxAttempts is the calls a message gets before it is given up.
 	maxAttempts = 5
+	// renderWindow is the rendered bytes (html and text) held at once: a batch
+	// is built, sent and dropped before the next is rendered. The plugin's
+	// memory is 16 MiB, of which about 5 MiB is a safe live set.
+	renderWindow = 512 << 10
 )
 
 // retryDelays are the waits before attempt 2, 3, 4 and 5.
@@ -280,7 +284,7 @@ func processClaim(p provider, s nlSettings, key []byte, rows []queueRow, bodies 
 	}
 
 	var skip []update
-	var msgs []outMsg
+	var cands []queueRow
 	byID := map[int64]queueRow{}
 	for i, r := range rows {
 		byID[r.ID] = r
@@ -292,61 +296,77 @@ func processClaim(p provider, s nlSettings, key []byte, rows []queueRow, bodies 
 			skip = append(skip, update{ID: r.ID, State: "cancelled", Why: "member_" + r.Status})
 			continue
 		}
-		body := bodies[r.IssueID]
-		pers := newPersonal(key, body.Origin, r.Code, s.trackOpens())
-		h, t := body.render(r.Variant, pers, s)
-		msgs = append(msgs, outMsg{
-			SendID: r.ID, Code: r.Code, To: r.Email, Variant: r.Variant, Subject: subjects[r.IssueID],
-			HTML: h, Text: t, Headers: listUnsubHeaders(pers.UnsubURL),
-		})
+		cands = append(cands, r)
 	}
 	progress := settle("queued", skip)
 
-	sentIDs := map[int64]bool{}
-	for _, batch := range p.chunk(msgs) {
-		if !b.ok() {
-			break
+	// Rows are rendered a window at a time and the window is sent and settled
+	// before the next one is rendered, so the live set stays within the
+	// guest's memory however large the post or the claim is.
+	handled := map[int64]bool{}
+	for next := 0; next < len(cands) && b.ok(); {
+		var msgs []outMsg
+		for size := 0; next < len(cands) && (len(msgs) == 0 || size < renderWindow); next++ {
+			r := cands[next]
+			pers := newPersonal(key, bodies[r.IssueID].Origin, r.Code, s.trackOpens())
+			h, t := bodies[r.IssueID].render(r.Variant, pers, s)
+			size += len(h) + len(t)
+			msgs = append(msgs, outMsg{
+				SendID: r.ID, Code: r.Code, To: r.Email, Variant: r.Variant, Subject: subjects[r.IssueID],
+				HTML: h, Text: t, Headers: listUnsubHeaders(pers.UnsubURL),
+			})
 		}
-		marked, err := markSending(batch)
-		if err != nil {
-			logWarn("send: mark " + hostCode(err))
-			break
-		}
-		if len(marked) == 0 {
-			continue
-		}
-		results := p.send(marked, b)
-		var ups []update
-		for _, res := range results {
-			r, ok := byID[res.SendID]
-			if !ok {
+		stop := false
+		for _, batch := range p.chunk(msgs) {
+			if !b.ok() {
+				stop = true
+				break
+			}
+			marked, err := markSending(batch)
+			if err != nil {
+				logWarn("send: mark " + hostCode(err))
+				stop = true
+				break
+			}
+			if len(marked) == 0 {
 				continue
 			}
-			sentIDs[res.SendID] = true
-			ups = append(ups, resultUpdate(res, r))
-			if res.Suppress != "" {
-				if err := dbExec(sqlBounceSuppress, suppressHash(key, r.Email), res.Suppress); err != nil {
-					logWarn("send: suppress " + hostCode(err))
+			results := p.send(marked, b)
+			var ups []update
+			for _, res := range results {
+				r, ok := byID[res.SendID]
+				if !ok {
+					continue
+				}
+				handled[res.SendID] = true
+				ups = append(ups, resultUpdate(res, r))
+				if res.Suppress != "" {
+					if err := dbExec(sqlBounceSuppress, suppressHash(key, r.Email), res.Suppress); err != nil {
+						logWarn("send: suppress " + hostCode(err))
+					}
 				}
 			}
-		}
-		progress += settle("sending", ups)
-		// Marked but not attempted: the call never started, so the row goes
-		// back to the queue.
-		var back []update
-		for _, m := range marked {
-			if !sentIDs[m.SendID] {
-				back = append(back, update{ID: m.SendID, State: "queued", Why: "not_attempted"})
-				sentIDs[m.SendID] = true
+			progress += settle("sending", ups)
+			// Marked but not attempted: the call never started, so the row goes
+			// back to the queue.
+			var back []update
+			for _, m := range marked {
+				if !handled[m.SendID] {
+					back = append(back, update{ID: m.SendID, State: "queued", Why: "not_attempted"})
+					handled[m.SendID] = true
+				}
 			}
+			settle("sending", back)
 		}
-		settle("sending", back)
+		if stop {
+			break
+		}
 	}
 	// Claimed, not marked: release the lease.
 	var rest []queueRow
-	for _, m := range msgs {
-		if !sentIDs[m.SendID] {
-			rest = append(rest, byID[m.SendID])
+	for _, r := range cands {
+		if !handled[r.ID] {
+			rest = append(rest, r)
 		}
 	}
 	release(rest)
