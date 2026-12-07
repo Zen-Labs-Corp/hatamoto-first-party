@@ -291,6 +291,7 @@ func (h *fakeHost) useModel() *model {
 	m := &model{memberSegs: map[[2]int64]bool{}}
 	h.useSavedModel(m)
 	h.useAdminModel(m)
+	h.usePruneModel(m)
 	h.db[sqlMemberByEmail] = func(a []any) (string, int64, error) {
 		if r := m.byEmail(argStr(a, 0)); r != nil {
 			return memberCell(r), 0, nil
@@ -644,5 +645,57 @@ func (h *fakeHost) useAdminModel(m *model) {
 			r.CompUntil = &t
 		}
 		return "null", 1, nil
+	}
+}
+
+// deleteMember removes a member and, as ON DELETE CASCADE does, every row
+// that points at it.
+func (m *model) deleteMember(id int64) {
+	m.members = slices.DeleteFunc(m.members, func(r *memberRow) bool { return r.ID == id })
+	m.consents = slices.DeleteFunc(m.consents, func(r *consentRow) bool { return r.MemberID == id })
+	m.tokens = slices.DeleteFunc(m.tokens, func(r *tokenRecord) bool { return r.MemberID == id })
+	m.sessions = slices.DeleteFunc(m.sessions, func(r *sessionRecord) bool { return r.MemberID == id })
+	m.saved = slices.DeleteFunc(m.saved, func(r *savedRow) bool { return r.MemberID == id })
+	m.events = slices.DeleteFunc(m.events, func(r *eventRow) bool { return r.MemberID == id })
+	for k := range m.memberSegs {
+		if k[0] == id {
+			delete(m.memberSegs, k)
+		}
+	}
+}
+
+// usePruneModel installs the retention deletes. The handlers apply the cutoff
+// and the batch size they are given, as the statements do.
+func (h *fakeHost) usePruneModel(m *model) {
+	members := func(match func(*memberRow, time.Time) bool) dbHandler {
+		return func(a []any) (string, int64, error) {
+			cutoff, limit := argTime(a, 0), int(argInt(a, 1))
+			var ids []int64
+			for _, r := range m.members {
+				if len(ids) < limit && match(r, cutoff) {
+					ids = append(ids, r.ID)
+				}
+			}
+			for _, id := range ids {
+				m.deleteMember(id)
+			}
+			return "null", int64(len(ids)), nil
+		}
+	}
+	h.db[sqlPruneMembers] = members(func(r *memberRow, c time.Time) bool {
+		return (r.Status == "unsubscribed" || r.Status == "lapsed") && r.LastActive.Before(c)
+	})
+	h.db[sqlPrunePending] = members(func(r *memberRow, c time.Time) bool { return r.Status == "pending" && r.Created.Before(c) })
+	h.db[sqlPruneTokens] = func(a []any) (string, int64, error) {
+		before := len(m.tokens)
+		cutoff := argTime(a, 0)
+		m.tokens = slices.DeleteFunc(m.tokens, func(r *tokenRecord) bool { return r.Created.Before(cutoff) })
+		return "null", int64(before - len(m.tokens)), nil
+	}
+	h.db[sqlPruneSessions] = func(a []any) (string, int64, error) {
+		before := len(m.sessions)
+		cutoff := argTime(a, 0)
+		m.sessions = slices.DeleteFunc(m.sessions, func(r *sessionRecord) bool { return r.Expires.Before(cutoff) })
+		return "null", int64(before - len(m.sessions)), nil
 	}
 }
