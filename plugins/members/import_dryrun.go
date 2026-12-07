@@ -19,8 +19,9 @@ const dryRunBudget = 8 * time.Second
 // cut short before the state moves on runs them again with the same result.
 // None writes a member, consent, suppression, label or welcome row.
 const (
-	// The first row of an address wins; later rows of the same hash are duplicates.
-	sqlMarkDuplicates = `UPDATE import_rows r SET outcome = 'duplicate' FROM (SELECT chunk, line, row_number() OVER (PARTITION BY addr_hash ORDER BY chunk, line) AS rn ` +
+	// The strongest row of an address wins (paid, then comp, then free; the first of equals); the others are duplicates.
+	sqlMarkDuplicates = `UPDATE import_rows r SET outcome = 'duplicate' FROM (SELECT chunk, line, row_number() OVER (PARTITION BY addr_hash ` +
+		`ORDER BY kind = 'paid' DESC, kind = 'comp' DESC, chunk, line) AS rn ` +
 		`FROM import_rows WHERE run_id = $1::text AND outcome <> 'invalid') d WHERE r.run_id = $1::text AND r.chunk = d.chunk AND r.line = d.line AND d.rn > 1`
 
 	// A member that is already here keeps everything but labels. A paid row whose member has no plan yet

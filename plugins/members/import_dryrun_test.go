@@ -117,17 +117,27 @@ func (h *fakeHost) useDry() *dryModel {
 		return mustJSON([]any{map[string]any{"state": run.State, "chunks": run.Chunks, "have": len(chunks), "counts": counts}}), 0, nil
 	}
 	h.db[sqlMarkDuplicates] = func([]any) (string, int64, error) {
-		seen := map[string]bool{}
+		rank := func(r *dryRow) int {
+			switch r.Kind {
+			case "paid":
+				return 0
+			case "comp":
+				return 1
+			}
+			return 2
+		}
+		best := map[string]*dryRow{}
+		for _, r := range m.sync() { // in file order
+			if r.Outcome != "invalid" && (best[r.AddrHash] == nil || rank(r) < rank(best[r.AddrHash])) {
+				best[r.AddrHash] = r
+			}
+		}
 		return "", each(func(r *dryRow) bool {
-			if r.Outcome == "invalid" {
+			if r.Outcome == "invalid" || best[r.AddrHash] == r {
 				return false
 			}
-			if seen[r.AddrHash] {
-				r.Outcome = "duplicate"
-				return true
-			}
-			seen[r.AddrHash] = true
-			return false
+			r.Outcome = "duplicate"
+			return true
 		}), nil
 	}
 	h.db[sqlMarkExisting] = func([]any) (string, int64, error) {

@@ -536,3 +536,32 @@ func TestDryRunExistingPaidPG(t *testing.T) {
 		t.Error("row of the member with a plan")
 	}
 }
+
+// A paid row that comes after a free row of the same address is the one kept: the free
+// row is the duplicate, so the plan is not lost. Equal kinds keep the first.
+func TestDryRunDuplicateKeepsPaidPG(t *testing.T) {
+	e := openPG(t)
+	useClock(t, commitClock)
+	e.settings = `{"reconcile_mode":"off"}`
+	body := chunkBody{Run: testRun, Chunk: 0, Chunks: 1, File: "l.csv", Preset: presetGeneric, Mapping: mapping{"email": "e", "stripe_customer_id": "c"},
+		Header: []string{"e", "c"}, FirstLine: 2, Rows: [][]string{
+			{"a@example.com", ""}, {"a@example.com", "cus_A1"}, {"b@example.com", ""}, {"b@example.com", ""}}}
+	if code, out := send(t, body); code != 200 {
+		t.Fatalf("%d %v", code, out)
+	}
+	for i := 0; i < 5; i++ {
+		code, out := adminPost(t, "/admin/import/dry-run", nil, asOwner, `{"run":"`+testRun+`"}`)
+		if code != 200 {
+			t.Fatalf("dry run: %d %v", code, out)
+		}
+		if out["done"] == true {
+			break
+		}
+	}
+	want := map[int]string{2: "duplicate", 3: "paid_unchecked", 4: "free", 5: "duplicate"}
+	for line, outcome := range want {
+		if n := count(t, e, `SELECT count(*) FROM import_rows WHERE line = $1 AND outcome = $2`, line, outcome); n != 1 {
+			t.Errorf("line %d is not %s", line, outcome)
+		}
+	}
+}
