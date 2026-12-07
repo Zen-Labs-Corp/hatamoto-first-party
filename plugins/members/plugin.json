@@ -1,19 +1,220 @@
 {
   "name": "members",
   "version": "0.1.0",
-  "sdk": "^0.8",
+  "sdk": "^0.31",
   "description": "Members, paid subscriptions and newsletters: email sign-in, free and paid tiers through Stripe, a post that sends as an email, member import and a growth dashboard.",
-  "permissions": ["settings"],
-  "limits": { "memory_pages": 256, "max_instances": 4 },
+  "permissions": [
+    "db",
+    "kv",
+    "settings",
+    "mail.send",
+    "entities.read",
+    "terms.read",
+    "http.fetch",
+    "builder.data",
+    "log"
+  ],
+  "limits": {
+    "memory_pages": 256,
+    "max_instances": 4,
+    "hook_timeouts_ms": {
+      "render.page": 2000,
+      "http_handle": 10000,
+      "on_cron_prune": 10000,
+      "access.check": 1000
+    }
+  },
   "settings_schema": {
     "type": "object",
     "properties": {
-      "greeting": {
+      "sender_name": {
         "type": "string",
-        "title": "Greeting",
-        "description": "Published as a meta tag on every public page. Leave empty to add nothing.",
-        "maxLength": 64
+        "title": "Sender name",
+        "description": "Signs the sign-in and confirmation mails. It appears in the mail body: the From address is always the site's own mail identity, because a plugin cannot set it.",
+        "maxLength": 80
+      },
+      "sender_email": {
+        "type": "string",
+        "title": "Sender email",
+        "description": "Shown in the mail footer as the contact address. It does not change the From address, which is the site's mail identity.",
+        "format": "email",
+        "maxLength": 254
+      },
+      "reply_to": {
+        "type": "string",
+        "title": "Reply-to address",
+        "description": "Printed in the mail body as the address to write to. A plugin cannot set the Reply-To header.",
+        "format": "email",
+        "maxLength": 254
+      },
+      "postal_address": {
+        "type": "string",
+        "title": "Postal address (email footer)",
+        "description": "Printed in the footer of every mail the plugin sends.",
+        "maxLength": 300
+      },
+      "double_opt_in": {
+        "type": "boolean",
+        "title": "Confirm new signups by email",
+        "description": "When on, a new signup stays pending until the visitor opens the link in the confirmation mail.",
+        "default": true
+      },
+      "retention_months": {
+        "type": "integer",
+        "title": "Delete inactive unsubscribed members after (months)",
+        "description": "Unsubscribed or lapsed members with no activity for this long are deleted with all their data. 24 is the longest allowed.",
+        "default": 24,
+        "minimum": 1,
+        "maximum": 24
+      },
+      "welcome_text": {
+        "type": "string",
+        "title": "Welcome text",
+        "description": "Shown on the page a member lands on after signing in.",
+        "maxLength": 500
       }
     }
-  }
+  },
+  "access_provider": true,
+  "allowed_hosts": [
+    "api.stripe.com",
+    "api.postmarkapp.com",
+    "api.mailgun.net",
+    "api.eu.mailgun.net",
+    "email.us-east-1.amazonaws.com",
+    "email.us-west-2.amazonaws.com",
+    "email.eu-west-1.amazonaws.com",
+    "email.eu-central-1.amazonaws.com",
+    "sns.us-east-1.amazonaws.com",
+    "sns.us-west-2.amazonaws.com",
+    "sns.eu-west-1.amazonaws.com",
+    "sns.eu-central-1.amazonaws.com"
+  ],
+  "request_headers": [
+    "stripe-signature"
+  ],
+  "cookies": [
+    "s",
+    "ref"
+  ],
+  "page_paths": [
+    "/subscribe",
+    "/signin",
+    "/welcome",
+    "/account"
+  ],
+  "page_query": [
+    "from",
+    "sent",
+    "e",
+    "t"
+  ],
+  "ui": {
+    "title": "Members",
+    "roles": [
+      "owner",
+      "editor"
+    ]
+  },
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/signup",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/signin",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/verify",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/verify",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/signout",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/save",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/unsave",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/prefs",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/export/me",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/admin/me",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/members",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/members",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/members/{id}/labels",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/members/{id}/comp",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/members.csv",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    }
+  ],
+  "cron": [
+    {
+      "name": "prune",
+      "every": "1h"
+    }
+  ]
 }
