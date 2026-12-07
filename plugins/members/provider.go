@@ -69,7 +69,12 @@ type provider interface {
 const perRecipientClaim = int((cronBudget - minCall) / (250 * time.Millisecond))
 
 // budget is the time left for one tick.
-type budget struct{ end time.Time }
+type budget struct {
+	end time.Time
+	// siteUsed counts the site mails sent this tick outside the queue (the
+	// welcome), so the queue's site provider sends only what is left of its share.
+	siteUsed int
+}
 
 func newBudget() *budget { return &budget{end: now().Add(cronBudget)} }
 

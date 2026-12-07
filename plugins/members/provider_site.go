@@ -50,10 +50,14 @@ func (p *siteMail) chunk(msgs []outMsg) [][]outMsg {
 
 // send mails each message, at most the tick budget in all. Messages it does not
 // attempt get no result: the queue leaves them queued.
-func (p *siteMail) send(batch []outMsg, _ *budget) []sendResult {
+func (p *siteMail) send(batch []outMsg, b *budget) []sendResult {
 	var out []sendResult
+	used := 0
+	if b != nil {
+		used = b.siteUsed
+	}
 	for _, m := range batch {
-		if p.stopped || p.sent >= p.maxClaim() {
+		if p.stopped || used+p.sent >= p.maxClaim() {
 			break
 		}
 		p.sent++
