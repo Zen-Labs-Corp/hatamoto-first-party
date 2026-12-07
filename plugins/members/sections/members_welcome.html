@@ -7,8 +7,9 @@
 .hm-mb small{opacity:.75}
 </style>
 {{if eq $c.state "member"}}<h2>You're in.</h2>
+<p>We signed you in on this device.</p>
 {{if $c.text}}<p>{{$c.text}}</p>{{end}}
-{{if $c.lists}}<h3>Emails</h3>
+{{if $c.lists}}<h3>What should we send you?</h3>
 <form method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="return_to" value="/welcome">
 {{range $c.lists}}<label>{{if .on}}<input type="checkbox" name="list" value="{{.slug}}" checked>{{else}}<input type="checkbox" name="list" value="{{.slug}}">{{end}} {{.name}}</label>
 {{end}}<p><button type="submit">Save</button></p></form>

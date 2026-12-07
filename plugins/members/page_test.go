@@ -247,3 +247,33 @@ func TestPageFailsOpen(t *testing.T) {
 		t.Fatalf("panic changed the page: %+v %v", out, err)
 	}
 }
+
+// With two lists seeded, the choices and the Save form show on /welcome and
+// /account; with none they stay out (the lists come from members-newsletter).
+func TestPrefsChoicesRender(t *testing.T) {
+	_, m, cookies := accountSetup(t)
+	for _, tc := range []struct{ path, typ string }{{"/welcome", "members_welcome"}, {"/account", "members_account"}} {
+		out, _ := pageFilter(pageAt(tc.path, map[string]string{"from": "/posts/one"}, cookies))
+		html := renderSection(t, tc.typ, blockOf(t, out, tc.typ).Content)
+		for _, want := range []string{`<form method="post" action="/p/members/prefs">`, `<input type="checkbox" name="list" value="weekly" checked>`,
+			`<input type="checkbox" name="list" value="news">`, "Weekly digest", `<button type="submit">Save</button>`} {
+			if !strings.Contains(html, want) {
+				t.Errorf("%s lacks %q:\n%s", tc.path, want, html)
+			}
+		}
+		if tc.path == "/welcome" {
+			for _, want := range []string{"We signed you in on this device.", "What should we send you?", `<a href="/posts/one">Back to Post one</a>`} {
+				if !strings.Contains(html, want) {
+					t.Errorf("welcome lacks %q:\n%s", want, html)
+				}
+			}
+		}
+	}
+	m.segments = nil
+	for _, tc := range []struct{ path, typ string }{{"/welcome", "members_welcome"}, {"/account", "members_account"}} {
+		out, _ := pageFilter(pageAt(tc.path, nil, cookies))
+		if html := renderSection(t, tc.typ, blockOf(t, out, tc.typ).Content); strings.Contains(html, "/p/members/prefs") {
+			t.Errorf("%s shows choices without lists", tc.path)
+		}
+	}
+}
