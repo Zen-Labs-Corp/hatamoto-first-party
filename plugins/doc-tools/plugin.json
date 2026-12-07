@@ -1,0 +1,24 @@
+{
+  "name": "doc-tools",
+  "version": "0.1.0",
+  "sdk": "^0.30",
+  "description": "Reader tools for documentation: instant search, page feedback and a Markdown copy of every doc page.",
+  "permissions": ["entities.read", "db", "kv", "settings", "log"],
+  "request_headers": ["sec-fetch-site"],
+  "routes": [
+    { "method": "GET", "path": "/search", "public": true },
+    { "method": "GET", "path": "/md", "public": true },
+    { "method": "POST", "path": "/feedback", "public": true },
+    { "method": "GET", "path": "/ping", "public": true },
+    { "method": "GET", "path": "/admin/feedback" }
+  ],
+  "limits": { "memory_pages": 256, "max_instances": 4 },
+  "settings_schema": {
+    "type": "object",
+    "properties": {
+      "schema_slug": { "type": "string", "title": "Content type", "description": "Slug of the content type that holds the docs.", "default": "doc", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
+      "feedback_retention_days": { "type": "integer", "title": "Keep feedback for (days)", "description": "Votes and comments are deleted after this many days.", "default": 180, "minimum": 1, "maximum": 730 },
+      "feedback_comment": { "type": "boolean", "title": "Ask for a comment after No", "description": "Shows an optional comment box after a No vote.", "default": true }
+    }
+  }
+}
