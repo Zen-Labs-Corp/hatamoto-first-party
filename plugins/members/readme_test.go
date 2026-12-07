@@ -1,0 +1,104 @@
+package main
+
+import (
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func readme(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// readmeSection is the text under "## name" up to the next "## ".
+func readmeSection(t *testing.T, name string) string {
+	t.Helper()
+	_, after, ok := strings.Cut(readme(t), "\n## "+name+"\n")
+	if !ok {
+		t.Fatalf("README has no %q section", name)
+	}
+	section, _, _ := strings.Cut(after, "\n## ")
+	return section
+}
+
+func TestReadmeSections(t *testing.T) {
+	for _, h := range []string{"Use", "Settings", "Permissions", "Data kept", "Members CSV", "Limits", "Security notes", "Build", "License"} {
+		readmeSection(t, h)
+	}
+	use := readmeSection(t, "Use")
+	for _, want := range []string{"`/subscribe`", "`/signin`", "`/welcome`", "`/account`", "members_signup"} {
+		if !strings.Contains(use, want) {
+			t.Errorf("README Use does not mention %s", want)
+		}
+	}
+}
+
+func TestReadmeExplainsPermissions(t *testing.T) {
+	section := readmeSection(t, "Permissions")
+	for _, p := range loadManifest(t).Permissions {
+		if !strings.Contains(section, "- `"+string(p)+"`") {
+			t.Errorf("README Permissions does not explain %s", p)
+		}
+	}
+	for _, later := range []string{"terms.read", "http.fetch"} {
+		line := regexp.MustCompile("(?m)^- `" + regexp.QuoteMeta(later) + "`.*$").FindString(section)
+		if !strings.Contains(line, "declared now, used by later versions") {
+			t.Errorf("README does not say %s is for later versions: %q", later, line)
+		}
+	}
+}
+
+func TestReadmeExplainsAccess(t *testing.T) {
+	if p := readmeSection(t, "Permissions"); !strings.Contains(p, "access_options") {
+		t.Error("README Permissions does not explain the access_options source")
+	}
+	if u := readmeSection(t, "Use"); !strings.Contains(u, "Who can read this") {
+		t.Error("README Use does not explain restricting a post")
+	}
+}
+
+func TestReadmeCSVColumns(t *testing.T) {
+	var got []string
+	for _, m := range regexp.MustCompile("(?m)^- `([a-z_]+)`:").FindAllStringSubmatch(readmeSection(t, "Members CSV"), -1) {
+		got = append(got, m[1])
+	}
+	if !slices.Equal(got, membersCSVHead) {
+		t.Fatalf("README columns %v, header %v", got, membersCSVHead)
+	}
+}
+
+func TestReadmeNeutral(t *testing.T) {
+	text := readme(t)
+	for _, bad := range []string{"local" + "host", "/ho" + "me/", ".p" + "i/", "Goland" + "Projects"} {
+		if strings.Contains(text, bad) {
+			t.Errorf("README contains %q", bad)
+		}
+	}
+}
+
+func TestReadmeDataKept(t *testing.T) {
+	section := readmeSection(t, "Data kept")
+	for _, want := range []string{"pending", "30 days", "15 min", "Unconfirmed (pending) members are deleted after 30 days.", "`ref`", "never a URL"} {
+		if !strings.Contains(section, want) {
+			t.Errorf("README Data kept does not say %q", want)
+		}
+	}
+}
+
+// No route deletes a member in this version, so the README must not promise it.
+func TestReadmeDoesNotPromiseErasure(t *testing.T) {
+	text := strings.ToLower(readme(t))
+	if strings.Contains(text, "erasure deletes") {
+		t.Error("README promises erasure")
+	}
+	if !strings.Contains(readmeSection(t, "Data kept"), "no route that deletes a member") {
+		t.Error("README Data kept does not say members cannot be deleted yet")
+	}
+}

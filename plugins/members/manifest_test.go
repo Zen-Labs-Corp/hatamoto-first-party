@@ -1,0 +1,190 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"hatamoto.dev/sdk"
+)
+
+func loadManifest(t *testing.T) sdk.Manifest {
+	t.Helper()
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m sdk.Manifest
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func sortedCopy(s []string) []string {
+	c := slices.Clone(s)
+	slices.Sort(c)
+	return c
+}
+
+func TestManifestIsValidForTheSDK(t *testing.T) {
+	m := loadManifest(t)
+	if err := m.WithDefaults().Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := m.Compatible(); !ok || err != nil {
+		t.Fatalf("Compatible() = %v, %v", ok, err)
+	}
+	if m.Name != "members" || m.SDK != "^0.31" || m.Version != "0.1.0" {
+		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
+	}
+	mod, err := os.ReadFile("go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(mod), "hatamoto.dev/sdk v0.31.0-rc.1") {
+		t.Fatal("go.mod does not require hatamoto.dev/sdk v0.31.0-rc.1")
+	}
+	if strings.Contains(string(mod), "replace") {
+		t.Fatal("go.mod has a replace")
+	}
+}
+
+func TestManifestDescription(t *testing.T) {
+	m := loadManifest(t)
+	n := utf8.RuneCountInString(m.Description)
+	if n < 1 || n > 200 {
+		t.Fatalf("description has %d runes", n)
+	}
+	if strings.ContainsAny(m.Description, "\"\\|&\n") {
+		t.Fatalf("description has a forbidden character: %q", m.Description)
+	}
+}
+
+func TestManifestPermissions(t *testing.T) {
+	m := loadManifest(t)
+	got := make([]string, len(m.Permissions))
+	for i, p := range m.Permissions {
+		got[i] = string(p)
+	}
+	want := []string{"builder.data", "db", "entities.read", "http.fetch", "kv", "log", "mail.send", "settings", "terms.read"}
+	if !slices.Equal(sortedCopy(got), want) {
+		t.Fatalf("permissions %v", sortedCopy(got))
+	}
+	raw, _ := os.ReadFile("plugin.json")
+	for _, bad := range []string{"site.scripts", "client.key", "full_blocks"} {
+		if strings.Contains(string(raw), bad) {
+			t.Errorf("plugin.json contains %q", bad)
+		}
+	}
+	if !slices.Equal(m.Cookies, []string{"s", "ref"}) {
+		t.Fatalf("cookies %v", m.Cookies)
+	}
+	if !m.AccessProvider {
+		t.Fatal("access_provider is not true")
+	}
+	if len(m.BuilderSources) != 1 || m.BuilderSources[0].Name != "access_options" || m.BuilderSources[0].Kind != sdk.BuilderSourceItems {
+		t.Fatalf("builder sources %+v", m.BuilderSources)
+	}
+	hosts := []string{"api.stripe.com", "api.postmarkapp.com", "api.mailgun.net", "api.eu.mailgun.net"}
+	for _, prefix := range []string{"email", "sns"} {
+		for _, r := range []string{"us-east-1", "us-west-2", "eu-west-1", "eu-central-1"} {
+			hosts = append(hosts, prefix+"."+r+".amazonaws.com")
+		}
+	}
+	if !slices.Equal(m.AllowedHosts, hosts) {
+		t.Fatalf("allowed hosts %v", m.AllowedHosts)
+	}
+	for _, h := range m.AllowedHosts {
+		if strings.Contains(h, "*") {
+			t.Errorf("allowed host %q has a wildcard", h)
+		}
+	}
+	if !slices.Equal(m.RequestHeaders, []string{"stripe-signature"}) {
+		t.Fatalf("request headers %v", m.RequestHeaders)
+	}
+}
+
+func TestManifestRoles(t *testing.T) {
+	m := loadManifest(t)
+	if m.UI == nil || !slices.Equal(m.UI.Roles, []string{"owner", "editor"}) {
+		t.Fatalf("ui %+v", m.UI)
+	}
+	seen := map[string]bool{}
+	for _, r := range m.Routes {
+		seen[r.Method+" "+r.Path] = true
+		if strings.HasPrefix(r.Path, "/admin/") {
+			if r.Public || !slices.Equal(r.Roles, []string{"owner", "editor"}) {
+				t.Errorf("%s %s: public %v roles %v", r.Method, r.Path, r.Public, r.Roles)
+			}
+			continue
+		}
+		if !r.Public || len(r.Roles) != 0 {
+			t.Errorf("%s %s: public %v roles %v", r.Method, r.Path, r.Public, r.Roles)
+		}
+	}
+	for _, key := range []string{"GET /verify", "POST /verify"} {
+		if !seen[key] {
+			t.Errorf("route %s is not declared", key)
+		}
+	}
+}
+
+func TestManifestPagePaths(t *testing.T) {
+	m := loadManifest(t)
+	if !slices.Equal(m.PagePaths, []string{"/subscribe", "/signin", "/welcome", "/account"}) {
+		t.Fatalf("page_paths %v", m.PagePaths)
+	}
+	if !slices.Equal(m.PageQuery, []string{"from", "sent", "e", "t"}) {
+		t.Fatalf("page_query %v", m.PageQuery)
+	}
+	if len(m.Cron) != 1 || m.Cron[0].Name != "prune" || m.Cron[0].Every != "1h" {
+		t.Fatalf("cron %+v", m.Cron)
+	}
+	if got := m.Limits.HookTimeoutsMS["access.check"]; got != 1000 {
+		t.Fatalf("access.check timeout %d", got)
+	}
+}
+
+// contractRoutes is the members route list of the publisher-kit contract that
+// this part declares, plus POST /verify (the Continue form of the sign-in page).
+var contractRoutes = []string{
+	"POST /signup", "POST /signin", "GET /verify", "POST /verify", "POST /signout",
+	"POST /save", "POST /unsave", "POST /prefs", "GET /export/me",
+	"GET /admin/me", "GET /admin/members", "POST /admin/members",
+	"POST /admin/members/{id}/labels", "POST /admin/members/{id}/comp", "GET /admin/members.csv",
+}
+
+func TestManifestRoutesInContract(t *testing.T) {
+	for _, r := range loadManifest(t).Routes {
+		if key := r.Method + " " + r.Path; !slices.Contains(contractRoutes, key) {
+			t.Errorf("route %q is not in the contract list", key)
+		}
+	}
+}
+
+// TestManifestWasmExports: exports_wasip1.go declares one export for every
+// hook, cron job and the routes, and nothing else. A missing one makes core
+// skip the hook silently.
+func TestManifestWasmExports(t *testing.T) {
+	m := loadManifest(t)
+	raw, err := os.ReadFile("exports_wasip1.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, match := range regexp.MustCompile(`(?m)^//go:wasmexport (\w+)$`).FindAllStringSubmatch(string(raw), -1) {
+		got = append(got, match[1])
+	}
+	want := []string{"http_handle", "filter_render_page", "filter_access_check", "filter_builder_data", "on_cron_prune"}
+	if !slices.Equal(sortedCopy(got), sortedCopy(want)) {
+		t.Fatalf("exports %v, want %v", got, want)
+	}
+	if len(m.Routes) == 0 || !m.AccessProvider || len(m.Cron) != 1 || m.Cron[0].Name != "prune" {
+		t.Fatalf("manifest no longer matches the exports: routes %d, access %v, cron %v", len(m.Routes), m.AccessProvider, m.Cron)
+	}
+}

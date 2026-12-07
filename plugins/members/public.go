@@ -1,0 +1,226 @@
+package main
+
+import (
+	"net/http"
+	"net/url"
+	"slices"
+
+	"hatamoto.dev/sdk"
+)
+
+const (
+	sessionCookie = "s"
+	sessionMaxAge = int(sessionTTL / 1e9) // seconds
+	sentPath      = "/signin?sent=1"
+	linkErrPath   = "/signin?e=link"
+)
+
+// refLabels are the values the ref cookie may hold: one coarse arrival label,
+// never a URL. The plugin only reads the cookie, at signup.
+var refLabels = []string{"search", "direct", "social", "newsletter", "shared", "import", "added", "other"}
+
+func refLabel(r sdk.HTTPRequest) string {
+	if v := r.Cookies["ref"]; slices.Contains(refLabels, v) {
+		return v
+	}
+	return "other"
+}
+
+// serveSignup answers POST /signup. Whatever the address, the visitor gets the
+// same 303, so the answer never says whether it was already a member.
+func serveSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
+	form, refused := readForm(r)
+	if refused != nil {
+		return *refused
+	}
+	email, ok := normEmail(form.Get("email"))
+	if !ok {
+		return see("/signin?e=email")
+	}
+	if !rateAllow(email) {
+		return see(sentPath)
+	}
+	st, err := loadSettings()
+	if err != nil {
+		logWarn("signup: settings " + hostCode(err))
+		return see(sentPath)
+	}
+	signup(email, pathOrEmpty(form.Get("source")), pathOrEmpty(form.Get("page")), refLabel(r), st)
+	return see(sentPath)
+}
+
+func signup(email, source, page, ref string, st settings) {
+	existing, err := memberByEmail(email)
+	if err != nil {
+		logWarn("signup: lookup " + hostCode(err))
+		return
+	}
+	if existing != nil {
+		mailExisting(existing, source, st)
+		return
+	}
+	if !newMailAllow() {
+		return
+	}
+	doubleOptIn := st.doubleOptIn()
+	m, err := insertPending(email, source, !doubleOptIn)
+	if err != nil {
+		logWarn("signup: member " + hostCode(err))
+		return
+	}
+	if m == nil {
+		// Another request added the address first.
+		if existing, err = memberByEmail(email); err != nil {
+			logWarn("signup: lookup " + hostCode(err))
+			return
+		}
+		mailExisting(existing, source, st)
+		return
+	}
+	if err := recordConsent(m.ID, "signup", consentTextVersion, page, "form", false); err != nil {
+		logWarn("signup: consent " + hostCode(err))
+	}
+	logEvent(m.ID, "signup", ref)
+	purpose := "confirm"
+	if !doubleOptIn {
+		purpose = "signin"
+	}
+	mailLink(m, purpose, source, st)
+}
+
+// mailExisting sends a known member the link that fits their state: pending
+// gets the confirm link again, active the sign-in link, anyone else nothing.
+// A pending address draws on the site-wide budget for strangers, an active
+// member does not, so members keep their links when the budget is spent.
+func mailExisting(m *member, from string, st settings) {
+	if m == nil {
+		return
+	}
+	switch m.Status {
+	case "pending":
+		if newMailAllow() {
+			mailLink(m, "confirm", from, st)
+		}
+	case "active":
+		mailLink(m, "signin", from, st)
+	}
+}
+
+// mailLink stores a token for the member and mails the link. Failures are
+// logged by step and code; the caller answers the visitor the same either way.
+func mailLink(m *member, purpose, from string, st settings) {
+	raw, err := newSignInToken(m.ID, purpose, from)
+	if err != nil {
+		logWarn("signin: token " + hostCode(err))
+		return
+	}
+	_ = sendLink(m.Email, purpose, raw, st)
+}
+
+// serveSignin answers POST /signin with the same 303 for every address.
+func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
+	form, refused := readForm(r)
+	if refused != nil {
+		return *refused
+	}
+	email, ok := normEmail(form.Get("email"))
+	if !ok || !rateAllow(email) {
+		return see(sentPath)
+	}
+	st, err := loadSettings()
+	if err != nil {
+		logWarn("signin: settings " + hostCode(err))
+		return see(sentPath)
+	}
+	m, err := memberByEmail(email)
+	if err != nil {
+		logWarn("signin: lookup " + hostCode(err))
+		return see(sentPath)
+	}
+	mailExisting(m, pathOrEmpty(form.Get("from")), st)
+	return see(sentPath)
+}
+
+// serveVerifyGet answers GET (and HEAD) /verify. It makes no host call and
+// never consumes the token: mail scanners that open links must not burn it.
+// It only moves the token to the sign-in page, which shows the Continue form.
+func serveVerifyGet(r sdk.HTTPRequest) sdk.HTTPResponse {
+	var t string
+	if v := r.Query["t"]; len(v) > 0 {
+		t = v[0]
+	}
+	if !validTokenShape(t) {
+		return see(linkErrPath)
+	}
+	return see("/signin?t=" + url.QueryEscape(t))
+}
+
+// serveVerifyPost answers POST /verify, the only route that consumes a token.
+// There is no session yet, so no CSRF token to check (a forged post can only
+// sign a visitor in to the forger's own account). Every failure is the same
+// 303 to the sign-in page.
+func serveVerifyPost(r sdk.HTTPRequest) sdk.HTTPResponse {
+	form, refused := readForm(r)
+	if refused != nil {
+		return *refused
+	}
+	t := form.Get("t")
+	if !validTokenShape(t) {
+		return see(linkErrPath)
+	}
+	row, err := takeToken(t)
+	if err != nil {
+		if err != errUsed && err != errExpired {
+			logWarn("verify: token " + hostCode(err))
+		}
+		return see(linkErrPath)
+	}
+	if row.Purpose == "confirm" {
+		if err := confirmMember(row.MemberID); err != nil {
+			logWarn("verify: confirm " + hostCode(err))
+			return see(linkErrPath)
+		}
+		logEvent(row.MemberID, "confirmed", "")
+	}
+	raw, _, err := createSession(row.MemberID)
+	if err != nil {
+		logWarn("verify: session " + hostCode(err))
+		return see(linkErrPath)
+	}
+	if err := touchMember(row.MemberID); err != nil {
+		logWarn("verify: touch " + hostCode(err))
+	}
+	logEvent(row.MemberID, "signin", "")
+	to := "/welcome"
+	if from := pathOrEmpty(row.From); from != "" {
+		to += "?from=" + url.QueryEscape(from)
+	}
+	return see(to, sdk.SetCookie{Name: sessionCookie, Value: raw, MaxAge: sessionMaxAge, Path: "/"})
+}
+
+// serveSignout answers POST /signout: a valid session and its CSRF token end
+// the session; a browser without one is just sent home.
+func serveSignout(r sdk.HTTPRequest) sdk.HTTPResponse {
+	form, refused := readForm(r)
+	if refused != nil {
+		return *refused
+	}
+	raw := r.Cookies[sessionCookie]
+	sess, err := sessionStatus(raw)
+	if err != nil {
+		logWarn("signout: session " + hostCode(err))
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	if sess == nil {
+		return see("/", clearCookie(sessionCookie))
+	}
+	if !ctEq(form.Get("csrf"), sess.CSRF) {
+		return plain(http.StatusForbidden, "forbidden")
+	}
+	if err := deleteSession(raw); err != nil {
+		logWarn("signout: delete " + hostCode(err))
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	logEvent(sess.MemberID, "signout", "")
+	return see("/", clearCookie(sessionCookie))
+}

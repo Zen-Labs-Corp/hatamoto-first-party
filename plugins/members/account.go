@@ -1,0 +1,265 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"hatamoto.dev/sdk"
+)
+
+const (
+	pathAccount      = "/account"
+	accountType      = "members_account"
+	exportPath       = "/p/members/export/me"
+	prefsTextVersion = "prefs-v1"
+	maxEntityID      = 64
+)
+
+const sqlSavedIDs = `SELECT coalesce(jsonb_agg(entity_id ORDER BY created_at DESC, entity_id), '[]'::jsonb) ` +
+	`FROM (SELECT entity_id, created_at FROM saved WHERE member_id = $1::bigint ORDER BY created_at DESC, entity_id LIMIT 50) s`
+
+const sqlSave = `INSERT INTO saved (member_id, entity_id, created_at) VALUES ($1::bigint, $2, $3::timestamptz) ON CONFLICT DO NOTHING`
+
+const sqlUnsave = `DELETE FROM saved WHERE member_id = $1::bigint AND entity_id = $2`
+
+// The list slugs a member keeps are replaced in two statements: lists that are
+// not in the posted set go first, so an opt-out is never lost to a later
+// failure. Label and tag segments are never touched.
+const sqlPrefsRemove = `DELETE FROM member_segments WHERE member_id = $1::bigint AND segment_id IN ` +
+	`(SELECT id FROM segments WHERE kind = 'list' AND slug NOT IN (SELECT jsonb_array_elements_text($2::jsonb)))`
+
+const sqlPrefsAdd = `INSERT INTO member_segments (member_id, segment_id, created_at) ` +
+	`SELECT $1::bigint, id, $3::timestamptz FROM segments WHERE kind = 'list' AND slug IN (SELECT jsonb_array_elements_text($2::jsonb)) ON CONFLICT DO NOTHING`
+
+// sqlExportMe is the member's own data, one document. It leaves out session
+// and token hashes and the CSRF token.
+const sqlExportMe = `SELECT jsonb_build_object(` +
+	`'member', (SELECT jsonb_build_object('email', email, 'name', name, 'status', status, 'source', source, 'created_at', created_at, ` +
+	`'confirmed_at', confirmed_at, 'last_active_at', last_active_at) FROM members WHERE id = $1::bigint), ` +
+	`'consents', (SELECT coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'text_version', text_version, 'page', page, 'how', how, ` +
+	`'confirmed', confirmed, 'created_at', created_at, 'confirmed_at', confirmed_at) ORDER BY id), '[]'::jsonb) FROM consents WHERE member_id = $1::bigint), ` +
+	`'lists', (SELECT coalesce(jsonb_agg(g.slug ORDER BY g.slug), '[]'::jsonb) FROM segments g JOIN member_segments ms ON ms.segment_id = g.id ` +
+	`WHERE ms.member_id = $1::bigint AND g.kind = 'list'), ` +
+	`'labels', (SELECT coalesce(jsonb_agg(g.name ORDER BY g.name), '[]'::jsonb) FROM segments g JOIN member_segments ms ON ms.segment_id = g.id ` +
+	`WHERE ms.member_id = $1::bigint AND g.kind = 'label'), ` +
+	`'saved', (SELECT coalesce(jsonb_agg(jsonb_build_object('entity_id', entity_id, 'created_at', created_at) ORDER BY created_at DESC), '[]'::jsonb) ` +
+	`FROM (SELECT entity_id, created_at FROM saved WHERE member_id = $1::bigint ORDER BY created_at DESC LIMIT 1000) sv), ` +
+	`'events', (SELECT coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'ref', ref, 'created_at', created_at) ORDER BY id DESC), '[]'::jsonb) ` +
+	`FROM (SELECT id, kind, ref, created_at FROM events WHERE member_id = $1::bigint ORDER BY id DESC LIMIT 500) ev))`
+
+// savedItem is one saved post as the account page shows it.
+type savedItem struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	URL   string `json:"url"`
+}
+
+// accountContent is the account section: the plan, email lists, saved posts
+// and the forms' CSRF token.
+func accountContent(sess *session) map[string]any {
+	if sess == nil || sess.Status != "active" {
+		return map[string]any{"state": "signed_out"}
+	}
+	c := map[string]any{
+		"state": "member", "plan": "Free member", "csrf": sess.CSRF, "export": exportPath,
+		"lists": []map[string]any{}, "saved": []map[string]any{}, "saved_count": 0,
+	}
+	if lists, err := listsFor(sess.MemberID); err != nil {
+		logWarn("account: lists " + hostCode(err))
+	} else if len(lists) > 0 {
+		out := make([]map[string]any, len(lists))
+		for i, l := range lists {
+			out[i] = map[string]any{"slug": l.Slug, "name": l.Name, "on": l.On}
+		}
+		c["lists"] = out
+	}
+	items, err := savedItems(sess.MemberID)
+	if err != nil {
+		logWarn("account: saved " + hostCode(err))
+	}
+	saved := make([]map[string]any, len(items))
+	for i, it := range items {
+		saved[i] = map[string]any{"id": it.ID, "title": it.Title, "url": it.URL}
+	}
+	c["saved"], c["saved_count"] = saved, len(saved)
+	return c
+}
+
+// savedItems resolves the member's newest saved posts. An entry the host no
+// longer has is skipped.
+func savedItems(memberID int64) ([]savedItem, error) {
+	items := []savedItem{}
+	var ids []string
+	if err := dbJSON(sqlSavedIDs, &ids, memberID); err != nil {
+		return items, err
+	}
+	for _, id := range ids {
+		var e struct {
+			Name string `json:"name"`
+			Path string `json:"path"`
+		}
+		if err := callHost(sdk.FnEntitiesGet, map[string]string{"id": id}, &e); err != nil {
+			if hostCode(err) != sdk.ErrNotFound {
+				logWarn("account: entity " + hostCode(err))
+			}
+			continue
+		}
+		href := pathOrEmpty(e.Path)
+		if href == "" {
+			continue
+		}
+		title := oneLine(e.Name)
+		if title == "" {
+			title = href
+		}
+		items = append(items, savedItem{ID: id, Title: title, URL: href})
+	}
+	return items, nil
+}
+
+// validEntityID accepts the shape of an entry id: letters, digits and hyphens.
+func validEntityID(s string) bool {
+	if s == "" || len(s) > maxEntityID {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '-':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// memberForm reads a posted form and the session behind it. A non-nil
+// response ends the request: the refusal, a redirect to sign in (when signIn
+// is set and there is no session), or 403 for a missing or wrong CSRF token
+// (when needCSRF is set).
+func memberForm(r sdk.HTTPRequest, needCSRF, signIn bool) (url.Values, *session, *sdk.HTTPResponse) {
+	form, refused := readForm(r)
+	if refused != nil {
+		return nil, nil, refused
+	}
+	reply := func(res sdk.HTTPResponse) (url.Values, *session, *sdk.HTTPResponse) { return nil, nil, &res }
+	sess, err := sessionStatus(r.Cookies[sessionCookie])
+	if err != nil {
+		logWarn("account: session " + hostCode(err))
+		return reply(plain(http.StatusServiceUnavailable, "try again later"))
+	}
+	if sess == nil || sess.Status != "active" {
+		back := pathOrEmpty(form.Get("return_to"))
+		if back == "" {
+			back = pathAccount
+		}
+		if signIn {
+			return reply(see("/signin?from=" + url.QueryEscape(back)))
+		}
+		return reply(plain(http.StatusForbidden, "forbidden"))
+	}
+	if needCSRF && !ctEq(form.Get("csrf"), sess.CSRF) {
+		return reply(plain(http.StatusForbidden, "forbidden"))
+	}
+	return form, sess, nil
+}
+
+// serveSave answers POST /save. It has no CSRF token: the form sits on cached
+// post pages, and a forged save only adds a bookmark to the member's own list.
+func serveSave(r sdk.HTTPRequest) sdk.HTTPResponse {
+	form, sess, res := memberForm(r, false, true)
+	if res != nil {
+		return *res
+	}
+	id := form.Get("entity_id")
+	if !validEntityID(id) {
+		return plain(http.StatusBadRequest, "bad request")
+	}
+	if err := dbExec(sqlSave, sess.MemberID, id, timeArg(now())); err != nil {
+		logWarn("save: insert " + hostCode(err))
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	logEvent(sess.MemberID, "saved", id)
+	back := pathOrEmpty(form.Get("return_to"))
+	if back == "" {
+		back = "/"
+	}
+	return see(back)
+}
+
+// serveUnsave answers POST /unsave.
+func serveUnsave(r sdk.HTTPRequest) sdk.HTTPResponse {
+	form, sess, res := memberForm(r, true, false)
+	if res != nil {
+		return *res
+	}
+	id := form.Get("entity_id")
+	if !validEntityID(id) {
+		return plain(http.StatusBadRequest, "bad request")
+	}
+	if err := dbExec(sqlUnsave, sess.MemberID, id); err != nil {
+		logWarn("unsave: delete " + hostCode(err))
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	logEvent(sess.MemberID, "unsaved", id)
+	return see(pathAccount)
+}
+
+// servePrefs answers POST /prefs: the posted lists replace the member's
+// lists, and the change is recorded as a confirmed consent.
+func servePrefs(r sdk.HTTPRequest) sdk.HTTPResponse {
+	form, sess, res := memberForm(r, true, false)
+	if res != nil {
+		return *res
+	}
+	slugs := []string{}
+	for _, s := range form["list"] {
+		if !validEntityID(s) || strings.ToLower(s) != s {
+			return plain(http.StatusBadRequest, "bad request")
+		}
+		slugs = append(slugs, s)
+	}
+	b, _ := json.Marshal(slugs)
+	if err := dbExec(sqlPrefsRemove, sess.MemberID, string(b)); err != nil {
+		logWarn("prefs: remove " + hostCode(err))
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	if err := dbExec(sqlPrefsAdd, sess.MemberID, string(b), timeArg(now())); err != nil {
+		logWarn("prefs: add " + hostCode(err))
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	back := pathOrEmpty(form.Get("return_to"))
+	if back != pathWelcome {
+		back = pathAccount
+	}
+	if err := recordConsent(sess.MemberID, "prefs", prefsTextVersion, back, "form", true); err != nil {
+		logWarn("prefs: consent " + hostCode(err))
+	}
+	logEvent(sess.MemberID, "prefs", "")
+	return see(back)
+}
+
+// serveExportMe answers GET /export/me with the member's own rows as a
+// download. Without a session it sends the visitor to sign in.
+func serveExportMe(r sdk.HTTPRequest) sdk.HTTPResponse {
+	sess, err := sessionStatus(r.Cookies[sessionCookie])
+	if err != nil {
+		logWarn("export: session " + hostCode(err))
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	if sess == nil {
+		return see("/signin?from=" + url.QueryEscape(pathAccount))
+	}
+	var doc json.RawMessage
+	if err := dbJSON(sqlExportMe, &doc, sess.MemberID); err != nil {
+		logWarn("export: read " + hostCode(err))
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	logEvent(sess.MemberID, "export", "")
+	return sdk.HTTPResponse{Status: http.StatusOK, Body: string(doc), Headers: map[string]string{
+		"Content-Type":        "application/json; charset=utf-8",
+		"Content-Disposition": `attachment; filename="my-data.json"`,
+		"Cache-Control":       "no-store",
+	}}
+}

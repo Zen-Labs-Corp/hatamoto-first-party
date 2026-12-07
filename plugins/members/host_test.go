@@ -1,0 +1,709 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+// dbHandler answers one db call: the single jsonb cell a db.query yields, the
+// rows_affected of a db.exec, or an error.
+type dbHandler func(args []any) (cell string, n int64, err error)
+
+// call is one recorded host call, its arguments as the host would see them
+// (a JSON round trip).
+type call struct {
+	fn   string
+	sql  string
+	args []any
+	raw  map[string]any
+}
+
+// fakeHost fakes the host API. db.query and db.exec are answered by the
+// handler keyed by the exact SQL text; an unknown statement fails the test.
+type fakeHost struct {
+	t        *testing.T
+	calls    []call // every host call
+	db       map[string]dbHandler
+	settings string
+	mails    []map[string]any
+	logs     []string
+	entities []map[string]any
+	quota    int              // mail recipients per hour the permissions call reports; 0 = none
+	hostErr  map[string]error // fails every call of that function
+}
+
+func newFakeHost(t *testing.T) *fakeHost {
+	h := &fakeHost{
+		t: t, settings: "{}", db: map[string]dbHandler{},
+		hostErr: map[string]error{},
+	}
+	orig := callHost
+	t.Cleanup(func() { callHost = orig })
+	callHost = h.handle
+	return h
+}
+
+func (h *fakeHost) handle(fn string, args, out any) error {
+	var a map[string]any
+	b, _ := json.Marshal(args)
+	_ = json.Unmarshal(b, &a)
+	sql, _ := a["sql"].(string)
+	ar, _ := a["args"].([]any)
+	h.calls = append(h.calls, call{fn: fn, sql: sql, args: ar, raw: a})
+	if err := h.hostErr[fn]; err != nil {
+		return err
+	}
+	switch fn {
+	case sdk.FnSettingsGet:
+		return jsonInto(h.settings, out)
+	case sdk.FnLog:
+		msg, _ := a["message"].(string)
+		h.logs = append(h.logs, msg)
+		return nil
+	case sdk.FnMailSend:
+		h.mails = append(h.mails, a)
+		return nil
+	case "permissions":
+		if h.quota == 0 {
+			return jsonInto(`{"granted":[],"requested":[]}`, out)
+		}
+		return jsonInto(fmt.Sprintf(`{"granted":["mail.send"],"requested":["mail.send"],"mail":{"recipients_per_hour":%d}}`, h.quota), out)
+	case sdk.FnEntitiesGet:
+		for _, e := range h.entities {
+			if p, ok := a["path"].(string); ok && e["path"] == p {
+				return jsonInto(mustJSON(e), out)
+			}
+			if id, ok := a["id"].(string); ok && e["id"] == id {
+				return jsonInto(mustJSON(e), out)
+			}
+		}
+		return &sdk.HostError{Code: sdk.ErrNotFound, Message: "no such entry"}
+	case sdk.FnDBQuery, sdk.FnDBExec:
+		assertGuardWords(h.t, sql)
+		fnHandler, ok := h.db[sql]
+		if !ok {
+			h.t.Errorf("unexpected SQL: %.120q", sql)
+			return &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: "unexpected SQL"}
+		}
+		cell, n, err := fnHandler(ar)
+		if err != nil {
+			return err
+		}
+		if out == nil {
+			return nil
+		}
+		if fn == sdk.FnDBExec {
+			return jsonInto(fmt.Sprintf(`{"rows_affected":%d}`, n), out)
+		}
+		return jsonInto(`{"rows":[[`+cell+`]]}`, out)
+	}
+	h.t.Errorf("unexpected host call %q", fn)
+	return nil
+}
+
+func jsonInto(raw string, out any) error { return json.Unmarshal([]byte(raw), out) }
+
+func mustJSON(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}
+
+// callsOf returns the recorded calls of one host function.
+func (h *fakeHost) callsOf(fn string) []call {
+	var out []call
+	for _, c := range h.calls {
+		if c.fn == fn {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// dbCalls returns the recorded db.query and db.exec calls.
+func (h *fakeHost) dbCalls() []call {
+	return append(h.callsOf(sdk.FnDBQuery), h.callsOf(sdk.FnDBExec)...)
+}
+
+// useClock fixes the plugin clock and returns a pointer the test may advance.
+func useClock(t *testing.T, start time.Time) *time.Time {
+	t.Helper()
+	cur := start
+	orig := now
+	now = func() time.Time { return cur }
+	t.Cleanup(func() { now = orig })
+	return &cur
+}
+
+// guardWords are refused by core's SQL guard anywhere in a statement.
+var guardWords = map[string]bool{
+	"public": true, "set_config": true, "current_setting": true, "copy": true,
+	"information_schema": true, "session_user": true,
+}
+
+var guardWord = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
+
+// assertGuardWords fails when sql holds a word the host's SQL guard refuses.
+func assertGuardWords(t *testing.T, sql string) {
+	t.Helper()
+	for _, w := range guardWord.FindAllString(strings.ToLower(sql), -1) {
+		if guardWords[w] || strings.HasPrefix(w, "pg_") || strings.HasPrefix(w, "dblink") {
+			t.Errorf("SQL holds the refused word %q: %.80q", w, sql)
+		}
+	}
+}
+
+// assertNoSecrets fails when a log line holds an address marker or one of the
+// secrets (tokens, cookie values).
+func assertNoSecrets(t *testing.T, logs []string, secrets ...string) {
+	t.Helper()
+	for _, line := range logs {
+		if strings.Contains(line, "@") {
+			t.Errorf("log line holds an address: %q", line)
+		}
+		for _, s := range secrets {
+			if s != "" && strings.Contains(line, s) {
+				t.Errorf("log line holds a secret: %q", line)
+			}
+		}
+	}
+}
+
+// The in-memory model behind the store SQL. Time decisions are Go's (the
+// handlers only apply the arguments), so tests drive them with useClock.
+
+type memberRow struct {
+	ID                                         int64
+	Email, Name, Note, Status, Source, AddedBy string
+	Created, LastActive                        time.Time
+	Confirmed, CompUntil                       *time.Time
+}
+
+type consentRow struct {
+	MemberID                     int64
+	Kind, TextVersion, Page, How string
+	Confirmed                    bool
+	Created                      time.Time
+	ConfirmedAt                  *time.Time
+}
+
+type tokenRecord struct {
+	Hash, Purpose, From string
+	MemberID            int64
+	Created             time.Time
+	Used                *time.Time
+}
+
+type sessionRecord struct {
+	Hash, CSRF             string
+	MemberID               int64
+	Created, Expires, Slid time.Time
+}
+
+type eventRow struct {
+	MemberID  int64
+	Kind, Ref string
+	Created   time.Time
+}
+
+type segmentRow struct {
+	ID               int64
+	Kind, Slug, Name string
+}
+
+type savedRow struct {
+	MemberID int64
+	EntityID string
+	Created  time.Time
+}
+
+type model struct {
+	segments   []*segmentRow
+	memberSegs map[[2]int64]bool // (member, segment)
+	saved      []*savedRow
+	members    []*memberRow
+	consents   []*consentRow
+	tokens     []*tokenRecord
+	sessions   []*sessionRecord
+	events     []*eventRow
+	counters   map[[2]string]int // (key, window start)
+	nextID     int64
+}
+
+func argStr(a []any, i int) string { s, _ := a[i].(string); return s }
+func argInt(a []any, i int) int64  { f, _ := a[i].(float64); return int64(f) }
+func argBool(a []any, i int) bool  { b, _ := a[i].(bool); return b }
+func argTime(a []any, i int) time.Time {
+	t, err := time.Parse(time.RFC3339Nano, argStr(a, i))
+	if err != nil {
+		panic("bad time argument: " + err.Error())
+	}
+	return t
+}
+
+func (m *model) member(id int64) *memberRow {
+	for _, r := range m.members {
+		if r.ID == id {
+			return r
+		}
+	}
+	return nil
+}
+
+func (m *model) byEmail(email string) *memberRow {
+	for _, r := range m.members {
+		if r.Email == email {
+			return r
+		}
+	}
+	return nil
+}
+
+func memberCell(rows ...*memberRow) string {
+	out := []map[string]any{}
+	for _, r := range rows {
+		out = append(out, map[string]any{"id": r.ID, "email": r.Email, "name": r.Name, "status": r.Status,
+			"source": r.Source, "created_at": r.Created.UTC().Format(time.RFC3339Nano)})
+	}
+	return mustJSON(out)
+}
+
+// useModel installs handlers for the store statements and returns the model.
+func (h *fakeHost) useModel() *model {
+	m := &model{memberSegs: map[[2]int64]bool{}, counters: map[[2]string]int{}}
+	h.useSavedModel(m)
+	h.useAdminModel(m)
+	h.usePruneModel(m)
+	h.db[sqlCounterBump] = func(a []any) (string, int64, error) {
+		k := [2]string{argStr(a, 0), argStr(a, 1)}
+		m.counters[k]++
+		return fmt.Sprint(m.counters[k]), 0, nil
+	}
+	h.db[sqlMemberByEmail] = func(a []any) (string, int64, error) {
+		if r := m.byEmail(argStr(a, 0)); r != nil {
+			return memberCell(r), 0, nil
+		}
+		return "[]", 0, nil
+	}
+	h.db[sqlInsertPending] = func(a []any) (string, int64, error) {
+		if m.byEmail(argStr(a, 0)) != nil {
+			return "[]", 0, nil
+		}
+		m.nextID++
+		t := argTime(a, 3)
+		r := &memberRow{ID: m.nextID, Email: argStr(a, 0), Status: argStr(a, 1), Source: argStr(a, 2), AddedBy: "form", Created: t, LastActive: t}
+		if r.Status == "active" {
+			r.Confirmed = &t
+		}
+		m.members = append(m.members, r)
+		return memberCell(r), 1, nil
+	}
+	h.db[sqlInsertConsent] = func(a []any) (string, int64, error) {
+		c := &consentRow{MemberID: argInt(a, 0), Kind: argStr(a, 1), TextVersion: argStr(a, 2), Page: argStr(a, 3),
+			How: argStr(a, 4), Confirmed: argBool(a, 5), Created: argTime(a, 6)}
+		if c.Confirmed {
+			t := c.Created
+			c.ConfirmedAt = &t
+		}
+		m.consents = append(m.consents, c)
+		return "null", 1, nil
+	}
+	h.db[sqlInsertToken] = func(a []any) (string, int64, error) {
+		m.tokens = append(m.tokens, &tokenRecord{Hash: argStr(a, 0), MemberID: argInt(a, 1), Purpose: argStr(a, 2), From: argStr(a, 3), Created: argTime(a, 4)})
+		return "null", 1, nil
+	}
+	h.db[sqlTakeToken] = func(a []any) (string, int64, error) {
+		for _, tk := range m.tokens {
+			if tk.Hash == argStr(a, 0) && tk.Used == nil {
+				t := argTime(a, 1)
+				tk.Used = &t
+				return mustJSON([]map[string]any{{"member_id": tk.MemberID, "purpose": tk.Purpose, "from_path": tk.From,
+					"created_at": tk.Created.UTC().Format(time.RFC3339Nano)}}), 1, nil
+			}
+		}
+		return "[]", 0, nil
+	}
+	h.db[sqlConfirmMember] = func(a []any) (string, int64, error) {
+		r := m.member(argInt(a, 0))
+		if r == nil || r.Status != "pending" {
+			return "null", 0, nil
+		}
+		t := argTime(a, 1)
+		r.Status, r.Confirmed, r.LastActive = "active", &t, t
+		for _, c := range m.consents {
+			if c.MemberID == r.ID && c.Kind == "signup" && !c.Confirmed {
+				c.Confirmed, c.ConfirmedAt = true, &t
+			}
+		}
+		return "null", 1, nil
+	}
+	h.db[sqlInsertSession] = func(a []any) (string, int64, error) {
+		m.sessions = append(m.sessions, &sessionRecord{Hash: argStr(a, 0), MemberID: argInt(a, 1), CSRF: argStr(a, 2),
+			Created: argTime(a, 3), Expires: argTime(a, 4), Slid: argTime(a, 3)})
+		return "null", 1, nil
+	}
+	h.db[sqlSessionByHash] = func(a []any) (string, int64, error) {
+		for _, s := range m.sessions {
+			if s.Hash == argStr(a, 0) && s.Expires.After(argTime(a, 1)) {
+				r := m.member(s.MemberID)
+				if r == nil {
+					break
+				}
+				return mustJSON([]map[string]any{{"member_id": s.MemberID, "email": r.Email, "status": r.Status, "csrf": s.CSRF,
+					"expires_at": s.Expires.UTC().Format(time.RFC3339Nano), "slid_at": s.Slid.UTC().Format(time.RFC3339Nano)}}), 0, nil
+			}
+		}
+		return "[]", 0, nil
+	}
+	h.db[sqlSlideSession] = func(a []any) (string, int64, error) {
+		for _, s := range m.sessions {
+			if s.Hash == argStr(a, 0) {
+				s.Expires, s.Slid = argTime(a, 1), argTime(a, 2)
+				return "null", 1, nil
+			}
+		}
+		return "null", 0, nil
+	}
+	h.db[sqlDeleteSession] = func(a []any) (string, int64, error) {
+		var keep []*sessionRecord
+		for _, s := range m.sessions {
+			if s.Hash != argStr(a, 0) {
+				keep = append(keep, s)
+			}
+		}
+		n := int64(len(m.sessions) - len(keep))
+		m.sessions = keep
+		return "null", n, nil
+	}
+	h.db[sqlTouchMember] = func(a []any) (string, int64, error) {
+		if r := m.member(argInt(a, 0)); r != nil {
+			r.LastActive = argTime(a, 1)
+		}
+		return "null", 1, nil
+	}
+	h.db[sqlInsertEvent] = func(a []any) (string, int64, error) {
+		m.events = append(m.events, &eventRow{MemberID: argInt(a, 0), Kind: argStr(a, 1), Ref: argStr(a, 2), Created: argTime(a, 3)})
+		return "null", 1, nil
+	}
+	return m
+}
+
+func (m *model) segmentsOf(memberID int64, kind string) []*segmentRow {
+	var out []*segmentRow
+	for _, g := range m.segments {
+		if g.Kind == kind && m.memberSegs[[2]int64{memberID, g.ID}] {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+func rfc(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
+
+// useSavedModel installs the handlers of saved posts, list preferences and the
+// data export.
+func (h *fakeHost) useSavedModel(m *model) {
+	h.db[sqlListsForMember] = func(a []any) (string, int64, error) {
+		out := []map[string]any{}
+		for _, g := range m.segments {
+			if g.Kind == "list" {
+				out = append(out, map[string]any{"slug": g.Slug, "name": g.Name, "on": m.memberSegs[[2]int64{argInt(a, 0), g.ID}]})
+			}
+		}
+		return mustJSON(out), 0, nil
+	}
+	h.db[sqlSavedIDs] = func(a []any) (string, int64, error) {
+		var rows []*savedRow
+		for _, r := range m.saved {
+			if r.MemberID == argInt(a, 0) {
+				rows = append(rows, r)
+			}
+		}
+		sort.SliceStable(rows, func(i, j int) bool { return rows[i].Created.After(rows[j].Created) })
+		ids := []string{}
+		for _, r := range rows {
+			ids = append(ids, r.EntityID)
+		}
+		if len(ids) > 50 {
+			ids = ids[:50]
+		}
+		return mustJSON(ids), 0, nil
+	}
+	h.db[sqlSave] = func(a []any) (string, int64, error) {
+		for _, r := range m.saved {
+			if r.MemberID == argInt(a, 0) && r.EntityID == argStr(a, 1) {
+				return "null", 0, nil
+			}
+		}
+		m.saved = append(m.saved, &savedRow{MemberID: argInt(a, 0), EntityID: argStr(a, 1), Created: argTime(a, 2)})
+		return "null", 1, nil
+	}
+	h.db[sqlUnsave] = func(a []any) (string, int64, error) {
+		var keep []*savedRow
+		for _, r := range m.saved {
+			if !(r.MemberID == argInt(a, 0) && r.EntityID == argStr(a, 1)) {
+				keep = append(keep, r)
+			}
+		}
+		n := int64(len(m.saved) - len(keep))
+		m.saved = keep
+		return "null", n, nil
+	}
+	slugSet := func(a []any) map[string]bool {
+		var slugs []string
+		_ = json.Unmarshal([]byte(argStr(a, 1)), &slugs)
+		set := map[string]bool{}
+		for _, s := range slugs {
+			set[s] = true
+		}
+		return set
+	}
+	h.db[sqlPrefsRemove] = func(a []any) (string, int64, error) {
+		set := slugSet(a)
+		var n int64
+		for _, g := range m.segments {
+			k := [2]int64{argInt(a, 0), g.ID}
+			if g.Kind == "list" && !set[g.Slug] && m.memberSegs[k] {
+				delete(m.memberSegs, k)
+				n++
+			}
+		}
+		return "null", n, nil
+	}
+	h.db[sqlPrefsAdd] = func(a []any) (string, int64, error) {
+		set := slugSet(a)
+		var n int64
+		for _, g := range m.segments {
+			k := [2]int64{argInt(a, 0), g.ID}
+			if g.Kind == "list" && set[g.Slug] && !m.memberSegs[k] {
+				m.memberSegs[k] = true
+				n++
+			}
+		}
+		return "null", n, nil
+	}
+	h.db[sqlExportMe] = func(a []any) (string, int64, error) {
+		id := argInt(a, 0)
+		r := m.member(id)
+		if r == nil {
+			return "null", 0, nil
+		}
+		doc := map[string]any{"member": map[string]any{"email": r.Email, "name": r.Name, "status": r.Status, "source": r.Source,
+			"created_at": rfc(r.Created), "last_active_at": rfc(r.LastActive)}}
+		consents, lists, labels, saved, events := []any{}, []string{}, []string{}, []any{}, []any{}
+		for _, c := range m.consents {
+			if c.MemberID == id {
+				consents = append(consents, map[string]any{"kind": c.Kind, "text_version": c.TextVersion, "page": c.Page, "how": c.How,
+					"confirmed": c.Confirmed, "created_at": rfc(c.Created)})
+			}
+		}
+		for _, g := range m.segmentsOf(id, "list") {
+			lists = append(lists, g.Slug)
+		}
+		for _, g := range m.segmentsOf(id, "label") {
+			labels = append(labels, g.Name)
+		}
+		for _, s := range m.saved {
+			if s.MemberID == id {
+				saved = append(saved, map[string]any{"entity_id": s.EntityID, "created_at": rfc(s.Created)})
+			}
+		}
+		for _, e := range m.events {
+			if e.MemberID == id {
+				events = append(events, map[string]any{"kind": e.Kind, "ref": e.Ref, "created_at": rfc(e.Created)})
+			}
+		}
+		doc["consents"], doc["lists"], doc["labels"], doc["saved"], doc["events"] = consents, lists, labels, saved, events
+		return mustJSON(doc), 0, nil
+	}
+}
+
+func sdkGet(pattern string, cookies map[string]string) sdk.HTTPRequest {
+	return sdk.HTTPRequest{Method: "GET", Path: pattern, Pattern: pattern, Cookies: cookies}
+}
+
+// useAdminModel installs the handlers of the admin statements.
+func (h *fakeHost) useAdminModel(m *model) {
+	labelNames := func(id int64) []string {
+		names := []string{}
+		for _, g := range m.segmentsOf(id, "label") {
+			names = append(names, g.Name)
+		}
+		sort.Strings(names)
+		return names
+	}
+	h.db[sqlAdminMembers] = func(a []any) (string, int64, error) {
+		needle := strings.ToLower(strings.NewReplacer(`\%`, "%", `\_`, "_", `\\`, `\`).Replace(strings.Trim(argStr(a, 0), "%")))
+		label, after := argStr(a, 1), argInt(a, 2)
+		var rows []*memberRow
+		for _, r := range m.members {
+			if (after == 0 || r.ID < after) &&
+				(needle == "" || strings.Contains(strings.ToLower(r.Email), needle) || strings.Contains(strings.ToLower(r.Name), needle)) &&
+				(label == "" || slices.Contains(labelNames(r.ID), label)) {
+				rows = append(rows, r)
+			}
+		}
+		sort.Slice(rows, func(i, j int) bool { return rows[i].ID > rows[j].ID })
+		if len(rows) > 51 {
+			rows = rows[:51]
+		}
+		listsTotal := 0
+		for _, g := range m.segments {
+			if g.Kind == "list" {
+				listsTotal++
+			}
+		}
+		out := []map[string]any{}
+		for _, r := range rows {
+			var comp any
+			if r.CompUntil != nil {
+				comp = rfc(*r.CompUntil)
+			}
+			out = append(out, map[string]any{"id": r.ID, "email": r.Email, "name": r.Name, "status": r.Status, "source": r.Source,
+				"since": rfc(r.Created), "labels": labelNames(r.ID), "lists_on": len(m.segmentsOf(r.ID, "list")), "lists_total": listsTotal, "comp_until": comp})
+		}
+		return mustJSON(out), 0, nil
+	}
+	h.db[sqlMemberByID] = func(a []any) (string, int64, error) {
+		if r := m.member(argInt(a, 0)); r != nil {
+			return memberCell(r), 0, nil
+		}
+		return "[]", 0, nil
+	}
+	h.db[sqlInsertAdminMember] = func(a []any) (string, int64, error) {
+		if m.byEmail(argStr(a, 0)) != nil {
+			return "[]", 0, nil
+		}
+		m.nextID++
+		t := argTime(a, 3)
+		r := &memberRow{ID: m.nextID, Email: argStr(a, 0), Name: argStr(a, 1), Note: argStr(a, 2), Status: "active", AddedBy: "admin", Created: t, LastActive: t, Confirmed: &t}
+		m.members = append(m.members, r)
+		return memberCell(r), 1, nil
+	}
+	h.db[sqlUpsertLabels] = func(a []any) (string, int64, error) {
+		var labels []labelEntry
+		_ = json.Unmarshal([]byte(argStr(a, 0)), &labels)
+		for _, l := range labels {
+			exists := false
+			for _, g := range m.segments {
+				exists = exists || (g.Kind == "label" && g.Slug == l.Slug)
+			}
+			if !exists {
+				m.segments = append(m.segments, &segmentRow{ID: int64(len(m.segments) + 1), Kind: "label", Slug: l.Slug, Name: l.Name})
+			}
+		}
+		return "null", 0, nil
+	}
+	labelSet := func(a []any) map[string]bool {
+		var labels []labelEntry
+		_ = json.Unmarshal([]byte(argStr(a, 1)), &labels)
+		set := map[string]bool{}
+		for _, l := range labels {
+			set[l.Slug] = true
+		}
+		return set
+	}
+	h.db[sqlLabelsRemove] = func(a []any) (string, int64, error) {
+		set := labelSet(a)
+		for _, g := range m.segments {
+			if g.Kind == "label" && !set[g.Slug] {
+				delete(m.memberSegs, [2]int64{argInt(a, 0), g.ID})
+			}
+		}
+		return "null", 0, nil
+	}
+	h.db[sqlLabelsAdd] = func(a []any) (string, int64, error) {
+		set := labelSet(a)
+		for _, g := range m.segments {
+			if g.Kind == "label" && set[g.Slug] {
+				m.memberSegs[[2]int64{argInt(a, 0), g.ID}] = true
+			}
+		}
+		return "null", 0, nil
+	}
+	h.db[sqlSetComp] = func(a []any) (string, int64, error) {
+		r := m.member(argInt(a, 0))
+		if r == nil {
+			return "null", 0, nil
+		}
+		r.CompUntil = nil
+		if a[1] != nil {
+			t := argTime(a, 1)
+			r.CompUntil = &t
+		}
+		return "null", 1, nil
+	}
+}
+
+// deleteMember removes a member and, as ON DELETE CASCADE does, every row
+// that points at it.
+func (m *model) deleteMember(id int64) {
+	m.members = slices.DeleteFunc(m.members, func(r *memberRow) bool { return r.ID == id })
+	m.consents = slices.DeleteFunc(m.consents, func(r *consentRow) bool { return r.MemberID == id })
+	m.tokens = slices.DeleteFunc(m.tokens, func(r *tokenRecord) bool { return r.MemberID == id })
+	m.sessions = slices.DeleteFunc(m.sessions, func(r *sessionRecord) bool { return r.MemberID == id })
+	m.saved = slices.DeleteFunc(m.saved, func(r *savedRow) bool { return r.MemberID == id })
+	m.events = slices.DeleteFunc(m.events, func(r *eventRow) bool { return r.MemberID == id })
+	for k := range m.memberSegs {
+		if k[0] == id {
+			delete(m.memberSegs, k)
+		}
+	}
+}
+
+// usePruneModel installs the retention deletes. The handlers apply the cutoff
+// and the batch size they are given, as the statements do.
+func (h *fakeHost) usePruneModel(m *model) {
+	members := func(match func(*memberRow, time.Time) bool) dbHandler {
+		return func(a []any) (string, int64, error) {
+			cutoff, limit := argTime(a, 0), int(argInt(a, 1))
+			var ids []int64
+			for _, r := range m.members {
+				if len(ids) < limit && match(r, cutoff) {
+					ids = append(ids, r.ID)
+				}
+			}
+			for _, id := range ids {
+				m.deleteMember(id)
+			}
+			return "null", int64(len(ids)), nil
+		}
+	}
+	h.db[sqlPruneMembers] = members(func(r *memberRow, c time.Time) bool {
+		return (r.Status == "unsubscribed" || r.Status == "lapsed") && r.LastActive.Before(c)
+	})
+	h.db[sqlPrunePending] = members(func(r *memberRow, c time.Time) bool { return r.Status == "pending" && r.Created.Before(c) })
+	h.db[sqlPruneTokens] = func(a []any) (string, int64, error) {
+		before := len(m.tokens)
+		cutoff := argTime(a, 0)
+		m.tokens = slices.DeleteFunc(m.tokens, func(r *tokenRecord) bool { return r.Created.Before(cutoff) })
+		return "null", int64(before - len(m.tokens)), nil
+	}
+	h.db[sqlPruneCounters] = func(a []any) (string, int64, error) {
+		cutoff, limit := argTime(a, 0), int(argInt(a, 1))
+		var n int64
+		for k := range m.counters {
+			if int(n) < limit && argTime([]any{k[1]}, 0).Before(cutoff) {
+				delete(m.counters, k)
+				n++
+			}
+		}
+		return "null", n, nil
+	}
+	h.db[sqlPruneSessions] = func(a []any) (string, int64, error) {
+		before := len(m.sessions)
+		cutoff := argTime(a, 0)
+		m.sessions = slices.DeleteFunc(m.sessions, func(r *sessionRecord) bool { return r.Expires.Before(cutoff) })
+		return "null", int64(before - len(m.sessions)), nil
+	}
+}
