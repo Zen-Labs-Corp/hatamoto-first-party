@@ -2,7 +2,7 @@
 
 Members, paid subscriptions and newsletters: email sign-in, free and paid tiers through Stripe, a post that sends as an email, member import and a growth dashboard.
 
-This version builds the free-member part: visitors sign up with their email address and a recorded consent, sign in with a single-use link (no password), keep a small account with saved posts and email preferences, and download their own data. The site team gets a Members tab with search, labels, a manual add, a complimentary-until date and a CSV export. It also sends a post as an email to the readers you choose (see Newsletter). Paid plans and import arrive in later versions.
+This version covers free and paid members: visitors sign up with their email address and a recorded consent, sign in with a single-use link (no password), keep a small account with saved posts and email preferences, and download their own data. The owner can add paid tiers, billed monthly or yearly through Stripe, and restrict posts to paying subscribers. The site team gets a Members tab with search, labels, a manual add, complimentary plans and a CSV export, and the owner a Tiers tab. It also sends a post as an email to the readers you choose (see Newsletter). Import arrives in a later version.
 
 ## Use
 
@@ -13,18 +13,45 @@ This version builds the free-member part: visitors sign up with their email addr
 
 The plugin owns four page paths:
 
-- `/subscribe`: reserved for a later version; nothing is shown there yet.
+- `/subscribe`: the plans. It shows the free sign-in and one card per paid tier with a monthly and an annual price (a **members_pricing** section; a page without one gets it added).
 - `/signin`: the sign-in form, the "check your email" notice and the Continue button of the emailed link.
 - `/welcome`: where a member lands after signing in, with the welcome text and their email lists.
 - `/account`: the member's plan, email lists, saved posts, a link to download their data, and Sign out.
 
-Create these pages with a section of the matching type (`members_signin`, `members_welcome`, `members_account`), or add a text block with the anchor `members` and the plugin fills it. A theme can put a Save button on a post with the `plugin/members/save` partial, called with a value that holds the post's `id` and `path`, or with a plain form that posts `entity_id` and `return_to` to `/p/members/save`.
+Create these pages with a section of the matching type (`members_pricing`, `members_signin`, `members_welcome`, `members_account`), or add a text block with the anchor `members` and the plugin fills it. A theme can put a Save button on a post with the `plugin/members/save` partial, called with a value that holds the post's `id` and `path`, or with a plain form that posts `entity_id` and `return_to` to `/p/members/save`.
 
 The pages work without JavaScript.
 
 ### Members-only posts
 
-The plugin is the site's access provider. In the post editor, **Who can read this** offers Public and Members. A visitor with a confirmed, active sign-in reads a Members post in full; everyone else sees the teaser (the part before the cut). The page of a signed-in visitor is not stored in the shared page cache. Paid and tier choices arrive with the paid part, and so does a sign-in prompt at the cut: until then a visitor who is not granted sees the teaser only. A theme can add a `members_gate` section to show its own prompt there.
+The plugin is the site's access provider. In the post editor, **Who can read this** offers Public, Members, Paid subscribers and one choice per tier. Archived tiers stay listed as "<name> (archived)" so a post that already uses one keeps its label. The choices come from the `access_options` source and list at most 48 entries, active tiers first.
+
+- **Members**: any visitor with a confirmed, active sign-in.
+- **Paid subscribers**: a member with a paid plan or a complimentary plan.
+- **A tier**: a member whose plan or complimentary plan is that tier.
+
+Everyone else sees the teaser (the part before the cut) and, below it, the gate card. The card is the `members_gate` section: "This post is for members" with a Join free link, or "This post is for paying subscribers" with a See plans link, and a sign-in link. It carries no tier names and nothing about the visitor, because it sits in the shared cached page. A theme that defines its own `members_gate` section replaces it. The page of a signed-in visitor is not stored in the shared page cache. Access is decided from the plan the plugin keeps, never by a call to Stripe while a page loads, and any doubt or error shows the teaser, never the full post.
+
+The teaser page is cached for up to 60 seconds, so a reader who pays while a post is open may need to reload it once to see the full text.
+
+## Paid subscriptions
+
+The owner manages tiers in the **Tiers** tab (owner only): a name, a slug that cannot change after it is created, benefits (one per line), a currency, a monthly and an annual price, trial days, and an optional founding seat cap. Saving a tier creates or updates its Stripe product and prices; a price is never changed in place, so a new amount gets a new Stripe price and existing subscribers keep the one they bought. A tier that did not finish syncing shows "not synced" with a Sync button. Archiving a tier hides it from new buyers; its members keep what they have.
+
+- A visitor picks a tier and an interval on `/subscribe` and continues to Stripe Checkout, which Stripe hosts. Card details never reach the site.
+- Back from Checkout, the buyer is signed in on the `/welcome` page with a one-time link tied to that Checkout session; the plan itself comes from Stripe's signed events.
+- Changing the plan, updating the card and cancelling happen only in Stripe's customer portal, reached from `/account` (Manage billing). The plugin has no cancel or change form of its own.
+- A canceled subscription keeps access until the end of the period already paid. After a failed payment access continues for the setting **Days of access after a failed payment** (0 to 30, default 7) past the period end.
+- The team can give a **complimentary plan** from the Members tab: a tier, an end date, or both. A tier without a date has no end; a date without a tier grants paid access but no tier. Dates are at most five years ahead.
+
+## Stripe setup
+
+1. In the Stripe dashboard create a restricted key with write access to Products, Prices, Checkout Sessions and the Customer portal. Paste it into **Stripe restricted key** in the plugin's settings. It is stored write-only and never shown again.
+2. Add a webhook endpoint `https://<your site>/p/members/hooks/stripe` that sends exactly these events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`. Paste its signing secret into **Stripe webhook secret**.
+3. Configure the customer portal in the Stripe dashboard (which changes and cancellations it allows).
+4. Open the Tiers tab and press **Check key**. The tab shows whether the key is accepted and whether it is a test or a live key, read from the key prefix. Never the key itself.
+
+Without a key, `/subscribe` still lists the plans, and checkout and billing say that payments are not set up. Events are accepted only with a valid signature, each event is applied once, and an event older than the last one applied is ignored.
 
 ## Settings
 
@@ -36,28 +63,32 @@ The plugin is the site's access provider. In the post editor, **Who can read thi
 - **Delete inactive unsubscribed members after (months)**: 1 to 24, default 24.
 - **Welcome text**: shown on the page a member lands on after signing in, and used as the text of the welcome email.
 - **Send a welcome email** and **Welcome email subject**: see Newsletter.
+- **Stripe restricted key** and **Stripe webhook secret**: see Stripe setup. Both are write-only.
+- **Days of access after a failed payment**: 0 to 30, default 7.
 - **Newsletter provider** and the keys, regions and domains of each provider, **Count opens and clicks** (`track_opens`) and **Newsletter footer text**: see Newsletter. Keys are write-only and visible to the owner only; the Emails tab never shows them.
 
 The From address of every mail is the site's own mail identity; a plugin cannot set it.
 
 ## Permissions
 
-- `db`: stores members, consents, sign-in tokens, sessions, saved posts and events in the plugin's own tables.
+- `db`: stores members, tiers, consents, sign-in tokens, sessions, saved posts, events and processed Stripe events in the plugin's own tables.
 - `kv`: declared now, used by later versions. The request counters are in the database, not in kv, so a full kv store cannot switch the limits off.
 - `settings`: reads its own settings.
 - `mail.send`: sends the confirmation and sign-in mails, the welcome email and, with site mail as the provider, newsletter issues.
 - `entities.read`: finds the title of a saved post and the site address.
 - `log`: writes a step name and an error code when something fails; never an address, token or cookie value.
 - `terms.read`: resolves a tag segment of the newsletter to the posts that carry the tag.
-- `http.fetch`: posts newsletter batches to the email provider you chose and fetches the signing certificate of Amazon SNS messages. It reaches only the provider hosts the manifest lists. Declared for Stripe too, which a later version uses.
-- `builder.data`: answers the `access_options` source, which lists the choices of the post editor's "Who can read this" setting (see Use). It reads nothing and returns no member data.
+- `http.fetch`: calls the Stripe API (`api.stripe.com` only) to sync tiers, start Checkout, read a finished Checkout session and open the billing portal. It is never used on a page view or by the access check.
+- `builder.data`: answers the `access_options` source, which lists the choices of the post editor's "Who can read this" setting (see Use). It returns tier names and levels only, no member data.
 
 ## Data kept
 
 Every row belongs to one member and is deleted with the member, except the request counters and suppressions at the end of this list.
 
-- **Members**: email address, name, note, status, how they arrived (the page they signed up on), when they joined, confirmed and were last active, and an optional complimentary-until date. Kept while the member is active. Unsubscribed or lapsed members with no activity for `retention_months` months (default 24) are deleted. Unconfirmed (pending) members are deleted after 30 days.
-- **Consents**: the wording version, the page, how the consent was given (form, admin or import), whether it was confirmed and when. This is the proof of consent; it goes with the member.
+- **Members**: email address, name, note, status, how they arrived (the page they signed up on), when they joined, confirmed and were last active, and an optional complimentary tier and end date. For a paying member also the plan: tier, status, interval, the end of the current period, whether it ends then, the Stripe customer and subscription ids and the time of the last Stripe event applied. Kept while the member is active. Unsubscribed or lapsed members with no activity for `retention_months` months (default 24) are deleted, unless they hold a plan, were paid up to a date inside that period, or have a complimentary plan that has no end or ended inside it. Unconfirmed (pending) members are deleted after 30 days.
+- **Consents**: the wording version, the page, how the consent was given (form, admin, import or checkout), whether it was confirmed and when. This is the proof of consent; it goes with the member.
+- **Tiers**: what the owner typed (name, slug, benefits, currency, prices, trial days, founding cap, order) and the Stripe product and price ids. Not member data. Kept; an archived tier stays so members and posts that use it keep their label.
+- **Stripe events** (`stripe_events`): the id and type of each event the webhook applied, and a one-time claim (a hash of the Checkout session id) for each Checkout return, with the time. Used so an event or a return is applied once. Deleted after 90 days.
 - **Sign-in tokens**: a hash only, never the token. They work once and for 15 min, and are deleted after that.
 - **Sessions**: a hash of the cookie value only, valid for 30 days and renewed while the member is active. Expired sessions are deleted hourly.
 - **Email lists and labels**: which lists a member is on and which labels the team gave them.
@@ -70,7 +101,7 @@ Every row belongs to one member and is deleted with the member, except the reque
 - **Request counters**: for the limits below, one row per address and hour (and one for the site-wide count of new-address mails). The row holds a keyed hash of the address that changes every hour, never the address, and a count. Rows of past hours are deleted by the hourly clean-up, so a row lives at most about two hours.
 - **Cookies**: `s` is the session. `ref` (30 days) holds one coarse arrival label such as search or social, never a URL; it is read at signup and kept on the signup event.
 
-A member can download their profile, consents, lists and labels, saved posts and events from `/account`. The send logs and the welcome record are not in that file; the site team can give them on request. This version has no route that deletes a member: only the retention rules above remove members, and an active member is kept until a later version adds deletion. Data is never sold. Nothing leaves the site except what the Newsletter section lists, to the email provider the owner chose, and to the payment provider in a later version.
+A member can download their profile, consents, lists and labels, saved posts and events from `/account`. The send logs and the welcome record are not in that file; the site team can give them on request. This version has no route that deletes a member: only the retention rules above remove members, and an active member is kept until a later version adds deletion. Data is never sold. Nothing leaves the site except what the Newsletter section lists, to the email provider the owner chose, and to Stripe, which receives the buyer's email address, the tier and the interval (and the member number as a reference). No card data is ever sent to or stored by the site: it is entered on Stripe.
 
 ## Newsletter
 
@@ -137,12 +168,12 @@ Owners and editors can open `/api/v1/p/members/admin/members.csv`. The admin pag
 - `name`: the name, if any.
 - `note`: the team's note.
 - `subscribed_to_emails`: `true` when the member is active and on at least one email list.
-- `complimentary_plan`: `true` while a complimentary-until date is in the future.
-- `stripe_customer_id`: empty in this version.
+- `complimentary_plan`: `true` while a complimentary plan is active: its end date is in the future, or it has a tier and no end.
+- `stripe_customer_id`: the Stripe customer id of a paying member, otherwise empty.
 - `created_at`: when the member joined, in UTC (RFC 3339).
 - `deleted_at`: empty in this version.
 - `labels`: the labels, joined with commas.
-- `tiers`: empty in this version.
+- `tiers`: the tier slugs the member holds now (plan or complimentary), joined with commas.
 
 A text cell that starts with `=`, `+`, `-` or `@` gets a leading quote so a spreadsheet does not run it. The file is limited to about 900 KiB; a bigger list is refused with an "export too large" answer.
 
@@ -154,7 +185,8 @@ A text cell that starts with `=`, `+`, `-` or `@` gets a leading quote so a spre
 - The Members CSV holds up to about 900 KiB.
 - The admin list shows 50 members per page.
 - Newsletter sending is paced as described in Newsletter: Mailgun and Amazon SES about 1,560 messages an hour, site mail within half of the mail quota.
-- A members-only post checks the visitor's session once per request, in at most 1 second; any doubt or error shows the teaser, never the full post.
+- A members-only post checks the visitor's session once per request, in at most 1 second; any doubt or error shows the teaser, never the full post. A paid or tier post also reads the member's plan from the database in that call, and never calls Stripe.
+- Calls to Stripe from a page request (tier sync, Checkout, billing portal) wait at most 8 seconds in total.
 
 ## Security notes
 
