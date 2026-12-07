@@ -49,7 +49,18 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 		if err != nil {
 			return p, nil
 		}
-		out = placeBlock(p, welcomeType, welcomeContent(p.Query["from"], sess, s))
+		var ret returnOutcome
+		if id := p.Query["session_id"]; id != "" {
+			// Back from Checkout: the payer is signed in with a fresh cookie, which
+			// replaces whatever cookie the page view slid or cleared.
+			if ret = completeCheckoutReturn(id, now(), sess); ret.Session != nil {
+				sess, cookies = ret.Session, nil
+				if ret.Cookie != nil {
+					cookies = []sdk.SetCookie{*ret.Cookie}
+				}
+			}
+		}
+		out = placeBlock(p, welcomeType, paidWelcome(welcomeContent(p.Query["from"], sess, s), ret))
 	case pathAccount:
 		out = placeBlock(p, accountType, accountContent(sess))
 	}
