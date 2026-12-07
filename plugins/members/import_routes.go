@@ -31,7 +31,7 @@ func importRoute(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 
 // importHandlers maps a route to its handler. Every entry is owner only.
 var importHandlers = map[string]func(sdk.HTTPRequest) sdk.HTTPResponse{
-	"POST /admin/import/chunk":      notYet,
+	"POST /admin/import/chunk":      serveChunk,
 	"POST /admin/import/dry-run":    notYet,
 	"GET /admin/import/dry-run.csv": notYet,
 	"POST /admin/import/commit":     notYet,
