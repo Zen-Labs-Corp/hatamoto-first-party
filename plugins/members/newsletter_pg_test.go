@@ -638,3 +638,52 @@ func TestPlannedNotStarvedPG(t *testing.T) {
 		t.Fatalf("the planned issue was not started: %d", n)
 	}
 }
+
+// TestBlockAndPromotePG runs the block update on real SQL: a paused issue and
+// an account refusal write their reason, the first tick that sends clears it,
+// and a planned issue starts once its post is published.
+func TestBlockAndPromotePG(t *testing.T) {
+	useOffsetClock(t)
+	e, id := pgNewsletter(t, 4)
+	reason := func() string {
+		ctx := context.Background()
+		var s string
+		if err := e.pool.QueryRow(ctx, `SELECT blocked_reason FROM `+e.schema+`.issues WHERE id = $1`, id).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	p := &qprov{claim: 10, batch: 10}
+	providerFn = func(nlSettings) (provider, error) { return p, nil }
+	t.Cleanup(func() { providerFn = pickProvider })
+
+	e.entities[0]["status"] = "draft"
+	sendTick(newBudget())
+	if reason() != pausedReason || len(p.sent) != 0 {
+		t.Fatalf("paused: %q, %d sent", reason(), len(p.sent))
+	}
+	e.entities[0]["status"] = "published"
+	p.outcome, p.reason = outBlocked, accountDenied
+	sendTick(newBudget())
+	if reason() != accountDenied || sendStates(t, e) != "queued=4" {
+		t.Fatalf("refused: %q, %s", reason(), sendStates(t, e))
+	}
+	p.outcome = ""
+	sendTick(newBudget())
+	if reason() != "" || sendStates(t, e) != "sent=4" {
+		t.Fatalf("fixed: %q, %s", reason(), sendStates(t, e))
+	}
+
+	seed(t, e, `INSERT INTO issues (entity_id, subject, audience, mode, state, provider) VALUES ('e2', 'Two', '{"kind":"everyone"}', 'on_publish', 'planned', 'site')`)
+	e.entities = append(e.entities, composeEntity("scheduled", map[string]any{attrBody: "<p>Two</p>"}))
+	e.entities[1]["id"] = "e2"
+	sendTick(newBudget())
+	if count(t, e, `SELECT count(*) FROM issues WHERE entity_id = 'e2' AND state = 'planned'`) != 1 {
+		t.Fatal("a scheduled post started its issue")
+	}
+	e.entities[1]["status"] = "published"
+	sendTick(newBudget())
+	if count(t, e, `SELECT count(*) FROM issues WHERE entity_id = 'e2' AND state = 'started'`) != 1 {
+		t.Fatal("a published post did not start its issue")
+	}
+}
