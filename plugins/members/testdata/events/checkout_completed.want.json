@@ -1,0 +1,1 @@
+{"match":"email","email":"ada@example.com","member_ref":"42","customer_id":"cus_test1","subscription_id":"sub_test1","tier":"pro","interval":"month","status":"active","event_at":1800000000,"ours":true}

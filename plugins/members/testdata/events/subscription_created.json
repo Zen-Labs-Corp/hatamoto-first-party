@@ -1,0 +1,1 @@
+{"id":"evt_test2","object":"event","type":"customer.subscription.created","created":1800000010,"data":{"object":{"id":"sub_test1","object":"subscription","customer":"cus_test1","status":"trialing","cancel_at_period_end":false,"current_period_end":1801200000,"metadata":{"hm_tier":"pro"},"items":{"data":[{"price":{"id":"price_test1","recurring":{"interval":"month"}}}]}}}}
