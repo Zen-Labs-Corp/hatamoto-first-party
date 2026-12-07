@@ -49,12 +49,13 @@ const sqlSetCheckoutPlan = `UPDATE members SET stripe_customer_id = coalesce(nul
 	`tier_slug = $4::text, plan_interval = coalesce(nullif($5::text, ''), plan_interval) WHERE id = $1::bigint`
 
 // sqlApplySubscription matches the member by subscription id, or by customer id
-// while the member holds no subscription yet, and writes nothing from an event
+// while the member holds no subscription yet or only one that has ended (a
+// returning customer's new subscription replaces it), and writes nothing from an event
 // older than the last one applied. It answers how many members matched and
 // changed, and whether the customer is a member at all.
 const sqlApplySubscription = `WITH m AS (SELECT id FROM members WHERE stripe_subscription_id = $1 ` +
-	`OR (stripe_subscription_id IS NULL AND stripe_customer_id = nullif($2::text, ''))), ` +
-	`u AS (UPDATE members SET stripe_subscription_id = coalesce(stripe_subscription_id, $1), ` +
+	`OR (stripe_customer_id = nullif($2::text, '') AND (stripe_subscription_id IS NULL OR plan_status IN ('canceled', 'incomplete_expired')))), ` +
+	`u AS (UPDATE members SET stripe_subscription_id = CASE WHEN plan_status IN ('canceled', 'incomplete_expired') THEN $1 ELSE coalesce(stripe_subscription_id, $1) END, ` +
 	`stripe_customer_id = coalesce(stripe_customer_id, nullif($2::text, '')), ` +
 	`tier_slug = coalesce((SELECT slug FROM tiers WHERE nullif($9::text, '') IN (monthly_price_id, annual_price_id)), nullif($3::text, ''), tier_slug), ` +
 	`plan_status = $4::text, ` +

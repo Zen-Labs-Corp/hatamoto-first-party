@@ -31,8 +31,8 @@ const sqlAttachClaim = `WITH c AS (DELETE FROM pending_claims WHERE id = $2::big
 
 // sqlApplyClaimSubscription is sqlApplySubscription for a pending claim.
 const sqlApplyClaimSubscription = `WITH m AS (SELECT id FROM pending_claims WHERE subscription_id = $1 ` +
-	`OR (subscription_id IS NULL AND customer_id = nullif($2::text, ''))), ` +
-	`u AS (UPDATE pending_claims SET subscription_id = coalesce(subscription_id, $1), ` +
+	`OR (customer_id = nullif($2::text, '') AND (subscription_id IS NULL OR plan_status IN ('canceled', 'incomplete_expired')))), ` +
+	`u AS (UPDATE pending_claims SET subscription_id = CASE WHEN plan_status IN ('canceled', 'incomplete_expired') THEN $1 ELSE coalesce(subscription_id, $1) END, ` +
 	`customer_id = coalesce(customer_id, nullif($2::text, '')), ` +
 	`tier_slug = coalesce((SELECT slug FROM tiers WHERE nullif($9::text, '') IN (monthly_price_id, annual_price_id)), nullif($3::text, ''), tier_slug), ` +
 	`plan_status = $4::text, ` +

@@ -70,12 +70,17 @@ func newPlanRig(t *testing.T) *planRig {
 	r.h.db[sqlApplySubscription] = func(a []any) (string, int64, error) {
 		r.subs = append(r.subs, a)
 		matched := 0
-		if r.heldSub != "" && r.heldSub == argStr(a, 0) || r.heldSub == "" && r.heldCustomer != "" && r.heldCustomer == argStr(a, 1) {
+		ended := r.heldStatus == "canceled" || r.heldStatus == "incomplete_expired"
+		if r.heldSub != "" && r.heldSub == argStr(a, 0) || (r.heldSub == "" || ended) && r.heldCustomer != "" && r.heldCustomer == argStr(a, 1) {
 			matched = 1
 		}
 		r.updated = 0
 		if matched == 1 && argInt(a, 7) >= r.heldEventAt {
 			r.updated = 1
+			if ended {
+				r.heldSub = argStr(a, 0)
+			}
+			r.heldStatus = argStr(a, 3)
 			r.heldEventAt = argInt(a, 7)
 			r.heldTier = tierOf(r.m.prices, a)
 		}
@@ -299,6 +304,20 @@ func TestStripeEvents(t *testing.T) {
 		p, _, _ := mapEvent(fixtureEvent(t, "subscription_created"))
 		if err := applySubscription(p); err != nil || r.updated != 1 {
 			t.Fatalf("err %v updated %d", err, r.updated)
+		}
+	})
+
+	t.Run("a returning customer's new subscription replaces the ended one", func(t *testing.T) {
+		r := newPlanRig(t)
+		r.heldSub, r.heldCustomer, r.heldStatus, r.heldEventAt = "sub_old", "cus_test1", "canceled", 1700000000
+		p, _, _ := mapEvent(fixtureEvent(t, "subscription_created"))
+		if err := applySubscription(p); err != nil || r.updated != 1 || r.heldSub != p.SubscriptionID || r.heldStatus != p.Status {
+			t.Fatalf("err %v updated %d sub %q status %q", err, r.updated, r.heldSub, r.heldStatus)
+		}
+		// a live subscription is not replaced by another one of the customer
+		r.heldSub, r.heldStatus = "sub_live", "active"
+		if err := applySubscription(p); err != nil || r.updated != 0 || r.heldSub != "sub_live" {
+			t.Fatalf("err %v updated %d sub %q", err, r.updated, r.heldSub)
 		}
 	})
 
