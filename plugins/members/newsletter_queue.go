@@ -51,6 +51,7 @@ const (
 		`FROM (SELECT * FROM issues WHERE state = 'planned' AND mode = 'on_publish' ORDER BY id LIMIT 10) i`
 	sqlClaim = `WITH c AS (SELECT s.id FROM sends s WHERE s.state = 'queued' AND s.next_attempt_at <= $1::timestamptz ` +
 		`AND s.lease_until <= $1::timestamptz AND s.issue_id IN (SELECT x::bigint FROM jsonb_array_elements_text($4::jsonb) x) ` +
+		`AND EXISTS (SELECT 1 FROM issues i WHERE i.id = s.issue_id AND i.state IN ('started', 'sending')) ` +
 		`ORDER BY s.issue_id, s.id LIMIT $3::int FOR UPDATE SKIP LOCKED), ` +
 		`u AS (UPDATE sends t SET lease_until = $2::timestamptz FROM c WHERE t.id = c.id ` +
 		`RETURNING t.id, t.issue_id, t.member_id, t.code, t.variant, t.attempts) ` +
@@ -59,7 +60,8 @@ const (
 		`'consent_at', (SELECT max(c2.confirmed_at) FROM consents c2 WHERE c2.member_id = u.member_id AND c2.confirmed)) ORDER BY u.id), '[]'::jsonb) ` +
 		`FROM u JOIN members m ON m.id = u.member_id`
 	sqlMarkSending = `WITH u AS (UPDATE sends SET state = 'sending', lease_until = $2::timestamptz ` +
-		`WHERE id IN (SELECT x::bigint FROM jsonb_array_elements_text($1::jsonb) x) AND state = 'queued' RETURNING id) ` +
+		`WHERE id IN (SELECT x::bigint FROM jsonb_array_elements_text($1::jsonb) x) AND state = 'queued' ` +
+		`AND EXISTS (SELECT 1 FROM issues i WHERE i.id = sends.issue_id AND i.state IN ('started', 'sending')) RETURNING id) ` +
 		`SELECT coalesce(jsonb_agg(id ORDER BY id), '[]'::jsonb) FROM u`
 	sqlSettle = `UPDATE sends s SET state = x.st, reason = x.r, provider_message_id = x.p, attempts = s.attempts + x.a, ` +
 		`next_attempt_at = coalesce(nullif(x.n, '')::timestamptz, s.next_attempt_at), ` +
@@ -510,8 +512,8 @@ func processClaim(p provider, s nlSettings, key []byte, rows []queueRow, bodies 
 }
 
 // markSending moves the batch's rows to sending in one UPDATE and returns the
-// messages whose row it moved: a row cancelled meanwhile (an unsubscribe) is
-// not sent.
+// messages whose row it moved: a row cancelled meanwhile (an unsubscribe) or
+// of an issue stopped meanwhile is not sent.
 func markSending(batch []outMsg) ([]outMsg, error) {
 	want := make([]int64, len(batch))
 	for i, m := range batch {

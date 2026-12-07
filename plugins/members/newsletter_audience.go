@@ -224,6 +224,7 @@ const (
 		`FROM suppressions WHERE hash IN (SELECT jsonb_array_elements_text($1::jsonb))`
 	sqlFanoutInsert = `INSERT INTO sends (issue_id, member_id, code, variant, state, reason) ` +
 		`SELECT $1::bigint, (x->>'m')::bigint, x->>'c', x->>'v', x->>'s', x->>'r' FROM jsonb_array_elements($2::jsonb) x ` +
+		`WHERE EXISTS (SELECT 1 FROM issues WHERE id = $1::bigint AND state = 'started') ` +
 		`ON CONFLICT (issue_id, member_id) DO NOTHING`
 	sqlFanoutCursor = `UPDATE issues SET fanout_after = $2 WHERE id = $1::bigint`
 )

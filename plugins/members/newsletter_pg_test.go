@@ -687,3 +687,50 @@ func TestBlockAndPromotePG(t *testing.T) {
 		t.Fatal("a published post did not start its issue")
 	}
 }
+
+// TestStopDuringTickPG: a tick read the issue as started, then the issue was
+// stopped. Its fan-out inserts nothing, its claim and its mark send nothing,
+// and the issue ends cancelled (nothing was sent) with no row left to send.
+func TestStopDuringTickPG(t *testing.T) {
+	useOffsetClock(t)
+	e := openPG(t)
+	seed(t, e, `INSERT INTO members (email, status, added_by) SELECT 'm' || g || '@example.com', 'active', 'form' FROM generate_series(1, 20) g`)
+	seed(t, e, `INSERT INTO issues (entity_id, subject, audience, mode, state, provider) VALUES ('e1', 'Hello', '{"kind":"everyone"}', 'now', 'started', 'site')`)
+	id := count(t, e, `SELECT id FROM issues`)
+	stale := issue{ID: id, State: "started", Audience: audience{"everyone", ""}}
+	if code, msg := stopIssue(id); code != 200 {
+		t.Fatalf("stop: %d %s", code, msg)
+	}
+	key, err := nlKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	is := stale
+	if _, err := fanoutPage(&is, key, postAccess{Level: "members"}); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sends`); n != 0 {
+		t.Fatalf("fan-out of a stopped issue inserted %d rows", n)
+	}
+	// A row that exists anyway (inserted before the stop, or by hand) is not
+	// claimed or marked either.
+	seed(t, e, `INSERT INTO sends (issue_id, member_id, code, variant, state) SELECT $1::bigint, id, md5(id::text) || md5(email), 'full', 'queued' FROM members`, id)
+	p := &qprov{claim: 10, batch: 10}
+	providerFn = func(nlSettings) (provider, error) { return p, nil }
+	t.Cleanup(func() { providerFn = pickProvider })
+	s := nlSettings{}
+	_, _ = drain(p, s, nil, []int64{id}, map[int64]issueBody{id: {}}, map[int64]string{id: "Hello"}, newBudget())
+	if len(p.sent) != 0 {
+		t.Fatalf("a stopped issue sent %d", len(p.sent))
+	}
+	if got := sendStates(t, e); got != "queued=20" {
+		t.Errorf("states: %s", got)
+	}
+	if count(t, e, `SELECT count(*) FROM issues WHERE id = $1 AND state = 'cancelled'`, id) != 1 {
+		t.Error("issue not cancelled")
+	}
+	// A mark of a claimed row after the stop moves nothing.
+	if got, err := markSending([]outMsg{{SendID: count(t, e, `SELECT min(id) FROM sends`)}}); err != nil || len(got) != 0 {
+		t.Errorf("mark after stop: %v %v", got, err)
+	}
+}

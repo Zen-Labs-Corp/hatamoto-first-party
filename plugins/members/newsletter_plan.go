@@ -62,6 +62,11 @@ const (
 		`WHERE id = $1::bigint AND state IN ('started', 'sending') RETURNING id) ` +
 		`UPDATE sends SET state = 'cancelled', reason = 'stopped', lease_until = '-infinity'::timestamptz ` +
 		`WHERE issue_id IN (SELECT id FROM i) AND state = 'queued'`
+	// sqlStopRecheck runs after sqlStopIssue, on a fresh snapshot: a row a tick
+	// marked sending while the stop ran was not seen by its decision, and the
+	// issue then goes from cancelled to stopped so its post stays locked.
+	sqlStopRecheck = `UPDATE issues SET state = 'stopped' WHERE id = $1::bigint AND state = 'cancelled' AND finished_at = $2::timestamptz ` +
+		`AND EXISTS (SELECT 1 FROM sends WHERE issue_id = issues.id AND state IN ('sent', 'sending', 'unknown'))`
 	sqlCancelPlannedByID = `UPDATE issues SET state = 'cancelled', finished_at = $2::timestamptz WHERE id = $1::bigint AND state = 'planned'`
 )
 
@@ -229,7 +234,12 @@ func cancelIssue(id int64) (int, string) {
 // can be closed this way. Queued mail is dropped without sending, mail already
 // sent stays, and a post someone received cannot be planned again.
 func stopIssue(id int64) (int, string) {
-	if _, err := dbExecN(sqlStopIssue, id, timeArg(now())); err != nil {
+	at := timeArg(now())
+	if _, err := dbExecN(sqlStopIssue, id, at); err != nil {
+		logWarn("stop: " + hostCode(err))
+		return http.StatusServiceUnavailable, "Try again later."
+	}
+	if _, err := dbExecN(sqlStopRecheck, id, at); err != nil {
 		logWarn("stop: " + hostCode(err))
 		return http.StatusServiceUnavailable, "Try again later."
 	}
