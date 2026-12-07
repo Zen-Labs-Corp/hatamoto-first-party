@@ -1,7 +1,7 @@
 # docs kit
 
 Sets a site up as a documentation site: the `doc-tools` plugin (instant search, page feedback,
-a Markdown copy of every doc page), the `kawaakari` theme, the `doc` content type, five starter
+a Markdown copy of every doc page), the `kawaakari` theme, the `doc` content type, five
 pages and a header, a sidebar and a footer menu. It needs Hatamoto v1.4.7 or newer (`sdk ^0.30`).
 Plugin details: [doc-tools](../../plugins/doc-tools/README.md).
 
