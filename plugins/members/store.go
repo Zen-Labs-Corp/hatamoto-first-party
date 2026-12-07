@@ -51,6 +51,7 @@ type tokenRow struct {
 	MemberID int64     `json:"member_id"`
 	Purpose  string    `json:"purpose"`
 	From     string    `json:"from_path"`
+	Claim    int64     `json:"claim_id"` // the pending claim a "claim" token attaches
 	Created  time.Time `json:"created_at"`
 }
 
@@ -58,20 +59,21 @@ const memberCols = `jsonb_build_object('id', id, 'email', email, 'name', name, '
 
 const sqlMemberByEmail = `SELECT coalesce(jsonb_agg(` + memberCols + `), '[]'::jsonb) FROM members WHERE email = $1`
 
-const sqlInsertPending = `WITH i AS (INSERT INTO members (email, status, source, added_by, created_at, last_active_at, confirmed_at) ` +
-	`VALUES ($1, $2::text, $3, 'form', $4::timestamptz, $4::timestamptz, CASE WHEN $2::text = 'active' THEN $4::timestamptz END) ` +
+const sqlInsertPending = `WITH i AS (INSERT INTO members (email, status, source, added_by, created_at, last_active_at, confirmed_at, checkout_ref) ` +
+	`VALUES ($1, $2::text, $3, 'form', $4::timestamptz, $4::timestamptz, CASE WHEN $2::text = 'active' THEN $4::timestamptz END, nullif($5::text, '')) ` +
 	`ON CONFLICT (email) DO NOTHING RETURNING id, email, name, status, source, created_at) ` +
 	`SELECT coalesce(jsonb_agg(` + memberCols + `), '[]'::jsonb) FROM i`
 
 const sqlInsertConsent = `INSERT INTO consents (member_id, kind, text_version, page, how, confirmed, created_at, confirmed_at) ` +
 	`VALUES ($1::bigint, $2, $3, $4, $5, $6::boolean, $7::timestamptz, CASE WHEN $6::boolean THEN $7::timestamptz END)`
 
-const sqlInsertToken = `INSERT INTO sign_in_tokens (token_hash, member_id, purpose, from_path, created_at) ` +
-	`VALUES ($1, $2::bigint, $3, $4, $5::timestamptz)`
+const sqlInsertToken = `INSERT INTO sign_in_tokens (token_hash, member_id, purpose, from_path, created_at, claim_id) ` +
+	`VALUES ($1, $2::bigint, $3, $4, $5::timestamptz, nullif($6::bigint, 0))`
 
 const sqlTakeToken = `WITH t AS (UPDATE sign_in_tokens SET used_at = $2::timestamptz WHERE token_hash = $1 AND used_at IS NULL ` +
-	`RETURNING member_id, purpose, from_path, created_at) ` +
-	`SELECT coalesce(jsonb_agg(jsonb_build_object('member_id', member_id, 'purpose', purpose, 'from_path', from_path, 'created_at', created_at)), '[]'::jsonb) FROM t`
+	`RETURNING member_id, purpose, from_path, created_at, claim_id) ` +
+	`SELECT coalesce(jsonb_agg(jsonb_build_object('member_id', member_id, 'purpose', purpose, 'from_path', from_path, 'created_at', created_at, ` +
+	`'claim_id', coalesce(claim_id, 0))), '[]'::jsonb) FROM t`
 
 const sqlConfirmMember = `WITH m AS (UPDATE members SET status = 'active', confirmed_at = $2::timestamptz, last_active_at = $2::timestamptz ` +
 	`WHERE id = $1::bigint AND status = 'pending' RETURNING id) ` +
@@ -88,6 +90,13 @@ const sqlSessionByHash = `SELECT coalesce(jsonb_agg(jsonb_build_object('member_i
 const sqlSlideSession = `UPDATE sessions SET expires_at = $2::timestamptz, slid_at = $3::timestamptz WHERE id_hash = $1`
 
 const sqlDeleteSession = `DELETE FROM sessions WHERE id_hash = $1`
+
+// sqlReleaseCheckout runs at the first email-verified sign-in of a member a
+// Checkout created: it clears checkout_ref and ends every session the member
+// holds, so whoever paid with the address no longer has a way in. For any other
+// member it changes nothing.
+const sqlReleaseCheckout = `WITH r AS (UPDATE members SET checkout_ref = NULL WHERE id = $1::bigint AND checkout_ref IS NOT NULL RETURNING id) ` +
+	`DELETE FROM sessions WHERE member_id = $1::bigint AND EXISTS (SELECT 1 FROM r)`
 
 const sqlTouchMember = `UPDATE members SET last_active_at = $2::timestamptz WHERE id = $1::bigint`
 
@@ -130,14 +139,15 @@ func memberByEmail(email string) (*member, error) {
 
 // insertPending creates a member from a form signup: pending until the
 // address is confirmed, or active at once when active is set. It returns nil
-// when the address already exists.
-func insertPending(email, source string, active bool) (*member, error) {
+// when the address already exists. checkoutRef marks a member created by a
+// Checkout session (empty for a form signup).
+func insertPending(email, source string, active bool, checkoutRef string) (*member, error) {
 	status := "pending"
 	if active {
 		status = "active"
 	}
 	var rows []member
-	if err := dbJSON(sqlInsertPending, &rows, email, status, source, timeArg(now())); err != nil {
+	if err := dbJSON(sqlInsertPending, &rows, email, status, source, timeArg(now()), checkoutRef); err != nil {
 		return nil, err
 	}
 	if len(rows) == 0 {
@@ -154,8 +164,17 @@ func recordConsent(memberID int64, kind, textVersion, page, how string, confirme
 
 // newSignInToken stores the hash of a fresh token and returns the token.
 func newSignInToken(memberID int64, purpose, from string) (raw string, err error) {
+	return storeToken(memberID, purpose, from, 0)
+}
+
+// newClaimToken is a token that, when used, attaches one pending claim.
+func newClaimToken(memberID, claimID int64) (raw string, err error) {
+	return storeToken(memberID, "claim", "", claimID)
+}
+
+func storeToken(memberID int64, purpose, from string, claimID int64) (raw string, err error) {
 	raw = newToken()
-	err = dbExec(sqlInsertToken, hashToken(raw), memberID, purpose, from, timeArg(now()))
+	err = dbExec(sqlInsertToken, hashToken(raw), memberID, purpose, from, timeArg(now()), claimID)
 	return raw, err
 }
 

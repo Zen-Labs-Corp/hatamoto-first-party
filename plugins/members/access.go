@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+
 	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
 )
@@ -14,18 +16,55 @@ func init() {
 // "Who can read this" choices of the post editor. The core adds Public itself.
 const accessOptionsSource = "access_options"
 
-// builderData answers the access_options source with the levels this version
-// can grant. It reads nothing. Tier items come with the paid part.
+// builderData answers the access_options source: Members, Paid subscribers,
+// then one item per tier. A database error answers that request with Error set
+// (the editor then offers Public only); it never fails the whole call.
 func builderData(r sdk.BuilderDataRequest) (sdk.BuilderDataRequest, error) {
 	for _, q := range r.Requests {
 		if q.Source != "ext.members."+accessOptionsSource {
 			continue
 		}
-		r.Results = append(r.Results, sdk.BuilderDataResult{ID: q.ID, Items: []sdk.BuilderDataItem{
-			{Title: "Members", Attrs: map[string]string{"level": sdk.AccessMembers}},
-		}})
+		items, err := accessOptions(q.Limit)
+		res := sdk.BuilderDataResult{ID: q.ID, Items: items}
+		if err != nil {
+			logWarn("access: options " + hostCode(err))
+			res = sdk.BuilderDataResult{ID: q.ID, Error: "unavailable"}
+		}
+		r.Results = append(r.Results, res)
 	}
 	return r, nil
+}
+
+// accessOptions lists the choices: the two levels, then the active tiers by
+// sort order, then the archived ones titled "<name> (archived)" so a post that
+// is already gated by one keeps a label. The answer is cut at limit, never
+// above sdk.MaxBuilderDataItems (the host fails a longer one whole), so the
+// archived tiers are the first to go. It reads the database only.
+func accessOptions(limit int) ([]sdk.BuilderDataItem, error) {
+	if limit <= 0 || limit > sdk.MaxBuilderDataItems {
+		limit = sdk.MaxBuilderDataItems
+	}
+	items := []sdk.BuilderDataItem{
+		{Title: "Members", Attrs: map[string]string{"level": sdk.AccessMembers}},
+		{Title: "Paid subscribers", Attrs: map[string]string{"level": sdk.AccessPaid}},
+	}
+	tiers, err := listTiers(true)
+	if err != nil {
+		return nil, err
+	}
+	for _, archived := range []bool{false, true} {
+		for _, t := range tiers {
+			if t.Archived != archived || !tierSlugRe.MatchString(t.Slug) || t.Name == "" {
+				continue
+			}
+			title := t.Name
+			if archived {
+				title += " (archived)"
+			}
+			items = append(items, sdk.BuilderDataItem{Title: title, Attrs: map[string]string{"level": sdk.AccessTiers, "tier": t.Slug}})
+		}
+	}
+	return items[:min(len(items), limit)], nil
 }
 
 // accessCheck answers the core's content-access question for the members
@@ -35,7 +74,8 @@ func builderData(r sdk.BuilderDataRequest) (sdk.BuilderDataRequest, error) {
 //
 // An active session always answers Level members (what the visitor holds, for
 // display); Granted is true only when the entry requires exactly members.
-// Paid and tier levels are not granted until the paid part exists.
+// A paid or tiers requirement is decided from the plan columns (access_paid.go):
+// the database only, never a call to Stripe.
 func accessCheck(c sdk.AccessCheckValue) (out sdk.AccessCheckValue, err error) {
 	out = c
 	out.Granted, out.Level = false, ""
@@ -53,6 +93,21 @@ func accessCheck(c sdk.AccessCheckValue) (out sdk.AccessCheckValue, err error) {
 		return out, nil
 	}
 	out.Level = sdk.AccessMembers
-	out.Granted = c.Required.Level == sdk.AccessMembers
+	switch c.Required.Level {
+	case sdk.AccessMembers:
+		out.Granted = true
+	case sdk.AccessPaid, sdk.AccessTiers:
+		plan, e := planOf(s.MemberID)
+		cfg, e2 := loadSettings()
+		if e != nil || e2 != nil {
+			logWarn("access: plan " + hostCode(errors.Join(e, e2)))
+			return out, nil
+		}
+		at, grace := now(), cfg.graceDays()
+		out.Granted = paidGrant(plan, c.Required.Level, c.Required.Tiers, at, grace)
+		if paid, _ := holdsPaid(plan, at, grace); paid {
+			out.Level = sdk.AccessPaid
+		}
+	}
 	return out, nil
 }

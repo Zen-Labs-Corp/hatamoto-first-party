@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -100,11 +101,11 @@ func TestAccessCheckRecoversFromPanic(t *testing.T) {
 	}
 }
 
-func TestBuilderDataAccessOptions(t *testing.T) {
-	in, _ := json.Marshal(sdk.BuilderDataRequest{Requests: []sdk.BuilderDataQuery{
-		{ID: "a", Source: "ext.members.access_options", Limit: 1000},
-		{ID: "b", Source: "ext.members.other"},
-	}})
+// optionsFor runs one builder.data call through the export and returns the
+// results by request id.
+func optionsFor(t *testing.T, reqs ...sdk.BuilderDataQuery) map[string]sdk.BuilderDataResult {
+	t.Helper()
+	in, _ := json.Marshal(sdk.BuilderDataRequest{Requests: reqs})
 	out, err := guest.Handle(sdk.BuilderData.Export(), in)
 	if err != nil {
 		t.Fatal(err)
@@ -113,11 +114,88 @@ func TestBuilderDataAccessOptions(t *testing.T) {
 	if err := json.Unmarshal(out, &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Results) != 1 || got.Results[0].ID != "a" || got.Results[0].Error != "" {
-		t.Fatalf("results %+v", got.Results)
+	byID := map[string]sdk.BuilderDataResult{}
+	for _, r := range got.Results {
+		byID[r.ID] = r
 	}
-	items := got.Results[0].Items
-	if len(items) != 1 || items[0].Title != "Members" || items[0].Attrs["level"] != "members" || items[0].Attrs["tier"] != "" {
-		t.Fatalf("items %+v", items)
+	return byID
+}
+
+func optionTitles(items []sdk.BuilderDataItem) string {
+	var out []string
+	for _, it := range items {
+		out = append(out, it.Title+"="+it.Attrs["level"]+"/"+it.Attrs["tier"])
 	}
+	return strings.Join(out, ",")
+}
+
+func useTierList(h *fakeHost, tiers []tier) {
+	h.db[sqlListTiers] = func(a []any) (string, int64, error) { return mustJSON(tiers), 0, nil }
+}
+
+func TestBuilderDataAccessOptions(t *testing.T) {
+	const src = "ext.members.access_options"
+	h := newFakeHost(t)
+	useTierList(h, []tier{
+		{Slug: "founding", Name: "Founding"}, {Slug: "old", Name: "Old", Archived: true}, {Slug: "pro", Name: "Pro"}, {Slug: "bad-", Name: "Bad"},
+	})
+	got := optionsFor(t, sdk.BuilderDataQuery{ID: "access", Source: src, Limit: 1000},
+		sdk.BuilderDataQuery{ID: "b", Source: "ext.members.other"}, sdk.BuilderDataQuery{ID: "access:p1f", Source: src, Limit: 3})
+	if len(got) != 2 || got["access"].Error != "" {
+		t.Fatalf("results %+v", got)
+	}
+	want := "Members=members/,Paid subscribers=paid/,Founding=tiers/founding,Pro=tiers/pro,Old (archived)=tiers/old"
+	if s := optionTitles(got["access"].Items); s != want {
+		t.Fatalf("items %s", s)
+	}
+	if s := optionTitles(got["access:p1f"].Items); s != "Members=members/,Paid subscribers=paid/,Founding=tiers/founding" {
+		t.Fatalf("limit 3, suffixed id: %s", s)
+	}
+	for _, it := range got["access"].Items {
+		lvl := it.Attrs["level"]
+		if it.Title == "" || (lvl != "members" && lvl != "paid" && lvl != "tiers") || (lvl == "tiers") != (it.Attrs["tier"] != "") {
+			t.Errorf("bad item %+v", it)
+		}
+		if lvl == "tiers" && !tierSlugRe.MatchString(it.Attrs["tier"]) {
+			t.Errorf("slug %q", it.Attrs["tier"])
+		}
+	}
+
+	useTierList(h, nil)
+	if s := optionTitles(optionsFor(t, sdk.BuilderDataQuery{ID: "access", Source: src, Limit: 1000})["access"].Items); s != "Members=members/,Paid subscribers=paid/" {
+		t.Fatalf("no tiers: %s", s)
+	}
+}
+
+func TestAccessOptionsCap(t *testing.T) {
+	h := newFakeHost(t)
+	var tiers []tier
+	for i := 0; i < 60; i++ {
+		tiers = append(tiers, tier{Slug: "t" + strconv.Itoa(i), Name: "Tier " + strconv.Itoa(i), Archived: i >= 50})
+	}
+	useTierList(h, tiers)
+	items := optionsFor(t, sdk.BuilderDataQuery{ID: "access", Source: "ext.members.access_options", Limit: 1000})["access"].Items
+	if len(items) != sdk.MaxBuilderDataItems {
+		t.Fatalf("%d items", len(items))
+	}
+	for _, it := range items {
+		if strings.Contains(it.Title, "archived") {
+			t.Fatalf("an archived tier kept over an active one: %s", it.Title)
+		}
+	}
+	if n := len(optionsFor(t, sdk.BuilderDataQuery{ID: "access", Source: "ext.members.access_options"})["access"].Items); n != sdk.MaxBuilderDataItems {
+		t.Fatalf("no limit: %d", n)
+	}
+}
+
+func TestAccessOptionsDatabaseError(t *testing.T) {
+	h := newFakeHost(t)
+	h.db[sqlListTiers] = func([]any) (string, int64, error) {
+		return "", 0, &sdk.HostError{Code: sdk.ErrInternal, Message: "secret"}
+	}
+	res := optionsFor(t, sdk.BuilderDataQuery{ID: "access", Source: "ext.members.access_options", Limit: 1000})["access"]
+	if res.Error == "" || len(res.Items) != 0 || strings.Contains(res.Error, "secret") {
+		t.Fatalf("%+v", res)
+	}
+	assertNoSecrets(t, h.logs)
 }

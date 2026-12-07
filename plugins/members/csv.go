@@ -22,8 +22,11 @@ const (
 )
 
 const sqlMembersCSV = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'email', x.email, 'name', x.name, 'note', x.note, 'status', x.status, ` +
-	`'created_at', x.created_at, 'comp_until', x.comp_until, 'lists_on', x.lists_on, 'labels', x.labels) ORDER BY x.id), '[]'::jsonb) ` +
-	`FROM (SELECT m.id, m.email, m.name, m.note, m.status, m.created_at, m.comp_until, ` +
+	`'created_at', x.created_at, 'comp_until', x.comp_until, 'comp_tier', coalesce(x.comp_tier, ''), 'stripe_customer_id', coalesce(x.stripe_customer_id, ''), ` +
+	`'tier_slug', coalesce(x.tier_slug, ''), 'plan_status', coalesce(x.plan_status, ''), 'current_period_end', x.current_period_end, 'past_due_since', x.past_due_since, ` +
+	`'lists_on', x.lists_on, 'labels', x.labels) ORDER BY x.id), '[]'::jsonb) ` +
+	`FROM (SELECT m.id, m.email, m.name, m.note, m.status, m.created_at, m.comp_until, m.comp_tier, m.stripe_customer_id, m.tier_slug, m.plan_status, ` +
+	`m.current_period_end, m.past_due_since, ` +
 	`(SELECT count(*) FROM member_segments ms JOIN segments g ON g.id = ms.segment_id WHERE ms.member_id = m.id AND g.kind = 'list') AS lists_on, ` +
 	`coalesce((SELECT jsonb_agg(g.name ORDER BY g.name) FROM member_segments ms JOIN segments g ON g.id = ms.segment_id ` +
 	`WHERE ms.member_id = m.id AND g.kind = 'label'), '[]'::jsonb) AS labels ` +
@@ -40,6 +43,13 @@ type csvMember struct {
 	CompUntil *time.Time `json:"comp_until"`
 	ListsOn   int        `json:"lists_on"`
 	Labels    []string   `json:"labels"`
+
+	CompTier     string     `json:"comp_tier"`
+	CustomerID   string     `json:"stripe_customer_id"`
+	TierSlug     string     `json:"tier_slug"`
+	PlanStatus   string     `json:"plan_status"`
+	PeriodEnd    *time.Time `json:"current_period_end"`
+	PastDueSince *time.Time `json:"past_due_since"`
 }
 
 // csvCell neutralises a text cell a spreadsheet would run as a formula: one
@@ -52,12 +62,20 @@ func csvCell(s string) string {
 	return s
 }
 
-func (m csvMember) record(at time.Time) []string {
-	comp := m.CompUntil != nil && m.CompUntil.After(at)
+// plan is the plan columns of the row, for the access rules of access.check.
+func (m csvMember) plan() planState {
+	return planState{Tier: m.TierSlug, Status: m.PlanStatus, PeriodEnd: m.PeriodEnd, PastDueSince: m.PastDueSince, CompTier: m.CompTier, CompUntil: m.CompUntil}
+}
+
+// record is one CSV line. complimentary_plan is true while a comp is active
+// (a date ahead, or a tier with no end); tiers is the tier slugs the member
+// holds now, by the same rules as access.check.
+func (m csvMember) record(at time.Time, graceDays int) []string {
+	comp := (m.CompUntil != nil && m.CompUntil.After(at)) || (m.CompTier != "" && m.CompUntil == nil)
 	return []string{
 		strconv.FormatInt(m.ID, 10), csvCell(m.Email), csvCell(m.Name), csvCell(m.Note),
-		strconv.FormatBool(m.Status == "active" && m.ListsOn > 0), strconv.FormatBool(comp), "",
-		m.Created.UTC().Format(time.RFC3339), "", csvCell(strings.Join(m.Labels, ",")), "",
+		strconv.FormatBool(m.Status == "active" && m.ListsOn > 0), strconv.FormatBool(comp), csvCell(m.CustomerID),
+		m.Created.UTC().Format(time.RFC3339), "", csvCell(strings.Join(m.Labels, ",")), strings.Join(grantedTiers(m.plan(), at, graceDays), ","),
 	}
 }
 
@@ -70,6 +88,10 @@ func serveMembersCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 		w := csv.NewWriter(&buf)
 		_ = w.Write(membersCSVHead)
 		at := now()
+		grace := defaultGraceDays
+		if s, err := loadSettings(); err == nil {
+			grace = s.graceDays()
+		}
 		var after int64
 		for {
 			var rows []csvMember
@@ -78,7 +100,7 @@ func serveMembersCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 				return unavailable()
 			}
 			for _, m := range rows {
-				_ = w.Write(m.record(at))
+				_ = w.Write(m.record(at, grace))
 				after = m.ID
 			}
 			w.Flush()

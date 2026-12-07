@@ -54,3 +54,36 @@ func TestMigrationCascades(t *testing.T) {
 		}
 	}
 }
+
+func TestMigrationPaid(t *testing.T) {
+	raw, err := os.ReadFile("migrations/002_paid.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sql := string(raw)
+	if !strings.HasPrefix(sql, "-- +goose Up") || strings.Contains(sql, "-- +goose Down") {
+		t.Fatal("migration needs exactly an Up section, first")
+	}
+	if bad := regexp.MustCompile(`(?i)\b(create\s+(or\s+replace\s+)?(function|trigger|extension|policy|schema)|grant|public)\b|pg_`).FindString(sql); bad != "" {
+		t.Fatalf("migration contains %q", bad)
+	}
+	if n := strings.Count(sql, "CREATE TABLE"); n != 3 {
+		t.Errorf("%d tables, want 3", n)
+	}
+	for _, table := range []string{"tiers", "stripe_events", "pending_claims"} {
+		if !strings.Contains(sql, "CREATE TABLE "+table+" (") {
+			t.Errorf("migration lacks table %s", table)
+		}
+	}
+	if !strings.Contains(sql, `'^[a-z]([a-z0-9]|-[a-z0-9]){0,39}$'`) {
+		t.Error("migration lacks the core tier slug rule")
+	}
+	if strings.Contains(sql, "comp_until") {
+		t.Error("comp_until belongs to 001")
+	}
+	for _, line := range strings.Split(sql, "\n") {
+		if regexp.MustCompile(`(?i)^\s+(add column\s+)?\w*card\w*\s`).MatchString(line) {
+			t.Errorf("card column in %q", line)
+		}
+	}
+}

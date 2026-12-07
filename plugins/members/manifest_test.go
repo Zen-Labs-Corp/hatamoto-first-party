@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -109,6 +110,12 @@ func TestManifestPermissions(t *testing.T) {
 	}
 }
 
+// ownerOnlyRoutes declare no roles: the host default is the owner alone.
+var ownerOnlyRoutes = map[string]bool{
+	"GET /admin/tiers": true, "POST /admin/tiers": true, "POST /admin/tiers/{id}/sync": true,
+	"POST /admin/tiers/{id}/archive": true, "POST /admin/stripe/test": true,
+}
+
 func TestManifestRoles(t *testing.T) {
 	m := loadManifest(t)
 	if m.UI == nil || !slices.Equal(m.UI.Roles, []string{"owner", "editor"}) {
@@ -118,6 +125,12 @@ func TestManifestRoles(t *testing.T) {
 	for _, r := range m.Routes {
 		seen[r.Method+" "+r.Path] = true
 		if strings.HasPrefix(r.Path, "/admin/") {
+			if ownerOnlyRoutes[r.Method+" "+r.Path] {
+				if r.Public || len(r.Roles) != 0 {
+					t.Errorf("%s %s: owner-only route has public %v roles %v", r.Method, r.Path, r.Public, r.Roles)
+				}
+				continue
+			}
 			if r.Public || !slices.Equal(r.Roles, []string{"owner", "editor"}) {
 				t.Errorf("%s %s: public %v roles %v", r.Method, r.Path, r.Public, r.Roles)
 			}
@@ -139,7 +152,7 @@ func TestManifestPagePaths(t *testing.T) {
 	if !slices.Equal(m.PagePaths, []string{"/subscribe", "/signin", "/welcome", "/account"}) {
 		t.Fatalf("page_paths %v", m.PagePaths)
 	}
-	if !slices.Equal(m.PageQuery, []string{"from", "sent", "e", "t"}) {
+	if !slices.Equal(m.PageQuery, []string{"from", "sent", "e", "t", "session_id", "claim"}) {
 		t.Fatalf("page_query %v", m.PageQuery)
 	}
 	if len(m.Cron) != 2 || m.Cron[0].Name != "prune" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "send" || m.Cron[1].Every != "1m" {
@@ -147,6 +160,37 @@ func TestManifestPagePaths(t *testing.T) {
 	}
 	if got := m.Limits.HookTimeoutsMS["access.check"]; got != 1000 {
 		t.Fatalf("access.check timeout %d", got)
+	}
+}
+
+// The host drops query keys a plugin does not declare, so every key the page
+// code reads (p.Query["x"], or q["x"] in the helpers that take the query) must
+// be in page_query.
+func TestManifestDeclaresEveryPageQueryKey(t *testing.T) {
+	m := loadManifest(t)
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := regexp.MustCompile(`\b(?:p\.Query|q)\["(\w+)"\]`)
+	found := 0
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, hit := range read.FindAllStringSubmatch(string(src), -1) {
+			found++
+			if !slices.Contains(m.PageQuery, hit[1]) {
+				t.Errorf("%s reads query key %q, which page_query does not declare", f, hit[1])
+			}
+		}
+	}
+	if found == 0 {
+		t.Fatal("found no page query reads: the pattern is stale")
 	}
 }
 
@@ -162,6 +206,9 @@ var contractRoutes = []string{
 	"GET /o/{token}", "GET /c/{token}",
 	"GET /admin/emails", "POST /admin/emails/plan", "POST /admin/emails/test", "POST /admin/emails/{id}/cancel", "POST /admin/emails/{id}/stop",
 	"GET /admin/segments", "POST /admin/segments",
+	"POST /checkout", "GET /portal", "POST /hooks/stripe",
+	"GET /admin/tiers", "POST /admin/tiers", "POST /admin/tiers/{id}/sync",
+	"POST /admin/tiers/{id}/archive", "POST /admin/stripe/test",
 }
 
 func TestManifestRoutesInContract(t *testing.T) {
@@ -218,5 +265,59 @@ func TestManifestNewsletterSettings(t *testing.T) {
 		if got := m.Limits.HookTimeoutsMS[hook]; got != want {
 			t.Errorf("%s timeout %d, want %d", hook, got, want)
 		}
+	}
+}
+
+func TestManifestPaid(t *testing.T) {
+	m := loadManifest(t)
+	public := map[string]bool{}
+	for _, r := range m.Routes {
+		if r.Public {
+			public[r.Method+" "+r.Path] = true
+		}
+	}
+	for _, key := range []string{"POST /checkout", "GET /portal", "POST /hooks/stripe"} {
+		if !public[key] {
+			t.Errorf("%s is not a public route", key)
+		}
+	}
+	for key := range ownerOnlyRoutes {
+		found := false
+		for _, r := range m.Routes {
+			found = found || r.Method+" "+r.Path == key
+		}
+		if !found {
+			t.Errorf("route %s is not declared", key)
+		}
+	}
+	var schema struct {
+		Properties map[string]struct {
+			WriteOnly bool `json:"writeOnly"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(m.SettingsSchema, &schema); err != nil {
+		t.Fatal(err)
+	}
+	props := schema.Properties
+	for _, key := range []string{"stripe_secret_key", "stripe_webhook_secret"} {
+		if p, ok := props[key]; !ok || !p.WriteOnly {
+			t.Errorf("setting %s missing or not writeOnly", key)
+		}
+	}
+	if _, ok := props["past_due_grace_days"]; !ok {
+		t.Error("setting past_due_grace_days missing")
+	}
+	if !slices.Contains(m.PagePaths, "/subscribe") || !slices.Contains(m.PageQuery, "session_id") {
+		t.Errorf("page_paths %v page_query %v", m.PagePaths, m.PageQuery)
+	}
+	if !slices.Contains(m.RequestHeaders, "stripe-signature") || !slices.Contains(m.AllowedHosts, "api.stripe.com") {
+		t.Error("stripe-signature header or api.stripe.com host missing")
+	}
+	if got := m.Limits.HookTimeoutsMS["render.page"]; got != 5000 {
+		t.Errorf("render.page timeout %d", got)
+	}
+	want := []string{"db", "kv", "settings", "mail.send", "entities.read", "terms.read", "http.fetch", "builder.data", "log"}
+	if !slices.Equal(m.Permissions, want) {
+		t.Errorf("permissions %v", m.Permissions)
 	}
 }

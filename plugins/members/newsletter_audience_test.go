@@ -91,6 +91,7 @@ func TestAudienceValidate(t *testing.T) {
 // the lists rule) and passes its value as an argument, never in the text.
 func TestAudienceSegments(t *testing.T) {
 	h := useNLHost(t)
+	useClock(t, clock0)
 	h.entities = nil
 	next := callHost
 	callHost = func(fn string, args, out any) error {
@@ -117,8 +118,8 @@ func TestAudienceSegments(t *testing.T) {
 		args []any
 	}{
 		{audience{"everyone", ""}, " AND true", nil},
-		{audience{"free", ""}, " AND true", nil},
-		{audience{"paid", ""}, " AND false", nil},
+		{audience{"free", ""}, " AND NOT (coalesce(", []any{timeArg(clock0), defaultGraceDays}},
+		{audience{"paid", ""}, " AND (coalesce(", []any{timeArg(clock0), defaultGraceDays}},
 		{audience{"list", "weekly"}, "g.kind = 'list' AND g.slug = $1", []any{"weekly"}},
 		{audience{"label", "vip"}, "g.kind = 'label' AND g.slug = $1", []any{"vip"}},
 		{audience{"source", "/posts/a"}, "m.source = $1", []any{"/posts/a"}},
@@ -144,64 +145,38 @@ func TestAudienceSegments(t *testing.T) {
 	}
 }
 
-// TestPaidUnresolvable: with no paid predicate the Paid segment is empty and a
-// paid post sends the teaser to everyone, with one warning for the issue.
-func TestPaidUnresolvable(t *testing.T) {
+// TestPaidFragments: the paid and tier predicates carry the time, the grace days
+// of the settings and the post's tiers as arguments, never in the text; public
+// and members posts are full for everyone; an unknown level is teaser for all.
+func TestPaidFragments(t *testing.T) {
 	h := useNLHost(t)
-	key := make([]byte, 32)
-	var inserted []map[string]any
-	interceptDB(t,
-		sqlRule{"FROM members m WHERE m.id >", func(a []any) (string, int64, error) {
-			return `[{"id":1,"email":"a@example.com","is_full":false},{"id":2,"email":"b@example.com","is_full":false}]`, 0, nil
-		}},
-		sqlRule{"FROM suppressions", okCell(`[]`)},
-		sqlRule{"INSERT INTO sends", func(a []any) (string, int64, error) {
-			_ = json.Unmarshal([]byte(a[1].(string)), &inserted)
-			return "", 2, nil
-		}},
-		sqlRule{"UPDATE issues SET fanout_after", okCell("")},
-	)
-	post := postAccess{Level: "paid"}
+	useClock(t, clock0)
+	h.settings = `{"past_due_grace_days": 3}`
 	var args []any
-	where, _ := audience{"paid", ""}.whereSQL(&args)
-	if !strings.HasSuffix(where, " AND false") {
-		t.Errorf("paid segment: %s", where)
+	got, err := postAccess{Level: "tiers", Tiers: []string{"gold", "silver"}}.fullExpr(&args)
+	if err != nil || strings.Contains(got, "$at") || strings.Contains(got, "$grace") || strings.Contains(got, "$tiers") || strings.Contains(got, "gold") {
+		t.Fatalf("tier expr %q: %v", got, err)
 	}
-	if got := post.fullExpr(&args); got != "false" {
-		t.Errorf("full expr %q", got)
+	if fmt.Sprint(args) != fmt.Sprint([]any{timeArg(clock0), 3, `["gold","silver"]`}) {
+		t.Errorf("args %v", args)
 	}
-	done, err := fanoutPage(&issue{ID: 7, Audience: audience{"everyone", ""}}, key, post)
-	if err != nil || !done {
-		t.Fatalf("fanout: %v %v", done, err)
+	args = nil
+	if got, err = (postAccess{Level: "tiers"}).fullExpr(&args); err != nil || fmt.Sprint(args[2]) != "[]" {
+		t.Errorf("a tier post with no tiers: %q %v %v", got, err, args)
 	}
-	for _, r := range inserted {
-		if r["v"] != "teaser" {
-			t.Errorf("row %v is not a teaser", r)
+	args = nil
+	if got, err = (postAccess{Level: "paid"}).fullExpr(&args); err != nil || len(args) != 2 || strings.Contains(got, "$tiers") {
+		t.Errorf("paid expr %q args %v: %v", got, args, err)
+	}
+	for lvl, want := range map[string]string{"public": "true", "members": "true", "other": "false"} {
+		if got, err := (postAccess{Level: lvl}).fullExpr(&args); err != nil || got != want {
+			t.Errorf("%s: %q %v", lvl, got, err)
 		}
 	}
-	if len(inserted) != 2 {
-		t.Fatalf("inserted %d", len(inserted))
-	}
-	warnings := 0
-	for _, l := range h.logs {
-		if strings.Contains(l, "cannot be resolved") {
-			warnings++
-		}
-	}
-	if warnings != 1 {
-		t.Errorf("%d warnings, want 1: %v", warnings, h.logs)
-	}
-	// A later page of the same issue does not warn again.
-	h.logs = nil
-	_, _ = fanoutPage(&issue{ID: 7, Audience: audience{"everyone", ""}, FanoutAfter: "2"}, key, post)
-	if len(h.logs) != 0 {
-		t.Errorf("warned again: %v", h.logs)
-	}
-	// Public and members posts are full for everyone.
-	for _, lvl := range []string{"public", "members"} {
-		if got := (postAccess{Level: lvl}).fullExpr(&args); got != "true" {
-			t.Errorf("%s: %q", lvl, got)
-		}
+	h.settings = "{}"
+	args = nil
+	if _, err := (postAccess{Level: "paid"}).fullExpr(&args); err != nil || args[1] != defaultGraceDays {
+		t.Errorf("default grace: %v %v", args, err)
 	}
 }
 

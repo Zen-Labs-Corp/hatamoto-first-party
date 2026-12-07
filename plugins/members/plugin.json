@@ -18,7 +18,7 @@
     "memory_pages": 256,
     "max_instances": 4,
     "hook_timeouts_ms": {
-      "render.page": 2000,
+      "render.page": 5000,
       "http_handle": 10000,
       "on_cron_prune": 10000,
       "access.check": 1000,
@@ -187,6 +187,30 @@
         "title": "Mailgun webhook signing key",
         "maxLength": 200,
         "writeOnly": true
+      },
+      "stripe_secret_key": {
+        "type": "string",
+        "title": "Stripe restricted key",
+        "description": "A restricted key from your Stripe dashboard (rk_ or sk_). Stored here and never shown again.",
+        "default": "",
+        "writeOnly": true,
+        "pattern": "^$|^(sk|rk)_(test|live)_[A-Za-z0-9]{10,200}$"
+      },
+      "stripe_webhook_secret": {
+        "type": "string",
+        "title": "Stripe webhook signing secret",
+        "description": "The signing secret (whsec_) of the Stripe webhook endpoint that points at this plugin. Stored here and never shown again.",
+        "default": "",
+        "writeOnly": true,
+        "pattern": "^$|^whsec_[A-Za-z0-9]{10,200}$"
+      },
+      "past_due_grace_days": {
+        "type": "integer",
+        "title": "Days of access after a failed payment",
+        "description": "How long a subscriber keeps access while Stripe retries a failed payment.",
+        "default": 7,
+        "minimum": 0,
+        "maximum": 30
       }
     }
   },
@@ -229,7 +253,9 @@
     "from",
     "sent",
     "e",
-    "t"
+    "t",
+    "session_id",
+    "claim"
   ],
   "ui": {
     "title": "Members",
@@ -282,6 +308,21 @@
     {
       "method": "GET",
       "path": "/export/me",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/checkout",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/portal",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/hooks/stripe",
       "public": true
     },
     {
@@ -422,6 +463,26 @@
         "owner",
         "editor"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tiers"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/tiers"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/tiers/{id}/sync"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/tiers/{id}/archive"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/stripe/test"
     }
   ],
   "cron": [

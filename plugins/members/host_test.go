@@ -187,6 +187,7 @@ type memberRow struct {
 	Email, Name, Note, Status, Source, AddedBy string
 	Created, LastActive                        time.Time
 	Confirmed, CompUntil                       *time.Time
+	CompTier, CheckoutRef                      string
 }
 
 type consentRow struct {
@@ -199,7 +200,7 @@ type consentRow struct {
 
 type tokenRecord struct {
 	Hash, Purpose, From string
-	MemberID            int64
+	MemberID, Claim     int64
 	Created             time.Time
 	Used                *time.Time
 }
@@ -237,6 +238,12 @@ type model struct {
 	sessions   []*sessionRecord
 	events     []*eventRow
 	counters   map[[2]string]int // (key, window start)
+	plans      map[int64]planState
+	prices     map[string]string // tiers table: Stripe price id -> tier slug
+	claims     []*claimRow
+	subs       map[int64]string     // subscription id a member row holds
+	tiers      map[string]string    // slug -> name, for the Members tab label
+	stripeSeen map[string]time.Time // stripe_events: event id -> received at
 	nextID     int64
 }
 
@@ -280,10 +287,12 @@ func memberCell(rows ...*memberRow) string {
 
 // useModel installs handlers for the store statements and returns the model.
 func (h *fakeHost) useModel() *model {
-	m := &model{memberSegs: map[[2]int64]bool{}, counters: map[[2]string]int{}}
+	m := &model{memberSegs: map[[2]int64]bool{}, counters: map[[2]string]int{}, plans: map[int64]planState{}, subs: map[int64]string{}, tiers: map[string]string{}, stripeSeen: map[string]time.Time{}}
 	h.useSavedModel(m)
 	h.useAdminModel(m)
 	h.usePruneModel(m)
+	h.useClaimModel(m)
+	h.db[sqlPlanOf] = func(a []any) (string, int64, error) { return mustJSON(m.plans[argInt(a, 0)]), 0, nil }
 	h.db[sqlCounterBump] = func(a []any) (string, int64, error) {
 		k := [2]string{argStr(a, 0), argStr(a, 1)}
 		m.counters[k]++
@@ -301,12 +310,16 @@ func (h *fakeHost) useModel() *model {
 		}
 		m.nextID++
 		t := argTime(a, 3)
-		r := &memberRow{ID: m.nextID, Email: argStr(a, 0), Status: argStr(a, 1), Source: argStr(a, 2), AddedBy: "form", Created: t, LastActive: t}
+		r := &memberRow{ID: m.nextID, Email: argStr(a, 0), Status: argStr(a, 1), Source: argStr(a, 2), AddedBy: "form", Created: t, LastActive: t, CheckoutRef: argStr(a, 4)}
 		if r.Status == "active" {
 			r.Confirmed = &t
 		}
 		m.members = append(m.members, r)
 		return memberCell(r), 1, nil
+	}
+	h.db[sqlCheckoutOwner] = func(a []any) (string, int64, error) {
+		r := m.member(argInt(a, 0))
+		return fmt.Sprint(r != nil && r.CheckoutRef != "" && r.CheckoutRef == argStr(a, 1)), 0, nil
 	}
 	h.db[sqlInsertConsent] = func(a []any) (string, int64, error) {
 		c := &consentRow{MemberID: argInt(a, 0), Kind: argStr(a, 1), TextVersion: argStr(a, 2), Page: argStr(a, 3),
@@ -319,7 +332,7 @@ func (h *fakeHost) useModel() *model {
 		return "null", 1, nil
 	}
 	h.db[sqlInsertToken] = func(a []any) (string, int64, error) {
-		m.tokens = append(m.tokens, &tokenRecord{Hash: argStr(a, 0), MemberID: argInt(a, 1), Purpose: argStr(a, 2), From: argStr(a, 3), Created: argTime(a, 4)})
+		m.tokens = append(m.tokens, &tokenRecord{Hash: argStr(a, 0), MemberID: argInt(a, 1), Purpose: argStr(a, 2), From: argStr(a, 3), Created: argTime(a, 4), Claim: argInt(a, 5)})
 		return "null", 1, nil
 	}
 	h.db[sqlTakeToken] = func(a []any) (string, int64, error) {
@@ -327,7 +340,7 @@ func (h *fakeHost) useModel() *model {
 			if tk.Hash == argStr(a, 0) && tk.Used == nil {
 				t := argTime(a, 1)
 				tk.Used = &t
-				return mustJSON([]map[string]any{{"member_id": tk.MemberID, "purpose": tk.Purpose, "from_path": tk.From,
+				return mustJSON([]map[string]any{{"member_id": tk.MemberID, "purpose": tk.Purpose, "from_path": tk.From, "claim_id": tk.Claim,
 					"created_at": tk.Created.UTC().Format(time.RFC3339Nano)}}), 1, nil
 			}
 		}
@@ -373,6 +386,16 @@ func (h *fakeHost) useModel() *model {
 			}
 		}
 		return "null", 0, nil
+	}
+	h.db[sqlReleaseCheckout] = func(a []any) (string, int64, error) {
+		r := m.member(argInt(a, 0))
+		if r == nil || r.CheckoutRef == "" {
+			return "null", 0, nil
+		}
+		r.CheckoutRef = ""
+		before := len(m.sessions)
+		m.sessions = slices.DeleteFunc(m.sessions, func(s *sessionRecord) bool { return s.MemberID == r.ID })
+		return "null", int64(before - len(m.sessions)), nil
 	}
 	h.db[sqlDeleteSession] = func(a []any) (string, int64, error) {
 		var keep []*sessionRecord
@@ -569,8 +592,15 @@ func (h *fakeHost) useAdminModel(m *model) {
 			if r.CompUntil != nil {
 				comp = rfc(*r.CompUntil)
 			}
+			p := m.plans[r.ID]
+			var periodEnd any
+			if p.PeriodEnd != nil {
+				periodEnd = rfc(*p.PeriodEnd)
+			}
 			out = append(out, map[string]any{"id": r.ID, "email": r.Email, "name": r.Name, "status": r.Status, "source": r.Source,
-				"since": rfc(r.Created), "labels": labelNames(r.ID), "lists_on": len(m.segmentsOf(r.ID, "list")), "lists_total": listsTotal, "comp_until": comp})
+				"since": rfc(r.Created), "labels": labelNames(r.ID), "lists_on": len(m.segmentsOf(r.ID, "list")), "lists_total": listsTotal, "comp_until": comp,
+				"comp_tier": r.CompTier, "tier_slug": p.Tier, "tier_name": m.tiers[p.Tier], "plan_status": p.Status, "plan_interval": p.Interval,
+				"current_period_end": periodEnd})
 		}
 		return mustJSON(out), 0, nil
 	}
@@ -636,7 +666,7 @@ func (h *fakeHost) useAdminModel(m *model) {
 		if r == nil {
 			return "null", 0, nil
 		}
-		r.CompUntil = nil
+		r.CompUntil, r.CompTier = nil, argStr(a, 2)
 		if a[1] != nil {
 			t := argTime(a, 1)
 			r.CompUntil = &t
@@ -654,6 +684,7 @@ func (m *model) deleteMember(id int64) {
 	m.sessions = slices.DeleteFunc(m.sessions, func(r *sessionRecord) bool { return r.MemberID == id })
 	m.saved = slices.DeleteFunc(m.saved, func(r *savedRow) bool { return r.MemberID == id })
 	m.events = slices.DeleteFunc(m.events, func(r *eventRow) bool { return r.MemberID == id })
+	m.claims = slices.DeleteFunc(m.claims, func(r *claimRow) bool { return r.MemberID == id })
 	for k := range m.memberSegs {
 		if k[0] == id {
 			delete(m.memberSegs, k)
@@ -680,10 +711,45 @@ func (h *fakeHost) usePruneModel(m *model) {
 			return "null", int64(len(ids)), nil
 		}
 	}
+	// The guards of keepPlanSQL: a live subscription, a period that ended after
+	// the cutoff, a comp that has not ended before it, or a live pending claim.
+	kept := func(r *memberRow, c time.Time) bool {
+		p := m.plans[r.ID]
+		if slices.Contains([]string{"trialing", "active", "past_due", "unpaid"}, p.Status) ||
+			(p.PeriodEnd != nil && !p.PeriodEnd.Before(c)) ||
+			(r.CompUntil != nil && !r.CompUntil.Before(c)) ||
+			(r.CompTier != "" && r.CompUntil == nil) {
+			return true
+		}
+		return slices.ContainsFunc(m.claims, func(cl *claimRow) bool {
+			return cl.MemberID == r.ID && cl.Status != "canceled" && cl.Status != "incomplete_expired"
+		})
+	}
 	h.db[sqlPruneMembers] = members(func(r *memberRow, c time.Time) bool {
-		return (r.Status == "unsubscribed" || r.Status == "lapsed") && r.LastActive.Before(c)
+		return (r.Status == "unsubscribed" || r.Status == "lapsed") && r.LastActive.Before(c) && !kept(r, c)
 	})
-	h.db[sqlPrunePending] = members(func(r *memberRow, c time.Time) bool { return r.Status == "pending" && r.Created.Before(c) })
+	h.db[sqlPruneStripeEvents] = func(a []any) (string, int64, error) {
+		cutoff, limit := argTime(a, 0), int(argInt(a, 1))
+		var n int64
+		for id, at := range m.stripeSeen {
+			if int(n) < limit && at.Before(cutoff) {
+				delete(m.stripeSeen, id)
+				n++
+			}
+		}
+		return "null", n, nil
+	}
+	h.db[sqlPrunePending] = members(func(r *memberRow, c time.Time) bool {
+		return r.Status == "pending" && r.Created.Before(c) && !kept(r, c)
+	})
+	h.db[sqlPruneClaims] = func(a []any) (string, int64, error) {
+		before := len(m.claims)
+		cutoff := argTime(a, 0)
+		m.claims = slices.DeleteFunc(m.claims, func(c *claimRow) bool {
+			return c.Created.Before(cutoff) && (c.Status == "canceled" || c.Status == "incomplete_expired")
+		})
+		return "null", int64(before - len(m.claims)), nil
+	}
 	h.db[sqlPruneTokens] = func(a []any) (string, int64, error) {
 		before := len(m.tokens)
 		cutoff := argTime(a, 0)

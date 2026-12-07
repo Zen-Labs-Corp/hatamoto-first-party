@@ -11,8 +11,11 @@
 .hm-mb small{opacity:.75}
 </style>
 {{if eq $c.state "member"}}<h2>Your account</h2>
-<p><strong>{{$c.plan}}</strong></p>
-{{if $c.lists}}<h3>Emails</h3>
+<p><strong>{{$c.plan}}</strong>{{if $c.plan_price}} <span>{{$c.plan_price}}</span>{{end}}</p>
+{{if $c.plan_line}}<p><small>{{$c.plan_line}}</small></p>
+{{end}}{{if $c.manage_href}}<p><a href="{{$c.manage_href}}">Manage billing</a></p>
+{{end}}{{if $c.plans_href}}<p><a href="{{$c.plans_href}}">See plans</a></p>
+{{end}}{{if $c.lists}}<h3>Emails</h3>
 <form method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="return_to" value="/account">
 {{range $c.lists}}<label>{{if .on}}<input type="checkbox" name="list" value="{{.slug}}" checked>{{else}}<input type="checkbox" name="list" value="{{.slug}}">{{end}} {{.name}}</label>
 {{end}}<p><button type="submit">Save</button></p></form>

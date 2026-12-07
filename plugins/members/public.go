@@ -63,7 +63,7 @@ func signup(email, source, page, ref string, st settings) {
 		return
 	}
 	doubleOptIn := st.doubleOptIn()
-	m, err := insertPending(email, source, !doubleOptIn)
+	m, err := insertPending(email, source, !doubleOptIn, "")
 	if err != nil {
 		logWarn("signup: member " + hostCode(err))
 		return
@@ -175,12 +175,27 @@ func serveVerifyPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 		return see(linkErrPath)
 	}
-	if row.Purpose == "confirm" {
+	if row.Purpose == "confirm" || row.Purpose == "claim" {
 		if err := confirmMember(row.MemberID); err != nil {
 			logWarn("verify: confirm " + hostCode(err))
 			return see(linkErrPath)
 		}
 		logEvent(row.MemberID, "confirmed", "")
+	}
+	held := false
+	if row.Purpose == "claim" {
+		attached, err := attachClaim(row.MemberID, row.Claim)
+		if err != nil {
+			logWarn("verify: claim " + hostCode(err))
+		}
+		held = !attached
+	} else {
+		attachPending(row.MemberID)
+	}
+	// Fail closed: a session the payer holds must not outlive the first link.
+	if err := dbExec(sqlReleaseCheckout, row.MemberID); err != nil {
+		logWarn("verify: release " + hostCode(err))
+		return see(linkErrPath)
 	}
 	raw, _, err := createSession(row.MemberID)
 	if err != nil {
@@ -191,9 +206,16 @@ func serveVerifyPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logWarn("verify: touch " + hostCode(err))
 	}
 	logEvent(row.MemberID, "signin", "")
-	to := "/welcome"
+	q := url.Values{}
 	if from := pathOrEmpty(row.From); from != "" {
-		to += "?from=" + url.QueryEscape(from)
+		q.Set("from", from)
+	}
+	if held {
+		q.Set("claim", "held")
+	}
+	to := "/welcome"
+	if len(q) > 0 {
+		to += "?" + q.Encode()
 	}
 	return see(to, sdk.SetCookie{Name: sessionCookie, Value: raw, MaxAge: sessionMaxAge, Path: "/"})
 }

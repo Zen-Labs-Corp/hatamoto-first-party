@@ -1,0 +1,29 @@
+{{define "section-members_pricing"}}{{$c := .Content}}<div class="hm-mb hm-pricing">
+<style>
+.hm-pricing{max-width:44rem;margin:0 auto;padding:2rem 1rem;line-height:1.5}
+.hm-pricing h2{margin:0 0 1rem}
+.hm-pricing .hm-tiers{display:flex;flex-wrap:wrap;gap:1rem;margin:1rem 0}
+.hm-pricing .hm-tier{display:block;flex:1 1 11rem;padding:1rem;border:1px solid currentColor;border-radius:.5rem}
+.hm-pricing .hm-tier ul{margin:.5rem 0 0;padding-left:1.1rem}
+.hm-pricing .hm-y{display:none}
+.hm-pricing #hm-int-y:checked ~ .hm-tiers .hm-m{display:none}
+.hm-pricing #hm-int-y:checked ~ .hm-tiers .hm-y{display:inline}
+.hm-pricing label.hm-int{display:inline-block;margin-right:1rem}
+.hm-pricing input[type=email]{display:block;width:100%;max-width:26rem;padding:.5rem;margin-top:.25rem;font:inherit}
+.hm-pricing button{display:inline-block;padding:.55rem 1.1rem;border:1px solid currentColor;border-radius:.4rem;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.hm-pricing small{opacity:.75}
+</style>
+<h2>Subscribe</h2>
+{{if $c.payments_ready}}<form method="post" action="/p/members/checkout">{{end}}<input type="radio" name="interval" value="month" id="hm-int-m"><label class="hm-int" for="hm-int-m">Monthly</label><input type="radio" name="interval" value="year" id="hm-int-y" checked><label class="hm-int" for="hm-int-y">Annual</label>
+<div class="hm-tiers">
+<div class="hm-tier"><p><strong>Free</strong></p><p>Posts for members, by email.</p><p><a href="/signin?from={{$c.from}}">Join free</a></p></div>
+{{range $i, $t := $c.tiers}}{{if $c.payments_ready}}<label class="hm-tier">{{if eq $i 0}}<input type="radio" name="tier" value="{{$t.slug}}" checked>{{else}}<input type="radio" name="tier" value="{{$t.slug}}">{{end}} {{else}}<div class="hm-tier">{{end}}<strong>{{$t.name}}</strong>
+<p><span class="hm-m">{{$t.monthly}}</span><span class="hm-y">{{$t.annual}}</span></p>
+{{if $t.trial}}<p><small>{{$t.trial}}</small></p>{{end}}{{if $t.benefits}}<ul>{{range $t.benefits}}<li>{{.}}</li>{{end}}</ul>{{end}}{{if $c.payments_ready}}</label>{{else}}</div>{{end}}
+{{end}}</div>
+{{if $c.payments_ready}}<input type="hidden" name="from" value="{{$c.from}}">
+{{if $c.email_needed}}<label>Email<input type="email" name="email" required maxlength="254"></label>{{end}}
+<p><button type="submit">Continue to checkout</button></p>
+<p><small>Prices in your currency at checkout. Cancel any time from your account.</small></p>
+</form>{{else}}<p>Payments are not set up yet.</p>{{end}}
+</div>{{end}}

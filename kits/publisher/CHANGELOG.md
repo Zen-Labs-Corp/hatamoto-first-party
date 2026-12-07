@@ -9,3 +9,5 @@ Needs Hatamoto v1.4.x or newer, the release that carries `content.access`.
 
 Known limitation: the page editor has no field for the URL of the Support us button, so the button
 stays inactive until `payment-links` offers one. Put the payment link in the text block above it.
+
+/subscribe shows the plans from members (members_pricing) instead of the email sign-up.

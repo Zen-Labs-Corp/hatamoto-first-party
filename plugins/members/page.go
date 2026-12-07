@@ -10,11 +10,13 @@ import (
 func init() { guest.OnFilter(sdk.RenderPage, pageFilter) }
 
 const (
-	pathSignin  = "/signin"
-	pathWelcome = "/welcome"
+	pathSignin    = "/signin"
+	pathWelcome   = "/welcome"
+	pathSubscribe = "/subscribe"
 
 	signinType  = "members_signin"
 	welcomeType = "members_welcome"
+	pricingType = "members_pricing"
 
 	// placeholderAnchor marks a builder block the plugin may fill when the
 	// page carries no block of the section's own type.
@@ -22,12 +24,12 @@ const (
 	mainBlockID       = "members-main"
 )
 
-// pageFilter fills the sign-in, welcome and account pages. Every other path
-// (the /subscribe page included, for now) returns at once, before any
+// pageFilter fills the sign-in, welcome, subscribe and account pages. Every
+// other path returns at once, before any
 // host call: the hook runs on every public page view of the site. It never
 // fails a render: a host error or a panic leaves the page as it was.
 func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
-	if p.Path != pathSignin && p.Path != pathWelcome && p.Path != pathAccount {
+	if p.Path != pathSignin && p.Path != pathWelcome && p.Path != pathSubscribe && p.Path != pathAccount {
 		return p, nil
 	}
 	out = p
@@ -49,7 +51,31 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 		if err != nil {
 			return p, nil
 		}
-		out = placeBlock(p, welcomeType, welcomeContent(p.Query["from"], sess, s))
+		var ret returnOutcome
+		if id := p.Query["session_id"]; id != "" {
+			// Back from Checkout: the payer is signed in with a fresh cookie, which
+			// replaces whatever cookie the page view slid or cleared.
+			if ret = completeCheckoutReturn(id, now(), sess); ret.Session != nil {
+				sess, cookies = ret.Session, nil
+				if ret.Cookie != nil {
+					cookies = []sdk.SetCookie{*ret.Cookie}
+				}
+			}
+		}
+		if p.Query["claim"] == "held" && sess != nil {
+			ret.Note = heldNote
+		}
+		out = placeBlock(p, welcomeType, paidWelcome(welcomeContent(p.Query["from"], sess, s), ret))
+	case pathSubscribe:
+		s, err := loadSettings()
+		if err != nil {
+			return p, nil
+		}
+		c := pricingContent(sess, p.Query["from"], s)
+		if c == nil {
+			return p, nil
+		}
+		out = placeBlock(p, pricingType, c)
 	case pathAccount:
 		out = placeBlock(p, accountType, accountContent(sess))
 	}

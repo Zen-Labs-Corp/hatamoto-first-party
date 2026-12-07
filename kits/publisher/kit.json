@@ -133,11 +133,11 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Join to get new posts by email. Replace this text with your own.</p>"
+            "body": "<p>Choose a plan to support this publication. Replace this text with your own.</p>"
           }
         },
         {
-          "type": "members_signup",
+          "type": "members_pricing",
           "props": {}
         }
       ]
