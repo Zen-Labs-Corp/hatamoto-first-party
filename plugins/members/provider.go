@@ -32,13 +32,14 @@ const (
 // Block reasons: fixed sentences for the Emails tab, never provider text.
 const (
 	accountDenied    = "The email provider refused the account or its credentials. Check the provider settings."
+	accountPending   = "The email provider has not approved the account to send yet. Wait for its approval, or contact the provider."
 	senderUnverified = "The email provider says the sender address is not verified. Verify it with the provider or change the sender address."
 )
 
 // accountBlock reports whether a stored reason is an account problem, which
 // blocks the whole tab, and not a pause of one issue.
 func accountBlock(reason string) bool {
-	return reason == accountDenied || reason == senderUnverified
+	return reason == accountDenied || reason == senderUnverified || reason == accountPending
 }
 
 // outMsg is one message for one recipient. Code is the send's opaque code (the

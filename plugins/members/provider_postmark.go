@@ -144,11 +144,14 @@ func (p postmark) send(batch []outMsg, b *budget) []sendResult {
 
 // pmAccountReason is the block reason of an error code that is about the
 // account or the sender, not the recipient: 10 bad token, 400 sender not found,
-// 401 sender not confirmed, 405 not allowed to send.
+// 401 sender not confirmed, 405 not allowed to send, 412 account pending
+// approval.
 func pmAccountReason(code int) string {
 	switch code {
 	case 10:
 		return accountDenied
+	case 412:
+		return accountPending
 	case 400, 401, 405:
 		return senderUnverified
 	}

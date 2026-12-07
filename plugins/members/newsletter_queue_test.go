@@ -447,6 +447,8 @@ func TestQueueAccountErrors(t *testing.T) {
 		{"postmark 401", base + `"email_provider":"postmark","postmark_token":"t","postmark_stream":"broadcast"}`, fetchResp{Status: 401}, accountDenied},
 		{"postmark 422 token", base + `"email_provider":"postmark","postmark_token":"t","postmark_stream":"broadcast"}`, fetchResp{Status: 422, Body: `{"ErrorCode":10}`}, accountDenied},
 		{"postmark 422 sender", base + `"email_provider":"postmark","postmark_token":"t","postmark_stream":"broadcast"}`, fetchResp{Status: 422, Body: `{"ErrorCode":400}`}, senderUnverified},
+		{"postmark 422 pending approval", base + `"email_provider":"postmark","postmark_token":"t","postmark_stream":"broadcast"}`, fetchResp{Status: 422, Body: `{"ErrorCode":412}`}, accountPending},
+		{"postmark row pending approval", base + `"email_provider":"postmark","postmark_token":"t","postmark_stream":"broadcast"}`, fetchResp{Status: 200, Body: `[{"ErrorCode":412},{"ErrorCode":412},{"ErrorCode":412}]`}, accountPending},
 		{"postmark row sender", base + `"email_provider":"postmark","postmark_token":"t","postmark_stream":"broadcast"}`, fetchResp{Status: 200, Body: `[{"ErrorCode":401},{"ErrorCode":401},{"ErrorCode":401}]`}, senderUnverified},
 		{"ses 403", base + `"email_provider":"ses","ses_region":"us-east-1","ses_access_key_id":"k","ses_secret_key":"s"}`, fetchResp{Status: 403}, accountDenied},
 		{"ses 400 sender", base + `"email_provider":"ses","ses_region":"us-east-1","ses_access_key_id":"k","ses_secret_key":"s"}`,
