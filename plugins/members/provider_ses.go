@@ -156,9 +156,11 @@ func sesAccountReason(body string) string {
 	}
 	msg := strings.ToLower(e.Message)
 	switch {
+	case strings.Contains(msg, "sandbox"):
+		return sesSandbox
 	case strings.Contains(msg, "not verified"):
 		return senderUnverified
-	case strings.Contains(msg, "suspended"), strings.Contains(msg, "paused"), strings.Contains(msg, "sandbox"):
+	case strings.Contains(msg, "suspended"), strings.Contains(msg, "paused"):
 		return accountDenied
 	}
 	return ""
