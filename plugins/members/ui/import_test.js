@@ -63,8 +63,9 @@ assert.deepEqual(h.dryRunLines(counts, { pro: "Ledger Pro", founding: "Founding"
   ["Unsubscribed or bounced", "402", "to the suppression list"],
   ["Duplicates", "9", "merged"],
 ]);
-const compFree = h.dryRunLines({ by_outcome: { free: 2, comp: 0, unsubscribed: 1, paid_unchecked: 1 }, comp_as_free: 2 });
+const compFree = h.dryRunLines({ by_outcome: { free: 2, comp: 0, unsubscribed: 1, paid_unchecked: 1 }, comp_as_free: 2, paid_suppressed: 1 });
 assert.deepEqual(compFree.find((l) => l[0] === "Complimentary without a tier or end date"), ["Complimentary without a tier or end date", "2", "imported as free"]);
+assert.deepEqual(compFree.find((l) => l[0] === "Unsubscribed or bounced"), ["Unsubscribed or bounced", "2", "to the suppression list, 1 of them paid rows"]);
 assert.ok(!counts.comp_as_free && !h.dryRunLines(counts).some((l) => l[0] === "Complimentary without a tier or end date"));
 assert.equal(h.importTotal(counts), 3706 + 1094 + 12 + 18 + 402);
 const unchecked = h.dryRunLines({ by_outcome: { free: 1, paid_unchecked: 5, invalid: 2 } });

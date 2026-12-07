@@ -541,6 +541,36 @@ func TestDryRunExistingPaidPG(t *testing.T) {
 	}
 }
 
+// An unsubscribed paid row is not in the "unsubscribed" outcome, but the commit puts it on the
+// suppression list; the dry run counts it apart so the page can add it to the line.
+func TestDryRunPaidSuppressedPG(t *testing.T) {
+	e := openPG(t)
+	useClock(t, commitClock)
+	e.settings = `{"reconcile_mode":"off"}`
+	body := chunkBody{Run: testRun, Chunk: 0, Chunks: 1, File: "l.csv", Preset: presetG, Header: []string{"email", "subscribed_to_emails", "stripe_customer_id"},
+		FirstLine: 2, Rows: [][]string{{"off@example.com", "false", ""}, {"paidoff@example.com", "false", "cus_Off1"}, {"paid@example.com", "true", "cus_On1"}}}
+	if code, out := send(t, body); code != 200 {
+		t.Fatalf("%d %v", code, out)
+	}
+	var counts map[string]any
+	for i := 0; i < 5 && counts == nil; i++ {
+		code, out := adminPost(t, "/admin/import/dry-run", nil, asOwner, `{"run":"`+testRun+`"}`)
+		if code != 200 {
+			t.Fatalf("dry run: %d %v", code, out)
+		}
+		if out["done"] == true {
+			counts, _ = out["counts"].(map[string]any)
+		}
+	}
+	if counts == nil {
+		t.Fatal("dry run did not finish")
+	}
+	by, _ := counts["by_outcome"].(map[string]any)
+	if by["unsubscribed"] != 1.0 || counts["paid_suppressed"] != 1.0 {
+		t.Errorf("unsubscribed %v, paid_suppressed %v, want 1 and 1 (counts %v)", by["unsubscribed"], counts["paid_suppressed"], counts)
+	}
+}
+
 // A paid row that comes after a free row of the same address is the one kept: the free
 // row is the duplicate, so the plan is not lost. Equal kinds keep the first.
 func TestDryRunDuplicateKeepsPaidPG(t *testing.T) {

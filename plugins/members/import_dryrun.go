@@ -76,8 +76,9 @@ const (
 		`WHERE run_id = $1::text GROUP BY outcome) a), 'paid_by_tier', (SELECT coalesce(jsonb_object_agg(tier_slug, n), '{}'::jsonb) FROM (SELECT tier_slug, count(*) AS n ` +
 		`FROM import_rows WHERE run_id = $1::text AND outcome = 'paid_found' GROUP BY tier_slug) b), 'checks', (SELECT count(*) FROM import_rows WHERE run_id = $1::text ` +
 		`AND (check_reason <> '' OR outcome IN ('paid_missing', 'paid_unchecked', 'invalid'))), ` +
-		// Comps that become free, so the page can say why they are not comps.
-		`'comp_as_free', (SELECT count(*) FROM import_rows WHERE run_id = $1::text AND check_reason = 'comp without tier or end date'))`
+		// Rows a note explains: comps that become free, and paid rows that go on the suppression list (the commit counts those too).
+		`'comp_as_free', (SELECT count(*) FROM import_rows WHERE run_id = $1::text AND check_reason = 'comp without tier or end date'), ` +
+		`'paid_suppressed', (SELECT count(*) FROM import_rows WHERE run_id = $1::text AND suppress <> '' AND outcome IN ('paid_found', 'paid_missing', 'paid_unchecked')))`
 
 	sqlDryRun = `SELECT coalesce(jsonb_agg(jsonb_build_object('state', state, 'chunks', chunks, 'have', (SELECT count(DISTINCT chunk) FROM import_rows WHERE run_id = $1::text), ` +
 		`'counts', counts)), '[]'::jsonb) FROM import_runs WHERE id = $1::text`

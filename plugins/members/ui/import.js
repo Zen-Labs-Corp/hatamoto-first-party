@@ -153,7 +153,8 @@
     if (o.existing_paid_found) out.push([LINES.plans, fmt(o.existing_paid_found), NOTES.plans]);
     out.push([LINES.comp, fmt(o.comp || 0), NOTES.comp]);
     if (counts && counts.comp_as_free) out.push([LINES.compFree, fmt(counts.comp_as_free), NOTES.compFree]);
-    out.push([LINES.unsub, fmt(o.unsubscribed || 0), NOTES.unsub]);
+    const paidUnsub = (counts && counts.paid_suppressed) || 0;
+    out.push([LINES.unsub, fmt((o.unsubscribed || 0) + paidUnsub), paidUnsub ? `${NOTES.unsub}, ${fmt(paidUnsub)} of them paid rows` : NOTES.unsub]);
     out.push([LINES.dup, fmt((o.duplicate || 0) + (o.existing || 0)), NOTES.dup]);
     if (o.invalid) out.push([LINES.invalid, fmt(o.invalid), NOTES.invalid]);
     return out;
