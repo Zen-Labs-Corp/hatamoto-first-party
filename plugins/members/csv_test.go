@@ -38,6 +38,8 @@ func TestMembersCSV(t *testing.T) {
 	}
 	rows[0].Name, rows[0].Labels = "=HYPERLINK(1)", []string{"VIP", "Press, Kit"}
 	rows[1].ListsOn, rows[1].CompUntil = 0, &future
+	rows[3].CustomerID, rows[3].TierSlug, rows[3].PlanStatus, rows[3].PeriodEnd = "cus_test1", "pro", "active", &future
+	rows[4].CompTier = "team"
 	rows[2].Status, rows[2].Note = "unsubscribed", "line\nbreak, \"quoted\""
 	csvHost(h, rows)
 
@@ -73,8 +75,15 @@ func TestMembersCSV(t *testing.T) {
 	}
 	for _, i := range []int{6, 8, 10} {
 		if first[i] != "" {
-			t.Errorf("column %s is not empty", membersCSVHead[i])
+			t.Errorf("column %s is not empty for a free member", membersCSVHead[i])
 		}
+	}
+	paid, comped := recs[4], recs[5]
+	if paid[6] != "cus_test1" || paid[10] != "pro" || paid[5] != "false" {
+		t.Errorf("subscriber row %q", paid)
+	}
+	if comped[5] != "true" || comped[10] != "team" || comped[6] != "" {
+		t.Errorf("comp row %q", comped)
 	}
 	if n := len(h.callsOf(sdk.FnDBQuery)); n != 2 {
 		t.Errorf("%d queries for 501 rows", n)

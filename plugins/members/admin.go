@@ -40,8 +40,11 @@ func allow(u *sdk.HTTPUser, roles []string) bool {
 
 const sqlAdminMembers = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'email', x.email, 'name', x.name, 'status', x.status, ` +
 	`'source', x.source, 'since', x.created_at, 'labels', x.labels, 'lists_on', x.lists_on, 'lists_total', x.lists_total, ` +
-	`'comp_until', x.comp_until) ORDER BY x.id DESC), '[]'::jsonb) ` +
-	`FROM (SELECT m.id, m.email, m.name, m.status, m.source, m.created_at, m.comp_until, ` +
+	`'comp_until', x.comp_until, 'comp_tier', coalesce(x.comp_tier, ''), 'tier_slug', coalesce(x.tier_slug, ''), 'tier_name', coalesce(x.tier_name, ''), ` +
+	`'plan_status', coalesce(x.plan_status, ''), 'plan_interval', coalesce(x.plan_interval, ''), 'current_period_end', x.current_period_end) ` +
+	`ORDER BY x.id DESC), '[]'::jsonb) ` +
+	`FROM (SELECT m.id, m.email, m.name, m.status, m.source, m.created_at, m.comp_until, m.comp_tier, m.tier_slug, m.plan_status, m.plan_interval, ` +
+	`m.current_period_end, (SELECT t.name FROM tiers t WHERE t.slug = m.tier_slug) AS tier_name, ` +
 	`coalesce((SELECT jsonb_agg(g.name ORDER BY g.name) FROM member_segments ms JOIN segments g ON g.id = ms.segment_id ` +
 	`WHERE ms.member_id = m.id AND g.kind = 'label'), '[]'::jsonb) AS labels, ` +
 	`(SELECT count(*) FROM member_segments ms JOIN segments g ON g.id = ms.segment_id WHERE ms.member_id = m.id AND g.kind = 'list') AS lists_on, ` +
@@ -67,7 +70,7 @@ const sqlLabelsRemove = `DELETE FROM member_segments WHERE member_id = $1::bigin
 const sqlLabelsAdd = `INSERT INTO member_segments (member_id, segment_id, created_at) SELECT $1::bigint, id, $3::timestamptz FROM segments ` +
 	`WHERE kind = 'label' AND slug IN (SELECT x->>'slug' FROM jsonb_array_elements($2::jsonb) x) ON CONFLICT DO NOTHING`
 
-const sqlSetComp = `UPDATE members SET comp_until = $2::timestamptz WHERE id = $1::bigint`
+const sqlSetComp = `UPDATE members SET comp_until = $2::timestamptz, comp_tier = nullif($3::text, '') WHERE id = $1::bigint`
 
 // adminRoute checks the role, then hands the request to the handler.
 func adminRoute(r sdk.HTTPRequest, h func(sdk.HTTPRequest) sdk.HTTPResponse) sdk.HTTPResponse {
@@ -137,6 +140,14 @@ type adminMember struct {
 	ListsOn    int             `json:"lists_on"`
 	ListsTotal int             `json:"lists_total"`
 	CompUntil  json.RawMessage `json:"comp_until"`
+
+	// The plan, for the label of the Members tab. No amounts: editors see this list.
+	CompTier  string          `json:"comp_tier"`
+	TierSlug  string          `json:"tier_slug"`
+	TierName  string          `json:"tier_name"`
+	PlanState string          `json:"plan_status"`
+	Interval  string          `json:"plan_interval"`
+	PeriodEnd json.RawMessage `json:"current_period_end"`
 }
 
 func serveAdminMembers(r sdk.HTTPRequest) sdk.HTTPResponse {
@@ -333,8 +344,13 @@ func serveAdminLabels(r sdk.HTTPRequest) sdk.HTTPResponse {
 	})
 }
 
-// serveAdminComp sets or clears the date a complimentary period ends. It
-// only stores the date: no plan logic hangs on it in this version.
+// maxCompYears is how far ahead a complimentary period may end.
+const maxCompYears = 5
+
+// serveAdminComp sets or clears a complimentary period: a tier, an end date, or
+// both. A tier with no date has no end; {"until":""} with no tier clears the
+// comp. The tier must exist and not be archived, the date must be ahead, at
+// most maxCompYears.
 func serveAdminComp(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return adminRoute(r, func(r sdk.HTTPRequest) sdk.HTTPResponse {
 		id, ok := memberID(r)
@@ -343,6 +359,7 @@ func serveAdminComp(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 		var in struct {
 			Until string `json:"until"`
+			Tier  string `json:"tier"`
 		}
 		if bad := adminBody(r, &in); bad != nil {
 			return *bad
@@ -353,9 +370,23 @@ func serveAdminComp(r sdk.HTTPRequest) sdk.HTTPResponse {
 			if err != nil {
 				return badRequest("bad date")
 			}
-			until = timeArg(d.Add(24*time.Hour - time.Second)) // the whole day counts
+			end := d.Add(24*time.Hour - time.Second) // the whole day counts
+			if at := now(); !end.After(at) || end.After(at.AddDate(maxCompYears, 0, 0)) {
+				return badRequest("bad date")
+			}
+			until = timeArg(end)
 		}
-		n, err := dbExecN(sqlSetComp, id, until)
+		if in.Tier != "" {
+			t, err := tierBySlug(in.Tier)
+			if err != nil {
+				logWarn("admin: comp tier " + hostCode(err))
+				return unavailable()
+			}
+			if !tierSlugRe.MatchString(in.Tier) || t == nil || t.Archived {
+				return badRequest("bad tier")
+			}
+		}
+		n, err := dbExecN(sqlSetComp, id, until, in.Tier)
 		if err != nil {
 			logWarn("admin: comp " + hostCode(err))
 			return unavailable()

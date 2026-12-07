@@ -187,6 +187,7 @@ type memberRow struct {
 	Email, Name, Note, Status, Source, AddedBy string
 	Created, LastActive                        time.Time
 	Confirmed, CompUntil                       *time.Time
+	CompTier                                   string
 }
 
 type consentRow struct {
@@ -238,6 +239,8 @@ type model struct {
 	events     []*eventRow
 	counters   map[[2]string]int // (key, window start)
 	plans      map[int64]planState
+	tiers      map[string]string    // slug -> name, for the Members tab label
+	stripeSeen map[string]time.Time // stripe_events: event id -> received at
 	nextID     int64
 }
 
@@ -281,7 +284,7 @@ func memberCell(rows ...*memberRow) string {
 
 // useModel installs handlers for the store statements and returns the model.
 func (h *fakeHost) useModel() *model {
-	m := &model{memberSegs: map[[2]int64]bool{}, counters: map[[2]string]int{}, plans: map[int64]planState{}}
+	m := &model{memberSegs: map[[2]int64]bool{}, counters: map[[2]string]int{}, plans: map[int64]planState{}, tiers: map[string]string{}, stripeSeen: map[string]time.Time{}}
 	h.useSavedModel(m)
 	h.useAdminModel(m)
 	h.usePruneModel(m)
@@ -571,8 +574,15 @@ func (h *fakeHost) useAdminModel(m *model) {
 			if r.CompUntil != nil {
 				comp = rfc(*r.CompUntil)
 			}
+			p := m.plans[r.ID]
+			var periodEnd any
+			if p.PeriodEnd != nil {
+				periodEnd = rfc(*p.PeriodEnd)
+			}
 			out = append(out, map[string]any{"id": r.ID, "email": r.Email, "name": r.Name, "status": r.Status, "source": r.Source,
-				"since": rfc(r.Created), "labels": labelNames(r.ID), "lists_on": len(m.segmentsOf(r.ID, "list")), "lists_total": listsTotal, "comp_until": comp})
+				"since": rfc(r.Created), "labels": labelNames(r.ID), "lists_on": len(m.segmentsOf(r.ID, "list")), "lists_total": listsTotal, "comp_until": comp,
+				"comp_tier": r.CompTier, "tier_slug": p.Tier, "tier_name": m.tiers[p.Tier], "plan_status": p.Status, "plan_interval": p.Interval,
+				"current_period_end": periodEnd})
 		}
 		return mustJSON(out), 0, nil
 	}
@@ -638,7 +648,7 @@ func (h *fakeHost) useAdminModel(m *model) {
 		if r == nil {
 			return "null", 0, nil
 		}
-		r.CompUntil = nil
+		r.CompUntil, r.CompTier = nil, argStr(a, 2)
 		if a[1] != nil {
 			t := argTime(a, 1)
 			r.CompUntil = &t
@@ -682,9 +692,27 @@ func (h *fakeHost) usePruneModel(m *model) {
 			return "null", int64(len(ids)), nil
 		}
 	}
+	// The plan guards of sqlPruneMembers: a live subscription, a period that
+	// ended after the cutoff, or a comp that has not ended before it.
 	h.db[sqlPruneMembers] = members(func(r *memberRow, c time.Time) bool {
-		return (r.Status == "unsubscribed" || r.Status == "lapsed") && r.LastActive.Before(c)
+		p := m.plans[r.ID]
+		live := slices.Contains([]string{"trialing", "active", "past_due", "unpaid"}, p.Status) ||
+			(p.PeriodEnd != nil && !p.PeriodEnd.Before(c)) ||
+			(r.CompUntil != nil && !r.CompUntil.Before(c)) ||
+			(r.CompTier != "" && r.CompUntil == nil)
+		return (r.Status == "unsubscribed" || r.Status == "lapsed") && r.LastActive.Before(c) && !live
 	})
+	h.db[sqlPruneStripeEvents] = func(a []any) (string, int64, error) {
+		cutoff, limit := argTime(a, 0), int(argInt(a, 1))
+		var n int64
+		for id, at := range m.stripeSeen {
+			if int(n) < limit && at.Before(cutoff) {
+				delete(m.stripeSeen, id)
+				n++
+			}
+		}
+		return "null", n, nil
+	}
 	h.db[sqlPrunePending] = members(func(r *memberRow, c time.Time) bool { return r.Status == "pending" && r.Created.Before(c) })
 	h.db[sqlPruneTokens] = func(a []any) (string, int64, error) {
 		before := len(m.tokens)

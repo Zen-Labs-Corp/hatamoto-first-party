@@ -16,17 +16,29 @@ const (
 	pruneBudget = 6 * time.Second
 	// pendingTTL is how long a member who never confirmed is kept.
 	pendingTTL = 30 * 24 * time.Hour
+	// stripeEventTTL is how long a processed Stripe event id (and a one-time
+	// Checkout return claim) is kept.
+	stripeEventTTL = 90 * 24 * time.Hour
 )
 
 // Each statement deletes at most $2 rows, picked by a subselect, so one run
 // stays bounded. Deleting a member removes its consents, tokens, sessions,
 // saved posts, events and segments with it (ON DELETE CASCADE).
 const (
-	sqlPruneMembers = `DELETE FROM members WHERE id IN (SELECT id FROM members WHERE status IN ('unsubscribed', 'lapsed') AND last_active_at < $1::timestamptz LIMIT $2::int)`
+	// sqlPruneMembers never deletes a member who holds or recently held a plan:
+	// a live subscription, a period that has not run out a retention ago, or a comp.
+	sqlPruneMembers = `DELETE FROM members WHERE id IN (SELECT id FROM members WHERE status IN ('unsubscribed', 'lapsed') AND last_active_at < $1::timestamptz ` +
+		`AND coalesce(plan_status, '') NOT IN ('trialing', 'active', 'past_due', 'unpaid') ` +
+		`AND (current_period_end IS NULL OR current_period_end < $1::timestamptz) ` +
+		`AND (comp_until IS NULL OR comp_until < $1::timestamptz) ` +
+		`AND NOT (comp_tier IS NOT NULL AND comp_until IS NULL) LIMIT $2::int)`
 	sqlPrunePending = `DELETE FROM members WHERE id IN (SELECT id FROM members WHERE status = 'pending' AND created_at < $1::timestamptz LIMIT $2::int)`
 	sqlPruneTokens  = `DELETE FROM sign_in_tokens WHERE token_hash IN (SELECT token_hash FROM sign_in_tokens WHERE created_at < $1::timestamptz LIMIT $2::int)`
 	// sqlPruneSessions drops sessions that have expired.
 	sqlPruneSessions = `DELETE FROM sessions WHERE id_hash IN (SELECT id_hash FROM sessions WHERE expires_at < $1::timestamptz LIMIT $2::int)`
+	// sqlPruneStripeEvents drops the processed-event ledger after stripeEventTTL,
+	// well past the time Stripe retries a delivery.
+	sqlPruneStripeEvents = `DELETE FROM stripe_events WHERE event_id IN (SELECT event_id FROM stripe_events WHERE received_at < $1::timestamptz LIMIT $2::int)`
 )
 
 // onPrune is the hourly retention job. It fails open: every step logs its own
@@ -52,6 +64,7 @@ func onPrune(sdk.CronEvent) error {
 	steps = append(steps,
 		step{"tokens", sqlPruneTokens, t.Add(-tokenTTL)},
 		step{"sessions", sqlPruneSessions, t},
+		step{"stripe_events", sqlPruneStripeEvents, t.Add(-stripeEventTTL)},
 		step{"counters", sqlPruneCounters, windowStart()},
 		step{"sends", sqlPruneSends, t.AddDate(0, -13, 0)},
 		step{"webhook_events", sqlPruneHookEvents, t.Add(-30 * 24 * time.Hour)})
