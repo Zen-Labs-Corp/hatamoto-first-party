@@ -22,7 +22,7 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	case get && r.Pattern == "/ping":
 		return ping(), nil
 	case get && r.Pattern == "/admin/feedback":
-		return jsonReply(http.StatusOK, `{"pages":[]}`), nil
+		return handleAdmin(), nil
 	}
 	return plain(http.StatusNotFound, "not found"), nil
 }
@@ -31,15 +31,6 @@ func plain(code int, body string) sdk.HTTPResponse {
 	return sdk.HTTPResponse{
 		Status:  code,
 		Headers: map[string]string{"Content-Type": "text/plain; charset=utf-8"},
-		Body:    body,
-	}
-}
-
-// jsonReply sends a ready-made JSON body.
-func jsonReply(code int, body string) sdk.HTTPResponse {
-	return sdk.HTTPResponse{
-		Status:  code,
-		Headers: map[string]string{"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"},
 		Body:    body,
 	}
 }
