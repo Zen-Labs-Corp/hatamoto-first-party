@@ -36,12 +36,10 @@ var importHandlers = map[string]func(sdk.HTTPRequest) sdk.HTTPResponse{
 	"GET /admin/import/dry-run.csv": serveDryRunCSV,
 	"POST /admin/import/commit":     serveCommit,
 	"GET /admin/import/runs":        serveRuns,
-	"GET /admin/insights":           notYet,
-	"GET /admin/insights/posts":     notYet,
-	"GET /admin/insights/sources":   notYet,
+	"GET /admin/insights":           serveInsights,
+	"GET /admin/insights/posts":     serveInsightsPosts,
+	"GET /admin/insights/sources":   serveInsightsSources,
 }
-
-func notYet(sdk.HTTPRequest) sdk.HTTPResponse { return failReply(http.StatusNotFound, "not yet") }
 
 // decodeImport decodes a JSON body of at most maxImportBody bytes into v, as
 // adminBody does for small bodies: the request must say application/json, the

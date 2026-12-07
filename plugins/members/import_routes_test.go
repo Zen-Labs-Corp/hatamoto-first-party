@@ -43,6 +43,7 @@ func TestAdminRolesImport(t *testing.T) {
 		t.Fatalf("a refused request reached the host: %d calls", len(h.calls))
 	}
 	h.db[sqlRuns] = func([]any) (string, int64, error) { return `[]`, 0, nil }
+	h.useInsights()
 	for _, r := range importRouteList {
 		if code, _ := adminCall(t, r.method, r.pattern, nil, asOwner, nil, `{"run":"x"}`); code == 403 {
 			t.Errorf("%s %s as owner: %d", r.method, r.pattern, code)
