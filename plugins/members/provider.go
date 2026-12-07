@@ -80,6 +80,8 @@ func pickProvider(s nlSettings) (provider, error) {
 			return nil, fmt.Errorf("ses region not allowed")
 		}
 		return ses{s}, nil
+	case "site":
+		return &siteMail{}, nil
 	case "mailgun":
 		return mailgun{s}, nil
 	}
