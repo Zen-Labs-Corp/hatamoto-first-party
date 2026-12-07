@@ -1,0 +1,192 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"html/template"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+)
+
+// accountSetup is a signed-in member with two lists, a label, two saved posts
+// (one of which the host no longer has) and a second member with rows of its own.
+func accountSetup(t *testing.T) (*fakeHost, *model, map[string]string) {
+	t.Helper()
+	h, m := site(t)
+	m.members = append(m.members,
+		&memberRow{ID: 1, Email: "ada@example.com", Status: "active", Created: t0, LastActive: t0},
+		&memberRow{ID: 2, Email: "bob@example.com", Status: "active", Created: t0, LastActive: t0})
+	m.segments = []*segmentRow{{1, "list", "weekly", "Weekly digest"}, {2, "list", "news", "News"}, {3, "label", "vip", "VIP"}}
+	m.memberSegs[[2]int64{1, 1}] = true
+	m.memberSegs[[2]int64{1, 3}] = true
+	m.memberSegs[[2]int64{2, 2}] = true
+	m.saved = []*savedRow{{1, "p1", t0}, {1, "gone", t0.Add(time.Minute)}, {1, "p2", t0.Add(2 * time.Minute)}, {2, "p1", t0}}
+	h.entities = append(h.entities,
+		map[string]any{"id": "p1", "path": "/posts/one", "name": "Post one"},
+		map[string]any{"id": "p2", "path": "/posts/two", "name": "Post two"})
+	raw, _, err := createSession(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h, m, map[string]string{"s": raw}
+}
+
+func renderTemplate(t *testing.T, file, name string, data any) string {
+	t.Helper()
+	tpl, err := template.ParseFiles(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	if err := tpl.ExecuteTemplate(&b, name, data); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+func TestAccountPage(t *testing.T) {
+	_, m, cookies := accountSetup(t)
+	out, _ := pageFilter(pageAt("/account", nil, cookies))
+	b := blockOf(t, out, "members_account")
+	if b.Content["state"] != "member" || b.Content["plan"] != "Free member" || b.Content["saved_count"] != 2 {
+		t.Fatalf("content %v", b.Content)
+	}
+	html := renderSection(t, "members_account", b.Content)
+	for _, want := range []string{
+		`<form method="post" action="/p/members/prefs">`, `<form method="post" action="/p/members/unsave">`, `<form method="post" action="/p/members/signout">`,
+		`name="csrf" value="` + m.sessions[0].CSRF + `"`, `<input type="checkbox" name="list" value="weekly" checked>`, `<input type="checkbox" name="list" value="news">`,
+		"Free member", "Saved (2)", `<a href="/posts/two">Post two</a>`, `<a href="/posts/one">Post one</a>`, `<a href="/p/members/export/me">Download my data</a>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("rendered section lacks %q:\n%s", want, html)
+		}
+	}
+	if strings.Index(html, "Post two") > strings.Index(html, "Post one") {
+		t.Error("saved posts are not newest first")
+	}
+	if strings.Contains(strings.ToLower(html), "<script") {
+		t.Error("account section holds a script")
+	}
+	// Signed out: a link to sign in, no forms.
+	out, _ = pageFilter(pageAt("/account", nil, nil))
+	b = blockOf(t, out, "members_account")
+	html = renderSection(t, "members_account", b.Content)
+	if b.Content["state"] != "signed_out" || !strings.Contains(html, `href="/signin?from=/account"`) || strings.Contains(html, "<form") {
+		t.Fatalf("signed out: %v\n%s", b.Content, html)
+	}
+}
+
+func TestSavePartial(t *testing.T) {
+	html := renderTemplate(t, "partials/save.html", "plugin/members/save", map[string]any{"id": "p1", "path": "/posts/one"})
+	for _, want := range []string{`<form method="post" action="/p/members/save">`, `name="entity_id" value="p1"`, `name="return_to" value="/posts/one"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("partial lacks %q: %s", want, html)
+		}
+	}
+}
+
+func TestSaveUnsaveForm(t *testing.T) {
+	h, m, cookies := accountSetup(t)
+	res := post("/save", url.Values{"entity_id": {"p9"}, "return_to": {"/posts/nine"}}, cookies)
+	if res.Status != 303 || loc(res) != "/posts/nine" {
+		t.Fatalf("save: %d %q", res.Status, loc(res))
+	}
+	if len(m.saved) != 5 {
+		t.Fatalf("saved %d", len(m.saved))
+	}
+	post("/save", url.Values{"entity_id": {"p9"}, "return_to": {"/posts/nine"}}, cookies)
+	if len(m.saved) != 5 {
+		t.Fatalf("duplicate save added a row: %d", len(m.saved))
+	}
+	if res := post("/save", url.Values{"entity_id": {"x/../y"}, "return_to": {"/"}}, cookies); res.Status != 400 {
+		t.Fatalf("bad id: %d", res.Status)
+	}
+	if res := post("/save", url.Values{"entity_id": {strings.Repeat("a", 65)}}, cookies); res.Status != 400 {
+		t.Fatalf("long id: %d", res.Status)
+	}
+	if res := post("/save", url.Values{"entity_id": {"p8"}, "return_to": {"https://evil.example.com/"}}, cookies); loc(res) != "/" {
+		t.Fatalf("offsite return_to: %q", loc(res))
+	}
+	// No session: sign in first.
+	res = post("/save", url.Values{"entity_id": {"p7"}, "return_to": {"/posts/seven"}}, nil)
+	if res.Status != 303 || loc(res) != "/signin?from=%2Fposts%2Fseven" {
+		t.Fatalf("no session: %d %q", res.Status, loc(res))
+	}
+	// Unsave needs the CSRF token.
+	n := len(m.saved)
+	res = post("/unsave", url.Values{"entity_id": {"p9"}, "csrf": {"wrong"}}, cookies)
+	if res.Status != 403 || len(m.saved) != n {
+		t.Fatalf("wrong csrf: %d, %d rows", res.Status, len(m.saved))
+	}
+	res = post("/unsave", url.Values{"entity_id": {"p9"}, "csrf": {m.sessions[0].CSRF}, "return_to": {"/x"}}, cookies)
+	if res.Status != 303 || loc(res) != "/account" || len(m.saved) != n-1 {
+		t.Fatalf("unsave: %d %q, %d rows", res.Status, loc(res), len(m.saved))
+	}
+	for _, s := range m.saved {
+		if s.MemberID == 1 && s.EntityID == "p9" {
+			t.Fatal("row kept")
+		}
+	}
+	assertNoSecrets(t, h.logs, cookies["s"])
+}
+
+func TestPrefsRoundTrip(t *testing.T) {
+	_, m, cookies := accountSetup(t)
+	csrf := m.sessions[0].CSRF
+	if res := post("/prefs", url.Values{"list": {"news"}, "return_to": {"/account"}}, cookies); res.Status != 403 {
+		t.Fatalf("no csrf: %d", res.Status)
+	}
+	res := post("/prefs", url.Values{"csrf": {csrf}, "list": {"news", "nope"}, "return_to": {"/welcome"}}, cookies)
+	if res.Status != 303 || loc(res) != "/welcome" {
+		t.Fatalf("prefs: %d %q", res.Status, loc(res))
+	}
+	if m.memberSegs[[2]int64{1, 1}] || !m.memberSegs[[2]int64{1, 2}] {
+		t.Fatalf("lists not replaced: %v", m.memberSegs)
+	}
+	if !m.memberSegs[[2]int64{1, 3}] || !m.memberSegs[[2]int64{2, 2}] {
+		t.Fatalf("label or other member touched: %v", m.memberSegs)
+	}
+	last := m.consents[len(m.consents)-1]
+	if last.Kind != "prefs" || !last.Confirmed || last.How != "form" || last.MemberID != 1 || last.TextVersion != prefsTextVersion {
+		t.Fatalf("consent %+v", last)
+	}
+	// All boxes off, and a return_to that is not a known page.
+	res = post("/prefs", url.Values{"csrf": {csrf}, "return_to": {"/elsewhere"}}, cookies)
+	if loc(res) != "/account" || m.memberSegs[[2]int64{1, 2}] {
+		t.Fatalf("clear: %q %v", loc(res), m.memberSegs)
+	}
+}
+
+func TestExportMe(t *testing.T) {
+	_, m, cookies := accountSetup(t)
+	m.consents = append(m.consents, &consentRow{MemberID: 1, Kind: "signup", TextVersion: "signup-v1", How: "form", Confirmed: true, Created: t0},
+		&consentRow{MemberID: 2, Kind: "signup", TextVersion: "signup-v1", How: "form", Created: t0})
+	m.tokens = append(m.tokens, &tokenRecord{Hash: strings.Repeat("a", 64), MemberID: 1, Purpose: "signin", Created: t0})
+	res := do(sdkGet("/export/me", cookies))
+	if res.Status != 200 || res.Headers["Content-Disposition"] != `attachment; filename="my-data.json"` ||
+		res.Headers["Cache-Control"] != "no-store" || !strings.HasPrefix(res.Headers["Content-Type"], "application/json") {
+		t.Fatalf("%d %v", res.Status, res.Headers)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(res.Body), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc["member"].(map[string]any)["email"] != "ada@example.com" || len(doc["saved"].([]any)) != 3 || len(doc["consents"].([]any)) != 1 {
+		t.Fatalf("doc %s", res.Body)
+	}
+	for _, key := range []string{"member", "consents", "lists", "labels", "saved", "events"} {
+		if _, ok := doc[key]; !ok {
+			t.Errorf("no %q in the export", key)
+		}
+	}
+	for _, bad := range []string{"bob@example.com", m.sessions[0].Hash, m.sessions[0].CSRF, m.tokens[0].Hash, "token_hash", "id_hash", "csrf"} {
+		if strings.Contains(res.Body, bad) {
+			t.Errorf("export holds %q", bad)
+		}
+	}
+	if res := do(sdkGet("/export/me", nil)); res.Status != 303 || loc(res) != "/signin?from=%2Faccount" {
+		t.Fatalf("no session: %d %q", res.Status, loc(res))
+	}
+}

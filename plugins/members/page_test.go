@@ -27,7 +27,7 @@ func blockOf(t *testing.T, p sdk.PageContext, typ string) sdk.Block {
 
 func TestPageFilterIgnoresOtherPaths(t *testing.T) {
 	h := newFakeHost(t)
-	for _, path := range []string{"/", "/subscribe", "/account", "/posts/a", "/signin/", "/p/members/verify"} {
+	for _, path := range []string{"/", "/subscribe", "/posts/a", "/signin/", "/p/members/verify"} {
 		in := pageAt(path, map[string]string{"t": newToken()}, map[string]string{"s": newToken()})
 		out, err := pageFilter(in)
 		if err != nil || !reflect.DeepEqual(out, in) {

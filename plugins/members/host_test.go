@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -223,13 +224,27 @@ type eventRow struct {
 	Created   time.Time
 }
 
+type segmentRow struct {
+	ID               int64
+	Kind, Slug, Name string
+}
+
+type savedRow struct {
+	MemberID int64
+	EntityID string
+	Created  time.Time
+}
+
 type model struct {
-	members  []*memberRow
-	consents []*consentRow
-	tokens   []*tokenRecord
-	sessions []*sessionRecord
-	events   []*eventRow
-	nextID   int64
+	segments   []*segmentRow
+	memberSegs map[[2]int64]bool // (member, segment)
+	saved      []*savedRow
+	members    []*memberRow
+	consents   []*consentRow
+	tokens     []*tokenRecord
+	sessions   []*sessionRecord
+	events     []*eventRow
+	nextID     int64
 }
 
 func argStr(a []any, i int) string { s, _ := a[i].(string); return s }
@@ -272,7 +287,8 @@ func memberCell(rows ...*memberRow) string {
 
 // useModel installs handlers for the store statements and returns the model.
 func (h *fakeHost) useModel() *model {
-	m := &model{}
+	m := &model{memberSegs: map[[2]int64]bool{}}
+	h.useSavedModel(m)
 	h.db[sqlMemberByEmail] = func(a []any) (string, int64, error) {
 		if r := m.byEmail(argStr(a, 0)); r != nil {
 			return memberCell(r), 0, nil
@@ -380,4 +396,138 @@ func (h *fakeHost) useModel() *model {
 		return "null", 1, nil
 	}
 	return m
+}
+
+func (m *model) segmentsOf(memberID int64, kind string) []*segmentRow {
+	var out []*segmentRow
+	for _, g := range m.segments {
+		if g.Kind == kind && m.memberSegs[[2]int64{memberID, g.ID}] {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+func rfc(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
+
+// useSavedModel installs the handlers of saved posts, list preferences and the
+// data export.
+func (h *fakeHost) useSavedModel(m *model) {
+	h.db[sqlListsForMember] = func(a []any) (string, int64, error) {
+		out := []map[string]any{}
+		for _, g := range m.segments {
+			if g.Kind == "list" {
+				out = append(out, map[string]any{"slug": g.Slug, "name": g.Name, "on": m.memberSegs[[2]int64{argInt(a, 0), g.ID}]})
+			}
+		}
+		return mustJSON(out), 0, nil
+	}
+	h.db[sqlSavedIDs] = func(a []any) (string, int64, error) {
+		var rows []*savedRow
+		for _, r := range m.saved {
+			if r.MemberID == argInt(a, 0) {
+				rows = append(rows, r)
+			}
+		}
+		sort.SliceStable(rows, func(i, j int) bool { return rows[i].Created.After(rows[j].Created) })
+		ids := []string{}
+		for _, r := range rows {
+			ids = append(ids, r.EntityID)
+		}
+		if len(ids) > 50 {
+			ids = ids[:50]
+		}
+		return mustJSON(ids), 0, nil
+	}
+	h.db[sqlSave] = func(a []any) (string, int64, error) {
+		for _, r := range m.saved {
+			if r.MemberID == argInt(a, 0) && r.EntityID == argStr(a, 1) {
+				return "null", 0, nil
+			}
+		}
+		m.saved = append(m.saved, &savedRow{MemberID: argInt(a, 0), EntityID: argStr(a, 1), Created: argTime(a, 2)})
+		return "null", 1, nil
+	}
+	h.db[sqlUnsave] = func(a []any) (string, int64, error) {
+		var keep []*savedRow
+		for _, r := range m.saved {
+			if !(r.MemberID == argInt(a, 0) && r.EntityID == argStr(a, 1)) {
+				keep = append(keep, r)
+			}
+		}
+		n := int64(len(m.saved) - len(keep))
+		m.saved = keep
+		return "null", n, nil
+	}
+	slugSet := func(a []any) map[string]bool {
+		var slugs []string
+		_ = json.Unmarshal([]byte(argStr(a, 1)), &slugs)
+		set := map[string]bool{}
+		for _, s := range slugs {
+			set[s] = true
+		}
+		return set
+	}
+	h.db[sqlPrefsRemove] = func(a []any) (string, int64, error) {
+		set := slugSet(a)
+		var n int64
+		for _, g := range m.segments {
+			k := [2]int64{argInt(a, 0), g.ID}
+			if g.Kind == "list" && !set[g.Slug] && m.memberSegs[k] {
+				delete(m.memberSegs, k)
+				n++
+			}
+		}
+		return "null", n, nil
+	}
+	h.db[sqlPrefsAdd] = func(a []any) (string, int64, error) {
+		set := slugSet(a)
+		var n int64
+		for _, g := range m.segments {
+			k := [2]int64{argInt(a, 0), g.ID}
+			if g.Kind == "list" && set[g.Slug] && !m.memberSegs[k] {
+				m.memberSegs[k] = true
+				n++
+			}
+		}
+		return "null", n, nil
+	}
+	h.db[sqlExportMe] = func(a []any) (string, int64, error) {
+		id := argInt(a, 0)
+		r := m.member(id)
+		if r == nil {
+			return "null", 0, nil
+		}
+		doc := map[string]any{"member": map[string]any{"email": r.Email, "name": r.Name, "status": r.Status, "source": r.Source,
+			"created_at": rfc(r.Created), "last_active_at": rfc(r.LastActive)}}
+		consents, lists, labels, saved, events := []any{}, []string{}, []string{}, []any{}, []any{}
+		for _, c := range m.consents {
+			if c.MemberID == id {
+				consents = append(consents, map[string]any{"kind": c.Kind, "text_version": c.TextVersion, "page": c.Page, "how": c.How,
+					"confirmed": c.Confirmed, "created_at": rfc(c.Created)})
+			}
+		}
+		for _, g := range m.segmentsOf(id, "list") {
+			lists = append(lists, g.Slug)
+		}
+		for _, g := range m.segmentsOf(id, "label") {
+			labels = append(labels, g.Name)
+		}
+		for _, s := range m.saved {
+			if s.MemberID == id {
+				saved = append(saved, map[string]any{"entity_id": s.EntityID, "created_at": rfc(s.Created)})
+			}
+		}
+		for _, e := range m.events {
+			if e.MemberID == id {
+				events = append(events, map[string]any{"kind": e.Kind, "ref": e.Ref, "created_at": rfc(e.Created)})
+			}
+		}
+		doc["consents"], doc["lists"], doc["labels"], doc["saved"], doc["events"] = consents, lists, labels, saved, events
+		return mustJSON(doc), 0, nil
+	}
+}
+
+func sdkGet(pattern string, cookies map[string]string) sdk.HTTPRequest {
+	return sdk.HTTPRequest{Method: "GET", Path: pattern, Pattern: pattern, Cookies: cookies}
 }

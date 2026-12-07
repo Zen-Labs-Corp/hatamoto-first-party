@@ -22,12 +22,12 @@ const (
 	mainBlockID       = "members-main"
 )
 
-// pageFilter fills the sign-in and welcome pages. Every other path (the
-// /subscribe and /account pages included, for now) returns at once, before any
+// pageFilter fills the sign-in, welcome and account pages. Every other path
+// (the /subscribe page included, for now) returns at once, before any
 // host call: the hook runs on every public page view of the site. It never
 // fails a render: a host error or a panic leaves the page as it was.
 func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
-	if p.Path != pathSignin && p.Path != pathWelcome {
+	if p.Path != pathSignin && p.Path != pathWelcome && p.Path != pathAccount {
 		return p, nil
 	}
 	out = p
@@ -50,6 +50,8 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 			return p, nil
 		}
 		out = placeBlock(p, welcomeType, welcomeContent(p.Query["from"], sess, s))
+	case pathAccount:
+		out = placeBlock(p, accountType, accountContent(sess))
 	}
 	out.SetCookies = append(append([]sdk.SetCookie(nil), p.SetCookies...), cookies...)
 	return out, nil

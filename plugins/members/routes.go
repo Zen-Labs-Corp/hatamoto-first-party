@@ -28,9 +28,13 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	case "POST /signout":
 		return serveSignout(r), nil
 	case "POST /save":
+		return serveSave(r), nil
 	case "POST /unsave":
+		return serveUnsave(r), nil
 	case "POST /prefs":
-	case "GET /export/me":
+		return servePrefs(r), nil
+	case "GET /export/me", "HEAD /export/me":
+		return serveExportMe(r), nil
 	case "GET /admin/me":
 	case "GET /admin/members":
 	case "POST /admin/members":
