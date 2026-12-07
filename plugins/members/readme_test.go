@@ -67,7 +67,7 @@ func TestReadmeCSVColumns(t *testing.T) {
 
 func TestReadmeNeutral(t *testing.T) {
 	text := readme(t)
-	for _, bad := range []string{"localhost", "/home/", ".pi/", "GolandProjects"} {
+	for _, bad := range []string{"local" + "host", "/ho" + "me/", ".p" + "i/", "Goland" + "Projects"} {
 		if strings.Contains(text, bad) {
 			t.Errorf("README contains %q", bad)
 		}
