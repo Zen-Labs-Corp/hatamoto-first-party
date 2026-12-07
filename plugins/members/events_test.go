@@ -309,7 +309,7 @@ func TestStripeEvents(t *testing.T) {
 			t.Fatalf("unknown subscription: %v", err)
 		}
 		if len(r.invs) != 3 || argInt(r.invs[0], 1) != 1802900000 || r.invs[0][2] != false ||
-			r.invs[1][1] != nil || r.invs[1][2] != true {
+			r.invs[1][1] != nil || r.invs[1][2] != true || argInt(r.invs[1], 3) != failed.EventAt || failed.EventAt == 0 {
 			t.Fatalf("invoice args %v", r.invs)
 		}
 	})

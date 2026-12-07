@@ -23,10 +23,10 @@ const (
 
 const sqlMembersCSV = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'email', x.email, 'name', x.name, 'note', x.note, 'status', x.status, ` +
 	`'created_at', x.created_at, 'comp_until', x.comp_until, 'comp_tier', coalesce(x.comp_tier, ''), 'stripe_customer_id', coalesce(x.stripe_customer_id, ''), ` +
-	`'tier_slug', coalesce(x.tier_slug, ''), 'plan_status', coalesce(x.plan_status, ''), 'current_period_end', x.current_period_end, ` +
+	`'tier_slug', coalesce(x.tier_slug, ''), 'plan_status', coalesce(x.plan_status, ''), 'current_period_end', x.current_period_end, 'past_due_since', x.past_due_since, ` +
 	`'lists_on', x.lists_on, 'labels', x.labels) ORDER BY x.id), '[]'::jsonb) ` +
 	`FROM (SELECT m.id, m.email, m.name, m.note, m.status, m.created_at, m.comp_until, m.comp_tier, m.stripe_customer_id, m.tier_slug, m.plan_status, ` +
-	`m.current_period_end, ` +
+	`m.current_period_end, m.past_due_since, ` +
 	`(SELECT count(*) FROM member_segments ms JOIN segments g ON g.id = ms.segment_id WHERE ms.member_id = m.id AND g.kind = 'list') AS lists_on, ` +
 	`coalesce((SELECT jsonb_agg(g.name ORDER BY g.name) FROM member_segments ms JOIN segments g ON g.id = ms.segment_id ` +
 	`WHERE ms.member_id = m.id AND g.kind = 'label'), '[]'::jsonb) AS labels ` +
@@ -44,11 +44,12 @@ type csvMember struct {
 	ListsOn   int        `json:"lists_on"`
 	Labels    []string   `json:"labels"`
 
-	CompTier   string     `json:"comp_tier"`
-	CustomerID string     `json:"stripe_customer_id"`
-	TierSlug   string     `json:"tier_slug"`
-	PlanStatus string     `json:"plan_status"`
-	PeriodEnd  *time.Time `json:"current_period_end"`
+	CompTier     string     `json:"comp_tier"`
+	CustomerID   string     `json:"stripe_customer_id"`
+	TierSlug     string     `json:"tier_slug"`
+	PlanStatus   string     `json:"plan_status"`
+	PeriodEnd    *time.Time `json:"current_period_end"`
+	PastDueSince *time.Time `json:"past_due_since"`
 }
 
 // csvCell neutralises a text cell a spreadsheet would run as a formula: one
@@ -63,7 +64,7 @@ func csvCell(s string) string {
 
 // plan is the plan columns of the row, for the access rules of access.check.
 func (m csvMember) plan() planState {
-	return planState{Tier: m.TierSlug, Status: m.PlanStatus, PeriodEnd: m.PeriodEnd, CompTier: m.CompTier, CompUntil: m.CompUntil}
+	return planState{Tier: m.TierSlug, Status: m.PlanStatus, PeriodEnd: m.PeriodEnd, PastDueSince: m.PastDueSince, CompTier: m.CompTier, CompUntil: m.CompUntil}
 }
 
 // record is one CSV line. complimentary_plan is true while a comp is active

@@ -29,11 +29,14 @@ type planState struct {
 	CustomerID  string     `json:"customer_id"`
 	CompTier    string     `json:"comp_tier"`
 	CompUntil   *time.Time `json:"comp_until"`
+
+	// PastDueSince is when the plan entered past_due; the grace counts from it.
+	PastDueSince *time.Time `json:"past_due_since"`
 }
 
 const sqlPlanOf = `SELECT coalesce((SELECT jsonb_build_object('tier', coalesce(tier_slug, ''), 'status', coalesce(plan_status, ''), ` +
 	`'interval', coalesce(plan_interval, ''), 'period_end', current_period_end, 'cancel_at_period_end', cancel_at_period_end, ` +
-	`'customer_id', coalesce(stripe_customer_id, ''), 'comp_tier', coalesce(comp_tier, ''), 'comp_until', comp_until) ` +
+	`'customer_id', coalesce(stripe_customer_id, ''), 'comp_tier', coalesce(comp_tier, ''), 'comp_until', comp_until, 'past_due_since', past_due_since) ` +
 	`FROM members WHERE id = $1::bigint), '{}'::jsonb)`
 
 // sqlSetCheckoutPlan keeps the status of a subscription a later event already
@@ -41,6 +44,7 @@ const sqlPlanOf = `SELECT coalesce((SELECT jsonb_build_object('tier', coalesce(t
 const sqlSetCheckoutPlan = `UPDATE members SET stripe_customer_id = coalesce(nullif($2::text, ''), stripe_customer_id), ` +
 	`plan_status = CASE WHEN plan_status IS NULL OR stripe_subscription_id IS DISTINCT FROM nullif($3::text, '') THEN $6::text ELSE plan_status END, ` +
 	`cancel_at_period_end = CASE WHEN stripe_subscription_id IS DISTINCT FROM nullif($3::text, '') THEN false ELSE cancel_at_period_end END, ` +
+	`past_due_since = CASE WHEN plan_status IS NULL OR stripe_subscription_id IS DISTINCT FROM nullif($3::text, '') THEN NULL ELSE past_due_since END, ` +
 	`stripe_subscription_id = coalesce(nullif($3::text, ''), stripe_subscription_id), ` +
 	`tier_slug = $4::text, plan_interval = coalesce(nullif($5::text, ''), plan_interval) WHERE id = $1::bigint`
 
@@ -54,6 +58,7 @@ const sqlApplySubscription = `WITH m AS (SELECT id FROM members WHERE stripe_sub
 	`stripe_customer_id = coalesce(stripe_customer_id, nullif($2::text, '')), ` +
 	`tier_slug = coalesce((SELECT slug FROM tiers WHERE nullif($9::text, '') IN (monthly_price_id, annual_price_id)), nullif($3::text, ''), tier_slug), ` +
 	`plan_status = $4::text, ` +
+	`past_due_since = CASE WHEN $4::text = 'past_due' THEN coalesce(members. past_due_since, to_timestamp($8::bigint)) ELSE NULL END, ` +
 	`plan_interval = coalesce(nullif($5::text, ''), plan_interval), ` +
 	`current_period_end = coalesce(to_timestamp($6::bigint), current_period_end), ` +
 	`cancel_at_period_end = coalesce($7::boolean, cancel_at_period_end), plan_event_at = to_timestamp($8::bigint) ` +
@@ -65,6 +70,9 @@ const sqlApplySubscription = `WITH m AS (SELECT id FROM members WHERE stripe_sub
 // past due state; a failed one starts it from an active or trialing plan.
 const sqlApplyInvoice = `UPDATE members SET current_period_end = CASE WHEN $2::bigint IS NULL THEN current_period_end ` +
 	`ELSE greatest(coalesce(current_period_end, to_timestamp(0)), to_timestamp($2::bigint)) END, ` +
+	`past_due_since = CASE WHEN $3::boolean THEN (CASE WHEN plan_status IN ('active', 'trialing') THEN to_timestamp($4::bigint) ` +
+	`WHEN plan_status = 'past_due' THEN coalesce(past_due_since, to_timestamp($4::bigint)) ELSE past_due_since END) ` +
+	`ELSE (CASE WHEN plan_status IN ('past_due', 'unpaid', 'incomplete') THEN NULL ELSE past_due_since END) END, ` +
 	`plan_status = CASE WHEN $3::boolean THEN (CASE WHEN plan_status IN ('active', 'trialing') THEN 'past_due' ELSE plan_status END) ` +
 	`ELSE (CASE WHEN plan_status IN ('past_due', 'unpaid', 'incomplete') THEN 'active' ELSE plan_status END) END ` +
 	`WHERE stripe_subscription_id = $1`
@@ -177,9 +185,9 @@ func applySubscription(p planPatch) error {
 // subscription, or to its pending claim; one for any other subscription
 // changes nothing.
 func applyInvoice(p planPatch) error {
-	n, err := dbExecN(sqlApplyInvoice, p.SubscriptionID, p.PeriodEnd, p.PastDue)
+	n, err := dbExecN(sqlApplyInvoice, p.SubscriptionID, p.PeriodEnd, p.PastDue, p.EventAt)
 	if err != nil || n > 0 {
 		return err
 	}
-	return dbExec(sqlApplyClaimInvoice, p.SubscriptionID, p.PeriodEnd, p.PastDue)
+	return dbExec(sqlApplyClaimInvoice, p.SubscriptionID, p.PeriodEnd, p.PastDue, p.EventAt)
 }

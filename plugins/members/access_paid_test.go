@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -29,10 +30,12 @@ func TestAccessCheckPaid(t *testing.T) {
 		{name: "free", level: paid},
 		{name: "trialing", plan: planState{Tier: "pro", Status: "trialing"}, level: paid, grace: 7, ok: true},
 		{name: "active", plan: planState{Tier: "pro", Status: "active"}, level: paid, grace: 7, ok: true},
-		{name: "past due 3 days after the period end, grace 7", plan: planState{Tier: "pro", Status: "past_due", PeriodEnd: at(clock.Add(-3 * day))}, level: paid, grace: 7, ok: true},
-		{name: "past due 8 days after the period end, grace 7", plan: planState{Tier: "pro", Status: "past_due", PeriodEnd: at(clock.Add(-8 * day))}, level: paid, grace: 7},
-		{name: "past due after the period end, grace 0", plan: planState{Tier: "pro", Status: "past_due", PeriodEnd: at(clock.Add(-time.Hour))}, level: paid},
-		{name: "past due without a period end", plan: planState{Tier: "pro", Status: "past_due"}, level: paid, grace: 7},
+		{name: "past due 3 days ago, grace 7", plan: planState{Tier: "pro", Status: "past_due", PastDueSince: at(clock.Add(-3 * day))}, level: paid, grace: 7, ok: true},
+		{name: "past due 8 days ago, grace 7", plan: planState{Tier: "pro", Status: "past_due", PastDueSince: at(clock.Add(-8 * day))}, level: paid, grace: 7},
+		{name: "past due an hour ago, grace 0", plan: planState{Tier: "pro", Status: "past_due", PastDueSince: at(clock.Add(-time.Hour))}, level: paid},
+		{name: "past due, period end a year ahead, grace lapsed", plan: planState{Tier: "pro", Status: "past_due", PeriodEnd: at(clock.Add(365 * day)), PastDueSince: at(clock.Add(-8 * day))}, level: paid, grace: 7},
+		{name: "past due, period end a year ahead, inside grace", plan: planState{Tier: "pro", Status: "past_due", PeriodEnd: at(clock.Add(365 * day)), PastDueSince: at(clock.Add(-day))}, level: paid, grace: 7, ok: true},
+		{name: "past due without a start", plan: planState{Tier: "pro", Status: "past_due", PeriodEnd: at(clock.Add(day))}, level: paid, grace: 7},
 		{name: "canceled before the period end", plan: planState{Tier: "pro", Status: "canceled", PeriodEnd: at(clock.Add(day))}, level: paid, ok: true},
 		{name: "canceled after the period end", plan: planState{Tier: "pro", Status: "canceled", PeriodEnd: at(clock.Add(-time.Second))}, level: paid},
 		{name: "unpaid", plan: planState{Tier: "pro", Status: "unpaid", PeriodEnd: at(clock.Add(day))}, level: paid, grace: 7},
@@ -152,4 +155,21 @@ func TestAccessCheckPaid(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestPastDueSinceColumns(t *testing.T) {
+	raw, err := os.ReadFile("migrations/002_paid.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(raw), "past_due_since timestamptz"); n != 2 {
+		t.Fatalf("past_due_since is in %d tables, want members and pending_claims", n)
+	}
+	// every statement that writes a status clears or keeps the start
+	for name, q := range map[string]string{"subscription": sqlApplySubscription, "claim subscription": sqlApplyClaimSubscription,
+		"invoice": sqlApplyInvoice, "claim invoice": sqlApplyClaimInvoice, "attach": sqlAttachClaim, "checkout": sqlSetCheckoutPlan} {
+		if !strings.Contains(q, "past_due_since") {
+			t.Errorf("%s statement ignores past_due_since", name)
+		}
+	}
 }
