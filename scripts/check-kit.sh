@@ -5,8 +5,10 @@
 # permission grants, neutrality, and a pack round trip. One ok/FAIL line per
 # step, all steps run; exit 1 on any FAIL.
 #
-# A kit page's full path is its parent's path + "/" + its slug (core's nested
-# pages). A block counts as plugin <p>'s when its type is a <p> section or its
+# A kit page's full path follows its kit content type's url_pattern ({slug},
+# {path}, {parent}, as core renders it); a `page` page or a type without
+# url_pattern is /<slug>, a child /<parent>/<slug> (core's nested pages).
+# A block counts as plugin <p>'s when its type is a <p> section or its
 # props.anchor is <p> (the plugin's placeholder block). The homepage page
 # renders at "/", so it is never a stray plugin page. A plugin that declares no
 # page_paths owns no page, so its sections may sit on any page.
@@ -43,6 +45,26 @@ ok()  { printf 'ok    %-14s %s\n' "$1" "$2"; }
 bad() { printf 'FAIL  %-14s %s\n' "$1" "${2//$'\n'/$'\n'                      }"; fails=$((fails + 1)); }
 # report <step> <problems> <ok text>: one line per step
 report() { if [ -z "$2" ]; then ok "$1" "$3"; else bad "$1" "${2%$'\n'}"; fi; }
+
+# the full path of a kit page: its kit content type's url_pattern when it has one
+# (as core renders it), else /slug or /parent/slug (the built-in page type; one
+# level of nesting). A pattern with a date part falls back to the plain path.
+fp_def='
+  def render($pat; $slug; $par):
+    ($pat | split("/") | map(select(. != ""))) as $segs
+    | if any($segs[]; . == "{year}" or . == "{month}" or . == "{day}") then null
+      else "/" + ([$segs[]
+          | if . == "{path}" then (if $par == "" then $slug else $par + "/" + $slug end)
+            elif . == "{slug}" then $slug
+            elif . == "{parent}" then (if $par == "" then empty else $par end)
+            else . end] | join("/")) end;
+  def fp($all; $sch): . as $x
+    | (if ($x.parent // "") == "" then ""
+       else first($all[] | select(.slug == $x.parent and (.parent // "") == "")) | .slug end) as $par
+    | (if ($x.schema // "page") == "page" then ""
+       else (first($sch[]? | objects | select(.slug == $x.schema) | .settings.url_pattern? | strings) // "") end) as $pat
+    | (if $pat != "" then render($pat; $x.slug; $par) else null end)
+      // (if $par == "" then "/" + $x.slug else "/" + $par + "/" + $x.slug end);'
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -160,17 +182,14 @@ report sections "$probs" "every block type is a plugin or theme section, or buil
 probs=""
 for p in "${plugs[@]}"; do
   psec=$(sections_of "$p" | jq -R . | jq -cs .)
-  out=$(jq -r --slurpfile m "plugins/$p/plugin.json" --argjson psec "$psec" --argjson anchors "$anchor_plugins" --arg p "$p" '
-    def fp($all): . as $x
-      | if ($x.parent // "") == "" then "/" + $x.slug
-        else first($all[] | select(.slug == $x.parent and (.parent // "") == "")) | "/" + .slug + "/" + $x.slug end;
+  out=$(jq -r --slurpfile m "plugins/$p/plugin.json" --argjson psec "$psec" --argjson anchors "$anchor_plugins" --arg p "$p" "$fp_def"'
     def has_sec: any(.blocks[]?; (.type as $t | $psec | index($t) != null) or (($anchors | index($p)) != null and (.props.anchor? // "") == $p));
     . as $root
     | ($m[0].page_paths // []) as $paths
     | ($m[0].page_path_prefixes // []) as $prefixes
     | (.pages // []) as $pages
     | ($root.switches.homepage // "") as $hp
-    | [$pages[] | . as $x | {pg: $x, path: ($x | fp($pages)), home: (($x.homepage // false) or $x.slug == $hp)}] as $fp
+    | [$pages[] | . as $x | {pg: $x, path: ($x | fp($pages; ($root.schemas // []))), home: (($x.homepage // false) or $x.slug == $hp)}] as $fp
     | ($paths[] | select(. != "/") | . as $path
        | select(any($fp[]; .path == $path and (.pg | has_sec)) | not)
        | "\($p): page path \($path) has no kit page at that path with a \($p) section"),
@@ -202,13 +221,10 @@ for p in "${plugs[@]}"; do
   paths=$(jq -c --slurpfile m "plugins/$p/plugin.json" '. + ($m[0].page_paths // [])' <<<"$paths")
   prefixes=$(jq -c --slurpfile m "plugins/$p/plugin.json" '. + ($m[0].page_path_prefixes // [])' <<<"$prefixes")
 done
-probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" --arg core "$builtin_paths" '
-  def fp($all): . as $x
-    | if ($x.parent // "") == "" then "/" + $x.slug
-      else first($all[] | select(.slug == $x.parent and (.parent // "") == "")) | "/" + .slug + "/" + $x.slug end;
+probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" --arg core "$builtin_paths" "$fp_def"'
   . as $root
   | (.pages // []) as $ps
-  | ([$ps[] | fp($ps)] + (if any($ps[]; (.homepage // false) or .slug == ($root.switches.homepage // "")) then ["/"] else [] end)
+  | ([$ps[] | fp($ps; ($root.schemas // []))] + (if any($ps[]; (.homepage // false) or .slug == ($root.switches.homepage // "")) then ["/"] else [] end)
      + [$root.schemas[]? | objects | .settings.archive_path? // empty | strings]
      + ($core | split(" ") | map(select(. != "")))) as $pages
   | .menus[]? | .name as $m | .items[]? | .url as $u

@@ -1,0 +1,180 @@
+{
+  "name": "docs",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.30",
+  "title": "Documentation site",
+  "description": "A docs site with instant search, highlighted code, callouts, page feedback and a Markdown copy of every page.",
+  "plugins": [
+    {
+      "name": "doc-tools",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "kawaakari",
+      "range": "^0.1",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "doc",
+      "name": "Doc",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "x-hm-field": "richtext"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "nav_title": {
+            "type": "string",
+            "title": "Navigation title"
+          },
+          "source_hash": {
+            "type": "string",
+            "title": "Source hash"
+          },
+          "source_path": {
+            "type": "string",
+            "title": "Source path",
+            "x-hm-field": "plaintext"
+          }
+        }
+      },
+      "settings": {
+        "url_pattern": "/docs/{path}",
+        "archive_path": "/docs",
+        "archive_title": "Documentation",
+        "archive_crumb_label": "Docs",
+        "section_pages": true,
+        "sitemap_group": "docs",
+        "schema_org_type": "Article",
+        "editor": "post"
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "docs",
+      "name": "Docs home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Documentation",
+            "body": "<p>Welcome. This page is starter text: replace it with your own introduction.</p><p><strong>Getting started</strong> and <strong>Quickstart</strong> are empty doc pages: write them in the editor or publish them with your docs tool. Press Ctrl K to search every page from anywhere on the site.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "getting-started",
+      "name": "Getting started",
+      "schema": "doc"
+    },
+    {
+      "slug": "quickstart",
+      "name": "Quickstart",
+      "schema": "doc",
+      "parent": "getting-started"
+    },
+    {
+      "slug": "changelog",
+      "name": "Changelog",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Changelog",
+            "body": "<h2>0.1.0</h2><p>First release of the documentation site. Add a heading like this for each release, newest first.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "support",
+      "name": "Support",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Support",
+            "body": "<p>Tell readers where to ask a question, for example a contact address such as <code>support@example.com</code>.</p><p>To report a problem on a docs page, use the feedback form at the foot of that page.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Docs",
+          "url": "/docs"
+        },
+        {
+          "label": "Getting started",
+          "url": "/docs/getting-started"
+        },
+        {
+          "label": "Changelog",
+          "url": "/changelog"
+        },
+        {
+          "label": "Support",
+          "url": "/support"
+        }
+      ]
+    },
+    {
+      "location": "sidebar",
+      "name": "Sidebar",
+      "items": [
+        {
+          "label": "Getting started",
+          "url": "/docs/getting-started"
+        },
+        {
+          "label": "Quickstart",
+          "url": "/docs/getting-started/quickstart"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Docs",
+          "url": "/docs"
+        },
+        {
+          "label": "Changelog",
+          "url": "/changelog"
+        },
+        {
+          "label": "Support",
+          "url": "/support"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "docs"
+  }
+}

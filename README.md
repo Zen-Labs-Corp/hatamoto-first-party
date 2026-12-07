@@ -56,6 +56,7 @@ comment settings, reviewed and ticked by the owner.
 | `hn` | [kits/hn](kits/hn) | Hacker News style community: the hn plugin, the hn-classic theme, pages, menu and comment settings |
 | `hotel` | [kits/hotel](kits/hotel) | Small hotel: direct booking and online check-in (stay-booking, reviews, form-alerts, subscriber-sync, popups), the yuugen theme, rooms and offers, pages and menus |
 | `publisher` | [kits/publisher](kits/publisher) | Independent publication: members, paid subscriptions and newsletter (members, share-buttons, popups, payment-links, auto-translate, alt-text, stock-photos, polls), the kazahana theme, podcast episodes, pages and menus |
+| `docs` | [kits/docs](kits/docs) | Documentation site: the doc-tools plugin (search, page feedback, Markdown copies), the kawaakari theme, the doc content type, starter pages and menus |
 
 ## Layout
 
