@@ -16,5 +16,8 @@ func httpHandle() int32 { return guest.Run(guest.HTTPExport) }
 //go:wasmexport filter_access_check
 func filterAccessCheck() int32 { return guest.Run(sdk.AccessCheck.Export()) }
 
+//go:wasmexport filter_render_page
+func filterRenderPage() int32 { return guest.Run(sdk.RenderPage.Export()) }
+
 // main is never called: a c-shared wasm module is a reactor.
 func main() {}
