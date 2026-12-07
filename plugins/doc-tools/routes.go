@@ -16,7 +16,7 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	case get && r.Pattern == "/search":
 		return handleSearch(r), nil
 	case get && r.Pattern == "/md":
-		return plain(http.StatusNotFound, "not found"), nil
+		return handleMD(r), nil
 	case r.Method == http.MethodPost && r.Pattern == "/feedback":
 		return sdk.HTTPResponse{
 			Status:  http.StatusSeeOther,
