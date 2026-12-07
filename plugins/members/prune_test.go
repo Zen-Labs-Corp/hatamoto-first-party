@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -147,18 +148,38 @@ func TestPruneDatabaseError(t *testing.T) {
 
 func TestPruneBatchesAreBounded(t *testing.T) {
 	h, _ := site(t)
+	clock := useClock(t, t0)
 	for _, q := range []string{sqlPruneMembers, sqlPrunePending, sqlPruneTokens, sqlPruneSessions} {
-		h.db[q] = func(a []any) (string, int64, error) { return "null", pruneBatch, nil }
+		h.db[q] = func(a []any) (string, int64, error) {
+			*clock = clock.Add(500 * time.Millisecond)
+			return "null", pruneBatch, nil
+		}
 	}
 	if err := onPrune(sdk.CronEvent{}); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(h.callsOf(sdk.FnDBExec)); n != 4*pruneBatches {
-		t.Fatalf("%d statements, want %d", n, 4*pruneBatches)
+	perStep := int(pruneStepBudget / (500 * time.Millisecond))
+	if n := len(h.callsOf(sdk.FnDBExec)); n != 4*perStep {
+		t.Fatalf("%d statements, want %d", n, 4*perStep)
 	}
 	for _, c := range h.callsOf(sdk.FnDBExec) {
 		if c.args[1] != float64(pruneBatch) {
 			t.Fatalf("batch %v", c.args[1])
 		}
+	}
+}
+
+func TestPruneDrainsManyBatches(t *testing.T) {
+	h, m := site(t)
+	h.usePruneModel(m)
+	total := 2*pruneBatch + 500
+	for i := 0; i < total; i++ {
+		m.tokens = append(m.tokens, &tokenRecord{Hash: fmt.Sprintf("%064d", i), MemberID: 1, Created: monthsAgo(1)})
+	}
+	if err := onPrune(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.tokens) != 0 {
+		t.Fatalf("%d expired tokens left after one run", len(m.tokens))
 	}
 }

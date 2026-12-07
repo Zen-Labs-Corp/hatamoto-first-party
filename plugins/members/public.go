@@ -50,39 +50,55 @@ func serveSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 }
 
 func signup(email, source, page, ref string, st settings) {
+	existing, err := memberByEmail(email)
+	if err != nil {
+		logWarn("signup: lookup " + hostCode(err))
+		return
+	}
+	if existing != nil {
+		mailExisting(existing, source, st)
+		return
+	}
+	if !newMailAllow() {
+		return
+	}
 	doubleOptIn := st.doubleOptIn()
 	m, err := insertPending(email, source, !doubleOptIn)
 	if err != nil {
 		logWarn("signup: member " + hostCode(err))
 		return
 	}
-	if m != nil {
-		if err := recordConsent(m.ID, "signup", consentTextVersion, page, "form", false); err != nil {
-			logWarn("signup: consent " + hostCode(err))
+	if m == nil {
+		// Another request added the address first.
+		if existing, err = memberByEmail(email); err != nil {
+			logWarn("signup: lookup " + hostCode(err))
+			return
 		}
-		logEvent(m.ID, "signup", ref)
-		if doubleOptIn {
-			mailLink(m, "confirm", source, st)
-		}
+		mailExisting(existing, source, st)
 		return
 	}
-	existing, err := memberByEmail(email)
-	if err != nil {
-		logWarn("signup: lookup " + hostCode(err))
-		return
+	if err := recordConsent(m.ID, "signup", consentTextVersion, page, "form", false); err != nil {
+		logWarn("signup: consent " + hostCode(err))
 	}
-	mailExisting(existing, source, st)
+	logEvent(m.ID, "signup", ref)
+	if doubleOptIn {
+		mailLink(m, "confirm", source, st)
+	}
 }
 
 // mailExisting sends a known member the link that fits their state: pending
 // gets the confirm link again, active the sign-in link, anyone else nothing.
+// A pending address draws on the site-wide budget for strangers, an active
+// member does not, so members keep their links when the budget is spent.
 func mailExisting(m *member, from string, st settings) {
 	if m == nil {
 		return
 	}
 	switch m.Status {
 	case "pending":
-		mailLink(m, "confirm", from, st)
+		if newMailAllow() {
+			mailLink(m, "confirm", from, st)
+		}
 	case "active":
 		mailLink(m, "signin", from, st)
 	}

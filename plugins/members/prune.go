@@ -10,8 +10,10 @@ import (
 func init() { guest.OnCron("prune", onPrune) }
 
 const (
-	pruneBatch   = 1000
-	pruneBatches = 5
+	pruneBatch = 1000
+	// pruneStepBudget stops one step that still finds full batches; four steps
+	// stay well under the 10 s cron limit.
+	pruneStepBudget = 1500 * time.Millisecond
 	// pendingTTL is how long a member who never confirmed is kept.
 	pendingTTL = 30 * 24 * time.Hour
 )
@@ -44,9 +46,10 @@ func onPrune(sdk.CronEvent) error {
 	return nil
 }
 
-// pruneStep runs one delete in bounded batches and stops at a short batch.
+// pruneStep runs one delete in batches until a short batch (nothing expired is
+// left) or the step's time budget is spent; the next hour continues.
 func pruneStep(step, sql string, cutoff time.Time) {
-	for range pruneBatches {
+	for deadline := now().Add(pruneStepBudget); now().Before(deadline); {
 		n, err := dbExecN(sql, timeArg(cutoff), pruneBatch)
 		if err != nil {
 			logWarn("prune: " + step + " " + hostCode(err))

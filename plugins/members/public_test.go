@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
@@ -368,5 +369,51 @@ func TestNoSecretsInLogs(t *testing.T) {
 	assertNoSecrets(t, h.logs)
 	if res := post("/verify", url.Values{"t": {newToken()}}, nil); loc(res) != "/signin?e=link" {
 		t.Fatalf("verify db failure: %q", loc(res))
+	}
+}
+
+func TestSignupBudgetSpent(t *testing.T) {
+	h, m := site(t)
+	m.members = append(m.members,
+		&memberRow{ID: 1, Email: "known@example.com", Status: "active"},
+		&memberRow{ID: 2, Email: "waiting@example.com", Status: "pending"})
+	m.nextID = 2
+	h.kv["rl:new:"+t0.UTC().Format("2006010215")] = float64(newMailsPerHour)
+	want := post("/signup", url.Values{"email": {"known@example.com"}}, nil)
+	h.mails, h.logs = nil, nil
+	m.tokens = nil
+
+	for _, r := range []sdk.HTTPResponse{
+		post("/signup", url.Values{"email": {"new@example.com"}}, nil),
+		post("/signup", url.Values{"email": {"waiting@example.com"}}, nil),
+		post("/signin", url.Values{"email": {"waiting@example.com"}}, nil),
+	} {
+		if r.Status != want.Status || loc(r) != "/signin?sent=1" {
+			t.Fatalf("answer %d %q", r.Status, loc(r))
+		}
+	}
+	if len(m.members) != 2 || len(m.consents) != 0 || len(m.events) != 0 || len(m.tokens) != 0 || len(h.mails) != 0 {
+		t.Fatalf("written: members %d consents %d events %d tokens %d mails %d", len(m.members), len(m.consents), len(m.events), len(m.tokens), len(h.mails))
+	}
+	if len(h.logs) != 3 {
+		t.Fatalf("logs %v", h.logs)
+	}
+	assertNoSecrets(t, h.logs, "new@example.com", "waiting@example.com")
+
+	// Members still get their links.
+	post("/signup", url.Values{"email": {"known@example.com"}}, nil)
+	post("/signin", url.Values{"email": {"known@example.com"}}, nil)
+	if len(h.mails) != 2 || len(m.tokens) != 2 {
+		t.Fatalf("mails %d tokens %d", len(h.mails), len(m.tokens))
+	}
+}
+
+func TestSignupBudgetCountsStrangers(t *testing.T) {
+	h, m := site(t)
+	for i := 0; i < newMailsPerHour+10; i++ {
+		post("/signup", url.Values{"email": {fmt.Sprintf("u%d@example.com", i)}}, nil)
+	}
+	if len(m.members) != newMailsPerHour || len(h.mails) != newMailsPerHour {
+		t.Fatalf("members %d mails %d, want %d", len(m.members), len(h.mails), newMailsPerHour)
 	}
 }
