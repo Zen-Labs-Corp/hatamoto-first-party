@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+
 	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
 )
@@ -35,7 +37,8 @@ func builderData(r sdk.BuilderDataRequest) (sdk.BuilderDataRequest, error) {
 //
 // An active session always answers Level members (what the visitor holds, for
 // display); Granted is true only when the entry requires exactly members.
-// Paid and tier levels are not granted until the paid part exists.
+// A paid or tiers requirement is decided from the plan columns (access_paid.go):
+// the database only, never a call to Stripe.
 func accessCheck(c sdk.AccessCheckValue) (out sdk.AccessCheckValue, err error) {
 	out = c
 	out.Granted, out.Level = false, ""
@@ -53,6 +56,21 @@ func accessCheck(c sdk.AccessCheckValue) (out sdk.AccessCheckValue, err error) {
 		return out, nil
 	}
 	out.Level = sdk.AccessMembers
-	out.Granted = c.Required.Level == sdk.AccessMembers
+	switch c.Required.Level {
+	case sdk.AccessMembers:
+		out.Granted = true
+	case sdk.AccessPaid, sdk.AccessTiers:
+		plan, e := planOf(s.MemberID)
+		cfg, e2 := loadSettings()
+		if e != nil || e2 != nil {
+			logWarn("access: plan " + hostCode(errors.Join(e, e2)))
+			return out, nil
+		}
+		at, grace := now(), cfg.graceDays()
+		out.Granted = paidGrant(plan, c.Required.Level, c.Required.Tiers, at, grace)
+		if paid, _ := holdsPaid(plan, at, grace); paid {
+			out.Level = sdk.AccessPaid
+		}
+	}
 	return out, nil
 }

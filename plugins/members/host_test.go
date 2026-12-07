@@ -237,6 +237,7 @@ type model struct {
 	sessions   []*sessionRecord
 	events     []*eventRow
 	counters   map[[2]string]int // (key, window start)
+	plans      map[int64]planState
 	nextID     int64
 }
 
@@ -280,10 +281,11 @@ func memberCell(rows ...*memberRow) string {
 
 // useModel installs handlers for the store statements and returns the model.
 func (h *fakeHost) useModel() *model {
-	m := &model{memberSegs: map[[2]int64]bool{}, counters: map[[2]string]int{}}
+	m := &model{memberSegs: map[[2]int64]bool{}, counters: map[[2]string]int{}, plans: map[int64]planState{}}
 	h.useSavedModel(m)
 	h.useAdminModel(m)
 	h.usePruneModel(m)
+	h.db[sqlPlanOf] = func(a []any) (string, int64, error) { return mustJSON(m.plans[argInt(a, 0)]), 0, nil }
 	h.db[sqlCounterBump] = func(a []any) (string, int64, error) {
 		k := [2]string{argStr(a, 0), argStr(a, 1)}
 		m.counters[k]++
