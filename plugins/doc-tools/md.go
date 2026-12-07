@@ -8,8 +8,11 @@ import (
 )
 
 const (
-	mdTTL      = 604800
-	mdMaxCache = 250 << 10
+	mdTTL      = 86400
+	mdMaxCache = 64 << 10
+	// mdKeyPrefix carries the converter version: bump it when htmltext.go
+	// output changes. One key per doc keeps the kv footprint bounded.
+	mdKeyPrefix = "md1:"
 )
 
 func notFound() sdk.HTTPResponse {
@@ -19,7 +22,7 @@ func notFound() sdk.HTTPResponse {
 }
 
 // handleMD answers the Markdown copy of one published doc. The converted text
-// is cached in kv under the entity id and its update time, so an edit misses.
+// is cached in kv under the entity id with its update time, so an edit misses and overwrites.
 func handleMD(r sdk.HTTPRequest) sdk.HTTPResponse {
 	p, ok := cleanPath(first(r.Query["path"]))
 	if !ok || strings.ContainsAny(p, "?#") {
@@ -33,12 +36,19 @@ func handleMD(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !found || !visible(e, loadConfig().slug) {
 		return notFound()
 	}
-	key := "md:" + e.ID + ":" + e.UpdatedAt
+	key := mdKeyPrefix + e.ID
+	var cached struct {
+		U  string `json:"u"`
+		MD string `json:"md"`
+	}
 	var md string
-	if ok, err := kvGet(key, &md); err != nil || !ok {
+	if ok, err := kvGet(key, &cached); err == nil && ok && cached.U == e.UpdatedAt {
+		md = cached.MD
+	} else {
 		md = toMarkdown(e.Name, e.attr("description"), e.attr("content"))
 		if len(md) < mdMaxCache {
-			if err := kvSetTTL(key, md, mdTTL); err != nil {
+			cached.U, cached.MD = e.UpdatedAt, md
+			if err := kvSetTTL(key, cached, mdTTL); err != nil {
 				logf("warn", "markdown not cached: %v", err)
 			}
 		}

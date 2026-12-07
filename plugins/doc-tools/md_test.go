@@ -40,7 +40,7 @@ func getMD(p string) sdk.HTTPResponse {
 func mdCount(kv *kvStore) int {
 	n := 0
 	for k := range kv.data {
-		if strings.HasPrefix(k, "md:") {
+		if strings.HasPrefix(k, "md1:") {
 			n++
 		}
 	}
@@ -71,8 +71,13 @@ func TestMarkdownCache(t *testing.T) {
 	if first.Body != second.Body || f.count("kv.set") != 1 {
 		t.Fatalf("kv.set %d, bodies %q %q", f.count("kv.set"), first.Body, second.Body)
 	}
-	if kv.ttl["md:1:v1"] != 604800 {
+	if kv.ttl["md1:1"] != 86400 {
 		t.Fatalf("ttl %v", kv.ttl)
+	}
+	var v struct{ U, MD string }
+	_ = json.Unmarshal(kv.data["md1:1"], &v)
+	if v.U != "v1" || v.MD != first.Body {
+		t.Fatalf("cached %+v", v)
 	}
 }
 
@@ -102,8 +107,19 @@ func TestMarkdownCacheMissOnUpdate(t *testing.T) {
 	e.UpdatedAt = "v2"
 	byPath["/a"] = e
 	getMD("/a")
-	if f.count("kv.set") != 2 || mdCount(kv) != 2 {
+	if f.count("kv.set") != 2 || mdCount(kv) != 1 {
 		t.Fatalf("kv.set %d keys %d", f.count("kv.set"), mdCount(kv))
+	}
+	if getMD("/a"); f.count("kv.set") != 2 {
+		t.Fatal("the overwritten entry must hit")
+	}
+}
+
+func TestMarkdownHugeNotCached(t *testing.T) {
+	e := page("1", "a", "", "A", "", "<p>"+strings.Repeat("word ", 20000)+"</p>")
+	_, kv := mdHost(t, `{}`, map[string]entity{"/a": e})
+	if res := getMD("/a"); res.Status != 200 || mdCount(kv) != 0 {
+		t.Fatalf("status %d keys %d", res.Status, mdCount(kv))
 	}
 }
 
