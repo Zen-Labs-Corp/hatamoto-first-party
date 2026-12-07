@@ -133,8 +133,7 @@
         {
           "type": "content",
           "props": {
-            "headline": "Subscribe",
-            "body": "<p>Join to get new posts by email. Say what members receive. Replace this text with your own.</p>"
+            "body": "<p>Join to get new posts by email. Replace this text with your own.</p>"
           }
         },
         {
@@ -151,8 +150,7 @@
         {
           "type": "content",
           "props": {
-            "headline": "Sign in",
-            "body": "<p>Enter your email address and we send you a sign-in link. Replace this text with your own.</p>"
+            "body": "<p>Already a member? Sign in with your email address. Replace this text with your own.</p>"
           }
         },
         {
@@ -169,8 +167,7 @@
         {
           "type": "content",
           "props": {
-            "headline": "Welcome",
-            "body": "<p>Thanks for joining. Say what happens next. Replace this text with your own.</p>"
+            "body": "<p>Thanks for joining. Replace this text with your own.</p>"
           }
         },
         {
@@ -187,8 +184,7 @@
         {
           "type": "content",
           "props": {
-            "headline": "Your account",
-            "body": "<p>Manage your subscription and email settings here. Replace this text with your own.</p>"
+            "body": "<p>Manage your subscription and email settings. Replace this text with your own.</p>"
           }
         },
         {
