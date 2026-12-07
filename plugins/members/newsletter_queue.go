@@ -54,6 +54,8 @@ const (
 		`WHERE s.id = x.i AND s.state = $2`
 	sqlRelease = `UPDATE sends SET lease_until = '-infinity'::timestamptz ` +
 		`WHERE id IN (SELECT x::bigint FROM jsonb_array_elements_text($1::jsonb) x) AND state = 'queued'`
+	sqlLinksInsert = `INSERT INTO issue_links (issue_id, idx, path) SELECT $1::bigint, (x->>'i')::int, x->>'p' ` +
+		`FROM jsonb_array_elements($2::jsonb) x ON CONFLICT (issue_id, idx) DO NOTHING`
 	sqlBounceSuppress = `INSERT INTO suppressions (hash, reason) VALUES ($1, $2) ON CONFLICT (hash) DO NOTHING`
 	sqlStartSending   = `UPDATE issues SET state = 'sending' WHERE id = $1::bigint AND state = 'started'`
 	sqlCloseIssues    = `UPDATE issues SET state = 'done', finished_at = $1::timestamptz WHERE state = 'sending' ` +
@@ -188,6 +190,19 @@ func readyIssue(is issue, s nlSettings) (issueCtx, bool) {
 	if msg := s.blockReason(body.PostURL); msg != "" {
 		logWarn("send: issue " + strconv.FormatInt(is.ID, 10) + " blocked: " + msg)
 		return issueCtx{}, false
+	}
+	// The click redirect looks its target up here; the links exist before the
+	// first mail leaves.
+	if len(body.Links) > 0 && is.State == "started" {
+		links := make([]map[string]any, len(body.Links))
+		for i, p := range body.Links {
+			links[i] = map[string]any{"i": i, "p": p}
+		}
+		b, _ := json.Marshal(links)
+		if err := dbExec(sqlLinksInsert, is.ID, string(b)); err != nil {
+			logWarn("send: links " + hostCode(err))
+			return issueCtx{}, false
+		}
 	}
 	return issueCtx{is: is, body: body}, true
 }
