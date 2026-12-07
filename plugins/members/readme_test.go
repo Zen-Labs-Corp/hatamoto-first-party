@@ -98,14 +98,17 @@ func TestReadmeDataKept(t *testing.T) {
 	}
 }
 
-// No route deletes a member in this version, so the README must not promise it.
-func TestReadmeDoesNotPromiseErasure(t *testing.T) {
-	text := strings.ToLower(readme(t))
-	if strings.Contains(text, "erasure deletes") {
-		t.Error("README promises erasure")
+// TestReadmeErasure: the README promises owner deletion, names the Stripe rule
+// and says the suppression list is kept.
+func TestReadmeErasure(t *testing.T) {
+	section := readmeSection(t, "Data kept")
+	for _, want := range []string{"The owner can delete a member", "cancelled in Stripe", "suppression list are kept"} {
+		if !strings.Contains(section, want) {
+			t.Errorf("Data kept lacks %q", want)
+		}
 	}
-	if !strings.Contains(readmeSection(t, "Data kept"), "no route that deletes a member") {
-		t.Error("README Data kept does not say members cannot be deleted yet")
+	if strings.Contains(section, "no route that deletes a member") {
+		t.Error("Data kept still says members cannot be deleted")
 	}
 }
 

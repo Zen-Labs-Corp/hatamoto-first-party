@@ -24,3 +24,4 @@ input.copy, input.wide { width: 100%; max-width: 640px; box-sizing: border-box; 
 .table-scroll { overflow-x: auto; max-width: 100%; }
 td.actions { white-space: nowrap; }
 .label-chip { display: inline-block; margin: 0 4px 0 0; padding: 0 6px; border-radius: 10px; background: var(--color-accent-soft, #e8eef6); font-size: 12px; }
+button.danger { color: var(--color-danger, #b3261e); }
