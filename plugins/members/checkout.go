@@ -100,6 +100,12 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 			return tryLater()
 		}
 		customerID = plan.CustomerID
+		// A second subscription would bill next to the first and orphan it.
+		// A plan change goes through the billing portal.
+		if liveSubscription(plan, now(), s.graceDays()) {
+			return leaveReply(http.StatusConflict, leaveData{Title: "You already have a plan",
+				Line: "Change or cancel your plan in Manage billing.", Href: portalPath, Label: "Manage billing"})
+		}
 	} else if email, ok = normEmail(form.Get("email")); !ok {
 		return unavailable("Enter a valid email address to continue.")
 	}
@@ -141,4 +147,15 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return noticePage(http.StatusServiceUnavailable, "Try again later", "Checkout could not be started. Please try again in a moment.", "/subscribe?from="+url.QueryEscape(from))
 	}
 	return leavePage("You are leaving for secure checkout", "You will pay on Stripe. Card details never reach this site.", out.URL, "Continue to secure checkout")
+}
+
+// liveSubscription reports whether the plan's own subscription is trialing,
+// active or past due within the grace; a comp does not count.
+func liveSubscription(p planState, at time.Time, graceDays int) bool {
+	if p.Status == "canceled" {
+		return false
+	}
+	p.CompTier, p.CompUntil = "", nil
+	paid, _ := holdsPaid(p, at, graceDays)
+	return paid
 }

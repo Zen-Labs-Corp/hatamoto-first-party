@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -237,6 +238,40 @@ func TestCheckoutSession(t *testing.T) {
 		f = r.created()[0].form()
 		if f.Get("customer") != "cus_test9" || f.Get("customer_email") != "" {
 			t.Fatalf("%v", f)
+		}
+	})
+
+	t.Run("a member with a live subscription is sent to Manage billing", func(t *testing.T) {
+		r := newCheckoutRig(t)
+		r.m.members = append(r.m.members, &memberRow{ID: 9, Email: "grace@example.com", Status: "active"})
+		raw, _, err := createSession(9)
+		if err != nil {
+			t.Fatal(err)
+		}
+		since := now().Add(-time.Hour)
+		lapsed := now().AddDate(0, 0, -30)
+		cases := []struct {
+			plan planState
+			live bool
+		}{
+			{planState{Tier: "pro", Status: "active", CustomerID: "cus_test9"}, true},
+			{planState{Tier: "pro", Status: "trialing", CustomerID: "cus_test9"}, true},
+			{planState{Tier: "pro", Status: "past_due", PastDueSince: &since, CustomerID: "cus_test9"}, true},
+			{planState{Tier: "pro", Status: "past_due", PastDueSince: &lapsed, CustomerID: "cus_test9"}, false},
+			{planState{Tier: "pro", Status: "canceled", PeriodEnd: &since, CustomerID: "cus_test9"}, false},
+			{planState{CompTier: "pro", CustomerID: "cus_test9"}, false},
+		}
+		for _, c := range cases {
+			r.m.plans[9] = c.plan
+			r.st.calls = nil
+			res := post("/checkout", checkoutForm(nil), map[string]string{"s": raw})
+			if c.live {
+				if res.Status != 409 || len(r.st.calls) != 0 || !strings.Contains(res.Body, portalPath) {
+					t.Errorf("%+v: %d calls %d %s", c.plan, res.Status, len(r.st.calls), res.Body)
+				}
+			} else if res.Status != 200 || len(r.created()) != 1 {
+				t.Errorf("%+v: %d calls %d", c.plan, res.Status, len(r.created()))
+			}
 		}
 	})
 
