@@ -19,12 +19,12 @@ const STRINGS = {
   exportCsv: "Export CSV", csvHint: "The frame cannot download. Select the address, copy it and open it in a new tab.",
   addMember: "Add member", email: "Email", name: "Name", note: "Note", labels: "Labels (comma separated)", add: "Add", cancel: "Cancel",
   added: "Member added.", exists: "That address is already a member.",
-  comp: "Give a comp", compUntil: "Comp ends on", save: "Save", clear: "Clear", compSaved: "Comp saved.", compCleared: "Comp cleared.",
+  comp: "Give a comp", compUntil: "Comp ends on", compTier: "Tier", compNoTier: "No tier (paid access only)", compNoEnd: "No end date", save: "Save", clear: "Clear", compSaved: "Comp saved.", compCleared: "Comp cleared.",
 };
 
-const TABS = ["members", "emails"]; // dashboard, tiers, import and settings arrive with their parts
+const TABS = ["members", "emails", "tiers"]; // dashboard, import and settings arrive with their parts; tiers is owner only
 
-const state = { me: null, tab: "", q: "", label: "", rows: [], labels: [], next: null, labelSelect: null };
+const state = { me: null, tiers: [], tab: "", q: "", label: "", rows: [], labels: [], next: null, labelSelect: null };
 
 function el(tag, props = {}, ...kids) {
   const node = Object.assign(document.createElement(tag), props);
@@ -80,12 +80,27 @@ function sinceLabel(iso, nowIso) {
   return new Date(then).toISOString().slice(0, 10);
 }
 
+// planLabel is the plan column of the Members tab: the subscription ("Pro,
+// yearly"), else an active comp ("Comp, ends Apr 2" or "Comp" with no end),
+// else "Free". It never shows an amount.
 function planLabel(row, nowIso) {
-  const end = row && row.comp_until ? Date.parse(row.comp_until) : NaN;
+  row = row || {};
   const now = Date.parse(nowIso || new Date().toISOString());
-  if (Number.isNaN(end) || end <= now) return "Free";
-  const d = new Date(end);
-  return `Comp, ends ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  const end = row.comp_until ? Date.parse(row.comp_until) : NaN;
+  const periodEnd = row.current_period_end ? Date.parse(row.current_period_end) : NaN;
+  const status = row.plan_status || "";
+  const holds = status === "trialing" || status === "active" || (status === "canceled" && periodEnd > now);
+  if (holds && (row.tier_name || row.tier_slug)) {
+    const interval = { month: "monthly", year: "yearly" }[row.plan_interval];
+    return `${row.tier_name || row.tier_slug}${interval ? `, ${interval}` : ""}`;
+  }
+  if (status === "past_due" && (row.tier_name || row.tier_slug)) return `${row.tier_name || row.tier_slug}, payment failed`;
+  if (!Number.isNaN(end) && end > now) {
+    const d = new Date(end);
+    return `Comp, ends ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  }
+  if (row.comp_tier && !row.comp_until) return "Comp";
+  return "Free";
 }
 
 function csvPath() { return `${BASE}/admin/members.csv`; }
@@ -119,6 +134,7 @@ function showTab(tab) {
     $(`#panel-${t}`).hidden = t !== tab;
   }
   say("");
+  if (tab === "tiers") return membersTiers.mount($("#panel-tiers"), api, say);
   if (tab === "members") {
     if (!state.labelSelect) $("#panel-members").replaceChildren(toolbar(), el("div", { id: "add-slot" }), el("div", { id: "results" }));
     return loadMembers(false);
@@ -191,16 +207,24 @@ function memberRow(r) {
 }
 
 function openComp(cell, r) {
-  const date = el("input", { type: "date", value: r.comp_until ? r.comp_until.slice(0, 10) : "" });
-  const send = async (until, done) => {
-    const ok = await run(() => api("POST", `/admin/members/${r.id}/comp`, { until }));
+  const oneYear = new Date(Date.now() + 365 * DAY_MS).toISOString().slice(0, 10);
+  const date = el("input", { type: "date", value: r.comp_until ? r.comp_until.slice(0, 10) : oneYear });
+  const tier = el("select", {}, el("option", { value: "", textContent: STRINGS.compNoTier }));
+  for (const t of state.tiers) tier.append(el("option", { value: t.slug, textContent: t.name, selected: t.slug === r.comp_tier }));
+  const noEnd = el("input", { type: "checkbox", checked: Boolean(r.comp_tier) && !r.comp_until });
+  const send = async (body, done) => {
+    const ok = await run(() => api("POST", `/admin/members/${r.id}/comp`, body));
     if (!ok) return;
     say(done);
     await loadMembers(false);
   };
-  cell.replaceChildren(labelled(STRINGS.compUntil, date),
-    button(STRINGS.save, () => date.value && send(date.value, STRINGS.compSaved)),
-    button(STRINGS.clear, () => send("", STRINGS.compCleared)),
+  const save = () => {
+    if (!tier.value && !date.value) return;
+    send({ tier: tier.value, until: noEnd.checked && tier.value ? "" : date.value }, STRINGS.compSaved);
+  };
+  cell.replaceChildren(labelled(STRINGS.compTier, tier), labelled(STRINGS.compUntil, date), labelled(STRINGS.compNoEnd, noEnd),
+    button(STRINGS.save, save),
+    button(STRINGS.clear, () => send({ tier: "", until: "" }, STRINGS.compCleared)),
     button(STRINGS.cancel, () => drawMembers()));
 }
 
@@ -243,6 +267,14 @@ if (typeof document !== "undefined" && typeof hatamoto !== "undefined") {
       say(e.status === undefined || e.status === 503 ? STRINGS.grantDb : e.message || STRINGS.unavailable, true);
       for (const tab of TABS) $(`#tab-${tab}`).hidden = true;
       return;
+    }
+    // The Tiers tab is the owner's: the server answers tabs without it for editors.
+    const tabs = state.me.tabs || ["members", "emails"];
+    for (const tab of TABS) $(`#tab-${tab}`).hidden = !tabs.includes(tab);
+    if (tabs.includes("tiers")) {
+      // The comp form offers the tiers; an editor gets none and gives a tier-less comp.
+      const data = await run(() => api("GET", "/admin/tiers"));
+      state.tiers = ((data && data.tiers) || []).filter((t) => !t.archived);
     }
     await showTab("members");
   });
