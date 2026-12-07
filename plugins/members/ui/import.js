@@ -44,11 +44,11 @@
 
   const LINES = {
     free: "Free members", found: "Paid, found in Stripe", missing: "Paid, not found in Stripe", unchecked: "Paid, not checked",
-    comp: "Complimentary", plans: "Existing members, paid plan added", unsub: "Unsubscribed or bounced", dup: "Duplicates", invalid: "Invalid addresses",
+    comp: "Complimentary", compFree: "Complimentary without a tier or end date", plans: "Existing members, paid plan added", unsub: "Unsubscribed or bounced", dup: "Duplicates", invalid: "Invalid addresses",
   };
   const NOTES = {
     missing: "imported as free, listed to check", unchecked: "Connect Stripe to match paid subscribers; imported as free",
-    plans: "the rest of their record is kept", comp: "kept as comp", unsub: "to the suppression list", dup: "merged", invalid: "skipped",
+    plans: "the rest of their record is kept", comp: "kept as comp", compFree: "imported as free", unsub: "to the suppression list", dup: "merged", invalid: "skipped",
   };
 
   function fmt(n) { return new Intl.NumberFormat("en").format(n); }
@@ -152,6 +152,7 @@
     if (o.paid_unchecked) out.push([LINES.unchecked, fmt(o.paid_unchecked), NOTES.unchecked]);
     if (o.existing_paid_found) out.push([LINES.plans, fmt(o.existing_paid_found), NOTES.plans]);
     out.push([LINES.comp, fmt(o.comp || 0), NOTES.comp]);
+    if (counts && counts.comp_as_free) out.push([LINES.compFree, fmt(counts.comp_as_free), NOTES.compFree]);
     out.push([LINES.unsub, fmt(o.unsubscribed || 0), NOTES.unsub]);
     out.push([LINES.dup, fmt((o.duplicate || 0) + (o.existing || 0)), NOTES.dup]);
     if (o.invalid) out.push([LINES.invalid, fmt(o.invalid), NOTES.invalid]);

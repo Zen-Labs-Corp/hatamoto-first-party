@@ -311,6 +311,10 @@ func TestDryRunWritesNothingPG(t *testing.T) {
 	if counts["checks"] != 6.0 {
 		t.Errorf("checks = %v, want 6", counts["checks"])
 	}
+	// comp2 is the one gift that is imported as free, and the dry run says so.
+	if counts["comp_as_free"] != 1.0 {
+		t.Errorf("comp_as_free = %v, want 1", counts["comp_as_free"])
+	}
 	if n := count(t, e, `SELECT count(*) FROM import_rows`); n != 13 {
 		t.Errorf("%d staged rows", n)
 	}
