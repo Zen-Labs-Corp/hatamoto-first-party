@@ -52,10 +52,17 @@ fixture; mutate 'del(.schemas[0].schema.properties.kind)'; expect_fail "field se
 fixture; mutate '(.pages[] | select(.slug == "news").blocks[0].type) = "hn-feed"'; expect_fail "hyphenated block type" 'FAIL  sections'
 fixture; mutate 'del(.pages[] | select(.slug == "reply"))'; expect_fail "missing page" 'FAIL  page parity'
 fixture; mutate '.pages += [{"slug":"extra","name":"Extra","schema":"page","blocks":[{"type":"hn_feed","props":{}}]}]'; expect_fail "extra plugin page" 'FAIL  page parity'
+fixture; pmutate 'del(.page_paths)'; expect_fail "extra plugin page of a prefix-only plugin" 'FAIL  page parity'
 fixture; mutate '.schemas[0].settings.comments.policy.max_depth = 33'; expect_fail "comment range" 'FAIL  comments'
 fixture; mutate '.schemas[0].settings.comments.policy.max_depth = 1.5'; expect_fail "fractional comment number" 'FAIL  comments'
 fixture; mutate '.schemas[0].settings.comments.order = ""'; (cd "$r" && scripts/check-kit.sh kits/hn >/dev/null) && echo "ok   empty comment order passes" || { echo "FAIL empty comment order was refused"; fails=$((fails + 1)); }
 fixture; mutate '.menus[0].items[0].url = "/nowhere"'; expect_fail "menu target" 'FAIL  menu targets'
+fixture; mutate '.menus[0].items[0].url = "/feed.xml"'; passes "menu to a core path passes"
+fixture; mutate '.schemas[0].settings.archive_path = "/stories" | .menus[0].items[0].url = "/stories"'; passes "menu to a kit content type archive passes"
+fixture; mutate '.menus[0].items[0].url = "/feed.xml"'; BUILTIN_PATHS=/blog expect_fail "core path not in BUILTIN_PATHS" 'FAIL  menu targets'
+fixture; pmutate 'del(.page_paths, .page_path_prefixes)'; mutate '.pages += [{"slug":"extra","name":"Extra","schema":"page","blocks":[{"type":"hn_feed","props":{}}]}]'
+out=$(cd "$r" && scripts/check-kit.sh kits/hn 2>&1 || true)
+if grep -q '^ok    page parity' <<<"$out"; then echo "ok   section of a plugin without page_paths on any page passes"; else echo "FAIL plugin without page_paths: $out"; fails=$((fails + 1)); fi
 fixture; printf 'see /ho%s/someone/x\n' me >>"$r/kits/hn/README.md"; expect_fail "private path" 'FAIL  neutrality'
 fixture; mkdir "$r/kits/hn/sections"; touch "$r/kits/hn/sections/x.html"; expect_fail "extra file" 'FAIL  files'
 fixture; mutate '.plugins[0].grant = ["site.scripts"]'; expect_fail "care permission in a grant list" 'FAIL  grants'

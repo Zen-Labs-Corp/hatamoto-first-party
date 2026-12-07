@@ -1,0 +1,415 @@
+{
+  "name": "publisher",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.31",
+  "title": "Publisher",
+  "description": "Members, paid subscriptions and a newsletter on your own site. Posts can be free, for members or paid; each one can go out as an email.",
+  "plugins": [
+    {
+      "name": "members",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "share-buttons",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "payment-links",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "auto-translate",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "alt-text",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "stock-photos",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "polls",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "kazahana",
+      "range": "^1.2",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "episode",
+      "name": "Episodes",
+      "schema": {
+        "type": "object",
+        "title": "Episode",
+        "description": "A podcast episode with an audio file and a transcript.",
+        "x-schema-org-type": "PodcastEpisode",
+        "properties": {
+          "audio": {
+            "type": "string",
+            "format": "uri",
+            "x-media": true,
+            "title": "Audio file"
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Duration (seconds)"
+          },
+          "episode_number": {
+            "type": "integer",
+            "minimum": 1,
+            "title": "Episode number"
+          },
+          "season": {
+            "type": "integer",
+            "minimum": 1,
+            "title": "Season"
+          },
+          "transcript": {
+            "type": "string",
+            "title": "Transcript",
+            "x-hm-field": "richtext"
+          }
+        },
+        "x-hm-order": [
+          "audio",
+          "duration",
+          "episode_number",
+          "season",
+          "transcript"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/podcast/{slug}",
+        "archive_path": "/podcast"
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Welcome",
+            "body": "<p>Welcome. Say in a few sentences what you publish and who it is for. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "members_signup",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "subscribe",
+      "name": "Subscribe",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Join to get new posts by email. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "members_signup",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "signin",
+      "name": "Sign in",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Already a member? Sign in with your email address. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "members_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "welcome",
+      "name": "Welcome",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Thanks for joining. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "members_welcome",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "Account",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Manage your subscription and email settings. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "members_account",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "start-here",
+      "name": "Start here",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Start here",
+            "body": "<p>Point new readers to the posts that show your work best. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About",
+            "body": "<p>Tell readers who you are and why you publish. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "authors",
+      "name": "Authors",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Authors",
+            "body": "<p>Author pages come from the people you add to the site. Introduce your team here. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "recommendations",
+      "name": "Recommendations",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Recommendations",
+            "body": "<p>List the publications and people you recommend to your readers. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "support",
+      "name": "Support us",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Support us",
+            "body": "<p>Explain how readers can support your work. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "payment_button",
+          "props": {
+            "label": "Support this publication",
+            "url": ""
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact",
+            "body": "<p>Tell readers how to reach you. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>This is a placeholder. Write your own privacy text before you publish. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Terms",
+            "body": "<p>This is a placeholder. Write your own terms before you publish. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "email-policy",
+      "name": "Email policy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Email policy",
+            "body": "<p>This is a placeholder. Say how often you send email and how readers unsubscribe. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Latest",
+          "url": "/"
+        },
+        {
+          "label": "Archive",
+          "url": "/blog"
+        },
+        {
+          "label": "Podcast",
+          "url": "/podcast"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Subscribe",
+          "url": "/subscribe"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Start here",
+          "url": "/start-here"
+        },
+        {
+          "label": "Authors",
+          "url": "/authors"
+        },
+        {
+          "label": "Podcast",
+          "url": "/podcast"
+        },
+        {
+          "label": "Recommendations",
+          "url": "/recommendations"
+        },
+        {
+          "label": "Support us",
+          "url": "/support"
+        },
+        {
+          "label": "Account",
+          "url": "/account"
+        },
+        {
+          "label": "RSS",
+          "url": "/feed.xml"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Terms",
+          "url": "/terms"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home",
+    "comments": true
+  },
+  "requires": [
+    "content.access"
+  ]
+}
