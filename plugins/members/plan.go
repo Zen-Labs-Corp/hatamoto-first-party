@@ -48,6 +48,12 @@ const sqlSetCheckoutPlan = `UPDATE members SET stripe_customer_id = coalesce(nul
 	`stripe_subscription_id = coalesce(nullif($3::text, ''), stripe_subscription_id), ` +
 	`tier_slug = $4::text, plan_interval = coalesce(nullif($5::text, ''), plan_interval) WHERE id = $1::bigint`
 
+// The tier of a subscription event is, in this order: the tier whose current
+// price is the event's price, the tier already stored, the Checkout metadata.
+// The stored tier outranks the metadata because the metadata is never updated
+// when a member changes plan in the portal, and an old price drops out of tiers
+// when the owner reprices.
+
 // sqlApplySubscription matches the member by subscription id, or by customer id
 // while the member holds no subscription yet or only one that has ended (a
 // returning customer's new subscription replaces it), and writes nothing from an event
@@ -57,7 +63,7 @@ const sqlApplySubscription = `WITH m AS (SELECT id FROM members WHERE stripe_sub
 	`OR (stripe_customer_id = nullif($2::text, '') AND (stripe_subscription_id IS NULL OR plan_status IN ('canceled', 'incomplete_expired')))), ` +
 	`u AS (UPDATE members SET stripe_subscription_id = CASE WHEN plan_status IN ('canceled', 'incomplete_expired') THEN $1 ELSE coalesce(stripe_subscription_id, $1) END, ` +
 	`stripe_customer_id = coalesce(stripe_customer_id, nullif($2::text, '')), ` +
-	`tier_slug = coalesce((SELECT slug FROM tiers WHERE nullif($9::text, '') IN (monthly_price_id, annual_price_id)), nullif($3::text, ''), tier_slug), ` +
+	`tier_slug = coalesce((SELECT slug FROM tiers WHERE nullif($9::text, '') IN (monthly_price_id, annual_price_id)), tier_slug, nullif($3::text, '')), ` +
 	`plan_status = $4::text, ` +
 	`past_due_since = CASE WHEN $4::text = 'past_due' THEN coalesce(members. past_due_since, to_timestamp($8::bigint)) ELSE NULL END, ` +
 	`plan_interval = coalesce(nullif($5::text, ''), plan_interval), ` +

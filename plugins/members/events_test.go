@@ -82,7 +82,7 @@ func newPlanRig(t *testing.T) *planRig {
 			}
 			r.heldStatus = argStr(a, 3)
 			r.heldEventAt = argInt(a, 7)
-			r.heldTier = tierOf(r.m.prices, a)
+			r.heldTier = tierOf(r.m.prices, r.heldTier, a)
 		}
 		known := r.heldCustomer != "" && r.heldCustomer == argStr(a, 1)
 		return mustJSON(map[string]any{"matched": matched, "updated": r.updated, "known": known}), 0, nil
@@ -105,10 +105,13 @@ func newPlanRig(t *testing.T) *planRig {
 }
 
 // tierOf is the tier a subscription statement writes: the tier whose price is
-// the event's price, else the metadata tier, else none (the row keeps its own).
-func tierOf(prices map[string]string, a []any) string {
+// the event's price, else the tier already stored, else the metadata tier.
+func tierOf(prices map[string]string, stored string, a []any) string {
 	if slug := prices[argStr(a, 8)]; slug != "" {
 		return slug
+	}
+	if stored != "" {
+		return stored
 	}
 	return argStr(a, 2)
 }
@@ -261,11 +264,36 @@ func TestStripeEvents(t *testing.T) {
 		if err := applySubscription(p); err != nil || r.heldTier != "founding" {
 			t.Fatalf("err %v tier %q", err, r.heldTier)
 		}
-		// a price on no tier falls back to the metadata
+		// a price on no tier keeps the stored tier, not the metadata
 		p.PriceID = "price_unknown"
 		r.heldEventAt = 0
+		if err := applySubscription(p); err != nil || r.heldTier != "founding" {
+			t.Fatalf("err %v tier %q", err, r.heldTier)
+		}
+		// the metadata is only for a row with no tier yet
+		r.heldTier, r.heldEventAt = "", 0
 		if err := applySubscription(p); err != nil || r.heldTier != "pro" {
 			t.Fatalf("err %v tier %q", err, r.heldTier)
+		}
+	})
+
+	t.Run("repricing a tier does not undo a portal plan change", func(t *testing.T) {
+		r := newPlanRig(t)
+		r.heldSub, r.heldCustomer, r.heldTier = "sub_test1", "cus_test1", "founding" // moved to Founding in the portal
+		r.m.prices = map[string]string{"price_founding_new": "founding", "price_pro_year": "pro"}
+		ev := fixtureEvent(t, "subscription_updated_items_period") // metadata says pro, the price is the superseded one
+		ev.Data.Object = json.RawMessage(strings.Replace(string(ev.Data.Object), "price_test1", "price_founding_old", 1))
+		p, _, _ := mapEvent(ev)
+		if err := applySubscription(p); err != nil || r.heldTier != "founding" {
+			t.Fatalf("err %v tier %q", err, r.heldTier)
+		}
+	})
+
+	t.Run("the statements order the tier price, stored, metadata", func(t *testing.T) {
+		for name, q := range map[string]string{"member": sqlApplySubscription, "claim": sqlApplyClaimSubscription} {
+			if !strings.Contains(q, "$9::text, '') IN (monthly_price_id, annual_price_id)), tier_slug, nullif($3::text, '')), ") {
+				t.Errorf("%s statement does not order price, stored tier, metadata", name)
+			}
 		}
 	})
 

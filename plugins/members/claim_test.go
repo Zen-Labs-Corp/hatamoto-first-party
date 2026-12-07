@@ -88,7 +88,7 @@ func (h *fakeHost) useClaimModel(m *model) {
 				if c.EventAt <= argInt(a, 7) {
 					updated++
 					c.Status, c.EventAt = argStr(a, 3), argInt(a, 7)
-					if s := tierOf(m.prices, a); s != "" {
+					if s := tierOf(m.prices, c.Tier, a); s != "" {
 						c.Tier = s
 					}
 					if v, ok := a[5].(float64); ok {

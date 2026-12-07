@@ -39,7 +39,7 @@ const sqlApplyClaimSubscription = `WITH m AS (SELECT id FROM pending_claims WHER
 	`OR (customer_id = nullif($2::text, '') AND (subscription_id IS NULL OR plan_status IN ('canceled', 'incomplete_expired')))), ` +
 	`u AS (UPDATE pending_claims SET subscription_id = CASE WHEN plan_status IN ('canceled', 'incomplete_expired') THEN $1 ELSE coalesce(subscription_id, $1) END, ` +
 	`customer_id = coalesce(customer_id, nullif($2::text, '')), ` +
-	`tier_slug = coalesce((SELECT slug FROM tiers WHERE nullif($9::text, '') IN (monthly_price_id, annual_price_id)), nullif($3::text, ''), tier_slug), ` +
+	`tier_slug = coalesce((SELECT slug FROM tiers WHERE nullif($9::text, '') IN (monthly_price_id, annual_price_id)), tier_slug, nullif($3::text, '')), ` +
 	`plan_status = $4::text, ` +
 	`past_due_since = CASE WHEN $4::text = 'past_due' THEN coalesce(pending_claims. past_due_since, to_timestamp($8::bigint)) ELSE NULL END, ` +
 	`plan_interval = coalesce(nullif($5::text, ''), plan_interval), ` +
