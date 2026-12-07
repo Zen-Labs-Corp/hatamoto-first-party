@@ -202,3 +202,39 @@ func TestWelcomeOffAndSuppressedAndBudget(t *testing.T) {
 		t.Errorf("rate limited: %v", m.welcomes)
 	}
 }
+
+// withSignin makes the site address known to a PG test host.
+func withSignin(t *testing.T) {
+	t.Helper()
+	base := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnEntitiesGet {
+			if a, _ := args.(map[string]string); a["path"] == "/signin" {
+				return jsonInto(`{"url":"https://example.org/signin"}`, out)
+			}
+		}
+		return base(fn, args, out)
+	}
+}
+
+// TestWelcomePG runs the welcome statements on real Postgres.
+func TestWelcomePG(t *testing.T) {
+	e := openPG(t)
+	withSignin(t)
+	e.settings = `{"postal_address":"1 Main St"}`
+	seed(t, e, `INSERT INTO members (email, status, added_by, confirmed_at) VALUES `+
+		`('a@example.com', 'active', 'form', now()), ('old@example.com', 'active', 'form', now() - interval '2 days'), `+
+		`('adm@example.com', 'active', 'admin', now()), ('p@example.com', 'pending', 'form', NULL)`)
+	sendWelcomes(testBudget(t))
+	sendWelcomes(testBudget(t))
+	if e.mails != 1 {
+		t.Fatalf("%d mails, want 1", e.mails)
+	}
+	if n := count(t, e, `SELECT count(*) FROM welcomes WHERE state = 'sent'`); n != 1 {
+		t.Errorf("%d sent welcomes", n)
+	}
+	// A welcome code works as a list unsubscribe code.
+	if n := count(t, e, `SELECT count(*) FROM members m WHERE m.id IN (SELECT member_id FROM welcomes WHERE code = (SELECT code FROM welcomes))`); n != 1 {
+		t.Errorf("welcome code finds %d members", n)
+	}
+}

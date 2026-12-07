@@ -189,3 +189,35 @@ func TestAdminManifestRoles(t *testing.T) {
 		t.Errorf("%d Emails routes, want 6", n)
 	}
 }
+
+// TestAdminSQLPG runs the Emails and segments statements on real Postgres.
+func TestAdminSQLPG(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"postal_address":"1 Main St","email_provider":"site"}`
+	seed(t, e, `INSERT INTO members (email, status, added_by) VALUES ('a@example.com', 'active', 'form'), ('b@example.com', 'active', 'form')`)
+	seed(t, e, `INSERT INTO segments (kind, slug, name) VALUES ('list', 'weekly', 'Weekly'), ('label', 'vip', 'VIP')`)
+	seed(t, e, `INSERT INTO member_segments (member_id, segment_id) SELECT m.id, g.id FROM members m, segments g WHERE m.email = 'a@example.com'`)
+	seed(t, e, `INSERT INTO issues (entity_id, subject, audience, mode, state, provider) VALUES ('e1', 'Hello', '{"kind":"everyone"}', 'now', 'sending', 'site')`)
+	seed(t, e, `INSERT INTO sends (issue_id, member_id, code, variant, state, opened_at) SELECT (SELECT id FROM issues), id, md5(email) || md5(email || 'x'), 'full', 'sent', now() FROM members`)
+	if code, body := adminNL("POST", "/admin/segments", nil, asEditor, nil, `{"name":"Fans","filter":{"kind":"label","value":"vip"}}`); code != 200 {
+		t.Fatalf("save: %d %s", code, body)
+	}
+	if code, _ := adminNL("POST", "/admin/segments", nil, asEditor, nil, `{"name":"Fans","filter":{"kind":"free"}}`); code != 409 {
+		t.Errorf("duplicate name: %d", code)
+	}
+	code, body := adminNL("GET", "/admin/segments", nil, asEditor, nil, "")
+	var got struct {
+		Segments []segmentView `json:"segments"`
+	}
+	if err := json.Unmarshal([]byte(body), &got); err != nil || code != 200 || len(got.Segments) != 6 {
+		t.Fatalf("segments: %d %s", code, body)
+	}
+	// The site has a list, so only members on it are recipients (D28).
+	if c := got.Segments[0].Count; c == nil || *c != 1 {
+		t.Errorf("everyone count %v", c)
+	}
+	code, body = adminNL("GET", "/admin/emails", nil, asEditor, nil, "")
+	if code != 200 || !strings.Contains(body, `"progress_pct":100`) || !strings.Contains(body, `"opens_pct":100`) {
+		t.Errorf("emails: %d %s", code, body)
+	}
+}
