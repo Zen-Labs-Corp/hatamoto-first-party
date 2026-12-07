@@ -395,7 +395,7 @@ func TestSignupBudgetSpent(t *testing.T) {
 	if len(m.members) != 2 || len(m.consents) != 0 || len(m.events) != 0 || len(m.tokens) != 0 || len(h.mails) != 0 {
 		t.Fatalf("written: members %d consents %d events %d tokens %d mails %d", len(m.members), len(m.consents), len(m.events), len(m.tokens), len(h.mails))
 	}
-	if len(h.logs) != 3 {
+	if len(h.logs) != 1 || h.logs[0] != "signup: new-address mail budget spent" {
 		t.Fatalf("logs %v", h.logs)
 	}
 	assertNoSecrets(t, h.logs, "new@example.com", "waiting@example.com")
@@ -479,5 +479,25 @@ func TestSignupBudgetFallsBackWithoutQuota(t *testing.T) {
 	h.hostErr["permissions"] = &sdk.HostError{Code: sdk.ErrUnavailable}
 	if got := newMailBudget(); got != 120 {
 		t.Fatalf("call failed: %d", got)
+	}
+}
+
+// A flood over the budget logs one warning per hour, not one per request.
+func TestSignupBudgetLogsOncePerHour(t *testing.T) {
+	h, _ := site(t)
+	clock := useClock(t, t0)
+	flood := func() {
+		for i := 0; i < defaultNewMailsPerHour+200; i++ {
+			post("/signup", url.Values{"email": {fmt.Sprintf("u%d@example.com", i)}}, nil)
+		}
+	}
+	flood()
+	if len(h.logs) != 1 {
+		t.Fatalf("%d logs: %v", len(h.logs), h.logs)
+	}
+	*clock = clock.Add(time.Hour)
+	flood()
+	if len(h.logs) != 2 {
+		t.Fatalf("%d logs after the next hour", len(h.logs))
 	}
 }

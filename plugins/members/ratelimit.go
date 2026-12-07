@@ -82,8 +82,12 @@ func newMailAllow() bool {
 		logWarn("signup: budget " + hostCode(err))
 		return false
 	}
-	if n > newMailBudget() {
-		logWarn("signup: new-address mail budget spent")
+	budget := newMailBudget()
+	if n > budget {
+		if n == budget+1 {
+			// Once per hour, so a flood does not fill the log.
+			logWarn("signup: new-address mail budget spent")
+		}
 		return false
 	}
 	return true
