@@ -29,7 +29,7 @@ func readmeSection(t *testing.T, name string) string {
 }
 
 func TestReadmeSections(t *testing.T) {
-	for _, h := range []string{"Use", "Paid subscriptions", "Stripe setup", "Settings", "Permissions", "Data kept", "Newsletter", "Members CSV", "Limits", "Security notes", "Build", "License"} {
+	for _, h := range []string{"Use", "Paid subscriptions", "Stripe setup", "Settings", "Permissions", "Data kept", "Newsletter", "Import members", "Dashboard", "Members CSV", "Limits", "Security notes", "Build", "License"} {
 		readmeSection(t, h)
 	}
 	use := readmeSection(t, "Use")
@@ -91,7 +91,7 @@ func TestReadmeNeutral(t *testing.T) {
 
 func TestReadmeDataKept(t *testing.T) {
 	section := readmeSection(t, "Data kept")
-	for _, want := range []string{"pending", "30 days", "15 min", "Unconfirmed (pending) members are deleted after 30 days.", "`ref`", "never a URL", "`stripe_events`", "Stripe events", "90 days", "No card data"} {
+	for _, want := range []string{"pending", "30 days", "15 min", "Unconfirmed (pending) members are deleted after 30 days.", "`ref`", "never a URL", "`stripe_events`", "Stripe events", "90 days", "No card data", "36 months", "13 months", "7 days", "never stored"} {
 		if !strings.Contains(section, want) {
 			t.Errorf("README Data kept does not say %q", want)
 		}
@@ -130,5 +130,16 @@ func TestReadmeNewsletter(t *testing.T) {
 		if !strings.Contains(data, want) {
 			t.Errorf("README Data kept does not say %q", want)
 		}
+	}
+}
+
+// TestReadmeDryRunCSVColumns: the Import section lists the dry-run CSV header.
+func TestReadmeDryRunCSVColumns(t *testing.T) {
+	m := regexp.MustCompile("Columns: `([a-z_,]+)`").FindStringSubmatch(readmeSection(t, "Import members"))
+	if m == nil {
+		t.Fatal("README Import members lists no columns")
+	}
+	if got := strings.Split(m[1], ","); !slices.Equal(got, dryRunCSVHead) {
+		t.Fatalf("README columns %v, header %v", got, dryRunCSVHead)
 	}
 }
