@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 // qprov is a provider that answers at once. Each call advances the test clock
@@ -84,6 +86,7 @@ type qmodel struct {
 	issueState string
 	cancelled  int
 	block      string // issues.blocked_reason
+	starts     int    // planned issues started
 }
 
 func newQModel(n int) *qmodel {
@@ -133,6 +136,9 @@ func (m *qmodel) rules() []sqlRule {
 			return "", n, nil
 		}},
 		{"FROM issues WHERE state IN", func([]any) (string, int64, error) {
+			if m.issueState == "planned" {
+				return `[{"id":1,"entity_id":"e1","subject":"Hello","audience":{"kind":"everyone"},"mode":"on_publish","state":"planned","provider":"site","fanout_after":"","blocked_reason":""}]`, 0, nil
+			}
 			if m.issueState != "started" && m.issueState != "sending" {
 				return `[]`, 0, nil
 			}
@@ -191,6 +197,13 @@ func (m *qmodel) rules() []sqlRule {
 				}
 			}
 			return "", int64(len(want)), nil
+		}},
+		{"SET state = 'started', started_at", func([]any) (string, int64, error) {
+			if m.issueState != "planned" {
+				return "", 0, nil
+			}
+			m.issueState, m.starts = "started", m.starts+1
+			return "", 1, nil
 		}},
 		{"SET blocked_reason", func(a []any) (string, int64, error) { m.block = a[1].(string); return "", 1, nil }},
 		{"UPDATE issues SET state = 'done'", func([]any) (string, int64, error) {
@@ -427,5 +440,31 @@ func TestQueueAccountErrors(t *testing.T) {
 				t.Fatalf("after fix: rows %s, block %q", got, m.block)
 			}
 		})
+	}
+}
+
+// TestQueueStartsPlannedWhenPublished: a "send when published" issue whose
+// publish event was dropped is started by the tick once its post is published,
+// and only once.
+func TestQueueStartsPlannedWhenPublished(t *testing.T) {
+	p := &qprov{claim: 10, batch: 10}
+	h, m := queueFixture(t, 3, p)
+	m.issueState = "planned"
+	h.entities[0]["status"] = "scheduled"
+	sendTick(newBudget())
+	if m.issueState != "planned" || m.starts != 0 {
+		t.Fatalf("started before the post was published: %s", m.issueState)
+	}
+	h.entities[0]["status"] = "published" // no entity.published hook call
+	sendTick(newBudget())
+	if m.issueState != "started" || m.starts != 1 {
+		t.Fatalf("after publish: issue %s, %d starts", m.issueState, m.starts)
+	}
+	// The fan-out has run; a late publish event and the next tick find nothing to start.
+	m.issueState = "sending"
+	_ = handleEntityPublished(sdk.EntityEvent{ID: "e1", Status: "published"})
+	sendTick(newBudget())
+	if m.starts != 1 || p.calls == 0 {
+		t.Errorf("started %d times, %d sends", m.starts, p.calls)
 	}
 }

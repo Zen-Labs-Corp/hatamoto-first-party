@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 const (
@@ -38,7 +40,8 @@ const (
 		`WHERE state = 'sending' AND lease_until < $1::timestamptz`
 	sqlActiveIssues = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'entity_id', entity_id, 'subject', subject, 'audience', audience, ` +
 		`'mode', mode, 'state', state, 'provider', provider, 'fanout_after', fanout_after, 'blocked_reason', blocked_reason) ORDER BY id), '[]'::jsonb) ` +
-		`FROM (SELECT * FROM issues WHERE state IN ('started', 'sending') ORDER BY id LIMIT 10) i`
+		`FROM (SELECT * FROM issues WHERE state IN ('started', 'sending') OR (state = 'planned' AND mode = 'on_publish') ` +
+		`ORDER BY (state = 'planned'), id LIMIT 10) i`
 	sqlClaim = `WITH c AS (SELECT s.id FROM sends s WHERE s.state = 'queued' AND s.next_attempt_at <= $1::timestamptz ` +
 		`AND s.lease_until <= $1::timestamptz AND s.issue_id IN (SELECT x::bigint FROM jsonb_array_elements_text($4::jsonb) x) ` +
 		`ORDER BY s.issue_id, s.id LIMIT $3::int FOR UPDATE SKIP LOCKED), ` +
@@ -142,6 +145,10 @@ func sendTick(b *budget) {
 	}
 	var ready []issueCtx
 	for _, is := range active {
+		if is.State == "planned" {
+			promotePlanned(is)
+			continue
+		}
 		if c, ok := readyIssue(is, s); ok {
 			ready = append(ready, c)
 		}
@@ -168,6 +175,22 @@ func sendTick(b *budget) {
 	}
 	if err := dbExec(sqlCloseIssues, timeArg(now())); err != nil {
 		logWarn("send: close " + hostCode(err))
+	}
+}
+
+// promotePlanned starts a "send when published" issue whose post is published,
+// for the case the publish event was dropped. It uses the hook's conditional
+// UPDATE, so an issue starts once however the two meet.
+func promotePlanned(is issue) {
+	var e nlEntity
+	if err := callHost(sdk.FnEntitiesGet, map[string]string{"id": is.EntityID}, &e); err != nil {
+		return
+	}
+	if e.Status != "published" {
+		return
+	}
+	if err := handleEntityPublished(sdk.EntityEvent{ID: is.EntityID, Status: e.Status}); err != nil {
+		logWarn("send: promote " + hostCode(err))
 	}
 }
 
