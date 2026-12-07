@@ -395,6 +395,45 @@ func TestPruneKeepsLiveClaims(t *testing.T) {
 	assertNoSecrets(t, r.h.logs)
 }
 
+// A member a Checkout created is trusted only by the payer's session. The
+// first email-verified link ends every other session and clears the marker, so
+// the payer cannot keep using an address they do not own.
+func TestFirstMailLinkReleasesCheckoutMember(t *testing.T) {
+	r := newClaimRig(t, "active")
+	r.row.CheckoutRef = hashHex("cs_test_pre")
+	payer, _, err := createSession(5) // the payer's session from the return page
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.m.members = append(r.m.members, &memberRow{ID: 6, Email: "bob@example.com", Status: "active"})
+	other, _, _ := createSession(6) // another member's session stays
+	post("/signin", url.Values{"email": {"ada@example.com"}}, nil)
+	res := verifyPost(t, r.claimToken(t))
+	if len(res.SetCookies) != 1 {
+		t.Fatalf("cookies %+v", res.SetCookies)
+	}
+	if s, _ := sessionStatus(payer); s != nil {
+		t.Fatal("the payer's session survived the owner's first link")
+	}
+	if s, _ := sessionStatus(res.SetCookies[0].Value); s == nil || s.MemberID != 5 {
+		t.Fatalf("new session %+v", s)
+	}
+	if s, _ := sessionStatus(other); s == nil {
+		t.Fatal("another member's session was deleted")
+	}
+	if r.row.CheckoutRef != "" {
+		t.Fatal("checkout_ref not cleared")
+	}
+	// later links leave sessions alone
+	later, _, _ := createSession(5)
+	r.h.mails = nil
+	post("/signin", url.Values{"email": {"ada@example.com"}}, nil)
+	verifyPost(t, r.claimToken(t))
+	if s, _ := sessionStatus(later); s == nil {
+		t.Fatal("a later link deleted a session")
+	}
+}
+
 func TestPendingClaimTierFollowsPrice(t *testing.T) {
 	r := newClaimRig(t, "active")
 	r.m.prices = map[string]string{"price_founding_month": "founding"}

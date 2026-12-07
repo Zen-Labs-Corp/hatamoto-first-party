@@ -91,6 +91,13 @@ const sqlSlideSession = `UPDATE sessions SET expires_at = $2::timestamptz, slid_
 
 const sqlDeleteSession = `DELETE FROM sessions WHERE id_hash = $1`
 
+// sqlReleaseCheckout runs at the first email-verified sign-in of a member a
+// Checkout created: it clears checkout_ref and ends every session the member
+// holds, so whoever paid with the address no longer has a way in. For any other
+// member it changes nothing.
+const sqlReleaseCheckout = `WITH r AS (UPDATE members SET checkout_ref = NULL WHERE id = $1::bigint AND checkout_ref IS NOT NULL RETURNING id) ` +
+	`DELETE FROM sessions WHERE member_id = $1::bigint AND EXISTS (SELECT 1 FROM r)`
+
 const sqlTouchMember = `UPDATE members SET last_active_at = $2::timestamptz WHERE id = $1::bigint`
 
 const sqlInsertEvent = `INSERT INTO events (member_id, kind, ref, created_at) VALUES ($1::bigint, $2, $3, $4::timestamptz)`

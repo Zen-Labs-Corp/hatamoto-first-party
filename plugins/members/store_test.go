@@ -185,7 +185,7 @@ func TestMemberStore(t *testing.T) {
 func TestStoreSQLPassesGuard(t *testing.T) {
 	for _, q := range []string{sqlMemberByEmail, sqlInsertPending, sqlInsertConsent, sqlInsertToken, sqlTakeToken, sqlConfirmMember,
 		sqlInsertSession, sqlSessionByHash, sqlSlideSession, sqlDeleteSession, sqlTouchMember, sqlInsertEvent,
-		sqlHoldClaim, sqlAttachClaim, sqlApplyClaimSubscription, sqlApplyClaimInvoice, sqlPruneClaims, sqlStuckClaims, sqlMemberClaim, sqlWaitingClaims} {
+		sqlHoldClaim, sqlAttachClaim, sqlApplyClaimSubscription, sqlApplyClaimInvoice, sqlPruneClaims, sqlStuckClaims, sqlReleaseCheckout, sqlMemberClaim, sqlWaitingClaims} {
 		assertGuardWords(t, q)
 	}
 }

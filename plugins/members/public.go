@@ -192,6 +192,11 @@ func serveVerifyPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 	} else {
 		attachPending(row.MemberID)
 	}
+	// Fail closed: a session the payer holds must not outlive the first link.
+	if err := dbExec(sqlReleaseCheckout, row.MemberID); err != nil {
+		logWarn("verify: release " + hostCode(err))
+		return see(linkErrPath)
+	}
 	raw, _, err := createSession(row.MemberID)
 	if err != nil {
 		logWarn("verify: session " + hostCode(err))

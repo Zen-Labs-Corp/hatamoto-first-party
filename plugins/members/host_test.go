@@ -387,6 +387,16 @@ func (h *fakeHost) useModel() *model {
 		}
 		return "null", 0, nil
 	}
+	h.db[sqlReleaseCheckout] = func(a []any) (string, int64, error) {
+		r := m.member(argInt(a, 0))
+		if r == nil || r.CheckoutRef == "" {
+			return "null", 0, nil
+		}
+		r.CheckoutRef = ""
+		before := len(m.sessions)
+		m.sessions = slices.DeleteFunc(m.sessions, func(s *sessionRecord) bool { return s.MemberID == r.ID })
+		return "null", int64(before - len(m.sessions)), nil
+	}
 	h.db[sqlDeleteSession] = func(a []any) (string, int64, error) {
 		var keep []*sessionRecord
 		for _, s := range m.sessions {
