@@ -96,6 +96,31 @@ assert.deepEqual(h.PRESETS, [["platform-s", "Platform S"], ["platform-g", "Platf
   await assert.rejects(h.withRetry(async () => { const e = new Error("no"); e.status = 409; throw e; }, sleep), /no/);
   assert.deepEqual(waits, []);
 
+  // Retry after a failed dry run continues it: the chunks are not sent again (the run refuses them).
+  const mk = (tag, props = {}, ...kids) => ({ tag, ...props, kids, on: {}, addEventListener(e, f) { this.on[e] = f; },
+    replaceChildren(...k) { this.kids = k; }, append(...k) { this.kids.push(...k); } });
+  const find = (n, pred) => (n && pred(n) ? n : ((n && n.kids) || []).map((k) => find(k, pred)).find(Boolean));
+  const panel = mk("div");
+  const calls = [];
+  let dryFails = true;
+  const api = async (method, path) => {
+    calls.push(path);
+    if (path === "/admin/import/dry-run") {
+      if (dryFails) { dryFails = false; const e = new Error("Stripe refused"); e.status = 400; throw e; }
+      return { done: true, counts: { by_outcome: { free: 1 } } };
+    }
+    return path === "/admin/import/runs" ? { runs: [] } : { ok: true };
+  };
+  await globalThis.membersImport.mount(panel, { api, el: mk, say() {}, run: (f) => f(), confirmButton: (l) => mk("button", { textContent: l }), copyField: () => mk("div") });
+  const click = async (label) => { const b = find(panel, (n) => n.textContent === label); await b.on.click(); };
+  find(panel, (n) => n.tag === "textarea").value = "email\na@example.com\n";
+  await click("Use pasted text");
+  await click("Check file");
+  assert.deepEqual(calls.filter((c) => c !== "/admin/import/runs"), ["/admin/import/chunk", "/admin/import/dry-run"]);
+  await click("Retry");
+  assert.deepEqual(calls.filter((c) => c !== "/admin/import/runs"), ["/admin/import/chunk", "/admin/import/dry-run", "/admin/import/dry-run"]);
+  assert.ok(find(panel, (n) => n.textContent === "Free members"), "the dry run is shown");
+
   // source scan
   const src = fs.readFileSync(`${__dirname}/import.js`, "utf8");
   for (const banned of ["innerHTML", "fetch(", "Blob", "download", "localStorage", "onclick", " style="]) {

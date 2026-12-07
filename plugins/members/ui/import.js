@@ -198,7 +198,7 @@
     const tierNames = {};
     for (const t of deps.tiers || []) tierNames[t.slug] = t.name;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const state = { file: "", header: [], rows: [], preset: "generic", mapping: {}, run: "", stripeReady: false, counts: null, busy: false };
+    const state = { file: "", header: [], rows: [], preset: "generic", mapping: {}, run: "", stripeReady: false, counts: null, busy: false, sent: 0 };
 
     const slots = { head: el("div"), pick: el("div"), options: el("div"), status: el("div"), result: el("div"), runs: el("div") };
     panel.replaceChildren(...Object.values(slots));
@@ -228,7 +228,7 @@
       if (!parsed.header.length) { say(STR.noHeader, true); return; }
       if (!parsed.rows.length) { say(STR.empty, true); return; }
       if (parsed.rows.length > MAX_FILE_ROWS) { say(STR.tooMany, true); return; }
-      Object.assign(state, { file: name, header: parsed.header, rows: parsed.rows, preset: detectPreset(parsed.header), mapping: guessMapping(parsed.header), run: "", counts: null });
+      Object.assign(state, { file: name, header: parsed.header, rows: parsed.rows, preset: detectPreset(parsed.header), mapping: guessMapping(parsed.header), run: "", sent: 0, counts: null });
       drawOptions();
     }
 
@@ -270,13 +270,16 @@
       if (state.preset === "generic" && !state.mapping.email) { say(STR.mapHelp, true); return; }
       state.busy = true;
       slots.result.replaceChildren();
-      if (!reuse || !state.run) state.run = runId();
+      if (!reuse || !state.run) { state.run = runId(); state.sent = 0; }
       const meta = { run: state.run, file: state.file, preset: state.preset, mapping: state.preset === "generic" ? { ...state.mapping } : {} };
       try {
         const bodies = chunkRows(meta, state.header, state.rows);
-        for (const b of bodies) {
+        // A retry goes on where the run is: chunks the run already holds are not sent again
+        // (a run that left staging refuses them), the dry run continues.
+        for (const b of bodies.slice(state.sent)) {
           progress(STR.checking(b.chunk + 1, b.chunks), b.chunk, b.chunks);
           await call("/admin/import/chunk", b);
+          state.sent = b.chunk + 1;
         }
         progress(STR.matchingStart);
         let data;
