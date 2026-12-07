@@ -13,7 +13,7 @@ CREATE TABLE issues (
   subject text NOT NULL CHECK (length(subject) BETWEEN 1 AND 200),
   audience jsonb NOT NULL,
   mode text NOT NULL CHECK (mode IN ('now', 'on_publish')),
-  state text NOT NULL CHECK (state IN ('planned', 'started', 'sending', 'done', 'cancelled')),
+  state text NOT NULL CHECK (state IN ('planned', 'started', 'sending', 'done', 'cancelled', 'stopped')),
   post_status_at_plan text NOT NULL DEFAULT '',
   provider text NOT NULL,
   fanout_after text NOT NULL DEFAULT '',

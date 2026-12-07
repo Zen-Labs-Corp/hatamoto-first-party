@@ -9,7 +9,7 @@ const EM_STRINGS = {
   noSend: "Don't send", sendNow: "Send now", sendWhenPublished: "Send when published",
   everyone: "Everyone", tag: "Tag…", source: "Source…", tagHint: "Tag slug", sourceHint: "Source path, for example /posts/a",
   sendTest: "Send test", testFull: "Full post", testFree: "Free preview", testSent: "Test email sent.",
-  save: "Save", saved: "Saved.", cancel: "Cancel", cancelled: "Planned email taken back.",
+  save: "Save", saved: "Saved.", cancel: "Cancel", cancelled: "Planned email taken back.", stop: "Stop", stopped: "Sending stopped.",
   noPosts: "No posts yet.", choosePost: "Choose a post",
   issue: "Issue", audience: "To", state: "State", sent: "Sent", opens: "Opens", noIssues: "No emails yet.",
   whatHappens: "What happens",
@@ -85,6 +85,7 @@ function stateLabel(issue) {
       const unknown = issue.unknown ? `, ${issue.unknown} unconfirmed` : "";
       return (when ? `Sent ${when}` : "Sent") + unknown;
     }
+    case "stopped": return "Stopped";
     case "cancelled": return "Taken back";
   }
   return "";
@@ -298,8 +299,17 @@ async function renderEmails(root, h) {
           await reload();
         }));
       }
+      if (i.state === "started" || i.state === "sending") {
+        actions.append(btn(EM_STRINGS.stop, async () => {
+          const ok = await run(() => api("POST", `/admin/emails/${i.id}/stop`, {}));
+          if (!ok) return;
+          say(EM_STRINGS.stopped);
+          await reload();
+        }));
+      }
+      const note = i.paused_reason ? el("div", { className: "muted", textContent: i.paused_reason }) : null;
       body.append(el("tr", {}, el("td", { textContent: i.title }), el("td", { textContent: audienceLabel(i.audience) }),
-        el("td", { textContent: stateLabel(i) }), el("td", { textContent: i.state === "planned" ? "-" : emNumber(i.sent) }),
+        el("td", {}, stateLabel(i), ...(note ? [note] : [])), el("td", { textContent: i.state === "planned" ? "-" : emNumber(i.sent) }),
         el("td", { textContent: opensLabel(i) }), actions));
     }
     list = el("div", { className: "table-scroll" }, el("table", {}, el("thead", {}, head), body));

@@ -160,7 +160,7 @@ var contractRoutes = []string{
 	// newsletter
 	"GET /unsubscribe", "POST /unsubscribe", "POST /hooks/postmark/{secret}", "POST /hooks/mailgun", "POST /hooks/ses",
 	"GET /o/{token}", "GET /c/{token}",
-	"GET /admin/emails", "POST /admin/emails/plan", "POST /admin/emails/test", "POST /admin/emails/{id}/cancel",
+	"GET /admin/emails", "POST /admin/emails/plan", "POST /admin/emails/test", "POST /admin/emails/{id}/cancel", "POST /admin/emails/{id}/stop",
 	"GET /admin/segments", "POST /admin/segments",
 }
 

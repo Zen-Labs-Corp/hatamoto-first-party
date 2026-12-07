@@ -574,3 +574,49 @@ func TestFanoutPG(t *testing.T) {
 		t.Errorf("cursor not stored")
 	}
 }
+
+// TestStopIssuePG: stop drops the queued rows unsent and keeps the sent ones.
+// An issue someone received stays in the one-issue-per-post index as stopped; one
+// nobody received is cancelled and frees its post.
+func TestStopIssuePG(t *testing.T) {
+	useOffsetClock(t)
+	e, id := pgNewsletter(t, 5)
+	seed(t, e, `UPDATE sends SET state = 'sent' WHERE id IN (SELECT id FROM sends ORDER BY id LIMIT 2)`)
+	if code, msg := stopIssue(id); code != 200 {
+		t.Fatalf("stop: %d %s", code, msg)
+	}
+	if got := sendStates(t, e); got != "cancelled=3 sent=2" {
+		t.Fatalf("after stop: %s", got)
+	}
+	if count(t, e, `SELECT count(*) FROM issues WHERE state = 'stopped' AND finished_at IS NOT NULL`) != 1 {
+		t.Fatal("issue not stopped")
+	}
+	p := &qprov{claim: 10, batch: 10}
+	providerFn = func(nlSettings) (provider, error) { return p, nil }
+	t.Cleanup(func() { providerFn = pickProvider })
+	sendTick(newBudget())
+	if len(p.sent) != 0 {
+		t.Fatalf("a stopped issue sent %d", len(p.sent))
+	}
+	if code, _ := stopIssue(id); code != 200 {
+		t.Errorf("second stop: %d", code)
+	}
+	// The post cannot be planned again.
+	ctx := context.Background()
+	_, err := e.pool.Exec(ctx, `INSERT INTO `+e.schema+`.issues (entity_id, subject, audience, mode, state, provider) VALUES ('e1', 'Again', '{"kind":"everyone"}', 'now', 'started', 'site')`)
+	if err == nil {
+		t.Error("a stopped issue let its post be planned again")
+	}
+
+	// Nothing received: cancelled, and the post is free.
+	seed(t, e, `UPDATE issues SET state = 'cancelled' WHERE id = $1`, id)
+	seed(t, e, `INSERT INTO issues (entity_id, subject, audience, mode, state, provider) VALUES ('e2', 'Two', '{"kind":"everyone"}', 'now', 'sending', 'site')`)
+	id2 := count(t, e, `SELECT id FROM issues WHERE entity_id = 'e2'`)
+	seed(t, e, `INSERT INTO sends (issue_id, member_id, code, variant, state) SELECT $1::bigint, id, 'z' || md5(id::text) || md5(email), 'full', 'queued' FROM members LIMIT 2`, id2)
+	if code, msg := stopIssue(id2); code != 200 {
+		t.Fatalf("stop 2: %d %s", code, msg)
+	}
+	if count(t, e, `SELECT count(*) FROM issues WHERE id = $1 AND state = 'cancelled'`, id2) != 1 {
+		t.Error("an issue nobody received was not cancelled")
+	}
+}

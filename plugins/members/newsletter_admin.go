@@ -47,6 +47,8 @@ func serveNewsletterAdmin(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return adminRoute(r, adminTest)
 	case "POST /admin/emails/{id}/cancel":
 		return adminRoute(r, adminCancel)
+	case "POST /admin/emails/{id}/stop":
+		return adminRoute(r, adminStop)
 	case "GET /admin/segments", "HEAD /admin/segments":
 		return adminRoute(r, adminSegments)
 	case "POST /admin/segments":
@@ -101,6 +103,15 @@ func pct(n, of int) int {
 	return n * 100 / of
 }
 
+// pausedNote is the reason an issue's own row shows: a pause about its post.
+// An account problem shows as the tab's block instead.
+func pausedNote(state, reason string) string {
+	if (state == "started" || state == "sending") && reason != "" && !accountBlock(reason) {
+		return reason
+	}
+	return ""
+}
+
 func adminEmails(sdk.HTTPRequest) sdk.HTTPResponse {
 	s, err := loadNL()
 	if err != nil {
@@ -131,6 +142,7 @@ func adminEmails(sdk.HTTPRequest) sdk.HTTPResponse {
 		issues = append(issues, map[string]any{
 			"id": x.ID, "entity_id": x.EntityID, "title": x.Title, "audience": x.Audience, "mode": x.Mode, "state": x.State, "finished_at": x.Finished,
 			"total": x.Total, "progress_pct": pct(x.Settled, x.Total), "sent": x.Sent, "opens_pct": pct(x.Opened, x.Sent), "unknown": x.Unknown,
+			"paused_reason": pausedNote(x.State, x.Blocked),
 		})
 	}
 	block := s.blockReason("")
@@ -138,7 +150,7 @@ func adminEmails(sdk.HTTPRequest) sdk.HTTPResponse {
 		// A provider account problem found while sending shows like a setting
 		// that is missing.
 		for _, x := range rows {
-			if x.Blocked != "" && (x.State == "started" || x.State == "sending") {
+			if accountBlock(x.Blocked) && (x.State == "started" || x.State == "sending") {
 				block = x.Blocked
 				break
 			}
@@ -187,6 +199,17 @@ func adminCancel(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return badRequest("bad id")
 	}
 	if code, msg := cancelIssue(id); code != http.StatusOK {
+		return failReply(code, msg)
+	}
+	return jsonReply(http.StatusOK, map[string]any{"ok": true})
+}
+
+func adminStop(r sdk.HTTPRequest) sdk.HTTPResponse {
+	id, err := strconv.ParseInt(r.PathValues["id"], 10, 64)
+	if err != nil || id < 1 {
+		return badRequest("bad id")
+	}
+	if code, msg := stopIssue(id); code != http.StatusOK {
 		return failReply(code, msg)
 	}
 	return jsonReply(http.StatusOK, map[string]any{"ok": true})

@@ -115,6 +115,19 @@ const base = {
   // Cancel only on the planned issue.
   assert.equal(root.find((n) => n.tag === "button" && n.textContent === "Cancel").length, 1);
 
+  // Stop on the started and sending issues only; a pause note shows on its row.
+  assert.equal(root.find((n) => n.tag === "button" && n.textContent === "Stop").length, 1);
+  assert.equal(E.stateLabel({ state: "stopped" }), "Stopped");
+  {
+    const paused = { ...base, issues: base.issues.map((i) => (i.id === 5 ? { ...i, paused_reason: "Sending is paused: gone." } : i)) };
+    const d = await draw(paused, segments);
+    assert.ok(d.root.text().includes("Sending is paused: gone."));
+    assert.ok(!d.root.text().includes("Send blocked"));
+    assert.equal(d.root.find((n) => n.tag === "button" && n.textContent === "Save")[0].disabled, false);
+    await d.root.find((n) => n.tag === "button" && n.textContent === "Stop")[0].handlers.click();
+    assert.ok(d.calls.some((c) => c.method === "POST" && c.path === "/admin/emails/5/stop"));
+  }
+
   // Pick the scheduled post: Send when published is chosen, Send now is off.
   const select = root.find((n) => n.tag === "select")[0];
   select.value = "e1";

@@ -400,6 +400,14 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/admin/emails/{id}/stop",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/admin/segments",
       "roles": [

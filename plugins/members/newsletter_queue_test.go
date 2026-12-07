@@ -244,6 +244,22 @@ func (m *qmodel) rules() []sqlRule {
 			return string(b), 0, nil
 		}},
 		{"SET blocked_reason", func(a []any) (string, int64, error) { m.block = a[1].(string); return "", 1, nil }},
+		{"UPDATE issues SET state = CASE", func([]any) (string, int64, error) {
+			if m.issueState != "started" && m.issueState != "sending" {
+				return "", 0, nil
+			}
+			m.issueState = "cancelled"
+			if m.count("sent")+m.count("sending")+m.count("unknown") > 0 {
+				m.issueState = "stopped"
+			}
+			for _, r := range m.rows {
+				if r.state == "queued" {
+					r.state, r.reason = "cancelled", "stopped"
+				}
+			}
+			return "", 0, nil
+		}},
+		{"SELECT state FROM issues WHERE id", func([]any) (string, int64, error) { return `"` + m.issueState + `"`, 0, nil }},
 		{"UPDATE issues SET state = 'done'", func([]any) (string, int64, error) {
 			if m.issueState == "sending" && m.count("queued")+m.count("sending") == 0 {
 				m.issueState = "done"
@@ -514,6 +530,33 @@ func TestQueueUnpublishMidSend(t *testing.T) {
 	sendTick(newBudget())
 	if m.issueState != "done" || m.states() != "sent=5" || len(p.sent) != 3 || len(uniq(p.sent)) != 3 || m.block != "" {
 		t.Fatalf("republished: issue %s, %s, %d messages, block %q", m.issueState, m.states(), len(p.sent), m.block)
+	}
+}
+
+// TestQueueStopPausedIssue: a paused issue whose post is gone is stopped by the
+// owner; its queued rows are dropped unsent, the sent ones stay, the post stays
+// taken (stopped), and later ticks send nothing.
+func TestQueueStopPausedIssue(t *testing.T) {
+	p := &qprov{claim: 10, batch: 10}
+	h, m := queueFixture(t, 5, p)
+	m.rows[0].state, m.rows[1].state = "sent", "sent"
+	h.entities[0]["status"] = "draft"
+	sendTick(newBudget())
+	if code, msg := stopIssue(1); code != 200 {
+		t.Fatalf("stop: %d %s", code, msg)
+	}
+	if m.issueState != "stopped" || m.states() != "sent=2 cancelled=3" {
+		t.Fatalf("after stop: issue %s, %s", m.issueState, m.states())
+	}
+	h.entities[0]["status"] = "published"
+	sendTick(newBudget())
+	if p.calls != 0 || m.states() != "sent=2 cancelled=3" {
+		t.Fatalf("after republish: %d calls, %s", p.calls, m.states())
+	}
+	// Nothing was received: the issue is cancelled and the post is free.
+	_, m2 := queueFixture(t, 3, &qprov{claim: 10, batch: 10})
+	if code, _ := stopIssue(1); code != 200 || m2.issueState != "cancelled" || m2.states() != "cancelled=3" {
+		t.Fatalf("zero sent: %d, issue %s, %s", code, m2.issueState, m2.states())
 	}
 }
 

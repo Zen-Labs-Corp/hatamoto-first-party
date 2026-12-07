@@ -48,6 +48,7 @@ func adminFixture(t *testing.T) (*nlHost, *imodel) {
 		sqlRule{"FROM email_segments ORDER BY name", okCell(`[{"id":1,"name":"Readers","filter":{"kind":"source","value":"/posts/a"}}]`)},
 		sqlRule{"INSERT INTO email_segments", okCell("")},
 		sqlRule{"WHERE id = $1::bigint AND state = 'planned'", func([]any) (string, int64, error) { return "", 0, nil }},
+		sqlRule{"UPDATE issues SET state = CASE", func([]any) (string, int64, error) { return "", 0, nil }},
 		sqlRule{"SELECT state FROM issues WHERE id", okCell(`""`)},
 	)
 	return h, m
@@ -63,18 +64,19 @@ func TestAdminRolesEmails(t *testing.T) {
 		{"plan", "POST", "/admin/emails/plan", plan, nil},
 		{"test", "POST", "/admin/emails/test", `{"entity_id":"e1","to":"me@example.com","variant":"full"}`, nil},
 		{"cancel", "POST", "/admin/emails/{id}/cancel", `{}`, map[string]string{"id": "1"}},
+		{"stop", "POST", "/admin/emails/{id}/stop", `{}`, map[string]string{"id": "1"}},
 		{"segments", "GET", "/admin/segments", "", nil},
 		{"save segment", "POST", "/admin/segments", `{"name":"Fans","filter":{"kind":"label","value":"vip"}}`, nil},
 	} {
 		for _, u := range []*sdk.HTTPUser{asEditor, asOwner} {
 			h, _ := adminFixture(t)
 			code, body := adminNL(tc.method, tc.pattern, tc.pv, u, nil, tc.body)
-			// The cancel finds no planned issue to take back; every other route works.
+			// The cancel and the stop find no issue; every other route works.
 			want := http.StatusOK
-			if tc.name == "cancel" {
+			if tc.name == "cancel" || tc.name == "stop" {
 				want = http.StatusNotFound
 			}
-			if tc.name == "cancel" && code == http.StatusServiceUnavailable {
+			if (tc.name == "cancel" || tc.name == "stop") && code == http.StatusServiceUnavailable {
 				t.Fatalf("%s/%s: unavailable %v", tc.name, u.Role, h.logs)
 			}
 			if code != want {
@@ -185,8 +187,8 @@ func TestAdminManifestRoles(t *testing.T) {
 			t.Errorf("route %s touches settings", r.Path)
 		}
 	}
-	if n != 6 {
-		t.Errorf("%d Emails routes, want 6", n)
+	if n != 7 {
+		t.Errorf("%d Emails routes, want 7", n)
 	}
 }
 
@@ -230,5 +232,44 @@ func TestAdminEmailsShowsSendBlock(t *testing.T) {
 	_, body := adminNL("GET", "/admin/emails", nil, asEditor, nil, "")
 	if !strings.Contains(body, `"block":"`+senderUnverified+`"`) {
 		t.Errorf("payload %s", body)
+	}
+}
+
+// A pause of one issue (its post was withdrawn) is shown on that issue's row;
+// only an account problem blocks the tab, so Save stays on for other posts.
+func TestAdminEmailsPauseDoesNotBlockTab(t *testing.T) {
+	adminFixture(t)
+	interceptDB(t, sqlRule{"FROM issues i LEFT JOIN sends s", okCell(`[{"id":4,"entity_id":"e1","title":"A title","audience":{"kind":"everyone"},"mode":"now","state":"sending","total":8,"settled":0,"sent":0,"opened":0,"unknown":0,"blocked_reason":"` + pausedReason + `"}]`)})
+	_, body := adminNL("GET", "/admin/emails", nil, asEditor, nil, "")
+	var got struct {
+		Ready  bool   `json:"ready"`
+		Block  string `json:"block"`
+		Issues []struct {
+			Paused string `json:"paused_reason"`
+		} `json:"issues"`
+	}
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got.Ready || got.Block != "" || len(got.Issues) != 1 || got.Issues[0].Paused != pausedReason {
+		t.Errorf("payload %s", body)
+	}
+}
+
+// TestAdminStopStates: stop answers by what the issue turned into.
+func TestAdminStopStates(t *testing.T) {
+	for _, tc := range []struct {
+		state string
+		want  int
+	}{{"stopped", 200}, {"cancelled", 200}, {"planned", 409}, {"done", 409}, {"", 404}} {
+		adminFixture(t)
+		interceptDB(t, sqlRule{"SELECT state FROM issues WHERE id", okCell(`"` + tc.state + `"`)})
+		if code, body := adminNL("POST", "/admin/emails/{id}/stop", map[string]string{"id": "4"}, asOwner, nil, ""); code != tc.want {
+			t.Errorf("state %q: %d %s", tc.state, code, body)
+		}
+	}
+	adminFixture(t)
+	if code, _ := adminNL("POST", "/admin/emails/{id}/stop", map[string]string{"id": "x"}, asEditor, nil, ""); code != 400 {
+		t.Errorf("bad id: %d", code)
 	}
 }

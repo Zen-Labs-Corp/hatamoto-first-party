@@ -53,6 +53,15 @@ const (
 	sqlCancelPlanned      = `UPDATE issues SET state = 'cancelled', finished_at = $2::timestamptz WHERE entity_id = $1 AND state = 'planned'`
 	sqlCancelPlannedLive  = `UPDATE issues SET state = 'cancelled', finished_at = $2::timestamptz WHERE entity_id = $1 AND state = 'planned' ` +
 		`AND post_status_at_plan IN ('scheduled', 'published')`
+	// sqlStopIssue ends a started issue and drops its queued rows unsent; the
+	// rows already sent stay. An issue nobody may have received (nothing sent,
+	// sending or unknown) is cancelled, which frees its post; any other stays in
+	// the one-issue-per-post index as stopped.
+	sqlStopIssue = `WITH i AS (UPDATE issues SET state = CASE WHEN EXISTS (SELECT 1 FROM sends WHERE issue_id = issues.id ` +
+		`AND state IN ('sent', 'sending', 'unknown')) THEN 'stopped' ELSE 'cancelled' END, finished_at = $2::timestamptz ` +
+		`WHERE id = $1::bigint AND state IN ('started', 'sending') RETURNING id) ` +
+		`UPDATE sends SET state = 'cancelled', reason = 'stopped', lease_until = '-infinity'::timestamptz ` +
+		`WHERE issue_id IN (SELECT id FROM i) AND state = 'queued'`
 	sqlCancelPlannedByID = `UPDATE issues SET state = 'cancelled', finished_at = $2::timestamptz WHERE id = $1::bigint AND state = 'planned'`
 )
 
@@ -210,6 +219,30 @@ func cancelIssue(id int64) (int, string) {
 		return http.StatusOK, ""
 	case "started", "sending":
 		return http.StatusConflict, "Already sending."
+	case "done":
+		return http.StatusConflict, "Already sent."
+	}
+	return http.StatusNotFound, "No such issue."
+}
+
+// stopIssue ends an issue that has started: a paused one whose post is gone
+// can be closed this way. Queued mail is dropped without sending, mail already
+// sent stays, and a post someone received cannot be planned again.
+func stopIssue(id int64) (int, string) {
+	if _, err := dbExecN(sqlStopIssue, id, timeArg(now())); err != nil {
+		logWarn("stop: " + hostCode(err))
+		return http.StatusServiceUnavailable, "Try again later."
+	}
+	var state string
+	if err := dbJSON(sqlIssueStateByID, &state, id); err != nil {
+		logWarn("stop: state " + hostCode(err))
+		return http.StatusServiceUnavailable, "Try again later."
+	}
+	switch state {
+	case "stopped", "cancelled":
+		return http.StatusOK, ""
+	case "planned":
+		return http.StatusConflict, "Not sending yet: take it back instead."
 	case "done":
 		return http.StatusConflict, "Already sent."
 	}
