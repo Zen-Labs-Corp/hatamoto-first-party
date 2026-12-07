@@ -87,7 +87,7 @@ Choose one under **Newsletter provider**. Keys are write-only settings that only
 - **Amazon SES**: access key id and secret with `ses:SendEmail` only, and one of four regions (us-east-1, us-west-2, eu-west-1, eu-central-1). One call per recipient.
 - **Mailgun**: API key, sending domain and region (US or EU). One call per recipient.
 
-Pace: the send runs once a minute within a few seconds of work. Mailgun and Amazon SES send about 1,560 messages an hour (26 a minute); a list of 20,000 takes about 13 hours. Postmark sends up to about 2,000 a minute. For a large list use Postmark. Site mail is limited by the quota above.
+Pace: the send runs once a minute within a few seconds of work. Mailgun and Amazon SES send about 1,560 messages an hour (26 a minute); a list of 20,000 takes about 13 hours. Postmark sends about 250 to 800 a minute, depending on the length of the post and Postmark's response time (a minute's send is built and sent in batches of about half a megabyte); a list of 20,000 takes about 25 to 80 minutes. For a large list use Postmark. Site mail is limited by the quota above.
 
 The **sender email** must be verified with the provider you use; it is the From address for Postmark, Amazon SES and Mailgun. Site mail always sends from the site's own identity.
 
