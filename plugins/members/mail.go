@@ -1,0 +1,77 @@
+package main
+
+import (
+	"errors"
+	"net/url"
+	"strings"
+	"unicode"
+
+	"hatamoto.dev/sdk"
+)
+
+var errNoBase = errors.New("site address unknown")
+
+// siteBase returns the origin (scheme and host) of the site. No host function
+// gives it outside a run, so it is taken from the URL core fills in on the
+// /signin entry.
+func siteBase() (string, error) {
+	var e struct {
+		URL string `json:"url"`
+	}
+	if err := callHost(sdk.FnEntitiesGet, map[string]string{"path": "/signin"}, &e); err != nil {
+		return "", errNoBase
+	}
+	u, err := url.Parse(e.URL)
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return "", errNoBase
+	}
+	return u.Scheme + "://" + u.Host, nil
+}
+
+// oneLine trims s and turns control characters into spaces.
+func oneLine(s string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s))
+}
+
+// sendLink mails the confirm or sign-in link. It logs a step and a host error
+// code on failure, never the address or the link, and returns the error so a
+// caller can stop; callers still answer the visitor the same way.
+func sendLink(to, purpose, raw string, s settings) error {
+	base, err := siteBase()
+	if err != nil {
+		logWarn("signin: site address unknown")
+		return err
+	}
+	link := base + "/p/members/verify?t=" + url.QueryEscape(raw)
+	subject, lead := "Your sign-in link", "Open this link to sign in:"
+	if purpose == "confirm" {
+		subject, lead = "Confirm your email", "Open this link to confirm your email address and sign in:"
+	}
+	var b strings.Builder
+	b.WriteString(lead + "\n\n" + link + "\n\n")
+	b.WriteString("The link works once, for 15 minutes.\n")
+	b.WriteString("If you did not ask for it, you can ignore this mail.\n")
+	if name := oneLine(s.SenderName); name != "" {
+		b.WriteString("\n" + name + "\n")
+	}
+	if rt := oneLine(s.ReplyTo); rt != "" {
+		b.WriteString("Reply to: " + rt + "\n")
+	}
+	if addr := strings.TrimSpace(s.PostalAddress); addr != "" {
+		b.WriteString("\n-- \n" + addr + "\n")
+	}
+	err = callHost(sdk.FnMailSend, map[string]any{
+		"to":      []string{to},
+		"subject": subject,
+		"text":    b.String(),
+	}, nil)
+	if err != nil {
+		logWarn("signin: mail " + hostCode(err))
+	}
+	return err
+}

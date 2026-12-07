@@ -169,3 +169,215 @@ func assertGuardWords(t *testing.T, sql string) {
 		}
 	}
 }
+
+// assertNoSecrets fails when a log line holds an address marker or one of the
+// secrets (tokens, cookie values).
+func assertNoSecrets(t *testing.T, logs []string, secrets ...string) {
+	t.Helper()
+	for _, line := range logs {
+		if strings.Contains(line, "@") {
+			t.Errorf("log line holds an address: %q", line)
+		}
+		for _, s := range secrets {
+			if s != "" && strings.Contains(line, s) {
+				t.Errorf("log line holds a secret: %q", line)
+			}
+		}
+	}
+}
+
+// The in-memory model behind the store SQL. Time decisions are Go's (the
+// handlers only apply the arguments), so tests drive them with useClock.
+
+type memberRow struct {
+	ID                                   int64
+	Email, Name, Status, Source, AddedBy string
+	Created, LastActive                  time.Time
+	Confirmed                            *time.Time
+}
+
+type consentRow struct {
+	MemberID                     int64
+	Kind, TextVersion, Page, How string
+	Confirmed                    bool
+	Created                      time.Time
+	ConfirmedAt                  *time.Time
+}
+
+type tokenRecord struct {
+	Hash, Purpose, From string
+	MemberID            int64
+	Created             time.Time
+	Used                *time.Time
+}
+
+type sessionRecord struct {
+	Hash, CSRF             string
+	MemberID               int64
+	Created, Expires, Slid time.Time
+}
+
+type eventRow struct {
+	MemberID  int64
+	Kind, Ref string
+	Created   time.Time
+}
+
+type model struct {
+	members  []*memberRow
+	consents []*consentRow
+	tokens   []*tokenRecord
+	sessions []*sessionRecord
+	events   []*eventRow
+	nextID   int64
+}
+
+func argStr(a []any, i int) string { s, _ := a[i].(string); return s }
+func argInt(a []any, i int) int64  { f, _ := a[i].(float64); return int64(f) }
+func argBool(a []any, i int) bool  { b, _ := a[i].(bool); return b }
+func argTime(a []any, i int) time.Time {
+	t, err := time.Parse(time.RFC3339Nano, argStr(a, i))
+	if err != nil {
+		panic("bad time argument: " + err.Error())
+	}
+	return t
+}
+
+func (m *model) member(id int64) *memberRow {
+	for _, r := range m.members {
+		if r.ID == id {
+			return r
+		}
+	}
+	return nil
+}
+
+func (m *model) byEmail(email string) *memberRow {
+	for _, r := range m.members {
+		if r.Email == email {
+			return r
+		}
+	}
+	return nil
+}
+
+func memberCell(rows ...*memberRow) string {
+	out := []map[string]any{}
+	for _, r := range rows {
+		out = append(out, map[string]any{"id": r.ID, "email": r.Email, "name": r.Name, "status": r.Status,
+			"source": r.Source, "created_at": r.Created.UTC().Format(time.RFC3339Nano)})
+	}
+	return mustJSON(out)
+}
+
+// useModel installs handlers for the store statements and returns the model.
+func (h *fakeHost) useModel() *model {
+	m := &model{}
+	h.db[sqlMemberByEmail] = func(a []any) (string, int64, error) {
+		if r := m.byEmail(argStr(a, 0)); r != nil {
+			return memberCell(r), 0, nil
+		}
+		return "[]", 0, nil
+	}
+	h.db[sqlInsertPending] = func(a []any) (string, int64, error) {
+		if m.byEmail(argStr(a, 0)) != nil {
+			return "[]", 0, nil
+		}
+		m.nextID++
+		t := argTime(a, 3)
+		r := &memberRow{ID: m.nextID, Email: argStr(a, 0), Status: argStr(a, 1), Source: argStr(a, 2), AddedBy: "form", Created: t, LastActive: t}
+		if r.Status == "active" {
+			r.Confirmed = &t
+		}
+		m.members = append(m.members, r)
+		return memberCell(r), 1, nil
+	}
+	h.db[sqlInsertConsent] = func(a []any) (string, int64, error) {
+		c := &consentRow{MemberID: argInt(a, 0), Kind: argStr(a, 1), TextVersion: argStr(a, 2), Page: argStr(a, 3),
+			How: argStr(a, 4), Confirmed: argBool(a, 5), Created: argTime(a, 6)}
+		if c.Confirmed {
+			t := c.Created
+			c.ConfirmedAt = &t
+		}
+		m.consents = append(m.consents, c)
+		return "null", 1, nil
+	}
+	h.db[sqlInsertToken] = func(a []any) (string, int64, error) {
+		m.tokens = append(m.tokens, &tokenRecord{Hash: argStr(a, 0), MemberID: argInt(a, 1), Purpose: argStr(a, 2), From: argStr(a, 3), Created: argTime(a, 4)})
+		return "null", 1, nil
+	}
+	h.db[sqlTakeToken] = func(a []any) (string, int64, error) {
+		for _, tk := range m.tokens {
+			if tk.Hash == argStr(a, 0) && tk.Used == nil {
+				t := argTime(a, 1)
+				tk.Used = &t
+				return mustJSON([]map[string]any{{"member_id": tk.MemberID, "purpose": tk.Purpose, "from_path": tk.From,
+					"created_at": tk.Created.UTC().Format(time.RFC3339Nano)}}), 1, nil
+			}
+		}
+		return "[]", 0, nil
+	}
+	h.db[sqlConfirmMember] = func(a []any) (string, int64, error) {
+		r := m.member(argInt(a, 0))
+		if r == nil || r.Status != "pending" {
+			return "null", 0, nil
+		}
+		t := argTime(a, 1)
+		r.Status, r.Confirmed, r.LastActive = "active", &t, t
+		for _, c := range m.consents {
+			if c.MemberID == r.ID && c.Kind == "signup" && !c.Confirmed {
+				c.Confirmed, c.ConfirmedAt = true, &t
+			}
+		}
+		return "null", 1, nil
+	}
+	h.db[sqlInsertSession] = func(a []any) (string, int64, error) {
+		m.sessions = append(m.sessions, &sessionRecord{Hash: argStr(a, 0), MemberID: argInt(a, 1), CSRF: argStr(a, 2),
+			Created: argTime(a, 3), Expires: argTime(a, 4), Slid: argTime(a, 3)})
+		return "null", 1, nil
+	}
+	h.db[sqlSessionByHash] = func(a []any) (string, int64, error) {
+		for _, s := range m.sessions {
+			if s.Hash == argStr(a, 0) && s.Expires.After(argTime(a, 1)) {
+				r := m.member(s.MemberID)
+				if r == nil {
+					break
+				}
+				return mustJSON([]map[string]any{{"member_id": s.MemberID, "email": r.Email, "status": r.Status, "csrf": s.CSRF,
+					"expires_at": s.Expires.UTC().Format(time.RFC3339Nano), "slid_at": s.Slid.UTC().Format(time.RFC3339Nano)}}), 0, nil
+			}
+		}
+		return "[]", 0, nil
+	}
+	h.db[sqlSlideSession] = func(a []any) (string, int64, error) {
+		for _, s := range m.sessions {
+			if s.Hash == argStr(a, 0) {
+				s.Expires, s.Slid = argTime(a, 1), argTime(a, 2)
+				return "null", 1, nil
+			}
+		}
+		return "null", 0, nil
+	}
+	h.db[sqlDeleteSession] = func(a []any) (string, int64, error) {
+		var keep []*sessionRecord
+		for _, s := range m.sessions {
+			if s.Hash != argStr(a, 0) {
+				keep = append(keep, s)
+			}
+		}
+		n := int64(len(m.sessions) - len(keep))
+		m.sessions = keep
+		return "null", n, nil
+	}
+	h.db[sqlTouchMember] = func(a []any) (string, int64, error) {
+		if r := m.member(argInt(a, 0)); r != nil {
+			r.LastActive = argTime(a, 1)
+		}
+		return "null", 1, nil
+	}
+	h.db[sqlInsertEvent] = func(a []any) (string, int64, error) {
+		m.events = append(m.events, &eventRow{MemberID: argInt(a, 0), Kind: argStr(a, 1), Ref: argStr(a, 2), Created: argTime(a, 3)})
+		return "null", 1, nil
+	}
+	return m
+}
