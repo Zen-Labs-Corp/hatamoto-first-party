@@ -42,19 +42,19 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	tryLater := func() sdk.HTTPResponse {
 		return noticePage(http.StatusServiceUnavailable, "Try again later", "This page could not be prepared. Please try again in a moment.", from)
 	}
-	origin, err := siteBase()
-	if err != nil {
-		return tryLater()
-	}
-	if o := headerValue(r.Headers, "origin"); o != "" && o != origin {
-		return noticePage(http.StatusForbidden, "Not allowed", "This request did not come from this site.", "")
-	}
 	s, err := loadSettings()
 	if err != nil {
 		return tryLater()
 	}
 	if !s.stripeReady() {
 		return noticePage(http.StatusOK, "Payments are not set up", "Payments are not set up on this site yet.", from)
+	}
+	origin, err := siteBase()
+	if err != nil {
+		return tryLater()
+	}
+	if o := headerValue(r.Headers, "origin"); o != "" && o != origin {
+		return noticePage(http.StatusForbidden, "Not allowed", "This request did not come from this site.", "")
 	}
 	unavailable := func(line string) sdk.HTTPResponse {
 		return noticePage(http.StatusUnprocessableEntity, "Not available", line, "/subscribe?from="+url.QueryEscape(from))

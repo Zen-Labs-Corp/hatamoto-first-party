@@ -162,6 +162,16 @@ func TestCheckoutSession(t *testing.T) {
 		}
 	})
 
+	t.Run("no key stored is the same notice even when the site address is unknown", func(t *testing.T) {
+		r := newCheckoutRig(t)
+		r.h.settings = `{}`
+		r.h.hostErr[sdk.FnEntitiesGet] = &sdk.HostError{Code: sdk.ErrInternal, Message: "x"}
+		res := post("/checkout", checkoutForm(nil), nil)
+		if res.Status != 200 || !strings.Contains(res.Body, "Payments are not set up") {
+			t.Fatalf("%d %s", res.Status, res.Body)
+		}
+	})
+
 	t.Run("no key stored says payments are not set up and calls nobody", func(t *testing.T) {
 		r := newCheckoutRig(t)
 		r.h.settings = `{}`
