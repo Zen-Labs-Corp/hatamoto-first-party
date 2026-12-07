@@ -34,7 +34,7 @@ var importHandlers = map[string]func(sdk.HTTPRequest) sdk.HTTPResponse{
 	"POST /admin/import/chunk":      serveChunk,
 	"POST /admin/import/dry-run":    serveDryRun,
 	"GET /admin/import/dry-run.csv": serveDryRunCSV,
-	"POST /admin/import/commit":     notYet,
+	"POST /admin/import/commit":     serveCommit,
 	"GET /admin/import/runs":        serveRuns,
 	"GET /admin/insights":           notYet,
 	"GET /admin/insights/posts":     notYet,
