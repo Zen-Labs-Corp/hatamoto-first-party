@@ -114,8 +114,8 @@ const (
 	// What the run did, kept with the dry run counts before its staged rows are removed.
 	sqlCommitResult = `UPDATE import_runs SET counts = counts || jsonb_build_object('result', (SELECT jsonb_build_object(` +
 		`'imported', count(*) FILTER (WHERE is_new), 'merged', count(*) FILTER (WHERE outcome IN ('existing', 'duplicate')), ` +
-		`'plans_added', count(*) FILTER (WHERE outcome = 'existing_paid_found'), 'suppressed', count(*) FILTER (WHERE is_new AND suppress <> ''), 'invalid', count(*) FILTER (WHERE outcome = 'invalid')) ` +
-		`FROM import_rows WHERE run_id = $1::text)), updated_at = $2::timestamptz WHERE id = $1::text AND counts -> 'result' IS NULL`
+		`'plans_added', count(*) FILTER (WHERE outcome = 'existing_paid_found' AND EXISTS (SELECT 1 FROM members m WHERE m.id = r.member_id AND m.stripe_subscription_id = r.sub_id)), 'suppressed', count(*) FILTER (WHERE is_new AND suppress <> ''), 'invalid', count(*) FILTER (WHERE outcome = 'invalid')) ` +
+		`FROM import_rows r WHERE r.run_id = $1::text)), updated_at = $2::timestamptz WHERE id = $1::text AND counts -> 'result' IS NULL`
 
 	sqlCommitDelete = `DELETE FROM import_rows WHERE ctid IN (SELECT ctid FROM import_rows WHERE run_id = $1::text LIMIT $2::int)`
 

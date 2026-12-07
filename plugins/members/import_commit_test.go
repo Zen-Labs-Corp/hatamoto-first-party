@@ -394,7 +394,7 @@ func TestCommitExistingPlanPG(t *testing.T) {
 	})
 	out := runCommit(t, commitRunID)
 	res, _ := out["counts"].(map[string]any)
-	if res["imported"] != float64(0) || res["plans_added"] != float64(2) {
+	if res["imported"] != float64(0) || res["plans_added"] != float64(1) {
 		t.Fatalf("counts %v", res)
 	}
 	if n := count(t, e, `SELECT count(*) FROM members WHERE email = 'bare@example.com' AND plan_status = 'active' AND tier_slug = 'supporter' `+
