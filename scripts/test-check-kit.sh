@@ -98,6 +98,16 @@ if grep -q 'FAIL  kit check' <<<"$out" && grep -q 'check-kit: kit hn .*problem' 
   echo "ok   a page that is its own parent fails the kit check and every step still reports"
 else echo "FAIL a page that is its own parent: $out"; fails=$((fails + 1)); fi
 
+# url_pattern: a page of a kit type with url_pattern sits at the rendered path
+dp='.schemas += [{"slug":"nested","name":"Nested","schema":{"type":"object","properties":{}},"settings":{"url_pattern":"/docs/{path}"}}] | (.pages[] | select(.slug == "submit" or .slug == "reply")).schema = "nested" | (.pages[] | select(.slug == "reply")).parent = "submit" | (.menus[].items[] | select(.url == "/submit")).url = "/docs/submit"'
+dpp='.page_paths |= map(if . == "/submit" then "/docs/submit" elif . == "/reply" then "/docs/submit/reply" else . end)'
+fixture; mutate "$dp"; pmutate "$dpp"; passes "url_pattern /docs/{path}: pages and menus at the rendered paths"
+fixture; mutate "$dp | .menus[0].items[0].url = \"/docs/submit/reply\""; pmutate "$dpp"; passes "menu to a nested url_pattern path passes"
+fixture; mutate "$dp | .menus[0].items[0].url = \"/submit/reply\""; pmutate "$dpp"; expect_fail "menu to the slug path of a url_pattern page" 'FAIL  menu targets'
+fixture; mutate "$dp | .pages += [{\"slug\":\"intro\",\"name\":\"Intro\",\"schema\":\"nested\",\"parent\":\"submit\",\"blocks\":[{\"type\":\"content\",\"props\":{}}]}] | .menus[0].items[0].url = \"/docs/submit/intro\""; pmutate "$dpp"; passes "menu to a content-only url_pattern child page passes"
+fixture; mutate "$dp"; expect_fail "plugin page_paths at the slug paths of url_pattern pages" 'FAIL  page parity'
+fixture; mutate "$dp | .schemas[-1].settings.url_pattern = \"/docs/{parent}/{slug}\""; pmutate "$dpp"; passes "url_pattern /docs/{parent}/{slug}"
+
 # anchor: a content block whose props.anchor is the name of a plugin in kit-anchor-plugins.txt marks a plugin page
 anchor_reply='(.pages[] | select(.slug == "reply")).blocks = [{"type":"content","props":{"anchor":"hn","headline":"Reply"}}]'
 fixture; echo hn >>"$r/scripts/kit-anchor-plugins.txt"; mutate "$anchor_reply"
