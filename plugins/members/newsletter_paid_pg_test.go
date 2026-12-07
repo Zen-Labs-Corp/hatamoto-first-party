@@ -172,3 +172,42 @@ func TestFanoutPaidVariantPG(t *testing.T) {
 		t.Errorf("teasers %d %v", teasers, err)
 	}
 }
+
+// TestPruneKeepsLiveClaimsPG runs the member prunes on real rows: a member with
+// a live claim or live paid state is kept (and so is its claim); one without
+// either, or with an ended claim, goes.
+func TestPruneKeepsLiveClaimsPG(t *testing.T) {
+	e := openPG(t)
+	old := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, r := range []struct{ email, status, plan string }{
+		{"lapsed-live@example.com", "lapsed", ""}, {"lapsed-ended@example.com", "lapsed", ""}, {"lapsed-none@example.com", "unsubscribed", ""},
+		{"lapsed-paid@example.com", "lapsed", "active"}, {"pend-live@example.com", "pending", ""}, {"pend-none@example.com", "pending", ""},
+		{"pend-paid@example.com", "pending", "trialing"}, {"pend-expired@example.com", "pending", ""},
+	} {
+		seed(t, e, `INSERT INTO members (email, status, source, added_by, plan_status, last_active_at, created_at) VALUES ($1, $2, '', 'form', nullif($3, ''), $4, $4)`,
+			r.email, r.status, r.plan, old)
+	}
+	for email, status := range map[string]string{
+		"lapsed-live@example.com": "active", "lapsed-ended@example.com": "canceled", "pend-live@example.com": "past_due", "pend-expired@example.com": "incomplete_expired",
+	} {
+		seed(t, e, `INSERT INTO pending_claims (session_hash, member_id, tier_slug, plan_status, created_at) `+
+			`SELECT md5($1), id, 'gold', $2, $3 FROM members WHERE email = $1`, email, status, old)
+	}
+	cutoff := timeArg(time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC))
+	for _, q := range []string{sqlPruneMembers, sqlPrunePending} {
+		if err := dbExec(q, cutoff, 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var left []string
+	if err := dbJSON(`SELECT coalesce(jsonb_agg(email ORDER BY email), '[]'::jsonb) FROM members`, &left); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"lapsed-live@example.com", "lapsed-paid@example.com", "pend-live@example.com", "pend-paid@example.com"}; !slices.Equal(left, want) {
+		t.Errorf("members left %v, want %v", left, want)
+	}
+	var claims int
+	if err := dbJSON(`SELECT count(*) FROM pending_claims WHERE plan_status IN ('active', 'past_due')`, &claims); err != nil || claims != 2 {
+		t.Errorf("live claims left %d %v", claims, err)
+	}
+}

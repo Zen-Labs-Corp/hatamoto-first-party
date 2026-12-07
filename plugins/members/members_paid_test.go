@@ -119,3 +119,41 @@ func TestPrunePaid(t *testing.T) {
 		t.Fatalf("logs %v", h.logs)
 	}
 }
+
+// TestPruneKeepsMembersWithLiveClaims: a pending or lapsed member with a claim
+// whose subscription is live, or with live paid state, is not deleted, and the
+// claim stays; members without either, or with an ended claim, still go.
+func TestPruneKeepsMembersWithLiveClaims(t *testing.T) {
+	_, m := site(t)
+	old := monthsAgo(30)
+	for id := int64(1); id <= 6; id++ {
+		addMember(m, id, "lapsed", old, old)
+	}
+	for id := int64(7); id <= 11; id++ {
+		addMember(m, id, "pending", old, old)
+	}
+	claim := func(id int64, status string) {
+		m.claims = append(m.claims, &claimRow{ID: id, MemberID: id, Status: status, Created: old})
+	}
+	claim(1, "active")
+	claim(2, "past_due")
+	claim(3, "canceled")
+	claim(7, "trialing")
+	claim(8, "incomplete")
+	claim(9, "incomplete_expired")
+	m.plans[10] = planState{Status: "active"}
+	if err := onPrune(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	got := memberIDs(m)
+	for id, want := range map[int64]bool{1: true, 2: true, 3: false, 4: false, 5: false, 6: false, 7: true, 8: true, 9: false, 10: true, 11: false} {
+		if got[id] != want {
+			t.Errorf("member %d kept=%v want %v", id, got[id], want)
+		}
+	}
+	for _, c := range m.claims {
+		if c.Status != "canceled" && c.Status != "incomplete_expired" && !got[c.MemberID] {
+			t.Errorf("a live claim of member %d was deleted", c.MemberID)
+		}
+	}
+}

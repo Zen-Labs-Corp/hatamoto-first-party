@@ -684,6 +684,7 @@ func (m *model) deleteMember(id int64) {
 	m.sessions = slices.DeleteFunc(m.sessions, func(r *sessionRecord) bool { return r.MemberID == id })
 	m.saved = slices.DeleteFunc(m.saved, func(r *savedRow) bool { return r.MemberID == id })
 	m.events = slices.DeleteFunc(m.events, func(r *eventRow) bool { return r.MemberID == id })
+	m.claims = slices.DeleteFunc(m.claims, func(r *claimRow) bool { return r.MemberID == id })
 	for k := range m.memberSegs {
 		if k[0] == id {
 			delete(m.memberSegs, k)
@@ -710,15 +711,22 @@ func (h *fakeHost) usePruneModel(m *model) {
 			return "null", int64(len(ids)), nil
 		}
 	}
-	// The plan guards of sqlPruneMembers: a live subscription, a period that
-	// ended after the cutoff, or a comp that has not ended before it.
-	h.db[sqlPruneMembers] = members(func(r *memberRow, c time.Time) bool {
+	// The guards of keepPlanSQL: a live subscription, a period that ended after
+	// the cutoff, a comp that has not ended before it, or a live pending claim.
+	kept := func(r *memberRow, c time.Time) bool {
 		p := m.plans[r.ID]
-		live := slices.Contains([]string{"trialing", "active", "past_due", "unpaid"}, p.Status) ||
+		if slices.Contains([]string{"trialing", "active", "past_due", "unpaid"}, p.Status) ||
 			(p.PeriodEnd != nil && !p.PeriodEnd.Before(c)) ||
 			(r.CompUntil != nil && !r.CompUntil.Before(c)) ||
-			(r.CompTier != "" && r.CompUntil == nil)
-		return (r.Status == "unsubscribed" || r.Status == "lapsed") && r.LastActive.Before(c) && !live
+			(r.CompTier != "" && r.CompUntil == nil) {
+			return true
+		}
+		return slices.ContainsFunc(m.claims, func(cl *claimRow) bool {
+			return cl.MemberID == r.ID && cl.Status != "canceled" && cl.Status != "incomplete_expired"
+		})
+	}
+	h.db[sqlPruneMembers] = members(func(r *memberRow, c time.Time) bool {
+		return (r.Status == "unsubscribed" || r.Status == "lapsed") && r.LastActive.Before(c) && !kept(r, c)
 	})
 	h.db[sqlPruneStripeEvents] = func(a []any) (string, int64, error) {
 		cutoff, limit := argTime(a, 0), int(argInt(a, 1))
@@ -731,7 +739,9 @@ func (h *fakeHost) usePruneModel(m *model) {
 		}
 		return "null", n, nil
 	}
-	h.db[sqlPrunePending] = members(func(r *memberRow, c time.Time) bool { return r.Status == "pending" && r.Created.Before(c) })
+	h.db[sqlPrunePending] = members(func(r *memberRow, c time.Time) bool {
+		return r.Status == "pending" && r.Created.Before(c) && !kept(r, c)
+	})
 	h.db[sqlPruneClaims] = func(a []any) (string, int64, error) {
 		before := len(m.claims)
 		cutoff := argTime(a, 0)

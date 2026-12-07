@@ -26,15 +26,20 @@ const (
 // stays bounded. Deleting a member removes its consents, tokens, sessions,
 // saved posts, events and segments with it (ON DELETE CASCADE).
 const (
-	// sqlPruneMembers never deletes a member who holds or recently held a plan:
-	// a live subscription, a period that has not run out a retention ago, or a comp.
-	sqlPruneMembers = `DELETE FROM members WHERE id IN (SELECT id FROM members WHERE status IN ('unsubscribed', 'lapsed') AND last_active_at < $1::timestamptz ` +
-		`AND coalesce(plan_status, '') NOT IN ('trialing', 'active', 'past_due', 'unpaid') ` +
+	// A member is kept while it holds or recently held a plan: a live
+	// subscription, a period that has not run out a retention ago, or a comp;
+	// and while it has a pending claim whose subscription is live, because the
+	// claim cascades with the member and the subscription keeps billing.
+	keepPlanSQL = `coalesce(plan_status, '') NOT IN ('trialing', 'active', 'past_due', 'unpaid') ` +
 		`AND (current_period_end IS NULL OR current_period_end < $1::timestamptz) ` +
 		`AND (comp_until IS NULL OR comp_until < $1::timestamptz) ` +
-		`AND NOT (comp_tier IS NOT NULL AND comp_until IS NULL) LIMIT $2::int)`
-	sqlPrunePending = `DELETE FROM members WHERE id IN (SELECT id FROM members WHERE status = 'pending' AND created_at < $1::timestamptz LIMIT $2::int)`
-	sqlPruneTokens  = `DELETE FROM sign_in_tokens WHERE token_hash IN (SELECT token_hash FROM sign_in_tokens WHERE created_at < $1::timestamptz LIMIT $2::int)`
+		`AND NOT (comp_tier IS NOT NULL AND comp_until IS NULL) ` +
+		`AND NOT EXISTS (SELECT 1 FROM pending_claims c WHERE c.member_id = members.id AND NOT (c.` + claimEnded + `))`
+	sqlPruneMembers = `DELETE FROM members WHERE id IN (SELECT id FROM members WHERE status IN ('unsubscribed', 'lapsed') AND last_active_at < $1::timestamptz ` +
+		`AND ` + keepPlanSQL + ` LIMIT $2::int)`
+	sqlPrunePending = `DELETE FROM members WHERE id IN (SELECT id FROM members WHERE status = 'pending' AND created_at < $1::timestamptz ` +
+		`AND ` + keepPlanSQL + ` LIMIT $2::int)`
+	sqlPruneTokens = `DELETE FROM sign_in_tokens WHERE token_hash IN (SELECT token_hash FROM sign_in_tokens WHERE created_at < $1::timestamptz LIMIT $2::int)`
 	// sqlPruneSessions drops sessions that have expired.
 	sqlPruneSessions = `DELETE FROM sessions WHERE id_hash IN (SELECT id_hash FROM sessions WHERE expires_at < $1::timestamptz LIMIT $2::int)`
 	// sqlPruneStripeEvents drops the processed-event ledger after stripeEventTTL,
