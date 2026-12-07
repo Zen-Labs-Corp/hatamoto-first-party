@@ -4,4 +4,7 @@ package main
 
 import "hatamoto.dev/sdk/guest"
 
-func init() { guest.OnHTTP(serve) }
+func init() {
+	guest.OnHTTP(serve)
+	guest.OnCron("gc", runGC)
+}
