@@ -17,7 +17,7 @@
   const STR = {
     empty: "No members yet.", chart: "Members, last 12 weeks (dark part = paid)", emails: "Emails",
     post: "Post", signups: "Signups", paid: "Paid", opens: "Opens", issue: "Issue", sent: "Sent", opened: "Opened", clicked: "Clicked",
-    noPosts: "No posts with signups yet.",
+    noPosts: "No posts with signups yet.", noChart: "The chart fills in from the first daily snapshot.",
   };
 
   // ---- Pure helpers (also run by node)
@@ -100,7 +100,10 @@
     return list.map((w, i) => ({ x: i * BAR_STEP, h: scale(w.members), hPaid: Math.min(scale(w.paid), scale(w.members)) }));
   }
 
-  const helpers = { fmtInt, fmtSigned, fmtPct, fmtMoney, headline, otherCurrencies, sourcesLine, bars };
+  // hasBars is false until some week has members, so the chart can say why it is empty.
+  function hasBars(weeks) { return (weeks || []).some((w) => (w.members || 0) > 0); }
+
+  const helpers = { hasBars, fmtInt, fmtSigned, fmtPct, fmtMoney, headline, otherCurrencies, sourcesLine, bars };
 
   function mount(panel, deps) {
     const { api, el, run } = deps;
@@ -135,7 +138,7 @@
       const out = [
         el("div", { className: "headline" }, ...lines.map((l) => el("span", { textContent: l, className: "stat" }))),
         ...otherCurrencies(ins).map((l) => text(l, "muted")),
-        el("h2", { textContent: STR.chart }), chart(ins.weeks),
+        el("h2", { textContent: STR.chart }), hasBars(ins.weeks) ? chart(ins.weeks) : text(STR.noChart, "muted"),
       ];
       const rows = (posts.posts || []).map((p) => [p.title || p.path, fmtInt(p.signups), fmtInt(p.paid), fmtPct(p.opens_pct)]);
       out.push(rows.length ? table([STR.post, STR.signups, STR.paid, STR.opens], rows) : text(STR.noPosts, "muted"));

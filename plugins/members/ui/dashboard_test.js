@@ -45,8 +45,15 @@ assert.deepEqual(d.bars([{ members: 0, paid: 0 }]), [{ x: 0, h: 0, hPaid: 0 }]);
 assert.deepEqual(d.bars([]), []);
 assert.deepEqual(d.bars(undefined), []);
 
+assert.equal(d.hasBars([]), false);
+assert.equal(d.hasBars(undefined), false);
+assert.equal(d.hasBars([{ members: 0, paid: 0 }]), false);
+assert.equal(d.hasBars([{ members: 0 }, { members: 3 }]), true);
+
 const src = fs.readFileSync(`${__dirname}/dashboard.js`, "utf8");
 for (const banned of ["innerHTML", "fetch(", "localStorage", "onclick", " style=", ".style."]) {
   assert.ok(!src.includes(banned), `dashboard.js contains ${banned}`);
 }
+assert.ok(src.includes("The chart fills in from the first daily snapshot."));
+assert.ok(/hasBars\(ins\.weeks\)/.test(src), "mount must use hasBars for the chart");
 console.log("dashboard_test ok");
