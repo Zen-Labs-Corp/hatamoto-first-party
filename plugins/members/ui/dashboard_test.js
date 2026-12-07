@@ -56,4 +56,6 @@ for (const banned of ["innerHTML", "fetch(", "localStorage", "onclick", " style=
 }
 assert.ok(src.includes("The chart fills in from the first daily snapshot."));
 assert.ok(/hasBars\(ins\.weeks\)/.test(src), "mount must use hasBars for the chart");
+const css = fs.readFileSync(`${__dirname}/app.css`, "utf8");
+assert.ok(/\.headline \.stat \+ \.stat\s*\{[^}]*border-left/.test(css), "stat strip needs a separator between figures");
 console.log("dashboard_test ok");
