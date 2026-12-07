@@ -187,7 +187,7 @@ type memberRow struct {
 	Email, Name, Note, Status, Source, AddedBy string
 	Created, LastActive                        time.Time
 	Confirmed, CompUntil                       *time.Time
-	CompTier                                   string
+	CompTier, CheckoutRef                      string
 }
 
 type consentRow struct {
@@ -306,12 +306,16 @@ func (h *fakeHost) useModel() *model {
 		}
 		m.nextID++
 		t := argTime(a, 3)
-		r := &memberRow{ID: m.nextID, Email: argStr(a, 0), Status: argStr(a, 1), Source: argStr(a, 2), AddedBy: "form", Created: t, LastActive: t}
+		r := &memberRow{ID: m.nextID, Email: argStr(a, 0), Status: argStr(a, 1), Source: argStr(a, 2), AddedBy: "form", Created: t, LastActive: t, CheckoutRef: argStr(a, 4)}
 		if r.Status == "active" {
 			r.Confirmed = &t
 		}
 		m.members = append(m.members, r)
 		return memberCell(r), 1, nil
+	}
+	h.db[sqlCheckoutOwner] = func(a []any) (string, int64, error) {
+		r := m.member(argInt(a, 0))
+		return fmt.Sprint(r != nil && r.CheckoutRef != "" && r.CheckoutRef == argStr(a, 1)), 0, nil
 	}
 	h.db[sqlInsertConsent] = func(a []any) (string, int64, error) {
 		c := &consentRow{MemberID: argInt(a, 0), Kind: argStr(a, 1), TextVersion: argStr(a, 2), Page: argStr(a, 3),

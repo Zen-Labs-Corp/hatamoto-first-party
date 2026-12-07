@@ -58,8 +58,8 @@ const memberCols = `jsonb_build_object('id', id, 'email', email, 'name', name, '
 
 const sqlMemberByEmail = `SELECT coalesce(jsonb_agg(` + memberCols + `), '[]'::jsonb) FROM members WHERE email = $1`
 
-const sqlInsertPending = `WITH i AS (INSERT INTO members (email, status, source, added_by, created_at, last_active_at, confirmed_at) ` +
-	`VALUES ($1, $2::text, $3, 'form', $4::timestamptz, $4::timestamptz, CASE WHEN $2::text = 'active' THEN $4::timestamptz END) ` +
+const sqlInsertPending = `WITH i AS (INSERT INTO members (email, status, source, added_by, created_at, last_active_at, confirmed_at, checkout_ref) ` +
+	`VALUES ($1, $2::text, $3, 'form', $4::timestamptz, $4::timestamptz, CASE WHEN $2::text = 'active' THEN $4::timestamptz END, nullif($5::text, '')) ` +
 	`ON CONFLICT (email) DO NOTHING RETURNING id, email, name, status, source, created_at) ` +
 	`SELECT coalesce(jsonb_agg(` + memberCols + `), '[]'::jsonb) FROM i`
 
@@ -130,14 +130,15 @@ func memberByEmail(email string) (*member, error) {
 
 // insertPending creates a member from a form signup: pending until the
 // address is confirmed, or active at once when active is set. It returns nil
-// when the address already exists.
-func insertPending(email, source string, active bool) (*member, error) {
+// when the address already exists. checkoutRef marks a member created by a
+// Checkout session (empty for a form signup).
+func insertPending(email, source string, active bool, checkoutRef string) (*member, error) {
 	status := "pending"
 	if active {
 		status = "active"
 	}
 	var rows []member
-	if err := dbJSON(sqlInsertPending, &rows, email, status, source, timeArg(now())); err != nil {
+	if err := dbJSON(sqlInsertPending, &rows, email, status, source, timeArg(now()), checkoutRef); err != nil {
 		return nil, err
 	}
 	if len(rows) == 0 {

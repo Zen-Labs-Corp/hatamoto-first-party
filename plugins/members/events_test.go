@@ -158,8 +158,8 @@ func TestStripeEvents(t *testing.T) {
 		r := newPlanRig(t)
 		p, _, _ := mapEvent(fixtureEvent(t, "checkout_completed"))
 		p.MemberRef = "" // a visitor who was not signed in
-		id, err := applyCheckoutCompleted(p)
-		if err != nil || id == 0 {
+		id, signIn, err := applyCheckoutCompleted(p)
+		if err != nil || id == 0 || !signIn {
 			t.Fatalf("id %d err %v", id, err)
 		}
 		mem := r.m.byEmail("ada@example.com")
@@ -175,19 +175,19 @@ func TestStripeEvents(t *testing.T) {
 		}
 	})
 
-	t.Run("checkout confirms a pending member and replay adds nothing", func(t *testing.T) {
+	t.Run("an anonymous checkout leaves a pending member pending", func(t *testing.T) {
 		r := newPlanRig(t)
 		r.m.members = append(r.m.members, &memberRow{ID: 7, Email: "ada@example.com", Status: "pending", Source: "form", AddedBy: "form"})
 		r.m.nextID = 7
 		p, _, _ := mapEvent(fixtureEvent(t, "checkout_completed"))
 		p.MemberRef = ""
 		for range 2 {
-			if id, err := applyCheckoutCompleted(p); err != nil || id != 7 {
-				t.Fatalf("id %d err %v", id, err)
+			if id, signIn, err := applyCheckoutCompleted(p); err != nil || id != 7 || signIn {
+				t.Fatalf("id %d signIn %v err %v", id, signIn, err)
 			}
 		}
-		if len(r.m.members) != 1 || r.m.members[0].Status != "active" {
-			t.Fatalf("members %+v", r.m.members)
+		if len(r.m.members) != 1 || r.m.members[0].Status != "pending" || len(r.checks) != 0 {
+			t.Fatalf("members %+v plan writes %v", r.m.members, r.checks)
 		}
 	})
 
@@ -195,8 +195,8 @@ func TestStripeEvents(t *testing.T) {
 		r := newPlanRig(t)
 		r.m.members = append(r.m.members, &memberRow{ID: 42, Email: "other@example.com", Status: "active"})
 		p, _, _ := mapEvent(fixtureEvent(t, "checkout_completed"))
-		id, err := applyCheckoutCompleted(p)
-		if err != nil || id != 42 || len(r.m.members) != 1 {
+		id, signIn, err := applyCheckoutCompleted(p)
+		if err != nil || !signIn || id != 42 || len(r.m.members) != 1 {
 			t.Fatalf("id %d err %v members %d", id, err, len(r.m.members))
 		}
 	})
@@ -205,7 +205,7 @@ func TestStripeEvents(t *testing.T) {
 		newPlanRig(t)
 		p, _, _ := mapEvent(fixtureEvent(t, "checkout_completed"))
 		p.MemberRef, p.Email = "", "not-an-address"
-		if _, err := applyCheckoutCompleted(p); !errors.Is(err, errNoEmail) {
+		if _, _, err := applyCheckoutCompleted(p); !errors.Is(err, errNoEmail) {
 			t.Fatalf("err %v", err)
 		}
 	})

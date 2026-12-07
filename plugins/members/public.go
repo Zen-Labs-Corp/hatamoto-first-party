@@ -63,7 +63,7 @@ func signup(email, source, page, ref string, st settings) {
 		return
 	}
 	doubleOptIn := st.doubleOptIn()
-	m, err := insertPending(email, source, !doubleOptIn)
+	m, err := insertPending(email, source, !doubleOptIn, "")
 	if err != nil {
 		logWarn("signup: member " + hostCode(err))
 		return

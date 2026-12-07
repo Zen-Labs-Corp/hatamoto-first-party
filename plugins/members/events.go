@@ -24,6 +24,7 @@ type planPatch struct {
 	Match          string `json:"match"`
 	Email          string `json:"email,omitempty"`
 	MemberRef      string `json:"member_ref,omitempty"`
+	SessionID      string `json:"session_id,omitempty"`
 	CustomerID     string `json:"customer_id,omitempty"`
 	SubscriptionID string `json:"subscription_id,omitempty"`
 	Tier           string `json:"tier,omitempty"`
@@ -57,6 +58,7 @@ func (m metadata) ours() string {
 }
 
 type checkoutObject struct {
+	ID              string `json:"id"`
 	Mode            string `json:"mode"`
 	Customer        string `json:"customer"`
 	Subscription    string `json:"subscription"`
@@ -128,7 +130,7 @@ func mapEvent(ev stripeEvent) (p planPatch, handled bool, err error) {
 			email = o.CustomerEmail
 		}
 		p.Match, p.Ours = "email", true
-		p.Email, p.MemberRef = strings.ToLower(strings.TrimSpace(email)), o.ClientReference
+		p.Email, p.MemberRef, p.SessionID = strings.ToLower(strings.TrimSpace(email)), o.ClientReference, o.ID
 		p.CustomerID, p.SubscriptionID = o.Customer, o.Subscription
 		p.Tier, p.Interval = tier, o.Metadata.Interval
 		p.Status = "active"
@@ -198,7 +200,7 @@ func mapEvent(ev stripeEvent) (p planPatch, handled bool, err error) {
 func applyEvent(ev stripeEvent, p planPatch) error {
 	switch ev.Type {
 	case "checkout.session.completed":
-		_, err := applyCheckoutCompleted(p)
+		_, _, err := applyCheckoutCompleted(p)
 		return err
 	case "invoice.paid", "invoice.payment_failed":
 		return applyInvoice(p)

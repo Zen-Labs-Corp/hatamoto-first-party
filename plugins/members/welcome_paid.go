@@ -15,7 +15,8 @@ const (
 	returnWait   = 3500 * time.Millisecond // render.page may hold an instance this long
 	returnWindow = 24 * time.Hour          // a Checkout session older than this signs nobody in
 
-	paidNote = "Your payment went through. Sign in with your email to continue."
+	mailedNote = "Your payment went through. Check your email for a link to sign in."
+	paidNote   = "Your payment went through. Sign in with your email to continue."
 )
 
 var checkoutSessionRe = regexp.MustCompile(`^cs_(test|live)_[A-Za-z0-9]{1,250}$`)
@@ -97,7 +98,7 @@ func completeCheckoutReturn(sessionID string, at time.Time, current *session) re
 			logWarn("return: release " + hostCode(err))
 		}
 	}
-	memberID, err := applyCheckoutCompleted(patch)
+	memberID, signIn, err := applyCheckoutCompleted(patch)
 	if err != nil {
 		logWarn("return: apply " + err.Error())
 		release() // the payer may reload, and the webhook still applies the plan
@@ -110,6 +111,9 @@ func completeCheckoutReturn(sessionID string, at time.Time, current *session) re
 	out := returnOutcome{}
 	if t, err := tierBySlug(patch.Tier); err == nil && t != nil {
 		out.TierName = oneLine(t.Name)
+	}
+	if !signIn { // an existing member's address: the link in their mail is the way in
+		return returnOutcome{TierName: out.TierName, Note: mailedNote}
 	}
 	if current != nil && current.MemberID == memberID {
 		out.Session = current

@@ -153,11 +153,11 @@ func TestMemberStore(t *testing.T) {
 	h := newFakeHost(t)
 	m := h.useModel()
 	useClock(t, t0)
-	got, err := insertPending("ada@example.com", "/posts/a", false)
+	got, err := insertPending("ada@example.com", "/posts/a", false, "")
 	if err != nil || got == nil || got.Status != "pending" || got.Source != "/posts/a" {
 		t.Fatalf("insertPending: %+v %v", got, err)
 	}
-	if again, err := insertPending("ada@example.com", "/", false); again != nil || err != nil {
+	if again, err := insertPending("ada@example.com", "/", false, ""); again != nil || err != nil {
 		t.Fatalf("duplicate: %+v %v", again, err)
 	}
 	if err := recordConsent(got.ID, "signup", consentTextVersion, "/posts/a", "form", false); err != nil {

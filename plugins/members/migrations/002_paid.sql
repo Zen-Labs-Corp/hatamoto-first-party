@@ -36,6 +36,7 @@ ALTER TABLE members
   ADD COLUMN stripe_customer_id text,
   ADD COLUMN stripe_subscription_id text,
   ADD COLUMN plan_event_at timestamptz,
+  ADD COLUMN checkout_ref text,
   ADD COLUMN comp_tier text CHECK (comp_tier IS NULL OR comp_tier ~ '^[a-z]([a-z0-9]|-[a-z0-9]){0,39}$');
 CREATE UNIQUE INDEX members_stripe_customer ON members (stripe_customer_id) WHERE stripe_customer_id IS NOT NULL;
 CREATE UNIQUE INDEX members_stripe_subscription ON members (stripe_subscription_id) WHERE stripe_subscription_id IS NOT NULL;

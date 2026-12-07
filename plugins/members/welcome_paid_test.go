@@ -206,6 +206,8 @@ func TestWelcomeReturn(t *testing.T) {
 		r := newReturnRig(t)
 		r.m.members = append(r.m.members, &memberRow{ID: 5, Email: "ada@example.com", Status: "active"})
 		r.m.nextID = 5
+		r.st.answers["GET "+stripeAPI+"/v1/checkout/sessions/"+returnID] = [2]string{"200",
+			strings.Replace(sessionJSON(t0.Add(-time.Minute), "complete", "subscription", "ada@example.com"), `"customer":`, `"client_reference_id":"5","customer":`, 1)}
 		raw, _, _ := createSession(5)
 		sessions := len(r.m.sessions)
 		out, c := r.back(returnID, map[string]string{"s": raw})
@@ -217,8 +219,8 @@ func TestWelcomeReturn(t *testing.T) {
 	t.Run("webhook then return, and return then webhook, end with one member", func(t *testing.T) {
 		hook := func() {
 			p, _, _ := mapEvent(fixtureEvent(t, "checkout_completed"))
-			p.MemberRef = ""
-			if _, err := applyCheckoutCompleted(p); err != nil {
+			p.MemberRef, p.SessionID = "", returnID
+			if _, _, err := applyCheckoutCompleted(p); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -243,4 +245,70 @@ func TestWelcomeReturn(t *testing.T) {
 			t.Fatalf("calls %d cookies %+v", len(r.st.calls), out.SetCookies)
 		}
 	})
+}
+
+// The address on an anonymous Checkout is typed by the payer: it must never
+// sign anyone in as an existing member, confirm them, or change their plan.
+func TestAnonymousCheckoutExistingMember(t *testing.T) {
+	for _, status := range []string{"pending", "active"} {
+		seed := func(r *returnRig) *memberRow {
+			row := &memberRow{ID: 5, Email: "ada@example.com", Status: status, Source: "form"}
+			r.m.members = append(r.m.members, row)
+			r.m.nextID = 5
+			return row
+		}
+		check := func(t *testing.T, r *returnRig, row *memberRow) {
+			t.Helper()
+			if row.Status != status || len(r.plan) != 0 || len(r.m.members) != 1 || len(r.m.consents) != 0 || len(r.m.sessions) != 0 {
+				t.Fatalf("member %+v plan writes %v members %d consents %d sessions %d", row, r.plan, len(r.m.members), len(r.m.consents), len(r.m.sessions))
+			}
+		}
+		t.Run(status+" member, return page", func(t *testing.T) {
+			r := newReturnRig(t)
+			row := seed(r)
+			out, c := r.back(returnID, nil)
+			if len(sessionCookies(out)) != 0 || c["state"] != "signed_out" || c["paid_note"] != mailedNote || c["paid_line"] != nil {
+				t.Fatalf("cookies %+v content %v", out.SetCookies, c)
+			}
+			check(t, r, row)
+			if len(r.m.tokens) != 1 || r.m.tokens[0].MemberID != 5 {
+				t.Fatalf("tokens %+v", r.m.tokens)
+			}
+		})
+		t.Run(status+" member, webhook then return", func(t *testing.T) {
+			r := newReturnRig(t)
+			row := seed(r)
+			p, _, _ := mapEvent(fixtureEvent(t, "checkout_completed"))
+			p.MemberRef, p.SessionID = "", returnID
+			if id, signIn, err := applyCheckoutCompleted(p); err != nil || id != 5 || signIn {
+				t.Fatalf("id %d signIn %v err %v", id, signIn, err)
+			}
+			out, _ := r.back(returnID, nil)
+			if len(sessionCookies(out)) != 0 {
+				t.Fatalf("cookies %+v", out.SetCookies)
+			}
+			check(t, r, row)
+		})
+	}
+}
+
+func TestCheckoutCreatedMemberSignsInOnce(t *testing.T) {
+	r := newReturnRig(t)
+	p, _, _ := mapEvent(fixtureEvent(t, "checkout_completed"))
+	p.MemberRef, p.SessionID = "", returnID
+	if _, signIn, err := applyCheckoutCompleted(p); err != nil || !signIn {
+		t.Fatalf("webhook: signIn %v err %v", signIn, err)
+	}
+	out, _ := r.back(returnID, nil)
+	if len(sessionCookies(out)) != 1 {
+		t.Fatalf("cookies %+v", out.SetCookies)
+	}
+	if out, _ := r.back(returnID, nil); len(sessionCookies(out)) != 0 {
+		t.Fatal("a second return signed in")
+	}
+	// another session for the same address is not the one that created the member
+	p.SessionID = "cs_test_other"
+	if _, signIn, err := applyCheckoutCompleted(p); err != nil || signIn {
+		t.Fatalf("other session: signIn %v err %v", signIn, err)
+	}
 }

@@ -76,59 +76,73 @@ func planOf(memberID int64) (planState, error) {
 	return p, err
 }
 
-// ensureMember finds or creates the member a paid Checkout belongs to. Stripe
-// has verified the address, so a pending member is confirmed and a new one is
-// created confirmed, with the checkout consent.
-func ensureMember(p planPatch) (int64, error) {
+const sqlCheckoutOwner = `SELECT coalesce((SELECT true FROM members WHERE id = $1::bigint AND checkout_ref = $2::text), false)`
+
+// checkoutMember finds or creates the member a Checkout belongs to, and says
+// whether the checkout may act for them. The address on an anonymous Checkout
+// is typed by the payer and nobody has verified it, so it is trusted only for
+// a member this very session created. A member the payer was signed in as
+// when they paid (client_reference_id, set by the server) is trusted too.
+// Any other member who already has that address is left untouched.
+func checkoutMember(p planPatch) (m *member, trusted bool, err error) {
 	if id, err := strconv.ParseInt(p.MemberRef, 10, 64); err == nil && id > 0 {
 		var rows []member
 		if err := dbJSON(sqlMemberByID, &rows, id); err != nil {
-			return 0, err
+			return nil, false, err
 		}
 		if len(rows) > 0 {
-			return confirmIfPending(&rows[0])
+			return &rows[0], true, nil
 		}
 	}
 	email, ok := normEmail(p.Email)
 	if !ok {
-		return 0, errNoEmail
+		return nil, false, errNoEmail
 	}
-	m, err := memberByEmail(email)
-	if err != nil {
-		return 0, err
+	ref := ""
+	if p.SessionID != "" {
+		ref = hashHex(p.SessionID)
 	}
-	if m != nil {
-		return confirmIfPending(m)
+	if m, err = memberByEmail(email); err != nil {
+		return nil, false, err
 	}
-	if m, err = insertPending(email, "checkout", true); err != nil {
-		return 0, err
-	}
-	if m == nil { // lost a race with the other path to the same address
-		if m, err = memberByEmail(email); err != nil || m == nil {
-			return 0, errors.Join(err, errRetry)
+	if m == nil {
+		if m, err = insertPending(email, "checkout", true, ref); err != nil {
+			return nil, false, err
 		}
-		return confirmIfPending(m)
+		if m != nil {
+			return m, true, recordConsent(m.ID, "signup", consentTextVersion, "/subscribe", "checkout", true)
+		}
+		// lost a race with the other path to the same address
+		if m, err = memberByEmail(email); err != nil || m == nil {
+			return nil, false, errors.Join(err, errRetry)
+		}
 	}
-	return m.ID, recordConsent(m.ID, "signup", consentTextVersion, "/subscribe", "checkout", true)
+	if ref == "" {
+		return m, false, nil
+	}
+	err = dbJSON(sqlCheckoutOwner, &trusted, m.ID, ref)
+	return m, trusted, err
 }
 
-func confirmIfPending(m *member) (int64, error) {
-	if m.Status == "pending" {
-		return m.ID, confirmMember(m.ID)
-	}
-	return m.ID, nil
-}
-
-// applyCheckoutCompleted records a completed subscription Checkout: the member
-// is found or created, then given the customer, subscription and tier. The
-// webhook and the return page both call it, in either order.
-func applyCheckoutCompleted(p planPatch) (int64, error) {
-	id, err := ensureMember(p)
+// applyCheckoutCompleted records a completed subscription Checkout. For a
+// trusted member it sets the customer, subscription and tier, and signIn is
+// true. For an existing member reached only by an unverified address it
+// writes nothing, confirms nothing, and mails that member their sign-in
+// link. The webhook and the return page both call it, in either order.
+func applyCheckoutCompleted(p planPatch) (id int64, signIn bool, err error) {
+	m, trusted, err := checkoutMember(p)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
-	err = dbExec(sqlSetCheckoutPlan, id, p.CustomerID, p.SubscriptionID, p.Tier, p.Interval, p.Status)
-	return id, err
+	if !trusted {
+		logWarn("checkout: email belongs to another member")
+		if st, err := loadSettings(); err == nil {
+			mailExisting(m, "", st)
+		}
+		return m.ID, false, nil
+	}
+	err = dbExec(sqlSetCheckoutPlan, m.ID, p.CustomerID, p.SubscriptionID, p.Tier, p.Interval, p.Status)
+	return m.ID, err == nil, err
 }
 
 // applySubscription applies a subscription event. An event of ours that names
