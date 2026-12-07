@@ -1,0 +1,191 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+const adminSecrets = `{"postal_address":"1 Main St","email_provider":"site","postmark_token":"pm-token-secret","postmark_webhook_secret":"pm-hook-secret",` +
+	`"ses_access_key_id":"ses-key-id","ses_secret_key":"ses-secret","mailgun_key":"mg-key","mailgun_webhook_signing_key":"mg-sign-secret"}`
+
+// adminNL calls a newsletter admin route and returns the status and raw body.
+func adminNL(method, pattern string, pv map[string]string, user *sdk.HTTPUser, query map[string][]string, body string) (int, string) {
+	res := serveNewsletterAdmin(sdk.HTTPRequest{
+		Method: method, Pattern: pattern, PathValues: pv, User: user, Query: query, Body: body,
+		Headers: map[string]string{"content-type": "application/json; charset=utf-8"},
+	})
+	return res.Status, res.Body
+}
+
+// adminFixture is the plan fixture with secrets in the settings, the post list
+// and the issue list answered.
+func adminFixture(t *testing.T) (*nlHost, *imodel) {
+	t.Helper()
+	h, m := planFixture(t, "published")
+	h.settings = adminSecrets
+	h.entities = append(h.entities, map[string]any{"id": "s", "path": "/signin", "url": "https://example.org/signin"})
+	base := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnEntitiesList {
+			var a struct{ Status string }
+			b, _ := json.Marshal(args)
+			_ = json.Unmarshal(b, &a)
+			items := []any{}
+			if a.Status == "published" {
+				items = append(items, map[string]any{"id": "e1", "name": "A title", "status": "published"})
+			}
+			return jsonInto(mustJSON(map[string]any{"items": items, "next_cursor": nil}), out)
+		}
+		return base(fn, args, out)
+	}
+	interceptDB(t,
+		sqlRule{"FROM issues i LEFT JOIN sends s", okCell(`[{"id":4,"entity_id":"e1","title":"A title","audience":{"kind":"everyone"},"mode":"now","state":"sending","total":8,"settled":5,"sent":4,"opened":2,"unknown":1}]`)},
+		sqlRule{"FROM segments g WHERE g.kind IN", okCell(`[{"kind":"list","slug":"weekly","name":"Weekly","count":7},{"kind":"label","slug":"vip","name":"VIP","count":2}]`)},
+		sqlRule{"FROM email_segments ORDER BY name", okCell(`[{"id":1,"name":"Readers","filter":{"kind":"source","value":"/posts/a"}}]`)},
+		sqlRule{"INSERT INTO email_segments", okCell("")},
+		sqlRule{"WHERE id = $1::bigint AND state = 'planned'", func([]any) (string, int64, error) { return "", 0, nil }},
+		sqlRule{"SELECT state FROM issues WHERE id", okCell(`""`)},
+	)
+	return h, m
+}
+
+func TestAdminRolesEmails(t *testing.T) {
+	plan := `{"entity_id":"e1","mode":"now","audience":{"kind":"everyone"}}`
+	for _, tc := range []struct {
+		name, method, pattern, body string
+		pv                          map[string]string
+	}{
+		{"emails", "GET", "/admin/emails", "", nil},
+		{"plan", "POST", "/admin/emails/plan", plan, nil},
+		{"test", "POST", "/admin/emails/test", `{"entity_id":"e1","to":"me@example.com","variant":"full"}`, nil},
+		{"cancel", "POST", "/admin/emails/{id}/cancel", `{}`, map[string]string{"id": "1"}},
+		{"segments", "GET", "/admin/segments", "", nil},
+		{"save segment", "POST", "/admin/segments", `{"name":"Fans","filter":{"kind":"label","value":"vip"}}`, nil},
+	} {
+		for _, u := range []*sdk.HTTPUser{asEditor, asOwner} {
+			h, _ := adminFixture(t)
+			code, body := adminNL(tc.method, tc.pattern, tc.pv, u, nil, tc.body)
+			// The cancel finds no planned issue to take back; every other route works.
+			want := http.StatusOK
+			if tc.name == "cancel" {
+				want = http.StatusNotFound
+			}
+			if tc.name == "cancel" && code == http.StatusServiceUnavailable {
+				t.Fatalf("%s/%s: unavailable %v", tc.name, u.Role, h.logs)
+			}
+			if code != want {
+				t.Errorf("%s as %s: %d %s", tc.name, u.Role, code, body)
+			}
+			for _, secret := range []string{"pm-token-secret", "pm-hook-secret", "ses-key-id", "ses-secret", "mg-key", "mg-sign-secret", "1 Main St"} {
+				if strings.Contains(body, secret) {
+					t.Errorf("%s as %s: body holds %q", tc.name, u.Role, secret)
+				}
+			}
+		}
+		for _, u := range []*sdk.HTTPUser{nil, asViewer} {
+			adminFixture(t)
+			if code, _ := adminNL(tc.method, tc.pattern, tc.pv, u, nil, tc.body); code != http.StatusForbidden {
+				t.Errorf("%s as %v: %d, want 403", tc.name, u, code)
+			}
+		}
+	}
+}
+
+func TestAdminEmailsPayload(t *testing.T) {
+	adminFixture(t)
+	code, body := adminNL("GET", "/admin/emails", nil, asEditor, nil, "")
+	var got struct {
+		Ready     bool   `json:"ready"`
+		Block     string `json:"block"`
+		Provider  string `json:"provider"`
+		PostalSet bool   `json:"postal_set"`
+		Posts     []struct {
+			ID, Status string
+		} `json:"posts"`
+		Issues []map[string]any `json:"issues"`
+	}
+	if err := json.Unmarshal([]byte(body), &got); err != nil || code != 200 {
+		t.Fatalf("%d %s %v", code, body, err)
+	}
+	if !got.Ready || got.Block != "" || got.Provider != "site" || !got.PostalSet || len(got.Posts) != 1 || got.Posts[0].ID != "e1" {
+		t.Errorf("payload %+v", got)
+	}
+	if len(got.Issues) != 1 || got.Issues[0]["progress_pct"] != float64(62) || got.Issues[0]["opens_pct"] != float64(50) || got.Issues[0]["unknown"] != float64(1) {
+		t.Errorf("issues %v", got.Issues)
+	}
+
+	// No postal address: the panel says why, with no setting value.
+	h, _ := adminFixture(t)
+	h.settings = `{"email_provider":"site"}`
+	_, body = adminNL("GET", "/admin/emails", nil, asEditor, nil, "")
+	if !strings.Contains(body, `"ready":false`) || !strings.Contains(body, "Set a postal address in Settings first.") || !strings.Contains(body, `"postal_set":false`) {
+		t.Errorf("blocked payload %s", body)
+	}
+}
+
+func TestAdminSegmentsAndBodies(t *testing.T) {
+	adminFixture(t)
+	code, body := adminNL("GET", "/admin/segments", nil, asEditor, nil, "")
+	if code != 200 {
+		t.Fatalf("%d %s", code, body)
+	}
+	var got struct {
+		Segments []segmentView `json:"segments"`
+	}
+	_ = json.Unmarshal([]byte(body), &got)
+	var names []string
+	for _, s := range got.Segments {
+		names = append(names, s.Group+":"+s.Name)
+	}
+	want := "built-in:Everyone built-in:Free members built-in:Paid members list:Weekly label:VIP saved:Readers"
+	if strings.Join(names, " ") != want {
+		t.Errorf("segments %v", names)
+	}
+	for _, bad := range []string{
+		`{"name":"","filter":{"kind":"everyone"}}`,
+		`{"name":"x","filter":{"kind":"nope"}}`,
+		`{"name":"x","filter":{"kind":"list","value":"No Slug"}}`,
+		`{"name":"x","filter":{"kind":"everyone"},"extra":1}`,
+	} {
+		if code, _ := adminNL("POST", "/admin/segments", nil, asEditor, nil, bad); code != 400 {
+			t.Errorf("%s: %d", bad, code)
+		}
+	}
+	if code, _ := adminNL("POST", "/admin/emails/{id}/cancel", map[string]string{"id": "1x"}, asEditor, nil, ""); code != 400 {
+		t.Errorf("bad id: %d", code)
+	}
+	res := serveNewsletterAdmin(sdk.HTTPRequest{Method: "POST", Pattern: "/admin/emails/plan", User: asEditor, Body: plan0, Headers: map[string]string{"content-type": "text/plain"}})
+	if res.Status != http.StatusUnsupportedMediaType {
+		t.Errorf("content type: %d", res.Status)
+	}
+	if code, _ := adminNL("POST", "/admin/emails/plan", nil, asEditor, nil, `{"entity_id":"e1","mode":"now","audience":{"kind":"everyone"},"settings":{}}`); code != 400 {
+		t.Errorf("unknown key: %d", code)
+	}
+}
+
+const plan0 = `{"entity_id":"e1","mode":"now","audience":{"kind":"everyone"}}`
+
+// TestAdminManifestRoles: the Emails routes are for the owner and the editor;
+// no route reads or writes settings, so provider keys stay with the owner's
+// Settings tab.
+func TestAdminManifestRoles(t *testing.T) {
+	n := 0
+	for _, r := range loadManifest(t).Routes {
+		if strings.HasPrefix(r.Path, "/admin/emails") || strings.HasPrefix(r.Path, "/admin/segments") {
+			n++
+			if got := strings.Join(r.Roles, ","); got != "owner,editor" || r.Public {
+				t.Errorf("%s %s: roles %q public %v", r.Method, r.Path, got, r.Public)
+			}
+		}
+		if strings.Contains(r.Path, "settings") {
+			t.Errorf("route %s touches settings", r.Path)
+		}
+	}
+	if n != 6 {
+		t.Errorf("%d Emails routes, want 6", n)
+	}
+}
