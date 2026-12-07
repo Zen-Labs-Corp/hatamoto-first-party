@@ -95,3 +95,31 @@ func TestAdapterSESOutcomes(t *testing.T) {
 		t.Errorf("batch after 503: %+v", r)
 	}
 }
+
+// The error type comes in a header the plugin never sees, so a 400 is told
+// apart by its message when the body has no type.
+func TestSESAccountReasonFromBody(t *testing.T) {
+	for _, tc := range []struct{ body, want string }{
+		{`{"message":"Email address is not verified. The following identities failed the check in region US-EAST-1: a@example.org"}`, senderUnverified},
+		{`{"Message":"Email address is not verified."}`, senderUnverified},
+		{`{"__type":"MailFromDomainNotVerifiedException"}`, senderUnverified},
+		{`{"code":"AccountSuspendedException"}`, accountDenied},
+		{`{"message":"Sending is paused for this account."}`, accountDenied},
+		{`{"message":"The account is suspended."}`, accountDenied},
+		{`{"message":"Account is in the sandbox."}`, accountDenied},
+		{`{"__type":"MessageRejected"}`, ""},
+		{`{"message":"Illegal address"}`, ""},
+		{`not json`, ""},
+	} {
+		if got := sesAccountReason(tc.body); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.body, got, tc.want)
+		}
+	}
+	h := useNLHost(t)
+	useClock(t, clock0)
+	h.resp = []fetchResp{{Status: 400, Body: `{"message":"Email address is not verified."}`}}
+	r := ses{sesSettings()}.send(testMsgs(2, 1), testBudget(t))
+	if len(r) == 0 || r[0].Outcome != outBlocked || r[0].Reason != senderUnverified {
+		t.Errorf("send: %+v", r)
+	}
+}

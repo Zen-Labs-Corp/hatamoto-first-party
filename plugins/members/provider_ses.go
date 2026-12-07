@@ -135,22 +135,31 @@ func throttled(body string) bool {
 }
 
 // sesAccountReason is the block reason of a 400 that is about the account or
-// the sender (an unverified From address, a paused or suspended account).
+// the sender (an unverified From address, a paused, suspended or sandboxed
+// account). The host gives the plugin the body only, not the x-amzn-ErrorType
+// header, and a REST-JSON body is often just {"message": "..."}: the error
+// type is used when the body has one, and the message otherwise.
 func sesAccountReason(body string) string {
 	var e struct {
 		Type    string `json:"__type"`
+		Code    string `json:"code"`
 		Message string `json:"message"`
 	}
 	_ = json.Unmarshal([]byte(body), &e)
-	switch e.Type {
-	case "MailFromDomainNotVerifiedException":
-		return senderUnverified
-	case "AccountSuspendedException", "SendingPausedException":
-		return accountDenied
-	case "MessageRejected":
-		if strings.Contains(strings.ToLower(e.Message), "not verified") {
+	for _, t := range []string{e.Type, e.Code} {
+		switch t {
+		case "MailFromDomainNotVerifiedException":
 			return senderUnverified
+		case "AccountSuspendedException", "SendingPausedException":
+			return accountDenied
 		}
+	}
+	msg := strings.ToLower(e.Message)
+	switch {
+	case strings.Contains(msg, "not verified"):
+		return senderUnverified
+	case strings.Contains(msg, "suspended"), strings.Contains(msg, "paused"), strings.Contains(msg, "sandbox"):
+		return accountDenied
 	}
 	return ""
 }
