@@ -106,13 +106,13 @@ func TestAdapterPostmarkMapping(t *testing.T) {
 		{Status: 200, Body: `not json`},
 	}
 	got := p.send(msgs, testBudget(t))
-	want := []struct{ out, sup string }{{outSent, ""}, {outFailed, "bounce"}, {outFailed, ""}, {outFailed, ""}, {outUnknown, ""}}
+	want := []struct{ out, sup string }{{outSent, ""}, {outFailed, "bounce"}, {outFailed, ""}, {outBlocked, ""}, {outUnknown, ""}}
 	for i, w := range want {
 		if got[i].Outcome != w.out || got[i].Suppress != w.sup || got[i].SendID != msgs[i].SendID {
 			t.Errorf("row %d: %+v, want %v", i, got[i], w)
 		}
 	}
-	for i, w := range []string{outFailed, outFailed, outRetry, outUnknown, outUnknown} {
+	for i, w := range []string{outBlocked, outFailed, outRetry, outUnknown, outUnknown} {
 		r := p.send(msgs[:1], testBudget(t))[0]
 		if r.Outcome != w || strings.Contains(r.Reason, "tok-secret") {
 			t.Errorf("call %d: %+v, want %s", i, r, w)

@@ -48,7 +48,8 @@ func TestHostCodeMapping(t *testing.T) {
 		{fetchResp{Status: 429}, outRetry},
 		{fetchResp{Status: 503}, outRetry},
 		{fetchResp{Status: 400}, outFailed},
-		{fetchResp{Status: 401}, outFailed},
+		{fetchResp{Status: 401}, outBlocked},
+		{fetchResp{Status: 403}, outBlocked},
 		{fetchResp{Status: 200}, ""},
 	}
 	for _, c := range cases {

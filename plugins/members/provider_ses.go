@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 )
 
 // sesRegions are the regions the plugin may call (plugin.json allowed_hosts).
@@ -85,7 +86,7 @@ func (p ses) send(batch []outMsg, b *budget) []sendResult {
 		}
 		r := p.one(m, b)
 		out = append(out, r)
-		if r.Outcome == outRetry {
+		if r.Outcome == outRetry || r.Outcome == outBlocked {
 			break
 		}
 	}
@@ -106,8 +107,12 @@ func (p ses) one(m outMsg, b *budget) sendResult {
 	resp := fetchFn(fetchReq{Method: "POST", URL: url, Headers: h, Body: string(body)}, b)
 	outcome, reason, ok := classify(resp)
 	if !ok {
-		if outcome == outFailed && resp.Code == "" && resp.Status == 400 && throttled(resp.Body) {
-			outcome, reason = outRetry, "throttled"
+		if outcome == outFailed && resp.Code == "" && resp.Status == 400 {
+			if throttled(resp.Body) {
+				outcome, reason = outRetry, "throttled"
+			} else if r := sesAccountReason(resp.Body); r != "" {
+				outcome, reason = outBlocked, r
+			}
 		}
 		return sendResult{SendID: m.SendID, Outcome: outcome, Reason: reason}
 	}
@@ -127,4 +132,25 @@ func throttled(body string) bool {
 	return slices.ContainsFunc([]string{e.Type, e.Code}, func(s string) bool {
 		return s == "ThrottlingException" || s == "TooManyRequestsException" || s == "Throttling"
 	})
+}
+
+// sesAccountReason is the block reason of a 400 that is about the account or
+// the sender (an unverified From address, a paused or suspended account).
+func sesAccountReason(body string) string {
+	var e struct {
+		Type    string `json:"__type"`
+		Message string `json:"message"`
+	}
+	_ = json.Unmarshal([]byte(body), &e)
+	switch e.Type {
+	case "MailFromDomainNotVerifiedException":
+		return senderUnverified
+	case "AccountSuspendedException", "SendingPausedException":
+		return accountDenied
+	case "MessageRejected":
+		if strings.Contains(strings.ToLower(e.Message), "not verified") {
+			return senderUnverified
+		}
+	}
+	return ""
 }

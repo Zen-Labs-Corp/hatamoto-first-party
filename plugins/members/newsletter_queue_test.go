@@ -83,6 +83,7 @@ type qmodel struct {
 	rows       []*qrow
 	issueState string
 	cancelled  int
+	block      string // issues.blocked_reason
 }
 
 func newQModel(n int) *qmodel {
@@ -135,7 +136,7 @@ func (m *qmodel) rules() []sqlRule {
 			if m.issueState != "started" && m.issueState != "sending" {
 				return `[]`, 0, nil
 			}
-			return `[{"id":1,"entity_id":"e1","subject":"Hello","audience":{"kind":"everyone"},"mode":"now","state":"` + m.issueState + `","provider":"site","fanout_after":""}]`, 0, nil
+			return `[{"id":1,"entity_id":"e1","subject":"Hello","audience":{"kind":"everyone"},"mode":"now","state":"` + m.issueState + `","provider":"site","fanout_after":"","blocked_reason":"` + m.block + `"}]`, 0, nil
 		}},
 		{"FOR UPDATE SKIP LOCKED", func(a []any) (string, int64, error) {
 			now, lease, limit := qTime(a[0]), qTime(a[1]), int(a[2].(float64))
@@ -191,6 +192,7 @@ func (m *qmodel) rules() []sqlRule {
 			}
 			return "", int64(len(want)), nil
 		}},
+		{"SET blocked_reason", func(a []any) (string, int64, error) { m.block = a[1].(string); return "", 1, nil }},
 		{"UPDATE issues SET state = 'done'", func([]any) (string, int64, error) {
 			if m.issueState == "sending" && m.count("queued")+m.count("sending") == 0 {
 				m.issueState = "done"
@@ -371,5 +373,59 @@ func TestQueueRendersOneWindowAtATime(t *testing.T) {
 		if i > 0 && p.callsAt[i] == p.callsAt[i-1] {
 			t.Errorf("window %d rendered before window %d was sent", i, i-1)
 		}
+	}
+}
+
+// TestQueueAccountErrors: an answer about the account (a refused key, an
+// unverified sender) stops the tick after one call, leaves every row queued at
+// no attempt cost and sets a block reason; a later good answer clears it.
+func TestQueueAccountErrors(t *testing.T) {
+	const base = `{"postal_address":"1 Main St","sender_email":"news@example.com",`
+	cases := []struct {
+		name, settings string
+		resp           fetchResp
+		want           string
+	}{
+		{"postmark 401", base + `"email_provider":"postmark","postmark_token":"t","postmark_stream":"broadcast"}`, fetchResp{Status: 401}, accountDenied},
+		{"postmark 422 token", base + `"email_provider":"postmark","postmark_token":"t","postmark_stream":"broadcast"}`, fetchResp{Status: 422, Body: `{"ErrorCode":10}`}, accountDenied},
+		{"postmark 422 sender", base + `"email_provider":"postmark","postmark_token":"t","postmark_stream":"broadcast"}`, fetchResp{Status: 422, Body: `{"ErrorCode":400}`}, senderUnverified},
+		{"postmark row sender", base + `"email_provider":"postmark","postmark_token":"t","postmark_stream":"broadcast"}`, fetchResp{Status: 200, Body: `[{"ErrorCode":401},{"ErrorCode":401},{"ErrorCode":401}]`}, senderUnverified},
+		{"ses 403", base + `"email_provider":"ses","ses_region":"us-east-1","ses_access_key_id":"k","ses_secret_key":"s"}`, fetchResp{Status: 403}, accountDenied},
+		{"ses 400 sender", base + `"email_provider":"ses","ses_region":"us-east-1","ses_access_key_id":"k","ses_secret_key":"s"}`,
+			fetchResp{Status: 400, Body: `{"__type":"MessageRejected","message":"Email address is not verified."}`}, senderUnverified},
+		{"mailgun 401", base + `"email_provider":"mailgun","mailgun_key":"k","mailgun_domain":"mg.example.com","mailgun_region":"us"}`, fetchResp{Status: 401}, accountDenied},
+		{"mailgun 400 sandbox", base + `"email_provider":"mailgun","mailgun_key":"k","mailgun_domain":"mg.example.com","mailgun_region":"us"}`,
+			fetchResp{Status: 400, Body: `{"message":"Sandbox subdomains are for test purposes only."}`}, senderUnverified},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h, m := queueFixture(t, 3, &qprov{claim: 10, batch: 10})
+			providerFn = pickProvider
+			h.settings = tc.settings
+			h.answer = func(fetchReq) fetchResp { return tc.resp }
+			sendTick(newBudget())
+			if len(h.reqs) != 1 {
+				t.Fatalf("%d requests, want the tick to stop after 1", len(h.reqs))
+			}
+			if got := m.states(); got != "queued=3" || m.block != tc.want {
+				t.Fatalf("rows %s, block %q", got, m.block)
+			}
+			for _, r := range m.rows {
+				if r.attempts != 0 {
+					t.Fatalf("row %d cost %d attempts", r.id, r.attempts)
+				}
+			}
+			// The account is fixed: the rows go out and the reason clears.
+			h.answer = func(r fetchReq) fetchResp {
+				if strings.Contains(r.URL, "postmarkapp") {
+					return answerPM(r)
+				}
+				return fetchResp{Status: 200, Body: `{"id":"x"}`}
+			}
+			sendTick(newBudget())
+			if got := m.states(); got != "sent=3" || m.block != "" {
+				t.Fatalf("after fix: rows %s, block %q", got, m.block)
+			}
+		})
 	}
 }

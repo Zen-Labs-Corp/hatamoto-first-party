@@ -18,8 +18,8 @@ const (
 
 const (
 	sqlAdminIssues = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'entity_id', x.entity_id, 'title', x.subject, 'audience', x.audience, ` +
-		`'mode', x.mode, 'state', x.state, 'finished_at', x.finished_at, 'total', x.total, 'settled', x.settled, 'sent', x.sent, 'opened', x.opened, 'unknown', x.unknown) ORDER BY x.id DESC), '[]'::jsonb) ` +
-		`FROM (SELECT i.id, i.entity_id, i.subject, i.audience, i.mode, i.state, i.finished_at, count(s.id) AS total, ` +
+		`'mode', x.mode, 'state', x.state, 'finished_at', x.finished_at, 'total', x.total, 'settled', x.settled, 'sent', x.sent, 'opened', x.opened, 'unknown', x.unknown, 'blocked_reason', x.blocked_reason) ORDER BY x.id DESC), '[]'::jsonb) ` +
+		`FROM (SELECT i.id, i.entity_id, i.subject, i.audience, i.mode, i.state, i.finished_at, i.blocked_reason, count(s.id) AS total, ` +
 		`count(s.id) FILTER (WHERE s.state IN ('sent', 'failed', 'suppressed', 'unknown', 'cancelled')) AS settled, ` +
 		`count(s.id) FILTER (WHERE s.state = 'sent') AS sent, count(s.id) FILTER (WHERE s.opened_at IS NOT NULL) AS opened, ` +
 		`count(s.id) FILTER (WHERE s.state = 'unknown') AS unknown ` +
@@ -120,6 +120,7 @@ func adminEmails(sdk.HTTPRequest) sdk.HTTPResponse {
 		Sent     int      `json:"sent"`
 		Opened   int      `json:"opened"`
 		Unknown  int      `json:"unknown"`
+		Blocked  string   `json:"blocked_reason"`
 	}
 	if err := dbJSON(sqlAdminIssues, &rows); err != nil {
 		logWarn("admin: issues " + hostCode(err))
@@ -133,6 +134,16 @@ func adminEmails(sdk.HTTPRequest) sdk.HTTPResponse {
 		})
 	}
 	block := s.blockReason("")
+	if block == "" {
+		// A provider account problem found while sending shows like a setting
+		// that is missing.
+		for _, x := range rows {
+			if x.Blocked != "" && (x.State == "started" || x.State == "sending") {
+				block = x.Blocked
+				break
+			}
+		}
+	}
 	return jsonReply(http.StatusOK, map[string]any{
 		"ok": true, "ready": block == "", "block": block, "provider": s.provider(),
 		"postal_set": strings.TrimSpace(s.PostalAddress) != "",

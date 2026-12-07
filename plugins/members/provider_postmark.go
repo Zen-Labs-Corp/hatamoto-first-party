@@ -111,8 +111,13 @@ func (p postmark) send(batch []outMsg, b *budget) []sendResult {
 			"X-Postmark-Server-Token": p.s.PostmarkToken,
 		},
 	}, b)
-	if resp.Code == "" && (resp.Status == 401 || resp.Status == 422) {
-		return all(batch, outFailed, "postmark rejected the token/request")
+	if resp.Code == "" && resp.Status == 422 {
+		var e struct{ ErrorCode int }
+		_ = json.Unmarshal([]byte(resp.Body), &e)
+		if reason := pmAccountReason(e.ErrorCode); reason != "" {
+			return all(batch, outBlocked, reason)
+		}
+		return all(batch, outFailed, "postmark_422")
 	}
 	outcome, reason, ok := classify(resp)
 	if !ok {
@@ -137,7 +142,23 @@ func (p postmark) send(batch []outMsg, b *budget) []sendResult {
 	return out
 }
 
+// pmAccountReason is the block reason of an error code that is about the
+// account or the sender, not the recipient: 10 bad token, 400 sender not found,
+// 401 sender not confirmed, 405 not allowed to send.
+func pmAccountReason(code int) string {
+	switch code {
+	case 10:
+		return accountDenied
+	case 400, 401, 405:
+		return senderUnverified
+	}
+	return ""
+}
+
 func pmRow(id int64, code int, msgID string) sendResult {
+	if reason := pmAccountReason(code); reason != "" {
+		return sendResult{SendID: id, Outcome: outBlocked, Reason: reason}
+	}
 	switch code {
 	case 0:
 		return sendResult{SendID: id, Outcome: outSent, MessageID: msgID}

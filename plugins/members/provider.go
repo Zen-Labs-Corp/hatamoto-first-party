@@ -23,6 +23,16 @@ const (
 	outFailed  = "failed"
 	outRetry   = "retry"
 	outUnknown = "unknown"
+	// outBlocked is an answer about the account, not the message (a refused
+	// key, an unverified sender): the same for every message, so the tick
+	// stops and the row stays queued at no attempt cost.
+	outBlocked = "blocked"
+)
+
+// Block reasons: fixed sentences for the Emails tab, never provider text.
+const (
+	accountDenied    = "The email provider refused the account or its credentials. Check the provider settings."
+	senderUnverified = "The email provider says the sender address is not verified. Verify it with the provider or change the sender address."
 )
 
 // outMsg is one message for one recipient. Code is the send's opaque code (the
@@ -119,6 +129,8 @@ func classify(r fetchResp) (outcome, reason string, ok bool) {
 	switch {
 	case r.Status >= 200 && r.Status < 300:
 		return "", "", true
+	case r.Status == 401 || r.Status == 403:
+		return outBlocked, accountDenied, false
 	case r.Status == 429 || r.Status >= 500:
 		return outRetry, fmt.Sprintf("http_%d", r.Status), false
 	}

@@ -202,6 +202,7 @@ type issue struct {
 	State       string   `json:"state"`
 	Provider    string   `json:"provider"`
 	FanoutAfter string   `json:"fanout_after"`
+	Blocked     string   `json:"blocked_reason"`
 }
 
 type fanRow struct {

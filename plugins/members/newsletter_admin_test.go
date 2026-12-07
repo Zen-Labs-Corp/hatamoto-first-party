@@ -221,3 +221,14 @@ func TestAdminSQLPG(t *testing.T) {
 		t.Errorf("emails: %d %s", code, body)
 	}
 }
+
+// A provider account problem found while sending shows in the tab's state like
+// a missing postal address.
+func TestAdminEmailsShowsSendBlock(t *testing.T) {
+	adminFixture(t)
+	interceptDB(t, sqlRule{"FROM issues i LEFT JOIN sends s", okCell(`[{"id":4,"entity_id":"e1","title":"A title","audience":{"kind":"everyone"},"mode":"now","state":"sending","total":8,"settled":0,"sent":0,"opened":0,"unknown":0,"blocked_reason":"` + senderUnverified + `"}]`)})
+	_, body := adminNL("GET", "/admin/emails", nil, asEditor, nil, "")
+	if !strings.Contains(body, `"block":"`+senderUnverified+`"`) {
+		t.Errorf("payload %s", body)
+	}
+}

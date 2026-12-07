@@ -37,7 +37,7 @@ const (
 	sqlExpireLeases = `UPDATE sends SET state = 'unknown', reason = 'lease_expired', lease_until = '-infinity'::timestamptz ` +
 		`WHERE state = 'sending' AND lease_until < $1::timestamptz`
 	sqlActiveIssues = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'entity_id', entity_id, 'subject', subject, 'audience', audience, ` +
-		`'mode', mode, 'state', state, 'provider', provider, 'fanout_after', fanout_after) ORDER BY id), '[]'::jsonb) ` +
+		`'mode', mode, 'state', state, 'provider', provider, 'fanout_after', fanout_after, 'blocked_reason', blocked_reason) ORDER BY id), '[]'::jsonb) ` +
 		`FROM (SELECT * FROM issues WHERE state IN ('started', 'sending') ORDER BY id LIMIT 10) i`
 	sqlClaim = `WITH c AS (SELECT s.id FROM sends s WHERE s.state = 'queued' AND s.next_attempt_at <= $1::timestamptz ` +
 		`AND s.lease_until <= $1::timestamptz AND s.issue_id IN (SELECT x::bigint FROM jsonb_array_elements_text($4::jsonb) x) ` +
@@ -64,6 +64,7 @@ const (
 	sqlStartSending   = `UPDATE issues SET state = 'sending' WHERE id = $1::bigint AND state = 'started'`
 	sqlCloseIssues    = `UPDATE issues SET state = 'done', finished_at = $1::timestamptz WHERE state = 'sending' ` +
 		`AND NOT EXISTS (SELECT 1 FROM sends WHERE issue_id = issues.id AND state IN ('queued', 'sending'))`
+	sqlSetBlock    = `UPDATE issues SET blocked_reason = $2 WHERE id IN (SELECT x::bigint FROM jsonb_array_elements_text($1::jsonb) x) AND state IN ('started', 'sending')`
 	sqlCancelIssue = `UPDATE issues SET state = 'cancelled', finished_at = $2::timestamptz WHERE id = $1::bigint AND state IN ('started', 'sending')`
 	sqlCancelSends = `UPDATE sends SET state = 'cancelled', reason = $2 WHERE issue_id = $1::bigint AND state = 'queued'`
 )
@@ -162,7 +163,8 @@ func sendTick(b *budget) {
 			bodies[c.is.ID] = c.body
 			subjects[c.is.ID] = c.is.Subject
 		}
-		drain(p, s, key, elig, bodies, subjects, b)
+		blocked, sent := drain(p, s, key, elig, bodies, subjects, b)
+		setBlock(ready, blocked, sent)
 	}
 	if err := dbExec(sqlCloseIssues, timeArg(now())); err != nil {
 		logWarn("send: close " + hostCode(err))
@@ -240,9 +242,28 @@ func fanOut(c issueCtx, key []byte, b *budget) {
 	}
 }
 
+// setBlock records why the tick stopped on a provider answer about the account
+// (blocked), or clears the reason of issues that sent again (sent > 0), so the
+// Emails tab shows it while it holds and not after.
+func setBlock(ready []issueCtx, blocked string, sent int) {
+	var set []int64
+	for _, c := range ready {
+		if (blocked != "" && c.is.Blocked != blocked) || (blocked == "" && sent > 0 && c.is.Blocked != "") {
+			set = append(set, c.is.ID)
+		}
+	}
+	if len(set) == 0 {
+		return
+	}
+	if err := dbExec(sqlSetBlock, idsJSON(set), blocked); err != nil {
+		logWarn("send: block " + hostCode(err))
+	}
+}
+
 // drain claims and sends rows, at most maxCallsPerTick claim rounds, until the
-// budget is spent or a round makes no progress.
-func drain(p provider, s nlSettings, key []byte, elig []int64, bodies map[int64]issueBody, subjects map[int64]string, b *budget) {
+// budget is spent, a round makes no progress or the provider refuses the
+// account. It returns the block reason (or "") and how many rows were sent.
+func drain(p provider, s nlSettings, key []byte, elig []int64, bodies map[int64]issueBody, subjects map[int64]string, b *budget) (blocked string, sent int) {
 	for range maxCallsPerTick {
 		if !b.ok() {
 			return
@@ -256,16 +277,23 @@ func drain(p provider, s nlSettings, key []byte, elig []int64, bodies map[int64]
 		if len(rows) == 0 {
 			return
 		}
-		if progress := processClaim(p, s, key, rows, bodies, subjects, b); progress == 0 {
+		progress, n, why := processClaim(p, s, key, rows, bodies, subjects, b)
+		sent += n
+		if why != "" {
+			return why, sent
+		}
+		if progress == 0 {
 			return
 		}
 	}
+	return
 }
 
 // processClaim re-checks the suppression list (second check, D9), sends what
 // is left in the provider's batches and settles every row. It returns how many
-// rows reached a final or retry state.
-func processClaim(p provider, s nlSettings, key []byte, rows []queueRow, bodies map[int64]issueBody, subjects map[int64]string, b *budget) int {
+// rows reached a final or retry state, how many were sent, and the block
+// reason when the provider refused the account (the claim then stops).
+func processClaim(p provider, s nlSettings, key []byte, rows []queueRow, bodies map[int64]issueBody, subjects map[int64]string, b *budget) (progress, sent int, blocked string) {
 	hashes := make([]string, len(rows))
 	for i, r := range rows {
 		hashes[i] = suppressHash(key, r.Email)
@@ -276,7 +304,7 @@ func processClaim(p provider, s nlSettings, key []byte, rows []queueRow, bodies 
 		// Never send without the list.
 		logWarn("send: suppressions " + hostCode(err))
 		release(rows)
-		return 0
+		return 0, 0, ""
 	}
 	byHash := make(map[string]suppRow, len(supp))
 	for _, x := range supp {
@@ -298,7 +326,7 @@ func processClaim(p provider, s nlSettings, key []byte, rows []queueRow, bodies 
 		}
 		cands = append(cands, r)
 	}
-	progress := settle("queued", skip)
+	progress = settle("queued", skip)
 
 	// Rows are rendered a window at a time and the window is sent and settled
 	// before the next one is rendered, so the live set stays within the
@@ -339,6 +367,12 @@ func processClaim(p provider, s nlSettings, key []byte, rows []queueRow, bodies 
 					continue
 				}
 				handled[res.SendID] = true
+				switch res.Outcome {
+				case outBlocked:
+					blocked = res.Reason
+				case outSent:
+					sent++
+				}
 				ups = append(ups, resultUpdate(res, r))
 				if res.Suppress != "" {
 					if err := dbExec(sqlBounceSuppress, suppressHash(key, r.Email), res.Suppress); err != nil {
@@ -357,6 +391,10 @@ func processClaim(p provider, s nlSettings, key []byte, rows []queueRow, bodies 
 				}
 			}
 			settle("sending", back)
+			if blocked != "" {
+				stop = true
+				break
+			}
 		}
 		if stop {
 			break
@@ -370,7 +408,7 @@ func processClaim(p provider, s nlSettings, key []byte, rows []queueRow, bodies 
 		}
 	}
 	release(rest)
-	return progress
+	return progress, sent, blocked
 }
 
 // markSending moves the batch's rows to sending in one UPDATE and returns the
@@ -402,6 +440,9 @@ func resultUpdate(res sendResult, r queueRow) update {
 		u.State = "sent"
 	case outUnknown:
 		u.State = "unknown"
+	case outBlocked:
+		// The account, not the message: back to the queue at no attempt cost.
+		u.State, u.Why, u.Tries = "queued", "blocked", 0
 	case outRetry:
 		tries := r.Attempts + 1
 		switch {

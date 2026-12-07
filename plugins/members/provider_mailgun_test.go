@@ -90,7 +90,7 @@ func TestAdapterMailgunOutcomes(t *testing.T) {
 	useClock(t, clock0)
 	p := mailgun{mgSettings("us")}
 	h.resp = []fetchResp{{Status: 401}, {Status: 400}, {Status: 429}, {Status: 502}, {Code: "timeout"}}
-	for i, w := range []string{outFailed, outFailed, outRetry, outRetry, outUnknown} {
+	for i, w := range []string{outBlocked, outFailed, outRetry, outRetry, outUnknown} {
 		r := p.send(testMsgs(1, 1), testBudget(t))
 		if len(r) != 1 || r[0].Outcome != w || strings.Contains(r[0].Reason, "key-secret") {
 			t.Errorf("call %d: %+v, want %s", i, r, w)

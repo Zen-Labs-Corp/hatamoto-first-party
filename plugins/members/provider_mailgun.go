@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"mime/multipart"
 	"net/url"
+	"strings"
 )
 
 // mailgun sends one call per recipient. Mailgun's batch sending
@@ -64,7 +65,7 @@ func (p mailgun) send(batch []outMsg, b *budget) []sendResult {
 		}
 		r := p.one(m, b)
 		out = append(out, r)
-		if r.Outcome == outRetry {
+		if r.Outcome == outRetry || r.Outcome == outBlocked {
 			break
 		}
 	}
@@ -82,9 +83,32 @@ func (p mailgun) one(m outMsg, b *budget) sendResult {
 	}, b)
 	outcome, reason, ok := classify(resp)
 	if !ok {
+		if outcome == outFailed {
+			if r := mgAccountReason(resp); r != "" {
+				outcome, reason = outBlocked, r
+			}
+		}
 		return sendResult{SendID: m.SendID, Outcome: outcome, Reason: reason}
 	}
 	var res struct{ ID string }
 	_ = json.Unmarshal([]byte(resp.Body), &res)
 	return sendResult{SendID: m.SendID, Outcome: outSent, MessageID: res.ID}
+}
+
+// mgAccountReason is the block reason of a 404 (domain not found) or a 400
+// that says the domain is not verified or is a sandbox.
+func mgAccountReason(r fetchResp) string {
+	if r.Code != "" {
+		return ""
+	}
+	if r.Status == 404 {
+		return accountDenied
+	}
+	var e struct{ Message string }
+	_ = json.Unmarshal([]byte(r.Body), &e)
+	msg := strings.ToLower(e.Message)
+	if r.Status == 400 && (strings.Contains(msg, "not verified") || strings.Contains(msg, "unverified") || strings.Contains(msg, "sandbox")) {
+		return senderUnverified
+	}
+	return ""
 }
