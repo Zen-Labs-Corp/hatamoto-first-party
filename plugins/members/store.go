@@ -51,6 +51,7 @@ type tokenRow struct {
 	MemberID int64     `json:"member_id"`
 	Purpose  string    `json:"purpose"`
 	From     string    `json:"from_path"`
+	Claim    int64     `json:"claim_id"` // the pending claim a "claim" token attaches
 	Created  time.Time `json:"created_at"`
 }
 
@@ -66,12 +67,13 @@ const sqlInsertPending = `WITH i AS (INSERT INTO members (email, status, source,
 const sqlInsertConsent = `INSERT INTO consents (member_id, kind, text_version, page, how, confirmed, created_at, confirmed_at) ` +
 	`VALUES ($1::bigint, $2, $3, $4, $5, $6::boolean, $7::timestamptz, CASE WHEN $6::boolean THEN $7::timestamptz END)`
 
-const sqlInsertToken = `INSERT INTO sign_in_tokens (token_hash, member_id, purpose, from_path, created_at) ` +
-	`VALUES ($1, $2::bigint, $3, $4, $5::timestamptz)`
+const sqlInsertToken = `INSERT INTO sign_in_tokens (token_hash, member_id, purpose, from_path, created_at, claim_id) ` +
+	`VALUES ($1, $2::bigint, $3, $4, $5::timestamptz, nullif($6::bigint, 0))`
 
 const sqlTakeToken = `WITH t AS (UPDATE sign_in_tokens SET used_at = $2::timestamptz WHERE token_hash = $1 AND used_at IS NULL ` +
-	`RETURNING member_id, purpose, from_path, created_at) ` +
-	`SELECT coalesce(jsonb_agg(jsonb_build_object('member_id', member_id, 'purpose', purpose, 'from_path', from_path, 'created_at', created_at)), '[]'::jsonb) FROM t`
+	`RETURNING member_id, purpose, from_path, created_at, claim_id) ` +
+	`SELECT coalesce(jsonb_agg(jsonb_build_object('member_id', member_id, 'purpose', purpose, 'from_path', from_path, 'created_at', created_at, ` +
+	`'claim_id', coalesce(claim_id, 0))), '[]'::jsonb) FROM t`
 
 const sqlConfirmMember = `WITH m AS (UPDATE members SET status = 'active', confirmed_at = $2::timestamptz, last_active_at = $2::timestamptz ` +
 	`WHERE id = $1::bigint AND status = 'pending' RETURNING id) ` +
@@ -155,8 +157,17 @@ func recordConsent(memberID int64, kind, textVersion, page, how string, confirme
 
 // newSignInToken stores the hash of a fresh token and returns the token.
 func newSignInToken(memberID int64, purpose, from string) (raw string, err error) {
+	return storeToken(memberID, purpose, from, 0)
+}
+
+// newClaimToken is a token that, when used, attaches one pending claim.
+func newClaimToken(memberID, claimID int64) (raw string, err error) {
+	return storeToken(memberID, "claim", "", claimID)
+}
+
+func storeToken(memberID int64, purpose, from string, claimID int64) (raw string, err error) {
 	raw = newToken()
-	err = dbExec(sqlInsertToken, hashToken(raw), memberID, purpose, from, timeArg(now()))
+	err = dbExec(sqlInsertToken, hashToken(raw), memberID, purpose, from, timeArg(now()), claimID)
 	return raw, err
 }
 

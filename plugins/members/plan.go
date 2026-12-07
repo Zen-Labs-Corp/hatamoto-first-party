@@ -127,19 +127,16 @@ func checkoutMember(p planPatch) (m *member, trusted bool, err error) {
 // applyCheckoutCompleted records a completed subscription Checkout. For a
 // trusted member it sets the customer, subscription and tier, and signIn is
 // true. For an existing member reached only by an unverified address it
-// writes nothing, confirms nothing, and mails that member their sign-in
-// link. The webhook and the return page both call it, in either order.
+// writes nothing to the member and confirms nothing: the subscription is held
+// as a pending claim and that member is mailed the claim link. The webhook and
+// the return page both call it, in either order.
 func applyCheckoutCompleted(p planPatch) (id int64, signIn bool, err error) {
 	m, trusted, err := checkoutMember(p)
 	if err != nil {
 		return 0, false, err
 	}
 	if !trusted {
-		logWarn("checkout: email belongs to another member")
-		if st, err := loadSettings(); err == nil {
-			mailExisting(m, "", st)
-		}
-		return m.ID, false, nil
+		return m.ID, false, holdClaim(m, p)
 	}
 	err = dbExec(sqlSetCheckoutPlan, m.ID, p.CustomerID, p.SubscriptionID, p.Tier, p.Interval, p.Status)
 	return m.ID, err == nil, err
@@ -157,15 +154,31 @@ func applySubscription(p planPatch) error {
 	if err != nil {
 		return err
 	}
-	if res.Matched == 0 && p.Ours && !res.Known {
+	known := res.Known
+	if res.Matched == 0 { // a subscription nobody has claimed yet
+		var claim struct {
+			Matched int
+			Known   bool
+		}
+		err := dbJSON(sqlApplyClaimSubscription, &claim, p.SubscriptionID, p.CustomerID, p.Tier, p.Status, p.Interval, p.PeriodEnd, p.CancelAtEnd, p.EventAt)
+		if err != nil {
+			return err
+		}
+		res.Matched, known = claim.Matched, known || claim.Known
+	}
+	if res.Matched == 0 && p.Ours && !known {
 		return errRetry
 	}
 	return nil
 }
 
-// applyInvoice applies an invoice event; one for a subscription that is not a
-// member's changes nothing.
+// applyInvoice applies an invoice event to the member who holds the
+// subscription, or to its pending claim; one for any other subscription
+// changes nothing.
 func applyInvoice(p planPatch) error {
-	_, err := dbExecN(sqlApplyInvoice, p.SubscriptionID, p.PeriodEnd, p.PastDue)
-	return err
+	n, err := dbExecN(sqlApplyInvoice, p.SubscriptionID, p.PeriodEnd, p.PastDue)
+	if err != nil || n > 0 {
+		return err
+	}
+	return dbExec(sqlApplyClaimInvoice, p.SubscriptionID, p.PeriodEnd, p.PastDue)
 }

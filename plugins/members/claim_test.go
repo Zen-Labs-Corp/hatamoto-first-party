@@ -1,0 +1,306 @@
+package main
+
+import (
+	"fmt"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+// claimRow is the model of one pending_claims row.
+type claimRow struct {
+	ID, MemberID           int64
+	Session, Customer, Sub string
+	Tier, Status, Interval string
+	PeriodEnd              *int64
+	CancelAtEnd            bool
+	EventAt                int64
+	Created                time.Time
+}
+
+var liveStatuses = []string{"trialing", "active", "past_due", "unpaid"}
+
+// useClaimModel answers the pending-claim statements over the model with the
+// rules the SQL states: one claim per session, none for a subscription a member
+// holds, attach once and only to a member without a live plan, events matched
+// by subscription id or by customer while the claim has no subscription.
+func (h *fakeHost) useClaimModel(m *model) {
+	h.db[sqlHoldClaim] = func(a []any) (string, int64, error) {
+		for _, c := range m.claims {
+			if c.Session == argStr(a, 0) {
+				return "0", 0, nil
+			}
+		}
+		for _, sub := range m.subs {
+			if sub != "" && sub == argStr(a, 3) {
+				return "0", 0, nil
+			}
+		}
+		c := &claimRow{ID: int64(len(m.claims) + 1), Session: argStr(a, 0), MemberID: argInt(a, 1), Customer: argStr(a, 2), Sub: argStr(a, 3),
+			Tier: argStr(a, 4), Status: argStr(a, 5), Interval: argStr(a, 6), Created: argTime(a, 7)}
+		m.claims = append(m.claims, c)
+		return fmt.Sprint(c.ID), 1, nil
+	}
+	h.db[sqlAttachClaim] = func(a []any) (string, int64, error) {
+		member, id := argInt(a, 0), argInt(a, 1)
+		if slices.Contains(liveStatuses, m.plans[member].Status) {
+			return "0", 0, nil
+		}
+		for i, c := range m.claims {
+			if c.ID == id && c.MemberID == member {
+				m.claims = slices.Delete(m.claims, i, i+1)
+				m.plans[member] = planState{Tier: c.Tier, Status: c.Status, Interval: c.Interval, CustomerID: c.Customer}
+				m.subs[member] = c.Sub
+				return "1", 0, nil
+			}
+		}
+		return "0", 0, nil
+	}
+	h.db[sqlApplyClaimSubscription] = func(a []any) (string, int64, error) {
+		var matched, updated int
+		known := false
+		for _, c := range m.claims {
+			known = known || (c.Customer != "" && c.Customer == argStr(a, 1))
+			if c.Sub == argStr(a, 0) || c.Sub == "" && c.Customer != "" && c.Customer == argStr(a, 1) {
+				matched++
+				if c.EventAt <= argInt(a, 7) {
+					updated++
+					c.Status, c.EventAt = argStr(a, 3), argInt(a, 7)
+					if s := argStr(a, 2); s != "" {
+						c.Tier = s
+					}
+					if v, ok := a[5].(float64); ok {
+						end := int64(v)
+						c.PeriodEnd = &end
+					}
+				}
+			}
+		}
+		return mustJSON(map[string]any{"matched": matched, "updated": updated, "known": known}), 0, nil
+	}
+	h.db[sqlApplyClaimInvoice] = func(a []any) (string, int64, error) {
+		for _, c := range m.claims {
+			if c.Sub == argStr(a, 0) && c.Sub != "" {
+				if argBool(a, 2) && (c.Status == "active" || c.Status == "trialing") {
+					c.Status = "past_due"
+				} else if !argBool(a, 2) && c.Status == "past_due" {
+					c.Status = "active"
+				}
+				if v, ok := a[1].(float64); ok && (c.PeriodEnd == nil || int64(v) > *c.PeriodEnd) {
+					end := int64(v)
+					c.PeriodEnd = &end
+				}
+			}
+		}
+		return "", 1, nil
+	}
+}
+
+const anonCheckoutBody = `{"id":"evt_c1","type":"checkout.session.completed","created":1800000100,"data":{"object":{"id":"cs_test_ret1",` +
+	`"mode":"subscription","customer":"cus_new1","subscription":"sub_new1","payment_status":"paid",` +
+	`"customer_details":{"email":"ada@example.com"},"metadata":{"hm_tier":"pro","hm_interval":"month"}}}}`
+
+const claimSubBody = `{"id":"evt_%s","type":"%s","created":%d,"data":{"object":{"id":"sub_new1","customer":"cus_new1","status":"%s",` +
+	`"metadata":{"hm_tier":"pro"},"items":{"data":[{"current_period_end":1803800000,"price":{"recurring":{"interval":"month"}}}]}}}}`
+
+// claimRig is the webhook rig with a signed-out payer who paid with the
+// address of the existing member 5.
+type claimRig struct {
+	*hookRig
+	m   *model
+	row *memberRow
+}
+
+func newClaimRig(t *testing.T, status string) *claimRig {
+	t.Helper()
+	r := &claimRig{hookRig: newHookRig(t)}
+	r.applied.heldSub, r.applied.heldCustomer = "", ""
+	withSite(r.h)
+	r.m = r.applied.m
+	r.row = &memberRow{ID: 5, Email: "ada@example.com", Status: status, Source: "form"}
+	r.m.members = append(r.m.members, r.row)
+	r.m.nextID = 5
+	return r
+}
+
+func (r *claimRig) checkout(t *testing.T) {
+	t.Helper()
+	if status, out := postHook(t, signedHook(anonCheckoutBody)); status != 200 {
+		t.Fatalf("checkout webhook: %d %s", status, out)
+	}
+}
+
+func (r *claimRig) claimToken(t *testing.T) string {
+	t.Helper()
+	if len(r.h.mails) == 0 {
+		t.Fatal("no mail sent")
+	}
+	mm := tokenInMail.FindStringSubmatch(fmt.Sprint(r.h.mails[len(r.h.mails)-1]["text"]))
+	if mm == nil {
+		t.Fatalf("no link in %v", r.h.mails[len(r.h.mails)-1]["text"])
+	}
+	return mm[1]
+}
+
+func verifyPost(t *testing.T, raw string) sdk.HTTPResponse {
+	t.Helper()
+	res, err := serve(formReq("/verify", url.Values{"t": {raw}}, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func TestAnonymousCheckoutHoldsClaim(t *testing.T) {
+	for _, status := range []string{"pending", "active"} {
+		t.Run(status, func(t *testing.T) {
+			r := newClaimRig(t, status)
+			r.checkout(t)
+			if len(r.m.claims) != 1 || r.m.claims[0].MemberID != 5 || r.m.claims[0].Sub != "sub_new1" || r.m.claims[0].Status != "active" {
+				t.Fatalf("claims %+v", r.m.claims)
+			}
+			if r.row.Status != status || len(r.applied.checks) != 0 || len(r.m.plans) != 0 || len(r.m.consents) != 0 || len(r.m.sessions) != 0 {
+				t.Fatalf("member row touched: %+v checks %v plans %v", r.row, r.applied.checks, r.m.plans)
+			}
+			if len(r.h.mails) != 1 || len(r.m.tokens) != 1 || r.m.tokens[0].Purpose != "claim" || r.m.tokens[0].Claim != r.m.claims[0].ID {
+				t.Fatalf("mails %d tokens %+v", len(r.h.mails), r.m.tokens)
+			}
+			if got := r.h.mails[0]["to"]; fmt.Sprint(got) != "[ada@example.com]" {
+				t.Fatalf("mail to %v", got)
+			}
+
+			// a later event updates the claim and answers 200, not 503
+			upd := fmt.Sprintf(claimSubBody, "u1", "customer.subscription.updated", 1800100000, "past_due")
+			if code, out := postHook(t, signedHook(upd)); code != 200 {
+				t.Fatalf("subscription.updated: %d %s", code, out)
+			}
+			if c := r.m.claims[0]; c.Status != "past_due" || c.PeriodEnd == nil || *c.PeriodEnd != 1803800000 {
+				t.Fatalf("claim %+v", c)
+			}
+			inv := `{"id":"evt_i1","type":"invoice.paid","created":1800200000,"data":{"object":{"subscription":"sub_new1","lines":{"data":[{"period":{"end":1806400000}}]}}}}`
+			if code, _ := postHook(t, signedHook(inv)); code != 200 {
+				t.Fatalf("invoice.paid: %d", code)
+			}
+			if c := r.m.claims[0]; c.Status != "active" || *c.PeriodEnd != 1806400000 {
+				t.Fatalf("claim after invoice %+v", c)
+			}
+			if r.row.Status != status || len(r.m.plans) != 0 {
+				t.Fatalf("member row touched by later events: %+v %v", r.row, r.m.plans)
+			}
+
+			// the same checkout again (return page, replay) stores and mails nothing more
+			r.checkout(t)
+			p, _, _ := mapEvent(fixtureEvent(t, "checkout_completed"))
+			p.MemberRef, p.SessionID, p.Email = "", "cs_test_ret1", "ada@example.com"
+			if _, signIn, err := applyCheckoutCompleted(p); err != nil || signIn {
+				t.Fatalf("second apply: signIn %v err %v", signIn, err)
+			}
+			if len(r.m.claims) != 1 || len(r.h.mails) != 1 {
+				t.Fatalf("claims %d mails %d", len(r.m.claims), len(r.h.mails))
+			}
+		})
+	}
+}
+
+func TestClaimLinkSignsInAndAttaches(t *testing.T) {
+	r := newClaimRig(t, "pending")
+	r.checkout(t)
+	raw := r.claimToken(t)
+	res := verifyPost(t, raw)
+	if loc := res.Headers["Location"]; loc != "/welcome" || len(res.SetCookies) != 1 || res.SetCookies[0].Name != sessionCookie {
+		t.Fatalf("location %q cookies %+v", loc, res.SetCookies)
+	}
+	if sess, _ := sessionStatus(res.SetCookies[0].Value); sess == nil || sess.MemberID != 5 {
+		t.Fatalf("session %+v", sess)
+	}
+	if r.row.Status != "active" {
+		t.Fatalf("a claim link proves the mailbox: status %q", r.row.Status)
+	}
+	if p := r.m.plans[5]; p.Tier != "pro" || p.Status != "active" || p.CustomerID != "cus_new1" || r.m.subs[5] != "sub_new1" {
+		t.Fatalf("plan %+v sub %q", p, r.m.subs[5])
+	}
+	if len(r.m.claims) != 0 {
+		t.Fatalf("claim left: %+v", r.m.claims)
+	}
+	// the link works once
+	if res := verifyPost(t, raw); res.Headers["Location"] != linkErrPath || len(res.SetCookies) != 0 {
+		t.Fatalf("reused link: %q %+v", res.Headers["Location"], res.SetCookies)
+	}
+	assertNoSecrets(t, r.h.logs, raw, testStripeSecret)
+}
+
+func TestClaimLinkExpiredDoesNothing(t *testing.T) {
+	r := newClaimRig(t, "active")
+	clock := useClock(t, t0)
+	r.checkout(t)
+	raw := r.claimToken(t)
+	*clock = clock.Add(tokenTTL + time.Second)
+	if res := verifyPost(t, raw); res.Headers["Location"] != linkErrPath || len(res.SetCookies) != 0 {
+		t.Fatalf("expired link: %q %+v", res.Headers["Location"], res.SetCookies)
+	}
+	if len(r.m.claims) != 1 || len(r.m.plans) != 0 || len(r.m.sessions) != 0 {
+		t.Fatalf("claims %d plans %v sessions %d", len(r.m.claims), r.m.plans, len(r.m.sessions))
+	}
+}
+
+func TestClaimLinkKeepsLiveSubscription(t *testing.T) {
+	r := newClaimRig(t, "active")
+	r.m.plans[5] = planState{Tier: "basic", Status: "active", Interval: "year", CustomerID: "cus_old"}
+	r.m.subs[5] = "sub_old"
+	r.checkout(t)
+	res := verifyPost(t, r.claimToken(t))
+	if loc := res.Headers["Location"]; loc != "/welcome?claim=held" || len(res.SetCookies) != 1 {
+		t.Fatalf("location %q cookies %+v", loc, res.SetCookies)
+	}
+	if p := r.m.plans[5]; p.Tier != "basic" || p.CustomerID != "cus_old" || r.m.subs[5] != "sub_old" {
+		t.Fatalf("live plan overwritten: %+v %q", p, r.m.subs[5])
+	}
+	if len(r.m.claims) != 1 {
+		t.Fatalf("claim should stay pending: %+v", r.m.claims)
+	}
+	c := welcomeNote(t, "claim=held", res.SetCookies[0].Value)
+	if c != heldNote {
+		t.Fatalf("note %q", c)
+	}
+	if !slices.ContainsFunc(r.h.logs, func(l string) bool { return strings.HasPrefix(l, "claim: member already holds") }) {
+		t.Fatalf("not logged: %v", r.h.logs)
+	}
+}
+
+// welcomeNote renders /welcome for a signed-in browser and returns its note.
+func welcomeNote(t *testing.T, query, cookie string) string {
+	t.Helper()
+	q := map[string]string{}
+	if k, v, ok := strings.Cut(query, "="); ok {
+		q[k] = v
+	}
+	out, _ := pageFilter(pageAt("/welcome", q, map[string]string{sessionCookie: cookie}))
+	for _, b := range out.Blocks {
+		if b.Type == "members_welcome" {
+			s, _ := b.Content["paid_note"].(string)
+			return s
+		}
+	}
+	return ""
+}
+
+func TestUnclaimedClaimIsPruned(t *testing.T) {
+	r := newClaimRig(t, "active")
+	clock := useClock(t, t0)
+	r.checkout(t)
+	r.h.settings = `{}`
+	*clock = clock.Add(pendingTTL - time.Hour)
+	_ = onPrune(sdk.CronEvent{})
+	if len(r.m.claims) != 1 {
+		t.Fatal("pruned before 30 days")
+	}
+	*clock = clock.Add(2 * time.Hour)
+	_ = onPrune(sdk.CronEvent{})
+	if len(r.m.claims) != 0 {
+		t.Fatal("not pruned after 30 days")
+	}
+}

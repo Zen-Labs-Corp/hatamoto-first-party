@@ -67,10 +67,10 @@ func TestMigrationPaid(t *testing.T) {
 	if bad := regexp.MustCompile(`(?i)\b(create\s+(or\s+replace\s+)?(function|trigger|extension|policy|schema)|grant|public)\b|pg_`).FindString(sql); bad != "" {
 		t.Fatalf("migration contains %q", bad)
 	}
-	if n := strings.Count(sql, "CREATE TABLE"); n != 2 {
-		t.Errorf("%d tables, want 2", n)
+	if n := strings.Count(sql, "CREATE TABLE"); n != 3 {
+		t.Errorf("%d tables, want 3", n)
 	}
-	for _, table := range []string{"tiers", "stripe_events"} {
+	for _, table := range []string{"tiers", "stripe_events", "pending_claims"} {
 		if !strings.Contains(sql, "CREATE TABLE "+table+" (") {
 			t.Errorf("migration lacks table %s", table)
 		}

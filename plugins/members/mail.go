@@ -72,8 +72,11 @@ func sendLink(to, purpose, raw string, s settings) error {
 	}
 	link := base + "/p/members/verify?t=" + url.QueryEscape(raw)
 	subject, lead := "Your sign-in link", "Open this link to sign in:"
-	if purpose == "confirm" {
+	switch purpose {
+	case "confirm":
 		subject, lead = "Confirm your email", "Open this link to confirm your email address and sign in:"
+	case "claim":
+		subject, lead = "Start your plan", "Your payment went through. Open this link to sign in and start your plan:"
 	}
 	var b strings.Builder
 	b.WriteString(lead + "\n\n" + link + "\n\n")

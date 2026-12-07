@@ -200,7 +200,7 @@ type consentRow struct {
 
 type tokenRecord struct {
 	Hash, Purpose, From string
-	MemberID            int64
+	MemberID, Claim     int64
 	Created             time.Time
 	Used                *time.Time
 }
@@ -239,6 +239,8 @@ type model struct {
 	events     []*eventRow
 	counters   map[[2]string]int // (key, window start)
 	plans      map[int64]planState
+	claims     []*claimRow
+	subs       map[int64]string     // subscription id a member row holds
 	tiers      map[string]string    // slug -> name, for the Members tab label
 	stripeSeen map[string]time.Time // stripe_events: event id -> received at
 	nextID     int64
@@ -284,10 +286,11 @@ func memberCell(rows ...*memberRow) string {
 
 // useModel installs handlers for the store statements and returns the model.
 func (h *fakeHost) useModel() *model {
-	m := &model{memberSegs: map[[2]int64]bool{}, counters: map[[2]string]int{}, plans: map[int64]planState{}, tiers: map[string]string{}, stripeSeen: map[string]time.Time{}}
+	m := &model{memberSegs: map[[2]int64]bool{}, counters: map[[2]string]int{}, plans: map[int64]planState{}, subs: map[int64]string{}, tiers: map[string]string{}, stripeSeen: map[string]time.Time{}}
 	h.useSavedModel(m)
 	h.useAdminModel(m)
 	h.usePruneModel(m)
+	h.useClaimModel(m)
 	h.db[sqlPlanOf] = func(a []any) (string, int64, error) { return mustJSON(m.plans[argInt(a, 0)]), 0, nil }
 	h.db[sqlCounterBump] = func(a []any) (string, int64, error) {
 		k := [2]string{argStr(a, 0), argStr(a, 1)}
@@ -328,7 +331,7 @@ func (h *fakeHost) useModel() *model {
 		return "null", 1, nil
 	}
 	h.db[sqlInsertToken] = func(a []any) (string, int64, error) {
-		m.tokens = append(m.tokens, &tokenRecord{Hash: argStr(a, 0), MemberID: argInt(a, 1), Purpose: argStr(a, 2), From: argStr(a, 3), Created: argTime(a, 4)})
+		m.tokens = append(m.tokens, &tokenRecord{Hash: argStr(a, 0), MemberID: argInt(a, 1), Purpose: argStr(a, 2), From: argStr(a, 3), Created: argTime(a, 4), Claim: argInt(a, 5)})
 		return "null", 1, nil
 	}
 	h.db[sqlTakeToken] = func(a []any) (string, int64, error) {
@@ -336,7 +339,7 @@ func (h *fakeHost) useModel() *model {
 			if tk.Hash == argStr(a, 0) && tk.Used == nil {
 				t := argTime(a, 1)
 				tk.Used = &t
-				return mustJSON([]map[string]any{{"member_id": tk.MemberID, "purpose": tk.Purpose, "from_path": tk.From,
+				return mustJSON([]map[string]any{{"member_id": tk.MemberID, "purpose": tk.Purpose, "from_path": tk.From, "claim_id": tk.Claim,
 					"created_at": tk.Created.UTC().Format(time.RFC3339Nano)}}), 1, nil
 			}
 		}
@@ -718,6 +721,12 @@ func (h *fakeHost) usePruneModel(m *model) {
 		return "null", n, nil
 	}
 	h.db[sqlPrunePending] = members(func(r *memberRow, c time.Time) bool { return r.Status == "pending" && r.Created.Before(c) })
+	h.db[sqlPruneClaims] = func(a []any) (string, int64, error) {
+		before := len(m.claims)
+		cutoff := argTime(a, 0)
+		m.claims = slices.DeleteFunc(m.claims, func(c *claimRow) bool { return c.Created.Before(cutoff) })
+		return "null", int64(before - len(m.claims)), nil
+	}
 	h.db[sqlPruneTokens] = func(a []any) (string, int64, error) {
 		before := len(m.tokens)
 		cutoff := argTime(a, 0)

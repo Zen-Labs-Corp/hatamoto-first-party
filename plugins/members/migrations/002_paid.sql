@@ -42,3 +42,25 @@ CREATE UNIQUE INDEX members_stripe_customer ON members (stripe_customer_id) WHER
 CREATE UNIQUE INDEX members_stripe_subscription ON members (stripe_subscription_id) WHERE stripe_subscription_id IS NOT NULL;
 ALTER TABLE consents DROP CONSTRAINT IF EXISTS consents_how_check;
 ALTER TABLE consents ADD CONSTRAINT consents_how_check CHECK (how IN ('form','admin','import','checkout'));
+-- A subscription paid at an anonymous Checkout by an address that already belongs
+-- to a member waits here, away from the member row, until that member opens the
+-- claim link mailed to them.
+CREATE TABLE pending_claims (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  session_hash text NOT NULL UNIQUE CHECK (length(session_hash) = 32),
+  member_id bigint NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+  customer_id text,
+  subscription_id text,
+  tier_slug text NOT NULL,
+  plan_status text NOT NULL CHECK (plan_status IN ('trialing','active','past_due','canceled','unpaid','incomplete','incomplete_expired','paused')),
+  plan_interval text CHECK (plan_interval IN ('month','year')),
+  current_period_end timestamptz,
+  cancel_at_period_end boolean NOT NULL DEFAULT false,
+  plan_event_at timestamptz,
+  created_at timestamptz NOT NULL);
+CREATE INDEX pending_claims_customer ON pending_claims (customer_id);
+CREATE INDEX pending_claims_subscription ON pending_claims (subscription_id);
+CREATE INDEX pending_claims_created_idx ON pending_claims (created_at);
+ALTER TABLE sign_in_tokens DROP CONSTRAINT IF EXISTS sign_in_tokens_purpose_check;
+ALTER TABLE sign_in_tokens ADD CONSTRAINT sign_in_tokens_purpose_check CHECK (purpose IN ('confirm','signin','claim'));
+ALTER TABLE sign_in_tokens ADD COLUMN claim_id bigint REFERENCES pending_claims(id) ON DELETE CASCADE;

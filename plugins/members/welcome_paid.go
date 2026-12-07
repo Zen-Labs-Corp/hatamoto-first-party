@@ -15,7 +15,7 @@ const (
 	returnWait   = 3500 * time.Millisecond // render.page may hold an instance this long
 	returnWindow = 24 * time.Hour          // a Checkout session older than this signs nobody in
 
-	mailedNote = "Your payment went through. Check your email for a link to sign in."
+	mailedNote = "Your payment went through. Check your email for a link to sign in and start your plan."
 	paidNote   = "Your payment went through. Sign in with your email to continue."
 )
 
@@ -112,7 +112,7 @@ func completeCheckoutReturn(sessionID string, at time.Time, current *session) re
 	if t, err := tierBySlug(patch.Tier); err == nil && t != nil {
 		out.TierName = oneLine(t.Name)
 	}
-	if !signIn { // an existing member's address: the link in their mail is the way in
+	if !signIn { // an existing member's address: the claim link in their mail is the way in
 		return returnOutcome{TierName: out.TierName, Note: mailedNote}
 	}
 	if current != nil && current.MemberID == memberID {

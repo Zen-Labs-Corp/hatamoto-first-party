@@ -14,7 +14,8 @@ const (
 	// pruneBudget is the time one run may spend starting batches, across all
 	// steps; the 10 s cron limit leaves room for the batch in flight.
 	pruneBudget = 6 * time.Second
-	// pendingTTL is how long a member who never confirmed is kept.
+	// pendingTTL is how long a member who never confirmed, or a payment nobody
+	// claimed, is kept.
 	pendingTTL = 30 * 24 * time.Hour
 	// stripeEventTTL is how long a processed Stripe event id (and a one-time
 	// Checkout return claim) is kept.
@@ -63,6 +64,7 @@ func onPrune(sdk.CronEvent) error {
 	}
 	steps = append(steps,
 		step{"tokens", sqlPruneTokens, t.Add(-tokenTTL)},
+		step{"claims", sqlPruneClaims, t.Add(-pendingTTL)},
 		step{"sessions", sqlPruneSessions, t},
 		step{"stripe_events", sqlPruneStripeEvents, t.Add(-stripeEventTTL)},
 		step{"counters", sqlPruneCounters, windowStart()},
