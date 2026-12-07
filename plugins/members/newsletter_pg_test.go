@@ -620,3 +620,21 @@ func TestStopIssuePG(t *testing.T) {
 		t.Error("an issue nobody received was not cancelled")
 	}
 }
+
+// TestPlannedNotStarvedPG: ten or more paused issues do not keep the tick from
+// starting a planned "send when published" issue whose post is published.
+func TestPlannedNotStarvedPG(t *testing.T) {
+	useOffsetClock(t)
+	e := openPG(t)
+	e.settings = `{"postal_address":"1 Main St"}`
+	e.entities = []map[string]any{composeEntity("published", map[string]any{attrBody: "<p>Hi</p>"})}
+	seed(t, e, `INSERT INTO issues (entity_id, subject, audience, mode, state, provider, blocked_reason) `+
+		`SELECT 'gone' || g, 'Paused', '{"kind":"everyone"}', 'now', 'sending', 'site', 'paused' FROM generate_series(1, 12) g`)
+	seed(t, e, `INSERT INTO issues (entity_id, subject, audience, mode, state, provider) VALUES ('e1', 'Hello', '{"kind":"everyone"}', 'on_publish', 'planned', 'site')`)
+	providerFn = func(nlSettings) (provider, error) { return &qprov{claim: 10, batch: 10}, nil }
+	t.Cleanup(func() { providerFn = pickProvider })
+	sendTick(newBudget())
+	if n := count(t, e, `SELECT count(*) FROM issues WHERE entity_id = 'e1' AND state = 'started' AND started_at IS NOT NULL`); n != 1 {
+		t.Fatalf("the planned issue was not started: %d", n)
+	}
+}

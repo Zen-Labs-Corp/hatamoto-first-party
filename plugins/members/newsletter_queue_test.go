@@ -146,10 +146,13 @@ func (m *qmodel) rules() []sqlRule {
 			}
 			return "", n, nil
 		}},
-		{"FROM issues WHERE state IN", func([]any) (string, int64, error) {
+		{"FROM issues WHERE state = 'planned'", func([]any) (string, int64, error) {
 			if m.issueState == "planned" {
 				return `[{"id":1,"entity_id":"e1","subject":"Hello","audience":{"kind":"everyone"},"mode":"on_publish","state":"planned","provider":"site","fanout_after":"","blocked_reason":"","access":null}]`, 0, nil
 			}
+			return `[]`, 0, nil
+		}},
+		{"FROM issues WHERE state IN", func([]any) (string, int64, error) {
 			if m.issueState != "started" && m.issueState != "sending" {
 				return `[]`, 0, nil
 			}

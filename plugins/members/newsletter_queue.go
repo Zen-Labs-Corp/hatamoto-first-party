@@ -39,10 +39,16 @@ var providerFn = pickProvider
 const (
 	sqlExpireLeases = `UPDATE sends SET state = 'unknown', reason = 'lease_expired', lease_until = '-infinity'::timestamptz ` +
 		`WHERE state = 'sending' AND lease_until < $1::timestamptz`
-	sqlActiveIssues = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'entity_id', entity_id, 'subject', subject, 'audience', audience, ` +
-		`'mode', mode, 'state', state, 'provider', provider, 'fanout_after', fanout_after, 'blocked_reason', blocked_reason, 'access', access) ORDER BY id), '[]'::jsonb) ` +
-		`FROM (SELECT * FROM issues WHERE state IN ('started', 'sending') OR (state = 'planned' AND mode = 'on_publish') ` +
-		`ORDER BY (state = 'planned'), (blocked_reason <> ''), id LIMIT 10) i`
+	issueColumns = `jsonb_build_object('id', id, 'entity_id', entity_id, 'subject', subject, 'audience', audience, ` +
+		`'mode', mode, 'state', state, 'provider', provider, 'fanout_after', fanout_after, 'blocked_reason', blocked_reason, 'access', access)`
+	// Paused issues sort last, so they cannot crowd out one that can send.
+	sqlActiveIssues = `SELECT coalesce(jsonb_agg(` + issueColumns + ` ORDER BY id), '[]'::jsonb) ` +
+		`FROM (SELECT * FROM issues WHERE state IN ('started', 'sending') ORDER BY (blocked_reason <> ''), id LIMIT 10) i`
+	// sqlPlannedIssues are the "send when published" issues the tick checks for
+	// a dropped publish event; a query of their own, so the active issues never
+	// starve them.
+	sqlPlannedIssues = `SELECT coalesce(jsonb_agg(` + issueColumns + ` ORDER BY id), '[]'::jsonb) ` +
+		`FROM (SELECT * FROM issues WHERE state = 'planned' AND mode = 'on_publish' ORDER BY id LIMIT 10) i`
 	sqlClaim = `WITH c AS (SELECT s.id FROM sends s WHERE s.state = 'queued' AND s.next_attempt_at <= $1::timestamptz ` +
 		`AND s.lease_until <= $1::timestamptz AND s.issue_id IN (SELECT x::bigint FROM jsonb_array_elements_text($4::jsonb) x) ` +
 		`ORDER BY s.issue_id, s.id LIMIT $3::int FOR UPDATE SKIP LOCKED), ` +
@@ -144,12 +150,15 @@ func sendTick(b *budget) {
 		logWarn("send: issues " + hostCode(err))
 		return
 	}
+	var planned []issue
+	if err := dbJSON(sqlPlannedIssues, &planned); err != nil {
+		logWarn("send: planned issues " + hostCode(err))
+	}
+	for _, is := range planned {
+		promotePlanned(is)
+	}
 	var ready []issueCtx
 	for _, is := range active {
-		if is.State == "planned" {
-			promotePlanned(is)
-			continue
-		}
 		if c, ok := readyIssue(is, s); ok {
 			ready = append(ready, c)
 		}
