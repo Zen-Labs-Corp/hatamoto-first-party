@@ -1,0 +1,75 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
+)
+
+func init() { guest.OnHTTP(serve) }
+
+// serve answers the routes. It never returns a Go error and never puts host
+// or database error text in a body. Core mounts GET routes, which also match
+// HEAD, so the cases below see HEAD as GET.
+func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
+	switch r.Method + " " + r.Pattern {
+	case "POST /signup":
+	case "POST /signin":
+	case "GET /verify", "HEAD /verify":
+		// GET only redirects; it never consumes a token (plan DEC-1).
+	case "POST /verify":
+		// The only route that consumes a sign-in token.
+	case "POST /signout":
+	case "POST /save":
+	case "POST /unsave":
+	case "POST /prefs":
+	case "GET /export/me":
+	case "GET /admin/me":
+	case "GET /admin/members":
+	case "POST /admin/members":
+	case "POST /admin/members/{id}/labels":
+	case "POST /admin/members/{id}/comp":
+	case "GET /admin/members.csv":
+	}
+	return plain(http.StatusNotFound, "not found"), nil
+}
+
+func plain(code int, body string) sdk.HTTPResponse {
+	return sdk.HTTPResponse{
+		Status:  code,
+		Headers: map[string]string{"Content-Type": "text/plain; charset=utf-8"},
+		Body:    body,
+	}
+}
+
+func jsonReply(code int, v any) sdk.HTTPResponse {
+	b, _ := json.Marshal(v)
+	return sdk.HTTPResponse{
+		Status:  code,
+		Headers: map[string]string{"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"},
+		Body:    string(b),
+	}
+}
+
+// failReply is the body of every JSON error.
+func failReply(code int, msg string) sdk.HTTPResponse {
+	return jsonReply(code, map[string]any{"ok": false, "error": msg})
+}
+
+func forbidden() sdk.HTTPResponse   { return failReply(http.StatusForbidden, "not allowed") }
+func unavailable() sdk.HTTPResponse { return failReply(http.StatusServiceUnavailable, "unavailable") }
+
+// see answers 303 to a validated same-site path.
+func see(to string, cookies ...sdk.SetCookie) sdk.HTTPResponse {
+	return sdk.HTTPResponse{
+		Status:     http.StatusSeeOther,
+		Headers:    map[string]string{"Location": to, "Cache-Control": "no-store"},
+		SetCookies: cookies,
+	}
+}
+
+// clearCookie overwrites a cookie: the host cannot delete one, and rejects a
+// negative max_age.
+func clearCookie(name string) sdk.SetCookie { return sdk.SetCookie{Name: name, Value: "", MaxAge: 1} }
