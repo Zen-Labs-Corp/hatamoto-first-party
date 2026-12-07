@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -151,7 +152,7 @@ func TestManifestPagePaths(t *testing.T) {
 	if !slices.Equal(m.PagePaths, []string{"/subscribe", "/signin", "/welcome", "/account"}) {
 		t.Fatalf("page_paths %v", m.PagePaths)
 	}
-	if !slices.Equal(m.PageQuery, []string{"from", "sent", "e", "t", "session_id"}) {
+	if !slices.Equal(m.PageQuery, []string{"from", "sent", "e", "t", "session_id", "claim"}) {
 		t.Fatalf("page_query %v", m.PageQuery)
 	}
 	if len(m.Cron) != 2 || m.Cron[0].Name != "prune" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "send" || m.Cron[1].Every != "1m" {
@@ -159,6 +160,37 @@ func TestManifestPagePaths(t *testing.T) {
 	}
 	if got := m.Limits.HookTimeoutsMS["access.check"]; got != 1000 {
 		t.Fatalf("access.check timeout %d", got)
+	}
+}
+
+// The host drops query keys a plugin does not declare, so every key the page
+// code reads (p.Query["x"], or q["x"] in the helpers that take the query) must
+// be in page_query.
+func TestManifestDeclaresEveryPageQueryKey(t *testing.T) {
+	m := loadManifest(t)
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := regexp.MustCompile(`\b(?:p\.Query|q)\["(\w+)"\]`)
+	found := 0
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, hit := range read.FindAllStringSubmatch(string(src), -1) {
+			found++
+			if !slices.Contains(m.PageQuery, hit[1]) {
+				t.Errorf("%s reads query key %q, which page_query does not declare", f, hit[1])
+			}
+		}
+	}
+	if found == 0 {
+		t.Fatal("found no page query reads: the pattern is stale")
 	}
 }
 

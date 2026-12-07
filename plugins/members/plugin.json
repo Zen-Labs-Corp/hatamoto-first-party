@@ -254,7 +254,8 @@
     "sent",
     "e",
     "t",
-    "session_id"
+    "session_id",
+    "claim"
   ],
   "ui": {
     "title": "Members",
