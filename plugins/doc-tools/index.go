@@ -1,15 +1,20 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 )
 
 const (
-	shardSize = 50
-	textCap   = 2000
-	indexTTL  = 300
-	metaKey   = "idx:meta"
+	shardBytes = 200 << 10 // kv refuses values over 256 KiB; leave room
+	textCap    = 2000
+	descCap    = 300
+	indexTTL   = 300
+	metaKey    = "idx:meta"
 )
 
 // indexEntry is one searchable doc. The body is kept as plain text only.
@@ -19,8 +24,32 @@ type indexEntry struct {
 	Section string `json:"s"`
 	Group   string `json:"g"`
 	Path    string `json:"p"`
-	Desc    string `json:"d"`
-	Text    string `json:"x"`
+	Text    string `json:"x"` // starts with the description
+	DescLen int    `json:"n"` // runes of Text that are the description
+}
+
+// indexDoc is what the build keeps of a listed doc: no attributes, no HTML.
+type indexDoc struct {
+	ID, ParentID, Slug, Name, NavTitle, Path string
+	Text                                     string
+	DescLen                                  int
+}
+
+func toIndexDoc(e entity) indexDoc {
+	desc := capRunes(collapse(e.attr("description")), descCap)
+	dl := utf8.RuneCountInString(desc)
+	body := plainText(e.attr("content"), max(textCap-dl-1, 0))
+	return indexDoc{
+		ID: e.ID, ParentID: e.ParentID, Slug: e.Slug, Name: e.Name, NavTitle: e.attr("nav_title"), Path: e.Path,
+		Text: strings.TrimSpace(desc + " " + body), DescLen: dl,
+	}
+}
+
+func capRunes(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
 }
 
 type indexMeta struct {
@@ -64,40 +93,65 @@ func readShards(slug string) ([]indexEntry, bool) {
 
 // buildIndex lists the published docs and keeps what search needs of each.
 func buildIndex(slug string) ([]indexEntry, error) {
-	docs, err := listPublished(slug)
+	docs, err := listPublished(slug, toIndexDoc)
 	if err != nil {
 		return nil, fmt.Errorf("list docs: %w", err)
 	}
-	byID := make(map[string]entity, len(docs))
+	byID := make(map[string]indexDoc, len(docs))
 	for _, d := range docs {
 		byID[d.ID] = d
 	}
 	entries := make([]indexEntry, 0, len(docs))
 	for _, d := range docs {
 		section, group := sectionAndGroup(d, byID)
-		desc := d.attr("description")
 		entries = append(entries, indexEntry{
-			ID: d.ID, Title: d.Name, Section: section, Group: group, Path: d.Path, Desc: desc,
-			Text: plainText(desc+" "+d.attr("content"), textCap),
+			ID: d.ID, Title: d.Name, Section: section, Group: group, Path: d.Path, Text: d.Text, DescLen: d.DescLen,
 		})
 	}
 	return entries, nil
 }
 
 // storeIndex writes the shards, then the meta key last, so a reader never
-// sees a meta without its shards. Errors are logged and ignored.
+// sees a meta without its shards. A shard is filled by encoded size, the way
+// the guest wire encodes it, and closed before it nears the kv value cap.
+// Errors are logged and ignored.
 func storeIndex(slug string, entries []indexEntry) {
 	shards := 0
-	for i := 0; i < len(entries); i += shardSize {
-		end := min(i+shardSize, len(entries))
-		if err := kvSetTTL(shardKey(shards), entries[i:end], indexTTL); err != nil {
+	flush := func(shard []indexEntry) bool {
+		if err := kvSetTTL(shardKey(shards), shard, indexTTL); err != nil {
 			logf("warn", "index shard not stored: %v", err)
-			return
+			return false
 		}
 		shards++
+		return true
+	}
+	var shard []indexEntry
+	size := 0
+	for _, e := range entries {
+		n := encodedLen(e) + 1
+		if len(shard) > 0 && size+n > shardBytes {
+			if !flush(shard) {
+				return
+			}
+			shard, size = nil, 0
+		}
+		shard = append(shard, e)
+		size += n
+	}
+	if len(shard) > 0 && !flush(shard) {
+		return
 	}
 	meta := indexMeta{Slug: slug, Shards: shards, Built: now().UTC().Format("2006-01-02T15:04:05Z")}
 	if err := kvSetTTL(metaKey, meta, indexTTL); err != nil {
 		logf("warn", "index meta not stored: %v", err)
 	}
+}
+
+// encodedLen is the size of v on the guest wire (HTML characters escaped).
+func encodedLen(v any) int {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(true)
+	_ = enc.Encode(v)
+	return buf.Len()
 }

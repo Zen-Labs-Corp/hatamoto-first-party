@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
 )
@@ -90,7 +91,8 @@ func rank(entries []indexEntry, terms []string, limit int) []indexEntry {
 	}
 	var hits []hit
 	for _, e := range entries {
-		title, desc, text := lower(e.Title), lower(e.Desc), lower(e.Text)
+		text := lower(e.Text)
+		title, desc := lower(e.Title), string([]rune(text)[:min(e.DescLen, utf8.RuneCountInString(text))])
 		total := 0
 		for _, t := range terms {
 			s := 0
@@ -130,9 +132,6 @@ func rank(entries []indexEntry, terms []string, limit int) []indexEntry {
 // matched) it is the start of the text, which begins with the description.
 func excerpt(e indexEntry, terms []string) string {
 	src := e.Text
-	if src == "" {
-		src = e.Desc
-	}
 	runes := []rune(src)
 	low := []rune(lower(src))
 	hit := -1

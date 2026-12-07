@@ -41,8 +41,10 @@ func visible(e entity, slug string) bool {
 }
 
 // listPublished reads the published docs of slug, page by page, up to maxDocs.
-func listPublished(slug string) ([]entity, error) {
-	var docs []entity
+// Each visible doc is turned into a T by keep right after its page is decoded,
+// so the page's entities (and their HTML) are gone before the next host call.
+func listPublished[T any](slug string, keep func(entity) T) ([]T, error) {
+	var docs []T
 	cursor := ""
 	for range maxListPages {
 		args := map[string]any{"schema_slug": slug, "status": "published", "limit": listLimit}
@@ -58,7 +60,7 @@ func listPublished(slug string) ([]entity, error) {
 		}
 		for _, e := range res.Items {
 			if visible(e, slug) && len(docs) < maxDocs {
-				docs = append(docs, e)
+				docs = append(docs, keep(e))
 			}
 		}
 		if res.NextCursor == nil || *res.NextCursor == "" || len(docs) >= maxDocs {
@@ -84,10 +86,10 @@ func getByPath(p string) (e entity, found bool, err error) {
 }
 
 // sectionAndGroup names the section (the title of the root ancestor, "" for a
-// root doc) and the group (guide, reference or other) of e. Ancestors come
+// root doc) and the group (guide, reference or other) of d. Ancestors come
 // from byID; the walk makes no host call and stops at maxDepth steps.
-func sectionAndGroup(e entity, byID map[string]entity) (section, group string) {
-	root := e
+func sectionAndGroup(d indexDoc, byID map[string]indexDoc) (section, group string) {
+	root := d
 	for range maxDepth {
 		parent, ok := byID[root.ParentID]
 		if root.ParentID == "" || !ok {
@@ -95,8 +97,8 @@ func sectionAndGroup(e entity, byID map[string]entity) (section, group string) {
 		}
 		root = parent
 	}
-	if root.ID != e.ID {
-		section = root.attr("nav_title")
+	if root.ID != d.ID {
+		section = root.NavTitle
 		if section == "" {
 			section = root.Name
 		}

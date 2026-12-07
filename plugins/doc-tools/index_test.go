@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -58,7 +59,7 @@ func TestBuildIndexBodyText(t *testing.T) {
 	if !strings.Contains(got[0].Text, "zebrafish") || strings.Contains(got[0].Text, "<") || strings.Contains(got[0].Text, "x()") {
 		t.Fatalf("text %q", got[0].Text)
 	}
-	if got[0].Desc != "About" || got[0].Title != "Name 1" || got[0].Path != "/a" {
+	if got[0].DescLen != 5 || !strings.HasPrefix(got[0].Text, "About ") || got[0].Title != "Name 1" || got[0].Path != "/a" {
 		t.Fatalf("entry %+v", got[0])
 	}
 	if n := utf8.RuneCountInString(got[1].Text); n > 2000 {
@@ -84,17 +85,17 @@ func TestStoreAndLoadIndex(t *testing.T) {
 	if err != nil || len(first) != 120 {
 		t.Fatalf("got %d %v", len(first), err)
 	}
-	for _, k := range []string{"idx:0", "idx:1", "idx:2", "idx:meta"} {
+	for _, k := range []string{"idx:0", "idx:meta"} {
 		if kv.ttl[k] != 300 {
 			t.Fatalf("%s ttl %d", k, kv.ttl[k])
 		}
 	}
-	if _, ok := kv.data["idx:3"]; ok {
-		t.Fatal("120 entries need exactly 3 shards")
+	if _, ok := kv.data["idx:1"]; ok {
+		t.Fatal("120 small entries fit one shard")
 	}
 	var meta indexMeta
 	_ = json.Unmarshal(kv.data["idx:meta"], &meta)
-	if meta.Slug != "doc" || meta.Shards != 3 || meta.Built != "2026-12-07T10:00:00Z" {
+	if meta.Slug != "doc" || meta.Shards != 1 || meta.Built != "2026-12-07T10:00:00Z" {
 		t.Fatalf("meta %+v", meta)
 	}
 	lists := f.count(sdk.FnEntitiesList)
@@ -111,24 +112,58 @@ func TestStoreAndLoadIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	lists = f.count(sdk.FnEntitiesList)
-	delete(kv.data, "idx:1")
+	delete(kv.data, "idx:0")
 	if _, err := loadIndex("doc"); err != nil || f.count(sdk.FnEntitiesList) != lists+1 {
 		t.Fatalf("missing shard: %v, %d list calls", err, f.count(sdk.FnEntitiesList)-lists)
 	}
 }
 
 func TestIndexShardFitsKV(t *testing.T) {
-	var shard []indexEntry
-	for i := range shardSize {
-		shard = append(shard, indexEntry{
-			ID: fmt.Sprint("id", i), Title: strings.Repeat("T", 200), Section: strings.Repeat("S", 100), Group: "reference",
-			Path: "/" + strings.Repeat("p", 200), Desc: strings.Repeat("d", 500),
-			Text: strings.Repeat("\u00e9", textCap),
-		})
+	// 3-byte runes, a long description and HTML characters that grow to 6 bytes each.
+	var docs []entity
+	for i := range 120 {
+		d := withBody(doc(fmt.Sprint("id", i), fmt.Sprint("s", i), ""), strings.Repeat("\u65e5", 2000),
+			"<p>"+strings.Repeat("\u65e5 &lt;&gt;&amp; ", 1500)+"</p>")
+		d.Name = strings.Repeat("T", 200)
+		docs = append(docs, d)
 	}
-	b, _ := json.Marshal(shard)
-	if len(b) >= 256<<10 {
-		t.Fatalf("shard is %d bytes, kv limit is 262144", len(b))
+	kv := newKV()
+	listHost(t, docs, kv)
+	got, err := loadIndex("doc")
+	if err != nil || len(got) != 120 {
+		t.Fatalf("got %d %v", len(got), err)
+	}
+	var meta indexMeta
+	_ = json.Unmarshal(kv.data["idx:meta"], &meta)
+	if meta.Shards < 2 {
+		t.Fatalf("%d shards, want the entries split by size", meta.Shards)
+	}
+	total := 0
+	for n := range meta.Shards {
+		var shard []indexEntry
+		raw := kv.data[shardKey(n)]
+		_ = json.Unmarshal(raw, &shard)
+		total += len(shard)
+		if size := encodedLen(shard); size >= 256<<10 {
+			t.Fatalf("shard %d is %d bytes, kv limit is 262144", n, size)
+		}
+	}
+	if total != 120 {
+		t.Fatalf("shards hold %d entries", total)
+	}
+}
+
+func TestBuildIndexKeepsNoHTML(t *testing.T) {
+	for _, typ := range []reflect.Type{reflect.TypeOf(indexDoc{}), reflect.TypeOf(indexEntry{})} {
+		for i := range typ.NumField() {
+			if k := typ.Field(i).Type.Kind(); k == reflect.Map || k == reflect.Interface {
+				t.Fatalf("%s.%s can hold attributes", typ.Name(), typ.Field(i).Name)
+			}
+		}
+	}
+	d := toIndexDoc(withBody(doc("1", "a", ""), "<b>d</b>", "<p>"+strings.Repeat("x ", 5000)+"</p>"))
+	if utf8.RuneCountInString(d.Text) > textCap || strings.Contains(d.Text, "<p>") || !strings.HasPrefix(d.Text, "<b>d</b> ") {
+		t.Fatalf("text %d runes: %.30q", utf8.RuneCountInString(d.Text), d.Text)
 	}
 }
 

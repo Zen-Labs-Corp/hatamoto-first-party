@@ -237,7 +237,7 @@ func TestExcerptWindow(t *testing.T) {
 	if !strings.Contains(got, "needle") || utf8.RuneCountInString(got) > 160 || strings.HasPrefix(got, "lpha") {
 		t.Fatalf("excerpt %q", got)
 	}
-	if got := excerpt(indexEntry{Desc: "Short desc"}, []string{"zzz"}); got != "Short desc" {
+	if got := excerpt(indexEntry{Text: "Short desc", DescLen: 10}, []string{"zzz"}); got != "Short desc" {
 		t.Fatalf("got %q", got)
 	}
 }

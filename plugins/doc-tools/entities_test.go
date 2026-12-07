@@ -43,7 +43,7 @@ func TestListPublishedPages(t *testing.T) {
 		b, _ := json.Marshal(map[string]any{"items": items, "next_cursor": next})
 		return json.Unmarshal(b, out)
 	})
-	got, err := listPublished("doc")
+	got, err := listPublished("doc", func(e entity) entity { return e })
 	if err != nil || len(got) != 2 || got[1].ID != "3" {
 		t.Fatalf("got %v %v", got, err)
 	}
@@ -60,7 +60,7 @@ func TestListPublishedPageCap(t *testing.T) {
 	f := newFakeHost(t, func(c call, out any) error {
 		return json.Unmarshal([]byte(`{"items":[],"next_cursor":"more"}`), out)
 	})
-	if _, err := listPublished("doc"); err != nil {
+	if _, err := listPublished("doc", func(e entity) entity { return e }); err != nil {
 		t.Fatal(err)
 	}
 	if n := f.count(sdk.FnEntitiesList); n != 20 {
@@ -79,7 +79,7 @@ func TestListPublishedDocCap(t *testing.T) {
 		b, _ := json.Marshal(map[string]any{"items": items, "next_cursor": "more"})
 		return json.Unmarshal(b, out)
 	})
-	got, _ := listPublished("doc")
+	got, _ := listPublished("doc", func(e entity) entity { return e })
 	if len(got) != 1000 {
 		t.Fatalf("%d docs, want 1000", len(got))
 	}
@@ -100,10 +100,10 @@ func TestGetByPathNotFound(t *testing.T) {
 	}
 }
 
-func byID(es ...entity) map[string]entity {
-	m := map[string]entity{}
+func byID(es ...entity) map[string]indexDoc {
+	m := map[string]indexDoc{}
 	for _, e := range es {
-		m[e.ID] = e
+		m[e.ID] = toIndexDoc(e)
 	}
 	return m
 }
@@ -134,7 +134,7 @@ func TestSectionAndGroup(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			s, g := sectionAndGroup(tc.e, all)
+			s, g := sectionAndGroup(toIndexDoc(tc.e), all)
 			if s != tc.section || g != tc.group {
 				t.Fatalf("got %q %q, want %q %q", s, g, tc.section, tc.group)
 			}
@@ -144,7 +144,7 @@ func TestSectionAndGroup(t *testing.T) {
 
 func TestSectionAndGroupCycle(t *testing.T) {
 	a, b, c := doc("a", "a", "b"), doc("b", "b", "c"), doc("c", "c", "a")
-	s, g := sectionAndGroup(a, byID(a, b, c))
+	s, g := sectionAndGroup(toIndexDoc(a), byID(a, b, c))
 	if s == "" || g != "guide" {
 		t.Fatalf("cycle gave %q %q", s, g)
 	}
@@ -152,7 +152,7 @@ func TestSectionAndGroupCycle(t *testing.T) {
 
 func TestSchemaSlugListArg(t *testing.T) {
 	f := newFakeHost(t, func(_ call, out any) error { return json.Unmarshal([]byte(`{"items":[]}`), out) })
-	if _, err := listPublished("guide"); err != nil {
+	if _, err := listPublished("guide", func(e entity) entity { return e }); err != nil {
 		t.Fatal(err)
 	}
 	if f.calls[0].Args["schema_slug"] != "guide" {
