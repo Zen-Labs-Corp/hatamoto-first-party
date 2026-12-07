@@ -262,6 +262,13 @@ func (m *qmodel) rules() []sqlRule {
 			}
 			return "", 0, nil
 		}},
+		{"WHERE id = $1::bigint AND state = 'cancelled' AND finished_at", func([]any) (string, int64, error) {
+			if m.issueState != "cancelled" || m.count("sent")+m.count("sending")+m.count("unknown") == 0 {
+				return "", 0, nil
+			}
+			m.issueState = "stopped"
+			return "", 1, nil
+		}},
 		{"SELECT state FROM issues WHERE id", func([]any) (string, int64, error) { return `"` + m.issueState + `"`, 0, nil }},
 		{"UPDATE issues SET state = 'done'", func([]any) (string, int64, error) {
 			if m.issueState == "sending" && m.count("queued")+m.count("sending") == 0 {

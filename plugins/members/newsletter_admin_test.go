@@ -49,6 +49,7 @@ func adminFixture(t *testing.T) (*nlHost, *imodel) {
 		sqlRule{"INSERT INTO email_segments", okCell("")},
 		sqlRule{"WHERE id = $1::bigint AND state = 'planned'", func([]any) (string, int64, error) { return "", 0, nil }},
 		sqlRule{"UPDATE issues SET state = CASE", func([]any) (string, int64, error) { return "", 0, nil }},
+		sqlRule{"WHERE id = $1::bigint AND state = 'cancelled' AND finished_at", func([]any) (string, int64, error) { return "", 0, nil }}, // stop recheck: no sends
 		sqlRule{"SELECT state FROM issues WHERE id", okCell(`""`)},
 	)
 	return h, m

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strings"
@@ -139,7 +140,19 @@ func TestIssueLinksStored(t *testing.T) {
 	useClock(t, clock0)
 	h.settings = `{"postal_address":"1 Main St"}`
 	h.entities = []map[string]any{composeEntity("published", map[string]any{attrBody: `<p><a href="/about">a</a> <a href="/b">b</a></p>`})}
-	seen := interceptDB(t, sqlRule{"INSERT INTO issue_links", okCell("")})
+	stored := `[]`
+	var frozen string // issues.access, set only while NULL
+	interceptDB(t, sqlRule{"SET access = $2::jsonb WHERE id = $1::bigint AND access IS NULL", func(a []any) (string, int64, error) {
+		if frozen != "" {
+			return "", 0, nil
+		}
+		frozen = a[1].(string)
+		return "", 1, nil
+	}}, sqlRule{"FROM issue_links WHERE issue_id", func([]any) (string, int64, error) { return stored, 0, nil }})
+	seen := interceptDB(t, sqlRule{"INSERT INTO issue_links", func(a []any) (string, int64, error) {
+		stored = a[1].(string) // the insert's links array has the select's shape
+		return "", 1, nil
+	}})
 	c, ok := readyIssue(issue{ID: 5, EntityID: "e1", State: "started"}, nlSettings{settings: settings{PostalAddress: "1 Main St"}})
 	if !ok || len(c.body.Links) != 2 || len(*seen) != 1 {
 		t.Fatalf("ready %v, links %v, %d statements", ok, c.body.Links, len(*seen))
@@ -147,9 +160,9 @@ func TestIssueLinksStored(t *testing.T) {
 	if got := (*seen)[0].args; got[0].(float64) != 5 || !strings.Contains(got[1].(string), `"p":"/about"`) || !strings.Contains(got[1].(string), `"i":1`) {
 		t.Errorf("args %v", got)
 	}
-	// A sending issue already has them.
+	// A sending issue already has them, and its frozen access level.
 	n := len(*seen)
-	readyIssue(issue{ID: 5, EntityID: "e1", State: "sending"}, nlSettings{settings: settings{PostalAddress: "1 Main St"}})
+	readyIssue(issue{ID: 5, EntityID: "e1", State: "sending", Access: json.RawMessage(frozen)}, nlSettings{settings: settings{PostalAddress: "1 Main St"}})
 	if len(*seen) != n {
 		t.Error("links written again")
 	}
