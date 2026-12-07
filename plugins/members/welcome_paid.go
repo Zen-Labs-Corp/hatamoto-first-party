@@ -100,7 +100,7 @@ func completeCheckoutReturn(sessionID string, at time.Time, current *session) re
 	}
 	memberID, signIn, err := applyCheckoutCompleted(patch)
 	if err != nil {
-		logWarn("return: apply " + err.Error())
+		logWarn("return: apply " + hostCode(err))
 		release() // the payer may reload, and the webhook still applies the plan
 		if errors.Is(err, errNoEmail) {
 			return none

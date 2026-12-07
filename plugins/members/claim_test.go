@@ -225,6 +225,25 @@ func TestAnonymousCheckoutHoldsClaim(t *testing.T) {
 	}
 }
 
+// The claim mail shares the per-address hourly budget of sign-in mails; the
+// claim is stored either way.
+func TestClaimMailIsRateLimited(t *testing.T) {
+	r := newClaimRig(t, "active")
+	for i := 0; i < signInsPerHour; i++ {
+		if !rateAllow("ada@example.com") {
+			t.Fatal("budget spent early")
+		}
+	}
+	r.checkout(t)
+	if len(r.h.mails) != 0 || len(r.m.tokens) != 0 {
+		t.Fatalf("mails %d tokens %d over the limit", len(r.h.mails), len(r.m.tokens))
+	}
+	if len(r.m.claims) != 1 {
+		t.Fatalf("claim not stored: %+v", r.m.claims)
+	}
+	assertNoSecrets(t, r.h.logs)
+}
+
 func TestClaimLinkSignsInAndAttaches(t *testing.T) {
 	r := newClaimRig(t, "pending")
 	r.checkout(t)

@@ -100,6 +100,10 @@ func holdClaim(m *member, p planPatch) error {
 		return err
 	}
 	logWarn("checkout: payment held as a claim of an existing member")
+	if !rateAllow(m.Email) {
+		logWarn("claim: mail not sent, address over its hourly limit")
+		return nil
+	}
 	st, err := loadSettings()
 	if err != nil {
 		logWarn("claim: settings " + hostCode(err))
