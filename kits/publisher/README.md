@@ -3,8 +3,8 @@
 An independent publishing business in one kit: a newsletter, a magazine or a research desk that
 lives on your own site, with members, paid subscriptions and email in one place, and the archive
 and the audience kept on your own domain. It installs eight plugins and the `kazahana` theme,
-adds an Episodes content type, 14 pages and two menus. It needs a Hatamoto release that carries
-`content.access`, v1.4.x or newer (`sdk ^0.31`). Plugin details:
+adds an Episodes content type, 14 pages and two menus. It needs Hatamoto v1.5.1 or newer, the
+first release that carries `content.access` (`sdk ^0.31`); an older core refuses the kit. Plugin details:
 [members](../../plugins/members/README.md),
 [share-buttons](../../plugins/share-buttons/README.md),
 [popups](../../plugins/popups/README.md),
