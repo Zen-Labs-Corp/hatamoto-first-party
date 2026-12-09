@@ -1,4 +1,4 @@
-// Command members is a Hatamoto plugin. Members, paid subscriptions and newsletters: email sign-in, free and paid tiers through Stripe, a post that sends as an email, member import and a growth dashboard.
+// Command members is a Hatamoto plugin. Members, paid subscriptions and newsletters: email sign-in, free and paid tiers through Stripe, posts sent as email, member import and a growth dashboard.
 //
 // This version builds the free-member loop: signup with consent, single-use
 // email-link sign-in, cookie sessions, the /signin /welcome /account pages,
