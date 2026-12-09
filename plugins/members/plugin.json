@@ -1,8 +1,8 @@
 {
   "name": "members",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "sdk": "^0.31",
-  "description": "Members, paid subscriptions and newsletters: email sign-in, free and paid tiers through Stripe, a post that sends as an email, member import and a growth dashboard.",
+  "description": "Members, paid subscriptions and newsletters: email sign-in, free and paid tiers through Stripe, posts sent as email, member import and a growth dashboard.",
   "permissions": [
     "db",
     "kv",
