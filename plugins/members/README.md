@@ -2,7 +2,9 @@
 
 Members, paid subscriptions and newsletters: email sign-in, free and paid tiers through Stripe, a post that sends as an email, member import and a growth dashboard.
 
-This version covers free and paid members: visitors sign up with their email address and a recorded consent, sign in with a single-use link (no password), keep a small account with saved posts and email preferences, and download their own data. The owner can add paid tiers, billed monthly or yearly through Stripe, and restrict posts to paying subscribers. The site team gets a Members tab with search, labels, a manual add, complimentary plans and a CSV export, and the owner a Tiers tab. It also sends a post as an email to the readers you choose (see Newsletter). Import arrives in a later version.
+This version covers free and paid members: visitors sign up with their email address and a recorded consent, sign in with a single-use link (no password), keep a small account with saved posts and email preferences, and download their own data. The owner can add paid tiers, billed monthly or yearly through Stripe, and restrict posts to paying subscribers. The site team gets a Members tab with search, labels, a manual add, complimentary plans and a CSV export, and the owner a Tiers tab. It also sends a post as an email to the readers you choose (see Newsletter), imports members from a CSV file with a dry run first (see Import members), and shows a growth dashboard (see Dashboard).
+
+**Requires Hatamoto v1.5.1 or later.** v1.5.1 is the first core that enforces the plugin's access answers on members-only posts and sends the `hm_attr` signup source. An older core (v1.5.0 included) installs the plugin but does not hold back restricted posts, so do not run it there. The plugin manifest has no minimum-core field; the publisher kit's `content.access` requirement refuses older cores on its own.
 
 ## Use
 
