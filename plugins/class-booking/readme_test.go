@@ -1,0 +1,106 @@
+package main
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// readmeSection is the text under "## name" up to the next "## ".
+func readmeSection(t *testing.T, name string) string {
+	t.Helper()
+	_, after, ok := strings.Cut(readFile(t, "README.md"), "\n## "+name+"\n")
+	if !ok {
+		t.Fatalf("README has no %q section", name)
+	}
+	section, _, _ := strings.Cut(after, "\n## ")
+	return section
+}
+
+func TestReadmeSections(t *testing.T) {
+	for _, h := range []string{"Use", "Settings", "Permissions", "Data kept", "Limits", "Build", "License"} {
+		readmeSection(t, h)
+	}
+	if !strings.Contains(readmeSection(t, "Use"), "Time zone") {
+		t.Error("README Use does not tell the owner to set the time zone")
+	}
+	if !strings.Contains(readFile(t, "README.md"), m(t).Description) {
+		t.Error("README does not carry the manifest description")
+	}
+}
+
+func m(t *testing.T) manifestFile { return loadManifest(t) }
+
+// TestReadmeSettings: every settings key has its line.
+func TestReadmeSettings(t *testing.T) {
+	section := readmeSection(t, "Settings")
+	for k := range m(t).Settings.Properties {
+		if !strings.Contains(section, "- `"+k+"`:") {
+			t.Errorf("README Settings has no line for %s", k)
+		}
+	}
+}
+
+// TestReadmeExplainsPermissions: every permission has a line, and no other.
+func TestReadmeExplainsPermissions(t *testing.T) {
+	section := readmeSection(t, "Permissions")
+	want := map[string]bool{}
+	for _, p := range m(t).Permissions {
+		want[p] = true
+		if !strings.Contains(section, "- `"+p+"`:") {
+			t.Errorf("README Permissions does not explain %s", p)
+		}
+	}
+	for _, got := range regexp.MustCompile("(?m)^- `([a-z.]+)`:").FindAllStringSubmatch(section, -1) {
+		if !want[got[1]] {
+			t.Errorf("README explains %s, which the manifest does not request", got[1])
+		}
+	}
+	for _, later := range []string{"http.fetch", "stripe-signature", "allowed_hosts"} {
+		if strings.Contains(section, later) {
+			t.Errorf("README Permissions mentions %s, which belongs to a later release", later)
+		}
+	}
+}
+
+func TestReadmeNeutral(t *testing.T) {
+	text := readFile(t, "README.md")
+	for _, bad := range []string{"local" + "host", "/ho" + "me/", ".p" + "i/", "Goland" + "Projects", "g" + "mail", "brief"} {
+		if strings.Contains(text, bad) {
+			t.Errorf("README contains %q", bad)
+		}
+	}
+}
+
+// TestReadmeDataKept: each kind of personal data has its reason and its
+// retention in the README (ISC-9).
+func TestReadmeDataKept(t *testing.T) {
+	section := readmeSection(t, "Data kept")
+	for _, want := range []string{
+		"name, email address and an optional phone number", "Terms acceptances", "attendance", "Credits ledger", "Purchases",
+		"Stripe customer and subscription ids", "never receives, stores or logs card data", "hashed", "30 days", "90 days",
+		"`retention_months`", "24", "anonymised", "stores no customer data yet", "Audit log",
+	} {
+		if !strings.Contains(section, want) {
+			t.Errorf("README Data kept does not say %q", want)
+		}
+	}
+	// One line per table that can hold personal data, each with a reason.
+	for _, field := range []string{"Customers", "Terms acceptances", "Bookings and attendance", "Credits ledger", "Purchases", "Memberships", "Sign-in tokens", "Auth sessions", "Webhook events", "Mail queue", "Audit log"} {
+		if !strings.Contains(section, "- **"+field+"**:") {
+			t.Errorf("README Data kept has no line for %s", field)
+		}
+	}
+}
+
+// TestReadmeClaimsNothingLater: the release has no booking, payment or cancel
+// feature, so the README must not offer one as available.
+func TestReadmeClaimsNothingLater(t *testing.T) {
+	use := readmeSection(t, "Use")
+	if !strings.Contains(use, "come in later releases") || !strings.Contains(use, "sends no email in this release") {
+		t.Error("README Use does not say what later releases bring")
+	}
+	if strings.Contains(readFile(t, "README.md"), "retention job runs") {
+		t.Error("README claims the retention job runs")
+	}
+}
