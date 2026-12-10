@@ -43,10 +43,14 @@ func readSettings() (settings, error) {
 	return s, nil
 }
 
-// serve answers the four form routes. A visitor never sees an error page: a
+// serve answers the form routes and the signed webhook (which has its own
+// rules and comes first). A visitor never sees an error page: a
 // refusal or a failure is a 303 with a message cookie. The one exception is a
 // cross-site post (CONTRACT.md § 8): 403, no cookie, no host call.
 func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
+	if r.Method == "POST" && (r.Pattern == routeWebhook || (r.Pattern == "" && r.Path == routeWebhook)) {
+		return webhookRoute(r), nil
+	}
 	defer func() {
 		if rec := recover(); rec != nil {
 			resp, err = see303(pathCart, msgCookie(cartmath.Refusal{Code: "error"})), nil
