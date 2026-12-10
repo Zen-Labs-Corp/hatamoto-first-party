@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"strconv"
+	"strings"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -275,4 +276,80 @@ func serveOrder(r sdk.HTTPRequest) sdk.HTTPResponse {
 	d := o.detail(orderRef(f.OrderPrefix, o.Number), ownerOnly(r.User))
 	d["ok"] = true
 	return jsonReply(200, d)
+}
+
+// transitionSQL moves an order one step forward and queues the buyer's mail
+// in the same statement. $1 is the order id, $2 the time; set may use $3. The
+// condition is the only way in: an order in another state changes nothing, so
+// a step never goes back and a second click queues no second mail.
+func transitionSQL(set, cond, kind string) string {
+	return `WITH o AS (
+  UPDATE orders SET ` + set + `, updated_at = $2::timestamptz
+  WHERE id = $1 AND ` + cond + ` RETURNING id
+), m AS (
+  INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
+  SELECT '` + kind + `', o.id, '` + kind + `:' || o.id, $2::timestamptz, $2::timestamptz FROM o
+  ON CONFLICT (dedupe) DO NOTHING RETURNING 1
+) SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM o))`
+}
+
+var (
+	shipSQL = transitionSQL("status = 'shipped', shipped_at = $2::timestamptz, tracking_url = $3",
+		"method = 'delivery' AND status IN ('paid', 'paid_short')", mailOrderShipped)
+	readySQL = transitionSQL("status = 'ready', ready_at = $2::timestamptz",
+		"method = 'collection' AND status IN ('paid', 'paid_short')", mailOrderReady)
+	collectedSQL = transitionSQL("status = 'collected', collected_at = $2::timestamptz",
+		"method = 'collection' AND status IN ('paid', 'paid_short', 'ready')", mailOrderCollected)
+)
+
+// serveShip answers POST /admin/orders/{id}/ship {"tracking_url"}.
+func serveShip(r sdk.HTTPRequest) sdk.HTTPResponse {
+	var body struct {
+		TrackingURL string `json:"tracking_url"`
+	}
+	if msg := decodeBody(r, &body); msg != "" {
+		return failReply(400, msg)
+	}
+	link := strings.TrimSpace(body.TrackingURL)
+	if !validTrackingURL(link) {
+		return failReply(400, "The tracking link must be a web address (http or https), up to 500 characters.")
+	}
+	return moveOrder(r, shipSQL, "shipped", []any{link})
+}
+
+// serveReady answers POST /admin/orders/{id}/ready.
+func serveReady(r sdk.HTTPRequest) sdk.HTTPResponse { return serveStep(r, readySQL, "ready") }
+
+// serveCollected answers POST /admin/orders/{id}/collected.
+func serveCollected(r sdk.HTTPRequest) sdk.HTTPResponse {
+	return serveStep(r, collectedSQL, "collected")
+}
+
+// serveStep is a step with no input: the body is empty or {}.
+func serveStep(r sdk.HTTPRequest, sql, status string) sdk.HTTPResponse {
+	if strings.TrimSpace(r.Body) != "" {
+		var none struct{}
+		if msg := decodeBody(r, &none); msg != "" {
+			return failReply(400, msg)
+		}
+	}
+	return moveOrder(r, sql, status, nil)
+}
+
+// moveOrder runs a transition statement for the order in the path.
+func moveOrder(r sdk.HTTPRequest, sql, status string, extra []any) sdk.HTTPResponse {
+	id, ok := pathID(r)
+	if !ok {
+		return failReply(404, "not found")
+	}
+	var res struct {
+		Done bool `json:"done"`
+	}
+	if err := dbJSON(sql, &res, append([]any{id, stamp(now())}, extra...)...); err != nil {
+		return unavailable()
+	}
+	if !res.Done {
+		return failReply(409, "This order cannot be marked "+status+" now; reload it.")
+	}
+	return jsonReply(200, map[string]any{"ok": true, "status": status})
 }

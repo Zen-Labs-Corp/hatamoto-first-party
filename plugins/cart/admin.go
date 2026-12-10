@@ -28,9 +28,9 @@ type adminRoute struct {
 var adminRoutes = []adminRoute{
 	{"GET", "/admin/orders", false, serveOrders},
 	{"GET", "/admin/orders/{id}", false, serveOrder},
-	{"POST", "/admin/orders/{id}/ship", false, notYet},
-	{"POST", "/admin/orders/{id}/ready", false, notYet},
-	{"POST", "/admin/orders/{id}/collected", false, notYet},
+	{"POST", "/admin/orders/{id}/ship", false, serveShip},
+	{"POST", "/admin/orders/{id}/ready", false, serveReady},
+	{"POST", "/admin/orders/{id}/collected", false, serveCollected},
 	{"POST", "/admin/orders/{id}/refund", true, notYet},
 	{"POST", "/admin/orders/{id}/cancel", true, notYet},
 	{"GET", "/admin/orders/{id}/slip", false, notYet},

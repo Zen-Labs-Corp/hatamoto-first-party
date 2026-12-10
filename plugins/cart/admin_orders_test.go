@@ -267,3 +267,90 @@ func TestAdminOrdersStatementsPassGuardWords(t *testing.T) {
 		assertGuardWords(t, s)
 	}
 }
+
+func mailKinds(t *testing.T, e *pgEnvT, id int64) int64 {
+	t.Helper()
+	return count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1`, id)
+}
+
+func TestAdminShip(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{})
+	pickup, _ := seedOrder(t, e, seedOrd{Method: "collection"})
+
+	for _, body := range []string{`{"tracking_url":"javascript:x"}`, `{"tracking_url":"https://track.example/` + strings.Repeat("a", 500) + `"}`, `{"tracking":"x"}`, `{"tracking_url":"https://track.example"} {}`} {
+		if code, _, _ := adminCall(t, "POST", "/admin/orders/{id}/ship", "editor", id, nil, body); code != 400 {
+			t.Errorf("ship %.60q = %d, want 400", body, code)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE status = 'shipped'`); n != 0 || mailKinds(t, e, id) != 0 {
+		t.Fatalf("a refused ship changed something (%d shipped)", n)
+	}
+	code, m, body := adminCall(t, "POST", "/admin/orders/{id}/ship", "editor", id, nil, `{"tracking_url":" https://track.example/t/1 "}`)
+	if code != 200 || m["status"] != "shipped" {
+		t.Fatalf("ship = %d %s", code, body)
+	}
+	if count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'shipped' AND shipped_at IS NOT NULL AND tracking_url = 'https://track.example/t/1'`, id) != 1 ||
+		count(t, e, `SELECT count(*) FROM mail_queue WHERE dedupe = 'order_shipped:' || $1::bigint::text AND kind = 'order_shipped'`, id) != 1 {
+		t.Error("the order is not shipped with its link and one mail")
+	}
+	// Twice, and a collection order: 409, still one mail.
+	if code, _, _ := adminCall(t, "POST", "/admin/orders/{id}/ship", "owner", id, nil, `{}`); code != 409 {
+		t.Errorf("second ship = %d, want 409", code)
+	}
+	if code, _, _ := adminCall(t, "POST", "/admin/orders/{id}/ship", "owner", pickup, nil, `{}`); code != 409 {
+		t.Errorf("ship a collection order = %d, want 409", code)
+	}
+	if mailKinds(t, e, id) != 1 || mailKinds(t, e, pickup) != 0 {
+		t.Error("a refused ship queued a mail")
+	}
+	// A shipped order cannot be un-shipped by ready or collected either.
+	if code, _, _ := adminCall(t, "POST", "/admin/orders/{id}/collected", "owner", id, nil, ""); code != 409 {
+		t.Errorf("collected on a delivery order = %d, want 409", code)
+	}
+	if code, _, _ := adminCall(t, "POST", "/admin/orders/{id}/ship", "owner", 987654, nil, `{}`); code != 409 {
+		t.Errorf("unknown order = %d, want 409", code)
+	}
+	assertGuardWords(t, shipSQL)
+}
+
+func TestAdminReadyAndCollected(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{Method: "collection"})
+	short, _ := seedOrder(t, e, seedOrd{Method: "collection", Status: "paid_short", Hold: "none"})
+	post := func(step string, id int64, body string) (int, map[string]any) {
+		code, m, _ := adminCall(t, "POST", "/admin/orders/{id}/"+step, "editor", id, nil, body)
+		return code, m
+	}
+	if code, _ := post("collected", id, `{"x":1}`); code != 400 {
+		t.Errorf("unknown key = %d, want 400", code)
+	}
+	if code, m := post("ready", id, ""); code != 200 || m["status"] != "ready" {
+		t.Fatalf("ready = %d %v", code, m)
+	}
+	if code, _ := post("ready", id, "{}"); code != 409 {
+		t.Errorf("ready twice = %d, want 409", code)
+	}
+	if code, m := post("collected", id, "{}"); code != 200 || m["status"] != "collected" {
+		t.Fatalf("collected = %d %v", code, m)
+	}
+	if code, _ := post("ready", id, "{}"); code != 409 {
+		t.Errorf("ready after collected = %d, want 409", code)
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind IN ('order_ready', 'order_collected')`, id); n != 2 {
+		t.Errorf("%d mails, want order_ready and order_collected", n)
+	}
+	if count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND ready_at IS NOT NULL AND collected_at IS NOT NULL`, id) != 1 {
+		t.Error("ready_at and collected_at are not both set")
+	}
+	// A paid_short order may be collected straight away.
+	if code, _ := post("collected", short, "{}"); code != 200 {
+		t.Errorf("collect a paid_short order = %d, want 200", code)
+	}
+	// Stock is never touched by a step.
+	if count(t, e, `SELECT count(*) FROM stock`) != 0 {
+		t.Error("a step wrote stock")
+	}
+	assertGuardWords(t, readySQL)
+	assertGuardWords(t, collectedSQL)
+}
