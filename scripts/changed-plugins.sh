@@ -21,7 +21,7 @@ else
     list=$(all)
   else
     list=$(sed -n 's#^\(plugins/[^/]*\)/.*#\1#p' <<<"$files" | sort -u | while read -r d; do
-      [ -f "$d/plugin.json" ] && echo "$d"; done)
+      if [ -f "$d/plugin.json" ]; then echo "$d"; fi; done)
   fi
 fi
 
