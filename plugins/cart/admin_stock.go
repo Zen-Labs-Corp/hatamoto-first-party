@@ -1,0 +1,222 @@
+package main
+
+import (
+	"strings"
+
+	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
+	"hatamoto.dev/sdk"
+)
+
+// The Stock screen: one row per variant of every product, with the stock row
+// and the units sitting in live carts beside it.
+
+const (
+	listPageSize = 100
+	listMaxPages = 20
+
+	stateUntracked = "untracked"
+	stateUnset     = "unset"
+	stateSoldOut   = "sold out"
+	stateLow       = "low"
+	stateOK        = "ok"
+)
+
+// listedProduct is a product entry of any status, as the Stock screen needs it.
+type listedProduct struct {
+	ID, Name, Status, SKU string
+	Variants              []variant
+	Extra                 map[string]varExtra
+	Rules                 cartmath.Rules
+}
+
+// stockRow is one line of the Stock screen.
+type stockRow struct {
+	ProductID     string `json:"product_id"`
+	Product       string `json:"product"`
+	Status        string `json:"status"`
+	VariantKey    string `json:"variant_key"`
+	Variant       string `json:"variant"`
+	SKU           string `json:"sku"`
+	State         string `json:"state"`
+	Tracked       bool   `json:"tracked"`
+	OnHand        *int   `json:"on_hand"`
+	Reserved      int    `json:"reserved"`
+	InCarts       int    `json:"in_carts"`
+	RulesConflict bool   `json:"rules_conflict"`
+}
+
+// sqlAdminStock reads every stock row and the units in carts changed since $1.
+const sqlAdminStock = `SELECT jsonb_build_object(
+  'stock', COALESCE((SELECT jsonb_agg(jsonb_build_object('p', product_id, 'v', variant_key, 'on_hand', on_hand, 'reserved', reserved, 'tracked', tracked)) FROM stock), '[]'::jsonb),
+  'carts', COALESCE((SELECT jsonb_agg(jsonb_build_object('p', l.product_id, 'v', l.variant_key, 'q', l.q)) FROM
+     (SELECT cl.product_id, cl.variant_key, sum(cl.qty)::int AS q FROM cart_lines cl JOIN carts c ON c.id = cl.cart_id
+      WHERE c.updated_at > $1::timestamptz GROUP BY 1, 2) l), '[]'::jsonb))`
+
+type stockCell struct {
+	Product  string `json:"p"`
+	Variant  string `json:"v"`
+	OnHand   int    `json:"on_hand"`
+	Reserved int    `json:"reserved"`
+	Tracked  bool   `json:"tracked"`
+}
+
+type stockRead struct {
+	Stock []stockCell `json:"stock"`
+	Carts []struct {
+		Product string `json:"p"`
+		Variant string `json:"v"`
+		Qty     int    `json:"q"`
+	} `json:"carts"`
+}
+
+// listProducts reads every product entry, whatever its status: one host call
+// per page of 100, at most 20 pages.
+func listProducts() ([]listedProduct, error) {
+	var out []listedProduct
+	cursor := ""
+	for page := 0; page < listMaxPages; page++ {
+		args := map[string]any{"schema_slug": schemaProduct, "limit": listPageSize}
+		if cursor != "" {
+			args["cursor"] = cursor
+		}
+		var res struct {
+			Items      []entry `json:"items"`
+			NextCursor string  `json:"next_cursor"`
+		}
+		if err := callHost(sdk.FnEntitiesList, args, &res); err != nil {
+			return nil, err
+		}
+		for _, e := range res.Items {
+			if (e.SchemaSlug != "" && e.SchemaSlug != schemaProduct) || !validProductID(e.ID) {
+				continue
+			}
+			out = append(out, listedProduct{
+				ID: e.ID, Name: e.Name, Status: e.Status,
+				SKU:      cutRunes(strings.TrimSpace(attrString(e.Attributes["sku"])), maxSKU),
+				Variants: looseVariants(e.Attributes[kVariants]),
+				Extra:    variantExtras(e.Attributes[kVariants]),
+				Rules:    cartmath.ParseRules(e.Attributes[kStep], e.Attributes[kMin], e.Attributes[kMaxPerOrder]),
+			})
+		}
+		if res.NextCursor == "" {
+			break
+		}
+		cursor = res.NextCursor
+	}
+	return out, nil
+}
+
+// looseVariants reads the key and label of each variant and ignores its
+// price: a product without a price still lists, and a variant with a bad
+// price still gets its stock counted.
+func looseVariants(v any) []variant {
+	rows, _ := v.([]any)
+	var out []variant
+	seen := map[string]bool{}
+	for _, r := range rows {
+		m, _ := r.(map[string]any)
+		key, _ := m["key"].(string)
+		label := cutRunes(strings.TrimSpace(attrString(m["label"])), maxVariantLabel)
+		if m == nil || !variantKeyRe.MatchString(key) || seen[key] || label == "" || len(out) >= maxVariants {
+			continue
+		}
+		seen[key] = true
+		out = append(out, variant{Key: key, Label: label})
+	}
+	return out
+}
+
+// stockState is the state word of a variant. have is false for a variant
+// without a stock row, where new_product_stock decides.
+func stockState(c stockCell, have bool, s settings) string {
+	switch {
+	case !have && s.NewStock == "untracked":
+		return stateUnset
+	case !have:
+		return stateSoldOut
+	case !c.Tracked:
+		return stateUntracked
+	case c.OnHand-c.Reserved <= 0:
+		return stateSoldOut
+	case c.OnHand-c.Reserved <= s.LowStock:
+		return stateLow
+	}
+	return stateOK
+}
+
+// buildStock joins the product list with the stock rows. Rows of a product or
+// variant that is no longer listed come last, named "(removed)".
+func buildStock(products []listedProduct, rd stockRead, s settings) ([]stockRow, int) {
+	byKey := map[[2]string]stockCell{}
+	for _, c := range rd.Stock {
+		byKey[[2]string{c.Product, c.Variant}] = c
+	}
+	inCarts := map[[2]string]int{}
+	for _, c := range rd.Carts {
+		inCarts[[2]string{c.Product, c.Variant}] += c.Qty
+	}
+	used := map[[2]string]bool{}
+	var rows []stockRow
+	low := 0
+	add := func(row stockRow, c stockCell, have bool) {
+		k := [2]string{row.ProductID, row.VariantKey}
+		used[k] = true
+		row.State = stockState(c, have, s)
+		row.Tracked = !have && s.NewStock != "untracked" || have && c.Tracked
+		row.InCarts = inCarts[k]
+		if have {
+			n := c.OnHand
+			row.OnHand, row.Reserved = &n, c.Reserved
+			if c.Tracked && c.OnHand-c.Reserved <= s.LowStock {
+				low++
+			}
+		}
+		rows = append(rows, row)
+	}
+	for _, p := range products {
+		conflict := cartmath.RulesConflict(p.Rules)
+		keys := p.Variants
+		if len(keys) == 0 {
+			keys = []variant{{}}
+		}
+		for _, v := range keys {
+			sku := p.SKU
+			if x := p.Extra[v.Key]; x.SKU != "" {
+				sku = x.SKU
+			}
+			c, have := byKey[[2]string{p.ID, v.Key}]
+			add(stockRow{ProductID: p.ID, Product: p.Name, Status: p.Status, VariantKey: v.Key, Variant: v.Label,
+				SKU: sku, RulesConflict: conflict}, c, have)
+		}
+	}
+	for _, c := range rd.Stock {
+		if k := [2]string{c.Product, c.Variant}; !used[k] {
+			add(stockRow{ProductID: c.Product, Product: "(removed)", VariantKey: c.Variant}, c, true)
+		}
+	}
+	return rows, low
+}
+
+// serveStock answers GET /admin/stock: one list call per page and one
+// database call.
+func serveStock(sdk.HTTPRequest) sdk.HTTPResponse {
+	s, err := readSettings()
+	if err != nil {
+		return unavailable()
+	}
+	products, err := listProducts()
+	if err != nil {
+		logStep("stock list", err)
+		return failReply(503, "The product list could not be read; try again.")
+	}
+	var rd stockRead
+	if err := dbJSON(sqlAdminStock, &rd, cutoff()); err != nil {
+		return unavailable()
+	}
+	rows, low := buildStock(products, rd, s)
+	if rows == nil {
+		rows = []stockRow{}
+	}
+	return jsonReply(200, map[string]any{"ok": true, "rows": rows, "low": low,
+		"threshold": s.LowStock, "hour": s.LowStockHour, "new_product_stock": s.NewStock})
+}

@@ -140,3 +140,17 @@ func RuleLines(r Rules) []string {
 	}
 	return out
 }
+
+// RulesConflict reports a max_per_order the buy box can never satisfy: not a
+// multiple of the step, or below the minimum rounded up to the step.
+func RulesConflict(r Rules) bool {
+	if r.Max == 0 {
+		return false
+	}
+	if r.Step < 1 {
+		r.Step = 1
+	}
+	lo := max(r.Min, r.Step)
+	lo = (lo + r.Step - 1) / r.Step * r.Step
+	return r.Max%r.Step != 0 || r.Max < lo
+}
