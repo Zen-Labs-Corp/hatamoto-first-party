@@ -56,9 +56,35 @@ func TestReadmeExplainsPermissions(t *testing.T) {
 			t.Errorf("README explains %s, which the manifest does not request", got[1])
 		}
 	}
-	for _, later := range []string{"http.fetch", "stripe-signature", "allowed_hosts"} {
-		if strings.Contains(section, later) {
-			t.Errorf("README Permissions mentions %s, which belongs to a later release", later)
+	for _, want := range []string{"api.stripe.com", "stripe-signature"} {
+		if !strings.Contains(section, want) {
+			t.Errorf("README Permissions does not mention %s", want)
+		}
+	}
+}
+
+// TestReadmeStripeSetup: the owner is told the webhook address, every event
+// to select, and to start with test keys.
+func TestReadmeStripeSetup(t *testing.T) {
+	section := readmeSection(t, "Stripe setup")
+	for _, want := range []string{"/p/class-booking/stripe/webhook", "test keys", "customer portal", "whsec_", "live keys"} {
+		if !strings.Contains(section, want) {
+			t.Errorf("README Stripe setup does not say %q", want)
+		}
+	}
+	for typ := range hookTypes {
+		if !strings.Contains(section, "`"+typ+"`") {
+			t.Errorf("README Stripe setup lacks the event %s", typ)
+		}
+	}
+}
+
+// TestReadmeConsumerRules: renewal terms, cancelling and receipts are explained.
+func TestReadmeConsumerRules(t *testing.T) {
+	section := readmeSection(t, "Limits")
+	for _, want := range []string{"renew", "cancel", "receipt"} {
+		if !strings.Contains(strings.ToLower(section), want) {
+			t.Errorf("README Limits does not say %q", want)
 		}
 	}
 }
@@ -80,6 +106,7 @@ func TestReadmeDataKept(t *testing.T) {
 		"name, email address and an optional phone number", "Terms acceptances", "attendance", "Credits ledger", "Purchases",
 		"Stripe customer and subscription ids", "never receives, stores or logs card data", "hashed", "30 days", "90 days",
 		"`retention_months`", "24", "anonymised", "48 hours", "Delete my account", "Audit log",
+		"Stripe checkout", "payment intent", "invoice", "cancel it in Stripe",
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("README Data kept does not say %q", want)
@@ -93,8 +120,8 @@ func TestReadmeDataKept(t *testing.T) {
 	}
 }
 
-// TestReadmeClaimsNothingLater: the release has online booking but no payment
-// or front desk, so the README must not offer those as available.
+// TestReadmeClaimsNothingLater: the release has online booking and payment but
+// no front desk, so the README must not offer that as available.
 func TestReadmeClaimsNothingLater(t *testing.T) {
 	use := readmeSection(t, "Use")
 	if !strings.Contains(use, "come in later releases") {
