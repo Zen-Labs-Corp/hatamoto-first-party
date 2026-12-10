@@ -110,7 +110,7 @@ Manifest path; served at `/p/class-booking<path>`; `public: true`, no roles. Eve
 
 ## 8. Admin `ui` and admin routes
 
-Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screens: Timetable, Rooms (scaffold), Products (pay), Emails (book), Front desk, Customers (desk), Settings (core's plugin settings tab, no admin route). Role legend: `owner+editor` or `owner`. Refunds happen in Stripe; `charge.refunded` voids unused credits, so there is no refund route. When the studio cancels a class, each booking gets back what it used and every booked customer gets an email (upfront Class cancel): a card payment or a spent credit or pack credit comes back as a session credit, an unpaid pay-at-desk booking is just cancelled, a membership booking is cancelled with no credit.
+Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screens: Timetable, Rooms (scaffold), Products (pay), Emails (book), Front desk, Customers (desk), Settings (core's plugin settings tab, no admin route). Role legend: `owner+editor` or `owner`. Refunds happen in Stripe; `charge.refunded` voids unused credits, so there is no refund route. When the studio cancels a class, each booking gets back what it used and every booked customer gets an email (upfront Class cancel): a card payment or a spent drop-in, intro or pack credit comes back as a session credit on the same purchase (same `applies_to`, so a full Stripe refund of that purchase voids it), an unpaid pay-at-desk booking is just cancelled, a membership booking is cancelled with no credit and no longer counts against a limited allowance.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -136,7 +136,7 @@ Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screen
 | `GET /admin/customers` | owner+editor | desk | |
 | `POST /admin/customers` | owner+editor | desk | |
 | `GET /admin/customers/{id}` | owner+editor | desk | |
-| `POST /admin/sessions/{id}/cancel` | owner+editor | pay | marks the session cancelled, cancels every booking and mails `session_cancelled`; a booking that was paid (card, or a spent drop-in or pack credit) gets one session credit back, an unpaid pay-at-desk booking and a membership booking get none; owns this because it needs bookings (book), credits and mail (pay) |
+| `POST /admin/sessions/{id}/cancel` | owner+editor | pay | marks the session cancelled, cancels every booking and mails `session_cancelled`; a booking that was paid (card, or a spent drop-in, intro or pack credit) gets one session credit back, linked to the original purchase and keeping its `applies_to` (a full Stripe refund of that purchase voids it); an unpaid pay-at-desk booking gets none; a membership booking gets no credit and no longer counts against a limited allowance; owns this because it needs bookings (book), credits and mail (pay) |
 | `GET /admin/products` | owner | pay | |
 | `POST /admin/products` | owner | pay | |
 | `POST /admin/products/{id}/archive` | owner | pay | |
@@ -159,7 +159,7 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 | `late_cancel_rule` | `"forfeit"` | scaffold | `forfeit` or `free` |
 | `waitlist_cutoff_minutes` | 120 | scaffold | |
 | `waitlist_max` | 10 | scaffold | |
-| `hold_minutes` | 30 | scaffold | minimum 30 (Stripe's minimum session life), maximum 120; `POST /checkout` extends the hold to now + `hold_minutes` + 5 minutes |
+| `hold_minutes` | 30 | scaffold | minimum 30 (Stripe's minimum session life), maximum 120; `POST /checkout` extends the hold to now + `hold_minutes` + 5 minutes; the Checkout link itself lasts 31 minutes |
 | `signin_link_minutes` | 30 | scaffold | |
 | `pay_at_desk` | true | scaffold | |
 | `terms_path` | `"/waiver"` | scaffold | |
@@ -304,7 +304,7 @@ All four are taken. The theme variants `kasumi-club` and `kasumi-cowork` reuse t
 - Club hooks: all four used-by rows of section 18 are taken.
 - Gym JSON-LD: core business type HealthClub; the theme prints no business node.
 - Self delete: the route `POST /account/delete` stays, with Download my data at `GET /account/data`.
-- Class cancel: when the studio cancels a class, everyone booked gets an email; customers who paid (card, or a spent drop-in or pack credit) get a session credit back, unpaid desk bookings are just cancelled and membership bookings are cancelled with no credit; the owner refunds in Stripe if wanted. `POST /admin/sessions/{id}/cancel` is owned by pay.
+- Class cancel: when the studio cancels a class, everyone booked gets an email; customers who paid (card, or a spent drop-in, intro or pack credit) get a session credit back, linked to the original purchase with the same `applies_to` (a full Stripe refund of that purchase voids it), unpaid desk bookings are just cancelled, and membership bookings are cancelled with no credit and no longer count against a limited allowance; the owner refunds in Stripe if wanted. `POST /admin/sessions/{id}/cancel` is owned by pay.
 - Desk sales: the desk records pack and intro sales paid in person (adds the credits) through `POST /admin/customers/{id}/purchases`; memberships stay online. The desk cancels a booking through `POST /admin/bookings/{id}/cancel`.
 - Hold vs Checkout: `POST /checkout` extends the hold to now + `hold_minutes` + 5 minutes; Checkout `expires_at` = now + 31 minutes; a payment that finds no space still grants the full purchase, with no booking (section 15).
 - Sign-in mail: at most `signin_links_per_hour` links per address and 100 per hour overall.
