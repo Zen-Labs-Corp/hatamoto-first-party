@@ -4,6 +4,8 @@
 
 Needs cart 0.1.1. The product summary is a plain-text box (it opened the rich-text editor, so pages showed `<p>` tags), and product structured data carries the shop currency. Summaries saved with tags before this version still show them on the product page until they are saved again.
 
+Kit apply does not change a content type that already exists. A shop that applied 0.1.0 keeps the rich-text Summary field on its Products type: switch it to a plain text box in the content type settings, or keep it (the cart cleans the tags out of structured data, the feed and product cards).
+
 ## 0.1.0
 
 First release: cart, reviews, social-feeds, subscriber-sync, popups and form-alerts; the ichi-go-ichi-e theme;
