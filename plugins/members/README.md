@@ -22,6 +22,8 @@ The plugin owns four page paths:
 
 Create these pages with a section of the matching type (`members_pricing`, `members_signin`, `members_welcome`, `members_account`), or add a text block with the anchor `members` and the plugin fills it. A theme can put a Save button on a post with the `plugin/members/save` partial, called with a value that holds the post's `id` and `path`, or with a plain form that posts `entity_id` and `return_to` to `/p/members/save`.
 
+`GET /p/members/session` tells a theme's header who is signed in. It answers `{"signed_in":false}` for a visitor without an active session, and `{"signed_in":true,"name":"...","saved":3,"account_url":"/account","signout_url":"/account"}` for a member. `name` is empty when the member gave none, and `saved` is the number of saved posts. Sign-out is a form on `/account` (it needs the page's token), so `signout_url` points there. The answer is `Cache-Control: private, no-store` and never holds the address. Any other answer (an error, a 404 on a site without the plugin) means signed out.
+
 The pages work without JavaScript.
 
 ### Members-only posts
