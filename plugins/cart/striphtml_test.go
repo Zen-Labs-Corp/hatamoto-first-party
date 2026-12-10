@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestStripHTML(t *testing.T) {
@@ -38,6 +39,30 @@ func TestStripHTML(t *testing.T) {
 	} {
 		if got := stripHTML(c.in); got != c.want {
 			t.Errorf("stripHTML(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestStripHTMLUnclosedTagsLinear(t *testing.T) {
+	in := strings.Repeat("<a", 200000)
+	start := time.Now()
+	got := stripHTML(in)
+	if got != in {
+		t.Errorf("unclosed tags changed the input (len %d, want %d)", len(got), len(in))
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("stripHTML took %v on unclosed tags, want linear time", d)
+	}
+}
+
+func TestStripHTMLEntities(t *testing.T) {
+	for in, want := range map[string]string{
+		"&notanentity;": "&notanentity;",
+		"&amp;":         "&",
+		"a &amp; b":     "a & b",
+	} {
+		if got := stripHTML(in); got != want {
+			t.Errorf("stripHTML(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"html"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // stripHTML turns a summary that may hold HTML (saved by the rich editor before
@@ -23,9 +24,8 @@ func stripHTML(s string) string {
 		}
 		end := strings.IndexByte(s[i:], '>')
 		if end < 0 {
-			b.WriteByte('<') // no closing '>' anywhere: literal text
-			i++
-			continue
+			b.WriteString(s[i:]) // no closing '>' anywhere: the rest is literal text
+			break
 		}
 		tag := s[i+1 : i+end]
 		i += end + 1
@@ -37,12 +37,21 @@ func stripHTML(s string) string {
 			b.WriteByte(' ')
 		}
 	}
-	text := entity.ReplaceAllStringFunc(b.String(), html.UnescapeString)
+	text := entity.ReplaceAllStringFunc(b.String(), decodeEntity)
 	return strings.Join(strings.Fields(text), " ")
 }
 
 // entity matches a terminated character reference such as &amp; or &#8217;.
 var entity = regexp.MustCompile(`&#?[A-Za-z0-9]+;`)
+
+// decodeEntity decodes a matched reference only when it decodes completely;
+// html.UnescapeString would otherwise decode a known prefix of an unknown name.
+func decodeEntity(ref string) string {
+	if dec := html.UnescapeString(ref); utf8.RuneCountInString(dec) <= 2 { // a reference yields at most two runes
+		return dec
+	}
+	return ref
+}
 
 // inlineTags are elements that sit inside a word run and add no break.
 var inlineTags = map[string]bool{
