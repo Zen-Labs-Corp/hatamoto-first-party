@@ -95,7 +95,7 @@ func TestBookPassesTheSourceAndSettings(t *testing.T) {
 			args = c.args
 		}
 	}
-	if len(args) != 14 || args[0] != 7.0 && args[0] != int64(7) || args[2] != "yoga" || args[3] != false || args[4] != 3 || args[6] != "Europe/Berlin" || args[7] != int64(0) || args[9] != "credit" || args[10] != false || args[11] != false || args[12] != "" || args[13] != "" {
+	if len(args) != 15 || args[0] != 7.0 && args[0] != int64(7) || args[2] != "yoga" || args[3] != false || args[4] != 3 || args[6] != "Europe/Berlin" || args[7] != int64(0) || args[9] != "credit" || args[10] != false || args[11] != false || args[12] != "" || args[13] != "" || args[14] != int64(0) {
 		t.Errorf("statement args = %#v", args)
 	}
 }
@@ -230,6 +230,40 @@ func TestPayAtDeskOwesTheChosenProduct(t *testing.T) {
 		if r.writes("claim_seq") != 1 {
 			t.Errorf("%s: %d booking statements, want 1", c.name, r.writes("claim_seq"))
 		}
+		wantID, _ := strconv.ParseInt(strings.TrimPrefix(strings.SplitN(c.want, "&", 2)[0], "/book?owing="), 10, 64)
+		if args := r.bookArgs(); len(args) != 15 || args[3] != true || args[14] != wantID {
+			t.Errorf("%s: booking args %v, want desk allowed and product %d", c.name, args, wantID)
+		}
+	}
+}
+
+// bookArgs are the arguments of the last booking statement.
+func (r *bookRig) bookArgs() []any {
+	for i := len(r.calls) - 1; i >= 0; i-- {
+		if strings.Contains(r.calls[i].sql, "claim_seq") {
+			return r.calls[i].args
+		}
+	}
+	return nil
+}
+
+func TestPayAtDeskRefusedWhenNothingFits(t *testing.T) {
+	r := deskRig(t, false)
+	inner := r.answer
+	r.answer = func(c call) (string, error) {
+		if c.sql == productsSQL {
+			b, _ := json.Marshal(priceList()[1:2]) // a pack only
+			return string(b), nil
+		}
+		return inner(c)
+	}
+	r.reason = "no_payment"
+	res := r.post("/checkout", url.Values{"session": {"7"}, "product": {"2"}, "pay": {"desk"}})
+	if res.Status != http.StatusSeeOther || res.Headers["Location"] != "/book?session=7&step=pay" {
+		t.Errorf("%d %q", res.Status, res.Headers["Location"])
+	}
+	if args := r.bookArgs(); len(args) != 15 || args[3] != false || args[14] != int64(0) {
+		t.Errorf("booking args %v, want desk not allowed", args)
 	}
 }
 
