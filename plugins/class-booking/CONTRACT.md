@@ -29,7 +29,7 @@ All plain; nothing Handle-with-care, so a kit grants all.
 | `settings` | permission | scaffold | |
 | `entities.read` | permission | scaffold | classes and instructors; read only |
 | `log` | permission | scaffold | |
-| `mail.send` | permission | scaffold | first use: mail template `session_cancelled`; later book and pay |
+| `mail.send` | permission | scaffold | first used by book (`signin_link`); later pay (`session_cancelled`, `purchase_receipt`) |
 | `http.fetch` | permission | pay | Stripe (host in section 3) |
 | `data.seal` | not used | contract | not in mvp |
 | `entities.write.own` | not used | contract | not in mvp |
@@ -41,6 +41,7 @@ All plain; nothing Handle-with-care, so a kit grants all.
 |---|---|---|---|
 | `api.stripe.com` | host | pay | `allowed_hosts` |
 | `stripe-signature` | header | pay | `request_headers`, webhook signature check |
+| `checkout.stripe.com`, `billing.stripe.com` | link targets | pay | not `allowed_hosts`; core refuses an off-site `Location`, so the plugin only prints a checked link to these hosts on a page |
 
 ## 4. Content types
 
@@ -55,14 +56,14 @@ Kit-owned: the kit (and the studio site type) creates them from the three append
 
 ## 5. Page paths and kit pages
 
-The manifest `page_paths` are these 7 of the 16 kit paths. Plugin pages use the `class-booking-page` type. Declared paths are served `private, no-store`, so they are never page-cached.
+The manifest `page_paths` are these 7 of the 17 kit pages. Plugin pages use the `class-booking-page` type. Declared paths are served `private, no-store`, so they are never page-cached.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `/` | kit page `home` (schema `page`), homepage switch | schedule | shows `class_today` and the schedule; live spaces need the path declared |
-| `/schedule` | kit page `schedule` | schedule | |
-| `/pricing` | kit page `pricing` | pay | |
-| `/new-here` | kit page `new-here` | pay | the intro product through `class_pricing` |
+| `/schedule` | kit page `schedule` (`class-booking-page`) | schedule | |
+| `/pricing` | kit page `pricing` (`class-booking-page`) | pay | |
+| `/new-here` | kit page `new-here` (`class-booking-page`) | pay | the intro product through `class_pricing` |
 | `/book` | kit page `book` (`class-booking-page`) | book | every step on one path; `step` picks the screen |
 | `/signin` | kit page `signin` (`class-booking-page`) | book | |
 | `/account` | kit page `account` (`class-booking-page`) | book | |
@@ -80,8 +81,8 @@ Nothing depends on `/classes/` or `/team/`; the manifest declares no path prefix
 | `class` | class entry id | schedule | `/schedule` filter |
 | `instructor` | instructor entry id | schedule | `/schedule` filter |
 | `time` | `morning`, `midday`, `evening` | schedule | `/schedule` filter |
-| `step` | `/book`: `signin`, `terms`, `confirm`, `pay`, `waitlist`, `cancel`, `booked`; `/signin`: `sent` | book, pay | `signin`: email form; `terms`: accept the current `terms_version`; `confirm`: pays-with line, cancel rule, Book; `pay`: no usable credit, products or pay at desk (pay); `waitlist`: join, used by `/book?session=<id>&step=waitlist`; `cancel`: dialog with the late-cancel text; `booked`: "You're booked"; `sent`: link sent |
-| `t` | one-time token | book | |
+| `step` | `/book`: `signin`, `terms`, `confirm`, `pay`, `waitlist`, `cancel`, `booked`; `/signin`: `sent` | book, pay | `signin`: email form; `terms`: accept the current `terms_version`; `confirm`: pays-with line, cancel rule, Book; `pay`: no usable credit, products or pay at desk (pay); `waitlist`: join, used by `/book?session=<id>&step=waitlist`; `cancel`: confirm screen, a plain form with the late-cancel text (no `dialog` element); `booked`: "You're booked"; `sent`: link sent |
+| `t` | one-time token | book | `/signin`: the link token for the Continue form |
 | `product` | product id | pay | `/book`, `/pricing` |
 | `next` | local path | book | where to go after sign-in |
 
@@ -91,8 +92,9 @@ Manifest path; served at `/p/class-booking<path>`; `public: true`, no roles. Eve
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `POST /signin` | public | book | sends the link; 303 to `/signin?step=sent`; never says whether the email exists |
-| `GET /s/{token}` | public | book | consumes the one-time token, sets cookie `s` |
+| `POST /signin` | public | book | sends the link; 303 to `/signin?step=sent`; never says whether the email exists; capped at `signin_links_per_hour` per address and 100 per hour overall, over the cap it answers the same 303 and sends nothing |
+| `GET /s/{token}` | public | book | never consumes the token (mail scanners fetch links); 303 to `/signin?t=<token>&next=<path>`, whose Continue form posts to `/verify` |
+| `POST /verify` | public | book | consumes the one-time token, sets cookie `s`, 303 to `next` |
 | `POST /signout` | public | book | |
 | `POST /terms/accept` | public | book | stores `terms_version` and the time |
 | `POST /book` | public | book | |
@@ -102,13 +104,13 @@ Manifest path; served at `/p/class-booking<path>`; `public: true`, no roles. Eve
 | `GET /ics/{token}` | public | book | calendar file for one booking |
 | `GET /account/data` | public | book | Download my data (JSON), signed-in customer only |
 | `POST /account/delete` | public | book | anonymises the customer, keeps finance rows (upfront default "Self delete") |
-| `POST /checkout` | public | pay | creates the Stripe Checkout session |
-| `GET /portal` | public | pay | redirects to the Stripe billing portal |
+| `POST /checkout` | public | pay | creates the Stripe Checkout session; 303 to `/book?step=pay` (or `/pricing`), which prints the checked Checkout link (core refuses an off-site `Location`) |
+| `GET /portal` | public | pay | answers a page with one checked link to the Stripe billing portal |
 | `POST /stripe/webhook` | public | pay | signature checked with `stripe_webhook_secret`; idempotent |
 
 ## 8. Admin `ui` and admin routes
 
-Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screens: Timetable, Rooms (scaffold), Products (pay), Emails (book), Front desk, Customers (desk), Settings (core's plugin settings tab, no admin route). Role legend: `owner+editor` or `owner`. Refunds happen in Stripe; `charge.refunded` voids unused credits, so there is no refund route.
+Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screens: Timetable, Rooms (scaffold), Products (pay), Emails (book), Front desk, Customers (desk), Settings (core's plugin settings tab, no admin route). Role legend: `owner+editor` or `owner`. Refunds happen in Stripe; `charge.refunded` voids unused credits, so there is no refund route. When the studio cancels a class, every booked customer gets the class back as a credit and an email (upfront Class cancel).
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -117,22 +119,24 @@ Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screen
 | `GET /admin/rooms` | owner+editor | scaffold | |
 | `POST /admin/rooms` | owner+editor | scaffold | |
 | `POST /admin/rooms/{id}/delete` | owner+editor | scaffold | |
-| `POST /admin/rules` | owner+editor | scaffold | weekly rule |
+| `POST /admin/rules` | owner+editor | scaffold | weekly rule; also generates the horizon for that rule at once, `maintain` only tops it up |
 | `POST /admin/rules/{id}/delete` | owner+editor | scaffold | |
 | `POST /admin/sessions` | owner+editor | scaffold | one-off session |
 | `GET /admin/sessions/{id}` | owner+editor | scaffold | |
 | `POST /admin/sessions/{id}` | owner+editor | scaffold | change time or room |
 | `POST /admin/sessions/{id}/cover` | owner+editor | scaffold | change the instructor |
-| `POST /admin/sessions/{id}/cancel` | owner+editor | scaffold | sends `session_cancelled` |
 | `GET /admin/today` | owner+editor | desk | |
 | `GET /admin/sessions/{id}/roster` | owner+editor | desk | |
 | `POST /admin/sessions/{id}/walkin` | owner+editor | desk | |
 | `POST /admin/bookings/{id}/checkin` | owner+editor | desk | |
 | `POST /admin/bookings/{id}/noshow` | owner+editor | desk | |
 | `POST /admin/bookings/{id}/paid` | owner+editor | desk | desk payment |
+| `POST /admin/bookings/{id}/cancel` | owner+editor | desk | same rules as `POST /cancel` (`cancel_window_hours`, `late_cancel_rule`), with a staff override to waive the late-cancel rule |
+| `POST /admin/customers/{id}/purchases` | owner+editor | desk | records a pack or intro sale paid in person (method cash or card), adds the credits; memberships are never sold here |
 | `GET /admin/customers` | owner+editor | desk | |
 | `POST /admin/customers` | owner+editor | desk | |
 | `GET /admin/customers/{id}` | owner+editor | desk | |
+| `POST /admin/sessions/{id}/cancel` | owner+editor | pay | marks the session cancelled, gives every booked customer the class back as a credit and mails `session_cancelled`; owns this because it needs bookings (book), credits and mail (pay) |
 | `GET /admin/products` | owner | pay | |
 | `POST /admin/products` | owner | pay | |
 | `POST /admin/products/{id}/archive` | owner | pay | |
@@ -149,13 +153,13 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 |---|---|---|---|
 | `studio_name` | `""` | scaffold | |
 | `currency` | `"EUR"` | scaffold | |
-| `timezone` | `""` | scaffold | empty = `site.info` `time_zone` |
+| `timezone` | `"UTC"` | scaffold | IANA name, `maxLength` 64; `site.info` is run-only, so it is no fallback; the kit and site type tell the owner to set it |
 | `booking_opens_days` | 14 | scaffold | |
 | `cancel_window_hours` | 12 | scaffold | |
 | `late_cancel_rule` | `"forfeit"` | scaffold | `forfeit` or `free` |
 | `waitlist_cutoff_minutes` | 120 | scaffold | |
 | `waitlist_max` | 10 | scaffold | |
-| `hold_minutes` | 15 | scaffold | |
+| `hold_minutes` | 30 | scaffold | minimum 30, the Stripe Checkout minimum; the hold ends with the Checkout session |
 | `signin_link_minutes` | 30 | scaffold | |
 | `pay_at_desk` | true | scaffold | |
 | `terms_path` | `"/waiver"` | scaffold | |
@@ -163,7 +167,8 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 | `retention_months` | 24 | scaffold | |
 | `signin_mode` | `"own"` | scaffold | enum with the single value `own`; reserved for club site sign-in |
 | `label_customer` | `"Client"` | scaffold | |
-| `mail_from_name` | `""` | scaffold | |
+| `mail_from_name` | `""` | scaffold | signature name in the mail body, falls back to `studio_name`; the From identity is the site's and the plugin cannot change it |
+| `signin_links_per_hour` | 3 | scaffold | sign-in links per address per hour |
 | `stripe_secret_key` | `""` WO | scaffold | pattern `^$\|^(sk\|rk)_(test\|live)_[A-Za-z0-9]{10,200}$` |
 | `stripe_webhook_secret` | `""` WO | scaffold | pattern `^$\|^whsec_[A-Za-z0-9]{10,200}$` |
 
@@ -178,22 +183,22 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `tick` | 1m, hook `on_cron_tick` | book | releases expired holds, promotes waitlists up to `waitlist_cutoff_minutes` |
-| `mail` | 5m, hook `on_cron_mail` | book | reminders at 18:00 local the day before; sends queued mail |
+| `mail` | 5m, hook `on_cron_mail` | book | reminders at 18:00 local the day before; sends queued mail; retries on `rate_limited` (default 360 recipients per hour per plugin), never marks a row sent on error |
 | `maintain` | 1h, hook `on_cron_maintain` | scaffold, desk, pay | generates sessions for the rolling horizon (scaffold); retention (desk); webhook ids older than 90 days (pay) |
 
 ## 12. Hooks
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `render.page` | the 7 page paths of section 5 | schedule, book, pay | fail open |
-| `jsonld.enrich` | one `Event` per session on `/schedule` and on class entries | schedule | `eventStatus` `EventScheduled` or `EventCancelled`; `offers.availability` `InStock` or `SoldOut`; `location` = studio name + room name; no business node (core prints HealthClub from Settings > Business) |
+| `render.page` | the 7 page paths of section 5 | schedule, book, pay | fail open; the lane that adds the manifest entry also sets `limits.hook_timeouts_ms` for `render.page` (default 250 ms is short for db reads) |
+| `jsonld.enrich` | `Event` nodes nested in the one entity node (`doc` is never a `@graph`) | schedule | on `/schedule`: `eventStatus` `EventScheduled` or `EventCancelled`, `offers.availability` `InStock` or `SoldOut`; on class entries (page-cached, not purged by plugin writes) only stable fields: `name`, `startDate`, `location`; `location` = studio name + room name; no business node (core prints HealthClub from Settings > Business) |
 | `entity.updated` | schemas `class`, `instructor` | scaffold | refreshes cached names; fail open |
 | `entity.deleted` | schemas `class`, `instructor` | scaffold | flags the rules that use it, never deletes bookings; fail open |
 | `http_handle` | routes of sections 7 and 8 | scaffold | |
 
 ## 13. Sections, funcs and CSS hooks
 
-Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the sections through section-dispatch. Without the plugin a section prints nothing.
+Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the sections through section-dispatch. Without the plugin a section prints nothing. Section markup follows core's plugin template rules (no `dialog`, `svg`, `template`, scripts).
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -207,7 +212,7 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 | `class_teaches` | section: classes of `Content.instructor` (entry id) as text | schedule | cached, no counts |
 | `next_sessions` | func; template `plugin_class_booking_next_sessions <class id>` gives text such as "Mon 07:00, Wed 07:00" or "" | schedule | themes use `class_upcoming` |
 | `teaches` | func; template `plugin_class_booking_teaches <instructor id>` | schedule | themes use `class_teaches` |
-| `from_price` | func; template `plugin_class_booking_from_price`, no argument | pay | lowest active product price as text |
+| `from_price` | func; template `plugin_class_booking_from_price`, no argument | pay | lowest active drop-in price as text |
 | CSS hooks | `.cb`, `.cb-schedule`, `.cb-day`, `.cb-row`, `.cb-spaces`, `.cb-full`, `.cb-pricing`, `.cb-product`, `.cb-account`, `.cb-sheet`, `.cb-upcoming`, `.cb-teaches` | schedule, book, pay | |
 | state classes | `is-full`, `is-waitlist`, `is-booked`, `is-cancelled` | schedule, book | |
 
@@ -215,38 +220,40 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `001_core.sql` | creates the 16 tables below | scaffold | the whole mvp model |
-| `00N_<phase>.sql` | next free number | schedule, book, pay, desk | only when a phase changes the schema; never edit an applied file |
+| `001_core.sql` | creates all 16 tables below | scaffold | written by the scaffold lane alone; the whole mvp model |
+| `00N_<phase>.sql` | next free number | schedule, book, pay, desk | later lanes only add `ALTER` or new tables, never `CREATE` one of the 16; never edit an applied file |
 | `cb_rooms` | table | scaffold | |
 | `cb_rules` | table | scaffold | weekly rules; entry ids of class and instructor |
 | `cb_sessions` | table | scaffold | |
-| `cb_bookings` | table | book | columns `session_id`, `starts_at`, `ends_at`, `first_class` |
-| `cb_waitlist` | table | book | |
-| `cb_customers` | table | book | |
-| `cb_products` | table | pay | column `applies_to`: `all`, `category:<class category>` or `room:<room id>` (rooms reserved, not built); kinds `drop-in`, `pack`, `intro`, `membership`; membership allowance `unlimited` or N per `week` or `month` |
-| `cb_purchases` | table | pay | |
-| `cb_credits` | table | pay | append-only ledger; column `kind`, only value `session` in mvp |
-| `cb_memberships` | table | pay | |
-| `cb_signin_tokens` | table | book | hashed; deleted after use or expiry |
-| `cb_auth_sessions` | table | book | deleted 30 days after last use |
-| `cb_terms_acceptances` | table | book | version and time |
-| `cb_mail_queue` | table | book | |
-| `cb_webhook_events` | table | pay | event ids kept 90 days |
-| `cb_audit` | table | desk | |
+| `cb_bookings` | table | scaffold | columns `session_id`, `starts_at`, `ends_at`, `first_class`; first used by book |
+| `cb_waitlist` | table | scaffold | first used by book |
+| `cb_customers` | table | scaffold | first used by book |
+| `cb_products` | table | scaffold | column `applies_to`: `all`, `category:<class category>` or `room:<room id>` (rooms reserved, not built); kinds `drop-in`, `pack`, `intro`, `membership`; membership allowance `unlimited` or N per `week` or `month`; first used by pay |
+| `cb_purchases` | table | scaffold | first used by pay |
+| `cb_credits` | table | scaffold | append-only ledger; column `kind`, only value `session` in mvp; first used by pay |
+| `cb_memberships` | table | scaffold | first used by pay |
+| `cb_signin_tokens` | table | scaffold | hashed; deleted after use or expiry; first used by book |
+| `cb_auth_sessions` | table | scaffold | deleted 30 days after last use; first used by book |
+| `cb_terms_acceptances` | table | scaffold | version and time; first used by book |
+| `cb_mail_queue` | table | scaffold | first used by book |
+| `cb_webhook_events` | table | scaffold | event ids kept 90 days; first used by pay |
+| `cb_audit` | table | scaffold | first used by desk |
 
 ## 15. Stripe events and metadata
 
-Handling is idempotent through `cb_webhook_events`. Checkout session `expires_at` = now + max(`hold_minutes`, 30 minutes) because Stripe's minimum is 30 minutes; spaces are held for `hold_minutes` only.
+Handling is idempotent through `cb_webhook_events`. Stripe's Checkout minimum is 30 minutes, so `hold_minutes` is at least 30 and Checkout `expires_at` = the hold end: the space and the session expire together. A completion that arrives after the hold lapsed books the class if a space is still free; otherwise the payment becomes one session credit and the customer is mailed (`purchase_receipt`). Grants happen only when `payment_status` is `paid`. `cb_*` metadata goes on the session, on `payment_intent_data` and on `subscription_data`.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `checkout.session.completed` | grants credits or starts the membership once | pay | |
+| `checkout.session.completed` | grants credits or starts the membership once, only when `payment_status` is `paid` | pay | `unpaid` (delayed method) waits for the async events |
+| `checkout.session.async_payment_succeeded` | same grant as a paid completion | pay | |
+| `checkout.session.async_payment_failed` | releases the held space, grants nothing | pay | |
 | `checkout.session.expired` | releases the held space | pay | |
-| `invoice.paid` | renews the membership period | pay | |
+| `invoice.paid` | renews the membership period | pay | period from the invoice's period, never incremented; keyed by invoice id, so the first invoice and `checkout.session.completed` never grant twice |
 | `invoice.payment_failed` | marks the membership past due | pay | sends `membership_failed` |
 | `customer.subscription.updated` | syncs the membership state | pay | |
 | `customer.subscription.deleted` | ends the membership | pay | |
-| `charge.refunded` | voids unused credits of that purchase | pay | |
+| `charge.refunded` | a full refund voids unused credits of that purchase; a partial refund is noted only | pay | matched through the metadata on the PaymentIntent; no match is logged |
 | `cb_purchase` | metadata key | pay | |
 | `cb_booking` | metadata key | pay | |
 | `cb_customer` | metadata key | pay | |
@@ -262,7 +269,7 @@ Handling is idempotent through `cb_webhook_events`. Checkout session `expires_at
 | `waitlist_joined` | template | book | |
 | `waitlist_promoted` | template | book | |
 | `reminder` | template | book | |
-| `session_cancelled` | template | scaffold | |
+| `session_cancelled` | template | pay | |
 | `purchase_receipt` | template | pay | |
 | `membership_failed` | template | pay | |
 
@@ -296,7 +303,12 @@ All four are taken. The theme variants `kasumi-club` and `kasumi-cowork` reuse t
 - Live spaces: the page `/` is in `page_paths`, so the home page shows live spaces.
 - Club hooks: all four used-by rows of section 18 are taken.
 - Gym JSON-LD: core business type HealthClub; the theme prints no business node.
-- Self delete: the route `POST /account/delete` stays.
+- Self delete: the route `POST /account/delete` stays, with Download my data at `GET /account/data`.
+- Class cancel: when the studio cancels a class, everyone booked gets the class back as a credit and an email; the owner refunds in Stripe if wanted. `POST /admin/sessions/{id}/cancel` is owned by pay.
+- Desk sales: the desk records pack and intro sales paid in person (adds the credits) through `POST /admin/customers/{id}/purchases`; memberships stay online. The desk cancels a booking through `POST /admin/bookings/{id}/cancel`.
+- Hold vs Checkout: the hold lasts as long as the Checkout session (30 minutes minimum); a payment that finds no space becomes a credit (section 15).
+- Sign-in mail: at most `signin_links_per_hour` links per address and 100 per hour overall.
+- Partial refunds: noted only; a full refund voids the unused credits.
 - Waitlist (book lane default): customers with a usable credit or membership may join.
 - Unlimited (book lane default): late cancel and no-show on an unlimited membership are noted only.
 
@@ -311,6 +323,17 @@ All four are taken. The theme variants `kasumi-club` and `kasumi-cowork` reuse t
 | `customer.subscription.updated/deleted` | `customer.subscription.updated` and `customer.subscription.deleted` |
 | `GET /p/class-booking/portal` | `GET /portal` |
 | `p.Cookies[sessionCookie]` | cookie `s` |
+| `timezone` default `site.info` `time_zone` | `"UTC"` (`site.info` is run-only) |
+| `GET /s/{token}` verifies | `GET /s/{token}` forwards, `POST /verify` consumes the token |
+| redirect to Stripe Checkout and billing portal | a page with one checked link |
+| `hold_minutes` 15 | 30, minimum 30 |
+| `from_price` lowest drop-in price | unchanged (lowest active drop-in price) |
+| `mail_from_name` sender name | signature name in the mail body |
+| refund route, prices route | none; refunds in Stripe, prices inside `/admin/products` |
+| scaffold sends `session_cancelled` | pay owns `POST /admin/sessions/{id}/cancel` |
+| tables created by their own lane | all 16 in `001_core.sql` by the scaffold |
+| new routes | `POST /verify`, `POST /admin/customers/{id}/purchases`, `POST /admin/bookings/{id}/cancel`; setting `signin_links_per_hour` |
+| `sdk` lowest range | `^0.30` for parity with stay-booking (0.27 would cover the surface) |
 
 ## Appendix: class schema
 
@@ -364,5 +387,5 @@ All four are taken. The theme variants `kasumi-club` and `kasumi-cowork` reuse t
 ## Appendix: class-booking-page schema
 
 ```json
-{"slug": "class-booking-page", "name": "Studio booking pages", "schema": {"type": "object", "properties": {}}, "settings": {"url_pattern": "/{path}"}}
+{"slug": "class-booking-page", "name": "Booking pages", "schema": {"type": "object", "properties": {}}, "settings": {"url_pattern": "/{path}"}}
 ```
