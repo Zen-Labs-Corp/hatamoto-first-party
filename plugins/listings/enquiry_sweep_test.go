@@ -281,3 +281,16 @@ func TestSweepDueRules(t *testing.T) {
 		}
 	})
 }
+
+func TestSweepIncompleteAttemptBacksOff(t *testing.T) {
+	h := newFakeHost(t)
+	// The last complete run is old, but an attempt ran an hour ago.
+	h.kv[keySweep] = json.RawMessage(`{"pass":3,"last_complete_at":"2026-12-25T00:00:00Z","last_attempt_at":"2027-01-01T11:00:00Z"}`)
+	if _, due := sweepDue(); due {
+		t.Fatal("an incomplete attempt an hour ago is due again")
+	}
+	h.kv[keySweep] = json.RawMessage(`{"pass":3,"last_complete_at":"2026-12-25T00:00:00Z","last_attempt_at":"2026-12-31T08:00:00Z"}`)
+	if _, due := sweepDue(); !due {
+		t.Fatal("an attempt over 26 h ago is not due")
+	}
+}
