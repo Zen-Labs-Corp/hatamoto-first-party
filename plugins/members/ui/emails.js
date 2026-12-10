@@ -5,7 +5,7 @@
 // typed here: keys live in the owner's Settings.
 
 const EM_STRINGS = {
-  post: "Post", email: "Email", to: "To", testTo: "Send a test to me",
+  post: "Post", email: "Email", to: "To", testTo: "Send a test to me", audienceValue: "Tag or page", testVariant: "Test version",
   noSend: "Don't send", sendNow: "Send now", sendWhenPublished: "Send when published",
   everyone: "Everyone", tag: "Tag…", source: "Source…", tagHint: "Tag slug", sourceHint: "Source path, for example /posts/a",
   sendTest: "Send test", testFull: "Full post", testFree: "Free preview", testSent: "Test email sent.",
@@ -181,14 +181,17 @@ async function renderEmails(root, h) {
     b.addEventListener("click", onClick);
     return b;
   };
-  const row = (label, ...kids) => el("div", { className: "row" }, el("span", { className: "muted", textContent: label }), ...kids);
+  const row = (label, control, ...kids) => el("div", { className: "row" }, el("label", { className: "muted", htmlFor: control.id, textContent: label }), control, ...kids);
+  // The mode row holds radios that each have a wrapping label, so its caption stays a span.
+  const caption = (label, ...kids) => el("div", { className: "row" }, el("span", { className: "muted", textContent: label }), ...kids);
+  const hidden = (text, control) => el("label", { className: "vh", htmlFor: control.id, textContent: text });
 
   const posts = data.posts || [];
   const postById = (id) => posts.find((x) => x.id === id) || null;
   const issueOf = (id) => (data.issues || []).find((i) => i.entity_id === id && i.state !== "cancelled") || null;
 
   // Post
-  const postSel = el("select");
+  const postSel = el("select", { id: "em-post" });
   postSel.append(el("option", { value: "", textContent: posts.length ? EM_STRINGS.choosePost : EM_STRINGS.noPosts }));
   for (const post of posts) postSel.append(el("option", { value: post.id, textContent: `${post.title} (${post.status})` }));
 
@@ -203,7 +206,7 @@ async function renderEmails(root, h) {
   const status = el("p", { className: "muted" });
 
   // To
-  const toSel = el("select");
+  const toSel = el("select", { id: "em-to" });
   const groups = [["built-in", ""], ["list", "Lists"], ["label", "Labels"], ["saved", "Saved segments"]];
   for (const [group, title] of groups) {
     const items = segments.filter((s) => s.group === group);
@@ -216,7 +219,7 @@ async function renderEmails(root, h) {
     if (title) toSel.append(parent);
   }
   toSel.append(el("option", { value: "tag:", textContent: EM_STRINGS.tag }), el("option", { value: "source:", textContent: EM_STRINGS.source }));
-  const valueInput = el("input", { type: "text", hidden: true });
+  const valueInput = el("input", { type: "text", hidden: true, id: "em-value" });
   const explain = el("p", { className: "muted" });
   const counts = new Map(segments.map((s) => [audienceKey(s.audience), s.count]));
 
@@ -277,8 +280,8 @@ async function renderEmails(root, h) {
   postSel.addEventListener("change", drawPost);
 
   // Test send
-  const testTo = el("input", { type: "email", placeholder: EM_STRINGS.testPlaceholder, value: testToValue(data) });
-  const testVariant = el("select", {}, el("option", { value: "full", textContent: EM_STRINGS.testFull }), el("option", { value: "teaser", textContent: EM_STRINGS.testFree }));
+  const testTo = el("input", { type: "email", id: "em-test-to", placeholder: EM_STRINGS.testPlaceholder, value: testToValue(data) });
+  const testVariant = el("select", { id: "em-test-variant" }, el("option", { value: "full", textContent: EM_STRINGS.testFull }), el("option", { value: "teaser", textContent: EM_STRINGS.testFree }));
   const testBtn = btn(EM_STRINGS.sendTest, async () => {
     if (!postSel.value) { say(EM_STRINGS.choosePost, true); return; }
     const ok = await run(() => api("POST", "/admin/emails/test", { entity_id: postSel.value, to: testTo.value.trim(), variant: testVariant.value }));
@@ -298,9 +301,9 @@ async function renderEmails(root, h) {
 
   const panel = el("div", { className: "panel-box" },
     row(EM_STRINGS.post, postSel),
-    row(EM_STRINGS.email, modeBox), status,
-    row(EM_STRINGS.to, toSel, valueInput), explain,
-    row(EM_STRINGS.testTo, testTo, testVariant, testBtn),
+    caption(EM_STRINGS.email, modeBox), status,
+    row(EM_STRINGS.to, toSel, hidden(EM_STRINGS.audienceValue, valueInput), valueInput), explain,
+    row(EM_STRINGS.testTo, testTo, hidden(EM_STRINGS.testVariant, testVariant), testVariant, testBtn),
     el("div", { className: "row" }, el("span", { textContent: providerLine(data.provider, data.postal_set) }), saveBtn));
 
   // Lists (owner)
