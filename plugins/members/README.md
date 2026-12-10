@@ -123,7 +123,7 @@ An issue needs a **postal address** in Settings before the first send; without i
 
 Choose one under **Newsletter provider**. Keys are write-only settings that only the owner can read or change; an editor can plan and test but never sees a key.
 
-- **Site mail** (default): the site's own mail identity and its hourly quota (the Permissions tab shows it, default 360). The newsletter and the welcome email use at most half of it, so the other half stays for sign-in and confirmation links. On a host that accepts mail headers it adds the List-Unsubscribe headers too; on an older host the unsubscribe link is in the body only. Use it for small lists within the quota.
+- **Site mail** (default): the site's own mail identity and its hourly quota (the Permissions tab shows it, default 360). The newsletter and the welcome email use at most half of it, so the other half stays for sign-in and confirmation links. On a host that accepts mail headers, newsletter issues (and test sends) carry the List-Unsubscribe headers too; the welcome email and an older host have the unsubscribe link in the body only. Use it for small lists within the quota.
 - **Postmark**: server token, message stream (default `broadcast`), batches of up to 500. The best choice for large lists.
 - **Amazon SES**: access key id and secret with `ses:SendEmail` only, and one of four regions (us-east-1, us-west-2, eu-west-1, eu-central-1). One call per recipient.
 - **Mailgun**: API key, sending domain and region (US or EU). One call per recipient.
@@ -160,7 +160,7 @@ On by default (**Send a welcome email**). A member who confirms a signup through
 
 ### Unsubscribe
 
-Every issue and welcome email has an unsubscribe link at `/p/members/unsubscribe`. Mail sent through Postmark, Amazon SES, Mailgun or (on a host that accepts mail headers) site mail also carries `List-Unsubscribe` and `List-Unsubscribe-Post` headers (RFC 8058), so a mail app offers one-click unsubscribe. A GET on the link shows a confirmation page, in the same plain page style as the other plugin pages; only a POST (the mail app) or the page's button unsubscribes, so link scanners cannot do it. An unsubscribed member leaves every list and gets no more issues.
+Every issue and welcome email has an unsubscribe link at `/p/members/unsubscribe`. Newsletter issues sent through Postmark, Amazon SES, Mailgun or (on a host that accepts mail headers) site mail also carry `List-Unsubscribe` and `List-Unsubscribe-Post` headers (RFC 8058), so a mail app offers one-click unsubscribe. A GET on the link shows a confirmation page, in the same plain page style as the other plugin pages; only a POST (the mail app) or the page's button unsubscribes, so link scanners cannot do it. An unsubscribed member leaves every list and gets no more issues.
 
 ### Tracking and privacy
 

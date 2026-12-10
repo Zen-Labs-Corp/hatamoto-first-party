@@ -24,10 +24,10 @@ func mailQuota() int {
 func siteBudget(quota int) int { return max(1, quota/2/60) }
 
 // noMailHeaders is set once this host has refused mail.send headers and taken
-// the same message without them: the rest of the run skips them. A host before
-// mail.send headers refuses the unknown argument with invalid_argument before it
-// takes any quota, so it is never kept in storage: an upgraded host is picked up
-// on the next run.
+// the same message without them: later sends skip them until the plugin instance
+// is recycled (a host upgrade restarts it). A host before mail.send headers
+// refuses the unknown argument with invalid_argument before it takes any quota,
+// and the flag is never kept in storage.
 var noMailHeaders bool
 
 // siteMail sends through the site's own mail.send: one recipient per call, with
