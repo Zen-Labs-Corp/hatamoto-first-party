@@ -1,6 +1,6 @@
 {
   "name": "retail",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.30",
   "title": "Small shop",
@@ -340,6 +340,7 @@
         {
           "type": "content",
           "props": {
+            "anchor": "cart",
             "headline": "Checkout",
             "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
           }
@@ -354,6 +355,7 @@
         {
           "type": "content",
           "props": {
+            "anchor": "cart",
             "headline": "Your order",
             "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
           }

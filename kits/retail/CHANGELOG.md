@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+The checkout and order pages carry the cart plugin's anchor block, so the cart plugin fills them with the checkout and the order status once it serves those paths. No other change.
+
 ## 0.1.0
 
 First release: cart, reviews, social-feeds, subscriber-sync, popups and form-alerts; the ichi-go-ichi-e theme;
