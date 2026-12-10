@@ -187,8 +187,8 @@ Schema `plugin_cart`. Per plugin, goose Up only; append, never renumber.
 | `cart_lines` columns | `cart_id`, `product_id`, `variant_key`, `qty`, `price_seen`, `added_at` | cart-catalogue | `price_seen` minor units at the last add or update |
 | `stock` columns | `product_id`, `variant_key`, `on_hand`, `reserved`, `updated_at` | cart-catalogue | `variant_key` '' for an entry without variants; cart-catalogue only reads it |
 | `002_checkout.sql` | `orders`, `order_lines`, `zones`, `pickup_locations`, `withdrawals`, `stripe_events`, `mail_queue`, plus `zones.regions` (jsonb), `orders.region` (text), `orders.address_check` (bool) | cart-checkout | `withdrawals` is created here so cart-admin and cart-discovery need no schema edge |
-| `003_admin.sql` | only if the part needs one | cart-admin | |
-| `004_discovery.sql` | only if the part needs one | cart-discovery | |
+| `004_admin.sql` | `stock.tracked` (per-variant untracked stock), `order_lines.restocked`, table `daily_runs`, index `withdrawals_order` | cart-admin | `003` is `003_one_hold_per_cart.sql`; additive only |
+| `004_discovery.sql` | only if the part needs one | cart-discovery | takes the next free number after `004_admin.sql` |
 | `carts` column `country` | `002_checkout.sql` | cart-checkout | country chosen on `/checkout`, `''` until chosen |
 | `stock` invariant | `CHECK (reserved >= 0 AND reserved <= on_hand)` | cart-catalogue | |
 | data kept | carts pruned 30 days after the last change; order contact data anonymised after `retention_years` (lines and amounts kept) | cart-checkout | `orders.region` is kept and anonymised with the order |
@@ -220,11 +220,11 @@ Schema `plugin_cart`. Per plugin, goose Up only; append, never renumber.
 | `order_prefix` | "" | cart-checkout | |
 | `sender_name` | "" | cart-checkout | |
 | `confirmation_text` | "" | cart-checkout | |
-| `owner_email` | "" | cart-checkout | "" = site admin email |
+| `owner_email` | "" | cart-checkout | "" = no owner emails (no host value for the admin email); the admin warns |
 | `terms_path` | `/terms-of-sale` | cart-checkout | |
 | `hold_minutes` | 30 | cart-checkout | 30-60 |
 | `low_stock_threshold` | 3 | cart-admin | |
-| `low_stock_hour` | `08:00` | cart-admin | site time zone |
+| `low_stock_hour` | `08:00` | cart-admin | UTC until the host exposes the site time zone |
 | `withdrawal` | `auto` | cart-discovery | `auto`, `on`, `off`; auto = on when `shop_country` is in the EU |
 | `withdrawal_days` | 14 | cart-discovery | |
 | `withdrawal_grace_days` | 7 | cart-discovery | |
