@@ -16,6 +16,14 @@ func startedSession(t *testing.T, e *pgEnvT, session int64) {
 	seed(t, e, `UPDATE cb_bookings SET starts_at = now() - interval '30 minutes', ends_at = now() + interval '30 minutes' WHERE session_id = $1`, session)
 }
 
+// classToday moves the session and its bookings to a class that started a
+// minute ago, so it is held today.
+func classToday(t *testing.T, e *pgEnvT, session int64) {
+	t.Helper()
+	seed(t, e, `UPDATE cb_sessions SET starts_at = now() - interval '1 minute', ends_at = now() + interval '59 minutes' WHERE id = $1`, session)
+	seed(t, e, `UPDATE cb_bookings SET starts_at = now() - interval '1 minute', ends_at = now() + interval '59 minutes' WHERE session_id = $1`, session)
+}
+
 // deskBooked books the customer onto the session through bookSeat and returns
 // the booking id.
 func deskBooked(t *testing.T, e *pgEnvT, session, cust int64) int64 {
@@ -44,6 +52,7 @@ func TestPGDeskDoubleClick(t *testing.T) {
 	session := bookFixture(t, e, 5)
 	cust := addCustomer(t, e, true)
 	booking := deskBooked(t, e, session, cust)
+	classToday(t, e, session)
 	var mu sync.Mutex
 	fresh, already := 0, 0
 	startTogether(10, func(int) {
@@ -106,6 +115,32 @@ func TestPGCheckinFromNoShow(t *testing.T) {
 	}
 	if code, _ := mark(t, "/admin/bookings/{id}/checkin", 99999, "editor"); code != http.StatusNotFound {
 		t.Errorf("unknown booking: %d, want 404", code)
+	}
+}
+
+// TestPGCheckinOtherDay: check-in only works on the class's day. A class two
+// days ahead and one that ran two days ago answer 409, change nothing and
+// write no audit row; the same class moved to today can be checked in.
+func TestPGCheckinOtherDay(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	session := bookFixture(t, e, 5)
+	booking := deskBooked(t, e, session, addCustomer(t, e, true))
+	for name, shift := range map[string]string{"future": "2 days", "past": "-2 days"} {
+		seed(t, e, `UPDATE cb_sessions SET starts_at = now() + $2::interval, ends_at = now() + $2::interval + interval '1 hour' WHERE id = $1`, session, shift)
+		if code, _ := mark(t, "/admin/bookings/{id}/checkin", booking, "editor"); code != http.StatusConflict {
+			t.Errorf("%s class: %d, want 409", name, code)
+		}
+		if n := count(t, e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND status = 'booked' AND attended_at IS NULL`, booking); n != 1 {
+			t.Errorf("%s class: the booking changed", name)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_audit`); n != 0 {
+		t.Errorf("%d audit rows for refused check-ins", n)
+	}
+	classToday(t, e, session)
+	if code, _ := mark(t, "/admin/bookings/{id}/checkin", booking, "editor"); code != http.StatusOK {
+		t.Errorf("today's class: %d, want 200", code)
 	}
 }
 
@@ -181,6 +216,7 @@ func TestPGDeskAudit(t *testing.T) {
 	withBookHost(t)
 	session := bookFixture(t, e, 5)
 	booking := deskBooked(t, e, session, addCustomer(t, e, true))
+	classToday(t, e, session)
 	if code, _ := mark(t, "/admin/bookings/{id}/checkin", booking, "owner"); code != http.StatusOK {
 		t.Fatal(code)
 	}

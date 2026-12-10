@@ -7,7 +7,7 @@
 const DESK_STRINGS = {
   title: "Front desk", today: "today", noSessions: "No classes this day.", cancelledTag: "cancelled",
   waitlist: "waitlist", none: "no instructor yet", backToDay: "< Back to the day", pays: "Pays with", firstClass: "1st class",
-  checkIn: "Check in", checkedIn: "Checked in", noShow: "No-show", noShowTag: "No-show", noShowWait: "Available once the class has started",
+  checkIn: "Check in", checkedIn: "Checked in", noShow: "No-show", noShowTag: "No-show", noShowWait: "Available once the class has started", checkInWait: "Available on the day of the class",
   paidAtDesk: "Paid at desk", paidArmed: "Confirm paid", paidHint: "Click Confirm paid to record the payment at the desk.",
   cash: "Cash", card: "Card",
   walkin: "+ Walk-in", walkinTitle: "Add a walk-in", search: "Search", searchHint: "Name or email", noMatch: "Nobody matches. Add them below.",
@@ -76,7 +76,7 @@ async function openRoster(id) {
   const started = new Date(s.starts_at) <= new Date();
   const head = el("tr", {}, el("th", { textContent: out.label_customer }), el("th", { textContent: DESK_STRINGS.pays }), el("th"));
   const body = el("tbody");
-  for (const r of out.rows) body.append(rosterRow(id, r, started, s));
+  for (const r of out.rows) body.append(rosterRow(id, r, started, s, s.date === out.today));
   const table = out.rows.length
     ? el("table", { className: "cb-roster" }, el("thead", {}, head), body)
     : p(DESK_STRINGS.empty, "cb-muted");
@@ -100,7 +100,7 @@ async function afterAction(id, msg) {
   say(msg);
 }
 
-function rosterRow(sessionId, r, started, s) {
+function rosterRow(sessionId, r, started, s, isToday) {
   const who = el("td", {}, el("div", { textContent: r.name || "-" }), el("small", { className: "cb-muted", textContent: r.email }));
   if (r.first_class) who.append(" ", el("span", { className: "cb-tag", textContent: DESK_STRINGS.firstClass }));
   const acts = el("td", { className: "cb-actions" });
@@ -117,7 +117,8 @@ function rosterRow(sessionId, r, started, s) {
   if (r.status === "attended") acts.append(el("span", { textContent: DESK_STRINGS.checkedIn }));
   if (r.status === "no_show") acts.append(el("span", { className: "cb-muted", textContent: DESK_STRINGS.noShowTag }));
   if (r.status === "booked" || r.status === "no_show") {
-    acts.append(button(DESK_STRINGS.checkIn, () => post("checkin", {}, DESK_STRINGS.checkedIn)));
+    acts.append(button(DESK_STRINGS.checkIn, () => post("checkin", {}, DESK_STRINGS.checkedIn),
+      { disabled: !isToday, title: isToday ? "" : DESK_STRINGS.checkInWait }));
   }
   if (r.status === "booked") {
     acts.append(button(DESK_STRINGS.noShow, () => post("noshow", {}, DESK_STRINGS.marked),

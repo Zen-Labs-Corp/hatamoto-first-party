@@ -118,5 +118,6 @@ func serveRoster(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return jsonReply(http.StatusOK, map[string]any{
 		"ok": true, "session": doc.Session, "desk_price": doc.DeskPrice, "rows": doc.Rows,
 		"label_customer": s.LabelCustomer, "timezone": s.Loc.String(),
+		"today": now().In(s.Loc).Format(dayLayout),
 	})
 }
