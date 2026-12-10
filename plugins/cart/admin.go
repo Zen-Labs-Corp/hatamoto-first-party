@@ -26,8 +26,8 @@ type adminRoute struct {
 
 // adminRoutes mirrors the /admin routes of plugin.json (admin_test checks it).
 var adminRoutes = []adminRoute{
-	{"GET", "/admin/orders", false, notYet},
-	{"GET", "/admin/orders/{id}", false, notYet},
+	{"GET", "/admin/orders", false, serveOrders},
+	{"GET", "/admin/orders/{id}", false, serveOrder},
 	{"POST", "/admin/orders/{id}/ship", false, notYet},
 	{"POST", "/admin/orders/{id}/ready", false, notYet},
 	{"POST", "/admin/orders/{id}/collected", false, notYet},
