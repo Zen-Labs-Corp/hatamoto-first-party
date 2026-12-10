@@ -110,3 +110,16 @@ func TestTickPromotesEachDueSession(t *testing.T) {
 		t.Errorf("%d sessions promoted, want 2", waiters)
 	}
 }
+
+func TestTickSkipsPromotionWhenSettingsFail(t *testing.T) {
+	h := newFakeHost(t)
+	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable}
+	tick(time.Minute)
+	got := strings.Join(tickKinds(h), " ")
+	if want := "holds tokens sessions counters waitlists strangers"; got != want {
+		t.Errorf("statements: %s, want %s (no due query, housekeeping kept)", got, want)
+	}
+	if len(h.logs) != 1 || h.logs[0] != "class-booking tick settings failed: unavailable" {
+		t.Errorf("logs %v", h.logs)
+	}
+}

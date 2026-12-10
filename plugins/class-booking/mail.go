@@ -129,9 +129,10 @@ func mailBackoff(attempts int) int {
 func mailCron(budget time.Duration) {
 	deadline := now().Add(budget)
 	over := func() bool { return !now().Before(deadline) }
-	s, err := loadSettings() // the defaults when the read fails
+	s, err := loadSettings()
 	if err != nil {
-		logStep("mail settings", err)
+		logStep("mail settings", err) // every mail states a time in the studio's zone: wait for the next run
+		return
 	}
 	if err := dbExec(queueRemindersSQL, s.Loc.String()); err != nil {
 		logStep("mail reminders", err)

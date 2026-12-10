@@ -158,3 +158,15 @@ func TestMailLogsCarryNoAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestMailCronSkipsEverythingWhenSettingsFail(t *testing.T) {
+	r := newMailRig(t)
+	r.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable}
+	mailCron(time.Minute)
+	if len(r.calls) != 0 {
+		t.Errorf("%d statements ran on default settings: %v", len(r.calls), r.calls)
+	}
+	if len(r.logs) != 1 || r.logs[0] != "class-booking mail settings failed: unavailable" {
+		t.Errorf("logs %v", r.logs)
+	}
+}

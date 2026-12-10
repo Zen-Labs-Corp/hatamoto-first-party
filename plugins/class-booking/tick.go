@@ -86,9 +86,10 @@ func tick(budget time.Duration) {
 
 // promoteDue promotes the waitlist of every session that has a place free.
 func promoteDue(over func() bool) error {
-	s, err := loadSettings() // the defaults when the read fails
+	s, err := loadSettings()
 	if err != nil {
-		logStep("tick settings", err)
+		logStep("tick settings", err) // promoting on the default cutoff and terms would be wrong
+		return nil
 	}
 	var ids []int64
 	if err := dbJSON(dueSessionsSQL, &ids, s.WaitlistCutoffMinutes); err != nil {
