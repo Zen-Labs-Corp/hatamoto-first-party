@@ -11,10 +11,16 @@ import (
 
 func TestMaintainPrunes(t *testing.T) {
 	h := newFakeHost(t)
-	h.answer = func(c call) (string, error) { return `{"rows_affected":200}`, nil }
+	n := 0
+	h.answer = func(c call) (string, error) {
+		if n++; n > 12 {
+			return `{"rows_affected":3}`, nil
+		}
+		return `{"rows_affected":200}`, nil
+	}
 	maintain(maintainBudget)
-	if len(h.calls) != 5 {
-		t.Fatalf("%d batches, want 5", len(h.calls))
+	if len(h.calls) != 13 {
+		t.Fatalf("%d batches, want 13: full batches go on past any fixed count", len(h.calls))
 	}
 	for _, c := range h.calls {
 		if c.sql != sqlPruneCarts || len(c.args) != 1 || c.args[0] != stamp(now().Add(-720*time.Hour)) {

@@ -11,7 +11,6 @@ import (
 const (
 	maintainBudget = 8 * time.Second // the cron call may run 10 s
 	pruneBatch     = 200
-	pruneBatches   = 5
 )
 
 // sqlPruneCarts deletes the carts not changed since $1; their lines go with
@@ -36,14 +35,10 @@ func maintain(budget time.Duration) {
 }
 
 // pruneCarts deletes old carts in batches until a batch comes back short,
-// the batch limit is reached or over() says the budget is gone. Running it
-// again finds nothing new.
+// over() says the budget is gone. Running it again finds nothing new.
 func pruneCarts(over func() bool) error {
 	before := stamp(now().Add(-cartTTL))
-	for range pruneBatches {
-		if over() {
-			return nil
-		}
+	for !over() {
 		n, err := dbExecN(sqlPruneCarts, before)
 		if err != nil {
 			return err

@@ -284,12 +284,8 @@ func note(form url.Values, cookie string) sdk.HTTPResponse {
 		return refuse(pathCart, "error", 0)
 	}
 	if !live {
-		if text == "" {
-			return see303(pathCart)
-		}
-		if id, err = newCartID(); err != nil {
-			return refuse(pathCart, "error", 0)
-		}
+		// A note alone never makes a cart: the form only shows on a cart with lines.
+		return see303(pathCart)
 	}
 	if err := saveNote(id, text); err != nil {
 		return refuse(pathCart, "error", 0)

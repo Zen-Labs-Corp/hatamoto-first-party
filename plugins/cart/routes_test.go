@@ -339,7 +339,7 @@ func TestRouteUnknown(t *testing.T) {
 func TestRouteUnknownCartCookie(t *testing.T) {
 	h := newRouteHost(t, routeProduct)
 	h.live = false
-	res := send(t, post{pattern: "/note", cookies: map[string]string{"cart": liveID}, body: form("note", "hi")})
+	res := send(t, post{pattern: "/add", cookies: map[string]string{"cart": liveID}, body: form("entry", "p1", "variant", "moss", "qty", "1")})
 	c, _ := cookieNamed(res, "cart")
 	if !validCartID(c.Value) || c.Value == liveID {
 		t.Fatalf("cookie = %+v", c)
@@ -369,5 +369,16 @@ func TestSee303Guard(t *testing.T) {
 		if got := see303(bad).Headers["Location"]; got != "/cart" {
 			t.Errorf("see303(%q) = %q", bad, got)
 		}
+	}
+}
+
+// A note with no live cart is dropped: it creates no cart and sets no cookie.
+func TestRouteNoteWithoutLiveCart(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	h.live = false
+	resp := send(t, post{pattern: "/note", cookies: map[string]string{"cart": liveID}, body: form("note", "hello")})
+	wantSee(t, resp, "/cart", "")
+	if len(h.execs()) != 0 || len(resp.SetCookies) != 0 {
+		t.Errorf("execs %+v, cookies %+v", h.execs(), resp.SetCookies)
 	}
 }
