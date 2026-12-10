@@ -493,3 +493,44 @@ func TestPGSecondPaymentQueuesOneOwnerMail(t *testing.T) {
 		t.Errorf("claimed %+v %v", q, err)
 	}
 }
+
+// An untracked variant (tracked = false) sells past its on_hand without a
+// CHECK error: the hold, the sale and the release leave the row alone.
+func TestPGUntrackedVariantNeverReserves(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, tracked, updated_at) VALUES ('p1', '', 0, 0, false, now())`)
+	o := orderFor(t, line("p1", "", 5))
+	id, err := reserveOrder(o)
+	if err != nil {
+		t.Fatalf("reserve on an untracked variant: %v", err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_lines WHERE order_id = $1 AND NOT tracked`, id); n != 1 {
+		t.Errorf("untracked lines = %d, want 1", n)
+	}
+	if n := reservedOf(t, e, "p1", ""); n != 0 {
+		t.Errorf("reserved = %d, want 0", n)
+	}
+	got, err := sellOrder(paidIn{OrderID: id, Intent: "pi_1", Amount: 1000, Email: "a@example.org"})
+	if err != nil || got != outcomeSold {
+		t.Fatalf("sell = %q %v", got, err)
+	}
+	if n := count(t, e, `SELECT on_hand FROM stock WHERE product_id = 'p1'`); n != 0 {
+		t.Errorf("on_hand = %d, want 0", n)
+	}
+	// A tracked row of the same product is still held and sold as before.
+	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, updated_at) VALUES ('p1', 'a', 3, 0, now())`)
+	id2, err := reserveOrder(orderFor(t, line("p1", "", 2), line("p1", "a", 2)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := reservedOf(t, e, "p1", "a"); n != 2 {
+		t.Errorf("reserved a = %d, want 2", n)
+	}
+	if ok, err := releaseHold(id2, ""); err != nil || !ok {
+		t.Fatalf("release = %v %v", ok, err)
+	}
+	if n := reservedOf(t, e, "p1", "a"); n != 0 {
+		t.Errorf("reserved a after release = %d, want 0", n)
+	}
+	stockIntact(t, e)
+}

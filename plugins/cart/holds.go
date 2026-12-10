@@ -67,6 +67,7 @@ type newOrder struct {
 // (product_id, variant_key) order first, so two carts that share products
 // never wait on each other in opposite orders.
 const (
+	// An untracked stock row (tracked = false) is locked but never changed.
 	// reserveSQL: $1 token, $2 cart id, $3 method, $4 zone id, $5 rate key,
 	// $6 rate name, $7 pickup id, $8 pickup JSON, $9 country, $10 region,
 	// $11 currency, $12 items, $13 shipping, $14 total, $15 tax included,
@@ -83,14 +84,14 @@ const (
   UPDATE stock s SET reserved = s.reserved + need.q, updated_at = $18::timestamptz
   FROM need
   WHERE s.product_id = need.product_id AND s.variant_key = need.variant_key
-    AND ($19::boolean OR (SELECT count(*) FROM lk) = (SELECT count(*) FROM need))
+    AND s.tracked AND ($19::boolean OR (SELECT count(*) FROM lk) = (SELECT count(*) FROM need))
   RETURNING s.product_id, s.variant_key
 ), o AS (
   INSERT INTO orders (token, cart_id, status, hold_state, hold_until, method, zone_id, rate_key, rate_name, pickup_id, pickup,
     country, region, currency, items_total, shipping_total, total, tax_included, confirms, terms_at, created_at, updated_at)
   SELECT $1, $2, 'pending', 'held', $17::timestamptz, $3, $4::bigint, $5, $6, $7::bigint, $8::jsonb,
     $9, $10, $11, $12, $13, $14, $15, $16::jsonb, $18::timestamptz, $18::timestamptz, $18::timestamptz
-  WHERE $19::boolean OR (SELECT count(*) FROM r) = (SELECT count(*) FROM need)
+  WHERE $19::boolean OR (SELECT count(*) FROM lk) = (SELECT count(*) FROM need)
   RETURNING id
 ), l AS (
   INSERT INTO order_lines (order_id, pos, product_id, variant_key, name, variant_label, sku, unit_amount, qty, tax_code, weight_g, tracked, no_withdrawal)
@@ -127,7 +128,7 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
 ), r AS (
   UPDATE stock s SET reserved = s.reserved - n.q, updated_at = $%NOW%::timestamptz
   FROM n
-  WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND (SELECT count(*) FROM lk) >= 0
+  WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
   RETURNING 1
 )
 `
@@ -161,7 +162,7 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
 ), st AS (
   UPDATE stock s SET on_hand = s.on_hand - n.q, reserved = s.reserved - CASE WHEN o.was = 'held' THEN n.q ELSE 0 END, updated_at = $2::timestamptz
   FROM n, o
-  WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND (SELECT count(*) FROM lk) >= 0
+  WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
   RETURNING 1
 ), m AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
@@ -202,7 +203,7 @@ SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o))`
 ), r AS (
   UPDATE stock s SET reserved = s.reserved + n.q, updated_at = $3::timestamptz
   FROM n
-  WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND (SELECT count(*) FROM lk) >= 0
+  WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
   RETURNING 1
 ), o AS (
   UPDATE orders SET status = 'pending', hold_state = 'held', hold_until = $2::timestamptz, updated_at = $3::timestamptz
