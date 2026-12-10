@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -159,11 +160,97 @@ func TestPayStepOnlyAppliesToTheClass(t *testing.T) {
 	}
 }
 
+// keepProducts leaves only the products with these ids in the catalogue.
+func (pr *payRig) keepProducts(ids ...int64) {
+	var kept []product
+	for _, p := range pr.products {
+		for _, id := range ids {
+			if p.ID == id {
+				kept = append(kept, p)
+			}
+		}
+	}
+	pr.products = kept
+}
+
+func TestPayStepDeskOnlyWhenAProductFits(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		keep      []int64
+		introUsed bool
+		desk      bool
+	}{
+		{"intro and pack, intro unused", []int64{2, 3}, false, true},
+		{"pack and membership only", []int64{2, 4, 5}, false, false},
+		{"intro used, no drop-in", []int64{2, 3}, true, false},
+		{"drop-in", []int64{1, 2}, true, true},
+	} {
+		pr := newPayRig(t, true)
+		pr.view["source"] = "desk"
+		pr.keepProducts(c.keep...)
+		pr.introUsed = c.introUsed
+		got := pr.screen(t, nil)
+		if got["screen"] != "pay" || (got["desk"] != nil) != c.desk {
+			t.Errorf("%s: screen %v desk %v", c.name, got["screen"], got["desk"])
+		}
+	}
+}
+
+func TestPayStepNoDeskNoStripeAsksTheStudio(t *testing.T) {
+	pr := newPayRig(t, false)
+	pr.view["source"] = "desk"
+	pr.keepProducts(2, 4)
+	c := pr.screen(t, nil)
+	if c["screen"] != "pay" || c["text"] != "You need a class pack or membership to book this class. Ask the studio." || c["expect"] != nil {
+		t.Errorf("content %v", c)
+	}
+	pr = newPayRig(t, false)
+	pr.view["source"] = "desk"
+	pr.keepProducts(2, 3)
+	if c = pr.screen(t, nil); c["screen"] != "confirm" || c["expect"] != "desk" {
+		t.Errorf("an intro fits: %v", c)
+	}
+}
+
+func TestDeskProduct(t *testing.T) {
+	ps := priceList() // 1 drop-in 22, 2 pack, 3 intro 39, 4 and 5 memberships
+	cheap := ps[0]
+	cheap.ID, cheap.PriceCents = 6, 1500
+	archived := ps[0]
+	archived.ID, archived.PriceCents, archived.Active = 7, 100, false
+	room := ps[0]
+	room.ID, room.PriceCents, room.AppliesTo = 8, 100, "room:r1"
+	for _, c := range []struct {
+		name     string
+		ps       []product
+		named    int64
+		used     bool
+		category string
+		want     int64
+	}{
+		{"named drop-in", append(slices.Clone(ps), cheap), 1, false, "", 1},
+		{"named intro", ps, 3, false, "", 3},
+		{"named intro used", ps, 3, true, "", 1},
+		{"named pack", ps, 2, false, "", 1},
+		{"nothing named, cheapest drop-in", append(slices.Clone(ps), cheap), 0, false, "", 6},
+		{"no drop-in, intro", ps[1:], 0, false, "", 3},
+		{"no drop-in, intro used", ps[1:], 0, true, "", 0},
+		{"nothing", ps[1:2], 0, false, "", 0},
+		{"room and archived skipped", []product{room, archived, ps[1]}, 0, false, "", 0},
+		{"named room", []product{room, ps[0]}, 8, false, "", 1},
+	} {
+		got := deskProduct(c.ps, c.named, c.category, c.used)
+		if (got == nil && c.want != 0) || (got != nil && got.ID != c.want) {
+			t.Errorf("%s: got %v, want %d", c.name, got, c.want)
+		}
+	}
+}
+
 func TestPayStepNothingToSell(t *testing.T) {
 	pr := newPayRig(t, true)
 	pr.products = nil
 	pr.view["source"] = "desk"
-	if c := pr.screen(t, nil); c["screen"] != "confirm" || c["expect"] != "desk" {
+	if c := pr.screen(t, nil); c["screen"] != "pay" || c["expect"] != nil || c["options"] != nil {
 		t.Errorf("content %v", c)
 	}
 }

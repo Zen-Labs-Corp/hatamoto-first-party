@@ -61,7 +61,15 @@ func payStep(c map[string]any, v *bookView, id int64, q map[string]string, sess 
 		return c
 	}
 	if !cfg.ready() {
-		return c // book's screen: the desk or the studio
+		// book's screen: the desk or the studio. The desk only when a product fits.
+		if desk {
+			if products, err := loadProducts(); err != nil {
+				logStep("page products", err)
+			} else if category, used := payCatalog(v, sess, products); deskProduct(products, 0, category, used) == nil {
+				return noDeskScreen(c)
+			}
+		}
+		return c
 	}
 	ensureStripeMode(cfg)
 	sid := strconv.FormatInt(id, 10)
@@ -84,27 +92,12 @@ func payStep(c map[string]any, v *bookView, id int64, q map[string]string, sess 
 		logStep("page products", err)
 		return c
 	}
-	category := ""
-	for _, p := range products {
-		if strings.HasPrefix(p.AppliesTo, "category:") && v.ClassID != nil {
-			category = classCategory(*v.ClassID)
-			break
-		}
-	}
+	category, used := payCatalog(v, sess, products)
 	var focus int64
 	if n, err := strconv.ParseInt(q["product"], 10, 64); err == nil && n >= 1 && n <= maxID && strconv.FormatInt(n, 10) == q["product"] {
 		focus = n
 	}
-	used := false
-	for _, p := range products {
-		if p.Kind == "intro" && p.sellable() && appliesToClass(p, category) {
-			if used, err = introUsed(sess.CustomerID); err != nil {
-				logStep("page intro", err)
-				used = true // when unsure, do not offer the intro
-			}
-			break
-		}
-	}
+	deskOK := deskProduct(products, 0, category, used) != nil
 	var offered []product
 	for _, p := range products {
 		if p.sellable() && appliesToClass(p, category) && !(p.Kind == "intro" && used) {
@@ -112,12 +105,47 @@ func payStep(c map[string]any, v *bookView, id int64, q map[string]string, sess 
 		}
 	}
 	if len(offered) == 0 {
+		if desk && !deskOK {
+			return noDeskScreen(c)
+		}
 		return c
 	}
-	for k, val := range payContent(id, sess, offered, products, s, used, focus) {
+	for k, val := range payContent(id, sess, offered, products, s, used, focus, s.PayAtDesk && deskOK) {
 		c[k] = val
 	}
 	c["screen"] = "pay"
+	return c
+}
+
+// payCatalog is what the pay step needs of the catalogue: the category of the
+// class (read only when a product is limited to a category) and whether the
+// customer has used the intro offer (read only when an intro could apply; when
+// unsure it counts as used, so the intro is not offered).
+func payCatalog(v *bookView, sess *customerSession, products []product) (category string, used bool) {
+	for _, p := range products {
+		if strings.HasPrefix(p.AppliesTo, "category:") && v.ClassID != nil {
+			category = classCategory(*v.ClassID)
+			break
+		}
+	}
+	for _, p := range products {
+		if p.Kind == "intro" && p.sellable() && appliesToClass(p, category) {
+			var err error
+			if used, err = introUsed(sess.CustomerID); err != nil {
+				logStep("page intro", err)
+				used = true
+			}
+			break
+		}
+	}
+	return category, used
+}
+
+// noDeskScreen replaces a desk confirm when no product fits the desk: the
+// customer has to ask the studio.
+func noDeskScreen(c map[string]any) map[string]any {
+	c["screen"], c["text"] = "pay", "You need a class pack or membership to book this class. Ask the studio."
+	delete(c, "expect")
 	return c
 }
 
@@ -125,7 +153,7 @@ func payStep(c map[string]any, v *bookView, id int64, q map[string]string, sess 
 // products to choose from (checked: the one the visitor came for, else the
 // first), the Stripe form and the desk form. Prices come from the product rows
 // and are shown only: the server reads the product id and nothing else.
-func payContent(sessionID int64, sess *customerSession, offered, all []product, s settings, introUsed bool, focus int64) map[string]any {
+func payContent(sessionID int64, sess *customerSession, offered, all []product, s settings, introUsed bool, focus int64, desk bool) map[string]any {
 	sid := strconv.FormatInt(sessionID, 10)
 	checked := offered[0].ID
 	for _, p := range offered {
@@ -158,7 +186,7 @@ func payContent(sessionID int64, sess *customerSession, offered, all []product, 
 			c["intro_refused"] = introRefusedMsg
 		}
 	}
-	if s.PayAtDesk {
+	if desk {
 		c["desk"] = "Pay at the desk"
 	}
 	return c
@@ -181,6 +209,33 @@ func lowestDropIn(ps []product) *product {
 		}
 	}
 	return low
+}
+
+// deskProduct is the product a desk booking owes: the named product when it is
+// an active drop-in, or an intro the customer may have for this class, and not
+// for one room; else the cheapest drop-in; else an intro the customer may have.
+// nil: nothing fits, so the desk is not offered.
+func deskProduct(ps []product, named int64, category string, introUsed bool) *product {
+	fits := func(p product) bool {
+		if !p.Active || strings.HasPrefix(p.AppliesTo, "room:") {
+			return false
+		}
+		return p.Kind == "drop-in" || (p.Kind == "intro" && !introUsed && appliesToClass(p, category))
+	}
+	for i, p := range ps {
+		if named > 0 && p.ID == named && fits(p) {
+			return &ps[i]
+		}
+	}
+	if low := lowestDropIn(ps); low != nil {
+		return low
+	}
+	for i, p := range ps {
+		if p.Kind == "intro" && fits(p) {
+			return &ps[i]
+		}
+	}
+	return nil
 }
 
 // owingLine adds what a desk booking owes to the booked screen. The price is
