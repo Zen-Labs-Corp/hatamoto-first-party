@@ -213,7 +213,7 @@ func reconcilePaid(s settings, run string, dl deadline) *sdk.HTTPResponse {
 			switch err {
 			case nil:
 			case errProviderRefused:
-				r := failReply(http.StatusBadGateway, "Stripe refused the lookup: check the secret key and run the check again")
+				r := failReply(http.StatusConflict, "Stripe refused the lookup: check the secret key and run the check again")
 				return &r
 			case errProviderBadAnswer:
 				res = stripeResult{Outcome: "paid_unchecked", Reason: "Stripe answer not understood"}

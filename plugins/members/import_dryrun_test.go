@@ -661,7 +661,7 @@ func TestDryRunRefusals(t *testing.T) {
 		r.st.answer = func(fetched) ([2]string, bool) { return [2]string{"401", `{"error":"` + testStripeKey + `"}`}, true }
 		r.stage(t, "platform_g.csv", presetG, nil, 1)
 		code, out := dryCall(t)
-		if code != 502 || out["ok"] != false || strings.Contains(fmt.Sprint(out), testStripeKey) {
+		if code != 409 || out["ok"] != false || strings.Contains(fmt.Sprint(out), testStripeKey) {
 			t.Fatalf("%d %v", code, out)
 		}
 		if r.m.runs[testRun].State != "checking" {
