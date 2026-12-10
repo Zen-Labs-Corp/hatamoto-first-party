@@ -311,3 +311,58 @@ All four are taken. The theme variants `kasumi-club` and `kasumi-cowork` reuse t
 | `customer.subscription.updated/deleted` | `customer.subscription.updated` and `customer.subscription.deleted` |
 | `GET /p/class-booking/portal` | `GET /portal` |
 | `p.Cookies[sessionCookie]` | cookie `s` |
+
+## Appendix: class schema
+
+```json
+{
+  "slug": "class",
+  "name": "Classes",
+  "schema": {
+    "type": "object",
+    "title": "Class",
+    "description": "A class on the timetable, linked from sessions.",
+    "properties": {
+      "summary": {"type": "string", "title": "Summary", "x-hm-field": "plaintext"},
+      "duration_minutes": {"type": "integer", "title": "Length (minutes)", "minimum": 5, "maximum": 480, "default": 50},
+      "level": {"type": "string", "title": "Level", "enum": ["All levels", "Beginner", "Intermediate", "Advanced"], "default": "All levels"},
+      "intensity": {"type": "integer", "title": "Intensity", "description": "1 gentle, 2 moderate, 3 strong.", "minimum": 1, "maximum": 3, "default": 2},
+      "category": {"type": "string", "title": "Category", "description": "Products that apply to a category match this text.", "x-hm-field": "plaintext"},
+      "what_to_bring": {"type": "array", "title": "What to bring", "items": {"type": "string"}, "x-hm-field": "lines"},
+      "gallery": {"type": "array", "title": "Gallery", "items": {"type": "string", "x-hm-field": "image"}, "maxItems": 12}
+    },
+    "required": ["duration_minutes"],
+    "x-hm-order": ["summary", "duration_minutes", "level", "intensity", "category", "what_to_bring", "gallery"]
+  },
+  "settings": {"url_pattern": "/classes/{slug}", "archive_path": "/classes"}
+}
+```
+
+## Appendix: instructor schema
+
+```json
+{
+  "slug": "instructor",
+  "name": "Instructors",
+  "schema": {
+    "type": "object",
+    "title": "Instructor",
+    "description": "A person who teaches classes.",
+    "properties": {
+      "photo": {"type": "string", "title": "Photo", "x-hm-field": "image"},
+      "role": {"type": "string", "title": "Role", "x-hm-field": "plaintext"},
+      "short_bio": {"type": "string", "title": "Short bio", "x-hm-field": "plaintext"},
+      "specialties": {"type": "array", "title": "Specialties", "items": {"type": "string"}, "x-hm-field": "lines"},
+      "instagram": {"type": "string", "title": "Instagram", "format": "uri", "pattern": "^$|^https://(www\\.)?instagram\\.com/[A-Za-z0-9._]{1,30}/?$"}
+    },
+    "x-hm-order": ["photo", "role", "short_bio", "specialties", "instagram"]
+  },
+  "settings": {"url_pattern": "/team/{slug}", "archive_path": "/team"}
+}
+```
+
+## Appendix: class-booking-page schema
+
+```json
+{"slug": "class-booking-page", "name": "Studio booking pages", "schema": {"type": "object", "properties": {}}, "settings": {"url_pattern": "/{path}"}}
+```
