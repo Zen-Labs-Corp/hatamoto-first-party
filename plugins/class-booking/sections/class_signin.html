@@ -1,0 +1,28 @@
+{{define "section-class_signin"}}{{$c := .Content}}{{if $c.screen}}<section class="cb cb-sheet cb-signin" aria-label="Sign in">
+{{if eq $c.screen "sent"}}<h2>Check your email</h2>
+<p>The link works once and for {{$c.minutes}} minutes.</p>
+{{else if eq $c.screen "continue"}}<h2>Sign in</h2>
+<form method="post" action="/p/class-booking/verify">
+<input type="hidden" name="t" value="{{$c.t}}">
+<input type="hidden" name="ft" value="{{$c.ft}}">
+{{with $c.next}}<input type="hidden" name="next" value="{{.}}">{{end}}
+<button type="submit">Continue</button>
+</form>
+{{else if eq $c.screen "signed_in"}}<h2>You're signed in</h2>
+<p>{{$c.email}}</p>
+<p><a href="/account">My account</a></p>
+<form method="post" action="/p/class-booking/signout">
+<input type="hidden" name="csrf" value="{{$c.csrf}}">
+<button type="submit">Sign out</button>
+</form>
+{{else}}<h2>Sign in</h2>
+<form method="post" action="/p/class-booking/signin">
+<input type="hidden" name="ft" value="{{$c.ft}}">
+{{with $c.next}}<input type="hidden" name="next" value="{{.}}">{{end}}
+<label>Email <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required></label>
+<p class="cb-hp" hidden><label>Leave this empty <input type="text" name="website" autocomplete="off"></label></p>
+<p>We email you a sign-in link. No password.</p>
+<button type="submit">Email me a link</button>
+</form>
+<p>The link works once and for {{$c.minutes}} minutes.</p>
+{{end}}</section>{{end}}{{end}}

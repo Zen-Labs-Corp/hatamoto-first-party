@@ -1,0 +1,95 @@
+{{define "section-class_book"}}{{$c := .Content}}{{if $c.screen}}{{if eq $c.screen "none"}}<section class="cb cb-sheet" aria-label="Book a spot">
+<h2>Book a spot</h2>
+<p>{{$c.text}}</p>
+<p><a href="{{$c.href}}">{{$c.link}}</a></p>
+</section>{{else if eq $c.screen "closed"}}<section class="cb cb-sheet is-cancelled" aria-label="Book a spot">
+<h2>{{$c.class}}</h2>
+<p>{{$c.when}}</p>
+<p>{{$c.text}}</p>
+<p><a href="{{$c.href}}">{{$c.link}}</a></p>
+</section>{{else if eq $c.screen "signin"}}<section class="cb cb-sheet" aria-label="Book a spot">
+<h2>Book a spot</h2> <a href="/schedule">Close</a>
+<p><strong>{{$c.class}}</strong></p>
+<p>{{$c.when}}</p>
+<p>{{$c.meta}}</p>
+<form method="post" action="/p/class-booking/signin">
+<input type="hidden" name="ft" value="{{$c.ft}}">
+<input type="hidden" name="next" value="{{$c.next}}">
+<label>Email <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required></label>
+<p class="cb-hp" hidden><label>Leave this empty <input type="text" name="website" autocomplete="off"></label></p>
+<p>We email you a sign-in link. No password.</p>
+<button type="submit">Email me a link</button>
+</form>
+<p>{{$c.rule}}</p>
+</section>{{else if eq $c.screen "terms"}}<section class="cb cb-sheet" aria-label="Book a spot">
+<h2>Book a spot</h2> <a href="/schedule">Close</a>
+<p><strong>{{$c.class}}</strong></p>
+<p>{{$c.when}}</p>
+<form method="post" action="/p/class-booking/terms/accept">
+<input type="hidden" name="csrf" value="{{$c.csrf}}">
+<input type="hidden" name="session" value="{{$c.session}}">
+{{with $c.back}}<input type="hidden" name="back" value="{{.}}">{{end}}
+<label><input type="checkbox" name="accept" value="1" required> {{$c.label}}</label>
+<p><a href="{{$c.terms_path}}">Read the terms</a></p>
+<label>Your name (optional) <input type="text" name="name" value="{{$c.name}}" maxlength="120" autocomplete="name"></label>
+<button type="submit">Continue</button>
+</form>
+</section>{{else if eq $c.screen "confirm"}}<section class="cb cb-sheet" aria-label="Book a spot">
+<h2>Book a spot</h2> <a href="/schedule">Close</a>
+<p><strong>{{$c.class}}</strong></p>
+<p>{{$c.when}}</p>
+<p>{{$c.meta}}</p>
+<p>{{$c.source_line}}</p>
+<form method="post" action="/p/class-booking/book">
+<input type="hidden" name="csrf" value="{{$c.csrf}}">
+<input type="hidden" name="session" value="{{$c.session}}">
+<input type="hidden" name="expect" value="{{$c.expect}}">
+<button type="submit">Book</button>
+</form>
+<p>{{$c.rule}}</p>
+</section>{{else if eq $c.screen "pay"}}<section class="cb cb-sheet" aria-label="Book a spot">
+<h2>Book a spot</h2> <a href="/schedule">Close</a>
+<p><strong>{{$c.class}}</strong></p>
+<p>{{$c.when}}</p>
+<p>{{$c.meta}}</p>
+<p>{{$c.text}}</p>
+</section>{{else if eq $c.screen "booked"}}<section class="cb cb-sheet is-booked" aria-label="You're booked">
+<h2>You're booked</h2>
+<p>{{$c.greeting}}</p>
+<p><strong>{{$c.class}}</strong> {{$c.line}}</p>
+{{with $c.credits}}<p>{{.}}</p>{{end}}
+<p><a href="{{$c.ics_url}}">Add to calendar</a> <a href="/account">My account</a></p>
+{{with $c.first_class}}<p>{{.}}</p>{{end}}
+<p>{{$c.reminder}}</p>
+</section>{{else if eq $c.screen "waitlist"}}<section class="cb cb-sheet is-full is-waitlist" aria-label="Waitlist">
+<h2>{{$c.class}} <span class="cb-full">Full</span></h2>
+<p>{{$c.when}}</p>
+<p>{{$c.booked_line}}</p>
+{{if eq $c.state "join"}}<form method="post" action="/p/class-booking/waitlist/join">
+<input type="hidden" name="csrf" value="{{$c.csrf}}">
+<input type="hidden" name="session" value="{{$c.session}}">
+<button type="submit">{{$c.button}}</button>
+</form>
+<p>{{$c.cutoff_line}}</p>
+<p>{{$c.pay_line}}</p>
+{{else if eq $c.state "listed"}}<p>{{$c.position}}</p>
+<p>{{$c.cutoff_line}}</p>
+<form method="post" action="/p/class-booking/waitlist/leave">
+<input type="hidden" name="csrf" value="{{$c.csrf}}">
+<input type="hidden" name="session" value="{{$c.session}}">
+<button type="submit">Leave the waitlist</button>
+</form>
+{{else}}<p>{{$c.text}}</p>
+{{end}}<p><a href="/schedule">See the schedule</a></p>
+</section>{{else if eq $c.screen "cancel"}}<section class="cb cb-sheet" aria-label="Cancel this class?">
+<h2>Cancel this class?</h2> <a href="/account">Close</a>
+<p>{{$c.line}}</p>
+<p>{{$c.rule}}</p>
+<form method="post" action="/p/class-booking/cancel">
+<input type="hidden" name="csrf" value="{{$c.csrf}}">
+<input type="hidden" name="session" value="{{$c.session}}">
+<input type="hidden" name="late" value="{{$c.late}}">
+<button type="submit">Cancel anyway</button>
+</form>
+<p><a href="/account">Keep my spot</a></p>
+</section>{{end}}{{end}}{{end}}
