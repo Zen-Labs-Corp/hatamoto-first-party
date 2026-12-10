@@ -183,3 +183,52 @@ func TestPGRuleEditKeepsBooked(t *testing.T) {
 		t.Errorf("unknown rule: %d, want 404", code)
 	}
 }
+
+// TestPGRuleChangedMark: a rule save marks a booked session only when the edit
+// would change it, a save that changes nothing leaves it unmarked, and moving
+// or covering the session clears the mark.
+func TestPGRuleChangedMark(t *testing.T) {
+	e := pgStudio(t)
+	room := idOf(t, mustPost(t, "/admin/rooms", nil, `{"name":"Studio A","capacity":12}`))
+	rule := newRule(t, "c1", "i1", room, 1, "07:00")
+	booked, at := bookFirstSession(t, e)
+	marked := func() int64 { return count(t, e, `SELECT count(*) FROM cb_sessions WHERE rule_changed`) }
+	save := func(start, instructor, until string) map[string]any {
+		return mustPost(t, "/admin/rules", nil, fmt.Sprintf(
+			`{"id":%d,"class_id":"c1","instructor_id":%q,"room_id":%d,"weekday":1,"start_local":%q,"duration_minutes":60,"valid_from":"2020-01-01","valid_until":%q}`,
+			rule, instructor, room, start, until))
+	}
+
+	out := save("07:00", "i1", now().AddDate(1, 0, 0).Format(dayLayout))
+	if kept := out["kept"].([]any); len(kept) != 0 || marked() != 0 {
+		t.Fatalf("a save that changes nothing: kept %v, %d marked", kept, marked())
+	}
+	if out := save("07:00", "i2", ""); len(out["kept"].([]any)) != 1 || marked() != 1 {
+		t.Fatalf("an instructor change: kept %v, %d marked", out["kept"], marked())
+	}
+	// The rule goes back to what the session has: the mark goes.
+	if out := save("07:00", "i1", ""); len(out["kept"].([]any)) != 0 || marked() != 0 {
+		t.Fatalf("back to the booked state: kept %v, %d marked", out["kept"], marked())
+	}
+
+	save("08:00", "i1", "")
+	if marked() != 1 {
+		t.Fatalf("a time change: %d marked, want 1", marked())
+	}
+	id := map[string]string{"id": fmt.Sprint(booked)}
+	mustPost(t, "/admin/sessions/{id}", id, fmt.Sprintf(`{"date":%q,"start":"09:00","minutes":60,"room_id":%d}`, at.Format(dayLayout), room))
+	if marked() != 0 {
+		t.Errorf("changing the session left the mark")
+	}
+	save("09:00", "i2", "")
+	save("10:00", "i2", "")
+	// A moved session is detached: a later rule edit leaves it unmarked.
+	if marked() != 0 {
+		t.Errorf("a detached session was marked")
+	}
+	seed(t, e, `UPDATE cb_sessions SET rule_changed = true, detached = false WHERE id = $1`, booked)
+	mustPost(t, "/admin/sessions/{id}/cover", id, `{"instructor_id":"i2"}`)
+	if marked() != 0 {
+		t.Errorf("a cover left the mark")
+	}
+}

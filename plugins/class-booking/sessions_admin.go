@@ -163,9 +163,10 @@ type changeRow struct {
 
 // changeSQL moves a session and its bookings in one statement, so a booking
 // never shows a different time than its class. The session is detached: a
-// rule edit leaves it alone. A room too small for the bookings changes
+// rule edit leaves it alone, and the owner has dealt with it, so the
+// rule_changed mark goes. A room too small for the bookings changes
 // nothing. The extra columns tell the refusals apart.
-const changeSQL = `WITH s AS (UPDATE cb_sessions SET starts_at = $2::timestamptz, ends_at = $3::timestamptz, room_id = $4, detached = true, updated_at = now(),
+const changeSQL = `WITH s AS (UPDATE cb_sessions SET starts_at = $2::timestamptz, ends_at = $3::timestamptz, room_id = $4, detached = true, rule_changed = false, updated_at = now(),
      capacity = CASE WHEN room_id <> $4 THEN (SELECT capacity FROM cb_rooms WHERE id = $4) ELSE capacity END
    WHERE id = $1 AND status = 'scheduled'
      AND (CASE WHEN room_id <> $4 THEN (SELECT capacity FROM cb_rooms WHERE id = $4) ELSE capacity END)
@@ -224,7 +225,7 @@ type coverRow struct {
 
 // coverSQL changes the instructor of one session. The session is detached, so
 // a rule edit does not undo the cover.
-const coverSQL = `WITH s AS (UPDATE cb_sessions SET instructor_id = NULLIF($2, ''), instructor_name = $3, instructor_missing = false, detached = true, updated_at = now()
+const coverSQL = `WITH s AS (UPDATE cb_sessions SET instructor_id = NULLIF($2, ''), instructor_name = $3, instructor_missing = false, detached = true, rule_changed = false, updated_at = now()
    WHERE id = $1 AND status = 'scheduled' RETURNING id),
  a AS (INSERT INTO cb_audit (actor_role, actor_id, action, ref_kind, ref_id) SELECT $4, $5, 'session_cover', 'session', id FROM s)
 SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM s), 'session_exists', EXISTS (SELECT 1 FROM cb_sessions WHERE id = $1))`
