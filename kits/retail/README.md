@@ -44,9 +44,9 @@ yourself or have it checked.
 `grant: "all"` covers all six plugins. Every permission the review screen marks "Handle with care"
 stays a separate tick.
 
-- `cart`: `entities.read`, `db`, `settings` and `log`, and no web addresses. Later versions of the
-  plugin ask for more (taking payments needs access to Stripe); the plugin's README lists what the
-  version you install asks for.
+- `cart`: `entities.read`, `terms.read`, `db`, `settings`, `http.fetch`, `mail.send`,
+  `builder.data` and `log`, and the web address `api.stripe.com` (Stripe Checkout and refunds). The
+  plugin's README says what each one is for.
 - `reviews`: `settings`, `http.fetch`, `db`, `builder.data` and `log`, and the web addresses
   `places.googleapis.com` and `api.trustpilot.com`.
 - `social-feeds`: `settings`, `http.fetch`, `db`, `kv`, `builder.data` and `log`, and the web
@@ -68,14 +68,12 @@ community package there, and ticking it stops the apply.
 
 1. Open Settings > Plugins > Cart. Set your country, currency and whether prices include tax, and
    the tax rate you charge.
-2. Payments (when the installed `cart` version takes them): paste your Stripe secret key and the
+2. Payments: paste your Stripe secret key and the
    webhook signing secret, in test mode first, and add the webhook address
    `/p/cart/stripe/webhook` on your site in the Stripe dashboard. Use live keys only after a test
    order works end to end.
-3. Add your delivery zones and rates, and the pickup address if customers can collect (when the
-   installed `cart` version has it).
-4. Write the legal texts: terms of sale (its path is the `terms_path` setting, `/terms-of-sale`,
-   when the installed `cart` version has it),
+3. Add your delivery zones and rates, and the pickup address if customers can collect.
+4. Write the legal texts: terms of sale (its path is the `terms_path` setting, `/terms-of-sale`),
    privacy, withdrawal, and delivery and returns. The pages the kit creates are templates, not legal
    advice.
 5. Create your categories, then your products under Content > Products, with photos and stock. A
@@ -85,24 +83,22 @@ community package there, and ticking it stops the apply.
 7. Instagram: connect your account in `social-feeds` and add the strip to a page (Home or About).
 8. Newsletter: connect your mail service in `subscriber-sync` and map the sign-up form.
 9. Reviews: set your Google place in `reviews` (and the review link you want customers to use).
-10. Choose the mail sender under Settings > Mail, so order emails come from your own address (when
-    the installed `cart` version sends order emails).
+10. Choose the mail sender under Settings > Mail, so order emails come from your own address.
 11. Replace the placeholder text of every page and the opening hours and address on Home and
     Visit us.
 12. Add a purchase trigger in Google Tag Manager (or your own tracking) on the `/order` page when
     its address has `new=1` (the first view after payment), so later visits to the order link do
     not count again.
 
-The products feed for shopping listings is at `/p/cart/feed.xml` once the installed `cart` version
-serves it.
+The products feed for shopping listings is at `/p/cart/feed.xml`. It is on from the start and lists
+published products only; switch it off with the `feed_enabled` setting.
 
 ## Data kept
 
 By `cart`, in the plugin's own database:
 
 - Orders and customer contact details (name, email, phone, delivery address): kept 6 years
-  (`retention_years`), then anonymised; the order lines and amounts stay (when the installed `cart`
-  version has it).
+  (`retention_years`), then anonymised; the order lines and amounts stay.
 - Carts: removed 30 days after their last change.
 - Card data: only at Stripe. The site never receives, stores or logs it.
 
