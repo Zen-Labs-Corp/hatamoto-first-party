@@ -1,0 +1,555 @@
+{
+  "name": "retail",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.30",
+  "title": "Small shop",
+  "description": "An online shop for a small independent retailer. Products with photos and stock, a cart with Stripe checkout, delivery and pickup, reviews, an Instagram strip and newsletter sign-up.",
+  "plugins": [
+    {
+      "name": "cart",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "social-feeds",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "ichi-go-ichi-e",
+      "range": "^0.1",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "product",
+      "name": "Products",
+      "schema": {
+        "type": "object",
+        "title": "Product",
+        "description": "A product buyers can add to the cart.",
+        "properties": {
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          },
+          "price": {
+            "type": "number",
+            "title": "Price",
+            "description": "Price in the site currency, at most 2 decimals.",
+            "minimum": 0
+          },
+          "compare_at_price": {
+            "type": "number",
+            "title": "Compare-at price",
+            "minimum": 0
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "details": {
+            "type": "string",
+            "title": "Details",
+            "x-hm-field": "richtext"
+          },
+          "option_label": {
+            "type": "string",
+            "title": "Option label",
+            "x-hm-field": "plaintext",
+            "maxLength": 40
+          },
+          "variants": {
+            "type": "array",
+            "title": "Variants",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "title": "Key",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+                },
+                "label": {
+                  "type": "string",
+                  "title": "Label",
+                  "x-hm-field": "plaintext",
+                  "maxLength": 60
+                },
+                "sku": {
+                  "type": "string",
+                  "title": "SKU",
+                  "x-hm-field": "plaintext",
+                  "maxLength": 64
+                },
+                "price": {
+                  "type": "number",
+                  "title": "Price",
+                  "minimum": 0
+                },
+                "image": {
+                  "type": "string",
+                  "title": "Image",
+                  "x-hm-field": "image"
+                },
+                "weight_g": {
+                  "type": "integer",
+                  "title": "Weight (g)",
+                  "minimum": 0
+                },
+                "gtin": {
+                  "type": "string",
+                  "title": "GTIN",
+                  "pattern": "^([0-9]{8}|[0-9]{12,14})$"
+                }
+              },
+              "required": [
+                "key",
+                "label"
+              ],
+              "x-hm-order": [
+                "key",
+                "label",
+                "sku",
+                "price",
+                "image",
+                "weight_g",
+                "gtin"
+              ]
+            }
+          },
+          "sku": {
+            "type": "string",
+            "title": "SKU",
+            "x-hm-field": "plaintext",
+            "maxLength": 64
+          },
+          "weight_g": {
+            "type": "integer",
+            "title": "Weight (g)",
+            "minimum": 0
+          },
+          "brand": {
+            "type": "string",
+            "title": "Brand",
+            "x-hm-field": "plaintext",
+            "maxLength": 120
+          },
+          "gtin": {
+            "type": "string",
+            "title": "GTIN",
+            "pattern": "^([0-9]{8}|[0-9]{12,14})$"
+          },
+          "tax_code": {
+            "type": "string",
+            "title": "Tax code",
+            "x-hm-field": "plaintext",
+            "maxLength": 64
+          },
+          "confirm_text": {
+            "type": "string",
+            "title": "Buyer must confirm",
+            "x-hm-field": "plaintext",
+            "maxLength": 200
+          },
+          "pickup_only": {
+            "type": "boolean",
+            "title": "Collection only",
+            "default": false
+          },
+          "max_per_order": {
+            "type": "integer",
+            "title": "Max per order",
+            "minimum": 0,
+            "default": 0
+          },
+          "no_withdrawal": {
+            "type": "boolean",
+            "title": "No right of withdrawal",
+            "default": false
+          },
+          "specs": {
+            "type": "array",
+            "title": "Facts",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "title": "Label",
+                  "x-hm-field": "plaintext",
+                  "maxLength": 40
+                },
+                "value": {
+                  "type": "string",
+                  "title": "Value",
+                  "x-hm-field": "plaintext",
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "label",
+                "value"
+              ],
+              "x-hm-order": [
+                "label",
+                "value"
+              ]
+            }
+          },
+          "quantity_step": {
+            "type": "integer",
+            "title": "Sold in steps of",
+            "minimum": 1,
+            "maximum": 48,
+            "default": 1
+          },
+          "min_per_order": {
+            "type": "integer",
+            "title": "Minimum per order",
+            "minimum": 0,
+            "maximum": 480,
+            "default": 0
+          }
+        },
+        "required": [
+          "price"
+        ],
+        "x-hm-order": [
+          "gallery",
+          "price",
+          "compare_at_price",
+          "summary",
+          "details",
+          "option_label",
+          "variants",
+          "sku",
+          "weight_g",
+          "brand",
+          "gtin",
+          "tax_code",
+          "confirm_text",
+          "pickup_only",
+          "max_per_order",
+          "no_withdrawal",
+          "specs",
+          "quantity_step",
+          "min_per_order"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/products/{slug}",
+        "archive_path": "/shop"
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Welcome",
+            "body": "<p>Welcome to our shop. Say in a few warm sentences what you sell and what makes it yours. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "product_grid",
+          "props": {
+            "anchor": "new-in",
+            "heading": "New in",
+            "linkLabel": "Shop all",
+            "linkUrl": "/shop"
+          }
+        },
+        {
+          "type": "category_tiles",
+          "props": {
+            "heading": "Shop by category"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Visit us",
+            "body": "<p>Opening hours and address go here. Replace this text with your own. <a href=\"/visit\">Find the shop</a></p>"
+          }
+        }
+      ],
+      "homepage": true
+    },
+    {
+      "slug": "cart",
+      "name": "Cart",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Your cart",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "checkout",
+      "name": "Checkout",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Checkout",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "order",
+      "name": "Order",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Your order",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "delivery-and-returns",
+      "name": "Delivery and returns",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Delivery and returns",
+            "body": "<p>Template, not legal advice. Describe where you deliver, how long it takes, what it costs, how pickup works and how returns are made. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "visit",
+      "name": "Visit us",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Visit us",
+            "body": "<p>Tell customers where the shop is, when it is open and how to get there. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About",
+            "body": "<p>Tell the story of your shop and the people behind it. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact",
+            "body": "<p>Say how customers can reach you: email, phone and a contact form. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "trade",
+      "name": "Trade",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Trade",
+            "body": "<p>Explain how shops and businesses can order from you wholesale. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "FAQ",
+            "body": "<p>Answer the questions customers ask most: orders, delivery, sizes, care. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms-of-sale",
+      "name": "Terms of sale",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Terms of sale",
+            "body": "<p>Template, not legal advice. Write the terms of sale for your own business. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>Template, not legal advice. Write the privacy notice for your own business. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "withdrawal",
+      "name": "Withdrawal",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Withdrawal",
+            "body": "<p>Template, not legal advice. Explain the right to withdraw from an order and how to use it. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Shop",
+          "url": "/shop"
+        },
+        {
+          "label": "New in",
+          "url": "/#new-in"
+        },
+        {
+          "label": "Visit us",
+          "url": "/visit"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Cart",
+          "url": "/cart"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Delivery and returns",
+          "url": "/delivery-and-returns"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Trade",
+          "url": "/trade"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Terms of sale",
+          "url": "/terms-of-sale"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Withdrawal",
+          "url": "/withdrawal"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}
