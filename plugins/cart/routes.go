@@ -51,6 +51,11 @@ func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
 	if r.Method == "POST" && (r.Pattern == routeWebhook || (r.Pattern == "" && r.Path == routeWebhook)) {
 		return webhookRoute(r), nil
 	}
+	// The feed is a cacheable GET with its own failure answer, so it comes
+	// before the POST-only switch and the 303 recover.
+	if r.Method == "GET" && (r.Pattern == routeFeed || (r.Pattern == "" && r.Path == routeFeed)) {
+		return feedRoute(), nil
+	}
 	defer func() {
 		if rec := recover(); rec != nil {
 			resp, err = see303(pathCart, msgCookie(cartmath.Refusal{Code: "error"})), nil

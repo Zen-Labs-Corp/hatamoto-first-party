@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">
+<channel>
+<title>Acme &amp; Sons</title>
+<link>https://example.test/</link>
+<description>Product feed</description>
+<item>
+<g:id>p001</g:id>
+<title>Tee</title>
+<link>https://example.test/products/tee</link>
+<description>Soft cotton.</description>
+<g:image_link>https://example.test/media/tee.jpg</g:image_link>
+<g:price>14.00 GBP</g:price>
+<g:availability>in_stock</g:availability>
+<g:condition>new</g:condition>
+<g:brand>Acme</g:brand>
+<g:gtin>12345678</g:gtin>
+<g:product_type>Tops</g:product_type>
+</item>
+<item>
+<g:id>p002-s</g:id>
+<title>Cap, Small</title>
+<link>https://example.test/products/cap</link>
+<description>Cap</description>
+<g:price>10.00 GBP</g:price>
+<g:availability>out_of_stock</g:availability>
+<g:condition>new</g:condition>
+<g:gtin>4006381333931</g:gtin>
+<g:item_group_id>p002</g:item_group_id>
+</item>
+<item>
+<g:id>p002-m</g:id>
+<title>Cap, Medium</title>
+<link>https://example.test/products/cap</link>
+<description>Cap</description>
+<g:image_link>https://example.test/m.jpg</g:image_link>
+<g:price>12.00 GBP</g:price>
+<g:availability>in_stock</g:availability>
+<g:condition>new</g:condition>
+<g:identifier_exists>no</g:identifier_exists>
+<g:item_group_id>p002</g:item_group_id>
+</item>
+<item>
+<g:id>p003</g:id>
+<title>Mug &lt;b&gt;&amp;&#34;x&#34;</title>
+<link>https://example.test/products/mug</link>
+<description>Mug &lt;b&gt;&amp;&#34;x&#34;</description>
+<g:price>7.50 GBP</g:price>
+<g:availability>in_stock</g:availability>
+<g:condition>new</g:condition>
+<g:identifier_exists>no</g:identifier_exists>
+</item>
+</channel>
+</rss>
