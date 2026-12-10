@@ -128,17 +128,24 @@ func payCatalog(v *bookView, sess *customerSession, products []product) (categor
 			break
 		}
 	}
-	for _, p := range products {
-		if p.Kind == "intro" && p.sellable() && appliesToClass(p, category) {
-			var err error
-			if used, err = introUsed(sess.CustomerID); err != nil {
-				logStep("page intro", err)
-				used = true
-			}
-			break
-		}
+	used, err := introBars(products, sess.CustomerID, category)
+	if err != nil {
+		logStep("page intro", err)
+		used = true
 	}
 	return category, used
+}
+
+// introBars reports whether the customer has used the intro offer while an
+// active intro applies to the class (the intro is read only then). The page and
+// the booking share it, so what the page offers is what the server accepts.
+func introBars(products []product, customer int64, category string) (bool, error) {
+	for _, p := range products {
+		if p.Kind == "intro" && p.Active && appliesToClass(p, category) {
+			return introUsed(customer)
+		}
+	}
+	return false, nil
 }
 
 // noDeskScreen replaces a desk confirm when no product fits the desk: the
@@ -212,15 +219,15 @@ func lowestDropIn(ps []product) *product {
 }
 
 // deskProduct is the product a desk booking owes: the named product when it is
-// an active drop-in, or an intro the customer may have for this class, and not
-// for one room; else the cheapest drop-in; else an intro the customer may have.
+// an active drop-in or an intro the customer may have, that applies to this
+// class and is not for one room; else the cheapest drop-in; else an intro the customer may have.
 // nil: nothing fits, so the desk is not offered.
 func deskProduct(ps []product, named int64, category string, introUsed bool) *product {
 	fits := func(p product) bool {
 		if !p.Active || strings.HasPrefix(p.AppliesTo, "room:") {
 			return false
 		}
-		return p.Kind == "drop-in" || (p.Kind == "intro" && !introUsed && appliesToClass(p, category))
+		return appliesToClass(p, category) && (p.Kind == "drop-in" || (p.Kind == "intro" && !introUsed))
 	}
 	for i, p := range ps {
 		if named > 0 && p.ID == named && fits(p) {

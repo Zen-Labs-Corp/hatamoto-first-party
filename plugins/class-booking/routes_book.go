@@ -158,7 +158,10 @@ func bookSource(v url.Values, sess *customerSession, cookies []sdk.SetCookie, id
 		owing, err := deskOwing(sess.CustomerID, v.Get("product"), category)
 		if err != nil {
 			logStep("book products", err)
-			return plain(http.StatusServiceUnavailable, "try again later")
+			if expect == "desk" {
+				return plain(http.StatusServiceUnavailable, "try again later")
+			}
+			owing = nil // not asked for the desk: the booking path decides
 		}
 		if owing == nil {
 			allowDesk = false
@@ -193,14 +196,9 @@ func deskOwing(customer int64, raw, category string) (*product, error) {
 	if err != nil {
 		return nil, err
 	}
-	used := false
-	for _, p := range products {
-		if p.Kind == "intro" && p.Active && appliesToClass(p, category) {
-			if used, err = introUsed(customer); err != nil {
-				return nil, err
-			}
-			break
-		}
+	used, err := introBars(products, customer, category)
+	if err != nil {
+		return nil, err
 	}
 	named, _ := parseSessionID(raw)
 	return deskProduct(products, named, category, used), nil

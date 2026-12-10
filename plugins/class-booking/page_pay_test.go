@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -220,6 +222,8 @@ func TestDeskProduct(t *testing.T) {
 	archived.ID, archived.PriceCents, archived.Active = 7, 100, false
 	room := ps[0]
 	room.ID, room.PriceCents, room.AppliesTo = 8, 100, "room:r1"
+	catDrop := ps[0]
+	catDrop.ID, catDrop.PriceCents, catDrop.AppliesTo = 9, 1800, "category:pilates"
 	for _, c := range []struct {
 		name     string
 		ps       []product
@@ -238,6 +242,8 @@ func TestDeskProduct(t *testing.T) {
 		{"nothing", ps[1:2], 0, false, "", 0},
 		{"room and archived skipped", []product{room, archived, ps[1]}, 0, false, "", 0},
 		{"named room", []product{room, ps[0]}, 8, false, "", 1},
+		{"named drop-in of another category", []product{catDrop, cheap}, 9, false, "yoga", 6},
+		{"named drop-in of the category", []product{catDrop, cheap}, 9, false, "pilates", 9},
 	} {
 		got := deskProduct(c.ps, c.named, c.category, c.used)
 		if (got == nil && c.want != 0) || (got != nil && got.ID != c.want) {
@@ -363,4 +369,50 @@ func TestOwingLineIsTheServersPrice(t *testing.T) {
 		}
 	}
 	_ = pr
+}
+
+// A studio without Stripe, an intro that is not sellable and no drop-in: the
+// page and the server agree that a customer who used the intro has no desk.
+func TestDeskAgreesWithPageForAnUnsellableIntro(t *testing.T) {
+	pr := newPayRig(t, false)
+	pr.view["source"] = "desk"
+	pr.keepProducts(2, 3)
+	pr.products[1].StripePriceID = nil
+	pr.introUsed = true
+	if c := pr.screen(t, nil); c["screen"] != "pay" || c["expect"] != nil {
+		t.Errorf("page offers the desk: %v", c)
+	}
+	if owing, err := deskOwing(1, "", ""); err != nil || owing != nil {
+		t.Errorf("server owing %v, %v", owing, err)
+	}
+	pr.introUsed = false
+	if c := pr.screen(t, nil); c["expect"] != "desk" {
+		t.Errorf("page, intro unused: %v", c)
+	}
+	if owing, err := deskOwing(1, "", ""); err != nil || owing == nil || owing.ID != 3 {
+		t.Errorf("server owing, intro unused: %v, %v", owing, err)
+	}
+}
+
+// A products read error is a 503 only for a form that asks for the desk.
+func TestBookSourceProductsErrorOnlyBlocksDesk(t *testing.T) {
+	pr := newPayRig(t, true)
+	pr.dbErr = true
+	inner := pr.answer
+	pr.answer = func(c call) (string, error) {
+		if c.sql == sessionClassSQL {
+			return `"c1"`, nil
+		}
+		return inner(c)
+	}
+	if _, err := deskOwing(1, "", ""); err == nil {
+		t.Fatal("no error from deskOwing")
+	}
+	sess := &customerSession{CustomerID: 1}
+	if r := bookSource(url.Values{}, sess, nil, 9, "desk"); r.Status != http.StatusServiceUnavailable {
+		t.Errorf("desk: status %d", r.Status)
+	}
+	if r := bookSource(url.Values{}, sess, nil, 9, ""); r.Status == http.StatusServiceUnavailable {
+		t.Errorf("no source asked: status %d", r.Status)
+	}
 }
