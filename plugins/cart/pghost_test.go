@@ -31,6 +31,8 @@ const pgEnv = "CART_TEST_DATABASE_URL"
 type pgEnvT struct {
 	pool   *pgxpool.Pool
 	schema string
+	// settings is the settings.get answer, `{}` unless a test sets it.
+	settings string
 }
 
 // openPG connects, creates the schema, applies the migrations and installs the
@@ -65,7 +67,7 @@ func openPG(t *testing.T) *pgEnvT {
 		pool.Close()
 		t.Fatal(err)
 	}
-	e := &pgEnvT{pool: pool, schema: "cart_t_" + hex.EncodeToString(rnd[:])}
+	e := &pgEnvT{settings: `{}`, pool: pool, schema: "cart_t_" + hex.EncodeToString(rnd[:])}
 	if _, err := pool.Exec(ctx, "CREATE SCHEMA "+e.schema); err != nil {
 		pool.Close()
 		t.Fatal(err)
@@ -130,7 +132,7 @@ func (e *pgEnvT) migrate(t *testing.T) {
 func (e *pgEnvT) host(fn string, args, out any) error {
 	switch fn {
 	case sdk.FnSettingsGet:
-		return json.Unmarshal([]byte(`{}`), out)
+		return json.Unmarshal([]byte(e.settings), out)
 	case sdk.FnLog:
 		return nil
 	case sdk.FnDBQuery, sdk.FnDBExec:

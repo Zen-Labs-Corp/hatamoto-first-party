@@ -80,6 +80,8 @@ func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
 		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return checkout(f, c[cookieCart]) }
 	case pattern == routePay:
 		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return pay(f) }
+	case pattern == routeWithdraw:
+		handle = func(f url.Values, _ map[string]string) sdk.HTTPResponse { return withdraw(f) }
 	}
 	if handle == nil {
 		return plain(404, "Not found"), nil

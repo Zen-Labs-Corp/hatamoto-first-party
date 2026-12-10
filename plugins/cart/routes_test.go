@@ -325,6 +325,8 @@ func TestRouteBadBodies(t *testing.T) {
 
 func TestRouteUnknown(t *testing.T) {
 	h := newRouteHost(t, routeProduct)
+	// "/withdraw" is a real route, but a form without an order token is a plain
+	// 404 that costs no host call.
 	for _, pattern := range []string{"/order", "/withdraw", "/nope"} {
 		if res := send(t, post{pattern: pattern, body: "a=b"}); res.Status != 404 || len(res.SetCookies) != 0 {
 			t.Errorf("%s = %d", pattern, res.Status)

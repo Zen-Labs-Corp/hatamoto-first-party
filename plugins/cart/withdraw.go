@@ -1,6 +1,13 @@
 package main
 
-import "time"
+import (
+	"encoding/json"
+	"net/url"
+	"strconv"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
 
 // withdrawStatuses are the order statuses a withdrawal can be made from.
 var withdrawStatuses = map[string]bool{"paid": true, "paid_short": true, "shipped": true, "ready": true, "collected": true}
@@ -74,4 +81,99 @@ func withdrawWindow(o *orderView, f flow, at time.Time) (offered bool, until *ti
 		return false, nil
 	}
 	return true, end
+}
+
+// sqlWithdraw records one withdrawal. $1 order id, $2 now (the one
+// requested_at and mail time), $3 lines JSON. The order CTE refuses a status
+// that cannot withdraw and an order that already has a withdrawal (sequential
+// repeats). The owner mail row comes next: a concurrent repeat waits on its
+// unique dedupe and then inserts nothing, so only one request reaches the
+// withdrawals insert. The customer mail row follows the withdrawal.
+const sqlWithdraw = `WITH o AS (
+  SELECT id FROM orders WHERE id = $1 AND anonymised_at IS NULL
+    AND status IN ('paid','paid_short','shipped','ready','collected')
+    AND NOT EXISTS (SELECT 1 FROM withdrawals w WHERE w.order_id = $1)
+), g AS (
+  INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
+  SELECT '` + mailOwnerWithdrawal + `', o.id, '` + mailOwnerWithdrawal + `:' || o.id, $2::timestamptz, $2::timestamptz FROM o
+  ON CONFLICT (dedupe) DO NOTHING RETURNING order_id
+), w AS (
+  INSERT INTO withdrawals (order_id, requested_at, status, lines)
+  SELECT order_id, $2::timestamptz, 'received', $3::jsonb FROM g RETURNING id
+), c AS (
+  INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
+  SELECT '` + mailWithdrawalReceived + `', $1, '` + mailWithdrawalReceived + `:' || $1, $2::timestamptz, $2::timestamptz FROM w
+  ON CONFLICT (dedupe) DO NOTHING RETURNING 1
+)
+SELECT jsonb_build_object('id', (SELECT id FROM w))`
+
+// orderURL is the order page at one withdrawal step. The token is validated
+// hex, so the path is safe to build.
+func orderURL(token, step string) string {
+	return pathOrder + "?" + qT + "=" + url.QueryEscape(token) + "&" + qW + "=" + step
+}
+
+// withdraw answers POST /p/cart/withdraw: the buyer's token names the order,
+// the ticked lines are checked against it, and one row is stored. Every answer
+// is a 303 back to the order page; no cookies, no message codes.
+func withdraw(form url.Values) sdk.HTTPResponse {
+	token := form.Get(qT)
+	o, err := loadOrderByToken(token) // a malformed token costs no host call
+	switch {
+	case err != nil:
+		return see303(orderURL(token, wError))
+	case o == nil:
+		return plain(404, "Not found")
+	}
+	f, err := readFlow()
+	if err != nil {
+		return see303(orderURL(token, wError))
+	}
+	existing, err := loadWithdrawal(o.ID)
+	if err != nil {
+		return see303(orderURL(token, wError))
+	}
+	if existing != nil {
+		return see303(orderURL(token, wDone))
+	}
+	if offered, _ := withdrawWindow(o, f, now()); !offered {
+		return see303(orderURL(token, wConfirm))
+	}
+	chosen := chosenLines(o, form["line"])
+	if len(chosen) == 0 {
+		return see303(orderURL(token, wPick))
+	}
+	lines, err := json.Marshal(chosen)
+	if err != nil {
+		return see303(orderURL(token, wError))
+	}
+	var res struct {
+		ID *int64 `json:"id"`
+	}
+	if err := dbJSON(sqlWithdraw, &res, o.ID, stamp(now()), string(lines)); err != nil {
+		return see303(orderURL(token, wError))
+	}
+	// No id: a twin request won the race; the receipt page shows its row.
+	return see303(orderURL(token, wDone))
+}
+
+// chosenLines are the ticked positions that are real, withdrawable and unique,
+// each as a whole line.
+func chosenLines(o *orderView, ticked []string) []withdrawnLine {
+	qty := map[int]int{}
+	for _, l := range withdrawableLines(o) {
+		qty[l.Pos] = l.Qty
+	}
+	seen := map[int]bool{}
+	out := []withdrawnLine{}
+	for _, v := range ticked {
+		pos, err := strconv.Atoi(v)
+		q, ok := qty[pos]
+		if err != nil || !ok || seen[pos] {
+			continue
+		}
+		seen[pos] = true
+		out = append(out, withdrawnLine{Pos: pos, Qty: q})
+	}
+	return out
 }
