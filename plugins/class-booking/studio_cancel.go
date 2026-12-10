@@ -15,8 +15,8 @@ func init() { adminRoute("POST /admin/sessions/{id}/cancel", serveStudioCancel) 
 // to the booked ones and not to a held place nobody confirmed. A booking that
 // spent a class (a card payment, or a drop-in, intro or pack credit: it has a
 // net negative ledger row) gets one new +1 row on the same purchase with the
-// same expiry, unless the purchase was refunded. Desk and membership bookings
-// get none. The waitlist is emptied. Cancelling again changes nothing.
+// same expiry, unless the purchase was refunded. An unpaid desk booking and a
+// membership booking get none. The waitlist is emptied. Cancelling again changes nothing.
 const studioCancelSQL = `WITH old AS (SELECT id, status FROM cb_bookings WHERE session_id = $1::bigint AND status IN ('held', 'booked')),
  u AS (UPDATE cb_sessions SET status = 'cancelled', cancelled_at = now(), updated_at = now(), claim_seq = claim_seq + 1
         WHERE id = $1::bigint AND status = 'scheduled' RETURNING id),

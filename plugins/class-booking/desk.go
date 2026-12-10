@@ -41,3 +41,24 @@ func deskMark(res markResult, target, conflict string) sdk.HTTPResponse {
 	}
 	return failReply(http.StatusConflict, conflict)
 }
+
+// bookingStatusSQL reads a booking's status in a fresh snapshot.
+const bookingStatusSQL = `SELECT to_jsonb((SELECT status FROM cb_bookings WHERE id = $1::bigint))`
+
+// settleMark corrects the status of a mark that changed nothing. A guarded
+// UPDATE that waited for a concurrent click re-checks its row, but the status
+// the same statement reads back is from before that click; the answer must say
+// what the booking is now, or the second click would look like a conflict.
+func settleMark(res markResult, booking int64) (markResult, error) {
+	if res.Done || !res.Found {
+		return res, nil
+	}
+	var status *string
+	if err := dbJSON(bookingStatusSQL, &status, booking); err != nil {
+		return res, err
+	}
+	if status != nil {
+		res.Status = *status
+	}
+	return res, nil
+}

@@ -24,6 +24,7 @@ var deskRoutes = []deskRoute{
 	{"POST", "/admin/bookings/{id}/checkin", false, "{}"},
 	{"POST", "/admin/bookings/{id}/noshow", false, "{}"},
 	{"POST", "/admin/sessions/{id}/walkin", false, `{"customer_id":1}`},
+	{"POST", "/admin/bookings/{id}/paid", false, `{"method":"cash"}`},
 }
 
 // deskRequest is a request of user u for the row.

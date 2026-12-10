@@ -53,6 +53,11 @@ func markBooking(r sdk.HTTPRequest, step, sql, target, conflict string) sdk.HTTP
 		logStep(step, err)
 		return unavailable()
 	}
+	res, err := settleMark(res, id)
+	if err != nil {
+		logStep(step, err)
+		return unavailable()
+	}
 	return deskMark(res, target, conflict)
 }
 
