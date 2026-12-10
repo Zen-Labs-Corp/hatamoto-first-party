@@ -65,11 +65,11 @@ type postChoice struct {
 	ScheduledAt string `json:"scheduled_at,omitempty"`
 }
 
-// recentPosts lists scheduled, then published, then draft entries, newest
-// first within each status.
+// recentPosts lists scheduled, then published posts (not pages, not drafts),
+// newest first within each status.
 func recentPosts() []postChoice {
 	posts := []postChoice{}
-	for _, status := range []string{"scheduled", "published", "draft"} {
+	for _, status := range []string{"scheduled", "published"} {
 		var res struct {
 			Items []struct {
 				ID          string `json:"id"`
@@ -79,7 +79,7 @@ func recentPosts() []postChoice {
 				PublishedAt string `json:"published_at"`
 			} `json:"items"`
 		}
-		if err := callHost(sdk.FnEntitiesList, map[string]any{"status": status, "limit": adminPostsPerStatus}, &res); err != nil {
+		if err := callHost(sdk.FnEntitiesList, map[string]any{"schema_slug": "post", "status": status, "limit": adminPostsPerStatus}, &res); err != nil {
 			logWarn("admin: posts " + hostCode(err))
 			continue
 		}
@@ -112,7 +112,7 @@ func pausedNote(state, reason string) string {
 	return ""
 }
 
-func adminEmails(sdk.HTTPRequest) sdk.HTTPResponse {
+func adminEmails(r sdk.HTTPRequest) sdk.HTTPResponse {
 	s, err := loadNL()
 	if err != nil {
 		logWarn("admin: emails settings " + hostCode(err))
@@ -159,7 +159,7 @@ func adminEmails(sdk.HTTPRequest) sdk.HTTPResponse {
 	return jsonReply(http.StatusOK, map[string]any{
 		"ok": true, "ready": block == "", "block": block, "provider": s.provider(),
 		"postal_set": strings.TrimSpace(s.PostalAddress) != "",
-		"posts":      recentPosts(), "issues": issues,
+		"posts":      recentPosts(), "issues": issues, "test_to": testAddress(r.User),
 	})
 }
 
