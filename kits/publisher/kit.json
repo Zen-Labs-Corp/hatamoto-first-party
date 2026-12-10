@@ -121,7 +121,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Choose a plan to support this publication. Replace this text with your own.</p>"
+            "body": "<p>Choose a plan to read every post and support this publication.</p>"
           }
         },
         {
@@ -138,7 +138,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Already a member? Sign in with your email address. Replace this text with your own.</p>"
+            "body": "<p>Sign in or join with your email address. We will send you a link.</p>"
           }
         },
         {
@@ -155,7 +155,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Thanks for joining. Replace this text with your own.</p>"
+            "body": "<p>Thanks for joining. New posts will arrive in your inbox. If you are new here, the Start here page is a good first read.</p>"
           }
         },
         {
@@ -172,7 +172,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Manage your subscription and email settings. Replace this text with your own.</p>"
+            "body": "<p>Manage your plan and the emails you get from us.</p>"
           }
         },
         {
@@ -190,7 +190,7 @@
           "type": "content",
           "props": {
             "headline": "Start here",
-            "body": "<p>Point new readers to the posts that show your work best. Replace this text with your own.</p>"
+            "body": "<p>New here? Welcome. The latest posts are on the front page, and everything we have published is in the archive. These are good places to begin.</p>"
           }
         }
       ]
@@ -204,7 +204,7 @@
           "type": "content",
           "props": {
             "headline": "About",
-            "body": "<p>Tell readers who you are and why you publish. Replace this text with your own.</p>"
+            "body": "<p>This is an independent publication, written and published on its own site. Anyone can read along, and members support the work directly.</p>"
           }
         }
       ]
@@ -218,7 +218,7 @@
           "type": "content",
           "props": {
             "headline": "Authors",
-            "body": "<p>Author pages come from the people you add to the site. Introduce your team here. Replace this text with your own.</p>"
+            "body": "<p>The people who write for this publication. Each author has a page with their posts.</p>"
           }
         }
       ]
@@ -232,7 +232,7 @@
           "type": "content",
           "props": {
             "headline": "Recommendations",
-            "body": "<p>List the publications and people you recommend to your readers. Replace this text with your own.</p>"
+            "body": "<p>Publications and writers we read and recommend.</p>"
           }
         }
       ]
@@ -246,7 +246,7 @@
           "type": "content",
           "props": {
             "headline": "Support us",
-            "body": "<p>Explain how readers can support your work. Replace this text with your own.</p>"
+            "body": "<p>This publication is independent and funded by its readers. If you find it useful, you can support it with a payment or by becoming a paying member.</p>"
           }
         },
         {
@@ -267,7 +267,7 @@
           "type": "content",
           "props": {
             "headline": "Contact",
-            "body": "<p>Tell readers how to reach you. Replace this text with your own.</p>"
+            "body": "<p>Questions, tips or corrections are welcome. You can reach us by replying to any of our emails.</p>"
           }
         }
       ]
@@ -281,7 +281,7 @@
           "type": "content",
           "props": {
             "headline": "Privacy",
-            "body": "<p>This is a placeholder. Write your own privacy text before you publish. Replace this text with your own.</p>"
+            "body": "<p>Write your privacy notice here before you publish: what you collect from readers and members, why, how long you keep it, and how readers can reach you about it.</p>"
           }
         }
       ]
@@ -295,7 +295,7 @@
           "type": "content",
           "props": {
             "headline": "Terms",
-            "body": "<p>This is a placeholder. Write your own terms before you publish. Replace this text with your own.</p>"
+            "body": "<p>Write your terms here before you publish: what members pay for, how they cancel, and how refunds work.</p>"
           }
         }
       ]
@@ -309,7 +309,7 @@
           "type": "content",
           "props": {
             "headline": "Email policy",
-            "body": "<p>This is a placeholder. Say how often you send email and how readers unsubscribe. Replace this text with your own.</p>"
+            "body": "<p>Write your email policy here before you publish: how often you send email, what it contains, and how readers unsubscribe.</p>"
           }
         }
       ]
