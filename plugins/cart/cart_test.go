@@ -141,8 +141,8 @@ func TestMsgParse(t *testing.T) {
 		code string
 		n    int
 		ok   bool
-	}{{"step6", "step", 6, true}, {"gone", "gone", 0, true}, {"stock12", "stock", 12, true}, {"max999", "max", 999, true},
-		{"STEP6", "", 0, false}, {"step1234", "", 0, false}, {"nope", "", 0, false}, {"", "", 0, false}, {"6", "", 0, false}, {"step 6", "", 0, false}} {
+	}{{"step6", "step", 6, true}, {"gone", "gone", 0, true}, {"stock12", "stock", 12, true}, {"max999", "max", 999, true}, {"max9999", "max", 9999, true},
+		{"STEP6", "", 0, false}, {"step12345", "", 0, false}, {"nope", "", 0, false}, {"", "", 0, false}, {"6", "", 0, false}, {"step 6", "", 0, false}} {
 		code, n, ok := parseMsg(c.in)
 		if code != c.code || n != c.n || ok != c.ok {
 			t.Errorf("parseMsg(%q) = %q,%d,%v", c.in, code, n, ok)
@@ -175,6 +175,16 @@ func TestLoadNoteJSONLookingText(t *testing.T) {
 		h.answer = func(call) (string, error) { return fmt.Sprintf("%q", note), nil }
 		if got, err := loadNote(liveID); err != nil || got != note {
 			t.Errorf("loadNote(%q) = %q, %v", note, got, err)
+		}
+	}
+}
+
+// Every refusal number the rules can produce survives the cookie round trip.
+func TestMsgRoundTripMax(t *testing.T) {
+	for _, n := range []int{1, 999, 1000, 9999} {
+		v := msgCookie(cartmath.Refusal{Code: "max", N: n}).Value
+		if code, got, ok := parseMsg(v); !ok || code != "max" || got != n {
+			t.Errorf("max %d: cookie %q parsed as %q,%d,%v", n, v, code, got, ok)
 		}
 	}
 }

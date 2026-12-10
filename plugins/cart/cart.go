@@ -178,10 +178,10 @@ var msgText = map[string]string{
 	"error":   "Something went wrong. Please try again.",
 }
 
-var msgRe = regexp.MustCompile(`^([a-z]+)([0-9]{0,3})$`)
+var msgRe = regexp.MustCompile(`^([a-z]+)([0-9]{0,4})$`)
 
 // parseMsg reads a message cookie value: a known code and an optional number
-// of up to 3 digits. Anything else is not a message.
+// of up to 4 digits (max_per_order goes to 9999). Anything else is not a message.
 func parseMsg(v string) (code string, n int, ok bool) {
 	m := msgRe.FindStringSubmatch(v)
 	if m == nil {
