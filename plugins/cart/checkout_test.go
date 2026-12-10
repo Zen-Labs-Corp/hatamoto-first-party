@@ -453,6 +453,40 @@ func TestPayRestartCollidingWithTheCartsLiveHold(t *testing.T) {
 	}
 }
 
+// The cart's other hold has lapsed but is not released yet: it is released
+// and the restart goes through once.
+func TestPayRestartReleasesTheCartsLapsedHold(t *testing.T) {
+	h := newCoHost(t)
+	h.order = coOrder("expired", "released", "2026-12-31T12:00:00Z", 1)
+	h.lines = "[]"
+	h.entities = func(a map[string]any) (string, error) {
+		if a["id"] == "p1" {
+			return `{"id":"p1","schema_slug":"product","name":"Item p1","status":"published","path":"/x","attributes":{"price":20,"variants":[{"key":"moss","label":"Moss","price":14}]}}`, nil
+		}
+		return checkoutEntries(a)
+	}
+	inner := h.answer
+	holds := 0
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case reHoldSQL:
+			holds++
+			if holds == 1 {
+				return "", hostErrText(`duplicate key value violates unique constraint "orders_one_hold"`)
+			}
+		case releaseCartStmt:
+			return `{"sessions":[]}`, nil
+		case sqlCartHoldToken:
+			return "null", nil
+		}
+		return inner(c)
+	}
+	wantSee(t, payPost(t, testToken), "/checkout?step=pay&t="+testToken, "")
+	if holds != 2 || !h.called(releaseCartStmt) {
+		t.Errorf("holds %d, cart released %v", holds, h.called(releaseCartStmt))
+	}
+}
+
 func TestPayRestartsALapsedOrder(t *testing.T) {
 	h := newCoHost(t)
 	h.order = coOrder("expired", "released", "2026-12-31T12:00:00Z", 1)

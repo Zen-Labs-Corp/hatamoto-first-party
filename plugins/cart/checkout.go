@@ -471,17 +471,23 @@ func pay(form url.Values) sdk.HTTPResponse {
 	case !ok:
 		return see303(pathCheckout)
 	}
-	if err := reHold(o.ID, now().Add(time.Duration(f.HoldMinutes)*time.Minute+holdGrace)); err != nil {
+	until := now().Add(time.Duration(f.HoldMinutes)*time.Minute + holdGrace)
+	err = reHold(o.ID, until)
+	if errors.Is(err, errCartHeld) {
+		if tok, terr := cartHoldToken(o.CartID); terr == nil && tok != "" {
+			return see303(payStepPath(tok))
+		}
+		// The other hold has lapsed and cron has not released it yet: release it and retry once.
+		if _, rerr := releaseCartPending(o.CartID); rerr == nil {
+			err = reHold(o.ID, until)
+		}
+	}
+	if err != nil {
 		switch {
 		case errors.Is(err, errShort):
 			return refuse(pathCart, "soldout", 0)
 		case errors.Is(err, errState):
 			return see303(pathCheckout)
-		case errors.Is(err, errCartHeld):
-			// The cart started another order that holds stock now: go on to that one.
-			if tok, terr := cartHoldToken(o.CartID); terr == nil && tok != "" {
-				return see303(payStepPath(tok))
-			}
 		}
 		return refuse(pathCheckout, "error", 0)
 	}
