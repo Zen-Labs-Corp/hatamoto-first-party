@@ -1,0 +1,62 @@
+package main
+
+import (
+	"html"
+	"strings"
+)
+
+// stripHTML turns a summary that may hold HTML (saved by the rich editor before
+// 0.1.1) into plain text: tags dropped, script/style content dropped, entities
+// decoded, whitespace collapsed. A '<' starts a tag only before an ASCII letter,
+// '/' or '!', so "a < b" stays as it is.
+func stripHTML(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if s[i] != '<' || i+1 >= len(s) || !isTagStart(s[i+1]) {
+			b.WriteByte(s[i])
+			i++
+			continue
+		}
+		end := strings.IndexByte(s[i:], '>')
+		if end < 0 {
+			break // unterminated tag: drop the rest
+		}
+		tag := s[i+1 : i+end]
+		i += end + 1
+		if name, closing := tagName(tag); !closing && (name == "script" || name == "style") {
+			i = skipPast(s, i, name)
+		}
+		b.WriteByte(' ') // any tag boundary is a word break
+	}
+	return strings.Join(strings.Fields(html.UnescapeString(b.String())), " ")
+}
+
+func isTagStart(c byte) bool {
+	return c == '/' || c == '!' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// tagName returns the lower-case element name of a tag body (the text between
+// '<' and '>') and whether it is a closing tag.
+func tagName(tag string) (string, bool) {
+	closing := strings.HasPrefix(tag, "/")
+	tag = strings.TrimPrefix(tag, "/")
+	n := 0
+	for n < len(tag) && tag[n] != ' ' && tag[n] != '/' && tag[n] != '\t' && tag[n] != '\n' && tag[n] != '\r' {
+		n++
+	}
+	return strings.ToLower(tag[:n]), closing
+}
+
+// skipPast returns the index after the closing tag of name found from i on,
+// or len(s) when there is none (the rest is element content).
+func skipPast(s string, i int, name string) int {
+	idx := strings.Index(strings.ToLower(s[i:]), "</"+name)
+	if idx < 0 {
+		return len(s)
+	}
+	end := strings.IndexByte(s[i+idx:], '>')
+	if end < 0 {
+		return len(s)
+	}
+	return i + idx + end + 1
+}

@@ -185,6 +185,24 @@ func TestStockAvailable(t *testing.T) {
 	}
 }
 
+func TestProductSummaryPlainText(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"<p>Soft &amp; warm</p>", "Soft & warm"},
+		{"<p>" + strings.Repeat("é", 6000) + "</p>", strings.Repeat("é", 5000)},
+	} {
+		raw := `{"id":"p1","schema_slug":"product","name":"Tee","status":"published","path":"/products/tee",
+		 "attributes":{"price":14,"summary":"` + c.in + `"}}`
+		hostWithProduct(t, raw)
+		p, code := getProduct("p1", "GBP")
+		if code != "" {
+			t.Fatal(code)
+		}
+		if p.Summary != c.want {
+			t.Errorf("summary %q (%d runes), want %q", p.Summary, utf8.RuneCountInString(p.Summary), c.want)
+		}
+	}
+}
+
 func TestProductDiscoveryFacts(t *testing.T) {
 	long := strings.Repeat("é", 130)
 	raw := `{"id":"p1","schema_slug":"product","name":"Tee","status":"published","path":"/products/tee",
