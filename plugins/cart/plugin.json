@@ -3,22 +3,30 @@
   "version": "0.1.0",
   "sdk": "^0.30",
   "description": "Sell products from your own site: buy box with variants and live stock, cart, Stripe Checkout, delivery or collection, orders and refunds.",
-  "permissions": ["entities.read", "db", "settings", "log"],
-  "request_headers": ["sec-fetch-site"],
+  "permissions": ["entities.read", "db", "settings", "log", "http.fetch", "mail.send"],
+  "allowed_hosts": ["api.stripe.com"],
+  "request_headers": ["stripe-signature", "sec-fetch-site"],
   "cookies": ["cart", "msg"],
-  "page_paths": ["/cart"],
+  "page_paths": ["/cart", "/checkout", "/order"],
+  "page_query": ["t", "step", "new", "w"],
   "page_path_prefixes": ["/products/"],
   "routes": [
     { "method": "POST", "path": "/add", "public": true },
     { "method": "POST", "path": "/update", "public": true },
     { "method": "POST", "path": "/remove", "public": true },
-    { "method": "POST", "path": "/note", "public": true }
+    { "method": "POST", "path": "/note", "public": true },
+    { "method": "POST", "path": "/checkout", "public": true },
+    { "method": "POST", "path": "/pay", "public": true },
+    { "method": "POST", "path": "/stripe/webhook", "public": true }
   ],
-  "cron": [{ "name": "maintain", "every": "5m" }],
+  "cron": [
+    { "name": "maintain", "every": "5m" },
+    { "name": "mail", "every": "5m" }
+  ],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,
-    "hook_timeouts_ms": { "render.page": 2000, "http_handle": 10000, "on_cron_maintain": 10000 }
+    "hook_timeouts_ms": { "render.page": 2000, "http_handle": 10000, "on_cron_maintain": 10000, "on_cron_mail": 10000 }
   },
   "settings_schema": {
     "type": "object",
@@ -27,7 +35,34 @@
       "currency": { "type": "string", "title": "Currency", "default": "GBP", "pattern": "^[A-Z]{3}$" },
       "prices_include_tax": { "type": "boolean", "title": "Prices include tax", "default": true },
       "tax_rate_percent": { "type": "number", "title": "Tax rate (%)", "default": 0, "minimum": 0, "maximum": 100 },
-      "new_product_stock": { "type": "string", "title": "Stock for new products", "default": "sold_out", "enum": ["sold_out", "untracked"] }
+      "new_product_stock": { "type": "string", "title": "Stock for new products", "default": "sold_out", "enum": ["sold_out", "untracked"] },
+      "shop_name": { "type": "string", "title": "Business name", "description": "Shown in emails and on the order page. Empty uses the sender name.", "default": "", "maxLength": 80 },
+      "stripe_automatic_tax": { "type": "boolean", "title": "Stripe automatic tax", "description": "Let Stripe calculate tax at payment.", "default": false },
+      "stripe_secret_key": {
+        "type": "string",
+        "title": "Stripe secret key",
+        "description": "A secret or restricted key from your Stripe dashboard (sk_ or rk_). Stored here and never shown again.",
+        "default": "",
+        "writeOnly": true,
+        "pattern": "^$|^(sk|rk)_(test|live)_[A-Za-z0-9]{10,200}$"
+      },
+      "stripe_webhook_secret": {
+        "type": "string",
+        "title": "Stripe webhook signing secret",
+        "description": "The signing secret (whsec_) of the webhook endpoint you added in Stripe. Stored here and never shown again.",
+        "default": "",
+        "writeOnly": true,
+        "pattern": "^$|^whsec_[A-Za-z0-9]{10,200}$"
+      },
+      "allow_promotion_codes": { "type": "boolean", "title": "Allow promotion codes", "default": false },
+      "invoice_creation": { "type": "boolean", "title": "Create Stripe invoices", "default": false },
+      "collect_phone": { "type": "boolean", "title": "Ask for a phone number", "default": false },
+      "order_prefix": { "type": "string", "title": "Order number prefix", "description": "Up to 8 capital letters, digits or dashes.", "default": "", "pattern": "^[A-Z0-9-]{0,8}$" },
+      "sender_name": { "type": "string", "title": "Email sender name", "default": "", "maxLength": 80 },
+      "confirmation_text": { "type": "string", "title": "Order confirmation text", "description": "Added to the order confirmation email.", "default": "", "maxLength": 1000 },
+      "owner_email": { "type": "string", "title": "Owner email", "description": "Receives new order notices. Leave empty to send none.", "default": "", "format": "email", "maxLength": 254 },
+      "terms_path": { "type": "string", "title": "Terms of sale page", "default": "/terms-of-sale", "pattern": "^/[^/]" },
+      "hold_minutes": { "type": "integer", "title": "Stock hold (minutes)", "description": "How long stock is held while the buyer pays, 30 to 60.", "default": 30, "minimum": 30, "maximum": 60 }
     }
   }
 }
