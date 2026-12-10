@@ -71,6 +71,10 @@ func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
 		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return remove(f, c[cookieCart]) }
 	case pattern == routeNote:
 		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return note(f, c[cookieCart]) }
+	case pattern == routeCheckout:
+		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return checkout(f, c[cookieCart]) }
+	case pattern == routePay:
+		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return pay(f) }
 	}
 	if handle == nil {
 		return plain(404, "Not found"), nil

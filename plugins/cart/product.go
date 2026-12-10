@@ -38,6 +38,43 @@ type product struct {
 	Variants                             []variant
 	Specs                                []spec
 	Rules                                cartmath.Rules
+	SKU, TaxCode                         string
+	WeightG                              int
+	VarExtra                             map[string]varExtra // per variant key
+}
+
+// varExtra is what a variant overrides of its product for the order lines.
+type varExtra struct {
+	SKU     string
+	WeightG int
+}
+
+// lineFacts are the sku and weight an order line stores: the variant's own
+// value, else the product's.
+func (p product) lineFacts(key string) (sku string, weightG int) {
+	sku, weightG = p.SKU, p.WeightG
+	if x, ok := p.VarExtra[key]; ok {
+		if x.SKU != "" {
+			sku = x.SKU
+		}
+		if x.WeightG > 0 {
+			weightG = x.WeightG
+		}
+	}
+	return sku, weightG
+}
+
+const (
+	maxSKU     = 64
+	maxTaxCode = 64
+	maxWeightG = 100000000
+)
+
+func attrWeight(v any) int {
+	if n, ok := v.(float64); ok && n >= 0 && n <= maxWeightG && n == float64(int(n)) {
+		return int(n)
+	}
+	return 0
 }
 
 const (
@@ -92,7 +129,11 @@ func parseProduct(e entry, cur string) (product, bool) {
 	p.Confirm = attrString(e.Attributes[kConfirm])
 	p.PickupOnly, _ = e.Attributes[kPickupOnly].(bool)
 	p.Rules = cartmath.ParseRules(e.Attributes[kStep], e.Attributes[kMin], e.Attributes[kMaxPerOrder])
+	p.SKU = cutRunes(strings.TrimSpace(attrString(e.Attributes["sku"])), maxSKU)
+	p.TaxCode = cutRunes(strings.TrimSpace(attrString(e.Attributes[kTaxCode])), maxTaxCode)
+	p.WeightG = attrWeight(e.Attributes[kWeight])
 	p.Variants = parseVariants(e.Attributes[kVariants], cur, price)
+	p.VarExtra = variantExtras(e.Attributes[kVariants])
 	p.Specs = parseSpecs(e.Attributes[kSpecs])
 	return p, true
 }
@@ -118,6 +159,21 @@ func parseVariants(v any, cur string, productPrice int64) []variant {
 		}
 		seen[key] = true
 		out = append(out, variant{Key: key, Label: label, Price: price})
+	}
+	return out
+}
+
+// variantExtras reads the sku and weight of each variant that sets one.
+func variantExtras(v any) map[string]varExtra {
+	rows, _ := v.([]any)
+	out := map[string]varExtra{}
+	for _, r := range rows {
+		m, _ := r.(map[string]any)
+		key, _ := m["key"].(string)
+		x := varExtra{SKU: cutRunes(strings.TrimSpace(attrString(m["sku"])), maxSKU), WeightG: attrWeight(m[kWeight])}
+		if key != "" && (x.SKU != "" || x.WeightG > 0) {
+			out[key] = x
+		}
 	}
 	return out
 }
