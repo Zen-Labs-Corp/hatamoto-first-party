@@ -50,7 +50,12 @@ func onImport(sdk.ImportEvent) error {
 // onMaintain runs one reconcile tick. Nothing is pruned in this version; the
 // pruning step of the hourly job goes before the reconcile.
 func onMaintain(sdk.CronEvent) error {
-	reconcile(loadSettings(), now().Add(passBudget))
+	s, ok := readSettings()
+	if !ok {
+		logLine("listings: reconcile skipped, settings unreadable")
+		return nil
+	}
+	reconcile(s, now().Add(passBudget))
 	return nil
 }
 

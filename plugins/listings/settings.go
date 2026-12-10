@@ -54,12 +54,20 @@ func defaultSettings() settings {
 }
 
 // loadSettings never fails: a host error, a missing key or an invalid value
-// falls back to the default of that key.
+// falls back to the default of that key. Hooks and routes use it.
 func loadSettings() settings {
+	s, _ := readSettings()
+	return s
+}
+
+// readSettings is loadSettings plus whether the host answered. A caller that
+// acts on the slug list (the reconcile pass and its sweep) must not run on the
+// defaults a failed read returns.
+func readSettings() (settings, bool) {
 	s := defaultSettings()
 	var raw map[string]any
 	if err := callHost(sdk.FnSettingsGet, map[string]any{}, &raw); err != nil {
-		return s
+		return s, false
 	}
 	text := func(key string) string {
 		v, _ := raw[key].(string)
@@ -76,7 +84,7 @@ func loadSettings() settings {
 			s.Attr[k] = v
 		}
 	}
-	return s
+	return s, true
 }
 
 // parseSlugs splits a comma list, drops invalid and repeated slugs and keeps

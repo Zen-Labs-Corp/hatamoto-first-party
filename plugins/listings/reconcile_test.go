@@ -231,6 +231,26 @@ func TestMaintainListErrorDeletesNothing(t *testing.T) {
 	}
 }
 
+func TestMaintainSettingsErrorSkipsTheRun(t *testing.T) {
+	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 5)}})
+	saved := `{"started_at":"2027-01-01T11:00:00Z","slugs":["vehicle"],"cursor":"","active":true}`
+	h.kv[keyCursor] = json.RawMessage(saved)
+	orig := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnSettingsGet {
+			return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+		}
+		return orig(fn, args, out)
+	}
+	maintain(t)
+	if len(h.calls) != 0 || len(h.entityCalls) != 0 {
+		t.Fatalf("db calls %d, list calls %d", len(h.calls), len(h.entityCalls))
+	}
+	if string(h.kv[keyCursor]) != saved {
+		t.Fatalf("pass state changed: %s", h.kv[keyCursor])
+	}
+}
+
 func TestMaintainInvalidCursorRestartsNextTick(t *testing.T) {
 	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 5)}})
 	h.kv[keyCursor] = json.RawMessage(`{"started_at":"2027-01-01T11:00:00Z","slugs":["listing"],"cursor":"c9","active":true}`)
