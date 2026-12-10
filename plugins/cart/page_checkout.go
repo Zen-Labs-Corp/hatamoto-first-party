@@ -1,0 +1,244 @@
+package main
+
+import (
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
+	"hatamoto.dev/sdk"
+)
+
+const testModeText = "Test mode: no real payments."
+
+// backToCart is the notice a checkout page shows when there is nothing to pay
+// for: the text and a link to the cart.
+func backToCart(p sdk.PageContext, text string) sdk.PageContext {
+	return placeBlock(p, secNotice, map[string]any{"text": text, "link": pathCart, "link_text": "Back to your cart."})
+}
+
+// checkoutPage fills step 1 of 2 of /checkout: country, the ways to receive
+// the order, the region, the ticks and the totals. It reads and never writes,
+// never calls Stripe, and a host error leaves the page as it was.
+func checkoutPage(p sdk.PageContext) sdk.PageContext {
+	f, err := readFlow()
+	if err != nil {
+		return p
+	}
+	p, msg := takeMessage(p)
+	id, live, err := liveCart(p.Cookies[cookieCart])
+	if err != nil {
+		return p
+	}
+	var lines []cartLine
+	if live {
+		if lines, err = loadLines(id); err != nil {
+			return p
+		}
+	}
+	if len(lines) == 0 {
+		return emptyCart(p, msg)
+	}
+	b, rf := loadBasket(lines, f.Currency)
+	if rf.Code != "" {
+		text := messageFor(rf.Code, rf.N)
+		if msg != "" {
+			text = msg + " " + text
+		}
+		return backToCart(p, text)
+	}
+	zs, err := loadZones()
+	if err != nil {
+		return p
+	}
+	pickups, err := loadPickups()
+	if err != nil {
+		return p
+	}
+	stored, err := cartCountry(id)
+	if err != nil {
+		return p
+	}
+	country := chooseCountry(f, zs, stored)
+	cur := f.Currency
+
+	c := map[string]any{
+		"message":    msg,
+		"test_mode":  f.testMode(),
+		"terms_path": f.TermsPath,
+		"countries":  countryOptions(zs, country),
+	}
+	var methods []map[string]any
+	var first *choice
+	if z, ok := zoneFor(zs, country); ok && !b.PickupOnly {
+		for _, r := range z.Rates {
+			amount := cartmath.RateAmount(r, b.Items)
+			value := "rate:" + strconv.FormatInt(z.ID, 10) + ":" + r.Key
+			methods = append(methods, map[string]any{"value": value, "name": r.Name, "price_text": priceText(amount, cur), "detail": daysText(r)})
+			if first == nil {
+				first = &choice{Method: methodDelivery, Zone: &z, Rate: r}
+			}
+		}
+		if opts := regionOptions(choice{Zone: &z}, country); len(opts) > 0 {
+			rows := make([]map[string]any, len(opts))
+			for i, o := range opts {
+				rows[i] = map[string]any{"value": o.Value, "label": o.Label}
+			}
+			c["regions"] = rows
+		}
+	} else if b.PickupOnly {
+		c["delivery_note"] = "Something in your cart can only be collected, so delivery is not offered."
+	} else {
+		c["delivery_note"] = "We do not deliver to this country yet."
+	}
+	for _, pk := range pickups {
+		detail := strings.Join(nonEmpty(pk.Address, pk.ReadyText), ", ")
+		methods = append(methods, map[string]any{"value": "pickup:" + strconv.FormatInt(pk.ID, 10), "name": "Collect from " + pk.Name, "price_text": "free", "detail": detail})
+		if first == nil {
+			first = &choice{Method: methodCollection, Pickup: &pk}
+		}
+	}
+	if len(methods) > 0 {
+		methods[0]["checked"] = true
+	}
+	c["methods"] = methods
+	var ticks []map[string]any
+	for i, text := range b.Confirms {
+		ticks = append(ticks, map[string]any{"name": fieldConfirm + strconv.Itoa(i), "text": text})
+	}
+	c["ticks"] = ticks
+	if first != nil {
+		c["total_text"] = totalText(b.Items, first, f, cur)
+	}
+	return placeBlock(p, secCheckout, c)
+}
+
+// totalText is the totals line for the method shown selected: items,
+// delivery, total, and the tax part of the total or a note that Stripe works
+// it out.
+func totalText(items int64, c *choice, f flow, cur string) string {
+	var ship int64
+	if c.Method == methodDelivery {
+		ship = cartmath.RateAmount(c.Rate, items)
+	}
+	total := items + ship
+	text := "Items " + cartmath.Full(items, cur)
+	if c.Method == methodDelivery {
+		text += " · Delivery " + cartmath.Full(ship, cur)
+	}
+	text += " · Total " + cartmath.Full(total, cur)
+	switch {
+	case f.AutoTax:
+		text += " · Tax calculated at payment"
+	case taxIncluded(f, total) > 0:
+		text += " (incl. VAT " + cartmath.Full(taxIncluded(f, total), cur) + ")"
+	}
+	return text
+}
+
+func priceText(amount int64, cur string) string {
+	if amount == 0 {
+		return "free"
+	}
+	return cartmath.Full(amount, cur)
+}
+
+// daysText is the delivery estimate of a rate: "2-3 working days".
+func daysText(r cartmath.Rate) string {
+	switch {
+	case r.DaysMin < 1 || r.DaysMax < r.DaysMin:
+		return ""
+	case r.DaysMax == 1:
+		return "next working day"
+	case r.DaysMin == r.DaysMax:
+		return strconv.Itoa(r.DaysMax) + " working days"
+	}
+	return strconv.Itoa(r.DaysMin) + "-" + strconv.Itoa(r.DaysMax) + " working days"
+}
+
+func nonEmpty(list ...string) []string {
+	var out []string
+	for _, s := range list {
+		if strings.TrimSpace(s) != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// countryOptions lists the countries the active zones serve, once each, with
+// the chosen one marked.
+func countryOptions(zs []zone, chosen string) []map[string]any {
+	var out []map[string]any
+	seen := map[string]bool{}
+	for _, z := range zs {
+		for _, cc := range z.Countries {
+			if !seen[cc] {
+				seen[cc] = true
+				out = append(out, map[string]any{"value": cc, "label": cc, "selected": cc == chosen})
+			}
+		}
+	}
+	return out
+}
+
+// payPage fills step 2 of 2 of /checkout (?step=pay&t=): the stored order, the
+// time left on the hold and the link to Stripe's page. It never calls Stripe:
+// the link is the session URL stored with the order.
+func payPage(p sdk.PageContext) sdk.PageContext {
+	f, err := readFlow()
+	if err != nil {
+		return p
+	}
+	p, msg := takeMessage(p)
+	o, err := loadOrderByToken(p.Query[qT])
+	if err != nil {
+		return p
+	}
+	if o == nil {
+		return backToCart(p, "We could not find this payment.")
+	}
+	cur := o.Currency
+	c := map[string]any{"message": msg, "test_mode": f.testMode(), "token": o.Token}
+	switch o.Status {
+	case "pending", "expired":
+	case "cancelled", "refunded":
+		return backToCart(p, "This order is no longer open.")
+	default:
+		c["paid_link"] = orderPath(o.Token)
+		return placeBlock(p, secPay, c)
+	}
+	var rows []map[string]any
+	for _, l := range o.Lines {
+		name := l.Name
+		if l.VariantLabel != "" {
+			name += ", " + l.VariantLabel
+		}
+		rows = append(rows, map[string]any{"name": name + " × " + strconv.Itoa(l.Qty), "amount_text": cartmath.Full(l.Unit*int64(l.Qty), cur)})
+	}
+	label := o.RateName
+	if o.Method == methodCollection {
+		label = "Collect from " + o.Pickup.Name
+	}
+	rows = append(rows, map[string]any{"name": label, "amount_text": priceText(o.ShippingTotal, cur)})
+	c["rows"] = rows
+	c["total_text"] = cartmath.Full(o.Total, cur)
+	if o.HoldState == "held" && o.Status == "pending" && o.HoldUntil.After(now()) && checkoutURLOK(o.SessionURL) {
+		c["pay_url"] = o.SessionURL
+		c["pay_text"] = "Pay " + cartmath.Full(o.Total, cur) + " with Stripe"
+		c["hold_text"] = holdText(o.HoldUntil.Sub(now()))
+	} else {
+		c["restart"] = true
+		c["hold_text"] = "Your hold on these items has ended. Start the payment again to hold them once more."
+	}
+	return placeBlock(p, secPay, c)
+}
+
+// holdText is the minutes left on a hold (D11: no clock time).
+func holdText(left time.Duration) string {
+	m := int((left + time.Minute - 1) / time.Minute)
+	if m <= 1 {
+		return "Your items are held for you for another minute."
+	}
+	return "Your items are held for you for another " + strconv.Itoa(m) + " minutes."
+}

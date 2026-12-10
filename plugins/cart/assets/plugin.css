@@ -9,3 +9,10 @@
 .cart-line{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;padding:.5rem 0;border-bottom:1px solid rgba(0,0,0,.1)}
 .cart-summary,.cart-gap,.cart-notice,.cart-buy__rule,.cart-buy__stock,.cart-buy__incart{margin:.5rem 0}
 .cart-note{width:100%;max-width:30rem}
+.cart-methods form,.cart-pay form{margin:.75rem 0}
+.cart-method,.cart-ticks{display:block;margin:.5rem 0}
+.cart-region{margin:.5rem 0}
+.cart-total{margin:.75rem 0;font-weight:600}
+.cart-pay .cart-summary dt,.cart-pay .cart-summary dd{display:inline-block;margin:.15rem 0}
+.cart-pay .cart-summary dd{margin-left:1rem}
+.cart-testmode{margin:.5rem 0;padding:.4rem .75rem;border:1px dashed currentColor}

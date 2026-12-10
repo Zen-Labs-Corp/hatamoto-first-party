@@ -1,0 +1,12 @@
+{{define "section-cart_pay"}}{{$c := .Content}}<div class="cart cart-pay">
+{{if $c.test_mode}}<p class="cart-testmode">Test mode: no real payments.</p>
+{{end}}{{if $c.paid_link}}<p>This order is already paid. <a href="{{$c.paid_link}}">View your order</a></p>
+{{else}}<h2>Review and pay · step 2 of 2</h2>
+{{if $c.message}}<p class="cart-notice">{{$c.message}}</p>
+{{end}}<dl class="cart-summary">{{range $c.rows}}<dt>{{.name}}</dt><dd>{{.amount_text}}</dd>{{end}}<dt>Total</dt><dd>{{$c.total_text}}</dd></dl>
+<p>{{$c.hold_text}}</p>
+{{if $c.pay_url}}<a class="cart-button" href="{{$c.pay_url}}" rel="noopener">{{$c.pay_text}}</a>
+{{else}}<form action="/p/cart/pay" method="post"><input type="hidden" name="t" value="{{$c.token}}"><button class="cart-button" type="submit">Start the payment again</button></form>
+{{end}}<p>Card details are entered on Stripe's page and never reach this site.</p>
+<p><a href="/checkout">Change delivery</a></p>
+{{end}}</div>{{end}}

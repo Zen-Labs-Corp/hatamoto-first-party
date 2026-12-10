@@ -1,0 +1,183 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+func checkoutIn(query map[string]string) sdk.PageContext {
+	return sdk.PageContext{Path: "/checkout", Query: query, Cookies: map[string]string{"cart": liveID}}
+}
+
+// noStripe fails the test when a page reaches Stripe.
+func noStripe(t *testing.T, h *coHostT) {
+	t.Cleanup(func() {
+		if len(h.fetches) != 0 {
+			t.Errorf("a page render called the payment provider %d times", len(h.fetches))
+		}
+	})
+}
+
+func TestPageCheckoutDelivery(t *testing.T) {
+	h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
+	noStripe(t, h)
+	h.settings = `{"currency":"GBP","tax_rate_percent":20,"stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
+	out := runFilter(t, checkoutIn(nil))
+	if len(out.Blocks) != 1 || out.Blocks[0].Type != "cart_checkout" {
+		t.Fatalf("blocks = %+v", out.Blocks)
+	}
+	html := renderSection(t, "cart_checkout", out.Blocks[0].Content)
+	for _, want := range []string{
+		"Delivery · step 1 of 2", "Test mode: no real payments.", `name="country"`, `name="do" value="country"`,
+		`value="rate:3:t48" checked> Tracked 48 · £3.95 <span>2-3 working days</span>`, `value="pickup:9"> Collect from Harrow Lane · free <span>14 Harrow Lane, about 2 hours</span>`,
+		`name="confirm_0" value="1"> I am over 18.`, `<a href="/terms-of-sale">terms of sale</a>`,
+		"Items £29.00 · Delivery £3.95 · Total £32.95 (incl. VAT £5.49)", `name="do" value="pay"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+	if strings.Contains(html, "cart-region") {
+		t.Error("a zone without regions asks for a region")
+	}
+	golden(t, "cart_checkout_delivery", html)
+}
+
+func TestPageCheckoutPickupOnly(t *testing.T) {
+	h := newCoHost(t, cl("pick", "", 1))
+	noStripe(t, h)
+	html := renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+	if strings.Contains(html, "rate:") || !strings.Contains(html, "can only be collected") || !strings.Contains(html, `value="pickup:9" checked>`) {
+		t.Errorf("html = %s", html)
+	}
+	if !strings.Contains(html, "Items £5.00 · Total £5.00") {
+		t.Errorf("collection total = %s", html)
+	}
+	golden(t, "cart_checkout_pickup_only", html)
+}
+
+func TestPageCheckoutRegion(t *testing.T) {
+	h := newCoHost(t, cl("p2", "", 1))
+	noStripe(t, h)
+	h.country = "US"
+	h.settings = `{"currency":"GBP","stripe_automatic_tax":true,"stripe_secret_key":"sk_live_abcdefghij12","stripe_webhook_secret":"` + coHook + `"}`
+	html := renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+	for _, want := range []string{`class="cart-region" name="region"`, `<option value="CA">California</option>`, `<option value="TX">Texas</option>`, `<option value="US" selected>`, "Tax calculated at payment", `value="rate:4:gnd" checked>`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+	if strings.Contains(html, "cart-testmode") {
+		t.Error("a live key shows the test banner")
+	}
+	golden(t, "cart_checkout_region", html)
+}
+
+func TestPageCheckoutNotices(t *testing.T) {
+	// An empty cart.
+	h := newCoHost(t)
+	out := runFilter(t, checkoutIn(nil))
+	if out.Blocks[0].Type != "cart_notice" {
+		t.Errorf("empty cart block = %s", out.Blocks[0].Type)
+	}
+	// A product that broke its rule since the line was added.
+	h = newCoHost(t, cl("step", "", 5))
+	out = runFilter(t, checkoutIn(nil))
+	html := renderSection(t, "cart_notice", out.Blocks[0].Content)
+	if out.Blocks[0].Type != "cart_notice" || !strings.Contains(html, "This item is sold in 6s.") || !strings.Contains(html, `href="/cart"`) {
+		t.Errorf("rule notice = %s", html)
+	}
+	// No zone at all: collection only.
+	h = newCoHost(t, cl("p2", "", 1))
+	h.zones = "[]"
+	h.settings = `{"currency":"GBP"}`
+	html = renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+	if strings.Contains(html, "rate:") || strings.Contains(html, "Test mode") || !strings.Contains(html, "do not deliver") || !strings.Contains(html, "pickup:9") {
+		t.Errorf("html = %s", html)
+	}
+	// Host failure leaves the page alone.
+	h = newCoHost(t, cl("p2", "", 1))
+	h.zones = "bad"
+	if out := runFilter(t, checkoutIn(nil)); len(out.Blocks) != 0 {
+		t.Errorf("blocks = %+v", out.Blocks)
+	}
+}
+
+func TestPageCheckoutMessage(t *testing.T) {
+	newCoHost(t, cl("p2", "", 1))
+	p := checkoutIn(nil)
+	p.Cookies["msg"] = "ticks"
+	out := runFilter(t, p)
+	html := renderSection(t, "cart_checkout", out.Blocks[0].Content)
+	if !strings.Contains(html, "Please tick the boxes to continue.") || len(out.SetCookies) != 1 || out.SetCookies[0].Name != "msg" {
+		t.Errorf("html = %s, cookies = %+v", html, out.SetCookies)
+	}
+}
+
+func payIn(token string) sdk.PageContext {
+	return checkoutIn(map[string]string{"step": "pay", "t": token})
+}
+
+func TestPagePayOpen(t *testing.T) {
+	h := newCoHost(t)
+	noStripe(t, h)
+	h.order = strings.Replace(coOrder("pending", "held", "2027-01-01T12:31:00Z", 1), `"stripe_session_id":"cs_old"`, `"stripe_session_id":"cs_old","stripe_session_url":"https://checkout.stripe.com/c/pay/cs_old"`, 1)
+	html := renderSection(t, "cart_pay", runFilter(t, payIn(testToken)).Blocks[0].Content)
+	for _, want := range []string{"Review and pay · step 2 of 2", "Item p1, Moss × 1</dt><dd>£14.00", "Tracked 48</dt><dd>£3.95", "Total</dt><dd>£17.95",
+		"held for you for another 31 minutes.", `<a class="cart-button" href="https://checkout.stripe.com/c/pay/cs_old" rel="noopener">Pay £17.95 with Stripe</a>`,
+		"Card details are entered on Stripe's page and never reach this site.", `<a href="/checkout">Change delivery</a>`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+	if strings.Contains(html, "/p/cart/pay") || strings.Contains(html, "cart-testmode") == false {
+		t.Errorf("open pay step = %s", html)
+	}
+	golden(t, "cart_pay_open", html)
+}
+
+func TestPagePayRestart(t *testing.T) {
+	h := newCoHost(t)
+	noStripe(t, h)
+	for name, order := range map[string]string{
+		"lapsed":    coOrder("expired", "released", "2026-12-31T12:00:00Z", 1),
+		"bad url":   strings.Replace(coOrder("pending", "held", "2027-01-01T12:31:00Z", 1), `"stripe_session_id":"cs_old"`, `"stripe_session_url":"https://evil.example/x"`, 1),
+		"no url":    coOrder("pending", "held", "2027-01-01T12:31:00Z", 1),
+		"held past": coOrder("pending", "held", "2027-01-01T11:59:00Z", 1),
+	} {
+		h.order = order
+		html := renderSection(t, "cart_pay", runFilter(t, payIn(testToken)).Blocks[0].Content)
+		if !strings.Contains(html, `action="/p/cart/pay"`) || !strings.Contains(html, `name="t" value="`+testToken+`"`) || strings.Contains(html, "Pay £") || strings.Contains(html, "evil") {
+			t.Errorf("%s: html = %s", name, html)
+		}
+		if name == "lapsed" {
+			golden(t, "cart_pay_restart", html)
+		}
+	}
+}
+
+func TestPagePayOtherOrders(t *testing.T) {
+	h := newCoHost(t)
+	noStripe(t, h)
+	h.order = "null"
+	out := runFilter(t, payIn(testToken))
+	if out.Blocks[0].Type != "cart_notice" {
+		t.Errorf("unknown token block = %s", out.Blocks[0].Type)
+	}
+	h.calls = nil
+	for _, tok := range []string{"", "zz", "../x"} {
+		if out := runFilter(t, payIn(tok)); out.Blocks[0].Type != "cart_notice" {
+			t.Errorf("%q block = %s", tok, out.Blocks[0].Type)
+		}
+	}
+	if h.called(sqlOrderByToken) {
+		t.Error("a garbled token reached the database")
+	}
+	h.order = coOrder("paid", "sold", "2026-12-31T12:00:00Z", 1)
+	html := renderSection(t, "cart_pay", runFilter(t, payIn(testToken)).Blocks[0].Content)
+	if !strings.Contains(html, `href="/order?t=`+testToken+`"`) || strings.Contains(html, "Pay £") {
+		t.Errorf("paid order = %s", html)
+	}
+}

@@ -22,6 +22,11 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	switch {
 	case p.Path == pathCart:
 		return cartPage(p), nil
+	case p.Path == pathCheckout:
+		if p.Query[qStep] == "pay" {
+			return payPage(p), nil
+		}
+		return checkoutPage(p), nil
 	case strings.HasPrefix(p.Path, prefixProducts) && p.Entity != nil && p.Entity.SchemaSlug == schemaProduct:
 		return buyPage(p), nil
 	}

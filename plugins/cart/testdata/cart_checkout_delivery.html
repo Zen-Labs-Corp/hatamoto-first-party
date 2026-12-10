@@ -1,0 +1,13 @@
+<div class="cart cart-methods">
+<p class="cart-testmode">Test mode: no real payments.</p>
+<h2>Delivery · step 1 of 2</h2>
+<form action="/p/cart/checkout" method="post"><label>Deliver to <select name="country"><option value="GB" selected>GB</option><option value="US">US</option></select></label> <button class="cart-button" type="submit" name="do" value="country">Update</button></form>
+<form action="/p/cart/checkout" method="post">
+<label class="cart-method"><input type="radio" name="method" value="rate:3:t48" checked> Tracked 48 · £3.95 <span>2-3 working days</span></label>
+<label class="cart-method"><input type="radio" name="method" value="pickup:9"> Collect from Harrow Lane · free <span>14 Harrow Lane, about 2 hours</span></label>
+<label class="cart-ticks"><input type="checkbox" name="confirm_0" value="1"> I am over 18.</label>
+<label class="cart-ticks"><input type="checkbox" name="terms" value="1"> I accept the <a href="/terms-of-sale">terms of sale</a> and have read about my right to withdraw.</label>
+<p class="cart-total">Items £29.00 · Delivery £3.95 · Total £32.95 (incl. VAT £5.49)</p>
+<button class="cart-button" type="submit" name="do" value="pay">Continue to payment</button>
+</form>
+</div>
