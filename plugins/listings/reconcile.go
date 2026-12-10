@@ -48,15 +48,19 @@ func onImport(sdk.ImportEvent) error {
 	return nil
 }
 
-// onMaintain runs one reconcile tick. Nothing is pruned in this version; the
-// pruning step of the hourly job goes before the reconcile.
+// onMaintain runs one hourly tick: prune, then reconcile, within one budget.
+// The enquiry cleanup runs first and only when due; it needs no settings.
 func onMaintain(sdk.CronEvent) error {
+	deadline := now().Add(passBudget)
+	if st, ok := sweepDue(); ok {
+		runEnquirySweep(st, deadline)
+	}
 	s, ok := readSettings()
 	if !ok {
 		logLine("listings: reconcile skipped, settings unreadable")
 		return nil
 	}
-	reconcile(s, now().Add(passBudget))
+	reconcile(s, deadline)
 	return nil
 }
 
