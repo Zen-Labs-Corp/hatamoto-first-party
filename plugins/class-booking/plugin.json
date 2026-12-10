@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "sdk": "^0.30",
   "description": "Class timetable, online booking with waitlists, class packs and memberships through Stripe, and a front desk for yoga, pilates and fitness studios.",
-  "permissions": ["db", "settings", "entities.read", "mail.send", "log"],
+  "permissions": ["db", "settings", "entities.read", "mail.send", "log", "http.fetch"],
+  "allowed_hosts": ["api.stripe.com"],
+  "request_headers": ["stripe-signature"],
   "ui": { "title": "Class booking", "roles": ["owner", "editor"] },
   "routes": [
     { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] },
@@ -23,6 +25,7 @@
     { "method": "GET", "path": "/admin/products", "roles": ["owner"] },
     { "method": "POST", "path": "/admin/products", "roles": ["owner"] },
     { "method": "POST", "path": "/admin/products/{id}/archive", "roles": ["owner"] },
+    { "method": "GET", "path": "/admin/stripe", "roles": ["owner"] },
     { "method": "POST", "path": "/signin", "public": true },
     { "method": "GET", "path": "/s/{token}", "public": true },
     { "method": "POST", "path": "/verify", "public": true },

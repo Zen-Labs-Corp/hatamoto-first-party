@@ -1,4 +1,4 @@
-// Class booking admin page: Timetable, Rooms, Emails (owner) and the session detail.
+// Class booking admin page: Timetable, Rooms, Emails, Products and Stripe (owner) and the session detail.
 // It runs in a sandboxed iframe and reaches the plugin only through the
 // hatamoto bridge. Text is set with textContent or value, never as markup.
 // The server sends local dates and times in the plugin's time zone, so this
@@ -41,7 +41,26 @@ const STRINGS = {
   emailKinds: {
     signin_link: "Sign-in link", booked: "Booked", cancelled: "Cancelled", late_cancel: "Late cancel",
     waitlist_joined: "Joined the waitlist", waitlist_promoted: "Spot opened (waitlist)", reminder: "Reminder",
+    session_cancelled: "Class cancelled by the studio", purchase_receipt: "Receipt", membership_failed: "Membership payment failed",
   },
+  products: "Products", noProducts: "No products yet.", addProduct: "+ Product", editProduct: "Edit product",
+  kind: "Kind", price: "Price", classes: "Classes", valid: "Valid", appliesTo: "Applies to", stripeCol: "Stripe",
+  kinds: { "drop-in": "Drop-in", pack: "Pack", intro: "Intro offer", membership: "Membership" },
+  allClasses: "All classes", oneCategory: "One category", category: "Category", categoryHint: "the class category, as on the class entry",
+  credits: "Classes in it", validityDays: "Valid for (days)", allowanceCount: "Classes per period", allowancePeriod: "Period",
+  periods: { week: "week", month: "month" }, unlimited: "Unlimited", perPeriod: "a", days: "days",
+  syncStates: { synced: "Synced", pending: "Pending", off: "Off" },
+  archive: "Archive", archiveArmed: "Confirm archive", archiveHint: "Click Confirm archive: the product is no longer sold. Past purchases keep it.",
+  productSaved: "Product saved.", productPending: "Saved. Stripe is not up to date yet; it is retried every hour.", productArchived: "Product archived.",
+  priceBad: "Enter the price as a number, for example 12.50.", inactive: "archived",
+  stripeTab: "Stripe", keySet: "Secret key", webhookSet: "Webhook secret", yes: "Set", no: "Not set",
+  modeLabel: "Mode", modeTest: "Test mode", modeLive: "Live mode: real cards are charged.", modeNone: "No key saved yet.",
+  lastWebhook: "Last webhook seen", neverSeen: "None yet", webhookUrl: "Webhook endpoint (add your site address in front)",
+  webhookEvents: "Events to select in Stripe", portalNote: "Save the customer portal settings once in Stripe (test mode too).",
+  keysWhere: "Save the keys in this plugin's settings.", pendingProducts: "Products waiting for Stripe",
+  cancelSession: "Cancel session", cancelSessionArmed: "Confirm cancel: everyone booked is emailed",
+  cancelSessionHint: "Click Confirm cancel: the class is cancelled, everyone booked is emailed, and paid classes come back as credits.",
+  sessionCancelled: "Class cancelled.", cancelDone: "bookings cancelled", creditsBack: "credits given back",
 };
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -132,8 +151,8 @@ function intOrNull(text) {
 
 // ---- Tabs
 
-const PANELS = ["timetable", "rooms", "emails", "session"];
-const TABS = ["timetable", "rooms", "emails"];
+const PANELS = ["timetable", "rooms", "emails", "products", "stripe", "session"];
+const TABS = ["timetable", "rooms", "emails", "products", "stripe"];
 
 function show(panel) {
   for (const name of PANELS) $(`#panel-${name}`).hidden = name !== panel;
@@ -144,7 +163,7 @@ async function showTab(tab) {
   state.tab = tab;
   say("");
   show(tab);
-  await run({ rooms: openRooms, emails: openEmails }[tab] || openTimetable);
+  await run({ rooms: openRooms, emails: openEmails, products: openProducts, stripe: openStripe }[tab] || openTimetable);
 }
 
 // ---- Timetable
@@ -359,7 +378,19 @@ async function openSession(id) {
   box.replaceChildren(
     button(STRINGS.back, () => { show("timetable"); run(openTimetable); }),
     el("h2", { textContent: `${niceDay(s.date)} ${s.start} ${s.class_name}` }), facts, ...notes,
-    coverForm(s), changeForm(s));
+    coverForm(s), changeForm(s), ...(s.status === "cancelled" ? [] : [cancelBox(s)]));
+}
+
+// cancelBox cancels the class: the server cancels every booking, gives paid
+// classes back as credits and emails the booked.
+function cancelBox(s) {
+  return el("div", { className: "cb-box" }, el("h2", { textContent: STRINGS.cancelSession }),
+    confirmButton(STRINGS.cancelSession, STRINGS.cancelSessionArmed, STRINGS.cancelSessionHint, () => run(async () => {
+      const out = await api("POST", `/admin/sessions/${s.id}/cancel`, {});
+      state.tt = null;
+      await openSession(s.id);
+      say(out.cancelled ? `${STRINGS.sessionCancelled} ${out.bookings} ${STRINGS.cancelDone}, ${out.credits} ${STRINGS.creditsBack}.` : STRINGS.sessionCancelled);
+    })));
 }
 
 function coverForm(s) {
@@ -468,11 +499,141 @@ function emailCard(k, box) {
       button(STRINGS.useDefault, () => save("", "", STRINGS.emailReset))));
 }
 
+// ---- Products (owner)
+
+const ZERO_DECIMAL = ["BIF", "CLP", "DJF", "GNF", "JPY", "KMF", "KRW", "MGA", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF"];
+const THREE_DECIMAL = ["BHD", "JOD", "KWD", "OMR", "TND"];
+
+function exponent(currency) {
+  const c = String(currency).toUpperCase();
+  return ZERO_DECIMAL.includes(c) ? 0 : THREE_DECIMAL.includes(c) ? 3 : 2;
+}
+
+// toMinor turns "12.50" into minor units without floating point; null when
+// the text is not a price of that currency.
+function toMinor(text, currency) {
+  const exp = exponent(currency);
+  const m = /^(\d{1,9})(?:\.(\d+))?$/.exec(String(text).trim().replace(",", "."));
+  if (!m || (m[2] || "").length > exp) return null;
+  return Number(m[1] + (m[2] || "").padEnd(exp, "0"));
+}
+
+function fromMinor(cents, currency) {
+  const exp = exponent(currency);
+  if (exp === 0) return String(cents);
+  const s = String(cents).padStart(exp + 1, "0");
+  return `${s.slice(0, -exp)}.${s.slice(-exp)}`;
+}
+
+function appliesText(a) { return a === "all" ? STRINGS.allClasses : a.replace(/^category:/, ""); }
+
+function classesText(pr) {
+  if (pr.kind === "membership") return pr.allowance_count === null ? STRINGS.unlimited : `${pr.allowance_count} ${STRINGS.perPeriod} ${pr.allowance_period}`;
+  return pr.credits === null ? "" : String(pr.credits);
+}
+
+async function openProducts() {
+  const box = $("#panel-products");
+  box.replaceChildren(p(STRINGS.loading, "cb-muted"));
+  const out = await api("GET", "/admin/products");
+  renderProducts(box, out);
+}
+
+function renderProducts(box, out) {
+  const formBox = el("div");
+  const rows = out.products.map((pr) => el("tr", {},
+    el("td", { textContent: pr.name + (pr.active ? "" : ` (${STRINGS.inactive})`) }),
+    el("td", { textContent: STRINGS.kinds[pr.kind] || pr.kind }),
+    el("td", { textContent: `${pr.currency} ${fromMinor(pr.price_cents, pr.currency)}` }),
+    el("td", { textContent: classesText(pr) }),
+    el("td", { textContent: pr.validity_days === null ? "" : `${pr.validity_days} ${STRINGS.days}` }),
+    el("td", { textContent: appliesText(pr.applies_to) }),
+    el("td", { textContent: STRINGS.syncStates[pr.stripe] || pr.stripe }),
+    el("td", { className: "cb-actions" },
+      button(STRINGS.edit, () => formBox.replaceChildren(productForm(pr, out.currency, formBox))),
+      ...(pr.active ? [confirmButton(STRINGS.archive, STRINGS.archiveArmed, STRINGS.archiveHint, () => run(async () => {
+        await api("POST", `/admin/products/${pr.id}/archive`, {});
+        say(STRINGS.productArchived);
+        await openProducts();
+      }))] : []))));
+  const head = el("tr", {}, ...[STRINGS.name, STRINGS.kind, STRINGS.price, STRINGS.classes, STRINGS.valid, STRINGS.appliesTo, STRINGS.stripeCol, ""].map((t) => el("th", { textContent: t })));
+  const table = out.products.length
+    ? el("div", { className: "cb-scroll" }, el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)))
+    : p(STRINGS.noProducts, "cb-muted");
+  box.replaceChildren(el("h2", { textContent: STRINGS.products }), table,
+    el("div", { className: "cb-row" }, button(STRINGS.addProduct, () => formBox.replaceChildren(productForm(null, out.currency, formBox)), { className: "cb-primary" })), formBox);
+}
+
+// productForm adds a product, or edits pr (its kind stays). The price is typed
+// as a decimal and sent in minor units.
+function productForm(pr, currency, formBox) {
+  const cur = pr ? pr.currency : currency;
+  const category = pr && pr.applies_to !== "all" ? pr.applies_to.replace(/^category:/, "") : "";
+  const f = {
+    name: el("input", { type: "text", maxLength: 120, value: pr ? pr.name : "" }),
+    kind: select(Object.entries(STRINGS.kinds), pr ? pr.kind : "pack"),
+    price: el("input", { type: "text", inputMode: "decimal", size: 8, value: pr ? fromMinor(pr.price_cents, cur) : "" }),
+    credits: el("input", { type: "number", min: 1, max: 1000, value: pr && pr.credits !== null ? pr.credits : "" }),
+    validity: el("input", { type: "number", min: 1, max: 3650, value: pr && pr.validity_days !== null ? pr.validity_days : "" }),
+    count: el("input", { type: "number", min: 1, max: 1000, value: pr && pr.allowance_count !== null ? pr.allowance_count : "", placeholder: STRINGS.unlimited }),
+    period: select(Object.entries(STRINGS.periods), pr && pr.allowance_period ? pr.allowance_period : "month"),
+    scope: select([["all", STRINGS.allClasses], ["category", STRINGS.oneCategory]], category ? "category" : "all"),
+    category: el("input", { type: "text", maxLength: 80, value: category, placeholder: STRINGS.categoryHint }),
+  };
+  if (pr) f.kind.disabled = true;
+  const submit = button(STRINGS.save, () => run(async () => {
+    const cents = toMinor(f.price.value, cur);
+    if (cents === null) { say(STRINGS.priceBad, true); return; }
+    const kind = f.kind.value;
+    const out = await api("POST", "/admin/products", {
+      id: pr ? pr.id : 0, name: f.name.value.trim(), kind, price_cents: cents,
+      credits: kind === "membership" ? null : kind === "drop-in" ? 1 : intOrNull(f.credits.value),
+      validity_days: kind === "membership" ? null : intOrNull(f.validity.value),
+      allowance_count: kind === "membership" ? intOrNull(f.count.value) : null,
+      allowance_period: kind === "membership" && intOrNull(f.count.value) !== null ? f.period.value : null,
+      applies_to: f.scope.value === "category" ? `category:${f.category.value.trim()}` : "all",
+      active: pr ? pr.active : true,
+    });
+    formBox.replaceChildren();
+    await openProducts();
+    say(out.stripe === "pending" ? STRINGS.productPending : STRINGS.productSaved);
+  }), { className: "cb-primary" });
+  return el("div", { className: "cb-box" }, el("h2", { textContent: pr ? STRINGS.editProduct : STRINGS.addProduct }), el("form", { className: "cb-form", onsubmit: (e) => e.preventDefault() },
+    labelled(STRINGS.name, f.name), labelled(STRINGS.kind, f.kind), labelled(`${STRINGS.price} (${cur})`, f.price),
+    labelled(STRINGS.credits, f.credits), labelled(STRINGS.validityDays, f.validity),
+    labelled(STRINGS.allowanceCount, f.count), labelled(STRINGS.allowancePeriod, f.period),
+    labelled(STRINGS.appliesTo, f.scope), labelled(STRINGS.category, f.category),
+    submit, button(STRINGS.cancel, () => formBox.replaceChildren())));
+}
+
+// ---- Stripe (owner)
+
+async function openStripe() {
+  const box = $("#panel-stripe");
+  box.replaceChildren(p(STRINGS.loading, "cb-muted"));
+  const out = await api("GET", "/admin/stripe");
+  const facts = el("dl", { className: "cb-facts" });
+  const fact = (k, v) => facts.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
+  fact(STRINGS.keySet, out.secret_key_set ? STRINGS.yes : STRINGS.no);
+  fact(STRINGS.webhookSet, out.webhook_secret_set ? STRINGS.yes : STRINGS.no);
+  fact(STRINGS.modeLabel, out.mode === "live" ? STRINGS.modeLive : out.mode === "test" ? STRINGS.modeTest : STRINGS.modeNone);
+  fact(STRINGS.lastWebhook, out.last_webhook_at ? new Date(out.last_webhook_at).toLocaleString("en-GB") : STRINGS.neverSeen);
+  fact(STRINGS.pendingProducts, String(out.products_pending));
+  const events = el("ul");
+  for (const e of out.events) events.append(el("li", { textContent: e }));
+  box.replaceChildren(el("h2", { textContent: STRINGS.stripeTab }), p(STRINGS.keysWhere, "cb-hint"), facts,
+    ...(out.mode === "live" ? [p(STRINGS.modeLive, "cb-notice cb-error")] : []),
+    el("h3", { textContent: STRINGS.webhookUrl }), el("code", { textContent: out.webhook_path }),
+    el("h3", { textContent: STRINGS.webhookEvents }), events, p(STRINGS.portalNote, "cb-hint"));
+}
+
 // ---- Startup
 
 $("#tab-timetable").addEventListener("click", () => showTab("timetable"));
 $("#tab-rooms").addEventListener("click", () => showTab("rooms"));
 $("#tab-emails").addEventListener("click", () => showTab("emails"));
+$("#tab-products").addEventListener("click", () => showTab("products"));
+$("#tab-stripe").addEventListener("click", () => showTab("stripe"));
 
 // flags shows what stops customers from signing in, above every tab.
 function showFlags(status) {
@@ -493,7 +654,7 @@ hatamoto.ready.then(async () => {
     for (const tab of TABS) $(`#tab-${tab}`).hidden = true;
     return;
   }
-  $("#tab-emails").hidden = state.status.role !== "owner";
+  for (const tab of ["emails", "products", "stripe"]) $(`#tab-${tab}`).hidden = state.status.role !== "owner";
   showFlags(state.status);
   await showTab("timetable");
 });

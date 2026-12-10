@@ -90,6 +90,7 @@ var routeRoles = []struct{ method, path, access string }{
 	{"GET", "/admin/products", "owner"},
 	{"POST", "/admin/products", "owner"},
 	{"POST", "/admin/products/{id}/archive", "owner"},
+	{"GET", "/admin/stripe", "owner"},
 }
 
 // publicRouteRows are the public routes of online booking (CONTRACT.md
@@ -122,12 +123,12 @@ func TestManifest(t *testing.T) {
 	if m.SDK != "^0.30" || got == nil || !strings.HasPrefix(string(got[1]), "0.30.") {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
-	want := []string{"db", "entities.read", "log", "mail.send", "settings"}
+	want := []string{"db", "entities.read", "http.fetch", "log", "mail.send", "settings"}
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
 		t.Errorf("permissions = %v, want %v", perms, want)
 	}
-	if len(m.AllowedHosts) != 0 || len(m.RequestHeaders) != 0 {
-		t.Errorf("allowed_hosts %v, request_headers %v: the plugin declares none", m.AllowedHosts, m.RequestHeaders)
+	if !slices.Equal(m.AllowedHosts, []string{"api.stripe.com"}) || !slices.Equal(m.RequestHeaders, []string{"stripe-signature"}) {
+		t.Errorf("allowed_hosts %v, request_headers %v", m.AllowedHosts, m.RequestHeaders)
 	}
 	if m.UI.Title != "Class booking" || !slices.Equal(m.UI.Roles, []string{"owner", "editor"}) {
 		t.Errorf("ui = %+v", m.UI)
@@ -173,7 +174,7 @@ func TestManifest(t *testing.T) {
 	}
 	// Items the contract gives to later lanes stay out of this release.
 	raw := readFile(t, "plugin.json")
-	for _, banned := range []string{"http.fetch", "greeting"} {
+	for _, banned := range []string{"greeting"} {
 		if strings.Contains(raw, banned) {
 			t.Errorf("plugin.json mentions %q", banned)
 		}
@@ -318,16 +319,68 @@ func TestManifestBook(t *testing.T) {
 			t.Errorf("hook timeout %s = %d, want 10000", ms, got)
 		}
 	}
-	want := []string{"db", "entities.read", "log", "mail.send", "settings"}
+	want := []string{"db", "entities.read", "http.fetch", "log", "mail.send", "settings"}
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
 		t.Errorf("permissions = %v, want %v", perms, want)
 	}
-	if len(m.RequestHeaders) != 0 {
+	if !slices.Equal(m.RequestHeaders, []string{"stripe-signature"}) {
 		t.Errorf("request_headers = %v", m.RequestHeaders)
 	}
 	for _, c := range m.Cron {
 		if c.Name == "tick" && c.Every != "1m" || c.Name == "mail" && c.Every != "5m" {
 			t.Errorf("cron %s every %s", c.Name, c.Every)
 		}
+	}
+}
+
+// TestManifestPay (ISC-A-3): what the payment lane declares and nothing else.
+func TestManifestPay(t *testing.T) {
+	m := loadManifest(t)
+	if m.Version != "0.1.0" || m.SDK != "^0.30" {
+		t.Errorf("version %q sdk %q", m.Version, m.SDK)
+	}
+	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, []string{"db", "entities.read", "http.fetch", "log", "mail.send", "settings"}) {
+		t.Errorf("permissions = %v", perms)
+	}
+	if !slices.Equal(m.AllowedHosts, []string{"api.stripe.com"}) {
+		t.Errorf("allowed_hosts = %v, want only api.stripe.com", m.AllowedHosts)
+	}
+	if !slices.Equal(m.RequestHeaders, []string{"stripe-signature"}) {
+		t.Errorf("request_headers = %v", m.RequestHeaders)
+	}
+	raw := readFile(t, "plugin.json")
+	for _, host := range []string{"checkout.stripe.com", "billing.stripe.com", "files.stripe.com"} {
+		if strings.Contains(raw, host) {
+			t.Errorf("plugin.json lists %s", host)
+		}
+	}
+	routes := map[string][]string{}
+	for _, r := range m.Routes {
+		if r.Public {
+			routes[r.Method+" "+r.Path] = nil
+		} else {
+			routes[r.Method+" "+r.Path] = r.Roles
+		}
+	}
+	for key, roles := range map[string][]string{
+		"GET /admin/products": {"owner"}, "POST /admin/products": {"owner"}, "POST /admin/products/{id}/archive": {"owner"}, "GET /admin/stripe": {"owner"},
+		"POST /admin/sessions/{id}/cancel": {"owner", "editor"},
+		"POST /checkout":                   nil, "GET /portal": nil, "POST /stripe/webhook": nil,
+	} {
+		got, ok := routes[key]
+		if !ok || !slices.Equal(got, roles) {
+			t.Errorf("route %s: present %v, roles %v, want %v", key, ok, got, roles)
+		}
+	}
+	for _, path := range []string{"/pricing", "/new-here"} {
+		if !slices.Contains(m.PagePaths, path) {
+			t.Errorf("page_paths lacks %s", path)
+		}
+	}
+	if !slices.Contains(m.PageQuery, "product") || !slices.Contains(m.PageQuery, "step") {
+		t.Errorf("page_query = %v", m.PageQuery)
+	}
+	if !strings.Contains(raw, `"from_price"`) {
+		t.Error("the from_price function is not declared")
 	}
 }
