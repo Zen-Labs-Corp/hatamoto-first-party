@@ -86,7 +86,9 @@ community package there, and ticking it stops the apply.
 10. Choose the mail sender under Settings > Mail, so order emails come from your own address.
 11. Replace the placeholder text of every page and the opening hours and address on Home and
     Visit us.
-12. Add a purchase trigger in Google Tag Manager (or your own tracking) on the `/order` page.
+12. Add a purchase trigger in Google Tag Manager (or your own tracking) on the `/order` page when
+    its address has `new=1` (the first view after payment), so later visits to the order link do
+    not count again.
 
 The products feed for shopping listings is at `/p/cart/feed.xml` once the installed `cart` version
 serves it.
