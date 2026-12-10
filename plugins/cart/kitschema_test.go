@@ -142,3 +142,27 @@ func TestProductLimits(t *testing.T) {
 	num(t, maxPer, "minimum", 0)
 	num(t, maxPer, "default", 0)
 }
+
+// The retail kit relies on cart 0.1.1 (plain-text summary, offers with the shop
+// currency); a looser range lets the kit keep an installed cart 0.1.0.
+func TestRetailKitNeedsCart011(t *testing.T) {
+	raw, err := os.ReadFile("../../kits/retail/kit.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kit struct {
+		Plugins []struct{ Name, Range string }
+	}
+	if err := json.Unmarshal(raw, &kit); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range kit.Plugins {
+		if p.Name == "cart" {
+			if p.Range != "^0.1.1" {
+				t.Errorf("retail kit cart range = %q, want ^0.1.1", p.Range)
+			}
+			return
+		}
+	}
+	t.Error("retail kit has no cart plugin")
+}

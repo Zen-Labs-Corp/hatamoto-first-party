@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "cart",
-      "range": "^0.1",
+      "range": "^0.1.1",
       "grant": "all"
     },
     {
