@@ -14,13 +14,14 @@ type mailRig struct {
 	bh       *bookHost
 	attempts int
 	facts    string
+	kind     string
 }
 
 const rigFacts = `{"to":"lea@example.test","name":"Lea","class":"Sample Class","instructor":"Instructor One","room":"Room A","starts_at":"2030-01-07T07:00:00Z","booking_id":9,"source":"desk","position":0,"credits":0,"allowance":null}`
 
 func newMailRig(t *testing.T) *mailRig {
 	t.Helper()
-	r := &mailRig{fakeHost: newFakeHost(t), attempts: 0, facts: rigFacts}
+	r := &mailRig{fakeHost: newFakeHost(t), attempts: 0, facts: rigFacts, kind: "booked"}
 	r.bh = withBookHost(t)
 	r.answer = func(c call) (string, error) {
 		switch {
@@ -29,7 +30,7 @@ func newMailRig(t *testing.T) *mailRig {
 		case strings.Contains(c.sql, "FROM cb_mail_templates"):
 			return `{}`, nil
 		case strings.Contains(c.sql, "FOR UPDATE SKIP LOCKED"):
-			return `{"id":5,"kind":"booked","ref_id":9,"attempts":` + itoa(r.attempts) + `}`, nil
+			return `{"id":5,"kind":"` + r.kind + `","ref_id":9,"attempts":` + itoa(r.attempts) + `}`, nil
 		case strings.Contains(c.sql, "'allowance'"):
 			return r.facts, nil
 		}
@@ -168,5 +169,59 @@ func TestMailCronSkipsEverythingWhenSettingsFail(t *testing.T) {
 	}
 	if len(r.logs) != 1 || r.logs[0] != "class-booking mail settings failed: unavailable" {
 		t.Errorf("logs %v", r.logs)
+	}
+}
+
+// factsAt is the rig's facts for a class starting at the given moment.
+func factsAt(start time.Time) string {
+	return strings.Replace(rigFacts, "2030-01-07T07:00:00Z", start.UTC().Format(time.RFC3339), 1)
+}
+
+// mailAt runs the cron with the clock at 10:00 UTC on a fixed day and returns
+// the first mail sent for a class starting after the given offset.
+func mailAt(t *testing.T, kind, settings string, after time.Duration) sentMail {
+	t.Helper()
+	r := newMailRig(t)
+	r.kind = kind
+	r.settings = settings
+	clock := time.Date(2030, 1, 7, 10, 0, 0, 0, time.UTC)
+	r.facts = factsAt(clock.Add(after))
+	was := now
+	now = func() time.Time { return clock }
+	t.Cleanup(func() { now = was })
+	mailCron(time.Minute)
+	sent := r.bh.sent()
+	if len(sent) == 0 {
+		t.Fatal("no mail sent")
+	}
+	return sent[0]
+}
+
+func TestMailCancelDeadline(t *testing.T) {
+	cases := []struct {
+		name, settings string
+		after          time.Duration
+		want           bool
+	}{
+		{"outside the window", `{}`, 48 * time.Hour, true},
+		{"inside the window", `{}`, 3 * time.Hour, false},
+		{"late cancels free", `{"late_cancel_rule":"free"}`, 48 * time.Hour, false},
+	}
+	for _, c := range cases {
+		for _, kind := range []string{"booked", "waitlist_promoted", "reminder"} {
+			m := mailAt(t, kind, c.settings, c.after)
+			if got := strings.Contains(m.Text, "Cancel free until: "); got != c.want {
+				t.Errorf("%s, %s: line present = %v, want %v:\n%s", c.name, kind, got, c.want, m.Text)
+			}
+		}
+	}
+}
+
+func TestReminderTitleToday(t *testing.T) {
+	if got := mailAt(t, "reminder", `{}`, 3*time.Hour).Subject; !strings.HasPrefix(got, "Today: ") {
+		t.Errorf("same-day reminder subject %q", got)
+	}
+	if got := mailAt(t, "reminder", `{}`, 20*time.Hour).Subject; !strings.HasPrefix(got, "Tomorrow: ") {
+		t.Errorf("next-day reminder subject %q", got)
 	}
 }
