@@ -45,8 +45,8 @@ contact and trial-class form is yours to build in Forms (see After applying).
 
 - Use **Home** as the homepage.
 - Make `kasumi` the active theme (a fresh site does this by itself).
-- Nothing on the review screen covers legal text. The kit ships placeholder waiver, terms and
-  policy pages marked "have a lawyer check this"; replace them before taking bookings.
+- Nothing on the review screen covers legal text. The kit ships placeholder Waiver, Policies and
+  Privacy pages marked "have a lawyer check this"; replace them before taking bookings.
 - Comments stay off on classes, instructors and studio pages: the kit does not use them.
 
 ## Permissions
@@ -97,10 +97,11 @@ community package there, and ticking it stops the apply.
 10. Paste your Cal or Calendly link in `appointments`.
 11. Set your review sources in `reviews`.
 12. `retention_months` exists as a setting, but the job that anonymises customers after it ships in
-    a later `class-booking` release. Until then, delete accounts by hand; customers can also delete
-    their own from My account.
+    a later `class-booking` release. Until then, customer data is kept until the customer uses
+    **Delete my account** in My account. There is no owner-side delete yet.
 13. Open Settings > Locales > Business details and set the business type to Health club
-    (`HealthClub`). Otherwise the structured data of your studio uses the default, Local business.
+    (`HealthClub`). Otherwise the structured data of your studio uses the default, Local business. Also turn on
+    **This locale has an office** and fill in the address, or no business details are printed.
 14. Build your contact and trial-class form in Forms, put it on the Contact page, and use
     `form-alerts` to be told when one is sent.
 15. Optional: connect your mail service in `subscriber-sync` for a newsletter, and Instagram in
@@ -113,8 +114,8 @@ By `class-booking`, in the plugin's own database:
 
 - Customers (name, email, optional phone) and their bookings: kept while the customer is active,
   and anonymised at once when the customer deletes their account. The clean-up after
-  `retention_months` (24 by default) ships in a later `class-booking` release; until then, delete
-  accounts by hand.
+  `retention_months` (24 by default) ships in a later `class-booking` release; until then, the data is
+  kept until the customer uses **Delete my account** in My account.
 - Purchases and memberships: the finance rows are kept anonymised for accounting.
 - Card data: only at Stripe. The site never receives, stores or logs it.
 
