@@ -10,7 +10,7 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-var adminPatterns = []string{"/admin/status", "/admin/inventory", "/admin/inventory.csv"}
+var adminPatterns = []string{"/admin/status", "/admin/inventory", "/admin/inventory.csv", "/admin/enquiries", "/admin/enquiries.csv"}
 
 func adminRequest(pattern string, user *sdk.HTTPUser) sdk.HTTPRequest {
 	return sdk.HTTPRequest{Method: http.MethodGet, Path: pattern, Pattern: pattern, User: user}
@@ -105,10 +105,43 @@ func TestRoutesDBErrorHidesDetail(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(call) (string, error) { return "", errors.New("database: relation lst_entries is missing") }
 	for _, p := range adminPatterns {
-		res, _ := serve(adminRequest(p, &sdk.HTTPUser{Role: "editor"}))
+		res, _ := serve(adminRequest(p, &sdk.HTTPUser{Role: "owner"}))
 		low := strings.ToLower(res.Body)
 		if res.Status != http.StatusServiceUnavailable || strings.Contains(low, "database") || strings.Contains(low, "lst_entries") {
 			t.Errorf("%s: %d %q", p, res.Status, res.Body)
 		}
+	}
+}
+
+func TestRoutesEnquiryPostRoutes(t *testing.T) {
+	h := newFakeHost(t)
+	post := sdk.HTTPRequest{Method: http.MethodPost, Pattern: "/admin/enquiries/{id}/status", PathValues: map[string]string{"id": "1"}}
+	if res, err := serve(post); err != nil || res.Status != http.StatusForbidden {
+		t.Errorf("POST without a user: %d %v", res.Status, err)
+	}
+	get := adminRequest("/admin/enquiries/{id}/status", &sdk.HTTPUser{Role: "owner"})
+	if res, err := serve(get); err != nil || res.Status != http.StatusNotFound {
+		t.Errorf("GET status route: %d %v", res.Status, err)
+	}
+	if len(h.dbCalls()) != 0 || len(h.kvCalls) != 0 {
+		t.Errorf("work done: db %d kv %d", len(h.dbCalls()), len(h.kvCalls))
+	}
+}
+
+func TestRoutesICSIsPublic(t *testing.T) {
+	h := newFakeHost(t)
+	res, err := serve(sdk.HTTPRequest{Method: http.MethodGet, Pattern: routeICS, PathValues: map[string]string{"token": "bad"}})
+	if err != nil || res.Status != http.StatusNotFound {
+		t.Errorf("GET without a user: %d %v", res.Status, err)
+	}
+	res, _ = serve(sdk.HTTPRequest{Method: http.MethodPost, Pattern: routeICS, PathValues: map[string]string{"token": "bad"}, User: &sdk.HTTPUser{Role: "owner"}})
+	if res.Status != http.StatusNotFound {
+		t.Errorf("POST: %d", res.Status)
+	}
+	if res, _ = serve(sdk.HTTPRequest{Method: http.MethodPost, Pattern: "/admin/enquiries/{id}/confirm", PathValues: map[string]string{"id": "1"}}); res.Status != http.StatusForbidden {
+		t.Errorf("POST confirm without a user: %d", res.Status)
+	}
+	if len(h.kvCalls) != 0 || len(h.dbCalls()) != 0 {
+		t.Errorf("work done: kv %d db %d", len(h.kvCalls), len(h.dbCalls()))
 	}
 }

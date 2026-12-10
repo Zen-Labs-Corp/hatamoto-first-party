@@ -21,11 +21,18 @@ func maintain(t *testing.T) {
 	}
 }
 
+// sweepDone seeds the enquiry cleanup state as run an hour ago, so a tick does
+// not run it.
+func sweepDone(h *fakeHost) {
+	h.kv[keySweep] = json.RawMessage(`{"pass":1,"last_complete_at":"2027-01-01T11:00:00Z"}`)
+}
+
 // listHost is a fake host whose entities.list serves pages from catalog: slug ->
 // pages, page i is answered for the cursor "c<i>" ("" for page 0), and every page
 // but the last carries the next cursor.
 func listHost(t *testing.T, catalog map[string][][]string) *fakeHost {
 	h := newFakeHost(t)
+	sweepDone(h)
 	h.answer = func(c call) (string, error) { return dbClock, nil }
 	h.entities = func(fn string, a map[string]any) (string, error) {
 		if fn != sdk.FnEntitiesList {
@@ -352,6 +359,7 @@ func TestMaintainSkipsUnpublishedItems(t *testing.T) {
 
 func TestMaintainWritesALargePageInBoundedChunks(t *testing.T) {
 	h := newFakeHost(t)
+	sweepDone(h)
 	h.answer = func(c call) (string, error) { return dbClock, nil }
 	h.entities = func(fn string, a map[string]any) (string, error) {
 		items := make([]map[string]any, 0, listPageSize)
@@ -417,5 +425,74 @@ func TestMaintainOversizedListShrinksTheLimit(t *testing.T) {
 		return
 	}(), "|"), "INSERT INTO lst_entries") {
 		t.Fatal("the pass did not index and complete")
+	}
+}
+
+// dueSweepHost is a list host whose cleanup is due and whose enquiries table is empty.
+func dueSweepHost(t *testing.T) *fakeHost {
+	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 3)}})
+	delete(h.kv, keySweep)
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "DISTINCT form_slug") {
+			return `[]`, nil
+		}
+		return dbClock, nil
+	}
+	return h
+}
+
+func TestMaintainRunsTheDueSweepThenTheReconcile(t *testing.T) {
+	h := dueSweepHost(t)
+	maintain(t)
+	var st sweepState
+	if err := json.Unmarshal(h.kv[keySweep], &st); err != nil || st.Pass != 1 || st.LastCompleteAt == "" {
+		t.Fatalf("sweep state = %s", h.kv[keySweep])
+	}
+	if n, rows := upserts(h); n != 1 || rows != 3 {
+		t.Fatalf("upserts %d rows %d", n, rows)
+	}
+	formsAt, upsertAt := -1, -1
+	for i, c := range h.calls {
+		if strings.Contains(c.sql, "DISTINCT form_slug") {
+			formsAt = i
+		}
+		if c.sql == upsertSQL {
+			upsertAt = i
+		}
+	}
+	if formsAt < 0 || formsAt > upsertAt {
+		t.Fatalf("forms query at %d, upsert at %d", formsAt, upsertAt)
+	}
+}
+
+func TestMaintainSweepRunsWhenSettingsAreUnreadable(t *testing.T) {
+	h := dueSweepHost(t)
+	orig := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnSettingsGet {
+			return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+		}
+		return orig(fn, args, out)
+	}
+	maintain(t)
+	if _, ok := h.kv[keySweep]; !ok {
+		t.Fatal("the sweep did not run")
+	}
+	if len(h.entityCalls) != 0 {
+		t.Fatalf("list calls = %d", len(h.entityCalls))
+	}
+}
+
+func TestImportCompletedNeverRunsTheSweep(t *testing.T) {
+	h := dueSweepHost(t)
+	in, _ := json.Marshal(sdk.ImportEvent{})
+	if _, err := guest.Handle(sdk.ImportCompleted.Export(), in); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.calls) != 0 {
+		t.Fatalf("db calls = %d", len(h.calls))
+	}
+	if _, ok := h.kv[keySweep]; ok {
+		t.Fatal("sweep state written")
 	}
 }

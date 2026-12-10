@@ -1,4 +1,4 @@
-// Listings admin page: the Inventory tab.
+// Listings admin page: the Inventory and Enquiries tabs.
 // It runs in a sandboxed iframe and reaches the plugin only through the
 // hatamoto bridge. Text is set with textContent or value, never as markup.
 // The frame cannot download, so the CSV address is shown in a field that
@@ -24,11 +24,37 @@ const STRINGS = {
   selected: "Selected. Press Ctrl+C to copy.",
   edit: "Edit",
   exportCsv: "Export CSV",
+  noEnquiries: "No enquiries yet.",
+  noEnquiriesMatch: "No enquiries match.",
+  saved: "Saved",
+  confirmWord: (w) => `Confirm ${w}`,
+  save: "Save",
+  pickTime: "Pick a date and time.",
+  confirmSent: "Confirmation sent",
+  confirmNoAddress: "Saved; no valid address to mail",
+  confirmNoMail: "Saved; mail is not configured",
+  confirmNoLink: "set the site address for the calendar link",
+  idHint: "Open Forms > submissions and find this id",
+  gone: "submission no longer kept",
+  mailUnavailable: "mail not configured",
+  mailLimited: "mail quota reached",
+  mailNone: "not mailed",
+  ownerMissing: "Set the owner address in Settings: enquiries without a contact person are stored but not mailed.",
+  mailDown: "Mail is not configured: enquiries are stored, no mail was sent.",
+  today: "Today",
+  yesterday: "Yesterday",
+  question: "Question",
+  offer: "Offer",
 };
+
+const STATUS_LABELS = { new: "New", contacted: "Contacted", booked: "Appointment booked", closed: "Closed" };
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const COLUMNS = 8;
 
 const state = { q: "", status: "", market: "", page: 1 };
+const enq = { status: "", entry: "", page: 1 };
 
 function el(tag, props = {}, ...kids) {
   const node = Object.assign(document.createElement(tag), props);
@@ -113,7 +139,7 @@ function rowFor(it, currency) {
   const days = it.days_listed === null || it.days_listed === undefined ? STRINGS.dash : String(it.days_listed);
   return el("tr", {},
     cell(it.name || it.id), cell(label(it.status)), cell(priceCell(it, currency)), cell(days),
-    cell(STRINGS.dash), cell(STRINGS.dash), cell(STRINGS.dash), edit);
+    cell(String(it.enquiries ?? STRINGS.dash)), cell(String(it.booked ?? STRINGS.dash)), cell(STRINGS.dash), edit);
 }
 
 // filterQuery is the filter as a query object without empty values.
@@ -196,8 +222,212 @@ $("#export").addEventListener("click", () => {
   $("#csv").hidden = false;
 });
 
+// ---- Enquiries tab ----
+
+function kindLabel(kind, visit) {
+  if (kind === "viewing") return visit || STRINGS.dash;
+  if (kind === "info") return STRINGS.question;
+  if (kind === "offer") return STRINGS.offer;
+  return STRINGS.dash;
+}
+
+const two = (n) => String(n).padStart(2, "0");
+const clock = (d) => `${two(d.getHours())}:${two(d.getMinutes())}`;
+
+// received is the list time in the browser's zone: "Today 09:12", "Yesterday
+// 17:40", a weekday within six days, else the date.
+function received(iso, nowDate = new Date()) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return STRINGS.dash;
+  const midnight = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((midnight(nowDate) - midnight(d)) / 86400000);
+  if (days === 0) return `${STRINGS.today} ${clock(d)}`;
+  if (days === 1) return `${STRINGS.yesterday} ${clock(d)}`;
+  if (days > 1 && days <= 6) return `${DAYS[d.getDay()]} ${clock(d)}`;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+
+function whenLabel(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return STRINGS.dash;
+  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${clock(d)}`;
+}
+
+// isoWithOffset turns a datetime-local value into a timestamp with the
+// browser's offset: "2027-01-14T10:30" becomes "2027-01-14T10:30:00+01:00".
+function isoWithOffset(local) {
+  if (!local) return null;
+  const d = new Date(local);
+  if (Number.isNaN(d.getTime())) return null;
+  const off = -d.getTimezoneOffset();
+  const sign = off < 0 ? "-" : "+";
+  const abs = Math.abs(off);
+  const base = local.length === 16 ? `${local}:00` : local;
+  return `${base}${sign}${two(Math.floor(abs / 60))}:${two(abs % 60)}`;
+}
+
+let enquiriesLoaded = false;
+
+function enquiryQuery() {
+  const query = {};
+  for (const k of ["status", "entry"]) if (enq[k]) query[k] = enq[k];
+  return query;
+}
+
+function enquiryCsvPath() {
+  const qs = Object.entries(enquiryQuery()).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+  return `${BASE}/admin/enquiries.csv${qs ? `?${qs}` : ""}`;
+}
+
+function mailNote(mail) {
+  return { unavailable: STRINGS.mailUnavailable, rate_limited: STRINGS.mailLimited, none: STRINGS.mailNone }[mail] || "";
+}
+
+function confirmMessage(ans) {
+  const parts = [];
+  if (ans.confirm_mail === "sent") parts.push(STRINGS.confirmSent);
+  else if (ans.confirm_mail === "none") parts.push(STRINGS.confirmNoAddress);
+  else if (ans.confirm_mail === "unavailable") parts.push(STRINGS.confirmNoMail);
+  else parts.push(STRINGS.saved);
+  if (ans.ics_link === false) parts.push(STRINGS.confirmNoLink);
+  return parts.join("; ");
+}
+
+async function act(promise, after) {
+  try {
+    const ans = await promise;
+    await loadEnquiries();
+    if (after) say(after(ans));
+  } catch (e) {
+    say(e.message, true);
+  }
+}
+
+function statusSelect(it) {
+  const sel = el("select", {});
+  for (const v of ["new", "contacted", "booked", "closed"]) {
+    sel.append(el("option", { value: v, textContent: STATUS_LABELS[v], disabled: v === "booked" }));
+  }
+  sel.value = it.status;
+  sel.addEventListener("change", () => act(api("POST", `/admin/enquiries/${it.id}/status`, { status: sel.value })));
+  return sel;
+}
+
+function visitCell(it, visit) {
+  const td = cell();
+  if (it.confirmed_at) {
+    td.append(whenLabel(it.confirmed_at));
+    return td;
+  }
+  if (it.kind !== "viewing" && it.status === "closed") return td;
+  td.append(button(STRINGS.confirmWord(visit.toLowerCase()), () => {
+    const when = el("input", { type: "datetime-local" });
+    const save = button(STRINGS.save, () => {
+      const at = isoWithOffset(when.value);
+      if (!at) {
+        say(STRINGS.pickTime, true);
+        return;
+      }
+      return act(api("POST", `/admin/enquiries/${it.id}/confirm`, { at }), confirmMessage);
+    });
+    td.replaceChildren(when, save);
+  }));
+  return td;
+}
+
+function enquiryRows(it, visit) {
+  const main = el("tr", {},
+    cell(received(it.created_at)), cell(it.entry_name || STRINGS.dash), cell(kindLabel(it.kind, visit)),
+    cell(statusSelect(it)), visitCell(it, visit));
+  const detail = cell(`${it.name || STRINGS.dash} | ${it.email || STRINGS.dash} | `);
+  detail.colSpan = 5;
+  detail.append(copyField(it.submission_id), " ", it.found ? STRINGS.idHint : it.unknown ? STRINGS.dash : STRINGS.gone);
+  const note = mailNote(it.staff_mail);
+  if (note) detail.append(" | ", note);
+  return [main, el("tr", { className: "detail" }, detail)];
+}
+
+function enquiryPager(data) {
+  const pages = Math.max(1, Math.ceil(data.total / (data.per_page || 50)));
+  const prev = button(STRINGS.previous, () => goEnquiries(enq.page - 1), { disabled: enq.page <= 1 });
+  const next = button(STRINGS.next, () => goEnquiries(enq.page + 1), { disabled: enq.page >= pages });
+  $("#enq-pager").replaceChildren(prev, el("span", { className: "muted", textContent: STRINGS.page(enq.page, pages) }), next);
+}
+
+function goEnquiries(page) {
+  enq.page = page;
+  return loadEnquiries();
+}
+
+async function loadEnquiries() {
+  let data;
+  try {
+    const query = enquiryQuery();
+    if (enq.page > 1) query.page = String(enq.page);
+    data = await api("GET", "/admin/enquiries", null, query);
+  } catch (e) {
+    say(e.message, true);
+    return;
+  }
+  enquiriesLoaded = true;
+  say("");
+  const visit = data.visit_label || "Viewing";
+  $("#enq-visit").textContent = visit;
+  const entries = $("#enq-entry");
+  if (!entries.filled) {
+    entries.filled = true;
+    for (const e of data.entries || []) entries.append(el("option", { value: e.id, textContent: e.name || e.id }));
+  }
+  const notes = [];
+  if (data.owner_email_set === false) notes.push(STRINGS.ownerMissing);
+  if (data.mail_unavailable) notes.push(STRINGS.mailDown);
+  const notice = $("#enq-notice");
+  notice.textContent = notes.join(" ");
+  notice.hidden = notes.length === 0;
+  const owner = data.role === "owner";
+  $("#enq-export").hidden = !owner;
+  if (!owner) $("#enq-csv").hidden = true;
+  const items = data.items || [];
+  if (items.length) {
+    $("#enq-rows").replaceChildren(...items.flatMap((it) => enquiryRows(it, visit)));
+  } else {
+    const text = enq.status || enq.entry ? STRINGS.noEnquiriesMatch : STRINGS.noEnquiries;
+    $("#enq-rows").replaceChildren(el("tr", {}, el("td", { colSpan: 5, className: "muted", textContent: text })));
+  }
+  enquiryPager(data);
+}
+
+function setEnquiryFilter(key, value) {
+  enq[key] = value;
+  enq.page = 1;
+  $("#enq-csv").hidden = true;
+  return loadEnquiries();
+}
+
+$("#enq-status").addEventListener("change", () => setEnquiryFilter("status", $("#enq-status").value));
+$("#enq-entry").addEventListener("change", () => setEnquiryFilter("entry", $("#enq-entry").value));
+$("#enq-export").addEventListener("click", () => {
+  if ($("#enq-export").hidden) return;
+  $("#enq-csv").replaceChildren(copyField(enquiryCsvPath()), el("span", { className: "muted", textContent: STRINGS.csvHint }));
+  $("#enq-csv").hidden = false;
+});
+
+// ---- Tabs ----
+
+function showTab(name) {
+  for (const t of ["inventory", "enquiries"]) {
+    $(`#panel-${t}`).hidden = t !== name;
+    $(`#tab-${t}`).classList.toggle("active", t === name);
+  }
+  say("");
+  if (name === "enquiries" && !enquiriesLoaded) return loadEnquiries();
+}
+
+$("#tab-inventory").addEventListener("click", () => showTab("inventory"));
+$("#tab-enquiries").addEventListener("click", () => showTab("enquiries"));
+
 const started = hatamoto.ready.then(load);
 
 if (typeof module !== "undefined") {
-  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state };
+  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries };
 }

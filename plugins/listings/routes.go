@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
+	"strings"
 
 	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
@@ -16,17 +18,29 @@ func init() { guest.OnHTTP(serve) }
 // every route to owner and editor; a request without a user is refused here
 // as well.
 func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		return plain(http.StatusNotFound, "not found"), nil
+	get := r.Method == http.MethodGet || r.Method == http.MethodHead
+	post := r.Method == http.MethodPost
+	// The calendar file is public: it carries no user and is answered before
+	// the user check.
+	if get && r.Pattern == routeICS {
+		return serveICS(r), nil
 	}
 	var handler func(sdk.HTTPRequest) sdk.HTTPResponse
-	switch r.Pattern {
-	case "/admin/status":
+	switch {
+	case get && r.Pattern == "/admin/status":
 		handler = serveStatus
-	case "/admin/inventory":
+	case get && r.Pattern == "/admin/inventory":
 		handler = serveInventory
-	case "/admin/inventory.csv":
+	case get && r.Pattern == "/admin/inventory.csv":
 		handler = serveInventoryCSV
+	case get && r.Pattern == "/admin/enquiries":
+		handler = serveEnquiries
+	case get && r.Pattern == "/admin/enquiries.csv":
+		handler = serveEnquiriesCSV
+	case post && r.Pattern == "/admin/enquiries/{id}/status":
+		handler = serveEnquiryStatus
+	case post && r.Pattern == "/admin/enquiries/{id}/confirm":
+		handler = serveEnquiryConfirm
 	default:
 		return plain(http.StatusNotFound, "not found"), nil
 	}
@@ -35,6 +49,30 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	}
 	return handler(r), nil
 }
+
+// maxBodyBytes caps a JSON request body.
+const maxBodyBytes = 16 << 10
+
+// decodeBody reads a JSON body of at most 16 KiB into v and refuses unknown
+// keys and trailing data. It returns an error message, empty when the body is
+// fine.
+func decodeBody(r sdk.HTTPRequest, v any) string {
+	if r.BodyB64 != "" || len(r.Body) > maxBodyBytes {
+		return "bad request"
+	}
+	dec := json.NewDecoder(strings.NewReader(r.Body))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return "bad request"
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return "bad request"
+	}
+	return ""
+}
+
+// staff reports whether u may work the inbox: the owner or an editor.
+func staff(u *sdk.HTTPUser) bool { return u != nil && (u.Role == "owner" || u.Role == "editor") }
 
 // serveStatus reports the size of the index and the state of the reconcile. A
 // kv failure leaves those fields null; a database failure is a 503.

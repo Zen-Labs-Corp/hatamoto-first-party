@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"hatamoto.dev/sdk"
@@ -72,5 +73,59 @@ func TestSettingsHostErrorFallsBack(t *testing.T) {
 	s := loadSettings()
 	if s.Currency != "GBP" || !s.accepts("listing") || s.attr("price_attr") != "price" {
 		t.Fatalf("settings = %+v", s)
+	}
+}
+
+func TestSettingsEnquiryDefaults(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{}`
+	s := loadSettings()
+	if s.EnquiryForm != "listing-enquiry" || s.OwnerEmail != "" || !s.OwnerCopy || s.VisitLabel != "Viewing" {
+		t.Fatalf("settings = %+v", s)
+	}
+}
+
+func TestSettingsEnquiryValues(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"enquiry_form":"my-form","owner_email":"owner@example.com","owner_copy":false,"visit_label":"  Appointment\n"}`
+	s := loadSettings()
+	if s.EnquiryForm != "my-form" || s.OwnerEmail != "owner@example.com" || s.OwnerCopy || s.VisitLabel != "Appointment" {
+		t.Fatalf("settings = %+v", s)
+	}
+	h.settings = `{"owner_email":"Name <a@example.com>","owner_copy":"false","enquiry_form":"Bad Slug!","visit_label":"   "}`
+	s = loadSettings()
+	if s.OwnerEmail != "" || !s.OwnerCopy || s.EnquiryForm != "listing-enquiry" || s.VisitLabel != "Viewing" {
+		t.Fatalf("garbage settings = %+v", s)
+	}
+	h.settings = `{"visit_label":"` + strings.Repeat("x", 80) + `"}`
+	if n := len([]rune(loadSettings().VisitLabel)); n != 40 {
+		t.Errorf("visit_label has %d runes, want 40", n)
+	}
+}
+
+func TestSettingsEnquiryHostError(t *testing.T) {
+	h := newFakeHost(t)
+	callHost0 := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnSettingsGet {
+			return &sdk.HostError{Code: sdk.ErrUnavailable}
+		}
+		return callHost0(fn, args, out)
+	}
+	_ = h
+	s := loadSettings()
+	if s.EnquiryForm != "listing-enquiry" || !s.OwnerCopy || s.VisitLabel != "Viewing" {
+		t.Fatalf("settings = %+v", s)
+	}
+}
+
+func TestValidEmail(t *testing.T) {
+	for in, want := range map[string]bool{
+		"jo@example.com": true, "": false, "bad": false, "Jo <jo@example.com>": false,
+		"a@b": true, "jo@example.com\n": false, strings.Repeat("a", 250) + "@e.com": false,
+	} {
+		if got := validEmail(in); got != want {
+			t.Errorf("validEmail(%q) = %v", in, got)
+		}
 	}
 }

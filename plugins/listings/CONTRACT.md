@@ -236,3 +236,23 @@ These names are the ones to use.
 | Leaflet routes | files under `assets/`, no route |
 | `address_attr` | `address_line_attr` |
 | `POST /alerts/unsubscribe/{token}` | `POST /alerts/unsubscribe`, field `t` |
+
+## 14. Enquiries additions
+
+Appended by the enquiries phase; these rows win over section 13's removal of the calendar link (owner decision: signed link, 30 days).
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `mail.send` | permission | enquiries | moved forward from alerts: contact person mail, owner copy, auto-reply, appointment confirmation |
+| `GET /ics/{token}` | public | enquiries | calendar file of a confirmed appointment; token = enquiry id, expiry and HMAC; tampered 404, expired 410 |
+| `POST /admin/enquiries/{id}/status` | owner+editor | enquiries | `new`, `contacted`, `closed` |
+| `POST /admin/enquiries/{id}/confirm` | owner+editor | enquiries | sets `booked` and the time, mails the calendar link |
+| `GET /admin/enquiries.csv` | owner | enquiries | submission fields read at export time |
+| `lst_enquiries` columns | `003_enquiries.sql` | enquiries | adds status, confirmed_at, routed, staff_mail, reply_mail, confirm_mail, sweep_pass, updated_at; still ids only |
+| kv key `hmac` | kv | enquiries | signing key of the calendar link (hex), created on first use |
+| kv key `enquiry_sweep` | kv | enquiries | state of the daily cleanup of rows whose submission is gone |
+| cron `maintain` prune step | daily, UTC hour 4 | enquiries | the daily cleanup (UTC hour 4) runs before the reconcile in the same tick and budget |
+| `owner_email` | empty | enquiries | setting |
+| `owner_copy` | `true` | enquiries | setting |
+| `visit_label` | `Viewing` | enquiries | setting |
+| hook timeout `form.submitted` | 9000 | enquiries | |

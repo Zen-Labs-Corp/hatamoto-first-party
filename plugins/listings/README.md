@@ -2,17 +2,34 @@
 
 Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.
 
-This release keeps an index of every published entry of the content types you choose, and gives the owner and editors an Inventory tab to look at it. Later versions add search, map, enquiries and alerts on top of the index. The names the parts agree on are fixed in [CONTRACT.md](CONTRACT.md).
+This release keeps an index of every published entry of the content types you choose, gives the owner and editors an Inventory tab to look at it, and routes the enquiries sent from an entry page. Later versions add search, map and alerts on top of the index. The names the parts agree on are fixed in [CONTRACT.md](CONTRACT.md).
 
 ## Use
 
 1. Install the plugin from Admin > Settings > Plugins and grant the permissions it asks for.
 2. In the plugin's **Settings** tab, name the content types to index (`schema_slugs`, default `listing`), the currency and, if your content type uses other field names than the defaults, the field behind each `*_attr` setting.
-3. Open Plugins > Listings. The **Inventory** tab lists the entries in the index, newest first, 50 a page. Filter by name, status and market. Each row shows the status, the price (with the previous price when it changed), and the days since the entry was published. Enquiries, Viewings and Alert matches show "-" until a later version fills them. The **Enquiries** and **Alerts** tabs are not available yet.
+3. Open Plugins > Listings. The **Inventory** tab lists the entries in the index, newest first, 50 a page. Filter by name, status and market. Each row shows the status, the price (with the previous price when it changed), and the days since the entry was published. Enquiries and Viewings count the enquiries of the entry and those with a confirmed appointment; Alert matches shows "-" until a later version fills it. The **Enquiries** tab is the inbox (see Enquiries below). The **Alerts** tab is not available yet.
 4. **Export CSV** shows an address to copy: the page cannot download a file, so paste the address into a new browser tab. The file follows the filters on the page.
 5. The index fills by itself: the first hourly run after install reads every published entry. The Inventory tab says so while it is empty.
 
-**Roles.** The owner and the editors see the same page.
+**Roles.** The owner and the editors see the same page. Only the owner can export the enquiries as CSV.
+
+## Enquiries
+
+The form named by `enquiry_form` (default `listing-enquiry`) carries the enquiries. Each submission is recorded in the inbox and mailed once.
+
+- **Recipient.** An enquiry sent from an entry page goes to that entry's contact person when the contact is published and has a valid email. Otherwise it goes to the owner address. An address typed into the form is never used as a recipient; it is used only for the auto-reply to the sender.
+- **Owner copy.** With `owner_copy` on, the owner address also gets a copy of an enquiry mailed to a contact person.
+- **Auto-reply.** The sender gets a short acknowledgement when the enquiry came from an entry card.
+- **Staff mail.** It carries the name, email, phone and message in its text, because the mail has no reply-to header.
+- **Statuses.** New, Contacted, Appointment booked and Closed. Staff set New, Contacted and Closed; Appointment booked is set by Confirm.
+- **Confirm.** Staff pick a time and the plugin mails the enquirer a confirmation with a calendar link, `/p/listings/ics/<token>`. The link is valid for 30 days: a tampered link answers 404, an expired one 410.
+- **Inbox.** The **Enquiries** tab lists enquiries newest first, 50 a page, with filters for status and entry. The name and email are read from the core submission when the page opens; the tab also shows a copyable submission id to find it under Forms > submissions.
+- **CSV.** The owner can show the address of the CSV export, copy it and open it in a new tab. Editors do not see it.
+
+## Mail
+
+Mail goes through the site's own sender. When mail is not configured, or the hourly mail quota is reached, the enquiry is still stored and the inbox says so; there is no retry. With mail switched off site-wide (`EMAIL_DISABLED`) core reports success and nothing is sent.
 
 ## Settings
 
@@ -34,6 +51,10 @@ This release keeps an index of every published entry of the content types you ch
 | `featured_attr` | `featured` | Field marking a featured entry. |
 | `area_attr` | `area` | Field referencing the area entry. |
 | `contact_attr` | `contact` | Field referencing the contact entry. |
+| `enquiry_form` | `listing-enquiry` | Slug of the form whose submissions are enquiries. Each new submission is routed and recorded in the inbox. |
+| `owner_email` | empty | Address that gets enquiries without a usable contact person, and the owner copies. Empty: such enquiries are stored in the inbox without mail. |
+| `owner_copy` | on | Send the owner address a copy of each enquiry mailed to a contact person. |
+| `visit_label` | `Viewing` | Word for an appointment in the inbox column, the confirm button and the mails. |
 
 A missing or invalid value falls back to the default of that key.
 
@@ -43,7 +64,9 @@ A missing or invalid value falls back to the default of that key.
 - `db`: keep the index in the plugin's own table.
 - `settings`: read the owner's settings.
 - `log`: write operational lines. They hold entry ids only, never names, prices or other content.
-- `kv`: keep the reconcile position and the time of the last import.
+- `kv`: keep the reconcile position and the time of the last import, the calendar-link signing key and the cleanup state.
+- `forms.read`: receive enquiry submissions and read their answers at view and export time. Nothing is copied into the plugin's table.
+- `mail.send`: mail the contact person, the owner copy, the auto-reply and the confirmation.
 
 ## Data kept
 
@@ -64,7 +87,26 @@ The table `lst_entries` has one row per published entry of a configured content 
 - `version`: the entry's version when the row was written; an older write never replaces a newer one.
 - `updated_at`: when the row was last written; the hourly check relies on it.
 
-A row is kept while the entry is published. It is removed when the entry is unpublished or deleted, and by the hourly check when the entry is gone. The plugin also keeps two kv keys while installed: `backfill_cursor` (the reconcile position and the time of the last complete check) and `backfill_requested` (the time of the last import).
+A row is kept while the entry is published. It is removed when the entry is unpublished or deleted, and by the hourly check when the entry is gone.
+
+The table `lst_enquiries` has one row per enquiry. It holds no name, email, phone or message: those stay in the core submission and are read when needed.
+
+- `id`: the row's number, used by the inbox routes.
+- `submission_id`: the id of the core submission (unique), the link back to the answers.
+- `form_slug`: the form the submission came from.
+- `entity_id`: the entry the enquiry was sent from, empty when none.
+- `contact_id`: the entry's contact person at the time, empty when none.
+- `kind`: viewing, info or offer, or empty.
+- `status`: new, contacted, booked or closed.
+- `confirmed_at`: the confirmed appointment time, when there is one.
+- `routed`: who the staff mail was addressed to (contact, owner or none).
+- `staff_mail`, `reply_mail`, `confirm_mail`: the delivery outcome of each mail (sent, unavailable, rate_limited, failed or none).
+- `sweep_pass`: the marker the cleanup uses to tell present submissions from gone ones.
+- `created_at`, `updated_at`: when the row was written and last changed.
+
+A row is deleted by the daily cleanup (around 04:00 UTC) once its core submission is gone, which follows the form's retention (365 days on the kit form). The cleanup reads at most 8000 submissions of a form per run and deletes nothing when it cannot read them all. The cleanup is the first step of the hourly `maintain` job: it prunes, then reconciles the index.
+
+The plugin also keeps these kv keys while installed: `backfill_cursor` (the reconcile position and the time of the last complete check), `backfill_requested` (the time of the last import), `hmac` (the random key that signs calendar links) and `enquiry_sweep` (when the cleanup last ran).
 
 ## Index updates
 
@@ -78,6 +120,7 @@ A row is kept while the entry is published. It is removed when the entry is unpu
 
 ## Limits
 
+- The enquiries inbox shows 50 rows a page; its CSV holds at most 10000 rows and 700 KiB. The inbox and the CSV read submissions 100 at a time.
 - 200 entries a page when reading entries, 50 rows a page on the Inventory tab, at most 1000 pages.
 - Search text up to 100 characters; status and market filters up to 64.
 - The CSV holds at most 10000 rows and 700 KiB; a bigger result is refused with a message to narrow the filters.

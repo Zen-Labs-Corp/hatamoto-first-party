@@ -120,3 +120,27 @@ func TestEntriesColumns(t *testing.T) {
 	}
 	assertGuardWords(t, sql)
 }
+
+// TestEnquiriesNoPersonalColumns keeps lst_enquiries ids and status only: no
+// column may hold what the enquirer typed.
+func TestEnquiriesNoPersonalColumns(t *testing.T) {
+	sql := readFile(t, "migrations/003_enquiries.sql")
+	for _, want := range []string{"submission_id text NOT NULL UNIQUE", "status ", "confirmed_at "} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("003_enquiries.sql lacks %q", want)
+		}
+	}
+	personal := regexp.MustCompile(`(?i)\b\w*(name|email|phone|message|fields|data)\w*\b`)
+	body := sqlLineComment.ReplaceAllString(sql, "")
+	for _, w := range personal.FindAllString(body, -1) {
+		if w != "form_slug" {
+			t.Errorf("003_enquiries.sql holds the personal-looking identifier %q", w)
+		}
+	}
+	for _, bad := range []string{"public", "copy", "pg_"} {
+		if strings.Contains(strings.ToLower(sql), bad) {
+			t.Errorf("003_enquiries.sql holds %q", bad)
+		}
+	}
+	assertGuardWords(t, sql)
+}

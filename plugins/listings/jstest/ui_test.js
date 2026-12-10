@@ -72,6 +72,163 @@ async function load(respond) {
 
 const same = (got, want, msg) => assert.deepEqual(JSON.parse(JSON.stringify(got)), want, msg);
 
+const ENQ = (over = {}) => ({
+  items: [
+    { id: 7, submission_id: "s7", form_slug: "enquiry", entity_id: "e1", entry_name: "4 Orchard Row", kind: "viewing", status: "new", confirmed_at: null, staff_mail: "sent", created_at: "2027-01-01T09:12:00Z", found: true, name: "Sam Example", email: "sam@example.com" },
+    { id: 8, submission_id: "s8", form_slug: "enquiry", entity_id: null, entry_name: null, kind: "info", status: "booked", confirmed_at: "2027-01-14T10:30:00Z", staff_mail: "unavailable", created_at: "2026-12-20T09:12:00Z", found: false, unknown: false, name: "", email: "" },
+  ],
+  total: 2, page: 1, per_page: 50, visit_label: "Viewing", owner_email_set: true, mail_unavailable: false, role: "owner",
+  entries: [{ id: "e1", name: "4 Orchard Row" }], counts: {}, ...over,
+});
+
+async function enquiriesTab() {
+  const withEnq = (over, post) => (method, p, body) => {
+    if (p === "/admin/inventory") return reply(200, { ...PAGE, items: [{ ...ITEMS[0], enquiries: 3, booked: 1 }, { ...ITEMS[1], enquiries: 0, booked: 0 }] });
+    if (method === "GET" && p === "/admin/enquiries") return reply(200, ENQ(over));
+    return post ? post(method, p, body) : reply(200, { ok: true });
+  };
+  const cellsOf = (row) => row.children.map((c) => textOf(c).trim());
+
+  // tabs: enquiries enabled, alerts still disabled; Inventory shows the counts
+  const html = fs.readFileSync(path.join(__dirname, "..", "ui", "index.html"), "utf8");
+  assert.ok(!/id="tab-enquiries"[^>]*disabled/.test(html));
+  assert.ok(/id="tab-alerts"[^>]*disabled/.test(html));
+  let ctx = await load(withEnq({}));
+  assert.equal(ctx.routes.length, 1, "the list loads on the first click only");
+  const inv = ctx.els["#rows"].children.map(cellsOf);
+  assert.equal(inv[0][4], "3");
+  assert.equal(inv[0][5], "1");
+  assert.equal(inv[1][4], "0");
+  assert.equal(inv[1][5], "0");
+
+  // first open
+  await ctx.els["#tab-enquiries"].handlers.click();
+  assert.equal(ctx.routes.length, 2);
+  assert.equal(ctx.routes[1].p, "/admin/enquiries");
+  same(ctx.routes[1].query, {});
+  assert.equal(ctx.els["#panel-enquiries"].hidden, false);
+  assert.equal(ctx.els["#panel-inventory"].hidden, true);
+  await ctx.els["#tab-inventory"].handlers.click();
+  await ctx.els["#tab-enquiries"].handlers.click();
+  assert.equal(ctx.routes.length, 2, "reopening does not reload");
+
+  // rows: received, entry, kind, status, visit; then the detail row
+  const rows = ctx.els["#enq-rows"].children;
+  assert.equal(rows.length, 4);
+  const r0 = cellsOf(rows[0]);
+  assert.match(r0[0], /\d{1,2} Jan|Today|Yesterday|[A-Z][a-z]{2} \d\d:\d\d/);
+  assert.equal(r0[1], "4 Orchard Row");
+  assert.equal(r0[2], "Viewing");
+  assert.match(r0[4], /Confirm viewing/);
+  assert.equal(cellsOf(rows[2])[1], "-");
+  assert.equal(cellsOf(rows[2])[2], "Question");
+  assert.match(cellsOf(rows[2])[4], /Thu 14 Jan|\d{1,2} Jan/);
+  const detail = textOf(rows[1]);
+  assert.ok(detail.includes("Sam Example") && detail.includes("sam@example.com"));
+  assert.equal(find(rows[1], (n) => n.tag === "input")[0].value, "s7");
+  assert.ok(detail.includes("Open Forms > submissions and find this id"));
+  assert.ok(textOf(rows[3]).includes("submission no longer kept"));
+  assert.ok(textOf(rows[3]).includes("mail not configured"));
+
+  // a submission the search did not cover is not labelled as gone
+  const unk = ENQ().items.slice(1).map((i) => ({ ...i, unknown: true }));
+  const ctxUnk = await load(withEnq({ items: unk, total: 1 }));
+  await ctxUnk.els["#tab-enquiries"].handlers.click();
+  const unkDetail = textOf(ctxUnk.els["#enq-rows"].children[1]);
+  assert.ok(!unkDetail.includes("no longer kept"), unkDetail);
+  assert.ok(!/mail not configured/.test(textOf(rows[1])));
+  assert.equal(textOf(ctx.els["#enq-visit"]).trim(), "Viewing");
+
+  // pure helpers
+  assert.equal(ctx.api.kindLabel("viewing", "Viewing"), "Viewing");
+  assert.equal(ctx.api.kindLabel("viewing", "Visit"), "Visit");
+  assert.equal(ctx.api.kindLabel("info", "Viewing"), "Question");
+  assert.equal(ctx.api.kindLabel("offer", "Viewing"), "Offer");
+  assert.equal(ctx.api.kindLabel("", "Viewing"), "-");
+  const nowDate = new Date(2027, 0, 20, 12, 0);
+  assert.equal(ctx.api.received(new Date(2027, 0, 20, 9, 12).toISOString(), nowDate), "Today 09:12");
+  assert.equal(ctx.api.received(new Date(2027, 0, 19, 17, 40).toISOString(), nowDate), "Yesterday 17:40");
+  assert.equal(ctx.api.received(new Date(2027, 0, 18, 11, 5).toISOString(), nowDate), "Mon 11:05");
+  assert.equal(ctx.api.received(new Date(2027, 0, 13, 11, 5).toISOString(), nowDate), "13 Jan");
+  assert.equal(ctx.api.whenLabel(new Date(2027, 0, 14, 10, 30).toISOString()), "Thu 14 Jan 10:30");
+  assert.equal(ctx.api.isoWithOffset(""), null);
+  assert.match(ctx.api.isoWithOffset("2027-01-14T10:30"), /^\d{4}-\d\d-\d\dT\d\d:\d\d:00[+-]\d\d:\d\d$/);
+  assert.equal(ctx.api.STATUS_LABELS.booked, "Appointment booked");
+
+  // status change posts and reloads
+  const sel = find(rows[0], (n) => n.tag === "select")[0];
+  sel.value = "contacted";
+  await sel.handlers.change();
+  let last = ctx.routes.filter((r) => r.method === "POST").at(-1);
+  assert.equal(last.p, "/admin/enquiries/7/status");
+  same(last.body, { status: "contacted" });
+  assert.equal(ctx.routes.at(-1).method, "GET");
+
+  // confirm: reveal the field, save posts an offset time and reports the mail
+  ctx = await load(withEnq({}, (m, p) => reply(200, { ok: true, confirm_mail: "none", ics_link: false })));
+  await ctx.els["#tab-enquiries"].handlers.click();
+  const visitCellNode = ctx.els["#enq-rows"].children[0].children[4];
+  find(visitCellNode, (n) => n.tag === "button")[0].handlers.click();
+  const when = find(visitCellNode, (n) => n.tag === "input")[0];
+  assert.equal(when.type, "datetime-local");
+  await find(visitCellNode, (n) => n.tag === "button")[0].handlers.click();
+  assert.equal(ctx.els["#notice"].textContent, "Pick a date and time.");
+  when.value = "2027-01-14T10:30";
+  await find(visitCellNode, (n) => n.tag === "button")[0].handlers.click();
+  last = ctx.routes.filter((r) => r.method === "POST").at(-1);
+  assert.equal(last.p, "/admin/enquiries/7/confirm");
+  assert.match(last.body.at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:00[+-]\d\d:\d\d$/);
+  assert.equal(ctx.els["#notice"].textContent, "Saved; no valid address to mail; set the site address for the calendar link");
+
+  for (const [mail, text] of [["sent", "Confirmation sent"], ["unavailable", "Saved; mail is not configured"]]) {
+    ctx = await load(withEnq({}, () => reply(200, { ok: true, confirm_mail: mail, ics_link: true })));
+    await ctx.els["#tab-enquiries"].handlers.click();
+    const cellNode = ctx.els["#enq-rows"].children[0].children[4];
+    find(cellNode, (n) => n.tag === "button")[0].handlers.click();
+    find(cellNode, (n) => n.tag === "input")[0].value = "2027-01-14T10:30";
+    await find(cellNode, (n) => n.tag === "button")[0].handlers.click();
+    assert.equal(ctx.els["#notice"].textContent, text);
+  }
+
+  // a custom visit label changes the head and the button
+  ctx = await load(withEnq({ visit_label: "Visit" }));
+  await ctx.els["#tab-enquiries"].handlers.click();
+  assert.equal(textOf(ctx.els["#enq-visit"]).trim(), "Visit");
+  assert.match(cellsOf(ctx.els["#enq-rows"].children[0])[2], /Visit/);
+  assert.match(cellsOf(ctx.els["#enq-rows"].children[0])[4], /Confirm visit/);
+
+  // notices
+  assert.equal(ctx.els["#enq-notice"].hidden, true);
+  ctx = await load(withEnq({ owner_email_set: false, mail_unavailable: true }));
+  await ctx.els["#tab-enquiries"].handlers.click();
+  assert.equal(ctx.els["#enq-notice"].hidden, false);
+  assert.match(ctx.els["#enq-notice"].textContent, /Set the owner address in Settings/);
+  assert.match(ctx.els["#enq-notice"].textContent, /Mail is not configured/);
+
+  // CSV: a field for the owner with the filters, nothing for an editor
+  ctx = await load(withEnq({}));
+  await ctx.els["#tab-enquiries"].handlers.click();
+  assert.equal(ctx.els["#enq-export"].hidden, false);
+  ctx.els["#enq-status"].value = "new";
+  await ctx.els["#enq-status"].handlers.change();
+  same(ctx.routes.at(-1).query, { status: "new" });
+  ctx.els["#enq-export"].handlers.click();
+  const field = find(ctx.els["#enq-csv"], (n) => n.tag === "input")[0];
+  assert.equal(field.value, "/api/v1/p/listings/admin/enquiries.csv?status=new");
+  assert.equal(ctx.els["#enq-csv"].hidden, false);
+  ctx = await load(withEnq({ role: "editor" }));
+  await ctx.els["#tab-enquiries"].handlers.click();
+  assert.equal(ctx.els["#enq-export"].hidden, true);
+  ctx.els["#enq-export"].handlers.click();
+  assert.equal(find(ctx.els["#enq-csv"], (n) => n.tag === "input").length, 0);
+
+  // an error reply shows a notice and does not throw
+  ctx = await load((m, p) => (p === "/admin/inventory" ? reply(200, PAGE) : reply(503, { ok: false, error: "unavailable" })));
+  await ctx.els["#tab-enquiries"].handlers.click();
+  assert.equal(ctx.els["#notice"].textContent, "unavailable");
+  assert.ok(ctx.els["#notice"].classes.has("error"));
+}
+
 (async () => {
   // the sandbox has no modal dialogs, markup injection, network or storage
   for (const bad of [/\b(confirm|alert|prompt)\s*\(/, /innerHTML|insertAdjacentHTML/, /\beval\s*\(/, /hatamoto\.host/, /localStorage/, /\bfetch\s*\(/, /100vh/, /\.download\b|download=|saveAs|createObjectURL/]) {
@@ -170,6 +327,8 @@ const same = (got, want, msg) => assert.deepEqual(JSON.parse(JSON.stringify(got)
   assert.equal(ctx.els["#notice"].textContent, "unavailable");
   assert.equal(ctx.els["#notice"].hidden, false);
   assert.ok(ctx.els["#notice"].classes.has("error"));
+
+  await enquiriesTab();
 
   console.log("ui_test: ok");
 })().catch((e) => { console.error(e); process.exit(1); });

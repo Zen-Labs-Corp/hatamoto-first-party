@@ -17,3 +17,6 @@ input.copy { width: 100%; max-width: 640px; box-sizing: border-box; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0; }
 .table-scroll { overflow-x: auto; max-width: 100%; }
 td.num, th.num { text-align: right; white-space: nowrap; }
+tr.detail td { color: var(--color-hai, #6b6b6b); border-bottom: 1px solid var(--color-kinu, #e2e0da); }
+tr.detail input.copy { width: 8em; }
+input[type="datetime-local"] { margin-right: 6px; }
