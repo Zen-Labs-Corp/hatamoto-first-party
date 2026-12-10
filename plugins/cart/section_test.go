@@ -155,7 +155,13 @@ func TestSectionBuyDetails(t *testing.T) {
 			t.Errorf("steps box lacks %q", want)
 		}
 	}
+	if !strings.Contains(steps, `value="4"> <span>(steps of 2)</span>`) {
+		t.Error("steps box lacks the steps hint after the quantity input")
+	}
 	plain := renderSection(t, "cart_buy", buyFixture(t, `{"price":20}`, map[string]int{"": 4}, 0))
+	if strings.Contains(plain, "steps of") {
+		t.Error("a step of 1 shows no hint")
+	}
 	for _, bad := range []string{"cart-specs", "cart-buy__variants", "cart-buy__incart", "cart-notice", "cart-buy__rule"} {
 		if strings.Contains(plain, bad) {
 			t.Errorf("plain box has %q", bad)

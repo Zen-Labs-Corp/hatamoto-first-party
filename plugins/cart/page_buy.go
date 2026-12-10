@@ -41,6 +41,7 @@ func buyContent(pr product, stock map[string]int, s settings, inCart int, msg st
 		"qty_min":    min(qtyMin, qtyMax),
 		"qty_max":    qtyMax,
 		"qty_step":   step,
+		"qty_steps":  step > 1,
 		"message":    msg,
 	}
 
