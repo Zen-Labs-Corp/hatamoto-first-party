@@ -12,7 +12,7 @@ const STRINGS = {
   was: "was",
   showing: (n, m) => `Showing ${n} of ${m}`,
   reconciled: "index last reconciled",
-  never: "not reconciled yet: the index fills within the hour or after an import",
+  never: "Not reconciled yet: the index fills within the hour or after an import",
   csvHint: "The frame cannot download. Select the address, copy it and open it in a new tab.",
   editHint: "Open this entry in Content. Entry id:",
   later: "Coming in a later version",
@@ -143,8 +143,8 @@ function fillOptions(select, values) {
 }
 
 function footerText(data, shown) {
-  const when = data.last_reconciled ? new Date(data.last_reconciled).toLocaleString() : STRINGS.never;
-  return `${STRINGS.showing(shown, data.total)} | ${STRINGS.reconciled} ${when}`;
+  if (!data.last_reconciled) return `${STRINGS.showing(shown, data.total)} | ${STRINGS.never}`;
+  return `${STRINGS.showing(shown, data.total)} | ${STRINGS.reconciled} ${new Date(data.last_reconciled).toLocaleString()}`;
 }
 
 function pager(data) {

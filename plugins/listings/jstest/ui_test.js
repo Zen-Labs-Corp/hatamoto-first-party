@@ -120,6 +120,7 @@ const same = (got, want, msg) => assert.deepEqual(JSON.parse(JSON.stringify(got)
   // never reconciled
   ctx = await load(() => reply(200, { ...PAGE, last_reconciled: null }));
   assert.ok(textOf(ctx.els["#footer"]).includes(ctx.api.STRINGS.never));
+  assert.ok(!/index last reconciled/.test(textOf(ctx.els["#footer"])));
 
   // empty index
   ctx = await load(() => reply(200, { ...PAGE, items: [], total: 0, all: 0 }));
