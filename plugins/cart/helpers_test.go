@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"regexp"
 	"strings"
@@ -36,6 +37,10 @@ type fakeHost struct {
 	// entities answers entities.get; nil fails it as an unavailable host.
 	entities    func(args map[string]any) (string, error)
 	entityCalls int
+	// list answers entities.list; nil fails it as an unavailable host.
+	list      func(args map[string]any) (string, error)
+	listCalls int
+	listArgs  []map[string]any
 	// fetch answers http.fetch with the host's {"status","body"} cell; nil fails
 	// it as an unavailable host. fetches records every call's arguments.
 	fetch   func(args map[string]any) (string, error)
@@ -65,6 +70,17 @@ func newFakeHost(t *testing.T) *fakeHost {
 				return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "host unavailable"}
 			}
 			cell, err := h.entities(a)
+			if err != nil {
+				return err
+			}
+			return jsonInto(cell, out)
+		case sdk.FnEntitiesList:
+			h.listCalls++
+			h.listArgs = append(h.listArgs, a)
+			if h.list == nil {
+				return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "host unavailable"}
+			}
+			cell, err := h.list(a)
 			if err != nil {
 				return err
 			}
@@ -123,5 +139,41 @@ func assertGuardWords(t *testing.T, sql string) {
 		if guardWords[w] || strings.HasPrefix(w, "pg_") || strings.HasPrefix(w, "dblink") {
 			t.Errorf("SQL holds the refused word %q: %.80q", w, sql)
 		}
+	}
+}
+
+// productFixtures returns n published product entries: ids p001.., price 14,
+// every second one with two variants.
+func productFixtures(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		id := fmt.Sprintf("p%03d", i+1)
+		variants := ""
+		if i%2 == 1 {
+			variants = `,"variants":[{"key":"a","label":"A"},{"key":"b","label":"B","price":16}]`
+		}
+		out[i] = fmt.Sprintf(`{"id":%q,"schema_slug":"product","slug":"item-%d","name":"Item %d","status":"published",`+
+			`"path":"/products/item-%d","url":"https://example.test/products/item-%d","terms":[],"attributes":{"price":14%s}}`,
+			id, i+1, i+1, i+1, i+1, variants)
+	}
+	return out
+}
+
+// pagedList answers entities.list from items: the cursor is the offset of the
+// next item, the page size is the limit argument capped at page.
+func pagedList(items []string, page int) func(args map[string]any) (string, error) {
+	return func(args map[string]any) (string, error) {
+		limit, _ := args["limit"].(int)
+		limit = min(limit, page)
+		start := 0
+		if c, ok := args["cursor"].(string); ok {
+			fmt.Sscanf(c, "%d", &start)
+		}
+		end := min(start+limit, len(items))
+		next := "null"
+		if end < len(items) {
+			next = fmt.Sprintf("%q", fmt.Sprint(end))
+		}
+		return `{"items":[` + strings.Join(items[start:end], ",") + `],"next_cursor":` + next + `}`, nil
 	}
 }

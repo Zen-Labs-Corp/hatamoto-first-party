@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
 )
@@ -181,5 +182,52 @@ func TestStockAvailable(t *testing.T) {
 		if a, tr := available(st, c.key, c.setting); a != c.avail || tr != c.tracked {
 			t.Errorf("available(%s,%q) = %d,%v want %d,%v", c.key, c.setting, a, tr, c.avail, c.tracked)
 		}
+	}
+}
+
+func TestProductDiscoveryFacts(t *testing.T) {
+	long := strings.Repeat("é", 130)
+	raw := `{"id":"p1","schema_slug":"product","name":"Tee","status":"published","path":"/products/tee",
+	 "url":"https://example.test/products/tee","terms":[{"kind":"category","slug":"tops","name":"Tops"}],
+	 "attributes":{"price":14,"brand":"` + long + `","gtin":"12345678","summary":" Soft. ","no_withdrawal":true,
+	 "gallery":["https://example.test/a.jpg","https://example.test/b.jpg"],
+	 "variants":[{"key":"moss","label":"Moss","gtin":"4006381333931","image":"/media/moss.jpg"},
+	  {"key":"sand","label":"Sand","gtin":"123","image":"javascript:alert(1)"}]}}`
+	hostWithProduct(t, raw)
+	p, code := getProduct("p1", "GBP")
+	if code != "" {
+		t.Fatal(code)
+	}
+	if utf8.RuneCountInString(p.Brand) != 120 || p.GTIN != "12345678" || p.Summary != "Soft." || !p.NoWithdrawal {
+		t.Errorf("product = %+v", p)
+	}
+	if p.Image != "https://example.test/a.jpg" || p.URL != "https://example.test/products/tee" || len(p.Terms) != 1 || p.Terms[0].Name != "Tops" {
+		t.Errorf("image %q url %q terms %v", p.Image, p.URL, p.Terms)
+	}
+	if x := p.VarExtra["moss"]; x.GTIN != "4006381333931" || x.Image != "/media/moss.jpg" {
+		t.Errorf("moss = %+v", x)
+	}
+	if _, ok := p.VarExtra["sand"]; ok {
+		t.Errorf("sand keeps invalid facts: %+v", p.VarExtra["sand"])
+	}
+	for _, bad := range []any{"//x/y.jpg", "javascript:alert(1)", "/a b.jpg", []any{}, nil} {
+		if got := imageRef(bad); got != "" {
+			t.Errorf("imageRef(%v) = %q", bad, got)
+		}
+	}
+	rel := strings.Replace(raw, "https://example.test/products/tee", "/products/tee", 1)
+	hostWithProduct(t, rel)
+	if p, _ := getProduct("p1", "GBP"); p.URL != "" {
+		t.Errorf("relative url kept: %q", p.URL)
+	}
+}
+
+func TestPriceRange(t *testing.T) {
+	if lo, hi := (product{Price: 500}).priceRange(); lo != 500 || hi != 500 {
+		t.Errorf("plain = %d %d", lo, hi)
+	}
+	p := product{Price: 500, Variants: []variant{{"a", "A", 900}, {"b", "B", 400}, {"c", "C", 700}}}
+	if lo, hi := p.priceRange(); lo != 400 || hi != 900 {
+		t.Errorf("variants = %d %d", lo, hi)
 	}
 }

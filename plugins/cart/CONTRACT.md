@@ -76,7 +76,7 @@ Exactly four keys; first value only.
 | `t` | order token | cart-checkout, cart-discovery | `/order` |
 | `step` | `pay` | cart-checkout | `/checkout`; the on-site "Review and pay" step |
 | `new` | `1` | cart-checkout | `/order`, first view after payment |
-| `w` | withdrawal step | cart-discovery | `/order`; values fixed by that part |
+| `w` | withdrawal step | cart-discovery | `/order`; `confirm`, `pick`, `done`, `error` |
 
 ## 8. Public routes
 
@@ -160,9 +160,9 @@ Item fields follow core's builder item shape; see section 21.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `maintain` | every `5m` | cart-catalogue | hook `on_cron_maintain`; prunes carts 30 days after the last change; cart-checkout expires holds |
+| `maintain` | every `5m` | cart-catalogue | hook `on_cron_maintain`; prunes carts 30 days after the last change; cart-checkout expires holds; cart-discovery anonymises orders past `retention_years` |
 | `mail` | every `5m` | cart-checkout | hook `on_cron_mail`; the mail queue |
-| `daily` | every `1h` | cart-admin | hook `on_cron_daily`; low-stock email at `low_stock_hour`; cart-discovery adds retention |
+| `daily` | every `1h` | cart-admin | hook `on_cron_daily`; low-stock email at `low_stock_hour` |
 
 ## 14. Hooks
 
@@ -192,6 +192,8 @@ Schema `plugin_cart`. Per plugin, goose Up only; append, never renumber.
 | `carts` column `country` | `002_checkout.sql` | cart-checkout | country chosen on `/checkout`, `''` until chosen |
 | `stock` invariant | `CHECK (reserved >= 0 AND reserved <= on_hand)` | cart-catalogue | |
 | data kept | carts pruned 30 days after the last change; order contact data anonymised after `retention_years` (lines and amounts kept) | cart-checkout | `orders.region` is kept and anonymised with the order |
+| anonymisation | `maintain` clears `orders` columns `email`, `name`, `phone`, `ship_name`, `ship_line1`, `ship_line2`, `ship_city`, `ship_state`, `ship_postal_code`, `region`, `note`, `tracking_url`, `stripe_session_url` to `''` and `withdrawals.reason`, and sets `anonymised_at`; it keeps `country`, `ship_country`, lines, amounts, dates, `payment_intent` and `confirms` | cart-discovery | age is `orders.created_at`; every status is eligible; a second run changes nothing |
+| `withdrawals` rows | one per order: `requested_at` (UTC), `status` `received`, `lines` `[{"pos":1,"qty":1}]` (whole lines), `reason` `''`, `handled_at` NULL until cart-admin handles it | cart-discovery | written by `POST /withdraw`; `order_lines.no_withdrawal` is copied from the product when the hold is made |
 | holds | `orders.hold_state`, `orders.hold_until` | cart-checkout | a hold is its order; there is no holds table |
 | `max_pickup_locations` | 3 | cart-admin | a code limit, not a setting |
 

@@ -12,13 +12,15 @@ import (
 
 // entry is the part of an entity this plugin reads.
 type entry struct {
-	ID         string         `json:"id"`
-	SchemaSlug string         `json:"schema_slug"`
-	Slug       string         `json:"slug"`
-	Name       string         `json:"name"`
-	Status     string         `json:"status"`
-	Path       string         `json:"path"`
-	Attributes map[string]any `json:"attributes"`
+	ID         string           `json:"id"`
+	SchemaSlug string           `json:"schema_slug"`
+	Slug       string           `json:"slug"`
+	Name       string           `json:"name"`
+	Status     string           `json:"status"`
+	Path       string           `json:"path"`
+	URL        string           `json:"url"`
+	Attributes map[string]any   `json:"attributes"`
+	Terms      []sdk.EntityTerm `json:"terms"`
 }
 
 // variant is one choice of a product. Price is in minor units.
@@ -41,12 +43,17 @@ type product struct {
 	SKU, TaxCode                         string
 	WeightG                              int
 	VarExtra                             map[string]varExtra // per variant key
+
+	// Discovery facts: the absolute entity url, brand, gtin, first image, summary, terms.
+	URL, Brand, GTIN, Image, Summary string
+	Terms                            []sdk.EntityTerm
+	NoWithdrawal                     bool // the product has no right of withdrawal
 }
 
 // varExtra is what a variant overrides of its product for the order lines.
 type varExtra struct {
-	SKU     string
-	WeightG int
+	SKU, GTIN, Image string
+	WeightG          int
 }
 
 // lineFacts are the sku and weight an order line stores: the variant's own
@@ -75,6 +82,66 @@ func attrWeight(v any) int {
 		return int(n)
 	}
 	return 0
+}
+
+const (
+	maxBrand   = 120
+	maxSummary = 5000
+	maxImage   = 2000
+)
+
+var gtinRe = regexp.MustCompile(`^([0-9]{8}|[0-9]{12,14})$`)
+
+// validGTIN is a GTIN-8, -12, -13 or -14 as digits, else "".
+func validGTIN(v any) string {
+	s := strings.TrimSpace(attrString(v))
+	if gtinRe.MatchString(s) {
+		return s
+	}
+	return ""
+}
+
+// imageRef is an image reference: a string, or the first item of a list. It
+// is kept only as an https URL or a path on this site.
+func imageRef(v any) string {
+	if list, ok := v.([]any); ok {
+		if len(list) == 0 {
+			return ""
+		}
+		v = list[0]
+	}
+	u, _ := v.(string)
+	switch {
+	case len(u) > maxImage || strings.ContainsAny(u, " \"'<>\\\r\n"):
+		return ""
+	case strings.HasPrefix(u, "https://") && len(u) > len("https://"):
+		return u
+	case strings.HasPrefix(u, "/") && !strings.HasPrefix(u, "//"):
+		return u
+	}
+	return ""
+}
+
+// isAbsoluteURL reports an http or https URL with a host.
+func isAbsoluteURL(s string) bool {
+	rest, ok := strings.CutPrefix(s, "https://")
+	if !ok {
+		rest, ok = strings.CutPrefix(s, "http://")
+	}
+	return ok && rest != "" && !strings.ContainsAny(s, " \r\n") && rest[0] != '/'
+}
+
+// priceRange is the lowest and highest variant price (the product price
+// without variants).
+func (p product) priceRange() (low, high int64) {
+	if len(p.Variants) == 0 {
+		return p.Price, p.Price
+	}
+	low, high = p.Variants[0].Price, p.Variants[0].Price
+	for _, v := range p.Variants[1:] {
+		low, high = min(low, v.Price), max(high, v.Price)
+	}
+	return low, high
 }
 
 const (
@@ -135,6 +202,15 @@ func parseProduct(e entry, cur string) (product, bool) {
 	p.Variants = parseVariants(e.Attributes[kVariants], cur, price)
 	p.VarExtra = variantExtras(e.Attributes[kVariants])
 	p.Specs = parseSpecs(e.Attributes[kSpecs])
+	p.Brand = cutRunes(strings.TrimSpace(attrString(e.Attributes[kBrand])), maxBrand)
+	p.GTIN = validGTIN(e.Attributes[kGTIN])
+	p.Image = imageRef(e.Attributes[kGallery])
+	p.Summary = cutRunes(strings.TrimSpace(attrString(e.Attributes[kSummary])), maxSummary)
+	p.NoWithdrawal, _ = e.Attributes[kNoWithdrawal].(bool)
+	if isAbsoluteURL(e.URL) {
+		p.URL = e.URL
+	}
+	p.Terms = e.Terms
 	return p, true
 }
 
@@ -170,8 +246,11 @@ func variantExtras(v any) map[string]varExtra {
 	for _, r := range rows {
 		m, _ := r.(map[string]any)
 		key, _ := m["key"].(string)
-		x := varExtra{SKU: cutRunes(strings.TrimSpace(attrString(m["sku"])), maxSKU), WeightG: attrWeight(m[kWeight])}
-		if key != "" && (x.SKU != "" || x.WeightG > 0) {
+		x := varExtra{
+			SKU: cutRunes(strings.TrimSpace(attrString(m["sku"])), maxSKU), WeightG: attrWeight(m[kWeight]),
+			GTIN: validGTIN(m[kGTIN]), Image: imageRef(m["image"]),
+		}
+		if key != "" && (x.SKU != "" || x.WeightG > 0 || x.GTIN != "" || x.Image != "") {
 			out[key] = x
 		}
 	}

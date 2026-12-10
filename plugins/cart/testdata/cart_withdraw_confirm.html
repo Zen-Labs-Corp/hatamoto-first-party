@@ -1,0 +1,11 @@
+<div class="cart cart-withdraw">
+<h2>Confirm withdrawal</h2>
+<form action="/p/cart/withdraw" method="post">
+<p>Which items?</p>
+<label class="cart-ticks"><input type="checkbox" name="line" value="1" checked> Waffle tea towel, Moss</label>
+<label class="cart-ticks"><input type="checkbox" name="line" value="2" disabled> Gift &lt;i&gt;card&lt;/i&gt; × 2 (no right of withdrawal)</label>
+<dl class="cart-summary"><dt>Name and email</dt><dd>Sam &lt;b&gt;Hill&lt;/b&gt; · sam@example.test</dd></dl>
+<input type="hidden" name="t" value="0123456789abcdef0123456789abcdef">
+<button class="cart-button" type="submit">Confirm withdrawal</button>
+</form>
+</div>

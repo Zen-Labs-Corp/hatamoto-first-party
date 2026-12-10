@@ -82,6 +82,9 @@ type orderView struct {
 	TrackingURL   string      `json:"tracking_url"`
 	CreatedAt     time.Time   `json:"created_at"`
 	PaidAt        *time.Time  `json:"paid_at"`
+	ShippedAt     *time.Time  `json:"shipped_at"`
+	ReadyAt       *time.Time  `json:"ready_at"`
+	CollectedAt   *time.Time  `json:"collected_at"`
 	AnonymisedAt  *time.Time  `json:"anonymised_at"`
 	Lines         []orderLine `json:"lines"`
 }
@@ -108,6 +111,7 @@ type orderLine struct {
 	TaxCode      string `json:"tax_code"`
 	WeightG      int    `json:"weight_g"`
 	Tracked      bool   `json:"tracked"`
+	NoWithdrawal bool   `json:"no_withdrawal"`
 }
 
 // loadOrderByToken reads the order a link names. A malformed token is not

@@ -51,6 +51,11 @@ func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
 	if r.Method == "POST" && (r.Pattern == routeWebhook || (r.Pattern == "" && r.Path == routeWebhook)) {
 		return webhookRoute(r), nil
 	}
+	// The feed is a cacheable GET with its own failure answer, so it comes
+	// before the POST-only switch and the 303 recover.
+	if r.Method == "GET" && (r.Pattern == routeFeed || (r.Pattern == "" && r.Path == routeFeed)) {
+		return feedRoute(), nil
+	}
 	defer func() {
 		if rec := recover(); rec != nil {
 			resp, err = see303(pathCart, msgCookie(cartmath.Refusal{Code: "error"})), nil
@@ -75,6 +80,8 @@ func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
 		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return checkout(f, c[cookieCart]) }
 	case pattern == routePay:
 		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return pay(f) }
+	case pattern == routeWithdraw:
+		handle = func(f url.Values, _ map[string]string) sdk.HTTPResponse { return withdraw(f) }
 	}
 	if handle == nil {
 		return plain(404, "Not found"), nil

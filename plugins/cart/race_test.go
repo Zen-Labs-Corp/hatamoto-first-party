@@ -223,6 +223,24 @@ func TestPGUntrackedLine(t *testing.T) {
 	}
 }
 
+// The flag of a product is copied onto its order line when the hold is made.
+func TestPGLineNoWithdrawal(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "p1", "", 5)
+	seedStock(t, e, "p2", "", 5)
+	flagged := line("p1", "", 1)
+	flagged.NoWithdrawal = true
+	if _, err := reserveOrder(orderFor(t, flagged, line("p2", "", 1))); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_lines WHERE no_withdrawal`); n != 1 {
+		t.Errorf("flagged lines = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_lines WHERE no_withdrawal AND product_id = 'p1'`); n != 1 {
+		t.Errorf("the flag is on the wrong line")
+	}
+}
+
 // reserveLapsed holds one unit with a hold that already ended.
 func reserveLapsed(t *testing.T, product string) int64 {
 	t.Helper()

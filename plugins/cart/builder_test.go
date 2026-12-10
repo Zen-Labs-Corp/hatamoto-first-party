@@ -1,0 +1,183 @@
+package main
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+// stockAll answers the batched stock statement: every product has 9 of each
+// variant, except those named in low (1 unit) or out (0).
+func stockAll(low, out map[string]bool) func(c call) (string, error) {
+	return func(c call) (string, error) {
+		var ids []string
+		_ = json.Unmarshal([]byte(c.args[0].(string)), &ids)
+		m := map[string]map[string]int{}
+		for _, id := range ids {
+			n := 9
+			if low[id] {
+				n = 1
+			}
+			if out[id] {
+				n = 0
+			}
+			m[id] = map[string]int{"": n, "a": n, "b": n}
+		}
+		b, _ := json.Marshal(m)
+		return string(b), nil
+	}
+}
+
+func builderReq(qs ...sdk.BuilderDataQuery) sdk.BuilderDataRequest {
+	return sdk.BuilderDataRequest{Requests: qs}
+}
+
+func productsQuery(id string, limit int, params map[string]any) sdk.BuilderDataQuery {
+	return sdk.BuilderDataQuery{ID: id, Source: sourceProducts, Limit: limit, Params: params}
+}
+
+func TestBuilderA5ThreeHundred(t *testing.T) {
+	h := newFakeHost(t)
+	h.list = pagedList(productFixtures(300), 100)
+	h.answer = stockAll(nil, nil)
+	out, err := answerProducts(builderReq(
+		productsQuery("a", 48, nil),
+		productsQuery("b", 0, map[string]any{"ids": "p001,p150,p299"}),
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Results) != 2 || len(out.Results[0].Items) != 48 || len(out.Results[1].Items) != 3 {
+		t.Fatalf("results = %+v", out.Results)
+	}
+	if h.listCalls > 6 || len(h.calls) != 1 || h.entityCalls != 0 {
+		t.Errorf("list calls %d, db calls %d, entity calls %d", h.listCalls, len(h.calls), h.entityCalls)
+	}
+	for _, res := range out.Results {
+		for _, it := range res.Items {
+			if it.Attrs["id"] == "" || it.Attrs["price_text"] == "" || it.Attrs["availability"] == "" || it.Title == "" || it.URL == "" {
+				t.Fatalf("incomplete item %+v", it)
+			}
+		}
+	}
+	if got := out.Results[1].Items[2].Attrs["id"]; got != "p299" {
+		t.Errorf("third id = %s", got)
+	}
+}
+
+func TestBuilderIDsOrderAndCap(t *testing.T) {
+	h := newFakeHost(t)
+	h.list = pagedList(productFixtures(60), 100)
+	h.answer = stockAll(nil, nil)
+	out, _ := answerProducts(builderReq(productsQuery("a", 0, map[string]any{"ids": " p003 , p001,p003,../x,p999,p002"})))
+	var got []string
+	for _, it := range out.Results[0].Items {
+		got = append(got, it.Attrs["id"])
+	}
+	if strings.Join(got, ",") != "p003,p001,p002" {
+		t.Errorf("ids = %v", got)
+	}
+	var many []string
+	for _, p := range productFixtures(60) {
+		many = append(many, p[7:11])
+	}
+	if n := len(parseIDs(strings.Join(many, ","))); n != maxBuilderIDs {
+		t.Errorf("parseIDs kept %d", n)
+	}
+}
+
+func TestBuilderCategoryTerm(t *testing.T) {
+	h := newFakeHost(t)
+	h.list = pagedList(productFixtures(3), 100)
+	h.answer = stockAll(nil, nil)
+	for param, want := range map[string]string{"tops": "category/tops", "brand:acme": "brand/acme"} {
+		h.listArgs = nil
+		answerProducts(builderReq(productsQuery("a", 0, map[string]any{"category": param})))
+		term, _ := h.listArgs[0]["term"].(map[string]string)
+		if term["kind"]+"/"+term["slug"] != want {
+			t.Errorf("%s: term = %v", param, h.listArgs[0]["term"])
+		}
+	}
+	h.listCalls = 0
+	out, err := answerProducts(builderReq(productsQuery("a", 0, map[string]any{"category": "Bad Slug!"})))
+	if err != nil || h.listCalls != 0 || len(out.Results[0].Items) != 0 {
+		t.Errorf("malformed category: err %v calls %d items %d", err, h.listCalls, len(out.Results[0].Items))
+	}
+}
+
+func TestBuilderPriceTextFrom(t *testing.T) {
+	h := newFakeHost(t)
+	h.list = pagedList(productFixtures(2), 100) // p001 plain 14, p002 variants 14 and 16
+	h.answer = stockAll(nil, nil)
+	out, _ := answerProducts(builderReq(productsQuery("a", 0, nil)))
+	if got := out.Results[0].Items[0].Attrs["price_text"]; got != "£14" {
+		t.Errorf("plain = %q", got)
+	}
+	if got := out.Results[0].Items[1].Attrs["price_text"]; got != "from £14" {
+		t.Errorf("variants = %q", got)
+	}
+}
+
+func TestBuilderAvailabilityStates(t *testing.T) {
+	h := newFakeHost(t)
+	items := productFixtures(5)
+	h.list = pagedList([]string{items[0], items[2], items[4]}, 100) // plain products
+	h.answer = stockAll(map[string]bool{"p003": true}, map[string]bool{"p005": true})
+	out, _ := answerProducts(builderReq(productsQuery("a", 0, nil)))
+	var got []string
+	for _, it := range out.Results[0].Items {
+		got = append(got, it.Attrs["availability"])
+	}
+	if strings.Join(got, ",") != "in_stock,low,sold_out" {
+		t.Errorf("states = %v", got)
+	}
+	h.settings = `{"new_product_stock":"untracked"}`
+	h.answer = func(call) (string, error) { return "{}", nil }
+	out, _ = answerProducts(builderReq(productsQuery("a", 1, nil)))
+	if got := out.Results[0].Items[0].Attrs["availability"]; got != "untracked" {
+		t.Errorf("untracked = %q", got)
+	}
+}
+
+func TestBuilderOtherSourceUntouched(t *testing.T) {
+	h := newFakeHost(t)
+	in := builderReq(sdk.BuilderDataQuery{ID: "x", Source: "ext.other.things"})
+	out, err := answerProducts(in)
+	if err != nil || len(out.Results) != 0 || h.listCalls != 0 || len(h.calls) != 0 {
+		t.Errorf("err %v results %v calls %d/%d", err, out.Results, h.listCalls, len(h.calls))
+	}
+}
+
+func TestBuilderHostFailureGeneric(t *testing.T) {
+	h := newFakeHost(t)
+	h.list = pagedList(productFixtures(2), 100)
+	h.answer = func(call) (string, error) {
+		return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "SELECT secret FROM stock failed"}
+	}
+	_, err := answerProducts(builderReq(productsQuery("a", 0, nil)))
+	if err == nil || strings.Contains(err.Error(), "SELECT") || strings.Contains(err.Error(), "unavailable host") {
+		t.Errorf("stock failure err = %v", err)
+	}
+	h.list = nil
+	if _, err = answerProducts(builderReq(productsQuery("a", 0, nil))); err != errProductsUnavailable {
+		t.Errorf("list failure err = %v", err)
+	}
+}
+
+func TestBuilderStringsCapped(t *testing.T) {
+	h := newFakeHost(t)
+	long := strings.Repeat("é", 3000)
+	item := strings.Replace(productFixtures(1)[0], `"name":"Item 1"`, `"name":"`+long+`"`, 1)
+	item = strings.Replace(item, `"attributes":{`, `"attributes":{"summary":"`+long+`",`, 1)
+	h.list = pagedList([]string{item}, 100)
+	h.answer = stockAll(nil, nil)
+	out, _ := answerProducts(builderReq(productsQuery("a", 0, nil)))
+	it := out.Results[0].Items[0]
+	for _, s := range []string{it.Title, it.Excerpt} {
+		if len(s) > sdk.MaxBuilderDataString || len(s) == 0 || !strings.HasSuffix(s, "é") {
+			t.Errorf("string len %d", len(s))
+		}
+	}
+}

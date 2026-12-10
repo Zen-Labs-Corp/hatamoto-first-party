@@ -20,6 +20,10 @@ type flow struct {
 	InclTax, AutoTax, Promo, Invoice, Phone  bool
 	TaxRate                                  float64
 	HoldMinutes                              int
+
+	WithdrawalMode, ReturnAddress                         string
+	WithdrawalDays, GraceDays, ReturnDays, RetentionYears int
+	FeedEnabled                                           bool
 }
 
 var (
@@ -42,6 +46,7 @@ func readFlow() (flow, error) {
 	base, err := readSettings()
 	f := flow{
 		settings: base, Country: "GB", InclTax: true, TermsPath: "/terms-of-sale", HoldMinutes: minHoldMinutes,
+		WithdrawalMode: "auto", WithdrawalDays: 14, GraceDays: 7, ReturnDays: 14, RetentionYears: 6, FeedEnabled: true,
 	}
 	if err != nil {
 		return f, err
@@ -91,7 +96,33 @@ func readFlow() (flow, error) {
 	if m, ok := raw[sHoldMinutes].(float64); ok && m == float64(int(m)) {
 		f.HoldMinutes = min(max(int(m), minHoldMinutes), maxHoldMinutes)
 	}
+	if m := str(sWithdrawal); m == "on" || m == "off" {
+		f.WithdrawalMode = m
+	}
+	whole := func(k string, lo, hi int, dst *int) {
+		if v, ok := raw[k].(float64); ok && v == float64(int(v)) {
+			*dst = min(max(int(v), lo), hi)
+		}
+	}
+	whole(sWithdrawalDays, 14, 365, &f.WithdrawalDays)
+	whole(sGraceDays, 0, 60, &f.GraceDays)
+	whole(sReturnDays, 0, 365, &f.ReturnDays)
+	whole(sRetentionYears, 1, 12, &f.RetentionYears)
+	f.ReturnAddress = capRunes(plainText(str(sReturnAddress), false), 300)
+	f.FeedEnabled = flag(sFeedEnabled, true)
 	return f, nil
+}
+
+// euCountries are the 27 EU member states: the right of withdrawal in "auto".
+var euCountries = map[string]bool{
+	"AT": true, "BE": true, "BG": true, "HR": true, "CY": true, "CZ": true, "DK": true, "EE": true, "FI": true,
+	"FR": true, "DE": true, "GR": true, "HU": true, "IE": true, "IT": true, "LV": true, "LT": true, "LU": true, "MT": true,
+	"NL": true, "PL": true, "PT": true, "RO": true, "SK": true, "SI": true, "ES": true, "SE": true,
+}
+
+// withdrawalOn reports that the order page offers the right of withdrawal.
+func (f flow) withdrawalOn() bool {
+	return f.WithdrawalMode == "on" || f.WithdrawalMode == "auto" && euCountries[f.Country]
 }
 
 // testMode reports a Stripe test key (secret or restricted).

@@ -149,7 +149,7 @@ func orderPage(p sdk.PageContext) sdk.PageContext {
 	if o.Status == "paid" || o.Status == "paid_short" {
 		c["keep_text"] = "Keep the email we sent: its link brings you back here."
 	}
-	return placeBlock(p, secOrder, c)
+	return withdrawStep(p, o, f, c)
 }
 
 // thanksText is the line after payment, with the buyer's first name when
