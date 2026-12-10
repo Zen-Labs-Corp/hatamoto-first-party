@@ -1,0 +1,38 @@
+// Shop admin page: Orders, Stock and Delivery. The tab modules (orders.js,
+// stock.js, delivery.js) and the helpers (common.js) are plain scripts that
+// share this page's globals.
+const TABS = ["orders", "stock", "delivery"];
+
+const OPENERS = {
+  orders: () => (typeof OrdersTab !== "undefined" ? OrdersTab.open() : soon("orders")),
+  stock: () => (typeof StockTab !== "undefined" ? StockTab.open() : soon("stock")),
+  delivery: () => (typeof DeliveryTab !== "undefined" ? DeliveryTab.open() : soon("delivery")),
+};
+
+function soon(tab) { $(`#panel-${tab}`).replaceChildren(p("Coming soon.", "muted")); }
+
+function showTab(name) {
+  if (!TABS.includes(name)) name = "orders";
+  for (const t of TABS) {
+    $(`#panel-${t}`).hidden = t !== name;
+    $(`#tab-${t}`).classList.toggle("active", t === name);
+  }
+  $("#slip").hidden = true;
+  say("");
+  return OPENERS[name]();
+}
+
+for (const tab of TABS) $(`#tab-${tab}`).addEventListener("click", () => showTab(tab));
+
+const started = hatamoto.ready.then(async () => {
+  try {
+    state.status = await api("GET", "/admin/status");
+  } catch (e) {
+    say(e.message, true);
+    for (const tab of TABS) $(`#tab-${tab}`).hidden = true;
+    return;
+  }
+  $("#mode").hidden = !state.status.test_mode;
+  $("#owner-warning").hidden = state.status.owner_email_set !== false;
+  await showTab("orders");
+});
