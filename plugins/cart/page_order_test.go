@@ -106,6 +106,17 @@ func TestPageOrderPending(t *testing.T) {
 	golden(t, "cart_order_pending", html)
 }
 
+// An expired order is also where a late or delayed payment waits, so the page
+// must not tell the buyer that nothing was charged.
+func TestPageOrderExpiredDoesNotDenyAPayment(t *testing.T) {
+	orderHost(t, orderJSON(map[string]any{"status": "expired", "hold_state": "released", "number": 0, "paid_amount": nil, "name": ""}))
+	html := orderHTML(t, orderIn(testToken, "new", "1"))
+	wantAll(t, html, "This order is not confirmed yet.", "Total £32.95")
+	if strings.Contains(html, "nothing was charged") {
+		t.Errorf("expired order denies a charge:\n%s", html)
+	}
+}
+
 func TestPageOrderSteps(t *testing.T) {
 	for _, c := range []struct {
 		method, status, want string

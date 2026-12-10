@@ -110,7 +110,7 @@ func orderPage(p sdk.PageContext) sdk.PageContext {
 		c["total_text"] = "Total " + cartmath.Full(o.Total, cur)
 		return placeBlock(p, secOrder, c)
 	case "expired":
-		c["pending_text"] = "This order was not completed and nothing was charged."
+		c["pending_text"] = "This order is not confirmed yet. If you completed payment it will show here once the payment arrives; if it does not, please contact the shop."
 		c["total_text"] = "Total " + cartmath.Full(o.Total, cur)
 		return placeBlock(p, secOrder, c)
 	}
