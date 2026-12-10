@@ -6,7 +6,7 @@
 - Email lists: a default "Newsletter" list on new and upgraded sites, new members join default lists, and the owner creates, renames and deletes lists in Members > Emails.
 - Emails: the post picker lists posts only; the test address is filled in.
 - Import: the Stripe line reflects a live key check, and a refused key stops instead of retrying.
-- Tiers form labels are tied to their fields; unsubscribe pages use the plugin's page style, or the site's own look when the site has a published `/unsubscribe` page (a **members_unsubscribe** section).
+- Tiers form labels are tied to their fields; unsubscribe pages use the plugin's page style.
 
 ## 0.1.1
 

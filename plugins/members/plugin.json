@@ -265,8 +265,7 @@
     "/subscribe",
     "/signin",
     "/welcome",
-    "/account",
-    "/unsubscribe"
+    "/account"
   ],
   "page_query": [
     "from",
@@ -275,8 +274,7 @@
     "e",
     "t",
     "session_id",
-    "claim",
-    "done"
+    "claim"
   ],
   "ui": {
     "title": "Members",
