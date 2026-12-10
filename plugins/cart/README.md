@@ -33,7 +33,7 @@ The buy box with variants and live stock on product pages, the cart page with it
 
 ## Free listings feed
 
-`/p/cart/feed.xml` is an RSS 2.0 product feed (Google Merchant fields), one item per product or variant, from published products only. It needs the site address (links are absolute) and answers 404 without it or when switched off. It is cached for one hour, sets no cookies and holds no personal data.
+`/p/cart/feed.xml` is an RSS 2.0 product feed (Google Merchant fields), one item per product or variant, from published products only. It needs the site address (links are absolute) and answers 404 without it or when switched off. The plugin sends `Cache-Control: public, max-age=3600`; whether and how long it is cached is up to the host. It sets no cookies and holds no personal data.
 
 ## Withdrawal
 
