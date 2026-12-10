@@ -1,0 +1,178 @@
+package main
+
+import (
+	"encoding/csv"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestCSVCell(t *testing.T) {
+	for in, want := range map[string]string{
+		"=1+1": "'=1+1", "+44 20 7946 0000": "'+44 20 7946 0000", "-5": "'-5", "@sum": "'@sum",
+		"\tx": "'\tx", "\rx": "'\rx", "\nx": "'\nx", "Test Customer": "Test Customer", "": "", "a=b": "a=b", "5 Elm Road": "5 Elm Road",
+	} {
+		if got := csvCell(in); got != want {
+			t.Errorf("csvCell(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func sampleCSVOrder() csvOrder {
+	return csvOrder{
+		ID: 7, Number: 1042, Created: time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC), Status: "paid", Method: "delivery",
+		Name: "Test Customer", Email: "buyer@example.com", Phone: "+44 20 7946 0000", Line1: "1 Test Street", City: "Testville",
+		Postal: "T1 1TT", Country: "GB", Items: "SKU-1 x2; Tea tin x1", Subtotal: 2900, Delivery: 395, Tax: 0, Total: 3295, Refunded: 500,
+		Currency: "GBP", Note: "=HYPERLINK(\"https://x.example\")", Region: "GB-EDH", AddressCheck: true,
+	}
+}
+
+func TestOrdersCSVShape(t *testing.T) {
+	out, fits, err := ordersCSV("HL-", []csvOrder{sampleCSVOrder()}, maxCSVBytes)
+	if err != nil || !fits {
+		t.Fatalf("fits %v err %v", fits, err)
+	}
+	if !strings.HasPrefix(out, csvBOM) {
+		t.Error("no byte order mark")
+	}
+	recs, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(out, csvBOM))).ReadAll()
+	if err != nil || len(recs) != 2 {
+		t.Fatalf("records %d err %v", len(recs), err)
+	}
+	if strings.Join(recs[0], ",") != strings.Join(csvHeader, ",") || len(recs[1]) != len(csvHeader) {
+		t.Errorf("header %v", recs[0])
+	}
+	row := map[string]string{}
+	for i, h := range recs[0] {
+		row[h] = recs[1][i]
+	}
+	for k, want := range map[string]string{
+		"number": "HL-1042", "created_utc": "2027-01-02T03:04:05Z", "status": "paid", "method": "delivery", "name": "Test Customer",
+		"phone": "'+44 20 7946 0000", "address_line1": "1 Test Street", "postal_code": "T1 1TT", "country": "GB",
+		"items": "SKU-1 x2; Tea tin x1", "subtotal": "29.00", "delivery": "3.95", "tax": "0.00", "total": "32.95", "refunded": "5.00",
+		"currency": "GBP", "note": `'=HYPERLINK("https://x.example")`, "region": "GB-EDH", "address_check": "yes",
+	} {
+		if row[k] != want {
+			t.Errorf("%s = %q, want %q", k, row[k], want)
+		}
+	}
+	// A formula in any text cell is neutralised.
+	o := sampleCSVOrder()
+	o.Name, o.Items, o.City = "=cmd|' /C calc'!A0", "@SUM(A1)", "-2+3"
+	out, _, _ = ordersCSV("", []csvOrder{o}, maxCSVBytes)
+	recs, _ = csv.NewReader(strings.NewReader(strings.TrimPrefix(out, csvBOM))).ReadAll()
+	for _, cell := range recs[1] {
+		if cell != "" && strings.ContainsRune("=+-@\t\r\n", rune(cell[0])) {
+			t.Errorf("cell %q starts with a formula character", cell)
+		}
+	}
+	// Too large: not a cut file.
+	if _, fits, err := ordersCSV("", []csvOrder{o, o, o}, 400); fits || err != nil {
+		t.Errorf("over the limit: fits %v err %v", fits, err)
+	}
+}
+
+func TestOrdersCSVStatementPassesGuard(t *testing.T) { assertGuardWords(t, sqlOrdersCSV) }
+
+func TestAdminOrdersCSV(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, tok := seedOrder(t, e, seedOrd{Note: "=HYPERLINK(\"https://x.example\")", Lines: []seedLine{{"p1", "", 2, true, 0}}})
+	seed(t, e, `UPDATE orders SET phone = '+44 20 7946 0000', ship_line1 = '1 Test Street', ship_country = 'GB' WHERE id = $1`, id)
+	seedOrder(t, e, seedOrd{Status: "pending", Hold: "held"}) // no number: not exported
+	seedOrder(t, e, seedOrd{Method: "collection"})
+
+	if code, _, _ := adminCall(t, "GET", "/admin/orders.csv", "editor", 0, nil, ""); code != 403 {
+		t.Errorf("editor = %d, want 403", code)
+	}
+	resp, err := serve(adminRequest("GET", "/admin/orders.csv", "owner"))
+	if err != nil || resp.Status != 200 {
+		t.Fatalf("csv = %d %v: %s", resp.Status, err, resp.Body)
+	}
+	for k := range resp.Headers {
+		if k != "Content-Type" && k != "Cache-Control" && k != "Content-Disposition" {
+			t.Errorf("header %s is not allowed", k)
+		}
+	}
+	if !strings.HasPrefix(resp.Headers["Content-Type"], "text/csv") {
+		t.Errorf("content type %q", resp.Headers["Content-Type"])
+	}
+	body := resp.Body
+	// No payment, session or link secret, and no setting secret, is in the file.
+	for _, bad := range []string{tok, "pi_test_", "cs_test_", coKey, coHook, "sk_test_", "payment_intent", "stripe"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("the export holds %q", bad)
+		}
+	}
+	recs, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(body, csvBOM))).ReadAll()
+	if err != nil || len(recs) != 3 {
+		t.Fatalf("records %d err %v", len(recs), err)
+	}
+	row := map[string]string{}
+	for i, h := range recs[0] {
+		row[h] = recs[1][i]
+	}
+	if row["number"] != "HL-1001" || row["items"] != "SKU-p1 x2" || row["phone"] != "'+44 20 7946 0000" || row["note"] != `'=HYPERLINK("https://x.example")` ||
+		row["total"] != "24.95" || row["region"] != "GB-EDH" {
+		t.Errorf("row = %v", row)
+	}
+}
+
+func TestAdminOrdersCSVBatches(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	seed(t, e, `INSERT INTO orders (token, cart_id, status, hold_state, hold_until, method, currency, items_total, shipping_total, total, number, created_at, updated_at)
+  SELECT md5(g::text), md5(g::text), 'paid', 'sold', now(), 'delivery', 'GBP', 100, 0, 100, nextval('order_no'), now(), now() FROM generate_series(1, 1203) g`)
+	resp, _ := serve(adminRequest("GET", "/admin/orders.csv", "owner"))
+	recs, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(resp.Body, csvBOM))).ReadAll()
+	if resp.Status != 200 || err != nil || len(recs) != 1204 {
+		t.Fatalf("status %d, %d records, err %v", resp.Status, len(recs), err)
+	}
+	seen := map[string]bool{}
+	for _, r := range recs[1:] {
+		if seen[r[0]] {
+			t.Fatalf("order %s exported twice", r[0])
+		}
+		seen[r[0]] = true
+	}
+}
+
+func TestAdminSlip(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, tok := seedOrder(t, e, seedOrd{Note: "Gift wrap", Lines: []seedLine{{"p1", "", 2, true, 0}}})
+	seed(t, e, `UPDATE orders SET ship_name = 'Test Customer', ship_line1 = '1 Test Street', ship_city = 'Testville', ship_country = 'GB' WHERE id = $1`, id)
+	pickup, _ := seedOrder(t, e, seedOrd{Method: "collection"})
+	held, _ := seedOrder(t, e, seedOrd{Status: "pending", Hold: "held"})
+
+	code, m, body := adminCall(t, "GET", "/admin/orders/{id}/slip", "editor", id, nil, "")
+	slip, _ := m["slip"].(map[string]any)
+	if code != 200 || slip["ref"] != "HL-1001" || slip["note"] != "Gift wrap" || slip["totals"] == nil || slip["ship"].(map[string]any)["line1"] != "1 Test Street" {
+		t.Fatalf("slip = %d %s", code, body)
+	}
+	if l := slip["lines"].([]any)[0].(map[string]any); l["unit"] != 1000.0 || l["qty"] != 2.0 || l["sku"] != "SKU-p1" {
+		t.Errorf("line = %v", l)
+	}
+	// Without prices there is no price key anywhere.
+	_, _, body = adminCall(t, "GET", "/admin/orders/{id}/slip", "editor", id, map[string]string{"hide_prices": "1"}, "")
+	for _, k := range []string{`"unit"`, `"totals"`, `"total"`, `"shipping"`, `"currency"`} {
+		if strings.Contains(body, k) {
+			t.Errorf("slip without prices holds %s: %s", k, body)
+		}
+	}
+	for _, secret := range []string{tok, "pi_test_", "cs_test_", "buyer@example.com"} {
+		if strings.Contains(body, secret) {
+			t.Errorf("slip holds %q", secret)
+		}
+	}
+	_, m, _ = adminCall(t, "GET", "/admin/orders/{id}/slip", "owner", pickup, nil, "")
+	if p := m["slip"].(map[string]any)["pickup"].(map[string]any); p["name"] != "Test Shop" || m["slip"].(map[string]any)["ship"] != nil {
+		t.Errorf("pickup slip = %v", m)
+	}
+	if code, _, _ := adminCall(t, "GET", "/admin/orders/{id}/slip", "owner", held, nil, ""); code != 409 {
+		t.Errorf("unpaid checkout = %d, want 409", code)
+	}
+	if code, _, _ := adminCall(t, "GET", "/admin/orders/{id}/slip", "owner", 987654, nil, ""); code != 404 {
+		t.Errorf("unknown = %d, want 404", code)
+	}
+	if code, _, _ := adminCall(t, "GET", "/admin/orders/{id}/slip", "owner", id, map[string]string{"hide_prices": "yes"}, ""); code != 400 {
+		t.Errorf("bad flag = %d, want 400", code)
+	}
+}
