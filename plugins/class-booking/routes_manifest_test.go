@@ -68,7 +68,7 @@ func TestPublicPostsCheckOrigin(t *testing.T) {
 			t.Errorf("%s: %d, want 403", key, res.Status)
 		}
 	}
-	if posts != 9 {
-		t.Errorf("%d public POST routes checked, want 9", posts)
+	if posts != 10 {
+		t.Errorf("%d public POST routes checked, want 10", posts)
 	}
 }

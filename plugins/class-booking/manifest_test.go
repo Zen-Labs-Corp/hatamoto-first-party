@@ -107,6 +107,7 @@ var publicRouteRows = []struct{ method, path string }{
 	{"GET", "/ics/{token}"},
 	{"GET", "/account/data"},
 	{"POST", "/account/delete"},
+	{"POST", "/checkout"},
 }
 
 func TestManifest(t *testing.T) {
@@ -320,7 +321,7 @@ func TestManifestBook(t *testing.T) {
 		}
 	}
 	raw := readFile(t, "plugin.json")
-	for _, later := range []string{"/checkout", "/portal", "/stripe/webhook"} {
+	for _, later := range []string{"/portal", "/stripe/webhook"} {
 		if strings.Contains(raw, later) {
 			t.Errorf("plugin.json mentions %q: it belongs to pay", later)
 		}

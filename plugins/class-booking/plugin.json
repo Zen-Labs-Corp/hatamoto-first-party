@@ -33,7 +33,8 @@
     { "method": "POST", "path": "/waitlist/leave", "public": true },
     { "method": "GET", "path": "/ics/{token}", "public": true },
     { "method": "GET", "path": "/account/data", "public": true },
-    { "method": "POST", "path": "/account/delete", "public": true }
+    { "method": "POST", "path": "/account/delete", "public": true },
+    { "method": "POST", "path": "/checkout", "public": true }
   ],
   "cookies": ["s"],
   "page_paths": ["/", "/schedule", "/book", "/signin", "/account", "/pricing", "/new-here"],
