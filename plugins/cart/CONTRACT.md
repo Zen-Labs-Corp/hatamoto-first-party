@@ -324,7 +324,7 @@ The 19 keys, in editor order:
 | Key | Type | Limits | Phase/owner |
 |---|---|---|---|
 | `gallery` | array of image | max 12 | cart-catalogue |
-| `price` | number | minimum 0, at most 2 decimals; required; amounts are rounded half-up to the currency's minor unit when read; Stripe gets the rounded minor units; display uses the same value | cart-catalogue |
+| `price` | number | minimum 0, at most 2 decimals; required; amounts are rounded half-up to the currency's minor unit when read, by the one helper `minorUnits(text, currency)` that every part copies: it parses the decimal text of the value (never float math, so `1.005` gives 101 and not 100) and rounds half-up on the digit after the minor unit; Stripe gets the rounded minor units; display uses the same value | cart-catalogue |
 | `compare_at_price` | number | minimum 0 | cart-catalogue |
 | `summary` | plaintext | | cart-catalogue |
 | `details` | rich text | | cart-catalogue |
