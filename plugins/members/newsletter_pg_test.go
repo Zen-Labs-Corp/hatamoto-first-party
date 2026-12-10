@@ -770,11 +770,13 @@ func TestDefaultListPG(t *testing.T) {
 	t.Run("active members join", func(t *testing.T) {
 		e := openPGBare(t)
 		e.applyMigrations(t, "migrations/00[1-4]_*.sql")
-		for _, m := range [][2]string{{"a@x.test", "active"}, {"b@x.test", "active"}, {"c@x.test", "unsubscribed"}, {"d@x.test", "pending"}} {
+		for _, m := range [][2]string{{"a@x.test", "active"}, {"b@x.test", "active"}, {"c@x.test", "unsubscribed"}, {"d@x.test", "pending"}, {"e@x.test", "active"}} {
 			seed(t, e, `INSERT INTO members (email, status) VALUES ($1, $2)`, m[0], m[1])
 		}
+		// e unsubscribed by link: still active, with a prefs event.
+		seed(t, e, `INSERT INTO events (member_id, kind, ref) SELECT id, 'prefs', 'unsubscribe' FROM members WHERE email = 'e@x.test'`)
 		e.applyMigrations(t, "migrations/005_*.sql")
-		for email, want := range map[string]int64{"a@x.test": 1, "b@x.test": 1, "c@x.test": 0, "d@x.test": 0} {
+		for email, want := range map[string]int64{"a@x.test": 1, "b@x.test": 1, "c@x.test": 0, "d@x.test": 0, "e@x.test": 0} {
 			if n := count(t, e, onNewsletter, email); n != want {
 				t.Errorf("%s on newsletter: %d, want %d", email, n, want)
 			}

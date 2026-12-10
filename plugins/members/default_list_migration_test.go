@@ -44,6 +44,9 @@ func TestDefaultListMigrationShape(t *testing.T) {
 	if stmts != 2 {
 		t.Fatalf("%d statements, want 2", stmts)
 	}
+	if !strings.Contains(sql, "e.kind = 'prefs' AND e.ref = 'unsubscribe'") {
+		t.Error("backfill does not skip members who unsubscribed")
+	}
 	if !strings.Contains(sql, "default_on") {
 		t.Error("seed does not set default_on")
 	}
