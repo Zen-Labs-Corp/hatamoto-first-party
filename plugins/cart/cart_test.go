@@ -1,0 +1,168 @@
+package main
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
+)
+
+const liveID = "0123456789abcdef0123456789abcdef"
+
+func TestCartIDs(t *testing.T) {
+	a, err := newCartID()
+	b, _ := newCartID()
+	if err != nil || !validCartID(a) || a == b {
+		t.Fatalf("ids %q %q %v", a, b, err)
+	}
+	for _, bad := range []string{"", "xyz", liveID + "0", strings.ToUpper(liveID), liveID[:31], "0123456789abcdef0123456789abcdeg"} {
+		if validCartID(bad) {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+// A5: a missing, malformed or unknown cart id gets a new id; a live one is kept.
+func TestCartWriteID(t *testing.T) {
+	for _, c := range []struct {
+		name, cookie string
+		live         string
+		wantSame     bool
+		wantCalls    int
+	}{
+		{"missing", "", "false", false, 0},
+		{"short", "xyz", "false", false, 0},
+		{"too long", liveID + "0", "false", false, 0},
+		{"uppercase", strings.ToUpper(liveID), "false", false, 0},
+		{"unknown", liveID, "false", false, 1},
+		{"live", liveID, "true", true, 1},
+	} {
+		h := newFakeHost(t)
+		h.answer = func(call) (string, error) { return c.live, nil }
+		id, err := writeCart(c.cookie)
+		if err != nil || !validCartID(id) {
+			t.Fatalf("%s: id %q err %v", c.name, id, err)
+		}
+		if (id == c.cookie) != c.wantSame {
+			t.Errorf("%s: id %q, cookie %q", c.name, id, c.cookie)
+		}
+		if len(h.calls) != c.wantCalls {
+			t.Errorf("%s: %d db calls, want %d", c.name, len(h.calls), c.wantCalls)
+		}
+		for _, call := range h.calls {
+			if call.sql != sqlCartLive || call.args[0] != c.cookie || call.args[1] != "2026-12-02T12:00:00Z" {
+				t.Errorf("%s: call %+v", c.name, call)
+			}
+		}
+	}
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return "", errors.New("db down") }
+	if _, err := writeCart(liveID); err == nil {
+		t.Error("a database error must surface")
+	}
+}
+
+func TestCartStore(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case sqlCartLines:
+			return `[{"product_id":"p1","variant_key":"moss","qty":2,"price_seen":1400}]`, nil
+		case sqlCartNote:
+			return `"leave at the door"`, nil
+		case sqlCartCount:
+			return `3`, nil
+		}
+		return "null", nil
+	}
+	lines, err := loadLines(liveID)
+	if err != nil || len(lines) != 1 || lines[0] != (cartLine{"p1", "moss", 2, 1400}) {
+		t.Errorf("lines = %+v, %v", lines, err)
+	}
+	if note, err := loadNote(liveID); err != nil || note != "leave at the door" {
+		t.Errorf("note = %q, %v", note, err)
+	}
+	if n := inCartQty(liveID, "p1"); n != 3 {
+		t.Errorf("inCartQty = %d", n)
+	}
+	h.calls = nil
+	if n := inCartQty("bogus", "p1"); n != 0 || len(h.calls) != 0 {
+		t.Errorf("malformed cookie: %d, %d calls", n, len(h.calls))
+	}
+
+	if err := saveLine(liveID, "p1", "moss", 2, 1400); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.calls) != 2 || h.calls[0].sql != sqlTouchCart || h.calls[1].sql != sqlUpsertLine {
+		t.Fatalf("calls = %+v", h.calls)
+	}
+	up := h.calls[1].args
+	if up[0] != liveID || up[1] != "p1" || up[2] != "moss" || up[3] != 2 || up[4] != int64(1400) || up[5] != "2027-01-01T12:00:00Z" {
+		t.Errorf("upsert args = %v", up)
+	}
+	h.calls = nil
+	if err := deleteLine(liveID, "p1", "moss"); err != nil || len(h.calls) != 2 || h.calls[1].sql != sqlRemoveLine {
+		t.Errorf("delete calls = %+v, %v", h.calls, err)
+	}
+	h.calls = nil
+	if err := saveNote(liveID, "hi"); err != nil || len(h.calls) != 2 || h.calls[1].sql != sqlSetNote || h.calls[1].args[1] != "hi" {
+		t.Errorf("note calls = %+v, %v", h.calls, err)
+	}
+}
+
+func TestCartStatementsPassGuard(t *testing.T) {
+	for _, s := range []string{sqlCartLive, sqlCartLines, sqlCartNote, sqlCartCount, sqlTouchCart, sqlUpsertLine, sqlRemoveLine, sqlSetNote, sqlPruneCarts} {
+		assertGuardWords(t, s)
+	}
+}
+
+func TestCartCookies(t *testing.T) {
+	c := cartCookie(liveID)
+	if c.Name != "cart" || c.Value != liveID || c.MaxAge != 2592000 || c.Path != "/" {
+		t.Errorf("cart cookie = %+v", c)
+	}
+	m := msgCookie(cartmath.Refusal{Code: "step", N: 6})
+	if m.Name != "msg" || m.Value != "step6" || m.MaxAge != 60 {
+		t.Errorf("msg cookie = %+v", m)
+	}
+	if v := msgCookie(cartmath.Refusal{Code: "gone"}).Value; v != "gone" {
+		t.Errorf("no number: %q", v)
+	}
+	if c := clearMsg(); c.Name != "msg" || c.Value != "" || c.MaxAge != 1 {
+		t.Errorf("clear = %+v", c)
+	}
+}
+
+func TestMsgParse(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		code string
+		n    int
+		ok   bool
+	}{{"step6", "step", 6, true}, {"gone", "gone", 0, true}, {"stock12", "stock", 12, true}, {"max999", "max", 999, true},
+		{"STEP6", "", 0, false}, {"step1234", "", 0, false}, {"nope", "", 0, false}, {"", "", 0, false}, {"6", "", 0, false}, {"step 6", "", 0, false}} {
+		code, n, ok := parseMsg(c.in)
+		if code != c.code || n != c.n || ok != c.ok {
+			t.Errorf("parseMsg(%q) = %q,%d,%v", c.in, code, n, ok)
+		}
+	}
+	if got := messageFor("step", 6); got != "This item is sold in 6s." {
+		t.Errorf("step text %q", got)
+	}
+	if got := messageFor("gone", 0); got != "This item is no longer available." {
+		t.Errorf("gone text %q", got)
+	}
+	if messageFor("nope", 1) != "" {
+		t.Error("unknown code has text")
+	}
+}
+
+func TestEveryMsgCodeIsInContract(t *testing.T) {
+	doc := readFile(t, "CONTRACT.md")
+	for code := range msgText {
+		if !strings.Contains(doc, "`"+code+"`") {
+			t.Errorf("code %q is not in CONTRACT.md", code)
+		}
+	}
+}
