@@ -1,8 +1,6 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"mime"
 	"net/http"
 	"net/url"
@@ -139,10 +137,12 @@ func normEmail(s string) (string, bool) {
 	return s, true
 }
 
-// emailKey is the one-way key of a person's address for the one-intro rule:
-// the lower-case address without a +tag in the local part and, for Gmail,
-// without dots. It takes an address normEmail accepted.
-func emailKey(email string) string {
+// emailKey is the keyed one-way key of a person's address for the one-intro
+// rule: an HMAC with the install's signing key of the lower-case address
+// without a +tag in the local part and, for Gmail, without dots. Without the
+// key a list of addresses cannot be tested against it. It takes an address
+// normEmail accepted.
+func emailKey(key []byte, email string) string {
 	local, domain, _ := strings.Cut(strings.ToLower(strings.TrimSpace(email)), "@")
 	local, _, _ = strings.Cut(local, "+")
 	if domain == "googlemail.com" {
@@ -151,6 +151,5 @@ func emailKey(email string) string {
 	if domain == "gmail.com" {
 		local = strings.ReplaceAll(local, ".", "")
 	}
-	sum := sha256.Sum256([]byte(local + "@" + domain))
-	return hex.EncodeToString(sum[:])
+	return mac(key, "intro "+local+"@"+domain)
 }

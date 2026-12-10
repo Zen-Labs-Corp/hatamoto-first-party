@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"net/url"
 	"strings"
@@ -128,6 +130,8 @@ const (
 )
 
 func TestEmailKey(t *testing.T) {
+	key := []byte("test-key")
+	emailKey := func(a string) string { return emailKey(key, a) }
 	same := []string{"jo.doe@" + gmailDomain, "JoDoe@" + gmailDomain, " jo.doe+yoga@" + googlemailDomain + " ", "j.o.d.o.e+x@" + gmailDomain}
 	for _, a := range same[1:] {
 		if emailKey(a) != emailKey(same[0]) {
@@ -139,5 +143,18 @@ func TestEmailKey(t *testing.T) {
 	}
 	if emailKey("a+x@example.com") != emailKey("a@example.com") || emailKey("a@example.com") == emailKey("b@example.com") {
 		t.Error("the +tag rule is wrong")
+	}
+}
+
+// The key depends on the install's secret, so it is not a bare hash of the
+// address.
+func TestEmailKeyIsKeyed(t *testing.T) {
+	a := "a@example.com"
+	if emailKey([]byte("one"), a) == emailKey([]byte("two"), a) {
+		t.Error("the key does not depend on the secret")
+	}
+	bare := sha256.Sum256([]byte(a))
+	if emailKey([]byte("one"), a) == hex.EncodeToString(bare[:]) {
+		t.Error("the key is a bare SHA-256")
 	}
 }

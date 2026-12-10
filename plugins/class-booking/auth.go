@@ -68,8 +68,12 @@ type customerSession struct {
 // row when new) and returns the raw token for the mail.
 func requestLink(email, next string, minutes int) (raw string, err error) {
 	raw = newToken()
+	key, err := signingKey()
+	if err != nil {
+		return "", err
+	}
 	var id *int64
-	if err := dbJSON(requestLinkSQL, &id, email, hashToken(raw), next, minutes, emailKey(email)); err != nil {
+	if err := dbJSON(requestLinkSQL, &id, email, hashToken(raw), next, minutes, emailKey(key, email)); err != nil {
 		return "", err
 	}
 	if id == nil {
