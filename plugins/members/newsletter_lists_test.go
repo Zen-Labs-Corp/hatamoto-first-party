@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	sdk "hatamoto.dev/sdk"
 )
 
@@ -121,10 +124,10 @@ func TestListsDeleteRefused(t *testing.T) {
 	}
 }
 
-// The refusals are part of the delete statement itself, so no other statement
-// can land between a check and the delete.
+// The refusals are part of the delete statement itself, and the last-list check
+// is a locking read, so two concurrent deletes cannot both pass it.
 func TestListsDeleteStatementGuards(t *testing.T) {
-	for _, want := range []string{"o.kind = 'list' AND o.id <> g.id", "i.state IN ('planned', 'started', 'sending')"} {
+	for _, want := range []string{"FROM segments o WHERE o.kind = 'list' ORDER BY o.id FOR UPDATE", "i.state IN ('planned', 'started', 'sending')"} {
 		if !strings.Contains(sqlDeleteList, want) {
 			t.Errorf("delete statement lacks %q", want)
 		}
@@ -192,5 +195,70 @@ func TestListsDeleteGuardsPG(t *testing.T) {
 	}
 	if code, _ := listsCall(t, "POST", "/admin/lists/{id}/delete", map[string]string{"id": "99999"}, asOwner, `{}`); code != http.StatusNotFound {
 		t.Fatalf("missing: %d, want 404", code)
+	}
+}
+
+// TestListsDeleteConcurrentPG deletes the last two lists on two connections: the
+// first delete stays uncommitted while the second runs. The second must wait for
+// the first, then refuse, so one list remains. (A snapshot-only EXISTS guard lets
+// both through.)
+func TestListsDeleteConcurrentPG(t *testing.T) {
+	e := openPGBare(t)
+	e.migrateFresh(t)
+	seed(t, e, `INSERT INTO segments (kind, slug, name) VALUES ('list', 'weekly', 'Weekly')`)
+	ctx := context.Background()
+	one, two := count(t, e, `SELECT id FROM segments WHERE slug = 'newsletter'`), count(t, e, `SELECT id FROM segments WHERE slug = 'weekly'`)
+
+	tx1, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx1.Rollback(ctx) }()
+	tx2, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx2.Rollback(ctx) }()
+	for _, tx := range []pgx.Tx{tx1, tx2} {
+		if _, err := tx.Exec(ctx, "SET LOCAL search_path = "+e.schema); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tag1, err := tx1.Exec(ctx, sqlDeleteList, one)
+	if err != nil || tag1.RowsAffected() != 1 {
+		t.Fatalf("first delete: %v %v", tag1, err)
+	}
+	done := make(chan int64, 1)
+	go func() {
+		tag, err := tx2.Exec(ctx, sqlDeleteList, two)
+		if err != nil {
+			t.Error(err)
+		}
+		done <- tag.RowsAffected()
+	}()
+	select {
+	case n := <-done:
+		// Not waiting for the first delete: it read a snapshot that still holds list one.
+		if n != 0 {
+			t.Fatalf("second delete ran beside the uncommitted first and removed %d row", n)
+		}
+	case <-time.After(500 * time.Millisecond): // blocked on the lock, as intended
+	}
+	if err := tx1.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case n := <-done:
+		if n != 0 {
+			t.Fatalf("second delete removed %d row after the first committed", n)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("second delete still blocked after the first committed")
+	}
+	if err := tx2.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM segments WHERE kind = 'list'`); n != 1 {
+		t.Fatalf("%d lists left, want 1", n)
 	}
 }

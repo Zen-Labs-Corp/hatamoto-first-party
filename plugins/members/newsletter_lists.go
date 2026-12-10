@@ -21,11 +21,17 @@ const (
 		`'count', (SELECT count(*) FROM member_segments s WHERE s.segment_id = g.id)) ORDER BY g.name), '[]'::jsonb) FROM segments g WHERE g.kind = 'list'`
 	sqlCreateList = `INSERT INTO segments (kind, slug, name, default_on) VALUES ('list', $1, $2, $3::boolean) ON CONFLICT (kind, slug) DO NOTHING`
 	sqlRenameList = `UPDATE segments SET name = $2, default_on = $3::boolean WHERE id = $1::bigint AND kind = 'list'`
-	// The delete carries both refusals, so nothing can land between a check and the
-	// delete: the last list stays (with no list the audience "everyone" would grow to
-	// members who opted out), and so does a list an unsent email goes to.
+	// The delete carries both refusals, so the last list stays (with no list the
+	// audience "everyone" would grow to members who opted out) and so does a list an
+	// unsent email goes to. Under READ COMMITTED an EXISTS over another list reads
+	// the statement snapshot, so two deletes of the last two lists would both pass.
+	// The guard therefore counts the lists through a locking read: it takes every
+	// list row FOR UPDATE in id order (no deadlock), and a competing delete waits
+	// there, then sees the other list gone and refuses. A plan that inserts an issue
+	// for this list at the same moment is not covered: it can then send to a list
+	// with no members, which mails nobody.
 	sqlDeleteList = `DELETE FROM segments g WHERE g.id = $1::bigint AND g.kind = 'list' ` +
-		`AND EXISTS (SELECT 1 FROM segments o WHERE o.kind = 'list' AND o.id <> g.id) ` +
+		`AND (SELECT count(*) FROM (SELECT o.id FROM segments o WHERE o.kind = 'list' ORDER BY o.id FOR UPDATE) o) > 1 ` +
 		`AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.state IN ('planned', 'started', 'sending') ` +
 		`AND i.audience->>'kind' = 'list' AND i.audience->>'value' = g.slug)`
 	// sqlListWhy tells why a delete changed nothing: whether the list exists and is the last one.
