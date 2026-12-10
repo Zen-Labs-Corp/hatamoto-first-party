@@ -59,10 +59,16 @@ const memberCols = `jsonb_build_object('id', id, 'email', email, 'name', name, '
 
 const sqlMemberByEmail = `SELECT coalesce(jsonb_agg(` + memberCols + `), '[]'::jsonb) FROM members WHERE email = $1`
 
+// joinDefaultLists is a CTE that puts the members just inserted (CTE i, bound to $4)
+// on every default list when they are active: they join the moment they become active,
+// in the same statement, never on a later sign-in.
+const joinDefaultLists = `j AS (INSERT INTO member_segments (member_id, segment_id, created_at) SELECT i.id, g.id, $4::timestamptz FROM i ` +
+	`JOIN segments g ON g.kind = 'list' AND g.default_on WHERE i.status = 'active' ON CONFLICT DO NOTHING) `
+
 const sqlInsertPending = `WITH i AS (INSERT INTO members (email, status, source, added_by, created_at, last_active_at, confirmed_at, checkout_ref) ` +
 	`VALUES ($1, $2::text, $3, 'form', $4::timestamptz, $4::timestamptz, CASE WHEN $2::text = 'active' THEN $4::timestamptz END, nullif($5::text, '')) ` +
-	`ON CONFLICT (email) DO NOTHING RETURNING id, email, name, status, source, created_at) ` +
-	`SELECT coalesce(jsonb_agg(` + memberCols + `), '[]'::jsonb) FROM i`
+	`ON CONFLICT (email) DO NOTHING RETURNING id, email, name, status, source, created_at), ` +
+	joinDefaultLists + `SELECT coalesce(jsonb_agg(` + memberCols + `), '[]'::jsonb) FROM i`
 
 const sqlInsertConsent = `INSERT INTO consents (member_id, kind, text_version, page, how, confirmed, created_at, confirmed_at) ` +
 	`VALUES ($1::bigint, $2, $3, $4, $5, $6::boolean, $7::timestamptz, CASE WHEN $6::boolean THEN $7::timestamptz END)`
@@ -76,9 +82,11 @@ const sqlTakeToken = `WITH t AS (UPDATE sign_in_tokens SET used_at = $2::timesta
 	`'claim_id', coalesce(claim_id, 0))), '[]'::jsonb) FROM t`
 
 const sqlConfirmMember = `WITH m AS (UPDATE members SET status = 'active', confirmed_at = $2::timestamptz, last_active_at = $2::timestamptz ` +
-	`WHERE id = $1::bigint AND status = 'pending' RETURNING id) ` +
-	`UPDATE consents SET confirmed = true, confirmed_at = $2::timestamptz ` +
-	`WHERE member_id IN (SELECT id FROM m) AND kind = 'signup' AND NOT confirmed`
+	`WHERE id = $1::bigint AND status = 'pending' RETURNING id), ` +
+	`c AS (UPDATE consents SET confirmed = true, confirmed_at = $2::timestamptz ` +
+	`WHERE member_id IN (SELECT id FROM m) AND kind = 'signup' AND NOT confirmed) ` +
+	`INSERT INTO member_segments (member_id, segment_id, created_at) SELECT m.id, g.id, $2::timestamptz FROM m ` +
+	`JOIN segments g ON g.kind = 'list' AND g.default_on ON CONFLICT DO NOTHING`
 
 const sqlInsertSession = `INSERT INTO sessions (id_hash, member_id, csrf, created_at, expires_at, slid_at) ` +
 	`VALUES ($1, $2::bigint, $3, $4::timestamptz, $5::timestamptz, $4::timestamptz)`
