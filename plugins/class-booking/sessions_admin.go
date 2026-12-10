@@ -54,6 +54,7 @@ func serveOneOff(r sdk.HTTPRequest) sdk.HTTPResponse {
 	s, err := loadSettings()
 	if err != nil {
 		logStep("session settings", err)
+		return unavailable() // a write must not guess the time zone
 	}
 	start, okTime := localTime(in.Date, in.Start, s.Loc)
 	switch {
@@ -188,6 +189,7 @@ func serveSessionChange(r sdk.HTTPRequest) sdk.HTTPResponse {
 	s, err := loadSettings()
 	if err != nil {
 		logStep("session settings", err)
+		return unavailable() // a write must not guess the time zone
 	}
 	start, okTime := localTime(in.Date, in.Start, s.Loc)
 	switch {

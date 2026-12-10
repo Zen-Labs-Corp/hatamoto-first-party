@@ -1,10 +1,13 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 const goodOneOff = `{"class_id":"c1","instructor_id":"i1","room_id":1,"date":"2027-02-01","start":"18:30","minutes":60}`
@@ -173,5 +176,35 @@ func TestSessionSQLUsesNoLaterLaneTables(t *testing.T) {
 				t.Errorf("a session statement touches %s: that is the pay lane's", banned)
 			}
 		}
+	}
+}
+
+// TestWritesRefuseWithoutSettings: a write that turns local time into UTC
+// answers 503 when the settings cannot be read, instead of assuming UTC, and
+// writes nothing.
+func TestWritesRefuseWithoutSettings(t *testing.T) {
+	h := ruleHost(t)
+	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "settings down"}
+	posts := []struct {
+		pattern string
+		pv      map[string]string
+		body    string
+	}{
+		{"/admin/sessions", nil, goodOneOff},
+		{"/admin/sessions/{id}", map[string]string{"id": "3"}, `{"date":"2027-02-02","start":"09:00","minutes":50,"room_id":2}`},
+		{"/admin/rules", nil, goodRule},
+	}
+	for _, p := range posts {
+		code, out := adminPost(t, p.pattern, p.pv, asEditor, p.body)
+		if code != http.StatusServiceUnavailable || strings.Contains(fmt.Sprint(out), "settings down") {
+			t.Errorf("%s: %d %v, want 503 without the error text", p.pattern, code, out)
+		}
+	}
+	for _, c := range h.calls {
+		t.Errorf("a write reached the database: %.60s", c.sql)
+	}
+	// A read screen keeps working on the default zone.
+	if code, _ := adminGet(t, "/admin/timetable", nil, asEditor, nil); code != http.StatusOK {
+		t.Errorf("timetable: %d, want 200", code)
 	}
 }

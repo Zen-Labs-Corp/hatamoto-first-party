@@ -90,6 +90,7 @@ func serveRuleSave(r sdk.HTTPRequest) sdk.HTTPResponse {
 	s, err := loadSettings()
 	if err != nil {
 		logStep("rule settings", err)
+		return unavailable() // a write must not guess the time zone
 	}
 	if in.ValidFrom == "" {
 		in.ValidFrom = now().In(s.Loc).Format(dayLayout)

@@ -33,8 +33,10 @@ type fakeHost struct {
 	calls    []call
 	answer   func(c call) (string, error)
 	settings string
-	entities func(fn string, args map[string]any) (string, error)
-	logs     []string
+	// settingsErr, when set, is what settings.get fails with.
+	settingsErr error
+	entities    func(fn string, args map[string]any) (string, error)
+	logs        []string
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
@@ -47,6 +49,9 @@ func newFakeHost(t *testing.T) *fakeHost {
 		ar, _ := a["args"].([]any)
 		switch fn {
 		case sdk.FnSettingsGet:
+			if h.settingsErr != nil {
+				return h.settingsErr
+			}
 			return jsonInto(h.settings, out)
 		case sdk.FnLog:
 			msg, _ := a["message"].(string)
