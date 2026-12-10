@@ -236,3 +236,25 @@ func TestPGStripeModeSwitchResets(t *testing.T) {
 		t.Errorf("the customer id is gone after switching back: %q %v", row.Customer, err)
 	}
 }
+
+// A grant in the current mode replaces a customer id made in the other mode, so
+// the portal opens for a member who bought after a switch.
+func TestPGGrantReplacesOtherModeCustomer(t *testing.T) {
+	e := openPG(t)
+	s := bookFixture(t, e, 5)
+	c := addCustomer(t, e, true)
+	test := stripeConfig{SecretKey: "sk_test_" + "abcdefghij1234", WebhookSecret: "whsec_" + "abcdefghij1234"}
+	live := stripeConfig{SecretKey: "sk_live_" + "abcdefghij1234", WebhookSecret: "whsec_" + "abcdefghij1234"}
+	ensureStripeMode(test)
+	seed(t, e, `UPDATE cb_customers SET stripe_customer_id = 'cus_test1', stripe_customer_mode = 'test' WHERE id = $1`, c)
+	ensureStripeMode(live)
+	pack := seedSyncedProduct(t, e, "pack", 10000)
+	res, cs := startPaid(t, e, pack, c, s)
+	mustGrant(t, grantIn{PurchaseID: res.PurchaseID, SessionID: cs, PaymentIntent: "pi_1", Customer: "cus_live1"})
+	var row struct {
+		Customer string `json:"stripe_customer"`
+	}
+	if err := dbJSON(portalCustomerSQL, &row, c); err != nil || row.Customer != "cus_live1" {
+		t.Errorf("the live customer id was not stored: %q %v", row.Customer, err)
+	}
+}
