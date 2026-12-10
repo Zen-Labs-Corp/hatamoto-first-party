@@ -73,7 +73,7 @@ func TestSettingsBookDefaults(t *testing.T) {
 	}
 	if s.CancelWindowHours != 12 || s.LateCancelRule != "forfeit" || s.WaitlistCutoffMinutes != 120 ||
 		s.WaitlistMax != 10 || s.SigninLinkMinutes != 30 || s.SigninLinksPerHour != 3 || !s.PayAtDesk ||
-		s.TermsPath != "/waiver" || s.TermsVersion != 1 {
+		s.TermsPath != "/waiver" || s.TermsVersion != 1 || s.HoldMinutes != 30 {
 		t.Errorf("defaults = %+v", s)
 	}
 	if s.cancelWindow() != 12*time.Hour {
@@ -99,7 +99,7 @@ func TestSettingsBookClamp(t *testing.T) {
 	s, _ := loadSettings()
 	if s.CancelWindowHours != 12 || s.LateCancelRule != "forfeit" || s.WaitlistCutoffMinutes != 120 ||
 		s.WaitlistMax != 10 || s.SigninLinkMinutes != 30 || s.SigninLinksPerHour != 3 ||
-		s.TermsPath != "/waiver" || s.TermsVersion != 1 {
+		s.TermsPath != "/waiver" || s.TermsVersion != 1 || s.HoldMinutes != 30 {
 		t.Errorf("clamped = %+v", s)
 	}
 	h.settings = `{"late_cancel_rule":"free","cancel_window_hours":0,"waitlist_max":0,"terms_path":"/terms/studio","terms_version":4}`
@@ -131,7 +131,7 @@ func TestSettingsBoundsMatchSchema(t *testing.T) {
 	h := newFakeHost(t)
 	m := loadManifest(t)
 	for _, key := range []string{"cancel_window_hours", "waitlist_cutoff_minutes", "waitlist_max",
-		"signin_link_minutes", "signin_links_per_hour", "terms_version"} {
+		"signin_link_minutes", "signin_links_per_hour", "terms_version", "hold_minutes"} {
 		p, ok := m.Settings.Properties[key]
 		if !ok || p.Minimum == nil || p.Maximum == nil {
 			t.Fatalf("%s: no bounds in plugin.json", key)
@@ -144,6 +144,7 @@ func TestSettingsBoundsMatchSchema(t *testing.T) {
 				"cancel_window_hours": s.CancelWindowHours, "waitlist_cutoff_minutes": s.WaitlistCutoffMinutes,
 				"waitlist_max": s.WaitlistMax, "signin_link_minutes": s.SigninLinkMinutes,
 				"signin_links_per_hour": s.SigninLinksPerHour, "terms_version": s.TermsVersion,
+				"hold_minutes": s.HoldMinutes,
 			}[key]
 		}
 		def := int(p.Default.(float64))
