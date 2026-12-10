@@ -1,0 +1,591 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+const (
+	coKey  = "sk_test_abcdefghij12"
+	coHook = "whsec_abcdefghij12"
+
+	ukZone = `{"id":3,"name":"UK","countries":["GB"],"rates":[{"key":"t48","name":"Tracked 48","amount":395,"free_over":0,"days_min":2,"days_max":3}],"regions":[]}`
+	usZone = `{"id":4,"name":"US","countries":["US"],"rates":[{"key":"gnd","name":"Ground","amount":1500,"free_over":0,"days_min":3,"days_max":5}],"regions":[{"kind":"subdivision","code":"US-CA","mode":"include"},{"kind":"subdivision","code":"US-TX","mode":"include"}]}`
+	shop   = `{"id":9,"name":"Harrow Lane","address":"14 Harrow Lane","hours":"9-5","instructions":"Ask at the till","ready_text":"about 2 hours"}`
+)
+
+// checkoutEntries answers the product reads of the checkout tests.
+func checkoutEntries(args map[string]any) (string, error) {
+	if args["path"] == "/checkout" {
+		return `{"url":"https://shop.example/checkout"}`, nil
+	}
+	attrs := map[string]string{
+		"p1":   `{"price":20,"variants":[{"key":"moss","label":"Moss","price":14},{"key":"sand","label":"Sand"}],"confirm_text":"I am over 18.","tax_code":"txcd_1","sku":"TT","weight_g":120}`,
+		"p2":   `{"price":"7.50"}`,
+		"step": `{"price":5,"quantity_step":6}`,
+		"min":  `{"price":5,"min_per_order":12}`,
+		"max":  `{"price":5,"max_per_order":4,"variants":[{"key":"a","label":"A"},{"key":"b","label":"B"}]}`,
+		"pick": `{"price":5,"pickup_only":true}`,
+	}
+	a, ok := attrs[fmt.Sprint(args["id"])]
+	if !ok {
+		return "", &sdk.HostError{Code: sdk.ErrNotFound}
+	}
+	return fmt.Sprintf(`{"id":%q,"schema_slug":"product","name":"Item %v","status":"published","path":"/products/x","attributes":%s}`, args["id"], args["id"], a), nil
+}
+
+type coHostT struct {
+	*fakeHost
+	lines, zones, pickups string
+	country               string
+	reserve               string
+	sessions              string // sessions the cart's earlier order had
+	order                 string // the order row after the hold
+	stripeStatus          int
+	stripeURL             string
+}
+
+func cl(pid, key string, qty int) string {
+	return fmt.Sprintf(`{"product_id":%q,"variant_key":%q,"qty":%d,"price_seen":100}`, pid, key, qty)
+}
+
+func newCoHost(t *testing.T, lines ...string) *coHostT {
+	h := &coHostT{fakeHost: newFakeHost(t), lines: "[" + strings.Join(lines, ",") + "]", zones: "[" + ukZone + "," + usZone + "]",
+		pickups: "[" + shop + "]", country: "GB", reserve: `{"id":7,"lines":1}`, sessions: `[]`, stripeStatus: 200,
+		stripeURL: "https://checkout.stripe.com/c/pay/cs_test_new"}
+	h.settings = `{"currency":"GBP","stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
+	h.entities = checkoutEntries
+	h.order = coOrder("pending", "held", "2027-01-01T12:31:00Z", 0)
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case sqlCartLive:
+			return "true", nil
+		case sqlCartLines:
+			return h.lines, nil
+		case sqlZones:
+			return h.zones, nil
+		case sqlPickups:
+			return h.pickups, nil
+		case sqlCartCountry:
+			return fmt.Sprintf("%q", h.country), nil
+		case releaseCartStmt:
+			return `{"count":1,"sessions":` + h.sessions + `}`, nil
+		case reserveSQL:
+			return h.reserve, nil
+		case sqlOrderByID, sqlOrderByToken:
+			return h.order, nil
+		case sqlStock:
+			return `{"moss":0,"sand":9}`, nil
+		case releaseStmt:
+			return `{"released":true}`, nil
+		case reHoldSQL:
+			return `{"held":true,"moved":1}`, nil
+		}
+		return "null", nil
+	}
+	h.fetch = func(a map[string]any) (string, error) {
+		if strings.HasSuffix(fmt.Sprint(a["url"]), "/expire") {
+			return `{"status":200,"body":"{}"}`, nil
+		}
+		if h.stripeStatus != 200 {
+			return fmt.Sprintf(`{"status":%d,"body":"{}"}`, h.stripeStatus), nil
+		}
+		return `{"status":200,"body":"{\"id\":\"cs_test_new\",\"url\":\"` + h.stripeURL + `\"}"}`, nil
+	}
+	return h
+}
+
+// coOrder is the order row read back after the hold.
+func coOrder(status, hold, until string, attempt int) string {
+	o := map[string]any{
+		"id": 7, "token": testToken, "status": status, "hold_state": hold, "hold_until": until, "method": "delivery", "zone_id": 3,
+		"rate_key": "t48", "rate_name": "Tracked 48", "country": "GB", "currency": "GBP", "items_total": 1400, "shipping_total": 395,
+		"total": 1795, "session_attempt": attempt, "stripe_session_id": "cs_old",
+		"lines": []any{map[string]any{"pos": 1, "product_id": "p1", "variant_key": "moss", "name": "Item p1", "variant_label": "Moss", "unit_amount": 1400, "qty": 1, "tracked": true}},
+	}
+	b, _ := json.Marshal(o)
+	return string(b)
+}
+
+func (h *coHostT) sqls(sub string) int {
+	n := 0
+	for _, c := range h.calls {
+		if strings.Contains(c.sql, sub) {
+			n++
+		}
+	}
+	return n
+}
+
+func (h *coHostT) execs() []call {
+	var out []call
+	for _, c := range h.calls {
+		if c.fn == sdk.FnDBExec {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (h *coHostT) called(sql string) bool {
+	for _, c := range h.calls {
+		if c.sql == sql {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *coHostT) expired(session string) bool {
+	for _, f := range h.fetches {
+		if f["url"] == "https://api.stripe.com/v1/checkout/sessions/"+session+"/expire" {
+			return true
+		}
+	}
+	return false
+}
+
+func payForm(extra ...string) string {
+	return form(append([]string{"do", "pay", "method", "rate:3:t48", "terms", "1"}, extra...)...)
+}
+
+func postCheckout(t *testing.T, body string) sdk.HTTPResponse {
+	t.Helper()
+	return send(t, post{pattern: "/checkout", body: body})
+}
+
+// A6: a cart that breaks a purchase rule is sent back to /cart with the message
+// and nothing is held.
+func TestCheckoutTamperedCarts(t *testing.T) {
+	for _, c := range []struct {
+		name, msg string
+		lines     []string
+	}{
+		{"step", "step6", []string{cl("step", "", 5)}},
+		{"min", "min12", []string{cl("min", "", 6)}},
+		{"max across variants", "max4", []string{cl("max", "a", 3), cl("max", "b", 3)}},
+		{"gone", "gone", []string{cl("nope", "", 1)}},
+	} {
+		h := newCoHost(t, c.lines...)
+		res := postCheckout(t, payForm())
+		wantSee(t, res, "/cart", c.msg)
+		for _, sub := range []string{"stock", "INTO orders", "UPDATE orders"} {
+			if n := h.sqls(sub); n != 0 {
+				t.Errorf("%s: %d statements touch %q", c.name, n, sub)
+			}
+		}
+		if len(h.fetches) != 0 {
+			t.Errorf("%s: Stripe was called", c.name)
+		}
+	}
+}
+
+func TestCheckoutRefusalsBeforeAnyHold(t *testing.T) {
+	cases := []struct {
+		name, body, want string
+		lines            []string
+		country          string
+	}{
+		{"no method", form("do", "pay", "terms", "1"), "method", nil, "GB"},
+		{"forged method", form("do", "pay", "terms", "1", "method", "rate:3:free"), "method", nil, "GB"},
+		{"rate of another zone", form("do", "pay", "terms", "1", "method", "rate:4:gnd"), "method", nil, "GB"},
+		{"unknown pickup", form("do", "pay", "terms", "1", "method", "pickup:99"), "method", nil, "GB"},
+		{"pickup-only product by delivery", payForm(), "method", []string{cl("pick", "", 1)}, "GB"},
+		{"no terms", form("do", "pay", "method", "rate:3:t48"), "ticks", nil, "GB"},
+		{"statement not ticked", payForm(), "ticks", []string{cl("p1", "moss", 1)}, "GB"},
+		{"missing region", form("do", "pay", "terms", "1", "method", "rate:4:gnd"), "region", nil, "US"},
+		{"forged region", form("do", "pay", "terms", "1", "method", "rate:4:gnd", "region", "NY"), "region", nil, "US"},
+	}
+	for _, c := range cases {
+		lines := c.lines
+		if lines == nil {
+			lines = []string{cl("p2", "", 2)}
+		}
+		h := newCoHost(t, lines...)
+		h.country = c.country
+		wantSee(t, postCheckout(t, c.body), "/checkout", c.want)
+		if h.called(reserveSQL) || len(h.fetches) != 0 {
+			t.Errorf("%s: a hold or a Stripe call was made", c.name)
+		}
+	}
+}
+
+func TestCheckoutNeedsStripeKeys(t *testing.T) {
+	h := newCoHost(t, cl("p2", "", 1))
+	h.settings = `{"currency":"GBP"}`
+	wantSee(t, postCheckout(t, payForm()), "/checkout", "payment")
+	if h.called(reserveSQL) {
+		t.Error("held stock without Stripe keys")
+	}
+}
+
+func TestCheckoutHappyDelivery(t *testing.T) {
+	h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
+	res := postCheckout(t, payForm("confirm_0", "1", "price", "1", "total", "1"))
+	wantSee(t, res, "/checkout?step=pay&t="+res.Headers["Location"][len("/checkout?step=pay&t="):], "")
+	token := strings.TrimPrefix(res.Headers["Location"], "/checkout?step=pay&t=")
+	if !validToken(token) {
+		t.Fatalf("location = %s", res.Headers["Location"])
+	}
+	if h.sqls("INTO orders") != 1 {
+		t.Fatalf("%d reserve statements", h.sqls("INTO orders"))
+	}
+	var args []any
+	for _, c := range h.calls {
+		if c.sql == reserveSQL {
+			args = c.args
+		}
+	}
+	// $1 token, $3 method, $5 rate, $13 shipping, $14 total, $20 lines.
+	if args[0] != token || args[2] != "delivery" || args[4] != "t48" || args[12] != int64(395) || args[13] != int64(3295) {
+		t.Errorf("reserve args = %v", args)
+	}
+	var lines []holdLine
+	_ = json.Unmarshal([]byte(args[19].(string)), &lines)
+	if len(lines) != 2 || lines[0].Unit != 1400 || lines[0].TaxCode != "txcd_1" || lines[0].SKU != "TT" || lines[0].WeightG != 120 || lines[1].Unit != 750 || lines[1].Qty != 2 {
+		t.Errorf("lines = %+v", lines)
+	}
+	if len(h.fetches) != 1 || h.fetches[0]["url"] != "https://api.stripe.com/v1/checkout/sessions" {
+		t.Fatalf("fetches = %v", h.fetches)
+	}
+	body, _ := url.ParseQuery(h.fetches[0]["body"].(string))
+	if body.Get("success_url") != "https://shop.example/order?t="+testToken+"&new=1" || body.Get("client_reference_id") != testToken || body.Get("metadata[order_ref]") != testToken {
+		t.Errorf("session form = %v", body)
+	}
+	for _, c := range h.calls {
+		assertGuardWords(t, c.sql)
+	}
+	if !h.called(sqlStoreSession) {
+		t.Error("session not stored")
+	}
+}
+
+func TestCheckoutHappyPickupAndRegion(t *testing.T) {
+	h := newCoHost(t, cl("p2", "", 1))
+	res := postCheckout(t, form("do", "pay", "terms", "1", "method", "pickup:9"))
+	if res.Status != 303 || !strings.HasPrefix(res.Headers["Location"], "/checkout?step=pay&t=") {
+		t.Fatalf("pickup = %d %v", res.Status, res.Headers)
+	}
+	for _, c := range h.calls {
+		if c.sql == reserveSQL {
+			if c.args[2] != "collection" || c.args[12] != int64(0) || *(c.args[6].(*int64)) != 9 || !strings.Contains(c.args[7].(string), "14 Harrow Lane") {
+				t.Errorf("pickup args = %v", c.args)
+			}
+		}
+	}
+	h = newCoHost(t, cl("p2", "", 1))
+	h.country = "US"
+	res = postCheckout(t, form("do", "pay", "terms", "1", "method", "rate:4:gnd", "region", "CA"))
+	if res.Status != 303 || !strings.HasPrefix(res.Headers["Location"], "/checkout?step=pay&t=") {
+		t.Fatalf("region = %d %v", res.Status, res.Headers)
+	}
+	for _, c := range h.calls {
+		if c.sql == reserveSQL && c.args[9] != "CA" {
+			t.Errorf("region arg = %v", c.args[9])
+		}
+	}
+}
+
+// A double submit: the other request's hold is this cart's, so a short or
+// refused reserve goes on to its pay step instead of "Sold out" over the
+// buyer's own hold.
+func TestCheckoutDoubleSubmitGoesToTheOtherHold(t *testing.T) {
+	for name, reserve := range map[string]func() (string, error){
+		"short": func() (string, error) { return `{"id":null,"lines":0}`, nil },
+		"index": func() (string, error) {
+			return "", hostErrText(`database: duplicate key value violates unique constraint "orders_one_hold"`)
+		},
+	} {
+		h := newCoHost(t, cl("p1", "moss", 1))
+		inner := h.answer
+		h.answer = func(c call) (string, error) {
+			switch c.sql {
+			case reserveSQL:
+				return reserve()
+			case sqlCartHoldToken:
+				return `"` + testToken + `"`, nil
+			}
+			return inner(c)
+		}
+		res := postCheckout(t, payForm("confirm_0", "1"))
+		if res.Status != 303 || res.Headers["Location"] != "/checkout?step=pay&t="+testToken {
+			t.Errorf("%s: %d %v", name, res.Status, res.Headers)
+		}
+		if len(h.fetches) != 0 {
+			t.Errorf("%s: Stripe was called for the refused submit", name)
+		}
+	}
+}
+
+func TestCheckoutShortStock(t *testing.T) {
+	h := newCoHost(t, cl("p1", "moss", 1))
+	h.reserve = `{"id":null,"lines":0}`
+	wantSee(t, postCheckout(t, payForm("confirm_0", "1")), "/cart", "soldout")
+	if len(h.fetches) != 0 {
+		t.Error("Stripe was called without a hold")
+	}
+}
+
+func TestCheckoutStripeFailureReleasesTheHold(t *testing.T) {
+	h := newCoHost(t, cl("p2", "", 1))
+	h.stripeStatus = 500
+	wantSee(t, postCheckout(t, payForm()), "/checkout", "payment")
+	if !h.called(releaseStmt) {
+		t.Error("the hold was not released")
+	}
+	for _, l := range h.logs {
+		if strings.Contains(l, coKey) {
+			t.Error("a log line holds the key")
+		}
+	}
+}
+
+func TestCheckoutBadSessionURL(t *testing.T) {
+	h := newCoHost(t, cl("p2", "", 1))
+	h.stripeURL = "https://evil.example/pay"
+	wantSee(t, postCheckout(t, payForm()), "/checkout", "payment")
+	if !h.expired("cs_test_new") || !h.called(releaseStmt) || h.called(sqlStoreSession) {
+		t.Errorf("expired=%v released=%v stored=%v", h.expired("cs_test_new"), h.called(releaseStmt), h.called(sqlStoreSession))
+	}
+}
+
+func TestCheckoutNoSiteAddress(t *testing.T) {
+	h := newCoHost(t, cl("p2", "", 1))
+	inner := h.entities
+	h.entities = func(a map[string]any) (string, error) {
+		if a["path"] == "/checkout" {
+			return `{"url":""}`, nil
+		}
+		return inner(a)
+	}
+	wantSee(t, postCheckout(t, payForm()), "/checkout", "payment")
+	if !h.called(releaseStmt) || len(h.fetches) != 0 {
+		t.Error("expected a release and no Stripe call")
+	}
+}
+
+// D7: a second post releases the earlier pending order and closes its session.
+func TestCheckoutReleasesEarlierOrder(t *testing.T) {
+	h := newCoHost(t, cl("p2", "", 1))
+	h.sessions = `["cs_earlier"]`
+	res := postCheckout(t, payForm())
+	if res.Status != 303 || !h.called(releaseCartStmt) || !h.expired("cs_earlier") {
+		t.Errorf("status %d released=%v expired=%v", res.Status, h.called(releaseCartStmt), h.expired("cs_earlier"))
+	}
+	var released, reserved int
+	for i, c := range h.calls {
+		if c.sql == releaseCartStmt {
+			released = i
+		}
+		if c.sql == reserveSQL {
+			reserved = i
+		}
+	}
+	if released > reserved {
+		t.Error("the earlier order was released after the new hold")
+	}
+}
+
+func TestCheckoutCountry(t *testing.T) {
+	h := newCoHost(t, cl("p2", "", 1))
+	res := postCheckout(t, form("do", "country", "country", "US"))
+	wantSee(t, res, "/checkout", "")
+	var saved bool
+	for _, c := range h.execs() {
+		saved = saved || c.sql == sqlSetCountry && c.args[1] == "US"
+	}
+	if !saved {
+		t.Error("country not stored")
+	}
+	for _, cc := range []string{"FR", "us", "", "<b>"} {
+		h = newCoHost(t, cl("p2", "", 1))
+		wantSee(t, postCheckout(t, form("do", "country", "country", cc)), "/checkout", "region")
+		if len(h.execs()) != 0 {
+			t.Errorf("%q: stored", cc)
+		}
+	}
+	h = newCoHost(t)
+	wantSee(t, postCheckout(t, form("do", "other")), "/checkout", "")
+}
+
+func TestCheckoutEmptyCart(t *testing.T) {
+	h := newCoHost(t)
+	wantSee(t, postCheckout(t, payForm()), "/cart", "")
+	if h.called(reserveSQL) {
+		t.Error("reserved an empty cart")
+	}
+}
+
+func payPost(t *testing.T, token string) sdk.HTTPResponse {
+	return send(t, post{pattern: "/pay", body: form("t", token)})
+}
+
+// An old order restarted while its cart holds stock for a newer one goes on
+// to the newer order's pay step, not to an error.
+func TestPayRestartCollidingWithTheCartsLiveHold(t *testing.T) {
+	h := newCoHost(t)
+	h.order = coOrder("expired", "released", "2026-12-31T12:00:00Z", 1)
+	h.lines = "[]"
+	h.entities = func(a map[string]any) (string, error) {
+		if a["id"] == "p1" {
+			return `{"id":"p1","schema_slug":"product","name":"Item p1","status":"published","path":"/x","attributes":{"price":20,"variants":[{"key":"moss","label":"Moss","price":14}]}}`, nil
+		}
+		return checkoutEntries(a)
+	}
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case reHoldSQL:
+			return "", hostErrText(`duplicate key value violates unique constraint "orders_one_hold"`)
+		case sqlCartHoldToken:
+			return `"` + strings.Repeat("b", 32) + `"`, nil
+		}
+		return inner(c)
+	}
+	wantSee(t, payPost(t, testToken), "/checkout?step=pay&t="+strings.Repeat("b", 32), "")
+	if len(h.fetches) != 0 {
+		t.Errorf("a session was opened: %v", h.fetches)
+	}
+}
+
+// The cart's other hold has lapsed but is not released yet: it is released
+// and the restart goes through once.
+func TestPayRestartReleasesTheCartsLapsedHold(t *testing.T) {
+	h := newCoHost(t)
+	h.order = coOrder("expired", "released", "2026-12-31T12:00:00Z", 1)
+	h.lines = "[]"
+	h.entities = func(a map[string]any) (string, error) {
+		if a["id"] == "p1" {
+			return `{"id":"p1","schema_slug":"product","name":"Item p1","status":"published","path":"/x","attributes":{"price":20,"variants":[{"key":"moss","label":"Moss","price":14}]}}`, nil
+		}
+		return checkoutEntries(a)
+	}
+	inner := h.answer
+	holds := 0
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case reHoldSQL:
+			holds++
+			if holds == 1 {
+				return "", hostErrText(`duplicate key value violates unique constraint "orders_one_hold"`)
+			}
+		case releaseCartStmt:
+			return `{"sessions":[]}`, nil
+		case sqlCartHoldToken:
+			return "null", nil
+		}
+		return inner(c)
+	}
+	wantSee(t, payPost(t, testToken), "/checkout?step=pay&t="+testToken, "")
+	if holds != 2 || !h.called(releaseCartStmt) {
+		t.Errorf("holds %d, cart released %v", holds, h.called(releaseCartStmt))
+	}
+}
+
+func TestPayRestartsALapsedOrder(t *testing.T) {
+	h := newCoHost(t)
+	h.order = coOrder("expired", "released", "2026-12-31T12:00:00Z", 1)
+	h.lines = "[]"
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlOrderByToken || c.sql == sqlOrderByID {
+			return h.order, nil
+		}
+		return inner(c)
+	}
+	h.entities = func(a map[string]any) (string, error) {
+		if a["id"] == "p1" {
+			return `{"id":"p1","schema_slug":"product","name":"Item p1","status":"published","path":"/x","attributes":{"price":20,"variants":[{"key":"moss","label":"Moss","price":14}]}}`, nil
+		}
+		return checkoutEntries(a)
+	}
+	res := payPost(t, testToken)
+	wantSee(t, res, "/checkout?step=pay&t="+testToken, "")
+	if !h.called(reHoldSQL) {
+		t.Error("no re-hold")
+	}
+	var create map[string]any
+	for _, f := range h.fetches {
+		if f["url"] == "https://api.stripe.com/v1/checkout/sessions" {
+			create = f
+		}
+	}
+	if create == nil || create["headers"].(map[string]string)["Idempotency-Key"] != "cart-"+testToken+"-2" {
+		t.Fatalf("create = %v", create)
+	}
+	if !h.expired("cs_old") {
+		t.Error("the old session was not closed")
+	}
+	// The old session is closed after the new one is stored.
+	stored, closed := -1, -1
+	for i, c := range h.calls {
+		if c.sql == sqlStoreSession {
+			stored = i
+		}
+	}
+	for i, f := range h.fetches {
+		if strings.HasSuffix(fmt.Sprint(f["url"]), "/cs_old/expire") {
+			closed = i
+		}
+	}
+	if stored < 0 || closed < 1 {
+		t.Errorf("stored %d closed %d", stored, closed)
+	}
+}
+
+func TestPayRefusals(t *testing.T) {
+	lapsed := func(h *coHostT) { h.order = coOrder("expired", "released", "2026-12-31T12:00:00Z", 1) }
+	// Price changed since the order.
+	h := newCoHost(t)
+	lapsed(h)
+	h.order = strings.Replace(h.order, `"unit_amount":1400`, `"unit_amount":1500`, 1)
+	wantSee(t, payPost(t, testToken), "/checkout", "")
+	if h.called(reHoldSQL) {
+		t.Error("re-held after a price change")
+	}
+	// Garbled and unknown tokens.
+	h = newCoHost(t)
+	wantSee(t, payPost(t, "zz"), "/cart", "")
+	if len(h.calls) != 0 {
+		t.Error("a garbled token reached the database")
+	}
+	h = newCoHost(t)
+	h.order = "null"
+	wantSee(t, payPost(t, testToken), "/cart", "")
+	// A paid order goes to its page; a live hold goes back to the pay step.
+	h = newCoHost(t)
+	h.order = coOrder("paid", "sold", "2026-12-31T12:00:00Z", 1)
+	wantSee(t, payPost(t, testToken), "/order?t="+testToken, "")
+	h = newCoHost(t)
+	wantSee(t, payPost(t, testToken), "/checkout?step=pay&t="+testToken, "")
+	if h.called(reHoldSQL) || len(h.fetches) != 0 {
+		t.Error("a live hold was restarted")
+	}
+}
+
+func TestPayShortStock(t *testing.T) {
+	h := newCoHost(t)
+	h.order = coOrder("expired", "released", "2026-12-31T12:00:00Z", 1)
+	h.entities = func(a map[string]any) (string, error) {
+		if a["id"] == "p1" {
+			return `{"id":"p1","schema_slug":"product","name":"Item p1","status":"published","path":"/x","attributes":{"price":20,"variants":[{"key":"moss","label":"Moss","price":14}]}}`, nil
+		}
+		return checkoutEntries(a)
+	}
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == reHoldSQL {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: `new row for relation "stock" violates check constraint "stock_check"`}
+		}
+		return inner(c)
+	}
+	wantSee(t, payPost(t, testToken), "/cart", "soldout")
+	if len(h.fetches) != 0 {
+		t.Error("Stripe called without a hold")
+	}
+}

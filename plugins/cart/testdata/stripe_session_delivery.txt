@@ -1,0 +1,31 @@
+allow_promotion_codes=true
+automatic_tax[enabled]=true
+cancel_url=https://shop.example/checkout?step=pay&t=0123456789abcdef0123456789abcdef
+client_reference_id=0123456789abcdef0123456789abcdef
+expires_at=1798806660
+invoice_creation[enabled]=true
+line_items[0][price_data][currency]=gbp
+line_items[0][price_data][product_data][name]=Tea tin
+line_items[0][price_data][tax_behavior]=inclusive
+line_items[0][price_data][unit_amount]=1200
+line_items[0][quantity]=2
+line_items[1][price_data][currency]=gbp
+line_items[1][price_data][product_data][name]=Mug, Red
+line_items[1][price_data][product_data][tax_code]=txcd_99999999
+line_items[1][price_data][tax_behavior]=inclusive
+line_items[1][price_data][unit_amount]=850
+line_items[1][quantity]=1
+metadata[order_ref]=0123456789abcdef0123456789abcdef
+mode=payment
+phone_number_collection[enabled]=true
+shipping_address_collection[allowed_countries][0]=GB
+shipping_options[0][shipping_rate_data][delivery_estimate][maximum][unit]=business_day
+shipping_options[0][shipping_rate_data][delivery_estimate][maximum][value]=4
+shipping_options[0][shipping_rate_data][delivery_estimate][minimum][unit]=business_day
+shipping_options[0][shipping_rate_data][delivery_estimate][minimum][value]=2
+shipping_options[0][shipping_rate_data][display_name]=Standard
+shipping_options[0][shipping_rate_data][fixed_amount][amount]=495
+shipping_options[0][shipping_rate_data][fixed_amount][currency]=gbp
+shipping_options[0][shipping_rate_data][tax_behavior]=inclusive
+shipping_options[0][shipping_rate_data][type]=fixed_amount
+success_url=https://shop.example/order?t=0123456789abcdef0123456789abcdef&new=1

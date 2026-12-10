@@ -5,6 +5,8 @@ package main
 const (
 	pluginName     = "cart"
 	pathCart       = "/cart"
+	pathCheckout   = "/checkout"
+	pathOrder      = "/order"
 	pathShop       = "/shop" // archive_path, sections 6 and 18
 	prefixProducts = "/products/"
 	schemaProduct  = "product"
@@ -13,6 +15,9 @@ const (
 	secBuy       = "cart_buy"
 	secLines     = "cart_lines"
 	secNotice    = "cart_notice"
+	secCheckout  = "cart_checkout"
+	secPay       = "cart_pay"
+	secOrder     = "cart_order"
 	buyBlockID   = "cart-buy"
 	cartBlockID  = "cart-lines"
 	actionPrefix = "/p/cart"
@@ -21,6 +26,10 @@ const (
 	routeUpdate = "/update"
 	routeRemove = "/remove"
 	routeNote   = "/note"
+
+	routeCheckout = "/checkout"
+	routePay      = "/pay"
+	routeWebhook  = "/stripe/webhook"
 
 	// Form fields (section 19).
 	fieldEntry   = "entry"
@@ -33,7 +42,14 @@ const (
 	cartMaxAge   = 2592000
 	msgMaxAge    = 60
 	hdrFetchSite = "sec-fetch-site"
+	hdrStripeSig = "stripe-signature"
 	cronMaintain = "maintain"
+	cronMail     = "mail"
+
+	// Page query keys (section 7).
+	qT    = "t"
+	qStep = "step"
+	qNew  = "new"
 
 	// Product entry attributes (section 18).
 	kPrice       = "price"
@@ -45,6 +61,8 @@ const (
 	kSpecs       = "specs"
 	kStep        = "quantity_step"
 	kMin         = "min_per_order"
+	kWeight      = "weight_g"
+	kTaxCode     = "tax_code"
 
 	// Settings (section 16.1).
 	sShopCountry   = "shop_country"
@@ -53,6 +71,20 @@ const (
 	sTaxRate       = "tax_rate_percent"
 	sNewStock      = "new_product_stock"
 
+	sShopName     = "shop_name"
+	sAutoTax      = "stripe_automatic_tax"
+	sStripeKey    = "stripe_secret_key"
+	sStripeHook   = "stripe_webhook_secret"
+	sPromoCodes   = "allow_promotion_codes"
+	sInvoice      = "invoice_creation"
+	sCollectPhone = "collect_phone"
+	sOrderPrefix  = "order_prefix"
+	sSenderName   = "sender_name"
+	sConfirmText  = "confirmation_text"
+	sOwnerEmail   = "owner_email"
+	sTermsPath    = "terms_path"
+	sHoldMinutes  = "hold_minutes"
+
 	maxLines     = 50
 	maxLineQty   = 99
 	maxSpecs     = 20
@@ -60,6 +92,14 @@ const (
 	maxSpecValue = 120
 	maxNote      = 500
 	maxVariants  = 100
+	maxPickups   = 3 // max_pickup_locations, a code limit (section 15)
+
+	// Email kinds written by this part (section 16.2).
+	mailOrderConfirmed    = "order_confirmed"
+	mailOwnerNewOrder     = "owner_new_order"
+	mailOwnerPaidShort    = "owner_paid_short"
+	mailOwnerAddressCheck = "owner_address_check"
+	mailOwnerDoublePaid   = "owner_double_paid"
 
 	lowStockShown = 3 // buy box "Only N left"; a code constant, not a setting
 

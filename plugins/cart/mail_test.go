@@ -1,0 +1,398 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+const mailSettings = `{"currency":"GBP","order_prefix":"HL-","owner_email":"owner@example.com","confirmation_text":"Thanks for supporting a small shop.",` +
+	`"stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
+
+// mailHost answers the queue and the order read. queue is the entries still
+// to claim; each claim pops one.
+type mailHostT struct {
+	*coHostT
+	queue []queuedMail
+	done  []int64 // ids deleted
+	retry []call
+}
+
+func newMailHost(t *testing.T, order string, queue ...queuedMail) *mailHostT {
+	h := &mailHostT{coHostT: newCoHost(t), queue: queue}
+	h.settings = mailSettings
+	h.order = order
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case sqlClaimMail:
+			if len(h.queue) == 0 {
+				return "null", nil
+			}
+			q := h.queue[0]
+			h.queue = h.queue[1:]
+			b, _ := json.Marshal(q)
+			return string(b), nil
+		case sqlMailDone:
+			h.done = append(h.done, c.args[0].(int64))
+			return "null", nil
+		case sqlMailRetry:
+			h.retry = append(h.retry, c)
+			return "null", nil
+		}
+		return inner(c)
+	}
+	return h
+}
+
+func never() bool { return false }
+
+func TestMailClaimStatement(t *testing.T) {
+	h := newMailHost(t, orderJSON(nil))
+	if err := drainMail(never, 5); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.calls) != 1 || h.calls[0].sql != sqlClaimMail {
+		t.Fatalf("calls = %+v", h.calls)
+	}
+	// One statement: the lease moves next_at and skips what another drain holds.
+	for _, w := range []string{"FOR UPDATE SKIP LOCKED", "UPDATE mail_queue", "RETURNING"} {
+		if !strings.Contains(sqlClaimMail, w) {
+			t.Errorf("claim lacks %q", w)
+		}
+	}
+	if h.calls[0].args[0] != stamp(now()) || h.calls[0].args[1] != int64(120) {
+		t.Errorf("args = %v", h.calls[0].args)
+	}
+	for _, s := range []string{sqlClaimMail, sqlMailDone, sqlMailRetry} {
+		assertGuardWords(t, s)
+	}
+}
+
+func TestMailSuccessDeletes(t *testing.T) {
+	h := newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com"}),
+		queuedMail{ID: 5, Kind: mailOrderConfirmed, OrderID: 7}, queuedMail{ID: 6, Kind: mailOwnerNewOrder, OrderID: 7})
+	if err := drainMail(never, 10); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.mails) != 2 || len(h.done) != 2 || h.done[0] != 5 || h.done[1] != 6 {
+		t.Errorf("%d mails, deleted %v", len(h.mails), h.done)
+	}
+}
+
+func TestMailStopsAndBacksOff(t *testing.T) {
+	for _, code := range []string{sdk.ErrRateLimited, sdk.ErrUnavailable} {
+		h := newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com"}),
+			queuedMail{ID: 5, Kind: mailOrderConfirmed, OrderID: 7}, queuedMail{ID: 6, Kind: mailOwnerNewOrder, OrderID: 7})
+		h.fakeHost.t = t
+		orig := callHost
+		callHost = func(fn string, args, out any) error {
+			if fn == sdk.FnMailSend {
+				return &sdk.HostError{Code: code}
+			}
+			return orig(fn, args, out)
+		}
+		if err := drainMail(never, 10); err != nil {
+			t.Fatal(err)
+		}
+		callHost = orig
+		if len(h.done) != 0 || len(h.retry) != 0 || len(h.queue) != 1 {
+			t.Errorf("%s: deleted %v, retried %d, %d left: the drain must stop and leave the lease", code, h.done, len(h.retry), len(h.queue))
+		}
+	}
+
+	h := newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com"}),
+		queuedMail{ID: 5, Kind: mailOrderConfirmed, OrderID: 7, Attempts: 2}, queuedMail{ID: 6, Kind: mailOrderConfirmed, OrderID: 7, Attempts: 9})
+	orig := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnMailSend {
+			return errors.New("refused")
+		}
+		return orig(fn, args, out)
+	}
+	defer func() { callHost = orig }()
+	if err := drainMail(never, 10); err != nil {
+		t.Fatal(err)
+	}
+	// 5 minutes doubled twice: 20 minutes; the tenth failure drops the entry.
+	if len(h.retry) != 1 || h.retry[0].args[0] != int64(5) || h.retry[0].args[1] != "2027-01-01T12:20:00Z" {
+		t.Errorf("retry = %+v", h.retry)
+	}
+	if len(h.done) != 1 || h.done[0] != 6 {
+		t.Errorf("deleted %v", h.done)
+	}
+}
+
+func TestMailDropsWhatCannotBeSent(t *testing.T) {
+	// unknown kind (cart-admin adds its own later), no customer email.
+	h := newMailHost(t, orderJSON(nil),
+		queuedMail{ID: 1, Kind: "order_shipped", OrderID: 7}, queuedMail{ID: 2, Kind: mailOrderConfirmed, OrderID: 7})
+	if err := drainMail(never, 10); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.mails) != 0 || len(h.done) != 2 {
+		t.Errorf("%d mails, deleted %v", len(h.mails), h.done)
+	}
+	if len(h.logs) == 0 || !strings.Contains(h.logs[0], "mail_kind") {
+		t.Errorf("logs = %v", h.logs)
+	}
+	// D9: an owner mail without an owner email.
+	h = newMailHost(t, orderJSON(nil), queuedMail{ID: 3, Kind: mailOwnerNewOrder, OrderID: 7})
+	h.settings = `{"currency":"GBP"}`
+	if err := drainMail(never, 10); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.mails) != 0 || len(h.done) != 1 {
+		t.Errorf("%d mails, deleted %v", len(h.mails), h.done)
+	}
+	// An order that is gone.
+	h = newMailHost(t, "null", queuedMail{ID: 4, Kind: mailOrderConfirmed, OrderID: 7})
+	if err := drainMail(never, 10); err != nil || len(h.mails) != 0 || len(h.done) != 1 {
+		t.Errorf("err %v, %d mails, deleted %v", err, len(h.mails), h.done)
+	}
+}
+
+func TestMailHostErrorKeepsTheEntry(t *testing.T) {
+	h := newMailHost(t, orderJSON(nil), queuedMail{ID: 4, Kind: mailOrderConfirmed, OrderID: 7})
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlOrderByID {
+			return "", errors.New("down")
+		}
+		return inner(c)
+	}
+	_ = drainMail(never, 10)
+	if len(h.done) != 0 || len(h.retry) != 1 {
+		t.Errorf("deleted %v, retried %d", h.done, len(h.retry))
+	}
+}
+
+func TestMailCronFailsOpen(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) {
+		return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "secret detail"}
+	}
+	mailCron(mailBudget)
+	if len(h.logs) != 1 || !strings.Contains(h.logs[0], sdk.ErrUnavailable) || strings.Contains(h.logs[0], "secret") {
+		t.Errorf("logs = %v", h.logs)
+	}
+}
+
+func composeOne(t *testing.T, h *mailHostT, kind string) outMail {
+	t.Helper()
+	m, ok, err := compose(kind, 7, "")
+	if err != nil || !ok {
+		t.Fatalf("compose %s: ok %v err %v", kind, ok, err)
+	}
+	return m
+}
+
+func TestMailComposeDoublePaidNamesTheIntent(t *testing.T) {
+	h := newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com"}))
+	m, ok, err := compose(mailOwnerDoublePaid, 7, "pi_test_9")
+	if err != nil || !ok {
+		t.Fatalf("compose: ok %v err %v", ok, err)
+	}
+	_ = h
+	if !strings.Contains(m.Subject, "HL-1042") || !strings.Contains(m.Text, "pi_test_9") || !strings.Contains(m.Text, "not refunded automatically") {
+		t.Errorf("%q %q", m.Subject, m.Text)
+	}
+	if got := (queuedMail{Kind: mailOwnerDoublePaid, Dedupe: "owner_double_paid:7:pi_test_9"}).detail(); got != "pi_test_9" {
+		t.Errorf("detail %q", got)
+	}
+}
+
+func TestMailComposeConfirmed(t *testing.T) {
+	h := newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com"}))
+	m := composeOne(t, h, mailOrderConfirmed)
+	if m.To != "sam@example.com" || m.Subject != "Your order HL-1042" {
+		t.Errorf("to %q subject %q", m.To, m.Subject)
+	}
+	want := "Thank you, Sam. Your order is in.\n\nOrder HL-1042 is paid.\n\n" +
+		"Waffle tea towel, Moss: £14.00\nSmoked sea salt × 2: £15.00\nTracked 48: £3.95\nPaid: £32.95\n\n" +
+		"Going to 12 Elm Road, Leeds. We'll email the tracking link when it leaves the shop.\n\n" +
+		"Thanks for supporting a small shop.\n\n" +
+		"Your order: https://shop.example/order?t=" + testToken + "\n"
+	if m.Text != want {
+		t.Errorf("text:\n%s\nwant:\n%s", m.Text, want)
+	}
+	if !strings.Contains(m.HTML, `<a href="https://shop.example/order?t=`+testToken+`">`) {
+		t.Errorf("html = %s", m.HTML)
+	}
+	for _, s := range []string{coKey, coHook} {
+		if strings.Contains(m.Text+m.HTML+m.Subject, s) {
+			t.Error("a secret is in the mail")
+		}
+	}
+}
+
+func TestMailComposePickup(t *testing.T) {
+	h := newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com", "method": "collection", "shipping_total": 0, "total": 2900, "paid_amount": 2900,
+		"pickup": map[string]any{"name": "Harrow Lane", "address": "14 Harrow Lane", "hours": "9-5", "instructions": "Ask at the till"}}))
+	m := composeOne(t, h, mailOrderConfirmed)
+	for _, w := range []string{"Collect from Harrow Lane: free\n", "Collect from: Harrow Lane, 14 Harrow Lane, 9-5, Ask at the till.\n", "Paid: £29.00\n"} {
+		if !strings.Contains(m.Text, w) {
+			t.Errorf("text lacks %q:\n%s", w, m.Text)
+		}
+	}
+}
+
+func TestMailComposeOwner(t *testing.T) {
+	h := newMailHost(t, orderJSON(map[string]any{"name": "Sam Hill"}))
+	m := composeOne(t, h, mailOwnerNewOrder)
+	if m.To != "owner@example.com" || m.Subject != "New order HL-1042 from Sam Hill" || !strings.HasPrefix(m.Text, "Order HL-1042 is paid.\n\n") {
+		t.Errorf("new order = %+v", m)
+	}
+	m = composeOne(t, h, mailOwnerPaidShort)
+	if m.Text != "Order HL-1042 is paid, but stock ran out. Refund or back-order.\n\n"+
+		"Waffle tea towel, Moss: £14.00\nSmoked sea salt × 2: £15.00\nTracked 48: £3.95\nPaid: £32.95\n\n" {
+		t.Errorf("paid short text = %q", m.Text)
+	}
+	m = composeOne(t, h, mailOwnerAddressCheck)
+	if m.Text != "Order HL-1042 is paid, but the delivery address is outside the regions this delivery zone serves. Refund it or offer collection.\n\n" {
+		t.Errorf("address check text = %q", m.Text)
+	}
+}
+
+func TestMailSubjectIsOneLine(t *testing.T) {
+	h := newMailHost(t, orderJSON(map[string]any{"name": "Sam\r\nBcc: evil@example.com"}))
+	m := composeOne(t, h, mailOwnerNewOrder)
+	if strings.ContainsAny(m.Subject, "\r\n") {
+		t.Errorf("subject = %q", m.Subject)
+	}
+	if err := sendMail(outMail{To: "owner@example.com", Subject: "a\nb\r\nc"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.mails[0]["subject"]; got != "a b  c" {
+		t.Errorf("sent subject = %q", got)
+	}
+	long := strings.Repeat("é", 300)
+	_ = sendMail(outMail{To: "owner@example.com", Subject: long})
+	if n := len([]rune(h.mails[1]["subject"].(string))); n != maxSubject {
+		t.Errorf("%d runes", n)
+	}
+}
+
+// A5: the whole path with signed test-event fixtures: checkout, the session
+// form, a signed completed event, the order page, the queued mail, a replay,
+// and a wrong token.
+type shopState struct {
+	status string
+	number int64
+	email  string
+	queue  []queuedMail
+	sold   int
+}
+
+func TestA5CheckoutToPaidOrderAndMail(t *testing.T) {
+	h := newCoHost(t, cl("p1", "moss", 1))
+	st := &shopState{status: "pending"}
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case sqlOrderByToken:
+			if c.args[0] != testToken {
+				return "null", nil
+			}
+			fallthrough
+		case sqlOrderByID:
+			var o map[string]any
+			_ = json.Unmarshal([]byte(coOrder(st.status, "held", "2027-01-01T12:31:00Z", 1)), &o)
+			o["stripe_session_id"] = "cs_test_new"
+			if st.status == "paid" {
+				o["hold_state"] = "sold"
+				o["number"], o["email"], o["name"] = st.number, st.email, "Pat Buyer"
+				o["ship_line1"], o["ship_city"], o["paid_amount"] = "1 High St", "Leeds", 1795
+			}
+			b, _ := json.Marshal(o)
+			return string(b), nil
+		case sqlEventSeen:
+			return strconv.FormatBool(st.sold > 0), nil
+		case sqlZoneRegions:
+			return `[]`, nil
+		case sellSQL:
+			if st.status == "paid" {
+				return `{"outcome":null}`, nil
+			}
+			st.status, st.number, st.email = "paid", 1042, c.args[4].(string)
+			st.sold++
+			var kinds []string
+			_ = json.Unmarshal([]byte(c.args[15].(string)), &kinds)
+			for i, k := range kinds {
+				st.queue = append(st.queue, queuedMail{ID: int64(i + 1), Kind: k, OrderID: 7})
+			}
+			return `{"outcome":"sold"}`, nil
+		case sqlClaimMail:
+			if len(st.queue) == 0 {
+				return "null", nil
+			}
+			b, _ := json.Marshal(st.queue[0])
+			st.queue = st.queue[1:]
+			return string(b), nil
+		}
+		return inner(c)
+	}
+	h.settings = mailSettings
+
+	// Checkout opens the payment session.
+	res := postCheckout(t, payForm("confirm_0", "1", "price", "1", "total", "1"))
+	if res.Status != 303 || len(h.fetches) != 1 {
+		t.Fatalf("checkout: status %d, %d provider calls", res.Status, len(h.fetches))
+	}
+	form, _ := url.ParseQuery(h.fetches[0]["body"].(string))
+	if form.Get("client_reference_id") != testToken || form.Get("success_url") != "https://shop.example/order?t="+testToken+"&new=1" {
+		t.Fatalf("session form = %v", form)
+	}
+
+	// The order page before payment.
+	if html := orderHTML(t, orderIn(testToken, "new", "1")); !strings.Contains(html, "We are confirming your payment") {
+		t.Errorf("pending page:\n%s", html)
+	}
+
+	// The signed completed event books the payment.
+	body := event("evt_a5", "checkout.session.completed", "paid", ship(shipNew, "", "LS1 1AA", "GB"))
+	body = strings.ReplaceAll(body, "cs_test_new1", "cs_test_new")
+	ts := strconv.FormatInt(now().Unix(), 10)
+	req := hookRequest(body, "t="+ts+",v1="+sign(coHook, ts, body))
+	if code, _ := postHook(t, req); code != 200 {
+		t.Fatalf("webhook status %d", code)
+	}
+	if st.status != "paid" || st.email != "buyer@example.com" {
+		t.Fatalf("state = %+v", st)
+	}
+
+	// The order page shows Paid; a wrong token is not found.
+	html := orderHTML(t, orderIn(testToken, "new", "1"))
+	wantAll(t, html, "Order HL-1042 · paid", "Thank you, Pat.", "Paid £17.95", "Going to 1 High St, Leeds.")
+	bad := runFilter(t, orderIn(strings.Repeat("0", 32)))
+	if len(bad.Blocks) != 1 || !strings.Contains(renderSection(t, bad.Blocks[0].Type, bad.Blocks[0].Content), "Order not found.") {
+		t.Errorf("wrong token: %+v", bad.Blocks)
+	}
+
+	// A replay of the same event books nothing more.
+	if code, _ := postHook(t, req); code != 200 || st.sold != 1 {
+		t.Errorf("replay: status %d, %d sales", code, st.sold)
+	}
+
+	// The queue drains: the customer once, the owner once.
+	if err := drainMail(never, 10); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.mails) != 2 || len(st.queue) != 0 {
+		t.Fatalf("%d mails sent, %d queued", len(h.mails), len(st.queue))
+	}
+	if to := h.mails[0]["to"].([]string); len(to) != 1 || to[0] != "buyer@example.com" {
+		t.Errorf("customer mail to %v", to)
+	}
+	if !strings.Contains(h.mails[0]["text"].(string), "https://shop.example/order?t="+testToken) {
+		t.Errorf("customer mail has no order link: %v", h.mails[0]["text"])
+	}
+	if to := h.mails[1]["to"].([]string); to[0] != "owner@example.com" {
+		t.Errorf("owner mail to %v", to)
+	}
+}

@@ -47,7 +47,7 @@ func TestManifestValidAndCompatible(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`(?m)^require hatamoto\.dev/sdk v0\.30\.\d+$`).Match(mod) {
+	if !regexp.MustCompile(`(?m)^(require\s+|\s+)hatamoto\.dev/sdk v0\.30\.\d+$`).Match(mod) {
 		t.Fatal("go.mod must require hatamoto.dev/sdk v0.30.x")
 	}
 }
@@ -68,7 +68,7 @@ func TestNoShippedSchemas(t *testing.T) {
 	}
 }
 
-func TestManifestCatalogue(t *testing.T) {
+func TestManifestCheckout(t *testing.T) {
 	m := loadManifest(t, "plugin.json")
 	eq := func(what string, got, want []string) {
 		t.Helper()
@@ -76,28 +76,58 @@ func TestManifestCatalogue(t *testing.T) {
 			t.Errorf("%s = %v, want %v", what, got, want)
 		}
 	}
-	eq("permissions", m.Permissions, []string{"entities.read", "db", "settings", "log"})
+	eq("permissions", m.Permissions, []string{"entities.read", "db", "settings", "log", "http.fetch", "mail.send"})
+	eq("allowed_hosts", m.AllowedHosts, []string{"api.stripe.com"})
 	eq("cookies", m.Cookies, []string{"cart", "msg"})
-	eq("request_headers", m.RequestHeaders, []string{"sec-fetch-site"})
-	eq("page_paths", m.PagePaths, []string{"/cart"})
+	eq("request_headers", m.RequestHeaders, []string{"stripe-signature", "sec-fetch-site"})
+	eq("page_paths", m.PagePaths, []string{"/cart", "/checkout", "/order"})
 	eq("page_path_prefixes", m.PagePathPrefixes, []string{"/products/"})
-	if len(m.PageQuery)+len(m.Funcs)+len(m.BuilderSources)+len(m.AllowedHosts) != 0 || m.UI != nil {
-		t.Error("page_query, funcs, builder_sources, allowed_hosts and ui belong to later parts")
+	eq("page_query", m.PageQuery, []string{"t", "step", "new", "w"})
+	if len(m.Funcs)+len(m.BuilderSources) != 0 || m.UI != nil {
+		t.Error("funcs, builder_sources and ui belong to later parts")
 	}
-	if len(m.Routes) != 4 {
+	if len(m.Routes) != 7 {
 		t.Fatalf("routes = %v", m.Routes)
 	}
-	for i, p := range []string{"/add", "/update", "/remove", "/note"} {
+	for i, p := range []string{"/add", "/update", "/remove", "/note", "/checkout", "/pay", "/stripe/webhook"} {
 		if r := m.Routes[i]; r.Method != "POST" || r.Path != p || !r.Public {
 			t.Errorf("route %d = %+v, want public POST %s", i, r, p)
 		}
 	}
-	if len(m.Cron) != 1 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "5m" {
+	if len(m.Cron) != 2 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "5m" || m.Cron[1].Name != "mail" || m.Cron[1].Every != "5m" {
 		t.Errorf("cron = %v", m.Cron)
 	}
-	eq("settings", settingKeys(t, m), []string{"currency", "new_product_stock", "prices_include_tax", "shop_country", "tax_rate_percent"})
-	for _, banned := range []string{"site.scripts", "kv", "data.seal", "entities.write.own"} {
-		if slices.Contains(m.Permissions, banned) {
+	if m.Limits.HookTimeoutsMS["on_cron_mail"] != 10000 {
+		t.Errorf("on_cron_mail timeout = %d", m.Limits.HookTimeoutsMS["on_cron_mail"])
+	}
+	keys := settingKeys(t, m)
+	if len(keys) != 18 {
+		t.Errorf("settings = %v, want 18 keys", keys)
+	}
+	eq("settings", keys, []string{
+		"allow_promotion_codes", "collect_phone", "confirmation_text", "currency", "hold_minutes",
+		"invoice_creation", "new_product_stock", "order_prefix", "owner_email", "prices_include_tax",
+		"sender_name", "shop_country", "shop_name", "stripe_automatic_tax", "stripe_secret_key",
+		"stripe_webhook_secret", "tax_rate_percent", "terms_path",
+	})
+	var schema struct {
+		Properties map[string]struct {
+			WriteOnly bool `json:"writeOnly"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(m.SettingsSchema, &schema); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"stripe_secret_key", "stripe_webhook_secret"} {
+		if !schema.Properties[k].WriteOnly {
+			t.Errorf("%s must be writeOnly", k)
+		}
+	}
+	if m.Version != "0.1.0" {
+		t.Errorf("version = %q, the release part owns the bump", m.Version)
+	}
+	for _, banned := range []string{"site.scripts", "kv", "data.seal", "entities.write.own", "http.fetch.any"} {
+		if slices.Contains(m.Permissions, sdk.Permission(banned)) {
 			t.Errorf("permission %s must not be declared", banned)
 		}
 	}
@@ -115,7 +145,7 @@ func TestManifestWasmExports(t *testing.T) {
 		got = append(got, sub[1])
 	}
 	slices.Sort(got)
-	if want := []string{"filter_render_page", "http_handle", "on_cron_maintain"}; !slices.Equal(got, want) {
+	if want := []string{"filter_render_page", "http_handle", "on_cron_mail", "on_cron_maintain"}; !slices.Equal(got, want) {
 		t.Errorf("exports = %v, want %v", got, want)
 	}
 	for _, c := range m.Cron {

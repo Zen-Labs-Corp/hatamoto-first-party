@@ -1,0 +1,165 @@
+package main
+
+import (
+	"html/template"
+	"strconv"
+	"strings"
+
+	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
+)
+
+// A mail is one small document: paragraphs, label and value rows and links.
+// The same document gives the text and the HTML part, so the two never differ.
+type mailDoc struct {
+	Subject string
+	To      string
+	Lead    []string
+	Rows    [][2]string
+	After   []string
+	Links   [][2]string // label, URL
+}
+
+var mailTmpl = template.Must(template.New("mail").Parse(`{{range .Lead}}<p>{{.}}</p>
+{{end}}{{if .Rows}}<table>{{range .Rows}}<tr><td>{{index . 0}}</td><td>{{index . 1}}</td></tr>
+{{end}}</table>
+{{end}}{{range .After}}<p>{{.}}</p>
+{{end}}{{range .Links}}<p>{{index . 0}}: <a href="{{index . 1}}">{{index . 1}}</a></p>
+{{end}}`))
+
+func (d mailDoc) text() string {
+	var b strings.Builder
+	for _, l := range d.Lead {
+		b.WriteString(l + "\n\n")
+	}
+	for _, r := range d.Rows {
+		b.WriteString(r[0] + ": " + r[1] + "\n")
+	}
+	if len(d.Rows) > 0 {
+		b.WriteString("\n")
+	}
+	for _, l := range d.After {
+		b.WriteString(l + "\n\n")
+	}
+	for _, l := range d.Links {
+		b.WriteString(l[0] + ": " + l[1] + "\n")
+	}
+	return b.String()
+}
+
+func (d mailDoc) out() (outMail, bool, error) {
+	var h strings.Builder
+	if err := mailTmpl.Execute(&h, d); err != nil {
+		return outMail{}, false, err
+	}
+	return outMail{To: d.To, Subject: d.Subject, Text: d.text(), HTML: h.String()}, true, nil
+}
+
+// compose builds the message of a queue entry. ok is false when there is
+// nothing to send: an unknown kind (logged by code, the queue must not stick),
+// an order that is gone or has no number yet, or no recipient (a customer
+// without an email, an owner mail without an owner email).
+func compose(kind string, orderID int64, detail string) (outMail, bool, error) {
+	switch kind {
+	case mailOrderConfirmed, mailOwnerNewOrder, mailOwnerPaidShort, mailOwnerAddressCheck, mailOwnerDoublePaid:
+	default:
+		logLine("cart mail skipped: mail_kind")
+		return outMail{}, false, nil
+	}
+	o, err := loadOrder(orderID)
+	if err != nil || o == nil || o.Number == 0 {
+		return outMail{}, false, err
+	}
+	f, err := readFlow()
+	if err != nil {
+		return outMail{}, false, err
+	}
+	ref := f.OrderPrefix + strconv.FormatInt(o.Number, 10)
+	var doc mailDoc
+	switch kind {
+	case mailOrderConfirmed:
+		if !validEmail(o.Email) {
+			return outMail{}, false, nil
+		}
+		doc = confirmedDoc(o, f, ref)
+		doc.To = o.Email
+	default:
+		if f.OwnerEmail == "" {
+			logLine("cart mail " + kind + " skipped: no owner email")
+			return outMail{}, false, nil
+		}
+		doc = ownerDoc(kind, o, ref, detail)
+		doc.To = f.OwnerEmail
+	}
+	return doc.out()
+}
+
+// orderRows are the lines of an order with their prices, the delivery or
+// collection line and the total paid.
+func orderRows(o *orderView) [][2]string {
+	var rows [][2]string
+	for _, l := range o.Lines {
+		name := plainText(l.Name, false)
+		if l.VariantLabel != "" {
+			name += ", " + plainText(l.VariantLabel, false)
+		}
+		if l.Qty > 1 {
+			name += " × " + strconv.Itoa(l.Qty)
+		}
+		rows = append(rows, [2]string{name, cartmath.Full(l.Unit*int64(l.Qty), o.Currency)})
+	}
+	label := plainText(o.RateName, false)
+	if o.Method == methodCollection {
+		label = "Collect from " + plainText(o.Pickup.Name, false)
+	}
+	rows = append(rows, [2]string{label, priceText(o.ShippingTotal, o.Currency)})
+	paid := o.Total
+	if o.PaidAmount != nil {
+		paid = *o.PaidAmount
+	}
+	return append(rows, [2]string{"Paid", cartmath.Full(paid, o.Currency)})
+}
+
+func confirmedDoc(o *orderView, f flow, ref string) mailDoc {
+	d := mailDoc{Subject: "Your order " + ref}
+	d.Lead = []string{thanksText(o.Name), "Order " + ref + " is paid."}
+	d.Rows = orderRows(o)
+	if o.Method == methodCollection {
+		d.After = append(d.After, "Collect from: "+strings.Join(nonEmpty(
+			plainText(o.Pickup.Name, false), plainText(o.Pickup.Address, false),
+			plainText(o.Pickup.Hours, false), plainText(o.Pickup.Instructions, false)), ", ")+".")
+	} else if where := strings.Join(nonEmpty(plainText(o.ShipLine1, false), plainText(o.ShipCity, false)), ", "); where != "" {
+		d.After = append(d.After, "Going to "+where+". We'll email the tracking link when it leaves the shop.")
+	}
+	if f.Confirmation != "" {
+		d.After = append(d.After, plainText(f.Confirmation, true))
+	}
+	if origin := siteOrigin(); origin != "" {
+		d.Links = [][2]string{{"Your order", origin + pathOrder + "?" + qT + "=" + o.Token}}
+	}
+	return d
+}
+
+func ownerDoc(kind string, o *orderView, ref, detail string) mailDoc {
+	d := mailDoc{}
+	switch kind {
+	case mailOwnerNewOrder:
+		d.Subject = "New order " + ref
+		if n := plainText(o.Name, false); n != "" {
+			d.Subject += " from " + n
+		}
+		d.Lead = []string{"Order " + ref + " is paid."}
+		d.Rows = orderRows(o)
+	case mailOwnerPaidShort:
+		d.Subject = "Order " + ref + " is paid, stock ran out"
+		d.Lead = []string{"Order " + ref + " is paid, but stock ran out. Refund or back-order."}
+		d.Rows = orderRows(o)
+	case mailOwnerDoublePaid:
+		d.Subject = "Order " + ref + " was paid twice"
+		d.Lead = []string{"Order " + ref + " was paid a second time and booked once. Refund the extra payment in Stripe: payment intent " +
+			capRunes(plainText(detail, false), maxContactText) + ". It was not refunded automatically."}
+	default: // mailOwnerAddressCheck
+		d.Subject = "Order " + ref + ": check the address"
+		d.Lead = []string{"Order " + ref + " is paid, but the delivery address is outside the regions this delivery zone serves. Refund it or offer collection."}
+	}
+	return d
+}

@@ -51,7 +51,7 @@ Never `entity_schema` (it would force `entities.write.own`), never `site.scripts
 | `cart` | browser `hmp_cart_cart` | cart-catalogue | random 128-bit id, 30 days (`max_age` 2592000), HttpOnly, SameSite=Lax, Secure on HTTPS, strictly necessary |
 | `msg` | browser `hmp_cart_msg` | cart-catalogue | one-shot message code after a refused or failed form post (for example `step6`), `max_age` 60, HttpOnly, SameSite=Lax, Secure on HTTPS, cleared when shown, strictly necessary |
 
-Message codes of `msg`: `qty`, `lines`, `step`, `min`, `max`, `owner`, `unknown`, `gone`, `soldout`, `stock`, `note`, `error`; a code may carry a number of up to 4 digits (`max_per_order` goes up to 9999).
+Message codes of `msg`: `qty`, `lines`, `step`, `min`, `max`, `owner`, `unknown`, `gone`, `soldout`, `stock`, `note`, `error`, `method`, `region`, `ticks`, `payment`; a code may carry a number of up to 4 digits (`max_per_order` goes up to 9999).
 
 A public route response with a declared cookie is never shared-cacheable (core rewrites `public`/`s-maxage` to private, no-store), including `GET /feed.xml`. Set it with `set_cookies`, never a `Set-Cookie` header.
 
@@ -189,8 +189,10 @@ Schema `plugin_cart`. Per plugin, goose Up only; append, never renumber.
 | `002_checkout.sql` | `orders`, `order_lines`, `zones`, `pickup_locations`, `withdrawals`, `stripe_events`, `mail_queue`, plus `zones.regions` (jsonb), `orders.region` (text), `orders.address_check` (bool) | cart-checkout | `withdrawals` is created here so cart-admin and cart-discovery need no schema edge |
 | `003_admin.sql` | only if the part needs one | cart-admin | |
 | `004_discovery.sql` | only if the part needs one | cart-discovery | |
+| `carts` column `country` | `002_checkout.sql` | cart-checkout | country chosen on `/checkout`, `''` until chosen |
 | `stock` invariant | `CHECK (reserved >= 0 AND reserved <= on_hand)` | cart-catalogue | |
 | data kept | carts pruned 30 days after the last change; order contact data anonymised after `retention_years` (lines and amounts kept) | cart-checkout | `orders.region` is kept and anonymised with the order |
+| holds | `orders.hold_state`, `orders.hold_until` | cart-checkout | a hold is its order; there is no holds table |
 | `max_pickup_locations` | 3 | cart-admin | a code limit, not a setting |
 
 ## 16. Settings, emails and markup classes
@@ -245,6 +247,7 @@ Schema `plugin_cart`. Per plugin, goose Up only; append, never renumber.
 | `owner_new_order` | owner | cart-checkout | |
 | `owner_paid_short` | owner | cart-checkout | |
 | `owner_address_check` | owner | cart-checkout | see section 17 |
+| `owner_double_paid` | owner | cart-checkout | appended: a second payment for an order already paid; the dedupe key ends in the Stripe payment intent to refund |
 | `owner_withdrawal` | owner | cart-discovery | |
 | `owner_low_stock` | owner | cart-admin | |
 
@@ -278,6 +281,7 @@ Schema `plugin_cart`. Per plugin, goose Up only; append, never renumber.
 | `cart-withdraw` | `/order?w=...` | cart-discovery | |
 | `cart-notice` | any cart page | cart-catalogue | |
 | `cart-testmode` | `/checkout` | cart-checkout | |
+| `cart-pickup` | `/order` | cart-checkout | the collection location card: heading "Collect from", then name, address, hours, instructions, ready text |
 | `cart-badge` | product cards and archives | cart-catalogue | modifiers `is-sold-out`, `is-low` |
 | `cart-button` | any cart page | cart-catalogue | |
 | `cart-specs` | facts table in `cart_buy` | cart-catalogue | see section 17 |

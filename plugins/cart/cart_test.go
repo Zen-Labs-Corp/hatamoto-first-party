@@ -188,3 +188,17 @@ func TestMsgRoundTripMax(t *testing.T) {
 		}
 	}
 }
+
+func TestMsgCheckoutCodes(t *testing.T) {
+	for _, code := range []string{"method", "region", "ticks", "payment"} {
+		if c, n, ok := parseMsg(code); !ok || c != code || n != 0 {
+			t.Errorf("parseMsg(%q) = %q,%d,%v", code, c, n, ok)
+		}
+		if messageFor(code, 0) == "" {
+			t.Errorf("no text for %q", code)
+		}
+		if v := msgCookie(cartmath.Refusal{Code: code}).Value; v != code {
+			t.Errorf("cookie for %q = %q", code, v)
+		}
+	}
+}

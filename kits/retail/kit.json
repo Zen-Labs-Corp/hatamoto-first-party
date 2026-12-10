@@ -340,6 +340,7 @@
         {
           "type": "content",
           "props": {
+            "anchor": "cart",
             "headline": "Checkout",
             "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
           }
@@ -354,6 +355,7 @@
         {
           "type": "content",
           "props": {
+            "anchor": "cart",
             "headline": "Your order",
             "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
           }

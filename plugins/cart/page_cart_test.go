@@ -213,8 +213,7 @@ func TestCartPageFailsOpen(t *testing.T) {
 	}
 }
 
-// The gap line is shown when a threshold is wired (the checkout part does it);
-// today the page has none.
+// The gap line is built from the home zone's free-delivery threshold.
 func TestCartGapDisplay(t *testing.T) {
 	if got := gapText(2100, "UK", "GBP"); got != "£21 more for free UK delivery" {
 		t.Errorf("gap = %q", got)
@@ -226,8 +225,23 @@ func TestCartGapDisplay(t *testing.T) {
 	if !strings.Contains(html, `<p class="cart-gap">£21 more for free UK delivery</p>`) {
 		t.Errorf("html = %s", html)
 	}
-	if _, _, ok := homeZoneFreeOver(); ok {
-		t.Error("no threshold is known before the checkout part")
+}
+
+// With a home zone that has a free_over rate the cart page shows the gap.
+func TestCartPageGapFromHomeZone(t *testing.T) {
+	h := cartHost(t, twoLines, "")
+	h.settings = `{"currency":"GBP","shop_country":"GB"}`
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlZones {
+			return `[{"id":1,"name":"UK","countries":["GB"],"rates":[{"key":"std","name":"Standard","amount":495,"free_over":5000}],"regions":[]}]`, nil
+		}
+		return inner(c)
+	}
+	out := runFilter(t, cartPageIn())
+	html := renderSection(t, "cart_lines", out.Blocks[0].Content)
+	if !strings.Contains(html, `<p class="cart-gap">£21 more for free UK delivery</p>`) {
+		t.Errorf("html = %s", html)
 	}
 }
 

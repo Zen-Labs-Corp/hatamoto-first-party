@@ -1,0 +1,15 @@
+cancel_url=https://shop.example/checkout?step=pay&t=0123456789abcdef0123456789abcdef
+client_reference_id=0123456789abcdef0123456789abcdef
+expires_at=1798806660
+line_items[0][price_data][currency]=gbp
+line_items[0][price_data][product_data][name]=Tea tin
+line_items[0][price_data][unit_amount]=1200
+line_items[0][quantity]=2
+line_items[1][price_data][currency]=gbp
+line_items[1][price_data][product_data][name]=Mug, Red
+line_items[1][price_data][product_data][tax_code]=txcd_99999999
+line_items[1][price_data][unit_amount]=850
+line_items[1][quantity]=1
+metadata[order_ref]=0123456789abcdef0123456789abcdef
+mode=payment
+success_url=https://shop.example/order?t=0123456789abcdef0123456789abcdef&new=1

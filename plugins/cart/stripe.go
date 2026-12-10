@@ -1,0 +1,237 @@
+package main
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
+	"hatamoto.dev/sdk"
+)
+
+// stripeTolerance is how far a webhook timestamp may be from the clock.
+const stripeTolerance = 300 // seconds
+
+const (
+	maxSigHeader = 1024
+	maxSigV1     = 8
+	// maxProductName is Stripe's limit for a line item's name.
+	maxProductName = 250
+)
+
+// stripeSession is the part of a checkout session the plugin reads.
+type stripeSession struct {
+	ID  string `json:"id"`
+	URL string `json:"url"`
+}
+
+// stripeCall runs one Stripe API request with the secret key. A form body is
+// sent form-encoded. The answer is decoded into out for a 2xx status; every
+// other status is an error without the answer's text.
+func stripeCall(f flow, method, path string, form url.Values, idemKey string, dl deadline, out any) error {
+	if f.StripeKey == "" {
+		return errProviderRefused
+	}
+	headers := map[string]string{"Authorization": "Bearer " + f.StripeKey, "Accept": "application/json"}
+	body := ""
+	if form != nil {
+		headers["Content-Type"] = "application/x-www-form-urlencoded"
+		body = form.Encode()
+	}
+	if idemKey != "" {
+		headers["Idempotency-Key"] = idemKey
+	}
+	status, raw, err := fetchJSON(method, stripeAPI+path, headers, body, dl)
+	if err != nil {
+		return err
+	}
+	switch {
+	case status >= 500 || status == 429:
+		return errProviderDown
+	case status < 200 || status > 299:
+		return errProviderRefused
+	}
+	if out != nil && json.Unmarshal(raw, out) != nil {
+		return errProviderBadAnswer
+	}
+	return nil
+}
+
+// sessionKey is the idempotency key of one session attempt of an order. The
+// form of an attempt is frozen (hold_until never moves within one), so a retry
+// of the same attempt is the same call. It carries the order's random token,
+// not its sequential id: Stripe keeps keys per account, and two sites on one
+// account both count orders from 1.
+func sessionKey(token string, attempt int) string {
+	return "cart-" + token + "-" + strconv.Itoa(attempt)
+}
+
+// stripeCreateSession opens a Checkout session and returns its id and the
+// page to send the buyer to.
+func stripeCreateSession(f flow, form url.Values, idemKey string, dl deadline) (id, pageURL string, err error) {
+	var res stripeSession
+	if err := stripeCall(f, "POST", "/v1/checkout/sessions", form, idemKey, dl, &res); err != nil {
+		return "", "", err
+	}
+	if !idRe.MatchString(res.ID) || res.URL == "" {
+		return "", "", errProviderBadAnswer
+	}
+	return res.ID, res.URL, nil
+}
+
+// stripeExpireSessionBy closes a session whose hold ended or that a new one
+// replaced.
+func stripeExpireSessionBy(f flow, id string, dl deadline) error {
+	if !idRe.MatchString(id) {
+		return errProviderRefused
+	}
+	return stripeCall(f, "POST", "/v1/checkout/sessions/"+id+"/expire", url.Values{}, "", dl, nil)
+}
+
+// sessionForm is the Checkout session of an order. Every amount comes from the
+// order's stored lines and totals. Delivery orders collect an address for the
+// country chosen at checkout only; rate carries the delivery estimate.
+func sessionForm(o orderView, f flow, origin string, rate cartmath.Rate) url.Values {
+	v := url.Values{}
+	cur := strings.ToLower(o.Currency)
+	v.Set("mode", "payment")
+	v.Set("client_reference_id", o.Token)
+	v.Set("metadata[order_ref]", o.Token)
+	for i, l := range o.Lines {
+		p := "line_items[" + strconv.Itoa(i) + "]"
+		name := l.Name
+		if l.VariantLabel != "" {
+			name += ", " + l.VariantLabel
+		}
+		v.Set(p+"[quantity]", strconv.Itoa(l.Qty))
+		v.Set(p+"[price_data][currency]", cur)
+		v.Set(p+"[price_data][unit_amount]", strconv.FormatInt(l.Unit, 10))
+		v.Set(p+"[price_data][product_data][name]", capRunes(name, maxProductName))
+		if l.TaxCode != "" {
+			v.Set(p+"[price_data][product_data][tax_code]", l.TaxCode)
+		}
+		if f.AutoTax {
+			v.Set(p+"[price_data][tax_behavior]", taxBehavior(f))
+		}
+	}
+	if o.Method == "delivery" {
+		v.Set("shipping_address_collection[allowed_countries][0]", o.Country)
+		s := "shipping_options[0][shipping_rate_data]"
+		v.Set(s+"[type]", "fixed_amount")
+		v.Set(s+"[fixed_amount][amount]", strconv.FormatInt(o.ShippingTotal, 10))
+		v.Set(s+"[fixed_amount][currency]", cur)
+		v.Set(s+"[display_name]", capRunes(o.RateName, maxProductName))
+		if rate.DaysMin > 0 && rate.DaysMax >= rate.DaysMin {
+			v.Set(s+"[delivery_estimate][minimum][unit]", "business_day")
+			v.Set(s+"[delivery_estimate][minimum][value]", strconv.Itoa(rate.DaysMin))
+			v.Set(s+"[delivery_estimate][maximum][unit]", "business_day")
+			v.Set(s+"[delivery_estimate][maximum][value]", strconv.Itoa(rate.DaysMax))
+		}
+		if f.AutoTax {
+			v.Set(s+"[tax_behavior]", taxBehavior(f))
+		}
+	}
+	if f.Phone {
+		v.Set("phone_number_collection[enabled]", "true")
+	}
+	if f.Promo {
+		v.Set("allow_promotion_codes", "true")
+	}
+	if f.AutoTax {
+		v.Set("automatic_tax[enabled]", "true")
+	}
+	if f.Invoice {
+		v.Set("invoice_creation[enabled]", "true")
+	}
+	v.Set("expires_at", strconv.FormatInt(o.HoldUntil.Unix(), 10))
+	v.Set("success_url", origin+pathOrder+"?t="+o.Token+"&new=1")
+	v.Set("cancel_url", origin+pathCheckout+"?step=pay&t="+o.Token)
+	return v
+}
+
+func taxBehavior(f flow) string {
+	if f.InclTax {
+		return "inclusive"
+	}
+	return "exclusive"
+}
+
+// siteOrigin is the origin buyers reach the site at: the origin of the
+// /checkout page's url (filled when the site address is set), which the host
+// provides. It is empty when that is not known. It is never read from the
+// request: a header the sender controls must not decide where Stripe sends the
+// buyer back to.
+func siteOrigin() string {
+	var e struct {
+		URL string `json:"url"`
+	}
+	if err := callHost(sdk.FnEntitiesGet, map[string]any{"path": pathCheckout}, &e); err != nil {
+		return ""
+	}
+	return originOf(e.URL)
+}
+
+// originOf is scheme and host of an http(s) URL, "" for anything else.
+func originOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// verifyStripeSignature checks a Stripe-Signature header against the raw body:
+// header "t=<unix>,v1=<hex>[,v1=<hex>...]", HMAC-SHA256 of "t.body" keyed with
+// the webhook secret, compared in constant time, timestamp within the
+// tolerance of at. Anything malformed is false.
+func verifyStripeSignature(secret, header, body string, at time.Time) bool {
+	if secret == "" || header == "" || len(header) > maxSigHeader {
+		return false
+	}
+	var ts string
+	var sigs []string
+	for _, part := range strings.Split(header, ",") {
+		k, v, ok := strings.Cut(strings.TrimSpace(part), "=")
+		if !ok {
+			continue
+		}
+		switch k {
+		case "t":
+			if ts != "" {
+				return false
+			}
+			ts = v
+		case "v1":
+			if len(sigs) == maxSigV1 {
+				return false
+			}
+			sigs = append(sigs, v)
+		}
+	}
+	if ts == "" || len(sigs) == 0 || len(ts) > 12 {
+		return false
+	}
+	t, err := strconv.ParseInt(ts, 10, 64)
+	if err != nil || t < 0 {
+		return false
+	}
+	if d := at.Unix() - t; d > stripeTolerance || d < -stripeTolerance {
+		return false
+	}
+	m := hmac.New(sha256.New, []byte(secret))
+	m.Write([]byte(ts + "." + body))
+	want := m.Sum(nil)
+	match := false
+	for _, sig := range sigs {
+		got, err := hex.DecodeString(sig)
+		if err == nil && hmac.Equal(got, want) { // no early exit: every v1 is compared
+			match = true
+		}
+	}
+	return match
+}

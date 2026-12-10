@@ -325,7 +325,7 @@ func TestRouteBadBodies(t *testing.T) {
 
 func TestRouteUnknown(t *testing.T) {
 	h := newRouteHost(t, routeProduct)
-	for _, pattern := range []string{"/checkout", "/pay", "/nope"} {
+	for _, pattern := range []string{"/order", "/withdraw", "/nope"} {
 		if res := send(t, post{pattern: pattern, body: "a=b"}); res.Status != 404 || len(res.SetCookies) != 0 {
 			t.Errorf("%s = %d", pattern, res.Status)
 		}
@@ -380,5 +380,15 @@ func TestRouteNoteWithoutLiveCart(t *testing.T) {
 	wantSee(t, resp, "/cart", "")
 	if len(h.execs()) != 0 || len(resp.SetCookies) != 0 {
 		t.Errorf("execs %+v, cookies %+v", h.execs(), resp.SetCookies)
+	}
+}
+
+func TestRouteCrossSiteCheckout(t *testing.T) {
+	for _, pattern := range []string{"/checkout", "/pay"} {
+		h := newRouteHost(t, routeProduct)
+		res := send(t, post{pattern: pattern, body: form("do", "pay", "t", "0123456789abcdef0123456789abcdef"), headers: map[string]string{"content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "cross-site"}})
+		if res.Status != 403 || len(res.SetCookies) != 0 || h.total() != 0 {
+			t.Errorf("%s: cross-site = %d, %d cookies, %d host calls", pattern, res.Status, len(res.SetCookies), h.total())
+		}
 	}
 }

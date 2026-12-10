@@ -1,0 +1,155 @@
+package main
+
+import (
+	"errors"
+	"net/mail"
+	"strings"
+	"time"
+	"unicode"
+
+	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
+)
+
+const (
+	maxMailAttempts = 10
+	mailBackoff     = 5 * time.Minute
+	maxMailBackoff  = 24 * time.Hour
+	maxSubject      = 200
+	mailBudget      = 8 * time.Second // the cron call may run 10 s
+	mailBatch       = 100
+	// mailLease is how long a claimed entry is hidden from other drains while
+	// it is being sent.
+	mailLease = 2 * time.Minute
+)
+
+// A claimed entry's next_at moves forward in the same statement, so a drain
+// running at the same time skips it. $1 is now, $2 the lease in seconds.
+const (
+	sqlClaimMail = `WITH c AS (SELECT id FROM mail_queue WHERE next_at <= $1::timestamptz ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED),
+ u AS (UPDATE mail_queue m SET next_at = $1::timestamptz + $2 * interval '1 second' FROM c WHERE m.id = c.id
+    RETURNING m.id, m.kind, m.order_id, m.attempts, m.dedupe)
+SELECT coalesce((SELECT to_jsonb(u) FROM u), 'null'::jsonb)`
+	sqlMailDone  = `DELETE FROM mail_queue WHERE id = $1`
+	sqlMailRetry = `UPDATE mail_queue SET attempts = attempts + 1, next_at = $2::timestamptz WHERE id = $1`
+)
+
+func init() {
+	guest.OnCron(cronMail, func(sdk.CronEvent) error {
+		mailCron(mailBudget)
+		return nil
+	})
+}
+
+// mailCron sends the queued mail. It swallows its errors, so the cron never
+// fails and the next run goes on where this one stopped.
+func mailCron(budget time.Duration) {
+	deadline := now().Add(budget)
+	over := func() bool { return !now().Before(deadline) }
+	if err := drainMail(over, mailBatch); err != nil {
+		code := "error"
+		var he *sdk.HostError
+		if errors.As(err, &he) {
+			code = he.Code
+		}
+		logLine("cart mail drain failed: " + code)
+	}
+}
+
+func logLine(msg string) {
+	_ = callHost(sdk.FnLog, map[string]any{"level": "warn", "message": msg}, nil)
+}
+
+// outMail is one message, ready for mail.send.
+type outMail struct{ To, Subject, Text, HTML string }
+
+// plainText trims s and turns control characters into spaces; keepLines lets
+// line breaks and tabs stay.
+func plainText(s string, keepLines bool) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case keepLines && (r == '\n' || r == '\t'):
+			return r
+		case r == '\r' && keepLines:
+			return -1
+		case unicode.IsControl(r):
+			return ' '
+		}
+		return r
+	}, s)
+	return strings.TrimSpace(s)
+}
+
+// validEmail reports a plain address of a sane length.
+func validEmail(s string) bool {
+	a, err := mail.ParseAddress(s)
+	return err == nil && a.Address == s && len(s) <= 254
+}
+
+// sendMail sends one message to one recipient. The subject is one line.
+func sendMail(m outMail) error {
+	return callHost(sdk.FnMailSend, map[string]any{
+		"to":      []string{m.To},
+		"subject": capRunes(plainText(m.Subject, false), maxSubject),
+		"text":    m.Text,
+		"html":    m.HTML,
+	}, nil)
+}
+
+type queuedMail struct {
+	ID       int64  `json:"id"`
+	Kind     string `json:"kind"`
+	OrderID  int64  `json:"order_id"`
+	Attempts int    `json:"attempts"`
+	Dedupe   string `json:"dedupe"`
+}
+
+// detail is what a queue entry carries beyond kind and order: the part of its
+// dedupe key after "<kind>:<order id>:", "" for kinds that have none.
+func (q queuedMail) detail() string {
+	if parts := strings.SplitN(q.Dedupe, ":", 3); len(parts) == 3 {
+		return parts[2]
+	}
+	return ""
+}
+
+// claimMail takes the oldest due entry; nil when nothing is due.
+func claimMail() (*queuedMail, error) {
+	var q *queuedMail
+	err := dbJSON(sqlClaimMail, &q, stamp(now()), int64(mailLease/time.Second))
+	return q, err
+}
+
+// drainMail sends queued mail in order, at most max entries while over() is
+// false. It stops at the first rate-limit or unavailable answer, leaving the
+// rest queued; any other error backs that entry off, and one that keeps
+// failing is dropped. An entry with nothing to send (unknown kind, order
+// gone, no recipient) is dropped so the queue never sticks.
+func drainMail(over func() bool, max int) error {
+	for done := 0; done < max && !over(); done++ {
+		q, err := claimMail()
+		if err != nil {
+			return err
+		}
+		if q == nil {
+			return nil
+		}
+		m, ok, err := compose(q.Kind, q.OrderID, q.detail())
+		if err == nil && ok {
+			err = sendMail(m)
+		}
+		var he *sdk.HostError
+		switch {
+		case err == nil:
+			_ = dbExec(sqlMailDone, q.ID)
+		case errors.As(err, &he) && (he.Code == sdk.ErrRateLimited || he.Code == sdk.ErrUnavailable):
+			return nil // the lease runs out and the entry is tried again
+		case q.Attempts+1 >= maxMailAttempts:
+			_ = dbExec(sqlMailDone, q.ID)
+		default:
+			delay := min(mailBackoff<<q.Attempts, maxMailBackoff)
+			_ = dbExec(sqlMailRetry, q.ID, stamp(now().Add(delay)))
+		}
+	}
+	return nil
+}
