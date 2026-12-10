@@ -10,7 +10,7 @@ import (
 // rules of book, the hold of a place and the pending purchase. Args: $1
 // product, $2 customer, $3 session (0 = none, a purchase without a class), $4
 // hold minutes, $5 terms version, $6 the first moment a session cannot be
-// booked yet.
+// booked yet, $7 the category of the session's class ("" when unknown).
 //
 // The hold gives a place away, so it follows book's capacity rule: it bumps
 // cb_sessions.claim_seq guarded by the value it read and re-checks the
@@ -18,7 +18,7 @@ import (
 // is "retry". It spends no credit, so it leaves spend_seq alone.
 //
 // Reasons, in order: product (missing, archived, room, not synced for the
-// current price), closed (customer missing or anonymised), open (this
+// current price, or not covering the class of the session), closed (customer missing or anonymised), open (this
 // customer already holds the session with a Checkout that has not expired:
 // the link is returned; checked before intro because the customer's own
 // pending intro purchase makes the intro "used"), intro, closed (session),
@@ -35,6 +35,7 @@ const startCheckoutSQL = `WITH pr AS (SELECT id, kind, credits, validity_days, p
     WHEN NOT EXISTS (SELECT 1 FROM pr) THEN 'product'
     WHEN NOT EXISTS (SELECT 1 FROM c) THEN 'closed'
     WHEN (SELECT stripe_price_id FROM pr) IS NULL OR (SELECT stripe_price_key FROM pr) <> (SELECT ` + priceKeySQL + ` FROM pr) THEN 'product'
+    WHEN $3::bigint > 0 AND (SELECT applies_to FROM pr) <> 'all' AND ($7::text = '' OR (SELECT applies_to FROM pr) <> 'category:' || $7::text) THEN 'product'
     WHEN EXISTS (SELECT 1 FROM open) THEN 'open'
     WHEN (SELECT kind FROM pr) = 'intro' AND ((SELECT signed_in_at FROM c) IS NULL OR (SELECT used FROM intro)) THEN 'intro'
     WHEN $3::bigint > 0 AND (NOT EXISTS (SELECT 1 FROM s) OR (SELECT status FROM s) <> 'scheduled' OR (SELECT starts_at FROM s) <= now()
@@ -74,11 +75,11 @@ type checkoutStart struct {
 
 // startCheckout runs startCheckoutSQL until it does not lose a race to a
 // concurrent booking. After bookTries tries the answer is "busy".
-func startCheckout(productID, customerID, sessionID int64, s settings) (checkoutStart, error) {
+func startCheckout(productID, customerID, sessionID int64, category string, s settings) (checkoutStart, error) {
 	for range bookTries {
 		var res checkoutStart
 		err := dbJSON(startCheckoutSQL, &res, productID, customerID, sessionID, s.HoldMinutes, s.TermsVersion,
-			opensBefore(s, now()).UTC().Format(time.RFC3339))
+			opensBefore(s, now()).UTC().Format(time.RFC3339), category)
 		if err != nil {
 			// A booking of the same customer on the same session that
 			// committed in between.

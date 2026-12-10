@@ -153,7 +153,7 @@ func TestRaceCheckoutVsBook(t *testing.T) {
 			var err error
 			if i < n {
 				var res checkoutStart
-				res, err = startCheckout(pack, pay[i], s, pgSettings())
+				res, err = startCheckout(pack, pay[i], s, "", pgSettings())
 				reason = "pay:" + res.Reason
 			} else {
 				a := args(s, credit[i-n])
@@ -184,5 +184,32 @@ func TestRaceCheckoutVsBook(t *testing.T) {
 				t.Errorf("round %d: unexpected answer %q (%v)", round, reason, tally)
 			}
 		}
+	}
+}
+
+// A product that covers another category must not buy a place in this class,
+// whatever the form says.
+func TestPGCheckoutRefusesOtherCategory(t *testing.T) {
+	e := openPG(t)
+	s := bookFixture(t, e, 5)
+	c := addCustomer(t, e, true)
+	yoga := seedSyncedProduct(t, e, "pack", 10000)
+	seed(t, e, `UPDATE cb_products SET applies_to = 'category:yoga' WHERE id = $1`, yoga)
+	for _, cat := range []string{"reformer", ""} {
+		res, err := startCheckout(yoga, c, s, cat, pgSettings())
+		if err != nil || res.Reason != "product" {
+			t.Errorf("category %q: %+v %v", cat, res, err)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_purchases`); n != 0 {
+		t.Errorf("%d purchases for a refused product", n)
+	}
+	if res, err := startCheckout(yoga, c, s, "yoga", pgSettings()); err != nil || res.Reason != "ok" {
+		t.Errorf("same category: %+v %v", res, err)
+	}
+	// without a class any product can be bought
+	other := addCustomer(t, e, true)
+	if res, err := startCheckout(yoga, other, 0, "", pgSettings()); err != nil || res.Reason != "ok" {
+		t.Errorf("no class: %+v %v", res, err)
 	}
 }

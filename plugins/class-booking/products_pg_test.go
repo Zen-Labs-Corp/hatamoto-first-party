@@ -40,7 +40,7 @@ func pgSettings() settings {
 
 func mustStart(t *testing.T, product, cust, session int64) checkoutStart {
 	t.Helper()
-	res, err := startCheckout(product, cust, session, pgSettings())
+	res, err := startCheckout(product, cust, session, "", pgSettings())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,7 +11,7 @@ import (
 func TestStartCheckoutRetries(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(call) (string, error) { return `{"reason":"retry"}`, nil }
-	res, err := startCheckout(1, 2, 3, defaultSettings())
+	res, err := startCheckout(1, 2, 3, "", defaultSettings())
 	if err != nil || res.Reason != "busy" {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -26,7 +26,7 @@ func TestStartCheckoutRetries(t *testing.T) {
 		}
 		return `{"reason":"ok","purchase_id":7,"booking_id":8,"kind":"pack","price_id":"price_1","email":"a@example.test"}`, nil
 	}
-	res, err = startCheckout(1, 2, 3, defaultSettings())
+	res, err = startCheckout(1, 2, 3, "", defaultSettings())
 	if err != nil || res.Reason != "ok" || res.PurchaseID != 7 || res.BookingID != 8 || res.PriceID != "price_1" {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -37,12 +37,12 @@ func TestStartCheckoutActiveKeyAlready(t *testing.T) {
 	h.answer = func(call) (string, error) {
 		return "", &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: `duplicate key value violates unique constraint "cb_bookings_active_key"`}
 	}
-	res, err := startCheckout(1, 2, 3, defaultSettings())
+	res, err := startCheckout(1, 2, 3, "", defaultSettings())
 	if err != nil || res.Reason != "already" {
 		t.Fatalf("%+v %v", res, err)
 	}
 	h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }
-	if _, err := startCheckout(1, 2, 3, defaultSettings()); err == nil {
+	if _, err := startCheckout(1, 2, 3, "", defaultSettings()); err == nil {
 		t.Error("a host failure must be returned")
 	}
 }
@@ -56,8 +56,8 @@ func TestStartCheckoutSQLParams(t *testing.T) {
 			t.Errorf("$%d is not used with a cast", n)
 		}
 	}
-	if regexp.MustCompile(`\$[7-9]`).MatchString(startCheckoutSQL) {
-		t.Error("an argument past $6")
+	if regexp.MustCompile(`\$[8-9]`).MatchString(startCheckoutSQL) {
+		t.Error("an argument past $7")
 	}
 	if !strings.Contains(startCheckoutSQL, "claim_seq = x.claim_seq + 1") || !strings.Contains(startCheckoutSQL, "x.claim_seq = s.claim_seq") {
 		t.Error("the hold does not use the claim_seq guard")
@@ -72,11 +72,11 @@ func TestStartCheckoutSendsTheHoldRule(t *testing.T) {
 	h.answer = func(call) (string, error) { return `{"reason":"ok"}`, nil }
 	s := defaultSettings()
 	s.HoldMinutes, s.TermsVersion = 45, 3
-	if _, err := startCheckout(11, 12, 13, s); err != nil {
+	if _, err := startCheckout(11, 12, 13, "", s); err != nil {
 		t.Fatal(err)
 	}
 	a := h.calls[0].args
-	if len(a) != 6 || a[0] != int64(11) || a[1] != int64(12) || a[2] != int64(13) || a[3] != 45 || a[4] != 3 {
+	if len(a) != 7 || a[0] != int64(11) || a[1] != int64(12) || a[2] != int64(13) || a[3] != 45 || a[4] != 3 {
 		t.Errorf("args %v", a)
 	}
 }

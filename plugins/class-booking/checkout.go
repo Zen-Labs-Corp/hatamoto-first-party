@@ -137,7 +137,18 @@ func checkout(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return back()
 	}
 
-	st, err := startCheckout(product, sess.CustomerID, session, s)
+	category := ""
+	if session > 0 {
+		var classID *string
+		if err := dbJSON(sessionClassSQL, &classID, session); err != nil {
+			logStep("checkout class", err)
+			return back()
+		}
+		if classID != nil {
+			category = classCategory(*classID)
+		}
+	}
+	st, err := startCheckout(product, sess.CustomerID, session, category, s)
 	if err != nil {
 		logStep("checkout start", err)
 		return back()
