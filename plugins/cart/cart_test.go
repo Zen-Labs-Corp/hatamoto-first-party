@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -163,6 +164,17 @@ func TestEveryMsgCodeIsInContract(t *testing.T) {
 	for code := range msgText {
 		if !strings.Contains(doc, "`"+code+"`") {
 			t.Errorf("code %q is not in CONTRACT.md", code)
+		}
+	}
+}
+
+// A note that looks like JSON is still just text: it must read back as typed.
+func TestLoadNoteJSONLookingText(t *testing.T) {
+	h := newFakeHost(t)
+	for _, note := range []string{"[Gift] no receipt", `{"a":1} please`, "[x]", "{no prices}"} {
+		h.answer = func(call) (string, error) { return fmt.Sprintf("%q", note), nil }
+		if got, err := loadNote(liveID); err != nil || got != note {
+			t.Errorf("loadNote(%q) = %q, %v", note, got, err)
 		}
 	}
 }

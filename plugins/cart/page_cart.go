@@ -39,10 +39,8 @@ func cartPage(p sdk.PageContext) sdk.PageContext {
 	if len(lines) == 0 {
 		return emptyCart(p, msg)
 	}
-	note, err := loadNote(id)
-	if err != nil {
-		return p
-	}
+	// A failed note read must not hide the lines: the page shows no note.
+	note, _ := loadNote(id)
 
 	deadline := now().Add(priceBudget)
 	products := map[string]product{}

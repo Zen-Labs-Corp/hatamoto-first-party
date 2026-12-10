@@ -227,3 +227,33 @@ func TestCartGapDisplay(t *testing.T) {
 		t.Error("no threshold is known before the checkout part")
 	}
 }
+
+// The cart page keeps its lines when the note cannot be read, and with a note
+// that starts with a bracket.
+func TestCartPageNoteTrouble(t *testing.T) {
+	for _, note := range []string{"[Gift] no receipt", "{no prices}"} {
+		cartHost(t, twoLines, note)
+		out := runFilter(t, cartPageInWithAnchor())
+		if !strings.Contains(fmt.Sprint(out.Blocks), "Mug") {
+			t.Errorf("note %q: lines missing: %+v", note, out.Blocks)
+		}
+	}
+	h := cartHost(t, twoLines, "")
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlCartNote {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable}
+		}
+		return inner(c)
+	}
+	out := runFilter(t, cartPageInWithAnchor())
+	if !strings.Contains(fmt.Sprint(out.Blocks), "Mug") {
+		t.Errorf("failed note read dropped the lines: %+v", out.Blocks)
+	}
+}
+
+func cartPageInWithAnchor() sdk.PageContext {
+	p := cartPageIn()
+	p.Blocks = []sdk.Block{{ID: "a", Type: "content", Fields: map[string]any{"anchor": "cart"}}}
+	return p
+}

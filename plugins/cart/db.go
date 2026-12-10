@@ -36,12 +36,9 @@ func dbJSON(sql string, out any, args ...any) error {
 	if len(res.Rows) == 0 || len(res.Rows[0]) == 0 {
 		return errors.New("query returned no rows")
 	}
+	// The host decodes jsonb into JSON values, so a text value is a plain
+	// JSON string and must not be parsed again.
 	cell := res.Rows[0][0]
-	// jsonb may arrive as a JSON value or as a JSON string holding JSON.
-	var s string
-	if json.Unmarshal(cell, &s) == nil && len(s) > 0 && (s[0] == '[' || s[0] == '{') {
-		cell = json.RawMessage(s)
-	}
 	return json.Unmarshal(cell, out)
 }
 
