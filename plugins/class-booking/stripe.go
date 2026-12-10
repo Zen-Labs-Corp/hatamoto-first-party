@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -42,8 +43,11 @@ var stripeIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,255}$`)
 // Errors are fixed strings: they never carry a key, a token, a header, a URL
 // or a response body, so they are safe to show or store.
 var (
-	errProviderDown      = errors.New("payment provider unreachable")
-	errProviderRefused   = errors.New("payment provider refused the request")
+	errProviderDown    = errors.New("payment provider unreachable")
+	errProviderRefused = errors.New("payment provider refused the request")
+	// errProviderMissing is a 404: the object does not exist. It is also a
+	// refusal (errors.Is).
+	errProviderMissing   = fmt.Errorf("%w: not found", errProviderRefused)
 	errProviderBadAnswer = errors.New("payment provider answer not understood")
 	errNoTime            = errors.New("no time left for the payment provider")
 )
@@ -129,6 +133,8 @@ func stripeCall(c stripeConfig, method, path string, form url.Values, idem strin
 	switch {
 	case status >= 500 || status == 429:
 		return errProviderDown
+	case status == 404:
+		return errProviderMissing
 	case status < 200 || status > 299:
 		return errProviderRefused
 	}

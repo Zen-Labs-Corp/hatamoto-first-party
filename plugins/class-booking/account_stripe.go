@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"time"
 )
 
@@ -25,7 +26,8 @@ type membershipRef struct {
 }
 
 // stripeCancelSubscription ends a subscription at once. Stripe refuses one
-// that is already gone (a 4xx), which counts as ended.
+// that is already gone (a 404), which counts as ended. Any other refusal (a
+// revoked key, a restricted key without Subscriptions write) is not.
 func stripeCancelSubscription(c stripeConfig, id string, dl deadline) error {
 	if !stripeIDRe.MatchString(id) {
 		return errProviderRefused
@@ -44,7 +46,7 @@ func endMemberships(c stripeConfig, list []membershipRef, over func() bool, unti
 		}
 		if err := stripeCancelSubscription(c, m.Sub, dl); err != nil {
 			logStep("end subscription", err)
-			if err != errProviderRefused {
+			if !errors.Is(err, errProviderMissing) {
 				continue
 			}
 		}

@@ -277,3 +277,27 @@ func TestPGIntroSurvivesAccountDeleteAndAliases(t *testing.T) {
 		}
 	}
 }
+
+// Only a missing subscription counts as ended. A refused key (401, 403) leaves
+// the membership for the maintain sweep, because Stripe may still bill it.
+func TestPGAccountDeleteKeepsMembershipOnRefusal(t *testing.T) {
+	for _, tc := range []struct {
+		status string
+		ended  int64
+	}{{"401", 0}, {"403", 0}, {"400", 0}, {"404", 1}} {
+		t.Run(tc.status, func(t *testing.T) {
+			f := newAccountFixture(t)
+			f.e.settings = `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `"}`
+			sub := "sub_test_ref" + tc.status
+			seed(t, f.e, `UPDATE cb_memberships SET stripe_subscription_id = $2 WHERE customer_id = $1`, f.id, sub)
+			st := useStripe(t)
+			st.answers["DELETE "+stripeAPI+"/v1/subscriptions/"+sub] = [2]string{tc.status, `{}`}
+			if res := f.c.post("/account/delete", url.Values{"confirm": {"delete"}}); res.Status != http.StatusSeeOther {
+				t.Fatalf("answer %d", res.Status)
+			}
+			if n := count(t, f.e, `SELECT count(*) FROM cb_memberships WHERE customer_id = $1 AND status = 'cancelled'`, f.id); n != tc.ended {
+				t.Errorf("status %s: %d cancelled memberships, want %d", tc.status, n, tc.ended)
+			}
+		})
+	}
+}

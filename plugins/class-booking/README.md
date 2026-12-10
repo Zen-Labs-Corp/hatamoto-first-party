@@ -33,7 +33,7 @@ The front desk and the check-in screens come in later releases.
 
 ## Stripe setup
 
-1. In Stripe, use **test keys** first. Save the secret key (`sk_test_` or `rk_test_`) in this plugin's settings as `stripe_secret_key`.
+1. In Stripe, use **test keys** first. Save the secret key (`sk_test_` or `rk_test_`) in this plugin's settings as `stripe_secret_key`. A restricted key needs write access to Checkout Sessions, Products, Prices, Customers, the customer portal and **Subscriptions** (Delete my account cancels the member's subscription; without it the subscription is kept and retried every hour).
 2. Add a webhook endpoint in Stripe at `<your site>/p/class-booking/stripe/webhook` and select these 9 events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted` and `charge.refunded`. Save its signing secret (`whsec_`) as `stripe_webhook_secret`. Both keys must be saved before anything is sold; the Stripe tab says when they are.
 3. Save the customer portal settings once in Stripe (in test mode too), so **Manage membership** can open.
 4. Switch on Stripe's emails for renewal receipts.
