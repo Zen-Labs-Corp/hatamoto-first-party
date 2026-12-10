@@ -7,6 +7,8 @@ yuugen offer_cards
 # kawaakari 0.1: no sections dir; it renders core's default-theme hero and features sections
 kawaakari hero
 kawaakari features
-# ichi-go-ichi-e: the retail theme; the retail kit home page uses these two sections
+# ichi-go-ichi-e: the retail theme; the retail kit home page uses these two sections.
+# Props the theme must honour: product_grid: anchor (rendered as the element id), heading, linkLabel,
+# linkUrl; category_tiles: heading
 ichi-go-ichi-e product_grid
 ichi-go-ichi-e category_tiles
