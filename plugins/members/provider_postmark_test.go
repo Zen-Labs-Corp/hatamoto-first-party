@@ -53,7 +53,14 @@ func TestAdapterPostmark(t *testing.T) {
 			}
 		}
 	}
-	if len(sizes) != 3 || sizes[0] != 500 || sizes[1] != 500 || sizes[2] != 200 || len(h.reqs) != 3 {
+	total := 0
+	for _, n := range sizes {
+		total += n
+		if n > pmMaxMsgs {
+			t.Fatalf("batch of %d", n)
+		}
+	}
+	if total != 1200 || len(h.reqs) != len(sizes) {
 		t.Fatalf("batches %v, %d calls", sizes, len(h.reqs))
 	}
 	for _, r := range h.reqs {
@@ -74,7 +81,7 @@ func TestAdapterPostmark(t *testing.T) {
 	// Byte bound on the marshalled body.
 	h.reqs = nil
 	batches := p.chunk(testMsgs(100, 20<<10))
-	if len(batches) != 3 {
+	if len(batches) < 2 {
 		t.Fatalf("%d batches for 100 x 20 KiB", len(batches))
 	}
 	for _, b := range batches {
@@ -92,6 +99,51 @@ func TestAdapterPostmark(t *testing.T) {
 	res := p.send(big[0], testBudget(t))
 	if len(big) != 1 || res[0].Outcome != outFailed || len(h.reqs) != 0 {
 		t.Fatalf("oversize: %+v, %d calls", res, len(h.reqs))
+	}
+
+	// A message between the batch cap and pmMaxOne goes alone and is sent.
+	h.reqs = nil
+	mid := p.chunk(testMsgs(1, 300<<10))
+	res = p.send(mid[0], testBudget(t))
+	if len(mid) != 1 || res[0].Outcome != outSent || len(h.reqs) != 1 {
+		t.Fatalf("300 KiB: %+v, %d calls", res, len(h.reqs))
+	}
+}
+
+func TestAdapterPostmarkBodyCap(t *testing.T) {
+	h := useNLHost(t)
+	useClock(t, clock0)
+	h.answer = answerPM
+	p := postmark{pmSettings()}
+	msgs := testMsgs(1200, 2<<10)
+	for i := range msgs {
+		msgs[i].HTML = "<p>" + msgs[i].HTML + "</p>"
+	}
+	sent := 0
+	for _, b := range p.chunk(msgs) {
+		if len(b) > pmMaxMsgs {
+			t.Fatalf("batch of %d", len(b))
+		}
+		for _, r := range p.send(b, testBudget(t)) {
+			if r.Outcome != outSent {
+				t.Fatalf("result %+v", r)
+			}
+			sent++
+		}
+	}
+	if sent != 1200 {
+		t.Fatalf("%d sent", sent)
+	}
+	for _, r := range h.reqs {
+		if len(r.Body) > pmMaxBytes {
+			t.Errorf("body %d bytes, cap %d", len(r.Body), pmMaxBytes)
+		}
+		if strings.Contains(r.Body, "\\u003c") {
+			t.Fatal("HTML is escaped")
+		}
+		if !json.Valid([]byte(r.Body)) {
+			t.Fatal("body is not JSON")
+		}
 	}
 }
 

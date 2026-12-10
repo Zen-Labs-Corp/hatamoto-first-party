@@ -55,6 +55,9 @@ type outMsg struct {
 	HTML    string
 	Text    string
 	Headers [][2]string
+	// Wire is the provider's encoding of the message, set by chunk when the
+	// provider measures marshalled bytes (Postmark), so send does not encode twice.
+	Wire []byte
 }
 
 // sendResult is what became of one message.
