@@ -28,3 +28,17 @@ func TestRulesTableStacksOnPhones(t *testing.T) {
 		}
 	}
 }
+
+func TestCancelledTextPlural(t *testing.T) {
+	app := uiFile(t, "app.js")
+	for _, want := range []string{"function cancelledText(", `n(out.bookings, "booking", "bookings")`, `n(out.credits, "credit", "credits")`} {
+		if !strings.Contains(app, want) {
+			t.Errorf("app.js lacks %q", want)
+		}
+	}
+	for _, name := range []string{"app.js", "desk.js"} {
+		if strings.Contains(uiFile(t, name), "STRINGS.cancelDone") {
+			t.Errorf("%s still prints the fixed plural", name)
+		}
+	}
+}
