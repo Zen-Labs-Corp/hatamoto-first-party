@@ -1,0 +1,335 @@
+{
+  "slug": "listing",
+  "name": "Properties",
+  "schema": {
+    "type": "object",
+    "title": "Property",
+    "description": "A property for sale or to rent.",
+    "properties": {
+      "market": {
+        "type": "string",
+        "title": "Market",
+        "enum": [
+          "sale",
+          "rent"
+        ],
+        "x-hm-group": "Price and status"
+      },
+      "status": {
+        "type": "string",
+        "title": "Status",
+        "enum": [
+          "available",
+          "under_offer",
+          "sold_stc",
+          "sold",
+          "let_agreed",
+          "let",
+          "withdrawn"
+        ],
+        "default": "available",
+        "x-hm-group": "Price and status"
+      },
+      "price": {
+        "type": "integer",
+        "title": "Price",
+        "minimum": 0,
+        "x-hm-group": "Price and status"
+      },
+      "price_qualifier": {
+        "type": "string",
+        "title": "Price qualifier",
+        "enum": [
+          "none",
+          "guide_price",
+          "offers_over",
+          "offers_in_region",
+          "fixed_price",
+          "from",
+          "on_request"
+        ],
+        "default": "none",
+        "x-hm-group": "Price and status"
+      },
+      "price_period": {
+        "type": "string",
+        "title": "Price period",
+        "enum": [
+          "none",
+          "week",
+          "month",
+          "year"
+        ],
+        "default": "none",
+        "x-hm-group": "Price and status"
+      },
+      "featured": {
+        "type": "boolean",
+        "title": "Featured",
+        "default": false,
+        "x-hm-group": "Price and status"
+      },
+      "available_from": {
+        "type": "string",
+        "title": "Available from",
+        "format": "date",
+        "x-hm-group": "Price and status"
+      },
+      "property_type": {
+        "type": "string",
+        "title": "Property type",
+        "enum": [
+          "detached",
+          "semi_detached",
+          "terraced",
+          "flat",
+          "bungalow",
+          "land",
+          "commercial",
+          "other"
+        ],
+        "x-hm-group": "Details"
+      },
+      "bedrooms": {
+        "type": "integer",
+        "title": "Bedrooms",
+        "minimum": 0,
+        "x-hm-group": "Details"
+      },
+      "bathrooms": {
+        "type": "integer",
+        "title": "Bathrooms",
+        "minimum": 0,
+        "x-hm-group": "Details"
+      },
+      "receptions": {
+        "type": "integer",
+        "title": "Receptions",
+        "minimum": 0,
+        "x-hm-group": "Details"
+      },
+      "floor_area": {
+        "type": "number",
+        "title": "Floor area",
+        "minimum": 0,
+        "x-hm-group": "Details"
+      },
+      "floor_area_unit": {
+        "type": "string",
+        "title": "Floor area unit",
+        "enum": [
+          "sq_m",
+          "sq_ft"
+        ],
+        "default": "sq_m",
+        "x-hm-group": "Details"
+      },
+      "key_features": {
+        "type": "array",
+        "title": "Key features",
+        "items": {
+          "type": "string"
+        },
+        "x-hm-field": "lines",
+        "maxItems": 12,
+        "x-hm-group": "Details"
+      },
+      "tenure": {
+        "type": "string",
+        "title": "Tenure",
+        "enum": [
+          "freehold",
+          "leasehold",
+          "share_of_freehold",
+          "commonhold",
+          "unknown"
+        ],
+        "x-hm-group": "Material information"
+      },
+      "tax_band": {
+        "type": "string",
+        "title": "Tax band",
+        "maxLength": 16,
+        "x-hm-group": "Material information"
+      },
+      "annual_tax": {
+        "type": "integer",
+        "title": "Annual tax",
+        "minimum": 0,
+        "x-hm-group": "Material information"
+      },
+      "service_charge": {
+        "type": "integer",
+        "title": "Service charge",
+        "minimum": 0,
+        "x-hm-group": "Material information"
+      },
+      "energy_rating": {
+        "type": "string",
+        "title": "Energy rating",
+        "enum": [
+          "A",
+          "B",
+          "C",
+          "D",
+          "E",
+          "F",
+          "G",
+          "unknown"
+        ],
+        "x-hm-group": "Material information"
+      },
+      "material_info": {
+        "type": "string",
+        "title": "Material information",
+        "x-hm-field": "richtext",
+        "x-hm-group": "Material information"
+      },
+      "gallery": {
+        "type": "array",
+        "title": "Gallery",
+        "items": {
+          "type": "string",
+          "x-hm-field": "image"
+        },
+        "maxItems": 40,
+        "x-hm-group": "Media"
+      },
+      "floorplans": {
+        "type": "array",
+        "title": "Floorplans",
+        "items": {
+          "type": "string",
+          "x-hm-field": "image"
+        },
+        "maxItems": 6,
+        "x-hm-group": "Media"
+      },
+      "energy_chart": {
+        "type": "string",
+        "title": "Energy chart",
+        "x-hm-field": "image",
+        "x-hm-group": "Media"
+      },
+      "video_url": {
+        "type": "string",
+        "title": "Video URL",
+        "format": "uri",
+        "x-hm-group": "Media"
+      },
+      "tour_url": {
+        "type": "string",
+        "title": "Virtual tour URL",
+        "format": "uri",
+        "x-hm-group": "Media"
+      },
+      "address_line": {
+        "type": "string",
+        "title": "Address line",
+        "x-hm-group": "Location"
+      },
+      "town": {
+        "type": "string",
+        "title": "Town",
+        "x-hm-group": "Location"
+      },
+      "postcode": {
+        "type": "string",
+        "title": "Postcode",
+        "x-hm-group": "Location"
+      },
+      "latitude": {
+        "type": "number",
+        "title": "Latitude",
+        "minimum": -90,
+        "maximum": 90,
+        "x-hm-group": "Location"
+      },
+      "longitude": {
+        "type": "number",
+        "title": "Longitude",
+        "minimum": -180,
+        "maximum": 180,
+        "x-hm-group": "Location"
+      },
+      "location_precision": {
+        "type": "string",
+        "title": "Location precision",
+        "enum": [
+          "area",
+          "exact"
+        ],
+        "default": "area",
+        "description": "Area draws a circle on the public map; exact shows the point.",
+        "x-hm-group": "Location"
+      },
+      "contact": {
+        "type": "array",
+        "title": "Agent",
+        "description": "The person who handles this entry.",
+        "items": {
+          "type": "string"
+        },
+        "x-entity-schema": "agent",
+        "x-multiple": false,
+        "maxItems": 1,
+        "x-hm-group": "People"
+      },
+      "area": {
+        "type": "array",
+        "title": "Area",
+        "description": "The area this entry sits in.",
+        "items": {
+          "type": "string"
+        },
+        "x-entity-schema": "area",
+        "x-multiple": false,
+        "maxItems": 1,
+        "x-hm-group": "Location"
+      }
+    },
+    "required": [
+      "market",
+      "status"
+    ],
+    "x-hm-order": [
+      "market",
+      "status",
+      "price",
+      "price_qualifier",
+      "price_period",
+      "featured",
+      "available_from",
+      "property_type",
+      "bedrooms",
+      "bathrooms",
+      "receptions",
+      "floor_area",
+      "floor_area_unit",
+      "key_features",
+      "tenure",
+      "tax_band",
+      "annual_tax",
+      "service_charge",
+      "energy_rating",
+      "material_info",
+      "gallery",
+      "floorplans",
+      "energy_chart",
+      "video_url",
+      "tour_url",
+      "address_line",
+      "town",
+      "postcode",
+      "latitude",
+      "longitude",
+      "location_precision",
+      "contact",
+      "area"
+    ],
+    "x-schema-org-type": "RealEstateListing"
+  },
+  "settings": {
+    "url_pattern": "/property/{slug}"
+  }
+}

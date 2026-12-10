@@ -1,0 +1,238 @@
+# Listings contract
+
+Canonical names for listings and the themes, site types and kits built on it. Later releases may append; never rename or renumber.
+
+The Phase column names the phase that ships each item: `scaffold`, `search`, `map`, `enquiries`, `alerts`, `blocks`.
+
+## 1. Plugin
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| name | `listings` | scaffold | manifest `name` |
+| description | Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources. | scaffold | at most 200 characters, exactly this text |
+| DB schema | `plugin_listings` | scaffold | one schema per plugin |
+| version | `0.1.0` | scaffold | the plugin's own semver |
+| `sdk` | `^0.32` | scaffold | fleet core SDK 0.32.0; `plugin.json` `sdk` must match the `hatamoto.dev/sdk` version in `go.mod`; the scaffold checks first that v0.32.x is fetchable from the public proxy |
+
+## 2. Permissions
+
+Adding a permission before the first release is free; after it the owner must approve (existing installs re-grant).
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `entities.read` | permission | scaffold | read entries, contact person entries and area entries |
+| `db` | permission | scaffold | own tables, section 11 |
+| `settings` | permission | scaffold | section 10 |
+| `log` | permission | scaffold | |
+| `kv` | permission | scaffold | backfill cursor (key `backfill_cursor`, used by cron `maintain` from the first phase); the map adds geocoder pacing stamp per site and office point |
+| `http.fetch` | permission | map | geocoding only, hosts in section 3 |
+| `site.scripts` | permission | map | warning permission; `assets/plugin.js` starts the map; without it the map sections render markup only |
+| `forms.read` | permission | enquiries | `form.submitted` links a submission to its entry and contact person; the plugin creates no forms |
+| `mail.send` | permission | alerts | confirm mail and digests |
+| `client.key` | permission | alerts | warning permission; sign-up limits via `addr_key` and `net_key`, no address stored |
+| `builder.data` | permission | blocks | builder sources, section 7 |
+
+Not requested: `http.fetch.any`, `entities.filter`, `data.seal`, `media.read`, `terms.read`.
+
+## 3. `allowed_hosts`
+
+Geocoding sends a per-site UA header (plugin name plus the site host) and paces requests at 1 per second per site; the site host is the host of the origin in an entry's `url` (core fills it when the site address is set), else the setting `site_host`, and with neither geocoding waits; it never runs on a page view, and results are cached in `lst_geocode`. Map tiles are loaded by the visitor's browser from `tile_url`, not by `http.fetch`, so they need no entry.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `nominatim.openstreetmap.org` | host | map | geocoder `nominatim` |
+| `api.maptiler.com` | host | map | geocoder `maptiler` |
+| `api.geoapify.com` | host | map | geocoder `geoapify` |
+
+## 4. Manifest
+
+The page sections are declared in `render_page.sections` beside `full_blocks`, spelled as in the fleet core contract.
+
+Depends on the fleet core contract dropping the page_paths/page_path_prefixes requirement for render_page.sections (C33 vs page-sections A1). Escalated to the kit-factory coordinator, which owns the core programme.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `render_page` | `{"full_blocks": true, "sections": ["listing_search","listing_map","listing_alerts"]}` | search | each phase adds its own type when it ships the template; a listed type the plugin does not ship is refused at load |
+| core feature | `plugin.page-sections` | search | a kit using these sections lists it in `requires` |
+| `limits.hook_timeouts_ms` | `render.page` 500, `builder.data` 500 | search | search pages run facet counts on `db`; the core default is 250; only keys core accepts (a hook name, or `func_<name>` for a declared func) may be listed, and funcs keep the default 250 |
+| `full_blocks` | `true` | search | needed because block props are objects and lists |
+| `payment_estimate` | not listed in `render_page` | blocks | an entry section, dispatched by the theme, section 5 |
+| `page_query` | the 15 keys of section 6 | search | |
+| `funcs` | section 8 | search | |
+| `builder_sources` | section 7 | blocks | |
+| `ui` | `{"title": "Listings", "roles": ["owner","editor"]}` | scaffold | |
+| hook `entity.created` | types in `schema_slugs` | scaffold | keep the index; fail open |
+| hook `entity.updated` | types in `schema_slugs` | scaffold | status changes arrive here; map adds geocoding on save |
+| hook `entity.published` | types in `schema_slugs` | scaffold | |
+| hook `entity.deleted` | types in `schema_slugs` | scaffold | |
+| hook `import.completed` | batch imports fire this and no `entity.*` | scaffold | the event carries counts only, no ids, so it only marks the index for a reconcile; fail open |
+| hook `render.page` | matched pages only | search | output private, never page-cached |
+| hook `form.submitted` | only the form in `enquiry_form` | enquiries | the entry is resolved from `source_path` with `entities.get`; an enquiry from a page that is not an entry has `entity_id` null |
+| hook `builder.data` | section 7 | blocks | |
+| cron `maintain` | every 1h, `on_cron_maintain` | scaffold | prune, then reconcile: index entries missing from or stale in `lst_entries` (page through `entities.list`) and remove rows whose entity is gone; the first run after install is a full backfill; each run stops at a time budget (well under the cron timeout) and continues from the kv key `backfill_cursor` on the next tick |
+| cron `geocode` | every 5m, `on_cron_geocode` | map | work the queue |
+| cron `alerts` | every 15m, `on_cron_alerts` | alerts | digests |
+| forms | none created by the plugin | enquiries | a kit ships them in `forms[]` (core feature `kit.forms`) |
+
+## 5. Sections
+
+Files `sections/<type>.html`, each defines `section-<type>`. A theme must not define these types (a theme type wins). CSS class prefix `lst-`. No `<script>`, `<svg>` or `on*` attribute in section markup; the map container is a `<div>` with `data-*` attributes and Leaflet loads from `/p/listings/assets/`.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `listing_search` | page section | search | filter form (GET to the same page), result list, pager; props `filters`, `fixed`, `sort`, `labels`, `per_page` |
+| `listing_map` | page section or theme dispatch | map | prop or content `mode`: `results` (page section, reads the page query and `fixed`), `entry` (theme dispatch, content `{entry: <id>}`), `point` (office point from `office_address`); area precision draws a circle, never the exact point |
+| `listing_alerts` | page section | alerts | sign-up form and, with `t`, the manage view; props `labels` |
+| `payment_estimate` | entry section, theme dispatch | blocks | content `{entry: <id>}` (pattern of stay-booking `room_from_price`); renders nothing without a price or for a `price_period` other than `none`; defaults from the func `payment` |
+| prop `filters` | list of `{key, attr, label, kind, options?}` | search | `key` is one of `f1` to `f6`, `area`, `type`, `min`, `max`; `kind` is one of `select`, `range`, `bool` |
+| prop `fixed` | object, attribute to value or list of values | search | e.g. `{"market": "sale"}`, `{"status": ["sold","let"]}` |
+| prop `sort` | `{options: [sort ids], default: <id>}` | search | ids `newest`, `oldest`, `price_asc`, `price_desc`; default `newest` |
+| prop `labels` | object, status value to `{label, tone}` | search | tone is one of `neutral`, `positive`, `warning`, `muted` |
+| prop `per_page` | integer 1 to 48 | search | default is the setting `per_page` |
+
+## 6. Query keys
+
+`page_query` has 15 of 16 (`MaxPageQueryKeys`) keys; one key left. First value only; values over 256 bytes are dropped.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `q` | search pages | search | search text |
+| `min` | search pages | search | lower price bound, whole currency units |
+| `max` | search pages | search | upper price bound, whole currency units |
+| `area` | search pages | search | area entry slug or id |
+| `type` | search pages | search | value of the attribute named by the `filters` entry with key `type` (no default attribute) |
+| `sort` | search pages | search | sort id |
+| `page` | search pages | search | 1-based |
+| `f1` | search pages | search | facet slot, mapped by `filters` |
+| `f2` | search pages | search | facet slot |
+| `f3` | search pages | search | facet slot |
+| `f4` | search pages | search | facet slot |
+| `f5` | search pages | search | facet slot |
+| `f6` | search pages | search | facet slot |
+| `view` | search pages | map | `list` or `map` |
+| `t` | alerts page | alerts | view token: random 32 bytes, 30 minutes, scoped to one alert, stored hashed in `lst_alerts` (`view_token_hash`, `view_expires_at`), minted by `GET /alerts/confirm/{token}` or `GET /alerts/unsubscribe/{token}`; never the long-lived mail token |
+
+## 7. Builder sources
+
+Ids are `ext.listings.<name>` (the manifest declares the short name); kind `items`. 6 of 8 (`MaxBuilderSources`) used, two left for consumer kits. Common params: `limit` number 1 to 48 (default 6), `filter_attr` text, `filter_value` text, `entry` text. Every source skips entries whose status is in `hidden_statuses`. Item `attrs` keys (at most 16): `price`, `status`, `badge`, `tone`, `reduced`, `market`, `area`, `town`.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `latest` | `ext.listings.latest` | blocks | newest entries |
+| `featured` | `ext.listings.featured` | blocks | entries with the featured attribute true |
+| `similar` | `ext.listings.similar` | blocks | same area, price within 20%, current entry excluded |
+| `by_contact` | `ext.listings.by_contact` | blocks | entries whose `contact` reference is the current entry or param `entry` |
+| `by_area` | `ext.listings.by_area` | blocks | entries whose `area` reference is the current entry or param `entry` |
+| `archived` | `ext.listings.archived` | blocks | status in `archived_statuses` |
+
+## 8. Funcs
+
+Template call `plugin_listings_<name> <entry id>`; returns plain text, empty on error.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `price` | e.g. `Offers over £450,000` or `£1,250 per month` | search | qualifier humanised first (`none` omitted; `on_request` gives `Price on request` without a number); currency from `currency`; period suffix `per week`, `per month` or `per year` (`none` omitted) |
+| `badge` | `<label>;<tone>;<reduced 0 or 1>` | search | semicolon-separated; from the setting `status_labels`; a status without an entry is humanised with tone `neutral` |
+| `geo` | `<lat>,<lng>,<radius_m>` | map | honours precision: `exact` gives radius 0, `area` gives the area centre or a rounded point with `area_radius_m`; empty without a point |
+| `payment` | `<deposit>;<monthly>;<years>;<rate>` | blocks | payment estimate defaults from settings `payment_*`, whole currency units; empty without a price |
+| `facts` | not a func | search | themes read the attributes themselves |
+
+## 9. Routes
+
+Public routes are served at `/p/listings<path>` with `public: true`; wildcards are whole segments only. Admin routes are served at `/api/v1/p/listings<path>`. Assets are not routes: `/p/listings/assets/<file>`.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `POST /alerts` | public | alerts | sign-up; limits by `addr_key`, `net_key` and the recipient email hash, section 11; sends the confirm mail |
+| `GET /alerts/confirm/{token}` | public | alerts | `{token}` is the mail token from the confirm mail; 303 to `alerts_path?t=<view token>`, no change to the alert (mints a fresh view token; mail scanners prefetch GET, and a scanner GET landing after the user's may expire the user's view token, accepted: the user reopens the mail link); the redirect on a public route needs a test on a 0.32 host |
+| `POST /alerts/confirm` | public | alerts | form field `t` |
+| `POST /alerts/update` | public | alerts | field `t`; filters, frequency |
+| `GET /alerts/unsubscribe/{token}` | public | alerts | `{token}` is the mail token from the mail body link; also the manage link in digests; 303 to `alerts_path?t=<view token>`, no change to the alert (mints a fresh view token; the scanner prefetch race above applies, accepted); the manage view masks the email |
+| `POST /alerts/unsubscribe` | public | alerts | field `t`, the view token, like the other alerts POST routes; form POST from the manage view; the unsubscribe link lives in the mail body only (the mail API has no headers) |
+| `GET /admin/status` | owner+editor | scaffold | |
+| `GET /admin/geocode` | owner+editor | map | |
+| `POST /admin/geocode/{id}` | owner+editor | map | |
+| `GET /admin/enquiries` | owner+editor | enquiries | |
+| `GET /admin/alerts` | owner | alerts | |
+| `POST /admin/alerts/{id}/delete` | owner | alerts | |
+| `leaflet.js` | asset | map | `/p/listings/assets/leaflet.js` |
+| `leaflet.css` | asset | map | |
+| `plugin.js` | asset | map | needs `site.scripts` |
+| `plugin.css` | asset | map | |
+
+## 10. Settings
+
+Value is the default; WO means write-only.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `schema_slugs` | `listing` | scaffold | comma list of entry type slugs |
+| `currency` | `GBP` | scaffold | ISO 4217 |
+| the 14 `*_attr` keys | section 12 | scaffold | |
+| `archived_statuses` | `sold,let` | search | |
+| `hidden_statuses` | `withdrawn` | search | comma list; excluded everywhere the index is read: search, map results, builder sources and alert digests |
+| `status_labels` | empty | search | comma list of `value=Label:tone`; read by the func `badge` |
+| `per_page` | 12 | search | |
+| `default_location_precision` | `area` | map | `exact` or `area` |
+| `area_radius_m` | 500 | map | |
+| `tile_url` | empty | map | browser tile URL template with `{z}/{x}/{y}`; empty means no tiles and the map shows the marker list only |
+| `tile_attribution` | empty | map | |
+| `geocoder` | `nominatim` | map | `nominatim`, `maptiler`, `geoapify` or `off`; pacing and UA header in section 3 |
+| `geocoder_key` | empty, WO | map | |
+| `site_host` | empty | map | geocoder UA host when no entry `url` carries an origin, section 3 |
+| `office_address` | empty | map | geocoded once, shown by `listing_map` mode `point` |
+| `enquiry_form` | `listing-enquiry` | enquiries | form slug |
+| `alerts_path` | `/alerts` | alerts | |
+| `alert_frequency` | `daily` | alerts | `instant`, `daily` or `weekly`; `instant` alerts are batched within the plugin mail quota (default 360 recipients per hour); on `rate_limited` the sender stops and resumes on the next tick; confirm mails are sent at once from `POST /alerts`; digests go out in batches of at most `alerts_digest_per_run` per cron run, which leaves headroom in the quota |
+| `alerts_digest_per_run` | 50 | alerts | recipients per `alerts` cron run (4 runs an hour, so 200 of the 360 quota) |
+| `alerts_per_visitor_day` | 5 | alerts | per `addr_key` |
+| `alerts_per_network_day` | 20 | alerts | per `net_key` |
+| `payment_deposit_percent` | 10 | blocks | |
+| `payment_rate_percent` | 5 | blocks | |
+| `payment_years` | 25 | blocks | |
+
+## 11. DB tables
+
+Schema `plugin_listings`, goose Up only, append, never renumber. Value is the migration file.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `lst_entries` | `001_index.sql` | scaffold | entity_id (PK), schema_slug, status, market, price_minor bigint, currency, featured, area_id, contact_id, latitude, longitude, location_precision, published, facets jsonb, updated_at |
+| `lst_geocode` | `002_geocode.sql` | map | cache; address_hash (PK), latitude, longitude, provider, fetched_at |
+| `lst_enquiries` | `003_enquiries.sql` | enquiries | id, submission_id, form_slug, entity_id, contact_id, kind, created_at; ids only, the answers stay in core's form submissions |
+| `lst_alerts` | `004_alerts.sql` | alerts | id, email, filters jsonb, frequency, status (`pending`, `active`, `stopped`), token (random 32-byte mail token, kept because every digest links to it; unique, indexed), view_token_hash (random 32-byte view token, only the hash is stored, overwritten on each mint; unique, indexed), view_expires_at, email_hash, created_at, confirmed_at, last_sent_at |
+| `lst_alert_sends` | `004_alerts.sql` | alerts | alert_id, entity_id, sent_at |
+| `lst_alert_limits` | `004_alerts.sql` | alerts | key_hash, kind (`addr`, `net`, `email`), day, count; at most 1 pending confirm per email per 24 h, nothing new is stored while one is pending |
+
+## 12. Entry attrs
+
+Name is the default attribute name, Value the setting key that overrides it. A kit cannot set plugin settings, so kits use these default names and put their own word in the field title.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `price` | `price_attr` | scaffold | number, whole units |
+| `status` | `status_attr` | scaffold | string |
+| `market` | `market_attr` | scaffold | string |
+| `price_qualifier` | `price_qualifier_attr` | scaffold | string |
+| `price_period` | `price_period_attr` | scaffold | `none`, `week`, `month` or `year` |
+| `latitude` | `latitude_attr` | map | number |
+| `longitude` | `longitude_attr` | map | number |
+| `location_precision` | `location_precision_attr` | map | `exact` or `area`; empty means `default_location_precision` |
+| `address_line` | `address_line_attr` | scaffold | string |
+| `town` | `town_attr` | scaffold | string |
+| `postcode` | `postcode_attr` | scaffold | string |
+| `featured` | `featured_attr` | scaffold | boolean |
+| `area` | `area_attr` | scaffold | entry reference (array of one id); the area entry's own `latitude` and `longitude` are the area centre |
+| `contact` | `contact_attr` | scaffold | entry reference (array of one id); the contact person entry |
+
+## 13. Renamed
+
+These names are the ones to use.
+
+| Was | Now |
+|---|---|
+| `listings.latest` and the other builder source ids | `ext.listings.<name>` (the manifest declares the short name) |
+| `{id}.ics` and `GET /ics/{token}` | removed before release, no data model in the first version |
+| Leaflet routes | files under `assets/`, no route |
+| `address_attr` | `address_line_attr` |
+| `POST /alerts/unsubscribe/{token}` | `POST /alerts/unsubscribe`, field `t` |
