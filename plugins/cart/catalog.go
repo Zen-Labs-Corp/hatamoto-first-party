@@ -118,8 +118,8 @@ func variantKeys(p product) []string {
 }
 
 // stockState: untracked when every variant sells without a limit, in_stock
-// when some do, else sold_out at 0 sellable, low at 1..lowStockShown.
-func stockState(p product, stock map[string]int, newStock string) stockLevel {
+// when some do, else sold_out at 0 sellable, low at 1..lowAt (low_stock_threshold).
+func stockState(p product, stock map[string]int, newStock string, lowAt int) stockLevel {
 	sum, unlimited := 0, 0
 	keys := variantKeys(p)
 	for _, k := range keys {
@@ -137,7 +137,7 @@ func stockState(p product, stock map[string]int, newStock string) stockLevel {
 		return stockLevel{State: stockIn}
 	case sum == 0:
 		return stockLevel{State: stockSoldOut}
-	case sum <= lowStockShown:
+	case sum <= lowAt:
 		return stockLevel{State: stockLow, Left: sum}
 	}
 	return stockLevel{State: stockIn}

@@ -116,7 +116,7 @@ func availabilityURL(inStock bool) string {
 // productOffers is the Offer of a product without variants, else an
 // AggregateOffer with one Offer per variant.
 func productOffers(p product, stock map[string]int, f flow, base string) map[string]any {
-	lvl := stockState(p, stock, f.NewStock)
+	lvl := stockState(p, stock, f.NewStock, f.LowStock)
 	cur := f.Currency
 	url := ""
 	if base != "" {

@@ -138,6 +138,14 @@ const (
 	mailWithdrawalReceived = "withdrawal_received"
 	mailOwnerWithdrawal    = "owner_withdrawal"
 
+	// Email kinds the owner screens write (section 16.2). The dedupe key of
+	// order_refunded ends in the refunded total after that refund.
+	mailOrderShipped   = "order_shipped"
+	mailOrderReady     = "order_ready"
+	mailOrderCollected = "order_collected"
+	mailOrderRefunded  = "order_refunded"
+	mailOrderCancelled = "order_cancelled"
+
 	// variants.items.key.pattern of kit-schemas/product.json.
 	variantKeyPattern = `^[a-z0-9][a-z0-9-]{0,39}$`
 )

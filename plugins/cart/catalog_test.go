@@ -150,7 +150,7 @@ func TestStockState(t *testing.T) {
 		{"variants sum in", two, map[string]int{"a": 2, "b": 2}, "sold_out", stockLevel{State: stockIn}},
 		{"all sold out", two, map[string]int{"a": 0, "b": 0}, "sold_out", stockLevel{State: stockSoldOut}},
 	} {
-		if got := stockState(c.p, c.stock, c.newSt); got != c.want {
+		if got := stockState(c.p, c.stock, c.newSt, 3); got != c.want {
 			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
 		}
 	}
