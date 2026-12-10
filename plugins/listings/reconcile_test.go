@@ -1,0 +1,331 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
+)
+
+const dbClock = `{"t":"2027-01-01T12:00:00Z"}`
+
+// maintain runs one cron tick through the guest dispatcher.
+func maintain(t *testing.T) {
+	t.Helper()
+	if _, err := guest.Handle(guest.CronExport("maintain"), []byte(`{}`)); err != nil {
+		t.Fatalf("maintain returned an error: %v", err)
+	}
+}
+
+// listHost is a fake host whose entities.list serves pages from catalog: slug ->
+// pages, page i is answered for the cursor "c<i>" ("" for page 0), and every page
+// but the last carries the next cursor.
+func listHost(t *testing.T, catalog map[string][][]string) *fakeHost {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) { return dbClock, nil }
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		if fn != sdk.FnEntitiesList {
+			t.Errorf("reconcile called %s", fn)
+		}
+		slug, _ := a["schema_slug"].(string)
+		pages, ok := catalog[slug]
+		if !ok {
+			return "", &sdk.HostError{Code: sdk.ErrNotFound, Message: "no such type"}
+		}
+		if a["limit"] != listPageSize || a["status"] != "published" {
+			t.Errorf("list args = %v", a)
+		}
+		cur, _ := a["cursor"].(string)
+		i := 0
+		if cur != "" {
+			if _, err := fmt.Sscanf(cur, "c%d", &i); err != nil || i >= len(pages) {
+				return "", &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: "bad cursor"}
+			}
+		}
+		items := make([]map[string]any, 0, len(pages[i]))
+		for _, id := range pages[i] {
+			items = append(items, map[string]any{"id": id, "schema_slug": slug, "name": "Entry " + id, "status": "published",
+				"attributes": map[string]any{"price": 100.0}})
+		}
+		next := any(nil)
+		if i+1 < len(pages) {
+			next = fmt.Sprintf("c%d", i+1)
+		}
+		b, _ := json.Marshal(map[string]any{"items": items, "next_cursor": next})
+		return string(b), nil
+	}
+	return h
+}
+
+func ids(prefix string, from, to int) []string {
+	var out []string
+	for i := from; i < to; i++ {
+		out = append(out, fmt.Sprintf("%s%d", prefix, i))
+	}
+	return out
+}
+
+func state(t *testing.T, h *fakeHost) passState {
+	t.Helper()
+	var st passState
+	raw, ok := h.kv[keyCursor]
+	if !ok {
+		t.Fatal("backfill_cursor not set")
+	}
+	if err := json.Unmarshal(raw, &st); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+func upserts(h *fakeHost) (n, rows int) {
+	for _, c := range h.calls {
+		if c.sql == upsertSQL {
+			var r []entryRow
+			_ = json.Unmarshal([]byte(c.args[0].(string)), &r)
+			n++
+			rows += len(r)
+		}
+	}
+	return
+}
+
+func sweeps(h *fakeHost) []call {
+	var out []call
+	for _, c := range h.calls {
+		if strings.HasPrefix(c.sql, "DELETE FROM lst_entries") {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func TestImportOnlyMarks(t *testing.T) {
+	h := listHost(t, nil)
+	in, _ := json.Marshal(sdk.ImportEvent{})
+	if _, err := guest.Handle(sdk.ImportCompleted.Export(), in); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.entityCalls) != 0 || len(h.calls) != 0 {
+		t.Fatalf("entities %d db %d", len(h.entityCalls), len(h.calls))
+	}
+	var sets int
+	for _, c := range h.kvCalls {
+		if c.fn != sdk.FnKVSet {
+			t.Errorf("kv call %s", c.fn)
+		}
+		sets++
+	}
+	if sets != 1 {
+		t.Fatalf("kv.set calls = %d", sets)
+	}
+	var rq request
+	if err := json.Unmarshal(h.kv[keyRequested], &rq); err != nil || rq.At != "2027-01-01T12:00:00Z" {
+		t.Fatalf("mark = %s", h.kv[keyRequested])
+	}
+	if _, ok := h.kv[keyCursor]; ok {
+		t.Error("import wrote backfill_cursor")
+	}
+}
+
+func TestMaintainPassIndexesThreePages(t *testing.T) {
+	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 200), ids("b", 0, 200), ids("c", 0, 50)}})
+	in, _ := json.Marshal(sdk.ImportEvent{})
+	if _, err := guest.Handle(sdk.ImportCompleted.Export(), in); err != nil {
+		t.Fatal(err)
+	}
+	maintain(t)
+	if len(h.entityCalls) != 3 {
+		t.Fatalf("entities.list calls = %d", len(h.entityCalls))
+	}
+	if n, rows := upserts(h); n != 3 || rows != 450 {
+		t.Fatalf("upserts %d rows %d", n, rows)
+	}
+	sw := sweeps(h)
+	if len(sw) != 1 || sw[0].args[0] != "2027-01-01T12:00:00Z" {
+		t.Fatalf("sweeps = %+v", sw)
+	}
+	st := state(t, h)
+	if st.Active || st.Cursor != "" || st.LastCompleteAt == "" {
+		t.Fatalf("state = %+v", st)
+	}
+	// The sweep comes after the last upsert.
+	lastUpsert, sweepAt := -1, -1
+	for i, c := range h.calls {
+		if c.sql == upsertSQL {
+			lastUpsert = i
+		} else if strings.HasPrefix(c.sql, "DELETE") {
+			sweepAt = i
+		}
+	}
+	if sweepAt < lastUpsert {
+		t.Error("sweep before the last upsert")
+	}
+	for _, c := range h.calls {
+		assertGuardWords(t, c.sql)
+	}
+}
+
+func TestMaintainFollowsShortPageWithCursor(t *testing.T) {
+	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 3), {}, ids("b", 0, 1)}})
+	maintain(t)
+	if len(h.entityCalls) != 3 {
+		t.Fatalf("entities.list calls = %d, want 3", len(h.entityCalls))
+	}
+	if n, rows := upserts(h); n != 2 || rows != 4 {
+		t.Fatalf("upserts %d rows %d", n, rows)
+	}
+	if len(sweeps(h)) != 1 {
+		t.Error("no sweep")
+	}
+}
+
+func TestMaintainBudgetCutOffResumes(t *testing.T) {
+	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 200), ids("b", 0, 200), ids("c", 0, 50)}})
+	clock := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	now = func() time.Time { return clock }
+	t.Cleanup(func() { now = func() time.Time { return time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC) } })
+	orig := h.entities
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		out, err := orig(fn, a)
+		clock = clock.Add(passBudget) // the first page uses the whole budget
+		return out, err
+	}
+	maintain(t)
+	if len(h.entityCalls) != 1 || len(sweeps(h)) != 0 {
+		t.Fatalf("calls %d sweeps %d", len(h.entityCalls), len(sweeps(h)))
+	}
+	st := state(t, h)
+	if !st.Active || st.Cursor != "c1" {
+		t.Fatalf("state = %+v", st)
+	}
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		clock = clock.Add(time.Second)
+		return orig(fn, a)
+	}
+	h.entityCalls = nil
+	maintain(t)
+	if len(h.entityCalls) != 2 {
+		t.Fatalf("resume made %d list calls, want 2", len(h.entityCalls))
+	}
+	if len(sweeps(h)) != 1 || state(t, h).Active {
+		t.Fatalf("pass not completed: %+v", state(t, h))
+	}
+}
+
+func TestMaintainListErrorDeletesNothing(t *testing.T) {
+	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 5)}})
+	h.entities = func(string, map[string]any) (string, error) {
+		return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+	}
+	maintain(t)
+	if len(sweeps(h)) != 0 {
+		t.Fatal("sweep after an error")
+	}
+	if st := state(t, h); !st.Active {
+		t.Fatalf("state = %+v", st)
+	}
+}
+
+func TestMaintainInvalidCursorRestartsNextTick(t *testing.T) {
+	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 5)}})
+	h.kv[keyCursor] = json.RawMessage(`{"started_at":"2027-01-01T11:00:00Z","slugs":["listing"],"cursor":"c9","active":true}`)
+	maintain(t)
+	if len(sweeps(h)) != 0 || state(t, h).Active {
+		t.Fatalf("state = %+v sweeps %d", state(t, h), len(sweeps(h)))
+	}
+	maintain(t) // a new pass from the start
+	if len(sweeps(h)) != 1 {
+		t.Fatal("new pass did not complete")
+	}
+}
+
+func TestMaintainNotFoundTypeIsEmpty(t *testing.T) {
+	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 2)}})
+	h.settings = `{"schema_slugs":"listing,offer"}`
+	maintain(t)
+	if len(sweeps(h)) != 1 || state(t, h).Active {
+		t.Fatalf("pass not completed: %+v", state(t, h))
+	}
+	if n, rows := upserts(h); n != 1 || rows != 2 {
+		t.Fatalf("upserts %d rows %d", n, rows)
+	}
+}
+
+func TestMaintainCompletedStateStartsNewPass(t *testing.T) {
+	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 2)}})
+	h.kv[keyCursor] = json.RawMessage(`{"started_at":"2027-01-01T10:00:00Z","slugs":["listing"],"slug_idx":1,"active":false,"last_complete_at":"2027-01-01T10:00:01Z"}`)
+	maintain(t)
+	if len(h.entityCalls) != 1 || len(sweeps(h)) != 1 {
+		t.Fatalf("list %d sweeps %d", len(h.entityCalls), len(sweeps(h)))
+	}
+	if st := state(t, h); st.StartedAt != "2027-01-01T12:00:00Z" || st.LastCompleteAt != "2027-01-01T12:00:00Z" {
+		t.Fatalf("state = %+v", st)
+	}
+}
+
+func TestMaintainImportRestartsActivePass(t *testing.T) {
+	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 2)}})
+	h.kv[keyCursor] = json.RawMessage(`{"started_at":"2027-01-01T11:00:00Z","slugs":["listing"],"slug_idx":0,"cursor":"c1","active":true}`)
+	h.kv[keyRequested] = json.RawMessage(`{"at":"2027-01-01T11:30:00Z"}`)
+	maintain(t)
+	if len(h.entityCalls) != 1 {
+		t.Fatalf("list calls = %d", len(h.entityCalls))
+	}
+	if len(sweeps(h)) != 1 || sweeps(h)[0].args[0] != "2027-01-01T12:00:00Z" {
+		t.Fatalf("sweeps = %+v", sweeps(h))
+	}
+}
+
+func TestMaintainActivePassContinuesWithoutImport(t *testing.T) {
+	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 2), ids("b", 0, 2)}})
+	h.kv[keyCursor] = json.RawMessage(`{"started_at":"2027-01-01T11:00:00Z","slugs":["listing"],"slug_idx":0,"cursor":"c1","active":true}`)
+	h.kv[keyRequested] = json.RawMessage(`{"at":"2027-01-01T10:30:00Z"}`)
+	maintain(t)
+	if n, rows := upserts(h); n != 1 || rows != 2 {
+		t.Fatalf("upserts %d rows %d", n, rows)
+	}
+	if sw := sweeps(h); len(sw) != 1 || sw[0].args[0] != "2027-01-01T11:00:00Z" {
+		t.Fatalf("sweeps = %+v", sw)
+	}
+}
+
+func TestMaintainFirstTickIsFullBackfill(t *testing.T) {
+	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 4)}})
+	maintain(t)
+	if n, rows := upserts(h); n != 1 || rows != 4 {
+		t.Fatalf("upserts %d rows %d", n, rows)
+	}
+	if st := state(t, h); st.Active || st.LastCompleteAt == "" {
+		t.Fatalf("state = %+v", st)
+	}
+}
+
+func TestMaintainNeverReadsSiteOrWritesEntities(t *testing.T) {
+	// The fake host fails the test on any function it does not know, so a
+	// site.info read or an entity write would show up here.
+	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 2)}})
+	maintain(t)
+	for _, c := range h.entityCalls {
+		if c.fn != sdk.FnEntitiesList {
+			t.Errorf("entity call %s", c.fn)
+		}
+	}
+}
+
+func TestMaintainSkipsUnpublishedItems(t *testing.T) {
+	h := listHost(t, map[string][][]string{"listing": {{"a", "b"}}})
+	orig := h.entities
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		out, err := orig(fn, a)
+		return strings.Replace(out, `"name":"Entry b","schema_slug":"listing","status":"published"`, `"name":"Entry b","schema_slug":"listing","status":"draft"`, 1), err
+	}
+	maintain(t)
+	if _, rows := upserts(h); rows != 1 {
+		t.Fatalf("rows = %d, want 1", rows)
+	}
+}
