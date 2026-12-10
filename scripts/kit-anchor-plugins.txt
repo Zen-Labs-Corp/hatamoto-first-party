@@ -2,5 +2,7 @@
 # name with their own page, for scripts/check-kit.sh step 5. One plugin name per line, '#' comments.
 # Only list a plugin whose page code matches the block by that anchor (plugins/<name>/).
 # stay-booking: names.go placeholderAnchor = "stay-booking" (page.go); devportal: page.go
+# cart: the /cart page anchor "cart" (plugins/cart sections)
 stay-booking
 devportal
+cart

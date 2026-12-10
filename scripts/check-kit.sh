@@ -241,7 +241,8 @@ probs=$(jq -r '
 report comments "$probs" "comment settings in range"
 
 # 8. menu targets: a kit page, a kit plugin page path or a path prefix of one,
-#    a kit content type archive, or a path core serves itself
+#    a kit content type archive, or a path core serves itself; on a url starting with /
+#    a #fragment is ignored (it points into the page), so /#x is the homepage
 paths='[]' prefixes='[]'
 for p in "${plugs[@]}"; do
   paths=$(jq -c --slurpfile m "plugins/$p/plugin.json" '. + ($m[0].page_paths // [])' <<<"$paths")
@@ -253,10 +254,11 @@ probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" --arg core
   | ([$ps[] | fp($ps; ($root.schemas // []))] + (if any($ps[]; (.homepage // false) or .slug == ($root.switches.homepage // "")) then ["/"] else [] end)
      + [$root.schemas[]? | objects | .settings.archive_path? // empty | strings]
      + ($core | split(" ") | map(select(. != "")))) as $pages
-  | .menus[]? | .name as $m | .items[]? | .url as $u
+  | .menus[]? | .name as $m | .items[]? | .url as $u0
+  | ($u0 | if type == "string" then (if startswith("/") then sub("#.*$"; "") else . end) else tostring end) as $u
   | select(($pages | index($u)) == null and ($paths | index($u)) == null
            and (any($prefixes[]; . as $x | $u | startswith($x)) | not))
-  | "menu \($m): \($u) is no kit page, plugin page path or prefix, content type archive or core path"' "$k")
+  | "menu \($m): \($u0) is no kit page, plugin page path or prefix, content type archive or core path"' "$k")
 report "menu targets" "$probs" "every menu url is a kit page, a plugin page path, a content type archive or a core path"
 
 # 9. grants: care permissions are the owner's own ticks, never in a grant list
