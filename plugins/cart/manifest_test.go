@@ -68,7 +68,7 @@ func TestNoShippedSchemas(t *testing.T) {
 	}
 }
 
-func TestManifestCheckout(t *testing.T) {
+func TestManifestDiscovery(t *testing.T) {
 	m := loadManifest(t, "plugin.json")
 	eq := func(what string, got, want []string) {
 		t.Helper()
@@ -76,23 +76,31 @@ func TestManifestCheckout(t *testing.T) {
 			t.Errorf("%s = %v, want %v", what, got, want)
 		}
 	}
-	eq("permissions", m.Permissions, []string{"entities.read", "db", "settings", "log", "http.fetch", "mail.send"})
+	eq("permissions", m.Permissions, []string{"entities.read", "terms.read", "db", "settings", "log", "http.fetch", "mail.send", "builder.data"})
 	eq("allowed_hosts", m.AllowedHosts, []string{"api.stripe.com"})
 	eq("cookies", m.Cookies, []string{"cart", "msg"})
 	eq("request_headers", m.RequestHeaders, []string{"stripe-signature", "sec-fetch-site"})
 	eq("page_paths", m.PagePaths, []string{"/cart", "/checkout", "/order"})
 	eq("page_path_prefixes", m.PagePathPrefixes, []string{"/products/"})
 	eq("page_query", m.PageQuery, []string{"t", "step", "new", "w"})
-	if len(m.Funcs)+len(m.BuilderSources) != 0 || m.UI != nil {
-		t.Error("funcs, builder_sources and ui belong to later parts")
+	eq("funcs", m.Funcs, []string{"availability"})
+	if len(m.BuilderSources) != 1 || m.BuilderSources[0].Name != "products" || len(m.BuilderSources[0].Params) != 2 ||
+		m.BuilderSources[0].Params[0].Name != "category" || m.BuilderSources[0].Params[1].Name != "ids" {
+		t.Errorf("builder_sources = %+v", m.BuilderSources)
 	}
-	if len(m.Routes) != 7 {
+	if m.UI != nil {
+		t.Error("ui belongs to the admin part")
+	}
+	if len(m.Routes) != 9 {
 		t.Fatalf("routes = %v", m.Routes)
 	}
-	for i, p := range []string{"/add", "/update", "/remove", "/note", "/checkout", "/pay", "/stripe/webhook"} {
+	for i, p := range []string{"/add", "/update", "/remove", "/note", "/checkout", "/pay", "/stripe/webhook", "/withdraw"} {
 		if r := m.Routes[i]; r.Method != "POST" || r.Path != p || !r.Public {
 			t.Errorf("route %d = %+v, want public POST %s", i, r, p)
 		}
+	}
+	if r := m.Routes[8]; r.Method != "GET" || r.Path != "/feed.xml" || !r.Public {
+		t.Errorf("route 8 = %+v, want public GET /feed.xml", r)
 	}
 	if len(m.Cron) != 2 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "5m" || m.Cron[1].Name != "mail" || m.Cron[1].Every != "5m" {
 		t.Errorf("cron = %v", m.Cron)
@@ -101,15 +109,24 @@ func TestManifestCheckout(t *testing.T) {
 		t.Errorf("on_cron_mail timeout = %d", m.Limits.HookTimeoutsMS["on_cron_mail"])
 	}
 	keys := settingKeys(t, m)
-	if len(keys) != 18 {
-		t.Errorf("settings = %v, want 18 keys", keys)
+	if len(keys) != 25 {
+		t.Errorf("settings = %v, want 25 keys", keys)
 	}
 	eq("settings", keys, []string{
-		"allow_promotion_codes", "collect_phone", "confirmation_text", "currency", "hold_minutes",
+		"allow_promotion_codes", "collect_phone", "confirmation_text", "currency", "feed_enabled", "hold_minutes",
 		"invoice_creation", "new_product_stock", "order_prefix", "owner_email", "prices_include_tax",
-		"sender_name", "shop_country", "shop_name", "stripe_automatic_tax", "stripe_secret_key",
-		"stripe_webhook_secret", "tax_rate_percent", "terms_path",
+		"retention_years", "return_address", "return_days", "sender_name", "shop_country", "shop_name",
+		"stripe_automatic_tax", "stripe_secret_key", "stripe_webhook_secret", "tax_rate_percent", "terms_path",
+		"withdrawal", "withdrawal_days", "withdrawal_grace_days",
 	})
+	for k, want := range map[string]uint64{"jsonld.enrich": 1000, "builder.data": 450, "func_availability": 1000} {
+		if got := m.Limits.HookTimeoutsMS[k]; got != want {
+			t.Errorf("timeout %s = %d, want %d", k, got, want)
+		}
+	}
+	if m.Limits.MaxOutputBytes != 4194304 {
+		t.Errorf("max_output_bytes = %d", m.Limits.MaxOutputBytes)
+	}
 	var schema struct {
 		Properties map[string]struct {
 			WriteOnly bool `json:"writeOnly"`
@@ -145,8 +162,13 @@ func TestManifestWasmExports(t *testing.T) {
 		got = append(got, sub[1])
 	}
 	slices.Sort(got)
-	if want := []string{"filter_render_page", "http_handle", "on_cron_mail", "on_cron_maintain"}; !slices.Equal(got, want) {
+	if want := []string{"filter_builder_data", "filter_jsonld_enrich", "filter_render_page", "func_availability", "http_handle", "on_cron_mail", "on_cron_maintain"}; !slices.Equal(got, want) {
 		t.Errorf("exports = %v, want %v", got, want)
+	}
+	for _, fn := range m.Funcs {
+		if !slices.Contains(got, "func_"+fn) {
+			t.Errorf("func %q has no export", fn)
+		}
 	}
 	for _, c := range m.Cron {
 		if !slices.Contains(got, "on_cron_"+c.Name) {

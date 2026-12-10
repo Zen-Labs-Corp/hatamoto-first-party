@@ -3,13 +3,25 @@
   "version": "0.1.0",
   "sdk": "^0.30",
   "description": "Sell products from your own site: buy box with variants and live stock, cart, Stripe Checkout, delivery or collection, orders and refunds.",
-  "permissions": ["entities.read", "db", "settings", "log", "http.fetch", "mail.send"],
+  "permissions": ["entities.read", "terms.read", "db", "settings", "log", "http.fetch", "mail.send", "builder.data"],
   "allowed_hosts": ["api.stripe.com"],
   "request_headers": ["stripe-signature", "sec-fetch-site"],
   "cookies": ["cart", "msg"],
   "page_paths": ["/cart", "/checkout", "/order"],
   "page_query": ["t", "step", "new", "w"],
   "page_path_prefixes": ["/products/"],
+  "funcs": ["availability"],
+  "builder_sources": [
+    {
+      "name": "products",
+      "label": "Products",
+      "kind": "items",
+      "params": [
+        { "name": "category", "label": "Category", "type": "text" },
+        { "name": "ids", "label": "Product ids", "type": "text" }
+      ]
+    }
+  ],
   "routes": [
     { "method": "POST", "path": "/add", "public": true },
     { "method": "POST", "path": "/update", "public": true },
@@ -17,7 +29,9 @@
     { "method": "POST", "path": "/note", "public": true },
     { "method": "POST", "path": "/checkout", "public": true },
     { "method": "POST", "path": "/pay", "public": true },
-    { "method": "POST", "path": "/stripe/webhook", "public": true }
+    { "method": "POST", "path": "/stripe/webhook", "public": true },
+    { "method": "POST", "path": "/withdraw", "public": true },
+    { "method": "GET", "path": "/feed.xml", "public": true }
   ],
   "cron": [
     { "name": "maintain", "every": "5m" },
@@ -26,7 +40,16 @@
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,
-    "hook_timeouts_ms": { "render.page": 2000, "http_handle": 10000, "on_cron_maintain": 10000, "on_cron_mail": 10000 }
+    "max_output_bytes": 4194304,
+    "hook_timeouts_ms": {
+      "render.page": 2000,
+      "http_handle": 10000,
+      "on_cron_maintain": 10000,
+      "on_cron_mail": 10000,
+      "jsonld.enrich": 1000,
+      "builder.data": 450,
+      "func_availability": 1000
+    }
   },
   "settings_schema": {
     "type": "object",
@@ -62,7 +85,14 @@
       "confirmation_text": { "type": "string", "title": "Order confirmation text", "description": "Added to the order confirmation email.", "default": "", "maxLength": 1000 },
       "owner_email": { "type": "string", "title": "Owner email", "description": "Receives new order notices. Leave empty to send none.", "default": "", "format": "email", "maxLength": 254 },
       "terms_path": { "type": "string", "title": "Terms of sale page", "default": "/terms-of-sale", "pattern": "^/[^/]" },
-      "hold_minutes": { "type": "integer", "title": "Stock hold (minutes)", "description": "How long stock is held while the buyer pays, 30 to 60.", "default": 30, "minimum": 30, "maximum": 60 }
+      "hold_minutes": { "type": "integer", "title": "Stock hold (minutes)", "description": "How long stock is held while the buyer pays, 30 to 60.", "default": 30, "minimum": 30, "maximum": 60 },
+      "withdrawal": { "type": "string", "title": "Right of withdrawal", "description": "Auto offers it when the country is in the EU.", "default": "auto", "enum": ["auto", "on", "off"] },
+      "withdrawal_days": { "type": "integer", "title": "Withdrawal days", "default": 14, "minimum": 14, "maximum": 365 },
+      "withdrawal_grace_days": { "type": "integer", "title": "Grace days after sending", "default": 7, "minimum": 0, "maximum": 60 },
+      "return_address": { "type": "string", "title": "Return address", "description": "Where returned items are sent.", "default": "", "maxLength": 300 },
+      "return_days": { "type": "integer", "title": "Return window (days)", "default": 14, "minimum": 0, "maximum": 365 },
+      "retention_years": { "type": "integer", "title": "Keep order contact data (years)", "default": 6, "minimum": 1, "maximum": 12 },
+      "feed_enabled": { "type": "boolean", "title": "Product feed", "default": true }
     }
   }
 }

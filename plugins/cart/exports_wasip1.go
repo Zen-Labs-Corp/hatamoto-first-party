@@ -13,6 +13,15 @@ func main() {}
 //go:wasmexport filter_render_page
 func filterRenderPageExport() int32 { return guest.Run(sdk.RenderPage.Export()) }
 
+//go:wasmexport filter_jsonld_enrich
+func filterJSONLDEnrichExport() int32 { return guest.Run(sdk.JSONLDEnrich.Export()) }
+
+//go:wasmexport filter_builder_data
+func filterBuilderDataExport() int32 { return guest.Run(sdk.BuilderData.Export()) }
+
+//go:wasmexport func_availability
+func funcAvailabilityExport() int32 { return guest.Run(guest.FuncExport("availability")) }
+
 //go:wasmexport http_handle
 func httpHandle() int32 { return guest.Run(guest.HTTPExport) }
 

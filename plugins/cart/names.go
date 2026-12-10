@@ -30,6 +30,11 @@ const (
 	routeCheckout = "/checkout"
 	routePay      = "/pay"
 	routeWebhook  = "/stripe/webhook"
+	routeWithdraw = "/withdraw"
+	routeFeed     = "/feed.xml"
+
+	secWithdraw     = "cart_withdraw"
+	withdrawBlockID = "cart-withdraw"
 
 	// Form fields (section 19).
 	fieldEntry   = "entry"
@@ -50,19 +55,37 @@ const (
 	qT    = "t"
 	qStep = "step"
 	qNew  = "new"
+	qW    = "w"
+
+	// Values of qW (section 7).
+	wConfirm = "confirm"
+	wPick    = "pick"
+	wDone    = "done"
+	wError   = "error"
+
+	// Builder source, template func and its parameters (sections 12, 14).
+	sourceProducts   = "ext.cart.products"
+	funcAvailability = "availability"
+	paramCategory    = "category"
+	paramIDs         = "ids"
 
 	// Product entry attributes (section 18).
-	kPrice       = "price"
-	kVariants    = "variants"
-	kOptionLabel = "option_label"
-	kConfirm     = "confirm_text"
-	kPickupOnly  = "pickup_only"
-	kMaxPerOrder = "max_per_order"
-	kSpecs       = "specs"
-	kStep        = "quantity_step"
-	kMin         = "min_per_order"
-	kWeight      = "weight_g"
-	kTaxCode     = "tax_code"
+	kPrice        = "price"
+	kVariants     = "variants"
+	kOptionLabel  = "option_label"
+	kConfirm      = "confirm_text"
+	kPickupOnly   = "pickup_only"
+	kMaxPerOrder  = "max_per_order"
+	kSpecs        = "specs"
+	kStep         = "quantity_step"
+	kMin          = "min_per_order"
+	kWeight       = "weight_g"
+	kTaxCode      = "tax_code"
+	kBrand        = "brand"
+	kGTIN         = "gtin"
+	kGallery      = "gallery"
+	kSummary      = "summary"
+	kNoWithdrawal = "no_withdrawal"
 
 	// Settings (section 16.1).
 	sShopCountry   = "shop_country"
@@ -85,6 +108,14 @@ const (
 	sTermsPath    = "terms_path"
 	sHoldMinutes  = "hold_minutes"
 
+	sWithdrawal     = "withdrawal"
+	sWithdrawalDays = "withdrawal_days"
+	sGraceDays      = "withdrawal_grace_days"
+	sReturnAddress  = "return_address"
+	sReturnDays     = "return_days"
+	sRetentionYears = "retention_years"
+	sFeedEnabled    = "feed_enabled"
+
 	maxLines     = 50
 	maxLineQty   = 99
 	maxSpecs     = 20
@@ -100,6 +131,9 @@ const (
 	mailOwnerPaidShort    = "owner_paid_short"
 	mailOwnerAddressCheck = "owner_address_check"
 	mailOwnerDoublePaid   = "owner_double_paid"
+
+	mailWithdrawalReceived = "withdrawal_received"
+	mailOwnerWithdrawal    = "owner_withdrawal"
 
 	lowStockShown = 3 // buy box "Only N left"; a code constant, not a setting
 

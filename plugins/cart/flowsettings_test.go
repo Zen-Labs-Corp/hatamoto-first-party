@@ -116,3 +116,53 @@ func TestFlowNeverFormatsSecrets(t *testing.T) {
 		}
 	}
 }
+
+func TestFlowDiscoveryDefaults(t *testing.T) {
+	f := readFlowFrom(t, `{}`)
+	if f.WithdrawalMode != "auto" || f.WithdrawalDays != 14 || f.GraceDays != 7 || f.ReturnAddress != "" ||
+		f.ReturnDays != 14 || f.RetentionYears != 6 || !f.FeedEnabled {
+		t.Errorf("got %+v", f)
+	}
+}
+
+func TestFlowDiscoveryClamps(t *testing.T) {
+	cases := []struct {
+		json string
+		get  func(flow) any
+		want any
+	}{
+		{`{"retention_years":0}`, func(f flow) any { return f.RetentionYears }, 1},
+		{`{"retention_years":40}`, func(f flow) any { return f.RetentionYears }, 12},
+		{`{"withdrawal_days":3}`, func(f flow) any { return f.WithdrawalDays }, 14},
+		{`{"withdrawal_grace_days":99}`, func(f flow) any { return f.GraceDays }, 60},
+		{`{"return_days":0}`, func(f flow) any { return f.ReturnDays }, 0},
+		{`{"withdrawal":"x"}`, func(f flow) any { return f.WithdrawalMode }, "auto"},
+		{`{"withdrawal":"off"}`, func(f flow) any { return f.WithdrawalMode }, "off"},
+		{`{"feed_enabled":false}`, func(f flow) any { return f.FeedEnabled }, false},
+		{`{"return_address":" Unit 1\nRoad "}`, func(f flow) any { return f.ReturnAddress }, "Unit 1 Road"},
+	}
+	for _, c := range cases {
+		if got := c.get(readFlowFrom(t, c.json)); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.json, got, c.want)
+		}
+	}
+}
+
+func TestFlowWithdrawalOn(t *testing.T) {
+	for _, c := range []struct {
+		json string
+		want bool
+	}{
+		{`{"shop_country":"DE"}`, true},
+		{`{}`, false},
+		{`{"withdrawal":"on"}`, true},
+		{`{"withdrawal":"off","shop_country":"DE"}`, false},
+	} {
+		if got := readFlowFrom(t, c.json).withdrawalOn(); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.json, got, c.want)
+		}
+	}
+	if len(euCountries) != 27 {
+		t.Errorf("euCountries = %d", len(euCountries))
+	}
+}
