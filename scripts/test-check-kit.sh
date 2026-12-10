@@ -72,6 +72,8 @@ fixture; mutate '.schemas[0].settings.comments.policy.max_depth = 1.5'; expect_f
 fixture; mutate '.schemas[0].settings.comments.order = ""'; (cd "$r" && scripts/check-kit.sh kits/hn >/dev/null) && echo "ok   empty comment order passes" || { echo "FAIL empty comment order was refused"; fails=$((fails + 1)); }
 fixture; mutate '.menus[0].items[0].url = "/nowhere"'; expect_fail "menu target" 'FAIL  menu targets'
 fixture; mutate '.menus[0].items[0].url = "/feed.xml"'; passes "menu to a core path passes"
+fixture; mutate '.menus[0].items[0].url = "/#top"'; passes "menu to a fragment of the homepage passes"
+fixture; mutate '.menus[0].items[0].url = "/nowhere#x"'; expect_fail "menu fragment of no page" 'FAIL  menu targets'
 fixture; mutate '.schemas[0].settings.archive_path = "/stories" | .menus[0].items[0].url = "/stories"'; passes "menu to a kit content type archive passes"
 fixture; mutate '.menus[0].items[0].url = "/feed.xml"'; BUILTIN_PATHS=/blog expect_fail "core path not in BUILTIN_PATHS" 'FAIL  menu targets'
 fixture; pmutate 'del(.page_paths, .page_path_prefixes)'; mutate '.pages += [{"slug":"extra","name":"Extra","schema":"page","blocks":[{"type":"hn_feed","props":{}}]}]'
