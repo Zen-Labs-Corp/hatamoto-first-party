@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -143,15 +144,21 @@ func (p product) sellable() bool {
 		p.StripePriceKey == priceKey(p) && !strings.HasPrefix(p.AppliesTo, "room:")
 }
 
-// span writes days in the largest plain unit that is exact.
-func span(days int) string {
-	n, unit := days, "day"
-	switch {
-	case days%30 == 0:
-		n, unit = days/30, "month"
-	case days%7 == 0:
-		n, unit = days/7, "week"
+// validityWords writes a validity in plain words: whole calendar years and
+// months read as "1 year" or "6 months" (the days of such a span differ by a
+// day or three: 30 or 31, 90 to 92, 365 or 366), anything else as days.
+func validityWords(days int) string {
+	d := float64(days)
+	if y := math.Round(d / 365.25); y >= 1 && math.Abs(d-y*365.25) <= 1 {
+		return plural(int(y), "year")
 	}
+	if m := int(math.Round(d / 30.44)); m >= 1 && m <= 11 && days >= 30*m && days <= int(math.Round(float64(m)*30.44))+1 {
+		return plural(m, "month")
+	}
+	return plural(days, "day")
+}
+
+func plural(n int, unit string) string {
 	if n != 1 {
 		unit += "s"
 	}
@@ -178,12 +185,12 @@ func planTerms(p product) string {
 	case "drop-in":
 		t = "one class"
 		if p.ValidityDays != nil {
-			t += ", valid " + span(*p.ValidityDays)
+			t += ", valid " + validityWords(*p.ValidityDays)
 		}
 	case "pack":
 		t = classes(credits)
 		if p.ValidityDays != nil {
-			t += ", valid " + span(*p.ValidityDays)
+			t += ", valid " + validityWords(*p.ValidityDays)
 		}
 	case "intro":
 		t = classes(credits)

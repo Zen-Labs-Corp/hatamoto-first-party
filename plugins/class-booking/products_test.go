@@ -105,7 +105,7 @@ func TestPlanTerms(t *testing.T) {
 		want string
 	}{
 		{product{Kind: "drop-in", Credits: ip(1)}, "one class"},
-		{product{Kind: "drop-in", Credits: ip(1), ValidityDays: ip(14)}, "one class, valid 2 weeks"},
+		{product{Kind: "drop-in", Credits: ip(1), ValidityDays: ip(14)}, "one class, valid 14 days"},
 		{product{Kind: "pack", Credits: ip(5), ValidityDays: ip(90)}, "5 classes, valid 3 months"},
 		{product{Kind: "pack", Credits: ip(10), ValidityDays: ip(180)}, "10 classes, valid 6 months"},
 		{product{Kind: "pack", Credits: ip(10), ValidityDays: ip(45)}, "10 classes, valid 45 days"},
@@ -152,5 +152,27 @@ func TestIntroUsedCall(t *testing.T) {
 	}
 	if len(h.calls) != 1 || len(h.calls[0].args) != 2 || h.calls[0].args[1] != int64(7) {
 		t.Errorf("calls %+v", h.calls)
+	}
+}
+
+func TestValidityWords(t *testing.T) {
+	for days, want := range map[int]string{
+		1: "1 day", 7: "7 days", 14: "14 days", 21: "21 days", 29: "29 days", 30: "1 month", 31: "1 month", 45: "45 days",
+		59: "59 days", 60: "2 months", 61: "2 months", 62: "2 months", 89: "89 days", 90: "3 months", 91: "3 months", 92: "3 months",
+		120: "4 months", 180: "6 months", 182: "6 months", 184: "6 months", 185: "185 days", 270: "9 months", 335: "11 months", 364: "364 days",
+		365: "1 year", 366: "1 year", 367: "367 days", 400: "400 days", 730: "2 years", 731: "2 years", 3650: "3650 days",
+	} {
+		if got := validityWords(days); got != want {
+			t.Errorf("validityWords(%d) = %q, want %q", days, got, want)
+		}
+	}
+	if got := planTerms(product{Kind: "pack", Credits: ip(10), ValidityDays: ip(365)}); got != "10 classes, valid 1 year" {
+		t.Errorf("planTerms = %q", got)
+	}
+	if v := viewOf(product{Kind: "pack", ValidityDays: ip(184)}, false); v.Validity != "6 months" {
+		t.Errorf("admin validity = %q", v.Validity)
+	}
+	if v := viewOf(product{Kind: "membership"}, false); v.Validity != "" {
+		t.Errorf("admin validity = %q", v.Validity)
 	}
 }

@@ -28,7 +28,8 @@ type productView struct {
 	AppliesTo       string  `json:"applies_to"`
 	Active          bool    `json:"active"`
 	Terms           string  `json:"terms"`
-	Stripe          string  `json:"stripe"` // synced | pending | off
+	Validity        string  `json:"validity"` // in words, "" without one
+	Stripe          string  `json:"stripe"`   // synced | pending | off
 }
 
 func viewOf(p product, ready bool) productView {
@@ -36,8 +37,12 @@ func viewOf(p product, ready bool) productView {
 	if ready {
 		state = syncState(p)
 	}
+	validity := ""
+	if p.ValidityDays != nil {
+		validity = validityWords(*p.ValidityDays)
+	}
 	return productView{
-		ID: p.ID, Name: p.Name, Kind: p.Kind, Credits: p.Credits, ValidityDays: p.ValidityDays,
+		Validity: validity, ID: p.ID, Name: p.Name, Kind: p.Kind, Credits: p.Credits, ValidityDays: p.ValidityDays,
 		AllowanceCount: p.AllowanceCount, AllowancePeriod: p.AllowancePeriod, PriceCents: p.PriceCents,
 		Currency: p.Currency, AppliesTo: p.AppliesTo, Active: p.Active, Terms: planTerms(p), Stripe: state,
 	}
