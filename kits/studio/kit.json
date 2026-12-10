@@ -194,7 +194,362 @@
       }
     }
   ],
-  "pages": [],
-  "menus": [],
-  "switches": {}
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "intro_offer",
+          "props": {
+            "eyebrow": "New here?",
+            "heading": "Your first classes",
+            "text": "Small classes, clear teaching, beginners welcome. Replace this text with your own intro offer.",
+            "ctaLabel": "Start here",
+            "ctaUrl": "/new-here",
+            "secondaryLabel": "See the schedule",
+            "secondaryUrl": "/schedule"
+          }
+        },
+        {
+          "type": "class_today",
+          "props": {}
+        },
+        {
+          "type": "class_cards",
+          "props": {
+            "heading": "Find your class",
+            "linkLabel": "All classes",
+            "linkUrl": "/classes"
+          }
+        },
+        {
+          "type": "team_cards",
+          "props": {
+            "heading": "Meet the team",
+            "linkLabel": "All instructors",
+            "linkUrl": "/team"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        }
+      ],
+      "homepage": true
+    },
+    {
+      "slug": "schedule",
+      "name": "Schedule",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Schedule",
+            "body": "<p>See what is on this week and book your place. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "class_schedule",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "classes",
+      "name": "Classes",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Our classes",
+            "body": "<p>Introduce your classes and what they have in common. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "class_cards",
+          "props": {
+            "limit": 12
+          }
+        }
+      ]
+    },
+    {
+      "slug": "pricing",
+      "name": "Pricing",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Pricing",
+            "body": "<p>Explain your drop-in classes, packs and memberships. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "class_pricing",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "new-here",
+      "name": "New here",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "New here?",
+            "body": "<p>Tell first-timers what to expect, what to bring and how their first class works. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "class_pricing",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "team",
+      "name": "Team",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Our team",
+            "body": "<p>Introduce the people who teach here. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "team_cards",
+          "props": {
+            "limit": 12
+          }
+        }
+      ]
+    },
+    {
+      "slug": "private-sessions",
+      "name": "Private sessions",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Private sessions",
+            "body": "<p>Describe one-to-one and small-group sessions and how to book one. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "appointments",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "signin",
+      "name": "Sign in",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "class_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "My account",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "class_account",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "book",
+      "name": "Book a class",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "class_book",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "waiver",
+      "name": "Waiver",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Waiver and terms",
+            "body": "<p><strong>This is sample text; have a lawyer check this before you use it.</strong></p><p>Cover the health and injury acknowledgement and your terms of booking.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About us",
+            "body": "<p>Tell your story: who you are, what you teach and why. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "location",
+      "name": "Location",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Location",
+            "body": "<p>Give your address, how to get there and your opening hours. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Frequently asked questions",
+            "body": "<p>Answer the questions new members ask most: what to wear, what to bring, how to cancel. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "policies",
+      "name": "Policies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Policies",
+            "body": "<p><strong>This is sample text; have a lawyer check this before you use it.</strong></p><p>Cover the cancellation window, late arrival, no-shows, and the terms of memberships: renewal and how to cancel.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact",
+            "body": "<p>Say how to reach you: phone, email and opening hours.</p><p>Add your contact or trial-class form here: build it in Forms and use form-alerts to be told when it is sent.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p><strong>This is sample text; have a lawyer check this before you use it.</strong></p><p>Write your privacy notice: what you collect when people book, why, how long you keep it and who to ask.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Schedule",
+          "url": "/schedule"
+        },
+        {
+          "label": "Classes",
+          "url": "/classes"
+        },
+        {
+          "label": "Pricing",
+          "url": "/pricing"
+        },
+        {
+          "label": "Team",
+          "url": "/team"
+        },
+        {
+          "label": "New here",
+          "url": "/new-here"
+        },
+        {
+          "label": "Book a class",
+          "url": "/book"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Location",
+          "url": "/location"
+        },
+        {
+          "label": "Private sessions",
+          "url": "/private-sessions"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Policies",
+          "url": "/policies"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "My account",
+          "url": "/account"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
 }
