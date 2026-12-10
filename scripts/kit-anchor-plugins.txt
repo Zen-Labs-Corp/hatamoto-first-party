@@ -6,3 +6,5 @@
 stay-booking
 devportal
 cart
+# class-booking: page.go placeholderAnchor = "class-booking" (hasBlock matches props.anchor)
+class-booking

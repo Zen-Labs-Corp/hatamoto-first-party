@@ -12,3 +12,8 @@ kawaakari features
 # linkUrl; category_tiles: heading
 ichi-go-ichi-e product_grid
 ichi-go-ichi-e category_tiles
+# kasumi 0.1: sections/intro_offer.html, class_cards.html, team_cards.html (studio kit home, classes and team pages).
+# Props the theme must honour: intro_offer: eyebrow, heading, text, ctaLabel, ctaUrl, secondaryLabel, secondaryUrl; class_cards, team_cards: heading, linkLabel, linkUrl, limit
+kasumi intro_offer
+kasumi class_cards
+kasumi team_cards
