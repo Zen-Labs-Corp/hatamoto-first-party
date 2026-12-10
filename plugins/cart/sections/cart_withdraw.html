@@ -1,0 +1,14 @@
+{{define "section-cart_withdraw"}}{{$c := .Content}}<div class="cart cart-withdraw">
+<h2>{{$c.heading}}</h2>
+{{if $c.notice}}<p class="cart-notice">{{$c.notice}}</p>
+{{end}}{{if $c.text}}<p>{{$c.text}}</p>
+{{end}}{{if $c.form}}<form action="/p/cart/withdraw" method="post">
+<p>Which items?</p>
+{{range $c.lines}}{{if .disabled}}<label class="cart-ticks"><input type="checkbox" name="line" value="{{.pos}}" disabled> {{.label}} (no right of withdrawal)</label>{{else if .checked}}<label class="cart-ticks"><input type="checkbox" name="line" value="{{.pos}}" checked> {{.label}}</label>{{else}}<label class="cart-ticks"><input type="checkbox" name="line" value="{{.pos}}"> {{.label}}</label>{{end}}
+{{end}}<dl class="cart-summary"><dt>Name and email</dt><dd>{{$c.who}}</dd></dl>
+<input type="hidden" name="t" value="{{$c.token}}">
+<button class="cart-button" type="submit">Confirm withdrawal</button>
+</form>
+{{end}}{{range $c.paragraphs}}<p>{{.}}</p>
+{{end}}{{if $c.link}}<p><a class="cart-button" href="{{$c.link}}">{{$c.link_text}}</a></p>
+{{end}}</div>{{end}}
