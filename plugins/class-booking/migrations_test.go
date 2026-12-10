@@ -86,8 +86,8 @@ func readMigration(t *testing.T) string {
 
 func TestMigrationsFiles(t *testing.T) {
 	files, err := filepath.Glob("migrations/*")
-	if err != nil || !slices.Equal(files, []string{"migrations/001_core.sql", "migrations/002_schedule.sql", "migrations/003_book.sql", "migrations/004_pay.sql"}) {
-		t.Fatalf("migrations/ holds %v, want 001_core.sql, 002_schedule.sql, 003_book.sql and 004_pay.sql", files)
+	if err != nil || !slices.Equal(files, []string{"migrations/001_core.sql", "migrations/002_schedule.sql", "migrations/003_book.sql", "migrations/004_pay.sql", "migrations/005_desk.sql"}) {
+		t.Fatalf("migrations/ holds %v, want 001_core.sql, 002_schedule.sql, 003_book.sql, 004_pay.sql and 005_desk.sql", files)
 	}
 	text := strings.ToLower(readFile(t, "migrations/002_schedule.sql"))
 	if strings.Contains(text, "-- +goose down") || strings.Contains(text, "create table") {
