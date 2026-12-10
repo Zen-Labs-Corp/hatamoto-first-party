@@ -151,14 +151,16 @@ func sendEnquiryMails(s settings, rt route, e *entryRef, kind string, ev sdk.For
 	return st
 }
 
-// entryTitle is the entry name, with the town when the entry has one.
+// entryTitle is the entry name, with the town when the entry has one
+// and the name does not already contain it.
 func entryTitle(s settings, e *entryRef) string {
 	if e == nil || plainText(e.Name, false) == "" {
 		return fallbackTitle
 	}
 	t := capRunes(plainText(e.Name, false), maxFieldText)
-	if town := attrText(e.Attributes[s.attr("town_attr")]); town != "" {
-		t += ", " + plainText(town, false)
+	town := plainText(attrText(e.Attributes[s.attr("town_attr")]), false)
+	if town != "" && !strings.Contains(strings.ToLower(t), strings.ToLower(strings.TrimSpace(town))) {
+		t += ", " + town
 	}
 	return t
 }

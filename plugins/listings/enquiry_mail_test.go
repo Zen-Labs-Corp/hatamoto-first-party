@@ -141,3 +141,18 @@ func TestMailSubjectCapIsBytesOnRuneBoundary(t *testing.T) {
 		t.Errorf("subject = %d bytes, %q", len(got), got)
 	}
 }
+
+func TestSubjectTownNotRepeated(t *testing.T) {
+	s := defaultSettings()
+	for _, c := range []struct{ name, town, want string }{
+		{"4 Orchard Row", "Kingsbridge", "Enquiry: 4 Orchard Row, Kingsbridge"},
+		{"4 Orchard Row, Kingsbridge", "Kingsbridge", "Enquiry: 4 Orchard Row, Kingsbridge"},
+		{"4 Orchard Row, KINGSBRIDGE", " kingsbridge ", "Enquiry: 4 Orchard Row, KINGSBRIDGE"},
+		{"4 Orchard Row", "", "Enquiry: 4 Orchard Row"},
+	} {
+		e := &entryRef{Name: c.name, Attributes: map[string]any{"town": c.town}}
+		if got := staffSubject(s, "", e); got != c.want {
+			t.Errorf("name %q town %q: got %q, want %q", c.name, c.town, got, c.want)
+		}
+	}
+}
