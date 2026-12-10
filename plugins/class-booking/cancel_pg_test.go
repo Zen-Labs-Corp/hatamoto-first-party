@@ -191,3 +191,27 @@ func TestPGCancelOtherCustomer(t *testing.T) {
 		t.Errorf("answer %q, status %q", res.Headers["Location"], r.status(t, b.BookingID))
 	}
 }
+
+// TestPGCancelCardBookingCreditBack: a card booking from a paid drop-in,
+// cancelled in the window, gets its class back as a credit.
+func TestPGCancelCardBookingCreditBack(t *testing.T) {
+	r := newCancelRig(t, "")
+	dropIn := seedSyncedProduct(t, r.e, "drop-in", 2200)
+	res := mustStart(t, dropIn, r.id, r.session)
+	cs := "cs_test_cardcancel"
+	seed(t, r.e, `UPDATE cb_purchases SET stripe_checkout_id = $2 WHERE id = $1`, res.PurchaseID, cs)
+	mustGrant(t, grantIn{PurchaseID: res.PurchaseID, SessionID: cs})
+	if got := balance(t, r.e, r.id); got != 0 {
+		t.Fatalf("balance %d after the booking, want 0", got)
+	}
+	r.cancel(t, r.session, "0")
+	if got := r.status(t, res.BookingID); got != "cancelled" {
+		t.Fatalf("status %q", got)
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_credits WHERE reason = 'cancel' AND delta = 1 AND booking_id = $1 AND purchase_id = $2`, res.BookingID, res.PurchaseID); n != 1 {
+		t.Error("no credit came back to the purchase")
+	}
+	if got := balance(t, r.e, r.id); got != 1 {
+		t.Errorf("balance %d, want 1", got)
+	}
+}

@@ -17,6 +17,7 @@
     { "method": "GET", "path": "/admin/sessions/{id}", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/sessions/{id}", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/sessions/{id}/cover", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/sessions/{id}/cancel", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/admin/emails", "roles": ["owner"] },
     { "method": "POST", "path": "/admin/emails", "roles": ["owner"] },
     { "method": "GET", "path": "/admin/products", "roles": ["owner"] },

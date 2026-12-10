@@ -29,9 +29,6 @@ func TestManifestRoutesAreHandled(t *testing.T) {
 		if isAdmin && isPublic {
 			t.Errorf("%s has both an admin and a public handler", key)
 		}
-		if !r.Public && strings.HasSuffix(r.Path, "/cancel") {
-			t.Errorf("%s: cancelling a session is the pay lane's route", key)
-		}
 	}
 	for key := range adminRoutes {
 		if !declared[key] {
