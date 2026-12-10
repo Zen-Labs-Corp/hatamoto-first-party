@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # check-kit.sh - check one kit (kits/<name>): core's own checker (the core
 # pinned in .hatamoto-core), then what core cannot see offline: parity with the
-# first-party plugins the kit names, page and menu targets, comment settings,
-# permission grants, neutrality, and a pack round trip. One ok/FAIL line per
+# first-party plugins the kit names (schema files, kit-schemas), page and menu
+# targets, comment settings, permission grants, neutrality, and a pack round trip. One ok/FAIL line per
 # step, all steps run; exit 1 on any FAIL.
 #
 # A kit page's full path follows its kit content type's url_pattern ({slug},
@@ -151,7 +151,7 @@ def shape($p):
   else shape("")[] | "schema \($s): \(.)" end) end' "$k")
 report "schema shape" "$probs" "every schema follows core's shape rules"
 
-# 4. schema parity: the kit's schema is the plugin's schema file, same fields
+# 4. schema parity: the kit's schema is the plugin's schema file (entity_schema) or kit-schemas file, same fields
 probs=""
 for p in "${plugs[@]}"; do
   s=$(jq -r '.entity_schema // empty' "plugins/$p/plugin.json")
@@ -167,6 +167,20 @@ for p in "${plugs[@]}"; do
   want=$(jq -c '(.entity_fields // []) | sort' "plugins/$p/plugin.json")
   have=$(jq -c --arg s "$s" '[.schemas[]? | objects | select(.slug == $s) | .schema.properties // {} | keys[]] | sort' "$k")
   [ "$want" = "$have" ] || probs+="$p: kit schema $s fields $have, plugin entity_fields $want"$'\n'
+done
+# kit-schemas/<slug>.json: a type the kit owns and the plugin reads (never packed);
+# every kit that lists the plugin ships it unchanged
+for p in "${plugs[@]}"; do
+  for f in "plugins/$p"/kit-schemas/*.json; do
+    [ -f "$f" ] || continue
+    s=$(basename "$f" .json)
+    if ! jq -e --arg s "$s" 'any(.schemas[]? | objects; .slug == $s)' "$k" >/dev/null; then
+      probs+="$p: kit has no schema $s"$'\n'; continue
+    fi
+    if ! diff -q <(jq -S --arg s "$s" '.schemas[]? | objects | select(.slug == $s) | .schema' "$k") <(jq -S . "$f") >/dev/null; then
+      probs+="$p: kit schema $s differs from $f"$'\n'
+    fi
+  done
 done
 report "schema parity" "$probs" "${plugs[*]:-no plugin}: kit schema equals the plugin schema file"
 

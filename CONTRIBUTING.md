@@ -11,7 +11,7 @@
   every plugin you touched. CI runs the same script.
 - **Before a pull request that touches a kit** or a plugin a kit names, run
   `scripts/check-kit.sh kits/<name>`. A kit's schema must equal the plugin's
-  `schemas/<slug>.json`, and it has one page per plugin page path. A block type that comes from the kit's
+  `schemas/<slug>.json` (a plugin with `entity_schema`) and every `kit-schemas/<slug>.json` (a type the kit owns; not packed with the plugin), and it has one page per plugin page path. A block type that comes from the kit's
   theme must be listed in `scripts/kit-theme-sections.txt`. A plugin whose page replaces a
   `props.anchor` block must be listed in `scripts/kit-anchor-plugins.txt`.
 - **Keep permissions minimal.** A new permission in `plugin.json` needs a
