@@ -73,7 +73,7 @@ func TestOverviewQueriesPassGuard(t *testing.T) {
 
 func TestOverviewWindowAndShape(t *testing.T) {
 	stubNow(t)
-	for days, start := range map[string]string{"7": "2026-10-21", "30": "2026-09-28", "90": "2026-07-30"} {
+	for days, start := range map[string]string{"7": "2026-10-21", "30": "2026-09-28", "90": "2026-07-30", "365": "2025-10-28"} {
 		calls := fakeDB(t,
 			`[{"active":10,"today":3,"new":2}]`,
 			`[{"label":"edge","count":1},{"label":"stable","count":9}]`,
@@ -115,7 +115,7 @@ func TestOverviewDefaultsToThirtyDays(t *testing.T) {
 }
 
 func TestOverviewRejectsOtherDays(t *testing.T) {
-	for _, d := range []string{"0", "1", "31", "365", "-30", "abc", "+30", "030", " 30", ""} {
+	for _, d := range []string{"0", "1", "31", "180", "366", "-30", "abc", "+30", "030", " 30", ""} {
 		calls := fakeDB(t, `[]`, `[]`, `[]`)
 		res, _ := overviewGet(t, map[string][]string{"days": {d}})
 		want := 422
@@ -125,7 +125,7 @@ func TestOverviewRejectsOtherDays(t *testing.T) {
 		if res.Status != want {
 			t.Errorf("days=%q: %d", d, res.Status)
 		}
-		if want == 422 && (len(*calls) != 0 || !strings.Contains(res.Body, "days must be 7, 30 or 90")) {
+		if want == 422 && (len(*calls) != 0 || !strings.Contains(res.Body, "days must be 7, 30, 90 or 365")) {
 			t.Errorf("days=%q: %d calls, body %q", d, len(*calls), res.Body)
 		}
 	}

@@ -57,8 +57,8 @@ func TestIndexLoadsOnlyBridgeAndApp(t *testing.T) {
 	if !strings.Contains(html, "Stored: install ID, version, channel, day; with detailed reports also OS, architecture, plugin and theme names and versions, health counts, on/off feature flags and a language-count bucket, and the site address (domain or public IP) when the install sends it. The address a ping comes from is never stored.") {
 		t.Fatal("storage footer missing")
 	}
-	if !strings.Contains(html, `<option value="30" selected>`) {
-		t.Fatal("30 days must be the default")
+	if !strings.Contains(html, `<option value="365" selected>`) || strings.Count(html, " selected>") != 1 {
+		t.Fatal("12 months must be the default")
 	}
 }
 

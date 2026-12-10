@@ -88,8 +88,8 @@ func handleDetailed(body string) sdk.HTTPResponse {
 func handleOverview(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	days := 30
 	if v := first(r.Query["days"]); v != "" {
-		if v != "7" && v != "30" && v != "90" {
-			return reply(http.StatusUnprocessableEntity, map[string]string{"error": "days must be 7, 30 or 90"})
+		if v != "7" && v != "30" && v != "90" && v != "365" {
+			return reply(http.StatusUnprocessableEntity, map[string]string{"error": "days must be 7, 30, 90 or 365"})
 		}
 		days, _ = strconv.Atoi(v)
 	}
