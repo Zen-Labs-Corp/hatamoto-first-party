@@ -207,6 +207,9 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   assert.equal(panel(ctx).hidden, true);
   let s = textOf(slip);
   assert.match(s, /Packing slip HL-1042/);
+  // address lines are compact divs, not paragraphs
+  const addr = find(slip, (n) => n.className === "slip-address")[0];
+  assert.ok(addr.children.length > 1 && addr.children.every((c) => c.tag === "div"));
   assert.match(s, /TT-MOS/);
   assert.match(s, /£10\.00/);
   assert.match(s, /total £32\.95/);

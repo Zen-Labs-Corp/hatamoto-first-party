@@ -256,7 +256,7 @@ const OrdersTab = (() => {
       button("Back", () => { $("#slip").hidden = true; panel().hidden = false; }, { className: "link" }),
       p(PRINT_HINT, "muted"), labelled("Hide prices", hide));
     const head = [el("h2", { textContent: `Packing slip ${s.ref}` }), p(s.date)];
-    for (const line of slipAddress(s)) head.push(p(line));
+    head.push(el("div", { className: "slip-address" }, ...slipAddress(s).map((line) => el("div", { textContent: line }))));
     const tbody = el("tbody");
     for (const l of s.lines || []) {
       const name = l.variant ? `${l.name}, ${l.variant}` : l.name;

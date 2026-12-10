@@ -39,6 +39,9 @@ th.num, td.num { text-align: right; white-space: nowrap; }
 .edit input[type="number"] { width: 72px; }
 .edit input.money { width: 80px; }
 .edit input.code { width: 120px; }
+.slip-address { margin: 4px 0 8px; line-height: 1.35; }
+.slip-address > div { margin: 0; }
+.slip h2 + p { margin: 0 0 4px; }
 .slip { padding: 12px; border: 1px solid var(--color-kinu, #e2e0da); background: #fff; color: #000; }
 .stock-warn { color: var(--color-danger, #b3261e); }
 .zone-card { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--color-kinu, #e2e0da); border-radius: 6px; }
