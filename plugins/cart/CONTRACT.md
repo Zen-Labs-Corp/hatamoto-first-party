@@ -112,3 +112,166 @@ Manifest `"ui": {"title": "Shop", "roles": ["owner", "editor"]}` (cart-admin). R
 | `GET /admin/pickups` | owner | cart-admin | |
 | `POST /admin/pickups` | owner | cart-admin | |
 | `GET /admin/status` | owner+editor | cart-admin | |
+
+## 10. Sections and kit page anchors
+
+Plugin sections `sections/<type>.html` defining `section-<type>`, placed by `render.page`. Kit pages `/cart`, `/checkout`, `/order` carry a core `content` block with `props.anchor: "cart"` that the plugin replaces; the kit part adds `cart` to `scripts/kit-anchor-plugins.txt`.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `cart_buy` | buy box on `/products/` entries | cart-catalogue | appended after the entry content |
+| `cart_lines` | `/cart` | cart-catalogue | |
+| `cart_notice` | one-line messages on any cart page | cart-catalogue | |
+| `cart_checkout` | `/checkout` | cart-checkout | |
+| `cart_pay` | `/checkout?step=pay` | cart-checkout | |
+| `cart_order` | `/order` | cart-checkout | |
+| `cart_withdraw` | `/order?w=...` | cart-discovery | |
+| `assets/plugin.css` | stylesheet | cart-catalogue | minimal own CSS so the plugin is usable under any theme |
+
+## 11. Builder source
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `products` | kind `items`, label "Products" | cart-discovery | |
+| `category` | param, text | cart-discovery | term slug |
+| `ids` | param, text | cart-discovery | comma-separated entry ids |
+| `title` | item field | cart-discovery | product name |
+| `url` | item field | cart-discovery | |
+| `image` | item field | cart-discovery | |
+| `id` | item `attrs` key | cart-discovery | entry id |
+| `price_text` | item `attrs` key | cart-discovery | loops read `loop.item.attributes.price_text` |
+| `availability` | item `attrs` key | cart-discovery | `in_stock`, `low`, `sold_out`, `untracked` |
+
+Item fields follow core's builder item shape; see section 21.
+
+## 12. Func
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `availability` | template `plugin_cart_availability <entry id>` gives plain text "Sold out" / "Only N left" / "" | cart-discovery | for theme cards and archives; a template that names it fails to parse on a site without cart, so themes guard it as their part decides |
+
+## 13. Cron
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `maintain` | every `5m` | cart-catalogue | hook `on_cron_maintain`; prunes carts 30 days after the last change; cart-checkout expires holds |
+| `mail` | every `5m` | cart-checkout | hook `on_cron_mail`; the mail queue |
+| `daily` | every `1h` | cart-admin | hook `on_cron_daily`; low-stock email at `low_stock_hour`; cart-discovery adds retention |
+
+## 14. Hooks
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `render.page` | the three page paths and `/products/` | cart-catalogue, cart-checkout | |
+| `http_handle` | sections 8-9 | cart-catalogue | |
+| `jsonld.enrich` | Product + Offer/AggregateOffer on product pages | cart-discovery | |
+| `builder.data` | section 11 | cart-discovery | |
+| `on_cron_maintain` | section 13 | cart-catalogue | |
+| `on_cron_mail` | section 13 | cart-checkout | |
+| `on_cron_daily` | section 13 | cart-admin | |
+
+## 15. Database
+
+Schema `plugin_cart`. Per plugin, goose Up only; append, never renumber.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `001_catalogue.sql` | `carts`, `cart_lines`, `stock` | cart-catalogue | |
+| `002_checkout.sql` | `orders`, `order_lines`, `zones`, `pickup_locations`, `withdrawals`, `stripe_events`, `mail_queue`, plus `zones.regions` (jsonb), `orders.region` (text), `orders.address_check` (bool) | cart-checkout | `withdrawals` is created here so cart-admin and cart-discovery need no schema edge |
+| `003_admin.sql` | only if the part needs one | cart-admin | |
+| `004_discovery.sql` | only if the part needs one | cart-discovery | |
+| `stock` invariant | `CHECK (reserved >= 0 AND reserved <= on_hand)` | cart-catalogue | |
+| data kept | carts pruned 30 days after the last change; order contact data anonymised after `retention_years` (lines and amounts kept) | cart-checkout | `orders.region` is kept and anonymised with the order |
+| `max_pickup_locations` | 3 | cart-admin | a code limit, not a setting |
+
+## 16. Settings, emails and markup classes
+
+### 16.1 Settings keys
+
+`settings_schema`; Value is the default.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `shop_name` | "" | cart-checkout | "" = site name |
+| `shop_country` | `GB` | cart-catalogue | ISO 3166-1 alpha-2 (example) |
+| `currency` | `GBP` | cart-catalogue | ISO 4217 (example) |
+| `prices_include_tax` | true | cart-catalogue | |
+| `tax_rate_percent` | 0 | cart-catalogue | shown as "incl. VAT" only |
+| `new_product_stock` | `sold_out` | cart-catalogue | `sold_out` or `untracked` |
+| `stripe_automatic_tax` | false | cart-checkout | |
+| `stripe_secret_key` | "" | cart-checkout | write-only |
+| `stripe_webhook_secret` | "" | cart-checkout | write-only |
+| `allow_promotion_codes` | false | cart-checkout | |
+| `invoice_creation` | false | cart-checkout | |
+| `collect_phone` | false | cart-checkout | |
+| `order_prefix` | "" | cart-checkout | |
+| `sender_name` | "" | cart-checkout | |
+| `confirmation_text` | "" | cart-checkout | |
+| `owner_email` | "" | cart-checkout | "" = site admin email |
+| `terms_path` | `/terms-of-sale` | cart-checkout | |
+| `hold_minutes` | 30 | cart-checkout | 30-60 |
+| `low_stock_threshold` | 3 | cart-admin | |
+| `low_stock_hour` | `08:00` | cart-admin | site time zone |
+| `withdrawal` | `auto` | cart-discovery | `auto`, `on`, `off`; auto = on when `shop_country` is in the EU |
+| `withdrawal_days` | 14 | cart-discovery | |
+| `withdrawal_grace_days` | 7 | cart-discovery | |
+| `return_address` | "" | cart-discovery | |
+| `return_days` | 14 | cart-discovery | for `hasMerchantReturnPolicy` |
+| `retention_years` | 6 | cart-discovery | 1-12 |
+| `feed_enabled` | true | cart-discovery | |
+
+27 keys.
+
+### 16.2 Emails
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `order_confirmed` | customer | cart-checkout | |
+| `order_shipped` | customer | cart-admin | |
+| `order_ready` | customer | cart-admin | |
+| `order_collected` | customer | cart-admin | |
+| `order_refunded` | customer | cart-admin | |
+| `order_cancelled` | customer | cart-admin | |
+| `withdrawal_received` | customer | cart-discovery | |
+| `owner_new_order` | owner | cart-checkout | |
+| `owner_paid_short` | owner | cart-checkout | |
+| `owner_address_check` | owner | cart-checkout | see section 17 |
+| `owner_withdrawal` | owner | cart-discovery | |
+| `owner_low_stock` | owner | cart-admin | |
+
+### 16.3 Markup classes
+
+| Name | Element/where | Phase/owner | Notes |
+|---|---|---|---|
+| `cart` | block root | cart-catalogue | |
+| `cart-buy` | buy box | cart-catalogue | |
+| `cart-buy__price` | buy box | cart-catalogue | |
+| `cart-buy__variants` | buy box | cart-catalogue | |
+| `cart-buy__stock` | buy box | cart-catalogue | |
+| `cart-buy__qty` | buy box | cart-catalogue | |
+| `cart-buy__add` | buy box | cart-catalogue | |
+| `cart-buy__incart` | buy box | cart-catalogue | |
+| `cart-buy__rule` | buy box | cart-catalogue | purchase rule line |
+| `cart-lines` | `/cart` | cart-catalogue | |
+| `cart-line` | `/cart` | cart-catalogue | |
+| `cart-line__qty` | `/cart` | cart-catalogue | |
+| `cart-summary` | `/cart` | cart-catalogue | |
+| `cart-gap` | `/cart` | cart-catalogue | |
+| `cart-note` | `/cart` | cart-catalogue | |
+| `cart-methods` | `/checkout` | cart-checkout | |
+| `cart-method` | `/checkout` | cart-checkout | |
+| `cart-ticks` | `/checkout` | cart-checkout | |
+| `cart-total` | `/checkout` | cart-checkout | |
+| `cart-pay` | `/checkout?step=pay` | cart-checkout | |
+| `cart-order` | `/order` | cart-checkout | |
+| `cart-steps` | `/order` | cart-checkout | |
+| `cart-step` | `/order` | cart-checkout | modifiers `is-done`, `is-current` |
+| `cart-withdraw` | `/order?w=...` | cart-discovery | |
+| `cart-notice` | any cart page | cart-catalogue | |
+| `cart-testmode` | `/checkout` | cart-checkout | |
+| `cart-badge` | product cards and archives | cart-catalogue | modifiers `is-sold-out`, `is-low` |
+| `cart-button` | any cart page | cart-catalogue | |
+| `cart-specs` | facts table in `cart_buy` | cart-catalogue | see section 17 |
+| `cart-specs__row` | row of `cart-specs` | cart-catalogue | see section 17 |
+| `cart-region` | region select on `/checkout` | cart-checkout | see section 17 |
+| `cart-flag` | "paid, check address" flag | cart-checkout, cart-admin | modifier `is-address-check`; see section 17 |
