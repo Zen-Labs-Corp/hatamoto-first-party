@@ -285,7 +285,7 @@
         "x-entity-schema": "area",
         "x-multiple": false,
         "maxItems": 1,
-        "x-hm-group": "People"
+        "x-hm-group": "Location"
       }
     },
     "required": [

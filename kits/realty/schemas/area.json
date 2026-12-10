@@ -9,6 +9,7 @@
       "summary": {
         "type": "string",
         "title": "Summary",
+        "format": "textarea",
         "x-hm-field": "plaintext"
       },
       "image": {

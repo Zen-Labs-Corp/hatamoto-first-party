@@ -27,6 +27,7 @@
       "bio": {
         "type": "string",
         "title": "Bio",
+        "format": "textarea",
         "x-hm-field": "plaintext"
       },
       "languages": {

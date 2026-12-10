@@ -355,7 +355,7 @@ Every form stores submissions for 365 days (12 months), sends no confirmation em
 ## Schema notes
 
 - The entry field `contact` is titled "Agent": the listings plugin reads `contact` by default and a kit cannot set plugin settings, so the realty word lives in the field title.
-- Status values: `available`, `under_offer`, `sold_stc`, `sold`, `let_agreed`, `let`, `withdrawn`. The archived ones are `sold` and `let`, the plugin default for `archived_statuses`.
+- Status values: `available`, `under_offer`, `sold_stc`, `sold`, `let_agreed`, `let`, `withdrawn`. The archived ones are `sold` and `let`, the plugin default for `archived_statuses`. `withdrawn` is in the plugin default for `hidden_statuses`, so withdrawn entries drop out of search and of every builder source.
 - `location_precision` defaults to `area` (a circle of about 500 m on the public map).
 - The currency is GBP, the plugin default.
 - The `property_type` options of the `valuation` form are the values of the `listing` schema enum.
