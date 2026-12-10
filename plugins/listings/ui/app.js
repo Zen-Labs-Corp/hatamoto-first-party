@@ -341,7 +341,7 @@ function enquiryRows(it, visit) {
     cell(statusSelect(it)), visitCell(it, visit));
   const detail = cell(`${it.name || STRINGS.dash} | ${it.email || STRINGS.dash} | `);
   detail.colSpan = 5;
-  detail.append(copyField(it.submission_id), " ", it.found ? STRINGS.idHint : STRINGS.gone);
+  detail.append(copyField(it.submission_id), " ", it.found ? STRINGS.idHint : it.unknown ? STRINGS.dash : STRINGS.gone);
   const note = mailNote(it.staff_mail);
   if (note) detail.append(" | ", note);
   return [main, el("tr", { className: "detail" }, detail)];

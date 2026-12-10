@@ -89,13 +89,14 @@ func serveEnquiries(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	deadline := now().Add(4 * time.Second)
 	subs := map[string]map[string]submission{}
+	searched := map[string]bool{} // the form's search covered every id it was given
 	for form, ids := range byForm {
-		found, _, err := findSubmissions(form, ids, 10, deadline)
+		found, complete, err := findSubmissions(form, ids, 10, deadline)
 		if err != nil {
 			logLine("listings submissions read failed")
-			found = nil
+			found, complete = nil, false
 		}
-		subs[form] = found
+		subs[form], searched[form] = found, complete
 	}
 	for _, it := range items {
 		m, _ := it.(map[string]any)
@@ -103,6 +104,7 @@ func serveEnquiries(r sdk.HTTPRequest) sdk.HTTPResponse {
 		id, _ := m["submission_id"].(string)
 		sub, ok := subs[form][id]
 		m["found"] = ok
+		m["unknown"] = !ok && !searched[form] // not found, but the search did not cover it
 		m["name"] = fieldText(sub.Data, fieldName, false, 120)
 		m["email"] = fieldText(sub.Data, fieldEmail, false, maxEmail)
 	}

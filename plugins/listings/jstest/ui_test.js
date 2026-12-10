@@ -75,7 +75,7 @@ const same = (got, want, msg) => assert.deepEqual(JSON.parse(JSON.stringify(got)
 const ENQ = (over = {}) => ({
   items: [
     { id: 7, submission_id: "s7", form_slug: "enquiry", entity_id: "e1", entry_name: "4 Orchard Row", kind: "viewing", status: "new", confirmed_at: null, staff_mail: "sent", created_at: "2027-01-01T09:12:00Z", found: true, name: "Sam Example", email: "sam@example.com" },
-    { id: 8, submission_id: "s8", form_slug: "enquiry", entity_id: null, entry_name: null, kind: "info", status: "booked", confirmed_at: "2027-01-14T10:30:00Z", staff_mail: "unavailable", created_at: "2026-12-20T09:12:00Z", found: false, name: "", email: "" },
+    { id: 8, submission_id: "s8", form_slug: "enquiry", entity_id: null, entry_name: null, kind: "info", status: "booked", confirmed_at: "2027-01-14T10:30:00Z", staff_mail: "unavailable", created_at: "2026-12-20T09:12:00Z", found: false, unknown: false, name: "", email: "" },
   ],
   total: 2, page: 1, per_page: 50, visit_label: "Viewing", owner_email_set: true, mail_unavailable: false, role: "owner",
   entries: [{ id: "e1", name: "4 Orchard Row" }], counts: {}, ...over,
@@ -129,6 +129,13 @@ async function enquiriesTab() {
   assert.ok(detail.includes("Open Forms > submissions and find this id"));
   assert.ok(textOf(rows[3]).includes("submission no longer kept"));
   assert.ok(textOf(rows[3]).includes("mail not configured"));
+
+  // a submission the search did not cover is not labelled as gone
+  const unk = ENQ().items.slice(1).map((i) => ({ ...i, unknown: true }));
+  const ctxUnk = await load(withEnq({ items: unk, total: 1 }));
+  await ctxUnk.els["#tab-enquiries"].handlers.click();
+  const unkDetail = textOf(ctxUnk.els["#enq-rows"].children[1]);
+  assert.ok(!unkDetail.includes("no longer kept"), unkDetail);
   assert.ok(!/mail not configured/.test(textOf(rows[1])));
   assert.equal(textOf(ctx.els["#enq-visit"]).trim(), "Viewing");
 

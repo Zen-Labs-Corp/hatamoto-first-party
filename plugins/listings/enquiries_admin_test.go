@@ -172,7 +172,7 @@ func TestEnquiriesListSubmissionsFailure(t *testing.T) {
 	}
 	for _, it := range body["items"].([]any) {
 		m := it.(map[string]any)
-		if m["name"] != "" || m["email"] != "" || m["found"] != false {
+		if m["name"] != "" || m["email"] != "" || m["found"] != false || m["unknown"] != true {
 			t.Errorf("item = %v", m)
 		}
 	}
@@ -244,4 +244,30 @@ func TestEnquiryStatusNoRowsAndErrors(t *testing.T) {
 		t.Errorf("db error: %d %q", res.Status, res.Body)
 	}
 	_ = h
+}
+
+// Rows older than the search cap are unknown, not gone; with a complete search
+// a missing submission is gone.
+func TestEnquiriesListUnknownWhenSearchIncomplete(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return listAnswer, nil }
+	order := ids("n", 0, 10*subPageSize+50)
+	data := map[string]map[string]any{}
+	for _, id := range order {
+		data[id] = map[string]any{}
+	}
+	withFormData(t, order, data, nil)
+	_, body := enqGet(t, "/admin/enquiries", owner, nil)
+	for _, it := range body["items"].([]any) {
+		if m := it.(map[string]any); m["found"] != false || m["unknown"] != true {
+			t.Errorf("capped: %v", m)
+		}
+	}
+	withFormData(t, nil, nil, nil)
+	_, body = enqGet(t, "/admin/enquiries", owner, nil)
+	for _, it := range body["items"].([]any) {
+		if m := it.(map[string]any); m["found"] != false || m["unknown"] != false {
+			t.Errorf("complete: %v", m)
+		}
+	}
 }

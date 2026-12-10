@@ -36,6 +36,22 @@ func serveEnquiryConfirm(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if at.Before(now().Add(-24*time.Hour)) || at.After(now().Add(366*24*time.Hour)) {
 		return failReply(http.StatusBadRequest, "time must be within a year from now")
 	}
+	// Find the address before the row changes: a search that did not cover the
+	// submission must not book the row and mail nobody.
+	var pre struct {
+		SubmissionID string `json:"submission_id"`
+		FormSlug     string `json:"form_slug"`
+	}
+	switch err := dbJSON(`SELECT jsonb_build_object('submission_id', submission_id, 'form_slug', form_slug) FROM lst_enquiries WHERE id = $1::bigint`, &pre, id); {
+	case err == errNoRows:
+		return plain(http.StatusNotFound, "not found")
+	case err != nil:
+		return unavailable()
+	}
+	to, ok := enquirerAddress(pre.FormSlug, pre.SubmissionID)
+	if !ok {
+		return failReply(http.StatusServiceUnavailable, "the submission could not be searched in time; nothing was changed, try again")
+	}
 	var row struct {
 		SubmissionID string  `json:"submission_id"`
 		FormSlug     string  `json:"form_slug"`
@@ -51,7 +67,7 @@ func serveEnquiryConfirm(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return unavailable()
 	}
 	s := loadSettings()
-	status := confirmMail(s, row.SubmissionID, row.FormSlug, row.EntityID, n, at)
+	status := confirmMail(s, to, row.EntityID, n, at)
 	if err := dbExec(`UPDATE lst_enquiries SET confirm_mail = $2, updated_at = now() WHERE id = $1::bigint`, id, status.mail); err != nil {
 		logLine("listings confirm status not saved")
 	}
@@ -65,15 +81,25 @@ type confirmResult struct {
 	link bool
 }
 
-// confirmMail mails the enquirer and reports the mail status and whether the
-// mail carried a calendar link. The address is read from the submission now
-// and used for this one mail only.
-func confirmMail(s settings, submissionID, form string, entityID *string, id int64, at time.Time) confirmResult {
-	found, _, err := findSubmissions(form, []string{submissionID}, 20, now().Add(5*time.Second))
+// enquirerAddress reads the address from the submission now, for one mail
+// only. ok is false when the search did not cover the submission (cap hit,
+// deadline or a host error); a submission core no longer keeps is ok with "".
+func enquirerAddress(form, submissionID string) (string, bool) {
+	found, complete, err := findSubmissions(form, []string{submissionID}, 20, now().Add(5*time.Second))
 	if err != nil {
 		logLine("listings confirm submission read failed")
+		return "", false
 	}
-	to := fieldText(found[submissionID].Data, fieldEmail, false, maxEmail)
+	sub, ok := found[submissionID]
+	if !ok && !complete {
+		return "", false
+	}
+	return fieldText(sub.Data, fieldEmail, false, maxEmail), true
+}
+
+// confirmMail mails the enquirer at to and reports the mail status and whether
+// the mail carried a calendar link.
+func confirmMail(s settings, to string, entityID *string, id int64, at time.Time) confirmResult {
 	if !validEmail(to) {
 		return confirmResult{mail: statusNone}
 	}
@@ -112,7 +138,7 @@ func confirmMail(s settings, submissionID, form string, entityID *string, id int
 		Text:    b.String(),
 		HTML:    render(confirmTmpl, data),
 	}
-	err = sendMail(m)
+	err := sendMail(m)
 	if err != nil {
 		logMailStep("confirm", err)
 	}

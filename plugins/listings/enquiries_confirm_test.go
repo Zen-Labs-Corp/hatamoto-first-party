@@ -40,8 +40,8 @@ func TestConfirmBooksAndMails(t *testing.T) {
 			t.Fatalf("%s: %d %v", u.Role, code, body)
 		}
 		calls := h.dbCalls()
-		if len(calls) != 2 || calls[0].args[0] != "5" || calls[0].args[1] != "2027-01-14T10:30:00Z" ||
-			calls[1].args[0] != "5" || calls[1].args[1] != "sent" {
+		if len(calls) != 3 || calls[1].args[0] != "5" || calls[1].args[1] != "2027-01-14T10:30:00Z" ||
+			calls[2].args[0] != "5" || calls[2].args[1] != "sent" {
 			t.Fatalf("db calls = %+v", calls)
 		}
 		for _, c := range calls {
@@ -159,5 +159,29 @@ func TestConfirmNoRowAndDBError(t *testing.T) {
 	res, _ := serve(sdk.HTTPRequest{Method: http.MethodPost, Pattern: "/admin/enquiries/{id}/confirm", PathValues: map[string]string{"id": "5"}, User: owner, Body: confirmBody})
 	if res.Status != http.StatusServiceUnavailable || strings.Contains(res.Body, "secret") || len(h.sent) != 0 {
 		t.Errorf("%d %q", res.Status, res.Body)
+	}
+}
+
+// A submission the search did not reach (older than the page cap) must not
+// book the row while mailing nobody: the route refuses and changes nothing.
+func TestConfirmSearchCapHitRefusesAndChangesNothing(t *testing.T) {
+	h := confirmHost(t, "https://example.com/x", map[string]any{"email": "ada@example.com"})
+	order := ids("n", 0, 20*subPageSize+50) // s1 lies beyond the 20-page cap
+	data := map[string]map[string]any{}
+	for _, id := range order {
+		data[id] = map[string]any{}
+	}
+	withFormData(t, order, data, nil)
+	code, body := confirmAt(t, owner, "5", confirmBody)
+	if code != http.StatusServiceUnavailable || body["ok"] == true {
+		t.Fatalf("%d %v", code, body)
+	}
+	for _, c := range h.dbCalls() {
+		if strings.HasPrefix(c.sql, "UPDATE") {
+			t.Errorf("row changed: %s", c.sql)
+		}
+	}
+	if len(h.sent) != 0 {
+		t.Errorf("sent %d", len(h.sent))
 	}
 }
