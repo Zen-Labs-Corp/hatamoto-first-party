@@ -84,7 +84,7 @@ func pageHost(t *testing.T) *fakeHost {
 func TestPageOtherPathUntouched(t *testing.T) {
 	newFakeHost(t)
 	n := countHostCalls(t)
-	for _, path := range []string{"/about", "/book", "/schedule/x", "/classes/reformer"} {
+	for _, path := range []string{"/about", "/booking", "/schedule/x", "/classes/reformer"} {
 		in := sdk.PageContext{Path: path, Blocks: []sdk.Block{{ID: "b1", Type: "class_today"}}}
 		out, err := pageFilter(in)
 		if err != nil || !reflect.DeepEqual(out, in) {

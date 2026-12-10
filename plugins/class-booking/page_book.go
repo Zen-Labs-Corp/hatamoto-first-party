@@ -1,0 +1,573 @@
+package main
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+// The booking pages: /signin, /book and /account. Each puts one section on the
+// page (placeSection); pageFilter in page.go routes the three paths here.
+//
+// Content of the sections (the contract with sections/*.html). Every value is
+// a string, a bool or a list of such maps; times are already in the studio
+// zone.
+//
+// class_signin: screen "form" | "sent" | "continue" | "signed_in";
+//   ft (time token), next, minutes; t (continue only); email, csrf (signed_in).
+//
+// class_book: screen "none" | "closed" | "signin" | "terms" | "confirm" |
+//   "pay" | "booked" | "waitlist" | "cancel". Always: class, when, meta.
+//   closed: text, href, link. signin: ft, next, minutes, rule.
+//   terms: csrf, session, label, terms_path, back ("waitlist" or "").
+//   confirm: csrf, session, expect, source_line, rule. pay: text.
+//   booked: greeting, line, credits, ics_url, first_class, reminder.
+//   waitlist: state "join" | "listed" | "closed", csrf, session, booked_line,
+//   text (why it is closed), button, position, cutoff_line, pay_line.
+//   cancel: csrf, session, late ("1" or "0"), rule.
+//
+// class_account: screen "signin" (as class_signin "form") | "account"; name,
+//   membership, classes_left, credits, upcoming [{when, class, room,
+//   cancel_href, note}], past [{when, class, status}], waitlist [{when, class,
+//   position, href}], csrf, data_href.
+
+const (
+	pathBook    = "/book"
+	pathSignin  = "/signin"
+	pathAccount = "/account"
+
+	typeSignin  = "class_signin"
+	typeBook    = "class_book"
+	typeAccount = "class_account"
+
+	accountDataHref = "/p/class-booking/account/data"
+)
+
+// bookSteps are the values of the step query key a /book screen reads.
+var bookSteps = map[string]bool{"terms": true, "confirm": true, "pay": true, "waitlist": true, "cancel": true, "booked": true, "signin": true}
+
+// bookPageFilter fills the section of /signin, /book or /account. It fails
+// open: a settings, session or database error leaves the page as it was.
+func bookPageFilter(p sdk.PageContext) sdk.PageContext {
+	s, err := loadSettings()
+	if err != nil {
+		logStep("page settings", err)
+		return p
+	}
+	sess, cookies, err := currentSession(p.Cookies[sessionCookieName])
+	if err != nil {
+		logStep("page session", err)
+		return p
+	}
+	key, err := signingKey()
+	if err != nil {
+		logStep("page key", err)
+		return p
+	}
+	var typ string
+	var content map[string]any
+	switch p.Path {
+	case pathSignin:
+		typ, content = typeSignin, signinContent(p.Query, sess, s, key)
+	case pathBook:
+		typ = typeBook
+		if content, err = bookContent(p.Query, sess, s, key); err != nil {
+			logStep("page book", err)
+			return p
+		}
+	case pathAccount:
+		typ = typeAccount
+		if content, err = accountContent(sess, s, key); err != nil {
+			logStep("page account", err)
+			return p
+		}
+	default:
+		return p
+	}
+	out := placeSection(p, typ, content)
+	if len(cookies) > 0 {
+		out.SetCookies = append(append([]sdk.SetCookie(nil), p.SetCookies...), cookies...)
+	}
+	return out
+}
+
+// placeSection puts a section on the page: it fills the first block of the
+// type, else the first block with the placeholder anchor (keeping id and
+// title), else it appends one block. p is not changed.
+func placeSection(p sdk.PageContext, typ string, content map[string]any) sdk.PageContext {
+	blocks := append([]sdk.Block(nil), p.Blocks...)
+	at := -1
+	for i, b := range blocks {
+		if b.Type == typ {
+			at = i
+			break
+		}
+		if at < 0 && b.Fields["anchor"] == placeholderAnchor {
+			at = i
+		}
+	}
+	if at < 0 {
+		p.Blocks = append(blocks, sdk.Block{ID: mainBlockID, Type: typ, Content: content})
+		return p
+	}
+	b := blocks[at]
+	blocks[at] = sdk.Block{ID: b.ID, Type: typ, Title: b.Title, Content: content}
+	p.Blocks = blocks
+	return p
+}
+
+// signinFields are the fields of the sign-in form of any section.
+func signinFields(next string, s settings, key []byte) map[string]any {
+	return map[string]any{
+		"screen": "form", "ft": formToken(key), "next": cleanNext(next), "minutes": strconv.Itoa(s.SigninLinkMinutes),
+	}
+}
+
+func signinContent(q map[string]string, sess *customerSession, s settings, key []byte) map[string]any {
+	c := signinFields(q["next"], s, key)
+	switch t := q["t"]; {
+	case validTokenShape(t):
+		c["screen"], c["t"] = "continue", t
+	case sess != nil:
+		c["screen"], c["email"], c["csrf"] = "signed_in", sess.Email, sess.CSRF
+	case q["step"] == "sent":
+		c["screen"] = "sent"
+	}
+	return c
+}
+
+// bookViewSQL reads everything the /book screens need in one statement; null
+// when the session does not exist. $1 session, $2 customer (0 for none), $3
+// class category, $4 allow desk, $5 terms version, $6 the first moment a
+// session cannot be booked yet, $7 time zone.
+const bookViewSQL = `WITH s AS (SELECT s.id, s.class_id, s.class_name, s.instructor_name, r.name AS room_name, s.starts_at, s.ends_at, s.status, s.capacity,
+   ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s JOIN cb_rooms r ON r.id = s.room_id WHERE s.id = $1::bigint),
+ mem AS (` + usableMembershipSQL + `),
+ lot AS (` + usableLotSQL + `),
+ bk AS (SELECT id, status, source, first_class, purchase_id, membership_id FROM cb_bookings
+   WHERE session_id = $1::bigint AND customer_id = $2::bigint AND status IN ('held', 'booked') LIMIT 1),
+ wl AS (SELECT (SELECT count(*) FROM cb_waitlist x WHERE x.session_id = w.session_id AND (x.created_at, x.id) < (w.created_at, w.id)) + 1 AS pos
+   FROM cb_waitlist w WHERE w.session_id = $1::bigint AND w.customer_id = $2::bigint),
+ mb AS (SELECT p.allowance_count IS NULL AS unlimited, p.allowance_count - (SELECT count(*) FROM cb_bookings u WHERE u.membership_id = m.id
+       AND u.status IN ('held', 'booked', 'attended', 'no_show', 'late_cancelled')
+       AND u.starts_at >= (date_trunc(p.allowance_period, (SELECT starts_at FROM s) AT TIME ZONE $7::text) AT TIME ZONE $7::text)
+       AND u.starts_at < ((date_trunc(p.allowance_period, (SELECT starts_at FROM s) AT TIME ZONE $7::text) + ('1 ' || p.allowance_period)::interval) AT TIME ZONE $7::text)) AS classes_left
+   FROM cb_memberships m JOIN cb_products p ON p.id = m.product_id WHERE m.id = (SELECT membership_id FROM bk))
+SELECT CASE WHEN EXISTS (SELECT 1 FROM s) THEN jsonb_build_object(
+ 'class_id', (SELECT class_id FROM s), 'class_name', (SELECT class_name FROM s), 'instructor_name', (SELECT instructor_name FROM s),
+ 'room_name', (SELECT room_name FROM s), 'starts_at', (SELECT starts_at FROM s), 'ends_at', (SELECT ends_at FROM s),
+ 'status', (SELECT status FROM s), 'capacity', (SELECT capacity FROM s), 'spaces_left', (SELECT spaces_left FROM s),
+ 'opens_ok', (SELECT starts_at FROM s) < $6::timestamptz,
+ 'booking_id', (SELECT id FROM bk), 'booking_status', (SELECT status FROM bk), 'booking_source', (SELECT source FROM bk), 'booking_first_class', COALESCE((SELECT first_class FROM bk), false),
+ 'booking_unlimited', (SELECT unlimited FROM mb), 'booking_classes_left', (SELECT classes_left FROM mb),
+ 'credit_left', (SELECT sum(k.delta) FROM cb_credits k WHERE k.customer_id = $2::bigint AND k.kind = 'session' AND k.purchase_id IS NOT DISTINCT FROM (SELECT purchase_id FROM bk)),
+ 'credit_size', (SELECT sum(k.delta) FILTER (WHERE k.delta > 0) FROM cb_credits k WHERE k.customer_id = $2::bigint AND k.kind = 'session' AND k.purchase_id IS NOT DISTINCT FROM (SELECT purchase_id FROM bk)),
+ 'waitlist_pos', (SELECT pos FROM wl), 'waitlist_count', (SELECT count(*) FROM cb_waitlist WHERE session_id = $1::bigint),
+ 'terms_ok', EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = $2::bigint AND t.version = $5::int),
+ 'source', (SELECT CASE WHEN EXISTS (SELECT 1 FROM mem) THEN 'membership' WHEN EXISTS (SELECT 1 FROM lot) THEN 'credit' WHEN $4::boolean THEN 'desk' END),
+ 'mem_unlimited', (SELECT unlimited FROM mem), 'mem_left', (SELECT allowance_count - used FROM mem), 'lot_left', (SELECT lot_left FROM lot),
+ 'needs_category', EXISTS (SELECT 1 FROM cb_memberships m JOIN cb_products p ON p.id = m.product_id WHERE m.customer_id = $2::bigint AND m.status = 'active' AND p.applies_to LIKE 'category:%')
+   OR EXISTS (SELECT 1 FROM cb_credits k JOIN cb_purchases pu ON pu.id = k.purchase_id JOIN cb_products pr ON pr.id = pu.product_id WHERE k.customer_id = $2::bigint AND pr.applies_to LIKE 'category:%')
+ ) END`
+
+// bookView is what bookViewSQL answers.
+type bookView struct {
+	ClassID        *string   `json:"class_id"`
+	ClassName      string    `json:"class_name"`
+	InstructorName string    `json:"instructor_name"`
+	RoomName       string    `json:"room_name"`
+	StartsAt       time.Time `json:"starts_at"`
+	EndsAt         time.Time `json:"ends_at"`
+	Status         string    `json:"status"`
+	Capacity       int       `json:"capacity"`
+	SpacesLeft     int       `json:"spaces_left"`
+	OpensOK        bool      `json:"opens_ok"`
+
+	BookingID          int64   `json:"booking_id"`
+	BookingStatus      *string `json:"booking_status"`
+	BookingSource      string  `json:"booking_source"`
+	BookingFirstClass  bool    `json:"booking_first_class"`
+	BookingUnlimited   bool    `json:"booking_unlimited"`
+	BookingClassesLeft *int    `json:"booking_classes_left"`
+	CreditLeft         *int    `json:"credit_left"`
+	CreditSize         *int    `json:"credit_size"`
+
+	WaitlistPos   *int `json:"waitlist_pos"`
+	WaitlistCount int  `json:"waitlist_count"`
+	TermsOK       bool `json:"terms_ok"`
+
+	Source        string `json:"source"`
+	MemUnlimited  bool   `json:"mem_unlimited"`
+	MemLeft       *int   `json:"mem_left"`
+	LotLeft       *int   `json:"lot_left"`
+	NeedsCategory bool   `json:"needs_category"`
+}
+
+// loadBookView reads the view. The class category matters only to a customer
+// who holds something bound to a category, so the entry is looked up (one
+// entities call) and the view read again only then.
+func loadBookView(session int64, customer int64, s settings) (*bookView, error) {
+	read := func(category string) (*bookView, error) {
+		var v *bookView
+		err := dbJSON(bookViewSQL, &v, session, customer, category, s.PayAtDesk, s.TermsVersion,
+			opensBefore(s, now()).UTC().Format(time.RFC3339), s.Loc.String())
+		return v, err
+	}
+	v, err := read("")
+	if err != nil || v == nil || !v.NeedsCategory || v.ClassID == nil {
+		return v, err
+	}
+	if cat := classCategory(*v.ClassID); cat != "" {
+		return read(cat)
+	}
+	return v, nil
+}
+
+// spotsText says the places left in words: "3 spots left", "Full".
+func spotsText(left int) string {
+	switch {
+	case left <= 0:
+		return "Full"
+	case left == 1:
+		return "1 spot left"
+	}
+	return strconv.Itoa(left) + " spots left"
+}
+
+// ordinal is 1st, 2nd, 3rd, 4th, 11th, 21st.
+func ordinal(n int) string {
+	suffix := "th"
+	if n%100 < 11 || n%100 > 13 {
+		switch n % 10 {
+		case 1:
+			suffix = "st"
+		case 2:
+			suffix = "nd"
+		case 3:
+			suffix = "rd"
+		}
+	}
+	return strconv.Itoa(n) + suffix
+}
+
+func hoursText(h int) string {
+	if h == 1 {
+		return "1 hour"
+	}
+	return strconv.Itoa(h) + " hours"
+}
+
+// cancelRuleLine is the line under the Book button.
+func cancelRuleLine(s settings) string {
+	if s.LateCancelRule == "free" {
+		return "Cancellation is always free."
+	}
+	return "Free cancellation until " + hoursText(s.CancelWindowHours) + " before class."
+}
+
+// bookContent builds the section of /book: it reads the session and the
+// customer's state, then picks the screen.
+func bookContent(q map[string]string, sess *customerSession, s settings, key []byte) (map[string]any, error) {
+	id, ok := parseSessionID(q["session"])
+	if !ok || strconv.FormatInt(id, 10) != q["session"] {
+		return map[string]any{"screen": "none", "text": "Pick a class on the schedule to book a spot.", "href": "/schedule", "link": "See the schedule"}, nil
+	}
+	var customer int64
+	if sess != nil {
+		customer = sess.CustomerID
+	}
+	v, err := loadBookView(id, customer, s)
+	if err != nil {
+		return nil, err
+	}
+	return bookScreen(v, id, q["step"], sess, s, key, now()), nil
+}
+
+// bookScreen picks the screen: closed, signin, booked (or cancel), terms,
+// waitlist, pay, confirm.
+func bookScreen(v *bookView, id int64, step string, sess *customerSession, s settings, key []byte, at time.Time) map[string]any {
+	if !bookSteps[step] {
+		step = ""
+	}
+	if v == nil {
+		return map[string]any{"screen": "closed", "text": "We could not find that class.", "href": "/schedule", "link": "See the schedule"}
+	}
+	sid := strconv.FormatInt(id, 10)
+	start := v.StartsAt.In(s.Loc)
+	full := v.SpacesLeft <= 0
+	c := map[string]any{
+		"class": v.ClassName,
+		"when":  start.Format("Mon 2 Jan, 15:04") + " to " + v.EndsAt.In(s.Loc).Format("15:04"),
+		"meta":  joinMeta(v.InstructorName, v.RoomName, spotsText(v.SpacesLeft)),
+	}
+	set := func(screen string, kv ...any) map[string]any {
+		c["screen"] = screen
+		for i := 0; i+1 < len(kv); i += 2 {
+			c[kv[i].(string)] = kv[i+1]
+		}
+		return c
+	}
+	closed := func(text string) map[string]any {
+		return set("closed", "text", text, "href", "/schedule", "link", "See the schedule")
+	}
+	switch {
+	case v.Status != "scheduled":
+		return closed("This class was cancelled.")
+	case !v.StartsAt.After(at):
+		return closed("This class has already started.")
+	case !v.OpensOK:
+		return closed("Booking for this class is not open yet.")
+	}
+	if sess == nil {
+		next := bookPath(id, "")
+		if step == "waitlist" || full {
+			next = bookPath(id, "waitlist")
+		}
+		f := signinFields(next, s, key)
+		return set("signin", "ft", f["ft"], "next", f["next"], "minutes", f["minutes"], "rule", cancelRuleLine(s))
+	}
+	csrf := sess.CSRF
+	if v.BookingStatus != nil {
+		if step == "cancel" {
+			late := cancelIsLate(start, at, s)
+			lateVal := "0"
+			if late {
+				lateVal = "1"
+			}
+			return set("cancel", "csrf", csrf, "session", sid, "late", lateVal,
+				"rule", cancelText(late, v.BookingSource, v.BookingUnlimited, s, start),
+				"line", start.Format("Mon 15:04")+" "+v.ClassName)
+		}
+		return set("booked", bookedFields(v, sess, s, key, start, at)...)
+	}
+	back := ""
+	if full {
+		back = "waitlist"
+	}
+	if !v.TermsOK {
+		return set("terms", "csrf", csrf, "session", sid, "back", back,
+			"label", "I accept the studio waiver and terms (version "+strconv.Itoa(s.TermsVersion)+")", "terms_path", s.TermsPath, "name", sess.Name)
+	}
+	if full {
+		return waitlistScreen(v, set, csrf, sid, s, start, at)
+	}
+	if v.Source == "" {
+		return set("pay", "text", "You need a class pack or membership to book this class. Ask the studio.")
+	}
+	return set("confirm", "csrf", csrf, "session", sid, "expect", v.Source, "source_line", payLine(v), "rule", cancelRuleLine(s))
+}
+
+func joinMeta(parts ...string) string {
+	var out []string
+	for _, p := range parts {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, " · ")
+}
+
+// payLine says what the booking will use.
+func payLine(v *bookView) string {
+	switch v.Source {
+	case "membership":
+		if v.MemUnlimited || v.MemLeft == nil {
+			return "It uses your membership, so there's nothing to pay."
+		}
+		return "It uses one class from your membership (" + strconv.Itoa(max(*v.MemLeft-1, 0)) + " left after this one)."
+	case "credit":
+		left := 0
+		if v.LotLeft != nil {
+			left = *v.LotLeft
+		}
+		return "It uses one credit (" + strconv.Itoa(max(left-1, 0)) + " left after this one)."
+	}
+	return "You pay at the desk."
+}
+
+// waitlistScreen is the full-class screen: join, listed, or why not.
+func waitlistScreen(v *bookView, set func(string, ...any) map[string]any, csrf, sid string, s settings, start, at time.Time) map[string]any {
+	booked := strconv.Itoa(v.Capacity) + " of " + strconv.Itoa(v.Capacity) + " booked"
+	cutoff := start.Add(-time.Duration(s.WaitlistCutoffMinutes) * time.Minute)
+	cutoffLine := "If a spot opens before " + cutoff.Format("15:04") + " we book you in and email you."
+	switch {
+	case v.WaitlistPos != nil:
+		return set("waitlist", "state", "listed", "csrf", csrf, "session", sid, "booked_line", booked,
+			"position", "You're "+ordinal(*v.WaitlistPos)+" on the waitlist.", "cutoff_line", cutoffLine)
+	case s.WaitlistCutoffMinutes > 0 && !cutoff.After(at):
+		return set("waitlist", "state", "closed", "booked_line", booked, "text", "The waitlist for this class is closed.")
+	case v.WaitlistCount >= s.WaitlistMax:
+		return set("waitlist", "state", "closed", "booked_line", booked, "text", "The waitlist for this class is full.")
+	case v.Source != "membership" && v.Source != "credit":
+		return set("waitlist", "state", "closed", "booked_line", booked,
+			"text", "The waitlist is for members and class pack holders. Ask the studio.")
+	}
+	pay := "It uses one credit when a spot opens."
+	if v.Source == "membership" {
+		pay = "It uses your membership, so there's nothing to pay."
+		if !v.MemUnlimited && v.MemLeft != nil {
+			pay = "It uses one class from your membership."
+		}
+	}
+	return set("waitlist", "state", "join", "csrf", csrf, "session", sid, "booked_line", booked,
+		"button", "Join the waitlist (you're "+ordinal(v.WaitlistCount+1)+")", "cutoff_line", cutoffLine, "pay_line", pay)
+}
+
+// bookedFields are the fields of the "You're booked" screen.
+func bookedFields(v *bookView, sess *customerSession, s settings, key []byte, start, at time.Time) []any {
+	greeting := "See you " + start.Weekday().String() + "."
+	if name := strings.TrimSpace(sess.Name); name != "" {
+		greeting = "See you " + start.Weekday().String() + ", " + name + "."
+	}
+	credits := ""
+	switch {
+	case v.BookingSource == "credit" && v.CreditLeft != nil && v.CreditSize != nil && *v.CreditSize > *v.CreditLeft:
+		credits = "Credits left " + strconv.Itoa(*v.CreditLeft) + " of " + strconv.Itoa(*v.CreditSize)
+	case v.BookingSource == "credit" && v.CreditLeft != nil:
+		credits = "Credits left " + strconv.Itoa(*v.CreditLeft)
+	case v.BookingSource == "membership" && !v.BookingUnlimited && v.BookingClassesLeft != nil:
+		credits = "Classes left this period " + strconv.Itoa(max(*v.BookingClassesLeft, 0))
+	}
+	reminder := "Reminder email the day before."
+	if s.LateCancelRule != "free" {
+		if d := cancelDeadline(start, s); d.After(at) {
+			reminder += " Cancel free until " + d.In(s.Loc).Format("Mon 15:04") + "."
+		}
+	}
+	line := start.Format("Mon 15:04") + " " + v.ClassName
+	if m := joinMeta(v.RoomName, v.InstructorName); m != "" {
+		line += "  " + m
+	}
+	firstClass := ""
+	if v.BookingFirstClass {
+		firstClass = "Arrive 10 minutes early for your first class."
+	}
+	icsURL := "/p/class-booking/ics/" + signID(key, "ics", v.BookingID)
+	return []any{"greeting", greeting, "line", line, "credits", credits, "first_class", firstClass,
+		"reminder", reminder, "ics_url", icsURL}
+}
+
+// accountViewSQL reads the customer's account in one statement. $1 customer,
+// $2 time zone.
+const accountViewSQL = `SELECT jsonb_build_object(
+ 'membership', (SELECT jsonb_build_object('name', p.name, 'renews', m.current_period_end, 'price_cents', p.price_cents, 'currency', p.currency,
+     'unlimited', p.allowance_count IS NULL, 'period', p.allowance_period,
+     'classes_left', p.allowance_count - (SELECT count(*) FROM cb_bookings u WHERE u.membership_id = m.id
+       AND u.status IN ('held', 'booked', 'attended', 'no_show', 'late_cancelled')
+       AND u.starts_at >= (date_trunc(p.allowance_period, now() AT TIME ZONE $2::text) AT TIME ZONE $2::text)
+       AND u.starts_at < ((date_trunc(p.allowance_period, now() AT TIME ZONE $2::text) + ('1 ' || p.allowance_period)::interval) AT TIME ZONE $2::text)))
+   FROM cb_memberships m JOIN cb_products p ON p.id = m.product_id
+   WHERE m.customer_id = $1::bigint AND m.status = 'active' AND (m.current_period_end IS NULL OR m.current_period_end > now()) ORDER BY m.id DESC LIMIT 1),
+ 'credits', COALESCE((SELECT sum(k.delta) FROM cb_credits k WHERE k.customer_id = $1::bigint AND k.kind = 'session' AND (k.expires_at IS NULL OR k.expires_at > now())), 0),
+ 'upcoming', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at) FROM (SELECT b.session_id, s.class_name, r.name AS room_name, b.starts_at, b.status
+     FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = s.room_id
+     WHERE b.customer_id = $1::bigint AND b.status IN ('held', 'booked') AND b.starts_at > now() ORDER BY b.starts_at LIMIT 20) x), '[]'::jsonb),
+ 'past', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at DESC) FROM (SELECT s.class_name, b.starts_at, b.status
+     FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id
+     WHERE b.customer_id = $1::bigint AND (b.starts_at <= now() OR b.status NOT IN ('held', 'booked')) ORDER BY b.starts_at DESC LIMIT 20) x), '[]'::jsonb),
+ 'waitlist', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at) FROM (SELECT w.session_id, s.class_name, s.starts_at,
+       (SELECT count(*) FROM cb_waitlist y WHERE y.session_id = w.session_id AND (y.created_at, y.id) < (w.created_at, w.id)) + 1 AS pos
+     FROM cb_waitlist w JOIN cb_sessions s ON s.id = w.session_id
+     WHERE w.customer_id = $1::bigint AND s.starts_at > now() ORDER BY s.starts_at LIMIT 20) x), '[]'::jsonb))`
+
+type accountView struct {
+	Membership *struct {
+		Name        string     `json:"name"`
+		Renews      *time.Time `json:"renews"`
+		PriceCents  int        `json:"price_cents"`
+		Currency    string     `json:"currency"`
+		Unlimited   bool       `json:"unlimited"`
+		Period      string     `json:"period"`
+		ClassesLeft *int       `json:"classes_left"`
+	} `json:"membership"`
+	Credits  int `json:"credits"`
+	Upcoming []struct {
+		SessionID int64     `json:"session_id"`
+		ClassName string    `json:"class_name"`
+		RoomName  string    `json:"room_name"`
+		StartsAt  time.Time `json:"starts_at"`
+		Status    string    `json:"status"`
+	} `json:"upcoming"`
+	Past []struct {
+		ClassName string    `json:"class_name"`
+		StartsAt  time.Time `json:"starts_at"`
+		Status    string    `json:"status"`
+	} `json:"past"`
+	Waitlist []struct {
+		SessionID int64     `json:"session_id"`
+		ClassName string    `json:"class_name"`
+		StartsAt  time.Time `json:"starts_at"`
+		Pos       int       `json:"pos"`
+	} `json:"waitlist"`
+}
+
+// pastStatus is the word a past booking shows; a booking that simply took
+// place shows none.
+var pastStatus = map[string]string{
+	"attended": "Attended", "no_show": "Missed", "cancelled": "Cancelled", "late_cancelled": "Late cancel",
+	"cancelled_by_studio": "Cancelled by the studio",
+}
+
+// money prints an amount like "EUR 119" or "EUR 119.50".
+func money(cents int, currency string) string {
+	out := strconv.Itoa(cents / 100)
+	if r := cents % 100; r != 0 {
+		out += fmt.Sprintf(".%02d", r)
+	}
+	return currency + " " + out
+}
+
+// accountContent builds the section of /account; without a session it is the
+// sign-in form.
+func accountContent(sess *customerSession, s settings, key []byte) (map[string]any, error) {
+	if sess == nil {
+		f := signinFields("/account", s, key)
+		f["screen"] = "signin"
+		return f, nil
+	}
+	var v accountView
+	if err := dbJSON(accountViewSQL, &v, sess.CustomerID, s.Loc.String()); err != nil {
+		return nil, err
+	}
+	c := map[string]any{"screen": "account", "name": sess.Name, "csrf": sess.CSRF, "data_href": accountDataHref}
+	if m := v.Membership; m != nil {
+		line := "Membership " + m.Name
+		if m.Renews != nil {
+			line += "   Renews " + m.Renews.In(s.Loc).Format("2 Jan") + ", " + money(m.PriceCents, m.Currency)
+		}
+		c["membership"] = line
+		switch {
+		case m.Unlimited:
+			c["classes_left"] = "Unlimited classes"
+		case m.ClassesLeft != nil:
+			c["classes_left"] = "Classes left this " + m.Period + " " + strconv.Itoa(max(*m.ClassesLeft, 0))
+		}
+	}
+	if v.Credits > 0 {
+		c["credits"] = "Credits left " + strconv.Itoa(v.Credits)
+	}
+	upcoming := []map[string]any{}
+	for _, u := range v.Upcoming {
+		row := map[string]any{"when": u.StartsAt.In(s.Loc).Format("Mon 15:04"), "class": u.ClassName, "room": u.RoomName, "cancel_href": "", "note": ""}
+		if u.Status == "booked" {
+			row["cancel_href"] = bookPath(u.SessionID, "cancel")
+		} else {
+			row["note"] = "Held"
+		}
+		upcoming = append(upcoming, row)
+	}
+	past := []map[string]any{}
+	for _, p := range v.Past {
+		past = append(past, map[string]any{"when": p.StartsAt.In(s.Loc).Format("Mon 2 Jan"), "class": p.ClassName, "status": pastStatus[p.Status]})
+	}
+	waiting := []map[string]any{}
+	for _, w := range v.Waitlist {
+		waiting = append(waiting, map[string]any{"when": w.StartsAt.In(s.Loc).Format("Mon 15:04"), "class": w.ClassName,
+			"position": "You're " + ordinal(w.Pos) + " on the waitlist", "href": bookPath(w.SessionID, "waitlist")})
+	}
+	c["upcoming"], c["past"], c["waitlist"] = upcoming, past, waiting
+	return c, nil
+}
