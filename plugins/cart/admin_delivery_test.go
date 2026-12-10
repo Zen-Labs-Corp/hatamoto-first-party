@@ -277,3 +277,32 @@ func TestPickupSQLGuard(t *testing.T) {
 		assertGuardWords(t, s)
 	}
 }
+
+// A rate added after another was removed takes the first free key, not the
+// one of its position.
+func TestZonesNewRateTakesFirstFreeKey(t *testing.T) {
+	openPG(t)
+	code, m := zonePost(t, "owner", zoneBody(func(m map[string]any) {
+		m["rates"] = []map[string]any{
+			{"name": "Standard", "amount": 495, "days_min": 2, "days_max": 4},
+			{"name": "Express", "amount": 995, "days_min": 1, "days_max": 2}}
+	}))
+	if code != 200 {
+		t.Fatalf("save: %d %v", code, m)
+	}
+	id := int64(m["id"].(float64))
+	// Standard (rate-1) is removed, Express keeps rate-2, a new rate is added.
+	code, m = zonePost(t, "owner", zoneBody(func(m map[string]any) {
+		m["id"] = id
+		m["rates"] = []map[string]any{
+			{"key": "rate-2", "name": "Express", "amount": 995, "days_min": 1, "days_max": 2},
+			{"name": "Pickup point", "amount": 300, "days_min": 3, "days_max": 5}}
+	}))
+	if code != 200 {
+		t.Fatalf("add after remove: %d %v", code, m)
+	}
+	zs, err := loadZones()
+	if err != nil || len(zs) != 1 || len(zs[0].Rates) != 2 || zs[0].Rates[0].Key != "rate-2" || zs[0].Rates[1].Key != "rate-1" {
+		t.Errorf("rates = %+v, %v", zs, err)
+	}
+}

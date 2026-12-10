@@ -84,6 +84,10 @@ func validateZone(z *zoneIn) []string {
 		bad("A zone needs 1 to %d delivery rates.", maxRates)
 	}
 	keys := map[string]bool{}
+	taken := map[string]bool{} // kept keys, so a new rate never takes one of them
+	for _, r := range z.Rates {
+		taken[r.Key] = true
+	}
 	for i := range z.Rates {
 		r := &z.Rates[i]
 		r.Name = plainText(r.Name, false)
@@ -100,7 +104,12 @@ func validateZone(z *zoneIn) []string {
 			bad("Rate %d: delivery days must run from 0 to %d, shortest first.", i+1, maxDays)
 		}
 		if r.Key == "" {
-			r.Key = "rate-" + strconv.Itoa(i+1)
+			n := 1
+			for taken["rate-"+strconv.Itoa(n)] {
+				n++
+			}
+			r.Key = "rate-" + strconv.Itoa(n)
+			taken[r.Key] = true
 		}
 		if !rateKeyRe.MatchString(r.Key) || keys[r.Key] {
 			bad("Rate %d: its key is not valid or is used twice.", i+1)
