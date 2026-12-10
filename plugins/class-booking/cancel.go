@@ -67,7 +67,13 @@ const cancelSQL = `WITH b AS (SELECT id, starts_at, (starts_at - make_interval(h
 SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM b), 'done', EXISTS (SELECT 1 FROM u), 'late_now', COALESCE((SELECT late FROM b), false))`
 
 // promoteAfterCancel gives the places a cancel freed to the waitlist.
-func promoteAfterCancel(sessionID int64, s settings) {}
+func promoteAfterCancel(sessionID int64, s settings) {
+	promoteSession(sessionID, s, promoteAfterCancelMax)
+}
+
+// promoteAfterCancelMax is how many places a request promotes at most; the
+// tick cron does the rest.
+const promoteAfterCancelMax = 3
 
 // serveCancel answers POST /cancel. The form carries the lateness the screen
 // showed; when it no longer holds nothing changes and the screen is shown
