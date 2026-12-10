@@ -59,12 +59,15 @@ const OrdersTab = (() => {
     panel().replaceChildren(...out);
   }
 
+  const ORDER_HEADS = ["Order", "Customer", "Items", "Method", "Total", "Status"];
+  const WITHDRAWAL_HEADS = ["Order", "Requested", "Items", "Status", "Reason"];
+
   function orderTable(body) {
-    return el("table", {}, el("thead", {}, el("tr", {}, th("Order"), th("Customer"), th("Items", "num"), th("Method"), th("Total", "num"), th("Status"))), body);
+    return el("table", { className: "stack" }, el("thead", {}, el("tr", {}, ...ORDER_HEADS.map((h) => th(h, h === "Items" || h === "Total" ? "num" : "")))), body);
   }
 
   function withdrawalTable(body) {
-    return el("table", {}, el("thead", {}, el("tr", {}, th("Order"), th("Requested"), th("Items"), th("Status"), th("Reason"))), body);
+    return el("table", { className: "stack" }, el("thead", {}, el("tr", {}, ...WITHDRAWAL_HEADS.map((h) => th(h)))), body);
   }
 
   function fill(body, rows, tab) {
@@ -76,18 +79,18 @@ const OrdersTab = (() => {
   }
 
   function orderRow(r) {
-    const first = cell(orderLink(r), " ", el("span", { className: "muted", textContent: when(r.paid_at) }));
+    const first = el("td", { className: "order-cell" }, orderLink(r), " ", el("span", { className: "muted small", textContent: when(r.paid_at) }));
     const method = r.method === "collection" ? "Collect" : r.rate_name || "Delivery";
     const status = cell(statusText(r.status));
     const f = flag(r);
     if (f) status.append(" ", f);
-    return el("tr", {}, first, cell(r.name || r.email || ""), el("td", { className: "num", textContent: String(r.items) }),
+    return labelRow(ORDER_HEADS, first, cell(r.name || r.email || ""), el("td", { className: "num", textContent: String(r.items) }),
       cell(method), el("td", { className: "num", textContent: money(r.total, r.currency) }), status);
   }
 
   function withdrawalRow(r) {
     const w = r.withdrawal || {};
-    return el("tr", {}, cell(orderLink(r)), cell(when(w.requested_at)), cell(withdrawnText(w.lines)), cell(WITHDRAWAL[w.status] || w.status || ""), cell(w.reason || ""));
+    return labelRow(WITHDRAWAL_HEADS, cell(orderLink(r)), cell(when(w.requested_at)), cell(withdrawnText(w.lines)), cell(WITHDRAWAL[w.status] || w.status || ""), cell(w.reason || ""));
   }
 
   // withdrawnText lists the withdrawn lines, [{pos, qty, name, variant_label}].

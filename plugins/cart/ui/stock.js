@@ -6,6 +6,8 @@ const StockTab = (() => {
   const MAX_ON_HAND = 99999;
   const CONFLICT = "Max per order does not fit the step or minimum; fix it in the product";
 
+  const HEADS = ["Product", "Variant", "SKU", "On hand", "In carts", "Status"];
+
   const panel = () => $("#panel-stock");
 
   async function open() {
@@ -18,7 +20,7 @@ const StockTab = (() => {
     const out = [head];
     if (!(data.rows || []).length) out.push(p("No products yet. Add them in Content.", "muted"));
     else {
-      out.push(scrolling(el("table", {}, el("thead", {}, el("tr", {}, th("Product"), th("Variant"), th("SKU"), th("On hand"), th("In carts", "num"), th("Status"))), body)));
+      out.push(scrolling(el("table", { className: "stack" }, el("thead", {}, el("tr", {}, ...HEADS.map((h) => th(h, h === "In carts" ? "num" : "")))), body)));
     }
     out.push(p(`Low-stock alert at ${data.threshold} \u00b7 Daily email at ${data.hour} UTC (change in Settings)`, "muted"));
     out.push(p("Edit products in Content.", "muted"));
@@ -56,7 +58,7 @@ const StockTab = (() => {
     } else {
       onHand.append("not tracked ", button("Track", () => act({ on_hand: 0, was: r.on_hand, track: true }, "Now tracked, with 0 on hand.")), " ", msg);
     }
-    return el("tr", {}, name, cell(r.variant || "-"), cell(r.sku || ""), onHand,
+    return labelRow(HEADS, name, cell(r.variant || "-"), cell(r.sku || ""), onHand,
       el("td", { className: "num", textContent: String(r.in_carts) }), cell(STATE[r.state] || r.state));
   }
 

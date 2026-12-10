@@ -47,6 +47,12 @@ async function run(fn) {
 
 function p(text, className = "") { return el("p", { textContent: text, className }); }
 function cell(...kids) { return el("td", {}, ...kids); }
+// row builds a table row; each cell carries its column name (data-label) so the
+// narrow layout can show it next to the value.
+function labelRow(heads, ...tds) {
+  tds.forEach((td, i) => td.setAttribute("data-label", heads[i]));
+  return el("tr", {}, ...tds);
+}
 function th(text, className = "") { return el("th", { textContent: text, className }); }
 function scrolling(table) { return el("div", { className: "table-scroll" }, table); }
 function labelled(text, control) { return el("label", {}, `${text} `, control); }

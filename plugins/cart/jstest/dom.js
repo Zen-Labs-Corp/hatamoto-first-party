@@ -30,6 +30,7 @@ class Node {
   }
   append(...kids) { this.children.push(...kids); }
   replaceChildren(...kids) { this.children = kids; }
+  setAttribute(k, v) { this.attrs = { ...this.attrs, [k]: v }; }
   addEventListener(type, fn) { this.handlers[type] = fn; }
   select() { this.selected = true; }
   focus() { this.focused = true; }

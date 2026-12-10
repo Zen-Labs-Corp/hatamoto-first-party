@@ -70,6 +70,7 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   assert.match(text, /Withdrawals \(1\)/);
   assert.match(text, /Shipped\b(?! \()/);
   const rows = find(panel(ctx), (n) => n.tag === "tr").slice(1);
+  same(find(rows[0], (n) => n.tag === "td").map((td) => td.attrs["data-label"]), ["Order", "Customer", "Items", "Method", "Total", "Status"]);
   assert.match(textOf(rows[0]), /HL-1046/);
   const flags = find(panel(ctx), (n) => n.className === "cart-flag is-address-check");
   assert.equal(flags.length, 1);

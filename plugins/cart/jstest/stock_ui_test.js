@@ -38,6 +38,9 @@ const rowOf = (ctx, sku) => find(panel(ctx), (n) => n.tag === "tr").find((r) => 
   assert.match(t, /Edit products in Content/);
   assert.equal(find(panel(ctx), (n) => n.tag === "input" && n.value === "08:00").length, 0);
   assert.match(textOf(rowOf(ctx, "TT-INK")), /sold out/);
+  // every cell names its column, for the stacked narrow layout
+  const heads = find(rowOf(ctx, "TT-INK"), (n) => n.tag === "td").map((td) => td.attrs["data-label"]);
+  same(heads, ["Product", "Variant", "SKU", "On hand", "In carts", "Status"]);
   assert.match(textOf(rowOf(ctx, "TT-MOS")), /\blow\b/);
 
   // Save posts the typed count with the count it was loaded with

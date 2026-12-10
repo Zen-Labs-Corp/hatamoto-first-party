@@ -24,6 +24,8 @@ input.copy, input.wide, textarea { width: 100%; max-width: 640px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0; }
 .row.between { justify-content: space-between; }
 .table-scroll { overflow-x: auto; max-width: 100%; }
+.small { font-size: 12px; }
+.order-cell { white-space: nowrap; }
 tr.pick { cursor: pointer; }
 tr.pick:hover { background: var(--color-accent-soft, #e8eef6); }
 th.num, td.num { text-align: right; white-space: nowrap; }
@@ -50,6 +52,14 @@ th.num, td.num { text-align: right; white-space: nowrap; }
   main { padding: 10px; }
   .detail { grid-template-columns: 1fr; }
   .fields { grid-template-columns: 1fr; }
+  .table-scroll { overflow-x: visible; }
+  table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; }
+  table.stack thead { display: none; }
+  table.stack tr { padding: 6px 0; border-bottom: 1px solid var(--color-kinu, #e2e0da); }
+  table.stack td { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; padding: 2px 0; border: 0; text-align: right; overflow-wrap: anywhere; }
+  table.stack td::before { content: attr(data-label); flex: none; color: var(--color-hai, #6b6b6b); font-weight: 600; text-align: left; }
+  table.stack td.order-cell { justify-content: flex-start; }
+  table.stack td > input[type="number"] { width: 80px; }
 }
 
 @media print {
