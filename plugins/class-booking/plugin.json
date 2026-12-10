@@ -18,6 +18,9 @@
     { "method": "POST", "path": "/admin/sessions/{id}", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/sessions/{id}/cover", "roles": ["owner", "editor"] }
   ],
+  "page_paths": ["/", "/schedule"],
+  "page_query": ["day", "week", "class", "instructor", "time"],
+  "funcs": ["next_sessions", "teaches"],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,
@@ -25,7 +28,11 @@
       "entity.updated": 5000,
       "entity.deleted": 5000,
       "http_handle": 10000,
-      "on_cron_maintain": 10000
+      "on_cron_maintain": 10000,
+      "render.page": 5000,
+      "jsonld.enrich": 1000,
+      "func_next_sessions": 1000,
+      "func_teaches": 1000
     }
   },
   "cron": [{ "name": "maintain", "every": "1h" }],

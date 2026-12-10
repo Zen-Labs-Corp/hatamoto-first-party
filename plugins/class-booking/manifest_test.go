@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
 )
 
 type manifestFile struct {
@@ -30,6 +31,8 @@ type manifestFile struct {
 		Roles []string `json:"roles"`
 	} `json:"ui"`
 	PagePaths []string `json:"page_paths"`
+	PageQuery []string `json:"page_query"`
+	Funcs     []string `json:"funcs"`
 	Cron      []struct {
 		Name  string `json:"name"`
 		Every string `json:"every"`
@@ -95,8 +98,8 @@ func TestManifest(t *testing.T) {
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
 		t.Errorf("permissions = %v, want %v", perms, want)
 	}
-	if len(m.AllowedHosts) != 0 || len(m.RequestHeaders) != 0 || len(m.PagePaths) != 0 {
-		t.Errorf("allowed_hosts %v, request_headers %v, page_paths %v: the scaffold declares none", m.AllowedHosts, m.RequestHeaders, m.PagePaths)
+	if len(m.AllowedHosts) != 0 || len(m.RequestHeaders) != 0 {
+		t.Errorf("allowed_hosts %v, request_headers %v: the plugin declares none", m.AllowedHosts, m.RequestHeaders)
 	}
 	if m.UI.Title != "Class booking" || !slices.Equal(m.UI.Roles, []string{"owner", "editor"}) {
 		t.Errorf("ui = %+v", m.UI)
@@ -140,7 +143,7 @@ func TestManifest(t *testing.T) {
 	}
 	// Items the contract gives to later lanes stay out of this release.
 	raw := readFile(t, "plugin.json")
-	for _, banned := range []string{"http.fetch", "on_cron_mail", "on_cron_tick", "greeting", "render.page"} {
+	for _, banned := range []string{"http.fetch", "on_cron_mail", "on_cron_tick", "greeting"} {
 		if strings.Contains(raw, banned) {
 			t.Errorf("plugin.json mentions %q", banned)
 		}
@@ -232,12 +235,49 @@ func TestManifestWasmExports(t *testing.T) {
 		t.Error("routes are declared but there is no //go:wasmexport http_handle")
 	}
 	got := regexp.MustCompile(`(?m)^//go:wasmexport (\S+)$`).FindAllStringSubmatch(raw, -1)
-	if len(got) != 4 {
-		t.Errorf("%d exports, want 4 (entity.updated, entity.deleted, http_handle, maintain)", len(got))
+	for _, f := range m.Funcs {
+		if !has(guest.FuncExport(f)) {
+			t.Errorf("func %q has no //go:wasmexport %s", f, guest.FuncExport(f))
+		}
 	}
-	for _, banned := range []string{"on_cron_mail", "on_cron_tick", "filter_render_page"} {
+	if len(got) != 8 {
+		t.Errorf("%d exports, want 8 (entity.updated, entity.deleted, http_handle, maintain, render.page, jsonld.enrich, next_sessions, teaches)", len(got))
+	}
+	for _, banned := range []string{"on_cron_mail", "on_cron_tick"} {
 		if has(banned) {
 			t.Errorf("%s belongs to a later lane", banned)
+		}
+	}
+}
+
+// The schedule declares only its own paths, query keys and funcs: book and pay
+// add theirs in their releases.
+func TestManifestSchedule(t *testing.T) {
+	m := loadManifest(t)
+	sorted := func(s []string) []string { return slices.Sorted(slices.Values(s)) }
+	if got := sorted(m.PagePaths); !slices.Equal(got, []string{"/", "/schedule"}) {
+		t.Errorf("page_paths = %v", got)
+	}
+	if got := sorted(m.PageQuery); !slices.Equal(got, []string{"class", "day", "instructor", "time", "week"}) {
+		t.Errorf("page_query = %v", got)
+	}
+	if got := sorted(m.Funcs); !slices.Equal(got, []string{"next_sessions", "teaches"}) {
+		t.Errorf("funcs = %v", got)
+	}
+	for hook, ms := range map[string]int{"render.page": 5000, "jsonld.enrich": 1000, "func_next_sessions": 1000, "func_teaches": 1000} {
+		if got := m.Limits.HookTimeouts[hook]; got != ms {
+			t.Errorf("hook timeout %s = %d, want %d", hook, got, ms)
+		}
+	}
+	contract := readFile(t, "CONTRACT.md")
+	for _, key := range m.PageQuery {
+		if !strings.Contains(contract, "| `"+key+"` |") {
+			t.Errorf("CONTRACT.md has no row for page_query key %q", key)
+		}
+	}
+	for _, path := range m.PagePaths {
+		if !strings.Contains(contract, "| `"+path+"` |") {
+			t.Errorf("CONTRACT.md has no row for page path %q", path)
 		}
 	}
 }
