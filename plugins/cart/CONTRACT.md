@@ -49,6 +49,9 @@ Never `entity_schema` (it would force `entities.write.own`), never `site.scripts
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `cart` | browser `hmp_cart_cart` | cart-catalogue | random 128-bit id, 30 days (`max_age` 2592000), HttpOnly, SameSite=Lax, Secure on HTTPS, strictly necessary |
+| `msg` | browser `hmp_cart_msg` | cart-catalogue | one-shot message code after a refused or failed form post (for example `step6`), `max_age` 60, HttpOnly, SameSite=Lax, Secure on HTTPS, cleared when shown, strictly necessary |
+
+Message codes of `msg`: `qty`, `lines`, `step`, `min`, `max`, `owner`, `unknown`, `gone`, `soldout`, `stock`, `note`, `error`; a code may carry a number of up to 3 digits.
 
 A public route response with a declared cookie is never shared-cacheable (core rewrites `public`/`s-maxage` to private, no-store), including `GET /feed.xml`. Set it with `set_cookies`, never a `Set-Cookie` header.
 
@@ -180,6 +183,9 @@ Schema `plugin_cart`. Per plugin, goose Up only; append, never renumber.
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `001_catalogue.sql` | `carts`, `cart_lines`, `stock` | cart-catalogue | |
+| `carts` columns | `id`, `created_at`, `updated_at`, `note` | cart-catalogue | `id` is the cookie value, 32 lowercase hex; `note` max 500 |
+| `cart_lines` columns | `cart_id`, `product_id`, `variant_key`, `qty`, `price_seen`, `added_at` | cart-catalogue | `price_seen` minor units at the last add or update |
+| `stock` columns | `product_id`, `variant_key`, `on_hand`, `reserved`, `updated_at` | cart-catalogue | `variant_key` '' for an entry without variants; cart-catalogue only reads it |
 | `002_checkout.sql` | `orders`, `order_lines`, `zones`, `pickup_locations`, `withdrawals`, `stripe_events`, `mail_queue`, plus `zones.regions` (jsonb), `orders.region` (text), `orders.address_check` (bool) | cart-checkout | `withdrawals` is created here so cart-admin and cart-discovery need no schema edge |
 | `003_admin.sql` | only if the part needs one | cart-admin | |
 | `004_discovery.sql` | only if the part needs one | cart-discovery | |
