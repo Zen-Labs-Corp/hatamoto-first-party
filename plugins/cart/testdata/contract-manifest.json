@@ -1,6 +1,6 @@
 {
   "name": "cart",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "sdk": "^0.30",
   "description": "Sell products from your own site: buy box with variants and live stock, cart, Stripe Checkout, delivery or collection, orders and refunds.",
   "limits": {
