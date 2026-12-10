@@ -241,3 +241,38 @@ func TestJSONLDNoOrderData(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONLDReadFailureDropsCoreOffer(t *testing.T) {
+	for name, fail := range map[string]func(){
+		"settings": func() {
+			h := jsonldHost(t, jsonldProduct(""), `{}`, `{}`)
+			_ = h
+			real := callHost
+			callHost = func(fn string, args, out any) error {
+				if fn == sdk.FnSettingsGet {
+					return &sdk.HostError{Code: sdk.ErrUnavailable}
+				}
+				return real(fn, args, out)
+			}
+		},
+		"product": func() { newFakeHost(t) }, // entities.get unavailable
+	} {
+		t.Run(name, func(t *testing.T) {
+			saved := callHost
+			defer func() { callHost = saved }()
+			fail()
+			d := jsonldDoc()
+			d.Doc["offers"] = coreOffer()
+			out, err := enrichProduct(d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, has := out.Doc["offers"]; has || out.Doc["@type"] != "WebPage" {
+				t.Errorf("doc = %v", out.Doc)
+			}
+			if _, has := d.Doc["offers"]; !has {
+				t.Error("the input document was changed")
+			}
+		})
+	}
+}
