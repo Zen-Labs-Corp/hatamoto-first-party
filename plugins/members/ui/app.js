@@ -15,7 +15,7 @@ const ARM_GUARD_MS = 400;
 const STRINGS = {
   grantDb: "The plugin needs the database permission.",
   unavailable: "Members are unavailable right now.",
-  search: "Search by email or name", allLabels: "All labels", allPlans: "All plans",
+  search: "Search by email or name", allLabels: "All labels", allPlans: "All plans", plans: "Plan", labelFilter: "Label", csvLabel: "CSV address",
   member: "Member", plan: "Plan", since: "Since", source: "Source", emails: "Emails",
   noMembers: "No members match.", more: "Load more",
   exportCsv: "Export CSV", csvHint: "The frame cannot download. Select the address, copy it and open it in a new tab.",
@@ -140,13 +140,15 @@ function p(text, className = "") { return el("p", { textContent: text, className
 function th(text) { return el("th", { textContent: text }); }
 function labelled(text, control) { return el("label", {}, `${text} `, control); }
 
-function copyField(value) {
+function hiddenLabel(text, control) { return el("label", { htmlFor: control.id, className: "vh", textContent: text }); }
+
+function copyField(value, label = STRINGS.csvLabel) {
   const input = el("input", { type: "text", className: "copy", readOnly: true, value });
   input.addEventListener("click", () => {
     input.select();
     say("Selected. Press Ctrl+C to copy.");
   });
-  return input;
+  return el("label", { className: "copy-wrap" }, el("span", { className: "vh", textContent: label }), input);
 }
 
 // ---- Members tab
@@ -184,20 +186,21 @@ async function loadMembers(append) {
 }
 
 function toolbar() {
-  const q = el("input", { type: "search", placeholder: STRINGS.search, value: state.q });
+  const q = el("input", { type: "search", id: "mb-search", placeholder: STRINGS.search, value: state.q });
   q.addEventListener("input", () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => { state.q = q.value.trim(); loadMembers(false); }, SEARCH_DEBOUNCE_MS);
   });
-  const plan = el("select", {}, el("option", { value: "", textContent: STRINGS.allPlans })); // only "all" for now
-  const label = el("select");
+  const plan = el("select", { id: "mb-plan" }, el("option", { value: "", textContent: STRINGS.allPlans })); // only "all" for now
+  const label = el("select", { id: "mb-label" });
   label.addEventListener("change", () => { state.label = label.value; loadMembers(false); });
   state.labelSelect = label;
   const csv = el("span");
   const exportBtn = button(STRINGS.exportCsv, () => {
     csv.replaceChildren(copyField(csvPath()), el("span", { className: "muted", textContent: STRINGS.csvHint }));
   });
-  return el("div", { className: "row" }, q, plan, label, exportBtn, button(STRINGS.addMember, openAddForm), csv);
+  return el("div", { className: "row" },
+    hiddenLabel(STRINGS.search, q), q, hiddenLabel(STRINGS.plans, plan), plan, hiddenLabel(STRINGS.labelFilter, label), label, exportBtn, button(STRINGS.addMember, openAddForm), csv);
 }
 
 function drawLabels() {
@@ -316,5 +319,5 @@ if (typeof document !== "undefined" && typeof hatamoto !== "undefined") {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { emailsLabel, sinceLabel, parseLabels, planLabel, csvPath, canDelete, confirmButton, STRINGS, TABS };
+  module.exports = { emailsLabel, sinceLabel, parseLabels, planLabel, csvPath, canDelete, confirmButton, STRINGS, TABS, toolbar, copyField };
 }
