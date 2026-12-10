@@ -497,6 +497,41 @@ func TestPGReHoldUntrackedThenTracked(t *testing.T) {
 	}
 }
 
+// The owner's cancel only applies to the checkout whose session it expired: a
+// buyer who opened a new session meanwhile keeps the held order.
+func TestPGCancelHeldPinsSession(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "p1", "", 5)
+	id, err := reserveOrder(orderFor(t, line("p1", "", 2)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed(t, e, `UPDATE orders SET stripe_session_id = 'cs_new' WHERE id = $1`, id)
+	if ok, err := cancelHeld(id, "cs_old"); err != nil || ok {
+		t.Fatalf("cancel with a stale session = %v %v, want refused", ok, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'pending' AND hold_state = 'held'`, id); n != 1 {
+		t.Error("the order changed")
+	}
+	if r := reservedOf(t, e, "p1", ""); r != 2 {
+		t.Errorf("reserved = %d, want 2", r)
+	}
+	if ok, err := cancelHeld(id, "cs_new"); err != nil || !ok {
+		t.Fatalf("cancel with the live session = %v %v", ok, err)
+	}
+	if r := reservedOf(t, e, "p1", ""); r != 0 {
+		t.Errorf("reserved = %d, want 0", r)
+	}
+	id2, err := reserveOrder(orderFor(t, line("p1", "", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := cancelHeld(id2, ""); err != nil || !ok {
+		t.Fatalf("cancel of an order without a session = %v %v", ok, err)
+	}
+	stockIntact(t, e)
+}
+
 // A second payment for a paid order queues one owner mail per payment intent,
 // and the claim hands the intent to the composer.
 func TestPGSecondPaymentQueuesOneOwnerMail(t *testing.T) {

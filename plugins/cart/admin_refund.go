@@ -182,7 +182,7 @@ func cancelCheckout(o *adminOrder) sdk.HTTPResponse {
 			return failReply(409, "The customer is paying right now; wait a minute and reload.")
 		}
 	}
-	released, err := cancelHeld(o.ID)
+	released, err := cancelHeld(o.ID, o.SessionID)
 	if err != nil {
 		return unavailable()
 	}

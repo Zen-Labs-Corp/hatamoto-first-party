@@ -108,9 +108,11 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
   RETURNING id`
 
 	// cancelHeldSQL is the owner cancelling a checkout that holds stock: $1
-	// order id, $2 now. The units go back in the same statement.
+	// order id, $2 now, $3 the Stripe session the caller expired ('' when the
+	// order had none). It cancels only that session's checkout: a buyer who
+	// opened a new one meanwhile keeps it. The units go back in the same statement.
 	cancelHeldSQL = `UPDATE orders SET hold_state = 'released', status = 'cancelled', cancelled_at = $2::timestamptz, updated_at = $2::timestamptz
-  WHERE id = $1 AND status = 'pending' AND hold_state = 'held'
+  WHERE id = $1 AND status = 'pending' AND hold_state = 'held' AND stripe_session_id IS NOT DISTINCT FROM NULLIF($3::text, '')
   RETURNING id`
 
 	releaseCartSQL = `UPDATE orders SET hold_state = 'released', status = 'expired', updated_at = $2::timestamptz
@@ -329,13 +331,14 @@ func releaseHold(orderID int64, sessionID string) (bool, error) {
 	return res.Released, err
 }
 
-// cancelHeld cancels a held checkout and frees its units. It reports whether
-// this call did it.
-func cancelHeld(orderID int64) (bool, error) {
+// cancelHeld cancels a held checkout and frees its units, when it still
+// carries session (the one the caller expired). It reports whether this call
+// did it.
+func cancelHeld(orderID int64, session string) (bool, error) {
 	var res struct {
 		Released bool `json:"released"`
 	}
-	err := retryDeadlock(func() error { return dbJSON(cancelHeldStmt, &res, orderID, stamp(now())) })
+	err := retryDeadlock(func() error { return dbJSON(cancelHeldStmt, &res, orderID, stamp(now()), session) })
 	return res.Released, err
 }
 
