@@ -75,7 +75,9 @@ const inventorySQL = `SELECT jsonb_build_object(
  'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', x.entity_id, 'name', x.name, 'schema_slug', x.schema_slug,
     'status', x.status, 'market', x.market, 'price_minor', x.price_minor, 'previous_price_minor', x.previous_price_minor,
     'currency', x.currency, 'price_changed_at', x.price_changed_at, 'listed_at', x.listed_at,
-    'days_listed', floor(extract(epoch FROM now() - x.listed_at) / 86400)::int) ORDER BY x.listed_at DESC, x.entity_id)
+    'days_listed', floor(extract(epoch FROM now() - x.listed_at) / 86400)::int,
+    'enquiries', (SELECT count(*) FROM lst_enquiries q WHERE q.entity_id = x.entity_id),
+    'booked', (SELECT count(*) FROM lst_enquiries q WHERE q.entity_id = x.entity_id AND q.status = 'booked')) ORDER BY x.listed_at DESC, x.entity_id)
   FROM (SELECT * FROM lst_entries WHERE ` + invWhere + ` ORDER BY listed_at DESC, entity_id LIMIT $5::int OFFSET $4::int) x), '[]'::jsonb),
  'total', (SELECT count(*) FROM lst_entries WHERE ` + invWhere + `),
  'all', (SELECT count(*) FROM lst_entries),

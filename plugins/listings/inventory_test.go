@@ -176,3 +176,24 @@ func TestPGInventory(t *testing.T) {
 		t.Errorf("csv lines = %d", n)
 	}
 }
+
+func TestInventoryEnquiryCounts(t *testing.T) {
+	if n := strings.Count(inventorySQL, "lst_enquiries"); n != 2 {
+		t.Errorf("inventorySQL reads lst_enquiries %d times, want 2", n)
+	}
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) {
+		return `{"items":[{"id":"e1","name":"4 Orchard Row","enquiries":3,"booked":1}],"total":1,"all":1,"statuses":[],"markets":[]}`, nil
+	}
+	res, _ := serve(query())
+	var got struct {
+		Items []struct {
+			Enquiries int `json:"enquiries"`
+			Booked    int `json:"booked"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(res.Body), &got); err != nil || len(got.Items) != 1 || got.Items[0].Enquiries != 3 || got.Items[0].Booked != 1 {
+		t.Errorf("body = %s (%v)", res.Body, err)
+	}
+	assertGuardWords(t, inventorySQL)
+}

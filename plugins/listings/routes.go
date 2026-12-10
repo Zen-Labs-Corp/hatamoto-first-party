@@ -35,6 +35,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		handler = serveInventoryCSV
 	case get && r.Pattern == "/admin/enquiries":
 		handler = serveEnquiries
+	case get && r.Pattern == "/admin/enquiries.csv":
+		handler = serveEnquiriesCSV
 	case post && r.Pattern == "/admin/enquiries/{id}/status":
 		handler = serveEnquiryStatus
 	case post && r.Pattern == "/admin/enquiries/{id}/confirm":

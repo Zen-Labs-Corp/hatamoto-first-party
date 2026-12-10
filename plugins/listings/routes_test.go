@@ -10,7 +10,7 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-var adminPatterns = []string{"/admin/status", "/admin/inventory", "/admin/inventory.csv", "/admin/enquiries"}
+var adminPatterns = []string{"/admin/status", "/admin/inventory", "/admin/inventory.csv", "/admin/enquiries", "/admin/enquiries.csv"}
 
 func adminRequest(pattern string, user *sdk.HTTPUser) sdk.HTTPRequest {
 	return sdk.HTTPRequest{Method: http.MethodGet, Path: pattern, Pattern: pattern, User: user}
@@ -105,7 +105,7 @@ func TestRoutesDBErrorHidesDetail(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(call) (string, error) { return "", errors.New("database: relation lst_entries is missing") }
 	for _, p := range adminPatterns {
-		res, _ := serve(adminRequest(p, &sdk.HTTPUser{Role: "editor"}))
+		res, _ := serve(adminRequest(p, &sdk.HTTPUser{Role: "owner"}))
 		low := strings.ToLower(res.Body)
 		if res.Status != http.StatusServiceUnavailable || strings.Contains(low, "database") || strings.Contains(low, "lst_entries") {
 			t.Errorf("%s: %d %q", p, res.Status, res.Body)
