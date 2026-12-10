@@ -57,6 +57,10 @@ kmutate() { jq --slurpfile s plugins/cart/kit-schemas/product.json "$1" "$r/kits
 fixture; kitschema; kmutate "$ksp"; passes "kit-schemas copy equal passes"
 fixture; kitschema; kmutate "$ksp"; mutate '(.schemas[] | select(.slug == "product")).schema.properties.price.minimum = 1'
 expect_fail "kit-schemas drift" 'kit schema product differs'
+fixture; kitschema; kmutate "$ksp"; mutate '(.schemas[] | select(.slug == "product")).settings.url_pattern = "/items/{slug}"'
+echo '{"url_pattern":"/products/{slug}","archive_path":"/shop"}' >"$r/plugins/hn/kit-schemas/product.settings.json"
+expect_fail "kit-schemas settings drift" 'kit schema product url_pattern is "/items/{slug}", want "/products/{slug}"'
+fixture; kitschema; kmutate "$ksp"; echo '{"url_pattern":"/products/{slug}","archive_path":"/shop"}' >"$r/plugins/hn/kit-schemas/product.settings.json"; passes "kit-schemas settings equal passes"
 fixture; kitschema; expect_fail "kit without the kit-schemas type" 'kit has no schema product'
 fixture; mutate '(.pages[] | select(.slug == "news").blocks[0].type) = "hn-feed"'; expect_fail "hyphenated block type" 'FAIL  sections'
 fixture; mutate 'del(.pages[] | select(.slug == "reply"))'; expect_fail "missing page" 'FAIL  page parity'

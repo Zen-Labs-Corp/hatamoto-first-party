@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # check-kit.sh - check one kit (kits/<name>): core's own checker (the core
 # pinned in .hatamoto-core), then what core cannot see offline: parity with the
-# first-party plugins the kit names (schema files, kit-schemas), page and menu
+# first-party plugins the kit names (schema files, kit-schemas and their
+# optional <slug>.settings.json), page and menu
 # targets, comment settings, permission grants, neutrality, and a pack round trip. One ok/FAIL line per
 # step, all steps run; exit 1 on any FAIL.
 #
@@ -169,10 +170,14 @@ for p in "${plugs[@]}"; do
   [ "$want" = "$have" ] || probs+="$p: kit schema $s fields $have, plugin entity_fields $want"$'\n'
 done
 # kit-schemas/<slug>.json: a type the kit owns and the plugin reads (never packed);
-# every kit that lists the plugin ships it unchanged
+# every kit that lists the plugin ships it unchanged. An optional
+# kit-schemas/<slug>.settings.json holds settings the kit entry must carry
+# (e.g. {"url_pattern":"/products/{slug}"}): each key must equal the entry's
+# .settings key, so a kit cannot drift from the page paths the plugin serves.
 for p in "${plugs[@]}"; do
   for f in "plugins/$p"/kit-schemas/*.json; do
     [ -f "$f" ] || continue
+    [[ $f == *.settings.json ]] && continue
     s=$(basename "$f" .json)
     if ! jq -e --arg s "$s" 'any(.schemas[]? | objects; .slug == $s)' "$k" >/dev/null; then
       probs+="$p: kit has no schema $s"$'\n'; continue
@@ -180,6 +185,12 @@ for p in "${plugs[@]}"; do
     if ! diff -q <(jq -S --arg s "$s" '.schemas[]? | objects | select(.slug == $s) | .schema' "$k") <(jq -S . "$f") >/dev/null; then
       probs+="$p: kit schema $s differs from $f"$'\n'
     fi
+    sf=plugins/$p/kit-schemas/$s.settings.json
+    [ -f "$sf" ] || continue
+    while IFS=$'\t' read -r key want; do
+      got=$(jq -c --arg s "$s" --arg key "$key" '[.schemas[]? | objects | select(.slug == $s) | .settings[$key]?] | first // "(unset)"' "$k")
+      [ "$got" = "$want" ] || probs+="$p: kit schema $s $key is $got, want $want"$'\n'
+    done < <(jq -r 'to_entries[] | [.key, (.value | tojson)] | @tsv' "$sf")
   done
 done
 report "schema parity" "$probs" "${plugs[*]:-no plugin}: kit schema equals the plugin schema file"

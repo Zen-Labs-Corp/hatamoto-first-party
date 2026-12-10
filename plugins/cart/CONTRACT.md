@@ -312,8 +312,9 @@ An address mismatch never refunds or cancels: the order stays paid; the owner re
 | `url_pattern` | `/products/{slug}` | kits | |
 | `archive_path` | `/shop` | kits | core archive with paging; themes style `archive-product` |
 | reference file | `plugins/cart/kit-schemas/product.json` | contract | not packed with the plugin |
+| reference settings | `plugins/cart/kit-schemas/product.settings.json` | contract | `url_pattern` and `archive_path`; not packed |
 
-Each kit ships a `schemas[]` entry `product` whose `schema` equals the reference file (`jq -S`); `scripts/check-kit.sh` fails a kit that lists cart and differs or lacks it. The plugin ships no `schemas/` directory: core would install it as a plugin-owned type and refuse sites that already have `product`.
+Each kit ships a `schemas[]` entry `product` whose `schema` equals the reference file (`jq -S`); `scripts/check-kit.sh` fails a kit that lists cart and differs or lacks it, or whose entry's `settings` keys differ from `product.settings.json` (`<p>: kit schema <slug> <key> is <got>, want <want>`). The plugin ships no `schemas/` directory: core would install it as a plugin-owned type and refuse sites that already have `product`.
 
 The 19 keys, in editor order:
 
