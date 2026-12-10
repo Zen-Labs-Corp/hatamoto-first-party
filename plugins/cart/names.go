@@ -14,6 +14,7 @@ const (
 	secLines     = "cart_lines"
 	secNotice    = "cart_notice"
 	buyBlockID   = "cart-buy"
+	cartBlockID  = "cart-lines"
 	actionPrefix = "/p/cart"
 
 	routeAdd    = "/add"

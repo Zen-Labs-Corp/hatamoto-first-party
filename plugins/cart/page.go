@@ -28,5 +28,34 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	return p, nil
 }
 
-// cartPage fills the cart page; the next part replaces this stub.
-func cartPage(p sdk.PageContext) sdk.PageContext { return p }
+// takeMessage reads the one-shot message cookie: its text ("" for an unknown
+// code) and the page with the cookie cleared. A page without the cookie is
+// returned as it was.
+func takeMessage(p sdk.PageContext) (sdk.PageContext, string) {
+	raw, has := p.Cookies[cookieMsg]
+	if !has {
+		return p, ""
+	}
+	var msg string
+	if code, n, ok := parseMsg(raw); ok {
+		msg = messageFor(code, n)
+	}
+	p.SetCookies = append(append([]sdk.SetCookie(nil), p.SetCookies...), clearMsg())
+	return p, msg
+}
+
+// placeBlock puts a section on the page: it replaces the cart block of the kit
+// page (the content block with the cart anchor) and keeps its id and title,
+// else it appends one block. p is not changed.
+func placeBlock(p sdk.PageContext, typ string, content map[string]any) sdk.PageContext {
+	blocks := append([]sdk.Block(nil), p.Blocks...)
+	for i, b := range blocks {
+		if b.Fields["anchor"] == anchorCart {
+			blocks[i] = sdk.Block{ID: b.ID, Type: typ, Title: b.Title, Content: content}
+			p.Blocks = blocks
+			return p
+		}
+	}
+	p.Blocks = append(blocks, sdk.Block{ID: cartBlockID, Type: typ, Content: content})
+	return p
+}

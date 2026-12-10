@@ -1,0 +1,229 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+// cartEntries answers entities.get for the test products: p1 has two variants
+// (moss £14), p2 costs £7.50 with a step of 2.
+func cartEntries(args map[string]any) (string, error) {
+	switch args["id"] {
+	case "p1":
+		return `{"id":"p1","schema_slug":"product","name":"Tea towel","status":"published","path":"/products/towel",
+ "attributes":{"price":20,"variants":[{"key":"moss","label":"Moss","price":14},{"key":"sand","label":"Sand"}]}}`, nil
+	case "p2":
+		return `{"id":"p2","schema_slug":"product","name":"Mug","status":"published","path":"/products/mug","attributes":{"price":"7.50","quantity_step":2}}`, nil
+	case "draft":
+		return `{"id":"draft","schema_slug":"product","name":"Old","status":"draft","path":"/products/old","attributes":{"price":5}}`, nil
+	}
+	return "", &sdk.HostError{Code: sdk.ErrNotFound}
+}
+
+func cartHost(t *testing.T, lines, note string) *routeHost {
+	h := newRouteHost(t, routeProduct)
+	h.entities = cartEntries
+	h.lines = lines
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case sqlCartLive:
+			return "true", nil
+		case sqlCartLines:
+			return h.lines, nil
+		case sqlCartNote:
+			return fmt.Sprintf("%q", note), nil
+		}
+		return "null", nil
+	}
+	return h
+}
+
+func cartPageIn() sdk.PageContext {
+	return sdk.PageContext{Path: "/cart", Cookies: map[string]string{"cart": liveID}}
+}
+
+const twoLines = `[{"product_id":"p1","variant_key":"moss","qty":1,"price_seen":1000},{"product_id":"p2","variant_key":"","qty":2,"price_seen":750}]`
+
+func TestCartPageGoldens(t *testing.T) {
+	cartHost(t, twoLines, "Leave by the door")
+	out := runFilter(t, cartPageIn())
+	if len(out.Blocks) != 1 || out.Blocks[0].Type != "cart_lines" {
+		t.Fatalf("blocks = %+v", out.Blocks)
+	}
+	html := renderSection(t, "cart_lines", out.Blocks[0].Content)
+	for _, want := range []string{"Subtotal</dt><dd>£29.00", "Your cart · 3 items", "£14.00", "£15.00", `value="Leave by the door"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+	if n := strings.Count(html, "Price updated"); n != 1 {
+		t.Errorf("%d price updates, want 1", n)
+	}
+	if strings.Contains(html, "cart-gap") {
+		t.Error("no gap line without a free-delivery threshold")
+	}
+	golden(t, "cart_lines_basic", html)
+
+	h := cartHost(t, `[]`, "")
+	h.live = false
+	h.answer = func(c call) (string, error) { return "false", nil }
+	out = runFilter(t, cartPageIn())
+	golden(t, "cart_lines_empty", renderSection(t, "cart_notice", out.Blocks[0].Content))
+	if out.Blocks[0].Type != "cart_notice" {
+		t.Errorf("empty cart block = %s", out.Blocks[0].Type)
+	}
+}
+
+// The kit page's anchor block is replaced and keeps its id; without one a block is appended.
+func TestCartPagePlacement(t *testing.T) {
+	cartHost(t, twoLines, "")
+	p := cartPageIn()
+	p.Blocks = []sdk.Block{{ID: "h", Type: "hero"}, {ID: "anchor1", Type: "content", Title: "Cart", Fields: map[string]any{"anchor": "cart"}}}
+	out := runFilter(t, p)
+	if len(out.Blocks) != 2 || out.Blocks[1].ID != "anchor1" || out.Blocks[1].Type != "cart_lines" || out.Blocks[1].Title != "Cart" || out.Blocks[0].Type != "hero" {
+		t.Errorf("blocks = %+v", out.Blocks)
+	}
+	p.Blocks = []sdk.Block{{ID: "h", Type: "hero"}}
+	out = runFilter(t, p)
+	if len(out.Blocks) != 2 || out.Blocks[1].Type != "cart_lines" {
+		t.Errorf("blocks = %+v", out.Blocks)
+	}
+}
+
+func TestCartPageSteps(t *testing.T) {
+	cartHost(t, `[{"product_id":"p2","variant_key":"","qty":2,"price_seen":750},{"product_id":"p1","variant_key":"moss","qty":99,"price_seen":1400}]`, "")
+	html := renderSection(t, "cart_lines", runFilter(t, cartPageIn()).Blocks[0].Content)
+	// Mug in steps of 2: minus would leave 0, so it is disabled; plus goes to 4.
+	if !strings.Contains(html, `value="0"><button class="cart-button" type="submit" disabled>-`) {
+		t.Errorf("minus of the smallest line is not disabled:\n%s", html)
+	}
+	if !strings.Contains(html, `value="4"><button class="cart-button" type="submit">+`) {
+		t.Errorf("plus of the mug missing:\n%s", html)
+	}
+	if !strings.Contains(html, `type="submit" disabled>+`) {
+		t.Errorf("plus at the cap is not disabled:\n%s", html)
+	}
+}
+
+// A product that is gone stays out of the subtotal and keeps a Remove button.
+func TestCartPageGoneAndUnread(t *testing.T) {
+	h := cartHost(t, `[{"product_id":"p2","variant_key":"","qty":2,"price_seen":750},{"product_id":"draft","variant_key":"","qty":1,"price_seen":500},{"product_id":"p1","variant_key":"sand","qty":1,"price_seen":2000},{"product_id":"p1","variant_key":"zzz","qty":1,"price_seen":2000}]`, "")
+	out := runFilter(t, cartPageIn())
+	html := renderSection(t, "cart_lines", out.Blocks[0].Content)
+	if !strings.Contains(html, "Subtotal</dt><dd>£35.00") || strings.Count(html, "No longer available") != 2 || strings.Count(html, "/p/cart/remove") != 4 {
+		t.Errorf("html = %s", html)
+	}
+	h.entities = func(map[string]any) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }
+	out = runFilter(t, cartPageIn())
+	html = renderSection(t, "cart_lines", out.Blocks[0].Content)
+	if !strings.Contains(html, "Price not available right now") || !strings.Contains(html, "Something went wrong") || !strings.Contains(html, "Subtotal</dt><dd>£0.00") {
+		t.Errorf("unread html = %s", html)
+	}
+}
+
+// One entry read per distinct product, not per line.
+func TestCartPageReadsEachProductOnce(t *testing.T) {
+	var parts []string
+	for i := range maxLines {
+		parts = append(parts, fmt.Sprintf(`{"product_id":"p%d","variant_key":"","qty":1,"price_seen":500}`, i))
+	}
+	h := cartHost(t, "["+strings.Join(parts, ",")+"]", "")
+	h.entities = func(args map[string]any) (string, error) {
+		return fmt.Sprintf(`{"id":%q,"schema_slug":"product","name":"N","status":"published","path":"/products/n","attributes":{"price":5}}`, args["id"]), nil
+	}
+	out := runFilter(t, cartPageIn())
+	if h.entityCalls > 50 || out.Blocks[0].Content["subtotal_text"] != "£250.00" {
+		t.Errorf("%d entry reads, subtotal %v", h.entityCalls, out.Blocks[0].Content["subtotal_text"])
+	}
+	h.entityCalls = 0
+	same := `[{"product_id":"p1","variant_key":"moss","qty":1,"price_seen":1400},{"product_id":"p1","variant_key":"sand","qty":1,"price_seen":2000}]`
+	h.lines = same
+	h.entities = cartEntries
+	runFilter(t, cartPageIn())
+	if h.entityCalls != 1 {
+		t.Errorf("%d entry reads for one product", h.entityCalls)
+	}
+}
+
+// Past the time budget the remaining products are not read.
+func TestCartPageBudget(t *testing.T) {
+	h := cartHost(t, twoLines, "")
+	orig := now
+	t.Cleanup(func() { now = orig })
+	tick := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	now = func() time.Time { tick = tick.Add(time.Second); return tick }
+	out := runFilter(t, cartPageIn())
+	if h.entityCalls != 1 {
+		t.Errorf("%d entry reads after the budget, want 1", h.entityCalls)
+	}
+	if !strings.Contains(renderSection(t, "cart_lines", out.Blocks[0].Content), "Price not available right now") {
+		t.Error("the unread line shows no price")
+	}
+}
+
+func TestCartPageMessageCookie(t *testing.T) {
+	cartHost(t, twoLines, "")
+	p := cartPageIn()
+	p.Cookies["msg"] = "stock3"
+	out := runFilter(t, p)
+	if len(out.SetCookies) != 1 || out.SetCookies[0].Name != "msg" || out.SetCookies[0].MaxAge != 1 {
+		t.Errorf("cookies = %+v", out.SetCookies)
+	}
+	if html := renderSection(t, "cart_lines", out.Blocks[0].Content); !strings.Contains(html, `<p class="cart-notice">Only 3 left.</p>`) {
+		t.Errorf("html = %s", html)
+	}
+	// An empty cart shows the message with the empty notice.
+	h := cartHost(t, `[]`, "")
+	h.live = false
+	h.answer = func(call) (string, error) { return "false", nil }
+	out = runFilter(t, p)
+	if html := renderSection(t, "cart_notice", out.Blocks[0].Content); !strings.Contains(html, "Only 3 left. Your cart is empty.") {
+		t.Errorf("html = %s", html)
+	}
+}
+
+func TestCartPageNeverWritesOrMints(t *testing.T) {
+	h := cartHost(t, twoLines, "")
+	p := cartPageIn()
+	delete(p.Cookies, "cart")
+	out := runFilter(t, p)
+	if out.Blocks[0].Type != "cart_notice" || len(out.SetCookies) != 0 || len(h.calls) != 0 || h.entityCalls != 0 {
+		t.Errorf("no cart cookie: %+v, %d calls", out, len(h.calls))
+	}
+	runFilter(t, cartPageIn())
+	if n := len(h.execs()); n != 0 {
+		t.Errorf("%d writes on a page view", n)
+	}
+}
+
+func TestCartPageFailsOpen(t *testing.T) {
+	h := cartHost(t, twoLines, "")
+	h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }
+	p := cartPageIn()
+	p.Blocks = []sdk.Block{{ID: "a", Type: "content", Fields: map[string]any{"anchor": "cart"}}}
+	if out := runFilter(t, p); out.Blocks[0].Type != "content" {
+		t.Errorf("blocks = %+v", out.Blocks)
+	}
+}
+
+// The gap line is shown when a threshold is wired (the checkout part does it);
+// today the page has none.
+func TestCartGapDisplay(t *testing.T) {
+	if got := gapText(2100, "UK", "GBP"); got != "£21 more for free UK delivery" {
+		t.Errorf("gap = %q", got)
+	}
+	if got := gapText(2150, "", "GBP"); got != "£21.50 more for free delivery" {
+		t.Errorf("gap = %q", got)
+	}
+	html := renderSection(t, "cart_lines", map[string]any{"count_text": "Your cart · 1 item", "subtotal_text": "£29.00", "gap_text": gapText(2100, "UK", "GBP")})
+	if !strings.Contains(html, `<p class="cart-gap">£21 more for free UK delivery</p>`) {
+		t.Errorf("html = %s", html)
+	}
+	if _, _, ok := homeZoneFreeOver(); ok {
+		t.Error("no threshold is known before the checkout part")
+	}
+}

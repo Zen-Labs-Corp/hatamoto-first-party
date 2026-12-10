@@ -24,13 +24,7 @@ func buyPage(p sdk.PageContext) sdk.PageContext {
 	if err != nil {
 		return p
 	}
-	var msg string
-	if raw, has := p.Cookies[cookieMsg]; has {
-		if c, n, ok := parseMsg(raw); ok {
-			msg = messageFor(c, n)
-		}
-		p.SetCookies = append(append([]sdk.SetCookie(nil), p.SetCookies...), clearMsg())
-	}
+	p, msg := takeMessage(p)
 	content := buyContent(pr, stock, s, inCartQty(p.Cookies[cookieCart], pr.ID), msg)
 	p.Blocks = append(append([]sdk.Block(nil), p.Blocks...), sdk.Block{ID: buyBlockID, Type: secBuy, Content: content})
 	return p
