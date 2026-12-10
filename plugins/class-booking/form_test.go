@@ -50,8 +50,23 @@ func TestCleanNext(t *testing.T) {
 			t.Errorf("cleanNext(%q) = %q", ok, got)
 		}
 	}
-	for _, bad := range []string{"", "//evil", "/book?session=1&x=2", "https://x", "/account\n", "/account/", "/book?session=", "/book?session=1&step=pay",
+	for _, bad := range []string{"", "//evil", "/book?session=1&x=2", "https://x", "/account\n", "/account/", "/book?session=",
 		"/book?session=" + strings.Repeat("1", 20), "/" + strings.Repeat("a", 200), "/account" + strings.Repeat(" ", 193)} {
+		if got := cleanNext(bad); got != "" {
+			t.Errorf("cleanNext(%q) = %q, want empty", bad, got)
+		}
+	}
+}
+
+func TestCleanNextPay(t *testing.T) {
+	for _, ok := range []string{"/pricing", "/pricing?product=3", "/book?session=1&step=pay", "/book?session=1&step=pay&product=3"} {
+		if got := cleanNext(ok); got != ok {
+			t.Errorf("cleanNext(%q) = %q", ok, got)
+		}
+	}
+	for _, bad := range []string{"/pricing?product=", "/pricing?product=x", "/pricing?product=1&x=2", "/pricing/", "/pricing?product=" + strings.Repeat("1", 20),
+		"/book?session=1&step=pay&product=x", "/book?session=1&step=pay&product=1&x=2", "/book?session=1&product=2", "/book?session=1&step=pay&step=pay",
+		"/new-here", "//pricing"} {
 		if got := cleanNext(bad); got != "" {
 			t.Errorf("cleanNext(%q) = %q, want empty", bad, got)
 		}

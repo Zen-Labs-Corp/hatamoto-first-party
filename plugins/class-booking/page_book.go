@@ -283,7 +283,7 @@ func bookContent(q map[string]string, sess *customerSession, s settings, key []b
 	if err != nil {
 		return nil, err
 	}
-	return bookScreen(v, id, q["step"], sess, s, key, now()), nil
+	return payStep(bookScreen(v, id, q["step"], sess, s, key, now()), v, id, q, sess, s), nil
 }
 
 // bookScreen picks the screen: closed, signin, booked (or cancel), terms,

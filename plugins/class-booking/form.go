@@ -103,7 +103,7 @@ func originOf(raw string) string {
 	return u.Scheme + "://" + u.Host
 }
 
-var nextRe = regexp.MustCompile(`^(/account|/book\?session=[0-9]{1,19}(&step=(terms|confirm|waitlist|cancel))?)$`)
+var nextRe = regexp.MustCompile(`^(/account|/pricing(\?product=[0-9]{1,19})?|/book\?session=[0-9]{1,19}(&step=(terms|confirm|waitlist|cancel)|&step=pay(&product=[0-9]{1,19})?)?)$`)
 
 // cleanNext returns s when it is a place a sign-in may send the visitor back
 // to, else "".
