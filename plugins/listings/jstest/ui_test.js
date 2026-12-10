@@ -130,7 +130,7 @@ const same = (got, want, msg) => assert.deepEqual(JSON.parse(JSON.stringify(got)
   ctx = await load(() => reply(200, PAGE));
   await ctx.els["#pager"].children[2].handlers.click();
   assert.equal(ctx.api.state.page, 2);
-  same(ctx.routes.at(-1).query, {});
+  same(ctx.routes.at(-1).query, { page: "2" });
   ctx.els["#q"].value = " Orchard ";
   await ctx.els["#q"].handlers.change();
   assert.equal(ctx.api.state.page, 1);

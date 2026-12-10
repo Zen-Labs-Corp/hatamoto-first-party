@@ -123,6 +123,13 @@ function filterQuery() {
   return query;
 }
 
+// pageQuery is the filter plus the page, sent only past page 1.
+function pageQuery() {
+  const query = filterQuery();
+  if (state.page > 1) query.page = String(state.page);
+  return query;
+}
+
 function csvPath() {
   const qs = Object.entries(filterQuery()).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
   return `${BASE}/admin/inventory.csv${qs ? `?${qs}` : ""}`;
@@ -155,7 +162,7 @@ function go(page) {
 async function load() {
   let data;
   try {
-    data = await api("GET", "/admin/inventory", null, filterQuery());
+    data = await api("GET", "/admin/inventory", null, pageQuery());
   } catch (e) {
     say(e.message, true);
     return;
