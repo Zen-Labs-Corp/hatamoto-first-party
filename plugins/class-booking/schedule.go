@@ -16,9 +16,6 @@ import (
 // before it reaches a filter or a query.
 var entryIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
-// maxWeek is how many weeks ahead the schedule can be paged.
-const maxWeek = 12
-
 const (
 	maxWindowRows = 500
 	maxTodayRows  = 6
@@ -46,17 +43,18 @@ func calendarDays(a, b time.Time) int {
 	return int(ub.Sub(ua).Hours() / 24)
 }
 
-// parseScheduleQuery reads the page query. today is local midnight. A value
+// parseScheduleQuery reads the page query. today is local midnight; lastWeek is
+// the last week that has sessions (settings.lastWeek). A value
 // that does not parse or is out of range falls back to the default and is
 // never echoed.
-func parseScheduleQuery(q map[string]string, today time.Time) scheduleQuery {
+func parseScheduleQuery(q map[string]string, today time.Time, lastWeek int) scheduleQuery {
 	var out scheduleQuery
-	if w, err := strconv.Atoi(q["week"]); err == nil && w >= 0 && w <= maxWeek {
+	if w, err := strconv.Atoi(q["week"]); err == nil && w >= 0 && w <= lastWeek {
 		out.Week = w
 	}
 	if v := q["day"]; v != "" {
 		if d, err := time.ParseInLocation(dayLayout, v, today.Location()); err == nil {
-			if n := calendarDays(today, d); n >= 0 && n <= maxWeek*7+6 {
+			if n := calendarDays(today, d); n >= 0 && n <= lastWeek*7+6 {
 				out.Day = d.Format(dayLayout)
 				if n < out.Week*7 || n >= out.Week*7+7 {
 					out.Week = n / 7
@@ -308,7 +306,7 @@ func buildSchedule(rows []sessionRow, q scheduleQuery, s settings, today, nowT t
 	if q.Week > 0 {
 		c["prev_href"] = queryString(q, "", q.Week-1)
 	}
-	if q.Week < maxWeek {
+	if q.Week < s.lastWeek() {
 		c["next_href"] = queryString(q, "", q.Week+1)
 	}
 	if q.Day != "" {

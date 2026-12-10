@@ -47,7 +47,7 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	today := time.Date(nowT.Year(), nowT.Month(), nowT.Day(), 0, 0, 0, 0, s.Loc)
 	var q scheduleQuery
 	if p.Path == pathSchedule {
-		q = parseScheduleQuery(p.Query, today)
+		q = parseScheduleQuery(p.Query, today, s.lastWeek())
 	}
 	start := windowStart(today, q.Week)
 	rows, err := loadWindow(start, start.AddDate(0, 0, 7))

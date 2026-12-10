@@ -54,6 +54,9 @@ func loadSettings() (settings, error) {
 // horizonDays is how many days ahead sessions are generated.
 func (s settings) horizonDays() int { return s.BookingOpensDays + 7 }
 
+// lastWeek is the last schedule week (0 is this one) that can hold a session.
+func (s settings) lastWeek() int { return (s.horizonDays() - 1) / 7 }
+
 // tzIsDefault reports that the zone in use is UTC because the owner has not
 // set one (or set one that does not exist).
 func (s settings) tzIsDefault() bool { return s.Loc == time.UTC }

@@ -23,6 +23,9 @@ func TestParseScheduleQuery(t *testing.T) {
 		{"week 1", map[string]string{"week": "1"}, scheduleQuery{Week: 1}},
 		{"week negative", map[string]string{"week": "-1"}, scheduleQuery{}},
 		{"week too far", map[string]string{"week": "99"}, scheduleQuery{}},
+		{"last week", map[string]string{"week": "2"}, scheduleQuery{Week: 2}},
+		{"week past the sessions", map[string]string{"week": "3"}, scheduleQuery{}},
+		{"day past the sessions", map[string]string{"day": "2026-12-31"}, scheduleQuery{}},
 		{"week garbage", map[string]string{"week": "x"}, scheduleQuery{}},
 		{"day past", map[string]string{"day": "2026-12-09"}, scheduleQuery{}},
 		{"day in window", map[string]string{"day": "2026-12-12"}, scheduleQuery{Day: "2026-12-12"}},
@@ -38,7 +41,7 @@ func TestParseScheduleQuery(t *testing.T) {
 		{"time night", map[string]string{"time": "night"}, scheduleQuery{}},
 	}
 	for _, c := range cases {
-		if got := parseScheduleQuery(c.q, today); got != c.want {
+		if got := parseScheduleQuery(c.q, today, 2); got != c.want {
 			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
 		}
 	}
@@ -205,8 +208,8 @@ func TestBuildScheduleDayAndWeek(t *testing.T) {
 	if c["all_href"] != "/schedule?time=morning" || c["prev_href"] != nil || c["next_href"] != "/schedule?time=morning&week=1" {
 		t.Errorf("links: all %v prev %v next %v", c["all_href"], c["prev_href"], c["next_href"])
 	}
-	last := buildSchedule(nil, scheduleQuery{Week: maxWeek}, s, today, nowT)
-	if last["next_href"] != nil || last["prev_href"] != "/schedule?week=11" {
+	last := buildSchedule(nil, scheduleQuery{Week: s.lastWeek()}, s, today, nowT)
+	if s.lastWeek() != 2 || last["next_href"] != nil || last["prev_href"] != "/schedule?week=1" {
 		t.Errorf("last week links: %v %v", last["prev_href"], last["next_href"])
 	}
 }
