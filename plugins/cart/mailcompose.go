@@ -155,7 +155,7 @@ func ownerDoc(kind string, o *orderView, ref string) mailDoc {
 		d.Rows = orderRows(o)
 	default: // mailOwnerAddressCheck
 		d.Subject = "Order " + ref + ": check the address"
-		d.Lead = []string{"Order " + ref + " is paid, but the delivery address is outside the region chosen at checkout. Refund it or offer collection."}
+		d.Lead = []string{"Order " + ref + " is paid, but the delivery address is outside the regions this delivery zone serves. Refund it or offer collection."}
 	}
 	return d
 }

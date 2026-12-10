@@ -239,7 +239,7 @@ func TestMailComposeOwner(t *testing.T) {
 		t.Errorf("paid short text = %q", m.Text)
 	}
 	m = composeOne(t, h, mailOwnerAddressCheck)
-	if m.Text != "Order HL-1042 is paid, but the delivery address is outside the region chosen at checkout. Refund it or offer collection.\n\n" {
+	if m.Text != "Order HL-1042 is paid, but the delivery address is outside the regions this delivery zone serves. Refund it or offer collection.\n\n" {
 		t.Errorf("address check text = %q", m.Text)
 	}
 }

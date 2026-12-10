@@ -27,7 +27,7 @@ The buy box with variants and live stock on product pages, the cart page with it
 
 ## Orders
 
-Checkout holds the stock for the hold time, then opens a Stripe Checkout session. The payment is booked only from a signed webhook event, and only for the order the event names: lines and totals always come from the stored order. A hold that lapses is released by the upkeep job; a payment that still arrives later takes the stock again when it is free, otherwise the order is marked paid-short and the owner is told to refund or back-order it. A delivery address outside the region chosen at checkout flags the order "Paid, check address".
+Checkout holds the stock for the hold time, then opens a Stripe Checkout session. The payment is booked only from a signed webhook event, and only for the order the event names: lines and totals always come from the stored order. A hold that lapses is released by the upkeep job; a payment that still arrives later takes the stock again when it is free, otherwise the order is marked paid-short and the owner is told to refund or back-order it. A delivery address outside the regions of the order's delivery zone flags the order "Paid, check address".
 
 The buyer's page is `/order?t=<token>`: the token is a random 128-bit secret in the link of the confirmation email, and a wrong or garbled token shows "Order not found." The page is uncached.
 
