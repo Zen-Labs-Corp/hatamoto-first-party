@@ -24,7 +24,7 @@ Adding a permission before the first release is free; after it the owner must ap
 | `db` | permission | scaffold | own tables, section 11 |
 | `settings` | permission | scaffold | section 10 |
 | `log` | permission | scaffold | |
-| `kv` | permission | map | geocoder pacing stamp per site, office point, backfill cursor (key `backfill_cursor`) |
+| `kv` | permission | scaffold | backfill cursor (key `backfill_cursor`, used by cron `maintain` from the first phase); the map adds geocoder pacing stamp per site and office point |
 | `http.fetch` | permission | map | geocoding only, hosts in section 3 |
 | `site.scripts` | permission | map | warning permission; `assets/plugin.js` starts the map; without it the map sections render markup only |
 | `forms.read` | permission | enquiries | `form.submitted` links a submission to its entry and contact person; the plugin creates no forms |
@@ -144,10 +144,10 @@ Public routes are served at `/p/listings<path>` with `public: true`; wildcards a
 | Name | Value | Phase | Notes |
 |---|---|---|---|
 | `POST /alerts` | public | alerts | sign-up; limits by `addr_key`, `net_key` and the recipient email hash, section 11; sends the confirm mail |
-| `GET /alerts/confirm/{token}` | public | alerts | `{token}` is the mail token from the confirm mail; 303 to `alerts_path?t=<view token>`, no state change (mail scanners prefetch GET); the redirect on a public route needs a test on a 0.32 host |
+| `GET /alerts/confirm/{token}` | public | alerts | `{token}` is the mail token from the confirm mail; 303 to `alerts_path?t=<view token>`, no change to the alert (mints a fresh view token; mail scanners prefetch GET, and a scanner GET landing after the user's may expire the user's view token, accepted: the user reopens the mail link); the redirect on a public route needs a test on a 0.32 host |
 | `POST /alerts/confirm` | public | alerts | form field `t` |
 | `POST /alerts/update` | public | alerts | field `t`; filters, frequency |
-| `GET /alerts/unsubscribe/{token}` | public | alerts | `{token}` is the mail token from the mail body link; also the manage link in digests; 303 to `alerts_path?t=<view token>`, no state change; the manage view masks the email |
+| `GET /alerts/unsubscribe/{token}` | public | alerts | `{token}` is the mail token from the mail body link; also the manage link in digests; 303 to `alerts_path?t=<view token>`, no change to the alert (mints a fresh view token; the scanner prefetch race above applies, accepted); the manage view masks the email |
 | `POST /alerts/unsubscribe` | public | alerts | field `t`, the view token, like the other alerts POST routes; form POST from the manage view; the unsubscribe link lives in the mail body only (the mail API has no headers) |
 | `GET /admin/status` | owner+editor | scaffold | |
 | `GET /admin/geocode` | owner+editor | map | |
@@ -200,7 +200,7 @@ Schema `plugin_listings`, goose Up only, append, never renumber. Value is the mi
 | `lst_entries` | `001_index.sql` | scaffold | entity_id (PK), schema_slug, status, market, price_minor bigint, currency, featured, area_id, contact_id, latitude, longitude, location_precision, published, facets jsonb, updated_at |
 | `lst_geocode` | `002_geocode.sql` | map | cache; address_hash (PK), latitude, longitude, provider, fetched_at |
 | `lst_enquiries` | `003_enquiries.sql` | enquiries | id, submission_id, form_slug, entity_id, contact_id, kind, created_at; ids only, the answers stay in core's form submissions |
-| `lst_alerts` | `004_alerts.sql` | alerts | id, email, filters jsonb, frequency, status (`pending`, `active`, `stopped`), token (random 32-byte mail token, kept because every digest links to it), view_token_hash (random 32-byte view token, only the hash is stored, overwritten on each mint), view_expires_at, email_hash, created_at, confirmed_at, last_sent_at |
+| `lst_alerts` | `004_alerts.sql` | alerts | id, email, filters jsonb, frequency, status (`pending`, `active`, `stopped`), token (random 32-byte mail token, kept because every digest links to it; unique, indexed), view_token_hash (random 32-byte view token, only the hash is stored, overwritten on each mint; unique, indexed), view_expires_at, email_hash, created_at, confirmed_at, last_sent_at |
 | `lst_alert_sends` | `004_alerts.sql` | alerts | alert_id, entity_id, sent_at |
 | `lst_alert_limits` | `004_alerts.sql` | alerts | key_hash, kind (`addr`, `net`, `email`), day, count; at most 1 pending confirm per email per 24 h, nothing new is stored while one is pending |
 
