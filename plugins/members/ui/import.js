@@ -16,6 +16,7 @@
     ["stripe_customer_id", "Stripe customer"], ["comp_until", "comp until"], ["labels", "labels"], ["tier", "tier"]];
 
   const STR = {
+    dryRunCsv: "Dry-run CSV address",
     stripeOn: "Stripe is connected to the same account your old platform used. Paid subscribers keep their plans and renewal dates. Nobody is charged again.",
     stripeRefused: "Stripe refused the secret key. Check it in Settings; until it passes, paid rows are imported as free.",
     checkUnfinished: "Stripe check not finished",
@@ -254,10 +255,10 @@
         const f = input.files && input.files[0];
         if (f) await run(async () => loadText(f.name, await f.text()));
       });
-      const paste = el("textarea", { rows: 4, className: "wide", placeholder: STR.pasteLabel });
+      const paste = el("textarea", { rows: 4, className: "wide", id: "imp-paste", placeholder: STR.pasteLabel });
       slots.pick.replaceChildren(el("div", { className: "row" }, el("label", {}, `${STR.pick} `, input)),
         text(STR.pasteHelp, "muted"),
-        paste, el("div", { className: "row" }, button(STR.pasteUse, () => loadText("pasted.csv", paste.value))));
+        el("label", { htmlFor: "imp-paste", className: "vh", textContent: STR.pasteLabel }), paste, el("div", { className: "row" }, button(STR.pasteUse, () => loadText("pasted.csv", paste.value))));
     }
 
     function drawOptions() {
@@ -269,10 +270,10 @@
         mapBox.hidden = state.preset !== "generic";
         if (mapBox.hidden) return;
         for (const [field, label] of FIELDS) {
-          const sel = el("select", {}, el("option", { value: "", textContent: STR.none }),
+          const sel = el("select", { id: `imp-map-${field}` }, el("option", { value: "", textContent: STR.none }),
             ...state.header.map((h) => el("option", { value: h, textContent: h, selected: state.mapping[field] === h })));
           sel.addEventListener("change", () => { if (sel.value) state.mapping[field] = sel.value; else delete state.mapping[field]; });
-          mapBox.append(el("label", {}, label), sel);
+          mapBox.append(el("label", { htmlFor: sel.id }, label), sel);
         }
       };
       preset.addEventListener("change", () => { state.preset = preset.value; drawMap(); });
@@ -344,7 +345,7 @@
         const area = el("textarea", { readOnly: true, rows: 10, className: "wide", value: joinParts(parts) });
         area.addEventListener("click", () => area.select());
         box.replaceChildren(text(STR.csvHint, "muted"), area, text(STR.csvAddress, "muted"),
-          copyField(`${BASE}/admin/import/dry-run.csv?run=${state.run}&part=1`));
+          copyField(`${BASE}/admin/import/dry-run.csv?run=${state.run}&part=1`, STR.dryRunCsv));
       });
     }
 
