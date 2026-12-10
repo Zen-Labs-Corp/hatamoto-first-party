@@ -437,7 +437,7 @@ func bookedFields(v *bookView, sess *customerSession, s settings, key []byte, st
 			reminder += " Cancel free until " + d.In(s.Loc).Format("Mon 15:04") + "."
 		}
 	}
-	line := start.Format("Mon 15:04") + " " + v.ClassName
+	line := start.Format("Mon 15:04")
 	if m := joinMeta(v.RoomName, v.InstructorName); m != "" {
 		line += "  " + m
 	}
