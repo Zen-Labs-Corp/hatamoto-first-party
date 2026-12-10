@@ -18,7 +18,8 @@ CREATE TABLE lst_entries (
   name text NOT NULL DEFAULT '',
   previous_price_minor bigint,
   price_changed_at timestamptz,
-  listed_at timestamptz NOT NULL DEFAULT now()
+  listed_at timestamptz NOT NULL DEFAULT now(),
+  version integer NOT NULL DEFAULT 0
 );
 CREATE INDEX lst_entries_facets_idx ON lst_entries USING gin (facets jsonb_path_ops);
 CREATE INDEX lst_entries_schema_idx ON lst_entries (schema_slug);

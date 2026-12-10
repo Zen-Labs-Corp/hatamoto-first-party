@@ -104,7 +104,7 @@ func TestEntriesColumns(t *testing.T) {
 		"entity_id", "schema_slug", "status", "market", "price_minor", "currency", "featured",
 		"area_id", "contact_id", "latitude", "longitude", "location_precision", "published",
 		"facets", "updated_at",
-		"name", "previous_price_minor", "price_changed_at", "listed_at",
+		"name", "previous_price_minor", "price_changed_at", "listed_at", "version",
 	} {
 		if !regexp.MustCompile(`(?m)^\s+` + col + ` `).MatchString(sql) {
 			t.Errorf("lst_entries lacks column %q", col)

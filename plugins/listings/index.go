@@ -19,6 +19,7 @@ type entityDTO struct {
 	SchemaSlug  string         `json:"schema_slug"`
 	Name        string         `json:"name"`
 	Status      string         `json:"status"`
+	Version     int            `json:"version"`
 	PublishedAt string         `json:"published_at"`
 	Attributes  map[string]any `json:"attributes"`
 }
@@ -41,6 +42,7 @@ type entryRow struct {
 	Facets            map[string]any `json:"facets"`
 	Name              string         `json:"name"`
 	ListedAt          *string        `json:"listed_at"`
+	Version           int            `json:"version"`
 }
 
 const (
@@ -76,6 +78,7 @@ func rowFor(e entityDTO, s settings) entryRow {
 		Facets:            facets,
 		Name:              capRunes(strings.TrimSpace(e.Name), 200),
 		ListedAt:          timestamp(e.PublishedAt),
+		Version:           e.Version,
 	}
 }
 
@@ -227,21 +230,23 @@ func priceMinor(v any) *int64 {
 	return &out
 }
 
-const upsertSQL = `INSERT INTO lst_entries AS le (entity_id, schema_slug, status, market, price_minor, currency, featured, area_id, contact_id, latitude, longitude, location_precision, published, facets, name, listed_at, updated_at)
-SELECT r.entity_id, r.schema_slug, r.status, r.market, r.price_minor, r.currency, r.featured, r.area_id, r.contact_id, r.latitude, r.longitude, r.location_precision, true, COALESCE(r.facets, '{}'::jsonb), r.name, COALESCE(r.listed_at, now()), now()
-FROM jsonb_to_recordset($1::jsonb) AS r(entity_id text, schema_slug text, status text, market text, price_minor bigint, currency text, featured boolean, area_id text, contact_id text, latitude double precision, longitude double precision, location_precision text, facets jsonb, name text, listed_at timestamptz)
+const upsertSQL = `INSERT INTO lst_entries AS le (entity_id, schema_slug, status, market, price_minor, currency, featured, area_id, contact_id, latitude, longitude, location_precision, published, facets, name, listed_at, version, updated_at)
+SELECT r.entity_id, r.schema_slug, r.status, r.market, r.price_minor, r.currency, r.featured, r.area_id, r.contact_id, r.latitude, r.longitude, r.location_precision, true, COALESCE(r.facets, '{}'::jsonb), r.name, COALESCE(r.listed_at, now()), r.version, now()
+FROM jsonb_to_recordset($1::jsonb) AS r(entity_id text, schema_slug text, status text, market text, price_minor bigint, currency text, featured boolean, area_id text, contact_id text, latitude double precision, longitude double precision, location_precision text, facets jsonb, name text, listed_at timestamptz, version integer)
 ON CONFLICT (entity_id) DO UPDATE SET
  previous_price_minor = CASE WHEN le.price_minor IS NOT NULL AND EXCLUDED.price_minor IS NOT NULL AND le.price_minor IS DISTINCT FROM EXCLUDED.price_minor THEN le.price_minor ELSE le.previous_price_minor END,
  price_changed_at = CASE WHEN le.price_minor IS NOT NULL AND EXCLUDED.price_minor IS NOT NULL AND le.price_minor IS DISTINCT FROM EXCLUDED.price_minor THEN now() ELSE le.price_changed_at END,
  schema_slug = EXCLUDED.schema_slug, status = EXCLUDED.status, market = EXCLUDED.market, price_minor = EXCLUDED.price_minor, currency = EXCLUDED.currency,
  featured = EXCLUDED.featured, area_id = EXCLUDED.area_id, contact_id = EXCLUDED.contact_id, latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude,
  location_precision = EXCLUDED.location_precision, published = true, facets = EXCLUDED.facets, name = EXCLUDED.name,
- listed_at = le.listed_at, updated_at = now()`
+ listed_at = le.listed_at, version = EXCLUDED.version, updated_at = now()
+WHERE EXCLUDED.version >= le.version`
 
 // upsertRows writes the rows in statements of at most maxChunkBytes of encoded
-// rows each, so a page never goes over the host's request cap. The price history rule lives in
-// the SQL (no read then write): previous_price_minor and price_changed_at
-// change only when the stored and the new price are both set and differ.
+// rows each, so a page never goes over the host's request cap. The price
+// history rule lives in the SQL (no read then write): previous_price_minor and
+// price_changed_at change only when the stored and the new price are both set
+// and differ. A row whose version is older than the stored one changes nothing.
 func upsertRows(rows []entryRow) error {
 	if len(rows) == 0 {
 		return nil

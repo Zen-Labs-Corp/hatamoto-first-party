@@ -61,6 +61,7 @@ The table `lst_entries` has one row per published entry of a configured content 
 - `facets`: the entry's small fields, for the filters of later versions. The body (`content`, `body`, `page_doc`, `page_sections`, `excerpt`) and any value over 256 bytes are left out.
 - `name`: the entry's name, for the search box and the Inventory tab.
 - `listed_at`: when the entry was published (or first indexed), for Days listed.
+- `version`: the entry's version when the row was written; an older write never replaces a newer one.
 - `updated_at`: when the row was last written; the hourly check relies on it.
 
 A row is kept while the entry is published. It is removed when the entry is unpublished or deleted, and by the hourly check when the entry is gone. The plugin also keeps two kv keys while installed: `backfill_cursor` (the reconcile position and the time of the last complete check) and `backfill_requested` (the time of the last import).

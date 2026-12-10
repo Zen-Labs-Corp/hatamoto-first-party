@@ -104,3 +104,27 @@ func TestPGUpsertBatchAndDelete(t *testing.T) {
 		t.Fatalf("%d rows, want 2", n)
 	}
 }
+
+// TestPGOlderVersionChangesNothing pins the race rule: a write that carries an
+// older entity version (a page read before a newer hook write) changes no
+// column, and an equal version still applies (idempotent re-upsert).
+func TestPGOlderVersionChangesNothing(t *testing.T) {
+	e := openPG(t)
+	write := func(version int, price int64, name string) {
+		t.Helper()
+		r := entryRow{EntityID: "e1", SchemaSlug: "listing", Name: name, PriceMinor: &price, LocationPrecision: "area", Version: version}
+		if err := upsertRows([]entryRow{r}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(2, 42500000, "Old")
+	write(3, 40000000, "New")
+	write(2, 42500000, "Old") // the stale page lands after the hook write
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE price_minor = 40000000 AND previous_price_minor = 42500000 AND name = 'New' AND version = 3`); n != 1 {
+		t.Fatal("an older version overwrote the newer row")
+	}
+	write(3, 40000000, "New")
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE price_minor = 40000000 AND previous_price_minor = 42500000 AND version = 3`); n != 1 {
+		t.Fatal("an equal version re-upsert changed the price history")
+	}
+}

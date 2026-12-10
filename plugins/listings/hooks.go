@@ -47,6 +47,9 @@ func onEntity(ev sdk.EntityEvent) error {
 	if e.SchemaSlug == "" {
 		e.SchemaSlug = ev.SchemaSlug
 	}
+	if e.Version == 0 {
+		e.Version = ev.Version
+	}
 	if err := upsertRows([]entryRow{rowFor(e, s)}); err != nil {
 		logID("listings: write failed", ev.ID)
 	}

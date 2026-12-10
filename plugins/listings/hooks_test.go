@@ -172,3 +172,14 @@ func TestHookSettingsErrorFailsOpen(t *testing.T) {
 		t.Fatalf("calls = %+v", h.calls)
 	}
 }
+
+func TestHookWritesTheEntityVersion(t *testing.T) {
+	h := hostWith(t, map[string]string{"e1": strings.Replace(publishedEntry, `{`, `{"version":7,`, 1)})
+	fire(t, sdk.EntityUpdated, event("e1", "listing", "published"))
+	if len(h.calls) != 1 || !strings.Contains(h.calls[0].args[0].(string), `"version":7`) {
+		t.Fatalf("calls = %+v", h.calls)
+	}
+	if !strings.Contains(upsertSQL, "EXCLUDED.version >= le.version") {
+		t.Fatal("the upsert does not guard on the version")
+	}
+}
