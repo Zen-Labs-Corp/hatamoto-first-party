@@ -1,6 +1,6 @@
 {
   "name": "retail",
-  "version": "0.1.1",
+  "version": "0.1.0",
   "kit": 1,
   "sdk": "^0.30",
   "title": "Small shop",
