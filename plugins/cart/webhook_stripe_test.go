@@ -388,3 +388,19 @@ func TestWebhookBindsEventToOrderAndSession(t *testing.T) {
 		t.Error("the current session did not book the order")
 	}
 }
+
+// A session whose total is 0 (a 100 % promotion code) completes with
+// no_payment_required: it is a paid order of 0, not one left to lapse.
+func TestWebhookNoPaymentRequiredBooksAsPaid(t *testing.T) {
+	for _, typ := range []string{"checkout.session.completed", "checkout.session.async_payment_succeeded"} {
+		h := newHookHost(t)
+		body := strings.Replace(event("evt_1", typ, "no_payment_required", ""), `"amount_total":2895`, `"amount_total":0`, 1)
+		if _, out := postHook(t, signedHook(body)); out != `{"status":"paid"}` {
+			t.Errorf("%s: %s", typ, out)
+		}
+		sells := h.statements(sellSQL)
+		if len(sells) != 1 || sells[0].args[3] != int64(0) || len(h.statements(sqlContactOnly)) != 0 {
+			t.Errorf("%s: sells %+v", typ, sells)
+		}
+	}
+}

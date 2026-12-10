@@ -230,7 +230,8 @@ func applyEvent(f flow, ev stripeEvent, o *orderView) (string, error) {
 			return "ignored", err
 		}
 		return "expired", nil
-	case obj.PaymentStatus == "paid":
+	case obj.PaymentStatus == "paid" || obj.PaymentStatus == "no_payment_required":
+		// no_payment_required is a total of 0 (a full promotion code): nothing to wait for.
 		return bookPayment(f, ev, o)
 	case ev.Type == "checkout.session.completed":
 		// A delayed method: the buyer is done at Stripe, the money is not here.
