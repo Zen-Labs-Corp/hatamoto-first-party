@@ -188,3 +188,110 @@ func TestRacePromotion(t *testing.T) {
 
 // promotionRounds repeats TestRacePromotion for fresh sessions.
 const promotionRounds = 15
+
+// walkinArgs is a walk-in of the customer by the editor.
+func walkinArgs(session, cust int64) bookArgs {
+	a := args(session, cust)
+	a.Desk, a.ActorRole, a.ActorID = true, "editor", "u-editor"
+	return a
+}
+
+// TestRaceWalkinLastSpot (ISC-4): ten walk-ins and ten online bookings fight
+// for the last place of a session, for several sessions. Exactly one gets it.
+func TestRaceWalkinLastSpot(t *testing.T) {
+	e := openPG(t) // installs callHost before any goroutine starts
+	const n = 10
+	walkers, online := make([]int64, n), make([]int64, n)
+	for i := range n {
+		walkers[i] = addCustomer(t, e, true)
+		online[i] = addCustomer(t, e, true)
+		seedCredits(t, e, online[i], lastSpotRounds, "", "all")
+	}
+	for round := range lastSpotRounds {
+		s := bookFixture(t, e, 12)
+		for range 11 {
+			seedBooking(t, e, s, "booked", "")
+		}
+		var mu sync.Mutex
+		tally := map[string]int{}
+		startTogether(2*n, func(i int) {
+			var a bookArgs
+			if i < n {
+				a = walkinArgs(s, walkers[i])
+			} else {
+				a = args(s, online[i-n])
+				a.AllowDesk = false
+			}
+			res, err := bookSeat(a)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				t.Errorf("contender %d: %v", i, err)
+				tally["error"]++
+				return
+			}
+			tally[res.Reason]++
+		})
+		if tally["booked"] != 1 || tally["full"] != 2*n-1 || len(tally) != 2 {
+			t.Errorf("round %d: tally %v, want 1 booked and %d full", round, tally, 2*n-1)
+		}
+		if got := count(t, e, `SELECT `+takenExpr+` FROM cb_sessions s WHERE s.id = $1`, s); got != 12 {
+			t.Errorf("round %d: taken %d, want 12", round, got)
+		}
+		if got := count(t, e, `SELECT count(*) FROM cb_audit WHERE action = 'walkin'`); got > int64(round+1) {
+			t.Errorf("round %d: %d walk-in audit rows", round, got)
+		}
+	}
+}
+
+// TestRaceAddAnywayVsOnline: the owner adds one more person over capacity
+// while ten customers book the one place that is left. The online bookings
+// never exceed the capacity; the total is at most one over.
+func TestRaceAddAnywayVsOnline(t *testing.T) {
+	e := openPG(t)
+	const n = 10
+	guest := addCustomer(t, e, true)
+	online := make([]int64, n)
+	for i := range online {
+		online[i] = addCustomer(t, e, true)
+		seedCredits(t, e, online[i], 1, "", "all")
+	}
+	s := bookFixture(t, e, 5)
+	for range 4 {
+		seedBooking(t, e, s, "booked", "")
+	}
+	var mu sync.Mutex
+	tally := map[string]int{}
+	var owner string
+	startTogether(n+1, func(i int) {
+		var a bookArgs
+		if i == n {
+			a = walkinArgs(s, guest)
+			a.AddAnyway, a.ActorRole, a.ActorID = true, "owner", "u-owner"
+		} else {
+			a = args(s, online[i])
+			a.AllowDesk = false
+		}
+		res, err := bookSeat(a)
+		mu.Lock()
+		defer mu.Unlock()
+		if err != nil {
+			t.Errorf("contender %d: %v", i, err)
+			return
+		}
+		if i == n {
+			owner = res.Reason
+		} else {
+			tally[res.Reason]++
+		}
+	})
+	if tally["booked"] > 1 {
+		t.Errorf("%d online bookings for one place: %v", tally["booked"], tally)
+	}
+	if owner != "booked" {
+		t.Errorf("the owner's add anyway answered %q", owner)
+	}
+	if got := count(t, e, `SELECT count(*) FROM cb_bookings WHERE session_id = $1 AND status = 'booked'`, s); got < 5 || got > 6 {
+		t.Errorf("%d booked, want 5 or 6", got)
+	}
+}

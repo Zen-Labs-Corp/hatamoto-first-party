@@ -1,0 +1,149 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"testing"
+	"time"
+)
+
+func walkin(t *testing.T, session, cust int64, anyway bool, owner bool) (int, map[string]any) {
+	t.Helper()
+	u := asEditor
+	if owner {
+		u = asOwner
+	}
+	return adminPost(t, "/admin/sessions/{id}/walkin", map[string]string{"id": fmt.Sprint(session)}, u,
+		fmt.Sprintf(`{"customer_id":%d,"add_anyway":%v}`, cust, anyway))
+}
+
+// customerNoTerms is a customer who never accepted the terms.
+func customerNoTerms(t *testing.T, e *pgEnvT) int64 { return addCustomer(t, e, false) }
+
+func TestPGWalkinNoTerms(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	session := bookFixture(t, e, 5)
+	cust := customerNoTerms(t, e)
+	code, body := walkin(t, session, cust, false, false)
+	if code != http.StatusOK || body["source"] != "desk" || body["first_class"] != true {
+		t.Fatalf("%d %v", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_audit WHERE action = 'walkin' AND actor_role = 'editor' AND actor_id = 'u-editor' AND ref_kind = 'booking' AND detail = ''`); n != 1 {
+		t.Error("no walkin audit row")
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_mail_queue WHERE kind = 'booked'`); n != 1 {
+		t.Errorf("%d booked mails queued, want 1", n)
+	}
+}
+
+// TestPGWalkinFarAhead: the desk ignores the booking horizon.
+func TestPGWalkinFarAhead(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_rooms (name, capacity) VALUES ('Room A', 20)`)
+	session := seedSession(t, e, "c1", 5, time.Now().Add(90*24*time.Hour))
+	if code, body := walkin(t, session, addCustomer(t, e, true), false, false); code != http.StatusOK {
+		t.Errorf("%d %v", code, body)
+	}
+}
+
+func TestPGWalkinStartedClass(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	started := bookFixture(t, e, 5)
+	seed(t, e, `UPDATE cb_sessions SET starts_at = now() - interval '30 minutes', ends_at = now() + interval '30 minutes' WHERE id = $1`, started)
+	if code, body := walkin(t, started, addCustomer(t, e, true), false, false); code != http.StatusOK {
+		t.Errorf("started class: %d %v", code, body)
+	}
+	ended := bookFixture(t, e, 5)
+	seed(t, e, `UPDATE cb_sessions SET starts_at = now() - interval '90 minutes', ends_at = now() - interval '30 minutes' WHERE id = $1`, ended)
+	if code, body := walkin(t, ended, addCustomer(t, e, true), false, false); code != http.StatusConflict {
+		t.Errorf("ended class: %d %v, want 409", code, body)
+	}
+	cancelled := bookFixture(t, e, 5)
+	seed(t, e, `UPDATE cb_sessions SET status = 'cancelled' WHERE id = $1`, cancelled)
+	if code, _ := walkin(t, cancelled, addCustomer(t, e, true), false, false); code != http.StatusConflict {
+		t.Errorf("cancelled class: %d, want 409", code)
+	}
+	if code, _ := walkin(t, 99999, addCustomer(t, e, true), false, false); code != http.StatusNotFound {
+		t.Errorf("unknown class: %d, want 404", code)
+	}
+}
+
+// TestPGWalkinAddAnyway (ISC-5).
+func TestPGWalkinAddAnyway(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	session := bookFixture(t, e, 2)
+	seedBooking(t, e, session, "booked", "")
+	seedBooking(t, e, session, "booked", "")
+	guest := addCustomer(t, e, true)
+	if code, body := walkin(t, session, guest, false, true); code != http.StatusConflict || body["full"] != true {
+		t.Fatalf("full class: %d %v", code, body)
+	}
+	if code, _ := walkin(t, session, guest, true, false); code != http.StatusForbidden {
+		t.Errorf("editor add anyway: %d, want 403", code)
+	}
+	seq := count(t, e, `SELECT claim_seq FROM cb_sessions WHERE id = $1`, session)
+	code, body := walkin(t, session, guest, true, true)
+	if code != http.StatusOK || body["booking_id"] == nil {
+		t.Fatalf("owner add anyway: %d %v", code, body)
+	}
+	if got := count(t, e, `SELECT `+takenExpr+` FROM cb_sessions s WHERE s.id = $1`, session); got != 3 {
+		t.Errorf("taken %d, want capacity + 1", got)
+	}
+	if got := count(t, e, `SELECT claim_seq FROM cb_sessions WHERE id = $1`, session); got != seq+1 {
+		t.Errorf("claim_seq %d, want %d", got, seq+1)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_audit WHERE action = 'walkin' AND actor_role = 'owner' AND detail = 'over_capacity'`); n != 1 {
+		t.Error("no over_capacity audit row")
+	}
+	// The class is over capacity: a second add anyway still works, a plain walk-in does not.
+	if code, _ := walkin(t, session, addCustomer(t, e, true), false, true); code != http.StatusConflict {
+		t.Errorf("plain walk-in over capacity: %d, want 409", code)
+	}
+}
+
+// TestPGWalkinTwice (ISC-2): the second click is 200 already and writes nothing.
+func TestPGWalkinTwice(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	session := bookFixture(t, e, 5)
+	cust := addCustomer(t, e, true)
+	if code, _ := walkin(t, session, cust, false, false); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	code, body := walkin(t, session, cust, false, false)
+	if code != http.StatusOK || body["already"] != true {
+		t.Errorf("second click: %d %v", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_audit WHERE action = 'walkin'`); n != 1 {
+		t.Errorf("%d audit rows, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_bookings WHERE session_id = $1`, session); n != 1 {
+		t.Errorf("%d bookings, want 1", n)
+	}
+}
+
+// TestPGWalkinPaysWith: a membership is used before a credit, a credit before the desk.
+func TestPGWalkinPaysWith(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	session := bookFixture(t, e, 5)
+	member, packer, plain := addCustomer(t, e, true), addCustomer(t, e, true), addCustomer(t, e, true)
+	seedMembership(t, e, member, 0, "", "all")
+	seedCredits(t, e, member, 2, "", "all")
+	seedCredits(t, e, packer, 2, "", "all")
+	for cust, want := range map[int64]string{member: "membership", packer: "credit", plain: "desk"} {
+		if code, body := walkin(t, session, cust, false, false); code != http.StatusOK || body["source"] != want {
+			t.Errorf("customer %d: %d %v, want %s", cust, code, body, want)
+		}
+	}
+	if n := balance(t, e, packer); n != 1 {
+		t.Errorf("pack balance %d, want 1", n)
+	}
+	if n := balance(t, e, member); n != 2 {
+		t.Errorf("member credits %d, want 2 untouched", n)
+	}
+}

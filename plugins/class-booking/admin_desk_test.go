@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -22,6 +23,7 @@ var deskRoutes = []deskRoute{
 	{"GET", "/admin/sessions/{id}/roster", false, ""},
 	{"POST", "/admin/bookings/{id}/checkin", false, "{}"},
 	{"POST", "/admin/bookings/{id}/noshow", false, "{}"},
+	{"POST", "/admin/sessions/{id}/walkin", false, `{"customer_id":1}`},
 }
 
 // deskRequest is a request of user u for the row.
@@ -61,6 +63,27 @@ func TestDeskLogsNoPersonalData(t *testing.T) {
 	for _, l := range h.logs {
 		if strings.Contains(l, "@") || strings.Contains(l, "Lea") {
 			t.Errorf("log %q holds personal data", l)
+		}
+	}
+}
+
+// TestDeskNeverInsertsBookings (ISC-4): bookings are created by bookSQL alone;
+// no desk file holds its own INSERT.
+func TestDeskNeverInsertsBookings(t *testing.T) {
+	var files []string
+	for _, pattern := range []string{"walkin.go", "desk*.go", "today_admin.go", "roster_admin.go", "customers_admin.go", "customer_delete.go", "csv.go", "anonymise.go", "retention.go"} {
+		m, err := filepath.Glob(pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, m...)
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		if strings.Contains(strings.ToLower(readFile(t, f)), "insert into cb_bookings") {
+			t.Errorf("%s inserts into cb_bookings: use bookSeat", f)
 		}
 	}
 }
