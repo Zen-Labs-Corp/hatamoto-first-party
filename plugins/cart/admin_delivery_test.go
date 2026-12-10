@@ -176,3 +176,104 @@ func TestZoneSQLGuard(t *testing.T) {
 		assertGuardWords(t, s)
 	}
 }
+
+func pickupBody(name string, active bool) string {
+	b, _ := json.Marshal(map[string]any{"name": name, "address": "1 Test Street", "hours": "Mon-Fri 9-5",
+		"instructions": "Ring the bell", "ready_text": "Bring your order number", "active": active})
+	return string(b)
+}
+
+func pickupPost(t *testing.T, role, body string) (int, map[string]any) {
+	t.Helper()
+	code, m, _ := adminCall(t, "POST", "/admin/pickups", role, 0, nil, body)
+	return code, m
+}
+
+func TestPickupsCapAndPositions(t *testing.T) {
+	e := openPG(t)
+	var ids []int64
+	for i := 1; i <= 3; i++ {
+		code, m := pickupPost(t, "owner", pickupBody(fmt.Sprint("Place ", i), true))
+		if code != 200 {
+			t.Fatalf("place %d: %d %v", i, code, m)
+		}
+		ids = append(ids, int64(m["id"].(float64)))
+	}
+	code, m := pickupPost(t, "owner", pickupBody("Place 4", true))
+	if code != 409 || m["error"] != "At most 3 pickup places" {
+		t.Errorf("4th place: %d %v", code, m)
+	}
+	pos := func(id int64) int64 { return count(t, e, `SELECT position FROM pickup_locations WHERE id = $1`, id) }
+	if pos(ids[0]) != 1 || pos(ids[1]) != 2 || pos(ids[2]) != 3 {
+		t.Errorf("positions %d %d %d", pos(ids[0]), pos(ids[1]), pos(ids[2]))
+	}
+
+	// deleting the second frees position 2 for the next new place
+	if code, _ := pickupPost(t, "owner", fmt.Sprintf(`{"id":%d,"delete":true}`, ids[1])); code != 200 {
+		t.Fatalf("delete: %d", code)
+	}
+	code, m = pickupPost(t, "owner", pickupBody("Replacement", true))
+	if code != 200 || pos(int64(m["id"].(float64))) != 2 {
+		t.Errorf("replacement: %d %v", code, m)
+	}
+
+	// an update keeps the position and can switch the place off
+	b, _ := json.Marshal(map[string]any{"id": ids[2], "name": "Renamed", "active": false})
+	if code, m := pickupPost(t, "owner", string(b)); code != 200 || pos(ids[2]) != 3 {
+		t.Errorf("update: %d %v pos %d", code, m, pos(ids[2]))
+	}
+	if n := count(t, e, `SELECT count(*) FROM pickup_locations WHERE name = 'Renamed' AND NOT active`); n != 1 {
+		t.Errorf("renamed rows: %d", n)
+	}
+	got, err := loadPickups()
+	if err != nil || len(got) != 2 || got[0].Name != "Place 1" || got[1].Name != "Replacement" {
+		t.Errorf("loadPickups = %+v, %v", got, err)
+	}
+	_, list, _ := adminCall(t, "GET", "/admin/pickups", "owner", 0, nil, "")
+	if ps, _ := list["pickups"].([]any); len(ps) != 3 {
+		t.Errorf("GET pickups lists %d, want all 3", len(ps))
+	}
+	b, _ = json.Marshal(map[string]any{"id": 987654, "name": "Nobody"})
+	if code, _ := pickupPost(t, "owner", string(b)); code != 404 {
+		t.Errorf("update of a missing place: %d", code)
+	}
+}
+
+func TestPickupsRefusalsAndRoles(t *testing.T) {
+	e := openPG(t)
+	long := func(n int) string { return strings.Repeat("x", n) }
+	for _, body := range []string{
+		`{"name":""}`, `{"name":"` + long(81) + `"}`,
+		`{"name":"A","address":"` + long(301) + `"}`, `{"name":"A","hours":"` + long(201) + `"}`,
+		`{"name":"A","instructions":"` + long(501) + `"}`, `{"name":"A","ready_text":"` + long(121) + `"}`,
+		`{"name":"A","position":2}`, `{`, `{"delete":true}`,
+	} {
+		if code, m := pickupPost(t, "owner", body); code != 400 {
+			t.Errorf("%.60s: %d %v", body, code, m)
+		}
+	}
+	if code, _ := pickupPost(t, "owner", `{"name":"A","instructions":"line one\nline two"}`); code != 200 {
+		t.Error("multi-line instructions refused")
+	}
+	if n := count(t, e, `SELECT count(*) FROM pickup_locations WHERE instructions LIKE E'%\n%'`); n != 1 {
+		t.Errorf("line break lost: %d", n)
+	}
+	for _, role := range []string{"editor", "viewer", ""} {
+		if code, _ := pickupPost(t, role, pickupBody("A", true)); code != 403 {
+			t.Errorf("POST as %q: %d", role, code)
+		}
+		if code, _, _ := adminCall(t, "GET", "/admin/pickups", role, 0, nil, ""); code != 403 {
+			t.Errorf("GET as %q: %d", role, code)
+		}
+	}
+	r := adminRequest("POST", "/admin/pickups", "editor")
+	if servePickups(r).Status != 403 || servePickupsPost(r).Status != 403 {
+		t.Error("a handler let an editor in")
+	}
+}
+
+func TestPickupSQLGuard(t *testing.T) {
+	for _, s := range []string{sqlAdminPickups, insertPickupSQL, updatePickupSQL, deletePickupSQL} {
+		assertGuardWords(t, s)
+	}
+}

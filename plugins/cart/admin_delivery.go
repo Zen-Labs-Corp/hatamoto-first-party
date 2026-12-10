@@ -238,3 +238,131 @@ func dbCount(sql string, args ...any) (int64, error) {
 	err := dbJSON(sql, &n, args...)
 	return n, err
 }
+
+const (
+	maxPickupName         = 80
+	maxPickupAddress      = 300
+	maxPickupHours        = 200
+	maxPickupInstructions = 500
+	maxPickupReady        = 120
+)
+
+type pickupIn struct {
+	ID           int64  `json:"id"`
+	Name         string `json:"name"`
+	Address      string `json:"address"`
+	Hours        string `json:"hours"`
+	Instructions string `json:"instructions"`
+	ReadyText    string `json:"ready_text"`
+	Active       bool   `json:"active"`
+	Delete       bool   `json:"delete"`
+}
+
+// validatePickup checks a collection point and tidies it in place. It returns
+// every problem as a plain sentence, none when the place is fine.
+func validatePickup(p *pickupIn) []string {
+	var errs []string
+	p.Name = plainText(p.Name, false)
+	p.Address = plainText(p.Address, true)
+	p.Hours = plainText(p.Hours, false)
+	p.Instructions = plainText(p.Instructions, true)
+	p.ReadyText = plainText(p.ReadyText, true)
+	if n := utf8.RuneCountInString(p.Name); n < 1 || n > maxPickupName {
+		errs = append(errs, fmt.Sprintf("The name needs 1 to %d characters.", maxPickupName))
+	}
+	for _, f := range []struct {
+		label, value string
+		max          int
+	}{
+		{"The address", p.Address, maxPickupAddress}, {"The opening hours", p.Hours, maxPickupHours},
+		{"The instructions", p.Instructions, maxPickupInstructions}, {"The ready text", p.ReadyText, maxPickupReady},
+	} {
+		if utf8.RuneCountInString(f.value) > f.max {
+			errs = append(errs, fmt.Sprintf("%s can have at most %d characters.", f.label, f.max))
+		}
+	}
+	return errs
+}
+
+const (
+	sqlAdminPickups = `SELECT COALESCE(jsonb_agg(to_jsonb(p) - 'updated_at' ORDER BY p.position, p.id), '[]'::jsonb) FROM pickup_locations p`
+
+	// insertPickupSQL takes the lowest free position of 1 to 3, none when all
+	// are used. $1 name, $2 address, $3 hours, $4 instructions, $5 ready text,
+	// $6 active, $7 now.
+	insertPickupSQL = `WITH ins AS (
+  INSERT INTO pickup_locations (name, address, hours, instructions, ready_text, position, active, updated_at)
+  SELECT $1, $2, $3, $4, $5, p, $6::boolean, $7::timestamptz FROM generate_series(1, 3) AS p
+  WHERE p NOT IN (SELECT position FROM pickup_locations) ORDER BY p LIMIT 1
+  ON CONFLICT (position) DO NOTHING RETURNING id
+) SELECT COALESCE((SELECT id FROM ins), 0)`
+
+	// The position stays. $1 id, then as above.
+	updatePickupSQL = `WITH u AS (
+  UPDATE pickup_locations SET name = $2, address = $3, hours = $4, instructions = $5, ready_text = $6,
+    active = $7::boolean, updated_at = $8::timestamptz
+  WHERE id = $1::bigint RETURNING id
+) SELECT count(*) FROM u`
+
+	deletePickupSQL = `WITH d AS (DELETE FROM pickup_locations WHERE id = $1::bigint RETURNING id) SELECT count(*) FROM d`
+)
+
+// servePickups answers GET /admin/pickups: every collection point, the
+// inactive ones too.
+func servePickups(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if !ownerOnly(r.User) {
+		return forbidden()
+	}
+	var places json.RawMessage
+	if err := dbJSON(sqlAdminPickups, &places); err != nil {
+		return unavailable()
+	}
+	return jsonReply(200, map[string]any{"ok": true, "pickups": places})
+}
+
+// servePickupsPost answers POST /admin/pickups: it creates a place (no id), updates
+// one (id) or deletes one (id and delete). The position is never the client's:
+// a new place takes the lowest free one, an update keeps its own.
+func servePickupsPost(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if !ownerOnly(r.User) {
+		return forbidden()
+	}
+	var p pickupIn
+	if decodeBody(r, &p) != "" || p.ID < 0 || p.ID > maxPathID {
+		return failReply(400, "bad request")
+	}
+	if p.Delete {
+		if p.ID == 0 {
+			return failReply(400, "bad request")
+		}
+		n, err := dbCount(deletePickupSQL, p.ID)
+		if err != nil {
+			return unavailable()
+		}
+		if n == 0 {
+			return failReply(404, "That pickup place no longer exists.")
+		}
+		return jsonReply(200, map[string]any{"ok": true, "id": p.ID})
+	}
+	if errs := validatePickup(&p); len(errs) > 0 {
+		return jsonReply(400, map[string]any{"ok": false, "error": errs[0], "errors": errs})
+	}
+	if p.ID == 0 {
+		id, err := dbCount(insertPickupSQL, p.Name, p.Address, p.Hours, p.Instructions, p.ReadyText, p.Active, stamp(now()))
+		if err != nil {
+			return unavailable()
+		}
+		if id == 0 {
+			return failReply(409, fmt.Sprintf("At most %d pickup places", maxPickups))
+		}
+		return jsonReply(200, map[string]any{"ok": true, "id": id})
+	}
+	n, err := dbCount(updatePickupSQL, p.ID, p.Name, p.Address, p.Hours, p.Instructions, p.ReadyText, p.Active, stamp(now()))
+	if err != nil {
+		return unavailable()
+	}
+	if n == 0 {
+		return failReply(404, "That pickup place no longer exists.")
+	}
+	return jsonReply(200, map[string]any{"ok": true, "id": p.ID})
+}

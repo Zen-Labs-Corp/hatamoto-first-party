@@ -39,8 +39,8 @@ var adminRoutes = []adminRoute{
 	{"POST", "/admin/stock", false, serveStockPost},
 	{"GET", "/admin/zones", true, serveZones},
 	{"POST", "/admin/zones", true, serveZonesPost},
-	{"GET", "/admin/pickups", true, notYet},
-	{"POST", "/admin/pickups", true, notYet},
+	{"GET", "/admin/pickups", true, servePickups},
+	{"POST", "/admin/pickups", true, servePickupsPost},
 	{"GET", "/admin/status", false, serveStatus},
 }
 
@@ -118,9 +118,6 @@ func failBody(msg string) map[string]any {
 
 func forbidden() sdk.HTTPResponse   { return failReply(403, "forbidden") }
 func unavailable() sdk.HTTPResponse { return failReply(503, "The shop could not answer; try again.") }
-
-// notYet stands in for a handler a later part adds.
-func notYet(sdk.HTTPRequest) sdk.HTTPResponse { return failReply(501, "not ready") }
 
 // pathID reads the {id} path value: a whole number from 1 to 2^53.
 func pathID(r sdk.HTTPRequest) (int64, bool) {

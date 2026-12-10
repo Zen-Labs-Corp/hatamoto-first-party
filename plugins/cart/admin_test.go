@@ -88,6 +88,19 @@ func TestAdminAccess(t *testing.T) {
 	}
 }
 
+// Every route has a real handler: none answers 501 to the owner.
+func TestAdminEveryRouteHasAHandler(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = "{}"
+	for _, rt := range adminRoutes {
+		r := adminRequest(rt.method, rt.pattern, "owner")
+		r.PathValues = map[string]string{"id": "1"}
+		if resp, _ := serve(r); resp.Status == 501 {
+			t.Errorf("%s %s has no handler", rt.method, rt.pattern)
+		}
+	}
+}
+
 func TestAdminPanicIsJSON500(t *testing.T) {
 	old := adminRoutes
 	t.Cleanup(func() { adminRoutes = old })
