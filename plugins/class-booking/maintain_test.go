@@ -92,3 +92,13 @@ func TestMaintainBatches(t *testing.T) {
 		t.Errorf("%d batches, want 4", inserts)
 	}
 }
+
+// TestMaintainBudgetLeavesRoomForLastStatement: the budget is checked between
+// statements, so it must stay within half the hook limit or a slow last
+// statement overruns the limit.
+func TestMaintainBudgetLeavesRoomForLastStatement(t *testing.T) {
+	limit := time.Duration(loadManifest(t).Limits.HookTimeouts["on_cron_maintain"]) * time.Millisecond
+	if limit == 0 || maintainBudget > limit/2 {
+		t.Errorf("budget %v against a hook limit of %v", maintainBudget, limit)
+	}
+}

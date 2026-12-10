@@ -7,8 +7,11 @@ import (
 	"hatamoto.dev/sdk/guest"
 )
 
-// maintainBudget is how long one run may work; the cron call may run 10 s.
-const maintainBudget = 8 * time.Second
+// maintainBudget is how long one run may start new work. The budget is only
+// checked between statements, so the hook limit (10 s, the manifest's
+// on_cron_maintain) must leave room for the statement that starts last: half of
+// it.
+const maintainBudget = 5 * time.Second
 
 func init() {
 	guest.OnCron("maintain", func(sdk.CronEvent) error {
