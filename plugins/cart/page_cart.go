@@ -12,11 +12,6 @@ import (
 // run 2 s. A line whose entry was not read in time shows no price.
 const priceBudget = 1500 * time.Millisecond
 
-// homeZoneFreeOver is the free-delivery threshold of the shop's home zone and
-// the zone's name. Zones arrive with the checkout part, which wires it; until
-// then no gap line is shown.
-func homeZoneFreeOver() (threshold int64, zoneName string, ok bool) { return 0, "", false }
-
 // cartPage fills the cart page: the lines priced from their entries, the
 // subtotal and the note. A visitor without a cart sees the empty notice. It
 // reads and never writes; a host error leaves the page as it was.
