@@ -62,10 +62,14 @@ func compose(kind string, orderID int64, detail string) (outMail, bool, error) {
 	switch kind {
 	case mailOrderConfirmed, mailOwnerNewOrder, mailOwnerPaidShort, mailOwnerAddressCheck, mailOwnerDoublePaid,
 		mailWithdrawalReceived, mailOwnerWithdrawal,
-		mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled:
+		mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled,
+		mailOwnerLowStock:
 	default:
 		logLine("cart mail skipped: mail_kind")
 		return outMail{}, false, nil
+	}
+	if kind == mailOwnerLowStock {
+		return lowStockMail()
 	}
 	o, err := loadOrder(orderID)
 	if err != nil || o == nil || o.Number == 0 {

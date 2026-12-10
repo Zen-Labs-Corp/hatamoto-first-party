@@ -109,3 +109,76 @@ func cancelledDoc(o *orderView, f flow, ref string) mailDoc {
 	d.Links = orderLink(o)
 	return d
 }
+
+// maxLowStockRows is the most variants the low-stock mail lists.
+const maxLowStockRows = 50
+
+// sqlLowStock lists the tracked variants at or under the threshold $1, the
+// fewest left first.
+const sqlLowStock = `SELECT COALESCE(jsonb_agg(jsonb_build_object('p', product_id, 'v', variant_key, 'left', on_hand - reserved)
+  ORDER BY on_hand - reserved, product_id, variant_key), '[]'::jsonb) FROM stock WHERE tracked AND on_hand - reserved <= $1::int`
+
+// lowStockMail is the owner's daily list of low variants as it stands now.
+// There is nothing to send without an owner email or with an empty list.
+func lowStockMail() (outMail, bool, error) {
+	f, err := readFlow()
+	if err != nil {
+		return outMail{}, false, err
+	}
+	if f.OwnerEmail == "" {
+		logLine("cart mail " + mailOwnerLowStock + " skipped: no owner email")
+		return outMail{}, false, nil
+	}
+	var low []struct {
+		Product string `json:"p"`
+		Variant string `json:"v"`
+		Left    int    `json:"left"`
+	}
+	if err := dbJSON(sqlLowStock, &low, f.LowStock); err != nil {
+		return outMail{}, false, err
+	}
+	if len(low) == 0 {
+		return outMail{}, false, nil
+	}
+	names := map[string]listedProduct{}
+	if products, err := listProducts(); err == nil {
+		for _, p := range products {
+			names[p.ID] = p
+		}
+	} else {
+		logStep("low stock names", err)
+	}
+	seen := map[string]bool{}
+	d := mailDoc{To: f.OwnerEmail}
+	for i, l := range low {
+		seen[l.Product] = true
+		if i >= maxLowStockRows {
+			continue
+		}
+		p := names[l.Product]
+		name := plainText(p.Name, false)
+		if name == "" {
+			name = l.Product
+		}
+		if l.Variant != "" {
+			label := l.Variant
+			for _, v := range p.Variants {
+				if v.Key == l.Variant {
+					label = plainText(v.Label, false)
+				}
+			}
+			name += ", " + label
+		}
+		d.Rows = append(d.Rows, [2]string{name, strconv.Itoa(max(l.Left, 0)) + " left"})
+	}
+	noun := " products"
+	if len(seen) == 1 {
+		noun = " product"
+	}
+	d.Subject = "Low stock: " + strconv.Itoa(len(seen)) + noun
+	d.Lead = []string{"These variants are at or under " + strconv.Itoa(f.LowStock) + " units."}
+	if more := len(low) - maxLowStockRows; more > 0 {
+		d.After = []string{"and " + strconv.Itoa(more) + " more"}
+	}
+	return d.out()
+}

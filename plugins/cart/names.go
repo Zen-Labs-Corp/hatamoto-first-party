@@ -134,6 +134,7 @@ const (
 	mailOwnerPaidShort    = "owner_paid_short"
 	mailOwnerAddressCheck = "owner_address_check"
 	mailOwnerDoublePaid   = "owner_double_paid"
+	mailOwnerLowStock     = "owner_low_stock"
 
 	mailWithdrawalReceived = "withdrawal_received"
 	mailOwnerWithdrawal    = "owner_withdrawal"
