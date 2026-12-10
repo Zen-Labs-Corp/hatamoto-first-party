@@ -129,7 +129,7 @@ func TestStripeCreateSessionCall(t *testing.T) {
 		return `{"status":200,"body":"{\"id\":\"cs_test_1\",\"url\":\"https://checkout.stripe.com/c/pay/cs_test_1\"}"}`, nil
 	}
 	form := sessionForm(sessionOrder("delivery"), testFlow(), "https://shop.example", stdRate)
-	id, page, err := stripeCreateSession(testFlow(), form, sessionKey(42, 1), deadline{})
+	id, page, err := stripeCreateSession(testFlow(), form, sessionKey(testToken, 1), deadline{})
 	if err != nil || id != "cs_test_1" || page != "https://checkout.stripe.com/c/pay/cs_test_1" {
 		t.Fatalf("%q %q %v", id, page, err)
 	}
@@ -139,7 +139,7 @@ func TestStripeCreateSessionCall(t *testing.T) {
 	c := h.fetches[0]
 	hd := c["headers"].(map[string]string)
 	if c["method"] != "POST" || c["url"] != "https://api.stripe.com/v1/checkout/sessions" ||
-		hd["Idempotency-Key"] != "cart-42-1" || hd["Authorization"] != "Bearer "+testStripeKey ||
+		hd["Idempotency-Key"] != "cart-"+testToken+"-1" || hd["Authorization"] != "Bearer "+testStripeKey ||
 		hd["Content-Type"] != "application/x-www-form-urlencoded" {
 		t.Errorf("call = %v", c)
 	}
@@ -147,7 +147,7 @@ func TestStripeCreateSessionCall(t *testing.T) {
 		t.Error("the body is not the form")
 	}
 	// The attempt number is in the key: a new session never reuses one.
-	if sessionKey(42, 2) == sessionKey(42, 1) || sessionKey(43, 1) == sessionKey(42, 1) {
+	if sessionKey(testToken, 2) == sessionKey(testToken, 1) || sessionKey(strings.Repeat("b", 32), 1) == sessionKey(testToken, 1) {
 		t.Error("session keys collide")
 	}
 }

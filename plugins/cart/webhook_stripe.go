@@ -5,7 +5,6 @@ import (
 	"mime"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
@@ -38,7 +37,6 @@ WHERE id = $1 AND status IN ('pending', 'expired')`
 
 var (
 	stripeEventRe = regexp.MustCompile(`^evt_[A-Za-z0-9]{1,250}$`)
-	orderRefRe    = regexp.MustCompile(`^[1-9][0-9]{0,17}$`)
 )
 
 // stripeAddress is a Stripe address.
@@ -202,24 +200,29 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 }
 
 // orderOfEvent finds the order an event is about: client_reference_id and
-// metadata[order_id] must name the same one. nil when they do not or there is
-// no such order.
+// metadata[order_ref] must both be the order's random token (a sequential id
+// would also match another site's or system's order on the same Stripe
+// account). nil when they are not, or no order has that token.
 func orderOfEvent(ev stripeEvent) (*orderView, error) {
 	obj := ev.Data.Object
 	ref := obj.ClientReference
-	if !orderRefRe.MatchString(ref) || obj.Metadata["order_id"] != ref {
+	if !validToken(ref) || obj.Metadata["order_ref"] != ref {
 		return nil, nil
 	}
-	id, err := strconv.ParseInt(ref, 10, 64)
-	if err != nil {
-		return nil, nil
-	}
-	return loadOrder(id)
+	return loadOrderByToken(ref)
 }
 
 // applyEvent does what an event asks and names the outcome.
 func applyEvent(f flow, ev stripeEvent, o *orderView) (string, error) {
 	obj := ev.Data.Object
+	if ev.Type != "checkout.session.expired" && ev.Type != "checkout.session.async_payment_failed" && obj.ID != o.SessionID {
+		// Only the order's current session books it or fills its contact. A
+		// paid session the order has since replaced is logged, never booked: the
+		// pay step expires a replaced session, so this is rare, and booking it
+		// could sell the order while the current session is paid again.
+		_ = callHost(sdk.FnLog, map[string]any{"level": "warn", "message": "cart webhook session_mismatch"}, nil)
+		return "ignored", nil
+	}
 	switch {
 	case ev.Type == "checkout.session.expired" || ev.Type == "checkout.session.async_payment_failed":
 		released, err := releaseHold(o.ID, obj.ID)

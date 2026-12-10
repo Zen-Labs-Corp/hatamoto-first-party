@@ -254,7 +254,7 @@ func TestCheckoutHappyDelivery(t *testing.T) {
 		t.Fatalf("fetches = %v", h.fetches)
 	}
 	body, _ := url.ParseQuery(h.fetches[0]["body"].(string))
-	if body.Get("success_url") != "https://shop.example/order?t="+testToken+"&new=1" || body.Get("client_reference_id") != "7" {
+	if body.Get("success_url") != "https://shop.example/order?t="+testToken+"&new=1" || body.Get("client_reference_id") != testToken || body.Get("metadata[order_ref]") != testToken {
 		t.Errorf("session form = %v", body)
 	}
 	for _, c := range h.calls {
@@ -422,7 +422,7 @@ func TestPayRestartsALapsedOrder(t *testing.T) {
 			create = f
 		}
 	}
-	if create == nil || create["headers"].(map[string]string)["Idempotency-Key"] != "cart-7-2" {
+	if create == nil || create["headers"].(map[string]string)["Idempotency-Key"] != "cart-"+testToken+"-2" {
 		t.Fatalf("create = %v", create)
 	}
 	if !h.expired("cs_old") {

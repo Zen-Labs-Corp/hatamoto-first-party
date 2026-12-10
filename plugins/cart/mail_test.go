@@ -288,6 +288,7 @@ func TestA5CheckoutToPaidOrderAndMail(t *testing.T) {
 		case sqlOrderByID:
 			var o map[string]any
 			_ = json.Unmarshal([]byte(coOrder(st.status, "held", "2027-01-01T12:31:00Z", 1)), &o)
+			o["stripe_session_id"] = "cs_test_new"
 			if st.status == "paid" {
 				o["hold_state"] = "sold"
 				o["number"], o["email"], o["name"] = st.number, st.email, "Pat Buyer"
@@ -329,7 +330,7 @@ func TestA5CheckoutToPaidOrderAndMail(t *testing.T) {
 		t.Fatalf("checkout: status %d, %d provider calls", res.Status, len(h.fetches))
 	}
 	form, _ := url.ParseQuery(h.fetches[0]["body"].(string))
-	if form.Get("client_reference_id") != "7" || form.Get("success_url") != "https://shop.example/order?t="+testToken+"&new=1" {
+	if form.Get("client_reference_id") != testToken || form.Get("success_url") != "https://shop.example/order?t="+testToken+"&new=1" {
 		t.Fatalf("session form = %v", form)
 	}
 

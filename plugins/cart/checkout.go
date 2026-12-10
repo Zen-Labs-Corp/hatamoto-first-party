@@ -403,7 +403,7 @@ func openSession(f flow, o *orderView, rate cartmath.Rate, attempt int, dl deadl
 	if origin == "" {
 		return errNoOrigin
 	}
-	sid, pageURL, err := stripeCreateSession(f, sessionForm(*o, f, origin, rate), sessionKey(o.ID, attempt), dl)
+	sid, pageURL, err := stripeCreateSession(f, sessionForm(*o, f, origin, rate), sessionKey(o.Token, attempt), dl)
 	if err != nil {
 		return err
 	}

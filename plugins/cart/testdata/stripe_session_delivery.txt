@@ -1,7 +1,7 @@
 allow_promotion_codes=true
 automatic_tax[enabled]=true
 cancel_url=https://shop.example/checkout?step=pay&t=0123456789abcdef0123456789abcdef
-client_reference_id=42
+client_reference_id=0123456789abcdef0123456789abcdef
 expires_at=1798806660
 invoice_creation[enabled]=true
 line_items[0][price_data][currency]=gbp
@@ -15,7 +15,7 @@ line_items[1][price_data][product_data][tax_code]=txcd_99999999
 line_items[1][price_data][tax_behavior]=inclusive
 line_items[1][price_data][unit_amount]=850
 line_items[1][quantity]=1
-metadata[order_id]=42
+metadata[order_ref]=0123456789abcdef0123456789abcdef
 mode=payment
 phone_number_collection[enabled]=true
 shipping_address_collection[allowed_countries][0]=GB

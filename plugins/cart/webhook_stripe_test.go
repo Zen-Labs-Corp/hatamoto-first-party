@@ -16,7 +16,7 @@ const hookSettings = `{"stripe_secret_key":"` + testKey + `","stripe_webhook_sec
 // zone is 7.
 func hookOrder(mods map[string]any) string {
 	o := map[string]any{
-		"id": 42, "token": testToken, "status": "pending", "hold_state": "held", "method": "delivery", "zone_id": 7,
+		"id": 42, "token": testToken, "stripe_session_id": "cs_test_new1", "status": "pending", "hold_state": "held", "method": "delivery", "zone_id": 7,
 		"currency": "GBP", "items_total": 2400, "shipping_total": 495, "total": 2895,
 		"lines": []any{map[string]any{"pos": 1, "product_id": "p1", "name": "Tea tin", "unit_amount": 1200, "qty": 2, "tracked": true}},
 	}
@@ -46,7 +46,7 @@ func newHookHost(t *testing.T) *hookHostT {
 		switch c.sql {
 		case sqlEventSeen:
 			return strconv.FormatBool(h.seen), nil
-		case sqlOrderByID:
+		case sqlOrderByToken:
 			return h.order, nil
 		case sqlZoneRegions:
 			return h.regions, nil
@@ -74,7 +74,7 @@ func (h *hookHostT) statements(sql string) []call {
 
 // event is a checkout.session event for order 42.
 func event(id, typ, status string, extra string) string {
-	return `{"id":"` + id + `","type":"` + typ + `","data":{"object":{"id":"cs_test_new1","client_reference_id":"42","metadata":{"order_id":"42"},` +
+	return `{"id":"` + id + `","type":"` + typ + `","data":{"object":{"id":"cs_test_new1","client_reference_id":"` + testToken + `","metadata":{"order_ref":"` + testToken + `"},` +
 		`"payment_status":"` + status + `","amount_total":2895,"currency":"gbp","payment_intent":"pi_test_1",` +
 		`"customer_details":{"email":"buyer@example.com","name":"Pat Buyer","phone":"+441234"}` + extra + `}}}`
 }
@@ -279,11 +279,13 @@ func TestWebhookUnpaidAndAsync(t *testing.T) {
 func TestWebhookIgnores(t *testing.T) {
 	body := event("evt_1", "checkout.session.completed", "paid", "")
 	for name, mod := range map[string]func(string) string{
-		"unknown type":      func(b string) string { return strings.Replace(b, "checkout.session.completed", "charge.refunded", 1) },
-		"reference differs": func(b string) string { return strings.Replace(b, `"order_id":"42"`, `"order_id":"43"`, 1) },
-		"no metadata":       func(b string) string { return strings.Replace(b, `"metadata":{"order_id":"42"},`, "", 1) },
+		"unknown type": func(b string) string { return strings.Replace(b, "checkout.session.completed", "charge.refunded", 1) },
+		"reference differs": func(b string) string {
+			return strings.Replace(b, `"order_ref":"`+testToken+`"`, `"order_ref":"`+strings.Repeat("a", 32)+`"`, 1)
+		},
+		"no metadata": func(b string) string { return strings.Replace(b, `"metadata":{"order_ref":"`+testToken+`"},`, "", 1) },
 		"reference text": func(b string) string {
-			return strings.Replace(b, `"client_reference_id":"42"`, `"client_reference_id":"4x"`, 1)
+			return strings.Replace(b, `"client_reference_id":"`+testToken+`"`, `"client_reference_id":"42"`, 1)
 		},
 		"currency": func(b string) string { return strings.Replace(b, `"currency":"gbp"`, `"currency":"eur"`, 1) },
 	} {
@@ -360,5 +362,29 @@ func TestWebhookDatabaseDownIs503(t *testing.T) {
 	defer func() { callHost = orig }()
 	if status, _ := postHook(t, signedHook("{}")); status != 503 {
 		t.Errorf("settings down: %d", status)
+	}
+}
+
+// The event names the order by its random token, never by the sequential id
+// another site or system on the same Stripe account also uses (the order
+// number of its own), and only the current session books it.
+func TestWebhookBindsEventToOrderAndSession(t *testing.T) {
+	for name, mod := range map[string]func(string) string{
+		"sequential id":  func(b string) string { return strings.NewReplacer(testToken, "42").Replace(b) },
+		"other session":  func(b string) string { return strings.Replace(b, `"id":"cs_test_new1"`, `"id":"cs_test_old0"`, 1) },
+		"metadata is id": func(b string) string { return strings.Replace(b, `"order_ref":"`+testToken+`"`, `"order_ref":"42"`, 1) },
+	} {
+		h := newHookHost(t)
+		body := mod(event("evt_1", "checkout.session.completed", "paid", ""))
+		status, out := postHook(t, signedHook(body))
+		if status != 200 || out != `{"status":"ignored"}` || len(h.statements(sellSQL)) != 0 || len(h.statements(paidShortSQL)) != 0 ||
+			len(h.statements(sqlContactOnly)) != 0 {
+			t.Errorf("%s: %d %s", name, status, out)
+		}
+	}
+	h := newHookHost(t)
+	postHook(t, signedHook(event("evt_1", "checkout.session.completed", "paid", "")))
+	if len(h.statements(sellSQL)) != 1 {
+		t.Error("the current session did not book the order")
 	}
 }

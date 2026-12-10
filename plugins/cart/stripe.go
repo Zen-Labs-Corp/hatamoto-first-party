@@ -64,9 +64,11 @@ func stripeCall(f flow, method, path string, form url.Values, idemKey string, dl
 
 // sessionKey is the idempotency key of one session attempt of an order. The
 // form of an attempt is frozen (hold_until never moves within one), so a retry
-// of the same attempt is the same call.
-func sessionKey(orderID int64, attempt int) string {
-	return "cart-" + strconv.FormatInt(orderID, 10) + "-" + strconv.Itoa(attempt)
+// of the same attempt is the same call. It carries the order's random token,
+// not its sequential id: Stripe keeps keys per account, and two sites on one
+// account both count orders from 1.
+func sessionKey(token string, attempt int) string {
+	return "cart-" + token + "-" + strconv.Itoa(attempt)
 }
 
 // stripeCreateSession opens a Checkout session and returns its id and the
@@ -98,8 +100,8 @@ func sessionForm(o orderView, f flow, origin string, rate cartmath.Rate) url.Val
 	v := url.Values{}
 	cur := strings.ToLower(o.Currency)
 	v.Set("mode", "payment")
-	v.Set("client_reference_id", strconv.FormatInt(o.ID, 10))
-	v.Set("metadata[order_id]", strconv.FormatInt(o.ID, 10))
+	v.Set("client_reference_id", o.Token)
+	v.Set("metadata[order_ref]", o.Token)
 	for i, l := range o.Lines {
 		p := "line_items[" + strconv.Itoa(i) + "]"
 		name := l.Name
