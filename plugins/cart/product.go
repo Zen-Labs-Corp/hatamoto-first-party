@@ -320,7 +320,7 @@ func resolveVariant(p product, key string) (variant, string) {
 }
 
 // sqlStock reads the units available per variant key of one product; an
-// untracked row reads -1 (internal to this file: available maps it).
+// untracked row reads -1 (also in sqlStockMany: available and stockState map it).
 const sqlStock = `SELECT COALESCE(jsonb_object_agg(variant_key, CASE WHEN tracked THEN on_hand - reserved ELSE -1 END), '{}'::jsonb) FROM stock WHERE product_id = $1`
 
 // readStock returns the available units per variant key ("" for a product
