@@ -117,7 +117,8 @@ var ownerOnlyRoutes = map[string]bool{
 	"POST /admin/import/chunk": true, "POST /admin/import/dry-run": true, "GET /admin/import/dry-run.csv": true,
 	"POST /admin/import/commit": true, "GET /admin/import/runs": true,
 	"POST /admin/members/{id}/delete": true,
-	"GET /admin/insights":             true, "GET /admin/insights/posts": true, "GET /admin/insights/sources": true,
+	"GET /admin/lists":                true, "POST /admin/lists": true, "POST /admin/lists/{id}": true, "POST /admin/lists/{id}/delete": true,
+	"GET /admin/insights": true, "GET /admin/insights/posts": true, "GET /admin/insights/sources": true,
 }
 
 func TestManifestRoles(t *testing.T) {
@@ -211,6 +212,8 @@ var contractRoutes = []string{
 	"GET /o/{token}", "GET /c/{token}",
 	"GET /admin/emails", "POST /admin/emails/plan", "POST /admin/emails/test", "POST /admin/emails/{id}/cancel", "POST /admin/emails/{id}/stop",
 	"GET /admin/segments", "POST /admin/segments",
+	// email lists, 0.1.2
+	"GET /admin/lists", "POST /admin/lists", "POST /admin/lists/{id}", "POST /admin/lists/{id}/delete",
 	"POST /checkout", "GET /portal", "POST /hooks/stripe",
 	"GET /admin/tiers", "POST /admin/tiers", "POST /admin/tiers/{id}/sync",
 	"POST /admin/tiers/{id}/archive", "POST /admin/stripe/test",

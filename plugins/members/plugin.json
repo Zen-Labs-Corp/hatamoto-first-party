@@ -484,6 +484,22 @@
     },
     {
       "method": "GET",
+      "path": "/admin/lists"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/lists"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/lists/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/lists/{id}/delete"
+    },
+    {
+      "method": "GET",
       "path": "/admin/tiers"
     },
     {
