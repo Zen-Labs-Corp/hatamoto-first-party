@@ -1,0 +1,121 @@
+// Run with: node jstest/delivery_ui_test.js
+// Runs ui/delivery.js against a minimal DOM stub; no dependencies.
+"use strict";
+const assert = require("node:assert/strict");
+const { load, reply, textOf, find, buttons } = require("./dom.js");
+
+const same = (got, want) => assert.equal(JSON.stringify(got), JSON.stringify(want));
+
+const ZONE = { id: 4, name: "UK", countries: ["GB"], rates: [{ key: "std", name: "Tracked 48", amount: 395, free_over: 5000, days_min: 2, days_max: 3 }], regions: [], position: 2, active: true };
+const PICKUP = (id) => ({ id, name: `Shop ${id}`, address: "1 High Street", hours: "Mon-Fri 9-5", instructions: "", ready_text: "Ready in 1 hour", active: true });
+
+async function boot(role, { zones = [ZONE], pickups = [PICKUP(1)], post } = {}) {
+  const posts = [];
+  const respond = (method, p, body) => {
+    if (method === "POST") { posts.push({ p, body }); return post ? post(p, body) : reply(200, { ok: true, id: 1 }); }
+    if (p === "/admin/zones") return reply(200, { ok: true, zones });
+    if (p === "/admin/pickups") return reply(200, { ok: true, pickups });
+    return reply(404, { error: "not found" });
+  };
+  const ctx = await load({ files: ["common.js", "delivery.js", "app.js"], status: { role }, respond });
+  ctx.posts = posts;
+  const before = ctx.routes.length;
+  await ctx.get("DeliveryTab.open()");
+  ctx.calls = ctx.routes.slice(before);
+  return ctx;
+}
+
+const panel = (ctx) => ctx.els["#panel-delivery"];
+const inputs = (n) => find(n, (x) => x.tag === "input");
+
+(async () => {
+  // an editor sees the note and nothing is fetched
+  let ctx = await boot("editor");
+  assert.equal(textOf(panel(ctx)), "Only the shop owner can change delivery.");
+  assert.equal(ctx.calls.length, 0);
+
+  // the owner sees zones with countries and rate counts, and the pickup places
+  ctx = await boot("owner");
+  let t = textOf(panel(ctx));
+  assert.match(t, /UK GB \u00b7 1 rate \u00b7 0 region rules/);
+  assert.match(t, /Shop 1 1 High Street/);
+
+  // a new zone: prices parse to minor units, countries and region codes are upper-cased
+  await buttons(panel(ctx), "Add zone")[0].handlers.click();
+  const [name, countries] = inputs(panel(ctx));
+  name.value = "Europe";
+  countries.value = "ie, fr de";
+  const money = find(panel(ctx), (n) => n.className === "money");
+  money[0].value = "4,95";
+  money[1].value = "50";
+  await buttons(panel(ctx), "Add region rule")[0].handlers.click();
+  const code = find(panel(ctx), (n) => n.className === "code")[0];
+  code.value = " fr-75 ";
+  await buttons(panel(ctx), "Save")[0].handlers.click();
+  assert.equal(ctx.posts.length, 1);
+  assert.equal(ctx.posts[0].p, "/admin/zones");
+  same(ctx.posts[0].body, {
+    name: "Europe", countries: ["IE", "FR", "DE"],
+    rates: [{ key: "", name: "Standard", amount: 495, free_over: 5000, days_min: 2, days_max: 4 }],
+    regions: [{ kind: "subdivision", code: "FR-75", mode: "include" }], position: 1, active: true,
+  });
+
+  // editing keeps id, key and position; delete needs two clicks
+  ctx = await boot("owner");
+  await buttons(panel(ctx), "Edit")[0].handlers.click();
+  await buttons(panel(ctx), "Save")[0].handlers.click();
+  same(ctx.posts[0].body, { name: "UK", countries: ["GB"], rates: [{ key: "std", name: "Tracked 48", amount: 395, free_over: 5000, days_min: 2, days_max: 3 }], regions: [], position: 2, active: true, id: 4 });
+  ctx = await boot("owner");
+  await buttons(panel(ctx), "Edit")[0].handlers.click();
+  const del = buttons(panel(ctx), "Delete zone")[0];
+  await del.handlers.click();
+  assert.equal(ctx.posts.length, 0);
+  ctx.tick(1000);
+  await del.handlers.click();
+  same(ctx.posts[0], { p: "/admin/zones", body: { id: 4, delete: true } });
+
+  // Add region rule is disabled at 50 rules
+  const fifty = Array.from({ length: 50 }, (_, i) => ({ kind: "postcode", code: `AB${i}`, mode: "exclude" }));
+  ctx = await boot("owner", { zones: [{ ...ZONE, regions: fifty }] });
+  await buttons(panel(ctx), "Edit")[0].handlers.click();
+  assert.equal(buttons(panel(ctx), "Add region rule")[0].disabled, true);
+  assert.equal(find(panel(ctx), (n) => n.className === "code").length, 50);
+  await buttons(panel(ctx), "Save")[0].handlers.click();
+  same(ctx.posts[0].body.regions[49], { kind: "postcode", code: "AB49", mode: "exclude" });
+
+  // Add rate is disabled at 5 rates; Add zone at 10 zones
+  const five = Array.from({ length: 5 }, (_, i) => ({ key: `r${i}`, name: `R${i}`, amount: 100, free_over: 0, days_min: 0, days_max: 1 }));
+  ctx = await boot("owner", { zones: [{ ...ZONE, rates: five }] });
+  await buttons(panel(ctx), "Edit")[0].handlers.click();
+  assert.equal(buttons(panel(ctx), "Add rate")[0].disabled, true);
+  ctx = await boot("owner", { zones: Array.from({ length: 10 }, (_, i) => ({ ...ZONE, id: i + 1 })) });
+  assert.equal(buttons(panel(ctx), "Add zone")[0].disabled, true);
+
+  // every server error line is shown
+  ctx = await boot("owner", { post: () => reply(400, { ok: false, error: "one", errors: ["A zone needs 1 to 50 countries.", "Rate 1: the price is out of range."] }) });
+  await buttons(panel(ctx), "Add zone")[0].handlers.click();
+  await buttons(panel(ctx), "Save")[0].handlers.click();
+  t = textOf(panel(ctx));
+  assert.match(t, /A zone needs 1 to 50 countries\./);
+  assert.match(t, /Rate 1: the price is out of range\./);
+
+  // a price that is not an amount is stopped before any call
+  ctx = await boot("owner");
+  await buttons(panel(ctx), "Add zone")[0].handlers.click();
+  find(panel(ctx), (n) => n.className === "money")[0].value = "abc";
+  await buttons(panel(ctx), "Save")[0].handlers.click();
+  assert.equal(ctx.posts.length, 0);
+  assert.match(textOf(panel(ctx)), /Enter prices like 4\.95/);
+
+  // pickup places: Add is disabled at 3; a new place sends no position
+  ctx = await boot("owner", { pickups: [PICKUP(1), PICKUP(2), PICKUP(3)] });
+  assert.equal(buttons(panel(ctx), "Add pickup place")[0].disabled, true);
+  ctx = await boot("owner");
+  await buttons(panel(ctx), "Add pickup place")[0].handlers.click();
+  const [pname, address, hours, instructions, ready] = inputs(panel(ctx));
+  pname.value = "Warehouse"; address.value = "2 Mill Lane"; hours.value = "Sat 10-2"; instructions.value = "Ring the bell"; ready.value = "Ready next day";
+  await buttons(panel(ctx), "Save")[0].handlers.click();
+  same(ctx.posts, [{ p: "/admin/pickups", body: { name: "Warehouse", address: "2 Mill Lane", hours: "Sat 10-2", instructions: "Ring the bell", ready_text: "Ready next day", active: true } }]);
+
+  console.log("delivery_ui_test: ok");
+})().catch((e) => { console.error(e); process.exit(1); });
