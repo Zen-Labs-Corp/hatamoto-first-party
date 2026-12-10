@@ -1,0 +1,156 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+func ip(n int) *int       { return &n }
+func sp(s string) *string { return &s }
+
+func TestProductValidate(t *testing.T) {
+	long := strings.Repeat("a", 121)
+	cases := []struct {
+		name string
+		in   productInput
+		cur  string
+		want string // "" = ok, else a part of the message
+	}{
+		{"drop-in", productInput{Name: "Sample Drop-in", Kind: "drop-in", PriceCents: 2200, AppliesTo: "all"}, "EUR", ""},
+		{"drop-in with validity", productInput{Name: "D", Kind: "drop-in", Credits: ip(1), ValidityDays: ip(30), PriceCents: 2200, AppliesTo: "all"}, "EUR", ""},
+		{"drop-in two credits", productInput{Name: "D", Kind: "drop-in", Credits: ip(2), PriceCents: 2200, AppliesTo: "all"}, "EUR", "one class"},
+		{"pack", productInput{Name: "Sample Pack", Kind: "pack", Credits: ip(5), ValidityDays: ip(90), PriceCents: 10000, AppliesTo: "all"}, "EUR", ""},
+		{"pack one credit", productInput{Name: "P", Kind: "pack", Credits: ip(1), ValidityDays: ip(90), PriceCents: 100, AppliesTo: "all"}, "EUR", "2 to 1000"},
+		{"pack without validity", productInput{Name: "P", Kind: "pack", Credits: ip(5), PriceCents: 100, AppliesTo: "all"}, "EUR", "validity"},
+		{"pack with allowance", productInput{Name: "P", Kind: "pack", Credits: ip(5), ValidityDays: ip(9), AllowanceCount: ip(1), AllowancePeriod: sp("week"), PriceCents: 100, AppliesTo: "all"}, "EUR", "only a membership"},
+		{"intro", productInput{Name: "Intro", Kind: "intro", Credits: ip(3), ValidityDays: ip(21), PriceCents: 3900, AppliesTo: "all"}, "EUR", ""},
+		{"intro without validity", productInput{Name: "Intro", Kind: "intro", Credits: ip(3), PriceCents: 3900, AppliesTo: "all"}, "EUR", "validity"},
+		{"unlimited membership", productInput{Name: "M", Kind: "membership", PriceCents: 15900, AppliesTo: "all"}, "EUR", ""},
+		{"limited membership", productInput{Name: "M", Kind: "membership", AllowanceCount: ip(8), AllowancePeriod: sp("month"), PriceCents: 11900, AppliesTo: "all"}, "EUR", ""},
+		{"membership half a limit", productInput{Name: "M", Kind: "membership", AllowanceCount: ip(8), PriceCents: 11900, AppliesTo: "all"}, "EUR", "limit"},
+		{"membership bad period", productInput{Name: "M", Kind: "membership", AllowanceCount: ip(8), AllowancePeriod: sp("year"), PriceCents: 11900, AppliesTo: "all"}, "EUR", "limit"},
+		{"membership with credits", productInput{Name: "M", Kind: "membership", Credits: ip(8), PriceCents: 11900, AppliesTo: "all"}, "EUR", "no classes"},
+		{"room refused", productInput{Name: "D", Kind: "drop-in", PriceCents: 100, AppliesTo: "room:3"}, "EUR", "rooms are not supported yet"},
+		{"category", productInput{Name: "D", Kind: "drop-in", PriceCents: 100, AppliesTo: "category:Sample Class"}, "EUR", ""},
+		{"empty category", productInput{Name: "D", Kind: "drop-in", PriceCents: 100, AppliesTo: "category:"}, "EUR", "category"},
+		{"other applies_to", productInput{Name: "D", Kind: "drop-in", PriceCents: 100, AppliesTo: "everything"}, "EUR", "applies to"},
+		{"unknown kind", productInput{Name: "D", Kind: "gift", PriceCents: 100, AppliesTo: "all"}, "EUR", "choose"},
+		{"empty name", productInput{Name: "  ", Kind: "drop-in", PriceCents: 100, AppliesTo: "all"}, "EUR", "name"},
+		{"long name", productInput{Name: long, Kind: "drop-in", PriceCents: 100, AppliesTo: "all"}, "EUR", "name"},
+		{"control in name", productInput{Name: "a\nb", Kind: "drop-in", PriceCents: 100, AppliesTo: "all"}, "EUR", "name"},
+		{"zero price", productInput{Name: "D", Kind: "drop-in", PriceCents: 0, AppliesTo: "all"}, "EUR", "price"},
+		{"huge price", productInput{Name: "D", Kind: "drop-in", PriceCents: 100000000, AppliesTo: "all"}, "EUR", "price"},
+		{"KWD thousandths", productInput{Name: "D", Kind: "drop-in", PriceCents: 1235, AppliesTo: "all"}, "KWD", "thousandths"},
+		{"KWD ok", productInput{Name: "D", Kind: "drop-in", PriceCents: 1230, AppliesTo: "all"}, "KWD", ""},
+	}
+	for _, c := range cases {
+		in := c.in
+		got := in.validate(c.cur)
+		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: message %q, want %q", c.name, got, c.want)
+		}
+	}
+	in := productInput{Name: "D", Kind: "drop-in", PriceCents: 100, AppliesTo: "all"}
+	if in.validate("EUR") != "" || in.Credits == nil || *in.Credits != 1 {
+		t.Errorf("a drop-in without credits must get 1: %+v", in.Credits)
+	}
+}
+
+func TestPriceKey(t *testing.T) {
+	for _, c := range []struct {
+		p    product
+		want string
+	}{
+		{product{PriceCents: 1900, Currency: "EUR", Kind: "drop-in"}, "1900:EUR:once"},
+		{product{PriceCents: 11900, Currency: "EUR", Kind: "membership"}, "11900:EUR:month"},
+		{product{PriceCents: 3900, Currency: "USD", Kind: "intro"}, "3900:USD:once"},
+	} {
+		if got := priceKey(c.p); got != c.want {
+			t.Errorf("priceKey = %q, want %q", got, c.want)
+		}
+	}
+	// the SQL expression spells the same three parts in the same order
+	for _, part := range []string{"pr.price_cents || ':' || pr.currency || ':' ||", "WHEN 'membership' THEN 'month' ELSE 'once'"} {
+		if !strings.Contains(priceKeySQL, part) {
+			t.Errorf("priceKeySQL lacks %q", part)
+		}
+	}
+}
+
+func TestSellable(t *testing.T) {
+	good := product{Kind: "pack", PriceCents: 1000, Currency: "EUR", AppliesTo: "all", Active: true,
+		StripePriceID: sp("price_1"), StripePriceKey: "1000:EUR:once"}
+	if !good.sellable() {
+		t.Fatal("a synced active product must be sellable")
+	}
+	for name, mod := range map[string]func(p *product){
+		"stale key":   func(p *product) { p.PriceCents = 1100 },
+		"no price id": func(p *product) { p.StripePriceID = nil },
+		"empty id":    func(p *product) { p.StripePriceID = sp("") },
+		"inactive":    func(p *product) { p.Active = false },
+		"room":        func(p *product) { p.AppliesTo = "room:2" },
+		"currency":    func(p *product) { p.Currency = "USD" },
+	} {
+		p := good
+		mod(&p)
+		if p.sellable() {
+			t.Errorf("%s: must not be sellable", name)
+		}
+	}
+}
+
+func TestPlanTerms(t *testing.T) {
+	for _, c := range []struct {
+		p    product
+		want string
+	}{
+		{product{Kind: "drop-in", Credits: ip(1)}, "one class"},
+		{product{Kind: "drop-in", Credits: ip(1), ValidityDays: ip(14)}, "one class, valid 2 weeks"},
+		{product{Kind: "pack", Credits: ip(5), ValidityDays: ip(90)}, "5 classes, valid 3 months"},
+		{product{Kind: "pack", Credits: ip(10), ValidityDays: ip(180)}, "10 classes, valid 6 months"},
+		{product{Kind: "pack", Credits: ip(10), ValidityDays: ip(45)}, "10 classes, valid 45 days"},
+		{product{Kind: "pack", Credits: ip(2), ValidityDays: ip(30)}, "2 classes, valid 1 month"},
+		{product{Kind: "intro", Credits: ip(3), ValidityDays: ip(21)}, "3 classes in 21 days, first visit only"},
+		{product{Kind: "membership", AllowanceCount: ip(8), AllowancePeriod: sp("month")}, "8 a month, renews monthly, cancel online any time"},
+		{product{Kind: "membership", AllowanceCount: ip(2), AllowancePeriod: sp("week")}, "2 a week, renews monthly, cancel online any time"},
+		{product{Kind: "membership"}, "unlimited classes, renews monthly, cancel online any time"},
+		{product{Kind: "pack", Credits: ip(5), ValidityDays: ip(90), AppliesTo: "category:Sample Class"}, "5 classes, valid 3 months (Sample Class classes only)"},
+	} {
+		if got := planTerms(c.p); got != c.want {
+			t.Errorf("planTerms = %q, want %q", got, c.want)
+		}
+	}
+}
+
+func TestRenewalTerms(t *testing.T) {
+	m := product{Kind: "membership", PriceCents: 11900, Currency: "EUR"}
+	got := renewalTerms(m, settings{Currency: "EUR"})
+	for _, w := range []string{"EUR 119", "every month", "cancel", "My account"} {
+		if !strings.Contains(strings.ToLower(got), strings.ToLower(w)) {
+			t.Errorf("renewalTerms %q lacks %q", got, w)
+		}
+	}
+	if renewalTerms(product{Kind: "pack"}, settings{}) != "" {
+		t.Error("only a membership renews")
+	}
+}
+
+func TestIntroUsedSQLGuardWords(t *testing.T) {
+	assertGuardWords(t, introUsedSQL)
+	assertGuardWords(t, productsSQL)
+	if !strings.Contains(introUsedSQL, "$2::bigint") || strings.Contains(introUsedSQL, "$1") {
+		t.Error("introUsedSQL must take the customer as $2 only")
+	}
+}
+
+func TestIntroUsedCall(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return "true", nil }
+	used, err := introUsed(7)
+	if err != nil || !used {
+		t.Fatalf("used %v err %v", used, err)
+	}
+	if len(h.calls) != 1 || len(h.calls[0].args) != 2 || h.calls[0].args[1] != int64(7) {
+		t.Errorf("calls %+v", h.calls)
+	}
+}
