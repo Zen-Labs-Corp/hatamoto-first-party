@@ -13,6 +13,11 @@ const EM_STRINGS = {
   noPosts: "No posts yet.", choosePost: "Choose a post",
   issue: "Issue", audience: "To", state: "State", sent: "Sent", opens: "Opens", noIssues: "No emails yet.",
   whatHappens: "What happens",
+  testPlaceholder: "Your email address",
+  lists: "Email lists", listsHelp: "Readers choose their lists on the welcome and account pages.",
+  listName: "List name", listDefault: "New members join it", addList: "Add list", listAdded: "List added.",
+  listSaved: "List saved.", del: "Delete", delSure: "Delete for good?", listDeleted: "List deleted.",
+  readers: "readers",
   unavailable: "Emails are unavailable right now.",
 };
 
@@ -144,6 +149,16 @@ function whatHappens(post, count) {
   ];
 }
 
+// listRows is what the Lists panel draws from GET /admin/lists.
+function listRows(lists) {
+  return (Array.isArray(lists) ? lists : []).map((l) => ({ id: l.id, name: l.name, count: l.count, def: Boolean(l.default_on) }));
+}
+
+// testToValue is the address to prefill the test field with.
+function testToValue(data) {
+  return data && typeof data.test_to === "string" ? data.test_to : "";
+}
+
 // ---- The tab
 
 async function renderEmails(root, h) {
@@ -152,6 +167,13 @@ async function renderEmails(root, h) {
   if (!data) { root.replaceChildren(el("p", { className: "muted", textContent: EM_STRINGS.unavailable })); return; }
   const segData = (await run(() => api("GET", "/admin/segments"))) || { segments: [] };
   const segments = segData.segments || [];
+
+  // Owners manage lists; an editor gets 403 here and sees no panel.
+  let lists = null;
+  try {
+    const res = await api("GET", "/admin/lists");
+    if (res && Array.isArray(res.lists)) lists = listRows(res.lists);
+  } catch { lists = null; }
 
   const reload = () => renderEmails(root, h);
   const btn = (text, onClick, props = {}) => {
@@ -255,7 +277,7 @@ async function renderEmails(root, h) {
   postSel.addEventListener("change", drawPost);
 
   // Test send
-  const testTo = el("input", { type: "email", placeholder: "you@example.com" });
+  const testTo = el("input", { type: "email", placeholder: EM_STRINGS.testPlaceholder, value: testToValue(data) });
   const testVariant = el("select", {}, el("option", { value: "full", textContent: EM_STRINGS.testFull }), el("option", { value: "teaser", textContent: EM_STRINGS.testFree }));
   const testBtn = btn(EM_STRINGS.sendTest, async () => {
     if (!postSel.value) { say(EM_STRINGS.choosePost, true); return; }
@@ -280,6 +302,43 @@ async function renderEmails(root, h) {
     row(EM_STRINGS.to, toSel, valueInput), explain,
     row(EM_STRINGS.testTo, testTo, testVariant, testBtn),
     el("div", { className: "row" }, el("span", { textContent: providerLine(data.provider, data.postal_set) }), saveBtn));
+
+  // Lists (owner)
+  const listsPanel = (rows) => {
+    const labelled = (text, control) => el("label", {}, `${text} `, control);
+    const items = rows.map((l) => {
+      const name = el("input", { type: "text", value: l.name, maxLength: 100 });
+      const def = el("input", { type: "checkbox", checked: l.def });
+      let sure = false;
+      const del = btn(EM_STRINGS.del, async () => {
+        if (!sure) { sure = true; del.textContent = EM_STRINGS.delSure; return; }
+        const ok = await run(() => api("POST", `/admin/lists/${l.id}/delete`, {}));
+        if (!ok) return;
+        say(EM_STRINGS.listDeleted);
+        await reload();
+      });
+      const saveList = btn(EM_STRINGS.save, async () => {
+        const ok = await run(() => api("POST", `/admin/lists/${l.id}`, { name: name.value.trim(), default_on: def.checked }));
+        if (!ok) return;
+        say(EM_STRINGS.listSaved);
+        await reload();
+      });
+      return el("div", { className: "row" }, labelled(EM_STRINGS.listName, name), labelled(EM_STRINGS.listDefault, def),
+        el("span", { className: "muted", textContent: `${emNumber(l.count)} ${EM_STRINGS.readers}` }), saveList, del);
+    });
+    const newName = el("input", { type: "text", value: "", maxLength: 100 });
+    const newDef = el("input", { type: "checkbox", checked: true });
+    const add = btn(EM_STRINGS.addList, async () => {
+      const ok = await run(() => api("POST", "/admin/lists", { name: newName.value.trim(), default_on: newDef.checked }));
+      if (!ok) return;
+      say(EM_STRINGS.listAdded);
+      await reload();
+    });
+    return el("div", {}, el("h2", { textContent: EM_STRINGS.lists }),
+      el("p", { className: "muted", textContent: EM_STRINGS.listsHelp }),
+      el("div", { className: "panel-box" }, ...items,
+        el("div", { className: "row" }, labelled(EM_STRINGS.listName, newName), labelled(EM_STRINGS.listDefault, newDef), add)));
+  };
 
   // Issues
   const issues = data.issues || [];
@@ -316,13 +375,15 @@ async function renderEmails(root, h) {
   }
   const block = data.block ? el("p", { className: "notice error", textContent: blockLine(data.block) }) : el("span");
 
-  root.replaceChildren(el("h2", { textContent: "Email this post" }), panel, box, list, block);
+  const children = [el("h2", { textContent: "Email this post" }), panel, box, list, block];
+  if (lists !== null) children.push(listsPanel(lists));
+  root.replaceChildren(...children);
   drawPost();
 }
 
 if (typeof module !== "undefined") {
   module.exports = {
     emNumber, scheduleLabel, timeLabel, shortDate, audienceLabel, audienceKey, stateLabel, opensLabel,
-    blockLine, providerLine, explainAudience, modesFor, whatHappens, EM_STRINGS, renderEmails,
+    blockLine, providerLine, explainAudience, modesFor, whatHappens, listRows, testToValue, EM_STRINGS, renderEmails,
   };
 }
