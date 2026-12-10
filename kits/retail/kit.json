@@ -4,7 +4,7 @@
   "kit": 1,
   "sdk": "^0.30",
   "title": "Small shop",
-  "description": "An online shop for a small independent retailer. Products with photos and stock, a cart with Stripe checkout, delivery and pickup, reviews, an Instagram strip and newsletter sign-up.",
+  "description": "An online shop for an independent store: product pages with live stock, cart, Stripe checkout, delivery or collection, and an orders screen.",
   "plugins": [
     {
       "name": "cart",
@@ -523,16 +523,16 @@
           "url": "/delivery-and-returns"
         },
         {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
           "label": "Contact",
           "url": "/contact"
         },
         {
           "label": "Trade",
           "url": "/trade"
-        },
-        {
-          "label": "FAQ",
-          "url": "/faq"
         },
         {
           "label": "Terms of sale",

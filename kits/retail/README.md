@@ -25,7 +25,7 @@ footer menu. It needs Hatamoto v1.4.7 or newer (`sdk ^0.30`). Plugin details:
     to replace; they are not legal advice.
   - **Visit us**, **About**, **Contact**, **Trade** and **FAQ**, with placeholder text you replace.
 - Header menu: Shop, New in (the new-in grid on Home), Visit us, About, Cart. Footer menu: Delivery
-  and returns, Contact, Trade, FAQ, Terms of sale, Privacy, Withdrawal. A location that already
+  and returns, FAQ, Contact, Trade, Terms of sale, Privacy, Withdrawal. A location that already
   holds a menu is kept: add the items by hand.
 - The six plugins and the `ichi-go-ichi-e` theme, from the registry.
 
@@ -72,8 +72,10 @@ community package there, and ticking it stops the apply.
    webhook signing secret, in test mode first, and add the webhook address
    `/p/cart/stripe/webhook` on your site in the Stripe dashboard. Use live keys only after a test
    order works end to end.
-3. Add your delivery zones and rates, and the pickup address if customers can collect.
-4. Write the legal texts: terms of sale (its path is the `terms_path` setting, `/terms-of-sale`),
+3. Add your delivery zones and rates, and the pickup address if customers can collect (when the
+   installed `cart` version has it).
+4. Write the legal texts: terms of sale (its path is the `terms_path` setting, `/terms-of-sale`,
+   when the installed `cart` version has it),
    privacy, withdrawal, and delivery and returns. The pages the kit creates are templates, not legal
    advice.
 5. Create your categories, then your products under Content > Products, with photos and stock. A
@@ -83,7 +85,8 @@ community package there, and ticking it stops the apply.
 7. Instagram: connect your account in `social-feeds` and add the strip to a page (Home or About).
 8. Newsletter: connect your mail service in `subscriber-sync` and map the sign-up form.
 9. Reviews: set your Google place in `reviews` (and the review link you want customers to use).
-10. Choose the mail sender under Settings > Mail, so order emails come from your own address.
+10. Choose the mail sender under Settings > Mail, so order emails come from your own address (when
+    the installed `cart` version sends order emails).
 11. Replace the placeholder text of every page and the opening hours and address on Home and
     Visit us.
 12. Add a purchase trigger in Google Tag Manager (or your own tracking) on the `/order` page when
@@ -98,7 +101,8 @@ serves it.
 By `cart`, in the plugin's own database:
 
 - Orders and customer contact details (name, email, phone, delivery address): kept 6 years
-  (`retention_years`), then anonymised; the order lines and amounts stay.
+  (`retention_years`), then anonymised; the order lines and amounts stay (when the installed `cart`
+  version has it).
 - Carts: removed 30 days after their last change.
 - Card data: only at Stripe. The site never receives, stores or logs it.
 
