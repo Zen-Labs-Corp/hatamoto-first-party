@@ -10,7 +10,7 @@
     <h1>Listings</h1>
     <nav class="tabs">
       <button id="tab-inventory" type="button" class="tab active">Inventory</button>
-      <button id="tab-enquiries" type="button" class="tab" disabled title="Coming in a later version">Enquiries</button>
+      <button id="tab-enquiries" type="button" class="tab">Enquiries</button>
       <button id="tab-alerts" type="button" class="tab" disabled title="Coming in a later version">Alerts</button>
     </nav>
     <p id="notice" class="notice" hidden></p>
@@ -36,6 +36,33 @@
       <p id="footer" class="muted"></p>
       <div id="pager" class="row"></div>
       <div id="csv" class="row" hidden></div>
+    </section>
+
+    <section id="panel-enquiries" hidden>
+      <p id="enq-notice" class="notice" hidden></p>
+      <div class="row">
+        <label for="enq-status">Status</label>
+        <select id="enq-status">
+          <option value="">All</option>
+          <option value="new">New</option>
+          <option value="contacted">Contacted</option>
+          <option value="booked">Appointment booked</option>
+          <option value="closed">Closed</option>
+        </select>
+        <label for="enq-entry">Entry</label>
+        <select id="enq-entry"><option value="">All</option></select>
+        <button id="enq-export" type="button" hidden>Export CSV</button>
+      </div>
+      <div class="table-scroll">
+        <table id="enq">
+          <thead>
+            <tr><th>Received</th><th>Entry</th><th>Kind</th><th>Status</th><th id="enq-visit">Viewing</th></tr>
+          </thead>
+          <tbody id="enq-rows"></tbody>
+        </table>
+      </div>
+      <div id="enq-pager" class="row"></div>
+      <div id="enq-csv" class="row" hidden></div>
     </section>
   </main>
   <script src="/plugin-ui/_sdk/bridge.js"></script>
