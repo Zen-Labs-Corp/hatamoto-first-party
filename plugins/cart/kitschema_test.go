@@ -98,6 +98,16 @@ func num(t *testing.T, m map[string]any, key string, want float64) {
 	}
 }
 
+func TestProductSummaryPlainTextarea(t *testing.T) {
+	s := obj(t, props(t, readProductSchema(t))["summary"], "summary")
+	if s["format"] != "textarea" || s["x-hm-field"] != "plaintext" {
+		t.Errorf("summary = %v", s)
+	}
+	if _, has := s["maxLength"]; has {
+		t.Error("summary must not cap its length: existing summaries would fail validation")
+	}
+}
+
 func TestProductLimits(t *testing.T) {
 	p := props(t, readProductSchema(t))
 	num(t, obj(t, p["gallery"], "gallery"), "maxItems", 12)

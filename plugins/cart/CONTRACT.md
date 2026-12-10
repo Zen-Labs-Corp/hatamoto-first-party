@@ -338,7 +338,7 @@ The 19 keys, in editor order:
 | `gallery` | array of image | max 12 | cart-catalogue |
 | `price` | number | minimum 0, at most 2 decimals; required; amounts are rounded half-up to the currency's minor unit when read, by the one helper `minorUnits(text, currency)` that every part copies: it parses the decimal text of the value (never float math, so `1.005` gives 101 and not 100) and rounds half-up on the digit after the minor unit; Stripe gets the rounded minor units; display uses the same value | cart-catalogue |
 | `compare_at_price` | number | minimum 0 | cart-catalogue |
-| `summary` | plaintext | | cart-catalogue |
+| `summary` | plaintext (textarea, `format: textarea`) | | cart-catalogue |
 | `details` | rich text | | cart-catalogue |
 | `option_label` | plaintext | max 40 | cart-catalogue |
 | `variants` | array of {`key`, `label`, `sku`, `price`, `image`, `weight_g`, `gtin`} | max 100; `key` and `label` required | cart-catalogue |
@@ -528,6 +528,7 @@ The full kit `schemas[]` entry.
       "summary": {
         "type": "string",
         "title": "Summary",
+        "format": "textarea",
         "x-hm-field": "plaintext"
       },
       "details": {
