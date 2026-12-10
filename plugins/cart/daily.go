@@ -16,7 +16,9 @@ func init() {
 
 // daily runs the once-a-day jobs. The cron fires hourly; a job waits for its
 // hour (UTC, the plugin cannot read the site time zone), runs once per day
-// and swallows its errors: the next hour tries again.
+// and swallows its errors: the next hour tries again. The setting is HH:MM
+// but the cron minute is arbitrary, so the minutes are rounded down to the
+// hour: the job is due on the first tick in hour HH or later.
 func daily() {
 	s, err := readSettings()
 	if err != nil {
@@ -24,7 +26,7 @@ func daily() {
 		return
 	}
 	t := now().UTC()
-	if t.Format("15:04") < s.LowStockHour {
+	if len(s.LowStockHour) < 2 || t.Format("15") < s.LowStockHour[:2] {
 		return
 	}
 	if err := lowStockRun(t, s.LowStock); err != nil {

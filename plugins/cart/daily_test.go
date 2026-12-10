@@ -107,15 +107,32 @@ func TestDailyLowStockRuns(t *testing.T) {
 func TestDailyHonoursTheConfiguredHour(t *testing.T) {
 	e := dailyShop(t, `{"low_stock_hour":"21:30","low_stock_threshold":0}`)
 	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, tracked, updated_at) VALUES ('p-pot', '', 0, 0, true, now())`)
-	atTime(t, "2027-01-01", "21:29")
+	atTime(t, "2027-01-01", "20:59")
 	daily()
 	if n := count(t, e, `SELECT count(*) FROM daily_runs`); n != 0 {
-		t.Fatalf("ran at 21:29: %d", n)
+		t.Fatalf("ran at 20:59: %d", n)
 	}
-	atTime(t, "2027-01-01", "21:30")
+	// the cron minute is arbitrary: minutes are rounded down to the hour
+	atTime(t, "2027-01-01", "21:05")
 	daily()
 	if n := count(t, e, `SELECT count(*) FROM mail_queue`); n != 1 {
-		t.Fatalf("mails at 21:30: %d", n)
+		t.Fatalf("mails at 21:05: %d", n)
+	}
+}
+
+// 23:59 still sends on the tick at 23:05, the only tick of that hour.
+func TestDailyLateHourFiresOnTheHourlyTick(t *testing.T) {
+	e := dailyShop(t, `{"low_stock_hour":"23:59","low_stock_threshold":0}`)
+	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, tracked, updated_at) VALUES ('p-pot', '', 0, 0, true, now())`)
+	atTime(t, "2027-01-01", "22:05")
+	daily()
+	if n := count(t, e, `SELECT count(*) FROM daily_runs`); n != 0 {
+		t.Fatalf("ran at 22:05: %d", n)
+	}
+	atTime(t, "2027-01-01", "23:05")
+	daily()
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE kind = 'owner_low_stock'`); n != 1 {
+		t.Fatalf("mails at 23:05: %d", n)
 	}
 }
 
