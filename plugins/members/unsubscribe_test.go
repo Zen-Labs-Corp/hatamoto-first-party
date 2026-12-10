@@ -277,3 +277,51 @@ func TestUnsubscribePagesHaveNoInlineStyle(t *testing.T) {
 		}
 	}
 }
+
+// With a published /unsubscribe page the mail link lands on the site page, the
+// section shows the confirm link, and the confirm hands back to the page.
+func TestUnsubscribeThemedPage(t *testing.T) {
+	key := unsubKey()
+	tok := signTok(key, kindListUnsub, unsubCode)
+	h, writes := unsubFixture(t)
+	h.entities = append(h.entities, map[string]any{"id": "u1", "path": "/unsubscribe", "status": "published"})
+
+	res := serveUnsubscribe(unsubReq("GET", tok, nil))
+	if res.Status != http.StatusSeeOther || res.Headers["Location"] != "/unsubscribe?t="+url.QueryEscape(tok) || len(writes()) != 0 {
+		t.Fatalf("GET: %d %v writes %v", res.Status, res.Headers, writes())
+	}
+
+	out, _ := pageFilter(pageAt("/unsubscribe", map[string]string{"t": tok}, nil))
+	b := blockOf(t, out, "members_unsubscribe")
+	if b.Content["state"] != "confirm" || len(writes()) != 0 {
+		t.Fatalf("content %v writes %v", b.Content, writes())
+	}
+	html := renderSection(t, "members_unsubscribe", b.Content)
+	i := strings.Index(html, `href="/p/members/unsubscribe?`)
+	if i < 0 || strings.Contains(html, `style="`) || strings.Contains(html, "<form") {
+		t.Fatalf("section: %s", html)
+	}
+	href := html[i+len(`href="`):]
+	u, err := url.Parse(html2text(href[:strings.Index(href, `"`)]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := serveUnsubscribe(unsubReq("GET", u.Query().Get("t"), map[string]string{"yes": u.Query().Get("yes")}))
+	if done.Status != http.StatusSeeOther || done.Headers["Location"] != "/unsubscribe?done=1" || !wroteUnsub(writes()) {
+		t.Fatalf("confirm: %d %v writes %v", done.Status, done.Headers, writes())
+	}
+	out, _ = pageFilter(pageAt("/unsubscribe", map[string]string{"done": "1"}, nil))
+	if html := renderSection(t, "members_unsubscribe", blockOf(t, out, "members_unsubscribe").Content); !strings.Contains(html, "You are unsubscribed") {
+		t.Errorf("done: %s", html)
+	}
+
+	// A bad token shows the invalid state; no token leaves the page alone.
+	out, _ = pageFilter(pageAt("/unsubscribe", map[string]string{"t": "junk"}, nil))
+	if blockOf(t, out, "members_unsubscribe").Content["state"] != "invalid" {
+		t.Error("junk token")
+	}
+	bare := pageAt("/unsubscribe", nil, nil)
+	if out, _ = pageFilter(bare); len(out.Blocks) != len(bare.Blocks) {
+		t.Errorf("bare page changed: %+v", out.Blocks)
+	}
+}

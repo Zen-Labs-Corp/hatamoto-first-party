@@ -154,10 +154,10 @@ func TestManifestRoles(t *testing.T) {
 
 func TestManifestPagePaths(t *testing.T) {
 	m := loadManifest(t)
-	if !slices.Equal(m.PagePaths, []string{"/subscribe", "/signin", "/welcome", "/account"}) {
+	if !slices.Equal(m.PagePaths, []string{"/subscribe", "/signin", "/welcome", "/account", "/unsubscribe"}) {
 		t.Fatalf("page_paths %v", m.PagePaths)
 	}
-	if !slices.Equal(m.PageQuery, []string{"from", "join", "sent", "e", "t", "session_id", "claim"}) {
+	if !slices.Equal(m.PageQuery, []string{"from", "join", "sent", "e", "t", "session_id", "claim", "done"}) {
 		t.Fatalf("page_query %v", m.PageQuery)
 	}
 	if len(m.Cron) != 3 || m.Cron[0].Name != "prune" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "send" || m.Cron[1].Every != "1m" ||

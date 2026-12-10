@@ -55,14 +55,43 @@ func serveUnsubscribe(r sdk.HTTPRequest) sdk.HTTPResponse {
 				logWarn("unsubscribe: " + hostCode(err))
 				return unsubReply(http.StatusServiceUnavailable, "Try again later.")
 			}
+			if sitePageExists(pathUnsubscribe) {
+				return redirectTo(pathUnsubscribe + "?done=1")
+			}
 			return unsubPage(http.StatusOK, "You are unsubscribed",
 				"You will not get any more emails from this site's newsletter. Your membership is unchanged.", "")
 		}
 		return unsubReply(http.StatusNotFound, "This link does not work.")
 	}
-	link := "/p/members/unsubscribe?t=" + url.QueryEscape(tok) + "&yes=" + url.QueryEscape(signTok(key, kindUnsubYes, code))
+	if sitePageExists(pathUnsubscribe) {
+		return redirectTo(pathUnsubscribe + "?t=" + url.QueryEscape(tok))
+	}
+	link := unsubConfirmLink(key, tok, code)
 	return unsubPage(http.StatusOK, "Unsubscribe from the newsletter?",
 		"Confirm to stop the newsletter emails. Your membership is unchanged.", link)
+}
+
+// unsubConfirmLink is the link that unsubscribes: the list token and a second
+// token that only a person following a page link has.
+func unsubConfirmLink(key []byte, tok, code string) string {
+	return "/p/members/unsubscribe?t=" + url.QueryEscape(tok) + "&yes=" + url.QueryEscape(signTok(key, kindUnsubYes, code))
+}
+
+// sitePageExists reports whether the site has a published page at path. The
+// themed unsubscribe pages need one; a site without it gets the plugin's own
+// page.
+func sitePageExists(path string) bool {
+	var e struct {
+		Status string `json:"status"`
+	}
+	return callHost(sdk.FnEntitiesGet, map[string]string{"path": path}, &e) == nil && e.Status == "published"
+}
+
+func redirectTo(path string) sdk.HTTPResponse {
+	return sdk.HTTPResponse{
+		Status:  http.StatusSeeOther,
+		Headers: map[string]string{"Location": path, "Cache-Control": "no-store, private"},
+	}
 }
 
 // unsubscribe stops the newsletter for the member behind a send code. The

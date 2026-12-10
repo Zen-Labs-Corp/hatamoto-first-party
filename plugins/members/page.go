@@ -13,10 +13,14 @@ const (
 	pathSignin    = "/signin"
 	pathWelcome   = "/welcome"
 	pathSubscribe = "/subscribe"
+	// pathUnsubscribe is the site page the unsubscribe link lands on when the
+	// site has one; the plugin route falls back to its own page otherwise.
+	pathUnsubscribe = "/unsubscribe"
 
 	signinType  = "members_signin"
 	welcomeType = "members_welcome"
 	pricingType = "members_pricing"
+	unsubType   = "members_unsubscribe"
 
 	// placeholderAnchor marks a builder block the plugin may fill when the
 	// page carries no block of the section's own type.
@@ -29,6 +33,9 @@ const (
 // host call: the hook runs on every public page view of the site. It never
 // fails a render: a host error or a panic leaves the page as it was.
 func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
+	if p.Path == pathUnsubscribe {
+		return unsubscribeFilter(p), nil
+	}
 	if p.Path != pathSignin && p.Path != pathWelcome && p.Path != pathSubscribe && p.Path != pathAccount {
 		return p, nil
 	}
@@ -203,4 +210,32 @@ func backTitle(path string) string {
 		return "where you were"
 	}
 	return oneLine(e.Name)
+}
+
+// unsubscribeFilter fills the unsubscribe page. Only a list token that checks
+// out (to confirm) or done=1 (after the unsubscribe) shows the section; any
+// other view of the page stays as the owner made it. It writes nothing: the
+// confirm link goes to the plugin route.
+func unsubscribeFilter(p sdk.PageContext) (out sdk.PageContext) {
+	defer func() {
+		if recover() != nil {
+			out = p
+		}
+	}()
+	if p.Query["done"] == "1" {
+		return placeBlock(p, unsubType, map[string]any{"state": "done"})
+	}
+	tok := p.Query["t"]
+	if tok == "" {
+		return p
+	}
+	key, err := nlKey()
+	if err != nil {
+		return p
+	}
+	code, ok := verifyTok(key, kindListUnsub, tok)
+	if !ok {
+		return placeBlock(p, unsubType, map[string]any{"state": "invalid"})
+	}
+	return placeBlock(p, unsubType, map[string]any{"state": "confirm", "link": unsubConfirmLink(key, tok, code)})
 }

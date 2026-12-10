@@ -19,6 +19,7 @@ The plugin owns four page paths:
 - `/signin`: the sign-in form, the "check your email" notice and the Continue button of the emailed link. Plain sign-in never reveals whether an address is a member. **Join free** on `/subscribe` opens `/signin?join=1`: there a new reader gets the double opt-in mail, and its link makes them a free member with a consent record.
 - `/welcome`: where a member lands after signing in, with the welcome text and their email lists.
 - `/account`: the member's plan, email lists, saved posts, a link to download their data, and Sign out.
+- `/unsubscribe` (optional): when the site has a published page at this path, the unsubscribe link in mails opens it and it shows the confirm and done steps in the site's look (a **members_unsubscribe** section; a page without one gets it added). Without the page the plugin shows its own plain page. The one-click unsubscribe of mail apps works either way.
 
 Create these pages with a section of the matching type (`members_pricing`, `members_signin`, `members_welcome`, `members_account`), or add a text block with the anchor `members` and the plugin fills it. A theme can put a Save button on a post with the `plugin/members/save` partial, called with a value that holds the post's `id` and `path`, or with a plain form that posts `entity_id` and `return_to` to `/p/members/save`.
 

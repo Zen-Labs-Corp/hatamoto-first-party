@@ -1,0 +1,13 @@
+{{define "section-members_unsubscribe"}}{{$c := .Content}}<div class="hm-mb">
+<style>
+.hm-mb{max-width:30rem;margin:0 auto;padding:2rem 1rem;line-height:1.5}
+.hm-mb h2{margin:0 0 .5rem}
+.hm-mb-btn{display:inline-block;padding:.55rem 1.1rem;border:1px solid currentColor;border-radius:.4rem;color:inherit;text-decoration:none}
+</style>
+{{if eq $c.state "confirm"}}<h2>Unsubscribe from the newsletter?</h2>
+<p>Confirm to stop the newsletter emails. Your membership is unchanged.</p>
+<p><a class="hm-mb-btn" href="{{$c.link}}">Unsubscribe</a></p>
+{{else if eq $c.state "done"}}<h2>You are unsubscribed</h2>
+<p>You will not get any more emails from this site's newsletter. Your membership is unchanged.</p>
+{{else}}<h2>This link does not work.</h2>
+{{end}}</div>{{end}}
