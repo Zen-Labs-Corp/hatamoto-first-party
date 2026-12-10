@@ -1,0 +1,66 @@
+// Shop admin page, Stock tab: one row per variant with the on-hand count to
+// edit in place, track or stop tracking, and the low and sold-out state. The
+// alert threshold and hour are shown here but changed in Settings.
+const StockTab = (() => {
+  const STATE = { ok: "ok", low: "low", "sold out": "sold out", untracked: "not tracked", unset: "not tracked" };
+  const MAX_ON_HAND = 99999;
+  const CONFLICT = "Max per order does not fit the step or minimum; fix it in the product";
+
+  const HEADS = ["Product", "Variant", "SKU", "On hand", "In carts", "Status"];
+
+  const panel = () => $("#panel-stock");
+
+  async function open() {
+    const data = await run(() => api("GET", "/admin/stock"));
+    if (!data) return;
+    const head = el("div", { className: "row between" }, el("h2", { textContent: "Stock" }),
+      el("span", { textContent: `${data.low} low`, className: data.low > 0 ? "stock-warn" : "muted" }));
+    const body = el("tbody");
+    for (const r of data.rows || []) body.append(row(r));
+    const out = [head];
+    if (!(data.rows || []).length) out.push(p("No products yet. Add them in Content.", "muted"));
+    else {
+      out.push(scrolling(el("table", { className: "stack" }, el("thead", {}, el("tr", {}, ...HEADS.map((h) => th(h, h === "In carts" ? "num" : "")))), body)));
+    }
+    out.push(p(`Low-stock alert at ${data.threshold} \u00b7 Daily email at ${data.hour} UTC (change in Settings)`, "muted"));
+    out.push(p("Edit products in Content.", "muted"));
+    panel().replaceChildren(...out);
+  }
+
+  function post(r, body) {
+    return api("POST", "/admin/stock", { product_id: r.product_id, variant_key: r.variant_key, ...body });
+  }
+
+  function row(r) {
+    const msg = el("span", { className: "stock-warn" });
+    const name = cell(r.product);
+    if (r.rules_conflict) name.append(el("div", { className: "stock-warn", textContent: CONFLICT }));
+    const onHand = cell();
+    const act = async (body, done) => {
+      msg.textContent = "";
+      try {
+        await post(r, body);
+      } catch (e) {
+        msg.textContent = e.message;
+        return;
+      }
+      await open();
+      say(done);
+    };
+    const tracked = r.tracked && r.state !== "untracked";
+    if (tracked) {
+      const input = el("input", { type: "number", min: 0, max: MAX_ON_HAND, step: 1, value: String(r.on_hand ?? 0) });
+      onHand.append(input, " ",
+        button("Save", () => {
+          if (!/^\d{1,5}$/.test(String(input.value).trim())) { msg.textContent = "Enter a whole number from 0 to 99999."; return Promise.resolve(); }
+          return act({ on_hand: Number(input.value), was: r.on_hand, track: true }, "Saved.");
+        }), " ", button("Stop tracking", () => act({ was: r.on_hand, track: false }, "Stopped tracking.")), " ", msg);
+    } else {
+      onHand.append("not tracked ", button("Track", () => act({ on_hand: 0, was: r.on_hand, track: true }, "Now tracked, with 0 on hand.")), " ", msg);
+    }
+    return labelRow(HEADS, name, cell(r.variant || "-"), cell(r.sku || ""), onHand,
+      el("td", { className: "num", textContent: String(r.in_carts) }), cell(STATE[r.state] || r.state));
+  }
+
+  return { open };
+})();

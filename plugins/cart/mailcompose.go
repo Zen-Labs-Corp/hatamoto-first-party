@@ -61,10 +61,15 @@ func (d mailDoc) out() (outMail, bool, error) {
 func compose(kind string, orderID int64, detail string) (outMail, bool, error) {
 	switch kind {
 	case mailOrderConfirmed, mailOwnerNewOrder, mailOwnerPaidShort, mailOwnerAddressCheck, mailOwnerDoublePaid,
-		mailWithdrawalReceived, mailOwnerWithdrawal:
+		mailWithdrawalReceived, mailOwnerWithdrawal,
+		mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled,
+		mailOwnerLowStock:
 	default:
 		logLine("cart mail skipped: mail_kind")
 		return outMail{}, false, nil
+	}
+	if kind == mailOwnerLowStock {
+		return lowStockMail()
 	}
 	o, err := loadOrder(orderID)
 	if err != nil || o == nil || o.Number == 0 {
@@ -91,11 +96,11 @@ func compose(kind string, orderID int64, detail string) (outMail, bool, error) {
 		}
 		doc = withdrawalDoc(o, f, ref, w)
 		doc.To = o.Email
-	case mailOrderConfirmed:
-		if !validEmail(o.Email) {
+	case mailOrderConfirmed, mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled:
+		if o.AnonymisedAt != nil || !validEmail(o.Email) {
 			return outMail{}, false, nil
 		}
-		doc = confirmedDoc(o, f, ref)
+		doc = customerDoc(kind, o, f, ref, detail)
 		doc.To = o.Email
 	default:
 		if f.OwnerEmail == "" {

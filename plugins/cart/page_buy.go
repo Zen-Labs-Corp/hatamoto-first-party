@@ -52,7 +52,7 @@ func buyContent(pr product, stock map[string]int, s settings, inCart int, msg st
 		c["sold_out"] = tracked && avail <= 0
 		if tracked && avail <= 0 {
 			low = append(low, "Sold out")
-		} else if tracked && avail <= lowStockShown {
+		} else if tracked && avail <= s.LowStock {
 			low = append(low, "Only "+strconv.Itoa(avail)+" left")
 		}
 	} else {
@@ -64,7 +64,7 @@ func buyContent(pr product, stock map[string]int, s settings, inCart int, msg st
 			label := v.Label + ", " + cartmath.Short(v.Price, s.Currency)
 			if out {
 				label = v.Label + ", sold out"
-			} else if tracked && avail <= lowStockShown {
+			} else if tracked && avail <= s.LowStock {
 				low = append(low, "Only "+strconv.Itoa(avail)+" left in "+v.Label)
 			}
 			rows = append(rows, map[string]any{"key": v.Key, "label": label, "disabled": out, "checked": i == open})

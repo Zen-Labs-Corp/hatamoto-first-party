@@ -140,7 +140,7 @@ func TestStockState(t *testing.T) {
 		want  stockLevel
 	}{
 		{"zero", plain, map[string]int{"": 0}, "sold_out", stockLevel{State: stockSoldOut}},
-		{"negative", plain, map[string]int{"": -2}, "sold_out", stockLevel{State: stockSoldOut}},
+		{"untracked row", plain, map[string]int{"": -1}, "sold_out", stockLevel{State: stockUntracked}}, // sqlStock reports a stock.tracked = false row as -1
 		{"two left", plain, map[string]int{"": 2}, "sold_out", stockLevel{State: stockLow, Left: 2}},
 		{"five", plain, map[string]int{"": 5}, "sold_out", stockLevel{State: stockIn}},
 		{"no row sold out", plain, nil, "sold_out", stockLevel{State: stockSoldOut}},
@@ -150,11 +150,41 @@ func TestStockState(t *testing.T) {
 		{"variants sum in", two, map[string]int{"a": 2, "b": 2}, "sold_out", stockLevel{State: stockIn}},
 		{"all sold out", two, map[string]int{"a": 0, "b": 0}, "sold_out", stockLevel{State: stockSoldOut}},
 	} {
-		if got := stockState(c.p, c.stock, c.newSt); got != c.want {
+		if got := stockState(c.p, c.stock, c.newSt, 3); got != c.want {
 			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
 		}
 	}
 	if k := variantKeys(plain); len(k) != 1 || k[0] != "" {
 		t.Errorf("keys = %v", k)
+	}
+}
+
+// An untracked row sells without a limit on every surface, whatever on_hand says.
+func TestStockForUntrackedPostgres(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"feed_enabled":true}`
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnEntitiesList {
+			return json.Unmarshal([]byte(`{"items":[
+ {"id":"p-u","schema_slug":"product","name":"Made","status":"published","path":"/p/made","url":"https://example.test/p/made","attributes":{"price":5,"variants":[{"key":"a","label":"A"},{"key":"b","label":"B"}]}}
+],"next_cursor":null}`), out)
+		}
+		return inner(fn, args, out)
+	}
+	t.Cleanup(func() { callHost = inner })
+	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, tracked, updated_at) VALUES ('p-u', 'a', 0, 0, false, now()), ('p-u', 'b', 2, 0, false, now())`)
+	got, err := stockFor([]string{"p-u"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"a", "b"} {
+		if _, tracked := available(got["p-u"], k, "sold_out"); tracked {
+			t.Errorf("variant %s reads %d, want untracked", k, got["p-u"][k])
+		}
+	}
+	body := feedRoute().Body
+	if n := strings.Count(body, "<g:availability>in_stock</g:availability>"); n != 2 || strings.Contains(body, "out_of_stock") || strings.Contains(body, "Only") {
+		t.Errorf("feed: %d in_stock items\n%s", n, body)
 	}
 }

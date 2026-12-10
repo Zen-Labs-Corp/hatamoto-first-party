@@ -18,7 +18,8 @@ The buy box with variants and live stock on product pages, the cart page with it
 ## Settings
 
 - **Stripe secret key** (`sk_...` or restricted `rk_...`) and **Stripe webhook secret** (`whsec_...`): both are write-only. With a test key (`sk_test_`, `rk_test_`) the pages show a "test mode" banner. Without both, checkout stays closed.
-- **Owner email**: receives the new order, stock-ran-out and address-check notices. Leave it empty and those are not sent (the customer's confirmation still is).
+- **Owner email**: receives the new order, stock-ran-out, address-check and low-stock notices. Leave it empty and those are not sent (the customer's confirmation still is); the Shop page shows a warning while it is empty.
+- **Low-stock threshold** and **Low-stock hour** (`HH:MM`, UTC): see Admin below.
 - **Order confirmation text**: added to the customer's email. **Order prefix** (for example `HL-`), **Shop name**, **Sender name**, **Terms path** (default `/terms-of-sale`), **Hold minutes** (30 to 60), tax and promotion code options.
 - **Right of withdrawal** (`withdrawal`): `auto` (on when the shop country is in the EU), `on` or `off`. **Withdrawal days** (14 to 365) and **Grace days after sending** (0 to 60) set the window.
 - **Return address**: printed on the withdrawal receipt and email. **Return window (days)**: shown in the structured data as the return policy (0 means no returns).
@@ -52,6 +53,17 @@ The window opens at payment. For delivery it closes the withdrawal days plus the
 Checkout holds the stock for the hold time, then opens a Stripe Checkout session. The payment is booked only from a signed webhook event, and only for the order the event names: lines and totals always come from the stored order. A hold that lapses is released by the upkeep job; a payment that still arrives later takes the stock again when it is free, otherwise the order is marked paid-short and the owner is told to refund or back-order it. A delivery address outside the regions of the order's delivery zone flags the order "Paid, check address".
 
 The buyer's page is `/order?t=<token>`: the token is a random 128-bit secret in the link of the confirmation email, and a wrong or garbled token shows "Order not found." The page is uncached.
+
+## Admin
+
+The **Shop** page in the admin has three tabs. Owners and editors can see and work orders (pack, print a slip, mark shipped with a tracking link, mark ready and collected) and correct stock. Only the owner can refund, cancel, export the CSV and change zones and pickup places.
+
+- **Orders**: To pack, To collect, Shipped, Withdrawals and All, with counts. An order paid for an address outside its zone's regions is flagged "paid, check address" and comes first in To pack. The detail shows the customer, address or pickup place, lines, note and region. The packing slip (order number, date, address or pickup place, lines with SKU and quantity, note) has a "Hide prices" tick for gift orders; print it from the browser, the page cannot open a print dialog.
+- **Refunds** (owner): full or part, through Stripe, with an optional "put items back in stock" that returns the chosen quantities of counted lines in the same step as the refund is recorded. A failed Stripe call changes nothing. Cancelling a paid order can refund what is left and restock in one step. Refunds made in the Stripe dashboard are not mirrored here.
+- **CSV** (owner): shown in a box to copy, as the page cannot download. Columns: `number`, `created_utc`, `status`, `method`, `name`, `email`, `phone`, `address_line1`, `address_line2`, `city`, `state`, `postal_code`, `country`, `items`, `subtotal`, `delivery`, `tax`, `total`, `refunded`, `currency`, `note`, `region`, `address_check`. Cells that start with `=`, `+`, `-` or `@` are prefixed with `'`. It holds personal data: handle it as such.
+- **Stock**: one row per variant with the on-hand count to edit in place. A count below the units held in open checkouts is refused. "Stop tracking" lets a variant sell without limit; untracked variants never reserve or run out. A product whose max per order does not fit its step or minimum is flagged. The product itself is edited in Content.
+- **Low-stock email**: once a day, on the first hourly check at or after the **Low-stock hour** (UTC, minutes rounded down to the hour), the owner gets a list of tracked variants at or below the **Low-stock threshold**, only when the list is not empty and differs from the previous day's check (a check that sent nothing still counts as the previous one).
+- **Delivery** (owner): zones (at most 10) with countries, up to 5 rates (price, free over, estimate) and an optional "Only these regions" list of up to 50 state codes or postcode starts, each included or excluded; up to 3 pickup places.
 
 ## A5 manual round trip
 

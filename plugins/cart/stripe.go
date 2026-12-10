@@ -84,6 +84,39 @@ func stripeCreateSession(f flow, form url.Values, idemKey string, dl deadline) (
 	return res.ID, res.URL, nil
 }
 
+// maxRefundAmount bounds a refund in minor units; a larger number is a
+// mistake, not a refund.
+const maxRefundAmount = 1_000_000_000
+
+// refundKey is the idempotency key of the refund taken when refundedBefore
+// minor units were already refunded. A retry of the same refund reuses it and
+// gets the refund Stripe already made; a different amount on the same state
+// is refused by Stripe, so a crash between Stripe and the database can never
+// refund twice. It carries the order token, never its id or number.
+func refundKey(token string, refundedBefore int64) string {
+	return "cart-refund-" + token + "-" + strconv.FormatInt(refundedBefore, 10)
+}
+
+// stripeRefund refunds amount of a payment and returns the refund id.
+func stripeRefund(f flow, paymentIntent string, amount int64, idemKey string, dl deadline) (string, error) {
+	if !idRe.MatchString(paymentIntent) || amount < 1 || amount > maxRefundAmount {
+		return "", errProviderRefused
+	}
+	form := url.Values{}
+	form.Set("payment_intent", paymentIntent)
+	form.Set("amount", strconv.FormatInt(amount, 10))
+	var res struct {
+		ID string `json:"id"`
+	}
+	if err := stripeCall(f, "POST", "/v1/refunds", form, idemKey, dl, &res); err != nil {
+		return "", err
+	}
+	if !idRe.MatchString(res.ID) {
+		return "", errProviderBadAnswer
+	}
+	return res.ID, nil
+}
+
 // stripeExpireSessionBy closes a session whose hold ended or that a new one
 // replaced.
 func stripeExpireSessionBy(f flow, id string, dl deadline) error {

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -88,10 +89,10 @@ func TestManifestDiscovery(t *testing.T) {
 		m.BuilderSources[0].Params[0].Name != "category" || m.BuilderSources[0].Params[1].Name != "ids" {
 		t.Errorf("builder_sources = %+v", m.BuilderSources)
 	}
-	if m.UI != nil {
-		t.Error("ui belongs to the admin part")
+	if want := (&sdk.AdminUI{Title: "Shop", Roles: []string{"owner", "editor"}}); !reflect.DeepEqual(m.UI, want) {
+		t.Errorf("ui = %+v, want %+v", m.UI, want)
 	}
-	if len(m.Routes) != 9 {
+	if len(m.Routes) != 25 {
 		t.Fatalf("routes = %v", m.Routes)
 	}
 	for i, p := range []string{"/add", "/update", "/remove", "/note", "/checkout", "/pay", "/stripe/webhook", "/withdraw"} {
@@ -102,19 +103,45 @@ func TestManifestDiscovery(t *testing.T) {
 	if r := m.Routes[8]; r.Method != "GET" || r.Path != "/feed.xml" || !r.Public {
 		t.Errorf("route 8 = %+v, want public GET /feed.xml", r)
 	}
-	if len(m.Cron) != 2 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "5m" || m.Cron[1].Name != "mail" || m.Cron[1].Every != "5m" {
+	admin := []struct {
+		method, path string
+		owner        bool
+	}{
+		{"GET", "/admin/orders", false}, {"GET", "/admin/orders/{id}", false},
+		{"POST", "/admin/orders/{id}/ship", false}, {"POST", "/admin/orders/{id}/ready", false},
+		{"POST", "/admin/orders/{id}/collected", false}, {"POST", "/admin/orders/{id}/refund", true},
+		{"POST", "/admin/orders/{id}/cancel", true}, {"GET", "/admin/orders/{id}/slip", false},
+		{"GET", "/admin/orders.csv", true}, {"GET", "/admin/stock", false}, {"POST", "/admin/stock", false},
+		{"GET", "/admin/zones", true}, {"POST", "/admin/zones", true},
+		{"GET", "/admin/pickups", true}, {"POST", "/admin/pickups", true},
+		{"GET", "/admin/status", false},
+	}
+	for i, a := range admin {
+		r := m.Routes[9+i]
+		var roles []string
+		if !a.owner {
+			roles = []string{"owner", "editor"}
+		}
+		if r.Method != a.method || r.Path != a.path || r.Public || !slices.Equal(r.Roles, roles) {
+			t.Errorf("route %d = %+v, want %s %s roles %v", 9+i, r, a.method, a.path, roles)
+		}
+	}
+	if len(m.Cron) != 3 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "5m" || m.Cron[1].Name != "mail" || m.Cron[1].Every != "5m" ||
+		m.Cron[2].Name != "daily" || m.Cron[2].Every != "1h" {
 		t.Errorf("cron = %v", m.Cron)
 	}
-	if m.Limits.HookTimeoutsMS["on_cron_mail"] != 10000 {
-		t.Errorf("on_cron_mail timeout = %d", m.Limits.HookTimeoutsMS["on_cron_mail"])
+	for _, hook := range []string{"on_cron_mail", "on_cron_daily"} {
+		if m.Limits.HookTimeoutsMS[hook] != 10000 {
+			t.Errorf("%s timeout = %d", hook, m.Limits.HookTimeoutsMS[hook])
+		}
 	}
 	keys := settingKeys(t, m)
-	if len(keys) != 25 {
-		t.Errorf("settings = %v, want 25 keys", keys)
+	if len(keys) != 27 {
+		t.Errorf("settings = %v, want 27 keys", keys)
 	}
 	eq("settings", keys, []string{
 		"allow_promotion_codes", "collect_phone", "confirmation_text", "currency", "feed_enabled", "hold_minutes",
-		"invoice_creation", "new_product_stock", "order_prefix", "owner_email", "prices_include_tax",
+		"invoice_creation", "low_stock_hour", "low_stock_threshold", "new_product_stock", "order_prefix", "owner_email", "prices_include_tax",
 		"retention_years", "return_address", "return_days", "sender_name", "shop_country", "shop_name",
 		"stripe_automatic_tax", "stripe_secret_key", "stripe_webhook_secret", "tax_rate_percent", "terms_path",
 		"withdrawal", "withdrawal_days", "withdrawal_grace_days",
@@ -162,7 +189,7 @@ func TestManifestWasmExports(t *testing.T) {
 		got = append(got, sub[1])
 	}
 	slices.Sort(got)
-	if want := []string{"filter_builder_data", "filter_jsonld_enrich", "filter_render_page", "func_availability", "http_handle", "on_cron_mail", "on_cron_maintain"}; !slices.Equal(got, want) {
+	if want := []string{"filter_builder_data", "filter_jsonld_enrich", "filter_render_page", "func_availability", "http_handle", "on_cron_daily", "on_cron_mail", "on_cron_maintain"}; !slices.Equal(got, want) {
 		t.Errorf("exports = %v, want %v", got, want)
 	}
 	for _, fn := range m.Funcs {

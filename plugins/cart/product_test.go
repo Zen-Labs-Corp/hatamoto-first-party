@@ -170,14 +170,14 @@ func TestStockRead(t *testing.T) {
 }
 
 func TestStockAvailable(t *testing.T) {
-	st := map[string]int{"moss": 4, "ink": 0}
+	st := map[string]int{"moss": 4, "ink": 0, "free": -1}
 	for _, c := range []struct {
 		key, setting string
 		avail        int
 		tracked      bool
 	}{
 		{"moss", "sold_out", 4, true}, {"moss", "untracked", 4, true}, {"ink", "untracked", 0, true},
-		{"sand", "sold_out", 0, true}, {"sand", "untracked", 0, false}, {"sand", "", 0, true},
+		{"free", "sold_out", 0, false}, {"sand", "sold_out", 0, true}, {"sand", "untracked", 0, false}, {"sand", "", 0, true},
 	} {
 		if a, tr := available(st, c.key, c.setting); a != c.avail || tr != c.tracked {
 			t.Errorf("available(%s,%q) = %d,%v want %d,%v", c.key, c.setting, a, tr, c.avail, c.tracked)

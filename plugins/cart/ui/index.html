@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shop</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main>
+    <h1>Shop <span id="mode" class="badge" hidden>Stripe test mode</span></h1>
+    <p id="owner-warning" class="notice error" hidden>No owner email is set, so you get no new-order or low-stock emails. Set one in Settings.</p>
+    <nav class="tabs">
+      <button id="tab-orders" type="button" class="tab">Orders</button>
+      <button id="tab-stock" type="button" class="tab">Stock</button>
+      <button id="tab-delivery" type="button" class="tab">Delivery</button>
+    </nav>
+    <p id="notice" class="notice" role="status" hidden></p>
+
+    <section id="panel-orders" hidden></section>
+    <section id="panel-stock" hidden></section>
+    <section id="panel-delivery" hidden></section>
+    <section id="slip" class="slip" hidden></section>
+  </main>
+  <script src="/plugin-ui/_sdk/bridge.js"></script>
+  <script src="common.js"></script>
+  <script src="orders.js"></script>
+  <script src="stock.js"></script>
+  <script src="delivery.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

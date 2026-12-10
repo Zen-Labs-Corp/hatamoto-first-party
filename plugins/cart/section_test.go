@@ -117,6 +117,12 @@ func TestSectionClassesInContract(t *testing.T) {
 // buyFixture builds the buy box content of a product entry.
 func buyFixture(t *testing.T, attrs string, stock map[string]int, inCart int) map[string]any {
 	t.Helper()
+	return buyFixtureLow(t, attrs, stock, inCart, 3)
+}
+
+// buyFixtureLow is buyFixture with the low_stock_threshold setting.
+func buyFixtureLow(t *testing.T, attrs string, stock map[string]int, inCart, low int) map[string]any {
+	t.Helper()
 	var e entry
 	raw := fmt.Sprintf(`{"id":"p1","schema_slug":"product","name":"Tee","status":"published","path":"/products/tee","attributes":%s}`, attrs)
 	if err := jsonInto(raw, &e); err != nil {
@@ -126,7 +132,7 @@ func buyFixture(t *testing.T, attrs string, stock map[string]int, inCart int) ma
 	if !ok {
 		t.Fatal("fixture is not a product")
 	}
-	return buyContent(pr, stock, settings{Currency: "GBP", NewStock: "sold_out"}, inCart, "")
+	return buyContent(pr, stock, settings{Currency: "GBP", NewStock: "sold_out", LowStock: low}, inCart, "")
 }
 
 func TestSectionGoldens(t *testing.T) {
@@ -180,5 +186,19 @@ func TestSectionBuyDetails(t *testing.T) {
 	one := renderSection(t, "cart_buy", buyFixture(t, `{"price":20,"variants":[{"key":"moss","label":"Moss"}]}`, map[string]int{"moss": 1}, 0))
 	if !strings.Contains(one, `name="variant" value="moss">`) || strings.Contains(one, "fieldset") || !strings.Contains(one, "Only 1 left in Moss") {
 		t.Errorf("single variant box = %s", one)
+	}
+}
+
+func TestBuyBoxUsesTheLowStockThreshold(t *testing.T) {
+	const attrs = `{"price":20}`
+	stock := map[string]int{"": 3}
+	if html := renderSection(t, "cart_buy", buyFixtureLow(t, attrs, stock, 0, 1)); strings.Contains(html, "Only 3 left") {
+		t.Errorf("threshold 1 still shows 3 left: %s", html)
+	}
+	if html := renderSection(t, "cart_buy", buyFixtureLow(t, attrs, map[string]int{"": 4}, 0, 5)); !strings.Contains(html, "Only 4 left") {
+		t.Errorf("threshold 5 hides 4 left: %s", html)
+	}
+	if html := renderSection(t, "cart_buy", buyFixtureLow(t, attrs, stock, 0, 0)); strings.Contains(html, "Only") {
+		t.Errorf("threshold 0 shows a low-stock line: %s", html)
 	}
 }

@@ -57,7 +57,7 @@ func answerProducts(r sdk.BuilderDataRequest) (sdk.BuilderDataRequest, error) {
 	for i, q := range queries {
 		res := sdk.BuilderDataResult{ID: q.ID}
 		for _, p := range found[i] {
-			res.Items = append(res.Items, productItem(p, stockState(p, stock[p.ID], s.NewStock), s.Currency))
+			res.Items = append(res.Items, productItem(p, stockState(p, stock[p.ID], s.NewStock, s.LowStock), s.Currency))
 		}
 		r.Results = append(r.Results, res)
 	}

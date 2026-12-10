@@ -98,8 +98,8 @@ func migrationText(t *testing.T) string {
 
 func TestCatalogueTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
-	if len(files) != 3 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" {
-		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql and 003_one_hold_per_cart.sql", files)
+	if len(files) != 4 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" {
+		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql and 004_admin.sql", files)
 	}
 	text := migrationText(t)
 	for _, want := range []string{
@@ -161,6 +161,31 @@ func TestStockIsNeverWritten(t *testing.T) {
 		}
 		if write.MatchString(strings.Join(code, "\n")) {
 			t.Errorf("%s writes to stock; only holds.go may", f)
+		}
+	}
+}
+
+func TestAdminMigrationAdditive(t *testing.T) {
+	raw, err := os.ReadFile("migrations/004_admin.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, want := range []string{
+		"ALTER TABLE stock ADD COLUMN tracked boolean NOT NULL DEFAULT true",
+		"ALTER TABLE order_lines ADD COLUMN restocked integer NOT NULL DEFAULT 0",
+		"CHECK (restocked >= 0 AND restocked <= qty)",
+		"CREATE TABLE daily_runs", "PRIMARY KEY (job, day)",
+		"CREATE INDEX withdrawals_order ON withdrawals (order_id)",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("004_admin.sql lacks %q", want)
+		}
+	}
+	body := strings.ToLower(sqlLiteral.ReplaceAllString(sqlLineComment.ReplaceAllString(text, ""), "''"))
+	for _, no := range []string{"drop", "rename", "alter column", "delete", "update", "truncate"} {
+		if regexp.MustCompile(`\b` + no + `\b`).MatchString(body) {
+			t.Errorf("004_admin.sql must stay additive: found %q", no)
 		}
 	}
 }

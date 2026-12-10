@@ -67,6 +67,7 @@ type newOrder struct {
 // (product_id, variant_key) order first, so two carts that share products
 // never wait on each other in opposite orders.
 const (
+	// An untracked stock row (tracked = false) is locked but never changed.
 	// reserveSQL: $1 token, $2 cart id, $3 method, $4 zone id, $5 rate key,
 	// $6 rate name, $7 pickup id, $8 pickup JSON, $9 country, $10 region,
 	// $11 currency, $12 items, $13 shipping, $14 total, $15 tax included,
@@ -83,14 +84,14 @@ const (
   UPDATE stock s SET reserved = s.reserved + need.q, updated_at = $18::timestamptz
   FROM need
   WHERE s.product_id = need.product_id AND s.variant_key = need.variant_key
-    AND ($19::boolean OR (SELECT count(*) FROM lk) = (SELECT count(*) FROM need))
+    AND s.tracked AND ($19::boolean OR (SELECT count(*) FROM lk) = (SELECT count(*) FROM need))
   RETURNING s.product_id, s.variant_key
 ), o AS (
   INSERT INTO orders (token, cart_id, status, hold_state, hold_until, method, zone_id, rate_key, rate_name, pickup_id, pickup,
     country, region, currency, items_total, shipping_total, total, tax_included, confirms, terms_at, created_at, updated_at)
   SELECT $1, $2, 'pending', 'held', $17::timestamptz, $3, $4::bigint, $5, $6, $7::bigint, $8::jsonb,
     $9, $10, $11, $12, $13, $14, $15, $16::jsonb, $18::timestamptz, $18::timestamptz, $18::timestamptz
-  WHERE $19::boolean OR (SELECT count(*) FROM r) = (SELECT count(*) FROM need)
+  WHERE $19::boolean OR (SELECT count(*) FROM lk) = (SELECT count(*) FROM need)
   RETURNING id
 ), l AS (
   INSERT INTO order_lines (order_id, pos, product_id, variant_key, name, variant_label, sku, unit_amount, qty, tax_code, weight_g, tracked, no_withdrawal)
@@ -104,6 +105,14 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
 
 	releaseSQL = `UPDATE orders SET hold_state = 'released', status = 'expired', updated_at = $3::timestamptz
   WHERE id = $1 AND hold_state = 'held' AND ($2 = '' OR stripe_session_id = $2)
+  RETURNING id`
+
+	// cancelHeldSQL is the owner cancelling a checkout that holds stock: $1
+	// order id, $2 now, $3 the Stripe session the caller expired ('' when the
+	// order had none). It cancels only that session's checkout: a buyer who
+	// opened a new one meanwhile keeps it. The units go back in the same statement.
+	cancelHeldSQL = `UPDATE orders SET hold_state = 'released', status = 'cancelled', cancelled_at = $2::timestamptz, updated_at = $2::timestamptz
+  WHERE id = $1 AND status = 'pending' AND hold_state = 'held' AND stripe_session_id IS NOT DISTINCT FROM NULLIF($3::text, '')
   RETURNING id`
 
 	releaseCartSQL = `UPDATE orders SET hold_state = 'released', status = 'expired', updated_at = $2::timestamptz
@@ -127,7 +136,7 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
 ), r AS (
   UPDATE stock s SET reserved = s.reserved - n.q, updated_at = $%NOW%::timestamptz
   FROM n
-  WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND (SELECT count(*) FROM lk) >= 0
+  WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
   RETURNING 1
 )
 `
@@ -161,7 +170,7 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
 ), st AS (
   UPDATE stock s SET on_hand = s.on_hand - n.q, reserved = s.reserved - CASE WHEN o.was = 'held' THEN n.q ELSE 0 END, updated_at = $2::timestamptz
   FROM n, o
-  WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND (SELECT count(*) FROM lk) >= 0
+  WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
   RETURNING 1
 ), m AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
@@ -202,8 +211,11 @@ SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o))`
 ), r AS (
   UPDATE stock s SET reserved = s.reserved + n.q, updated_at = $3::timestamptz
   FROM n
-  WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND (SELECT count(*) FROM lk) >= 0
-  RETURNING 1
+  WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
+  RETURNING s.product_id, s.variant_key
+), u AS (
+  UPDATE order_lines l SET tracked = EXISTS (SELECT 1 FROM r WHERE r.product_id = l.product_id AND r.variant_key = l.variant_key)
+  FROM cur WHERE l.order_id = cur.id AND l.tracked
 ), o AS (
   UPDATE orders SET status = 'pending', hold_state = 'held', hold_until = $2::timestamptz, updated_at = $3::timestamptz
   FROM cur WHERE orders.id = cur.id
@@ -221,6 +233,7 @@ func releaseWith(update, nowArg, result string) string {
 
 var (
 	releaseStmt     = releaseWith(releaseSQL, "3", releasedFlag)
+	cancelHeldStmt  = releaseWith(cancelHeldSQL, "2", releasedFlag)
 	releaseCartStmt = releaseWith(releaseCartSQL, "2", releasedList)
 	expireStmt      = releaseWith(expireSQL, "1", releasedList)
 )
@@ -315,6 +328,17 @@ func releaseHold(orderID int64, sessionID string) (bool, error) {
 		Released bool `json:"released"`
 	}
 	err := retryDeadlock(func() error { return dbJSON(releaseStmt, &res, orderID, sessionID, stamp(now())) })
+	return res.Released, err
+}
+
+// cancelHeld cancels a held checkout and frees its units, when it still
+// carries session (the one the caller expired). It reports whether this call
+// did it.
+func cancelHeld(orderID int64, session string) (bool, error) {
+	var res struct {
+		Released bool `json:"released"`
+	}
+	err := retryDeadlock(func() error { return dbJSON(cancelHeldStmt, &res, orderID, stamp(now()), session) })
 	return res.Released, err
 }
 
@@ -430,4 +454,127 @@ func reHold(orderID int64, until time.Time) error {
 		return errState
 	}
 	return nil
+}
+
+// settleSQL records a refund and/or a cancel of a paid order in one statement:
+// the order (money, status), the units that go back to stock, and the buyer's
+// mail. The guard refunded_amount = $2 is the state the caller read before it
+// asked Stripe, so two settles of the same state cannot both apply. Units only
+// go back for a sold order (a paid_short order never took any) and only for
+// tracked lines, at most what the line sold and has not restocked yet (the
+// CHECK of order_lines); the stock rows are locked in key order like every
+// other stock statement.
+//
+// $1 order id, $2 refunded_amount before, $3 amount refunded now (0 for a
+// cancel with nothing left to give back), $4 now, $5 restock JSON
+// [{pos, qty}], $6 cancel, $7 mail kind. A cancel needs everything paid to be
+// refunded after this statement.
+const settleSQL = `WITH o AS (
+  UPDATE orders SET refunded_amount = refunded_amount + $3::bigint,
+    status = CASE WHEN $6::boolean THEN 'cancelled' WHEN refunded_amount + $3::bigint = paid_amount THEN 'refunded' ELSE status END,
+    cancelled_at = CASE WHEN $6::boolean THEN $4::timestamptz ELSE cancelled_at END, updated_at = $4::timestamptz
+  WHERE id = $1::bigint AND refunded_amount = $2::bigint AND refunded_amount + $3::bigint <= COALESCE(paid_amount, 0)
+    AND (($6::boolean AND status IN ('paid', 'paid_short', 'ready', 'refunded') AND refunded_amount + $3::bigint = COALESCE(paid_amount, 0))
+      OR (NOT $6::boolean AND $3::bigint > 0 AND status IN ('paid', 'paid_short', 'shipped', 'ready', 'collected')))
+  RETURNING id, status, hold_state, refunded_amount
+), want AS (
+  SELECT * FROM jsonb_to_recordset($5::jsonb) AS x(pos int, qty int)
+), rl AS (
+  UPDATE order_lines l SET restocked = l.restocked + want.qty FROM want, o
+  WHERE l.order_id = o.id AND l.pos = want.pos AND o.hold_state = 'sold' AND l.tracked AND want.qty > 0
+  RETURNING l.product_id, l.variant_key, want.qty
+), n AS (
+  SELECT product_id, variant_key, sum(qty)::int AS q FROM rl GROUP BY product_id, variant_key
+), lk AS (
+  SELECT s.product_id, s.variant_key FROM stock s JOIN n USING (product_id, variant_key)
+  ORDER BY s.product_id, s.variant_key FOR UPDATE OF s
+), st AS (
+  UPDATE stock s SET on_hand = s.on_hand + n.q, updated_at = $4::timestamptz FROM n
+  WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
+  RETURNING 1
+), m AS (
+  INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
+  SELECT $7::text, o.id, $7::text || ':' || o.id || CASE WHEN $7::text = 'order_refunded' THEN ':' || o.refunded_amount ELSE '' END,
+    $4::timestamptz, $4::timestamptz FROM o
+  ON CONFLICT (dedupe) DO NOTHING
+  RETURNING 1
+)
+SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM o), 'status', (SELECT status FROM o),
+  'refunded_amount', (SELECT refunded_amount FROM o), 'restocked', (SELECT COALESCE(sum(qty), 0) FROM rl))`
+
+// restockLine is the units of one order line that go back to stock.
+type restockLine struct {
+	Pos int `json:"pos"`
+	Qty int `json:"qty"`
+}
+
+// settled is what settleSQL did. Done is false when the order was not in the
+// state the caller read (nothing changed).
+type settled struct {
+	Done           bool    `json:"done"`
+	Status         *string `json:"status"`
+	RefundedAmount int64   `json:"refunded_amount"`
+	Restocked      int     `json:"restocked"`
+}
+
+// settle books a refund (amount > 0) and/or a cancel after Stripe has
+// answered, putting the restock lines back on the shelf in the same statement.
+// before is the order's refunded_amount as read before the Stripe call.
+func settle(id, before, amount int64, restock []restockLine, cancel bool, kind string) (settled, error) {
+	if restock == nil {
+		restock = []restockLine{}
+	}
+	list, err := json.Marshal(restock)
+	if err != nil {
+		return settled{}, err
+	}
+	var res settled
+	err = retryDeadlock(func() error {
+		res = settled{}
+		return dbJSON(settleSQL, &res, id, before, amount, stamp(now()), string(list), cancel, kind)
+	})
+	return res, err
+}
+
+// setStockSQL sets one variant's on-hand count or its tracking. $1 product,
+// $2 variant, $3 on_hand, $4 tracked, $5 was (NULL = the screen saw no row), $6 now.
+// It changes nothing when the row moved since the screen read it, or when the
+// change would drop on_hand below the units held in open checkouts.
+const setStockSQL = `WITH cur AS (
+  SELECT on_hand, reserved FROM stock WHERE product_id = $1 AND variant_key = $2 FOR UPDATE
+), ins AS (
+  INSERT INTO stock (product_id, variant_key, on_hand, reserved, tracked, updated_at)
+  SELECT $1, $2, CASE WHEN $4::boolean THEN $3::int ELSE 0 END, 0, $4::boolean, $6::timestamptz
+  WHERE NOT EXISTS (SELECT 1 FROM cur) AND $5::int IS NULL
+  ON CONFLICT (product_id, variant_key) DO NOTHING RETURNING 1
+), up AS (
+  UPDATE stock s SET on_hand = CASE WHEN $4::boolean THEN $3::int ELSE s.on_hand END, tracked = $4::boolean, updated_at = $6::timestamptz
+  FROM cur WHERE s.product_id = $1 AND s.variant_key = $2 AND cur.on_hand = $5::int
+    AND CASE WHEN $4::boolean THEN $3::int >= cur.reserved ELSE cur.reserved = 0 END
+  RETURNING 1
+) SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM ins) OR EXISTS (SELECT 1 FROM up),
+  'existed', EXISTS (SELECT 1 FROM cur), 'on_hand', (SELECT on_hand FROM cur), 'reserved', COALESCE((SELECT reserved FROM cur), 0))`
+
+// stockResult is what setStockSQL saw: whether it wrote, and the row it found.
+type stockResult struct {
+	Done     bool `json:"done"`
+	Existed  bool `json:"existed"`
+	OnHand   *int `json:"on_hand"`
+	Reserved int  `json:"reserved"`
+}
+
+// setStock sets the on-hand count of one variant (track) or stops tracking it.
+// was is the count the screen showed, nil when it showed no row. A deadlock
+// victim runs once more.
+func setStock(productID, key string, onHand int, track bool, was *int) (stockResult, error) {
+	var res stockResult
+	var wasArg any
+	if was != nil {
+		wasArg = *was
+	}
+	err := retryDeadlock(func() error {
+		res = stockResult{}
+		return dbJSON(setStockSQL, &res, productID, key, onHand, track, wasArg, stamp(now()))
+	})
+	return res, err
 }

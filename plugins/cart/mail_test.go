@@ -129,9 +129,9 @@ func TestMailStopsAndBacksOff(t *testing.T) {
 }
 
 func TestMailDropsWhatCannotBeSent(t *testing.T) {
-	// unknown kind (cart-admin adds its own later), no customer email.
+	// unknown kind, no customer email.
 	h := newMailHost(t, orderJSON(nil),
-		queuedMail{ID: 1, Kind: "order_shipped", OrderID: 7}, queuedMail{ID: 2, Kind: mailOrderConfirmed, OrderID: 7})
+		queuedMail{ID: 1, Kind: "order_unknown", OrderID: 7}, queuedMail{ID: 2, Kind: mailOrderConfirmed, OrderID: 7})
 	if err := drainMail(never, 10); err != nil {
 		t.Fatal(err)
 	}
@@ -480,5 +480,105 @@ func TestMailComposeWithdrawalReadError(t *testing.T) {
 	}
 	if _, ok, err := compose(mailWithdrawalReceived, 7, ""); ok || err == nil {
 		t.Errorf("a read error must retry: ok %v err %v", ok, err)
+	}
+}
+
+var customerKinds = []string{mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled}
+
+func TestMailComposeCustomerKinds(t *testing.T) {
+	pickup := map[string]any{"name": "Test Shop", "address": "1 Test Street", "hours": "Tue to Sat 10-4", "ready_text": "Bring the order number."}
+	wantSubject := map[string]string{
+		mailOrderShipped:   "Your order HL-1042 is on its way",
+		mailOrderReady:     "Your order HL-1042 is ready to collect",
+		mailOrderCollected: "Your order HL-1042 was collected",
+		mailOrderRefunded:  "Refund for your order HL-1042",
+		mailOrderCancelled: "Your order HL-1042 is cancelled",
+	}
+	for _, kind := range customerKinds {
+		h := newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com", "pickup": pickup, "tracking_url": "https://track.example/t/9"}))
+		m, ok, err := compose(kind, 7, "1000")
+		if err != nil || !ok {
+			t.Fatalf("%s: ok %v err %v", kind, ok, err)
+		}
+		_ = h
+		if m.To != "sam@example.com" || m.Subject != wantSubject[kind] {
+			t.Errorf("%s: to %q subject %q", kind, m.To, m.Subject)
+		}
+		// The only link is the buyer's own order link (and the tracking link),
+		// and no secret is in the text.
+		if !strings.Contains(m.Text, "https://shop.example/order?t="+testToken) {
+			t.Errorf("%s: no order link: %s", kind, m.Text)
+		}
+		for _, s := range []string{coKey, coHook, "owner@example.com"} {
+			if strings.Contains(m.Text+m.HTML+m.Subject, s) {
+				t.Errorf("%s: %q is in the mail", kind, s)
+			}
+		}
+	}
+}
+
+func TestMailComposeCustomerDetails(t *testing.T) {
+	pickup := map[string]any{"name": "Test Shop", "address": "1 Test Street", "hours": "Tue to Sat 10-4", "ready_text": "Bring the order number."}
+	newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com", "pickup": pickup, "tracking_url": "https://track.example/t/9"}))
+	m, _, _ := compose(mailOrderShipped, 7, "")
+	if !strings.Contains(m.Text, "Track your parcel: https://track.example/t/9") || !strings.Contains(m.Text, "Going to 12 Elm Road, Leeds") {
+		t.Errorf("shipped: %s", m.Text)
+	}
+	m, _, _ = compose(mailOrderReady, 7, "")
+	if !strings.Contains(m.Text, "Collect from: Test Shop, 1 Test Street, Tue to Sat 10-4.") || !strings.Contains(m.Text, "Bring the order number.") {
+		t.Errorf("ready: %s", m.Text)
+	}
+	m, _, _ = compose(mailOrderRefunded, 7, "1000")
+	if !strings.Contains(m.Text, "Refunded so far: £10.00 of £32.95") {
+		t.Errorf("refunded: %s", m.Text)
+	}
+	m, _, _ = compose(mailOrderRefunded, 7, "")
+	if strings.Contains(m.Text, "Refunded so far") {
+		t.Errorf("refunded without an amount: %s", m.Text)
+	}
+	// A tracking link that is not http(s) is left out of the mail.
+	newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com", "tracking_url": "javascript:alert(1)"}))
+	m, _, _ = compose(mailOrderShipped, 7, "")
+	if strings.Contains(m.Text+m.HTML, "javascript") || strings.Contains(m.Text, "Track your parcel") {
+		t.Errorf("unsafe tracking link in the mail: %s", m.Text)
+	}
+}
+
+func TestMailComposeCustomerKindsNeedARecipient(t *testing.T) {
+	for _, kind := range customerKinds {
+		newMailHost(t, orderJSON(nil)) // no email
+		if _, ok, err := compose(kind, 7, ""); ok || err != nil {
+			t.Errorf("%s without an email: ok %v err %v", kind, ok, err)
+		}
+		newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com", "anonymised_at": "2027-01-01T00:00:00Z"}))
+		if _, ok, err := compose(kind, 7, ""); ok || err != nil {
+			t.Errorf("%s on an anonymised order: ok %v err %v", kind, ok, err)
+		}
+		newMailHost(t, orderJSON(map[string]any{"email": "not an address"}))
+		if _, ok, _ := compose(kind, 7, ""); ok {
+			t.Errorf("%s to a bad address", kind)
+		}
+	}
+	h := newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com"}), queuedMail{ID: 1, Kind: "order_unknown", OrderID: 7})
+	if err := drainMail(never, 5); err != nil || len(h.mails) != 0 || len(h.done) != 1 {
+		t.Errorf("unknown kind: err %v, %d mails, deleted %v", err, len(h.mails), h.done)
+	}
+}
+
+func TestValidTrackingURL(t *testing.T) {
+	cases := []struct {
+		s    string
+		want bool
+	}{
+		{"", true}, {"https://track.example/t/9?x=1", true}, {"http://track.example", true},
+		{"javascript:x", false}, {"ftp://track.example/a", false}, {"https://", false}, {"/relative", false},
+		{"https://track.example/a b", false}, {"https://track.example/a\nb", false}, {"https://track.example/a\x00b", false},
+		{"https://track.example/" + strings.Repeat("a", 500), false},
+		{"https://track.example/" + strings.Repeat("a", 470), true},
+	}
+	for _, c := range cases {
+		if got := validTrackingURL(c.s); got != c.want {
+			t.Errorf("validTrackingURL(%.40q) = %v, want %v", c.s, got, c.want)
+		}
 	}
 }

@@ -1,0 +1,165 @@
+package main
+
+import (
+	"bytes"
+	"encoding/csv"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
+	"hatamoto.dev/sdk"
+)
+
+const (
+	// maxCSVBytes keeps the file well under the 1 MiB answer cap of a plugin
+	// call, leaving room for the JSON escaping of the body.
+	maxCSVBytes = 700 << 10
+	maxCSVRows  = 10000
+	csvBatch    = 500
+	csvBOM      = "\xEF\xBB\xBF"
+)
+
+// csvCell neutralises a text cell a spreadsheet would run as a formula: one
+// that starts with = + - @ or a tab, carriage return or line feed gets a
+// leading quote (a phone number's leading + is exported as '+44...). Money and
+// counts are written as they are.
+func csvCell(s string) string {
+	if s != "" && strings.ContainsRune("=+-@\t\r\n", rune(s[0])) {
+		return "'" + s
+	}
+	return s
+}
+
+// csvHeader is the export: what the owner needs to pack, post and do the
+// books. No payment id, session id or token is in it, and no card data (the
+// shop never has any).
+var csvHeader = []string{"number", "created_utc", "status", "method", "name", "email", "phone",
+	"address_line1", "address_line2", "city", "state", "postal_code", "country", "items",
+	"subtotal", "delivery", "tax", "total", "refunded", "currency", "note", "region", "address_check"}
+
+// csvOrder is one order of the export. Items is "SKU x2; SKU2 x1" (the name
+// when a line has no SKU).
+type csvOrder struct {
+	ID           int64     `json:"id"`
+	Number       int64     `json:"number"`
+	Created      time.Time `json:"created"`
+	Status       string    `json:"status"`
+	Method       string    `json:"method"`
+	Name         string    `json:"name"`
+	Email        string    `json:"email"`
+	Phone        string    `json:"phone"`
+	Line1        string    `json:"line1"`
+	Line2        string    `json:"line2"`
+	City         string    `json:"city"`
+	State        string    `json:"state"`
+	Postal       string    `json:"postal"`
+	Country      string    `json:"country"`
+	Items        string    `json:"items"`
+	Subtotal     int64     `json:"subtotal"`
+	Delivery     int64     `json:"delivery"`
+	Tax          int64     `json:"tax"`
+	Total        int64     `json:"total"`
+	Refunded     int64     `json:"refunded"`
+	Currency     string    `json:"currency"`
+	Note         string    `json:"note"`
+	Region       string    `json:"region"`
+	AddressCheck bool      `json:"address_check"`
+}
+
+// ordersCSV renders the BOM, the header and the rows. It reports false when
+// the file would pass maxBytes. Text cells go through csvCell; money is
+// written with the order's currency exponent.
+func ordersCSV(prefix string, rows []csvOrder, maxBytes int) (string, bool, error) {
+	var buf bytes.Buffer
+	buf.WriteString(csvBOM)
+	w := csv.NewWriter(&buf)
+	if err := w.Write(csvHeader); err != nil {
+		return "", false, err
+	}
+	for _, r := range rows {
+		check := "no"
+		if r.AddressCheck {
+			check = "yes"
+		}
+		rec := []string{
+			csvCell(orderRef(prefix, r.Number)), r.Created.UTC().Format(time.RFC3339), csvCell(r.Status), csvCell(r.Method),
+			csvCell(r.Name), csvCell(r.Email), csvCell(r.Phone),
+			csvCell(r.Line1), csvCell(r.Line2), csvCell(r.City), csvCell(r.State), csvCell(r.Postal), csvCell(r.Country),
+			csvCell(r.Items),
+			cartmath.Decimal(r.Subtotal, r.Currency), cartmath.Decimal(r.Delivery, r.Currency), cartmath.Decimal(r.Tax, r.Currency),
+			cartmath.Decimal(r.Total, r.Currency), cartmath.Decimal(r.Refunded, r.Currency), csvCell(r.Currency),
+			csvCell(r.Note), csvCell(r.Region), check,
+		}
+		if err := w.Write(rec); err != nil {
+			return "", false, err
+		}
+		w.Flush()
+		if buf.Len() > maxBytes {
+			return "", false, w.Error()
+		}
+	}
+	w.Flush()
+	return buf.String(), true, w.Error()
+}
+
+// sqlOrdersCSV is a batch of numbered orders after the id in $1.
+const sqlOrdersCSV = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x.id, 'number', x.number, 'created', x.created_at, 'status', x.status,
+  'method', x.method, 'name', COALESCE(x.name, ''), 'email', COALESCE(x.email, ''), 'phone', COALESCE(x.phone, ''),
+  'line1', COALESCE(x.ship_line1, ''), 'line2', COALESCE(x.ship_line2, ''), 'city', COALESCE(x.ship_city, ''),
+  'state', COALESCE(x.ship_state, ''), 'postal', COALESCE(x.ship_postal_code, ''), 'country', COALESCE(x.ship_country, ''),
+  'items', x.items, 'subtotal', x.items_total, 'delivery', x.shipping_total, 'tax', x.tax_included, 'total', x.total,
+  'refunded', x.refunded_amount, 'currency', x.currency, 'note', x.note, 'region', x.region,
+  'address_check', x.address_check) ORDER BY x.id), '[]'::jsonb)
+FROM (SELECT o.*, COALESCE((SELECT string_agg(COALESCE(NULLIF(l.sku, ''), l.name) || ' x' || l.qty, '; ' ORDER BY l.pos)
+    FROM order_lines l WHERE l.order_id = o.id), '') AS items
+  FROM orders o WHERE o.number IS NOT NULL AND o.id > $1::bigint ORDER BY o.id LIMIT ` + csvBatchText + `) x`
+
+const csvBatchText = "500"
+
+// serveOrdersCSV answers GET /admin/orders.csv (owner). The page shows the
+// text in a box to copy: the sandboxed frame cannot download. A list that does
+// not fit is refused with 413, as a cut file would look complete.
+func serveOrdersCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if !ownerOnly(r.User) {
+		return forbidden()
+	}
+	var rows []csvOrder
+	for len(rows) <= maxCSVRows {
+		var after int64
+		if len(rows) > 0 {
+			after = rows[len(rows)-1].ID
+		}
+		var batch []csvOrder
+		if err := dbJSON(sqlOrdersCSV, &batch, after); err != nil {
+			return unavailable()
+		}
+		rows = append(rows, batch...)
+		if len(batch) < csvBatch {
+			break
+		}
+	}
+	if len(rows) > maxCSVRows {
+		return csvTooLarge()
+	}
+	f, err := readFlow()
+	if err != nil {
+		return unavailable()
+	}
+	body, fits, err := ordersCSV(f.OrderPrefix, rows, maxCSVBytes)
+	switch {
+	case err != nil:
+		return unavailable()
+	case !fits:
+		return csvTooLarge()
+	}
+	return sdk.HTTPResponse{Status: http.StatusOK, Body: body, Headers: map[string]string{
+		"Content-Type":        "text/csv; charset=utf-8",
+		"Content-Disposition": `attachment; filename="orders.csv"`,
+		"Cache-Control":       "no-store",
+	}}
+}
+
+func csvTooLarge() sdk.HTTPResponse {
+	return failReply(http.StatusRequestEntityTooLarge, "too many orders for one file")
+}

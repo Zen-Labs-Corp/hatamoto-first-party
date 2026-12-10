@@ -50,6 +50,7 @@ const (
 	hdrStripeSig = "stripe-signature"
 	cronMaintain = "maintain"
 	cronMail     = "mail"
+	cronDaily    = "daily"
 
 	// Page query keys (section 7).
 	qT    = "t"
@@ -93,6 +94,8 @@ const (
 	sPricesInclTax = "prices_include_tax"
 	sTaxRate       = "tax_rate_percent"
 	sNewStock      = "new_product_stock"
+	sLowStock      = "low_stock_threshold"
+	sLowStockHour  = "low_stock_hour"
 
 	sShopName     = "shop_name"
 	sAutoTax      = "stripe_automatic_tax"
@@ -131,11 +134,18 @@ const (
 	mailOwnerPaidShort    = "owner_paid_short"
 	mailOwnerAddressCheck = "owner_address_check"
 	mailOwnerDoublePaid   = "owner_double_paid"
+	mailOwnerLowStock     = "owner_low_stock"
 
 	mailWithdrawalReceived = "withdrawal_received"
 	mailOwnerWithdrawal    = "owner_withdrawal"
 
-	lowStockShown = 3 // buy box "Only N left"; a code constant, not a setting
+	// Email kinds the owner screens write (section 16.2). The dedupe key of
+	// order_refunded ends in the refunded total after that refund.
+	mailOrderShipped   = "order_shipped"
+	mailOrderReady     = "order_ready"
+	mailOrderCollected = "order_collected"
+	mailOrderRefunded  = "order_refunded"
+	mailOrderCancelled = "order_cancelled"
 
 	// variants.items.key.pattern of kit-schemas/product.json.
 	variantKeyPattern = `^[a-z0-9][a-z0-9-]{0,39}$`

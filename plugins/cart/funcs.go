@@ -40,7 +40,7 @@ func availabilityFunc(args []jsontext.Value) (text string, err error) {
 	if err != nil {
 		return "", nil
 	}
-	switch lvl := stockState(p, stock[id], s.NewStock); lvl.State {
+	switch lvl := stockState(p, stock[id], s.NewStock, s.LowStock); lvl.State {
 	case stockSoldOut:
 		return "Sold out", nil
 	case stockLow:

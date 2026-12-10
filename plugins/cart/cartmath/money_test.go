@@ -71,7 +71,10 @@ func TestDecimal(t *testing.T) {
 		n    int64
 		cur  string
 		want string
-	}{{1400, "GBP", "14.00"}, {5, "GBP", "0.05"}, {1200, "JPY", "1200"}, {1500, "KWD", "1.500"}} {
+	}{
+		{1400, "GBP", "14.00"}, {3295, "GBP", "32.95"}, {5, "GBP", "0.05"}, {0, "gbp", "0.00"}, {100, "USD", "1.00"},
+		{1200, "JPY", "1200"}, {1500, "KWD", "1.500"}, {3295, "JPY", "3295"}, {0, "JPY", "0"}, {1234, "KWD", "1.234"}, {7, "KWD", "0.007"},
+	} {
 		if got := Decimal(c.n, c.cur); got != c.want {
 			t.Errorf("Decimal(%d, %s) = %q, want %q", c.n, c.cur, got, c.want)
 		}

@@ -17,9 +17,10 @@ const (
 )
 
 // sqlStockMany reads the sellable units of many products in one statement.
-// $1 is a JSON array of product ids; the one cell is {product_id: {variant_key: units}}.
+// $1 is a JSON array of product ids; the one cell is {product_id: {variant_key: units}}, -1 for an untracked row
+// (as sqlStock).
 const sqlStockMany = `SELECT COALESCE(jsonb_object_agg(product_id, m), '{}'::jsonb) FROM (
-  SELECT product_id, jsonb_object_agg(variant_key, on_hand - reserved) AS m FROM stock
+  SELECT product_id, jsonb_object_agg(variant_key, CASE WHEN tracked THEN on_hand - reserved ELSE -1 END) AS m FROM stock
   WHERE product_id IN (SELECT jsonb_array_elements_text($1::jsonb)) GROUP BY product_id) s`
 
 // listQuery narrows listProducts to one term.
@@ -118,8 +119,8 @@ func variantKeys(p product) []string {
 }
 
 // stockState: untracked when every variant sells without a limit, in_stock
-// when some do, else sold_out at 0 sellable, low at 1..lowStockShown.
-func stockState(p product, stock map[string]int, newStock string) stockLevel {
+// when some do, else sold_out at 0 sellable, low at 1..lowAt (low_stock_threshold).
+func stockState(p product, stock map[string]int, newStock string, lowAt int) stockLevel {
 	sum, unlimited := 0, 0
 	keys := variantKeys(p)
 	for _, k := range keys {
@@ -137,7 +138,7 @@ func stockState(p product, stock map[string]int, newStock string) stockLevel {
 		return stockLevel{State: stockIn}
 	case sum == 0:
 		return stockLevel{State: stockSoldOut}
-	case sum <= lowStockShown:
+	case sum <= lowAt:
 		return stockLevel{State: stockLow, Left: sum}
 	}
 	return stockLevel{State: stockIn}

@@ -319,9 +319,9 @@ func resolveVariant(p product, key string) (variant, string) {
 	return variant{}, "unknown"
 }
 
-// sqlStock reads the units available per variant key of one product. This
-// plugin never writes the table.
-const sqlStock = `SELECT COALESCE(jsonb_object_agg(variant_key, on_hand - reserved), '{}'::jsonb) FROM stock WHERE product_id = $1`
+// sqlStock reads the units available per variant key of one product; an
+// untracked row reads -1 (also in sqlStockMany: available and stockState map it).
+const sqlStock = `SELECT COALESCE(jsonb_object_agg(variant_key, CASE WHEN tracked THEN on_hand - reserved ELSE -1 END), '{}'::jsonb) FROM stock WHERE product_id = $1`
 
 // readStock returns the available units per variant key ("" for a product
 // without variants). A key without a row is not tracked yet.
@@ -332,10 +332,14 @@ func readStock(productID string) (map[string]int, error) {
 }
 
 // available is the number of units of a variant and whether it is tracked.
-// With no stock row the setting new_product_stock decides: "untracked" sells
-// without a limit, anything else is sold out.
+// An untracked row (-1 from sqlStock) sells without a limit. With no stock row
+// the setting new_product_stock decides: "untracked" sells without a limit,
+// anything else is sold out.
 func available(stock map[string]int, key, newProductStock string) (avail int, tracked bool) {
 	if n, ok := stock[key]; ok {
+		if n < 0 {
+			return 0, false
+		}
 		return n, true
 	}
 	return 0, newProductStock != "untracked"

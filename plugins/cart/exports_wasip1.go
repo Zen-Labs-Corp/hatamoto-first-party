@@ -30,3 +30,6 @@ func onCronMaintainExport() int32 { return guest.Run(guest.CronExport("maintain"
 
 //go:wasmexport on_cron_mail
 func onCronMailExport() int32 { return guest.Run(guest.CronExport("mail")) }
+
+//go:wasmexport on_cron_daily
+func onCronDailyExport() int32 { return guest.Run(guest.CronExport("daily")) }

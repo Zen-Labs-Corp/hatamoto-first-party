@@ -101,3 +101,22 @@ func TestRulesLines(t *testing.T) {
 		t.Errorf("RuleLines = %v want %v", got, want)
 	}
 }
+
+func TestRulesConflict(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		r    Rules
+		want bool
+	}{
+		{"no max", Rules{Step: 6}, false},
+		{"max not a multiple", Rules{Step: 6, Max: 10}, true},
+		{"max a multiple", Rules{Step: 6, Max: 12}, false},
+		{"max below min", Rules{Step: 1, Min: 12, Max: 6}, true},
+		{"min rounds up past max", Rules{Step: 6, Min: 7, Max: 6}, true},
+		{"single step", Rules{Step: 1, Max: 1}, false},
+	} {
+		if got := RulesConflict(c.r); got != c.want {
+			t.Errorf("%s: RulesConflict(%+v) = %v, want %v", c.name, c.r, got, c.want)
+		}
+	}
+}

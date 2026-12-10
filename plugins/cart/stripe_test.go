@@ -318,3 +318,66 @@ func TestVerifyStripeSignature(t *testing.T) {
 		}
 	}
 }
+
+func TestStripeRefundCall(t *testing.T) {
+	h := newFakeHost(t)
+	h.fetch = func(map[string]any) (string, error) { return `{"status":200,"body":"{\"id\":\"re_test_1\"}"}`, nil }
+	key := refundKey(testToken, 500)
+	id, err := stripeRefund(testFlow(), "pi_test_1", 1250, key, deadline{})
+	if err != nil || id != "re_test_1" {
+		t.Fatalf("%q %v", id, err)
+	}
+	c := h.fetches[0]
+	hd := c["headers"].(map[string]string)
+	if c["method"] != "POST" || c["url"] != "https://api.stripe.com/v1/refunds" || hd["Idempotency-Key"] != "cart-refund-"+testToken+"-500" ||
+		hd["Authorization"] != "Bearer "+testStripeKey {
+		t.Errorf("call = %v", c)
+	}
+	if got, _ := url.ParseQuery(c["body"].(string)); got.Get("payment_intent") != "pi_test_1" || got.Get("amount") != "1250" || len(got) != 2 {
+		t.Errorf("body = %v", c["body"])
+	}
+	// The key follows the refund sequence and the token.
+	if refundKey(testToken, 0) == refundKey(testToken, 500) || refundKey(strings.Repeat("b", 32), 500) == key {
+		t.Error("refund keys collide")
+	}
+}
+
+func TestStripeRefundErrors(t *testing.T) {
+	for name, c := range map[string]struct {
+		cell string
+		want error
+	}{
+		"500":      {`{"status":500,"body":"x"}`, errProviderDown},
+		"429":      {`{"status":429,"body":"x"}`, errProviderDown},
+		"400":      {`{"status":400,"body":"` + testStripeKey + `"}`, errProviderRefused},
+		"bad id":   {`{"status":200,"body":"{\"id\":\"re/../x\"}"}`, errProviderBadAnswer},
+		"no id":    {`{"status":200,"body":"{}"}`, errProviderBadAnswer},
+		"not json": {`{"status":200,"body":"nope"}`, errProviderBadAnswer},
+	} {
+		h := newFakeHost(t)
+		h.fetch = func(map[string]any) (string, error) { return c.cell, nil }
+		if _, err := stripeRefund(testFlow(), "pi_test_1", 100, "k", deadline{}); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		} else if strings.Contains(err.Error(), testStripeKey) {
+			t.Errorf("%s: error leaks the key", name)
+		}
+	}
+}
+
+func TestStripeRefundRefusesBadInputWithoutAFetch(t *testing.T) {
+	h := newFakeHost(t)
+	for _, c := range []struct {
+		pi     string
+		amount int64
+	}{{"", 100}, {"pi/../x", 100}, {"pi test", 100}, {"pi_test_1", 0}, {"pi_test_1", -5}, {"pi_test_1", maxRefundAmount + 1}} {
+		if _, err := stripeRefund(testFlow(), c.pi, c.amount, "k", deadline{}); !errors.Is(err, errProviderRefused) {
+			t.Errorf("%q %d: %v", c.pi, c.amount, err)
+		}
+	}
+	if _, err := stripeRefund(flow{}, "pi_test_1", 100, "k", deadline{}); !errors.Is(err, errProviderRefused) {
+		t.Errorf("no key: %v", err)
+	}
+	if len(h.fetches) != 0 {
+		t.Errorf("%d calls reached the host", len(h.fetches))
+	}
+}
