@@ -26,9 +26,11 @@ func init() {
 	})
 }
 
-// maintain is the upkeep: it prunes carts 30 days after their last change and
-// releases the holds that ran out. The steps fail on their own. It stops when the budget is used and swallows its errors: the next run
-// starts again where this one stopped, and the cron never fails.
+// maintain is the upkeep: it prunes carts 30 days after their last change,
+// releases the holds that ran out and anonymises the orders past the retention
+// years. The steps fail on their own. It stops when the budget is used and
+// swallows its errors: the next run starts again where this one stopped, and
+// the cron never fails.
 func maintain(budget time.Duration) {
 	deadline := now().Add(budget)
 	if err := pruneCarts(func() bool { return !now().Before(deadline) }); err != nil {
@@ -36,6 +38,9 @@ func maintain(budget time.Duration) {
 	}
 	if err := expireLapsed(func() bool { return !now().Before(deadline) }); err != nil {
 		logStep("expire", err)
+	}
+	if err := retainOrders(func() bool { return !now().Before(deadline) }); err != nil {
+		logStep("retain", err)
 	}
 }
 

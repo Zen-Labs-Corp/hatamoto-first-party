@@ -1,0 +1,71 @@
+package main
+
+import (
+	"testing"
+	"time"
+)
+
+// seedOldOrder inserts a paid order created at the given interval ago, with
+// every personal column filled, one line and one withdrawal with a reason.
+func seedOldOrder(t *testing.T, e *pgEnvT, token, age string) int64 {
+	t.Helper()
+	seed(t, e, `INSERT INTO orders (token, cart_id, status, hold_state, method, country, region, currency, items_total, shipping_total, total,
+    hold_until, payment_intent, email, name, phone, ship_name, ship_line1, ship_line2, ship_city, ship_state, ship_postal_code, ship_country,
+    note, tracking_url, stripe_session_url, created_at, updated_at, paid_at)
+  VALUES ($1, $1, 'collected', 'sold', 'delivery', 'DE', 'BY', 'EUR', 2000, 500, 2500, now(),
+    'pi_keep', 'sam@example.org', 'Sam Hill', '+49 1', 'Sam Hill', '1 Elm Road', 'Flat 2', 'Munich', 'BY', '80331', 'DE',
+    'leave at the door', 'https://track.example/1', 'https://pay.example/s/1', now() - $2::interval, now() - $2::interval, now() - $2::interval)`, token, age)
+	id := count(t, e, `SELECT id FROM orders WHERE token = $1`, token)
+	seed(t, e, `INSERT INTO order_lines (order_id, pos, product_id, name, unit_amount, qty, tracked) VALUES ($1, 1, 'p1', 'Tea towel', 1000, 2, true)`, id)
+	seed(t, e, `INSERT INTO withdrawals (order_id, requested_at, lines, reason) VALUES ($1, now(), '[{"pos":1,"qty":2}]', 'too small')`, id)
+	return id
+}
+
+func TestPGRetainOrders(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"retention_years":6}`
+	old := seedOldOrder(t, e, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "7 years")
+	recent := seedOldOrder(t, e, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "1 year")
+
+	if err := retainOrders(never); err != nil {
+		t.Fatal(err)
+	}
+	cleared := `SELECT count(*) FROM orders WHERE id = $1 AND anonymised_at IS NOT NULL AND email = '' AND name = '' AND phone = '' AND ship_name = ''
+    AND ship_line1 = '' AND ship_line2 = '' AND ship_city = '' AND ship_state = '' AND ship_postal_code = '' AND region = '' AND note = ''
+    AND tracking_url = '' AND stripe_session_url = ''`
+	if n := count(t, e, cleared, old); n != 1 {
+		t.Error("the old order still holds personal data or is not stamped")
+	}
+	kept := `SELECT count(*) FROM orders WHERE id = $1 AND ship_country = 'DE' AND country = 'DE' AND items_total = 2000 AND shipping_total = 500 AND total = 2500
+    AND payment_intent = 'pi_keep' AND status = 'collected' AND paid_at IS NOT NULL AND created_at < now() - interval '6 years'`
+	if n := count(t, e, kept, old); n != 1 {
+		t.Error("amounts, countries, dates or the payment intent changed")
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_lines WHERE order_id = $1 AND name = 'Tea towel' AND unit_amount = 1000 AND qty = 2`, old); n != 1 {
+		t.Error("the line changed")
+	}
+	if n := count(t, e, `SELECT count(*) FROM withdrawals WHERE order_id = $1 AND reason = '' AND lines = '[{"pos":1,"qty":2}]'::jsonb`, old); n != 1 {
+		t.Error("the withdrawal reason stays or its lines changed")
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND anonymised_at IS NULL AND email = 'sam@example.org' AND note = 'leave at the door'`, recent); n != 1 {
+		t.Error("the recent order was touched")
+	}
+	if n := count(t, e, `SELECT count(*) FROM withdrawals WHERE order_id = $1 AND reason = 'too small'`, recent); n != 1 {
+		t.Error("the recent withdrawal was touched")
+	}
+
+	// A second run changes nothing: no row is selected and the stamp stays.
+	stamped := count(t, e, `SELECT extract(epoch FROM anonymised_at)::bigint FROM orders WHERE id = $1`, old)
+	var res struct {
+		Count int `json:"count"`
+	}
+	if err := dbJSON(sqlRetainOrders, &res, stamp(now().AddDate(-6, 0, 0)), stamp(now().Add(time.Hour))); err != nil || res.Count != 0 {
+		t.Fatalf("second run = %+v, %v", res, err)
+	}
+	if n := count(t, e, `SELECT extract(epoch FROM anonymised_at)::bigint FROM orders WHERE id = $1`, old); n != stamped {
+		t.Error("a second run changed the stamp")
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE anonymised_at IS NOT NULL`); n != 1 {
+		t.Errorf("anonymised orders = %d, want 1", n)
+	}
+}
