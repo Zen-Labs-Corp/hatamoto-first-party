@@ -175,6 +175,10 @@ var msgText = map[string]string{
 	"soldout": "Sold out.",
 	"stock":   "Only %d left.",
 	"note":    "Notes can be up to 500 characters.",
+	"method":  "Please choose how to receive your order.",
+	"region":  "Please choose a region we deliver to.",
+	"ticks":   "Please tick the boxes to continue.",
+	"payment": "Payment is not available right now. Nothing was charged. Please try again.",
 	"error":   "Something went wrong. Please try again.",
 }
 
