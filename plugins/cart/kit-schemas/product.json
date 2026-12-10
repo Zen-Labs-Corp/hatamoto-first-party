@@ -1,0 +1,221 @@
+{
+  "type": "object",
+  "title": "Product",
+  "description": "A product buyers can add to the cart.",
+  "properties": {
+    "gallery": {
+      "type": "array",
+      "title": "Gallery",
+      "items": {
+        "type": "string",
+        "x-hm-field": "image"
+      },
+      "maxItems": 12
+    },
+    "price": {
+      "type": "number",
+      "title": "Price",
+      "description": "Price in the site currency, at most 2 decimals.",
+      "minimum": 0
+    },
+    "compare_at_price": {
+      "type": "number",
+      "title": "Compare-at price",
+      "minimum": 0
+    },
+    "summary": {
+      "type": "string",
+      "title": "Summary",
+      "x-hm-field": "plaintext"
+    },
+    "details": {
+      "type": "string",
+      "title": "Details",
+      "x-hm-field": "richtext"
+    },
+    "option_label": {
+      "type": "string",
+      "title": "Option label",
+      "x-hm-field": "plaintext",
+      "maxLength": 40
+    },
+    "variants": {
+      "type": "array",
+      "title": "Variants",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "x-hm-field": "plaintext",
+            "maxLength": 60
+          },
+          "sku": {
+            "type": "string",
+            "title": "SKU",
+            "x-hm-field": "plaintext",
+            "maxLength": 64
+          },
+          "price": {
+            "type": "number",
+            "title": "Price",
+            "minimum": 0
+          },
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "x-hm-field": "image"
+          },
+          "weight_g": {
+            "type": "integer",
+            "title": "Weight (g)",
+            "minimum": 0
+          },
+          "gtin": {
+            "type": "string",
+            "title": "GTIN",
+            "pattern": "^([0-9]{8}|[0-9]{12,14})$"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "x-hm-order": [
+          "key",
+          "label",
+          "sku",
+          "price",
+          "image",
+          "weight_g",
+          "gtin"
+        ]
+      }
+    },
+    "sku": {
+      "type": "string",
+      "title": "SKU",
+      "x-hm-field": "plaintext",
+      "maxLength": 64
+    },
+    "weight_g": {
+      "type": "integer",
+      "title": "Weight (g)",
+      "minimum": 0
+    },
+    "brand": {
+      "type": "string",
+      "title": "Brand",
+      "x-hm-field": "plaintext",
+      "maxLength": 120
+    },
+    "gtin": {
+      "type": "string",
+      "title": "GTIN",
+      "pattern": "^([0-9]{8}|[0-9]{12,14})$"
+    },
+    "tax_code": {
+      "type": "string",
+      "title": "Tax code",
+      "x-hm-field": "plaintext",
+      "maxLength": 64
+    },
+    "confirm_text": {
+      "type": "string",
+      "title": "Buyer must confirm",
+      "x-hm-field": "plaintext",
+      "maxLength": 200
+    },
+    "pickup_only": {
+      "type": "boolean",
+      "title": "Collection only",
+      "default": false
+    },
+    "max_per_order": {
+      "type": "integer",
+      "title": "Max per order",
+      "minimum": 0,
+      "default": 0
+    },
+    "no_withdrawal": {
+      "type": "boolean",
+      "title": "No right of withdrawal",
+      "default": false
+    },
+    "specs": {
+      "type": "array",
+      "title": "Facts",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "x-hm-field": "plaintext",
+            "maxLength": 40
+          },
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "x-hm-field": "plaintext",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "x-hm-order": [
+          "label",
+          "value"
+        ]
+      }
+    },
+    "quantity_step": {
+      "type": "integer",
+      "title": "Sold in steps of",
+      "minimum": 1,
+      "maximum": 48,
+      "default": 1
+    },
+    "min_per_order": {
+      "type": "integer",
+      "title": "Minimum per order",
+      "minimum": 0,
+      "maximum": 480,
+      "default": 0
+    }
+  },
+  "required": [
+    "price"
+  ],
+  "x-hm-order": [
+    "gallery",
+    "price",
+    "compare_at_price",
+    "summary",
+    "details",
+    "option_label",
+    "variants",
+    "sku",
+    "weight_g",
+    "brand",
+    "gtin",
+    "tax_code",
+    "confirm_text",
+    "pickup_only",
+    "max_per_order",
+    "no_withdrawal",
+    "specs",
+    "quantity_step",
+    "min_per_order"
+  ]
+}
