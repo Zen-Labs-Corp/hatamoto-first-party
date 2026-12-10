@@ -477,6 +477,11 @@ func pay(form url.Values) sdk.HTTPResponse {
 			return refuse(pathCart, "soldout", 0)
 		case errors.Is(err, errState):
 			return see303(pathCheckout)
+		case errors.Is(err, errCartHeld):
+			// The cart started another order that holds stock now: go on to that one.
+			if tok, terr := cartHoldToken(o.CartID); terr == nil && tok != "" {
+				return see303(payStepPath(tok))
+			}
 		}
 		return refuse(pathCheckout, "error", 0)
 	}

@@ -425,6 +425,34 @@ func payPost(t *testing.T, token string) sdk.HTTPResponse {
 	return send(t, post{pattern: "/pay", body: form("t", token)})
 }
 
+// An old order restarted while its cart holds stock for a newer one goes on
+// to the newer order's pay step, not to an error.
+func TestPayRestartCollidingWithTheCartsLiveHold(t *testing.T) {
+	h := newCoHost(t)
+	h.order = coOrder("expired", "released", "2026-12-31T12:00:00Z", 1)
+	h.lines = "[]"
+	h.entities = func(a map[string]any) (string, error) {
+		if a["id"] == "p1" {
+			return `{"id":"p1","schema_slug":"product","name":"Item p1","status":"published","path":"/x","attributes":{"price":20,"variants":[{"key":"moss","label":"Moss","price":14}]}}`, nil
+		}
+		return checkoutEntries(a)
+	}
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case reHoldSQL:
+			return "", hostErrText(`duplicate key value violates unique constraint "orders_one_hold"`)
+		case sqlCartHoldToken:
+			return `"` + strings.Repeat("b", 32) + `"`, nil
+		}
+		return inner(c)
+	}
+	wantSee(t, payPost(t, testToken), "/checkout?step=pay&t="+strings.Repeat("b", 32), "")
+	if len(h.fetches) != 0 {
+		t.Errorf("a session was opened: %v", h.fetches)
+	}
+}
+
 func TestPayRestartsALapsedOrder(t *testing.T) {
 	h := newCoHost(t)
 	h.order = coOrder("expired", "released", "2026-12-31T12:00:00Z", 1)

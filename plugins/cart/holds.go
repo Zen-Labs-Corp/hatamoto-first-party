@@ -409,7 +409,8 @@ func markPaidShort(p paidIn) (bool, error) {
 
 // reHold takes the units of a released order again and opens a new hold until
 // the given time (the pay step's restart). errShort when they are gone,
-// errState when the order is not a released one.
+// errCartHeld when its cart holds stock for another order, errState when the
+// order is not a released one.
 func reHold(orderID int64, until time.Time) error {
 	var res struct {
 		Held bool `json:"held"`
@@ -418,6 +419,8 @@ func reHold(orderID int64, until time.Time) error {
 	switch {
 	case stockRefused(err):
 		return errShort
+	case cartHeld(err):
+		return errCartHeld
 	case err != nil:
 		return err
 	case !res.Held:
