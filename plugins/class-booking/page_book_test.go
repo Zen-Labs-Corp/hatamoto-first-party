@@ -100,7 +100,7 @@ func TestBookPageScreens(t *testing.T) {
 			book, "booked", map[string]string{"greeting": "See you Friday, Lea.", "credits": "Credits left 2 of 3", "first_class": "Arrive 10 minutes early for your first class.",
 				"reminder": "Reminder email the day before. Cancel free until Fri 06:00.", "line": "Fri 18:00 Sample Class  Room A · Instructor One"}},
 		{"full", true, map[string]any{"spaces_left": 0, "source": "membership", "mem_unlimited": true, "waitlist_count": 1}, book, "waitlist",
-			map[string]string{"state": "join", "button": "Join the waitlist (you're 2nd)", "booked_line": "12 of 12 booked", "pay_line": "It uses your membership, so there's nothing to pay.",
+			map[string]string{"state": "join", "button": "Join the waitlist (you're 2nd)", "booked_line": "Instructor One · 12 of 12 booked", "pay_line": "It uses your membership, so there's nothing to pay.",
 				"cutoff_line": "If a spot opens before 16:00 we book you in and email you."}},
 		{"listed", true, map[string]any{"spaces_left": 0, "waitlist_pos": 2}, book, "waitlist", map[string]string{"state": "listed", "position": "You're 2nd on the waitlist."}},
 		{"waitlist full", true, map[string]any{"spaces_left": 0, "waitlist_count": 10}, book, "waitlist", map[string]string{"state": "closed", "text": "The waitlist for this class is full."}},

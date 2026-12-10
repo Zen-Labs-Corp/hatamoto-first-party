@@ -390,7 +390,7 @@ func payLine(v *bookView) string {
 
 // waitlistScreen is the full-class screen: join, listed, or why not.
 func waitlistScreen(v *bookView, set func(string, ...any) map[string]any, csrf, sid string, s settings, start, at time.Time) map[string]any {
-	booked := strconv.Itoa(v.Capacity) + " of " + strconv.Itoa(v.Capacity) + " booked"
+	booked := joinMeta(v.InstructorName, strconv.Itoa(v.Capacity)+" of "+strconv.Itoa(v.Capacity)+" booked")
 	cutoff := start.Add(-time.Duration(s.WaitlistCutoffMinutes) * time.Minute)
 	cutoffLine := "If a spot opens before " + cutoff.Format("15:04") + " we book you in and email you."
 	switch {
