@@ -25,3 +25,8 @@ CREATE TABLE IF NOT EXISTS cb_stripe_state (
   id smallint PRIMARY KEY CONSTRAINT cb_stripe_state_id_chk CHECK (id = 1),
   mode text NOT NULL CONSTRAINT cb_stripe_state_mode_chk CHECK (mode IN ('test', 'live'))
 );
+
+-- A one-way hash of the normalised email, kept when an account that used the
+-- intro offer is deleted, so the offer is one per person.
+ALTER TABLE cb_customers ADD COLUMN IF NOT EXISTS email_key text NULL;
+CREATE INDEX IF NOT EXISTS cb_customers_email_key_idx ON cb_customers (email_key) WHERE email_key IS NOT NULL;

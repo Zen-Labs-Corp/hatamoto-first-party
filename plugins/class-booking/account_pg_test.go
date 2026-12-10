@@ -236,3 +236,44 @@ func TestPGAccountDeleteStripeDownRetried(t *testing.T) {
 		t.Error("maintain did not end the orphan membership")
 	}
 }
+
+// The intro offer is one per person: deleting the account and signing in
+// again, or using a +tag or Gmail dot alias, does not make it buyable again.
+func TestPGIntroSurvivesAccountDeleteAndAliases(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	intro := seedSyncedProduct(t, e, "intro", 3900)
+	signIn := func(addr string) int64 {
+		t.Helper()
+		if _, err := requestLink(addr, "", 15); err != nil {
+			t.Fatal(err)
+		}
+		id := count(t, e, `SELECT id FROM cb_customers WHERE email = $1`, addr)
+		seed(t, e, `INSERT INTO cb_terms_acceptances (customer_id, version) VALUES ($1, 1)`, id)
+		verify(t, e, id)
+		return id
+	}
+	first := signIn("jo.doe@gmail.com")
+	if res := mustStart(t, intro, first, 0); res.Reason != "ok" {
+		t.Fatalf("first intro: %+v", res)
+	}
+	seed(t, e, `UPDATE cb_purchases SET status = 'paid', paid_at = now() WHERE customer_id = $1`, first)
+	cs := signedIn(t, e, first)
+	if res := cs.post("/account/delete", url.Values{"confirm": {"delete"}}); res.Status != http.StatusSeeOther {
+		t.Fatalf("delete %d", res.Status)
+	}
+	for _, addr := range []string{"jo.doe@gmail.com", "jodoe+again@gmail.com", "j.o.d.o.e@googlemail.com"} {
+		id := signIn(addr)
+		if res := mustStart(t, intro, id, 0); res.Reason != "intro" {
+			t.Errorf("%s bought the intro again: %+v", addr, res)
+		}
+		if used, err := introUsed(id); err != nil || !used {
+			t.Errorf("%s: introUsed %v %v", addr, used, err)
+		}
+	}
+	if id := signIn("someone.else@gmail.com"); true {
+		if res := mustStart(t, intro, id, 0); res.Reason != "ok" {
+			t.Errorf("another person: %+v", res)
+		}
+	}
+}

@@ -119,3 +119,18 @@ func TestSiteOrigin(t *testing.T) {
 		t.Errorf("siteOrigin on host error = %q", got)
 	}
 }
+
+func TestEmailKey(t *testing.T) {
+	same := []string{"jo.doe@gmail.com", "JoDoe@gmail.com", " jo.doe+yoga@googlemail.com ", "j.o.d.o.e+x@gmail.com"}
+	for _, a := range same[1:] {
+		if emailKey(a) != emailKey(same[0]) {
+			t.Errorf("%q and %q differ", a, same[0])
+		}
+	}
+	if emailKey("jo.doe@example.com") == emailKey("jodoe@example.com") {
+		t.Error("dots are only dropped for Gmail")
+	}
+	if emailKey("a+x@example.com") != emailKey("a@example.com") || emailKey("a@example.com") == emailKey("b@example.com") {
+		t.Error("the +tag rule is wrong")
+	}
+}

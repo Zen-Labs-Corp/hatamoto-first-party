@@ -33,9 +33,11 @@ const dataSQL = `SELECT jsonb_build_object(
 // deleteSQL anonymises a customer: name, address, phone and payment id go, future bookings
 // are cancelled, the waitlist, sessions and sign-in links are dropped. Credits,
 // purchases, memberships, terms acceptances and past bookings stay (the
-// finance and legal record) and keep pointing at the anonymised row. $1
-// customer. The Stripe subscriptions are cancelled first (endAccountMemberships).
-const deleteSQL = `WITH c AS (UPDATE cb_customers SET email = 'deleted-' || id || '@invalid', name = '', phone = NULL, stripe_customer_id = NULL, anonymised_at = now()
+// finance and legal record) and keep pointing at the anonymised row. The
+// email key stays only when the customer used the intro offer, so it cannot be
+// bought again with the same address. $1 and $2 customer. The Stripe subscriptions are cancelled first (endAccountMemberships).
+const deleteSQL = `WITH c AS (UPDATE cb_customers SET email = 'deleted-' || id || '@invalid', name = '', phone = NULL, stripe_customer_id = NULL, anonymised_at = now(),
+   email_key = CASE WHEN ` + introUsedSQL + ` THEN email_key END
    WHERE id = $1::bigint AND anonymised_at IS NULL RETURNING id),
  b AS (UPDATE cb_bookings SET status = 'cancelled', cancelled_at = now(), updated_at = now()
    WHERE customer_id IN (SELECT id FROM c) AND status IN ('held', 'booked') AND starts_at > now() RETURNING id),
@@ -79,7 +81,7 @@ func serveAccountDelete(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return see303("/account", nil, cookies...)
 	}
 	endAccountMemberships(sess.CustomerID)
-	if err := dbJSON(deleteSQL, &struct{}{}, sess.CustomerID); err != nil {
+	if err := dbJSON(deleteSQL, &struct{}{}, sess.CustomerID, sess.CustomerID); err != nil {
 		logStep("delete account", err)
 		return plain(http.StatusServiceUnavailable, "try again later")
 	}

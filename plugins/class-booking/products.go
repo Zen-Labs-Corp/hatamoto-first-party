@@ -219,14 +219,21 @@ func renewalTerms(p product, s settings) string {
 		" until you cancel. Cancel any time from My account; it ends at the end of the paid month."
 }
 
+// sameCustomerSQL is the ids of the customer $2 and of every row with the
+// same email key.
+const sameCustomerSQL = `(SELECT k.id FROM cb_customers k WHERE k.id = $2::bigint
+   OR (k.email_key IS NOT NULL AND k.email_key = (SELECT m.email_key FROM cb_customers m WHERE m.id = $2::bigint)))`
+
 // introUsedSQL is an expression over the argument $2 (a customer id): true
 // when the customer may NOT buy an intro offer, because they have a paid,
 // refunded or just-started intro purchase (any method, so a desk sale counts)
-// or have been to a class. One definition for the pages and the checkout.
+// or have been to a class. It counts every account of the same person: the
+// customer rows with the same email key (emailKey), among them a deleted
+// account that used the offer. One definition for the pages and the checkout.
 const introUsedSQL = `(EXISTS (SELECT 1 FROM cb_purchases ip JOIN cb_products ipr ON ipr.id = ip.product_id
-        WHERE ip.customer_id = $2::bigint AND ipr.kind = 'intro'
+        WHERE ip.customer_id IN ` + sameCustomerSQL + ` AND ipr.kind = 'intro'
           AND (ip.status IN ('paid', 'refunded') OR (ip.status = 'pending' AND ip.created_at > now() - interval '35 minutes')))
-   OR EXISTS (SELECT 1 FROM cb_bookings ib WHERE ib.customer_id = $2::bigint
+   OR EXISTS (SELECT 1 FROM cb_bookings ib WHERE ib.customer_id IN ` + sameCustomerSQL + `
           AND (ib.status IN ('attended', 'no_show', 'late_cancelled') OR (ib.status = 'booked' AND ib.starts_at < now()))))`
 
 // introUsed reports that the customer may not buy an intro offer.
