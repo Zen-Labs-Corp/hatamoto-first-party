@@ -91,6 +91,19 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/admin/products", "owner"},
 	{"POST", "/admin/products/{id}/archive", "owner"},
 	{"GET", "/admin/stripe", "owner"},
+	{"GET", "/admin/today", "owner,editor"},
+	{"GET", "/admin/sessions/{id}/roster", "owner,editor"},
+	{"POST", "/admin/bookings/{id}/checkin", "owner,editor"},
+	{"POST", "/admin/bookings/{id}/noshow", "owner,editor"},
+	{"POST", "/admin/sessions/{id}/walkin", "owner,editor"},
+	{"POST", "/admin/bookings/{id}/paid", "owner,editor"},
+	{"POST", "/admin/bookings/{id}/cancel", "owner,editor"},
+	{"GET", "/admin/customers", "owner,editor"},
+	{"POST", "/admin/customers", "owner,editor"},
+	{"GET", "/admin/customers/{id}", "owner,editor"},
+	{"POST", "/admin/customers/{id}/purchases", "owner,editor"},
+	{"POST", "/admin/customers/{id}/delete", "owner"},
+	{"GET", "/admin/exports/customers.csv", "owner"},
 }
 
 // publicRouteRows are the public routes of online booking (CONTRACT.md
@@ -382,5 +395,32 @@ func TestManifestPay(t *testing.T) {
 	}
 	if !strings.Contains(raw, `"from_price"`) {
 		t.Error("the from_price function is not declared")
+	}
+}
+
+// TestManifestDesk: every desk route is non-public with the roles of
+// deskRoutes, and the desk lane adds no permission and no version bump.
+func TestManifestDesk(t *testing.T) {
+	m := loadManifest(t)
+	if m.Version != "0.1.0" {
+		t.Errorf("version %q", m.Version)
+	}
+	roles := map[string][]string{}
+	for _, r := range m.Routes {
+		if !r.Public {
+			roles[r.Method+" "+r.Path] = r.Roles
+		}
+	}
+	for _, d := range deskRoutes {
+		want := []string{"owner", "editor"}
+		if d.ownerOnly {
+			want = []string{"owner"}
+		}
+		if got, ok := roles[d.method+" "+d.pattern]; !ok || !slices.Equal(got, want) {
+			t.Errorf("desk route %s %s: present %v, roles %v, want %v", d.method, d.pattern, ok, got, want)
+		}
+	}
+	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, []string{"db", "entities.read", "http.fetch", "log", "mail.send", "settings"}) {
+		t.Errorf("permissions = %v", perms)
 	}
 }

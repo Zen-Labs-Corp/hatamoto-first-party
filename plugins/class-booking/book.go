@@ -41,7 +41,15 @@ HAVING sum(k.delta) > 0 AND (min(k.expires_at) FILTER (WHERE k.delta > 0) IS NUL
 // bookSQL gives one place of a session to a customer, or says why not. Args:
 // $1 session, $2 customer, $3 class category, $4 allow desk, $5 terms version,
 // $6 opens before, $7 time zone, $8 waitlist id (0 = direct booking), $9
-// cutoff minutes (0 = none), $10 expected source (” = any).
+// cutoff minutes (0 = none), $10 expected source (” = any), $11 desk (staff
+// walk-in), $12 add anyway, $13 actor role, $14 actor id.
+//
+// A desk booking is the front desk's walk-in: it skips the terms and the
+// booking horizon ($6) and is allowed until the class ends, and it writes an
+// audit row for the actor ($13, $14). With $12 as well it ignores the capacity
+// (the owner adds one more person; the audit detail says over_capacity) but
+// still bumps claim_seq guarded by the value it read. All four are false or ”
+// for every other caller, which then behaves as before.
 //
 // "closed" is: session missing, not scheduled, started, not open yet ($6),
 // inside the cutoff when $9 > 0, customer missing or anonymised, or $8 > 0 and
@@ -61,18 +69,20 @@ const bookSQL = `WITH s AS (SELECT s.id, s.starts_at, s.ends_at, s.capacity, s.c
  lot AS (` + usableLotSQL + `),
  pick AS (SELECT CASE WHEN EXISTS (SELECT 1 FROM mem) THEN 'membership' WHEN EXISTS (SELECT 1 FROM lot) THEN 'credit' WHEN $4::boolean THEN 'desk' END AS source),
  why AS (SELECT CASE
-    WHEN NOT EXISTS (SELECT 1 FROM s) OR (SELECT status FROM s) <> 'scheduled' OR (SELECT starts_at FROM s) <= now() OR (SELECT starts_at FROM s) >= $6::timestamptz
+    WHEN NOT EXISTS (SELECT 1 FROM s) OR (SELECT status FROM s) <> 'scheduled'
+      OR CASE WHEN $11::boolean THEN (SELECT ends_at FROM s) <= now() ELSE (SELECT starts_at FROM s) <= now() OR (SELECT starts_at FROM s) >= $6::timestamptz END
       OR ($9::int > 0 AND (SELECT starts_at FROM s) - make_interval(mins => $9::int) <= now())
       OR NOT EXISTS (SELECT 1 FROM c)
       OR ($8::bigint > 0 AND NOT EXISTS (SELECT 1 FROM cb_waitlist w WHERE w.id = $8::bigint AND w.session_id = $1::bigint AND w.customer_id = $2::bigint)) THEN 'closed'
-    WHEN EXISTS (SELECT 1 FROM cb_bookings a WHERE a.session_id = $1::bigint AND a.customer_id = $2::bigint AND a.status IN ('held', 'booked')) THEN 'already'
-    WHEN NOT EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = $2::bigint AND t.version = $5::int) THEN 'terms'
-    WHEN (SELECT spaces_left FROM s) < 1 THEN 'full'
+    WHEN EXISTS (SELECT 1 FROM cb_bookings a WHERE a.session_id = $1::bigint AND a.customer_id = $2::bigint
+      AND (a.status IN ('held', 'booked') OR ($11::boolean AND a.status IN ('attended', 'no_show')))) THEN 'already'
+    WHEN NOT $11::boolean AND NOT EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = $2::bigint AND t.version = $5::int) THEN 'terms'
+    WHEN NOT ($11::boolean AND $12::boolean) AND (SELECT spaces_left FROM s) < 1 THEN 'full'
     WHEN (SELECT source FROM pick) IS NULL THEN 'no_payment'
     WHEN $10::text <> '' AND (SELECT source FROM pick) <> $10::text THEN 'changed'
     ELSE 'ok' END AS reason),
  ls AS (UPDATE cb_sessions x SET claim_seq = x.claim_seq + 1 FROM s WHERE x.id = s.id AND x.claim_seq = s.claim_seq
-    AND x.capacity > s.capacity - s.spaces_left AND (SELECT reason FROM why) = 'ok' RETURNING x.id),
+    AND (($11::boolean AND $12::boolean) OR x.capacity > s.capacity - s.spaces_left) AND (SELECT reason FROM why) = 'ok' RETURNING x.id),
  lc AS (UPDATE cb_customers y SET spend_seq = y.spend_seq + 1, last_seen_at = now() FROM c WHERE y.id = c.id AND y.spend_seq = c.spend_seq AND EXISTS (SELECT 1 FROM ls) RETURNING y.id),
  b AS (INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, first_class, status, source, purchase_id, membership_id)
     SELECT s.id, $2::bigint, s.starts_at, s.ends_at,
@@ -84,6 +94,9 @@ const bookSQL = `WITH s AS (SELECT s.id, s.starts_at, s.ends_at, s.capacity, s.c
  k AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id, booking_id, expires_at)
     SELECT $2::bigint, -1, 'booking', b.purchase_id, b.id, (SELECT expires_at FROM lot) FROM b WHERE b.source = 'credit' RETURNING id),
  w AS (DELETE FROM cb_waitlist WHERE id = $8::bigint AND EXISTS (SELECT 1 FROM b) RETURNING id),
+ au AS (INSERT INTO cb_audit (actor_role, actor_id, action, ref_kind, ref_id, detail)
+    SELECT $13::text, $14::text, 'walkin', 'booking', b.id, CASE WHEN (SELECT spaces_left FROM s) < 1 THEN 'over_capacity' ELSE '' END
+    FROM b WHERE $11::boolean RETURNING id),
  q AS (INSERT INTO cb_mail_queue (kind, ref_id) SELECT CASE WHEN $8::bigint > 0 THEN 'waitlist_promoted' ELSE 'booked' END, b.id FROM b
     ON CONFLICT ON CONSTRAINT cb_mail_queue_kind_ref_key DO NOTHING RETURNING id)
 SELECT jsonb_build_object('reason', CASE WHEN EXISTS (SELECT 1 FROM b) THEN 'booked' WHEN (SELECT reason FROM why) = 'ok' THEN 'retry' ELSE (SELECT reason FROM why) END,
@@ -100,6 +113,10 @@ type bookArgs struct {
 	WaitlistID        int64
 	CutoffMinutes     int
 	Expect            string
+	// Desk marks a staff walk-in, AddAnyway lets it exceed the capacity, and
+	// ActorRole and ActorID name the staff member for the audit row.
+	Desk, AddAnyway    bool
+	ActorRole, ActorID string
 }
 
 // bookResult is what bookSQL answers. Reason is one of booked, closed,
@@ -121,7 +138,8 @@ func bookSeat(a bookArgs) (bookResult, error) {
 	for range bookTries {
 		var res bookResult
 		err := dbJSON(bookSQL, &res, a.Session, a.Customer, a.Category, a.AllowDesk, a.TermsVersion,
-			a.OpensBefore.UTC().Format(time.RFC3339), a.TZ, a.WaitlistID, a.CutoffMinutes, a.Expect)
+			a.OpensBefore.UTC().Format(time.RFC3339), a.TZ, a.WaitlistID, a.CutoffMinutes, a.Expect,
+			a.Desk, a.AddAnyway && a.Desk, a.ActorRole, a.ActorID)
 		if err != nil {
 			// A booking of the same customer on the same session that
 			// committed in between.

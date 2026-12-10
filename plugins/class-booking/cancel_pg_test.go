@@ -239,3 +239,17 @@ func TestPGCancelAfterRefundGivesNothingBack(t *testing.T) {
 		t.Errorf("balance %d, want 0", got)
 	}
 }
+
+// TestPGPublicCancelNoAudit: a customer's own cancel writes no audit row.
+func TestPGPublicCancelNoAudit(t *testing.T) {
+	r := newCancelRig(t, "")
+	seedCredits(t, r.e, r.id, 1, "", "all")
+	b := mustBook(t, args(r.session, r.id))
+	r.cancel(t, r.session, "0")
+	if got := r.status(t, b.BookingID); got != "cancelled" {
+		t.Fatalf("status %q", got)
+	}
+	if n := count(t, r.e, `SELECT count(*) FROM cb_audit`); n != 0 {
+		t.Errorf("%d audit rows for the customer's own cancel", n)
+	}
+}

@@ -95,7 +95,7 @@ func TestBookPassesTheSourceAndSettings(t *testing.T) {
 			args = c.args
 		}
 	}
-	if len(args) != 10 || args[0] != 7.0 && args[0] != int64(7) || args[2] != "yoga" || args[3] != false || args[4] != 3 || args[6] != "Europe/Berlin" || args[7] != int64(0) || args[9] != "credit" {
+	if len(args) != 14 || args[0] != 7.0 && args[0] != int64(7) || args[2] != "yoga" || args[3] != false || args[4] != 3 || args[6] != "Europe/Berlin" || args[7] != int64(0) || args[9] != "credit" || args[10] != false || args[11] != false || args[12] != "" || args[13] != "" {
 		t.Errorf("statement args = %#v", args)
 	}
 }

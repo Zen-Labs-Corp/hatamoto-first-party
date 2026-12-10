@@ -22,9 +22,9 @@ func init() {
 
 // maintain is the hourly upkeep. Each step stops when the budget is used and
 // swallows its own error: the next run starts again where this one stopped,
-// and the cron never fails. Later lanes add their steps here (CONTRACT.md
-// section 11): retention (desk); pay's steps follow the timetable (old webhook
-// ids, expired credits, products Stripe is behind on).
+// and the cron never fails (CONTRACT.md section 11). After the timetable come
+// pay's steps (old webhook ids, expired credits, products Stripe is behind on,
+// subscriptions of deleted accounts) and last the retention of customer data.
 func maintain(budget time.Duration) {
 	deadline := now().Add(budget)
 	over := func() bool { return !now().Before(deadline) }
@@ -47,4 +47,15 @@ func maintain(budget time.Duration) {
 		return
 	}
 	endOrphanMemberships(over, deadline)
+	if over() {
+		return
+	}
+	st, err := loadSettings()
+	if err != nil {
+		logStep("retention settings", err)
+		return
+	}
+	if err := retention(st, over); err != nil {
+		logStep("retention", err)
+	}
 }

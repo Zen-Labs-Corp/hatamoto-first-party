@@ -53,7 +53,9 @@ func cancelText(late bool, source string, unlimited bool, s settings, start time
 // cancel with the forfeit rule is "late_cancelled" and writes no ledger row (a
 // limited membership counts it, an unlimited one only notes it). The cancel
 // only happens when the lateness the customer was shown is still true ($3).
-// $1 session, $2 customer, $3 expected late, $4 window hours, $5 rule.
+// $1 session, $2 customer, $3 expected late, $4 window hours, $5 rule, $6
+// actor role (” for the customer's own cancel: no audit row), $7 actor id, $8
+// waived (the desk cancelled with the rule set to free; the audit row says so).
 const cancelSQL = `WITH b AS (SELECT id, starts_at, (starts_at - make_interval(hours => $4::int) <= now()) AS late FROM cb_bookings
    WHERE session_id = $1::bigint AND customer_id = $2::bigint AND status = 'booked' AND starts_at > now()),
  u AS (UPDATE cb_bookings x SET status = CASE WHEN b.late AND $5::text = 'forfeit' THEN 'late_cancelled' ELSE 'cancelled' END,
@@ -64,8 +66,11 @@ const cancelSQL = `WITH b AS (SELECT id, starts_at, (starts_at - make_interval(h
    FROM u WHERE EXISTS (SELECT 1 FROM cb_credits d WHERE d.booking_id = u.id AND d.reason = 'booking') AND u.status = 'cancelled'
      AND NOT EXISTS (SELECT 1 FROM cb_purchases pu WHERE pu.id = u.purchase_id AND pu.status = 'refunded') RETURNING id),
  q AS (INSERT INTO cb_mail_queue (kind, ref_id) SELECT CASE WHEN u.status = 'late_cancelled' THEN 'late_cancel' ELSE 'cancelled' END, u.id FROM u
-   ON CONFLICT ON CONSTRAINT cb_mail_queue_kind_ref_key DO NOTHING RETURNING id)
-SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM b), 'done', EXISTS (SELECT 1 FROM u), 'late_now', COALESCE((SELECT late FROM b), false))`
+   ON CONFLICT ON CONSTRAINT cb_mail_queue_kind_ref_key DO NOTHING RETURNING id),
+ au AS (INSERT INTO cb_audit (actor_role, actor_id, action, ref_kind, ref_id, detail)
+   SELECT $6::text, $7::text, 'booking_cancel', 'booking', u.id, CASE WHEN $8::boolean THEN 'waived' ELSE '' END FROM u WHERE $6::text <> '' RETURNING id)
+SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM b), 'done', EXISTS (SELECT 1 FROM u), 'late_now', COALESCE((SELECT late FROM b), false),
+  'credit_back', EXISTS (SELECT 1 FROM k))`
 
 // promoteAfterCancel gives the places a cancel freed to the waitlist.
 func promoteAfterCancel(sessionID int64, s settings) {
@@ -95,7 +100,7 @@ func serveCancel(r sdk.HTTPRequest) sdk.HTTPResponse {
 		Done    bool `json:"done"`
 		LateNow bool `json:"late_now"`
 	}
-	if err := dbJSON(cancelSQL, &out, id, sess.CustomerID, late, st.CancelWindowHours, st.LateCancelRule); err != nil {
+	if err := dbJSON(cancelSQL, &out, id, sess.CustomerID, late, st.CancelWindowHours, st.LateCancelRule, "", "", false); err != nil {
 		logStep("cancel", err)
 		return plain(http.StatusServiceUnavailable, "try again later")
 	}

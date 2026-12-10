@@ -20,7 +20,7 @@ func TestMaintainSwallowsHostErrors(t *testing.T) {
 	}
 	maintain(time.Second)
 	// every step runs and logs its own failure: a broken step never starves the others
-	want := []string{"class-booking generate failed: unavailable", "class-booking prune events failed: unavailable", "class-booking expire credits failed: unavailable", "class-booking orphan memberships failed: unavailable"}
+	want := []string{"class-booking generate failed: unavailable", "class-booking prune events failed: unavailable", "class-booking expire credits failed: unavailable", "class-booking orphan memberships failed: unavailable", "class-booking retention failed: unavailable"}
 	if strings.Join(h.logs, "|") != strings.Join(want, "|") {
 		t.Errorf("logs = %v", h.logs)
 	}
@@ -206,5 +206,60 @@ func TestMaintainResyncUnconfiguredSilent(t *testing.T) {
 func TestMaintainPaySQLShape(t *testing.T) {
 	for _, sql := range []string{pruneWebhookSQL, expireCreditsSQL, staleProductsSQL} {
 		assertGuardWords(t, sql)
+	}
+}
+
+// retentionCalls counts the retention statements the fake host saw.
+func retentionCalls(h *fakeHost) int {
+	n := 0
+	for _, c := range h.calls {
+		if c.sql == retentionSQL {
+			n++
+		}
+	}
+	return n
+}
+
+// TestMaintainRetentionStopsOnBudget: retention runs last, in at most
+// retainBatches full batches, and not at all once the budget is spent.
+func TestMaintainRetentionStopsOnBudget(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case activeRulesSQL, orphanMembershipsSQL:
+			return "[]", nil
+		case retentionSQL:
+			return `{"done":200,"cancelled":0}`, nil
+		}
+		return "null", nil
+	}
+	maintain(time.Minute)
+	if n := retentionCalls(h); n != retainBatches {
+		t.Errorf("%d retention statements, want %d", n, retainBatches)
+	}
+	last := h.calls[len(h.calls)-1]
+	if last.sql != retentionSQL {
+		t.Error("retention is not the last step")
+	}
+	h.calls = nil
+	maintain(-time.Second)
+	if n := retentionCalls(h); n != 0 {
+		t.Errorf("%d retention statements after the budget was spent", n)
+	}
+}
+
+// TestMaintainSkipsRetentionWhenSettingsFail: no settings, no retention.
+func TestMaintainSkipsRetentionWhenSettingsFail(t *testing.T) {
+	h := newFakeHost(t)
+	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+	h.answer = func(c call) (string, error) {
+		if c.sql == activeRulesSQL || c.sql == orphanMembershipsSQL {
+			return "[]", nil
+		}
+		return "null", nil
+	}
+	maintain(time.Minute)
+	if n := retentionCalls(h); n != 0 {
+		t.Errorf("%d retention statements with failing settings", n)
 	}
 }

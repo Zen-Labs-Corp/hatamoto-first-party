@@ -131,7 +131,7 @@ func TestSettingsBoundsMatchSchema(t *testing.T) {
 	h := newFakeHost(t)
 	m := loadManifest(t)
 	for _, key := range []string{"cancel_window_hours", "waitlist_cutoff_minutes", "waitlist_max",
-		"signin_link_minutes", "signin_links_per_hour", "terms_version", "hold_minutes"} {
+		"signin_link_minutes", "signin_links_per_hour", "terms_version", "hold_minutes", "retention_months"} {
 		p, ok := m.Settings.Properties[key]
 		if !ok || p.Minimum == nil || p.Maximum == nil {
 			t.Fatalf("%s: no bounds in plugin.json", key)
@@ -144,7 +144,7 @@ func TestSettingsBoundsMatchSchema(t *testing.T) {
 				"cancel_window_hours": s.CancelWindowHours, "waitlist_cutoff_minutes": s.WaitlistCutoffMinutes,
 				"waitlist_max": s.WaitlistMax, "signin_link_minutes": s.SigninLinkMinutes,
 				"signin_links_per_hour": s.SigninLinksPerHour, "terms_version": s.TermsVersion,
-				"hold_minutes": s.HoldMinutes,
+				"hold_minutes": s.HoldMinutes, "retention_months": s.RetentionMonths,
 			}[key]
 		}
 		def := int(p.Default.(float64))
@@ -159,6 +159,16 @@ func TestSettingsBoundsMatchSchema(t *testing.T) {
 		}
 		if got := get(hi + 1); got != def {
 			t.Errorf("%s: %d became %d, want default %d", key, hi+1, got, def)
+		}
+	}
+}
+
+func TestSettingsRetentionMonths(t *testing.T) {
+	h := newFakeHost(t)
+	for in, want := range map[string]int{`{}`: 24, `{"retention_months":5}`: 24, `{"retention_months":121}`: 24, `{"retention_months":36}`: 36} {
+		h.settings = in
+		if s, _ := loadSettings(); s.RetentionMonths != want {
+			t.Errorf("%s: RetentionMonths %d, want %d", in, s.RetentionMonths, want)
 		}
 	}
 }

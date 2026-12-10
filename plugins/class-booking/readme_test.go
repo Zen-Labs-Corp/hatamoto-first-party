@@ -107,13 +107,14 @@ func TestReadmeDataKept(t *testing.T) {
 		"Stripe customer and subscription ids", "never receives, stores or logs card data", "hashed", "30 days", "90 days",
 		"`retention_months`", "24", "anonymised", "48 hours", "Delete my account", "Audit log",
 		"Stripe checkout", "payment intent", "invoice", "cancels the customer's Stripe subscriptions",
+		"desk sale", "cash or card", "last activity", "active or past due", "export",
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("README Data kept does not say %q", want)
 		}
 	}
 	// One line per table that can hold personal data, each with a reason.
-	for _, field := range []string{"Customers", "Terms acceptances", "Bookings and attendance", "Credits ledger", "Purchases", "Memberships", "Sign-in tokens", "Auth sessions", "Webhook events", "Mail queue", "Rate counters", "Mail templates", "Audit log"} {
+	for _, field := range []string{"Customers", "Terms acceptances", "Bookings and attendance", "Credits ledger", "Purchases", "Memberships", "Sign-in tokens", "Auth sessions", "Webhook events", "Mail queue", "Rate counters", "Mail templates", "Audit log", "Customer export"} {
 		if !strings.Contains(section, "- **"+field+"**:") {
 			t.Errorf("README Data kept has no line for %s", field)
 		}
@@ -121,7 +122,7 @@ func TestReadmeDataKept(t *testing.T) {
 }
 
 // TestReadmeClaimsNothingLater: the release has online booking and payment but
-// no front desk, so the README must not offer that as available.
+// the front desk, with reports still to come.
 func TestReadmeClaimsNothingLater(t *testing.T) {
 	use := readmeSection(t, "Use")
 	if !strings.Contains(use, "come in later releases") {
@@ -130,7 +131,17 @@ func TestReadmeClaimsNothingLater(t *testing.T) {
 	if strings.Contains(use, "sends no email in this release") {
 		t.Error("README Use still says the plugin sends no email")
 	}
-	if strings.Contains(readFile(t, "README.md"), "retention job runs") {
-		t.Error("README claims the retention job runs")
+	if strings.Contains(readFile(t, "README.md"), "still ships in a later release") {
+		t.Error("README still says the retention job is not shipped")
+	}
+}
+
+// TestReadmeDesk: Use names every desk screen word and says who may add anyway.
+func TestReadmeDesk(t *testing.T) {
+	use := readmeSection(t, "Use")
+	for _, want := range []string{"Front desk", "Customers", "Check in", "No-show", "Walk-in", "Paid at desk", "Export CSV", "Cancel session", "Cover instructor", "owner (not an editor) can choose **Add anyway**"} {
+		if !strings.Contains(use, want) {
+			t.Errorf("README Use does not say %q", want)
+		}
 	}
 }
