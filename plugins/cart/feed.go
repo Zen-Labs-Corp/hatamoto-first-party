@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/xml"
 	"strings"
 
@@ -14,6 +16,25 @@ import (
 const feedBodyBudget = 2 << 20
 
 const maxFeedTitle = 150
+
+// maxFeedID is Google's limit for g:id.
+const maxFeedID = 50
+
+// feedItemID is the g:id of a variant: the product id and the key while that
+// fits Google's limit, otherwise a prefix of the product id and a hash of the
+// pair, which is stable and keeps variants apart.
+func feedItemID(productID, key string) string {
+	id := productID + "-" + key
+	if len(id) <= maxFeedID {
+		return id
+	}
+	sum := sha256.Sum256([]byte(productID + "\x00" + key))
+	h := hex.EncodeToString(sum[:8])
+	if n := maxFeedID - len(h) - 1; len(productID) > n {
+		productID = productID[:n]
+	}
+	return productID + "-" + h
+}
 
 // feedRoute answers GET /p/cart/feed.xml: the published products as an RSS 2.0
 // feed with Google's product attributes. It holds no personal data (it reads
@@ -118,7 +139,7 @@ func feedItems(p product, stock map[string]int, f flow, origin string) []string 
 	}
 	for _, v := range p.Variants {
 		x := p.VarExtra[v.Key]
-		r := row{id: p.ID + "-" + v.Key, key: v.Key, label: v.Label, gtin: p.GTIN, image: p.Image, price: v.Price}
+		r := row{id: feedItemID(p.ID, v.Key), key: v.Key, label: v.Label, gtin: p.GTIN, image: p.Image, price: v.Price}
 		if x.GTIN != "" {
 			r.gtin = x.GTIN
 		}

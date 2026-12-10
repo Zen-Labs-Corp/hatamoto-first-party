@@ -239,3 +239,21 @@ func TestFeedPOSTStill404(t *testing.T) {
 		t.Errorf("POST = %d", res.Status)
 	}
 }
+
+func TestFeedItemIDWithinGoogleLimit(t *testing.T) {
+	const uuid = "0b7f3c52-9d1e-4a6b-8c3d-5e2f1a7b9c04"
+	key := strings.Repeat("k", 40)
+	long := feedItemID(uuid, key)
+	if len(long) > 50 {
+		t.Errorf("id %q is %d chars, want at most 50", long, len(long))
+	}
+	if long != feedItemID(uuid, key) {
+		t.Error("id is not stable")
+	}
+	if other := feedItemID(uuid, key[:39]+"x"); other == long {
+		t.Error("variants share an id")
+	}
+	if got := feedItemID(uuid, "large"); got != uuid+"-large" {
+		t.Errorf("short key id = %q", got)
+	}
+}
