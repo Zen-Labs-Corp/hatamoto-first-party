@@ -121,6 +121,9 @@ func TestLookupSession(t *testing.T) {
 	if want := t0.Add(61*time.Minute + sessionTTL); !m.sessions[0].Expires.Equal(want) {
 		t.Fatalf("expiry %v, want %v", m.sessions[0].Expires, want)
 	}
+	if want := t0.Add(61 * time.Minute); !m.member(3).LastActive.Equal(want) {
+		t.Fatalf("last_active_at %v, want %v: a slide must keep the member active", m.member(3).LastActive, want)
+	}
 	if s, _ = lookupSession(raw); s == nil || s.Slid {
 		t.Fatalf("second lookup slid again: %+v", s)
 	}
