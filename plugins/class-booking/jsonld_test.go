@@ -92,6 +92,30 @@ func TestEnrichSchedule(t *testing.T) {
 	}
 }
 
+func TestEnrichPlainPageAtSchedule(t *testing.T) {
+	enrichHost(t, twoRows(berlin(t)))
+	page := func(slug, u string) sdk.JSONLDDoc {
+		return sdk.JSONLDDoc{
+			Entity:  sdk.EntityRef{ID: "p9", SchemaSlug: "page", Slug: slug},
+			BaseURL: "https://studio.example",
+			Doc:     map[string]any{"@type": "WebPage", "url": u},
+		}
+	}
+	for _, u := range []string{"https://studio.example/schedule", "/schedule/"} {
+		if nodes, _ := enrich(t, page("schedule", u)).Doc["subjectOf"].([]any); len(nodes) != 3 {
+			t.Errorf("%s: %d nodes, want 3", u, len(nodes))
+		}
+	}
+	for name, d := range map[string]sdk.JSONLDDoc{
+		"about":  page("about", "https://studio.example/about"),
+		"locale": page("schedule", "https://studio.example/de/schedule"),
+	} {
+		if got := enrich(t, d); !reflect.DeepEqual(got.Doc, d.Doc) {
+			t.Errorf("%s changed: %v", name, got.Doc)
+		}
+	}
+}
+
 func TestEnrichScheduleRelativeBase(t *testing.T) {
 	enrichHost(t, twoRows(berlin(t)))
 	d := scheduleDoc()

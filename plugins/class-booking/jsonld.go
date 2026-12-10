@@ -32,7 +32,7 @@ func enrichEvents(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 			out, err = d, nil
 		}
 	}()
-	isSchedule := d.Entity.SchemaSlug == schedulePage && d.Entity.Slug == scheduleSlug
+	isSchedule := d.Entity.SchemaSlug == schedulePage && d.Entity.Slug == scheduleSlug || plainSchedulePage(d)
 	isClass := d.Entity.SchemaSlug == classSchema && entryIDRe.MatchString(d.Entity.ID)
 	if !isSchedule && !isClass {
 		return d, nil
@@ -81,6 +81,20 @@ func enrichEvents(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 	doc["subjectOf"] = nodes
 	d.Doc = doc
 	return d, nil
+}
+
+// plainSchedulePage reports a plain page served at /schedule. The path of the
+// document url decides; without one the slug does. A locale-prefixed
+// /xx/schedule never matches, the schedule is not rendered there.
+func plainSchedulePage(d sdk.JSONLDDoc) bool {
+	if d.Entity.SchemaSlug != "page" {
+		return false
+	}
+	if raw, ok := d.Doc["url"].(string); ok && raw != "" {
+		u, err := url.Parse(raw)
+		return err == nil && strings.TrimRight(u.Path, "/") == "/"+scheduleSlug
+	}
+	return d.Entity.Slug == scheduleSlug
 }
 
 // place is where a class takes place: the studio and the room, no address.
