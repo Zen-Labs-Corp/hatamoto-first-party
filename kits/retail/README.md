@@ -58,9 +58,11 @@ stays a separate tick.
   `hooks.slack.com`, `api.telegram.org`, `chat.googleapis.com`, `*.logic.azure.com` and
   `*.environment.api.powerplatform.com`.
 
-`popups` declares `site.scripts`. That is your own tick: nothing in the kit grants it. With the
-tick, `popups` can show an announcement bar on your public pages, for example a delivery notice.
-Without it, no bar shows and nothing else breaks.
+`popups` declares `site.scripts`. That is your own tick: nothing in the kit grants it. On the
+command line it is `--grant popups:site.scripts`. With the tick, `popups` can show an announcement
+bar on your public pages, for example a delivery notice. Without it, no bar shows and nothing else
+breaks. On a Hatamoto older than v1.5.0, leave the tick off: Hatamoto does not grant it to a
+community package there, and ticking it stops the apply.
 
 ## After applying
 
