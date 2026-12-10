@@ -42,6 +42,7 @@ Never `entity_schema` (it would force `entities.write.own`), never `site.scripts
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `stripe-signature` | header | cart-checkout | webhook signature |
+| `sec-fetch-site` | header | every part with a POST route | cross-site POST refusal (§ 8) |
 
 ## 5. Cookies
 
@@ -78,7 +79,7 @@ Exactly four keys; first value only.
 
 Manifest path; served at `/p/cart<path>`; `public: true`, no roles. A redirect `Location` is always a same-site path.
 
-Every POST route except `/stripe/webhook` refuses a request whose `Sec-Fetch-Site` is `cross-site` (or whose `Origin` names another host) with 403 and sets no cookie on a refusal.
+Every POST route except `/stripe/webhook` refuses a request whose `Sec-Fetch-Site` header (declared in § 4, so core passes it) is `cross-site` with 403 and sets no cookie on a refusal. The rule needs no site host: a request without the header is not refused.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|

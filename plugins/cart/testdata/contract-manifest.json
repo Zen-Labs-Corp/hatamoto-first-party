@@ -21,7 +21,8 @@
     "api.stripe.com"
   ],
   "request_headers": [
-    "stripe-signature"
+    "stripe-signature",
+    "sec-fetch-site"
   ],
   "cookies": [
     "cart"
