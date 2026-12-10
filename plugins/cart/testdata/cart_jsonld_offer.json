@@ -1,0 +1,89 @@
+{
+  "@context": "https://schema.org",
+  "@type": "Product",
+  "additionalProperty": [
+    {
+      "@type": "PropertyValue",
+      "name": "Fabric \u003cb\u003e",
+      "value": "100% \"organic\" cotton"
+    },
+    {
+      "@type": "PropertyValue",
+      "name": "Fit",
+      "value": "Relaxed"
+    }
+  ],
+  "brand": {
+    "@type": "Brand",
+    "name": "Acme"
+  },
+  "category": "Tops",
+  "description": "Soft cotton.",
+  "gtin": "12345678",
+  "image": "https://example.test/media/tee.jpg",
+  "name": "Tee page",
+  "offers": {
+    "@type": "Offer",
+    "availability": "https://schema.org/InStock",
+    "hasMerchantReturnPolicy": {
+      "@type": "MerchantReturnPolicy",
+      "applicableCountry": "DE",
+      "merchantReturnDays": 30,
+      "returnMethod": "https://schema.org/ReturnByMail",
+      "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow"
+    },
+    "itemCondition": "https://schema.org/NewCondition",
+    "price": "14.00",
+    "priceCurrency": "GBP",
+    "shippingDetails": [
+      {
+        "@type": "OfferShippingDetails",
+        "deliveryTime": {
+          "@type": "ShippingDeliveryTime",
+          "transitTime": {
+            "@type": "QuantitativeValue",
+            "maxValue": 4,
+            "minValue": 2,
+            "unitCode": "DAY"
+          }
+        },
+        "shippingDestination": [
+          {
+            "@type": "DefinedRegion",
+            "addressCountry": "GB"
+          },
+          {
+            "@type": "DefinedRegion",
+            "addressCountry": "IE"
+          }
+        ],
+        "shippingRate": {
+          "@type": "MonetaryAmount",
+          "currency": "GBP",
+          "value": "3.95"
+        }
+      },
+      {
+        "@type": "OfferShippingDetails",
+        "shippingDestination": [
+          {
+            "@type": "DefinedRegion",
+            "addressCountry": "GB"
+          },
+          {
+            "@type": "DefinedRegion",
+            "addressCountry": "IE"
+          }
+        ],
+        "shippingRate": {
+          "@type": "MonetaryAmount",
+          "currency": "GBP",
+          "value": "0.00"
+        }
+      }
+    ],
+    "url": "https://example.test/products/tee"
+  },
+  "sku": "TEE-1",
+  "url": "https://example.test/products/tee"
+}

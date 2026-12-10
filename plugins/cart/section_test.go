@@ -35,7 +35,13 @@ func renderSection(t *testing.T, name string, content map[string]any) string {
 // golden compares got with testdata/<name>.html; CART_UPDATE_GOLDEN=1 rewrites it.
 func golden(t *testing.T, name, got string) {
 	t.Helper()
-	path := filepath.Join("testdata", name+".html")
+	goldenFile(t, name+".html", got)
+}
+
+// goldenFile compares got with testdata/<file>; CART_UPDATE_GOLDEN=1 rewrites it.
+func goldenFile(t *testing.T, file, got string) {
+	t.Helper()
+	path := filepath.Join("testdata", file)
 	if os.Getenv("CART_UPDATE_GOLDEN") == "1" {
 		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
 			t.Fatal(err)
