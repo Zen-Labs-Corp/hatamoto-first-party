@@ -60,7 +60,8 @@ func (d mailDoc) out() (outMail, bool, error) {
 // without an email, an owner mail without an owner email).
 func compose(kind string, orderID int64, detail string) (outMail, bool, error) {
 	switch kind {
-	case mailOrderConfirmed, mailOwnerNewOrder, mailOwnerPaidShort, mailOwnerAddressCheck, mailOwnerDoublePaid:
+	case mailOrderConfirmed, mailOwnerNewOrder, mailOwnerPaidShort, mailOwnerAddressCheck, mailOwnerDoublePaid,
+		mailWithdrawalReceived, mailOwnerWithdrawal:
 	default:
 		logLine("cart mail skipped: mail_kind")
 		return outMail{}, false, nil
@@ -74,8 +75,22 @@ func compose(kind string, orderID int64, detail string) (outMail, bool, error) {
 		return outMail{}, false, err
 	}
 	ref := f.OrderPrefix + strconv.FormatInt(o.Number, 10)
+	// A withdrawal mail prints the stored row, so it reads the same instant as
+	// the page. No row (it can not happen once queued) means nothing to send.
+	var w *withdrawal
+	if kind == mailWithdrawalReceived || kind == mailOwnerWithdrawal {
+		if w, err = loadWithdrawal(o.ID); err != nil || w == nil {
+			return outMail{}, false, err
+		}
+	}
 	var doc mailDoc
 	switch kind {
+	case mailWithdrawalReceived:
+		if !validEmail(o.Email) {
+			return outMail{}, false, nil
+		}
+		doc = withdrawalDoc(o, f, ref, w)
+		doc.To = o.Email
 	case mailOrderConfirmed:
 		if !validEmail(o.Email) {
 			return outMail{}, false, nil
@@ -88,6 +103,9 @@ func compose(kind string, orderID int64, detail string) (outMail, bool, error) {
 			return outMail{}, false, nil
 		}
 		doc = ownerDoc(kind, o, ref, detail)
+		if kind == mailOwnerWithdrawal {
+			doc = ownerWithdrawalDoc(o, ref, w)
+		}
 		doc.To = f.OwnerEmail
 	}
 	return doc.out()
@@ -162,4 +180,44 @@ func ownerDoc(kind string, o *orderView, ref, detail string) mailDoc {
 		d.Lead = []string{"Order " + ref + " is paid, but the delivery address is outside the regions this delivery zone serves. Refund it or offer collection."}
 	}
 	return d
+}
+
+// withdrawnRows are the lines the buyer withdrew, as the order lists them.
+func withdrawnRows(o *orderView, w *withdrawal) [][2]string {
+	var rows [][2]string
+	for _, wl := range w.Lines {
+		for _, l := range o.Lines {
+			if l.Pos != wl.Pos {
+				continue
+			}
+			name := plainText(l.Name, false)
+			if l.VariantLabel != "" {
+				name += ", " + plainText(l.VariantLabel, false)
+			}
+			if l.Qty > 1 {
+				name += " × " + strconv.Itoa(l.Qty)
+			}
+			rows = append(rows, [2]string{name, cartmath.Full(l.Unit*int64(l.Qty), o.Currency)})
+		}
+	}
+	return rows
+}
+
+func withdrawalDoc(o *orderView, f flow, ref string, w *withdrawal) mailDoc {
+	d := mailDoc{Subject: "Withdrawal received: order " + ref}
+	d.Lead = []string{"We received your withdrawal from order " + ref + " on " + receiptTime(w.RequestedAt) + "."}
+	d.Rows = withdrawnRows(o, w)
+	d.After = returnText(f, o)
+	if origin := siteOrigin(); origin != "" {
+		d.Links = [][2]string{{"Your order", origin + orderURL(o.Token, wDone)}}
+	}
+	return d
+}
+
+func ownerWithdrawalDoc(o *orderView, ref string, w *withdrawal) mailDoc {
+	return mailDoc{
+		Subject: "Withdrawal received " + ref,
+		Lead:    []string{"A withdrawal for order " + ref + " was received on " + receiptTime(w.RequestedAt) + ". Refund it from the order once the items are back."},
+		Rows:    withdrawnRows(o, w),
+	}
 }

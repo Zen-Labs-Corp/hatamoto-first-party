@@ -396,3 +396,89 @@ func TestA5CheckoutToPaidOrderAndMail(t *testing.T) {
 		t.Errorf("owner mail to %v", to)
 	}
 }
+
+// withdrawalMailHost serves the order and a stored withdrawal row ("" none).
+func withdrawalMailHost(t *testing.T, order map[string]any, row string) *mailHostT {
+	h := newMailHost(t, orderJSON(order))
+	h.settings = strings.Replace(mailSettings, `"currency":"GBP",`, `"currency":"GBP","return_address":"Returns, 9 Dock Road",`, 1)
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlWithdrawalOf {
+			if row == "" {
+				return "null", nil
+			}
+			return row, nil
+		}
+		return inner(c)
+	}
+	return h
+}
+
+func TestMailComposeWithdrawalReceived(t *testing.T) {
+	h := withdrawalMailHost(t, map[string]any{"email": "sam@example.com"}, withdrawRow)
+	m := composeOne(t, h, mailWithdrawalReceived)
+	want := "We received your withdrawal from order HL-1042 on 15 Dec 2026 at 14:03 UTC.\n\n" +
+		"Waffle tea towel, Moss: £14.00\n\n" +
+		"Please send the items back within 14 days to Returns, 9 Dock Road.\n\n" +
+		"We refund within 14 days of receiving them, to your card.\n\n" +
+		"Your order: https://shop.example/order?t=" + testToken + "&w=done\n"
+	if m.To != "sam@example.com" || m.Subject != "Withdrawal received: order HL-1042" || m.Text != want {
+		t.Errorf("mail = %+v\nwant text:\n%s", m, want)
+	}
+	// The page prints the same instant for the same row.
+	var row withdrawal
+	if err := jsonInto(withdrawRow, &row); err != nil || !strings.Contains(m.Text, receiptTime(row.RequestedAt)) {
+		t.Errorf("row %+v: %v", row, err)
+	}
+}
+
+func TestMailComposeOwnerWithdrawal(t *testing.T) {
+	h := withdrawalMailHost(t, map[string]any{"email": "sam@example.com"}, withdrawRow)
+	m := composeOne(t, h, mailOwnerWithdrawal)
+	want := "A withdrawal for order HL-1042 was received on 15 Dec 2026 at 14:03 UTC. Refund it from the order once the items are back.\n\n" +
+		"Waffle tea towel, Moss: £14.00\n\n"
+	if m.To != "owner@example.com" || m.Subject != "Withdrawal received HL-1042" || m.Text != want {
+		t.Errorf("mail = %+v", m)
+	}
+}
+
+func TestMailComposeWithdrawalNoRow(t *testing.T) {
+	h := withdrawalMailHost(t, map[string]any{"email": "sam@example.com"}, "")
+	for _, kind := range []string{mailWithdrawalReceived, mailOwnerWithdrawal} {
+		if _, ok, err := compose(kind, 7, ""); ok || err != nil {
+			t.Errorf("%s without a row: ok %v err %v", kind, ok, err)
+		}
+	}
+	_ = h
+}
+
+func TestMailComposeWithdrawalAnonymised(t *testing.T) {
+	withdrawalMailHost(t, map[string]any{"email": "", "name": "", "anonymised_at": "2026-12-30T00:00:00Z"}, withdrawRow)
+	if _, ok, err := compose(mailWithdrawalReceived, 7, ""); ok || err != nil {
+		t.Errorf("customer mail of an anonymised order: ok %v err %v", ok, err)
+	}
+}
+
+func TestMailComposeWithdrawalEscapesBuyerText(t *testing.T) {
+	h := withdrawalMailHost(t, map[string]any{"email": "sam@example.com", "lines": []any{
+		map[string]any{"pos": 1, "product_id": "p1", "name": "<b>Tea</b>", "unit_amount": 1400, "qty": 1}}}, withdrawRow)
+	h.settings = strings.Replace(h.settings, "Returns, 9 Dock Road", "<i>Dock</i> Road", 1)
+	m := composeOne(t, h, mailWithdrawalReceived)
+	if strings.Contains(m.HTML, "<b>") || strings.Contains(m.HTML, "<i>") {
+		t.Errorf("html = %s", m.HTML)
+	}
+}
+
+func TestMailComposeWithdrawalReadError(t *testing.T) {
+	h := withdrawalMailHost(t, nil, withdrawRow)
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlWithdrawalOf {
+			return "", errors.New("db down")
+		}
+		return inner(c)
+	}
+	if _, ok, err := compose(mailWithdrawalReceived, 7, ""); ok || err == nil {
+		t.Errorf("a read error must retry: ok %v err %v", ok, err)
+	}
+}
