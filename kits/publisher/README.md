@@ -21,7 +21,7 @@ first release that carries `content.access` (`sdk ^0.31`); an older core refuses
 - 14 pages:
   - **Home**: the homepage. It is the `kazahana` front page (issue line, lead story, category
     rows) with the `members` sign-up section, which the theme places after the category rows as
-    the sign-up band.
+    the sign-up band once there are posts.
   - **Subscribe**, **Sign in**, **Welcome** and **Account**: one per path the `members` plugin
     serves (`/subscribe`, `/signin`, `/welcome`, `/account`). Each holds the section the plugin
     fills, with a short intro above it.
@@ -33,7 +33,7 @@ first release that carries `content.access` (`sdk ^0.31`); an older core refuses
   archive (`/blog`) and RSS is the site feed (`/feed.xml`); change those two items if you move
   them. A location that already holds a menu is kept: add the items by hand.
 - The eight plugins (`members` 0.1.3 or newer in the 0.1 line) and the `kazahana` theme (1.2.2 or newer in the
-  1.2 line), from the registry.
+  1.x line), from the registry.
 
 Not included: sample posts, episodes, prices, tiers or legal texts. Tiers and prices are set in
 the `members` plugin, never in a page.
