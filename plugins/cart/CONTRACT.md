@@ -188,12 +188,12 @@ Schema `plugin_cart`. Per plugin, goose Up only; append, never renumber.
 | `stock` columns | `product_id`, `variant_key`, `on_hand`, `reserved`, `updated_at` | cart-catalogue | `variant_key` '' for an entry without variants; cart-catalogue only reads it |
 | `002_checkout.sql` | `orders`, `order_lines`, `zones`, `pickup_locations`, `withdrawals`, `stripe_events`, `mail_queue`, plus `zones.regions` (jsonb), `orders.region` (text), `orders.address_check` (bool) | cart-checkout | `withdrawals` is created here so cart-admin and cart-discovery need no schema edge |
 | `004_admin.sql` | `stock.tracked` (per-variant untracked stock), `order_lines.restocked`, table `daily_runs`, index `withdrawals_order` | cart-admin | `003` is `003_one_hold_per_cart.sql`; additive only |
-| `004_discovery.sql` | only if the part needs one | cart-discovery | takes the next free number after `004_admin.sql` |
+| cart-discovery migrations | none | cart-discovery | it adds no migration file; it reads and writes `withdrawals` and the `orders` columns of `002_checkout.sql`, so `004_admin.sql` is the last number |
 | `carts` column `country` | `002_checkout.sql` | cart-checkout | country chosen on `/checkout`, `''` until chosen |
 | `stock` invariant | `CHECK (reserved >= 0 AND reserved <= on_hand)` | cart-catalogue | |
 | data kept | carts pruned 30 days after the last change; order contact data anonymised after `retention_years` (lines and amounts kept) | cart-checkout | `orders.region` is kept and anonymised with the order |
 | anonymisation | `maintain` clears `orders` columns `email`, `name`, `phone`, `ship_name`, `ship_line1`, `ship_line2`, `ship_city`, `ship_state`, `ship_postal_code`, `region`, `note`, `tracking_url`, `stripe_session_url` to `''` and `withdrawals.reason`, and sets `anonymised_at`; it keeps `country`, `ship_country`, lines, amounts, dates, `payment_intent` and `confirms` | cart-discovery | age is `orders.created_at`; every status is eligible; a second run changes nothing |
-| `withdrawals` rows | one per order: `requested_at` (UTC), `status` `received`, `lines` `[{"pos":1,"qty":1}]` (whole lines), `reason` `''`, `handled_at` NULL until cart-admin handles it | cart-discovery | written by `POST /withdraw`; `order_lines.no_withdrawal` is copied from the product when the hold is made |
+| `withdrawals` rows | one per order: `requested_at` (UTC), `status` `received`, `lines` `[{"pos":1,"qty":1}]` (whole lines), `reason` `''`, `handled_at` NULL until cart-admin handles it; the admin screens return each line as `{pos, qty, name, variant_label}`, the name read from `order_lines` | cart-discovery | written by `POST /withdraw`; `order_lines.no_withdrawal` is copied from the product when the hold is made |
 | holds | `orders.hold_state`, `orders.hold_until` | cart-checkout | a hold is its order; there is no holds table |
 | `max_pickup_locations` | 3 | cart-admin | a code limit, not a setting |
 
