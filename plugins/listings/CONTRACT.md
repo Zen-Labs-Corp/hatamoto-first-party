@@ -48,6 +48,8 @@ Geocoding sends a per-site UA header (plugin name plus the site host) and paces 
 
 The page sections are declared in `render_page.sections` beside `full_blocks`, spelled as in the fleet core contract.
 
+Depends on the fleet core contract dropping the page_paths/page_path_prefixes requirement for render_page.sections (C33 vs page-sections A1). Escalated to the kit-factory coordinator, which owns the core programme.
+
 | Name | Value | Phase | Notes |
 |---|---|---|---|
 | `render_page` | `{"full_blocks": true, "sections": ["listing_search","listing_map","listing_alerts"]}` | search | each phase adds its own type when it ships the template; a listed type the plugin does not ship is refused at load |
