@@ -111,9 +111,9 @@ func TestPlanTerms(t *testing.T) {
 		{product{Kind: "pack", Credits: ip(10), ValidityDays: ip(45)}, "10 classes, valid 45 days"},
 		{product{Kind: "pack", Credits: ip(2), ValidityDays: ip(30)}, "2 classes, valid 1 month"},
 		{product{Kind: "intro", Credits: ip(3), ValidityDays: ip(21)}, "3 classes in 21 days, first visit only"},
-		{product{Kind: "membership", AllowanceCount: ip(8), AllowancePeriod: sp("month")}, "8 a month, renews monthly, cancel online any time"},
-		{product{Kind: "membership", AllowanceCount: ip(2), AllowancePeriod: sp("week")}, "2 a week, renews monthly, cancel online any time"},
-		{product{Kind: "membership"}, "unlimited classes, renews monthly, cancel online any time"},
+		{product{Kind: "membership", AllowanceCount: ip(8), AllowancePeriod: sp("month")}, "8 a month"},
+		{product{Kind: "membership", AllowanceCount: ip(2), AllowancePeriod: sp("week")}, "2 a week"},
+		{product{Kind: "membership"}, "unlimited classes"},
 		{product{Kind: "pack", Credits: ip(5), ValidityDays: ip(90), AppliesTo: "category:Sample Class"}, "5 classes, valid 3 months (Sample Class classes only)"},
 	} {
 		if got := planTerms(c.p); got != c.want {
@@ -174,5 +174,15 @@ func TestValidityWords(t *testing.T) {
 	}
 	if v := viewOf(product{Kind: "membership"}, false); v.Validity != "" {
 		t.Errorf("admin validity = %q", v.Validity)
+	}
+}
+
+func TestMembershipTermsAreStatedOnce(t *testing.T) {
+	m := product{Kind: "membership", AllowanceCount: ip(8), AllowancePeriod: sp("month"), PriceCents: 11900, Currency: "EUR"}
+	if terms := planTerms(m); strings.Contains(strings.ToLower(terms), "renew") || strings.Contains(strings.ToLower(terms), "cancel") {
+		t.Errorf("planTerms %q repeats the renewal sentence", terms)
+	}
+	if n := strings.Count(renewalTerms(m, settings{Currency: "EUR"}), "Renews every month"); n != 1 {
+		t.Errorf("renewal sentence appears %d times", n)
 	}
 }

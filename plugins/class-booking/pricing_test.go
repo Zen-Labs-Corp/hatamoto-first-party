@@ -93,8 +93,8 @@ func TestPricingOrderAndTerms(t *testing.T) {
 		"Sample Drop-in|EUR 22|one class",
 		"Sample Pack|EUR 100|5 classes, valid 3 months",
 		"Sample Intro|EUR 39|3 classes in 21 days, first visit only",
-		"Sample Plan|EUR 119|8 a month, renews monthly, cancel online any time",
-		"Sample Unlimited|EUR 159|unlimited classes, renews monthly, cancel online any time",
+		"Sample Plan|EUR 119|8 a month",
+		"Sample Unlimited|EUR 159|unlimited classes",
 	}
 	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
 		t.Errorf("lines:\n%s", strings.Join(lines, "\n"))

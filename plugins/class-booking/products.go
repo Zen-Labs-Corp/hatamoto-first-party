@@ -204,7 +204,6 @@ func planTerms(p product) string {
 		} else {
 			t = "unlimited classes"
 		}
-		t += ", renews monthly, cancel online any time"
 	}
 	if c, ok := strings.CutPrefix(p.AppliesTo, "category:"); ok {
 		t += " (" + c + " classes only)"
