@@ -11,6 +11,7 @@ import (
 const (
 	passBudget   = 7 * time.Second // the cron timeout is 10 s
 	listPageSize = 200
+	smallestPage = 10
 	keyCursor    = "backfill_cursor"
 	keyRequested = "backfill_requested"
 )
@@ -83,12 +84,13 @@ func reconcile(s settings, deadline time.Time) {
 		}
 	}
 
+	limit := listPageSize
 	for st.SlugIdx < len(st.Slugs) {
 		if !now().Before(deadline) {
 			return
 		}
 		slug := st.Slugs[st.SlugIdx]
-		args := map[string]any{"schema_slug": slug, "status": "published", "limit": listPageSize}
+		args := map[string]any{"schema_slug": slug, "status": "published", "limit": limit}
 		if st.Cursor != "" {
 			args["cursor"] = st.Cursor
 		}
@@ -100,6 +102,10 @@ func reconcile(s settings, deadline time.Time) {
 			switch {
 			case isNotFound(err): // the type has no entries
 				page.Items, page.NextCursor = nil, ""
+			case isInvalid(err) && limit > smallestPage:
+				// The page was over the host's result cap: ask for fewer entries.
+				limit = smallerPage(limit)
+				continue
 			case isInvalid(err) && st.Cursor != "":
 				// The cursor is no longer valid: start a new pass next tick.
 				st.Active = false
@@ -146,6 +152,15 @@ func reconcile(s settings, deadline time.Time) {
 		st.LastCompleteAt = now().UTC().Format(time.RFC3339Nano)
 	}
 	save(st)
+}
+
+// smallerPage is the next page size after a page the host refused as too
+// large: 200, 50, 10.
+func smallerPage(n int) int {
+	if n > 50 {
+		return 50
+	}
+	return smallestPage
 }
 
 // importedSince reports whether an import finished after the pass began.

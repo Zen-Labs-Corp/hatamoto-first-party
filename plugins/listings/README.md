@@ -58,7 +58,7 @@ The table `lst_entries` has one row per published entry of a configured content 
 - `featured`, `area_id`, `contact_id`: the featured flag and the two references.
 - `latitude`, `longitude`, `location_precision`: the place, when the entry has one.
 - `published`: always true in this version, because only published entries are indexed.
-- `facets`: the entry's fields as they are, without its body, for the filters of later versions.
+- `facets`: the entry's small fields, for the filters of later versions. The body (`content`, `body`, `page_doc`, `page_sections`, `excerpt`) and any value over 256 bytes are left out.
 - `name`: the entry's name, for the search box and the Inventory tab.
 - `listed_at`: when the entry was published (or first indexed), for Days listed.
 - `updated_at`: when the row was last written; the hourly check relies on it.

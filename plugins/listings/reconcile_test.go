@@ -36,7 +36,7 @@ func listHost(t *testing.T, catalog map[string][][]string) *fakeHost {
 		if !ok {
 			return "", &sdk.HostError{Code: sdk.ErrNotFound, Message: "no such type"}
 		}
-		if a["limit"] != listPageSize || a["status"] != "published" {
+		if (a["limit"] != listPageSize && a["limit"] != 50 && a["limit"] != smallestPage) || a["status"] != "published" {
 			t.Errorf("list args = %v", a)
 		}
 		cur, _ := a["cursor"].(string)
@@ -347,5 +347,75 @@ func TestMaintainSkipsUnpublishedItems(t *testing.T) {
 	maintain(t)
 	if _, rows := upserts(h); rows != 1 {
 		t.Fatalf("rows = %d, want 1", rows)
+	}
+}
+
+func TestMaintainWritesALargePageInBoundedChunks(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) { return dbClock, nil }
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		items := make([]map[string]any, 0, listPageSize)
+		for i := 0; i < listPageSize; i++ {
+			attrs := map[string]any{"price": 100.0, "content": strings.Repeat("x", 20000)}
+			for k := 0; k < 40; k++ { // many small values: about 4 KiB of facets per entry
+				attrs[fmt.Sprintf("feature_%02d", k)] = strings.Repeat("\\\"y", 40)
+			}
+			items = append(items, map[string]any{"id": fmt.Sprintf("e%d", i), "schema_slug": "listing", "name": "Entry", "status": "published", "attributes": attrs})
+		}
+		b, _ := json.Marshal(map[string]any{"items": items, "next_cursor": nil})
+		return string(b), nil
+	}
+	maintain(t)
+	writes, rows := 0, 0
+	for _, c := range h.calls {
+		if !strings.HasPrefix(c.sql, "INSERT INTO lst_entries") {
+			continue
+		}
+		writes++
+		body, _ := json.Marshal(map[string]any{"sql": c.sql, "args": c.args})
+		if len(body) > 512<<10 {
+			t.Errorf("db.exec request is %d bytes", len(body))
+		}
+		var got []map[string]any
+		if err := json.Unmarshal([]byte(c.args[0].(string)), &got); err != nil {
+			t.Fatal(err)
+		}
+		rows += len(got)
+		if _, has := got[0]["facets"].(map[string]any)["content"]; has {
+			t.Error("the body is stored in facets")
+		}
+	}
+	if writes < 2 || rows != listPageSize {
+		t.Fatalf("writes %d rows %d", writes, rows)
+	}
+	if len(sweeps(h)) != 1 {
+		t.Fatal("pass did not complete")
+	}
+}
+
+func TestMaintainOversizedListShrinksTheLimit(t *testing.T) {
+	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 3), ids("b", 0, 3)}})
+	inner := h.entities
+	var limits []any
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		limits = append(limits, a["limit"])
+		if a["limit"] != 10 {
+			return "", &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: "result too large"}
+		}
+		a["limit"] = listPageSize // the inner fake only serves the default size
+		return inner(fn, a)
+	}
+	maintain(t)
+	want := []any{200, 50, 10, 10}
+	if fmt.Sprint(limits) != fmt.Sprint(want) {
+		t.Fatalf("limits = %v, want %v", limits, want)
+	}
+	if len(sweeps(h)) != 1 || !strings.Contains(strings.Join(func() (o []string) {
+		for _, c := range h.calls {
+			o = append(o, c.sql)
+		}
+		return
+	}(), "|"), "INSERT INTO lst_entries") {
+		t.Fatal("the pass did not index and complete")
 	}
 }

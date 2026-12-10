@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -12,7 +13,7 @@ import (
 )
 
 // entityDTO is the part of a core entity the index reads. The body is never
-// read or stored.
+// stored (see facetsFor).
 type entityDTO struct {
 	ID          string         `json:"id"`
 	SchemaSlug  string         `json:"schema_slug"`
@@ -43,18 +44,18 @@ type entryRow struct {
 }
 
 const (
-	maxTextRunes = 64
-	maxUnits     = 1_000_000_000_000 // prices are below 10^12 whole units
+	maxFacetBytes = 256 // largest encoded facet value kept
+	maxFacetKeys  = 64
+	maxChunkBytes = 128 << 10 // encoded rows per db.exec; the host caps a request at 1 MiB
+	maxTextRunes  = 64
+	maxUnits      = 1_000_000_000_000 // prices are below 10^12 whole units
 )
 
 // rowFor maps an entity to its index row. The attribute names come from the
 // settings; a missing or odd value becomes the column default or NULL.
 func rowFor(e entityDTO, s settings) entryRow {
 	attr := func(key string) any { return e.Attributes[s.attr(key)] }
-	facets := e.Attributes
-	if facets == nil {
-		facets = map[string]any{}
-	}
+	facets := facetsFor(e.Attributes)
 	precision := "area"
 	if attrText(attr("location_precision_attr")) == "exact" {
 		precision = "exact"
@@ -76,6 +77,32 @@ func rowFor(e entityDTO, s settings) entryRow {
 		Name:              capRunes(strings.TrimSpace(e.Name), 200),
 		ListedAt:          timestamp(e.PublishedAt),
 	}
+}
+
+// bodyKeys are the attributes that hold an entry's body; never stored.
+var bodyKeys = map[string]bool{"content": true, "body": true, "page_doc": true, "page_sections": true, "excerpt": true}
+
+// facetsFor keeps the small attributes of an entry for filters: not the body
+// keys, and not a value whose encoding is over maxFacetBytes (such a value is
+// dropped, not cut). At most maxFacetKeys keys are kept, in name order.
+func facetsFor(attrs map[string]any) map[string]any {
+	keys := make([]string, 0, len(attrs))
+	for k := range attrs {
+		if !bodyKeys[k] {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	out := map[string]any{}
+	for _, k := range keys {
+		if len(out) == maxFacetKeys {
+			break
+		}
+		if raw, err := json.Marshal(attrs[k]); err == nil && len(raw) <= maxFacetBytes && len(k) <= maxFacetBytes {
+			out[k] = attrs[k]
+		}
+	}
+	return out
 }
 
 func capRunes(s string, n int) string {
@@ -211,18 +238,40 @@ ON CONFLICT (entity_id) DO UPDATE SET
  location_precision = EXCLUDED.location_precision, published = true, facets = EXCLUDED.facets, name = EXCLUDED.name,
  listed_at = le.listed_at, updated_at = now()`
 
-// upsertRows writes the rows in one statement. The price history rule lives in
+// upsertRows writes the rows in statements of at most maxChunkBytes of encoded
+// rows each, so a page never goes over the host's request cap. The price history rule lives in
 // the SQL (no read then write): previous_price_minor and price_changed_at
 // change only when the stored and the new price are both set and differ.
 func upsertRows(rows []entryRow) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	raw, err := json.Marshal(rows)
-	if err != nil {
+	chunk := []byte{'['}
+	flush := func() error {
+		if len(chunk) == 1 {
+			return nil
+		}
+		chunk = append(chunk, ']')
+		err := dbExec(upsertSQL, string(chunk))
+		chunk = chunk[:1]
 		return err
 	}
-	return dbExec(upsertSQL, string(raw))
+	for _, r := range rows {
+		raw, err := json.Marshal(r)
+		if err != nil {
+			return err
+		}
+		if len(chunk) > 1 && len(chunk)+len(raw)+1 > maxChunkBytes {
+			if err := flush(); err != nil {
+				return err
+			}
+		}
+		if len(chunk) > 1 {
+			chunk = append(chunk, ',')
+		}
+		chunk = append(chunk, raw...)
+	}
+	return flush()
 }
 
 // deleteRow removes the row of an entry, if any.
