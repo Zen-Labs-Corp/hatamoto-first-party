@@ -235,3 +235,21 @@ func TestListUnsubHeadersValues(t *testing.T) {
 		t.Fatalf("%s", mustJSON(got))
 	}
 }
+
+// Each mail part is within maxMailPart, but Postmark carries both in one
+// message capped at pmMaxOne: the plan refuses it instead of failing every row.
+func TestIssueBodyPostmarkSingleMessageCap(t *testing.T) {
+	composeHost(t, composeEntity("published", map[string]any{attrBody: "<p>" + strings.Repeat("x", 200<<10) + "</p>"}))
+	if _, err := buildIssueBody("e1", composeSettings); err != nil {
+		t.Fatalf("site mail has no single-message cap: %v", err)
+	}
+	pm := composeSettings
+	pm.Provider = "postmark"
+	if _, err := buildIssueBody("e1", pm); !errors.Is(err, errTooLarge) {
+		t.Errorf("postmark: %v", err)
+	}
+	composeHost(t, composeEntity("published", map[string]any{attrBody: "<p>" + strings.Repeat("x", 20<<10) + "</p>"}))
+	if _, err := buildIssueBody("e1", pm); err != nil {
+		t.Errorf("a normal post is planned: %v", err)
+	}
+}
