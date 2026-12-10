@@ -27,6 +27,7 @@
     { "method": "POST", "path": "/admin/products/{id}/archive", "roles": ["owner"] },
     { "method": "GET", "path": "/admin/stripe", "roles": ["owner"] },
     { "method": "GET", "path": "/admin/today", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/sessions/{id}/roster", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/signin", "public": true },
     { "method": "GET", "path": "/s/{token}", "public": true },
     { "method": "POST", "path": "/verify", "public": true },

@@ -1,0 +1,125 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"testing"
+)
+
+// rosterOf answers the roster rows of a session by booking id.
+func rosterOf(t *testing.T, session int64) (map[string]any, map[int64]map[string]any) {
+	t.Helper()
+	code, body := adminGet(t, "/admin/sessions/{id}/roster", map[string]string{"id": fmt.Sprint(session)}, asEditor, nil)
+	if code != http.StatusOK {
+		t.Fatalf("%d %v", code, body)
+	}
+	rows := map[int64]map[string]any{}
+	for _, v := range body["rows"].([]any) {
+		row := v.(map[string]any)
+		rows[int64(row["booking_id"].(float64))] = row
+	}
+	return body, rows
+}
+
+// TestPGRoster: four bookings like the brief's mock-up and a cancelled one.
+func TestPGRoster(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	e.settings = `{"currency":"EUR"}`
+	seed(t, e, `INSERT INTO cb_products (name, kind, price_cents, currency, applies_to) VALUES ('Drop-in', 'drop-in', 2200, 'EUR', 'all')`)
+	session := bookFixture(t, e, 10)
+
+	book := func(cust int64, source string) int64 {
+		seed(t, e, `INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, status, source, first_class)
+			SELECT id, $2, starts_at, ends_at, 'booked', $3, false FROM cb_sessions WHERE id = $1`, session, cust, source)
+		return count(t, e, `SELECT max(id) FROM cb_bookings`)
+	}
+	named := func(name string) int64 {
+		c := addCustomer(t, e, true)
+		seed(t, e, `UPDATE cb_customers SET name = $2 WHERE id = $1`, c, name)
+		return c
+	}
+	// A pack of ten with four left.
+	packer := named("Ann")
+	pack := seedCredits(t, e, packer, 10, "", "all")
+	seed(t, e, `UPDATE cb_products SET name = '10 pack' WHERE id = (SELECT product_id FROM cb_purchases WHERE id = $1)`, pack)
+	seed(t, e, `UPDATE cb_purchases SET credits = 10 WHERE id = $1`, pack)
+	seed(t, e, `INSERT INTO cb_credits (customer_id, delta, reason, purchase_id) VALUES ($1, -6, 'booking', $2)`, packer, pack)
+	packBooking := book(packer, "credit")
+	seed(t, e, `UPDATE cb_bookings SET purchase_id = $2 WHERE id = $1`, packBooking, pack)
+	// A member.
+	member := named("Ben")
+	seedMembership(t, e, member, 0, "", "all")
+	memberBooking := book(member, "membership")
+	seed(t, e, `UPDATE cb_bookings SET membership_id = (SELECT id FROM cb_memberships WHERE customer_id = $2) WHERE id = $1`, memberBooking, member)
+	// A first class at the desk, unpaid, and one paid in cash.
+	newbie := named("Cy")
+	deskBooking := book(newbie, "desk")
+	seed(t, e, `UPDATE cb_bookings SET first_class = true WHERE id = $1`, deskBooking)
+	payer := named("Di")
+	paidBooking := book(payer, "desk")
+	paidPurchase := seedCredits(t, e, payer, 1, "", "all")
+	seed(t, e, `UPDATE cb_bookings SET purchase_id = $2 WHERE id = $1`, paidBooking, paidPurchase)
+	// Cancelled, and an anonymised customer.
+	gone := named("Eve")
+	cancelled := book(gone, "desk")
+	seed(t, e, `UPDATE cb_bookings SET status = 'cancelled' WHERE id = $1`, cancelled)
+	erased := named("Fay")
+	erasedBooking := book(erased, "desk")
+	if _, err := anonymiseCustomer(erased, "owner", "1"); err != nil {
+		t.Fatal(err)
+	}
+	seed(t, e, `UPDATE cb_bookings SET status = 'attended' WHERE id = $1`, erasedBooking) // anonymising cancelled it; a past class stays
+
+	body, rows := rosterOf(t, session)
+	if body["label_customer"] != "Client" || len(rows) != 5 {
+		t.Fatalf("label %v, %d rows: %v", body["label_customer"], len(rows), rows)
+	}
+	for id, want := range map[int64]string{
+		packBooking: "10 pack 4/10", memberBooking: "Membership", deskBooking: "Pay at desk EUR 22", paidBooking: "Paid at desk (cash)", erasedBooking: "Pay at desk EUR 22",
+	} {
+		if got := rows[id]["pays_with"]; got != want {
+			t.Errorf("booking %d: %q, want %q", id, got, want)
+		}
+	}
+	if rows[deskBooking]["first_class"] != true || rows[packBooking]["first_class"] != false {
+		t.Error("first_class flag")
+	}
+	if _, listed := rows[cancelled]; listed {
+		t.Error("a cancelled booking is listed")
+	}
+	if rows[erasedBooking]["name"] != "" || rows[erasedBooking]["email"] != "" {
+		t.Errorf("an anonymised customer shows %v", rows[erasedBooking])
+	}
+	if rows[packBooking]["email"] == "" || rows[packBooking]["name"] != "Ann" {
+		t.Errorf("row %v", rows[packBooking])
+	}
+}
+
+// TestPGRosterDeskPriceMatchesPay: two drop-ins, one cheaper but for a
+// category and one tying it: the roster's desk price is pay's lowestDropIn.
+func TestPGRosterDeskPriceMatchesPay(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_products (name, kind, price_cents, currency, applies_to) VALUES
+		('Room drop-in', 'drop-in', 900, 'EUR', 'room:1'),
+		('Inactive', 'drop-in', 1000, 'EUR', 'all'),
+		('Drop-in B', 'drop-in', 1800, 'EUR', 'category:yoga'),
+		('Drop-in A', 'drop-in', 1800, 'EUR', 'all'),
+		('Pack', 'pack', 100, 'EUR', 'all')`)
+	seed(t, e, `UPDATE cb_products SET active = false WHERE name = 'Inactive'`)
+	products, err := loadProducts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pay := lowestDropIn(products)
+	session := bookFixture(t, e, 5)
+	body, _ := rosterOf(t, session)
+	got, _ := body["desk_price"].(map[string]any)
+	if pay == nil || got["cents"] != float64(pay.PriceCents) || got["currency"] != pay.Currency || pay.PriceCents != 1800 {
+		t.Errorf("desk price %v, pay's lowest drop-in %+v", got, pay)
+	}
+	if want := count(t, e, `SELECT id FROM cb_products WHERE name = 'Drop-in B'`); pay.ID != want {
+		t.Errorf("pay picked product %d, want the lowest id %d", pay.ID, want)
+	}
+}

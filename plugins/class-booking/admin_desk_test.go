@@ -19,6 +19,7 @@ type deskRoute struct {
 
 var deskRoutes = []deskRoute{
 	{"GET", "/admin/today", false, ""},
+	{"GET", "/admin/sessions/{id}/roster", false, ""},
 }
 
 // deskRequest is a request of user u for the row.
