@@ -22,6 +22,7 @@
       ]
     }
   ],
+  "ui": { "title": "Shop", "roles": ["owner", "editor"] },
   "routes": [
     { "method": "POST", "path": "/add", "public": true },
     { "method": "POST", "path": "/update", "public": true },
@@ -31,11 +32,28 @@
     { "method": "POST", "path": "/pay", "public": true },
     { "method": "POST", "path": "/stripe/webhook", "public": true },
     { "method": "POST", "path": "/withdraw", "public": true },
-    { "method": "GET", "path": "/feed.xml", "public": true }
+    { "method": "GET", "path": "/feed.xml", "public": true },
+    { "method": "GET", "path": "/admin/orders", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/orders/{id}", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/orders/{id}/ship", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/orders/{id}/ready", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/orders/{id}/collected", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/orders/{id}/refund" },
+    { "method": "POST", "path": "/admin/orders/{id}/cancel" },
+    { "method": "GET", "path": "/admin/orders/{id}/slip", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/orders.csv" },
+    { "method": "GET", "path": "/admin/stock", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/stock", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/zones" },
+    { "method": "POST", "path": "/admin/zones" },
+    { "method": "GET", "path": "/admin/pickups" },
+    { "method": "POST", "path": "/admin/pickups" },
+    { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] }
   ],
   "cron": [
     { "name": "maintain", "every": "5m" },
-    { "name": "mail", "every": "5m" }
+    { "name": "mail", "every": "5m" },
+    { "name": "daily", "every": "1h" }
   ],
   "limits": {
     "memory_pages": 256,
@@ -46,6 +64,7 @@
       "http_handle": 10000,
       "on_cron_maintain": 10000,
       "on_cron_mail": 10000,
+      "on_cron_daily": 10000,
       "jsonld.enrich": 1000,
       "builder.data": 450,
       "func_availability": 1000
@@ -92,7 +111,9 @@
       "return_address": { "type": "string", "title": "Return address", "description": "Where returned items are sent.", "default": "", "maxLength": 300 },
       "return_days": { "type": "integer", "title": "Return window (days)", "default": 14, "minimum": 0, "maximum": 365 },
       "retention_years": { "type": "integer", "title": "Keep order contact data (years)", "default": 6, "minimum": 1, "maximum": 12 },
-      "feed_enabled": { "type": "boolean", "title": "Product feed", "default": true }
+      "feed_enabled": { "type": "boolean", "title": "Product feed", "default": true },
+      "low_stock_threshold": { "type": "integer", "title": "Low-stock alert at", "description": "A tracked variant with this many or fewer left shows \"Only N left\" and goes into the daily low-stock email.", "default": 3, "minimum": 0, "maximum": 999 },
+      "low_stock_hour": { "type": "string", "title": "Daily low-stock email at", "description": "24-hour time, HH:MM, in UTC (the plugin cannot read the site time zone). The email goes to the owner email, only when the list changed since the previous day.", "default": "08:00", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
     }
   }
 }
