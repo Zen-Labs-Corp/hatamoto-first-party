@@ -1,0 +1,555 @@
+{
+  "name": "studio",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.30",
+  "title": "Fitness studio",
+  "description": "Class timetable, online booking, packs and memberships for a yoga, pilates or fitness studio.",
+  "plugins": [
+    {
+      "name": "class-booking",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "appointments",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "social-feeds",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "kasumi",
+      "range": ">=0.1.0 <1.0.0",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "class",
+      "name": "Classes",
+      "schema": {
+        "type": "object",
+        "title": "Class",
+        "description": "A class on the timetable, linked from sessions.",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "title": "Length (minutes)",
+            "minimum": 5,
+            "maximum": 480,
+            "default": 50
+          },
+          "level": {
+            "type": "string",
+            "title": "Level",
+            "enum": [
+              "All levels",
+              "Beginner",
+              "Intermediate",
+              "Advanced"
+            ],
+            "default": "All levels"
+          },
+          "intensity": {
+            "type": "integer",
+            "title": "Intensity",
+            "description": "1 gentle, 2 moderate, 3 strong.",
+            "minimum": 1,
+            "maximum": 3,
+            "default": 2
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "description": "Products that apply to a category match this text.",
+            "x-hm-field": "plaintext"
+          },
+          "what_to_bring": {
+            "type": "array",
+            "title": "What to bring",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          }
+        },
+        "required": [
+          "duration_minutes"
+        ],
+        "x-hm-order": [
+          "summary",
+          "duration_minutes",
+          "level",
+          "intensity",
+          "category",
+          "what_to_bring",
+          "gallery"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/classes/{slug}",
+        "archive_path": "/classes"
+      }
+    },
+    {
+      "slug": "instructor",
+      "name": "Instructors",
+      "schema": {
+        "type": "object",
+        "title": "Instructor",
+        "description": "A person who teaches classes.",
+        "properties": {
+          "photo": {
+            "type": "string",
+            "title": "Photo",
+            "x-hm-field": "image"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "x-hm-field": "plaintext"
+          },
+          "short_bio": {
+            "type": "string",
+            "title": "Short bio",
+            "x-hm-field": "plaintext"
+          },
+          "specialties": {
+            "type": "array",
+            "title": "Specialties",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "instagram": {
+            "type": "string",
+            "title": "Instagram",
+            "format": "uri",
+            "pattern": "^$|^https://(www\\.)?instagram\\.com/[A-Za-z0-9._]{1,30}/?$"
+          }
+        },
+        "x-hm-order": [
+          "photo",
+          "role",
+          "short_bio",
+          "specialties",
+          "instagram"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/team/{slug}",
+        "archive_path": "/team"
+      }
+    },
+    {
+      "slug": "class-booking-page",
+      "name": "Booking pages",
+      "schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "settings": {
+        "url_pattern": "/{path}"
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "intro_offer",
+          "props": {
+            "eyebrow": "New here?",
+            "heading": "Your first classes",
+            "text": "Small classes, clear teaching, beginners welcome. Replace this text with your own intro offer.",
+            "ctaLabel": "Start here",
+            "ctaUrl": "/new-here",
+            "secondaryLabel": "See the schedule",
+            "secondaryUrl": "/schedule"
+          }
+        },
+        {
+          "type": "class_today",
+          "props": {}
+        },
+        {
+          "type": "class_cards",
+          "props": {
+            "heading": "Find your class",
+            "linkLabel": "All classes",
+            "linkUrl": "/classes"
+          }
+        },
+        {
+          "type": "team_cards",
+          "props": {
+            "heading": "Meet the team",
+            "linkLabel": "All instructors",
+            "linkUrl": "/team"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        }
+      ],
+      "homepage": true
+    },
+    {
+      "slug": "schedule",
+      "name": "Schedule",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Schedule",
+            "body": "<p>See what is on this week and book your place. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "class_schedule",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "classes",
+      "name": "Classes",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Our classes",
+            "body": "<p>Introduce your classes and what they have in common. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "class_cards",
+          "props": {
+            "limit": 12
+          }
+        }
+      ]
+    },
+    {
+      "slug": "pricing",
+      "name": "Pricing",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Pricing",
+            "body": "<p>Explain your drop-in classes, packs and memberships. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "class_pricing",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "new-here",
+      "name": "New here",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "New here?",
+            "body": "<p>Tell first-timers what to expect, what to bring and how their first class works. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "class_pricing",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "team",
+      "name": "Team",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Our team",
+            "body": "<p>Introduce the people who teach here. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "team_cards",
+          "props": {
+            "limit": 12
+          }
+        }
+      ]
+    },
+    {
+      "slug": "private-sessions",
+      "name": "Private sessions",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Private sessions",
+            "body": "<p>Describe one-to-one and small-group sessions and how to book one. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "appointments",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "signin",
+      "name": "Sign in",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "class_signin",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "My account",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "class_account",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "book",
+      "name": "Book a class",
+      "schema": "class-booking-page",
+      "blocks": [
+        {
+          "type": "class_book",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "waiver",
+      "name": "Waiver",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Waiver and terms",
+            "body": "<p><strong>This is sample text; have a lawyer check this before you use it.</strong></p><p>Cover the health and injury acknowledgement and your terms of booking.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About us",
+            "body": "<p>Tell your story: who you are, what you teach and why. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "location",
+      "name": "Location",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Location",
+            "body": "<p>Give your address, how to get there and your opening hours. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Frequently asked questions",
+            "body": "<p>Answer the questions new members ask most: what to wear, what to bring, how to cancel. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "policies",
+      "name": "Policies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Policies",
+            "body": "<p><strong>This is sample text; have a lawyer check this before you use it.</strong></p><p>Cover the cancellation window, late arrival, no-shows, and the terms of memberships: renewal and how to cancel.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact",
+            "body": "<p>Say how to reach you: phone, email and opening hours.</p><p>Add your contact or trial-class form here: build it in Forms and use form-alerts to be told when it is sent.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p><strong>This is sample text; have a lawyer check this before you use it.</strong></p><p>Write your privacy notice: what you collect when people book, why, how long you keep it and who to ask.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Schedule",
+          "url": "/schedule"
+        },
+        {
+          "label": "Classes",
+          "url": "/classes"
+        },
+        {
+          "label": "Pricing",
+          "url": "/pricing"
+        },
+        {
+          "label": "Team",
+          "url": "/team"
+        },
+        {
+          "label": "New here",
+          "url": "/new-here"
+        },
+        {
+          "label": "Book a class",
+          "url": "/schedule"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Location",
+          "url": "/location"
+        },
+        {
+          "label": "Private sessions",
+          "url": "/private-sessions"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Policies",
+          "url": "/policies"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "My account",
+          "url": "/account"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}
