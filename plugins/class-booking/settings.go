@@ -19,12 +19,50 @@ type settings struct {
 	MailFromName     string `json:"mail_from_name"`
 	LabelCustomer    string `json:"label_customer"`
 
+	// Online booking (CONTRACT.md section 9).
+	CancelWindowHours     int    `json:"cancel_window_hours"`
+	LateCancelRule        string `json:"late_cancel_rule"` // "forfeit" or "free"
+	WaitlistCutoffMinutes int    `json:"waitlist_cutoff_minutes"`
+	WaitlistMax           int    `json:"waitlist_max"`
+	SigninLinkMinutes     int    `json:"signin_link_minutes"`
+	SigninLinksPerHour    int    `json:"signin_links_per_hour"`
+	PayAtDesk             bool   `json:"pay_at_desk"`
+	TermsPath             string `json:"terms_path"`
+	TermsVersion          int    `json:"terms_version"`
+
 	// Loc is Timezone resolved; UTC when the name is empty or unknown.
 	Loc *time.Location `json:"-"`
 }
 
 func defaultSettings() settings {
-	return settings{Currency: "EUR", Timezone: "UTC", BookingOpensDays: 14, LabelCustomer: "Client", Loc: time.UTC}
+	return settings{
+		Currency: "EUR", Timezone: "UTC", BookingOpensDays: 14, LabelCustomer: "Client", Loc: time.UTC,
+		CancelWindowHours: 12, LateCancelRule: "forfeit", WaitlistCutoffMinutes: 120, WaitlistMax: 10,
+		SigninLinkMinutes: 30, SigninLinksPerHour: 3, PayAtDesk: true, TermsPath: "/waiver", TermsVersion: 1,
+	}
+}
+
+// clampInt returns v, or def when v lies outside min..max (the bounds of
+// plugin.json settings_schema).
+func clampInt(v, lo, hi, def int) int {
+	if v < lo || v > hi {
+		return def
+	}
+	return v
+}
+
+// validTermsPath accepts a local path: one leading "/", no backslash, query,
+// fragment or control character, at most 200 bytes.
+func validTermsPath(p string) bool {
+	if len(p) == 0 || len(p) > 200 || p[0] != '/' || (len(p) > 1 && p[1] == '/') {
+		return false
+	}
+	for i := 0; i < len(p); i++ {
+		if c := p[i]; c < 0x20 || c == 0x7f || c == '\\' || c == '?' || c == '#' {
+			return false
+		}
+	}
+	return true
 }
 
 // loadSettings reads the settings with one host call. A bad or missing value
@@ -39,8 +77,19 @@ func loadSettings() (settings, error) {
 	if json.Unmarshal(raw, &s) != nil {
 		s = defaultSettings()
 	}
-	if s.BookingOpensDays < 1 || s.BookingOpensDays > 90 {
-		s.BookingOpensDays = 14
+	d := defaultSettings()
+	s.BookingOpensDays = clampInt(s.BookingOpensDays, 1, 90, d.BookingOpensDays)
+	s.CancelWindowHours = clampInt(s.CancelWindowHours, 0, 168, d.CancelWindowHours)
+	s.WaitlistCutoffMinutes = clampInt(s.WaitlistCutoffMinutes, 0, 1440, d.WaitlistCutoffMinutes)
+	s.WaitlistMax = clampInt(s.WaitlistMax, 0, 100, d.WaitlistMax)
+	s.SigninLinkMinutes = clampInt(s.SigninLinkMinutes, 5, 1440, d.SigninLinkMinutes)
+	s.SigninLinksPerHour = clampInt(s.SigninLinksPerHour, 1, 10, d.SigninLinksPerHour)
+	s.TermsVersion = clampInt(s.TermsVersion, 1, 1000, d.TermsVersion)
+	if s.LateCancelRule != "forfeit" && s.LateCancelRule != "free" {
+		s.LateCancelRule = d.LateCancelRule
+	}
+	if !validTermsPath(s.TermsPath) {
+		s.TermsPath = d.TermsPath
 	}
 	s.Loc = time.UTC
 	if s.Timezone != "" {
@@ -76,3 +125,16 @@ func (s settings) pagedWeek(latest *time.Time, today time.Time) int {
 // tzIsDefault reports that the zone in use is UTC because the owner has not
 // set one (or set one that does not exist).
 func (s settings) tzIsDefault() bool { return s.Loc == time.UTC }
+
+// signName is the signature of every mail: the owner's name, else the studio's.
+func (s settings) signName() string {
+	if s.MailFromName != "" {
+		return s.MailFromName
+	}
+	return s.StudioName
+}
+
+// cancelWindow is how long before a class a cancel is still free.
+func (s settings) cancelWindow() time.Duration {
+	return time.Duration(s.CancelWindowHours) * time.Hour
+}
