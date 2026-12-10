@@ -33,6 +33,7 @@ const started = hatamoto.ready.then(async () => {
     return;
   }
   $("#mode").hidden = !state.status.test_mode;
+  if (!isOwner()) $("#owner-warning").textContent = "No owner email is set, so the shop gets no new-order or low-stock emails. Ask the shop owner to set one in Settings.";
   $("#owner-warning").hidden = state.status.owner_email_set !== false;
   await showTab("orders");
 });

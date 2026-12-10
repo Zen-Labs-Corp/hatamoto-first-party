@@ -28,6 +28,9 @@ const { load, reply, UI } = require("./dom.js");
   for (const role of ["owner", "editor"]) {
     const ctx = await load({ status: { role, owner_email_set: false } });
     assert.equal(ctx.els["#owner-warning"].hidden, false, `${role}: warning shown`);
+    const text = ctx.els["#owner-warning"].textContent;
+    if (role === "owner") assert.equal(text, "", "owner keeps the page text");
+    else assert.match(text, /Ask the shop owner to set one in Settings\.$/);
   }
   let ctx = await load({ status: { owner_email_set: true } });
   assert.equal(ctx.els["#owner-warning"].hidden, true);
