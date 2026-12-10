@@ -19,18 +19,21 @@ first release that carries `content.access` (`sdk ^0.31`); an older core refuses
 - Content type **Episodes** (`episode`), addressed as `/podcast/<slug>`, with its archive at
   `/podcast`.
 - 14 pages:
-  - **Home**: a welcome text and the members sign-up section.
+  - **Home**: the homepage. It is the `kazahana` front page (issue line, lead story, category
+    rows) with the `members` sign-up section, which the theme places after the category rows as
+    the sign-up band once there are posts.
   - **Subscribe**, **Sign in**, **Welcome** and **Account**: one per path the `members` plugin
     serves (`/subscribe`, `/signin`, `/welcome`, `/account`). Each holds the section the plugin
-    fills.
+    fills, with a short intro above it.
   - **Support us**: a text and the `payment-links` button.
-  - Start here, About, Authors, Recommendations, Contact, Privacy, Terms and Email policy, with
-    placeholder text you replace.
+  - Start here, About, Authors, Recommendations and Contact, with short starter text you edit;
+    Privacy, Terms and Email policy say what to write, and you replace them before you publish.
 - Header menu: Latest, Archive, Podcast, About, Subscribe. Footer menu: About, Start here, Authors,
   Podcast, Recommendations, Support us, Account, RSS, Privacy, Terms, Contact. Archive is the post
   archive (`/blog`) and RSS is the site feed (`/feed.xml`); change those two items if you move
   them. A location that already holds a menu is kept: add the items by hand.
-- The eight plugins and the `kazahana` theme (1.2 or newer in that line), from the registry.
+- The eight plugins (`members` 0.1.3 or newer in the 0.1 line) and the `kazahana` theme (1.2.2 or newer in the
+  1.x line), from the registry.
 
 Not included: sample posts, episodes, prices, tiers or legal texts. Tiers and prices are set in
 the `members` plugin, never in a page.
@@ -51,9 +54,9 @@ care" stays a separate tick.
 
 - With the tick, `popups` can show a bar on your public pages. The kit adds no campaign: you add
   the bar in the Settings tab of `popups`, for example one that links to `/subscribe`.
-- Without it, no bar shows. Nothing else breaks: the members sign-up section on Home and on
-  `/subscribe` always shows, and the sign-up band on the `kazahana` home page shows as the theme
-  settings say.
+- Without it, no bar shows. Nothing else breaks: the plans on `/subscribe` and the sign-in
+  form on `/signin` always show, and the `members` sign-up section on Home still shows, in the
+  theme's sign-up band position.
 
 `members` adds no script to your public pages.
 
@@ -69,7 +72,8 @@ site mail works (step 3).
 4. Add your email provider key and set the domain records it asks for (SPF and DKIM, per provider).
 5. Fill in the sender name and address, and a postal address for the email footer.
 6. Write the welcome email.
-7. Replace the Privacy, Terms and Email policy placeholders with your own text.
+7. Replace the starter text on Privacy, Terms and Email policy with your own, and add your email
+   address or a contact form to Contact.
 8. Import your subscribers and your posts when you move from another publishing platform.
 9. Point your domain at the site.
 10. Ask the old platform to stop its subscription fee and its billing.
@@ -110,8 +114,10 @@ If a number here differs from a plugin README, the plugin README wins.
 
 ## Updating an existing site
 
-Update the plugins first, then apply the kit again. Pages and menus that already exist are kept as
+Update the plugins and the kazahana theme first, then apply the kit again. Pages and menus that already exist are kept as
 they are: new pages are created, and new menu items go in by hand.
+A site that applied 0.1.0 keeps its Home page as it is: to match the 0.1.1 front page, delete the
+Welcome text from Home in the page editor and keep the members sign-up section.
 
 ## Apply
 
