@@ -30,22 +30,6 @@ const dataSQL = `SELECT jsonb_build_object(
  'waitlist', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at) FROM (SELECT s.class_name, s.starts_at, w.created_at
    FROM cb_waitlist w JOIN cb_sessions s ON s.id = w.session_id WHERE w.customer_id = $1::bigint ORDER BY s.starts_at LIMIT 1000) x), '[]'::jsonb))`
 
-// deleteSQL anonymises a customer: name, address, phone and payment id go, future bookings
-// are cancelled, the waitlist, sessions and sign-in links are dropped. Credits,
-// purchases, memberships, terms acceptances and past bookings stay (the
-// finance and legal record) and keep pointing at the anonymised row. The
-// email key stays only when the customer used the intro offer, so it cannot be
-// bought again with the same address. $1 and $2 customer. The Stripe subscriptions are cancelled first (endAccountMemberships).
-const deleteSQL = `WITH c AS (UPDATE cb_customers SET email = 'deleted-' || id || '@invalid', name = '', phone = NULL, stripe_customer_id = NULL, anonymised_at = now(),
-   email_key = CASE WHEN ` + introUsedSQL + ` THEN email_key END
-   WHERE id = $1::bigint AND anonymised_at IS NULL RETURNING id),
- b AS (UPDATE cb_bookings SET status = 'cancelled', cancelled_at = now(), updated_at = now()
-   WHERE customer_id IN (SELECT id FROM c) AND status IN ('held', 'booked') AND starts_at > now() RETURNING id),
- w AS (DELETE FROM cb_waitlist WHERE customer_id IN (SELECT id FROM c) RETURNING id),
- a AS (DELETE FROM cb_auth_sessions WHERE customer_id IN (SELECT id FROM c) RETURNING id),
- t AS (DELETE FROM cb_signin_tokens WHERE customer_id IN (SELECT id FROM c) RETURNING id)
-SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM c), 'cancelled', (SELECT count(*) FROM b))`
-
 // serveAccountData answers GET /account/data: the signed-in customer's data as
 // a JSON download.
 func serveAccountData(r sdk.HTTPRequest) sdk.HTTPResponse {
@@ -81,7 +65,7 @@ func serveAccountDelete(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return see303("/account", nil, cookies...)
 	}
 	endAccountMemberships(sess.CustomerID)
-	if err := dbJSON(deleteSQL, &struct{}{}, sess.CustomerID, sess.CustomerID); err != nil {
+	if _, err := anonymiseCustomer(sess.CustomerID, "", ""); err != nil {
 		logStep("delete account", err)
 		return plain(http.StatusServiceUnavailable, "try again later")
 	}
