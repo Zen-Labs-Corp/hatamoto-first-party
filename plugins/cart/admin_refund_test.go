@@ -277,3 +277,155 @@ func TestSettleSkipsUntrackedStock(t *testing.T) {
 		t.Errorf("an untracked stock row moved to %d", onHand(t, e, "p1"))
 	}
 }
+
+func cancelPost(t *testing.T, role string, id int64, body string) (int, map[string]any) {
+	t.Helper()
+	code, m, _ := adminCall(t, "POST", "/admin/orders/{id}/cancel", role, id, nil, body)
+	return code, m
+}
+
+func TestAdminCancelHeldCheckout(t *testing.T) {
+	e, fetches := adminShop(t, stripeOK)
+	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, updated_at) VALUES ('p1', '', 5, 2, now())`)
+	id, tok := seedOrder(t, e, seedOrd{Status: "pending", Hold: "held"})
+
+	// Stripe cannot close the session (the buyer is paying) or does not answer: nothing changes.
+	for code, want := range map[string]int{"400": 409, "500": 503} {
+		adminFetch = stripeStatus(code)
+		before := snapshot(t, e)
+		if got, _ := cancelPost(t, "owner", id, ""); got != want || snapshot(t, e) != before {
+			t.Errorf("Stripe %s: cancel = %d (want %d) or the database changed", code, got, want)
+		}
+	}
+	adminFetch = stripeOK
+	*fetches = nil
+	code, m := cancelPost(t, "owner", id, `{}`)
+	if code != 200 || m["status"] != "cancelled" {
+		t.Fatalf("cancel = %d %v", code, m)
+	}
+	if len(*fetches) != 1 || (*fetches)[0]["url"] != "https://api.stripe.com/v1/checkout/sessions/cs_test_"+tok[:8]+"/expire" {
+		t.Errorf("Stripe calls = %v", *fetches)
+	}
+	if count(t, e, `SELECT reserved FROM stock WHERE product_id = 'p1'`) != 0 || count(t, e, `SELECT on_hand FROM stock WHERE product_id = 'p1'`) != 5 {
+		t.Error("the held units were not released")
+	}
+	if count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'cancelled' AND hold_state = 'released' AND cancelled_at IS NOT NULL`, id) != 1 ||
+		mailKinds(t, e, id) != 0 {
+		t.Error("the checkout is not cancelled, or a mail was queued")
+	}
+	if code, _ := cancelPost(t, "owner", id, ""); code != 409 {
+		t.Errorf("cancel twice = %d, want 409", code)
+	}
+}
+
+func TestAdminCancelPaid(t *testing.T) {
+	e, fetches := adminShop(t, stripeOK)
+	seedStock(t, e, "p1", "", 8)
+	seedStock(t, e, "p2", "", 3)
+	id, tok := seedOrder(t, e, seedOrd{Refunded: 500, Lines: []seedLine{{"p1", "", 2, true, 1}, {"p2", "", 1, false, 0}}})
+
+	// Money is left and Refund is not ticked: nothing happens.
+	before := snapshot(t, e)
+	if code, m := cancelPost(t, "owner", id, `{"restock":true}`); code != 409 || !strings.Contains(m["error"].(string), "Refund the rest first") {
+		t.Errorf("cancel without refund = %d %v", code, m)
+	}
+	if code, _ := cancelPost(t, "editor", id, `{"refund":true}`); code != 403 {
+		t.Errorf("editor cancel = %d, want 403", code)
+	}
+	if len(*fetches) != 0 || snapshot(t, e) != before {
+		t.Fatal("a refused cancel called Stripe or changed the database")
+	}
+	// A failed refund changes nothing.
+	adminFetch = stripeStatus("400")
+	if code, _ := cancelPost(t, "owner", id, `{"refund":true,"restock":true}`); code != 409 || snapshot(t, e) != before {
+		t.Errorf("cancel with a refused refund = %d or the database changed", code)
+	}
+	adminFetch = stripeOK
+	*fetches = nil
+
+	code, m := cancelPost(t, "owner", id, `{"refund":true,"restock":true}`)
+	if code != 200 || m["status"] != "cancelled" || m["refunded_amount"] != 2495.0 || m["restocked"] != 1.0 {
+		t.Fatalf("cancel = %d %v", code, m)
+	}
+	// One refund of the rest, keyed by what was refunded before.
+	if len(*fetches) != 1 {
+		t.Fatalf("%d Stripe calls, want 1", len(*fetches))
+	}
+	body, _ := url.ParseQuery((*fetches)[0]["body"].(string))
+	if body.Get("amount") != "1995" || (*fetches)[0]["headers"].(map[string]string)["Idempotency-Key"] != "cart-refund-"+tok+"-500" {
+		t.Errorf("Stripe call = %v", (*fetches)[0])
+	}
+	// One unit of p1 was already restocked: one more goes back; p2 is untracked.
+	if onHand(t, e, "p1") != 9 || onHand(t, e, "p2") != 3 {
+		t.Errorf("on_hand = %d, %d; want 9, 3", onHand(t, e, "p1"), onHand(t, e, "p2"))
+	}
+	if count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind = 'order_cancelled' AND dedupe = 'order_cancelled:' || $1::bigint::text`, id) != 1 ||
+		count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'cancelled' AND cancelled_at IS NOT NULL`, id) != 1 {
+		t.Error("order not cancelled with one order_cancelled mail")
+	}
+	if code, _ := cancelPost(t, "owner", id, `{"refund":true}`); code != 409 {
+		t.Errorf("cancel twice = %d, want 409", code)
+	}
+}
+
+// Without the Restock tick no unit goes back; a fully refunded or free order
+// is cancelled without a Stripe call; a paid_short order never restocks.
+func TestAdminCancelWithoutMoneyOrRestock(t *testing.T) {
+	e, fetches := adminShop(t, stripeOK)
+	seedStock(t, e, "p1", "", 8)
+	plain, _ := seedOrder(t, e, seedOrd{})
+	refunded, _ := seedOrder(t, e, seedOrd{Status: "refunded", Refunded: 2495})
+	free, _ := seedOrder(t, e, seedOrd{})
+	seed(t, e, `UPDATE orders SET paid_amount = 0 WHERE id = $1`, free)
+	short, _ := seedOrder(t, e, seedOrd{Status: "paid_short", Hold: "none"})
+	ready, _ := seedOrder(t, e, seedOrd{Status: "ready", Method: "collection"})
+
+	if code, m := cancelPost(t, "owner", plain, `{"refund":true}`); code != 200 || m["restocked"] != 0.0 {
+		t.Errorf("cancel without restock = %d %v", code, m)
+	}
+	if onHand(t, e, "p1") != 8 {
+		t.Error("stock moved without the Restock tick")
+	}
+	for name, id := range map[string]int64{"refunded": refunded, "free": free} {
+		if code, m := cancelPost(t, "owner", id, ""); code != 200 || m["status"] != "cancelled" {
+			t.Errorf("%s: cancel = %d %v", name, code, m)
+		}
+	}
+	if len(*fetches) != 1 { // the plain order's refund only
+		t.Errorf("%d Stripe calls, want 1", len(*fetches))
+	}
+	if code, m := cancelPost(t, "owner", short, `{"refund":true,"restock":true}`); code != 200 || m["restocked"] != 0.0 || onHand(t, e, "p1") != 8 {
+		t.Errorf("paid_short cancel = %d %v, on_hand %d", code, m, onHand(t, e, "p1"))
+	}
+	if code, m := cancelPost(t, "owner", ready, `{"refund":true,"restock":true}`); code != 200 || m["restocked"] != 2.0 || onHand(t, e, "p1") != 10 {
+		t.Errorf("ready cancel = %d %v, on_hand %d", code, m, onHand(t, e, "p1"))
+	}
+}
+
+func TestAdminCancelRefusedStates(t *testing.T) {
+	e, fetches := adminShop(t, stripeOK)
+	var ids []int64
+	for _, s := range []seedOrd{
+		{Status: "shipped"}, {Status: "collected", Method: "collection"}, {Status: "cancelled", Hold: "released"},
+		{Status: "expired", Hold: "released"}, {Status: "pending", Hold: "released"},
+	} {
+		id, _ := seedOrder(t, e, s)
+		ids = append(ids, id)
+	}
+	before := snapshot(t, e)
+	for _, id := range ids {
+		if code, _ := cancelPost(t, "owner", id, `{"refund":true}`); code != 409 {
+			t.Errorf("order %d: cancel = %d, want 409", id, code)
+		}
+	}
+	if code, _ := cancelPost(t, "owner", 987654, ""); code != 404 {
+		t.Errorf("unknown order = %d, want 404", code)
+	}
+	if code, _ := cancelPost(t, "owner", ids[0], `{"refund":"yes"}`); code != 400 {
+		t.Errorf("bad body = %d, want 400", code)
+	}
+	if len(*fetches) != 0 || snapshot(t, e) != before {
+		t.Error("a refused cancel called Stripe or changed the database")
+	}
+	assertGuardWords(t, cancelHeldStmt)
+}

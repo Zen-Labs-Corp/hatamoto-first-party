@@ -9,6 +9,9 @@ import (
 	"hatamoto.dev/sdk"
 )
 
+// adminFetch answers http.fetch for the shop of adminShop; a test may swap it.
+var adminFetch func(map[string]any) (string, error)
+
 // adminShop opens a Postgres test schema and puts a shop on top of it: Stripe
 // keys in the settings, fetch answering http.fetch (a call fails when it is
 // nil) and the site origin for links. fetches records every http.fetch call.
@@ -16,6 +19,8 @@ func adminShop(t *testing.T, fetch func(map[string]any) (string, error)) (*pgEnv
 	t.Helper()
 	e := openPG(t)
 	var fetches []map[string]any
+	adminFetch = fetch
+	t.Cleanup(func() { adminFetch = nil })
 	inner := callHost
 	callHost = func(fn string, args, out any) error {
 		a, _ := args.(map[string]any)
@@ -26,10 +31,10 @@ func adminShop(t *testing.T, fetch func(map[string]any) (string, error)) (*pgEnv
 			return json.Unmarshal([]byte(`{"url":"https://shop.example/checkout"}`), out)
 		case sdk.FnHTTPFetch:
 			fetches = append(fetches, a)
-			if fetch == nil {
+			if adminFetch == nil {
 				return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "host unavailable"}
 			}
-			cell, err := fetch(a)
+			cell, err := adminFetch(a)
 			if err != nil {
 				return err
 			}

@@ -32,7 +32,7 @@ var adminRoutes = []adminRoute{
 	{"POST", "/admin/orders/{id}/ready", false, serveReady},
 	{"POST", "/admin/orders/{id}/collected", false, serveCollected},
 	{"POST", "/admin/orders/{id}/refund", true, serveRefund},
-	{"POST", "/admin/orders/{id}/cancel", true, notYet},
+	{"POST", "/admin/orders/{id}/cancel", true, serveCancel},
 	{"GET", "/admin/orders/{id}/slip", false, notYet},
 	{"GET", "/admin/orders.csv", true, notYet},
 	{"GET", "/admin/stock", false, notYet},

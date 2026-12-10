@@ -107,6 +107,12 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
   WHERE id = $1 AND hold_state = 'held' AND ($2 = '' OR stripe_session_id = $2)
   RETURNING id`
 
+	// cancelHeldSQL is the owner cancelling a checkout that holds stock: $1
+	// order id, $2 now. The units go back in the same statement.
+	cancelHeldSQL = `UPDATE orders SET hold_state = 'released', status = 'cancelled', cancelled_at = $2::timestamptz, updated_at = $2::timestamptz
+  WHERE id = $1 AND status = 'pending' AND hold_state = 'held'
+  RETURNING id`
+
 	releaseCartSQL = `UPDATE orders SET hold_state = 'released', status = 'expired', updated_at = $2::timestamptz
   WHERE cart_id = $1 AND status = 'pending' AND hold_state = 'held'
   RETURNING id, stripe_session_id`
@@ -222,6 +228,7 @@ func releaseWith(update, nowArg, result string) string {
 
 var (
 	releaseStmt     = releaseWith(releaseSQL, "3", releasedFlag)
+	cancelHeldStmt  = releaseWith(cancelHeldSQL, "2", releasedFlag)
 	releaseCartStmt = releaseWith(releaseCartSQL, "2", releasedList)
 	expireStmt      = releaseWith(expireSQL, "1", releasedList)
 )
@@ -316,6 +323,16 @@ func releaseHold(orderID int64, sessionID string) (bool, error) {
 		Released bool `json:"released"`
 	}
 	err := retryDeadlock(func() error { return dbJSON(releaseStmt, &res, orderID, sessionID, stamp(now())) })
+	return res.Released, err
+}
+
+// cancelHeld cancels a held checkout and frees its units. It reports whether
+// this call did it.
+func cancelHeld(orderID int64) (bool, error) {
+	var res struct {
+		Released bool `json:"released"`
+	}
+	err := retryDeadlock(func() error { return dbJSON(cancelHeldStmt, &res, orderID, stamp(now())) })
 	return res.Released, err
 }
 
