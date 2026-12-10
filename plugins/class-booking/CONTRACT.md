@@ -144,6 +144,7 @@ Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screen
 | `GET /admin/emails` | owner | book | |
 | `POST /admin/emails` | owner | book | |
 | `GET /admin/exports/customers.csv` | owner | desk | formula-injection escaped |
+| `POST /admin/customers/{id}/delete` | owner | desk | anonymises the customer at once, same code as self-delete and retention; finance rows stay |
 
 ## 9. Settings keys (`settings_schema`)
 
@@ -332,7 +333,7 @@ All four are taken. The theme variants `kasumi-club` and `kasumi-cowork` reuse t
 | scaffold sends `session_cancelled` | pay owns `POST /admin/sessions/{id}/cancel` |
 | tables created by their own lane | all 16 in `001_core.sql` by the scaffold |
 
-Added beyond the briefs: routes `POST /verify`, `POST /admin/customers/{id}/purchases`, `POST /admin/bookings/{id}/cancel`; setting `signin_links_per_hour`; `sdk` `^0.30` for parity with stay-booking (0.27 would cover the surface).
+Added beyond the briefs: routes `POST /verify`, `POST /admin/customers/{id}/purchases`, `POST /admin/bookings/{id}/cancel`, `POST /admin/customers/{id}/delete`; setting `signin_links_per_hour`; `sdk` `^0.30` for parity with stay-booking (0.27 would cover the surface).
 
 ## Appendix: class schema
 
