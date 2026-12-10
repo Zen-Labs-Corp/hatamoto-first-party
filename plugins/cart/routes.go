@@ -68,6 +68,9 @@ func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
 	if r.Method == "GET" && (r.Pattern == routeFeed || (r.Pattern == "" && r.Path == routeFeed)) {
 		return feedRoute(), nil
 	}
+	if isAdmin(r) {
+		return serveAdmin(r), nil
+	}
 	defer func() {
 		if rec := recover(); rec != nil {
 			resp, err = see303(pathCart, msgCookie(cartmath.Refusal{Code: "error"})), nil
