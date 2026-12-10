@@ -58,7 +58,9 @@ func TestPublicPostsCheckOrigin(t *testing.T) {
 	withBookHost(t)
 	posts := 0
 	for key, h := range publicRoutes {
-		if !strings.HasPrefix(key, "POST ") {
+		if !strings.HasPrefix(key, "POST ") || key == "POST /stripe/webhook" {
+			// the webhook is a server-to-server post authenticated by its
+			// signature: Stripe sends no Origin
 			continue
 		}
 		posts++

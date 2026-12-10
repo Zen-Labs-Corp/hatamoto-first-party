@@ -13,6 +13,8 @@ import "strings"
 // is updated once, with its membership. A held booking of the purchase becomes
 // booked, even when its hold ran out but the tick has not released it yet.
 // Card bookings spend the credits of this purchase ("-1 booking", same lot).
+// known says the purchase was paid before this statement (a replay), so a
+// caller can tell a replay from a purchase that is not stored yet.
 // lapsed_booking names a booking the tick released before the payment
 // arrived; it is reported on a replay too, so the caller always retries the
 // rebook until it has happened.
@@ -43,6 +45,7 @@ const grantSQL = `WITH pre AS (SELECT x.id, x.customer_id, x.product_id FROM cb_
  q AS (INSERT INTO cb_mail_queue (kind, ref_id) SELECT 'purchase_receipt', id FROM p UNION ALL SELECT 'booked', id FROM b
         ON CONFLICT ON CONSTRAINT cb_mail_queue_kind_ref_key DO NOTHING RETURNING id)
 SELECT jsonb_build_object('granted', EXISTS (SELECT 1 FROM p), 'booked', EXISTS (SELECT 1 FROM b),
+  'known', EXISTS (SELECT 1 FROM cb_purchases x WHERE x.id = $1::bigint AND x.stripe_checkout_id = $2::text AND x.status = 'paid'),
   'lapsed_booking', (SELECT y.id FROM cb_bookings y WHERE y.purchase_id = $1::bigint AND y.status = 'cancelled' AND y.source = 'card'
                        AND y.hold_expires_at IS NOT NULL LIMIT 1))`
 
@@ -105,6 +108,7 @@ type grantIn struct {
 type grantOut struct {
 	Granted       bool   `json:"granted"`
 	Booked        bool   `json:"booked"`
+	Known         bool   `json:"known"`
 	LapsedBooking int64  `json:"lapsed_booking"`
 	Rebook        string `json:"-"`
 }
