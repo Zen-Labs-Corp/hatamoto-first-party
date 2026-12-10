@@ -80,6 +80,12 @@ func joinWaitlist(sessionID, customerID int64, s settings) (string, error) {
 // the current terms is skipped and stays listed; a full or closed session, or
 // an error, ends the run.
 func promoteSession(sessionID int64, s settings, limit int) int {
+	return promoteWaiters(sessionID, s, limit, func() bool { return false })
+}
+
+// promoteWaiters is promoteSession that also stops, between two waiters, when
+// over reports the caller's time budget is used.
+func promoteWaiters(sessionID int64, s settings, limit int, over func() bool) int {
 	var list struct {
 		ClassID *string `json:"class_id"`
 		Waiters []struct {
@@ -98,7 +104,7 @@ func promoteSession(sessionID int64, s settings, limit int) int {
 	opens := opensBefore(s, now())
 	booked := 0
 	for _, w := range list.Waiters {
-		if booked >= limit {
+		if booked >= limit || over() {
 			break
 		}
 		res, err := bookSeat(bookArgs{

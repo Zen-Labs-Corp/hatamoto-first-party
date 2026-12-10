@@ -99,7 +99,7 @@ func promoteDue(over func() bool) error {
 		if over() {
 			return nil
 		}
-		promoteSession(id, s, 50)
+		promoteWaiters(id, s, 50, over)
 	}
 	return nil
 }

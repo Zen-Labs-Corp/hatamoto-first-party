@@ -123,3 +123,33 @@ func TestTickSkipsPromotionWhenSettingsFail(t *testing.T) {
 		t.Errorf("logs %v", h.logs)
 	}
 }
+
+func TestTickBudgetStopsPromotionBetweenWaiters(t *testing.T) {
+	h := newFakeHost(t)
+	orig := now
+	t.Cleanup(func() { now = orig })
+	base := orig()
+	seats := 0
+	now = func() time.Time {
+		if seats > 0 {
+			return base.Add(time.Hour)
+		}
+		return base
+	}
+	h.answer = func(c call) (string, error) {
+		switch {
+		case strings.Contains(c.sql, "jsonb_agg(d.id"):
+			return "[4]", nil
+		case strings.Contains(c.sql, "'waiters'"):
+			return `{"class_id":"c1","waiters":[{"id":1,"customer_id":11},{"id":2,"customer_id":12},{"id":3,"customer_id":13}]}`, nil
+		case strings.Contains(c.sql, "claim_seq"):
+			seats++
+			return `{"reason":"no_payment"}`, nil
+		}
+		return "null", nil
+	}
+	tick(time.Minute)
+	if seats != 1 {
+		t.Errorf("%d waiters tried after the budget ran out, want 1", seats)
+	}
+}
