@@ -10,7 +10,7 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-var adminPatterns = []string{"/admin/status", "/admin/inventory", "/admin/inventory.csv"}
+var adminPatterns = []string{"/admin/status", "/admin/inventory", "/admin/inventory.csv", "/admin/enquiries"}
 
 func adminRequest(pattern string, user *sdk.HTTPUser) sdk.HTTPRequest {
 	return sdk.HTTPRequest{Method: http.MethodGet, Path: pattern, Pattern: pattern, User: user}
@@ -110,5 +110,20 @@ func TestRoutesDBErrorHidesDetail(t *testing.T) {
 		if res.Status != http.StatusServiceUnavailable || strings.Contains(low, "database") || strings.Contains(low, "lst_entries") {
 			t.Errorf("%s: %d %q", p, res.Status, res.Body)
 		}
+	}
+}
+
+func TestRoutesEnquiryPostRoutes(t *testing.T) {
+	h := newFakeHost(t)
+	post := sdk.HTTPRequest{Method: http.MethodPost, Pattern: "/admin/enquiries/{id}/status", PathValues: map[string]string{"id": "1"}}
+	if res, err := serve(post); err != nil || res.Status != http.StatusForbidden {
+		t.Errorf("POST without a user: %d %v", res.Status, err)
+	}
+	get := adminRequest("/admin/enquiries/{id}/status", &sdk.HTTPUser{Role: "owner"})
+	if res, err := serve(get); err != nil || res.Status != http.StatusNotFound {
+		t.Errorf("GET status route: %d %v", res.Status, err)
+	}
+	if len(h.dbCalls()) != 0 || len(h.kvCalls) != 0 {
+		t.Errorf("work done: db %d kv %d", len(h.dbCalls()), len(h.kvCalls))
 	}
 }
