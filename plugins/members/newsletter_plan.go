@@ -314,7 +314,49 @@ func testSend(entityID, to, variant string, u *sdk.HTTPUser) (int, string) {
 	if len(res) != 1 || res[0].Outcome != outSent {
 		return http.StatusBadGateway, "The provider did not take the test email."
 	}
+	// Best effort: the next visit prefills the field with this address.
+	if err := callHost(sdk.FnKVSet, map[string]any{"key": testToKey(u.ID), "value": addr, "ttl_seconds": testToTTL}, nil); err != nil {
+		logWarn("test: remember address " + hostCode(err))
+	}
 	return http.StatusOK, ""
+}
+
+// testToTTL is how long the address a user last sent a test to is remembered.
+const testToTTL = 180 * 24 * 3600
+
+func testToKey(userID string) string {
+	return "nl.testto." + strings.TrimPrefix(rateKeyOf(userID), "nt:")
+}
+
+// testAddress prefills the test field: the address this user last sent a test
+// to, else, for the owner only, the Reply-to or the Sender email, else "". An
+// editor never gets a setting value.
+func testAddress(u *sdk.HTTPUser) string {
+	if u == nil || u.ID == "" {
+		return ""
+	}
+	var kv struct {
+		Found bool   `json:"found"`
+		Value string `json:"value"`
+	}
+	if err := callHost(sdk.FnKVGet, map[string]any{"key": testToKey(u.ID)}, &kv); err == nil && kv.Found {
+		if a, ok := cleanAddress(kv.Value); ok {
+			return a
+		}
+	}
+	if !allow(u, ownerOnly) {
+		return ""
+	}
+	s, err := loadSettings()
+	if err != nil {
+		return ""
+	}
+	for _, v := range []string{s.ReplyTo, s.SenderEmail} {
+		if a, ok := cleanAddress(v); ok {
+			return a
+		}
+	}
+	return ""
 }
 
 // rateKeyOf is the rate counter key of a user; the table keeps keys of 64

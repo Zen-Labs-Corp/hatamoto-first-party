@@ -49,7 +49,12 @@ func TestGateSection(t *testing.T) {
 		if name == "members" {
 			wantText = "for members"
 		}
-		for _, w := range []string{wantText, c.want, `href="/subscribe?from=%2fposts%2fx"`, `href="/signin?from=%2fposts%2fx"`} {
+		// Members level: Join free signs up at once; the paid gates keep the plans page.
+		primary := `href="/subscribe?from=%2fposts%2fx"`
+		if name == "members" {
+			primary = `href="/signin?join=1&from=%2fposts%2fx"`
+		}
+		for _, w := range []string{wantText, c.want, primary, `href="/signin?from=%2fposts%2fx"`} {
 			if !strings.Contains(out, w) {
 				t.Errorf("%s: missing %q in %s", name, w, out)
 			}
@@ -86,7 +91,7 @@ func pricingSample(ready bool) map[string]any {
 func TestPricingSection(t *testing.T) {
 	out := renderSection(t, "members_pricing", pricingSample(true))
 	noScript(t, out)
-	for _, w := range []string{`<form method="post" action="/p/members/checkout">`, "Continue to checkout", "EUR 90 a year", "14 days free", "<li>Archive</li>", `name="email"`, `href="/signin?from=%2fposts%2fa"`} {
+	for _, w := range []string{`<form method="post" action="/p/members/checkout">`, "Continue to checkout", "EUR 90 a year", "14 days free", "<li>Archive</li>", `name="email"`, `href="/signin?join=1&from=%2fposts%2fa"`} {
 		if !strings.Contains(out, w) {
 			t.Errorf("missing %q in %s", w, out)
 		}

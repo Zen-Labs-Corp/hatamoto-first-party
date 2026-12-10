@@ -132,3 +132,11 @@ assert.deepEqual(h.PRESETS, [["platform-s", "Platform S"], ["platform-g", "Platf
   }
   console.log("import_test ok");
 })();
+
+// stripeLine / runStateLabel
+assert.equal(h.stripeLine(true, { ok: false, reason: "refused" }), "refused");
+assert.equal(h.stripeLine(true, null), "refused");
+assert.equal(h.stripeLine(true, { ok: true }), "on");
+assert.equal(h.stripeLine(false), "off");
+assert.equal(h.runStateLabel("checking"), "Stripe check not finished");
+assert.equal(h.runStateLabel("done"), "done");

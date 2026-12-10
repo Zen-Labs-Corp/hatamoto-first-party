@@ -74,6 +74,8 @@ func TestSigninPageStates(t *testing.T) {
 	}{
 		{nil, "form"},
 		{map[string]string{"sent": "1"}, "sent"},
+		{map[string]string{"sent": "join"}, "joined"},
+		{map[string]string{"join": "1"}, "form"},
 		{map[string]string{"e": "link"}, "link"},
 		{map[string]string{"e": "email"}, "email"},
 		{map[string]string{"e": "other"}, "form"},
@@ -90,6 +92,19 @@ func TestSigninPageStates(t *testing.T) {
 		}
 		if c.want == "form" && !strings.Contains(html, `<form method="post" action="/p/members/signin">`) {
 			t.Errorf("form missing: %s", html)
+		}
+		joinForm := strings.Contains(html, `name="join" value="1"`)
+		if joinForm != (c.query["join"] == "1") {
+			t.Errorf("query %v: join field %v in %s", c.query, joinForm, html)
+		}
+		if c.query["join"] == "1" && !strings.Contains(html, "<h2>Join free</h2>") {
+			t.Errorf("join form heading missing: %s", html)
+		}
+		if c.want == "form" && c.query["join"] == "" && (!strings.Contains(html, "<h2>Sign in</h2>") || !strings.Contains(html, "Not a member yet?")) {
+			t.Errorf("sign-in form copy missing: %s", html)
+		}
+		if c.want == "joined" && (!strings.Contains(html, "confirm your address") || strings.Contains(html, "Sign in")) {
+			t.Errorf("joined copy wrong: %s", html)
 		}
 	}
 }

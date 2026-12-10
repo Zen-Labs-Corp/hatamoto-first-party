@@ -71,7 +71,15 @@
     };
   }
 
-  const helpers = { waitingLines, stripeLabel, syncMessage, keyMessage, priceLabel, foundingLabel, trialLabel, STR };
+  // fieldIds hands out a fresh control id for each form field, so a label can
+  // point at its control with htmlFor.
+  let fieldSeq = 0;
+  function fieldIds(text) {
+    fieldSeq += 1;
+    return { id: `hm-tier-f${fieldSeq}`, text };
+  }
+
+  const helpers = { fieldIds, waitingLines, stripeLabel, syncMessage, keyMessage, priceLabel, foundingLabel, trialLabel, STR };
 
   if (typeof document !== "undefined") {
     const el = (tag, props = {}, ...kids) => {
@@ -84,7 +92,10 @@
       b.addEventListener("click", onClick);
       return b;
     };
-    const field = (text, control) => [el("label", { textContent: text }), control];
+    const field = (text, control) => {
+      control.id = control.id || fieldIds(text).id;
+      return [el("label", { textContent: text, htmlFor: control.id }), control];
+    };
 
     // mount draws the tab into panel. api(method, path, body) and say(text,
     // isError) are the page's own.

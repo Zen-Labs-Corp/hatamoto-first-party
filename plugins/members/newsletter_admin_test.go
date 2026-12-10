@@ -274,3 +274,71 @@ func TestAdminStopStates(t *testing.T) {
 		t.Errorf("bad id: %d", code)
 	}
 }
+
+// entitiesListCalls records the arguments of every entities.list call.
+func entitiesListCalls(t *testing.T) *[]map[string]any {
+	t.Helper()
+	var calls []map[string]any
+	base := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnEntitiesList {
+			var a map[string]any
+			b, _ := json.Marshal(args)
+			_ = json.Unmarshal(b, &a)
+			calls = append(calls, a)
+		}
+		return base(fn, args, out)
+	}
+	return &calls
+}
+
+func TestRecentPostsAsksForPosts(t *testing.T) {
+	adminFixture(t)
+	calls := entitiesListCalls(t)
+	recentPosts()
+	var statuses []string
+	for _, c := range *calls {
+		if c["schema_slug"] != "post" {
+			t.Errorf("entities.list without the post schema: %v", c)
+		}
+		statuses = append(statuses, c["status"].(string))
+	}
+	if strings.Join(statuses, ",") != "scheduled,published" {
+		t.Errorf("statuses %v, want scheduled,published", statuses)
+	}
+}
+
+func TestEmailsTestToPrefill(t *testing.T) {
+	testTo := func(u *sdk.HTTPUser) string {
+		t.Helper()
+		code, body := adminNL("GET", "/admin/emails", nil, u, nil, "")
+		var got struct {
+			TestTo string `json:"test_to"`
+		}
+		if code != 200 || json.Unmarshal([]byte(body), &got) != nil {
+			t.Fatalf("emails: %d %s", code, body)
+		}
+		return got.TestTo
+	}
+	h, _ := adminFixture(t)
+	h.settings = `{"postal_address":"1 Main St","email_provider":"site","sender_email":"news@example.com"}`
+	if got := testTo(asOwner); got != "news@example.com" {
+		t.Errorf("owner, sender only: %q", got)
+	}
+	h.settings = `{"postal_address":"1 Main St","email_provider":"site","sender_email":"news@example.com","reply_to":"reply@example.com"}`
+	if got := testTo(asOwner); got != "reply@example.com" {
+		t.Errorf("owner, reply-to: %q", got)
+	}
+	if got := testTo(asEditor); got != "" {
+		t.Errorf("editor sees a setting: %q", got)
+	}
+	if code, body := adminNL("POST", "/admin/emails/test", nil, asEditor, nil, `{"entity_id":"e1","to":"me@example.com","variant":"full"}`); code != 200 {
+		t.Fatalf("test send: %d %s", code, body)
+	}
+	if got := testTo(asEditor); got != "me@example.com" {
+		t.Errorf("editor after a test send: %q", got)
+	}
+	if got := testTo(asOwner); got != "reply@example.com" {
+		t.Errorf("owner's address changed by the editor's test: %q", got)
+	}
+}

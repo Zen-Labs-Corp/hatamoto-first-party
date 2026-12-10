@@ -101,6 +101,10 @@ const (
 	sqlCommitMemberSegments = `INSERT INTO member_segments (member_id, segment_id, created_at) SELECT DISTINCT k.member_id, s.id, $6::timestamptz ` + labelFrom +
 		`JOIN segments s ON s.kind = 'label' AND s.slug = x->>'slug' ` + labelWhere + ` AND k.member_id IS NOT NULL ON CONFLICT DO NOTHING`
 
+	// New members that are not suppressed join the default lists, as every member does when they become active.
+	sqlCommitDefaultLists = `INSERT INTO member_segments (member_id, segment_id, created_at) SELECT r.member_id, g.id, $6::timestamptz FROM import_rows r ` +
+		`JOIN segments g ON g.kind = 'list' AND g.default_on WHERE ` + win + ` AND r.is_new AND r.member_id IS NOT NULL AND r.suppress = '' ON CONFLICT DO NOTHING`
+
 	// The reasons of the new members' addresses, by the hash staged for them (the same keyed hash newsletter uses).
 	// An entry that exists keeps its time and is only ever made a bounce from an unsubscribe: a complaint or a bounce stays,
 	// and a member's newer opt-in still wins over an older unsubscribe.
@@ -139,6 +143,7 @@ var commitSteps = []struct {
 	{"comp tier", sqlCommitCompTier, false},
 	{"segments", sqlCommitSegments, false},
 	{"labels", sqlCommitMemberSegments, true},
+	{"default lists", sqlCommitDefaultLists, true},
 	{"suppressions", sqlCommitSuppress, true},
 }
 

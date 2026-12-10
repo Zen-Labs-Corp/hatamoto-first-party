@@ -127,6 +127,24 @@ func TestCommitCursorLast(t *testing.T) {
 	assertNoSecrets(t, h.logs)
 }
 
+// New members that are not suppressed join the default lists, in their own step.
+func TestCommitDefaultListsStep(t *testing.T) {
+	for _, want := range []string{"default_on", "r.is_new", "r.suppress = ''", "$6::timestamptz"} {
+		if !strings.Contains(sqlCommitDefaultLists, want) {
+			t.Errorf("default lists step lacks %q", want)
+		}
+	}
+	found := false
+	for _, st := range commitSteps {
+		if st.sql == sqlCommitDefaultLists {
+			found = st.stamp
+		}
+	}
+	if !found {
+		t.Error("default lists step missing or without the time argument")
+	}
+}
+
 func TestCommitStatementsGuarded(t *testing.T) {
 	for _, st := range commitSteps {
 		assertGuardWords(t, st.sql)

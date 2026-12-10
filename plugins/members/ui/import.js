@@ -17,6 +17,8 @@
 
   const STR = {
     stripeOn: "Stripe is connected to the same account your old platform used. Paid subscribers keep their plans and renewal dates. Nobody is charged again.",
+    stripeRefused: "Stripe refused the secret key. Check it in Settings; until it passes, paid rows are imported as free.",
+    checkUnfinished: "Stripe check not finished",
     stripeOff: "Connect Stripe to match paid subscribers",
     stripeOffHelp: "Until then paid rows show as not checked and are imported as free.",
     file: "File", preset: "Preset", pick: "Choose a member file (.csv)",
@@ -193,7 +195,19 @@
     }
   }
 
-  const helpers = { parseCSV, detectPreset, chunkRows, runId, dryRunLines, importTotal, csvParts, joinParts, guessMapping, withRetry, MAX_CHUNK_BYTES, PRESETS };
+  // stripeLine names the Stripe line to show: "off" without a key, "on" when the
+  // live key check passed, "refused" when it failed or could not be run.
+  function stripeLine(ready, check) {
+    if (!ready) return "off";
+    return check && check.ok === true ? "on" : "refused";
+  }
+
+  // runStateLabel words a run state for the runs table.
+  function runStateLabel(state) {
+    return state === "checking" ? STR.checkUnfinished : state;
+  }
+
+  const helpers = { stripeLine, runStateLabel, parseCSV, detectPreset, chunkRows, runId, dryRunLines, importTotal, csvParts, joinParts, guessMapping, withRetry, MAX_CHUNK_BYTES, PRESETS };
 
   function mount(panel, deps) {
     const { api, el, say, run, confirmButton, copyField } = deps;
@@ -359,13 +373,17 @@
       const data = await run(() => api("GET", "/admin/import/runs"));
       if (!data) return;
       state.stripeReady = Boolean(data.stripe_ready);
-      slots.head.replaceChildren(text(state.stripeReady ? STR.stripeOn : STR.stripeOff), ...(state.stripeReady ? [] : [text(STR.stripeOffHelp, "muted")]));
+      const check = state.stripeReady ? await api("POST", "/admin/stripe/test", {}).catch(() => null) : null;
+      const line = stripeLine(state.stripeReady, check);
+      if (line === "on") slots.head.replaceChildren(text(STR.stripeOn));
+      else if (line === "refused") slots.head.replaceChildren(text(STR.stripeRefused), text(STR.stripeOffHelp, "muted"));
+      else slots.head.replaceChildren(text(STR.stripeOff), text(STR.stripeOffHelp, "muted"));
       const runs = data.runs || [];
       if (!runs.length) { slots.runs.replaceChildren(el("h2", { textContent: STR.runs }), text(STR.noRuns, "muted")); return; }
       const head = el("tr", {}, ...[STR.file2, STR.state, STR.rows, STR.when].map((x) => el("th", { textContent: x })));
       const body = el("tbody");
       for (const r of runs) {
-        body.append(el("tr", {}, ...[r.file, r.state, fmt(r.rows || 0), String(r.created_at || "").slice(0, 10)].map((x) => el("td", { textContent: x }))));
+        body.append(el("tr", {}, ...[r.file, runStateLabel(r.state), fmt(r.rows || 0), String(r.created_at || "").slice(0, 10)].map((x) => el("td", { textContent: x }))));
       }
       slots.runs.replaceChildren(el("h2", { textContent: STR.runs }), el("div", { className: "table-scroll" }, el("table", {}, el("thead", {}, head), body)));
     }

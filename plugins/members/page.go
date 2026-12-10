@@ -133,6 +133,9 @@ func signinContent(q map[string]string, sess *session) map[string]any {
 	if from := pathOrEmpty(q["from"]); from != "" {
 		c["from"] = from
 	}
+	if q["join"] == "1" {
+		c["join"] = true
+	}
 	switch t := q["t"]; {
 	case t != "" && validTokenShape(t):
 		c["state"], c["token"] = "continue", t
@@ -140,6 +143,8 @@ func signinContent(q map[string]string, sess *session) map[string]any {
 		c["state"] = "link"
 	case sess != nil:
 		c["state"] = "signed_in"
+	case q["sent"] == "join":
+		c["state"] = "joined"
 	case q["sent"] == "1":
 		c["state"] = "sent"
 	case q["e"] == "link":

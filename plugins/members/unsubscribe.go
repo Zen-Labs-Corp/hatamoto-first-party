@@ -1,7 +1,6 @@
 package main
 
 import (
-	"html"
 	"net/http"
 	"net/url"
 
@@ -105,19 +104,8 @@ func unsubReply(code int, msg string) sdk.HTTPResponse {
 }
 
 // unsubPage is the small page of the unsubscribe route: no form and no script
-// (plugin pages are sandboxed without both), the confirm step is a link.
+// (plugin pages are sandboxed without both), the confirm step is a link. It uses
+// the plugin page wrapper of leave.go.
 func unsubPage(code int, title, text, link string) sdk.HTTPResponse {
-	body := `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">` +
-		`<meta name="viewport" content="width=device-width,initial-scale=1"><title>` + html.EscapeString(title) + `</title></head>` +
-		`<body style="font:16px/1.5 Arial,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem"><h1>` + html.EscapeString(title) + `</h1>`
-	if text != "" {
-		body += `<p>` + html.EscapeString(text) + `</p>`
-	}
-	if link != "" {
-		body += `<p><a href="` + html.EscapeString(link) + `" style="display:inline-block;padding:.6rem 1rem;background:#0b57d0;color:#fff;text-decoration:none">Unsubscribe</a></p>`
-	}
-	body += `</body></html>`
-	return sdk.HTTPResponse{Status: code, Body: body, Headers: map[string]string{
-		"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
-	}}
+	return leaveReply(code, leaveData{Title: title, Line: text, Href: link, Label: "Unsubscribe"})
 }

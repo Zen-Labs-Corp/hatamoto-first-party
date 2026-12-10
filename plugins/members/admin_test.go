@@ -166,7 +166,7 @@ func TestAdminAddMember(t *testing.T) {
 func TestAdminLabelsAndComp(t *testing.T) {
 	_, m := site(t)
 	m.members = append(m.members, &memberRow{ID: 1, Email: "ada@example.com", Status: "active", Created: t0})
-	m.segments = []*segmentRow{{1, "label", "old", "Old"}, {2, "list", "weekly", "Weekly"}}
+	m.segments = []*segmentRow{{ID: 1, Kind: "label", Slug: "old", Name: "Old"}, {ID: 2, Kind: "list", Slug: "weekly", Name: "Weekly"}}
 	m.memberSegs[[2]int64{1, 1}] = true
 	m.memberSegs[[2]int64{1, 2}] = true
 	id := map[string]string{"id": "1"}

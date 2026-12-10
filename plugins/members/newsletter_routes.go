@@ -29,6 +29,8 @@ func newsletterRoute(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 	case "GET /admin/emails", "HEAD /admin/emails", "POST /admin/emails/plan", "POST /admin/emails/test",
 		"POST /admin/emails/{id}/cancel", "POST /admin/emails/{id}/stop", "GET /admin/segments", "HEAD /admin/segments", "POST /admin/segments":
 		return serveNewsletterAdmin(r), true
+	case "GET /admin/lists", "HEAD /admin/lists", "POST /admin/lists", "POST /admin/lists/{id}", "POST /admin/lists/{id}/delete":
+		return serveLists(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }

@@ -40,7 +40,7 @@ func TestManifestIsValidForTheSDK(t *testing.T) {
 	if ok, err := m.Compatible(); !ok || err != nil {
 		t.Fatalf("Compatible() = %v, %v", ok, err)
 	}
-	if m.Name != "members" || m.SDK != "^0.31" || m.Version != "0.1.1" {
+	if m.Name != "members" || m.SDK != "^0.31" || m.Version != "0.1.2" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 	mod, err := os.ReadFile("go.mod")
@@ -117,7 +117,8 @@ var ownerOnlyRoutes = map[string]bool{
 	"POST /admin/import/chunk": true, "POST /admin/import/dry-run": true, "GET /admin/import/dry-run.csv": true,
 	"POST /admin/import/commit": true, "GET /admin/import/runs": true,
 	"POST /admin/members/{id}/delete": true,
-	"GET /admin/insights":             true, "GET /admin/insights/posts": true, "GET /admin/insights/sources": true,
+	"GET /admin/lists":                true, "POST /admin/lists": true, "POST /admin/lists/{id}": true, "POST /admin/lists/{id}/delete": true,
+	"GET /admin/insights": true, "GET /admin/insights/posts": true, "GET /admin/insights/sources": true,
 }
 
 func TestManifestRoles(t *testing.T) {
@@ -156,7 +157,7 @@ func TestManifestPagePaths(t *testing.T) {
 	if !slices.Equal(m.PagePaths, []string{"/subscribe", "/signin", "/welcome", "/account"}) {
 		t.Fatalf("page_paths %v", m.PagePaths)
 	}
-	if !slices.Equal(m.PageQuery, []string{"from", "sent", "e", "t", "session_id", "claim"}) {
+	if !slices.Equal(m.PageQuery, []string{"from", "join", "sent", "e", "t", "session_id", "claim"}) {
 		t.Fatalf("page_query %v", m.PageQuery)
 	}
 	if len(m.Cron) != 3 || m.Cron[0].Name != "prune" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "send" || m.Cron[1].Every != "1m" ||
@@ -211,6 +212,8 @@ var contractRoutes = []string{
 	"GET /o/{token}", "GET /c/{token}",
 	"GET /admin/emails", "POST /admin/emails/plan", "POST /admin/emails/test", "POST /admin/emails/{id}/cancel", "POST /admin/emails/{id}/stop",
 	"GET /admin/segments", "POST /admin/segments",
+	// email lists, 0.1.2
+	"GET /admin/lists", "POST /admin/lists", "POST /admin/lists/{id}", "POST /admin/lists/{id}/delete",
 	"POST /checkout", "GET /portal", "POST /hooks/stripe",
 	"GET /admin/tiers", "POST /admin/tiers", "POST /admin/tiers/{id}/sync",
 	"POST /admin/tiers/{id}/archive", "POST /admin/stripe/test",

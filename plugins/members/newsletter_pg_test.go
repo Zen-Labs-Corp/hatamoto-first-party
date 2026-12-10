@@ -47,6 +47,14 @@ type pgEnv struct {
 // fake host (callHost) once; set it before any goroutine starts.
 func openPG(t *testing.T) *pgEnv {
 	t.Helper()
+	e := openPGBare(t)
+	e.migrate(t)
+	return e
+}
+
+// openPGBare is openPG without the migrations, for tests that apply them in steps.
+func openPGBare(t *testing.T) *pgEnv {
+	t.Helper()
 	url := os.Getenv(pgEnvVar)
 	if url == "" {
 		t.Skip(pgEnvVar + " not set: skipping real-Postgres tests")
@@ -84,7 +92,6 @@ func openPG(t *testing.T) *pgEnv {
 		_, _ = pool.Exec(context.Background(), "DROP SCHEMA "+e.schema+" CASCADE")
 		pool.Close()
 	})
-	e.migrate(t)
 
 	orig := callHost
 	t.Cleanup(func() { callHost = orig })
@@ -94,13 +101,27 @@ func openPG(t *testing.T) *pgEnv {
 
 var goosePart = regexp.MustCompile(`(?s)-- \+goose Up(.*?)(-- \+goose Down|$)`)
 
-// migrate applies the Up part of every migration, in file order, one
-// statement at a time (core splits on ";" after dropping "--" comments).
+// migrate applies every migration, then drops the seeded default list: tests
+// written before 005 assume a site with no list.
 func (e *pgEnv) migrate(t *testing.T) {
 	t.Helper()
-	files, err := filepath.Glob("migrations/*.sql")
+	e.migrateFresh(t)
+	seed(t, e, `DELETE FROM segments WHERE kind = 'list' AND slug = 'newsletter'`)
+}
+
+// migrateFresh applies the Up part of every migration, in file order.
+func (e *pgEnv) migrateFresh(t *testing.T) {
+	t.Helper()
+	e.applyMigrations(t, "migrations/*.sql")
+}
+
+// applyMigrations applies the Up part of the migrations matching glob, in file
+// order, one statement at a time (core splits on ";" after dropping "--" comments).
+func (e *pgEnv) applyMigrations(t *testing.T, glob string) {
+	t.Helper()
+	files, err := filepath.Glob(glob)
 	if err != nil || len(files) == 0 {
-		t.Fatalf("no migrations found: %v", err)
+		t.Fatalf("no migrations match %s: %v", glob, err)
 	}
 	sort.Strings(files)
 	ctx := context.Background()
@@ -733,4 +754,46 @@ func TestStopDuringTickPG(t *testing.T) {
 	if got, err := markSending([]outMsg{{SendID: count(t, e, `SELECT min(id) FROM sends`)}}); err != nil || len(got) != 0 {
 		t.Errorf("mark after stop: %v %v", got, err)
 	}
+}
+
+// TestDefaultListPG: migration 005 seeds one default list on a fresh site, puts
+// the active members on it, and leaves a site that already uses lists alone.
+func TestDefaultListPG(t *testing.T) {
+	const onNewsletter = `SELECT count(*) FROM member_segments ms JOIN segments g ON g.id = ms.segment_id WHERE g.slug = 'newsletter' AND ms.member_id = (SELECT id FROM members WHERE email = $1)`
+	t.Run("fresh", func(t *testing.T) {
+		e := openPGBare(t)
+		e.migrateFresh(t)
+		if n := count(t, e, `SELECT count(*) FROM segments WHERE kind = 'list' AND slug = 'newsletter' AND name = 'Newsletter' AND default_on`); n != 1 {
+			t.Fatalf("%d default lists, want 1", n)
+		}
+	})
+	t.Run("active members join", func(t *testing.T) {
+		e := openPGBare(t)
+		e.applyMigrations(t, "migrations/00[1-4]_*.sql")
+		for _, m := range [][2]string{{"a@x.test", "active"}, {"b@x.test", "active"}, {"c@x.test", "unsubscribed"}, {"d@x.test", "pending"}, {"e@x.test", "active"}} {
+			seed(t, e, `INSERT INTO members (email, status) VALUES ($1, $2)`, m[0], m[1])
+		}
+		// e unsubscribed by link: still active, with a prefs event.
+		seed(t, e, `INSERT INTO events (member_id, kind, ref) SELECT id, 'prefs', 'unsubscribe' FROM members WHERE email = 'e@x.test'`)
+		e.applyMigrations(t, "migrations/005_*.sql")
+		for email, want := range map[string]int64{"a@x.test": 1, "b@x.test": 1, "c@x.test": 0, "d@x.test": 0, "e@x.test": 0} {
+			if n := count(t, e, onNewsletter, email); n != want {
+				t.Errorf("%s on newsletter: %d, want %d", email, n, want)
+			}
+		}
+	})
+	t.Run("existing lists untouched", func(t *testing.T) {
+		e := openPGBare(t)
+		e.applyMigrations(t, "migrations/00[1-4]_*.sql")
+		seed(t, e, `INSERT INTO members (email, status) VALUES ('a@x.test', 'active'), ('b@x.test', 'active')`)
+		seed(t, e, `INSERT INTO segments (kind, slug, name) VALUES ('list', 'weekly', 'Weekly')`)
+		seed(t, e, `INSERT INTO member_segments (member_id, segment_id) SELECT m.id, g.id FROM members m, segments g WHERE m.email = 'a@x.test' AND g.slug = 'weekly'`)
+		e.applyMigrations(t, "migrations/005_*.sql")
+		if n := count(t, e, `SELECT count(*) FROM segments WHERE slug = 'newsletter'`); n != 0 {
+			t.Errorf("%d newsletter lists, want 0", n)
+		}
+		if n := count(t, e, `SELECT count(*) FROM member_segments`); n != 1 {
+			t.Errorf("%d memberships, want 1", n)
+		}
+	})
 }

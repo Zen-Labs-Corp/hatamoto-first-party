@@ -12,6 +12,7 @@ const (
 	sessionCookie = "s"
 	sessionMaxAge = int(sessionTTL / 1e9) // seconds
 	sentPath      = "/signin?sent=1"
+	sentJoinPath  = "/signin?sent=join" // a join request: confirm the address
 	linkErrPath   = "/signin?e=link"
 )
 
@@ -38,15 +39,15 @@ func serveSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return see("/signin?e=email")
 	}
 	if !rateAllow(email) {
-		return see(sentPath)
+		return see(sentJoinPath)
 	}
 	st, err := loadSettings()
 	if err != nil {
 		logWarn("signup: settings " + hostCode(err))
-		return see(sentPath)
+		return see(sentJoinPath)
 	}
 	signup(email, pathOrEmpty(form.Get("source")), pathOrEmpty(form.Get("page")), signupLabel(r, form), st)
-	return see(sentPath)
+	return see(sentJoinPath)
 }
 
 func signup(email, source, page, ref string, st settings) {
@@ -117,28 +118,41 @@ func mailLink(m *member, purpose, from string, st settings) {
 	_ = sendLink(m.Email, purpose, raw, st)
 }
 
-// serveSignin answers POST /signin with the same 303 for every address.
+// serveSignin answers POST /signin with the same 303 for every address. A
+// plain request only mails a link to a known member. With join=1 (the Join free
+// links) an unknown address is signed up like POST /signup; the answer is the
+// same for every address either way.
 func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 	form, refused := readForm(r)
 	if refused != nil {
 		return *refused
 	}
+	join := form.Get("join") == "1"
+	done := sentPath
+	if join {
+		done = sentJoinPath
+	}
 	email, ok := normEmail(form.Get("email"))
 	if !ok || !rateAllow(email) {
-		return see(sentPath)
+		return see(done)
 	}
 	st, err := loadSettings()
 	if err != nil {
 		logWarn("signin: settings " + hostCode(err))
-		return see(sentPath)
+		return see(done)
+	}
+	from := pathOrEmpty(form.Get("from"))
+	if join {
+		signup(email, from, pathSignin, signupLabel(r, form), st)
+		return see(done)
 	}
 	m, err := memberByEmail(email)
 	if err != nil {
 		logWarn("signin: lookup " + hostCode(err))
-		return see(sentPath)
+		return see(done)
 	}
-	mailExisting(m, pathOrEmpty(form.Get("from")), st)
-	return see(sentPath)
+	mailExisting(m, from, st)
+	return see(done)
 }
 
 // serveVerifyGet answers GET (and HEAD) /verify. It makes no host call and

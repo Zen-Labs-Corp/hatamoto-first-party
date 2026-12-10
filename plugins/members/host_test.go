@@ -220,6 +220,7 @@ type eventRow struct {
 type segmentRow struct {
 	ID               int64
 	Kind, Slug, Name string
+	DefaultOn        bool
 }
 
 type savedRow struct {
@@ -313,6 +314,7 @@ func (h *fakeHost) useModel() *model {
 		r := &memberRow{ID: m.nextID, Email: argStr(a, 0), Status: argStr(a, 1), Source: argStr(a, 2), AddedBy: "form", Created: t, LastActive: t, CheckoutRef: argStr(a, 4)}
 		if r.Status == "active" {
 			r.Confirmed = &t
+			m.joinDefaultLists(r.ID)
 		}
 		m.members = append(m.members, r)
 		return memberCell(r), 1, nil
@@ -358,6 +360,7 @@ func (h *fakeHost) useModel() *model {
 				c.Confirmed, c.ConfirmedAt = true, &t
 			}
 		}
+		m.joinDefaultLists(r.ID)
 		return "null", 1, nil
 	}
 	h.db[sqlInsertSession] = func(a []any) (string, int64, error) {
@@ -429,6 +432,15 @@ func (m *model) segmentsOf(memberID int64, kind string) []*segmentRow {
 		}
 	}
 	return out
+}
+
+// joinDefaultLists mirrors the SQL that puts a member who just became active on the default_on lists.
+func (m *model) joinDefaultLists(memberID int64) {
+	for _, g := range m.segments {
+		if g.Kind == "list" && g.DefaultOn {
+			m.memberSegs[[2]int64{memberID, g.ID}] = true
+		}
+	}
 }
 
 func rfc(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
@@ -618,6 +630,7 @@ func (h *fakeHost) useAdminModel(m *model) {
 		t := argTime(a, 3)
 		r := &memberRow{ID: m.nextID, Email: argStr(a, 0), Name: argStr(a, 1), Note: argStr(a, 2), Status: "active", AddedBy: "admin", Created: t, LastActive: t, Confirmed: &t}
 		m.members = append(m.members, r)
+		m.joinDefaultLists(r.ID)
 		return memberCell(r), 1, nil
 	}
 	h.db[sqlUpsertLabels] = func(a []any) (string, int64, error) {

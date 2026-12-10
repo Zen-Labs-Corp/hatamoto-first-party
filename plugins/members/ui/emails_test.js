@@ -49,6 +49,13 @@ assert.equal(steps[1], "4,812 emails go out through your email provider");
 assert.match(E.whatHappens({ status: "published" }, 1)[1], /^1 email goes out/);
 assert.match(E.whatHappens(null, null)[1], /^Emails go out/);
 
+assert.equal(E.testToValue({ test_to: "a@example.com" }), "a@example.com");
+assert.equal(E.testToValue({}), "");
+assert.equal(E.testToValue(null), "");
+assert.deepEqual(E.listRows([{ id: 3, name: "Newsletter", count: 5, default_on: true }, { id: 4, name: "Weekly", count: 0 }]),
+  [{ id: 3, name: "Newsletter", count: 5, def: true }, { id: 4, name: "Weekly", count: 0, def: false }]);
+assert.deepEqual(E.listRows(undefined), []);
+
 // ---- Draw the tab on a fake DOM.
 class Node {
   constructor(tag, props) {
@@ -71,13 +78,17 @@ class Node {
 }
 const el = (tag, props = {}, ...kids) => { const n = new Node(tag, props); n.append(...kids); return n; };
 
-async function draw(emails, segments) {
+async function draw(emails, segments, lists) {
   const calls = [];
   const said = [];
   const api = async (method, path, body, query) => {
     calls.push({ method, path, body, query });
     if (path === "/admin/emails" && method === "GET") return emails;
     if (path === "/admin/segments") return segments;
+    if (path === "/admin/lists" && method === "GET") {
+      if (lists === "forbidden") { const e = new Error("Not allowed."); e.status = 403; throw e; }
+      return { ok: true, lists: lists || [] };
+    }
     return { ok: true };
   };
   const root = el("section");
@@ -159,6 +170,42 @@ const base = {
   assert.ok(root.text().includes("Send blocked: set a postal address in Settings first."));
   assert.ok(root.text().includes("Postal address missing."));
   assert.equal(root.find((n) => n.tag === "button" && n.textContent === "Save")[0].disabled, true);
+
+  // The test field is prefilled; its placeholder is not an example address.
+  {
+    const d = await draw({ ...base, test_to: "me@example.com" }, segments);
+    const field = d.root.find((n) => n.tag === "input" && n.type === "email")[0];
+    assert.equal(field.value, "me@example.com");
+    assert.equal(field.placeholder, "Your email address");
+  }
+
+  // Lists panel: owners see it, with an add row; an editor (403) sees nothing.
+  {
+    const lists = [{ id: 3, name: "Newsletter", count: 5, default_on: true }, { id: 4, name: "Weekly", count: 2, default_on: false }];
+    const d = await draw(base, segments, lists);
+    const t = d.root.text();
+    assert.ok(t.includes("Email lists") && t.includes("Readers choose their lists"));
+    const names = d.root.find((n) => n.tag === "input" && n.type === "text" && !n.hidden).map((n) => n.value);
+    assert.deepEqual(names.slice(0, 2), ["Newsletter", "Weekly"]);
+    // Every control sits in a label.
+    const inLabels = d.root.find((n) => n.tag === "label").flatMap((l) => l.find((n) => n.tag === "input"));
+    assert.equal(d.root.find((n) => n.tag === "input" && (n.type === "text" || n.type === "checkbox") && !n.hidden).filter((n) => !inLabels.includes(n)).length, 0);
+    const saves = d.root.find((n) => n.tag === "button" && n.textContent === "Save");
+    await saves[1].handlers.click(); // saves[0] is the plan Save
+    assert.deepEqual(d.calls.find((c) => c.path === "/admin/lists/3").body, { name: "Newsletter", default_on: true });
+    const del = d.root.find((n) => n.tag === "button" && n.textContent === "Delete")[0];
+    await del.handlers.click();
+    assert.ok(!d.calls.some((c) => c.path.endsWith("/delete")), "the first click only asks");
+    await del.handlers.click();
+    assert.ok(d.calls.some((c) => c.method === "POST" && c.path === "/admin/lists/3/delete"));
+    await d.root.find((n) => n.tag === "button" && n.textContent === "Add list")[0].handlers.click();
+    assert.deepEqual(d.calls.find((c) => c.method === "POST" && c.path === "/admin/lists").body, { name: "", default_on: true });
+  }
+  {
+    const d = await draw(base, segments, "forbidden");
+    assert.ok(!d.root.text().includes("Email lists"));
+    assert.equal(d.said.length, 0);
+  }
 
   // No provider key field anywhere.
   assert.equal(root.find((n) => n.tag === "input" && /key|token|secret/i.test(n.name || n.placeholder || "")).length, 0);

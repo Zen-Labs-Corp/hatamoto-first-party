@@ -58,8 +58,8 @@ const sqlMemberByID = `SELECT coalesce(jsonb_agg(` + memberCols + `), '[]'::json
 
 const sqlInsertAdminMember = `WITH i AS (INSERT INTO members (email, name, note, status, source, added_by, created_at, last_active_at, confirmed_at) ` +
 	`VALUES ($1, $2, $3, 'active', '', 'admin', $4::timestamptz, $4::timestamptz, $4::timestamptz) ` +
-	`ON CONFLICT (email) DO NOTHING RETURNING id, email, name, status, source, created_at) ` +
-	`SELECT coalesce(jsonb_agg(` + memberCols + `), '[]'::jsonb) FROM i`
+	`ON CONFLICT (email) DO NOTHING RETURNING id, email, name, status, source, created_at), ` +
+	joinDefaultLists + `SELECT coalesce(jsonb_agg(` + memberCols + `), '[]'::jsonb) FROM i`
 
 const sqlUpsertLabels = `INSERT INTO segments (kind, slug, name) SELECT 'label', x->>'slug', x->>'name' FROM jsonb_array_elements($1::jsonb) x ` +
 	`ON CONFLICT (kind, slug) DO NOTHING`

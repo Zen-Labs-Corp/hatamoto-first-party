@@ -16,7 +16,7 @@ This version covers free and paid members: visitors sign up with their email add
 The plugin owns four page paths:
 
 - `/subscribe`: the plans. It shows the free sign-in and one card per paid tier with a monthly and an annual price (a **members_pricing** section; a page without one gets it added).
-- `/signin`: the sign-in form, the "check your email" notice and the Continue button of the emailed link.
+- `/signin`: the sign-in form, the "check your email" notice and the Continue button of the emailed link. Plain sign-in never reveals whether an address is a member. **Join free** on `/subscribe` opens `/signin?join=1`: there a new reader gets the double opt-in mail, and its link makes them a free member with a consent record.
 - `/welcome`: where a member lands after signing in, with the welcome text and their email lists.
 - `/account`: the member's plan, email lists, saved posts, a link to download their data, and Sign out.
 
@@ -96,6 +96,7 @@ Every row belongs to one member and is deleted with the member, except the reque
 - **Pending claims** (`pending_claims`): a subscription paid at an anonymous Checkout with the address of an existing member, until that member opens the claim link: the hash of the Checkout session id, the member, the Stripe customer and subscription ids, tier, status, interval and period end. Moved to the member when the link is used, deleted after 30 days if not and its subscription has ended.
 - **Sessions**: a hash of the cookie value only, valid for 30 days and renewed while the member is active. Expired sessions are deleted hourly.
 - **Email lists and labels**: which lists a member is on and which labels the team gave them.
+- **Test address**: the last address each admin user sent a test email to, so the field is filled in next time. Kept 180 days, then forgotten.
 - **Saved posts**: the id of each post a member saved.
 - **Events**: sign-up, confirmation, sign-in, preference and export events with a short reference, for the member's own export. The sign-up event keeps the coarse arrival label (search, direct, social, newsletter, shared, import, added or other), never a URL.
 - **Send logs**: one row per email sent to a member (which issue, the state, when it was opened or clicked). Deleted after 13 months, or with the member.
@@ -112,7 +113,7 @@ A member can download their profile, consents, lists and labels, saved posts and
 
 ## Newsletter
 
-A post can go out as an email. In the **Emails** tab (owner and editor) pick a post, choose **Don't send**, **Send now** or **Send when published**, choose who gets it, send yourself a test and press Save. A paid or tier post sends the full text to readers who may read it and the preview with a subscribe link to everyone else. Who may read it is decided as the site decides it for a visitor: an active or trialing subscription, a past-due one within the grace days, a canceled one until the end of its period, or a current complimentary plan (for a tier post, one of the post's tiers). The **Paid** segment is the same set.
+A post can go out as an email. In the **Emails** tab (owner and editor) pick a post (the picker lists posts only, not pages), choose **Don't send**, **Send now** or **Send when published**, choose who gets it, send yourself a test (the test address is filled in with the one you used last) and press Save. A paid or tier post sends the full text to readers who may read it and the preview with a subscribe link to everyone else. Who may read it is decided as the site decides it for a visitor: an active or trialing subscription, a past-due one within the grace days, a canceled one until the end of its period, or a current complimentary plan (for a tier post, one of the post's tiers). The **Paid** segment is the same set.
 
 An issue needs a **postal address** in Settings before the first send; without it the tab says "Send blocked: set a postal address in Settings first." and Save is off. One issue goes out per post.
 
@@ -147,13 +148,17 @@ Bounces and complaints keep your list clean: the plugin adds those addresses to 
 
 The plugin switches the provider's own open and click tracking off. If a webhook still delivers open or click events they count once per message.
 
+### Email lists
+
+A new site, and a site upgraded to this version that has no list, gets a default list named **Newsletter**; on upgrade the existing active members join it. New members join every list marked **New members join it**. The owner manages lists in **Members > Emails**: create, rename and delete. A list cannot be deleted while an email to it is planned or sending, and the last list cannot be deleted at all: with no list, "Everyone" would again include readers who opted out. A saved segment of a deleted list matches nobody.
+
 ### Welcome email
 
 On by default (**Send a welcome email**). A member who confirms a signup through the form gets one welcome email, once, on the next minute's run: the welcome text, your postal address and an unsubscribe link. Members confirmed before this version, added by an admin or imported get none. The double opt-in confirmation mail is not changed.
 
 ### Unsubscribe
 
-Every issue and welcome email has an unsubscribe link at `/p/members/unsubscribe`. Mail sent through Postmark, Amazon SES or Mailgun also carries `List-Unsubscribe` and `List-Unsubscribe-Post` headers (RFC 8058), so a mail app offers one-click unsubscribe. A GET on the link shows a confirmation page; only a POST (the mail app) or the page's button unsubscribes, so link scanners cannot do it. An unsubscribed member leaves every list and gets no more issues.
+Every issue and welcome email has an unsubscribe link at `/p/members/unsubscribe`. Mail sent through Postmark, Amazon SES or Mailgun also carries `List-Unsubscribe` and `List-Unsubscribe-Post` headers (RFC 8058), so a mail app offers one-click unsubscribe. A GET on the link shows a confirmation page, in the same plain page style as the other plugin pages; only a POST (the mail app) or the page's button unsubscribes, so link scanners cannot do it. An unsubscribed member leaves every list and gets no more issues.
 
 ### Tracking and privacy
 
@@ -170,7 +175,7 @@ Only to the provider you chose: each recipient's email address and the rendered 
 
 The **Import** tab (owner only) moves a member list in from another platform. Do the steps in this order.
 
-1. Connect the same Stripe account the old platform used (see Stripe setup). The key also needs read access to Customers and Subscriptions. Without a key the tab says "Connect Stripe to match paid subscribers" and paid rows show as "not checked"; they are imported as free.
+1. Connect the same Stripe account the old platform used (see Stripe setup). The key also needs read access to Customers and Subscriptions. The tab's Stripe line comes from a live check of the key: if Stripe refuses it, the tab says so and a dry run that meets the refusal stops until the key is fixed (a check left unfinished shows as "Stripe check not finished"). Without a key the tab says "Connect Stripe to match paid subscribers" and paid rows show as "not checked"; they are imported as free.
 2. Export the list from the old platform: a Platform S export, a Platform G members export, or any CSV (choose **Generic** and say which column holds the address, and optionally the name, note, status, Stripe customer id, comp end date, labels and tier). The page picks the preset from the header. If the file picker does not open in the admin frame, paste the file's text into the box under it.
 3. Press **Check file**. This is a dry run: nothing is written to your members. The page parses the file itself and sends it in chunks. Paid rows are matched read-only in Stripe (by customer id, then by address, then the subscription's price against your tiers); nobody is charged and no subscription is changed. A paid row with no match is imported as free and listed to check. Unsubscribed and bounced rows go to the suppression list as hashes and are never mailed. Duplicates are merged. Rows already on the site are left as they are (labels are added), except that a paid row of a member who has no plan yet is matched in Stripe too and its plan is written when you import, unless a payment event gave the member a plan first. The plans are written from the Stripe read of the check, so an import refuses a check older than 24 hours: check the file again. Invalid addresses are skipped. At most 100,000 rows per file; split a larger one.
 4. Read the counts. **Download dry-run CSV** loads the rows with their outcome into a box and shows the address to open in a new tab. Columns: `line,email,outcome,tier,stripe_status,check`.

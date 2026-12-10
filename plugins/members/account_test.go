@@ -18,7 +18,7 @@ func accountSetup(t *testing.T) (*fakeHost, *model, map[string]string) {
 	m.members = append(m.members,
 		&memberRow{ID: 1, Email: "ada@example.com", Status: "active", Created: t0, LastActive: t0},
 		&memberRow{ID: 2, Email: "bob@example.com", Status: "active", Created: t0, LastActive: t0})
-	m.segments = []*segmentRow{{1, "list", "weekly", "Weekly digest"}, {2, "list", "news", "News"}, {3, "label", "vip", "VIP"}}
+	m.segments = []*segmentRow{{ID: 1, Kind: "list", Slug: "weekly", Name: "Weekly digest"}, {ID: 2, Kind: "list", Slug: "news", Name: "News"}, {ID: 3, Kind: "label", Slug: "vip", Name: "VIP"}}
 	m.memberSegs[[2]int64{1, 1}] = true
 	m.memberSegs[[2]int64{1, 3}] = true
 	m.memberSegs[[2]int64{2, 2}] = true
