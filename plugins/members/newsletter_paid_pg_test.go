@@ -211,3 +211,62 @@ func TestPruneKeepsLiveClaimsPG(t *testing.T) {
 		t.Errorf("live claims left %d %v", claims, err)
 	}
 }
+
+// TestPruneUnsubscribedAndEndedPG runs the widened member prune on real rows:
+// an active member who unsubscribed by the link, or whose plan ended, and who is
+// on no list goes; a reader on a list, a recent period end and a site without
+// lists keep their rules.
+func TestPruneUnsubscribedAndEndedPG(t *testing.T) {
+	e := openPG(t)
+	old := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	recent := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
+	cutoff := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, r := range []struct {
+		email, plan string
+		active      time.Time
+		periodEnd   *time.Time
+	}{
+		{"unsub-gone@example.com", "", old, nil}, {"unsub-recent@example.com", "", recent, nil},
+		{"unsub-listed@example.com", "", old, nil}, {"canceled-gone@example.com", "canceled", old, nil},
+		{"canceled-listed@example.com", "canceled", old, nil}, {"canceled-period@example.com", "canceled", old, &recent},
+		{"plain@example.com", "", old, nil},
+	} {
+		seed(t, e, `INSERT INTO members (email, status, source, added_by, plan_status, current_period_end, last_active_at, created_at) `+
+			`VALUES ($1, 'active', '', 'form', nullif($2, ''), $3, $4, $4)`, r.email, r.plan, r.periodEnd, r.active)
+	}
+	for _, email := range []string{"unsub-gone", "unsub-recent", "unsub-listed"} {
+		seed(t, e, `INSERT INTO events (member_id, kind, ref, created_at) SELECT id, 'prefs', 'unsubscribe', now() FROM members WHERE email = $1`, email+"@example.com")
+	}
+	seed(t, e, `INSERT INTO segments (kind, slug, name) VALUES ('list', 'weekly', 'Weekly')`)
+	seed(t, e, `INSERT INTO member_segments (member_id, segment_id, created_at) SELECT m.id, g.id, now() FROM members m, segments g `+
+		`WHERE g.slug = 'weekly' AND m.email IN ('unsub-listed@example.com', 'canceled-listed@example.com')`)
+	if err := dbExec(sqlPruneMembers, timeArg(cutoff), 100); err != nil {
+		t.Fatal(err)
+	}
+	var left []string
+	if err := dbJSON(`SELECT coalesce(jsonb_agg(email ORDER BY email), '[]'::jsonb) FROM members`, &left); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"canceled-listed@example.com", "canceled-period@example.com", "plain@example.com", "unsub-listed@example.com", "unsub-recent@example.com"}
+	if !slices.Equal(left, want) {
+		t.Errorf("members left %v, want %v", left, want)
+	}
+	var notActive int
+	if err := dbJSON(`SELECT count(*) FROM members WHERE status <> 'active'`, &notActive); err != nil || notActive != 0 {
+		t.Errorf("%d members changed status, %v", notActive, err)
+	}
+
+	// Without lists, a canceled plan alone is not a reason: everyone active is in the audience.
+	seed(t, e, `DELETE FROM member_segments`)
+	seed(t, e, `DELETE FROM segments WHERE kind = 'list'`)
+	if err := dbExec(sqlPruneMembers, timeArg(cutoff), 100); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbJSON(`SELECT coalesce(jsonb_agg(email ORDER BY email), '[]'::jsonb) FROM members`, &left); err != nil {
+		t.Fatal(err)
+	}
+	want = []string{"canceled-listed@example.com", "canceled-period@example.com", "plain@example.com", "unsub-recent@example.com"}
+	if !slices.Equal(left, want) {
+		t.Errorf("without lists: members left %v, want %v", left, want)
+	}
+}

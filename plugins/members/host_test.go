@@ -740,7 +740,21 @@ func (h *fakeHost) usePruneModel(m *model) {
 		})
 	}
 	h.db[sqlPruneMembers] = members(func(r *memberRow, c time.Time) bool {
-		return (r.Status == "unsubscribed" || r.Status == "lapsed") && r.LastActive.Before(c) && !kept(r, c)
+		onList := func(id int64) bool {
+			for _, g := range m.segments {
+				if g.Kind == "list" && m.memberSegs[[2]int64{id, g.ID}] {
+					return true
+				}
+			}
+			return false
+		}
+		hasLists := slices.ContainsFunc(m.segments, func(g *segmentRow) bool { return g.Kind == "list" })
+		unsub := func(id int64) bool {
+			return slices.ContainsFunc(m.events, func(e *eventRow) bool { return e.MemberID == id && e.Kind == "prefs" && e.Ref == "unsubscribe" })
+		}
+		gone := r.Status == "active" && !onList(r.ID) &&
+			(unsub(r.ID) || (slices.Contains([]string{"canceled", "incomplete_expired"}, m.plans[r.ID].Status) && hasLists))
+		return (r.Status == "unsubscribed" || r.Status == "lapsed" || gone) && r.LastActive.Before(c) && !kept(r, c)
 	})
 	h.db[sqlPruneStripeEvents] = func(a []any) (string, int64, error) {
 		cutoff, limit := argTime(a, 0), int(argInt(a, 1))

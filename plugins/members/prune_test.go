@@ -29,6 +29,60 @@ func memberIDs(m *model) map[int64]bool {
 	return out
 }
 
+// TestPruneUnsubscribedAndEnded: an active member who unsubscribed by the link,
+// or whose paid plan ended, and who is on no list is pruned after the retention
+// period. The status is never changed, and a reader still on a list is kept.
+func TestPruneUnsubscribedAndEnded(t *testing.T) {
+	unsub := func(m *model, id int64) {
+		m.events = append(m.events, &eventRow{MemberID: id, Kind: "prefs", Ref: "unsubscribe"})
+	}
+	t.Run("site with a list", func(t *testing.T) {
+		_, m := site(t)
+		m.segments = []*segmentRow{{ID: 1, Kind: "list", Slug: "news"}}
+		addMember(m, 1, "active", monthsAgo(25), monthsAgo(30))
+		unsub(m, 1)
+		addMember(m, 2, "active", monthsAgo(23), monthsAgo(30))
+		unsub(m, 2)
+		addMember(m, 3, "active", monthsAgo(25), monthsAgo(30))
+		unsub(m, 3)
+		m.memberSegs[[2]int64{3, 1}] = true
+		addMember(m, 4, "active", monthsAgo(25), monthsAgo(30))
+		m.plans[4] = planState{Status: "canceled"}
+		addMember(m, 5, "active", monthsAgo(25), monthsAgo(30))
+		m.plans[5] = planState{Status: "canceled"}
+		m.memberSegs[[2]int64{5, 1}] = true
+		addMember(m, 6, "active", monthsAgo(25), monthsAgo(30))
+		end := monthsAgo(1)
+		m.plans[6] = planState{Status: "canceled", PeriodEnd: &end}
+		addMember(m, 7, "active", monthsAgo(30), monthsAgo(30))
+		if err := onPrune(sdk.CronEvent{}); err != nil {
+			t.Fatal(err)
+		}
+		got := memberIDs(m)
+		if got[1] || got[4] || !got[2] || !got[3] || !got[5] || !got[6] || !got[7] || len(got) != 5 {
+			t.Fatalf("members left %v", got)
+		}
+		for _, r := range m.members {
+			if r.Status != "active" {
+				t.Errorf("member %d is %s", r.ID, r.Status)
+			}
+		}
+	})
+	t.Run("site without lists", func(t *testing.T) {
+		_, m := site(t)
+		addMember(m, 1, "active", monthsAgo(25), monthsAgo(30))
+		m.plans[1] = planState{Status: "canceled"}
+		addMember(m, 2, "active", monthsAgo(25), monthsAgo(30))
+		unsub(m, 2)
+		if err := onPrune(sdk.CronEvent{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := memberIDs(m); !got[1] || got[2] || len(got) != 1 {
+			t.Fatalf("members left %v", got)
+		}
+	})
+}
+
 func TestPrune(t *testing.T) {
 	h, m := site(t)
 	addMember(m, 1, "unsubscribed", monthsAgo(25), monthsAgo(30))
