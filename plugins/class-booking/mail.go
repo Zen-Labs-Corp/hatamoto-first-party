@@ -40,7 +40,7 @@ const queueRemindersSQL = `WITH due AS (UPDATE cb_bookings b SET reminder_queued
 // offered again for two minutes, so a crash or a stopped run loses nothing.
 // Other lanes' kinds stay in the queue.
 const claimSQL = `WITH c AS (SELECT id FROM cb_mail_queue WHERE next_at <= now()
-   AND kind IN ('booked', 'cancelled', 'late_cancel', 'waitlist_joined', 'waitlist_promoted', 'reminder') ORDER BY next_at, id LIMIT 1 FOR UPDATE SKIP LOCKED),
+   AND kind IN ('booked', 'cancelled', 'late_cancel', 'waitlist_joined', 'waitlist_promoted', 'reminder', 'session_cancelled', 'purchase_receipt', 'membership_failed') ORDER BY next_at, id LIMIT 1 FOR UPDATE SKIP LOCKED),
  u AS (UPDATE cb_mail_queue q SET next_at = now() + interval '2 minutes' FROM c WHERE q.id = c.id RETURNING q.id, q.kind, q.ref_id, q.attempts)
 SELECT (SELECT jsonb_build_object('id', id, 'kind', kind, 'ref_id', ref_id, 'attempts', attempts) FROM u)`
 
@@ -65,16 +65,30 @@ const allowanceLeftExpr = `(SELECT jsonb_build_object('left', p.allowance_count 
 // zone.
 const mailFactsSQL = `SELECT COALESCE(
  (SELECT jsonb_build_object('to', c.email, 'name', c.name, 'class', s.class_name, 'instructor', s.instructor_name, 'room', r.name,
-    'starts_at', s.starts_at, 'booking_id', b.id, 'source', b.source, 'position', 0, 'credits', ` + creditsLeftExpr + `, 'allowance', ` + allowanceLeftExpr + `)
+    'starts_at', s.starts_at, 'booking_id', b.id, 'source', b.source, 'position', 0, 'credits', ` + creditsLeftExpr + `, 'allowance', ` + allowanceLeftExpr + `,
+    'credit_back', EXISTS (SELECT 1 FROM cb_credits k WHERE k.booking_id = b.id AND k.reason = 'session_cancelled'))
   FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = s.room_id JOIN cb_customers c ON c.id = b.customer_id
   WHERE $1::text <> 'waitlist_joined' AND b.id = $2::bigint AND c.anonymised_at IS NULL
     AND (($1::text IN ('booked', 'waitlist_promoted', 'reminder') AND b.status = 'booked' AND s.starts_at > now())
-      OR ($1::text = 'cancelled' AND b.status = 'cancelled') OR ($1::text = 'late_cancel' AND b.status = 'late_cancelled'))),
+      OR ($1::text = 'cancelled' AND b.status = 'cancelled') OR ($1::text = 'late_cancel' AND b.status = 'late_cancelled')
+      OR ($1::text = 'session_cancelled' AND b.status = 'cancelled_by_studio'))),
  (SELECT jsonb_build_object('to', c.email, 'name', c.name, 'class', s.class_name, 'instructor', s.instructor_name, 'room', r.name,
     'starts_at', s.starts_at, 'booking_id', 0, 'source', '', 'credits', ` + creditsLeftExpr + `, 'allowance', NULL::jsonb,
     'position', (SELECT count(*) FROM cb_waitlist p WHERE p.session_id = w.session_id AND (p.created_at, p.id) <= (w.created_at, w.id)))
   FROM cb_waitlist w JOIN cb_sessions s ON s.id = w.session_id JOIN cb_rooms r ON r.id = s.room_id JOIN cb_customers c ON c.id = w.customer_id
-  WHERE $1::text = 'waitlist_joined' AND w.id = $2::bigint AND c.anonymised_at IS NULL AND s.status = 'scheduled' AND s.starts_at > now()))`
+  WHERE $1::text = 'waitlist_joined' AND w.id = $2::bigint AND c.anonymised_at IS NULL AND s.status = 'scheduled' AND s.starts_at > now()),
+ (SELECT jsonb_build_object('to', c.email, 'name', c.name, 'class', bs.class_name, 'instructor', bs.instructor_name, 'room', br.name,
+    'starts_at', bs.starts_at, 'booking_id', 0, 'source', '', 'position', 0, 'credits', ` + creditsLeftExpr + `, 'allowance', NULL::jsonb,
+    'product', (SELECT ` + productJSON + ` FROM cb_products p WHERE p.id = pu.product_id),
+    'amount_cents', pu.amount_cents, 'currency', pu.currency, 'paid_at', pu.paid_at)
+  FROM cb_purchases pu JOIN cb_customers c ON c.id = pu.customer_id
+  LEFT JOIN cb_bookings bk ON bk.purchase_id = pu.id AND bk.status = 'booked'
+  LEFT JOIN cb_sessions bs ON bs.id = bk.session_id LEFT JOIN cb_rooms br ON br.id = bs.room_id
+  WHERE $1::text = 'purchase_receipt' AND pu.id = $2::bigint AND pu.status = 'paid' AND c.anonymised_at IS NULL ORDER BY bk.id LIMIT 1),
+ (SELECT jsonb_build_object('to', c.email, 'name', c.name, 'class', '', 'instructor', '', 'room', '', 'booking_id', 0, 'source', '', 'position', 0,
+    'credits', 0, 'allowance', NULL::jsonb, 'product', (SELECT ` + productJSON + ` FROM cb_products p WHERE p.id = m.product_id))
+  FROM cb_memberships m JOIN cb_customers c ON c.id = m.customer_id
+  WHERE $1::text = 'membership_failed' AND m.id = $2::bigint AND m.status = 'past_due' AND c.anonymised_at IS NULL))`
 
 const (
 	deleteMailSQL  = `DELETE FROM cb_mail_queue WHERE id = $1::bigint`
@@ -105,6 +119,11 @@ type mailRow struct {
 		Left   int    `json:"left"`
 		Period string `json:"period"`
 	} `json:"allowance"`
+	CreditBack  bool      `json:"credit_back"`
+	Product     *product  `json:"product"`
+	AmountCents int64     `json:"amount_cents"`
+	Currency    string    `json:"currency"`
+	PaidAt      time.Time `json:"paid_at"`
 }
 
 // factsError is a failure to read what a mail says, as opposed to a failure of
@@ -207,14 +226,29 @@ func deliver(m queuedMail, s settings, origin string, tpl map[string]mailTemplat
 		return false, nil
 	}
 	f := mailFacts{
-		Name: row.Name, Class: row.Class, When: whenText(row.StartsAt, s.Loc), Room: row.Room, Instructor: row.Instructor,
+		Name: row.Name, Class: row.Class, Room: row.Room, Instructor: row.Instructor,
 		Studio: s.StudioName, Sign: s.signName(),
+	}
+	if !row.StartsAt.IsZero() {
+		f.When = whenText(row.StartsAt, s.Loc)
+	}
+	if row.Product != nil {
+		f.Product = row.Product.Name
 	}
 	switch m.Kind {
 	case "booked", "waitlist_promoted", "reminder":
 		f.Lines = append(f.Lines, "Cancel free until: "+cancelDeadline(row.StartsAt, s).In(s.Loc).Format("Mon 2 Jan, 15:04"))
 	case "waitlist_joined":
 		f.Lines = append(f.Lines, "Waitlist position: "+strconv.Itoa(row.Position))
+	case "session_cancelled":
+		switch {
+		case row.CreditBack:
+			f.Lines = append(f.Lines, "A class credit is back in your account.")
+		case row.Source == "desk":
+			f.Lines = append(f.Lines, "Nothing was charged for this booking.")
+		}
+	case "purchase_receipt":
+		f.Lines = append(f.Lines, receiptLines(row, s)...)
 	}
 	if row.Source == "credit" || row.Credits > 0 {
 		f.Lines = append(f.Lines, "Credits left: "+strconv.Itoa(row.Credits))
@@ -230,7 +264,27 @@ func deliver(m queuedMail, s settings, origin string, tpl map[string]mailTemplat
 		}
 		f.Links = append(f.Links, [2]string{"Add to calendar", origin + "/p/class-booking/ics/" + signID(key, "ics", row.BookingID)})
 	}
+	if m.Kind == "membership_failed" {
+		f.Links = append(f.Links, [2]string{"Manage membership", origin + "/p/class-booking/portal"})
+	}
 	f.Links = append(f.Links, [2]string{"My account", origin + "/account"})
 	subject, text := composeMail(m.Kind, f, tpl[m.Kind])
 	return true, sendMail(row.To, subject, text)
+}
+
+// receiptLines are the facts of a receipt: what was bought, what it cost and
+// when, and for a membership the plain terms of the renewal and how to cancel.
+func receiptLines(row *mailRow, s settings) []string {
+	if row.Product == nil {
+		return nil
+	}
+	lines := []string{"Product: " + row.Product.Name, "Amount: " + formatMoney(row.AmountCents, row.Currency)}
+	if !row.PaidAt.IsZero() {
+		lines = append(lines, "Date: "+row.PaidAt.In(s.Loc).Format("Mon 2 Jan 2006"))
+	}
+	lines = append(lines, "Includes: "+planTerms(*row.Product))
+	if r := renewalTerms(*row.Product, s); r != "" {
+		lines = append(lines, r)
+	}
+	return lines
 }

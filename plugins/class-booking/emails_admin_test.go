@@ -58,7 +58,7 @@ func TestEmailsList(t *testing.T) {
 func TestEmailSaveValidation(t *testing.T) {
 	h := newFakeHost(t)
 	for name, body := range map[string]string{
-		"unknown kind":    `{"kind":"purchase_receipt","subject":"x","intro":""}`,
+		"unknown kind":    `{"kind":"no_such_kind","subject":"x","intro":""}`,
 		"no kind":         `{"subject":"x","intro":""}`,
 		"unknown key":     `{"kind":"booked","subject":"x","intro":"","links":"x"}`,
 		"long subject":    `{"kind":"booked","subject":"` + strings.Repeat("a", 201) + `","intro":""}`,
@@ -123,5 +123,23 @@ func TestStatusSiteURLKnown(t *testing.T) {
 	h.entities = func(fn string, a map[string]any) (string, error) { return `{"url":"javascript:x"}`, nil }
 	if _, body = adminGet(t, "/admin/status", nil, asEditor, nil); body["site_url_known"] != false {
 		t.Errorf("an unusable url counted as known")
+	}
+}
+
+func TestEmailsAdminPayKinds(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return `{}`, nil }
+	for _, kind := range []string{"session_cancelled", "purchase_receipt", "membership_failed"} {
+		body := `{"kind":"` + kind + `","subject":"Hi {product}","intro":"Thanks {name}."}`
+		if code, out := adminPost(t, "/admin/emails", nil, asOwner, body); code != http.StatusOK {
+			t.Errorf("%s: %d %v", kind, code, out)
+		}
+	}
+	found := false
+	for _, p := range emailPlaceholders {
+		found = found || p == "{product}"
+	}
+	if !found {
+		t.Error("{product} is not an offered placeholder")
 	}
 }

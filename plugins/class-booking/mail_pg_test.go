@@ -166,3 +166,99 @@ func TestCancelledBeforeReminder(t *testing.T) {
 		t.Errorf("mails %q, want only the late cancel notice", got)
 	}
 }
+
+func TestPGSessionCancelledMail(t *testing.T) {
+	m := newMailPG(t)
+	e := m.e
+	e.settings = ""
+	session, _ := m.book(t, 72*time.Hour) // credit booking of m.cust
+	desk := addCustomer(t, e, true)
+	if res := mustBook(t, args(session, desk)); res.Source != "desk" {
+		t.Fatalf("%+v", res)
+	}
+	held := addCustomer(t, e, true)
+	pack := seedSyncedProduct(t, e, "pack", 10000)
+	mustStart(t, pack, held, session)
+	mailCron(time.Minute) // the booked mails
+	before := len(m.bh.sent())
+	studioCancel(t, session)
+	mailCron(time.Minute)
+	sent := m.bh.sent()[before:]
+	if len(sent) != 2 {
+		t.Fatalf("%d mails, want 2 (the booked ones, not the held)", len(sent))
+	}
+	credit, nothing := 0, 0
+	for _, s := range sent {
+		if !strings.HasPrefix(s.Subject, "Cancelled by the studio: ") {
+			t.Errorf("subject %q", s.Subject)
+		}
+		if strings.Contains(s.Text, "A class credit is back in your account.") {
+			credit++
+		}
+		if strings.Contains(s.Text, "Nothing was charged for this booking.") {
+			nothing++
+		}
+	}
+	if credit != 1 || nothing != 1 {
+		t.Errorf("credit lines %d, desk lines %d, want 1 and 1", credit, nothing)
+	}
+}
+
+func TestPGReceiptMailOnce(t *testing.T) {
+	m := newMailPG(t)
+	m.e.settings = ""
+	session := seedSession(t, m.e, "c1", 5, time.Now().Add(72*time.Hour).Truncate(time.Minute))
+	c := addCustomer(t, m.e, true)
+	pack := seedSyncedProduct(t, m.e, "pack", 10000)
+	res, cs := startPaid(t, m.e, pack, c, session)
+	in := grantIn{PurchaseID: res.PurchaseID, SessionID: cs}
+	mustGrant(t, in)
+	mustGrant(t, in)
+	mailCron(time.Minute)
+	var receipts, booked int
+	for _, s := range m.bh.sent() {
+		switch {
+		case strings.HasPrefix(s.Subject, "Receipt: "):
+			receipts++
+			for _, w := range []string{"Amount: EUR 100.00", "Product: ", "Includes: ", "Class: "} {
+				if !strings.Contains(s.Text, w) {
+					t.Errorf("receipt lacks %q:\n%s", w, s.Text)
+				}
+			}
+		case strings.HasPrefix(s.Subject, "You're booked"):
+			booked++
+		}
+	}
+	if receipts != 1 || booked != 1 {
+		t.Errorf("%d receipts, %d booked mails, want 1 and 1", receipts, booked)
+	}
+}
+
+func TestPGMembershipFailedSkippedWhenActiveAgain(t *testing.T) {
+	m := newMailPG(t)
+	m.e.settings = ""
+	session := seedSession(t, m.e, "c1", 5, time.Now().Add(72*time.Hour).Truncate(time.Minute))
+	c := addCustomer(t, m.e, true)
+	payMembership(t, m.e, session, c)
+	mailCron(time.Minute)
+	before := len(m.bh.sent())
+	if _, err := applyInvoiceFailed(invoiceInfo{ID: "in_f", Subscription: "sub_pg1"}); err != nil {
+		t.Fatal(err)
+	}
+	mailCron(time.Minute)
+	sent := m.bh.sent()[before:]
+	if len(sent) != 1 || !strings.HasPrefix(sent[0].Subject, "Payment failed: ") || !strings.Contains(sent[0].Text, "/p/class-booking/portal") {
+		t.Fatalf("mails %+v", sent)
+	}
+	// a second failure after it was paid again, with the mail not yet sent
+	seed(t, m.e, `UPDATE cb_memberships SET status = 'past_due'`)
+	seed(t, m.e, `INSERT INTO cb_mail_queue (kind, ref_id) SELECT 'membership_failed', id FROM cb_memberships`)
+	seed(t, m.e, `UPDATE cb_memberships SET status = 'active'`)
+	mailCron(time.Minute)
+	if got := len(m.bh.sent()[before:]); got != 1 {
+		t.Errorf("%d mails after the membership was active again, want still 1", got)
+	}
+	if n := count(t, m.e, `SELECT count(*) FROM cb_mail_queue`); n != 0 {
+		t.Errorf("%d queue rows left", n)
+	}
+}

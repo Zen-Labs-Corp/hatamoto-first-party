@@ -15,7 +15,7 @@ func init() {
 }
 
 // emailPlaceholders are the words a subject or an intro may use.
-var emailPlaceholders = []string{"{name}", "{class}", "{when}", "{studio}", "{minutes}"}
+var emailPlaceholders = []string{"{name}", "{class}", "{when}", "{studio}", "{minutes}", "{product}"}
 
 // maxIntro is the longest intro an owner saves, in runes.
 const maxIntro = 2000
