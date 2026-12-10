@@ -60,7 +60,7 @@ func lastToken(t *testing.T, h *fakeHost) string {
 func TestSignupConfirmSignIn(t *testing.T) {
 	h, m := site(t)
 	res := post("/signup", url.Values{"email": {"Ada@Example.com"}, "source": {"/posts/a"}, "page": {"/posts/a"}}, nil)
-	if res.Status != 303 || loc(res) != "/signin?sent=1" {
+	if res.Status != 303 || loc(res) != "/signin?sent=join" {
 		t.Fatalf("signup: %d %q", res.Status, loc(res))
 	}
 	if len(m.members) != 1 || m.members[0].Email != "ada@example.com" || m.members[0].Status != "pending" || m.members[0].Source != "/posts/a" {
@@ -205,12 +205,73 @@ func TestSignInDoesNotRevealAddress(t *testing.T) {
 	}
 }
 
+// The join=1 twin of TestSignInDoesNotRevealAddress: the Join free form answers
+// alike for a known, an unknown and an invalid address.
+func TestJoinDoesNotRevealAddress(t *testing.T) {
+	h, m := site(t)
+	m.members = append(m.members, &memberRow{ID: 1, Email: "known@example.com", Status: "active"})
+	m.nextID = 1
+	join := func(email string) sdk.HTTPResponse {
+		return post("/signin", url.Values{"email": {email}, "from": {"/posts/a"}, "join": {"1"}}, nil)
+	}
+	known := join("known@example.com")
+	if len(h.mails) != 1 || h.mails[0]["subject"] != "Your sign-in link" {
+		t.Fatalf("known address got %v", h.mails)
+	}
+	for _, in := range []string{"unknown@example.com", "not an address", ""} {
+		got := join(in)
+		if got.Status != known.Status || loc(got) != loc(known) || len(got.SetCookies) != 0 ||
+			len(got.Headers) != len(known.Headers) || got.Body != known.Body {
+			t.Fatalf("%q answered %+v, known answered %+v", in, got, known)
+		}
+	}
+	if loc(known) != "/signin?sent=join" {
+		t.Fatalf("location %q", loc(known))
+	}
+}
+
+// Join free creates a pending member with an unconfirmed signup consent and the
+// confirm mail; the link activates it, confirms the consent and lands on the
+// welcome page with the default list ticked.
+func TestJoinFreeCreatesPendingMember(t *testing.T) {
+	h, m := listsSite(t)
+	res := post("/signin", url.Values{"email": {"New@Example.com"}, "from": {"/posts/a"}, "join": {"1"}}, nil)
+	if res.Status != 303 || loc(res) != "/signin?sent=join" {
+		t.Fatalf("join: %d %q", res.Status, loc(res))
+	}
+	if len(m.members) != 1 || m.members[0].Email != "new@example.com" || m.members[0].Status != "pending" {
+		t.Fatalf("members %+v", m.members)
+	}
+	if len(m.consents) != 1 || m.consents[0].Kind != "signup" || m.consents[0].Confirmed || m.consents[0].Page != "/signin" {
+		t.Fatalf("consents %+v", m.consents)
+	}
+	if len(h.mails) != 1 || h.mails[0]["subject"] != "Confirm your email" {
+		t.Fatalf("mails %v", h.mails)
+	}
+	res = post("/verify", url.Values{"t": {lastToken(t, h)}}, nil)
+	if m.members[0].Status != "active" || !m.consents[0].Confirmed || !strings.HasPrefix(loc(res), "/welcome") {
+		t.Fatalf("verify: status %s consent %+v loc %q", m.members[0].Status, m.consents[0], loc(res))
+	}
+	if got := onLists(m, m.members[0].ID); got != "newsletter" {
+		t.Fatalf("joined member on lists %q, want newsletter", got)
+	}
+}
+
+// Plain /signin never creates a member (ISC-A-1), join or not for a known one.
+func TestPlainSignInCreatesNoMember(t *testing.T) {
+	h, m := site(t)
+	post("/signin", url.Values{"email": {"new@example.com"}}, nil)
+	if len(m.members) != 0 || len(h.mails) != 0 {
+		t.Fatalf("members %d mails %d", len(m.members), len(h.mails))
+	}
+}
+
 func TestSignupExistingMember(t *testing.T) {
 	h, m := site(t)
 	m.members = append(m.members, &memberRow{ID: 1, Email: "known@example.com", Status: "active"})
 	m.nextID = 1
 	res := post("/signup", url.Values{"email": {"known@example.com"}}, nil)
-	if loc(res) != "/signin?sent=1" || len(m.members) != 1 || len(m.consents) != 0 {
+	if loc(res) != "/signin?sent=join" || len(m.members) != 1 || len(m.consents) != 0 {
 		t.Fatalf("%q members %d consents %d", loc(res), len(m.members), len(m.consents))
 	}
 	if len(h.mails) != 1 || h.mails[0]["subject"] != "Your sign-in link" {
@@ -225,7 +286,7 @@ func TestDoubleOptInOff(t *testing.T) {
 	h, m := site(t)
 	h.settings = `{"double_opt_in":false}`
 	res := post("/signup", url.Values{"email": {"ada@example.com"}, "page": {"/"}}, nil)
-	if loc(res) != "/signin?sent=1" {
+	if loc(res) != "/signin?sent=join" {
 		t.Fatalf("%q", loc(res))
 	}
 	if len(m.members) != 1 || m.members[0].Status != "active" || m.members[0].Confirmed == nil {
@@ -363,7 +424,7 @@ func TestNoSecretsInLogs(t *testing.T) {
 	h.hostErr[sdk.FnDBExec] = &sdk.HostError{Code: sdk.ErrInternal, Message: "duplicate key ada@example.com"}
 	h.hostErr[sdk.FnDBQuery] = &sdk.HostError{Code: sdk.ErrInternal, Message: "duplicate key ada@example.com"}
 	res := post("/signup", url.Values{"email": {"bob@example.com"}}, nil)
-	if loc(res) != "/signin?sent=1" {
+	if loc(res) != "/signin?sent=join" {
 		t.Fatalf("db failure answered %q", loc(res))
 	}
 	assertNoSecrets(t, h.logs)
@@ -386,9 +447,10 @@ func TestSignupBudgetSpent(t *testing.T) {
 	for _, r := range []sdk.HTTPResponse{
 		post("/signup", url.Values{"email": {"new@example.com"}}, nil),
 		post("/signup", url.Values{"email": {"waiting@example.com"}}, nil),
-		post("/signin", url.Values{"email": {"waiting@example.com"}}, nil),
+		post("/signin", url.Values{"email": {"new@example.com"}, "join": {"1"}}, nil),
+		post("/signin", url.Values{"email": {"waiting@example.com"}, "join": {"1"}}, nil),
 	} {
-		if r.Status != want.Status || loc(r) != "/signin?sent=1" {
+		if r.Status != want.Status || loc(r) != "/signin?sent=join" {
 			t.Fatalf("answer %d %q", r.Status, loc(r))
 		}
 	}
@@ -425,10 +487,12 @@ func TestSigninCounterFailureWritesNothing(t *testing.T) {
 	m.members = append(m.members, &memberRow{ID: 1, Email: "known@example.com", Status: "active"})
 	m.nextID = 1
 	h.hostErr[sdk.FnDBQuery] = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "known@example.com"}
-	for _, p := range []string{"/signin", "/signup"} {
+	for _, c := range []struct {
+		path, join, want string
+	}{{"/signin", "", sentPath}, {"/signin", "1", sentJoinPath}, {"/signup", "", sentJoinPath}} {
 		for _, e := range []string{"known@example.com", "new@example.com"} {
-			if r := post(p, url.Values{"email": {e}}, nil); r.Status != 303 || loc(r) != "/signin?sent=1" {
-				t.Fatalf("%s answered %d %q", p, r.Status, loc(r))
+			if r := post(c.path, url.Values{"email": {e}, "join": {c.join}}, nil); r.Status != 303 || loc(r) != c.want {
+				t.Fatalf("%s join=%q answered %d %q", c.path, c.join, r.Status, loc(r))
 			}
 		}
 	}

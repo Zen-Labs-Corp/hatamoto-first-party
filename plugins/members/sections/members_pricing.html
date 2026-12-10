@@ -16,7 +16,7 @@
 <h2>Subscribe</h2>
 {{if $c.payments_ready}}<form method="post" action="/p/members/checkout">{{end}}<input type="radio" name="interval" value="month" id="hm-int-m"><label class="hm-int" for="hm-int-m">Monthly</label><input type="radio" name="interval" value="year" id="hm-int-y" checked><label class="hm-int" for="hm-int-y">Annual</label>
 <div class="hm-tiers">
-<div class="hm-tier"><p><strong>Free</strong></p><p>Posts for members, by email.</p><p><a href="/signin?from={{$c.from}}">Join free</a></p></div>
+<div class="hm-tier"><p><strong>Free</strong></p><p>Posts for members, by email.</p><p><a href="/signin?join=1&from={{$c.from}}">Join free</a></p></div>
 {{range $i, $t := $c.tiers}}{{if $c.payments_ready}}<label class="hm-tier">{{if eq $i 0}}<input type="radio" name="tier" value="{{$t.slug}}" checked>{{else}}<input type="radio" name="tier" value="{{$t.slug}}">{{end}} {{else}}<div class="hm-tier">{{end}}<strong>{{$t.name}}</strong>
 <p><span class="hm-m">{{$t.monthly}}</span><span class="hm-y">{{$t.annual}}</span></p>
 {{if $t.trial}}<p><small>{{$t.trial}}</small></p>{{end}}{{if $t.benefits}}<ul>{{range $t.benefits}}<li>{{.}}</li>{{end}}</ul>{{end}}{{if $c.payments_ready}}</label>{{else}}</div>{{end}}
