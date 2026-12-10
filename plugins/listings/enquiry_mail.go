@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
 )
@@ -43,6 +44,18 @@ const (
 )
 
 // outMail is one message, ready for mail.send.
+// capBytes trims s to at most n bytes on a rune boundary; core counts the
+// subject in bytes.
+func capBytes(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
+
 type outMail struct{ To, Subject, Text, HTML string }
 
 // sendMail sends one message to one recipient. The subject is one line. The
@@ -50,7 +63,7 @@ type outMail struct{ To, Subject, Text, HTML string }
 func sendMail(m outMail) error {
 	return callHost(sdk.FnMailSend, map[string]any{
 		"to":      []string{m.To},
-		"subject": capRunes(plainText(m.Subject, false), maxSubject),
+		"subject": capBytes(plainText(m.Subject, false), maxSubject),
 		"text":    m.Text,
 		"html":    m.HTML,
 	}, nil)

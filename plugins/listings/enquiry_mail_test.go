@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
 )
@@ -128,5 +129,15 @@ func TestReplyHasNoSubmitterText(t *testing.T) {
 	}
 	if !strings.Contains(html, `href="https://site.example/entries/flat-2"`) {
 		t.Errorf("no link: %s", html)
+	}
+}
+
+func TestMailSubjectCapIsBytesOnRuneBoundary(t *testing.T) {
+	h := newMailHost(t)
+	// 100 three-byte runes: 300 bytes, so the cap falls inside a rune at 200.
+	_ = sendMail(outMail{To: "jo@example.com", Subject: strings.Repeat("家", 100)})
+	got := h.sent[0].Subject
+	if len(got) > 200 || !utf8.ValidString(got) || got != strings.Repeat("家", 66) {
+		t.Errorf("subject = %d bytes, %q", len(got), got)
 	}
 }
