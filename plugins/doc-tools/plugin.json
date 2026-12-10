@@ -1,6 +1,6 @@
 {
   "name": "doc-tools",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "sdk": "^0.30",
   "description": "Reader tools for documentation: instant search, page feedback and a Markdown copy of every doc page.",
   "permissions": ["entities.read", "db", "kv", "settings", "log"],
