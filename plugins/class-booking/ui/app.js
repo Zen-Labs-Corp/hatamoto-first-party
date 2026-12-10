@@ -1,4 +1,4 @@
-// Class booking admin page: Timetable, Rooms and the session detail.
+// Class booking admin page: Timetable, Rooms, Emails (owner) and the session detail.
 // It runs in a sandboxed iframe and reaches the plugin only through the
 // hatamoto bridge. Text is set with textContent or value, never as markup.
 // The server sends local dates and times in the plugin's time zone, so this
@@ -34,6 +34,14 @@ const STRINGS = {
   cover: "Cover instructor", change: "Change time or room", changed: "Class changed.", covered: "Instructor changed.",
   detached: "Moved or covered by hand: a change to the repeating class leaves it alone.",
   ruleChanged: "Its repeating class changed after it was booked.",
+  emails: "Emails", emailsHint: "Change the subject and the opening text of each email. Leave a field empty to use the default. The class details and the links are always added by the plugin.",
+  subject: "Subject", intro: "Opening text", useDefault: "Use the default", placeholders: "You can use", emailSaved: "Email saved.", emailReset: "Default restored.",
+  signinPaused: "Sign-in links are paused: the hourly limit is reached. They resume in the next hour.",
+  siteUnknown: "The site address is not known yet: create the /book page so sign-in emails and booking forms work.",
+  emailKinds: {
+    signin_link: "Sign-in link", booked: "Booked", cancelled: "Cancelled", late_cancel: "Late cancel",
+    waitlist_joined: "Joined the waitlist", waitlist_promoted: "Spot opened (waitlist)", reminder: "Reminder",
+  },
 };
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -124,18 +132,19 @@ function intOrNull(text) {
 
 // ---- Tabs
 
-const PANELS = ["timetable", "rooms", "session"];
+const PANELS = ["timetable", "rooms", "emails", "session"];
+const TABS = ["timetable", "rooms", "emails"];
 
 function show(panel) {
   for (const name of PANELS) $(`#panel-${name}`).hidden = name !== panel;
-  for (const tab of ["timetable", "rooms"]) $(`#tab-${tab}`).classList.toggle("cb-active", tab === panel || (panel === "session" && tab === "timetable"));
+  for (const tab of TABS) $(`#tab-${tab}`).classList.toggle("cb-active", tab === panel || (panel === "session" && tab === "timetable"));
 }
 
 async function showTab(tab) {
   state.tab = tab;
   say("");
   show(tab);
-  await run(tab === "rooms" ? openRooms : openTimetable);
+  await run({ rooms: openRooms, emails: openEmails }[tab] || openTimetable);
 }
 
 // ---- Timetable
@@ -429,10 +438,51 @@ function roomForm(r, formBox) {
     button(STRINGS.cancel, () => formBox.replaceChildren())));
 }
 
+// ---- Emails (owner)
+
+async function openEmails() {
+  const box = $("#panel-emails");
+  box.replaceChildren(p(STRINGS.loading, "cb-muted"));
+  const out = await api("GET", "/admin/emails");
+  renderEmails(box, out);
+}
+
+function renderEmails(box, out) {
+  const cards = out.kinds.map((k) => emailCard(k, box));
+  box.replaceChildren(el("h2", { textContent: STRINGS.emails }), p(STRINGS.emailsHint, "cb-hint"),
+    p(`${STRINGS.placeholders}: ${out.placeholders.join(" ")}`, "cb-muted"), ...cards);
+}
+
+function emailCard(k, box) {
+  const subject = el("input", { type: "text", maxLength: 200, value: k.subject, placeholder: k.default_subject });
+  const intro = el("textarea", { rows: 4, maxLength: 2000, value: k.intro, placeholder: k.default_intro });
+  const save = (subjectText, introText, done) => run(async () => {
+    await api("POST", "/admin/emails", { kind: k.kind, subject: subjectText, intro: introText });
+    await openEmails();
+    say(done);
+  });
+  return el("div", { className: "cb-box" }, el("h3", { textContent: STRINGS.emailKinds[k.kind] || k.kind }),
+    el("form", { className: "cb-form", onsubmit: (e) => e.preventDefault() },
+      labelled(STRINGS.subject, subject), labelled(STRINGS.intro, intro),
+      button(STRINGS.save, () => save(subject.value.trim(), intro.value.trim(), STRINGS.emailSaved), { className: "cb-primary" }),
+      button(STRINGS.useDefault, () => save("", "", STRINGS.emailReset))));
+}
+
 // ---- Startup
 
 $("#tab-timetable").addEventListener("click", () => showTab("timetable"));
 $("#tab-rooms").addEventListener("click", () => showTab("rooms"));
+$("#tab-emails").addEventListener("click", () => showTab("emails"));
+
+// flags shows what stops customers from signing in, above every tab.
+function showFlags(status) {
+  const lines = [];
+  if (status.signin_paused) lines.push(STRINGS.signinPaused);
+  if (status.site_url_known === false) lines.push(STRINGS.siteUnknown);
+  const n = $("#flags");
+  n.textContent = lines.join(" ");
+  n.hidden = lines.length === 0;
+}
 
 hatamoto.ready.then(async () => {
   try {
@@ -440,8 +490,10 @@ hatamoto.ready.then(async () => {
   } catch (e) {
     // A refused call (for example a missing capability) is reported like a 503.
     say(e.status === undefined || e.status === 503 ? STRINGS.grantDb : e.message || STRINGS.unavailable, true);
-    for (const tab of ["timetable", "rooms"]) $(`#tab-${tab}`).hidden = true;
+    for (const tab of TABS) $(`#tab-${tab}`).hidden = true;
     return;
   }
+  $("#tab-emails").hidden = state.status.role !== "owner";
+  showFlags(state.status);
   await showTab("timetable");
 });

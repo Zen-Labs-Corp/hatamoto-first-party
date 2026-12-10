@@ -21,6 +21,12 @@ func httpHandle() int32 { return guest.Run(guest.HTTPExport) }
 //go:wasmexport on_cron_maintain
 func onCronMaintainExport() int32 { return guest.Run(guest.CronExport("maintain")) }
 
+//go:wasmexport on_cron_tick
+func onCronTickExport() int32 { return guest.Run(guest.CronExport("tick")) }
+
+//go:wasmexport on_cron_mail
+func onCronMailExport() int32 { return guest.Run(guest.CronExport("mail")) }
+
 //go:wasmexport filter_render_page
 func filterRenderPageExport() int32 { return guest.Run(sdk.RenderPage.Export()) }
 

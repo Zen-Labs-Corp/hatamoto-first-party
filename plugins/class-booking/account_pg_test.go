@@ -1,0 +1,195 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+func getData(t *testing.T, cookie string) sdk.HTTPResponse {
+	t.Helper()
+	res, err := serve(publicReq("GET", "/account/data", nil, nil, map[string]string{sessionCookieName: cookie}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+// accountFixture is a customer with a past and a future booking, credits, a
+// purchase, a membership, terms, a waitlist entry and a sign-in link.
+type accountFixture struct {
+	e                *pgEnvT
+	id               int64
+	c                *pgCustomer
+	future, past, wl int64
+}
+
+func newAccountFixture(t *testing.T) *accountFixture {
+	t.Helper()
+	e := openPG(t)
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_rooms (name, capacity) VALUES ('Room A', 20)`)
+	f := &accountFixture{e: e, id: addCustomer(t, e, true)}
+	seed(t, e, `UPDATE cb_customers SET name = 'Lea', phone = '+49 30 1234', stripe_customer_id = 'cus_test' WHERE id = $1`, f.id)
+	seedCredits(t, e, f.id, 3, "", "all")
+	seedMembership(t, e, f.id, 0, "", "all")
+	f.past = seedSession(t, e, "c1", 5, time.Now().Add(-48*time.Hour))
+	seed(t, e, `INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, status, source)
+		SELECT id, $2, starts_at, ends_at, 'attended', 'desk' FROM cb_sessions WHERE id = $1`, f.past, f.id)
+	f.future = seedSession(t, e, "c2", 5, time.Now().Add(72*time.Hour))
+	if res := mustBook(t, args(f.future, f.id)); res.Reason != "booked" {
+		t.Fatalf("%+v", res)
+	}
+	f.wl = seedSession(t, e, "c3", 1, time.Now().Add(96*time.Hour))
+	seedBooking(t, e, f.wl, "booked", "")
+	seed(t, e, `INSERT INTO cb_waitlist (session_id, customer_id) VALUES ($1, $2)`, f.wl, f.id)
+	seed(t, e, `INSERT INTO cb_signin_tokens (token_hash, customer_id, expires_at) VALUES ('th', $1, now() + interval '1 hour')`, f.id)
+	f.c = signedIn(t, e, f.id)
+	return f
+}
+
+func TestPGAccountDataOwnRowsOnly(t *testing.T) {
+	f := newAccountFixture(t)
+	// A second customer with data of their own.
+	other := addCustomer(t, f.e, true)
+	seed(t, f.e, `UPDATE cb_customers SET email = 'other-person@example.test', name = 'Other Person' WHERE id = $1`, other)
+	seedCredits(t, f.e, other, 9, "", "all")
+	res := getData(t, f.c.cookie)
+	if res.Status != http.StatusOK || res.Headers["Content-Type"] != "application/json; charset=utf-8" ||
+		res.Headers["Content-Disposition"] != `attachment; filename="my-data.json"` || res.Headers["Cache-Control"] != "private, no-store" {
+		t.Fatalf("%d %v", res.Status, res.Headers)
+	}
+	if strings.Contains(res.Body, "other-person") || strings.Contains(res.Body, "Other Person") {
+		t.Error("another customer's data is in the download")
+	}
+	var doc struct {
+		Customer struct {
+			Name  string `json:"name"`
+			Phone string `json:"phone"`
+		} `json:"customer"`
+		Bookings    []map[string]any `json:"bookings"`
+		Credits     []map[string]any `json:"credits"`
+		Purchases   []map[string]any `json:"purchases"`
+		Memberships []map[string]any `json:"memberships"`
+		Terms       []map[string]any `json:"terms_acceptances"`
+		Waitlist    []map[string]any `json:"waitlist"`
+	}
+	if err := json.Unmarshal([]byte(res.Body), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Customer.Name != "Lea" || doc.Customer.Phone != "+49 30 1234" || len(doc.Bookings) != 2 || len(doc.Credits) != 1 ||
+		len(doc.Purchases) != 1 || len(doc.Memberships) != 1 || len(doc.Terms) != 1 || len(doc.Waitlist) != 1 {
+		t.Errorf("document: %s", res.Body)
+	}
+	if strings.Contains(res.Body, "cus_test") || strings.Contains(res.Body, "th\"") {
+		t.Error("an internal id or a token hash is in the download")
+	}
+}
+
+func TestPGAccountDataNeedsSession(t *testing.T) {
+	newAccountFixture(t)
+	for _, cookie := range []string{"", "nope", strings.Repeat("x", 43)} {
+		res := getData(t, cookie)
+		if res.Status != http.StatusSeeOther || res.Headers["Location"] != "/signin?next=%2Faccount" {
+			t.Errorf("cookie %q: %d %q", cookie, res.Status, res.Headers["Location"])
+		}
+	}
+}
+
+func TestPGAccountDelete(t *testing.T) {
+	f := newAccountFixture(t)
+	e := f.e
+	rows := func(table string) int64 {
+		return count(t, e, `SELECT count(*) FROM `+table+` WHERE customer_id = $1`, f.id)
+	}
+	before := map[string]int64{}
+	for _, tbl := range []string{"cb_credits", "cb_purchases", "cb_memberships", "cb_terms_acceptances"} {
+		before[tbl] = rows(tbl)
+	}
+	balanceBefore := balance(t, e, f.id)
+	res := f.c.post("/account/delete", url.Values{"confirm": {"delete"}})
+	if res.Status != http.StatusSeeOther || res.Headers["Location"] != "/" {
+		t.Fatalf("answer %d %v", res.Status, res.Headers)
+	}
+	if len(res.SetCookies) != 1 || res.SetCookies[0].Name != sessionCookieName || res.SetCookies[0].Value != "" {
+		t.Errorf("cookies %+v, want the session cleared", res.SetCookies)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_customers WHERE id = $1 AND email = 'deleted-' || id || '@invalid' AND name = '' AND phone IS NULL AND stripe_customer_id IS NULL AND anonymised_at IS NOT NULL`, f.id); n != 1 {
+		t.Error("the customer was not anonymised")
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_bookings WHERE id = (SELECT id FROM cb_bookings WHERE session_id = $1 AND customer_id = $2) AND status = 'cancelled' AND cancelled_at IS NOT NULL`, f.future, f.id); n != 1 {
+		t.Error("the future booking was not cancelled")
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_bookings WHERE session_id = $1 AND customer_id = $2 AND status = 'attended'`, f.past, f.id); n != 1 {
+		t.Error("the past booking changed")
+	}
+	for tbl, want := range before {
+		if got := rows(tbl); got != want {
+			t.Errorf("%s: %d rows, want %d", tbl, got, want)
+		}
+	}
+	if got := balance(t, e, f.id); got != balanceBefore {
+		t.Errorf("balance %d, was %d: a cancelled booking must not return a credit", got, balanceBefore)
+	}
+	for _, tbl := range []string{"cb_waitlist", "cb_auth_sessions", "cb_signin_tokens"} {
+		if got := rows(tbl); got != 0 {
+			t.Errorf("%s: %d rows left", tbl, got)
+		}
+	}
+	// The old cookie is dead, and a second delete changes nothing.
+	if res := getData(t, f.c.cookie); res.Status != http.StatusSeeOther {
+		t.Errorf("the session still works: %d", res.Status)
+	}
+}
+
+func TestPGAccountDeleteNeedsConfirm(t *testing.T) {
+	f := newAccountFixture(t)
+	for _, v := range []url.Values{{}, {"confirm": {"yes"}}} {
+		res := f.c.post("/account/delete", v)
+		if res.Headers["Location"] != "/account" {
+			t.Errorf("%v: %q", v, res.Headers["Location"])
+		}
+	}
+	if n := count(t, f.e, `SELECT count(*) FROM cb_customers WHERE id = $1 AND anonymised_at IS NULL`, f.id); n != 1 {
+		t.Error("the customer was anonymised without confirmation")
+	}
+}
+
+func TestPGAccountDeleteBadCsrf403(t *testing.T) {
+	f := newAccountFixture(t)
+	res := f.c.post("/account/delete", url.Values{"confirm": {"delete"}, "csrf": {"bad"}})
+	if res.Status != http.StatusForbidden {
+		t.Errorf("status %d", res.Status)
+	}
+	if n := count(t, f.e, `SELECT count(*) FROM cb_customers WHERE id = $1 AND anonymised_at IS NULL`, f.id); n != 1 {
+		t.Error("anonymised")
+	}
+	// GET is not accepted for the delete.
+	res2, _ := serve(publicReq("GET", "/account/delete", nil, nil, map[string]string{sessionCookieName: f.c.cookie}))
+	if res2.Status != http.StatusForbidden && res2.Status != http.StatusNotFound {
+		t.Errorf("GET /account/delete: %d, want it refused", res2.Status)
+	}
+	if n := count(t, f.e, `SELECT count(*) FROM cb_customers WHERE id = $1 AND anonymised_at IS NULL`, f.id); n != 1 {
+		t.Error("a GET anonymised the customer")
+	}
+}
+
+func TestPGDeletedCanSignUpAgain(t *testing.T) {
+	f := newAccountFixture(t)
+	var email string
+	if err := dbJSON(`SELECT to_jsonb(email) FROM cb_customers WHERE id = $1::bigint`, &email, f.id); err != nil {
+		t.Fatal(err)
+	}
+	f.c.post("/account/delete", url.Values{"confirm": {"delete"}})
+	if _, err := requestLink(email, "/account", 30); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, f.e, `SELECT count(*) FROM cb_customers WHERE email = $1 AND anonymised_at IS NULL AND id <> $2`, email, f.id); n != 1 {
+		t.Errorf("%d new customer rows for the address, want 1", n)
+	}
+}

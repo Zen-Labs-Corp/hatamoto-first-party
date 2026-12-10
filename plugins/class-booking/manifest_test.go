@@ -30,6 +30,7 @@ type manifestFile struct {
 		Title string   `json:"title"`
 		Roles []string `json:"roles"`
 	} `json:"ui"`
+	Cookies   []string `json:"cookies"`
 	PagePaths []string `json:"page_paths"`
 	PageQuery []string `json:"page_query"`
 	Funcs     []string `json:"funcs"`
@@ -69,7 +70,7 @@ func loadManifest(t *testing.T) manifestFile {
 	return m
 }
 
-// routeRoles is the one table of the scaffold's routes (CONTRACT.md section 8).
+// routeRoles is the one table of the admin routes (CONTRACT.md section 8).
 // Later lanes append their rows.
 var routeRoles = []struct{ method, path, access string }{
 	{"GET", "/admin/status", "owner,editor"},
@@ -83,6 +84,26 @@ var routeRoles = []struct{ method, path, access string }{
 	{"GET", "/admin/sessions/{id}", "owner,editor"},
 	{"POST", "/admin/sessions/{id}", "owner,editor"},
 	{"POST", "/admin/sessions/{id}/cover", "owner,editor"},
+	{"GET", "/admin/emails", "owner"},
+	{"POST", "/admin/emails", "owner"},
+}
+
+// publicRouteRows are the public routes of online booking (CONTRACT.md
+// section 7): no roles, every POST carries a form token and checks Origin. Pay
+// appends its own.
+var publicRouteRows = []struct{ method, path string }{
+	{"POST", "/signin"},
+	{"GET", "/s/{token}"},
+	{"POST", "/verify"},
+	{"POST", "/signout"},
+	{"POST", "/terms/accept"},
+	{"POST", "/book"},
+	{"POST", "/cancel"},
+	{"POST", "/waitlist/join"},
+	{"POST", "/waitlist/leave"},
+	{"GET", "/ics/{token}"},
+	{"GET", "/account/data"},
+	{"POST", "/account/delete"},
 }
 
 func TestManifest(t *testing.T) {
@@ -104,21 +125,28 @@ func TestManifest(t *testing.T) {
 	if m.UI.Title != "Class booking" || !slices.Equal(m.UI.Roles, []string{"owner", "editor"}) {
 		t.Errorf("ui = %+v", m.UI)
 	}
-	both := []string{"owner", "editor"}
-	want2 := map[string]bool{}
+	want2 := map[string][]string{}
 	for _, r := range routeRoles {
-		want2[r.method+" "+r.path] = true
+		want2[r.method+" "+r.path] = strings.Split(r.access, ",")
+	}
+	for _, r := range publicRouteRows {
+		want2[r.method+" "+r.path] = nil
+	}
+	isPublic := map[string]bool{}
+	for _, r := range publicRouteRows {
+		isPublic[r.method+" "+r.path] = true
 	}
 	contract := readFile(t, "CONTRACT.md")
 	seen := map[string]bool{}
 	for _, r := range m.Routes {
 		key := r.Method + " " + r.Path
 		seen[key] = true
-		if !want2[key] {
+		roles, ok := want2[key]
+		if !ok {
 			t.Errorf("route %s is not in routeRoles", key)
 		}
-		if r.Public || !slices.Equal(r.Roles, both) {
-			t.Errorf("%s: public=%v roles=%v, want roles [owner editor]", key, r.Public, r.Roles)
+		if r.Public != isPublic[key] || (!r.Public && !slices.Equal(r.Roles, roles)) || (r.Public && len(r.Roles) != 0) {
+			t.Errorf("%s: public=%v roles=%v, want public=%v roles %v", key, r.Public, r.Roles, isPublic[key], roles)
 		}
 		if !strings.Contains(contract, "`"+key+"`") {
 			t.Errorf("%s is not in CONTRACT.md", key)
@@ -130,20 +158,20 @@ func TestManifest(t *testing.T) {
 		}
 	}
 	for _, r := range m.Routes {
-		if strings.Contains(r.Path, "cancel") {
-			t.Errorf("%s: session cancel belongs to the pay lane", r.Path)
+		if r.Path == "/admin/sessions/{id}/cancel" {
+			t.Errorf("%s: cancelling a session belongs to the pay lane", r.Path)
 		}
 	}
 	var names []string
 	for _, c := range m.Cron {
 		names = append(names, c.Name)
 	}
-	if !slices.Equal(names, []string{"maintain"}) {
-		t.Errorf("cron = %v, want [maintain]", names)
+	if !slices.Equal(names, []string{"maintain", "tick", "mail"}) {
+		t.Errorf("cron = %v, want [maintain tick mail]", names)
 	}
 	// Items the contract gives to later lanes stay out of this release.
 	raw := readFile(t, "plugin.json")
-	for _, banned := range []string{"http.fetch", "on_cron_mail", "on_cron_tick", "greeting"} {
+	for _, banned := range []string{"http.fetch", "greeting"} {
 		if strings.Contains(raw, banned) {
 			t.Errorf("plugin.json mentions %q", banned)
 		}
@@ -240,25 +268,20 @@ func TestManifestWasmExports(t *testing.T) {
 			t.Errorf("func %q has no //go:wasmexport %s", f, guest.FuncExport(f))
 		}
 	}
-	if len(got) != 8 {
-		t.Errorf("%d exports, want 8 (entity.updated, entity.deleted, http_handle, maintain, render.page, jsonld.enrich, next_sessions, teaches)", len(got))
-	}
-	for _, banned := range []string{"on_cron_mail", "on_cron_tick"} {
-		if has(banned) {
-			t.Errorf("%s belongs to a later lane", banned)
-		}
+	if len(got) != 10 {
+		t.Errorf("%d exports, want 10 (entity.updated, entity.deleted, http_handle, maintain, tick, mail, render.page, jsonld.enrich, next_sessions, teaches)", len(got))
 	}
 }
 
-// The schedule declares only its own paths, query keys and funcs: book and pay
-// add theirs in their releases.
+// Schedule and book declare their paths, query keys and funcs; pay adds its
+// own (/pricing, /new-here, product) in its release.
 func TestManifestSchedule(t *testing.T) {
 	m := loadManifest(t)
 	sorted := func(s []string) []string { return slices.Sorted(slices.Values(s)) }
-	if got := sorted(m.PagePaths); !slices.Equal(got, []string{"/", "/schedule"}) {
+	if got := sorted(m.PagePaths); !slices.Equal(got, []string{"/", "/account", "/book", "/schedule", "/signin"}) {
 		t.Errorf("page_paths = %v", got)
 	}
-	if got := sorted(m.PageQuery); !slices.Equal(got, []string{"class", "day", "instructor", "time", "week"}) {
+	if got := sorted(m.PageQuery); !slices.Equal(got, []string{"class", "day", "instructor", "next", "session", "step", "t", "time", "week"}) {
 		t.Errorf("page_query = %v", got)
 	}
 	if got := sorted(m.Funcs); !slices.Equal(got, []string{"next_sessions", "teaches"}) {
@@ -278,6 +301,38 @@ func TestManifestSchedule(t *testing.T) {
 	for _, path := range m.PagePaths {
 		if !strings.Contains(contract, "| `"+path+"` |") {
 			t.Errorf("CONTRACT.md has no row for page path %q", path)
+		}
+	}
+}
+
+// TestManifestBook pins what online booking declares and what it leaves to
+// pay and the desk.
+func TestManifestBook(t *testing.T) {
+	m := loadManifest(t)
+	if !slices.Equal(m.Cookies, []string{"s"}) {
+		t.Errorf("cookies = %v, want [s]", m.Cookies)
+	}
+	for _, ms := range []string{"on_cron_tick", "on_cron_mail"} {
+		if got := m.Limits.HookTimeouts[ms]; got != 10000 {
+			t.Errorf("hook timeout %s = %d, want 10000", ms, got)
+		}
+	}
+	raw := readFile(t, "plugin.json")
+	for _, later := range []string{"/checkout", "/portal", "/stripe/webhook", "/pricing", "/new-here", `"product"`} {
+		if strings.Contains(raw, later) {
+			t.Errorf("plugin.json mentions %q: it belongs to pay", later)
+		}
+	}
+	want := []string{"db", "entities.read", "log", "mail.send", "settings"}
+	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
+		t.Errorf("permissions = %v, want %v", perms, want)
+	}
+	if len(m.RequestHeaders) != 0 {
+		t.Errorf("request_headers = %v", m.RequestHeaders)
+	}
+	for _, c := range m.Cron {
+		if c.Name == "tick" && c.Every != "1m" || c.Name == "mail" && c.Every != "5m" {
+			t.Errorf("cron %s every %s", c.Name, c.Every)
 		}
 	}
 }

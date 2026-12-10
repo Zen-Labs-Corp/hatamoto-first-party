@@ -24,8 +24,8 @@ const timetableSQL = `SELECT jsonb_build_object(
       'instructor_id', s.instructor_id, 'instructor_name', s.instructor_name, 'room_id', s.room_id, 'starts_at', s.starts_at, 'ends_at', s.ends_at,
       'capacity', s.capacity, 'status', s.status, 'detached', s.detached, 'rule_changed', s.rule_changed,
       'class_missing', s.class_missing, 'instructor_missing', s.instructor_missing, 'booked', s.booked) ORDER BY s.starts_at, s.id)
-    FROM (SELECT x.*, (SELECT count(*) FROM cb_bookings b WHERE b.session_id = x.id AND b.status IN ('held', 'booked')) AS booked
-          FROM cb_sessions x WHERE x.starts_at >= $1::timestamptz AND x.starts_at < $2::timestamptz ORDER BY x.starts_at, x.id LIMIT 500) s), '[]'::jsonb),
+    FROM (SELECT s.*, ` + takenExpr + ` AS booked
+          FROM cb_sessions s WHERE s.starts_at >= $1::timestamptz AND s.starts_at < $2::timestamptz ORDER BY s.starts_at, s.id LIMIT 500) s), '[]'::jsonb),
  'attention', jsonb_build_object(
    'rules', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', r.id, 'class_name', r.class_name, 'class_missing', r.class_missing, 'instructor_missing', r.instructor_missing) ORDER BY r.id)
       FROM (SELECT * FROM cb_rules WHERE active AND (class_missing OR instructor_missing) ORDER BY id LIMIT 100) r), '[]'::jsonb),

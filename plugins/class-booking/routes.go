@@ -11,8 +11,13 @@ import (
 func init() { guest.OnHTTP(serve) }
 
 // serve answers the routes. It never returns a Go error and never puts host
-// or database error text in a body. Every route is an admin route.
+// or database error text in a body. Public routes (the customer's sign-in,
+// booking and account) are tried first: they carry no user, which the admin
+// routes refuse.
 func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
+	if res, ok := servePublic(r); ok {
+		return res, nil
+	}
 	if res, ok := serveAdmin(r); ok {
 		return res, nil
 	}

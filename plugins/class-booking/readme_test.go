@@ -79,26 +79,29 @@ func TestReadmeDataKept(t *testing.T) {
 	for _, want := range []string{
 		"name, email address and an optional phone number", "Terms acceptances", "attendance", "Credits ledger", "Purchases",
 		"Stripe customer and subscription ids", "never receives, stores or logs card data", "hashed", "30 days", "90 days",
-		"`retention_months`", "24", "anonymised", "stores no customer data yet", "Audit log",
+		"`retention_months`", "24", "anonymised", "48 hours", "Delete my account", "Audit log",
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("README Data kept does not say %q", want)
 		}
 	}
 	// One line per table that can hold personal data, each with a reason.
-	for _, field := range []string{"Customers", "Terms acceptances", "Bookings and attendance", "Credits ledger", "Purchases", "Memberships", "Sign-in tokens", "Auth sessions", "Webhook events", "Mail queue", "Audit log"} {
+	for _, field := range []string{"Customers", "Terms acceptances", "Bookings and attendance", "Credits ledger", "Purchases", "Memberships", "Sign-in tokens", "Auth sessions", "Webhook events", "Mail queue", "Rate counters", "Mail templates", "Audit log"} {
 		if !strings.Contains(section, "- **"+field+"**:") {
 			t.Errorf("README Data kept has no line for %s", field)
 		}
 	}
 }
 
-// TestReadmeClaimsNothingLater: the release has no booking, payment or cancel
-// feature, so the README must not offer one as available.
+// TestReadmeClaimsNothingLater: the release has online booking but no payment
+// or front desk, so the README must not offer those as available.
 func TestReadmeClaimsNothingLater(t *testing.T) {
 	use := readmeSection(t, "Use")
-	if !strings.Contains(use, "come in later releases") || !strings.Contains(use, "sends no email in this release") {
+	if !strings.Contains(use, "come in later releases") {
 		t.Error("README Use does not say what later releases bring")
+	}
+	if strings.Contains(use, "sends no email in this release") {
+		t.Error("README Use still says the plugin sends no email")
 	}
 	if strings.Contains(readFile(t, "README.md"), "retention job runs") {
 		t.Error("README claims the retention job runs")

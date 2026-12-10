@@ -1,0 +1,168 @@
+package main
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+)
+
+// mailPG is a booked class on real Postgres with the mail captured.
+type mailPG struct {
+	e    *pgEnvT
+	bh   *bookHost
+	cust int64
+}
+
+func newMailPG(t *testing.T) *mailPG {
+	t.Helper()
+	e := openPG(t)
+	m := &mailPG{e: e, bh: withBookHost(t)}
+	seed(t, e, `INSERT INTO cb_rooms (name, capacity) VALUES ('Room A', 20)`)
+	m.cust = addCustomer(t, e, true)
+	seedCredits(t, e, m.cust, 5, "", "all")
+	return m
+}
+
+// book books a session starting in d and returns the booking id.
+func (m *mailPG) book(t *testing.T, d time.Duration) (session, booking int64) {
+	t.Helper()
+	session = seedSession(t, m.e, "c1", 5, time.Now().Add(d).Truncate(time.Minute))
+	res := mustBook(t, args(session, m.cust))
+	if res.Reason != "booked" {
+		t.Fatalf("%+v", res)
+	}
+	return session, res.BookingID
+}
+
+func (m *mailPG) kinds() string {
+	var subjects []string
+	for _, s := range m.bh.sent() {
+		subjects = append(subjects, strings.SplitN(s.Subject, ":", 2)[0])
+	}
+	return strings.Join(subjects, "|")
+}
+
+func TestReminderOnce(t *testing.T) {
+	m := newMailPG(t)
+	_, b := m.book(t, 2*time.Hour)
+	mailCron(time.Minute)
+	mailCron(time.Minute)
+	if got := m.kinds(); got != "You're booked|Tomorrow" && got != "Tomorrow|You're booked" {
+		t.Errorf("mails %q, want one booked and one reminder", got)
+	}
+	if n := count(t, m.e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND reminder_queued_at IS NOT NULL`, b); n != 1 {
+		t.Error("reminder_queued_at not set")
+	}
+	if n := count(t, m.e, `SELECT count(*) FROM cb_mail_queue`); n != 0 {
+		t.Errorf("%d queue rows left", n)
+	}
+}
+
+func TestReminderNotYet(t *testing.T) {
+	m := newMailPG(t)
+	_, b := m.book(t, 72*time.Hour)
+	mailCron(time.Minute)
+	if got := m.kinds(); got != "You're booked" {
+		t.Errorf("mails %q, want only the booked mail", got)
+	}
+	if n := count(t, m.e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND reminder_queued_at IS NULL`, b); n != 1 {
+		t.Error("the reminder was marked too early")
+	}
+}
+
+func TestReminderAtEighteenTheDayBefore(t *testing.T) {
+	m := newMailPG(t)
+	e := m.e
+	e.settings = `{"timezone":"Europe/Berlin"}`
+	loc := berlin(t)
+	// A class at 07:00 Berlin the day after tomorrow: its reminder moment is
+	// 18:00 Berlin tomorrow, which has not come yet; a class tomorrow at 07:00
+	// has its reminder moment today at 18:00.
+	tomorrow := time.Now().In(loc).AddDate(0, 0, 1)
+	start := time.Date(tomorrow.Year(), tomorrow.Month(), tomorrow.Day(), 7, 0, 0, 0, loc)
+	session := seedSession(t, e, "c1", 5, start)
+	if res := mustBook(t, args(session, m.cust)); res.Reason != "booked" {
+		t.Fatalf("%+v", res)
+	}
+	mailCron(time.Minute)
+	due := time.Now().In(loc).Hour() >= 18
+	if got := strings.Contains(m.kinds(), "Tomorrow"); got != due {
+		t.Errorf("reminder sent = %v at %v Berlin time, want %v", got, time.Now().In(loc).Format("15:04"), due)
+	}
+}
+
+func TestBookedMailHasIcsLink(t *testing.T) {
+	m := newMailPG(t)
+	_, b := m.book(t, 72*time.Hour)
+	mailCron(time.Minute)
+	sent := m.bh.sent()
+	if len(sent) != 1 || !strings.Contains(sent[0].Text, testOrigin+"/p/class-booking/ics/"+itoa(int(b))+".") {
+		t.Fatalf("sent %+v", sent)
+	}
+	if !strings.Contains(sent[0].Text, "Credits left: 4") {
+		t.Errorf("no credits line:\n%s", sent[0].Text)
+	}
+}
+
+func TestPromotedMailSubject(t *testing.T) {
+	m := newMailPG(t)
+	s := bookFixture(t, m.e, 1)
+	a := addCustomer(t, m.e, true)
+	seedCredits(t, m.e, a, 1, "", "all")
+	if res := mustBook(t, args(s, a)); res.Reason != "booked" {
+		t.Fatal(res)
+	}
+	if got := join(t, s, m.cust, defaultSettings()); got != "joined" {
+		t.Fatal(got)
+	}
+	signedIn(t, m.e, a).post("/cancel", url.Values{"session": {itoa(int(s))}, "late": {"0"}})
+	mailCron(time.Minute)
+	var promoted, joined bool
+	for _, s := range m.bh.sent() {
+		promoted = promoted || strings.HasPrefix(s.Subject, "A spot opened: you're in.")
+		joined = joined || strings.HasPrefix(s.Subject, "On the waitlist:")
+	}
+	if !promoted {
+		t.Errorf("no promoted mail in %q", m.kinds())
+	}
+	if joined {
+		t.Error("the join mail is stale once the customer is booked and must not be sent")
+	}
+}
+
+func TestWaitlistJoinedMailPosition(t *testing.T) {
+	m := newMailPG(t)
+	s := fullSession(t, m.e)
+	if got := join(t, s, m.cust, defaultSettings()); got != "joined" {
+		t.Fatal(got)
+	}
+	mailCron(time.Minute)
+	sent := m.bh.sent()
+	if len(sent) != 1 || !strings.Contains(sent[0].Text, "Waitlist position: 1") {
+		t.Errorf("sent %+v", sent)
+	}
+}
+
+func TestAnonymisedSkipped(t *testing.T) {
+	m := newMailPG(t)
+	m.book(t, 72*time.Hour)
+	seed(t, m.e, `UPDATE cb_customers SET anonymised_at = now() WHERE id = $1`, m.cust)
+	mailCron(time.Minute)
+	if len(m.bh.sent()) != 0 {
+		t.Errorf("mails %q to an anonymised customer", m.kinds())
+	}
+	if n := count(t, m.e, `SELECT count(*) FROM cb_mail_queue`); n != 0 {
+		t.Errorf("%d queue rows left", n)
+	}
+}
+
+func TestCancelledBeforeReminder(t *testing.T) {
+	m := newMailPG(t)
+	s, _ := m.book(t, 2*time.Hour)
+	signedIn(t, m.e, m.cust).post("/cancel", url.Values{"session": {itoa(int(s))}, "late": {"1"}})
+	mailCron(time.Minute)
+	if got := m.kinds(); got != "Late cancel" {
+		t.Errorf("mails %q, want only the late cancel notice", got)
+	}
+}

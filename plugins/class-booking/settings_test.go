@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -61,5 +62,102 @@ func TestTZDataEmbedded(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), `_ "time/tzdata"`) {
 		t.Error(`settings.go must import _ "time/tzdata"`)
+	}
+}
+
+func TestSettingsBookDefaults(t *testing.T) {
+	newFakeHost(t)
+	s, err := loadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.CancelWindowHours != 12 || s.LateCancelRule != "forfeit" || s.WaitlistCutoffMinutes != 120 ||
+		s.WaitlistMax != 10 || s.SigninLinkMinutes != 30 || s.SigninLinksPerHour != 3 || !s.PayAtDesk ||
+		s.TermsPath != "/waiver" || s.TermsVersion != 1 {
+		t.Errorf("defaults = %+v", s)
+	}
+	if s.cancelWindow() != 12*time.Hour {
+		t.Errorf("cancelWindow = %v", s.cancelWindow())
+	}
+	if s.signName() != "" {
+		t.Errorf("signName = %q", s.signName())
+	}
+	s.StudioName = "Studio"
+	if s.signName() != "Studio" {
+		t.Errorf("signName = %q, want the studio name", s.signName())
+	}
+	s.MailFromName = "Team"
+	if s.signName() != "Team" {
+		t.Errorf("signName = %q, want the mail name", s.signName())
+	}
+}
+
+func TestSettingsBookClamp(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"cancel_window_hours":999,"late_cancel_rule":"sometimes","waitlist_cutoff_minutes":-5,
+		"waitlist_max":101,"signin_link_minutes":1,"signin_links_per_hour":0,"terms_path":"//evil.example","terms_version":0}`
+	s, _ := loadSettings()
+	if s.CancelWindowHours != 12 || s.LateCancelRule != "forfeit" || s.WaitlistCutoffMinutes != 120 ||
+		s.WaitlistMax != 10 || s.SigninLinkMinutes != 30 || s.SigninLinksPerHour != 3 ||
+		s.TermsPath != "/waiver" || s.TermsVersion != 1 {
+		t.Errorf("clamped = %+v", s)
+	}
+	h.settings = `{"late_cancel_rule":"free","cancel_window_hours":0,"waitlist_max":0,"terms_path":"/terms/studio","terms_version":4}`
+	s, _ = loadSettings()
+	if s.LateCancelRule != "free" || s.CancelWindowHours != 0 || s.WaitlistMax != 0 || s.TermsPath != "/terms/studio" || s.TermsVersion != 4 {
+		t.Errorf("valid values changed: %+v", s)
+	}
+	for _, p := range []string{"", "terms", "https://x.example", "/a\\b", "/a?b=1", "/a#b", "/a\nb", "/" + strings.Repeat("a", 200)} {
+		if validTermsPath(p) {
+			t.Errorf("terms path %q accepted", p)
+		}
+	}
+}
+
+func TestSettingsPayAtDeskFalse(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"pay_at_desk":false}`
+	if s, _ := loadSettings(); s.PayAtDesk {
+		t.Error("pay_at_desk false was turned back on")
+	}
+	h.settings = `{"studio_name":"Flow"}`
+	if s, _ := loadSettings(); !s.PayAtDesk {
+		t.Error("a missing pay_at_desk must keep the default true")
+	}
+}
+
+// TestSettingsBoundsMatchSchema: the clamps use the bounds of plugin.json.
+func TestSettingsBoundsMatchSchema(t *testing.T) {
+	h := newFakeHost(t)
+	m := loadManifest(t)
+	for _, key := range []string{"cancel_window_hours", "waitlist_cutoff_minutes", "waitlist_max",
+		"signin_link_minutes", "signin_links_per_hour", "terms_version"} {
+		p, ok := m.Settings.Properties[key]
+		if !ok || p.Minimum == nil || p.Maximum == nil {
+			t.Fatalf("%s: no bounds in plugin.json", key)
+		}
+		lo, hi := int(*p.Minimum), int(*p.Maximum)
+		get := func(v int) int {
+			h.settings = fmt.Sprintf(`{%q:%d}`, key, v)
+			s, _ := loadSettings()
+			return map[string]int{
+				"cancel_window_hours": s.CancelWindowHours, "waitlist_cutoff_minutes": s.WaitlistCutoffMinutes,
+				"waitlist_max": s.WaitlistMax, "signin_link_minutes": s.SigninLinkMinutes,
+				"signin_links_per_hour": s.SigninLinksPerHour, "terms_version": s.TermsVersion,
+			}[key]
+		}
+		def := int(p.Default.(float64))
+		if got := get(lo); got != lo {
+			t.Errorf("%s: min %d became %d", key, lo, got)
+		}
+		if got := get(hi); got != hi {
+			t.Errorf("%s: max %d became %d", key, hi, got)
+		}
+		if got := get(lo - 1); got != def {
+			t.Errorf("%s: %d became %d, want default %d", key, lo-1, got, def)
+		}
+		if got := get(hi + 1); got != def {
+			t.Errorf("%s: %d became %d, want default %d", key, hi+1, got, def)
+		}
 	}
 }

@@ -1,0 +1,158 @@
+package main
+
+import (
+	"net/http"
+	"net/url"
+	"strconv"
+
+	"hatamoto.dev/sdk"
+)
+
+func init() {
+	publicRoute("POST /terms/accept", serveTermsAccept)
+	publicRoute("POST /book", serveBook)
+}
+
+// termsSQL stores the acceptance of one terms version once (the first time
+// stays) and, when a name was given, saves it on the customer. $1 customer,
+// $2 version, $3 name (” keeps the old one).
+const termsSQL = `WITH a AS (INSERT INTO cb_terms_acceptances (customer_id, version) VALUES ($1::bigint, $2::int) ` +
+	`ON CONFLICT (customer_id, version) DO NOTHING RETURNING id), ` +
+	`n AS (UPDATE cb_customers SET name = $3::text WHERE id = $1::bigint AND $3::text <> '' RETURNING id) ` +
+	`SELECT jsonb_build_object('stored', EXISTS (SELECT 1 FROM a))`
+
+// sessionClassSQL is the class entry of a session, null when there is none.
+const sessionClassSQL = `SELECT to_jsonb((SELECT class_id FROM cb_sessions WHERE id = $1::bigint))`
+
+// maxCustomerName is the longest name a customer saves, in runes.
+const maxCustomerName = 120
+
+// bookPath is the place of a screen of /book.
+func bookPath(session int64, step string) string {
+	p := "/book?session=" + strconv.FormatInt(session, 10)
+	if step != "" {
+		p += "&step=" + step
+	}
+	return p
+}
+
+// seeBook is the 303 to a screen of /book.
+func seeBook(session int64, step string, cookies []sdk.SetCookie) sdk.HTTPResponse {
+	q := url.Values{"session": {strconv.FormatInt(session, 10)}}
+	if step != "" {
+		q.Set("step", step)
+	}
+	return see303("/book", q, cookies...)
+}
+
+// parseSessionID reads a session id of a form, 1..maxID.
+func parseSessionID(s string) (int64, bool) {
+	id, err := strconv.ParseInt(s, 10, 64)
+	return id, err == nil && id >= 1 && id <= maxID
+}
+
+// peekSessionID reads the session of a post before its rules were applied,
+// only to say where a sign-in returns to. It decides nothing else.
+func peekSessionID(r sdk.HTTPRequest) int64 {
+	if r.BodyB64 != "" || len(r.Body) > maxBodyBytes {
+		return 0
+	}
+	v, err := url.ParseQuery(r.Body)
+	if err != nil {
+		return 0
+	}
+	id, _ := parseSessionID(v.Get("session"))
+	return id
+}
+
+// bookingPost is the common start of the booking posts: the signed-in form
+// rules, then the session of the form. back is the screen a sign-in returns
+// to.
+func bookingPost(r sdk.HTTPRequest, backStep string) (url.Values, *customerSession, []sdk.SetCookie, int64, *sdk.HTTPResponse) {
+	back := ""
+	if id := peekSessionID(r); id > 0 {
+		back = bookPath(id, backStep)
+	}
+	v, sess, cookies, refuse := customerForm(r, back)
+	if refuse != nil {
+		return nil, nil, nil, 0, refuse
+	}
+	id, ok := parseSessionID(v.Get("session"))
+	if !ok {
+		res := plain(http.StatusBadRequest, http.StatusText(http.StatusBadRequest))
+		return nil, nil, nil, 0, &res
+	}
+	return v, sess, cookies, id, nil
+}
+
+// serveTermsAccept answers POST /terms/accept: the tick for the current terms
+// version and the optional name. A post without the tick goes back to the
+// terms screen.
+func serveTermsAccept(r sdk.HTTPRequest) sdk.HTTPResponse {
+	v, sess, cookies, id, refuse := bookingPost(r, "terms")
+	if refuse != nil {
+		return *refuse
+	}
+	waitlist := v.Get("back") == "waitlist"
+	if v.Get("accept") != "1" {
+		return seeBook(id, "terms", cookies)
+	}
+	st, err := loadSettings()
+	if err != nil {
+		logStep("terms settings", err)
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	name := capRunes(plainText(formValue(v, "name"), false), maxCustomerName)
+	if err := dbJSON(termsSQL, &struct{}{}, sess.CustomerID, st.TermsVersion, name); err != nil {
+		logStep("terms", err)
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	if waitlist {
+		return seeBook(id, "waitlist", cookies)
+	}
+	return seeBook(id, "confirm", cookies)
+}
+
+// bookStep is the screen a booking answer sends the customer to.
+var bookStep = map[string]string{
+	"booked": "booked", "already": "booked", "full": "waitlist", "terms": "terms",
+	"no_payment": "pay", "changed": "confirm", "busy": "confirm",
+}
+
+// serveBook answers POST /book. The form says which source the confirm screen
+// showed (expect); the customer is never charged with another one.
+func serveBook(r sdk.HTTPRequest) sdk.HTTPResponse {
+	v, sess, cookies, id, refuse := bookingPost(r, "")
+	if refuse != nil {
+		return *refuse
+	}
+	expect := v.Get("expect")
+	switch expect {
+	case "", "membership", "credit", "desk":
+	default:
+		return plain(http.StatusBadRequest, http.StatusText(http.StatusBadRequest))
+	}
+	st, err := loadSettings()
+	if err != nil {
+		logStep("book settings", err)
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	var classID *string
+	if err := dbJSON(sessionClassSQL, &classID, id); err != nil {
+		logStep("book class", err)
+		return plain(http.StatusServiceUnavailable, "try again later")
+	}
+	if classID == nil {
+		return seeBook(id, "", cookies)
+	}
+	res, err := bookSeat(bookArgs{
+		Session: id, Customer: sess.CustomerID, Category: classCategory(*classID),
+		AllowDesk: st.PayAtDesk, TermsVersion: st.TermsVersion, OpensBefore: opensBefore(st, now()),
+		TZ: st.Loc.String(), Expect: expect,
+	})
+	if err != nil {
+		logStep("book", err)
+		return seeBook(id, "", cookies)
+	}
+	return seeBook(id, bookStep[res.Reason], cookies) // closed: no step
+}

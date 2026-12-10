@@ -22,5 +22,7 @@ func serveStatus(r sdk.HTTPRequest) sdk.HTTPResponse {
 		"tz_is_default":      s.tzIsDefault(),
 		"booking_opens_days": s.BookingOpensDays,
 		"studio_name":        s.StudioName,
+		"signin_paused":      signinPaused(),
+		"site_url_known":     siteOrigin() != "",
 	})
 }

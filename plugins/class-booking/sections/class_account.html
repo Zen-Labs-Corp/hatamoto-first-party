@@ -1,0 +1,34 @@
+{{define "section-class_account"}}{{$c := .Content}}{{if $c.screen}}{{if eq $c.screen "signin"}}<section class="cb cb-sheet cb-signin" aria-label="Sign in">
+<h2>Sign in</h2>
+<form method="post" action="/p/class-booking/signin">
+<input type="hidden" name="ft" value="{{$c.ft}}">
+<input type="hidden" name="next" value="{{$c.next}}">
+<label>Email <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required></label>
+<p class="cb-hp" hidden><label>Leave this empty <input type="text" name="website" autocomplete="off"></label></p>
+<p>We email you a sign-in link. No password.</p>
+<button type="submit">Email me a link</button>
+</form>
+<p>The link works once and for {{$c.minutes}} minutes.</p>
+</section>{{else}}<section class="cb cb-account" aria-label="My account">
+<h2>My account {{with $c.name}}<span>{{.}}</span>{{end}}</h2>
+{{with $c.membership}}<p>{{.}}</p>{{end}}
+{{with $c.classes_left}}<p>{{.}}</p>{{end}}
+{{with $c.credits}}<p>{{.}}</p>{{end}}
+<h3>Upcoming</h3>
+{{if $c.upcoming}}<ul>{{range $c.upcoming}}<li>{{.when}} <strong>{{.class}}</strong> <small>{{.room}}</small>{{with .note}} <small>{{.}}</small>{{end}}{{with .cancel_href}} <a href="{{.}}">Cancel</a>{{end}}</li>{{end}}</ul>
+{{else}}<p>No upcoming classes. <a href="/schedule">See the schedule</a></p>
+{{end}}{{if $c.waitlist}}<h3>Waitlist</h3>
+<ul>{{range $c.waitlist}}<li>{{.when}} <strong>{{.class}}</strong> <small>{{.position}}</small> <a href="{{.href}}">View</a></li>{{end}}</ul>
+{{end}}{{if $c.past}}<h3>Past classes</h3>
+<ul>{{range $c.past}}<li>{{.when}} <strong>{{.class}}</strong>{{with .status}} <small>{{.}}</small>{{end}}</li>{{end}}</ul>
+{{end}}<p><a href="{{$c.data_href}}">Download my data</a></p>
+<form method="post" action="/p/class-booking/account/delete">
+<input type="hidden" name="csrf" value="{{$c.csrf}}">
+<label><input type="checkbox" name="confirm" value="delete" required> Yes, delete my account and my details</label>
+<button type="submit">Delete my account</button>
+</form>
+<form method="post" action="/p/class-booking/signout">
+<input type="hidden" name="csrf" value="{{$c.csrf}}">
+<button type="submit">Sign out</button>
+</form>
+</section>{{end}}{{end}}{{end}}

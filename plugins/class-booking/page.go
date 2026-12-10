@@ -38,6 +38,8 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 		if !hasBlock(p, typeToday, typeSchedule) {
 			return p, nil
 		}
+	case pathBook, pathSignin, pathAccount:
+		return bookPageFilter(p), nil
 	default:
 		return p, nil
 	}

@@ -128,7 +128,7 @@ const sessionDetailSQL = `SELECT COALESCE((SELECT jsonb_build_object('id', s.id,
    'instructor_id', s.instructor_id, 'instructor_name', s.instructor_name, 'room_id', s.room_id, 'room_name', rm.name,
    'starts_at', s.starts_at, 'ends_at', s.ends_at, 'capacity', s.capacity, 'status', s.status, 'detached', s.detached,
    'rule_changed', s.rule_changed, 'class_missing', s.class_missing, 'instructor_missing', s.instructor_missing,
-   'booked', (SELECT count(*) FROM cb_bookings b WHERE b.session_id = s.id AND b.status IN ('held', 'booked')),
+   'booked', ` + takenExpr + `,
    'waitlist', (SELECT count(*) FROM cb_waitlist w WHERE w.session_id = s.id))
   FROM cb_sessions s JOIN cb_rooms rm ON rm.id = s.room_id WHERE s.id = $1), 'null'::jsonb)`
 
@@ -165,13 +165,15 @@ type changeRow struct {
 // changeSQL moves a session and its bookings in one statement, so a booking
 // never shows a different time than its class. The session is detached: a
 // rule edit leaves it alone, and the owner has dealt with it, so the
-// rule_changed mark goes. A room too small for the bookings changes
-// nothing. The extra columns tell the refusals apart.
-const changeSQL = `WITH s AS (UPDATE cb_sessions SET starts_at = $2::timestamptz, ends_at = $3::timestamptz, room_id = $4, detached = true, rule_changed = false, updated_at = now(),
-     capacity = CASE WHEN room_id <> $4 THEN (SELECT capacity FROM cb_rooms WHERE id = $4) ELSE capacity END
-   WHERE id = $1 AND status = 'scheduled'
-     AND (CASE WHEN room_id <> $4 THEN (SELECT capacity FROM cb_rooms WHERE id = $4) ELSE capacity END)
-         >= (SELECT count(*) FROM cb_bookings WHERE session_id = $1 AND status IN ('held', 'booked'))
+// rule_changed mark goes. A room too small for the places given away,
+// or a booking that committed since the statement read the session (the row
+// version claim_seq, see bookSQL), changes nothing. The extra columns tell the refusals apart.
+const changeSQL = `WITH s AS (UPDATE cb_sessions s SET starts_at = $2::timestamptz, ends_at = $3::timestamptz, room_id = $4, detached = true, rule_changed = false, updated_at = now(),
+     claim_seq = s.claim_seq + 1,
+     capacity = CASE WHEN s.room_id <> $4 THEN (SELECT capacity FROM cb_rooms WHERE id = $4) ELSE s.capacity END
+   WHERE s.id = $1 AND s.status = 'scheduled'
+     AND (CASE WHEN s.room_id <> $4 THEN (SELECT capacity FROM cb_rooms WHERE id = $4) ELSE s.capacity END) >= ` + takenExpr + `
+     AND s.claim_seq = (SELECT x.claim_seq FROM cb_sessions x WHERE x.id = $1)
    RETURNING id),
  b AS (UPDATE cb_bookings SET starts_at = $2::timestamptz, ends_at = $3::timestamptz, updated_at = now() WHERE session_id IN (SELECT id FROM s) RETURNING 1),
  a AS (INSERT INTO cb_audit (actor_role, actor_id, action, ref_kind, ref_id) SELECT $5, $6, 'session_changed', 'session', id FROM s)
@@ -218,7 +220,7 @@ func serveSessionChange(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case !out.RoomExists:
 		return failReply(http.StatusBadRequest, "unknown room")
 	}
-	return failReply(http.StatusConflict, "the room is too small for the bookings, or the class is cancelled")
+	return failReply(http.StatusConflict, "the room is too small for the bookings, or the class just changed: reload and try again")
 }
 
 type coverRow struct {

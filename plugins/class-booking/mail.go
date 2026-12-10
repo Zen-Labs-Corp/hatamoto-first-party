@@ -1,0 +1,236 @@
+package main
+
+import (
+	"errors"
+	"strconv"
+	"time"
+
+	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
+)
+
+const (
+	// mailBudget is how long one run may start new work; checked between
+	// mails, so the hook limit must leave room for the last send.
+	mailBudget = 8 * time.Second
+	// mailBatch is the most mails one run sends.
+	mailBatch = 100
+	// mailMaxAttempts is how often a mail that keeps failing is tried.
+	mailMaxAttempts = 10
+)
+
+func init() {
+	guest.OnCron("mail", func(sdk.CronEvent) error {
+		mailCron(mailBudget)
+		return nil
+	})
+}
+
+// queueRemindersSQL marks the booked classes whose reminder is due (18:00 the
+// day before, studio time; a booking made later is due at once) and queues one
+// reminder for each. The marker is on the booking, so the queue row can be
+// deleted after it was sent. $1 time zone.
+const queueRemindersSQL = `WITH due AS (UPDATE cb_bookings b SET reminder_queued_at = now()
+   WHERE b.id IN (SELECT id FROM cb_bookings WHERE status = 'booked' AND reminder_queued_at IS NULL AND starts_at > now()
+     AND ((date_trunc('day', starts_at AT TIME ZONE $1::text) - interval '6 hours') AT TIME ZONE $1::text) <= now() ORDER BY id LIMIT 500)
+   RETURNING b.id)
+ INSERT INTO cb_mail_queue (kind, ref_id) SELECT 'reminder', id FROM due ON CONFLICT ON CONSTRAINT cb_mail_queue_kind_ref_key DO NOTHING`
+
+// claimSQL leases the next due mail of the kinds this cron sends: it is not
+// offered again for two minutes, so a crash or a stopped run loses nothing.
+// Other lanes' kinds stay in the queue.
+const claimSQL = `WITH c AS (SELECT id FROM cb_mail_queue WHERE next_at <= now()
+   AND kind IN ('booked', 'cancelled', 'late_cancel', 'waitlist_joined', 'waitlist_promoted', 'reminder') ORDER BY next_at, id LIMIT 1 FOR UPDATE SKIP LOCKED),
+ u AS (UPDATE cb_mail_queue q SET next_at = now() + interval '2 minutes' FROM c WHERE q.id = c.id RETURNING q.id, q.kind, q.ref_id, q.attempts)
+SELECT (SELECT jsonb_build_object('id', id, 'kind', kind, 'ref_id', ref_id, 'attempts', attempts) FROM u)`
+
+// creditsLeftExpr is the credits a customer can still use (alias c =
+// cb_customers): lots with something left that did not expire.
+const creditsLeftExpr = `(SELECT COALESCE(sum(g.bal), 0) FROM (SELECT sum(k.delta) AS bal FROM cb_credits k WHERE k.customer_id = c.id AND k.kind = 'session'
+   GROUP BY k.purchase_id HAVING sum(k.delta) > 0 AND (min(k.expires_at) FILTER (WHERE k.delta > 0) IS NULL OR min(k.expires_at) FILTER (WHERE k.delta > 0) > now())) g)`
+
+// allowanceLeftExpr is what is left of the limited membership a booking was
+// made with, in the period of the class (aliases b = cb_bookings, s =
+// cb_sessions; $3 time zone), as {left, period}; null for any other booking.
+const allowanceLeftExpr = `(SELECT jsonb_build_object('left', p.allowance_count - (SELECT count(*) FROM cb_bookings u WHERE u.membership_id = m.id
+     AND u.status IN ('held', 'booked', 'attended', 'no_show', 'late_cancelled')
+     AND u.starts_at >= (date_trunc(p.allowance_period, s.starts_at AT TIME ZONE $3::text) AT TIME ZONE $3::text)
+     AND u.starts_at < ((date_trunc(p.allowance_period, s.starts_at AT TIME ZONE $3::text) + ('1 ' || p.allowance_period)::interval) AT TIME ZONE $3::text)),
+   'period', p.allowance_period)
+  FROM cb_memberships m JOIN cb_products p ON p.id = m.product_id WHERE m.id = b.membership_id AND p.allowance_count IS NOT NULL)`
+
+// mailFactsSQL is what a queued mail says, or null when there is nothing to
+// send any more: the customer is anonymised, the booking is not in the state
+// the kind needs, or the waitlist entry is gone. $1 kind, $2 ref id, $3 time
+// zone.
+const mailFactsSQL = `SELECT COALESCE(
+ (SELECT jsonb_build_object('to', c.email, 'name', c.name, 'class', s.class_name, 'instructor', s.instructor_name, 'room', r.name,
+    'starts_at', s.starts_at, 'booking_id', b.id, 'source', b.source, 'position', 0, 'credits', ` + creditsLeftExpr + `, 'allowance', ` + allowanceLeftExpr + `)
+  FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = s.room_id JOIN cb_customers c ON c.id = b.customer_id
+  WHERE $1::text <> 'waitlist_joined' AND b.id = $2::bigint AND c.anonymised_at IS NULL
+    AND (($1::text IN ('booked', 'waitlist_promoted', 'reminder') AND b.status = 'booked' AND s.starts_at > now())
+      OR ($1::text = 'cancelled' AND b.status = 'cancelled') OR ($1::text = 'late_cancel' AND b.status = 'late_cancelled'))),
+ (SELECT jsonb_build_object('to', c.email, 'name', c.name, 'class', s.class_name, 'instructor', s.instructor_name, 'room', r.name,
+    'starts_at', s.starts_at, 'booking_id', 0, 'source', '', 'credits', ` + creditsLeftExpr + `, 'allowance', NULL::jsonb,
+    'position', (SELECT count(*) FROM cb_waitlist p WHERE p.session_id = w.session_id AND (p.created_at, p.id) <= (w.created_at, w.id)))
+  FROM cb_waitlist w JOIN cb_sessions s ON s.id = w.session_id JOIN cb_rooms r ON r.id = s.room_id JOIN cb_customers c ON c.id = w.customer_id
+  WHERE $1::text = 'waitlist_joined' AND w.id = $2::bigint AND c.anonymised_at IS NULL AND s.status = 'scheduled' AND s.starts_at > now()))`
+
+const (
+	deleteMailSQL  = `DELETE FROM cb_mail_queue WHERE id = $1::bigint`
+	backoffMailSQL = `UPDATE cb_mail_queue SET attempts = attempts + 1, next_at = now() + make_interval(secs => $2::int) WHERE id = $1::bigint`
+)
+
+// queuedMail is a row of cb_mail_queue.
+type queuedMail struct {
+	ID       int64  `json:"id"`
+	Kind     string `json:"kind"`
+	RefID    int64  `json:"ref_id"`
+	Attempts int    `json:"attempts"`
+}
+
+// mailRow is what mailFactsSQL answers.
+type mailRow struct {
+	To         string    `json:"to"`
+	Name       string    `json:"name"`
+	Class      string    `json:"class"`
+	Instructor string    `json:"instructor"`
+	Room       string    `json:"room"`
+	StartsAt   time.Time `json:"starts_at"`
+	BookingID  int64     `json:"booking_id"`
+	Source     string    `json:"source"`
+	Position   int       `json:"position"`
+	Credits    int       `json:"credits"`
+	Allowance  *struct {
+		Left   int    `json:"left"`
+		Period string `json:"period"`
+	} `json:"allowance"`
+}
+
+// factsError is a failure to read what a mail says, as opposed to a failure of
+// the mail service.
+type factsError struct{ err error }
+
+func (e factsError) Error() string { return "mail facts: " + e.err.Error() }
+func (e factsError) Unwrap() error { return e.err }
+
+// mailBackoff is how long a failed mail waits: 5 minutes, doubled for each
+// attempt already made, at most a day.
+func mailBackoff(attempts int) int {
+	if attempts > 8 {
+		return 86400
+	}
+	return min(300<<attempts, 86400)
+}
+
+// mailCron queues the reminders that are due, then sends the queue. A mail is
+// deleted after the host accepted it, never on an error: a run that stops
+// between the send and the delete sends that mail twice, which is accepted.
+func mailCron(budget time.Duration) {
+	deadline := now().Add(budget)
+	over := func() bool { return !now().Before(deadline) }
+	s, err := loadSettings()
+	if err != nil {
+		logStep("mail settings", err) // every mail states a time in the studio's zone: wait for the next run
+		return
+	}
+	if err := dbExec(queueRemindersSQL, s.Loc.String()); err != nil {
+		logStep("mail reminders", err)
+	}
+	origin := siteOrigin()
+	if origin == "" {
+		logStep("mail site url", errNoOrigin) // the rows stay for the next run
+		return
+	}
+	tpl := loadTemplates()
+	for range mailBatch {
+		if over() {
+			return
+		}
+		var m *queuedMail
+		if err := dbJSON(claimSQL, &m); err != nil {
+			logStep("mail claim", err)
+			return
+		}
+		if m == nil {
+			return
+		}
+		if !settle(*m, s, origin, tpl) {
+			return
+		}
+	}
+}
+
+// settle sends one leased mail and updates the queue. It returns false when
+// the run must stop: the mail service is out of quota or down, or the
+// database failed; the lease then runs out and the mail is offered again.
+func settle(m queuedMail, s settings, origin string, tpl map[string]mailTemplate) bool {
+	_, err := deliver(m, s, origin, tpl) // nothing to send counts as sent: the row goes
+	var fe factsError
+	switch {
+	case errors.As(err, &fe):
+		logStep("mail facts", fe.err)
+		return false
+	case err != nil && mailRetryable(err):
+		logStep("mail send", err)
+		return false
+	case err != nil:
+		logStep("mail send", err)
+		if m.Attempts+1 >= mailMaxAttempts {
+			return forget(m)
+		}
+		if err := dbExec(backoffMailSQL, m.ID, mailBackoff(m.Attempts)); err != nil {
+			logStep("mail backoff", err)
+			return false
+		}
+		return true
+	}
+	return forget(m)
+}
+
+func forget(m queuedMail) bool {
+	if err := dbExec(deleteMailSQL, m.ID); err != nil {
+		logStep("mail delete", err)
+		return false
+	}
+	return true
+}
+
+// deliver composes and sends one mail. sendable is false when there was
+// nothing to send any more. A facts failure is a factsError.
+func deliver(m queuedMail, s settings, origin string, tpl map[string]mailTemplate) (sendable bool, err error) {
+	var row *mailRow
+	if err := dbJSON(mailFactsSQL, &row, m.Kind, m.RefID, s.Loc.String()); err != nil {
+		return false, factsError{err}
+	}
+	if row == nil {
+		return false, nil
+	}
+	f := mailFacts{
+		Name: row.Name, Class: row.Class, When: whenText(row.StartsAt, s.Loc), Room: row.Room, Instructor: row.Instructor,
+		Studio: s.StudioName, Sign: s.signName(),
+	}
+	switch m.Kind {
+	case "booked", "waitlist_promoted", "reminder":
+		f.Lines = append(f.Lines, "Cancel free until: "+cancelDeadline(row.StartsAt, s).In(s.Loc).Format("Mon 2 Jan, 15:04"))
+	case "waitlist_joined":
+		f.Lines = append(f.Lines, "Waitlist position: "+strconv.Itoa(row.Position))
+	}
+	if row.Source == "credit" || row.Credits > 0 {
+		f.Lines = append(f.Lines, "Credits left: "+strconv.Itoa(row.Credits))
+	}
+	if row.Allowance != nil {
+		f.Lines = append(f.Lines, "Classes left this "+row.Allowance.Period+": "+strconv.Itoa(max(row.Allowance.Left, 0)))
+	}
+	switch m.Kind {
+	case "booked", "waitlist_promoted", "reminder":
+		key, err := signingKey()
+		if err != nil {
+			return false, factsError{err}
+		}
+		f.Links = append(f.Links, [2]string{"Add to calendar", origin + "/p/class-booking/ics/" + signID(key, "ics", row.BookingID)})
+	}
+	f.Links = append(f.Links, [2]string{"My account", origin + "/account"})
+	subject, text := composeMail(m.Kind, f, tpl[m.Kind])
+	return true, sendMail(row.To, subject, text)
+}

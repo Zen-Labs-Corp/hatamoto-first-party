@@ -54,12 +54,13 @@ func validText(s string, max int) bool {
 // roomUpdateSQL saves a room and passes its capacity on to the future classes
 // that took the room's capacity when they were generated: not moved by hand,
 // not cancelled, and of a rule without a capacity of its own. A class with
-// more bookings than the new capacity keeps its old one.
+// more places given away than the new capacity keeps its old one, and so does
+// one that was booked since the statement read it (claim_seq, see bookSQL).
 const roomUpdateSQL = `WITH r AS (UPDATE cb_rooms SET name = $2, capacity = $3, active = $4, updated_at = now() WHERE id = $1 RETURNING id),
- s AS (UPDATE cb_sessions s SET capacity = $3, updated_at = now() FROM cb_rules ru
+ s AS (UPDATE cb_sessions s SET capacity = $3, claim_seq = s.claim_seq + 1, updated_at = now() FROM cb_rules ru
    WHERE ru.id = s.rule_id AND ru.room_id = s.room_id AND ru.capacity IS NULL AND s.room_id IN (SELECT id FROM r)
      AND s.starts_at > now() AND s.status = 'scheduled' AND NOT s.detached AND s.capacity <> $3
-     AND (SELECT count(*) FROM cb_bookings b WHERE b.session_id = s.id AND b.status IN ('held', 'booked')) <= $3 RETURNING 1)
+     AND ` + takenExpr + ` <= $3 AND s.claim_seq = (SELECT x.claim_seq FROM cb_sessions x WHERE x.id = s.id) RETURNING 1)
 SELECT jsonb_build_object('id', (SELECT id FROM r))`
 
 // serveRoomSave is POST /admin/rooms: a plain row, id 0 inserts.
