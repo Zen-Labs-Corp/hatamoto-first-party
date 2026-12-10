@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -9,34 +8,6 @@ import (
 
 	"hatamoto.dev/sdk"
 )
-
-// withSubmissions answers forms.submissions from a newest-first list of ids and
-// delegates every other host function to the fake already installed.
-func withSubmissions(t *testing.T, all []string, calls *[]int) {
-	t.Helper()
-	inner := callHost
-	t.Cleanup(func() { callHost = inner })
-	callHost = func(fn string, args, out any) error {
-		if fn != sdk.FnFormsSubmissions {
-			return inner(fn, args, out)
-		}
-		a := args.(map[string]any)
-		offset := a["offset"].(int)
-		if calls != nil {
-			*calls = append(*calls, offset)
-		}
-		var items []string
-		for i := offset; i < len(all) && i < offset+a["limit"].(int); i++ {
-			id := all[i]
-			if strings.HasPrefix(id, "n") {
-				items = append(items, fmt.Sprintf(`{"id":%s,"status":"new","data":{"name":"x"},"created_at":"2027-01-01T00:00:00Z"}`, id[1:]))
-			} else {
-				items = append(items, fmt.Sprintf(`{"id":%q,"status":"new","data":{},"created_at":"2027-01-01T00:00:00Z"}`, id))
-			}
-		}
-		return json.Unmarshal([]byte(fmt.Sprintf(`{"items":[%s],"total":%d}`, strings.Join(items, ","), len(all))), out)
-	}
-}
 
 func subIDs(n int) []string {
 	out := make([]string, n)

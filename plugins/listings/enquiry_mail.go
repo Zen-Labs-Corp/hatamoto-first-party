@@ -1,0 +1,349 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"html/template"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"hatamoto.dev/sdk"
+)
+
+const (
+	maxSubject    = 200
+	maxMessage    = 2000
+	maxFieldText  = 200
+	fallbackTitle = "your site"
+)
+
+// Field names of the kit's enquiry form (decision 15); other fields are ignored.
+const (
+	fieldName     = "name"
+	fieldEmail    = "email"
+	fieldPhone    = "phone"
+	fieldMessage  = "message"
+	fieldKind     = "kind"
+	fieldTimes    = "preferred_times"
+	fieldPosition = "position"
+
+	kindViewing = "viewing"
+	kindInfo    = "info"
+	kindOffer   = "offer"
+)
+
+// Mail statuses kept on the row.
+const (
+	statusSent     = "sent"
+	statusNone     = "none"
+	statusFailed   = "failed"
+	statusLimited  = "rate_limited"
+	statusNoMailer = "unavailable"
+)
+
+// outMail is one message, ready for mail.send.
+type outMail struct{ To, Subject, Text, HTML string }
+
+// sendMail sends one message to one recipient. The subject is one line. The
+// host takes exactly to, subject, text and html: no reply-to, no from.
+func sendMail(m outMail) error {
+	return callHost(sdk.FnMailSend, map[string]any{
+		"to":      []string{m.To},
+		"subject": capRunes(plainText(m.Subject, false), maxSubject),
+		"text":    m.Text,
+		"html":    m.HTML,
+	}, nil)
+}
+
+// mailCode maps a mail.send result to the status kept on the row.
+func mailCode(err error) string {
+	switch {
+	case err == nil:
+		return statusSent
+	case hostCode(err, sdk.ErrUnavailable):
+		return statusNoMailer
+	case hostCode(err, sdk.ErrRateLimited):
+		return statusLimited
+	}
+	return statusFailed
+}
+
+// logMailStep writes one warning with the step and the host error code only.
+func logMailStep(step string, err error) {
+	code := "error"
+	var he *sdk.HostError
+	if errors.As(err, &he) {
+		code = he.Code
+	}
+	logLine("listings mail " + step + " failed: " + code)
+}
+
+// mailStatus is what the hook reports for the row.
+type mailStatus struct{ Staff, Reply string }
+
+// worse picks the more serious of two mail statuses.
+func worse(a, b string) string {
+	rank := map[string]int{"": 0, statusSent: 1, statusNoMailer: 2, statusLimited: 3, statusFailed: 4}
+	if rank[b] > rank[a] {
+		return b
+	}
+	return a
+}
+
+// kindOf returns the kit's kind value, or "".
+func kindOf(v any) string {
+	s, _ := v.(string)
+	switch s = strings.TrimSpace(s); s {
+	case kindViewing, kindInfo, kindOffer:
+		return s
+	}
+	return ""
+}
+
+// sendEnquiryMails sends the staff mail, the owner copy and the auto-reply. The
+// staff recipient comes from routeFor only; the enquirer's own address is used
+// for the reply and nothing else.
+func sendEnquiryMails(s settings, rt route, e *entryRef, kind string, ev sdk.FormSubmittedEvent) mailStatus {
+	var st mailStatus
+	staff := func(m outMail, step string) {
+		err := sendMail(m)
+		if err != nil {
+			logMailStep(step, err)
+		}
+		st.Staff = worse(st.Staff, mailCode(err))
+	}
+	if rt.To == "" {
+		st.Staff = statusNone
+	} else {
+		text, html := staffBody(s, e, kind, ev)
+		m := outMail{To: rt.To, Subject: staffSubject(s, kind, e), Text: text, HTML: html}
+		staff(m, "staff")
+		if rt.Kind == "contact" && s.OwnerCopy && s.OwnerEmail != "" && !strings.EqualFold(s.OwnerEmail, rt.To) {
+			m.To, m.Subject = s.OwnerEmail, "Copy: "+m.Subject
+			staff(m, "owner copy")
+		}
+	}
+	to := fieldText(ev.Fields, fieldEmail, false, maxEmail)
+	if !validEmail(to) {
+		st.Reply = statusNone
+		return st
+	}
+	subject, text, html := replyBody(s, e)
+	err := sendMail(outMail{To: to, Subject: subject, Text: text, HTML: html})
+	if err != nil {
+		logMailStep("reply", err)
+	}
+	st.Reply = mailCode(err)
+	return st
+}
+
+// entryTitle is the entry name, with the town when the entry has one.
+func entryTitle(s settings, e *entryRef) string {
+	if e == nil || plainText(e.Name, false) == "" {
+		return fallbackTitle
+	}
+	t := capRunes(plainText(e.Name, false), maxFieldText)
+	if town := attrText(e.Attributes[s.attr("town_attr")]); town != "" {
+		t += ", " + plainText(town, false)
+	}
+	return t
+}
+
+func staffSubject(s settings, kind string, e *entryRef) string {
+	t := entryTitle(s, e)
+	switch kind {
+	case kindViewing:
+		return s.VisitLabel + " request: " + t
+	case kindInfo:
+		return "Question: " + t
+	case kindOffer:
+		return "Offer: " + t
+	}
+	return "Enquiry: " + t
+}
+
+func kindLabel(s settings, kind string) string {
+	switch kind {
+	case kindViewing:
+		return s.VisitLabel
+	case kindInfo:
+		return "Question"
+	case kindOffer:
+		return "Offer"
+	}
+	return ""
+}
+
+type labelled struct{ Label, Value string }
+
+// staffBody lists what the enquirer sent. mail.send has no reply-to, so the
+// body says where to answer.
+func staffBody(s settings, e *entryRef, kind string, ev sdk.FormSubmittedEvent) (text, html string) {
+	c := cardOf(s, e)
+	title := entryTitle(s, e)
+	var rows []labelled
+	add := func(label, key string) string {
+		v := fieldText(ev.Fields, key, false, maxFieldText)
+		if v != "" {
+			rows = append(rows, labelled{label, v})
+		}
+		return v
+	}
+	if k := kindLabel(s, kind); k != "" {
+		rows = append(rows, labelled{"Type", k})
+	}
+	add("Name", fieldName)
+	email := add("Email", fieldEmail)
+	add("Phone", fieldPhone)
+	add("Preferred times", fieldTimes)
+	add("Position", fieldPosition)
+	message := fieldText(ev.Fields, fieldMessage, true, maxMessage)
+	reply := ""
+	if validEmail(email) {
+		reply = "Reply to the enquirer at " + email + " (this message has no reply-to)."
+	}
+	id := capRunes(plainText(ev.SubmissionID, false), maxRefID)
+
+	var b strings.Builder
+	b.WriteString(title + "\n")
+	if c.Link != "" {
+		b.WriteString(c.Link + "\n")
+	}
+	b.WriteString("\n")
+	for _, r := range rows {
+		b.WriteString(r.Label + ": " + r.Value + "\n")
+	}
+	if message != "" {
+		b.WriteString("\nMessage:\n" + message + "\n")
+	}
+	if reply != "" {
+		b.WriteString("\n" + reply + "\n")
+	}
+	b.WriteString("Submission id: " + id + "\n")
+
+	data := struct {
+		Title, Link, Message, Reply, ID string
+		Rows                            []labelled
+	}{title, c.Link, message, reply, id, rows}
+	return b.String(), render(staffTmpl, data)
+}
+
+var staffTmpl = template.Must(template.New("staff").Parse(
+	`<p><strong>{{if .Link}}<a href="{{.Link}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</strong></p>` +
+		`<table>{{range .Rows}}<tr><td>{{.Label}}</td><td>{{.Value}}</td></tr>{{end}}</table>` +
+		`{{if .Message}}<p>Message:</p><p style="white-space:pre-wrap">{{.Message}}</p>{{end}}` +
+		`{{if .Reply}}<p>{{.Reply}}</p>{{end}}<p>Submission id: {{.ID}}</p>`))
+
+var replyTmpl = template.Must(template.New("reply").Parse(
+	`<p>Thanks, we have your request and will be in touch soon.</p>` +
+		`<div>{{if .Photo}}<p><img src="{{.Photo}}" alt="" width="320"></p>{{end}}` +
+		`<p><strong>{{if .Link}}<a href="{{.Link}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</strong>` +
+		`{{if .Price}}<br>{{.Price}}{{end}}{{if .Address}}<br>{{.Address}}{{end}}</p></div>`))
+
+func render(t *template.Template, data any) string {
+	var buf bytes.Buffer
+	if err := t.Execute(&buf, data); err != nil {
+		return ""
+	}
+	return buf.String()
+}
+
+// replyBody is the auto-reply. It carries the entry card only: nothing the
+// enquirer typed is echoed, so the form cannot be used to relay text.
+func replyBody(s settings, e *entryRef) (subject, text, html string) {
+	c := cardOf(s, e)
+	var b strings.Builder
+	b.WriteString("Thanks, we have your request and will be in touch soon.\n\n")
+	b.WriteString(c.Name + "\n")
+	for _, v := range []string{c.Price, c.Address, c.Link} {
+		if v != "" {
+			b.WriteString(v + "\n")
+		}
+	}
+	return "Thanks, we have your request", b.String(), render(replyTmpl, c)
+}
+
+// card is the entry as shown in the auto-reply.
+type card struct{ Photo, Name, Price, Address, Link string }
+
+func cardOf(s settings, e *entryRef) card {
+	if e == nil {
+		return card{Name: fallbackTitle}
+	}
+	c := card{Name: capRunes(plainText(e.Name, false), maxFieldText)}
+	if c.Name == "" {
+		c.Name = fallbackTitle
+	}
+	if m := priceMinor(e.Attributes[s.attr("price_attr")]); m != nil {
+		c.Price = formatPrice(*m, s.Currency)
+	}
+	var parts []string
+	for _, k := range []string{"address_line_attr", "town_attr", "postcode_attr"} {
+		if v := plainText(attrText(e.Attributes[s.attr(k)]), false); v != "" {
+			parts = append(parts, v)
+		}
+	}
+	c.Address = strings.Join(parts, ", ")
+	if strings.HasPrefix(e.URL, "https://") || strings.HasPrefix(e.URL, "http://") {
+		c.Link = e.URL
+	}
+	if g, ok := e.Attributes["gallery"].([]any); ok && len(g) > 0 {
+		if p, ok := g[0].(string); ok {
+			c.Photo = photoURL(p, e.URL)
+		}
+	}
+	return c
+}
+
+// photoURL accepts an https URL as is and a site path made absolute with the
+// entry's origin; anything else (a media id) gives no photo.
+func photoURL(p, entryURL string) string {
+	p = strings.TrimSpace(p)
+	switch {
+	case strings.HasPrefix(p, "https://"):
+		if u, err := url.Parse(p); err == nil && u.Host != "" {
+			return p
+		}
+	case strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "//"):
+		if o := originOf(entryURL); o != "" {
+			return o + p
+		}
+	}
+	return ""
+}
+
+// originOf is scheme and host of an http(s) URL, "" for anything else.
+func originOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// formatPrice shows minor units with thousands grouping, a symbol for GBP, EUR
+// and USD and the code as prefix otherwise. Cents appear only when not zero.
+func formatPrice(minor int64, currency string) string {
+	units := strconv.FormatInt(minor/100, 10)
+	var grouped []byte
+	for i := range units {
+		if i > 0 && (len(units)-i)%3 == 0 {
+			grouped = append(grouped, ',')
+		}
+		grouped = append(grouped, units[i])
+	}
+	out := string(grouped)
+	if c := minor % 100; c != 0 {
+		out += "." + (strconv.FormatInt(100+c, 10))[1:]
+	}
+	switch currency {
+	case "GBP":
+		return "£" + out
+	case "EUR":
+		return "€" + out
+	case "USD":
+		return "$" + out
+	}
+	return currency + " " + out
+}
