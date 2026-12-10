@@ -275,3 +275,437 @@ Schema `plugin_cart`. Per plugin, goose Up only; append, never renumber.
 | `cart-specs__row` | row of `cart-specs` | cart-catalogue | see section 17 |
 | `cart-region` | region select on `/checkout` | cart-checkout | see section 17 |
 | `cart-flag` | "paid, check address" flag | cart-checkout, cart-admin | modifier `is-address-check`; see section 17 |
+
+## 17. Shared extras
+
+Three generic additions every kit with cart gets from 0.1.0. No new settings, permissions, routes, page paths or page query keys.
+
+### Product keys
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `specs` | array of {`label` plaintext max 40, `value` plaintext max 120}, max 20 rows, optional | cart-catalogue, cart-discovery | rendered as `table.cart-specs` in `cart_buy` in entry order, rows `cart-specs__row`, cells `th`/`td`; JSON-LD `additionalProperty` `PropertyValue` {`name`, `value`} |
+| `quantity_step` | integer 1-48, default 1 | cart-catalogue, cart-checkout | |
+| `min_per_order` | integer 0-480, default 0 = none | cart-catalogue, cart-checkout | |
+
+Rules: step, minimum and `max_per_order` count all variants of one product together; they are enforced on `/add`, `/update`, `/checkout` and when the payment session is created; they are shown in the buy box as purchase rules (example: "Sold in 6s", "Minimum 12"); the quantity input steps by `quantity_step`. A product whose `max_per_order` is not a multiple of its step, or is below its minimum, is refused at add with a plain message and flagged on the Stock screen.
+
+### Delivery limited to regions
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `regions` | zone field: list of {`kind`, `code`, `mode`}, max 50 per zone, empty = whole country | cart-checkout, cart-admin | `kind` is `subdivision` (ISO 3166-2 code, compared with the Stripe shipping `address.state`) or `postcode` (prefix, compared with `address.postal_code`); `mode` is `include` or `exclude`; edited in the zone form |
+| `region` | order column, text | cart-checkout | the region chosen on `/checkout` with `select.cart-region` |
+| `address_check` | order column, bool | cart-checkout | set by the signed `checkout.session.completed` webhook when the shipping address misses the zone's regions, or a needed state is blank |
+| `owner_address_check` | owner email | cart-checkout | |
+| `cart-region` | class | cart-checkout | the region select |
+| `cart-flag` | class, modifier `is-address-check` | cart-checkout, cart-admin | "paid, check address" in the admin order list, detail and order page |
+
+An address mismatch never refunds or cancels: the order stays paid; the owner refunds or offers collection.
+
+## 18. Product content type (kits)
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| slug | `product` | kits | |
+| name | `Products` | kits | example display name |
+| `url_pattern` | `/products/{slug}` | kits | |
+| `archive_path` | `/shop` | kits | core archive with paging; themes style `archive-product` |
+| reference file | `plugins/cart/kit-schemas/product.json` | contract | not packed with the plugin |
+
+Each kit ships a `schemas[]` entry `product` whose `schema` equals the reference file (`jq -S`); `scripts/check-kit.sh` fails a kit that lists cart and differs or lacks it. The plugin ships no `schemas/` directory: core would install it as a plugin-owned type and refuse sites that already have `product`.
+
+The 19 keys, in editor order:
+
+| Key | Type | Limits | Phase/owner |
+|---|---|---|---|
+| `gallery` | array of image | max 12 | cart-catalogue |
+| `price` | number | minimum 0, at most 2 decimals; required | cart-catalogue |
+| `compare_at_price` | number | minimum 0 | cart-catalogue |
+| `summary` | plaintext | | cart-catalogue |
+| `details` | rich text | | cart-catalogue |
+| `option_label` | plaintext | max 40 | cart-catalogue |
+| `variants` | array of {`key`, `label`, `sku`, `price`, `image`, `weight_g`, `gtin`} | max 100; `key` and `label` required | cart-catalogue |
+| `sku` | plaintext | max 64 | cart-catalogue |
+| `weight_g` | integer | minimum 0 | cart-checkout |
+| `brand` | plaintext | max 120 | cart-discovery |
+| `gtin` | string | 8 or 12-14 digits | cart-discovery |
+| `tax_code` | plaintext | max 64 | cart-checkout |
+| `confirm_text` | plaintext | max 200 | cart-checkout |
+| `pickup_only` | boolean | default false | cart-checkout |
+| `max_per_order` | integer | minimum 0, default 0 = no limit | cart-catalogue |
+| `no_withdrawal` | boolean | default false | cart-discovery |
+| `specs` | array of {`label`, `value`} | max 20 | cart-catalogue |
+| `quantity_step` | integer | 1-48, default 1 | cart-catalogue |
+| `min_per_order` | integer | 0-480, default 0 | cart-catalogue |
+
+## 19. Markup samples
+
+Informative; the plugin's goldens are the source of truth once each part lands. Themes may copy these into their own dev fixture.
+
+`cart_buy`:
+
+```html
+<div class="cart cart-buy">
+  <p class="cart-buy__price">£24.00 <!-- example --></p>
+  <p class="cart-buy__rule">Sold in 6s</p>
+  <form method="post" action="/p/cart/add">
+    <input type="hidden" name="entry" value="42">
+    <label>Size <!-- example -->
+      <select class="cart-buy__variants" name="variant">
+        <option value="m">Size M <!-- example --></option>
+      </select>
+    </label>
+    <p class="cart-buy__stock">Only 3 left</p>
+    <input class="cart-buy__qty" type="number" name="qty" value="6" min="6" step="6">
+    <button class="cart-button cart-buy__add" type="submit">Add to cart</button>
+  </form>
+  <p class="cart-buy__incart">6 in your cart</p>
+  <table class="cart-specs">
+    <tr class="cart-specs__row"><th>Material <!-- example --></th><td>Cotton <!-- example --></td></tr>
+  </table>
+</div>
+```
+
+`cart_lines`:
+
+```html
+<div class="cart cart-lines">
+  <form method="post" action="/p/cart/update">
+    <div class="cart-line">
+      <span>Tee, Size M <!-- example --></span>
+      <input class="cart-line__qty" type="number" name="qty" value="2" min="0">
+      <span>£48.00 <!-- example --></span>
+    </div>
+    <button class="cart-button" type="submit">Update</button>
+  </form>
+  <form method="post" action="/p/cart/note">
+    <textarea class="cart-note" name="note"></textarea>
+    <button class="cart-button" type="submit">Save note</button>
+  </form>
+  <p class="cart-gap">Add £12.00 more for free delivery <!-- example --></p>
+  <dl class="cart-summary">
+    <dt>Subtotal</dt><dd>£48.00 <!-- example --></dd>
+  </dl>
+  <form method="post" action="/p/cart/checkout">
+    <button class="cart-button" type="submit">Checkout</button>
+  </form>
+</div>
+```
+
+`cart_checkout`:
+
+```html
+<div class="cart cart-methods">
+  <form method="post" action="/p/cart/checkout">
+    <label class="cart-method"><input type="radio" name="method" value="delivery" checked> Delivery <!-- example --></label>
+    <label class="cart-method"><input type="radio" name="method" value="collection"> Collection <!-- example --></label>
+    <select class="cart-region" name="region">
+      <option value="">Choose a region</option>
+    </select>
+    <label class="cart-ticks"><input type="checkbox" name="confirm" value="1"> I confirm the terms <!-- example --></label>
+    <p class="cart-total">Total £52.00 <!-- example --></p>
+    <button class="cart-button" type="submit">Review and pay</button>
+  </form>
+</div>
+```
+
+`cart_pay`:
+
+```html
+<div class="cart cart-pay">
+  <p class="cart-testmode">Test mode: no money is taken.</p>
+  <dl class="cart-summary">
+    <dt>Total</dt><dd>£52.00 <!-- example --></dd>
+  </dl>
+  <a class="cart-button" href="https://example.invalid/pay">Pay £52.00 with Stripe <!-- example --></a>
+  <form method="post" action="/p/cart/pay">
+    <button class="cart-button" type="submit">Start the payment again</button>
+  </form>
+</div>
+```
+
+`cart_order`:
+
+```html
+<div class="cart cart-order">
+  <ol class="cart-steps">
+    <li class="cart-step is-done">Paid</li>
+    <li class="cart-step is-current">Packed</li>
+    <li class="cart-step">Sent</li>
+  </ol>
+  <p class="cart-flag is-address-check">Paid, check address</p>
+  <p class="cart-total">Total £52.00 <!-- example --></p>
+</div>
+```
+
+`cart_withdraw`:
+
+```html
+<div class="cart cart-withdraw">
+  <form method="post" action="/p/cart/withdraw">
+    <input type="hidden" name="t" value="token">
+    <button class="cart-button" type="submit">Withdraw from this order</button>
+  </form>
+</div>
+```
+
+`cart_notice`:
+
+```html
+<p class="cart cart-notice">Added to your cart.</p>
+```
+
+## 20. Reserved
+
+Names kept for later releases, not built in 0.1.0: back-in-stock alerts, checkout recovery, digital downloads, gift cards, buyer reviews, reports, a second payment provider, a header cart count. (none named yet)
+
+## 21. Renamed
+
+These names are the ones to use.
+
+| Was | Now |
+|---|---|
+| `name` (builder item field) | `title` (core builder item field; `id`, `price_text`, `availability` are `attrs`) |
+
+## 22. SDK surface
+
+- SDK `^0.30` (core v1.4.7+).
+- Fields used and their SDK minimums: `cookies`, `page_paths` (0.24), `page_path_prefixes` and `page_query` (0.27), `builder_sources`, `request_headers`, `allowed_hosts`.
+- Nothing from 0.31 (`access_provider`).
+
+## Appendix: product schema
+
+The full kit `schemas[]` entry.
+
+```json
+{
+  "slug": "product",
+  "name": "Products",
+  "schema": {
+    "type": "object",
+    "title": "Product",
+    "description": "A product buyers can add to the cart.",
+    "properties": {
+      "gallery": {
+        "type": "array",
+        "title": "Gallery",
+        "items": {
+          "type": "string",
+          "x-hm-field": "image"
+        },
+        "maxItems": 12
+      },
+      "price": {
+        "type": "number",
+        "title": "Price",
+        "description": "Price in the site currency, at most 2 decimals.",
+        "minimum": 0
+      },
+      "compare_at_price": {
+        "type": "number",
+        "title": "Compare-at price",
+        "minimum": 0
+      },
+      "summary": {
+        "type": "string",
+        "title": "Summary",
+        "x-hm-field": "plaintext"
+      },
+      "details": {
+        "type": "string",
+        "title": "Details",
+        "x-hm-field": "richtext"
+      },
+      "option_label": {
+        "type": "string",
+        "title": "Option label",
+        "x-hm-field": "plaintext",
+        "maxLength": 40
+      },
+      "variants": {
+        "type": "array",
+        "title": "Variants",
+        "maxItems": 100,
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "title": "Key",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+            },
+            "label": {
+              "type": "string",
+              "title": "Label",
+              "x-hm-field": "plaintext",
+              "maxLength": 60
+            },
+            "sku": {
+              "type": "string",
+              "title": "SKU",
+              "x-hm-field": "plaintext",
+              "maxLength": 64
+            },
+            "price": {
+              "type": "number",
+              "title": "Price",
+              "minimum": 0
+            },
+            "image": {
+              "type": "string",
+              "title": "Image",
+              "x-hm-field": "image"
+            },
+            "weight_g": {
+              "type": "integer",
+              "title": "Weight (g)",
+              "minimum": 0
+            },
+            "gtin": {
+              "type": "string",
+              "title": "GTIN",
+              "pattern": "^([0-9]{8}|[0-9]{12,14})$"
+            }
+          },
+          "required": [
+            "key",
+            "label"
+          ],
+          "x-hm-order": [
+            "key",
+            "label",
+            "sku",
+            "price",
+            "image",
+            "weight_g",
+            "gtin"
+          ]
+        }
+      },
+      "sku": {
+        "type": "string",
+        "title": "SKU",
+        "x-hm-field": "plaintext",
+        "maxLength": 64
+      },
+      "weight_g": {
+        "type": "integer",
+        "title": "Weight (g)",
+        "minimum": 0
+      },
+      "brand": {
+        "type": "string",
+        "title": "Brand",
+        "x-hm-field": "plaintext",
+        "maxLength": 120
+      },
+      "gtin": {
+        "type": "string",
+        "title": "GTIN",
+        "pattern": "^([0-9]{8}|[0-9]{12,14})$"
+      },
+      "tax_code": {
+        "type": "string",
+        "title": "Tax code",
+        "x-hm-field": "plaintext",
+        "maxLength": 64
+      },
+      "confirm_text": {
+        "type": "string",
+        "title": "Buyer must confirm",
+        "x-hm-field": "plaintext",
+        "maxLength": 200
+      },
+      "pickup_only": {
+        "type": "boolean",
+        "title": "Collection only",
+        "default": false
+      },
+      "max_per_order": {
+        "type": "integer",
+        "title": "Max per order",
+        "minimum": 0,
+        "default": 0
+      },
+      "no_withdrawal": {
+        "type": "boolean",
+        "title": "No right of withdrawal",
+        "default": false
+      },
+      "specs": {
+        "type": "array",
+        "title": "Facts",
+        "maxItems": 20,
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "title": "Label",
+              "x-hm-field": "plaintext",
+              "maxLength": 40
+            },
+            "value": {
+              "type": "string",
+              "title": "Value",
+              "x-hm-field": "plaintext",
+              "maxLength": 120
+            }
+          },
+          "required": [
+            "label",
+            "value"
+          ],
+          "x-hm-order": [
+            "label",
+            "value"
+          ]
+        }
+      },
+      "quantity_step": {
+        "type": "integer",
+        "title": "Sold in steps of",
+        "minimum": 1,
+        "maximum": 48,
+        "default": 1
+      },
+      "min_per_order": {
+        "type": "integer",
+        "title": "Minimum per order",
+        "minimum": 0,
+        "maximum": 480,
+        "default": 0
+      }
+    },
+    "required": [
+      "price"
+    ],
+    "x-hm-order": [
+      "gallery",
+      "price",
+      "compare_at_price",
+      "summary",
+      "details",
+      "option_label",
+      "variants",
+      "sku",
+      "weight_g",
+      "brand",
+      "gtin",
+      "tax_code",
+      "confirm_text",
+      "pickup_only",
+      "max_per_order",
+      "no_withdrawal",
+      "specs",
+      "quantity_step",
+      "min_per_order"
+    ]
+  },
+  "settings": {
+    "url_pattern": "/products/{slug}",
+    "archive_path": "/shop"
+  }
+}
+```
