@@ -78,6 +78,8 @@ Exactly four keys; first value only.
 
 Manifest path; served at `/p/cart<path>`; `public: true`, no roles. A redirect `Location` is always a same-site path.
 
+Every POST route except `/stripe/webhook` refuses a request whose `Sec-Fetch-Site` is `cross-site` (or whose `Origin` names another host) with 403 and sets no cookie on a refusal.
+
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | `POST /add` | public | cart-catalogue | 303 to the product page or `/cart` |
