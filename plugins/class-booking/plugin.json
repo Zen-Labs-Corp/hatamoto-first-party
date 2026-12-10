@@ -18,10 +18,23 @@
     { "method": "POST", "path": "/admin/sessions/{id}", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/sessions/{id}/cover", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/admin/emails", "roles": ["owner"] },
-    { "method": "POST", "path": "/admin/emails", "roles": ["owner"] }
+    { "method": "POST", "path": "/admin/emails", "roles": ["owner"] },
+    { "method": "POST", "path": "/signin", "public": true },
+    { "method": "GET", "path": "/s/{token}", "public": true },
+    { "method": "POST", "path": "/verify", "public": true },
+    { "method": "POST", "path": "/signout", "public": true },
+    { "method": "POST", "path": "/terms/accept", "public": true },
+    { "method": "POST", "path": "/book", "public": true },
+    { "method": "POST", "path": "/cancel", "public": true },
+    { "method": "POST", "path": "/waitlist/join", "public": true },
+    { "method": "POST", "path": "/waitlist/leave", "public": true },
+    { "method": "GET", "path": "/ics/{token}", "public": true },
+    { "method": "GET", "path": "/account/data", "public": true },
+    { "method": "POST", "path": "/account/delete", "public": true }
   ],
-  "page_paths": ["/", "/schedule"],
-  "page_query": ["day", "week", "class", "instructor", "time"],
+  "cookies": ["s"],
+  "page_paths": ["/", "/schedule", "/book", "/signin", "/account"],
+  "page_query": ["day", "week", "class", "instructor", "time", "session", "step", "t", "next"],
   "funcs": ["next_sessions", "teaches"],
   "limits": {
     "memory_pages": 256,
@@ -31,13 +44,15 @@
       "entity.deleted": 5000,
       "http_handle": 10000,
       "on_cron_maintain": 10000,
+      "on_cron_tick": 10000,
+      "on_cron_mail": 10000,
       "render.page": 5000,
       "jsonld.enrich": 1000,
       "func_next_sessions": 1000,
       "func_teaches": 1000
     }
   },
-  "cron": [{ "name": "maintain", "every": "1h" }],
+  "cron": [{ "name": "maintain", "every": "1h" }, { "name": "tick", "every": "1m" }, { "name": "mail", "every": "5m" }],
   "settings_schema": {
     "type": "object",
     "properties": {
