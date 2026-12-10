@@ -109,7 +109,7 @@ func parseForm(r sdk.HTTPRequest) (url.Values, bool) {
 // see303 answers 303 to a same-site path built by the plugin, never taken from
 // a form. A path that is not one falls back to the cart page.
 func see303(path string, cookies ...sdk.SetCookie) sdk.HTTPResponse {
-	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") || strings.ContainsAny(path, "\\\r\n") {
+	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") || strings.ContainsFunc(path, func(r rune) bool { return r == '\\' || unicode.IsControl(r) }) {
 		path = pathCart
 	}
 	return sdk.HTTPResponse{Status: 303, Headers: map[string]string{"Location": path, "Cache-Control": "no-store"}, SetCookies: cookies}

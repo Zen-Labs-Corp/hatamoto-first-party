@@ -365,7 +365,7 @@ func TestRouteWriteError(t *testing.T) {
 }
 
 func TestSee303Guard(t *testing.T) {
-	for _, bad := range []string{"", "//evil.example", "https://evil.example", "/a\\b", "/a\r\nSet-Cookie: x"} {
+	for _, bad := range []string{"", "//evil.example", "https://evil.example", "/a\\b", "/a\r\nSet-Cookie: x", "/\t/evil.example", "/a\x00b", "/a\x7fb"} {
 		if got := see303(bad).Headers["Location"]; got != "/cart" {
 			t.Errorf("see303(%q) = %q", bad, got)
 		}
