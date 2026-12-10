@@ -51,6 +51,17 @@ func validText(s string, max int) bool {
 	return true
 }
 
+// roomUpdateSQL saves a room and passes its capacity on to the future classes
+// that took the room's capacity when they were generated: not moved by hand,
+// not cancelled, and of a rule without a capacity of its own. A class with
+// more bookings than the new capacity keeps its old one.
+const roomUpdateSQL = `WITH r AS (UPDATE cb_rooms SET name = $2, capacity = $3, active = $4, updated_at = now() WHERE id = $1 RETURNING id),
+ s AS (UPDATE cb_sessions s SET capacity = $3, updated_at = now() FROM cb_rules ru
+   WHERE ru.id = s.rule_id AND ru.room_id = s.room_id AND ru.capacity IS NULL AND s.room_id IN (SELECT id FROM r)
+     AND s.starts_at > now() AND s.status = 'scheduled' AND NOT s.detached AND s.capacity <> $3
+     AND (SELECT count(*) FROM cb_bookings b WHERE b.session_id = s.id AND b.status IN ('held', 'booked')) <= $3 RETURNING 1)
+SELECT jsonb_build_object('id', (SELECT id FROM r))`
+
 // serveRoomSave is POST /admin/rooms: a plain row, id 0 inserts.
 func serveRoomSave(r sdk.HTTPRequest) sdk.HTTPResponse {
 	var in roomRow
@@ -69,8 +80,7 @@ func serveRoomSave(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	var err error
 	if in.ID > 0 {
-		err = dbJSON(`WITH r AS (UPDATE cb_rooms SET name = $2, capacity = $3, active = $4, updated_at = now() WHERE id = $1 RETURNING id)
-SELECT jsonb_build_object('id', (SELECT id FROM r))`, &out, in.ID, in.Name, in.Capacity, active)
+		err = dbJSON(roomUpdateSQL, &out, in.ID, in.Name, in.Capacity, active)
 	} else {
 		err = dbJSON(`WITH r AS (INSERT INTO cb_rooms (name, capacity, active) VALUES ($1, $2, $3) RETURNING id)
 SELECT jsonb_build_object('id', (SELECT id FROM r))`, &out, in.Name, in.Capacity, active)

@@ -232,3 +232,46 @@ func TestPGRuleChangedMark(t *testing.T) {
 		t.Errorf("a cover left the mark")
 	}
 }
+
+// TestPGRoomCapacityReachesSessions: a room's capacity goes to its future
+// generated classes that use it, never below the bookings, and not to classes
+// whose rule or owner set a capacity.
+func TestPGRoomCapacityReachesSessions(t *testing.T) {
+	e := pgStudio(t)
+	room := idOf(t, mustPost(t, "/admin/rooms", nil, `{"name":"Studio A","capacity":12}`))
+	rule := newRule(t, "c1", "i1", room, 1, "07:00")
+	own := idOf(t, mustPost(t, "/admin/rules", nil, fmt.Sprintf(
+		`{"class_id":"c2","room_id":%d,"weekday":2,"start_local":"07:00","duration_minutes":60,"capacity":6,"valid_from":"2020-01-01"}`, room)))
+	mustPost(t, "/admin/sessions", nil, fmt.Sprintf(
+		`{"class_id":"c1","room_id":%d,"date":%q,"start":"09:00","minutes":60}`, room, futureDay(2)))
+	seed(t, e, `INSERT INTO cb_customers (email, name) VALUES ('ann@example.com', 'Ann'), ('ben@example.com', 'Ben')`)
+	seed(t, e, `INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, status, source)
+		SELECT s.id, c.id, s.starts_at, s.ends_at, 'booked', 'credit' FROM cb_customers c,
+		 (SELECT * FROM cb_sessions WHERE rule_id = $1 ORDER BY starts_at LIMIT 1) s`, rule)
+	booked := count(t, e, `SELECT session_id FROM cb_bookings LIMIT 1`)
+	save := func(capacity int) {
+		mustPost(t, "/admin/rooms", nil, fmt.Sprintf(`{"id":%d,"name":"Studio A","capacity":%d}`, room, capacity))
+	}
+	caps := func(where string) int64 {
+		return count(t, e, `SELECT count(*) FROM cb_sessions s WHERE `+where)
+	}
+	all := caps(`s.rule_id = ` + fmt.Sprint(rule))
+
+	save(10)
+	if got := caps(`s.capacity = 10 AND s.rule_id = ` + fmt.Sprint(rule)); got != all {
+		t.Errorf("%d of %d sessions took capacity 10", got, all)
+	}
+	if got := caps(`s.capacity = 6`); got != caps(`s.rule_id = `+fmt.Sprint(own)) || got == 0 {
+		t.Errorf("a rule's own capacity changed: %d", got)
+	}
+	if got := caps(`s.rule_id IS NULL AND s.capacity = 12`); got != 1 {
+		t.Errorf("the one-off class took the room's capacity")
+	}
+	save(1)
+	if got := count(t, e, `SELECT capacity FROM cb_sessions WHERE id = $1`, booked); got != 10 {
+		t.Errorf("a class with 2 bookings went to capacity %d", got)
+	}
+	if got := caps(`s.capacity = 1 AND s.rule_id = ` + fmt.Sprint(rule)); got != all-1 {
+		t.Errorf("%d sessions at capacity 1, want %d", got, all-1)
+	}
+}
