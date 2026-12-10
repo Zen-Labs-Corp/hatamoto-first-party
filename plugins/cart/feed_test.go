@@ -202,7 +202,7 @@ func TestFeedSummaryPlainText(t *testing.T) {
 	if strings.Contains(res.Body, "&lt;p") {
 		t.Errorf("feed leaks tags: %s", res.Body)
 	}
-	if !strings.Contains(res.Body, "<description>Soft cotton .</description>") {
+	if !strings.Contains(res.Body, "<description>Soft cotton.</description>") {
 		t.Errorf("description missing: %s", res.Body)
 	}
 }
