@@ -39,6 +39,8 @@ type holdLine struct {
 	Unit         int64  `json:"unit"`
 	Qty          int    `json:"qty"`
 	WeightG      int    `json:"weight_g"`
+	// NoWithdrawal is the product's flag at hold time; the order keeps it.
+	NoWithdrawal bool `json:"no_withdrawal"`
 }
 
 // confirm is one confirmation text the buyer ticked.
@@ -71,7 +73,7 @@ const (
 	// $16 confirms JSON, $17 hold until, $18 now, $19 untracked sales allowed,
 	// $20 lines JSON.
 	reserveSQL = `WITH v AS (
-  SELECT * FROM jsonb_to_recordset($20::jsonb) AS x(pos int, product_id text, variant_key text, name text, variant_label text, sku text, tax_code text, unit bigint, qty int, weight_g int)
+  SELECT * FROM jsonb_to_recordset($20::jsonb) AS x(pos int, product_id text, variant_key text, name text, variant_label text, sku text, tax_code text, unit bigint, qty int, weight_g int, no_withdrawal boolean)
 ), need AS (
   SELECT product_id, variant_key, sum(qty)::int AS q FROM v GROUP BY product_id, variant_key
 ), lk AS (
@@ -91,9 +93,10 @@ const (
   WHERE $19::boolean OR (SELECT count(*) FROM r) = (SELECT count(*) FROM need)
   RETURNING id
 ), l AS (
-  INSERT INTO order_lines (order_id, pos, product_id, variant_key, name, variant_label, sku, unit_amount, qty, tax_code, weight_g, tracked)
+  INSERT INTO order_lines (order_id, pos, product_id, variant_key, name, variant_label, sku, unit_amount, qty, tax_code, weight_g, tracked, no_withdrawal)
   SELECT o.id, v.pos, v.product_id, v.variant_key, v.name, v.variant_label, v.sku, v.unit, v.qty, v.tax_code, v.weight_g,
-    EXISTS (SELECT 1 FROM r WHERE r.product_id = v.product_id AND r.variant_key = v.variant_key)
+    EXISTS (SELECT 1 FROM r WHERE r.product_id = v.product_id AND r.variant_key = v.variant_key),
+    COALESCE(v.no_withdrawal, false)
   FROM o, v
   RETURNING 1
 )

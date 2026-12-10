@@ -319,7 +319,7 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	for _, l := range b.Lines {
 		sku, weight := l.P.lineFacts(l.Line.VariantKey)
 		o.Lines = append(o.Lines, holdLine{ProductID: l.Line.ProductID, VariantKey: l.Line.VariantKey, Name: l.P.Name, VariantLabel: l.V.Label,
-			SKU: sku, TaxCode: l.P.TaxCode, Unit: l.V.Price, Qty: l.Line.Qty, WeightG: weight})
+			SKU: sku, TaxCode: l.P.TaxCode, Unit: l.V.Price, Qty: l.Line.Qty, WeightG: weight, NoWithdrawal: l.P.NoWithdrawal})
 	}
 
 	// An earlier pending order of this cart gives its units back first.

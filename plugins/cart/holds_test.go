@@ -15,7 +15,7 @@ func sampleOrder() newOrder {
 		Lines: []holdLine{
 			{ProductID: "p1", VariantKey: "moss", Name: "Tea towel", Unit: 1000, Qty: 2},
 			{ProductID: "p1", VariantKey: "moss", Name: "Tea towel", Unit: 1000, Qty: 1},
-			{ProductID: "p2", Name: "Mug", Unit: 750, Qty: 1},
+			{ProductID: "p2", Name: "Mug", Unit: 750, Qty: 1, NoWithdrawal: true},
 		},
 	}
 }
@@ -55,13 +55,13 @@ func TestHoldReserveIsOneStatement(t *testing.T) {
 	if c.sql != reserveSQL || len(c.args) != 20 {
 		t.Fatalf("sql ok=%v args=%d", c.sql == reserveSQL, len(c.args))
 	}
-	for _, want := range []string{"GROUP BY product_id, variant_key", "ORDER BY s.product_id, s.variant_key FOR UPDATE OF s", "INSERT INTO orders", "INSERT INTO order_lines", "UPDATE stock"} {
+	for _, want := range []string{"GROUP BY product_id, variant_key", "ORDER BY s.product_id, s.variant_key FOR UPDATE OF s", "INSERT INTO orders", "INSERT INTO order_lines", "UPDATE stock", "no_withdrawal"} {
 		if !strings.Contains(c.sql, want) {
 			t.Errorf("statement lacks %q", want)
 		}
 	}
 	lines, _ := c.args[19].(string)
-	for _, want := range []string{`"pos":1`, `"pos":2`, `"pos":3`, `"qty":2`} {
+	for _, want := range []string{`"pos":1`, `"pos":2`, `"pos":3`, `"qty":2`, `"no_withdrawal":true`} {
 		if !strings.Contains(lines, want) {
 			t.Errorf("lines %s lack %s", lines, want)
 		}

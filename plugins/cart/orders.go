@@ -108,6 +108,7 @@ type orderLine struct {
 	TaxCode      string `json:"tax_code"`
 	WeightG      int    `json:"weight_g"`
 	Tracked      bool   `json:"tracked"`
+	NoWithdrawal bool   `json:"no_withdrawal"`
 }
 
 // loadOrderByToken reads the order a link names. A malformed token is not
