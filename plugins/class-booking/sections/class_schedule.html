@@ -1,0 +1,15 @@
+{{define "section-class_schedule"}}{{$c := .Content}}{{if $c.days}}<section class="cb cb-schedule" aria-label="Class schedule">
+{{with $c.title}}<h2>{{.}}</h2>{{end}}
+<nav aria-label="Days"><ul>{{range $c.tabs}}<li>{{if .on}}<a href="{{.href}}" aria-current="date">{{.label}}</a>{{else}}<a href="{{.href}}">{{.label}}</a>{{end}}</li>{{end}}</ul></nav>
+<form method="get" action="/schedule">
+<label>Class <select name="class">{{range $c.class_opts}}{{if .sel}}<option value="{{.v}}" selected>{{.label}}</option>{{else}}<option value="{{.v}}">{{.label}}</option>{{end}}{{end}}</select></label>
+<label>Instructor <select name="instructor">{{range $c.instructor_opts}}{{if .sel}}<option value="{{.v}}" selected>{{.label}}</option>{{else}}<option value="{{.v}}">{{.label}}</option>{{end}}{{end}}</select></label>
+<label>Time <select name="time">{{range $c.time_opts}}{{if .sel}}<option value="{{.v}}" selected>{{.label}}</option>{{else}}<option value="{{.v}}">{{.label}}</option>{{end}}{{end}}</select></label>
+{{with $c.week}}<input type="hidden" name="week" value="{{.}}">{{end}}
+{{with $c.day}}<input type="hidden" name="day" value="{{.}}">{{end}}
+<button type="submit">Show</button>
+</form>
+{{with $c.empty}}<p>{{.}} {{with $c.reset_href}}<a href="{{.}}">{{$c.reset_label}}</a>{{end}}</p>{{end}}
+{{range $c.days}}<div class="cb-day"><h3>{{.heading}}</h3>{{if .rows}}<ul>{{range .rows}}<li class="{{.cls}}"><time datetime="{{.datetime}}">{{.time}}</time> <strong>{{.name}}</strong> <span class="{{.spaces_cls}}">{{.spaces}}</span>{{if .action_href}} <a href="{{.action_href}}">{{.action_label}}</a>{{end}} <small>{{.meta}}</small>{{with .note}} <small>{{.}}</small>{{end}}</li>{{end}}</ul>{{else}}<p>{{.empty}}</p>{{end}}</div>
+{{end}}<p>{{with $c.prev_href}}<a href="{{.}}">Previous week</a>{{end}} {{with $c.next_href}}<a href="{{.}}">Next week</a>{{end}} {{with $c.all_href}}<a href="{{.}}">{{$c.all_label}}</a>{{end}}</p>
+</section>{{end}}{{end}}
