@@ -1,8 +1,10 @@
 package main
 
 import (
+	"net/mail"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"hatamoto.dev/sdk"
 )
@@ -11,6 +13,11 @@ const (
 	maxSchemaSlugs = 10
 	defaultSlug    = "listing"
 	defaultCurr    = "GBP"
+
+	defaultEnquiryForm = "listing-enquiry"
+	defaultVisitLabel  = "Viewing"
+	maxVisitLabel      = 40
+	maxEmail           = 254
 )
 
 // attrDefaults maps each *_attr setting to the attribute name it defaults to
@@ -36,6 +43,7 @@ var (
 	slugRe     = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
 	currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
 	attrNameRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+	formSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 )
 
 // settings is the plugin's configuration with every value checked.
@@ -43,6 +51,11 @@ type settings struct {
 	SchemaSlugs []string          // content types to index
 	Currency    string            // ISO 4217 code stored with each row
 	Attr        map[string]string // *_attr key -> attribute name
+
+	EnquiryForm string // slug of the form whose submissions are routed
+	OwnerEmail  string // address for enquiries without a contact person, "" = none
+	OwnerCopy   bool   // copy the owner on mails to a contact person
+	VisitLabel  string // word for an appointment in the inbox and in mails
 }
 
 func defaultSettings() settings {
@@ -50,7 +63,10 @@ func defaultSettings() settings {
 	for k, v := range attrDefaults {
 		attr[k] = v
 	}
-	return settings{SchemaSlugs: []string{defaultSlug}, Currency: defaultCurr, Attr: attr}
+	return settings{
+		SchemaSlugs: []string{defaultSlug}, Currency: defaultCurr, Attr: attr,
+		EnquiryForm: defaultEnquiryForm, OwnerCopy: true, VisitLabel: defaultVisitLabel,
+	}
 }
 
 // loadSettings never fails: a host error, a missing key or an invalid value
@@ -84,7 +100,45 @@ func readSettings() (settings, bool) {
 			s.Attr[k] = v
 		}
 	}
+	if v := text("enquiry_form"); formSlugRe.MatchString(v) {
+		s.EnquiryForm = v
+	}
+	if v := text("owner_email"); validEmail(v) {
+		s.OwnerEmail = v
+	}
+	if v, ok := raw["owner_copy"].(bool); ok {
+		s.OwnerCopy = v
+	}
+	if v := capRunes(plainText(text("visit_label"), false), maxVisitLabel); v != "" {
+		s.VisitLabel = v
+	}
 	return s, true
+}
+
+// validEmail reports whether s is one plain address (no display name).
+func validEmail(s string) bool {
+	if s == "" || len(s) > maxEmail {
+		return false
+	}
+	a, err := mail.ParseAddress(s)
+	return err == nil && a.Address == s
+}
+
+// plainText trims s and turns control characters into spaces; keepLines lets
+// line breaks and tabs stay.
+func plainText(s string, keepLines bool) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case keepLines && (r == '\n' || r == '\t'):
+			return r
+		case r == '\r' && keepLines:
+			return -1
+		case unicode.IsControl(r):
+			return ' '
+		}
+		return r
+	}, s)
+	return strings.TrimSpace(s)
 }
 
 // parseSlugs splits a comma list, drops invalid and repeated slugs and keeps

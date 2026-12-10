@@ -1,6 +1,6 @@
 {
   "name": "listings",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "sdk": "^0.30",
   "description": "Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.",
   "permissions": [
@@ -8,7 +8,9 @@
     "db",
     "settings",
     "log",
-    "kv"
+    "kv",
+    "forms.read",
+    "mail.send"
   ],
   "ui": {
     "title": "Listings",
@@ -41,6 +43,42 @@
         "owner",
         "editor"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/enquiries",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/enquiries/{id}/status",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/enquiries/{id}/confirm",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/enquiries.csv",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/ics/{token}",
+      "public": true
     }
   ],
   "cron": [
@@ -51,7 +89,10 @@
   ],
   "limits": {
     "memory_pages": 256,
-    "max_instances": 4
+    "max_instances": 4,
+    "hook_timeouts_ms": {
+      "form.submitted": 9000
+    }
   },
   "settings_schema": {
     "type": "object",
@@ -167,6 +208,34 @@
         "description": "Name of the entry attribute that holds this value.",
         "pattern": "^[a-z][a-z0-9_]{0,63}$",
         "default": "contact"
+      },
+      "enquiry_form": {
+        "type": "string",
+        "title": "Enquiry form",
+        "description": "Slug of the form whose submissions are routed.",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "default": "listing-enquiry"
+      },
+      "owner_email": {
+        "type": "string",
+        "title": "Owner address",
+        "description": "Gets enquiries that have no contact person, and the copies. Leave empty to store them without mail.",
+        "format": "email",
+        "maxLength": 254,
+        "default": ""
+      },
+      "owner_copy": {
+        "type": "boolean",
+        "title": "Copy the owner",
+        "description": "Send the owner address a copy of each enquiry mailed to a contact person.",
+        "default": true
+      },
+      "visit_label": {
+        "type": "string",
+        "title": "Appointment word",
+        "description": "Word for an appointment in the inbox and in mails.",
+        "maxLength": 40,
+        "default": "Viewing"
       }
     }
   }

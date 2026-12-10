@@ -34,6 +34,10 @@ This release keeps an index of every published entry of the content types you ch
 | `featured_attr` | `featured` | Field marking a featured entry. |
 | `area_attr` | `area` | Field referencing the area entry. |
 | `contact_attr` | `contact` | Field referencing the contact entry. |
+| `enquiry_form` | `listing-enquiry` | Slug of the form whose submissions are routed to the contact person. |
+| `owner_email` | empty | Address that gets enquiries without a contact person, and the copies. Empty: such enquiries are stored without mail. |
+| `owner_copy` | on | Send the owner address a copy of each enquiry mailed to a contact person. |
+| `visit_label` | `Viewing` | Word for an appointment in the inbox and in mails. |
 
 A missing or invalid value falls back to the default of that key.
 
@@ -44,6 +48,8 @@ A missing or invalid value falls back to the default of that key.
 - `settings`: read the owner's settings.
 - `log`: write operational lines. They hold entry ids only, never names, prices or other content.
 - `kv`: keep the reconcile position and the time of the last import.
+- `forms.read`: receive the enquiry form's submissions and read them back to show the enquirer in the inbox. Nothing is copied into the plugin's table.
+- `mail.send`: mail the contact person, the owner copy, the enquirer's reply and the appointment confirmation.
 
 ## Data kept
 

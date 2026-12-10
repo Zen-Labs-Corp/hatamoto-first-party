@@ -22,8 +22,8 @@ func TestReadmeSections(t *testing.T) {
 // Every permission is explained in the README.
 func TestReadmeExplainsPermissions(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Permissions) != 5 {
-		t.Fatalf("permissions = %v, want 5", m.Permissions)
+	if len(m.Permissions) != 7 {
+		t.Fatalf("permissions = %v, want 7", m.Permissions)
 	}
 	_, after, ok := strings.Cut(readFile(t, "README.md"), "## Permissions")
 	if !ok {

@@ -32,3 +32,6 @@ func httpHandle() int32 { return guest.Run(guest.HTTPExport) }
 
 //go:wasmexport on_cron_maintain
 func onCronMaintainExport() int32 { return guest.Run(guest.CronExport("maintain")) }
+
+//go:wasmexport on_form_submitted
+func onFormSubmittedExport() int32 { return guest.Run(sdk.FormSubmitted.Export()) }

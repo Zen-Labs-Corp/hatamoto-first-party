@@ -71,9 +71,14 @@ var scaffoldSettings = map[string]string{
 	"area_attr": "area", "contact_attr": "contact",
 }
 
+// enquirySettings is every setting of the enquiries phase with its default.
+var enquirySettings = map[string]any{
+	"enquiry_form": "listing-enquiry", "owner_email": "", "owner_copy": true, "visit_label": "Viewing",
+}
+
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.1.0" {
+	if m.Name != "listings" || m.Version != "0.2.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if m.Description != contractDescription {
@@ -87,7 +92,7 @@ func TestManifest(t *testing.T) {
 	if got == nil || m.SDK != "^"+string(got[1]) {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
-	want := []string{"db", "entities.read", "kv", "log", "settings"}
+	want := []string{"db", "entities.read", "forms.read", "kv", "log", "mail.send", "settings"}
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
 		t.Errorf("permissions = %v, want %v", perms, want)
 	}
@@ -100,21 +105,36 @@ func TestManifest(t *testing.T) {
 	if len(m.Cron) != 1 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" {
 		t.Errorf("cron = %+v, want maintain every 1h", m.Cron)
 	}
-	if len(m.Limits.HookTimeouts) != 0 {
-		t.Errorf("hook_timeouts_ms = %v, want none", m.Limits.HookTimeouts)
+	if len(m.Limits.HookTimeouts) != 1 || m.Limits.HookTimeouts["form.submitted"] != 9000 {
+		t.Errorf("hook_timeouts_ms = %v, want form.submitted 9000", m.Limits.HookTimeouts)
 	}
 	if len(m.Funcs) != 0 {
 		t.Errorf("funcs = %v, want none", m.Funcs)
 	}
-	wantRoutes := []string{"GET /admin/status", "GET /admin/inventory", "GET /admin/inventory.csv"}
+	wantRoutes := []string{
+		"GET /admin/status", "GET /admin/inventory", "GET /admin/inventory.csv",
+		"GET /admin/enquiries", "POST /admin/enquiries/{id}/status", "POST /admin/enquiries/{id}/confirm",
+		"GET /admin/enquiries.csv", "GET /ics/{token}",
+	}
 	var gotRoutes []string
 	for _, r := range m.Routes {
-		gotRoutes = append(gotRoutes, r.Method+" "+r.Path)
-		if r.Public {
-			t.Errorf("route %s %s is public", r.Method, r.Path)
+		route := r.Method + " " + r.Path
+		gotRoutes = append(gotRoutes, route)
+		wantRoles := []string{"owner", "editor"}
+		switch route {
+		case "GET /ics/{token}":
+			if !r.Public || len(r.Roles) != 0 {
+				t.Errorf("route %s: public %v roles %v, want public without roles", route, r.Public, r.Roles)
+			}
+			continue
+		case "GET /admin/enquiries.csv":
+			wantRoles = []string{"owner"}
 		}
-		if !slices.Equal(r.Roles, []string{"owner", "editor"}) {
-			t.Errorf("route %s %s roles = %v", r.Method, r.Path, r.Roles)
+		if r.Public {
+			t.Errorf("route %s is public", route)
+		}
+		if !slices.Equal(r.Roles, wantRoles) {
+			t.Errorf("route %s roles = %v, want %v", route, r.Roles, wantRoles)
 		}
 	}
 	if !slices.Equal(gotRoutes, wantRoutes) {
@@ -126,8 +146,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 16 {
-		t.Errorf("%d settings, want 16", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 20 {
+		t.Errorf("%d settings, want 20", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
@@ -139,8 +159,18 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("%s default = %v, want %q", k, p.Default, def)
 		}
 	}
+	for k, def := range enquirySettings {
+		p, ok := m.Settings.Properties[k]
+		if !ok {
+			t.Errorf("settings_schema lacks %q", k)
+		} else if p.Default != def {
+			t.Errorf("%s default = %v, want %v", k, p.Default, def)
+		}
+	}
 	for k, p := range m.Settings.Properties {
-		if _, ok := scaffoldSettings[k]; !ok {
+		_, scaffold := scaffoldSettings[k]
+		_, enquiry := enquirySettings[k]
+		if !scaffold && !enquiry {
 			t.Errorf("unexpected setting %q", k)
 		}
 		if p.WriteOnly {
@@ -247,7 +277,7 @@ func TestManifestWasmExports(t *testing.T) {
 			t.Errorf("cron job %q has no //go:wasmexport %s", c.Name, name)
 		}
 	}
-	for _, hook := range []string{"entity.created", "entity.updated", "entity.published", "entity.deleted", "import.completed"} {
+	for _, hook := range []string{"entity.created", "entity.updated", "entity.published", "entity.deleted", "import.completed", "form.submitted"} {
 		if name := "on_" + strings.ReplaceAll(hook, ".", "_"); !has(name) {
 			t.Errorf("hook %q has no //go:wasmexport %s", hook, name)
 		}
