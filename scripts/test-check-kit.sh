@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-check-kit.sh - prove scripts/check-kit.sh refuses broken kits: copies
 # kits/hn, what it reads from plugins/hn and scripts/kit-theme-sections.txt into a
-# throwaway repo, applies one mutation at a time (to the kit, or to plugins/hn/plugin.json) and expects exit 1 with the named step failing.
+# throwaway repo (plus plugins/cart/kit-schemas/product.json for the kit-schemas cases), applies one mutation at a time (to the kit, or to plugins/hn/plugin.json) and expects exit 1 with the named step failing.
 #
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
 set -euo pipefail
@@ -49,6 +49,20 @@ fixture; mutate '.extra=1'; expect_fail "unknown key" 'FAIL  kit check'
 fixture; mutate '.requires += ["comment.sigin"]'; expect_fail "unknown requires name" 'FAIL  kit check'
 fixture; mutate '.schemas[0].schema.properties.kind.enum=["story"]'; expect_fail "schema drift" 'FAIL  schema parity'
 fixture; mutate 'del(.schemas[0].schema.properties.kind)'; expect_fail "field set drift" 'FAIL  schema parity'
+
+# kit-schemas: a kit type the plugin reads (cart's reference product type, used through the hn fixture)
+ksp='.schemas += [{"slug":"product","name":"Products","schema":$s[0],"settings":{"url_pattern":"/products/{slug}","archive_path":"/shop"}}]'
+kitschema() { mkdir -p "$r/plugins/hn/kit-schemas" && cp plugins/cart/kit-schemas/product.json "$r/plugins/hn/kit-schemas/product.json"; }
+kmutate() { jq --slurpfile s plugins/cart/kit-schemas/product.json "$1" "$r/kits/hn/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/hn/kit.json"; }
+fixture; kitschema; kmutate "$ksp"; passes "kit-schemas copy equal passes"
+fixture; kitschema; kmutate "$ksp"; mutate '(.schemas[] | select(.slug == "product")).schema.properties.price.minimum = 1'
+expect_fail "kit-schemas drift" 'kit schema product differs'
+fixture; kitschema; kmutate "$ksp"; mutate '(.schemas[] | select(.slug == "product")).settings.url_pattern = "/items/{slug}"'
+echo '{"url_pattern":"/products/{slug}","archive_path":"/shop"}' >"$r/plugins/hn/kit-schemas/product.settings.json"
+expect_fail "kit-schemas settings drift" 'kit schema product url_pattern is "/items/{slug}", want "/products/{slug}"'
+fixture; kitschema; kmutate "$ksp"; echo '{"url_pattern":"/products/{slug}","archive_path":"/shop"}' >"$r/plugins/hn/kit-schemas/product.settings.json"; passes "kit-schemas settings equal passes"
+fixture; kitschema; kmutate "$ksp"; echo '[1]' >"$r/plugins/hn/kit-schemas/product.settings.json"; expect_fail "kit-schemas settings not an object" 'product.settings.json is not a JSON object'
+fixture; kitschema; expect_fail "kit without the kit-schemas type" 'kit has no schema product'
 fixture; mutate '(.pages[] | select(.slug == "news").blocks[0].type) = "hn-feed"'; expect_fail "hyphenated block type" 'FAIL  sections'
 fixture; mutate 'del(.pages[] | select(.slug == "reply"))'; expect_fail "missing page" 'FAIL  page parity'
 fixture; mutate '.pages += [{"slug":"extra","name":"Extra","schema":"page","blocks":[{"type":"hn_feed","props":{}}]}]'; expect_fail "extra plugin page" 'FAIL  page parity'

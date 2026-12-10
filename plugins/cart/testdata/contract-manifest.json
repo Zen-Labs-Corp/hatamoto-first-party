@@ -1,0 +1,365 @@
+{
+  "name": "cart",
+  "version": "0.1.0",
+  "sdk": "^0.30",
+  "description": "Sell products from your own site: buy box with variants and live stock, cart, Stripe Checkout, delivery or collection, orders and refunds.",
+  "limits": {
+    "memory_pages": 256,
+    "max_instances": 4
+  },
+  "permissions": [
+    "entities.read",
+    "terms.read",
+    "db",
+    "settings",
+    "log",
+    "http.fetch",
+    "mail.send",
+    "builder.data"
+  ],
+  "allowed_hosts": [
+    "api.stripe.com"
+  ],
+  "request_headers": [
+    "stripe-signature",
+    "sec-fetch-site"
+  ],
+  "cookies": [
+    "cart"
+  ],
+  "page_paths": [
+    "/cart",
+    "/checkout",
+    "/order"
+  ],
+  "page_path_prefixes": [
+    "/products/"
+  ],
+  "page_query": [
+    "t",
+    "step",
+    "new",
+    "w"
+  ],
+  "builder_sources": [
+    {
+      "name": "products",
+      "label": "Products",
+      "kind": "items",
+      "params": [
+        {
+          "name": "category",
+          "label": "Category",
+          "type": "text"
+        },
+        {
+          "name": "ids",
+          "label": "Product ids",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "funcs": [
+    "availability"
+  ],
+  "ui": {
+    "title": "Shop",
+    "roles": [
+      "owner",
+      "editor"
+    ]
+  },
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/add",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/update",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/remove",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/note",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/checkout",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/pay",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/stripe/webhook",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/withdraw",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/feed.xml",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/admin/orders",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/orders/{id}",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/orders/{id}/ship",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/orders/{id}/ready",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/orders/{id}/collected",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/orders/{id}/refund"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/orders/{id}/cancel"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/orders/{id}/slip",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/orders.csv"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/stock",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/stock",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/zones"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/zones"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/pickups"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/pickups"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/status",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    }
+  ],
+  "cron": [
+    {
+      "name": "maintain",
+      "every": "5m"
+    },
+    {
+      "name": "mail",
+      "every": "5m"
+    },
+    {
+      "name": "daily",
+      "every": "1h"
+    }
+  ],
+  "settings_schema": {
+    "type": "object",
+    "properties": {
+      "shop_name": {
+        "type": "string",
+        "default": ""
+      },
+      "shop_country": {
+        "type": "string",
+        "default": "GB",
+        "pattern": "^[A-Z]{2}$"
+      },
+      "currency": {
+        "type": "string",
+        "default": "GBP",
+        "pattern": "^[A-Z]{3}$"
+      },
+      "prices_include_tax": {
+        "type": "boolean",
+        "default": true
+      },
+      "tax_rate_percent": {
+        "type": "number",
+        "default": 0
+      },
+      "new_product_stock": {
+        "type": "string",
+        "default": "sold_out",
+        "enum": [
+          "sold_out",
+          "untracked"
+        ]
+      },
+      "stripe_automatic_tax": {
+        "type": "boolean",
+        "default": false
+      },
+      "stripe_secret_key": {
+        "type": "string",
+        "default": "",
+        "writeOnly": true
+      },
+      "stripe_webhook_secret": {
+        "type": "string",
+        "default": "",
+        "writeOnly": true
+      },
+      "allow_promotion_codes": {
+        "type": "boolean",
+        "default": false
+      },
+      "invoice_creation": {
+        "type": "boolean",
+        "default": false
+      },
+      "collect_phone": {
+        "type": "boolean",
+        "default": false
+      },
+      "order_prefix": {
+        "type": "string",
+        "default": ""
+      },
+      "sender_name": {
+        "type": "string",
+        "default": ""
+      },
+      "confirmation_text": {
+        "type": "string",
+        "default": ""
+      },
+      "owner_email": {
+        "type": "string",
+        "default": ""
+      },
+      "terms_path": {
+        "type": "string",
+        "default": "/terms-of-sale"
+      },
+      "hold_minutes": {
+        "type": "integer",
+        "default": 30,
+        "minimum": 30,
+        "maximum": 60
+      },
+      "low_stock_threshold": {
+        "type": "integer",
+        "default": 3
+      },
+      "low_stock_hour": {
+        "type": "string",
+        "default": "08:00",
+        "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      },
+      "withdrawal": {
+        "type": "string",
+        "default": "auto",
+        "enum": [
+          "auto",
+          "on",
+          "off"
+        ]
+      },
+      "withdrawal_days": {
+        "type": "integer",
+        "default": 14
+      },
+      "withdrawal_grace_days": {
+        "type": "integer",
+        "default": 7
+      },
+      "return_address": {
+        "type": "string",
+        "default": ""
+      },
+      "return_days": {
+        "type": "integer",
+        "default": 14
+      },
+      "retention_years": {
+        "type": "integer",
+        "default": 6,
+        "minimum": 1,
+        "maximum": 12
+      },
+      "feed_enabled": {
+        "type": "boolean",
+        "default": true
+      }
+    }
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "url_pattern": "/products/{slug}",
+  "archive_path": "/shop"
+}
