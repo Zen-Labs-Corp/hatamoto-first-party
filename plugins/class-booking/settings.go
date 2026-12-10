@@ -30,6 +30,7 @@ type settings struct {
 	TermsPath             string `json:"terms_path"`
 	TermsVersion          int    `json:"terms_version"`
 	HoldMinutes           int    `json:"hold_minutes"`
+	RetentionMonths       int    `json:"retention_months"`
 
 	// Loc is Timezone resolved; UTC when the name is empty or unknown.
 	Loc *time.Location `json:"-"`
@@ -39,7 +40,7 @@ func defaultSettings() settings {
 	return settings{
 		Currency: "EUR", Timezone: "UTC", BookingOpensDays: 14, LabelCustomer: "Client", Loc: time.UTC,
 		CancelWindowHours: 12, LateCancelRule: "forfeit", WaitlistCutoffMinutes: 120, WaitlistMax: 10,
-		SigninLinkMinutes: 30, SigninLinksPerHour: 3, PayAtDesk: true, TermsPath: "/waiver", TermsVersion: 1, HoldMinutes: 30,
+		SigninLinkMinutes: 30, SigninLinksPerHour: 3, PayAtDesk: true, TermsPath: "/waiver", TermsVersion: 1, HoldMinutes: 30, RetentionMonths: 24,
 	}
 }
 
@@ -87,6 +88,7 @@ func loadSettings() (settings, error) {
 	s.SigninLinksPerHour = clampInt(s.SigninLinksPerHour, 1, 10, d.SigninLinksPerHour)
 	s.TermsVersion = clampInt(s.TermsVersion, 1, 1000, d.TermsVersion)
 	s.HoldMinutes = clampInt(s.HoldMinutes, 30, 120, d.HoldMinutes)
+	s.RetentionMonths = clampInt(s.RetentionMonths, 6, 120, d.RetentionMonths)
 	if s.LateCancelRule != "forfeit" && s.LateCancelRule != "free" {
 		s.LateCancelRule = d.LateCancelRule
 	}
