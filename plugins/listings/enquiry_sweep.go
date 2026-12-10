@@ -16,6 +16,11 @@ type sweepState struct {
 	Pass           int64  `json:"pass"`
 	LastCompleteAt string `json:"last_complete_at"`
 	LastAttemptAt  string `json:"last_attempt_at"`
+	// Missed holds, per form, the submission ids whose row the last complete
+	// walk of that form did not find. A row is deleted only when two complete
+	// walks in a row missed it: a list that shifts mid-walk can hide a live
+	// submission once. Ids only.
+	Missed map[string][]string `json:"missed,omitempty"`
 }
 
 // sweepDue reports whether the daily cleanup should run now: never ran, last
@@ -76,15 +81,25 @@ func runEnquirySweep(st sweepState, deadline time.Time) {
 		return
 	}
 	all := true
+	missed := map[string][]string{}
 	for _, form := range forms[:min(len(forms), sweepMaxForms)] {
-		if !sweepForm(form, pass, started, deadline) {
+		m, ok := sweepForm(form, pass, started, st.Missed[form], deadline)
+		switch {
+		case ok:
+			if len(m) > 0 {
+				missed[form] = m
+			}
+		default:
 			all = false
+			if prior := st.Missed[form]; len(prior) > 0 {
+				missed[form] = prior // an unfinished walk keeps the earlier strike
+			}
 		}
 	}
 	stamp := now().UTC().Format(time.RFC3339Nano)
-	next := sweepState{Pass: pass, LastCompleteAt: st.LastCompleteAt, LastAttemptAt: stamp}
+	next := sweepState{Pass: pass, LastCompleteAt: st.LastCompleteAt, LastAttemptAt: stamp, Missed: missed}
 	if all {
-		next = sweepState{Pass: pass, LastCompleteAt: stamp}
+		next = sweepState{Pass: pass, LastCompleteAt: stamp, Missed: missed}
 	} else {
 		logLine("listings: enquiry sweep incomplete")
 	}
@@ -94,20 +109,21 @@ func runEnquirySweep(st sweepState, deadline time.Time) {
 }
 
 // sweepForm marks the rows of one form whose submission still exists, then
-// deletes the unmarked rows created before started. It reports whether the
-// form was read in full and pruned.
-func sweepForm(form string, pass int64, started string, deadline time.Time) bool {
+// deletes the rows created before started that this and the previous complete
+// walk both missed. It returns the ids missed now and whether the form was
+// read in full and handled.
+func sweepForm(form string, pass int64, started string, prior []string, deadline time.Time) ([]string, bool) {
 	total0, offset := 0, 0
 	for page := 0; page == 0 || offset < total0; page++ {
 		if page >= sweepMaxPages || !now().Before(deadline) {
-			return false
+			return nil, false
 		}
 		items, total, err := readSubmissions(form, offset)
 		if err != nil {
 			if page == 0 && isNotFound(err) { // the form is gone: so are its submissions
-				return pruneForm(form, pass, started)
+				return nil, deleteGoneForm(form)
 			}
-			return false
+			return nil, false
 		}
 		if page == 0 {
 			total0 = total
@@ -123,24 +139,44 @@ func sweepForm(form string, pass int64, started string, deadline time.Time) bool
 		}
 		raw, _ := json.Marshal(ids)
 		if err := dbExec(`UPDATE lst_enquiries SET sweep_pass = $1 WHERE form_slug = $2 AND submission_id IN (SELECT jsonb_array_elements_text($3::jsonb))`, pass, form, string(raw)); err != nil {
-			return false
+			return nil, false
 		}
 		offset += subPageSize
 	}
 	if offset < total0 {
-		return false
+		return nil, false
 	}
 	// Submissions that came or went during the walk shift the pages.
 	if _, total, err := readSubmissions(form, 0); err != nil || total != total0 {
-		return false
+		return nil, false
 	}
-	return pruneForm(form, pass, started)
+	return strikeForm(form, pass, started, prior)
 }
 
-func pruneForm(form string, pass int64, started string) bool {
-	if _, err := dbExecN(`DELETE FROM lst_enquiries WHERE form_slug = $1 AND sweep_pass <> $2 AND created_at < $3::timestamptz`, form, pass, started); err != nil {
+// deleteGoneForm removes every row of a form core no longer has.
+func deleteGoneForm(form string) bool {
+	if _, err := dbExecN(`DELETE FROM lst_enquiries WHERE form_slug = $1`, form); err != nil {
 		logLine("listings: enquiry sweep delete failed")
 		return false
 	}
 	return true
+}
+
+// strikeForm deletes the unmarked rows that the previous complete walk also
+// missed, then returns the ids still unmarked (capped; the rest wait for the
+// next walk).
+func strikeForm(form string, pass int64, started string, prior []string) ([]string, bool) {
+	if len(prior) > 0 {
+		raw, _ := json.Marshal(prior)
+		if _, err := dbExecN(`DELETE FROM lst_enquiries WHERE form_slug = $1 AND sweep_pass <> $2 AND created_at < $3::timestamptz AND submission_id IN (SELECT jsonb_array_elements_text($4::jsonb))`, form, pass, started, string(raw)); err != nil {
+			logLine("listings: enquiry sweep delete failed")
+			return nil, false
+		}
+	}
+	var missed []string
+	if err := dbJSON(`SELECT COALESCE(jsonb_agg(s ORDER BY s), '[]'::jsonb) FROM (SELECT submission_id AS s FROM lst_enquiries WHERE form_slug = $1 AND sweep_pass <> $2 AND created_at < $3::timestamptz ORDER BY 1 LIMIT 1000) y`, &missed, form, pass, started); err != nil {
+		logLine("listings: enquiry sweep cannot list misses")
+		return nil, false
+	}
+	return missed, true
 }

@@ -62,6 +62,9 @@ func sweepTestHost(t *testing.T, forms ...string) *fakeHost {
 			b, _ := json.Marshal(forms)
 			return string(b), nil
 		}
+		if strings.Contains(c.sql, "SELECT submission_id AS s") {
+			return `["gone1"]`, nil // the unmarked rows left after the delete
+		}
 		return dbClock, nil
 	}
 	return h
@@ -103,7 +106,7 @@ func farDeadline() time.Time { return now().Add(time.Hour) }
 func TestSweepMarksPagesAndDeletesGoneRows(t *testing.T) {
 	h := sweepTestHost(t, "enquiry")
 	withForms(t, map[string]subsFn{"enquiry": listFn(ids("s", 0, 250), nil)})
-	runEnquirySweep(sweepState{Pass: 4}, farDeadline())
+	runEnquirySweep(sweepState{Pass: 4, Missed: map[string][]string{"enquiry": {"gone1", "gone2"}}}, farDeadline())
 
 	updates := sweepCalls(h, "UPDATE lst_enquiries")
 	if len(updates) != 3 {
@@ -115,11 +118,11 @@ func TestSweepMarksPagesAndDeletesGoneRows(t *testing.T) {
 		}
 	}
 	dels := sweepCalls(h, "DELETE FROM lst_enquiries")
-	if len(dels) != 1 || dels[0].args[0] != "enquiry" || dels[0].args[1] != int64(5) || dels[0].args[2] != "2027-01-01T12:00:00Z" {
+	if len(dels) != 1 || dels[0].args[0] != "enquiry" || dels[0].args[1] != int64(5) || dels[0].args[2] != "2027-01-01T12:00:00Z" || dels[0].args[3] != `["gone1","gone2"]` {
 		t.Fatalf("deletes = %+v", dels)
 	}
 	st := sweepSaved(t, h)
-	if st.Pass != 5 || st.LastCompleteAt == "" || st.LastAttemptAt != "" {
+	if st.Pass != 5 || st.LastCompleteAt == "" || st.LastAttemptAt != "" || fmt.Sprint(st.Missed) != "map[enquiry:[gone1]]" {
 		t.Fatalf("state = %+v", st)
 	}
 	if len(h.entityCalls) != 0 {
@@ -226,7 +229,7 @@ func TestSweepTwoFormsOneCutOff(t *testing.T) {
 		"a": listFn(ids("a", 0, 10), nil),
 		"b": func(int) ([]string, int, error) { return []string{"x"}, 20000, nil },
 	})
-	runEnquirySweep(sweepState{}, farDeadline())
+	runEnquirySweep(sweepState{Missed: map[string][]string{"a": {"x"}}}, farDeadline())
 	dels := sweepCalls(h, "DELETE")
 	if len(dels) != 1 || dels[0].args[0] != "a" {
 		t.Fatalf("deletes = %+v", dels)
@@ -292,5 +295,25 @@ func TestSweepIncompleteAttemptBacksOff(t *testing.T) {
 	h.kv[keySweep] = json.RawMessage(`{"pass":3,"last_complete_at":"2026-12-25T00:00:00Z","last_attempt_at":"2026-12-31T08:00:00Z"}`)
 	if _, due := sweepDue(); !due {
 		t.Fatal("an attempt over 26 h ago is not due")
+	}
+}
+
+// A row missed by one complete walk only (a list that shifted mid-walk) is
+// kept and remembered; it is deleted by the next complete walk that misses it.
+func TestSweepDeletesOnlyAfterTwoMisses(t *testing.T) {
+	h := sweepTestHost(t, "enquiry")
+	withForms(t, map[string]subsFn{"enquiry": listFn(ids("s", 0, 10), nil)})
+	runEnquirySweep(sweepState{}, farDeadline())
+	if len(sweepCalls(h, "DELETE")) != 0 {
+		t.Fatal("deleted after a single miss")
+	}
+	st := sweepSaved(t, h)
+	if fmt.Sprint(st.Missed) != "map[enquiry:[gone1]]" {
+		t.Fatalf("missed = %v", st.Missed)
+	}
+	runEnquirySweep(st, farDeadline())
+	dels := sweepCalls(h, "DELETE")
+	if len(dels) != 1 || dels[0].args[3] != `["gone1"]` {
+		t.Fatalf("deletes = %+v", dels)
 	}
 }
