@@ -4,7 +4,8 @@
 
 - Newsletter sends through Postmark go out in smaller requests, so a large list (20,000 readers) sends completely instead of stopping the plugin.
 - Site mail: when the site's mail server cannot be reached, the email is tried again later (up to five times) instead of being marked unknown.
-- Retention: members who unsubscribed by the email link, or whose paid plan ended, and who are on no email list are deleted after the retention period, like unsubscribed members.
+- Retention: members who unsubscribed by the email link, or whose paid plan ended, and who are on no email list are deleted after the retention period, like unsubscribed members. A reader who keeps using the site while signed in is kept.
+- Newsletter: a post too big to go as one Postmark message is refused when you plan or test-send it, instead of failing for every reader.
 - Forms: email fields offer autofill; the monthly/annual choice and the plans on /subscribe are grouped for screen readers.
 - Admin: the Members, Emails and Import tabs' selects and fields have labels for screen readers.
 - New `GET /p/members/session` for a theme's header: signed in or not, name and saved count (see Use).
