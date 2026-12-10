@@ -141,7 +141,7 @@ func lowStockMail() (outMail, bool, error) {
 		return outMail{}, false, nil
 	}
 	names := map[string]listedProduct{}
-	if products, err := listProducts(); err == nil {
+	if products, err := listAllProducts(); err == nil {
 		for _, p := range products {
 			names[p.ID] = p
 		}

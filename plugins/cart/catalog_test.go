@@ -140,7 +140,7 @@ func TestStockState(t *testing.T) {
 		want  stockLevel
 	}{
 		{"zero", plain, map[string]int{"": 0}, "sold_out", stockLevel{State: stockSoldOut}},
-		{"negative", plain, map[string]int{"": -2}, "sold_out", stockLevel{State: stockSoldOut}},
+		{"untracked row", plain, map[string]int{"": -1}, "sold_out", stockLevel{State: stockUntracked}}, // sqlStock reports a stock.tracked = false row as -1
 		{"two left", plain, map[string]int{"": 2}, "sold_out", stockLevel{State: stockLow, Left: 2}},
 		{"five", plain, map[string]int{"": 5}, "sold_out", stockLevel{State: stockIn}},
 		{"no row sold out", plain, nil, "sold_out", stockLevel{State: stockSoldOut}},

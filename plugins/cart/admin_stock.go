@@ -70,9 +70,9 @@ type stockRead struct {
 	} `json:"carts"`
 }
 
-// listProducts reads every product entry, whatever its status: one host call
+// listAllProducts reads every product entry, whatever its status: one host call
 // per page of 100, at most 20 pages.
-func listProducts() ([]listedProduct, error) {
+func listAllProducts() ([]listedProduct, error) {
 	var out []listedProduct
 	cursor := ""
 	for page := 0; page < listMaxPages; page++ {
@@ -127,9 +127,9 @@ func looseVariants(v any) []variant {
 	return out
 }
 
-// stockState is the state word of a variant. have is false for a variant
+// variantState is the state word of a variant. have is false for a variant
 // without a stock row, where new_product_stock decides.
-func stockState(c stockCell, have bool, s settings) string {
+func variantState(c stockCell, have bool, s settings) string {
 	switch {
 	case !have && s.NewStock == "untracked":
 		return stateUnset
@@ -162,7 +162,7 @@ func buildStock(products []listedProduct, rd stockRead, s settings) ([]stockRow,
 	add := func(row stockRow, c stockCell, have bool) {
 		k := [2]string{row.ProductID, row.VariantKey}
 		used[k] = true
-		row.State = stockState(c, have, s)
+		row.State = variantState(c, have, s)
 		row.Tracked = !have && s.NewStock != "untracked" || have && c.Tracked
 		row.InCarts = inCarts[k]
 		if have {
@@ -206,7 +206,7 @@ func serveStock(sdk.HTTPRequest) sdk.HTTPResponse {
 	if err != nil {
 		return unavailable()
 	}
-	products, err := listProducts()
+	products, err := listAllProducts()
 	if err != nil {
 		logStep("stock list", err)
 		return failReply(503, "The product list could not be read; try again.")
@@ -226,7 +226,7 @@ func serveStock(sdk.HTTPRequest) sdk.HTTPResponse {
 // maxOnHand is the largest count the screen sets.
 const maxOnHand = 99999
 
-type stockIn struct {
+type stockInput struct {
 	ProductID  string `json:"product_id"`
 	VariantKey string `json:"variant_key"`
 	OnHand     *int   `json:"on_hand"`
@@ -246,7 +246,7 @@ func heldMessage(n int) string {
 // variant, or stops tracking it. The statement refuses a count below the held
 // units, so the database CHECK is never reached from this screen.
 func serveStockPost(r sdk.HTTPRequest) sdk.HTTPResponse {
-	var in stockIn
+	var in stockInput
 	if decodeBody(r, &in) != "" {
 		return failReply(400, "bad request")
 	}
