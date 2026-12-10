@@ -460,6 +460,43 @@ func TestPGReHold(t *testing.T) {
 	stockIntact(t, e)
 }
 
+// expire -> stop tracking -> re-hold -> track again must not leave a held
+// order whose lines claim units that were never reserved: the sale and the
+// expiry would then drive reserved below zero.
+func TestPGReHoldUntrackedThenTracked(t *testing.T) {
+	for _, path := range []string{"sell", "expire"} {
+		t.Run(path, func(t *testing.T) {
+			e := openPG(t)
+			seedStock(t, e, "p1", "", 5)
+			id := reserveLapsed(t, "p1")
+			if _, err := expireHolds(10); err != nil {
+				t.Fatal(err)
+			}
+			five := 5
+			if res, err := setStock("p1", "", 0, false, &five); err != nil || !res.Done {
+				t.Fatalf("untrack = %+v %v", res, err)
+			}
+			if err := reHold(id, now().Add(-time.Minute)); err != nil {
+				t.Fatalf("reHold = %v", err)
+			}
+			if res, err := setStock("p1", "", 5, true, &five); err != nil || !res.Done {
+				t.Fatalf("track = %+v %v", res, err)
+			}
+			if path == "sell" {
+				if got, err := sellOrder(paidIn{OrderID: id, Intent: "pi_1", Amount: 1000, Email: "a@example.org"}); err != nil || got != outcomeSold {
+					t.Fatalf("sell = %q %v", got, err)
+				}
+				if n := count(t, e, `SELECT on_hand FROM stock WHERE product_id = 'p1'`); n != 5 {
+					t.Errorf("on_hand = %d, want 5 (nothing was reserved)", n)
+				}
+			} else if _, err := expireHolds(10); err != nil {
+				t.Fatalf("expire = %v", err)
+			}
+			stockIntact(t, e)
+		})
+	}
+}
+
 // A second payment for a paid order queues one owner mail per payment intent,
 // and the claim hands the intent to the composer.
 func TestPGSecondPaymentQueuesOneOwnerMail(t *testing.T) {

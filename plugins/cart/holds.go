@@ -210,7 +210,10 @@ SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o))`
   UPDATE stock s SET reserved = s.reserved + n.q, updated_at = $3::timestamptz
   FROM n
   WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
-  RETURNING 1
+  RETURNING s.product_id, s.variant_key
+), u AS (
+  UPDATE order_lines l SET tracked = EXISTS (SELECT 1 FROM r WHERE r.product_id = l.product_id AND r.variant_key = l.variant_key)
+  FROM cur WHERE l.order_id = cur.id AND l.tracked
 ), o AS (
   UPDATE orders SET status = 'pending', hold_state = 'held', hold_until = $2::timestamptz, updated_at = $3::timestamptz
   FROM cur WHERE orders.id = cur.id
