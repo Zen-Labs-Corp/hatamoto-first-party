@@ -126,7 +126,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Choose a plan to read every post and support this publication.</p>"
+            "body": "<p>Choose a plan to support this publication.</p>"
           }
         },
         {
@@ -143,7 +143,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Sign in or join with your email address. We will send you a link.</p>"
+            "body": "<p>Members sign in here. New readers can join free.</p>"
           }
         },
         {
@@ -160,7 +160,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Thanks for joining. New posts will arrive in your inbox. If you are new here, the Start here page is a good first read.</p>"
+            "body": "<p>Thanks for joining. Choose what we send you below.</p>"
           }
         },
         {
@@ -272,7 +272,7 @@
           "type": "content",
           "props": {
             "headline": "Contact",
-            "body": "<p>Questions, tips or corrections are welcome. You can reach us by replying to any of our emails.</p>"
+            "body": "<p>Questions, tips and corrections are welcome. Add your email address or a contact form here.</p>"
           }
         }
       ]
