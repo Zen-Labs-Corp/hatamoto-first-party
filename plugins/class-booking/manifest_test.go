@@ -1,0 +1,243 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+type manifestFile struct {
+	Name           string   `json:"name"`
+	Version        string   `json:"version"`
+	SDK            string   `json:"sdk"`
+	Description    string   `json:"description"`
+	Permissions    []string `json:"permissions"`
+	AllowedHosts   []string `json:"allowed_hosts"`
+	RequestHeaders []string `json:"request_headers"`
+	Routes         []struct {
+		Method string   `json:"method"`
+		Path   string   `json:"path"`
+		Public bool     `json:"public"`
+		Roles  []string `json:"roles"`
+	} `json:"routes"`
+	UI struct {
+		Title string   `json:"title"`
+		Roles []string `json:"roles"`
+	} `json:"ui"`
+	PagePaths []string `json:"page_paths"`
+	Cron      []struct {
+		Name  string `json:"name"`
+		Every string `json:"every"`
+	} `json:"cron"`
+	Limits struct {
+		HookTimeouts map[string]int `json:"hook_timeouts_ms"`
+	} `json:"limits"`
+	Settings struct {
+		Properties map[string]struct {
+			WriteOnly bool     `json:"writeOnly"`
+			Default   any      `json:"default"`
+			Minimum   *float64 `json:"minimum"`
+			Maximum   *float64 `json:"maximum"`
+			MaxLength *float64 `json:"maxLength"`
+		} `json:"properties"`
+	} `json:"settings_schema"`
+}
+
+func readFile(t *testing.T, name string) string {
+	t.Helper()
+	raw, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func loadManifest(t *testing.T) manifestFile {
+	t.Helper()
+	var m manifestFile
+	if err := json.Unmarshal([]byte(readFile(t, "plugin.json")), &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// routeRoles is the one table of the scaffold's routes (CONTRACT.md section 8).
+// Later lanes append their rows.
+var routeRoles = []struct{ method, path, access string }{
+	{"GET", "/admin/status", "owner,editor"},
+	{"GET", "/admin/timetable", "owner,editor"},
+	{"GET", "/admin/rooms", "owner,editor"},
+	{"POST", "/admin/rooms", "owner,editor"},
+	{"POST", "/admin/rooms/{id}/delete", "owner,editor"},
+	{"POST", "/admin/rules", "owner,editor"},
+	{"POST", "/admin/rules/{id}/delete", "owner,editor"},
+	{"POST", "/admin/sessions", "owner,editor"},
+	{"GET", "/admin/sessions/{id}", "owner,editor"},
+	{"POST", "/admin/sessions/{id}", "owner,editor"},
+	{"POST", "/admin/sessions/{id}/cover", "owner,editor"},
+}
+
+func TestManifest(t *testing.T) {
+	m := loadManifest(t)
+	if m.Name != "class-booking" || m.Version != "0.1.0" {
+		t.Errorf("name %q version %q", m.Name, m.Version)
+	}
+	got := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+\.\d+\.\d+)`).FindSubmatch([]byte(readFile(t, "go.mod")))
+	if m.SDK != "^0.30" || got == nil || !strings.HasPrefix(string(got[1]), "0.30.") {
+		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
+	}
+	want := []string{"db", "entities.read", "log", "mail.send", "settings"}
+	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
+		t.Errorf("permissions = %v, want %v", perms, want)
+	}
+	if len(m.AllowedHosts) != 0 || len(m.RequestHeaders) != 0 || len(m.PagePaths) != 0 {
+		t.Errorf("allowed_hosts %v, request_headers %v, page_paths %v: the scaffold declares none", m.AllowedHosts, m.RequestHeaders, m.PagePaths)
+	}
+	if m.UI.Title != "Class booking" || !slices.Equal(m.UI.Roles, []string{"owner", "editor"}) {
+		t.Errorf("ui = %+v", m.UI)
+	}
+	both := []string{"owner", "editor"}
+	want2 := map[string]bool{}
+	for _, r := range routeRoles {
+		want2[r.method+" "+r.path] = true
+	}
+	contract := readFile(t, "CONTRACT.md")
+	seen := map[string]bool{}
+	for _, r := range m.Routes {
+		key := r.Method + " " + r.Path
+		seen[key] = true
+		if !want2[key] {
+			t.Errorf("route %s is not in routeRoles", key)
+		}
+		if r.Public || !slices.Equal(r.Roles, both) {
+			t.Errorf("%s: public=%v roles=%v, want roles [owner editor]", key, r.Public, r.Roles)
+		}
+		if !strings.Contains(contract, "`"+key+"`") {
+			t.Errorf("%s is not in CONTRACT.md", key)
+		}
+	}
+	for key := range want2 {
+		if !seen[key] {
+			t.Errorf("routeRoles row %s is not in the manifest", key)
+		}
+	}
+	for _, r := range m.Routes {
+		if strings.Contains(r.Path, "cancel") {
+			t.Errorf("%s: session cancel belongs to the pay lane", r.Path)
+		}
+	}
+	var names []string
+	for _, c := range m.Cron {
+		names = append(names, c.Name)
+	}
+	if !slices.Equal(names, []string{"maintain"}) {
+		t.Errorf("cron = %v, want [maintain]", names)
+	}
+	// Items the contract gives to later lanes stay out of this release.
+	raw := readFile(t, "plugin.json")
+	for _, banned := range []string{"http.fetch", "on_cron_mail", "on_cron_tick", "greeting", "render.page"} {
+		if strings.Contains(raw, banned) {
+			t.Errorf("plugin.json mentions %q", banned)
+		}
+	}
+}
+
+// TestManifestSettings pins the 20 contract keys (CONTRACT.md section 9).
+func TestManifestSettings(t *testing.T) {
+	m := loadManifest(t)
+	want := map[string]any{
+		"studio_name": "", "currency": "EUR", "timezone": "UTC", "booking_opens_days": 14.0,
+		"cancel_window_hours": 12.0, "late_cancel_rule": "forfeit", "waitlist_cutoff_minutes": 120.0,
+		"waitlist_max": 10.0, "hold_minutes": 30.0, "signin_link_minutes": 30.0, "pay_at_desk": true,
+		"terms_path": "/waiver", "terms_version": 1.0, "retention_months": 24.0, "signin_mode": "own",
+		"label_customer": "Client", "mail_from_name": "", "signin_links_per_hour": 3.0,
+		"stripe_secret_key": "", "stripe_webhook_secret": "",
+	}
+	for k, def := range want {
+		p, ok := m.Settings.Properties[k]
+		if !ok {
+			t.Errorf("settings_schema lacks %q", k)
+			continue
+		}
+		if p.Default != def {
+			t.Errorf("%s default = %v, want %v", k, p.Default, def)
+		}
+	}
+	for k, p := range m.Settings.Properties {
+		if _, ok := want[k]; !ok {
+			t.Errorf("unexpected setting %q", k)
+		}
+		if secret := k == "stripe_secret_key" || k == "stripe_webhook_secret"; p.WriteOnly != secret {
+			t.Errorf("%s writeOnly = %v", k, p.WriteOnly)
+		}
+	}
+	bounds := func(k string, lo, hi float64) {
+		p := m.Settings.Properties[k]
+		if p.Minimum == nil || p.Maximum == nil || *p.Minimum != lo || *p.Maximum != hi {
+			t.Errorf("%s bounds = %v..%v, want %v..%v", k, p.Minimum, p.Maximum, lo, hi)
+		}
+	}
+	bounds("hold_minutes", 30, 120)
+	bounds("signin_links_per_hour", 1, 10)
+	if p := m.Settings.Properties["timezone"]; p.MaxLength == nil || *p.MaxLength != 64 {
+		t.Errorf("timezone maxLength = %v, want 64", p.MaxLength)
+	}
+}
+
+// TestManifestSDKValidate runs the manifest through the validation core
+// applies at load.
+func TestManifestSDKValidate(t *testing.T) {
+	var m sdk.Manifest
+	if err := json.Unmarshal([]byte(readFile(t, "plugin.json")), &m); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Validate(); err != nil {
+		t.Errorf("core would refuse this manifest: %v", err)
+	}
+}
+
+// TestManifestWasmExports fails when the manifest needs an export that
+// exports_wasip1.go does not declare (core skips the hook silently), and when
+// an export of a later lane is already there.
+func TestManifestWasmExports(t *testing.T) {
+	m := loadManifest(t)
+	raw := readFile(t, "exports_wasip1.go")
+	has := func(name string) bool {
+		return regexp.MustCompile(`(?m)^//go:wasmexport ` + regexp.QuoteMeta(name) + `$`).MatchString(raw)
+	}
+	for _, c := range m.Cron {
+		if name := "on_cron_" + c.Name; !has(name) {
+			t.Errorf("cron job %q has no //go:wasmexport %s", c.Name, name)
+		}
+	}
+	for hook := range m.Limits.HookTimeouts {
+		name := hook
+		if strings.Contains(hook, ".") {
+			prefix := "on_"
+			if slices.Contains(sdk.FilterNames, hook) {
+				prefix = "filter_"
+			}
+			name = prefix + strings.ReplaceAll(hook, ".", "_")
+		}
+		if !has(name) {
+			t.Errorf("hook timeout %q has no //go:wasmexport %s", hook, name)
+		}
+	}
+	if len(m.Routes) > 0 && !has("http_handle") {
+		t.Error("routes are declared but there is no //go:wasmexport http_handle")
+	}
+	got := regexp.MustCompile(`(?m)^//go:wasmexport (\S+)$`).FindAllStringSubmatch(raw, -1)
+	if len(got) != 4 {
+		t.Errorf("%d exports, want 4 (entity.updated, entity.deleted, http_handle, maintain)", len(got))
+	}
+	for _, banned := range []string{"on_cron_mail", "on_cron_tick", "filter_render_page"} {
+		if has(banned) {
+			t.Errorf("%s belongs to a later lane", banned)
+		}
+	}
+}

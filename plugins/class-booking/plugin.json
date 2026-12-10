@@ -3,17 +3,55 @@
   "version": "0.1.0",
   "sdk": "^0.30",
   "description": "Class timetable, online booking with waitlists, class packs and memberships through Stripe, and a front desk for yoga, pilates and fitness studios.",
-  "permissions": ["settings"],
-  "limits": { "memory_pages": 256, "max_instances": 4 },
+  "permissions": ["db", "settings", "entities.read", "mail.send", "log"],
+  "ui": { "title": "Class booking", "roles": ["owner", "editor"] },
+  "routes": [
+    { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/timetable", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/rooms", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/rooms", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/rooms/{id}/delete", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/rules", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/rules/{id}/delete", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/sessions", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/sessions/{id}", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/sessions/{id}", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/sessions/{id}/cover", "roles": ["owner", "editor"] }
+  ],
+  "limits": {
+    "memory_pages": 256,
+    "max_instances": 4,
+    "hook_timeouts_ms": {
+      "entity.updated": 5000,
+      "entity.deleted": 5000,
+      "http_handle": 10000,
+      "on_cron_maintain": 10000
+    }
+  },
+  "cron": [{ "name": "maintain", "every": "1h" }],
   "settings_schema": {
     "type": "object",
     "properties": {
-      "greeting": {
-        "type": "string",
-        "title": "Greeting",
-        "description": "Published as a meta tag on every public page. Leave empty to add nothing.",
-        "maxLength": 64
-      }
+      "studio_name": { "type": "string", "title": "Studio name", "description": "Printed in emails and on the timetable.", "default": "", "maxLength": 80 },
+      "currency": { "type": "string", "title": "Currency", "description": "Three-letter ISO code, for example EUR or USD.", "default": "EUR", "pattern": "^[A-Z]{3}$" },
+      "timezone": { "type": "string", "title": "Time zone", "description": "IANA name such as Europe/Berlin. Empty or unknown means UTC. Set this first: class times are read in this zone.", "default": "UTC", "maxLength": 64 },
+      "booking_opens_days": { "type": "integer", "title": "Booking opens (days ahead)", "description": "How far ahead classes can be booked and sessions are generated.", "default": 14, "minimum": 1, "maximum": 90 },
+      "cancel_window_hours": { "type": "integer", "title": "Cancel window (hours)", "description": "Customers cancel for free up to this many hours before a class.", "default": 12, "minimum": 0, "maximum": 168 },
+      "late_cancel_rule": { "type": "string", "title": "Late cancel rule", "description": "forfeit keeps the credit, free gives it back.", "default": "forfeit", "enum": ["forfeit", "free"] },
+      "waitlist_cutoff_minutes": { "type": "integer", "title": "Waitlist cutoff (minutes)", "description": "The waitlist stops promoting this long before a class.", "default": 120, "minimum": 0, "maximum": 1440 },
+      "waitlist_max": { "type": "integer", "title": "Waitlist size", "description": "Most people on one class waitlist. 0 turns the waitlist off.", "default": 10, "minimum": 0, "maximum": 100 },
+      "hold_minutes": { "type": "integer", "title": "Space hold (minutes)", "description": "How long a space is held while a customer pays.", "default": 30, "minimum": 30, "maximum": 120 },
+      "signin_link_minutes": { "type": "integer", "title": "Sign-in link lifetime (minutes)", "description": "How long an emailed sign-in link works.", "default": 30, "minimum": 5, "maximum": 1440 },
+      "pay_at_desk": { "type": "boolean", "title": "Allow pay at the desk", "description": "Customers may book now and pay in person.", "default": true },
+      "terms_path": { "type": "string", "title": "Terms page path", "description": "Local path of the page with your terms or waiver.", "default": "/waiver", "maxLength": 200 },
+      "terms_version": { "type": "integer", "title": "Terms version", "description": "Raise it after you change the terms: customers accept again.", "default": 1, "minimum": 1, "maximum": 1000 },
+      "retention_months": { "type": "integer", "title": "Keep customer records (months)", "description": "Months after the last visit before a customer is anonymised.", "default": 24, "minimum": 6, "maximum": 120 },
+      "signin_mode": { "type": "string", "title": "Sign-in mode", "description": "Customers sign in with an emailed link.", "default": "own", "enum": ["own"] },
+      "label_customer": { "type": "string", "title": "Word for customer", "description": "For example Client or Member.", "default": "Client", "maxLength": 40 },
+      "mail_from_name": { "type": "string", "title": "Signature name", "description": "Signature name in the mail body. Falls back to the studio name.", "default": "", "maxLength": 80 },
+      "signin_links_per_hour": { "type": "integer", "title": "Sign-in links per address per hour", "description": "Caps sign-in mails to one address.", "default": 3, "minimum": 1, "maximum": 10 },
+      "stripe_secret_key": { "type": "string", "title": "Stripe secret key", "description": "A secret or restricted key from your Stripe dashboard (sk_ or rk_). Stored here and never shown again.", "default": "", "writeOnly": true, "pattern": "^$|^(sk|rk)_(test|live)_[A-Za-z0-9]{10,200}$" },
+      "stripe_webhook_secret": { "type": "string", "title": "Stripe webhook signing secret", "description": "The signing secret (whsec_) of the webhook endpoint you added in Stripe. Stored here and never shown again.", "default": "", "writeOnly": true, "pattern": "^$|^whsec_[A-Za-z0-9]{10,200}$" }
     }
   }
 }

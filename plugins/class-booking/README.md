@@ -2,19 +2,82 @@
 
 Class timetable, online booking with waitlists, class packs and memberships through Stripe, and a front desk for yoga, pilates and fitness studios.
 
+This release has the timetable: rooms, weekly repeating classes, one-off sessions, a cover instructor and a change of time or room. The shared names (tables, settings, routes, hooks) are in [CONTRACT.md](CONTRACT.md).
+
 ## Use
 
-1. Install the plugin from Admin > Settings > Plugins.
-2. Grant the permissions it asks for.
-3. Open its **Settings** tab.
+1. Install the plugin from Admin > Settings > Plugins and grant the permissions it asks for.
+2. Open its **Settings** tab and set **Time zone** first, for example `Europe/Berlin`. The plugin cannot read the site's zone outside a page run, so until you set one it reads class times in UTC. The Timetable names the zone it uses and warns while it is the default.
+3. Open **Class booking** in the admin menu. Your classes and instructors are content entries (types `class` and `instructor`); the plugin only reads them.
+4. **Rooms**: add each room with its number of spaces. A room that a class or session uses cannot be deleted; deactivate it instead.
+5. **Timetable**: **+ Repeating class** picks a class, an instructor (optional), a room, a weekday, a start time and a length. Saving it creates the classes for the next weeks at once, and the hourly upkeep keeps the window filled (the booking window plus a week). A class at 07:00 stays at 07:00 local time across a clock change.
+6. Editing or stopping a repeating class replaces its future classes that nobody has booked. A class that has bookings, or that you moved or covered by hand, keeps its time and is listed so you can deal with it.
+7. **+ One-off session** adds a single class on one day. Open any class on the grid to **change its time or room** (its bookings move with it) or to name a **cover instructor**. A room too small for the bookings is refused.
+
+Public pages, online booking, payments, cancelling a class with credit back and the front desk come in later releases. The plugin sends no email in this release.
+
+## Settings
+
+All keys are available from the first release; most are used by later releases.
+
+- `studio_name`: printed in emails and on the timetable.
+- `currency`: three-letter code (default EUR).
+- `timezone`: IANA name, default UTC; empty or unknown means UTC. Set it first.
+- `booking_opens_days`: how far ahead classes are generated and bookable (default 14).
+- `cancel_window_hours`: free cancellation up to this long before a class (default 12).
+- `late_cancel_rule`: `forfeit` keeps the credit, `free` gives it back.
+- `waitlist_cutoff_minutes`: the waitlist stops promoting this long before a class (default 120).
+- `waitlist_max`: most people on one waitlist (default 10).
+- `hold_minutes`: how long a space is held while a customer pays, 30 to 120 (default 30).
+- `signin_link_minutes`: life of an emailed sign-in link (default 30).
+- `pay_at_desk`: allow booking now and paying in person (default on).
+- `terms_path`: local path of your terms or waiver page (default `/waiver`).
+- `terms_version`: raise it after a change to the terms so customers accept again.
+- `retention_months`: months after the last visit before a customer is anonymised (default 24).
+- `signin_mode`: `own`, an emailed link.
+- `label_customer`: the word for a customer, for example Client or Member.
+- `mail_from_name`: signature name in the mail body; falls back to the studio name.
+- `signin_links_per_hour`: sign-in links per address per hour, 1 to 10 (default 3).
+- `stripe_secret_key`: write-only, never shown again; used by the payments release.
+- `stripe_webhook_secret`: write-only, never shown again; used by the payments release.
 
 ## Permissions
 
+- `db`: the plugin's own tables (rooms, repeating classes, sessions and the rest of the data model).
 - `settings`: reads its own settings.
+- `entities.read`: reads the names of your class and instructor entries; it never writes them.
+- `mail.send`: declared now; customer emails start in a later release.
+- `log`: writes warnings that name a step and an error code, never a name or an address.
+
+## Data kept
+
+Everything lives in the plugin's own database. This release creates the whole data model but stores no customer data yet: customers, bookings and payments arrive with the releases that use them. What each table holds, why, and for how long:
+
+- **Rooms, repeating classes and sessions**: what you enter (room name and spaces, class, instructor, time). They hold no personal data and are kept until you delete them.
+- **Customers**: name, email address and an optional phone number, to sign a customer in and to email them about their bookings. Kept while the customer is active; anonymised `retention_months` (24 by default) after the last visit.
+- **Terms acceptances**: the version of your terms a customer accepted and when, to show consent. Kept with the customer.
+- **Bookings and attendance**: which customer booked which class, whether they attended or did not show, and how it was paid. Kept with the customer, then anonymised on the same date rule.
+- **Credits ledger**: every session credit added or used, append-only, so a balance can be explained. Kept, anonymised with the customer.
+- **Purchases**: product, amount, currency, status and method (stripe, cash or card). Finance rows are kept anonymised after the retention period, for tax and accounting.
+- **Memberships**: the Stripe customer and subscription ids and the status only. The plugin never receives, stores or logs card data: customers pay on Stripe's pages.
+- **Sign-in tokens**: stored hashed, deleted after use or expiry.
+- **Auth sessions**: stored hashed, deleted 30 days after last use.
+- **Webhook events**: the Stripe event ids already handled, kept 90 days so a repeated delivery changes nothing.
+- **Mail queue**: the kind of a message and the booking it belongs to, until it is sent.
+- **Audit log**: the staff user id and role, the action and the row it touched; it never holds customer data.
+- **Retention**: the job that anonymises customers `retention_months` after the last visit ships in a later release, with the first customer data. Today there is nothing to anonymise.
+
+## Limits
+
+- Up to 500 repeating classes generate sessions; the hourly upkeep works in batches within a few seconds and resumes where it stopped.
+- The Timetable shows one week at a time, at most 500 classes in it, and up to 1000 class and instructor entries in the pickers.
+- A moved or covered class is not changed by a later edit of its repeating class.
 
 ## Build
 
 From the repository root: `scripts/build-plugin.sh plugins/class-booking`.
+
+The tests that need a real database run when `CLASS_TEST_DATABASE_URL` is set to a database where the role is not a superuser and can create a schema; without it they are skipped.
 
 ## License
 

@@ -1,0 +1,125 @@
+package main
+
+import (
+	"net/http"
+	"unicode"
+	"unicode/utf8"
+
+	"hatamoto.dev/sdk"
+)
+
+func init() {
+	adminRoute("GET /admin/rooms", serveRoomsGet)
+	adminRoute("POST /admin/rooms", serveRoomSave)
+	adminRoute("POST /admin/rooms/{id}/delete", serveRoomDelete)
+}
+
+const roomsSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'capacity', r.capacity, 'active', r.active) ORDER BY r.name, r.id), '[]'::jsonb)
+FROM (SELECT * FROM cb_rooms ORDER BY name, id LIMIT 100) r`
+
+// serveRoomsGet is GET /admin/rooms.
+func serveRoomsGet(sdk.HTTPRequest) sdk.HTTPResponse {
+	var rooms []map[string]any
+	if err := dbJSON(roomsSQL, &rooms); err != nil {
+		logStep("rooms", err)
+		return unavailable()
+	}
+	if rooms == nil {
+		rooms = []map[string]any{}
+	}
+	return jsonReply(http.StatusOK, map[string]any{"ok": true, "rooms": rooms})
+}
+
+type roomRow struct {
+	ID       int64  `json:"id"` // 0 = new
+	Name     string `json:"name"`
+	Capacity int    `json:"capacity"`
+	Active   *bool  `json:"active"` // absent = true
+}
+
+// validText reports a trimmed-length-1..max string with no control characters.
+func validText(s string, max int) bool {
+	n := utf8.RuneCountInString(s)
+	if n < 1 || n > max || !utf8.ValidString(s) {
+		return false
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
+// roomUpdateSQL saves a room and passes its capacity on to the future classes
+// that took the room's capacity when they were generated: not moved by hand,
+// not cancelled, and of a rule without a capacity of its own. A class with
+// more bookings than the new capacity keeps its old one.
+const roomUpdateSQL = `WITH r AS (UPDATE cb_rooms SET name = $2, capacity = $3, active = $4, updated_at = now() WHERE id = $1 RETURNING id),
+ s AS (UPDATE cb_sessions s SET capacity = $3, updated_at = now() FROM cb_rules ru
+   WHERE ru.id = s.rule_id AND ru.room_id = s.room_id AND ru.capacity IS NULL AND s.room_id IN (SELECT id FROM r)
+     AND s.starts_at > now() AND s.status = 'scheduled' AND NOT s.detached AND s.capacity <> $3
+     AND (SELECT count(*) FROM cb_bookings b WHERE b.session_id = s.id AND b.status IN ('held', 'booked')) <= $3 RETURNING 1)
+SELECT jsonb_build_object('id', (SELECT id FROM r))`
+
+// serveRoomSave is POST /admin/rooms: a plain row, id 0 inserts.
+func serveRoomSave(r sdk.HTTPRequest) sdk.HTTPResponse {
+	var in roomRow
+	if !decodeBody(r, &in) || in.ID < 0 || in.ID > maxID {
+		return badRequest()
+	}
+	if !validText(in.Name, 80) {
+		return failReply(http.StatusBadRequest, "the room name is 1 to 80 characters")
+	}
+	if in.Capacity < 1 || in.Capacity > 500 {
+		return failReply(http.StatusBadRequest, "capacity is 1 to 500")
+	}
+	active := in.Active == nil || *in.Active
+	var out struct {
+		ID *int64 `json:"id"`
+	}
+	var err error
+	if in.ID > 0 {
+		err = dbJSON(roomUpdateSQL, &out, in.ID, in.Name, in.Capacity, active)
+	} else {
+		err = dbJSON(`WITH r AS (INSERT INTO cb_rooms (name, capacity, active) VALUES ($1, $2, $3) RETURNING id)
+SELECT jsonb_build_object('id', (SELECT id FROM r))`, &out, in.Name, in.Capacity, active)
+	}
+	if err != nil {
+		return writeError(err)
+	}
+	if out.ID == nil {
+		return failReply(http.StatusNotFound, "not found")
+	}
+	return jsonReply(http.StatusOK, map[string]any{"ok": true, "id": *out.ID})
+}
+
+// roomDeleteSQL deletes a room nothing refers to. The answer tells a refused
+// delete (the room exists) from an unknown id.
+const roomDeleteSQL = `WITH d AS (DELETE FROM cb_rooms WHERE id = $1
+   AND NOT EXISTS (SELECT 1 FROM cb_rules WHERE room_id = $1)
+   AND NOT EXISTS (SELECT 1 FROM cb_sessions WHERE room_id = $1) RETURNING 1)
+SELECT jsonb_build_object('deleted', EXISTS (SELECT 1 FROM d), 'exists', EXISTS (SELECT 1 FROM cb_rooms WHERE id = $1))`
+
+// serveRoomDelete is POST /admin/rooms/{id}/delete: 409 while a rule or a
+// session uses the room (deactivate it instead).
+func serveRoomDelete(r sdk.HTTPRequest) sdk.HTTPResponse {
+	id, ok := pathID(r)
+	if !ok {
+		return badRequest()
+	}
+	var out struct {
+		Deleted bool `json:"deleted"`
+		Exists  bool `json:"exists"`
+	}
+	if err := dbJSON(roomDeleteSQL, &out, id); err != nil {
+		return writeError(err)
+	}
+	switch {
+	case out.Deleted:
+		return jsonReply(http.StatusOK, map[string]any{"ok": true})
+	case out.Exists:
+		return failReply(http.StatusConflict, "it is in use: deactivate it instead")
+	}
+	return failReply(http.StatusNotFound, "not found")
+}
