@@ -250,3 +250,30 @@ func TestUnsubscribePG(t *testing.T) {
 		t.Errorf("a bounce was rewritten")
 	}
 }
+
+// TestUnsubscribePagesHaveNoInlineStyle: the confirm and done pages use the
+// plugin page wrapper (a <style> block, no style attribute, a button link).
+func TestUnsubscribePagesHaveNoInlineStyle(t *testing.T) {
+	key := unsubKey()
+	tok := signTok(key, kindListUnsub, unsubCode)
+	unsubFixture(t)
+	confirm := serveUnsubscribe(unsubReq("GET", tok, nil))
+	if confirm.Status != 200 || !strings.Contains(confirm.Body, `class="btn"`) {
+		t.Fatalf("confirm: %d %s", confirm.Status, confirm.Body)
+	}
+	i := strings.Index(confirm.Body, `href="/p/members/unsubscribe?`)
+	if i < 0 {
+		t.Fatalf("no confirm link: %s", confirm.Body)
+	}
+	href := confirm.Body[i+len(`href="`):]
+	u, err := url.Parse(html2text(href[:strings.Index(href, `"`)]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := serveUnsubscribe(unsubReq("GET", u.Query().Get("t"), map[string]string{"yes": u.Query().Get("yes")}))
+	for name, res := range map[string]sdk.HTTPResponse{"confirm": confirm, "done": done} {
+		if strings.Contains(res.Body, `style="`) || !strings.Contains(res.Body, "<main>") {
+			t.Errorf("%s page: %s", name, res.Body)
+		}
+	}
+}

@@ -1,0 +1,44 @@
+// Run with: node ui/tiers_test.js
+// Loads ui/tiers.js on a minimal fake DOM and checks that every label of the
+// New tier form points at an existing control.
+"use strict";
+const assert = require("node:assert/strict");
+
+function node(tag) {
+  return {
+    tag, children: [], listeners: {},
+    append(...kids) { this.children.push(...kids); },
+    replaceChildren(...kids) { this.children = kids; },
+    addEventListener(name, fn) { this.listeners[name] = fn; },
+  };
+}
+global.document = { createElement: node };
+const T = require("./tiers.js");
+
+const a = T.fieldIds("x");
+const b = T.fieldIds("x");
+assert.notEqual(a.id, b.id);
+
+function walk(n, out) {
+  out.push(n);
+  for (const c of n.children || []) if (c && typeof c === "object") walk(c, out);
+  return out;
+}
+
+(async () => {
+  const panel = node("div");
+  await globalThis.membersTiers.mount(panel, async () => ({ tiers: [], stripe: null, claims: null }), () => {});
+  const open = walk(panel, []).find((n) => n.tag === "button" && n.textContent === "New tier");
+  assert.ok(open, "New tier button");
+  open.listeners.click();
+  const all = walk(panel, []);
+  const labels = all.filter((n) => n.tag === "label");
+  assert.ok(labels.length >= 10, `labels: ${labels.length}`);
+  const ids = new Set(all.filter((n) => n.tag !== "label" && n.id).map((n) => n.id));
+  for (const l of labels) {
+    assert.ok(l.htmlFor, `label "${l.textContent}" has no htmlFor`);
+    assert.ok(ids.has(l.htmlFor), `label "${l.textContent}" points at no control`);
+  }
+  assert.equal(ids.size, labels.length);
+  console.log("tiers_test ok");
+})();
