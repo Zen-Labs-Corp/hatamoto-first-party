@@ -65,6 +65,7 @@ type orderView struct {
 	Total         int64       `json:"total"`
 	TaxIncluded   int64       `json:"tax_included"`
 	PaidAmount    *int64      `json:"paid_amount"`
+	PaymentIntent string      `json:"payment_intent"`
 	Attempt       int         `json:"session_attempt"`
 	SessionID     string      `json:"stripe_session_id"`
 	SessionURL    string      `json:"stripe_session_url"`

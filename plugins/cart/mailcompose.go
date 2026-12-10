@@ -58,9 +58,9 @@ func (d mailDoc) out() (outMail, bool, error) {
 // nothing to send: an unknown kind (logged by code, the queue must not stick),
 // an order that is gone or has no number yet, or no recipient (a customer
 // without an email, an owner mail without an owner email).
-func compose(kind string, orderID int64) (outMail, bool, error) {
+func compose(kind string, orderID int64, detail string) (outMail, bool, error) {
 	switch kind {
-	case mailOrderConfirmed, mailOwnerNewOrder, mailOwnerPaidShort, mailOwnerAddressCheck:
+	case mailOrderConfirmed, mailOwnerNewOrder, mailOwnerPaidShort, mailOwnerAddressCheck, mailOwnerDoublePaid:
 	default:
 		logLine("cart mail skipped: mail_kind")
 		return outMail{}, false, nil
@@ -87,7 +87,7 @@ func compose(kind string, orderID int64) (outMail, bool, error) {
 			logLine("cart mail " + kind + " skipped: no owner email")
 			return outMail{}, false, nil
 		}
-		doc = ownerDoc(kind, o, ref)
+		doc = ownerDoc(kind, o, ref, detail)
 		doc.To = f.OwnerEmail
 	}
 	return doc.out()
@@ -139,7 +139,7 @@ func confirmedDoc(o *orderView, f flow, ref string) mailDoc {
 	return d
 }
 
-func ownerDoc(kind string, o *orderView, ref string) mailDoc {
+func ownerDoc(kind string, o *orderView, ref, detail string) mailDoc {
 	d := mailDoc{}
 	switch kind {
 	case mailOwnerNewOrder:
@@ -153,6 +153,10 @@ func ownerDoc(kind string, o *orderView, ref string) mailDoc {
 		d.Subject = "Order " + ref + " is paid, stock ran out"
 		d.Lead = []string{"Order " + ref + " is paid, but stock ran out. Refund or back-order."}
 		d.Rows = orderRows(o)
+	case mailOwnerDoublePaid:
+		d.Subject = "Order " + ref + " was paid twice"
+		d.Lead = []string{"Order " + ref + " was paid a second time and booked once. Refund the extra payment in Stripe: payment intent " +
+			capRunes(plainText(detail, false), maxContactText) + ". It was not refunded automatically."}
 	default: // mailOwnerAddressCheck
 		d.Subject = "Order " + ref + ": check the address"
 		d.Lead = []string{"Order " + ref + " is paid, but the delivery address is outside the regions this delivery zone serves. Refund it or offer collection."}

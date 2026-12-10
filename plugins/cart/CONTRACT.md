@@ -247,6 +247,7 @@ Schema `plugin_cart`. Per plugin, goose Up only; append, never renumber.
 | `owner_new_order` | owner | cart-checkout | |
 | `owner_paid_short` | owner | cart-checkout | |
 | `owner_address_check` | owner | cart-checkout | see section 17 |
+| `owner_double_paid` | owner | cart-checkout | appended: a second payment for an order already paid; the dedupe key ends in the Stripe payment intent to refund |
 | `owner_withdrawal` | owner | cart-discovery | |
 | `owner_low_stock` | owner | cart-admin | |
 

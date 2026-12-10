@@ -185,11 +185,26 @@ func TestMailCronFailsOpen(t *testing.T) {
 
 func composeOne(t *testing.T, h *mailHostT, kind string) outMail {
 	t.Helper()
-	m, ok, err := compose(kind, 7)
+	m, ok, err := compose(kind, 7, "")
 	if err != nil || !ok {
 		t.Fatalf("compose %s: ok %v err %v", kind, ok, err)
 	}
 	return m
+}
+
+func TestMailComposeDoublePaidNamesTheIntent(t *testing.T) {
+	h := newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com"}))
+	m, ok, err := compose(mailOwnerDoublePaid, 7, "pi_test_9")
+	if err != nil || !ok {
+		t.Fatalf("compose: ok %v err %v", ok, err)
+	}
+	_ = h
+	if !strings.Contains(m.Subject, "HL-1042") || !strings.Contains(m.Text, "pi_test_9") || !strings.Contains(m.Text, "not refunded automatically") {
+		t.Errorf("%q %q", m.Subject, m.Text)
+	}
+	if got := (queuedMail{Kind: mailOwnerDoublePaid, Dedupe: "owner_double_paid:7:pi_test_9"}).detail(); got != "pi_test_9" {
+		t.Errorf("detail %q", got)
+	}
 }
 
 func TestMailComposeConfirmed(t *testing.T) {

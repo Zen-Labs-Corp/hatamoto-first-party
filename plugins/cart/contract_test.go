@@ -181,7 +181,7 @@ func TestContractCopy(t *testing.T) {
 	plain := []string{"## 17. Shared extras", "## 21. Renamed", "## Appendix: product schema",
 		"cart_buy", "cart_lines", "cart_checkout", "cart_pay", "cart_order", "cart_withdraw", "cart_notice",
 		"order_confirmed", "order_shipped", "order_ready", "order_collected", "order_refunded", "order_cancelled",
-		"withdrawal_received", "owner_new_order", "owner_paid_short", "owner_address_check", "owner_withdrawal", "owner_low_stock",
+		"withdrawal_received", "owner_new_order", "owner_paid_short", "owner_address_check", "owner_double_paid", "owner_withdrawal", "owner_low_stock",
 		"carts", "cart_lines", "stock", "orders", "order_lines", "zones", "pickup_locations", "withdrawals", "stripe_events", "mail_queue",
 		"specs", "quantity_step", "min_per_order", "regions", "region", "address_check", "owner_address_check", "cart-specs", "cart-region"}
 	for _, w := range plain {

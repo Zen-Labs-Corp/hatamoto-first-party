@@ -28,7 +28,7 @@ const (
 const (
 	sqlClaimMail = `WITH c AS (SELECT id FROM mail_queue WHERE next_at <= $1::timestamptz ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED),
  u AS (UPDATE mail_queue m SET next_at = $1::timestamptz + $2 * interval '1 second' FROM c WHERE m.id = c.id
-    RETURNING m.id, m.kind, m.order_id, m.attempts)
+    RETURNING m.id, m.kind, m.order_id, m.attempts, m.dedupe)
 SELECT coalesce((SELECT to_jsonb(u) FROM u), 'null'::jsonb)`
 	sqlMailDone  = `DELETE FROM mail_queue WHERE id = $1`
 	sqlMailRetry = `UPDATE mail_queue SET attempts = attempts + 1, next_at = $2::timestamptz WHERE id = $1`
@@ -101,6 +101,16 @@ type queuedMail struct {
 	Kind     string `json:"kind"`
 	OrderID  int64  `json:"order_id"`
 	Attempts int    `json:"attempts"`
+	Dedupe   string `json:"dedupe"`
+}
+
+// detail is what a queue entry carries beyond kind and order: the part of its
+// dedupe key after "<kind>:<order id>:", "" for kinds that have none.
+func (q queuedMail) detail() string {
+	if parts := strings.SplitN(q.Dedupe, ":", 3); len(parts) == 3 {
+		return parts[2]
+	}
+	return ""
 }
 
 // claimMail takes the oldest due entry; nil when nothing is due.
@@ -124,7 +134,7 @@ func drainMail(over func() bool, max int) error {
 		if q == nil {
 			return nil
 		}
-		m, ok, err := compose(q.Kind, q.OrderID)
+		m, ok, err := compose(q.Kind, q.OrderID, q.detail())
 		if err == nil && ok {
 			err = sendMail(m)
 		}

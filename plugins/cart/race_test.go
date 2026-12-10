@@ -441,3 +441,37 @@ func TestPGReHold(t *testing.T) {
 	}
 	stockIntact(t, e)
 }
+
+// A second payment for a paid order queues one owner mail per payment intent,
+// and the claim hands the intent to the composer.
+func TestPGSecondPaymentQueuesOneOwnerMail(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "p1", "", 5)
+	id, err := reserveOrder(orderFor(t, line("p1", "", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := paidIn{OrderID: id, Intent: "pi_1", Amount: 1000, Email: "a@example.org", OwnerMail: true}
+	if got, err := sellOrder(first); err != nil || got != outcomeSold {
+		t.Fatalf("sell = %q %v", got, err)
+	}
+	o := &orderView{ID: id}
+	second := paidIn{OrderID: id, Intent: "pi_2", OwnerMail: true}
+	for range 2 {
+		if got, err := flagSecondPayment(second, o); err != nil || got != "second_payment" {
+			t.Fatalf("second = %q %v", got, err)
+		}
+	}
+	if got, err := flagSecondPayment(first, o); err != nil || got != "ignored" {
+		t.Errorf("same intent = %q %v", got, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind = $2`, id, mailOwnerDoublePaid); n != 1 {
+		t.Errorf("double-paid mails = %d, want 1", n)
+	}
+	seed(t, e, `UPDATE mail_queue SET next_at = now() - interval '1 hour' WHERE kind <> $1`, mailOwnerDoublePaid)
+	seed(t, e, `DELETE FROM mail_queue WHERE kind <> $1`, mailOwnerDoublePaid)
+	q, err := claimMail()
+	if err != nil || q == nil || q.Kind != mailOwnerDoublePaid || q.detail() != "pi_2" {
+		t.Errorf("claimed %+v %v", q, err)
+	}
+}

@@ -99,6 +99,7 @@ const (
 	mailOwnerNewOrder     = "owner_new_order"
 	mailOwnerPaidShort    = "owner_paid_short"
 	mailOwnerAddressCheck = "owner_address_check"
+	mailOwnerDoublePaid   = "owner_double_paid"
 
 	lowStockShown = 3 // buy box "Only N left"; a code constant, not a setting
 

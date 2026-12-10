@@ -32,6 +32,7 @@ func hookOrder(mods map[string]any) string {
 type hookHostT struct {
 	*fakeHost
 	order, regions string
+	reloaded       string // the order as a second read sees it, h.order when empty
 	seen           bool
 	sell           func() (string, error)
 	paidShort      string
@@ -47,6 +48,11 @@ func newHookHost(t *testing.T) *hookHostT {
 		case sqlEventSeen:
 			return strconv.FormatBool(h.seen), nil
 		case sqlOrderByToken:
+			return h.order, nil
+		case sqlOrderByID:
+			if h.reloaded != "" {
+				return h.reloaded, nil
+			}
 			return h.order, nil
 		case sqlZoneRegions:
 			return h.regions, nil
@@ -371,7 +377,6 @@ func TestWebhookDatabaseDownIs503(t *testing.T) {
 func TestWebhookBindsEventToOrderAndSession(t *testing.T) {
 	for name, mod := range map[string]func(string) string{
 		"sequential id":  func(b string) string { return strings.NewReplacer(testToken, "42").Replace(b) },
-		"other session":  func(b string) string { return strings.Replace(b, `"id":"cs_test_new1"`, `"id":"cs_test_old0"`, 1) },
 		"metadata is id": func(b string) string { return strings.Replace(b, `"order_ref":"`+testToken+`"`, `"order_ref":"42"`, 1) },
 	} {
 		h := newHookHost(t)
@@ -402,5 +407,76 @@ func TestWebhookNoPaymentRequiredBooksAsPaid(t *testing.T) {
 		if len(sells) != 1 || sells[0].args[3] != int64(0) || len(h.statements(sqlContactOnly)) != 0 {
 			t.Errorf("%s: sells %+v", typ, sells)
 		}
+	}
+}
+
+// earlierSession is the event of a session the pay step has replaced: the
+// order's current one is cs_test_new1.
+func earlierSession(typ string) string {
+	return strings.Replace(event("evt_1", typ, "paid", ""), `"id":"cs_test_new1"`, `"id":"cs_test_old0"`, 1)
+}
+
+func (h *hookHostT) expiredSession(id string) bool {
+	for _, f := range h.fetches {
+		if f["url"] == "https://api.stripe.com/v1/checkout/sessions/"+id+"/expire" {
+			return true
+		}
+	}
+	return false
+}
+
+// S1 is paid after the buyer restarted the payment (S2 is current): the money
+// is taken, so the order books, and S2 is closed so it cannot be paid again.
+func TestWebhookEarlierSessionPaidAfterRestartBooksTheOrder(t *testing.T) {
+	for _, typ := range []string{"checkout.session.completed", "checkout.session.async_payment_succeeded"} {
+		h := newHookHost(t)
+		h.fetch = func(map[string]any) (string, error) { return `{"status":200,"body":"{}"}`, nil }
+		status, out := postHook(t, signedHook(earlierSession(typ)))
+		if status != 200 || out != `{"status":"paid"}` || len(h.statements(sellSQL)) != 1 {
+			t.Errorf("%s: %d %s sells %d", typ, status, out, len(h.statements(sellSQL)))
+		}
+		if !h.expiredSession("cs_test_new1") {
+			t.Errorf("%s: the current session was not closed", typ)
+		}
+	}
+	// The current session paying closes nothing.
+	h := newHookHost(t)
+	postHook(t, signedHook(event("evt_1", "checkout.session.completed", "paid", "")))
+	if len(h.fetches) != 0 {
+		t.Errorf("fetches %v", h.fetches)
+	}
+}
+
+// A second payment for an order that is already paid is not booked again: the
+// owner gets one mail naming the intent to refund, whatever the event count.
+func TestWebhookSecondPaidSessionQueuesTheOwnerMailOnce(t *testing.T) {
+	h := newHookHost(t)
+	h.sell = func() (string, error) { return `{"outcome":null}`, nil }
+	h.reloaded = hookOrder(map[string]any{"status": "paid", "hold_state": "sold", "number": 5, "payment_intent": "pi_test_0"})
+	body := earlierSession("checkout.session.completed")
+	for _, id := range []string{"evt_1", "evt_2"} {
+		_, out := postHook(t, signedHook(strings.Replace(body, `"evt_1"`, `"`+id+`"`, 1)))
+		if out != `{"status":"second_payment"}` {
+			t.Fatalf("%s: %s", id, out)
+		}
+	}
+	q := h.statements(sqlQueueDoublePaid)
+	want := mailOwnerDoublePaid + ":42:pi_test_1"
+	if len(q) != 2 || q[0].args[0] != mailOwnerDoublePaid || q[0].args[1] != int64(42) || q[0].args[2] != want || q[1].args[2] != want {
+		t.Errorf("queue %+v", q)
+	}
+	logged := false
+	for _, l := range h.logs {
+		logged = logged || l == "cart webhook second_payment order 42"
+	}
+	if !logged || len(h.statements(paidShortSQL)) != 0 {
+		t.Errorf("logs %v", h.logs)
+	}
+	// The same payment seen again (a second event of the intent) changes nothing.
+	h = newHookHost(t)
+	h.sell = func() (string, error) { return `{"outcome":null}`, nil }
+	h.reloaded = hookOrder(map[string]any{"status": "paid", "hold_state": "sold", "number": 5, "payment_intent": "pi_test_1"})
+	if _, out := postHook(t, signedHook(event("evt_3", "checkout.session.async_payment_succeeded", "paid", ""))); out != `{"status":"ignored"}` || len(h.statements(sqlQueueDoublePaid)) != 0 {
+		t.Errorf("same intent: %s", out)
 	}
 }

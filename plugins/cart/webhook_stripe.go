@@ -5,6 +5,7 @@ import (
 	"mime"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
@@ -22,7 +23,12 @@ const (
 )
 
 const (
-	sqlEventSeen   = `SELECT to_jsonb(EXISTS (SELECT 1 FROM stripe_events WHERE id = $1))`
+	sqlEventSeen = `SELECT to_jsonb(EXISTS (SELECT 1 FROM stripe_events WHERE id = $1))`
+	// sqlQueueDoublePaid queues the owner mail about a second payment, once per
+	// order and payment intent. $1 kind, $2 order id, $3 dedupe, $4 now.
+	sqlQueueDoublePaid = `INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at) VALUES ($1, $2, $3, $4::timestamptz, $4::timestamptz)
+  ON CONFLICT (dedupe) DO NOTHING`
+
 	sqlEventRecord = `INSERT INTO stripe_events (id, type, order_id, outcome, received_at) VALUES ($1, $2, $3, $4, $5::timestamptz)
 ON CONFLICT (id) DO NOTHING`
 	// sqlZoneRegions reads the regions of a zone whether or not it is still active.
@@ -215,14 +221,6 @@ func orderOfEvent(ev stripeEvent) (*orderView, error) {
 // applyEvent does what an event asks and names the outcome.
 func applyEvent(f flow, ev stripeEvent, o *orderView) (string, error) {
 	obj := ev.Data.Object
-	if ev.Type != "checkout.session.expired" && ev.Type != "checkout.session.async_payment_failed" && obj.ID != o.SessionID {
-		// Only the order's current session books it or fills its contact. A
-		// paid session the order has since replaced is logged, never booked: the
-		// pay step expires a replaced session, so this is rare, and booking it
-		// could sell the order while the current session is paid again.
-		_ = callHost(sdk.FnLog, map[string]any{"level": "warn", "message": "cart webhook session_mismatch"}, nil)
-		return "ignored", nil
-	}
 	switch {
 	case ev.Type == "checkout.session.expired" || ev.Type == "checkout.session.async_payment_failed":
 		released, err := releaseHold(o.ID, obj.ID)
@@ -232,6 +230,8 @@ func applyEvent(f flow, ev stripeEvent, o *orderView) (string, error) {
 		return "expired", nil
 	case obj.PaymentStatus == "paid" || obj.PaymentStatus == "no_payment_required":
 		// no_payment_required is a total of 0 (a full promotion code): nothing to wait for.
+		// Any session that carries the order's token is the order's own, the
+		// current one or one the pay step replaced: the money is taken either way.
 		return bookPayment(f, ev, o)
 	case ev.Type == "checkout.session.completed":
 		// A delayed method: the buyer is done at Stripe, the money is not here.
@@ -296,9 +296,43 @@ func bookPayment(f flow, ev stripeEvent, o *orderView) (string, error) {
 	}
 	switch outcome {
 	case outcomeSold:
+		closeOtherSession(f, ev, o)
 		return "paid", nil
 	case outcomeLateSold:
+		closeOtherSession(f, ev, o)
 		return "late_paid", nil
 	}
-	return "ignored", nil
+	return flagSecondPayment(p, o)
+}
+
+// closeOtherSession expires the order's current session when the paid one is
+// an earlier session, so the buyer cannot pay the order twice. Best effort:
+// the session may be paid, expired or gone already.
+func closeOtherSession(f flow, ev stripeEvent, o *orderView) {
+	if o.SessionID == "" || o.SessionID == ev.Data.Object.ID {
+		return
+	}
+	_ = stripeExpireSessionBy(f, o.SessionID, newDeadline(sessionBudget))
+}
+
+// flagSecondPayment handles a paid session for an order that is already paid
+// with another payment intent: the order is not booked again and the owner is
+// told which payment to refund (never refunded automatically). A repeat of
+// the same payment, or an order in another state, changes nothing.
+func flagSecondPayment(p paidIn, o *orderView) (string, error) {
+	fresh, err := loadOrder(o.ID)
+	if err != nil {
+		return "", err
+	}
+	if fresh == nil || (fresh.Status != "paid" && fresh.Status != "paid_short") || p.Intent == "" || fresh.PaymentIntent == p.Intent {
+		return "ignored", nil
+	}
+	logLine("cart webhook second_payment order " + strconv.FormatInt(o.ID, 10))
+	if p.OwnerMail {
+		at := stamp(now())
+		if err := dbExec(sqlQueueDoublePaid, mailOwnerDoublePaid, o.ID, mailOwnerDoublePaid+":"+strconv.FormatInt(o.ID, 10)+":"+p.Intent, at); err != nil {
+			return "", err
+		}
+	}
+	return "second_payment", nil
 }
