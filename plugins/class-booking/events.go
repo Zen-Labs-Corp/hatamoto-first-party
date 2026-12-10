@@ -59,9 +59,17 @@ var siteMarker = func() string {
 	return markerOf(o)
 }
 
-// ours: the metadata carries this install's marker. Only what is ours and
-// not stored yet is worth a retry; the rest is for another site.
-func (m cbMeta) ours() bool { return m.Site != "" && m.Site == siteMarker() }
+// ours: the metadata carries a marker and it is this install's, or this
+// install's marker is not known (the marker cannot be compared, so the event
+// may be ours). Only what is ours and not stored yet is worth a retry; the
+// rest is for another site.
+func (m cbMeta) ours() bool {
+	if m.Site == "" {
+		return false
+	}
+	mine := siteMarker()
+	return mine == "" || mine == m.Site
+}
 
 // decimalID reads a decimal id: digits only, 1..maxID. 0 means none or bad.
 func decimalID(s string) int64 {

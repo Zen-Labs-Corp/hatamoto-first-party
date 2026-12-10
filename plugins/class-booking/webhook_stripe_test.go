@@ -342,3 +342,21 @@ func TestWebhookOtherSiteIgnored(t *testing.T) {
 		t.Error("markerOf does not tell sites apart")
 	}
 }
+
+// When this install's marker is unknown (the host did not answer) an event that
+// carries a marker cannot be told from one of ours: it is retried, not ignored.
+func TestWebhookUnknownSiteMarkerRetries(t *testing.T) {
+	rig := newHookRig(t)
+	rig.grant = `{"granted":false,"booked":false,"known":false,"lapsed_booking":null}`
+	old := siteMarker
+	siteMarker = func() string { return "" }
+	t.Cleanup(func() { siteMarker = old })
+	obj := `{"id":"cs_x","mode":"payment","payment_status":"paid","metadata":{"cb_purchase":"31","cb_site":"` + testSite + `"}}`
+	if status, out := postHook(t, signedHookReq(eventBody("evt_u1", "checkout.session.completed", obj))); status != 503 {
+		t.Errorf("checkout: %d %s", status, out)
+	}
+	none := `{"id":"cs_x","mode":"payment","payment_status":"paid","metadata":{"cb_purchase":"31"}}`
+	if status, out := postHook(t, signedHookReq(eventBody("evt_u2", "checkout.session.completed", none))); status != 200 {
+		t.Errorf("no marker: %d %s", status, out)
+	}
+}
