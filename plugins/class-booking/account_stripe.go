@@ -10,13 +10,17 @@ import (
 // as it is and maintain tries again (orphanMembershipsSQL).
 const (
 	// activeMembershipsSQL lists the memberships still billing for a customer
-	// ($1); orphanMembershipsSQL lists up to five of customers already
-	// anonymised.
+	// ($1) and orphanMembershipsSQL lists up to five of customers already
+	// anonymised. Both list only memberships made in the mode recorded in
+	// cb_stripe_state: a key of the other mode gets a 404 for them, which is
+	// not "gone", so they wait until the mode matches.
 	activeMembershipsSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', m.id, 'sub', m.stripe_subscription_id) ORDER BY m.id), '[]'::jsonb)
- FROM cb_memberships m WHERE m.customer_id = $1::bigint AND m.status IN ('active', 'past_due')`
+ FROM cb_memberships m WHERE m.customer_id = $1::bigint AND m.status IN ('active', 'past_due')
+   AND (m.stripe_mode IS NULL OR m.stripe_mode = (SELECT mode FROM cb_stripe_state))`
 	orphanMembershipsSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x.id, 'sub', x.stripe_subscription_id) ORDER BY x.id), '[]'::jsonb) FROM
  (SELECT m.id, m.stripe_subscription_id FROM cb_memberships m JOIN cb_customers c ON c.id = m.customer_id
-   WHERE c.anonymised_at IS NOT NULL AND m.status IN ('active', 'past_due') ORDER BY m.id LIMIT 5) x`
+   WHERE c.anonymised_at IS NOT NULL AND m.status IN ('active', 'past_due')
+     AND (m.stripe_mode IS NULL OR m.stripe_mode = (SELECT mode FROM cb_stripe_state)) ORDER BY m.id LIMIT 5) x`
 	endMembershipSQL = `UPDATE cb_memberships SET status = 'cancelled', cancel_at_period_end = false, updated_at = now() WHERE id = $1::bigint AND status <> 'cancelled'`
 )
 

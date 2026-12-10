@@ -21,8 +21,8 @@ import "strings"
 const grantSQL = `WITH pre AS (SELECT x.id, x.customer_id, x.product_id FROM cb_purchases x
     WHERE x.id = $1::bigint AND x.stripe_checkout_id = $2::text AND x.status IN ('pending', 'expired')),
  kind AS (SELECT pr.kind FROM cb_products pr WHERE pr.id = (SELECT product_id FROM pre)),
- m AS (INSERT INTO cb_memberships (customer_id, product_id, stripe_subscription_id, status)
-        SELECT pre.customer_id, pre.product_id, $5::text, 'active' FROM pre, kind WHERE kind.kind = 'membership' AND $5::text <> ''
+ m AS (INSERT INTO cb_memberships (customer_id, product_id, stripe_subscription_id, status, stripe_mode)
+        SELECT pre.customer_id, pre.product_id, $5::text, 'active', (SELECT mode FROM cb_stripe_state) FROM pre, kind WHERE kind.kind = 'membership' AND $5::text <> ''
         ON CONFLICT ON CONSTRAINT cb_memberships_subscription_key DO NOTHING RETURNING id),
  mid AS (SELECT COALESCE((SELECT id FROM m), (SELECT id FROM cb_memberships WHERE stripe_subscription_id = NULLIF($5::text, ''))) AS id),
  p AS (UPDATE cb_purchases x SET status = 'paid', paid_at = now(), checkout_url = NULL,

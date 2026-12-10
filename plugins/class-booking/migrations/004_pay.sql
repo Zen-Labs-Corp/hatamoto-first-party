@@ -16,6 +16,9 @@ CREATE INDEX IF NOT EXISTS cb_purchases_customer_idx ON cb_purchases (customer_i
 CREATE INDEX IF NOT EXISTS cb_purchases_payment_intent_idx ON cb_purchases (stripe_payment_intent_id);
 ALTER TABLE cb_memberships ADD COLUMN IF NOT EXISTS cancel_at_period_end boolean NOT NULL DEFAULT false;
 ALTER TABLE cb_memberships ADD COLUMN IF NOT EXISTS stripe_event_at timestamptz NULL;
+-- The Stripe mode the subscription was made in. A key of the other mode cannot
+-- see it (Stripe answers 404), so such a membership is never ended by that answer.
+ALTER TABLE cb_memberships ADD COLUMN IF NOT EXISTS stripe_mode text NULL;
 CREATE INDEX IF NOT EXISTS cb_webhook_events_received_idx ON cb_webhook_events (received_at);
 ALTER TABLE cb_mail_templates DROP CONSTRAINT IF EXISTS cb_mail_templates_kind_chk;
 ALTER TABLE cb_mail_templates ADD CONSTRAINT cb_mail_templates_kind_chk CHECK (kind IN ('signin_link', 'booked', 'cancelled', 'late_cancel', 'waitlist_joined', 'waitlist_promoted', 'reminder', 'session_cancelled', 'purchase_receipt', 'membership_failed'));

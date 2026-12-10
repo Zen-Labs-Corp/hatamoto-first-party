@@ -301,3 +301,34 @@ func TestPGAccountDeleteKeepsMembershipOnRefusal(t *testing.T) {
 		})
 	}
 }
+
+// A live membership under test keys: Stripe answers 404 because it cannot see
+// the live subscription, which does not mean it is gone. The membership stays
+// active, the sweep leaves it alone, and under live keys it is ended.
+func TestPGAccountDeleteOtherModeMembershipStays(t *testing.T) {
+	f := newAccountFixture(t)
+	f.e.settings = `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `"}`
+	sub := "sub_live_other"
+	ensureStripeMode(stripeConfig{SecretKey: testStripeKey, WebhookSecret: testStripeSecret})
+	seed(t, f.e, `UPDATE cb_memberships SET stripe_subscription_id = $2, stripe_mode = 'live' WHERE customer_id = $1`, f.id, sub)
+	st := useStripe(t)
+	st.answers["DELETE "+stripeAPI+"/v1/subscriptions/"+sub] = [2]string{"404", `{}`}
+	if res := f.c.post("/account/delete", url.Values{"confirm": {"delete"}}); res.Status != http.StatusSeeOther {
+		t.Fatalf("answer %d", res.Status)
+	}
+	active := `SELECT count(*) FROM cb_memberships WHERE customer_id = $1 AND status = 'active'`
+	if n := count(t, f.e, active, f.id); n != 1 {
+		t.Fatalf("a membership of the other mode was ended: %d active", n)
+	}
+	endOrphanMemberships(func() bool { return false }, now().Add(5*time.Second))
+	if n := count(t, f.e, active, f.id); n != 1 {
+		t.Fatalf("the sweep ended a membership of the other mode: %d active", n)
+	}
+	live := stripeConfig{SecretKey: "sk_live_" + "fakekey001", WebhookSecret: testStripeSecret}
+	ensureStripeMode(live)
+	f.e.settings = `{"stripe_secret_key":"` + live.SecretKey + `","stripe_webhook_secret":"` + testStripeSecret + `"}`
+	endOrphanMemberships(func() bool { return false }, now().Add(5*time.Second))
+	if n := count(t, f.e, active, f.id); n != 0 {
+		t.Errorf("the sweep under live keys left %d active", n)
+	}
+}
