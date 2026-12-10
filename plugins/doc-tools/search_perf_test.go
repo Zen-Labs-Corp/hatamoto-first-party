@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"os"
 	"reflect"
@@ -245,7 +246,7 @@ func TestOverBudgetIndexIsNotKept(t *testing.T) {
 	old := cacheMaxBytes
 	cacheMaxBytes = 1 << 10
 	t.Cleanup(func() { cacheMaxBytes = old })
-	warns = 0
+	warns, estimateRuns = 0, 0
 	for range 3 {
 		for _, q := range queries {
 			if got := run(q); got != want[q] {
@@ -258,6 +259,9 @@ func TestOverBudgetIndexIsNotKept(t *testing.T) {
 	}
 	if warns != 1 {
 		t.Fatalf("%d over-budget warnings for one index version, want 1", warns)
+	}
+	if estimateRuns != 1 {
+		t.Fatalf("size estimated %d times for one refused index version, want 1", estimateRuns)
 	}
 	entries, err := loadIndex("doc")
 	if err != nil {
@@ -309,7 +313,7 @@ func TestIndexEstimateBoundsRetainedSize(t *testing.T) {
 					held += len(e.text)
 				}
 			}
-			est := estimateBytes(entries)
+			est := estimateBytes(entries, math.MaxInt)
 			t.Logf("%s %d docs: estimate %d, held %d, budget %d, kept %v", tc.name, n, est, held, cacheMaxBytes, est <= cacheMaxBytes)
 			if est < held || est > held+held/100 {
 				t.Fatalf("%s %d: estimate %d is not within [%d, +1%%] of the retained size", tc.name, n, est, held)

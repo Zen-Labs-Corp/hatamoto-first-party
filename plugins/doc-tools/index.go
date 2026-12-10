@@ -86,10 +86,14 @@ type indexCache struct {
 // cachedIndex lives as long as the wasm instance; every request checks it against idx:meta.
 var cachedIndex *indexCache
 
-// refusedVer is the last index version too big to keep, so the warning is logged once per version.
-var refusedVer string
+// refusedSlug and refusedVer name the last index too big to keep: the warning
+// is logged once per version and the size is not estimated again for it.
+var refusedSlug, refusedVer string
 
-func resetIndexCache() { cachedIndex, refusedVer = nil, "" }
+// estimateRuns counts estimateBytes calls, for tests.
+var estimateRuns int
+
+func resetIndexCache() { cachedIndex, refusedSlug, refusedVer = nil, "", "" }
 
 func shardKey(n int) string { return "idx:" + strconv.Itoa(n) }
 
@@ -180,11 +184,12 @@ func keep(slug, ver string, es []indexEntry) []searchEntry {
 	if ver == "" {
 		return unprepared(es)
 	}
-	if n := estimateBytes(es); n > cacheMaxBytes {
-		if refusedVer != ver {
-			refusedVer = ver
-			logf("warn", "search index too large to keep in memory: about %d bytes", n)
-		}
+	if refusedSlug == slug && refusedVer == ver {
+		return unprepared(es)
+	}
+	if estimateBytes(es, cacheMaxBytes) > cacheMaxBytes {
+		refusedSlug, refusedVer = slug, ver
+		logf("warn", "search index too large to keep in memory: over %d bytes", cacheMaxBytes)
 		return unprepared(es)
 	}
 	out := prepare(es)
@@ -202,11 +207,16 @@ func unprepared(es []indexEntry) []searchEntry {
 
 // estimateBytes is the memory the prepared index will hold: the entries as
 // decoded plus the lower-cased title and text that prepare keeps (see
-// loweredBytes), without making any copy.
-func estimateBytes(es []indexEntry) int {
+// loweredBytes), without making any copy. It stops once the total passes
+// limit, so an index over budget is not measured in full.
+func estimateBytes(es []indexEntry, limit int) int {
+	estimateRuns++
 	n := 0
 	for _, e := range es {
 		n += 160 + len(e.ID) + len(e.Title) + len(e.Section) + len(e.Group) + len(e.Path) + len(e.Text) + loweredBytes(e.Title) + loweredBytes(e.Text)
+		if n > limit {
+			break
+		}
 	}
 	return n
 }
