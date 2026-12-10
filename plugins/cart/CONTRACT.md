@@ -343,6 +343,8 @@ The 19 keys, in editor order:
 
 Informative; the plugin's goldens are the source of truth once each part lands. Themes may copy these into their own dev fixture.
 
+Every section's markup must avoid the elements core's section check bans: `script`, `iframe`, `object`, `embed`, `link`, `meta`, `base`, `svg`, `math`, `use`, `animate`, `set`, `foreignobject`, `noscript`, `template`, `textarea`, `title`, `xmp`, `plaintext`, `noembed`, `noframes`, `frame`, `frameset`, `applet`, `portal`, `dialog` (only `<form>` with an http(s) or relative `action`, and `<style>`, are allowed), plus event-handler, `srcdoc`, `formaction` attributes and `javascript:`/`data:` URLs. A free-text note is a single-line `<input>` of at most 500 characters.
+
 `cart_buy`:
 
 ```html
@@ -380,7 +382,7 @@ Informative; the plugin's goldens are the source of truth once each part lands. 
     <button class="cart-button" type="submit">Update</button>
   </form>
   <form method="post" action="/p/cart/note">
-    <textarea class="cart-note" name="note"></textarea>
+    <input class="cart-note" type="text" name="note" maxlength="500">
     <button class="cart-button" type="submit">Save note</button>
   </form>
   <p class="cart-gap">Add £12.00 more for free delivery <!-- example --></p>

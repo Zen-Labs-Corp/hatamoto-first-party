@@ -241,3 +241,43 @@ func TestContractNeutral(t *testing.T) {
 		}
 	}
 }
+
+// bannedElements is a copy of the list core's section markup check refuses
+// (core backend/internal/render/widgetpack.go); <form> and <style> are the
+// two elements sections may use.
+var bannedElements = []string{
+	"script", "iframe", "object", "embed", "link", "meta", "base",
+	"svg", "math", "use", "animate", "set", "foreignobject",
+	"noscript", "template", "textarea", "title",
+	"xmp", "plaintext", "noembed", "noframes", "frame", "frameset",
+	"applet", "portal", "dialog",
+}
+
+// Every html sample in CONTRACT.md must pass core's section markup check.
+func TestContractSamplesMarkup(t *testing.T) {
+	doc := readFile(t, "CONTRACT.md")
+	tag := regexp.MustCompile(`</?([A-Za-z][A-Za-z0-9]*)`)
+	attr := regexp.MustCompile(`(?i)\s(on[a-z]+|srcdoc|formaction|http-equiv|xlink:href)\s*=`)
+	rest := doc
+	samples := 0
+	for {
+		_, after, ok := strings.Cut(rest, "```html\n")
+		if !ok {
+			break
+		}
+		body, next, _ := strings.Cut(after, "\n```")
+		rest = next
+		samples++
+		for _, m := range tag.FindAllStringSubmatch(body, -1) {
+			if slices.Contains(bannedElements, strings.ToLower(m[1])) {
+				t.Errorf("sample %d uses banned element <%s>", samples, m[1])
+			}
+		}
+		if m := attr.FindString(body); m != "" {
+			t.Errorf("sample %d uses banned attribute %q", samples, strings.TrimSpace(m))
+		}
+	}
+	if samples == 0 {
+		t.Fatal("no html samples")
+	}
+}
