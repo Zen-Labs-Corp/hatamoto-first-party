@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
 )
@@ -84,15 +83,20 @@ func lower(s string) string { return strings.Map(unicode.ToLower, s) }
 
 // rank returns the entries that contain every term, best first, at most limit.
 // A term scores 3 in the title, 2 in the description and 1 in the body text.
-func rank(entries []indexEntry, terms []string, limit int) []indexEntry {
+func rank(entries []searchEntry, terms []string, limit int) []indexEntry {
 	type hit struct {
 		e     indexEntry
+		title string // lower-cased, for the tie-break
 		score int
 	}
 	var hits []hit
-	for _, e := range entries {
-		text := lower(e.Text)
-		title, desc := lower(e.Title), string([]rune(text)[:min(e.DescLen, utf8.RuneCountInString(text))])
+	for i := range entries {
+		e := &entries[i]
+		if !e.prepared {
+			l := lowerEntry(e.indexEntry)
+			e = &l
+		}
+		text, title, desc := e.text, e.title, e.text[:e.descEnd]
 		total := 0
 		for _, t := range terms {
 			s := 0
@@ -111,14 +115,14 @@ func rank(entries []indexEntry, terms []string, limit int) []indexEntry {
 			total += s
 		}
 		if total > 0 {
-			hits = append(hits, hit{e, total})
+			hits = append(hits, hit{e.indexEntry, e.title, total})
 		}
 	}
 	sort.SliceStable(hits, func(i, j int) bool {
 		if hits[i].score != hits[j].score {
 			return hits[i].score > hits[j].score
 		}
-		return lower(hits[i].e.Title) < lower(hits[j].e.Title)
+		return hits[i].title < hits[j].title
 	})
 	out := make([]indexEntry, 0, min(limit, len(hits)))
 	for _, h := range hits[:min(limit, len(hits))] {

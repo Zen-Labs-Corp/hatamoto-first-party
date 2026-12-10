@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -239,5 +240,123 @@ func TestExcerptWindow(t *testing.T) {
 	}
 	if got := excerpt(indexEntry{Text: "Short desc", DescLen: 10}, []string{"zzz"}); got != "Short desc" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// kvGets counts the kv.get calls for one key.
+func kvGets(f *fakeHost, key string) int {
+	n := 0
+	for _, c := range f.calls {
+		if c.Fn == "kv.get" && c.Args["key"] == key {
+			n++
+		}
+	}
+	return n
+}
+
+// liveHost is a search host whose settings and docs can change between requests.
+func liveHost(t *testing.T, settings *string, docs *[]entity) (*fakeHost, *kvStore) {
+	t.Helper()
+	kv := newKV()
+	f := newFakeHost(t, func(c call, out any) error {
+		switch c.Fn {
+		case sdk.FnSettingsGet:
+			return json.Unmarshal([]byte(*settings), out)
+		case sdk.FnEntitiesList:
+			b, _ := json.Marshal(map[string]any{"items": *docs})
+			return json.Unmarshal(b, out)
+		}
+		return kv.reply(c, out)
+	})
+	return f, kv
+}
+
+func TestSearchNoMatch(t *testing.T) {
+	searchHost(t, `{}`, []entity{page("1", "a", "", "Backup", "Keep copies", "<p>restore</p>")})
+	for _, state := range []string{"cold", "warm"} {
+		res := search("zzzqqq")
+		got := decodeSearch(t, res)
+		if res.Status != 200 || len(got.Results) != 0 || got.AllURL == "" || !strings.Contains(res.Body, `"results":[]`) {
+			t.Fatalf("%s: status %d body %s", state, res.Status, res.Body)
+		}
+	}
+}
+
+func TestSearchWarmUsesMemory(t *testing.T) {
+	f, _ := searchHost(t, `{}`, []entity{
+		page("1", "a", "", "Backup", "Keep copies", "<p>restore</p>"),
+		page("2", "b", "", "Restore", "", "<p>backup steps</p>"),
+	})
+	search("backup") // cold: builds and stores
+	before := len(f.calls)
+	got := decodeSearch(t, search("backup"))
+	if len(got.Results) != 2 {
+		t.Fatalf("got %+v", got.Results)
+	}
+	var fns []string
+	for _, c := range f.calls[before:] {
+		fn := c.Fn
+		if fn == "kv.get" {
+			fn += " " + c.Args["key"].(string)
+		}
+		fns = append(fns, fn)
+	}
+	if want := []string{sdk.FnSettingsGet, "kv.get idx:meta"}; !reflect.DeepEqual(fns, want) {
+		t.Fatalf("warm search made %v, want %v", fns, want)
+	}
+}
+
+func TestSearchMetaExpiryRebuilds(t *testing.T) {
+	settings := `{}`
+	docs := []entity{page("1", "a", "", "Backup", "", ""), page("2", "b", "", "Gone", "", "")}
+	f, kv := liveHost(t, &settings, &docs)
+	search("backup")
+	if got := decodeSearch(t, search("gone")); len(got.Results) != 1 {
+		t.Fatalf("warm: %+v", got.Results)
+	}
+	lists := f.count(sdk.FnEntitiesList)
+	delete(kv.data, "idx:meta") // the 300 s expiry
+	docs = []entity{page("1", "a", "", "Backup", "", ""), page("3", "z", "", "Zebra", "", "")}
+	if got := decodeSearch(t, search("zebra")); len(got.Results) != 1 || got.Results[0].Path != "/z" {
+		t.Fatalf("new doc: %+v", got.Results)
+	}
+	if n := f.count(sdk.FnEntitiesList) - lists; n != 1 {
+		t.Fatalf("%d list calls after expiry, want 1", n)
+	}
+	if got := decodeSearch(t, search("gone")); len(got.Results) != 0 {
+		t.Fatalf("unpublished doc still found: %+v", got.Results)
+	}
+}
+
+func TestSearchNewVersionReadsShards(t *testing.T) {
+	f, _ := searchHost(t, `{}`, []entity{page("1", "a", "", "Backup", "", "")})
+	search("backup")
+	// Another instance rewrites the index.
+	storeIndex("doc", []indexEntry{{ID: "9", Title: "Zebra", Path: "/z", Text: "zebra", Group: "other"}})
+	lists, reads := f.count(sdk.FnEntitiesList), kvGets(f, "idx:0")
+	got := decodeSearch(t, search("zebra"))
+	if len(got.Results) != 1 || got.Results[0].Path != "/z" {
+		t.Fatalf("got %+v", got.Results)
+	}
+	if n := kvGets(f, "idx:0") - reads; n != 1 {
+		t.Fatalf("%d shard reads, want 1", n)
+	}
+	if n := f.count(sdk.FnEntitiesList) - lists; n != 0 {
+		t.Fatalf("%d list calls, want 0", n)
+	}
+}
+
+func TestSearchSlugChangeMissesCache(t *testing.T) {
+	settings := `{}`
+	docs := []entity{page("1", "a", "", "Backup", "", "")}
+	f, _ := liveHost(t, &settings, &docs)
+	search("backup")
+	lists := f.count(sdk.FnEntitiesList)
+	settings = `{"schema_slug":"guide"}`
+	if got := decodeSearch(t, search("backup")); len(got.Results) != 0 {
+		t.Fatalf("got %+v", got.Results)
+	}
+	if n := f.count(sdk.FnEntitiesList) - lists; n != 1 {
+		t.Fatalf("%d list calls after a slug change, want 1", n)
 	}
 }

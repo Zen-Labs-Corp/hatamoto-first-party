@@ -99,9 +99,20 @@ func TestStoreAndLoadIndex(t *testing.T) {
 		t.Fatalf("meta %+v", meta)
 	}
 	lists := f.count(sdk.FnEntitiesList)
+	shardReads := func() int {
+		n := 0
+		for _, c := range f.calls {
+			if c.Fn == "kv.get" && c.Args["key"] == "idx:0" {
+				n++
+			}
+		}
+		return n
+	}
+	reads := shardReads()
 	again, err := loadIndex("doc")
-	if err != nil || len(again) != 120 || f.count(sdk.FnEntitiesList) != lists {
-		t.Fatalf("second load: %d entries, %d list calls", len(again), f.count(sdk.FnEntitiesList)-lists)
+	if err != nil || len(again) != 120 || f.count(sdk.FnEntitiesList) != lists || shardReads() != reads {
+		t.Fatalf("second load: %d entries, %d list calls, %d shard reads",
+			len(again), f.count(sdk.FnEntitiesList)-lists, shardReads()-reads)
 	}
 	// A different content type setting rebuilds.
 	if _, err := loadIndex("guide"); err != nil || f.count(sdk.FnEntitiesList) != lists+1 {
@@ -113,6 +124,7 @@ func TestStoreAndLoadIndex(t *testing.T) {
 	}
 	lists = f.count(sdk.FnEntitiesList)
 	delete(kv.data, "idx:0")
+	resetIndexCache() // a cold instance
 	if _, err := loadIndex("doc"); err != nil || f.count(sdk.FnEntitiesList) != lists+1 {
 		t.Fatalf("missing shard: %v, %d list calls", err, f.count(sdk.FnEntitiesList)-lists)
 	}
