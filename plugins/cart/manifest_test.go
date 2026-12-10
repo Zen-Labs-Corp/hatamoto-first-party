@@ -47,7 +47,7 @@ func TestManifestValidAndCompatible(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`(?m)^require hatamoto\.dev/sdk v0\.30\.\d+$`).Match(mod) {
+	if !regexp.MustCompile(`(?m)^(require\s+|\s+)hatamoto\.dev/sdk v0\.30\.\d+$`).Match(mod) {
 		t.Fatal("go.mod must require hatamoto.dev/sdk v0.30.x")
 	}
 }
