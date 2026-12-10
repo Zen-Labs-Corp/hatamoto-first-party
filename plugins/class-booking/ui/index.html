@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Class booking</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main class="cb-admin">
+    <h1>Class booking</h1>
+    <nav class="cb-tabs">
+      <button id="tab-timetable" type="button" class="cb-tab">Timetable</button>
+      <button id="tab-rooms" type="button" class="cb-tab">Rooms</button>
+    </nav>
+    <p id="notice" class="cb-notice" role="status" hidden></p>
+
+    <section id="panel-timetable" hidden></section>
+    <section id="panel-rooms" hidden></section>
+    <section id="panel-session" hidden></section>
+  </main>
+  <script src="/plugin-ui/_sdk/bridge.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
