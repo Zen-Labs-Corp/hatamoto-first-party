@@ -1,0 +1,320 @@
+package main
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
+	"hatamoto.dev/sdk"
+)
+
+// Placeholder keys: obviously fake, shaped to pass the setting patterns.
+const (
+	testStripeKey = "sk_test_fakekey0001"
+	testHookKey   = "whsec_fakehook0001"
+	testToken     = "0123456789abcdef0123456789abcdef"
+)
+
+func testFlow() flow {
+	return flow{StripeKey: testStripeKey, HookSecret: testHookKey, InclTax: true}
+}
+
+// sessionOrder is a stored order of two lines, the second with a variant and a
+// tax code.
+func sessionOrder(method string) orderView {
+	o := orderView{
+		ID: 42, Token: testToken, Method: method, Currency: "GBP", Country: "GB", Attempt: 1,
+		HoldUntil: time.Date(2027, 1, 1, 12, 31, 0, 0, time.UTC),
+		Lines: []orderLine{
+			{Pos: 1, ProductID: "p1", VariantKey: "", Name: "Tea tin", Unit: 1200, Qty: 2},
+			{Pos: 2, ProductID: "p2", VariantKey: "red", Name: "Mug", VariantLabel: "Red", Unit: 850, Qty: 1, TaxCode: "txcd_99999999"},
+		},
+	}
+	if method == "delivery" {
+		o.RateKey, o.RateName, o.ShippingTotal = "std", "Standard", 495
+	}
+	return o
+}
+
+var stdRate = cartmath.Rate{Key: "std", Name: "Standard", Amount: 495, DaysMin: 2, DaysMax: 4}
+
+// formGolden compares the decoded, sorted key=value lines of a form with a file.
+func formGolden(t *testing.T, name string, form url.Values) {
+	t.Helper()
+	var lines []string
+	for k, vs := range form {
+		for _, v := range vs {
+			lines = append(lines, k+"="+v)
+		}
+	}
+	sort.Strings(lines)
+	got := strings.Join(lines, "\n") + "\n"
+	path := filepath.Join("testdata", name+".txt")
+	if os.Getenv("CART_UPDATE_GOLDEN") == "1" {
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(want) != got {
+		t.Errorf("%s differs (CART_UPDATE_GOLDEN=1 rewrites it)\n--- got\n%s\n--- want\n%s", path, got, want)
+	}
+}
+
+var cardKey = regexp.MustCompile(`(?i)card|cvc|number`)
+
+// checkSessionKeys: nothing about a card is ever asked for, and no secret or
+// total supplied by a form is in it.
+func checkSessionKeys(t *testing.T, form url.Values) {
+	t.Helper()
+	for k, vs := range form {
+		if cardKey.MatchString(k) && k != "client_reference_id" && !strings.HasPrefix(k, "phone_number_collection[") {
+			t.Errorf("key %q looks like card data", k)
+		}
+		for _, v := range vs {
+			if strings.Contains(v, testStripeKey) || strings.Contains(v, testHookKey) {
+				t.Errorf("key %q carries a secret", k)
+			}
+		}
+	}
+}
+
+func TestSessionFormDeliveryGolden(t *testing.T) {
+	f := testFlow()
+	f.AutoTax, f.Promo, f.Invoice, f.Phone = true, true, true, true
+	form := sessionForm(sessionOrder("delivery"), f, "https://shop.example", stdRate)
+	checkSessionKeys(t, form)
+	formGolden(t, "stripe_session_delivery", form)
+}
+
+func TestSessionFormPickupGolden(t *testing.T) {
+	form := sessionForm(sessionOrder("collection"), testFlow(), "https://shop.example", cartmath.Rate{})
+	checkSessionKeys(t, form)
+	for k := range form {
+		if strings.Contains(k, "shipping") || strings.Contains(k, "tax_behavior") || strings.Contains(k, "automatic_tax") || strings.Contains(k, "phone") || strings.Contains(k, "invoice") || strings.Contains(k, "promotion") {
+			t.Errorf("pickup form has %q", k)
+		}
+	}
+	formGolden(t, "stripe_session_pickup", form)
+}
+
+func TestSessionFormTaxBehaviour(t *testing.T) {
+	f := testFlow()
+	f.AutoTax, f.InclTax = true, false
+	form := sessionForm(sessionOrder("delivery"), f, "https://shop.example", stdRate)
+	if form.Get("line_items[0][price_data][tax_behavior]") != "exclusive" ||
+		form.Get("shipping_options[0][shipping_rate_data][tax_behavior]") != "exclusive" {
+		t.Errorf("exclusive prices: %v", form)
+	}
+}
+
+func TestStripeCreateSessionCall(t *testing.T) {
+	h := newFakeHost(t)
+	h.fetch = func(map[string]any) (string, error) {
+		return `{"status":200,"body":"{\"id\":\"cs_test_1\",\"url\":\"https://checkout.stripe.com/c/pay/cs_test_1\"}"}`, nil
+	}
+	form := sessionForm(sessionOrder("delivery"), testFlow(), "https://shop.example", stdRate)
+	id, page, err := stripeCreateSession(testFlow(), form, sessionKey(42, 1), deadline{})
+	if err != nil || id != "cs_test_1" || page != "https://checkout.stripe.com/c/pay/cs_test_1" {
+		t.Fatalf("%q %q %v", id, page, err)
+	}
+	if len(h.fetches) != 1 {
+		t.Fatalf("%d fetches", len(h.fetches))
+	}
+	c := h.fetches[0]
+	hd := c["headers"].(map[string]string)
+	if c["method"] != "POST" || c["url"] != "https://api.stripe.com/v1/checkout/sessions" ||
+		hd["Idempotency-Key"] != "cart-42-1" || hd["Authorization"] != "Bearer "+testStripeKey ||
+		hd["Content-Type"] != "application/x-www-form-urlencoded" {
+		t.Errorf("call = %v", c)
+	}
+	if c["body"] != form.Encode() {
+		t.Error("the body is not the form")
+	}
+	// The attempt number is in the key: a new session never reuses one.
+	if sessionKey(42, 2) == sessionKey(42, 1) || sessionKey(43, 1) == sessionKey(42, 1) {
+		t.Error("session keys collide")
+	}
+}
+
+func TestStripeSessionAnswerChecks(t *testing.T) {
+	for name, body := range map[string]string{
+		"no url":     `{"id":"cs_test_1"}`,
+		"bad id":     `{"id":"cs/../x","url":"https://checkout.stripe.com/x"}`,
+		"not json":   `nope`,
+		"empty body": ``,
+	} {
+		h := newFakeHost(t)
+		h.fetch = func(map[string]any) (string, error) { return `{"status":200,"body":` + jsonText(body) + `}`, nil }
+		if _, _, err := stripeCreateSession(testFlow(), url.Values{}, "k", deadline{}); !errors.Is(err, errProviderBadAnswer) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func jsonText(s string) string {
+	return strconv.Quote(s)
+}
+
+func TestStripeExpireSession(t *testing.T) {
+	h := newFakeHost(t)
+	h.fetch = func(map[string]any) (string, error) { return `{"status":200,"body":"{}"}`, nil }
+	if err := stripeExpireSessionBy(testFlow(), "cs_test_1", deadline{}); err != nil {
+		t.Fatal(err)
+	}
+	if h.fetches[0]["url"] != "https://api.stripe.com/v1/checkout/sessions/cs_test_1/expire" {
+		t.Errorf("url = %v", h.fetches[0]["url"])
+	}
+	n := len(h.fetches)
+	for _, id := range []string{"", "cs/../../v1/charges", "cs?x=1", "cs 1", strings.Repeat("a", 256)} {
+		if err := stripeExpireSessionBy(testFlow(), id, deadline{}); !errors.Is(err, errProviderRefused) {
+			t.Errorf("expire %q: %v", id, err)
+		}
+	}
+	if err := stripeExpireSessionBy(flow{}, "cs_test_1", deadline{}); !errors.Is(err, errProviderRefused) {
+		t.Errorf("no key: %v", err)
+	}
+	if len(h.fetches) != n {
+		t.Errorf("%d calls reached the host", len(h.fetches)-n)
+	}
+}
+
+// Whatever Stripe or the host says, the error is a fixed string with neither
+// the key nor anything Stripe sent.
+func TestStripeErrorsAreFixedStrings(t *testing.T) {
+	cases := map[string]func(map[string]any) (string, error){
+		"500":       func(map[string]any) (string, error) { return `{"status":500,"body":"` + testStripeKey + `"}`, nil },
+		"429":       func(map[string]any) (string, error) { return `{"status":429,"body":"x"}`, nil },
+		"401":       func(map[string]any) (string, error) { return `{"status":401,"body":"` + testStripeKey + `"}`, nil },
+		"host":      func(map[string]any) (string, error) { return "", &sdk.HostError{Code: "boom", Message: testStripeKey} },
+		"truncated": func(map[string]any) (string, error) { return `{"status":200,"body":"{","truncated":true}`, nil },
+	}
+	for name, fn := range cases {
+		h := newFakeHost(t)
+		h.fetch = fn
+		_, _, err := stripeCreateSession(testFlow(), url.Values{}, "k", deadline{})
+		if err == nil {
+			t.Errorf("%s: no error", name)
+			continue
+		}
+		if strings.Contains(err.Error(), testStripeKey) || strings.Contains(err.Error(), "boom") {
+			t.Errorf("%s: error leaks: %v", name, err)
+		}
+	}
+}
+
+func TestStripeFetchRefusesOtherHosts(t *testing.T) {
+	h := newFakeHost(t)
+	for _, u := range []string{"http://api.stripe.com/x", "https://evil.example/x", "https://u@api.stripe.com/x", "https://api.stripe.com:444/x"} {
+		if _, _, err := fetchJSON("GET", u, nil, "", deadline{}); !errors.Is(err, errProviderRefused) {
+			t.Errorf("%s: %v", u, err)
+		}
+	}
+	if len(h.fetches) != 0 {
+		t.Error("a refused URL reached the host")
+	}
+	if _, _, err := fetchJSON("GET", stripeAPI+"/x", nil, "", newDeadline(time.Second)); !errors.Is(err, errNoTime) {
+		t.Errorf("deadline: %v", err)
+	}
+}
+
+func TestCheckoutURLOK(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"https://checkout.stripe.com/c/pay/cs_test_1":    true,
+		"http://checkout.stripe.com/c/pay/cs_test_1":     false,
+		"https://checkout.stripe.com:8443/c/pay":         false,
+		"https://user@checkout.stripe.com/c/pay":         false,
+		"https://checkout.stripe.com.evil.example/c/pay": false,
+		"https://evil.example/checkout.stripe.com":       false,
+		"https://api.stripe.com/v1/checkout/sessions":    false,
+		"javascript:alert(1)":                            false,
+		"mailto:checkout.stripe.com":                     false,
+		"":                                               false,
+		"//checkout.stripe.com/c/pay":                    false,
+	} {
+		if got := checkoutURLOK(raw); got != want {
+			t.Errorf("%q = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+func TestSiteOrigin(t *testing.T) {
+	for url, want := range map[string]string{
+		"https://shop.example/checkout":  "https://shop.example",
+		"http://localhost:8080/checkout": "http://localhost:8080",
+		"":                               "", "/checkout": "", "ftp://x/y": "",
+	} {
+		h := newFakeHost(t)
+		h.entities = func(a map[string]any) (string, error) {
+			if a["path"] != "/checkout" {
+				t.Errorf("path = %v", a["path"])
+			}
+			return `{"url":` + jsonText(url) + `}`, nil
+		}
+		if got := siteOrigin(); got != want {
+			t.Errorf("%q: %q, want %q", url, got, want)
+		}
+	}
+	h := newFakeHost(t) // entities unavailable
+	_ = h
+	if siteOrigin() != "" {
+		t.Error("a host failure gave an origin")
+	}
+}
+
+func sign(secret, ts, body string) string {
+	m := hmac.New(sha256.New, []byte(secret))
+	m.Write([]byte(ts + "." + body))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+func TestVerifyStripeSignature(t *testing.T) {
+	at := time.Unix(1800000000, 0)
+	ts := strconv.FormatInt(at.Unix(), 10)
+	body := `{"id":"evt_1", "type":"checkout.session.completed"}` // whitespace matters: the raw body is signed
+	good := sign(testHookKey, ts, body)
+	other := sign("whsec_otherfake01", ts, body)
+	cases := []struct {
+		name, secret, header, body string
+		at                         time.Time
+		want                       bool
+	}{
+		{"valid", testHookKey, "t=" + ts + ",v1=" + good, body, at, true},
+		{"one of several v1", testHookKey, "t=" + ts + ",v1=" + other + ",v1=" + good + ",v0=ab", body, at, true},
+		{"edge of tolerance past", testHookKey, "t=" + ts + ",v1=" + good, body, at.Add(300 * time.Second), true},
+		{"stale", testHookKey, "t=" + ts + ",v1=" + good, body, at.Add(301 * time.Second), false},
+		{"too far ahead", testHookKey, "t=" + ts + ",v1=" + good, body, at.Add(-301 * time.Second), false},
+		{"wrong secret", "whsec_otherfake01", "t=" + ts + ",v1=" + good, body, at, false},
+		{"body changed", testHookKey, "t=" + ts + ",v1=" + good, strings.ReplaceAll(body, " ", ""), at, false},
+		{"empty secret", "", "t=" + ts + ",v1=" + sign("", ts, body), body, at, false},
+		{"empty header", testHookKey, "", body, at, false},
+		{"missing v1", testHookKey, "t=" + ts, body, at, false},
+		{"missing t", testHookKey, "v1=" + good, body, at, false},
+		{"duplicate t", testHookKey, "t=" + ts + ",t=" + ts + ",v1=" + good, body, at, false},
+		{"negative t", testHookKey, "t=-5,v1=" + good, body, at, false},
+		{"v1 not hex", testHookKey, "t=" + ts + ",v1=zz" + good[2:], body, at, false},
+		{"nine v1", testHookKey, "t=" + ts + strings.Repeat(",v1="+other, 8) + ",v1=" + good, body, at, false},
+		{"header too long", testHookKey, "t=" + ts + ",v1=" + good + ",x=" + strings.Repeat("a", 1024), body, at, false},
+		{"garbage", testHookKey, "not a signature", body, at, false},
+	}
+	for _, c := range cases {
+		if got := verifyStripeSignature(c.secret, c.header, c.body, c.at); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}

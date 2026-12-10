@@ -36,7 +36,12 @@ type fakeHost struct {
 	// entities answers entities.get; nil fails it as an unavailable host.
 	entities    func(args map[string]any) (string, error)
 	entityCalls int
-	logs        []string // the message of each log call
+	// fetch answers http.fetch with the host's {"status","body"} cell; nil fails
+	// it as an unavailable host. fetches records every call's arguments.
+	fetch   func(args map[string]any) (string, error)
+	fetches []map[string]any
+	mails   []map[string]any // the arguments of each mail.send call
+	logs    []string         // the message of each log call
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
@@ -64,6 +69,19 @@ func newFakeHost(t *testing.T) *fakeHost {
 				return err
 			}
 			return jsonInto(cell, out)
+		case sdk.FnHTTPFetch:
+			h.fetches = append(h.fetches, a)
+			if h.fetch == nil {
+				return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "host unavailable"}
+			}
+			cell, err := h.fetch(a)
+			if err != nil {
+				return err
+			}
+			return jsonInto(cell, out)
+		case sdk.FnMailSend:
+			h.mails = append(h.mails, a)
+			return nil
 		case sdk.FnDBQuery, sdk.FnDBExec:
 			h.calls = append(h.calls, call{fn, sql, ar})
 			cell := "null"
