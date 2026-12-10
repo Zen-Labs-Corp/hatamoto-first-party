@@ -6,6 +6,7 @@
 {{end}}<dl class="cart-summary">{{range $c.rows}}<dt>{{.name}}</dt><dd>{{.amount_text}}</dd>{{end}}<dt>Total</dt><dd>{{$c.total_text}}</dd></dl>
 <p>{{$c.hold_text}}</p>
 {{if $c.pay_url}}<a class="cart-button" href="{{$c.pay_url}}" rel="noopener">{{$c.pay_text}}</a>
+{{else if $c.preparing}}<p><a class="cart-button" href="/checkout?step=pay&amp;t={{$c.token}}">Refresh</a></p>
 {{else}}<form action="/p/cart/pay" method="post"><input type="hidden" name="t" value="{{$c.token}}"><button class="cart-button" type="submit">Start the payment again</button></form>
 {{end}}<p>Card details are entered on Stripe's page and never reach this site.</p>
 <p><a href="/checkout">Change delivery</a></p>

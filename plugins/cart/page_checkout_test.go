@@ -144,7 +144,6 @@ func TestPagePayRestart(t *testing.T) {
 	for name, order := range map[string]string{
 		"lapsed":    coOrder("expired", "released", "2026-12-31T12:00:00Z", 1),
 		"bad url":   strings.Replace(coOrder("pending", "held", "2027-01-01T12:31:00Z", 1), `"stripe_session_id":"cs_old"`, `"stripe_session_url":"https://evil.example/x"`, 1),
-		"no url":    coOrder("pending", "held", "2027-01-01T12:31:00Z", 1),
 		"held past": coOrder("pending", "held", "2027-01-01T11:59:00Z", 1),
 	} {
 		h.order = order
@@ -155,6 +154,19 @@ func TestPagePayRestart(t *testing.T) {
 		if name == "lapsed" {
 			golden(t, "cart_pay_restart", html)
 		}
+	}
+}
+
+// The losing double submit lands here before the winner stored its session URL:
+// the hold is live, so it must not read as ended nor offer a restart.
+func TestPagePayPreparing(t *testing.T) {
+	h := newCoHost(t)
+	noStripe(t, h)
+	h.order = coOrder("pending", "held", "2027-01-01T12:31:00Z", 1)
+	html := renderSection(t, "cart_pay", runFilter(t, payIn(testToken)).Blocks[0].Content)
+	if !strings.Contains(html, "Preparing payment, refresh in a moment.") || strings.Contains(html, "has ended") ||
+		strings.Contains(html, "/p/cart/pay") || strings.Contains(html, "Pay £") {
+		t.Errorf("preparing = %s", html)
 	}
 }
 

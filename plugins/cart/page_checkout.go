@@ -227,6 +227,10 @@ func payPage(p sdk.PageContext) sdk.PageContext {
 		c["pay_url"] = o.SessionURL
 		c["pay_text"] = "Pay " + cartmath.Full(o.Total, cur) + " with Stripe"
 		c["hold_text"] = holdText(o.HoldUntil.Sub(now()))
+	} else if o.HoldState == "held" && o.Status == "pending" && o.HoldUntil.After(now()) && o.SessionURL == "" {
+		// A submit that ran at the same time is still opening the session.
+		c["preparing"] = true
+		c["hold_text"] = "Preparing payment, refresh in a moment."
 	} else {
 		c["restart"] = true
 		c["hold_text"] = "Your hold on these items has ended. Start the payment again to hold them once more."
