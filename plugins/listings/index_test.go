@@ -1,0 +1,148 @@
+package main
+
+import (
+	"encoding/json"
+	"testing"
+)
+
+func i64(v int64) *int64 { return &v }
+
+func TestPriceMinor(t *testing.T) {
+	cases := []struct {
+		name string
+		in   any
+		want *int64
+	}{
+		{"int", float64(425000), i64(42500000)},
+		{"fraction", 1150.5, i64(115050)},
+		{"zero", float64(0), i64(0)},
+		{"comma text", "425,000", i64(42500000)},
+		{"space and decimals", " 1150.50", i64(115050)},
+		{"one decimal", "1150.5", i64(115050)},
+		{"currency sign", "£425000", i64(42500000)},
+		{"euro sign", "€ 1,250", i64(125000)},
+		{"json number", json.Number("99"), i64(9900)},
+		{"float text exact", "0.29", i64(29)},
+		{"three decimals", "1150.505", nil},
+		{"negative text", "-5", nil},
+		{"negative number", float64(-1), nil},
+		{"letters", "abc", nil},
+		{"two signs", "£$5", nil},
+		{"empty", "", nil},
+		{"too big number", 1e13, nil},
+		{"too big text", "1000000000000", nil},
+		{"largest text", "999999999999.99", i64(99999999999999)},
+		{"nil", nil, nil},
+		{"bool", true, nil},
+		{"list", []any{1.0}, nil},
+	}
+	for _, c := range cases {
+		got := priceMinor(c.in)
+		if (got == nil) != (c.want == nil) || (got != nil && *got != *c.want) {
+			t.Errorf("%s: priceMinor(%v) = %v, want %v", c.name, c.in, deref(got), deref(c.want))
+		}
+	}
+}
+
+func deref(p *int64) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+func TestRowForUsesConfiguredAttributes(t *testing.T) {
+	s := defaultSettings()
+	s.Attr["price_attr"] = "cost"
+	s.Attr["status_attr"] = "state"
+	s.Currency = "EUR"
+	e := entityDTO{ID: "e1", SchemaSlug: "listing", Name: " Orchard Row ", Status: "published",
+		PublishedAt: "2026-03-04T05:06:07+01:00",
+		Attributes: map[string]any{
+			"cost": "425,000", "state": "for_sale", "price": 1.0, "status": "ignored",
+			"market": "sale", "featured": "true", "area": []any{"a1", "a2"}, "contact": "c1",
+			"latitude": 51.5, "longitude": "-0.12", "location_precision": "exact", "extra": "kept",
+		}}
+	r := rowFor(e, s)
+	if r.EntityID != "e1" || r.SchemaSlug != "listing" || r.Name != "Orchard Row" || r.Status != "for_sale" ||
+		r.Market != "sale" || r.Currency != "EUR" || !r.Featured || r.LocationPrecision != "exact" {
+		t.Fatalf("row = %+v", r)
+	}
+	if r.PriceMinor == nil || *r.PriceMinor != 42500000 {
+		t.Errorf("price = %v", deref(r.PriceMinor))
+	}
+	if r.AreaID == nil || *r.AreaID != "a1" || r.ContactID == nil || *r.ContactID != "c1" {
+		t.Errorf("refs = %v %v", r.AreaID, r.ContactID)
+	}
+	if r.Latitude == nil || *r.Latitude != 51.5 || r.Longitude == nil || *r.Longitude != -0.12 {
+		t.Errorf("coords = %v %v", r.Latitude, r.Longitude)
+	}
+	if r.ListedAt == nil || *r.ListedAt != "2026-03-04T04:06:07Z" {
+		t.Errorf("listed_at = %v", r.ListedAt)
+	}
+	if r.Facets["extra"] != "kept" || len(r.Facets) != len(e.Attributes) {
+		t.Errorf("facets = %v", r.Facets)
+	}
+}
+
+func TestRowForDefaultsAndOddValues(t *testing.T) {
+	s := defaultSettings()
+	r := rowFor(entityDTO{ID: "e2", SchemaSlug: "listing"}, s)
+	if r.Status != "" || r.Market != "" || r.PriceMinor != nil || r.Featured || r.AreaID != nil || r.ContactID != nil ||
+		r.Latitude != nil || r.Longitude != nil || r.LocationPrecision != "area" || r.ListedAt != nil ||
+		r.Facets == nil || len(r.Facets) != 0 {
+		t.Fatalf("row = %+v", r)
+	}
+	odd := rowFor(entityDTO{ID: "e3", PublishedAt: "yesterday", Attributes: map[string]any{
+		"featured": "yes", "area": []any{}, "contact": 5.0, "latitude": 91.0, "longitude": "x",
+		"location_precision": "Exact", "status": 3.0, "market": true,
+	}}, s)
+	if odd.Featured || odd.AreaID != nil || odd.ContactID != nil || odd.Latitude != nil || odd.Longitude != nil ||
+		odd.LocationPrecision != "area" || odd.Status != "3" || odd.Market != "" || odd.ListedAt != nil {
+		t.Fatalf("row = %+v", odd)
+	}
+	for _, f := range []any{true, "TRUE", " true "} {
+		if !isTrue(f) {
+			t.Errorf("isTrue(%v) = false", f)
+		}
+	}
+}
+
+func TestRowJSONUsesColumnNames(t *testing.T) {
+	raw, err := json.Marshal(rowFor(entityDTO{ID: "e1"}, defaultSettings()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	for _, col := range []string{"entity_id", "schema_slug", "status", "market", "price_minor", "currency", "featured",
+		"area_id", "contact_id", "latitude", "longitude", "location_precision", "facets", "name", "listed_at"} {
+		if _, ok := m[col]; !ok {
+			t.Errorf("row JSON lacks %q", col)
+		}
+	}
+}
+
+func TestUpsertAndDeleteUseOneCall(t *testing.T) {
+	h := newFakeHost(t)
+	assertGuardWords(t, upsertSQL)
+	if err := upsertRows(nil); err != nil || len(h.calls) != 0 {
+		t.Fatalf("empty upsert: err %v calls %d", err, len(h.calls))
+	}
+	rows := []entryRow{rowFor(entityDTO{ID: "e1"}, defaultSettings()), rowFor(entityDTO{ID: "e2"}, defaultSettings())}
+	if err := upsertRows(rows); err != nil {
+		t.Fatal(err)
+	}
+	if err := deleteRow("e1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.calls) != 2 || h.calls[0].sql != upsertSQL || len(h.calls[0].args) != 1 {
+		t.Fatalf("calls = %+v", h.calls)
+	}
+	assertGuardWords(t, h.calls[1].sql)
+	if h.calls[1].args[0] != "e1" {
+		t.Errorf("delete args = %v", h.calls[1].args)
+	}
+}
