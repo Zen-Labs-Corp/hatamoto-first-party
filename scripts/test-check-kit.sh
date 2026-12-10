@@ -61,6 +61,7 @@ fixture; kitschema; kmutate "$ksp"; mutate '(.schemas[] | select(.slug == "produ
 echo '{"url_pattern":"/products/{slug}","archive_path":"/shop"}' >"$r/plugins/hn/kit-schemas/product.settings.json"
 expect_fail "kit-schemas settings drift" 'kit schema product url_pattern is "/items/{slug}", want "/products/{slug}"'
 fixture; kitschema; kmutate "$ksp"; echo '{"url_pattern":"/products/{slug}","archive_path":"/shop"}' >"$r/plugins/hn/kit-schemas/product.settings.json"; passes "kit-schemas settings equal passes"
+fixture; kitschema; kmutate "$ksp"; echo '[1]' >"$r/plugins/hn/kit-schemas/product.settings.json"; expect_fail "kit-schemas settings not an object" 'product.settings.json is not a JSON object'
 fixture; kitschema; expect_fail "kit without the kit-schemas type" 'kit has no schema product'
 fixture; mutate '(.pages[] | select(.slug == "news").blocks[0].type) = "hn-feed"'; expect_fail "hyphenated block type" 'FAIL  sections'
 fixture; mutate 'del(.pages[] | select(.slug == "reply"))'; expect_fail "missing page" 'FAIL  page parity'

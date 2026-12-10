@@ -187,6 +187,7 @@ for p in "${plugs[@]}"; do
     fi
     sf=plugins/$p/kit-schemas/$s.settings.json
     [ -f "$sf" ] || continue
+    jq -e 'type == "object"' "$sf" >/dev/null 2>&1 || { probs+="$p: $sf is not a JSON object"$'\n'; continue; }
     while IFS=$'\t' read -r key want; do
       got=$(jq -c --arg s "$s" --arg key "$key" '[.schemas[]? | objects | select(.slug == $s) | .settings[$key]?] | first // "(unset)"' "$k")
       [ "$got" = "$want" ] || probs+="$p: kit schema $s $key is $got, want $want"$'\n'
