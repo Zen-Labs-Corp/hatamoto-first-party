@@ -150,7 +150,7 @@ The plugin switches the provider's own open and click tracking off. If a webhook
 
 ### Email lists
 
-A new site, and a site upgraded to this version that has no list, gets a default list named **Newsletter**; on upgrade the existing active members join it. New members join every list marked **New members join it**. The owner manages lists in **Members > Emails**: create, rename and delete. A list cannot be deleted while an email to it is planned or sending. A saved segment of a deleted list matches nobody.
+A new site, and a site upgraded to this version that has no list, gets a default list named **Newsletter**; on upgrade the existing active members join it. New members join every list marked **New members join it**. The owner manages lists in **Members > Emails**: create, rename and delete. A list cannot be deleted while an email to it is planned or sending, and the last list cannot be deleted at all: with no list, "Everyone" would again include readers who opted out. A saved segment of a deleted list matches nobody.
 
 ### Welcome email
 

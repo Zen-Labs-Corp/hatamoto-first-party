@@ -21,9 +21,16 @@ const (
 		`'count', (SELECT count(*) FROM member_segments s WHERE s.segment_id = g.id)) ORDER BY g.name), '[]'::jsonb) FROM segments g WHERE g.kind = 'list'`
 	sqlCreateList = `INSERT INTO segments (kind, slug, name, default_on) VALUES ('list', $1, $2, $3::boolean) ON CONFLICT (kind, slug) DO NOTHING`
 	sqlRenameList = `UPDATE segments SET name = $2, default_on = $3::boolean WHERE id = $1::bigint AND kind = 'list'`
-	sqlListInUse  = `SELECT count(*) FROM issues i JOIN segments g ON g.id = $1::bigint AND g.kind = 'list' ` +
-		`WHERE i.state IN ('planned', 'started', 'sending') AND i.audience->>'kind' = 'list' AND i.audience->>'value' = g.slug`
-	sqlDeleteList = `DELETE FROM segments WHERE id = $1::bigint AND kind = 'list'`
+	// The delete carries both refusals, so nothing can land between a check and the
+	// delete: the last list stays (with no list the audience "everyone" would grow to
+	// members who opted out), and so does a list an unsent email goes to.
+	sqlDeleteList = `DELETE FROM segments g WHERE g.id = $1::bigint AND g.kind = 'list' ` +
+		`AND EXISTS (SELECT 1 FROM segments o WHERE o.kind = 'list' AND o.id <> g.id) ` +
+		`AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.state IN ('planned', 'started', 'sending') ` +
+		`AND i.audience->>'kind' = 'list' AND i.audience->>'value' = g.slug)`
+	// sqlListWhy tells why a delete changed nothing: whether the list exists and is the last one.
+	sqlListWhy = `SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM segments WHERE id = $1::bigint AND kind = 'list'), ` +
+		`'last', NOT EXISTS (SELECT 1 FROM segments WHERE kind = 'list' AND id <> $1::bigint))`
 )
 
 func serveLists(r sdk.HTTPRequest) sdk.HTTPResponse {
@@ -119,21 +126,27 @@ func adminDeleteList(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ok {
 		return badRequest("bad id")
 	}
-	var inUse int64
-	if err := dbJSON(sqlListInUse, &inUse, id); err != nil {
-		logWarn("admin: lists " + hostCode(err))
-		return unavailable()
-	}
-	if inUse > 0 {
-		return failReply(http.StatusConflict, "An email that is planned or sending goes to this list.")
-	}
 	n, err := dbExecN(sqlDeleteList, id)
 	if err != nil {
 		logWarn("admin: lists " + hostCode(err))
 		return unavailable()
 	}
-	if n == 0 {
-		return failReply(http.StatusNotFound, "No such list.")
+	if n > 0 {
+		return jsonReply(http.StatusOK, map[string]any{"ok": true})
 	}
-	return jsonReply(http.StatusOK, map[string]any{"ok": true})
+	var why struct {
+		Found bool `json:"found"`
+		Last  bool `json:"last"`
+	}
+	if err := dbJSON(sqlListWhy, &why, id); err != nil {
+		logWarn("admin: lists " + hostCode(err))
+		return unavailable()
+	}
+	switch {
+	case !why.Found:
+		return failReply(http.StatusNotFound, "No such list.")
+	case why.Last:
+		return failReply(http.StatusConflict, "Keep at least one list.")
+	}
+	return failReply(http.StatusConflict, "An email that is planned or sending goes to this list.")
 }

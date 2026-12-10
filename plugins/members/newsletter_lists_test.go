@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -19,8 +20,7 @@ func TestListsOwnerCreateRenameDelete(t *testing.T) {
 		sqlRule{"FROM segments g WHERE g.kind = 'list'", okCell(`[{"id":1,"slug":"newsletter","name":"Newsletter","default_on":true,"count":3}]`)},
 		sqlRule{"INSERT INTO segments (kind, slug, name, default_on)", okCell("")},
 		sqlRule{"UPDATE segments SET name", okCell("")},
-		sqlRule{"FROM issues i JOIN segments g", okCell("0")},
-		sqlRule{"DELETE FROM segments WHERE id", okCell("")},
+		sqlRule{"DELETE FROM segments g WHERE g.id", okCell("")},
 	)
 	if code, out := listsCall(t, "GET", "/admin/lists", nil, asOwner, ""); code != 200 || len(out["lists"].([]any)) != 1 {
 		t.Fatalf("list: %d %v", code, out)
@@ -87,8 +87,8 @@ func TestListsConflictAndMissing(t *testing.T) {
 	interceptDB(t,
 		sqlRule{"INSERT INTO segments (kind, slug, name, default_on)", none},
 		sqlRule{"UPDATE segments SET name", none},
-		sqlRule{"FROM issues i JOIN segments g", okCell("0")},
-		sqlRule{"DELETE FROM segments WHERE id", none},
+		sqlRule{"DELETE FROM segments g WHERE g.id", none},
+		sqlRule{"'found', EXISTS", okCell(`{"found":false,"last":false}`)},
 	)
 	if code, _ := listsCall(t, "POST", "/admin/lists", nil, asOwner, `{"name":"News"}`); code != http.StatusConflict {
 		t.Errorf("duplicate: %d, want 409", code)
@@ -101,18 +101,32 @@ func TestListsConflictAndMissing(t *testing.T) {
 	}
 }
 
-func TestListsDeleteRefusedWhileInUse(t *testing.T) {
-	site(t)
-	seen := interceptDB(t,
-		sqlRule{"FROM issues i JOIN segments g", okCell("2")},
-		sqlRule{"DELETE FROM segments WHERE id", okCell("")},
-	)
-	if code, _ := listsCall(t, "POST", "/admin/lists/{id}/delete", map[string]string{"id": "1"}, asOwner, `{}`); code != http.StatusConflict {
-		t.Fatalf("in use: %d, want 409", code)
+// A delete the statement refused is told apart afterwards: the body is constant.
+func TestListsDeleteRefused(t *testing.T) {
+	for name, tc := range map[string]struct{ why, msg string }{
+		"last list": {`{"found":true,"last":true}`, "Keep at least one list."},
+		"in use":    {`{"found":true,"last":false}`, "An email that is planned or sending goes to this list."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			site(t)
+			interceptDB(t,
+				sqlRule{"DELETE FROM segments g WHERE g.id", func([]any) (string, int64, error) { return "", 0, nil }},
+				sqlRule{"'found', EXISTS", okCell(tc.why)},
+			)
+			code, out := listsCall(t, "POST", "/admin/lists/{id}/delete", map[string]string{"id": "1"}, asOwner, `{}`)
+			if code != http.StatusConflict || out["error"] != tc.msg {
+				t.Fatalf("%d %v, want 409 %q", code, out, tc.msg)
+			}
+		})
 	}
-	for _, c := range *seen {
-		if strings.HasPrefix(c.sql, "DELETE") {
-			t.Fatal("deleted a list an email still goes to")
+}
+
+// The refusals are part of the delete statement itself, so no other statement
+// can land between a check and the delete.
+func TestListsDeleteStatementGuards(t *testing.T) {
+	for _, want := range []string{"o.kind = 'list' AND o.id <> g.id", "i.state IN ('planned', 'started', 'sending')"} {
+		if !strings.Contains(sqlDeleteList, want) {
+			t.Errorf("delete statement lacks %q", want)
 		}
 	}
 }
@@ -143,5 +157,40 @@ func TestManifestListRoutesOwnerOnly(t *testing.T) {
 	}
 	if n != 4 {
 		t.Errorf("%d list routes, want 4", n)
+	}
+}
+
+// TestListsDeleteGuardsPG runs the delete statement against Postgres: the last
+// list stays, so "everyone" does not grow to members who opted out, and a list
+// an unsent email goes to stays too.
+func TestListsDeleteGuardsPG(t *testing.T) {
+	e := openPGBare(t)
+	e.migrateFresh(t)
+	seed(t, e, `INSERT INTO segments (kind, slug, name) VALUES ('list', 'weekly', 'Weekly')`)
+	seed(t, e, `INSERT INTO members (email, status) VALUES ('a@x.test', 'active'), ('b@x.test', 'active')`)
+	seed(t, e, `INSERT INTO member_segments (member_id, segment_id) SELECT m.id, g.id FROM members m, segments g WHERE m.email = 'a@x.test' AND g.slug = 'newsletter'`)
+	id := func(slug string) string {
+		return strconv.FormatInt(count(t, e, `SELECT id FROM segments WHERE slug = '`+slug+`'`), 10)
+	}
+	del := func(slug string) (int, map[string]any) {
+		return listsCall(t, "POST", "/admin/lists/{id}/delete", map[string]string{"id": id(slug)}, asOwner, `{}`)
+	}
+	seed(t, e, `INSERT INTO issues (entity_id, subject, audience, mode, state, provider) VALUES ('e1', 'Hello', '{"kind":"list","value":"weekly"}', 'now', 'planned', 'site')`)
+	if code, out := del("weekly"); code != http.StatusConflict || out["error"] != "An email that is planned or sending goes to this list." {
+		t.Fatalf("in use: %d %v", code, out)
+	}
+	seed(t, e, `UPDATE issues SET state = 'done'`)
+	if code, out := del("weekly"); code != http.StatusOK {
+		t.Fatalf("delete one of two: %d %v", code, out)
+	}
+	before, _, _, _ := countAudience(audience{"everyone", ""}, postAccess{Level: "public"})
+	if code, out := del("newsletter"); code != http.StatusConflict || out["error"] != "Keep at least one list." {
+		t.Fatalf("last list: %d %v", code, out)
+	}
+	if after, _, _, _ := countAudience(audience{"everyone", ""}, postAccess{Level: "public"}); after != before || before != 1 {
+		t.Fatalf("everyone: %d then %d, want 1 and unchanged", before, after)
+	}
+	if code, _ := listsCall(t, "POST", "/admin/lists/{id}/delete", map[string]string{"id": "99999"}, asOwner, `{}`); code != http.StatusNotFound {
+		t.Fatalf("missing: %d, want 404", code)
 	}
 }
