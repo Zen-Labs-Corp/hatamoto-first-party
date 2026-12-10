@@ -236,14 +236,30 @@ func introUsed(customerID int64) (bool, error) {
 	return used, err
 }
 
-// productsSQL lists every product, in listing order, as one jsonb array. The
-// admin list and the pages share it; pages keep the active ones.
-const productsSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'kind', p.kind, 'credits', p.credits,
+// productJSON is one product as the jsonb the structs above decode; p is the
+// cb_products alias.
+const productJSON = `jsonb_build_object('id', p.id, 'name', p.name, 'kind', p.kind, 'credits', p.credits,
    'validity_days', p.validity_days, 'allowance_count', p.allowance_count, 'allowance_period', p.allowance_period,
    'price_cents', p.price_cents, 'currency', p.currency, 'applies_to', p.applies_to, 'stripe_product_id', p.stripe_product_id,
-   'stripe_price_id', p.stripe_price_id, 'stripe_price_key', p.stripe_price_key, 'active', p.active)
+   'stripe_price_id', p.stripe_price_id, 'stripe_price_key', p.stripe_price_key, 'active', p.active)`
+
+// productsSQL lists every product, in listing order, as one jsonb array. The
+// admin list and the pages share it; pages keep the active ones.
+const productsSQL = `SELECT COALESCE(jsonb_agg(` + productJSON + `
    ORDER BY CASE p.kind WHEN 'drop-in' THEN 0 WHEN 'pack' THEN 1 WHEN 'intro' THEN 2 ELSE 3 END, p.price_cents, p.id), '[]'::jsonb)
 FROM (SELECT * FROM cb_products ORDER BY id LIMIT 200) p`
+
+// productSQL reads one product by $1, null when it does not exist.
+const productSQL = `SELECT (SELECT ` + productJSON + ` FROM cb_products p WHERE p.id = $1::bigint)`
+
+// loadProduct reads one product; nil when it does not exist.
+func loadProduct(id int64) (*product, error) {
+	var p *product
+	if err := dbJSON(productSQL, &p, id); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
 
 // loadProducts reads every product.
 func loadProducts() ([]product, error) {

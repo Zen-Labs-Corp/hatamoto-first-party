@@ -86,6 +86,9 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/admin/sessions/{id}/cover", "owner,editor"},
 	{"GET", "/admin/emails", "owner"},
 	{"POST", "/admin/emails", "owner"},
+	{"GET", "/admin/products", "owner"},
+	{"POST", "/admin/products", "owner"},
+	{"POST", "/admin/products/{id}/archive", "owner"},
 }
 
 // publicRouteRows are the public routes of online booking (CONTRACT.md
