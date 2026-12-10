@@ -454,14 +454,19 @@ func bookedFields(v *bookView, sess *customerSession, s settings, key []byte, st
 // $2 time zone.
 const accountViewSQL = `SELECT jsonb_build_object(
  'membership', (SELECT jsonb_build_object('name', p.name, 'renews', m.current_period_end, 'price_cents', p.price_cents, 'currency', p.currency,
+     'status', m.status, 'cancel_at_period_end', m.cancel_at_period_end,
+     'portal', EXISTS (SELECT 1 FROM cb_customers pc WHERE pc.id = m.customer_id AND pc.stripe_customer_id IS NOT NULL),
      'unlimited', p.allowance_count IS NULL, 'period', p.allowance_period,
      'classes_left', p.allowance_count - (SELECT count(*) FROM cb_bookings u WHERE u.membership_id = m.id
        AND u.status IN ('held', 'booked', 'attended', 'no_show', 'late_cancelled')
        AND u.starts_at >= (date_trunc(p.allowance_period, now() AT TIME ZONE $2::text) AT TIME ZONE $2::text)
        AND u.starts_at < ((date_trunc(p.allowance_period, now() AT TIME ZONE $2::text) + ('1 ' || p.allowance_period)::interval) AT TIME ZONE $2::text)))
    FROM cb_memberships m JOIN cb_products p ON p.id = m.product_id
-   WHERE m.customer_id = $1::bigint AND m.status = 'active' AND (m.current_period_end IS NULL OR m.current_period_end > now()) ORDER BY m.id DESC LIMIT 1),
+   WHERE m.customer_id = $1::bigint AND (m.status = 'past_due' OR (m.status = 'active' AND (m.current_period_end IS NULL OR m.current_period_end > now()))) ORDER BY m.id DESC LIMIT 1),
  'credits', COALESCE((SELECT sum(k.delta) FROM cb_credits k WHERE k.customer_id = $1::bigint AND k.kind = 'session' AND (k.expires_at IS NULL OR k.expires_at > now())), 0),
+ 'receipts', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.paid_at DESC, x.id DESC) FROM (SELECT pu.id, pu.paid_at, pr.name, pu.amount_cents, pu.currency
+     FROM cb_purchases pu JOIN cb_products pr ON pr.id = pu.product_id WHERE pu.customer_id = $1::bigint AND pu.status = 'paid' AND pu.paid_at IS NOT NULL
+     ORDER BY pu.paid_at DESC, pu.id DESC LIMIT 20) x), '[]'::jsonb),
  'upcoming', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at) FROM (SELECT b.session_id, s.class_name, r.name AS room_name, b.starts_at, b.status
      FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = s.room_id
      WHERE b.customer_id = $1::bigint AND b.status IN ('held', 'booked') AND b.starts_at > now() ORDER BY b.starts_at LIMIT 20) x), '[]'::jsonb),
@@ -483,8 +488,17 @@ type accountView struct {
 		Unlimited   bool       `json:"unlimited"`
 		Period      string     `json:"period"`
 		ClassesLeft *int       `json:"classes_left"`
+		Status      string     `json:"status"`
+		CancelAtEnd bool       `json:"cancel_at_period_end"`
+		Portal      bool       `json:"portal"`
 	} `json:"membership"`
 	Credits  int `json:"credits"`
+	Receipts []struct {
+		PaidAt      time.Time `json:"paid_at"`
+		Name        string    `json:"name"`
+		AmountCents int64     `json:"amount_cents"`
+		Currency    string    `json:"currency"`
+	} `json:"receipts"`
 	Upcoming []struct {
 		SessionID int64     `json:"session_id"`
 		ClassName string    `json:"class_name"`
@@ -535,9 +549,24 @@ func accountContent(sess *customerSession, s settings, key []byte) (map[string]a
 	if m := v.Membership; m != nil {
 		line := "Membership " + m.Name
 		if m.Renews != nil {
-			line += "   Renews " + m.Renews.In(s.Loc).Format("2 Jan") + ", " + money(m.PriceCents, m.Currency)
+			if m.CancelAtEnd {
+				line += "   Ends " + m.Renews.In(s.Loc).Format("2 Jan")
+			} else {
+				line += "   Renews " + m.Renews.In(s.Loc).Format("2 Jan") + ", " + money(m.PriceCents, m.Currency)
+			}
 		}
 		c["membership"] = line
+		if m.Status == "past_due" {
+			c["membership_status"] = "Payment failed: update your card"
+		}
+		if m.Portal {
+			// the link is offered only when billing is set up; the keys are read only here
+			if cfg, err := loadStripeConfig(); err != nil {
+				logStep("account stripe", err)
+			} else if cfg.ready() {
+				c["manage_href"] = "/p/class-booking/portal"
+			}
+		}
 		switch {
 		case m.Unlimited:
 			c["classes_left"] = "Unlimited classes"
@@ -568,5 +597,10 @@ func accountContent(sess *customerSession, s settings, key []byte) (map[string]a
 			"position": "You're " + ordinal(w.Pos) + " on the waitlist", "href": bookPath(w.SessionID, "waitlist")})
 	}
 	c["upcoming"], c["past"], c["waitlist"] = upcoming, past, waiting
+	receipts := []map[string]any{}
+	for _, p := range v.Receipts {
+		receipts = append(receipts, map[string]any{"when": p.PaidAt.In(s.Loc).Format("2 Jan 2006"), "product": p.Name, "amount": formatMoney(p.AmountCents, p.Currency)})
+	}
+	c["receipts"] = receipts
 	return c, nil
 }

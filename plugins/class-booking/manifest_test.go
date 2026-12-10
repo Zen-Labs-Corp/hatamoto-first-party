@@ -110,6 +110,7 @@ var publicRouteRows = []struct{ method, path string }{
 	{"POST", "/account/delete"},
 	{"POST", "/checkout"},
 	{"POST", "/stripe/webhook"},
+	{"GET", "/portal"},
 }
 
 func TestManifest(t *testing.T) {
@@ -315,12 +316,6 @@ func TestManifestBook(t *testing.T) {
 	for _, ms := range []string{"on_cron_tick", "on_cron_mail"} {
 		if got := m.Limits.HookTimeouts[ms]; got != 10000 {
 			t.Errorf("hook timeout %s = %d, want 10000", ms, got)
-		}
-	}
-	raw := readFile(t, "plugin.json")
-	for _, later := range []string{"/portal"} {
-		if strings.Contains(raw, later) {
-			t.Errorf("plugin.json mentions %q: it belongs to pay", later)
 		}
 	}
 	want := []string{"db", "entities.read", "log", "mail.send", "settings"}
