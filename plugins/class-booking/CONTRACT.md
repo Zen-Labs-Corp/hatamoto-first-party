@@ -190,3 +190,124 @@ All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown a
 | `entity.updated` | schemas `class`, `instructor` | scaffold | refreshes cached names; fail open |
 | `entity.deleted` | schemas `class`, `instructor` | scaffold | flags the rules that use it, never deletes bookings; fail open |
 | `http_handle` | routes of sections 7 and 8 | scaffold | |
+
+## 13. Sections, funcs and CSS hooks
+
+Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the sections through section-dispatch. Without the plugin a section prints nothing.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `class_schedule` | section: the timetable | schedule | |
+| `class_today` | section: today's sessions | schedule | |
+| `class_pricing` | section: products with price, length, renewal and cancel terms | pay | |
+| `class_signin` | section: email sign-in form | book | |
+| `class_book` | section: the booking flow | book | |
+| `class_account` | section: my bookings and credits | book | |
+| `class_upcoming` | section: next sessions of `Content.class` (entry id) as text | schedule | cached, no counts |
+| `class_teaches` | section: classes of `Content.instructor` (entry id) as text | schedule | cached, no counts |
+| `next_sessions` | func; template `plugin_class_booking_next_sessions <class id>` gives text such as "Mon 07:00, Wed 07:00" or "" | schedule | themes use `class_upcoming` |
+| `teaches` | func; template `plugin_class_booking_teaches <instructor id>` | schedule | themes use `class_teaches` |
+| `from_price` | func; template `plugin_class_booking_from_price`, no argument | pay | lowest active product price as text |
+| CSS hooks | `.cb`, `.cb-schedule`, `.cb-day`, `.cb-row`, `.cb-spaces`, `.cb-full`, `.cb-pricing`, `.cb-product`, `.cb-account`, `.cb-sheet`, `.cb-upcoming`, `.cb-teaches` | schedule, book, pay | |
+| state classes | `is-full`, `is-waitlist`, `is-booked`, `is-cancelled` | schedule, book | |
+
+## 14. Tables and migrations per phase
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `001_core.sql` | creates the 16 tables below | scaffold | the whole mvp model |
+| `00N_<phase>.sql` | next free number | schedule, book, pay, desk | only when a phase changes the schema; never edit an applied file |
+| `cb_rooms` | table | scaffold | |
+| `cb_rules` | table | scaffold | weekly rules; entry ids of class and instructor |
+| `cb_sessions` | table | scaffold | |
+| `cb_bookings` | table | book | columns `session_id`, `starts_at`, `ends_at`, `first_class` |
+| `cb_waitlist` | table | book | |
+| `cb_customers` | table | book | |
+| `cb_products` | table | pay | column `applies_to`: `all`, `category:<class category>` or `room:<room id>` (rooms reserved, not built); kinds `drop-in`, `pack`, `intro`, `membership`; membership allowance `unlimited` or N per `week` or `month` |
+| `cb_purchases` | table | pay | |
+| `cb_credits` | table | pay | append-only ledger; column `kind`, only value `session` in mvp |
+| `cb_memberships` | table | pay | |
+| `cb_signin_tokens` | table | book | hashed; deleted after use or expiry |
+| `cb_auth_sessions` | table | book | deleted 30 days after last use |
+| `cb_terms_acceptances` | table | book | version and time |
+| `cb_mail_queue` | table | book | |
+| `cb_webhook_events` | table | pay | event ids kept 90 days |
+| `cb_audit` | table | desk | |
+
+## 15. Stripe events and metadata
+
+Handling is idempotent through `cb_webhook_events`. Checkout session `expires_at` = now + max(`hold_minutes`, 30 minutes) because Stripe's minimum is 30 minutes; spaces are held for `hold_minutes` only.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `checkout.session.completed` | grants credits or starts the membership once | pay | |
+| `checkout.session.expired` | releases the held space | pay | |
+| `invoice.paid` | renews the membership period | pay | |
+| `invoice.payment_failed` | marks the membership past due | pay | sends `membership_failed` |
+| `customer.subscription.updated` | syncs the membership state | pay | |
+| `customer.subscription.deleted` | ends the membership | pay | |
+| `charge.refunded` | voids unused credits of that purchase | pay | |
+| `cb_purchase` | metadata key | pay | |
+| `cb_booking` | metadata key | pay | |
+| `cb_customer` | metadata key | pay | |
+
+## 16. Mail templates
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `signin_link` | template | book | |
+| `booked` | template | book | |
+| `cancelled` | template | book | |
+| `late_cancel` | template | book | |
+| `waitlist_joined` | template | book | |
+| `waitlist_promoted` | template | book | |
+| `reminder` | template | book | |
+| `session_cancelled` | template | scaffold | |
+| `purchase_receipt` | template | pay | |
+| `membership_failed` | template | pay | |
+
+## 17. Kit `studio`
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| kit | `studio` | studio-kit | directory `kits/studio`, title "Fitness studio"; `sdk` `^0.30` |
+| schemas | 3 of 16 | studio-kit | `class`, `instructor`, `class-booking-page` |
+| pages | 17 of 32 | studio-kit | `home`, `schedule`, `classes`, `pricing`, `new-here`, `team`, `private-sessions`, `signin`, `account`, `book`, `waiver`, `about`, `location`, `faq`, `policies`, `contact`, `privacy` |
+| plugins | 7 of 8 | studio-kit | `class-booking` `^0.1` (grant all), `appointments`, `reviews`, `social-feeds`, `popups`, `form-alerts`, `subscriber-sync` |
+| theme | `kasumi` `>=0.1.0 <1.0.0` | studio-kit | activate |
+| theme sections | `class_cards`, `team_cards`, `intro_offer` | kasumi | the kit change adds `kasumi <section>` lines to `scripts/kit-theme-sections.txt` and `class-booking` to `scripts/kit-anchor-plugins.txt` |
+| menus | `header`, `footer` | studio-kit | |
+| switches | `homepage: home` | studio-kit | |
+| site type | `site-types/studio` | site-type-studio | seeds the same three schemas over `like: post` |
+
+## 18. Used-by (club, cowork)
+
+All four are taken. The theme variants `kasumi-club` and `kasumi-cowork` reuse the `.cb-*` hooks.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| neutral page type | taken | contract | `class-booking-page` |
+| ledger kind and `applies_to` | taken | pay | `cb_credits.kind` and the product `applies_to` carry later kinds |
+| bookings time columns | taken | scaffold | `starts_at` and `ends_at`; rooms can grow nullable hourly columns later |
+| wording and sign-in mode | taken | book | "customer" and "terms acceptance" in code, `label_customer` and `signin_mode` (`own` only) in settings |
+
+## 19. Upfront defaults
+
+- Live spaces: the page `/` is in `page_paths`, so the home page shows live spaces.
+- Club hooks: all four used-by rows of section 18 are taken.
+- Gym JSON-LD: core business type HealthClub; the theme prints no business node.
+- Self delete: the route `POST /account/delete` stays.
+- Waitlist (book lane default): customers with a usable credit or membership may join.
+- Unlimited (book lane default): late cancel and no-show on an unlimited membership are noted only.
+
+## 20. Renamed
+
+| Was | Now |
+|---|---|
+| `studio-page` | `class-booking-page` |
+| `schemas/class.json`, `schemas/instructor.json` | the appendices of this file; no `schemas/` dir, no `entity_schema` |
+| ExerciseGym JSON-LD | core business type HealthClub (Settings > Business); no theme business node |
+| "short TTL" | `page_paths` (rendered per visit) |
+| `customer.subscription.updated/deleted` | `customer.subscription.updated` and `customer.subscription.deleted` |
+| `GET /p/class-booking/portal` | `GET /portal` |
+| `p.Cookies[sessionCookie]` | cookie `s` |
