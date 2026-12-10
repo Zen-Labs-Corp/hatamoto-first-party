@@ -103,6 +103,7 @@ func TestPGAccountViewPay(t *testing.T) {
 	res, cs := startPaid(t, e, pack, other, s)
 	mustGrant(t, grantIn{PurchaseID: res.PurchaseID, SessionID: cs}) // somebody else's receipt
 	plan := seedSyncedProduct(t, e, "membership", 11900)
+	seed(t, e, `INSERT INTO cb_stripe_state (id, mode) VALUES (1, 'test') ON CONFLICT DO NOTHING`)
 	res, cs = startPaid(t, e, plan, c, seedSession(t, e, "c2", 5, now().AddDate(0, 0, 4)))
 	mustGrant(t, grantIn{PurchaseID: res.PurchaseID, SessionID: cs, Customer: "cus_acct1", Subscription: "sub_acct1", Invoice: "in_acct1"})
 	if _, err := applyInvoiceFailed(invoiceInfo{ID: "in_f", Subscription: "sub_acct1"}); err != nil {

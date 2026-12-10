@@ -25,7 +25,7 @@ import (
 // terms, already, full, ok.
 const startCheckoutSQL = `WITH pr AS (SELECT id, kind, credits, validity_days, price_cents, currency, stripe_price_id, stripe_price_key, applies_to
               FROM cb_products pr WHERE pr.id = $1::bigint AND pr.active AND pr.applies_to NOT LIKE 'room:%'),
- c AS (SELECT id, email, stripe_customer_id, signed_in_at FROM cb_customers WHERE id = $2::bigint AND anonymised_at IS NULL),
+ c AS (SELECT id, email, CASE WHEN stripe_customer_mode = (SELECT mode FROM cb_stripe_state) THEN stripe_customer_id END AS stripe_customer_id, signed_in_at FROM cb_customers WHERE id = $2::bigint AND anonymised_at IS NULL),
  intro AS (SELECT ` + introUsedSQL + ` AS used),
  s AS (SELECT s.id, s.starts_at, s.ends_at, s.capacity, s.claim_seq, s.status, ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s WHERE s.id = $3::bigint),
  open AS (SELECT p.id, p.checkout_url FROM cb_purchases p JOIN cb_bookings b ON b.purchase_id = p.id

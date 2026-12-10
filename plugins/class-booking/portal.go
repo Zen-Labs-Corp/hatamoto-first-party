@@ -16,7 +16,7 @@ const portalWait = 8 * time.Second // inside the 10 s http_handle limit
 
 // portalCustomerSQL reads what the portal needs of the customer: the Stripe
 // customer and whether they ever had a membership. $1 customer.
-const portalCustomerSQL = `SELECT jsonb_build_object('stripe_customer', c.stripe_customer_id,
+const portalCustomerSQL = `SELECT jsonb_build_object('stripe_customer', CASE WHEN c.stripe_customer_mode = (SELECT mode FROM cb_stripe_state) THEN c.stripe_customer_id END,
   'membership', EXISTS (SELECT 1 FROM cb_memberships m WHERE m.customer_id = c.id)) FROM cb_customers c WHERE c.id = $1::bigint`
 
 // leaveData is a page the customer lands on when the plugin sends them to

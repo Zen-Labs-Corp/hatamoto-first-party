@@ -192,30 +192,47 @@ func TestPriceKeySQLMatchesGo(t *testing.T) {
 	}
 }
 
-// Switching the Stripe key between test and live forgets every stored Stripe
-// id once, so nothing made in the other mode is sold or reused.
+// Switching the Stripe key between test and live forgets the product and price
+// ids once, so nothing made in the other mode is sold. A customer id of the
+// other mode is kept but not used, and used again after a switch back.
 func TestPGStripeModeSwitchResets(t *testing.T) {
 	e := openPG(t)
 	c := addCustomer(t, e, true)
-	seed(t, e, `UPDATE cb_customers SET stripe_customer_id = 'cus_test1' WHERE id = $1`, c)
 	pack := seedSyncedProduct(t, e, "pack", 10000)
 	test := stripeConfig{SecretKey: "sk_test_" + "abcdefghij1234", WebhookSecret: "whsec_" + "abcdefghij1234"}
 	live := stripeConfig{SecretKey: "sk_live_" + "abcdefghij1234", WebhookSecret: "whsec_" + "abcdefghij1234"}
 	ensureStripeMode(test) // first run: nothing recorded, ids of unknown origin go
 	seed(t, e, `UPDATE cb_products SET stripe_product_id = 'prod_t', stripe_price_id = 'price_t', stripe_price_key = '10000:EUR:once' WHERE id = $1`, pack)
-	seed(t, e, `UPDATE cb_customers SET stripe_customer_id = 'cus_test1' WHERE id = $1`, c)
+	seed(t, e, `UPDATE cb_customers SET stripe_customer_id = 'cus_test1', stripe_customer_mode = 'test' WHERE id = $1`, c)
 	ensureStripeMode(test)
 	if n := count(t, e, `SELECT count(*) FROM cb_products WHERE stripe_price_id = 'price_t' AND stripe_product_id = 'prod_t'`); n != 1 {
 		t.Fatal("the same mode forgot the ids")
+	}
+	if res := mustStart(t, pack, c, 0); res.StripeCustomer != "cus_test1" {
+		t.Errorf("the customer id of the current mode is not used: %+v", res)
 	}
 	ensureStripeMode(live)
 	if n := count(t, e, `SELECT count(*) FROM cb_products WHERE stripe_price_id IS NULL AND stripe_product_id IS NULL AND stripe_price_key = ''`); n != 1 {
 		t.Error("the product ids of the other mode are still stored")
 	}
-	if n := count(t, e, `SELECT count(*) FROM cb_customers WHERE stripe_customer_id IS NOT NULL`); n != 0 {
-		t.Error("the customer id of the other mode is still stored")
+	if n := count(t, e, `SELECT count(*) FROM cb_customers WHERE id = $1 AND stripe_customer_id = 'cus_test1'`, c); n != 1 {
+		t.Error("the customer id of the other mode was deleted")
 	}
-	if res := mustStart(t, pack, c, 0); res.Reason != "product" {
+	res := mustStart(t, pack, c, 0)
+	if res.Reason != "product" {
 		t.Errorf("a product synced in test mode sold under live keys: %+v", res)
+	}
+	if res.StripeCustomer != "" {
+		t.Errorf("a test customer id is used under live keys: %q", res.StripeCustomer)
+	}
+	var row struct {
+		Customer string `json:"stripe_customer"`
+	}
+	if err := dbJSON(portalCustomerSQL, &row, c); err != nil || row.Customer != "" {
+		t.Errorf("the portal opens a customer of the other mode: %q %v", row.Customer, err)
+	}
+	ensureStripeMode(test)
+	if err := dbJSON(portalCustomerSQL, &row, c); err != nil || row.Customer != "cus_test1" {
+		t.Errorf("the customer id is gone after switching back: %q %v", row.Customer, err)
 	}
 }

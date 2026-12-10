@@ -455,7 +455,7 @@ func bookedFields(v *bookView, sess *customerSession, s settings, key []byte, st
 const accountViewSQL = `SELECT jsonb_build_object(
  'membership', (SELECT jsonb_build_object('name', p.name, 'renews', m.current_period_end, 'price_cents', p.price_cents, 'currency', p.currency,
      'status', m.status, 'cancel_at_period_end', m.cancel_at_period_end,
-     'portal', EXISTS (SELECT 1 FROM cb_customers pc WHERE pc.id = m.customer_id AND pc.stripe_customer_id IS NOT NULL),
+     'portal', EXISTS (SELECT 1 FROM cb_customers pc WHERE pc.id = m.customer_id AND pc.stripe_customer_id IS NOT NULL AND pc.stripe_customer_mode = (SELECT mode FROM cb_stripe_state)),
      'unlimited', p.allowance_count IS NULL, 'period', p.allowance_period,
      'classes_left', p.allowance_count - (SELECT count(*) FROM cb_bookings u WHERE u.membership_id = m.id
        AND u.status IN ('held', 'booked', 'attended', 'no_show', 'late_cancelled')

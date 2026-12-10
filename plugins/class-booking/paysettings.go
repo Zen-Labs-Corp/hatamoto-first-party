@@ -73,15 +73,15 @@ func holdUntil(s settings, t time.Time) time.Time {
 
 // stripeModeSQL records the Stripe mode ($1, test or live) the stored ids
 // belong to. When it differs from the recorded one (or none was recorded) the
-// Product and Price ids of every product and the Customer ids are forgotten, so
-// nothing made in the other mode is sold or reused, and the products are
-// synced again in this mode.
+// Product and Price ids of every product are forgotten, so nothing made in the
+// other mode is sold, and the products are synced again in this mode. Customer
+// ids are kept: each carries its mode (stripe_customer_mode) and one of the
+// other mode is ignored, so a switch back finds it again.
 const stripeModeSQL = `WITH up AS (INSERT INTO cb_stripe_state (id, mode) VALUES (1, $1::text)
    ON CONFLICT (id) DO UPDATE SET mode = EXCLUDED.mode WHERE cb_stripe_state.mode <> EXCLUDED.mode RETURNING 1),
  pr AS (UPDATE cb_products SET stripe_product_id = NULL, stripe_price_id = NULL, stripe_price_key = '', updated_at = now()
-   WHERE EXISTS (SELECT 1 FROM up) AND (stripe_product_id IS NOT NULL OR stripe_price_id IS NOT NULL) RETURNING id),
- cu AS (UPDATE cb_customers SET stripe_customer_id = NULL WHERE EXISTS (SELECT 1 FROM up) AND stripe_customer_id IS NOT NULL RETURNING id)
-SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM up), 'products', (SELECT count(*) FROM pr), 'customers', (SELECT count(*) FROM cu))`
+   WHERE EXISTS (SELECT 1 FROM up) AND (stripe_product_id IS NOT NULL OR stripe_price_id IS NOT NULL) RETURNING id)
+SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM up), 'products', (SELECT count(*) FROM pr))`
 
 // ensureStripeMode runs stripeModeSQL for a ready config. It fails open
 // (logged): a database error leaves the state as it was.

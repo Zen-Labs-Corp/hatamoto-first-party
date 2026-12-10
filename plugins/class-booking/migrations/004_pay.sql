@@ -26,6 +26,10 @@ CREATE TABLE IF NOT EXISTS cb_stripe_state (
   mode text NOT NULL CONSTRAINT cb_stripe_state_mode_chk CHECK (mode IN ('test', 'live'))
 );
 
+-- The Stripe mode a customer's stripe_customer_id was made in. An id of the
+-- other mode than the current one is kept but not used.
+ALTER TABLE cb_customers ADD COLUMN IF NOT EXISTS stripe_customer_mode text NULL;
+
 -- A one-way hash of the normalised email, kept when an account that used the
 -- intro offer is deleted, so the offer is one per person.
 ALTER TABLE cb_customers ADD COLUMN IF NOT EXISTS email_key text NULL;
