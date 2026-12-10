@@ -170,7 +170,7 @@ Item fields follow core's builder item shape; see section 21.
 |---|---|---|---|
 | `render.page` | the three page paths and `/products/` | cart-catalogue, cart-checkout | |
 | `http_handle` | sections 8-9 | cart-catalogue | |
-| `jsonld.enrich` | Product + Offer/AggregateOffer on product pages | cart-discovery | |
+| `jsonld.enrich` | Product + Offer/AggregateOffer on product pages; cart owns `offers` and `description` and replaces core's generic Offer (or drops it when stock cannot be read); other keys are only added | cart-discovery | |
 | `builder.data` | section 11 | cart-discovery | |
 | `on_cron_maintain` | section 13 | cart-catalogue | |
 | `on_cron_mail` | section 13 | cart-checkout | |
