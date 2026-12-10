@@ -14,8 +14,8 @@ Plugin details: [doc-tools](../../plugins/doc-tools/README.md).
 - 5 pages: Docs home (`/docs`, also the homepage when you tick it), Getting started
   (`/docs/getting-started`), Quickstart (`/docs/getting-started/quickstart`), Changelog
   (`/changelog`) and Support (`/support`). Docs home, Changelog and Support carry starter text you
-  replace. Docs home is a hero and three path cards (Getting started, Quickstart, Support), all
-  starter text; the hero search appears when Docs home is the site's homepage (the kit makes it the
+  replace. Docs home is a hero with an install-command chip and three path cards (Getting started,
+  Quickstart, Support), all starter text; the hero search appears when Docs home is the site's homepage (the kit makes it the
   homepage on a fresh site). Getting started and Quickstart are empty doc entries: you fill them
   in the editor, or your docs tool fills them when it publishes.
 - Docs home is a new page `docs`. It does not replace a first-start `home` page: that page stays,
@@ -50,8 +50,10 @@ no Handle with care permission in the kit, so there is nothing extra to tick.
    (`edit_base_url`) and the version label (`version_label`), and add your logo.
 2. In the doc-tools settings, choose how long feedback is kept (180 days by default) and whether a
    No vote may add a comment.
-3. Replace the starter text in the Docs home hero and cards, and on Changelog and Support. Fill
+3. Replace the starter text in the Docs home hero and cards, and on Changelog and Support. In the
+   hero, replace the chip command (`install your-product`) with your install command. Fill
    Getting started and Quickstart in the editor or publish them with your docs tool.
+   Also set the site tagline in Settings: the home page uses it as its meta description.
 4. Add Guides, Reference and the repository link to the header, and a Privacy page and footer item
    if you need one.
 5. Read the **Feedback** admin page of doc-tools now and then.
@@ -61,9 +63,11 @@ no Handle with care permission in the kit, so there is nothing extra to tick.
 Applying the kit again never edits a page or menu that already exists. To update, update
 `doc-tools` and `kawaakari` first, then apply the kit again.
 
-On a site with kit 0.1.0, the first apply of 0.1.1 prints `recorded kit docs 0.1.1` and changes no
-page or menu; later applies print `kit docs 0.1.1 is already applied: nothing to change`. The 0.1.0
-Docs home stays as it is. To get the new home, add the Hero and Features blocks by hand, or delete
+On a site with kit 0.1.0 or 0.1.1, the first apply of 0.1.2 prints `recorded kit docs 0.1.2` and
+changes no page or menu; later applies print `kit docs 0.1.2 is already applied: nothing to change`.
+The existing Docs home stays as it is. A 0.1.1 home gets the chip by adding a `commandChip` text
+(your install command, no leading `$`) to the hero block by hand. A 0.1.0 home has no Hero and
+Features blocks: add them by hand, or delete
 the Docs home page (the child doc pages are separate and stay) and apply again: it is re-created.
 To make it the homepage again, apply with `--homepage` or tick the homepage box on the review
 screen; core only sets the homepage on a fresh site or when asked.
