@@ -83,6 +83,8 @@ var routeRoles = []struct{ method, path, access string }{
 	{"GET", "/admin/sessions/{id}", "owner,editor"},
 	{"POST", "/admin/sessions/{id}", "owner,editor"},
 	{"POST", "/admin/sessions/{id}/cover", "owner,editor"},
+	{"GET", "/admin/emails", "owner"},
+	{"POST", "/admin/emails", "owner"},
 }
 
 func TestManifest(t *testing.T) {
@@ -104,21 +106,21 @@ func TestManifest(t *testing.T) {
 	if m.UI.Title != "Class booking" || !slices.Equal(m.UI.Roles, []string{"owner", "editor"}) {
 		t.Errorf("ui = %+v", m.UI)
 	}
-	both := []string{"owner", "editor"}
-	want2 := map[string]bool{}
+	want2 := map[string][]string{}
 	for _, r := range routeRoles {
-		want2[r.method+" "+r.path] = true
+		want2[r.method+" "+r.path] = strings.Split(r.access, ",")
 	}
 	contract := readFile(t, "CONTRACT.md")
 	seen := map[string]bool{}
 	for _, r := range m.Routes {
 		key := r.Method + " " + r.Path
 		seen[key] = true
-		if !want2[key] {
+		roles, ok := want2[key]
+		if !ok {
 			t.Errorf("route %s is not in routeRoles", key)
 		}
-		if r.Public || !slices.Equal(r.Roles, both) {
-			t.Errorf("%s: public=%v roles=%v, want roles [owner editor]", key, r.Public, r.Roles)
+		if r.Public || !slices.Equal(r.Roles, roles) {
+			t.Errorf("%s: public=%v roles=%v, want roles %v", key, r.Public, r.Roles, roles)
 		}
 		if !strings.Contains(contract, "`"+key+"`") {
 			t.Errorf("%s is not in CONTRACT.md", key)
