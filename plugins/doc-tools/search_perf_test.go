@@ -17,11 +17,12 @@ import (
 )
 
 // vocab mixes ASCII with words whose lower case changes the byte length
-// (U+0130 and the Ohm sign U+2126) or that carry non-ASCII letters.
+// (U+0130, the Kelvin sign U+212A and the Ohm sign U+2126 shrink it; U+023A
+// grows it from 2 to 3 bytes) or that carry non-ASCII letters.
 var vocab = []string{
 	"Backup", "restore", "Server", "settings", "Network", "deploy", "Cache", "queue", "Install", "upgrade",
 	"Monitor", "alerts", "Storage", "volume", "Access", "tokens", "Search", "index", "Export", "import",
-	"\u0130zmir", "\u2126mega", "\u00dcber", "caf\u00e9", "na\u00efve", "Stra\u00dfe", "\u03a9mega", "ZONE",
+	"\u0130zmir", "\u2126mega", "\u023Aaa", "\u212Aelvin", "\u00dcber", "caf\u00e9", "na\u00efve", "Stra\u00dfe", "\u03a9mega", "ZONE",
 }
 
 func sentence(r *rand.Rand, words int) string {
@@ -211,6 +212,107 @@ func BenchmarkSearchWarm(b *testing.B) {
 					search(q)
 				}
 			})
+		}
+	}
+}
+
+// TestOverBudgetIndexIsNotKept forces a tiny budget: the index must not be
+// retained or bulk-lowered, the results must equal the kept path's, and the
+// warning is logged once per index version.
+func TestOverBudgetIndexIsNotKept(t *testing.T) {
+	docs := realDocs(60)
+	benchHost(t, docs)
+	warns := 0
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if m, ok := args.(map[string]string); fn == "log" && ok && m["level"] == "warn" {
+			warns++
+		}
+		return inner(fn, args, out)
+	}
+	queries := []string{"backup", "backup restore", "e", "zzzqqq", "izmir", "\u023aaa", "kelvin", "\u00fcber"}
+	run := func(q string) string { return search(q).Body }
+
+	want := map[string]string{}
+	for _, q := range queries { // kept path
+		want[q] = run(q)
+	}
+	if cachedIndex == nil {
+		t.Fatal("the default budget keeps 60 docs")
+	}
+
+	resetIndexCache()
+	old := cacheMaxBytes
+	cacheMaxBytes = 1 << 10
+	t.Cleanup(func() { cacheMaxBytes = old })
+	warns = 0
+	for range 3 {
+		for _, q := range queries {
+			if got := run(q); got != want[q] {
+				t.Fatalf("query %q: over-budget result differs from the kept path", q)
+			}
+			if cachedIndex != nil {
+				t.Fatal("an over-budget index was retained")
+			}
+		}
+	}
+	if warns != 1 {
+		t.Fatalf("%d over-budget warnings for one index version, want 1", warns)
+	}
+	entries, err := loadIndex("doc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.prepared || e.title != "" || e.text != "" {
+			t.Fatal("over-budget entries were lower-cased in bulk")
+		}
+	}
+}
+
+// cyrillicDocs makes n docs of cased Cyrillic text of the size the plugin keeps.
+func cyrillicDocs(n int) []entity {
+	words := []string{"Резервное", "копирование", "Сервер", "настройки", "Сеть", "Хранилище", "Доступ", "Поиск"}
+	r := rand.New(rand.NewPCG(3, 4))
+	docs := make([]entity, 0, n)
+	for i := range n {
+		var b strings.Builder
+		for b.Len() < 3900 { // ~2000 runes of 2 bytes
+			b.WriteString(words[r.IntN(len(words))] + " ")
+		}
+		docs = append(docs, page(fmt.Sprint("id", i), fmt.Sprint("s", i), "", words[i%len(words)]+" "+fmt.Sprint(i), "", "<p>"+b.String()+"</p>"))
+	}
+	return docs
+}
+
+// TestIndexEstimateBoundsRetainedSize checks that the estimate made before
+// lowering is never below what the prepared index holds, and logs the numbers.
+func TestIndexEstimateBoundsRetainedSize(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		gen  func(int) []entity
+	}{{"ascii", realDocs}, {"cyrillic", cyrillicDocs}} {
+		for _, n := range []int{518, 1000} {
+			listHost(t, tc.gen(n), newKV())
+			entries, err := buildIndex("doc")
+			if err != nil {
+				t.Fatal(err)
+			}
+			held := 0
+			for _, e := range prepare(entries) {
+				held += 160 + len(e.ID) + len(e.Title) + len(e.Section) + len(e.Group) + len(e.Path) + len(e.Text)
+				if e.title != e.Title {
+					held += len(e.title)
+				}
+				if e.text != e.Text {
+					held += len(e.text)
+				}
+			}
+			est := estimateBytes(entries)
+			t.Logf("%s %d docs: estimate %d, held %d, budget %d, kept %v", tc.name, n, est, held, cacheMaxBytes, est <= cacheMaxBytes)
+			if est < held {
+				t.Fatalf("%s %d: estimate %d is below the retained size %d", tc.name, n, est, held)
+			}
 		}
 	}
 }

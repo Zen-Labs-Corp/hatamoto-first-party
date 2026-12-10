@@ -85,12 +85,17 @@ func lower(s string) string { return strings.Map(unicode.ToLower, s) }
 // A term scores 3 in the title, 2 in the description and 1 in the body text.
 func rank(entries []searchEntry, terms []string, limit int) []indexEntry {
 	type hit struct {
-		e     *searchEntry
+		e     indexEntry
+		title string // lower-cased, for the tie-break
 		score int
 	}
 	var hits []hit
 	for i := range entries {
 		e := &entries[i]
+		if !e.prepared {
+			l := lowerEntry(e.indexEntry)
+			e = &l
+		}
 		text, title, desc := e.text, e.title, e.text[:e.descEnd]
 		total := 0
 		for _, t := range terms {
@@ -110,18 +115,18 @@ func rank(entries []searchEntry, terms []string, limit int) []indexEntry {
 			total += s
 		}
 		if total > 0 {
-			hits = append(hits, hit{e, total})
+			hits = append(hits, hit{e.indexEntry, e.title, total})
 		}
 	}
 	sort.SliceStable(hits, func(i, j int) bool {
 		if hits[i].score != hits[j].score {
 			return hits[i].score > hits[j].score
 		}
-		return hits[i].e.title < hits[j].e.title
+		return hits[i].title < hits[j].title
 	})
 	out := make([]indexEntry, 0, min(limit, len(hits)))
 	for _, h := range hits[:min(limit, len(hits))] {
-		out = append(out, h.e.indexEntry)
+		out = append(out, h.e)
 	}
 	return out
 }

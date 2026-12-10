@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"runtime"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -16,9 +17,15 @@ const (
 	descCap    = 300
 	indexTTL   = 300
 	metaKey    = "idx:meta"
-
-	cacheMaxBytes = 8 << 20 // half of the 16 MiB linear memory (memory_pages 256)
 )
+
+// cacheMaxBytes is the most the retained index may weigh. The guest has 16 MiB
+// of linear memory (memory_pages 256) and Go's GC lets the heap grow to about
+// twice what is live before it collects, and runs out of memory instead of
+// collecting when memory.grow fails. So the live index must stay near a
+// quarter of linear memory, leaving room for the binary, the shard being
+// decoded and the next index during a reload. A var so tests can shrink it.
+var cacheMaxBytes = 4 << 20
 
 // indexEntry is one searchable doc. The body is kept as plain text only.
 type indexEntry struct {
@@ -67,6 +74,7 @@ type searchEntry struct {
 	indexEntry
 	title, text string // lower-cased; the same string as the original when lowering changes nothing
 	descEnd     int    // byte offset in text where the description ends
+	prepared    bool   // false: title, text and descEnd are not set; rank lowers per entry
 }
 
 type indexCache struct {
@@ -77,7 +85,10 @@ type indexCache struct {
 // cachedIndex lives as long as the wasm instance; every request checks it against idx:meta.
 var cachedIndex *indexCache
 
-func resetIndexCache() { cachedIndex = nil }
+// refusedVer is the last index version too big to keep, so the warning is logged once per version.
+var refusedVer string
+
+func resetIndexCache() { cachedIndex, refusedVer = nil, "" }
 
 func shardKey(n int) string { return "idx:" + strconv.Itoa(n) }
 
@@ -93,10 +104,15 @@ func loadIndex(slug string) ([]searchEntry, error) {
 	if c := cachedIndex; metaOK && meta.Ver != "" && c != nil && c.slug == slug && c.ver == meta.Ver {
 		return c.entries, nil
 	}
-	cachedIndex = nil // drop the old index before loading the new one
+	if cachedIndex != nil {
+		// Drop the old index and collect it before the new one is built; Go
+		// would otherwise hold both until the next cycle. Reload path only.
+		cachedIndex = nil
+		runtime.GC()
+	}
 	if metaOK {
 		if entries, ok := readShards(meta); ok {
-			return keep(slug, meta.Ver, prepare(entries)), nil
+			return keep(slug, meta.Ver, entries), nil
 		}
 	}
 	entries, err := buildIndex(slug)
@@ -104,7 +120,7 @@ func loadIndex(slug string) ([]searchEntry, error) {
 		return nil, err
 	}
 	ver := storeIndex(slug, entries)
-	return keep(slug, ver, prepare(entries)), nil
+	return keep(slug, ver, entries), nil
 }
 
 func readShards(meta indexMeta) ([]indexEntry, bool) {
@@ -123,16 +139,20 @@ func readShards(meta indexMeta) ([]indexEntry, bool) {
 func prepare(es []indexEntry) []searchEntry {
 	out := make([]searchEntry, len(es))
 	for i, e := range es {
-		text, title := lower(e.Text), lower(e.Title)
-		if text == e.Text {
-			text = e.Text
-		}
-		if title == e.Title {
-			title = e.Title
-		}
-		out[i] = searchEntry{indexEntry: e, title: title, text: text, descEnd: descEnd(text, e.DescLen)}
+		out[i] = lowerEntry(e)
 	}
 	return out
+}
+
+func lowerEntry(e indexEntry) searchEntry {
+	text, title := lower(e.Text), lower(e.Title)
+	if text == e.Text {
+		text = e.Text
+	}
+	if title == e.Title {
+		title = e.Title
+	}
+	return searchEntry{indexEntry: e, title: title, text: text, descEnd: descEnd(text, e.DescLen), prepared: true}
 }
 
 // descEnd is the byte offset after the first n runes of s (len(s) if it has fewer).
@@ -150,32 +170,43 @@ func descEnd(s string, n int) int {
 	return len(s)
 }
 
-// keep retains the prepared index for the next request when it has a version
-// and fits the memory budget. It returns es either way.
-func keep(slug, ver string, es []searchEntry) []searchEntry {
+// keep returns es ready to rank. With a version and a fit in the memory
+// budget it lowers the entries once and retains them for the next request.
+// The size is estimated before any lowered copy is made, so an index over
+// budget is ranked the way it was before the cache: each entry lowered while
+// it is scored and then dropped.
+func keep(slug, ver string, es []indexEntry) []searchEntry {
 	if ver == "" {
-		return es
+		return unprepared(es)
 	}
-	if n := indexBytes(es); n > cacheMaxBytes {
-		logf("warn", "search index too large to keep in memory: %d bytes", n)
-	} else {
-		cachedIndex = &indexCache{slug: slug, ver: ver, entries: es}
+	if n := estimateBytes(es); n > cacheMaxBytes {
+		if refusedVer != ver {
+			refusedVer = ver
+			logf("warn", "search index too large to keep in memory: about %d bytes", n)
+		}
+		return unprepared(es)
 	}
-	return es
+	out := prepare(es)
+	cachedIndex = &indexCache{slug: slug, ver: ver, entries: out}
+	return out
 }
 
-// indexBytes estimates the memory held by es; a lower-cased copy that is the
-// original string is not counted twice.
-func indexBytes(es []searchEntry) int {
+func unprepared(es []indexEntry) []searchEntry {
+	out := make([]searchEntry, len(es))
+	for i, e := range es {
+		out[i].indexEntry = e
+	}
+	return out
+}
+
+// estimateBytes is an upper bound of the memory held by the prepared index:
+// the entries as decoded plus a lower-cased copy of every title and text.
+// Lowering can lengthen a string (U+023A grows from 2 to 3 bytes), so the
+// copies are counted at twice their size.
+func estimateBytes(es []indexEntry) int {
 	n := 0
 	for _, e := range es {
-		n += 144 + len(e.ID) + len(e.Title) + len(e.Section) + len(e.Group) + len(e.Path) + len(e.Text)
-		if e.title != e.Title {
-			n += len(e.title)
-		}
-		if e.text != e.Text {
-			n += len(e.text)
-		}
+		n += 160 + len(e.ID) + len(e.Title) + len(e.Section) + len(e.Group) + len(e.Path) + len(e.Text) + 2*(len(e.Title)+len(e.Text))
 	}
 	return n
 }
