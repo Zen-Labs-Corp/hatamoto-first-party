@@ -285,3 +285,24 @@ func TestPricingSectionMarkup(t *testing.T) {
 		t.Errorf("empty:\n%s", empty)
 	}
 }
+
+func TestPricingThanksAfterStripeSuccess(t *testing.T) {
+	pr := newPricingRig(t, true, true)
+	paid := map[string]string{"product": "2", "step": "paid"}
+	c := pr.page(t, "/pricing", paid)
+	if c["thanks"] == nil {
+		t.Fatalf("no thanks line: %v", c)
+	}
+	has(t, "thanks", renderSection(t, "class_pricing", c), []string{"Thanks. Your purchase shows in My account once Stripe confirms it."})
+	for name, q := range map[string]map[string]string{
+		"cancel return":    {"product": "2"},
+		"junk step":        {"product": "2", "step": "junk"},
+		"no product":       {"step": "paid"},
+		"unknown product":  {"product": "99", "step": "paid"},
+		"not-a-product id": {"product": "2x", "step": "paid"},
+	} {
+		if c := pr.page(t, "/pricing", q); c["thanks"] != nil {
+			t.Errorf("%s: thanks %v", name, c["thanks"])
+		}
+	}
+}
