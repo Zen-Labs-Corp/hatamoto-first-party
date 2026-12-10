@@ -8,6 +8,7 @@
 - Newsletter: a post too big to go as one Postmark message is refused when you plan or test-send it, instead of failing for every reader.
 - Forms: email fields offer autofill; the monthly/annual choice and the plans on /subscribe are grouped for screen readers.
 - Admin: the Members, Emails and Import tabs' selects and fields have labels for screen readers.
+- Site mail adds the one-click List-Unsubscribe headers on a host that accepts them; an older host still gets the mail without them.
 - New `GET /p/members/session` for a theme's header: signed in or not, name and saved count (see Use).
 
 ## 0.1.2

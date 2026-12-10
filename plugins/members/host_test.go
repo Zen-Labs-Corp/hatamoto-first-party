@@ -36,8 +36,9 @@ type fakeHost struct {
 	mails    []map[string]any
 	logs     []string
 	entities []map[string]any
-	quota    int              // mail recipients per hour the permissions call reports; 0 = none
-	hostErr  map[string]error // fails every call of that function
+	quota    int                             // mail recipients per hour the permissions call reports; 0 = none
+	hostErr  map[string]error                // fails every call of that function
+	mailErr  func(args map[string]any) error // fails a mail.send call by its arguments
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
@@ -69,6 +70,11 @@ func (h *fakeHost) handle(fn string, args, out any) error {
 		h.logs = append(h.logs, msg)
 		return nil
 	case sdk.FnMailSend:
+		if h.mailErr != nil {
+			if err := h.mailErr(a); err != nil {
+				return err
+			}
+		}
 		h.mails = append(h.mails, a)
 		return nil
 	case "permissions":

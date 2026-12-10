@@ -129,3 +129,99 @@ func TestAdapterSiteLongSubject(t *testing.T) {
 		t.Errorf("subject %d bytes valid=%v", len(got), utf8.ValidString(got))
 	}
 }
+
+func resetMailHeaders(t *testing.T) {
+	t.Helper()
+	noMailHeaders = false
+	t.Cleanup(func() { noMailHeaders = false })
+}
+
+// A host that takes mail headers gets both List-Unsubscribe values.
+func TestAdapterSiteListUnsubscribe(t *testing.T) {
+	resetMailHeaders(t)
+	h := useNLHost(t)
+	h.quota = 1200
+	p := &siteMail{}
+	res := p.send(testMsgs(1, 1), nil)
+	if len(res) != 1 || res[0].Outcome != outSent || len(h.mails) != 1 {
+		t.Fatalf("%+v, %d mails", res, len(h.mails))
+	}
+	hd, _ := h.mails[0]["headers"].(map[string]any)
+	if hd["List-Unsubscribe"] != "<https://example.com/p/members/unsubscribe?t=abc>" || hd["List-Unsubscribe-Post"] != "List-Unsubscribe=One-Click" || len(hd) != 2 {
+		t.Errorf("headers %v", h.mails[0]["headers"])
+	}
+}
+
+// An address that is not https goes without headers and does not mark the host.
+func TestAdapterSiteListUnsubscribeHTTPOrigin(t *testing.T) {
+	resetMailHeaders(t)
+	h := useNLHost(t)
+	h.quota = 1200
+	m := testMsgs(1, 1)
+	m[0].Headers = listUnsubHeaders("http://example.com/p/members/unsubscribe?t=abc")
+	if res := (&siteMail{}).send(m, nil); len(res) != 1 || res[0].Outcome != outSent {
+		t.Fatalf("%+v", res)
+	}
+	if _, ok := h.mails[0]["headers"]; ok || len(h.callsOf(sdk.FnMailSend)) != 1 {
+		t.Errorf("mail %v", h.mails[0])
+	}
+}
+
+func refuseHeaders(a map[string]any) error {
+	if _, ok := a["headers"]; ok {
+		return &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: "unknown field headers"}
+	}
+	return nil
+}
+
+// A host before mail headers refuses them: the message is resent without, and
+// the rest of the run does not try them again. Each message is one call that
+// takes quota.
+func TestAdapterSiteListUnsubscribeOldHost(t *testing.T) {
+	resetMailHeaders(t)
+	h := useNLHost(t)
+	h.quota = 1200
+	h.mailErr = refuseHeaders
+	p := &siteMail{}
+	var res []sendResult
+	for _, b := range p.chunk(testMsgs(3, 1)) {
+		res = append(res, p.send(b, nil)...)
+	}
+	if len(res) != 3 {
+		t.Fatalf("%d results", len(res))
+	}
+	for _, r := range res {
+		if r.Outcome != outSent {
+			t.Errorf("result %+v", r)
+		}
+	}
+	calls := h.callsOf(sdk.FnMailSend)
+	if len(calls) != 4 || len(h.mails) != 3 {
+		t.Fatalf("%d calls, %d accepted", len(calls), len(h.mails))
+	}
+	for i, c := range calls {
+		if _, has := c.raw["headers"]; has != (i == 0) {
+			t.Errorf("call %d headers=%v", i, has)
+		}
+	}
+	// A second send in the same run starts without headers.
+	if res := p.send(testMsgs(1, 1), nil); len(res) != 1 || res[0].Outcome != outSent || len(h.callsOf(sdk.FnMailSend)) != 5 {
+		t.Fatalf("second: %+v, %d calls", res, len(h.callsOf(sdk.FnMailSend)))
+	}
+	if p2 := (&siteMail{}); len(p2.send(testMsgs(1, 1), nil)) != 1 || len(h.callsOf(sdk.FnMailSend)) != 6 {
+		t.Fatalf("other adapter: %d calls", len(h.callsOf(sdk.FnMailSend)))
+	}
+}
+
+// A message the host refuses with and without headers is failed and does not
+// mark the host as lacking headers.
+func TestAdapterSiteListUnsubscribeBadMessage(t *testing.T) {
+	resetMailHeaders(t)
+	h := useNLHost(t)
+	h.quota = 1200
+	h.mailErr = func(map[string]any) error { return &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: "bad"} }
+	res := (&siteMail{}).send(testMsgs(1, 1), nil)
+	if len(res) != 1 || res[0].Outcome != outFailed || noMailHeaders || len(h.callsOf(sdk.FnMailSend)) != 2 {
+		t.Fatalf("%+v noHeaders=%v, %d calls", res, noMailHeaders, len(h.callsOf(sdk.FnMailSend)))
+	}
+}
