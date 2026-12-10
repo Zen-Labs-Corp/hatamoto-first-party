@@ -1,6 +1,8 @@
 package main
 
 import (
+	"strings"
+
 	"hatamoto.dev/sdk"
 )
 
@@ -21,8 +23,16 @@ func mailQuota() int {
 // (D26). The scaffold keeps the rest for sign-in mail.
 func siteBudget(quota int) int { return max(1, quota/2/60) }
 
-// siteMail sends through the site's own mail.send: one recipient per call, no
-// headers (the body carries the unsubscribe link and the postal address).
+// noMailHeaders is set once this host has refused mail.send headers and taken
+// the same message without them: later sends skip them until the plugin instance
+// is recycled (a host upgrade restarts it). A host before mail.send headers
+// refuses the unknown argument with invalid_argument before it takes any quota,
+// and the flag is never kept in storage.
+var noMailHeaders bool
+
+// siteMail sends through the site's own mail.send: one recipient per call, with
+// the one-click List-Unsubscribe headers (RFC 8058) when the host takes them,
+// else the body link only (the body carries the postal address too).
 type siteMail struct {
 	limit   int  // sends allowed this tick, set on first use
 	sent    int  // mail.send calls made this tick
@@ -61,15 +71,32 @@ func (p *siteMail) send(batch []outMsg, b *budget) []sendResult {
 			break
 		}
 		p.sent++
-		err := callHost(sdk.FnMailSend, map[string]any{
-			"to": []string{m.To}, "subject": truncateBytes(m.Subject, maxSubjectBytes), "text": m.Text, "html": m.HTML,
-		}, nil)
+		hdrs := siteHeaders(m)
+		withH := hdrs != nil && !noMailHeaders
+		err := callHost(sdk.FnMailSend, mailArgs(m, hdrs, withH), nil)
+		if withH && hostCode(err) == sdk.ErrInvalidArgument {
+			// An older host refuses the unknown argument. Only a resend that
+			// succeeds shows the headers were the cause; a failed resend is
+			// classified as it is.
+			err = callHost(sdk.FnMailSend, mailArgs(m, nil, false), nil)
+			if err == nil {
+				noMailHeaders = true
+			}
+		}
 		r := sendResult{SendID: m.SendID, Outcome: outSent}
 		if err != nil {
 			code := hostCode(err)
 			r.Reason = code
 			switch code {
 			case sdk.ErrRateLimited, sdk.ErrUnavailable:
+				r.Outcome = outRetry
+				p.stopped = true
+			case sdk.ErrInternal, sdk.ErrTimeout:
+				// The site's mail server failed (refused, DNS, a timeout, an SMTP
+				// error). Core reports all of them as these two codes and cannot
+				// say whether the server took the message, so the row is retried
+				// with backoff: a rare duplicate is better than a lost row. The
+				// tick stops, as the next call would most likely fail the same way.
 				r.Outcome = outRetry
 				p.stopped = true
 			case sdk.ErrInvalidArgument, sdk.ErrBlocked, sdk.ErrCapabilityDenied:
@@ -81,4 +108,30 @@ func (p *siteMail) send(batch []outMsg, b *budget) []sendResult {
 		out = append(out, r)
 	}
 	return out
+}
+
+// siteHeaders are the headers mail.send may carry: the one-click https
+// List-Unsubscribe pair, nil when the message has no https address (the host
+// refuses any other for the pair).
+func siteHeaders(m outMsg) map[string]string {
+	h := map[string]string{}
+	for _, kv := range m.Headers {
+		h[kv[0]] = kv[1]
+	}
+	if !strings.HasPrefix(h["List-Unsubscribe"], "<https://") || h["List-Unsubscribe-Post"] != "List-Unsubscribe=One-Click" {
+		return nil
+	}
+	return map[string]string{"List-Unsubscribe": h["List-Unsubscribe"], "List-Unsubscribe-Post": h["List-Unsubscribe-Post"]}
+}
+
+// mailArgs are the mail.send arguments as an untyped map, so the plugin still
+// loads on a host whose SDK has no headers field.
+func mailArgs(m outMsg, hdrs map[string]string, withHeaders bool) map[string]any {
+	a := map[string]any{
+		"to": []string{m.To}, "subject": truncateBytes(m.Subject, maxSubjectBytes), "text": m.Text, "html": m.HTML,
+	}
+	if withHeaders {
+		a["headers"] = hdrs
+	}
+	return a
 }

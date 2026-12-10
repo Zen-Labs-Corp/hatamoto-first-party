@@ -234,7 +234,7 @@ func sessionStatus(raw string) (*session, error) {
 
 // lookupSession is sessionStatus plus the sliding expiry: when the last
 // renewal is over an hour old the stored expiry moves out again and Slid is
-// set, so the caller re-sends the cookie.
+// set, so the caller re-sends the cookie. The member's last activity moves too.
 func lookupSession(raw string) (*session, error) {
 	s, err := sessionStatus(raw)
 	if err != nil || s == nil {
@@ -244,6 +244,9 @@ func lookupSession(raw string) (*session, error) {
 	if t.Sub(s.SlidAt) > slideAfter {
 		if err := dbExec(sqlSlideSession, hashToken(raw), timeArg(t.Add(sessionTTL)), timeArg(t)); err == nil {
 			s.Slid = true
+			// A reader who keeps using the site stays active, so retention
+			// pruning never removes them. Best effort, once per slide.
+			_ = touchMember(s.MemberID)
 		}
 	}
 	return s, nil

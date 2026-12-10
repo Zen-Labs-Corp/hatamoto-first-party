@@ -129,6 +129,36 @@ func TestPricingSection(t *testing.T) {
 	noScript(t, out)
 }
 
+func checkPricingFieldsets(t *testing.T, out string) {
+	t.Helper()
+	if n := strings.Count(out, "<fieldset"); n != 2 {
+		t.Errorf("%d fieldsets, want 2", n)
+	}
+	if n := strings.Count(out, "<legend"); n != 2 {
+		t.Errorf("%d legends, want 2", n)
+	}
+	outer := strings.Index(out, `<fieldset class="hm-fs"><legend class="hm-vh">Billing</legend>`)
+	inner := strings.Index(out, `<fieldset class="hm-fs hm-tiers"><legend class="hm-vh">Plan</legend>`)
+	if outer < 0 || inner < outer {
+		t.Fatalf("fieldset structure wrong: %s", out)
+	}
+	between := out[outer:inner]
+	for _, w := range []string{`id="hm-int-m"`, `id="hm-int-y"`} {
+		if !strings.Contains(between, w) {
+			t.Errorf("%s is not between the Billing legend and the tiers fieldset", w)
+		}
+	}
+	if !strings.Contains(out, "#hm-int-y:checked ~ .hm-tiers") {
+		t.Errorf("sibling price swap CSS is gone")
+	}
+}
+
+func TestPricingFieldsets(t *testing.T) {
+	for _, ready := range []bool{true, false} {
+		checkPricingFieldsets(t, renderSection(t, "members_pricing", pricingSample(ready)))
+	}
+}
+
 func TestSubscribeFill(t *testing.T) {
 	h, _ := site(t)
 	h.settings = `{"stripe_secret_key":"` + testStripeKey + `"}`

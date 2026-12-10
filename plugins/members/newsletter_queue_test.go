@@ -431,16 +431,92 @@ func TestQueueRendersOneWindowAtATime(t *testing.T) {
 	if m.count("sent") != 100 {
 		t.Fatalf("%s", m.states())
 	}
-	if len(p.windows) < 10 {
+	if len(p.windows) < 34 {
 		t.Fatalf("%d windows for 100 large messages", len(p.windows))
 	}
 	for i, w := range p.windows {
-		if w > renderWindow+200<<10 {
+		// One message is about 85 KiB; a window ends once it passes renderWindow.
+		if w > renderWindow+100<<10 {
 			t.Errorf("window %d holds %d bytes", i, w)
 		}
 		if i > 0 && p.callsAt[i] == p.callsAt[i-1] {
 			t.Errorf("window %d rendered before window %d was sent", i, i-1)
 		}
+	}
+}
+
+const pmQueueSettings = `{"postal_address":"1 Main St","sender_email":"news@example.com","email_provider":"postmark","postmark_token":"t","postmark_stream":"broadcast"}`
+
+// TestQueuePostmark20kStaysSmall: 20,000 rows through the real Postmark adapter
+// all end sent, and no request body passes the batch cap.
+func TestQueuePostmark20kStaysSmall(t *testing.T) {
+	h, m := queueFixture(t, 20000, &qprov{claim: 1, batch: 1})
+	providerFn = pickProvider
+	h.settings = pmQueueSettings
+	h.entities = []map[string]any{composeEntity("published", map[string]any{
+		attrBody: "<p>" + strings.Repeat("word ", 400) + "</p>",
+	})}
+	h.answer = answerPM
+	ticks := 0
+	for m.count("queued") > 0 && ticks < 20 {
+		sendTick(newBudget())
+		ticks++
+	}
+	if m.count("sent") != 20000 || m.count("unknown") != 0 || m.count("sending") != 0 || m.issueState != "done" {
+		t.Fatalf("%s, issue %s", m.states(), m.issueState)
+	}
+	posted := 0
+	for i, r := range h.reqs {
+		if len(r.Body) > 192<<10 {
+			t.Fatalf("request %d body is %d bytes", i, len(r.Body))
+		}
+		var in []pmMsg
+		if err := json.Unmarshal([]byte(r.Body), &in); err != nil {
+			t.Fatal(err)
+		}
+		posted += len(in)
+	}
+	if posted != 20000 {
+		t.Fatalf("%d messages posted", posted)
+	}
+}
+
+// TestQueuePostmarkOutageStaysQueued is a regression guard (it also holds
+// before the 192 KiB cap): a 503 from Postmark leaves every row queued, none
+// sending or unknown, and the next tick after the backoff sends them all.
+func TestQueuePostmarkOutageStaysQueued(t *testing.T) {
+	p := &qprov{claim: 1, batch: 1}
+	h, m := queueFixture(t, 600, p)
+	providerFn = pickProvider
+	h.settings = pmQueueSettings
+	h.answer = func(fetchReq) fetchResp { return fetchResp{Status: 503} }
+	sendTick(newBudget())
+	if got := m.states(); got != "queued=600" {
+		t.Fatalf("after outage: %s", got)
+	}
+	tried := 0
+	for _, r := range m.rows {
+		switch r.attempts {
+		case 0:
+		case 1:
+			tried++
+			if !r.next.Equal(p.clock.Add(time.Minute)) {
+				t.Fatalf("row %d next %v", r.id, r.next.Sub(*p.clock))
+			}
+		default:
+			t.Fatalf("row %d has %d attempts", r.id, r.attempts)
+		}
+	}
+	if tried == 0 {
+		t.Fatal("no row was attempted")
+	}
+	h.answer = answerPM
+	*p.clock = p.clock.Add(2 * time.Minute)
+	for ticks := 0; m.count("queued") > 0 && ticks < 20; ticks++ {
+		sendTick(newBudget())
+	}
+	if got := m.states(); got != "sent=600" {
+		t.Fatalf("after recovery: %s", got)
 	}
 }
 

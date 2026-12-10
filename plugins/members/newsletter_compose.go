@@ -154,8 +154,24 @@ func buildIssueBody(entityID string, s nlSettings) (issueBody, error) {
 		if len(h) > maxMailPart || len(t) > maxMailPart {
 			return issueBody{}, errTooLarge
 		}
+		if s.provider() == "postmark" && !postmarkFits(b, v, h, t, p, s) {
+			return issueBody{}, errTooLarge
+		}
 	}
 	return b, nil
+}
+
+// postmarkFits reports whether the worst-case message, encoded the way the
+// Postmark adapter sends it, stays within the single-message cap. Both mail
+// parts travel in one JSON object, so each part within maxMailPart is not
+// enough.
+func postmarkFits(b issueBody, variant, h, t string, p personal, s nlSettings) bool {
+	pm := postmark{s}
+	w, err := pm.encode(outMsg{
+		Code: strings.Repeat("0", 32), To: strings.Repeat("a", 254), Variant: variant,
+		Subject: b.Subject, HTML: h, Text: t, Headers: listUnsubHeaders(p.UnsubURL),
+	})
+	return err == nil && len(w)+2 <= pmMaxOne
 }
 
 // maxSubjectBytes is the host's cap for a mail subject, in bytes.

@@ -22,6 +22,8 @@ The plugin owns four page paths:
 
 Create these pages with a section of the matching type (`members_pricing`, `members_signin`, `members_welcome`, `members_account`), or add a text block with the anchor `members` and the plugin fills it. A theme can put a Save button on a post with the `plugin/members/save` partial, called with a value that holds the post's `id` and `path`, or with a plain form that posts `entity_id` and `return_to` to `/p/members/save`.
 
+`GET /p/members/session` tells a theme's header who is signed in. It answers `{"signed_in":false}` for a visitor without an active session, and `{"signed_in":true,"name":"...","saved":3,"account_url":"/account","signout_url":"/account"}` for a member. `name` is empty when the member gave none, and `saved` is the number of saved posts. Sign-out is a form on `/account` (it needs the page's token), so `signout_url` points there. The answer is `Cache-Control: private, no-store` and never holds the address. Any other answer (an error, a 404 on a site without the plugin) means signed out.
+
 The pages work without JavaScript.
 
 ### Members-only posts
@@ -88,7 +90,7 @@ The From address of every mail is the site's own mail identity; a plugin cannot 
 
 Every row belongs to one member and is deleted with the member, except the request counters, suppressions, snapshots and import runs at the end of this list.
 
-- **Members**: email address, name, note, status, how they arrived (the page they signed up on), when they joined, confirmed and were last active, and an optional complimentary tier and end date. For a paying member also the plan: tier, status, interval, the end of the current period, whether it ends then, the Stripe customer and subscription ids and the time of the last Stripe event applied. Kept while the member is active. Unsubscribed or lapsed members with no activity for `retention_months` months (default 24) are deleted, unless they hold a plan, were paid up to a date inside that period, or have a complimentary plan that has no end or ended inside it. Unconfirmed (pending) members are deleted after 30 days. Neither rule deletes a member who holds a plan or has a signed-out purchase waiting to be claimed while its subscription is live.
+- **Members**: email address, name, note, status, how they arrived (the page they signed up on), when they joined, confirmed and were last active, and an optional complimentary tier and end date. For a paying member also the plan: tier, status, interval, the end of the current period, whether it ends then, the Stripe customer and subscription ids and the time of the last Stripe event applied. Members with no activity for `retention_months` months (default 24) are deleted when they are no longer readers. That covers members who unsubscribed as imported or lapsed, and members who are still active but unsubscribed by the link in an email or whose paid plan ended, when they are also on no email list. Activity is a sign-in by email link, or a signed-in visit to the site (a visit renews the session about once an hour); a reader who keeps using the site is kept. This holds unless they hold a plan, were paid up to a date inside that period, or have a complimentary plan that has no end or ended inside it. Unconfirmed (pending) members are deleted after 30 days. Neither rule deletes a member who holds a plan or has a signed-out purchase waiting to be claimed while its subscription is live.
 - **Consents**: the wording version, the page, how the consent was given (form, admin, import or checkout), whether it was confirmed and when. This is the proof of consent; it goes with the member.
 - **Tiers**: what the owner typed (name, slug, benefits, currency, prices, trial days, founding cap, order) and the Stripe product and price ids. Not member data. Kept; an archived tier stays so members and posts that use it keep their label.
 - **Stripe events** (`stripe_events`): the id and type of each event the webhook applied, and a one-time claim (a hash of the Checkout session id) for each Checkout return, with the time. Used so an event or a return is applied once. Deleted after 90 days.
@@ -121,12 +123,12 @@ An issue needs a **postal address** in Settings before the first send; without i
 
 Choose one under **Newsletter provider**. Keys are write-only settings that only the owner can read or change; an editor can plan and test but never sees a key.
 
-- **Site mail** (default): the site's own mail identity and its hourly quota (the Permissions tab shows it, default 360). The newsletter and the welcome email use at most half of it, so the other half stays for sign-in and confirmation links. It cannot add a List-Unsubscribe header, so the unsubscribe link is in the body only. Use it for small lists within the quota.
+- **Site mail** (default): the site's own mail identity and its hourly quota (the Permissions tab shows it, default 360). The newsletter and the welcome email use at most half of it, so the other half stays for sign-in and confirmation links. On a host that accepts mail headers, newsletter issues (and test sends) carry the List-Unsubscribe headers too; the welcome email and an older host have the unsubscribe link in the body only. Use it for small lists within the quota.
 - **Postmark**: server token, message stream (default `broadcast`), batches of up to 500. The best choice for large lists.
 - **Amazon SES**: access key id and secret with `ses:SendEmail` only, and one of four regions (us-east-1, us-west-2, eu-west-1, eu-central-1). One call per recipient.
 - **Mailgun**: API key, sending domain and region (US or EU). One call per recipient.
 
-Pace: the send runs once a minute within a few seconds of work. Mailgun and Amazon SES send about 1,560 messages an hour (26 a minute); a list of 20,000 takes about 13 hours. Postmark sends about 250 to 800 a minute, depending on the length of the post and Postmark's response time (a minute's send is built and sent in batches of about half a megabyte); a list of 20,000 takes about 25 to 80 minutes. For a large list use Postmark. Site mail is limited by the quota above.
+Pace: the send runs once a minute within a few seconds of work. Mailgun and Amazon SES send about 1,560 messages an hour (26 a minute); a list of 20,000 takes about 13 hours. Postmark is faster but each request is small: a request carries at most 192 KiB of messages (one message alone may be up to 384 KiB), and a minute's send is built 128 KiB of mail at a time, one Postmark call per step. A short post fits many messages in a request and a long one only a few, so the pace falls as the post grows: expect on the order of a hundred messages a minute for a typical post, and a list of 20,000 takes hours. A post whose single Postmark message would exceed 384 KiB is refused when you plan or test-send it. For a large list Postmark is still the best choice. Site mail is limited by the quota above.
 
 The **sender email** must be verified with the provider you use; it is the From address for Postmark, Amazon SES and Mailgun. Site mail always sends from the site's own identity.
 
@@ -158,7 +160,7 @@ On by default (**Send a welcome email**). A member who confirms a signup through
 
 ### Unsubscribe
 
-Every issue and welcome email has an unsubscribe link at `/p/members/unsubscribe`. Mail sent through Postmark, Amazon SES or Mailgun also carries `List-Unsubscribe` and `List-Unsubscribe-Post` headers (RFC 8058), so a mail app offers one-click unsubscribe. A GET on the link shows a confirmation page, in the same plain page style as the other plugin pages; only a POST (the mail app) or the page's button unsubscribes, so link scanners cannot do it. An unsubscribed member leaves every list and gets no more issues.
+Every issue and welcome email has an unsubscribe link at `/p/members/unsubscribe`. Newsletter issues sent through Postmark, Amazon SES, Mailgun or (on a host that accepts mail headers) site mail also carry `List-Unsubscribe` and `List-Unsubscribe-Post` headers (RFC 8058), so a mail app offers one-click unsubscribe. A GET on the link shows a confirmation page, in the same plain page style as the other plugin pages; only a POST (the mail app) or the page's button unsubscribes, so link scanners cannot do it. An unsubscribed member leaves every list and gets no more issues.
 
 ### Tracking and privacy
 

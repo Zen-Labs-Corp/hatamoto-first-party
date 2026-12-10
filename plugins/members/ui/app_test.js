@@ -3,7 +3,20 @@
 // checks the pure helpers.
 "use strict";
 const assert = require("node:assert/strict");
-const { emailsLabel, sinceLabel, parseLabels, planLabel, csvPath, canDelete, TABS } = require("./app.js");
+
+// A minimal fake DOM, enough for toolbar() and copyField().
+class Node {
+  constructor(tag) { this.tag = tag; this.children = []; }
+  append(...kids) { this.children.push(...kids); }
+  addEventListener() {}
+  find(pred, out = []) {
+    if (pred(this)) out.push(this);
+    for (const c of this.children) if (typeof c !== "string") c.find(pred, out);
+    return out;
+  }
+}
+global.document = { createElement: (tag) => new Node(tag) };
+const { emailsLabel, sinceLabel, parseLabels, planLabel, csvPath, canDelete, TABS, toolbar, copyField } = require("./app.js");
 
 assert.equal(emailsLabel(2, 3), "2 of 3");
 assert.deepEqual(parseLabels(" a, b ,,a"), ["a", "b"]);
@@ -62,3 +75,19 @@ assert.equal(tiers.foundingLabel({ founding: false }), "-");
 assert.equal(tiers.trialLabel(14), "14 days");
 assert.equal(tiers.trialLabel(0), "-");
 console.log("members ui: ok");
+
+// Every toolbar control is named by a label tied to its id.
+const bar = toolbar();
+const controls = bar.find((n) => n.tag === "select" || (n.tag === "input" && !["hidden", "radio", "checkbox"].includes(n.type)));
+assert.equal(controls.length, 3);
+const labels = bar.find((n) => n.tag === "label");
+for (const c of controls) {
+  assert.ok(c.id, "control has an id");
+  const l = labels.find((x) => x.htmlFor === c.id);
+  assert.ok(l && l.textContent, `label for ${c.id}`);
+}
+const field = copyField("/x");
+assert.equal(field.tag, "label");
+assert.equal(field.find((n) => n.tag === "input").length, 1);
+assert.equal(field.find((n) => n.tag === "span")[0].textContent, "CSV address");
+assert.equal(copyField("/x", "Other").find((n) => n.tag === "span")[0].textContent, "Other");

@@ -36,8 +36,9 @@ type fakeHost struct {
 	mails    []map[string]any
 	logs     []string
 	entities []map[string]any
-	quota    int              // mail recipients per hour the permissions call reports; 0 = none
-	hostErr  map[string]error // fails every call of that function
+	quota    int                             // mail recipients per hour the permissions call reports; 0 = none
+	hostErr  map[string]error                // fails every call of that function
+	mailErr  func(args map[string]any) error // fails a mail.send call by its arguments
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
@@ -69,6 +70,11 @@ func (h *fakeHost) handle(fn string, args, out any) error {
 		h.logs = append(h.logs, msg)
 		return nil
 	case sdk.FnMailSend:
+		if h.mailErr != nil {
+			if err := h.mailErr(a); err != nil {
+				return err
+			}
+		}
 		h.mails = append(h.mails, a)
 		return nil
 	case "permissions":
@@ -380,6 +386,19 @@ func (h *fakeHost) useModel() *model {
 			}
 		}
 		return "[]", 0, nil
+	}
+	h.db[sqlSessionInfo] = func(a []any) (string, int64, error) {
+		r := m.member(argInt(a, 0))
+		if r == nil {
+			return "null", 0, nil
+		}
+		n := 0
+		for _, s := range m.saved {
+			if s.MemberID == r.ID {
+				n++
+			}
+		}
+		return mustJSON(map[string]any{"name": r.Name, "saved": n}), 0, nil
 	}
 	h.db[sqlSlideSession] = func(a []any) (string, int64, error) {
 		for _, s := range m.sessions {
@@ -740,7 +759,21 @@ func (h *fakeHost) usePruneModel(m *model) {
 		})
 	}
 	h.db[sqlPruneMembers] = members(func(r *memberRow, c time.Time) bool {
-		return (r.Status == "unsubscribed" || r.Status == "lapsed") && r.LastActive.Before(c) && !kept(r, c)
+		onList := func(id int64) bool {
+			for _, g := range m.segments {
+				if g.Kind == "list" && m.memberSegs[[2]int64{id, g.ID}] {
+					return true
+				}
+			}
+			return false
+		}
+		hasLists := slices.ContainsFunc(m.segments, func(g *segmentRow) bool { return g.Kind == "list" })
+		unsub := func(id int64) bool {
+			return slices.ContainsFunc(m.events, func(e *eventRow) bool { return e.MemberID == id && e.Kind == "prefs" && e.Ref == "unsubscribe" })
+		}
+		gone := r.Status == "active" && !onList(r.ID) &&
+			(unsub(r.ID) || (slices.Contains([]string{"canceled", "incomplete_expired"}, m.plans[r.ID].Status) && hasLists))
+		return (r.Status == "unsubscribed" || r.Status == "lapsed" || gone) && r.LastActive.Before(c) && !kept(r, c)
 	})
 	h.db[sqlPruneStripeEvents] = func(a []any) (string, int64, error) {
 		cutoff, limit := argTime(a, 0), int(argInt(a, 1))

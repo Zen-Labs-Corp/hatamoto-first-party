@@ -23,7 +23,7 @@
 <p>We'll email you a link to confirm. No password.</p>
 {{else}}<h2>Sign in</h2>
 <p>We'll email you a link. No password.</p>
-{{end}}<form method="post" action="/p/members/signin"><input type="hidden" name="from" value="{{$c.from}}">{{if $c.join}}<input type="hidden" name="join" value="1">{{end}}<label>Email<input type="email" name="email" required></label><p><button type="submit">Email me a link</button></p></form>
+{{end}}<form method="post" action="/p/members/signin"><input type="hidden" name="from" value="{{$c.from}}">{{if $c.join}}<input type="hidden" name="join" value="1">{{end}}<label>Email<input type="email" name="email" required autocomplete="email"></label><p><button type="submit">Email me a link</button></p></form>
 <p><small>The link works once, for 15 minutes.</small></p>
 {{if not $c.join}}<p><small>Not a member yet? <a href="/signin?join=1&from={{$c.from}}">Join free</a></small></p>
 {{end}}{{end}}</div>{{end}}

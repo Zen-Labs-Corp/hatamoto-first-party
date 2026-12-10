@@ -125,6 +125,41 @@ assert.deepEqual(h.PRESETS, [["platform-s", "Platform S"], ["platform-g", "Platf
   assert.deepEqual(calls.filter((c) => c !== "/admin/import/runs"), ["/admin/import/chunk", "/admin/import/dry-run", "/admin/import/dry-run"]);
   assert.ok(find(panel, (n) => n.textContent === "Free members"), "the dry run is shown");
 
+  // The paste box and every mapping select are named by a label tied to their id.
+  {
+    const p2 = mk("div");
+    await globalThis.membersImport.mount(p2, { api: async (m, path) => (path === "/admin/import/runs" ? { runs: [] } : { ok: true }), el: mk, say() {}, run: (f) => f(),
+      confirmButton: (l) => mk("button", { textContent: l }), copyField: () => mk("div") });
+    const all = (n, pred, out = []) => { if (n && typeof n === "object") { if (pred(n)) out.push(n); (n.kids || []).forEach((k) => all(k, pred, out)); } return out; };
+    const paste = find(p2, (n) => n.tag === "textarea");
+    assert.equal(paste.id, "imp-paste");
+    paste.value = "email,name\na@example.com,A\n";
+    await find(p2, (n) => n.textContent === "Use pasted text").on.click();
+    const preset = find(p2, (n) => n.tag === "select");
+    preset.value = "generic";
+    await preset.on.change();
+    const maps = all(p2, (n) => n.tag === "select" && /^imp-map-/.test(n.id || ""));
+    assert.ok(maps.length >= 2, "mapping selects are drawn");
+    const labels = all(p2, (n) => n.tag === "label");
+    for (const id of ["imp-paste", ...maps.map((m) => m.id)]) {
+      assert.ok(labels.some((l) => l.htmlFor === id), `label for ${id}`);
+    }
+  }
+
+  // The read-only dry-run CSV text box is named by a label too.
+  {
+    const p3 = mk("div");
+    globalThis.hatamoto = { route: async () => ({ status: 200, body: "line,email\n1,a@example.com\n" }) };
+    await globalThis.membersImport.mount(p3, { api, el: mk, say() {}, run: (f) => f(), confirmButton: (l) => mk("button", { textContent: l }), copyField: () => mk("div") });
+    find(p3, (n) => n.tag === "textarea").value = "email\na@example.com\n";
+    await find(p3, (n) => n.textContent === "Use pasted text").on.click();
+    await find(p3, (n) => n.textContent === "Check file").on.click();
+    await find(p3, (n) => n.textContent === "Download dry-run CSV").on.click();
+    const area = find(p3, (n) => n.tag === "textarea" && n.readOnly);
+    assert.ok(area && area.id, "the CSV text box has an id");
+    assert.ok(find(p3, (n) => n.tag === "label" && n.htmlFor === area.id), "label for the CSV text box");
+  }
+
   // source scan
   const src = fs.readFileSync(`${__dirname}/import.js`, "utf8");
   for (const banned of ["innerHTML", "fetch(", "Blob", "download", "localStorage", "onclick", " style="]) {

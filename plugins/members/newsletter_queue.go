@@ -23,8 +23,9 @@ const (
 	maxAttempts = 5
 	// renderWindow is the rendered bytes (html and text) held at once: a batch
 	// is built, sent and dropped before the next is rendered. The plugin's
-	// memory is 16 MiB, of which about 5 MiB is a safe live set.
-	renderWindow = 512 << 10
+	// memory is 16 MiB; the window, its encoded copy and one request body
+	// (Postmark: pmMaxBytes) stay well under 1 MiB together.
+	renderWindow = 128 << 10
 )
 
 // retryDelays are the waits before attempt 2, 3, 4 and 5.

@@ -1,14 +1,19 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"strconv"
 )
 
 const (
-	pmURL      = "https://api.postmarkapp.com/email/batch"
-	pmMaxMsgs  = 500
-	pmMaxBytes = 900 << 10 // http.fetch caps a request at 1 MiB
+	pmURL     = "https://api.postmarkapp.com/email/batch"
+	pmMaxMsgs = 500
+	// pmMaxBytes bounds one request body: far below the ~700 KB at which a 16 MiB
+	// guest trapped (the body is copied ~4 times on its way to http.fetch).
+	pmMaxBytes = 192 << 10
+	// pmMaxOne is the largest single message sent alone; above it, too_large.
+	pmMaxOne = 384 << 10
 )
 
 type pmHeader struct {
@@ -66,19 +71,32 @@ func fromAddress(s nlSettings) string {
 	return oneLine(s.SenderEmail)
 }
 
-func (p postmark) size(m outMsg) int {
-	b, _ := json.Marshal(p.wire(m))
-	return len(b)
+// encode marshals one message once. HTML is left unescaped so the bytes
+// counted against the cap are the bytes sent.
+func (p postmark) encode(m outMsg) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(p.wire(m)); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
 // chunk is greedy: a batch grows while it holds fewer than 500 messages and its
-// marshalled JSON stays within 900 KiB. An oversize message is its own batch.
+// marshalled JSON stays within 192 KiB. Each message is encoded here once and
+// the bytes are kept on Wire for send. An oversize message is its own batch.
 func (p postmark) chunk(msgs []outMsg) [][]outMsg {
 	var out [][]outMsg
 	var cur []outMsg
 	size := 2
 	for _, m := range msgs {
-		n := p.size(m)
+		w, err := p.encode(m)
+		if err != nil {
+			w = nil // send reports the encode failure
+		}
+		m.Wire = w
+		n := len(w)
 		if len(cur) > 0 && (len(cur) >= pmMaxMsgs || size+n+1 > pmMaxBytes) {
 			out = append(out, cur)
 			cur, size = nil, 2
@@ -93,15 +111,29 @@ func (p postmark) chunk(msgs []outMsg) [][]outMsg {
 }
 
 func (p postmark) send(batch []outMsg, b *budget) []sendResult {
-	wire := make([]pmMsg, len(batch))
+	wires := make([][]byte, len(batch))
+	size := 1
 	for i, m := range batch {
-		wire[i] = p.wire(m)
+		w := m.Wire
+		if w == nil {
+			var err error
+			if w, err = p.encode(m); err != nil {
+				return all(batch, outFailed, "encode")
+			}
+		}
+		wires[i] = w
+		size += len(w) + 1
 	}
-	body, err := json.Marshal(wire)
-	if err != nil {
-		return all(batch, outFailed, "encode")
+	body := make([]byte, 0, size)
+	body = append(body, '[')
+	for i, w := range wires {
+		if i > 0 {
+			body = append(body, ',')
+		}
+		body = append(body, w...)
 	}
-	if len(body) > pmMaxBytes {
+	body = append(body, ']')
+	if (len(batch) == 1 && len(body) > pmMaxOne) || (len(batch) > 1 && len(body) > pmMaxBytes) {
 		return all(batch, outFailed, "too_large")
 	}
 	resp := fetchFn(fetchReq{

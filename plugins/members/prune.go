@@ -35,8 +35,19 @@ const (
 		`AND (comp_until IS NULL OR comp_until < $1::timestamptz) ` +
 		`AND NOT (comp_tier IS NOT NULL AND comp_until IS NULL) ` +
 		`AND NOT EXISTS (SELECT 1 FROM pending_claims c WHERE c.member_id = members.id AND NOT (c.` + claimEnded + `))`
-	sqlPruneMembers = `DELETE FROM members WHERE id IN (SELECT id FROM members WHERE status IN ('unsubscribed', 'lapsed') AND last_active_at < $1::timestamptz ` +
-		`AND ` + keepPlanSQL + ` LIMIT $2::int)`
+	// onNoListSQL: the member is on no email list.
+	onNoListSQL = `NOT EXISTS (SELECT 1 FROM member_segments ms JOIN segments g ON g.id = ms.segment_id ` +
+		`WHERE ms.member_id = members.id AND g.kind = 'list')`
+	// goneSQL is a member whose status stays active (it gates web access, D29)
+	// but who left the newsletter: an unsubscribe link (the prefs/unsubscribe
+	// event, which unsubscribe writes and nothing prunes), or a paid plan that
+	// ended while the site has lists and the member is on none. A member still
+	// on a list is a reader and is kept.
+	goneSQL = `(status = 'active' AND ` + onNoListSQL + ` AND (` +
+		`EXISTS (SELECT 1 FROM events e WHERE e.member_id = members.id AND e.kind = 'prefs' AND e.ref = 'unsubscribe') ` +
+		`OR (coalesce(plan_status, '') IN ('canceled', 'incomplete_expired') AND EXISTS (SELECT 1 FROM segments WHERE kind = 'list'))))`
+	sqlPruneMembers = `DELETE FROM members WHERE id IN (SELECT id FROM members WHERE (status IN ('unsubscribed', 'lapsed') OR ` + goneSQL + `) ` +
+		`AND last_active_at < $1::timestamptz AND ` + keepPlanSQL + ` LIMIT $2::int)`
 	sqlPrunePending = `DELETE FROM members WHERE id IN (SELECT id FROM members WHERE status = 'pending' AND created_at < $1::timestamptz ` +
 		`AND ` + keepPlanSQL + ` LIMIT $2::int)`
 	sqlPruneTokens = `DELETE FROM sign_in_tokens WHERE token_hash IN (SELECT token_hash FROM sign_in_tokens WHERE created_at < $1::timestamptz LIMIT $2::int)`

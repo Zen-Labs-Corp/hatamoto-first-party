@@ -143,3 +143,12 @@ func TestReadmeDryRunCSVColumns(t *testing.T) {
 		t.Fatalf("README columns %v, header %v", got, dryRunCSVHead)
 	}
 }
+
+func TestReadmeSessionEndpoint(t *testing.T) {
+	use := readmeSection(t, "Use")
+	for _, want := range []string{"`GET /p/members/session`", "private, no-store", `"signed_in":false`, "signout_url"} {
+		if !strings.Contains(use, want) {
+			t.Errorf("README Use does not mention %s", want)
+		}
+	}
+}

@@ -40,7 +40,7 @@ func TestManifestIsValidForTheSDK(t *testing.T) {
 	if ok, err := m.Compatible(); !ok || err != nil {
 		t.Fatalf("Compatible() = %v, %v", ok, err)
 	}
-	if m.Name != "members" || m.SDK != "^0.31" || m.Version != "0.1.2" {
+	if m.Name != "members" || m.SDK != "^0.31" || m.Version != "0.1.3" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 	mod, err := os.ReadFile("go.mod")
@@ -205,6 +205,8 @@ func TestManifestDeclaresEveryPageQueryKey(t *testing.T) {
 var contractRoutes = []string{
 	"POST /signup", "POST /signin", "GET /verify", "POST /verify", "POST /signout",
 	"POST /save", "POST /unsave", "POST /prefs", "GET /export/me",
+	// header state for themes, 0.1.3
+	"GET /session",
 	"GET /admin/me", "GET /admin/members", "POST /admin/members",
 	"POST /admin/members/{id}/labels", "POST /admin/members/{id}/comp", "GET /admin/members.csv",
 	// newsletter

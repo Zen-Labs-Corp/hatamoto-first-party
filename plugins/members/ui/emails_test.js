@@ -121,6 +121,17 @@ const base = {
     assert.ok(text.includes(want), `missing ${want}`);
   }
   assert.ok(!text.includes("Send blocked"));
+  {
+    // Every select and the main panel's inputs are named by a label tied to their id.
+    const labels = root.find((n) => n.tag === "label");
+    const named = (id) => labels.some((l) => l.htmlFor === id && (l.textContent || "").length > 0);
+    const selects = root.find((n) => n.tag === "select");
+    assert.deepEqual(selects.map((s) => s.id), ["em-post", "em-to", "em-test-variant"]);
+    for (const id of [...selects.map((s) => s.id), "em-value", "em-test-to"]) {
+      assert.ok(root.find((n) => n.id === id).length === 1, `${id} is unique`);
+      assert.ok(named(id), `label for ${id}`);
+    }
+  }
   const save = root.find((n) => n.tag === "button" && n.textContent === "Save")[0];
   assert.equal(save.disabled, false);
   // Cancel only on the planned issue.
