@@ -109,7 +109,7 @@ Everything lives in the plugin's own database. This release creates the whole da
 - **Mail templates**: the subject and opening text you changed on the Emails tab. Kept until you restore the default.
 - **Signing key**: one random key the plugin makes for its form tokens and calendar links. It is never shown.
 - **Audit log**: the staff user id and role, the action and the row it touched; it never holds customer data.
-- **Retention**: **Delete my account** anonymises one customer at once: name, address and phone go, future bookings are cancelled, the waitlist, sign-in links and sessions are dropped, and the credits, purchases, memberships, terms acceptances and past bookings stay for your records. It clears the Stripe customer id but does not cancel a Stripe subscription: cancel it in Stripe. The job that anonymises customers `retention_months` after the last visit still ships in a later release.
+- **Retention**: **Delete my account** anonymises one customer at once: name, address and phone go, future bookings are cancelled, the waitlist, sign-in links and sessions are dropped, and the credits, purchases, memberships, terms acceptances and past bookings stay for your records. It clears the Stripe customer id and cancels the customer's Stripe subscriptions; if Stripe cannot be reached the account is still deleted and the hourly upkeep retries the cancellation. The job that anonymises customers `retention_months` after the last visit still ships in a later release.
 
 ## Limits
 

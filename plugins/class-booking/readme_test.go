@@ -106,7 +106,7 @@ func TestReadmeDataKept(t *testing.T) {
 		"name, email address and an optional phone number", "Terms acceptances", "attendance", "Credits ledger", "Purchases",
 		"Stripe customer and subscription ids", "never receives, stores or logs card data", "hashed", "30 days", "90 days",
 		"`retention_months`", "24", "anonymised", "48 hours", "Delete my account", "Audit log",
-		"Stripe checkout", "payment intent", "invoice", "cancel it in Stripe",
+		"Stripe checkout", "payment intent", "invoice", "cancels the customer's Stripe subscriptions",
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("README Data kept does not say %q", want)

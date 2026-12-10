@@ -34,7 +34,7 @@ const dataSQL = `SELECT jsonb_build_object(
 // are cancelled, the waitlist, sessions and sign-in links are dropped. Credits,
 // purchases, memberships, terms acceptances and past bookings stay (the
 // finance and legal record) and keep pointing at the anonymised row. $1
-// customer.
+// customer. The Stripe subscriptions are cancelled first (endAccountMemberships).
 const deleteSQL = `WITH c AS (UPDATE cb_customers SET email = 'deleted-' || id || '@invalid', name = '', phone = NULL, stripe_customer_id = NULL, anonymised_at = now()
    WHERE id = $1::bigint AND anonymised_at IS NULL RETURNING id),
  b AS (UPDATE cb_bookings SET status = 'cancelled', cancelled_at = now(), updated_at = now()
@@ -78,6 +78,7 @@ func serveAccountDelete(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if v.Get("confirm") != "delete" {
 		return see303("/account", nil, cookies...)
 	}
+	endAccountMemberships(sess.CustomerID)
 	if err := dbJSON(deleteSQL, &struct{}{}, sess.CustomerID); err != nil {
 		logStep("delete account", err)
 		return plain(http.StatusServiceUnavailable, "try again later")

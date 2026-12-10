@@ -193,3 +193,46 @@ func TestPGDeletedCanSignUpAgain(t *testing.T) {
 		t.Errorf("%d new customer rows for the address, want 1", n)
 	}
 }
+
+// Deleting the account cancels the Stripe subscription and ends the
+// membership; when Stripe is down the membership stays for maintain to retry.
+func TestPGAccountDeleteEndsSubscription(t *testing.T) {
+	f := newAccountFixture(t)
+	f.e.settings = `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `"}`
+	sub := "sub_test_end1"
+	seed(t, f.e, `UPDATE cb_memberships SET stripe_subscription_id = $2 WHERE customer_id = $1`, f.id, sub)
+	st := useStripe(t)
+	st.answers["DELETE "+stripeAPI+"/v1/subscriptions/"+sub] = [2]string{"200", `{"id":"` + sub + `","status":"canceled"}`}
+	if res := f.c.post("/account/delete", url.Values{"confirm": {"delete"}}); res.Status != http.StatusSeeOther {
+		t.Fatalf("answer %d", res.Status)
+	}
+	if len(st.calls) != 1 || st.calls[0].method != "DELETE" {
+		t.Fatalf("Stripe calls %+v", st.calls)
+	}
+	if n := count(t, f.e, `SELECT count(*) FROM cb_memberships WHERE customer_id = $1 AND status = 'cancelled'`, f.id); n != 1 {
+		t.Error("the membership did not end")
+	}
+}
+
+func TestPGAccountDeleteStripeDownRetried(t *testing.T) {
+	f := newAccountFixture(t)
+	f.e.settings = `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `"}`
+	sub := "sub_test_end2"
+	seed(t, f.e, `UPDATE cb_memberships SET stripe_subscription_id = $2 WHERE customer_id = $1`, f.id, sub)
+	st := useStripe(t)
+	st.answers["DELETE "+stripeAPI+"/v1/subscriptions/"+sub] = [2]string{"503", `{}`}
+	if res := f.c.post("/account/delete", url.Values{"confirm": {"delete"}}); res.Status != http.StatusSeeOther {
+		t.Fatalf("answer %d", res.Status)
+	}
+	if n := count(t, f.e, `SELECT count(*) FROM cb_customers WHERE id = $1 AND anonymised_at IS NOT NULL`, f.id); n != 1 {
+		t.Fatal("the account must be deleted when Stripe fails")
+	}
+	if n := count(t, f.e, `SELECT count(*) FROM cb_memberships WHERE customer_id = $1 AND status = 'active'`, f.id); n != 1 {
+		t.Fatal("the membership must stay for a retry")
+	}
+	st.answers["DELETE "+stripeAPI+"/v1/subscriptions/"+sub] = [2]string{"200", `{}`}
+	endOrphanMemberships(func() bool { return false }, now().Add(5*time.Second))
+	if n := count(t, f.e, `SELECT count(*) FROM cb_memberships WHERE customer_id = $1 AND status = 'cancelled'`, f.id); n != 1 {
+		t.Error("maintain did not end the orphan membership")
+	}
+}

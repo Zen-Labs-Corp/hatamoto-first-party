@@ -43,4 +43,8 @@ func maintain(budget time.Duration) {
 		return
 	}
 	resyncProducts(over, deadline)
+	if over() {
+		return
+	}
+	endOrphanMemberships(over, deadline)
 }

@@ -20,7 +20,7 @@ func TestMaintainSwallowsHostErrors(t *testing.T) {
 	}
 	maintain(time.Second)
 	// every step runs and logs its own failure: a broken step never starves the others
-	want := []string{"class-booking generate failed: unavailable", "class-booking prune events failed: unavailable", "class-booking expire credits failed: unavailable"}
+	want := []string{"class-booking generate failed: unavailable", "class-booking prune events failed: unavailable", "class-booking expire credits failed: unavailable", "class-booking orphan memberships failed: unavailable"}
 	if strings.Join(h.logs, "|") != strings.Join(want, "|") {
 		t.Errorf("logs = %v", h.logs)
 	}
@@ -37,6 +37,9 @@ func TestMaintainBudget(t *testing.T) {
 	h.answer = func(c call) (string, error) {
 		if c.sql == activeRulesSQL {
 			return oneRule, nil
+		}
+		if c.sql == orphanMembershipsSQL {
+			return `[]`, nil
 		}
 		return `{"inserted":1}`, nil
 	}
