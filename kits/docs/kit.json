@@ -1,6 +1,6 @@
 {
   "name": "docs",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.30",
   "title": "Documentation site",
@@ -78,7 +78,8 @@
             "primaryCta": "Get started",
             "ctaUrl": "/docs/getting-started",
             "secondaryCta": "Changelog",
-            "secondaryCtaUrl": "/changelog"
+            "secondaryCtaUrl": "/changelog",
+            "commandChip": "install your-product"
           }
         },
         {
@@ -92,13 +93,13 @@
                 "title": "Getting started",
                 "description": "Install it and run it for the first time.",
                 "link": "/docs/getting-started",
-                "linkText": "Start"
+                "linkText": "Install and run it"
               },
               {
                 "title": "Quickstart",
                 "description": "The shortest path from nothing to a working result.",
                 "link": "/docs/getting-started/quickstart",
-                "linkText": "Follow"
+                "linkText": "Follow the quickstart"
               },
               {
                 "title": "Support",
