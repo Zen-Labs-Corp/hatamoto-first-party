@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"hatamoto.dev/sdk"
 )
@@ -126,7 +127,13 @@ func serveBook(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if refuse != nil {
 		return *refuse
 	}
-	expect := v.Get("expect")
+	return bookSource(v, sess, cookies, id, v.Get("expect"))
+}
+
+// bookSource books the session of a form for the expected source. A desk
+// booking owes the price of the product the form names when that is a drop-in
+// or an intro the customer may have; the booked screen shows it (owingProduct).
+func bookSource(v url.Values, sess *customerSession, cookies []sdk.SetCookie, id int64, expect string) sdk.HTTPResponse {
 	switch expect {
 	case "", "membership", "credit", "desk":
 	default:
@@ -145,8 +152,9 @@ func serveBook(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if classID == nil {
 		return seeBook(id, "", cookies)
 	}
+	category := classCategory(*classID)
 	res, err := bookSeat(bookArgs{
-		Session: id, Customer: sess.CustomerID, Category: classCategory(*classID),
+		Session: id, Customer: sess.CustomerID, Category: category,
 		AllowDesk: st.PayAtDesk, TermsVersion: st.TermsVersion, OpensBefore: opensBefore(st, now()),
 		TZ: st.Loc.String(), Expect: expect,
 	})
@@ -154,5 +162,40 @@ func serveBook(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logStep("book", err)
 		return seeBook(id, "", cookies)
 	}
+	if res.Reason == "booked" && res.Source == "desk" {
+		if owing := deskOwing(sess.CustomerID, v.Get("product"), category); owing > 0 {
+			q := url.Values{"session": {strconv.FormatInt(id, 10)}, "step": {"booked"}, "owing": {strconv.FormatInt(owing, 10)}}
+			return see303("/book", q, cookies...)
+		}
+	}
 	return seeBook(id, bookStep[res.Reason], cookies) // closed: no step
+}
+
+// deskOwing is the id of the product a desk booking owes the price of: the
+// product of the form when it is a drop-in or an intro the customer may have
+// for this class, else the cheapest drop-in; 0 when there is none or the
+// products cannot be read (the booked screen then names no price).
+func deskOwing(customer int64, raw, category string) int64 {
+	products, err := loadProducts()
+	if err != nil {
+		logStep("book products", err)
+		return 0
+	}
+	if id, ok := parseSessionID(raw); ok {
+		for _, p := range products {
+			if p.ID != id || !p.Active || (p.Kind != "drop-in" && p.Kind != "intro") || !appliesToClass(p, category) || strings.HasPrefix(p.AppliesTo, "room:") {
+				continue
+			}
+			if p.Kind == "intro" {
+				if used, err := introUsed(customer); err != nil || used {
+					break
+				}
+			}
+			return p.ID
+		}
+	}
+	if low := lowestDropIn(products); low != nil {
+		return low.ID
+	}
+	return 0
 }

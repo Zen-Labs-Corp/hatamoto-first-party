@@ -59,9 +59,8 @@ func TestPayStepShownWhenStripeReady(t *testing.T) {
 	if got := strings.Join(optionNames(c), ","); got != want {
 		t.Errorf("options %s, want %s", got, want)
 	}
-	desk, _ := c["desk"].(map[string]any)
-	if desk == nil || desk["label"] != "Pay at the desk · EUR 22" || desk["expect"] != "desk" || desk["csrf"] == "" {
-		t.Errorf("desk %v", c["desk"])
+	if c["desk"] != "Pay at the desk" {
+		t.Errorf("desk %v, want a label with no fixed price", c["desk"])
 	}
 	if c["button"] != "Pay with Stripe" || !strings.HasPrefix(c["greeting"].(string), "First time with us?") || c["note"] != payNote {
 		t.Errorf("content %v", c)
@@ -242,14 +241,14 @@ func TestPayStepMarkup(t *testing.T) {
 	for _, w := range []string{
 		`action="/p/class-booking/checkout"`, `name="csrf"`, `name="session" value="9"`, `type="radio" name="product" value="3" checked`,
 		`type="radio" name="product" value="2">`, "Intro: 3 classes · EUR 39", "3 classes in 21 days, first visit only", "Pay with Stripe",
-		"Card details are entered on Stripe&#39;s page.", `action="/p/class-booking/book"`, `name="expect" value="desk"`, "Pay at the desk · EUR 22", "Renews every month at EUR 119",
+		"Card details are entered on Stripe&#39;s page.", `<button type="submit" name="pay" value="desk">Pay at the desk</button>`, "Renews every month at EUR 119",
 	} {
 		if !strings.Contains(out, w) {
 			t.Errorf("section lacks %q:\n%s", w, out)
 		}
 	}
-	if strings.Count(out, "<form") != 2 {
-		t.Errorf("%d forms, want 2 (Stripe and desk)", strings.Count(out, "<form"))
+	if strings.Count(out, "<form") != 1 {
+		t.Errorf("%d forms, want 1 (the desk button shares the product choice)", strings.Count(out, "<form"))
 	}
 	// no price in any hidden field
 	if strings.Contains(out, `name="price"`) || strings.Contains(out, `name="amount"`) {
@@ -263,4 +262,18 @@ func TestPayStepMarkup(t *testing.T) {
 			t.Errorf("single product button %v", c["button"])
 		}
 	}
+}
+
+func TestOwingLineIsTheServersPrice(t *testing.T) {
+	pr := newPayRig(t, true)
+	for q, want := range map[string]string{
+		"3": "You pay EUR 39 at the desk.", "1": "You pay EUR 22 at the desk.",
+		"2": "You pay EUR 22 at the desk.", "99": "You pay EUR 22 at the desk.", "x": "You pay EUR 22 at the desk.",
+	} {
+		c := owingLine(map[string]any{"screen": "booked"}, q)
+		if c["owing"] != want {
+			t.Errorf("owing=%s: %v, want %q", q, c["owing"], want)
+		}
+	}
+	_ = pr
 }

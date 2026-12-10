@@ -1,8 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -178,5 +180,65 @@ func TestTermsNeedsTick(t *testing.T) {
 		if strings.Contains(c.sql, "cb_terms_acceptances") && (c.args[1] != 1 || (c.args[2] != "Lea" && c.args[2] != "")) {
 			t.Errorf("terms args %#v", c.args)
 		}
+	}
+}
+
+// deskRig answers the products and the intro check on top of the book rig.
+func deskRig(t *testing.T, introUsed bool) *bookRig {
+	t.Helper()
+	r := newBookRig(t)
+	inner := r.answer
+	r.answer = func(c call) (string, error) {
+		switch {
+		case c.sql == productsSQL:
+			b, _ := json.Marshal(priceList())
+			return string(b), nil
+		case strings.HasPrefix(c.sql, "SELECT to_jsonb(CASE WHEN $1::bigint = 0"):
+			return strconv.FormatBool(introUsed), nil
+		}
+		return inner(c)
+	}
+	return r
+}
+
+func TestPayAtDeskOwesTheChosenProduct(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		product   string
+		introUsed bool
+		want      string
+	}{
+		{"intro", "3", false, "/book?owing=3&session=7&step=booked"},
+		{"drop-in", "1", false, "/book?owing=1&session=7&step=booked"},
+		{"intro already used", "3", true, "/book?owing=1&session=7&step=booked"},
+		{"pack falls back to the drop-in", "2", false, "/book?owing=1&session=7&step=booked"},
+		{"membership falls back to the drop-in", "4", false, "/book?owing=1&session=7&step=booked"},
+		{"unknown product", "99", false, "/book?owing=1&session=7&step=booked"},
+		{"no product", "", false, "/book?owing=1&session=7&step=booked"},
+	} {
+		r := deskRig(t, c.introUsed)
+		res := r.post("/checkout", url.Values{"session": {"7"}, "product": {c.product}, "pay": {"desk"}})
+		if c.product == "" {
+			if res.Status != http.StatusBadRequest {
+				t.Errorf("%s: status %d, want 400", c.name, res.Status)
+			}
+			continue
+		}
+		if res.Status != http.StatusSeeOther || res.Headers["Location"] != c.want {
+			t.Errorf("%s: %d %q, want %q", c.name, res.Status, res.Headers["Location"], c.want)
+		}
+		if r.writes("claim_seq") != 1 {
+			t.Errorf("%s: %d booking statements, want 1", c.name, r.writes("claim_seq"))
+		}
+	}
+}
+
+func TestPayAtDeskNeedsASession(t *testing.T) {
+	r := deskRig(t, false)
+	if res := r.post("/checkout", url.Values{"product": {"1"}, "pay": {"desk"}}); res.Status != http.StatusBadRequest {
+		t.Errorf("status %d, want 400", res.Status)
+	}
+	if r.writes("claim_seq") != 0 {
+		t.Error("booked without a session")
 	}
 }

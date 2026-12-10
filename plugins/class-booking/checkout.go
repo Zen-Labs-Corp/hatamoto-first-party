@@ -92,6 +92,12 @@ func checkout(r sdk.HTTPRequest) sdk.HTTPResponse {
 			return plain(http.StatusBadRequest, http.StatusText(http.StatusBadRequest))
 		}
 	}
+	if v.Get("pay") == "desk" {
+		if session == 0 {
+			return plain(http.StatusBadRequest, http.StatusText(http.StatusBadRequest))
+		}
+		return bookSource(v, sess, cookies, session, "desk")
+	}
 	action := v.Get("action")
 	if action != "" && action != "abandon" {
 		return plain(http.StatusBadRequest, http.StatusText(http.StatusBadRequest))

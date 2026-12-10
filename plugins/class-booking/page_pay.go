@@ -49,6 +49,9 @@ func payStep(c map[string]any, v *bookView, id int64, q map[string]string, sess 
 	screen, _ := c["screen"].(string)
 	holding := screen == "booked" && v.BookingStatus != nil && *v.BookingStatus == "held" && v.BookingSource == "card"
 	desk := screen == "confirm" && c["expect"] == "desk"
+	if screen == "booked" && !holding && q["owing"] != "" {
+		return owingLine(c, q["owing"])
+	}
 	if !holding && !desk && screen != "pay" {
 		return c
 	}
@@ -156,11 +159,7 @@ func payContent(sessionID int64, sess *customerSession, offered, all []product, 
 		}
 	}
 	if s.PayAtDesk {
-		label := "Pay at the desk"
-		if low := lowestDropIn(all); low != nil {
-			label += " · " + shortMoney(low.PriceCents, low.Currency)
-		}
-		c["desk"] = map[string]any{"csrf": sess.CSRF, "session": sid, "expect": "desk", "label": label}
+		c["desk"] = "Pay at the desk"
 	}
 	return c
 }
@@ -182,4 +181,26 @@ func lowestDropIn(ps []product) *product {
 		}
 	}
 	return low
+}
+
+// owingLine adds what a desk booking owes to the booked screen. The price is
+// the server's: the query only names a drop-in or an intro, anything else owes
+// the cheapest drop-in. It fails open: no line when the products cannot be read.
+func owingLine(c map[string]any, raw string) map[string]any {
+	products, err := loadProducts()
+	if err != nil {
+		logStep("page products", err)
+		return c
+	}
+	id, _ := parseSessionID(raw)
+	owing := lowestDropIn(products)
+	for i, p := range products {
+		if p.ID == id && p.Active && (p.Kind == "drop-in" || p.Kind == "intro") && !strings.HasPrefix(p.AppliesTo, "room:") {
+			owing = &products[i]
+		}
+	}
+	if owing != nil {
+		c["owing"] = "You pay " + shortMoney(owing.PriceCents, owing.Currency) + " at the desk."
+	}
+	return c
 }
