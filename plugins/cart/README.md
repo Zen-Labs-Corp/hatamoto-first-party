@@ -7,10 +7,12 @@ The buy box with variants and live stock on product pages, the cart page with it
 ## Permissions
 
 - `entities.read`: reads product entries (price, variants, purchase rules, path).
+- `terms.read`: reads the category names of a product entry (the feed, the structured data and the `category` filter of the products source).
 - `db`: the plugin's own `plugin_cart` schema: carts, cart lines and the stock table (read only here).
 - `settings`: reads the plugin's own settings (currency, tax, Stripe keys, order texts).
 - `http.fetch`, host `api.stripe.com` only: opens and closes Stripe Checkout sessions.
 - `mail.send`: the order confirmation and the notices to the owner.
+- `builder.data`: answers the page builder's `products` source (product cards).
 - `log`: one warning line when an upkeep or mail step fails (step and error code only, never a key or a body).
 
 ## Settings
@@ -18,6 +20,26 @@ The buy box with variants and live stock on product pages, the cart page with it
 - **Stripe secret key** (`sk_...` or restricted `rk_...`) and **Stripe webhook secret** (`whsec_...`): both are write-only. With a test key (`sk_test_`, `rk_test_`) the pages show a "test mode" banner. Without both, checkout stays closed.
 - **Owner email**: receives the new order, stock-ran-out and address-check notices. Leave it empty and those are not sent (the customer's confirmation still is).
 - **Order confirmation text**: added to the customer's email. **Order prefix** (for example `HL-`), **Shop name**, **Sender name**, **Terms path** (default `/terms-of-sale`), **Hold minutes** (30 to 60), tax and promotion code options.
+- **Right of withdrawal** (`withdrawal`): `auto` (on when the shop country is in the EU), `on` or `off`. **Withdrawal days** (14 to 365) and **Grace days after sending** (0 to 60) set the window.
+- **Return address**: printed on the withdrawal receipt and email. **Return window (days)**: shown in the structured data as the return policy (0 means no returns).
+- **Keep order contact data (years)** (`retention_years`, 1 to 12, default 6): see Data kept.
+- **Product feed** (`feed_enabled`): serves `/p/cart/feed.xml`.
+
+## Product data for search and cards
+
+- Every published product page carries `Product` structured data (JSON-LD): name, brand, GTIN, image, description, category, facts, an `Offer` (or an `AggregateOffer` with one offer per variant), delivery details from the delivery zones and the return policy. Availability follows the live stock. If the stock cannot be read, the page carries no offer rather than a wrong one.
+- The page builder source `products` lists products as cards: `title`, `url`, `image`, and the attributes `id`, `price_text` ("from £14" when variants differ) and `availability` (`in_stock`, `low`, `sold_out`, `untracked`). Parameters: `category` (a term slug, or `kind:slug`) and `ids` (a comma list). One call reads the stock of all cards at once.
+- The template function `plugin_cart_availability` takes a product entry id and returns "Sold out", "Only N left" or an empty text; it never fails a page. Badges can be up to one page-cache lifetime late.
+
+## Free listings feed
+
+`/p/cart/feed.xml` is an RSS 2.0 product feed (Google Merchant fields), one item per product or variant, from published products only. It needs the site address (links are absolute) and answers 404 without it or when switched off. It is cached for one hour, sets no cookies and holds no personal data.
+
+## Withdrawal
+
+With `withdrawal` on (for `auto`: a shop country in the EU), a paid order's page offers "Withdraw from contract" in two steps: the buyer picks the items (products flagged "no right of withdrawal" are shown but cannot be picked), confirms, and gets a receipt with the time in UTC; the same receipt goes to the buyer by email and a notice to the owner. One withdrawal is stored per order; repeating the request shows the same receipt.
+
+The window opens at payment. For delivery it closes the withdrawal days plus the grace days after the order was marked shipped; for collection, the withdrawal days after it was collected. Until then it stays open with no end date shown. The plugin records the request only: refunding is done by the owner.
 
 ## Set up payments
 
@@ -57,6 +79,10 @@ Both are strictly necessary and set only when the visitor changes the cart or a 
 Carts, cart lines and an optional order note, in `plugin_cart`. The catalogue stores no personal data (a note is free text the visitor writes). A cart is pruned 30 days after its last change.
 
 Orders, their lines, the delivery zones and pickup points, and the mail queue are kept in the same schema. A paid order holds the name, email, phone and delivery address Stripe collected; card data never reaches the site. Queued mail is deleted once sent.
+
+A withdrawal request stores the time, the chosen lines and nothing else: no name or address of its own.
+
+Orders older than **Keep order contact data (years)** are anonymised by the five-minute upkeep job: name, email, phone, delivery address, region, note and tracking link are cleared and the reason of any withdrawal is cleared. Lines, amounts, dates, countries and the payment reference stay for the accounts. A second run changes nothing.
 
 ## Pages
 
