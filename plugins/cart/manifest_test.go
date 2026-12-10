@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -64,5 +65,62 @@ func TestNoEntitySchema(t *testing.T) {
 func TestNoShippedSchemas(t *testing.T) {
 	if _, err := os.Stat("schemas"); !os.IsNotExist(err) {
 		t.Fatalf("schemas/ must not exist (err %v)", err)
+	}
+}
+
+func TestManifestCatalogue(t *testing.T) {
+	m := loadManifest(t, "plugin.json")
+	eq := func(what string, got, want []string) {
+		t.Helper()
+		if !slices.Equal(got, want) {
+			t.Errorf("%s = %v, want %v", what, got, want)
+		}
+	}
+	eq("permissions", m.Permissions, []string{"entities.read", "db", "settings", "log"})
+	eq("cookies", m.Cookies, []string{"cart", "msg"})
+	eq("request_headers", m.RequestHeaders, []string{"sec-fetch-site"})
+	eq("page_paths", m.PagePaths, []string{"/cart"})
+	eq("page_path_prefixes", m.PagePathPrefixes, []string{"/products/"})
+	if len(m.PageQuery)+len(m.Funcs)+len(m.BuilderSources)+len(m.AllowedHosts) != 0 || m.UI != nil {
+		t.Error("page_query, funcs, builder_sources, allowed_hosts and ui belong to later parts")
+	}
+	if len(m.Routes) != 4 {
+		t.Fatalf("routes = %v", m.Routes)
+	}
+	for i, p := range []string{"/add", "/update", "/remove", "/note"} {
+		if r := m.Routes[i]; r.Method != "POST" || r.Path != p || !r.Public {
+			t.Errorf("route %d = %+v, want public POST %s", i, r, p)
+		}
+	}
+	if len(m.Cron) != 1 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "5m" {
+		t.Errorf("cron = %v", m.Cron)
+	}
+	eq("settings", settingKeys(t, m), []string{"currency", "new_product_stock", "prices_include_tax", "shop_country", "tax_rate_percent"})
+	for _, banned := range []string{"site.scripts", "kv", "data.seal", "entities.write.own"} {
+		if slices.Contains(m.Permissions, banned) {
+			t.Errorf("permission %s must not be declared", banned)
+		}
+	}
+}
+
+// A manifest entry without its //go:wasmexport is skipped by core silently.
+func TestManifestWasmExports(t *testing.T) {
+	m := loadManifest(t, "plugin.json")
+	raw, err := os.ReadFile("exports_wasip1.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, sub := range regexp.MustCompile(`(?m)^//go:wasmexport (\S+)$`).FindAllStringSubmatch(string(raw), -1) {
+		got = append(got, sub[1])
+	}
+	slices.Sort(got)
+	if want := []string{"filter_render_page", "http_handle", "on_cron_maintain"}; !slices.Equal(got, want) {
+		t.Errorf("exports = %v, want %v", got, want)
+	}
+	for _, c := range m.Cron {
+		if !slices.Contains(got, "on_cron_"+c.Name) {
+			t.Errorf("cron %q has no export", c.Name)
+		}
 	}
 }

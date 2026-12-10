@@ -1,0 +1,61 @@
+package main
+
+import (
+	"strings"
+
+	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
+)
+
+func init() { guest.OnFilter(sdk.RenderPage, pageFilter) }
+
+// pageFilter fills the cart page and adds the buy box to product pages. Every
+// other page returns at once, before any host call: the hook runs on every
+// public page view of the site. It never fails a render: a host error or a
+// panic leaves the page as it was.
+func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			out, err = p, nil
+		}
+	}()
+	switch {
+	case p.Path == pathCart:
+		return cartPage(p), nil
+	case strings.HasPrefix(p.Path, prefixProducts) && p.Entity != nil && p.Entity.SchemaSlug == schemaProduct:
+		return buyPage(p), nil
+	}
+	return p, nil
+}
+
+// takeMessage reads the one-shot message cookie: its text ("" for an unknown
+// code) and the page with the cookie cleared. A page without the cookie is
+// returned as it was.
+func takeMessage(p sdk.PageContext) (sdk.PageContext, string) {
+	raw, has := p.Cookies[cookieMsg]
+	if !has {
+		return p, ""
+	}
+	var msg string
+	if code, n, ok := parseMsg(raw); ok {
+		msg = messageFor(code, n)
+	}
+	p.SetCookies = append(append([]sdk.SetCookie(nil), p.SetCookies...), clearMsg())
+	return p, msg
+}
+
+// placeBlock puts a section on the page: it replaces the cart block of the kit
+// page (the content block with the cart anchor) and keeps its id and title,
+// else it appends one block. p is not changed.
+func placeBlock(p sdk.PageContext, typ string, content map[string]any) sdk.PageContext {
+	blocks := append([]sdk.Block(nil), p.Blocks...)
+	for i, b := range blocks {
+		if b.Fields["anchor"] == anchorCart {
+			blocks[i] = sdk.Block{ID: b.ID, Type: typ, Title: b.Title, Content: content}
+			p.Blocks = blocks
+			return p
+		}
+	}
+	p.Blocks = append(blocks, sdk.Block{ID: cartBlockID, Type: typ, Content: content})
+	return p
+}

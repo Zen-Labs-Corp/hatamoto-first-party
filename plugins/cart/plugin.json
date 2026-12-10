@@ -3,5 +3,31 @@
   "version": "0.1.0",
   "sdk": "^0.30",
   "description": "Sell products from your own site: buy box with variants and live stock, cart, Stripe Checkout, delivery or collection, orders and refunds.",
-  "limits": { "memory_pages": 256, "max_instances": 4 }
+  "permissions": ["entities.read", "db", "settings", "log"],
+  "request_headers": ["sec-fetch-site"],
+  "cookies": ["cart", "msg"],
+  "page_paths": ["/cart"],
+  "page_path_prefixes": ["/products/"],
+  "routes": [
+    { "method": "POST", "path": "/add", "public": true },
+    { "method": "POST", "path": "/update", "public": true },
+    { "method": "POST", "path": "/remove", "public": true },
+    { "method": "POST", "path": "/note", "public": true }
+  ],
+  "cron": [{ "name": "maintain", "every": "5m" }],
+  "limits": {
+    "memory_pages": 256,
+    "max_instances": 4,
+    "hook_timeouts_ms": { "render.page": 2000, "http_handle": 10000, "on_cron_maintain": 10000 }
+  },
+  "settings_schema": {
+    "type": "object",
+    "properties": {
+      "shop_country": { "type": "string", "title": "Country", "default": "GB", "pattern": "^[A-Z]{2}$" },
+      "currency": { "type": "string", "title": "Currency", "default": "GBP", "pattern": "^[A-Z]{3}$" },
+      "prices_include_tax": { "type": "boolean", "title": "Prices include tax", "default": true },
+      "tax_rate_percent": { "type": "number", "title": "Tax rate (%)", "default": 0, "minimum": 0, "maximum": 100 },
+      "new_product_stock": { "type": "string", "title": "Stock for new products", "default": "sold_out", "enum": ["sold_out", "untracked"] }
+    }
+  }
 }

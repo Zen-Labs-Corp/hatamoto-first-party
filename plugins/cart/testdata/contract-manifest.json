@@ -25,7 +25,8 @@
     "sec-fetch-site"
   ],
   "cookies": [
-    "cart"
+    "cart",
+    "msg"
   ],
   "page_paths": [
     "/cart",

@@ -1,0 +1,294 @@
+package main
+
+import (
+	"mime"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
+	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
+)
+
+func init() { guest.OnHTTP(serve) }
+
+// maxFormBody caps a form post. The largest real one is a 500 character note.
+const maxFormBody = 8192
+
+// settings is the part of the plugin settings the catalogue reads.
+type settings struct {
+	Currency, NewStock string
+}
+
+var currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
+
+// readSettings reads the settings with the contract defaults for a missing or
+// malformed value. It fails only when the host does.
+func readSettings() (settings, error) {
+	s := settings{Currency: "GBP", NewStock: "sold_out"}
+	var raw map[string]any
+	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
+		return s, err
+	}
+	if c, _ := raw[sCurrency].(string); currencyRe.MatchString(c) {
+		s.Currency = c
+	}
+	if n, _ := raw[sNewStock].(string); n == "untracked" {
+		s.NewStock = n
+	}
+	return s, nil
+}
+
+// serve answers the four form routes. A visitor never sees an error page: a
+// refusal or a failure is a 303 with a message cookie. The one exception is a
+// cross-site post (CONTRACT.md § 8): 403, no cookie, no host call.
+func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			resp, err = see303(pathCart, msgCookie(cartmath.Refusal{Code: "error"})), nil
+		}
+	}()
+	pattern := r.Pattern
+	if pattern == "" {
+		pattern = r.Path
+	}
+	var handle func(url.Values, map[string]string) sdk.HTTPResponse
+	switch {
+	case r.Method != "POST":
+	case pattern == routeAdd:
+		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return add(f, c[cookieCart]) }
+	case pattern == routeUpdate:
+		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return update(f, c[cookieCart]) }
+	case pattern == routeRemove:
+		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return remove(f, c[cookieCart]) }
+	case pattern == routeNote:
+		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return note(f, c[cookieCart]) }
+	}
+	if handle == nil {
+		return plain(404, "Not found"), nil
+	}
+	if headerValue(r.Headers, hdrFetchSite) == "cross-site" {
+		return plain(403, "Forbidden"), nil
+	}
+	form, ok := parseForm(r)
+	if !ok {
+		return see303(pathCart), nil
+	}
+	return handle(form, r.Cookies), nil
+}
+
+func plain(status int, body string) sdk.HTTPResponse {
+	return sdk.HTTPResponse{Status: status, Body: body,
+		Headers: map[string]string{"Content-Type": "text/plain", "Cache-Control": "no-store"}}
+}
+
+// headerValue looks a request header up whatever the case of its name.
+func headerValue(h map[string]string, name string) string {
+	for k, v := range h {
+		if strings.EqualFold(k, name) {
+			return v
+		}
+	}
+	return ""
+}
+
+// parseForm reads a url-encoded form post of up to 8 KiB.
+func parseForm(r sdk.HTTPRequest) (url.Values, bool) {
+	mt, _, err := mime.ParseMediaType(headerValue(r.Headers, "content-type"))
+	if err != nil || mt != "application/x-www-form-urlencoded" || r.BodyB64 != "" || len(r.Body) > maxFormBody {
+		return nil, false
+	}
+	v, err := url.ParseQuery(r.Body)
+	return v, err == nil
+}
+
+// see303 answers 303 to a same-site path built by the plugin, never taken from
+// a form. A path that is not one falls back to the cart page.
+func see303(path string, cookies ...sdk.SetCookie) sdk.HTTPResponse {
+	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") || strings.ContainsFunc(path, func(r rune) bool { return r == '\\' || unicode.IsControl(r) }) {
+		path = pathCart
+	}
+	return sdk.HTTPResponse{Status: 303, Headers: map[string]string{"Location": path, "Cache-Control": "no-store"}, SetCookies: cookies}
+}
+
+// refuse answers a refused change: 303 with the message code, no cookie for a
+// cart, nothing written.
+func refuse(path, code string, n int) sdk.HTTPResponse {
+	return see303(path, msgCookie(cartmath.Refusal{Code: code, N: n}))
+}
+
+// request is what add and update both need: the validated form, the product
+// from its entry, the chosen variant and the live cart.
+type request struct {
+	set    settings
+	p      product
+	v      variant
+	qty    int
+	cartID string // the id a write goes to
+	live   bool   // that cart exists
+	lines  []cartLine
+	line   *cartLine // the line of this product and variant, nil when new
+	others int       // quantity of this product's other variants
+}
+
+// prepare validates a quantity change. A non-nil response is the refusal; it
+// goes back to the product page, or to the cart when toCart is set.
+func prepare(form url.Values, cookie string, toCart bool) (*request, *sdk.HTTPResponse) {
+	fail := func(path, code string, n int) (*request, *sdk.HTTPResponse) {
+		if toCart {
+			path = pathCart
+		}
+		r := refuse(path, code, n)
+		return nil, &r
+	}
+	key := form.Get(fieldVariant)
+	if key != "" && !variantKeyRe.MatchString(key) {
+		return fail(pathCart, "unknown", 0)
+	}
+	qty, err := strconv.Atoi(strings.TrimSpace(form.Get(fieldQty)))
+	if err != nil {
+		return fail(pathCart, "qty", maxLineQty)
+	}
+	s, err := readSettings()
+	if err != nil {
+		return fail(pathCart, "error", 0)
+	}
+	p, code := getProduct(form.Get(fieldEntry), s.Currency)
+	if code != "" {
+		return fail(pathCart, code, 0)
+	}
+	if lim := cartmath.LineCap(p.Rules.Step); qty < 1 || qty > lim {
+		return fail(p.Path, "qty", lim)
+	}
+	v, code := resolveVariant(p, key)
+	if code != "" {
+		return fail(p.Path, code, 0)
+	}
+	rq := &request{set: s, p: p, v: v, qty: qty}
+	id, live, err := liveCart(cookie)
+	if err != nil {
+		return fail(p.Path, "error", 0)
+	}
+	if live {
+		if rq.lines, err = loadLines(id); err != nil {
+			return fail(p.Path, "error", 0)
+		}
+	} else if id, err = newCartID(); err != nil {
+		return fail(p.Path, "error", 0)
+	}
+	rq.cartID, rq.live = id, live
+	for i, l := range rq.lines {
+		switch {
+		case l.ProductID != p.ID:
+		case l.VariantKey == v.Key:
+			rq.line = &rq.lines[i]
+		default:
+			rq.others += l.Qty
+		}
+	}
+	return rq, nil
+}
+
+// commit checks a proposed line quantity against the rules and the stock and
+// stores it. It answers the 303 to path (the product page or the cart).
+func (rq *request) commit(newQty int, path string) sdk.HTTPResponse {
+	if rf := cartmath.Check(rq.p.Rules, rq.others, newQty, rq.line == nil, len(rq.lines)); rf.Code != "" {
+		return refuse(path, rf.Code, rf.N)
+	}
+	stock, err := readStock(rq.p.ID)
+	if err != nil {
+		return refuse(path, "error", 0)
+	}
+	avail, tracked := available(stock, rq.v.Key, rq.set.NewStock)
+	if rf := cartmath.Stock(avail, tracked, newQty); rf.Code != "" {
+		return refuse(path, rf.Code, rf.N)
+	}
+	if err := saveLine(rq.cartID, rq.p.ID, rq.v.Key, newQty, rq.v.Price); err != nil {
+		return refuse(path, "error", 0)
+	}
+	return see303(path, cartCookie(rq.cartID))
+}
+
+// add puts units of a variant into the cart; the price, the rules and the
+// redirect come from the entry, never from the form.
+func add(form url.Values, cookie string) sdk.HTTPResponse {
+	rq, res := prepare(form, cookie, false)
+	if res != nil {
+		return *res
+	}
+	newQty := rq.qty
+	if rq.line != nil {
+		newQty += rq.line.Qty
+	}
+	return rq.commit(newQty, rq.p.Path)
+}
+
+// update sets the quantity of a line that is in the cart.
+func update(form url.Values, cookie string) sdk.HTTPResponse {
+	rq, res := prepare(form, cookie, true)
+	if res != nil {
+		return *res
+	}
+	if rq.line == nil {
+		return refuse(pathCart, "gone", 0)
+	}
+	return rq.commit(rq.qty, pathCart)
+}
+
+// remove deletes a line when it is in the cart.
+func remove(form url.Values, cookie string) sdk.HTTPResponse {
+	key, entry := form.Get(fieldVariant), form.Get(fieldEntry)
+	if !validProductID(entry) || key != "" && !variantKeyRe.MatchString(key) {
+		return refuse(pathCart, "gone", 0)
+	}
+	id, live, err := liveCart(cookie)
+	if err != nil {
+		return refuse(pathCart, "error", 0)
+	}
+	if !live {
+		return see303(pathCart)
+	}
+	lines, err := loadLines(id)
+	if err != nil {
+		return refuse(pathCart, "error", 0)
+	}
+	for _, l := range lines {
+		if l.ProductID == entry && l.VariantKey == key {
+			if err := deleteLine(id, entry, key); err != nil {
+				return refuse(pathCart, "error", 0)
+			}
+			break
+		}
+	}
+	return see303(pathCart, cartCookie(id))
+}
+
+// note stores the cart note: control characters are dropped, more than 500
+// characters are refused.
+func note(form url.Values, cookie string) sdk.HTTPResponse {
+	text := strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, form.Get(fieldNote)))
+	if utf8.RuneCountInString(text) > maxNote {
+		return refuse(pathCart, "note", 0)
+	}
+	id, live, err := liveCart(cookie)
+	if err != nil {
+		return refuse(pathCart, "error", 0)
+	}
+	if !live {
+		// A note alone never makes a cart: the form only shows on a cart with lines.
+		return see303(pathCart)
+	}
+	if err := saveNote(id, text); err != nil {
+		return refuse(pathCart, "error", 0)
+	}
+	return see303(pathCart, cartCookie(id))
+}

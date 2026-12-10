@@ -1,0 +1,1 @@
+{{define "section-cart_notice"}}{{$c := .Content}}{{if $c.text}}<p class="cart cart-notice">{{$c.text}}{{if $c.link}} <a href="{{$c.link}}">{{$c.link_text}}</a>{{end}}</p>{{end}}{{end}}
