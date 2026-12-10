@@ -1,0 +1,1 @@
+{{define "section-class_teaches"}}{{$id := ""}}{{with .Content}}{{with .instructor}}{{$id = .}}{{end}}{{end}}{{with $id}}{{with plugin_class_booking_teaches .}}<p class="cb cb-teaches">Teaches this week: {{.}}</p>{{end}}{{end}}{{end}}

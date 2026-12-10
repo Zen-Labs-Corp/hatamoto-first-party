@@ -54,6 +54,25 @@ func loadSettings() (settings, error) {
 // horizonDays is how many days ahead sessions are generated.
 func (s settings) horizonDays() int { return s.BookingOpensDays + 7 }
 
+// maxWeek is the last schedule week (0 is this one) that is ever offered.
+const maxWeek = 12
+
+// lastWeek is the last schedule week (0 is this one) the generator fills.
+func (s settings) lastWeek() int { return (s.horizonDays() - 1) / 7 }
+
+// pagedWeek is the last schedule week to offer: the generated weeks, or the
+// week of the latest scheduled session when a one-off or moved class lies
+// further ahead, never beyond maxWeek. today is local midnight.
+func (s settings) pagedWeek(latest *time.Time, today time.Time) int {
+	last := s.lastWeek()
+	if latest != nil {
+		if w := calendarDays(today, latest.In(today.Location())) / 7; w > last {
+			last = w
+		}
+	}
+	return min(last, maxWeek)
+}
+
 // tzIsDefault reports that the zone in use is UTC because the owner has not
 // set one (or set one that does not exist).
 func (s settings) tzIsDefault() bool { return s.Loc == time.UTC }

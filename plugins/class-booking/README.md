@@ -2,7 +2,7 @@
 
 Class timetable, online booking with waitlists, class packs and memberships through Stripe, and a front desk for yoga, pilates and fitness studios.
 
-This release has the timetable: rooms, weekly repeating classes, one-off sessions, a cover instructor and a change of time or room. The shared names (tables, settings, routes, hooks) are in [CONTRACT.md](CONTRACT.md).
+This release has the timetable (rooms, weekly repeating classes, one-off sessions, a cover instructor and a change of time or room) and the live public schedule. The shared names (tables, settings, routes, hooks) are in [CONTRACT.md](CONTRACT.md).
 
 ## Use
 
@@ -14,7 +14,19 @@ This release has the timetable: rooms, weekly repeating classes, one-off session
 6. Editing or stopping a repeating class replaces its future classes that nobody has booked. A class that has bookings, or that you moved or covered by hand, keeps its time and is listed so you can deal with it.
 7. **+ One-off session** adds a single class on one day. Open any class on the grid to **change its time or room** (its bookings move with it) or to name a **cover instructor**. A room too small for the bookings is refused.
 
-Public pages, online booking, payments, cancelling a class with credit back and the front desk come in later releases. The plugin sends no email in this release.
+Online booking, payments, cancelling a class with credit back and the front desk come in later releases. The plugin sends no email in this release.
+
+## Public pages
+
+The schedule is live: it is read from the timetable on every view and never cached. Locale-prefixed addresses such as `/fr/schedule` are cached by the host and are not live.
+
+- `/schedule` shows the week as one list per day, with a tab per day, filters for class, instructor and time of day, and previous and next week (as far ahead as the last scheduled class, and at least the booking window, up to 13 weeks). Spaces are words: "N left", "Full", "Cancelled". A full class links to the waitlist; a class further ahead than the booking window says when booking opens.
+- `/` shows the classes still to come today, when the home page has a `class_today` block.
+- Query keys (`day`, `week`, `class`, `instructor`, `time`) are checked; a value that is not valid is ignored.
+- Kit pages carry the blocks: the `schedule` page a `class_schedule` block, the home page a `class_today` block. A block with the anchor `class-booking` shows the schedule too. If `/schedule` has no such block, the schedule is added at the end of the page. The home page never gets a block it did not ask for.
+- Sections: `class_schedule`, `class_today`, `class_upcoming` and `class_teaches`. On a class page a theme prints the next sessions with `{{template "section-dispatch" dict "Type" "class_upcoming" "Content" (dict "class" .ID)}}` and on an instructor page `class_teaches` with `(dict "instructor" .ID)`. They take the entry id; a translated entry has its own id and shows nothing.
+- Template funcs `plugin_class_booking_next_sessions <class id>` ("Mon 07:00, Wed 07:00") and `plugin_class_booking_teaches <instructor id>`: plain text for the next seven days, cached with the page, never a count of spaces. An unknown id prints nothing.
+- Event structured data: on `/schedule` every listed class (up to 50) is an `Event` under `subjectOf`, with its start and end, place (studio name and room), organizer, status and availability. A class page lists its next seven days with name, start and place only. Set the studio name and the time zone in Settings. The plugin has no address to print.
 
 ## Settings
 
@@ -72,6 +84,7 @@ Everything lives in the plugin's own database. This release creates the whole da
 - Up to 500 repeating classes generate sessions; the hourly upkeep works in batches within a few seconds and resumes where it stopped.
 - The Timetable shows one week at a time, at most 500 classes in it, and up to 1000 class and instructor entries in the pickers.
 - A moved or covered class is not changed by a later edit of its repeating class.
+- The public schedule pages as far ahead as the last scheduled class (and at least the booking window, up to 13 weeks) and shows at most 500 classes in a week; the Event data holds at most 50 classes.
 
 ## Build
 

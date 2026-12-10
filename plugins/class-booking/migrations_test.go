@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -83,10 +84,19 @@ func readMigration(t *testing.T) string {
 	return readFile(t, "migrations/001_core.sql")
 }
 
-func TestMigrationsSingleFile(t *testing.T) {
+func TestMigrationsFiles(t *testing.T) {
 	files, err := filepath.Glob("migrations/*")
-	if err != nil || len(files) != 1 || files[0] != "migrations/001_core.sql" {
-		t.Fatalf("migrations/ holds %v, want only 001_core.sql", files)
+	if err != nil || !slices.Equal(files, []string{"migrations/001_core.sql", "migrations/002_schedule.sql"}) {
+		t.Fatalf("migrations/ holds %v, want 001_core.sql and 002_schedule.sql", files)
+	}
+	text := strings.ToLower(readFile(t, "migrations/002_schedule.sql"))
+	if strings.Contains(text, "-- +goose down") || strings.Contains(text, "create table") {
+		t.Error("002_schedule.sql has a Down section or creates a table")
+	}
+	for _, m := range regexp.MustCompile(`create (unique )?index[^\n(]*`).FindAllString(text, -1) {
+		if !strings.Contains(m, "if not exists") {
+			t.Errorf("not idempotent: %q", m)
+		}
 	}
 }
 

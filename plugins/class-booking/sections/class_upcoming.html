@@ -1,0 +1,1 @@
+{{define "section-class_upcoming"}}{{$id := ""}}{{with .Content}}{{with .class}}{{$id = .}}{{end}}{{end}}{{with $id}}{{with plugin_class_booking_next_sessions .}}<p class="cb cb-upcoming">Next sessions: {{.}} <a href="/schedule">See the schedule</a></p>{{end}}{{end}}{{end}}
