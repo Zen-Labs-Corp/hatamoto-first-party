@@ -262,7 +262,7 @@ function rulesTable(tt, formBox) {
     el("td", { className: "cb-actions" },
       button(STRINGS.edit, () => formBox.replaceChildren(ruleForm(r, formBox))),
       confirmButton(STRINGS.deactivate, STRINGS.deactivateArmed, STRINGS.deactivateHint, () => run(() => stopRule(r.id))))));
-  return el("div", { className: "cb-scroll" }, el("table", {}, el("tbody", {}, ...rows)));
+  return el("div", { className: "cb-scroll" }, el("table", { className: "cb-rules" }, el("tbody", {}, ...rows)));
 }
 
 function keptNote(kept) {

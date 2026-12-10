@@ -35,6 +35,11 @@ input, select { padding: 3px 6px; border: 1px solid var(--color-nezumi, #b5b3ad)
 .cb-facts dt { color: var(--color-hai, #6b6b6b); }
 .cb-facts dd { margin: 0; }
 td.cb-actions button { margin-right: 4px; }
+@media (max-width: 600px) {
+  table.cb-rules tr { display: block; padding: 6px 0; border-bottom: 1px solid var(--color-kinu, #e2e0da); }
+  table.cb-rules td { display: inline-block; padding: 2px 8px 2px 0; border-bottom: 0; }
+  table.cb-rules td.cb-actions { display: block; }
+}
 
 .cb-desk .cb-row { padding: 2px 0; }
 .cb-busy { pointer-events: none; opacity: 0.6; }
