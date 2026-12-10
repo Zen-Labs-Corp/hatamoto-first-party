@@ -55,10 +55,13 @@ func TestCartPageGoldens(t *testing.T) {
 		t.Fatalf("blocks = %+v", out.Blocks)
 	}
 	html := renderSection(t, "cart_lines", out.Blocks[0].Content)
-	for _, want := range []string{"Subtotal</dt><dd>£29.00", "Your cart · 3 items", "£14.00", "£15.00", `value="Leave by the door"`} {
+	for _, want := range []string{"Subtotal</dt><dd>£29.00", "Your cart · 3 items", "£14.00", "<span>£7.50</span>", `value="Leave by the door"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("html lacks %q", want)
 		}
+	}
+	if strings.Contains(html, "£15.00</span>") {
+		t.Error("a line shows its unit price, not the line total")
 	}
 	if n := strings.Count(html, "Price updated"); n != 1 {
 		t.Errorf("%d price updates, want 1", n)

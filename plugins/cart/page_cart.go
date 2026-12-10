@@ -131,7 +131,7 @@ func lineView(l cartLine, pr product, code, cur string) (map[string]any, cartmat
 	row["ok"] = true
 	row["name"] = pr.Name
 	row["variant_label"] = v.Label
-	row["price_text"] = cartmath.Full(v.Price*int64(l.Qty), cur)
+	row["price_text"] = cartmath.Full(v.Price, cur)
 	row["price_updated"] = l.PriceSeen != v.Price
 	row["minus_qty"], row["plus_qty"] = l.Qty-step, l.Qty+step
 	row["minus_disabled"] = l.Qty-step < max(step, 1)
