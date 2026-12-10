@@ -138,8 +138,6 @@ const (
 	mailWithdrawalReceived = "withdrawal_received"
 	mailOwnerWithdrawal    = "owner_withdrawal"
 
-	lowStockShown = 3 // buy box "Only N left"; a code constant, not a setting
-
 	// variants.items.key.pattern of kit-schemas/product.json.
 	variantKeyPattern = `^[a-z0-9][a-z0-9-]{0,39}$`
 )

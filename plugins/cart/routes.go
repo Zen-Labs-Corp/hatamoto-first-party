@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"mime"
 	"net/url"
 	"regexp"
@@ -22,14 +23,19 @@ const maxFormBody = 8192
 // settings is the part of the plugin settings the catalogue reads.
 type settings struct {
 	Currency, NewStock string
+	LowStock           int    // low_stock_threshold, 0-999
+	LowStockHour       string // low_stock_hour "HH:MM", UTC
 }
 
-var currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
+var (
+	currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
+	hourRe     = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+)
 
 // readSettings reads the settings with the contract defaults for a missing or
 // malformed value. It fails only when the host does.
 func readSettings() (settings, error) {
-	s := settings{Currency: "GBP", NewStock: "sold_out"}
+	s := settings{Currency: "GBP", NewStock: "sold_out", LowStock: 3, LowStockHour: "08:00"}
 	var raw map[string]any
 	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
 		return s, err
@@ -39,6 +45,12 @@ func readSettings() (settings, error) {
 	}
 	if n, _ := raw[sNewStock].(string); n == "untracked" {
 		s.NewStock = n
+	}
+	if n, ok := raw[sLowStock].(float64); ok && n == math.Trunc(n) && n >= 0 && n <= 999 {
+		s.LowStock = int(n)
+	}
+	if h, _ := raw[sLowStockHour].(string); hourRe.MatchString(h) {
+		s.LowStockHour = h
 	}
 	return s, nil
 }

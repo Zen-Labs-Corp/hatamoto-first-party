@@ -394,3 +394,26 @@ func TestRouteCrossSiteCheckout(t *testing.T) {
 		}
 	}
 }
+
+func TestReadSettingsLowStock(t *testing.T) {
+	h := newFakeHost(t)
+	for _, c := range []struct {
+		raw  string
+		low  int
+		hour string
+	}{
+		{`{}`, 3, "08:00"},
+		{`{"low_stock_threshold":0,"low_stock_hour":"23:59"}`, 0, "23:59"},
+		{`{"low_stock_threshold":999,"low_stock_hour":"00:00"}`, 999, "00:00"},
+		{`{"low_stock_threshold":-1,"low_stock_hour":"8:00"}`, 3, "08:00"},
+		{`{"low_stock_threshold":1000,"low_stock_hour":"24:00"}`, 3, "08:00"},
+		{`{"low_stock_threshold":2.5,"low_stock_hour":"08:60"}`, 3, "08:00"},
+		{`{"low_stock_threshold":"5","low_stock_hour":8}`, 3, "08:00"},
+	} {
+		h.settings = c.raw
+		s, err := readSettings()
+		if err != nil || s.LowStock != c.low || s.LowStockHour != c.hour {
+			t.Errorf("%s -> %d %q %v, want %d %q", c.raw, s.LowStock, s.LowStockHour, err, c.low, c.hour)
+		}
+	}
+}
