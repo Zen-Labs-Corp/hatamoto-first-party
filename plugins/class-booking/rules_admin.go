@@ -146,7 +146,7 @@ func serveRuleSave(r sdk.HTTPRequest) sdk.HTTPResponse {
 	} else {
 		sql, args = ruleInsertSQL, append(shared, r.User.Role, r.User.ID)
 	}
-	return runRuleStatement(sql, args, active)
+	return runRuleStatement(sql, args, active, s.Loc)
 }
 
 // serveRuleDelete is POST /admin/rules/{id}/delete: the rule is deactivated,
@@ -156,12 +156,16 @@ func serveRuleDelete(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ok {
 		return badRequest()
 	}
-	return runRuleStatement(ruleDeactivateSQL, []any{id, r.User.Role, r.User.ID}, false)
+	s, err := loadSettings() // only to show the kept classes in local time
+	if err != nil {
+		logStep("rule settings", err)
+	}
+	return runRuleStatement(ruleDeactivateSQL, []any{id, r.User.Role, r.User.ID}, false, s.Loc)
 }
 
 // runRuleStatement runs a rule write and, for an active rule, generates its
 // horizon at once. A generator failure is logged; the save still answers.
-func runRuleStatement(sql string, args []any, generate bool) sdk.HTTPResponse {
+func runRuleStatement(sql string, args []any, generate bool, loc *time.Location) sdk.HTTPResponse {
 	var out struct {
 		ID   *int64          `json:"id"`
 		Kept json.RawMessage `json:"kept"`
@@ -181,7 +185,7 @@ func runRuleStatement(sql string, args []any, generate bool) sdk.HTTPResponse {
 			logStep("rule generate", err)
 		}
 	}
-	return jsonReply(http.StatusOK, map[string]any{"ok": true, "id": *out.ID, "kept": out.Kept})
+	return jsonReply(http.StatusOK, map[string]any{"ok": true, "id": *out.ID, "kept": withLocalTimes(out.Kept, loc)})
 }
 
 func validDay(d string) (time.Time, bool) {

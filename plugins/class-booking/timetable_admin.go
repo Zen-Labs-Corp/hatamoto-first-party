@@ -104,6 +104,13 @@ func serveTimetable(r sdk.HTTPRequest) sdk.HTTPResponse {
 		"ok": true, "week": first.Format(dayLayout), "timezone": s.Loc.String(), "tz_is_default": s.tzIsDefault(),
 		"sessions": sessions,
 	}
+	var att map[string]json.RawMessage
+	if json.Unmarshal(doc["attention"], &att) == nil && len(att["sessions"]) > 0 {
+		att["sessions"] = withLocalTimes(att["sessions"], s.Loc)
+		if b, err := json.Marshal(att); err == nil {
+			doc["attention"] = b
+		}
+	}
 	for _, k := range []string{"rooms", "rules", "attention"} {
 		if len(doc[k]) == 0 {
 			reply[k] = json.RawMessage("[]")
@@ -122,6 +129,31 @@ func serveTimetable(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	reply["classes"], reply["instructors"] = classes, instructors
 	return jsonReply(http.StatusOK, reply)
+}
+
+// withLocalTimes adds date (the local day) and start (local HH:MM) to every
+// object of a JSON list that has a starts_at instant, so the page never reads
+// a UTC or database-zone timestamp as a local one. A list it cannot read comes
+// back as it was.
+func withLocalTimes(raw json.RawMessage, loc *time.Location) json.RawMessage {
+	var items []map[string]any
+	if json.Unmarshal(raw, &items) != nil {
+		return raw
+	}
+	for _, it := range items {
+		at, ok := it["starts_at"].(string)
+		t, err := time.Parse(time.RFC3339, at)
+		if !ok || err != nil {
+			continue
+		}
+		l := t.In(loc)
+		it["date"], it["start"] = l.Format(dayLayout), l.Format("15:04")
+	}
+	out, err := json.Marshal(items)
+	if err != nil {
+		return raw
+	}
+	return out
 }
 
 func firstErr(errs ...error) error {

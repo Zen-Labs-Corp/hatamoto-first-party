@@ -188,7 +188,7 @@ function attentionList(att) {
     if (r.instructor_missing) items.push(`${r.class_name || "Class"}: ${STRINGS.teacherGone}`);
   }
   for (const s of (att && att.sessions) || []) {
-    if (s.rule_changed) items.push(`${s.class_name} ${String(s.starts_at).slice(0, 10)}: ${STRINGS.keptTime}`);
+    if (s.rule_changed) items.push(`${s.class_name} ${s.date}: ${STRINGS.keptTime}`);
   }
   if (!items.length) return el("span");
   const ul = el("ul", { className: "cb-attention" });
@@ -240,7 +240,7 @@ function rulesTable(tt, formBox) {
 function keptNote(kept) {
   if (!kept || !kept.length) return null;
   const ul = el("ul");
-  for (const k of kept) ul.append(el("li", { textContent: String(k.starts_at).slice(0, 16).replace("T", " ") }));
+  for (const k of kept) ul.append(el("li", { textContent: `${k.date} ${k.start}` }));
   return el("div", { className: "cb-hint" }, p(`${STRINGS.keptList}:`), ul);
 }
 

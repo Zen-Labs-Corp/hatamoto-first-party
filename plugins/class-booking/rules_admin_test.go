@@ -143,3 +143,30 @@ func TestRuleDelete(t *testing.T) {
 		t.Errorf("unknown rule: %d, want 404", code)
 	}
 }
+
+// TestKeptAndAttentionInLocalTime: the kept and attention lists carry the
+// studio-zone day and time, so the page does not print an instant as local.
+func TestKeptAndAttentionInLocalTime(t *testing.T) {
+	h := ruleHost(t)
+	h.settings = `{"timezone":"Europe/Berlin"}`
+	// 23:30 UTC on 4 January is 00:30 on the 5th in Berlin.
+	h.answer = func(c call) (string, error) {
+		switch {
+		case c.sql == activeRulesSQL:
+			return `[]`, nil
+		case strings.HasPrefix(c.sql, "WITH"):
+			return `{"id":5,"kept":[{"id":9,"starts_at":"2027-01-04T23:30:00Z"}]}`, nil
+		}
+		return `{"rooms":[],"rules":[],"sessions":[],"attention":{"rules":[],"sessions":[{"id":9,"starts_at":"2027-01-04T23:30:00Z","rule_changed":true}]}}`, nil
+	}
+	_, body := adminPost(t, "/admin/rules", nil, asEditor, goodRule)
+	kept := body["kept"].([]any)[0].(map[string]any)
+	if kept["date"] != "2027-01-05" || kept["start"] != "00:30" {
+		t.Errorf("kept = %v", kept)
+	}
+	_, body = adminGet(t, "/admin/timetable", nil, asEditor, nil)
+	att := body["attention"].(map[string]any)["sessions"].([]any)[0].(map[string]any)
+	if att["date"] != "2027-01-05" || att["start"] != "00:30" {
+		t.Errorf("attention = %v", att)
+	}
+}
