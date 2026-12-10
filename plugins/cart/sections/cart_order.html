@@ -9,6 +9,6 @@
 <p class="cart-total">{{$c.total_text}}</p>
 {{if $c.address_text}}<p>{{$c.address_text}}</p>
 {{end}}{{if $c.tracking_url}}<p><a href="{{$c.tracking_url}}" rel="noopener">Track your parcel</a></p>
-{{end}}{{range $c.pickup}}<p>{{.}}</p>
+{{end}}{{if $c.pickup}}<div class="cart-pickup"><h3>Collect from</h3>{{range $c.pickup}}<p>{{.}}</p>{{end}}</div>
 {{end}}{{if $c.keep_text}}<p>{{$c.keep_text}}</p>
 {{end}}</div>{{end}}

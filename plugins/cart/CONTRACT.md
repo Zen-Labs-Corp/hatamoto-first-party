@@ -281,6 +281,7 @@ Schema `plugin_cart`. Per plugin, goose Up only; append, never renumber.
 | `cart-withdraw` | `/order?w=...` | cart-discovery | |
 | `cart-notice` | any cart page | cart-catalogue | |
 | `cart-testmode` | `/checkout` | cart-checkout | |
+| `cart-pickup` | `/order` | cart-checkout | the collection location card: heading "Collect from", then name, address, hours, instructions, ready text |
 | `cart-badge` | product cards and archives | cart-catalogue | modifiers `is-sold-out`, `is-low` |
 | `cart-button` | any cart page | cart-catalogue | |
 | `cart-specs` | facts table in `cart_buy` | cart-catalogue | see section 17 |

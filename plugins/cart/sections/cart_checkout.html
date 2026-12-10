@@ -6,8 +6,8 @@
 {{end}}{{if $c.delivery_note}}<p class="cart-notice">{{$c.delivery_note}}</p>
 {{end}}{{if $c.methods}}<form action="/p/cart/checkout" method="post">
 {{range $c.methods}}{{if .checked}}<label class="cart-method"><input type="radio" name="method" value="{{.value}}" checked> {{.name}} · {{.price_text}}{{if .detail}} <span>{{.detail}}</span>{{end}}</label>{{else}}<label class="cart-method"><input type="radio" name="method" value="{{.value}}"> {{.name}} · {{.price_text}}{{if .detail}} <span>{{.detail}}</span>{{end}}</label>{{end}}
-{{end}}{{if $c.regions}}<label>Region <select class="cart-region" name="region"><option value="">Choose a region</option>{{range $c.regions}}<option value="{{.value}}">{{.label}}</option>{{end}}</select></label>
-{{end}}{{range $c.ticks}}<label class="cart-ticks"><input type="checkbox" name="{{.name}}" value="1"> {{.text}}</label>
+{{if .region_after}}<label>Region <select class="cart-region" name="region"><option value="">Choose a region</option>{{range $c.regions}}<option value="{{.value}}">{{.label}}</option>{{end}}</select></label>
+{{end}}{{end}}{{range $c.ticks}}<label class="cart-ticks"><input type="checkbox" name="{{.name}}" value="1"> {{.text}}</label>
 {{end}}<label class="cart-ticks"><input type="checkbox" name="terms" value="1"> I accept the <a href="{{$c.terms_path}}">terms of sale</a> and have read about my right to withdraw.</label>
 <p class="cart-total">{{$c.total_text}}</p>
 <button class="cart-button" type="submit" name="do" value="pay">Continue to payment</button>

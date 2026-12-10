@@ -70,7 +70,7 @@ func orderPage(p sdk.PageContext) sdk.PageContext {
 		return p
 	}
 	if o == nil {
-		return placeBlock(p, secNotice, map[string]any{"text": "Order not found."})
+		return placeBlock(p, secNotice, map[string]any{"text": "Order not found.", "link": "/", "link_text": "Back to the home page."})
 	}
 	cur := o.Currency
 	anonymised := o.AnonymisedAt != nil

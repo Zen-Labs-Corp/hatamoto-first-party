@@ -79,12 +79,13 @@ func checkoutPage(p sdk.PageContext) sdk.PageContext {
 				first = &choice{Method: methodDelivery, Zone: &z, Rate: r}
 			}
 		}
-		if opts := regionOptions(choice{Zone: &z}, country); len(opts) > 0 {
+		if opts := regionOptions(choice{Zone: &z}, country); len(opts) > 0 && len(methods) > 0 {
 			rows := make([]map[string]any, len(opts))
 			for i, o := range opts {
 				rows[i] = map[string]any{"value": o.Value, "label": o.Label}
 			}
 			c["regions"] = rows
+			methods[len(methods)-1]["region_after"] = true
 		}
 	} else if b.PickupOnly {
 		c["delivery_note"] = "Something in your cart can only be collected, so delivery is not offered."
