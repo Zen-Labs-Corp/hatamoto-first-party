@@ -1,0 +1,163 @@
+package main
+
+import (
+	"strings"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+// usableMembershipSQL selects the usable membership of the customer, best
+// first: active, period not over, applying to the class category, and either
+// unlimited or below its allowance in the local week or month of the session.
+// A limited membership counts the bookings that held, took or forfeited a
+// place. It reads the CTE s and the arguments $2 customer, $3 category and $7
+// time zone.
+const usableMembershipSQL = `SELECT mm.id, mm.unlimited, mm.allowance_count, mm.used FROM (
+  SELECT m.id, p.allowance_count IS NULL AS unlimited, p.allowance_count,
+    (SELECT count(*) FROM cb_bookings u WHERE u.membership_id = m.id
+       AND u.status IN ('held', 'booked', 'attended', 'no_show', 'late_cancelled')
+       AND u.starts_at >= (date_trunc(p.allowance_period, (SELECT starts_at FROM s) AT TIME ZONE $7::text) AT TIME ZONE $7::text)
+       AND u.starts_at < ((date_trunc(p.allowance_period, (SELECT starts_at FROM s) AT TIME ZONE $7::text) + ('1 ' || p.allowance_period)::interval) AT TIME ZONE $7::text)) AS used
+  FROM cb_memberships m JOIN cb_products p ON p.id = m.product_id
+  WHERE m.customer_id = $2::bigint AND m.status = 'active' AND (m.current_period_end IS NULL OR m.current_period_end > now())
+    AND (p.applies_to = 'all' OR ($3::text <> '' AND p.applies_to = 'category:' || $3::text))) mm
+ WHERE mm.unlimited OR mm.used < mm.allowance_count ORDER BY mm.unlimited DESC, mm.id LIMIT 1`
+
+// usableLotSQL selects the credit lot of the customer that expires first. A
+// lot is the credits of one purchase (no purchase: credits given by hand,
+// valid for every class); it is usable when something is left, it does not
+// expire before the session starts, and its product applies to the class. It
+// reads the CTE s and the arguments $2 customer and $3 category.
+const usableLotSQL = `SELECT k.purchase_id, min(k.expires_at) FILTER (WHERE k.delta > 0) AS expires_at, sum(k.delta) AS lot_left
+  FROM cb_credits k LEFT JOIN cb_purchases pu ON pu.id = k.purchase_id LEFT JOIN cb_products pr ON pr.id = pu.product_id
+ WHERE k.customer_id = $2::bigint AND k.kind = 'session'
+   AND (k.purchase_id IS NULL OR pr.applies_to = 'all' OR ($3::text <> '' AND pr.applies_to = 'category:' || $3::text))
+ GROUP BY k.purchase_id
+HAVING sum(k.delta) > 0 AND (min(k.expires_at) FILTER (WHERE k.delta > 0) IS NULL OR min(k.expires_at) FILTER (WHERE k.delta > 0) > (SELECT starts_at FROM s))
+ ORDER BY 2 NULLS LAST, 1 NULLS LAST LIMIT 1`
+
+// bookSQL gives one place of a session to a customer, or says why not. Args:
+// $1 session, $2 customer, $3 class category, $4 allow desk, $5 terms version,
+// $6 opens before, $7 time zone, $8 waitlist id (0 = direct booking), $9
+// cutoff minutes (0 = none), $10 expected source (” = any).
+//
+// "closed" is: session missing, not scheduled, started, not open yet ($6),
+// inside the cutoff when $9 > 0, customer missing or anonymised, or $8 > 0 and
+// that waitlist entry is not this customer's for this session.
+//
+// The capacity rule, for every lane (book, promotion, pay's hold, desk
+// walk-in): a statement that gives a place away, or lowers the capacity of a
+// session, bumps cb_sessions.claim_seq guarded by the value it read; a
+// statement that spends a credit or an allowance bumps cb_customers.spend_seq
+// the same way. Under READ COMMITTED a concurrent winner changed the row, so
+// Postgres re-checks the guard on the new row version, the stale value fails,
+// the statement inserts nothing and the caller retries with a fresh snapshot.
+// A count in a CTE alone is not safe: it reads the snapshot.
+const bookSQL = `WITH s AS (SELECT s.id, s.starts_at, s.ends_at, s.capacity, s.claim_seq, s.status, ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s WHERE s.id = $1::bigint),
+ c AS (SELECT id, spend_seq FROM cb_customers WHERE id = $2::bigint AND anonymised_at IS NULL),
+ mem AS (` + usableMembershipSQL + `),
+ lot AS (` + usableLotSQL + `),
+ pick AS (SELECT CASE WHEN EXISTS (SELECT 1 FROM mem) THEN 'membership' WHEN EXISTS (SELECT 1 FROM lot) THEN 'credit' WHEN $4::boolean THEN 'desk' END AS source),
+ why AS (SELECT CASE
+    WHEN NOT EXISTS (SELECT 1 FROM s) OR (SELECT status FROM s) <> 'scheduled' OR (SELECT starts_at FROM s) <= now() OR (SELECT starts_at FROM s) >= $6::timestamptz
+      OR ($9::int > 0 AND (SELECT starts_at FROM s) - make_interval(mins => $9::int) <= now())
+      OR NOT EXISTS (SELECT 1 FROM c)
+      OR ($8::bigint > 0 AND NOT EXISTS (SELECT 1 FROM cb_waitlist w WHERE w.id = $8::bigint AND w.session_id = $1::bigint AND w.customer_id = $2::bigint)) THEN 'closed'
+    WHEN EXISTS (SELECT 1 FROM cb_bookings a WHERE a.session_id = $1::bigint AND a.customer_id = $2::bigint AND a.status IN ('held', 'booked')) THEN 'already'
+    WHEN NOT EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = $2::bigint AND t.version = $5::int) THEN 'terms'
+    WHEN (SELECT spaces_left FROM s) < 1 THEN 'full'
+    WHEN (SELECT source FROM pick) IS NULL THEN 'no_payment'
+    WHEN $10::text <> '' AND (SELECT source FROM pick) <> $10::text THEN 'changed'
+    ELSE 'ok' END AS reason),
+ ls AS (UPDATE cb_sessions x SET claim_seq = x.claim_seq + 1 FROM s WHERE x.id = s.id AND x.claim_seq = s.claim_seq
+    AND x.capacity > s.capacity - s.spaces_left AND (SELECT reason FROM why) = 'ok' RETURNING x.id),
+ lc AS (UPDATE cb_customers y SET spend_seq = y.spend_seq + 1, last_seen_at = now() FROM c WHERE y.id = c.id AND y.spend_seq = c.spend_seq AND EXISTS (SELECT 1 FROM ls) RETURNING y.id),
+ b AS (INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, first_class, status, source, purchase_id, membership_id)
+    SELECT s.id, $2::bigint, s.starts_at, s.ends_at,
+      NOT EXISTS (SELECT 1 FROM cb_bookings o WHERE o.customer_id = $2::bigint AND o.status IN ('booked', 'attended', 'no_show')),
+      'booked', pick.source,
+      CASE WHEN pick.source = 'credit' THEN (SELECT purchase_id FROM lot) END,
+      CASE WHEN pick.source = 'membership' THEN (SELECT id FROM mem) END
+    FROM s, pick WHERE EXISTS (SELECT 1 FROM lc) RETURNING id, source, purchase_id, first_class),
+ k AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id, booking_id, expires_at)
+    SELECT $2::bigint, -1, 'booking', b.purchase_id, b.id, (SELECT expires_at FROM lot) FROM b WHERE b.source = 'credit' RETURNING id),
+ w AS (DELETE FROM cb_waitlist WHERE id = $8::bigint AND EXISTS (SELECT 1 FROM b) RETURNING id),
+ q AS (INSERT INTO cb_mail_queue (kind, ref_id) SELECT CASE WHEN $8::bigint > 0 THEN 'waitlist_promoted' ELSE 'booked' END, b.id FROM b
+    ON CONFLICT ON CONSTRAINT cb_mail_queue_kind_ref_key DO NOTHING RETURNING id)
+SELECT jsonb_build_object('reason', CASE WHEN EXISTS (SELECT 1 FROM b) THEN 'booked' WHEN (SELECT reason FROM why) = 'ok' THEN 'retry' ELSE (SELECT reason FROM why) END,
+  'booking_id', (SELECT id FROM b), 'source', (SELECT source FROM b), 'first_class', COALESCE((SELECT first_class FROM b), false))`
+
+// bookArgs are the arguments of bookSQL.
+type bookArgs struct {
+	Session, Customer int64
+	Category          string
+	AllowDesk         bool
+	TermsVersion      int
+	OpensBefore       time.Time
+	TZ                string
+	WaitlistID        int64
+	CutoffMinutes     int
+	Expect            string
+}
+
+// bookResult is what bookSQL answers. Reason is one of booked, closed,
+// already, terms, full, no_payment, changed, or (from bookSeat) busy.
+type bookResult struct {
+	Reason     string `json:"reason"`
+	BookingID  int64  `json:"booking_id"`
+	Source     string `json:"source"`
+	FirstClass bool   `json:"first_class"`
+}
+
+// bookTries is how often bookSeat repeats a statement that lost a race.
+const bookTries = 8
+
+// bookSeat runs bookSQL until it does not lose a race to a concurrent booking:
+// the statement answers "retry" when its row versions were stale. After
+// bookTries tries the answer is "busy".
+func bookSeat(a bookArgs) (bookResult, error) {
+	for range bookTries {
+		var res bookResult
+		err := dbJSON(bookSQL, &res, a.Session, a.Customer, a.Category, a.AllowDesk, a.TermsVersion,
+			a.OpensBefore.UTC().Format(time.RFC3339), a.TZ, a.WaitlistID, a.CutoffMinutes, a.Expect)
+		if err != nil {
+			// A booking of the same customer on the same session that
+			// committed in between.
+			if strings.Contains(err.Error(), "cb_bookings_active_key") {
+				return bookResult{Reason: "already"}, nil
+			}
+			return bookResult{}, err
+		}
+		if res.Reason != "retry" {
+			return res, nil
+		}
+	}
+	return bookResult{Reason: "busy"}, nil
+}
+
+// opensBefore is the first moment a session cannot be booked yet: local
+// midnight BookingOpensDays days after the day of t. It is the rule the
+// schedule page shows ("Booking opens ...").
+func opensBefore(s settings, t time.Time) time.Time {
+	l := t.In(s.Loc)
+	return time.Date(l.Year(), l.Month(), l.Day()+s.BookingOpensDays, 0, 0, 0, 0, s.Loc)
+}
+
+// classCategory is the category of a class entry, "" when it is unknown or
+// not a short text.
+func classCategory(classID string) string {
+	var e struct {
+		Fields struct {
+			Category any `json:"category"`
+		} `json:"fields"`
+	}
+	if err := callHost(sdk.FnEntitiesGet, map[string]any{"id": classID}, &e); err != nil {
+		return ""
+	}
+	c, ok := e.Fields.Category.(string)
+	if !ok || len([]rune(c)) > 80 {
+		return ""
+	}
+	return plainText(c, false)
+}
