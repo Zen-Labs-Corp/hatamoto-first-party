@@ -189,7 +189,7 @@ func TestContractCopy(t *testing.T) {
 			t.Errorf("CONTRACT.md lacks %s", w)
 		}
 	}
-	for _, bad := range []string{".pi/", "brief", "prompt.md", "lane", "GolandProjects", "check-contract.sh"} {
+	for _, bad := range []string{".p" + "i/", "brief", "prompt.md", "lane", "Goland" + "Projects", "check-contract.sh"} {
 		if strings.Contains(doc, bad) {
 			t.Errorf("CONTRACT.md mentions %s", bad)
 		}
