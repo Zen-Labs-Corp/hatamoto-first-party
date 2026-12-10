@@ -1,0 +1,162 @@
+package main
+
+import (
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
+	"hatamoto.dev/sdk"
+)
+
+// orderSteps are the stages an order shows by method; the status says which
+// one is current.
+var orderSteps = map[string][]string{
+	methodDelivery:   {"Paid", "Packing", "Shipped"},
+	methodCollection: {"Paid", "Ready", "Collected"},
+}
+
+// stepIndex is the current stage of an order status, -1 for a status that
+// shows no stages.
+func stepIndex(method, status string) int {
+	switch status {
+	case "paid", "paid_short":
+		return 0
+	case "shipped":
+		if method == methodDelivery {
+			return 2
+		}
+	case "ready":
+		if method == methodCollection {
+			return 1
+		}
+	case "collected":
+		if method == methodCollection {
+			return 2
+		}
+	}
+	return -1
+}
+
+// statusWord is the status as the buyer reads it.
+func statusWord(status string) string {
+	switch status {
+	case "paid", "paid_short":
+		return "paid"
+	case "shipped":
+		return "shipped"
+	case "ready":
+		return "ready to collect"
+	case "collected":
+		return "collected"
+	case "refunded":
+		return "refunded"
+	case "cancelled":
+		return "cancelled"
+	}
+	return ""
+}
+
+// orderPage fills /order?t=: the stored order, its stages and where it goes.
+// It reads and never writes and never calls Stripe. An unknown or garbled
+// token is a plain "not found". A host error leaves the page as it was.
+func orderPage(p sdk.PageContext) sdk.PageContext {
+	f, err := readFlow()
+	if err != nil {
+		return p
+	}
+	o, err := loadOrderByToken(p.Query[qT])
+	if err != nil {
+		return p
+	}
+	if o == nil {
+		return placeBlock(p, secNotice, map[string]any{"text": "Order not found."})
+	}
+	cur := o.Currency
+	anonymised := o.AnonymisedAt != nil
+	c := map[string]any{"test_mode": f.testMode()}
+
+	var rows []map[string]any
+	for _, l := range o.Lines {
+		name := l.Name
+		if l.VariantLabel != "" {
+			name += ", " + l.VariantLabel
+		}
+		if l.Qty > 1 {
+			name += " × " + strconv.Itoa(l.Qty)
+		}
+		rows = append(rows, map[string]any{"name": name, "amount_text": cartmath.Full(l.Unit*int64(l.Qty), cur)})
+	}
+	label := o.RateName
+	if o.Method == methodCollection {
+		label = "Collect from " + o.Pickup.Name
+	}
+	rows = append(rows, map[string]any{"name": label, "amount_text": priceText(o.ShippingTotal, cur)})
+	c["rows"] = rows
+
+	word := statusWord(o.Status)
+	heading := "Your order"
+	if o.Number > 0 {
+		heading = "Order " + f.OrderPrefix + strconv.FormatInt(o.Number, 10)
+	}
+	if word != "" {
+		heading += " · " + word
+	}
+	c["heading"] = heading
+
+	switch o.Status {
+	case "pending":
+		c["pending_text"] = "We are confirming your payment. Refresh this page in a moment."
+		c["total_text"] = "Total " + cartmath.Full(o.Total, cur)
+		return placeBlock(p, secOrder, c)
+	case "expired":
+		c["pending_text"] = "This order was not completed and nothing was charged."
+		c["total_text"] = "Total " + cartmath.Full(o.Total, cur)
+		return placeBlock(p, secOrder, c)
+	}
+	paid := o.Total
+	if o.PaidAmount != nil {
+		paid = *o.PaidAmount
+	}
+	c["total_text"] = "Paid " + cartmath.Full(paid, cur)
+	if idx := stepIndex(o.Method, o.Status); idx >= 0 {
+		var steps []map[string]any
+		for i, name := range orderSteps[o.Method] {
+			steps = append(steps, map[string]any{"name": name, "done": i < idx, "current": i == idx})
+		}
+		c["steps"] = steps
+	}
+	c["flag"] = o.AddressCheck
+	if anonymised {
+		return placeBlock(p, secOrder, c)
+	}
+	if p.Query[qNew] == "1" && stepIndex(o.Method, o.Status) >= 0 {
+		c["thanks"] = thanksText(o.Name)
+	}
+	if o.Method == methodCollection {
+		c["pickup"] = nonEmpty(o.Pickup.Name, o.Pickup.Address, o.Pickup.Hours, o.Pickup.Instructions, o.Pickup.ReadyText)
+	} else if where := strings.Join(nonEmpty(o.ShipLine1, o.ShipCity), ", "); where != "" {
+		text := "Going to " + where + "."
+		if o.Status == "shipped" {
+			if u, err := url.Parse(o.TrackingURL); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" {
+				c["tracking_url"] = o.TrackingURL
+			}
+		} else {
+			text += " We'll email the tracking link when it leaves the shop."
+		}
+		c["address_text"] = text
+	}
+	if o.Status == "paid" || o.Status == "paid_short" {
+		c["keep_text"] = "Keep the email we sent: its link brings you back here."
+	}
+	return placeBlock(p, secOrder, c)
+}
+
+// thanksText is the line after payment, with the buyer's first name when
+// Stripe gave one.
+func thanksText(name string) string {
+	if first, _, _ := strings.Cut(strings.TrimSpace(name), " "); first != "" {
+		return "Thank you, " + first + ". Your order is in."
+	}
+	return "Thank you. Your order is in."
+}

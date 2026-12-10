@@ -1,0 +1,181 @@
+package main
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+func orderIn(token string, extra ...string) sdk.PageContext {
+	q := map[string]string{"t": token}
+	for i := 0; i+1 < len(extra); i += 2 {
+		q[extra[i]] = extra[i+1]
+	}
+	return sdk.PageContext{Path: "/order", Query: q}
+}
+
+// orderJSON is a paid delivery order (the brief's J1) with the given fields changed.
+func orderJSON(mods map[string]any) string {
+	o := map[string]any{
+		"id": 7, "number": 1042, "token": testToken, "status": "paid", "hold_state": "sold", "hold_until": "2027-01-01T11:31:00Z", "method": "delivery",
+		"zone_id": 3, "rate_key": "t48", "rate_name": "Tracked 48", "country": "GB", "currency": "GBP", "items_total": 2900, "shipping_total": 395,
+		"total": 3295, "paid_amount": 3295, "name": "Sam Hill", "ship_line1": "12 Elm Road", "ship_city": "Leeds",
+		"lines": []any{
+			map[string]any{"pos": 1, "product_id": "p1", "variant_key": "moss", "name": "Waffle tea towel", "variant_label": "Moss", "unit_amount": 1400, "qty": 1},
+			map[string]any{"pos": 2, "product_id": "p2", "name": "Smoked sea salt", "unit_amount": 750, "qty": 2},
+		},
+	}
+	for k, v := range mods {
+		o[k] = v
+	}
+	b, _ := json.Marshal(o)
+	return string(b)
+}
+
+func orderHost(t *testing.T, order string) *coHostT {
+	h := newCoHost(t)
+	noStripe(t, h)
+	h.order = order
+	h.settings = `{"currency":"GBP","order_prefix":"HL-","stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
+	return h
+}
+
+func orderHTML(t *testing.T, p sdk.PageContext) string {
+	t.Helper()
+	out := runFilter(t, p)
+	if len(out.Blocks) != 1 || out.Blocks[0].Type != "cart_order" {
+		t.Fatalf("blocks = %+v", out.Blocks)
+	}
+	return renderSection(t, "cart_order", out.Blocks[0].Content)
+}
+
+func wantAll(t *testing.T, html string, want ...string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(html, w) {
+			t.Errorf("html lacks %q:\n%s", w, html)
+		}
+	}
+}
+
+func TestPageOrderPosted(t *testing.T) {
+	orderHost(t, orderJSON(nil))
+	html := orderHTML(t, orderIn(testToken, "new", "1"))
+	wantAll(t, html, "Test mode: no real payments.", "<h2>Order HL-1042 · paid</h2>", "Thank you, Sam. Your order is in.",
+		`<li class="cart-step is-current">Paid</li><li class="cart-step">Packing</li><li class="cart-step">Shipped</li>`,
+		"Waffle tea towel, Moss</dt><dd>£14.00", "Smoked sea salt × 2</dt><dd>£15.00", "Tracked 48</dt><dd>£3.95", `<p class="cart-total">Paid £32.95</p>`,
+		"Going to 12 Elm Road, Leeds. We&#39;ll email the tracking link when it leaves the shop.", "Keep the email we sent: its link brings you back here.")
+	if strings.Contains(html, "cart-flag") {
+		t.Error("a normal order shows the address flag")
+	}
+	golden(t, "cart_order_posted", html)
+	// Without new=1 there is no thank-you.
+	if strings.Contains(orderHTML(t, orderIn(testToken)), "Thank you") {
+		t.Error("thank-you without new=1")
+	}
+}
+
+func TestPageOrderPickup(t *testing.T) {
+	orderHost(t, orderJSON(map[string]any{"status": "ready", "method": "collection", "rate_name": "", "shipping_total": 0, "total": 2900, "paid_amount": 2900,
+		"pickup": map[string]any{"name": "Harrow Lane shop", "address": "14 Harrow Lane", "hours": "Mon-Sat 9-5", "instructions": "Ask at the till", "ready_text": "ready in about 2 hours"}}))
+	html := orderHTML(t, orderIn(testToken))
+	wantAll(t, html, "Order HL-1042 · ready to collect", `<li class="cart-step is-done">Paid</li><li class="cart-step is-current">Ready</li><li class="cart-step">Collected</li>`,
+		"Collect from Harrow Lane shop</dt><dd>free", "<p>14 Harrow Lane</p>", "<p>Mon-Sat 9-5</p>", "<p>Ask at the till</p>")
+	if strings.Contains(html, "Going to") {
+		t.Error("a collection order shows a delivery address")
+	}
+	golden(t, "cart_order_pickup", html)
+}
+
+func TestPageOrderAddressCheck(t *testing.T) {
+	orderHost(t, orderJSON(map[string]any{"address_check": true}))
+	html := orderHTML(t, orderIn(testToken))
+	wantAll(t, html, `<p class="cart-flag is-address-check">Paid, check address</p>`)
+	golden(t, "cart_order_address_check", html)
+}
+
+func TestPageOrderPending(t *testing.T) {
+	orderHost(t, orderJSON(map[string]any{"status": "pending", "hold_state": "held", "number": 0, "paid_amount": nil, "name": ""}))
+	html := orderHTML(t, orderIn(testToken, "new", "1"))
+	wantAll(t, html, "<h2>Your order</h2>", "We are confirming your payment. Refresh this page in a moment.", "Total £32.95")
+	if strings.Contains(html, "cart-steps") || strings.Contains(html, "Thank you") {
+		t.Errorf("pending order = %s", html)
+	}
+	golden(t, "cart_order_pending", html)
+}
+
+func TestPageOrderSteps(t *testing.T) {
+	for _, c := range []struct {
+		method, status, want string
+	}{
+		{"delivery", "paid_short", `is-current">Paid`},
+		{"delivery", "shipped", `is-current">Shipped`},
+		{"collection", "collected", `is-current">Collected`},
+		{"collection", "paid", `is-current">Paid`},
+	} {
+		orderHost(t, orderJSON(map[string]any{"status": c.status, "method": c.method}))
+		html := orderHTML(t, orderIn(testToken))
+		if !strings.Contains(html, c.want) || strings.Count(html, "is-current") != 1 {
+			t.Errorf("%s %s: %s", c.method, c.status, html)
+		}
+	}
+	for _, status := range []string{"refunded", "cancelled"} {
+		orderHost(t, orderJSON(map[string]any{"status": status}))
+		html := orderHTML(t, orderIn(testToken))
+		if strings.Contains(html, "cart-steps") || !strings.Contains(html, "· "+status) {
+			t.Errorf("%s: %s", status, html)
+		}
+	}
+	// A shipped order links its tracking page when it is a web address.
+	orderHost(t, orderJSON(map[string]any{"status": "shipped", "tracking_url": "https://track.example/x?id=1"}))
+	html := orderHTML(t, orderIn(testToken))
+	wantAll(t, html, `href="https://track.example/x?id=1"`)
+	if strings.Contains(html, "email the tracking link") {
+		t.Error("a shipped order still promises the tracking link")
+	}
+	orderHost(t, orderJSON(map[string]any{"status": "shipped", "tracking_url": "javascript:alert(1)"}))
+	if html := orderHTML(t, orderIn(testToken)); strings.Contains(html, "javascript") || strings.Contains(html, "Track your parcel") {
+		t.Errorf("bad tracking url = %s", html)
+	}
+}
+
+func TestPageOrderAnonymised(t *testing.T) {
+	orderHost(t, orderJSON(map[string]any{"anonymised_at": "2027-01-01T00:00:00Z", "name": "", "ship_line1": "", "ship_city": "", "address_check": true}))
+	html := orderHTML(t, orderIn(testToken, "new", "1"))
+	wantAll(t, html, "Waffle tea towel, Moss", "Order HL-1042 · paid", "is-current")
+	for _, bad := range []string{"Thank you", "Going to", "Keep the email"} {
+		if strings.Contains(html, bad) {
+			t.Errorf("anonymised order shows %q", bad)
+		}
+	}
+}
+
+func TestPageOrderNotFound(t *testing.T) {
+	h := orderHost(t, "null")
+	out := runFilter(t, orderIn(testToken))
+	if out.Blocks[0].Type != "cart_notice" || !strings.Contains(renderSection(t, "cart_notice", out.Blocks[0].Content), "Order not found.") {
+		t.Errorf("blocks = %+v", out.Blocks)
+	}
+	h.calls = nil
+	for _, tok := range []string{"", "0000", "0123456789ABCDEF0123456789ABCDEF", "' OR 1=1 --"} {
+		out := runFilter(t, orderIn(tok))
+		if out.Blocks[0].Type != "cart_notice" {
+			t.Errorf("%q block = %s", tok, out.Blocks[0].Type)
+		}
+	}
+	if len(h.calls) != 0 {
+		t.Errorf("garbled tokens made %d database calls", len(h.calls))
+	}
+	// A live key shows no test banner; a host error leaves the page alone.
+	h = orderHost(t, orderJSON(nil))
+	h.settings = `{"currency":"GBP","stripe_secret_key":"sk_live_abcdefghij12","stripe_webhook_secret":"` + coHook + `"}`
+	if strings.Contains(orderHTML(t, orderIn(testToken)), "cart-testmode") {
+		t.Error("live key shows the test banner")
+	}
+	h.order = "bad"
+	if out := runFilter(t, orderIn(testToken)); len(out.Blocks) != 0 {
+		t.Errorf("blocks = %+v", out.Blocks)
+	}
+}

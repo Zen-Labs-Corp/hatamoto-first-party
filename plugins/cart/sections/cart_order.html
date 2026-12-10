@@ -1,0 +1,14 @@
+{{define "section-cart_order"}}{{$c := .Content}}<div class="cart cart-order">
+{{if $c.test_mode}}<p class="cart-testmode">Test mode: no real payments.</p>
+{{end}}<h2>{{$c.heading}}</h2>
+{{if $c.thanks}}<p>{{$c.thanks}}</p>
+{{end}}{{if $c.pending_text}}<p class="cart-notice">{{$c.pending_text}}</p>
+{{end}}{{if $c.steps}}<ol class="cart-steps">{{range $c.steps}}{{if .done}}<li class="cart-step is-done">{{.name}}</li>{{else if .current}}<li class="cart-step is-current">{{.name}}</li>{{else}}<li class="cart-step">{{.name}}</li>{{end}}{{end}}</ol>
+{{end}}{{if $c.flag}}<p class="cart-flag is-address-check">Paid, check address</p>
+{{end}}<dl class="cart-summary">{{range $c.rows}}<dt>{{.name}}</dt><dd>{{.amount_text}}</dd>{{end}}</dl>
+<p class="cart-total">{{$c.total_text}}</p>
+{{if $c.address_text}}<p>{{$c.address_text}}</p>
+{{end}}{{if $c.tracking_url}}<p><a href="{{$c.tracking_url}}" rel="noopener">Track your parcel</a></p>
+{{end}}{{range $c.pickup}}<p>{{.}}</p>
+{{end}}{{if $c.keep_text}}<p>{{$c.keep_text}}</p>
+{{end}}</div>{{end}}
