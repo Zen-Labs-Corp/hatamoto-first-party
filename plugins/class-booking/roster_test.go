@@ -7,6 +7,7 @@ import (
 
 func TestPaysWithText(t *testing.T) {
 	price := &deskMoney{2200, "EUR"}
+	intro := int64(3900)
 	for _, c := range []struct {
 		name string
 		row  rosterRow
@@ -21,6 +22,8 @@ func TestPaysWithText(t *testing.T) {
 		{"desk unpaid", rosterRow{Source: "desk", Status: "booked", FirstClass: true}, price, "Pay at desk EUR 22"},
 		{"desk unpaid cents", rosterRow{Source: "desk", Status: "booked"}, &deskMoney{2250, "EUR"}, "Pay at desk EUR 22.50"},
 		{"desk unpaid no product", rosterRow{Source: "desk", Status: "booked"}, nil, "Pay at desk"},
+		{"desk named intro", rosterRow{Source: "desk", Status: "booked", DeskCents: &intro, DeskCurrency: "EUR"}, price, "Pay at desk EUR 39"},
+		{"desk named, paid", rosterRow{Source: "desk", Status: "attended", PaidMethod: "cash", DeskCents: &intro, DeskCurrency: "EUR"}, price, "Paid at desk (cash)"},
 		{"desk paid cash", rosterRow{Source: "desk", Status: "attended", PaidMethod: "cash"}, price, "Paid at desk (cash)"},
 		{"desk paid card", rosterRow{Source: "desk", Status: "booked", PaidMethod: "card"}, price, "Paid at desk (card)"},
 		{"paying online", rosterRow{Source: "card", Status: "held"}, price, "Paying online"},

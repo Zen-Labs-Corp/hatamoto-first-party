@@ -123,3 +123,26 @@ func TestPGRosterDeskPriceMatchesPay(t *testing.T) {
 		t.Errorf("pay picked product %d, want the lowest id %d", pay.ID, want)
 	}
 }
+
+// TestPGRosterDeskPriceOfTheNamedProduct: a desk booking that names the 39.00
+// intro shows that price per row, one that names nothing shows the lowest drop-in.
+func TestPGRosterDeskPriceOfTheNamedProduct(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_products (name, kind, price_cents, currency, applies_to) VALUES
+		('Drop-in', 'drop-in', 2200, 'EUR', 'all'), ('Intro', 'intro', 3900, 'EUR', 'all')`)
+	intro := count(t, e, `SELECT id FROM cb_products WHERE name = 'Intro'`)
+	session := bookFixture(t, e, 5)
+	named, unnamed := addCustomer(t, e, true), addCustomer(t, e, true)
+	a := args(session, named)
+	a.DeskProduct = intro
+	namedBooking := mustBook(t, a).BookingID
+	unnamedBooking := mustBook(t, args(session, unnamed)).BookingID
+	_, rows := rosterOf(t, session)
+	if got := rows[namedBooking]["pays_with"]; got != "Pay at desk EUR 39" {
+		t.Errorf("named intro: %q", got)
+	}
+	if got := rows[unnamedBooking]["pays_with"]; got != "Pay at desk EUR 22" {
+		t.Errorf("no product named: %q", got)
+	}
+}
