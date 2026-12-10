@@ -72,6 +72,14 @@ func (p *siteMail) send(batch []outMsg, b *budget) []sendResult {
 			case sdk.ErrRateLimited, sdk.ErrUnavailable:
 				r.Outcome = outRetry
 				p.stopped = true
+			case sdk.ErrInternal, sdk.ErrTimeout:
+				// The site's mail server failed (refused, DNS, a timeout, an SMTP
+				// error). Core reports all of them as these two codes and cannot
+				// say whether the server took the message, so the row is retried
+				// with backoff: a rare duplicate is better than a lost row. The
+				// tick stops, as the next call would most likely fail the same way.
+				r.Outcome = outRetry
+				p.stopped = true
 			case sdk.ErrInvalidArgument, sdk.ErrBlocked, sdk.ErrCapabilityDenied:
 				r.Outcome = outFailed
 			default:

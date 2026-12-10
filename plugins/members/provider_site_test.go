@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
@@ -69,6 +70,47 @@ func TestAdapterSiteStops(t *testing.T) {
 	res := p.send(testMsgs(2, 1), nil)
 	if len(res) != 2 || res[0].Outcome != outFailed {
 		t.Errorf("invalid_argument: %+v", res)
+	}
+}
+
+func TestAdapterSiteConnectErrorRetries(t *testing.T) {
+	for _, code := range []string{sdk.ErrInternal, sdk.ErrTimeout} {
+		h := useNLHost(t)
+		h.quota = 1200
+		h.hostErr[sdk.FnMailSend] = &sdk.HostError{Code: code, Message: "x"}
+		p := &siteMail{}
+		var res []sendResult
+		for _, b := range p.chunk(testMsgs(5, 1)) {
+			res = append(res, p.send(b, nil)...)
+		}
+		if len(res) != 1 || res[0].Outcome != outRetry || res[0].Reason != code || len(h.callsOf(sdk.FnMailSend)) != 1 {
+			t.Errorf("%s: %+v, %d calls", code, res, len(h.callsOf(sdk.FnMailSend)))
+		}
+	}
+}
+
+// A host mail error leaves the row queued with one attempt and the first
+// backoff, and the tick makes no further call.
+func TestQueueSiteConnectErrorRequeues(t *testing.T) {
+	p := &qprov{claim: 1, batch: 1}
+	h, m := queueFixture(t, 3, p)
+	providerFn = pickProvider
+	h.quota = 1200
+	h.hostErr[sdk.FnMailSend] = &sdk.HostError{Code: sdk.ErrInternal, Message: "internal error"}
+	sendTick(newBudget())
+	if got := m.states(); got != "queued=3" {
+		t.Fatalf("rows %s", got)
+	}
+	tried := 0
+	for _, r := range m.rows {
+		if r.attempts == 1 && r.next.Equal(p.clock.Add(time.Minute)) {
+			tried++
+		} else if r.attempts != 0 {
+			t.Fatalf("row %d: %d attempts, next %v", r.id, r.attempts, r.next.Sub(*p.clock))
+		}
+	}
+	if tried != 1 || len(h.callsOf(sdk.FnMailSend)) != 1 {
+		t.Fatalf("%d rows tried, %d calls", tried, len(h.callsOf(sdk.FnMailSend)))
 	}
 }
 
