@@ -1,0 +1,373 @@
+package main
+
+import (
+	"encoding/json"
+	"net/url"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
+)
+
+const routeProduct = `{"id":"p1","schema_slug":"product","slug":"waffle-tea-towel","name":"Tea towel","status":"published","path":"/products/waffle-tea-towel",
+ "attributes":{"price":20,"variants":[{"key":"moss","label":"Moss","price":14},{"key":"sand","label":"Sand"}]}}`
+
+// routeHost is a fake host with one live cart holding the given lines.
+type routeHost struct {
+	*fakeHost
+	live  bool
+	lines string
+	stock string
+}
+
+func newRouteHost(t *testing.T, product string) *routeHost {
+	h := &routeHost{fakeHost: hostWithProduct(t, product), live: true, lines: `[]`, stock: `{"moss":5,"sand":5}`}
+	h.settings = `{"currency":"GBP"}`
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case sqlCartLive:
+			return map[bool]string{true: "true", false: "false"}[h.live], nil
+		case sqlCartLines:
+			return h.lines, nil
+		case sqlStock:
+			return h.stock, nil
+		}
+		return "null", nil
+	}
+	return h
+}
+
+func (h *routeHost) execs() []call {
+	var out []call
+	for _, c := range h.calls {
+		if c.fn == sdk.FnDBExec {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (h *routeHost) total() int { return len(h.calls) + h.entityCalls }
+
+type post struct {
+	pattern string
+	body    string
+	headers map[string]string
+	cookies map[string]string
+	b64     string
+}
+
+func send(t *testing.T, p post) sdk.HTTPResponse {
+	t.Helper()
+	if p.headers == nil {
+		p.headers = map[string]string{"content-type": "application/x-www-form-urlencoded"}
+	}
+	if p.cookies == nil {
+		p.cookies = map[string]string{"cart": liveID}
+	}
+	in, _ := json.Marshal(sdk.HTTPRequest{Method: "POST", Path: p.pattern, Pattern: p.pattern, Headers: p.headers, Body: p.body, BodyB64: p.b64, Cookies: p.cookies})
+	out, err := guest.Handle(guest.HTTPExport, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res sdk.HTTPResponse
+	if err := json.Unmarshal(out, &res); err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func cookieNamed(res sdk.HTTPResponse, name string) (sdk.SetCookie, bool) {
+	for _, c := range res.SetCookies {
+		if c.Name == name {
+			return c, true
+		}
+	}
+	return sdk.SetCookie{}, false
+}
+
+func wantSee(t *testing.T, res sdk.HTTPResponse, loc, msg string) {
+	t.Helper()
+	if res.Status != 303 || res.Headers["Location"] != loc {
+		t.Fatalf("response = %d %v, want 303 %s", res.Status, res.Headers, loc)
+	}
+	c, has := cookieNamed(res, "msg")
+	if msg == "" && has || msg != "" && c.Value != msg {
+		t.Errorf("msg cookie = %+v (%v), want %q", c, has, msg)
+	}
+}
+
+func form(kv ...string) string {
+	v := url.Values{}
+	for i := 0; i < len(kv); i += 2 {
+		v.Set(kv[i], kv[i+1])
+	}
+	return v.Encode()
+}
+
+// A2: the price and the redirect come from the entry, whatever the form says.
+func TestRouteAddForgedPrice(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	h.live = false
+	res := send(t, post{pattern: "/add", cookies: map[string]string{"cart": "client-chosen"},
+		body: form("entry", "p1", "variant", "moss", "qty", "1", "price", "1", "return_to", "https://evil.example/")})
+	wantSee(t, res, "/products/waffle-tea-towel", "")
+	c, ok := cookieNamed(res, "cart")
+	if !ok || !validCartID(c.Value) || c.Value == "client-chosen" {
+		t.Fatalf("cart cookie = %+v", c)
+	}
+	ex := h.execs()
+	if len(ex) != 2 || ex[0].sql != sqlTouchCart || ex[1].sql != sqlUpsertLine {
+		t.Fatalf("execs = %+v", ex)
+	}
+	if ex[1].args[0] != c.Value || ex[1].args[1] != "p1" || ex[1].args[2] != "moss" || ex[1].args[3] != float64(1) && ex[1].args[3] != 1 || ex[1].args[4] != int64(1400) {
+		t.Errorf("upsert args = %#v", ex[1].args)
+	}
+	for _, call := range h.calls {
+		for _, a := range call.args {
+			if a == "client-chosen" {
+				t.Errorf("client id reached %s", call.sql)
+			}
+		}
+	}
+}
+
+func TestRouteAddAddsToExistingLine(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	h.lines = `[{"product_id":"p1","variant_key":"moss","qty":2,"price_seen":1000}]`
+	res := send(t, post{pattern: "/add", body: form("entry", "p1", "variant", "moss", "qty", "1")})
+	wantSee(t, res, "/products/waffle-tea-towel", "")
+	ex := h.execs()
+	if len(ex) != 2 || ex[1].args[3] != 3 || ex[1].args[4] != int64(1400) {
+		t.Errorf("execs = %+v", ex)
+	}
+	if c, _ := cookieNamed(res, "cart"); c.Value != liveID {
+		t.Errorf("a live cart keeps its id, got %q", c.Value)
+	}
+}
+
+// A3: every refusal is a 303 with the code and writes nothing.
+func TestRouteAddRefusals(t *testing.T) {
+	draft := strings.Replace(routeProduct, `"published"`, `"draft"`, 1)
+	max2 := strings.Replace(routeProduct, `"price":20,`, `"price":20,"max_per_order":2,`, 1)
+	for _, c := range []struct {
+		name, product, body, msg, loc string
+		entities                      func(map[string]any) (string, error)
+	}{
+		{"unknown variant", routeProduct, form("entry", "p1", "variant", "nope", "qty", "1"), "unknown", "/products/waffle-tea-towel", nil},
+		{"bad variant key", routeProduct, form("entry", "p1", "variant", "BAD KEY", "qty", "1"), "unknown", "/cart", nil},
+		{"variant on plain", strings.Replace(routeProduct, `"variants"`, `"x"`, 1), form("entry", "p1", "variant", "moss", "qty", "1"), "unknown", "/products/waffle-tea-towel", nil},
+		{"draft", draft, form("entry", "p1", "variant", "moss", "qty", "1"), "gone", "/cart", nil},
+		{"not found", routeProduct, form("entry", "p1", "variant", "moss", "qty", "1"), "gone", "/cart",
+			func(map[string]any) (string, error) { return "", &sdk.HostError{Code: sdk.ErrNotFound} }},
+		{"host down", routeProduct, form("entry", "p1", "variant", "moss", "qty", "1"), "error", "/cart",
+			func(map[string]any) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }},
+		{"qty 0", routeProduct, form("entry", "p1", "variant", "moss", "qty", "0"), "qty99", "/products/waffle-tea-towel", nil},
+		{"qty -1", routeProduct, form("entry", "p1", "variant", "moss", "qty", "-1"), "qty99", "/products/waffle-tea-towel", nil},
+		{"qty 100", routeProduct, form("entry", "p1", "variant", "moss", "qty", "100"), "qty99", "/products/waffle-tea-towel", nil},
+		{"qty text", routeProduct, form("entry", "p1", "variant", "moss", "qty", "two"), "qty99", "/cart", nil},
+		{"over max", max2, form("entry", "p1", "variant", "moss", "qty", "3"), "max2", "/products/waffle-tea-towel", nil},
+		{"product field", routeProduct, form("product", "p1", "variant", "moss", "qty", "1"), "gone", "/cart", nil},
+		{"bad entry", routeProduct, form("entry", "p1;drop", "variant", "moss", "qty", "1"), "gone", "/cart", nil},
+		{"over stock", routeProduct, form("entry", "p1", "variant", "moss", "qty", "6"), "stock5", "/products/waffle-tea-towel", nil},
+	} {
+		h := newRouteHost(t, c.product)
+		if c.entities != nil {
+			h.entities = c.entities
+		}
+		res := send(t, post{pattern: "/add", body: c.body})
+		wantSee(t, res, c.loc, c.msg)
+		if _, ok := cookieNamed(res, "cart"); ok {
+			t.Errorf("%s: a refusal sets no cart cookie", c.name)
+		}
+		if n := len(h.execs()); n != 0 {
+			t.Errorf("%s: %d db.exec calls, want 0", c.name, n)
+		}
+	}
+}
+
+func TestRouteAddSoldOutAndUntracked(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	h.stock = `{}`
+	wantSee(t, send(t, post{pattern: "/add", body: form("entry", "p1", "variant", "moss", "qty", "1")}), "/products/waffle-tea-towel", "soldout")
+	h.settings = `{"new_product_stock":"untracked"}`
+	wantSee(t, send(t, post{pattern: "/add", body: form("entry", "p1", "variant", "moss", "qty", "1")}), "/products/waffle-tea-towel", "")
+	if len(h.execs()) != 2 {
+		t.Errorf("untracked add wrote %d statements", len(h.execs()))
+	}
+}
+
+// A7: step, minimum and limit count all variants of a product together.
+func TestRouteRules(t *testing.T) {
+	step2 := strings.Replace(routeProduct, `"price":20,`, `"price":20,"quantity_step":2,`, 1)
+	min4 := strings.Replace(routeProduct, `"price":20,`, `"price":20,"min_per_order":4,`, 1)
+	max5 := strings.Replace(routeProduct, `"price":20,`, `"price":20,"max_per_order":5,`, 1)
+	owner := strings.Replace(routeProduct, `"price":20,`, `"price":20,"quantity_step":2,"max_per_order":5,`, 1)
+	moss2 := `[{"product_id":"p1","variant_key":"moss","qty":2,"price_seen":1400}]`
+	both2 := `[{"product_id":"p1","variant_key":"moss","qty":2,"price_seen":1400},{"product_id":"p1","variant_key":"sand","qty":2,"price_seen":2000}]`
+	for _, c := range []struct {
+		name, product, path, lines, body, msg string
+		writes                                int
+	}{
+		{"step", step2, "/add", `[]`, form("entry", "p1", "variant", "moss", "qty", "3"), "step2", 0},
+		{"step ok", step2, "/add", `[]`, form("entry", "p1", "variant", "moss", "qty", "4"), "", 2},
+		{"min", min4, "/add", `[]`, form("entry", "p1", "variant", "moss", "qty", "2"), "min4", 0},
+		{"min met by the other variant", min4, "/add", moss2, form("entry", "p1", "variant", "sand", "qty", "2"), "", 2},
+		{"update counts both variants", max5, "/update", both2, form("entry", "p1", "variant", "sand", "qty", "4"), "max5", 0},
+		{"update within the limit", max5, "/update", both2, form("entry", "p1", "variant", "sand", "qty", "3"), "", 2},
+		{"owner conflict", owner, "/add", `[]`, form("entry", "p1", "variant", "moss", "qty", "2"), "owner", 0},
+		{"defaults", routeProduct, "/add", `[]`, form("entry", "p1", "variant", "moss", "qty", "5"), "", 2},
+	} {
+		h := newRouteHost(t, c.product)
+		h.lines = c.lines
+		res := send(t, post{pattern: c.path, body: c.body})
+		if got, _ := cookieNamed(res, "msg"); got.Value != c.msg {
+			t.Errorf("%s: msg %q want %q", c.name, got.Value, c.msg)
+		}
+		if n := len(h.execs()); n != c.writes {
+			t.Errorf("%s: %d writes, want %d", c.name, n, c.writes)
+		}
+	}
+}
+
+func TestRouteUpdate(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	h.lines = `[{"product_id":"p1","variant_key":"moss","qty":2,"price_seen":900}]`
+	res := send(t, post{pattern: "/update", body: form("entry", "p1", "variant", "moss", "qty", "4")})
+	wantSee(t, res, "/cart", "")
+	ex := h.execs()
+	if len(ex) != 2 || ex[1].args[3] != 4 || ex[1].args[4] != int64(1400) {
+		t.Errorf("execs = %+v", ex)
+	}
+	wantSee(t, send(t, post{pattern: "/update", body: form("entry", "p1", "variant", "sand", "qty", "1")}), "/cart", "gone")
+	wantSee(t, send(t, post{pattern: "/update", body: form("entry", "p1", "variant", "moss", "qty", "0")}), "/cart", "qty99")
+}
+
+func TestRouteRemove(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	h.lines = `[{"product_id":"p1","variant_key":"moss","qty":2,"price_seen":900}]`
+	wantSee(t, send(t, post{pattern: "/remove", body: form("entry", "p1", "variant", "moss")}), "/cart", "")
+	ex := h.execs()
+	if len(ex) != 2 || ex[1].sql != sqlRemoveLine || ex[1].args[1] != "p1" || ex[1].args[2] != "moss" {
+		t.Fatalf("execs = %+v", ex)
+	}
+	h.calls = nil
+	wantSee(t, send(t, post{pattern: "/remove", body: form("entry", "p1", "variant", "sand")}), "/cart", "")
+	if len(h.execs()) != 0 {
+		t.Error("removing a line that is not there writes nothing")
+	}
+	h.live = false
+	wantSee(t, send(t, post{pattern: "/remove", body: form("entry", "p1", "variant", "moss")}), "/cart", "")
+	if len(h.execs()) != 0 {
+		t.Error("no live cart, no write")
+	}
+	wantSee(t, send(t, post{pattern: "/remove", body: form("entry", "bad id", "variant", "moss")}), "/cart", "gone")
+}
+
+func TestRouteNote(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	wantSee(t, send(t, post{pattern: "/note", body: form("note", "  leave\x00 at the \x07door\n ")}), "/cart", "")
+	ex := h.execs()
+	if len(ex) != 2 || ex[1].sql != sqlSetNote || ex[1].args[1] != "leave at the door" {
+		t.Fatalf("execs = %+v", ex)
+	}
+	h.calls = nil
+	wantSee(t, send(t, post{pattern: "/note", body: form("note", strings.Repeat("é", 501))}), "/cart", "note")
+	if len(h.execs()) != 0 {
+		t.Error("a long note writes nothing")
+	}
+	wantSee(t, send(t, post{pattern: "/note", body: form("note", strings.Repeat("é", 500))}), "/cart", "")
+	if len(h.execs()) != 2 {
+		t.Error("a note of 500 characters is stored")
+	}
+}
+
+// § 8: a cross-site post is a 403 with no cookie and no host call; other
+// values of the header, or none, are handled normally.
+func TestRouteCrossSite(t *testing.T) {
+	for _, pattern := range []string{"/add", "/update", "/remove", "/note"} {
+		h := newRouteHost(t, routeProduct)
+		h.lines = `[{"product_id":"p1","variant_key":"moss","qty":2,"price_seen":900}]`
+		body := form("entry", "p1", "variant", "moss", "qty", "1", "note", "x")
+		res := send(t, post{pattern: pattern, body: body, headers: map[string]string{"content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "cross-site"}})
+		if res.Status != 403 || len(res.SetCookies) != 0 || h.total() != 0 {
+			t.Errorf("%s: cross-site = %d, %d cookies, %d host calls", pattern, res.Status, len(res.SetCookies), h.total())
+		}
+		for _, v := range []string{"same-origin", "same-site", "none", ""} {
+			hdr := map[string]string{"content-type": "application/x-www-form-urlencoded"}
+			if v != "" {
+				hdr["Sec-Fetch-Site"] = v
+			}
+			if res := send(t, post{pattern: pattern, body: body, headers: hdr}); res.Status != 303 {
+				t.Errorf("%s %q: status %d, want 303", pattern, v, res.Status)
+			}
+		}
+	}
+}
+
+func TestRouteBadBodies(t *testing.T) {
+	good := form("entry", "p1", "variant", "moss", "qty", "1")
+	for name, p := range map[string]post{
+		"content type": {pattern: "/add", body: good, headers: map[string]string{"content-type": "application/json"}},
+		"no type":      {pattern: "/add", body: good, headers: map[string]string{"x": "y"}},
+		"base64":       {pattern: "/add", body: good, b64: "AAAA"},
+		"9 KiB":        {pattern: "/add", body: good + "&pad=" + strings.Repeat("a", 9*1024)},
+	} {
+		h := newRouteHost(t, routeProduct)
+		res := send(t, p)
+		wantSee(t, res, "/cart", "")
+		if len(res.SetCookies) != 0 || h.total() != 0 {
+			t.Errorf("%s: cookies %v, host calls %d", name, res.SetCookies, h.total())
+		}
+	}
+}
+
+func TestRouteUnknown(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	for _, pattern := range []string{"/checkout", "/pay", "/nope"} {
+		if res := send(t, post{pattern: pattern, body: "a=b"}); res.Status != 404 || len(res.SetCookies) != 0 {
+			t.Errorf("%s = %d", pattern, res.Status)
+		}
+	}
+	if h.total() != 0 {
+		t.Error("an unknown route calls no host function")
+	}
+}
+
+// A client-chosen cart id that is not live never reaches an insert.
+func TestRouteUnknownCartCookie(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	h.live = false
+	res := send(t, post{pattern: "/note", cookies: map[string]string{"cart": liveID}, body: form("note", "hi")})
+	c, _ := cookieNamed(res, "cart")
+	if !validCartID(c.Value) || c.Value == liveID {
+		t.Fatalf("cookie = %+v", c)
+	}
+	for _, e := range h.execs() {
+		if e.args[0] == liveID {
+			t.Errorf("client id in %s", e.sql)
+		}
+	}
+}
+
+// A host failure while writing answers 303 with the error code, not an error page.
+func TestRouteWriteError(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.fn == sdk.FnDBExec {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable}
+		}
+		return inner(c)
+	}
+	wantSee(t, send(t, post{pattern: "/add", body: form("entry", "p1", "variant", "moss", "qty", "1")}), "/products/waffle-tea-towel", "error")
+}
+
+func TestSee303Guard(t *testing.T) {
+	for _, bad := range []string{"", "//evil.example", "https://evil.example", "/a\\b", "/a\r\nSet-Cookie: x"} {
+		if got := see303(bad).Headers["Location"]; got != "/cart" {
+			t.Errorf("see303(%q) = %q", bad, got)
+		}
+	}
+}
