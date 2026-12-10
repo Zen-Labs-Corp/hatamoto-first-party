@@ -126,6 +126,35 @@ func TestPGWalkinTwice(t *testing.T) {
 	}
 }
 
+// TestPGWalkinAfterNoShowOrCheckin: a customer marked no-show or attended on a
+// class is already on it; a walk-in must not book a second place or spend a
+// second credit.
+func TestPGWalkinAfterNoShowOrCheckin(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	for _, status := range []string{"no_show", "attended"} {
+		session := bookFixture(t, e, 5)
+		cust := addCustomer(t, e, true)
+		seedCredits(t, e, cust, 10, "", "all")
+		booking := deskBooked(t, e, session, cust)
+		seed(t, e, `UPDATE cb_bookings SET status = $2 WHERE id = $1`, booking, status)
+		rows, seq := count(t, e, `SELECT count(*) FROM cb_credits`), count(t, e, `SELECT claim_seq FROM cb_sessions WHERE id = $1`, session)
+		code, body := walkin(t, session, cust, false, false)
+		if code != http.StatusOK || body["already"] != true {
+			t.Errorf("%s then walk-in: %d %v, want 200 already", status, code, body)
+		}
+		if n := count(t, e, `SELECT count(*) FROM cb_bookings WHERE session_id = $1`, session); n != 1 {
+			t.Errorf("%s: %d bookings, want 1", status, n)
+		}
+		if n := count(t, e, `SELECT count(*) FROM cb_credits`); n != rows {
+			t.Errorf("%s: ledger grew from %d to %d", status, rows, n)
+		}
+		if n := count(t, e, `SELECT claim_seq FROM cb_sessions WHERE id = $1`, session); n != seq {
+			t.Errorf("%s: claim_seq moved", status)
+		}
+	}
+}
+
 // TestPGWalkinPaysWith: a membership is used before a credit, a credit before the desk.
 func TestPGWalkinPaysWith(t *testing.T) {
 	e := openPG(t)

@@ -74,7 +74,8 @@ const bookSQL = `WITH s AS (SELECT s.id, s.starts_at, s.ends_at, s.capacity, s.c
       OR ($9::int > 0 AND (SELECT starts_at FROM s) - make_interval(mins => $9::int) <= now())
       OR NOT EXISTS (SELECT 1 FROM c)
       OR ($8::bigint > 0 AND NOT EXISTS (SELECT 1 FROM cb_waitlist w WHERE w.id = $8::bigint AND w.session_id = $1::bigint AND w.customer_id = $2::bigint)) THEN 'closed'
-    WHEN EXISTS (SELECT 1 FROM cb_bookings a WHERE a.session_id = $1::bigint AND a.customer_id = $2::bigint AND a.status IN ('held', 'booked')) THEN 'already'
+    WHEN EXISTS (SELECT 1 FROM cb_bookings a WHERE a.session_id = $1::bigint AND a.customer_id = $2::bigint
+      AND (a.status IN ('held', 'booked') OR ($11::boolean AND a.status IN ('attended', 'no_show')))) THEN 'already'
     WHEN NOT $11::boolean AND NOT EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = $2::bigint AND t.version = $5::int) THEN 'terms'
     WHEN NOT ($11::boolean AND $12::boolean) AND (SELECT spaces_left FROM s) < 1 THEN 'full'
     WHEN (SELECT source FROM pick) IS NULL THEN 'no_payment'
