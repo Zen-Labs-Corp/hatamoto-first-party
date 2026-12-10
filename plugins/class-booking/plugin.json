@@ -36,6 +36,7 @@
     { "method": "GET", "path": "/admin/customers", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/customers", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/admin/customers/{id}", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/customers/{id}/purchases", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/signin", "public": true },
     { "method": "GET", "path": "/s/{token}", "public": true },
     { "method": "POST", "path": "/verify", "public": true },
