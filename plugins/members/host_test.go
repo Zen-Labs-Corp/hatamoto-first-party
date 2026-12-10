@@ -381,6 +381,19 @@ func (h *fakeHost) useModel() *model {
 		}
 		return "[]", 0, nil
 	}
+	h.db[sqlSessionInfo] = func(a []any) (string, int64, error) {
+		r := m.member(argInt(a, 0))
+		if r == nil {
+			return "null", 0, nil
+		}
+		n := 0
+		for _, s := range m.saved {
+			if s.MemberID == r.ID {
+				n++
+			}
+		}
+		return mustJSON(map[string]any{"name": r.Name, "saved": n}), 0, nil
+	}
 	h.db[sqlSlideSession] = func(a []any) (string, int64, error) {
 		for _, s := range m.sessions {
 			if s.Hash == argStr(a, 0) {

@@ -35,6 +35,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return servePrefs(r), nil
 	case "GET /export/me", "HEAD /export/me":
 		return serveExportMe(r), nil
+	case "GET /session", "HEAD /session":
+		return serveSession(r), nil
 	case "POST /checkout":
 		return serveCheckout(r), nil
 	case "GET /portal", "HEAD /portal":
