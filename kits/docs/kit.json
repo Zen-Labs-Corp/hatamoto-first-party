@@ -1,6 +1,6 @@
 {
   "name": "docs",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.30",
   "title": "Documentation site",
@@ -70,10 +70,43 @@
       "homepage": true,
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
-            "headline": "Documentation",
-            "body": "<p>Welcome. This page is starter text: replace it with your own introduction.</p><p><strong>Getting started</strong> and <strong>Quickstart</strong> are empty doc pages: write them in the editor or publish them with your docs tool. Press Ctrl K to search every page from anywhere on the site.</p>"
+            "eyebrow": "Documentation",
+            "headline": "Everything you need to get going.",
+            "subheadline": "<p>Starter text: replace it with one line about your product. Search, or start with the path that matches what you came to do.</p>",
+            "primaryCta": "Get started",
+            "ctaUrl": "/docs/getting-started",
+            "secondaryCta": "Changelog",
+            "secondaryCtaUrl": "/changelog"
+          }
+        },
+        {
+          "type": "features",
+          "props": {
+            "heading": "Find your way",
+            "variant": "cards",
+            "columns": 3,
+            "features": [
+              {
+                "title": "Getting started",
+                "description": "Install it and run it for the first time.",
+                "link": "/docs/getting-started",
+                "linkText": "Start"
+              },
+              {
+                "title": "Quickstart",
+                "description": "The shortest path from nothing to a working result.",
+                "link": "/docs/getting-started/quickstart",
+                "linkText": "Follow"
+              },
+              {
+                "title": "Support",
+                "description": "Where to ask a question or report a problem.",
+                "link": "/support",
+                "linkText": "Get help"
+              }
+            ]
           }
         }
       ]

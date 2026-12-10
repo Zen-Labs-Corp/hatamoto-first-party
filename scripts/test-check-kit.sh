@@ -124,6 +124,10 @@ fixture; mutate '(.pages[] | select(.slug == "faq")).blocks += [{"type":"room_ca
 expect_fail "section of a theme the kit does not name" 'FAIL  sections'
 fixture; mutate '.themes += [{"name":"yuugen","range":"^0.1"}] | (.pages[] | select(.slug == "faq")).blocks += [{"type":"room_card","props":{}}]'
 expect_fail "theme section typo" 'FAIL  sections'
+fixture; mutate '.themes += [{"name":"kawaakari","range":"^0.1"}] | (.pages[] | select(.slug == "faq")).blocks += [{"type":"hero","props":{}}]'
+passes "core hero section of kawaakari passes"
+fixture; mutate '(.pages[] | select(.slug == "faq")).blocks += [{"type":"hero","props":{}}]'
+expect_fail "hero without a theme that lists it" 'FAIL  sections'
 
 ((fails == 0)) || { echo "test-check-kit: $fails case(s) failed" >&2; exit 1; }
 echo "test-check-kit: all cases passed"

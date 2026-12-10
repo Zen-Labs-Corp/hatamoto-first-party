@@ -4,3 +4,6 @@
 # yuugen 0.1.0: sections/room_cards.html, sections/offer_cards.html
 yuugen room_cards
 yuugen offer_cards
+# kawaakari 0.1: no sections dir; it renders core's default-theme hero and features sections
+kawaakari hero
+kawaakari features
