@@ -20,7 +20,7 @@ Online booking, payments, cancelling a class with credit back and the front desk
 
 The schedule is live: it is read from the timetable on every view and never cached. Locale-prefixed addresses such as `/fr/schedule` are cached by the host and are not live.
 
-- `/schedule` shows the week as one list per day, with a tab per day, filters for class, instructor and time of day, and previous and next week (up to 12 weeks ahead). Spaces are words: "N left", "Full", "Cancelled". A full class links to the waitlist; a class further ahead than the booking window says when booking opens.
+- `/schedule` shows the week as one list per day, with a tab per day, filters for class, instructor and time of day, and previous and next week (as far ahead as the last scheduled class, and at least the booking window, up to 13 weeks). Spaces are words: "N left", "Full", "Cancelled". A full class links to the waitlist; a class further ahead than the booking window says when booking opens.
 - `/` shows the classes still to come today, when the home page has a `class_today` block.
 - Query keys (`day`, `week`, `class`, `instructor`, `time`) are checked; a value that is not valid is ignored.
 - Kit pages carry the blocks: the `schedule` page a `class_schedule` block, the home page a `class_today` block. A block with the anchor `class-booking` shows the schedule too. If `/schedule` has no such block, the schedule is added at the end of the page. The home page never gets a block it did not ask for.
@@ -84,7 +84,7 @@ Everything lives in the plugin's own database. This release creates the whole da
 - Up to 500 repeating classes generate sessions; the hourly upkeep works in batches within a few seconds and resumes where it stopped.
 - The Timetable shows one week at a time, at most 500 classes in it, and up to 1000 class and instructor entries in the pickers.
 - A moved or covered class is not changed by a later edit of its repeating class.
-- The public schedule shows up to 12 weeks ahead and at most 500 classes in a week; the Event data holds at most 50 classes.
+- The public schedule pages as far ahead as the last scheduled class (and at least the booking window, up to 13 weeks) and shows at most 500 classes in a week; the Event data holds at most 50 classes.
 
 ## Build
 

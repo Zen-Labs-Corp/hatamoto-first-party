@@ -92,7 +92,7 @@ func scheduleFixture(t *testing.T, q scheduleQuery) map[string]any {
 	rows[1].SpacesLeft = 3
 	rows[2].SpacesLeft = 0
 	rows[3].Status = "cancelled"
-	return buildSchedule(rows, q, s, today, nowT)
+	return buildSchedule(rows, q, s, s.lastWeek(), today, nowT)
 }
 
 func TestClassScheduleSectionRenders(t *testing.T) {

@@ -43,11 +43,27 @@ func noEntities(t *testing.T, h *fakeHost) {
 // answerRows makes every db call return the rows as the jsonb cell.
 func answerRows(t *testing.T, h *fakeHost, rows []sessionRow) {
 	t.Helper()
-	cell, err := json.Marshal(rows)
+	answerWindow(t, h, rows, nil)
+}
+
+// answerWindow is answerRows with the start of the latest scheduled session.
+func answerWindow(t *testing.T, h *fakeHost, rows []sessionRow, latest *time.Time) {
+	t.Helper()
+	win, err := json.Marshal(map[string]any{"rows": rows, "latest": latest})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.answer = func(call) (string, error) { return string(cell), nil }
+	list, err := json.Marshal(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The window query answers an object, every other query a list.
+	h.answer = func(c call) (string, error) {
+		if c.sql == windowSQL {
+			return string(win), nil
+		}
+		return string(list), nil
+	}
 }
 
 const pageSettings = `{"timezone":"Europe/Berlin","booking_opens_days":14,"studio_name":"Studio"}`
@@ -208,6 +224,41 @@ func TestPageReportsHostFailure(t *testing.T) {
 		}
 		if len(h.logs) != 1 {
 			t.Errorf("%s: logs %v", name, h.logs)
+		}
+	}
+}
+
+func TestPageSchedulePagesToLatestSession(t *testing.T) {
+	loc := berlin(t)
+	in := sdk.PageContext{Path: "/schedule", Blocks: []sdk.Block{{ID: "s1", Type: "class_schedule"}}}
+	oneOff := time.Date(2027, 1, 14, 18, 0, 0, 0, loc) // five weeks after the fixture's Thu 10 Dec
+	cases := []struct {
+		name   string
+		latest *time.Time
+		query  map[string]string
+		week   int
+		day    any
+		next   bool
+		calls  int
+	}{
+		{"one-off week", &oneOff, map[string]string{"week": "5"}, 5, "", false, 1},
+		{"before the one-off", &oneOff, map[string]string{"week": "4"}, 4, "", true, 1},
+		{"one-off day", &oneOff, map[string]string{"day": "2027-01-14"}, 5, "2027-01-14", false, 1},
+		{"past the one-off", &oneOff, map[string]string{"week": "6"}, 0, "", true, 2},
+		{"default stops at the horizon", nil, map[string]string{"week": "2"}, 2, "", false, 1},
+		{"nothing beyond the horizon", nil, map[string]string{"week": "3"}, 0, "", true, 2},
+		{"moved inside the horizon", &oneOff, map[string]string{"week": "2"}, 2, "", true, 1},
+	}
+	for _, c := range cases {
+		h := pageHost(t)
+		answerWindow(t, h, windowFixture(loc), c.latest)
+		out, err := pageFilter(sdk.PageContext{Path: in.Path, Blocks: in.Blocks, Query: c.query})
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		got := out.Blocks[0].Content
+		if got["week"] != c.week || got["day"] != c.day || (got["next_href"] != nil) != c.next || len(h.calls) != c.calls {
+			t.Errorf("%s: week %v day %v next %v, %d db calls", c.name, got["week"], got["day"], got["next_href"], len(h.calls))
 		}
 	}
 }

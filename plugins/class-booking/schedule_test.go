@@ -155,7 +155,7 @@ func TestFilterRows(t *testing.T) {
 	// The options come from the unfiltered window, so a filter never empties them.
 	today := time.Date(2026, 12, 10, 0, 0, 0, 0, s.Loc)
 	nowT := today.Add(6 * time.Hour)
-	c := buildSchedule(rows, scheduleQuery{Class: "c2"}, s, today, nowT)
+	c := buildSchedule(rows, scheduleQuery{Class: "c2"}, s, s.lastWeek(), today, nowT)
 	opts := c["class_opts"].([]option)
 	var labels []string
 	for _, o := range opts {
@@ -183,7 +183,7 @@ func TestFilterRows(t *testing.T) {
 	if c["reset_href"] != nil {
 		t.Error("reset offered although rows match")
 	}
-	empty := buildSchedule(rows, scheduleQuery{Class: "zzz"}, s, today, nowT)
+	empty := buildSchedule(rows, scheduleQuery{Class: "zzz"}, s, s.lastWeek(), today, nowT)
 	if empty["reset_href"] != "/schedule" || empty["empty"] == nil {
 		t.Errorf("empty state missing: %v", empty["empty"])
 	}
@@ -193,7 +193,7 @@ func TestBuildScheduleDayAndWeek(t *testing.T) {
 	s := testSettings(t)
 	today := time.Date(2026, 12, 10, 0, 0, 0, 0, s.Loc)
 	nowT := today.Add(6 * time.Hour)
-	c := buildSchedule(windowFixture(s.Loc), scheduleQuery{Day: "2026-12-11", Time: "morning"}, s, today, nowT)
+	c := buildSchedule(windowFixture(s.Loc), scheduleQuery{Day: "2026-12-11", Time: "morning"}, s, s.lastWeek(), today, nowT)
 	days := c["days"].([]map[string]any)
 	if len(days) != 1 || days[0]["date"] != "2026-12-11" {
 		t.Fatalf("day view: %v", days)
@@ -208,7 +208,7 @@ func TestBuildScheduleDayAndWeek(t *testing.T) {
 	if c["all_href"] != "/schedule?time=morning" || c["prev_href"] != nil || c["next_href"] != "/schedule?time=morning&week=1" {
 		t.Errorf("links: all %v prev %v next %v", c["all_href"], c["prev_href"], c["next_href"])
 	}
-	last := buildSchedule(nil, scheduleQuery{Week: s.lastWeek()}, s, today, nowT)
+	last := buildSchedule(nil, scheduleQuery{Week: s.lastWeek()}, s, s.lastWeek(), today, nowT)
 	if s.lastWeek() != 2 || last["next_href"] != nil || last["prev_href"] != "/schedule?week=1" {
 		t.Errorf("last week links: %v %v", last["prev_href"], last["next_href"])
 	}
@@ -217,13 +217,13 @@ func TestBuildScheduleDayAndWeek(t *testing.T) {
 func TestLoadWindowOneQuery(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(call) (string, error) {
-		return `[{"id":1,"class_id":"c1","class_name":"Reformer","instructor_id":null,"instructor_name":"","room_name":"Studio 1",` +
-			`"starts_at":"2026-12-10T06:00:00+00:00","ends_at":"2026-12-10T07:00:00+00:00","status":"scheduled","spaces_left":4}]`, nil
+		return `{"latest":null,"rows":[{"id":1,"class_id":"c1","class_name":"Reformer","instructor_id":null,"instructor_name":"","room_name":"Studio 1",` +
+			`"starts_at":"2026-12-10T06:00:00+00:00","ends_at":"2026-12-10T07:00:00+00:00","status":"scheduled","spaces_left":4}]}`, nil
 	}
 	loc := berlin(t)
 	from := time.Date(2026, 12, 10, 0, 0, 0, 0, loc)
-	rows, err := loadWindow(from, from.AddDate(0, 0, 7))
-	if err != nil || len(rows) != 1 || rows[0].SpacesLeft != 4 || rows[0].InstructorID != nil {
+	rows, latest, err := loadWindow(from, from.AddDate(0, 0, 7))
+	if err != nil || latest != nil || len(rows) != 1 || rows[0].SpacesLeft != 4 || rows[0].InstructorID != nil {
 		t.Fatalf("rows %+v err %v", rows, err)
 	}
 	if len(h.calls) != 1 || h.calls[0].fn != sdk.FnDBQuery {

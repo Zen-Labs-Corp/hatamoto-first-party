@@ -48,7 +48,7 @@ func enrichEvents(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 	if isSchedule {
 		nowT := now().In(s.Loc)
 		start := time.Date(nowT.Year(), nowT.Month(), nowT.Day(), 0, 0, 0, 0, s.Loc)
-		rows, err := loadWindow(start, start.AddDate(0, 0, 7))
+		rows, _, err := loadWindow(start, start.AddDate(0, 0, 7))
 		if err != nil {
 			logStep("jsonld sessions", err)
 			return d, err

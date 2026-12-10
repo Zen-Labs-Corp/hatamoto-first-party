@@ -44,7 +44,7 @@ func calendarDays(a, b time.Time) int {
 }
 
 // parseScheduleQuery reads the page query. today is local midnight; lastWeek is
-// the last week that has sessions (settings.lastWeek). A value
+// the last week that can be shown (settings.pagedWeek). A value
 // that does not parse or is out of range falls back to the default and is
 // never echoed.
 func parseScheduleQuery(q map[string]string, today time.Time, lastWeek int) scheduleQuery {
@@ -94,13 +94,19 @@ type sessionRow struct {
 	SpacesLeft     int       `json:"spaces_left"`
 }
 
-const windowSQL = `SELECT COALESCE(jsonb_agg(to_jsonb(x) ORDER BY x.starts_at, x.id), '[]'::jsonb) FROM (SELECT s.id, s.class_id, s.class_name, s.instructor_id, s.instructor_name, r.name AS room_name, s.starts_at, s.ends_at, s.status, ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s JOIN cb_rooms r ON r.id = s.room_id WHERE s.starts_at >= $1::timestamptz AND s.starts_at < $2::timestamptz ORDER BY s.starts_at, s.id LIMIT 500) x`
+// windowSQL answers one object: the sessions starting in [$1, $2) and the
+// start of the latest scheduled session still to come, which bounds paging.
+const windowSQL = `SELECT jsonb_build_object('rows', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at, x.id) FROM (SELECT s.id, s.class_id, s.class_name, s.instructor_id, s.instructor_name, r.name AS room_name, s.starts_at, s.ends_at, s.status, ` + spacesLeftExpr + ` AS spaces_left FROM cb_sessions s JOIN cb_rooms r ON r.id = s.room_id WHERE s.starts_at >= $1::timestamptz AND s.starts_at < $2::timestamptz ORDER BY s.starts_at, s.id LIMIT 500) x), '[]'::jsonb), 'latest', (SELECT max(starts_at) FROM cb_sessions WHERE status = 'scheduled' AND starts_at >= now()))`
 
-// loadWindow reads the sessions starting in [from, to) with one query.
-func loadWindow(from, to time.Time) ([]sessionRow, error) {
-	var rows []sessionRow
-	err := dbJSON(windowSQL, &rows, from.UTC().Format(time.RFC3339), to.UTC().Format(time.RFC3339))
-	return rows, err
+// loadWindow reads the sessions starting in [from, to) with one query. latest
+// is the start of the last scheduled session still to come, nil when none.
+func loadWindow(from, to time.Time) (rows []sessionRow, latest *time.Time, err error) {
+	var w struct {
+		Rows   []sessionRow `json:"rows"`
+		Latest *time.Time   `json:"latest"`
+	}
+	err = dbJSON(windowSQL, &w, from.UTC().Format(time.RFC3339), to.UTC().Format(time.RFC3339))
+	return w.Rows, w.Latest, err
 }
 
 // timeOfDay buckets a local start time: before 12:00 morning, before 17:00
@@ -246,8 +252,8 @@ func queryString(q scheduleQuery, day string, week int) string {
 }
 
 // buildSchedule is the content of the class_schedule section for the window
-// of q.Week. rows are the whole unfiltered window.
-func buildSchedule(rows []sessionRow, q scheduleQuery, s settings, today, nowT time.Time) map[string]any {
+// of q.Week. rows are the whole unfiltered window; lastWeek is the last page.
+func buildSchedule(rows []sessionRow, q scheduleQuery, s settings, lastWeek int, today, nowT time.Time) map[string]any {
 	start := windowStart(today, q.Week)
 	classes, instructors := map[string]string{}, map[string]string{}
 	for _, r := range rows {
@@ -306,7 +312,7 @@ func buildSchedule(rows []sessionRow, q scheduleQuery, s settings, today, nowT t
 	if q.Week > 0 {
 		c["prev_href"] = queryString(q, "", q.Week-1)
 	}
-	if q.Week < s.lastWeek() {
+	if q.Week < lastWeek {
 		c["next_href"] = queryString(q, "", q.Week+1)
 	}
 	if q.Day != "" {

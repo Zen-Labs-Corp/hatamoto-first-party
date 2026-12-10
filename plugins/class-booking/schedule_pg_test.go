@@ -45,9 +45,12 @@ func TestPGSpacesLeft(t *testing.T) {
 			seedBooking(t, e, id, b[0], b[1])
 		}
 	}
-	rows, err := loadWindow(start.Add(-time.Hour), start.Add(3*time.Hour))
+	rows, latest, err := loadWindow(start.Add(-time.Hour), start.Add(3*time.Hour))
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("rows %+v, %v", rows, err)
+	}
+	if latest == nil || !latest.Equal(start.Add(time.Hour)) {
+		t.Errorf("latest %v, want %v", latest, start.Add(time.Hour))
 	}
 	// 5 - (booked, attended, no_show, live hold) = 1; capacity 2 never goes negative.
 	if rows[0].ID != five || rows[0].SpacesLeft != 1 || rows[1].ID != two || rows[1].SpacesLeft != 0 {

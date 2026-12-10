@@ -49,15 +49,29 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	today := time.Date(nowT.Year(), nowT.Month(), nowT.Day(), 0, 0, 0, 0, s.Loc)
 	var q scheduleQuery
 	if p.Path == pathSchedule {
-		q = parseScheduleQuery(p.Query, today, s.lastWeek())
+		q = parseScheduleQuery(p.Query, today, maxWeek)
 	}
 	start := windowStart(today, q.Week)
-	rows, err := loadWindow(start, start.AddDate(0, 0, 7))
+	rows, latest, err := loadWindow(start, start.AddDate(0, 0, 7))
 	if err != nil {
 		logStep("page sessions", err)
 		return p, err
 	}
-	content := map[string]map[string]any{typeSchedule: buildSchedule(rows, q, s, today, nowT)}
+	last := s.pagedWeek(latest, today)
+	if p.Path == pathSchedule {
+		// The window is read before the last page is known; a week or day
+		// past it falls back to this week, which costs a second read only then.
+		q2 := parseScheduleQuery(p.Query, today, last)
+		if q2.Week != q.Week {
+			start = windowStart(today, q2.Week)
+			if rows, _, err = loadWindow(start, start.AddDate(0, 0, 7)); err != nil {
+				logStep("page sessions", err)
+				return p, err
+			}
+		}
+		q = q2
+	}
+	content := map[string]map[string]any{typeSchedule: buildSchedule(rows, q, s, last, today, nowT)}
 	if p.Path == pathHome {
 		content[typeToday] = buildToday(rows, s, nowT)
 	}
