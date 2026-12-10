@@ -113,7 +113,7 @@ func TestPGAccountDelete(t *testing.T) {
 	}
 	balanceBefore := balance(t, e, f.id)
 	res := f.c.post("/account/delete", url.Values{"confirm": {"delete"}})
-	if res.Status != http.StatusSeeOther || res.Headers["Location"] != "/" {
+	if res.Status != http.StatusSeeOther || res.Headers["Location"] != "/signin?step=deleted" {
 		t.Fatalf("answer %d %v", res.Status, res.Headers)
 	}
 	if len(res.SetCookies) != 1 || res.SetCookies[0].Name != sessionCookieName || res.SetCookies[0].Value != "" {

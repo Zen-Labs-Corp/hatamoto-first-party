@@ -135,6 +135,8 @@ func signinContent(q map[string]string, sess *customerSession, s settings, key [
 		c["screen"], c["email"], c["csrf"] = "signed_in", sess.Email, sess.CSRF
 	case q["step"] == "sent":
 		c["screen"] = "sent"
+	case q["step"] == "deleted":
+		c["notice"] = "Your account was deleted."
 	}
 	return c
 }

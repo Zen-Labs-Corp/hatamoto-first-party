@@ -331,3 +331,18 @@ func TestServeDispatchPublicFirst(t *testing.T) {
 		t.Errorf("unknown route: status %d", res.Status)
 	}
 }
+
+func TestSigninDeletedNotice(t *testing.T) {
+	s := defaultSettings()
+	key := []byte("k")
+	c := signinContent(map[string]string{"step": "deleted"}, nil, s, key)
+	if c["notice"] != "Your account was deleted." || c["screen"] != "form" {
+		t.Fatalf("content %v", c)
+	}
+	has(t, "deleted", renderSection(t, "class_signin", c), []string{"Your account was deleted.", "Email me a link"})
+	for _, step := range []string{"sent", "junk", ""} {
+		if c := signinContent(map[string]string{"step": step}, nil, s, key); c["notice"] != nil {
+			t.Errorf("step %q: notice %v", step, c["notice"])
+		}
+	}
+}

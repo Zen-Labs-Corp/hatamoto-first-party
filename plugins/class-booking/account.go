@@ -69,5 +69,5 @@ func serveAccountDelete(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logStep("delete account", err)
 		return plain(http.StatusServiceUnavailable, "try again later")
 	}
-	return see303("/", nil, clearSessionCookie())
+	return see303("/signin", url.Values{"step": {"deleted"}}, clearSessionCookie())
 }
