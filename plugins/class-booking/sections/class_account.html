@@ -12,6 +12,8 @@
 </section>{{else}}<section class="cb cb-account" aria-label="My account">
 <h2>My account {{with $c.name}}<span>{{.}}</span>{{end}}</h2>
 {{with $c.membership}}<p>{{.}}</p>{{end}}
+{{with $c.membership_status}}<p>{{.}}</p>{{end}}
+{{with $c.manage_href}}<p><a href="{{.}}">Manage membership</a></p>{{end}}
 {{with $c.classes_left}}<p>{{.}}</p>{{end}}
 {{with $c.credits}}<p>{{.}}</p>{{end}}
 <h3>Upcoming</h3>
@@ -21,6 +23,8 @@
 <ul>{{range $c.waitlist}}<li>{{.when}} <strong>{{.class}}</strong> <small>{{.position}}</small> <a href="{{.href}}">View</a></li>{{end}}</ul>
 {{end}}{{if $c.past}}<h3>Past classes</h3>
 <ul>{{range $c.past}}<li>{{.when}} <strong>{{.class}}</strong>{{with .status}} <small>{{.}}</small>{{end}}</li>{{end}}</ul>
+{{end}}{{if $c.receipts}}<h3>Receipts</h3>
+<ul>{{range $c.receipts}}<li>{{.when}} <strong>{{.product}}</strong> <small>{{.amount}}</small></li>{{end}}</ul>
 {{end}}<p><a href="{{$c.data_href}}">Download my data</a></p>
 <form method="post" action="/p/class-booking/account/delete">
 <input type="hidden" name="csrf" value="{{$c.csrf}}">

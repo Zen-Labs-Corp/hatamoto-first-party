@@ -1,0 +1,1 @@
+{"id":"evt_test_a9","object":"event","type":"charge.refunded","created":1800700100,"data":{"object":{"id":"ch_test_a2","object":"charge","payment_intent":"pi_test_a2","amount":10000,"amount_refunded":2500,"refunded":false,"metadata":{"cb_purchase":"31","cb_customer":"5"}}}}

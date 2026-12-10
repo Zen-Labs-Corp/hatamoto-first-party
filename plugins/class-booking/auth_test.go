@@ -67,8 +67,17 @@ func TestAuthStoresHashesOnly(t *testing.T) {
 			t.Errorf("an address reached the rate counters")
 		}
 	}
-	if len(h.calls) > 0 && h.calls[0].args[1] != hashToken(link) {
-		t.Errorf("the link is stored as %v, want its hash", h.calls[0].args[1])
+	stored := false
+	for _, c := range h.calls {
+		if strings.Contains(c.sql, "INSERT INTO cb_signin_tokens") {
+			stored = true
+			if c.args[1] != hashToken(link) {
+				t.Errorf("the link is stored as %v, want its hash", c.args[1])
+			}
+		}
+	}
+	if !stored {
+		t.Error("no INSERT INTO cb_signin_tokens recorded")
 	}
 }
 

@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "sdk": "^0.30",
   "description": "Class timetable, online booking with waitlists, class packs and memberships through Stripe, and a front desk for yoga, pilates and fitness studios.",
-  "permissions": ["db", "settings", "entities.read", "mail.send", "log"],
+  "permissions": ["db", "settings", "entities.read", "mail.send", "log", "http.fetch"],
+  "allowed_hosts": ["api.stripe.com"],
+  "request_headers": ["stripe-signature"],
   "ui": { "title": "Class booking", "roles": ["owner", "editor"] },
   "routes": [
     { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] },
@@ -17,8 +19,13 @@
     { "method": "GET", "path": "/admin/sessions/{id}", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/sessions/{id}", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/sessions/{id}/cover", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/sessions/{id}/cancel", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/admin/emails", "roles": ["owner"] },
     { "method": "POST", "path": "/admin/emails", "roles": ["owner"] },
+    { "method": "GET", "path": "/admin/products", "roles": ["owner"] },
+    { "method": "POST", "path": "/admin/products", "roles": ["owner"] },
+    { "method": "POST", "path": "/admin/products/{id}/archive", "roles": ["owner"] },
+    { "method": "GET", "path": "/admin/stripe", "roles": ["owner"] },
     { "method": "POST", "path": "/signin", "public": true },
     { "method": "GET", "path": "/s/{token}", "public": true },
     { "method": "POST", "path": "/verify", "public": true },
@@ -30,12 +37,15 @@
     { "method": "POST", "path": "/waitlist/leave", "public": true },
     { "method": "GET", "path": "/ics/{token}", "public": true },
     { "method": "GET", "path": "/account/data", "public": true },
-    { "method": "POST", "path": "/account/delete", "public": true }
+    { "method": "POST", "path": "/account/delete", "public": true },
+    { "method": "POST", "path": "/checkout", "public": true },
+    { "method": "GET", "path": "/portal", "public": true },
+    { "method": "POST", "path": "/stripe/webhook", "public": true }
   ],
   "cookies": ["s"],
-  "page_paths": ["/", "/schedule", "/book", "/signin", "/account"],
-  "page_query": ["day", "week", "class", "instructor", "time", "session", "step", "t", "next"],
-  "funcs": ["next_sessions", "teaches"],
+  "page_paths": ["/", "/schedule", "/book", "/signin", "/account", "/pricing", "/new-here"],
+  "page_query": ["day", "week", "class", "instructor", "time", "session", "step", "t", "next", "product"],
+  "funcs": ["next_sessions", "teaches", "from_price"],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,
@@ -49,7 +59,8 @@
       "render.page": 5000,
       "jsonld.enrich": 1000,
       "func_next_sessions": 1000,
-      "func_teaches": 1000
+      "func_teaches": 1000,
+      "func_from_price": 1000
     }
   },
   "cron": [{ "name": "maintain", "every": "1h" }, { "name": "tick", "every": "1m" }, { "name": "mail", "every": "5m" }],

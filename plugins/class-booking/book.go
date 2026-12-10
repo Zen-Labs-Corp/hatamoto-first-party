@@ -32,6 +32,7 @@ const usableMembershipSQL = `SELECT mm.id, mm.unlimited, mm.allowance_count, mm.
 const usableLotSQL = `SELECT k.purchase_id, min(k.expires_at) FILTER (WHERE k.delta > 0) AS expires_at, sum(k.delta) AS lot_left
   FROM cb_credits k LEFT JOIN cb_purchases pu ON pu.id = k.purchase_id LEFT JOIN cb_products pr ON pr.id = pu.product_id
  WHERE k.customer_id = $2::bigint AND k.kind = 'session'
+   AND (pu.status IS DISTINCT FROM 'refunded')
    AND (k.purchase_id IS NULL OR pr.applies_to = 'all' OR ($3::text <> '' AND pr.applies_to = 'category:' || $3::text))
  GROUP BY k.purchase_id
 HAVING sum(k.delta) > 0 AND (min(k.expires_at) FILTER (WHERE k.delta > 0) IS NULL OR min(k.expires_at) FILTER (WHERE k.delta > 0) > (SELECT starts_at FROM s))

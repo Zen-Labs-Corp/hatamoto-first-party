@@ -151,3 +151,86 @@ func TestWhenText(t *testing.T) {
 		t.Errorf("whenText = %q", got)
 	}
 }
+
+func TestComposePayKinds(t *testing.T) {
+	f := sampleFacts()
+	f.Product = "Sample Pack"
+	f.Lines = []string{"Amount: EUR 100.00"}
+	f.Links = [][2]string{{"Manage membership", "https://studio.example.test/p/class-booking/portal"}, {"My account", "https://studio.example.test/account"}}
+	for kind, want := range map[string]string{
+		"session_cancelled": "Cancelled by the studio: Sample Class, Mon 8 Dec, 07:00",
+		"purchase_receipt":  "Receipt: Sample Pack",
+		"membership_failed": "Payment failed: Sample Pack",
+	} {
+		subject, text := composeMail(kind, f, mailDefaults[kind])
+		if subject != want {
+			t.Errorf("%s: subject %q, want %q", kind, subject, want)
+		}
+		for _, w := range []string{"Hi Lea,", "Amount: EUR 100.00", "Manage membership: https://studio.example.test/p/class-booking/portal", "My account: https://studio.example.test/account", "\nSample Team\n"} {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s: text lacks %q:\n%s", kind, w, text)
+			}
+		}
+	}
+	// a template cannot remove the facts or the links
+	_, text := composeMail("purchase_receipt", f, mailTemplate{Subject: "S {product}", Intro: "Only this."})
+	if !strings.Contains(text, "Only this.") || !strings.Contains(text, "Amount: EUR 100.00") || !strings.Contains(text, "My account:") {
+		t.Errorf("template removed facts:\n%s", text)
+	}
+}
+
+func TestReceiptHasTerms(t *testing.T) {
+	three, month := 3, "month"
+	plan := product{Name: "Sample Plan", Kind: "membership", PriceCents: 11900, Currency: "EUR", AllowanceCount: &three, AllowancePeriod: &month}
+	s := settings{Loc: time.UTC, Currency: "EUR"}
+	row := &mailRow{Product: &plan, AmountCents: 11900, Currency: "EUR", PaidAt: time.Date(2026, 12, 8, 7, 0, 0, 0, time.UTC)}
+	got := strings.Join(receiptLines(row, s), "\n")
+	for _, w := range []string{"Product: Sample Plan", "Amount: EUR 119.00", "Date: Tue 8 Dec 2026", renewalTerms(plan, s), planTerms(plan)} {
+		if !strings.Contains(got, w) {
+			t.Errorf("receipt lacks %q:\n%s", w, got)
+		}
+	}
+	if !strings.Contains(strings.ToLower(got), "cancel") {
+		t.Errorf("receipt does not say how to cancel:\n%s", got)
+	}
+	pack := product{Name: "Sample Pack", Kind: "pack", PriceCents: 10000, Currency: "EUR"}
+	row.Product = &pack
+	if strings.Contains(strings.Join(receiptLines(row, s), "\n"), "Renews") {
+		t.Error("a pack receipt talks about renewal")
+	}
+}
+
+func TestSessionCancelledCreditLine(t *testing.T) {
+	h := newFakeHost(t)
+	cases := []struct {
+		row  string
+		want string
+		not  string
+	}{
+		{`"credit_back":true,"source":"credit"`, "A class credit is back in your account.", "Nothing was charged"},
+		{`"credit_back":false,"source":"desk"`, "Nothing was charged for this booking.", "credit is back"},
+		{`"credit_back":false,"source":"membership"`, "", "credit is back"},
+	}
+	for _, c := range cases {
+		h.answer = func(call) (string, error) {
+			return `{"to":"a@example.test","name":"Lea","class":"Sample Class","starts_at":"2026-12-12T07:00:00Z","room":"Room A",` + c.row + `}`, nil
+		}
+		var sent string
+		orig := callHost
+		callHost = func(fn string, args, out any) error {
+			if fn == sdk.FnMailSend {
+				sent = args.(map[string]any)["text"].(string)
+				return nil
+			}
+			return orig(fn, args, out)
+		}
+		_, err := deliver(queuedMail{ID: 1, Kind: "session_cancelled", RefID: 2}, settings{Loc: time.UTC}, "https://studio.example.test", loadTemplates())
+		callHost = orig
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.want != "" && !strings.Contains(sent, c.want) || strings.Contains(sent, c.not) {
+			t.Errorf("%s: text\n%s", c.row, sent)
+		}
+	}
+}

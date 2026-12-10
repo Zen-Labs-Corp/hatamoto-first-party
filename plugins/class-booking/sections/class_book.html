@@ -52,11 +52,31 @@
 <p><strong>{{$c.class}}</strong></p>
 <p>{{$c.when}}</p>
 <p>{{$c.meta}}</p>
-<p>{{$c.text}}</p>
+{{if $c.open_url}}<p>{{$c.text}}</p>
+<p><a href="{{$c.open_url}}">Continue to payment</a></p>
+{{with $c.abandon}}<form method="post" action="/p/class-booking/checkout">
+<input type="hidden" name="csrf" value="{{.csrf}}">
+<input type="hidden" name="session" value="{{.session}}">
+<input type="hidden" name="product" value="{{.product}}">
+<input type="hidden" name="action" value="abandon">
+<button type="submit">Choose another way</button>
+</form>{{end}}
+{{else if $c.options}}<p>{{$c.greeting}}</p>
+{{with $c.intro_refused}}<p>{{.}}</p>{{end}}
+<form method="post" action="/p/class-booking/checkout">
+<input type="hidden" name="csrf" value="{{$c.csrf}}">
+<input type="hidden" name="session" value="{{$c.session}}">
+{{range $c.options}}<p><label>{{if .checked}}<input type="radio" name="product" value="{{.id}}" checked>{{else}}<input type="radio" name="product" value="{{.id}}">{{end}} {{.label}} · {{.price}}</label> <small>{{.terms}}</small>{{with .renewal}} <small>{{.}}</small>{{end}}</p>
+{{end}}<button type="submit">{{$c.button}}</button>
+{{with $c.desk}}<button type="submit" name="pay" value="desk">{{.}}</button>{{end}}
+</form>
+<p>{{$c.note}}</p>
+{{else}}<p>{{$c.text}}</p>{{end}}
 </section>{{else if eq $c.screen "booked"}}<section class="cb cb-sheet is-booked" aria-label="You're booked">
 <h2>You're booked</h2>
 <p>{{$c.greeting}}</p>
 <p><strong>{{$c.class}}</strong> {{$c.line}}</p>
+{{with $c.owing}}<p>{{.}}</p>{{end}}
 {{with $c.credits}}<p>{{.}}</p>{{end}}
 <p><a href="{{$c.ics_url}}">Add to calendar</a> <a href="/account">My account</a></p>
 {{with $c.first_class}}<p>{{.}}</p>{{end}}

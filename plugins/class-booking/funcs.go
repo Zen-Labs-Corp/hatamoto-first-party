@@ -11,6 +11,7 @@ import (
 func init() {
 	guest.OnFunc("next_sessions", nextSessionsFunc)
 	guest.OnFunc("teaches", teachesFunc)
+	guest.OnFunc("from_price", fromPriceFunc)
 }
 
 const (

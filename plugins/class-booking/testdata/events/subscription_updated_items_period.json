@@ -1,0 +1,1 @@
+{"id":"evt_test_a6","object":"event","type":"customer.subscription.updated","created":1800500000,"data":{"object":{"id":"sub_test_a1","object":"subscription","customer":"cus_test_a1","status":"active","cancel_at_period_end":true,"ended_at":null,"metadata":{"cb_purchase":"41","cb_customer":"5"},"items":{"data":[{"current_period_end":1803000000,"price":{"id":"price_test_a1"}}]}}}}

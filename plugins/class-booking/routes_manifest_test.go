@@ -29,9 +29,6 @@ func TestManifestRoutesAreHandled(t *testing.T) {
 		if isAdmin && isPublic {
 			t.Errorf("%s has both an admin and a public handler", key)
 		}
-		if !r.Public && strings.HasSuffix(r.Path, "/cancel") {
-			t.Errorf("%s: cancelling a session is the pay lane's route", key)
-		}
 	}
 	for key := range adminRoutes {
 		if !declared[key] {
@@ -58,7 +55,9 @@ func TestPublicPostsCheckOrigin(t *testing.T) {
 	withBookHost(t)
 	posts := 0
 	for key, h := range publicRoutes {
-		if !strings.HasPrefix(key, "POST ") {
+		if !strings.HasPrefix(key, "POST ") || key == "POST /stripe/webhook" {
+			// the webhook is a server-to-server post authenticated by its
+			// signature: Stripe sends no Origin
 			continue
 		}
 		posts++
@@ -68,7 +67,7 @@ func TestPublicPostsCheckOrigin(t *testing.T) {
 			t.Errorf("%s: %d, want 403", key, res.Status)
 		}
 	}
-	if posts != 9 {
-		t.Errorf("%d public POST routes checked, want 9", posts)
+	if posts != 10 {
+		t.Errorf("%d public POST routes checked, want 10", posts)
 	}
 }

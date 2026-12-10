@@ -193,3 +193,142 @@ func TestPGDeletedCanSignUpAgain(t *testing.T) {
 		t.Errorf("%d new customer rows for the address, want 1", n)
 	}
 }
+
+// Deleting the account cancels the Stripe subscription and ends the
+// membership; when Stripe is down the membership stays for maintain to retry.
+func TestPGAccountDeleteEndsSubscription(t *testing.T) {
+	f := newAccountFixture(t)
+	f.e.settings = `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `"}`
+	sub := "sub_test_end1"
+	seed(t, f.e, `UPDATE cb_memberships SET stripe_subscription_id = $2 WHERE customer_id = $1`, f.id, sub)
+	st := useStripe(t)
+	st.answers["DELETE "+stripeAPI+"/v1/subscriptions/"+sub] = [2]string{"200", `{"id":"` + sub + `","status":"canceled"}`}
+	if res := f.c.post("/account/delete", url.Values{"confirm": {"delete"}}); res.Status != http.StatusSeeOther {
+		t.Fatalf("answer %d", res.Status)
+	}
+	if len(st.calls) != 1 || st.calls[0].method != "DELETE" {
+		t.Fatalf("Stripe calls %+v", st.calls)
+	}
+	if n := count(t, f.e, `SELECT count(*) FROM cb_memberships WHERE customer_id = $1 AND status = 'cancelled'`, f.id); n != 1 {
+		t.Error("the membership did not end")
+	}
+}
+
+func TestPGAccountDeleteStripeDownRetried(t *testing.T) {
+	f := newAccountFixture(t)
+	f.e.settings = `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `"}`
+	sub := "sub_test_end2"
+	seed(t, f.e, `UPDATE cb_memberships SET stripe_subscription_id = $2 WHERE customer_id = $1`, f.id, sub)
+	st := useStripe(t)
+	st.answers["DELETE "+stripeAPI+"/v1/subscriptions/"+sub] = [2]string{"503", `{}`}
+	if res := f.c.post("/account/delete", url.Values{"confirm": {"delete"}}); res.Status != http.StatusSeeOther {
+		t.Fatalf("answer %d", res.Status)
+	}
+	if n := count(t, f.e, `SELECT count(*) FROM cb_customers WHERE id = $1 AND anonymised_at IS NOT NULL`, f.id); n != 1 {
+		t.Fatal("the account must be deleted when Stripe fails")
+	}
+	if n := count(t, f.e, `SELECT count(*) FROM cb_memberships WHERE customer_id = $1 AND status = 'active'`, f.id); n != 1 {
+		t.Fatal("the membership must stay for a retry")
+	}
+	st.answers["DELETE "+stripeAPI+"/v1/subscriptions/"+sub] = [2]string{"200", `{}`}
+	endOrphanMemberships(func() bool { return false }, now().Add(5*time.Second))
+	if n := count(t, f.e, `SELECT count(*) FROM cb_memberships WHERE customer_id = $1 AND status = 'cancelled'`, f.id); n != 1 {
+		t.Error("maintain did not end the orphan membership")
+	}
+}
+
+// The intro offer is one per person: deleting the account and signing in
+// again, or using a +tag or Gmail dot alias, does not make it buyable again.
+func TestPGIntroSurvivesAccountDeleteAndAliases(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	intro := seedSyncedProduct(t, e, "intro", 3900)
+	signIn := func(addr string) int64 {
+		t.Helper()
+		if _, err := requestLink(addr, "", 15); err != nil {
+			t.Fatal(err)
+		}
+		id := count(t, e, `SELECT id FROM cb_customers WHERE email = $1`, addr)
+		seed(t, e, `INSERT INTO cb_terms_acceptances (customer_id, version) VALUES ($1, 1)`, id)
+		verify(t, e, id)
+		return id
+	}
+	first := signIn("jo.doe@" + gmailDomain)
+	if res := mustStart(t, intro, first, 0); res.Reason != "ok" {
+		t.Fatalf("first intro: %+v", res)
+	}
+	seed(t, e, `UPDATE cb_purchases SET status = 'paid', paid_at = now() WHERE customer_id = $1`, first)
+	cs := signedIn(t, e, first)
+	if res := cs.post("/account/delete", url.Values{"confirm": {"delete"}}); res.Status != http.StatusSeeOther {
+		t.Fatalf("delete %d", res.Status)
+	}
+	for _, addr := range []string{"jo.doe@" + gmailDomain, "jodoe+again@" + gmailDomain, "j.o.d.o.e@" + googlemailDomain} {
+		id := signIn(addr)
+		if res := mustStart(t, intro, id, 0); res.Reason != "intro" {
+			t.Errorf("%s bought the intro again: %+v", addr, res)
+		}
+		if used, err := introUsed(id); err != nil || !used {
+			t.Errorf("%s: introUsed %v %v", addr, used, err)
+		}
+	}
+	if id := signIn("someone.else@" + gmailDomain); true {
+		if res := mustStart(t, intro, id, 0); res.Reason != "ok" {
+			t.Errorf("another person: %+v", res)
+		}
+	}
+}
+
+// Only a missing subscription counts as ended. A refused key (401, 403) leaves
+// the membership for the maintain sweep, because Stripe may still bill it.
+func TestPGAccountDeleteKeepsMembershipOnRefusal(t *testing.T) {
+	for _, tc := range []struct {
+		status string
+		ended  int64
+	}{{"401", 0}, {"403", 0}, {"400", 0}, {"404", 1}} {
+		t.Run(tc.status, func(t *testing.T) {
+			f := newAccountFixture(t)
+			f.e.settings = `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `"}`
+			sub := "sub_test_ref" + tc.status
+			seed(t, f.e, `UPDATE cb_memberships SET stripe_subscription_id = $2 WHERE customer_id = $1`, f.id, sub)
+			st := useStripe(t)
+			st.answers["DELETE "+stripeAPI+"/v1/subscriptions/"+sub] = [2]string{tc.status, `{}`}
+			if res := f.c.post("/account/delete", url.Values{"confirm": {"delete"}}); res.Status != http.StatusSeeOther {
+				t.Fatalf("answer %d", res.Status)
+			}
+			if n := count(t, f.e, `SELECT count(*) FROM cb_memberships WHERE customer_id = $1 AND status = 'cancelled'`, f.id); n != tc.ended {
+				t.Errorf("status %s: %d cancelled memberships, want %d", tc.status, n, tc.ended)
+			}
+		})
+	}
+}
+
+// A live membership under test keys: Stripe answers 404 because it cannot see
+// the live subscription, which does not mean it is gone. The membership stays
+// active, the sweep leaves it alone, and under live keys it is ended.
+func TestPGAccountDeleteOtherModeMembershipStays(t *testing.T) {
+	f := newAccountFixture(t)
+	f.e.settings = `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `"}`
+	sub := "sub_live_other"
+	ensureStripeMode(stripeConfig{SecretKey: testStripeKey, WebhookSecret: testStripeSecret})
+	seed(t, f.e, `UPDATE cb_memberships SET stripe_subscription_id = $2, stripe_mode = 'live' WHERE customer_id = $1`, f.id, sub)
+	st := useStripe(t)
+	st.answers["DELETE "+stripeAPI+"/v1/subscriptions/"+sub] = [2]string{"404", `{}`}
+	if res := f.c.post("/account/delete", url.Values{"confirm": {"delete"}}); res.Status != http.StatusSeeOther {
+		t.Fatalf("answer %d", res.Status)
+	}
+	active := `SELECT count(*) FROM cb_memberships WHERE customer_id = $1 AND status = 'active'`
+	if n := count(t, f.e, active, f.id); n != 1 {
+		t.Fatalf("a membership of the other mode was ended: %d active", n)
+	}
+	endOrphanMemberships(func() bool { return false }, now().Add(5*time.Second))
+	if n := count(t, f.e, active, f.id); n != 1 {
+		t.Fatalf("the sweep ended a membership of the other mode: %d active", n)
+	}
+	live := stripeConfig{SecretKey: "sk_live_" + "fakekey001", WebhookSecret: testStripeSecret}
+	ensureStripeMode(live)
+	f.e.settings = `{"stripe_secret_key":"` + live.SecretKey + `","stripe_webhook_secret":"` + testStripeSecret + `"}`
+	endOrphanMemberships(func() bool { return false }, now().Add(5*time.Second))
+	if n := count(t, f.e, active, f.id); n != 0 {
+		t.Errorf("the sweep under live keys left %d active", n)
+	}
+}

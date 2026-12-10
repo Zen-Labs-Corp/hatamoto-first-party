@@ -9,8 +9,8 @@ import (
 )
 
 // settings is what the plugin reads from the settings document (CONTRACT.md
-// section 9). The Stripe secrets are not here: only the lane that uses them
-// reads them.
+// section 9). The Stripe secrets are not here: only the payment code reads
+// them (stripeConfig).
 type settings struct {
 	StudioName       string `json:"studio_name"`
 	Currency         string `json:"currency"`
@@ -29,6 +29,7 @@ type settings struct {
 	PayAtDesk             bool   `json:"pay_at_desk"`
 	TermsPath             string `json:"terms_path"`
 	TermsVersion          int    `json:"terms_version"`
+	HoldMinutes           int    `json:"hold_minutes"`
 
 	// Loc is Timezone resolved; UTC when the name is empty or unknown.
 	Loc *time.Location `json:"-"`
@@ -38,7 +39,7 @@ func defaultSettings() settings {
 	return settings{
 		Currency: "EUR", Timezone: "UTC", BookingOpensDays: 14, LabelCustomer: "Client", Loc: time.UTC,
 		CancelWindowHours: 12, LateCancelRule: "forfeit", WaitlistCutoffMinutes: 120, WaitlistMax: 10,
-		SigninLinkMinutes: 30, SigninLinksPerHour: 3, PayAtDesk: true, TermsPath: "/waiver", TermsVersion: 1,
+		SigninLinkMinutes: 30, SigninLinksPerHour: 3, PayAtDesk: true, TermsPath: "/waiver", TermsVersion: 1, HoldMinutes: 30,
 	}
 }
 
@@ -85,6 +86,7 @@ func loadSettings() (settings, error) {
 	s.SigninLinkMinutes = clampInt(s.SigninLinkMinutes, 5, 1440, d.SigninLinkMinutes)
 	s.SigninLinksPerHour = clampInt(s.SigninLinksPerHour, 1, 10, d.SigninLinksPerHour)
 	s.TermsVersion = clampInt(s.TermsVersion, 1, 1000, d.TermsVersion)
+	s.HoldMinutes = clampInt(s.HoldMinutes, 30, 120, d.HoldMinutes)
 	if s.LateCancelRule != "forfeit" && s.LateCancelRule != "free" {
 		s.LateCancelRule = d.LateCancelRule
 	}

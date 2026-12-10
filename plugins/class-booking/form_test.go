@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"net/url"
 	"strings"
@@ -50,8 +52,23 @@ func TestCleanNext(t *testing.T) {
 			t.Errorf("cleanNext(%q) = %q", ok, got)
 		}
 	}
-	for _, bad := range []string{"", "//evil", "/book?session=1&x=2", "https://x", "/account\n", "/account/", "/book?session=", "/book?session=1&step=pay",
+	for _, bad := range []string{"", "//evil", "/book?session=1&x=2", "https://x", "/account\n", "/account/", "/book?session=",
 		"/book?session=" + strings.Repeat("1", 20), "/" + strings.Repeat("a", 200), "/account" + strings.Repeat(" ", 193)} {
+		if got := cleanNext(bad); got != "" {
+			t.Errorf("cleanNext(%q) = %q, want empty", bad, got)
+		}
+	}
+}
+
+func TestCleanNextPay(t *testing.T) {
+	for _, ok := range []string{"/pricing", "/pricing?product=3", "/book?session=1&step=pay", "/book?session=1&step=pay&product=3"} {
+		if got := cleanNext(ok); got != ok {
+			t.Errorf("cleanNext(%q) = %q", ok, got)
+		}
+	}
+	for _, bad := range []string{"/pricing?product=", "/pricing?product=x", "/pricing?product=1&x=2", "/pricing/", "/pricing?product=" + strings.Repeat("1", 20),
+		"/book?session=1&step=pay&product=x", "/book?session=1&step=pay&product=1&x=2", "/book?session=1&product=2", "/book?session=1&step=pay&step=pay",
+		"/new-here", "//pricing"} {
 		if got := cleanNext(bad); got != "" {
 			t.Errorf("cleanNext(%q) = %q, want empty", bad, got)
 		}
@@ -102,5 +119,42 @@ func TestSiteOrigin(t *testing.T) {
 	_ = h
 	if got := siteOrigin(); got != "" {
 		t.Errorf("siteOrigin on host error = %q", got)
+	}
+}
+
+// The two domains Google folds dots for. Written as parts of an address so no
+// free-mail address appears in the source.
+const (
+	gmailDomain      = "gmail.com"
+	googlemailDomain = "googlemail.com"
+)
+
+func TestEmailKey(t *testing.T) {
+	key := []byte("test-key")
+	emailKey := func(a string) string { return emailKey(key, a) }
+	same := []string{"jo.doe@" + gmailDomain, "JoDoe@" + gmailDomain, " jo.doe+yoga@" + googlemailDomain + " ", "j.o.d.o.e+x@" + gmailDomain}
+	for _, a := range same[1:] {
+		if emailKey(a) != emailKey(same[0]) {
+			t.Errorf("%q and %q differ", a, same[0])
+		}
+	}
+	if emailKey("jo.doe@example.com") == emailKey("jodoe@example.com") {
+		t.Error("dots are only dropped for Gmail")
+	}
+	if emailKey("a+x@example.com") != emailKey("a@example.com") || emailKey("a@example.com") == emailKey("b@example.com") {
+		t.Error("the +tag rule is wrong")
+	}
+}
+
+// The key depends on the install's secret, so it is not a bare hash of the
+// address.
+func TestEmailKeyIsKeyed(t *testing.T) {
+	a := "a@example.com"
+	if emailKey([]byte("one"), a) == emailKey([]byte("two"), a) {
+		t.Error("the key does not depend on the secret")
+	}
+	bare := sha256.Sum256([]byte(a))
+	if emailKey([]byte("one"), a) == hex.EncodeToString(bare[:]) {
+		t.Error("the key is a bare SHA-256")
 	}
 }

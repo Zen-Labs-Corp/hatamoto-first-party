@@ -103,7 +103,7 @@ func originOf(raw string) string {
 	return u.Scheme + "://" + u.Host
 }
 
-var nextRe = regexp.MustCompile(`^(/account|/book\?session=[0-9]{1,19}(&step=(terms|confirm|waitlist|cancel))?)$`)
+var nextRe = regexp.MustCompile(`^(/account|/pricing(\?product=[0-9]{1,19})?|/book\?session=[0-9]{1,19}(&step=(terms|confirm|waitlist|cancel)|&step=pay(&product=[0-9]{1,19})?)?)$`)
 
 // cleanNext returns s when it is a place a sign-in may send the visitor back
 // to, else "".
@@ -135,4 +135,21 @@ func normEmail(s string) (string, bool) {
 		return "", false
 	}
 	return s, true
+}
+
+// emailKey is the keyed one-way key of a person's address for the one-intro
+// rule: an HMAC with the install's signing key of the lower-case address
+// without a +tag in the local part and, for Gmail, without dots. Without the
+// key a list of addresses cannot be tested against it. It takes an address
+// normEmail accepted.
+func emailKey(key []byte, email string) string {
+	local, domain, _ := strings.Cut(strings.ToLower(strings.TrimSpace(email)), "@")
+	local, _, _ = strings.Cut(local, "+")
+	if domain == "googlemail.com" {
+		domain = "gmail.com"
+	}
+	if domain == "gmail.com" {
+		local = strings.ReplaceAll(local, ".", "")
+	}
+	return mac(key, "intro "+local+"@"+domain)
 }

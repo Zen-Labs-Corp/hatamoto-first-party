@@ -17,7 +17,7 @@ import (
 const maxSubject = 200
 
 // mailKinds are the kinds of cb_mail_templates.
-var mailKinds = []string{"signin_link", "booked", "cancelled", "late_cancel", "waitlist_joined", "waitlist_promoted", "reminder"}
+var mailKinds = []string{"signin_link", "booked", "cancelled", "late_cancel", "waitlist_joined", "waitlist_promoted", "reminder", "session_cancelled", "purchase_receipt", "membership_failed"}
 
 // mailTemplate is the editable part of a mail.
 type mailTemplate struct{ Subject, Intro string }
@@ -30,13 +30,16 @@ var mailDefaults = map[string]mailTemplate{
 	"waitlist_joined":   {"On the waitlist: {class}, {when}", "You're on the waitlist. If a spot opens we book you in and email you."},
 	"waitlist_promoted": {"A spot opened: you're in. {class}, {when}", "A spot opened and we booked you in."},
 	"reminder":          {"Tomorrow: {class}, {when}", "A reminder of your class."},
+	"session_cancelled": {"Cancelled by the studio: {class}, {when}", "We're sorry: the studio had to cancel this class."},
+	"purchase_receipt":  {"Receipt: {product}", "Thank you for your purchase."},
+	"membership_failed": {"Payment failed: {product}", "Your membership payment did not go through. Update your card to keep booking."},
 }
 
 // mailFacts is what a mail says. Links are label and absolute URL.
 type mailFacts struct {
-	Name, Class, When, Room, Instructor, Studio, Sign, Minutes string
-	Lines                                                      []string
-	Links                                                      [][2]string
+	Name, Class, When, Room, Instructor, Studio, Sign, Minutes, Product string
+	Lines                                                               []string
+	Links                                                               [][2]string
 }
 
 const templatesSQL = `SELECT COALESCE(jsonb_object_agg(kind, jsonb_build_object('subject', subject, 'intro', intro)), '{}'::jsonb) FROM cb_mail_templates`
@@ -90,7 +93,7 @@ func plainText(s string, keepLines bool) string {
 }
 
 // composeMail renders one mail of a kind: the subject on one line and the
-// text. Placeholders {name} {class} {when} {studio} {minutes} of the template
+// text. Placeholders {name} {class} {when} {studio} {minutes} {product} of the template
 // take the facts; the facts and the links are added after the intro whatever
 // the template says.
 func composeMail(kind string, f mailFacts, t mailTemplate) (subject, text string) {
@@ -102,7 +105,7 @@ func composeMail(kind string, f mailFacts, t mailTemplate) (subject, text string
 	}
 	val := func(s string) string { return plainText(s, false) }
 	fill := strings.NewReplacer("{name}", val(f.Name), "{class}", val(f.Class), "{when}", val(f.When),
-		"{studio}", val(f.Studio), "{minutes}", val(f.Minutes))
+		"{studio}", val(f.Studio), "{minutes}", val(f.Minutes), "{product}", val(f.Product))
 	subject = capRunes(plainText(fill.Replace(t.Subject), false), maxSubject)
 
 	var b strings.Builder

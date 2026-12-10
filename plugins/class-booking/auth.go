@@ -22,9 +22,9 @@ const (
 // requestLinkSQL keeps the customer (a new address gets a row, a known one is
 // left as it is) and one sign-in token in one statement, so a known and an
 // unknown address do the same work. $1 email, $2 token hash, $3 next, $4
-// minutes. It returns the id of the token row.
-const requestLinkSQL = `WITH c AS (INSERT INTO cb_customers (email) VALUES ($1::text) ` +
-	`ON CONFLICT ON CONSTRAINT cb_customers_email_key DO UPDATE SET email = EXCLUDED.email RETURNING id), ` +
+// minutes, $5 the email key (emailKey). It returns the id of the token row.
+const requestLinkSQL = `WITH c AS (INSERT INTO cb_customers (email, email_key) VALUES ($1::text, $5::text) ` +
+	`ON CONFLICT ON CONSTRAINT cb_customers_email_key DO UPDATE SET email = EXCLUDED.email, email_key = COALESCE(cb_customers.email_key, EXCLUDED.email_key) RETURNING id), ` +
 	`t AS (INSERT INTO cb_signin_tokens (token_hash, customer_id, next, expires_at) ` +
 	`SELECT $2::text, id, $3::text, now() + make_interval(mins => $4::int) FROM c RETURNING id) ` +
 	`SELECT to_jsonb((SELECT id FROM t))`
@@ -68,8 +68,12 @@ type customerSession struct {
 // row when new) and returns the raw token for the mail.
 func requestLink(email, next string, minutes int) (raw string, err error) {
 	raw = newToken()
+	key, err := signingKey()
+	if err != nil {
+		return "", err
+	}
 	var id *int64
-	if err := dbJSON(requestLinkSQL, &id, email, hashToken(raw), next, minutes); err != nil {
+	if err := dbJSON(requestLinkSQL, &id, email, hashToken(raw), next, minutes, emailKey(key, email)); err != nil {
 		return "", err
 	}
 	if id == nil {

@@ -1,0 +1,13 @@
+{{define "section-class_pricing"}}{{$c := .Content}}<section class="cb cb-pricing" aria-label="Pricing">
+{{if $c.items}}<ul class="cb-products">{{range $c.items}}<li class="{{.cls}}"><article>
+<h3>{{.name}}</h3>
+<p><strong class="cb-price">{{.price}}</strong> <span class="cb-terms">{{.terms}}</span></p>
+{{with .renewal}}<p class="cb-renewal">{{.}}</p>{{end}}
+{{if eq .buy "form"}}{{if .continue_url}}<p><a href="{{.continue_url}}">Continue to payment</a></p>{{end}}<form method="post" action="{{.action}}">
+<input type="hidden" name="csrf" value="{{.csrf}}">
+<input type="hidden" name="product" value="{{.id}}">
+<button type="submit">Buy with Stripe</button>
+</form>{{else if eq .buy "signin"}}<p><a href="{{.href}}">Sign in to buy</a></p>{{end}}
+</article></li>{{end}}</ul>{{else}}<p>{{$c.empty}}</p>{{end}}
+{{with $c.note}}<p class="cb-note">{{.}}</p>{{end}}{{with $c.desk_note}}<p class="cb-note">{{.}}</p>{{end}}
+</section>{{end}}

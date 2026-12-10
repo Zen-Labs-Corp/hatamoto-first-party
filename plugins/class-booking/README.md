@@ -2,7 +2,7 @@
 
 Class timetable, online booking with waitlists, class packs and memberships through Stripe, and a front desk for yoga, pilates and fitness studios.
 
-This release has the timetable (rooms, weekly repeating classes, one-off sessions, a cover instructor and a change of time or room), the live public schedule, and online booking: sign-in by emailed link, booking, cancelling, waitlists, emails and a My account page. The shared names (tables, settings, routes, hooks) are in [CONTRACT.md](CONTRACT.md).
+This release has the timetable (rooms, weekly repeating classes, one-off sessions, a cover instructor and a change of time or room), the live public schedule, online booking (sign-in by emailed link, booking, cancelling, waitlists, emails and a My account page) and online payment through Stripe: products, class packs, an intro offer and memberships. The shared names (tables, settings, routes, hooks) are in [CONTRACT.md](CONTRACT.md).
 
 ## Use
 
@@ -14,18 +14,33 @@ This release has the timetable (rooms, weekly repeating classes, one-off session
 6. Editing or stopping a repeating class replaces its future classes that nobody has booked. A class that has bookings, or that you moved or covered by hand, keeps its time and is listed so you can deal with it.
 7. **+ One-off session** adds a single class on one day. Open any class on the grid to **change its time or room** (its bookings move with it) or to name a **cover instructor**. A room too small for the bookings is refused.
 
-8. **Emails** (owner only): change the subject and the opening text of each email the plugin sends. Leave a field empty for the default. The class details and the links are always added by the plugin. You can use `{name}`, `{class}`, `{when}`, `{studio}` and `{minutes}`.
+8. **Emails** (owner only): change the subject and the opening text of each email the plugin sends, including the receipt, the studio-cancelled class and the failed membership payment. Leave a field empty for the default. The class details and the links are always added by the plugin. You can use `{name}`, `{class}`, `{when}`, `{studio}`, `{minutes}` and `{product}`.
+9. **Products** (owner only): add what you sell. A **drop-in** is one class, a **pack** has several classes and a validity, an **intro offer** is a pack a customer can buy once, a **membership** renews every month with a number of classes per week or month (or unlimited). Each product applies to all classes or to one class category. The price is in the `currency` setting. Saving a product creates its Product and Price in Stripe; the Stripe column says Synced, Pending (the hourly upkeep retries) or Off (no keys). **Archive** stops selling a product; past purchases keep it. The `/pricing` and `/new-here` pages show the products (add the `class_pricing` section, or use `plugin_class_booking_from_price`).
+10. **Stripe** (owner only): shows whether the keys are saved, test or live mode, when a webhook was last seen, the webhook address and the events to select. See Stripe setup below.
+11. **Cancel session**: open a class on the grid and cancel it. Every booking is cancelled and every customer who was booked is emailed. A booking paid by card, or made with a drop-in, intro or pack credit, gets the class back as a credit on the same purchase; a pay-at-desk or membership booking gets no credit (a limited membership no longer counts it).
+12. **Refunds** are made in Stripe. A full refund voids the unused credits of that purchase; a partial refund is noted and changes nothing.
 
 What customers do:
 
 - **Sign in**: a customer asks for a link by email on `/signin` (or on the booking page) and gets a one-time link that works once and for `signin_link_minutes`. Opening the link shows a Continue button; the button signs the customer in for 30 days on that browser. The answer to the form is the same for every address, so it never says who has an account. There is no password. Each address gets at most `signin_links_per_hour` links an hour, and the plugin sends at most 100 an hour in all; the Class booking page says when that limit is reached.
-- **Book**: `/book?session=<id>` (the schedule links there) walks through sign-in, accepting the current terms once per `terms_version` (with an optional name), and one confirm screen that says what the booking uses: an active membership with classes left, else the credit that expires first, else "pay at the desk" when that is on. A class is never booked twice for one customer and never over its capacity, however many people book at once. A customer with nothing to pay with is told to ask the studio: online payment comes in a later release.
+- **Book**: `/book?session=<id>` (the schedule links there) walks through sign-in, accepting the current terms once per `terms_version` (with an optional name), and one confirm screen that says what the booking uses: an active membership with classes left, else the credit that expires first, else "pay at the desk" when that is on. A class is never booked twice for one customer and never over its capacity, however many people book at once. A customer with nothing to pay with, when Stripe is set up, picks a product on a pay step (a pack, the intro offer, a drop-in or a membership) and pays on Stripe's page; the place is held for `hold_minutes` while they pay, and "Choose another way" releases it. Without Stripe keys the customer is told to ask the studio (or pays at the desk when that is on).
 - **Cancel**: from My account. The screen says first whether the cancel is free or late. Before `cancel_window_hours` the booking is cancelled and a credit comes back. After it, `late_cancel_rule` decides: `forfeit` keeps the class (a limited membership counts it, an unlimited one only notes it), `free` cancels with the credit back.
 - **Waitlist**: a full class has a waitlist for customers with a usable membership or credit (not for pay-at-desk only), up to `waitlist_max` people. When a place opens, right after a cancel or at the next minute's run, the first customer on the list is booked and emailed, until `waitlist_cutoff_minutes` before the class.
 - **Emails and calendar**: a booking, a cancel, a late cancel, joining the waitlist and a promotion each send one email, plain text. A booked class gets one reminder at 18:00 studio time the day before (at the next mail run when it was booked later). Each booking has an Add to calendar link (an .ics file).
-- **My account** (`/account`): membership and credits, upcoming and past classes with a Cancel link, waitlist places, **Download my data** (a JSON file) and **Delete my account**, which blanks the name, address and phone and cancels future bookings, and keeps the finance rows.
+- **My account** (`/account`): membership (with a **Manage membership** link to Stripe's billing page for the card, invoices and cancelling) and credits, receipts, upcoming and past classes with a Cancel link, waitlist places, **Download my data** (a JSON file) and **Delete my account**, which blanks the name, address and phone and cancels future bookings, and keeps the finance rows.
 
-Online payment, memberships bought on the site and the front desk come in later releases.
+The front desk and the check-in screens come in later releases.
+
+## Stripe setup
+
+1. In Stripe, use **test keys** first. Save the secret key (`sk_test_` or `rk_test_`) in this plugin's settings as `stripe_secret_key`. A restricted key needs write access to Checkout Sessions, Products, Prices, Customers, the customer portal and **Subscriptions** (Delete my account cancels the member's subscription; without it the subscription is kept and retried every hour).
+2. Add a webhook endpoint in Stripe at `<your site>/p/class-booking/stripe/webhook` and select these 9 events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted` and `charge.refunded`. Save its signing secret (`whsec_`) as `stripe_webhook_secret`. Both keys must be saved before anything is sold; the Stripe tab says when they are.
+3. Save the customer portal settings once in Stripe (in test mode too), so **Manage membership** can open.
+4. Switch on Stripe's emails for renewal receipts.
+5. Buy a pack and a membership with a Stripe test card, then check the Stripe tab shows a webhook seen. Only then switch to live keys.
+6. When you switch between test and live keys, also replace the webhook signing secret with the one of the live endpoint (add the same endpoint in live mode). The plugin notices the new mode on the next Stripe, Products or checkout page view (or the hourly upkeep), forgets the Stripe product and price ids made in the other mode and creates them again in the new one, and ignores a member's Stripe customer id of the other mode (it is kept until that member buys in the new mode, which replaces it with the id made in the new mode); the Products tab shows each product as pending until then. Memberships bought in test mode stay in Stripe's test mode and are not billed live.
+
+Without both keys the plugin behaves as before: the pricing pages list the products without selling them, and a booking is made with a membership, a credit or at the desk.
 
 ## Public pages
 
@@ -33,16 +48,17 @@ The schedule is live: it is read from the timetable on every view and never cach
 
 - `/schedule` shows the week as one list per day, with a tab per day, filters for class, instructor and time of day, and previous and next week (as far ahead as the last scheduled class, and at least the booking window, up to 13 weeks). Spaces are words: "N left", "Full", "Cancelled". A full class links to the waitlist; a class further ahead than the booking window says when booking opens.
 - `/` shows the classes still to come today, when the home page has a `class_today` block.
+- `/pricing` and `/new-here` list the products you sell, with a price, what it includes, and for a membership how it renews. A signed-in customer buys from there; the `class_pricing` section shows them. Query key `product` is checked.
 - `/book`, `/signin` and `/account` are the booking pages. The host serves them private and never cached, and the plugin sets one cookie (`s`, the sign-in) on them. Query keys `session`, `step`, `t` and `next` are checked; a value that is not valid is ignored. Kit pages carry the sections `class_book`, `class_signin` and `class_account`; a block with the anchor `class-booking` shows the section of its page, and a page without a block gets it at the end.
 - Query keys (`day`, `week`, `class`, `instructor`, `time`) are checked; a value that is not valid is ignored.
 - Kit pages carry the blocks: the `schedule` page a `class_schedule` block, the home page a `class_today` block. A block with the anchor `class-booking` shows the schedule too. If `/schedule` has no such block, the schedule is added at the end of the page. The home page never gets a block it did not ask for.
-- Sections: `class_schedule`, `class_today`, `class_upcoming`, `class_teaches`, `class_signin`, `class_book` and `class_account`. On a class page a theme prints the next sessions with `{{template "section-dispatch" dict "Type" "class_upcoming" "Content" (dict "class" .ID)}}` and on an instructor page `class_teaches` with `(dict "instructor" .ID)`. They take the entry id; a translated entry has its own id and shows nothing.
-- Template funcs `plugin_class_booking_next_sessions <class id>` ("Mon 07:00, Wed 07:00") and `plugin_class_booking_teaches <instructor id>`: plain text for the next seven days, cached with the page, never a count of spaces. An unknown id prints nothing.
+- Sections: `class_pricing`, `class_schedule`, `class_today`, `class_upcoming`, `class_teaches`, `class_signin`, `class_book` and `class_account`. On a class page a theme prints the next sessions with `{{template "section-dispatch" dict "Type" "class_upcoming" "Content" (dict "class" .ID)}}` and on an instructor page `class_teaches` with `(dict "instructor" .ID)`. They take the entry id; a translated entry has its own id and shows nothing.
+- Template funcs `plugin_class_booking_next_sessions <class id>` ("Mon 07:00, Wed 07:00") and `plugin_class_booking_teaches <instructor id>`: plain text for the next seven days, cached with the page, never a count of spaces. An unknown id prints nothing. `plugin_class_booking_from_price` prints the lowest price you sell, for example "from EUR 22".
 - Event structured data: on `/schedule` every listed class (up to 50) is an `Event` under `subjectOf`, with its start and end, place (studio name and room), organizer, status and availability. A class page lists its next seven days with name, start and place only. Set the studio name and the time zone in Settings. The plugin has no address to print.
 
 ## Settings
 
-Online booking uses most of these; the payments release uses the rest.
+Booking and payment use these.
 
 - `studio_name`: printed in emails and on the timetable.
 - `currency`: three-letter code (default EUR).
@@ -62,8 +78,8 @@ Online booking uses most of these; the payments release uses the rest.
 - `label_customer`: the word for a customer, for example Client or Member.
 - `mail_from_name`: signature name in the mail body; falls back to the studio name.
 - `signin_links_per_hour`: sign-in links per address per hour, 1 to 10 (default 3).
-- `stripe_secret_key`: write-only, never shown again; used by the payments release.
-- `stripe_webhook_secret`: write-only, never shown again; used by the payments release.
+- `stripe_secret_key`: write-only, never shown again; the Stripe API key (see Stripe setup).
+- `stripe_webhook_secret`: write-only, never shown again; the signing secret of the webhook endpoint.
 
 ## Permissions
 
@@ -72,27 +88,28 @@ Online booking uses most of these; the payments release uses the rest.
 - `entities.read`: reads the names of your class and instructor entries; it never writes them.
 - `mail.send`: sends the sign-in links and the booking, cancel, waitlist and reminder emails, one recipient per message. The site's mail quota applies (360 recipients an hour by default).
 - `log`: writes warnings that name a step and an error code, never a name or an address.
+- `http.fetch`: calls the Stripe API (api.stripe.com only) to create products, prices, Checkout and billing portal sessions. Customers are sent to Stripe's own pages, which the plugin only links to. The webhook reads the `stripe-signature` header to check that an event comes from Stripe.
 
 ## Data kept
 
-Everything lives in the plugin's own database. This release creates the whole data model. Customers, bookings, credits and the sign-in data are stored from the first sign-in; purchases and memberships are written by the payments release. What each table holds, why, and for how long:
+Everything lives in the plugin's own database. This release creates the whole data model. Customers, bookings, credits and the sign-in data are stored from the first sign-in; purchases and memberships are written when a customer pays. What each table holds, why, and for how long:
 
 - **Rooms, repeating classes and sessions**: what you enter (room name and spaces, class, instructor, time). They hold no personal data and are kept until you delete them.
-- **Customers**: name, email address and an optional phone number, to sign a customer in and to email them about their bookings. Kept while the customer is active; anonymised `retention_months` (24 by default) after the last visit, or at once when the customer uses **Delete my account**. Someone who asked for a link but never signed in, and has nothing else stored, is deleted after 48 hours.
+- **Customers**: name, email address and an optional phone number, to sign a customer in and to email them about their bookings. Kept while the customer is active; anonymised `retention_months` (24 by default) after the last visit, or at once when the customer uses **Delete my account**. A keyed one-way hash of the address (lower case, without a `+tag`, without dots for Gmail; the key is a secret of this install) is also stored, and kept after **Delete my account** for a customer who used the intro offer or came to a class, so the offer stays one per person. Someone who asked for a link but never signed in, and has nothing else stored, is deleted after 48 hours.
 - **Terms acceptances**: the version of your terms a customer accepted and when, to show consent. Kept with the customer.
 - **Bookings and attendance**: which customer booked which class, whether they attended or did not show, and how it was paid. Kept with the customer, then anonymised on the same date rule.
-- **Credits ledger**: every session credit added or used, append-only, so a balance can be explained. Kept, anonymised with the customer.
-- **Purchases**: product, amount, currency, status and method (stripe, cash or card). Finance rows are kept anonymised after the retention period, for tax and accounting.
-- **Memberships**: the Stripe customer and subscription ids and the status only. The plugin never receives, stores or logs card data: customers pay on Stripe's pages.
+- **Credits ledger**: every session credit added, used, returned, refunded or expired, append-only, so a balance can be explained. Kept, anonymised with the customer.
+- **Purchases**: product, amount, currency, status and method (stripe, cash or card), and for a Stripe payment the Stripe checkout, payment intent and invoice ids, kept for accounting. Finance rows are kept anonymised after the retention period, for tax and accounting.
+- **Memberships**: the Stripe customer and subscription ids, the status and the period end only. The plugin never receives, stores or logs card data: customers pay on Stripe's pages.
 - **Sign-in tokens**: stored hashed, deleted after use or expiry.
 - **Auth sessions**: stored hashed, deleted 30 days after last use.
-- **Webhook events**: the Stripe event ids already handled, kept 90 days so a repeated delivery changes nothing.
+- **Webhook events**: the Stripe event id and type already handled, kept 90 days so a repeated delivery changes nothing.
 - **Mail queue**: the kind of a message and the booking it belongs to, until it is sent. A sign-in link is sent at once and never queued.
 - **Rate counters**: how many sign-in links an address or the whole site asked for in an hour. The address is stored only as a keyed hash. Kept 2 hours.
 - **Mail templates**: the subject and opening text you changed on the Emails tab. Kept until you restore the default.
 - **Signing key**: one random key the plugin makes for its form tokens and calendar links. It is never shown.
 - **Audit log**: the staff user id and role, the action and the row it touched; it never holds customer data.
-- **Retention**: **Delete my account** anonymises one customer at once: name, address and phone go, future bookings are cancelled, the waitlist, sign-in links and sessions are dropped, and the credits, purchases, memberships, terms acceptances and past bookings stay for your records. The job that anonymises customers `retention_months` after the last visit still ships in a later release.
+- **Retention**: **Delete my account** anonymises one customer at once: name, address and phone go, future bookings are cancelled, the waitlist, sign-in links and sessions are dropped, and the credits, purchases, memberships, terms acceptances and past bookings stay for your records. It clears the Stripe customer id and cancels the customer's Stripe subscriptions; if Stripe cannot be reached the account is still deleted and the hourly upkeep retries the cancellation. The job that anonymises customers `retention_months` after the last visit still ships in a later release.
 
 ## Limits
 
@@ -103,6 +120,8 @@ Everything lives in the plugin's own database. This release creates the whole da
 - Locale-prefixed addresses such as `/fr/book` are not covered by the page paths, so they show no booking screens.
 - Emails are plain text. The sign-in email is sent at once and not retried; the other emails are queued and retried for a while.
 - The public schedule pages as far ahead as the last scheduled class (and at least the booking window, up to 13 weeks) and shows at most 500 classes in a week; the Event data holds at most 50 classes.
+
+- **Consumer rules**: the renewal terms of a membership (price, that it renews every month, and how to cancel) are shown before payment and again on the receipt, but you check the rules that apply where you sell (for example the EU and UK, or the US ROSCA). Taxes are Stripe's own. There are no coupons, gift cards or membership freeze. A customer cancels a membership from My account, in Stripe's billing page. A receipt email is sent for each payment.
 
 ## Build
 
