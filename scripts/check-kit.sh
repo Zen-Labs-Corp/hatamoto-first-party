@@ -241,8 +241,8 @@ probs=$(jq -r '
 report comments "$probs" "comment settings in range"
 
 # 8. menu targets: a kit page, a kit plugin page path or a path prefix of one,
-#    a kit content type archive, or a path core serves itself; a #fragment is ignored
-#    (it points into the page), an empty path before it is the homepage
+#    a kit content type archive, or a path core serves itself; on a url starting with /
+#    a #fragment is ignored (it points into the page), so /#x is the homepage
 paths='[]' prefixes='[]'
 for p in "${plugs[@]}"; do
   paths=$(jq -c --slurpfile m "plugins/$p/plugin.json" '. + ($m[0].page_paths // [])' <<<"$paths")
@@ -255,7 +255,7 @@ probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" --arg core
      + [$root.schemas[]? | objects | .settings.archive_path? // empty | strings]
      + ($core | split(" ") | map(select(. != "")))) as $pages
   | .menus[]? | .name as $m | .items[]? | .url as $u0
-  | ($u0 | sub("#.*$"; "") | if . == "" then "/" else . end) as $u
+  | ($u0 | if type == "string" then (if startswith("/") then sub("#.*$"; "") else . end) else tostring end) as $u
   | select(($pages | index($u)) == null and ($paths | index($u)) == null
            and (any($prefixes[]; . as $x | $u | startswith($x)) | not))
   | "menu \($m): \($u0) is no kit page, plugin page path or prefix, content type archive or core path"' "$k")
