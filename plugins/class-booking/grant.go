@@ -46,7 +46,8 @@ const grantSQL = `WITH pre AS (SELECT x.id, x.customer_id, x.product_id FROM cb_
         ON CONFLICT ON CONSTRAINT cb_mail_queue_kind_ref_key DO NOTHING RETURNING id)
 SELECT jsonb_build_object('granted', EXISTS (SELECT 1 FROM p), 'booked', EXISTS (SELECT 1 FROM b),
   'known', EXISTS (SELECT 1 FROM cb_purchases x WHERE x.id = $1::bigint AND x.stripe_checkout_id = $2::text AND x.status = 'paid'),
-  'lapsed_booking', (SELECT y.id FROM cb_bookings y WHERE y.purchase_id = $1::bigint AND y.status = 'cancelled' AND y.source = 'card'
+  'lapsed_booking', (SELECT y.id FROM cb_bookings y JOIN cb_purchases ly ON ly.id = y.purchase_id AND ly.stripe_checkout_id = $2::text
+                       WHERE y.purchase_id = $1::bigint AND y.status = 'cancelled' AND y.source = 'card'
                        AND y.hold_expires_at IS NOT NULL LIMIT 1))`
 
 // releaseSQL gives a Checkout that ended unpaid up: its pending purchase

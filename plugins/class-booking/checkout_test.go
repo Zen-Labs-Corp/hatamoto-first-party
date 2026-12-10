@@ -150,6 +150,9 @@ func TestCheckoutPaymentForm(t *testing.T) {
 			t.Errorf("%s = %q", k, v.Get(k))
 		}
 	}
+	if m := markerOf(testOrigin); m == "" || v.Get("metadata[cb_site]") != m || v.Get("payment_intent_data[metadata][cb_site]") != m {
+		t.Errorf("cb_site %q, want %q", v.Get("metadata[cb_site]"), m)
+	}
 	if v.Get("payment_intent_data[metadata][cb_booking]") != "32" || v.Get("payment_intent_data[metadata][cb_customer]") != "5" || v.Get("client_reference_id") != "31" {
 		t.Errorf("form %v", v)
 	}

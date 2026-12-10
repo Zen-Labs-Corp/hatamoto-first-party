@@ -9,14 +9,14 @@ import (
 func TestInvoicePaidUnknownOursRetries(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(call) (string, error) { return `{"found":false,"inserted":false}`, nil }
-	_, err := applyInvoicePaid(invoiceInfo{ID: "in_1", Subscription: "sub_1", Meta: cbMeta{Purchase: "41"}}, 1800000000)
+	_, err := applyInvoicePaid(invoiceInfo{ID: "in_1", Subscription: "sub_1", Meta: cbMeta{Purchase: "41", Site: testSite}}, 1800000000)
 	if !errors.Is(err, errRetry) {
 		t.Errorf("err %v, want errRetry", err)
 	}
-	if _, err := applyInvoiceFailed(invoiceInfo{ID: "in_1", Subscription: "sub_1", Meta: cbMeta{Purchase: "41"}}); !errors.Is(err, errRetry) {
+	if _, err := applyInvoiceFailed(invoiceInfo{ID: "in_1", Subscription: "sub_1", Meta: cbMeta{Purchase: "41", Site: testSite}}); !errors.Is(err, errRetry) {
 		t.Errorf("failed: err %v, want errRetry", err)
 	}
-	if _, err := applySubscription(subscriptionInfo{ID: "sub_1", Status: "active", Meta: cbMeta{Purchase: "41"}}, 1, false); !errors.Is(err, errRetry) {
+	if _, err := applySubscription(subscriptionInfo{ID: "sub_1", Status: "active", Meta: cbMeta{Purchase: "41", Site: testSite}}, 1, false); !errors.Is(err, errRetry) {
 		t.Errorf("subscription: err %v, want errRetry", err)
 	}
 }

@@ -181,5 +181,8 @@ func paidCheckout(cs checkoutSession) (string, error) {
 	case out.Known || out.LapsedBooking > 0:
 		return "known", nil
 	}
+	if !cs.Metadata.ours() {
+		return "ignored", nil // a session of another site on this Stripe account
+	}
 	return "", errRetry
 }

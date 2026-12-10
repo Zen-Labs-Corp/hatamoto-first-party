@@ -23,7 +23,7 @@ func pgDeliver(t *testing.T, id, typ, object string) string {
 func sessionObject(cs string, purchase int64, mode, extra string) string {
 	p := strconv.FormatInt(purchase, 10)
 	return `{"id":"` + cs + `","mode":"` + mode + `","payment_status":"paid","customer":"cus_pg1","payment_intent":"pi_pg1"` + extra +
-		`,"metadata":{"cb_purchase":"` + p + `"}}`
+		`,"metadata":{"cb_purchase":"` + p + `","cb_site":"` + testSite + `"}}`
 }
 
 func TestPGWebhookReplayThrice(t *testing.T) {

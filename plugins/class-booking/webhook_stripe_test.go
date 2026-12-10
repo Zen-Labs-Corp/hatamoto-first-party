@@ -102,7 +102,7 @@ func eventBody(id, typ, object string) string {
 }
 
 const (
-	completedObj = `{"id":"cs_test_1","mode":"payment","payment_status":"paid","customer":"cus_1","payment_intent":"pi_1","metadata":{"cb_purchase":"31","cb_booking":"32"}}`
+	completedObj = `{"id":"cs_test_1","mode":"payment","payment_status":"paid","customer":"cus_1","payment_intent":"pi_1","metadata":{"cb_purchase":"31","cb_booking":"32","cb_site":"` + testSite + `"}}`
 	completedEv  = `{"id":"evt_c1","type":"checkout.session.completed","created":1800000000,"data":{"object":` + completedObj + `}}`
 )
 
@@ -196,7 +196,7 @@ func TestWebhookRecordAfterEffect(t *testing.T) {
 
 func TestWebhookRetryUnknownMembership(t *testing.T) {
 	rig := newHookRig(t)
-	inv := `{"id":"in_1","customer":"cus_1","subscription":"sub_1","subscription_details":{"metadata":{"cb_purchase":"41"}},"lines":{"data":[{"period":{"end":1802900000}}]}}`
+	inv := `{"id":"in_1","customer":"cus_1","subscription":"sub_1","subscription_details":{"metadata":{"cb_purchase":"41","cb_site":"` + testSite + `"}},"lines":{"data":[{"period":{"end":1802900000}}]}}`
 	if status, _ := postHook(t, signedHookReq(eventBody("evt_i1", "invoice.paid", inv))); status != http.StatusServiceUnavailable {
 		t.Errorf("status %d, want 503", status)
 	}
@@ -313,5 +313,32 @@ func TestWebhookDispatchesEveryType(t *testing.T) {
 		if len(rig.writes) != 2 || rig.writes[0] != want[typ] {
 			t.Errorf("%s: writes %v", typ, rig.writes)
 		}
+	}
+}
+
+// testSite is the marker the tests give this install; siteOrigin needs a host
+// the unit tests do not fake.
+const testSite = "site-test-1"
+
+func init() { siteMarker = func() string { return testSite } }
+
+// A Stripe account shared by two sites: an event without this install's
+// marker, or with another's, is answered 200 and never retried.
+func TestWebhookOtherSiteIgnored(t *testing.T) {
+	rig := newHookRig(t)
+	rig.grant = `{"granted":false,"booked":false,"known":false,"lapsed_booking":null}`
+	for i, meta := range []string{`{"cb_purchase":"31"}`, `{"cb_purchase":"31","cb_site":"another"}`} {
+		n := strconv.Itoa(i)
+		obj := `{"id":"cs_x","mode":"payment","payment_status":"paid","metadata":` + meta + `}`
+		if status, out := postHook(t, signedHookReq(eventBody("evt_o1"+n, "checkout.session.completed", obj))); status != 200 || out != `{"status":"ignored"}` {
+			t.Errorf("%s: %d %s", meta, status, out)
+		}
+		inv := `{"id":"in_o","customer":"cus_o","subscription":"sub_o","subscription_details":{"metadata":` + meta + `},"lines":{"data":[]}}`
+		if status, out := postHook(t, signedHookReq(eventBody("evt_o2"+n, "invoice.paid", inv))); status != 200 || out != `{"status":"ignored"}` {
+			t.Errorf("invoice %s: %d %s", meta, status, out)
+		}
+	}
+	if markerOf("https://a.example") == markerOf("https://b.example") || markerOf("https://a.example") != markerOf("https://a.example") {
+		t.Error("markerOf does not tell sites apart")
 	}
 }

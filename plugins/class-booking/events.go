@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -38,7 +40,28 @@ type cbMeta struct {
 	Purchase string `json:"cb_purchase"`
 	Booking  string `json:"cb_booking"`
 	Customer string `json:"cb_customer"`
+	Site     string `json:"cb_site"`
 }
+
+// markerOf names this install in the metadata: a Stripe account can serve
+// several sites, and each gets every event of the others.
+func markerOf(origin string) string {
+	sum := sha256.Sum256([]byte("class-booking-site:" + origin))
+	return hex.EncodeToString(sum[:6])
+}
+
+// siteMarker is this install's marker, "" when the site address is unknown.
+var siteMarker = func() string {
+	o := siteOrigin()
+	if o == "" {
+		return ""
+	}
+	return markerOf(o)
+}
+
+// ours: the metadata carries this install's marker. Only what is ours and
+// not stored yet is worth a retry; the rest is for another site.
+func (m cbMeta) ours() bool { return m.Site != "" && m.Site == siteMarker() }
 
 // decimalID reads a decimal id: digits only, 1..maxID. 0 means none or bad.
 func decimalID(s string) int64 {

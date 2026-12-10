@@ -177,7 +177,7 @@ func checkout(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return release()
 	}
 	pid := strconv.FormatInt(st.PurchaseID, 10)
-	meta := map[string]string{"cb_purchase": pid, "cb_customer": strconv.FormatInt(sess.CustomerID, 10)}
+	meta := map[string]string{"cb_purchase": pid, "cb_customer": strconv.FormatInt(sess.CustomerID, 10), "cb_site": markerOf(origin)}
 	if st.BookingID > 0 {
 		meta["cb_booking"] = strconv.FormatInt(st.BookingID, 10)
 	}

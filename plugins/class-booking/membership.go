@@ -66,7 +66,7 @@ func applyInvoicePaid(in invoiceInfo, created int64) (string, error) {
 		return "", err
 	}
 	switch {
-	case !out.Found && in.Meta.Purchase != "":
+	case !out.Found && in.Meta.ours():
 		return "", errRetry
 	case !out.Found:
 		return "ignored", nil
@@ -89,7 +89,7 @@ func applyInvoiceFailed(in invoiceInfo) (string, error) {
 		return "", err
 	}
 	switch {
-	case !out.Found && in.Meta.Purchase != "":
+	case !out.Found && in.Meta.ours():
 		return "", errRetry
 	case !out.Found:
 		return "ignored", nil
@@ -117,7 +117,7 @@ func applySubscription(in subscriptionInfo, created int64, deleted bool) (string
 		return "", err
 	}
 	switch {
-	case !out.Found && in.Meta.Purchase != "":
+	case !out.Found && in.Meta.ours():
 		return "", errRetry
 	case !out.Found:
 		return "ignored", nil

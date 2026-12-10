@@ -305,3 +305,19 @@ func TestPGGrantLateDoesNotRestoreCustomerID(t *testing.T) {
 		t.Error("an anonymised customer got a Stripe customer id back")
 	}
 }
+
+// An event of another site with the same purchase number but another Checkout
+// id must not rebook a lapsed booking of this site.
+func TestPGGrantForeignSessionDoesNotRebook(t *testing.T) {
+	e := openPG(t)
+	s := bookFixture(t, e, 5)
+	c := addCustomer(t, e, true)
+	pack := seedSyncedProduct(t, e, "pack", 10000)
+	res, cs := startPaid(t, e, pack, c, s)
+	mustGrant(t, grantIn{PurchaseID: res.PurchaseID, SessionID: cs})
+	lapse(t, e, res.BookingID)
+	out := mustGrant(t, grantIn{PurchaseID: res.PurchaseID, SessionID: "cs_foreign"})
+	if out.LapsedBooking != 0 || out.Known {
+		t.Errorf("foreign session: %+v", out)
+	}
+}
