@@ -209,6 +209,11 @@ func TestAdminOrdersTabsAndCounts(t *testing.T) {
 	if len(rows) != 1 || rows[0].(map[string]any)["withdrawal"].(map[string]any)["reason"] != "changed my mind" || rows[0].(map[string]any)["id"] != float64(plain) {
 		t.Errorf("withdrawals = %v", m)
 	}
+	// The stored [{"pos","qty"}] comes back with the order line's name.
+	if got := rows[0].(map[string]any)["withdrawal"].(map[string]any)["lines"].([]any); len(got) != 1 ||
+		got[0].(map[string]any)["pos"] != 1.0 || got[0].(map[string]any)["qty"] != 1.0 || got[0].(map[string]any)["name"] == "" {
+		t.Errorf("withdrawn lines = %v", got)
+	}
 }
 
 func TestAdminOrdersPagingAndBadInput(t *testing.T) {
@@ -236,7 +241,7 @@ func TestAdminOrdersPagingAndBadInput(t *testing.T) {
 func TestAdminOrderDetail(t *testing.T) {
 	e, _ := adminShop(t, nil)
 	id, tok := seedOrder(t, e, seedOrd{AddressCheck: true, Refunded: 500, Note: "Gift wrap", Lines: []seedLine{{"p1", "", 2, true, 1}, {"p2", "red", 1, false, 0}}})
-	seed(t, e, `INSERT INTO withdrawals (order_id, requested_at) VALUES ($1, now())`, id)
+	seed(t, e, `INSERT INTO withdrawals (order_id, requested_at, lines) VALUES ($1, now(), '[{"pos":2,"qty":1}]')`, id)
 	code, m, body := adminCall(t, "GET", "/admin/orders/{id}", "owner", id, nil, "")
 	if code != 200 || m["ok"] != true {
 		t.Fatalf("detail = %d %s", code, body)
@@ -249,8 +254,11 @@ func TestAdminOrderDetail(t *testing.T) {
 	if len(lines) != 2 || lines[0].(map[string]any)["restocked"] != 1.0 || lines[0].(map[string]any)["tracked"] != true || lines[1].(map[string]any)["tracked"] != false {
 		t.Errorf("lines = %v", lines)
 	}
-	if len(m["withdrawals"].([]any)) != 1 {
-		t.Errorf("withdrawals = %v", m["withdrawals"])
+	if ws := m["withdrawals"].([]any); len(ws) != 1 {
+		t.Errorf("withdrawals = %v", ws)
+	} else if wl := ws[0].(map[string]any)["lines"].([]any); len(wl) != 1 || wl[0].(map[string]any)["pos"] != 2.0 ||
+		wl[0].(map[string]any)["qty"] != 1.0 || wl[0].(map[string]any)["name"] != lines[1].(map[string]any)["name"] {
+		t.Errorf("withdrawn lines = %v", wl)
 	}
 	for _, secret := range []string{tok, "pi_test_", "cs_test_", "payment_intent", "stripe_session", "cart_id", "token"} {
 		if strings.Contains(body, secret) {

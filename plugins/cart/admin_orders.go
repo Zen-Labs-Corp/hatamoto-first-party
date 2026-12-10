@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"strconv"
 	"strings"
 	"time"
@@ -57,27 +56,42 @@ const (
   FROM (` + adminRowSQL + ` FROM orders o WHERE (o.number IS NOT NULL OR (o.status = 'pending' AND o.hold_state = 'held'))
     AND ($1::bigint = 0 OR o.id < $1::bigint) ORDER BY o.id DESC LIMIT 51) t), '[]'::jsonb))`
 
+	// adminWithdrawnSQL is the withdrawn lines of withdrawals alias w: the stored
+	// [{"pos","qty"}] (CONTRACT.md § 15) with the name of each order line added.
+	adminWithdrawnSQL = `COALESCE((SELECT jsonb_agg(jsonb_build_object('pos', x.pos, 'qty', x.qty, 'name', COALESCE(l.name, ''),
+      'variant_label', COALESCE(l.variant_label, '')) ORDER BY x.pos)
+    FROM jsonb_to_recordset(w.lines) AS x(pos int, qty int) LEFT JOIN order_lines l ON l.order_id = w.order_id AND l.pos = x.pos), '[]'::jsonb)`
+
 	// Withdrawals: $1 pages by withdrawal id.
 	sqlTabWithdrawals = `SELECT jsonb_build_object('counts', ` + adminCountsSQL + `, 'rows', COALESCE((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.wid DESC)
   FROM (` + adminRowSQL + `, w.id AS wid, jsonb_build_object('id', w.id, 'requested_at', w.requested_at, 'status', w.status,
-      'lines', w.lines, 'reason', w.reason, 'handled_at', w.handled_at) AS withdrawal
+      'lines', ` + adminWithdrawnSQL + `, 'reason', w.reason, 'handled_at', w.handled_at) AS withdrawal
     FROM withdrawals w JOIN orders o ON o.id = w.order_id WHERE ($1::bigint = 0 OR w.id < $1::bigint) ORDER BY w.id DESC LIMIT 51) t), '[]'::jsonb))`
 
 	// sqlAdminOrder is an order, its lines and its withdrawals as one document.
 	sqlAdminOrder = `SELECT COALESCE((SELECT to_jsonb(o) || jsonb_build_object(
   'lines', COALESCE((SELECT jsonb_agg(to_jsonb(l) ORDER BY l.pos) FROM order_lines l WHERE l.order_id = o.id), '[]'::jsonb),
-  'withdrawals', COALESCE((SELECT jsonb_agg(to_jsonb(w) ORDER BY w.id) FROM withdrawals w WHERE w.order_id = o.id), '[]'::jsonb))
+  'withdrawals', COALESCE((SELECT jsonb_agg(to_jsonb(w) || jsonb_build_object('lines', ` + adminWithdrawnSQL + `) ORDER BY w.id) FROM withdrawals w WHERE w.order_id = o.id), '[]'::jsonb))
 FROM orders o WHERE o.id = $1), 'null'::jsonb)`
 )
 
 // withdrawalRow is a withdrawal notice of a buyer.
 type withdrawalRow struct {
-	ID          int64           `json:"id"`
-	RequestedAt time.Time       `json:"requested_at"`
-	Status      string          `json:"status"`
-	Lines       json.RawMessage `json:"lines"`
-	Reason      string          `json:"reason"`
-	HandledAt   *time.Time      `json:"handled_at"`
+	ID          int64          `json:"id"`
+	RequestedAt time.Time      `json:"requested_at"`
+	Status      string         `json:"status"`
+	Lines       []withdrawnRow `json:"lines"`
+	Reason      string         `json:"reason"`
+	HandledAt   *time.Time     `json:"handled_at"`
+}
+
+// withdrawnRow is one withdrawn order line: Pos and Qty as stored, the name
+// read from the order line.
+type withdrawnRow struct {
+	Pos          int    `json:"pos"`
+	Qty          int    `json:"qty"`
+	Name         string `json:"name"`
+	VariantLabel string `json:"variant_label"`
 }
 
 // adminRow is one line of an order list. Ref is "" for a checkout still open.

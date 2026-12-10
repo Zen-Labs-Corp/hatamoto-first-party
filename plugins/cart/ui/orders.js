@@ -64,7 +64,7 @@ const OrdersTab = (() => {
   }
 
   function withdrawalTable(body) {
-    return el("table", {}, el("thead", {}, el("tr", {}, th("Order"), th("Requested"), th("Status"), th("Reason"))), body);
+    return el("table", {}, el("thead", {}, el("tr", {}, th("Order"), th("Requested"), th("Items"), th("Status"), th("Reason"))), body);
   }
 
   function fill(body, rows, tab) {
@@ -87,7 +87,12 @@ const OrdersTab = (() => {
 
   function withdrawalRow(r) {
     const w = r.withdrawal || {};
-    return el("tr", {}, cell(orderLink(r)), cell(when(w.requested_at)), cell(WITHDRAWAL[w.status] || w.status || ""), cell(w.reason || ""));
+    return el("tr", {}, cell(orderLink(r)), cell(when(w.requested_at)), cell(withdrawnText(w.lines)), cell(WITHDRAWAL[w.status] || w.status || ""), cell(w.reason || ""));
+  }
+
+  // withdrawnText lists the withdrawn lines, [{pos, qty, name, variant_label}].
+  function withdrawnText(lines) {
+    return (lines || []).map((l) => `${l.qty} \u00d7 ${l.variant_label ? `${l.name}, ${l.variant_label}` : l.name || `line ${l.pos}`}`).join("; ");
   }
 
   function moreButton(body, tab, next) {
@@ -146,7 +151,7 @@ const OrdersTab = (() => {
     const right = el("div", {}, scrolling(el("table", {}, el("thead", {}, el("tr", {}, th("Item"), th("Qty", "num"))), lines)));
     if (o.note) right.append(p(`Note: ${o.note}`));
     out.push(el("div", { className: "detail" }, left, right));
-    for (const w of o.withdrawals || []) out.push(p(`Withdrawal ${when(w.requested_at)}: ${WITHDRAWAL[w.status] || w.status}${w.reason ? `, ${w.reason}` : ""}`, "muted"));
+    for (const w of o.withdrawals || []) out.push(p(`Withdrawal ${when(w.requested_at)}: ${WITHDRAWAL[w.status] || w.status}${w.lines && w.lines.length ? `, ${withdrawnText(w.lines)}` : ""}${w.reason ? `, ${w.reason}` : ""}`, "muted"));
     extraBox = el("div");
     out.push(actions(o, extraBox), extraBox);
     panel().replaceChildren(...out);

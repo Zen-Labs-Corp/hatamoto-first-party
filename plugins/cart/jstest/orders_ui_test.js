@@ -90,6 +90,11 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   assert.match(d, /Note: It's a gift/);
   assert.equal(find(panel(ctx), (n) => n.className === "cart-flag is-address-check").length >= 1, true);
 
+  // a withdrawal lists the withdrawn lines (stored as pos and qty, named by the server)
+  ctx = await boot("owner", { order: { withdrawals: [{ id: 1, requested_at: "2027-03-13T10:00:00Z", status: "received", reason: "", lines: [{ pos: 1, qty: 1, name: "Waffle tea towel", variant_label: "Moss" }, { pos: 2, qty: 2, name: "Smoked sea salt 200g", variant_label: "" }] }] } });
+  await buttons(panel(ctx), "HL-1042")[0].handlers.click();
+  assert.match(textOf(panel(ctx)), /Withdrawal .*received, 1 \u00d7 Waffle tea towel, Moss; 2 \u00d7 Smoked sea salt 200g/);
+
   // an editor sees no Refund, Cancel or Export; the owner sees all three
   ctx = await boot("editor");
   assert.equal(buttons(panel(ctx), "Export CSV").length, 0);
