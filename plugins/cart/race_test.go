@@ -37,7 +37,7 @@ func orderFor(t *testing.T, lines ...holdLine) newOrder {
 		t.Fatal(err)
 	}
 	o := sampleOrder()
-	o.Token, o.Lines, o.HoldUntil = tok, lines, now().Add(31*time.Minute)
+	o.Token, o.CartID, o.Lines, o.HoldUntil = tok, tok, lines, now().Add(31*time.Minute) // one cart per order
 	o.Items, o.Total = 1000, 1000
 	return o
 }
@@ -87,6 +87,51 @@ func TestPGMigrationsApply(t *testing.T) {
 	if err := dbJSON(`SELECT jsonb_build_object('n', (SELECT count(*) FROM orders))`, &got); err != nil || got.N != 0 {
 		t.Fatalf("dbJSON through the fake host = %+v, %v", got, err)
 	}
+}
+
+// A double submit of one cart holds stock once: the index refuses the second
+// hold and the statement leaves neither an order nor reserved units.
+func TestRaceOneHoldPerCart(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "p1", "", 50)
+	orders := make([]newOrder, 20)
+	for i := range orders {
+		orders[i] = orderFor(t, line("p1", "", 2))
+		orders[i].CartID = liveID
+	}
+	errs := make([]error, len(orders))
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := range orders {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, errs[i] = reserveOrder(orders[i])
+		}()
+	}
+	close(start)
+	wg.Wait()
+	held := 0
+	for i, err := range errs {
+		switch {
+		case err == nil:
+			held++
+		case errors.Is(err, errCartHeld):
+		default:
+			t.Errorf("reserve %d: %v", i, err)
+		}
+	}
+	if held != 1 {
+		t.Errorf("held = %d, want 1", held)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE hold_state = 'held'`); n != 1 {
+		t.Errorf("held orders = %d, want 1", n)
+	}
+	if r := reservedOf(t, e, "p1", ""); r != 2 {
+		t.Errorf("reserved = %d, want 2 (one hold)", r)
+	}
+	stockIntact(t, e)
 }
 
 // ISC-1: 100 parallel reserves for the last 3 units make exactly 3 held orders.

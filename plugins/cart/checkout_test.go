@@ -291,6 +291,37 @@ func TestCheckoutHappyPickupAndRegion(t *testing.T) {
 	}
 }
 
+// A double submit: the other request's hold is this cart's, so a short or
+// refused reserve goes on to its pay step instead of "Sold out" over the
+// buyer's own hold.
+func TestCheckoutDoubleSubmitGoesToTheOtherHold(t *testing.T) {
+	for name, reserve := range map[string]func() (string, error){
+		"short": func() (string, error) { return `{"id":null,"lines":0}`, nil },
+		"index": func() (string, error) {
+			return "", hostErrText(`database: duplicate key value violates unique constraint "orders_one_hold"`)
+		},
+	} {
+		h := newCoHost(t, cl("p1", "moss", 1))
+		inner := h.answer
+		h.answer = func(c call) (string, error) {
+			switch c.sql {
+			case reserveSQL:
+				return reserve()
+			case sqlCartHoldToken:
+				return `"` + testToken + `"`, nil
+			}
+			return inner(c)
+		}
+		res := postCheckout(t, payForm("confirm_0", "1"))
+		if res.Status != 303 || res.Headers["Location"] != "/checkout?step=pay&t="+testToken {
+			t.Errorf("%s: %d %v", name, res.Status, res.Headers)
+		}
+		if len(h.fetches) != 0 {
+			t.Errorf("%s: Stripe was called for the refused submit", name)
+		}
+	}
+}
+
 func TestCheckoutShortStock(t *testing.T) {
 	h := newCoHost(t, cl("p1", "moss", 1))
 	h.reserve = `{"id":null,"lines":0}`

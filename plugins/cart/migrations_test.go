@@ -98,8 +98,8 @@ func migrationText(t *testing.T) string {
 
 func TestCatalogueTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
-	if len(files) != 2 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" {
-		t.Fatalf("migrations = %v, want 001_catalogue.sql and 002_checkout.sql", files)
+	if len(files) != 3 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" {
+		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql and 003_one_hold_per_cart.sql", files)
 	}
 	text := migrationText(t)
 	for _, want := range []string{

@@ -335,7 +335,15 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	}()
 
 	orderID, err := reserveOrder(o)
-	if errors.Is(err, errShort) {
+	if errors.Is(err, errShort) || errors.Is(err, errCartHeld) {
+		// A submit that ran at the same time may hold this cart's stock now: the
+		// buyer goes on to its pay step, not to "Sold out" over their own hold.
+		if tok, terr := cartHoldToken(id); terr == nil && tok != "" {
+			return see303(payStepPath(tok), cartCookie(id))
+		}
+		if errors.Is(err, errCartHeld) {
+			return refuse(pathCheckout, "error", 0)
+		}
 		code, n := shortRefusal(b, f.NewStock)
 		return refuse(pathCart, code, n)
 	}

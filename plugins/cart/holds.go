@@ -22,6 +22,9 @@ var (
 	errShort = errors.New("not enough stock")
 	// errState is an order that is not in the state the call needs.
 	errState = errors.New("order is not in the expected state")
+	// errCartHeld is a cart that already has a live hold: the other half of a
+	// double submit (the orders_one_hold index refused the second one).
+	errCartHeld = errors.New("cart already has a hold")
 )
 
 // holdLine is one line to hold: the entry's facts at checkout.
@@ -234,6 +237,12 @@ func stockRefused(err error) bool {
 	return strings.Contains(m, "check constraint") && strings.Contains(m, "stock")
 }
 
+// cartHeld reports the one-hold-per-cart index refusing a second hold.
+func cartHeld(err error) bool {
+	m := hostText(err)
+	return strings.Contains(m, "duplicate key") && strings.Contains(m, "orders_one_hold")
+}
+
 // deadlocked reports Postgres picking this statement as a deadlock victim.
 func deadlocked(err error) bool { return strings.Contains(hostText(err), "deadlock detected") }
 
@@ -284,6 +293,8 @@ func reserveOrder(o newOrder) (int64, error) {
 	switch {
 	case stockRefused(err):
 		return 0, errShort
+	case cartHeld(err):
+		return 0, errCartHeld
 	case err != nil:
 		return 0, err
 	case res.ID == nil:

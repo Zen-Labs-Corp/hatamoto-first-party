@@ -16,6 +16,10 @@ FROM orders o WHERE `
 	sqlOrderByToken = orderDoc + `o.token = $1), 'null'::jsonb)`
 	sqlOrderByID    = orderDoc + `o.id = $1), 'null'::jsonb)`
 
+	// sqlCartHoldToken is the token of a cart's live hold, '' when it has none.
+	sqlCartHoldToken = `SELECT to_jsonb(COALESCE((SELECT token FROM orders WHERE cart_id = $1 AND status = 'pending' AND hold_state = 'held'
+  AND hold_until > $2::timestamptz ORDER BY id DESC LIMIT 1), ''))`
+
 	sqlCartCountry = `SELECT to_jsonb(COALESCE((SELECT country FROM carts WHERE id = $1 AND updated_at > $2::timestamptz), ''))`
 	sqlSetCountry  = `UPDATE carts SET country = $2, updated_at = $3::timestamptz WHERE id = $1`
 )
@@ -121,6 +125,13 @@ func loadOrder(id int64) (*orderView, error) {
 	var o *orderView
 	err := dbJSON(sqlOrderByID, &o, id)
 	return o, err
+}
+
+// cartHoldToken is the token of the live hold a cart has, "" when none.
+func cartHoldToken(cartID string) (string, error) {
+	var tok string
+	err := dbJSON(sqlCartHoldToken, &tok, cartID, stamp(now()))
+	return tok, err
 }
 
 // cartCountry is the country chosen on /checkout for a live cart, "" if none.
