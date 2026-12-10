@@ -213,3 +213,25 @@ func TestPGStudioCancelledNotCounted(t *testing.T) {
 		t.Errorf("a class the studio cancelled still counts: %+v", res)
 	}
 }
+
+// A payment_failed delivered after its invoice was paid must not lock the
+// member out.
+func TestPGInvoiceFailedAfterPaidIgnored(t *testing.T) {
+	e := openPG(t)
+	s := bookFixture(t, e, 5)
+	c := addCustomer(t, e, true)
+	payMembership(t, e, s, c)
+	mustInvoicePaid(t, "in_retry", "sub_pg1", time.Now().Add(30*24*time.Hour).Unix())
+	if out, err := applyInvoiceFailed(invoiceInfo{ID: "in_retry", Subscription: "sub_pg1"}); err != nil || out != "known" {
+		t.Errorf("late failure: %q %v", out, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_memberships WHERE status = 'active'`); n != 1 {
+		t.Error("a late failure of a paid invoice made the membership past due")
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_mail_queue WHERE kind = 'membership_failed'`); n != 0 {
+		t.Error("a failed-payment mail went out")
+	}
+	if out, err := applyInvoiceFailed(invoiceInfo{ID: "in_next", Subscription: "sub_pg1"}); err != nil || out != "past_due" {
+		t.Errorf("a failure of another invoice: %q %v", out, err)
+	}
+}

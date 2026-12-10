@@ -26,11 +26,14 @@ const invoicePaidSQL = `WITH m AS (SELECT id, customer_id, product_id FROM cb_me
        WHERE x.id = (SELECT id FROM m) RETURNING x.id)
 SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM m), 'inserted', EXISTS (SELECT 1 FROM p))`
 
-// invoiceFailedSQL marks an active membership past due ($1 subscription) and
-// queues one membership_failed email for it.
+// invoiceFailedSQL marks an active membership past due ($1 subscription, $2
+// invoice) and queues one membership_failed email for it. A failure that
+// arrives after its invoice was paid (Stripe does not order deliveries; a
+// retry succeeded) changes nothing.
 const invoiceFailedSQL = `WITH m AS (SELECT id FROM cb_memberships WHERE stripe_subscription_id = $1::text),
  u AS (UPDATE cb_memberships x SET status = 'past_due', updated_at = now()
-        WHERE x.id = (SELECT id FROM m) AND x.status = 'active' RETURNING x.id),
+        WHERE x.id = (SELECT id FROM m) AND x.status = 'active'
+          AND NOT EXISTS (SELECT 1 FROM cb_purchases ip WHERE ip.stripe_invoice_id = $2::text AND ip.status = 'paid') RETURNING x.id),
  q AS (INSERT INTO cb_mail_queue (kind, ref_id) SELECT 'membership_failed', id FROM u
         ON CONFLICT ON CONSTRAINT cb_mail_queue_kind_ref_key DO NOTHING RETURNING id)
 SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM m), 'changed', EXISTS (SELECT 1 FROM u))`
@@ -82,7 +85,7 @@ func applyInvoiceFailed(in invoiceInfo) (string, error) {
 		Found   bool `json:"found"`
 		Changed bool `json:"changed"`
 	}
-	if err := dbJSON(invoiceFailedSQL, &out, in.Subscription); err != nil {
+	if err := dbJSON(invoiceFailedSQL, &out, in.Subscription, in.ID); err != nil {
 		return "", err
 	}
 	switch {
