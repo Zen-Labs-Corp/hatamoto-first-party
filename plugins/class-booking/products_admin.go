@@ -48,13 +48,14 @@ func serveProductsGet(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !owner(r) {
 		return forbidden()
 	}
+	c, _ := loadStripeConfig()
+	ensureStripeMode(c)
 	ps, err := loadProducts()
 	if err != nil {
 		logStep("products", err)
 		return unavailable()
 	}
 	s, _ := loadSettings()
-	c, _ := loadStripeConfig()
 	views := make([]productView, 0, len(ps))
 	for _, p := range ps {
 		views = append(views, viewOf(p, c.ready()))
@@ -119,12 +120,13 @@ func serveProductSave(r sdk.HTTPRequest) sdk.HTTPResponse {
 			return failReply(http.StatusNotFound, "no such product")
 		}
 	}
+	c, _ := loadStripeConfig()
+	ensureStripeMode(c)
 	p, err := loadProduct(id)
 	if err != nil || p == nil {
 		logStep("product", err)
 		return unavailable()
 	}
-	c, _ := loadStripeConfig()
 	if c.ready() && p.Active {
 		if _, err := syncProduct(c, *p, newDeadline(8*time.Second)); err != nil {
 			logStep("product sync", err)

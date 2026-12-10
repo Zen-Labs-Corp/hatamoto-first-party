@@ -40,6 +40,7 @@ func pricingPageFilter(p sdk.PageContext) sdk.PageContext {
 		logStep("page stripe", err)
 		return p
 	}
+	ensureStripeMode(cfg)
 	ps, err := loadProducts()
 	if err != nil {
 		logStep("page products", err)

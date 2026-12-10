@@ -47,6 +47,7 @@ func resyncProducts(over func() bool, until time.Time) {
 	if !cfg.ready() {
 		return
 	}
+	ensureStripeMode(cfg)
 	var stale []product
 	if err := dbJSON(staleProductsSQL, &stale); err != nil {
 		logStep("resync list", err)

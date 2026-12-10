@@ -28,6 +28,7 @@ func serveStripeAdmin(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logStep("stripe admin", err)
 		return unavailable()
 	}
+	ensureStripeMode(c)
 	var last *time.Time
 	if err := dbJSON(lastWebhookSQL, &last); err != nil {
 		logStep("stripe admin events", err)

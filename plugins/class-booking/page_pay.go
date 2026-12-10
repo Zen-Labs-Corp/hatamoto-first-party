@@ -60,6 +60,7 @@ func payStep(c map[string]any, v *bookView, id int64, q map[string]string, sess 
 	if !cfg.ready() {
 		return c // book's screen: the desk or the studio
 	}
+	ensureStripeMode(cfg)
 	sid := strconv.FormatInt(id, 10)
 	if holding {
 		var open *openCheckout

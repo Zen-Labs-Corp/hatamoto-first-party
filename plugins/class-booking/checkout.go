@@ -111,6 +111,7 @@ func checkout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !cfg.ready() {
 		return back() // the page offers the desk only
 	}
+	ensureStripeMode(cfg)
 	dl := newDeadline(checkoutBudget)
 
 	if action == "abandon" {

@@ -19,3 +19,9 @@ ALTER TABLE cb_memberships ADD COLUMN IF NOT EXISTS stripe_event_at timestamptz 
 CREATE INDEX IF NOT EXISTS cb_webhook_events_received_idx ON cb_webhook_events (received_at);
 ALTER TABLE cb_mail_templates DROP CONSTRAINT IF EXISTS cb_mail_templates_kind_chk;
 ALTER TABLE cb_mail_templates ADD CONSTRAINT cb_mail_templates_kind_chk CHECK (kind IN ('signin_link', 'booked', 'cancelled', 'late_cancel', 'waitlist_joined', 'waitlist_promoted', 'reminder', 'session_cancelled', 'purchase_receipt', 'membership_failed'));
+
+-- The Stripe mode (test or live) the stored Stripe ids were made in; one row.
+CREATE TABLE IF NOT EXISTS cb_stripe_state (
+  id smallint PRIMARY KEY CONSTRAINT cb_stripe_state_id_chk CHECK (id = 1),
+  mode text NOT NULL CONSTRAINT cb_stripe_state_mode_chk CHECK (mode IN ('test', 'live'))
+);
