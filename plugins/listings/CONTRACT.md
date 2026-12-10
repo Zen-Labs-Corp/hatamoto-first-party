@@ -24,7 +24,7 @@ Adding a permission before the first release is free; after it the owner must ap
 | `db` | permission | scaffold | own tables, section 11 |
 | `settings` | permission | scaffold | section 10 |
 | `log` | permission | scaffold | |
-| `kv` | permission | map | geocoder pacing stamp per site, office point |
+| `kv` | permission | map | geocoder pacing stamp per site, office point, backfill cursor (key `backfill_cursor`) |
 | `http.fetch` | permission | map | geocoding only, hosts in section 3 |
 | `site.scripts` | permission | map | warning permission; `assets/plugin.js` starts the map; without it the map sections render markup only |
 | `forms.read` | permission | enquiries | `form.submitted` links a submission to its entry and contact person; the plugin creates no forms |
@@ -36,7 +36,7 @@ Not requested: `http.fetch.any`, `entities.filter`, `data.seal`, `media.read`, `
 
 ## 3. `allowed_hosts`
 
-Geocoding sends a per-site UA header (plugin name plus the site host) and paces requests at 1 per second per site; it runs only on save and in the reconcile step, never on a page view, and results are cached in `lst_geocode`. Map tiles are loaded by the visitor's browser from `tile_url`, not by `http.fetch`, so they need no entry.
+Geocoding sends a per-site UA header (plugin name plus the site host) and paces requests at 1 per second per site; the site host is the host of the origin in an entry's `url` (core fills it when the site address is set), else the setting `site_host`, and with neither geocoding waits; it never runs on a page view, and results are cached in `lst_geocode`. Map tiles are loaded by the visitor's browser from `tile_url`, not by `http.fetch`, so they need no entry.
 
 | Name | Value | Phase | Notes |
 |---|---|---|---|
@@ -54,7 +54,7 @@ Depends on the fleet core contract dropping the page_paths/page_path_prefixes re
 |---|---|---|---|
 | `render_page` | `{"full_blocks": true, "sections": ["listing_search","listing_map","listing_alerts"]}` | search | each phase adds its own type when it ships the template; a listed type the plugin does not ship is refused at load |
 | core feature | `plugin.page-sections` | search | a kit using these sections lists it in `requires` |
-| `limits.hook_timeouts_ms` | `render.page` 500, `builder.data` 500, `func_*` 250 | search | search pages run facet counts on `db`; the core default is 250 |
+| `limits.hook_timeouts_ms` | `render.page` 500, `builder.data` 500 | search | search pages run facet counts on `db`; the core default is 250; only keys core accepts (a hook name, or `func_<name>` for a declared func) may be listed, and funcs keep the default 250 |
 | `full_blocks` | `true` | search | needed because block props are objects and lists |
 | `payment_estimate` | not listed in `render_page` | blocks | an entry section, dispatched by the theme, section 5 |
 | `page_query` | the 15 keys of section 6 | search | |
@@ -65,11 +65,11 @@ Depends on the fleet core contract dropping the page_paths/page_path_prefixes re
 | hook `entity.updated` | types in `schema_slugs` | scaffold | status changes arrive here; map adds geocoding on save |
 | hook `entity.published` | types in `schema_slugs` | scaffold | |
 | hook `entity.deleted` | types in `schema_slugs` | scaffold | |
-| hook `import.completed` | batch imports fire this and no `entity.*` | scaffold | indexes the imported entries of the types in `schema_slugs`; fail open |
+| hook `import.completed` | batch imports fire this and no `entity.*` | scaffold | the event carries counts only, no ids, so it only marks the index for a reconcile; fail open |
 | hook `render.page` | matched pages only | search | output private, never page-cached |
 | hook `form.submitted` | only the form in `enquiry_form` | enquiries | the entry is resolved from `source_path` with `entities.get`; an enquiry from a page that is not an entry has `entity_id` null |
 | hook `builder.data` | section 7 | blocks | |
-| cron `maintain` | every 1h, `on_cron_maintain` | scaffold | prune, then reconcile: index entries missing from or stale in `lst_entries` (page through `entities.list`); the first run after install is a full backfill; each run stops at a time budget (well under the cron timeout) and continues on the next tick |
+| cron `maintain` | every 1h, `on_cron_maintain` | scaffold | prune, then reconcile: index entries missing from or stale in `lst_entries` (page through `entities.list`) and remove rows whose entity is gone; the first run after install is a full backfill; each run stops at a time budget (well under the cron timeout) and continues from the kv key `backfill_cursor` on the next tick |
 | cron `geocode` | every 5m, `on_cron_geocode` | map | work the queue |
 | cron `alerts` | every 15m, `on_cron_alerts` | alerts | digests |
 | forms | none created by the plugin | enquiries | a kit ships them in `forms[]` (core feature `kit.forms`) |
@@ -110,7 +110,7 @@ Files `sections/<type>.html`, each defines `section-<type>`. A theme must not de
 | `f5` | search pages | search | facet slot |
 | `f6` | search pages | search | facet slot |
 | `view` | search pages | map | `list` or `map` |
-| `t` | alerts page | alerts | short-lived (30 min) single-purpose view token minted by the confirm and manage GET redirect; never the long-lived mail token |
+| `t` | alerts page | alerts | view token: random 32 bytes, 30 minutes, scoped to one alert, stored hashed in `lst_alerts` (`view_token_hash`, `view_expires_at`), minted by `GET /alerts/confirm/{token}` or `GET /alerts/unsubscribe/{token}`; never the long-lived mail token |
 
 ## 7. Builder sources
 
@@ -144,11 +144,11 @@ Public routes are served at `/p/listings<path>` with `public: true`; wildcards a
 | Name | Value | Phase | Notes |
 |---|---|---|---|
 | `POST /alerts` | public | alerts | sign-up; limits by `addr_key`, `net_key` and the recipient email hash, section 11; sends the confirm mail |
-| `GET /alerts/confirm/{token}` | public | alerts | 303 to `alerts_path?t=<view token>`, no state change (mail scanners prefetch GET); the redirect on a public route needs a test on a 0.32 host |
+| `GET /alerts/confirm/{token}` | public | alerts | `{token}` is the mail token from the confirm mail; 303 to `alerts_path?t=<view token>`, no state change (mail scanners prefetch GET); the redirect on a public route needs a test on a 0.32 host |
 | `POST /alerts/confirm` | public | alerts | form field `t` |
 | `POST /alerts/update` | public | alerts | field `t`; filters, frequency |
-| `GET /alerts/unsubscribe/{token}` | public | alerts | 303 to `alerts_path?t=<view token>`, no state change; the manage view masks the email |
-| `POST /alerts/unsubscribe/{token}` | public | alerts | form POST from the manage view; the unsubscribe link lives in the mail body only (the mail API has no headers) |
+| `GET /alerts/unsubscribe/{token}` | public | alerts | `{token}` is the mail token from the mail body link; also the manage link in digests; 303 to `alerts_path?t=<view token>`, no state change; the manage view masks the email |
+| `POST /alerts/unsubscribe` | public | alerts | field `t`, the view token, like the other alerts POST routes; form POST from the manage view; the unsubscribe link lives in the mail body only (the mail API has no headers) |
 | `GET /admin/status` | owner+editor | scaffold | |
 | `GET /admin/geocode` | owner+editor | map | |
 | `POST /admin/geocode/{id}` | owner+editor | map | |
@@ -170,7 +170,7 @@ Value is the default; WO means write-only.
 | `currency` | `GBP` | scaffold | ISO 4217 |
 | the 14 `*_attr` keys | section 12 | scaffold | |
 | `archived_statuses` | `sold,let` | search | |
-| `hidden_statuses` | `withdrawn` | search | comma list; excluded from search and from every builder source |
+| `hidden_statuses` | `withdrawn` | search | comma list; excluded everywhere the index is read: search, map results, builder sources and alert digests |
 | `status_labels` | empty | search | comma list of `value=Label:tone`; read by the func `badge` |
 | `per_page` | 12 | search | |
 | `default_location_precision` | `area` | map | `exact` or `area` |
@@ -179,10 +179,12 @@ Value is the default; WO means write-only.
 | `tile_attribution` | empty | map | |
 | `geocoder` | `nominatim` | map | `nominatim`, `maptiler`, `geoapify` or `off`; pacing and UA header in section 3 |
 | `geocoder_key` | empty, WO | map | |
+| `site_host` | empty | map | geocoder UA host when no entry `url` carries an origin, section 3 |
 | `office_address` | empty | map | geocoded once, shown by `listing_map` mode `point` |
 | `enquiry_form` | `listing-enquiry` | enquiries | form slug |
 | `alerts_path` | `/alerts` | alerts | |
-| `alert_frequency` | `daily` | alerts | `instant`, `daily` or `weekly`; `instant` alerts are batched within the plugin mail quota (default 360 recipients per hour); on `rate_limited` the sender stops and resumes on the next tick; confirm mails go before digests |
+| `alert_frequency` | `daily` | alerts | `instant`, `daily` or `weekly`; `instant` alerts are batched within the plugin mail quota (default 360 recipients per hour); on `rate_limited` the sender stops and resumes on the next tick; confirm mails are sent at once from `POST /alerts`; digests go out in batches of at most `alerts_digest_per_run` per cron run, which leaves headroom in the quota |
+| `alerts_digest_per_run` | 50 | alerts | recipients per `alerts` cron run (4 runs an hour, so 200 of the 360 quota) |
 | `alerts_per_visitor_day` | 5 | alerts | per `addr_key` |
 | `alerts_per_network_day` | 20 | alerts | per `net_key` |
 | `payment_deposit_percent` | 10 | blocks | |
@@ -198,7 +200,7 @@ Schema `plugin_listings`, goose Up only, append, never renumber. Value is the mi
 | `lst_entries` | `001_index.sql` | scaffold | entity_id (PK), schema_slug, status, market, price_minor bigint, currency, featured, area_id, contact_id, latitude, longitude, location_precision, published, facets jsonb, updated_at |
 | `lst_geocode` | `002_geocode.sql` | map | cache; address_hash (PK), latitude, longitude, provider, fetched_at |
 | `lst_enquiries` | `003_enquiries.sql` | enquiries | id, submission_id, form_slug, entity_id, contact_id, kind, created_at; ids only, the answers stay in core's form submissions |
-| `lst_alerts` | `004_alerts.sql` | alerts | id, email, filters jsonb, frequency, status (`pending`, `active`, `stopped`), token_hash (random 32-byte token, only the hash is stored), email_hash, created_at, confirmed_at, last_sent_at |
+| `lst_alerts` | `004_alerts.sql` | alerts | id, email, filters jsonb, frequency, status (`pending`, `active`, `stopped`), token (random 32-byte mail token, kept because every digest links to it), view_token_hash (random 32-byte view token, only the hash is stored, overwritten on each mint), view_expires_at, email_hash, created_at, confirmed_at, last_sent_at |
 | `lst_alert_sends` | `004_alerts.sql` | alerts | alert_id, entity_id, sent_at |
 | `lst_alert_limits` | `004_alerts.sql` | alerts | key_hash, kind (`addr`, `net`, `email`), day, count; at most 1 pending confirm per email per 24 h, nothing new is stored while one is pending |
 
@@ -233,3 +235,4 @@ These names are the ones to use.
 | `{id}.ics` and `GET /ics/{token}` | removed before release, no data model in the first version |
 | Leaflet routes | files under `assets/`, no route |
 | `address_attr` | `address_line_attr` |
+| `POST /alerts/unsubscribe/{token}` | `POST /alerts/unsubscribe`, field `t` |
