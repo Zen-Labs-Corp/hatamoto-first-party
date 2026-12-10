@@ -30,12 +30,12 @@ const dataSQL = `SELECT jsonb_build_object(
  'waitlist', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at) FROM (SELECT s.class_name, s.starts_at, w.created_at
    FROM cb_waitlist w JOIN cb_sessions s ON s.id = w.session_id WHERE w.customer_id = $1::bigint ORDER BY s.starts_at LIMIT 1000) x), '[]'::jsonb))`
 
-// deleteSQL anonymises a customer: name, address and phone go, future bookings
+// deleteSQL anonymises a customer: name, address, phone and payment id go, future bookings
 // are cancelled, the waitlist, sessions and sign-in links are dropped. Credits,
 // purchases, memberships, terms acceptances and past bookings stay (the
 // finance and legal record) and keep pointing at the anonymised row. $1
 // customer.
-const deleteSQL = `WITH c AS (UPDATE cb_customers SET email = 'deleted-' || id || '@invalid', name = '', phone = NULL, anonymised_at = now()
+const deleteSQL = `WITH c AS (UPDATE cb_customers SET email = 'deleted-' || id || '@invalid', name = '', phone = NULL, stripe_customer_id = NULL, anonymised_at = now()
    WHERE id = $1::bigint AND anonymised_at IS NULL RETURNING id),
  b AS (UPDATE cb_bookings SET status = 'cancelled', cancelled_at = now(), updated_at = now()
    WHERE customer_id IN (SELECT id FROM c) AND status IN ('held', 'booked') AND starts_at > now() RETURNING id),

@@ -119,7 +119,7 @@ func TestPGAccountDelete(t *testing.T) {
 	if len(res.SetCookies) != 1 || res.SetCookies[0].Name != sessionCookieName || res.SetCookies[0].Value != "" {
 		t.Errorf("cookies %+v, want the session cleared", res.SetCookies)
 	}
-	if n := count(t, e, `SELECT count(*) FROM cb_customers WHERE id = $1 AND email = 'deleted-' || id || '@invalid' AND name = '' AND phone IS NULL AND anonymised_at IS NOT NULL`, f.id); n != 1 {
+	if n := count(t, e, `SELECT count(*) FROM cb_customers WHERE id = $1 AND email = 'deleted-' || id || '@invalid' AND name = '' AND phone IS NULL AND stripe_customer_id IS NULL AND anonymised_at IS NOT NULL`, f.id); n != 1 {
 		t.Error("the customer was not anonymised")
 	}
 	if n := count(t, e, `SELECT count(*) FROM cb_bookings WHERE id = (SELECT id FROM cb_bookings WHERE session_id = $1 AND customer_id = $2) AND status = 'cancelled' AND cancelled_at IS NOT NULL`, f.future, f.id); n != 1 {
