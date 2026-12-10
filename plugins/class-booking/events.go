@@ -191,7 +191,7 @@ type subscriptionInfo struct {
 	ID                string
 	Status            string
 	Customer          string
-	CancelAtPeriodEnd bool
+	CancelAtPeriodEnd bool  // cancel_at_period_end, or a cancel_at date set (a portal cancel at a date)
 	PeriodEnd         int64 // the subscription's, else its first item's
 	EndedAt           int64
 	Meta              cbMeta
@@ -203,6 +203,7 @@ func decodeSubscription(raw json.RawMessage) (subscriptionInfo, error) {
 		Status            string `json:"status"`
 		Customer          string `json:"customer"`
 		CancelAtPeriodEnd bool   `json:"cancel_at_period_end"`
+		CancelAt          int64  `json:"cancel_at"`
 		CurrentPeriodEnd  int64  `json:"current_period_end"`
 		EndedAt           int64  `json:"ended_at"`
 		Metadata          cbMeta `json:"metadata"`
@@ -219,7 +220,10 @@ func decodeSubscription(raw json.RawMessage) (subscriptionInfo, error) {
 	if end == 0 && len(o.Items.Data) > 0 {
 		end = o.Items.Data[0].CurrentPeriodEnd
 	}
-	return subscriptionInfo{ID: o.ID, Status: o.Status, Customer: o.Customer, CancelAtPeriodEnd: o.CancelAtPeriodEnd,
+	if end == 0 && o.CancelAt > 0 {
+		end = o.CancelAt
+	}
+	return subscriptionInfo{ID: o.ID, Status: o.Status, Customer: o.Customer, CancelAtPeriodEnd: o.CancelAtPeriodEnd || o.CancelAt > 0,
 		PeriodEnd: end, EndedAt: o.EndedAt, Meta: o.Metadata}, nil
 }
 

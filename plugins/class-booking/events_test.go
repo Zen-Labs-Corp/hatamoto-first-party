@@ -56,6 +56,23 @@ func TestDecodeInvoice(t *testing.T) {
 	}
 }
 
+func TestDecodeSubscriptionCancelAt(t *testing.T) {
+	for _, c := range []struct {
+		name, body string
+		ends       bool
+		period     int64
+	}{
+		{"cancel_at set", `{"id":"sub_1","customer":"cus_1","status":"active","cancel_at":1803000000,"cancel_at_period_end":false,"items":{"data":[{"current_period_end":1803000000}]}}`, true, 1803000000},
+		{"cancel_at null", `{"id":"sub_1","customer":"cus_1","status":"active","cancel_at":null,"cancel_at_period_end":false,"items":{"data":[{"current_period_end":1803000000}]}}`, false, 1803000000},
+		{"cancel_at only", `{"id":"sub_1","customer":"cus_1","status":"active","cancel_at":1804000000}`, true, 1804000000},
+	} {
+		got, err := decodeSubscription(json.RawMessage(c.body))
+		if err != nil || got.CancelAtPeriodEnd != c.ends || got.PeriodEnd != c.period {
+			t.Errorf("%s: %+v %v", c.name, got, err)
+		}
+	}
+}
+
 func TestDecodeSubscription(t *testing.T) {
 	got, err := decodeSubscription(fixture(t, "subscription_updated_items_period").Data.Object)
 	want := subscriptionInfo{ID: "sub_test_a1", Status: "active", Customer: "cus_test_a1", CancelAtPeriodEnd: true, PeriodEnd: 1803000000, Meta: cbMeta{Purchase: "41", Customer: "5"}}
