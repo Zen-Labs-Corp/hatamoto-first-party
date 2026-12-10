@@ -56,7 +56,8 @@ func withdrawableLines(o *orderView) []orderLine {
 }
 
 // withdrawWindow says whether the order may be withdrawn at the given time and
-// when the window closes. The window opens at payment. A delivery closes
+// the last day it is open: until is that day at 00:00 UTC, the date the page
+// shows, and the window stays open to the end of that UTC day. The window opens at payment. A delivery closes
 // withdrawal_days plus the grace days after it was shipped, a collection
 // withdrawal_days after it was collected; before that event it is open with no
 // date (until is nil).
@@ -70,17 +71,22 @@ func withdrawWindow(o *orderView, f flow, at time.Time) (offered bool, until *ti
 	var end *time.Time
 	if o.Method == methodCollection {
 		if o.CollectedAt != nil {
-			t := o.CollectedAt.Add(time.Duration(f.WithdrawalDays) * day)
-			end = &t
+			end = lastDay(*o.CollectedAt, f.WithdrawalDays)
 		}
 	} else if o.ShippedAt != nil {
-		t := o.ShippedAt.Add(time.Duration(f.WithdrawalDays+f.GraceDays) * day)
-		end = &t
+		end = lastDay(*o.ShippedAt, f.WithdrawalDays+f.GraceDays)
 	}
-	if end != nil && at.After(*end) {
+	if end != nil && !at.Before(end.AddDate(0, 0, 1)) {
 		return false, nil
 	}
 	return true, end
+}
+
+// lastDay is the UTC date, at 00:00, n days after the date of t.
+func lastDay(t time.Time, n int) *time.Time {
+	y, m, d := t.UTC().Date()
+	l := time.Date(y, m, d, 0, 0, 0, 0, time.UTC).AddDate(0, 0, n)
+	return &l
 }
 
 // sqlWithdraw records one withdrawal. $1 order id, $2 now (the one

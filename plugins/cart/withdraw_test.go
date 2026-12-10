@@ -34,14 +34,14 @@ func TestWithdrawWindow(t *testing.T) {
 		until string
 	}{
 		{"paid, not shipped: open, no date", order(nil), de, true, ""},
-		{"shipped 10 days ago", order(func(o *orderView) { o.Status = "shipped"; o.ShippedAt = tp("2026-12-22T12:00:00Z") }), de, true, "2027-01-12T12:00:00Z"},
+		{"shipped 10 days ago", order(func(o *orderView) { o.Status = "shipped"; o.ShippedAt = tp("2026-12-22T12:00:00Z") }), de, true, "2027-01-12T00:00:00Z"},
 		{"shipped 22 days ago", order(func(o *orderView) { o.Status = "shipped"; o.ShippedAt = tp("2026-12-10T11:00:00Z") }), de, false, ""},
 		{"collection ready, not collected", order(func(o *orderView) { o.Method = methodCollection; o.Status = "ready" }), de, true, ""},
 		{"collected 10 days ago", order(func(o *orderView) {
 			o.Method = methodCollection
 			o.Status = "collected"
 			o.CollectedAt = tp("2026-12-22T12:00:00Z")
-		}), de, true, "2027-01-05T12:00:00Z"},
+		}), de, true, "2027-01-05T00:00:00Z"},
 		{"collected 15 days ago", order(func(o *orderView) {
 			o.Method = methodCollection
 			o.Status = "collected"
@@ -103,5 +103,27 @@ func TestLoadWithdrawal(t *testing.T) {
 	w, err = loadWithdrawal(7)
 	if err != nil || w == nil || w.ID != 3 || receiptTime(w.RequestedAt) != "15 Dec 2026 at 14:03 UTC" || len(w.Lines) != 1 || w.Lines[0].Qty != 2 {
 		t.Errorf("row = %+v, %v", w, err)
+	}
+}
+
+func TestWithdrawWindowClosesAtEndOfShownDay(t *testing.T) {
+	f := flow{WithdrawalMode: "on", Country: "DE", WithdrawalDays: 14}
+	o := &orderView{Status: "collected", Method: methodCollection, PaidAt: tp("2026-12-10T10:00:00Z"),
+		CollectedAt: tp("2026-12-17T11:00:00Z"), Lines: []orderLine{{Pos: 1, Qty: 1}}}
+	for _, c := range []struct {
+		at    string
+		offer bool
+	}{
+		{"2026-12-31T15:00:00Z", true},
+		{"2026-12-31T23:59:59Z", true},
+		{"2027-01-01T00:00:01Z", false},
+	} {
+		offered, until := withdrawWindow(o, f, *tp(c.at))
+		if offered != c.offer {
+			t.Errorf("at %s: offered = %v, want %v", c.at, offered, c.offer)
+		}
+		if until != nil && until.UTC().Format("2 Jan 2006") != "31 Dec 2026" {
+			t.Errorf("at %s: shown date = %s", c.at, until.UTC().Format("2 Jan 2006"))
+		}
 	}
 }
