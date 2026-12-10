@@ -89,6 +89,24 @@ func TestPGDeskPaidTwice(t *testing.T) {
 	}
 }
 
+// TestPGDeskPaidAnonymised: the booking of an anonymised customer is 404 and
+// no purchase, ledger row, spend_seq bump or audit row is written.
+func TestPGDeskPaidAnonymised(t *testing.T) {
+	e := openPG(t)
+	_, cust, booking := deskBookingFixture(t, e)
+	seed(t, e, `UPDATE cb_customers SET anonymised_at = now() WHERE id = $1`, cust)
+	seq := count(t, e, `SELECT spend_seq FROM cb_customers WHERE id = $1`, cust)
+	if code, _ := paid(t, booking, "cash"); code != http.StatusNotFound {
+		t.Errorf("%d, want 404", code)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_purchases`) + count(t, e, `SELECT count(*) FROM cb_credits`) + count(t, e, `SELECT count(*) FROM cb_audit`); n != 0 {
+		t.Errorf("%d rows written for an anonymised customer", n)
+	}
+	if n := count(t, e, `SELECT spend_seq FROM cb_customers WHERE id = $1`, cust); n != seq {
+		t.Error("spend_seq moved")
+	}
+}
+
 func TestPGDeskPaidNoProduct(t *testing.T) {
 	e := openPG(t)
 	_, _, booking := deskBookingFixture(t, e)

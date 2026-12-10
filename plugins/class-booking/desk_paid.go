@@ -15,10 +15,11 @@ func init() { adminRoute("POST /admin/bookings/{id}/paid", serveDeskPaid) }
 // and a -1 booking ledger row of that purchase (net nothing for the customer,
 // but a booking that spent a lot is what the studio-cancel and cancel rules
 // refund), and the booking's purchase_id. The booking row is locked first, so
-// two clicks at once make one purchase. The source stays 'desk'.
+// two clicks at once make one purchase. An anonymised customer's booking is
+// not found, as in the customer detail. The source stays 'desk'.
 // $1 booking, $2 method (cash or card), $3 actor role, $4 actor id.
-const deskPaidSQL = `WITH bk AS (SELECT id, customer_id FROM cb_bookings WHERE id = $1::bigint AND source = 'desk' AND purchase_id IS NULL
-   AND status IN ('booked', 'attended') FOR UPDATE),
+const deskPaidSQL = `WITH bk AS (SELECT b.id, b.customer_id FROM cb_bookings b JOIN cb_customers c ON c.id = b.customer_id AND c.anonymised_at IS NULL
+   WHERE b.id = $1::bigint AND b.source = 'desk' AND b.purchase_id IS NULL AND b.status IN ('booked', 'attended') FOR UPDATE OF b),
  pr AS (SELECT id, price_cents, currency, validity_days FROM cb_products
    WHERE kind = 'drop-in' AND active AND applies_to NOT LIKE 'room:%' ORDER BY price_cents, id LIMIT 1),
  p AS (INSERT INTO cb_purchases (customer_id, product_id, amount_cents, currency, method, status, paid_at, credits, validity_days)
@@ -32,7 +33,8 @@ const deskPaidSQL = `WITH bk AS (SELECT id, customer_id FROM cb_bookings WHERE i
  sq AS (UPDATE cb_customers SET spend_seq = spend_seq + 1 WHERE id = (SELECT customer_id FROM p) RETURNING id),
  au AS (INSERT INTO cb_audit (actor_role, actor_id, action, ref_kind, ref_id, detail)
    SELECT $3::text, $4::text, 'desk_paid', 'booking', $1::bigint, $2::text || ' ' || x.amount_cents || ' ' || x.currency FROM x RETURNING id)
-SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM u), 'found', EXISTS (SELECT 1 FROM cb_bookings WHERE id = $1::bigint),
+SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM u), 'found', EXISTS (SELECT 1 FROM cb_bookings b JOIN cb_customers c ON c.id = b.customer_id
+    WHERE b.id = $1::bigint AND c.anonymised_at IS NULL),
   'no_product', NOT EXISTS (SELECT 1 FROM pr),
   'status', COALESCE((SELECT status FROM cb_bookings WHERE id = $1::bigint), ''),
   'paid', COALESCE((SELECT purchase_id IS NOT NULL FROM cb_bookings WHERE id = $1::bigint), false),
