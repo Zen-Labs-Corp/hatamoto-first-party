@@ -296,7 +296,7 @@ func TestManifestSchedule(t *testing.T) {
 	if got := sorted(m.PagePaths); !slices.Equal(got, []string{"/", "/account", "/book", "/new-here", "/pricing", "/schedule", "/signin"}) {
 		t.Errorf("page_paths = %v", got)
 	}
-	if got := sorted(m.PageQuery); !slices.Equal(got, []string{"class", "day", "instructor", "next", "product", "session", "step", "t", "time", "week"}) {
+	if got := sorted(m.PageQuery); !slices.Equal(got, []string{"class", "day", "instructor", "next", "owing", "product", "session", "step", "t", "time", "week"}) {
 		t.Errorf("page_query = %v", got)
 	}
 	if got := sorted(m.Funcs); !slices.Equal(got, []string{"from_price", "next_sessions", "teaches"}) {
@@ -390,7 +390,7 @@ func TestManifestPay(t *testing.T) {
 			t.Errorf("page_paths lacks %s", path)
 		}
 	}
-	if !slices.Contains(m.PageQuery, "product") || !slices.Contains(m.PageQuery, "step") {
+	if !slices.Contains(m.PageQuery, "product") || !slices.Contains(m.PageQuery, "step") || !slices.Contains(m.PageQuery, "owing") {
 		t.Errorf("page_query = %v", m.PageQuery)
 	}
 	if !strings.Contains(raw, `"from_price"`) {

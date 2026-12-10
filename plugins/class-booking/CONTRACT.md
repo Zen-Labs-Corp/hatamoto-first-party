@@ -71,7 +71,7 @@ The manifest `page_paths` are these 7 of the 17 kit pages. Plugin pages use the 
 
 Nothing depends on `/classes/` or `/team/`; the manifest declares no path prefixes, so a site can rename them.
 
-## 6. `page_query` (10 keys)
+## 6. `page_query` (11 keys)
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -83,6 +83,7 @@ Nothing depends on `/classes/` or `/team/`; the manifest declares no path prefix
 | `time` | `morning`, `midday`, `evening` | schedule | `/schedule` filter |
 | `step` | `/book`: `signin`, `terms`, `confirm`, `pay`, `waitlist`, `cancel`, `booked`; `/signin`: `sent` | book, pay | `signin`: email form; `terms`: accept the current `terms_version`; `confirm`: pays-with line, cancel rule, Book; `pay`: no usable credit, products, pay at desk, or the open Checkout link (pay); `waitlist`: join, used by `/book?session=<id>&step=waitlist`; `cancel`: confirm screen, a plain form with the late-cancel text (no `dialog` element); `booked`: "You're booked"; `sent`: link sent |
 | `t` | one-time token | book | `/signin`: the link token for the Continue form |
+| `owing` | product id | book, pay | `/book?step=booked` after Pay at the desk: the product the desk booking owes; the price is the server's |
 | `product` | product id | pay | `/book`, `/pricing` |
 | `next` | local path | book | where to go after sign-in |
 
