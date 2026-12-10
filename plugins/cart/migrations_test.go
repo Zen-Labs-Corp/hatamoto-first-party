@@ -98,8 +98,8 @@ func migrationText(t *testing.T) string {
 
 func TestCatalogueTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
-	if len(files) != 1 || files[0] != "migrations/001_catalogue.sql" {
-		t.Fatalf("migrations = %v, want only 001_catalogue.sql", files)
+	if len(files) != 2 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" {
+		t.Fatalf("migrations = %v, want 001_catalogue.sql and 002_checkout.sql", files)
 	}
 	text := migrationText(t)
 	for _, want := range []string{
@@ -112,7 +112,33 @@ func TestCatalogueTables(t *testing.T) {
 	}
 }
 
-// This part only reads stock; the checkout and admin parts write it.
+func TestCheckoutTables(t *testing.T) {
+	raw, err := os.ReadFile("migrations/002_checkout.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, want := range []string{
+		"ALTER TABLE carts ADD COLUMN country",
+		"CREATE TABLE orders", "CREATE TABLE order_lines", "CREATE TABLE zones",
+		"CREATE TABLE pickup_locations", "CREATE TABLE withdrawals",
+		"CREATE TABLE stripe_events", "CREATE TABLE mail_queue",
+		"regions jsonb NOT NULL DEFAULT '[]'",
+		"address_check boolean NOT NULL DEFAULT false",
+		"region text NOT NULL DEFAULT ''",
+		"dedupe text NOT NULL UNIQUE",
+		"hold_state text NOT NULL", "hold_until timestamptz NOT NULL",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("002_checkout.sql lacks %q", want)
+		}
+	}
+	if strings.Contains(text, "CREATE TABLE holds") {
+		t.Error("a hold is its order: no holds table")
+	}
+}
+
+// Only holds.go changes stock: one statement per reserve, release and sale.
 func TestStockIsNeverWritten(t *testing.T) {
 	write := regexp.MustCompile(`(?i)(insert\s+into|update|delete\s+from)\s+stock\b`)
 	files, err := filepath.Glob("*.go")
@@ -120,15 +146,21 @@ func TestStockIsNeverWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") {
+		if strings.HasSuffix(f, "_test.go") || f == "holds.go" {
 			continue
 		}
 		raw, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if write.Match(raw) {
-			t.Errorf("%s writes to stock", f)
+		var code []string
+		for _, line := range strings.Split(string(raw), "\n") {
+			if !strings.HasPrefix(strings.TrimSpace(line), "//") {
+				code = append(code, line)
+			}
+		}
+		if write.MatchString(strings.Join(code, "\n")) {
+			t.Errorf("%s writes to stock; only holds.go may", f)
 		}
 	}
 }
