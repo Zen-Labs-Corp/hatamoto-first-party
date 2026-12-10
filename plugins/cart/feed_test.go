@@ -194,6 +194,19 @@ func TestFeed300CallCount(t *testing.T) {
 	}
 }
 
+func TestFeedSummaryPlainText(t *testing.T) {
+	items := feedFixtures()
+	items[0] = strings.Replace(items[0], `"summary":"Soft cotton."`, `"summary":"<p>Soft <b>cotton</b>.</p>"`, 1)
+	feedHost(t, items)
+	res := getFeed(t, "GET")
+	if strings.Contains(res.Body, "&lt;p") {
+		t.Errorf("feed leaks tags: %s", res.Body)
+	}
+	if !strings.Contains(res.Body, "<description>Soft cotton.</description>") {
+		t.Errorf("description missing: %s", res.Body)
+	}
+}
+
 func TestFeedTruncatesAtBudget(t *testing.T) {
 	h := newFakeHost(t)
 	long := strings.Repeat("x", 4000)

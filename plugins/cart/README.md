@@ -28,7 +28,7 @@ The buy box with variants and live stock on product pages, the cart page with it
 
 ## Product data for search and cards
 
-- Every published product page carries `Product` structured data (JSON-LD): name, brand, GTIN, image, description, category, facts, an `Offer` (or an `AggregateOffer` with one offer per variant), delivery details from the delivery zones and the return policy. Availability follows the live stock. If the stock cannot be read, the page carries no offer rather than a wrong one.
+- Every published product page carries `Product` structured data (JSON-LD): name, brand, GTIN, image, description, category, facts, an `Offer` (or an `AggregateOffer` with one offer per variant), delivery details from the delivery zones and the return policy. Availability follows the live stock. The cart's offer, in the shop currency, replaces the generic offer the site adds from the price. If the stock cannot be read, the page carries no offer rather than a wrong one.
 - The page builder source `products` lists products as cards: `title`, `url`, `image`, and the attributes `id`, `price_text` ("from £14" when variants differ) and `availability` (`in_stock`, `low`, `sold_out`, `untracked`). Parameters: `category` (a term slug, or `kind:slug`) and `ids` (a comma list). One call reads the stock of all cards at once.
 - The template function `plugin_cart_availability` takes a product entry id and returns "Sold out", "Only N left" or an empty text; it never fails a page. Badges can be up to one page-cache lifetime late.
 

@@ -10,7 +10,7 @@ The Phase/owner column names the part that ships each item: `contract`, `cart-ca
 |---|---|---|---|
 | name | `cart` | contract | manifest `name` |
 | DB schema | `plugin_cart` | contract | one schema per plugin |
-| version | `0.1.0` | contract | the contract scaffold declares it; first release after `cart-discovery` and `cart-admin` |
+| version | `0.1.1` | contract | the contract scaffold declares it; first release after `cart-discovery` and `cart-admin` |
 | `sdk` | `^0.30` | contract | no 0.31 feature needed; 0.31 adds only `access_provider` |
 | description | `Sell products from your own site: buy box with variants and live stock, cart, Stripe Checkout, delivery or collection, orders and refunds.` | contract | 138 characters |
 
@@ -170,7 +170,7 @@ Item fields follow core's builder item shape; see section 21.
 |---|---|---|---|
 | `render.page` | the three page paths and `/products/` | cart-catalogue, cart-checkout | |
 | `http_handle` | sections 8-9 | cart-catalogue | |
-| `jsonld.enrich` | Product + Offer/AggregateOffer on product pages | cart-discovery | |
+| `jsonld.enrich` | Product + Offer/AggregateOffer on product pages; cart owns `offers` and `description` and replaces core's generic Offer (or drops it when the product, settings or stock cannot be read); other keys are only added | cart-discovery | |
 | `builder.data` | section 11 | cart-discovery | |
 | `on_cron_maintain` | section 13 | cart-catalogue | |
 | `on_cron_mail` | section 13 | cart-checkout | |
@@ -338,7 +338,7 @@ The 19 keys, in editor order:
 | `gallery` | array of image | max 12 | cart-catalogue |
 | `price` | number | minimum 0, at most 2 decimals; required; amounts are rounded half-up to the currency's minor unit when read, by the one helper `minorUnits(text, currency)` that every part copies: it parses the decimal text of the value (never float math, so `1.005` gives 101 and not 100) and rounds half-up on the digit after the minor unit; Stripe gets the rounded minor units; display uses the same value | cart-catalogue |
 | `compare_at_price` | number | minimum 0 | cart-catalogue |
-| `summary` | plaintext | | cart-catalogue |
+| `summary` | plaintext (textarea, `format: textarea`) | | cart-catalogue |
 | `details` | rich text | | cart-catalogue |
 | `option_label` | plaintext | max 40 | cart-catalogue |
 | `variants` | array of {`key`, `label`, `sku`, `price`, `image`, `weight_g`, `gtin`} | max 100; `key` and `label` required | cart-catalogue |
@@ -528,6 +528,7 @@ The full kit `schemas[]` entry.
       "summary": {
         "type": "string",
         "title": "Summary",
+        "format": "textarea",
         "x-hm-field": "plaintext"
       },
       "details": {

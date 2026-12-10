@@ -13,10 +13,11 @@ func init() { guest.OnFilter(sdk.JSONLDEnrich, enrichProduct) }
 const maxShippingDetails = 10
 
 // enrichProduct turns the structured data of a published product page into a
-// schema.org Product with offers, facts, delivery and return terms. Only keys
-// the document lacks are added (except @type), the input is never changed, and
-// any problem returns the document as it came: an error would leave the page
-// uncached. It reads the catalogue, stock and zones, never an order.
+// schema.org Product with offers, facts, delivery and return terms. @type,
+// description and offers are the cart's and replace what the document holds
+// (core adds a generic offer from the price); other keys are only added when
+// missing. The input is never changed, and any problem returns the document as
+// it came, minus core's generic offer: an error would leave the page uncached. It reads the catalogue, stock and zones, never an order.
 func enrichProduct(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 	defer func() {
 		if recover() != nil {
@@ -28,11 +29,11 @@ func enrichProduct(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 	}
 	f, err := readFlow()
 	if err != nil {
-		return d, nil
+		return withoutOffers(d), nil
 	}
 	p, code := getProduct(d.Entity.ID, f.Currency)
 	if code != "" {
-		return d, nil
+		return withoutOffers(d), nil
 	}
 	doc := make(map[string]any, len(d.Doc)+10)
 	for k, v := range d.Doc {
@@ -59,7 +60,7 @@ func enrichProduct(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 		add("brand", map[string]any{"@type": "Brand", "name": p.Brand})
 	}
 	if p.Summary != "" {
-		add("description", p.Summary)
+		doc["description"] = p.Summary // cart owns the description (plain text)
 	}
 	if img := absoluteRef(base, p.Image); img != "" {
 		add("image", img)
@@ -77,14 +78,34 @@ func enrichProduct(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 		}
 		add("additionalProperty", props)
 	}
+	// Cart owns offers: drop the generic one (default currency) and set ours,
+	// or none when the stock cannot be read.
+	delete(doc, "offers")
 	if stock, err := stockFor([]string{p.ID}); err == nil {
 		if offers := productOffers(p, stock[p.ID], f, base); offers != nil {
 			addTerms(offers, p, f)
-			add("offers", offers)
+			doc["offers"] = offers
 		}
 	}
 	d.Doc = doc
 	return d, nil
+}
+
+// withoutOffers is d without core's generic offer: when the product or its
+// settings cannot be read, the page carries no offer rather than a wrong one.
+// The input is not changed.
+func withoutOffers(d sdk.JSONLDDoc) sdk.JSONLDDoc {
+	if _, has := d.Doc["offers"]; !has {
+		return d
+	}
+	doc := make(map[string]any, len(d.Doc))
+	for k, v := range d.Doc {
+		if k != "offers" {
+			doc[k] = v
+		}
+	}
+	d.Doc = doc
+	return d
 }
 
 // absoluteRef resolves a path on this site against base; "" when it cannot.

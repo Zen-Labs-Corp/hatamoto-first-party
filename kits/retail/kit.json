@@ -1,6 +1,6 @@
 {
   "name": "retail",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.30",
   "title": "Small shop",
@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "cart",
-      "range": "^0.1",
+      "range": "^0.1.1",
       "grant": "all"
     },
     {
@@ -76,6 +76,7 @@
           "summary": {
             "type": "string",
             "title": "Summary",
+            "format": "textarea",
             "x-hm-field": "plaintext"
           },
           "details": {

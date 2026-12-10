@@ -38,7 +38,7 @@ func TestManifestValidAndCompatible(t *testing.T) {
 	if ok, err := sdk.Satisfies("0.30.0", m.SDK); !ok || err != nil {
 		t.Fatalf("Satisfies(0.30.0, %q) = %v, %v", m.SDK, ok, err)
 	}
-	if m.Name != "cart" || m.SDK != "^0.30" || m.Version != "0.1.0" {
+	if m.Name != "cart" || m.SDK != "^0.30" || m.Version != "0.1.1" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 	if m.Description != wantDescription || len(m.Description) > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
@@ -167,8 +167,8 @@ func TestManifestDiscovery(t *testing.T) {
 			t.Errorf("%s must be writeOnly", k)
 		}
 	}
-	if m.Version != "0.1.0" {
-		t.Errorf("version = %q, the release part owns the bump", m.Version)
+	if m.Version != "0.1.1" {
+		t.Errorf("version = %q, want 0.1.1", m.Version)
 	}
 	for _, banned := range []string{"site.scripts", "kv", "data.seal", "entities.write.own", "http.fetch.any"} {
 		if slices.Contains(m.Permissions, sdk.Permission(banned)) {

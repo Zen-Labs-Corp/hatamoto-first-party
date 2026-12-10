@@ -94,16 +94,65 @@ func TestJSONLDSpecsCap(t *testing.T) {
 	}
 }
 
-func TestJSONLDKeepsExistingKeys(t *testing.T) {
+func TestJSONLDKeepsExistingKeysReplacesOwned(t *testing.T) {
 	jsonldHost(t, jsonldProduct(""), `{}`, `{"p1":{"":9}}`)
 	d := jsonldDoc()
 	d.Doc["description"] = "Page text"
 	out, _ := enrichProduct(d)
-	if out.Doc["description"] != "Page text" || out.Doc["name"] != "Tee page" || out.Doc["@type"] != "Product" {
+	if out.Doc["description"] != "Soft cotton." || out.Doc["name"] != "Tee page" || out.Doc["@type"] != "Product" {
 		t.Errorf("doc = %v", out.Doc)
 	}
 	if d.Doc["@type"] != "WebPage" {
 		t.Error("the input document was changed")
+	}
+}
+
+func coreOffer() map[string]any {
+	return map[string]any{"@type": "Offer", "price": 14.0, "priceCurrency": "AUD"}
+}
+
+func TestJSONLDReplacesCoreOffer(t *testing.T) {
+	jsonldHost(t, jsonldProduct(""), `{}`, `{"p1":{"":9}}`)
+	d := jsonldDoc()
+	d.Doc["offers"] = coreOffer()
+	out, _ := enrichProduct(d)
+	offers, _ := out.Doc["offers"].(map[string]any)
+	if offers["@type"] != "Offer" || offers["priceCurrency"] != "GBP" || !strings.HasSuffix(offers["availability"].(string), "InStock") {
+		t.Errorf("offers = %v", offers)
+	}
+	if d.Doc["offers"].(map[string]any)["priceCurrency"] != "AUD" {
+		t.Error("the input document was changed")
+	}
+}
+
+func TestJSONLDReplacesCoreOfferAggregate(t *testing.T) {
+	jsonldHost(t, jsonldProduct(`,"variants":[{"key":"s","label":"Small"},{"key":"m","label":"Medium","price":16}]`),
+		`{}`, `{"p1":{"s":5,"m":1}}`)
+	d := jsonldDoc()
+	d.Doc["offers"] = coreOffer()
+	out, _ := enrichProduct(d)
+	offers, _ := out.Doc["offers"].(map[string]any)
+	if offers["@type"] != "AggregateOffer" || offers["priceCurrency"] != "GBP" {
+		t.Errorf("offers = %v", offers)
+	}
+}
+
+func TestJSONLDHTMLSummaryDescription(t *testing.T) {
+	jsonldHost(t, strings.Replace(jsonldProduct(""), `"summary":"Soft cotton."`, `"summary":"<p>Soft &amp; warm</p>"`, 1), `{}`, `{"p1":{"":9}}`)
+	out, _ := enrichProduct(jsonldDoc())
+	if out.Doc["description"] != "Soft & warm" {
+		t.Errorf("description = %v", out.Doc["description"])
+	}
+}
+
+func TestJSONLDStockFailureDropsCoreOffer(t *testing.T) {
+	h := jsonldHost(t, jsonldProduct(""), `{}`, `{}`)
+	h.answer = func(c call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }
+	d := jsonldDoc()
+	d.Doc["offers"] = coreOffer()
+	out, _ := enrichProduct(d)
+	if _, has := out.Doc["offers"]; has || out.Doc["@type"] != "Product" {
+		t.Errorf("doc = %v", out.Doc)
 	}
 }
 
@@ -190,5 +239,40 @@ func TestJSONLDNoOrderData(t *testing.T) {
 		if c.sql != sqlStockMany && c.sql != sqlZones {
 			t.Errorf("unexpected statement %.60q", c.sql)
 		}
+	}
+}
+
+func TestJSONLDReadFailureDropsCoreOffer(t *testing.T) {
+	for name, fail := range map[string]func(){
+		"settings": func() {
+			h := jsonldHost(t, jsonldProduct(""), `{}`, `{}`)
+			_ = h
+			real := callHost
+			callHost = func(fn string, args, out any) error {
+				if fn == sdk.FnSettingsGet {
+					return &sdk.HostError{Code: sdk.ErrUnavailable}
+				}
+				return real(fn, args, out)
+			}
+		},
+		"product": func() { newFakeHost(t) }, // entities.get unavailable
+	} {
+		t.Run(name, func(t *testing.T) {
+			saved := callHost
+			defer func() { callHost = saved }()
+			fail()
+			d := jsonldDoc()
+			d.Doc["offers"] = coreOffer()
+			out, err := enrichProduct(d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, has := out.Doc["offers"]; has || out.Doc["@type"] != "WebPage" {
+				t.Errorf("doc = %v", out.Doc)
+			}
+			if _, has := d.Doc["offers"]; !has {
+				t.Error("the input document was changed")
+			}
+		})
 	}
 }

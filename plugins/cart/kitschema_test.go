@@ -98,6 +98,16 @@ func num(t *testing.T, m map[string]any, key string, want float64) {
 	}
 }
 
+func TestProductSummaryPlainTextarea(t *testing.T) {
+	s := obj(t, props(t, readProductSchema(t))["summary"], "summary")
+	if s["format"] != "textarea" || s["x-hm-field"] != "plaintext" {
+		t.Errorf("summary = %v", s)
+	}
+	if _, has := s["maxLength"]; has {
+		t.Error("summary must not cap its length: existing summaries would fail validation")
+	}
+}
+
 func TestProductLimits(t *testing.T) {
 	p := props(t, readProductSchema(t))
 	num(t, obj(t, p["gallery"], "gallery"), "maxItems", 12)
@@ -131,4 +141,28 @@ func TestProductLimits(t *testing.T) {
 	maxPer := obj(t, p["max_per_order"], "max_per_order")
 	num(t, maxPer, "minimum", 0)
 	num(t, maxPer, "default", 0)
+}
+
+// The retail kit relies on cart 0.1.1 (plain-text summary, offers with the shop
+// currency); a looser range lets the kit keep an installed cart 0.1.0.
+func TestRetailKitNeedsCart011(t *testing.T) {
+	raw, err := os.ReadFile("../../kits/retail/kit.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kit struct {
+		Plugins []struct{ Name, Range string }
+	}
+	if err := json.Unmarshal(raw, &kit); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range kit.Plugins {
+		if p.Name == "cart" {
+			if p.Range != "^0.1.1" {
+				t.Errorf("retail kit cart range = %q, want ^0.1.1", p.Range)
+			}
+			return
+		}
+	}
+	t.Error("retail kit has no cart plugin")
 }

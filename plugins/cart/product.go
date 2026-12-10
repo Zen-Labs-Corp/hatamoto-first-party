@@ -205,7 +205,7 @@ func parseProduct(e entry, cur string) (product, bool) {
 	p.Brand = cutRunes(strings.TrimSpace(attrString(e.Attributes[kBrand])), maxBrand)
 	p.GTIN = validGTIN(e.Attributes[kGTIN])
 	p.Image = imageRef(e.Attributes[kGallery])
-	p.Summary = cutRunes(strings.TrimSpace(attrString(e.Attributes[kSummary])), maxSummary)
+	p.Summary = cutRunes(stripHTML(attrString(e.Attributes[kSummary])), maxSummary)
 	p.NoWithdrawal, _ = e.Attributes[kNoWithdrawal].(bool)
 	if isAbsoluteURL(e.URL) {
 		p.URL = e.URL

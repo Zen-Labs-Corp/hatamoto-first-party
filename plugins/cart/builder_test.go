@@ -166,6 +166,17 @@ func TestBuilderHostFailureGeneric(t *testing.T) {
 	}
 }
 
+func TestBuilderExcerptPlainText(t *testing.T) {
+	h := newFakeHost(t)
+	item := strings.Replace(productFixtures(1)[0], `"attributes":{`, `"attributes":{"summary":"<p>Soft</p>",`, 1)
+	h.list = pagedList([]string{item}, 100)
+	h.answer = stockAll(nil, nil)
+	out, _ := answerProducts(builderReq(productsQuery("a", 0, nil)))
+	if it := out.Results[0].Items[0]; it.Excerpt != "Soft" {
+		t.Errorf("excerpt = %q", it.Excerpt)
+	}
+}
+
 func TestBuilderStringsCapped(t *testing.T) {
 	h := newFakeHost(t)
 	long := strings.Repeat("é", 3000)
