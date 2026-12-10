@@ -529,3 +529,46 @@ func settle(id, before, amount int64, restock []restockLine, cancel bool, kind s
 	})
 	return res, err
 }
+
+// setStockSQL sets one variant's on-hand count or its tracking. $1 product,
+// $2 variant, $3 on_hand, $4 tracked, $5 was (NULL = the screen saw no row), $6 now.
+// It changes nothing when the row moved since the screen read it, or when the
+// change would drop on_hand below the units held in open checkouts.
+const setStockSQL = `WITH cur AS (
+  SELECT on_hand, reserved FROM stock WHERE product_id = $1 AND variant_key = $2 FOR UPDATE
+), ins AS (
+  INSERT INTO stock (product_id, variant_key, on_hand, reserved, tracked, updated_at)
+  SELECT $1, $2, CASE WHEN $4::boolean THEN $3::int ELSE 0 END, 0, $4::boolean, $6::timestamptz
+  WHERE NOT EXISTS (SELECT 1 FROM cur) AND $5::int IS NULL
+  ON CONFLICT (product_id, variant_key) DO NOTHING RETURNING 1
+), up AS (
+  UPDATE stock s SET on_hand = CASE WHEN $4::boolean THEN $3::int ELSE s.on_hand END, tracked = $4::boolean, updated_at = $6::timestamptz
+  FROM cur WHERE s.product_id = $1 AND s.variant_key = $2 AND cur.on_hand = $5::int
+    AND CASE WHEN $4::boolean THEN $3::int >= cur.reserved ELSE cur.reserved = 0 END
+  RETURNING 1
+) SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM ins) OR EXISTS (SELECT 1 FROM up),
+  'existed', EXISTS (SELECT 1 FROM cur), 'on_hand', (SELECT on_hand FROM cur), 'reserved', COALESCE((SELECT reserved FROM cur), 0))`
+
+// stockResult is what setStockSQL saw: whether it wrote, and the row it found.
+type stockResult struct {
+	Done     bool `json:"done"`
+	Existed  bool `json:"existed"`
+	OnHand   *int `json:"on_hand"`
+	Reserved int  `json:"reserved"`
+}
+
+// setStock sets the on-hand count of one variant (track) or stops tracking it.
+// was is the count the screen showed, nil when it showed no row. A deadlock
+// victim runs once more.
+func setStock(productID, key string, onHand int, track bool, was *int) (stockResult, error) {
+	var res stockResult
+	var wasArg any
+	if was != nil {
+		wasArg = *was
+	}
+	err := retryDeadlock(func() error {
+		res = stockResult{}
+		return dbJSON(setStockSQL, &res, productID, key, onHand, track, wasArg, stamp(now()))
+	})
+	return res, err
+}

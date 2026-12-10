@@ -36,7 +36,7 @@ var adminRoutes = []adminRoute{
 	{"GET", "/admin/orders/{id}/slip", false, serveSlip},
 	{"GET", "/admin/orders.csv", true, serveOrdersCSV},
 	{"GET", "/admin/stock", false, serveStock},
-	{"POST", "/admin/stock", false, notYet},
+	{"POST", "/admin/stock", false, serveStockPost},
 	{"GET", "/admin/zones", true, notYet},
 	{"POST", "/admin/zones", true, notYet},
 	{"GET", "/admin/pickups", true, notYet},
@@ -108,7 +108,12 @@ func decodeBody(r sdk.HTTPRequest, v any) string {
 
 // failReply is the JSON answer of a refusal or failure.
 func failReply(code int, msg string) sdk.HTTPResponse {
-	return jsonReply(code, map[string]any{"ok": false, "error": msg})
+	return jsonReply(code, failBody(msg))
+}
+
+// failBody is the body of a refusal, for a reply that carries more keys.
+func failBody(msg string) map[string]any {
+	return map[string]any{"ok": false, "error": msg}
 }
 
 func forbidden() sdk.HTTPResponse   { return failReply(403, "forbidden") }

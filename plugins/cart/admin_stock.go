@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
@@ -219,4 +220,69 @@ func serveStock(sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	return jsonReply(200, map[string]any{"ok": true, "rows": rows, "low": low,
 		"threshold": s.LowStock, "hour": s.LowStockHour, "new_product_stock": s.NewStock})
+}
+
+// maxOnHand is the largest count the screen sets.
+const maxOnHand = 99999
+
+type stockIn struct {
+	ProductID  string `json:"product_id"`
+	VariantKey string `json:"variant_key"`
+	OnHand     *int   `json:"on_hand"`
+	Was        *int   `json:"was"`
+	Track      bool   `json:"track"`
+}
+
+// heldMessage tells the owner how many units open checkouts hold.
+func heldMessage(n int) string {
+	if n == 1 {
+		return "1 is held in an open checkout"
+	}
+	return fmt.Sprintf("%d are held in open checkouts", n)
+}
+
+// serveStockPost answers POST /admin/stock: it sets the on-hand count of one
+// variant, or stops tracking it. The statement refuses a count below the held
+// units, so the database CHECK is never reached from this screen.
+func serveStockPost(r sdk.HTTPRequest) sdk.HTTPResponse {
+	var in stockIn
+	if decodeBody(r, &in) != "" {
+		return failReply(400, "bad request")
+	}
+	if !validProductID(in.ProductID) || (in.VariantKey != "" && !variantKeyRe.MatchString(in.VariantKey)) {
+		return failReply(400, "bad request")
+	}
+	onHand := 0
+	if in.OnHand != nil {
+		onHand = *in.OnHand
+	}
+	if (in.Track && in.OnHand == nil) || onHand < 0 || onHand > maxOnHand || (in.Was != nil && *in.Was < 0) {
+		return failReply(400, "Enter a whole number from 0 to 99999.")
+	}
+	res, err := setStock(in.ProductID, in.VariantKey, onHand, in.Track, in.Was)
+	if stockRefused(err) {
+		return failReply(409, "Some units are held in open checkouts")
+	}
+	if err != nil {
+		return unavailable()
+	}
+	if !res.Done {
+		sawIt := res.Existed && res.OnHand != nil && in.Was != nil && *in.Was == *res.OnHand
+		if sawIt && ((in.Track && onHand < res.Reserved) || (!in.Track && res.Reserved > 0)) {
+			m := failBody(heldMessage(res.Reserved))
+			m["reserved"] = res.Reserved
+			return jsonReply(409, m)
+		}
+		cur := 0
+		if res.OnHand != nil {
+			cur = *res.OnHand
+		}
+		m := failBody(fmt.Sprintf("Stock changed to %d; reload.", cur))
+		m["on_hand"] = cur
+		return jsonReply(409, m)
+	}
+	if !in.Track && res.OnHand != nil {
+		onHand = *res.OnHand
+	}
+	return jsonReply(200, map[string]any{"ok": true, "on_hand": onHand, "tracked": in.Track})
 }

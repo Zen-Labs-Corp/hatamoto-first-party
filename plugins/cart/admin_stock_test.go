@@ -150,3 +150,129 @@ func TestStockGetPostgres(t *testing.T) {
 		t.Errorf("status %d row %v body %s", resp.Status, r, resp.Body)
 	}
 }
+
+func stockPost(t *testing.T, role, body string) (int, map[string]any) {
+	t.Helper()
+	code, m, _ := adminCall(t, "POST", "/admin/stock", role, 0, nil, body)
+	return code, m
+}
+
+func stockDB(t *testing.T, e *pgEnvT, p, v string) (onHand, reserved int64, tracked bool) {
+	t.Helper()
+	onHand = count(t, e, `SELECT on_hand FROM stock WHERE product_id = $1 AND variant_key = $2`, p, v)
+	reserved = count(t, e, `SELECT reserved FROM stock WHERE product_id = $1 AND variant_key = $2`, p, v)
+	tracked = count(t, e, `SELECT count(*) FROM stock WHERE product_id = $1 AND variant_key = $2 AND tracked`, p, v) == 1
+	return
+}
+
+func TestSetStockSQLGuard(t *testing.T) { assertGuardWords(t, setStockSQL) }
+
+func TestStockPostSetsAndRefuses(t *testing.T) {
+	e := openPG(t)
+	h := &logCatcher{}
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnLog {
+			h.logs = append(h.logs, args)
+		}
+		return inner(fn, args, out)
+	}
+	t.Cleanup(func() { callHost = inner })
+
+	// no row yet: was null inserts it
+	code, m := stockPost(t, "editor", `{"product_id":"p1","variant_key":"","on_hand":10,"was":null,"track":true}`)
+	if code != 200 || m["on_hand"] != float64(10) || m["tracked"] != true {
+		t.Fatalf("insert: %d %v", code, m)
+	}
+	if o, r, tr := stockDB(t, e, "p1", ""); o != 10 || r != 0 || !tr {
+		t.Fatalf("row = %d %d %v", o, r, tr)
+	}
+	// a second insert for the same variant sees the row: refused
+	code, m = stockPost(t, "owner", `{"product_id":"p1","variant_key":"","on_hand":3,"was":null,"track":true}`)
+	if code != 409 || !strings.HasPrefix(m["error"].(string), "Stock changed to 10") || m["on_hand"] != float64(10) {
+		t.Errorf("insert twice: %d %v", code, m)
+	}
+	// below the held units: 409, row unchanged, no database error logged
+	seed(t, e, `UPDATE stock SET reserved = 3 WHERE product_id = 'p1'`)
+	code, m = stockPost(t, "owner", `{"product_id":"p1","variant_key":"","on_hand":2,"was":10,"track":true}`)
+	if code != 409 || m["error"] != "3 are held in open checkouts" || m["reserved"] != float64(3) {
+		t.Errorf("below reserved: %d %v", code, m)
+	}
+	if o, r, _ := stockDB(t, e, "p1", ""); o != 10 || r != 3 {
+		t.Errorf("row changed: %d %d", o, r)
+	}
+	// untrack with units held: refused
+	code, m = stockPost(t, "owner", `{"product_id":"p1","variant_key":"","on_hand":10,"was":10,"track":false}`)
+	if code != 409 || m["error"] != "3 are held in open checkouts" {
+		t.Errorf("untrack held: %d %v", code, m)
+	}
+	// exactly the held units is fine
+	if code, m = stockPost(t, "owner", `{"product_id":"p1","variant_key":"","on_hand":3,"was":10,"track":true}`); code != 200 {
+		t.Errorf("equal to reserved: %d %v", code, m)
+	}
+	// a stale count is refused with the current one
+	code, m = stockPost(t, "owner", `{"product_id":"p1","variant_key":"","on_hand":8,"was":10,"track":true}`)
+	if code != 409 || !strings.HasPrefix(m["error"].(string), "Stock changed to 3") {
+		t.Errorf("stale: %d %v", code, m)
+	}
+	// untrack with nothing held keeps the count
+	seed(t, e, `UPDATE stock SET reserved = 0 WHERE product_id = 'p1'`)
+	code, m = stockPost(t, "owner", `{"product_id":"p1","variant_key":"","on_hand":0,"was":3,"track":false}`)
+	if code != 200 || m["tracked"] != false || m["on_hand"] != float64(3) {
+		t.Errorf("untrack: %d %v", code, m)
+	}
+	if o, _, tr := stockDB(t, e, "p1", ""); o != 3 || tr {
+		t.Errorf("untracked row = %d %v", o, tr)
+	}
+	// track again with a new count
+	code, m = stockPost(t, "owner", `{"product_id":"p1","variant_key":"","on_hand":5,"was":3,"track":true}`)
+	if code != 200 {
+		t.Errorf("retrack: %d %v", code, m)
+	}
+	if o, _, tr := stockDB(t, e, "p1", ""); o != 5 || !tr {
+		t.Errorf("retracked row = %d %v", o, tr)
+	}
+	// a new variant row inserted untracked
+	if code, m = stockPost(t, "owner", `{"product_id":"p1","variant_key":"red","on_hand":0,"was":null,"track":false}`); code != 200 {
+		t.Errorf("insert untracked: %d %v", code, m)
+	}
+	if _, _, tr := stockDB(t, e, "p1", "red"); tr {
+		t.Error("untracked insert is tracked")
+	}
+	if len(h.logs) > 0 {
+		t.Errorf("logged: %v", h.logs)
+	}
+}
+
+type logCatcher struct{ logs []any }
+
+func TestStockPostValidation(t *testing.T) {
+	newFakeHost(t) // no answers: a refused request makes no host call
+	for _, body := range []string{
+		`{"product_id":"p 1","variant_key":"","on_hand":1,"track":true}`,
+		`{"product_id":"p1","variant_key":"Bad Key","on_hand":1,"track":true}`,
+		`{"product_id":"p1","variant_key":"","on_hand":-1,"track":true}`,
+		`{"product_id":"p1","variant_key":"","on_hand":100000,"track":true}`,
+		`{"product_id":"p1","variant_key":"","track":true}`,
+		`{"product_id":"p1","variant_key":"","on_hand":1,"track":true,"extra":1}`,
+		`{`,
+	} {
+		if code, m := stockPost(t, "owner", body); code != 400 {
+			t.Errorf("%s: %d %v", body, code, m)
+		}
+	}
+	if code, _ := stockPost(t, "", `{}`); code != 403 {
+		t.Errorf("no user: %d", code)
+	}
+}
+
+func TestStockPostCheckBackstop(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) {
+		return "", &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: `database: new row for relation "stock" violates check constraint "stock_check"`}
+	}
+	code, m := stockPost(t, "owner", `{"product_id":"p1","variant_key":"","on_hand":1,"was":4,"track":true}`)
+	if code != 409 || m["ok"] != false {
+		t.Errorf("%d %v", code, m)
+	}
+}
