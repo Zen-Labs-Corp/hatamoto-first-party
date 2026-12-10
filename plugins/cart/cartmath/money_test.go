@@ -65,3 +65,15 @@ func TestFullShort(t *testing.T) {
 		}
 	}
 }
+
+func TestDecimal(t *testing.T) {
+	for _, c := range []struct {
+		n    int64
+		cur  string
+		want string
+	}{{1400, "GBP", "14.00"}, {5, "GBP", "0.05"}, {1200, "JPY", "1200"}, {1500, "KWD", "1.500"}} {
+		if got := Decimal(c.n, c.cur); got != c.want {
+			t.Errorf("Decimal(%d, %s) = %q, want %q", c.n, c.cur, got, c.want)
+		}
+	}
+}

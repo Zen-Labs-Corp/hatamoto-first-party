@@ -130,6 +130,9 @@ func Short(c int64, cur string) string {
 	return prefix + strconv.FormatInt(c/unit, 10)
 }
 
+// Decimal is the amount as plain decimal text with no symbol: "14.00", "1200" for JPY.
+func Decimal(c int64, cur string) string { return decimal(c, Exp(cur)) }
+
 func decimal(c int64, exp int) string {
 	s := strconv.FormatInt(c, 10)
 	if exp == 0 {
