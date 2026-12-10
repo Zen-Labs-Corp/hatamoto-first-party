@@ -22,9 +22,10 @@ const (
 // the schedule, when the page has one) on the home page. Every other path
 // returns at once, and so does the home page without a block for it: the
 // hook runs on every public page view. It never fails a render: a panic
-// leaves the page as it was, and so does a host error, which is also logged
-// and returned (the host keeps the page unchanged and does not cache it). The home page never gets a block it
-// did not ask for.
+// leaves the page as it was, and so does a host error, which is logged but not
+// returned: these pages are never cached, and an error would only count as a
+// degraded render in the host. The home page never gets a block it did not ask
+// for.
 func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	defer func() {
 		if recover() != nil {
@@ -43,7 +44,7 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	s, err := loadSettings()
 	if err != nil {
 		logStep("page settings", err)
-		return p, err
+		return p, nil
 	}
 	nowT := now().In(s.Loc)
 	today := time.Date(nowT.Year(), nowT.Month(), nowT.Day(), 0, 0, 0, 0, s.Loc)
@@ -55,7 +56,7 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	rows, latest, err := loadWindow(start, start.AddDate(0, 0, 7))
 	if err != nil {
 		logStep("page sessions", err)
-		return p, err
+		return p, nil
 	}
 	last := s.pagedWeek(latest, today)
 	if p.Path == pathSchedule {
@@ -66,7 +67,7 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 			start = windowStart(today, q2.Week)
 			if rows, _, err = loadWindow(start, start.AddDate(0, 0, 7)); err != nil {
 				logStep("page sessions", err)
-				return p, err
+				return p, nil
 			}
 		}
 		q = q2

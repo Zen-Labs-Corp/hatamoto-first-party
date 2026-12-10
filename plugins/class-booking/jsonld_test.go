@@ -217,8 +217,10 @@ func TestEnrichReportsHostFailure(t *testing.T) {
 			setup(h)
 			want := mk().Doc
 			got, err := enrichEvents(mk())
-			if err == nil || !reflect.DeepEqual(got.Doc, want) {
-				t.Errorf("%s: doc %v err %v", name, got.Doc, err)
+			// The schedule is never cached: its failure is logged, not returned.
+			isClass := mk().Entity.SchemaSlug == classSchema
+			if (err != nil) != isClass || !reflect.DeepEqual(got.Doc, want) {
+				t.Errorf("%s: doc %v err %v (class %v)", name, got.Doc, err, isClass)
 			}
 			if len(h.logs) != 1 {
 				t.Errorf("%s: logs %v", name, h.logs)

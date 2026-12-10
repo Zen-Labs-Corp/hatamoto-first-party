@@ -40,7 +40,7 @@ func noEntities(t *testing.T, h *fakeHost) {
 	}
 }
 
-// answerRows makes every db call return the rows as the jsonb cell.
+// answerRows makes every db call return the rows as the jsonb cell (see answerWindow).
 func answerRows(t *testing.T, h *fakeHost, rows []sessionRow) {
 	t.Helper()
 	answerWindow(t, h, rows, nil)
@@ -219,8 +219,8 @@ func TestPageReportsHostFailure(t *testing.T) {
 		h := pageHost(t)
 		setup(h)
 		out, err := pageFilter(in)
-		if err == nil || !reflect.DeepEqual(out, in) {
-			t.Errorf("%s: out %+v err %v", name, out, err)
+		if err != nil || !reflect.DeepEqual(out, in) {
+			t.Errorf("%s: out %+v err %v, want the input and no error", name, out, err)
 		}
 		if len(h.logs) != 1 {
 			t.Errorf("%s: logs %v", name, h.logs)

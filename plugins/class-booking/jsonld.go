@@ -23,8 +23,9 @@ const (
 // entry (name, start and place of the next seven days: the page is cached, so
 // nothing that changes with a booking). The document is copied, never
 // changed; a document that has subjectOf, an unrelated document or a panic returns
-// the input as it came; a host error returns it too, with the error (logged),
-// so the host does not cache the page without the events.
+// the input as it came. A host error returns it too and is logged; on a class
+// entry it is also returned, so the host does not cache the page without the
+// events. The schedule is never cached, so there it is only logged.
 func enrichEvents(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 	defer func() {
 		if recover() != nil {
@@ -42,7 +43,7 @@ func enrichEvents(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 	s, err := loadSettings()
 	if err != nil {
 		logStep("jsonld settings", err)
-		return d, err
+		return d, classOnly(isClass, err)
 	}
 	var nodes []any
 	if isSchedule {
@@ -51,7 +52,7 @@ func enrichEvents(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 		rows, _, err := loadWindow(start, start.AddDate(0, 0, 7))
 		if err != nil {
 			logStep("jsonld sessions", err)
-			return d, err
+			return d, nil
 		}
 		base := strings.TrimRight(d.BaseURL, "/")
 		for _, r := range rows {
@@ -132,4 +133,13 @@ func isAbsoluteURL(s string) bool {
 		rest, ok = strings.CutPrefix(s, "http://")
 	}
 	return ok && rest != "" && !strings.ContainsAny(s, " \r\n") && rest[0] != '/'
+}
+
+// classOnly keeps a host failure for the page-cached class pages. The schedule
+// is never cached, so an error there only counts as degraded in the host.
+func classOnly(isClass bool, err error) error {
+	if isClass {
+		return err
+	}
+	return nil
 }
