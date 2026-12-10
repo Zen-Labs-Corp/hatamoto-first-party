@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -199,14 +200,30 @@ func unprepared(es []indexEntry) []searchEntry {
 	return out
 }
 
-// estimateBytes is an upper bound of the memory held by the prepared index:
-// the entries as decoded plus a lower-cased copy of every title and text.
-// Lowering can lengthen a string (U+023A grows from 2 to 3 bytes), so the
-// copies are counted at twice their size.
+// estimateBytes is the memory the prepared index will hold: the entries as
+// decoded plus the lower-cased title and text that prepare keeps (see
+// loweredBytes), without making any copy.
 func estimateBytes(es []indexEntry) int {
 	n := 0
 	for _, e := range es {
-		n += 160 + len(e.ID) + len(e.Title) + len(e.Section) + len(e.Group) + len(e.Path) + len(e.Text) + 2*(len(e.Title)+len(e.Text))
+		n += 160 + len(e.ID) + len(e.Title) + len(e.Section) + len(e.Group) + len(e.Path) + len(e.Text) + loweredBytes(e.Title) + loweredBytes(e.Text)
+	}
+	return n
+}
+
+// loweredBytes is the size of lower(s) when prepare keeps it as a separate
+// string, and 0 when lower(s) equals s and the original is reused. Lowering
+// can change the length (U+023A grows from 2 to 3 bytes), and an invalid byte
+// becomes U+FFFD, as in strings.Map.
+func loweredBytes(s string) int {
+	n, same := 0, true
+	for _, r := range s {
+		l := unicode.ToLower(r)
+		same = same && l == r
+		n += utf8.RuneLen(l)
+	}
+	if same && n == len(s) {
+		return 0
 	}
 	return n
 }

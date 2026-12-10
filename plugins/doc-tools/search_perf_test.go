@@ -286,7 +286,8 @@ func cyrillicDocs(n int) []entity {
 }
 
 // TestIndexEstimateBoundsRetainedSize checks that the estimate made before
-// lowering is never below what the prepared index holds, and logs the numbers.
+// lowering is never below what the prepared index holds and within 1% of it,
+// and logs the numbers.
 func TestIndexEstimateBoundsRetainedSize(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -310,8 +311,8 @@ func TestIndexEstimateBoundsRetainedSize(t *testing.T) {
 			}
 			est := estimateBytes(entries)
 			t.Logf("%s %d docs: estimate %d, held %d, budget %d, kept %v", tc.name, n, est, held, cacheMaxBytes, est <= cacheMaxBytes)
-			if est < held {
-				t.Fatalf("%s %d: estimate %d is below the retained size %d", tc.name, n, est, held)
+			if est < held || est > held+held/100 {
+				t.Fatalf("%s %d: estimate %d is not within [%d, +1%%] of the retained size", tc.name, n, est, held)
 			}
 		}
 	}

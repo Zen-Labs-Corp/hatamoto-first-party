@@ -10,8 +10,10 @@ import (
 
 func init() {
 	callHost = guest.Call
-	// The linear memory is 16 MiB (memory_pages 256). Make the GC collect as
-	// total memory nears 12 MiB rather than at twice the live heap, which
-	// could ask for more than the host allows and trap the instance.
-	debug.SetMemoryLimit(12 << 20)
+	// The linear memory is 16 MiB (memory_pages 256). The limit counts the Go
+	// heap and runtime memory but not the binary's static data (about 3.3 MiB),
+	// so 10 MiB keeps the total near 13.3 MiB. The GC then collects early
+	// rather than at twice the live heap, which could ask for more than the
+	// host allows and trap the instance.
+	debug.SetMemoryLimit(10 << 20)
 }
