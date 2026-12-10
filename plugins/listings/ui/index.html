@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Listings</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main>
+    <h1>Listings</h1>
+    <nav class="tabs">
+      <button id="tab-inventory" type="button" class="tab active">Inventory</button>
+      <button id="tab-enquiries" type="button" class="tab" disabled title="Coming in a later version">Enquiries</button>
+      <button id="tab-alerts" type="button" class="tab" disabled title="Coming in a later version">Alerts</button>
+    </nav>
+    <p id="notice" class="notice" hidden></p>
+
+    <section id="panel-inventory">
+      <div class="row">
+        <label for="q">Search</label>
+        <input id="q" type="text" maxlength="100">
+        <label for="status">Status</label>
+        <select id="status"><option value="">All</option></select>
+        <label for="market">Market</label>
+        <select id="market"><option value="">All</option></select>
+        <button id="export" type="button">Export CSV</button>
+      </div>
+      <div class="table-scroll">
+        <table id="inv">
+          <thead>
+            <tr><th>Entry</th><th>Status</th><th>Price</th><th>Days listed</th><th>Enquiries</th><th>Viewings</th><th>Alert matches</th><th></th></tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p id="footer" class="muted"></p>
+      <div id="pager" class="row"></div>
+      <div id="csv" class="row" hidden></div>
+    </section>
+  </main>
+  <script src="/plugin-ui/_sdk/bridge.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

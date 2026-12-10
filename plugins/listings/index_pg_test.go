@@ -1,0 +1,130 @@
+package main
+
+import (
+	"testing"
+)
+
+// priceCols reads the price columns of one row.
+func priceCols(t *testing.T, e *pgEnvT, id string) (price int64, prev, changed, updatedBefore2021 bool, prevVal int64) {
+	t.Helper()
+	price = count(t, e, `SELECT COALESCE(price_minor, -1) FROM lst_entries WHERE entity_id = $1`, id)
+	prev = count(t, e, `SELECT count(*) FROM lst_entries WHERE entity_id = $1 AND previous_price_minor IS NOT NULL`, id) == 1
+	changed = count(t, e, `SELECT count(*) FROM lst_entries WHERE entity_id = $1 AND price_changed_at IS NOT NULL`, id) == 1
+	prevVal = count(t, e, `SELECT COALESCE(previous_price_minor, -1) FROM lst_entries WHERE entity_id = $1`, id)
+	updatedBefore2021 = count(t, e, `SELECT count(*) FROM lst_entries WHERE entity_id = $1 AND updated_at < '2021-01-01'`, id) == 1
+	return
+}
+
+func upsertOne(t *testing.T, price *int64, name string) {
+	t.Helper()
+	r := entryRow{EntityID: "e1", SchemaSlug: "listing", Name: name, PriceMinor: price, LocationPrecision: "area",
+		Facets: map[string]any{"a": 1}}
+	if err := upsertRows([]entryRow{r}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestPGPriceHistoryRule pins the price change rule (A3): previous_price_minor
+// and price_changed_at change only when the stored and the new price are both
+// set and differ.
+func TestPGPriceHistoryRule(t *testing.T) {
+	e := openPG(t)
+
+	upsertOne(t, i64(42500000), "One")
+	if price, prev, changed, _, _ := priceCols(t, e, "e1"); price != 42500000 || prev || changed {
+		t.Fatalf("insert: price %d prev %v changed %v", price, prev, changed)
+	}
+	upsertOne(t, i64(42500000), "One")
+	if _, prev, changed, _, _ := priceCols(t, e, "e1"); prev || changed {
+		t.Fatalf("same price re-upsert: prev %v changed %v", prev, changed)
+	}
+	upsertOne(t, i64(42500000), "Renamed")
+	if _, prev, changed, _, _ := priceCols(t, e, "e1"); prev || changed {
+		t.Fatalf("name-only edit: prev %v changed %v", prev, changed)
+	}
+
+	upsertOne(t, i64(41000000), "Renamed")
+	if price, prev, changed, _, pv := priceCols(t, e, "e1"); price != 41000000 || !prev || !changed || pv != 42500000 {
+		t.Fatalf("drop: price %d prev %v(%d) changed %v", price, prev, pv, changed)
+	}
+	// Age the change stamp: a re-upsert of the same price must not touch it.
+	seed(t, e, `UPDATE lst_entries SET price_changed_at = '2020-06-01', updated_at = '2020-06-01', listed_at = '2020-01-01' WHERE entity_id = 'e1'`)
+	upsertOne(t, i64(41000000), "Renamed")
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE price_changed_at = '2020-06-01'`); n != 1 {
+		t.Fatal("same price re-upsert moved price_changed_at")
+	}
+	if _, _, _, stale, _ := priceCols(t, e, "e1"); stale {
+		t.Error("updated_at did not advance on re-upsert")
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE listed_at = '2020-01-01'`); n != 1 {
+		t.Error("listed_at changed on upsert")
+	}
+
+	upsertOne(t, i64(43000000), "Renamed")
+	if price, _, _, _, pv := priceCols(t, e, "e1"); price != 43000000 || pv != 41000000 {
+		t.Fatalf("rise: price %d previous %d", price, pv)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE price_changed_at > '2021-01-01'`); n != 1 {
+		t.Error("price_changed_at not set on a change")
+	}
+
+	upsertOne(t, nil, "Renamed")
+	if price, prev, _, _, pv := priceCols(t, e, "e1"); price != -1 || !prev || pv != 41000000 {
+		t.Fatalf("price removed: price %d prev %v(%d)", price, prev, pv)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE entity_id = 'e1' AND price_minor IS NULL`); n != 1 {
+		t.Error("price not cleared")
+	}
+	// Back from NULL to a price: no comparison, history kept.
+	upsertOne(t, i64(44000000), "Renamed")
+	if _, _, _, _, pv := priceCols(t, e, "e1"); pv != 41000000 {
+		t.Fatalf("previous after NULL -> price = %d", pv)
+	}
+}
+
+func TestPGUpsertBatchAndDelete(t *testing.T) {
+	e := openPG(t)
+	var rows []entryRow
+	for _, id := range []string{"a", "b", "c"} {
+		rows = append(rows, rowFor(entityDTO{ID: id, SchemaSlug: "listing", Attributes: map[string]any{"price": 10.0, "area": []any{"x"}}}, defaultSettings()))
+	}
+	if err := upsertRows(rows); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE published AND price_minor = 1000 AND area_id = 'x'`); n != 3 {
+		t.Fatalf("%d rows, want 3", n)
+	}
+	if err := deleteRow("b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := deleteRow("missing"); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_entries`); n != 2 {
+		t.Fatalf("%d rows, want 2", n)
+	}
+}
+
+// TestPGOlderVersionChangesNothing pins the race rule: a write that carries an
+// older entity version (a page read before a newer hook write) changes no
+// column, and an equal version still applies (idempotent re-upsert).
+func TestPGOlderVersionChangesNothing(t *testing.T) {
+	e := openPG(t)
+	write := func(version int, price int64, name string) {
+		t.Helper()
+		r := entryRow{EntityID: "e1", SchemaSlug: "listing", Name: name, PriceMinor: &price, LocationPrecision: "area", Version: version}
+		if err := upsertRows([]entryRow{r}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(2, 42500000, "Old")
+	write(3, 40000000, "New")
+	write(2, 42500000, "Old") // the stale page lands after the hook write
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE price_minor = 40000000 AND previous_price_minor = 42500000 AND name = 'New' AND version = 3`); n != 1 {
+		t.Fatal("an older version overwrote the newer row")
+	}
+	write(3, 40000000, "New")
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE price_minor = 40000000 AND previous_price_minor = 42500000 AND version = 3`); n != 1 {
+		t.Fatal("an equal version re-upsert changed the price history")
+	}
+}

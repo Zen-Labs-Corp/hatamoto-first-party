@@ -1,0 +1,269 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+const contractDescription = "Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources."
+
+type manifestFile struct {
+	Name         string   `json:"name"`
+	Version      string   `json:"version"`
+	SDK          string   `json:"sdk"`
+	Description  string   `json:"description"`
+	Permissions  []string `json:"permissions"`
+	AllowedHosts []string `json:"allowed_hosts"`
+	Routes       []struct {
+		Method string   `json:"method"`
+		Path   string   `json:"path"`
+		Public bool     `json:"public"`
+		Roles  []string `json:"roles"`
+	} `json:"routes"`
+	UI struct {
+		Title string   `json:"title"`
+		Roles []string `json:"roles"`
+	} `json:"ui"`
+	Funcs []string `json:"funcs"`
+	Cron  []struct {
+		Name  string `json:"name"`
+		Every string `json:"every"`
+	} `json:"cron"`
+	Limits struct {
+		HookTimeouts map[string]int `json:"hook_timeouts_ms"`
+	} `json:"limits"`
+	Settings struct {
+		Properties map[string]struct {
+			WriteOnly bool `json:"writeOnly"`
+			Default   any  `json:"default"`
+		} `json:"properties"`
+	} `json:"settings_schema"`
+}
+
+func loadManifest(t *testing.T) manifestFile {
+	t.Helper()
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m manifestFile
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// scaffoldSettings is every setting of the first phase with its default
+// (contract sections 10 and 12).
+var scaffoldSettings = map[string]string{
+	"schema_slugs": "listing", "currency": "GBP",
+	"price_attr": "price", "status_attr": "status", "market_attr": "market",
+	"price_qualifier_attr": "price_qualifier", "price_period_attr": "price_period",
+	"latitude_attr": "latitude", "longitude_attr": "longitude",
+	"location_precision_attr": "location_precision", "address_line_attr": "address_line",
+	"town_attr": "town", "postcode_attr": "postcode", "featured_attr": "featured",
+	"area_attr": "area", "contact_attr": "contact",
+}
+
+func TestManifest(t *testing.T) {
+	m := loadManifest(t)
+	if m.Name != "listings" || m.Version != "0.1.0" {
+		t.Errorf("name %q version %q", m.Name, m.Version)
+	}
+	if m.Description != contractDescription {
+		t.Errorf("description = %q", m.Description)
+	}
+	mod, err := os.ReadFile("go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+\.\d+)\.\d+(\s|$)`).FindSubmatch(mod)
+	if got == nil || m.SDK != "^"+string(got[1]) {
+		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
+	}
+	want := []string{"db", "entities.read", "kv", "log", "settings"}
+	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
+		t.Errorf("permissions = %v, want %v", perms, want)
+	}
+	if len(m.AllowedHosts) != 0 {
+		t.Errorf("allowed_hosts = %v, want none", m.AllowedHosts)
+	}
+	if m.UI.Title != "Listings" || !slices.Equal(m.UI.Roles, []string{"owner", "editor"}) {
+		t.Errorf("ui = %+v", m.UI)
+	}
+	if len(m.Cron) != 1 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" {
+		t.Errorf("cron = %+v, want maintain every 1h", m.Cron)
+	}
+	if len(m.Limits.HookTimeouts) != 0 {
+		t.Errorf("hook_timeouts_ms = %v, want none", m.Limits.HookTimeouts)
+	}
+	if len(m.Funcs) != 0 {
+		t.Errorf("funcs = %v, want none", m.Funcs)
+	}
+	wantRoutes := []string{"GET /admin/status", "GET /admin/inventory", "GET /admin/inventory.csv"}
+	var gotRoutes []string
+	for _, r := range m.Routes {
+		gotRoutes = append(gotRoutes, r.Method+" "+r.Path)
+		if r.Public {
+			t.Errorf("route %s %s is public", r.Method, r.Path)
+		}
+		if !slices.Equal(r.Roles, []string{"owner", "editor"}) {
+			t.Errorf("route %s %s roles = %v", r.Method, r.Path, r.Roles)
+		}
+	}
+	if !slices.Equal(gotRoutes, wantRoutes) {
+		t.Errorf("routes = %v, want %v", gotRoutes, wantRoutes)
+	}
+}
+
+// TestManifestSettings pins the scaffold keys of contract sections 10 and 12
+// and their defaults.
+func TestManifestSettings(t *testing.T) {
+	m := loadManifest(t)
+	if len(m.Settings.Properties) != 16 {
+		t.Errorf("%d settings, want 16", len(m.Settings.Properties))
+	}
+	for k, def := range scaffoldSettings {
+		p, ok := m.Settings.Properties[k]
+		if !ok {
+			t.Errorf("settings_schema lacks %q", k)
+			continue
+		}
+		if p.Default != def {
+			t.Errorf("%s default = %v, want %q", k, p.Default, def)
+		}
+	}
+	for k, p := range m.Settings.Properties {
+		if _, ok := scaffoldSettings[k]; !ok {
+			t.Errorf("unexpected setting %q", k)
+		}
+		if p.WriteOnly {
+			t.Errorf("%s is writeOnly, none of these holds a secret", k)
+		}
+	}
+}
+
+// contractRows returns the table rows of the contract section that starts with
+// the given heading prefix whose Phase cell is "scaffold", as trimmed cells
+// with the backticks removed.
+func contractRows(t *testing.T, heading string) [][]string {
+	t.Helper()
+	var rows [][]string
+	in := false
+	for _, line := range strings.Split(readFile(t, "CONTRACT.md"), "\n") {
+		if strings.HasPrefix(line, "## ") {
+			in = strings.HasPrefix(line, heading)
+			continue
+		}
+		if !in || !strings.HasPrefix(line, "|") {
+			continue
+		}
+		cells := strings.Split(strings.Trim(line, "| "), "|")
+		for i := range cells {
+			cells[i] = strings.Trim(strings.TrimSpace(cells[i]), "`")
+		}
+		if len(cells) >= 3 && cells[2] == "scaffold" {
+			rows = append(rows, cells)
+		}
+	}
+	return rows
+}
+
+// TestManifestMatchesContract reads the scaffold rows of CONTRACT.md: every
+// permission of section 2, every setting of section 10 and every attribute
+// setting of section 12. Rows of later phases are ignored, so a contract append
+// never breaks this test.
+func TestManifestMatchesContract(t *testing.T) {
+	m := loadManifest(t)
+	perms := contractRows(t, "## 2.")
+	if len(perms) == 0 {
+		t.Fatal("no scaffold permission rows in CONTRACT.md")
+	}
+	for _, r := range perms {
+		if !slices.Contains(m.Permissions, r[0]) {
+			t.Errorf("contract permission %q missing from plugin.json", r[0])
+		}
+	}
+	settings := contractRows(t, "## 10.")
+	for _, r := range settings {
+		if strings.Contains(r[0], "*_attr") {
+			continue // the attribute keys come from section 12
+		}
+		p, ok := m.Settings.Properties[r[0]]
+		if !ok {
+			t.Errorf("contract setting %q missing from plugin.json", r[0])
+		} else if p.Default != r[1] {
+			t.Errorf("%s default = %v, contract %q", r[0], p.Default, r[1])
+		}
+	}
+	if len(settings) == 0 {
+		t.Fatal("no scaffold setting rows in CONTRACT.md")
+	}
+	for _, r := range contractRows(t, "## 12.") {
+		p, ok := m.Settings.Properties[r[1]]
+		if !ok {
+			t.Errorf("contract attribute setting %q missing from plugin.json", r[1])
+		} else if p.Default != r[0] {
+			t.Errorf("%s default = %v, contract %q", r[1], p.Default, r[0])
+		}
+	}
+}
+
+// TestManifestSDKValidate runs the manifest through the validation core
+// applies at load.
+func TestManifestSDKValidate(t *testing.T) {
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m sdk.Manifest
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Validate(); err != nil {
+		t.Errorf("core would refuse this manifest: %v", err)
+	}
+}
+
+// TestManifestWasmExports fails when the manifest needs an export that
+// exports_wasip1.go does not declare: core then skips the hook silently.
+func TestManifestWasmExports(t *testing.T) {
+	m := loadManifest(t)
+	raw, err := os.ReadFile("exports_wasip1.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	has := func(name string) bool {
+		return regexp.MustCompile(`(?m)^//go:wasmexport ` + regexp.QuoteMeta(name) + `$`).Match(raw)
+	}
+	for _, c := range m.Cron {
+		if name := "on_cron_" + c.Name; !has(name) {
+			t.Errorf("cron job %q has no //go:wasmexport %s", c.Name, name)
+		}
+	}
+	for _, hook := range []string{"entity.created", "entity.updated", "entity.published", "entity.deleted", "import.completed"} {
+		if name := "on_" + strings.ReplaceAll(hook, ".", "_"); !has(name) {
+			t.Errorf("hook %q has no //go:wasmexport %s", hook, name)
+		}
+	}
+	if len(m.Routes) > 0 && !has("http_handle") {
+		t.Error("routes are declared but there is no //go:wasmexport http_handle")
+	}
+}
+
+// readFile reads a file of the plugin folder. Tests that scan plugin files
+// must skip CONTRACT.md, which another change owns.
+func readFile(t *testing.T, name string) string {
+	t.Helper()
+	raw, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}

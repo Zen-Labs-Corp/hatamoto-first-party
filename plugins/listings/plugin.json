@@ -1,0 +1,173 @@
+{
+  "name": "listings",
+  "version": "0.1.0",
+  "sdk": "^0.30",
+  "description": "Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.",
+  "permissions": [
+    "entities.read",
+    "db",
+    "settings",
+    "log",
+    "kv"
+  ],
+  "ui": {
+    "title": "Listings",
+    "roles": [
+      "owner",
+      "editor"
+    ]
+  },
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/admin/status",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/inventory",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/inventory.csv",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    }
+  ],
+  "cron": [
+    {
+      "name": "maintain",
+      "every": "1h"
+    }
+  ],
+  "limits": {
+    "memory_pages": 256,
+    "max_instances": 4
+  },
+  "settings_schema": {
+    "type": "object",
+    "properties": {
+      "schema_slugs": {
+        "type": "string",
+        "title": "Content types",
+        "description": "Content types to index, comma separated.",
+        "pattern": "^ *[a-z][a-z0-9_-]{0,63} *(, *[a-z][a-z0-9_-]{0,63} *){0,9}$",
+        "default": "listing"
+      },
+      "currency": {
+        "type": "string",
+        "title": "Currency",
+        "description": "Three-letter currency code of all prices, for example GBP or EUR.",
+        "pattern": "^[A-Z]{3}$",
+        "default": "GBP"
+      },
+      "price_attr": {
+        "type": "string",
+        "title": "Price field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "price"
+      },
+      "status_attr": {
+        "type": "string",
+        "title": "Status field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "status"
+      },
+      "market_attr": {
+        "type": "string",
+        "title": "Market field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "market"
+      },
+      "price_qualifier_attr": {
+        "type": "string",
+        "title": "Price qualifier field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "price_qualifier"
+      },
+      "price_period_attr": {
+        "type": "string",
+        "title": "Price period field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "price_period"
+      },
+      "latitude_attr": {
+        "type": "string",
+        "title": "Latitude field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "latitude"
+      },
+      "longitude_attr": {
+        "type": "string",
+        "title": "Longitude field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "longitude"
+      },
+      "location_precision_attr": {
+        "type": "string",
+        "title": "Location precision field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "location_precision"
+      },
+      "address_line_attr": {
+        "type": "string",
+        "title": "Address line field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "address_line"
+      },
+      "town_attr": {
+        "type": "string",
+        "title": "Town field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "town"
+      },
+      "postcode_attr": {
+        "type": "string",
+        "title": "Postcode field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "postcode"
+      },
+      "featured_attr": {
+        "type": "string",
+        "title": "Featured field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "featured"
+      },
+      "area_attr": {
+        "type": "string",
+        "title": "Area field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "area"
+      },
+      "contact_attr": {
+        "type": "string",
+        "title": "Contact field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "contact"
+      }
+    }
+  }
+}
