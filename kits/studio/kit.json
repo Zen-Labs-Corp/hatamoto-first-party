@@ -510,7 +510,7 @@
         },
         {
           "label": "Book a class",
-          "url": "/book"
+          "url": "/schedule"
         }
       ]
     },
