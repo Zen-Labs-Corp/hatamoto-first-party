@@ -291,3 +291,17 @@ func TestPGReleaseThenLateSuccess(t *testing.T) {
 		t.Error("not rebooked")
 	}
 }
+
+// A payment that lands after the account was deleted must not write the
+// Stripe customer id back onto the anonymised row.
+func TestPGGrantLateDoesNotRestoreCustomerID(t *testing.T) {
+	e := openPG(t)
+	c := addCustomer(t, e, true)
+	pack := seedSyncedProduct(t, e, "pack", 10000)
+	res, cs := startPaid(t, e, pack, c, 0)
+	seed(t, e, `UPDATE cb_customers SET anonymised_at = now() WHERE id = $1`, c)
+	mustGrant(t, grantIn{PurchaseID: res.PurchaseID, SessionID: cs, Customer: "cus_late"})
+	if n := count(t, e, `SELECT count(*) FROM cb_customers WHERE id = $1 AND stripe_customer_id IS NULL`, c); n != 1 {
+		t.Error("an anonymised customer got a Stripe customer id back")
+	}
+}

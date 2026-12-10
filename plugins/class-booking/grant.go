@@ -31,7 +31,7 @@ const grantSQL = `WITH pre AS (SELECT x.id, x.customer_id, x.product_id FROM cb_
        WHERE x.id = $1::bigint AND x.stripe_checkout_id = $2::text AND x.status IN ('pending', 'expired')
        RETURNING x.id, x.customer_id, x.credits, x.validity_days, x.paid_at),
  cu AS (UPDATE cb_customers SET stripe_customer_id = COALESCE(stripe_customer_id, NULLIF($4::text, ''))
-         WHERE id = (SELECT customer_id FROM p) AND NULLIF($4::text, '') IS NOT NULL RETURNING id),
+         WHERE id = (SELECT customer_id FROM p) AND anonymised_at IS NULL AND NULLIF($4::text, '') IS NOT NULL RETURNING id),
  k AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id, expires_at)
         SELECT p.customer_id, p.credits, 'purchase', p.id, p.paid_at + make_interval(days => p.validity_days)
           FROM p WHERE (SELECT kind FROM kind) <> 'membership' AND p.credits IS NOT NULL RETURNING id, expires_at),
