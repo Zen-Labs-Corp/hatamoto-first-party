@@ -29,6 +29,16 @@ func payBack(product, session int64) string {
 	return "/pricing?product=" + p
 }
 
+// paidMark is added to the success URL of a purchase made on /pricing, so the
+// page can say thanks. The return alone does not prove the payment, so it is
+// only a mark for a line of text. The pay step has its own screens.
+func paidMark(session int64) string {
+	if session > 0 {
+		return ""
+	}
+	return "&step=paid"
+}
+
 // seePay is the 303 back to payBack.
 func seePay(product, session int64, cookies []sdk.SetCookie) sdk.HTTPResponse {
 	q := url.Values{"product": {strconv.FormatInt(product, 10)}}
@@ -192,7 +202,7 @@ func checkout(r sdk.HTTPRequest) sdk.HTTPResponse {
 		"line_items[0][price]":    {st.PriceID},
 		"line_items[0][quantity]": {"1"},
 		"client_reference_id":     {pid},
-		"success_url":             {origin + payBack(product, session)},
+		"success_url":             {origin + payBack(product, session) + paidMark(session)},
 		"cancel_url":              {origin + payBack(product, session)},
 		"expires_at":              {strconv.FormatInt(expires.Unix(), 10)},
 	}

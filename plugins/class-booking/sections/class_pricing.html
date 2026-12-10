@@ -1,4 +1,5 @@
 {{define "section-class_pricing"}}{{$c := .Content}}<section class="cb cb-pricing" aria-label="Pricing">
+{{with $c.thanks}}<p class="cb-note cb-thanks">{{.}}</p>{{end}}
 {{if $c.items}}<ul class="cb-products">{{range $c.items}}<li class="{{.cls}}"><article>
 <h3>{{.name}}</h3>
 <p><strong class="cb-price">{{.price}}</strong> <span class="cb-terms">{{.terms}}</span></p>

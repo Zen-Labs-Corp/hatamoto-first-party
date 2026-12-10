@@ -190,8 +190,8 @@ func TestCheckoutSubscriptionForm(t *testing.T) {
 	if v.Has("metadata[cb_booking]") {
 		t.Error("a booking id without a class")
 	}
-	if v.Get("success_url") != testOrigin+"/pricing?product=5" {
-		t.Errorf("success_url %q", v.Get("success_url"))
+	if v.Get("success_url") != testOrigin+"/pricing?product=5&step=paid" || v.Get("cancel_url") != testOrigin+"/pricing?product=5" {
+		t.Errorf("urls %q %q", v.Get("success_url"), v.Get("cancel_url"))
 	}
 }
 

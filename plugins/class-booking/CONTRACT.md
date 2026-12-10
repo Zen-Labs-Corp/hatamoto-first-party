@@ -71,7 +71,7 @@ The manifest `page_paths` are these 7 of the 17 kit pages. Plugin pages use the 
 
 Nothing depends on `/classes/` or `/team/`; the manifest declares no path prefixes, so a site can rename them.
 
-## 6. `page_query` (10 keys)
+## 6. `page_query` (11 keys)
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -81,8 +81,9 @@ Nothing depends on `/classes/` or `/team/`; the manifest declares no path prefix
 | `class` | class entry id | schedule | `/schedule` filter |
 | `instructor` | instructor entry id | schedule | `/schedule` filter |
 | `time` | `morning`, `midday`, `evening` | schedule | `/schedule` filter |
-| `step` | `/book`: `signin`, `terms`, `confirm`, `pay`, `waitlist`, `cancel`, `booked`; `/signin`: `sent` | book, pay | `signin`: email form; `terms`: accept the current `terms_version`; `confirm`: pays-with line, cancel rule, Book; `pay`: no usable credit, products, pay at desk, or the open Checkout link (pay); `waitlist`: join, used by `/book?session=<id>&step=waitlist`; `cancel`: confirm screen, a plain form with the late-cancel text (no `dialog` element); `booked`: "You're booked"; `sent`: link sent |
+| `step` | `/book`: `signin`, `terms`, `confirm`, `pay`, `waitlist`, `cancel`, `booked`; `/signin`: `sent`, `deleted`; `/pricing`: `paid` | book, pay | `signin`: email form; `terms`: accept the current `terms_version`; `confirm`: pays-with line, cancel rule, Book; `pay`: no usable credit, products, pay at desk, or the open Checkout link (pay); `waitlist`: join, used by `/book?session=<id>&step=waitlist`; `cancel`: confirm screen, a plain form with the late-cancel text (no `dialog` element); `booked`: "You're booked"; `sent`: link sent; `deleted` (`/signin`): the form with "Your account was deleted." after Delete my account; `paid` (`/pricing`, with `product`): a thanks line after a Stripe success return, not proof of payment |
 | `t` | one-time token | book | `/signin`: the link token for the Continue form |
+| `owing` | product id | book, pay | `/book?step=booked` after Pay at the desk: the product the desk booking owes; the price is the server's |
 | `product` | product id | pay | `/book`, `/pricing` |
 | `next` | local path | book | where to go after sign-in |
 
@@ -223,10 +224,11 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 |---|---|---|---|
 | `001_core.sql` | creates all 16 tables below | scaffold | written by the scaffold lane alone; the whole mvp model |
 | `00N_<phase>.sql` | next free number | schedule, book, pay, desk | later lanes only add `ALTER` or new tables, never `CREATE` one of the 16; never edit an applied file |
+| `006_desk_product.sql` | adds `cb_bookings.desk_product_id` | desk | the product a pay-at-desk booking owes (nullable, references `cb_products`); the roster price and Paid at desk use it, NULL means the lowest drop-in |
 | `cb_rooms` | table | scaffold | |
 | `cb_rules` | table | scaffold | weekly rules; entry ids of class and instructor |
 | `cb_sessions` | table | scaffold | |
-| `cb_bookings` | table | scaffold | columns `session_id`, `starts_at`, `ends_at`, `first_class`; first used by book |
+| `cb_bookings` | table | scaffold | columns `session_id`, `starts_at`, `ends_at`, `first_class`; first used by book; `desk_product_id` (desk, migration 006): the product a pay-at-desk booking owes, NULL when none is named |
 | `cb_waitlist` | table | scaffold | first used by book |
 | `cb_customers` | table | scaffold | first used by book |
 | `cb_products` | table | scaffold | column `applies_to`: `all`, `category:<class category>` or `room:<room id>` (rooms reserved, not built); kinds `drop-in`, `pack`, `intro`, `membership`; membership allowance `unlimited` or N per `week` or `month`; first used by pay |

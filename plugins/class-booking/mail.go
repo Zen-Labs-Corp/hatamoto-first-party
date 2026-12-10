@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -237,7 +238,9 @@ func deliver(m queuedMail, s settings, origin string, tpl map[string]mailTemplat
 	}
 	switch m.Kind {
 	case "booked", "waitlist_promoted", "reminder":
-		f.Lines = append(f.Lines, "Cancel free until: "+cancelDeadline(row.StartsAt, s).In(s.Loc).Format("Mon 2 Jan, 15:04"))
+		if dl := cancelDeadline(row.StartsAt, s); s.LateCancelRule != "free" && dl.After(now()) {
+			f.Lines = append(f.Lines, "Cancel free until: "+dl.In(s.Loc).Format("Mon 2 Jan, 15:04"))
+		}
 	case "waitlist_joined":
 		f.Lines = append(f.Lines, "Waitlist position: "+strconv.Itoa(row.Position))
 	case "session_cancelled":
@@ -269,7 +272,19 @@ func deliver(m queuedMail, s settings, origin string, tpl map[string]mailTemplat
 	}
 	f.Links = append(f.Links, [2]string{"My account", origin + "/account"})
 	subject, text := composeMail(m.Kind, f, tpl[m.Kind])
+	if m.Kind == "reminder" && sameLocalDay(row.StartsAt, now(), s.Loc) {
+		if rest, ok := strings.CutPrefix(subject, "Tomorrow: "); ok {
+			subject = "Today: " + rest
+		}
+	}
 	return true, sendMail(row.To, subject, text)
+}
+
+// sameLocalDay reports that two moments fall on the same date in loc.
+func sameLocalDay(a, b time.Time, loc *time.Location) bool {
+	ay, am, ad := a.In(loc).Date()
+	by, bm, bd := b.In(loc).Date()
+	return ay == by && am == bm && ad == bd
 }
 
 // receiptLines are the facts of a receipt: what was bought, what it cost and

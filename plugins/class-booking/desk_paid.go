@@ -9,25 +9,30 @@ import (
 func init() { adminRoute("POST /admin/bookings/{id}/paid", serveDeskPaid) }
 
 // deskPaidSQL records that a desk booking was paid at the desk, in one
-// statement: a paid purchase of the desk drop-in (the same pick as the roster's
-// price and pay's lowestDropIn: lowest price, then lowest id; amount, currency
-// and validity come from the product, never from the request), a +1 purchase
-// and a -1 booking ledger row of that purchase (net nothing for the customer,
-// but a booking that spent a lot is what the studio-cancel and cancel rules
-// refund), and the booking's purchase_id. The booking row is locked first, so
+// statement: a paid purchase of the product the booking names (desk_product_id,
+// active or archived: the customer was promised it; an intro owes the intro,
+// and it is not checked again for a first visit, because the attended booking
+// itself makes the intro used), else the desk drop-in (the same pick as the
+// roster's price and pay's lowestDropIn: lowest price, then lowest id); amount,
+// currency, credits and validity come from the product, never from the
+// request. The ledger gets a +credits purchase and a -1 booking row of that
+// purchase (a drop-in nets nothing for the customer; an intro leaves the rest
+// of its credits; a booking that spent a lot is what the studio-cancel and
+// cancel rules refund), and the booking gets its purchase_id. The booking row is locked first, so
 // two clicks at once make one purchase. An anonymised customer's booking is
 // not found, as in the customer detail. The source stays 'desk'.
 // $1 booking, $2 method (cash or card), $3 actor role, $4 actor id.
-const deskPaidSQL = `WITH bk AS (SELECT b.id, b.customer_id FROM cb_bookings b JOIN cb_customers c ON c.id = b.customer_id AND c.anonymised_at IS NULL
+const deskPaidSQL = `WITH bk AS (SELECT b.id, b.customer_id, b.desk_product_id FROM cb_bookings b JOIN cb_customers c ON c.id = b.customer_id AND c.anonymised_at IS NULL
    WHERE b.id = $1::bigint AND b.source = 'desk' AND b.purchase_id IS NULL AND b.status IN ('booked', 'attended') FOR UPDATE OF b),
- pr AS (SELECT id, price_cents, currency, validity_days FROM cb_products
-   WHERE kind = 'drop-in' AND active AND applies_to NOT LIKE 'room:%' ORDER BY price_cents, id LIMIT 1),
+ pr AS (SELECT id, price_cents, currency, validity_days, COALESCE(credits, 1) AS credits FROM cb_products
+   WHERE id = (SELECT desk_product_id FROM bk) OR (kind = 'drop-in' AND active AND applies_to NOT LIKE 'room:%')
+   ORDER BY (id IS NOT DISTINCT FROM (SELECT desk_product_id FROM bk)) DESC, price_cents, id LIMIT 1),
  p AS (INSERT INTO cb_purchases (customer_id, product_id, amount_cents, currency, method, status, paid_at, credits, validity_days)
-   SELECT bk.customer_id, pr.id, pr.price_cents, pr.currency, $2::text, 'paid', now(), 1, pr.validity_days FROM bk, pr
-   RETURNING id, customer_id, paid_at, validity_days, amount_cents, currency),
+   SELECT bk.customer_id, pr.id, pr.price_cents, pr.currency, $2::text, 'paid', now(), pr.credits, pr.validity_days FROM bk, pr
+   RETURNING id, customer_id, paid_at, validity_days, amount_cents, currency, credits),
  x AS (SELECT p.*, CASE WHEN p.validity_days IS NULL THEN NULL ELSE p.paid_at + make_interval(days => p.validity_days) END AS exp FROM p),
  k AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id, booking_id, expires_at)
-   SELECT x.customer_id, 1, 'purchase', x.id, NULL, x.exp FROM x
+   SELECT x.customer_id, x.credits, 'purchase', x.id, NULL, x.exp FROM x
    UNION ALL SELECT x.customer_id, -1, 'booking', x.id, $1::bigint, x.exp FROM x RETURNING id),
  u AS (UPDATE cb_bookings SET purchase_id = (SELECT id FROM p), updated_at = now() WHERE id = $1::bigint AND EXISTS (SELECT 1 FROM p) RETURNING id),
  sq AS (UPDATE cb_customers SET spend_seq = spend_seq + 1 WHERE id = (SELECT customer_id FROM p) RETURNING id),

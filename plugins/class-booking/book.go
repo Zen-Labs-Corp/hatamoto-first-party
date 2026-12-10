@@ -42,7 +42,9 @@ HAVING sum(k.delta) > 0 AND (min(k.expires_at) FILTER (WHERE k.delta > 0) IS NUL
 // $1 session, $2 customer, $3 class category, $4 allow desk, $5 terms version,
 // $6 opens before, $7 time zone, $8 waitlist id (0 = direct booking), $9
 // cutoff minutes (0 = none), $10 expected source (” = any), $11 desk (staff
-// walk-in), $12 add anyway, $13 actor role, $14 actor id.
+// walk-in), $12 add anyway, $13 actor role, $14 actor id, $15 desk product (0 =
+// none named): the product a public desk booking owes, kept for the roster and
+// Paid at desk.
 //
 // A desk booking is the front desk's walk-in: it skips the terms and the
 // booking horizon ($6) and is allowed until the class ends, and it writes an
@@ -84,12 +86,13 @@ const bookSQL = `WITH s AS (SELECT s.id, s.starts_at, s.ends_at, s.capacity, s.c
  ls AS (UPDATE cb_sessions x SET claim_seq = x.claim_seq + 1 FROM s WHERE x.id = s.id AND x.claim_seq = s.claim_seq
     AND (($11::boolean AND $12::boolean) OR x.capacity > s.capacity - s.spaces_left) AND (SELECT reason FROM why) = 'ok' RETURNING x.id),
  lc AS (UPDATE cb_customers y SET spend_seq = y.spend_seq + 1, last_seen_at = now() FROM c WHERE y.id = c.id AND y.spend_seq = c.spend_seq AND EXISTS (SELECT 1 FROM ls) RETURNING y.id),
- b AS (INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, first_class, status, source, purchase_id, membership_id)
+ b AS (INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, first_class, status, source, purchase_id, membership_id, desk_product_id)
     SELECT s.id, $2::bigint, s.starts_at, s.ends_at,
       NOT EXISTS (SELECT 1 FROM cb_bookings o WHERE o.customer_id = $2::bigint AND o.status IN ('booked', 'attended', 'no_show')),
       'booked', pick.source,
       CASE WHEN pick.source = 'credit' THEN (SELECT purchase_id FROM lot) END,
-      CASE WHEN pick.source = 'membership' THEN (SELECT id FROM mem) END
+      CASE WHEN pick.source = 'membership' THEN (SELECT id FROM mem) END,
+      CASE WHEN pick.source = 'desk' AND $15::bigint > 0 THEN $15::bigint END
     FROM s, pick WHERE EXISTS (SELECT 1 FROM lc) RETURNING id, source, purchase_id, first_class),
  k AS (INSERT INTO cb_credits (customer_id, delta, reason, purchase_id, booking_id, expires_at)
     SELECT $2::bigint, -1, 'booking', b.purchase_id, b.id, (SELECT expires_at FROM lot) FROM b WHERE b.source = 'credit' RETURNING id),
@@ -117,6 +120,8 @@ type bookArgs struct {
 	// ActorRole and ActorID name the staff member for the audit row.
 	Desk, AddAnyway    bool
 	ActorRole, ActorID string
+	// DeskProduct is the product a public desk booking owes; 0 = none named.
+	DeskProduct int64
 }
 
 // bookResult is what bookSQL answers. Reason is one of booked, closed,
@@ -139,7 +144,7 @@ func bookSeat(a bookArgs) (bookResult, error) {
 		var res bookResult
 		err := dbJSON(bookSQL, &res, a.Session, a.Customer, a.Category, a.AllowDesk, a.TermsVersion,
 			a.OpensBefore.UTC().Format(time.RFC3339), a.TZ, a.WaitlistID, a.CutoffMinutes, a.Expect,
-			a.Desk, a.AddAnyway && a.Desk, a.ActorRole, a.ActorID)
+			a.Desk, a.AddAnyway && a.Desk, a.ActorRole, a.ActorID, a.DeskProduct)
 		if err != nil {
 			// A booking of the same customer on the same session that
 			// committed in between.

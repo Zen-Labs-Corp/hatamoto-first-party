@@ -57,7 +57,7 @@
   ],
   "cookies": ["s"],
   "page_paths": ["/", "/schedule", "/book", "/signin", "/account", "/pricing", "/new-here"],
-  "page_query": ["day", "week", "class", "instructor", "time", "session", "step", "t", "next", "product"],
+  "page_query": ["day", "week", "class", "instructor", "time", "session", "step", "t", "next", "product", "owing"],
   "funcs": ["next_sessions", "teaches", "from_price"],
   "limits": {
     "memory_pages": 256,

@@ -162,3 +162,59 @@ func TestPGPaidThenStudioCancel(t *testing.T) {
 		t.Errorf("%d ledger rows for the unpaid booking, want none", n)
 	}
 }
+
+// deskNamedFixture is a desk booking that names a product; the catalogue is
+// exactly the given products (name, kind, price, credits).
+func deskNamedFixture(t *testing.T, e *pgEnvT, named string, products ...[4]any) (cust, booking int64) {
+	t.Helper()
+	withBookHost(t)
+	for _, p := range products {
+		seed(t, e, `INSERT INTO cb_products (name, kind, price_cents, credits, currency, applies_to) VALUES ($1, $2, $3, $4, 'EUR', 'all')`, p[0], p[1], p[2], p[3])
+	}
+	session := bookFixture(t, e, 5)
+	cust = addCustomer(t, e, true)
+	a := args(session, cust)
+	a.DeskProduct = count(t, e, `SELECT id FROM cb_products WHERE name = $1`, named)
+	res := mustBook(t, a)
+	if res.Reason != "booked" || res.Source != "desk" {
+		t.Fatalf("%+v", res)
+	}
+	return cust, res.BookingID
+}
+
+// TestPGDeskPaidNamedIntro: the intro the booking names is the purchase, at its
+// price and credits, with no drop-in product in the catalogue.
+func TestPGDeskPaidNamedIntro(t *testing.T) {
+	e := openPG(t)
+	cust, booking := deskNamedFixture(t, e, "Intro", [4]any{"Intro", "intro", 3900, 3})
+	if code, body := paid(t, booking, "cash"); code != http.StatusOK {
+		t.Fatalf("%d %v", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_purchases p JOIN cb_products pr ON pr.id = p.product_id
+		WHERE p.customer_id = $1 AND pr.name = 'Intro' AND p.amount_cents = 3900 AND p.credits = 3 AND p.status = 'paid'`, cust); n != 1 {
+		t.Error("the purchase is not the intro at its price and credits")
+	}
+	if n := balance(t, e, cust); n != 2 {
+		t.Errorf("balance %d, want 2 (+3 purchase, -1 booking)", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_credits WHERE customer_id = $1 AND delta = 3 AND reason = 'purchase'`, cust); n != 1 {
+		t.Error("no +3 purchase row")
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_credits WHERE customer_id = $1 AND delta = -1 AND reason = 'booking' AND booking_id = $2`, cust, booking); n != 1 {
+		t.Error("no -1 booking row")
+	}
+}
+
+// TestPGDeskPaidNamedDropIn: of two drop-ins the named, dearer one is recorded;
+// an archived named product still is.
+func TestPGDeskPaidNamedDropIn(t *testing.T) {
+	e := openPG(t)
+	_, booking := deskNamedFixture(t, e, "Dearer", [4]any{"Cheaper", "drop-in", 2200, 1}, [4]any{"Dearer", "drop-in", 2500, 1})
+	seed(t, e, `UPDATE cb_products SET active = false WHERE name = 'Dearer'`)
+	if code, body := paid(t, booking, "card"); code != http.StatusOK {
+		t.Fatalf("%d %v", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_purchases p JOIN cb_products pr ON pr.id = p.product_id WHERE pr.name = 'Dearer' AND p.amount_cents = 2500`); n != 1 {
+		t.Error("the purchase is not the named drop-in at 25.00")
+	}
+}

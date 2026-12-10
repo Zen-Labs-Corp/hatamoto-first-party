@@ -87,7 +87,7 @@ async function openRoster(id) {
       const done = await api("POST", `/admin/sessions/${id}/cancel`, {});
       state.tt = null;
       await openRoster(id);
-      say(done.cancelled ? `${STRINGS.sessionCancelled} ${done.bookings} ${STRINGS.cancelDone}, ${done.credits} ${STRINGS.creditsBack}.` : STRINGS.sessionCancelled);
+      say(done.cancelled ? cancelledText(done) : STRINGS.sessionCancelled);
     }))] : []),
     button(DESK_STRINGS.cover, () => run(() => openSession(id)), { disabled: s.status !== "scheduled" }));
   box.replaceChildren(button(DESK_STRINGS.backToDay, () => run(() => openDesk(s.date))),

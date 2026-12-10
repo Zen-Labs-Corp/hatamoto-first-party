@@ -399,3 +399,31 @@ func TestPGClassCategory(t *testing.T) {
 	}
 	_ = e
 }
+
+func TestPGBookStoresTheDeskProduct(t *testing.T) {
+	e := openPG(t)
+	s := bookFixture(t, e, 5)
+	intro := seedProduct(t, e, "intro", "all", 0, "")
+	c := addCustomer(t, e, true)
+	a := args(s, c)
+	a.DeskProduct = intro
+	res := mustBook(t, a)
+	if res.Reason != "booked" || res.Source != "desk" {
+		t.Fatalf("%+v", res)
+	}
+	if got := count(t, e, `SELECT desk_product_id FROM cb_bookings WHERE id = $1`, res.BookingID); got != intro {
+		t.Errorf("desk_product_id %d, want %d", got, intro)
+	}
+	// A booking that is not a desk booking keeps no product.
+	other := addCustomer(t, e, true)
+	seedCredits(t, e, other, 1, "", "all")
+	a = args(s, other)
+	a.DeskProduct = intro
+	res = mustBook(t, a)
+	if res.Source != "credit" {
+		t.Fatalf("%+v", res)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND desk_product_id IS NULL`, res.BookingID); n != 1 {
+		t.Error("a credit booking stored a desk product")
+	}
+}

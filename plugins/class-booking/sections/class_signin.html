@@ -15,7 +15,7 @@
 <input type="hidden" name="csrf" value="{{$c.csrf}}">
 <button type="submit">Sign out</button>
 </form>
-{{else}}<h2>Sign in</h2>
+{{else}}{{with $c.notice}}<p class="cb-note">{{.}}</p>{{end}}<h2>Sign in</h2>
 <form method="post" action="/p/class-booking/signin">
 <input type="hidden" name="ft" value="{{$c.ft}}">
 {{with $c.next}}<input type="hidden" name="next" value="{{.}}">{{end}}

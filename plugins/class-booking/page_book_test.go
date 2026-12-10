@@ -108,6 +108,10 @@ func TestBookPageScreens(t *testing.T) {
 		{"no source", true, map[string]any{"source": nil}, book, "pay", map[string]string{"text": "You need a class pack or membership to book this class. Ask the studio."}},
 		{"ok", true, nil, book, "confirm", map[string]string{"expect": "credit", "rule": "Free cancellation until 12 hours before class.",
 			"source_line": "It uses one credit (2 left after this one)."}},
+		{"ok inside the window", true, map[string]any{"starts_at": time.Date(2026, 12, 10, 6, 35, 0, 0, time.UTC).Format(time.RFC3339), "ends_at": time.Date(2026, 12, 10, 7, 25, 0, 0, time.UTC).Format(time.RFC3339)}, book, "confirm",
+			map[string]string{"rule": "It's less than 12 hours before class, so cancelling counts as a late cancel."}},
+		{"anonymous inside the window", false, map[string]any{"starts_at": time.Date(2026, 12, 10, 6, 35, 0, 0, time.UTC).Format(time.RFC3339), "ends_at": time.Date(2026, 12, 10, 7, 25, 0, 0, time.UTC).Format(time.RFC3339)}, book, "signin",
+			map[string]string{"rule": "It's less than 12 hours before class, so cancelling counts as a late cancel."}},
 		{"cancelled class", true, map[string]any{"status": "cancelled"}, book, "closed", nil},
 		{"not open", true, map[string]any{"opens_ok": false}, book, "closed", nil},
 		{"no session", true, nil, map[string]string{}, "none", nil},
@@ -134,7 +138,7 @@ func TestBookPageScreens(t *testing.T) {
 					t.Errorf("ics_url %v", c["ics_url"])
 				}
 			}
-			if tc.screen == "confirm" || tc.screen == "terms" {
+			if (tc.screen == "confirm" || tc.screen == "terms") && tc.change["starts_at"] == nil {
 				if c["when"] != "Fri 11 Dec, 18:00 to 18:50" || (tc.change["spaces_left"] == nil && c["meta"] != "Instructor One · Room A · 3 spots left") {
 					t.Errorf("when/meta: %v / %v", c["when"], c["meta"])
 				}
@@ -347,5 +351,20 @@ func TestOrdinal(t *testing.T) {
 		if got := ordinal(n); got != want {
 			t.Errorf("ordinal(%d) = %s, want %s", n, got, want)
 		}
+	}
+}
+
+func TestCancelRuleLine(t *testing.T) {
+	at := time.Date(2026, 12, 10, 6, 0, 0, 0, time.UTC)
+	s := defaultSettings()
+	if got := cancelRuleLine(s, at.Add(2*24*time.Hour), at); got != "Free cancellation until 12 hours before class." {
+		t.Errorf("far class: %q", got)
+	}
+	if got := cancelRuleLine(s, at.Add(35*time.Minute), at); !strings.Contains(got, "late cancel") || strings.Contains(got, "Free cancellation") {
+		t.Errorf("near class: %q", got)
+	}
+	s.LateCancelRule = "free"
+	if got := cancelRuleLine(s, at.Add(35*time.Minute), at); got != "Cancellation is always free." {
+		t.Errorf("free rule: %q", got)
 	}
 }

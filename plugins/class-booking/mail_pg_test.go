@@ -48,7 +48,12 @@ func TestReminderOnce(t *testing.T) {
 	_, b := m.book(t, 2*time.Hour)
 	mailCron(time.Minute)
 	mailCron(time.Minute)
-	if got := m.kinds(); got != "You're booked|Tomorrow" && got != "Tomorrow|You're booked" {
+	// A class 2 h away is on today's date, or on tomorrow's after 22:00 UTC.
+	word := "Tomorrow"
+	if sameLocalDay(time.Now().Add(2*time.Hour), time.Now(), time.UTC) {
+		word = "Today"
+	}
+	if got := m.kinds(); got != "You're booked|"+word && got != word+"|You're booked" {
 		t.Errorf("mails %q, want one booked and one reminder", got)
 	}
 	if n := count(t, m.e, `SELECT count(*) FROM cb_bookings WHERE id = $1 AND reminder_queued_at IS NOT NULL`, b); n != 1 {

@@ -135,6 +135,8 @@ func signinContent(q map[string]string, sess *customerSession, s settings, key [
 		c["screen"], c["email"], c["csrf"] = "signed_in", sess.Email, sess.CSRF
 	case q["step"] == "sent":
 		c["screen"] = "sent"
+	case q["step"] == "deleted":
+		c["notice"] = "Your account was deleted."
 	}
 	return c
 }
@@ -260,10 +262,14 @@ func hoursText(h int) string {
 	return strconv.Itoa(h) + " hours"
 }
 
-// cancelRuleLine is the line under the Book button.
-func cancelRuleLine(s settings) string {
+// cancelRuleLine is the line under the Book button. A class that starts
+// before the free window is over says so instead of promising free cancelling.
+func cancelRuleLine(s settings, start, at time.Time) string {
 	if s.LateCancelRule == "free" {
 		return "Cancellation is always free."
+	}
+	if !cancelDeadline(start, s).After(at) {
+		return "It's less than " + hoursText(s.CancelWindowHours) + " before class, so cancelling counts as a late cancel."
 	}
 	return "Free cancellation until " + hoursText(s.CancelWindowHours) + " before class."
 }
@@ -327,7 +333,7 @@ func bookScreen(v *bookView, id int64, step string, sess *customerSession, s set
 			next = bookPath(id, "waitlist")
 		}
 		f := signinFields(next, s, key)
-		return set("signin", "ft", f["ft"], "next", f["next"], "minutes", f["minutes"], "rule", cancelRuleLine(s))
+		return set("signin", "ft", f["ft"], "next", f["next"], "minutes", f["minutes"], "rule", cancelRuleLine(s, start, at))
 	}
 	csrf := sess.CSRF
 	if v.BookingStatus != nil {
@@ -357,7 +363,7 @@ func bookScreen(v *bookView, id int64, step string, sess *customerSession, s set
 	if v.Source == "" {
 		return set("pay", "text", "You need a class pack or membership to book this class. Ask the studio.")
 	}
-	return set("confirm", "csrf", csrf, "session", sid, "expect", v.Source, "source_line", payLine(v), "rule", cancelRuleLine(s))
+	return set("confirm", "csrf", csrf, "session", sid, "expect", v.Source, "source_line", payLine(v), "rule", cancelRuleLine(s, start, at))
 }
 
 func joinMeta(parts ...string) string {

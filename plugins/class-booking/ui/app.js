@@ -60,8 +60,15 @@ const STRINGS = {
   keysWhere: "Save the keys in this plugin's settings.", pendingProducts: "Products waiting for Stripe",
   cancelSession: "Cancel session", cancelSessionArmed: "Confirm cancel: everyone booked is emailed",
   cancelSessionHint: "Click Confirm cancel: the class is cancelled, everyone booked is emailed, and paid classes come back as credits.",
-  sessionCancelled: "Class cancelled.", cancelDone: "bookings cancelled", creditsBack: "credits given back",
+  sessionCancelled: "Class cancelled.",
 };
+
+// cancelledText is what the studio sees after cancelling a class: the counts
+// from the server, singular for one.
+function cancelledText(out) {
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  return `${STRINGS.sessionCancelled} ${n(out.bookings, "booking", "bookings")} cancelled, ${n(out.credits, "credit", "credits")} given back.`;
+}
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -262,7 +269,7 @@ function rulesTable(tt, formBox) {
     el("td", { className: "cb-actions" },
       button(STRINGS.edit, () => formBox.replaceChildren(ruleForm(r, formBox))),
       confirmButton(STRINGS.deactivate, STRINGS.deactivateArmed, STRINGS.deactivateHint, () => run(() => stopRule(r.id))))));
-  return el("div", { className: "cb-scroll" }, el("table", {}, el("tbody", {}, ...rows)));
+  return el("div", { className: "cb-scroll" }, el("table", { className: "cb-rules" }, el("tbody", {}, ...rows)));
 }
 
 function keptNote(kept) {
@@ -389,7 +396,7 @@ function cancelBox(s) {
       const out = await api("POST", `/admin/sessions/${s.id}/cancel`, {});
       state.tt = null;
       await openSession(s.id);
-      say(out.cancelled ? `${STRINGS.sessionCancelled} ${out.bookings} ${STRINGS.cancelDone}, ${out.credits} ${STRINGS.creditsBack}.` : STRINGS.sessionCancelled);
+      say(out.cancelled ? cancelledText(out) : STRINGS.sessionCancelled);
     })));
 }
 

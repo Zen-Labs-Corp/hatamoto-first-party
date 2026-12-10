@@ -24,6 +24,7 @@ type pricingOpts struct {
 	Focus       int64  // product query: the product the visitor came for
 	IntroUsed   bool   // the signed-in customer may not buy an intro offer
 	ContinueURL string // an open Checkout link of this customer for Focus, already checked
+	Thanks      bool   // the visitor came back from Stripe's success page for Focus
 }
 
 // pricingPageFilter fills the class_pricing section of /pricing and
@@ -57,6 +58,7 @@ func pricingPageFilter(p sdk.PageContext) sdk.PageContext {
 	o := pricingOpts{Path: p.Path}
 	if id, err := strconv.ParseInt(p.Query["product"], 10, 64); err == nil && id >= 1 && id <= maxID && p.Query["product"] == strconv.FormatInt(id, 10) {
 		o.Focus = id
+		o.Thanks = p.Query["step"] == "paid"
 	}
 	if sess != nil {
 		if o.IntroUsed, err = introUsed(sess.CustomerID); err != nil {
@@ -91,6 +93,7 @@ const openCheckoutSQL = `SELECT to_jsonb((SELECT pu.checkout_url FROM cb_purchas
 // sign-in link that returns here.
 func pricingContent(products []product, s settings, cfg stripeConfig, sess *customerSession, o pricingOpts) map[string]any {
 	items := []map[string]any{}
+	thanks := false
 	for _, p := range products {
 		if !p.Active || strings.HasPrefix(p.AppliesTo, "room:") {
 			continue
@@ -108,6 +111,7 @@ func pricingContent(products []product, s settings, cfg stripeConfig, sess *cust
 		}
 		if p.ID == o.Focus {
 			it["cls"] = "cb-product is-focus"
+			thanks = o.Thanks
 		}
 		if cfg.ready() && p.sellable() {
 			if sess != nil {
@@ -123,6 +127,9 @@ func pricingContent(products []product, s settings, cfg stripeConfig, sess *cust
 		items = append(items, it)
 	}
 	c := map[string]any{"items": items, "empty": "Nothing to buy online yet. Ask the studio."}
+	if thanks {
+		c["thanks"] = "Thanks. Your purchase shows in My account once Stripe confirms it."
+	}
 	switch {
 	case !cfg.ready():
 		c["note"] = "Buy at the studio desk."
