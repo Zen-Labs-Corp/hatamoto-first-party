@@ -432,3 +432,83 @@ func reHold(orderID int64, until time.Time) error {
 	}
 	return nil
 }
+
+// settleSQL records a refund and/or a cancel of a paid order in one statement:
+// the order (money, status), the units that go back to stock, and the buyer's
+// mail. The guard refunded_amount = $2 is the state the caller read before it
+// asked Stripe, so two settles of the same state cannot both apply. Units only
+// go back for a sold order (a paid_short order never took any) and only for
+// tracked lines, at most what the line sold and has not restocked yet (the
+// CHECK of order_lines); the stock rows are locked in key order like every
+// other stock statement.
+//
+// $1 order id, $2 refunded_amount before, $3 amount refunded now (0 for a
+// cancel with nothing left to give back), $4 now, $5 restock JSON
+// [{pos, qty}], $6 cancel, $7 mail kind. A cancel needs everything paid to be
+// refunded after this statement.
+const settleSQL = `WITH o AS (
+  UPDATE orders SET refunded_amount = refunded_amount + $3::bigint,
+    status = CASE WHEN $6::boolean THEN 'cancelled' WHEN refunded_amount + $3::bigint = paid_amount THEN 'refunded' ELSE status END,
+    cancelled_at = CASE WHEN $6::boolean THEN $4::timestamptz ELSE cancelled_at END, updated_at = $4::timestamptz
+  WHERE id = $1::bigint AND refunded_amount = $2::bigint AND refunded_amount + $3::bigint <= COALESCE(paid_amount, 0)
+    AND (($6::boolean AND status IN ('paid', 'paid_short', 'ready', 'refunded') AND refunded_amount + $3::bigint = COALESCE(paid_amount, 0))
+      OR (NOT $6::boolean AND $3::bigint > 0 AND status IN ('paid', 'paid_short', 'shipped', 'ready', 'collected')))
+  RETURNING id, status, hold_state, refunded_amount
+), want AS (
+  SELECT * FROM jsonb_to_recordset($5::jsonb) AS x(pos int, qty int)
+), rl AS (
+  UPDATE order_lines l SET restocked = l.restocked + want.qty FROM want, o
+  WHERE l.order_id = o.id AND l.pos = want.pos AND o.hold_state = 'sold' AND l.tracked AND want.qty > 0
+  RETURNING l.product_id, l.variant_key, want.qty
+), n AS (
+  SELECT product_id, variant_key, sum(qty)::int AS q FROM rl GROUP BY product_id, variant_key
+), lk AS (
+  SELECT s.product_id, s.variant_key FROM stock s JOIN n USING (product_id, variant_key)
+  ORDER BY s.product_id, s.variant_key FOR UPDATE OF s
+), st AS (
+  UPDATE stock s SET on_hand = s.on_hand + n.q, updated_at = $4::timestamptz FROM n
+  WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
+  RETURNING 1
+), m AS (
+  INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
+  SELECT $7::text, o.id, $7::text || ':' || o.id || CASE WHEN $7::text = 'order_refunded' THEN ':' || o.refunded_amount ELSE '' END,
+    $4::timestamptz, $4::timestamptz FROM o
+  ON CONFLICT (dedupe) DO NOTHING
+  RETURNING 1
+)
+SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM o), 'status', (SELECT status FROM o),
+  'refunded_amount', (SELECT refunded_amount FROM o), 'restocked', (SELECT COALESCE(sum(qty), 0) FROM rl))`
+
+// restockLine is the units of one order line that go back to stock.
+type restockLine struct {
+	Pos int `json:"pos"`
+	Qty int `json:"qty"`
+}
+
+// settled is what settleSQL did. Done is false when the order was not in the
+// state the caller read (nothing changed).
+type settled struct {
+	Done           bool    `json:"done"`
+	Status         *string `json:"status"`
+	RefundedAmount int64   `json:"refunded_amount"`
+	Restocked      int     `json:"restocked"`
+}
+
+// settle books a refund (amount > 0) and/or a cancel after Stripe has
+// answered, putting the restock lines back on the shelf in the same statement.
+// before is the order's refunded_amount as read before the Stripe call.
+func settle(id, before, amount int64, restock []restockLine, cancel bool, kind string) (settled, error) {
+	if restock == nil {
+		restock = []restockLine{}
+	}
+	list, err := json.Marshal(restock)
+	if err != nil {
+		return settled{}, err
+	}
+	var res settled
+	err = retryDeadlock(func() error {
+		res = settled{}
+		return dbJSON(settleSQL, &res, id, before, amount, stamp(now()), string(list), cancel, kind)
+	})
+	return res, err
+}

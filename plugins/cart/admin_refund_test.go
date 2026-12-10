@@ -1,0 +1,279 @@
+package main
+
+import (
+	"context"
+	"net/url"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+// snapshot is every row of the tables a refund or cancel may touch, as text,
+// to compare before and after a call that must change nothing.
+func snapshot(t *testing.T, e *pgEnvT) string {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SET LOCAL search_path = "+e.schema); err != nil {
+		t.Fatal(err)
+	}
+	var s string
+	err = tx.QueryRow(ctx, `SELECT (SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY id), '[]') FROM orders o)::text
+  || (SELECT COALESCE(jsonb_agg(to_jsonb(l) ORDER BY order_id, pos), '[]') FROM order_lines l)::text
+  || (SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY product_id, variant_key), '[]') FROM stock s)::text
+  || (SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY id), '[]') FROM mail_queue m)::text`).Scan(&s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// stripeOK answers every Stripe call with a refund (or a session expiry).
+func stripeOK(map[string]any) (string, error) {
+	return `{"status":200,"body":"{\"id\":\"re_test_1\"}"}`, nil
+}
+
+func stripeStatus(code string) func(map[string]any) (string, error) {
+	return func(map[string]any) (string, error) { return `{"status":` + code + `,"body":"{}"}`, nil }
+}
+
+func onHand(t *testing.T, e *pgEnvT, product string) int64 {
+	t.Helper()
+	return count(t, e, `SELECT on_hand FROM stock WHERE product_id = $1 AND variant_key = ''`, product)
+}
+
+func refundPost(t *testing.T, role string, id int64, body string) (int, map[string]any) {
+	t.Helper()
+	code, m, _ := adminCall(t, "POST", "/admin/orders/{id}/refund", role, id, nil, body)
+	return code, m
+}
+
+// A full refund with restock: the money and every returned unit land in one
+// statement, Stripe got the refund key of the state before, one mail is queued.
+func TestAdminRefundFullWithRestock(t *testing.T) {
+	e, fetches := adminShop(t, stripeOK)
+	seedStock(t, e, "p1", "", 8)
+	seedStock(t, e, "p2", "", 5)
+	id, tok := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 2, true, 0}, {"p2", "", 1, true, 0}}})
+
+	var stockWrites atomic.Int64
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if a, _ := args.(map[string]any); a != nil {
+			if sql, _ := a["sql"].(string); strings.Contains(sql, "UPDATE stock") {
+				stockWrites.Add(1)
+			}
+		}
+		return inner(fn, args, out)
+	}
+
+	code, m := refundPost(t, "owner", id, `{"amount":2495,"restock":[{"pos":1,"qty":2},{"pos":2,"qty":1}]}`)
+	if code != 200 || m["ok"] != true || m["status"] != "refunded" || m["refunded_amount"] != 2495.0 || m["restocked"] != 3.0 {
+		t.Fatalf("refund = %d %v", code, m)
+	}
+	if onHand(t, e, "p1") != 10 || onHand(t, e, "p2") != 6 {
+		t.Errorf("on_hand = %d, %d; want 10, 6", onHand(t, e, "p1"), onHand(t, e, "p2"))
+	}
+	if count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'refunded' AND refunded_amount = 2495 AND paid_amount = 2495`, id) != 1 ||
+		count(t, e, `SELECT sum(restocked) FROM order_lines WHERE order_id = $1`, id) != 3 {
+		t.Error("the order or its lines were not updated")
+	}
+	if count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind = 'order_refunded' AND dedupe = 'order_refunded:' || $1::bigint::text || ':2495'`, id) != 1 {
+		t.Error("no order_refunded mail with the refunded total in its key")
+	}
+	if stockWrites.Load() != 1 {
+		t.Errorf("%d statements wrote stock, want exactly one (the settle statement)", stockWrites.Load())
+	}
+	if len(*fetches) != 1 {
+		t.Fatalf("%d Stripe calls, want 1", len(*fetches))
+	}
+	c := (*fetches)[0]
+	hd := c["headers"].(map[string]string)
+	body, _ := url.ParseQuery(c["body"].(string))
+	if c["url"] != "https://api.stripe.com/v1/refunds" || hd["Idempotency-Key"] != "cart-refund-"+tok+"-0" ||
+		body.Get("amount") != "2495" || body.Get("payment_intent") != "pi_test_"+tok[:8] {
+		t.Errorf("Stripe call = %v", c)
+	}
+	// Nothing left to refund.
+	if code, _ := refundPost(t, "owner", id, `{"amount":1}`); code != 409 {
+		t.Errorf("refund of a refunded order = %d, want 409", code)
+	}
+	assertGuardWords(t, settleSQL)
+}
+
+// Two part refunds: the restock adds up, never beyond what was sold, and the
+// second key ends in the first amount.
+func TestAdminRefundPartTwice(t *testing.T) {
+	e, fetches := adminShop(t, stripeOK)
+	seedStock(t, e, "p1", "", 8)
+	seedStock(t, e, "p2", "", 5)
+	id, tok := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 2, true, 0}, {"p2", "", 1, true, 0}}})
+
+	if code, m := refundPost(t, "owner", id, `{"amount":1000,"restock":[{"pos":1,"qty":1}]}`); code != 200 || m["status"] != "paid" || m["refunded_amount"] != 1000.0 {
+		t.Fatalf("first = %d %v", code, m)
+	}
+	// Two more of p1 would exceed what was sold: refused before Stripe.
+	n := len(*fetches)
+	if code, _ := refundPost(t, "owner", id, `{"amount":100,"restock":[{"pos":1,"qty":2}]}`); code != 400 {
+		t.Errorf("over-restock = %d, want 400", code)
+	}
+	if len(*fetches) != n {
+		t.Error("an over-restock reached Stripe")
+	}
+	if code, m := refundPost(t, "owner", id, `{"amount":1495,"restock":[{"pos":1,"qty":1},{"pos":2,"qty":1}]}`); code != 200 || m["status"] != "refunded" {
+		t.Fatalf("second = %d %v", code, m)
+	}
+	if onHand(t, e, "p1") != 10 || onHand(t, e, "p2") != 6 {
+		t.Errorf("on_hand = %d, %d; want 10, 6", onHand(t, e, "p1"), onHand(t, e, "p2"))
+	}
+	keys := []string{}
+	for _, c := range *fetches {
+		keys = append(keys, c["headers"].(map[string]string)["Idempotency-Key"])
+	}
+	if len(keys) != 2 || keys[0] != "cart-refund-"+tok+"-0" || keys[1] != "cart-refund-"+tok+"-1000" {
+		t.Errorf("keys = %v", keys)
+	}
+	if count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind = 'order_refunded'`, id) != 2 {
+		t.Error("each refund queues its own mail")
+	}
+	// A refund without restock leaves stock alone.
+	id2, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 1, true, 0}}})
+	if code, _ := refundPost(t, "owner", id2, `{"amount":500}`); code != 200 || onHand(t, e, "p1") != 10 {
+		t.Errorf("refund without restock: %d, on_hand %d", code, onHand(t, e, "p1"))
+	}
+}
+
+// A failed Stripe call changes nothing in the database (ISC-3).
+func TestAdminRefundStripeFailureChangesNothing(t *testing.T) {
+	for name, fetch := range map[string]func(map[string]any) (string, error){
+		"500":      stripeStatus("500"),
+		"429":      stripeStatus("429"),
+		"400":      stripeStatus("400"),
+		"bad body": func(map[string]any) (string, error) { return `{"status":200,"body":"{}"}`, nil },
+		"host":     nil,
+	} {
+		e, fetches := adminShop(t, fetch)
+		seedStock(t, e, "p1", "", 8)
+		id, _ := seedOrder(t, e, seedOrd{})
+		before := snapshot(t, e)
+		code, m := refundPost(t, "owner", id, `{"amount":1000,"restock":[{"pos":1,"qty":1}]}`)
+		want := 409
+		if name == "500" || name == "429" || name == "host" {
+			want = 503
+		}
+		if code != want || m["ok"] != false || len(*fetches) != 1 {
+			t.Errorf("%s: %d %v, %d Stripe calls; want %d", name, code, m, len(*fetches), want)
+		}
+		if after := snapshot(t, e); after != before {
+			t.Errorf("%s: the database changed after a failed refund:\n%s\n%s", name, before, after)
+		}
+	}
+}
+
+// What is refused before Stripe is asked: no call, no change.
+func TestAdminRefundRefusals(t *testing.T) {
+	e, fetches := adminShop(t, stripeOK)
+	seedStock(t, e, "p1", "", 8)
+	seedStock(t, e, "p2", "", 8)
+	id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 2, true, 0}, {"p2", "", 1, false, 0}}})
+	short, _ := seedOrder(t, e, seedOrd{Status: "paid_short", Hold: "none"})
+	free, _ := seedOrder(t, e, seedOrd{Paid: -1, Status: "paid"})
+	noCard, _ := seedOrder(t, e, seedOrd{})
+	seed(t, e, `UPDATE orders SET payment_intent = NULL WHERE id = $1`, noCard)
+	pending, _ := seedOrder(t, e, seedOrd{Status: "pending", Hold: "held"})
+	before := snapshot(t, e)
+
+	for name, c := range map[string]struct {
+		role string
+		id   int64
+		body string
+		want int
+	}{
+		"editor":              {"editor", id, `{"amount":100}`, 403},
+		"no user":             {"", id, `{"amount":100}`, 403},
+		"over":                {"owner", id, `{"amount":2496}`, 400},
+		"zero":                {"owner", id, `{"amount":0}`, 400},
+		"negative":            {"owner", id, `{"amount":-5}`, 400},
+		"fraction":            {"owner", id, `{"amount":10.5}`, 400},
+		"no body":             {"owner", id, ``, 400},
+		"unknown key":         {"owner", id, `{"amount":100,"total":1}`, 400},
+		"restock too many":    {"owner", id, `{"amount":100,"restock":[{"pos":1,"qty":3}]}`, 400},
+		"restock negative":    {"owner", id, `{"amount":100,"restock":[{"pos":1,"qty":-1}]}`, 400},
+		"restock untracked":   {"owner", id, `{"amount":100,"restock":[{"pos":2,"qty":1}]}`, 400},
+		"restock unknown pos": {"owner", id, `{"amount":100,"restock":[{"pos":9,"qty":1}]}`, 400},
+		"restock twice":       {"owner", id, `{"amount":100,"restock":[{"pos":1,"qty":1},{"pos":1,"qty":1}]}`, 400},
+		"paid_short restock":  {"owner", short, `{"amount":100,"restock":[{"pos":1,"qty":1}]}`, 400},
+		"nothing paid":        {"owner", free, `{"amount":100}`, 409},
+		"no card":             {"owner", noCard, `{"amount":100}`, 409},
+		"pending":             {"owner", pending, `{"amount":100}`, 409},
+		"unknown order":       {"owner", 987654, `{"amount":100}`, 404},
+	} {
+		if code, _ := refundPost(t, c.role, c.id, c.body); code != c.want {
+			t.Errorf("%s = %d, want %d", name, code, c.want)
+		}
+	}
+	if len(*fetches) != 0 {
+		t.Errorf("%d refused requests reached Stripe", len(*fetches))
+	}
+	if snapshot(t, e) != before {
+		t.Error("a refused refund changed the database")
+	}
+	// A paid_short order is refunded in money only.
+	if code, m := refundPost(t, "owner", short, `{"amount":2495}`); code != 200 || m["status"] != "refunded" || m["restocked"] != 0.0 {
+		t.Errorf("paid_short money refund = %d %v", code, m)
+	}
+	if onHand(t, e, "p1") != 8 {
+		t.Error("a paid_short refund moved stock")
+	}
+}
+
+// The guard: a settle that read an older refunded_amount changes nothing.
+func TestSettleStaleStateChangesNothing(t *testing.T) {
+	e, _ := adminShop(t, stripeOK)
+	seedStock(t, e, "p1", "", 8)
+	id, _ := seedOrder(t, e, seedOrd{Refunded: 500})
+	before := snapshot(t, e)
+	res, err := settle(id, 0, 100, []restockLine{{Pos: 1, Qty: 1}}, false, mailOrderRefunded)
+	if err != nil || res.Done {
+		t.Fatalf("stale settle: done %v err %v", res.Done, err)
+	}
+	// Over-refund and a cancel that would leave money unrefunded are refused too.
+	if res, err := settle(id, 500, 2000, nil, false, mailOrderRefunded); err != nil || res.Done {
+		t.Errorf("over-refund: done %v err %v", res.Done, err)
+	}
+	if res, err := settle(id, 500, 0, nil, true, mailOrderCancelled); err != nil || res.Done {
+		t.Errorf("cancel with money left: done %v err %v", res.Done, err)
+	}
+	if snapshot(t, e) != before {
+		t.Error("a refused settle changed the database")
+	}
+	// The matching state applies once; the same call again is stale.
+	if res, err := settle(id, 500, 100, []restockLine{{Pos: 1, Qty: 1}}, false, mailOrderRefunded); err != nil || !res.Done || res.Restocked != 1 {
+		t.Fatalf("settle: %+v err %v", res, err)
+	}
+	if res, _ := settle(id, 500, 100, []restockLine{{Pos: 1, Qty: 1}}, false, mailOrderRefunded); res.Done {
+		t.Error("the same settle applied twice")
+	}
+	if onHand(t, e, "p1") != 9 {
+		t.Errorf("on_hand = %d, want 9", onHand(t, e, "p1"))
+	}
+}
+
+// A refund never raises an untracked stock row, and restock stays inside the
+// CHECK of order_lines.
+func TestSettleSkipsUntrackedStock(t *testing.T) {
+	e, _ := adminShop(t, stripeOK)
+	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, updated_at, tracked) VALUES ('p1', '', 4, 0, now(), false)`)
+	id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 2, true, 0}}})
+	res, err := settle(id, 0, 100, []restockLine{{Pos: 1, Qty: 2}}, false, mailOrderRefunded)
+	if err != nil || !res.Done {
+		t.Fatalf("settle: %+v err %v", res, err)
+	}
+	if onHand(t, e, "p1") != 4 {
+		t.Errorf("an untracked stock row moved to %d", onHand(t, e, "p1"))
+	}
+}
