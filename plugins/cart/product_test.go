@@ -1,0 +1,185 @@
+package main
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+const productJSON = `{"id":"p1","schema_slug":"product","slug":"tee","name":"Tee","status":"published","path":"/products/tee",
+ "attributes":{"price":14,"option_label":"Colour","confirm_text":"Thanks","pickup_only":true,"quantity_step":2,"min_per_order":4,"max_per_order":8,
+ "variants":[{"key":"moss","label":"Moss","price":14},{"key":"sand","label":"Sand"},{"key":"ink","label":"Ink","price":"15.50"},{"key":"BAD KEY","label":"x"},{"key":"moss","label":"dup"}]}}`
+
+func hostWithProduct(t *testing.T, raw string) *fakeHost {
+	h := newFakeHost(t)
+	h.entities = func(args map[string]any) (string, error) { return raw, nil }
+	return h
+}
+
+func TestProductParse(t *testing.T) {
+	hostWithProduct(t, productJSON)
+	p, code := getProduct("p1", "GBP")
+	if code != "" {
+		t.Fatalf("code %q", code)
+	}
+	if p.Price != 1400 || p.Path != "/products/tee" || p.OptionLabel != "Colour" || !p.PickupOnly || p.Confirm != "Thanks" {
+		t.Errorf("product = %+v", p)
+	}
+	if p.Rules.Step != 2 || p.Rules.Min != 4 || p.Rules.Max != 8 {
+		t.Errorf("rules = %+v", p.Rules)
+	}
+	want := []variant{{"moss", "Moss", 1400}, {"sand", "Sand", 1400}, {"ink", "Ink", 1550}}
+	if len(p.Variants) != len(want) {
+		t.Fatalf("variants = %+v", p.Variants)
+	}
+	for i, v := range want {
+		if p.Variants[i] != v {
+			t.Errorf("variant %d = %+v want %+v", i, p.Variants[i], v)
+		}
+	}
+}
+
+func TestProductPrices(t *testing.T) {
+	for _, c := range []struct {
+		price string
+		want  int64
+		ok    bool
+	}{{`7.50`, 750, true}, {`"7.50"`, 750, true}, {`1.005`, 101, true}, {`14`, 1400, true}, {`-1`, 0, false}, {`null`, 0, false}, {`"abc"`, 0, false}} {
+		e := entry{ID: "p1", SchemaSlug: "product", Status: "published", Path: "/products/x", Attributes: map[string]any{}}
+		var v any
+		_ = json.Unmarshal([]byte(c.price), &v)
+		e.Attributes["price"] = v
+		p, ok := parseProduct(e, "GBP")
+		if ok != c.ok || p.Price != c.want {
+			t.Errorf("price %s -> %d,%v want %d,%v", c.price, p.Price, ok, c.want, c.ok)
+		}
+	}
+}
+
+func TestProductGone(t *testing.T) {
+	for name, raw := range map[string]string{
+		"draft":       strings.Replace(productJSON, `"published"`, `"draft"`, 1),
+		"not product": strings.Replace(productJSON, `"product"`, `"post"`, 1),
+		"no path":     strings.Replace(productJSON, `"/products/tee"`, `""`, 1),
+		"no price":    strings.Replace(productJSON, `"price":14,"option`, `"option`, 1),
+	} {
+		hostWithProduct(t, raw)
+		if _, code := getProduct("p1", "GBP"); code != "gone" {
+			t.Errorf("%s: code %q want gone", name, code)
+		}
+	}
+	h := newFakeHost(t)
+	h.entities = func(map[string]any) (string, error) {
+		return "", &sdk.HostError{Code: sdk.ErrNotFound, Message: "no such entity"}
+	}
+	if _, code := getProduct("p1", "GBP"); code != "gone" {
+		t.Errorf("not_found: code %q", code)
+	}
+	h.entities = nil
+	if _, code := getProduct("p1", "GBP"); code != "error" {
+		t.Errorf("host error: code %q want error", code)
+	}
+	before := h.entityCalls
+	for _, id := range []string{"", "a b", "x/y", strings.Repeat("a", 65), "p1'; --"} {
+		if _, code := getProduct(id, "GBP"); code != "gone" {
+			t.Errorf("id %q: code %q", id, code)
+		}
+	}
+	if h.entityCalls != before {
+		t.Error("an invalid id reached the host")
+	}
+}
+
+func TestVariantResolve(t *testing.T) {
+	with := product{Price: 1400, Variants: []variant{{"moss", "Moss", 1400}, {"ink", "Ink", 1550}}}
+	without := product{Price: 900}
+	for _, c := range []struct {
+		name string
+		p    product
+		key  string
+		want variant
+		code string
+	}{
+		{"match", with, "ink", variant{"ink", "Ink", 1550}, ""},
+		{"unknown", with, "red", variant{}, "unknown"},
+		{"empty on variants", with, "", variant{}, "unknown"},
+		{"html key", with, "<b>", variant{}, "unknown"},
+		{"no variants", without, "", variant{Price: 900}, ""},
+		{"key on none", without, "moss", variant{}, "unknown"},
+	} {
+		v, code := resolveVariant(c.p, c.key)
+		if v != c.want || code != c.code {
+			t.Errorf("%s: %+v,%q want %+v,%q", c.name, v, code, c.want, c.code)
+		}
+	}
+}
+
+func TestProductSpecs(t *testing.T) {
+	var rows []any
+	for i := 0; i < 25; i++ {
+		rows = append(rows, map[string]any{"label": "L", "value": "V"})
+	}
+	rows[0] = map[string]any{"label": strings.Repeat("é", 50), "value": "<b>x</b> & y" + strings.Repeat("z", 200)}
+	rows[1] = map[string]any{"label": "no value"}
+	rows[2] = map[string]any{"label": "n", "value": 5.0}
+	rows[3] = map[string]any{"label": " ", "value": "x"}
+	got := parseSpecs(rows)
+	if len(got) != 20 {
+		t.Fatalf("rows = %d want 20", len(got))
+	}
+	if len([]rune(got[0].Label)) != 40 || len([]rune(got[0].Value)) != 120 || !strings.HasPrefix(got[0].Value, "<b>x</b> & y") {
+		t.Errorf("first row = %+v", got[0])
+	}
+	if parseSpecs(nil) != nil || parseSpecs("x") != nil {
+		t.Error("no specs must give none")
+	}
+}
+
+// An entry with every key of the product schema parses: a renamed key shows up here.
+func TestProductEveryKey(t *testing.T) {
+	attrs := map[string]any{}
+	for _, k := range productKeys {
+		attrs[k] = nil
+	}
+	attrs[kPrice] = 9.5
+	attrs[kVariants] = []any{map[string]any{"key": "a", "label": "A"}}
+	attrs[kSpecs] = []any{map[string]any{"label": "l", "value": "v"}}
+	attrs[kStep], attrs[kMin], attrs[kMaxPerOrder] = 3.0, 6.0, 12.0
+	attrs[kOptionLabel], attrs[kConfirm], attrs[kPickupOnly] = "Size", "ok", true
+	p, ok := parseProduct(entry{ID: "p", SchemaSlug: "product", Status: "published", Path: "/products/p", Attributes: attrs}, "GBP")
+	if !ok || p.Price != 950 || len(p.Variants) != 1 || len(p.Specs) != 1 || p.Rules.Step != 3 || p.Rules.Min != 6 || p.Rules.Max != 12 ||
+		p.OptionLabel != "Size" || p.Confirm != "ok" || !p.PickupOnly {
+		t.Errorf("product = %+v ok=%v", p, ok)
+	}
+}
+
+func TestStockRead(t *testing.T) {
+	assertGuardWords(t, sqlStock)
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) { return `{"moss":3,"":0}`, nil }
+	st, err := readStock("p1")
+	if err != nil || st["moss"] != 3 {
+		t.Fatalf("stock = %v, %v", st, err)
+	}
+	if len(h.calls) != 1 || h.calls[0].sql != sqlStock || h.calls[0].args[0] != "p1" {
+		t.Errorf("calls = %+v", h.calls)
+	}
+}
+
+func TestStockAvailable(t *testing.T) {
+	st := map[string]int{"moss": 4, "ink": 0}
+	for _, c := range []struct {
+		key, setting string
+		avail        int
+		tracked      bool
+	}{
+		{"moss", "sold_out", 4, true}, {"moss", "untracked", 4, true}, {"ink", "untracked", 0, true},
+		{"sand", "sold_out", 0, true}, {"sand", "untracked", 0, false}, {"sand", "", 0, true},
+	} {
+		if a, tr := available(st, c.key, c.setting); a != c.avail || tr != c.tracked {
+			t.Errorf("available(%s,%q) = %d,%v want %d,%v", c.key, c.setting, a, tr, c.avail, c.tracked)
+		}
+	}
+}
