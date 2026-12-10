@@ -28,7 +28,8 @@ func newFakeHost(t *testing.T, reply func(c call, out any) error) *fakeHost {
 	t.Helper()
 	f := &fakeHost{reply: reply}
 	oldHost, oldNow := callHost, now
-	t.Cleanup(func() { callHost, now = oldHost, oldNow })
+	resetIndexCache()
+	t.Cleanup(func() { callHost, now = oldHost, oldNow; resetIndexCache() })
 	callHost = func(fn string, args, out any) error {
 		raw, _ := json.Marshal(args)
 		var m map[string]any
