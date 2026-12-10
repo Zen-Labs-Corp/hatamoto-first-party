@@ -94,7 +94,7 @@ func serveCustomers(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if rows == nil {
 		rows = []customerRow{}
 	}
-	return jsonReply(http.StatusOK, map[string]any{"ok": true, "customers": rows, "more": more, "label_customer": s.LabelCustomer})
+	return jsonReply(http.StatusOK, map[string]any{"ok": true, "customers": rows, "more": more, "label_customer": s.LabelCustomer, "timezone": s.Loc.String()})
 }
 
 // addCustomerSQL adds a customer the desk knows by name and address. An
@@ -183,6 +183,10 @@ func serveCustomer(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if doc == nil {
 		return failReply(http.StatusNotFound, "not found")
 	}
-	doc["ok"] = true
+	s, err := loadSettings()
+	if err != nil {
+		logStep("customer settings", err) // the page then shows UTC days
+	}
+	doc["ok"], doc["timezone"] = true, s.Loc.String()
 	return jsonReply(http.StatusOK, doc)
 }
