@@ -97,8 +97,8 @@ stats documentation on https://hatamoto.dev/docs.
   second ping the same UTC day replaces that day's rows for the install, including
   its plugin list (a plugin that is gone vanishes). A Detailed ping also counts as
   a Basic one, so the existing totals do not change.
-- **Admin page**: `GET /api/v1/p/stats/overview?days=7|30|90` (owner only, default
-  30): active installs (seen in the window), installs seen today, new installs,
+- **Admin page**: `GET /api/v1/p/stats/overview?days=7|30|90|365` (owner only, default
+  30; the admin page opens on 365): active installs (seen in the window), installs seen today, new installs,
   split by version (top 3, then minor groups, then other) and by channel, and a
   13-month trend. With detailed reports it also returns the number of reporting
   installs, plugin and theme adoption (from each install's latest report in the
@@ -165,7 +165,7 @@ stable channel. It is not listed in the public plugin registry.
 - The first four queries (headline, channels, versions, trend) were measured on a
   local PostgreSQL with 10,000 installs that pinged every day for 13 months (about 4 million daily rows, the worst
   case), the four queries together take under 1 second, for a 7, 30 or 90 day
-  window. More installs scale it about linearly; it has not been measured
+  window. The 365-day window reads about four times the rows of the 90-day one. More installs scale it about linearly; it has not been measured
   beyond 10,000.
 - The version split shows at most 1,000 versions by name; any further versions
   are summed into "other", so the bars always add up to the active installs.
