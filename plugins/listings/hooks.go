@@ -1,0 +1,75 @@
+package main
+
+import (
+	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
+)
+
+// Every hook fails open: it logs the entity id and returns nil, so a host or
+// database error never fails the save or the import that fired it. The next
+// reconcile repairs the row.
+
+func init() {
+	guest.OnAction(sdk.EntityCreated, onEntity)
+	guest.OnAction(sdk.EntityPublished, onEntity)
+	guest.OnAction(sdk.EntityUpdated, onEntity)
+	guest.OnAction(sdk.EntityDeleted, onEntityDeleted)
+}
+
+// onEntity keeps the row of one entry in step with the entry: a published
+// entry of a configured type is upserted, anything else loses its row. An
+// unpublish arrives as entity.updated with a status other than published.
+func onEntity(ev sdk.EntityEvent) error {
+	s := loadSettings()
+	if ev.ID == "" || !s.accepts(ev.SchemaSlug) {
+		return nil
+	}
+	if ev.Status != "published" {
+		dropRow(ev.ID)
+		return nil
+	}
+	var e entityDTO
+	if err := callHost(sdk.FnEntitiesGet, map[string]any{"id": ev.ID}, &e); err != nil {
+		if isNotFound(err) {
+			dropRow(ev.ID)
+		} else {
+			logID("listings: read failed", ev.ID)
+		}
+		return nil
+	}
+	if e.Status != "published" {
+		dropRow(ev.ID)
+		return nil
+	}
+	if e.ID == "" {
+		e.ID = ev.ID
+	}
+	if e.SchemaSlug == "" {
+		e.SchemaSlug = ev.SchemaSlug
+	}
+	if err := upsertRows([]entryRow{rowFor(e, s)}); err != nil {
+		logID("listings: write failed", ev.ID)
+	}
+	return nil
+}
+
+// onEntityDeleted removes the row of a deleted entry of a configured type.
+func onEntityDeleted(ev sdk.EntityEvent) error {
+	if ev.ID == "" || !loadSettings().accepts(ev.SchemaSlug) {
+		return nil
+	}
+	dropRow(ev.ID)
+	return nil
+}
+
+func dropRow(id string) {
+	if err := deleteRow(id); err != nil {
+		logID("listings: delete failed", id)
+	}
+}
+
+// logID writes a warning with the entity id only, never names, prices or
+// attributes. A failing log call is ignored.
+func logID(msg, id string) {
+	_ = callHost(sdk.FnLog, map[string]any{"level": "warn", "message": msg + " " + id}, nil)
+}
