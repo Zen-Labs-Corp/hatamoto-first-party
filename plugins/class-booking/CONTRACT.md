@@ -84,3 +84,109 @@ Nothing depends on `/classes/` or `/team/`; the manifest declares no path prefix
 | `t` | one-time token | book | |
 | `product` | product id | pay | `/book`, `/pricing` |
 | `next` | local path | book | where to go after sign-in |
+
+## 7. Public routes
+
+Manifest path; served at `/p/class-booking<path>`; `public: true`, no roles. Every POST carries a form token and checks `Origin`.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `POST /signin` | public | book | sends the link; 303 to `/signin?step=sent`; never says whether the email exists |
+| `GET /s/{token}` | public | book | consumes the one-time token, sets cookie `s` |
+| `POST /signout` | public | book | |
+| `POST /terms/accept` | public | book | stores `terms_version` and the time |
+| `POST /book` | public | book | |
+| `POST /cancel` | public | book | applies `cancel_window_hours` and `late_cancel_rule` |
+| `POST /waitlist/join` | public | book | |
+| `POST /waitlist/leave` | public | book | |
+| `GET /ics/{token}` | public | book | calendar file for one booking |
+| `GET /account/data` | public | book | Download my data (JSON), signed-in customer only |
+| `POST /account/delete` | public | book | anonymises the customer, keeps finance rows (upfront default "Self delete") |
+| `POST /checkout` | public | pay | creates the Stripe Checkout session |
+| `GET /portal` | public | pay | redirects to the Stripe billing portal |
+| `POST /stripe/webhook` | public | pay | signature checked with `stripe_webhook_secret`; idempotent |
+
+## 8. Admin `ui` and admin routes
+
+Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screens: Timetable, Rooms (scaffold), Products (pay), Emails (book), Front desk, Customers (desk), Settings (core's plugin settings tab, no admin route). Role legend: `owner+editor` or `owner`. Refunds happen in Stripe; `charge.refunded` voids unused credits, so there is no refund route.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `GET /admin/status` | owner+editor | scaffold | |
+| `GET /admin/timetable` | owner+editor | scaffold | |
+| `GET /admin/rooms` | owner+editor | scaffold | |
+| `POST /admin/rooms` | owner+editor | scaffold | |
+| `POST /admin/rooms/{id}/delete` | owner+editor | scaffold | |
+| `POST /admin/rules` | owner+editor | scaffold | weekly rule |
+| `POST /admin/rules/{id}/delete` | owner+editor | scaffold | |
+| `POST /admin/sessions` | owner+editor | scaffold | one-off session |
+| `GET /admin/sessions/{id}` | owner+editor | scaffold | |
+| `POST /admin/sessions/{id}` | owner+editor | scaffold | change time or room |
+| `POST /admin/sessions/{id}/cover` | owner+editor | scaffold | change the instructor |
+| `POST /admin/sessions/{id}/cancel` | owner+editor | scaffold | sends `session_cancelled` |
+| `GET /admin/today` | owner+editor | desk | |
+| `GET /admin/sessions/{id}/roster` | owner+editor | desk | |
+| `POST /admin/sessions/{id}/walkin` | owner+editor | desk | |
+| `POST /admin/bookings/{id}/checkin` | owner+editor | desk | |
+| `POST /admin/bookings/{id}/noshow` | owner+editor | desk | |
+| `POST /admin/bookings/{id}/paid` | owner+editor | desk | desk payment |
+| `GET /admin/customers` | owner+editor | desk | |
+| `POST /admin/customers` | owner+editor | desk | |
+| `GET /admin/customers/{id}` | owner+editor | desk | |
+| `GET /admin/products` | owner | pay | |
+| `POST /admin/products` | owner | pay | |
+| `POST /admin/products/{id}/archive` | owner | pay | |
+| `GET /admin/stripe` | owner | pay | keys set, last webhook seen |
+| `GET /admin/emails` | owner | book | |
+| `POST /admin/emails` | owner | book | |
+| `GET /admin/exports/customers.csv` | owner | desk | formula-injection escaped |
+
+## 9. Settings keys (`settings_schema`)
+
+All keys ship in the first release (`scaffold`). WO = `writeOnly`, never shown again.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `studio_name` | `""` | scaffold | |
+| `currency` | `"EUR"` | scaffold | |
+| `timezone` | `""` | scaffold | empty = `site.info` `time_zone` |
+| `booking_opens_days` | 14 | scaffold | |
+| `cancel_window_hours` | 12 | scaffold | |
+| `late_cancel_rule` | `"forfeit"` | scaffold | `forfeit` or `free` |
+| `waitlist_cutoff_minutes` | 120 | scaffold | |
+| `waitlist_max` | 10 | scaffold | |
+| `hold_minutes` | 15 | scaffold | |
+| `signin_link_minutes` | 30 | scaffold | |
+| `pay_at_desk` | true | scaffold | |
+| `terms_path` | `"/waiver"` | scaffold | |
+| `terms_version` | 1 | scaffold | |
+| `retention_months` | 24 | scaffold | |
+| `signin_mode` | `"own"` | scaffold | enum with the single value `own`; reserved for club site sign-in |
+| `label_customer` | `"Client"` | scaffold | |
+| `mail_from_name` | `""` | scaffold | |
+| `stripe_secret_key` | `""` WO | scaffold | pattern `^$\|^(sk\|rk)_(test\|live)_[A-Za-z0-9]{10,200}$` |
+| `stripe_webhook_secret` | `""` WO | scaffold | pattern `^$\|^whsec_[A-Za-z0-9]{10,200}$` |
+
+## 10. Cookies
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `s` | browser `hmp_class-booking_s` | book | customer session, 30 days sliding, `HttpOnly`, `SameSite=Lax`; 1 of 8 |
+
+## 11. Cron
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `tick` | 1m, hook `on_cron_tick` | book | releases expired holds, promotes waitlists up to `waitlist_cutoff_minutes` |
+| `mail` | 5m, hook `on_cron_mail` | book | reminders at 18:00 local the day before; sends queued mail |
+| `maintain` | 1h, hook `on_cron_maintain` | scaffold, desk, pay | generates sessions for the rolling horizon (scaffold); retention (desk); webhook ids older than 90 days (pay) |
+
+## 12. Hooks
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `render.page` | the 7 page paths of section 5 | schedule, book, pay | fail open |
+| `jsonld.enrich` | one `Event` per session on `/schedule` and on class entries | schedule | `eventStatus` `EventScheduled` or `EventCancelled`; `offers.availability` `InStock` or `SoldOut`; `location` = studio name + room name; no business node (core prints HealthClub from Settings > Business) |
+| `entity.updated` | schemas `class`, `instructor` | scaffold | refreshes cached names; fail open |
+| `entity.deleted` | schemas `class`, `instructor` | scaffold | flags the rules that use it, never deletes bookings; fail open |
+| `http_handle` | routes of sections 7 and 8 | scaffold | |
