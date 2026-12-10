@@ -144,6 +144,11 @@ func TestStockGetPostgres(t *testing.T) {
 	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, tracked, updated_at) VALUES ('p-pot', '', 5, 1, true, now())`)
 	seed(t, e, `INSERT INTO carts (id, created_at, updated_at) VALUES (repeat('a', 32), now(), '2027-01-01T11:00:00Z'), (repeat('b', 32), now(), '2026-10-01T00:00:00Z')`)
 	seed(t, e, `INSERT INTO cart_lines (cart_id, product_id, variant_key, qty, price_seen, added_at) VALUES (repeat('a', 32), 'p-pot', '', 2, 100, now()), (repeat('b', 32), 'p-pot', '', 7, 100, now())`)
+	// A cart in checkout is counted by reserved (1), not again by its lines (4).
+	seed(t, e, `INSERT INTO carts (id, created_at, updated_at) VALUES (repeat('c', 32), now(), '2027-01-01T11:00:00Z')`)
+	seed(t, e, `INSERT INTO cart_lines (cart_id, product_id, variant_key, qty, price_seen, added_at) VALUES (repeat('c', 32), 'p-pot', '', 4, 100, now())`)
+	seed(t, e, `INSERT INTO orders (token, cart_id, status, hold_state, hold_until, method, currency, items_total, shipping_total, total, created_at, updated_at)
+  VALUES (repeat('c', 32), repeat('c', 32), 'pending', 'held', now() + interval '30 minutes', 'delivery', 'GBP', 100, 0, 100, now(), now())`)
 	resp := serveAdmin(adminRequest("GET", "/admin/stock", "owner"))
 	r := stockRows(t, resp.Body)["p-pot/"]
 	if resp.Status != 200 || r["on_hand"] != float64(5) || r["in_carts"] != float64(3) {

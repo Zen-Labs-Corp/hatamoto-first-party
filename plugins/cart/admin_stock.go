@@ -47,11 +47,14 @@ type stockRow struct {
 }
 
 // sqlAdminStock reads every stock row and the units in carts changed since $1.
+// A cart with a live hold is left out: its units are already in reserved.
 const sqlAdminStock = `SELECT jsonb_build_object(
   'stock', COALESCE((SELECT jsonb_agg(jsonb_build_object('p', product_id, 'v', variant_key, 'on_hand', on_hand, 'reserved', reserved, 'tracked', tracked)) FROM stock), '[]'::jsonb),
   'carts', COALESCE((SELECT jsonb_agg(jsonb_build_object('p', l.product_id, 'v', l.variant_key, 'q', l.q)) FROM
      (SELECT cl.product_id, cl.variant_key, sum(cl.qty)::int AS q FROM cart_lines cl JOIN carts c ON c.id = cl.cart_id
-      WHERE c.updated_at > $1::timestamptz GROUP BY 1, 2) l), '[]'::jsonb))`
+      WHERE c.updated_at > $1::timestamptz
+        AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.cart_id = c.id AND o.hold_state = 'held')
+      GROUP BY 1, 2) l), '[]'::jsonb))`
 
 type stockCell struct {
 	Product  string `json:"p"`
