@@ -271,26 +271,25 @@ func TestManifestWasmExports(t *testing.T) {
 			t.Errorf("func %q has no //go:wasmexport %s", f, guest.FuncExport(f))
 		}
 	}
-	if len(got) != 10 {
-		t.Errorf("%d exports, want 10 (entity.updated, entity.deleted, http_handle, maintain, tick, mail, render.page, jsonld.enrich, next_sessions, teaches)", len(got))
+	if len(got) != 11 {
+		t.Errorf("%d exports, want 11 (entity.updated, entity.deleted, http_handle, maintain, tick, mail, render.page, jsonld.enrich, next_sessions, teaches, from_price)", len(got))
 	}
 }
 
-// Schedule and book declare their paths, query keys and funcs; pay adds its
-// own (/pricing, /new-here, product) in its release.
+// Schedule, book and pay declare their paths, query keys and funcs.
 func TestManifestSchedule(t *testing.T) {
 	m := loadManifest(t)
 	sorted := func(s []string) []string { return slices.Sorted(slices.Values(s)) }
-	if got := sorted(m.PagePaths); !slices.Equal(got, []string{"/", "/account", "/book", "/schedule", "/signin"}) {
+	if got := sorted(m.PagePaths); !slices.Equal(got, []string{"/", "/account", "/book", "/new-here", "/pricing", "/schedule", "/signin"}) {
 		t.Errorf("page_paths = %v", got)
 	}
-	if got := sorted(m.PageQuery); !slices.Equal(got, []string{"class", "day", "instructor", "next", "session", "step", "t", "time", "week"}) {
+	if got := sorted(m.PageQuery); !slices.Equal(got, []string{"class", "day", "instructor", "next", "product", "session", "step", "t", "time", "week"}) {
 		t.Errorf("page_query = %v", got)
 	}
-	if got := sorted(m.Funcs); !slices.Equal(got, []string{"next_sessions", "teaches"}) {
+	if got := sorted(m.Funcs); !slices.Equal(got, []string{"from_price", "next_sessions", "teaches"}) {
 		t.Errorf("funcs = %v", got)
 	}
-	for hook, ms := range map[string]int{"render.page": 5000, "jsonld.enrich": 1000, "func_next_sessions": 1000, "func_teaches": 1000} {
+	for hook, ms := range map[string]int{"render.page": 5000, "jsonld.enrich": 1000, "func_next_sessions": 1000, "func_teaches": 1000, "func_from_price": 1000} {
 		if got := m.Limits.HookTimeouts[hook]; got != ms {
 			t.Errorf("hook timeout %s = %d, want %d", hook, got, ms)
 		}
@@ -321,7 +320,7 @@ func TestManifestBook(t *testing.T) {
 		}
 	}
 	raw := readFile(t, "plugin.json")
-	for _, later := range []string{"/checkout", "/portal", "/stripe/webhook", "/pricing", "/new-here", `"product"`} {
+	for _, later := range []string{"/checkout", "/portal", "/stripe/webhook"} {
 		if strings.Contains(raw, later) {
 			t.Errorf("plugin.json mentions %q: it belongs to pay", later)
 		}
