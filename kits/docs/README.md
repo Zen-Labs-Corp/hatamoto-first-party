@@ -66,7 +66,7 @@ Applying the kit again never edits a page or menu that already exists. To update
 On a site with kit 0.1.0 or 0.1.1, the first apply of 0.1.2 prints `recorded kit docs 0.1.2` and
 changes no page or menu; later applies print `kit docs 0.1.2 is already applied: nothing to change`.
 The existing Docs home stays as it is. A 0.1.1 home gets the chip by adding a `commandChip` text
-(your install command, no leading `$`) to the hero block by hand. A 0.1.0 home has no Hero and
+(your install command, no leading `$`) to the hero block by hand. On a 0.1.1 home also change the path-card link text "Start" and "Follow" to "Install and run it" and "Follow the quickstart". A 0.1.0 home has no Hero and
 Features blocks: add them by hand, or delete
 the Docs home page (the child doc pages are separate and stay) and apply again: it is re-created.
 To make it the homepage again, apply with `--homepage` or tick the homepage box on the review

@@ -2,7 +2,7 @@
 
 ## 0.1.2
 
-Docs home hero gets an install-command chip (a placeholder command you replace) and the path cards use descriptive link text ("Install and run it", "Follow the quickstart", "Get help"). Sites that applied 0.1.0 or 0.1.1 keep their Docs home: add the chip by hand or delete the Docs home page and apply again (see README, Updating). Set the site tagline in Settings so the home gets a meta description.
+Docs home hero gets an install-command chip (a placeholder command you replace) and the path cards use descriptive link text ("Install and run it", "Follow the quickstart", "Get help"). Sites that applied 0.1.0 or 0.1.1 keep their Docs home: add the chip by hand and change the link text "Start" and "Follow" to the new text, or delete the Docs home page and apply again (see README, Updating). Set the site tagline in Settings so the home gets a meta description.
 
 ## 0.1.1
 
