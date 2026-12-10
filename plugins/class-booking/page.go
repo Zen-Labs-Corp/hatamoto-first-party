@@ -21,8 +21,9 @@ const (
 // pageFilter fills the live schedule on /schedule and the today strip (and
 // the schedule, when the page has one) on the home page. Every other path
 // returns at once, and so does the home page without a block for it: the
-// hook runs on every public page view. It never fails a render: a host error
-// or a panic leaves the page as it was. The home page never gets a block it
+// hook runs on every public page view. It never fails a render: a panic
+// leaves the page as it was, and so does a host error, which is also logged
+// and returned (the host keeps the page unchanged and does not cache it). The home page never gets a block it
 // did not ask for.
 func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	defer func() {
@@ -41,7 +42,8 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	}
 	s, err := loadSettings()
 	if err != nil {
-		return p, nil
+		logStep("page settings", err)
+		return p, err
 	}
 	nowT := now().In(s.Loc)
 	today := time.Date(nowT.Year(), nowT.Month(), nowT.Day(), 0, 0, 0, 0, s.Loc)
@@ -52,7 +54,8 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	start := windowStart(today, q.Week)
 	rows, err := loadWindow(start, start.AddDate(0, 0, 7))
 	if err != nil {
-		return p, nil
+		logStep("page sessions", err)
+		return p, err
 	}
 	content := map[string]map[string]any{typeSchedule: buildSchedule(rows, q, s, today, nowT)}
 	if p.Path == pathHome {

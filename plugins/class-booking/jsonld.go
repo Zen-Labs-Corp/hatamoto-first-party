@@ -22,8 +22,9 @@ const (
 // schedule page (every listed session of the default week) and of a class
 // entry (name, start and place of the next seven days: the page is cached, so
 // nothing that changes with a booking). The document is copied, never
-// changed; a document that has subjectOf, an unrelated document, a host
-// error or a panic returns the input as it came.
+// changed; a document that has subjectOf, an unrelated document or a panic returns
+// the input as it came; a host error returns it too, with the error (logged),
+// so the host does not cache the page without the events.
 func enrichEvents(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 	defer func() {
 		if recover() != nil {
@@ -40,7 +41,8 @@ func enrichEvents(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 	}
 	s, err := loadSettings()
 	if err != nil {
-		return d, nil
+		logStep("jsonld settings", err)
+		return d, err
 	}
 	var nodes []any
 	if isSchedule {
@@ -48,7 +50,8 @@ func enrichEvents(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 		start := time.Date(nowT.Year(), nowT.Month(), nowT.Day(), 0, 0, 0, 0, s.Loc)
 		rows, err := loadWindow(start, start.AddDate(0, 0, 7))
 		if err != nil {
-			return d, nil
+			logStep("jsonld sessions", err)
+			return d, err
 		}
 		base := strings.TrimRight(d.BaseURL, "/")
 		for _, r := range rows {
@@ -60,7 +63,8 @@ func enrichEvents(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 	} else {
 		rows, err := loadUpcoming("class_id", d.Entity.ID, maxEventNodes)
 		if err != nil {
-			return d, nil
+			logStep("jsonld sessions", err)
+			return d, err
 		}
 		for _, r := range rows {
 			nodes = append(nodes, classEvent(r, s))

@@ -66,17 +66,13 @@ func TestFuncsFailEmpty(t *testing.T) {
 		args  string
 		setup func(h *fakeHost)
 	}{
-		"no args":        {`[]`, nil},
-		"two args":       {`["c1","c2"]`, nil},
-		"not a string":   {`[7]`, nil},
-		"path":           {`["/classes/x"]`, nil},
-		"long id":        {`["` + strings.Repeat("a", 65) + `"]`, nil},
-		"empty id":       {`[""]`, nil},
-		"settings error": {`["c1"]`, func(h *fakeHost) { h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable} }},
-		"db error": {`["c1"]`, func(h *fakeHost) {
-			h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }
-		}},
-		"panic": {`["c1"]`, func(h *fakeHost) { h.answer = func(call) (string, error) { panic("boom") } }},
+		"no args":      {`[]`, nil},
+		"two args":     {`["c1","c2"]`, nil},
+		"not a string": {`[7]`, nil},
+		"path":         {`["/classes/x"]`, nil},
+		"long id":      {`["` + strings.Repeat("a", 65) + `"]`, nil},
+		"empty id":     {`[""]`, nil},
+		"panic":        {`["c1"]`, func(h *fakeHost) { h.answer = func(call) (string, error) { panic("boom") } }},
 		"no rows": {`["c1"]`, func(h *fakeHost) {
 			h.answer = func(call) (string, error) { return `[]`, nil }
 		}},
@@ -98,6 +94,28 @@ func TestFuncsFailEmpty(t *testing.T) {
 	runFunc(t, "next_sessions", `["../x"]`)
 	if len(h.calls) != 0 {
 		t.Errorf("host called for a bad id: %+v", h.calls)
+	}
+}
+
+func TestFuncsReportHostFailure(t *testing.T) {
+	cases := map[string]func(h *fakeHost){
+		"settings error": func(h *fakeHost) { h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable} },
+		"db error": func(h *fakeHost) {
+			h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }
+		},
+	}
+	for name, setup := range cases {
+		for _, fn := range []string{"next_sessions", "teaches"} {
+			h := upcomingHost(t)
+			setup(h)
+			out, err := guest.Handle(guest.FuncExport(fn), []byte(`["c1"]`))
+			if err == nil || len(out) != 0 {
+				t.Errorf("%s %s: out %q err %v, want an error", fn, name, out, err)
+			}
+			if len(h.logs) != 1 {
+				t.Errorf("%s %s: logs %v", fn, name, h.logs)
+			}
+		}
 	}
 }
 

@@ -32,45 +32,48 @@ func loadUpcoming(col, id string, limit int) ([]sessionRow, error) {
 	return rows, err
 }
 
-// upcomingText runs a func: one entry id argument, the sessions as text, ""
-// on any problem. A func that fails is paused by the host, so none returns an
-// error. line writes one session.
-func upcomingText(args []jsontext.Value, col string, limit int, line func(sessionRow, string) string) (out string) {
+// upcomingText runs a func: one entry id argument, the sessions as text. A bad
+// argument or a panic gives "" and no error. A host failure is logged and
+// returned with "", so the host does not cache the page with an empty answer.
+// line writes one session.
+func upcomingText(args []jsontext.Value, col string, limit int, line func(sessionRow, string) string) (out string, err error) {
 	defer func() {
 		if recover() != nil {
-			out = ""
+			out, err = "", nil
 		}
 	}()
 	if len(args) != 1 {
-		return ""
+		return "", nil
 	}
 	var id string
 	if json.Unmarshal(args[0], &id) != nil || !entryIDRe.MatchString(id) {
-		return ""
+		return "", nil
 	}
 	s, err := loadSettings()
 	if err != nil {
-		return ""
+		logStep("func settings", err)
+		return "", err
 	}
 	rows, err := loadUpcoming(col, id, limit)
 	if err != nil {
-		return ""
+		logStep("func sessions", err)
+		return "", err
 	}
 	parts := make([]string, 0, len(rows))
 	for _, r := range rows {
 		parts = append(parts, line(r, r.StartsAt.In(s.Loc).Format("Mon 15:04")))
 	}
-	return strings.Join(parts, ", ")
+	return strings.Join(parts, ", "), nil
 }
 
 // nextSessionsFunc is the template func `plugin_class_booking_next_sessions
 // <class entry id>`: "Mon 07:00, Wed 07:00".
 func nextSessionsFunc(args []jsontext.Value) (string, error) {
-	return upcomingText(args, "class_id", nextSessionsLimit, func(_ sessionRow, when string) string { return when }), nil
+	return upcomingText(args, "class_id", nextSessionsLimit, func(_ sessionRow, when string) string { return when })
 }
 
 // teachesFunc is the template func `plugin_class_booking_teaches <instructor
 // entry id>`: "Reformer Foundations Mon 07:00, Reformer Strength Mon 18:00".
 func teachesFunc(args []jsontext.Value) (string, error) {
-	return upcomingText(args, "instructor_id", teachesLimit, func(r sessionRow, when string) string { return r.ClassName + " " + when }), nil
+	return upcomingText(args, "instructor_id", teachesLimit, func(r sessionRow, when string) string { return r.ClassName + " " + when })
 }

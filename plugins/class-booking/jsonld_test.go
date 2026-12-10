@@ -185,10 +185,6 @@ func TestEnrichUnrelatedNoHostCall(t *testing.T) {
 
 func TestEnrichFailsOpen(t *testing.T) {
 	cases := map[string]func(h *fakeHost){
-		"settings error": func(h *fakeHost) { h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable} },
-		"db error": func(h *fakeHost) {
-			h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }
-		},
 		"panic":   func(h *fakeHost) { h.answer = func(call) (string, error) { panic("boom") } },
 		"no rows": func(h *fakeHost) { answerRows(t, h, nil) },
 	}
@@ -203,6 +199,29 @@ func TestEnrichFailsOpen(t *testing.T) {
 			}
 			if !reflect.DeepEqual(in.Doc, want) {
 				t.Errorf("%s: the input map was changed", name)
+			}
+		}
+	}
+}
+
+func TestEnrichReportsHostFailure(t *testing.T) {
+	cases := map[string]func(h *fakeHost){
+		"settings error": func(h *fakeHost) { h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable} },
+		"db error": func(h *fakeHost) {
+			h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }
+		},
+	}
+	for name, setup := range cases {
+		for _, mk := range []func() sdk.JSONLDDoc{scheduleDoc, classDoc} {
+			h := enrichHost(t, twoRows(berlin(t)))
+			setup(h)
+			want := mk().Doc
+			got, err := enrichEvents(mk())
+			if err == nil || !reflect.DeepEqual(got.Doc, want) {
+				t.Errorf("%s: doc %v err %v", name, got.Doc, err)
+			}
+			if len(h.logs) != 1 {
+				t.Errorf("%s: logs %v", name, h.logs)
 			}
 		}
 	}

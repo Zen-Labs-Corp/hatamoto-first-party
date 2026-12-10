@@ -179,10 +179,6 @@ func TestPageUsesQuery(t *testing.T) {
 func TestPageFailsOpen(t *testing.T) {
 	in := sdk.PageContext{Path: "/schedule", Blocks: []sdk.Block{{ID: "s1", Type: "class_schedule"}}}
 	cases := map[string]func(h *fakeHost){
-		"settings error": func(h *fakeHost) { h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable} },
-		"db error": func(h *fakeHost) {
-			h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }
-		},
 		"panic": func(h *fakeHost) { h.answer = func(call) (string, error) { panic("boom") } },
 	}
 	for name, setup := range cases {
@@ -191,6 +187,27 @@ func TestPageFailsOpen(t *testing.T) {
 		out, err := pageFilter(in)
 		if err != nil || !reflect.DeepEqual(out, in) {
 			t.Errorf("%s: out %+v err %v", name, out, err)
+		}
+	}
+}
+
+func TestPageReportsHostFailure(t *testing.T) {
+	in := sdk.PageContext{Path: "/schedule", Blocks: []sdk.Block{{ID: "s1", Type: "class_schedule"}}}
+	cases := map[string]func(h *fakeHost){
+		"settings error": func(h *fakeHost) { h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable} },
+		"db error": func(h *fakeHost) {
+			h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }
+		},
+	}
+	for name, setup := range cases {
+		h := pageHost(t)
+		setup(h)
+		out, err := pageFilter(in)
+		if err == nil || !reflect.DeepEqual(out, in) {
+			t.Errorf("%s: out %+v err %v", name, out, err)
+		}
+		if len(h.logs) != 1 {
+			t.Errorf("%s: logs %v", name, h.logs)
 		}
 	}
 }
