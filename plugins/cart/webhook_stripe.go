@@ -286,8 +286,12 @@ func bookPayment(f flow, ev stripeEvent, o *orderView) (string, error) {
 	outcome, err := sellOrder(p)
 	if err == errShort {
 		changed, err := markPaidShort(p)
-		if err != nil || !changed {
-			return "ignored", err
+		if err != nil {
+			return "", err
+		}
+		if !changed {
+			// A concurrent payment took the order to paid_short first: this one is a second payment.
+			return flagSecondPayment(p, o)
 		}
 		return "paid_short", nil
 	}

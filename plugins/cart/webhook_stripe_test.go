@@ -480,3 +480,16 @@ func TestWebhookSecondPaidSessionQueuesTheOwnerMailOnce(t *testing.T) {
 		t.Errorf("same intent: %s", out)
 	}
 }
+
+// Two payments both short at once: the loser's paid_short changes nothing, and it is flagged.
+func TestWebhookConcurrentShortPaymentIsFlagged(t *testing.T) {
+	h := newHookHost(t)
+	h.sell = func() (string, error) { return "", hostErrText(stockCheckMsg) }
+	h.paidShort = `{"changed":false}`
+	h.reloaded = hookOrder(map[string]any{"status": "paid_short", "hold_state": "released", "payment_intent": "pi_test_0"})
+	_, out := postHook(t, signedHook(event("evt_1", "checkout.session.completed", "paid", "")))
+	q := h.statements(sqlQueueDoublePaid)
+	if out != `{"status":"second_payment"}` || len(q) != 1 || q[0].args[2] != mailOwnerDoublePaid+":42:pi_test_1" {
+		t.Errorf("%s %+v", out, q)
+	}
+}
