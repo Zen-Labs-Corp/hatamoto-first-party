@@ -1,4 +1,4 @@
-// Class booking admin page: Timetable, Rooms, Emails, Products and Stripe (owner) and the session detail.
+// Class booking admin page: Front desk (desk.js), Timetable, Rooms, Emails, Products and Stripe (owner) and the session detail.
 // It runs in a sandboxed iframe and reaches the plugin only through the
 // hatamoto bridge. Text is set with textContent or value, never as markup.
 // The server sends local dates and times in the plugin's time zone, so this
@@ -151,8 +151,8 @@ function intOrNull(text) {
 
 // ---- Tabs
 
-const PANELS = ["timetable", "rooms", "emails", "products", "stripe", "session"];
-const TABS = ["timetable", "rooms", "emails", "products", "stripe"];
+const PANELS = ["desk", "timetable", "rooms", "emails", "products", "stripe", "session"];
+const TABS = ["desk", "timetable", "rooms", "emails", "products", "stripe"];
 
 function show(panel) {
   for (const name of PANELS) $(`#panel-${name}`).hidden = name !== panel;
@@ -163,7 +163,7 @@ async function showTab(tab) {
   state.tab = tab;
   say("");
   show(tab);
-  await run({ rooms: openRooms, emails: openEmails, products: openProducts, stripe: openStripe }[tab] || openTimetable);
+  await run({ desk: () => openDesk(), rooms: openRooms, emails: openEmails, products: openProducts, stripe: openStripe }[tab] || openTimetable);
 }
 
 // ---- Timetable
@@ -656,5 +656,5 @@ hatamoto.ready.then(async () => {
   }
   for (const tab of ["emails", "products", "stripe"]) $(`#tab-${tab}`).hidden = state.status.role !== "owner";
   showFlags(state.status);
-  await showTab("timetable");
+  await showTab("desk");
 });
