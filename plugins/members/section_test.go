@@ -109,3 +109,22 @@ func TestSignupSectionPostsPagePath(t *testing.T) {
 		t.Errorf("owner source lost: %s", out)
 	}
 }
+
+func TestSectionEmailAutocomplete(t *testing.T) {
+	re := regexp.MustCompile(`<input[^>]*type="email"[^>]*>`)
+	for typ, content := range map[string]map[string]any{
+		"members_signin":  {},
+		"members_signup":  {},
+		"members_pricing": pricingSample(true),
+	} {
+		inputs := re.FindAllString(renderSection(t, typ, content), -1)
+		if len(inputs) == 0 {
+			t.Errorf("%s renders no email input", typ)
+		}
+		for _, in := range inputs {
+			if !strings.Contains(in, `autocomplete="email"`) {
+				t.Errorf("%s: %s lacks autocomplete", typ, in)
+			}
+		}
+	}
+}

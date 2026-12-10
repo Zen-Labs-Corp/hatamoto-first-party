@@ -9,6 +9,6 @@
 </style>
 <h2>{{if $c.heading}}{{$c.heading}}{{else}}Get new posts by email{{end}}</h2>
 {{if $c.text}}<p>{{$c.text}}</p>{{end}}
-<form method="post" action="/p/members/signup" data-hm-attr>{{if $c.source}}<input type="hidden" name="source" value="{{$c.source}}">{{else}}<input type="hidden" name="source" value="{{.Page.Path}}">{{end}}<input type="hidden" name="page" value="{{.Page.Path}}"><label>Email<input type="email" name="email" required></label><p><button type="submit">{{if $c.button}}{{$c.button}}{{else}}Sign up{{end}}</button></p></form>
+<form method="post" action="/p/members/signup" data-hm-attr>{{if $c.source}}<input type="hidden" name="source" value="{{$c.source}}">{{else}}<input type="hidden" name="source" value="{{.Page.Path}}">{{end}}<input type="hidden" name="page" value="{{.Page.Path}}"><label>Email<input type="email" name="email" required autocomplete="email"></label><p><button type="submit">{{if $c.button}}{{$c.button}}{{else}}Sign up{{end}}</button></p></form>
 <p><small>We'll email you a link to confirm. No password. You can leave at any time.</small></p>
 </div>{{end}}
