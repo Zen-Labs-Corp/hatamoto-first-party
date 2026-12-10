@@ -15,10 +15,10 @@ instructors, 17 pages and a header and a footer menu. It needs Hatamoto v1.4.7 o
 
 ## What it creates
 
-- Content type **Classes** (`class`), addressed as `/classes/<slug>`, with the list of published
-  classes at `/classes`.
-- Content type **Instructors** (`instructor`), addressed as `/team/<slug>`, with the list at
-  `/team`.
+- Content type **Classes** (`class`), addressed as `/classes/<slug>`. `/classes` is answered by the
+  kit's own **Classes** page, which shows cards of up to 12 classes.
+- Content type **Instructors** (`instructor`), addressed as `/team/<slug>`. `/team` is answered by
+  the kit's own **Team** page, which shows cards of up to 12 instructors.
 - Content type **Booking pages** (`class-booking-page`), addressed as `/<path>`: the pages the
   `class-booking` plugin fills.
 - 17 pages:
@@ -45,9 +45,8 @@ contact and trial-class form is yours to build in Forms (see After applying).
 
 - Use **Home** as the homepage.
 - Make `kasumi` the active theme (a fresh site does this by itself).
-- The acknowledgement "I will add my own waiver, cancellation and membership terms before taking
-  bookings". The waiver, policies and privacy pages the kit creates are placeholders marked "have a
-  lawyer check this".
+- Nothing on the review screen covers legal text. The kit ships placeholder waiver, terms and
+  policy pages marked "have a lawyer check this"; replace them before taking bookings.
 - Comments stay off on classes, instructors and studio pages: the kit does not use them.
 
 ## Permissions
@@ -92,13 +91,16 @@ community package there, and ticking it stops the apply.
    `/waiver`, which is the `terms_path` setting, and raise `terms_version` whenever the terms
    change so customers accept again.
 8. Set `cancel_window_hours` and `late_cancel_rule`.
-9. Choose the mail sender under Settings > Mail, and set `mail_from_name`, so booking emails come
-   from your own address.
+9. Set the From address and From name under Settings > Email, so booking emails come from your own
+   address. `mail_from_name` in `class-booking` is only the name that signs the email body (it falls
+   back to the studio name).
 10. Paste your Cal or Calendly link in `appointments`.
 11. Set your review sources in `reviews`.
-12. Set `retention_months`, how long after a customer's last visit their data is kept.
-13. Open Settings > Business type and choose `HealthClub`. Otherwise the structured data of your
-    studio uses the default, Gym.
+12. `retention_months` exists as a setting, but the job that anonymises customers after it ships in
+    a later `class-booking` release. Until then, delete accounts by hand; customers can also delete
+    their own from My account.
+13. Open Settings > Locales > Business details and set the business type to Health club
+    (`HealthClub`). Otherwise the structured data of your studio uses the default, Local business.
 14. Build your contact and trial-class form in Forms, put it on the Contact page, and use
     `form-alerts` to be told when one is sent.
 15. Optional: connect your mail service in `subscriber-sync` for a newsletter, and Instagram in
@@ -110,8 +112,9 @@ community package there, and ticking it stops the apply.
 By `class-booking`, in the plugin's own database:
 
 - Customers (name, email, optional phone) and their bookings: kept while the customer is active,
-  then anonymised `retention_months` (24 by default) after the last visit, or at once when the
-  customer deletes their account.
+  and anonymised at once when the customer deletes their account. The clean-up after
+  `retention_months` (24 by default) ships in a later `class-booking` release; until then, delete
+  accounts by hand.
 - Purchases and memberships: the finance rows are kept anonymised for accounting.
 - Card data: only at Stripe. The site never receives, stores or logs it.
 
