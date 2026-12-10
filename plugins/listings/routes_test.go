@@ -127,3 +127,21 @@ func TestRoutesEnquiryPostRoutes(t *testing.T) {
 		t.Errorf("work done: db %d kv %d", len(h.dbCalls()), len(h.kvCalls))
 	}
 }
+
+func TestRoutesICSIsPublic(t *testing.T) {
+	h := newFakeHost(t)
+	res, err := serve(sdk.HTTPRequest{Method: http.MethodGet, Pattern: routeICS, PathValues: map[string]string{"token": "bad"}})
+	if err != nil || res.Status != http.StatusNotFound {
+		t.Errorf("GET without a user: %d %v", res.Status, err)
+	}
+	res, _ = serve(sdk.HTTPRequest{Method: http.MethodPost, Pattern: routeICS, PathValues: map[string]string{"token": "bad"}, User: &sdk.HTTPUser{Role: "owner"}})
+	if res.Status != http.StatusNotFound {
+		t.Errorf("POST: %d", res.Status)
+	}
+	if res, _ = serve(sdk.HTTPRequest{Method: http.MethodPost, Pattern: "/admin/enquiries/{id}/confirm", PathValues: map[string]string{"id": "1"}}); res.Status != http.StatusForbidden {
+		t.Errorf("POST confirm without a user: %d", res.Status)
+	}
+	if len(h.kvCalls) != 0 || len(h.dbCalls()) != 0 {
+		t.Errorf("work done: kv %d db %d", len(h.kvCalls), len(h.dbCalls()))
+	}
+}

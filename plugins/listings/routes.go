@@ -20,6 +20,11 @@ func init() { guest.OnHTTP(serve) }
 func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	get := r.Method == http.MethodGet || r.Method == http.MethodHead
 	post := r.Method == http.MethodPost
+	// The calendar file is public: it carries no user and is answered before
+	// the user check.
+	if get && r.Pattern == routeICS {
+		return serveICS(r), nil
+	}
 	var handler func(sdk.HTTPRequest) sdk.HTTPResponse
 	switch {
 	case get && r.Pattern == "/admin/status":
@@ -32,6 +37,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		handler = serveEnquiries
 	case post && r.Pattern == "/admin/enquiries/{id}/status":
 		handler = serveEnquiryStatus
+	case post && r.Pattern == "/admin/enquiries/{id}/confirm":
+		handler = serveEnquiryConfirm
 	default:
 		return plain(http.StatusNotFound, "not found"), nil
 	}
