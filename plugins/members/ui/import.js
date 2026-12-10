@@ -36,7 +36,7 @@
     stopped: "Stopped. Nothing was imported. Press Retry: a repeat changes nothing.",
     dryTitle: (file) => `${file} - dry run, nothing written yet`,
     csvBtn: "Download dry-run CSV", csvHint: "The frame cannot save files. Copy the text below, or select the address and open it in a new tab.",
-    csvLoading: "Loading the dry-run CSV ...", csvAddress: "Address of the first part",
+    csvText: "Dry-run CSV text", csvLoading: "Loading the dry-run CSV ...", csvAddress: "Address of the first part",
     importBtn: (n) => `Import ${fmt(n)} members`, importArmed: "Click again to import", importHint: "This writes the members. A repeat changes nothing.",
     importing: (n, k) => `Importing ${fmt(n)} members ... step ${k} (never leave this page)`,
     safe: "Safe to retry: a repeat changes nothing.",
@@ -342,9 +342,10 @@
           }, sleep);
           parts.push(res.body || "");
         }
-        const area = el("textarea", { readOnly: true, rows: 10, className: "wide", value: joinParts(parts) });
+        const area = el("textarea", { readOnly: true, rows: 10, className: "wide", id: "imp-csv", value: joinParts(parts) });
         area.addEventListener("click", () => area.select());
-        box.replaceChildren(text(STR.csvHint, "muted"), area, text(STR.csvAddress, "muted"),
+        box.replaceChildren(text(STR.csvHint, "muted"),
+          el("label", { htmlFor: "imp-csv", className: "vh", textContent: STR.csvText }), area, text(STR.csvAddress, "muted"),
           copyField(`${BASE}/admin/import/dry-run.csv?run=${state.run}&part=1`, STR.dryRunCsv));
       });
     }

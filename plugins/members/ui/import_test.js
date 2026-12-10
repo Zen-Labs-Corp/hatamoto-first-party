@@ -146,6 +146,20 @@ assert.deepEqual(h.PRESETS, [["platform-s", "Platform S"], ["platform-g", "Platf
     }
   }
 
+  // The read-only dry-run CSV text box is named by a label too.
+  {
+    const p3 = mk("div");
+    globalThis.hatamoto = { route: async () => ({ status: 200, body: "line,email\n1,a@example.com\n" }) };
+    await globalThis.membersImport.mount(p3, { api, el: mk, say() {}, run: (f) => f(), confirmButton: (l) => mk("button", { textContent: l }), copyField: () => mk("div") });
+    find(p3, (n) => n.tag === "textarea").value = "email\na@example.com\n";
+    await find(p3, (n) => n.textContent === "Use pasted text").on.click();
+    await find(p3, (n) => n.textContent === "Check file").on.click();
+    await find(p3, (n) => n.textContent === "Download dry-run CSV").on.click();
+    const area = find(p3, (n) => n.tag === "textarea" && n.readOnly);
+    assert.ok(area && area.id, "the CSV text box has an id");
+    assert.ok(find(p3, (n) => n.tag === "label" && n.htmlFor === area.id), "label for the CSV text box");
+  }
+
   // source scan
   const src = fs.readFileSync(`${__dirname}/import.js`, "utf8");
   for (const banned of ["innerHTML", "fetch(", "Blob", "download", "localStorage", "onclick", " style="]) {
