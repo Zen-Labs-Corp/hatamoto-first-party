@@ -19,8 +19,9 @@ first release that carries `content.access` (`sdk ^0.31`); an older core refuses
 - Content type **Episodes** (`episode`), addressed as `/podcast/<slug>`, with its archive at
   `/podcast`.
 - 14 pages:
-  - **Home**: the homepage. It holds no sections: the `kazahana` front page shows the issue line,
-    the lead story, the category rows and the sign-up band.
+  - **Home**: the homepage. It is the `kazahana` front page (issue line, lead story, category
+    rows) with the `members` sign-up section, which the theme places after the category rows as
+    the sign-up band.
   - **Subscribe**, **Sign in**, **Welcome** and **Account**: one per path the `members` plugin
     serves (`/subscribe`, `/signin`, `/welcome`, `/account`). Each holds the section the plugin
     fills, with a short intro above it.
@@ -54,8 +55,8 @@ care" stays a separate tick.
 - With the tick, `popups` can show a bar on your public pages. The kit adds no campaign: you add
   the bar in the Settings tab of `popups`, for example one that links to `/subscribe`.
 - Without it, no bar shows. Nothing else breaks: the plans on `/subscribe` and the sign-in
-  form on `/signin` always show, and the sign-up band on the `kazahana` home page shows as the
-  theme settings say.
+  form on `/signin` always show, and the `members` sign-up section on Home still shows, in the
+  theme's sign-up band position.
 
 `members` adds no script to your public pages.
 
@@ -115,7 +116,7 @@ If a number here differs from a plugin README, the plugin README wins.
 Update the plugins first, then apply the kit again. Pages and menus that already exist are kept as
 they are: new pages are created, and new menu items go in by hand.
 A site that applied 0.1.0 keeps its Home page as it is: to match the 0.1.1 front page, delete the
-Welcome text and the members sign-up section from Home in the page editor.
+Welcome text from Home in the page editor and keep the members sign-up section.
 
 ## Apply
 

@@ -111,7 +111,12 @@
       "name": "Home",
       "schema": "page",
       "homepage": true,
-      "blocks": []
+      "blocks": [
+        {
+          "type": "members_signup",
+          "props": {}
+        }
+      ]
     },
     {
       "slug": "subscribe",
