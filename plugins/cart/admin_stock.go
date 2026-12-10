@@ -168,6 +168,7 @@ func buildStock(products []listedProduct, rd stockRead, s settings) ([]stockRow,
 		if have {
 			n := c.OnHand
 			row.OnHand, row.Reserved = &n, c.Reserved
+			row.InCarts += c.Reserved // units in open checkouts count as in carts (plan D18)
 			if c.Tracked && c.OnHand-c.Reserved <= s.LowStock {
 				low++
 			}

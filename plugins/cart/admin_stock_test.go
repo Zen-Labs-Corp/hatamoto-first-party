@@ -79,7 +79,7 @@ func TestStockGetRowsAndStates(t *testing.T) {
 		if _, bad := rows["p-tea/bad key"]; bad || len(rows) != len(want) {
 			t.Errorf("%s: %d rows, want %d: %s", role, len(rows), len(want), resp.Body)
 		}
-		if r := rows["p-tea/small"]; r["in_carts"] != float64(5) || r["sku"] != "TEA-S" || r["reserved"] != float64(2) || r["on_hand"] != float64(10) {
+		if r := rows["p-tea/small"]; r["in_carts"] != float64(7) || r["sku"] != "TEA-S" || r["reserved"] != float64(2) || r["on_hand"] != float64(10) {
 			t.Errorf("%s: small row = %v", role, r)
 		}
 		if r := rows["p-tea/large"]; r["sku"] != "TEA" || r["rules_conflict"] != true {
@@ -146,7 +146,7 @@ func TestStockGetPostgres(t *testing.T) {
 	seed(t, e, `INSERT INTO cart_lines (cart_id, product_id, variant_key, qty, price_seen, added_at) VALUES (repeat('a', 32), 'p-pot', '', 2, 100, now()), (repeat('b', 32), 'p-pot', '', 7, 100, now())`)
 	resp := serveAdmin(adminRequest("GET", "/admin/stock", "owner"))
 	r := stockRows(t, resp.Body)["p-pot/"]
-	if resp.Status != 200 || r["on_hand"] != float64(5) || r["in_carts"] != float64(2) {
+	if resp.Status != 200 || r["on_hand"] != float64(5) || r["in_carts"] != float64(3) {
 		t.Errorf("status %d row %v body %s", resp.Status, r, resp.Body)
 	}
 }
