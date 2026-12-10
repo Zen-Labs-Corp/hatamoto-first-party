@@ -1,0 +1,53 @@
+{
+  "slug": "agent",
+  "name": "Agents",
+  "schema": {
+    "type": "object",
+    "title": "Agent",
+    "description": "A member of the team.",
+    "properties": {
+      "photo": {
+        "type": "string",
+        "title": "Photo",
+        "x-hm-field": "image"
+      },
+      "role": {
+        "type": "string",
+        "title": "Role"
+      },
+      "phone": {
+        "type": "string",
+        "title": "Phone"
+      },
+      "email": {
+        "type": "string",
+        "title": "Email",
+        "format": "email"
+      },
+      "bio": {
+        "type": "string",
+        "title": "Bio",
+        "x-hm-field": "plaintext"
+      },
+      "languages": {
+        "type": "array",
+        "title": "Languages",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "x-hm-order": [
+      "photo",
+      "role",
+      "phone",
+      "email",
+      "bio",
+      "languages"
+    ],
+    "x-schema-org-type": "Person"
+  },
+  "settings": {
+    "url_pattern": "/team/{slug}"
+  }
+}
