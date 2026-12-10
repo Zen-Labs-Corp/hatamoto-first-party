@@ -467,7 +467,8 @@ const accountViewSQL = `SELECT jsonb_build_object(
      WHERE b.customer_id = $1::bigint AND b.status IN ('held', 'booked') AND b.starts_at > now() ORDER BY b.starts_at LIMIT 20) x), '[]'::jsonb),
  'past', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at DESC) FROM (SELECT s.class_name, b.starts_at, b.status
      FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id
-     WHERE b.customer_id = $1::bigint AND (b.starts_at <= now() OR b.status NOT IN ('held', 'booked')) ORDER BY b.starts_at DESC LIMIT 20) x), '[]'::jsonb),
+     WHERE b.customer_id = $1::bigint AND (b.status IN ('attended', 'no_show', 'late_cancelled') OR (b.status = 'booked' AND b.starts_at <= now()))
+     ORDER BY b.starts_at DESC LIMIT 10) x), '[]'::jsonb),
  'waitlist', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at) FROM (SELECT w.session_id, s.class_name, s.starts_at,
        (SELECT count(*) FROM cb_waitlist y WHERE y.session_id = w.session_id AND (y.created_at, y.id) < (w.created_at, w.id)) + 1 AS pos
      FROM cb_waitlist w JOIN cb_sessions s ON s.id = w.session_id
@@ -504,11 +505,9 @@ type accountView struct {
 	} `json:"waitlist"`
 }
 
-// pastStatus is the word a past booking shows; a booking that simply took
-// place shows none.
+// pastStatus is the word a past booking shows.
 var pastStatus = map[string]string{
-	"attended": "Attended", "no_show": "Missed", "cancelled": "Cancelled", "late_cancelled": "Late cancel",
-	"cancelled_by_studio": "Cancelled by the studio",
+	"booked": "Booked", "attended": "Attended", "no_show": "Missed", "late_cancelled": "Late cancel",
 }
 
 // money prints an amount like "EUR 119" or "EUR 119.50".

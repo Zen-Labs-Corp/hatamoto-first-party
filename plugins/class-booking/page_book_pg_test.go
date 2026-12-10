@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -100,5 +101,40 @@ func TestPGBookScreenCategory(t *testing.T) {
 	bh.categories["c1"] = "yoga"
 	if got := pagePG(t, e, c, "/book", q); got["screen"] != "confirm" || got["expect"] != "credit" {
 		t.Fatalf("matching category: %v", got)
+	}
+}
+
+func TestPGAccountPastClasses(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"timezone":"UTC"}`
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_rooms (name, capacity) VALUES ('Room A', 20)`)
+	c := addCustomer(t, e, true)
+	book := func(hours int, status string) {
+		id := seedSession(t, e, "c1", 5, time.Now().Add(time.Duration(hours)*time.Hour))
+		seed(t, e, `INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, status, source)
+			SELECT id, $2, starts_at, ends_at, $3, 'desk' FROM cb_sessions WHERE id = $1`, id, c, status)
+	}
+	book(-24, "attended")
+	book(-48, "no_show")
+	book(-72, "late_cancelled")
+	book(-96, "booked")
+	book(-120, "cancelled")
+	book(-144, "cancelled_by_studio")
+	book(24, "cancelled")
+	book(48, "booked")
+	past := pagePG(t, e, c, "/account", nil)["past"].([]map[string]any)
+	var got []string
+	for _, p := range past {
+		got = append(got, p["status"].(string))
+	}
+	if want := "Attended Missed Late cancel Booked"; strings.Join(got, " ") != want {
+		t.Fatalf("past statuses %q, want %q", got, want)
+	}
+	for i := 0; i < 12; i++ {
+		book(-200-i, "attended")
+	}
+	if past = pagePG(t, e, c, "/account", nil)["past"].([]map[string]any); len(past) != 10 {
+		t.Fatalf("past list holds %d, want 10", len(past))
 	}
 }
