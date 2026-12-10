@@ -1,0 +1,63 @@
+package main
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+// deskRoutes is the one table of the front desk routes (CONTRACT.md section 8).
+// body is a well-formed request body for the POST rows. Later desk routes
+// append their rows.
+type deskRoute struct {
+	method, pattern string
+	ownerOnly       bool
+	body            string
+}
+
+var deskRoutes = []deskRoute{
+	{"GET", "/admin/today", false, ""},
+}
+
+// deskRequest is a request of user u for the row.
+func deskRequest(d deskRoute, u *sdk.HTTPUser) sdk.HTTPRequest {
+	return sdk.HTTPRequest{Method: d.method, Path: d.pattern, Pattern: d.pattern, User: u, Body: d.body,
+		PathValues: map[string]string{"id": "1"}}
+}
+
+// TestDeskRoutesGuard (ISC-1): no user or a viewer gets 403 from every desk
+// route, and an editor gets 403 from the owner-only ones.
+func TestDeskRoutesGuard(t *testing.T) {
+	newFakeHost(t)
+	for _, d := range deskRoutes {
+		for name, u := range map[string]*sdk.HTTPUser{"nobody": nil, "viewer": asViewer} {
+			if code, _ := adminRequest(t, deskRequest(d, u)); code != http.StatusForbidden {
+				t.Errorf("%s %s as %s: %d, want 403", d.method, d.pattern, name, code)
+			}
+		}
+		if d.ownerOnly {
+			if code, _ := adminRequest(t, deskRequest(d, asEditor)); code != http.StatusForbidden {
+				t.Errorf("%s %s as editor: %d, want 403", d.method, d.pattern, code)
+			}
+		}
+	}
+}
+
+// TestDeskLogsNoPersonalData (ISC-A-1): when the database fails with text that
+// holds a name and an address, no desk route logs either.
+func TestDeskLogsNoPersonalData(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) {
+		return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "Lea Example lea@example.test"}
+	}
+	for _, d := range deskRoutes {
+		adminRequest(t, deskRequest(d, asOwner))
+	}
+	for _, l := range h.logs {
+		if strings.Contains(l, "@") || strings.Contains(l, "Lea") {
+			t.Errorf("log %q holds personal data", l)
+		}
+	}
+}
