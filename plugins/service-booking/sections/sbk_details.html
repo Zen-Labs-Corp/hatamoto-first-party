@@ -8,9 +8,9 @@
 {{with $c.test_held}}<p>Test visit: {{.}}</p>{{end}}
 {{with $c.problem}}<p role="alert">{{.}}</p>{{end}}
 <form method="post" action="{{$c.action}}">
-<label>Name <input type="text" name="name" maxlength="100" autocomplete="name" required></label>
-<label>Email <input type="email" name="email" maxlength="254" autocomplete="email" required></label>
-<label>Mobile (optional) <input type="tel" name="phone" maxlength="40" autocomplete="tel"></label>
+<p><label>Name <input type="text" name="name" maxlength="100" autocomplete="name" required></label></p>
+<p><label>Email <input type="email" name="email" maxlength="254" autocomplete="email" required></label></p>
+<p><label>Mobile (optional) <input type="tel" name="phone" maxlength="40" autocomplete="tel"></label></p>
 {{with $c.test}}<fieldset>
 <legend>{{.rule}}</legend>
 {{range .times}}<div class="sbk-slot"><label><input type="radio" name="test_start" value="{{.value}}"> {{.label}}</label></div>

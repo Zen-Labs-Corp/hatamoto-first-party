@@ -168,3 +168,12 @@ func TestSlotsSectionShowsEndTotalAndChoice(t *testing.T) {
 		}
 	}
 }
+
+func TestDetailsFieldsAreStacked(t *testing.T) {
+	out := renderFlow(t, "sbk_details", map[string]any{"token": "t", "steps": flowSteps(2), "action": "/x", "summary": "s", "policy": "p"})
+	for _, f := range []string{`name="name"`, `name="email"`, `name="phone"`} {
+		if !regexp.MustCompile(`<p><label>[^<]*<input [^>]*` + f + `[^>]*></label></p>`).MatchString(out) {
+			t.Errorf("details field %s is not in its own block:\n%s", f, out)
+		}
+	}
+}
