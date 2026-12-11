@@ -48,6 +48,11 @@ func maintain(budget time.Duration) {
 			logStep("events", err)
 		}
 	}
+	if !over() {
+		if err := deskRetention(over); err != nil {
+			logStep("retention", err)
+		}
+	}
 }
 
 // webhookEventKeep is how long handled event ids are kept: Stripe retries an
