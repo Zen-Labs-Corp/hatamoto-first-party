@@ -274,7 +274,7 @@ func TestPGDetailsFlow(t *testing.T) {
 		t.Error("a returning client got a second row")
 	}
 	// Tokens: another kind and a tampered token open nothing.
-	for _, tk := range []string{done.Query().Get("t"), tok[:len(tok)-1] + "0", "", "nonsense"} {
+	for _, tk := range []string{done.Query().Get("t"), tamper(tok), "", "nonsense"} {
 		if u := postDetails(t, detailsForm(tk, nil)); u.Path != pathSlots || u.Query().Get("step") != stepGone {
 			t.Errorf("token %.12q = %s", tk, u)
 		}
