@@ -157,6 +157,7 @@ type request struct {
 	set    settings
 	p      product
 	v      variant
+	sel    int // the selection number of the option values, 0 for none
 	qty    int
 	cartID string // the id a write goes to
 	live   bool   // that cart exists
@@ -194,11 +195,17 @@ func prepare(form url.Values, cookie string, toCart bool) (*request, *sdk.HTTPRe
 	if lim := cartmath.LineCap(p.Rules.Step); qty < 1 || qty > lim {
 		return fail(p.Path, "qty", lim)
 	}
-	v, code := resolveVariant(p, key)
-	if code != "" {
-		return fail(p.Path, code, 0)
+	var v variant
+	sel := 0
+	if len(p.Options) > 0 && (form.Has(fieldOpt1) || form.Has(fieldOpt2) || form.Has(fieldOpt3)) {
+		v, code, sel = resolveOptions(p, [3]string{form.Get(fieldOpt1), form.Get(fieldOpt2), form.Get(fieldOpt3)})
+	} else {
+		v, code = resolveVariant(p, key)
 	}
-	rq := &request{set: s, p: p, v: v, qty: qty}
+	if code != "" {
+		return fail(p.Path, code, sel)
+	}
+	rq := &request{set: s, p: p, v: v, qty: qty, sel: sel}
 	id, live, err := liveCart(cookie)
 	if err != nil {
 		return fail(p.Path, "error", 0)
@@ -235,6 +242,10 @@ func (rq *request) commit(newQty int, path string) sdk.HTTPResponse {
 	}
 	avail, tracked, _ := availableFor(rq.p, stock, rq.v.Key, rq.set.NewStock)
 	if rf := cartmath.Stock(avail, tracked, newQty); rf.Code != "" {
+		if rf.Code == cartmath.CodeSoldOut && rq.sel > 0 {
+			// The page keeps the choice that sold out.
+			rf.N = rq.sel
+		}
 		return refuse(path, rf.Code, rf.N)
 	}
 	if err := saveLine(rq.cartID, rq.p.ID, rq.v.Key, newQty, rq.v.Price); err != nil {

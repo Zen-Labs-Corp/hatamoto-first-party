@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -348,6 +349,79 @@ func resolveVariant(p product, key string) (variant, string) {
 		}
 	}
 	return variant{}, "unknown"
+}
+
+// resolveOptions finds the variant the option values name (o1 to o3 of the
+// form). Every option of the product needs a value ("option"); a value the
+// option does not have, or a longer one, is "unknown" without a selection; a
+// pair no live variant carries is "unknown" with its selection. sel is the
+// selection number (see selectionOf), 0 when none can be named.
+func resolveOptions(p product, vals [3]string) (variant, string, int) {
+	if !p.Table || len(p.Options) == 0 {
+		return variant{}, "unknown", 0
+	}
+	var idx [3]int
+	var tuple [3]string
+	missing := false
+	for i := range vals {
+		v := strings.TrimSpace(vals[i])
+		switch {
+		case i >= len(p.Options):
+			if v != "" {
+				return variant{}, "unknown", 0
+			}
+			idx[i] = 1
+		case v == "":
+			missing = true
+			idx[i] = 1
+		default:
+			at := -1
+			if utf8.RuneCountInString(v) <= maxOptionLabel {
+				at = slices.Index(p.Options[i].Values, v)
+			}
+			if at < 0 {
+				return variant{}, "unknown", 0
+			}
+			idx[i], tuple[i] = at+1, v
+		}
+	}
+	sel := 0
+	if idx[0] <= maxOptionValues && idx[1] <= maxOptionValues && idx[2] <= maxOptionValues {
+		sel = (idx[0]-1)*maxOptionValues*maxOptionValues + (idx[1]-1)*maxOptionValues + idx[2]
+	}
+	if missing {
+		return variant{}, "option", sel
+	}
+	for _, v := range p.Variants {
+		if v.Opts == tuple {
+			return v, "", sel
+		}
+	}
+	return variant{}, "unknown", sel
+}
+
+// selectionOf decodes a selection number of resolveOptions into the option
+// values it names; false when it names none of this product's.
+func selectionOf(p product, n int) ([3]string, bool) {
+	var out [3]string
+	if n < 1 || n > maxOptionValues*maxOptionValues*maxOptionValues || len(p.Options) == 0 {
+		return out, false
+	}
+	n--
+	idx := [3]int{n / (maxOptionValues * maxOptionValues), n / maxOptionValues % maxOptionValues, n % maxOptionValues}
+	for i, at := range idx {
+		if i >= len(p.Options) {
+			if at != 0 {
+				return [3]string{}, false
+			}
+			continue
+		}
+		if at >= len(p.Options[i].Values) {
+			return [3]string{}, false
+		}
+		out[i] = p.Options[i].Values[at]
+	}
+	return out, true
 }
 
 // sqlStock reads the units available per variant key of one product; an

@@ -429,3 +429,44 @@ func TestRouteAddContinueVariantAtZeroStock(t *testing.T) {
 	wantSee(t, send(t, post{pattern: "/add", body: form("entry", "p1", "variant", "moss", "qty", "2")}), "/products/waffle-tea-towel", "")
 	wantSee(t, send(t, post{pattern: "/add", body: form("entry", "p1", "variant", "sand", "qty", "1")}), "/products/waffle-tea-towel", "soldout")
 }
+
+const optionRows = `{"options":[{"name":"Colour","values":["Sand","Ink"]},{"name":"Size","values":["S","M","XL"]}],"variants":[
+ {"key":"sand-s","option1":"Sand","option2":"S","position":1},
+ {"key":"ink-m","option1":"Ink","option2":"M","price":1900,"position":2},
+ {"key":"ink-xl","option1":"Ink","option2":"XL","price":2100,"position":3}]}`
+
+func newOptionHost(t *testing.T) *routeHost {
+	h := newRouteHost(t, routeProduct)
+	h.stock = `{"sand-s":5,"ink-m":5,"ink-xl":0}`
+	h.variants = func(call) (string, error) { return optionRows, nil }
+	return h
+}
+
+func TestRouteAddByOptionValues(t *testing.T) {
+	h := newOptionHost(t)
+	body := form("entry", "p1", "o1", "Ink", "o2", " M ", "qty", "2", "price", "1", "variant", "sand-s")
+	wantSee(t, send(t, post{pattern: "/add", body: body}), "/products/waffle-tea-towel", "")
+	ex := h.execs()
+	if len(ex) != 2 || ex[1].args[2] != "ink-m" || ex[1].args[4] != int64(1900) {
+		t.Fatalf("execs = %+v", ex)
+	}
+}
+
+func TestRouteAddOptionRefusals(t *testing.T) {
+	cases := []struct{ name, body, msg string }{
+		{"missing size", form("entry", "p1", "o1", "Ink", "o2", "", "qty", "1"), "option401"},
+		{"missing colour", form("entry", "p1", "o2", "M", "qty", "1"), "option21"},
+		{"no such pair", form("entry", "p1", "o1", "Sand", "o2", "XL", "qty", "1"), "unknown41"},
+		{"no such value", form("entry", "p1", "o1", "Ink", "o2", "XXL", "qty", "1"), "unknown"},
+		{"extra option", form("entry", "p1", "o1", "Ink", "o2", "M", "o3", "x", "qty", "1"), "unknown"},
+		{"long value", form("entry", "p1", "o1", strings.Repeat("a", 41), "o2", "M", "qty", "1"), "unknown"},
+		{"deny at zero", form("entry", "p1", "o1", "Ink", "o2", "XL", "qty", "1"), "soldout441"},
+	}
+	for _, c := range cases {
+		h := newOptionHost(t)
+		wantSee(t, send(t, post{pattern: "/add", body: c.body}), "/products/waffle-tea-towel", c.msg)
+		if len(h.execs()) != 0 {
+			t.Errorf("%s: refusal wrote %+v", c.name, h.execs())
+		}
+	}
+}

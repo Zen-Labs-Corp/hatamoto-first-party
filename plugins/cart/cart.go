@@ -171,6 +171,7 @@ var msgText = map[string]string{
 	"max":      "Limit %d per order.",
 	"owner":    "This item cannot be ordered right now. Please contact us.",
 	"unknown":  "Please choose an option.",
+	"option":   "Please choose an option.",
 	"gone":     "This item is no longer available.",
 	"soldout":  "Sold out.",
 	"stock":    "Only %d left.",

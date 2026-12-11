@@ -39,6 +39,9 @@ const (
 	// Form fields (section 19).
 	fieldEntry   = "entry"
 	fieldVariant = "variant"
+	fieldOpt1    = "o1" // option values of POST /add, positions 1 to 3 (section 25)
+	fieldOpt2    = "o2"
+	fieldOpt3    = "o3"
 	fieldQty     = "qty"
 	fieldNote    = "note"
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -366,5 +367,59 @@ func TestAvailableForOversell(t *testing.T) {
 	}
 	if oversellOf(p, "nope") != "" {
 		t.Error("unknown key is not deny by name")
+	}
+}
+
+func TestSelectionRoundTrip(t *testing.T) {
+	values := func(n int) []string {
+		var out []string
+		for i := 1; i <= n; i++ {
+			out = append(out, fmt.Sprintf("v%d", i))
+		}
+		return out
+	}
+	for _, opts := range [][]int{{3}, {20, 20}, {2, 3, 20}, {20, 20, 20}} {
+		p := product{Table: true}
+		for i, n := range opts {
+			p.Options = append(p.Options, option{Name: fmt.Sprint("o", i), Values: values(n)})
+		}
+		seen := map[int]bool{}
+		walk := func(i1, i2, i3 int) {
+			v := [3]string{"v" + fmt.Sprint(i1), "", ""}
+			if len(opts) > 1 {
+				v[1] = "v" + fmt.Sprint(i2)
+			}
+			if len(opts) > 2 {
+				v[2] = "v" + fmt.Sprint(i3)
+			}
+			p.Variants = []variant{{Key: "k", Opts: v}}
+			got, code, n := resolveOptions(p, v)
+			if code != "" || got.Key != "k" || n < 1 || n > 8000 || seen[n] {
+				t.Fatalf("%v %v: %q %d", opts, v, code, n)
+			}
+			seen[n] = true
+			if back, ok := selectionOf(p, n); !ok || back != v {
+				t.Fatalf("selectionOf(%d) = %v %v, want %v", n, back, ok, v)
+			}
+		}
+		last := func(i int) int {
+			if i < len(opts) {
+				return opts[i]
+			}
+			return 1
+		}
+		for a := 1; a <= last(0); a++ {
+			for b := 1; b <= last(1); b++ {
+				for c := 1; c <= last(2); c++ {
+					walk(a, b, c)
+				}
+			}
+		}
+	}
+	p := product{Options: []option{{Name: "A", Values: []string{"x"}}}}
+	for _, n := range []int{0, -1, 2, 8001} {
+		if _, ok := selectionOf(p, n); ok {
+			t.Errorf("selectionOf(%d) is ok", n)
+		}
 	}
 }
