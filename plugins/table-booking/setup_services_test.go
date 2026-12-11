@@ -28,11 +28,36 @@ func TestServiceInsert(t *testing.T) {
 	if !strings.HasPrefix(c.sql, "WITH r AS (INSERT INTO tb_services") {
 		t.Errorf("sql = %.60q", c.sql)
 	}
-	want := []any{"Dinner", "[2,3,4]", "18:00", "21:30", 90, 105, 120, 150, 20, "tables", (*int)(nil), 10}
+	want := []any{"Dinner", "[2,3,4]", "18:00", "21:30", 90, 105, 120, 150, 20, "tables", (*int)(nil), ptr(10)}
 	if !reflect.DeepEqual(c.args, want) {
 		t.Errorf("args = %#v, want %#v", c.args, want)
 	}
 	assertGuardWords(t, c.sql)
+}
+
+func ptr(n int) *int { return &n }
+
+// A blank walk-in share means "use the walkin_default_pct setting": it is
+// stored as NULL, whether the key is null or absent, and 0 stays a real 0.
+func TestServiceWalkinDefault(t *testing.T) {
+	for name, tc := range map[string]struct {
+		body string
+		want *int
+	}{
+		"null":   {strings.Replace(validService, `"walkin_pct":10`, `"walkin_pct":null`, 1), nil},
+		"absent": {strings.Replace(validService, `,"walkin_pct":10`, ``, 1), nil},
+		"zero":   {strings.Replace(validService, `"walkin_pct":10`, `"walkin_pct":0`, 1), ptr(0)},
+	} {
+		h := newFakeHost(t)
+		h.answer = func(call) (string, error) { return `{"id":4}`, nil }
+		if code, body := postKind(t, "services", tc.body); code != 200 {
+			t.Fatalf("%s: %d %v", name, code, body)
+		}
+		got := h.calls[0].args[11]
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: arg = %#v, want %#v", name, got, tc.want)
+		}
+	}
 }
 
 func TestServiceUpdateCovers(t *testing.T) {

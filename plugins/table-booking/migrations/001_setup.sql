@@ -16,7 +16,7 @@ CREATE TABLE tb_services (
   pacing_covers integer NOT NULL DEFAULT 0, -- 0 = no pacing limit
   mode text NOT NULL DEFAULT 'tables' CONSTRAINT tb_services_mode_chk CHECK (mode IN ('tables', 'covers')),
   covers_cap integer NULL,
-  walkin_pct integer NOT NULL DEFAULT 0 CONSTRAINT tb_services_walkin_chk CHECK (walkin_pct BETWEEN 0 AND 100),
+  walkin_pct integer NULL CONSTRAINT tb_services_walkin_chk CHECK (walkin_pct BETWEEN 0 AND 100), -- NULL = use the walkin_default_pct setting,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT tb_services_order_chk CHECK (last_seating >= first_seating),

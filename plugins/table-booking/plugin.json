@@ -103,7 +103,7 @@
       "walkin_default_pct": {
         "type": "integer",
         "title": "Walk-in share (percent)",
-        "description": "Share of seats kept for guests without a booking, used by services that do not set their own.",
+        "description": "Share of seats kept for guests without a booking, used by services that leave their own share empty.",
         "default": 0,
         "minimum": 0,
         "maximum": 100

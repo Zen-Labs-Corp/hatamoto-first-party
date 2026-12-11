@@ -43,7 +43,7 @@ const FIELDS = {
     { k: "pacing_covers", t: "int", label: "Pace per 15 min" },
     { k: "mode", t: "mode", label: "Mode" },
     { k: "covers_cap", t: "int", label: "Covers cap per 15 min", nullable: true },
-    { k: "walkin_pct", t: "int", label: "Walk-ins held %" },
+    { k: "walkin_pct", t: "int", label: "Walk-ins held % (empty = default)", nullable: true, placeholder: "default" },
   ],
   areas: [
     { k: "name", t: "text", label: "Name" },
@@ -145,6 +145,7 @@ function control(f, value) {
     }
     case "int": {
       const node = el("input", { type: "number", name: f.k, value: value === null || value === undefined ? "" : String(value) });
+      if (f.placeholder) node.placeholder = f.placeholder;
       return {
         node,
         get: () => {
@@ -209,7 +210,7 @@ function defaults(kind) {
   if (kind === "services") {
     return {
       weekdays: [], first_seating: "12:00", last_seating: "14:30", turn_1_2: 90, turn_3_4: 90, turn_5_6: 120, turn_7_plus: 120,
-      pacing_covers: 0, mode: "tables", covers_cap: null, walkin_pct: state.status ? state.status.walkin_default_pct : 0,
+      pacing_covers: 0, mode: "tables", covers_cap: null, walkin_pct: null,
     };
   }
   if (kind === "closures") return { service_id: null };

@@ -197,10 +197,15 @@ const posts = (ctx) => ctx.routes.filter((r) => r.method === "POST");
   assert.equal(ctx.notice.textContent, "that area code is already used");
   assert.ok(ctx.notice.classes.has("error"));
 
-  // 10. a new service starts with the default walk-in share
+  // 10. a new service leaves the walk-in share empty (the setting applies) and sends null
   ctx = await load();
   add = cards(ctx, "services").at(-1);
-  assert.equal(input(add, "walkin_pct").value, "10");
+  assert.equal(input(add, "walkin_pct").value, "");
+  assert.equal(input(add, "walkin_pct").placeholder, "default");
+  input(add, "name").value = "Brunch";
+  input(add, "day-6").checked = true;
+  await btn(add, "Add").handlers.click();
+  assert.equal(posts(ctx)[0].body.walkin_pct, null);
   assert.equal(input(add, "first_seating").value, "12:00");
 
   console.log("ui_test ok");

@@ -56,6 +56,28 @@ func wantCode(t *testing.T, what string, got, want int) {
 	}
 }
 
+// A null walkin_pct is stored as NULL (use the setting) and a 0 stays 0.
+func TestPGServiceWalkinDefault(t *testing.T) {
+	openPG(t)
+	svc := func(name, walkin string) string {
+		return `{"name":"` + name + `","weekdays":[1],"first_seating":"12:00","last_seating":"14:00","turn_1_2":90,"turn_3_4":90,"turn_5_6":120,"turn_7_plus":120,"pacing_covers":0,"mode":"tables","covers_cap":null` + walkin + `}`
+	}
+	mustSave(t, "services", svc("Null", `,"walkin_pct":null`))
+	mustSave(t, "services", svc("Absent", ``))
+	mustSave(t, "services", svc("Zero", `,"walkin_pct":0`))
+	mustSave(t, "services", svc("Ten", `,"walkin_pct":10`))
+	got := map[string]any{}
+	for _, r := range setupRows(t, "services") {
+		got[r["name"].(string)] = r["walkin_pct"]
+	}
+	want := map[string]any{"Null": nil, "Absent": nil, "Zero": 0.0, "Ten": 10.0}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("walkin_pct = %v, want %v", got, want)
+	}
+	code, _ := setupPost(t, "services", svc("Big", `,"walkin_pct":101`))
+	wantCode(t, "walkin_pct 101", code, http.StatusBadRequest)
+}
+
 func TestPGSetupRoundTrip(t *testing.T) {
 	e := openPG(t)
 

@@ -10,7 +10,7 @@ Status: scaffold. This version sets up the venue: services, areas, tables, combi
 2. Grant the permissions it asks for. Database is needed for Setup.
 3. Open the Settings tab and fill in the venue, currency, time zone, booking window, cut-off, online party limit, hold time and default walk-in share.
 4. Open the Setup tab and add, in this order:
-   - Services: the days, first and last seating, how long a table is kept for parties of 1-2, 3-4, 5-6 and 7+, how many covers are seated per 15 minutes, the mode and the share held for walk-ins. In tables mode guests get tables; in covers mode only guests are counted, against a cap per 15 minutes.
+   - Services: the days, first and last seating, how long a table is kept for parties of 1-2, 3-4, 5-6 and 7+, how many covers are seated per 15 minutes, the mode and the share held for walk-ins (leave it empty to use the default walk-in share from Settings). In tables mode guests get tables; in covers mode only guests are counted, against a cap per 15 minutes.
    - Areas: a name, a short code, and whether guests can pick it online.
    - Tables: a label, an area, the fewest and most seats, and whether it can be booked online.
    - Combinations: tables that can be pushed together, with the party sizes they take.

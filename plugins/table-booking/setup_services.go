@@ -30,7 +30,7 @@ type serviceRow struct {
 	PacingCovers int    `json:"pacing_covers"`
 	Mode         string `json:"mode"`
 	CoversCap    *int   `json:"covers_cap"`
-	WalkinPct    int    `json:"walkin_pct"`
+	WalkinPct    *int   `json:"walkin_pct"` // null or absent = the walkin_default_pct setting
 }
 
 const (
@@ -69,7 +69,7 @@ func saveService(r sdk.HTTPRequest) (string, []any, string) {
 		return "", nil, "covers mode needs a cap of 1 to 500 covers per 15 minutes"
 	case in.Mode == "tables" && in.CoversCap != nil:
 		return "", nil, "tables mode has no covers cap"
-	case in.WalkinPct < 0 || in.WalkinPct > 100:
+	case in.WalkinPct != nil && (*in.WalkinPct < 0 || *in.WalkinPct > 100):
 		return "", nil, "walk-in share is 0 to 100 percent"
 	}
 	days := slices.Clone(in.Weekdays)
