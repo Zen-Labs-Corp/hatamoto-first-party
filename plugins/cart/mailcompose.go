@@ -100,7 +100,15 @@ func compose(kind string, orderID int64, detail string) (outMail, bool, error) {
 		if o.AnonymisedAt != nil || !validEmail(o.Email) {
 			return outMail{}, false, nil
 		}
-		doc = customerDoc(kind, o, f, ref, detail)
+		// A shipped mail names its parcel in the dedupe key. A key without one
+		// (queued by 0.1) or without a stored parcel speaks of the whole order.
+		var p *parcel
+		if fid, err := strconv.ParseInt(detail, 10, 64); kind == mailOrderShipped && err == nil && fid > 0 {
+			if p, err = loadParcel(o.ID, fid); err != nil {
+				return outMail{}, false, err
+			}
+		}
+		doc = customerDoc(kind, o, f, ref, detail, p)
 		doc.To = o.Email
 	default:
 		if f.OwnerEmail == "" {

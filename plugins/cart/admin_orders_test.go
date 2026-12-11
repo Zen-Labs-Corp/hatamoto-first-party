@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"hatamoto.dev/sdk"
@@ -276,7 +277,7 @@ func TestAdminOrderDetail(t *testing.T) {
 }
 
 func TestAdminOrdersStatementsPassGuardWords(t *testing.T) {
-	for _, s := range []string{sqlTabToPack, sqlTabToCollect, sqlTabShipped, sqlTabAll, sqlTabWithdrawals, sqlAdminOrder} {
+	for _, s := range []string{sqlTabToPack, sqlTabToCollect, sqlTabShipped, sqlTabPartly, sqlTabAll, sqlTabWithdrawals, sqlAdminOrder} {
 		assertGuardWords(t, s)
 	}
 }
@@ -304,7 +305,7 @@ func TestAdminShip(t *testing.T) {
 		t.Fatalf("ship = %d %s", code, body)
 	}
 	if count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'shipped' AND shipped_at IS NOT NULL AND tracking_url = 'https://track.example/t/1'`, id) != 1 ||
-		count(t, e, `SELECT count(*) FROM mail_queue WHERE dedupe = 'order_shipped:' || $1::bigint::text AND kind = 'order_shipped'`, id) != 1 {
+		count(t, e, `SELECT count(*) FROM mail_queue WHERE dedupe ~ ('^order_shipped:' || $1::bigint::text || ':[0-9]+$') AND kind = 'order_shipped'`, id) != 1 {
 		t.Error("the order is not shipped with its link and one mail")
 	}
 	// Twice, and a collection order: 409, still one mail.
@@ -324,7 +325,8 @@ func TestAdminShip(t *testing.T) {
 	if code, _, _ := adminCall(t, "POST", "/admin/orders/{id}/ship", "owner", 987654, nil, `{}`); code != 409 {
 		t.Errorf("unknown order = %d, want 409", code)
 	}
-	assertGuardWords(t, shipSQL)
+	assertGuardWords(t, shipPartsSQL)
+	assertGuardWords(t, readySQL)
 }
 
 func TestAdminReadyAndCollected(t *testing.T) {
@@ -366,4 +368,603 @@ func TestAdminReadyAndCollected(t *testing.T) {
 	}
 	assertGuardWords(t, readySQL)
 	assertGuardWords(t, collectedSQL)
+}
+
+// shipPost ships through the route and returns the status code and answer.
+func shipPost(t *testing.T, id int64, body string) (int, map[string]any) {
+	t.Helper()
+	code, m, _ := adminCall(t, "POST", "/admin/orders/{id}/ship", "editor", id, nil, body)
+	return code, m
+}
+
+// Two parcels: the order is partly_shipped with no shipped_at until the last
+// unit is out, each parcel has its own mail row and its own event.
+func TestPGShipPartsTwoParcels(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 2, true, 0}, {"p2", "", 1, true, 0}}})
+
+	if code, m := shipPost(t, id, `{"tracking_url":"https://track.example/a","lines":[{"pos":1,"qty":2}]}`); code != 200 || m["status"] != "partly_shipped" {
+		t.Fatalf("first parcel = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'partly_shipped' AND shipped_at IS NULL AND tracking_url = 'https://track.example/a'`, id); n != 1 {
+		t.Error("after parcel 1 the order is not partly_shipped with no shipped_at")
+	}
+	if code, m := shipPost(t, id, `{"lines":[{"pos":2,"qty":1}]}`); code != 200 || m["status"] != "shipped" {
+		t.Fatalf("second parcel = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'shipped' AND shipped_at IS NOT NULL AND tracking_url = 'https://track.example/a'`, id); n != 1 {
+		t.Error("after parcel 2 the order is not shipped with shipped_at")
+	}
+	if n := count(t, e, `SELECT count(*) FROM fulfilments WHERE order_id = $1`, id); n != 2 {
+		t.Errorf("fulfilments = %d, want 2", n)
+	}
+	if n := count(t, e, `SELECT count(DISTINCT dedupe) FROM mail_queue WHERE order_id = $1 AND kind = 'order_shipped'`, id); n != 2 {
+		t.Errorf("order_shipped mails = %d, want 2 with distinct dedupe keys", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'status' AND actor <> '' AND text LIKE '%shipped parcel %'`, id); n != 2 {
+		t.Errorf("ship events = %d, want 2", n)
+	}
+	// Nothing is left: a third ship is refused.
+	if code, _ := shipPost(t, id, `{}`); code != 409 {
+		t.Errorf("ship of a shipped order = %d, want 409", code)
+	}
+}
+
+// A request over what is left, a unit that was refunded back, an unknown line
+// and a parcel with nothing in it are refused with 409 and change nothing.
+func TestPGShipNeverOverships(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 3, true, 1}}})
+	before := snapshot(t, e)
+	for _, body := range []string{
+		`{"lines":[{"pos":1,"qty":3}]}`, // 3 sold, 1 restocked: only 2 can go
+		`{"lines":[{"pos":9,"qty":1}]}`,
+	} {
+		if code, _ := shipPost(t, id, body); code != 409 {
+			t.Errorf("ship %s = %d, want 409", body, code)
+		}
+	}
+	if snapshot(t, e) != before || count(t, e, `SELECT count(*) FROM fulfilments`) != 0 {
+		t.Fatal("a refused ship changed something")
+	}
+	if code, _ := shipPost(t, id, `{"lines":[{"pos":1,"qty":1}]}`); code != 200 {
+		t.Fatalf("ship 1 of 2 = %d", code)
+	}
+	if code, _ := shipPost(t, id, `{"lines":[{"pos":1,"qty":2}]}`); code != 409 {
+		t.Errorf("ship 2 with 1 left = %d, want 409", code)
+	}
+	if code, m := shipPost(t, id, `{}`); code != 200 || m["status"] != "shipped" {
+		t.Errorf("ship the rest = %d %v", code, m)
+	}
+	// Bad bodies never reach the database.
+	for _, body := range []string{`{"lines":[{"pos":1,"qty":0}]}`, `{"lines":[{"pos":1,"qty":1},{"pos":1,"qty":1}]}`, `{"lines":[{"pos":0,"qty":1}]}`} {
+		if code, _ := shipPost(t, id, body); code != 400 {
+			t.Errorf("ship %s = %d, want 400", body, code)
+		}
+	}
+}
+
+// Two ships of the same order at once: one parcel, one winner.
+func TestPGShipConcurrent(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{})
+	codes := make(chan int, 2)
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			code, _ := shipPost(t, id, `{}`)
+			codes <- code
+		}()
+	}
+	wg.Wait()
+	close(codes)
+	wins := 0
+	for c := range codes {
+		if c == 200 {
+			wins++
+		} else if c != 409 {
+			t.Errorf("a ship answered %d", c)
+		}
+	}
+	if wins != 1 {
+		t.Errorf("%d ships won, want 1", wins)
+	}
+	if n := count(t, e, `SELECT count(*) FROM fulfilments WHERE order_id = $1`, id); n != 1 {
+		t.Errorf("fulfilments = %d, want 1", n)
+	}
+}
+
+func TestTrackingURLHTTPSOnly(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{})
+	for _, link := range []string{"http://track.example/t/1", "https://user:pw@track.example/t/1", "https://user@track.example/t/1"} {
+		if code, _ := shipPost(t, id, `{"tracking_url":"`+link+`"}`); code != 400 {
+			t.Errorf("tracking %q = %d, want 400", link, code)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM fulfilments`); n != 0 {
+		t.Fatal("a refused link shipped the order")
+	}
+	if code, _ := shipPost(t, id, `{"tracking_url":"https://track.example/t/1"}`); code != 200 {
+		t.Errorf("an https link = %d, want 200", code)
+	}
+}
+
+// The mail of a parcel lists that parcel's lines and link only.
+func TestShippedMailListsParcelLines(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 2, true, 0}, {"p2", "", 1, true, 0}}})
+	if code, _ := shipPost(t, id, `{"tracking_url":"https://track.example/one","lines":[{"pos":1,"qty":1}]}`); code != 200 {
+		t.Fatal("parcel 1")
+	}
+	if code, _ := shipPost(t, id, `{"tracking_url":"https://track.example/two","lines":[{"pos":2,"qty":1}]}`); code != 200 {
+		t.Fatal("parcel 2")
+	}
+	for _, c := range []struct{ detail, want, not, link, notLink string }{
+		{"1", "p1: \u00d7 1", "p2", "https://track.example/one", "https://track.example/two"},
+		{"2", "p2: \u00d7 1", "p1", "https://track.example/two", "https://track.example/one"},
+	} {
+		fid := count(t, e, `SELECT id FROM fulfilments WHERE order_id = $1 ORDER BY id OFFSET $2 LIMIT 1`, id, map[string]int{"1": 0, "2": 1}[c.detail])
+		m, ok, err := compose(mailOrderShipped, id, strconv.FormatInt(fid, 10))
+		if err != nil || !ok {
+			t.Fatalf("compose parcel %s = %v %v", c.detail, ok, err)
+		}
+		if !strings.Contains(m.Text, c.want) || strings.Contains(m.Text, c.not) || !strings.Contains(m.Text, c.link) || strings.Contains(m.Text, c.notLink) {
+			t.Errorf("parcel %s mail:\n%s", c.detail, m.Text)
+		}
+	}
+	// A mail queued by 0.1 has no parcel in its key: it speaks of the order.
+	if m, ok, err := compose(mailOrderShipped, id, ""); err != nil || !ok || !strings.Contains(m.Text, "has left the shop") {
+		t.Errorf("whole-order mail = %v %v %q", ok, err, m.Text)
+	}
+}
+
+// search runs the All tab with filters as role owner.
+func search(t *testing.T, q map[string]string) []int64 {
+	t.Helper()
+	q["tab"] = "all"
+	code, m, body := adminCall(t, "GET", "/admin/orders", "editor", 0, q, "")
+	if code != 200 {
+		t.Fatalf("search %v = %d %s", q, code, body)
+	}
+	return rowIDs(m)
+}
+
+func TestPGSearchNumberExact(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	a, _ := seedOrder(t, e, seedOrd{})
+	b, _ := seedOrder(t, e, seedOrd{})
+	na := count(t, e, `SELECT number FROM orders WHERE id = $1`, a)
+	for _, q := range []string{strconv.FormatInt(na, 10), "HL-" + strconv.FormatInt(na, 10), "hl-" + strconv.FormatInt(na, 10)} {
+		if got := search(t, map[string]string{"q": q}); !sameIDs(got, a) {
+			t.Errorf("q=%q = %v, want only %d (not %d)", q, got, a, b)
+		}
+	}
+	if got := search(t, map[string]string{"q": "999999"}); len(got) != 0 {
+		t.Errorf("unknown number = %v", got)
+	}
+}
+
+func TestPGSearchEmailPrefixCaseless(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	a, _ := seedOrder(t, e, seedOrd{Email: "Alice.Smith@example.com"})
+	b, _ := seedOrder(t, e, seedOrd{Email: "bob@example.org"})
+	seed(t, e, `UPDATE orders SET name = 'Carol Jones' WHERE id = $1`, b)
+	if got := search(t, map[string]string{"q": "ALICE.sm"}); !sameIDs(got, a) {
+		t.Errorf("email prefix = %v, want %d", got, a)
+	}
+	if got := search(t, map[string]string{"q": "carol"}); !sameIDs(got, b) {
+		t.Errorf("name prefix = %v, want %d", got, b)
+	}
+	if got := search(t, map[string]string{"q": "smith"}); len(got) != 0 {
+		t.Errorf("a prefix search matched the middle: %v", got)
+	}
+}
+
+func TestPGSearchLikeEscapes(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	seedOrder(t, e, seedOrd{Email: "a@example.com"})
+	pct, _ := seedOrder(t, e, seedOrd{Email: "100%off@example.com"})
+	if got := search(t, map[string]string{"q": "%"}); len(got) != 0 {
+		t.Errorf("%% matched everything: %v", got)
+	}
+	if got := search(t, map[string]string{"q": "_"}); len(got) != 0 {
+		t.Errorf("_ matched everything: %v", got)
+	}
+	if got := search(t, map[string]string{"q": "100%o"}); !sameIDs(got, pct) {
+		t.Errorf("literal percent = %v, want %d", got, pct)
+	}
+}
+
+func TestPGFilterDateStatusTag(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	old, _ := seedOrder(t, e, seedOrd{})
+	mid, _ := seedOrder(t, e, seedOrd{Status: "shipped"})
+	newest, _ := seedOrder(t, e, seedOrd{})
+	seed(t, e, `UPDATE orders SET created_at = '2026-01-10T23:30:00Z' WHERE id = $1`, old)
+	seed(t, e, `UPDATE orders SET created_at = '2026-02-01T00:00:00Z', tags = '["gift","vip"]' WHERE id = $1`, mid)
+	seed(t, e, `UPDATE orders SET created_at = '2026-03-05T12:00:00Z', tags = '["gift"]' WHERE id = $1`, newest)
+	cases := []struct {
+		q    map[string]string
+		want []int64
+	}{
+		{map[string]string{"from": "2026-02-01"}, []int64{newest, mid}},
+		{map[string]string{"to": "2026-01-10"}, []int64{old}}, // inclusive of the whole day
+		{map[string]string{"from": "2026-01-11", "to": "2026-02-01"}, []int64{mid}},
+		{map[string]string{"status": "shipped"}, []int64{mid}},
+		{map[string]string{"tag": "gift"}, []int64{newest, mid}},
+		{map[string]string{"tag": "vip", "status": "shipped"}, []int64{mid}},
+		{map[string]string{"tag": "vip", "status": "paid"}, nil},
+	}
+	for _, c := range cases {
+		if got := search(t, c.q); !sameIDs(got, c.want...) {
+			t.Errorf("%v = %v, want %v", c.q, got, c.want)
+		}
+	}
+	// A filter keeps the paging cursor.
+	if got := search(t, map[string]string{"tag": "gift", "before": strconv.FormatInt(newest, 10)}); !sameIDs(got, mid) {
+		t.Errorf("filtered page = %v", got)
+	}
+}
+
+func TestSearchBadFiltersAre400(t *testing.T) {
+	// The request is refused before any query.
+	h := newFakeHost(t)
+	for _, q := range []map[string]string{
+		{"tab": "all", "from": "01/02/2026"}, {"tab": "all", "to": "2026-13-01"}, {"tab": "all", "status": "nope"},
+		{"tab": "all", "q": strings.Repeat("a", 101)}, {"tab": "all", "tag": strings.Repeat("a", 31)},
+		{"tab": "to_pack", "q": "x"}, {"tab": "shipped", "status": "paid"},
+	} {
+		if code, _, _ := adminCall(t, "GET", "/admin/orders", "owner", 0, q, ""); code != 400 {
+			t.Errorf("%v = %d, want 400", q, code)
+		}
+	}
+	if len(h.calls) != 0 {
+		t.Errorf("a refused search ran %d queries", len(h.calls))
+	}
+}
+
+func TestSearchCodeDeferred400(t *testing.T) {
+	for _, tab := range []string{"all", "to_pack"} {
+		code, m, _ := adminCall(t, "GET", "/admin/orders", "owner", 0, map[string]string{"tab": tab, "code": "SAVE10"}, "")
+		if code != 400 || !strings.Contains(m["error"].(string), "discounts") {
+			t.Errorf("code on %s = %d %v", tab, code, m)
+		}
+	}
+}
+
+func TestPGPartlyShippedTabCount(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	part, _ := seedOrder(t, e, seedOrd{Status: "partly_shipped"})
+	seedOrder(t, e, seedOrd{Status: "shipped"})
+	seedOrder(t, e, seedOrd{})
+	code, m, body := adminCall(t, "GET", "/admin/orders", "editor", 0, map[string]string{"tab": "partly_shipped"}, "")
+	if code != 200 || !sameIDs(rowIDs(m), part) {
+		t.Fatalf("partly_shipped = %d %s", code, body)
+	}
+	if c := m["counts"].(map[string]any); c["partly_shipped"] != 1.0 || c["to_pack"] != 1.0 {
+		t.Errorf("counts = %v", c)
+	}
+}
+
+func TestPGDetailHasEventsFulfilmentsTags(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 3, true, 0}, {"p2", "", 1, true, 0}}})
+	seed(t, e, `UPDATE orders SET tags = '["gift"]' WHERE id = $1`, id)
+	if code, m := shipPost(t, id, `{"lines":[{"pos":1,"qty":2}]}`); code != 200 || m["status"] != "partly_shipped" {
+		t.Fatalf("ship = %d %v", code, m)
+	}
+	seed(t, e, `INSERT INTO order_events (order_id, at, actor, kind, text) VALUES ($1, now() - interval '1 hour', 'u1', 'note', 'call first')`, id)
+	code, m, body := adminCall(t, "GET", "/admin/orders/{id}", "editor", id, nil, "")
+	if code != 200 {
+		t.Fatalf("detail = %d %s", code, body)
+	}
+	if tags := m["tags"].([]any); len(tags) != 1 || tags[0] != "gift" {
+		t.Errorf("tags = %v", tags)
+	}
+	fs := m["fulfilments"].([]any)
+	if len(fs) != 1 || fs[0].(map[string]any)["actor"] != "u1" || len(fs[0].(map[string]any)["lines"].([]any)) != 1 {
+		t.Errorf("fulfilments = %v", fs)
+	}
+	lines := m["lines"].([]any)
+	if l := lines[0].(map[string]any); l["shipped"] != 2.0 || l["left"] != 1.0 {
+		t.Errorf("line 1 = %v", l)
+	}
+	if l := lines[1].(map[string]any); l["shipped"] != 0.0 || l["left"] != 1.0 {
+		t.Errorf("line 2 = %v", l)
+	}
+	evs := m["events"].([]any)
+	if len(evs) != 2 || evs[0].(map[string]any)["kind"] != "status" || evs[1].(map[string]any)["text"] != "call first" {
+		t.Errorf("events = %v (newest first)", evs)
+	}
+	// The parcel list never carries what identifies a payment.
+	for _, secret := range []string{"pi_test_", "cs_test_", "token"} {
+		if strings.Contains(body, secret) {
+			t.Errorf("detail holds %q", secret)
+		}
+	}
+}
+
+func TestSearchEditorRowsNoContactExtras(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	seedOrder(t, e, seedOrd{})
+	_, m, _ := adminCall(t, "GET", "/admin/orders", "editor", 0, map[string]string{"tab": "all"}, "")
+	row := m["rows"].([]any)[0].(map[string]any)
+	for _, k := range []string{"phone", "ship_line1", "ship_name", "ship_city", "ship_postal_code", "note", "tracking_url"} {
+		if _, has := row[k]; has {
+			t.Errorf("list row has %s", k)
+		}
+	}
+	if tags, ok := row["tags"].([]any); !ok || len(tags) != 0 {
+		t.Errorf("tags = %v, want []", row["tags"])
+	}
+}
+
+func notePost(t *testing.T, role string, id int64, body string) (int, map[string]any) {
+	t.Helper()
+	code, m, _ := adminCall(t, "POST", "/admin/orders/{id}/note", role, id, nil, body)
+	return code, m
+}
+
+func TestPGNoteAdded(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{})
+	if code, m := notePost(t, "editor", id, `{"text":"  Call before delivery\nGate code 12  "}`); code != 200 || m["ok"] != true {
+		t.Fatalf("note = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'note' AND actor = 'u1' AND text = $2`,
+		id, "Call before delivery\nGate code 12"); n != 1 {
+		t.Errorf("the note event is missing or not trimmed (%d)", n)
+	}
+	// It shows on the timeline of the detail.
+	_, m, _ := adminCall(t, "GET", "/admin/orders/{id}", "editor", id, nil, "")
+	if evs := m["events"].([]any); len(evs) != 1 || evs[0].(map[string]any)["kind"] != "note" {
+		t.Errorf("events = %v", evs)
+	}
+	// An open checkout has no number yet and takes no note; an unknown id is 404.
+	open, _ := seedOrder(t, e, seedOrd{Status: "pending", Hold: "held"})
+	for _, bad := range []int64{open, 999999} {
+		if code, _ := notePost(t, "owner", bad, `{"text":"x"}`); code != 404 {
+			t.Errorf("note on %d = %d, want 404", bad, code)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events`); n != 1 {
+		t.Errorf("events = %d, want 1", n)
+	}
+}
+
+func TestNoteTooLong400(t *testing.T) {
+	h := newFakeHost(t)
+	for _, body := range []string{
+		`{"text":""}`, `{"text":"   "}`, `{"text":"` + strings.Repeat("a", 1001) + `"}`, `{"text":"bell\u0007"}`,
+		`{}`, `{"text":"x","extra":1}`, `not json`,
+	} {
+		if code, _ := notePost(t, "owner", 5, body); code != 400 {
+			t.Errorf("note %.30q = %d, want 400", body, code)
+		}
+	}
+	if len(h.calls) != 0 {
+		t.Errorf("a refused note ran %d queries", len(h.calls))
+	}
+	// 1000 characters (counted as characters, not bytes) fit.
+	h.answer = func(c call) (string, error) { return `{"done":true}`, nil }
+	if code, _ := notePost(t, "owner", 5, `{"text":"`+strings.Repeat("é", 1000)+`"}`); code != 200 {
+		t.Errorf("1000 characters = %d, want 200", code)
+	}
+}
+
+// A staff note is for staff: no buyer mail and not the /order page carries it.
+func TestPGNoteNeverInBuyerMailOrOrderPage(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, tok := seedOrder(t, e, seedOrd{})
+	const secret = "staff-only-remark-zx81"
+	if code, _ := notePost(t, "owner", id, `{"text":"`+secret+`"}`); code != 200 {
+		t.Fatal("note")
+	}
+	if code, _ := shipPost(t, id, `{"tracking_url":"https://track.example/1"}`); code != 200 {
+		t.Fatal("ship")
+	}
+	fid := count(t, e, `SELECT id FROM fulfilments WHERE order_id = $1`, id)
+	for _, c := range []struct{ kind, detail string }{
+		{mailOrderShipped, strconv.FormatInt(fid, 10)}, {mailOrderConfirmed, ""}, {mailOrderRefunded, "500"},
+	} {
+		m, ok, err := compose(c.kind, id, c.detail)
+		if err != nil || !ok {
+			t.Fatalf("compose %s = %v %v", c.kind, ok, err)
+		}
+		if b, _ := json.Marshal(m); strings.Contains(string(b), secret) {
+			t.Errorf("%s mail holds the note: %s", c.kind, b)
+		}
+	}
+	out := orderPage(sdk.PageContext{Path: "/order", Query: map[string]string{"t": tok}})
+	if b, _ := json.Marshal(out); strings.Contains(string(b), secret) || !strings.Contains(string(b), "cart_order") {
+		t.Errorf("order page = %s", b)
+	}
+}
+
+func tagsPost(t *testing.T, role string, id int64, body string) (int, map[string]any) {
+	t.Helper()
+	code, m, _ := adminCall(t, "POST", "/admin/orders/{id}/tags", role, id, nil, body)
+	return code, m
+}
+
+func TestPGTagsReplaceAndLimits(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{})
+	code, m := tagsPost(t, "editor", id, `{"tags":["Gift"," vip ","gift"]}`)
+	if got, _ := json.Marshal(m["tags"]); code != 200 || string(got) != `["Gift","vip"]` {
+		t.Fatalf("tags = %d %s", code, got)
+	}
+	if got := search(t, map[string]string{"tag": "vip"}); !sameIDs(got, id) {
+		t.Errorf("tag search = %v", got)
+	}
+	// The list replaces: an empty one clears.
+	if code, _ := tagsPost(t, "owner", id, `{"tags":["late"]}`); code != 200 {
+		t.Fatal("replace")
+	}
+	if tags := count(t, e, `SELECT jsonb_array_length(tags) FROM orders WHERE id = $1`, id); tags != 1 {
+		t.Errorf("tags after replace = %d, want 1", tags)
+	}
+	if code, _ := tagsPost(t, "owner", id, `{"tags":[]}`); code != 200 {
+		t.Fatal("clear")
+	}
+	if n := count(t, e, `SELECT jsonb_array_length(tags) FROM orders WHERE id = $1`, id); n != 0 {
+		t.Errorf("tags after clear = %d", n)
+	}
+	var eleven []string
+	for i := range 11 {
+		eleven = append(eleven, "t"+strconv.Itoa(i))
+	}
+	long, _ := json.Marshal(map[string]any{"tags": []string{strings.Repeat("x", 31)}})
+	tooMany, _ := json.Marshal(map[string]any{"tags": eleven})
+	for _, body := range []string{string(tooMany), string(long), `{"tags":[""]}`, `{"tags":["a\u0007"]}`, `{}`, `{"tags":null}`, `{"tags":"x"}`} {
+		if code, _ := tagsPost(t, "owner", id, body); code != 400 {
+			t.Errorf("tags %.40q = %d, want 400", body, code)
+		}
+	}
+	// 10 tags and a 30-character tag fit.
+	var ten []string
+	for i := range 9 {
+		ten = append(ten, "t"+strconv.Itoa(i))
+	}
+	ten = append(ten, strings.Repeat("x", 30))
+	okBody, _ := json.Marshal(map[string]any{"tags": ten})
+	if code, _ := tagsPost(t, "owner", id, string(okBody)); code != 200 {
+		t.Errorf("10 tags = %d, want 200", code)
+	}
+	if code, _ := tagsPost(t, "owner", 999999, `{"tags":[]}`); code != 404 {
+		t.Errorf("unknown order = %d, want 404", code)
+	}
+}
+
+func bulkShip(t *testing.T, role, body string) (int, map[string]any) {
+	t.Helper()
+	code, m, _ := adminCall(t, "POST", "/admin/orders/ship", role, 0, nil, body)
+	return code, m
+}
+
+func ids(list ...int64) string {
+	b, _ := json.Marshal(map[string]any{"ids": list})
+	return string(b)
+}
+
+func TestPGBulkShipMixed(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	a, _ := seedOrder(t, e, seedOrd{})
+	b, _ := seedOrder(t, e, seedOrd{Status: "paid_short", Lines: []seedLine{{"p1", "", 1, true, 0}, {"p2", "", 3, true, 0}}})
+	part, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 2, true, 0}, {"p2", "", 1, true, 0}}})
+	collect, _ := seedOrder(t, e, seedOrd{Method: "collection"})
+	done, _ := seedOrder(t, e, seedOrd{Status: "shipped"})
+	if code, _ := shipPost(t, part, `{"lines":[{"pos":1,"qty":1}]}`); code != 200 {
+		t.Fatal("first parcel")
+	}
+	code, m := bulkShip(t, "editor", ids(a, b, part, collect, done, 999999))
+	if code != 200 {
+		t.Fatalf("bulk = %d %v", code, m)
+	}
+	got := func(k string) []int64 {
+		var out []int64
+		for _, v := range m[k].([]any) {
+			out = append(out, int64(v.(float64)))
+		}
+		return out
+	}
+	if !sameIDs(got("shipped"), a, b, part) || !sameIDs(got("skipped"), collect, done, 999999) {
+		t.Errorf("shipped %v skipped %v", got("shipped"), got("skipped"))
+	}
+	for _, id := range []int64{a, b, part} {
+		if s := count(t, e, `SELECT (status = 'shipped' AND shipped_at IS NOT NULL)::int FROM orders WHERE id = $1`, id); s != 1 {
+			t.Errorf("order %d is not shipped", id)
+		}
+		if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind = 'order_shipped'`, id); n < 1 {
+			t.Errorf("order %d queued no mail", id)
+		}
+	}
+	// The partly shipped order got a second parcel with what was left.
+	if n := count(t, e, `SELECT count(*) FROM fulfilments WHERE order_id = $1`, part); n != 2 {
+		t.Errorf("parcels = %d, want 2", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM fulfilments WHERE order_id IN ($1, $2) AND tracking_url <> ''`, a, b); n != 0 {
+		t.Error("a bulk parcel has a tracking link")
+	}
+	// Run again: everything is skipped and nothing more is written.
+	_, m = bulkShip(t, "editor", ids(a, b, part))
+	if len(m["shipped"].([]any)) != 0 || len(m["skipped"].([]any)) != 3 {
+		t.Errorf("second run = %v", m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM fulfilments`); n != 4 {
+		t.Errorf("parcels = %d, want 4", n)
+	}
+}
+
+func TestBulkShip51Is400(t *testing.T) {
+	h := newFakeHost(t)
+	var many []int64
+	for i := range 51 {
+		many = append(many, int64(i+1))
+	}
+	for name, body := range map[string]string{
+		"51": ids(many...), "none": ids(), "dupe": ids(3, 3), "zero": ids(0), "negative": ids(-4),
+		"too big": ids(1 << 54), "extra key": `{"ids":[1],"all":true}`, "missing": `{}`,
+	} {
+		if code, _ := bulkShip(t, "owner", body); code != 400 {
+			t.Errorf("%s = %d, want 400", name, code)
+		}
+	}
+	if len(h.calls) != 0 {
+		t.Errorf("a refused bulk ship ran %d queries", len(h.calls))
+	}
+}
+
+// Editors note, tag and bulk ship; the routes need a signed-in user.
+func TestEditorCanNoteTagBulkShip(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{})
+	if code, _ := notePost(t, "editor", id, `{"text":"ok"}`); code != 200 {
+		t.Errorf("editor note = %d", code)
+	}
+	if code, _ := tagsPost(t, "editor", id, `{"tags":["a"]}`); code != 200 {
+		t.Errorf("editor tags = %d", code)
+	}
+	if code, m := bulkShip(t, "editor", ids(id)); code != 200 || len(m["shipped"].([]any)) != 1 {
+		t.Errorf("editor bulk = %d %v", code, m)
+	}
+	for _, c := range []struct{ pattern string }{{"/admin/orders/{id}/note"}, {"/admin/orders/{id}/tags"}, {"/admin/orders/ship"}} {
+		if code, _, _ := adminCall(t, "POST", c.pattern, "", 1, nil, `{}`); code != 403 {
+			t.Errorf("%s without a user = %d, want 403", c.pattern, code)
+		}
+	}
+}
+
+// The shipped mail speaks of part of the order only while units remain after
+// its parcel: a full single shipment is "Your order ... is on its way".
+func TestPGShippedMailWording(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	subject := func(id int64, n int) string {
+		t.Helper()
+		fid := count(t, e, `SELECT id FROM (SELECT id, row_number() OVER (ORDER BY id) AS n FROM fulfilments WHERE order_id = $1) x WHERE n = $2`, id, n)
+		m, ok, err := compose(mailOrderShipped, id, strconv.FormatInt(fid, 10))
+		if err != nil || !ok {
+			t.Fatalf("compose: ok %v err %v", ok, err)
+		}
+		return m.Subject
+	}
+	single, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 2, true, 0}, {"p2", "", 1, true, 0}}})
+	if code, m := shipPost(t, single, `{}`); code != 200 {
+		t.Fatalf("ship = %d %v", code, m)
+	}
+	if got := subject(single, 1); !strings.HasPrefix(got, "Your order ") || !strings.HasSuffix(got, " is on its way") {
+		t.Errorf("full single shipment subject = %q", got)
+	}
+	two, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 2, true, 0}, {"p2", "", 1, true, 0}}})
+	shipPost(t, two, `{"lines":[{"pos":1,"qty":2}]}`)
+	shipPost(t, two, `{"lines":[{"pos":2,"qty":1}]}`)
+	if got := subject(two, 1); !strings.HasPrefix(got, "Part of your order ") {
+		t.Errorf("first of two parcels subject = %q", got)
+	}
+	if got := subject(two, 2); !strings.HasPrefix(got, "Your order ") {
+		t.Errorf("last parcel subject = %q", got)
+	}
 }

@@ -104,7 +104,7 @@ Manifest `"ui": {"title": "Shop", "roles": ["owner", "editor"]}` (cart-admin). R
 |---|---|---|---|
 | `GET /admin/orders` | owner+editor | cart-admin | |
 | `GET /admin/orders/{id}` | owner+editor | cart-admin | |
-| `POST /admin/orders/{id}/ship` | owner+editor | cart-admin | tracking URL |
+| `POST /admin/orders/{id}/ship` | owner+editor | cart-admin | tracking URL; body `{"finish": true}` ships no parcel and moves a partly shipped order to shipped (409 otherwise) |
 | `POST /admin/orders/{id}/ready` | owner+editor | cart-admin | |
 | `POST /admin/orders/{id}/collected` | owner+editor | cart-admin | |
 | `POST /admin/orders/{id}/refund` | owner | cart-admin | full or part, restock tick |
@@ -558,6 +558,8 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `order_events` columns | `order_id`, `at`, `actor`, `kind`, `text` | 0.2 | cart-orders-v2 | `kind` `note`, `status`, `payment`, `refund` or `mail` |
 | `refunds` columns | `id`, `order_id`, `amount`, `stripe_refund_id`, `source`, `lines`, `restocked` | 0.2 | cart-orders-v2 | `stripe_refund_id` unique; `source` `admin` or `dashboard` |
 | `orders.tags` | jsonb list of strings | 0.2 | cart-orders-v2 | |
+| `orders.status` | adds `partly_shipped` | 0.2 | cart-orders-v2 | 009 replaces the 002 CHECK |
+| `order data kept` | the anonymiser also clears `fulfilments.tracking_url` and the `text` of `note` rows of `order_events` | 0.2 | cart-orders-v2 | refund rows hold no personal data and are kept |
 | `010_mail_texts.sql` | `mail_texts` | 0.2 | cart-emails | |
 | `mail_texts` columns | `name`, `subject`, `intro`, `footer`, `updated_by` | 0.2 | cart-emails | `name` is a section 29 email name; no row is the built-in text |
 | `011_downloads.sql` | `downloads`, `orders.digital_consent_at` | 0.3 | cart-digital | |
@@ -659,12 +661,12 @@ New tabs of the admin page (section 9 `ui`): Products, Collections, Discounts, T
 | `POST /admin/emails` | owner | 0.2 | cart-emails | saves one `mail_texts` row |
 | `GET /admin/emails/{name}/preview` | owner | 0.2 | cart-emails | |
 | `POST /admin/emails/{name}/test` | owner | 0.2 | cart-emails | sends to `owner_email` |
-| `GET /admin/customers` | owner+editor | 0.2 | cart-orders-v2 | |
+| `GET /admin/customers` | owner+editor | 0.2 | cart-orders-v2 | `flags` is empty until a consent record exists (0.3); the discount code order filter waits for cart-discounts |
 | `POST /admin/customers/export` | owner | 0.2 | cart-orders-v2 | one person's data; the address is a body field, never a query, so it stays out of access logs |
 | `POST /admin/customers/erase` | owner | 0.2 | cart-orders-v2 | one person's data |
 | `POST /admin/orders/{id}/note` | owner+editor | 0.2 | cart-orders-v2 | staff note into `order_events` |
 | `POST /admin/orders/{id}/tags` | owner+editor | 0.2 | cart-orders-v2 | |
-| `POST /admin/orders/ship` | owner+editor | 0.2 | cart-orders-v2 | mark several orders shipped |
+| `POST /admin/orders/ship` | owner+editor | 0.2 | cart-orders-v2 | mark up to 50 orders shipped, every remaining line, no tracking link |
 | `GET /admin/gift-cards` | owner | 0.3 | cart-giftcards | |
 | `POST /admin/gift-cards` | owner | 0.3 | cart-giftcards | issue, disable |
 | `GET /admin/reports` | owner | 0.3 | cart-reports-import | |

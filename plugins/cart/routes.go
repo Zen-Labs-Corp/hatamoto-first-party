@@ -72,6 +72,10 @@ func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
 	if r.Method == "GET" && (r.Pattern == routeFeed || (r.Pattern == "" && r.Path == routeFeed)) {
 		return feedRoute(), nil
 	}
+	// The summary is a private GET with its own failure answer, for the same reason.
+	if r.Method == "GET" && (r.Pattern == routeSummary || (r.Pattern == "" && r.Path == routeSummary)) {
+		return summaryRoute(r), nil
+	}
 	if isAdmin(r) {
 		return serveAdmin(r), nil
 	}

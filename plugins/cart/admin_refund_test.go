@@ -2,10 +2,16 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
+	"os"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // snapshot is every row of the tables a refund or cancel may touch, as text,
@@ -25,7 +31,9 @@ func snapshot(t *testing.T, e *pgEnvT) string {
 	err = tx.QueryRow(ctx, `SELECT (SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY id), '[]') FROM orders o)::text
   || (SELECT COALESCE(jsonb_agg(to_jsonb(l) ORDER BY order_id, pos), '[]') FROM order_lines l)::text
   || (SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY product_id, variant_key), '[]') FROM stock s)::text
-  || (SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY id), '[]') FROM mail_queue m)::text`).Scan(&s)
+  || (SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY id), '[]') FROM mail_queue m)::text
+  || (SELECT COALESCE(jsonb_agg(to_jsonb(r) ORDER BY id), '[]') FROM refunds r)::text
+  || (SELECT COALESCE(jsonb_agg(to_jsonb(v) ORDER BY at, kind, text), '[]') FROM order_events v)::text`).Scan(&s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,8 +42,11 @@ func snapshot(t *testing.T, e *pgEnvT) string {
 
 // stripeOK answers every Stripe call with a refund (or a session expiry).
 func stripeOK(map[string]any) (string, error) {
-	return `{"status":200,"body":"{\"id\":\"re_test_1\"}"}`, nil
+	return `{"status":200,"body":"{\"id\":\"re_test_` + strconv.FormatInt(refundSeq.Add(1), 10) + `\"}"}`, nil
 }
+
+// refundSeq numbers the refunds the fake Stripe answers with.
+var refundSeq atomic.Int64
 
 func stripeStatus(code string) func(map[string]any) (string, error) {
 	return func(map[string]any) (string, error) { return `{"status":` + code + `,"body":"{}"}`, nil }
@@ -114,10 +125,10 @@ func TestAdminRefundFullWithRestock(t *testing.T) {
 func TestSettlePassesTheActor(t *testing.T) {
 	h := newFakeHost(t)
 	answerWith(h, `{"done":true}`)
-	if _, err := settle(7, 0, 100, nil, false, mailOrderRefunded, "staff-1"); err != nil {
+	if _, err := settle(7, 0, 100, nil, false, mailOrderRefunded, "", "staff-1"); err != nil {
 		t.Fatal(err)
 	}
-	if len(h.calls) != 1 || len(h.calls[0].args) != 8 || h.calls[0].args[7] != "staff-1" {
+	if len(h.calls) != 1 || len(h.calls[0].args) != 9 || h.calls[0].args[8] != "staff-1" {
 		t.Errorf("calls = %+v", h.calls)
 	}
 }
@@ -252,25 +263,25 @@ func TestSettleStaleStateChangesNothing(t *testing.T) {
 	seedStock(t, e, "p1", "", 8)
 	id, _ := seedOrder(t, e, seedOrd{Refunded: 500})
 	before := snapshot(t, e)
-	res, err := settle(id, 0, 100, []restockLine{{Pos: 1, Qty: 1}}, false, mailOrderRefunded, "u1")
+	res, err := settle(id, 0, 100, []restockLine{{Pos: 1, Qty: 1}}, false, mailOrderRefunded, "", "u1")
 	if err != nil || res.Done {
 		t.Fatalf("stale settle: done %v err %v", res.Done, err)
 	}
 	// Over-refund and a cancel that would leave money unrefunded are refused too.
-	if res, err := settle(id, 500, 2000, nil, false, mailOrderRefunded, "u1"); err != nil || res.Done {
+	if res, err := settle(id, 500, 2000, nil, false, mailOrderRefunded, "", "u1"); err != nil || res.Done {
 		t.Errorf("over-refund: done %v err %v", res.Done, err)
 	}
-	if res, err := settle(id, 500, 0, nil, true, mailOrderCancelled, "u1"); err != nil || res.Done {
+	if res, err := settle(id, 500, 0, nil, true, mailOrderCancelled, "", "u1"); err != nil || res.Done {
 		t.Errorf("cancel with money left: done %v err %v", res.Done, err)
 	}
 	if snapshot(t, e) != before {
 		t.Error("a refused settle changed the database")
 	}
 	// The matching state applies once; the same call again is stale.
-	if res, err := settle(id, 500, 100, []restockLine{{Pos: 1, Qty: 1}}, false, mailOrderRefunded, "u1"); err != nil || !res.Done || res.Restocked != 1 {
+	if res, err := settle(id, 500, 100, []restockLine{{Pos: 1, Qty: 1}}, false, mailOrderRefunded, "", "u1"); err != nil || !res.Done || res.Restocked != 1 {
 		t.Fatalf("settle: %+v err %v", res, err)
 	}
-	if res, _ := settle(id, 500, 100, []restockLine{{Pos: 1, Qty: 1}}, false, mailOrderRefunded, "u1"); res.Done {
+	if res, _ := settle(id, 500, 100, []restockLine{{Pos: 1, Qty: 1}}, false, mailOrderRefunded, "", "u1"); res.Done {
 		t.Error("the same settle applied twice")
 	}
 	if onHand(t, e, "p1") != 9 {
@@ -284,7 +295,7 @@ func TestSettleSkipsUntrackedStock(t *testing.T) {
 	e, _ := adminShop(t, stripeOK)
 	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, updated_at, tracked) VALUES ('p1', '', 4, 0, now(), false)`)
 	id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 2, true, 0}}})
-	res, err := settle(id, 0, 100, []restockLine{{Pos: 1, Qty: 2}}, false, mailOrderRefunded, "u1")
+	res, err := settle(id, 0, 100, []restockLine{{Pos: 1, Qty: 2}}, false, mailOrderRefunded, "", "u1")
 	if err != nil || !res.Done {
 		t.Fatalf("settle: %+v err %v", res, err)
 	}
@@ -443,4 +454,412 @@ func TestAdminCancelRefusedStates(t *testing.T) {
 		t.Error("a refused cancel called Stripe or changed the database")
 	}
 	assertGuardWords(t, cancelHeldStmt)
+}
+
+// Two part refunds give two refunds rows with distinct Stripe ids, the lines
+// and the units put back.
+func TestPGRefundRecordsStripeID(t *testing.T) {
+	e, _ := adminShop(t, stripeOK)
+	seedStock(t, e, "p1", "", 8)
+	id, _ := seedOrder(t, e, seedOrd{})
+	if code, m := refundPost(t, "owner", id, `{"amount":1000,"restock":[{"pos":1,"qty":1}]}`); code != 200 {
+		t.Fatalf("first refund = %d %v", code, m)
+	}
+	if code, m := refundPost(t, "owner", id, `{"amount":500}`); code != 200 {
+		t.Fatalf("second refund = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(DISTINCT stripe_refund_id) FROM refunds WHERE order_id = $1 AND source = 'admin' AND stripe_refund_id LIKE 're\_test\_%'`, id); n != 2 {
+		t.Errorf("distinct Stripe refund ids = %d, want 2", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM refunds WHERE order_id = $1 AND amount = 1000 AND restocked = 1 AND lines = '[{"pos":1,"qty":1}]'::jsonb`, id); n != 1 {
+		t.Error("the first refund row lacks its amount, lines or restocked count")
+	}
+	if n := count(t, e, `SELECT count(*) FROM refunds WHERE order_id = $1 AND amount = 500 AND restocked = 0 AND lines = '[]'::jsonb`, id); n != 1 {
+		t.Error("the second refund row is wrong")
+	}
+}
+
+func TestPGRefundWritesEvent(t *testing.T) {
+	e, _ := adminShop(t, stripeOK)
+	id, _ := seedOrder(t, e, seedOrd{})
+	if code, m := refundPost(t, "owner", id, `{"amount":700}`); code != 200 {
+		t.Fatalf("refund = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'refund' AND text = 'refunded 700' AND actor <> '' AND actor <> 'stripe'`, id); n != 1 {
+		t.Errorf("refund events = %d, want 1 with the staff user as actor", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1`, id); n != 1 {
+		t.Errorf("events = %d, want exactly 1", n)
+	}
+	// A stale settle writes no event.
+	before := snapshot(t, e)
+	if res, err := settle(id, 0, 100, nil, false, mailOrderRefunded, "re_stale", "owner-1"); err != nil || res.Done {
+		t.Fatalf("stale settle: %+v %v", res, err)
+	}
+	if snapshot(t, e) != before {
+		t.Error("a refused settle wrote a row")
+	}
+}
+
+func TestPGCancelWritesStatusEvent(t *testing.T) {
+	e, _ := adminShop(t, stripeOK)
+	id, _ := seedOrder(t, e, seedOrd{})
+	if code, m := cancelPost(t, "owner", id, `{"refund":true}`); code != 200 {
+		t.Fatalf("cancel = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'status' AND text = 'cancelled'`, id); n != 1 {
+		t.Errorf("status events = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM refunds WHERE order_id = $1 AND amount = 2495 AND source = 'admin'`, id); n != 1 {
+		t.Error("the cancel refund was not recorded")
+	}
+}
+
+func TestPGPaymentWritesEvent(t *testing.T) {
+	e := openPG(t)
+	id, _ := paidOrder(t, e)
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'payment' AND actor = 'stripe' AND text = 'paid 1000'`, id); n != 1 {
+		t.Errorf("payment events = %d, want 1", n)
+	}
+	// A replay of the payment changes nothing, so it adds no event.
+	if got, err := sellOrder(paidIn{OrderID: id, Intent: "pi_1", Amount: 1000, Email: "a@example.org"}); err != nil || got != outcomeNoop {
+		t.Fatalf("replay = %q %v", got, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1`, id); n != 1 {
+		t.Errorf("events after a replay = %d, want 1", n)
+	}
+	// A payment that arrives with the units gone is recorded too.
+	seedStock(t, e, "gone", "", 1)
+	late := reserveLapsed(t, "gone")
+	if _, err := expireHolds(10); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := markPaidShort(paidIn{OrderID: late, Amount: 700, Email: "g@example.org"}); err != nil || !ok {
+		t.Fatalf("markPaidShort = %v %v", ok, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'payment' AND text = 'paid 700'`, late); n != 1 {
+		t.Errorf("paid_short events = %d, want 1", n)
+	}
+}
+
+// The mail event statement runs on a real database and ignores order 0.
+func TestPGMailEventStatement(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{})
+	if err := dbExec(sqlMailEvent, id, stamp(now()), mailOrderShipped); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbExec(sqlMailEvent, int64(0), stamp(now()), mailOwnerLowStock); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'mail' AND actor = 'system' AND text = 'order_shipped'`, id); n != 1 {
+		t.Errorf("mail events = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events`); n != 1 {
+		t.Errorf("events = %d, want 1 (order 0 writes none)", n)
+	}
+}
+
+// mirrorStripe is a Stripe that lists the given refunds of any charge and
+// answers a refund with the id re_x.
+func mirrorStripe(rows ...stripeRefundRow) func(map[string]any) (string, error) {
+	return func(a map[string]any) (string, error) {
+		if a["method"] == "POST" {
+			return `{"status":200,"body":"{\"id\":\"re_x\"}"}`, nil
+		}
+		list, _ := json.Marshal(map[string]any{"data": rows})
+		cell, _ := json.Marshal(map[string]any{"status": 200, "body": string(list)})
+		return string(cell), nil
+	}
+}
+
+func mirror(t *testing.T, id int64) string {
+	t.Helper()
+	f, err := readFlow()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := applyChargeRefunded(f, "ch_test_1", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// The same refund again, under any event id, changes nothing: one row, one
+// event, one mail, the amount raised once.
+func TestPGMirrorIdempotent(t *testing.T) {
+	e, _ := adminShop(t, mirrorStripe(stripeRefundRow{ID: "re_d1", Amount: 700, Status: "succeeded"}))
+	id, _ := seedOrder(t, e, seedOrd{})
+	if out := mirror(t, id); out != "refunded" {
+		t.Fatalf("first mirror = %q", out)
+	}
+	before := snapshot(t, e)
+	if out := mirror(t, id); out != "noop" {
+		t.Errorf("second mirror = %q, want noop", out)
+	}
+	if snapshot(t, e) != before {
+		t.Error("a repeated refund changed the database")
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND refunded_amount = 700 AND status = 'paid'`, id); n != 1 {
+		t.Error("the order was not raised to 700")
+	}
+	if n := count(t, e, `SELECT count(*) FROM refunds WHERE order_id = $1 AND source = 'dashboard' AND stripe_refund_id = 're_d1' AND amount = 700`, id); n != 1 {
+		t.Error("no dashboard refund row")
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'refund' AND actor = 'stripe'`, id); n != 1 {
+		t.Errorf("refund events = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND dedupe = 'order_refunded:' || $1::bigint::text || ':700'`, id); n != 1 {
+		t.Error("no order_refunded mail keyed by the refunded total")
+	}
+}
+
+// An admin refund is in the table with its Stripe id: the webhook that
+// follows it finds it and adds nothing.
+func TestPGMirrorAfterAdminRefund(t *testing.T) {
+	e, _ := adminShop(t, mirrorStripe(stripeRefundRow{ID: "re_x", Amount: 1000, Status: "succeeded"}))
+	id, _ := seedOrder(t, e, seedOrd{})
+	if code, m := refundPost(t, "owner", id, `{"amount":1000}`); code != 200 {
+		t.Fatalf("refund = %d %v", code, m)
+	}
+	before := snapshot(t, e)
+	if out := mirror(t, id); out != "noop" {
+		t.Errorf("mirror after an admin refund = %q, want noop", out)
+	}
+	if snapshot(t, e) != before {
+		t.Error("the webhook counted an admin refund twice")
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND refunded_amount = 1000`, id); n != 1 {
+		t.Error("refunded_amount is not 1000")
+	}
+}
+
+func TestPGMirrorFullSetsRefunded(t *testing.T) {
+	for _, status := range []string{"paid", "paid_short", "partly_shipped", "shipped", "ready", "collected"} {
+		// 3000 is more than was paid: the order stops at what was paid.
+		e, _ := adminShop(t, mirrorStripe(stripeRefundRow{ID: "re_d1", Amount: 2000, Status: "succeeded"}, stripeRefundRow{ID: "re_d2", Amount: 1000, Status: "succeeded"}))
+		id, _ := seedOrder(t, e, seedOrd{Status: status})
+		if out := mirror(t, id); out != "refunded" {
+			t.Fatalf("%s: mirror = %q", status, out)
+		}
+		if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'refunded' AND refunded_amount = 2495 AND paid_amount = 2495`, id); n != 1 {
+			t.Errorf("%s: a full dashboard refund did not end as refunded at the paid amount", status)
+		}
+		if n := count(t, e, `SELECT count(*) FROM refunds WHERE order_id = $1 AND source = 'dashboard'`, id); n != 2 {
+			t.Errorf("%s: dashboard refund rows = %d, want 2", status, n)
+		}
+	}
+}
+
+func TestPGMirrorCancelledKeepsStatus(t *testing.T) {
+	e, _ := adminShop(t, mirrorStripe(stripeRefundRow{ID: "re_d1", Amount: 2495, Status: "succeeded"}))
+	id, _ := seedOrder(t, e, seedOrd{Status: "cancelled"})
+	if out := mirror(t, id); out != "refunded" {
+		t.Fatalf("mirror = %q", out)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'cancelled' AND refunded_amount = 2495`, id); n != 1 {
+		t.Error("a cancelled order changed status or missed the refunded amount")
+	}
+}
+
+// seedBackfilled is an order refunded under 0.1: refunded_amount is set and
+// the migration's refund row has no Stripe id.
+func seedBackfilled(t *testing.T, e *pgEnvT, refunded int64) int64 {
+	t.Helper()
+	id, _ := seedOrder(t, e, seedOrd{Refunded: refunded})
+	seed(t, e, `INSERT INTO refunds (order_id, amount, source) VALUES ($1, $2, 'admin')`, id, refunded)
+	return id
+}
+
+// A refund of 0.1 has no id in the table. After an admin refund, the webhook
+// lists both and must add nothing: no raise, no mail, no event.
+func TestPGMirrorAfterBackfillAndAdminRefund(t *testing.T) {
+	e, _ := adminShop(t, mirrorStripe(stripeRefundRow{ID: "re_old", Amount: 300, Status: "succeeded"}, stripeRefundRow{ID: "re_x", Amount: 200, Status: "succeeded"}))
+	id := seedBackfilled(t, e, 300)
+	if code, m := refundPost(t, "owner", id, `{"amount":200}`); code != 200 {
+		t.Fatalf("refund = %d %v", code, m)
+	}
+	mails := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind = $2`, id, mailOrderRefunded)
+	events := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1`, id)
+	if out := mirror(t, id); out != "noop" {
+		t.Errorf("mirror = %q, want noop", out)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND refunded_amount = 500 AND status = 'paid'`, id); n != 1 {
+		t.Error("refunded_amount is not 500: the old refund was counted twice")
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind = $2`, id, mailOrderRefunded); n != mails {
+		t.Error("the webhook queued a refund mail")
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1`, id); n != events {
+		t.Error("the webhook wrote an event")
+	}
+}
+
+// Only the dashboard refund is new after a backfill: 300 + 100 = 400.
+func TestPGMirrorAfterBackfillAndDashboardRefund(t *testing.T) {
+	e, _ := adminShop(t, mirrorStripe(stripeRefundRow{ID: "re_old", Amount: 300, Status: "succeeded"}, stripeRefundRow{ID: "re_dash", Amount: 100, Status: "succeeded"}))
+	id := seedBackfilled(t, e, 300)
+	if out := mirror(t, id); out != "refunded" {
+		t.Fatalf("mirror = %q", out)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND refunded_amount = 400`, id); n != 1 {
+		t.Error("refunded_amount is not 400")
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND dedupe = 'order_refunded:' || $1::bigint::text || ':400'`, id); n != 1 {
+		t.Error("no refund mail for 400")
+	}
+}
+
+// The back-order that is refunded and restocked leaves nothing to ship: the
+// partly shipped order becomes shipped, dated by its last parcel.
+func TestPGRefundRestockFinishesPartlyShipped(t *testing.T) {
+	e, _ := adminShop(t, stripeOK)
+	seedStock(t, e, "p2", "", 5)
+	id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 1, true, 0}, {"p2", "", 1, true, 0}}})
+	if code, m := shipPost(t, id, `{"lines":[{"pos":1,"qty":1}]}`); code != 200 || m["status"] != "partly_shipped" {
+		t.Fatalf("parcel = %d %v", code, m)
+	}
+	code, m := refundPost(t, "owner", id, `{"amount":1000,"restock":[{"pos":2,"qty":1}]}`)
+	if code != 200 || m["status"] != "shipped" {
+		t.Fatalf("refund = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders o WHERE id = $1 AND status = 'shipped' AND shipped_at = (SELECT max(shipped_at) FROM fulfilments WHERE order_id = o.id)`, id); n != 1 {
+		t.Error("the order is not shipped at the time of its last parcel")
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'status' AND text = 'shipped'`, id); n != 1 {
+		t.Errorf("shipped events = %d, want 1", n)
+	}
+}
+
+// A shipped unit that came back and was restocked is not "left to ship", and
+// does not stop the other lines from going out.
+func TestPGReturnedShippedUnitDoesNotBlockShipping(t *testing.T) {
+	for _, body := range []string{`{}`, `{"lines":[{"pos":2,"qty":1}]}`} {
+		e, _ := adminShop(t, stripeOK)
+		seedStock(t, e, "p1", "", 5)
+		id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 1, true, 0}, {"p2", "", 1, true, 0}}})
+		if code, m := shipPost(t, id, `{"lines":[{"pos":1,"qty":1}]}`); code != 200 {
+			t.Fatalf("parcel = %d %v", code, m)
+		}
+		code, m := refundPost(t, "owner", id, `{"amount":1000,"restock":[{"pos":1,"qty":1}]}`)
+		if code != 200 || m["status"] != "partly_shipped" {
+			t.Fatalf("refund = %d %v", code, m)
+		}
+		if code, m := shipPost(t, id, body); code != 200 || m["status"] != "shipped" {
+			t.Errorf("ship %s = %d %v, want 200 shipped", body, code, m)
+		}
+	}
+}
+
+// A back-ordered line of a paid_short order that is refunded cannot go back to
+// stock; "nothing more to send" closes the order at the last parcel's time,
+// with no mail, and only for a partly shipped order.
+func TestPGFinishPartlyShipped(t *testing.T) {
+	e, _ := adminShop(t, stripeOK)
+	id, _ := seedOrder(t, e, seedOrd{Status: "paid_short", Hold: "none", Lines: []seedLine{{"p1", "", 1, true, 0}, {"p2", "", 1, true, 0}}})
+	if code, _ := shipPost(t, id, `{"finish":true}`); code != 409 {
+		t.Errorf("finish on a paid_short order = %d, want 409", code)
+	}
+	if code, m := shipPost(t, id, `{"lines":[{"pos":1,"qty":1}]}`); code != 200 || m["status"] != "partly_shipped" {
+		t.Fatalf("parcel = %d %v", code, m)
+	}
+	if code, m := refundPost(t, "owner", id, `{"amount":1000}`); code != 200 || m["status"] != "partly_shipped" {
+		t.Fatalf("refund = %d %v", code, m)
+	}
+	mails := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1`, id)
+	if code, _ := shipPost(t, id, `{"finish":true,"lines":[{"pos":2,"qty":1}]}`); code != 400 {
+		t.Errorf("finish with lines = %d, want 400", code)
+	}
+	if code, m := shipPost(t, id, `{"finish":true}`); code != 200 || m["status"] != "shipped" {
+		t.Fatalf("finish = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders o WHERE id = $1 AND status = 'shipped' AND shipped_at = (SELECT max(shipped_at) FROM fulfilments WHERE order_id = o.id)`, id); n != 1 {
+		t.Error("the order is not shipped at the time of its last parcel")
+	}
+	if n := count(t, e, `SELECT count(*) FROM fulfilments WHERE order_id = $1`, id); n != 1 {
+		t.Errorf("fulfilments = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1`, id); n != mails {
+		t.Error("finishing sent a mail")
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'status' AND text = 'shipped' AND actor <> ''`, id); n != 1 {
+		t.Errorf("shipped events = %d, want 1", n)
+	}
+	if code, _ := shipPost(t, id, `{"finish":true}`); code != 409 {
+		t.Errorf("second finish = %d, want 409", code)
+	}
+	paid, _ := seedOrder(t, e, seedOrd{})
+	if code, _ := shipPost(t, paid, `{"finish":true}`); code != 409 {
+		t.Errorf("finish on a paid order = %d, want 409", code)
+	}
+}
+
+// Two mirrors of the same charge that both wait for the order's row lock count
+// the refunds once: the one that waited must use what the first committed.
+func TestPGMirrorConcurrentCountsOnce(t *testing.T) {
+	e, _ := adminShop(t, mirrorStripe(stripeRefundRow{ID: "re_c", Amount: 10, Status: "succeeded"}, stripeRefundRow{ID: "re_d", Amount: 10, Status: "succeeded"}))
+	id, _ := seedOrder(t, e, seedOrd{})
+	ctx := context.Background()
+	hold, err := pgxpool.New(ctx, os.Getenv(pgEnv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hold.Close()
+	tx, err := hold.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SET LOCAL search_path = "+e.schema); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM orders WHERE id = $1 FOR UPDATE`, id); err != nil {
+		t.Fatal(err)
+	}
+	outs := make(chan string, 2)
+	for range 2 {
+		go func() {
+			f, err := readFlow()
+			if err != nil {
+				t.Error(err)
+			}
+			out, err := applyChargeRefunded(f, "ch_test_1", id)
+			if err != nil {
+				t.Error(err)
+			}
+			outs <- out
+		}()
+	}
+	// Let both statements start, and wait on the lock, before releasing it
+	// (asked outside the transaction, whose statistics are a snapshot).
+	for i := 0; ; i++ {
+		var waiting int
+		if err := hold.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting >= 2 {
+			break
+		}
+		if i > 500 {
+			rows, _ := tx.Query(ctx, `SELECT pid, state, wait_event_type, left(query,60) FROM pg_stat_activity WHERE datname = current_database()`)
+			for rows.Next() {
+				var a, b, c, d any
+				rows.Scan(&a, &b, &c, &d)
+				t.Log(a, b, c, d)
+			}
+			t.Fatal("the mirrors did not wait for the lock")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := []string{<-outs, <-outs}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND refunded_amount = 20`, id); n != 1 {
+		t.Errorf("refunded_amount is not 20 (mirrors answered %v)", got)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'refund' AND actor = 'stripe'`, id); n != 1 {
+		t.Error("the refund was recorded more than once")
+	}
 }

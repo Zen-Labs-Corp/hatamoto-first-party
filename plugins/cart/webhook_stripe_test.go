@@ -37,11 +37,14 @@ type hookHostT struct {
 	sell           func() (string, error)
 	paidShort      string
 	released       string
+	byIntent       string // the answer of sqlOrderByIntent: an order id or "null"
+	mirror         string // the answer of sqlMirrorRefunds
 }
 
 func newHookHost(t *testing.T) *hookHostT {
 	h := &hookHostT{fakeHost: newFakeHost(t), order: hookOrder(nil), regions: `[]`,
-		sell: func() (string, error) { return `{"outcome":"sold"}`, nil }, paidShort: `{"changed":true}`, released: `{"released":true}`}
+		sell: func() (string, error) { return `{"outcome":"sold"}`, nil }, paidShort: `{"changed":true}`, released: `{"released":true}`,
+		byIntent: `42`, mirror: `{"changed":true,"status":"refunded"}`}
 	h.settings = hookSettings
 	h.answer = func(c call) (string, error) {
 		switch c.sql {
@@ -62,6 +65,10 @@ func newHookHost(t *testing.T) *hookHostT {
 			return h.paidShort, nil
 		case releaseStmt:
 			return h.released, nil
+		case sqlOrderByIntent:
+			return h.byIntent, nil
+		case sqlMirrorRefunds:
+			return h.mirror, nil
 		}
 		return "null", nil
 	}
@@ -285,7 +292,7 @@ func TestWebhookUnpaidAndAsync(t *testing.T) {
 func TestWebhookIgnores(t *testing.T) {
 	body := event("evt_1", "checkout.session.completed", "paid", "")
 	for name, mod := range map[string]func(string) string{
-		"unknown type": func(b string) string { return strings.Replace(b, "checkout.session.completed", "charge.refunded", 1) },
+		"unknown type": func(b string) string { return strings.Replace(b, "checkout.session.completed", "customer.created", 1) },
 		"reference differs": func(b string) string {
 			return strings.Replace(b, `"order_ref":"`+testToken+`"`, `"order_ref":"`+strings.Repeat("a", 32)+`"`, 1)
 		},
@@ -491,5 +498,98 @@ func TestWebhookConcurrentShortPaymentIsFlagged(t *testing.T) {
 	q := h.statements(sqlQueueDoublePaid)
 	if out != `{"status":"second_payment"}` || len(q) != 1 || q[0].args[2] != mailOwnerDoublePaid+":42:pi_test_1" {
 		t.Errorf("%s %+v", out, q)
+	}
+}
+
+// chargeRefunded is a signed-event body for a refunded charge.
+func chargeRefunded(evID, ch, pi string) string {
+	return `{"id":"` + evID + `","type":"charge.refunded","data":{"object":{"id":"` + ch + `","object":"charge","payment_intent":"` + pi + `","amount_refunded":700,"refunds":{"data":[{"id":"re_embedded","amount":99999,"status":"succeeded"}]}}}}`
+}
+
+// refundList is the answer of GET /v1/refunds as the host's fetch cell.
+func refundList(rows ...string) string {
+	b, _ := json.Marshal(map[string]any{"status": 200, "body": `{"data":[` + strings.Join(rows, ",") + `]}`})
+	return string(b)
+}
+
+func TestWebhookChargeRefundedMirrors(t *testing.T) {
+	h := newHookHost(t)
+	h.fetch = func(map[string]any) (string, error) {
+		return refundList(`{"id":"re_d1","amount":700,"status":"succeeded"}`, `{"id":"re_d2","amount":50,"status":"failed"}`,
+			`{"id":"re_d3","amount":20,"status":"pending"}`, `{"id":"bad id","amount":5,"status":"succeeded"}`), nil
+	}
+	status, out := postHook(t, signedHook(chargeRefunded("evt_r1", "ch_test_1", "pi_test_1")))
+	if status != 200 || out != `{"status":"refunded"}` {
+		t.Fatalf("answer = %d %s", status, out)
+	}
+	if len(h.fetches) != 1 {
+		t.Fatalf("%d Stripe calls, want 1", len(h.fetches))
+	}
+	c := h.fetches[0]
+	if c["method"] != "GET" || c["url"] != "https://api.stripe.com/v1/refunds?charge=ch_test_1&limit=100" || c["body"] != nil {
+		t.Errorf("Stripe call = %v", c)
+	}
+	if _, has := c["headers"].(map[string]string)["Idempotency-Key"]; has {
+		t.Error("a read carries an idempotency key")
+	}
+	m := h.statements(sqlMirrorRefunds)
+	if len(m) != 1 || m[0].args[0] != int64(42) {
+		t.Fatalf("mirror statements = %+v, want one for order 42", m)
+	}
+	// The embedded list of the event is not used; failed refunds and bad ids are dropped.
+	list, _ := m[0].args[1].(string)
+	var rows []stripeRefundRow
+	if err := json.Unmarshal([]byte(list), &rows); err != nil || len(rows) != 2 || rows[0].ID != "re_d1" || rows[1].ID != "re_d3" {
+		t.Errorf("mirrored rows = %s", list)
+	}
+	if rec := h.statements(sqlEventRecord); len(rec) != 1 || rec[0].args[0] != "evt_r1" || rec[0].args[2] != int64(42) {
+		t.Errorf("event records = %+v", rec)
+	}
+	for _, s := range []string{sqlMirrorRefunds, sqlOrderByIntent} {
+		assertGuardWords(t, s)
+	}
+}
+
+func TestWebhookChargeRefundedReplay(t *testing.T) {
+	h := newHookHost(t)
+	h.seen = true
+	status, out := postHook(t, signedHook(chargeRefunded("evt_r1", "ch_test_1", "pi_test_1")))
+	if status != 200 || out != `{"status":"duplicate"}` || len(h.fetches) != 0 || len(h.statements(sqlMirrorRefunds)) != 0 {
+		t.Errorf("replay = %d %s, %d fetches", status, out, len(h.fetches))
+	}
+}
+
+func TestWebhookChargeRefundedUnknownCharge(t *testing.T) {
+	h := newHookHost(t)
+	h.byIntent = `null`
+	status, out := postHook(t, signedHook(chargeRefunded("evt_r1", "ch_test_1", "pi_other")))
+	if status != 200 || out != `{"status":"ignored"}` {
+		t.Errorf("unknown charge = %d %s", status, out)
+	}
+	if len(h.fetches) != 0 || len(h.statements(sqlMirrorRefunds)) != 0 || len(h.statements(sqlEventRecord)) != 0 {
+		t.Error("an unknown charge reached Stripe, the mirror or the event table")
+	}
+	// A body that is not a charge with ids is ignored before any call.
+	h = newHookHost(t)
+	body := strings.Replace(chargeRefunded("evt_r2", "ch_test_1", "pi_test_1"), `"object":"charge"`, `"object":"dispute"`, 1)
+	if _, out := postHook(t, signedHook(body)); out != `{"status":"ignored"}` || len(h.calls) != 0 {
+		t.Errorf("non-charge object: %s, %d db calls", out, len(h.calls))
+	}
+}
+
+func TestWebhookChargeRefundedStripeDown(t *testing.T) {
+	h := newHookHost(t)
+	h.fetch = func(map[string]any) (string, error) { return `{"status":500,"body":"{}"}`, nil }
+	if status, out := postHook(t, signedHook(chargeRefunded("evt_r1", "ch_test_1", "pi_test_1"))); status != 503 || out != `{"status":"unavailable"}` {
+		t.Errorf("Stripe down = %d %s, want 503", status, out)
+	}
+	if len(h.statements(sqlEventRecord)) != 0 || len(h.statements(sqlMirrorRefunds)) != 0 {
+		t.Error("a failed refund listing was recorded, so Stripe's retry would be dropped")
+	}
+	// The key lacks the Refunds read scope: 403 is a failure to retry, not a recorded event.
+	h = newHookHost(t)
+	h.fetch = func(map[string]any) (string, error) { return `{"status":403,"body":"{}"}`, nil }
+	if status, _ := postHook(t, signedHook(chargeRefunded("evt_r1", "ch_test_1", "pi_test_1"))); status != 503 || len(h.statements(sqlEventRecord)) != 0 {
+		t.Errorf("Stripe refused = %d, want 503 and no record", status)
 	}
 }

@@ -103,8 +103,9 @@ func ordersCSV(prefix string, rows []csvOrder, maxBytes int) (string, bool, erro
 	return buf.String(), true, w.Error()
 }
 
-// sqlOrdersCSV is a batch of numbered orders after the id in $1.
-const sqlOrdersCSV = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x.id, 'number', x.number, 'created', x.created_at, 'status', x.status,
+// csvSelectSQL is the head of a batch of numbered orders after the id in $1;
+// csvTailSQL ends it. A caller may add conditions between them.
+const csvSelectSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x.id, 'number', x.number, 'created', x.created_at, 'status', x.status,
   'method', x.method, 'name', COALESCE(x.name, ''), 'email', COALESCE(x.email, ''), 'phone', COALESCE(x.phone, ''),
   'line1', COALESCE(x.ship_line1, ''), 'line2', COALESCE(x.ship_line2, ''), 'city', COALESCE(x.ship_city, ''),
   'state', COALESCE(x.ship_state, ''), 'postal', COALESCE(x.ship_postal_code, ''), 'country', COALESCE(x.ship_country, ''),
@@ -113,7 +114,12 @@ const sqlOrdersCSV = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x.id, '
   'address_check', x.address_check) ORDER BY x.id), '[]'::jsonb)
 FROM (SELECT o.*, COALESCE((SELECT string_agg(COALESCE(NULLIF(l.sku, ''), l.name) || ' x' || l.qty, '; ' ORDER BY l.pos)
     FROM order_lines l WHERE l.order_id = o.id), '') AS items
-  FROM orders o WHERE o.number IS NOT NULL AND o.id > $1::bigint ORDER BY o.id LIMIT ` + csvBatchText + `) x`
+  FROM orders o WHERE o.number IS NOT NULL AND o.id > $1::bigint`
+
+const csvTailSQL = ` ORDER BY o.id LIMIT ` + csvBatchText + `) x`
+
+// sqlOrdersCSV is a batch of numbered orders after the id in $1.
+const sqlOrdersCSV = csvSelectSQL + csvTailSQL
 
 const csvBatchText = "500"
 

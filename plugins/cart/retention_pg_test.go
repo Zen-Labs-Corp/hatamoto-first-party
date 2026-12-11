@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"regexp"
 	"testing"
 	"time"
 )
@@ -18,7 +20,38 @@ func seedOldOrder(t *testing.T, e *pgEnvT, token, age string) int64 {
 	id := count(t, e, `SELECT id FROM orders WHERE token = $1`, token)
 	seed(t, e, `INSERT INTO order_lines (order_id, pos, product_id, name, unit_amount, qty, tracked) VALUES ($1, 1, 'p1', 'Tea towel', 1000, 2, true)`, id)
 	seed(t, e, `INSERT INTO withdrawals (order_id, requested_at, lines, reason) VALUES ($1, now(), '[{"pos":1,"qty":2}]', 'too small')`, id)
+	seed(t, e, `INSERT INTO fulfilments (order_id, lines, tracking_url, shipped_at, actor) VALUES ($1, '[{"pos":1,"qty":2}]', 'https://track.example/p1', now(), 'u1')`, id)
+	seed(t, e, `UPDATE orders SET tags = '["Sam Hill","vip"]'::jsonb WHERE id = $1`, id)
+	seed(t, e, `INSERT INTO order_events (order_id, at, actor, kind, text) VALUES ($1, now(), 'u1', 'note', 'Sam asked for a call'), ($1, now(), 'u1', 'status', 'shipped')`, id)
 	return id
+}
+
+// assertAnonymised checks an order the retention run or an erase has handled:
+// the personal columns, the withdrawal reason, the parcel link and the note
+// text are cleared, and what the books need stays.
+func assertAnonymised(t *testing.T, e *pgEnvT, id int64) {
+	t.Helper()
+	cleared := `SELECT count(*) FROM orders WHERE id = $1 AND anonymised_at IS NOT NULL AND email = '' AND name = '' AND phone = '' AND ship_name = ''
+    AND ship_line1 = '' AND ship_line2 = '' AND ship_city = '' AND ship_state = '' AND ship_postal_code = '' AND region = '' AND note = ''
+    AND tracking_url = '' AND stripe_session_url = '' AND ship_country = 'DE' AND payment_intent = 'pi_keep' AND total = 2500`
+	if n := count(t, e, cleared, id); n != 1 {
+		t.Errorf("order %d still holds personal data, is not stamped or lost what stays", id)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND tags = '[]'::jsonb`, id); n != 1 {
+		t.Errorf("order %d: the tags stay", id)
+	}
+	if n := count(t, e, `SELECT count(*) FROM withdrawals WHERE order_id = $1 AND reason = ''`, id); n != 1 {
+		t.Errorf("order %d: the withdrawal reason stays", id)
+	}
+	if n := count(t, e, `SELECT count(*) FROM fulfilments WHERE order_id = $1 AND tracking_url = '' AND lines = '[{"pos":1,"qty":2}]'::jsonb`, id); n != 1 {
+		t.Errorf("order %d: the parcel link stays or its lines changed", id)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'note' AND text = ''`, id); n != 1 {
+		t.Errorf("order %d: the note text stays", id)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'status' AND text = 'shipped'`, id); n != 1 {
+		t.Errorf("order %d: a status event changed", id)
+	}
 }
 
 func TestPGRetainOrders(t *testing.T) {
@@ -50,6 +83,10 @@ func TestPGRetainOrders(t *testing.T) {
 	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND anonymised_at IS NULL AND email = 'sam@example.org' AND note = 'leave at the door'`, recent); n != 1 {
 		t.Error("the recent order was touched")
 	}
+	if n := count(t, e, `SELECT count(*) FROM fulfilments WHERE order_id = $1 AND tracking_url <> ''`, recent) +
+		count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND text = 'Sam asked for a call'`, recent); n != 2 {
+		t.Error("the recent order's parcel link or note was touched")
+	}
 	if n := count(t, e, `SELECT count(*) FROM withdrawals WHERE order_id = $1 AND reason = 'too small'`, recent); n != 1 {
 		t.Error("the recent withdrawal was touched")
 	}
@@ -67,5 +104,41 @@ func TestPGRetainOrders(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM orders WHERE anonymised_at IS NOT NULL`); n != 1 {
 		t.Errorf("anonymised orders = %d, want 1", n)
+	}
+}
+
+// Retention clears the parcel links and the text of staff notes with the rest.
+func TestPGRetentionClearsNotesAndParcels(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"retention_years":6}`
+	old := seedOldOrder(t, e, "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "7 years")
+	if err := retainOrders(never); err != nil {
+		t.Fatal(err)
+	}
+	assertAnonymised(t, e, old)
+}
+
+// The 009 backfill gives every order with a refunded amount one admin refund
+// row without a Stripe id. The harness has already applied 009 to an empty
+// table, so the test seeds a refunded order and runs the file's INSERT again.
+func TestPGOrdersV2Backfill(t *testing.T) {
+	e := openPG(t)
+	id := seedOldOrder(t, e, "cccccccccccccccccccccccccccccccc", "1 year")
+	seedOldOrder(t, e, "dddddddddddddddddddddddddddddddd", "1 year")
+	seed(t, e, `UPDATE orders SET refunded_amount = 500, paid_amount = 2500 WHERE id = $1`, id)
+	raw, err := os.ReadFile("migrations/009_orders_v2.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stmt := regexp.MustCompile(`INSERT INTO refunds[^;]*;`).FindString(string(raw))
+	if stmt == "" {
+		t.Fatal("009 has no refunds backfill")
+	}
+	seed(t, e, stmt)
+	if n := count(t, e, `SELECT count(*) FROM refunds`); n != 1 {
+		t.Fatalf("refunds rows = %d, want 1 (only the refunded order)", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM refunds WHERE order_id = $1 AND amount = 500 AND source = 'admin' AND stripe_refund_id IS NULL AND lines = '[]'::jsonb`, id); n != 1 {
+		t.Error("the backfilled refund row has the wrong shape")
 	}
 }

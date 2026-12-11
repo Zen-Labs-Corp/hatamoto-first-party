@@ -43,8 +43,8 @@ func TestAdminRouteTableMatchesManifest(t *testing.T) {
 			t.Errorf("%s: owner = %v, manifest roles = %v", key, found.owner, mr.Roles)
 		}
 	}
-	if n != 22 || len(adminRoutes) != 22 {
-		t.Errorf("manifest has %d admin routes, table %d, want 22 both", n, len(adminRoutes))
+	if n != 28 || len(adminRoutes) != 28 {
+		t.Errorf("manifest has %d admin routes, table %d, want 28 both", n, len(adminRoutes))
 	}
 	for _, rt := range adminRoutes {
 		if !seen[rt.method+" "+rt.pattern] {
@@ -129,7 +129,7 @@ func TestAdminStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]any{
-		"ok": true, "role": "editor", "currency": "EUR", "order_prefix": "SH", "test_mode": true, "stripe_ready": true,
+		"ok": true, "role": "editor", "user_id": "u1", "currency": "EUR", "order_prefix": "SH", "test_mode": true, "stripe_ready": true,
 		"owner_email_set": true, "low_stock_threshold": float64(4), "low_stock_hour": "08:00", "time_zone": "UTC",
 	}
 	for k, v := range want {

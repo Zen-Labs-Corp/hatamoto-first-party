@@ -1,21 +1,31 @@
-// Shop admin page, Orders tab: the work queues, the order detail with the
-// fulfilment steps, refund and cancel (owner), the packing slip and the CSV
-// (owner). The frame cannot print or download: the slip is shown in the page
-// (print it from the browser) and the CSV in a box to copy.
+// Shop admin page, Orders tab: the work queues, search and filters, bulk ship
+// and bulk packing slips, the order detail with parcels, timeline, staff notes
+// and tags, refund and cancel (owner), the packing slip and the CSV (owner).
+// The frame cannot print or download: slips are shown in the page (print them
+// from the browser) and the CSV in a box to copy.
 const OrdersTab = (() => {
-  const SUBTABS = [["to_pack", "To pack"], ["to_collect", "To collect"], ["shipped", "Shipped"], ["withdrawals", "Withdrawals"], ["all", "All"]];
+  const SUBTABS = [["to_pack", "To pack"], ["partly_shipped", "Partly shipped"], ["to_collect", "To collect"], ["shipped", "Shipped"], ["not_paid", "Not paid"], ["withdrawals", "Withdrawals"], ["all", "All"]];
   const STATUS = {
-    paid: "paid", paid_short: "paid, short of stock", shipped: "shipped", ready: "ready to collect",
+    paid: "paid", paid_short: "paid, short of stock", partly_shipped: "partly shipped", shipped: "shipped", ready: "ready to collect",
     collected: "collected", refunded: "refunded", cancelled: "cancelled", pending: "checkout open",
   };
   const WITHDRAWAL = { received: "received", handled: "handled" };
-  const COUNTED = ["to_pack", "to_collect", "withdrawals"];
+  const COUNTED = ["to_pack", "partly_shipped", "to_collect", "withdrawals"];
+  const MAX_SELECT = 50;
+  const SLIP_PARALLEL = 4;
+  const NOT_PAID_TEXT = "Unpaid checkouts appear here from 0.3.";
+  const CODE_HINT = "Filtering by discount code arrives with discounts.";
+  const FILTER_STATUSES = ["paid", "paid_short", "partly_shipped", "shipped", "ready", "collected", "refunded", "cancelled", "pending"];
+  const CAN_SHIP = ["paid", "paid_short", "partly_shipped"];
   const CSV_HINT = "Copy it (Ctrl+C) into a spreadsheet. The page cannot download a file.";
   const PRINT_HINT = "Print this page from your browser (Ctrl+P or \u2318P). Only the slip is printed.";
 
   const panel = () => $("#panel-orders");
   let current = "to_pack";
   let extraBox = el("div"); // refund, cancel and CSV forms open here
+  let filters = {}; // the search of the All tab: q, from, to, status, tag
+  let counts = {};
+  let selected = new Map(); // order id -> ref, for the bulk bar
 
   function statusText(s) { return STATUS[s] || s; }
 
@@ -30,13 +40,19 @@ const OrdersTab = (() => {
     return COUNTED.includes(key) ? `${name} (${counts[key] || 0})` : name;
   }
 
-  async function open(tab = current) {
+  // open shows a queue. Switching tabs drops the search; a search keeps it.
+  async function open(tab = current, search = {}) {
     current = tab;
+    filters = tab === "all" ? search : {};
+    selected = new Map();
     $("#slip").hidden = true;
     panel().hidden = false;
-    const data = await run(() => api("GET", "/admin/orders", null, { tab }));
-    if (!data) return;
-    const counts = data.counts || {};
+    let data = { rows: [] };
+    if (tab !== "not_paid") {
+      data = await run(() => api("GET", "/admin/orders", null, { tab, ...filters }));
+      if (!data) return;
+      counts = data.counts || counts;
+    }
     const head = el("div", { className: "row between" });
     const subs = el("div", { className: "subtabs" });
     for (const [key, name] of SUBTABS) {
@@ -47,8 +63,12 @@ const OrdersTab = (() => {
     const body = el("tbody");
     const rows = data.rows || [];
     const out = [head];
-    if (!rows.length) out.push(p("Nothing here.", "muted"));
+    if (tab === "all") out.push(searchForm());
+    if (tab === "not_paid") out.push(p(NOT_PAID_TEXT, "muted"));
+    else if (!rows.length) out.push(p("Nothing here.", "muted"));
     else {
+      const bulk = tab === "withdrawals" ? null : bulkBar();
+      if (bulk) out.push(bulk);
       const table = tab === "withdrawals" ? withdrawalTable(body) : orderTable(body);
       fill(body, rows, tab);
       out.push(scrolling(table));
@@ -57,6 +77,93 @@ const OrdersTab = (() => {
     extraBox = el("div");
     out.push(extraBox);
     panel().replaceChildren(...out);
+  }
+
+  // searchForm is the filter row of the All tab.
+  function searchForm() {
+    const q = el("input", { type: "text", className: "wide", maxLength: 100, value: filters.q || "" });
+    const from = el("input", { type: "date", value: filters.from || "" });
+    const to = el("input", { type: "date", value: filters.to || "" });
+    const status = select([["", "Any status"], ...FILTER_STATUSES.map((s) => [s, statusText(s)])], filters.status || "");
+    const tag = el("input", { type: "text", maxLength: 30, value: filters.tag || "" });
+    const code = el("input", { type: "text", disabled: true });
+    const go = () => {
+      const f = { q: q.value.trim(), from: from.value, to: to.value, status: status.value, tag: tag.value.trim() };
+      return open("all", Object.fromEntries(Object.entries(f).filter(([, v]) => v)));
+    };
+    return el("div", { className: "panel-box search" },
+      el("div", { className: "row" }, labelled("Search: number, name, email", q), labelled("From", from), labelled("To", to),
+        labelled("Status", status), labelled("Tag", tag), labelled("Code", code), button("Search", go, { className: "primary" }),
+        button("Clear", () => open("all"))),
+      p(CODE_HINT, "muted small"));
+  }
+
+  // ---- Bulk bar: ship and print slips for the ticked orders
+
+  function bulkBar() {
+    const ship = button("Mark shipped (0)", bulkShip);
+    const slips = button("Print slips (0)", () => bulkSlips(false));
+    ship.disabled = slips.disabled = true;
+    bulkButtons = [[ship, "Mark shipped"], [slips, "Print slips"]];
+    return el("div", { className: "row bulk" }, ship, slips);
+  }
+  let bulkButtons = [];
+
+  function refreshBulk() {
+    for (const [b, text] of bulkButtons) {
+      b.textContent = `${text} (${selected.size})`;
+      b.disabled = selected.size === 0;
+    }
+  }
+
+  function pickBox(o) {
+    const box = el("input", { type: "checkbox", checked: selected.has(o.id) });
+    box.addEventListener("change", () => {
+      if (!box.checked) selected.delete(o.id);
+      else if (selected.size >= MAX_SELECT) { box.checked = false; say(`Select at most ${MAX_SELECT} orders.`, true); return; }
+      else selected.set(o.id, ref(o));
+      refreshBulk();
+    });
+    return el("label", { className: "pick-box" }, box, el("span", { className: "sr", textContent: `Select ${ref(o)}` }));
+  }
+
+  async function bulkShip() {
+    const ids = [...selected.keys()];
+    const res = await run(() => api("POST", "/admin/orders/ship", { ids }));
+    if (!res) return;
+    await open(current, filters);
+    say(`Shipped ${(res.shipped || []).length}, skipped ${(res.skipped || []).length}. Skipped orders were collection orders, already shipped or not paid.`);
+  }
+
+  // bulkSlips stacks the slip of each ticked order into the slip view, one
+  // page each. It reuses the per-order slip route, SLIP_PARALLEL at a time.
+  async function bulkSlips(hidePrices) {
+    const ids = [...selected.keys()];
+    const slips = new Array(ids.length);
+    let next = 0;
+    let failed = false;
+    const work = async () => {
+      while (next < ids.length && !failed) {
+        const i = next++;
+        const data = await run(() => api("GET", `/admin/orders/${ids[i]}/slip`, null, { hide_prices: hidePrices ? "1" : "0" }));
+        if (!data) { failed = true; return; }
+        slips[i] = data.slip;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(SLIP_PARALLEL, ids.length) }, work));
+    if (failed) return;
+    const hide = el("input", { type: "checkbox", checked: hidePrices });
+    hide.addEventListener("change", () => bulkSlips(hide.checked));
+    const controls = el("div", { className: "noprint" },
+      button("Back", () => { $("#slip").hidden = true; panel().hidden = false; }, { className: "link" }),
+      p(PRINT_HINT, "muted"), labelled("Hide prices", hide));
+    show(controls, ...slips.map((s) => el("div", { className: "slip slip-break" }, ...slipParts(s))));
+  }
+
+  function show(...nodes) {
+    panel().hidden = true;
+    $("#slip").replaceChildren(...nodes);
+    $("#slip").hidden = false;
   }
 
   const ORDER_HEADS = ["Order", "Customer", "Items", "Method", "Total", "Status"];
@@ -79,7 +186,7 @@ const OrdersTab = (() => {
   }
 
   function orderRow(r) {
-    const first = el("td", { className: "order-cell" }, orderLink(r), " ", el("span", { className: "muted small", textContent: when(r.paid_at) }));
+    const first = el("td", { className: "order-cell" }, pickBox(r), orderLink(r), " ", el("span", { className: "muted small", textContent: when(r.paid_at) }));
     const method = r.method === "collection" ? "Collect" : r.rate_name || "Delivery";
     const status = cell(statusText(r.status));
     const f = flag(r);
@@ -100,7 +207,7 @@ const OrdersTab = (() => {
 
   function moreButton(body, tab, next) {
     const b = button("More", async () => {
-      const data = await run(() => api("GET", "/admin/orders", null, { tab, before: String(next) }));
+      const data = await run(() => api("GET", "/admin/orders", null, { tab, ...filters, before: String(next) }));
       if (!data) return;
       fill(body, data.rows || [], tab);
       if (data.next) next = data.next;
@@ -125,7 +232,7 @@ const OrdersTab = (() => {
     const o = await run(() => api("GET", `/admin/orders/${id}`));
     if (!o) return;
     const title = el("h2", {}, `${ref(o)} ${statusText(o.status)}`);
-    const out = [button("Back to orders", () => open(current), { className: "link" }), title];
+    const out = [button("Back to orders", () => open(current, filters), { className: "link" }), title];
     if (o.address_check) {
       title.append(" ", flag(o));
       out.push(p(`The address is outside this zone's regions${o.region ? ` (${o.region})` : ""}. Check it, then refund or offer collection.`, "notice error"));
@@ -146,18 +253,92 @@ const OrdersTab = (() => {
     field(left, "Total", money(o.total, o.currency));
     if (o.refunded_amount > 0) field(left, "Refunded", money(o.refunded_amount, o.currency));
     if (o.tracking_url) field(left, "Tracking", o.tracking_url);
+    const canShip = o.method === "delivery" && CAN_SHIP.includes(o.status);
+    const shipQty = [];
     const lines = el("tbody");
     for (const l of o.lines || []) {
       const name = l.variant_label ? `${l.name}, ${l.variant_label}` : l.name;
-      lines.append(el("tr", {}, cell(`${name}${l.sku ? ` (${l.sku})` : ""}`), el("td", { className: "num", textContent: String(l.qty) })));
+      const row = el("tr", {}, cell(`${name}${l.sku ? ` (${l.sku})` : ""}`), el("td", { className: "num", textContent: String(l.qty) }),
+        cell(shippedText(l, o.fulfilments)));
+      if (canShip) {
+        const left = l.left || 0;
+        const q = el("input", { type: "number", min: 0, max: left, step: 1, value: String(left), disabled: left === 0 });
+        shipQty.push([l.pos, q, left]);
+        row.append(el("td", { className: "num" }, labelled(`Ship qty: ${name}`, q)));
+      }
+      lines.append(row);
     }
-    const right = el("div", {}, scrolling(el("table", {}, el("thead", {}, el("tr", {}, th("Item"), th("Qty", "num"))), lines)));
+    const heads = [th("Item"), th("Qty", "num"), th("Shipped")];
+    if (canShip) heads.push(th("Ship qty", "num"));
+    const right = el("div", {}, scrolling(el("table", {}, el("thead", {}, el("tr", {}, ...heads)), lines)));
     if (o.note) right.append(p(`Note: ${o.note}`));
     out.push(el("div", { className: "detail" }, left, right));
     for (const w of o.withdrawals || []) out.push(p(`Withdrawal ${when(w.requested_at)}: ${WITHDRAWAL[w.status] || w.status}${w.lines && w.lines.length ? `, ${withdrawnText(w.lines)}` : ""}${w.reason ? `, ${w.reason}` : ""}`, "muted"));
     extraBox = el("div");
-    out.push(actions(o, extraBox), extraBox);
+    out.push(actions(o, extraBox, shipQty), extraBox, timeline(o), tagsEditor(o), noteForm(o));
     panel().replaceChildren(...out);
+  }
+
+  // shippedText is the shipped quantity of a line and the parcels it left in.
+  function shippedText(l, parcels = []) {
+    const nums = [];
+    parcels.forEach((f, i) => { if ((f.lines || []).some((x) => x.pos === l.pos)) nums.push(i + 1); });
+    const n = l.shipped || 0;
+    return nums.length ? `${n} (${nums.map((i) => `parcel ${i}`).join(", ")})` : String(n);
+  }
+
+  // actorText names who did a step: the viewer, another staff member, or a system actor.
+  function actorText(actor) {
+    if (actor === "stripe") return "Stripe";
+    if (actor === "buyer") return "buyer";
+    if (!actor || actor === "system") return "";
+    return state.status && actor === state.status.user_id ? "you" : "a team member";
+  }
+
+  // eventText words an event. The server stores amounts in minor units, the
+  // parcel's global id and the raw status code; the owner reads the shop
+  // currency, the parcel's number within this order and the status label.
+  function eventText(e, o) {
+    if (e.kind === "note") return `Note: "${e.text}"`;
+    if (e.kind === "mail") return `Email sent: ${e.text}`;
+    let m = /^paid (\d+)$/.exec(e.text);
+    if (e.kind === "payment" && m) return `Payment of ${money(Number(m[1]), o.currency)} received`;
+    m = /^refunded (\d+)( in the Stripe dashboard)?$/.exec(e.text);
+    if (e.kind === "refund" && m) return `Refund of ${money(Number(m[1]), o.currency)} made${m[2] || ""}`;
+    m = /^\w+ parcel (\d+)$/.exec(e.text);
+    if (e.kind === "status" && m) {
+      const i = (o.fulfilments || []).findIndex((f) => String(f.id) === m[1]);
+      return i >= 0 ? `Parcel ${i + 1} shipped` : "Parcel shipped";
+    }
+    if (e.kind === "status" && STATUS[e.text]) return `Order ${statusText(e.text)}`;
+    return e.text;
+  }
+
+  function timeline(o) {
+    const list = el("ul", { className: "timeline" });
+    for (const e of o.events || []) {
+      const by = actorText(e.actor);
+      list.append(el("li", {}, el("span", { className: "muted", textContent: when(e.at) }), ` ${eventText(e, o)}${by ? ` by ${by}` : ""}`));
+    }
+    return el("div", {}, el("h3", { textContent: "Timeline" }), (o.events || []).length ? list : p("Nothing yet.", "muted"));
+  }
+
+  function noteForm(o) {
+    const text = el("textarea", { rows: 3, maxLength: 1000 });
+    const add = button("Add note", async () => {
+      const t = text.value.trim();
+      if (!t) { say("Write the note first.", true); return; }
+      await step(o, "note", { text: t }, "Note added.");
+      text.value = "";
+    });
+    return el("div", { className: "panel-box" }, el("div", {}, labelled("Add a staff note (not shown to the buyer)", text)), add);
+  }
+
+  function tagsEditor(o) {
+    const chips = el("div", { className: "chips" }, ...(o.tags || []).map((t) => el("span", { className: "chip", textContent: t })));
+    const input = el("input", { type: "text", className: "wide", value: (o.tags || []).join(", ") });
+    const save = button("Save tags", () => step(o, "tags", { tags: input.value.split(",").map((t) => t.trim()).filter(Boolean) }, "Tags saved."));
+    return el("div", {}, el("h3", { textContent: "Tags" }), chips, el("div", { className: "row" }, labelled("Tags (comma separated, up to 10)", input), save));
   }
 
   // step posts a fulfilment step and shows the order again.
@@ -168,12 +349,24 @@ const OrdersTab = (() => {
     say(done);
   }
 
-  function actions(o, extra) {
+  function actions(o, extra, shipQty) {
     const row = el("div", { className: "row" });
     const open_ = o.status === "paid" || o.status === "paid_short";
-    if (o.method === "delivery" && open_) {
+    if (shipQty.length) {
       const url = el("input", { type: "text", className: "wide", maxLength: 500, placeholder: "https://" });
-      row.append(labelled("Tracking link", url), button("Mark shipped", () => step(o, "ship", { tracking_url: url.value.trim() }, "Marked shipped."), { className: "primary" }));
+      row.append(labelled("Tracking URL (https)", url), button("Mark shipped", () => {
+        const lines = [];
+        for (const [pos, q, left] of shipQty) {
+          const n = Number(q.value);
+          if (!Number.isInteger(n) || n < 0 || n > left) { say("Ship a whole number of items, no more than are left.", true); return; }
+          if (n > 0) lines.push({ pos, qty: n });
+        }
+        if (!lines.length) { say("Choose at least one item to ship.", true); return; }
+        return step(o, "ship", { tracking_url: url.value.trim(), lines }, "Marked shipped.");
+      }, { className: "primary" }));
+    }
+    if (o.status === "partly_shipped" && o.method === "delivery") {
+      row.append(button("Nothing more to send", () => step(o, "ship", { finish: true }, "Marked shipped.")));
     }
     if (o.method === "collection") {
       if (open_) row.append(button("Ready", () => step(o, "ready", {}, "Marked ready to collect."), { className: "primary" }));
@@ -258,6 +451,11 @@ const OrdersTab = (() => {
     const controls = el("div", { className: "noprint" },
       button("Back", () => { $("#slip").hidden = true; panel().hidden = false; }, { className: "link" }),
       p(PRINT_HINT, "muted"), labelled("Hide prices", hide));
+    show(controls, ...slipParts(s));
+  }
+
+  // slipParts is the body of one slip: heading, address, lines, totals, note.
+  function slipParts(s) {
     const head = [el("h2", { textContent: `Packing slip ${s.ref}` }), p(s.date)];
     head.push(el("div", { className: "slip-address" }, ...slipAddress(s).map((line) => el("div", { textContent: line }))));
     const tbody = el("tbody");
@@ -268,15 +466,13 @@ const OrdersTab = (() => {
       if (l.unit !== undefined && s.totals) row.append(el("td", { className: "num", textContent: money(l.unit, s.totals.currency) }));
       tbody.append(row);
     }
-    const out = [controls, ...head, el("table", {}, tbody)];
+    const out = [...head, el("table", {}, tbody)];
     if (s.totals) {
       const t = s.totals;
       out.push(p(`Items ${money(t.items, t.currency)}, delivery ${money(t.shipping, t.currency)}, total ${money(t.total, t.currency)}`));
     }
     if (s.note) out.push(p(`Note: ${s.note}`));
-    panel().hidden = true;
-    $("#slip").replaceChildren(...out);
-    $("#slip").hidden = false;
+    return out;
   }
 
   // csv fetches the order list as text into a box to copy (owner).

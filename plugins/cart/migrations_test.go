@@ -98,8 +98,8 @@ func migrationText(t *testing.T) string {
 
 func TestCatalogueTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
-	if len(files) != 6 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/005_variants.sql" || files[5] != "migrations/008_tax_rates.sql" {
-		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql, 005_variants.sql and 008_tax_rates.sql", files)
+	if len(files) != 7 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/005_variants.sql" || files[5] != "migrations/008_tax_rates.sql" || files[6] != "migrations/009_orders_v2.sql" {
+		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql, 005_variants.sql, 008_tax_rates.sql and 009_orders_v2.sql", files)
 	}
 	text := migrationText(t)
 	for _, want := range []string{
@@ -227,6 +227,27 @@ func TestVariantsMigrationAdditive(t *testing.T) {
 	for _, no := range []string{"drop", "rename", "alter column", "delete", "update", "truncate"} {
 		if regexp.MustCompile(`\b` + no + `\b`).MatchString(body) {
 			t.Errorf("005_variants.sql must stay additive: found %q", no)
+		}
+	}
+}
+
+func TestOrdersV2Tables(t *testing.T) {
+	raw, err := os.ReadFile("migrations/009_orders_v2.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, want := range []string{
+		"CREATE TABLE fulfilments", "CREATE TABLE order_events", "CREATE TABLE refunds",
+		"stripe_refund_id text UNIQUE", "ADD COLUMN tags jsonb", "jsonb_array_length(tags) <= 10",
+		"orders_status_check", "partly_shipped",
+		"CREATE INDEX orders_email_lower ON orders (lower(email) text_pattern_ops)",
+		"CREATE INDEX orders_created ON orders (created_at)",
+		"CREATE INDEX orders_intent ON orders (payment_intent) WHERE payment_intent IS NOT NULL AND payment_intent <> ''",
+		"INSERT INTO refunds",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("009_orders_v2.sql lacks %q", want)
 		}
 	}
 }

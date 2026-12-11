@@ -48,6 +48,12 @@ var adminRoutes = []adminRoute{
 	{"GET", "/admin/products/{id}", false, serveProduct},
 	{"POST", "/admin/products/{id}", true, serveProductPost},
 	{"POST", "/admin/products/{id}/variants", true, serveVariantsPost},
+	{"POST", "/admin/orders/{id}/note", false, serveNote},
+	{"POST", "/admin/orders/{id}/tags", false, serveTags},
+	{"POST", "/admin/orders/ship", false, serveBulkShip},
+	{"GET", "/admin/customers", false, serveCustomers},
+	{"POST", "/admin/customers/export", true, serveCustomerExport},
+	{"POST", "/admin/customers/erase", true, serveCustomerErase},
 }
 
 // requestPattern is the manifest route that matched, or the path when the
@@ -139,7 +145,7 @@ func serveStatus(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return unavailable()
 	}
 	return jsonReply(200, map[string]any{
-		"ok": true, "role": r.User.Role, "currency": f.Currency, "order_prefix": f.OrderPrefix,
+		"ok": true, "role": r.User.Role, "user_id": r.User.ID, "currency": f.Currency, "order_prefix": f.OrderPrefix,
 		"test_mode": f.testMode(), "stripe_ready": f.ready(), "owner_email_set": f.OwnerEmail != "",
 		"low_stock_threshold": f.LowStock, "low_stock_hour": f.LowStockHour, "time_zone": "UTC",
 	})

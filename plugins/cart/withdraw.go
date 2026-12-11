@@ -10,7 +10,7 @@ import (
 )
 
 // withdrawStatuses are the order statuses a withdrawal can be made from.
-var withdrawStatuses = map[string]bool{"paid": true, "paid_short": true, "shipped": true, "ready": true, "collected": true}
+var withdrawStatuses = map[string]bool{"paid": true, "paid_short": true, "partly_shipped": true, "shipped": true, "ready": true, "collected": true}
 
 const day = 24 * time.Hour
 
@@ -57,8 +57,9 @@ func withdrawableLines(o *orderView) []orderLine {
 
 // withdrawWindow says whether the order may be withdrawn at the given time and
 // the last day it is open: until is that day at 00:00 UTC, the date the page
-// shows, and the window stays open to the end of that UTC day. The window opens at payment. A delivery closes
-// withdrawal_days plus the grace days after it was shipped, a collection
+// shows, and the window stays open to the end of that UTC day. The window
+// opens at payment. A delivery closes withdrawal_days plus the grace days after
+// its last parcel was shipped (shipped_at is set only then), a collection
 // withdrawal_days after it was collected; before that event it is open with no
 // date (until is nil).
 func withdrawWindow(o *orderView, f flow, at time.Time) (offered bool, until *time.Time) {
@@ -97,7 +98,7 @@ func lastDay(t time.Time, n int) *time.Time {
 // withdrawals insert. The customer mail row follows the withdrawal.
 const sqlWithdraw = `WITH o AS (
   SELECT id FROM orders WHERE id = $1 AND anonymised_at IS NULL
-    AND status IN ('paid','paid_short','shipped','ready','collected')
+    AND status IN ('paid','paid_short','partly_shipped','shipped','ready','collected')
     AND NOT EXISTS (SELECT 1 FROM withdrawals w WHERE w.order_id = $1)
 ), g AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)

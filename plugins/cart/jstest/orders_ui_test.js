@@ -7,7 +7,7 @@ const { load, reply, textOf, find, buttons, settle } = require("./dom.js");
 // same compares by JSON: the page runs in its own vm realm.
 const same = (got, want) => assert.equal(JSON.stringify(got), JSON.stringify(want));
 
-const FILES = ["common.js", "orders.js", "app.js"];
+const FILES = ["common.js", "orders.js", "customers.js", "app.js"];
 
 const ROWS = [
   { id: 7, number: 1046, ref: "HL-1046", status: "paid", method: "delivery", name: "Test Customer", email: "a@example.com", rate_name: "Tracked 48", currency: "GBP", items: 2, total: 1800, address_check: true, region: "GB-ORK", paid_at: "2027-03-11T08:40:00Z" },
@@ -21,10 +21,11 @@ const ORDER = {
   ship_name: "Test Customer", ship_line1: "12 Elm Road", ship_line2: "", ship_city: "Leeds", ship_state: "", ship_postal_code: "LS6 2AB", ship_country: "GB",
   tracking_url: "", note: "It's a gift, no prices please", paid_at: "2027-03-12T09:12:00Z",
   lines: [
-    { pos: 1, name: "Waffle tea towel", variant_label: "Moss", sku: "TT-MOS", unit_amount: 1000, qty: 1, tracked: true, restocked: 0 },
-    { pos: 2, name: "Smoked sea salt 200g", variant_label: "", sku: "SS-200", unit_amount: 995, qty: 2, tracked: true, restocked: 0 },
-    { pos: 3, name: "Gift wrapping", variant_label: "", sku: "GW", unit_amount: 0, qty: 1, tracked: false, restocked: 0 },
+    { pos: 1, name: "Waffle tea towel", variant_label: "Moss", sku: "TT-MOS", unit_amount: 1000, qty: 1, tracked: true, restocked: 0, shipped: 0, left: 1 },
+    { pos: 2, name: "Smoked sea salt 200g", variant_label: "", sku: "SS-200", unit_amount: 995, qty: 2, tracked: true, restocked: 0, shipped: 0, left: 2 },
+    { pos: 3, name: "Gift wrapping", variant_label: "", sku: "GW", unit_amount: 0, qty: 1, tracked: false, restocked: 0, shipped: 0, left: 1 },
   ],
+  tags: ["wholesale"], fulfilments: [], events: [],
   withdrawals: [], can_refund: true, can_cancel: true,
 };
 
@@ -42,7 +43,9 @@ function server(over = {}) {
   const posts = [];
   const respond = (method, p, body, query) => {
     if (method === "POST") { posts.push({ p, body }); return over.post ? over.post(p, body) : reply(200, { ok: true }); }
-    if (p === "/admin/orders") return reply(200, { ok: true, tab: query.tab, rows: ROWS, counts: { to_pack: 4, to_collect: 2, withdrawals: 1 }, next: 0 });
+    if (p === "/admin/orders") return reply(200, { ok: true, tab: query.tab, rows: ROWS, counts: { to_pack: 4, partly_shipped: 1, to_collect: 2, withdrawals: 1 }, next: 0 });
+    const m = /^\/admin\/orders\/(\d+)\/slip$/.exec(p);
+    if (m && m[1] !== "5") return reply(200, { ok: true, slip: { ...SLIP(false).slip, ref: `HL-${m[1]}` } });
     if (p === "/admin/orders/5") return reply(200, { ...ORDER, ...(over.order || {}) });
     if (p === "/admin/orders/5/slip") return reply(200, SLIP(query.hide_prices === "1"));
     if (p === "/admin/orders.csv") return { status: 200, body: "number,created\r\nHL-1042,2027-03-12\r\n" };
@@ -68,6 +71,7 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   assert.match(text, /To pack \(4\)/);
   assert.match(text, /To collect \(2\)/);
   assert.match(text, /Withdrawals \(1\)/);
+  assert.match(text, /Partly shipped \(1\)/);
   assert.match(text, /Shipped\b(?! \()/);
   const rows = find(panel(ctx), (n) => n.tag === "tr").slice(1);
   same(find(rows[0], (n) => n.tag === "td").map((td) => td.attrs["data-label"]), ["Order", "Customer", "Items", "Method", "Total", "Status"]);
@@ -115,7 +119,7 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   const url = find(panel(ctx), (n) => n.tag === "input" && n.placeholder === "https://")[0];
   url.value = " https://track.example.com/15502398 ";
   await buttons(panel(ctx), "Mark shipped")[0].handlers.click();
-  same(ctx.posts, [{ p: "/admin/orders/5/ship", body: { tracking_url: "https://track.example.com/15502398" } }]);
+  same(ctx.posts, [{ p: "/admin/orders/5/ship", body: { tracking_url: "https://track.example.com/15502398", lines: [{ pos: 1, qty: 1 }, { pos: 2, qty: 2 }, { pos: 3, qty: 1 }] } }]);
   assert.equal(ctx.notice().textContent, "Marked shipped.");
 
   // a refusal from the server is shown in the notice
@@ -129,6 +133,7 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   ctx = await boot("editor", { order: { method: "collection", pickup: { name: "Shop", address: "1 High Street" } } });
   await buttons(panel(ctx), "HL-1042")[0].handlers.click();
   assert.equal(buttons(panel(ctx), "Mark shipped").length, 0);
+  assert.equal(buttons(panel(ctx), "Nothing more to send").length, 0);
   assert.match(textOf(panel(ctx)), /Collect from Shop, 1 High Street/);
   await buttons(panel(ctx), "Ready")[0].handlers.click();
   await buttons(panel(ctx), "Collected")[0].handlers.click();
@@ -162,7 +167,7 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   const tick = find(panel(ctx), (n) => n.tag === "input" && n.type === "checkbox")[0];
   tick.checked = true;
   await tick.handlers.change();
-  const qtys = find(panel(ctx), (n) => n.tag === "input" && n.type === "number");
+  const qtys = find(panel(ctx), (n) => n.tag === "label" && /: put back/.test(textOf(n))).map((l) => find(l, (n) => n.type === "number")[0]);
   assert.equal(qtys.length, 2, "the untracked gift wrapping has no quantity");
   // each restock quantity sits inside a label that names its line
   for (const q of qtys) {
@@ -242,6 +247,151 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   const box = find(panel(ctx), (n) => n.tag === "textarea")[0];
   assert.match(box.value, /^number,created/);
   assert.match(textOf(panel(ctx)), /Copy it \(Ctrl\+C\) into a spreadsheet/);
+
+  // the Code filter is not offered yet: a disabled control with a hint, never sent
+  ctx = await boot("owner");
+  await buttons(panel(ctx), /^All/)[0].handlers.click();
+  const labelOf = (c, text) => find(panel(c), (n) => n.tag === "label" && textOf(n).startsWith(text))[0];
+  assert.equal(find(labelOf(ctx, "Code"), (n) => n.tag === "input")[0].disabled, true);
+  assert.match(textOf(panel(ctx)), /discount code arrives with discounts/);
+
+  // search sends the filters, every control has a label
+  const ctl = (c, text) => find(labelOf(c, text), (n) => n.tag === "input" || n.tag === "select")[0];
+  for (const t of ["Search: number, name, email", "From", "To", "Status", "Tag"]) assert.ok(labelOf(ctx, t), `label ${t}`);
+  ctl(ctx, "Search").value = " 1042 ";
+  ctl(ctx, "From").value = "2027-03-01";
+  ctl(ctx, "Status").value = "paid";
+  ctl(ctx, "Tag").value = "wholesale";
+  await buttons(panel(ctx), "Search")[0].handlers.click();
+  same(ctx.routes.filter((r) => r.p === "/admin/orders").pop().query, { tab: "all", q: "1042", from: "2027-03-01", status: "paid", tag: "wholesale" });
+  assert.equal(ctl(ctx, "Search").value, "1042", "the search stays in the box");
+  await buttons(panel(ctx), /^Shipped/)[0].handlers.click();
+  assert.equal(ctx.routes.filter((r) => r.p === "/admin/orders").pop().query.q, undefined);
+
+  // the Not paid tab shows its empty state and makes no call
+  ctx = await boot("owner");
+  const before = ctx.routes.length;
+  await buttons(panel(ctx), /^Not paid/)[0].handlers.click();
+  assert.equal(ctx.routes.length, before);
+  assert.match(textOf(panel(ctx)), /Unpaid checkouts appear here from 0\.3\./);
+
+  // row checkboxes are named by order number
+  ctx = await boot("editor");
+  const boxLabels = find(panel(ctx), (n) => n.tag === "label" && find(n, (c) => c.type === "checkbox").length === 1);
+  same(boxLabels.map(textOf), ["Select HL-1046", "Select HL-1042"]);
+
+  // bulk bar: counts follow the ticks, ship posts the ids, the 51st is refused
+  const pick = async (c, i, on = true) => {
+    const box = find(find(panel(c), (n) => n.tag === "label" && n.className === "pick-box")[i], (n) => n.type === "checkbox")[0];
+    box.checked = on;
+    await box.handlers.change();
+    return box;
+  };
+  assert.equal(buttons(panel(ctx), /^Mark shipped \(0\)/)[0].disabled, true);
+  await pick(ctx, 0);
+  await pick(ctx, 1);
+  assert.equal(buttons(panel(ctx), "Mark shipped (2)").length, 1);
+  await pick(ctx, 1, false);
+  assert.equal(buttons(panel(ctx), "Mark shipped (1)").length, 1);
+  await pick(ctx, 1);
+  ctx.posts.length = 0;
+  await buttons(panel(ctx), "Mark shipped (2)")[0].handlers.click();
+  same(ctx.posts, [{ p: "/admin/orders/ship", body: { ids: [7, 5] } }]);
+  assert.match(ctx.notice().textContent, /^Shipped 0, skipped 0/);
+
+  const many = Array.from({ length: 51 }, (_, i) => ({ ...ROWS[1], id: 100 + i, number: 2000 + i, ref: `HL-${2000 + i}` }));
+  const bigCtx = await load({ files: FILES, status: { role: "editor" }, respond: (m, p) => (p === "/admin/orders" ? reply(200, { ok: true, rows: many, counts: {}, next: 0 }) : reply(404, {})) });
+  await settle();
+  let last;
+  for (let i = 0; i < 51; i++) last = await pick(bigCtx, i);
+  assert.equal(last.checked, false, "the 51st tick is undone");
+  assert.equal(buttons(panel(bigCtx), "Mark shipped (50)").length, 1);
+  assert.match(bigCtx.notice().textContent, /Select at most 50 orders\./);
+
+  // bulk slips: one slip per order in the one slip view, each with a page break
+  ctx = await boot("editor");
+  await pick(ctx, 0);
+  await pick(ctx, 1);
+  await buttons(panel(ctx), "Print slips (2)")[0].handlers.click();
+  await settle();
+  const view = ctx.els["#slip"];
+  assert.equal(view.hidden, false);
+  const pages = find(view, (n) => n.className === "slip slip-break");
+  assert.equal(pages.length, 2);
+  same(pages.map((n) => /Packing slip (HL-\d+)/.exec(textOf(n))[1]), ["HL-7", "HL-1042"]);
+  same(ctx.routes.filter((r) => /slip$/.test(r.p)).map((r) => r.p), ["/admin/orders/7/slip", "/admin/orders/5/slip"]);
+  assert.match(textOf(view), /Print this page from your browser/);
+
+  // the ship form posts the chosen lines only, with the parcels and tracking link
+  ctx = await boot("editor", { order: { status: "partly_shipped", lines: ORDER.lines.map((l) => (l.pos === 1 ? { ...l, shipped: 1, left: 0 } : l)), fulfilments: [{ id: 3, lines: [{ pos: 1, qty: 1 }], tracking_url: "https://track.example.com/1", shipped_at: "2027-03-13T10:00:00Z", actor: "u1" }] } });
+  await buttons(panel(ctx), "HL-1042")[0].handlers.click();
+  assert.match(textOf(panel(ctx)), /1 \(parcel 1\)/);
+  const qtyBox = (c, name) => find(c, (n) => n.tag === "label" && textOf(n).startsWith(`Ship qty: ${name}`)).map((l) => find(l, (n) => n.type === "number")[0])[0];
+  assert.equal(qtyBox(panel(ctx), "Waffle tea towel, Moss").disabled, true);
+  qtyBox(panel(ctx), "Smoked sea salt 200g").value = "1";
+  qtyBox(panel(ctx), "Gift wrapping").value = "0";
+  find(panel(ctx), (n) => n.tag === "input" && n.placeholder === "https://")[0].value = "https://track.example.com/2";
+  ctx.posts.length = 0;
+  await buttons(panel(ctx), "Mark shipped")[0].handlers.click();
+  same(ctx.posts, [{ p: "/admin/orders/5/ship", body: { tracking_url: "https://track.example.com/2", lines: [{ pos: 2, qty: 1 }] } }]);
+  assert.ok(find(panel(ctx), (n) => n.tag === "label" && textOf(n).startsWith("Tracking URL (https)")).length);
+
+  // over-shipping is refused before the call
+  qtyBox(panel(ctx), "Smoked sea salt 200g").value = "3";
+  ctx.posts.length = 0;
+  await buttons(panel(ctx), "Mark shipped")[0].handlers.click();
+  assert.equal(ctx.posts.length, 0);
+  assert.ok(ctx.notice().classes.has("error"));
+
+  // a partly shipped order can be closed with nothing more to send
+  ctx.posts.length = 0;
+  await buttons(panel(ctx), "Nothing more to send")[0].handlers.click();
+  same(ctx.posts, [{ p: "/admin/orders/5/ship", body: { finish: true } }]);
+
+  // timeline: actor labels
+  const events = [
+    { at: "2027-03-14T10:12:00Z", actor: "stripe", kind: "refund", text: "refunded 500 in the Stripe dashboard" },
+    { at: "2027-03-13T16:40:00Z", actor: "u1", kind: "status", text: "partly_shipped parcel 412" },
+    { at: "2027-03-13T09:03:00Z", actor: "u2", kind: "note", text: "Scarf back in stock Friday" },
+    { at: "2027-03-12T09:12:00Z", actor: "buyer", kind: "status", text: "withdrawal requested" },
+    { at: "2027-03-12T09:11:00Z", actor: "system", kind: "mail", text: "order_paid" },
+    { at: "2027-03-12T09:10:00Z", actor: "stripe", kind: "payment", text: "paid 4999" },
+    { at: "2027-03-12T09:09:00Z", actor: "u1", kind: "status", text: "cancelled" },
+  ];
+  const fulfilments = [{ id: 398, lines: [] }, { id: 412, lines: [] }];
+  ctx = await load({ files: FILES, status: { role: "editor", user_id: "u1" }, respond: server({ order: { events, fulfilments } }).respond });
+  await settle();
+  await buttons(panel(ctx), "HL-1042")[0].handlers.click();
+  const items = find(find(panel(ctx), (n) => n.className === "timeline")[0], (n) => n.tag === "li").map(textOf);
+  assert.match(items[0], /Refund of £5\.00 made in the Stripe dashboard by Stripe$/);
+  assert.match(items[1], /Parcel 2 shipped by you$/);
+  assert.match(items[2], /Note: "Scarf back in stock Friday" by a team member$/);
+  assert.match(items[3], /by buyer$/);
+  assert.doesNotMatch(items[4], / by /);
+  assert.match(items[5], /Payment of £49\.99 received by Stripe$/);
+  assert.match(items[6], /Order cancelled by you$/);
+  assert.doesNotMatch(items.join("\n"), /\b(4999|412|partly_shipped)\b/);
+  assert.match(textOf(panel(ctx)), /Timeline/);
+
+  // a note posts, then the form is empty again; the note box is labelled
+  ctx = await boot("editor");
+  await buttons(panel(ctx), "HL-1042")[0].handlers.click();
+  const noteLabel = find(panel(ctx), (n) => n.tag === "label" && textOf(n).startsWith("Add a staff note (not shown to the buyer)"))[0];
+  find(noteLabel, (n) => n.tag === "textarea")[0].value = " Pack in tissue ";
+  ctx.posts.length = 0;
+  await buttons(panel(ctx), "Add note")[0].handlers.click();
+  same(ctx.posts, [{ p: "/admin/orders/5/note", body: { text: "Pack in tissue" } }]);
+  const again = find(panel(ctx), (n) => n.tag === "label" && textOf(n).startsWith("Add a staff note"))[0];
+  assert.equal(find(again, (n) => n.tag === "textarea")[0].value, "");
+  assert.equal(find(again, (n) => n.tag === "textarea")[0].maxLength, 1000);
+
+  // tags show as chips and save as a list
+  assert.equal(find(panel(ctx), (n) => n.className === "chip").length, 1);
+  const tagLabel = find(panel(ctx), (n) => n.tag === "label" && textOf(n).startsWith("Tags (comma separated"))[0];
+  find(tagLabel, (n) => n.tag === "input")[0].value = "wholesale, gift , ";
+  ctx.posts.length = 0;
+  await buttons(panel(ctx), "Save tags")[0].handlers.click();
+  same(ctx.posts, [{ p: "/admin/orders/5/tags", body: { tags: ["wholesale", "gift"] } }]);
 
   console.log("orders_ui_test: ok");
 })().catch((e) => { console.error(e); process.exit(1); });

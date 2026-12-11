@@ -150,6 +150,13 @@ func TestPageOrderSteps(t *testing.T) {
 	if html := orderHTML(t, orderIn(testToken)); strings.Contains(html, "javascript") || strings.Contains(html, "Track your parcel") {
 		t.Errorf("bad tracking url = %s", html)
 	}
+	// A link kept from before 0.2 may be http or carry a user name: not linked.
+	for _, old := range []string{"http://track.example/x", "https://user:pw@track.example/x"} {
+		orderHost(t, orderJSON(map[string]any{"status": "shipped", "tracking_url": old}))
+		if html := orderHTML(t, orderIn(testToken)); strings.Contains(html, "track.example") {
+			t.Errorf("%s is linked: %s", old, html)
+		}
+	}
 }
 
 func TestPageOrderAnonymised(t *testing.T) {

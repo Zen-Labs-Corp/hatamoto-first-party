@@ -18,6 +18,9 @@ const (
 	maxSubject      = 200
 	mailBudget      = 8 * time.Second // the cron call may run 10 s
 	mailBatch       = 100
+	// ownerMailPrefix starts the kinds that go to the owner; their sending is
+	// not on the order timeline.
+	ownerMailPrefix = "owner_"
 	// mailLease is how long a claimed entry is hidden from other drains while
 	// it is being sent.
 	mailLease = 2 * time.Minute
@@ -30,7 +33,10 @@ const (
  u AS (UPDATE mail_queue m SET next_at = $1::timestamptz + $2 * interval '1 second' FROM c WHERE m.id = c.id
     RETURNING m.id, m.kind, m.order_id, m.attempts, m.dedupe)
 SELECT coalesce((SELECT to_jsonb(u) FROM u), 'null'::jsonb)`
-	sqlMailDone  = `DELETE FROM mail_queue WHERE id = $1`
+	sqlMailDone = `DELETE FROM mail_queue WHERE id = $1`
+	// sqlMailEvent puts a sent customer mail on the order timeline. $1 order
+	// id, $2 now, $3 the mail kind (never an address).
+	sqlMailEvent = `INSERT INTO order_events (order_id, at, actor, kind, text) SELECT $1::bigint, $2::timestamptz, 'system', 'mail', $3::text WHERE $1::bigint > 0`
 	sqlMailRetry = `UPDATE mail_queue SET attempts = attempts + 1, next_at = $2::timestamptz WHERE id = $1`
 )
 
@@ -142,6 +148,9 @@ func drainMail(over func() bool, max int) error {
 		switch {
 		case err == nil:
 			_ = dbExec(sqlMailDone, q.ID)
+			if ok && !strings.HasPrefix(q.Kind, ownerMailPrefix) {
+				_ = dbExec(sqlMailEvent, q.OrderID, stamp(now()), q.Kind)
+			}
 		case errors.As(err, &he) && (he.Code == sdk.ErrRateLimited || he.Code == sdk.ErrUnavailable):
 			return nil // the lease runs out and the entry is tried again
 		case q.Attempts+1 >= maxMailAttempts:

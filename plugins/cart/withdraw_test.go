@@ -127,3 +127,19 @@ func TestWithdrawWindowClosesAtEndOfShownDay(t *testing.T) {
 		}
 	}
 }
+
+// The window counts from the last parcel: while parts are still in the shop
+// it is open with no end date, then it closes withdrawal_days plus the grace
+// days after the last one left.
+func TestWithdrawWindowLastParcel(t *testing.T) {
+	f := flow{WithdrawalMode: "on", Country: "DE", WithdrawalDays: 14, GraceDays: 3}
+	o := &orderView{Status: "partly_shipped", Method: methodDelivery, PaidAt: tp("2026-12-01T10:00:00Z"),
+		Lines: []orderLine{{Pos: 1, Qty: 1}}}
+	if offered, until := withdrawWindow(o, f, *tp("2027-03-01T00:00:00Z")); !offered || until != nil {
+		t.Errorf("partly shipped, months later: offered %v until %v, want open with no date", offered, until)
+	}
+	o.Status, o.ShippedAt = "shipped", tp("2027-02-20T12:00:00Z")
+	if offered, until := withdrawWindow(o, f, *tp("2027-03-01T00:00:00Z")); !offered || until == nil || !until.Equal(*tp("2027-03-09T00:00:00Z")) {
+		t.Errorf("shipped 20 Feb: offered %v until %v, want 9 Mar", offered, until)
+	}
+}

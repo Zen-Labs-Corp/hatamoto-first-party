@@ -78,10 +78,11 @@ func serveRefund(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !f.ready() {
 		return failReply(503, msgStripeNotReady)
 	}
-	if _, err := stripeRefund(f, o.PaymentIntent, body.Amount, refundKey(o.Token, o.RefundedAmount), newDeadline(refundBudget)); err != nil {
+	reID, err := stripeRefund(f, o.PaymentIntent, body.Amount, refundKey(o.Token, o.RefundedAmount), newDeadline(refundBudget))
+	if err != nil {
 		return stripeFailure(err)
 	}
-	res, err := settle(o.ID, o.RefundedAmount, body.Amount, restock, false, mailOrderRefunded, r.User.ID)
+	res, err := settle(o.ID, o.RefundedAmount, body.Amount, restock, false, mailOrderRefunded, reID, r.User.ID)
 	if err != nil {
 		logLine("cart refund: Stripe refunded, the order was not updated")
 		return failReply(503, msgNotRecorded)
@@ -206,6 +207,7 @@ func cancelPaid(o *adminOrder, refund, restock bool, actor string) sdk.HTTPRespo
 			}
 		}
 	}
+	reID := ""
 	if rest > 0 {
 		if !idRe.MatchString(o.PaymentIntent) {
 			return failReply(409, "Nothing was paid by card.")
@@ -217,11 +219,12 @@ func cancelPaid(o *adminOrder, refund, restock bool, actor string) sdk.HTTPRespo
 		if !f.ready() {
 			return failReply(503, msgStripeNotReady)
 		}
-		if _, err := stripeRefund(f, o.PaymentIntent, rest, refundKey(o.Token, o.RefundedAmount), newDeadline(refundBudget)); err != nil {
+		reID, err = stripeRefund(f, o.PaymentIntent, rest, refundKey(o.Token, o.RefundedAmount), newDeadline(refundBudget))
+		if err != nil {
 			return stripeFailure(err)
 		}
 	}
-	res, err := settle(o.ID, o.RefundedAmount, max(rest, 0), lines, true, mailOrderCancelled, actor)
+	res, err := settle(o.ID, o.RefundedAmount, max(rest, 0), lines, true, mailOrderCancelled, reID, actor)
 	if err != nil {
 		logLine("cart cancel: Stripe refunded, the order was not updated")
 		return failReply(503, msgNotRecorded)
