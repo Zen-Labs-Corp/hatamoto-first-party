@@ -36,6 +36,8 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveServiceList(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/services":
 		return serveServiceWrite(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/bookings":
+		return servePhoneBook(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }
