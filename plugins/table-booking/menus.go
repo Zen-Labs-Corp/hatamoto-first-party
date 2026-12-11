@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 	_ "time/tzdata" // the wasm module has no zoneinfo files
+	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
 )
@@ -369,4 +370,52 @@ func keySet(v any) map[string]bool {
 		}
 	}
 	return out
+}
+
+// menuPageURL is the absolute URL of the site's /menu page, or "" when the
+// page does not exist or the site address is not set (the host then answers
+// the path only).
+func menuPageURL() string {
+	var res struct {
+		URL string `json:"url"`
+	}
+	if err := callHost(sdk.FnEntitiesGet, map[string]any{"path": "/menu"}, &res); err != nil {
+		return ""
+	}
+	if isAbsoluteURL(res.URL) {
+		return res.URL
+	}
+	return ""
+}
+
+// isAbsoluteURL reports an http or https URL with a host.
+func isAbsoluteURL(s string) bool {
+	rest, ok := strings.CutPrefix(s, "https://")
+	if !ok {
+		rest, ok = strings.CutPrefix(s, "http://")
+	}
+	return ok && rest != "" && !strings.ContainsAny(s, " \r\n") && rest[0] != '/'
+}
+
+const maxBuilderString = 2048
+
+// clip cuts s below the host's 2048-byte builder limit at a rune boundary; one
+// string over the limit would drop the whole result.
+func clip(s string) string {
+	if len(s) < maxBuilderString {
+		return strings.ToValidUTF8(s, "")
+	}
+	s = s[:maxBuilderString-1]
+	for len(s) > 0 && !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
+// shortURL keeps a URL only when it fits the limit; a cut URL would be wrong.
+func shortURL(s string) string {
+	if len(s) >= maxBuilderString {
+		return ""
+	}
+	return s
 }
