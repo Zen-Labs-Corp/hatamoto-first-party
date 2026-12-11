@@ -24,6 +24,28 @@ input[type="checkbox"] { padding: 0; }
 .days label { flex-direction: row; align-items: center; gap: .25rem; }
 .rec.new { border-style: dashed; }
 
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: .75rem; }
+.menu-card { padding: .75rem; border: 1px solid var(--color-hai, #ddd); border-radius: 6px; background: var(--color-paper, #ffffff); }
+.menu-card h3 { margin: 0 0 .25rem; font-size: 15px; }
+.menu-card .url { margin: 0 0 .5rem; overflow-wrap: anywhere; }
+.menu-card .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.menu-card .caption { margin: .5rem 0 0; font-size: 1.5rem; font-weight: 600; }
+.qr { display: block; width: 240px; height: 240px; max-width: 100%; image-rendering: pixelated; }
+.poster-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 0 0 .75rem; }
+.poster-bar p { margin: 0; }
+
+body.poster .tabs, body.poster .notice, body.poster h1, body.poster #panel-menus > p.muted,
+body.poster .menu-card:not(.selected), body.poster .menu-card .actions { display: none; }
+body.poster .cards { display: block; }
+body.poster .menu-card.selected { border: 0; text-align: center; }
+body.poster .menu-card.selected h3 { font-size: 2rem; }
+body.poster .menu-card.selected .url { font-size: 1rem; }
+body.poster .menu-card.selected .qr { width: 60vmin; height: 60vmin; margin: 1rem auto; }
+
+@media print {
+  body.poster .poster-bar { display: none; }
+}
+
 @media (max-width: 480px) {
   main { padding: 12px; }
   .rec { grid-template-columns: 1fr 1fr; }

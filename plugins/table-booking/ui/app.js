@@ -1,5 +1,5 @@
 // Table booking admin page: Setup (services, areas, tables, combinations,
-// closed dates). It runs in a sandboxed iframe and reaches the plugin only
+// closed dates) and Menus (QR code posters). It runs in a sandboxed iframe and reaches the plugin only
 // through hatamoto.route. Text is set with textContent or value, never as
 // markup.
 const $ = (sel) => document.querySelector(sel);
@@ -10,6 +10,13 @@ const ARM_GUARD_MS = 400;
 const STRINGS = {
   grantDb: "Grant the Database permission on the Permissions tab to finish setup.",
   unavailable: "Setup is unavailable right now.",
+  grantEntities: "Grant Entities read on the Permissions tab to show menus.",
+  noAddress: "Set the site address in Settings > General to print QR codes.",
+  noMenus: "No published menus yet.",
+  allMenus: "All menus", showPoster: "Show poster", back: "Back", tablePosters: "Table poster",
+  tableCaption: "Table ",
+  posterHint: "Print with your browser (Ctrl+P or Cmd+P), or right-click the code to save it.",
+  menusHint: "Each code opens the menu page. A table poster uses the same code and prints the table label as a caption.",
   saved: "Saved.", deleted: "Deleted.", save: "Save", add: "Add", delete: "Delete",
   deleteArmed: "Confirm delete", deleteHint: "Click Confirm delete to remove this row.",
   badNumber: "Enter a whole number.", pickDays: "Pick at least one day.",
@@ -71,7 +78,10 @@ const FIELDS = {
   ],
 };
 
-const state = { status: null, rows: {}, truncated: {} };
+const state = { status: null, rows: {}, truncated: {}, menus: null, tableLabels: [] };
+
+// Only a PNG data: URI is ever set as an image source: nothing is fetched.
+const QR_PREFIX = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 
 function el(tag, props = {}, ...kids) {
   const node = Object.assign(document.createElement(tag), props);
@@ -293,18 +303,119 @@ async function openSetup() {
   render();
 }
 
+// --- Menus: QR code posters. The poster mode hides everything but one card
+// (the sandboxed page cannot call print); the browser prints it.
+
+function posterCard(title, url, qr) {
+  const ok = QR_PREFIX.test(qr || "");
+  const caption = el("p", { className: "caption", hidden: true });
+  const kids = [el("h3", { textContent: title })];
+  if (url) kids.push(el("p", { className: "muted url", textContent: url }));
+  if (ok) kids.push(el("img", { className: "qr", alt: `QR code for ${title}`, src: qr }));
+  kids.push(caption);
+  const card = el("article", { className: "menu-card" }, ...kids);
+  card.caption = caption;
+  if (ok) {
+    const actions = el("div", { className: "actions" });
+    actions.append(button(STRINGS.showPoster, () => enterPoster(card, "")));
+    card.append(actions);
+  }
+  return card;
+}
+
+let poster = null;
+
+function enterPoster(card, caption) {
+  leavePoster();
+  poster = card;
+  card.classList.add("selected");
+  card.caption.textContent = caption;
+  card.caption.hidden = !caption;
+  $("#poster-bar").hidden = false;
+  $("body").classList.add("poster");
+}
+
+function leavePoster() {
+  if (poster) {
+    poster.classList.remove("selected");
+    poster.caption.textContent = "";
+    poster.caption.hidden = true;
+    poster = null;
+  }
+  const bar = $("#poster-bar");
+  if (bar) bar.hidden = true;
+  $("body").classList.remove("poster");
+}
+
+function renderMenus() {
+  const data = state.menus;
+  const all = posterCard(STRINGS.allMenus, data.menu_url, data.qr);
+  const cards = [];
+  if (QR_PREFIX.test(data.qr || "")) cards.push(all);
+  for (const m of data.menus || []) cards.push(posterCard(m.name || m.slug, m.url, m.qr));
+  if (QR_PREFIX.test(data.qr || "") && state.tableLabels.length) {
+    const pick = select(state.tableLabels.map((l) => [l, l]), state.tableLabels[0]);
+    pick.name = "table-label";
+    const tableCard = el("article", { className: "menu-card" }, el("h3", { textContent: STRINGS.tablePosters }), pick);
+    const actions = el("div", { className: "actions" });
+    actions.append(button(STRINGS.showPoster, () => enterPoster(all, STRINGS.tableCaption + pick.value)));
+    tableCard.append(actions);
+    tableCard.pick = pick;
+    cards.splice(1, 0, tableCard);
+  }
+  const bar = el("div", { id: "poster-bar", className: "poster-bar", hidden: true },
+    button(STRINGS.back, leavePoster, { className: "back" }),
+    el("p", { className: "poster-hint", textContent: STRINGS.posterHint }));
+  const intro = el("p", { className: "muted", textContent: (data.menus || []).length ? STRINGS.menusHint : STRINGS.noMenus });
+  $("#panel-menus").replaceChildren(intro, bar, el("div", { className: "cards" }, ...cards));
+}
+
+async function openMenus() {
+  say("");
+  let data;
+  try {
+    data = await api("GET", "/admin/menus");
+  } catch (e) {
+    say(e.status === undefined || e.status === 503 ? STRINGS.grantEntities : e.message || STRINGS.unavailable, true);
+    return;
+  }
+  state.menus = data;
+  state.tableLabels = [];
+  try {
+    const tables = await api("GET", "/admin/setup/tables");
+    state.tableLabels = (tables.rows || []).map((t) => t.label).filter(Boolean);
+  } catch { /* no database: no table posters */ }
+  if (data.no_address) say(STRINGS.noAddress);
+  renderMenus();
+}
+
+function showTab(name) {
+  leavePoster();
+  for (const t of ["setup", "menus"]) {
+    $(`#tab-${t}`).classList.toggle("active", t === name);
+    $(`#panel-${t}`).hidden = t !== name;
+  }
+  if (name === "menus") return openMenus();
+  say("");
+  return undefined;
+}
+
 const started = hatamoto.ready.then(async () => {
+  $("#tab-setup").addEventListener("click", () => showTab("setup"));
+  $("#tab-menus").addEventListener("click", () => showTab("menus"));
   try {
     state.status = await api("GET", "/admin/status");
   } catch (e) {
     // A refused call (for example a missing capability) is reported like a 503.
-    say(e.status === undefined || e.status === 503 ? STRINGS.grantDb : e.message || STRINGS.unavailable, true);
-    $("#panel-setup").hidden = true;
+    // Only Setup needs the database: Menus keeps working.
+    const msg = e.status === undefined || e.status === 503 ? STRINGS.grantDb : e.message || STRINGS.unavailable;
+    say(msg, true);
+    $("#panel-setup").replaceChildren(el("p", { className: "muted", textContent: msg }));
     return;
   }
   await run(openSetup);
 });
 
 if (typeof module !== "undefined") {
-  module.exports = { state, started, openSetup, section, save, remove, reload, confirmButton, FIELDS, KINDS, STRINGS };
+  module.exports = { state, started, openSetup, openMenus, showTab, section, save, remove, reload, confirmButton, FIELDS, KINDS, STRINGS };
 }
