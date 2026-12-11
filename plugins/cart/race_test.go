@@ -725,6 +725,46 @@ func TestPGContinueWithoutStockRow(t *testing.T) {
 	}
 }
 
+// On a shop that sells untracked by default, a continue line without a stock
+// row is unlimited stock, not back-ordered; a tracked row that is short still is.
+func TestPGContinueWithoutStockRowUntrackedShop(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "p1", "short", 0)
+	o := orderFor(t, continueLine("p1", "none", 1), continueLine("p1", "short", 1))
+	o.Untracked = true
+	if _, err := reserveOrder(o); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_lines WHERE variant_key = 'none' AND NOT backordered AND NOT tracked`); n != 1 {
+		t.Errorf("no-row line on an untracked shop: %d", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_lines WHERE variant_key = 'short' AND backordered AND NOT tracked`); n != 1 {
+		t.Errorf("short tracked line not back-ordered: %d", n)
+	}
+}
+
+// A continue line whose stock row was untracked while the hold lapsed is not
+// back-ordered by the re-hold.
+func TestPGReHoldContinueUntrackedMeanwhile(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "p1", "c", 2)
+	seedContinue(t, e, "p1", "c")
+	id, err := reserveOrder(orderFor(t, continueLine("p1", "c", 2)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := releaseHold(id, ""); err != nil {
+		t.Fatal(err)
+	}
+	seed(t, e, `UPDATE stock SET tracked = false WHERE product_id = 'p1' AND variant_key = 'c'`)
+	if err := reHold(id, now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_lines WHERE order_id = $1 AND backordered`, id); n != 0 {
+		t.Errorf("re-held line of an untracked row back-ordered: %d", n)
+	}
+}
+
 // A back-ordered continue line stays back-ordered through a re-hold, and one
 // that was held and is still covered is held again.
 func TestPGReHoldContinue(t *testing.T) {

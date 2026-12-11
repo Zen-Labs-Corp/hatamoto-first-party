@@ -111,7 +111,8 @@ const (
     COALESCE(v.no_withdrawal, false),
     COALESCE(v.oversell = 'continue', false)
       AND NOT EXISTS (SELECT 1 FROM r WHERE r.product_id = v.product_id AND r.variant_key = v.variant_key)
-      AND NOT EXISTS (SELECT 1 FROM stock s WHERE s.product_id = v.product_id AND s.variant_key = v.variant_key AND NOT s.tracked)
+      AND (EXISTS (SELECT 1 FROM stock s WHERE s.product_id = v.product_id AND s.variant_key = v.variant_key AND s.tracked)
+        OR (NOT $19::boolean AND NOT EXISTS (SELECT 1 FROM stock s WHERE s.product_id = v.product_id AND s.variant_key = v.variant_key)))
   FROM o, v
   RETURNING 1
 )
@@ -239,7 +240,8 @@ SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o))`
   UPDATE order_lines l SET tracked = EXISTS (SELECT 1 FROM r WHERE r.product_id = l.product_id AND r.variant_key = l.variant_key),
     backordered = l.backordered OR (
       EXISTS (SELECT 1 FROM variants va WHERE va.product_id = l.product_id AND va.key = l.variant_key AND va.oversell = 'continue')
-      AND NOT EXISTS (SELECT 1 FROM r WHERE r.product_id = l.product_id AND r.variant_key = l.variant_key))
+      AND NOT EXISTS (SELECT 1 FROM r WHERE r.product_id = l.product_id AND r.variant_key = l.variant_key)
+      AND EXISTS (SELECT 1 FROM stock s WHERE s.product_id = l.product_id AND s.variant_key = l.variant_key AND s.tracked))
   FROM cur WHERE l.order_id = cur.id AND l.tracked
 ), o AS (
   UPDATE orders SET status = 'pending', hold_state = 'held', hold_until = $2::timestamptz, updated_at = $3::timestamptz
