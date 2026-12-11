@@ -181,7 +181,7 @@ const row2 = (ctx, key) => find(panel(ctx), (n) => n.tag === "tr").find((r) => t
   for (const role of ["owner", "editor"]) {
     const ctx = await boot(role);
     // the tab sits after Stock
-    same(ctx.get("TABS"), ["orders", "stock", "products", "delivery", "tax"]);
+    same(ctx.get("TABS"), ["orders", "customers", "stock", "products", "delivery", "tax"]);
 
     // list: one row per product, every cell labelled for the stacked layout
     const t = textOf(panel(ctx));
