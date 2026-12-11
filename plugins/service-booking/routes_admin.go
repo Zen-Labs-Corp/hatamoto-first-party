@@ -52,6 +52,32 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveBookingGet(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/bookings/{id}/refund":
 		return serveRefund(r), true
+	case get && r.Pattern == "/admin/desk":
+		return serveDesk(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/bookings/{id}/arrived":
+		return serveArrived(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/bookings/{id}/done":
+		return serveDone(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/bookings/{id}/paid":
+		return servePaid(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/bookings/{id}/no-show":
+		return serveNoShow(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/bookings/{id}/move":
+		return serveDeskMove(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/bookings/{id}/cancel":
+		return serveDeskCancel(r), true
+	case get && r.Pattern == "/admin/clients":
+		return serveClients(r), true
+	case get && r.Pattern == "/admin/clients/{id}":
+		return serveClient(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/clients/{id}/notes":
+		return serveNoteAdd(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/clients/{id}/tests":
+		return serveTestAdd(r), true
+	case get && r.Pattern == "/admin/exports/clients.csv":
+		return serveClientsCSV(r), true
+	case get && r.Pattern == "/admin/exports/bookings.csv":
+		return serveBookingsCSV(r), true
 	case get && r.Pattern == "/admin/me":
 		return serveMe(r.User), true
 	}

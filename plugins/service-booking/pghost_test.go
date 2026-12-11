@@ -34,6 +34,8 @@ type pgEnvT struct {
 	// settings is the JSON the fake host answers for settings.get; empty means
 	// {}.
 	settings string
+	// seal answers data.seal and data.open.
+	seal sealFake
 }
 
 // openPG connects, creates the schema, applies the migrations and installs the
@@ -140,6 +142,9 @@ func (e *pgEnvT) host(fn string, args, out any) error {
 		return json.Unmarshal([]byte(raw), out)
 	case sdk.FnLog:
 		return nil
+	case sdk.FnDataSeal, sdk.FnDataOpen:
+		_, err := e.seal.handle(fn, args, out)
+		return err
 	case sdk.FnDBQuery, sdk.FnDBExec:
 		return e.run(fn, args, out)
 	}
@@ -290,7 +295,7 @@ func TestPGMigrationsApply(t *testing.T) {
 	for _, tbl := range []string{
 		"sbk_meta", "sbk_staff", "sbk_hours", "sbk_time_off", "sbk_resources", "sbk_services",
 		"sbk_staff_services", "sbk_service_resources", "sbk_clients", "sbk_bookings",
-		"sbk_booking_items", "sbk_cells", "sbk_holds", "sbk_blocks", "sbk_mail_queue", "sbk_audit",
+		"sbk_booking_items", "sbk_cells", "sbk_holds", "sbk_blocks", "sbk_mail_queue", "sbk_audit", "sbk_client_notes",
 	} {
 		n := count(t, e, `SELECT count(*) FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`, e.schema, tbl)
 		if n != 1 {

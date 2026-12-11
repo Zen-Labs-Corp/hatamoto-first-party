@@ -70,6 +70,25 @@ func TestNoShowTwiceChargesOnce(t *testing.T) {
 	}
 }
 
+func TestNoShowRefundedFeeNotChargedAgain(t *testing.T) {
+	e, fs, id := noShowSalon(t)
+	if res, _ := chargeNoShow(id, "owner"); res.Outcome != feeCharged {
+		t.Fatalf("first = %+v", res)
+	}
+	for _, st := range []string{"refund_due", "refund_failed", "refunded"} {
+		seed(t, e, `UPDATE sbk_payments SET status = $2 WHERE booking_id = $1 AND kind = 'fee'`, id, st)
+		if res, err := chargeNoShow(id, "editor"); err != nil || res.Outcome != feeAlready {
+			t.Fatalf("%s: repeat = %+v %v", st, res, err)
+		}
+	}
+	if n := len(fs.calls(paymentIntents)); n != 1 {
+		t.Errorf("%d charges", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE booking_id = $1 AND kind = 'fee'`, id); n != 1 {
+		t.Errorf("%d fee rows", n)
+	}
+}
+
 func TestNoShowConcurrentOneWins(t *testing.T) {
 	e, fs, id := noShowSalon(t)
 	var wg sync.WaitGroup
@@ -363,5 +382,34 @@ func TestNoShowFeeLinkIntentMarker(t *testing.T) {
 	}
 	if link == nil || link.Form.Get("payment_intent_data[metadata][sbk_kind]") != "fee_link" || link.Form.Get("metadata[sbk_kind]") != "fee" {
 		t.Errorf("link session = %+v", link)
+	}
+}
+
+// After a Stripe timeout the desk offers the charge again once the pending row
+// is stale, and the retry reuses the idempotency key: one effective charge.
+func TestNoShowDeskOffersRetryAfterTimeout(t *testing.T) {
+	e, fs, id := noShowSalon(t)
+	chargeable := func() any { return deskRows(t, "2027-01-15")[0]["fee_chargeable"] }
+	fs.failPath(paymentIntents, 503, `{}`)
+	if res, _ := chargeNoShow(id, "owner"); res.Outcome != feeUnavailable {
+		t.Fatalf("result = %+v", res)
+	}
+	fs.clearFail(paymentIntents)
+	if got := deskRows(t, "2027-01-15")[0]["fee_state"]; got != "pending" || chargeable() != false {
+		t.Fatalf("fresh row: fee_state = %v, fee_chargeable = %v", got, chargeable())
+	}
+	seed(t, e, `UPDATE sbk_payments SET updated_at = now() - interval '11 minutes' WHERE booking_id = $1`, id)
+	if chargeable() != true {
+		t.Fatal("a stale pending row must be chargeable on the desk")
+	}
+	if res, _ := chargeNoShow(id, "owner"); res.Outcome != feeCharged {
+		t.Fatalf("retry = %+v", res)
+	}
+	calls := fs.calls(paymentIntents)
+	if len(calls) != 2 || calls[0].Idem != calls[1].Idem {
+		t.Errorf("the retry must reuse the idempotency key: %+v", calls)
+	}
+	if feeRows(t, e, id, "paid") != 1 || chargeable() != false {
+		t.Errorf("one paid fee expected, desk chargeable = %v", chargeable())
 	}
 }

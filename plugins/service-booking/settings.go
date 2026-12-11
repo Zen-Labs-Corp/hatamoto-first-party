@@ -30,6 +30,9 @@ type settings struct {
 	Phone             string `json:"phone"`               // up to 40 runes
 	Address           string `json:"address"`             // up to 300 runes
 
+	RetentionClientMonths int64 `json:"retention_client_months"` // 6-120
+	RetentionTestMonths   int64 `json:"retention_test_months"`   // 6-120
+
 	// Loc is Timezone loaded; UTC when the name is unknown.
 	Loc *time.Location `json:"-"`
 	// BadTimezone is the configured name that did not load ("" when fine).
@@ -42,6 +45,7 @@ func defaultSettings() settings {
 		DepositPercentDefault: 25, Loc: time.UTC,
 		SlotStepMinutes: 15, HorizonDays: 90, MinNoticeMinutes: 120, HoldMinutes: 10,
 		CancelWindowHours: 48, ReminderHours: 24, AnyoneRule: "first_free",
+		RetentionClientMonths: 24, RetentionTestMonths: 24,
 	}
 }
 
@@ -84,6 +88,8 @@ func (s *settings) normalize() {
 	s.HoldMinutes = clamp(s.HoldMinutes, 5, 30, d.HoldMinutes)
 	s.CancelWindowHours = clamp(s.CancelWindowHours, 0, 336, d.CancelWindowHours)
 	s.ReminderHours = clamp(s.ReminderHours, 2, 72, d.ReminderHours)
+	s.RetentionClientMonths = clamp(s.RetentionClientMonths, 6, 120, d.RetentionClientMonths)
+	s.RetentionTestMonths = clamp(s.RetentionTestMonths, 6, 120, d.RetentionTestMonths)
 	if s.AnyoneRule != "first_free" {
 		s.AnyoneRule = d.AnyoneRule
 	}
