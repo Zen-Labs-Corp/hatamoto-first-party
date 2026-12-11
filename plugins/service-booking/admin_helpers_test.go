@@ -39,3 +39,17 @@ func adminPost(t *testing.T, pattern string, pathValues map[string]string, user 
 	t.Helper()
 	return adminRequest(t, sdk.HTTPRequest{Method: http.MethodPost, Path: pattern, Pattern: pattern, PathValues: pathValues, User: user, Body: body})
 }
+
+// adminRequestID runs GET /admin/bookings/{id} as "editor", "owner" or nobody.
+func adminRequestID(t *testing.T, role, id string) (int, map[string]any) {
+	t.Helper()
+	var u *sdk.HTTPUser
+	switch role {
+	case "editor":
+		u = asEditor
+	case "owner":
+		u = asOwner
+	}
+	return adminRequest(t, sdk.HTTPRequest{Method: http.MethodGet, Path: "/admin/bookings/" + id, Pattern: "/admin/bookings/{id}",
+		PathValues: map[string]string{"id": id}, User: u})
+}

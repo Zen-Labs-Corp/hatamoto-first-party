@@ -46,6 +46,12 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveTimeOffList(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/time-off":
 		return serveTimeOffWrite(r), true
+	case get && r.Pattern == "/admin/day":
+		return serveDay(r), true
+	case get && r.Pattern == "/admin/bookings/{id}":
+		return serveBookingGet(r), true
+	case get && r.Pattern == "/admin/me":
+		return serveMe(r.User), true
 	}
 	return sdk.HTTPResponse{}, false
 }
