@@ -28,11 +28,12 @@ const payRulesSQL = `SELECT COALESCE(jsonb_object_agg(service_id, jsonb_build_ob
 
 // loadPayRules returns the rules of the services by id.
 func loadPayRules(ids []string) (map[string]payRule, error) {
-	if ids == nil {
-		ids = []string{}
+	lit, err := textArray(ids)
+	if err != nil {
+		return nil, err
 	}
 	rules := map[string]payRule{}
-	err := dbJSON(payRulesSQL, &rules, ids)
+	err = dbJSON(payRulesSQL, &rules, lit)
 	return rules, err
 }
 
