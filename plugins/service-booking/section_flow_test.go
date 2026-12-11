@@ -69,7 +69,7 @@ func TestFlowSectionsAvoidBannedMarkup(t *testing.T) {
 
 func slotsContent() map[string]any {
 	return map[string]any{
-		"steps":       flowSteps(1),
+		"steps":       flowSteps(1, false),
 		"action":      routePrefix + routeHold,
 		"service_ids": []string{"colour", "cut"},
 		"staff":       "2", "date": "2027-01-15", "ft": "123.abc",
@@ -118,7 +118,7 @@ func TestSlotsSectionEscapesValues(t *testing.T) {
 }
 
 func TestSlotsSectionChooseAndEmpty(t *testing.T) {
-	out := renderFlow(t, "sbk_slots", map[string]any{"steps": flowSteps(1),
+	out := renderFlow(t, "sbk_slots", map[string]any{"steps": flowSteps(1, false),
 		"choose": []map[string]any{{"name": "Cut", "minutes_text": "1 h", "href": "/appointments?service=cut"}}})
 	if !strings.Contains(out, `<a href="/appointments?service=cut">Cut</a>`) || strings.Contains(out, "<form") {
 		t.Errorf("choose view:\n%s", out)
@@ -170,7 +170,7 @@ func TestSlotsSectionShowsEndTotalAndChoice(t *testing.T) {
 }
 
 func TestDetailsFieldsAreStacked(t *testing.T) {
-	out := renderFlow(t, "sbk_details", map[string]any{"token": "t", "steps": flowSteps(2), "action": "/x", "summary": "s", "policy": "p"})
+	out := renderFlow(t, "sbk_details", map[string]any{"token": "t", "steps": flowSteps(2, false), "action": "/x", "summary": "s", "policy": "p"})
 	for _, f := range []string{`name="name"`, `name="email"`, `name="phone"`} {
 		if !regexp.MustCompile(`<p><label>[^<]*<input [^>]*` + f + `[^>]*></label></p>`).MatchString(out) {
 			t.Errorf("details field %s is not in its own block:\n%s", f, out)

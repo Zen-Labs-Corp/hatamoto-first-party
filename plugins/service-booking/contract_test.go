@@ -106,9 +106,10 @@ func TestContractNames(t *testing.T) {
 	}
 }
 
-// TestContractScaffoldRoutes: the section 7 rows owned by the scaffold and the
-// section 6 rows owned by book are exactly plugin.json's routes, with the same
-// access (the book routes are public, with no roles).
+// TestContractScaffoldRoutes: the section 7 rows owned by the scaffold or pay
+// and the section 6 rows owned by book or pay are exactly plugin.json's
+// routes, with the same access (the book and pay routes in section 6 are
+// public, with no roles).
 func TestContractScaffoldRoutes(t *testing.T) {
 	want := map[string]string{}
 	for _, r := range scaffoldRows(contractSection(t, "7")) {
@@ -120,12 +121,17 @@ func TestContractScaffoldRoutes(t *testing.T) {
 		t.Fatalf("%d scaffold routes in CONTRACT.md, want 16", len(want))
 	}
 	for _, r := range contractRows(contractSection(t, "6")) {
-		if r[2] == "book" {
+		if r[2] == "book" || r[2] == "pay" {
 			want[unquote(r[0])] = "public"
 		}
 	}
-	if len(want) != 22 {
-		t.Fatalf("%d scaffold and book routes in CONTRACT.md, want 22", len(want))
+	for _, r := range contractRows(contractSection(t, "7")) {
+		if k := unquote(r[0]); r[2] == "pay" && (strings.HasPrefix(k, "GET ") || strings.HasPrefix(k, "POST ")) {
+			want[k] = r[1]
+		}
+	}
+	if len(want) != 25 {
+		t.Fatalf("%d scaffold, book and pay routes in CONTRACT.md, want 25", len(want))
 	}
 	got := map[string]bool{}
 	for _, r := range loadManifest(t).Routes {
@@ -133,7 +139,7 @@ func TestContractScaffoldRoutes(t *testing.T) {
 		got[key] = true
 		switch access, ok := want[key]; {
 		case !ok:
-			t.Errorf("plugin.json declares %s, which CONTRACT.md does not give the scaffold or book", key)
+			t.Errorf("plugin.json declares %s, which CONTRACT.md does not give the scaffold, book or pay", key)
 		case access == "public" && (!r.Public || len(r.Roles) != 0):
 			t.Errorf("%s is public with no roles, got public=%v roles=%v", key, r.Public, r.Roles)
 		case access != "public" && r.Public:
@@ -287,8 +293,8 @@ func TestContractScaffoldColumns(t *testing.T) {
 	}
 	files, _ := os.ReadDir("migrations")
 	for _, f := range files {
-		if n := f.Name(); n != "001_scaffold.sql" && n != "003_book.sql" {
-			t.Errorf("unexpected migration %s (002 and 004 to 006 belong to other parts)", n)
+		if n := f.Name(); n != "001_scaffold.sql" && n != "003_book.sql" && n != "004_pay.sql" {
+			t.Errorf("unexpected migration %s (002, 005 and 006 belong to other parts)", n)
 		}
 	}
 }

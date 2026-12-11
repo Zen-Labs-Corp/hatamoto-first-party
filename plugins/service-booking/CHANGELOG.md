@@ -15,4 +15,11 @@
 - Confirmation, reminder, change and cancellation emails, and a notice to the owner for each new, moved or cancelled booking.
 - A calendar file for each booking.
 - Move or cancel from the link in the email, on `/my-appointment`.
-- A service with a payment rule shows "Call to book" until online payment ships.
+- Deposits through Stripe Checkout: the client ticks the cancellation policy on a "Secure your booking" step and pays on Stripe's page, and the booking is confirmed by Stripe's signed webhook.
+- Card on file: Stripe saves the card, nothing is charged, and the client agrees to the no-show fee.
+- Refunds by window: a cancel outside `cancel_window_hours` gives the deposit back, retried every hour if Stripe is down; a cancel inside it keeps the deposit, and the manage page and the email say so. The owner can refund a booking from `POST /admin/bookings/{id}/refund`.
+- A payment that cannot be turned into a booking (the time was taken, or the amount differs) is refunded in full.
+- The no-show fee: a function the front desk calls to charge the agreed fee off session, once, with a payment link by email when the bank asks the client to confirm.
+- Emails for the no-show fee payment link and the fee charged.
+- The Status tab warns while services that take a payment cannot be booked online, and shows whether Stripe is in test or live mode.
+- A service with a payment rule shows "Call to book" while the Stripe keys are not both set.

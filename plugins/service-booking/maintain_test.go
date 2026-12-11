@@ -25,12 +25,13 @@ func TestMaintainReleasesThenExpiresThenSyncs(t *testing.T) {
 	h.entities = func(string, map[string]any) (string, error) { return `{"items":[],"next_cursor":null}`, nil }
 	maintain(time.Minute)
 	c := h.dbCalls()
-	if len(c) != 4 || !strings.Contains(c[1].sql, "SET status = 'expired'") || !strings.Contains(c[0].sql, "DELETE FROM sbk_holds") || !strings.Contains(c[0].sql, "SKIP LOCKED") ||
+	if len(c) != 5 || !strings.Contains(c[4].sql, "DELETE FROM sbk_webhook_events") || !strings.Contains(c[1].sql, "SET status = 'expired'") || !strings.Contains(c[0].sql, "DELETE FROM sbk_holds") || !strings.Contains(c[0].sql, "SKIP LOCKED") ||
 		!strings.Contains(c[0].sql, "booking_id IS NULL AND block_id IS NULL") {
 		t.Fatalf("calls = %+v", c)
 	}
 	assertGuardWords(t, c[0].sql)
 	assertGuardWords(t, c[1].sql)
+	assertGuardWords(t, c[4].sql)
 	if len(h.entityCalls) != 2 {
 		t.Errorf("entity calls = %d, want 2", len(h.entityCalls))
 	}
@@ -71,8 +72,8 @@ func TestMaintainOnlyLogsErrors(t *testing.T) {
 		t.Fatalf("cron returned %v", err)
 	}
 	want := []string{"service-booking maintain expire failed: timeout", "service-booking maintain held failed: timeout",
-		"service-booking maintain entries failed: error"}
-	if len(h.logs) != len(want) || h.logs[0] != want[0] || h.logs[1] != want[1] || h.logs[2] != want[2] {
+		"service-booking maintain entries failed: error", "service-booking maintain events failed: timeout"}
+	if len(h.logs) != len(want) || h.logs[0] != want[0] || h.logs[1] != want[1] || h.logs[2] != want[2] || h.logs[3] != want[3] {
 		t.Errorf("logs = %v, want %v", h.logs, want)
 	}
 }

@@ -180,6 +180,15 @@ func TestPGHoldCap(t *testing.T) {
 	}
 }
 
+func TestPGHoldPaymentServiceWithKeys(t *testing.T) {
+	e := holdSalon(t)
+	seed(t, e, `UPDATE sbk_services SET payment_mode = 'deposit' WHERE service_id = 'colour'`)
+	e.settings = withStripeKeys(`{}`)
+	if u := postHold(t, holdForm([]string{"colour"}, "", "2027-01-15", holdSlot, raceFormToken(t))); u.Path != pathDetails {
+		t.Errorf("a deposit service with keys = %s, want the details step", u)
+	}
+}
+
 func TestPGHoldCallToBookAndAnyone(t *testing.T) {
 	e := holdSalon(t)
 	seed(t, e, `UPDATE sbk_services SET payment_mode = 'deposit' WHERE service_id = 'colour'`)

@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // A mail is built from one small document: paragraphs, label and value rows,
@@ -85,7 +86,16 @@ func compose(kind, ref, to string, env mailEnv) (outMail, bool, error) {
 	if b == nil {
 		return outMail{}, false, nil
 	}
-	doc, ok := composeDoc(kind, rest, b, env)
+	var doc mailDoc
+	switch kind {
+	case mailPaymentLink, mailNoShowFee:
+		var err error
+		if doc, ok, err = feeDoc(kind, rest, b, env); err != nil {
+			return outMail{}, false, err
+		}
+	default:
+		doc, ok = composeDoc(kind, rest, b, env)
+	}
 	if !ok {
 		return outMail{}, false, nil
 	}
@@ -132,11 +142,62 @@ func composeDoc(kind, rest string, b *flowBooking, env mailEnv) (mailDoc, bool) 
 			return mailDoc{}, false
 		}
 		b.Tests = nil // a cancelled treatment cancels its test visit too
-		return clientDoc("Your appointment on "+whenText(start, set.Loc)+" is cancelled", "Your appointment is cancelled.", b, env), true
+		doc := clientDoc("Your appointment on "+whenText(start, set.Loc)+" is cancelled", "Your appointment is cancelled.", b, env)
+		if line := b.depositAfterCancel(); line != "" {
+			doc.After = append(doc.After, line)
+		}
+		return doc, true
 	case mailOwner:
 		return ownerDoc(rest, b, env)
 	}
 	return mailDoc{}, false
+}
+
+// feeRowSQL reads the no-show fee row a mail is about. $1 the row, $2 the
+// booking, $3 the time now.
+const feeRowSQL = `SELECT (SELECT jsonb_build_object('status', status, 'amount', amount_cents, 'currency', currency, 'url', checkout_url,
+   'open', session_expires_at > $3::timestamptz)
+ FROM sbk_payments WHERE id = $1::bigint AND booking_id = $2::bigint AND kind = 'fee')`
+
+// feeDoc is the payment_link and no_show_fee mail. rest is the id of the fee
+// row. Unlike the other kinds it reads that row, so a database error comes back
+// (the row waits for the next run) instead of dropping the mail. ok is false
+// when the mail is not due any more: the link lapsed or the fee is settled, or
+// the row is not this booking's fee.
+func feeDoc(kind, rest string, b *flowBooking, env mailEnv) (mailDoc, bool, error) {
+	payID, err := strconv.ParseInt(rest, 10, 64)
+	if err != nil || payID < 1 {
+		return mailDoc{}, false, nil
+	}
+	var row *struct {
+		Status   string  `json:"status"`
+		Amount   int64   `json:"amount"`
+		Currency string  `json:"currency"`
+		URL      *string `json:"url"`
+		Open     *bool   `json:"open"`
+	}
+	if err := dbJSON(feeRowSQL, &row, payID, b.ID, now().UTC().Format(time.RFC3339)); err != nil || row == nil {
+		return mailDoc{}, false, err
+	}
+	when := whenText(b.start(), env.set.Loc)
+	amt := amountText(row.Amount, row.Currency)
+	switch kind {
+	case mailPaymentLink:
+		if b.Status != "no_show" || row.Status != "requires_action" || row.URL == nil || row.Open == nil || !*row.Open || !checkoutURLOK(*row.URL) {
+			return mailDoc{}, false, nil
+		}
+		doc := clientDoc("Please confirm the no-show fee for your visit on "+when,
+			"You missed your appointment on "+when+". As agreed when you booked, a no-show fee of "+amt+
+				" applies. Your bank asked you to confirm the payment:", b, env)
+		doc.Links = [][2]string{{"Confirm the payment", *row.URL}}
+		return doc, true, nil
+	default:
+		if row.Status != "paid" {
+			return mailDoc{}, false, nil
+		}
+		return clientDoc("No-show fee for your visit on "+when,
+			"As agreed when you booked, a no-show fee of "+amt+" was charged to your saved card.", b, env), true, nil
+	}
 }
 
 // ownerDoc is the notice to the contact address. rest is "new",
@@ -153,6 +214,8 @@ func ownerDoc(rest string, b *flowBooking, env mailEnv) (mailDoc, bool) {
 	case rest == "cancelled" && b.Status == "cancelled":
 		b.Tests = nil
 		subject, lead = "Booking cancelled: "+who+", "+when, "A client cancelled a booking."
+	case rest == "refunded" && b.Status == "expired":
+		subject, lead = "Payment refunded: "+who+", "+when, "A payment could not be used for this booking, so it was refunded in full."
 	default:
 		return mailDoc{}, false
 	}

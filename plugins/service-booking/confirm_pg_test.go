@@ -36,7 +36,7 @@ func heldBooking(t *testing.T, e *pgEnvT, services []string, staff, start string
 	}
 	ref, _ := newBookingRef()
 	g := guestIn{Name: "Guest " + strconv.Itoa(n), Email: "guest" + strconv.Itoa(n) + "@example.test"}
-	out, err := saveDetails(lk.Hold.ID, ref, secret, "SB-UNUSED1", g, "EUR")
+	out, err := saveDetails(lk.Hold.ID, ref, secret, "SB-UNUSED1", g, "EUR", payPlan{Mode: "none"})
 	if err != nil || out.ID == nil || out.Repeat {
 		t.Fatalf("details %d: %+v %v", n, out, err)
 	}
@@ -417,5 +417,61 @@ func TestPGDetailsKeepsStoredClient(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM sbk_clients`); n != 1 {
 		t.Error("a second client row was made")
+	}
+}
+
+// TestConfirmPaidRevivesExpired: a booking the cron expired while its payment
+// was in flight is confirmed by confirmPaid when its time is still free;
+// confirmBooking leaves it expired.
+func TestConfirmPaidRevivesExpired(t *testing.T) {
+	e := holdSalon(t)
+	id := heldBooking(t, e, []string{"cut"}, "1", holdSlot, 1)
+	lapse(t, e)
+	seed(t, e, `UPDATE sbk_bookings SET status = 'expired'`)
+	if out, err := confirmBooking(id, ownerMail); err != nil || out != outGone {
+		t.Fatalf("confirmBooking of an expired booking = %q, %v", out, err)
+	}
+	out, err := confirmPaid(id, ownerMail)
+	if err != nil || out != outConfirmed {
+		t.Fatalf("confirmPaid = %q, %v", out, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_bookings WHERE id = $1 AND status = 'confirmed' AND cells_wanted = 24 AND cells_taken = 24`, id); n != 1 {
+		t.Error("the revived booking is not confirmed with its cells")
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_mail_queue WHERE kind = 'confirmation'`); n != 1 {
+		t.Errorf("%d confirmation mails, want 1", n)
+	}
+	if out, err := confirmPaid(id, ownerMail); err != nil || out != outDuplicate {
+		t.Errorf("second confirmPaid = %q, %v", out, err)
+	}
+}
+
+// TestConfirmPaidLostRace: the time was taken after the booking expired, so
+// the revive loses the race and the booking stays expired.
+func TestConfirmPaidLostRace(t *testing.T) {
+	e := holdSalon(t)
+	first := heldBooking(t, e, []string{"cut"}, "1", holdSlot, 1)
+	lapse(t, e)
+	seed(t, e, `UPDATE sbk_bookings SET status = 'expired'`)
+	second := heldBooking(t, e, []string{"cut"}, "1", holdSlot, 2)
+	lapse(t, e)
+	if out, err := confirmBooking(second, ownerMail); err != nil || out != outConfirmed {
+		t.Fatalf("second client = %q, %v", out, err)
+	}
+	if _, err := confirmPaid(first, ownerMail); !isLostRace(err) {
+		t.Fatalf("confirmPaid on a taken time: %v, want a lost race", err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_bookings WHERE id = $1 AND status = 'expired'`, first); n != 1 {
+		t.Error("the loser changed state")
+	}
+}
+
+// A cancelled booking is never revived.
+func TestConfirmPaidKeepsCancelledCancelled(t *testing.T) {
+	e := holdSalon(t)
+	id := heldBooking(t, e, []string{"cut"}, "1", holdSlot, 1)
+	seed(t, e, `UPDATE sbk_bookings SET status = 'cancelled'`)
+	if out, err := confirmPaid(id, ownerMail); err != nil || out != outGone {
+		t.Errorf("confirmPaid of a cancelled booking = %q, %v", out, err)
 	}
 }

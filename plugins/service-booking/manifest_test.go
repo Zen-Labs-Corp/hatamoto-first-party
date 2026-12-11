@@ -179,11 +179,14 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/admin/services", "owner"},
 	{"POST", "/admin/bookings", "owner,editor"},
 	{"GET", "/admin/bookings/{id}", "owner,editor"},
+	{"POST", "/admin/bookings/{id}/refund", "owner"},
 	{"POST", "/admin/blocks", "owner,editor"},
 	{"POST", "/admin/blocks/{id}/delete", "owner,editor"},
 	{"POST", "/book/hold", "public"},
 	{"POST", "/book/details", "public"},
 	{"POST", "/book/confirm", "public"},
+	{"POST", "/book/pay", "public"},
+	{"POST", "/stripe/webhook", "public"},
 	{"POST", "/my-booking/move", "public"},
 	{"POST", "/my-booking/cancel", "public"},
 	{"GET", "/ics/{token}", "public"},
@@ -357,7 +360,7 @@ func TestManifestBookSurface(t *testing.T) {
 			}
 		}
 	}
-	wantRoutes := []string{"GET /ics/{token}", "POST /book/confirm", "POST /book/details", "POST /book/hold", "POST /my-booking/cancel", "POST /my-booking/move"}
+	wantRoutes := []string{"GET /ics/{token}", "POST /book/confirm", "POST /book/details", "POST /book/hold", "POST /book/pay", "POST /my-booking/cancel", "POST /my-booking/move", "POST /stripe/webhook"}
 	if slices.Sort(public); !slices.Equal(public, wantRoutes) {
 		t.Errorf("public routes = %v, want %v", public, wantRoutes)
 	}

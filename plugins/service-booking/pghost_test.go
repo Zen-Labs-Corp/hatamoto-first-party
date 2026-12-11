@@ -172,6 +172,18 @@ func (e *pgEnvT) run(fn string, args, out any) error {
 			}
 		}
 	}
+	// The real host binds a JSON array as its JSON text, so ANY($1::text[])
+	// on a Go slice fails there with "malformed array literal". Do the same.
+	for i, v := range a.Args {
+		switch v.(type) {
+		case []any, map[string]any:
+			enc, err := json.Marshal(v)
+			if err != nil {
+				return err
+			}
+			a.Args[i] = string(enc)
+		}
+	}
 	ctx := context.Background()
 	tx, err := e.pool.Begin(ctx)
 	if err != nil {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -77,5 +78,49 @@ func TestStatusUnavailableOnHostError(t *testing.T) {
 	h.answer = func(call) (string, error) { return "", errors.New("host down") }
 	if code, body := adminGet(t, "/admin/status", asOwner, nil); code != http.StatusServiceUnavailable || body["error"] != "unavailable" {
 		t.Errorf("%d %v", code, body)
+	}
+}
+
+func TestStatusWarnsWithoutStripeKeys(t *testing.T) {
+	const doc = `{"ok":true,"staff":[],"services":[],"services_need_payment":2}`
+	run := func(settings string) map[string]any {
+		h := newFakeHost(t)
+		h.settings = settings
+		h.answer = func(c call) (string, error) {
+			if strings.HasPrefix(c.sql, "WITH c AS") {
+				return "false", nil
+			}
+			return doc, nil
+		}
+		code, body := adminGet(t, "/admin/status", asOwner, nil)
+		if code != http.StatusOK {
+			t.Fatalf("%d %v", code, body)
+		}
+		return body
+	}
+	body := run(`{}`)
+	warn, _ := body["warnings"].([]any)
+	if len(warn) != 1 || warn[0] != "Online payment is not set up: 2 services that take a deposit or a card show Call to book. Add the Stripe keys in Settings." {
+		t.Errorf("warnings = %v", body["warnings"])
+	}
+	pay, _ := body["payments"].(map[string]any)
+	if pay["stripe_ready"] != false || pay["services_need_payment"] != float64(2) {
+		t.Errorf("payments = %v", pay)
+	}
+	if _, leaked := body["services_need_payment"]; leaked {
+		t.Error("the raw count is also at the top level")
+	}
+
+	keyed := run(`{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `"}`)
+	if warn, _ := keyed["warnings"].([]any); len(warn) != 0 {
+		t.Errorf("warnings with keys = %v", keyed["warnings"])
+	}
+	pay, _ = keyed["payments"].(map[string]any)
+	if pay["stripe_ready"] != true || pay["test_mode"] != true {
+		t.Errorf("payments with keys = %v", pay)
+	}
+	raw, _ := json.Marshal(keyed)
+	if strings.Contains(string(raw), "sk_test_") || strings.Contains(string(raw), "whsec_") {
+		t.Errorf("the answer carries key text: %s", raw)
 	}
 }

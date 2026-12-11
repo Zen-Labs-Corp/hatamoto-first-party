@@ -110,9 +110,9 @@ func TestScaffoldTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
 	for _, f := range files {
 		switch f {
-		case "migrations/001_scaffold.sql", "migrations/003_book.sql":
+		case "migrations/001_scaffold.sql", "migrations/003_book.sql", "migrations/004_pay.sql":
 		default:
-			t.Errorf("unexpected migration %s (002 and 004 to 006 belong to other parts)", f)
+			t.Errorf("unexpected migration %s (002, 005 and 006 belong to other parts)", f)
 		}
 	}
 }
@@ -136,6 +136,37 @@ func TestBookTables(t *testing.T) {
 	}
 	if strings.Contains(text, "DROP ") {
 		t.Error("003 must only append")
+	}
+}
+
+// TestPayTables: 004 only appends; the pay part's tables, columns and named
+// constraints exist.
+func TestPayTables(t *testing.T) {
+	raw, err := os.ReadFile("migrations/004_pay.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, tbl := range []string{"sbk_payments", "sbk_webhook_events"} {
+		if !strings.Contains(text, "CREATE TABLE "+tbl+" (") {
+			t.Errorf("004 does not create %s", tbl)
+		}
+	}
+	for _, name := range []string{"sbk_payments_session_key", "sbk_payments_fee_once"} {
+		if !strings.Contains(text, name+" ") {
+			t.Errorf("no %s in 004", name)
+		}
+	}
+	for _, col := range []string{
+		"ADD COLUMN stripe_customer_id ", "ADD COLUMN stripe_payment_method_id ",
+		"ADD COLUMN noshow_fee_cents ", "ADD COLUMN fee_agreed_at ",
+	} {
+		if !strings.Contains(text, "ALTER TABLE sbk_bookings "+col) {
+			t.Errorf("004 lacks %q", col)
+		}
+	}
+	if strings.Contains(text, "DROP ") {
+		t.Error("004 must only append")
 	}
 }
 

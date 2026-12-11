@@ -1,7 +1,8 @@
 {{define "section-sbk_manage"}}{{$c := .Content}}{{if $c.heading}}<section class="sbk sbk-manage">
 <h2>{{$c.heading}}</h2>
 {{with $c.message}}{{if $c.failed}}<p role="alert">{{.}}</p>{{else}}<p role="status">{{.}}</p>{{end}}{{end}}
-<div class="sbk-summary">
+{{with $c.deposit_note}}<p>{{.}}</p>
+{{end}}<div class="sbk-summary">
 {{range $c.tests}}<p>{{.name}} <strong>{{.when}}</strong></p>
 {{end}}<p>{{$c.services}}</p>
 <p>{{$c.when}}{{with $c.with}}. With {{.}}{{end}}</p>

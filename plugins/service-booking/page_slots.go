@@ -205,10 +205,8 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 			return placeChoose(p, set, avail.Catalog, slotProblems[stepGone])
 		}
 	}
-	for _, s := range avail.Services {
-		if s.PaymentMode != "none" || !s.BookableOnline {
-			return notice(p, set, "call", "", "")
-		}
+	if !onlineBookable(avail.Services) {
+		return notice(p, set, "call", "", "")
 	}
 	key, err := hmacSecret()
 	if err != nil {
@@ -224,7 +222,7 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 	})
 
 	c := map[string]any{
-		"steps": flowSteps(1), "action": routePrefix + routeHold, "service_ids": canon,
+		"steps": flowSteps(1, false), "action": routePrefix + routeHold, "service_ids": canon,
 		"ft": formToken(key), "date": grid.Date, "days": grid.Days, "times": grid.Times,
 		"people": peopleLinks(avail.People, staffID, canon, grid.Date),
 	}
@@ -273,7 +271,7 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 	c["services"] = lines
 	if len(canon) < maxServices {
 		var add []map[string]any
-		for _, e := range avail.Catalog {
+		for _, e := range offeredEntries(avail.Catalog) {
 			if !chosen[e.ID] {
 				add = append(add, map[string]any{"name": e.Name, "href": slotsHref(append(append([]string(nil), canon...), e.ID), staffValue, grid.Date, "")})
 			}
@@ -305,7 +303,50 @@ func chooseServices(p sdk.PageContext, set settings, problem string) sdk.PageCon
 	return placeChoose(p, set, out.Catalog, problem)
 }
 
+// offeredEntries drops the services that take a payment while the Stripe keys
+// are not set: the chooser does not offer them.
+func offeredEntries(catalog []catalogEntry) []catalogEntry {
+	paid := false
+	for _, e := range catalog {
+		paid = paid || e.takesPayment()
+	}
+	if !paid || loadStripeKeys().ready() {
+		return catalog
+	}
+	kept := make([]catalogEntry, 0, len(catalog))
+	for _, e := range catalog {
+		if !e.takesPayment() {
+			kept = append(kept, e)
+		}
+	}
+	return kept
+}
+
+// onlineBookable reports whether every service can be booked online: it is
+// bookable online, and when it takes a payment the Stripe keys are set. The
+// keys are read only when some service takes a payment.
+func onlineBookable(services []availService) bool {
+	var keys *stripeKeys
+	for _, s := range services {
+		if !s.BookableOnline {
+			return false
+		}
+		if s.PaymentMode == "none" {
+			continue
+		}
+		if keys == nil {
+			k := loadStripeKeys()
+			keys = &k
+		}
+		if !keys.ready() {
+			return false
+		}
+	}
+	return true
+}
+
 func placeChoose(p sdk.PageContext, set settings, catalog []catalogEntry, problem string) sdk.PageContext {
+	catalog = offeredEntries(catalog)
 	if len(catalog) == 0 {
 		return notice(p, set, "no_services", "", "")
 	}
@@ -314,7 +355,7 @@ func placeChoose(p sdk.PageContext, set settings, catalog []catalogEntry, proble
 		list = append(list, map[string]any{"name": e.Name, "minutes_text": minutesText(e.Minutes),
 			"href": slotsHref([]string{e.ID}, "", "", "")})
 	}
-	c := map[string]any{"steps": flowSteps(1), "choose": list}
+	c := map[string]any{"steps": flowSteps(1, false), "choose": list}
 	if problem != "" {
 		c["problem"] = problem
 	}

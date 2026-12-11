@@ -47,6 +47,17 @@ type flowBooking struct {
 	ClientName string     `json:"client_name"` // the name typed on this booking, never the stored client's
 	Items      []flowItem `json:"items"`
 	Tests      []flowTest `json:"tests"`
+	// PaymentMode is none, deposit or card. Paying is true when a payment row is
+	// pending, paid or saved: the webhook has not confirmed the booking yet.
+	PaymentMode string `json:"payment_mode"`
+	Paying      bool   `json:"paying"`
+	// DepositCents and Currency are the booking's own. DepositState is the
+	// status of the deposit row when one was paid, a kept one before a refunded
+	// duplicate: paid, refund_due or refunded.
+	DepositCents   int64  `json:"deposit_cents"`
+	NoShowFeeCents int64  `json:"noshow_fee_cents"`
+	Currency       string `json:"currency"`
+	DepositState   string `json:"deposit_state"`
 }
 
 // bookingSelectSQL reads a visit in ONE statement: the service lines, and the
@@ -56,7 +67,11 @@ type flowBooking struct {
 const bookingSelectSQL = `SELECT (SELECT jsonb_build_object('id', b.id, 'ref', b.ref, 'secret', COALESCE(b.secret, ''), 'status', b.status, 'starts_at', b.starts_at, 'ends_at', b.ends_at,
    'moves', b.moves, 'staff_id', COALESCE(b.staff_id, 0),
    'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = b.staff_id), ''),
-   'client_name', b.guest_name,
+   'client_name', b.guest_name, 'payment_mode', b.payment_mode, 'deposit_cents', b.deposit_cents,
+   'noshow_fee_cents', b.noshow_fee_cents, 'currency', b.currency,
+   'deposit_state', (SELECT y.status FROM sbk_payments y WHERE y.booking_id = b.id AND y.kind = 'deposit'
+     AND y.status IN ('paid', 'refund_due', 'refunded') ORDER BY (y.status = 'paid') DESC, y.id DESC LIMIT 1),
+   'paying', EXISTS (SELECT 1 FROM sbk_payments y WHERE y.booking_id = b.id AND y.status IN ('pending', 'paid', 'saved')),
    'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('position', i.position, 'service_id', i.service_id, 'name', sv.name,
        'staff_id', i.staff_id, 'resource_id', COALESCE(i.resource_id, 0), 'starts_at', i.starts_at, 'ends_at', i.ends_at,
        'minutes', i.duration_minutes, 'buffer', i.buffer_after_minutes,
@@ -149,6 +164,13 @@ func pageConfirmed(p sdk.PageContext, set settings) sdk.PageContext {
 	switch {
 	case err != nil:
 		return notice(p, set, "error", "", "")
+	case ok && b.Status == "held" && b.PaymentMode != "none" && b.Paying:
+		// The webhook is the only confirmer: the page never asks Stripe.
+		return placeBlock(p, "sbk_confirmed", map[string]any{
+			"steps": flowSteps(0, true), "heading": "Confirming your booking",
+			"confirming":   "We are confirming your payment. Refresh this page in a moment.",
+			"refresh_href": pathConfirmed + "?" + url.Values{qToken: {p.Query[qToken]}}.Encode(),
+		})
 	case !ok || b.Status != "confirmed":
 		return notice(p, set, "not_found", "", "")
 	}
@@ -162,8 +184,12 @@ func confirmedContent(set settings, b *flowBooking, key []byte) map[string]any {
 	if name := firstName(b.ClientName); name != "" {
 		heading += ", " + name
 	}
+	steps := flowSteps(3, false)
+	if b.PaymentMode != "none" {
+		steps = flowSteps(0, true) // a paid visit's last step was the payment
+	}
 	c := map[string]any{
-		"steps": flowSteps(3), "heading": heading + ".", "services": b.serviceNames(), "when": whenText(start, set.Loc),
+		"steps": steps, "heading": heading + ".", "services": b.serviceNames(), "when": whenText(start, set.Loc),
 		"reminder":    reminderText(set.ReminderHours),
 		"manage_href": manageHref(key, b.Secret), "ics_href": icsHref(key, b.Secret),
 	}

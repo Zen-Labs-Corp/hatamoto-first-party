@@ -61,6 +61,8 @@ func TestServiceWriteValidation(t *testing.T) {
 		{"percent range", strings.Replace(row(`,"deposit_percent":101`), `"none"`, `"deposit"`, 1), "the deposit percent is 0 to 100"},
 		{"cents range", strings.Replace(row(`,"deposit_cents":10000001`), `"none"`, `"deposit"`, 1), "amounts are 0 to 10000000 cents"},
 		{"noshow range", row(`,"noshow_fee_cents":-1`), "amounts are 0 to 10000000 cents"},
+		{"card without fee", strings.Replace(row(""), `"none"`, `"card"`, 1), "card on file needs a no-show fee"},
+		{"card fee zero", strings.Replace(row(`,"noshow_fee_cents":0`), `"none"`, `"card"`, 1), "card on file needs a no-show fee"},
 		{"buffer step", strings.Replace(row(""), `"buffer_after_minutes":0`, `"buffer_after_minutes":7`, 1), "the buffer is 0 to 240 minutes in steps of 5"},
 		{"buffer max", strings.Replace(row(""), `"buffer_after_minutes":0`, `"buffer_after_minutes":245`, 1), "the buffer is 0 to 240 minutes in steps of 5"},
 		{"bookable missing", `{"op":"save","row":{"service_id":"svc-root","payment_mode":"none"}}`, "bookable_online is true or false"},
@@ -91,6 +93,23 @@ func TestServiceWriteValidation(t *testing.T) {
 	}
 	if len(h.calls) != 0 {
 		t.Errorf("a bad request reached the database: %d calls", len(h.calls))
+	}
+}
+
+func TestValidateServiceCardNeedsFee(t *testing.T) {
+	fee := func(v int64) *int64 { return &v }
+	yes := true
+	row := serviceRowIn{ServiceID: "svc-root", PaymentMode: "card", Bookable: &yes}
+	if got := validateServiceRow(row); got != "card on file needs a no-show fee" {
+		t.Errorf("no fee: %q", got)
+	}
+	row.NoShowFee = fee(0)
+	if got := validateServiceRow(row); got != "card on file needs a no-show fee" {
+		t.Errorf("fee 0: %q", got)
+	}
+	row.NoShowFee = fee(2000)
+	if got := validateServiceRow(row); got != "" {
+		t.Errorf("fee 2000: %q", got)
 	}
 }
 
@@ -142,7 +161,7 @@ func TestPGServiceRules(t *testing.T) {
 	seed(t, e, `INSERT INTO sbk_resources (name) VALUES ('Room 1'), ('Room 2')`)
 	save := func(extra string) (int, map[string]any) {
 		return adminPost(t, "/admin/services", nil, asOwner,
-			`{"op":"save","row":{"service_id":"svc-root","payment_mode":"card","buffer_after_minutes":15,"bookable_online":false`+extra+`}}`)
+			`{"op":"save","row":{"service_id":"svc-root","payment_mode":"card","noshow_fee_cents":2000,"buffer_after_minutes":15,"bookable_online":false`+extra+`}}`)
 	}
 	if code, body := save(`,"resource_ids":[1,2],"staff":[{"staff_id":1,"price_cents":6400},{"staff_id":2,"duration_minutes":90}]`); code != http.StatusOK {
 		t.Fatalf("first save: %d %v", code, body)

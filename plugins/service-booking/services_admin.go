@@ -90,6 +90,8 @@ func validateServiceRow(row serviceRowIn) string {
 		return "the deposit percent is 0 to 100"
 	case !inRange(row.DepositCents, 0, maxCents), !inRange(row.NoShowFee, 0, maxCents):
 		return "amounts are 0 to 10000000 cents"
+	case row.PaymentMode == "card" && (row.NoShowFee == nil || *row.NoShowFee <= 0):
+		return "card on file needs a no-show fee"
 	case row.Buffer < 0 || row.Buffer > 240 || row.Buffer%5 != 0:
 		return "the buffer is 0 to 240 minutes in steps of 5"
 	case row.Bookable == nil:

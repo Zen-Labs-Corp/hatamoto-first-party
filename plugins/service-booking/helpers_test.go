@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -55,6 +56,15 @@ func newFakeHost(t *testing.T) *fakeHost {
 		sql, _ := a["sql"].(string)
 		ar, _ := a["args"].([]any)
 		c := call{fn, sql, ar}
+		if fn == sdk.FnDBQuery || fn == sdk.FnDBExec {
+			for i, v := range ar {
+				// The real host binds a JSON array as its JSON text, which
+				// Postgres rejects for ::text[]; pass an array literal string.
+				if k := reflect.TypeOf(v); k != nil && (k.Kind() == reflect.Slice || k.Kind() == reflect.Array || k.Kind() == reflect.Map) {
+					t.Errorf("db arg $%d is a Go %s; the host would send JSON text (use an array literal string)", i+1, k)
+				}
+			}
+		}
 		switch fn {
 		case sdk.FnSettingsGet:
 			return jsonInto(h.settings, out)

@@ -70,6 +70,9 @@ func pageDetails(p sdk.PageContext, set settings) sdk.PageContext {
 	if b != nil && (b.Status == "confirmed" || b.Status == "arrived" || b.Status == "done" || b.Status == "no_show") {
 		return notice(p, set, "confirmed", pathConfirmed+"?t="+signCode(key, kindBooking, secret), "View your booking")
 	}
+	if b != nil && b.Status == "held" && b.PaymentMode != "none" && h != nil && h.Live {
+		return pagePay(p, set, key, secret, h, b)
+	}
 	if h == nil || !h.Live || (b != nil && b.Status != "held") {
 		back := pathSlots
 		if h != nil {
@@ -85,15 +88,28 @@ func pageDetails(p sdk.PageContext, set settings) sdk.PageContext {
 	if len(lines) == 0 {
 		return notice(p, set, "gone", "", "Choose a time again")
 	}
+	rules, err := loadPayRules(lineServiceIDs(h.Items))
+	if err != nil {
+		return notice(p, set, "error", "", "")
+	}
+	paid := planPayment(h.Items, rules, set.DepositPercentDefault).paid()
 	c := map[string]any{
-		"steps": flowSteps(2), "token": p.Query[qToken], "action": routePrefix + routeDetails,
+		"steps": flowSteps(2, paid), "token": p.Query[qToken], "action": routePrefix + routeDetails,
 		"summary": summaryText(lines, h.StaffName, set.Loc, set.Currency),
+		"submit":  "Confirm booking",
 		"policy":  "I agree to the cancellation policy: please change or cancel at least " + strconv.FormatInt(set.CancelWindowHours, 10) + " hours before your visit.",
+	}
+	if paid { // the pay step carries the policy tick
+		c["submit"] = "Continue"
+		delete(c, "policy")
 	}
 	if until := parseUTC(h.ExpiresAt); !until.IsZero() {
 		c["held_until"] = "We hold this time until " + until.In(set.Loc).Format("15:04 MST") + "."
 	}
 	if msg, ok := detailsProblems[p.Query[qStep]]; ok {
+		if paid && p.Query[qStep] == stepFix {
+			msg = "Please check your name and a valid email address."
+		}
 		c["problem"] = msg
 	}
 	test, err := testBlock(h, lines, set)

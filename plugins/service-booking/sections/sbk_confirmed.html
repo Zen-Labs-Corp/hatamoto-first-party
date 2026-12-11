@@ -2,8 +2,10 @@
 <ol class="sbk-steps">
 {{range $c.steps}}{{if .current}}<li class="sbk-step" aria-current="step">{{.label}} <small>{{.of}}</small></li>{{else}}<li class="sbk-step">{{.label}} <small>{{.of}}</small></li>{{end}}
 {{end}}</ol>
-<h2>You're booked</h2>
-<p>{{$c.heading}}</p>
+<h2>{{if $c.confirming}}{{$c.heading}}{{else}}You're booked{{end}}</h2>
+{{if $c.confirming}}<p>{{$c.confirming}}</p>
+<p><a href="{{$c.refresh_href}}">Refresh this page</a></p>
+</section>{{else}}<p>{{$c.heading}}</p>
 <div class="sbk-summary">
 {{range $c.tests}}<p>{{.name}} <strong>{{.when}}</strong></p>
 {{end}}<p>{{$c.services}}</p>
@@ -12,4 +14,4 @@
 <p><a href="{{$c.ics_href}}">Add to calendar</a></p>
 <p><a href="{{$c.manage_href}}">Change or cancel</a></p>
 <p>{{$c.reminder}}</p>
-</section>{{end}}{{end}}
+</section>{{end}}{{end}}{{end}}
