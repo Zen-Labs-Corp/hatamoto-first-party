@@ -7,7 +7,7 @@
 {{range $c.amounts}}<div><label><input type="radio" name="amount" value="{{.value}}"> {{.label}}</label></div>
 {{end}}<div><label><input type="radio" name="amount" value="other"> Another amount</label> <label>Amount <input type="text" name="custom" inputmode="decimal" autocomplete="off"></label></div>
 <p class="sbk-hint">{{$c.limits}}</p>
-{{if $c.services}}<div><label><input type="radio" name="amount" value="service"{{if $c.service_chosen}} checked{{end}}> A treatment, for its price</label>
+{{if $c.services}}<div><label>{{if $c.service_chosen}}<input type="radio" name="amount" value="service" checked>{{else}}<input type="radio" name="amount" value="service">{{end}} A treatment, for its price</label>
 <label>Treatment <select name="service">
 <option value="">Choose a treatment</option>
 {{range $c.services}}{{if .selected}}<option value="{{.id}}" selected>{{.name}}, {{.minutes_text}}, {{.price}}</option>{{else}}<option value="{{.id}}">{{.name}}, {{.minutes_text}}, {{.price}}</option>{{end}}

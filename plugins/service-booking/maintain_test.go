@@ -25,8 +25,8 @@ func TestMaintainReleasesThenExpiresThenSyncs(t *testing.T) {
 	h.entities = func(string, map[string]any) (string, error) { return `{"items":[],"next_cursor":null}`, nil }
 	maintain(time.Minute)
 	c := h.dbCalls()
-	if len(c) != 11 || !strings.Contains(c[5].sql, "DELETE FROM sbk_clients") || !strings.Contains(c[7].sql, "DELETE FROM sbk_audit") || !strings.Contains(c[4].sql, "DELETE FROM sbk_webhook_events") || !strings.Contains(c[8].sql, "'expire'") ||
-		!strings.Contains(c[9].sql, "SET status = 'void'") || !strings.Contains(c[10].sql, "DELETE FROM sbk_vouchers") || !strings.Contains(c[1].sql, "SET status = 'expired'") || !strings.Contains(c[0].sql, "DELETE FROM sbk_holds") || !strings.Contains(c[0].sql, "SKIP LOCKED") ||
+	if len(c) != 13 || !strings.Contains(c[5].sql, "DELETE FROM sbk_clients") || !strings.Contains(c[7].sql, "DELETE FROM sbk_audit") || !strings.Contains(c[4].sql, "DELETE FROM sbk_webhook_events") || !strings.Contains(c[8].sql, "'expire'") ||
+		!strings.Contains(c[9].sql, "SET status = 'void'") || !strings.Contains(c[10].sql, "DELETE FROM sbk_voucher_fails") || !strings.Contains(c[11].sql, "DELETE FROM sbk_vouchers") || !strings.Contains(c[12].sql, "DELETE FROM sbk_vouchers") || !strings.Contains(c[1].sql, "SET status = 'expired'") || !strings.Contains(c[0].sql, "DELETE FROM sbk_holds") || !strings.Contains(c[0].sql, "SKIP LOCKED") ||
 		!strings.Contains(c[0].sql, "booking_id IS NULL AND block_id IS NULL") {
 		t.Fatalf("calls = %+v", c)
 	}
