@@ -298,3 +298,16 @@ func TestLowStockMailAppliesOwnerText(t *testing.T) {
 func TestMailTextSQLGuard(t *testing.T) {
 	assertGuardWords(t, sqlMailText)
 }
+
+func TestMailTextBlankSubjectKeepsBuiltIn(t *testing.T) {
+	for _, subj := range []string{"{order}", "{name}", " {order} {name} "} {
+		got := mailText{Subject: subj}.apply(mailDoc{Subject: "S"}, mailVars{Shop: "Shop"})
+		if got.Subject != "S" {
+			t.Errorf("%q: subject = %q, want the built-in one", subj, got.Subject)
+		}
+	}
+	got := mailText{Subject: "{order} at {shop}"}.apply(mailDoc{Subject: "S"}, mailVars{Shop: "Shop"})
+	if got.Subject != "at Shop" {
+		t.Errorf("subject = %q", got.Subject)
+	}
+}

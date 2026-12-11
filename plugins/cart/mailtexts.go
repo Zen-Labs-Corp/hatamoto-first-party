@@ -131,7 +131,10 @@ func paragraphs(s string) []string {
 // Rows, facts and links are never touched.
 func (t mailText) apply(d mailDoc, v mailVars) mailDoc {
 	if s := strings.TrimSpace(t.Subject); s != "" && subjectErrs(t.Subject) == nil {
-		d.Subject = expand(s, v)
+		// A subject that comes out blank (a placeholder with no value) keeps the built-in one.
+		if x := strings.TrimSpace(expand(s, v)); x != "" {
+			d.Subject = x
+		}
 	}
 	if p := paragraphs(expand(t.Intro, v)); len(p) > 0 && blockErrs("", t.Intro) == nil {
 		d.Intro, d.DefaultIntro = p, nil
