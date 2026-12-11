@@ -62,6 +62,10 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return servePaid(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/bookings/{id}/no-show":
 		return serveNoShow(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/bookings/{id}/move":
+		return serveDeskMove(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/bookings/{id}/cancel":
+		return serveDeskCancel(r), true
 	case get && r.Pattern == "/admin/me":
 		return serveMe(r.User), true
 	}
