@@ -710,11 +710,11 @@ func TestSigninSentKeepsFrom(t *testing.T) {
 		return renderSection(t, "members_signin", blockOf(t, out, "members_signin").Content)
 	}
 	form := url.Values{"email": {"ada@example.com"}, "from": {"/posts/a?x=1&y=2"}}
-	if html := render(post("/signin", form, nil), "1"); !strings.Contains(html, `<a href="/signin?from=%2fposts%2fa%3fx%3d1%26y%3d2">send it again</a>`) {
+	if html := render(post("/signin", form, nil), "1"); !strings.Contains(html, `<a href="/signin?from=%2Fposts%2Fa%3Fx%3D1%26y%3D2">send it again</a>`) {
 		t.Errorf("sent page:\n%s", html)
 	}
 	form.Set("join", "1")
-	if html := render(post("/signin", form, nil), "join"); !strings.Contains(html, `<a href="/signin?join=1&from=%2fposts%2fa%3fx%3d1%26y%3d2">send it again</a>`) {
+	if html := render(post("/signin", form, nil), "join"); !strings.Contains(html, `<a href="/signin?join=1&amp;from=%2Fposts%2Fa%3Fx%3D1%26y%3D2">send it again</a>`) {
 		t.Errorf("joined page:\n%s", html)
 	}
 }

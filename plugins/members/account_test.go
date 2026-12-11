@@ -57,7 +57,7 @@ func TestAccountPage(t *testing.T) {
 	html := renderSection(t, "members_account", b.Content)
 	for _, want := range []string{
 		`<form method="post" action="/p/members/prefs">`, `<form method="post" action="/p/members/unsave">`, `<form method="post" action="/p/members/signout">`,
-		`name="csrf" value="` + m.sessions[0].CSRF + `"`, `<input type="checkbox" name="list" value="weekly" checked>`, `<input type="checkbox" name="list" value="news">`,
+		`name="csrf" value="` + m.sessions[0].CSRF + `"`, `<input type="checkbox" name="list" value="weekly" aria-labelledby="hm-ln-weekly" aria-describedby="hm-ld-weekly" checked>`, `<input type="checkbox" name="list" value="news" aria-labelledby="hm-ln-news" aria-describedby="hm-ld-news">`,
 		"Free member", "Saved (2)", `<a href="/posts/two">Post two</a>`, `<a href="/posts/one">Post one</a>`, `<a href="/p/members/export/me">Download my data</a>`,
 	} {
 		if !strings.Contains(html, want) {
@@ -90,8 +90,8 @@ func TestAccountListDescription(t *testing.T) {
 	m.segments[0].Description = "One note <b>a</b> week"
 	out, _ := pageFilter(pageAt("/account", nil, cookies))
 	html := renderSection(t, "members_account", blockOf(t, out, "members_account").Content)
-	if !strings.Contains(html, `<span>Weekly digest <small id="hm-ld-weekly">One note &lt;b&gt;a&lt;/b&gt; week</small></span>`) || !strings.Contains(html, "<span>News</span>") ||
-		!strings.Contains(html, `<label><input type="checkbox" name="list" value="weekly" aria-describedby="hm-ld-weekly"`) || strings.Contains(html, `value="news" aria-describedby`) {
+	if !strings.Contains(html, `<span><span id="hm-ln-weekly">Weekly digest</span> <small id="hm-ld-weekly">One note &lt;b&gt;a&lt;/b&gt; week</small></span>`) || !strings.Contains(html, `<span><span id="hm-ln-news">News</span></span>`) ||
+		!strings.Contains(html, `<label><input type="checkbox" name="list" value="weekly" aria-labelledby="hm-ln-weekly" aria-describedby="hm-ld-weekly"`) || !strings.Contains(html, `value="news" aria-labelledby="hm-ln-news" aria-describedby="hm-ld-news"`) {
 		t.Errorf("descriptions:\n%s", html)
 	}
 }

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"net/url"
+	"strings"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -125,6 +127,21 @@ func placeBlock(p sdk.PageContext, typ string, content map[string]any) sdk.PageC
 	return p
 }
 
+// resendHref is the "send it again" link: base, plus the reader's from path
+// when there is one. It is built here because a template may not put an if
+// inside a tag.
+func resendHref(base string, c map[string]any) string {
+	from, _ := c["from"].(string)
+	if from == "" {
+		return base
+	}
+	sep := "?"
+	if strings.Contains(base, "?") {
+		sep = "&"
+	}
+	return base + sep + "from=" + url.QueryEscape(from)
+}
+
 // signinContent is the state of the sign-in section. A token in the query only
 // switches the page to the Continue form: it is not looked up, consumed or
 // logged here, and a value that is not token-shaped is never echoed. The sent
@@ -145,12 +162,12 @@ func signinContent(q map[string]string, sess *session, sentNonce string) map[str
 	case sess != nil:
 		c["state"], c["email"] = "signed_in", sess.Email
 	case q["sent"] == "join":
-		c["state"] = "joined"
+		c["state"], c["resend_href"] = "joined", resendHref("/signin?join=1", c)
 		if a := sentTo(sentNonce); a != "" {
 			c["sent_to"] = a
 		}
 	case q["sent"] == "1":
-		c["state"] = "sent"
+		c["state"], c["resend_href"] = "sent", resendHref("/signin", c)
 		if a := sentTo(sentNonce); a != "" {
 			c["sent_to"] = a
 		}

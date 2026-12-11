@@ -201,8 +201,8 @@ func TestWelcomeBackLink(t *testing.T) {
 	html := renderSection(t, "members_welcome", b.Content)
 	for _, want := range []string{"You're in.", "Glad you are here.", `<a href="/posts/x">Back to A good post</a>`,
 		`<form method="post" action="/p/members/prefs">`, `name="csrf"`,
-		`<input type="checkbox" name="list" value="weekly" aria-describedby="hm-ld-weekly" checked>`, `<input type="checkbox" name="list" value="news">`, "News &amp; views",
-		"Signed in as ada@example.com", `<span>Weekly digest <small id="hm-ld-weekly">One note a week</small></span>`, "<span>News &amp; views</span>",
+		`<input type="checkbox" name="list" value="weekly" aria-labelledby="hm-ln-weekly" aria-describedby="hm-ld-weekly" checked>`, `<input type="checkbox" name="list" value="news" aria-labelledby="hm-ln-news" aria-describedby="hm-ld-news">`, "News &amp; views",
+		"Signed in as ada@example.com", `<span><span id="hm-ln-weekly">Weekly digest</span> <small id="hm-ld-weekly">One note a week</small></span>`, `<span id="hm-ln-news">News &amp; views</span>`,
 		`<input type="hidden" name="from" value="/posts/x">`, "Save and keep reading"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("welcome lacks %q:\n%s", want, html)
@@ -290,8 +290,8 @@ func TestPrefsChoicesRender(t *testing.T) {
 	for _, tc := range []struct{ path, typ string }{{"/welcome", "members_welcome"}, {"/account", "members_account"}} {
 		out, _ := pageFilter(pageAt(tc.path, map[string]string{"from": "/posts/one"}, cookies))
 		html := renderSection(t, tc.typ, blockOf(t, out, tc.typ).Content)
-		for _, want := range []string{`<form method="post" action="/p/members/prefs">`, `<input type="checkbox" name="list" value="weekly" checked>`,
-			`<input type="checkbox" name="list" value="news">`, "Weekly digest", `<button type="submit">Save`} {
+		for _, want := range []string{`<form method="post" action="/p/members/prefs">`, `<input type="checkbox" name="list" value="weekly" aria-labelledby="hm-ln-weekly" aria-describedby="hm-ld-weekly" checked>`,
+			`<input type="checkbox" name="list" value="news" aria-labelledby="hm-ln-news" aria-describedby="hm-ld-news">`, "Weekly digest", `<button type="submit">Save`} {
 			if !strings.Contains(html, want) {
 				t.Errorf("%s lacks %q:\n%s", tc.path, want, html)
 			}

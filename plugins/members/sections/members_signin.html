@@ -13,10 +13,10 @@
 <form method="post" action="/p/members/verify"><input type="hidden" name="t" value="{{$c.token}}"><p><button type="submit">Continue</button></p></form>
 {{else if eq $c.state "sent"}}<h2>Check your email</h2>
 <p>{{if $c.sent_to}}If <strong>{{$c.sent_to}}</strong> belongs to a member, a sign-in link is on its way.{{else}}If the address is right, a link is on its way.{{end}} The link works once, for 15 minutes.</p>
-<p><small>Nothing there after a minute? Look in spam, or <a href="/signin{{if $c.from}}?from={{$c.from}}{{end}}">send it again</a>.</small></p>
+<p><small>Nothing there after a minute? Look in spam, or <a href="{{$c.resend_href}}">send it again</a>.</small></p>
 {{else if eq $c.state "joined"}}<h2>Check your email</h2>
 <p>We sent a link to {{if $c.sent_to}}<strong>{{$c.sent_to}}</strong>{{else}}your address{{end}} to confirm it. It works once, for 15 minutes. Already a member? The link signs you in.</p>
-<p><small>Nothing there after a minute? Look in spam, or <a href="/signin?join=1{{if $c.from}}&from={{$c.from}}{{end}}">send it again</a>.</small></p>
+<p><small>Nothing there after a minute? Look in spam, or <a href="{{$c.resend_href}}">send it again</a>.</small></p>
 {{else if eq $c.state "signed_in"}}<h2>You're signed in</h2>
 {{if $c.email}}<p>Signed in as {{$c.email}}.</p>
 {{end}}<p><a href="/account">Your account</a></p>
