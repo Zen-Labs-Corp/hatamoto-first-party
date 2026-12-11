@@ -11,12 +11,33 @@
     { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/admin/setup/{kind}", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/setup/{kind}", "roles": ["owner", "editor"] },
-    { "method": "POST", "path": "/admin/setup/{kind}/{id}/delete", "roles": ["owner", "editor"] }
+    { "method": "POST", "path": "/admin/setup/{kind}/{id}/delete", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/menus", "roles": ["owner", "editor"] }
+  ],
+  "funcs": ["menu_board", "menu", "menu_section", "menu_item", "menu_allergen"],
+  "builder_sources": [
+    {
+      "name": "menu_items",
+      "label": "Menu items",
+      "kind": "items",
+      "params": [{ "name": "menu", "label": "Menu (slug, empty for all)", "type": "text" }]
+    }
   ],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,
-    "hook_timeouts_ms": { "http_handle": 10000, "on_cron_maintain": 10000, "on_cron_mail": 10000 }
+    "hook_timeouts_ms": {
+      "http_handle": 10000,
+      "on_cron_maintain": 10000,
+      "on_cron_mail": 10000,
+      "jsonld.enrich": 1000,
+      "builder.data": 1000,
+      "func_menu_board": 1000,
+      "func_menu": 1000,
+      "func_menu_section": 1000,
+      "func_menu_item": 1000,
+      "func_menu_allergen": 1000
+    }
   },
   "cron": [
     { "name": "maintain", "every": "1h" },

@@ -40,7 +40,7 @@ func TestReadmeMentions(t *testing.T) {
 
 func TestContractRows(t *testing.T) {
 	contract := readFile(t, "CONTRACT.md")
-	for _, want := range []string{"## Built so far", "`GET /admin/status`", "/admin/setup/{kind}/{id}/delete", "001_setup.sql", "tb_combo_tables"} {
+	for _, want := range []string{"## Built so far", "`GET /admin/status`", "/admin/setup/{kind}/{id}/delete", "001_setup.sql", "tb_combo_tables", "`GET /admin/menus`", "`menu_items`"} {
 		if !strings.Contains(contract, want) {
 			t.Errorf("CONTRACT.md does not mention %q", want)
 		}
