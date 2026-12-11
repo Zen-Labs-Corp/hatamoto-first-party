@@ -17,7 +17,10 @@ const deskLimit = 300
 // fee is the agreed no-show fee, shown only when pay's chargeNoShow could
 // charge it (the same five conditions as claimFeeSQL); the list makes no
 // Stripe call. fee_state is the newest fee row's status, so the screen can
-// hide a charge that is already live. refundable is the predicate of the
+// hide a charge that is already live. fee_chargeable applies the stale rule
+// of expireStaleFeesSQL to that row (a pending row Stripe never answered for,
+// a requires_action row without a live link), so a charge that can be retried
+// is not hidden for good. refundable is the predicate of the
 // owner's refund route.
 const deskSQL = `SELECT COALESCE(jsonb_agg(x.j ORDER BY x.starts_at, x.id), '[]'::jsonb) FROM (
  SELECT b.id, b.starts_at, jsonb_build_object(
@@ -37,6 +40,10 @@ const deskSQL = `SELECT COALESCE(jsonb_agg(x.j ORDER BY x.starts_at, x.id), '[]'
    'fee', CASE WHEN b.payment_mode = 'card' AND b.stripe_customer_id IS NOT NULL AND b.stripe_payment_method_id IS NOT NULL
         AND b.fee_agreed_at IS NOT NULL AND b.noshow_fee_cents > 0 THEN b.noshow_fee_cents END,
    'fee_state', (SELECT y.status FROM sbk_payments y WHERE y.booking_id = b.id AND y.kind = 'fee' ORDER BY y.id DESC LIMIT 1),
+   'fee_chargeable', COALESCE((SELECT y.status NOT IN ('paid', 'pending', 'requires_action', 'refund_due', 'refund_failed', 'refunded')
+        OR (y.status = 'pending' AND y.updated_at < now() - interval '` + feeStale + `')
+        OR (y.status = 'requires_action' AND COALESCE(y.session_expires_at, y.updated_at + interval '` + feeStale + `') < now())
+      FROM sbk_payments y WHERE y.booking_id = b.id AND y.kind = 'fee' ORDER BY y.id DESC LIMIT 1), true),
    'refundable', EXISTS (SELECT 1 FROM sbk_payments y WHERE y.booking_id = b.id AND y.kind IN ('deposit', 'fee')
         AND y.status IN ('paid', 'refund_failed') AND y.stripe_intent_id IS NOT NULL),
    'last_test', (SELECT jsonb_build_object('service', sv.name, 'tested_on', t.tested_on, 'result', t.result)
@@ -70,27 +77,28 @@ type deskTest struct {
 // deskRow is one visit of the desk list, as the SQL reads it and as the
 // screen gets it (Start and End are filled in as site-local clock times).
 type deskRow struct {
-	ID          int64      `json:"id"`
-	Ref         string     `json:"ref"`
-	Status      string     `json:"status"`
-	StartsAt    string     `json:"starts_at"`
-	EndsAt      string     `json:"ends_at,omitempty"`
-	Start       string     `json:"start"`
-	End         string     `json:"end"`
-	Source      string     `json:"source"`
-	PaymentMode string     `json:"payment_mode"`
-	TotalCents  int64      `json:"total_cents"`
-	PaidCents   int64      `json:"paid_cents"`
-	Currency    string     `json:"currency"`
-	IsTest      bool       `json:"is_test"`
-	Client      deskClient `json:"client"`
-	Services    []string   `json:"services"`
-	Staff       string     `json:"staff"`
-	Paid        []deskPaid `json:"paid"`
-	Fee         *int64     `json:"fee"`
-	FeeState    *string    `json:"fee_state"`
-	Refundable  bool       `json:"refundable"`
-	LastTest    *deskTest  `json:"last_test"`
+	ID            int64      `json:"id"`
+	Ref           string     `json:"ref"`
+	Status        string     `json:"status"`
+	StartsAt      string     `json:"starts_at"`
+	EndsAt        string     `json:"ends_at,omitempty"`
+	Start         string     `json:"start"`
+	End           string     `json:"end"`
+	Source        string     `json:"source"`
+	PaymentMode   string     `json:"payment_mode"`
+	TotalCents    int64      `json:"total_cents"`
+	PaidCents     int64      `json:"paid_cents"`
+	Currency      string     `json:"currency"`
+	IsTest        bool       `json:"is_test"`
+	Client        deskClient `json:"client"`
+	Services      []string   `json:"services"`
+	Staff         string     `json:"staff"`
+	Paid          []deskPaid `json:"paid"`
+	Fee           *int64     `json:"fee"`
+	FeeState      *string    `json:"fee_state"`
+	FeeChargeable bool       `json:"fee_chargeable"`
+	Refundable    bool       `json:"refundable"`
+	LastTest      *deskTest  `json:"last_test"`
 }
 
 // serveDesk is GET /admin/desk?date=: the day's visits for the front desk.

@@ -155,6 +155,10 @@ assert.deepEqual(noShowChoice(visit({})), { fee: null, canCharge: false });
 assert.deepEqual(noShowChoice(visit({ fee: 2000 })), { fee: 2000, canCharge: true });
 assert.deepEqual(noShowChoice(visit({ fee: 2000, fee_state: "declined" })), { fee: 2000, canCharge: true });
 for (const st of ["paid", "pending", "requires_action", "refund_due", "refund_failed", "refunded"]) assert.equal(noShowChoice(visit({ fee: 2000, fee_state: st })).canCharge, false, st);
+// The server's stale rule wins: a pending row nobody answered for is chargeable again, a live one is not.
+assert.equal(noShowChoice(visit({ fee: 2000, fee_state: "pending", fee_chargeable: true })).canCharge, true);
+assert.equal(noShowChoice(visit({ fee: 2000, fee_state: "pending", fee_chargeable: false })).canCharge, false);
+assert.deepEqual(deskActions(visit({ status: "no_show", fee: 2000, fee_state: "pending", fee_chargeable: true }), "editor", NOW), ["chargeFee"]);
 assert.equal(noShowChoice(visit({ fee: 0 })).canCharge, false);
 
 // payment text, with the currency exponent (never a fixed x100)

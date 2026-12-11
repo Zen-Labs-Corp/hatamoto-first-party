@@ -278,9 +278,10 @@ function deskActions(row, role, nowMs) {
 
 // noShowChoice says whether the no-show confirm offers the agreed fee: the
 // list sends a fee only when the card, the agreement and the amount are there,
-// and the screen hides a charge that is already pending or paid.
+// and the screen hides a charge that is already live. The list says so in
+// fee_chargeable, which applies the server's stale rule to fee_state.
 function noShowChoice(row) {
-  const busy = ["paid", "pending", "requires_action", "refund_due", "refund_failed", "refunded"].includes(row.fee_state);
+  const busy = row.fee_chargeable !== undefined ? !row.fee_chargeable : ["paid", "pending", "requires_action", "refund_due", "refund_failed", "refunded"].includes(row.fee_state);
   return { fee: row.fee === null || row.fee === undefined ? null : row.fee, canCharge: Number(row.fee) > 0 && !busy };
 }
 
