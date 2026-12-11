@@ -24,7 +24,7 @@ CREATE TABLE tb_services (
     AND turn_5_6 BETWEEN 15 AND 480 AND turn_7_plus BETWEEN 15 AND 480),
   CONSTRAINT tb_services_pacing_chk CHECK (pacing_covers BETWEEN 0 AND 500),
   CONSTRAINT tb_services_cap_chk CHECK ((mode = 'tables' AND covers_cap IS NULL)
-    OR (mode = 'covers' AND covers_cap BETWEEN 1 AND 500)),
+    OR (mode = 'covers' AND covers_cap IS NOT NULL AND covers_cap BETWEEN 1 AND 500)),
   CONSTRAINT tb_services_name_key UNIQUE (name)
 );
 
