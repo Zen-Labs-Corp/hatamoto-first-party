@@ -158,6 +158,7 @@ const (
 
 	mailWithdrawalReceived = "withdrawal_received"
 	mailOwnerWithdrawal    = "owner_withdrawal"
+	mailOrdersLookup       = "orders_lookup"
 
 	// Email kinds the owner screens write (section 16.2). The dedupe key of
 	// order_refunded ends in the refunded total after that refund.
