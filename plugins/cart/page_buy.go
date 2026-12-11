@@ -150,6 +150,21 @@ func backorderText(v variant) string {
 	return "Back-ordered"
 }
 
+// pairStock is the stock cell of a pairs table row: the count or the low-stock
+// wording, nothing when stock is not counted.
+func pairStock(pr product, stock map[string]int, s settings, v variant) string {
+	avail, tracked, _ := availableFor(pr, stock, v.Key, s.NewStock)
+	switch {
+	case !tracked:
+		return ""
+	case avail <= 0:
+		return "Sold out"
+	case avail <= s.LowStock:
+		return "Only " + strconv.Itoa(avail) + " left"
+	}
+	return strconv.Itoa(avail) + " in stock"
+}
+
 // selectionFrom is the selection number a refusal of the last request carried,
 // for the codes that keep the choice (soldout, unknown, option).
 func selectionFrom(p sdk.PageContext, code string) int {
@@ -222,7 +237,7 @@ func optionContent(c map[string]any, pr product, stock map[string]int, s setting
 			if avail, tracked, _ := availableFor(pr, stock, v.Key, s.NewStock); tracked && avail <= 0 {
 				label += ", sold out"
 			}
-			pairs = append(pairs, map[string]any{"label": label, "price_text": cartmath.Short(v.Price, s.Currency)})
+			pairs = append(pairs, map[string]any{"label": label, "price_text": cartmath.Short(v.Price, s.Currency), "stock_text": pairStock(pr, stock, s, v)})
 		}
 		c["pairs"] = pairs
 	}
@@ -246,6 +261,8 @@ func optionContent(c map[string]any, pr product, stock map[string]int, s setting
 		stockText = "Only " + strconv.Itoa(avail) + " left in " + v.Label
 	case back:
 		stockText = backorderText(v)
+	case tracked:
+		stockText = v.Label + ": " + strconv.Itoa(avail) + " in stock"
 	}
 	if v.CompareAt > v.Price {
 		c["compare_text"] = cartmath.Short(v.CompareAt, s.Currency)

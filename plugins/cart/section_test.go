@@ -265,3 +265,32 @@ func TestBuyBoxUsesTheLowStockThreshold(t *testing.T) {
 		t.Errorf("threshold 0 shows a low-stock line: %s", html)
 	}
 }
+
+// The selected pair's stock line says how many are in stock, the low-stock
+// wording is kept, and the pairs table has a stock cell per row.
+func TestSectionOptionStockLine(t *testing.T) {
+	set := settings{Currency: "GBP", NewStock: "sold_out", LowStock: 3}
+	p := optionFixture(t, []option{{Name: "Colour", Values: []string{"Sand", "Ink"}}, {Name: "Size", Values: []string{"S", "M"}}})
+	// Sand / S 6, Sand / M 2 (low), Ink / S sold out, Ink / M not counted
+	stock := map[string]int{"v1": 6, "v2": 2, "v3": 0}
+	set.NewStock = "untracked"
+	html := renderSection(t, "cart_buy", buyContent(p, stock, set, 0, ""))
+	for _, want := range []string{
+		`<p class="cart-buy__stock">Sand / S: 6 in stock</p>`,
+		`<th scope="row">Sand / S</th><td>£11</td><td>6 in stock</td>`,
+		`<th scope="row">Sand / M</th><td>£12</td><td>Only 2 left</td>`,
+		`<th scope="row">Ink / S, sold out</th><td>£13</td><td>Sold out</td>`,
+		`<th scope="row">Ink / M</th><td>£14</td><td></td>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("lacks %q in\n%s", want, html)
+		}
+	}
+	// a pair that is not counted shows no stock line; a low one keeps its wording
+	if html := renderSection(t, "cart_buy", buyContent(p, map[string]int{"v1": 2}, set, 0, "")); !strings.Contains(html, "Only 2 left in Sand / S") || strings.Contains(html, "in stock</p>") {
+		t.Errorf("low stock line: %s", html)
+	}
+	if html := renderSection(t, "cart_buy", buyContent(p, map[string]int{}, set, 0, "")); strings.Contains(html, "cart-buy__stock") {
+		t.Errorf("untracked pair has a stock line: %s", html)
+	}
+}
