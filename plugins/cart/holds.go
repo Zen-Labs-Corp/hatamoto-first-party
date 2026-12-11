@@ -41,6 +41,9 @@ type holdLine struct {
 	WeightG      int    `json:"weight_g"`
 	// NoWithdrawal is the product's flag at hold time; the order keeps it.
 	NoWithdrawal bool `json:"no_withdrawal"`
+	// Oversell is the variant's rule at hold time: "continue" sells past the
+	// free units, anything else (including "") is deny.
+	Oversell string `json:"oversell"`
 }
 
 // confirm is one confirmation text the buyer ticked.
@@ -72,32 +75,43 @@ const (
 	// $6 rate name, $7 pickup id, $8 pickup JSON, $9 country, $10 region,
 	// $11 currency, $12 items, $13 shipping, $14 total, $15 tax included,
 	// $16 confirms JSON, $17 hold until, $18 now, $19 untracked sales allowed,
-	// $20 lines JSON.
+	// $20 lines JSON. A continue line the free units cover is held like a deny
+	// line. One they do not cover holds nothing and is marked back-ordered; its
+	// stock row stays as it is. A deny line over the free units still trips the
+	// CHECK of the stock table, which aborts the whole statement.
 	reserveSQL = `WITH v AS (
-  SELECT * FROM jsonb_to_recordset($20::jsonb) AS x(pos int, product_id text, variant_key text, name text, variant_label text, sku text, tax_code text, unit bigint, qty int, weight_g int, no_withdrawal boolean)
+  SELECT * FROM jsonb_to_recordset($20::jsonb) AS x(pos int, product_id text, variant_key text, name text, variant_label text, sku text, tax_code text, unit bigint, qty int, weight_g int, no_withdrawal boolean, oversell text)
 ), need AS (
-  SELECT product_id, variant_key, sum(qty)::int AS q FROM v GROUP BY product_id, variant_key
+  SELECT product_id, variant_key, sum(qty)::int AS q, COALESCE(bool_or(oversell = 'continue'), false) AS cont FROM v GROUP BY product_id, variant_key
 ), lk AS (
   SELECT s.product_id, s.variant_key FROM stock s JOIN need USING (product_id, variant_key)
   ORDER BY s.product_id, s.variant_key FOR UPDATE OF s
+), ok AS (
+  SELECT (SELECT count(*) FROM lk) >= 0 AND ($19::boolean OR NOT EXISTS (
+    SELECT 1 FROM need WHERE NOT need.cont AND NOT EXISTS (
+      SELECT 1 FROM lk WHERE lk.product_id = need.product_id AND lk.variant_key = need.variant_key))) AS go
 ), r AS (
   UPDATE stock s SET reserved = s.reserved + need.q, updated_at = $18::timestamptz
   FROM need
   WHERE s.product_id = need.product_id AND s.variant_key = need.variant_key
-    AND s.tracked AND ($19::boolean OR (SELECT count(*) FROM lk) = (SELECT count(*) FROM need))
+    AND s.tracked AND (SELECT go FROM ok)
+    AND (NOT need.cont OR s.on_hand - s.reserved >= need.q)
   RETURNING s.product_id, s.variant_key
 ), o AS (
   INSERT INTO orders (token, cart_id, status, hold_state, hold_until, method, zone_id, rate_key, rate_name, pickup_id, pickup,
     country, region, currency, items_total, shipping_total, total, tax_included, confirms, terms_at, created_at, updated_at)
   SELECT $1, $2, 'pending', 'held', $17::timestamptz, $3, $4::bigint, $5, $6, $7::bigint, $8::jsonb,
     $9, $10, $11, $12, $13, $14, $15, $16::jsonb, $18::timestamptz, $18::timestamptz, $18::timestamptz
-  WHERE $19::boolean OR (SELECT count(*) FROM lk) = (SELECT count(*) FROM need)
+  WHERE (SELECT go FROM ok)
   RETURNING id
 ), l AS (
-  INSERT INTO order_lines (order_id, pos, product_id, variant_key, name, variant_label, sku, unit_amount, qty, tax_code, weight_g, tracked, no_withdrawal)
+  INSERT INTO order_lines (order_id, pos, product_id, variant_key, name, variant_label, sku, unit_amount, qty, tax_code, weight_g, tracked, no_withdrawal, backordered)
   SELECT o.id, v.pos, v.product_id, v.variant_key, v.name, v.variant_label, v.sku, v.unit, v.qty, v.tax_code, v.weight_g,
     EXISTS (SELECT 1 FROM r WHERE r.product_id = v.product_id AND r.variant_key = v.variant_key),
-    COALESCE(v.no_withdrawal, false)
+    COALESCE(v.no_withdrawal, false),
+    COALESCE(v.oversell = 'continue', false)
+      AND NOT EXISTS (SELECT 1 FROM r WHERE r.product_id = v.product_id AND r.variant_key = v.variant_key)
+      AND NOT EXISTS (SELECT 1 FROM stock s WHERE s.product_id = v.product_id AND s.variant_key = v.variant_key AND NOT s.tracked)
   FROM o, v
   RETURNING 1
 )
@@ -203,7 +217,9 @@ SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o))`
 	reHoldSQL = `WITH cur AS (
   SELECT id FROM orders WHERE id = $1 AND hold_state = 'released' AND status = 'expired' FOR UPDATE
 ), n AS (
-  SELECT l.product_id, l.variant_key, sum(l.qty)::int AS q FROM order_lines l JOIN cur ON l.order_id = cur.id
+  SELECT l.product_id, l.variant_key, sum(l.qty)::int AS q, COALESCE(bool_or(va.oversell = 'continue'), false) AS cont
+  FROM order_lines l JOIN cur ON l.order_id = cur.id
+  LEFT JOIN variants va ON va.product_id = l.product_id AND va.key = l.variant_key
   WHERE l.tracked GROUP BY l.product_id, l.variant_key
 ), lk AS (
   SELECT s.product_id, s.variant_key FROM stock s JOIN n USING (product_id, variant_key)
@@ -212,9 +228,13 @@ SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o))`
   UPDATE stock s SET reserved = s.reserved + n.q, updated_at = $3::timestamptz
   FROM n
   WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
+    AND (NOT n.cont OR s.on_hand - s.reserved >= n.q)
   RETURNING s.product_id, s.variant_key
 ), u AS (
-  UPDATE order_lines l SET tracked = EXISTS (SELECT 1 FROM r WHERE r.product_id = l.product_id AND r.variant_key = l.variant_key)
+  UPDATE order_lines l SET tracked = EXISTS (SELECT 1 FROM r WHERE r.product_id = l.product_id AND r.variant_key = l.variant_key),
+    backordered = l.backordered OR (
+      EXISTS (SELECT 1 FROM variants va WHERE va.product_id = l.product_id AND va.key = l.variant_key AND va.oversell = 'continue')
+      AND NOT EXISTS (SELECT 1 FROM r WHERE r.product_id = l.product_id AND r.variant_key = l.variant_key))
   FROM cur WHERE l.order_id = cur.id AND l.tracked
 ), o AS (
   UPDATE orders SET status = 'pending', hold_state = 'held', hold_until = $2::timestamptz, updated_at = $3::timestamptz
