@@ -69,6 +69,8 @@
     { "method": "GET", "path": "/admin/products/{id}", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/products/{id}" },
     { "method": "POST", "path": "/admin/products/{id}/variants" },
+    { "method": "GET", "path": "/admin/collections", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/collections" },
     { "method": "POST", "path": "/admin/orders/{id}/note", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/orders/{id}/tags", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/orders/ship", "roles": ["owner", "editor"] },

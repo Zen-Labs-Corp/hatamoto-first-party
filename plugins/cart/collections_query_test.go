@@ -86,7 +86,7 @@ func TestCollectionQueryJunkIgnored(t *testing.T) {
 	}
 }
 
-func ids(items []memberSummary) string {
+func summaryIDs(items []memberSummary) string {
 	s := ""
 	for _, m := range items {
 		s += m.ID + " "
@@ -104,7 +104,7 @@ func TestApplyViewFilters(t *testing.T) {
 	view := func(v collectionView) string {
 		v.Page = 1
 		page, _, _ := applyView(items, v, stock, "")
-		return ids(page)
+		return summaryIDs(page)
 	}
 	if got := view(collectionView{Sort: sortManual, Min: 1000}); got != "b c " {
 		t.Errorf("min = %q", got)
@@ -131,7 +131,7 @@ func TestApplyViewFilters(t *testing.T) {
 func TestApplyViewNewTiesKeepManualOrder(t *testing.T) {
 	items := []memberSummary{{ID: "x", At: 5}, {ID: "y", At: 5}, {ID: "z", At: 9}}
 	page, _, _ := applyView(items, collectionView{Sort: sortNew, Page: 1}, nil, "")
-	if got := ids(page); got != "z x y " {
+	if got := summaryIDs(page); got != "z x y " {
 		t.Errorf("ties = %q", got)
 	}
 }
@@ -147,7 +147,7 @@ func TestApplyViewPaging24Clamp(t *testing.T) {
 	}
 	page, _, _ = applyView(items, collectionView{Sort: sortManual, Page: 3}, nil, "")
 	if len(page) != 2 || page[0].ID != "p48" {
-		t.Errorf("page 3: %v", ids(page))
+		t.Errorf("page 3: %v", summaryIDs(page))
 	}
 	page, _, pages = applyView(items, collectionView{Sort: sortManual, Page: 999}, nil, "")
 	if len(page) != 2 || pages != 3 {

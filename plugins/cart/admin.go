@@ -48,6 +48,8 @@ var adminRoutes = []adminRoute{
 	{"GET", "/admin/products/{id}", false, serveProduct},
 	{"POST", "/admin/products/{id}", true, serveProductPost},
 	{"POST", "/admin/products/{id}/variants", true, serveVariantsPost},
+	{"GET", "/admin/collections", false, serveCollections},
+	{"POST", "/admin/collections", true, serveCollectionsPost},
 	{"POST", "/admin/orders/{id}/note", false, serveNote},
 	{"POST", "/admin/orders/{id}/tags", false, serveTags},
 	{"POST", "/admin/orders/ship", false, serveBulkShip},
@@ -108,7 +110,12 @@ func ownerOnly(u *sdk.HTTPUser) bool { return u != nil && u.Role == "owner" }
 // decodeBody reads a JSON body of at most 16 KiB into v and refuses unknown
 // keys and trailing data. It returns an error message, empty when the body is fine.
 func decodeBody(r sdk.HTTPRequest, v any) string {
-	if r.BodyB64 != "" || len(r.Body) > maxBodyBytes {
+	return decodeBodyMax(r, v, maxBodyBytes)
+}
+
+// decodeBodyMax is decodeBody with a body cap of max bytes.
+func decodeBodyMax(r sdk.HTTPRequest, v any, max int) string {
+	if r.BodyB64 != "" || len(r.Body) > max {
 		return "bad request"
 	}
 	dec := json.NewDecoder(strings.NewReader(r.Body))
