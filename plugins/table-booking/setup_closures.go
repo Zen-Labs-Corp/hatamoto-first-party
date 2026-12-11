@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -39,6 +40,7 @@ func saveClosure(r sdk.HTTPRequest) (string, []any, string) {
 	if !decodeBody(r, &in) || in.ID < 0 || in.ID > maxID {
 		return "", nil, "bad request"
 	}
+	in.Reason = strings.TrimSpace(in.Reason)
 	first, ok1 := validDay(in.FirstDay)
 	last, ok2 := validDay(in.LastDay)
 	switch {

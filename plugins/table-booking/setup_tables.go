@@ -1,6 +1,10 @@
 package main
 
-import "hatamoto.dev/sdk"
+import (
+	"strings"
+
+	"hatamoto.dev/sdk"
+)
 
 func init() {
 	setupKindRoute("tables", setupKind{
@@ -37,6 +41,7 @@ func saveTable(r sdk.HTTPRequest) (string, []any, string) {
 	if !decodeBody(r, &in) || in.ID < 0 || in.ID > maxID {
 		return "", nil, "bad request"
 	}
+	in.Label = strings.TrimSpace(in.Label)
 	switch {
 	case !validText(in.Label, 20):
 		return "", nil, "the label is 1 to 20 characters"

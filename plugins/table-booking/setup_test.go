@@ -265,3 +265,37 @@ func TestSetupSQLPassesGuard(t *testing.T) {
 		assertGuardWords(t, c.sql)
 	}
 }
+
+// Surrounding whitespace is dropped before validation and storage, so "Lunch "
+// is the same name as "Lunch" and a blank name is refused.
+func TestNamesTrimmed(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return `{"id":1}`, nil }
+	for name, tc := range map[string]struct {
+		kind, body string
+		arg        int
+	}{
+		"service": {"services", strings.Replace(validService, `"Dinner"`, `"  Dinner\t"`, 1), 0},
+		"area":    {"areas", `{"name":" Inside ","code":"inside"}`, 0},
+		"table":   {"tables", `{"label":" T1 ","area_id":1,"min_seats":2,"max_seats":4}`, 0},
+		"closure": {"closures", `{"first_day":"2026-12-24","last_day":"2026-12-24","reason":" Holiday \n"}`, 3},
+	} {
+		h.calls = nil
+		if code, body := postKind(t, tc.kind, tc.body); code != 200 {
+			t.Fatalf("%s: %d %v", name, code, body)
+		}
+		got, _ := h.calls[0].args[tc.arg].(string)
+		if got == "" || got != strings.TrimSpace(got) {
+			t.Errorf("%s: stored %q, want it trimmed", name, got)
+		}
+	}
+	for name, tc := range map[string]struct{ kind, body string }{
+		"service": {"services", strings.Replace(validService, `"Dinner"`, `"   "`, 1)},
+		"area":    {"areas", `{"name":"  ","code":"inside"}`},
+		"table":   {"tables", `{"label":" ","area_id":1,"min_seats":2,"max_seats":4}`},
+	} {
+		if code, _ := postKind(t, tc.kind, tc.body); code != http.StatusBadRequest {
+			t.Errorf("blank %s = %d, want 400", name, code)
+		}
+	}
+}

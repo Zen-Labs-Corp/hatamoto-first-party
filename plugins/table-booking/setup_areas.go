@@ -2,6 +2,7 @@ package main
 
 import (
 	"regexp"
+	"strings"
 
 	"hatamoto.dev/sdk"
 )
@@ -41,6 +42,7 @@ func saveArea(r sdk.HTTPRequest) (string, []any, string) {
 	if !decodeBody(r, &in) || in.ID < 0 || in.ID > maxID {
 		return "", nil, "bad request"
 	}
+	in.Name = strings.TrimSpace(in.Name)
 	if !validText(in.Name, 60) {
 		return "", nil, "the name is 1 to 60 characters"
 	}
