@@ -501,20 +501,28 @@ func reHold(orderID int64, until time.Time) error {
 // $1 order id, $2 refunded_amount before, $3 amount refunded now (0 for a
 // cancel with nothing left to give back), $4 now, $5 restock JSON
 // [{pos, qty}], $6 cancel, $7 mail kind, $8 the Stripe refund id (empty when
-// nothing was refunded), $9 actor (also written on the restock move of each key
-// that changed). A cancel needs everything paid to be refunded after this
-// statement. The refunds row and the timeline event are written by the same
-// statement, so a refused guard leaves neither.
-const settleSQL = `WITH o AS (
+// nothing was refunded), $9 actor (also written on the restock move of each
+// key that changed). A cancel needs everything paid to be refunded after this
+// statement. The refunds row and the timeline event are
+// written by the same statement, so a refused guard leaves neither.
+const settleSQL = `WITH want AS (
+  SELECT pos, sum(qty)::int AS qty FROM jsonb_to_recordset($5::jsonb) AS x(pos int, qty int) GROUP BY pos
+), fin AS (
+  SELECT (SELECT status FROM orders WHERE id = $1::bigint) = 'partly_shipped' AND NOT EXISTS (
+    SELECT 1 FROM order_lines l WHERE l.order_id = $1::bigint AND GREATEST(0, l.qty - l.restocked
+      - CASE WHEN l.tracked AND (SELECT hold_state FROM orders WHERE id = $1::bigint) = 'sold' THEN COALESCE((SELECT w.qty FROM want w WHERE w.pos = l.pos), 0) ELSE 0 END
+      - COALESCE((SELECT sum((e->>'qty')::int) FROM fulfilments f, jsonb_array_elements(f.lines) e WHERE f.order_id = l.order_id AND (e->>'pos')::int = l.pos), 0)) > 0) AS v
+), o AS (
   UPDATE orders SET refunded_amount = refunded_amount + $3::bigint,
-    status = CASE WHEN $6::boolean THEN 'cancelled' WHEN refunded_amount + $3::bigint = paid_amount THEN 'refunded' ELSE status END,
+    status = CASE WHEN $6::boolean THEN 'cancelled' WHEN refunded_amount + $3::bigint = paid_amount THEN 'refunded' WHEN fin.v THEN 'shipped' ELSE status END,
+    shipped_at = CASE WHEN NOT $6::boolean AND refunded_amount + $3::bigint <> paid_amount AND fin.v
+      THEN COALESCE((SELECT max(f.shipped_at) FROM fulfilments f WHERE f.order_id = orders.id), $4::timestamptz) ELSE shipped_at END,
     cancelled_at = CASE WHEN $6::boolean THEN $4::timestamptz ELSE cancelled_at END, updated_at = $4::timestamptz
+  FROM fin
   WHERE id = $1::bigint AND refunded_amount = $2::bigint AND refunded_amount + $3::bigint <= COALESCE(paid_amount, 0)
     AND (($6::boolean AND status IN ('paid', 'paid_short', 'ready', 'refunded') AND refunded_amount + $3::bigint = COALESCE(paid_amount, 0))
       OR (NOT $6::boolean AND $3::bigint > 0 AND status IN ('paid', 'paid_short', 'partly_shipped', 'shipped', 'ready', 'collected')))
   RETURNING id, number, status, hold_state, refunded_amount
-), want AS (
-  SELECT * FROM jsonb_to_recordset($5::jsonb) AS x(pos int, qty int)
 ), rl AS (
   UPDATE order_lines l SET restocked = l.restocked + want.qty FROM want, o
   WHERE l.order_id = o.id AND l.pos = want.pos AND o.hold_state = 'sold' AND l.tracked AND want.qty > 0
@@ -548,6 +556,10 @@ const settleSQL = `WITH o AS (
   INSERT INTO order_events (order_id, at, actor, kind, text)
   SELECT o.id, $4::timestamptz, $9::text, CASE WHEN $6::boolean THEN 'status' ELSE 'refund' END,
     CASE WHEN $6::boolean THEN 'cancelled' ELSE 'refunded ' || $3::bigint END FROM o
+  RETURNING 1
+), evs AS (
+  INSERT INTO order_events (order_id, at, actor, kind, text)
+  SELECT o.id, $4::timestamptz, $9::text, 'status', 'shipped' FROM o, fin WHERE fin.v AND o.status = 'shipped'
   RETURNING 1
 )
 SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM o), 'status', (SELECT status FROM o),

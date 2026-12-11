@@ -706,3 +706,44 @@ func TestPGMirrorAfterBackfillAndDashboardRefund(t *testing.T) {
 		t.Error("no refund mail for 400")
 	}
 }
+
+// The back-order that is refunded and restocked leaves nothing to ship: the
+// partly shipped order becomes shipped, dated by its last parcel.
+func TestPGRefundRestockFinishesPartlyShipped(t *testing.T) {
+	e, _ := adminShop(t, stripeOK)
+	seedStock(t, e, "p2", "", 5)
+	id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 1, true, 0}, {"p2", "", 1, true, 0}}})
+	if code, m := shipPost(t, id, `{"lines":[{"pos":1,"qty":1}]}`); code != 200 || m["status"] != "partly_shipped" {
+		t.Fatalf("parcel = %d %v", code, m)
+	}
+	code, m := refundPost(t, "owner", id, `{"amount":1000,"restock":[{"pos":2,"qty":1}]}`)
+	if code != 200 || m["status"] != "shipped" {
+		t.Fatalf("refund = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders o WHERE id = $1 AND status = 'shipped' AND shipped_at = (SELECT max(shipped_at) FROM fulfilments WHERE order_id = o.id)`, id); n != 1 {
+		t.Error("the order is not shipped at the time of its last parcel")
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'status' AND text = 'shipped'`, id); n != 1 {
+		t.Errorf("shipped events = %d, want 1", n)
+	}
+}
+
+// A shipped unit that came back and was restocked is not "left to ship", and
+// does not stop the other lines from going out.
+func TestPGReturnedShippedUnitDoesNotBlockShipping(t *testing.T) {
+	for _, body := range []string{`{}`, `{"lines":[{"pos":2,"qty":1}]}`} {
+		e, _ := adminShop(t, stripeOK)
+		seedStock(t, e, "p1", "", 5)
+		id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 1, true, 0}, {"p2", "", 1, true, 0}}})
+		if code, m := shipPost(t, id, `{"lines":[{"pos":1,"qty":1}]}`); code != 200 {
+			t.Fatalf("parcel = %d %v", code, m)
+		}
+		code, m := refundPost(t, "owner", id, `{"amount":1000,"restock":[{"pos":1,"qty":1}]}`)
+		if code != 200 || m["status"] != "partly_shipped" {
+			t.Fatalf("refund = %d %v", code, m)
+		}
+		if code, m := shipPost(t, id, body); code != 200 || m["status"] != "shipped" {
+			t.Errorf("ship %s = %d %v, want 200 shipped", body, code, m)
+		}
+	}
+}

@@ -466,7 +466,8 @@ var (
 // [{pos, qty}] ([] = every unit still in the shop), $5 who did it.
 //
 // What is left of a line is qty minus the parcels already out minus the units
-// refunded back to stock. The request must fit every line, or nothing changes.
+// refunded back to stock, never below 0 (a returned unit that had shipped is
+// restocked too). The request must fit every line, or nothing changes.
 // The order row is updated first and only when it is still the version the
 // statement read (xmin): a second ship that raced this one finds a newer row
 // after waiting for the lock and changes nothing, so no unit leaves twice.
@@ -477,8 +478,8 @@ var shipPartsSQL = `WITH o AS (
   SELECT id, xmin::text AS ver FROM orders
   WHERE id = $1 AND method = 'delivery' AND status IN ('paid', 'paid_short', 'partly_shipped')
 ), rem AS (
-  SELECT l.pos, l.qty - l.restocked - COALESCE((SELECT sum((e->>'qty')::int) FROM fulfilments f, jsonb_array_elements(f.lines) e
-    WHERE f.order_id = l.order_id AND (e->>'pos')::int = l.pos), 0) AS rest
+  SELECT l.pos, GREATEST(0, l.qty - l.restocked - COALESCE((SELECT sum((e->>'qty')::int) FROM fulfilments f, jsonb_array_elements(f.lines) e
+    WHERE f.order_id = l.order_id AND (e->>'pos')::int = l.pos), 0)) AS rest
   FROM order_lines l JOIN o ON l.order_id = o.id
 ), want AS (
   SELECT r.pos, CASE WHEN jsonb_array_length($4::jsonb) = 0 THEN r.rest ELSE COALESCE(w.qty, 0) END AS qty
