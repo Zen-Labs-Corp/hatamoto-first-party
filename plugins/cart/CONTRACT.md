@@ -560,8 +560,13 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `orders.tags` | jsonb list of strings | 0.2 | cart-orders-v2 | |
 | `orders.status` | adds `partly_shipped` | 0.2 | cart-orders-v2 | 009 replaces the 002 CHECK |
 | `order data kept` | the anonymiser also clears `fulfilments.tracking_url` and the `text` of `note` rows of `order_events` | 0.2 | cart-orders-v2 | refund rows hold no personal data and are kept |
-| `010_mail_texts.sql` | `mail_texts` | 0.2 | cart-emails | |
-| `mail_texts` columns | `name`, `subject`, `intro`, `footer`, `updated_by` | 0.2 | cart-emails | `name` is a section 29 email name; no row is the built-in text |
+| `010_mail_texts.sql` | `mail_texts`, `mail_limits` | 0.2 | cart-emails | |
+| `mail_texts` columns | `name`, `subject`, `intro`, `footer`, `updated_by`, `updated_at` | 0.2 | cart-emails | `name` is a section 29 email name; no row is the built-in text; an empty field is the built-in text of that field |
+| `mail_limits` columns | `scope`, `hour`, `n` | 0.2 | cart-emails | hourly counters of `POST /orders` and the test send: `scope` is the hex sha-256 of the case-folded email, `site` (every lookup of the site) or `test` (test sends); `hour` the UTC hour; never an address; rows older than 2 hours are deleted by `maintain` |
+| `max_lookups_email` | 3 | 0.2 | cart-emails | a code limit: order lookup mails per address per hour |
+| `max_lookups_site` | 20 | 0.2 | cart-emails | a code limit: order lookups per site per hour |
+| `max_test_mails` | 5 | 0.2 | cart-emails | a code limit: email test sends per site per hour |
+| `max_lookup_orders` | 20 | 0.2 | cart-emails | a code limit: orders listed in one lookup mail (orders of the last 24 months) |
 | `011_downloads.sql` | `downloads`, `orders.digital_consent_at` | 0.3 | cart-digital | |
 | `downloads` columns | `id`, `order_id`, `pos`, `media_id`, `token_hash`, `used`, `counted_at`, `max_uses`, `until` | 0.3 | cart-digital | one row per file of an order line (one token per file); `token_hash` is the sha-256 of the token in the link, as `reminders`; `max_uses` from `download_limit`, `until` from `download_days` |
 | `orders.digital_consent_at` | timestamptz | 0.3 | cart-digital | the digital content consent tick |
@@ -595,7 +600,7 @@ Served at `/p/cart<path>`, `public: true`. New `msg` codes of 0.2 to 0.4 (the co
 |---|---|---|---|---|
 | `GET /summary` | public, private JSON | 0.2 | cart-orders-v2 | `{"count", "lines": [{"title", "variant_label", "qty", "price_text"}], "subtotal_text", "currency"}`; `Cache-Control: private, no-store`; reads the `cart` cookie, sets none; for theme scripts such as a header cart count |
 | `POST /discount` | public | 0.2 | cart-discounts | field `code` applies a code, `remove=1` removes it; 303 to `/cart?code=<result>` |
-| `POST /orders` | public | 0.2 | cart-emails | field `email`; sends `orders_lookup`; 303 to `/orders?sent=1` for every address, known or not; rate limited per address |
+| `POST /orders` | public | 0.2 | cart-emails | field `email`; sends `orders_lookup` directly (no queue row, the address is never stored); at most `max_lookups_email` mails per address and `max_lookups_site` lookups per site per hour (`mail_limits`); 303 to `/orders?sent=1` for every input: unknown, invalid or limited address, bad form, failure; no `msg` code |
 | `POST /gift-card` | public | 0.3 | cart-giftcards | field `code`; balance check under the gift card guard: a code that is not 16 valid characters or not a live card counts one failure in `gift_card_fails` for `cart:<cart cookie id>` and for `all`; a request without a cart cookie is given one in its answer and counts only for `all`, so it is never blocked and never blocks another buyer; at `max_gift_fails_cart` for that cart in the current hour the lookup is skipped and the answer is the unknown code answer; `max_gift_fails_all` only raises the alarm and never skips a lookup; one rule for both routes, no client address needed; 303 to `/gift-card` with the answer in the `msg` cookie (`gcbal` or `gcnone`); an unknown, expired, disabled or blocked code gets the same `gcnone` answer |
 | `POST /gift-card/apply` | public | 0.3 | cart-giftcards | field `code` applies a card to the cart, `remove=1` removes it; 303 to `/cart` (a refused code sets `msg` `gcnone`); same gift card guard as `POST /gift-card`; with Stripe Tax on, a card pays whole orders only |
 | `GET /dl/{id}` | public | 0.3 | cart-digital | `{id}` is the unguessable download token of one file (looked up by `token_hash`), not a row number; a use is counted only when `counted_at` is older than the signed link window (10 minutes), so a repeat or a resumed download within the window does not burn a second use (a scanner that opens the link can still use one); then 303 to the path part of the `media.sign` url (strip scheme and host: core refuses an absolute `Location`) |

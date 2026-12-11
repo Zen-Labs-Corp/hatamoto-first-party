@@ -251,3 +251,28 @@ func TestOrdersV2Tables(t *testing.T) {
 		}
 	}
 }
+
+func TestMailTextsTable(t *testing.T) {
+	raw, err := os.ReadFile("migrations/010_mail_texts.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, want := range []string{
+		"CREATE TABLE mail_texts", "name text PRIMARY KEY", "updated_at timestamptz",
+		"CREATE TABLE mail_limits", "PRIMARY KEY (scope, hour)",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("010_mail_texts.sql lacks %q", want)
+		}
+	}
+	body := strings.ToLower(sqlLiteral.ReplaceAllString(sqlLineComment.ReplaceAllString(text, ""), "''"))
+	for _, no := range []string{"drop", "rename", "alter", "delete", "update", "truncate"} {
+		if regexp.MustCompile(`\b` + no + `\b`).MatchString(body) {
+			t.Errorf("010_mail_texts.sql must stay additive: found %q", no)
+		}
+	}
+	if strings.Contains(body, "email") {
+		t.Error("010_mail_texts.sql must not hold an address column")
+	}
+}
