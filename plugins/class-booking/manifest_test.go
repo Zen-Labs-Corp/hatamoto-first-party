@@ -128,7 +128,7 @@ var publicRouteRows = []struct{ method, path string }{
 }
 
 // manifestVersion is the version plugin.json must declare; a release bumps it here too.
-const manifestVersion = "0.1.1"
+const manifestVersion = "0.1.2"
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
