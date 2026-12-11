@@ -74,6 +74,20 @@ type redeemOut struct {
 	ExpiresOn string
 }
 
+// voucherIDByCode answers the id of the voucher a typed code names, 0 when
+// there is none.
+func voucherIDByCode(typed, prefix string) (int64, error) {
+	code, prefixed, ok := normalizeTypedCode(typed, prefix)
+	if !ok {
+		return 0, nil
+	}
+	var v *voucherRow
+	if err := dbJSON(voucherByCodeSQL, &v, code, prefixed); err != nil || v == nil {
+		return 0, err
+	}
+	return v.ID, nil
+}
+
 // redeemVoucher spends in.Cents of a voucher. It is the one way staff take
 // value off a voucher (the admin route calls it, and so can the front desk).
 // A refusal is an answer, not an error; err is a host or settings failure.
@@ -86,18 +100,14 @@ func redeemVoucher(in redeemIn) (redeemOut, error) {
 		return redeemOut{}, err
 	}
 	if in.VoucherID == 0 {
-		code, prefixed, ok := normalizeTypedCode(in.Code, set.VoucherPrefix)
-		if !ok {
-			return redeemOut{Why: "unknown"}, nil
-		}
-		var v *voucherRow
-		if err := dbJSON(voucherByCodeSQL, &v, code, prefixed); err != nil {
+		id, err := voucherIDByCode(in.Code, set.VoucherPrefix)
+		if err != nil {
 			return redeemOut{}, err
 		}
-		if v == nil {
+		if id == 0 {
 			return redeemOut{Why: "unknown"}, nil
 		}
-		in.VoucherID = v.ID
+		in.VoucherID = id
 	}
 	var res struct {
 		Spent     int64  `json:"spent"`
