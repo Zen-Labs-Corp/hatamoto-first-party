@@ -85,8 +85,8 @@ func ValidBands(bs []Band, maxMoney int64) string {
 			return "A band price is out of range."
 		case i > 0 && b.From != bs[i-1].To:
 			return "Bands must follow each other without gaps or overlaps."
-		case last && b.To != 0 && b.To <= b.From:
-			return "A band must end after it starts."
+		case last && b.To != 0:
+			return "The last band has no upper limit: leave its To empty."
 		case !last && b.To <= b.From:
 			return "Only the last band can have no upper limit."
 		}

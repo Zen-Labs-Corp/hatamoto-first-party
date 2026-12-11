@@ -105,6 +105,7 @@ func TestZonesRateKinds(t *testing.T) {
  {"key":"old","name":"Old","amount":495,"free_over":5000,"days_min":2,"days_max":4},
  {"key":"w","name":"By weight","kind":"weight","amount":0,"bands":[{"from":0,"to":1000,"price":300},{"from":1000,"to":0,"price":600}]},
  {"key":"badbands","name":"Bad bands","kind":"value","bands":[{"from":5,"to":0,"price":1}]},
+ {"key":"closedlast","name":"Closed last","kind":"weight","bands":[{"from":0,"to":1000,"price":300},{"from":1000,"to":30000,"price":600}]},
  {"key":"badkind","name":"Bad kind","kind":"volume","amount":1},
  {"key":"badpc","name":"Bad postcode","amount":1,"postcodes":["L!"]},
  {"key":"local","name":"Local","amount":200,"postcodes":["ls1","LS 2"],"min_order":2000}]}]`, nil

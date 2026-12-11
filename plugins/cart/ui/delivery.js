@@ -96,7 +96,8 @@ const DeliveryTab = (() => {
       r.bands.forEach((b, j) => {
         const n = j + 1;
         const from = named(el("input", { type: "text", className: "money", value: limitText(r.kind, b.from) }), `Rate ${k} band ${n} from`);
-        const to = named(el("input", { type: "text", className: "money", value: b.to ? limitText(r.kind, b.to) : "" }), `Rate ${k} band ${n} to`);
+        const isLast = j === r.bands.length - 1;
+        const to = named(el("input", { type: "text", className: "money", value: !isLast && b.to ? limitText(r.kind, b.to) : "", placeholder: isLast ? "no limit" : "", disabled: isLast }), `Rate ${k} band ${n} to`);
         const price = named(el("input", { type: "text", className: "money", value: plainMoney(Number.isNaN(b.price) ? 0 : b.price, cur) }), `Rate ${k} band ${n} price`);
         b.read = () => ({ from: from.value, to: to.value, price: price.value });
         body.append(el("tr", {}, cell(from), cell(to), cell(price), cell(named(button("Remove", () => { keep(); r.bands.splice(j, 1); drawRates(); }), `Remove rate ${k} band ${n}`))));

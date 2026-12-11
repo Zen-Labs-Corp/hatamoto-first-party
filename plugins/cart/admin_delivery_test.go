@@ -367,6 +367,7 @@ func TestZonesRateKindRefusals(t *testing.T) {
 		{"gap", rate(map[string]any{"kind": "weight", "bands": []any{band(0, 10, 1), band(12, 0, 1)}}), "gaps or overlaps"},
 		{"overlap", rate(map[string]any{"kind": "weight", "bands": []any{band(0, 10, 1), band(8, 0, 1)}}), "gaps or overlaps"},
 		{"open middle", rate(map[string]any{"kind": "weight", "bands": []any{band(0, 0, 1), band(10, 0, 1)}}), "Only the last band"},
+		{"closed last", rate(map[string]any{"kind": "weight", "bands": []any{band(0, 1000, 1), band(1000, 30000, 2)}}), "last band has no upper limit"},
 		{"flat with bands", rate(map[string]any{"bands": []any{band(0, 0, 1)}}), "only for weight or order value"},
 		{"unknown kind", rate(map[string]any{"kind": "volume"}), "choose flat, weight or order value"},
 		{"201 postcodes", rate(map[string]any{"amount": 1, "postcodes": pcs}), "at most 200"},

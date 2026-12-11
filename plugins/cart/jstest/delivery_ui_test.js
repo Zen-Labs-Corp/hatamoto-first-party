@@ -102,6 +102,8 @@ const inputs = (n) => find(n, (x) => x.tag === "input");
   assert.equal(buttons(panel(ctx), "Add band")[0].disabled, true);
   assert.equal(byLabel(ctx, "Rate 1 band 2 from").value, "10.00");
   assert.equal(byLabel(ctx, "Rate 1 band 8 to").value, "");
+  assert.equal(byLabel(ctx, "Rate 1 band 8 to").disabled, true); // the last band has no upper limit
+  assert.equal(byLabel(ctx, "Rate 1 band 7 to").disabled, false);
   await buttons(panel(ctx), "Save")[0].handlers.click();
   same(ctx.posts[0].body.rates[0].bands[7], { from: 7000, to: 0, price: 107 });
   assert.equal(ctx.posts[0].body.rates[0].kind, "value");

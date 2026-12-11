@@ -75,7 +75,8 @@ func TestValidBands(t *testing.T) {
 	}{
 		{"one open", []Band{{0, 0, 100}}, true},
 		{"two", []Band{{0, 10, 100}, {10, 0, 200}}, true},
-		{"closed last", []Band{{0, 10, 100}}, true},
+		{"closed last", []Band{{0, 10, 100}}, false},
+		{"closed last after open run", []Band{{0, 10, 100}, {10, 20, 200}}, false},
 		{"empty", nil, false},
 		{"nine", nine, false},
 		{"from not 0", []Band{{1, 0, 100}}, false},
