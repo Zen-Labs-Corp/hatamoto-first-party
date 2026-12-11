@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -12,6 +13,9 @@ import (
 var emailHandlers = map[string]func(sdk.HTTPRequest) sdk.HTTPResponse{
 	"GET /admin/emails":  serveEmails,
 	"POST /admin/emails": serveEmailsPost,
+
+	"GET /admin/emails/{name}/preview": serveEmailPreview,
+	"POST /admin/emails/{name}/test":   serveEmailTest,
 }
 
 // emailCall runs an /admin/emails request as role and decodes the JSON answer.
@@ -179,6 +183,199 @@ func TestAdminEmailsSaveHostError(t *testing.T) {
 func TestEmailSQLGuardWords(t *testing.T) {
 	for _, s := range []string{sqlMailTexts, sqlSaveMailText, sqlResetMailText} {
 		assertGuardWords(t, s)
+	}
+}
+
+// previewHost answers the saved text of every email with row ("null" for none) and the limit counter with hits.
+func previewHost(t *testing.T, row string, hits int) *fakeHost {
+	h := newFakeHost(t)
+	h.settings = `{"currency":"GBP","order_prefix":"HL-","shop_name":"Waffle & Co","owner_email":"owner@example.com"}`
+	h.entities = func(map[string]any) (string, error) { return `{"url":"https://shop.example/checkout"}`, nil }
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case sqlMailText:
+			return row, nil
+		case sqlHitLimit:
+			return strconv.Itoa(hits), nil
+		}
+		return "null", nil
+	}
+	return h
+}
+
+// noRealData fails when a call read an order, parcel, withdrawal, stock or lookup row.
+func noRealData(t *testing.T, h *fakeHost) {
+	t.Helper()
+	for _, c := range h.calls {
+		switch c.sql {
+		case sqlOrderByID, sqlOrderByToken, sqlParcel, sqlWithdrawalOf, sqlLowStock, sqlLookupOrders:
+			t.Errorf("read real data: %.60q", c.sql)
+		}
+	}
+}
+
+func TestAdminEmailPreviewEveryEmail(t *testing.T) {
+	h := previewHost(t, "null", 1)
+	for _, in := range mailInfos {
+		code, m := emailCall(t, "GET", "/admin/emails/{name}/preview", "owner", in.Name, "")
+		subject, _ := m["subject"].(string)
+		text, _ := m["text"].(string)
+		if code != 200 || m["to"] != in.To || m["name"] != in.Name || subject == "" || text == "" {
+			t.Errorf("%s: %d %v", in.Name, code, m)
+			continue
+		}
+		if in.Name != mailOwnerLowStock && in.Name != mailOrdersLookup && !strings.Contains(subject+text, "HL-1001") {
+			t.Errorf("%s: the sample order number is missing:\n%s\n%s", in.Name, subject, text)
+		}
+		if in.Name == mailOrdersLookup && !strings.Contains(text, "HL-1001") {
+			t.Errorf("lookup preview lists no order:\n%s", text)
+		}
+	}
+	noRealData(t, h)
+	if len(h.mails) != 0 {
+		t.Errorf("a preview sent %d mails", len(h.mails))
+	}
+}
+
+func TestAdminEmailPreviewAppliesSavedText(t *testing.T) {
+	previewHost(t, `{"subject":"Shipped {order} by {shop}","intro":"Hi {name}","footer":"Bye"}`, 1)
+	_, m := emailCall(t, "GET", "/admin/emails/{name}/preview", "owner", "order_shipped", "")
+	if m["subject"] != "Shipped HL-1001 by Waffle & Co" {
+		t.Errorf("subject = %v", m["subject"])
+	}
+	text, _ := m["text"].(string)
+	if !strings.HasPrefix(text, "Hi Alex Sample\n\n") || !strings.HasSuffix(text, "Bye\n\n") {
+		t.Errorf("text = %q", text)
+	}
+}
+
+func TestAdminEmailPreviewIsTextNotHTML(t *testing.T) {
+	previewHost(t, `{"intro":"<b>hi</b>"}`, 1)
+	_, m := emailCall(t, "GET", "/admin/emails/{name}/preview", "owner", "order_shipped", "")
+	if text, _ := m["text"].(string); !strings.Contains(text, "<b>hi</b>") {
+		t.Errorf("text = %q", text)
+	}
+	if _, has := m["html"]; has {
+		t.Errorf("the preview carries html")
+	}
+}
+
+func TestAdminEmailPreviewAndTestRefusals(t *testing.T) {
+	h := previewHost(t, "null", 1)
+	for _, ep := range []struct{ method, pattern string }{{"GET", "/admin/emails/{name}/preview"}, {"POST", "/admin/emails/{name}/test"}} {
+		if code, m := emailCall(t, ep.method, ep.pattern, "owner", "order_lost", ""); code != 404 || m["ok"] != false {
+			t.Errorf("%s unknown name: %d %v, want 404", ep.pattern, code, m)
+		}
+		for _, role := range []string{"", "editor", "viewer"} {
+			if code, _ := emailCall(t, ep.method, ep.pattern, role, "order_shipped", ""); code != 403 {
+				t.Errorf("%s as %q = %d, want 403", ep.pattern, role, code)
+			}
+		}
+	}
+	if len(h.calls) != 0 || len(h.mails) != 0 {
+		t.Errorf("a refused request touched the host: %d calls, %d mails", len(h.calls), len(h.mails))
+	}
+}
+
+func TestAdminEmailTestSend(t *testing.T) {
+	h := previewHost(t, `{"subject":"Shipped {order}"}`, 1)
+	for _, in := range mailInfos {
+		h.mails, h.calls = nil, nil
+		code, m := emailCall(t, "POST", "/admin/emails/{name}/test", "owner", in.Name, "{}")
+		if code != 200 || m["to"] != "owner@example.com" {
+			t.Fatalf("%s: %d %v", in.Name, code, m)
+		}
+		if len(h.mails) != 1 {
+			t.Fatalf("%s: %d mails", in.Name, len(h.mails))
+		}
+		to, _ := h.mails[0]["to"].([]string)
+		if len(to) != 1 || to[0] != "owner@example.com" {
+			t.Errorf("%s: to = %v", in.Name, h.mails[0]["to"])
+		}
+		if s, _ := h.mails[0]["subject"].(string); !strings.HasPrefix(s, "Test: ") {
+			t.Errorf("%s: subject = %q", in.Name, s)
+		}
+		for _, c := range h.calls {
+			if c.sql == sqlMailEvent || strings.Contains(c.sql, "mail_queue") {
+				t.Errorf("%s: a test send wrote %.40q", in.Name, c.sql)
+			}
+		}
+		noRealData(t, h)
+		if len(h.calls) < 1 || h.calls[0].sql != sqlHitLimit || h.calls[0].args[0] != scopeTest {
+			t.Errorf("%s: first call = %+v", in.Name, h.calls)
+		}
+	}
+}
+
+func TestAdminEmailTestSendSubject(t *testing.T) {
+	h := previewHost(t, `{"subject":"Shipped {order}"}`, 1)
+	emailCall(t, "POST", "/admin/emails/{name}/test", "owner", "order_shipped", "")
+	if s := h.mails[0]["subject"]; s != "Test: Shipped HL-1001" {
+		t.Errorf("subject = %v", s)
+	}
+}
+
+func TestAdminEmailTestSendNoOwnerEmail(t *testing.T) {
+	h := previewHost(t, "null", 1)
+	h.settings = `{}`
+	code, m := emailCall(t, "POST", "/admin/emails/{name}/test", "owner", "order_shipped", "")
+	if code != 400 || m["error"] != "Set the owner email in Settings first." {
+		t.Errorf("%d %v", code, m)
+	}
+	for _, c := range h.calls {
+		if c.sql == sqlHitLimit {
+			t.Errorf("a refused test counted against the limit")
+		}
+	}
+	if len(h.mails) != 0 {
+		t.Errorf("sent without an owner email")
+	}
+}
+
+func TestAdminEmailTestSendLimit(t *testing.T) {
+	h := previewHost(t, "null", 5)
+	if code, _ := emailCall(t, "POST", "/admin/emails/{name}/test", "owner", "order_shipped", ""); code != 200 {
+		t.Errorf("5th test = %d, want 200", code)
+	}
+	h = previewHost(t, "null", 6)
+	code, m := emailCall(t, "POST", "/admin/emails/{name}/test", "owner", "order_shipped", "")
+	if code != 429 || m["error"] != testLimited || len(h.mails) != 0 {
+		t.Errorf("6th test = %d %v, %d mails", code, m, len(h.mails))
+	}
+}
+
+func TestAdminEmailTestSendBadBody(t *testing.T) {
+	h := previewHost(t, "null", 1)
+	for _, b := range []string{`{"to":"x@example.com"}`, `nope`, `[]`} {
+		if code, _ := emailCall(t, "POST", "/admin/emails/{name}/test", "owner", "order_shipped", b); code != 400 {
+			t.Errorf("body %q = %d, want 400", b, code)
+		}
+	}
+	if len(h.mails) != 0 || len(h.calls) != 0 {
+		t.Errorf("a bad body reached the host")
+	}
+}
+
+func TestAdminEmailTestSendHostErrors(t *testing.T) {
+	for code, want := range map[string]int{sdk.ErrUnavailable: 503, sdk.ErrRateLimited: 429} {
+		h := previewHost(t, "null", 1)
+		orig := callHost
+		callHost = func(fn string, args, out any) error {
+			if fn == sdk.FnMailSend {
+				return &sdk.HostError{Code: code, Message: "boom owner@example.com"}
+			}
+			return orig(fn, args, out)
+		}
+		got, m := emailCall(t, "POST", "/admin/emails/{name}/test", "owner", "order_shipped", "")
+		if got != want || m["ok"] != false {
+			t.Errorf("%s: %d %v, want %d", code, got, m, want)
+		}
+		for _, l := range h.logs {
+			if strings.Contains(l, "@") {
+				t.Errorf("log holds an address: %q", l)
+			}
+		}
+		callHost = orig
 	}
 }
 

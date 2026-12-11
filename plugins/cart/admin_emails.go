@@ -1,7 +1,9 @@
 package main
 
 import (
+	"strconv"
 	"strings"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -102,4 +104,138 @@ func serveEmailsPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	row := &emailRow{Subject: t.Subject, Intro: t.Intro, Footer: t.Footer, UpdatedBy: by, UpdatedAt: at}
 	return jsonReply(200, map[string]any{"ok": true, "email": emailEntry(info, row)})
+}
+
+// mailSampleOrder is the fixed order every preview and test send shows: no real data, no database read.
+func mailSampleOrder(f flow) *orderView {
+	paid := int64(2795)
+	return &orderView{
+		Number: 1001, Token: strings.Repeat("0", 32), Status: "paid", Method: "delivery", RateName: "Standard delivery",
+		Currency: f.Currency, ItemsTotal: 2400, ShippingTotal: 395, Total: 2795, PaidAmount: &paid,
+		Name: "Alex Sample", Email: "buyer@example.com",
+		ShipName: "Alex Sample", ShipLine1: "1 Sample Street", ShipCity: "Sample Town",
+		Pickup: orderPickup{Name: "The shop", Address: "1 Sample Street", Hours: "Mon to Sat 10-5"},
+		Lines:  []orderLine{{Pos: 1, Name: "Sample product", VariantLabel: "Blue", Unit: 1200, Qty: 2}},
+	}
+}
+
+// mailSampleDoc is the mail of the named email on the sample order with the owner's saved text applied. It reads
+// only mail_texts and the site address.
+func mailSampleDoc(name string, f flow) (mailDoc, error) {
+	o := mailSampleOrder(f)
+	ref := f.OrderPrefix + strconv.FormatInt(o.Number, 10)
+	vars := mailVars{Order: ref, Name: o.Name, Shop: shopLabel(f)}
+	var d mailDoc
+	switch name {
+	case mailOwnerLowStock:
+		vars.Order, vars.Name = "", ""
+		low := []lowRow{{Product: "sample", Variant: "blue", Left: 2}}
+		names := map[string]listedProduct{"sample": {Name: "Sample product", Variants: []variant{{Key: "blue", Label: "Blue"}}}}
+		d = lowStockDoc(f, low, names)
+	case mailOrdersLookup:
+		vars.Order, vars.Name = "", ""
+		origin := siteOrigin()
+		if origin == "" {
+			origin = "https://shop.example"
+		}
+		at := now().UTC()
+		d = lookupDoc(f, origin, []lookupOrder{
+			{Number: 1001, Token: o.Token, CreatedAt: at},
+			{Number: 1000, Token: o.Token, CreatedAt: at.Add(-30 * 24 * time.Hour)},
+		})
+	default:
+		if name == mailOrderReady || name == mailOrderCollected {
+			o.Method = "pickup"
+		}
+		w := &withdrawal{RequestedAt: now(), Lines: []withdrawnLine{{Pos: 1, Qty: 2}}}
+		detail := ""
+		switch name {
+		case mailOrderRefunded:
+			detail = "1200"
+		case mailOwnerDoublePaid:
+			detail = "pi_sample"
+		}
+		d = buildDoc(name, o, f, ref, detail, w, nil)
+	}
+	t, err := loadMailText(name)
+	if err != nil {
+		return mailDoc{}, err
+	}
+	return t.apply(d, vars), nil
+}
+
+// serveEmailPreview answers GET /admin/emails/{name}/preview: the subject and the text part of one email on the
+// sample order, with the saved text applied.
+func serveEmailPreview(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if !ownerOnly(r.User) {
+		return forbidden()
+	}
+	info, ok := mailInfoOf(r.PathValues["name"])
+	if !ok {
+		return failReply(404, "not found")
+	}
+	f, err := readFlow()
+	if err != nil {
+		return unavailable()
+	}
+	d, err := mailSampleDoc(info.Name, f)
+	if err != nil {
+		return unavailable()
+	}
+	m, _, err := d.out()
+	if err != nil {
+		return unavailable()
+	}
+	return jsonReply(200, map[string]any{"ok": true, "name": info.Name, "to": info.To, "subject": m.Subject, "text": m.Text})
+}
+
+const testLimited = "You can send 5 test emails an hour. Try again later."
+
+// serveEmailTest answers POST /admin/emails/{name}/test: it sends the email on the sample order to the owner
+// email only, at most 5 an hour. It writes no queue row and no order event.
+func serveEmailTest(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if !ownerOnly(r.User) {
+		return forbidden()
+	}
+	info, ok := mailInfoOf(r.PathValues["name"])
+	if !ok {
+		return failReply(404, "not found")
+	}
+	if strings.TrimSpace(r.Body) != "" {
+		var none struct{}
+		if decodeBody(r, &none) != "" {
+			return failReply(400, "bad request")
+		}
+	}
+	f, err := readFlow()
+	if err != nil {
+		return unavailable()
+	}
+	if f.OwnerEmail == "" {
+		return failReply(400, "Set the owner email in Settings first.")
+	}
+	n, err := hitLimit(scopeTest)
+	if err != nil {
+		return unavailable()
+	}
+	if n > maxTestMails {
+		return failReply(429, testLimited)
+	}
+	d, err := mailSampleDoc(info.Name, f)
+	if err != nil {
+		return unavailable()
+	}
+	d.To, d.Subject = f.OwnerEmail, "Test: "+d.Subject
+	m, _, err := d.out()
+	if err != nil {
+		return unavailable()
+	}
+	if err := sendMail(m); err != nil {
+		logLine("cart test mail failed: " + hostCode(err))
+		if hostCode(err) == sdk.ErrRateLimited {
+			return failReply(429, testLimited)
+		}
+		return unavailable()
+	}
+	return jsonReply(200, map[string]any{"ok": true, "to": f.OwnerEmail})
 }
