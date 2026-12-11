@@ -251,15 +251,15 @@ func collectionListPage(p sdk.PageContext) sdk.PageContext {
 	return placeBlock(p, secCollection, collectionListContent(cards))
 }
 
-// collectionBlock places one collection: members from the cache (recomputed
-// when stale), filter, sort and page in memory, stock read once, then only the
+// collectionBlock places one collection: members from the cache (served stale;
+// a missing one is built by one request at a time, the others get the fallback), filter, sort and page in memory, stock read once, then only the
 // shown products are read.
 func collectionBlock(p sdk.PageContext, c collection) sdk.PageContext {
 	s, err := readSettings()
 	if err != nil {
 		return p
 	}
-	members, err := membersFor(c, s.Currency, true)
+	members, err := membersFor(c, s.Currency)
 	if err != nil {
 		return p
 	}

@@ -190,7 +190,7 @@ func saveCollection(in collectionsPost) sdk.HTTPResponse {
 	// The cache is best effort: the collection is saved either way.
 	if s, err := readSettings(); err != nil {
 		logStep("collection cache", err)
-	} else if all, err := refreshMembers([]collection{c}, s.Currency, now()); all != nil {
+	} else if all, err := refreshMembers([]collection{c}, s.Currency, now(), nil); all != nil {
 		if err != nil {
 			logStep("collection cache", err)
 		}

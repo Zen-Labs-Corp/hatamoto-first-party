@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -128,15 +129,15 @@ func TestStockChangeKeepsCache(t *testing.T) {
 	}
 }
 
-func TestMaintainRefreshesStale(t *testing.T) {
+func TestMaintainSeedsMissingAndStaleRows(t *testing.T) {
 	h := newFakeHost(t)
 	h.list = pagedList(productFixtures(5), 100)
 	h.answer = func(c call) (string, error) {
 		switch c.sql {
-		case sqlMembersStaleList:
-			return `["all","gone"]`, nil
+		case sqlMembersFreshList:
+			return `["fresh"]`, nil // "all" has no row, "late" is stale
 		case sqlCollectionsAll:
-			return `[]`, nil
+			return `[` + collectionJSON("fresh") + `,` + collectionJSON("late") + `]`, nil
 		case sqlRetainOrders:
 			return `{"count":0}`, nil
 		case sqlPruneCarts:
@@ -146,22 +147,48 @@ func TestMaintainRefreshesStale(t *testing.T) {
 	}
 	maintain(maintainBudget)
 	n, slugs := upserts(h)
-	if n != 1 || slugs[0] != "all" || h.listCalls != 1 {
-		t.Errorf("upserts %v, walks %d: want the stale built-in refreshed with one walk and the orphan ignored", slugs, h.listCalls)
+	if n != 2 || strings.Join(slugs, ",") != "all,late" || h.listCalls != 1 {
+		t.Errorf("upserts %v, walks %d: want the built-in and the stale one seeded with one walk", slugs, h.listCalls)
 	}
-	// Nothing stale: no walk.
-	h2 := newFakeHost(t)
-	h2.answer = func(c call) (string, error) {
-		if c.sql == sqlMembersStaleList {
+}
+
+func collectionJSON(slug string) string {
+	return `{"id":1,"slug":"` + slug + `","title":"T","kind":"rules","match":"all","rules":[],"entry_ids":[],"sort":"new","published":true,"updated_at":"2027-01-01T00:00:00Z"}`
+}
+
+func TestMaintainRefreshStopsAtTheBudget(t *testing.T) {
+	h := newFakeHost(t)
+	h.list = pagedList(productFixtures(300), 100)
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case sqlMembersFreshList:
+			return `[]`, nil
+		case sqlCollectionsAll:
 			return `[]`, nil
 		}
-		return `{"count":0,"sessions":[]}`, nil
+		return "null", nil
 	}
-	if err := refreshStale(never); err != nil || h2.listCalls != 0 || len(h2.calls) != 1 {
-		t.Errorf("idle refresh: err %v, walks %d, calls %d", err, h2.listCalls, len(h2.calls))
+	budget := 0
+	over := func() bool { budget++; return budget > 3 }
+	if err := refreshStale(over); !errors.Is(err, errWalkBudget) {
+		t.Errorf("err = %v, want over budget", err)
 	}
-	// Over budget: no statement at all.
-	if err := refreshStale(func() bool { return true }); err != nil || len(h2.calls) != 1 {
-		t.Errorf("over budget made calls: %v", h2.calls)
+	if n, _ := upserts(h); n != 0 || h.listCalls > 1 {
+		t.Errorf("an over-budget walk wrote %d rows after %d list calls", n, h.listCalls)
+	}
+	// Nothing due: no walk. Over budget: no statement at all.
+	h2 := newFakeHost(t)
+	h2.answer = func(c call) (string, error) {
+		if c.sql == sqlMembersFreshList {
+			return `["all"]`, nil
+		}
+		return `[]`, nil
+	}
+	if err := refreshStale(never); err != nil || h2.listCalls != 0 {
+		t.Errorf("idle refresh: err %v, walks %d", err, h2.listCalls)
+	}
+	n := len(h2.calls)
+	if err := refreshStale(func() bool { return true }); err != nil || len(h2.calls) != n {
+		t.Errorf("over budget made calls: %v", h2.calls[n:])
 	}
 }

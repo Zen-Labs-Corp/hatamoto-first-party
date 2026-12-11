@@ -163,7 +163,7 @@ func collectionProducts(slug, sortKey string, limit int, cur string) ([]product,
 	if err != nil || !ok || !c.Published {
 		return nil, err
 	}
-	members, err := membersFor(c, cur, false)
+	members, err := membersFor(c, cur)
 	if err != nil {
 		return nil, err
 	}

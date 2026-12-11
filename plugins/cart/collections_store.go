@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"time"
 )
 
@@ -9,6 +10,21 @@ import (
 // summaries per slug. A host error never writes the cache.
 
 const membersMaxAge = 60 * time.Minute
+
+// viewWalkBudget is how long a public view may walk the catalogue: well under
+// the 2000 ms of render.page, whose breaker /cart and /checkout share.
+const viewWalkBudget = 1200 * time.Millisecond
+
+// errCollectionPending is the answer for a collection with no cache yet while
+// another request (or the maintain cron) is building it, or a walk gave up.
+var errCollectionPending = errors.New("collection members are not cached yet")
+
+// errWalkBudget ends a walk that ran past its time budget; nothing is written.
+var errWalkBudget = errors.New("collection walk over budget")
+
+// pendingAt is the computed_at of a placeholder row: the claim of the walk
+// that builds the first cache of a collection.
+const pendingAt = "1970-01-01T00:00:00Z"
 
 const collectionColumns = `jsonb_build_object('id', c.id, 'slug', c.slug, 'title', c.title, 'description', c.description,
   'kind', c.kind, 'match', c.match, 'rules', c.rules, 'entry_ids', c.entry_ids, 'sort', c.sort,
@@ -22,20 +38,29 @@ const sqlCollectionsPublished = `SELECT COALESCE(jsonb_agg(` + collectionColumns
 const sqlCollectionsAll = `SELECT COALESCE(jsonb_agg(` + collectionColumns + ` ORDER BY c.id), '[]'::jsonb) FROM collections c`
 
 // sqlMembersRead reads the cache row of slug $1: null without a row, else the
-// items and whether the row is fresh (not stale, computed after $2).
+// items and whether the row is fresh (not stale, computed after $2). A
+// placeholder (see sqlMembersClaim) is no row.
 const sqlMembersRead = `SELECT COALESCE((SELECT jsonb_build_object('items', m.items, 'fresh', NOT m.stale AND m.computed_at > $2::timestamptz)
-  FROM collection_members m WHERE m.slug = $1), 'null'::jsonb)`
+  FROM collection_members m WHERE m.slug = $1 AND m.computed_at > '` + pendingAt + `'::timestamptz), 'null'::jsonb)`
+
+// sqlMembersClaim takes the right to build the first cache of slug $1: it
+// inserts a stale, empty placeholder row, and only one caller can. {claimed}
+// is false when a row exists, a placeholder of a walk that is running (or died;
+// the maintain cron then rebuilds it) included.
+const sqlMembersClaim = `WITH i AS (INSERT INTO collection_members (slug, items, stale, computed_at)
+  VALUES ($1, '[]'::jsonb, true, '` + pendingAt + `'::timestamptz) ON CONFLICT (slug) DO NOTHING RETURNING slug)
+SELECT jsonb_build_object('claimed', EXISTS (SELECT 1 FROM i))`
 
 const sqlMembersUpsert = `INSERT INTO collection_members (slug, items, stale, computed_at) VALUES ($1, $2::jsonb, false, $3::timestamptz)
   ON CONFLICT (slug) DO UPDATE SET items = EXCLUDED.items, stale = false, computed_at = EXCLUDED.computed_at`
 
 const sqlMembersStaleAll = `UPDATE collection_members SET stale = true WHERE NOT stale`
 
-// sqlMembersStaleList lists the slugs of the rows that are stale or computed before $1.
-const sqlMembersStaleList = `SELECT COALESCE(jsonb_agg(slug ORDER BY computed_at), '[]'::jsonb) FROM collection_members WHERE stale OR computed_at <= $1::timestamptz`
+// sqlMembersFreshList lists the slugs of the rows that are not stale and were computed after $1.
+const sqlMembersFreshList = `SELECT COALESCE(jsonb_agg(slug), '[]'::jsonb) FROM collection_members WHERE NOT stale AND computed_at > $1::timestamptz`
 
 // sqlMemberCounts reads the number of cached members per slug, one object.
-const sqlMemberCounts = `SELECT COALESCE(jsonb_object_agg(slug, jsonb_array_length(items)), '{}'::jsonb) FROM collection_members`
+const sqlMemberCounts = `SELECT COALESCE(jsonb_object_agg(slug, jsonb_array_length(items)), '{}'::jsonb) FROM collection_members WHERE computed_at > '` + pendingAt + `'::timestamptz`
 
 // memberCounts reads the cached sizes of the collections; a collection
 // without a cache row is absent.
@@ -120,7 +145,9 @@ func readMembers(slug string) (items []memberSummary, fresh, ok bool, err error)
 
 // computeMembers evaluates the collections in one walk of the catalogue. A
 // manual collection keeps its entry order and drops what is not published.
-func computeMembers(cs []collection, cur string, at time.Time) (map[string][]memberSummary, error) {
+// A non-nil over is asked for every product; when it says true the walk ends
+// with errWalkBudget.
+func computeMembers(cs []collection, cur string, at time.Time, over func() bool) (map[string][]memberSummary, error) {
 	out := make(map[string][]memberSummary, len(cs))
 	picked := make([]map[string]memberSummary, len(cs))
 	for i, c := range cs {
@@ -129,7 +156,12 @@ func computeMembers(cs []collection, cur string, at time.Time) (map[string][]mem
 			picked[i] = map[string]memberSummary{}
 		}
 	}
+	var stopped bool
 	err := listProducts(listQuery{}, cur, func(p product) bool {
+		if over != nil && over() {
+			stopped = true
+			return false
+		}
 		var s memberSummary
 		var summarized bool
 		for i, c := range cs {
@@ -159,6 +191,9 @@ func computeMembers(cs []collection, cur string, at time.Time) (map[string][]mem
 	if err != nil {
 		return nil, err
 	}
+	if stopped {
+		return nil, errWalkBudget
+	}
 	for i, c := range cs {
 		if c.Kind != kindManual {
 			continue
@@ -183,16 +218,16 @@ func containsID(ids []string, id string) bool {
 
 // refreshCollections recomputes and stores the cache of cs with one walk.
 // Nothing is written when the walk fails.
-func refreshCollections(cs []collection, cur string, at time.Time) error {
-	_, err := refreshMembers(cs, cur, at)
+func refreshCollections(cs []collection, cur string, at time.Time, over func() bool) error {
+	_, err := refreshMembers(cs, cur, at, over)
 	return err
 }
 
-func refreshMembers(cs []collection, cur string, at time.Time) (map[string][]memberSummary, error) {
+func refreshMembers(cs []collection, cur string, at time.Time, over func() bool) (map[string][]memberSummary, error) {
 	if len(cs) == 0 {
 		return nil, nil
 	}
-	all, err := computeMembers(cs, cur, at)
+	all, err := computeMembers(cs, cur, at, over)
 	if err != nil {
 		return nil, err
 	}
@@ -211,27 +246,33 @@ func refreshMembers(cs []collection, cur string, at time.Time) (map[string][]mem
 // markCollectionsStale marks every cache row stale: one statement, no walk.
 func markCollectionsStale() error { return dbExec(sqlMembersStaleAll) }
 
-// membersFor returns the cached members of c. With computeIfStale a stale or
-// missing row is recomputed; without it a stale row is served as is and only a
-// missing row is computed. When the walk fails a stale row is still served.
-func membersFor(c collection, cur string, computeIfStale bool) ([]memberSummary, error) {
-	items, fresh, ok, err := readMembers(c.Slug)
-	if err != nil {
+// membersFor returns the cached members of c. A row is served as it is, stale
+// or not: the maintain cron refreshes it, a view never does. Only a collection
+// with no row is computed, by the one caller that wins the claim and within
+// viewWalkBudget; the others, and a walk that gives up, get
+// errCollectionPending and leave the placeholder to the cron.
+func membersFor(c collection, cur string) ([]memberSummary, error) {
+	items, _, ok, err := readMembers(c.Slug)
+	if err != nil || ok {
+		return items, err
+	}
+	var res struct {
+		Claimed bool `json:"claimed"`
+	}
+	if err := dbJSON(sqlMembersClaim, &res, c.Slug); err != nil {
 		return nil, err
 	}
-	if ok && (fresh || !computeIfStale) {
-		return items, nil
+	if !res.Claimed {
+		return nil, errCollectionPending
 	}
-	all, err := refreshMembers([]collection{c}, cur, now())
-	if all != nil {
-		// The walk succeeded; a failed cache write only loses the cache.
-		if err != nil {
-			logStep("collection cache", err)
-		}
-		return all[c.Slug], nil
+	deadline := now().Add(viewWalkBudget)
+	all, err := refreshMembers([]collection{c}, cur, now(), func() bool { return !now().Before(deadline) })
+	if all == nil {
+		return nil, err
 	}
-	if ok {
-		return items, nil
+	// The walk succeeded; a failed cache write only loses the cache.
+	if err != nil {
+		logStep("collection cache", err)
 	}
-	return nil, err
+	return all[c.Slug], nil
 }

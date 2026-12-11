@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +32,7 @@ func twoCollections() []collection {
 func TestRefreshOneWalkForMany(t *testing.T) {
 	h := newFakeHost(t)
 	h.list = pagedList(productFixtures(30), 100)
-	if err := refreshCollections(twoCollections(), "EUR", now()); err != nil {
+	if err := refreshCollections(twoCollections(), "EUR", now(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if h.listCalls != 1 {
@@ -56,7 +58,7 @@ func TestRefresh1000Products(t *testing.T) {
 	h := newFakeHost(t)
 	h.list = pagedList(productFixtures(1000), 100)
 	start := time.Now()
-	if err := refreshCollections([]collection{twoCollections()[0]}, "EUR", now()); err != nil {
+	if err := refreshCollections([]collection{twoCollections()[0]}, "EUR", now(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if h.listCalls > 10 || len(h.variantCalls) > 10 {
@@ -73,65 +75,78 @@ func TestRefresh1000Products(t *testing.T) {
 	}
 }
 
-func TestMembersStaleByAge(t *testing.T) {
+// membersHost answers the cache statements: row is the sqlMembersRead answer
+// and claimed whether sqlMembersClaim wins.
+func membersHost(t *testing.T, row string, claimed bool) *fakeHost {
 	h := newFakeHost(t)
-	var cutoff string
 	h.answer = func(c call) (string, error) {
-		if c.sql == sqlMembersRead {
-			cutoff, _ = c.args[1].(string)
-			return `{"items":[],"fresh":false}`, nil
+		switch c.sql {
+		case sqlMembersRead:
+			return row, nil
+		case sqlMembersClaim:
+			return fmt.Sprintf(`{"claimed":%v}`, claimed), nil
 		}
 		return "null", nil
 	}
 	h.list = pagedList(productFixtures(3), 100)
-	items, err := membersFor(collection{Slug: "everything", Kind: kindRules, Match: matchAll}, "EUR", true)
-	if err != nil || len(items) != 3 {
-		t.Fatalf("items %d err %v", len(items), err)
+	return h
+}
+
+func TestMembersStaleRowServedAsIs(t *testing.T) {
+	h := membersHost(t, `{"items":[{"id":"old"}],"fresh":false}`, true)
+	items, err := membersFor(collection{Slug: "everything", Kind: kindRules, Match: matchAll}, "EUR")
+	if err != nil || len(items) != 1 || items[0].ID != "old" {
+		t.Fatalf("items %+v err %v", items, err)
 	}
-	if want := stamp(now().Add(-60 * time.Minute)); cutoff != want {
-		t.Errorf("cutoff %q, want %q", cutoff, want)
-	}
-	if n, _ := upserts(h); n != 1 {
-		t.Errorf("stale row not rewritten: %d", n)
-	}
-	// Builder mode serves the stale row as is.
-	h.list, h.listCalls = pagedList(productFixtures(3), 100), 0
-	items, err = membersFor(collection{Slug: "everything"}, "EUR", false)
-	if err != nil || len(items) != 0 || h.listCalls != 0 {
-		t.Errorf("stale row not served as is: %d items, %d walks, %v", len(items), h.listCalls, err)
-	}
-	// A fresh row is served in both modes.
-	h.answer = func(c call) (string, error) {
-		if c.sql == sqlMembersRead {
-			return `{"items":[{"id":"p009"}],"fresh":true}`, nil
-		}
-		return "null", nil
-	}
-	items, _ = membersFor(collection{Slug: "everything"}, "EUR", true)
-	if len(items) != 1 || items[0].ID != "p009" || h.listCalls != 0 {
-		t.Errorf("fresh row not served: %+v walks %d", items, h.listCalls)
+	if n, _ := upserts(h); n != 0 || h.listCalls != 0 || statementsRun(h, sqlMembersClaim) != 0 {
+		t.Errorf("a view refreshed a stale row: %d writes, %d walks", n, h.listCalls)
 	}
 }
 
-func TestMembersMissingStaleAndWalkError(t *testing.T) {
-	h := newFakeHost(t)
-	// No row and the walk fails: an error, nothing written.
-	if _, err := membersFor(collection{Slug: "x"}, "EUR", true); err == nil {
-		t.Error("missing row and failing walk: no error")
+func TestMembersMissingRowWalksOnceWithClaim(t *testing.T) {
+	h := membersHost(t, "null", true)
+	items, err := membersFor(collection{Slug: "everything", Kind: kindRules, Match: matchAll}, "EUR")
+	if err != nil || len(items) != 3 {
+		t.Fatalf("items %d err %v", len(items), err)
+	}
+	if n, _ := upserts(h); n != 1 || h.listCalls != 1 {
+		t.Errorf("writes %d walks %d", n, h.listCalls)
+	}
+}
+
+func TestMembersMissingRowWithoutClaimDoesNotWalk(t *testing.T) {
+	h := membersHost(t, "null", false)
+	if _, err := membersFor(collection{Slug: "everything"}, "EUR"); !errors.Is(err, errCollectionPending) {
+		t.Errorf("err = %v, want pending", err)
+	}
+	if n, _ := upserts(h); n != 0 || h.listCalls != 0 {
+		t.Errorf("a request without the claim walked: %d writes, %d walks", n, h.listCalls)
+	}
+}
+
+func TestMembersWalkGivesUpOverBudget(t *testing.T) {
+	h := membersHost(t, "null", true)
+	h.list = pagedList(productFixtures(300), 100)
+	clock := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	orig := now
+	t.Cleanup(func() { now = orig })
+	now = func() time.Time { clock = clock.Add(100 * time.Millisecond); return clock }
+	if _, err := membersFor(collection{Slug: "everything"}, "EUR"); !errors.Is(err, errWalkBudget) {
+		t.Fatalf("err = %v, want over budget", err)
 	}
 	if n, _ := upserts(h); n != 0 {
-		t.Error("cache written after a host error")
+		t.Error("a partial walk was written")
 	}
-	// A stale row survives a failing walk.
-	h.answer = func(c call) (string, error) {
-		if c.sql == sqlMembersRead {
-			return `{"items":[{"id":"old"}],"fresh":false}`, nil
-		}
-		return "null", nil
+	if h.listCalls >= 3 {
+		t.Errorf("the walk went on past its budget: %d list calls", h.listCalls)
 	}
-	items, err := membersFor(collection{Slug: "x"}, "EUR", true)
-	if err != nil || len(items) != 1 || items[0].ID != "old" {
-		t.Errorf("stale fallback: %+v %v", items, err)
+}
+
+func TestMembersMissingRowWalkError(t *testing.T) {
+	h := membersHost(t, "null", true)
+	h.list = nil
+	if _, err := membersFor(collection{Slug: "x"}, "EUR"); err == nil {
+		t.Error("failing walk: no error")
 	}
 	if n, _ := upserts(h); n != 0 {
 		t.Error("cache written after a host error")
@@ -145,7 +160,7 @@ func TestManualKeepsOrderDropsUnpublished(t *testing.T) {
 	items[1] = strings.Replace(items[1], `"status":"published"`, `"status":"draft"`, 1)
 	h.list = pagedList(items, 100)
 	c := collection{Slug: "picks", Kind: kindManual, Match: matchAll, EntryIDs: []string{"p004", "p002", "p001", "missing"}}
-	got, err := computeMembers([]collection{c}, "EUR", now())
+	got, err := computeMembers([]collection{c}, "EUR", now(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,13 +174,13 @@ func TestManualKeepsOrderDropsUnpublished(t *testing.T) {
 }
 
 func TestBuiltinAllCachedUnderSlugAll(t *testing.T) {
-	h := newFakeHost(t)
+	h := membersHost(t, "null", true)
 	h.list = pagedList(productFixtures(4), 100)
 	c, ok, err := collectionBySlug("all")
 	if err != nil || !ok || len(h.calls) != 0 {
 		t.Fatalf("all: ok %v err %v calls %d", ok, err, len(h.calls))
 	}
-	if _, err := membersFor(c, "EUR", true); err != nil {
+	if _, err := membersFor(c, "EUR"); err != nil {
 		t.Fatal(err)
 	}
 	if _, slugs := upserts(h); len(slugs) != 1 || slugs[0] != "all" {
@@ -199,7 +214,7 @@ func TestCollectionBySlug(t *testing.T) {
 }
 
 func TestCollectionStatementsAreGuarded(t *testing.T) {
-	for _, s := range []string{sqlCollectionBySlug, sqlCollectionsPublished, sqlCollectionsAll, sqlMembersRead, sqlMembersUpsert, sqlMembersStaleAll, sqlMembersStaleList} {
+	for _, s := range []string{sqlCollectionBySlug, sqlCollectionsPublished, sqlCollectionsAll, sqlMembersRead, sqlMembersUpsert, sqlMembersStaleAll, sqlMembersFreshList, sqlMembersClaim} {
 		assertGuardWords(t, s)
 	}
 }

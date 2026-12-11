@@ -36,14 +36,16 @@ func markStale(step string) {
 	}
 }
 
-// refreshStale rebuilds the caches that are stale or too old with one walk of
-// the catalogue, unless over() says the budget is gone.
+// refreshStale builds the caches that are missing, stale or too old with one
+// walk of the catalogue, the built-in "all" and the drafts included. It does
+// not start once over() says the budget is gone, and a walk that runs into it
+// writes nothing.
 func refreshStale(over func() bool) error {
 	if over() {
 		return nil
 	}
-	var slugs []string
-	if err := dbJSON(sqlMembersStaleList, &slugs, stamp(now().Add(-membersMaxAge))); err != nil || len(slugs) == 0 {
+	var fresh []string
+	if err := dbJSON(sqlMembersFreshList, &fresh, stamp(now().Add(-membersMaxAge))); err != nil {
 		return err
 	}
 	all, err := readCollections(false)
@@ -52,7 +54,7 @@ func refreshStale(over func() bool) error {
 	}
 	var due []collection
 	for _, c := range all {
-		if containsID(slugs, c.Slug) {
+		if !containsID(fresh, c.Slug) {
 			due = append(due, c)
 		}
 	}
@@ -63,5 +65,5 @@ func refreshStale(over func() bool) error {
 	if err != nil {
 		return err
 	}
-	return refreshCollections(due, s.Currency, now())
+	return refreshCollections(due, s.Currency, now(), over)
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ type collectionPageHost struct {
 	rows   []collection
 	cached map[string]bool
 	stale  bool // cache rows are stale
+	taken  bool // another request holds the claim of every missing cache
 	fail   bool
 }
 
@@ -77,6 +79,8 @@ func newCollectionPageHost(t *testing.T, n int, rows ...collection) *collectionP
 			}
 			raw, _ := json.Marshal(map[string]any{"items": members, "fresh": !h.stale})
 			return string(raw), nil
+		case sqlMembersClaim:
+			return fmt.Sprintf(`{"claimed":%v}`, !h.cached[c.args[0].(string)] && !h.taken), nil
 		case sqlStockMany:
 			return `{}`, nil
 		}
@@ -170,6 +174,31 @@ func TestCollectionsPageMissingCacheComputes(t *testing.T) {
 	}
 	if h.listCalls != 1 || h.statements(sqlMembersUpsert) != 1 {
 		t.Errorf("walks %d, cache writes %d", h.listCalls, h.statements(sqlMembersUpsert))
+	}
+}
+
+func TestCollectionsPageStaleCacheIsServedNotWalked(t *testing.T) {
+	h := newCollectionPageHost(t, 4, summer(true))
+	h.cached["summer"], h.stale = true, true
+	out := runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer"}))
+	if html := renderSection(t, "cart_collection", out.Blocks[1].Content); !strings.Contains(html, "4 products") {
+		t.Errorf("page:\n%s", html)
+	}
+	if h.listCalls != 0 || h.statements(sqlMembersUpsert) != 0 || h.statements(sqlMembersClaim) != 0 {
+		t.Errorf("a view refreshed a stale cache: %d walks, %d writes", h.listCalls, h.statements(sqlMembersUpsert))
+	}
+}
+
+func TestCollectionsPageMissingCacheOtherWalkerFallsBack(t *testing.T) {
+	h := newCollectionPageHost(t, 4, summer(true))
+	h.taken = true
+	in := collectionsPageIn("/collections", map[string]string{"c": "summer"})
+	out := runFilter(t, in)
+	if len(out.Blocks) != len(in.Blocks) {
+		t.Errorf("a page without a cache placed a block: %+v", out.Blocks)
+	}
+	if h.listCalls != 0 {
+		t.Errorf("a request without the claim walked: %d", h.listCalls)
 	}
 }
 

@@ -112,3 +112,34 @@ func TestPGMembersContainingSkipsNonMatchesOfAnyStock(t *testing.T) {
 		t.Errorf("p2 = %+v %v", got, err)
 	}
 }
+
+func TestPGMembersClaimIsSingleFlight(t *testing.T) {
+	openPG(t)
+	var res struct {
+		Claimed bool `json:"claimed"`
+	}
+	for i, want := range []bool{true, false, false} {
+		if err := dbJSON(sqlMembersClaim, &res, "knit"); err != nil || res.Claimed != want {
+			t.Fatalf("claim %d = %v %v, want %v", i, res.Claimed, err, want)
+		}
+	}
+	if _, _, ok, err := readMembers("knit"); err != nil || ok {
+		t.Errorf("a placeholder read as a row: %v %v", ok, err)
+	}
+	if counts, err := memberCounts(); err != nil || len(counts) != 0 {
+		t.Errorf("a placeholder was counted: %v %v", counts, err)
+	}
+	if err := dbJSON(sqlMembersFreshList, &[]string{}, stamp(now().Add(-membersMaxAge))); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbExec(sqlMembersUpsert, "knit", `[]`, stamp(now())); err != nil {
+		t.Fatal(err)
+	}
+	if _, fresh, ok, err := readMembers("knit"); err != nil || !ok || !fresh {
+		t.Errorf("walked row: ok %v fresh %v %v", ok, fresh, err)
+	}
+	var fresh []string
+	if err := dbJSON(sqlMembersFreshList, &fresh, stamp(now().Add(-membersMaxAge))); err != nil || len(fresh) != 1 {
+		t.Errorf("fresh list = %v %v", fresh, err)
+	}
+}

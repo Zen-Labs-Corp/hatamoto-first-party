@@ -16,7 +16,10 @@ func TestMaintainPrunes(t *testing.T) {
 		if c.sql == sqlRetainOrders {
 			return `{"count":0}`, nil
 		}
-		if c.sql == sqlMembersStaleList {
+		if c.sql == sqlMembersFreshList {
+			return `["all"]`, nil
+		}
+		if c.sql == sqlCollectionsAll {
 			return `[]`, nil
 		}
 		if c.sql != sqlPruneCarts {
@@ -28,8 +31,8 @@ func TestMaintainPrunes(t *testing.T) {
 		return `{"rows_affected":200}`, nil
 	}
 	maintain(maintainBudget)
-	if len(h.calls) != 17 {
-		t.Fatalf("%d calls, want 13 prune batches, 1 expiry, 1 retention, 1 limits prune and 1 collections check: full batches go on past any fixed count", len(h.calls))
+	if len(h.calls) != 18 {
+		t.Fatalf("%d calls, want 13 prune batches, 1 expiry, 1 retention, 1 limits prune and 2 collections statements: full batches go on past any fixed count", len(h.calls))
 	}
 	for _, c := range h.calls[:13] {
 		if c.sql != sqlPruneCarts || len(c.args) != 1 || c.args[0] != stamp(now().Add(-720*time.Hour)) {
@@ -48,7 +51,10 @@ func TestMaintainStopsOnShortBatch(t *testing.T) {
 		if c.sql == sqlRetainOrders {
 			return `{"count":0}`, nil
 		}
-		if c.sql == sqlMembersStaleList {
+		if c.sql == sqlMembersFreshList {
+			return `["all"]`, nil
+		}
+		if c.sql == sqlCollectionsAll {
 			return `[]`, nil
 		}
 		if c.sql != sqlPruneCarts {
@@ -59,8 +65,8 @@ func TestMaintainStopsOnShortBatch(t *testing.T) {
 		return r, nil
 	}
 	maintain(maintainBudget)
-	if len(h.calls) != 6 { // two prune batches, one expiry, one retention, one limits prune, one collections check
-		t.Errorf("%d calls, want 6", len(h.calls))
+	if len(h.calls) != 7 { // two prune batches, one expiry, one retention, one limits prune, two collections statements
+		t.Errorf("%d calls, want 7", len(h.calls))
 	}
 }
 
@@ -109,7 +115,10 @@ func expiryHost(t *testing.T, batches []string, refuse map[string]bool) *fakeHos
 		if c.sql == sqlPruneLimits {
 			return `{"rows_affected":0}`, nil
 		}
-		if c.sql == sqlMembersStaleList {
+		if c.sql == sqlMembersFreshList {
+			return `["all"]`, nil
+		}
+		if c.sql == sqlCollectionsAll {
 			return `[]`, nil
 		}
 		b := batches[0]
