@@ -41,6 +41,18 @@ func TestHoldStatementsAreSingleGuardedStatements(t *testing.T) {
 	}
 }
 
+func TestHoldSaleAndRestockWriteTheirMoves(t *testing.T) {
+	for name, tc := range map[string]struct{ sql, reason string }{"sell": {sellSQL, "'sale'"}, "settle": {settleSQL, "'restock'"}} {
+		if !strings.Contains(tc.sql, "INSERT INTO stock_moves") || !strings.Contains(tc.sql, tc.reason) {
+			t.Errorf("%s: no stock move with reason %s", name, tc.reason)
+		}
+		assertGuardWords(t, tc.sql)
+		if strings.Contains(tc.sql, ";") || strings.Contains(tc.sql, "%") {
+			t.Errorf("%s: not a single statement", name)
+		}
+	}
+}
+
 func TestHoldReserveIsOneStatement(t *testing.T) {
 	h := newFakeHost(t)
 	answerWith(h, `{"id":42,"lines":3}`)

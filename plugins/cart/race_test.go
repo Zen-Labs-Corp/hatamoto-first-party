@@ -376,7 +376,37 @@ func TestPGSellHeld(t *testing.T) {
 	if n := count(t, e, `SELECT count(*) FROM cart_lines`); n != 0 {
 		t.Errorf("cart lines left = %d, want 0", n)
 	}
+	// One sale move for the key, with the units and the order number.
+	if n := count(t, e, `SELECT count(*) FROM stock_moves WHERE product_id = 'p1' AND variant_key = '' AND delta = -2 AND reason = 'sale' AND ref = '1001' AND actor = 'system'`); n != 1 {
+		t.Errorf("sale moves = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stock_moves`); n != 1 {
+		t.Errorf("stock moves = %d, want 1 (the replay wrote none)", n)
+	}
 	stockIntact(t, e)
+}
+
+// A back-ordered or untracked line changes no stock row, so it writes no move.
+func TestPGSellWritesNoMoveWithoutAStockChange(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "p1", "c", 0)
+	seedContinue(t, e, "p1", "c")
+	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, tracked, updated_at) VALUES ('p1', 'u', 0, 0, false, now())`)
+	o := orderFor(t, continueLine("p1", "c", 1), continueLine("p1", "u", 1), line("p1", "t", 1))
+	seedStock(t, e, "p1", "t", 4)
+	id, err := reserveOrder(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := sellOrder(paidIn{OrderID: id, Amount: 1000, Email: "a@example.org"}); err != nil || got != outcomeSold {
+		t.Fatalf("sell = %q %v", got, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stock_moves`); n != 1 {
+		t.Errorf("stock moves = %d, want 1 (the tracked key only)", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stock_moves WHERE variant_key = 't' AND delta = -1 AND reason = 'sale'`); n != 1 {
+		t.Error("no sale move for the tracked key")
+	}
 }
 
 // ISC-5: a payment after release sells the stock if free, else paid_short, once.
@@ -402,6 +432,9 @@ func TestPGLateSellOrShort(t *testing.T) {
 	if n := count(t, e, `SELECT on_hand FROM stock WHERE product_id = 'free'`); n != 1 {
 		t.Errorf("on_hand = %d, want 1", n)
 	}
+	if n := count(t, e, `SELECT count(*) FROM stock_moves WHERE product_id = 'free' AND delta = -1 AND reason = 'sale' AND ref <> ''`); n != 1 {
+		t.Errorf("late sale moves = %d, want 1", n)
+	}
 	if got, err := sellOrder(pf); err != nil || got != outcomeNoop {
 		t.Errorf("replay = %q %v", got, err)
 	}
@@ -409,6 +442,9 @@ func TestPGLateSellOrShort(t *testing.T) {
 	pg := paidIn{OrderID: lateGone, Amount: 1000, Email: "g@example.org", OwnerMail: true}
 	if _, err := sellOrder(pg); !errors.Is(err, errShort) {
 		t.Fatalf("late sale without stock = %v, want errShort", err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stock_moves WHERE product_id = 'gone'`); n != 0 {
+		t.Errorf("a refused sale wrote %d moves", n)
 	}
 	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'expired'`, lateGone); n != 1 {
 		t.Error("a refused late sale changed the order")

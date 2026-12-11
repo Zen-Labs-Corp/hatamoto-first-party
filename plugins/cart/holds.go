@@ -174,7 +174,7 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
     payment_intent = $3, paid_amount = $4, email = $5, name = $6, phone = $7, ship_name = $8, ship_line1 = $9, ship_line2 = $10,
     ship_city = $11, ship_state = $12, ship_postal_code = $13, ship_country = $14, address_check = $15::boolean
   FROM cur WHERE orders.id = cur.id
-  RETURNING orders.id, orders.cart_id, cur.was
+  RETURNING orders.id, orders.cart_id, orders.number, cur.was
 ), n AS (
   SELECT l.product_id, l.variant_key, sum(l.qty)::int AS q FROM order_lines l JOIN o ON l.order_id = o.id
   WHERE l.tracked GROUP BY l.product_id, l.variant_key
@@ -185,6 +185,11 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
   UPDATE stock s SET on_hand = s.on_hand - n.q, reserved = s.reserved - CASE WHEN o.was = 'held' THEN n.q ELSE 0 END, updated_at = $2::timestamptz
   FROM n, o
   WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
+  RETURNING s.product_id, s.variant_key
+), mv AS (
+  INSERT INTO stock_moves (product_id, variant_key, delta, reason, ref, actor, at)
+  SELECT st.product_id, st.variant_key, -n.q, 'sale', (SELECT number FROM o)::text, 'system', $2::timestamptz
+  FROM st JOIN n ON n.product_id = st.product_id AND n.variant_key = st.variant_key
   RETURNING 1
 ), m AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
@@ -487,7 +492,8 @@ func reHold(orderID int64, until time.Time) error {
 //
 // $1 order id, $2 refunded_amount before, $3 amount refunded now (0 for a
 // cancel with nothing left to give back), $4 now, $5 restock JSON
-// [{pos, qty}], $6 cancel, $7 mail kind. A cancel needs everything paid to be
+// [{pos, qty}], $6 cancel, $7 mail kind, $8 the staff user id, written on the
+// restock move of each key that changed. A cancel needs everything paid to be
 // refunded after this statement.
 const settleSQL = `WITH o AS (
   UPDATE orders SET refunded_amount = refunded_amount + $3::bigint,
@@ -496,7 +502,7 @@ const settleSQL = `WITH o AS (
   WHERE id = $1::bigint AND refunded_amount = $2::bigint AND refunded_amount + $3::bigint <= COALESCE(paid_amount, 0)
     AND (($6::boolean AND status IN ('paid', 'paid_short', 'ready', 'refunded') AND refunded_amount + $3::bigint = COALESCE(paid_amount, 0))
       OR (NOT $6::boolean AND $3::bigint > 0 AND status IN ('paid', 'paid_short', 'shipped', 'ready', 'collected')))
-  RETURNING id, status, hold_state, refunded_amount
+  RETURNING id, number, status, hold_state, refunded_amount
 ), want AS (
   SELECT * FROM jsonb_to_recordset($5::jsonb) AS x(pos int, qty int)
 ), rl AS (
@@ -511,6 +517,11 @@ const settleSQL = `WITH o AS (
 ), st AS (
   UPDATE stock s SET on_hand = s.on_hand + n.q, updated_at = $4::timestamptz FROM n
   WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
+  RETURNING s.product_id, s.variant_key
+), mv AS (
+  INSERT INTO stock_moves (product_id, variant_key, delta, reason, ref, actor, at)
+  SELECT st.product_id, st.variant_key, n.q, 'restock', COALESCE((SELECT number FROM o)::text, ''), $8::text, $4::timestamptz
+  FROM st JOIN n ON n.product_id = st.product_id AND n.variant_key = st.variant_key
   RETURNING 1
 ), m AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
@@ -539,8 +550,9 @@ type settled struct {
 
 // settle books a refund (amount > 0) and/or a cancel after Stripe has
 // answered, putting the restock lines back on the shelf in the same statement.
-// before is the order's refunded_amount as read before the Stripe call.
-func settle(id, before, amount int64, restock []restockLine, cancel bool, kind string) (settled, error) {
+// before is the order's refunded_amount as read before the Stripe call; actor
+// is the staff user who did it.
+func settle(id, before, amount int64, restock []restockLine, cancel bool, kind, actor string) (settled, error) {
 	if restock == nil {
 		restock = []restockLine{}
 	}
@@ -551,7 +563,7 @@ func settle(id, before, amount int64, restock []restockLine, cancel bool, kind s
 	var res settled
 	err = retryDeadlock(func() error {
 		res = settled{}
-		return dbJSON(settleSQL, &res, id, before, amount, stamp(now()), string(list), cancel, kind)
+		return dbJSON(settleSQL, &res, id, before, amount, stamp(now()), string(list), cancel, kind, actor)
 	})
 	return res, err
 }
