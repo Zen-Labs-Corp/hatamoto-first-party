@@ -9,7 +9,7 @@ const { load, reply, UI } = require("./dom.js");
 (async () => {
   // the sandbox has no modal dialogs, markup injection, network, storage or new windows
   const scripts = fs.readdirSync(UI).filter((f) => f.endsWith(".js"));
-  assert.ok(scripts.includes("common.js") && scripts.includes("app.js") && scripts.includes("tax.js"));
+  assert.ok(scripts.includes("common.js") && scripts.includes("app.js") && scripts.includes("tax.js") && scripts.includes("emails.js"));
   for (const f of scripts) {
     const src = fs.readFileSync(path.join(UI, f), "utf8");
     for (const bad of [/\b(confirm|alert|prompt)\s*\(/, /innerHTML|outerHTML|insertAdjacentHTML/, /\beval\s*\(/, /hatamoto\.host/, /localStorage/, /\bfetch\s*\(/, /window\.open|window\.print/, /100vh/]) {
@@ -44,8 +44,10 @@ const { load, reply, UI } = require("./dom.js");
   ctx = await load({ status: { role: "editor" } });
   for (const t of ["orders", "stock", "delivery"]) assert.equal(ctx.els[`#tab-${t}`].hidden, false, `editor: ${t}`);
   assert.equal(ctx.els["#tab-tax"].hidden, true);
+  assert.equal(ctx.els["#tab-emails"].hidden, true);
   ctx = await load({ status: { role: "owner" } });
   assert.equal(ctx.els["#tab-tax"].hidden, false);
+  assert.equal(ctx.els["#tab-emails"].hidden, false);
   ctx = await load({ status: { role: "editor" } });
   assert.equal(ctx.els["#panel-orders"].hidden, false);
   assert.equal(ctx.els["#panel-stock"].hidden, true);
@@ -54,6 +56,13 @@ const { load, reply, UI } = require("./dom.js");
   // the page loads tax.js after the other tabs and before app.js
   const order = [...html.matchAll(/<script src="([^"]+)">/g)].map((m) => m[1]);
   assert.ok(order.indexOf("delivery.js") < order.indexOf("tax.js") && order.indexOf("tax.js") < order.indexOf("app.js"));
+
+  // emails.js loads after tax.js and before app.js; without it the Emails panel says "Coming soon"
+  assert.ok(order.indexOf("tax.js") < order.indexOf("emails.js") && order.indexOf("emails.js") < order.indexOf("app.js"));
+  ctx = await load({ status: { role: "owner" } });
+  await ctx.get('showTab("emails")');
+  assert.equal(ctx.els["#panel-emails"].hidden, false);
+  assert.match(ctx.els["#panel-emails"].children[0].textContent, /Coming soon/);
 
   // the Customers tab is listed for both roles, its script loads before app.js, and a missing script says "Coming soon"
   assert.ok(order.indexOf("customers.js") > -1 && order.indexOf("customers.js") < order.indexOf("app.js"));
