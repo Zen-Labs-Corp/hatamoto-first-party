@@ -82,6 +82,20 @@ func TestReadmeMenu(t *testing.T) {
 	}
 }
 
+// The Stripe setup names the webhook path and all five events the handler reads.
+func TestReadmePayments(t *testing.T) {
+	readme := readFile(t, "README.md")
+	for _, want := range []string{"### Payments", "/p/service-booking/stripe/webhook", "`checkout.session.completed`", "`checkout.session.expired`",
+		"`payment_intent.succeeded`", "`payment_intent.payment_failed`", "`charge.refunded`", "`stripe_secret_key`", "`stripe_webhook_secret`"} {
+		if !strings.Contains(readme, want) {
+			t.Errorf("README does not mention %s", want)
+		}
+	}
+	if strings.Contains(readme, "(online payments)") || strings.Contains(readme, "until online payment ships") || strings.Contains(readme, "no online payment yet") {
+		t.Error("README still says online payment is not shipped")
+	}
+}
+
 func TestChangelogVersion(t *testing.T) {
 	if want := "## " + loadManifest(t).Version; !strings.Contains(readFile(t, "CHANGELOG.md"), want) {
 		t.Errorf("CHANGELOG.md has no %q", want)
