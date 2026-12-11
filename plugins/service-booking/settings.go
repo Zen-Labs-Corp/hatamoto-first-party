@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 	_ "time/tzdata" // wasm has no zoneinfo
+	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
 )
@@ -18,6 +19,17 @@ type settings struct {
 	TestValidDays         int64  `json:"test_valid_days"`
 	DepositPercentDefault int64  `json:"deposit_percent_default"`
 
+	SlotStepMinutes   int64  `json:"slot_step_minutes"`   // 5-60, a multiple of 5
+	HorizonDays       int64  `json:"horizon_days"`        // 7-365
+	MinNoticeMinutes  int64  `json:"min_notice_minutes"`  // 0-525600
+	HoldMinutes       int64  `json:"hold_minutes"`        // 5-30
+	CancelWindowHours int64  `json:"cancel_window_hours"` // 0-336
+	ReminderHours     int64  `json:"reminder_hours"`      // 2-72
+	AnyoneRule        string `json:"anyone_rule"`         // only "first_free"
+	ContactEmail      string `json:"contact_email"`       // one plain address or ""
+	Phone             string `json:"phone"`               // up to 40 runes
+	Address           string `json:"address"`             // up to 300 runes
+
 	// Loc is Timezone loaded; UTC when the name is unknown.
 	Loc *time.Location `json:"-"`
 	// BadTimezone is the configured name that did not load ("" when fine).
@@ -28,6 +40,8 @@ func defaultSettings() settings {
 	return settings{
 		Timezone: "UTC", Currency: "EUR", TestLeadHours: 48, TestValidDays: 183,
 		DepositPercentDefault: 25, Loc: time.UTC,
+		SlotStepMinutes: 15, HorizonDays: 90, MinNoticeMinutes: 120, HoldMinutes: 10,
+		CancelWindowHours: 48, ReminderHours: 24, AnyoneRule: "first_free",
 	}
 }
 
@@ -61,6 +75,27 @@ func (s *settings) normalize() {
 	s.TestLeadHours = clamp(s.TestLeadHours, 0, 720, d.TestLeadHours)
 	s.TestValidDays = clamp(s.TestValidDays, 1, 730, d.TestValidDays)
 	s.DepositPercentDefault = clamp(s.DepositPercentDefault, 0, 100, d.DepositPercentDefault)
+	s.SlotStepMinutes = clamp(s.SlotStepMinutes, 5, 60, d.SlotStepMinutes)
+	if s.SlotStepMinutes%5 != 0 {
+		s.SlotStepMinutes = d.SlotStepMinutes
+	}
+	s.HorizonDays = clamp(s.HorizonDays, 7, 365, d.HorizonDays)
+	s.MinNoticeMinutes = clamp(s.MinNoticeMinutes, 0, 525600, d.MinNoticeMinutes)
+	s.HoldMinutes = clamp(s.HoldMinutes, 5, 30, d.HoldMinutes)
+	s.CancelWindowHours = clamp(s.CancelWindowHours, 0, 336, d.CancelWindowHours)
+	s.ReminderHours = clamp(s.ReminderHours, 2, 72, d.ReminderHours)
+	if s.AnyoneRule != "first_free" {
+		s.AnyoneRule = d.AnyoneRule
+	}
+	if !validEmail(s.ContactEmail) {
+		s.ContactEmail = ""
+	}
+	if !plainText(s.Phone, 40) {
+		s.Phone = ""
+	}
+	if !plainText(s.Address, 300) {
+		s.Address = ""
+	}
 }
 
 // loadSettings is for admin routes: a host error gives the defaults (fail
@@ -103,6 +138,11 @@ func clamp(v, lo, hi, def int64) int64 {
 		return def
 	}
 	return v
+}
+
+// plainText is valid UTF-8 of at most max runes with no control character.
+func plainText(v string, max int) bool {
+	return utf8.ValidString(v) && utf8.RuneCountInString(v) <= max && !hasControl(v)
 }
 
 func isUpperASCII(v string) bool {
