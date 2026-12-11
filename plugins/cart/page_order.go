@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -204,7 +203,7 @@ func orderPage(p sdk.PageContext) sdk.PageContext {
 	} else if where := strings.Join(nonEmpty(o.ShipLine1, o.ShipCity), ", "); where != "" {
 		text := "Going to " + where + "."
 		if o.Status == "shipped" || o.Status == "partly_shipped" {
-			if u, err := url.Parse(o.TrackingURL); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" {
+			if o.TrackingURL != "" && validTrackingURL(o.TrackingURL) {
 				c["tracking_url"] = o.TrackingURL
 			}
 		} else {
