@@ -267,3 +267,49 @@ func TestPGMembershipFailedSkippedWhenActiveAgain(t *testing.T) {
 		t.Errorf("%d queue rows left", n)
 	}
 }
+
+// TestPGBookedMailStatesWhatIsOwed: the mail of an unpaid desk booking says
+// what the client pays at the desk; a paid desk booking and a credit booking
+// get no such line.
+func TestPGBookedMailStatesWhatIsOwed(t *testing.T) {
+	e := openPG(t)
+	bh := withBookHost(t)
+	seed(t, e, `INSERT INTO cb_rooms (name, capacity) VALUES ('Room A', 20)`)
+	seed(t, e, `INSERT INTO cb_products (name, kind, price_cents, credits, currency, applies_to) VALUES ('Intro', 'intro', 3900, 3, 'EUR', 'all')`)
+	intro := count(t, e, `SELECT id FROM cb_products WHERE name = 'Intro'`)
+	session := seedSession(t, e, "c1", 5, time.Now().Add(72*time.Hour).Truncate(time.Minute))
+	deskBook := func() (cust, booking int64) {
+		cust = addCustomer(t, e, true)
+		a := args(session, cust)
+		a.DeskProduct = intro
+		res := mustBook(t, a)
+		if res.Reason != "booked" || res.Source != "desk" {
+			t.Fatalf("%+v", res)
+		}
+		return cust, res.BookingID
+	}
+	_, _ = deskBook()
+	_, settled := deskBook()
+	if code, body := paid(t, settled, "cash"); code != 200 {
+		t.Fatalf("%d %v", code, body)
+	}
+	byCredit := addCustomer(t, e, true)
+	seedCredits(t, e, byCredit, 5, "", "all")
+	if res := mustBook(t, args(session, byCredit)); res.Source != "credit" {
+		t.Fatalf("%+v", res)
+	}
+	mailCron(time.Minute)
+	sent := bh.sent()
+	if len(sent) != 3 {
+		t.Fatalf("%d mails, want 3", len(sent))
+	}
+	owing := 0
+	for _, m := range sent {
+		if strings.Contains(m.Text, "You pay EUR 39 at the desk.") {
+			owing++
+		}
+	}
+	if owing != 1 {
+		t.Errorf("%d mails state the amount owed, want 1 (the unpaid desk booking)", owing)
+	}
+}
