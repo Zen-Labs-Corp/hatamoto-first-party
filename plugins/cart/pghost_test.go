@@ -33,6 +33,8 @@ type pgEnvT struct {
 	schema string
 	// settings is the settings.get answer, `{}` unless a test sets it.
 	settings string
+	// entities answers entities.get; nil fails it as an unavailable host.
+	entities func(args map[string]any) (string, error)
 }
 
 // openPG connects, creates the schema, applies the migrations and installs the
@@ -135,6 +137,16 @@ func (e *pgEnvT) host(fn string, args, out any) error {
 		return json.Unmarshal([]byte(e.settings), out)
 	case sdk.FnLog:
 		return nil
+	case sdk.FnEntitiesGet:
+		a, _ := args.(map[string]any)
+		if e.entities == nil {
+			return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "fake host: no entities"}
+		}
+		cell, err := e.entities(a)
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal([]byte(cell), out)
 	case sdk.FnDBQuery, sdk.FnDBExec:
 		return e.run(fn, args, out)
 	}

@@ -136,10 +136,11 @@ const (
 	variantsCap  = 250 // variants_cap, a code limit (section 28): the table cap
 	maxOptions   = 3   // max_options, a code limit (section 24)
 
-	maxOptionValues  = 20 // values per option
-	oversellDeny     = "deny"
-	oversellContinue = "continue"
-	maxPickups       = 3 // max_pickup_locations, a code limit (section 15)
+	maxOptionValues   = 20 // values per option
+	maxOptionValueLen = 40 // characters of an option value (option1 to option3)
+	oversellDeny      = "deny"
+	oversellContinue  = "continue"
+	maxPickups        = 3 // max_pickup_locations, a code limit (section 15)
 
 	// Email kinds written by this part (section 16.2).
 	mailOrderConfirmed    = "order_confirmed"
