@@ -306,7 +306,7 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	}
 	if c.Method == methodDelivery {
 		o.ZoneID, o.RateKey, o.RateName = &c.Zone.ID, c.Rate.Key, c.Rate.Name
-		o.Shipping = cartmath.RateAmount(c.Rate, b.Items)
+		o.Shipping = cartmath.RateAmount(c.Rate, cartmath.Basis{Items: b.Items})
 	} else {
 		o.PickupID = &c.Pickup.ID
 		o.Pickup = orderPickup{Name: c.Pickup.Name, Address: c.Pickup.Address, Hours: c.Pickup.Hours, Instructions: c.Pickup.Instructions, ReadyText: c.Pickup.ReadyText}
@@ -557,7 +557,7 @@ func repriced(o orderView, f flow) (rate cartmath.Rate, rf cartmath.Refusal, ok 
 		return rate, rf, false
 	}
 	rate, found = rateIn(z, o.RateKey)
-	if !found || rate.Name != o.RateName || cartmath.RateAmount(rate, o.ItemsTotal) != o.ShippingTotal {
+	if !found || rate.Name != o.RateName || cartmath.RateAmount(rate, cartmath.Basis{Items: o.ItemsTotal}) != o.ShippingTotal {
 		return rate, rf, false
 	}
 	return rate, rf, true

@@ -73,7 +73,7 @@ func checkoutPage(p sdk.PageContext) sdk.PageContext {
 	var first *choice
 	if z, ok := zoneFor(zs, country); ok && !b.PickupOnly {
 		for _, r := range z.Rates {
-			amount := cartmath.RateAmount(r, b.Items)
+			amount := cartmath.RateAmount(r, cartmath.Basis{Items: b.Items})
 			value := "rate:" + strconv.FormatInt(z.ID, 10) + ":" + r.Key
 			methods = append(methods, map[string]any{"value": value, "name": r.Name, "price_text": priceText(amount, cur), "detail": daysText(r)})
 			if first == nil {
@@ -121,7 +121,7 @@ func checkoutPage(p sdk.PageContext) sdk.PageContext {
 func totalText(items int64, c *choice, f flow, cur string) string {
 	var ship int64
 	if c.Method == methodDelivery {
-		ship = cartmath.RateAmount(c.Rate, items)
+		ship = cartmath.RateAmount(c.Rate, cartmath.Basis{Items: items})
 	}
 	total := items + ship
 	text := "Items " + cartmath.Full(items, cur)

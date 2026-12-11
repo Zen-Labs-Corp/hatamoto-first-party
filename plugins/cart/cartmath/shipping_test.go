@@ -7,11 +7,11 @@ func TestRateAmount(t *testing.T) {
 	for _, c := range []struct {
 		items, want int64
 	}{{0, 495}, {4999, 495}, {5000, 0}, {9000, 0}} {
-		if got := RateAmount(r, c.items); got != c.want {
+		if got := RateAmount(r, Basis{Items: c.items}); got != c.want {
 			t.Errorf("RateAmount(items=%d) = %d, want %d", c.items, got, c.want)
 		}
 	}
-	if got := RateAmount(Rate{Amount: 300}, 1_000_000); got != 300 {
+	if got := RateAmount(Rate{Amount: 300}, Basis{Items: 1_000_000}); got != 300 {
 		t.Errorf("no free_over = %d, want 300", got)
 	}
 }
@@ -25,5 +25,116 @@ func TestTaxIncluded(t *testing.T) {
 		if got := TaxIncluded(c.total, c.rate); got != c.want {
 			t.Errorf("TaxIncluded(%d, %v) = %d, want %d", c.total, c.rate, got, c.want)
 		}
+	}
+}
+
+func TestRateAmountBands(t *testing.T) {
+	bands := []Band{{0, 2000, 500}, {2000, 10000, 900}, {10000, 0, 1500}}
+	w := Rate{Kind: KindWeight, Amount: 111, Bands: bands}
+	for _, c := range []struct{ g, want int64 }{{0, 500}, {1999, 500}, {2000, 900}, {9999, 900}, {10000, 1500}, {1 << 40, 1500}} {
+		if got := RateAmount(w, Basis{WeightG: c.g}); got != c.want {
+			t.Errorf("weight %d = %d, want %d", c.g, got, c.want)
+		}
+	}
+	v := Rate{Kind: KindValue, Bands: []Band{{0, 5000, 600}, {5000, 0, 0}}}
+	for _, c := range []struct{ items, want int64 }{{0, 600}, {4999, 600}, {5000, 0}} {
+		if got := RateAmount(v, Basis{Items: c.items, WeightG: 99999}); got != c.want {
+			t.Errorf("value %d = %d, want %d", c.items, got, c.want)
+		}
+	}
+	free := Rate{Kind: KindValue, FreeOver: 3000, Bands: []Band{{0, 0, 700}}}
+	if got := RateAmount(free, Basis{Items: 3000}); got != 0 {
+		t.Errorf("free_over over bands = %d, want 0", got)
+	}
+	if got := RateAmount(free, Basis{Items: 2999}); got != 700 {
+		t.Errorf("below free_over = %d, want 700", got)
+	}
+	// JPY has no minor unit: amounts are used as they are.
+	jpy := Rate{Kind: KindWeight, Bands: []Band{{0, 500, 800}, {500, 0, 1200}}}
+	if got := RateAmount(jpy, Basis{WeightG: 500}); got != 1200 {
+		t.Errorf("jpy = %d, want 1200", got)
+	}
+	if got := RateAmount(Rate{Kind: KindWeight, Amount: 42}, Basis{WeightG: 5}); got != 42 {
+		t.Errorf("no band = %d, want Amount 42", got)
+	}
+	if got := RateAmount(Rate{Kind: "flat", Amount: 42, Bands: bands}, Basis{WeightG: 5000}); got != 42 {
+		t.Errorf("flat ignores bands = %d, want 42", got)
+	}
+}
+
+func TestValidBands(t *testing.T) {
+	nine := make([]Band, 9)
+	for i := range nine {
+		nine[i] = Band{int64(i), int64(i + 1), 1}
+	}
+	nine[8].To = 0
+	for _, c := range []struct {
+		name string
+		bs   []Band
+		ok   bool
+	}{
+		{"one open", []Band{{0, 0, 100}}, true},
+		{"two", []Band{{0, 10, 100}, {10, 0, 200}}, true},
+		{"closed last", []Band{{0, 10, 100}}, true},
+		{"empty", nil, false},
+		{"nine", nine, false},
+		{"from not 0", []Band{{1, 0, 100}}, false},
+		{"gap", []Band{{0, 10, 1}, {11, 0, 2}}, false},
+		{"overlap", []Band{{0, 10, 1}, {9, 0, 2}}, false},
+		{"open middle", []Band{{0, 0, 1}, {10, 0, 2}}, false},
+		{"negative price", []Band{{0, 0, -1}}, false},
+		{"price too big", []Band{{0, 0, 1001}}, false},
+		{"last ends before start", []Band{{0, 10, 1}, {10, 5, 2}}, false},
+	} {
+		if got := ValidBands(c.bs, 1000); (got == "") != c.ok {
+			t.Errorf("%s: ValidBands = %q, ok want %v", c.name, got, c.ok)
+		}
+	}
+}
+
+func TestNormPostcodes(t *testing.T) {
+	got, msg := NormPostcodes([]string{"ls1 ", "LS1", " ls 2", "M"})
+	if msg != "" || len(got) != 3 || got[0] != "LS1" || got[1] != "LS2" || got[2] != "M" {
+		t.Errorf("NormPostcodes = %v, %q", got, msg)
+	}
+	many := make([]string, 201)
+	for i := range many {
+		many[i] = "A" + string(rune('A'+i/26%26)) + string(rune('A'+i%26)) + string(rune('0'+i/676))
+	}
+	if _, msg := NormPostcodes(many[:200]); msg != "" {
+		t.Errorf("200 prefixes refused: %q", msg)
+	}
+	if _, msg := NormPostcodes(many); msg == "" {
+		t.Error("201 prefixes accepted")
+	}
+	for _, bad := range []string{"LS!", "", "ABCDEFGHIJK"} {
+		if _, msg := NormPostcodes([]string{bad}); msg == "" {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+func TestPostcodeMatchAndOffered(t *testing.T) {
+	if !PostcodeMatch([]string{"LS1"}, "ls1 4ab") || PostcodeMatch([]string{"LS1"}, "LS2 4AB") || !PostcodeMatch(nil, "x") {
+		t.Error("PostcodeMatch wrong")
+	}
+	r := Rate{MinOrder: 2000, Postcodes: []string{"LS1"}}
+	for _, c := range []struct {
+		items int64
+		pc    string
+		known bool
+		want  bool
+	}{
+		{2000, "LS1 4AB", true, true},
+		{1999, "LS1 4AB", true, false},
+		{2000, "M1 1AA", true, false},
+		{2000, "", false, true},
+	} {
+		if got := Offered(r, Basis{Items: c.items}, c.pc, c.known); got != c.want {
+			t.Errorf("Offered(%d, %q, %v) = %v, want %v", c.items, c.pc, c.known, got, c.want)
+		}
+	}
+	if !Offered(Rate{}, Basis{}, "", true) {
+		t.Error("plain rate not offered")
 	}
 }

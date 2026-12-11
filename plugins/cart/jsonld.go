@@ -225,7 +225,7 @@ func shippingDetails(zs []zone, items int64, cur string) []any {
 			d := map[string]any{
 				"@type": "OfferShippingDetails",
 				"shippingRate": map[string]any{
-					"@type": "MonetaryAmount", "value": cartmath.Decimal(cartmath.RateAmount(r, items), cur), "currency": cur,
+					"@type": "MonetaryAmount", "value": cartmath.Decimal(cartmath.RateAmount(r, cartmath.Basis{Items: items}), cur), "currency": cur,
 				},
 				"shippingDestination": dest,
 			}
