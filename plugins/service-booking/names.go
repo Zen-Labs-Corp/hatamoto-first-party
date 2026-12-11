@@ -101,5 +101,6 @@ const (
 	stepVoucherNoDeposit = "voucher_nodeposit"
 	stepVoucherChanged   = "voucher_changed"
 	stepAmount           = "amount"
+	stepRecipient        = "recipient"
 	stepPayFail          = "payfail"
 )

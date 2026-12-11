@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -194,6 +195,19 @@ func TestPGVoucherBuyFormTokenSingleUse(t *testing.T) {
 	}
 }
 
+// Paid and desk-sold vouchers do not use the site cap: only unpaid online ones do.
+func TestPGVoucherBuySiteCapCountsOnlyPendingOnline(t *testing.T) {
+	e, _ := giftSalon(t)
+	for i := 0; i < maxPendingVouchers; i++ {
+		seed(t, e, `INSERT INTO sbk_vouchers (code, secret, status, currency, amount_cents, balance_cents, send_on, expires_on, sold_by, created_at)
+			VALUES ($1, md5($1), $2, 'EUR', 5000, 5000, '2027-01-01', '2032-01-01', $3, '2027-01-01T11:30:00Z')`,
+			fmt.Sprintf("GV-CAP0-%04d", i), []string{"active", "void"}[i%2], []string{"online", "desk"}[(i/2)%2])
+	}
+	if u := postBuy(t, buyForm(t)); u.Query().Get("step") != "" {
+		t.Fatalf("paid, void and desk vouchers filled the site cap: %s", u)
+	}
+}
+
 func TestPGVoucherBuyCaps(t *testing.T) {
 	e, _ := giftSalon(t)
 	// 3 to one address on one local day, the 4th refused.
@@ -202,7 +216,7 @@ func TestPGVoucherBuyCaps(t *testing.T) {
 			t.Fatalf("gift %d: %s", i+1, u)
 		}
 	}
-	if u := postBuy(t, buyForm(t)); u.Query().Get("step") != stepBusy {
+	if u := postBuy(t, buyForm(t)); u.Query().Get("step") != stepRecipient {
 		t.Errorf("4th to one address: %s", u)
 	}
 	// Another address and no address are fine until 20 are pending in the hour.

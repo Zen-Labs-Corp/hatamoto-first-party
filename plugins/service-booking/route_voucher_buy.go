@@ -22,21 +22,24 @@ const (
 
 // insertPendingVoucherSQL writes a voucher bought online, pending until the
 // paid event. It writes nothing (null id) when the site already started
-// maxPendingVouchers in the last hour or the recipient already has
+// maxPendingVouchers unpaid online vouchers in the last hour (paid, void and
+// desk-sold ones do not count) or the recipient already has
 // maxGiftsPerRecipient today. created_at comes from the Go clock so the
 // windows and the prune use one clock. $1 code, $2 secret, $3 form token
 // hash, $4 currency, $5 amount, $6 service id ("" = none), $7 service name,
 // $8 buyer name, $9 buyer email, $10 to name, $11 to email, $12 message,
 // $13 send on, $14 expires on, $15 now, $16 start of the site-local day,
-// $17 and $18 the two caps.
+// $17 and $18 the two caps. busy is true when the site cap, not the recipient
+// cap, refused it.
 const insertPendingVoucherSQL = `WITH ok AS (SELECT 1 AS one WHERE
-   (SELECT count(*) FROM sbk_vouchers WHERE created_at > $15::timestamptz - interval '1 hour') < $17::bigint
+   (SELECT count(*) FROM sbk_vouchers WHERE status = 'pending' AND sold_by = 'online' AND created_at > $15::timestamptz - interval '1 hour') < $17::bigint
    AND ($11::text = '' OR (SELECT count(*) FROM sbk_vouchers WHERE lower(to_email) = lower($11::text) AND created_at >= $16::timestamptz) < $18::bigint)),
  v AS (INSERT INTO sbk_vouchers (code, secret, form_token_hash, status, currency, amount_cents, service_id, service_name, buyer_name,
      buyer_email, to_name, to_email, message, send_on, expires_on, sold_by, created_at, updated_at)
    SELECT $1::text, $2::text, $3::text, 'pending', $4::text, $5::bigint, NULLIF($6::text, ''), $7::text, $8::text, $9::text, $10::text,
      $11::text, $12::text, $13::date, $14::date, 'online', $15::timestamptz, $15::timestamptz FROM ok RETURNING id)
-SELECT jsonb_build_object('id', (SELECT id FROM v))`
+SELECT jsonb_build_object('id', (SELECT id FROM v), 'busy',
+ (SELECT count(*) FROM sbk_vouchers WHERE status = 'pending' AND sold_by = 'online' AND created_at > $15::timestamptz - interval '1 hour') >= $17::bigint)`
 
 // voucherSecretByFormSQL finds the voucher a form token already made.
 const voucherSecretByFormSQL = `SELECT jsonb_build_object('secret', (SELECT secret FROM sbk_vouchers WHERE form_token_hash = $1::text))`
@@ -168,14 +171,15 @@ func serveVoucherBuy(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 
 	var out struct {
-		ID *int64 `json:"id"`
+		ID   *int64 `json:"id"`
+		Busy bool   `json:"busy"`
 	}
 	for try := 0; try < 5; try++ {
 		code, err := newVoucherCode(set.VoucherPrefix)
 		if err != nil {
 			return formError(http.StatusServiceUnavailable)
 		}
-		out.ID = nil
+		out.ID, out.Busy = nil, false
 		err = dbJSON(insertPendingVoucherSQL, &out, code, secret, hashSecret(ft), set.Currency, amount, serviceID, serviceName,
 			buyerName, buyerEmail, toName, toEmail, message, sendOn.Format(dateLayout), expires.Format(dateLayout),
 			at.UTC().Format(time.RFC3339), dayStart.Format(time.RFC3339), maxPendingVouchers, maxGiftsPerRecipient)
@@ -196,7 +200,10 @@ func serveVoucherBuy(r sdk.HTTPRequest) sdk.HTTPResponse {
 		break
 	}
 	if out.ID == nil {
-		return voucherBuyBack(stepBusy)
+		if out.Busy {
+			return voucherBuyBack(stepBusy)
+		}
+		return voucherBuyBack(stepRecipient)
 	}
 	if _, ok := startVoucherPay(keys, origin, *out.ID, signCode(key, kindVoucher, secret)); !ok {
 		return voucherView(key, secret, stepPayFail)
