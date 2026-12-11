@@ -42,3 +42,26 @@ func TestCancelledTextPlural(t *testing.T) {
 		}
 	}
 }
+
+func TestWalkinPostsTheProduct(t *testing.T) {
+	js := uiFile(t, "desk.js")
+	for _, want := range []string{"product_id:", "DESK_STRINGS.walkinProduct", "out.desk_products"} {
+		if !strings.Contains(js, want) {
+			t.Errorf("desk.js lacks %q", want)
+		}
+	}
+	if strings.Count(js, "walkinBody(") < 3 {
+		t.Error("not every walk-in post goes through walkinBody")
+	}
+}
+
+func TestReadmeWalkinProduct(t *testing.T) {
+	b, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := string(b)
+	if strings.Contains(r, "names no product is recorded at the lowest drop-in price") || !strings.Contains(r, "a pack") {
+		t.Error("README still describes the old walk-in price")
+	}
+}
