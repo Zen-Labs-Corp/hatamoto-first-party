@@ -1,0 +1,38 @@
+{{define "section-sbk_manage"}}{{$c := .Content}}{{if $c.heading}}<section class="sbk sbk-manage">
+<h2>{{$c.heading}}</h2>
+{{with $c.message}}{{if $c.failed}}<p role="alert">{{.}}</p>{{else}}<p role="status">{{.}}</p>{{end}}{{end}}
+<div class="sbk-summary">
+{{range $c.tests}}<p>{{.name}} <strong>{{.when}}</strong></p>
+{{end}}<p>{{$c.services}}</p>
+<p>{{$c.when}}{{with $c.with}}. With {{.}}{{end}}</p>
+</div>
+{{if $c.cancelled}}<p><a href="{{$c.book_href}}">Book another visit</a></p>
+{{else if $c.move}}<h3>Move to another time</h3>
+<nav aria-label="Day">
+<p>{{with $c.earlier}}<a href="{{.}}">Earlier</a>{{end}}
+{{range $c.days}}{{if .empty}}<span aria-disabled="true">{{.label}}</span>{{else if .current}}<a href="{{.href}}" aria-current="date">{{.label}}</a>{{else}}<a href="{{.href}}">{{.label}}</a>{{end}}
+{{end}}{{with $c.later}}<a href="{{.}}">Later</a>{{end}}</p>
+</nav>
+{{if $c.times}}<form method="post" action="{{$c.action}}">
+<fieldset>
+<legend>Times on {{$c.date}}</legend>
+{{range $c.times}}<label class="sbk-slot"><input type="radio" name="start" value="{{.value}}" required> {{.label}}</label>
+{{end}}</fieldset>
+<input type="hidden" name="t" value="{{$c.token}}">
+<input type="hidden" name="date" value="{{$c.date}}">
+<button type="submit">Move</button>
+</form>
+{{else}}<p>{{$c.no_times}}</p>
+{{end}}<p><a href="{{$c.back_href}}">Keep my booking as it is</a></p>
+{{else if $c.cancel}}<h3>Cancel?</h3>
+{{with $c.policy}}<p class="sbk-policy">{{.}}</p>
+{{end}}<form method="post" action="{{$c.action}}">
+<input type="hidden" name="t" value="{{$c.token}}">
+<button type="submit">{{$c.cancel_label}}</button>
+</form>
+{{with $c.move_href}}<p><a href="{{.}}">Move instead</a></p>
+{{end}}<p><a href="{{$c.back_href}}">Keep my booking</a></p>
+{{else}}{{with $c.free_until}}<p>{{.}}</p>
+{{end}}{{with $c.window_note}}<p class="sbk-policy">{{.}}</p>
+{{end}}<p>{{with $c.move_href}}<a href="{{.}}">Move to another time</a> {{end}}<a href="{{$c.cancel_href}}">Cancel</a></p>
+{{end}}</section>{{end}}{{end}}

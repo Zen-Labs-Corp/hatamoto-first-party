@@ -73,9 +73,19 @@ func localMidnight(day time.Time, loc *time.Location) time.Time {
 
 // buildGrid lays the seven days from start out and picks the day to show: the
 // requested one when it is in the strip, else the first day with a time.
-// href gives the link of a day.
-func buildGrid(in slots.Input, set settings, start, today time.Time, date string, href func(day string) string) slotGrid {
+// href gives the link of a day. No time before notBefore is offered (the zero
+// time offers all).
+func buildGrid(in slots.Input, set settings, start, today time.Time, date string, notBefore time.Time, href func(day string) string) slotGrid {
 	days := slots.Days(in, start, stripDays)
+	for i, d := range days {
+		kept := d[:0:0]
+		for _, s := range d {
+			if !s.Start.Before(notBefore) {
+				kept = append(kept, s)
+			}
+		}
+		days[i] = kept
+	}
 	pick := -1
 	if d, ok := parseDate(date); ok {
 		if i := int(d.Sub(start).Hours() / 24); i >= 0 && i < stripDays {
@@ -192,7 +202,7 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 	if staffID != 0 {
 		staffValue = strconv.FormatInt(staffID, 10)
 	}
-	grid := buildGrid(avail.input(set, staffID), set, start, today, date, func(day string) string {
+	grid := buildGrid(avail.input(set, staffID), set, start, today, date, time.Time{}, func(day string) string {
 		return slotsHref(canon, staffValue, day, "")
 	})
 

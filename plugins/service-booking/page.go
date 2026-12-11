@@ -134,10 +134,5 @@ func minutesText(m int) string {
 	return strconv.Itoa(m/60) + " h " + strconv.Itoa(m%60)
 }
 
-// dayLabel is "Fri 11", dayLong "Fri 11 Dec", whenText "Fri 11 Dec, 11:15".
-func dayLabel(t time.Time, loc *time.Location) string { return t.In(loc).Format("Mon 2") }
-func dayLong(t time.Time, loc *time.Location) string  { return t.In(loc).Format("Mon 2 Jan") }
+// whenText is "Fri 11 Dec, 11:15".
 func whenText(t time.Time, loc *time.Location) string { return t.In(loc).Format("Mon 2 Jan, 15:04") }
-
-// Pages that a later todo fills in.
-func pageManage(p sdk.PageContext, set settings) sdk.PageContext { return p }

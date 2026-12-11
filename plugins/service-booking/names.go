@@ -37,6 +37,11 @@ const (
 	stepGone    = "gone"
 	stepFix     = "fix"
 	stepTest    = "test"
+
+	stepMoved     = "moved"     // the manage page confirms a move
+	stepCancelled = "cancelled" // the manage page confirms a cancellation
+	stepMove      = "move"      // the manage page shows the times to move to
+	stepCancel    = "cancel"    // the manage page asks to confirm a cancellation
 )
 
 // Token kinds: the kind is inside the MAC, so a token of one kind never opens
