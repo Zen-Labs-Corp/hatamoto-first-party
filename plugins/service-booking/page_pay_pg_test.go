@@ -12,7 +12,7 @@ func TestPGPagePayDeposit(t *testing.T) {
 	e.settings = withKeys(`{"timezone":"Europe/London"}`)
 	b := renderPath(t, pathDetails, map[string]string{"t": tok})
 	c := b.Content
-	if b.Type != "sbk_pay" || c["title"] != "Secure your booking" || c["deposit_label"] != "Deposit (25%)" || c["to_pay"] != "20 EUR" ||
+	if b.Type != "sbk_pay" || c["title"] != "Secure your booking" || c["deposit_label"] != "Deposit (25%)" || c["to_pay"] != "20 EUR" || c["to_pay_now"] != "20 EUR" ||
 		c["policy"] != "You can move or cancel free until Wed 13 Jan, 10:00. After that the deposit is kept." ||
 		c["button"] != "Pay deposit" || c["agree_label"] != "I agree to the cancellation policy" || c["pay_href"] != nil || c["action"] != routePrefix+routePay {
 		t.Fatalf("pay content = %s", contentJSON(b))
@@ -22,7 +22,7 @@ func TestPGPagePayDeposit(t *testing.T) {
 	}
 	html := renderFlow(t, "sbk_pay", c)
 	for _, want := range []string{`name="agree" value="1" required`, `<button type="submit">Pay deposit</button>`, `name="t" value="` + tok + `"`,
-		"Deposit (25%): <strong>20 EUR</strong>", "After that the deposit is kept.", "Secure your booking <small>3 of 3</small>"} {
+		"Deposit (25%): <strong>20 EUR</strong>", "To pay now: <strong>20 EUR</strong>", "After that the deposit is kept.", "Secure your booking <small>3 of 3</small>"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("pay html lacks %q:\n%s", want, html)
 		}
