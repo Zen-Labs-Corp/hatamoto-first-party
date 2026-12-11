@@ -110,10 +110,8 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 			return back(stepGone)
 		}
 	}
-	for _, s := range avail.Services {
-		if s.PaymentMode != "none" || !s.BookableOnline {
-			return back(stepCall)
-		}
+	if !onlineBookable(avail.Services) {
+		return back(stepCall)
 	}
 	candidates := slots.At(avail.input(set, staffID), start)
 	if len(candidates) == 0 {

@@ -12,9 +12,9 @@ import (
 const maxBusyRows = 20000
 
 // catalogExpr is the services a client can pick from, in menu order: active
-// and bookable online (a service that takes a payment is listed too: choosing
-// it shows "call to book"). At most 30.
-const catalogExpr = `COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.service_id, 'name', c.name, 'minutes', c.duration_minutes)
+// and bookable online. A service that takes a payment is listed with its mode;
+// the pages leave it out while the Stripe keys are not set. At most 30.
+const catalogExpr = `COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.service_id, 'name', c.name, 'minutes', c.duration_minutes, 'payment_mode', c.payment_mode)
    ORDER BY c.sort, c.name, c.service_id) FROM (SELECT * FROM sbk_services WHERE active AND bookable_online
    ORDER BY sort, name, service_id LIMIT 30) c), '[]'::jsonb)`
 
@@ -116,7 +116,12 @@ type catalogEntry struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
 	Minutes int    `json:"minutes"`
+	// PaymentMode is none, deposit or card.
+	PaymentMode string `json:"payment_mode"`
 }
+
+// takesPayment reports whether the service asks for a deposit or a card.
+func (e catalogEntry) takesPayment() bool { return e.PaymentMode != "" && e.PaymentMode != "none" }
 
 type availability struct {
 	Catalog  []catalogEntry `json:"catalog"`

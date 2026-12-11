@@ -297,3 +297,40 @@ func TestBuildGridCaptionNeedsOneLength(t *testing.T) {
 		t.Errorf("one person: Minutes %d, want 120", g.Minutes)
 	}
 }
+
+// withStripeKeys adds fake Stripe keys to the settings the fake host answers.
+func withStripeKeys(settings string) string {
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(settings), &doc); err != nil {
+		panic(err)
+	}
+	doc["stripe_secret_key"], doc["stripe_webhook_secret"] = testStripeKey, testStripeSecret
+	raw, _ := json.Marshal(doc)
+	return string(raw)
+}
+
+func TestPGPaymentServiceNeedsKeys(t *testing.T) {
+	e := holdSalon(t)
+	seed(t, e, `UPDATE sbk_services SET payment_mode = 'deposit' WHERE service_id = 'colour'`)
+	slots := map[string]string{"service": "colour", "date": "2027-01-15"}
+
+	e.settings = berlin
+	if b := renderPath(t, pathSlots, slots); b.Type != "sbk_notice" || b.Content["title"] != "Call to book" {
+		t.Errorf("without keys: %s %s", b.Type, contentJSON(b))
+	}
+	b := renderPath(t, pathSlots, nil)
+	if b.Type != "sbk_slots" || strings.Contains(contentJSON(b), "Colour") || !strings.Contains(contentJSON(b), "Cut") {
+		t.Errorf("chooser without keys lists a payment service: %s", contentJSON(b))
+	}
+	if b := renderPath(t, pathSlots, map[string]string{"service": "cut"}); strings.Contains(contentJSON(b), "Colour") {
+		t.Errorf("add list without keys: %s", contentJSON(b))
+	}
+
+	e.settings = withStripeKeys(berlin)
+	if b := renderPath(t, pathSlots, slots); b.Type != "sbk_slots" || len(b.Content["times"].([]map[string]any)) == 0 {
+		t.Errorf("with keys: %s %s", b.Type, contentJSON(b))
+	}
+	if b := renderPath(t, pathSlots, nil); !strings.Contains(contentJSON(b), "Colour") {
+		t.Errorf("chooser with keys misses the payment service: %s", contentJSON(b))
+	}
+}
