@@ -134,7 +134,7 @@ func stockState(p product, stock map[string]int, newStock string, lowAt int) sto
 	sum, unlimited := 0, 0
 	keys := variantKeys(p)
 	for _, k := range keys {
-		n, tracked := available(stock, k, newStock)
+		n, tracked, _ := availableFor(p, stock, k, newStock)
 		if !tracked {
 			unlimited++
 		} else if n > 0 {

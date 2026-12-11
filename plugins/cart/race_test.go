@@ -606,3 +606,114 @@ func TestPGUntrackedVariantNeverReserves(t *testing.T) {
 	}
 	stockIntact(t, e)
 }
+
+func seedContinue(t *testing.T, e *pgEnvT, product, key string) {
+	t.Helper()
+	seed(t, e, `INSERT INTO variants (product_id, key, option1, oversell) VALUES ($1, $2, $2, 'continue')`, product, key)
+}
+
+func continueLine(product, variant string, qty int) holdLine {
+	l := line(product, variant, qty)
+	l.Oversell = oversellContinue
+	return l
+}
+
+// ISC-8: 20 parallel carts of a deny and a continue variant. The deny variant
+// never oversells, every held order's continue line is either held or
+// back-ordered, and the continue variant's units are never over-reserved.
+func TestRaceMixedDenyContinue(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "p1", "d", 5)
+	seedStock(t, e, "p1", "c", 2)
+	seedContinue(t, e, "p1", "c")
+	orders := make([]newOrder, 20)
+	for i := range orders {
+		orders[i] = orderFor(t, line("p1", "d", 1), continueLine("p1", "c", 1))
+	}
+	held, short := raceReserve(t, orders)
+	if held != 5 || short != 15 {
+		t.Fatalf("held %d, short %d; want 5 and 15", held, short)
+	}
+	stockIntact(t, e)
+	if r := reservedOf(t, e, "p1", "d"); r != 5 {
+		t.Errorf("reserved(d) = %d, want 5", r)
+	}
+	if r := reservedOf(t, e, "p1", "c"); r != 2 {
+		t.Errorf("reserved(c) = %d, want 2", r)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_lines WHERE variant_key = 'c' AND tracked AND NOT backordered`); n != 2 {
+		t.Errorf("tracked continue lines = %d, want 2", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_lines WHERE variant_key = 'c' AND NOT tracked AND backordered`); n != 3 {
+		t.Errorf("back-ordered continue lines = %d, want 3", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_lines WHERE variant_key = 'd' AND (NOT tracked OR backordered)`); n != 0 {
+		t.Errorf("deny lines untracked or back-ordered: %d", n)
+	}
+}
+
+func TestRaceContinueOnlyAlwaysHolds(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "p1", "c", 2)
+	seedContinue(t, e, "p1", "c")
+	orders := make([]newOrder, 20)
+	for i := range orders {
+		orders[i] = orderFor(t, continueLine("p1", "c", 1))
+	}
+	held, short := raceReserve(t, orders)
+	if held != 20 || short != 0 {
+		t.Fatalf("held %d, short %d; want 20 and 0", held, short)
+	}
+	stockIntact(t, e)
+	if r := reservedOf(t, e, "p1", "c"); r != 2 {
+		t.Errorf("reserved(c) = %d, want 2", r)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_lines WHERE backordered`); n != 18 {
+		t.Errorf("back-ordered lines = %d, want 18", n)
+	}
+}
+
+// A continue line without any stock row is back-ordered, and one with an
+// untracked row is not: it sells without a limit.
+func TestPGContinueWithoutStockRow(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, tracked, updated_at) VALUES ('p1', 'u', 0, 0, false, now())`)
+	if _, err := reserveOrder(orderFor(t, continueLine("p1", "none", 1), continueLine("p1", "u", 1))); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_lines WHERE variant_key = 'none' AND backordered AND NOT tracked`); n != 1 {
+		t.Errorf("no-row line not back-ordered: %d", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_lines WHERE variant_key = 'u' AND NOT backordered AND NOT tracked`); n != 1 {
+		t.Errorf("untracked-row line wrong: %d", n)
+	}
+}
+
+// A back-ordered continue line stays back-ordered through a re-hold, and one
+// that was held and is still covered is held again.
+func TestPGReHoldContinue(t *testing.T) {
+	e := openPG(t)
+	seedStock(t, e, "p1", "c", 2)
+	seedContinue(t, e, "p1", "c")
+	id, err := reserveOrder(orderFor(t, continueLine("p1", "c", 2)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := releaseHold(id, ""); err != nil {
+		t.Fatal(err)
+	}
+	// Someone else takes the units meanwhile: the line is back-ordered on re-hold.
+	if _, err := reserveOrder(orderFor(t, continueLine("p1", "c", 2))); err != nil {
+		t.Fatal(err)
+	}
+	if err := reHold(id, now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_lines WHERE order_id = $1 AND backordered AND NOT tracked`, id); n != 1 {
+		t.Errorf("re-held line not back-ordered: %d", n)
+	}
+	if r := reservedOf(t, e, "p1", "c"); r != 2 {
+		t.Errorf("reserved = %d, want 2", r)
+	}
+	stockIntact(t, e)
+}

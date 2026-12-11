@@ -333,7 +333,8 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	for _, l := range b.Lines {
 		sku, weight := l.P.lineFacts(l.Line.VariantKey)
 		o.Lines = append(o.Lines, holdLine{ProductID: l.Line.ProductID, VariantKey: l.Line.VariantKey, Name: l.P.Name, VariantLabel: l.V.Label,
-			SKU: sku, TaxCode: l.P.TaxCode, Unit: l.V.Price, Qty: l.Line.Qty, WeightG: weight, NoWithdrawal: l.P.NoWithdrawal})
+			SKU: sku, TaxCode: l.P.TaxCode, Unit: l.V.Price, Qty: l.Line.Qty, WeightG: weight, NoWithdrawal: l.P.NoWithdrawal,
+			Oversell: oversellOf(l.P, l.Line.VariantKey)})
 	}
 
 	// An earlier pending order of this cart gives its units back first.
@@ -410,7 +411,7 @@ func shortRefusal(b basket, newStock string) (string, int) {
 		if err != nil {
 			continue
 		}
-		avail, tracked := available(stock, l.Line.VariantKey, newStock)
+		avail, tracked, _ := availableFor(l.P, stock, l.Line.VariantKey, newStock)
 		if rf := cartmath.Stock(avail, tracked, l.Line.Qty); rf.Code != "" {
 			return rf.Code, rf.N
 		}

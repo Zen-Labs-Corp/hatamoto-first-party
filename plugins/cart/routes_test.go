@@ -417,3 +417,15 @@ func TestReadSettingsLowStock(t *testing.T) {
 		}
 	}
 }
+
+// A continue variant sells at zero stock, a deny one next to it does not.
+func TestRouteAddContinueVariantAtZeroStock(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	h.stock = `{"moss":0,"sand":0}`
+	h.variants = func(call) (string, error) {
+		return `{"options":[{"name":"Colour","values":["Moss","Sand"]}],"variants":[
+ {"key":"moss","option1":"Moss","oversell":"continue","position":1},{"key":"sand","option1":"Sand","position":2}]}`, nil
+	}
+	wantSee(t, send(t, post{pattern: "/add", body: form("entry", "p1", "variant", "moss", "qty", "2")}), "/products/waffle-tea-towel", "")
+	wantSee(t, send(t, post{pattern: "/add", body: form("entry", "p1", "variant", "sand", "qty", "1")}), "/products/waffle-tea-towel", "soldout")
+}

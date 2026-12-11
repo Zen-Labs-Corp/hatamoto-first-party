@@ -376,6 +376,31 @@ func available(stock map[string]int, key, newProductStock string) (avail int, tr
 	return 0, newProductStock != "untracked"
 }
 
+// oversellOf is the oversell rule of a variant key: the table row's, the base
+// row's for the key "", else deny. "" is deny.
+func oversellOf(p product, key string) string {
+	if key == "" {
+		return p.Base.Oversell
+	}
+	for _, v := range p.Variants {
+		if v.Key == key {
+			return v.Oversell
+		}
+	}
+	return ""
+}
+
+// availableFor is available with the variant's oversell rule: a continue
+// variant never refuses (tracked is false) and reports backorder when its free
+// units are used up.
+func availableFor(p product, stock map[string]int, key, newStock string) (avail int, tracked, backorder bool) {
+	avail, tracked = available(stock, key, newStock)
+	if oversellOf(p, key) != oversellContinue {
+		return avail, tracked, false
+	}
+	return avail, false, tracked && avail <= 0
+}
+
 // variantRow is one live row of the variant table as the readers select it.
 // The json names are the column names; cost is never selected.
 type variantRow struct {

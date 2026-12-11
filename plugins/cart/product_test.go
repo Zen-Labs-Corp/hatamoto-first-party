@@ -340,3 +340,31 @@ func TestOneVariantReader(t *testing.T) {
 		}
 	}
 }
+
+func TestAvailableForOversell(t *testing.T) {
+	p := product{Table: true, Variants: []variant{{Key: "c", Oversell: oversellContinue}, {Key: "d"}}}
+	stock := map[string]int{"c": 0, "d": 0, "u": -1}
+	for _, tc := range []struct {
+		key             string
+		avail           int
+		tracked, backor bool
+	}{
+		{"c", 0, false, true}, {"d", 0, true, false},
+	} {
+		avail, tracked, backor := availableFor(p, stock, tc.key, "")
+		if avail != tc.avail || tracked != tc.tracked || backor != tc.backor {
+			t.Errorf("%s = %d %v %v", tc.key, avail, tracked, backor)
+		}
+	}
+	stock["c"] = 3
+	if avail, tracked, backor := availableFor(p, stock, "c", ""); avail != 3 || tracked || backor {
+		t.Errorf("covered continue = %d %v %v", avail, tracked, backor)
+	}
+	base := product{Table: true, Base: variant{Oversell: oversellContinue}}
+	if _, tracked, backor := availableFor(base, map[string]int{}, "", ""); tracked || !backor {
+		t.Errorf("base row without stock = %v %v", tracked, backor)
+	}
+	if oversellOf(p, "nope") != "" {
+		t.Error("unknown key is not deny by name")
+	}
+}

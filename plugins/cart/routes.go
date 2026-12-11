@@ -233,7 +233,7 @@ func (rq *request) commit(newQty int, path string) sdk.HTTPResponse {
 	if err != nil {
 		return refuse(path, "error", 0)
 	}
-	avail, tracked := available(stock, rq.v.Key, rq.set.NewStock)
+	avail, tracked, _ := availableFor(rq.p, stock, rq.v.Key, rq.set.NewStock)
 	if rf := cartmath.Stock(avail, tracked, newQty); rf.Code != "" {
 		return refuse(path, rf.Code, rf.N)
 	}
