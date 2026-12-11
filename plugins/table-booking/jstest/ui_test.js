@@ -54,8 +54,18 @@ const LISTS = {
   closures: [],
 };
 
-// standard answers the setup routes from LISTS.
+const PNG = "data:image/png;base64,iVBORw0KGgo=";
+const MENUS = {
+  ok: true, menu_url: "https://example.com/menu", qr: PNG, no_address: false,
+  menus: [
+    { slug: "lunch", name: "Lunch", url: "https://example.com/menu#lunch", qr: PNG },
+    { slug: "dinner", name: "Dinner", url: "https://example.com/menu#dinner", qr: PNG },
+  ],
+};
+
+// standard answers the setup routes from LISTS and the menus route from MENUS.
 function standard(method, p) {
+  if (method === "GET" && p === "/admin/menus") return reply(200, MENUS);
   const m = /^\/admin\/setup\/(\w+)$/.exec(p);
   if (method === "GET" && m) return reply(200, { ok: true, rows: LISTS[m[1]] });
   return reply(200, { ok: true, id: 1 });
@@ -101,9 +111,16 @@ const posts = (ctx) => ctx.routes.filter((r) => r.method === "POST");
   assert.ok(!/\sstyle\s*=/i.test(html), "no style attribute");
   assert.ok(!/\son[a-z]+\s*=/i.test(html), "no on* attribute");
 
-  // 2. one tab only
+  // 2. two tabs: Setup and Menus
   assert.ok(html.includes('id="tab-setup"'));
-  for (const t of ["today", "bookings", "private", "gift", "menus"]) assert.ok(!html.includes(`id="tab-${t}`), `no ${t} tab`);
+  assert.ok(html.includes('id="tab-menus"') && html.includes('id="panel-menus"'));
+  for (const t of ["today", "bookings", "private", "gift"]) assert.ok(!html.includes(`id="tab-${t}`), `no ${t} tab`);
+  // nothing remote: no absolute address in the served files
+  const css = fs.readFileSync(path.join(__dirname, "..", "ui", "app.css"), "utf8");
+  for (const [name, text] of [["index.html", html], ["app.js", src], ["app.css", css]]) {
+    assert.ok(!/https?:\/\//i.test(text), `ui/${name} must not hold a remote address`);
+  }
+  for (const bad of [/window\.print|\bprint\s*\(/, /\bstyle\s*=/]) assert.ok(!bad.test(src), `ui/app.js must not match ${bad}`);
 
   // 3. boot
   let ctx = await load();
@@ -231,6 +248,80 @@ const posts = (ctx) => ctx.routes.filter((r) => r.method === "POST");
   const notices = (kind) => find(find(ctx.panel, (n) => n.id === `kind-${kind}`)[0], (n) => n.textContent === ctx.api.STRINGS.truncated).length;
   assert.equal(notices("closures"), 1);
   assert.equal(notices("areas"), 0);
+
+  // 13. the Menus tab: one card for all menus, one per menu, only data: images
+  const openMenus = async (c) => { await c.els["#tab-menus"].handlers.click(); return c.els["#panel-menus"]; };
+  ctx = await load();
+  let menus = await openMenus(ctx);
+  assert.equal(menus.hidden, false);
+  assert.equal(ctx.els["#panel-setup"].hidden, true);
+  assert.ok(ctx.els["#tab-menus"].classes.has("active"));
+  assert.ok(ctx.routes.some((r) => r.method === "GET" && r.p === "/admin/menus"));
+  let mc = find(menus, (n) => n.className === "menu-card");
+  const titles = mc.map((c) => find(c, (n) => n.tag === "h3")[0].textContent);
+  same(titles, ["All menus", "Table poster", "Lunch", "Dinner"]);
+  const imgs = find(menus, (n) => n.tag === "img");
+  assert.equal(imgs.length, 3);
+  for (const i of imgs) assert.ok(i.src.startsWith("data:image/png;base64,"), "image source is a data URI");
+  assert.equal(imgs[1].alt, "QR code for Lunch");
+  assert.ok(textOf(menus).includes("https://example.com/menu#lunch"));
+  assert.equal(ctx.notice.hidden, true);
+
+  // 14. poster mode shows one card, Back leaves it, a table label is only a caption
+  const body = ctx.els.body;
+  await btn(mc[2], "Show poster").handlers.click();
+  assert.ok(body.classes.has("poster"));
+  assert.ok(mc[2].classes.has("selected"));
+  assert.equal(ctx.els["#poster-bar"].hidden, false);
+  assert.ok(textOf(menus).includes("Print with your browser (Ctrl+P or Cmd+P)"));
+  await btn(menus, "Back").handlers.click();
+  assert.ok(!body.classes.has("poster"));
+  assert.ok(!mc[2].classes.has("selected"));
+  const pick = find(mc[1], (n) => n.tag === "select")[0];
+  same(find(pick, (n) => n.tag === "option").map((o) => o.textContent), ["T2", "T3"]);
+  pick.value = "T2";
+  await btn(mc[1], "Show poster").handlers.click();
+  assert.ok(mc[0].classes.has("selected"), "the All-menus card is the poster");
+  assert.equal(mc[0].caption.textContent, "Table T2");
+  assert.equal(mc[0].caption.hidden, false);
+  assert.equal(find(mc[0], (n) => n.tag === "img")[0].src, PNG);
+  await btn(menus, "Back").handlers.click();
+  assert.equal(mc[0].caption.textContent, "");
+  assert.equal(mc[0].caption.hidden, true);
+
+  // 15. a qr that is not a PNG data URI renders no image
+  ctx = await load({
+    respond: (m, p) => (p === "/admin/menus" ? reply(200, { ...MENUS, qr: "https://example.com/x.png", menus: [{ slug: "a", name: "A", url: "u", qr: "javascript:alert(1)" }] }) : standard(m, p)),
+  });
+  menus = await openMenus(ctx);
+  assert.equal(find(menus, (n) => n.tag === "img").length, 0);
+  assert.equal(find(menus, (n) => n.tag === "button" && n.textContent === "Show poster").length, 0);
+  assert.ok(textOf(menus).includes("A"));
+
+  // 16. no site address: the notice says so and the names still list
+  ctx = await load({ respond: (m, p) => (p === "/admin/menus" ? reply(200, { ok: true, menu_url: "", qr: "", no_address: true, menus: [{ slug: "a", name: "Aperitivo", url: "", qr: "" }] }) : standard(m, p)) });
+  menus = await openMenus(ctx);
+  assert.equal(ctx.notice.textContent, ctx.api.STRINGS.noAddress);
+  assert.ok(textOf(menus).includes("Aperitivo"));
+
+  // 17. a refused menus route asks for Entities read; no menus is said plainly
+  ctx = await load({ respond: (m, p) => (p === "/admin/menus" ? reply(503, { error: "unavailable" }) : standard(m, p)) });
+  await openMenus(ctx);
+  assert.equal(ctx.notice.textContent, ctx.api.STRINGS.grantEntities);
+  assert.ok(ctx.notice.classes.has("error"));
+  ctx = await load({ respond: (m, p) => (p === "/admin/menus" ? reply(200, { ok: true, menu_url: "", qr: "", no_address: false, menus: [] }) : standard(m, p)) });
+  menus = await openMenus(ctx);
+  assert.ok(textOf(menus).includes("No published menus yet."));
+
+  // 18. without the database the Menus tab still works and Setup says why
+  ctx = await load({ status: () => reply(503, { error: "unavailable" }), respond: (m, p) => (p.startsWith("/admin/setup") ? reply(503, { error: "unavailable" }) : standard(m, p)) });
+  assert.ok(textOf(ctx.panel).includes(ctx.api.STRINGS.grantDb));
+  menus = await openMenus(ctx);
+  assert.equal(find(menus, (n) => n.className === "menu-card").length, 3, "no table poster without table labels");
+  assert.equal(ctx.notice.hidden, true);
+  await ctx.els["#tab-setup"].handlers.click();
+  assert.equal(ctx.els["#panel-menus"].hidden, true);
+  assert.ok(ctx.els["#tab-setup"].classes.has("active"));
 
   console.log("ui_test ok");
 })().catch((e) => { console.error(e); process.exit(1); });

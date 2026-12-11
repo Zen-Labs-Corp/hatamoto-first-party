@@ -1,0 +1,61 @@
+{{define "plugin/table_booking/menu_style"}}<style>
+.tb-board{box-sizing:border-box;max-width:var(--tb-board-width,860px);margin:0 auto;padding:var(--tb-board-padding,24px 16px);color:inherit;font:inherit}
+.tb-board *,.tb-board *::before,.tb-board *::after{box-sizing:inherit}
+.tb-board p,.tb-board ul,.tb-board h2,.tb-board h3{margin:0}
+.tb-board ul{list-style:none;padding:0}
+.tb-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tb-tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}
+.tb-tab{padding:.4rem .9rem;border:1px solid var(--tb-border,rgba(128,128,128,.4));border-radius:var(--tb-radius,999px);color:inherit;text-decoration:none}
+.tb-tab:focus-visible,.tb-chip:has(input:focus-visible){outline:2px solid currentColor;outline-offset:2px}
+.tb-chips{display:none;flex-wrap:wrap;gap:.5rem;margin:0 0 1rem;padding:0;border:0}
+.tb-chip{padding:.3rem .8rem;border:1px solid var(--tb-border,rgba(128,128,128,.4));border-radius:var(--tb-radius,999px);cursor:pointer}
+.tb-chip input{position:absolute;opacity:0;width:1px;height:1px}
+.tb-chip:has(input:checked){font-weight:700;border-width:2px}
+.tb-panel h2{margin-bottom:.25rem}
+.tb-meta{display:flex;flex-wrap:wrap;gap:.25rem 1rem;opacity:.75;font-size:.9em}
+.tb-notes{margin-top:.5rem}
+.tb-sec{margin-top:1.5rem}
+.tb-sec__name{margin-bottom:.5rem;font-size:1.1em}
+.tb-item{display:grid;grid-template-columns:1fr auto;gap:.15rem .75rem;padding:.6rem 0;border-top:1px solid var(--tb-border,rgba(128,128,128,.25))}
+.tb-item__row{display:flex;justify-content:space-between;gap:.75rem;grid-column:1}
+.tb-item__name{font-weight:600}
+.tb-item__price{margin-left:auto;white-space:nowrap}
+.tb-item__desc,.tb-item__tags{grid-column:1;opacity:.85}
+.tb-item__tags{display:flex;flex-wrap:wrap;gap:.1rem .75rem;font-size:.85em}
+.tb-item__photo{grid-column:2;grid-row:1 / span 3;border-radius:var(--tb-photo-radius,6px);object-fit:cover}
+.tb-soldout{font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+.tb-is-soldout .tb-item__name,.tb-is-soldout .tb-item__price{text-decoration:line-through;opacity:.7}
+.tb-notice,.tb-checked,.tb-guide{display:block;margin-top:1rem}
+.tb-checked{opacity:.75;font-size:.9em}
+.tb-key__list{columns:2 14rem;gap:1.5rem}
+.tb-key__list li{padding:.2rem 0;break-inside:avoid}
+@supports selector(:has(a)){
+.tb-chips{display:flex}
+.tb-panel{display:none}
+.tb-panel:target,.tb-panels:not(:has(.tb-panel:target)) .tb-panel:first-child{display:block}
+.tb-board:has(.tb-f-vegan:checked) .tb-item:not(.tb-d-vegan),.tb-board:has(.tb-f-vegan:checked) .tb-sec:not(:has(.tb-d-vegan)){display:none}
+.tb-board:has(.tb-f-vegetarian:checked) .tb-item:not(.tb-d-vegetarian),.tb-board:has(.tb-f-vegetarian:checked) .tb-sec:not(:has(.tb-d-vegetarian)){display:none}
+.tb-board:has(.tb-f-gluten_free:checked) .tb-item:not(.tb-d-gluten_free),.tb-board:has(.tb-f-gluten_free:checked) .tb-sec:not(:has(.tb-d-gluten_free)){display:none}
+}
+@media (max-width:480px){.tb-item{grid-template-columns:1fr}.tb-item__photo{grid-column:1;grid-row:auto}}
+</style>{{end}}
+
+{{define "section-menu_board"}}{{$id := .ID}}{{$show := "menus"}}{{$key := "/allergens"}}{{with .Content}}{{with .show}}{{$show = printf "%v" .}}{{end}}{{with .key_url}}{{$key = printf "%v" .}}{{end}}{{end}}{{$g := plugin_table_booking_menu_board "gen"}}{{$count := plugin_table_booking_menu_board $g "count"}}{{if eq $show "allergens"}}<div class="tb-board tb-key">{{template "plugin/table_booking/menu_style"}}{{if plugin_table_booking_menu_allergen $g 0 "label"}}<ul class="tb-key__list">{{range $a := 20}}{{$label := plugin_table_booking_menu_allergen $g $a "label"}}{{if not $label}}{{break}}{{end}}<li>{{$label}}</li>{{end}}</ul>
+<p class="tb-notice">{{plugin_table_booking_menu_board $g "notice"}}</p>{{with plugin_table_booking_menu_board $g "checked"}}<p class="tb-checked">Allergen info last checked {{.}}.</p>{{end}}{{end}}</div>
+{{else if $count}}{{$notice := plugin_table_booking_menu_board $g "notice"}}{{$checked := plugin_table_booking_menu_board $g "checked"}}<div class="tb-board">{{template "plugin/table_booking/menu_style"}}
+<nav class="tb-tabs" aria-label="Menus">{{range $m := 12}}{{$slug := plugin_table_booking_menu $g $m "slug"}}{{if not $slug}}{{break}}{{end}}<a class="tb-tab" href="#{{$slug}}">{{plugin_table_booking_menu $g $m "name"}}</a>{{end}}</nav>
+{{if plugin_table_booking_menu_board $g "has_diets"}}<fieldset class="tb-chips"><legend class="tb-vh">Filter by diet</legend>
+<label class="tb-chip"><input type="radio" class="tb-f-all" name="tb-diet-{{$id}}" value="all" checked> Show all</label>
+<label class="tb-chip"><input type="radio" class="tb-f-vegan" name="tb-diet-{{$id}}" value="vegan"> Vegan</label>
+<label class="tb-chip"><input type="radio" class="tb-f-vegetarian" name="tb-diet-{{$id}}" value="vegetarian"> Vegetarian</label>
+<label class="tb-chip"><input type="radio" class="tb-f-gluten_free" name="tb-diet-{{$id}}" value="gluten_free"> Gluten-free</label></fieldset>{{end}}
+<div class="tb-panels">{{range $m := 12}}{{$slug := plugin_table_booking_menu $g $m "slug"}}{{if not $slug}}{{break}}{{end}}{{$served := plugin_table_booking_menu $g $m "served"}}{{$when := plugin_table_booking_menu $g $m "when"}}{{$upd := plugin_table_booking_menu $g $m "updated"}}
+<section class="tb-panel" id="{{$slug}}" aria-labelledby="tb-h-{{$slug}}"><h2 id="tb-h-{{$slug}}">{{plugin_table_booking_menu $g $m "name"}}</h2>
+{{if or $served $when $upd}}<p class="tb-meta">{{with $served}}<span>{{.}}</span>{{end}}{{with $when}}<span>{{.}}</span>{{end}}{{with $upd}}<span>Updated {{.}}</span>{{end}}</p>{{end}}
+{{with plugin_table_booking_menu $g $m "notes"}}<p class="tb-notes">{{.}}</p>{{end}}
+{{$open := ""}}
+{{range $k := 4000}}{{$name := plugin_table_booking_menu_item $g $m $k "name"}}{{if not $name}}{{break}}{{end}}{{if plugin_table_booking_menu_item $g $m $k "opens"}}{{if $open}}</ul></div>{{end}}<div class="tb-sec">{{with plugin_table_booking_menu_item $g $m $k "section"}}<h3 class="tb-sec__name">{{.}}</h3>{{end}}<ul class="tb-items">{{$open = "1"}}{{end}}{{$diets := plugin_table_booking_menu_item $g $m $k "diets"}}{{if not (plugin_table_booking_menu_board $g "count")}}{{break}}{{end}}{{$all := plugin_table_booking_menu_item $g $m $k "allergens"}}{{$sold := plugin_table_booking_menu_item $g $m $k "sold_out"}}{{if not (plugin_table_booking_menu_board $g "count")}}{{break}}{{end}}{{$cls := plugin_table_booking_menu_item $g $m $k "classes"}}{{$price := plugin_table_booking_menu_item $g $m $k "price"}}{{if not (plugin_table_booking_menu_board $g "count")}}{{break}}{{end}}{{$desc := plugin_table_booking_menu_item $g $m $k "description"}}{{$photo := plugin_table_booking_menu_item $g $m $k "photo"}}{{if not (plugin_table_booking_menu_board $g "count")}}{{break}}{{end}}<li class="tb-item {{$cls}}"><div class="tb-item__row"><span class="tb-item__name">{{$name}}</span>{{with $price}}<span class="tb-item__price">{{.}}</span>{{end}}</div>
+{{with $desc}}<p class="tb-item__desc">{{.}}</p>{{end}}
+{{if or $diets $all $sold}}<p class="tb-item__tags">{{with $diets}}<span class="tb-diets">{{.}}</span>{{end}}{{with $all}}<span class="tb-allergens"><span class="tb-vh">Allergens: </span>{{.}}</span>{{end}}{{with $sold}}<span class="tb-soldout">{{.}}</span>{{end}}</p>{{end}}
+{{with $photo}}<img class="tb-item__photo" src="{{.}}" alt="" loading="lazy" width="64" height="64">{{end}}</li>{{end}}{{if $open}}</ul></div>{{end}}</section>{{end}}</div>
+<p class="tb-notice">{{$notice}}</p>{{with $checked}}<p class="tb-checked">Allergen info last checked {{.}}.</p>{{end}}{{if ne $key "-"}}<a class="tb-guide" href="{{$key}}">Allergen guide</a>{{end}}</div>{{end}}{{end}}
