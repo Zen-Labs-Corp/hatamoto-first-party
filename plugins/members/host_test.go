@@ -226,6 +226,7 @@ type eventRow struct {
 type segmentRow struct {
 	ID               int64
 	Kind, Slug, Name string
+	Description      string
 	DefaultOn        bool
 }
 
@@ -471,7 +472,7 @@ func (h *fakeHost) useSavedModel(m *model) {
 		out := []map[string]any{}
 		for _, g := range m.segments {
 			if g.Kind == "list" {
-				out = append(out, map[string]any{"slug": g.Slug, "name": g.Name, "on": m.memberSegs[[2]int64{argInt(a, 0), g.ID}]})
+				out = append(out, map[string]any{"slug": g.Slug, "name": g.Name, "description": g.Description, "on": m.memberSegs[[2]int64{argInt(a, 0), g.ID}]})
 			}
 		}
 		return mustJSON(out), 0, nil

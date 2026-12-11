@@ -155,14 +155,15 @@ func signinContent(q map[string]string, sess *session) map[string]any {
 	return c
 }
 
-const sqlListsForMember = `SELECT coalesce(jsonb_agg(jsonb_build_object('slug', g.slug, 'name', g.name, 'on', ms.member_id IS NOT NULL) ORDER BY g.name), '[]'::jsonb) ` +
+const sqlListsForMember = `SELECT coalesce(jsonb_agg(jsonb_build_object('slug', g.slug, 'name', g.name, 'description', g.description, 'on', ms.member_id IS NOT NULL) ORDER BY g.name), '[]'::jsonb) ` +
 	`FROM segments g LEFT JOIN member_segments ms ON ms.segment_id = g.id AND ms.member_id = $1::bigint WHERE g.kind = 'list'`
 
 // mailingList is one email list and whether the member is on it.
 type mailingList struct {
-	Slug string `json:"slug"`
-	Name string `json:"name"`
-	On   bool   `json:"on"`
+	Slug        string `json:"slug"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	On          bool   `json:"on"`
 }
 
 func listsFor(memberID int64) ([]mailingList, error) {
@@ -177,13 +178,13 @@ func welcomeContent(from string, sess *session, s settings) map[string]any {
 	if sess == nil || sess.Status != "active" {
 		return map[string]any{"state": "signed_out"}
 	}
-	c := map[string]any{"state": "member", "csrf": sess.CSRF, "text": oneLine(s.WelcomeText)}
+	c := map[string]any{"state": "member", "csrf": sess.CSRF, "email": sess.Email, "text": oneLine(s.WelcomeText)}
 	if lists, err := listsFor(sess.MemberID); err != nil {
 		logWarn("page: lists " + hostCode(err))
 	} else if len(lists) > 0 {
 		out := make([]map[string]any, len(lists))
 		for i, l := range lists {
-			out[i] = map[string]any{"slug": l.Slug, "name": l.Name, "on": l.On}
+			out[i] = map[string]any{"slug": l.Slug, "name": l.Name, "description": l.Description, "on": l.On}
 		}
 		c["lists"] = out
 	}

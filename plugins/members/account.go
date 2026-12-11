@@ -238,6 +238,11 @@ func servePrefs(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logWarn("prefs: consent " + hostCode(err))
 	}
 	logEvent(sess.MemberID, "prefs", "")
+	if back == pathWelcome {
+		if next := pathOrEmpty(form.Get("from")); next != "" {
+			return see(next)
+		}
+	}
 	return see(back)
 }
 

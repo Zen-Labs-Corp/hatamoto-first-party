@@ -152,6 +152,19 @@ func TestPrefsRoundTrip(t *testing.T) {
 	if last.Kind != "prefs" || !last.Confirmed || last.How != "form" || last.MemberID != 1 || last.TextVersion != prefsTextVersion {
 		t.Fatalf("consent %+v", last)
 	}
+	// The welcome form returns to the page the reader came from, when that is a clean path.
+	res = post("/prefs", url.Values{"csrf": {csrf}, "return_to": {"/welcome"}, "from": {"/posts/x"}}, cookies)
+	if res.Status != 303 || loc(res) != "/posts/x" {
+		t.Fatalf("from: %d %q", res.Status, loc(res))
+	}
+	for _, from := range []string{"//evil.example", "https://evil.example", ""} {
+		if res = post("/prefs", url.Values{"csrf": {csrf}, "return_to": {"/welcome"}, "from": {from}}, cookies); loc(res) != "/welcome" {
+			t.Fatalf("from %q: %q", from, loc(res))
+		}
+	}
+	if res = post("/prefs", url.Values{"csrf": {csrf}, "return_to": {"/account"}, "from": {"/posts/x"}}, cookies); loc(res) != "/account" {
+		t.Fatalf("from ignored off the welcome page: %q", loc(res))
+	}
 	// All boxes off, and a return_to that is not a known page.
 	res = post("/prefs", url.Values{"csrf": {csrf}, "return_to": {"/elsewhere"}}, cookies)
 	if loc(res) != "/account" || m.memberSegs[[2]int64{1, 2}] {

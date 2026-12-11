@@ -99,7 +99,7 @@ func TestWelcomeReturn(t *testing.T) {
 			t.Fatalf("cookie does not hold a session of the member: %+v", sess)
 		}
 		html := renderSection(t, "members_welcome", c)
-		if !strings.Contains(html, "Pro starts today.") || !strings.Contains(html, "You're in.") || strings.Contains(strings.ToLower(html), "stripe") {
+		if !strings.Contains(html, "Pro starts today.") || !strings.Contains(html, "<h2>You're in. Pro starts today.</h2>") || !strings.Contains(html, "Receipt sent to ada@example.com") || strings.Contains(strings.ToLower(html), "stripe") {
 			t.Errorf("page:\n%s", html)
 		}
 		assertNoSecrets(t, r.h.logs, testStripeKey, cookies[0].Value)
