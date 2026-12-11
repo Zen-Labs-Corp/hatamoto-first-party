@@ -8,6 +8,9 @@ const (
 	// voucherPendingKeep is how long a voucher that was never paid waits before
 	// it is voided: the Checkout session of a purchase lasts well under a day.
 	voucherPendingKeep = 24 * time.Hour
+	// voucherFailsKeep is how long the counter of a 15-minute window stays; the
+	// check only reads the current window.
+	voucherFailsKeep = 24 * time.Hour
 	// voucherAbandonedKeep is how long a voucher that was voided without ever
 	// being paid keeps its names and addresses.
 	voucherAbandonedKeep = 30 * 24 * time.Hour
@@ -29,6 +32,12 @@ SELECT jsonb_build_object('done', (SELECT count(*) FROM u), 'ledger', (SELECT co
 const voidStaleSQL = `WITH u AS (UPDATE sbk_vouchers SET status = 'void', updated_at = now() WHERE id IN (
    SELECT id FROM sbk_vouchers WHERE status = 'pending' AND created_at < $1::timestamptz ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED) RETURNING 1)
 SELECT jsonb_build_object('done', (SELECT count(*) FROM u))`
+
+// deleteOldFailsSQL deletes the failed-check counters of finished windows.
+// $1 the moment before which a window started.
+const deleteOldFailsSQL = `WITH d AS (DELETE FROM sbk_voucher_fails WHERE bucket IN (
+   SELECT bucket FROM sbk_voucher_fails WHERE bucket < $1::timestamptz ORDER BY bucket LIMIT 500 FOR UPDATE SKIP LOCKED) RETURNING 1)
+SELECT jsonb_build_object('done', (SELECT count(*) FROM d))`
 
 // deleteAbandonedVouchersSQL deletes vouchers that were never paid (void, never
 // activated) once they are old enough, so the buyer's and recipient's details
@@ -63,6 +72,7 @@ func pruneVouchers(over func() bool) error {
 	}{
 		{expireVouchersSQL, local.Format(dateLayout)},
 		{voidStaleSQL, at.Add(-voucherPendingKeep).UTC().Format(time.RFC3339)},
+		{deleteOldFailsSQL, at.Add(-voucherFailsKeep).UTC().Format(time.RFC3339)},
 		{deleteAbandonedVouchersSQL, at.Add(-voucherAbandonedKeep).UTC().Format(time.RFC3339)},
 		{deleteOldVouchersSQL, local.AddDate(-int(set.RetentionVoucherYears), 0, 0).Format(dateLayout)},
 	}

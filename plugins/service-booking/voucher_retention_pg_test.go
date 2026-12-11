@@ -77,6 +77,18 @@ func TestPGPruneDeletesAbandonedVouchers(t *testing.T) {
 	}
 }
 
+func TestPGPruneDeletesOldFailCounters(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO sbk_voucher_fails (bucket, failures) VALUES ('2026-12-29T10:00:00Z', 3), ('2027-01-01T11:45:00Z', 2)`)
+	pruneOnce(t)
+	if n := count(t, e, `SELECT count(*) FROM sbk_voucher_fails WHERE bucket = '2026-12-29T10:00:00Z'`); n != 0 {
+		t.Error("a counter from two days ago is still there")
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_voucher_fails WHERE bucket = '2027-01-01T11:45:00Z'`); n != 1 {
+		t.Error("a recent counter was deleted")
+	}
+}
+
 func TestPGPruneDeletesVouchersPastRetention(t *testing.T) {
 	e := holdSalon(t)
 	booking := heldBooking(t, e, []string{"cut"}, "1", holdSlot, 1)
@@ -122,7 +134,7 @@ func TestPGPruneRetentionFollowsTheSetting(t *testing.T) {
 }
 
 func TestVoucherPruneSQLObeysTheGuard(t *testing.T) {
-	for _, q := range []string{expireVouchersSQL, voidStaleSQL, deleteAbandonedVouchersSQL, deleteOldVouchersSQL} {
+	for _, q := range []string{expireVouchersSQL, voidStaleSQL, deleteOldFailsSQL, deleteAbandonedVouchersSQL, deleteOldVouchersSQL} {
 		assertGuardWords(t, q)
 		if strings.Contains(q, ";") || strings.Contains(q, "--") || strings.Contains(strings.ToLower(q), "current_date") {
 			t.Errorf("bad statement: %.60s", q)
