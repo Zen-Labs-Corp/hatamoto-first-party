@@ -273,8 +273,10 @@ func TestContractScaffoldColumns(t *testing.T) {
 		t.Error("CONTRACT.md no longer names the sbk_cells unique key")
 	}
 	files, _ := os.ReadDir("migrations")
-	if len(files) != 1 || files[0].Name() != "001_scaffold.sql" {
-		t.Errorf("migrations = %v, want only 001_scaffold.sql", files)
+	for _, f := range files {
+		if n := f.Name(); n != "001_scaffold.sql" && n != "003_book.sql" {
+			t.Errorf("unexpected migration %s (002 and 004 to 006 belong to other parts)", n)
+		}
 	}
 }
 
