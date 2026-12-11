@@ -208,5 +208,23 @@ const posts = (ctx) => ctx.routes.filter((r) => r.method === "POST");
   assert.equal(posts(ctx)[0].body.walkin_pct, null);
   assert.equal(input(add, "first_seating").value, "12:00");
 
+  // 11. a bridge refusal without a status (expired session) is an error: no
+  // "Saved." and the lists are not redrawn empty
+  ctx = await load({ respond: (m, p) => (m === "POST" ? { error: "too many requests" } : standard(m, p)) });
+  add = cards(ctx, "areas").at(-1);
+  input(add, "name").value = "Bar";
+  input(add, "code").value = "bar";
+  await btn(add, "Add").handlers.click();
+  assert.equal(ctx.notice.textContent, "too many requests");
+  assert.ok(ctx.notice.classes.has("error"));
+  assert.equal(cards(ctx, "services").length, LISTS.services.length + 1);
+  ctx = await load({ respond: (m, p) => (m === "POST" ? { status: 0 } : standard(m, p)) });
+  add = cards(ctx, "areas").at(-1);
+  input(add, "name").value = "Bar";
+  input(add, "code").value = "bar";
+  await btn(add, "Add").handlers.click();
+  assert.ok(ctx.notice.classes.has("error"));
+  assert.notEqual(ctx.notice.textContent, ctx.api.STRINGS.saved);
+
   console.log("ui_test ok");
 })().catch((e) => { console.error(e); process.exit(1); });
