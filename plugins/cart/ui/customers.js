@@ -5,6 +5,7 @@
 // query. Only the search box of the list is a query.
 const CustomersTab = (() => {
   const HEADS = ["Email", "Orders", "Spent", "Last order", "Consent"];
+  const OWNER_HEAD = "Actions"; // the Export and Erase column, owner only
   const NO_FLAGS = "none recorded";
   const panel = () => $("#panel-customers");
   let query = "";
@@ -23,13 +24,15 @@ const CustomersTab = (() => {
     if (!rows.length) out.push(p("No customers yet.", "muted"));
     else {
       fill(body, rows);
-      out.push(scrolling(el("table", { className: "stack" }, el("thead", {}, el("tr", {}, ...HEADS.map((h) => th(h, h === "Orders" || h === "Spent" ? "num" : "")))), body)));
+      out.push(scrolling(el("table", { className: "stack" }, el("thead", {}, el("tr", {}, ...heads().map((h) => th(h, h === "Orders" || h === "Spent" ? "num" : "")))), body)));
       if (data.next) out.push(moreButton(body, data.next));
     }
     extraBox = el("div");
     out.push(extraBox);
     panel().replaceChildren(...out);
   }
+
+  const heads = () => (isOwner() ? [...HEADS, OWNER_HEAD] : HEADS);
 
   function fill(body, rows) {
     for (const r of rows) body.append(row(r));
@@ -44,10 +47,12 @@ const CustomersTab = (() => {
   function row(r) {
     const first = el("td", { className: "order-cell" }, el("span", { textContent: r.email }));
     const flags = (r.flags || []).length ? r.flags.join(", ") : NO_FLAGS;
-    const tr = labelRow(HEADS, first, el("td", { className: "num", textContent: String(r.orders) }),
+    const tr = labelRow(heads(), first, el("td", { className: "num", textContent: String(r.orders) }),
       el("td", { className: "num", textContent: money(r.spent, r.currency) }), cell(when(r.last_order)), cell(flags));
     if (isOwner()) {
-      tr.append(el("td", {}, named("Export", r.email, () => exportOne(r.email)), " ", named("Erase", r.email, () => eraseForm(r.email))));
+      const actions = el("td", {}, named("Export", r.email, () => exportOne(r.email)), " ", named("Erase", r.email, () => eraseForm(r.email)));
+      actions.setAttribute("data-label", OWNER_HEAD);
+      tr.append(actions);
     }
     return tr;
   }

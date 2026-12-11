@@ -49,6 +49,10 @@ const byName = (ctx, text, email) => find(panel(ctx), (n) => n.tag === "button" 
   const rows = find(panel(ctx), (n) => n.tag === "tr").slice(1);
   same(find(rows[0], (n) => n.tag === "td").slice(0, 5).map((td) => td.attrs["data-label"]), ["Email", "Orders", "Spent", "Last order", "Consent"]);
 
+  // the owner's Export and Erase cell has a header and a data-label
+  same(find(find(panel(ctx), (n) => n.tag === "tr")[0], (n) => n.tag === "th").map(textOf), ["Email", "Orders", "Spent", "Last order", "Consent", "Actions"]);
+  assert.equal(find(rows[0], (n) => n.tag === "td")[5].attrs["data-label"], "Actions");
+
   // the search is labelled and goes in the query
   const label = find(panel(ctx), (n) => n.tag === "label" && textOf(n).startsWith("Search email"))[0];
   find(label, (n) => n.tag === "input")[0].value = " ann ";
@@ -60,6 +64,7 @@ const byName = (ctx, text, email) => find(panel(ctx), (n) => n.tag === "button" 
   assert.match(textOf(panel(ctx)), /ann@example\.com/);
   assert.equal(buttons(panel(ctx), "Export").length, 0);
   assert.equal(buttons(panel(ctx), "Erase").length, 0);
+  assert.equal(find(panel(ctx), (n) => n.tag === "th").length, 5);
 
   // export shows two labelled copy boxes and keeps the address out of the query
   ctx = await boot("owner");
