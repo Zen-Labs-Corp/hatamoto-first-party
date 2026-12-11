@@ -114,23 +114,23 @@ Bookings keep the contact details the person at the desk types in. Staff names, 
 
 | Field | Why | Kept |
 |---|---|---|
-| Client name | to know who is coming; each online booking also keeps the name typed on it, and the pages and mails use that one | `retention_client_months` (24) after the last visit |
+| Client name | to know who is coming; each online booking also keeps the name typed on it, and the pages and mails use that one | `retention_client_months` (24) after the last visit (the day the client was added, if there was none), unless a booking of theirs starts within that time or later |
 | Client email | to confirm and remind, and to find a returning client | same as the client name |
 | Client phone | to call back about a booking | same as the client name |
 | Marketing opt-in | stored, off by default; set by the tick on the details step for a new client only; a booking with the email of a stored client never changes that client, since the email is not checked | same as the client name |
-| Booking history | to show past visits and prevent double booking | same as the client name |
+| Booking history | to show past visits and prevent double booking | the booking row stays for the accounts, but loses the client, name, manage secret and Stripe customer and card when the client is deleted |
 | No-show count | to tell the desk about repeated no-shows | same as the client name |
-| Test records (`sbk_test_records`) | read by online booking to skip a test visit; the Clients tab writes them | while the client is active, then `retention_test_months` (24) |
+| Test records (`sbk_test_records`) | read by online booking to skip a test visit; the Clients tab writes them | `retention_test_months` (24) after they were recorded, whether or not the client is still active; also deleted with the client |
 | Notes (`sbk_client_notes`) and the notes of test records | sealed with `data.seal`; shown only on the client record, which is audited | with the client |
 | Mail queue | the address, the kind of mail and the booking it is about; the text is made when it is sent | 30 days after it is sent |
 | Booking links | a random secret per online booking, behind the manage and calendar links | as the booking |
 | Staff email | entered by the owner for owner notices | while the person is on the team |
-| Audit rows of desk actions | actor role and action only, no names, notes or amounts | `retention_client_months` after the booking |
+| Audit rows of desk actions | actor role and action only, no names, notes or amounts | `retention_client_months` after the row was written |
 | Voucher buyer and recipient names, emails, message | later version | `retention_voucher_years` (6) after expiry, for accounting |
 | Payments (`sbk_payments`) | to confirm and refund a payment and to charge the agreed no-show fee; only Stripe ids (session, payment, refund, customer and card ids), the amount, the currency and the status; never card data, a name or an email | as the booking |
 | Webhook events (`sbk_webhook_events`) | to ignore a message Stripe sends twice; the event id, its type and what was done | 30 days |
 
-The retention job runs hourly with the other upkeep: clients past `retention_client_months` are deleted, their bookings kept without name, contact details, manage secret or Stripe ids (so times and money stay), test records past `retention_test_months` are deleted, and so are audit rows past `retention_client_months`. Gift voucher data is not touched yet. CSV exports leave the site through the owner's browser: they hold names and contact details, so keep them as carefully as the clients. Sent mail rows are deleted after 30 days, and the hold of a time that was never confirmed is released after `hold_minutes`.
+The retention job runs hourly with the other upkeep: clients whose last visit is older than `retention_client_months` and who have no booking starting within that time or later are deleted (a past visit never marked done does not keep a client), their bookings kept without client, name, manage secret or Stripe customer and card (so times, status and money stay; the payment rows keep their Stripe payment ids), test records recorded more than `retention_test_months` ago are deleted, and so are audit rows written more than `retention_client_months` ago. Gift voucher data is not touched yet. CSV exports leave the site through the owner's browser: they hold names and contact details, so keep them as carefully as the clients. Sent mail rows are deleted after 30 days, and the hold of a time that was never confirmed is released after `hold_minutes`.
 
 ## Limits
 
