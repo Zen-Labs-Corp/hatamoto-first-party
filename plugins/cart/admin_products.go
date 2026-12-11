@@ -574,15 +574,26 @@ func checkRow(in variantInput) string {
 // saveVariantsSQL applies the rows of $2 to the variants of product $1 in one
 // statement, or to none of them: nothing is written when a key is unknown or
 // when the rows would archive every variant (the product would fall back to
-// its entry). A row sets a column only when it carries the field. $3 is now.
+// its entry) or restore one whose option values are no longer in the options
+// or whose combination a live row has. A row sets a column only when it carries the field. $3 is now.
 const saveVariantsSQL = `WITH r AS (
   SELECT * FROM jsonb_to_recordset($2::jsonb) AS x(key text, set_price boolean, price bigint, set_compare_at boolean,
     compare_at bigint, set_cost boolean, cost bigint, set_weight boolean, weight_g integer, sku text, barcode text,
     image_id text, tax_class text, oversell text, oversell_text text, archive boolean)),
+cur AS (
+  SELECT COALESCE(jsonb_agg(values ORDER BY position), '[]'::jsonb) AS o FROM product_options WHERE product_id = $1),
 chk AS (
   SELECT (SELECT count(*) FROM r) = (SELECT count(*) FROM variants v JOIN r ON r.key = v.key WHERE v.product_id = $1) AS known,
     EXISTS (SELECT 1 FROM variants v LEFT JOIN r ON r.key = v.key
-      WHERE v.product_id = $1 AND NOT COALESCE(r.archive, v.archived_at IS NOT NULL)) AS keeps),
+      WHERE v.product_id = $1 AND NOT COALESCE(r.archive, v.archived_at IS NOT NULL)) AS keeps,
+    NOT EXISTS (SELECT 1 FROM variants v JOIN r ON r.key = v.key
+      WHERE v.product_id = $1 AND v.archived_at IS NOT NULL AND NOT r.archive
+        AND (jsonb_array_length((SELECT o FROM cur)) <> (v.option1 <> '')::int + (v.option2 <> '')::int + (v.option3 <> '')::int
+          OR (v.option1 <> '' AND NOT COALESCE((SELECT o FROM cur) -> 0 @> to_jsonb(v.option1), false))
+          OR (v.option2 <> '' AND NOT COALESCE((SELECT o FROM cur) -> 1 @> to_jsonb(v.option2), false))
+          OR (v.option3 <> '' AND NOT COALESCE((SELECT o FROM cur) -> 2 @> to_jsonb(v.option3), false))
+          OR EXISTS (SELECT 1 FROM variants w WHERE w.product_id = $1 AND w.archived_at IS NULL AND w.key <> v.key
+            AND w.option1 = v.option1 AND w.option2 = v.option2 AND w.option3 = v.option3))) AS restorable),
 up AS (
   UPDATE variants v SET
     price = CASE WHEN r.set_price THEN r.price ELSE v.price END,
@@ -593,9 +604,10 @@ up AS (
     tax_class = COALESCE(r.tax_class, v.tax_class), oversell = COALESCE(r.oversell, v.oversell),
     oversell_text = COALESCE(r.oversell_text, v.oversell_text),
     archived_at = CASE WHEN r.archive IS NULL THEN v.archived_at WHEN r.archive THEN COALESCE(v.archived_at, $3::timestamptz) END
-  FROM r WHERE v.product_id = $1 AND v.key = r.key AND (SELECT known AND keeps FROM chk)
+  FROM r WHERE v.product_id = $1 AND v.key = r.key AND (SELECT known AND keeps AND restorable FROM chk)
   RETURNING v.key)
 SELECT jsonb_build_object('known', (SELECT known FROM chk), 'keeps', (SELECT keeps FROM chk),
+  'restorable', (SELECT restorable FROM chk),
   'saved', COALESCE((SELECT jsonb_agg(key) FROM up), '[]'::jsonb))`
 
 // serveVariantsPost answers POST /admin/products/{id}/variants: price,
@@ -633,9 +645,10 @@ func serveVariantsPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return unavailable()
 	}
 	var res struct {
-		Known bool     `json:"known"`
-		Keeps bool     `json:"keeps"`
-		Saved []string `json:"saved"`
+		Known      bool     `json:"known"`
+		Keeps      bool     `json:"keeps"`
+		Restorable bool     `json:"restorable"`
+		Saved      []string `json:"saved"`
 	}
 	if err := dbJSON(saveVariantsSQL, &res, id, string(arg), stamp(now())); err != nil {
 		logStep("variants save", err)
@@ -646,6 +659,8 @@ func serveVariantsPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return failReply(400, "Unknown variant.")
 	case !res.Keeps:
 		return failReply(409, "A product keeps at least one variant.")
+	case !res.Restorable:
+		return failReply(409, "Add the value back in the options first: this variant's option value is gone or in use.")
 	}
 	return jsonReply(200, map[string]any{"ok": true, "saved": res.Saved})
 }

@@ -407,6 +407,53 @@ func TestPGMovesReadDoesNotImport(t *testing.T) {
 	}
 }
 
+// Restoring an archived row is refused while its option value is gone from the
+// options or a live row has the same combination.
+func TestPGRestoreRefusedWithoutItsValue(t *testing.T) {
+	e := openPG(t)
+	e.entities = func(map[string]any) (string, error) { return productEntry, nil }
+	if resp, _ := productGet("owner", "p-jumper"); resp.Status != 200 {
+		t.Fatalf("get = %d", resp.Status)
+	}
+	post := func(body string) int {
+		resp, err := variantsPost("owner", "p-jumper", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Status
+	}
+	if code := post(`{"rows":[{"key":"s","archive":true}]}`); code != 200 {
+		t.Fatalf("archive = %d", code)
+	}
+	// Restoring s while its value is still an option works.
+	if code := post(`{"rows":[{"key":"s","archive":false}]}`); code != 200 {
+		t.Fatalf("restore with value = %d", code)
+	}
+	if code := post(`{"rows":[{"key":"s","archive":true}]}`); code != 200 {
+		t.Fatalf("archive again = %d", code)
+	}
+	// Drop the value S from the options: its row can no longer come back.
+	resp, err := optionsPost("owner", "p-jumper", `{"options":[{"name":"Size","values":["M","L"]}],"was":[{"name":"Size","values":["S","M"]}]}`)
+	if err != nil || resp.Status != 200 {
+		t.Fatalf("options = %v %+v", err, resp)
+	}
+	resp, err = variantsPost("owner", "p-jumper", `{"rows":[{"key":"s","archive":false}]}`)
+	if err != nil || resp.Status != 409 || !strings.Contains(resp.Body, "Add the value back") {
+		t.Fatalf("restore without value = %v %+v", err, resp)
+	}
+	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper' AND key = 's' AND archived_at IS NOT NULL`); c != 1 {
+		t.Error("the refused row was restored")
+	}
+	// A live row with the same combination blocks the restore too.
+	if code := post(`{"rows":[{"key":"m","archive":true}]}`); code != 200 {
+		t.Fatalf("archive m = %d", code)
+	}
+	seed(t, e, `INSERT INTO variants (product_id, key, option1) VALUES ('p-jumper', 'm-again', 'M')`)
+	if code := post(`{"rows":[{"key":"m","archive":false}]}`); code != 409 {
+		t.Errorf("restore over a live twin = %d, want 409", code)
+	}
+}
+
 func TestPGOptionsArchiveAndRestore(t *testing.T) {
 	e := openPG(t)
 	e.entities = func(map[string]any) (string, error) { return productEntry, nil }
@@ -531,7 +578,7 @@ func TestAdminVariantsPostRefusals(t *testing.T) {
 func TestAdminVariantsPostSendsSetFlags(t *testing.T) {
 	h := productHost(t, productRowsOwner)
 	h.answer = func(c call) (string, error) {
-		return `{"known":true,"keeps":true,"saved":["s","m"]}`, nil
+		return `{"known":true,"keeps":true,"restorable":true,"saved":["s","m"]}`, nil
 	}
 	resp, _ := variantsPost("owner", "p-jumper", `{"rows":[{"key":"s","price":null,"compare_at":900,"cost":300,"archive":false},{"key":"m","sku":" M-1 "}]}`)
 	if resp.Status != 200 || !strings.Contains(resp.Body, `"saved":["s","m"]`) {
@@ -549,11 +596,11 @@ func TestAdminVariantsPostSendsSetFlags(t *testing.T) {
 	if m["set_price"] != false || m["sku"] != "M-1" || m["archive"] != nil {
 		t.Errorf("row m = %v", m)
 	}
-	h.answer = func(c call) (string, error) { return `{"known":false,"keeps":true,"saved":[]}`, nil }
+	h.answer = func(c call) (string, error) { return `{"known":false,"keeps":true,"restorable":true,"saved":[]}`, nil }
 	if resp, _ := variantsPost("owner", "p-jumper", `{"rows":[{"key":"zz","price":1}]}`); resp.Status != 400 {
 		t.Errorf("unknown key = %d", resp.Status)
 	}
-	h.answer = func(c call) (string, error) { return `{"known":true,"keeps":false,"saved":[]}`, nil }
+	h.answer = func(c call) (string, error) { return `{"known":true,"keeps":false,"restorable":true,"saved":[]}`, nil }
 	if resp, _ := variantsPost("owner", "p-jumper", `{"rows":[{"key":"s","archive":true}]}`); resp.Status != 409 {
 		t.Errorf("archive all = %d", resp.Status)
 	}
