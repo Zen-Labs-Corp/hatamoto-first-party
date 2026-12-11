@@ -153,11 +153,15 @@ func TestPhoneBookRetriesRefCollision(t *testing.T) {
 
 func TestHitsText(t *testing.T) {
 	rome, _ := time.LoadLocation("Europe/Rome")
-	got := hitsText([]cellHit{{"hold", "2027-01-15T09:00:00Z", "2027-01-15T09:30:00Z"}, {"time_off", "bad", "bad"}}, rome)
-	if got != "hold 10:00-10:30; time_off" {
+	got := hitsText([]cellHit{{"hold", "2027-01-15T09:00:00Z", "2027-01-15T09:30:00Z", ""}, {"hold", "2027-01-15T09:00:00Z", "2027-01-15T09:30:00Z", ""},
+		{"booking", "2027-01-15T09:00:00Z", "2027-01-15T10:00:00Z", "Ana"}, {"time_off", "bad", "bad", ""}}, rome)
+	if got != "hold 10:00-10:30; booking 10:00-11:00 (Ana); time_off" {
 		t.Errorf("hitsText = %q", got)
 	}
 	many := make([]cellHit, 25)
+	for i := range many {
+		many[i] = cellHit{Kind: "block", Label: strings.Repeat("x", i)}
+	}
 	if n := strings.Count(hitsText(many, time.UTC), ";") + 1; n != maxHits {
 		t.Errorf("%d entries, want %d", n, maxHits)
 	}

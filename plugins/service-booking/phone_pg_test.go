@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 
@@ -43,8 +44,10 @@ func TestPGPhoneA4(t *testing.T) {
 	if n := count(t, e, `SELECT count(*) FROM sbk_booking_items WHERE kind = 'service' AND position = 1 AND service_id = 'cut' AND resource_id = 1`); n != 1 {
 		t.Error("item row is not as expected")
 	}
-	if code := book(phoneJSON("cut", 1, 0, "10:30", "Bo", "")); code != http.StatusConflict {
-		t.Errorf("Priya at 10:30 = %d, want 409", code)
+	code, body := adminPost(t, "/admin/bookings", nil, asOwner, phoneJSON("cut", 1, 1, "10:30", "Bo", ""))
+	msg, _ := body["error"].(string)
+	if code != http.StatusConflict || strings.Count(msg, "booking ") != 1 || !strings.Contains(msg, "booking 10:00-") || !strings.Contains(msg, "(Ana)") {
+		t.Errorf("Priya at 10:30 = %d %q, want 409 naming the booking in the way once", code, msg)
 	}
 	if code := book(phoneJSON("cut", 2, 1, "10:30", "Bo", "")); code != http.StatusConflict {
 		t.Errorf("Mia + Room 1 at 10:30 = %d, want 409 (room busy)", code)
@@ -170,5 +173,32 @@ func TestPGPhoneHeldCells(t *testing.T) {
 	}
 	if code := book("12:00"); code != http.StatusConflict {
 		t.Errorf("over a live hold = %d, want 409", code)
+	}
+}
+
+func TestPGStaffListServiceFields(t *testing.T) {
+	e := openPG(t)
+	seedSalon(t, e)
+	seed(t, e, `UPDATE sbk_services SET price_from_cents = 6800 WHERE service_id = 'colour'`)
+	seed(t, e, `INSERT INTO sbk_staff_services (staff_id, service_id, price_cents) VALUES (1, 'colour', NULL), (1, 'cut', 6400)`)
+	code, body := adminGet(t, "/admin/staff", asOwner, nil)
+	if code != http.StatusOK {
+		t.Fatalf("list = %d %v", code, body)
+	}
+	got := map[string]map[string]any{}
+	for _, p := range body["staff"].([]any) {
+		if p.(map[string]any)["name"] != "Priya" {
+			continue
+		}
+		for _, sv := range p.(map[string]any)["services"].([]any) {
+			m := sv.(map[string]any)
+			got[m["service_id"].(string)] = m
+		}
+	}
+	if c := got["colour"]; c["price_cents"] != 6800.0 || c["price_is_own"] != false || c["buffer_after_minutes"] != 15.0 {
+		t.Errorf("colour = %v", c)
+	}
+	if c := got["cut"]; c["price_cents"] != 6400.0 || c["price_is_own"] != true || c["buffer_after_minutes"] != 0.0 {
+		t.Errorf("cut = %v", c)
 	}
 }

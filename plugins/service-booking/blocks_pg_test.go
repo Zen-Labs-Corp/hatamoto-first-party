@@ -27,7 +27,7 @@ func TestPGBlockA4(t *testing.T) {
 		t.Errorf("%d block cells, want 12", n)
 	}
 	code, body = post("/admin/blocks", blockJSON("staff", 1, "10:30", "11:30"))
-	if code != http.StatusConflict || !strings.Contains(body["error"].(string), "booking 10:30-11:00") {
+	if code != http.StatusConflict || !strings.Contains(body["error"].(string), "booking 10:00-11:00 (Ana)") {
 		t.Errorf("block over a booking = %d %v", code, body)
 	}
 	if code, _ := post("/admin/bookings", phoneJSON("cut", 1, 0, "14:30", "Bo", "")); code != http.StatusConflict {

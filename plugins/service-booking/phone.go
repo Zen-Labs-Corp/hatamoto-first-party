@@ -63,7 +63,7 @@ var phoneBookSQL = `WITH p AS (SELECT s.service_id, s.buffer_after_minutes AS bu
    FROM b, w RETURNING 1)
 SELECT jsonb_build_object('reason', (SELECT reason FROM target), 'id', (SELECT id FROM b), 'ref', (SELECT ref FROM b),
   'starts_at', (SELECT starts_at FROM b), 'ends_at', (SELECT ends_at FROM b),
-  'hits', COALESCE((SELECT jsonb_agg(jsonb_build_object('kind', kind, 'first', first, 'end', e)) FROM hit), '[]'::jsonb))`
+  'hits', COALESCE((SELECT jsonb_agg(jsonb_build_object('kind', kind, 'first', first, 'end', e, 'label', label) ORDER BY first) FROM hit), '[]'::jsonb))`
 
 // validPhoneRow checks the request; msg is empty when it is fine.
 func validPhoneRow(in phoneRow) string {
