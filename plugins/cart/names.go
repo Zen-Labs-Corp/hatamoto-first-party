@@ -99,6 +99,8 @@ const (
 
 	sShopName     = "shop_name"
 	sAutoTax      = "stripe_automatic_tax"
+	sTaxMode      = "tax_mode"
+	sTaxIDs       = "tax_id_collection"
 	sStripeKey    = "stripe_secret_key"
 	sStripeHook   = "stripe_webhook_secret"
 	sPromoCodes   = "allow_promotion_codes"
@@ -118,6 +120,11 @@ const (
 	sReturnDays     = "return_days"
 	sRetentionYears = "retention_years"
 	sFeedEnabled    = "feed_enabled"
+
+	// tax_mode values.
+	taxFlat   = "flat"
+	taxTable  = "table"
+	taxStripe = "stripe"
 
 	maxLines     = 50
 	maxLineQty   = 99

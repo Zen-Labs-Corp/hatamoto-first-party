@@ -136,14 +136,14 @@ func TestManifestDiscovery(t *testing.T) {
 		}
 	}
 	keys := settingKeys(t, m)
-	if len(keys) != 27 {
-		t.Errorf("settings = %v, want 27 keys", keys)
+	if len(keys) != 29 {
+		t.Errorf("settings = %v, want 29 keys", keys)
 	}
 	eq("settings", keys, []string{
 		"allow_promotion_codes", "collect_phone", "confirmation_text", "currency", "feed_enabled", "hold_minutes",
 		"invoice_creation", "low_stock_hour", "low_stock_threshold", "new_product_stock", "order_prefix", "owner_email", "prices_include_tax",
 		"retention_years", "return_address", "return_days", "sender_name", "shop_country", "shop_name",
-		"stripe_automatic_tax", "stripe_secret_key", "stripe_webhook_secret", "tax_rate_percent", "terms_path",
+		"stripe_automatic_tax", "stripe_secret_key", "stripe_webhook_secret", "tax_id_collection", "tax_mode", "tax_rate_percent", "terms_path",
 		"withdrawal", "withdrawal_days", "withdrawal_grace_days",
 	})
 	for k, want := range map[string]uint64{"jsonld.enrich": 1000, "builder.data": 450, "func_availability": 1000} {

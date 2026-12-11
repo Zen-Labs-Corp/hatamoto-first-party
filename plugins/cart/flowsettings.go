@@ -19,6 +19,8 @@ type flow struct {
 	OwnerEmail, TermsPath                    string
 	InclTax, AutoTax, Promo, Invoice, Phone  bool
 	TaxRate                                  float64
+	TaxMode                                  string
+	TaxIDs                                   bool
 	HoldMinutes                              int
 
 	WithdrawalMode, ReturnAddress                         string
@@ -46,7 +48,7 @@ func readFlow() (flow, error) {
 	base, err := readSettings()
 	f := flow{
 		settings: base, Country: "GB", InclTax: true, TermsPath: "/terms-of-sale", HoldMinutes: minHoldMinutes,
-		WithdrawalMode: "auto", WithdrawalDays: 14, GraceDays: 7, ReturnDays: 14, RetentionYears: 6, FeedEnabled: true,
+		TaxMode: taxFlat, WithdrawalMode: "auto", WithdrawalDays: 14, GraceDays: 7, ReturnDays: 14, RetentionYears: 6, FeedEnabled: true,
 	}
 	if err != nil {
 		return f, err
@@ -70,6 +72,10 @@ func readFlow() (flow, error) {
 		f.TaxRate = r
 	}
 	f.AutoTax = flag(sAutoTax, false)
+	if m := str(sTaxMode); m == taxFlat || m == taxTable || m == taxStripe {
+		f.TaxMode = m
+	}
+	f.TaxIDs = flag(sTaxIDs, false)
 	f.Promo = flag(sPromoCodes, false)
 	f.Invoice = flag(sInvoice, false)
 	f.Phone = flag(sCollectPhone, false)
@@ -118,6 +124,15 @@ var euCountries = map[string]bool{
 	"AT": true, "BE": true, "BG": true, "HR": true, "CY": true, "CZ": true, "DK": true, "EE": true, "FI": true,
 	"FR": true, "DE": true, "GR": true, "HU": true, "IE": true, "IT": true, "LV": true, "LT": true, "LU": true, "MT": true,
 	"NL": true, "PL": true, "PT": true, "RO": true, "SK": true, "SI": true, "ES": true, "SE": true,
+}
+
+// taxMode is the effective mode: stripe_automatic_tax true keeps its 0.1
+// meaning and wins.
+func (f flow) taxMode() string {
+	if f.AutoTax {
+		return taxStripe
+	}
+	return f.TaxMode
 }
 
 // withdrawalOn reports that the order page offers the right of withdrawal.

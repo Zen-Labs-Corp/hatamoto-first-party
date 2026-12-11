@@ -166,3 +166,20 @@ func TestFlowWithdrawalOn(t *testing.T) {
 		t.Errorf("euCountries = %d", len(euCountries))
 	}
 }
+
+func TestFlowTaxMode(t *testing.T) {
+	f := readFlowFrom(t, `{}`)
+	if f.TaxMode != "flat" || f.taxMode() != "flat" || f.TaxIDs {
+		t.Errorf("defaults: mode %q effective %q ids %v", f.TaxMode, f.taxMode(), f.TaxIDs)
+	}
+	f = readFlowFrom(t, `{"tax_mode":"table","tax_id_collection":true}`)
+	if f.taxMode() != "table" || !f.TaxIDs {
+		t.Errorf("table: mode %q ids %v", f.taxMode(), f.TaxIDs)
+	}
+	if f = readFlowFrom(t, `{"tax_mode":"bogus"}`); f.taxMode() != "flat" {
+		t.Errorf("bad value = %q, want flat", f.taxMode())
+	}
+	if f = readFlowFrom(t, `{"tax_mode":"table","stripe_automatic_tax":true}`); f.taxMode() != "stripe" {
+		t.Errorf("auto tax must win, got %q", f.taxMode())
+	}
+}
