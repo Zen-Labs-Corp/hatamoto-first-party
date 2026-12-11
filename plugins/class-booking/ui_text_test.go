@@ -65,3 +65,19 @@ func TestReadmeWalkinProduct(t *testing.T) {
 		t.Error("README still describes the old walk-in price")
 	}
 }
+
+func TestSaleSaysWhatItSettled(t *testing.T) {
+	js := uiFile(t, "customers.js")
+	for _, want := range []string{"out.settled", "CUSTOMER_STRINGS.settledOne"} {
+		if !strings.Contains(js, want) {
+			t.Errorf("customers.js lacks %q", want)
+		}
+	}
+	b, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "open pay-at-desk bookings") {
+		t.Error("README does not say a sale pays open desk bookings")
+	}
+}
