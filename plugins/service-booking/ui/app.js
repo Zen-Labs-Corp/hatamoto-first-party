@@ -63,12 +63,12 @@ const STRINGS = {
   depositLabel: "Deposit", cardOnFile: "Card on file", feeLabel: "No-show fee", refundPending: " (refund pending)", refundedMark: " (refunded)",
   vouchersTab: "Vouchers", searchHint: "Code, name or email", noVouchers: "No vouchers found.",
   code: "Code", forName: "For", balance: "Balance", expires: "Valid until", redeem: "Redeem", redeemArmed: "Confirm redeem",
-  redeemHint: "Click Confirm redeem to take this amount off the voucher.", redeemed: "Redeemed.", 
-  sell: "Sell", sold: "Sold. Code: ", print: "Print", buyer: "From", recipient: "To",
+  redeemHint: "Click Confirm redeem to take this amount off the voucher.", redeemed: "Redeemed.",
+  sell: "Sell", sold: "Sold. Code: ", printHint: "The frame cannot open links. Select the address, copy it and open it in a new tab to print.", buyer: "From", recipient: "To",
   buyerEmail: "Buyer email", recipientEmail: "Recipient email", message: "Message", sendOn: "Send on", payMethod: "Paid by",
   amountOnly: "Amount only", ledger: "History", showLedger: "History",
   statusActive: "active", statusUsed: "used", statusExpired: "expired", statusVoid: "void", statusPending: "unpaid",
-  exportCsv: "Export vouchers (CSV)", 
+  exportCsv: "Export vouchers (CSV)",
 };
 
 // Fixed texts for what chargeNoShow did; the amount is the booking's own.
@@ -1204,11 +1204,12 @@ function voucherLedger(rows) {
 }
 
 // sellResult shows the code of a voucher just sold and, when the server knows
-// the site address, a link to the printable page.
+// the site address, the printable address in a copy field (the frame cannot
+// open links).
 function sellResult(out) {
   const node = el("p", { className: "notice" }, STRINGS.sold, el("strong", { textContent: out.code }));
   if (typeof out.view_url === "string" && /^https?:\/\//.test(out.view_url)) {
-    node.append(" ", el("a", { href: out.view_url, target: "_blank", rel: "noopener", textContent: STRINGS.print }));
+    node.append(" ", copyField(out.view_url), " ", el("span", { className: "muted", textContent: STRINGS.printHint }));
   }
   return node;
 }

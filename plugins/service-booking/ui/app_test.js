@@ -279,13 +279,17 @@ assert.equal(voucherCsvRow().dataset.owner, "1");
 assert.equal(voucherCsvPath(), "/api/v1/p/service-booking/admin/exports/vouchers.csv");
 state.me = null;
 
-// a sold voucher shows its code; the print link only for a web address
+// a sold voucher shows its code; the printable address only for a web address,
+// in a read-only field (the sandboxed frame cannot open a link)
 const sold = sellResult({ code: "GV-ABCD-EFGH", view_url: "https://example.test/voucher?t=abc" });
 assert.match(sold.textContentAll, /GV-ABCD-EFGH/);
-assert.equal(sold.find((n) => n.tagName === "a").length, 1);
-assert.equal(sold.find((n) => n.tagName === "a")[0].href, "https://example.test/voucher?t=abc");
-assert.equal(sellResult({ code: "GV-ABCD-EFGH", view_url: "" }).find((n) => n.tagName === "a").length, 0);
-assert.equal(sellResult({ code: "GV-ABCD-EFGH", view_url: "javascript:alert(1)" }).find((n) => n.tagName === "a").length, 0);
+assert.equal(sold.find((n) => n.tagName === "a").length, 0, "no anchor: the frame cannot open it");
+const soldField = sold.find((n) => n.tagName === "input");
+assert.equal(soldField.length, 1);
+assert.equal(soldField[0].value, "https://example.test/voucher?t=abc");
+assert.equal(soldField[0].readOnly, true);
+assert.equal(sellResult({ code: "GV-ABCD-EFGH", view_url: "" }).find((n) => n.tagName === "input").length, 0);
+assert.equal(sellResult({ code: "GV-ABCD-EFGH", view_url: "javascript:alert(1)" }).find((n) => n.tagName === "input").length, 0);
 }
 
 console.log("ui/app_test.js ok");
