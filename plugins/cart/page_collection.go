@@ -244,6 +244,8 @@ func collectionListPage(p sdk.PageContext) sdk.PageContext {
 	cards := make([]collectionCard, len(cs))
 	for i, c := range cs {
 		n, has := counts[c.Slug]
+		// The cache holds members before the live stock rule: no honest count.
+		has = has && !hasStockRule(c)
 		cards[i] = collectionCard{Title: c.Title, Description: c.Description, Slug: c.Slug, Count: n, HasCount: has}
 	}
 	return placeBlock(p, secCollection, collectionListContent(cards))

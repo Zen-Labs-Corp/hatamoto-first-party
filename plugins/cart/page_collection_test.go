@@ -272,3 +272,15 @@ func TestCollectionsPageCallBudget(t *testing.T) {
 		t.Errorf("walks = %d", h.listCalls)
 	}
 }
+
+func TestCollectionsPageListNoCountWithStockRule(t *testing.T) {
+	stocked := collection{ID: 2, Slug: "stocked", Title: "Stocked", Kind: kindRules, Match: matchAll,
+		Rules: []collectionRule{{Field: ruleInStock}}, Published: true}
+	h := newCollectionPageHost(t, 5, summer(true), stocked)
+	h.cached["summer"], h.cached["stocked"] = true, true
+	out := runFilter(t, collectionsPageIn("/collections", nil))
+	html := renderSection(t, "cart_collection", out.Blocks[1].Content)
+	if n := strings.Count(html, "5 products"); n != 1 {
+		t.Errorf("%d counts shown, want only the collection without a stock rule:\n%s", n, html)
+	}
+}

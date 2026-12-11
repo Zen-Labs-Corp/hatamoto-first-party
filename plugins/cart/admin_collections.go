@@ -65,7 +65,7 @@ func serveCollections(sdk.HTTPRequest) sdk.HTTPResponse {
 	out := make([]collectionItem, len(cs))
 	for i, c := range cs {
 		out[i] = collectionItem{collection: normalizeCollection(c), Builtin: c.Slug == slugAll}
-		if n, ok := counts[c.Slug]; ok {
+		if n, ok := counts[c.Slug]; ok && !hasStockRule(c) {
 			out[i].Count = &n
 		}
 	}
@@ -194,7 +194,9 @@ func saveCollection(in collectionsPost) sdk.HTTPResponse {
 		if err != nil {
 			logStep("collection cache", err)
 		}
-		body["count"] = len(all[c.Slug])
+		if !hasStockRule(c) {
+			body["count"] = len(all[c.Slug])
+		}
 	} else if err != nil {
 		logStep("collection cache", err)
 	}

@@ -81,9 +81,10 @@ func TestAdminCollectionsList(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(got.Collections) != 2 || got.Collections[0]["slug"] != "all" || got.Collections[0]["builtin"] != true ||
-			got.Collections[0]["count"] != nil || got.Collections[1]["count"] != float64(14) {
+			got.Collections[0]["count"] != nil || got.Collections[1]["count"] != nil {
 			t.Errorf("%s collections = %v", role, got.Collections)
 		}
+		// knitwear has an in_stock rule, applied live: a cached size would be wrong.
 		if got.Limits["rules"] != 12 || got.Limits["entries"] != 500 || got.Limits["collections"] != 100 {
 			t.Errorf("limits = %v", got.Limits)
 		}
