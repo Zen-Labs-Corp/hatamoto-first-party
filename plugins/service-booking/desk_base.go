@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -46,4 +47,16 @@ func deskAudit(role, action string, bookingID, clientID *int64) error {
 func siteDayEnd(t time.Time, loc *time.Location) time.Time {
 	l := t.In(loc)
 	return localInstant(time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, time.UTC), 1440, loc)
+}
+
+// deskLog writes one warn line for a desk step that failed after its change
+// was stored: the step word and the host error code only, never a message,
+// a name or a note.
+func deskLog(step string, err error) {
+	code := "error"
+	var he *sdk.HostError
+	if errors.As(err, &he) {
+		code = he.Code
+	}
+	_ = callHost(sdk.FnLog, map[string]any{"level": "warn", "message": "service-booking desk " + step + " failed: " + code}, nil)
 }
