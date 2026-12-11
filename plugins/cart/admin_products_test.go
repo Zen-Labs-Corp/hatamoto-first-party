@@ -429,3 +429,140 @@ func TestPGOptionsArchiveAndRestore(t *testing.T) {
 		}
 	}
 }
+
+func variantsPost(role, id, body string) (sdk.HTTPResponse, error) {
+	r := adminRequest("POST", "/admin/products/{id}/variants", role)
+	r.PathValues = map[string]string{"id": id}
+	r.Body = body
+	return serve(r)
+}
+
+func TestAdminVariantsPostRefusals(t *testing.T) {
+	h := productHost(t, productRowsOwner)
+	rows := make([]string, 26)
+	for i := range rows {
+		rows[i] = `{"key":"k` + strings.Repeat("x", i) + `","price":1}`
+	}
+	for name, c := range map[string]struct{ body, want string }{
+		"26 rows":      {`{"rows":[` + strings.Join(rows, ",") + `]}`, "bad request"},
+		"no rows":      {`{"rows":[]}`, "bad request"},
+		"duplicate":    {`{"rows":[{"key":"s"},{"key":"s"}]}`, "bad request"},
+		"bad key":      {`{"rows":[{"key":"No Key"}]}`, "Unknown variant"},
+		"negative":     {`{"rows":[{"key":"s","price":-1}]}`, "whole amount"},
+		"fraction":     {`{"rows":[{"key":"s","price":1.5}]}`, "bad request"},
+		"huge cost":    {`{"rows":[{"key":"s","cost":2000000000}]}`, "whole amount"},
+		"barcode":      {`{"rows":[{"key":"s","barcode":"123"}]}`, "barcode"},
+		"sku":          {`{"rows":[{"key":"s","sku":"` + strings.Repeat("a", 65) + `"}]}`, "SKU"},
+		"oversell":     {`{"rows":[{"key":"s","oversell":"maybe"}]}`, "stop or keep"},
+		"tax class":    {`{"rows":[{"key":"s","tax_class":"super"}]}`, "tax class"},
+		"note html":    {`{"rows":[{"key":"s","oversell_text":"<b>x</b>"}]}`, "plain text"},
+		"image id":     {`{"rows":[{"key":"s","image_id":"a b"}]}`, "image id"},
+		"weight":       {`{"rows":[{"key":"s","weight_g":-1}]}`, "weight"},
+		"unknown json": {`{"rows":[{"key":"s","stock":4}]}`, "bad request"},
+	} {
+		resp, _ := variantsPost("owner", "p-jumper", c.body)
+		if resp.Status != 400 || !strings.Contains(resp.Body, c.want) {
+			t.Errorf("%s = %d %s", name, resp.Status, resp.Body)
+		}
+	}
+	if resp, _ := variantsPost("editor", "p-jumper", `{"rows":[{"key":"s","price":1}]}`); resp.Status != 403 {
+		t.Errorf("editor = %d", resp.Status)
+	}
+	if len(h.calls) != 0 {
+		t.Errorf("a refusal made db calls: %v", h.calls)
+	}
+}
+
+func TestAdminVariantsPostSendsSetFlags(t *testing.T) {
+	h := productHost(t, productRowsOwner)
+	h.answer = func(c call) (string, error) {
+		return `{"known":true,"keeps":true,"saved":["s","m"]}`, nil
+	}
+	resp, _ := variantsPost("owner", "p-jumper", `{"rows":[{"key":"s","price":null,"compare_at":900,"cost":300,"archive":false},{"key":"m","sku":" M-1 "}]}`)
+	if resp.Status != 200 || !strings.Contains(resp.Body, `"saved":["s","m"]`) {
+		t.Fatalf("ok = %d %s", resp.Status, resp.Body)
+	}
+	var sent []map[string]any
+	if err := json.Unmarshal([]byte(h.calls[0].args[1].(string)), &sent); err != nil {
+		t.Fatal(err)
+	}
+	s, m := sent[0], sent[1]
+	if s["set_price"] != true || s["price"] != nil || s["set_compare_at"] != true || s["compare_at"] != float64(900) ||
+		s["set_cost"] != true || s["archive"] != false || s["set_weight"] != false {
+		t.Errorf("row s = %v", s)
+	}
+	if m["set_price"] != false || m["sku"] != "M-1" || m["archive"] != nil {
+		t.Errorf("row m = %v", m)
+	}
+	h.answer = func(c call) (string, error) { return `{"known":false,"keeps":true,"saved":[]}`, nil }
+	if resp, _ := variantsPost("owner", "p-jumper", `{"rows":[{"key":"zz","price":1}]}`); resp.Status != 400 {
+		t.Errorf("unknown key = %d", resp.Status)
+	}
+	h.answer = func(c call) (string, error) { return `{"known":true,"keeps":false,"saved":[]}`, nil }
+	if resp, _ := variantsPost("owner", "p-jumper", `{"rows":[{"key":"s","archive":true}]}`); resp.Status != 409 {
+		t.Errorf("archive all = %d", resp.Status)
+	}
+	assertGuardWords(t, saveVariantsSQL)
+	if strings.Contains(saveVariantsSQL, ";") || strings.Contains(strings.ToUpper(saveVariantsSQL), "STOCK") {
+		t.Error("saveVariantsSQL must be one statement and never touch stock")
+	}
+}
+
+func TestPGVariantsPostEdits(t *testing.T) {
+	e := openPG(t)
+	e.entities = func(map[string]any) (string, error) { return productEntry, nil }
+	if resp, _ := productGet("owner", "p-jumper"); resp.Status != 200 {
+		t.Fatalf("get = %d %s", resp.Status, resp.Body)
+	}
+	post := func(body string) (int, string) {
+		resp, err := variantsPost("owner", "p-jumper", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Status, resp.Body
+	}
+	// The import copied only the price the entry set: m inherits.
+	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper' AND key = 'm' AND price IS NULL`); c != 1 {
+		t.Fatalf("m inherits = %d", c)
+	}
+	if code, body := post(`{"rows":[{"key":"m","price":4500,"compare_at":5000,"cost":1000,"sku":"J-M","barcode":"12345678","oversell":"continue","oversell_text":"Ships in two weeks","tax_class":"reduced","weight_g":600},{"key":"s","price":null}]}`); code != 200 {
+		t.Fatalf("edit = %d %s", code, body)
+	}
+	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper' AND key = 'm' AND price = 4500 AND compare_at = 5000 AND cost = 1000
+	  AND sku = 'J-M' AND barcode = '12345678' AND oversell = 'continue' AND tax_class = 'reduced' AND weight_g = 600 AND oversell_text = 'Ships in two weeks'`); c != 1 {
+		t.Error("row m not saved")
+	}
+	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper' AND key = 's' AND price IS NULL`); c != 1 {
+		t.Error("a null price must clear to inherit")
+	}
+	// Clear compare-at and weight; the other fields stay.
+	if code, _ := post(`{"rows":[{"key":"m","compare_at":null,"weight_g":null}]}`); code != 200 {
+		t.Fatal("clear failed")
+	}
+	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper' AND key = 'm' AND compare_at IS NULL AND weight_g IS NULL AND price = 4500 AND sku = 'J-M'`); c != 1 {
+		t.Error("clear touched other fields")
+	}
+	// An unknown key writes nothing, even for the known row beside it.
+	if code, _ := post(`{"rows":[{"key":"m","price":1},{"key":"nope","price":1}]}`); code != 400 {
+		t.Errorf("unknown key = %d", code)
+	}
+	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper' AND key = 'm' AND price = 4500`); c != 1 {
+		t.Error("a refused save wrote a row")
+	}
+	// Archive one, then the last one is refused, then restore.
+	if code, _ := post(`{"rows":[{"key":"m","archive":true}]}`); code != 200 {
+		t.Fatal("archive failed")
+	}
+	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper' AND key = 'm' AND archived_at IS NOT NULL`); c != 1 {
+		t.Error("m not archived")
+	}
+	if code, _ := post(`{"rows":[{"key":"s","archive":true}]}`); code != 409 {
+		t.Errorf("archive the last = %d, want 409", code)
+	}
+	if code, _ := post(`{"rows":[{"key":"m","archive":false}]}`); code != 200 {
+		t.Fatal("restore failed")
+	}
+	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper' AND archived_at IS NULL`); c != 2 {
+		t.Errorf("live = %d", c)
+	}
+}

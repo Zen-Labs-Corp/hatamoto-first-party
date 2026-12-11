@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -205,8 +206,6 @@ func serveProduct(r sdk.HTTPRequest) sdk.HTTPResponse {
 		"oversell_default": s.OversellDefault,
 	})
 }
-
-func serveVariantsPost(sdk.HTTPRequest) sdk.HTTPResponse { return unavailable() }
 
 // optionsInput is the body of POST /admin/products/{id}: the options as the
 // screen wants them and as it read them (was), so a stale screen is refused.
@@ -456,4 +455,186 @@ func serveProductPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return jsonReply(409, failBody("changed"))
 	}
 	return jsonReply(200, map[string]any{"ok": true, "added": res.Added, "archived": res.Archived, "variants": len(grid)})
+}
+
+// maxGridRows is the most rows one POST /admin/products/{id}/variants takes:
+// the screen saves in chunks of this size so the 16 KiB body cap holds.
+const maxGridRows = 25
+
+// optNum is a number a row may set, clear (null) or leave out (unchanged).
+type optNum[T int | int64] struct {
+	Set bool
+	Val *T
+}
+
+func (o *optNum[T]) UnmarshalJSON(b []byte) error {
+	o.Set = true
+	if string(b) == "null" {
+		o.Val = nil
+		return nil
+	}
+	var v T
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	o.Val = &v
+	return nil
+}
+
+// variantInput is one grid row of the request. A field left out keeps the
+// stored value. A null price, compare-at, cost or weight clears it, so the
+// variant inherits the product's again.
+type variantInput struct {
+	Key          string        `json:"key"`
+	Price        optNum[int64] `json:"price"`
+	CompareAt    optNum[int64] `json:"compare_at"`
+	Cost         optNum[int64] `json:"cost"`
+	WeightG      optNum[int]   `json:"weight_g"`
+	SKU          *string       `json:"sku"`
+	Barcode      *string       `json:"barcode"`
+	ImageID      *string       `json:"image_id"`
+	TaxClass     *string       `json:"tax_class"`
+	Oversell     *string       `json:"oversell"`
+	OversellText *string       `json:"oversell_text"`
+	Archive      *bool         `json:"archive"`
+}
+
+type variantsInput struct {
+	Rows []variantInput `json:"rows"`
+}
+
+// saveRow is a variantInput as saveVariantsSQL reads it.
+type saveRow struct {
+	Key          string  `json:"key"`
+	SetPrice     bool    `json:"set_price"`
+	Price        *int64  `json:"price"`
+	SetCompareAt bool    `json:"set_compare_at"`
+	CompareAt    *int64  `json:"compare_at"`
+	SetCost      bool    `json:"set_cost"`
+	Cost         *int64  `json:"cost"`
+	SetWeight    bool    `json:"set_weight"`
+	WeightG      *int    `json:"weight_g"`
+	SKU          *string `json:"sku"`
+	Barcode      *string `json:"barcode"`
+	ImageID      *string `json:"image_id"`
+	TaxClass     *string `json:"tax_class"`
+	Oversell     *string `json:"oversell"`
+	OversellText *string `json:"oversell_text"`
+	Archive      *bool   `json:"archive"`
+}
+
+var imageIDRe = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
+
+const maxOversellText = 80
+
+// checkMoney is false for a negative amount or one above the money cap.
+func checkMoney(o optNum[int64]) bool { return o.Val == nil || *o.Val >= 0 && *o.Val <= maxMoney }
+
+// checkRow returns a refusal for one row, "" when it is fine.
+func checkRow(in variantInput) string {
+	label := in.Key
+	if label == "" {
+		label = "the product"
+	}
+	switch {
+	case in.Key != "" && !variantKeyRe.MatchString(in.Key):
+		return "Unknown variant."
+	case !checkMoney(in.Price) || !checkMoney(in.CompareAt) || !checkMoney(in.Cost):
+		return label + ": a price takes a whole amount from 0 to " + strconv.Itoa(maxMoney) + "."
+	case in.WeightG.Val != nil && (*in.WeightG.Val < 0 || *in.WeightG.Val > maxWeightG):
+		return label + ": the weight is out of range."
+	case in.SKU != nil && utf8.RuneCountInString(strings.TrimSpace(*in.SKU)) > maxSKU:
+		return label + ": the SKU takes at most " + strconv.Itoa(maxSKU) + " characters."
+	case in.Barcode != nil && *in.Barcode != "" && !gtinRe.MatchString(*in.Barcode):
+		return label + ": a barcode is 8, 12, 13 or 14 digits."
+	case in.ImageID != nil && *in.ImageID != "" && !imageIDRe.MatchString(*in.ImageID):
+		return label + ": the image id is not valid."
+	case in.TaxClass != nil && !slices.Contains([]string{"", "standard", "reduced", "zero"}, *in.TaxClass):
+		return label + ": the tax class is not valid."
+	case in.Oversell != nil && *in.Oversell != oversellDeny && *in.Oversell != oversellContinue:
+		return label + ": at zero stock is stop or keep selling."
+	case in.OversellText != nil && (utf8.RuneCountInString(*in.OversellText) > maxOversellText || strings.ContainsFunc(*in.OversellText,
+		func(r rune) bool { return r < ' ' || r == 0x7f || r == '<' || r == '>' })):
+		return label + ": the back-order note is plain text of at most " + strconv.Itoa(maxOversellText) + " characters."
+	}
+	return ""
+}
+
+// saveVariantsSQL applies the rows of $2 to the variants of product $1 in one
+// statement, or to none of them: nothing is written when a key is unknown or
+// when the rows would archive every variant (the product would fall back to
+// its entry). A row sets a column only when it carries the field. $3 is now.
+const saveVariantsSQL = `WITH r AS (
+  SELECT * FROM jsonb_to_recordset($2::jsonb) AS x(key text, set_price boolean, price bigint, set_compare_at boolean,
+    compare_at bigint, set_cost boolean, cost bigint, set_weight boolean, weight_g integer, sku text, barcode text,
+    image_id text, tax_class text, oversell text, oversell_text text, archive boolean)),
+chk AS (
+  SELECT (SELECT count(*) FROM r) = (SELECT count(*) FROM variants v JOIN r ON r.key = v.key WHERE v.product_id = $1) AS known,
+    EXISTS (SELECT 1 FROM variants v LEFT JOIN r ON r.key = v.key
+      WHERE v.product_id = $1 AND NOT COALESCE(r.archive, v.archived_at IS NOT NULL)) AS keeps),
+up AS (
+  UPDATE variants v SET
+    price = CASE WHEN r.set_price THEN r.price ELSE v.price END,
+    compare_at = CASE WHEN r.set_compare_at THEN r.compare_at ELSE v.compare_at END,
+    cost = CASE WHEN r.set_cost THEN r.cost ELSE v.cost END,
+    weight_g = CASE WHEN r.set_weight THEN r.weight_g ELSE v.weight_g END,
+    sku = COALESCE(r.sku, v.sku), barcode = COALESCE(r.barcode, v.barcode), image_id = COALESCE(r.image_id, v.image_id),
+    tax_class = COALESCE(r.tax_class, v.tax_class), oversell = COALESCE(r.oversell, v.oversell),
+    oversell_text = COALESCE(r.oversell_text, v.oversell_text),
+    archived_at = CASE WHEN r.archive IS NULL THEN v.archived_at WHEN r.archive THEN COALESCE(v.archived_at, $3::timestamptz) END
+  FROM r WHERE v.product_id = $1 AND v.key = r.key AND (SELECT known AND keeps FROM chk)
+  RETURNING v.key)
+SELECT jsonb_build_object('known', (SELECT known FROM chk), 'keeps', (SELECT keeps FROM chk),
+  'saved', COALESCE((SELECT jsonb_agg(key) FROM up), '[]'::jsonb))`
+
+// serveVariantsPost answers POST /admin/products/{id}/variants: price,
+// compare-at, cost, codes, weight, image, tax class, the at-zero rule and
+// archive for up to 25 rows. Stock is not edited here (POST /admin/stock).
+func serveVariantsPost(r sdk.HTTPRequest) sdk.HTTPResponse {
+	id := r.PathValues["id"]
+	var in variantsInput
+	if !validProductID(id) || decodeBody(r, &in) != "" || len(in.Rows) < 1 || len(in.Rows) > maxGridRows {
+		return failReply(400, "bad request")
+	}
+	if !ownerOnly(r.User) {
+		return forbidden()
+	}
+	rows := make([]saveRow, len(in.Rows))
+	seen := map[string]bool{}
+	for i, v := range in.Rows {
+		if msg := checkRow(v); msg != "" {
+			return failReply(400, msg)
+		}
+		if seen[v.Key] {
+			return failReply(400, "bad request")
+		}
+		seen[v.Key] = true
+		if v.SKU != nil {
+			sku := strings.TrimSpace(*v.SKU)
+			v.SKU = &sku
+		}
+		rows[i] = saveRow{Key: v.Key, SetPrice: v.Price.Set, Price: v.Price.Val, SetCompareAt: v.CompareAt.Set, CompareAt: v.CompareAt.Val,
+			SetCost: v.Cost.Set, Cost: v.Cost.Val, SetWeight: v.WeightG.Set, WeightG: v.WeightG.Val, SKU: v.SKU, Barcode: v.Barcode,
+			ImageID: v.ImageID, TaxClass: v.TaxClass, Oversell: v.Oversell, OversellText: v.OversellText, Archive: v.Archive}
+	}
+	arg, err := json.Marshal(rows)
+	if err != nil {
+		return unavailable()
+	}
+	var res struct {
+		Known bool     `json:"known"`
+		Keeps bool     `json:"keeps"`
+		Saved []string `json:"saved"`
+	}
+	if err := dbJSON(saveVariantsSQL, &res, id, string(arg), stamp(now())); err != nil {
+		logStep("variants save", err)
+		return unavailable()
+	}
+	switch {
+	case !res.Known:
+		return failReply(400, "Unknown variant.")
+	case !res.Keeps:
+		return failReply(409, "A product keeps at least one variant.")
+	}
+	return jsonReply(200, map[string]any{"ok": true, "saved": res.Saved})
 }
