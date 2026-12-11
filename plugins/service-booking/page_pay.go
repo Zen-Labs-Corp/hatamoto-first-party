@@ -12,6 +12,8 @@ import (
 // stored deposit and fee, the currency, and the link of the newest pending
 // session that is still open.
 const payViewSQL = `SELECT jsonb_build_object('deposit', b.deposit_cents, 'fee', b.noshow_fee_cents, 'currency', b.currency,
+   'voucher_cents', b.voucher_cents, 'voucher_code', (SELECT v.code FROM sbk_vouchers v WHERE v.id = b.voucher_id),
+   'voucher_balance', (SELECT v.balance_cents FROM sbk_vouchers v WHERE v.id = b.voucher_id),
    'url', (SELECT y.checkout_url FROM sbk_payments y WHERE y.booking_id = b.id AND y.kind = b.payment_mode AND y.status = 'pending'
      AND y.session_expires_at > now() ORDER BY y.id DESC LIMIT 1))
  FROM sbk_bookings b WHERE b.id = $1::bigint`
@@ -21,6 +23,10 @@ type payView struct {
 	Fee      int64   `json:"fee"`
 	Currency string  `json:"currency"`
 	URL      *string `json:"url"`
+
+	VoucherCents   int64   `json:"voucher_cents"`
+	VoucherCode    *string `json:"voucher_code"`
+	VoucherBalance int64   `json:"voucher_balance"`
 }
 
 // amountText is "30 EUR": the amount and its currency code.
@@ -64,6 +70,13 @@ func pagePay(p sdk.PageContext, set settings, key []byte, secret string, h *held
 		c["deposit_label"], c["to_pay"], c["to_pay_now"] = label, amountText(v.Deposit, v.Currency), amountText(v.Deposit, v.Currency)
 		c["policy"] = depositPolicy(freeBy, catalogNow(), set.Loc)
 		c["button"], c["button_hint"] = "Pay deposit", "You enter your card on Stripe's page."
+		c["voucher_action"] = routePrefix + routeVoucherCheck
+		if v.VoucherCode != nil && v.VoucherCents > 0 {
+			c["voucher_line"] = "Gift voucher " + *v.VoucherCode + ": " + amountText(v.VoucherBalance, v.Currency) + " on it"
+			c["voucher_minus"] = "-" + amountText(v.VoucherCents, v.Currency)
+			c["to_pay_now"] = amountText(max(v.Deposit-v.VoucherCents, 0), v.Currency)
+			c["voucher_left"] = amountText(max(v.VoucherBalance-v.VoucherCents, 0), v.Currency) + " stays on it"
+		}
 	default:
 		c["card_text"] = "We save your card with Stripe. Nothing is charged now."
 		c["fee_text"] = "If you miss the visit without cancelling, a " + amountText(v.Fee, v.Currency) + " no-show fee is charged."
@@ -75,8 +88,25 @@ func pagePay(p sdk.PageContext, set settings, key []byte, secret string, h *held
 	}
 	if p.Query[qStep] == "agree" {
 		c["problem"] = "Please tick the box to agree."
+	} else if text, ok := payVoucherProblems[p.Query[qStep]]; ok && b.PaymentMode == "deposit" {
+		c["problem"] = text
+	} else if p.Query[qStep] == stepVoucherExpired && b.PaymentMode == "deposit" {
+		c["problem"] = "This voucher has expired."
+		if day, ok := parseDate(p.Query[qDate]); ok {
+			c["problem"] = "This voucher expired on " + day.Format("2 Jan 2006") + "."
+		}
 	}
 	return placeBlock(p, "sbk_pay", c)
+}
+
+// payVoucherProblems are the words the pay step shows after a voucher check. The
+// expired answer names the voucher's date and is built where it is shown.
+var payVoucherProblems = map[string]string{
+	stepVoucherBlocked:   "Too many tries. Please ask the salon.",
+	stepVoucherBad:       "That code did not work.",
+	stepVoucherPaying:    "Finish or wait for the open card payment before adding a voucher.",
+	stepVoucherNoDeposit: "Bring your voucher to the salon.",
+	stepVoucherOK:        "Voucher applied.",
 }
 
 // depositPolicy is the pay step's policy line. Once the free-cancel cutoff has

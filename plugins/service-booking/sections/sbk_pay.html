@@ -5,13 +5,21 @@
 <h2>{{$c.title}}</h2>
 <p class="sbk-summary">{{$c.summary}}</p>
 {{with $c.to_pay}}<p>{{$c.deposit_label}}: <strong>{{.}}</strong></p>
+{{end}}{{with $c.voucher_line}}<p class="sbk-summary">{{.}}</p>
+{{end}}{{with $c.voucher_minus}}<p>Gift voucher: <strong>{{.}}</strong></p>
 {{end}}{{with $c.to_pay_now}}<p>To pay now: <strong>{{.}}</strong></p>
+{{end}}{{with $c.voucher_left}}<p class="sbk-summary">{{.}}</p>
 {{end}}{{with $c.card_text}}<p>{{.}}</p>
 {{end}}{{with $c.fee_text}}<p>{{.}}</p>
 {{end}}{{with $c.policy}}<p class="sbk-policy">{{.}}</p>
 {{end}}{{with $c.held_until}}<p>{{.}}</p>{{end}}
 {{with $c.problem}}<p role="alert">{{.}}</p>{{end}}
-{{if $c.pay_href}}<p><a href="{{$c.pay_href}}">{{$c.pay_label}}</a></p>
+{{with $c.voucher_action}}<form method="post" action="{{.}}" class="sbk-voucher">
+<p><label>Gift voucher code <input type="text" name="code" autocomplete="off" maxlength="40"></label></p>
+<input type="hidden" name="t" value="{{$c.token}}">
+<button type="submit">Apply</button>
+</form>
+{{end}}{{if $c.pay_href}}<p><a href="{{$c.pay_href}}">{{$c.pay_label}}</a></p>
 {{else}}<form method="post" action="{{$c.action}}">
 <p><label><input type="checkbox" name="agree" value="1" required> {{$c.agree_label}}</label></p>
 <input type="hidden" name="t" value="{{$c.token}}">

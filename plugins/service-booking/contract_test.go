@@ -106,12 +106,6 @@ func TestContractNames(t *testing.T) {
 	}
 }
 
-// contractNotYetDeclared are voucher routes the contract names that
-// plugin.json does not declare yet; each route todo removes its own entry.
-var contractNotYetDeclared = map[string]bool{
-	"POST /vouchers/check": true,
-}
-
 // TestContractScaffoldRoutes: the section 7 rows owned by the scaffold, pay, desk
 // or vouchers and the section 6 rows owned by book, pay or vouchers are exactly
 // plugin.json's routes, with the same access (the routes in section 6 are
@@ -127,17 +121,17 @@ func TestContractScaffoldRoutes(t *testing.T) {
 		t.Fatalf("%d scaffold routes in CONTRACT.md, want 16", len(want))
 	}
 	for _, r := range contractRows(contractSection(t, "6")) {
-		if k := unquote(r[0]); (r[2] == "book" || r[2] == "pay" || r[2] == "vouchers") && !contractNotYetDeclared[k] {
+		if k := unquote(r[0]); r[2] == "book" || r[2] == "pay" || r[2] == "vouchers" {
 			want[k] = "public"
 		}
 	}
 	for _, r := range contractRows(contractSection(t, "7")) {
-		if k := unquote(r[0]); (r[2] == "pay" || r[2] == "desk" || r[2] == "vouchers") && !contractNotYetDeclared[k] && (strings.HasPrefix(k, "GET ") || strings.HasPrefix(k, "POST ")) {
+		if k := unquote(r[0]); (r[2] == "pay" || r[2] == "desk" || r[2] == "vouchers") && (strings.HasPrefix(k, "GET ") || strings.HasPrefix(k, "POST ")) {
 			want[k] = r[1]
 		}
 	}
-	if len(want) != 43 {
-		t.Fatalf("%d scaffold, book, pay, desk and vouchers routes in CONTRACT.md, want 43", len(want))
+	if len(want) != 44 {
+		t.Fatalf("%d scaffold, book, pay, desk and vouchers routes in CONTRACT.md, want 44", len(want))
 	}
 	got := map[string]bool{}
 	for _, r := range loadManifest(t).Routes {

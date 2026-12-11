@@ -23,6 +23,8 @@ func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return servePay(r), true
 	case r.Method == http.MethodPost && r.Pattern == routeVoucherBuy:
 		return serveVoucherBuy(r), true
+	case r.Method == http.MethodPost && r.Pattern == routeVoucherCheck:
+		return serveVoucherCheck(r), true
 	case r.Method == http.MethodPost && r.Pattern == routeWebhook:
 		return serveStripeWebhook(r), true
 	case r.Method == http.MethodPost && r.Pattern == routeMove:
