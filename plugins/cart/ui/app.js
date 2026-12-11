@@ -1,13 +1,14 @@
-// Shop admin page: Orders, Customers, Stock, Products, Delivery, Tax and Emails. The tab modules (orders.js,
-// customers.js, stock.js, products.js, delivery.js, tax.js, emails.js) and the helpers (common.js) are plain
-// scripts that share this page's globals.
-const TABS = ["orders", "customers", "stock", "products", "delivery", "tax", "emails"];
+// Shop admin page: Orders, Customers, Stock, Products, Collections, Delivery, Tax and Emails. The tab modules
+// (orders.js, customers.js, stock.js, products.js, collections.js, delivery.js, tax.js, emails.js) and the helpers
+// (common.js) are plain scripts that share this page's globals.
+const TABS = ["orders", "customers", "stock", "products", "collections", "delivery", "tax", "emails"];
 
 const OPENERS = {
   orders: () => (typeof OrdersTab !== "undefined" ? OrdersTab.open() : soon("orders")),
   customers: () => (typeof CustomersTab !== "undefined" ? CustomersTab.open() : soon("customers")),
   stock: () => (typeof StockTab !== "undefined" ? StockTab.open() : soon("stock")),
   products: () => (typeof ProductsTab !== "undefined" ? ProductsTab.open() : soon("products")),
+  collections: () => (typeof CollectionsTab !== "undefined" ? CollectionsTab.open() : soon("collections")),
   delivery: () => (typeof DeliveryTab !== "undefined" ? DeliveryTab.open() : soon("delivery")),
   tax: () => (typeof TaxTab !== "undefined" ? TaxTab.open() : soon("tax")),
   emails: () => (typeof EmailsTab !== "undefined" ? EmailsTab.open() : soon("emails")),

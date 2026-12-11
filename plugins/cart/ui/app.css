@@ -63,6 +63,11 @@ th.num, td.num { text-align: right; white-space: nowrap; }
 .chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 4px 0 8px; border: 1px solid var(--color-kinu, #e2e0da); border-radius: 10px; }
 .chip button { padding: 0 6px; border: 0; background: none; }
+.entries { margin: 0; padding: 0; list-style: none; }
+.entries li { border-bottom: 1px solid var(--color-kinu, #e2e0da); }
+.entries li > span:first-child { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
+input.slug { width: 14em; }
+h3 { font-size: 14px; margin: 16px 0 6px; }
 .history-list { margin: 0; padding-left: 18px; }
 tr[hidden] { display: none !important; }
 .zone-card { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--color-kinu, #e2e0da); border-radius: 6px; }
