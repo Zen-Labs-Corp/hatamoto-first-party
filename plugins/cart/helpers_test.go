@@ -45,8 +45,13 @@ type fakeHost struct {
 	// it as an unavailable host. fetches records every call's arguments.
 	fetch   func(args map[string]any) (string, error)
 	fetches []map[string]any
-	mails   []map[string]any // the arguments of each mail.send call
-	logs    []string         // the message of each log call
+	// variants answers the variant table reads (sqlVariantsFor, sqlVariantsMany);
+	// nil answers null, so products keep their entry variants. They are
+	// recorded in variantCalls, not in calls.
+	variants     func(c call) (string, error)
+	variantCalls []call
+	mails        []map[string]any // the arguments of each mail.send call
+	logs         []string         // the message of each log call
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
@@ -99,6 +104,18 @@ func newFakeHost(t *testing.T) *fakeHost {
 			h.mails = append(h.mails, a)
 			return nil
 		case sdk.FnDBQuery, sdk.FnDBExec:
+			if sql == sqlVariantsFor || sql == sqlVariantsMany {
+				c := call{fn, sql, ar}
+				h.variantCalls = append(h.variantCalls, c)
+				cell := "null"
+				if h.variants != nil {
+					var err error
+					if cell, err = h.variants(c); err != nil {
+						return err
+					}
+				}
+				return jsonInto(`{"rows":[[`+cell+`]]}`, out)
+			}
 			h.calls = append(h.calls, call{fn, sql, ar})
 			cell := "null"
 			if h.answer != nil {

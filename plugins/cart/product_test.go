@@ -31,7 +31,7 @@ func TestProductParse(t *testing.T) {
 	if p.Rules.Step != 2 || p.Rules.Min != 4 || p.Rules.Max != 8 {
 		t.Errorf("rules = %+v", p.Rules)
 	}
-	want := []variant{{"moss", "Moss", 1400}, {"sand", "Sand", 1400}, {"ink", "Ink", 1550}}
+	want := []variant{{Key: "moss", Label: "Moss", Price: 1400}, {Key: "sand", Label: "Sand", Price: 1400}, {Key: "ink", Label: "Ink", Price: 1550}}
 	if len(p.Variants) != len(want) {
 		t.Fatalf("variants = %+v", p.Variants)
 	}
@@ -94,7 +94,7 @@ func TestProductGone(t *testing.T) {
 }
 
 func TestVariantResolve(t *testing.T) {
-	with := product{Price: 1400, Variants: []variant{{"moss", "Moss", 1400}, {"ink", "Ink", 1550}}}
+	with := product{Price: 1400, Variants: []variant{{Key: "moss", Label: "Moss", Price: 1400}, {Key: "ink", Label: "Ink", Price: 1550}}}
 	without := product{Price: 900}
 	for _, c := range []struct {
 		name string
@@ -103,7 +103,7 @@ func TestVariantResolve(t *testing.T) {
 		want variant
 		code string
 	}{
-		{"match", with, "ink", variant{"ink", "Ink", 1550}, ""},
+		{"match", with, "ink", variant{Key: "ink", Label: "Ink", Price: 1550}, ""},
 		{"unknown", with, "red", variant{}, "unknown"},
 		{"empty on variants", with, "", variant{}, "unknown"},
 		{"html key", with, "<b>", variant{}, "unknown"},
@@ -244,8 +244,72 @@ func TestPriceRange(t *testing.T) {
 	if lo, hi := (product{Price: 500}).priceRange(); lo != 500 || hi != 500 {
 		t.Errorf("plain = %d %d", lo, hi)
 	}
-	p := product{Price: 500, Variants: []variant{{"a", "A", 900}, {"b", "B", 400}, {"c", "C", 700}}}
+	p := product{Price: 500, Variants: []variant{{Key: "a", Label: "A", Price: 900}, {Key: "b", Label: "B", Price: 400}, {Key: "c", Label: "C", Price: 700}}}
 	if lo, hi := p.priceRange(); lo != 400 || hi != 900 {
 		t.Errorf("variants = %d %d", lo, hi)
+	}
+}
+
+const tableRows = `{"options":[{"name":"Size","values":["S","M"]},{"name":"Colour","values":["Red"]}],
+ "variants":[{"key":"s-red","option1":"S","option2":"Red","price":null,"sku":"TEE-S","barcode":"4006381333931","weight_g":200,"position":2},
+ {"key":"m-red","option1":"M","option2":"Red","price":1900,"compare_at":2400,"oversell":"continue","oversell_text":"Ships in May","position":1}]}`
+
+func TestVariantTableOverridesEntry(t *testing.T) {
+	h := hostWithProduct(t, productJSON)
+	// No plugin rows: the entry variants are unchanged.
+	p, code := getProduct("p1", "GBP")
+	if code != "" || p.Table || len(p.Variants) != 3 || p.Variants[0].Key != "moss" {
+		t.Fatalf("fallback = %+v, %q", p, code)
+	}
+	if len(h.variantCalls) != 1 || len(h.calls) != 0 {
+		t.Errorf("variant reads %d, other db calls %d", len(h.variantCalls), len(h.calls))
+	}
+	// Plugin rows win, in position order, NULL price inherits the product's.
+	h.variants = func(call) (string, error) { return tableRows, nil }
+	p, code = getProduct("p1", "GBP")
+	if code != "" || !p.Table || len(p.Variants) != 2 || len(p.Options) != 2 {
+		t.Fatalf("table = %+v, %q", p, code)
+	}
+	if p.Variants[0].Key != "s-red" || p.Variants[0].Label != "S / Red" || p.Variants[0].Price != 1400 {
+		t.Errorf("first = %+v", p.Variants[0])
+	}
+	m := p.Variants[1]
+	if m.Price != 1900 || m.CompareAt != 2400 || m.Oversell != oversellContinue || m.OversellText != "Ships in May" || m.Opts != [3]string{"M", "Red", ""} {
+		t.Errorf("second = %+v", m)
+	}
+	if x := p.VarExtra["s-red"]; x.SKU != "TEE-S" || x.GTIN != "4006381333931" || x.WeightG != 200 {
+		t.Errorf("extras = %+v", x)
+	}
+}
+
+func TestVariantTableBaseRow(t *testing.T) {
+	p := product{ID: "p1", Price: 500, SKU: "OLD"}
+	applyVariantRows(&p, variantRows{Variants: []variantRow{{Key: "", Price: ptr(int64(700)), SKU: "NEW", Oversell: "continue"}}})
+	if !p.Table || len(p.Variants) != 0 || p.Price != 700 || p.SKU != "NEW" || p.Base.Oversell != oversellContinue {
+		t.Errorf("base row = %+v", p)
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func TestVariantReadFailsClosed(t *testing.T) {
+	h := hostWithProduct(t, productJSON)
+	h.variants = func(call) (string, error) {
+		return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+	}
+	if _, code := getProduct("p1", "GBP"); code != "error" {
+		t.Errorf("code %q want error", code)
+	}
+}
+
+func TestVariantReaderSQL(t *testing.T) {
+	for name, sql := range map[string]string{"one": sqlVariantsFor, "many": sqlVariantsMany} {
+		assertGuardWords(t, sql)
+		if !strings.Contains(sql, "archived_at IS NULL") {
+			t.Errorf("%s: archived rows must be filtered in SQL", name)
+		}
+		if strings.Contains(strings.ToLower(sql), "cost") || strings.Contains(sql, ";") {
+			t.Errorf("%s: must not select cost and must be one statement", name)
+		}
 	}
 }

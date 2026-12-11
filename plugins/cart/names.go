@@ -132,8 +132,14 @@ const (
 	maxSpecLabel = 40
 	maxSpecValue = 120
 	maxNote      = 500
-	maxVariants  = 100
-	maxPickups   = 3 // max_pickup_locations, a code limit (section 15)
+	maxVariants  = 100 // the entry fallback cap
+	variantsCap  = 250 // variants_cap, a code limit (section 28): the table cap
+	maxOptions   = 3   // max_options, a code limit (section 24)
+
+	maxOptionValues  = 20 // values per option
+	oversellDeny     = "deny"
+	oversellContinue = "continue"
+	maxPickups       = 3 // max_pickup_locations, a code limit (section 15)
 
 	// Email kinds written by this part (section 16.2).
 	mailOrderConfirmed    = "order_confirmed"

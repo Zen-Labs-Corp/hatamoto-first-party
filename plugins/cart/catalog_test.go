@@ -131,7 +131,7 @@ func TestStockForChunks(t *testing.T) {
 
 func TestStockState(t *testing.T) {
 	plain := product{Price: 100}
-	two := product{Variants: []variant{{"a", "A", 1}, {"b", "B", 1}}}
+	two := product{Variants: []variant{{Key: "a", Label: "A", Price: 1}, {Key: "b", Label: "B", Price: 1}}}
 	for _, c := range []struct {
 		name  string
 		p     product
