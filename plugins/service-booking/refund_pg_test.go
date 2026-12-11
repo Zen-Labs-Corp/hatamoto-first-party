@@ -327,3 +327,24 @@ func TestResentSetupEventDoesNotReviveBooking(t *testing.T) {
 		t.Error("the ended booking was revived")
 	}
 }
+
+// A client who pays in two open sessions keeps one deposit: the second is
+// given back, and the booking stays confirmed.
+func TestSecondPaidDepositIsRefunded(t *testing.T) {
+	e, fs, _, id := confirmedDeposit(t, "")
+	seed(t, e, `INSERT INTO sbk_payments (booking_id, kind, method, stripe_session_id, amount_cents, currency, status, session_expires_at)
+      VALUES ($1, 'deposit', 'card', 'cs_test_dup', 2000, 'EUR', 'pending', now() + interval '2 minutes')`, id)
+	_, word := deliver(t, sessionEvent("evt_dup2", "checkout.session.completed", "cs_test_dup", refOf(t, id), "deposit", "payment", 2000, "eur", "pi_dup"))
+	if word != "refund_due" {
+		t.Fatalf("second deposit = %q", word)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE stripe_session_id = 'cs_test_dup' AND status = 'refunded' AND refunded_cents = 2000`); n != 1 {
+		t.Error("the second deposit is not refunded")
+	}
+	if n := len(fs.calls(refunds)); n != 1 || fs.calls(refunds)[0].Form.Get("payment_intent") != "pi_dup" {
+		t.Errorf("refund calls = %+v", fs.calls(refunds))
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_bookings WHERE id = $1 AND status = 'confirmed' AND paid_cents = 2000`, id); n != 1 {
+		t.Error("the booking changed")
+	}
+}

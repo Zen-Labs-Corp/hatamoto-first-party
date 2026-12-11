@@ -123,6 +123,14 @@ func markDepositPaid(rowID int64, intent string) error {
 	return dbExec(markDepositPaidSQL, rowID, intent)
 }
 
+// markDuplicateDepositSQL turns a pending deposit row into money to give back
+// when the booking has another paid deposit already (the client paid in two
+// open sessions). The booking is left as it is. $1 the row, $2 the intent.
+const markDuplicateDepositSQL = `UPDATE sbk_payments SET status = 'refund_due', stripe_intent_id = COALESCE(NULLIF($2::text, ''), stripe_intent_id),
+   updated_at = now()
+ WHERE id = $1::bigint AND status = 'pending' AND EXISTS (SELECT 1 FROM sbk_payments o
+   WHERE o.booking_id = sbk_payments.booking_id AND o.kind = 'deposit' AND o.status = 'paid' AND o.id <> sbk_payments.id)`
+
 // markCardSavedSQL marks a pending card row saved and keeps the card (the pm_
 // id) on the booking, in one statement.
 const markCardSavedSQL = `WITH p AS (UPDATE sbk_payments SET status = 'saved', updated_at = now() WHERE id = $1::bigint AND status = 'pending'

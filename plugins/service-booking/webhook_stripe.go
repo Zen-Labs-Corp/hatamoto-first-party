@@ -187,6 +187,15 @@ func depositPaid(contact string, row *payRow, amount int64, currency, intent str
 		}
 		return "refund_due", refundNow(row.BookingID)
 	}
+	if row.Status == "pending" {
+		dup, err := dbExecN(markDuplicateDepositSQL, row.ID, intent)
+		if err != nil {
+			return "", err
+		}
+		if dup > 0 {
+			return "refund_due", refundNow(row.BookingID)
+		}
+	}
 	if err := markDepositPaid(row.ID, intent); err != nil {
 		return "", err
 	}
