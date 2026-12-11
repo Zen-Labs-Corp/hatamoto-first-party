@@ -4,15 +4,33 @@
 "use strict";
 const assert = require("node:assert/strict");
 
+// A minimal document: enough to build nodes and read them back.
+class FakeNode {
+  constructor(tag) { this.tagName = tag; this.children = []; this.dataset = {}; this.hidden = false; this.listeners = {}; }
+  append(...kids) { this.children.push(...kids); }
+  replaceChildren(...kids) { this.children = kids; }
+  addEventListener(type, fn) { this.listeners[type] = fn; }
+  get textContentAll() {
+    return [this.textContent || "", ...this.children.map((k) => (typeof k === "string" ? k : k.textContentAll))].join(" ");
+  }
+  find(pred) {
+    const out = pred(this) ? [this] : [];
+    for (const k of this.children) if (typeof k !== "string") out.push(...k.find(pred));
+    return out;
+  }
+}
+globalThis.document = { createElement: (tag) => new FakeNode(tag), querySelector: () => new FakeNode("div") };
+
 const {
   TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
   itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
   paidText, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
+  state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult,
 } = require("./app.js");
 
-assert.deepEqual(TABS, ["desk", "clients", "day", "team", "rooms", "services", "status"]);
-assert.equal(Object.keys(ROUTES).length, 30);
-assert.deepEqual(OWNER_ROUTES, ["staffSave", "hours", "resourceSave", "serviceSave", "refund", "exportClients", "exportBookings"]);
+assert.deepEqual(TABS, ["desk", "clients", "day", "team", "rooms", "services", "status", "vouchers"]);
+assert.equal(Object.keys(ROUTES).length, 34);
+assert.deepEqual(OWNER_ROUTES, ["staffSave", "hours", "resourceSave", "serviceSave", "refund", "exportClients", "exportBookings", "vouchersCsv"]);
 
 // routePath
 assert.deepEqual(routePath(ROUTES.blockDelete, { id: 3 }), ["POST", "/admin/blocks/3/delete"]);
@@ -219,5 +237,55 @@ assert.equal(testText({ service: "Patch test", tested_on: "2026-12-08", product_
   "Patch test 8 Dec, Permanent colour line, clear (valid until 20 Dec)");
 assert.equal(testText({ service: "Patch test", tested_on: "2026-12-08", product_line: "Permanent colour line", result: "fail", by_staff: "", valid_until: "" }, 2027),
   "Patch test 8 Dec 2026, Permanent colour line, not clear");
+
+{
+// vouchers: status words, the list, the ledger, the owner-only export
+assert.equal(voucherStatus({ status: "active", balance: 5000, expires_on: "2027-06-01" }, "2027-01-01"), "active");
+assert.equal(voucherStatus({ status: "active", balance: 0, expires_on: "2027-06-01" }, "2027-01-01"), "used");
+assert.equal(voucherStatus({ status: "active", balance: 5000, expires_on: "2026-12-31" }, "2027-01-01"), "expired");
+assert.equal(voucherStatus({ status: "active", balance: 5000, expires_on: "2027-01-01" }, "2027-01-01"), "active");
+assert.equal(voucherStatus({ status: "void", balance: 5000, expires_on: "2099-01-01" }, "2027-01-01"), "void");
+assert.equal(voucherStatus({ status: "pending", balance: 0, expires_on: "2099-01-01" }, "2027-01-01"), "unpaid");
+
+state.today = "2027-01-01";
+state.me = { role: "owner", currency_exp: 2 };
+const none = voucherTable([], () => {}, () => {});
+assert.equal(none.tagName, "p");
+assert.match(none.textContent, /No vouchers found/);
+
+const rows = [
+  { id: 1, code: "GV-ABCD-EFGH", status: "active", amount: 5000, balance: 3000, to_name: "Cy", service_name: "", expires_on: "2031-12-31" },
+  { id: 2, code: "GV-JJJJ-KKKK", status: "active", amount: 2500, balance: 0, to_name: "Di", service_name: "Cut", expires_on: "2031-12-31" },
+];
+const table = voucherTable(rows, () => {}, () => {});
+const bodyRows = table.find((n) => n.tagName === "tr").slice(1);
+assert.equal(bodyRows.length, 2);
+const first = bodyRows[0].textContentAll;
+assert.match(first, /GV-ABCD-EFGH/);
+assert.match(first, /30\.00 \/ 50\.00/);
+assert.match(first, /2031-12-31/);
+const redeems = (row) => row.find((n) => n.tagName === "button" && n.textContent === "Redeem");
+assert.equal(redeems(bodyRows[0]).length, 1, "an active voucher with a balance can be redeemed");
+assert.equal(redeems(bodyRows[1]).length, 0, "a used voucher cannot");
+assert.match(bodyRows[1].textContentAll, /Di \u00b7 Cut/);
+
+assert.match(voucherLedger([{ created_at: "2027-01-01T10:30:00Z", reason: "redeem", delta: -2000, by_role: "editor" }]).textContentAll, /2027-01-01 10:30 \u00b7 redeem \u00b7 -20\.00 \u00b7 editor/);
+
+state.me = { role: "owner" };
+assert.equal(voucherCsvRow().hidden, false);
+state.me = { role: "editor" };
+assert.equal(voucherCsvRow().hidden, true, "the export control is hidden for an editor");
+assert.equal(voucherCsvRow().dataset.owner, "1");
+assert.equal(voucherCsvPath(), "/api/v1/p/service-booking/admin/exports/vouchers.csv");
+state.me = null;
+
+// a sold voucher shows its code; the print link only for a web address
+const sold = sellResult({ code: "GV-ABCD-EFGH", view_url: "https://example.test/voucher?t=abc" });
+assert.match(sold.textContentAll, /GV-ABCD-EFGH/);
+assert.equal(sold.find((n) => n.tagName === "a").length, 1);
+assert.equal(sold.find((n) => n.tagName === "a")[0].href, "https://example.test/voucher?t=abc");
+assert.equal(sellResult({ code: "GV-ABCD-EFGH", view_url: "" }).find((n) => n.tagName === "a").length, 0);
+assert.equal(sellResult({ code: "GV-ABCD-EFGH", view_url: "javascript:alert(1)" }).find((n) => n.tagName === "a").length, 0);
+}
 
 console.log("ui/app_test.js ok");

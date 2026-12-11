@@ -30,13 +30,6 @@ func TestUISafe(t *testing.T) {
 
 var uiRoute = regexp.MustCompile(`"(GET|POST) (/admin/[^"]*)"`)
 
-// uiNotYetCalled are admin routes the page has no button for yet: the voucher
-// routes wait for their tab.
-var uiNotYetCalled = map[string]bool{
-	"GET /admin/vouchers": true, "POST /admin/vouchers": true, "POST /admin/vouchers/{id}/redeem": true,
-	"GET /admin/exports/vouchers.csv": true,
-}
-
 // TestUIRoutesInManifest: every route string of the page is declared in
 // plugin.json, the page uses all of them, and one function calls the host.
 func TestUIRoutesInManifest(t *testing.T) {
@@ -55,11 +48,11 @@ func TestUIRoutesInManifest(t *testing.T) {
 		}
 		used[key] = true
 	}
-	if len(used) != 30 {
-		t.Errorf("ui/app.js names %d distinct routes, want 30", len(used))
+	if len(used) != 34 {
+		t.Errorf("ui/app.js names %d distinct routes, want 34", len(used))
 	}
 	for key := range declared {
-		if !used[key] && !uiNotYetCalled[key] {
+		if !used[key] {
 			t.Errorf("plugin.json declares %q, the page never calls it", key)
 		}
 	}
@@ -108,8 +101,8 @@ func TestUITabs(t *testing.T) {
 		t.Fatal("TABS not found")
 	}
 	tabs := regexp.MustCompile(`"(\w+)"`).FindAllStringSubmatch(list[1], -1)
-	if len(tabs) != 7 {
-		t.Fatalf("%d tabs, want 7", len(tabs))
+	if len(tabs) != 8 {
+		t.Fatalf("%d tabs, want 8", len(tabs))
 	}
 	for _, m := range tabs {
 		if !strings.Contains(html, `id="tab-`+m[1]+`"`) || !strings.Contains(html, `id="panel-`+m[1]+`"`) {
