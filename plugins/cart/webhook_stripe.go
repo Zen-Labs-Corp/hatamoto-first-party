@@ -215,9 +215,10 @@ const (
 
 	// sqlMirrorRefunds records the refunds of a charge that the plugin does not
 	// know yet, those made in the Stripe dashboard. $1 order id, $2 JSON
-	// [{id, amount}], $3 now. A refund already in the table (made here, or
-	// mirrored before) conflicts on its Stripe id and adds nothing, so the
-	// order is raised only by what is new, never beyond what was paid. A full
+	// [{id, amount}], $3 now. Every listed id is recorded once (a conflict on
+	// its Stripe id adds nothing), but the order is raised by what Stripe lists
+	// in total minus what the order already counts, never beyond what was paid:
+	// refunds made before 0.2 have no id in the table and must not count twice. A full
 	// refund moves a refundable order to refunded; a cancelled order keeps its
 	// status. The buyer's mail has the key of an admin refund of the same total.
 	sqlMirrorRefunds = `WITH cur AS (
@@ -228,7 +229,8 @@ const (
   ON CONFLICT (stripe_refund_id) DO NOTHING
   RETURNING amount
 ), s AS (
-  SELECT COALESCE(sum(amount), 0)::bigint AS n FROM ins
+  SELECT GREATEST(0, LEAST(COALESCE(orders.paid_amount, 0), (SELECT COALESCE(sum(r.amount), 0) FROM jsonb_to_recordset($2::jsonb) AS r(id text, amount bigint) WHERE r.amount > 0))
+    - orders.refunded_amount)::bigint AS n FROM orders, cur WHERE orders.id = cur.id
 ), o AS (
   UPDATE orders SET refunded_amount = LEAST(COALESCE(paid_amount, 0), refunded_amount + s.n),
     status = CASE WHEN COALESCE(paid_amount, 0) > 0 AND LEAST(COALESCE(paid_amount, 0), refunded_amount + s.n) = paid_amount

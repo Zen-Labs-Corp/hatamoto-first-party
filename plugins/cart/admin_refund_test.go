@@ -658,3 +658,51 @@ func TestPGMirrorCancelledKeepsStatus(t *testing.T) {
 		t.Error("a cancelled order changed status or missed the refunded amount")
 	}
 }
+
+// seedBackfilled is an order refunded under 0.1: refunded_amount is set and
+// the migration's refund row has no Stripe id.
+func seedBackfilled(t *testing.T, e *pgEnvT, refunded int64) int64 {
+	t.Helper()
+	id, _ := seedOrder(t, e, seedOrd{Refunded: refunded})
+	seed(t, e, `INSERT INTO refunds (order_id, amount, source) VALUES ($1, $2, 'admin')`, id, refunded)
+	return id
+}
+
+// A refund of 0.1 has no id in the table. After an admin refund, the webhook
+// lists both and must add nothing: no raise, no mail, no event.
+func TestPGMirrorAfterBackfillAndAdminRefund(t *testing.T) {
+	e, _ := adminShop(t, mirrorStripe(stripeRefundRow{ID: "re_old", Amount: 300, Status: "succeeded"}, stripeRefundRow{ID: "re_x", Amount: 200, Status: "succeeded"}))
+	id := seedBackfilled(t, e, 300)
+	if code, m := refundPost(t, "owner", id, `{"amount":200}`); code != 200 {
+		t.Fatalf("refund = %d %v", code, m)
+	}
+	mails := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind = $2`, id, mailOrderRefunded)
+	events := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1`, id)
+	if out := mirror(t, id); out != "noop" {
+		t.Errorf("mirror = %q, want noop", out)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND refunded_amount = 500 AND status = 'paid'`, id); n != 1 {
+		t.Error("refunded_amount is not 500: the old refund was counted twice")
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind = $2`, id, mailOrderRefunded); n != mails {
+		t.Error("the webhook queued a refund mail")
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1`, id); n != events {
+		t.Error("the webhook wrote an event")
+	}
+}
+
+// Only the dashboard refund is new after a backfill: 300 + 100 = 400.
+func TestPGMirrorAfterBackfillAndDashboardRefund(t *testing.T) {
+	e, _ := adminShop(t, mirrorStripe(stripeRefundRow{ID: "re_old", Amount: 300, Status: "succeeded"}, stripeRefundRow{ID: "re_dash", Amount: 100, Status: "succeeded"}))
+	id := seedBackfilled(t, e, 300)
+	if out := mirror(t, id); out != "refunded" {
+		t.Fatalf("mirror = %q", out)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND refunded_amount = 400`, id); n != 1 {
+		t.Error("refunded_amount is not 400")
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND dedupe = 'order_refunded:' || $1::bigint::text || ':400'`, id); n != 1 {
+		t.Error("no refund mail for 400")
+	}
+}
