@@ -4,6 +4,15 @@ import (
 	"testing"
 )
 
+// writeMembers stores a finished walk of slug, as refreshMembers does.
+func writeMembers(slug, items string) error {
+	var gens map[string]int64
+	if err := dbJSON(sqlMembersBegin, &gens, `["`+slug+`"]`); err != nil {
+		return err
+	}
+	return dbExec(sqlMembersUpsert, slug, items, stamp(now()), gens[slug])
+}
+
 func TestPGCollectionsStore(t *testing.T) {
 	e := openPG(t)
 	ins := `INSERT INTO collections (slug, title, kind, created_at, updated_at) VALUES ($1, 'T', 'rules', now(), now())`
@@ -24,10 +33,10 @@ func TestPGCollectionsStore(t *testing.T) {
 		t.Errorf("full list = %d", len(all))
 	}
 
-	if err := dbExec(sqlMembersUpsert, "knit", `[{"id":"p1","at":1,"price":5,"name":"a","opts":[null,null,null],"sale":false,"keys":[""],"cont":[]}]`, stamp(now()), int64(0)); err != nil {
+	if err := writeMembers("knit", `[{"id":"p1","at":1,"price":5,"name":"a","opts":[null,null,null],"sale":false,"keys":[""],"cont":[]}]`); err != nil {
 		t.Fatal(err)
 	}
-	if err := dbExec(sqlMembersUpsert, "knit", `[]`, stamp(now()), int64(0)); err != nil {
+	if err := writeMembers("knit", `[]`); err != nil {
 		t.Fatalf("upsert twice: %v", err)
 	}
 	items, fresh, ok, err := readMembers("knit")
@@ -65,7 +74,7 @@ func TestPGMembersContaining(t *testing.T) {
 		"other": `[{"id":"p9","at":9}]`,
 	}
 	for slug, items := range rows {
-		if err := dbExec(sqlMembersUpsert, slug, items, stamp(now()), int64(0)); err != nil {
+		if err := writeMembers(slug, items); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -100,7 +109,7 @@ func TestPGMembersContainingSkipsNonMatchesOfAnyStock(t *testing.T) {
 		"stocked": `[{"id":"p1","at":1,"m":false},{"id":"p2","at":2,"m":true}]`,
 		"plain":   `[{"id":"p1","at":1},{"id":"p3","at":3}]`,
 	} {
-		if err := dbExec(sqlMembersUpsert, slug, items, stamp(now()), int64(0)); err != nil {
+		if err := writeMembers(slug, items); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -188,7 +197,7 @@ func TestPGStaleMarkDuringWalkSurvives(t *testing.T) {
 func TestPGCollectionUpdateMarksItsCacheStale(t *testing.T) {
 	e := openPG(t)
 	seed(t, e, `INSERT INTO collections (id, slug, title, kind, created_at, updated_at) VALUES (5, 'knit', 'T', 'rules', now(), '2027-01-01T10:00:00Z')`)
-	if err := dbExec(sqlMembersUpsert, "knit", `[{"id":"p1"}]`, stamp(now()), int64(0)); err != nil {
+	if err := writeMembers("knit", `[{"id":"p1"}]`); err != nil {
 		t.Fatal(err)
 	}
 	if _, fresh, ok, err := readMembers("knit"); err != nil || !ok || !fresh {
@@ -212,5 +221,23 @@ func TestPGCollectionUpdateMarksItsCacheStale(t *testing.T) {
 	}
 	if _, fresh, ok, err := readMembers("knit"); err != nil || !ok || fresh {
 		t.Errorf("after the save the old members are still fresh: ok %v fresh %v %v", ok, fresh, err)
+	}
+}
+
+func TestPGWalkEndingAfterDeleteLeavesNoRow(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO collections (id, slug, title, kind, created_at, updated_at) VALUES (7, 'gone', 'T', 'rules', now(), now())`)
+	var gens map[string]int64
+	if err := dbJSON(sqlMembersBegin, &gens, `["gone"]`); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbExec(`DELETE FROM collection_members WHERE slug = 'gone'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbExec(sqlMembersUpsert, "gone", `[{"id":"p1"}]`, stamp(now()), gens["gone"]); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok, err := readMembers("gone"); err != nil || ok {
+		t.Errorf("an orphan row came back: ok %v %v", ok, err)
 	}
 }

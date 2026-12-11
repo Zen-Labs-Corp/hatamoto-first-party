@@ -60,9 +60,9 @@ SELECT COALESCE(jsonb_object_agg(slug, gen), '{}'::jsonb) FROM collection_member
 
 // sqlMembersUpsert writes the walk of slug $1 that began at generation $4. A
 // stale mark that landed since (the generation moved on) leaves the row stale.
-const sqlMembersUpsert = `INSERT INTO collection_members (slug, items, stale, computed_at) VALUES ($1, $2::jsonb, false, $3::timestamptz)
-  ON CONFLICT (slug) DO UPDATE SET items = EXCLUDED.items, computed_at = EXCLUDED.computed_at,
-    stale = collection_members.gen <> $4::bigint`
+// It only updates: sqlMembersBegin made the row, and a collection deleted or
+// renamed while the walk ran has lost it, so no orphan row comes back.
+const sqlMembersUpsert = `UPDATE collection_members SET items = $2::jsonb, computed_at = $3::timestamptz, stale = gen <> $4::bigint WHERE slug = $1`
 
 // sqlMembersStaleAll marks every row stale, rows that are stale already
 // included: their generation moves on so a walk in flight cannot clear it.
