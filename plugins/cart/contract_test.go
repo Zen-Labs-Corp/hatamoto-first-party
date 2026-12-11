@@ -426,7 +426,7 @@ func TestContractPinnedNames(t *testing.T) {
 		{28, "0.2", "cart-variants", "variants_cap"},
 		{29, "0.2", "cart-emails", "order_confirmed order_shipped order_ready order_collected order_refunded order_cancelled withdrawal_received owner_new_order owner_paid_short owner_address_check owner_double_paid owner_withdrawal owner_low_stock orders_lookup"},
 		{29, "0.3", "cart-digital", "download_ready"},
-		{29, "0.3", "cart-giftcards", "gift_card_sent gift_card_receipt"},
+		{29, "0.3", "cart-giftcards", "gift_card_sent gift_card_receipt owner_gift_card_alarm"},
 		{29, "0.3", "cart-recovery", "checkout_reminder stock_alert_confirm stock_alert_back"},
 		{29, "0.4", "cart-events", "review_request"},
 		{30, "0.2", "cart-collections", "cart_collection"},
@@ -741,15 +741,15 @@ func TestContractSafetyRules(t *testing.T) {
 		}
 	}
 	need := map[string][]string{
-		"POST /gift-card":         {"gift card guard", "gcnone"},
+		"POST /gift-card":         {"gift card guard", "gcnone", "never skips a lookup", "never blocked and never blocks another buyer"},
 		"POST /gift-card/apply":   {"gift card guard", "gcnone"},
 		"POST /alert":             {"email_hash", "max_alert_mails_hour", "max_recovery_mails_hour"},
 		"POST /alert/confirm":     {"a GET never confirms"},
 		"GET /dl/{id}":            {"token_hash", "counted_at", "media.sign"},
 		"gift card code":          {"Crockford base32", "80 bits"},
-		"gift_card_fails columns": {"cart:<cart cookie id>", "`all`"},
 		"max_gift_fails_cart":     {"cart cookie"},
-		"max_gift_fails_all":      {"hour"},
+		"max_gift_fails_all":      {"alarm", "never blocks a lookup", "owner_gift_card_alarm"},
+		"gift_card_fails columns": {"cart:<cart cookie id>", "`all`", "never blocks"},
 		"max_recovery_mails_hour": {"order_confirmed", "always go first"},
 		"downloads columns":       {"token_hash", "media_id"},
 		"data kept":               {"discount_uses.email_hash"},
