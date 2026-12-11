@@ -80,6 +80,12 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveBookingsCSV(r), true
 	case get && r.Pattern == "/admin/me":
 		return serveMe(r.User), true
+	case get && r.Pattern == "/admin/vouchers":
+		return serveVoucherList(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/vouchers":
+		return serveVoucherSell(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/vouchers/{id}/redeem":
+		return serveVoucherRedeem(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }
