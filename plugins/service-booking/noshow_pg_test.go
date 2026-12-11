@@ -310,3 +310,51 @@ func TestNoShowStaleRequiresActionDoesNotBlock(t *testing.T) {
 		t.Error("the lapsed row is not expired next to the paid one")
 	}
 }
+
+// The ref fallback settles a fee row only from a success event, and only a row
+// whose charge call is over. A charge still in flight, a late failure and the
+// fee link's own intent never touch a row.
+func TestNoShowRefFallbackIsNarrow(t *testing.T) {
+	e, fs, id := noShowSalon(t)
+	fs.failPath(paymentIntents, 503, `{}`)
+	if res, _ := chargeNoShow(id, "owner"); res.Outcome != feeUnavailable {
+		t.Fatalf("result = %+v", res)
+	}
+	meta := func(kind string) map[string]any {
+		return map[string]any{"id": "pi_late", "metadata": map[string]any{"sbk_kind": kind, "sbk_ref": refOf(t, id)}}
+	}
+	// In flight (fresh pending): a success event may not pick it.
+	if _, word := deliver(t, hookBody("evt_r1", "payment_intent.succeeded", meta("fee"))); word != "ignored" || feeRows(t, e, id, "pending") != 1 {
+		t.Fatalf("in-flight row: %q", word)
+	}
+	// Unsettled: a failure event names no row, a link intent is another kind.
+	seed(t, e, `UPDATE sbk_payments SET status = 'unsettled' WHERE booking_id = $1`, id)
+	if _, word := deliver(t, hookBody("evt_r2", "payment_intent.payment_failed", meta("fee"))); word != "ignored" || feeRows(t, e, id, "unsettled") != 1 {
+		t.Fatalf("late failure: %q", word)
+	}
+	if _, word := deliver(t, hookBody("evt_r3", "payment_intent.succeeded", meta("fee_link"))); word != "ignored" || feeRows(t, e, id, "unsettled") != 1 {
+		t.Fatalf("link intent: %q", word)
+	}
+	if _, word := deliver(t, hookBody("evt_r4", "payment_intent.succeeded", meta("fee"))); word != "fee_paid" {
+		t.Fatalf("late success = %q", word)
+	}
+}
+
+// The Checkout session of the fee link marks its intent as a link's, not as an
+// off-session fee charge.
+func TestNoShowFeeLinkIntentMarker(t *testing.T) {
+	_, fs, id := noShowSalon(t)
+	fs.failPath(paymentIntents, 402, scaBody)
+	if res, _ := chargeNoShow(id, "owner"); res.Outcome != feeLinkSent {
+		t.Fatalf("result = %+v", res)
+	}
+	var link *stripeReq
+	for _, c := range fs.calls(sessions) {
+		if c.Form.Get("mode") == "payment" {
+			link = &c
+		}
+	}
+	if link == nil || link.Form.Get("payment_intent_data[metadata][sbk_kind]") != "fee_link" || link.Form.Get("metadata[sbk_kind]") != "fee" {
+		t.Errorf("link session = %+v", link)
+	}
+}

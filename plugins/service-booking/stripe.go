@@ -145,7 +145,13 @@ func stripeCreateSession(k stripeKeys, in sessionIn, dl deadline) (id, pageURL s
 		form.Set("line_items[0][price_data][currency]", strings.ToLower(in.Currency))
 		form.Set("line_items[0][price_data][unit_amount]", strconv.FormatInt(in.Amount, 10))
 		form.Set("line_items[0][price_data][product_data][name]", in.Label)
-		form.Set("payment_intent_data[metadata][sbk_kind]", in.Kind)
+		// The intent of a fee link is not an off-session fee charge: its own
+		// marker keeps the ref fallback of the webhook from settling an old row.
+		intentKind := in.Kind
+		if intentKind == "fee" {
+			intentKind = "fee_link"
+		}
+		form.Set("payment_intent_data[metadata][sbk_kind]", intentKind)
 		form.Set("payment_intent_data[metadata][sbk_ref]", in.Ref)
 	case "setup":
 		form.Set("payment_method_types[0]", "card")

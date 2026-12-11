@@ -118,11 +118,12 @@ func payRowByIntent(intent, kind string) (*payRow, error) {
 }
 
 // payRowByFeeRef finds the open fee row of a booking by its ref, for an intent
-// event whose intent the row never stored (the charge call timed out). nil when
-// none.
+// event whose intent the row never stored (the charge call timed out). A pending
+// row whose charge call may still be running is not a candidate. nil when none.
 func payRowByFeeRef(ref string) (*payRow, error) {
 	var row *payRow
-	err := dbJSON(payRowSelect+`p.kind = 'fee' AND p.status IN ('pending', 'unsettled') AND p.stripe_intent_id IS NULL AND b.ref = $1::text
+	err := dbJSON(payRowSelect+`p.kind = 'fee' AND (p.status = 'unsettled' OR (p.status = 'pending' AND p.updated_at < now() - interval '`+feeStale+`'))
+ AND p.stripe_intent_id IS NULL AND b.ref = $1::text
  ORDER BY p.id DESC LIMIT 1)`, &row, ref)
 	return row, err
 }
