@@ -1,0 +1,730 @@
+"use strict";
+// Appointments admin page: Day, Team, Rooms, Services and Status.
+// It runs in a sandboxed iframe and reaches the plugin only through the
+// hatamoto bridge. Text is set with textContent or value, never as markup.
+const $ = (sel) => document.querySelector(sel);
+
+const CONFIRM_MS = 4000;
+const ARM_GUARD_MS = 400;
+const DOT = " \u00b7 ";
+const DEFAULT_RANGE = { start: "08:00", end: "20:00" };
+
+const STRINGS = {
+  grantDb: "Grant the Database permission on the Permissions tab to finish setup.",
+  unavailable: "Unavailable right now.",
+  today: "Today", booking: "+ Booking", blockTime: "Block time", timeOff: "Time off",
+  newBooking: "New phone booking", newBlock: "Block time", newTimeOff: "Add time off",
+  save: "Save", add: "Add", cancel: "Cancel", close: "Close", retire: "Retire", retireArmed: "Confirm retire",
+  retireHint: "Click Confirm retire to take this out of use. Past bookings stay.",
+  delete: "Delete", deleteArmed: "Confirm delete", deleteHint: "Click Confirm delete to remove it and free the time.",
+  saved: "Saved.", booked: "Booked.", blocked: "Time blocked.", removed: "Removed.", added: "Added.",
+  service: "Service", person: "Person", room: "Room", noRoom: "No room", date: "Date", start: "Start", from: "From", to: "To",
+  note: "Note", name: "Name", email: "Email", phone: "Phone", firstDay: "First day", lastDay: "Last day",
+  ref: "Reference", client: "Client", times: "Time", status: "Status",
+  noStaff: "No people yet. Add a team-member page, or add a person on the Team tab.",
+  noServices: "No services yet. Add a service page and it appears here.",
+  hoursHead: "Working hours", addHours: "+ Add hours", noHours: "No hours set.", offDay: "off", offMark: "Off", editHours: "Edit hours",
+  breakHint: "A break is two spans: 09:00-13:00 and 14:00-18:00.",
+  timeOffHead: "Time off", noTimeOff: "No time off planned.",
+  does: "Does", doesNone: "Nobody has chosen what this person does yet. Set it on the Services tab.",
+  seeServices: "Services tab", addPerson: "Add a person without a page", bookable: "Bookable",
+  roomsHead: "Rooms and stations", roomsHint: "A service can need one of these rooms. Rooms are checked together with the person.",
+  inactiveCol: "not bookable", kind: "Kind", order: "Order", active: "In use", noRooms: "No rooms yet.",
+  servicesHint: "Name, length and price come from the service page.",
+  needsRoom: "Needs room or station", whoDoes: "Who does it", buffer: "Buffer after (min)", payment: "Payment",
+  payNone: "No payment online", payDeposit: "Deposit", payCard: "Card on file",
+  depositPercent: "Deposit percent", depositAmount: "Or fixed deposit", noShowFee: "No-show fee", bookableOnline: "Bookable online",
+  needsTest: "Needs a test visit", noTest: "No test visit", leadHours: "Test at least (hours) before", validDays: "Test valid (days)",
+  minutes: "Minutes", price: "Price", sameAsPage: "as page",
+  statusHint: "Team and services come from your Team and Services pages.",
+  upcoming: "Upcoming bookings", liveHolds: "Held slots", roomCount: "Rooms", linked: "has a page", unlinked: "no page",
+  badMoney: "Enter an amount like 12.50.", badNumber: "Enter a whole number.",
+  loading: "Loading...",
+};
+
+const TABS = ["day", "team", "rooms", "services", "status"];
+
+// Every route string of the page lives here; ui_test.go checks each against plugin.json.
+const ROUTES = {
+  status: "GET /admin/status", me: "GET /admin/me", day: "GET /admin/day",
+  staff: "GET /admin/staff", staffSave: "POST /admin/staff", hours: "POST /admin/hours",
+  timeOffList: "GET /admin/time-off", timeOff: "POST /admin/time-off",
+  resources: "GET /admin/resources", resourceSave: "POST /admin/resources",
+  services: "GET /admin/services", serviceSave: "POST /admin/services",
+  book: "POST /admin/bookings", booking: "GET /admin/bookings/{id}",
+  block: "POST /admin/blocks", blockDelete: "POST /admin/blocks/{id}/delete",
+};
+// The routes only the owner may call (no roles key in plugin.json).
+const OWNER_ROUTES = ["staffSave", "hours", "resourceSave", "serviceSave"];
+
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+const state = { me: null, tab: "day", date: "", staff: [], rooms: [], services: [] };
+
+// ---- Pure helpers
+
+// routePath splits a route into method and path and fills the {name} parts.
+function routePath(route, values) {
+  const [method, path] = route.split(" ");
+  const filled = path.replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(String(values && values[k])));
+  return [method, filled];
+}
+
+function clockToMin(v) {
+  const m = /^(\d{2}):(\d{2})$/.exec(v || "");
+  return m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
+}
+
+function minToClock(min) {
+  return `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+}
+
+// gridRows is the CSS grid-row of a span, 5 minutes per row, counted from dayStart.
+function gridRows(start, end, dayStart) {
+  const from = clockToMin(dayStart);
+  return `${(clockToMin(start) - from) / 5 + 1} / ${(clockToMin(end) - from) / 5 + 1}`;
+}
+
+// dayRange is the earliest hour start to the latest hour end over the working
+// hours and the items of every column; 08:00 to 20:00 when there are none.
+function dayRange(columns) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const col of columns || []) {
+    for (const h of col.hours || []) { lo = Math.min(lo, clockToMin(h.start)); hi = Math.max(hi, clockToMin(h.end)); }
+    for (const it of col.items || []) { lo = Math.min(lo, clockToMin(it.start)); hi = Math.max(hi, clockToMin(it.end)); }
+  }
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return { ...DEFAULT_RANGE };
+  return { start: minToClock(Math.floor(lo / 60) * 60), end: minToClock(Math.min(1440, Math.ceil(hi / 60) * 60)) };
+}
+
+function canWrite(role, key) {
+  if (role === "owner") return true;
+  return role === "editor" && !OWNER_ROUTES.includes(key);
+}
+
+// shiftDate moves a YYYY-MM-DD date by whole days without a time zone.
+function shiftDate(iso, days) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+// dateLabel is "Fri 11 Dec" for a YYYY-MM-DD date.
+function dateLabel(iso) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return `${WEEKDAYS[(d.getUTCDay() + 6) % 7]} ${d.getUTCDate()} ${d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })}`;
+}
+
+function itemLabel(item) {
+  switch (item.kind) {
+    case "booking": return item.detail ? `${item.label}${DOT}${item.detail}` : item.label;
+    case "block": return !item.label || item.label === "Blocked" ? "Blocked" : `Blocked: ${item.label}`;
+    case "time_off": return "Off";
+    default: return "Held";
+  }
+}
+
+// durationText is "45 min", "1 h" or "1 h 30".
+function durationText(min) {
+  if (min < 60) return `${min} min`;
+  const rest = min % 60;
+  return rest === 0 ? `${min / 60} h` : `${Math.floor(min / 60)} h ${String(rest).padStart(2, "0")}`;
+}
+
+// spansText is "09:00-18:00, break 13:00-13:30" for two spans, else the spans in a row.
+function spansText(spans) {
+  if (spans.length === 0) return STRINGS.offDay;
+  if (spans.length === 2) return `${spans[0].start}-${spans[1].end}, break ${spans[0].end}-${spans[1].start}`;
+  return spans.map((h) => `${h.start}-${h.end}`).join(", ");
+}
+
+// hoursSummary is "Mon off | Tue-Sat 09:00-18:00, break 13:00-13:30 | Sun off" for a
+// week of spans: consecutive days with the same hours share one range.
+function hoursSummary(hours) {
+  const days = WEEKDAYS.map((_, i) => spansText((hours || []).filter((h) => h.weekday === i + 1).sort((a, b) => a.start.localeCompare(b.start))));
+  const parts = [];
+  for (let i = 0; i < days.length;) {
+    let j = i;
+    while (j + 1 < days.length && days[j + 1] === days[i]) j++;
+    parts.push(`${j > i ? `${WEEKDAYS[i]}-${WEEKDAYS[j]}` : WEEKDAYS[i]} ${days[i]}`);
+    i = j + 1;
+  }
+  return parts.join(" | ");
+}
+
+// doesText is "Root colour 1 h 30 (+15 min buffer)", plus "from 68.00" for a
+// page price or "at 64.00" for the person's own price.
+function doesText(s) {
+  const buffer = s.buffer_after_minutes > 0 ? ` (+${s.buffer_after_minutes} min buffer)` : "";
+  const price = s.price_cents === null || s.price_cents === undefined ? "" : ` ${s.price_is_own ? "at" : "from"} ${moneyText(s.price_cents)}`;
+  return `${s.name} ${durationText(s.duration_minutes)}${buffer}${price}`;
+}
+
+// columnHead is the name of a day column, marked when the person is not
+// bookable or has no working hours that day (rooms carry no hours).
+function columnHead(c) {
+  const marks = [];
+  if (c.inactive) marks.push(STRINGS.inactiveCol);
+  if (!c.isRoom && (!c.hours || c.hours.length === 0)) marks.push(STRINGS.offMark);
+  return marks.length ? `${c.name} (${marks.join(", ")})` : c.name;
+}
+
+// parseMoney turns "12.50" into 1250 minor units; null for empty, NaN when invalid.
+function parseMoney(text) {
+  const t = String(text).trim();
+  if (t === "") return null;
+  if (!/^\d{1,7}([.,]\d{1,2})?$/.test(t)) return NaN;
+  const [whole, frac = ""] = t.replace(",", ".").split(".");
+  return Number(whole) * 100 + Number(frac.padEnd(2, "0"));
+}
+
+function moneyText(cents) {
+  return cents === null || cents === undefined ? "" : `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
+}
+
+// parseCount turns text into a whole number; null for empty, NaN when invalid.
+function parseCount(text) {
+  const t = String(text).trim();
+  if (t === "") return null;
+  return /^\d{1,7}$/.test(t) ? Number(t) : NaN;
+}
+
+// ---- Page plumbing
+
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  for (const kid of kids) node.append(kid);
+  return node;
+}
+
+function say(msg, isError) {
+  const n = $("#notice");
+  n.textContent = msg;
+  n.classList.toggle("error", Boolean(isError));
+  n.hidden = !msg;
+}
+
+// call is the only place that talks to the host: one route of ROUTES.
+async function call(key, values, body, query) {
+  const [method, path] = routePath(ROUTES[key], values);
+  const res = await hatamoto.route(method, path, body ?? null, query);
+  let data = {};
+  try { data = JSON.parse(res.body || "{}"); } catch { /* not JSON */ }
+  if (res.status >= 400) {
+    const err = new Error(data.error || `HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+const save = (key, row) => call(key, null, { op: "save", row });
+const remove = (key, row) => call(key, null, { op: "delete", row });
+
+// run calls fn and shows a failure in the notice line.
+async function run(fn) {
+  try { return await fn(); } catch (e) { say(e.message || STRINGS.unavailable, true); return undefined; }
+}
+
+function isOwner() { return state.me !== null && state.me.role === "owner"; }
+
+// ownerOnly marks a control that calls an owner-only route: hidden and
+// disabled for editors (the server refuses them anyway).
+function ownerOnly(node) {
+  node.dataset.owner = "1";
+  node.hidden = !isOwner();
+  if ("disabled" in node) node.disabled = !isOwner();
+  return node;
+}
+
+function button(text, onClick, props = {}) {
+  const b = el("button", { type: "button", textContent: text, ...props });
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+// confirmButton arms on the first click and acts on the second: the
+// sandboxed page has no modal dialogs.
+function confirmButton(label, armedLabel, hint, act) {
+  const b = button(label, async () => {
+    if (b.textContent !== armedLabel) {
+      b.textContent = armedLabel;
+      b.armedAt = Date.now();
+      say(hint);
+      setTimeout(() => { b.textContent = label; }, CONFIRM_MS);
+      return;
+    }
+    if (Date.now() - b.armedAt < ARM_GUARD_MS) return;
+    b.textContent = label;
+    await act();
+  });
+  return b;
+}
+
+const text = (s, className = "") => el("p", { textContent: s, className });
+const labelled = (label, control) => el("label", {}, `${label} `, control);
+
+function select(options, value) {
+  const s = el("select");
+  for (const [v, label] of options) s.append(el("option", { value: String(v), textContent: label }));
+  if (value !== undefined && value !== null) s.value = String(value);
+  return s;
+}
+
+function showTab(name) {
+  if (!TABS.includes(name)) name = "day";
+  state.tab = name;
+  for (const t of TABS) {
+    $(`#panel-${t}`).hidden = t !== name;
+    $(`#tab-${t}`).classList.toggle("active", t === name);
+  }
+  say("");
+  if (typeof location !== "undefined") location.hash = name;
+  return OPENERS[name]();
+}
+
+// loadCatalogue refreshes the lists the forms pick from.
+async function loadCatalogue() {
+  const me = await call("me");
+  state.me = { ...state.me, ...me };
+  state.today = me.today;
+  return me;
+}
+
+// ---- Day
+
+async function openDay() {
+  const panel = $("#panel-day");
+  const me = await run(loadCatalogue);
+  if (!me) return;
+  if (!state.date) state.date = me.today;
+  const data = await run(() => call("day", null, null, { date: state.date }));
+  if (!data) return;
+
+  const form = el("div", { id: "day-form" });
+  const detail = el("div", { id: "day-detail" });
+  const reload = () => openDay();
+  const open = (build) => { detail.replaceChildren(); form.replaceChildren(build(reload)); };
+  const nav = el("div", { className: "row between" },
+    el("div", { className: "row" },
+      button("<", () => { state.date = shiftDate(state.date, -1); openDay(); }),
+      el("strong", { textContent: dateLabel(state.date) }),
+      button(">", () => { state.date = shiftDate(state.date, 1); openDay(); }),
+      button(STRINGS.today, () => { state.date = me.today; openDay(); })),
+    el("div", { className: "row" },
+      button(STRINGS.booking, () => open(bookingForm), { className: "primary" }),
+      button(STRINGS.blockTime, () => open(blockForm)),
+      button(STRINGS.timeOff, () => open(timeOffForm))));
+
+  const columns = [...data.staff, ...data.resources.map((r) => ({ ...r, isRoom: true }))];
+  const body = [nav, form];
+  if (data.staff.length === 0 && data.resources.length === 0) body.push(text(STRINGS.noStaff, "muted"));
+  else body.push(dayGrid(columns, detail, reload));
+  body.push(detail);
+  panel.replaceChildren(...body);
+}
+
+// dayGrid draws one column per person, then per room, with the hours of the
+// day on the left.
+function dayGrid(columns, detail, reload) {
+  const range = dayRange(columns);
+  const rows = (clockToMin(range.end) - clockToMin(range.start)) / 5;
+  const body = () => el("div", { className: "body", style: `grid-template-rows: repeat(${rows}, 8px)` });
+  const place = (node, start, end) => { node.style.gridRow = gridRows(start, end, range.start); return node; };
+
+  const times = el("div", { className: "times" }, el("div", { className: "head" }));
+  const tb = body();
+  for (let m = clockToMin(range.start); m < clockToMin(range.end); m += 60) {
+    tb.append(place(el("div", { className: "tick", textContent: minToClock(m) }), minToClock(m), minToClock(m + 60)));
+  }
+  times.append(tb);
+
+  const cols = [times];
+  for (const c of columns) {
+    const b = body();
+    if (!c.hours || c.hours.length === 0) b.classList.add("noHours");
+    for (const h of c.hours || []) b.append(place(el("div", { className: "hours" }), h.start, h.end));
+    for (const it of c.items) {
+      const label = itemLabel(it);
+      const node = place(el("button", { type: "button", className: `item ${it.kind}`, textContent: label, title: `${it.start}-${it.end} ${label}` }), it.start, it.end);
+      node.addEventListener("click", () => openItem(it, detail, reload));
+      b.append(node);
+      const bufferEnd = Math.min(1440, clockToMin(it.end) + (it.buffer_after_minutes || 0));
+      if (bufferEnd > clockToMin(it.end) && bufferEnd <= clockToMin(range.end)) b.append(place(el("div", { className: "buffer" }, ""), it.end, minToClock(bufferEnd)));
+    }
+    cols.push(el("div", { className: "col" }, el("div", { className: "head", textContent: columnHead(c) }), b));
+  }
+  return el("div", { className: "day-scroll" }, el("div", { className: "day" }, ...cols));
+}
+
+function openItem(it, detail, reload) {
+  document.querySelector("#day-form").replaceChildren();
+  if (it.kind === "booking") return run(() => showBooking(it.booking_id, detail));
+  if (it.kind === "block") {
+    detail.replaceChildren(el("div", { className: "box" }, text(`${itemLabel(it)} ${it.start}-${it.end}`),
+      confirmButton(STRINGS.delete, STRINGS.deleteArmed, STRINGS.deleteHint, () => run(async () => {
+        await call("blockDelete", { id: it.block_id }, null);
+        say(STRINGS.removed);
+        reload();
+      }))));
+  } else if (it.kind === "time_off") {
+    detail.replaceChildren(el("div", { className: "box" }, text(`${STRINGS.timeOff} ${it.start}-${it.end}`),
+      confirmButton(STRINGS.delete, STRINGS.deleteArmed, STRINGS.deleteHint, () => run(async () => {
+        await remove("timeOff", { id: it.time_off_id });
+        say(STRINGS.removed);
+        reload();
+      }))));
+  } else {
+    detail.replaceChildren(el("div", { className: "box" }, text(`${itemLabel(it)} ${it.start}-${it.end}`, "muted")));
+  }
+  return undefined;
+}
+
+async function showBooking(id, detail) {
+  const data = await call("booking", { id });
+  const b = data.booking;
+  const dl = el("dl", { className: "fields" });
+  const field = (k, v) => { dl.append(el("dt", { textContent: k }), el("dd", { textContent: v })); };
+  field(STRINGS.ref, b.ref);
+  field(STRINGS.times, `${b.date} ${b.start}-${b.end}`);
+  field(STRINGS.status, `${b.status} (${b.source})`);
+  for (const it of b.items) {
+    field(STRINGS.service, `${it.service_name}, ${it.staff_name}${it.resource_name ? `${DOT}${it.resource_name}` : ""}`);
+  }
+  if (b.client) {
+    field(STRINGS.client, b.client.name);
+    if (b.client.email) field(STRINGS.email, b.client.email);
+    if (b.client.phone) field(STRINGS.phone, b.client.phone);
+  }
+  detail.replaceChildren(el("div", { className: "box" }, el("h3", { textContent: STRINGS.ref + " " + b.ref }), dl,
+    button(STRINGS.close, () => detail.replaceChildren())));
+}
+
+// Forms. Each builds a node and calls done() after a successful save.
+
+function formBox(title, ...rest) {
+  return el("form", { className: "box stack", onsubmit: (e) => e.preventDefault() }, el("h3", { textContent: title }), ...rest);
+}
+
+function submitRow(label, onSubmit) {
+  return el("div", { className: "row" }, button(label, onSubmit, { className: "primary" }),
+    button(STRINGS.cancel, () => $("#day-form").replaceChildren()));
+}
+
+function bookingForm(done) {
+  const me = state.me;
+  const date = el("input", { type: "date", value: state.date });
+  const start = el("input", { type: "time", step: 300, value: "10:00" });
+  const service = select(me.services.map((s) => [s.service_id, s.name]));
+  const person = select([]);
+  const room = select([]);
+  const name = el("input", { type: "text" });
+  const email = el("input", { type: "email" });
+  const phone = el("input", { type: "text" });
+  const fill = () => {
+    const s = me.services.find((x) => x.service_id === service.value) || { staff_ids: [], resource_ids: [] };
+    const who = me.staff.filter((p) => s.staff_ids.length === 0 || s.staff_ids.includes(p.id));
+    person.replaceChildren(...who.map((p) => el("option", { value: String(p.id), textContent: p.name })));
+    const rooms = me.resources.filter((r) => s.resource_ids.length === 0 || s.resource_ids.includes(r.id));
+    room.replaceChildren(...(s.resource_ids.length === 0 ? [el("option", { value: "0", textContent: STRINGS.noRoom })] : []),
+      ...rooms.map((r) => el("option", { value: String(r.id), textContent: r.name })));
+  };
+  service.addEventListener("change", fill);
+  fill();
+  return formBox(STRINGS.newBooking,
+    labelled(STRINGS.date, date), labelled(STRINGS.start, start), labelled(STRINGS.service, service),
+    labelled(STRINGS.person, person), labelled(STRINGS.room, room),
+    labelled(STRINGS.name, name), labelled(STRINGS.email, email), labelled(STRINGS.phone, phone),
+    submitRow(STRINGS.booking, () => run(async () => {
+      await save("book", { date: date.value, start: start.value, service_id: service.value, staff_id: Number(person.value),
+        resource_id: Number(room.value || 0), name: name.value, email: email.value, phone: phone.value });
+      say(STRINGS.booked);
+      done();
+    })));
+}
+
+function blockForm(done) {
+  const me = state.me;
+  const owner = select([...me.staff.map((p) => [`staff:${p.id}`, p.name]), ...me.resources.map((r) => [`resource:${r.id}`, `${r.name} (${STRINGS.room.toLowerCase()})`])]);
+  const date = el("input", { type: "date", value: state.date });
+  const from = el("input", { type: "time", step: 300, value: "12:00" });
+  const to = el("input", { type: "time", step: 300, value: "13:00" });
+  const note = el("input", { type: "text" });
+  return formBox(STRINGS.newBlock,
+    labelled(STRINGS.person, owner), labelled(STRINGS.date, date), labelled(STRINGS.from, from), labelled(STRINGS.to, to),
+    labelled(STRINGS.note, note),
+    submitRow(STRINGS.blockTime, () => run(async () => {
+      const [kind, id] = owner.value.split(":");
+      await save("block", { owner_kind: kind, owner_id: Number(id), date: date.value, start: from.value, end: to.value, note: note.value });
+      say(STRINGS.blocked);
+      done();
+    })));
+}
+
+function timeOffForm(done) {
+  const person = select(state.me.staff.map((p) => [p.id, p.name]));
+  const first = el("input", { type: "date", value: state.date });
+  const last = el("input", { type: "date", value: state.date });
+  const note = el("input", { type: "text" });
+  return formBox(STRINGS.newTimeOff,
+    labelled(STRINGS.person, person), labelled(STRINGS.firstDay, first), labelled(STRINGS.lastDay, last), labelled(STRINGS.note, note),
+    submitRow(STRINGS.add, () => run(async () => {
+      await save("timeOff", { staff_id: Number(person.value), first_day: first.value, last_day: last.value, note: note.value });
+      say(STRINGS.added);
+      done();
+    })));
+}
+
+// ---- Team
+
+async function openTeam() {
+  const panel = $("#panel-team");
+  const staff = await run(() => call("staff"));
+  const off = await run(() => call("timeOffList"));
+  if (!staff || !off) return;
+  const out = [];
+  if (staff.staff.length === 0) out.push(text(STRINGS.noStaff, "muted"));
+  for (const p of staff.staff) out.push(personCard(p, off.time_off.filter((t) => t.staff_id === p.id)));
+  out.push(ownerOnly(addPersonForm()));
+  panel.replaceChildren(...out);
+}
+
+function personCard(p, timeOff) {
+  const head = el("h2", { textContent: p.name + (p.linked ? "" : ` (${STRINGS.unlinked})`) + (p.active ? "" : " - off") });
+  const works = el("div", {}, el("h3", { textContent: STRINGS.hoursHead }), text(hoursSummary(p.hours)));
+  const editor = hoursEditor(p);
+  editor.hidden = true;
+  works.append(ownerOnly(el("div", {}, button(STRINGS.editHours, () => { editor.hidden = !editor.hidden; }), editor)));
+
+  const does = el("div", {}, el("h3", { textContent: STRINGS.does }));
+  if (p.services.length === 0) does.append(text(STRINGS.doesNone, "muted"));
+  else does.append(text(p.services.map(doesText).join(DOT)));
+  does.append(button(STRINGS.seeServices, () => showTab("services"), { className: "link" }));
+
+  const off = el("div", {}, el("h3", { textContent: STRINGS.timeOffHead }));
+  if (timeOff.length === 0) off.append(text(STRINGS.noTimeOff, "muted"));
+  for (const t of timeOff) {
+    off.append(el("div", { className: "row" }, el("span", { textContent: `${t.first_day} - ${t.last_day}${t.note ? `${DOT}${t.note}` : ""}` }),
+      confirmButton(STRINGS.delete, STRINGS.deleteArmed, STRINGS.deleteHint, () => run(async () => {
+        await remove("timeOff", { id: t.id });
+        say(STRINGS.removed);
+        openTeam();
+      }))));
+  }
+  off.append(timeOffAdd(p));
+
+  const settings = ownerOnly(el("div", { className: "row" }));
+  const email = el("input", { type: "email", value: p.email, placeholder: STRINGS.email });
+  const bookable = el("input", { type: "checkbox", checked: p.bookable });
+  settings.append(email, labelled(STRINGS.bookable, bookable), button(STRINGS.save, () => run(async () => {
+    await save("staffSave", { id: p.id, email: email.value, bookable: bookable.checked });
+    say(STRINGS.saved);
+  })));
+  if (!p.linked) {
+    settings.append(confirmButton(STRINGS.retire, STRINGS.retireArmed, STRINGS.retireHint, () => run(async () => {
+      await remove("staffSave", { id: p.id });
+      say(STRINGS.removed);
+      openTeam();
+    })));
+  }
+  return el("div", { className: "box" }, head, works, does, off, settings);
+}
+
+function timeOffAdd(p) {
+  const first = el("input", { type: "date" });
+  const last = el("input", { type: "date" });
+  const note = el("input", { type: "text", placeholder: STRINGS.note });
+  return el("div", { className: "row" }, first, last, note, button(`+ ${STRINGS.timeOff}`, () => run(async () => {
+    await save("timeOff", { staff_id: p.id, first_day: first.value, last_day: last.value, note: note.value });
+    say(STRINGS.added);
+    openTeam();
+  })));
+}
+
+// hoursEditor has one line per span; a break is two spans on the same day.
+function hoursEditor(p) {
+  const list = el("div");
+  const addSpan = (weekday, start, end) => {
+    const day = select(WEEKDAYS.map((n, i) => [i + 1, n]), weekday);
+    const from = el("input", { type: "time", step: 300, value: start });
+    const to = el("input", { type: "time", step: 300, value: end });
+    const row = el("div", { className: "row span" }, day, from, to, button("x", () => row.remove()));
+    row.read = () => ({ weekday: Number(day.value), start: from.value, end: to.value });
+    list.append(row);
+  };
+  for (const h of p.hours) addSpan(h.weekday, h.start, h.end);
+  return el("div", {}, list, text(STRINGS.breakHint, "muted"), el("div", { className: "row" },
+    button(STRINGS.addHours, () => addSpan(1, "09:00", "17:00")),
+    button(STRINGS.save, () => run(async () => {
+      await save("hours", { staff_id: p.id, hours: [...list.children].map((r) => r.read()) });
+      say(STRINGS.saved);
+      openTeam();
+    }))));
+}
+
+function addPersonForm() {
+  const name = el("input", { type: "text", placeholder: STRINGS.name });
+  const email = el("input", { type: "email", placeholder: STRINGS.email });
+  return el("div", { className: "box" }, el("h3", { textContent: STRINGS.addPerson }), el("div", { className: "row" }, name, email,
+    button(STRINGS.add, () => run(async () => {
+      await save("staffSave", { id: 0, name: name.value, email: email.value });
+      say(STRINGS.added);
+      openTeam();
+    }))));
+}
+
+// ---- Rooms
+
+async function openRooms() {
+  const data = await run(() => call("resources"));
+  if (!data) return;
+  const out = [el("h2", { textContent: STRINGS.roomsHead }), text(STRINGS.roomsHint, "muted")];
+  if (data.resources.length === 0) out.push(text(STRINGS.noRooms, "muted"));
+  for (const r of data.resources) out.push(roomRow(r));
+  out.push(ownerOnly(roomRow({ id: 0, name: "", kind: "", sort: 0, active: true })));
+  $("#panel-rooms").replaceChildren(...out);
+}
+
+function roomRow(r) {
+  const name = el("input", { type: "text", value: r.name, placeholder: STRINGS.name, disabled: !isOwner() });
+  const kind = el("input", { type: "text", value: r.kind, placeholder: STRINGS.kind, disabled: !isOwner() });
+  const sort = el("input", { type: "number", value: String(r.sort), min: 0, title: STRINGS.order, disabled: !isOwner() });
+  const active = el("input", { type: "checkbox", checked: r.active, disabled: !isOwner() });
+  const row = el("div", { className: "row" }, name, kind, sort, labelled(STRINGS.active, active));
+  row.append(ownerOnly(button(r.id === 0 ? STRINGS.add : STRINGS.save, () => run(async () => {
+    await save("resourceSave", { id: r.id, name: name.value, kind: kind.value, sort: Number(sort.value) || 0, active: active.checked });
+    say(STRINGS.saved);
+    openRooms();
+  }))));
+  if (r.id !== 0 && r.active) {
+    row.append(ownerOnly(confirmButton(STRINGS.retire, STRINGS.retireArmed, STRINGS.retireHint, () => run(async () => {
+      await remove("resourceSave", { id: r.id });
+      say(STRINGS.removed);
+      openRooms();
+    }))));
+  }
+  if (r.id === 0) row.hidden = !isOwner();
+  return row;
+}
+
+// ---- Services
+
+async function openServices() {
+  const data = await run(() => call("services"));
+  const rooms = await run(() => call("resources"));
+  const team = await run(() => call("staff"));
+  if (!data || !rooms || !team) return;
+  const out = [text(STRINGS.servicesHint, "muted")];
+  if (data.services.length === 0) out.push(text(STRINGS.noServices, "muted"));
+  for (const s of data.services) out.push(serviceCard(s, data.services, rooms.resources.filter((r) => r.active), team.staff.filter((p) => p.active), data.defaults));
+  $("#panel-services").replaceChildren(...out);
+}
+
+function serviceCard(s, all, rooms, staff, defaults) {
+  const dis = !isOwner();
+  const roomBoxes = rooms.map((r) => ({ r, box: el("input", { type: "checkbox", checked: s.resource_ids.includes(r.id), disabled: dis }) }));
+  const staffRows = staff.map((p) => {
+    const own = s.staff.find((x) => x.staff_id === p.id);
+    return {
+      p,
+      box: el("input", { type: "checkbox", checked: Boolean(own), disabled: dis }),
+      minutes: el("input", { type: "number", min: 5, step: 5, value: own && own.duration_minutes ? String(own.duration_minutes) : "", placeholder: STRINGS.sameAsPage, disabled: dis }),
+      price: el("input", { type: "text", value: own ? moneyText(own.price_cents) : "", placeholder: STRINGS.sameAsPage, disabled: dis }),
+    };
+  });
+  const buffer = el("input", { type: "number", min: 0, max: 240, step: 5, value: String(s.buffer_after_minutes), disabled: dis });
+  const mode = select([["none", STRINGS.payNone], ["deposit", STRINGS.payDeposit], ["card", STRINGS.payCard]], s.payment_mode);
+  mode.disabled = dis;
+  const pct = el("input", { type: "number", min: 0, max: 100, value: s.deposit_percent === null ? "" : String(s.deposit_percent), placeholder: `${defaults.deposit_percent_default}`, disabled: dis });
+  const fixed = el("input", { type: "text", value: moneyText(s.deposit_cents), disabled: dis });
+  const noShow = el("input", { type: "text", value: moneyText(s.noshow_fee_cents), disabled: dis });
+  const online = el("input", { type: "checkbox", checked: s.bookable_online, disabled: dis });
+  const needs = select([["", STRINGS.noTest], ...all.filter((x) => x.service_id !== s.service_id).map((x) => [x.service_id, x.name])], s.requires_service_id || "");
+  needs.disabled = dis;
+  const lead = el("input", { type: "number", min: 0, max: 720, value: s.requires_lead_hours === null ? "" : String(s.requires_lead_hours), placeholder: `${defaults.test_lead_hours}`, disabled: dis });
+  const valid = el("input", { type: "number", min: 1, max: 730, value: s.requires_valid_days === null ? "" : String(s.requires_valid_days), placeholder: `${defaults.test_valid_days}`, disabled: dis });
+
+  const line = (label, ...controls) => el("div", { className: "row" }, el("strong", { textContent: label }), ...controls);
+  const submit = () => run(async () => {
+    const fixedCents = parseMoney(fixed.value);
+    const fee = parseMoney(noShow.value);
+    if (Number.isNaN(fixedCents) || Number.isNaN(fee)) throw new Error(STRINGS.badMoney);
+    const staffOut = [];
+    for (const x of staffRows.filter((r) => r.box.checked)) {
+      const price = parseMoney(x.price.value);
+      const minutes = parseCount(x.minutes.value);
+      if (Number.isNaN(price)) throw new Error(STRINGS.badMoney);
+      if (Number.isNaN(minutes)) throw new Error(STRINGS.badNumber);
+      staffOut.push({ staff_id: x.p.id, duration_minutes: minutes, price_cents: price });
+    }
+    const deposit = mode.value === "deposit";
+    const counts = [pct.value, lead.value, valid.value, buffer.value].map(parseCount);
+    if (counts.some(Number.isNaN)) throw new Error(STRINGS.badNumber);
+    await save("serviceSave", {
+      service_id: s.service_id, payment_mode: mode.value,
+      deposit_percent: deposit ? parseCount(pct.value) : null, deposit_cents: deposit ? fixedCents : null,
+      noshow_fee_cents: fee, buffer_after_minutes: Number(buffer.value) || 0, bookable_online: online.checked,
+      requires_service_id: needs.value, requires_lead_hours: needs.value ? parseCount(lead.value) : null,
+      requires_valid_days: needs.value ? parseCount(valid.value) : null,
+      resource_ids: roomBoxes.filter((x) => x.box.checked).map((x) => x.r.id), staff: staffOut,
+    });
+    say(STRINGS.saved);
+  });
+  return el("div", { className: "box" },
+    el("h2", { textContent: s.name }),
+    text(`${durationText(s.duration_minutes)}${s.price_from_cents === null ? "" : `, from ${moneyText(s.price_from_cents)}`}${s.active ? "" : " (page removed)"}`, "muted"),
+    line(STRINGS.needsRoom, ...roomBoxes.map((x) => labelled(x.r.name, x.box))),
+    line(STRINGS.whoDoes, ...staffRows.map((x) => el("span", { className: "row" }, labelled(x.p.name, x.box), x.minutes, x.price))),
+    line(STRINGS.buffer, buffer),
+    line(STRINGS.payment, mode, labelled(STRINGS.depositPercent, pct), labelled(STRINGS.depositAmount, fixed)),
+    line(STRINGS.noShowFee, noShow),
+    line(STRINGS.bookableOnline, online),
+    line(STRINGS.needsTest, needs, labelled(STRINGS.leadHours, lead), labelled(STRINGS.validDays, valid)),
+    ownerOnly(button(STRINGS.save, submit, { className: "primary" })));
+}
+
+// ---- Status
+
+async function openStatus() {
+  const data = await run(() => call("status"));
+  if (!data) return;
+  const list = (rows, label) => el("ul", {}, ...rows.map((r) => el("li", { textContent: label(r) })));
+  $("#panel-status").replaceChildren(
+    text(STRINGS.statusHint, "muted"),
+    el("p", { className: "kpi" },
+      el("b", { textContent: String(data.upcoming_bookings) }), ` ${STRINGS.upcoming}  `,
+      el("b", { textContent: String(data.live_holds) }), ` ${STRINGS.liveHolds}  `,
+      el("b", { textContent: String(data.resources) }), ` ${STRINGS.roomCount}`),
+    el("h2", { textContent: "Team" }),
+    list(data.staff, (p) => `${p.name} (${p.linked ? STRINGS.linked : STRINGS.unlinked})${p.active && p.bookable ? "" : " - not bookable"}`),
+    el("h2", { textContent: "Services" }),
+    list(data.services, (s) => `${s.name}, ${durationText(s.duration_minutes)}${s.active ? "" : " (page removed)"}`));
+}
+
+// ---- Startup
+
+const OPENERS = { day: openDay, team: openTeam, rooms: openRooms, services: openServices, status: openStatus };
+
+if (typeof module !== "undefined") {
+  module.exports = {
+    TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
+    itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount,
+  };
+}
+
+if (typeof hatamoto !== "undefined") {
+  for (const tab of TABS) $(`#tab-${tab}`).addEventListener("click", () => showTab(tab));
+  hatamoto.ready.then(async () => {
+    try {
+      state.me = await call("me");
+    } catch (e) {
+      // A refused call (for example a missing capability) is reported like a 503.
+      say(e.status === undefined || e.status === 503 ? STRINGS.grantDb : e.message || STRINGS.unavailable, true);
+      for (const tab of TABS) $(`#tab-${tab}`).hidden = true;
+      return;
+    }
+    const want = typeof location !== "undefined" ? location.hash.slice(1) : "";
+    await showTab(TABS.includes(want) ? want : "day");
+  });
+}

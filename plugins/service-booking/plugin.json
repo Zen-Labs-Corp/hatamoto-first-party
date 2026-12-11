@@ -1,0 +1,253 @@
+{
+  "name": "service-booking",
+  "version": "0.1.0",
+  "sdk": "^0.30",
+  "description": "Appointments with your team: a service menu, staff hours and rooms, online booking with deposits or a card on file, reminders, gift vouchers and a front desk.",
+  "permissions": [
+    "entities.read",
+    "db",
+    "settings",
+    "log",
+    "mail.send",
+    "http.fetch",
+    "data.seal"
+  ],
+  "allowed_hosts": ["api.stripe.com"],
+  "request_headers": ["stripe-signature"],
+  "page_paths": ["/appointments", "/appointments/details", "/appointments/confirmed", "/my-appointment", "/gift-vouchers", "/voucher"],
+  "funcs": ["price_line", "bookable", "staff_line"],
+  "ui": { "title": "Appointments", "roles": ["owner", "editor"] },
+  "routes": [
+    { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/me", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/day", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/staff", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/staff" },
+    { "method": "POST", "path": "/admin/hours" },
+    { "method": "GET", "path": "/admin/time-off", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/time-off", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/resources", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/resources" },
+    { "method": "GET", "path": "/admin/services", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/services" },
+    { "method": "POST", "path": "/admin/bookings", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/bookings/{id}", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/blocks", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/blocks/{id}/delete", "roles": ["owner", "editor"] }
+  ],
+  "limits": {
+    "memory_pages": 256,
+    "max_instances": 4,
+    "hook_timeouts_ms": {
+      "entity.created": 5000,
+      "entity.published": 5000,
+      "entity.updated": 5000,
+      "entity.deleted": 5000,
+      "http_handle": 10000,
+      "on_cron_maintain": 10000
+    }
+  },
+  "cron": [
+    { "name": "maintain", "every": "1h" }
+  ],
+  "settings_schema": {
+    "type": "object",
+    "properties": {
+      "stripe_secret_key": {
+        "type": "string",
+        "title": "Stripe secret key",
+        "description": "A secret or restricted key from your Stripe dashboard (sk_ or rk_). Stored here and never shown again. Used by online payments.",
+        "default": "",
+        "writeOnly": true,
+        "pattern": "^$|^(sk|rk)_(test|live)_[A-Za-z0-9]{10,200}$"
+      },
+      "stripe_webhook_secret": {
+        "type": "string",
+        "title": "Stripe webhook signing secret",
+        "description": "The signing secret (whsec_) of the webhook endpoint you added in Stripe. Stored here and never shown again. Used by online payments.",
+        "default": "",
+        "writeOnly": true,
+        "pattern": "^$|^whsec_[A-Za-z0-9]{10,200}$"
+      },
+      "contact_email": {
+        "type": "string",
+        "title": "Contact email",
+        "description": "Receives booking notices and is printed in client emails. Leave empty to send no notices. Used by online booking.",
+        "default": "",
+        "format": "email",
+        "maxLength": 254
+      },
+      "phone": {
+        "type": "string",
+        "title": "Phone",
+        "description": "Printed in client emails and on the booking pages. Used by online booking.",
+        "default": "",
+        "maxLength": 40
+      },
+      "address": {
+        "type": "string",
+        "title": "Address",
+        "description": "Printed in client emails and the calendar entry. Used by online booking.",
+        "default": "",
+        "maxLength": 300
+      },
+      "timezone": {
+        "type": "string",
+        "title": "Time zone",
+        "description": "IANA name of the business's time zone, for example Europe/Rome. Opening hours, the day view and every appointment time use it.",
+        "default": "UTC",
+        "maxLength": 64
+      },
+      "currency": {
+        "type": "string",
+        "title": "Currency",
+        "description": "Three-letter currency code, for example EUR. Prices and payments use it.",
+        "default": "EUR",
+        "pattern": "^[A-Z]{3}$"
+      },
+      "slot_step_minutes": {
+        "type": "integer",
+        "title": "Slot step (minutes)",
+        "description": "How far apart the start times offered online are. A multiple of 5. Used by online booking.",
+        "default": 15,
+        "minimum": 5,
+        "maximum": 60,
+        "multipleOf": 5
+      },
+      "horizon_days": {
+        "type": "integer",
+        "title": "Booking horizon (days)",
+        "description": "How far ahead clients can book online. Used by online booking.",
+        "default": 90,
+        "minimum": 7,
+        "maximum": 365
+      },
+      "min_notice_minutes": {
+        "type": "integer",
+        "title": "Minimum notice (minutes)",
+        "description": "How long before the start an online booking must be made. Used by online booking.",
+        "default": 120,
+        "minimum": 0
+      },
+      "hold_minutes": {
+        "type": "integer",
+        "title": "Hold (minutes)",
+        "description": "How long a chosen time is kept while the client fills in the details. Used by online booking.",
+        "default": 10,
+        "minimum": 5,
+        "maximum": 30
+      },
+      "cancel_window_hours": {
+        "type": "integer",
+        "title": "Cancellation window (hours)",
+        "description": "Clients can cancel free of charge until this long before the start. Used by online booking.",
+        "default": 48,
+        "minimum": 0,
+        "maximum": 336
+      },
+      "reminder_hours": {
+        "type": "integer",
+        "title": "Reminder (hours before)",
+        "description": "How long before the start the reminder email is sent. Used by online booking.",
+        "default": 24,
+        "minimum": 2,
+        "maximum": 72
+      },
+      "deposit_percent_default": {
+        "type": "integer",
+        "title": "Default deposit (percent)",
+        "description": "The deposit asked for a service that takes one and sets no amount of its own. Used by online payments.",
+        "default": 25,
+        "minimum": 0,
+        "maximum": 100
+      },
+      "anyone_rule": {
+        "type": "string",
+        "title": "Anyone rule",
+        "description": "Who gets an 'anyone' booking: the first free person in team order. Used by online booking.",
+        "default": "first_free",
+        "enum": [
+          "first_free"
+        ]
+      },
+      "test_lead_hours": {
+        "type": "integer",
+        "title": "Test lead time (hours)",
+        "description": "How long before a treatment the required test must have been done. Used by online booking.",
+        "default": 48,
+        "minimum": 0,
+        "maximum": 720
+      },
+      "test_valid_days": {
+        "type": "integer",
+        "title": "Test validity (days)",
+        "description": "How long a test result stays valid. Used by online booking.",
+        "default": 183,
+        "minimum": 1,
+        "maximum": 730
+      },
+      "voucher_validity_months": {
+        "type": "integer",
+        "title": "Voucher validity (months)",
+        "description": "How long a gift voucher can be used. Used by gift vouchers.",
+        "default": 60,
+        "minimum": 1,
+        "maximum": 120
+      },
+      "voucher_amounts": {
+        "type": "string",
+        "title": "Voucher amounts",
+        "description": "The amounts offered as gift vouchers, whole currency units separated by commas, for example 25,50,100. Used by gift vouchers.",
+        "default": "25,50,100",
+        "pattern": "^[0-9]{1,5}(,[0-9]{1,5}){0,7}$"
+      },
+      "voucher_min": {
+        "type": "integer",
+        "title": "Voucher minimum",
+        "description": "The smallest custom gift voucher amount, in whole currency units. Used by gift vouchers.",
+        "default": 10,
+        "minimum": 1,
+        "maximum": 10000
+      },
+      "voucher_max": {
+        "type": "integer",
+        "title": "Voucher maximum",
+        "description": "The largest custom gift voucher amount, in whole currency units. Used by gift vouchers.",
+        "default": 500,
+        "minimum": 1,
+        "maximum": 10000
+      },
+      "voucher_prefix": {
+        "type": "string",
+        "title": "Voucher code prefix",
+        "description": "Up to four capital letters at the start of every voucher code. Used by gift vouchers.",
+        "default": "",
+        "pattern": "^[A-Z]{0,4}$"
+      },
+      "retention_client_months": {
+        "type": "integer",
+        "title": "Keep clients (months)",
+        "description": "Client records with no visit for this long are removed. Used by the front desk.",
+        "default": 24,
+        "minimum": 6,
+        "maximum": 120
+      },
+      "retention_test_months": {
+        "type": "integer",
+        "title": "Keep test results (months)",
+        "description": "Test results are removed this long after they were recorded. Used by the front desk.",
+        "default": 24,
+        "minimum": 6,
+        "maximum": 120
+      },
+      "retention_voucher_years": {
+        "type": "integer",
+        "title": "Keep vouchers (years)",
+        "description": "Expired gift vouchers are removed this long after they expired. Used by gift vouchers.",
+        "default": 6,
+        "minimum": 1,
+        "maximum": 10
+      }
+    }
+  }
+}
