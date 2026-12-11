@@ -133,22 +133,48 @@ func checkoutPage(p sdk.PageContext) sdk.PageContext {
 		if f.taxMode() == taxTable {
 			table, _, _ = loadTaxTable(f) // a read error leaves the tax out of the line
 		}
-		c["total_text"] = totalText(b, first, f, table, country, cur)
+		region, regionOpen := pageRegion(first, table, country)
+		c["total_text"] = totalText(b, first, f, table, country, region, regionOpen, cur)
 	}
 	return placeBlock(p, secCheckout, c)
+}
+
+// pageRegion is the region the checkout page can price with: the only option
+// of the zone's region select. open is true when the buyer still has to pick
+// a region and the tax table has region rates for the country, so the page
+// cannot know the tax.
+func pageRegion(c *choice, table cartmath.TaxTable, country string) (region string, open bool) {
+	if c.Method != methodDelivery {
+		return "", false
+	}
+	opts := regionOptions(*c, country)
+	switch {
+	case len(opts) == 1:
+		return opts[0].Value, false
+	case len(opts) > 1:
+		return "", table.HasRegionRow(country)
+	}
+	return "", false
 }
 
 // totalText is the totals line for the method shown selected: items,
 // delivery, tax when it is added on top, total, and the tax part of the total
 // or a note that Stripe works it out.
-func totalText(b basket, c *choice, f flow, table cartmath.TaxTable, country, cur string) string {
+func totalText(b basket, c *choice, f flow, table cartmath.TaxTable, country, region string, regionOpen bool, cur string) string {
 	if c.Method == methodCollection {
 		country = f.Country
 	}
-	pr := priceOrder(f, b, *c, table, country, "")
+	pr := priceOrder(f, b, *c, table, country, region)
 	text := "Items " + cartmath.Full(itemsBasis(b), cur)
 	if c.Method == methodDelivery {
 		text += " · Delivery " + cartmath.Full(pr.Shipping, cur)
+	}
+	if regionOpen && f.taxMode() == taxTable {
+		// the rate depends on the region the buyer picks next
+		if f.InclTax {
+			return text + " · Total " + cartmath.Full(pr.Total, cur) + " · Tax depends on the region"
+		}
+		return text + " · Tax and total calculated once you choose a region"
 	}
 	exclusive := f.taxMode() == taxTable && !f.InclTax && pr.Tax > 0
 	if exclusive {

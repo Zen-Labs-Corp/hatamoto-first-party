@@ -295,3 +295,25 @@ func TestPageCheckoutTableTaxReadFailureLeavesTaxOut(t *testing.T) {
 		t.Errorf("html = %s", html)
 	}
 }
+
+func TestPageCheckoutTableTaxFollowsRegion(t *testing.T) {
+	const rows = `[{"country":"US","region":"","class":"standard","rate_bp":0,"shipping_taxed":false},` +
+		`{"country":"US","region":"CA","class":"standard","rate_bp":1000,"shipping_taxed":false}]`
+	oneRegion := strings.Replace(usZone, `,{"kind":"subdivision","code":"US-TX","mode":"include"}`, "", 1)
+	for _, c := range []struct{ name, zone, settings, want, not string }{
+		{"two regions, exclusive", usZone, `"prices_include_tax":false`, "Items £7.50 · Delivery £15.00 · Tax and total calculated once you choose a region", "Total £"},
+		{"two regions, inclusive", usZone, `"prices_include_tax":true`, "Total £22.50 · Tax depends on the region", "incl. VAT"},
+		{"one region", oneRegion, `"prices_include_tax":false`, "Items £7.50 · Delivery £15.00 · Tax £0.75 · Total £23.25", "once you choose"},
+	} {
+		h := newCoHost(t, cl("p2", "", 1))
+		noStripe(t, h)
+		h.country = "US"
+		h.zones = "[" + c.zone + "]"
+		h.taxRows = rows
+		h.settings = `{"currency":"GBP","tax_mode":"table",` + c.settings + `,"stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
+		html := renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+		if !strings.Contains(html, c.want) || strings.Contains(html, c.not) {
+			t.Errorf("%s: html = %s", c.name, html)
+		}
+	}
+}

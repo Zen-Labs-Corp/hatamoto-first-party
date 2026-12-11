@@ -55,6 +55,17 @@ func (t TaxTable) find(country, region, class string) (TaxRow, bool) {
 	return t.rowAt(country, "", class)
 }
 
+// HasRegionRow reports whether any row of the country is for a region, so the
+// rate then depends on where in the country the buyer is.
+func (t TaxTable) HasRegionRow(country string) bool {
+	for _, r := range t {
+		if strings.EqualFold(r.Country, country) && subdivisionCode(r.Region) != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // Lookup is the rate in basis points for a place and class; ok is false when
 // the table has no row for it.
 func (t TaxTable) Lookup(country, region, class string) (bp int64, ok bool) {

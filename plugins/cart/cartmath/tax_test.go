@@ -116,3 +116,10 @@ func TestClass(t *testing.T) {
 		}
 	}
 }
+
+func TestHasRegionRow(t *testing.T) {
+	tb := TaxTable{{Country: "US", Class: "standard"}, {Country: "ES", Region: "ES-CN", Class: "standard"}}
+	if tb.HasRegionRow("US") || !tb.HasRegionRow("es") || tb.HasRegionRow("GB") {
+		t.Error("HasRegionRow wrong")
+	}
+}
