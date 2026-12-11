@@ -100,3 +100,21 @@ func TestPublicTextNeutral(t *testing.T) {
 		}
 	}
 }
+
+func TestReadmeBookFlow(t *testing.T) {
+	readme := readFile(t, "README.md")
+	for _, want := range []string{"`/appointments`", "`/my-appointment`", "`reminder_hours`", "`sbk_test_records`", "Call to book", "site address"} {
+		if !strings.Contains(readme, want) {
+			t.Errorf("README does not mention %s", want)
+		}
+	}
+	if strings.Contains(readme, "render nothing until online booking ships") {
+		t.Error("README still says the booking pages render nothing")
+	}
+	for _, m := range []string{"Use", "Data kept", "Limits"} {
+		_ = readmeSection(t, m)
+	}
+	if !strings.Contains(readmeSection(t, "Data kept"), "`sbk_test_records`") {
+		t.Error("Data kept does not list the test records table")
+	}
+}

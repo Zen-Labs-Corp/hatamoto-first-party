@@ -1,0 +1,145 @@
+package main
+
+import (
+	"net/url"
+	"strconv"
+
+	"hatamoto.dev/sdk"
+)
+
+// manageMessages are the messages of the step a redirect to the manage page
+// asks for. A step that is a failure is shown as an alert.
+var manageMessages = map[string]struct {
+	Text   string
+	Failed bool
+}{
+	stepMoved:     {"Your booking has moved. A confirmation is on its way.", false},
+	stepCancelled: {"Your booking is cancelled.", false},
+	stepPast:      {"This visit has already started, so it can no longer be changed online. Please call us.", true},
+	stepGone:      {"That change could not be made: this booking is no longer on.", true},
+	stepTaken:     {"That time is no longer free. Please pick another.", true},
+	stepTest:      {"That time is too soon after your test visit. Please pick a later one.", true},
+}
+
+// manageHrefTo is a link to the manage page of the booking.
+func manageHrefTo(tok, step, date string) string {
+	q := url.Values{qToken: {tok}}
+	if step != "" {
+		q.Set(qStep, step)
+	}
+	if _, ok := parseDate(date); ok {
+		q.Set(qDate, date)
+	}
+	return pathManage + "?" + q.Encode()
+}
+
+// pageManage is /my-appointment?t=<token>: the booking, and the links to move
+// or cancel it. The default view offers a move only outside the cancellation
+// window; a cancel is offered until the visit starts, and nothing after. Every fact comes from the booking row.
+func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
+	tok := p.Query[qToken]
+	if tok == "" {
+		return notice(p, set, "use_link", "", "")
+	}
+	key, err := hmacSecret()
+	if err != nil {
+		return notice(p, set, "error", "", "")
+	}
+	b, ok, err := bookingByToken(key, kindBooking, tok)
+	switch {
+	case err != nil:
+		return notice(p, set, "error", "", "")
+	case !ok || (b.Status != "confirmed" && b.Status != "cancelled"):
+		return notice(p, set, "not_found", "", "")
+	}
+	step, date := p.Query[qStep], p.Query[qDate]
+	start := b.start()
+	c := map[string]any{"services": b.serviceNames(), "when": whenText(start, set.Loc), "token": tok}
+	c["heading"] = "My booking"
+	if name := firstName(b.ClientName); name != "" {
+		c["heading"] = "My booking, " + name
+	}
+	if b.StaffName != "" {
+		c["with"] = b.StaffName
+	}
+	var tests []map[string]any
+	for _, t := range b.Tests {
+		tests = append(tests, map[string]any{"name": t.Name, "when": whenText(parseUTC(t.StartsAt), set.Loc)})
+	}
+	if len(tests) > 0 {
+		c["tests"] = tests
+	}
+	if m, ok := manageMessages[step]; ok {
+		c["message"], c["failed"] = m.Text, m.Failed
+	}
+	if b.Status == "cancelled" {
+		c["cancelled"], c["book_href"] = true, pathSlots
+		c["message"], c["failed"] = manageMessages[stepCancelled].Text, false
+		return placeBlock(p, "sbk_manage", c)
+	}
+	if !start.After(now()) {
+		c["message"], c["failed"] = manageMessages[stepPast].Text, true
+		return placeBlock(p, "sbk_manage", c)
+	}
+	window := inWindow(start, set)
+	hours := strconv.FormatInt(set.CancelWindowHours, 10)
+	switch {
+	case step == stepCall:
+		c["message"], c["failed"] = "It is less than "+hours+" hours to go, so this visit cannot be moved online. Please call us.", true
+	case window:
+		c["window_note"] = "It's less than " + hours + " hours to go, so our cancellation policy applies."
+	default:
+		c["free_until"] = "Free until " + whenText(freeUntil(start, set), set.Loc) + "."
+	}
+	if !window {
+		c["move_href"] = manageHrefTo(tok, stepMove, "")
+	}
+	c["cancel_href"] = manageHrefTo(tok, stepCancel, "")
+
+	switch {
+	case step == stepCancel:
+		c["cancel"], c["action"] = true, routePrefix+routeCancel
+		c["cancel_label"] = "Cancel booking"
+		if window {
+			c["cancel_label"] = "Cancel anyway"
+			c["policy"] = c["window_note"]
+		}
+		c["back_href"] = manageHrefTo(tok, "", "")
+	case !window && (step == stepMove || step == stepTaken || step == stepTest):
+		g, err := moveGrid(b, set, date, tok)
+		if err != nil {
+			return notice(p, set, "error", "", "")
+		}
+		c["move"], c["action"] = true, routePrefix+routeMove
+		c["days"], c["times"], c["date"] = g.Days, g.Times, g.Date
+		if g.Earlier != "" {
+			c["earlier"] = g.Earlier
+		}
+		if g.Later != "" {
+			c["later"] = g.Later
+		}
+		if len(g.Times) == 0 {
+			c["no_times"] = "No times this day. Pick another day."
+		}
+		c["back_href"] = manageHrefTo(tok, "", "")
+	}
+	return placeBlock(p, "sbk_manage", c)
+}
+
+// moveGrid is the days and times the booking can move to: the same person,
+// with the booking's own cells counting as free and no time too soon after its
+// test visit.
+func moveGrid(b *flowBooking, set settings, date, tok string) (slotGrid, error) {
+	start, today := gridStart(set, date)
+	from := localMidnight(start, set.Loc)
+	avail, err := readAvailability(b.serviceIDs(), b.StaffID, from, from.AddDate(0, 0, stripDays+windowExtra), b.ID)
+	if err != nil {
+		return slotGrid{}, err
+	}
+	if !avail.complete(len(b.Items)) {
+		return slotGrid{Date: start.Format(dateLayout)}, nil
+	}
+	return buildGrid(avail.input(set, b.StaffID), set, start, today, date, b.testFloor(avail.Services, set), func(day string) string {
+		return manageHrefTo(tok, stepMove, day)
+	}), nil
+}

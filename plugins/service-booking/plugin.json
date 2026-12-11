@@ -15,6 +15,7 @@
   "allowed_hosts": ["api.stripe.com"],
   "request_headers": ["stripe-signature"],
   "page_paths": ["/appointments", "/appointments/details", "/appointments/confirmed", "/my-appointment", "/gift-vouchers", "/voucher"],
+  "page_query": ["service", "staff", "date", "t", "step"],
   "funcs": ["price_line", "bookable", "staff_line", "menu", "team"],
   "ui": { "title": "Appointments", "roles": ["owner", "editor"] },
   "routes": [
@@ -33,7 +34,13 @@
     { "method": "POST", "path": "/admin/bookings", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/admin/bookings/{id}", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/blocks", "roles": ["owner", "editor"] },
-    { "method": "POST", "path": "/admin/blocks/{id}/delete", "roles": ["owner", "editor"] }
+    { "method": "POST", "path": "/admin/blocks/{id}/delete", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/book/hold", "public": true },
+    { "method": "POST", "path": "/book/details", "public": true },
+    { "method": "POST", "path": "/book/confirm", "public": true },
+    { "method": "POST", "path": "/my-booking/move", "public": true },
+    { "method": "POST", "path": "/my-booking/cancel", "public": true },
+    { "method": "GET", "path": "/ics/{token}", "public": true }
   ],
   "limits": {
     "memory_pages": 256,
@@ -43,8 +50,10 @@
       "entity.published": 5000,
       "entity.updated": 5000,
       "entity.deleted": 5000,
+      "render.page": 5000,
       "http_handle": 10000,
       "on_cron_maintain": 10000,
+      "on_cron_mail": 10000,
       "func_price_line": 1000,
       "func_bookable": 1000,
       "func_staff_line": 1000,
@@ -55,7 +64,8 @@
     }
   },
   "cron": [
-    { "name": "maintain", "every": "1h" }
+    { "name": "maintain", "every": "1h" },
+    { "name": "mail", "every": "5m" }
   ],
   "settings_schema": {
     "type": "object",

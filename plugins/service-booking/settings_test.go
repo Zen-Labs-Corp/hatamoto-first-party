@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,5 +78,52 @@ func TestWriteRoutesRefuseWithoutTimezone(t *testing.T) {
 	}
 	if n := len(h.dbCalls()); n != 0 {
 		t.Errorf("%d database calls, want none", n)
+	}
+}
+
+func TestSettingsBookingDefaults(t *testing.T) {
+	newFakeHost(t)
+	s := loadSettings()
+	if s.SlotStepMinutes != 15 || s.HorizonDays != 90 || s.MinNoticeMinutes != 120 || s.HoldMinutes != 10 ||
+		s.CancelWindowHours != 48 || s.ReminderHours != 24 || s.AnyoneRule != "first_free" ||
+		s.ContactEmail != "" || s.Phone != "" || s.Address != "" {
+		t.Errorf("defaults = %+v", s)
+	}
+}
+
+func TestSettingsBookingClamps(t *testing.T) {
+	cases := []struct {
+		name, json string
+		ok         func(settings) bool
+	}{
+		{"step 17", `{"slot_step_minutes":17}`, func(s settings) bool { return s.SlotStepMinutes == 15 }},
+		{"step 3", `{"slot_step_minutes":3}`, func(s settings) bool { return s.SlotStepMinutes == 15 }},
+		{"step 30", `{"slot_step_minutes":30}`, func(s settings) bool { return s.SlotStepMinutes == 30 }},
+		{"horizon", `{"horizon_days":400}`, func(s settings) bool { return s.HorizonDays == 90 }},
+		{"horizon ok", `{"horizon_days":7}`, func(s settings) bool { return s.HorizonDays == 7 }},
+		{"notice", `{"min_notice_minutes":-1}`, func(s settings) bool { return s.MinNoticeMinutes == 120 }},
+		{"notice zero", `{"min_notice_minutes":0}`, func(s settings) bool { return s.MinNoticeMinutes == 0 }},
+		{"hold", `{"hold_minutes":4}`, func(s settings) bool { return s.HoldMinutes == 10 }},
+		{"hold max", `{"hold_minutes":30}`, func(s settings) bool { return s.HoldMinutes == 30 }},
+		{"window", `{"cancel_window_hours":337}`, func(s settings) bool { return s.CancelWindowHours == 48 }},
+		{"window zero", `{"cancel_window_hours":0}`, func(s settings) bool { return s.CancelWindowHours == 0 }},
+		{"reminder", `{"reminder_hours":1}`, func(s settings) bool { return s.ReminderHours == 24 }},
+		{"rule", `{"anyone_rule":"random"}`, func(s settings) bool { return s.AnyoneRule == "first_free" }},
+		{"bad email", `{"contact_email":"not an email"}`, func(s settings) bool { return s.ContactEmail == "" }},
+		{"email", `{"contact_email":"desk@salon.example"}`, func(s settings) bool { return s.ContactEmail == "desk@salon.example" }},
+		{"long phone", `{"phone":"` + strings.Repeat("1", 41) + `"}`, func(s settings) bool { return s.Phone == "" }},
+		{"phone", `{"phone":"+44 20 7946 0000"}`, func(s settings) bool { return s.Phone == "+44 20 7946 0000" }},
+		{"control in address", `{"address":"1 High St\nTown"}`, func(s settings) bool { return s.Address == "" }},
+		{"long address", `{"address":"` + strings.Repeat("a", 301) + `"}`, func(s settings) bool { return s.Address == "" }},
+		{"address", `{"address":"1 High St, Town"}`, func(s settings) bool { return s.Address == "1 High St, Town" }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newFakeHost(t)
+			h.settings = c.json
+			if s := loadSettings(); !c.ok(s) {
+				t.Errorf("%s -> %+v", c.json, s)
+			}
+		})
 	}
 }

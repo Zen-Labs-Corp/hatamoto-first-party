@@ -1,0 +1,191 @@
+package main
+
+import (
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+// flowItem is one service line of a booking as the client pages show it.
+type flowItem struct {
+	Position   int    `json:"position"`
+	ServiceID  string `json:"service_id"`
+	Name       string `json:"name"`
+	StaffID    int64  `json:"staff_id"`
+	ResourceID int64  `json:"resource_id"` // 0 = none
+	StartsAt   string `json:"starts_at"`
+	EndsAt     string `json:"ends_at"`
+	Minutes    int    `json:"minutes"`
+	Buffer     int    `json:"buffer"`
+	Room       string `json:"room"`
+}
+
+// flowTest is the test visit booked for a treatment.
+type flowTest struct {
+	ID       int64  `json:"id"`
+	Status   string `json:"status"`
+	Name     string `json:"name"`
+	StartsAt string `json:"starts_at"`
+	EndsAt   string `json:"ends_at"`
+}
+
+// flowBooking is a booking found by the secret of a token: what the confirmed
+// and manage pages need. The client's email never leaves the database here.
+type flowBooking struct {
+	Secret     string     `json:"secret"`
+	Ref        string     `json:"ref"`
+	ID         int64      `json:"id"`
+	Status     string     `json:"status"`
+	StartsAt   string     `json:"starts_at"`
+	EndsAt     string     `json:"ends_at"`
+	Moves      int        `json:"moves"`
+	StaffID    int64      `json:"staff_id"`
+	StaffName  string     `json:"staff_name"`
+	ClientName string     `json:"client_name"` // the name typed on this booking, never the stored client's
+	Items      []flowItem `json:"items"`
+	Tests      []flowTest `json:"tests"`
+}
+
+// bookingSelectSQL reads a visit in ONE statement: the service lines, and the
+// test visits that are still on (held or confirmed). It ends before the
+// condition that picks the row; each condition asks for a row with no parent,
+// so only a treatment is found, never a test visit.
+const bookingSelectSQL = `SELECT (SELECT jsonb_build_object('id', b.id, 'ref', b.ref, 'secret', COALESCE(b.secret, ''), 'status', b.status, 'starts_at', b.starts_at, 'ends_at', b.ends_at,
+   'moves', b.moves, 'staff_id', COALESCE(b.staff_id, 0),
+   'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = b.staff_id), ''),
+   'client_name', b.guest_name,
+   'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('position', i.position, 'service_id', i.service_id, 'name', sv.name,
+       'staff_id', i.staff_id, 'resource_id', COALESCE(i.resource_id, 0), 'starts_at', i.starts_at, 'ends_at', i.ends_at,
+       'minutes', i.duration_minutes, 'buffer', i.buffer_after_minutes,
+       'room', COALESCE((SELECT r.name FROM sbk_resources r WHERE r.id = i.resource_id), '')) ORDER BY i.position)
+     FROM sbk_booking_items i JOIN sbk_services sv ON sv.service_id = i.service_id
+     WHERE i.booking_id = b.id AND i.kind = 'service'), '[]'::jsonb),
+   'tests', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', t.id, 'status', t.status, 'name', sv.name,
+       'starts_at', t.starts_at, 'ends_at', t.ends_at) ORDER BY t.id)
+     FROM sbk_bookings t JOIN sbk_booking_items i ON i.booking_id = t.id AND i.kind = 'test'
+       JOIN sbk_services sv ON sv.service_id = i.service_id
+     WHERE t.parent_booking_id = b.id AND t.status IN ('held', 'confirmed')), '[]'::jsonb))
+  FROM sbk_bookings b WHERE `
+
+// bookingBySecretSQL finds the visit by the secret of a token ($1).
+const bookingBySecretSQL = bookingSelectSQL + `b.secret = $1::text AND b.parent_booking_id IS NULL)`
+
+// bookingByIDSQL finds the visit by its id ($1): the mail queue names it so.
+const bookingByIDSQL = bookingSelectSQL + `b.id = $1::bigint AND b.parent_booking_id IS NULL)`
+
+// testVisitByIDSQL finds a test visit by its id ($1), in the shape of
+// bookingByIDSQL: the visit is its one line and it is greeted with the name
+// typed on its treatment. It has no secret, so a mail built from it has no
+// manage or calendar link (those are the treatment's).
+const testVisitByIDSQL = `SELECT (SELECT jsonb_build_object('id', t.id, 'ref', t.ref, 'secret', '', 'status', t.status, 'starts_at', t.starts_at,
+   'ends_at', t.ends_at, 'moves', 0, 'staff_id', COALESCE(t.staff_id, 0),
+   'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = t.staff_id), ''), 'client_name', b.guest_name,
+   'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('position', i.position, 'service_id', i.service_id, 'name', sv.name,
+       'staff_id', i.staff_id, 'resource_id', COALESCE(i.resource_id, 0), 'starts_at', i.starts_at, 'ends_at', i.ends_at,
+       'minutes', i.duration_minutes, 'buffer', i.buffer_after_minutes,
+       'room', COALESCE((SELECT r.name FROM sbk_resources r WHERE r.id = i.resource_id), '')) ORDER BY i.position)
+     FROM sbk_booking_items i JOIN sbk_services sv ON sv.service_id = i.service_id
+     WHERE i.booking_id = t.id AND i.kind = 'test'), '[]'::jsonb), 'tests', '[]'::jsonb)
+  FROM sbk_bookings t JOIN sbk_bookings b ON b.id = t.parent_booking_id WHERE t.id = $1::bigint AND b.status = 'confirmed')`
+
+// bookingByToken is the booking a token of this kind opens. ok is false for
+// a bad, tampered or other-kind token and for an unknown booking, all alike.
+func bookingByToken(key []byte, kind, tok string) (b *flowBooking, ok bool, err error) {
+	secret, valid := verifyToken(key, kind, tok)
+	if !valid {
+		return nil, false, nil
+	}
+	var out *flowBooking
+	if err := dbJSON(bookingBySecretSQL, &out, secret); err != nil || out == nil {
+		return nil, false, err
+	}
+	out.Secret = secret
+	return out, true, nil
+}
+
+func (b *flowBooking) start() time.Time { return parseUTC(b.StartsAt) }
+func (b *flowBooking) end() time.Time   { return parseUTC(b.EndsAt) }
+
+func parseUTC(v string) time.Time {
+	t, _ := time.Parse(time.RFC3339, v)
+	return t
+}
+
+// serviceNames is "Root colour + Cut".
+func (b *flowBooking) serviceNames() string {
+	names := make([]string, 0, len(b.Items))
+	for _, it := range b.Items {
+		names = append(names, it.Name)
+	}
+	return strings.Join(names, " + ")
+}
+
+// firstName is the first word of the client's name, capped.
+func firstName(name string) string {
+	first, _, _ := strings.Cut(strings.TrimSpace(name), " ")
+	return capRunes(first, 40)
+}
+
+// reminderText says when the reminder comes.
+func reminderText(hours int64) string {
+	if hours == 24 {
+		return "A reminder comes the day before."
+	}
+	return "A reminder comes " + strconv.FormatInt(hours, 10) + " hours before."
+}
+
+// pageConfirmed is /appointments/confirmed?t=<token>. It shows a confirmed
+// booking, from the database, and nothing for any other token or state. The
+// client's email is not shown back (screens are shared): the first name only.
+func pageConfirmed(p sdk.PageContext, set settings) sdk.PageContext {
+	key, err := hmacSecret()
+	if err != nil {
+		return notice(p, set, "error", "", "")
+	}
+	b, ok, err := bookingByToken(key, kindBooking, p.Query[qToken])
+	switch {
+	case err != nil:
+		return notice(p, set, "error", "", "")
+	case !ok || b.Status != "confirmed":
+		return notice(p, set, "not_found", "", "")
+	}
+	return placeBlock(p, "sbk_confirmed", confirmedContent(set, b, key))
+}
+
+// confirmedContent is the confirmation screen.
+func confirmedContent(set settings, b *flowBooking, key []byte) map[string]any {
+	start := b.start()
+	heading := "See you " + start.In(set.Loc).Format("Monday")
+	if name := firstName(b.ClientName); name != "" {
+		heading += ", " + name
+	}
+	c := map[string]any{
+		"steps": flowSteps(3), "heading": heading + ".", "services": b.serviceNames(), "when": whenText(start, set.Loc),
+		"reminder":    reminderText(set.ReminderHours),
+		"manage_href": manageHref(key, b.Secret), "ics_href": icsHref(key, b.Secret),
+	}
+	if b.StaffName != "" {
+		c["with"] = b.StaffName
+	}
+	var tests []map[string]any
+	for _, t := range b.Tests {
+		tests = append(tests, map[string]any{"name": t.Name, "when": whenText(parseUTC(t.StartsAt), set.Loc)})
+	}
+	if len(tests) > 0 {
+		c["tests"] = tests
+	}
+	return c
+}
+
+// manageHref and icsHref are the links the confirmed page and the mails carry,
+// signed with the booking's secret.
+func manageHref(key []byte, secret string) string {
+	return pathManage + "?" + url.Values{qToken: {signCode(key, kindBooking, secret)}}.Encode()
+}
+
+func icsHref(key []byte, secret string) string {
+	return routePrefix + "/ics/" + url.PathEscape(signCode(key, kindICS, secret))
+}

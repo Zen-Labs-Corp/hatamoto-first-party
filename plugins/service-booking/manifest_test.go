@@ -87,8 +87,8 @@ func TestManifest(t *testing.T) {
 	if !slices.Equal(m.RequestHeaders, []string{"stripe-signature"}) {
 		t.Errorf("request_headers = %v, want only stripe-signature", m.RequestHeaders)
 	}
-	if len(m.Cron) != 1 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" {
-		t.Errorf("cron = %+v, want maintain every 1h", m.Cron)
+	if len(m.Cron) != 2 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "mail" || m.Cron[1].Every != "5m" {
+		t.Errorf("cron = %+v, want maintain every 1h and mail every 5m", m.Cron)
 	}
 	if m.UI.Title != "Appointments" || !slices.Equal(m.UI.Roles, []string{"owner", "editor"}) {
 		t.Errorf("ui = %+v", m.UI)
@@ -156,8 +156,9 @@ func TestManifestSDKValidate(t *testing.T) {
 }
 
 // routeRoles is the one table of every route with its access (contract
-// section 7, the scaffold rows). access is "owner,editor", or "owner": the
-// owner-only routes carry no roles key and are not public. Check the manifest
+// sections 6 and 7: the book and scaffold rows). access is "owner,editor",
+// "owner" or "public". The owner-only routes carry no roles key and are not
+// public; the public routes carry no roles either. Check the manifest
 // by hand with:
 //
 //	jq -r '.routes[] | [.method, .path, (.public // false), (.roles | tostring)] | @tsv' plugins/service-booking/plugin.json
@@ -180,6 +181,12 @@ var routeRoles = []struct{ method, path, access string }{
 	{"GET", "/admin/bookings/{id}", "owner,editor"},
 	{"POST", "/admin/blocks", "owner,editor"},
 	{"POST", "/admin/blocks/{id}/delete", "owner,editor"},
+	{"POST", "/book/hold", "public"},
+	{"POST", "/book/details", "public"},
+	{"POST", "/book/confirm", "public"},
+	{"POST", "/my-booking/move", "public"},
+	{"POST", "/my-booking/cancel", "public"},
+	{"GET", "/ics/{token}", "public"},
 }
 
 // TestManifestRoles pins the admin page and every route's access to the table.
@@ -216,6 +223,10 @@ func TestManifestRoles(t *testing.T) {
 		case "owner":
 			if r.Public || r.Roles != nil {
 				t.Errorf("%s: public=%v roles=%v, owner-only means no roles key", key, r.Public, r.Roles)
+			}
+		case "public":
+			if !r.Public || r.Roles != nil {
+				t.Errorf("%s: public=%v roles=%v, want public with no roles", key, r.Public, r.Roles)
 			}
 		default:
 			t.Errorf("%s: unknown access %q", key, access)
@@ -332,36 +343,42 @@ func TestManifestPagePaths(t *testing.T) {
 	}
 }
 
-// TestManifestNoPublicSurface: this part serves the admin only. The booking,
-// payment and voucher parts add public routes, page_query and the render hooks.
-func TestManifestNoPublicSurface(t *testing.T) {
+// TestManifestBookSurface: online booking adds six public routes, the five
+// page query keys, the render.page filter and the mail cron. The payment and
+// voucher parts add their routes later; the jsonld hook is the menu part's.
+func TestManifestBookSurface(t *testing.T) {
 	m := loadManifest(t)
+	var public []string
 	for _, r := range m.Routes {
 		if r.Public {
-			t.Errorf("route %s %s is public", r.Method, r.Path)
+			public = append(public, r.Method+" "+r.Path)
+			if len(r.Roles) != 0 {
+				t.Errorf("public route %s %s has roles %v", r.Method, r.Path, r.Roles)
+			}
 		}
+	}
+	wantRoutes := []string{"GET /ics/{token}", "POST /book/confirm", "POST /book/details", "POST /book/hold", "POST /my-booking/cancel", "POST /my-booking/move"}
+	if slices.Sort(public); !slices.Equal(public, wantRoutes) {
+		t.Errorf("public routes = %v, want %v", public, wantRoutes)
 	}
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(readFile(t, "plugin.json")), &raw); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"page_query", "page_path_prefixes", "render_page"} {
+	var query []string
+	if err := json.Unmarshal(raw["page_query"], &query); err != nil || !slices.Equal(query, []string{"service", "staff", "date", "t", "step"}) {
+		t.Errorf("page_query = %s", raw["page_query"])
+	}
+	for _, k := range []string{"page_path_prefixes", "render_page"} {
 		if _, ok := raw[k]; ok {
 			t.Errorf("plugin.json has %q", k)
 		}
 	}
-	for _, hook := range []string{"render.page", "on_cron_mail"} {
-		if _, ok := m.Limits.HookTimeouts[hook]; ok {
-			t.Errorf("hook timeout %q is declared", hook)
-		}
+	if got := m.Limits.HookTimeouts; got["render.page"] != 5000 || got["on_cron_mail"] != 10000 || got["on_cron_maintain"] != 10000 {
+		t.Errorf("hook timeouts = %v", got)
 	}
 	if got := m.Limits.HookTimeouts["jsonld.enrich"]; got != 1000 {
 		t.Errorf("jsonld.enrich timeout = %d, want 1000", got)
-	}
-	for _, c := range m.Cron {
-		if c.Name == "mail" {
-			t.Error("cron job mail is declared")
-		}
 	}
 }
 

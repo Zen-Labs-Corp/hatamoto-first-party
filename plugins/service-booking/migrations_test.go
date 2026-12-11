@@ -108,8 +108,34 @@ func TestScaffoldTables(t *testing.T) {
 		}
 	}
 	files, _ := filepath.Glob("migrations/*.sql")
-	if len(files) != 1 || files[0] != "migrations/001_scaffold.sql" {
-		t.Errorf("migrations = %v, want only 001_scaffold.sql (002 to 006 belong to later parts)", files)
+	for _, f := range files {
+		switch f {
+		case "migrations/001_scaffold.sql", "migrations/003_book.sql":
+		default:
+			t.Errorf("unexpected migration %s (002 and 004 to 006 belong to other parts)", f)
+		}
+	}
+}
+
+// TestBookTables: 003 only appends; the book part's table and constraints exist.
+func TestBookTables(t *testing.T) {
+	raw, err := os.ReadFile("migrations/003_book.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	if !strings.Contains(text, "CREATE TABLE sbk_test_records (") {
+		t.Error("003 does not create sbk_test_records")
+	}
+	for _, name := range []string{
+		"sbk_bookings_secret_hex", "sbk_bookings_secret_key", "sbk_bookings_hold_key", "sbk_mail_queue_kind_ref_key",
+	} {
+		if !strings.Contains(text, "CONSTRAINT "+name+" ") {
+			t.Errorf("no CONSTRAINT %s in 003", name)
+		}
+	}
+	if strings.Contains(text, "DROP ") {
+		t.Error("003 must only append")
 	}
 }
 

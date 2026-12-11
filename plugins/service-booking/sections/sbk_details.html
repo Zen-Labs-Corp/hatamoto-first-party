@@ -1,0 +1,25 @@
+{{define "section-sbk_details"}}{{$c := .Content}}{{if $c.token}}<section class="sbk sbk-details">
+<ol class="sbk-steps">
+{{range $c.steps}}{{if .current}}<li class="sbk-step" aria-current="step">{{.label}} <small>{{.of}}</small></li>{{else}}<li class="sbk-step">{{.label}} <small>{{.of}}</small></li>{{end}}
+{{end}}</ol>
+<h2>Your details</h2>
+<p class="sbk-summary">{{$c.summary}}</p>
+{{with $c.held_until}}<p>{{.}}</p>{{end}}
+{{with $c.test_held}}<p>Test visit: {{.}}</p>{{end}}
+{{with $c.problem}}<p role="alert">{{.}}</p>{{end}}
+<form method="post" action="{{$c.action}}">
+<p><label>Name <input type="text" name="name" maxlength="100" autocomplete="name" required></label></p>
+<p><label>Email <input type="email" name="email" maxlength="254" autocomplete="email" required></label></p>
+<p><label>Mobile (optional) <input type="tel" name="phone" maxlength="40" autocomplete="tel"></label></p>
+{{with $c.test}}<fieldset>
+<legend>{{.rule}}</legend>
+{{range .times}}<div class="sbk-slot"><label><input type="radio" name="test_start" value="{{.value}}"> {{.label}}</label></div>
+{{end}}{{with .none}}<p>{{.}}</p>
+{{end}}<label><input type="radio" name="test_start" value=""> {{.have}}</label>
+</fieldset>
+{{end}}<p class="sbk-policy"><label><input type="checkbox" name="policy" value="1" required> {{$c.policy}}</label></p>
+<p><label><input type="checkbox" name="optin" value="1"> Send me news and offers (optional)</label></p>
+<input type="hidden" name="t" value="{{$c.token}}">
+<button type="submit">Confirm booking</button>
+</form>
+</section>{{end}}{{end}}
