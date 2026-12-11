@@ -22,3 +22,10 @@ These are the canonical names shared by the table-booking plugin, the restaurant
 ## Changes
 
 A phase that needs a name not listed here (a route beyond its budget, a setting, a table) adds it here in its own change, before the code that uses it. The Decisions block above is mirrored in the project's planning notes and kept identical by tooling.
+
+## Built so far
+
+What the released versions implement, by phase. Names here follow the Decisions above.
+
+- Scaffold (setup): admin routes `GET /admin/status`, `GET /admin/setup/{kind}`, `POST /admin/setup/{kind}`, `POST /admin/setup/{kind}/{id}/delete` (owner, editor), kinds `services, areas, tables, combos, closures`; 4 of the 6 scaffold routes in C5. Cron `maintain` and `mail` declared, no work yet.
+- Migration `001_setup.sql` (Up and Down): `tb_services` (services), `tb_areas` (areas), `tb_tables` (tables), `tb_combos` with `tb_combo_tables` (table_combos), `tb_closures` (closures). `tb_services.walkin_pct` is NULL by default and then the `walkin_default_pct` setting applies.

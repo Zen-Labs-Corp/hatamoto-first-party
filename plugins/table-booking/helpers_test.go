@@ -1,0 +1,88 @@
+package main
+
+import (
+	"encoding/json"
+	"regexp"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+func jsonInto(raw string, out any) error { return json.Unmarshal([]byte(raw), out) }
+
+// call is one recorded host call.
+type call struct {
+	fn   string
+	sql  string
+	args []any
+}
+
+// fakeHost fakes the host API. answer returns the single jsonb cell a db
+// call yields (for db.exec it is ignored and rows_affected is 1). settings is
+// the settings.get answer.
+type fakeHost struct {
+	t        *testing.T
+	calls    []call
+	answer   func(c call) (string, error)
+	settings string
+	// logs holds the message of each log call.
+	logs []string
+}
+
+func newFakeHost(t *testing.T) *fakeHost {
+	h := &fakeHost{t: t, settings: "{}"}
+	orig := callHost
+	t.Cleanup(func() { callHost = orig })
+	callHost = func(fn string, args, out any) error {
+		a, _ := args.(map[string]any)
+		sql, _ := a["sql"].(string)
+		ar, _ := a["args"].([]any)
+		switch fn {
+		case sdk.FnSettingsGet:
+			return jsonInto(h.settings, out)
+		case sdk.FnLog:
+			msg, _ := a["message"].(string)
+			h.logs = append(h.logs, msg)
+			return nil
+		case sdk.FnDBQuery, sdk.FnDBExec:
+			c := call{fn, sql, ar}
+			h.calls = append(h.calls, c)
+			cell := "null"
+			if h.answer != nil {
+				var err error
+				if cell, err = h.answer(c); err != nil {
+					return err
+				}
+			}
+			if out == nil {
+				return nil
+			}
+			if fn == sdk.FnDBExec {
+				return jsonInto(`{"rows_affected":1}`, out)
+			}
+			return jsonInto(`{"rows":[[`+cell+`]]}`, out)
+		}
+		t.Errorf("unexpected host call %q", fn)
+		return nil
+	}
+	return h
+}
+
+// guardWords are refused by core's SQL guard anywhere in a statement.
+var guardWords = map[string]bool{
+	"public": true, "set_config": true, "current_setting": true, "copy": true,
+	"information_schema": true, "session_user": true,
+}
+
+var guardWord = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
+
+// assertGuardWords fails when sql holds a word the host's SQL guard refuses.
+func assertGuardWords(t *testing.T, sql string) {
+	t.Helper()
+	for _, w := range guardWord.FindAllString(strings.ToLower(sql), -1) {
+		if guardWords[w] || strings.HasPrefix(w, "pg_") || strings.HasPrefix(w, "dblink") {
+			t.Errorf("SQL holds the refused word %q: %.80q", w, sql)
+		}
+	}
+}

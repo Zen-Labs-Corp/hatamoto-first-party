@@ -1,0 +1,66 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestReadmeSections(t *testing.T) {
+	readme := readFile(t, "README.md")
+	for _, h := range []string{"Use", "Settings", "Permissions", "Page paths", "Data kept", "Limits", "Build", "License"} {
+		if !strings.Contains(readme, "\n## "+h+"\n") {
+			t.Errorf("README has no %q section", h)
+		}
+	}
+}
+
+// Every permission is explained in the README.
+func TestReadmeExplainsPermissions(t *testing.T) {
+	m := loadManifest(t)
+	_, after, ok := strings.Cut(readFile(t, "README.md"), "## Permissions")
+	if !ok {
+		t.Fatal("README has no Permissions section")
+	}
+	section, _, _ := strings.Cut(after, "\n## ")
+	for _, p := range m.Permissions {
+		if !strings.Contains(section, "- `"+p+"`") {
+			t.Errorf("README Permissions does not explain %s", p)
+		}
+	}
+}
+
+func TestReadmeMentions(t *testing.T) {
+	readme := readFile(t, "README.md")
+	for _, want := range []string{"TABLE_BOOKING_TEST_DATABASE_URL", "7+", "covers"} {
+		if !strings.Contains(readme, want) {
+			t.Errorf("README does not mention %q", want)
+		}
+	}
+}
+
+func TestContractRows(t *testing.T) {
+	contract := readFile(t, "CONTRACT.md")
+	for _, want := range []string{"## Built so far", "`GET /admin/status`", "/admin/setup/{kind}/{id}/delete", "001_setup.sql", "tb_combo_tables"} {
+		if !strings.Contains(contract, want) {
+			t.Errorf("CONTRACT.md does not mention %q", want)
+		}
+	}
+	before, _, _ := strings.Cut(contract, "## Built so far")
+	n := 0
+	for _, line := range strings.Split(before, "\n") {
+		if strings.HasPrefix(line, "- **C") {
+			n++
+		}
+	}
+	if n != 8 {
+		t.Errorf("CONTRACT.md has %d decision lines before Built so far, want 8", n)
+	}
+	for _, name := range []string{"CONTRACT.md", "README.md"} {
+		text := readFile(t, name)
+		for _, bad := range []string{".p" + "i/", "Goland" + "Projects", "/ho" + "me/", "\u2013", "\u2014"} {
+			if strings.Contains(text, bad) {
+				t.Errorf("%s contains %q", name, bad)
+			}
+		}
+	}
+}

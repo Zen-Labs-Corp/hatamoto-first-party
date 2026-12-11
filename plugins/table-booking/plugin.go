@@ -2,7 +2,8 @@
 // deposits or card guarantees, private-space enquiries, gift cards and menus
 // with diet tags, paid through your own Stripe.
 //
-// This is the scaffold: the shared names live in CONTRACT.md; hooks, routes,
-// cron jobs and settings arrive with the later parts. Keep the logic in plain
-// Go and the //go:wasmexport lines in exports_wasip1.go.
+// This phase holds the setup of one venue: services, areas, tables,
+// combinations and closed dates, edited by the owner and editors. The shared
+// names live in CONTRACT.md. Keep the logic in plain Go and the
+// //go:wasmexport lines in exports_wasip1.go.
 package main

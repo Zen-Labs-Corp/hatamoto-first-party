@@ -1,0 +1,80 @@
+package main
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
+)
+
+func TestServeAdminAccess(t *testing.T) {
+	h := newFakeHost(t)
+	owner := &sdk.HTTPUser{Role: "owner"}
+	for _, tc := range []struct {
+		name string
+		user *sdk.HTTPUser
+		want int
+		body string
+	}{
+		{"unknown pattern", owner, http.StatusNotFound, "not found"},
+		{"no user", nil, http.StatusForbidden, `{"error":"not allowed","ok":false}`},
+		{"viewer", &sdk.HTTPUser{Role: "viewer"}, http.StatusForbidden, `{"error":"not allowed","ok":false}`},
+	} {
+		res, err := serve(sdk.HTTPRequest{Method: "GET", Pattern: "/admin/nothing", User: tc.user})
+		if err != nil || res.Status != tc.want || res.Body != tc.body {
+			t.Errorf("%s: got %d %q %v", tc.name, res.Status, res.Body, err)
+		}
+	}
+	if len(h.calls) != 0 {
+		t.Errorf("host calls: %v", h.calls)
+	}
+}
+
+func TestDecodeBody(t *testing.T) {
+	type row struct {
+		A int `json:"a"`
+	}
+	for _, tc := range []struct {
+		name string
+		r    sdk.HTTPRequest
+		ok   bool
+	}{
+		{"plain", sdk.HTTPRequest{Body: `{"a":1}`}, true},
+		{"unknown key", sdk.HTTPRequest{Body: `{"a":1,"b":2}`}, false},
+		{"trailing data", sdk.HTTPRequest{Body: `{"a":1} {}`}, false},
+		{"binary body", sdk.HTTPRequest{Body: `{"a":1}`, BodyB64: "e30="}, false},
+		{"too big", sdk.HTTPRequest{Body: `{"a":1}` + strings.Repeat(" ", maxBodyBytes)}, false},
+		{"empty", sdk.HTTPRequest{}, false},
+	} {
+		var v row
+		if got := decodeBody(tc.r, &v); got != tc.ok {
+			t.Errorf("%s: got %v want %v", tc.name, got, tc.ok)
+		}
+	}
+}
+
+func TestPathID(t *testing.T) {
+	for id, ok := range map[string]bool{
+		"1": true, "9007199254740992": true,
+		"0": false, "-1": false, "x": false, "": false, "9007199254740993": false,
+	} {
+		_, got := pathID(sdk.HTTPRequest{PathValues: map[string]string{"id": id}})
+		if got != ok {
+			t.Errorf("pathID(%q) = %v, want %v", id, got, ok)
+		}
+	}
+}
+
+func TestCronStubs(t *testing.T) {
+	h := newFakeHost(t)
+	for _, name := range []string{"maintain", "mail"} {
+		if _, err := guest.Handle(guest.CronExport(name), []byte(`{"name":"`+name+`"}`)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if len(h.calls) != 0 || len(h.logs) != 0 {
+		t.Errorf("cron stubs touched the host: %v %v", h.calls, h.logs)
+	}
+}

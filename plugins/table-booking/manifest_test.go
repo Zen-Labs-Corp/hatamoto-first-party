@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -21,6 +22,29 @@ type manifestFile struct {
 	Permissions    []string `json:"permissions"`
 	AllowedHosts   []string `json:"allowed_hosts"`
 	RequestHeaders []string `json:"request_headers"`
+	Routes         []struct {
+		Method string   `json:"method"`
+		Path   string   `json:"path"`
+		Public bool     `json:"public"`
+		Roles  []string `json:"roles"`
+	} `json:"routes"`
+	UI struct {
+		Title string   `json:"title"`
+		Roles []string `json:"roles"`
+	} `json:"ui"`
+	Cron []struct {
+		Name  string `json:"name"`
+		Every string `json:"every"`
+	} `json:"cron"`
+	Limits struct {
+		HookTimeouts map[string]int `json:"hook_timeouts_ms"`
+	} `json:"limits"`
+	Settings struct {
+		Properties map[string]struct {
+			WriteOnly bool `json:"writeOnly"`
+			Default   any  `json:"default"`
+		} `json:"properties"`
+	} `json:"settings_schema"`
 }
 
 func readFile(t *testing.T, name string) string {
@@ -68,16 +92,132 @@ func TestManifest(t *testing.T) {
 	}
 }
 
-// TestManifestScaffoldOnly pins what this scaffold does not declare yet. The
-// next release replaces this test when it declares them.
-func TestManifestScaffoldOnly(t *testing.T) {
+// TestManifestNotYet pins what a later phase declares: page paths and funcs.
+func TestManifestNotYet(t *testing.T) {
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(readFile(t, "plugin.json")), &raw); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"page_paths", "page_query", "routes", "cron", "settings_schema", "funcs", "ui"} {
+	for _, key := range []string{"page_paths", "page_query", "funcs"} {
 		if _, ok := raw[key]; ok {
-			t.Errorf("plugin.json declares %q before the scaffold part", key)
+			t.Errorf("plugin.json declares %q before the part that serves it", key)
+		}
+	}
+}
+
+func TestManifestUI(t *testing.T) {
+	m := loadManifest(t)
+	if m.UI.Title != "Table booking" || !slices.Equal(m.UI.Roles, []string{"owner", "editor"}) {
+		t.Errorf("ui = %+v", m.UI)
+	}
+}
+
+// TestManifestRoutes pins the four setup routes: staff only, none public.
+func TestManifestRoutes(t *testing.T) {
+	m := loadManifest(t)
+	want := []string{
+		"GET /admin/status",
+		"GET /admin/setup/{kind}",
+		"POST /admin/setup/{kind}",
+		"POST /admin/setup/{kind}/{id}/delete",
+	}
+	var got []string
+	for _, r := range m.Routes {
+		got = append(got, r.Method+" "+r.Path)
+		if r.Public || !slices.Equal(r.Roles, []string{"owner", "editor"}) {
+			t.Errorf("%s %s: public=%v roles=%v, want roles [owner editor]", r.Method, r.Path, r.Public, r.Roles)
+		}
+		if !strings.HasPrefix(r.Path, "/admin/") {
+			t.Errorf("%s is not under /admin/", r.Path)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("routes = %v, want %v", got, want)
+	}
+}
+
+func TestManifestCron(t *testing.T) {
+	m := loadManifest(t)
+	got := map[string]string{}
+	for _, c := range m.Cron {
+		got[c.Name] = c.Every
+	}
+	if len(m.Cron) != 2 || got["maintain"] != "1h" || got["mail"] != "5m" {
+		t.Errorf("cron = %+v, want maintain 1h and mail 5m", m.Cron)
+	}
+}
+
+func TestManifestHookTimeouts(t *testing.T) {
+	m := loadManifest(t)
+	got := slices.Sorted(maps.Keys(m.Limits.HookTimeouts))
+	want := []string{"http_handle", "on_cron_mail", "on_cron_maintain"}
+	if !slices.Equal(got, want) {
+		t.Errorf("hook_timeouts_ms keys = %v, want %v", got, want)
+	}
+}
+
+// TestManifestSettings pins every settings key of the contract and its default.
+func TestManifestSettings(t *testing.T) {
+	m := loadManifest(t)
+	want := map[string]any{
+		"venue_name": "", "currency": "EUR", "timezone": "UTC", "contact_email": "", "phone": "",
+		"address": "", "booking_window_days": 60.0, "cutoff_minutes": 120.0, "party_max_online": 8.0,
+		"hold_minutes": 10.0, "walkin_default_pct": 0.0, "allergen_list": "eu14", "allergen_notice": "",
+		"allergen_checked_on": "", "cancel_window_hours": 24.0, "reminder_hours_before": 24.0,
+		"giftcard_validity_months": 60.0, "giftcard_presets": "25,50,100", "giftcard_prefix": "GC",
+		"giftcard_terms": "", "retention_booking_months": 24.0, "retention_diet_days": 30.0,
+		"retention_enquiry_months": 24.0, "retention_giftcard_years": 6.0, "max_unpaid_holds": 0.0,
+		"allow_promotion_codes": false,
+		"stripe_secret_key":     "", "stripe_webhook_secret": "",
+	}
+	if len(want) != 28 {
+		t.Fatalf("the table holds %d keys, want 26 settings and 2 secrets", len(want))
+	}
+	for k, def := range want {
+		p, ok := m.Settings.Properties[k]
+		if !ok {
+			t.Errorf("settings_schema lacks %q", k)
+			continue
+		}
+		if p.Default != def {
+			t.Errorf("%s default = %v, want %v", k, p.Default, def)
+		}
+	}
+	for k, p := range m.Settings.Properties {
+		if _, ok := want[k]; !ok {
+			t.Errorf("unexpected setting %q", k)
+		}
+		secret := k == "stripe_secret_key" || k == "stripe_webhook_secret"
+		if p.WriteOnly != secret {
+			t.Errorf("%s writeOnly = %v, want %v", k, p.WriteOnly, secret)
+		}
+	}
+}
+
+// TestManifestWasmExports fails when the manifest needs an export that
+// exports_wasip1.go does not declare: core then skips the hook silently.
+func TestManifestWasmExports(t *testing.T) {
+	m := loadManifest(t)
+	src := readFile(t, "exports_wasip1.go")
+	has := func(name string) bool {
+		return regexp.MustCompile(`(?m)^//go:wasmexport ` + regexp.QuoteMeta(name) + `$`).MatchString(src)
+	}
+	for _, c := range m.Cron {
+		if name := "on_cron_" + c.Name; !has(name) {
+			t.Errorf("cron job %q has no //go:wasmexport %s", c.Name, name)
+		}
+	}
+	for hook := range m.Limits.HookTimeouts {
+		if !has(hook) {
+			t.Errorf("hook timeout %q has no //go:wasmexport %s", hook, hook)
+		}
+	}
+	if len(m.Routes) > 0 && !has("http_handle") {
+		t.Error("routes are declared but there is no //go:wasmexport http_handle")
+	}
+	for _, banned := range []string{"filter_", "render_page", "jsonld", "builder"} {
+		if strings.Contains(src, "//go:wasmexport "+banned) {
+			t.Errorf("exports_wasip1.go exports %q before the part that serves it", banned)
 		}
 	}
 }
