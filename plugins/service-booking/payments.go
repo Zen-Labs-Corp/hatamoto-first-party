@@ -23,9 +23,10 @@ const (
 // cannot start another one after payMaxSessions sessions of the kind or when the
 // hold began more than payMaxHold ago: otherwise repeating the request would keep
 // a slot blocked, and open Stripe sessions, without ever paying. $1 the booking id, $2 the kind
-// (the booking's payment mode), $3 the new end of the hold.
+// (the booking's payment mode), $3 the new end of the hold. A deposit is
+// what is left after the booking's gift voucher part.
 const startPaySQL = `WITH b AS (SELECT b.id, b.ref, b.hold_id, b.stripe_customer_id, b.currency,
-     CASE WHEN b.payment_mode = 'deposit' THEN b.deposit_cents ELSE b.noshow_fee_cents END AS cents
+     CASE WHEN b.payment_mode = 'deposit' THEN b.deposit_cents - LEAST(b.voucher_cents, b.deposit_cents) ELSE b.noshow_fee_cents END AS cents
    FROM sbk_bookings b JOIN sbk_holds h ON h.id = b.hold_id AND h.expires_at > now()
    WHERE b.id = $1::bigint AND b.status = 'held' AND b.payment_mode = $2::text
      AND NOT EXISTS (SELECT 1 FROM sbk_payments p WHERE p.booking_id = b.id AND p.kind = $2::text AND p.status IN ('paid', 'saved'))

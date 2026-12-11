@@ -19,7 +19,12 @@
 <input type="hidden" name="t" value="{{$c.token}}">
 <button type="submit">Apply</button>
 </form>
-{{end}}{{if $c.pay_href}}<p><a href="{{$c.pay_href}}">{{$c.pay_label}}</a></p>
+{{end}}{{if $c.voucher_confirm_action}}<form method="post" action="{{$c.voucher_confirm_action}}">
+<p><label><input type="checkbox" name="agree" value="1" required> {{$c.agree_label}}</label></p>
+<input type="hidden" name="t" value="{{$c.token}}">
+<button type="submit">{{$c.voucher_button}}</button>
+</form>
+{{else if $c.pay_href}}<p><a href="{{$c.pay_href}}">{{$c.pay_label}}</a></p>
 {{else}}<form method="post" action="{{$c.action}}">
 <p><label><input type="checkbox" name="agree" value="1" required> {{$c.agree_label}}</label></p>
 <input type="hidden" name="t" value="{{$c.token}}">

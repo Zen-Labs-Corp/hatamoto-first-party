@@ -76,6 +76,10 @@ func pagePay(p sdk.PageContext, set settings, key []byte, secret string, h *held
 			c["voucher_minus"] = "-" + amountText(v.VoucherCents, v.Currency)
 			c["to_pay_now"] = amountText(max(v.Deposit-v.VoucherCents, 0), v.Currency)
 			c["voucher_left"] = amountText(max(v.VoucherBalance-v.VoucherCents, 0), v.Currency) + " stays on it"
+			if v.Deposit > 0 && v.VoucherCents >= v.Deposit { // nothing is left for the card: the voucher alone books it
+				c["voucher_confirm_action"] = routePrefix + routeConfirm
+				c["voucher_button"] = "Book with your voucher"
+			}
 		}
 	default:
 		c["card_text"] = "We save your card with Stripe. Nothing is charged now."
@@ -107,6 +111,7 @@ var payVoucherProblems = map[string]string{
 	stepVoucherPaying:    "Finish or wait for the open card payment before adding a voucher.",
 	stepVoucherNoDeposit: "Bring your voucher to the salon.",
 	stepVoucherOK:        "Voucher applied.",
+	stepVoucherChanged:   "Your voucher changed. Please check it again.",
 }
 
 // depositPolicy is the pay step's policy line. Once the free-cancel cutoff has

@@ -134,3 +134,8 @@ func serveVoucherCheck(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	return p.backToDetails(stepVoucherBad) // unknown, currency, empty
 }
+
+// clearVoucherSQL takes the voucher off a held booking ($1 the booking id).
+const clearVoucherSQL = `UPDATE sbk_bookings SET voucher_id = NULL, voucher_cents = 0, updated_at = now() WHERE id = $1::bigint AND status = 'held'`
+
+func clearVoucher(bookingID int64) error { return dbExec(clearVoucherSQL, bookingID) }
