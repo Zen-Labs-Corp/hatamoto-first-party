@@ -39,12 +39,14 @@ type fakeHost struct {
 	quota    int                             // mail recipients per hour the permissions call reports; 0 = none
 	hostErr  map[string]error                // fails every call of that function
 	mailErr  func(args map[string]any) error // fails a mail.send call by its arguments
+	kv       map[string]string               // key-value store
+	kvTTL    map[string]float64              // ttl_seconds of each key set
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
 	h := &fakeHost{
 		t: t, settings: "{}", db: map[string]dbHandler{},
-		hostErr: map[string]error{},
+		hostErr: map[string]error{}, kv: map[string]string{}, kvTTL: map[string]float64{},
 	}
 	orig := callHost
 	t.Cleanup(func() { callHost = orig })
@@ -65,6 +67,20 @@ func (h *fakeHost) handle(fn string, args, out any) error {
 	switch fn {
 	case sdk.FnSettingsGet:
 		return jsonInto(h.settings, out)
+	case sdk.FnKVGet:
+		k, _ := a["key"].(string)
+		v, found := h.kv[k]
+		return jsonInto(mustJSON(map[string]any{"found": found, "value": v}), out)
+	case sdk.FnKVSet:
+		k, _ := a["key"].(string)
+		v, _ := a["value"].(string)
+		h.kv[k] = v
+		h.kvTTL[k], _ = a["ttl_seconds"].(float64)
+		return nil
+	case sdk.FnKVDelete:
+		k, _ := a["key"].(string)
+		delete(h.kv, k)
+		return nil
 	case sdk.FnLog:
 		msg, _ := a["message"].(string)
 		h.logs = append(h.logs, msg)

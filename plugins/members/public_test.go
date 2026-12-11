@@ -42,6 +42,19 @@ func post(pattern string, vals url.Values, cookies map[string]string) sdk.HTTPRe
 
 func loc(res sdk.HTTPResponse) string { return res.Headers["Location"] }
 
+// sentCookieOf is the one nonce cookie every sent-page answer carries.
+func sentCookieOf(t *testing.T, res sdk.HTTPResponse) sdk.SetCookie {
+	t.Helper()
+	if len(res.SetCookies) != 1 {
+		t.Fatalf("cookies %+v, want exactly the sent cookie", res.SetCookies)
+	}
+	c := res.SetCookies[0]
+	if c.Name != "sent" || c.MaxAge != 900 || c.Path != "/signin" || !validTokenShape(c.Value) {
+		t.Fatalf("sent cookie %+v", c)
+	}
+	return c
+}
+
 var tokenInMail = regexp.MustCompile(`verify\?t=([A-Za-z0-9_-]{43})`)
 
 // lastToken returns the token of the newest mail.
@@ -183,7 +196,10 @@ func TestSignInDoesNotRevealAddress(t *testing.T) {
 	}
 	for _, in := range []string{"unknown@example.com", "not an address", ""} {
 		unknown := post("/signin", url.Values{"email": {in}, "from": {"/posts/a"}}, nil)
-		if unknown.Status != known.Status || loc(unknown) != loc(known) || len(unknown.SetCookies) != 0 ||
+		if c := sentCookieOf(t, unknown); c.Value == sentCookieOf(t, known).Value {
+			t.Fatalf("%q reused a nonce", in)
+		}
+		if unknown.Status != known.Status || loc(unknown) != loc(known) ||
 			len(unknown.Headers) != len(known.Headers) || unknown.Body != known.Body {
 			t.Fatalf("%q answered %+v, known answered %+v", in, unknown, known)
 		}
@@ -205,6 +221,76 @@ func TestSignInDoesNotRevealAddress(t *testing.T) {
 	}
 }
 
+// A sent-page answer remembers a valid address for 15 minutes under the hash of
+// the nonce, and the page shows it back; nothing else does.
+func TestSigninSentRemembersAddress(t *testing.T) {
+	h, _ := site(t)
+	res := post("/signin", url.Values{"email": {"Known@Example.com"}}, nil)
+	nonce := sentCookieOf(t, res).Value
+	key := sentKey(nonce)
+	if h.kv[key] != "known@example.com" || h.kvTTL[key] != 900 {
+		t.Fatalf("kv %v ttl %v", h.kv, h.kvTTL)
+	}
+	if strings.Contains(loc(res), "known") || strings.Contains(nonce, "known") || strings.Contains(key, nonce) {
+		t.Fatalf("address or nonce leaked: %q %q %q", loc(res), nonce, key)
+	}
+	cookies := map[string]string{"sent": nonce}
+	out, _ := pageFilter(pageAt("/signin", map[string]string{"sent": "1"}, cookies))
+	html := renderSection(t, "members_signin", blockOf(t, out, "members_signin").Content)
+	for _, want := range []string{"<strong>known@example.com</strong>", "Look in spam", `<a href="/signin">send it again</a>`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("sent page lacks %q:\n%s", want, html)
+		}
+	}
+	// The join state names it too.
+	jres := post("/signin", url.Values{"email": {"new@example.com"}, "join": {"1"}}, nil)
+	out, _ = pageFilter(pageAt("/signin", map[string]string{"sent": "join"}, map[string]string{"sent": sentCookieOf(t, jres).Value}))
+	html = renderSection(t, "members_signin", blockOf(t, out, "members_signin").Content)
+	if !strings.Contains(html, "<strong>new@example.com</strong>") || !strings.Contains(html, `<a href="/signin?join=1">send it again</a>`) {
+		t.Errorf("joined page:\n%s", html)
+	}
+	// The signup form remembers it as well.
+	sres := post("/signup", url.Values{"email": {"third@example.com"}}, nil)
+	if h.kv[sentKey(sentCookieOf(t, sres).Value)] != "third@example.com" {
+		t.Errorf("signup did not remember the address: %v", h.kv)
+	}
+	// An invalid address gets the cookie and no record.
+	before := len(h.kv)
+	bad := post("/signin", url.Values{"email": {"nope"}}, nil)
+	badNonce := sentCookieOf(t, bad).Value
+	if len(h.kv) != before {
+		t.Fatalf("invalid address stored: %v", h.kv)
+	}
+	out, _ = pageFilter(pageAt("/signin", map[string]string{"sent": "1"}, map[string]string{"sent": badNonce}))
+	if html := renderSection(t, "members_signin", blockOf(t, out, "members_signin").Content); !strings.Contains(html, "If the address is right") || strings.Contains(html, "<strong>") {
+		t.Errorf("generic copy expected:\n%s", html)
+	}
+	// Expired record: generic copy.
+	delete(h.kv, key)
+	out, _ = pageFilter(pageAt("/signin", map[string]string{"sent": "1"}, cookies))
+	if html := renderSection(t, "members_signin", blockOf(t, out, "members_signin").Content); strings.Contains(html, "known@example.com") || !strings.Contains(html, "If the address is right") {
+		t.Errorf("expired record shows the address:\n%s", html)
+	}
+	// A malformed nonce is not looked up.
+	calls := len(h.calls)
+	out, _ = pageFilter(pageAt("/signin", map[string]string{"sent": "1"}, map[string]string{"sent": "not-a-token"}))
+	if b := blockOf(t, out, "members_signin"); b.Content["sent_to"] != nil {
+		t.Fatalf("content %v", b.Content)
+	}
+	for _, c := range h.calls[calls:] {
+		if c.fn == sdk.FnKVGet {
+			t.Fatal("kv read for a malformed nonce")
+		}
+	}
+	// A stored value that is not an address is never shown.
+	evil := newToken()
+	h.kv[sentKey(evil)] = `x"<b>@example.com`
+	out, _ = pageFilter(pageAt("/signin", map[string]string{"sent": "1"}, map[string]string{"sent": evil}))
+	if html := renderSection(t, "members_signin", blockOf(t, out, "members_signin").Content); strings.Contains(html, "<b>") {
+		t.Errorf("raw markup rendered:\n%s", html)
+	}
+}
+
 // The join=1 twin of TestSignInDoesNotRevealAddress: the Join free form answers
 // alike for a known, an unknown and an invalid address.
 func TestJoinDoesNotRevealAddress(t *testing.T) {
@@ -220,7 +306,8 @@ func TestJoinDoesNotRevealAddress(t *testing.T) {
 	}
 	for _, in := range []string{"unknown@example.com", "not an address", ""} {
 		got := join(in)
-		if got.Status != known.Status || loc(got) != loc(known) || len(got.SetCookies) != 0 ||
+		sentCookieOf(t, got)
+		if got.Status != known.Status || loc(got) != loc(known) ||
 			len(got.Headers) != len(known.Headers) || got.Body != known.Body {
 			t.Fatalf("%q answered %+v, known answered %+v", in, got, known)
 		}
@@ -420,6 +507,13 @@ func TestNoSecretsInLogs(t *testing.T) {
 			t.Errorf("log line looks like it holds a token: %q", line)
 		}
 	}
+	// A failed kv write stays quiet about the address too, and the answer is unchanged.
+	h.hostErr[sdk.FnKVSet] = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "cannot store ada@example.com"}
+	if res := post("/signin", url.Values{"email": {"ada@example.com"}}, nil); loc(res) != "/signin?sent=1" {
+		t.Fatalf("kv failure answered %q", loc(res))
+	}
+	delete(h.hostErr, sdk.FnKVSet)
+	assertNoSecrets(t, h.logs)
 	// A database failure also stays quiet about the address.
 	h.hostErr[sdk.FnDBExec] = &sdk.HostError{Code: sdk.ErrInternal, Message: "duplicate key ada@example.com"}
 	h.hostErr[sdk.FnDBQuery] = &sdk.HostError{Code: sdk.ErrInternal, Message: "duplicate key ada@example.com"}

@@ -259,7 +259,8 @@
   ],
   "cookies": [
     "s",
-    "ref"
+    "ref",
+    "sent"
   ],
   "page_paths": [
     "/subscribe",

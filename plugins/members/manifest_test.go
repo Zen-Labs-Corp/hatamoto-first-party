@@ -82,7 +82,7 @@ func TestManifestPermissions(t *testing.T) {
 			t.Errorf("plugin.json contains %q", bad)
 		}
 	}
-	if !slices.Equal(m.Cookies, []string{"s", "ref"}) {
+	if !slices.Equal(m.Cookies, []string{"s", "ref", "sent"}) {
 		t.Fatalf("cookies %v", m.Cookies)
 	}
 	if !m.AccessProvider {

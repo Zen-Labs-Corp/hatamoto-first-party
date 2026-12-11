@@ -100,10 +100,10 @@ func TestSigninPageStates(t *testing.T) {
 		if c.query["join"] == "1" && !strings.Contains(html, "<h2>Join free</h2>") {
 			t.Errorf("join form heading missing: %s", html)
 		}
-		if c.want == "form" && c.query["join"] == "" && (!strings.Contains(html, "<h2>Sign in</h2>") || !strings.Contains(html, "Not a member yet?")) {
+		if c.want == "form" && c.query["join"] == "" && (strings.Contains(html, "<h2") || !strings.Contains(html, "We'll email you a link. No password.") || !strings.Contains(html, "Not a member yet?")) {
 			t.Errorf("sign-in form copy missing: %s", html)
 		}
-		if c.want == "joined" && (!strings.Contains(html, "confirm your address") || strings.Contains(html, "Sign in")) {
+		if c.want == "joined" && (!strings.Contains(html, "to confirm it") || strings.Contains(html, "Sign in")) {
 			t.Errorf("joined copy wrong: %s", html)
 		}
 	}
@@ -116,8 +116,12 @@ func TestSigninPageSignedIn(t *testing.T) {
 	m.members = append(m.members, &memberRow{ID: 1, Email: "ada@example.com", Status: "active"})
 	raw, _, _ := createSession(1)
 	out, _ := pageFilter(pageAt("/signin", nil, map[string]string{"s": raw}))
-	if b := blockOf(t, out, "members_signin"); b.Content["state"] != "signed_in" {
+	b := blockOf(t, out, "members_signin")
+	if b.Content["state"] != "signed_in" {
 		t.Fatalf("state %v", b.Content["state"])
+	}
+	if html := renderSection(t, "members_signin", b.Content); !strings.Contains(html, "Signed in as ada@example.com") {
+		t.Fatalf("signed-in page:\n%s", html)
 	}
 	if len(out.SetCookies) != 0 {
 		t.Fatalf("cookies %+v", out.SetCookies)

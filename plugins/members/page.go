@@ -45,7 +45,7 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	}
 	switch p.Path {
 	case pathSignin:
-		out = placeBlock(p, signinType, signinContent(p.Query, sess))
+		out = placeBlock(p, signinType, signinContent(p.Query, sess, p.Cookies[sentCookie]))
 	case pathWelcome:
 		s, err := loadSettings()
 		if err != nil {
@@ -127,8 +127,9 @@ func placeBlock(p sdk.PageContext, typ string, content map[string]any) sdk.PageC
 
 // signinContent is the state of the sign-in section. A token in the query only
 // switches the page to the Continue form: it is not looked up, consumed or
-// logged here, and a value that is not token-shaped is never echoed.
-func signinContent(q map[string]string, sess *session) map[string]any {
+// logged here, and a value that is not token-shaped is never echoed. The sent
+// states show the address the link went to, read back through the nonce cookie.
+func signinContent(q map[string]string, sess *session, sentNonce string) map[string]any {
 	c := map[string]any{"state": "form"}
 	if from := pathOrEmpty(q["from"]); from != "" {
 		c["from"] = from
@@ -142,11 +143,17 @@ func signinContent(q map[string]string, sess *session) map[string]any {
 	case t != "":
 		c["state"] = "link"
 	case sess != nil:
-		c["state"] = "signed_in"
+		c["state"], c["email"] = "signed_in", sess.Email
 	case q["sent"] == "join":
 		c["state"] = "joined"
+		if a := sentTo(sentNonce); a != "" {
+			c["sent_to"] = a
+		}
 	case q["sent"] == "1":
 		c["state"] = "sent"
+		if a := sentTo(sentNonce); a != "" {
+			c["sent_to"] = a
+		}
 	case q["e"] == "link":
 		c["state"] = "link"
 	case q["e"] == "email":
