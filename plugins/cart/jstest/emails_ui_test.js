@@ -63,7 +63,10 @@ const edit = (ctx, label) => byLabel(ctx, `Edit ${label}`).handlers.click();
   assert.equal(byLabel(ctx, "Order confirmed intro").maxLength, 2000);
   assert.match(textOf(panel(ctx)), /Placeholders: \{order\} \{name\} \{shop\}/);
   assert.match(textOf(panel(ctx)), /Your intro replaces the order confirmation text from Settings\./);
+  assert.equal(byLabel(ctx, "Order confirmed footer").placeholder, "Empty: the built-in text is used");
   await edit(ctx, "Order shipped");
+  assert.equal(byLabel(ctx, "Order shipped subject").placeholder, "Empty: the built-in text is used");
+  assert.equal(byLabel(ctx, "Order shipped intro").placeholder, "Empty: the built-in text is used");
   assert.ok(!/replaces the order confirmation text/.test(textOf(panel(ctx))));
 
   // every control is named or has visible text

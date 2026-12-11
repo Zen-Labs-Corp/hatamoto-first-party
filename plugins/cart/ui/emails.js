@@ -5,6 +5,7 @@ const EmailsTab = (() => {
   const HEADS = ["Email", "Sent to", "Edited"];
   const TO = { customer: "Customer", owner: "Shop owner" };
 
+  const HINT = "Empty: the built-in text is used";
   const panel = () => $("#panel-emails");
   const named = (node, label) => { node.setAttribute("aria-label", label); return node; };
 
@@ -39,9 +40,9 @@ const EmailsTab = (() => {
     };
 
     const edit = (e) => {
-      const subject = named(el("input", { type: "text", className: "wide", maxLength: max.subject, value: e.subject }), `${e.label} subject`);
-      const intro = named(el("textarea", { rows: 5, maxLength: max.intro, value: e.intro }), `${e.label} intro`);
-      const footer = named(el("textarea", { rows: 4, maxLength: max.footer, value: e.footer }), `${e.label} footer`);
+      const subject = named(el("input", { type: "text", className: "wide", maxLength: max.subject, value: e.subject, placeholder: HINT }), `${e.label} subject`);
+      const intro = named(el("textarea", { rows: 5, maxLength: max.intro, value: e.intro, placeholder: HINT }), `${e.label} intro`);
+      const footer = named(el("textarea", { rows: 4, maxLength: max.footer, value: e.footer, placeholder: HINT }), `${e.label} footer`);
       const errors = el("div");
       const preview = el("div", { className: "preview" });
 
