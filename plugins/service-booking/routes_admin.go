@@ -32,6 +32,10 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveResourceList(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/resources":
 		return serveResourceWrite(r), true
+	case get && r.Pattern == "/admin/services":
+		return serveServiceList(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/services":
+		return serveServiceWrite(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }
