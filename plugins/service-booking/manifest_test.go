@@ -319,15 +319,15 @@ func TestManifestWasmExports(t *testing.T) {
 	}
 }
 
-// TestManifestPagePaths pins the six page paths and the three funcs of the
-// contract (sections 1 and 4).
+// TestManifestPagePaths pins the six page paths and the funcs of the
+// contract: the three section 1 funcs and the two section 22 funcs.
 func TestManifestPagePaths(t *testing.T) {
 	m := loadManifest(t)
 	paths := []string{"/appointments", "/appointments/details", "/appointments/confirmed", "/my-appointment", "/gift-vouchers", "/voucher"}
 	if !slices.Equal(m.PagePaths, paths) {
 		t.Errorf("page_paths = %v", m.PagePaths)
 	}
-	if !slices.Equal(m.Funcs, []string{"price_line", "bookable", "staff_line"}) {
+	if !slices.Equal(m.Funcs, []string{"price_line", "bookable", "staff_line", "menu", "team"}) {
 		t.Errorf("funcs = %v", m.Funcs)
 	}
 }
