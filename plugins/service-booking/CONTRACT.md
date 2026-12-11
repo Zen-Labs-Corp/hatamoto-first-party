@@ -174,7 +174,7 @@ Per plugin, goose Up only, plugin role, no functions or triggers; append, never 
 |---|---|---|---|
 | `001_scaffold.sql` | `sbk_meta`, `sbk_staff`, `sbk_hours`, `sbk_time_off`, `sbk_resources`, `sbk_services`, `sbk_staff_services`, `sbk_service_resources`, `sbk_clients`, `sbk_bookings`, `sbk_booking_items`, `sbk_cells`, `sbk_holds`, `sbk_blocks`, `sbk_mail_queue`, `sbk_audit` | scaffold | `UNIQUE (owner_kind, owner_id, cell_start)` on `sbk_cells` |
 | `002_menu.sql` | reserved, may be absent | menu | shipped only if the menu part needs a column; if absent at the 0.1.0 release, the number stays unused (a choice, not a core rule) |
-| `003_book.sql` | `sbk_test_records`; booking and mail queue additions in section 22 | book | |
+| `003_book.sql` | `sbk_test_records`; booking and mail queue additions in section 23 | book | |
 | `004_pay.sql` | `sbk_payments`, `sbk_webhook_events`; columns `sbk_bookings.stripe_customer_id`, `stripe_payment_method_id` | pay | |
 | `005_vouchers.sql` | `sbk_vouchers`, `sbk_voucher_ledger` | vouchers | |
 | `006_desk.sql` | `sbk_client_notes` | desk | |
@@ -412,12 +412,12 @@ What online booking added. Names above are unchanged; this section records the c
 | Anyone | the first person in team order (`sort, name, id`) who does every chosen service and is free | book | a service with no `sbk_staff_services` rows can be done by anyone; duration and price use the per-person value when set |
 | hold and confirm | `POST /book/hold` writes the hold and its cells in one statement; `POST /book/details` saves the client and a `held` booking, then confirms | book | a confirm re-takes every cell and fails cleanly when another booking holds one (`sbk_bookings_all_cells`); a confirm after the hold lapsed still succeeds when nobody took the time; a repeated confirm changes nothing and queues nothing |
 | live-hold cap | 30 live holds on the site, or 6 per active bookable person if more | book | a hold past the cap answers `step=busy` |
-| bot friction | form field `website` (honeypot) and the signed form time token `ft`, fresh from 3 seconds to 1 hour, and good for one hold (the hold keeps its hash, unique) | book | no new permission; a filled honeypot gets the same redirect as a lost time (`step=taken`), a missing, stale or already used `ft` gets `step=expired` |
+| bot friction | form field `website` (honeypot) and the signed form time token `ft`, fresh from 3 seconds to 1 hour, and good for one hold (the hold keeps its hash, unique) | book | no new permission; a filled honeypot gets the same redirect as a lost time (`step=taken`), a missing or stale `ft` gets `step=expired`, an already used one `step=used` |
 | test visit | rule and records as section 10 | book | a record is found by `lower(email)`; a valid record skips the test even when a time was picked; the test is its own booking with `parent_booking_id`, and cancelling the treatment cancels its test in the same statement |
 | move | `POST /my-booking/move` | book | offered only outside `cancel_window_hours`; keeps the person, `ref`, `secret` and payment fields; one statement takes the new cells, deletes the others, re-times the items, adds 1 to `moves`, resets `reminder_queued_at` and queues `changed` and `owner_notice`; a move to the current start changes nothing; the time must also leave `requires_lead_hours` after the test visit |
 | cancel | `POST /my-booking/cancel` | book | allowed until the visit starts (after that `step=past`, nothing changes); inside the window the page first states the policy; one statement cancels the booking and its test, frees the cells and queues `cancelled` and `owner_notice`; a repeat changes nothing |
 | call to book | a chosen service with `payment_mode` other than `none` or `bookable_online` false gets no times | book | `/appointments` shows the `sbk_notice` with the `phone` setting; `POST /book/hold` answers `step=call`; the payment part narrows this to "no Stripe keys" |
-| page steps | `step` values `taken`, `expired`, `call`, `busy`, `gone`, `fix`, `test`, `past` (redirect notices), `moved`, `cancelled`, `move`, `cancel` (manage page) | book | |
+| page steps | `step` values `taken`, `expired`, `used`, `call`, `busy`, `gone`, `fix`, `test`, `past` (redirect notices), `moved`, `cancelled`, `move`, `cancel` (manage page) | book | |
 | hook timeouts | `render.page` 5000, `on_cron_mail` 10000 | book | merged with the other parts' keys |
 
 ## Appendix: service schema
