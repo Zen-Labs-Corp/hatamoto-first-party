@@ -110,6 +110,12 @@ func TestSignupSectionPostsPagePath(t *testing.T) {
 	}
 }
 
+func TestSignupPlaceholder(t *testing.T) {
+	if out := renderSection(t, "members_signup", map[string]any{}); !strings.Contains(out, `autocomplete="email" placeholder="Your email"`) || !strings.Contains(out, "<label>Email<input") {
+		t.Errorf("signup input: %s", out)
+	}
+}
+
 func TestSectionEmailAutocomplete(t *testing.T) {
 	re := regexp.MustCompile(`<input[^>]*type="email"[^>]*>`)
 	for typ, content := range map[string]map[string]any{
