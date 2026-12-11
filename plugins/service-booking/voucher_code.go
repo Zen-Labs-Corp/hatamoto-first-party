@@ -72,11 +72,15 @@ func normalizeVoucherCode(in string) (string, bool) {
 }
 
 // normalizeTypedCode is normalizeVoucherCode for a code typed against the
-// site's prefix: eight characters typed without it get the prefix put in front.
-func normalizeTypedCode(in, prefix string) (string, bool) {
-	code, ok := normalizeVoucherCode(in)
-	if ok && prefix != "" && len(code) == len("XXXX-XXXX") {
-		code = prefix + "-" + code
+// site's prefix. It answers the code as typed and, for eight characters typed
+// without a prefix, the form with the site's prefix in front (else the same
+// code). Vouchers sold before the prefix was set are stored without it, so a
+// lookup tries both and prefers the exact one.
+func normalizeTypedCode(in, prefix string) (exact, prefixed string, ok bool) {
+	exact, ok = normalizeVoucherCode(in)
+	prefixed = exact
+	if ok && prefix != "" && len(exact) == len("XXXX-XXXX") {
+		prefixed = prefix + "-" + exact
 	}
-	return code, ok
+	return exact, prefixed, ok
 }

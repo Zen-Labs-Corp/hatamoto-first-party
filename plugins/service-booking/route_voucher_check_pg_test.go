@@ -296,3 +296,28 @@ func TestVoucherCheckSQLObeysTheGuard(t *testing.T) {
 		t.Error("a check must not touch a voucher or the ledger")
 	}
 }
+
+// A voucher sold before the prefix was set keeps its unprefixed code; it must
+// stay usable typed either way, and a wrong code still counts a failure.
+func TestPGVoucherCheckAcceptsAVoucherSoldBeforeThePrefix(t *testing.T) {
+	e, _, tok, id := depositSalon(t)
+	v := seedVoucher(t, e, "ABCD-2345", "EUR", 5000, "active", "2099-01-01")
+	e.settings = `{"voucher_prefix":"GV"}`
+	for _, typed := range []string{"abcd2345", "abcd-2345"} {
+		if u := postCheck(t, tok, typed); stepOf(u) != stepVoucherOK {
+			t.Fatalf("check %q = %s", typed, u)
+		}
+		if got, _ := storedVoucher(t, e, id); got != v {
+			t.Errorf("%q stored voucher %d, want %d", typed, got, v)
+		}
+	}
+	if n := count(t, e, `SELECT voucher_checks FROM sbk_holds`); n != 0 {
+		t.Errorf("hits burned %d tries", n)
+	}
+	if u := postCheck(t, tok, "ZZZZ-9999"); stepOf(u) != stepVoucherBad {
+		t.Fatalf("wrong code = %s", u)
+	}
+	if n := count(t, e, `SELECT voucher_checks FROM sbk_holds`); n != 1 {
+		t.Errorf("a wrong code counted %d failures, want 1", n)
+	}
+}

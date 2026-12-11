@@ -33,8 +33,10 @@ SELECT jsonb_build_object('spent', (SELECT count(*) FROM l), 'balance', COALESCE
 const voucherColumns = `jsonb_build_object('id', id, 'code', code, 'status', status, 'currency', currency, 'amount', amount_cents,
   'balance', balance_cents, 'service_name', service_name, 'buyer_name', buyer_name, 'to_name', to_name, 'send_on', send_on, 'expires_on', expires_on)`
 
-// voucherByCodeSQL answers the voucher with the normalised code $1, or null.
-const voucherByCodeSQL = `SELECT COALESCE((SELECT ` + voucherColumns + ` FROM sbk_vouchers WHERE code = $1::text), 'null'::jsonb)`
+// voucherByCodeSQL answers the voucher with the normalised code $1, or else the
+// one with $2 (the same code with the site prefix), or null.
+const voucherByCodeSQL = `SELECT COALESCE((SELECT ` + voucherColumns + ` FROM sbk_vouchers WHERE code IN ($1::text, $2::text)
+  ORDER BY (code = $1::text) DESC LIMIT 1), 'null'::jsonb)`
 
 // voucherBySecretSQL answers the voucher with the view secret $1, or null.
 const voucherBySecretSQL = `SELECT COALESCE((SELECT ` + voucherColumns + ` FROM sbk_vouchers WHERE secret = $1::text), 'null'::jsonb)`
@@ -84,12 +86,12 @@ func redeemVoucher(in redeemIn) (redeemOut, error) {
 		return redeemOut{}, err
 	}
 	if in.VoucherID == 0 {
-		code, ok := normalizeTypedCode(in.Code, set.VoucherPrefix)
+		code, prefixed, ok := normalizeTypedCode(in.Code, set.VoucherPrefix)
 		if !ok {
 			return redeemOut{Why: "unknown"}, nil
 		}
 		var v *voucherRow
-		if err := dbJSON(voucherByCodeSQL, &v, code); err != nil {
+		if err := dbJSON(voucherByCodeSQL, &v, code, prefixed); err != nil {
 			return redeemOut{}, err
 		}
 		if v == nil {

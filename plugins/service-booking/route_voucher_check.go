@@ -39,7 +39,8 @@ const (
 // card remainder is never below $8 (the Stripe minimum). $1 hold id, $2 the
 // normalised code ("" matches nothing), $3 the site-local day, $4 the start
 // of the 15-minute window, $5 booking id, $6 and $7 the hold and site caps,
-// $8 the card minimum, $9 true to clear.
+// $8 the card minimum, $9 true to clear, $10 the code with the site prefix put
+// in front ($2 as typed; both are tried, $2 first).
 const voucherCheckSQL = `WITH h AS (SELECT id, voucher_checks FROM sbk_holds WHERE id = $1::bigint FOR UPDATE),
  s AS (SELECT failures FROM sbk_voucher_fails WHERE bucket = $4::timestamptz),
  bk AS (SELECT b.id, b.deposit_cents, b.payment_mode, b.currency FROM sbk_bookings b, h
@@ -51,7 +52,8 @@ const voucherCheckSQL = `WITH h AS (SELECT id, voucher_checks FROM sbk_holds WHE
    WHEN (SELECT payment_mode FROM bk) <> 'deposit' OR (SELECT deposit_cents FROM bk) = 0 THEN 'nodeposit'
    ELSE 'lookup' END AS g),
  v AS (SELECT x.id, x.currency, x.balance_cents, x.expires_on FROM sbk_vouchers x
-   WHERE x.code = $2::text AND x.status = 'active' AND NOT $9::boolean AND (SELECT g FROM g) = 'lookup'),
+   WHERE x.code IN ($2::text, $10::text) AND x.status = 'active' AND NOT $9::boolean AND (SELECT g FROM g) = 'lookup'
+   ORDER BY (x.code = $2::text) DESC LIMIT 1),
  c AS (SELECT v.id, v.currency, v.balance_cents, v.expires_on,
      CASE WHEN bk.deposit_cents - LEAST(v.balance_cents, bk.deposit_cents) > 0 AND bk.deposit_cents - LEAST(v.balance_cents, bk.deposit_cents) < $8::bigint
        THEN bk.deposit_cents - $8::bigint ELSE LEAST(v.balance_cents, bk.deposit_cents) END AS covered
@@ -101,14 +103,14 @@ func serveVoucherCheck(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return formError(http.StatusServiceUnavailable)
 	}
 	typed := formValue(p.V, "code")
-	code, clear := "", typed == ""
+	code, prefixed, clear := "", "", typed == ""
 	if !clear {
-		code, _ = normalizeTypedCode(typed, set.VoucherPrefix) // a code that does not parse counts as a failure
+		code, prefixed, _ = normalizeTypedCode(typed, set.VoucherPrefix) // a code that does not parse counts as a failure
 	}
 	at := now()
 	var out voucherCheckOut
 	err := dbJSON(voucherCheckSQL, &out, h.ID, code, at.In(set.Loc).Format(dateLayout), at.UTC().Truncate(voucherFailWindow).Format(time.RFC3339),
-		b.ID, maxHoldVoucherFails, maxSiteVoucherFails, stripeMinMinor(set.Currency), clear)
+		b.ID, maxHoldVoucherFails, maxSiteVoucherFails, stripeMinMinor(set.Currency), clear, prefixed)
 	if err != nil {
 		return formError(http.StatusServiceUnavailable)
 	}

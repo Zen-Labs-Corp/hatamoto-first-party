@@ -136,3 +136,21 @@ func TestPGVoucherRedeemByCode(t *testing.T) {
 		t.Errorf("balance = %d, want 2000", bal)
 	}
 }
+
+// Vouchers sold before a prefix was set stay redeemable by the typed code.
+func TestPGVoucherRedeemByCodeSoldBeforeThePrefix(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"voucher_prefix":"GV"}`
+	id := seedVoucher(t, e, "ABCD-2345", "EUR", 5000, "active", "2099-01-01")
+	for _, typed := range []string{"abcd2345", "abcd-2345"} {
+		if out, err := redeemVoucher(redeemIn{Code: typed, Cents: 1000, Role: "owner"}); err != nil || !out.Spent {
+			t.Fatalf("redeem %q = %+v, %v", typed, out, err)
+		}
+	}
+	if bal := voucherBalance(t, e, id); bal != 3000 {
+		t.Errorf("balance = %d, want 3000", bal)
+	}
+	if out, _ := redeemVoucher(redeemIn{Code: "ZZZZ-9999", Cents: 1, Role: "owner"}); out.Spent || out.Why != "unknown" {
+		t.Errorf("wrong code = %+v", out)
+	}
+}
