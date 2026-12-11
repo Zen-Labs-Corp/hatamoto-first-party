@@ -1,0 +1,111 @@
+{
+  "slug": "menu",
+  "name": "Menu",
+  "description": "A menu with sections, prices, diet tags and allergens.",
+  "schema": {
+    "type": "object",
+    "title": "Menu",
+    "properties": {
+      "items": {
+        "type": "array",
+        "title": "Items",
+        "items": {
+          "type": "object",
+          "properties": {
+            "section": {
+              "type": "string",
+              "title": "Section"
+            },
+            "name": {
+              "type": "string",
+              "title": "Name"
+            },
+            "description": {
+              "type": "string",
+              "title": "Description",
+              "x-hm-field": "plaintext"
+            },
+            "price": {
+              "type": "string",
+              "pattern": "^\\d{1,6}(\\.\\d{2})?$",
+              "title": "Price"
+            },
+            "diets": {
+              "type": "array",
+              "title": "Diets",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "vegan",
+                  "vegetarian",
+                  "gluten_free",
+                  "dairy_free"
+                ]
+              }
+            },
+            "allergens": {
+              "type": "array",
+              "title": "Allergens",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "celery",
+                  "gluten",
+                  "crustaceans",
+                  "eggs",
+                  "fish",
+                  "lupin",
+                  "milk",
+                  "molluscs",
+                  "mustard",
+                  "tree_nuts",
+                  "peanuts",
+                  "sesame",
+                  "soy",
+                  "sulphites",
+                  "wheat"
+                ]
+              }
+            },
+            "photo": {
+              "type": "string",
+              "title": "Photo",
+              "x-hm-field": "image"
+            },
+            "sold_out": {
+              "type": "boolean",
+              "title": "Sold out"
+            }
+          },
+          "required": [
+            "name"
+          ]
+        }
+      },
+      "served": {
+        "type": "string",
+        "title": "Served",
+        "description": "For example Tue to Sat, dinner."
+      },
+      "valid_on": {
+        "type": "string",
+        "title": "Valid on",
+        "format": "date"
+      },
+      "notes": {
+        "type": "string",
+        "title": "Notes",
+        "x-hm-field": "plaintext"
+      }
+    },
+    "x-hm-order": [
+      "items",
+      "served",
+      "valid_on",
+      "notes"
+    ]
+  },
+  "settings": {
+    "url_pattern": "/menu/{slug}"
+  }
+}

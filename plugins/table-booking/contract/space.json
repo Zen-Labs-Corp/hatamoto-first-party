@@ -1,0 +1,75 @@
+{
+  "slug": "space",
+  "name": "Private space",
+  "description": "A private space guests can enquire about.",
+  "schema": {
+    "type": "object",
+    "title": "Private space",
+    "properties": {
+      "area_code": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+        "title": "Area code",
+        "description": "Links the entry to the plugin's area."
+      },
+      "seated": {
+        "type": "integer",
+        "title": "Seated",
+        "minimum": 0
+      },
+      "standing": {
+        "type": "integer",
+        "title": "Standing",
+        "minimum": 0
+      },
+      "minimum_spend": {
+        "type": "string",
+        "pattern": "^\\d{1,6}(\\.\\d{2})?$",
+        "title": "Minimum spend"
+      },
+      "includes": {
+        "type": "array",
+        "title": "Includes",
+        "items": {
+          "type": "string"
+        },
+        "x-hm-field": "lines"
+      },
+      "gallery": {
+        "type": "array",
+        "title": "Gallery",
+        "items": {
+          "type": "string",
+          "x-hm-field": "image"
+        },
+        "maxItems": 12
+      },
+      "summary": {
+        "type": "string",
+        "title": "Summary",
+        "x-hm-field": "plaintext"
+      },
+      "exclusive": {
+        "type": "boolean",
+        "title": "Exclusive",
+        "description": "A paid hold closes every area."
+      }
+    },
+    "required": [
+      "area_code"
+    ],
+    "x-hm-order": [
+      "area_code",
+      "summary",
+      "seated",
+      "standing",
+      "minimum_spend",
+      "includes",
+      "gallery",
+      "exclusive"
+    ]
+  },
+  "settings": {
+    "url_pattern": "/private-dining/{slug}"
+  }
+}

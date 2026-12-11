@@ -10,3 +10,5 @@ cart
 class-booking
 # service-booking: placeholder anchor "service-booking" (its CONTRACT.md section 4); the page code ships with the booking pages
 service-booking
+# table-booking: placeholder anchor "table-booking" on its table-booking-page pages (its CONTRACT.md C4)
+table-booking
