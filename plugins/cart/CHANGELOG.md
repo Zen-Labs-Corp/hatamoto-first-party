@@ -23,6 +23,11 @@
 - Shop / Emails (owner only): edit the subject, intro and footer of each of the 14 shop emails with the placeholders {order}, {name} and {shop}, preview them on a sample order and send a test to the owner email (5 an hour). Texts are plain, at most 150 characters for the subject and 2000 for the intro and footer, and links are not allowed. The order lines, totals, address and links stay generated. An intro for Order confirmed replaces the Order confirmation text setting.
 - A new /orders page lets buyers type their email and get one email with links to their orders of the last 2 years (up to 20). The page gives the same answer whether or not the address has orders; at most 3 lookups per address and 20 per site an hour. Shops using a kit need an `orders` page with the cart block (the retail kit adds it).
 
+- Collections: group products by up to 12 rules (category or tag, brand, price range, on sale, in stock, newest) or by hand with an order set by Up and Down buttons, in a new Collections tab. Editors can look; only the owner changes them. The built-in "all" collection holds every published product.
+- The collections page lists the published collections, and `/collections?c=<slug>` shows one with a price, in-stock and option filter and a sort choice that work without script, 24 products per page. Where a page exists at `/collections/<slug>` the collection shows there too.
+- The page builder `products` source takes `collection`, `related_to` and `sort`.
+- Not in this release: search engine features for collections (noindex on filtered views, collection structured data). They need a change in the host.
+
 ## 0.1.2
 
 - The buy box shows a "Quantity" label on the quantity box.
