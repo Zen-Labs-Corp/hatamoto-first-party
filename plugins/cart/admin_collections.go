@@ -26,14 +26,16 @@ SELECT jsonb_build_object('id', (SELECT id FROM ins), 'full', (SELECT c FROM n) 
 
 // sqlCollectionUpdate saves collection $1 when its updated_at is still $12
 // and no other collection has the slug; a renamed collection drops the cache
-// row of its old slug. The answer tells which of the checks failed.
+// row of its old slug and the row of the slug it keeps goes stale, so the old
+// members are not served as fresh when the refresh after the save fails. The answer tells which of the checks failed.
 const sqlCollectionUpdate = `WITH cur AS (SELECT id, slug FROM collections WHERE id = $1),
 dup AS (SELECT 1 FROM collections o WHERE o.slug = $2 AND o.id <> $1),
 up AS (UPDATE collections SET slug = $2, title = $3, description = $4, kind = $5, match = $6, rules = $7::jsonb,
     entry_ids = $8::jsonb, sort = $9, published = $10::boolean, updated_at = $11::timestamptz
   WHERE id = $1 AND updated_at = $12::timestamptz AND NOT EXISTS (SELECT 1 FROM dup) RETURNING id),
 gone AS (DELETE FROM collection_members WHERE slug IN (SELECT slug FROM cur) AND slug <> $2
-  AND EXISTS (SELECT 1 FROM up))
+  AND EXISTS (SELECT 1 FROM up)),
+mark AS (UPDATE collection_members SET stale = true, gen = gen + 1 WHERE slug = $2 AND EXISTS (SELECT 1 FROM up))
 SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM up), 'dup', EXISTS (SELECT 1 FROM dup))`
 
 // sqlCollectionDelete removes the collection with slug $1 and its cache row.

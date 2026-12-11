@@ -184,3 +184,33 @@ func TestPGStaleMarkDuringWalkSurvives(t *testing.T) {
 		t.Errorf("gens = %v %v", gens, err)
 	}
 }
+
+func TestPGCollectionUpdateMarksItsCacheStale(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO collections (id, slug, title, kind, created_at, updated_at) VALUES (5, 'knit', 'T', 'rules', now(), '2027-01-01T10:00:00Z')`)
+	if err := dbExec(sqlMembersUpsert, "knit", `[{"id":"p1"}]`, stamp(now()), int64(0)); err != nil {
+		t.Fatal(err)
+	}
+	if _, fresh, ok, err := readMembers("knit"); err != nil || !ok || !fresh {
+		t.Fatalf("seeded row: ok %v fresh %v %v", ok, fresh, err)
+	}
+	var res struct {
+		Done bool `json:"done"`
+	}
+	// A save with a stale token changes nothing.
+	args := func(was string) []any {
+		return []any{5, "knit", "T2", "", "rules", "all", `[]`, `[]`, "new", true, "2027-01-02T10:00:00Z", was}
+	}
+	if err := dbJSON(sqlCollectionUpdate, &res, args("2026-01-01T00:00:00Z")...); err != nil || res.Done {
+		t.Fatalf("stale token saved: %v %v", res.Done, err)
+	}
+	if _, fresh, _, _ := readMembers("knit"); !fresh {
+		t.Error("a refused save made the cache stale")
+	}
+	if err := dbJSON(sqlCollectionUpdate, &res, args("2027-01-01T10:00:00Z")...); err != nil || !res.Done {
+		t.Fatalf("save: %v %v", res.Done, err)
+	}
+	if _, fresh, ok, err := readMembers("knit"); err != nil || !ok || fresh {
+		t.Errorf("after the save the old members are still fresh: ok %v fresh %v %v", ok, fresh, err)
+	}
+}
