@@ -1,6 +1,6 @@
 {
   "name": "publisher",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.31",
   "title": "Publisher",
@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "members",
-      "range": "^0.1.3",
+      "range": "^0.1.4",
       "grant": "all"
     },
     {
@@ -50,7 +50,7 @@
   "themes": [
     {
       "name": "kazahana",
-      "range": "^1.2.2",
+      "range": "^1.3.0",
       "activate": true
     }
   ],
@@ -340,10 +340,6 @@
         {
           "label": "About",
           "url": "/about"
-        },
-        {
-          "label": "Subscribe",
-          "url": "/subscribe"
         }
       ]
     },
@@ -394,6 +390,32 @@
         {
           "label": "Contact",
           "url": "/contact"
+        }
+      ]
+    },
+    {
+      "location": "start",
+      "name": "Start here",
+      "items": [
+        {
+          "label": "Where to begin",
+          "url": "/start-here"
+        },
+        {
+          "label": "About this publication",
+          "url": "/about"
+        },
+        {
+          "label": "Who writes it",
+          "url": "/authors"
+        },
+        {
+          "label": "Every post, by month",
+          "url": "/blog"
+        },
+        {
+          "label": "The podcast",
+          "url": "/podcast"
         }
       ]
     }
