@@ -452,6 +452,24 @@ func TestRouteAddByOptionValues(t *testing.T) {
 	}
 }
 
+// Choosing a continue pair by option values at zero stock adds the line (the
+// back-ordered path) and returns to the product page without a refusal.
+func TestRouteAddByOptionValuesContinueAtZero(t *testing.T) {
+	h := newRouteHost(t, routeProduct)
+	h.stock = `{"ink-xl":0}`
+	h.variants = func(call) (string, error) {
+		return `{"options":[{"name":"Colour","values":["Ink","Moss"]},{"name":"Size","values":["S","XL"]}],"variants":[
+ {"key":"ink-s","option1":"Ink","option2":"S","position":1},
+ {"key":"moss-xl","option1":"Moss","option2":"XL","price":2100,"oversell":"continue","oversell_text":"Ships from 20 Jan","position":2}]}`, nil
+	}
+	body := form("entry", "p1", "o1", "Moss", "o2", "XL", "qty", "1")
+	wantSee(t, send(t, post{pattern: "/add", body: body}), "/products/waffle-tea-towel", "")
+	ex := h.execs()
+	if len(ex) != 2 || ex[1].args[2] != "moss-xl" || ex[1].args[3] != 1 || ex[1].args[4] != int64(2100) {
+		t.Fatalf("execs = %+v", ex)
+	}
+}
+
 func TestRouteAddOptionRefusals(t *testing.T) {
 	cases := []struct{ name, body, msg string }{
 		{"missing size", form("entry", "p1", "o1", "Ink", "o2", "", "qty", "1"), "option401"},
