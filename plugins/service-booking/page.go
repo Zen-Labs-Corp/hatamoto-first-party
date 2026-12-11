@@ -139,7 +139,5 @@ func dayLabel(t time.Time, loc *time.Location) string { return t.In(loc).Format(
 func dayLong(t time.Time, loc *time.Location) string  { return t.In(loc).Format("Mon 2 Jan") }
 func whenText(t time.Time, loc *time.Location) string { return t.In(loc).Format("Mon 2 Jan, 15:04") }
 
-// Pages that later todos fill in.
-func pageDetails(p sdk.PageContext, set settings) sdk.PageContext   { return p }
-func pageConfirmed(p sdk.PageContext, set settings) sdk.PageContext { return p }
-func pageManage(p sdk.PageContext, set settings) sdk.PageContext    { return p }
+// Pages that a later todo fills in.
+func pageManage(p sdk.PageContext, set settings) sdk.PageContext { return p }

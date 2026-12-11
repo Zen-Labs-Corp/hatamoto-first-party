@@ -8,6 +8,7 @@ type heldVisit struct {
 	StartsAt  string     `json:"starts_at"`
 	ExpiresAt string     `json:"expires_at"`
 	Live      bool       `json:"live"`
+	StaffName string     `json:"staff_name"`
 }
 
 // bookingRef is the booking found by the secret of a token.
@@ -26,7 +27,8 @@ type holdLookup struct {
 
 const lookupHoldSQL = `SELECT jsonb_build_object(
  'hold', (SELECT jsonb_build_object('id', h.id, 'items', h.items, 'staff_id', h.staff_id, 'starts_at', h.starts_at,
-    'expires_at', h.expires_at, 'live', h.expires_at > now()) FROM sbk_holds h WHERE h.token_hash = $1::text),
+    'expires_at', h.expires_at, 'live', h.expires_at > now(),
+    'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = h.staff_id), '')) FROM sbk_holds h WHERE h.token_hash = $1::text),
  'booking', (SELECT jsonb_build_object('id', b.id, 'status', b.status) FROM sbk_bookings b WHERE b.secret = $2::text))`
 
 func lookupHold(secret string) (holdLookup, error) {
