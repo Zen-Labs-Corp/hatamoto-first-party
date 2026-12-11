@@ -70,6 +70,10 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveClients(r), true
 	case get && r.Pattern == "/admin/clients/{id}":
 		return serveClient(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/clients/{id}/notes":
+		return serveNoteAdd(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/clients/{id}/tests":
+		return serveTestAdd(r), true
 	case get && r.Pattern == "/admin/me":
 		return serveMe(r.User), true
 	}
