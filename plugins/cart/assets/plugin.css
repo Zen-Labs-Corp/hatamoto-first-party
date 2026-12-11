@@ -25,3 +25,10 @@
 .cart-step{padding:.25rem .75rem;border:1px solid rgba(0,0,0,.2);border-radius:1rem}
 .cart-step.is-current{font-weight:600;border-color:currentColor}
 .cart-flag{margin:.5rem 0;font-weight:600}
+.cart-opt{border:0;margin:0 0 1rem;padding:0}
+.cart-opt__group{display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:center;margin:.25rem 0}
+.cart-opt__group>span{min-width:5rem;font-weight:600}
+.cart-opt__value{display:inline-block;margin:.25rem 0}
+.cart-opt__value.is-unavailable{text-decoration:line-through}
+.cart-pairs{border-collapse:collapse;margin:0 0 1rem}
+.cart-pairs th,.cart-pairs td{padding:.25rem .75rem .25rem 0;text-align:left;font-weight:400;vertical-align:top}
