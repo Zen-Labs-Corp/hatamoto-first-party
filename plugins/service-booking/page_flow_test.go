@@ -45,7 +45,7 @@ func TestPGPageDetails(t *testing.T) {
 	}
 	secret, _ := verifyToken(mustKey(t), kindHold, tok)
 	lk, _ := lookupHold(secret)
-	until := parseUTC(lk.Hold.ExpiresAt).In(time.FixedZone("CET", 3600)).Format("15:04")
+	until := parseUTC(lk.Hold.ExpiresAt).In(time.FixedZone("CET", 3600)).Format("15:04 MST")
 	if c["held_until"] != "We hold this time until "+until+"." {
 		t.Errorf("held_until = %v, want %s", c["held_until"], until)
 	}
@@ -243,5 +243,21 @@ func TestPGPageConfirmedShowsTest(t *testing.T) {
 	}
 	if html := renderFlow(t, "sbk_confirmed", b.Content); !strings.Contains(html, "<p>Patch test <strong>Tue 12 Jan, 10:00</strong></p>") {
 		t.Errorf("html:\n%s", html)
+	}
+}
+
+func TestSummaryTextTotal(t *testing.T) {
+	loc, _ := time.LoadLocation("Europe/London")
+	mk := func(price int64) holdItem {
+		return holdItem{Minutes: 60, PriceCents: price, StartsAt: "2027-01-15T11:15:00Z", EndsAt: "2027-01-15T12:15:00Z"}
+	}
+	if got := summaryText([]holdItem{mk(6000), mk(6000)}, "Priya", loc, "GBP"); got != "Fri 15 Jan, 11:15 to 12:15 with Priya. 120 in total." {
+		t.Errorf("priced = %q", got)
+	}
+	if got := summaryText([]holdItem{mk(5050)}, "", loc, "GBP"); got != "Fri 15 Jan, 11:15 to 12:15. 50.50 in total." {
+		t.Errorf("fractional = %q", got)
+	}
+	if got := summaryText([]holdItem{mk(6000), mk(0)}, "", loc, "GBP"); got != "Fri 15 Jan, 11:15 to 12:15. 120 min in total." {
+		t.Errorf("unpriced = %q", got)
 	}
 }

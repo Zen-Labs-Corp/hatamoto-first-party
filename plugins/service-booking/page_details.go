@@ -27,19 +27,25 @@ func serviceLines(items []holdItem) []holdItem {
 	return out
 }
 
-// summaryText is "Fri 11 Dec, 11:15 to 13:45 with Priya. 120 min in total."
-func summaryText(lines []holdItem, staff string, loc *time.Location) string {
+// summaryText is "Fri 11 Dec, 11:15 to 13:45 with Priya. 120 in total." when
+// every line has a price, else "... 150 min in total.".
+func summaryText(lines []holdItem, staff string, loc *time.Location, cur string) string {
 	if len(lines) == 0 {
 		return ""
 	}
 	start, end := parseUTC(lines[0].StartsAt), parseUTC(lines[len(lines)-1].EndsAt)
-	total := 0
+	total, cents, priced := 0, int64(0), true
 	for _, it := range lines {
 		total += it.Minutes
+		cents += it.PriceCents
+		priced = priced && it.PriceCents > 0
 	}
 	t := start.In(loc).Format("Mon 2 Jan, 15:04") + " to " + end.In(loc).Format("15:04")
 	if staff != "" {
 		t += " with " + staff
+	}
+	if priced {
+		return t + ". " + plainAmount(cents, cur) + " in total."
 	}
 	return t + ". " + strconv.Itoa(total) + " min in total."
 }
@@ -81,11 +87,11 @@ func pageDetails(p sdk.PageContext, set settings) sdk.PageContext {
 	}
 	c := map[string]any{
 		"steps": flowSteps(2), "token": p.Query[qToken], "action": routePrefix + routeDetails,
-		"summary": summaryText(lines, h.StaffName, set.Loc),
+		"summary": summaryText(lines, h.StaffName, set.Loc, set.Currency),
 		"policy":  "I agree to the cancellation policy: please change or cancel at least " + strconv.FormatInt(set.CancelWindowHours, 10) + " hours before your visit.",
 	}
 	if until := parseUTC(h.ExpiresAt); !until.IsZero() {
-		c["held_until"] = "We hold this time until " + until.In(set.Loc).Format("15:04") + "."
+		c["held_until"] = "We hold this time until " + until.In(set.Loc).Format("15:04 MST") + "."
 	}
 	if msg, ok := detailsProblems[p.Query[qStep]]; ok {
 		c["problem"] = msg
