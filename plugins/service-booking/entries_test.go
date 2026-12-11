@@ -339,3 +339,40 @@ func TestPriceUnitsRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// failSettings makes settings.get fail on top of the fake host.
+func failSettings() {
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnSettingsGet {
+			return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+		}
+		return inner(fn, args, out)
+	}
+}
+
+func TestSettingsFailureSkipsServicePriceWrites(t *testing.T) {
+	h := newFakeHost(t)
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		if fn == sdk.FnEntitiesGet {
+			return `{"id":"s1","name":"Cut","status":"published"}`, nil
+		}
+		return `{"items":[{"id":"s1","name":"Cut","status":"published"}],"next_cursor":null}`, nil
+	}
+	failSettings()
+	if err := syncServices(); err == nil {
+		t.Error("syncServices must report the settings failure")
+	}
+	fire(t, sdk.EntityUpdated, serviceSchema, "s1")
+	if len(h.dbCalls()) != 0 {
+		t.Errorf("prices written at a guessed scale: %+v", h.dbCalls())
+	}
+	if len(h.logs) != 1 || !strings.Contains(h.logs[0], "s1") {
+		t.Errorf("logs = %v", h.logs)
+	}
+	// The team does not depend on the currency.
+	fire(t, sdk.EntityUpdated, staffSchema, "t1")
+	if len(h.dbCalls()) != 1 {
+		t.Errorf("team write skipped: %+v", h.dbCalls())
+	}
+}

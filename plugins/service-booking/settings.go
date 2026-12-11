@@ -73,6 +73,14 @@ func loadSettings() settings {
 	return s
 }
 
+// loadSettingsStrict is for writes that depend on a setting (the currency
+// scale of stored prices): a host error is returned, never defaulted.
+func loadSettingsStrict() (settings, error) {
+	s := defaultSettings()
+	err := callHost("settings.get", struct{}{}, &s)
+	return s, err
+}
+
 // loadWriteSettings is for routes that turn local time into stored time: a
 // host error or a time zone that does not load refuses the request, so
 // nothing is ever stored at UTC by mistake.

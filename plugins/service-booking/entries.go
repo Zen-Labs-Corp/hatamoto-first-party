@@ -213,7 +213,11 @@ func syncServices() error {
 	if err != nil {
 		return err
 	}
-	cur := loadSettings().Currency
+	set, err := loadSettingsStrict()
+	if err != nil {
+		return err
+	}
+	cur := set.Currency
 	rows := make([]map[string]any, 0, len(entries))
 	for _, e := range entries {
 		if serviceIDPattern.MatchString(e.ID) {
@@ -297,7 +301,13 @@ func onEntryUpdated(ev sdk.EntityEvent) error {
 		if !serviceIDPattern.MatchString(e.ID) {
 			return nil
 		}
-		err = upsertServices([]map[string]any{serviceRow(e, loadSettings().Currency)}, false)
+		set, serr := loadSettingsStrict()
+		if serr != nil {
+			// Without the currency the price scale is unknown; the hourly job writes it.
+			logEntry("entry sync: settings read failed", ev.ID)
+			return nil
+		}
+		err = upsertServices([]map[string]any{serviceRow(e, set.Currency)}, false)
 	case staffSchema:
 		err = upsertStaff([]map[string]any{staffRow(e)}, false)
 	}
