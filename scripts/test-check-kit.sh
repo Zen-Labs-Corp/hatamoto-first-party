@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-check-kit.sh - prove scripts/check-kit.sh refuses broken kits: copies
-# kits/hn, what it reads from plugins/hn and scripts/kit-theme-sections.txt into a
+# kits/hn, what it reads from plugins/hn, scripts/kit-theme-sections.txt and scripts/kit-free-sections.txt into a
 # throwaway repo (plus plugins/cart/kit-schemas/product.json for the kit-schemas cases), applies one mutation at a time (to the kit, or to plugins/hn/plugin.json) and expects exit 1 with the named step failing.
 #
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
@@ -17,7 +17,7 @@ r=$tmp/r
 fixture() { # a fresh throwaway repo at $r
   rm -rf "$r"
   mkdir -p "$r/scripts" "$r/plugins/hn" "$r/kits"
-  cp scripts/check-kit.sh scripts/hatamoto-bin.sh scripts/kit-theme-sections.txt scripts/kit-anchor-plugins.txt "$r/scripts/"
+  cp scripts/check-kit.sh scripts/hatamoto-bin.sh scripts/kit-theme-sections.txt scripts/kit-anchor-plugins.txt scripts/kit-free-sections.txt "$r/scripts/"
   cp .hatamoto-core "$r/"
   cp -r plugins/hn/plugin.json plugins/hn/schemas plugins/hn/sections "$r/plugins/hn/"
   cp -r kits/hn "$r/kits/hn"
@@ -134,6 +134,14 @@ fixture; mutate "$anchor_reply"
 expect_fail "anchor of a plugin that is not in kit-anchor-plugins.txt" 'FAIL  page parity'
 fixture; echo hn >>"$r/scripts/kit-anchor-plugins.txt"; mutate '(.pages[] | select(.slug == "faq")).blocks[0].props.anchor = "hn"'
 expect_fail "listed plugin anchor on a page that is no page path" 'FAIL  page parity'
+
+# free sections (scripts/kit-free-sections.txt): a listed '<plugin> <section>' may sit on any page
+free_bar='.pages += [{"slug":"extra","name":"Extra","schema":"page","blocks":[{"type":"hn_userbar","props":{}}]}]'
+fixture; mutate "$free_bar"; expect_fail "unlisted plugin section on a page that is no page path" 'FAIL  page parity'
+fixture; echo "hn hn_userbar" >>"$r/scripts/kit-free-sections.txt"; mutate "$free_bar"; passes "free section on a page that is no page path passes"
+fixture; echo "hn hn_item" >>"$r/scripts/kit-free-sections.txt"; mutate "$free_bar"; expect_fail "free list names another section" 'FAIL  page parity'
+fixture; echo "other hn_userbar" >>"$r/scripts/kit-free-sections.txt"; mutate "$free_bar"; expect_fail "free list names the section under another plugin" 'FAIL  page parity'
+fixture; echo "hn hn_feed" >>"$r/scripts/kit-free-sections.txt"; expect_fail "free section no longer satisfies a page path" 'FAIL  page parity'
 
 # theme sections (scripts/kit-theme-sections.txt): only for themes the kit names
 fixture; mutate '.themes += [{"name":"yuugen","range":"^0.1"}] | (.pages[] | select(.slug == "faq")).blocks += [{"type":"room_cards","props":{}}]'

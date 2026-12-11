@@ -12,13 +12,16 @@
 # A block counts as plugin <p>'s when its type is a <p> section or its
 # props.anchor is <p> (the plugin's placeholder block). The homepage page
 # renders at "/", so it is never a stray plugin page. A plugin that declares no
-# page_paths owns no page, so its sections may sit on any page.
+# page_paths owns no page, so its sections may sit on any page. A section listed
+# in scripts/kit-free-sections.txt for <p> renders without render.page: it may
+# sit on any page and never counts as a <p> section here.
 #
 # Usage: scripts/check-kit.sh kits/<name>
 # Env: HATAMOTO_BIN        hatamoto binary (default: scripts/hatamoto-bin.sh builds the pinned core)
 #      BUILTIN_SECTIONS    block types that need no plugin (default "content")
 #                          (block types of the kit's themes: scripts/kit-theme-sections.txt;
-#                          plugins that own a props.anchor block: scripts/kit-anchor-plugins.txt)
+#                          plugins that own a props.anchor block: scripts/kit-anchor-plugins.txt;
+#                          free sections: scripts/kit-free-sections.txt)
 #      BUILTIN_PATHS       public paths core serves on a fresh site that a menu may link (default "/blog /feed.xml")
 #      CARE_PERMISSIONS    permissions the review screen leaves to the owner's own tick
 #                          (default below; ui.allow:* is always one)
@@ -92,6 +95,9 @@ done | jq -R . | jq -cs .)
 
 # a JSON array of the plugins whose pages replace a props.anchor block (scripts/kit-anchor-plugins.txt)
 anchor_plugins=$({ [ ! -f scripts/kit-anchor-plugins.txt ] || awk '!/^#/ && NF == 1 {print $1}' scripts/kit-anchor-plugins.txt; } | jq -R . | jq -cs .)
+
+# a JSON array of "<plugin> <section>" that render without render.page (scripts/kit-free-sections.txt)
+free_sections=$({ [ ! -f scripts/kit-free-sections.txt ] || awk '!/^#/ && NF == 2 {print $1 " " $2}' scripts/kit-free-sections.txt; } | jq -R . | jq -cs .)
 
 # 1. files: only what core allows in a kit directory
 extra=$(git ls-files --cached --others --exclude-standard -- "$dir" | sed "s#^$dir/##" \
@@ -228,8 +234,9 @@ report headings "$probs" "no content headline repeats a page title its layout pr
 probs=""
 for p in "${plugs[@]}"; do
   psec=$(sections_of "$p" | jq -R . | jq -cs .)
-  out=$(jq -r --slurpfile m "plugins/$p/plugin.json" --argjson psec "$psec" --argjson anchors "$anchor_plugins" --arg p "$p" "$fp_def"'
-    def has_sec: any(.blocks[]?; (.type as $t | $psec | index($t) != null) or (($anchors | index($p)) != null and (.props.anchor? // "") == $p));
+  out=$(jq -r --slurpfile m "plugins/$p/plugin.json" --argjson psec "$psec" --argjson anchors "$anchor_plugins" --argjson free "$free_sections" --arg p "$p" "$fp_def"'
+    def has_sec: ($psec | map(select(. as $s | ($free | index($p + " " + $s)) | not))) as $paged
+      | any(.blocks[]?; (.type as $t | $paged | index($t) != null) or (($anchors | index($p)) != null and (.props.anchor? // "") == $p));
     . as $root
     | ($m[0].page_paths // []) as $paths
     | ($m[0].page_path_prefixes // []) as $prefixes
