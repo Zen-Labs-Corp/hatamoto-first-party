@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 
 const {
   TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
-  itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount,
+  itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
 } = require("./app.js");
 
 assert.deepEqual(TABS, ["day", "team", "rooms", "services", "status"]);
@@ -119,5 +119,12 @@ assert.equal(doesText({ name: "Cut", duration_minutes: 60, price_cents: 5000 }, 
 assert.equal(parseCount(""), null);
 assert.equal(parseCount("15"), 15);
 assert.ok(Number.isNaN(parseCount("1.5")));
+
+
+// Status: the online payment line reads the booleans only
+assert.equal(paymentLine({ stripe_ready: true, test_mode: true }), "Online payment: Stripe test mode");
+assert.equal(paymentLine({ stripe_ready: true, test_mode: false }), "Online payment: Stripe live mode");
+assert.equal(paymentLine({ stripe_ready: false, test_mode: false }), "Online payment: not set up");
+assert.equal(paymentLine(undefined), "Online payment: not set up");
 
 console.log("ui/app_test.js ok");

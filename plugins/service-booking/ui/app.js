@@ -37,6 +37,7 @@ const STRINGS = {
   needsTest: "Needs a test visit", noTest: "No test visit", leadHours: "Test at least (hours) before", validDays: "Test valid (days)",
   minutes: "Minutes", price: "Price", sameAsPage: "as page",
   statusHint: "Team and services come from your Team and Services pages.",
+  payOnline: "Online payment: ", payTest: "Stripe test mode", payLive: "Stripe live mode", payOff: "not set up",
   upcoming: "Upcoming bookings", liveHolds: "Held slots", roomCount: "Rooms", linked: "has a page", unlinked: "no page",
   badMoney: "Enter an amount like 12.50.", badNumber: "Enter a whole number.",
   loading: "Loading...",
@@ -697,12 +698,21 @@ function serviceCard(s, all, rooms, staff, defaults) {
 
 // ---- Status
 
+// paymentLine is the Status line about online payment. It reads the booleans
+// the route sends, never a key.
+function paymentLine(payments) {
+  const p = payments || {};
+  return STRINGS.payOnline + (p.stripe_ready ? (p.test_mode ? STRINGS.payTest : STRINGS.payLive) : STRINGS.payOff);
+}
+
 async function openStatus() {
   const data = await run(() => call("status"));
   if (!data) return;
   const list = (rows, label) => el("ul", {}, ...rows.map((r) => el("li", { textContent: label(r) })));
   $("#panel-status").replaceChildren(
     text(STRINGS.statusHint, "muted"),
+    ...(data.warnings || []).map((w) => el("p", { className: "notice error", role: "status", textContent: w })),
+    text(paymentLine(data.payments), "muted"),
     el("p", { className: "kpi" },
       el("b", { textContent: String(data.upcoming_bookings) }), ` ${STRINGS.upcoming}  `,
       el("b", { textContent: String(data.live_holds) }), ` ${STRINGS.liveHolds}  `,
@@ -720,7 +730,7 @@ const OPENERS = { day: openDay, team: openTeam, rooms: openRooms, services: open
 if (typeof module !== "undefined") {
   module.exports = {
     TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
-    itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount,
+    itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
   };
 }
 
