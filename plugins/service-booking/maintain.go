@@ -25,8 +25,8 @@ func init() {
 // swallows its own errors: the next run starts again where this one stopped,
 // and the cron never fails.
 func maintain(budget time.Duration) {
-	deadline := now().Add(budget)
-	over := func() bool { return !now().Before(deadline) }
+	end := now().Add(budget)
+	over := func() bool { return !now().Before(end) }
 	if err := expireStep(over); err != nil {
 		logStep("expire", err)
 	}
@@ -38,6 +38,26 @@ func maintain(budget time.Duration) {
 			logStep("entries", err)
 		}
 	}
+	if !over() { // refunds that did not go through when the booking was cancelled
+		if err := runRefunds(deadline(end), 0); err != nil {
+			logStep("refunds", err)
+		}
+	}
+	if !over() {
+		if err := pruneWebhookEvents(); err != nil {
+			logStep("events", err)
+		}
+	}
+}
+
+// webhookEventKeep is how long handled event ids are kept: Stripe retries an
+// event for three days at most.
+const webhookEventKeep = "30 days"
+
+// pruneWebhookEvents deletes up to one batch of old handled events.
+func pruneWebhookEvents() error {
+	return dbExec(`DELETE FROM sbk_webhook_events WHERE event_id IN (
+ SELECT event_id FROM sbk_webhook_events WHERE received_at < now() - interval '` + webhookEventKeep + `' ORDER BY received_at LIMIT 500)`)
 }
 
 // logStep writes one warn line for a failed step: the step name and the host

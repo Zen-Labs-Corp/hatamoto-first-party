@@ -435,7 +435,7 @@ func TestPGNoCancelOrMoveOnceStarted(t *testing.T) {
 	if moved, err := moveBooking(id, slot, 0, ""); moved || err != nil {
 		t.Errorf("move of a started visit = %v, %v", moved, err)
 	}
-	if ok, err := cancelBooking(id, ownerMail); ok || err != nil {
+	if ok, err := cancelBooking(id, ownerMail, false); ok || err != nil {
 		t.Errorf("cancel of a started visit = %v, %v", ok, err)
 	}
 	if n := count(t, e, `SELECT count(*) FROM sbk_bookings WHERE id = $1 AND status = 'confirmed' AND moves = 0 AND cancelled_at IS NULL`, id); n != 1 {

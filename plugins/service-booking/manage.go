@@ -86,7 +86,9 @@ func moveBooking(id int64, s slots.Slot, oldMoves int, contact string) (moved bo
 // cancelSQL cancels a confirmed booking and the test visits still booked for
 // it, and frees their cells, in ONE statement. It queues the cancelled mail
 // and the owner notice once. $1 the booking id, $2 the owner's address
-// ("" = none). Nothing happens for a booking that is not confirmed or whose
+// ("" = none), $3 whether the deposit is given back (the cancel is outside
+// the window): a paid deposit row then becomes refund_due in the same
+// statement, and runRefunds gives the money back after the commit. Nothing happens for a booking that is not confirmed or whose
 // start has passed.
 const cancelSQL = `WITH fam AS (SELECT b.id, b.client_id FROM sbk_bookings b
    WHERE (b.id = $1::bigint AND b.status = 'confirmed' AND b.starts_at > now())
@@ -96,20 +98,24 @@ const cancelSQL = `WITH fam AS (SELECT b.id, b.client_id FROM sbk_bookings b
  d AS (DELETE FROM sbk_cells WHERE booking_id IN (SELECT id FROM fam) RETURNING 1),
  u AS (UPDATE sbk_bookings SET status = 'cancelled', cancelled_at = now(), updated_at = now()
    WHERE id IN (SELECT id FROM fam) RETURNING id),
+ r AS (UPDATE sbk_payments SET status = 'refund_due', updated_at = now()
+   WHERE booking_id = $1::bigint AND kind = 'deposit' AND status = 'paid' AND $3::boolean
+     AND EXISTS (SELECT 1 FROM u WHERE u.id = $1::bigint) RETURNING id),
  m AS (INSERT INTO sbk_mail_queue (kind, ref, to_email)
    SELECT '` + mailCancelled + `', $1::text, cl.email FROM fam JOIN sbk_clients cl ON cl.id = fam.client_id
      WHERE fam.id = $1::bigint AND cl.email <> ''
    UNION ALL SELECT '` + mailOwner + `', $1::text || ':cancelled', $2::text FROM fam WHERE fam.id = $1::bigint AND $2::text <> ''
    ON CONFLICT ON CONSTRAINT sbk_mail_queue_kind_ref_key DO NOTHING RETURNING 1)
 SELECT jsonb_build_object('locked', (SELECT count(*) FROM fam), 'cancelled', (SELECT count(*) FROM u),
-  'cells', (SELECT count(*) FROM d), 'mail', (SELECT count(*) FROM m))`
+  'cells', (SELECT count(*) FROM d), 'mail', (SELECT count(*) FROM m), 'refund_due', (SELECT count(*) FROM r))`
 
 // cancelBooking cancels the booking and its test visits. cancelled is false
-// when the booking was not confirmed (nothing is written).
-func cancelBooking(id int64, contact string) (cancelled bool, err error) {
+// when the booking was not confirmed (nothing is written). refund marks the
+// paid deposit to be given back.
+func cancelBooking(id int64, contact string, refund bool) (cancelled bool, err error) {
 	var out struct {
 		Cancelled int `json:"cancelled"`
 	}
-	err = dbJSON(cancelSQL, &out, id, contact)
+	err = dbJSON(cancelSQL, &out, id, contact, refund)
 	return out.Cancelled > 0, err
 }

@@ -106,3 +106,11 @@ func TestWebhookUnknownTypeIgnored(t *testing.T) {
 		t.Error("an ignored type touched the database")
 	}
 }
+
+// Every statement of the pay part passes core's SQL guard words.
+func TestPaySQLAvoidsGuardWords(t *testing.T) {
+	for _, sql := range []string{startPaySQL, recordSessionSQL, payRowSelect, markDepositPaidSQL, markCardSavedSQL, refundDueSQL,
+		markBookingLostSQL, markFeePaidSQL, markFeeFailedSQL, releaseSessionSQL, markRefundedAmountSQL, refundRowsSQL, markRefundedSQL, cancelSQL, payViewSQL} {
+		assertGuardWords(t, sql)
+	}
+}

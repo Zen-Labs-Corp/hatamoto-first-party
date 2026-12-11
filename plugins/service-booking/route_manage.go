@@ -178,9 +178,14 @@ func serveCancelBooking(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !b.start().After(now()) {
 		return g.back(stepPast, "")
 	}
-	cancelled, err := cancelBooking(b.ID, set.ContactEmail)
+	// Outside the window the deposit is given back, inside it is kept: the same
+	// clock and window as the page text.
+	cancelled, err := cancelBooking(b.ID, set.ContactEmail, !inWindow(b.start(), set))
 	if err != nil {
 		return formError(http.StatusServiceUnavailable)
+	}
+	if cancelled { // the cancel is committed: Stripe is asked after, and never decides the answer
+		logRefund(runRefunds(newDeadline(6*time.Second), b.ID))
 	}
 	if !cancelled { // someone else got there first: say what the booking is now
 		if cur, _, err := bookingByToken(g.Key, kindBooking, g.Token); err != nil || cur == nil || cur.Status != "cancelled" {
