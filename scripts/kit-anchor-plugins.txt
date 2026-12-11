@@ -8,3 +8,5 @@ devportal
 cart
 # class-booking: page.go placeholderAnchor = "class-booking" (hasBlock matches props.anchor)
 class-booking
+# service-booking: placeholder anchor "service-booking" (its CONTRACT.md section 4); the page code ships with the booking pages
+service-booking
