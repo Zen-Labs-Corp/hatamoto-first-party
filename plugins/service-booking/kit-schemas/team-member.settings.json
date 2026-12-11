@@ -1,0 +1,4 @@
+{
+  "url_pattern": "/team/{slug}",
+  "archive_path": "/team"
+}

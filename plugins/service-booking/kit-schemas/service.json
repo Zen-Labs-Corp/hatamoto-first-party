@@ -16,7 +16,7 @@
     "category": {
       "type": "string",
       "title": "Category",
-      "description": "Groups the menu, for example Colour or Treatments."
+      "description": "Groups the menu, for example Basics or Extras."
     },
     "duration_minutes": {
       "type": "integer",

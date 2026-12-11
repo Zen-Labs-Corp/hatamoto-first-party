@@ -1,0 +1,4 @@
+{
+  "url_pattern": "/services/{slug}",
+  "archive_path": "/services"
+}
