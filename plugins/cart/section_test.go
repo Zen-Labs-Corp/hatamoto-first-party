@@ -294,3 +294,28 @@ func TestSectionOptionStockLine(t *testing.T) {
 		t.Errorf("untracked pair has a stock line: %s", html)
 	}
 }
+
+// A continue variant at zero shows its own note (else the plain word) in the
+// stock line when selected and in its row of the pairs table.
+func TestSectionOptionBackorderNote(t *testing.T) {
+	set := settings{Currency: "GBP", NewStock: "sold_out", LowStock: 3}
+	p := optionFixture(t, []option{{Name: "Size", Values: []string{"S", "M", "L"}}})
+	p.Variants[1].Oversell, p.Variants[1].OversellText = oversellContinue, "Ships from 20 Jan"
+	p.Variants[2].Oversell = oversellContinue
+	// S sold out, M and L continue at zero: M is the first pair that can be bought
+	html := renderSection(t, "cart_buy", buyContent(p, map[string]int{"v1": 0, "v2": 0, "v3": 0}, set, 0, ""))
+	for _, want := range []string{
+		`<p class="cart-buy__stock">Ships from 20 Jan</p>`,
+		`<th scope="row">M</th><td>£12</td><td>Ships from 20 Jan</td>`,
+		`<th scope="row">L</th><td>£13</td><td>Back-ordered</td>`,
+		`<th scope="row">S, sold out</th><td>£11</td><td>Sold out</td>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("lacks %q in\n%s", want, html)
+		}
+	}
+	// stock left: the count, not the note
+	if html := renderSection(t, "cart_buy", buyContent(p, map[string]int{"v1": 0, "v2": 5, "v3": 0}, set, 0, "")); !strings.Contains(html, `<td>5 in stock</td>`) || strings.Contains(html, "<td>Ships from 20 Jan</td>") || !strings.Contains(html, `>M: 5 in stock</p>`) {
+		t.Errorf("continue variant with stock: %s", html)
+	}
+}
