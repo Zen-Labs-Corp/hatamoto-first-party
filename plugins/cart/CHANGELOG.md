@@ -3,7 +3,7 @@
 ## 0.1.2
 
 - The buy box shows a "Quantity" label on the quantity box.
-- Error notices in the buy box, the cart, checkout and the pay step are announced to screen readers; at checkout the tick error also takes focus and unticked boxes are marked as needing a tick. The shared `cart_notice` section is unchanged, so the notices shown when you are sent back to the cart or the cart is empty are not announced.
+- Error notices in the buy box, the cart, checkout and the pay step are announced to screen readers. At checkout the error also takes focus, and when a tick is missing the unticked boxes are marked as needing a tick. The notices shown at checkout when the cart needs changes, or when the cart is empty, are not announced yet.
 - The cart's minus, plus and Remove buttons name the item they act on.
 - Order steps not reached yet keep full text contrast.
 - The Stock and Delivery admin screens name every quantity and rate field.

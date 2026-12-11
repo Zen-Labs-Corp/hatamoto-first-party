@@ -44,9 +44,8 @@ func TestPluginCSSClasses(t *testing.T) {
 	}
 }
 
-// Order steps tell done, current and ahead apart by their border and weight,
-// never by dimming or recolouring the text: the text keeps the theme's colour
-// and its contrast.
+// The current order step is told apart by its border and weight. Step text is
+// never dimmed or recoloured: it keeps the theme's colour and its contrast.
 func TestCartStepsKeepTextContrast(t *testing.T) {
 	step := regexp.MustCompile(`\.cart-step(\.|,|\s|$)`)
 	text := regexp.MustCompile(`opacity|[{;]\s*color:`)
