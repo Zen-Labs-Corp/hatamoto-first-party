@@ -1,0 +1,306 @@
+package main
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// stripeTolerance is how far a webhook timestamp may be from the clock.
+const stripeTolerance = 300 // seconds
+
+const (
+	maxSigHeader = 1024
+	maxSigV1     = 8
+	// stripeMinLife is the shortest life Stripe gives a checkout session.
+	stripeMinLife = 30 * time.Minute
+	// maxTotalCents is the most a payment provider takes in one charge.
+	maxTotalCents = 99999999
+)
+
+var declineCodeRe = regexp.MustCompile(`^[a-z_]{1,64}$`)
+
+// stripeDecline is what is read of a 402 answer, and nothing else of its body.
+type stripeDecline struct {
+	Code     string // authentication_required, card_declined, ...
+	IntentID string // the pi_ id the failed charge belongs to, "" when absent
+}
+
+// stripeCall runs one Stripe API request with the secret key. A form body is
+// sent form-encoded. The answer is decoded into out for a 2xx status; every
+// other status is an error without the answer's text.
+func stripeCall(k stripeKeys, method, path string, form url.Values, idem string, dl deadline, out any) error {
+	_, err := stripeCallErr(k, method, path, form, idem, dl, out)
+	return err
+}
+
+// stripeCallErr is stripeCall that also decodes, for a 402 only, the error code
+// and the payment intent id (idRe-checked). A 402 is still an error.
+func stripeCallErr(k stripeKeys, method, path string, form url.Values, idem string, dl deadline, out any) (stripeDecline, error) {
+	var dec stripeDecline
+	if k.Secret == "" {
+		return dec, errProviderRefused
+	}
+	headers := map[string]string{"Authorization": "Bearer " + k.Secret, "Accept": "application/json"}
+	body := ""
+	if form != nil {
+		headers["Content-Type"] = "application/x-www-form-urlencoded"
+		body = form.Encode()
+	}
+	if idem != "" {
+		headers["Idempotency-Key"] = idem
+	}
+	status, raw, err := fetchJSON(method, stripeAPI+path, headers, body, dl)
+	if err != nil {
+		return dec, err
+	}
+	switch {
+	case status >= 500 || status == 429:
+		return dec, errProviderDown
+	case status == 402:
+		var e struct {
+			Error struct {
+				Code          string `json:"code"`
+				PaymentIntent struct {
+					ID string `json:"id"`
+				} `json:"payment_intent"`
+			} `json:"error"`
+		}
+		if json.Unmarshal(raw, &e) == nil {
+			if declineCodeRe.MatchString(e.Error.Code) {
+				dec.Code = e.Error.Code
+			}
+			if idRe.MatchString(e.Error.PaymentIntent.ID) {
+				dec.IntentID = e.Error.PaymentIntent.ID
+			}
+		}
+		return dec, errProviderRefused
+	case status < 200 || status > 299:
+		return dec, errProviderRefused
+	}
+	if out != nil && json.Unmarshal(raw, out) != nil {
+		return dec, errProviderBadAnswer
+	}
+	return dec, nil
+}
+
+// stripeCreateCustomer makes a Stripe Customer that carries only the booking
+// ref in its metadata (no name, no email).
+func stripeCreateCustomer(k stripeKeys, ref, idem string, dl deadline) (string, error) {
+	form := url.Values{}
+	form.Set("metadata[sbk_ref]", ref)
+	var res struct {
+		ID string `json:"id"`
+	}
+	if err := stripeCall(k, "POST", "/v1/customers", form, idem, dl, &res); err != nil {
+		return "", err
+	}
+	if !idRe.MatchString(res.ID) {
+		return "", errProviderBadAnswer
+	}
+	return res.ID, nil
+}
+
+// sessionIn is what a Checkout session is created for. Amount is what the
+// server computed, in minor units.
+type sessionIn struct {
+	Mode      string // "payment" | "setup"
+	Kind, Ref string // metadata sbk_kind, sbk_ref; client_reference_id = Ref
+	Amount    int64  // payment mode: one price_data line
+	Currency  string
+	Label     string
+	Customer  string // setup mode (required) and the fee link
+	Submit    string // custom_text[submit][message]: the stated fee (setup)
+	Success   string
+	Cancel    string
+	ExpiresAt time.Time
+	Idem      string
+}
+
+// stripeCreateSession opens a Checkout session and returns its id and the page
+// to send the client to.
+func stripeCreateSession(k stripeKeys, in sessionIn, dl deadline) (id, pageURL string, err error) {
+	form := url.Values{}
+	form.Set("mode", in.Mode)
+	form.Set("client_reference_id", in.Ref)
+	form.Set("metadata[sbk_kind]", in.Kind)
+	form.Set("metadata[sbk_ref]", in.Ref)
+	form.Set("success_url", in.Success)
+	form.Set("cancel_url", in.Cancel)
+	form.Set("expires_at", strconv.FormatInt(in.ExpiresAt.Unix(), 10))
+	form.Set("locale", "auto")
+	switch in.Mode {
+	case "payment":
+		form.Set("line_items[0][quantity]", "1")
+		form.Set("line_items[0][price_data][currency]", strings.ToLower(in.Currency))
+		form.Set("line_items[0][price_data][unit_amount]", strconv.FormatInt(in.Amount, 10))
+		form.Set("line_items[0][price_data][product_data][name]", in.Label)
+		form.Set("payment_intent_data[metadata][sbk_kind]", in.Kind)
+		form.Set("payment_intent_data[metadata][sbk_ref]", in.Ref)
+	case "setup":
+		form.Set("payment_method_types[0]", "card")
+		form.Set("setup_intent_data[metadata][sbk_ref]", in.Ref)
+		if in.Submit != "" {
+			form.Set("custom_text[submit][message]", in.Submit)
+		}
+	default:
+		return "", "", errProviderRefused
+	}
+	if in.Customer != "" {
+		form.Set("customer", in.Customer)
+	}
+	var res struct {
+		ID  string `json:"id"`
+		URL string `json:"url"`
+	}
+	if err := stripeCall(k, "POST", "/v1/checkout/sessions", form, in.Idem, dl, &res); err != nil {
+		return "", "", err
+	}
+	if !idRe.MatchString(res.ID) || res.URL == "" {
+		return "", "", errProviderBadAnswer
+	}
+	return res.ID, res.URL, nil
+}
+
+// stripeExpireSession closes a session whose booking could not be recorded.
+func stripeExpireSession(k stripeKeys, id string, dl deadline) error {
+	if !idRe.MatchString(id) {
+		return errProviderRefused
+	}
+	return stripeCall(k, "POST", "/v1/checkout/sessions/"+id+"/expire", url.Values{}, "", dl, nil)
+}
+
+// stripeGetSetupIntent reads the saved card of a setup session.
+func stripeGetSetupIntent(k stripeKeys, id string, dl deadline) (pm, customer, status string, err error) {
+	if !idRe.MatchString(id) {
+		return "", "", "", errProviderRefused
+	}
+	var res struct {
+		Status        string `json:"status"`
+		Customer      string `json:"customer"`
+		PaymentMethod string `json:"payment_method"`
+	}
+	if err := stripeCall(k, "GET", "/v1/setup_intents/"+id, nil, "", dl, &res); err != nil {
+		return "", "", "", err
+	}
+	if res.PaymentMethod != "" && !idRe.MatchString(res.PaymentMethod) || res.Customer != "" && !idRe.MatchString(res.Customer) {
+		return "", "", "", errProviderBadAnswer
+	}
+	return res.PaymentMethod, res.Customer, res.Status, nil
+}
+
+// stripeChargeOffSession charges a saved card without the client present. A
+// 402 comes back as a decline (with the intent id when Stripe gave one) and
+// errProviderRefused; a 200 with a status other than succeeded (for example
+// requires_action) comes back as status.
+func stripeChargeOffSession(k stripeKeys, cus, pm string, amount int64, cur, ref, idem string, dl deadline) (piID, status string, dec stripeDecline, err error) {
+	if !idRe.MatchString(cus) || !idRe.MatchString(pm) || amount < 1 || amount > maxTotalCents {
+		return "", "", dec, errProviderRefused
+	}
+	form := url.Values{}
+	form.Set("amount", strconv.FormatInt(amount, 10))
+	form.Set("currency", strings.ToLower(cur))
+	form.Set("customer", cus)
+	form.Set("payment_method", pm)
+	form.Set("off_session", "true")
+	form.Set("confirm", "true")
+	form.Set("metadata[sbk_kind]", "fee")
+	form.Set("metadata[sbk_ref]", ref)
+	var res struct {
+		ID     string `json:"id"`
+		Status string `json:"status"`
+	}
+	dec, err = stripeCallErr(k, "POST", "/v1/payment_intents", form, idem, dl, &res)
+	if err != nil {
+		return "", "", dec, err
+	}
+	if !idRe.MatchString(res.ID) {
+		return "", "", dec, errProviderBadAnswer
+	}
+	return res.ID, res.Status, dec, nil
+}
+
+// stripeRefund refunds amount of a payment. The idempotency key makes a retry
+// reuse the refund the first call made.
+func stripeRefund(k stripeKeys, intent string, amount int64, idem string, dl deadline) (refundID string, err error) {
+	if !idRe.MatchString(intent) || amount < 1 || amount > maxTotalCents {
+		return "", errProviderRefused
+	}
+	form := url.Values{}
+	form.Set("payment_intent", intent)
+	form.Set("amount", strconv.FormatInt(amount, 10))
+	var res struct {
+		ID string `json:"id"`
+	}
+	if err := stripeCall(k, "POST", "/v1/refunds", form, idem, dl, &res); err != nil {
+		return "", err
+	}
+	if !idRe.MatchString(res.ID) {
+		return "", errProviderBadAnswer
+	}
+	return res.ID, nil
+}
+
+// verifyStripeSignature checks a Stripe-Signature header against the raw body:
+// header "t=<unix>,v1=<hex>[,v1=<hex>...]", HMAC-SHA256 of "t.body" keyed with
+// the webhook secret, compared in constant time, timestamp within the
+// tolerance of at. Anything malformed is false.
+func verifyStripeSignature(secret, header, body string, at time.Time) bool {
+	if secret == "" || header == "" || len(header) > maxSigHeader {
+		return false
+	}
+	var ts string
+	var sigs []string
+	for _, part := range strings.Split(header, ",") {
+		k, v, ok := strings.Cut(strings.TrimSpace(part), "=")
+		if !ok {
+			continue
+		}
+		switch k {
+		case "t":
+			if ts != "" {
+				return false
+			}
+			ts = v
+		case "v1":
+			if len(sigs) == maxSigV1 {
+				return false
+			}
+			sigs = append(sigs, v)
+		}
+	}
+	if ts == "" || len(sigs) == 0 || len(ts) > 12 {
+		return false
+	}
+	t, err := strconv.ParseInt(ts, 10, 64)
+	if err != nil || t < 0 {
+		return false
+	}
+	if d := at.Unix() - t; d > stripeTolerance || d < -stripeTolerance {
+		return false
+	}
+	m := hmac.New(sha256.New, []byte(secret))
+	m.Write([]byte(ts + "." + body))
+	want := m.Sum(nil)
+	match := false
+	for _, sig := range sigs {
+		got, err := hex.DecodeString(sig)
+		if err == nil && hmac.Equal(got, want) { // no early exit: every v1 is compared
+			match = true
+		}
+	}
+	return match
+}
+
+// idemKey is the Idempotency-Key of one Stripe call: sbk-<kind>-<id>-<attempt>
+// (contract section 14).
+func idemKey(kind string, id int64, attempt int) string {
+	return fmt.Sprintf("sbk-%s-%d-%d", kind, id, attempt)
+}
