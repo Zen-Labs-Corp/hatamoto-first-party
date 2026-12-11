@@ -258,6 +258,11 @@ func TestAdminCollectionsRefusalsNoHostCalls(t *testing.T) {
 		"bad slug":      {"owner", saveBody(map[string]any{"slug": "Bad Slug", "title": "T", "kind": "rules", "match": "all", "sort": "new"}, ""), 400},
 		"update no was": {"owner", saveBody(map[string]any{"id": 3, "slug": "a", "title": "T", "kind": "rules", "match": "all", "sort": "new"}, ""), 400},
 		"delete bad":    {"owner", map[string]any{"op": "delete", "slug": "Bad Slug"}, 400},
+		"bad was":       {"owner", saveBody(map[string]any{"id": 3, "slug": "a", "title": "T", "kind": "rules", "match": "all", "sort": "new"}, "yesterday"), 400},
+		"NUL title":     {"owner", saveBody(map[string]any{"slug": "a", "title": "T\u0000", "kind": "rules", "match": "all", "sort": "new"}, ""), 400},
+		"NUL desc":      {"owner", saveBody(map[string]any{"slug": "a", "title": "T", "description": "\u0000", "kind": "rules", "match": "all", "sort": "new"}, ""), 400},
+		"NUL brand": {"owner", saveBody(map[string]any{"slug": "a", "title": "T", "kind": "rules", "match": "all", "sort": "new",
+			"rules": []map[string]any{{"field": "brand", "value": "a\u0000b"}}}, ""), 400},
 	} {
 		resp, _ := collectionsPostAs(c.role, c.body)
 		if resp.Status != c.want {

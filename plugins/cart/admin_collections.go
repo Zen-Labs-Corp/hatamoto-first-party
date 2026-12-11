@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -138,6 +139,11 @@ func saveCollection(in collectionsPost) sdk.HTTPResponse {
 	}
 	if c.ID < 0 || c.ID > maxPathID || (c.ID > 0 && in.Was == "") {
 		return failReply(400, "bad request")
+	}
+	if c.ID > 0 {
+		if _, err := time.Parse(time.RFC3339Nano, in.Was); err != nil {
+			return failReply(400, "bad request")
+		}
 	}
 	rules, err1 := json.Marshal(c.Rules)
 	ids, err2 := json.Marshal(c.EntryIDs)

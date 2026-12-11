@@ -58,6 +58,9 @@ func validateCollection(c collection) string {
 	if !collectionSlugRe.MatchString(c.Slug) {
 		return "The slug takes 1 to 80 characters: lower case letters, digits and dashes."
 	}
+	if strings.ContainsRune(c.Title+c.Description, 0) {
+		return "Text cannot hold a NUL character."
+	}
 	if n := utf8.RuneCountInString(strings.TrimSpace(c.Title)); n < 1 || n > 120 {
 		return "The title takes 1 to 120 characters."
 	}
@@ -110,6 +113,9 @@ func validateRule(r collectionRule) string {
 			return "A term rule needs a kind and a slug."
 		}
 	case ruleBrand:
+		if strings.ContainsRune(r.Value, 0) {
+			return "Text cannot hold a NUL character."
+		}
 		if n := utf8.RuneCountInString(strings.TrimSpace(r.Value)); n < 1 || n > 80 {
 			return "A brand rule takes 1 to 80 characters."
 		}
