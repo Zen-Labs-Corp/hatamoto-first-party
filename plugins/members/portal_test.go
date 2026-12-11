@@ -145,7 +145,7 @@ func TestAccountPlanContent(t *testing.T) {
 	m.plans[m.sessions[0].MemberID] = planState{Tier: "pro", Status: "active", Interval: "year", PeriodEnd: &end, CustomerID: "cus_1"}
 	out, _ := pageFilter(pageAt("/account", nil, cookies))
 	b := blockOf(t, out, "members_account")
-	if b.Content["plan"] != "Ledger Pro, yearly" || b.Content["plan_price"] != "EUR 90" || b.Content["manage_href"] != portalPath {
+	if b.Content["plan"] != "Ledger Pro, yearly" || b.Content["plan_price"] != "EUR 90" || b.Content["plan_meta"] != "EUR 90 a year · Renews 1 Jul 2027" || b.Content["manage_href"] != portalPath {
 		t.Fatalf("content %v", b.Content)
 	}
 	html := renderSection(t, "members_account", b.Content)
