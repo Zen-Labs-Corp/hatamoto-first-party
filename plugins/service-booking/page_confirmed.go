@@ -52,7 +52,8 @@ type flowBooking struct {
 	PaymentMode string `json:"payment_mode"`
 	Paying      bool   `json:"paying"`
 	// DepositCents and Currency are the booking's own. DepositState is the
-	// newest deposit row's status when one was paid: paid, refund_due or refunded.
+	// status of the deposit row when one was paid, a kept one before a refunded
+	// duplicate: paid, refund_due or refunded.
 	DepositCents   int64  `json:"deposit_cents"`
 	NoShowFeeCents int64  `json:"noshow_fee_cents"`
 	Currency       string `json:"currency"`
@@ -69,7 +70,7 @@ const bookingSelectSQL = `SELECT (SELECT jsonb_build_object('id', b.id, 'ref', b
    'client_name', b.guest_name, 'payment_mode', b.payment_mode, 'deposit_cents', b.deposit_cents,
    'noshow_fee_cents', b.noshow_fee_cents, 'currency', b.currency,
    'deposit_state', (SELECT y.status FROM sbk_payments y WHERE y.booking_id = b.id AND y.kind = 'deposit'
-     AND y.status IN ('paid', 'refund_due', 'refunded') ORDER BY y.id DESC LIMIT 1),
+     AND y.status IN ('paid', 'refund_due', 'refunded') ORDER BY (y.status = 'paid') DESC, y.id DESC LIMIT 1),
    'paying', EXISTS (SELECT 1 FROM sbk_payments y WHERE y.booking_id = b.id AND y.status IN ('pending', 'paid', 'saved')),
    'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('position', i.position, 'service_id', i.service_id, 'name', sv.name,
        'staff_id', i.staff_id, 'resource_id', COALESCE(i.resource_id, 0), 'starts_at', i.starts_at, 'ends_at', i.ends_at,

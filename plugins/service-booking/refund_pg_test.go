@@ -390,3 +390,24 @@ func TestAdminRefundRequeuesRefundFailed(t *testing.T) {
 		t.Error("the row is not refunded with a fresh start")
 	}
 }
+
+// A duplicate deposit that was refunded must not hide the one the salon keeps:
+// a cancel inside the window still says the deposit is kept, on the page and in
+// the mail.
+func TestRefundedDuplicateDoesNotHideKeptDeposit(t *testing.T) {
+	e, _, tok, id := confirmedDeposit(t, `"cancel_window_hours":336`)
+	seed(t, e, `INSERT INTO sbk_payments (booking_id, kind, method, stripe_session_id, amount_cents, currency, status, session_expires_at)
+      VALUES ($1, 'deposit', 'card', 'cs_test_dup', 2000, 'EUR', 'pending', now() + interval '2 minutes')`, id)
+	if _, word := deliver(t, sessionEvent("evt_dup2", "checkout.session.completed", "cs_test_dup", refOf(t, id), "deposit", "payment", 2000, "eur", "pi_dup")); word != "refund_due" {
+		t.Fatalf("second deposit = %q", word)
+	}
+	cancelAt(t, tok)
+	done := renderPath(t, pathManage, map[string]string{"t": tok, "step": stepCancelled})
+	if done.Content["deposit_note"] != "As agreed, your deposit of 20 EUR is kept." {
+		t.Errorf("after cancel = %v", done.Content["deposit_note"])
+	}
+	var b flowBooking
+	if err := dbJSON(bookingByIDSQL, &b, id); err != nil || b.depositAfterCancel() != "As agreed, your deposit of 20 EUR is kept." {
+		t.Errorf("mail line = %q, %v", b.depositAfterCancel(), err)
+	}
+}
