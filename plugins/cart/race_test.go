@@ -509,13 +509,13 @@ func TestPGReHoldUntrackedThenTracked(t *testing.T) {
 				t.Fatal(err)
 			}
 			five := 5
-			if res, err := setStock("p1", "", 0, false, &five); err != nil || !res.Done {
+			if res, err := setStock("p1", "", 0, false, &five, "u1"); err != nil || !res.Done {
 				t.Fatalf("untrack = %+v %v", res, err)
 			}
 			if err := reHold(id, now().Add(-time.Minute)); err != nil {
 				t.Fatalf("reHold = %v", err)
 			}
-			if res, err := setStock("p1", "", 5, true, &five); err != nil || !res.Done {
+			if res, err := setStock("p1", "", 5, true, &five, "u1"); err != nil || !res.Done {
 				t.Fatalf("track = %+v %v", res, err)
 			}
 			if path == "sell" {

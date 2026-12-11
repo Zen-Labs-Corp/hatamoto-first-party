@@ -569,9 +569,11 @@ func settle(id, before, amount int64, restock []restockLine, cancel bool, kind, 
 }
 
 // setStockSQL sets one variant's on-hand count or its tracking. $1 product,
-// $2 variant, $3 on_hand, $4 tracked, $5 was (NULL = the screen saw no row), $6 now.
-// It changes nothing when the row moved since the screen read it, or when the
-// change would drop on_hand below the units held in open checkouts.
+// $2 variant, $3 on_hand, $4 tracked, $5 was (NULL = the screen saw no row), $6 now,
+// $7 the staff user id. It changes nothing when the row moved since the screen
+// read it, or when the change would drop on_hand below the units held in open
+// checkouts. A tracked save that changes on_hand writes one count move with the
+// difference, in the same statement.
 const setStockSQL = `WITH cur AS (
   SELECT on_hand, reserved FROM stock WHERE product_id = $1 AND variant_key = $2 FOR UPDATE
 ), ins AS (
@@ -583,6 +585,12 @@ const setStockSQL = `WITH cur AS (
   UPDATE stock s SET on_hand = CASE WHEN $4::boolean THEN $3::int ELSE s.on_hand END, tracked = $4::boolean, updated_at = $6::timestamptz
   FROM cur WHERE s.product_id = $1 AND s.variant_key = $2 AND cur.on_hand = $5::int
     AND CASE WHEN $4::boolean THEN $3::int >= cur.reserved ELSE cur.reserved = 0 END
+  RETURNING 1
+), mv AS (
+  INSERT INTO stock_moves (product_id, variant_key, delta, reason, ref, actor, at)
+  SELECT $1, $2, $3::int - COALESCE((SELECT on_hand FROM cur), 0), 'count', '', $7::text, $6::timestamptz
+  WHERE $4::boolean AND (EXISTS (SELECT 1 FROM ins) OR EXISTS (SELECT 1 FROM up))
+    AND $3::int <> COALESCE((SELECT on_hand FROM cur), 0)
   RETURNING 1
 ) SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM ins) OR EXISTS (SELECT 1 FROM up),
   'existed', EXISTS (SELECT 1 FROM cur), 'on_hand', (SELECT on_hand FROM cur), 'reserved', COALESCE((SELECT reserved FROM cur), 0))`
@@ -596,9 +604,9 @@ type stockResult struct {
 }
 
 // setStock sets the on-hand count of one variant (track) or stops tracking it.
-// was is the count the screen showed, nil when it showed no row. A deadlock
-// victim runs once more.
-func setStock(productID, key string, onHand int, track bool, was *int) (stockResult, error) {
+// was is the count the screen showed, nil when it showed no row; actor is the
+// staff user id. A deadlock victim runs once more.
+func setStock(productID, key string, onHand int, track bool, was *int, actor string) (stockResult, error) {
 	var res stockResult
 	var wasArg any
 	if was != nil {
@@ -606,7 +614,7 @@ func setStock(productID, key string, onHand int, track bool, was *int) (stockRes
 	}
 	err := retryDeadlock(func() error {
 		res = stockResult{}
-		return dbJSON(setStockSQL, &res, productID, key, onHand, track, wasArg, stamp(now()))
+		return dbJSON(setStockSQL, &res, productID, key, onHand, track, wasArg, stamp(now()), actor)
 	})
 	return res, err
 }

@@ -178,6 +178,79 @@ func stockDB(t *testing.T, e *pgEnvT, p, v string) (onHand, reserved int64, trac
 
 func TestSetStockSQLGuard(t *testing.T) { assertGuardWords(t, setStockSQL) }
 
+// Each save that changes the count of a tracked row writes one count move with
+// the staff id and the difference. A stale save, a save that changes nothing,
+// and stopping tracking write none.
+func TestPGStockSaveWritesCountMoves(t *testing.T) {
+	e := openPG(t)
+	moves := func() int64 { return count(t, e, `SELECT count(*) FROM stock_moves`) }
+	if code, m := stockPost(t, "owner", `{"product_id":"p1","variant_key":"red","on_hand":5,"was":null,"track":true}`); code != 200 {
+		t.Fatalf("insert: %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stock_moves WHERE variant_key = 'red' AND delta = 5 AND reason = 'count' AND ref = '' AND actor = 'u1'`); n != 1 {
+		t.Errorf("insert moves = %d, want 1 (+5)", n)
+	}
+	if code, m := stockPost(t, "editor", `{"product_id":"p1","variant_key":"red","on_hand":8,"was":5,"track":true}`); code != 200 {
+		t.Fatalf("save: %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM stock_moves WHERE variant_key = 'red' AND delta = 3 AND actor = 'u1'`); n != 1 {
+		t.Errorf("5 to 8 moves = %d, want 1 (+3)", n)
+	}
+	before := moves()
+	if code, _ := stockPost(t, "owner", `{"product_id":"p1","variant_key":"red","on_hand":1,"was":5,"track":true}`); code != 409 {
+		t.Errorf("stale save = %d, want 409", code)
+	}
+	if code, _ := stockPost(t, "owner", `{"product_id":"p1","variant_key":"red","on_hand":8,"was":8,"track":true}`); code != 200 {
+		t.Errorf("unchanged save = %d", code)
+	}
+	if code, _ := stockPost(t, "owner", `{"product_id":"p1","variant_key":"red","on_hand":0,"was":8,"track":false}`); code != 200 {
+		t.Errorf("untrack = %d", code)
+	}
+	if moves() != before {
+		t.Errorf("moves = %d, want %d: a stale, unchanged or untracking save wrote one", moves(), before)
+	}
+	got, err := readMoves("p1")
+	if err != nil || len(got["red"]) != 2 || got["red"][0].Delta != 3 || got["red"][1].Delta != 5 || got["red"][0].Actor != "u1" {
+		t.Errorf("readMoves = %+v %v", got, err)
+	}
+	if got, err := readMoves("none"); err != nil || len(got) != 0 {
+		t.Errorf("readMoves of nothing = %+v %v", got, err)
+	}
+}
+
+func TestPGReadMovesKeepsTheNewest20(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO stock_moves (product_id, variant_key, delta, reason, actor, at)
+  SELECT 'p1', 'a', g, 'count', 'u1', now() + g * interval '1 minute' FROM generate_series(1, 25) g`)
+	got, err := readMoves("p1")
+	if err != nil || len(got["a"]) != 20 || got["a"][0].Delta != 25 || got["a"][19].Delta != 6 {
+		t.Errorf("readMoves = %d moves, err %v", len(got["a"]), err)
+	}
+}
+
+func TestStockCountMoveIsInTheStatement(t *testing.T) {
+	for _, want := range []string{"INSERT INTO stock_moves", "'count'", "$7"} {
+		if !strings.Contains(setStockSQL, want) {
+			t.Errorf("setStockSQL lacks %q", want)
+		}
+	}
+	if strings.Contains(setStockSQL, ";") {
+		t.Error("setStockSQL is not a single statement")
+	}
+	assertGuardWords(t, sqlMoves)
+}
+
+func TestStockPostPassesTheUserID(t *testing.T) {
+	h := newFakeHost(t)
+	answerWith(h, `{"done":true,"existed":true,"on_hand":5,"reserved":0}`)
+	if code, _ := stockPost(t, "owner", `{"product_id":"p1","variant_key":"","on_hand":6,"was":5,"track":true}`); code != 200 {
+		t.Fatalf("status %d", code)
+	}
+	if len(h.calls) != 1 || len(h.calls[0].args) != 7 || h.calls[0].args[6] != "u1" {
+		t.Errorf("calls = %+v", h.calls)
+	}
+}
+
 func TestStockPostSetsAndRefuses(t *testing.T) {
 	e := openPG(t)
 	h := &logCatcher{}
