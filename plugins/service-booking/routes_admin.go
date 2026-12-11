@@ -86,6 +86,8 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveVoucherSell(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/vouchers/{id}/redeem":
 		return serveVoucherRedeem(r), true
+	case get && r.Pattern == "/admin/exports/vouchers.csv":
+		return serveVouchersCSV(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }

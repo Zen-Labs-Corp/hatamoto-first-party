@@ -52,6 +52,7 @@
     { "method": "GET", "path": "/admin/vouchers", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/vouchers", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/vouchers/{id}/redeem", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/exports/vouchers.csv" },
     { "method": "POST", "path": "/book/hold", "public": true },
     { "method": "POST", "path": "/book/details", "public": true },
     { "method": "POST", "path": "/book/confirm", "public": true },

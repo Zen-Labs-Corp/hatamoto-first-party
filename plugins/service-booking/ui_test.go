@@ -34,6 +34,7 @@ var uiRoute = regexp.MustCompile(`"(GET|POST) (/admin/[^"]*)"`)
 // routes wait for their tab.
 var uiNotYetCalled = map[string]bool{
 	"GET /admin/vouchers": true, "POST /admin/vouchers": true, "POST /admin/vouchers/{id}/redeem": true,
+	"GET /admin/exports/vouchers.csv": true,
 }
 
 // TestUIRoutesInManifest: every route string of the page is declared in

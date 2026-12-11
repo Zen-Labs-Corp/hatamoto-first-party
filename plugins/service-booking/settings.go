@@ -33,8 +33,8 @@ type settings struct {
 	Phone             string `json:"phone"`               // up to 40 runes
 	Address           string `json:"address"`             // up to 300 runes
 
-	RetentionClientMonths int64 `json:"retention_client_months"` // 6-120
-	RetentionTestMonths   int64 `json:"retention_test_months"`   // 6-120
+	RetentionClientMonths int64  `json:"retention_client_months"` // 6-120
+	RetentionTestMonths   int64  `json:"retention_test_months"`   // 6-120
 	VoucherValidityMonths int64  `json:"voucher_validity_months"` // 1-120, months
 	VoucherAmounts        string `json:"voucher_amounts"`         // whole units, comma separated
 	VoucherMin            int64  `json:"voucher_min"`             // whole units, 1-10000

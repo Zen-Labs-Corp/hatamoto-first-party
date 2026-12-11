@@ -109,7 +109,7 @@ func TestContractNames(t *testing.T) {
 // contractNotYetDeclared are voucher routes the contract names that
 // plugin.json does not declare yet; each route todo removes its own entry.
 var contractNotYetDeclared = map[string]bool{
-	"GET /admin/exports/vouchers.csv": true, "POST /vouchers/buy": true, "POST /vouchers/check": true,
+	"POST /vouchers/buy": true, "POST /vouchers/check": true,
 }
 
 // TestContractScaffoldRoutes: the section 7 rows owned by the scaffold, pay, desk
@@ -136,8 +136,8 @@ func TestContractScaffoldRoutes(t *testing.T) {
 			want[k] = r[1]
 		}
 	}
-	if len(want) != 41 {
-		t.Fatalf("%d scaffold, book, pay, desk and vouchers routes in CONTRACT.md, want 41", len(want))
+	if len(want) != 42 {
+		t.Fatalf("%d scaffold, book, pay, desk and vouchers routes in CONTRACT.md, want 42", len(want))
 	}
 	got := map[string]bool{}
 	for _, r := range loadManifest(t).Routes {
