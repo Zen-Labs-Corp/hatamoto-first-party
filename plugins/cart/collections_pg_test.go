@@ -24,10 +24,10 @@ func TestPGCollectionsStore(t *testing.T) {
 		t.Errorf("full list = %d", len(all))
 	}
 
-	if err := dbExec(sqlMembersUpsert, "knit", `[{"id":"p1","at":1,"price":5,"name":"a","opts":[null,null,null],"sale":false,"keys":[""],"cont":[]}]`, stamp(now())); err != nil {
+	if err := dbExec(sqlMembersUpsert, "knit", `[{"id":"p1","at":1,"price":5,"name":"a","opts":[null,null,null],"sale":false,"keys":[""],"cont":[]}]`, stamp(now()), int64(0)); err != nil {
 		t.Fatal(err)
 	}
-	if err := dbExec(sqlMembersUpsert, "knit", `[]`, stamp(now())); err != nil {
+	if err := dbExec(sqlMembersUpsert, "knit", `[]`, stamp(now()), int64(0)); err != nil {
 		t.Fatalf("upsert twice: %v", err)
 	}
 	items, fresh, ok, err := readMembers("knit")
@@ -65,7 +65,7 @@ func TestPGMembersContaining(t *testing.T) {
 		"other": `[{"id":"p9","at":9}]`,
 	}
 	for slug, items := range rows {
-		if err := dbExec(sqlMembersUpsert, slug, items, stamp(now())); err != nil {
+		if err := dbExec(sqlMembersUpsert, slug, items, stamp(now()), int64(0)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -100,7 +100,7 @@ func TestPGMembersContainingSkipsNonMatchesOfAnyStock(t *testing.T) {
 		"stocked": `[{"id":"p1","at":1,"m":false},{"id":"p2","at":2,"m":true}]`,
 		"plain":   `[{"id":"p1","at":1},{"id":"p3","at":3}]`,
 	} {
-		if err := dbExec(sqlMembersUpsert, slug, items, stamp(now())); err != nil {
+		if err := dbExec(sqlMembersUpsert, slug, items, stamp(now()), int64(0)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -132,7 +132,7 @@ func TestPGMembersClaimIsSingleFlight(t *testing.T) {
 	if err := dbJSON(sqlMembersFreshList, &[]string{}, stamp(now().Add(-membersMaxAge))); err != nil {
 		t.Fatal(err)
 	}
-	if err := dbExec(sqlMembersUpsert, "knit", `[]`, stamp(now())); err != nil {
+	if err := dbExec(sqlMembersUpsert, "knit", `[]`, stamp(now()), int64(0)); err != nil {
 		t.Fatal(err)
 	}
 	if _, fresh, ok, err := readMembers("knit"); err != nil || !ok || !fresh {
@@ -141,5 +141,46 @@ func TestPGMembersClaimIsSingleFlight(t *testing.T) {
 	var fresh []string
 	if err := dbJSON(sqlMembersFreshList, &fresh, stamp(now().Add(-membersMaxAge))); err != nil || len(fresh) != 1 {
 		t.Errorf("fresh list = %v %v", fresh, err)
+	}
+}
+
+func TestPGStaleMarkDuringWalkSurvives(t *testing.T) {
+	openPG(t)
+	// The walk begins, a product changes, the walk ends.
+	arg := `["knit","fresh"]`
+	var gens map[string]int64
+	if err := dbJSON(sqlMembersBegin, &gens, arg); err != nil {
+		t.Fatal(err)
+	}
+	if err := markCollectionsStale(); err != nil {
+		t.Fatal(err)
+	}
+	for _, slug := range []string{"knit", "fresh"} {
+		if err := dbExec(sqlMembersUpsert, slug, `[]`, stamp(now()), gens[slug]); err != nil {
+			t.Fatal(err)
+		}
+		if _, fresh, ok, err := readMembers(slug); err != nil || !ok || fresh {
+			t.Errorf("%s: a stale mark made during the walk was cleared (ok %v fresh %v %v)", slug, ok, fresh, err)
+		}
+	}
+	// A walk that begins after the mark clears it.
+	if err := dbJSON(sqlMembersBegin, &gens, arg); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbExec(sqlMembersUpsert, "knit", `[]`, stamp(now()), gens["knit"]); err != nil {
+		t.Fatal(err)
+	}
+	if _, fresh, ok, err := readMembers("knit"); err != nil || !ok || !fresh {
+		t.Errorf("a walk begun after the mark left the row stale: ok %v fresh %v %v", ok, fresh, err)
+	}
+	// Marking a row that is stale already still moves its generation on.
+	if err := markCollectionsStale(); err != nil {
+		t.Fatal(err)
+	}
+	if err := markCollectionsStale(); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbJSON(sqlMembersBegin, &gens, arg); err != nil || gens["knit"] != 3 {
+		t.Errorf("gens = %v %v", gens, err)
 	}
 }

@@ -67,7 +67,7 @@ func TestRefresh1000Products(t *testing.T) {
 	if n, _ := upserts(h); n != 1 {
 		t.Errorf("cache writes = %d", n)
 	}
-	if len(h.calls) != 1 || h.entityCalls != 0 {
+	if len(h.calls) != 2 || h.entityCalls != 0 {
 		t.Errorf("other statements %d, entities.get %d", len(h.calls), h.entityCalls)
 	}
 	if d := time.Since(start); d > 500*time.Millisecond {
@@ -214,7 +214,30 @@ func TestCollectionBySlug(t *testing.T) {
 }
 
 func TestCollectionStatementsAreGuarded(t *testing.T) {
-	for _, s := range []string{sqlCollectionBySlug, sqlCollectionsPublished, sqlCollectionsAll, sqlMembersRead, sqlMembersUpsert, sqlMembersStaleAll, sqlMembersFreshList, sqlMembersClaim} {
+	for _, s := range []string{sqlCollectionBySlug, sqlCollectionsPublished, sqlCollectionsAll, sqlMembersRead, sqlMembersUpsert, sqlMembersStaleAll, sqlMembersBegin, sqlMembersFreshList, sqlMembersClaim} {
 		assertGuardWords(t, s)
+	}
+}
+
+func TestRefreshWritesWithTheGenerationItBegan(t *testing.T) {
+	h := newFakeHost(t)
+	h.list = pagedList(productFixtures(2), 100)
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlMembersBegin {
+			return `{"everything":4}`, nil
+		}
+		return "null", nil
+	}
+	if err := refreshCollections([]collection{twoCollections()[0], twoCollections()[1]}, "EUR", now(), nil); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]any{}
+	for _, c := range h.calls {
+		if c.sql == sqlMembersUpsert {
+			got[c.args[0].(string)] = c.args[3]
+		}
+	}
+	if got["everything"] != int64(4) || got["cheap"] != int64(0) {
+		t.Errorf("generations written = %v", got)
 	}
 }

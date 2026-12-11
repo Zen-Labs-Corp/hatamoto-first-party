@@ -21,5 +21,6 @@ CREATE TABLE collection_members (
   slug text PRIMARY KEY CHECK (slug ~ '^[a-z0-9-]{1,80}$'),
   items jsonb NOT NULL DEFAULT '[]',
   stale boolean NOT NULL DEFAULT false,
+  gen bigint NOT NULL DEFAULT 0, -- raised by every stale mark: a walk that began before one must not clear it
   computed_at timestamptz NOT NULL
 );

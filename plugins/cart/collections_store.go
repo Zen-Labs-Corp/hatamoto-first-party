@@ -51,10 +51,22 @@ const sqlMembersClaim = `WITH i AS (INSERT INTO collection_members (slug, items,
   VALUES ($1, '[]'::jsonb, true, '` + pendingAt + `'::timestamptz) ON CONFLICT (slug) DO NOTHING RETURNING slug)
 SELECT jsonb_build_object('claimed', EXISTS (SELECT 1 FROM i))`
 
-const sqlMembersUpsert = `INSERT INTO collection_members (slug, items, stale, computed_at) VALUES ($1, $2::jsonb, false, $3::timestamptz)
-  ON CONFLICT (slug) DO UPDATE SET items = EXCLUDED.items, stale = false, computed_at = EXCLUDED.computed_at`
+// sqlMembersBegin readies the walk of the slugs in $1 (a JSON array): it adds
+// a placeholder row for each without one, so a stale mark during the walk has
+// a row to land on, and reads the generation of every row, {slug: gen}.
+const sqlMembersBegin = `WITH i AS (INSERT INTO collection_members (slug, items, stale, computed_at)
+  SELECT s, '[]'::jsonb, true, '` + pendingAt + `'::timestamptz FROM jsonb_array_elements_text($1::jsonb) s ON CONFLICT (slug) DO NOTHING)
+SELECT COALESCE(jsonb_object_agg(slug, gen), '{}'::jsonb) FROM collection_members WHERE slug IN (SELECT jsonb_array_elements_text($1::jsonb))`
 
-const sqlMembersStaleAll = `UPDATE collection_members SET stale = true WHERE NOT stale`
+// sqlMembersUpsert writes the walk of slug $1 that began at generation $4. A
+// stale mark that landed since (the generation moved on) leaves the row stale.
+const sqlMembersUpsert = `INSERT INTO collection_members (slug, items, stale, computed_at) VALUES ($1, $2::jsonb, false, $3::timestamptz)
+  ON CONFLICT (slug) DO UPDATE SET items = EXCLUDED.items, computed_at = EXCLUDED.computed_at,
+    stale = collection_members.gen <> $4::bigint`
+
+// sqlMembersStaleAll marks every row stale, rows that are stale already
+// included: their generation moves on so a walk in flight cannot clear it.
+const sqlMembersStaleAll = `UPDATE collection_members SET stale = true, gen = gen + 1`
 
 // sqlMembersFreshList lists the slugs of the rows that are not stale and were computed after $1.
 const sqlMembersFreshList = `SELECT COALESCE(jsonb_agg(slug), '[]'::jsonb) FROM collection_members WHERE NOT stale AND computed_at > $1::timestamptz`
@@ -227,6 +239,18 @@ func refreshMembers(cs []collection, cur string, at time.Time, over func() bool)
 	if len(cs) == 0 {
 		return nil, nil
 	}
+	slugs := make([]string, len(cs))
+	for i, c := range cs {
+		slugs[i] = c.Slug
+	}
+	arg, err := json.Marshal(slugs)
+	if err != nil {
+		return nil, err
+	}
+	var gens map[string]int64
+	if err := dbJSON(sqlMembersBegin, &gens, string(arg)); err != nil {
+		return nil, err
+	}
 	all, err := computeMembers(cs, cur, at, over)
 	if err != nil {
 		return nil, err
@@ -236,7 +260,7 @@ func refreshMembers(cs []collection, cur string, at time.Time, over func() bool)
 		if err != nil {
 			return all, err
 		}
-		if err := dbExec(sqlMembersUpsert, c.Slug, string(raw), stamp(at)); err != nil {
+		if err := dbExec(sqlMembersUpsert, c.Slug, string(raw), stamp(at), gens[c.Slug]); err != nil {
 			return all, err
 		}
 	}
