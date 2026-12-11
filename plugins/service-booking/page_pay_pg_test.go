@@ -125,3 +125,17 @@ func TestFlowStepsPaidLabels(t *testing.T) {
 		t.Error("the unpaid label changed")
 	}
 }
+
+// A visit inside the cancellation window has no free cancellation left: the
+// page must not name a date in the past.
+func TestPGPagePayDepositPastCutoff(t *testing.T) {
+	e, _, tok, _ := depositSalon(t)
+	e.settings = withKeys(`{"timezone":"Europe/London"}`)
+	orig := catalogNow
+	t.Cleanup(func() { catalogNow = orig })
+	catalogNow = func() time.Time { return time.Date(2027, 1, 14, 12, 0, 0, 0, time.UTC) } // after Wed 13 Jan, 10:00
+	c := renderPath(t, pathDetails, map[string]string{"t": tok}).Content
+	if want := "Free cancellation has passed. The deposit is kept if you cancel this visit."; c["policy"] != want {
+		t.Errorf("policy = %v, want %q", c["policy"], want)
+	}
+}

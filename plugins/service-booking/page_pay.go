@@ -3,6 +3,7 @@ package main
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -53,7 +54,7 @@ func pagePay(p sdk.PageContext, set settings, key []byte, secret string, h *held
 	if until := parseUTC(h.ExpiresAt); !until.IsZero() {
 		c["held_until"] = "We hold this time until " + until.In(set.Loc).Format("15:04 MST") + "."
 	}
-	freeBy := whenText(freeUntil(parseUTC(lines[0].StartsAt), set), set.Loc)
+	freeBy := freeUntil(parseUTC(lines[0].StartsAt), set)
 	switch b.PaymentMode {
 	case "deposit":
 		label := "Deposit"
@@ -61,7 +62,7 @@ func pagePay(p sdk.PageContext, set settings, key []byte, secret string, h *held
 			label += " (" + strconv.FormatInt(plan.Percent, 10) + "%)"
 		}
 		c["deposit_label"], c["to_pay"], c["to_pay_now"] = label, amountText(v.Deposit, v.Currency), amountText(v.Deposit, v.Currency)
-		c["policy"] = "You can move or cancel free until " + freeBy + ". After that the deposit is kept."
+		c["policy"] = depositPolicy(freeBy, catalogNow(), set.Loc)
 		c["button"], c["button_hint"] = "Pay deposit", "You enter your card on Stripe's page."
 	default:
 		c["card_text"] = "We save your card with Stripe. Nothing is charged now."
@@ -76,4 +77,13 @@ func pagePay(p sdk.PageContext, set settings, key []byte, secret string, h *held
 		c["problem"] = "Please tick the box to agree."
 	}
 	return placeBlock(p, "sbk_pay", c)
+}
+
+// depositPolicy is the pay step's policy line. Once the free-cancel cutoff has
+// passed it says so instead of naming a date in the past.
+func depositPolicy(freeBy, now time.Time, loc *time.Location) string {
+	if !freeBy.After(now) {
+		return "Free cancellation has passed. The deposit is kept if you cancel this visit."
+	}
+	return "You can move or cancel free until " + whenText(freeBy, loc) + ". After that the deposit is kept."
 }
