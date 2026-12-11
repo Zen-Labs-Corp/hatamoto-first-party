@@ -147,5 +147,14 @@ passes "core hero section of kawaakari passes"
 fixture; mutate '(.pages[] | select(.slug == "faq")).blocks += [{"type":"hero","props":{}}]'
 expect_fail "hero without a theme that lists it" 'FAIL  sections'
 
+# headings: a page of a TITLE_LAYOUTS theme:schema whose content headline repeats the page name
+hd='.themes += [{"name":"kasumi","range":"^0.1"}] | .schemas += [{"slug":"class-booking-page","name":"Booking pages","schema":{"type":"object","properties":{}},"settings":{"url_pattern":"/{path}"}}] | (.pages[] | select(.slug == "faq")).schema = "class-booking-page"'
+fixture; mutate "$hd | (.pages[] | select(.slug == \"faq\")).blocks[0].props.headline = \"F.A.Q.?\""
+expect_fail "content headline repeats the page name a layout prints" 'FAIL  headings.*faq'
+fixture; mutate "$hd"; passes "content headline other than the page name passes"
+fixture; mutate "$hd | del(.themes[] | select(.name == \"kasumi\")) | (.pages[] | select(.slug == \"faq\")).blocks[0].props.headline = \"FAQ\""
+passes "same headline without the theme that prints the title passes"
+fixture; mutate '(.pages[] | select(.slug == "faq")).blocks[0].props.headline = "FAQ"'; passes "same headline on a plain page passes"
+
 ((fails == 0)) || { echo "test-check-kit: $fails case(s) failed" >&2; exit 1; }
 echo "test-check-kit: all cases passed"
