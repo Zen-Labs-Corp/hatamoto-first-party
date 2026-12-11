@@ -30,6 +30,9 @@ func maintain(budget time.Duration) {
 	if err := expireStep(over); err != nil {
 		logStep("expire", err)
 	}
+	if err := expireHeld(over); err != nil {
+		logStep("held", err)
+	}
 	if !over() {
 		if err := syncEntries(); err != nil {
 			logStep("entries", err)
