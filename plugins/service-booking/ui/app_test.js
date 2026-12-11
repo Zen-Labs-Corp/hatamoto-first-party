@@ -10,8 +10,8 @@ const {
 } = require("./app.js");
 
 assert.deepEqual(TABS, ["day", "team", "rooms", "services", "status"]);
-assert.equal(Object.keys(ROUTES).length, 16);
-assert.deepEqual(OWNER_ROUTES, ["staffSave", "hours", "resourceSave", "serviceSave"]);
+assert.equal(Object.keys(ROUTES).length, 30);
+assert.deepEqual(OWNER_ROUTES, ["staffSave", "hours", "resourceSave", "serviceSave", "refund", "exportClients", "exportBookings"]);
 
 // routePath
 assert.deepEqual(routePath(ROUTES.blockDelete, { id: 3 }), ["POST", "/admin/blocks/3/delete"]);

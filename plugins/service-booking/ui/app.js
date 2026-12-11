@@ -54,9 +54,15 @@ const ROUTES = {
   services: "GET /admin/services", serviceSave: "POST /admin/services",
   book: "POST /admin/bookings", booking: "GET /admin/bookings/{id}",
   block: "POST /admin/blocks", blockDelete: "POST /admin/blocks/{id}/delete",
+  desk: "GET /admin/desk", move: "POST /admin/bookings/{id}/move", arrived: "POST /admin/bookings/{id}/arrived",
+  done: "POST /admin/bookings/{id}/done", paid: "POST /admin/bookings/{id}/paid", noShow: "POST /admin/bookings/{id}/no-show",
+  cancelBooking: "POST /admin/bookings/{id}/cancel", refund: "POST /admin/bookings/{id}/refund",
+  clients: "GET /admin/clients", client: "GET /admin/clients/{id}",
+  noteAdd: "POST /admin/clients/{id}/notes", testAdd: "POST /admin/clients/{id}/tests",
+  exportClients: "GET /admin/exports/clients.csv", exportBookings: "GET /admin/exports/bookings.csv",
 };
 // The routes only the owner may call (no roles key in plugin.json).
-const OWNER_ROUTES = ["staffSave", "hours", "resourceSave", "serviceSave"];
+const OWNER_ROUTES = ["staffSave", "hours", "resourceSave", "serviceSave", "refund", "exportClients", "exportBookings"];
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 

@@ -106,7 +106,7 @@ func TestContractNames(t *testing.T) {
 	}
 }
 
-// TestContractScaffoldRoutes: the section 7 rows owned by the scaffold or pay
+// TestContractScaffoldRoutes: the section 7 rows owned by the scaffold, pay or desk
 // and the section 6 rows owned by book or pay are exactly plugin.json's
 // routes, with the same access (the book and pay routes in section 6 are
 // public, with no roles).
@@ -126,12 +126,12 @@ func TestContractScaffoldRoutes(t *testing.T) {
 		}
 	}
 	for _, r := range contractRows(contractSection(t, "7")) {
-		if k := unquote(r[0]); r[2] == "pay" && (strings.HasPrefix(k, "GET ") || strings.HasPrefix(k, "POST ")) {
+		if k := unquote(r[0]); (r[2] == "pay" || r[2] == "desk") && (strings.HasPrefix(k, "GET ") || strings.HasPrefix(k, "POST ")) {
 			want[k] = r[1]
 		}
 	}
-	if len(want) != 25 {
-		t.Fatalf("%d scaffold, book and pay routes in CONTRACT.md, want 25", len(want))
+	if len(want) != 38 {
+		t.Fatalf("%d scaffold, book, pay and desk routes in CONTRACT.md, want 38", len(want))
 	}
 	got := map[string]bool{}
 	for _, r := range loadManifest(t).Routes {
@@ -139,7 +139,7 @@ func TestContractScaffoldRoutes(t *testing.T) {
 		got[key] = true
 		switch access, ok := want[key]; {
 		case !ok:
-			t.Errorf("plugin.json declares %s, which CONTRACT.md does not give the scaffold, book or pay", key)
+			t.Errorf("plugin.json declares %s, which CONTRACT.md does not give the scaffold, book, pay or desk", key)
 		case access == "public" && (!r.Public || len(r.Roles) != 0):
 			t.Errorf("%s is public with no roles, got public=%v roles=%v", key, r.Public, r.Roles)
 		case access != "public" && r.Public:
