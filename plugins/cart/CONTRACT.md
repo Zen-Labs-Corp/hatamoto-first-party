@@ -281,7 +281,7 @@ Schema `plugin_cart`. Per plugin, goose Up only; append, never renumber.
 | `cart-steps` | `/order` | cart-checkout | |
 | `cart-step` | `/order` | cart-checkout | modifiers `is-done`, `is-current` |
 | `cart-withdraw` | `/order?w=...` | cart-discovery | |
-| `cart-notice` | any cart page | cart-catalogue | error messages carry `role="alert"`; the checkout step-1 error also has `id="cart-error"`, `tabindex="-1"` and `autofocus` |
+| `cart-notice` | any cart page | cart-catalogue | the buy box, cart, checkout and pay step error notices carry `role="alert"`; the shared `cart_notice` section does not; the checkout tick error also has `id="cart-error"`, `tabindex="-1"` and `autofocus` |
 | `cart-testmode` | `/checkout` | cart-checkout | |
 | `cart-pickup` | `/order` | cart-checkout | the collection location card: heading "Collect from", then name, address, hours, instructions, ready text |
 | `cart-badge` | product cards and archives | cart-catalogue | modifiers `is-sold-out`, `is-low` |
