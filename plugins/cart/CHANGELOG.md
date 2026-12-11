@@ -2,6 +2,13 @@
 
 ## 0.2.0 (unreleased)
 
+- Orders can be searched by number, name or email and filtered by date, status and tag. Searching by discount code arrives with discounts.
+- Orders ship in parcels: choose the quantity of each line, add an `https` tracking link, and the buyer gets one email per parcel. The new status "Partly shipped" has its own tab; the withdrawal window starts at the last parcel. Tracking links must now be `https`.
+- Each order has a timeline of payments, status changes, refunds and sent emails, plus staff notes that buyers never see, and up to 10 tags.
+- Bulk actions: mark up to 50 orders shipped, or print their slips one per page.
+- Refunds made in the Stripe dashboard are recorded from the new `charge.refunded` webhook event. Enable it on the endpoint; a restricted key needs Refunds: read.
+- A Customers tab lists customers by email. The owner can export one person's data or erase it with the same anonymising the retention job uses, which now also clears parcel tracking links and staff note text.
+- `GET /p/cart/summary` returns the visitor's cart as private JSON for theme scripts.
 - Names for the coming cart features are fixed in the contract.
 - Delivery rates can be priced by weight or by order value in bands, and the Stock screen flags lines without a weight when a weight rate is in use.
 - Local delivery: a rate can be limited to postcode starts and a minimum order. Checkout asks for the postcode when a local rate is offered and hides a rate below its minimum with a hint.

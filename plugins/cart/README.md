@@ -10,7 +10,7 @@ The buy box with variants and live stock on product pages, the cart page with it
 - `terms.read`: reads the category names of a product entry (the feed, the structured data and the `category` filter of the products source).
 - `db`: the plugin's own `plugin_cart` schema: carts, cart lines and the stock table (read only here).
 - `settings`: reads the plugin's own settings (currency, tax, Stripe keys, order texts).
-- `http.fetch`, host `api.stripe.com` only: opens and closes Stripe Checkout sessions.
+- `http.fetch`, host `api.stripe.com` only: opens and closes Stripe Checkout sessions, sends refunds and reads the refunds of a charge.
 - `mail.send`: the order confirmation and the notices to the owner.
 - `builder.data`: answers the page builder's `products` source (product cards).
 - `log`: one warning line when an upkeep or mail step fails (step and error code only, never a key or a body).
@@ -47,8 +47,8 @@ The window opens at payment. For delivery it closes the withdrawal days plus the
 ## Set up payments
 
 1. The theme's page for `/checkout` must exist (kits ship it) and the site address must be set: Stripe sends buyers back to the site's own address, never to one taken from the request.
-2. In the Stripe dashboard add a webhook endpoint `https://<your site>/p/cart/stripe/webhook` and enable these events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`.
-3. Paste the endpoint's signing secret (`whsec_...`) and your secret key into the settings. Start with test keys.
+2. In the Stripe dashboard add a webhook endpoint `https://<your site>/p/cart/stripe/webhook` and enable these events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`. The last one lets the shop record refunds made in the Stripe dashboard.
+3. Paste the endpoint's signing secret (`whsec_...`) and your secret key into the settings. Start with test keys. A restricted key (`rk_...`) needs the permission Refunds: read, besides the ones it needs to open Checkout sessions and create refunds, or dashboard refunds are not recorded.
 
 ## Orders
 
@@ -58,16 +58,21 @@ The buyer's page is `/order?t=<token>`: the token is a random 128-bit secret in 
 
 ## Admin
 
-The **Shop** page in the admin has five tabs (Tax only for the owner). Owners and editors can see and work orders (pack, print a slip, mark shipped with a tracking link, mark ready and collected), correct stock and look at products and their variants. Only the owner can refund, cancel, export the CSV and change zones, pickup places and tax rates.
+The **Shop** page in the admin has six tabs (Tax only for the owner). Owners and editors can see and work orders (pack, print slips, mark shipped in parcels with a tracking link, bulk ship, add notes and tags, mark ready and collected), see the Customers list, correct stock and look at products and their variants. Only the owner can refund, cancel, export the CSV, export or erase a customer and change zones, pickup places and tax rates.
 
-- **Orders**: To pack, To collect, Shipped, Withdrawals and All, with counts. An order paid for an address outside its zone's regions is flagged "paid, check address" and comes first in To pack. The detail shows the customer, address or pickup place, lines, note and region. The packing slip (order number, date, address or pickup place, lines with SKU and quantity, note) has a "Hide prices" tick for gift orders; print it from the browser, the page cannot open a print dialog.
-- **Refunds** (owner): full or part, through Stripe, with an optional "put items back in stock" that returns the chosen quantities of counted lines in the same step as the refund is recorded. A failed Stripe call changes nothing. Cancelling a paid order can refund what is left and restock in one step. Refunds made in the Stripe dashboard are not mirrored here.
+- **Orders**: To pack, Partly shipped, To collect, Shipped, Not paid, Withdrawals and All, with counts. Not paid is empty for now: unpaid checkouts are listed there from 0.3. An order paid for an address outside its zone's regions is flagged "paid, check address" and comes first in To pack. The detail shows the customer, address or pickup place, lines, note and region. The packing slip (order number, date, address or pickup place, lines with SKU and quantity, note) has a "Hide prices" tick for gift orders; print it from the browser, the page cannot open a print dialog. The All tab searches by order number (with or without the prefix), the start of a name or email, a date range, a status and a tag, 50 orders at a time. Searching by discount code arrives with discounts.
+- **Refunds** (owner): full or part, through Stripe, with an optional "put items back in stock" that returns the chosen quantities of counted lines in the same step as the refund is recorded. A failed Stripe call changes nothing. Cancelling a paid order can refund what is left and restock in one step. A refund made in the Stripe dashboard is recorded from the `charge.refunded` event: it raises the refunded amount, marks the order refunded when nothing is left, writes a timeline entry and emails the buyer, once per refund. It does not put stock back.
 - **CSV** (owner): shown in a box to copy, as the page cannot download. Columns: `number`, `created_utc`, `status`, `method`, `name`, `email`, `phone`, `address_line1`, `address_line2`, `city`, `state`, `postal_code`, `country`, `items`, `subtotal`, `delivery`, `tax`, `total`, `refunded`, `currency`, `note`, `region`, `address_check`. Cells that start with `=`, `+`, `-` or `@` are prefixed with `'`. It holds personal data: handle it as such.
+- Shipping in parcels: in the order detail choose how many of each line go in this parcel and add an optional tracking link, which must be an `https` address without a user name. An order with items left is "Partly shipped" and stays open for refunds and withdrawals; the buyer gets one email per parcel listing that parcel's items. The order counts as shipped, and its withdrawal window starts, when the last item has gone. A quantity above what is left, after earlier parcels and restocked refunds, is refused.
+- Bulk actions: tick orders in a list (up to 50) to mark them shipped, every remaining item and no tracking link, or to print their slips one after another, one per page. Orders that cannot ship, such as collection orders, are skipped and reported.
+- Timeline, notes and tags: the order detail lists payments, status changes, refunds, sent customer emails and staff notes, newest first, each marked "by you", "by a team member", "Stripe" or "buyer". A staff note is never shown to the buyer, in an email or on the order page. Tags (up to 10 per order, 30 characters each) are for your own filtering.
 - **Stock**: one row per variant with the on-hand count to edit in place. A count below the units held in open checkouts is refused. "Stop tracking" lets a variant sell without limit; untracked variants never reserve or run out. A product whose max per order does not fit its step or minimum is flagged. The product itself is edited in Content.
 - **Products**: one row per product, opened into its options and variant grid (see Variants below). The owner edits options, prices, compare-at prices, SKUs, the tax class of each row (standard, reduced or zero; it applies when the tax mode is table) and the at-zero rule, and archives variants. Editors see the same grid and change stock counts only. "Edit content" opens the product in the editor on cores that support it, and is plain text on older ones. Each row has a History button with its newest 20 stock changes.
 - **Low-stock email**: once a day, on the first hourly check at or after the **Low-stock hour** (UTC, minutes rounded down to the hour), the owner gets a list of tracked variants at or below the **Low-stock threshold**, only when the list is not empty and differs from the previous day's check (a check that sent nothing still counts as the previous one).
 - **Delivery** (owner): zones (at most 10) with countries, up to 5 rates and an optional "Only these regions" list of up to 50 state codes or postcode starts, each included or excluded; up to 3 pickup places. A rate is priced flat, by the total weight of the order (grams) or by the order value, in up to 8 bands: the first band starts at 0, each starts where the one before ends and the last has no upper limit. Weight rates need a weight on the product or variant; Stock flags lines without one. A rate with postcode starts is local delivery: it is offered only when the buyer's postcode begins with one of them (spaces and case are ignored), and a minimum order hides any rate below that subtotal, with a "Local delivery from" hint at checkout. The postcode is checked at checkout only, not against the address Stripe collects.
 - **Tax** (owner): the tax table, one row per country or per state with a standard and a reduced rate and whether shipping is taxed. It is used when the tax mode is `table`. With an empty table the one-rate setting is shown as a row you can save. The mode and the VAT number switch are changed in Settings. In table mode prices that include tax keep their amounts and the tax is the part inside the total; prices that exclude tax get the tax added to the total, shown as a Tax line in Stripe Checkout, on the order page and in the emails. A place missing from the table is not taxed.
+
+The Customers tab lists one row per email address, from the orders that are not yet anonymised: orders, amount spent and last order. The consent column reads "none recorded" because the shop stores no newsletter consent in 0.2. The owner can export one person's data as JSON and CSV, to copy from boxes, or erase it, which anonymises all of that person's orders now in the way the retention job does. The address is sent in the request body and is never part of a URL.
 
 ## Variants
 
@@ -78,6 +83,10 @@ A variant's price, SKU, barcode, weight and image fall back to the product's whe
 Roles: the owner edits options, prices, the tax class (used when the tax mode is table) and archive; editors can open the grid and set stock counts, nothing else. Cost is only ever sent to the owner and never appears on the site, in structured data or in the feed.
 
 At zero stock a variant either stops selling (the default) or keeps selling. A keep-selling variant holds the units that are free; when the free units do not cover the quantity, the line is taken as back-ordered: it holds nothing, leaves the stock count unchanged and is marked on the order page and the packing slip with the variant's note (or "Back-ordered").
+
+## Cart summary for themes
+
+`GET /p/cart/summary` answers JSON for the visitor's cart, for a header cart count or a mini cart: `count`, `lines` (up to 50, each with `title`, `variant_label`, `qty` and `price_text`), `subtotal_text` and `currency`. It reads the cart cookie, sets no cookie, sends `Cache-Control: private, no-store` and answers `count: 0` without touching the database when the visitor has no cart.
 
 ## A5 manual round trip
 
@@ -108,7 +117,7 @@ Orders, their lines, the delivery zones and pickup points, the product options a
 
 A withdrawal request stores the time, the chosen lines and nothing else: no name or address of its own.
 
-Orders older than **Keep order contact data (years)** are anonymised by the five-minute upkeep job: name, email, phone, delivery address, region, note and tracking link are cleared and the reason of any withdrawal is cleared. Lines, amounts, dates, countries and the payment reference stay for the accounts. A second run changes nothing.
+Orders older than **Keep order contact data (years)** are anonymised by the five-minute upkeep job: name, email, phone, delivery address, region, note and tracking link are cleared, the tracking links of parcels and the text of staff notes are cleared, and the reason of any withdrawal is cleared. Lines, amounts, dates, countries and the payment reference stay for the accounts. A second run changes nothing.
 
 ## Pages
 
