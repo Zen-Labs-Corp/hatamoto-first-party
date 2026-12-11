@@ -18,8 +18,11 @@ import (
 type setupKind struct {
 	// table is the SQL table of the kind: a constant, never from input.
 	table string
-	// list is one statement returning one jsonb array cell, at most 200 rows.
+	// list is one statement returning one jsonb array cell of at most $1 rows.
 	list string
+	// limit is the most rows a list shows; one more is read to tell the page
+	// that the list is cut ("truncated").
+	limit int
 	// save validates the request body and returns the statement that inserts
 	// (id 0 or absent) or updates the row, with its arguments. The statement
 	// returns one jsonb cell {"id": n}, null when an update found no row. A
@@ -60,14 +63,18 @@ func serveSetupList(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return notFound()
 	}
 	var rows []json.RawMessage
-	if err := dbJSON(k.list, &rows); err != nil {
+	if err := dbJSON(k.list, &rows, k.limit+1); err != nil {
 		logStep("setup list", err)
 		return unavailable()
+	}
+	truncated := len(rows) > k.limit
+	if truncated {
+		rows = rows[:k.limit]
 	}
 	if rows == nil {
 		rows = []json.RawMessage{}
 	}
-	return jsonReply(http.StatusOK, map[string]any{"ok": true, "rows": rows})
+	return jsonReply(http.StatusOK, map[string]any{"ok": true, "rows": rows, "truncated": truncated})
 }
 
 // serveSetupSave is POST /admin/setup/{kind}: a plain row, id 0 inserts.

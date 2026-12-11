@@ -10,9 +10,10 @@ import (
 func init() {
 	setupKindRoute("closures", setupKind{
 		table: "tb_closures",
+		limit: 1000,
 		list: `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', c.id, 'first_day', to_char(c.first_day, 'YYYY-MM-DD'), 'last_day', to_char(c.last_day, 'YYYY-MM-DD'),
-  'service_id', c.service_id, 'reason', c.reason) ORDER BY c.first_day, c.id), '[]'::jsonb)
-FROM (SELECT id, first_day, last_day, service_id, reason FROM tb_closures ORDER BY first_day, id LIMIT 200) c`,
+  'service_id', c.service_id, 'reason', c.reason) ORDER BY c.last_day DESC, c.first_day DESC, c.id DESC), '[]'::jsonb)
+FROM (SELECT id, first_day, last_day, service_id, reason FROM tb_closures ORDER BY last_day DESC, first_day DESC, id DESC LIMIT $1) c`,
 		save: saveClosure,
 		errs: []errRule{{"tb_closures_service_fk", 400, "unknown service"}},
 	})

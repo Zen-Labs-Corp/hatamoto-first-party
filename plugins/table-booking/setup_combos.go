@@ -9,10 +9,11 @@ import (
 func init() {
 	setupKindRoute("combos", setupKind{
 		table: "tb_combos",
+		limit: 500,
 		list: `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', c.id, 'table_ids', c.table_ids, 'min_seats', c.min_seats, 'max_seats', c.max_seats) ORDER BY c.id), '[]'::jsonb)
 FROM (SELECT c.id, c.min_seats, c.max_seats,
   (SELECT COALESCE(jsonb_agg(ct.table_id ORDER BY ct.table_id), '[]'::jsonb) FROM tb_combo_tables ct WHERE ct.combo_id = c.id) AS table_ids
- FROM tb_combos c ORDER BY c.id LIMIT 200) c`,
+ FROM tb_combos c ORDER BY c.id LIMIT $1) c`,
 		save: saveCombo,
 		errs: []errRule{{"tb_combo_tables_table_fk", 400, "unknown table"}},
 	})

@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -13,7 +14,8 @@ func probeKind(t *testing.T) {
 	t.Helper()
 	setupKindRoute("probe", setupKind{
 		table: "tb_probe",
-		list:  `SELECT COALESCE(jsonb_agg(p), '[]'::jsonb) FROM (SELECT * FROM tb_probe LIMIT 200) p`,
+		list:  `SELECT COALESCE(jsonb_agg(p), '[]'::jsonb) FROM (SELECT * FROM tb_probe LIMIT $1) p`,
+		limit: 2,
 		save: func(r sdk.HTTPRequest) (string, []any, string) {
 			var in struct {
 				ID   int64  `json:"id"`
@@ -100,6 +102,21 @@ func TestSetupList(t *testing.T) {
 	h.answer = func(call) (string, error) { return `[{"id":1,"name":"a"}]`, nil }
 	if _, body = get(); len(body["rows"].([]any)) != 1 {
 		t.Errorf("list = %v", body)
+	}
+	// one row more than the limit is read: the list is cut and says so
+	h.answer = func(call) (string, error) { return `[{"id":1},{"id":2},{"id":3}]`, nil }
+	if _, body = get(); len(body["rows"].([]any)) != 2 || body["truncated"] != true {
+		t.Errorf("cut list = %v, want 2 rows and truncated", body)
+	}
+	if last := h.calls[len(h.calls)-1]; !reflect.DeepEqual(last.args, []any{3}) {
+		t.Errorf("list args = %#v, want [3] (limit+1)", last.args)
+	}
+	if _, body = get(); body["truncated"] != true {
+		t.Errorf("truncated = %v", body["truncated"])
+	}
+	h.answer = func(call) (string, error) { return `[{"id":1},{"id":2}]`, nil }
+	if _, body = get(); len(body["rows"].([]any)) != 2 || body["truncated"] != false {
+		t.Errorf("full list = %v, want 2 rows and not truncated", body)
 	}
 	h.answer = func(call) (string, error) {
 		return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "dial tcp SECRETHOST"}

@@ -226,5 +226,11 @@ const posts = (ctx) => ctx.routes.filter((r) => r.method === "POST");
   assert.ok(ctx.notice.classes.has("error"));
   assert.notEqual(ctx.notice.textContent, ctx.api.STRINGS.saved);
 
+  // 12. a cut list shows a notice, a complete one does not
+  ctx = await load({ respond: (m, p) => (m === "GET" && p.endsWith("/closures") ? reply(200, { ok: true, rows: [], truncated: true }) : standard(m, p)) });
+  const notices = (kind) => find(find(ctx.panel, (n) => n.id === `kind-${kind}`)[0], (n) => n.textContent === ctx.api.STRINGS.truncated).length;
+  assert.equal(notices("closures"), 1);
+  assert.equal(notices("areas"), 0);
+
   console.log("ui_test ok");
 })().catch((e) => { console.error(e); process.exit(1); });

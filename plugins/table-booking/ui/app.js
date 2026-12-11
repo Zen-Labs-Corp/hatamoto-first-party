@@ -14,6 +14,7 @@ const STRINGS = {
   deleteArmed: "Confirm delete", deleteHint: "Click Confirm delete to remove this row.",
   badNumber: "Enter a whole number.", pickDays: "Pick at least one day.",
   newRow: "New", wholeDay: "Whole day", chooseArea: "Choose an area",
+  truncated: "More rows exist than are listed. Delete rows you no longer need.",
   noneYet: "Nothing here yet.", needAreas: "Add an area first.", needTables: "Add tables first.",
   modeTables: "Tables", modeCovers: "Covers only",
   hint: {
@@ -70,7 +71,7 @@ const FIELDS = {
   ],
 };
 
-const state = { status: null, rows: {} };
+const state = { status: null, rows: {}, truncated: {} };
 
 function el(tag, props = {}, ...kids) {
   const node = Object.assign(document.createElement(tag), props);
@@ -266,6 +267,7 @@ function section(kind) {
   return el("div", { className: "kind", id: `kind-${kind}` },
     el("h2", { textContent: TITLES[kind] }),
     el("p", { className: "muted", textContent: STRINGS.hint[kind] }),
+    ...(state.truncated[kind] ? [el("p", { className: "muted truncated", textContent: STRINGS.truncated })] : []),
     recs);
 }
 
@@ -274,7 +276,11 @@ function remove(kind, id) { return api("POST", `/admin/setup/${kind}/${id}/delet
 
 function render() { $("#panel-setup").replaceChildren(...KINDS.map(section)); }
 
-async function loadKind(kind) { state.rows[kind] = (await api("GET", `/admin/setup/${kind}`)).rows || []; }
+async function loadKind(kind) {
+  const data = await api("GET", `/admin/setup/${kind}`);
+  state.rows[kind] = data.rows || [];
+  state.truncated[kind] = data.truncated === true;
+}
 
 // reload re-reads every list (areas and services feed the selects of tables
 // and closed dates, tables feed combinations) and redraws.

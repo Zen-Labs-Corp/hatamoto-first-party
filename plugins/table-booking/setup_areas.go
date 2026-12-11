@@ -9,8 +9,9 @@ import (
 func init() {
 	setupKindRoute("areas", setupKind{
 		table: "tb_areas",
+		limit: 100,
 		list: `SELECT COALESCE(jsonb_agg(to_jsonb(a) ORDER BY a.name, a.id), '[]'::jsonb)
-FROM (SELECT id, name, code, online FROM tb_areas ORDER BY name, id LIMIT 200) a`,
+FROM (SELECT id, name, code, online FROM tb_areas ORDER BY name, id LIMIT $1) a`,
 		save: saveArea,
 		errs: []errRule{
 			{"tb_areas_name_key", 409, "that area name is already used"},

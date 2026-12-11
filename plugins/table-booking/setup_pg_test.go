@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"reflect"
 	"strconv"
@@ -78,6 +79,23 @@ func TestPGServiceWalkinDefault(t *testing.T) {
 	wantCode(t, "walkin_pct 101", code, http.StatusBadRequest)
 }
 
+// A list holds its limit and says when rows are left out.
+func TestPGListTruncated(t *testing.T) {
+	openPG(t)
+	limit := setupKinds["areas"].limit
+	for i := 0; i <= limit; i++ {
+		mustSave(t, "areas", fmt.Sprintf(`{"name":"A%03d","code":"a%03d"}`, i, i))
+	}
+	res, err := serve(sdk.HTTPRequest{Method: "GET", Pattern: "/admin/setup/{kind}", PathValues: map[string]string{"kind": "areas"}, User: asEditor})
+	var out struct {
+		Rows      []any `json:"rows"`
+		Truncated bool  `json:"truncated"`
+	}
+	if err != nil || res.Status != http.StatusOK || jsonInto(res.Body, &out) != nil || len(out.Rows) != limit || !out.Truncated {
+		t.Fatalf("list of %d areas = %d, %d rows, truncated %v, %v", limit+1, res.Status, len(out.Rows), out.Truncated, err)
+	}
+}
+
 func TestPGSetupRoundTrip(t *testing.T) {
 	e := openPG(t)
 
@@ -146,8 +164,9 @@ func TestPGSetupRoundTrip(t *testing.T) {
 	mustSave(t, "closures", `{"first_day":"2027-01-03","last_day":"2027-01-03","service_id":`+id(lunchID)+`,"reason":"private event"}`)
 	mustSave(t, "closures", `{"first_day":"2026-12-24","last_day":"2026-12-26","service_id":null,"reason":""}`)
 	rows = setupRows(t, "closures")
-	if len(rows) != 2 || rows[0]["first_day"] != "2026-12-24" || rows[0]["last_day"] != "2026-12-26" || rows[0]["service_id"] != nil ||
-		rows[1]["service_id"] != float64(lunchID) || rows[1]["reason"] != "private event" {
+	// newest first
+	if len(rows) != 2 || rows[1]["first_day"] != "2026-12-24" || rows[1]["last_day"] != "2026-12-26" || rows[1]["service_id"] != nil ||
+		rows[0]["service_id"] != float64(lunchID) || rows[0]["reason"] != "private event" {
 		t.Fatalf("closures list = %v", rows)
 	}
 	code, _ = setupPost(t, "closures", `{"first_day":"2027-01-03","last_day":"2027-01-03","service_id":999999,"reason":""}`)

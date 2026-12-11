@@ -5,8 +5,9 @@ import "hatamoto.dev/sdk"
 func init() {
 	setupKindRoute("tables", setupKind{
 		table: "tb_tables",
+		limit: 500,
 		list: `SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.area_id, t.label, t.id), '[]'::jsonb)
-FROM (SELECT id, label, area_id, min_seats, max_seats, online FROM tb_tables ORDER BY area_id, label, id LIMIT 200) t`,
+FROM (SELECT id, label, area_id, min_seats, max_seats, online FROM tb_tables ORDER BY area_id, label, id LIMIT $1) t`,
 		save: saveTable,
 		errs: []errRule{
 			{"tb_tables_label_key", 409, "that table label is already used"},

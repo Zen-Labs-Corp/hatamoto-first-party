@@ -9,9 +9,10 @@ import (
 func init() {
 	setupKindRoute("services", setupKind{
 		table: "tb_services",
+		limit: 100,
 		list: `SELECT COALESCE(jsonb_agg(to_jsonb(s) ORDER BY s.first_seating, s.name, s.id), '[]'::jsonb)
 FROM (SELECT id, name, weekdays, first_seating, last_seating, turn_1_2, turn_3_4, turn_5_6, turn_7_plus, pacing_covers, mode, covers_cap, walkin_pct
- FROM tb_services ORDER BY first_seating, name, id LIMIT 200) s`,
+ FROM tb_services ORDER BY first_seating, name, id LIMIT $1) s`,
 		save: saveService,
 		errs: []errRule{{"tb_services_name_key", 409, "that service name is already used"}},
 	})

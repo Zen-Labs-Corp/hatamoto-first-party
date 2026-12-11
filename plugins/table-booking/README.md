@@ -59,7 +59,7 @@ This version keeps only setup (services, areas, tables, combinations, closed dat
 - One venue per site.
 - The admin page is in English.
 - Setup only: there is no availability or booking yet.
-- Up to 200 rows per list.
+- Lists show up to 100 services, 100 areas, 500 tables, 500 combinations and 1000 closed dates (newest first). A page notice says when more exist.
 - A combination joins 2 to 8 tables.
 - A closure covers up to 366 days.
 
