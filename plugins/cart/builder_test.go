@@ -192,3 +192,22 @@ func TestBuilderStringsCapped(t *testing.T) {
 		}
 	}
 }
+
+func TestBuilderCompareText(t *testing.T) {
+	h := newFakeHost(t)
+	h.list = pagedList(productFixtures(3), 100) // p001 plain, p002 two variants, p003 plain
+	h.answer = stockAll(nil, nil)
+	h.variants = func(call) (string, error) {
+		return `{"p001":{"variants":[{"key":"","price":1400,"compare_at":2400}]},
+ "p002":{"options":[{"name":"Size","values":["A","B"]}],"variants":[
+  {"key":"a","option1":"A","price":1400,"position":1},{"key":"b","option1":"B","price":1200,"compare_at":1800,"position":2}]}}`, nil
+	}
+	out, _ := answerProducts(builderReq(productsQuery("a", 0, nil)))
+	var got []string
+	for _, it := range out.Results[0].Items {
+		got = append(got, it.Attrs["compare_text"])
+	}
+	if strings.Join(got, "|") != "£24|£18|" {
+		t.Errorf("compare_text = %q, want £24, £18 and empty", got)
+	}
+}
