@@ -87,6 +87,10 @@ func matchStatic(c collection, p product, now time.Time) (in bool, m bool) {
 			static = append(static, r)
 		}
 	}
+	if c.Match == matchAny && len(static) == 0 && hasStockRule(c) {
+		// in_stock is the only rule: stock alone decides, so no product is a static match.
+		return true, false
+	}
 	if c.Match == matchAny && len(static) > 0 {
 		for _, r := range static {
 			if ruleMatches(r, p, now) {

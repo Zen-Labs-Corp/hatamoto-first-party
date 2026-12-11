@@ -190,3 +190,20 @@ func TestPurchasableMatchesAvailableFor(t *testing.T) {
 		}
 	}
 }
+
+func TestRulesMatchAnyOnlyInStock(t *testing.T) {
+	p := ruleProduct("a")
+	c := rulesOf(matchAny, collectionRule{Field: ruleInStock})
+	in, m := matchStatic(c, p, ruleNow)
+	if !in || m {
+		t.Fatalf("any with only in_stock = %v %v", in, m)
+	}
+	s := summarize(p)
+	s.M = m
+	if liveMember(c, s, map[string]int{"": 0}, "") {
+		t.Error("sold-out product listed")
+	}
+	if !liveMember(c, s, map[string]int{"": 3}, "") {
+		t.Error("in-stock product missing")
+	}
+}
