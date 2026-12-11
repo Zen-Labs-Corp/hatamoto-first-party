@@ -59,6 +59,7 @@ comment settings, reviewed and ticked by the owner.
 | `docs` | [kits/docs](kits/docs) | Documentation site: the doc-tools plugin (search, page feedback, Markdown copies), the kawaakari theme, the doc content type, starter pages and menus |
 | `retail` | [kits/retail](kits/retail) | Small shop: catalogue, cart and Stripe checkout (cart, reviews, social-feeds, subscriber-sync, popups, form-alerts), the ichi-go-ichi-e theme, products, pages and menus |
 | `studio` | [kits/studio](kits/studio) | Yoga, pilates or fitness studio: class timetable, online booking, packs and memberships (class-booking, appointments, reviews, social-feeds, popups, form-alerts, subscriber-sync), the kasumi theme, classes and instructors, pages and menus |
+| `salon` | [kits/salon](kits/salon) | Hair salon, barbershop, beauty salon or day spa: service menu, team, online booking and gift vouchers (service-booking, reviews, social-feeds, popups, form-alerts, subscriber-sync), the ikigai theme, services and team members, pages and menus |
 
 ## Layout
 
