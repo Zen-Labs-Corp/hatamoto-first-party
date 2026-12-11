@@ -318,7 +318,7 @@ func TestVariantReaderSQL(t *testing.T) {
 }
 
 // Only variantsFor and variantsForMany set product.Variants after parseProduct
-// (the admin Stock list overlays its own copy), and only parseProduct reads
+// (the admin Stock list takes the table rows into its own copy), and only parseProduct reads
 // the entry list.
 func TestOneVariantReader(t *testing.T) {
 	files, _ := filepath.Glob("*.go")

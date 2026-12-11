@@ -213,7 +213,7 @@ func TestListProductsReadVariantsOncePerPage(t *testing.T) {
 	}
 }
 
-func TestListAllProductsOverlaysTableVariants(t *testing.T) {
+func TestListAllProductsTakesTableVariants(t *testing.T) {
 	h := newFakeHost(t)
 	h.list = pagedList(productFixtures(3), 1000)
 	h.variants = func(c call) (string, error) {
