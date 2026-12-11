@@ -44,7 +44,7 @@ type flowBooking struct {
 	Moves      int        `json:"moves"`
 	StaffID    int64      `json:"staff_id"`
 	StaffName  string     `json:"staff_name"`
-	ClientName string     `json:"client_name"`
+	ClientName string     `json:"client_name"` // the name typed on this booking, never the stored client's
 	Items      []flowItem `json:"items"`
 	Tests      []flowTest `json:"tests"`
 }
@@ -56,7 +56,7 @@ type flowBooking struct {
 const bookingSelectSQL = `SELECT (SELECT jsonb_build_object('id', b.id, 'ref', b.ref, 'secret', COALESCE(b.secret, ''), 'status', b.status, 'starts_at', b.starts_at, 'ends_at', b.ends_at,
    'moves', b.moves, 'staff_id', COALESCE(b.staff_id, 0),
    'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = b.staff_id), ''),
-   'client_name', COALESCE((SELECT c.name FROM sbk_clients c WHERE c.id = b.client_id), ''),
+   'client_name', b.guest_name,
    'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('position', i.position, 'service_id', i.service_id, 'name', sv.name,
        'staff_id', i.staff_id, 'resource_id', COALESCE(i.resource_id, 0), 'starts_at', i.starts_at, 'ends_at', i.ends_at,
        'minutes', i.duration_minutes, 'buffer', i.buffer_after_minutes,

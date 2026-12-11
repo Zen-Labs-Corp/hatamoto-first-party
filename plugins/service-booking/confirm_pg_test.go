@@ -394,3 +394,28 @@ func TestPGExpireHeld(t *testing.T) {
 	assertGuardWords(t, detailsSQL)
 	assertGuardWords(t, lookupHoldSQL)
 }
+
+// TestPGDetailsKeepsStoredClient: a booking made with the email of a stored
+// client is greeted with the name typed on it, and the form changes nothing
+// on the stored client (the email is not verified).
+func TestPGDetailsKeepsStoredClient(t *testing.T) {
+	e := holdSalon(t)
+	seed(t, e, `INSERT INTO sbk_clients (name, email, phone, marketing_opt_in) VALUES ('Hannah Stored', 'hannah@example.test', '+44 1', false)`)
+	hold := postHold(t, holdForm([]string{"cut"}, "", "2027-01-15", holdSlot, raceFormToken(t)))
+	done := postDetails(t, detailsForm(hold.Query().Get("t"), url.Values{
+		"name": {"Mallory Typed"}, "email": {"Hannah@Example.test"}, "phone": {"+44 2"}, "optin": {"1"}}))
+	key, _ := hmacSecret()
+	b, ok, err := bookingByToken(key, kindBooking, done.Query().Get("t"))
+	if err != nil || !ok {
+		t.Fatalf("booking: %v %v", ok, err)
+	}
+	if b.ClientName != "Mallory Typed" {
+		t.Errorf("greeted with %q, want the name typed on the booking", b.ClientName)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_clients WHERE name = 'Hannah Stored' AND phone = '+44 1' AND NOT marketing_opt_in`); n != 1 {
+		t.Error("the form changed the stored client")
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_clients`); n != 1 {
+		t.Error("a second client row was made")
+	}
+}

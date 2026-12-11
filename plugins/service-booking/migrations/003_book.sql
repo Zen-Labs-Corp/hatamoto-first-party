@@ -23,6 +23,8 @@ ALTER TABLE sbk_bookings ADD CONSTRAINT sbk_bookings_hold_key UNIQUE (hold_id);
 ALTER TABLE sbk_bookings ADD COLUMN reminder_queued_at timestamptz;
 ALTER TABLE sbk_bookings ADD COLUMN moves int NOT NULL DEFAULT 0;
 ALTER TABLE sbk_bookings ADD COLUMN policy_accepted_at timestamptz;
+-- The name typed on this booking: public pages and mails greet with it, never with the stored client.
+ALTER TABLE sbk_bookings ADD COLUMN guest_name text NOT NULL DEFAULT '' CHECK (length(guest_name) <= 200);
 CREATE INDEX sbk_bookings_status_starts_idx ON sbk_bookings (status, starts_at);
 
 -- One mail per kind and ref: queueing twice is a no-op.

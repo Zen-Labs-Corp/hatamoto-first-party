@@ -50,7 +50,9 @@ type guestIn struct {
 // booking ref, $5 name, $6 email, $7 phone, $8 opt-in, $9 currency. A hold
 // that already has its booking returns that booking and writes nothing (a
 // repeated post). A returning client is found by lower(email) (the oldest id)
-// and keeps the stored name and phone; the opt-in only turns on.
+// and is never changed by this form (name, phone and opt-in stay as stored:
+// the email is not verified); the name typed here is kept on the booking, and
+// the opt-in only counts for a client created by this statement.
 const detailsSQL = `WITH h AS (SELECT id, items FROM sbk_holds WHERE id = $1::bigint AND expires_at > now() FOR UPDATE),
  old AS (SELECT id FROM sbk_bookings WHERE hold_id = $1::bigint),
  fresh AS (SELECT h.id, h.items FROM h WHERE NOT EXISTS (SELECT 1 FROM old)),
@@ -61,15 +63,13 @@ const detailsSQL = `WITH h AS (SELECT id, items FROM sbk_holds WHERE id = $1::bi
  ex AS (SELECT id FROM sbk_clients WHERE $6::text <> '' AND lower(email) = lower($6::text) ORDER BY id LIMIT 1),
  cl AS (INSERT INTO sbk_clients (name, email, phone, marketing_opt_in) SELECT $5::text, $6::text, $7::text, $8::boolean
    FROM fresh WHERE NOT EXISTS (SELECT 1 FROM ex) RETURNING id),
- up AS (UPDATE sbk_clients SET marketing_opt_in = true, updated_at = now()
-   WHERE id = (SELECT id FROM ex) AND $8::boolean AND NOT marketing_opt_in AND EXISTS (SELECT 1 FROM fresh) RETURNING id),
  bid AS (SELECT nextval('sbk_bookings_id_seq') AS id FROM fresh WHERE EXISTS (SELECT 1 FROM svc)),
  tid AS (SELECT nextval('sbk_bookings_id_seq') AS id FROM bid WHERE EXISTS (SELECT 1 FROM tst)),
  b AS (INSERT INTO sbk_bookings (id, ref, client_id, staff_id, status, starts_at, ends_at, source, payment_mode, deposit_cents,
-     paid_cents, cells_wanted, cells_taken, total_cents, currency, created_by, secret, hold_id, policy_accepted_at)
+     paid_cents, cells_wanted, cells_taken, total_cents, currency, created_by, secret, hold_id, policy_accepted_at, guest_name)
    SELECT bid.id, $2::text, COALESCE((SELECT id FROM ex), (SELECT id FROM cl)), (SELECT min(staff_id) FROM svc), 'held',
      (SELECT min(starts_at) FROM svc), (SELECT max(ends_at) FROM svc), 'online', 'none', 0, 0, 0, 0,
-     (SELECT COALESCE(sum(price_cents), 0) FROM svc), $9::text, 'online', $3::text, $1::bigint, now()
+     (SELECT COALESCE(sum(price_cents), 0) FROM svc), $9::text, 'online', $3::text, $1::bigint, now(), $5::text
    FROM bid RETURNING id),
  t AS (INSERT INTO sbk_bookings (id, ref, client_id, staff_id, status, starts_at, ends_at, source, payment_mode, deposit_cents,
      paid_cents, cells_wanted, cells_taken, total_cents, currency, created_by, parent_booking_id)

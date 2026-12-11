@@ -100,10 +100,10 @@ Bookings keep the contact details the person at the desk types in. Staff names, 
 
 | Field | Why | Kept |
 |---|---|---|
-| Client name | to know who is coming | `retention_client_months` (24) after the last visit |
+| Client name | to know who is coming; each online booking also keeps the name typed on it, and the pages and mails use that one | `retention_client_months` (24) after the last visit |
 | Client email | to confirm and remind, and to find a returning client | same as the client name |
 | Client phone | to call back about a booking | same as the client name |
-| Marketing opt-in | stored, off by default; set by the tick on the details step, and never turned off by a later booking | same as the client name |
+| Marketing opt-in | stored, off by default; set by the tick on the details step for a new client only; a booking with the email of a stored client never changes that client, since the email is not checked | same as the client name |
 | Booking history | to show past visits and prevent double booking | same as the client name |
 | No-show count | to tell the desk about repeated no-shows | same as the client name |
 | Test records (`sbk_test_records`) | read by online booking to skip a test visit; the front desk writes them in a later version | while the client is active, then `retention_test_months` (24) |
