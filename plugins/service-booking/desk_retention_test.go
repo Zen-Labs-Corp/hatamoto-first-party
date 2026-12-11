@@ -100,11 +100,14 @@ func TestDeskRetentionSettingsErrorMakesNoDBCall(t *testing.T) {
 }
 
 func TestDeskRetentionStatementsKeepPeople(t *testing.T) {
-	for _, want := range []string{"b.starts_at >= $1", "'held', 'confirmed', 'arrived'", "client_id = NULL", "secret = NULL",
+	for _, want := range []string{"b.starts_at >= $1", "client_id = NULL", "secret = NULL",
 		"stripe_customer_id = NULL", "stripe_payment_method_id = NULL", "DELETE FROM sbk_test_records", "SKIP LOCKED"} {
 		if !strings.Contains(retainClientsSQL, want) {
 			t.Errorf("the client statement lacks %q", want)
 		}
+	}
+	if strings.Contains(retainClientsSQL, "status") {
+		t.Error("the client statement must keep a client by starts_at alone, whatever the booking status")
 	}
 	for _, bad := range []string{"total_cents", "paid_cents", "starts_at =", "status ="} {
 		if strings.Contains(retainClientsSQL[strings.Index(retainClientsSQL, "UPDATE sbk_bookings"):strings.Index(retainClientsSQL, "t AS (")], bad) {
