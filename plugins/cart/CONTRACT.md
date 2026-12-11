@@ -10,7 +10,7 @@ The Phase/owner column names the part that ships each item: `contract`, `cart-ca
 |---|---|---|---|
 | name | `cart` | contract | manifest `name` |
 | DB schema | `plugin_cart` | contract | one schema per plugin |
-| version | `0.1.2` | contract | the contract scaffold declares it; first release after `cart-discovery` and `cart-admin` |
+| version | `0.2.0` | contract | 0.2.0 is being built (CHANGELOG "0.2.0 (unreleased)"); 0.1.2 was the last 0.1 release |
 | `sdk` | `^0.30` | contract | no 0.31 feature needed; 0.31 adds only `access_provider` |
 | description | `Sell products from your own site: buy box with variants and live stock, cart, Stripe Checkout, delivery or collection, orders and refunds.` | contract | 138 characters |
 
