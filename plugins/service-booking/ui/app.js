@@ -285,6 +285,12 @@ function noShowChoice(row) {
   return { fee: row.fee === null || row.fee === undefined ? null : row.fee, canCharge: Number(row.fee) > 0 && !busy };
 }
 
+// noShowLabel is "No-show", or "No-show (20.00 fee)" when the agreed fee can be charged.
+function noShowLabel(row, exp = 2) {
+  const choice = noShowChoice(row);
+  return choice.canCharge ? `${STRINGS.noShow} (${moneyText(choice.fee, exp)} fee)` : STRINGS.noShow;
+}
+
 // noShowMessage is the fixed text for the outcome of a fee charge.
 function noShowMessage(outcome, amount, exp = 2) {
   const t = NO_SHOW_OUTCOMES[outcome];
@@ -501,7 +507,7 @@ function deskRow(row, exp, detail, reload) {
     chargeFee: () => detail.replaceChildren(noShowBox(row, exp, detail, reload)),
     move: () => detail.replaceChildren(moveForm(row, detail, reload)),
   };
-  const labels = { arrived: STRINGS.arrived, done: STRINGS.done, paid: STRINGS.paidBtn, noShow: STRINGS.noShow, chargeFee: STRINGS.chargeFee, move: STRINGS.move };
+  const labels = { arrived: STRINGS.arrived, done: STRINGS.done, paid: STRINGS.paidBtn, noShow: noShowLabel(row, exp), chargeFee: STRINGS.chargeFee, move: STRINGS.move };
   for (const key of deskActions(row, state.me.role, Date.now())) {
     if (act[key]) actions.append(button(labels[key], act[key]));
     else if (key === "cancel") {
@@ -1117,7 +1123,7 @@ if (typeof module !== "undefined") {
   module.exports = {
     TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
     itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
-    paidText, deskActions, noShowChoice, noShowMessage, bookingsCsvPath, recordLine, testText,
+    paidText, deskActions, noShowChoice, noShowLabel, noShowMessage, bookingsCsvPath, recordLine, testText,
   };
 }
 

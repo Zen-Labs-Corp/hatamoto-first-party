@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const {
   TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
   itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
-  paidText, deskActions, noShowChoice, noShowMessage, bookingsCsvPath, recordLine, testText,
+  paidText, deskActions, noShowChoice, noShowLabel, noShowMessage, bookingsCsvPath, recordLine, testText,
 } = require("./app.js");
 
 assert.deepEqual(TABS, ["desk", "clients", "day", "team", "rooms", "services", "status"]);
@@ -188,6 +188,12 @@ assert.equal(noShowMessage("surprise", 0, 2), "Marked as no-show.");
 
 // the export address names the day
 assert.equal(bookingsCsvPath("2027-01-15"), "/api/v1/p/service-booking/admin/exports/bookings.csv?from=2027-01-15&to=2027-01-15");
+
+// the No-show button names the fee only when it can be charged
+assert.equal(noShowLabel(visit({})), "No-show");
+assert.equal(noShowLabel(visit({ fee: 2000 })), "No-show (20.00 fee)");
+assert.equal(noShowLabel(visit({ fee: 2000 }), 0), "No-show (2000 fee)");
+assert.equal(noShowLabel(visit({ fee: 2000, fee_chargeable: false })), "No-show");
 
 // Clients: the record head and the test line
 assert.equal(recordLine({ visits: 3, no_show_count: 1 }), "3 visits \u00b7 1 no-show");
