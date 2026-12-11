@@ -1,0 +1,521 @@
+{
+  "name": "salon",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.30",
+  "title": "Salon and spa",
+  "description": "Service menu, team pages, online booking with deposits, and gift vouchers for a hair salon, barbershop, beauty salon or day spa.",
+  "plugins": [
+    {
+      "name": "service-booking",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "social-feeds",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "ikigai",
+      "range": ">=0.2.0 <1.0.0",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "service",
+      "name": "Services",
+      "schema": {
+        "type": "object",
+        "title": "Service",
+        "description": "A service clients can book, with its time and price.",
+        "properties": {
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "x-hm-field": "image"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "description": "Groups the menu, for example Basics or Extras."
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "title": "Duration (minutes)",
+            "description": "A multiple of 5.",
+            "minimum": 5,
+            "maximum": 600
+          },
+          "price_from": {
+            "type": "number",
+            "title": "Price from",
+            "minimum": 0
+          },
+          "price_to": {
+            "type": "number",
+            "title": "Price to",
+            "minimum": 0
+          },
+          "price_note": {
+            "type": "string",
+            "title": "Price note",
+            "description": "Shown beside the price, for example: by length.",
+            "x-hm-field": "plaintext"
+          },
+          "aftercare": {
+            "type": "array",
+            "title": "Aftercare",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "order": {
+            "type": "integer",
+            "title": "Order",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "duration_minutes"
+        ],
+        "x-hm-order": [
+          "image",
+          "summary",
+          "category",
+          "duration_minutes",
+          "price_from",
+          "price_to",
+          "price_note",
+          "aftercare",
+          "order"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/services/{slug}",
+        "archive_path": "/services"
+      }
+    },
+    {
+      "slug": "team-member",
+      "name": "Team",
+      "schema": {
+        "type": "object",
+        "title": "Team member",
+        "description": "A person clients can book.",
+        "properties": {
+          "photo": {
+            "type": "string",
+            "title": "Photo",
+            "x-hm-field": "image"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "specialities": {
+            "type": "array",
+            "title": "Specialities",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "days_in": {
+            "type": "string",
+            "title": "Days in",
+            "x-hm-field": "plaintext"
+          },
+          "order": {
+            "type": "integer",
+            "title": "Order",
+            "minimum": 0
+          }
+        },
+        "x-hm-order": [
+          "photo",
+          "role",
+          "specialities",
+          "days_in",
+          "order"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/team/{slug}",
+        "archive_path": "/team"
+      }
+    },
+    {
+      "slug": "service-booking-page",
+      "name": "Booking pages",
+      "schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "settings": {
+        "url_pattern": "/{path}"
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Welcome",
+            "body": "<p>Say who you are, where you are and what you do best. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Our services",
+            "body": "<p><a href=\"/services\">See the service menu</a></p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Our team",
+            "body": "<p><a href=\"/team\">Meet the team</a></p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Book online",
+            "body": "<p><a href=\"/appointments\">Book an appointment</a></p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About us",
+            "body": "<p>Tell the story of the salon: who started it, what you care about and how you work. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "gallery",
+      "name": "Gallery",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Gallery",
+            "body": "<p>Show your work here. Add a client's photo only with the client's consent. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "new-clients",
+      "name": "New clients",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "New clients",
+            "body": "<p>Explain what to expect at a first visit: how long it takes, what to bring and how to prepare. For colour services, a patch test is needed at least 48 hours before the appointment. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "visit",
+      "name": "Visit",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Visit us",
+            "body": "<p>Give your address, opening hours, parking and public transport. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "careers",
+      "name": "Careers",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Careers",
+            "body": "<p>Say which roles you are hiring for and how to apply. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Frequently asked questions",
+            "body": "<p>Answer the questions clients ask most: prices, how long a service takes, how to change an appointment. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "policies",
+      "name": "Policies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Policies",
+            "body": "<p>Write your cancellation window, deposit, no-show fee, patch test and late arrival rules, one line each. Have a lawyer check this. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact",
+            "body": "<p>Give your phone number, email address and address, and say when you answer. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>Say who runs the salon, which client data you keep (name, contact details, appointment and test records, voucher data), why you keep it and for how long. Have a lawyer check this. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "appointments",
+      "name": "Book an appointment",
+      "schema": "service-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Book an appointment",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change an appointment.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "details",
+      "name": "Your details",
+      "schema": "service-booking-page",
+      "parent": "appointments",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Your details",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change an appointment.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "confirmed",
+      "name": "Appointment confirmed",
+      "schema": "service-booking-page",
+      "parent": "appointments",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Appointment confirmed",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change an appointment.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "my-appointment",
+      "name": "My appointment",
+      "schema": "service-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "My appointment",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change an appointment.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "gift-vouchers",
+      "name": "Gift vouchers",
+      "schema": "service-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Gift vouchers",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change an appointment.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Voucher terms",
+            "body": "<p>Say how long a voucher is valid, that it cannot be exchanged for cash, and what happens if it is lost. Have a lawyer check this. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "voucher",
+      "name": "Your gift voucher",
+      "schema": "service-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Your gift voucher",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book or to change an appointment.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Services",
+          "url": "/services"
+        },
+        {
+          "label": "Team",
+          "url": "/team"
+        },
+        {
+          "label": "Gallery",
+          "url": "/gallery"
+        },
+        {
+          "label": "Gift vouchers",
+          "url": "/gift-vouchers"
+        },
+        {
+          "label": "Visit",
+          "url": "/visit"
+        },
+        {
+          "label": "Book",
+          "url": "/appointments"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "New clients",
+          "url": "/new-clients"
+        },
+        {
+          "label": "Policies",
+          "url": "/policies"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Careers",
+          "url": "/careers"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Manage my booking",
+          "url": "/my-appointment"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}
