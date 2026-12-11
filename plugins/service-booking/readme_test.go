@@ -132,3 +132,22 @@ func TestReadmeBookFlow(t *testing.T) {
 		t.Error("Data kept does not list the test records table")
 	}
 }
+
+// The gift voucher section names the pages, the retention and the codes, and
+// the data table no longer calls the voucher data a later version.
+func TestReadmeVouchers(t *testing.T) {
+	readme := readFile(t, "README.md")
+	for _, want := range []string{"### Gift vouchers", "`/gift-vouchers`", "`/voucher`", "`retention_voucher_years`", "`voucher_amounts`", "`voucher_validity_months`"} {
+		if !strings.Contains(readme, want) {
+			t.Errorf("README does not mention %s", want)
+		}
+	}
+	for _, line := range strings.Split(readme, "\n") {
+		if strings.HasPrefix(line, "| Voucher buyer and recipient") && strings.Contains(line, "later version") {
+			t.Error("the voucher data row still says later version")
+		}
+	}
+	if strings.Contains(readme, "Gift vouchers and the front desk come in later versions") || strings.Contains(readme, "There are no gift vouchers yet") {
+		t.Error("README still says gift vouchers are not shipped")
+	}
+}

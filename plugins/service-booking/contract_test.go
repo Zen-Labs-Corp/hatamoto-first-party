@@ -361,6 +361,25 @@ func TestNoPackedSchemas(t *testing.T) {
 	}
 }
 
+// TestContractVouchers: section 25 exists, sits after section 24 and before
+// the appendices, and names what the voucher part introduced.
+func TestContractVouchers(t *testing.T) {
+	doc := readFile(t, "CONTRACT.md")
+	at := func(h string) int { return strings.Index(doc, "\n"+h) }
+	s24, s25, app := at("## 24. Pay additions"), at("## 25. Vouchers additions"), at("## Appendix: service schema")
+	if s24 < 0 || s25 < s24 || app < s25 {
+		t.Fatalf("section 25 is not between section 24 and the appendices (%d, %d, %d)", s24, s25, app)
+	}
+	sec := contractSection(t, "25")
+	for _, want := range []string{"voucher_sell", "voucher_redeem", "voucher_receipt", "voucher_gift", "redeemVoucher", "voucher_active", "voucher_changed",
+		"voucher_blocked", "voucher_paying", "voucher_nodeposit", "voucher_expired", "voucher_ok", "voucher_bad", "sbk_voucher_fails", "sbk_payments_voucher_fk",
+		"LEAST(voucher_cents, deposit_cents - paid_cents)", "sbk-voucher-<voucher id>-<attempt>", "retention_voucher_years"} {
+		if !strings.Contains(sec, want) {
+			t.Errorf("section 25 does not name %s", want)
+		}
+	}
+}
+
 // TestContractDesk: section 26 exists and names the eleven audit words, the
 // migration and the seal contexts the desk uses.
 func TestContractDesk(t *testing.T) {
