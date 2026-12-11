@@ -364,3 +364,20 @@ func TestManifestNoPublicSurface(t *testing.T) {
 		}
 	}
 }
+
+// TestManifestSiteGraph: the site graph filter has its timeout and the plugin
+// never asks to replace the graph.
+func TestManifestSiteGraph(t *testing.T) {
+	m := loadManifest(t)
+	if got := m.Limits.HookTimeouts["render.site_graph"]; got != 1000 {
+		t.Errorf("render.site_graph timeout = %d, want 1000", got)
+	}
+	for _, p := range m.Permissions {
+		if p == "site.graph" {
+			t.Error("the plugin must not ask to replace the site graph")
+		}
+	}
+	if strings.Contains(readFile(t, "plugin.json"), "replace_site_graph") {
+		t.Error("replace_site_graph is set")
+	}
+}

@@ -47,3 +47,6 @@ func funcTeamExport() int32 { return guest.Run(guest.FuncExport("team")) }
 
 //go:wasmexport filter_jsonld_enrich
 func filterJSONLDEnrichExport() int32 { return guest.Run(sdk.JSONLDEnrich.Export()) }
+
+//go:wasmexport filter_render_site_graph
+func filterRenderSiteGraphExport() int32 { return guest.Run(sdk.RenderSiteGraph.Export()) }

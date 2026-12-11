@@ -50,7 +50,8 @@
       "func_staff_line": 1000,
       "func_menu": 1000,
       "func_team": 1000,
-      "jsonld.enrich": 1000
+      "jsonld.enrich": 1000,
+      "render.site_graph": 1000
     }
   },
   "cron": [
