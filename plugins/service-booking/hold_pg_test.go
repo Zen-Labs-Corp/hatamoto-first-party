@@ -306,3 +306,37 @@ func TestHoldRefusals(t *testing.T) {
 		}
 	}
 }
+
+// TestPGHoldFormTokenSingleUse: one page view buys one hold. A second post
+// with the same form token is refused and writes nothing.
+func TestPGHoldFormTokenSingleUse(t *testing.T) {
+	e := holdSalon(t)
+	ft := raceFormToken(t)
+	if u := postHold(t, holdForm([]string{"cut"}, "1", "2027-01-15", holdSlot, ft)); u.Path != pathDetails {
+		t.Fatalf("first hold = %s", u)
+	}
+	u := postHold(t, holdForm([]string{"cut"}, "1", "2027-01-15", "2027-01-15T14:00:00Z", ft))
+	if u.Path != pathSlots || u.Query().Get("step") != stepExpired {
+		t.Fatalf("second hold with the same token = %s, want step=expired", u)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_holds`); n != 1 {
+		t.Errorf("%d holds, want 1", n)
+	}
+}
+
+// TestPGHoldCapScalesWithTeam: the cap of live holds grows with the active
+// bookable team, so a flood sized for a small shop does not close a big one.
+func TestPGHoldCapScalesWithTeam(t *testing.T) {
+	e := holdSalon(t)
+	seed(t, e, `INSERT INTO sbk_staff (name) SELECT 'Extra ' || g FROM generate_series(1, 10) g`)
+	seed(t, e, `INSERT INTO sbk_holds (token_hash, starts_at, expires_at)
+      SELECT 'h' || g, now(), now() + interval '5 minutes' FROM generate_series(1, $1::int) g`, maxLiveHolds)
+	if u := postHold(t, holdForm([]string{"cut"}, "1", "2027-01-15", holdSlot, raceFormToken(t))); u.Path != pathDetails {
+		t.Fatalf("at the old cap with a bigger team = %s, want a hold", u)
+	}
+	seed(t, e, `INSERT INTO sbk_holds (token_hash, starts_at, expires_at)
+      SELECT 'x' || g, now(), now() + interval '5 minutes' FROM generate_series(1, 45) g`)
+	if u := postHold(t, holdForm([]string{"cut"}, "1", "2027-01-15", "2027-01-15T14:00:00Z", raceFormToken(t))); u.Query().Get("step") != stepBusy {
+		t.Fatalf("over the team cap = %s, want step=busy", u)
+	}
+}

@@ -130,7 +130,7 @@ The retention job ships in a later version; until then no client, booking or tes
 - A test record is matched by email. Someone who knows a client's email can skip the test step, so the desk still checks at the visit. Until the front desk ships, test records are not written by any screen.
 - Reminders go to online bookings only. Phone bookings get no email in this version.
 - A client can move a visit only outside the cancellation window, and only to a time with the same person. A visit with a test visit cannot move closer than `test_lead_hours` to it.
-- At most 30 times are held on the site at once; beyond that clients are asked to try again in a minute.
+- At most 30 times are held on the site at once, or 6 for each active bookable person if that is more; beyond that clients are asked to try again in a minute. Each page view allows one hold. Without a per-client limit (the host gives the plugin no client address), a script that loads a page for every hold can still keep the site at its cap; the owner can grant a client limit in a later version.
 - The calendar file of a cancelled booking marks the visit as cancelled; its test visit drops out of the file.
 - Emails are in English and queued: a failed send is retried with growing pauses, and gives up after 10 tries.
 - There is no online payment yet, and no gift vouchers.

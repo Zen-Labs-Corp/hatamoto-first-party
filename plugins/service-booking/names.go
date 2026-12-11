@@ -62,6 +62,7 @@ const (
 )
 
 const (
-	maxServices  = 4  // services in one visit
-	maxLiveHolds = 30 // live holds on the whole site
+	maxServices   = 4  // services in one visit
+	maxLiveHolds  = 30 // live holds on the whole site, at least
+	holdsPerStaff = 6  // live holds the site allows per active bookable person
 )

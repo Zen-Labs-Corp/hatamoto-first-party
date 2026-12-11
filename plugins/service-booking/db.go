@@ -46,6 +46,12 @@ func dbJSON(sql string, out any, args ...any) error {
 	return json.Unmarshal(cell, out)
 }
 
+// isFormTokenUsed reports whether err is a second hold with one form token.
+func isFormTokenUsed(err error) bool {
+	var he *sdk.HostError
+	return errors.As(err, &he) && he.Code == sdk.ErrInvalidArgument && strings.Contains(he.Message, "sbk_holds_form_token_key")
+}
+
 // isLostRace reports whether err is a lost booking race: the host maps every
 // Postgres error to invalid_argument "database: <message>" (no SQLSTATE).
 func isLostRace(err error) bool {

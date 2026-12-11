@@ -25,6 +25,9 @@ ALTER TABLE sbk_bookings ADD COLUMN moves int NOT NULL DEFAULT 0;
 ALTER TABLE sbk_bookings ADD COLUMN policy_accepted_at timestamptz;
 -- The name typed on this booking: public pages and mails greet with it, never with the stored client.
 ALTER TABLE sbk_bookings ADD COLUMN guest_name text NOT NULL DEFAULT '' CHECK (length(guest_name) <= 200);
+-- The form token a hold was made with: one hold per page view.
+ALTER TABLE sbk_holds ADD COLUMN form_token_hash text;
+ALTER TABLE sbk_holds ADD CONSTRAINT sbk_holds_form_token_key UNIQUE (form_token_hash);
 CREATE INDEX sbk_bookings_status_starts_idx ON sbk_bookings (status, starts_at);
 
 -- One mail per kind and ref: queueing twice is a no-op.

@@ -59,12 +59,14 @@ func rangesOf(s slots.Slot) []holdRange {
 // takes nothing: a cell another statement holds leaves the count short and
 // sbk_holds_all_cells refuses the hold row, which rolls the statement back.
 // A lapsed cell is taken over. $1 ranges [{k,id,s,e}], $2 the token hash, $3
-// the items, $4 the person, $5 the start, $6 the hold minutes, $7 the cap of
-// live holds on the site. The answer is {busy, id, expires_at}: busy when the
+// the items, $4 the person, $5 the start, $6 the hold minutes, $7 the floor of
+// the cap of live holds on the site (the cap is the larger of it and
+// holdsPerStaff for each active bookable person), $8 the hash of the form
+// token (a second hold with it fails sbk_holds_form_token_key). The answer is {busy, id, expires_at}: busy when the
 // cap is reached (nothing written).
 const holdSQL = `WITH r AS (SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(k text, id bigint, s timestamptz, e timestamptz)),
  want AS (SELECT DISTINCT r.k, r.id, g AS c FROM r, generate_series(r.s, r.e - interval '5 minutes', interval '5 minutes') g),
- cap AS (SELECT count(*) < $7::int AS ok FROM sbk_holds WHERE expires_at > now()),
+ cap AS (SELECT count(*) < GREATEST($7::int, $9::int * (SELECT count(*) FROM sbk_staff WHERE active AND bookable)) AS ok FROM sbk_holds WHERE expires_at > now()),
  hid AS (SELECT nextval('sbk_holds_id_seq') AS id FROM cap WHERE ok),
  ex AS (SELECT now() + make_interval(mins => $6::int) AS at),
  c AS (INSERT INTO sbk_cells (owner_kind, owner_id, cell_start, hold_id, expires_at)
@@ -72,8 +74,8 @@ const holdSQL = `WITH r AS (SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(k t
    ON CONFLICT ON CONSTRAINT sbk_cells_owner_cell DO UPDATE SET hold_id = EXCLUDED.hold_id,
      expires_at = EXCLUDED.expires_at, booking_id = NULL, block_id = NULL, time_off_id = NULL
      WHERE ` + freeCellCond + ` RETURNING 1),
- h AS (INSERT INTO sbk_holds (id, token_hash, items, staff_id, starts_at, expires_at, cells_wanted, cells_taken)
-   SELECT hid.id, $2::text, $3::jsonb, $4::bigint, $5::timestamptz, ex.at, (SELECT count(*) FROM want), (SELECT count(*) FROM c)
+ h AS (INSERT INTO sbk_holds (id, token_hash, items, staff_id, starts_at, expires_at, cells_wanted, cells_taken, form_token_hash)
+   SELECT hid.id, $2::text, $3::jsonb, $4::bigint, $5::timestamptz, ex.at, (SELECT count(*) FROM want), (SELECT count(*) FROM c), $8::text
    FROM hid, ex RETURNING id, expires_at)
 SELECT jsonb_build_object('busy', NOT (SELECT ok FROM cap), 'id', (SELECT id FROM h), 'expires_at', (SELECT expires_at FROM h))`
 
@@ -85,10 +87,10 @@ type holdOut struct {
 
 // holdVisit runs holdSQL for one slot. A lost race is the error for which
 // isLostRace is true.
-func holdVisit(s slots.Slot, secret string, minutes int64) (holdOut, error) {
+func holdVisit(s slots.Slot, secret, formToken string, minutes int64) (holdOut, error) {
 	ranges, _ := json.Marshal(rangesOf(s))
 	items, _ := json.Marshal(itemsOf(s))
 	var out holdOut
-	err := dbJSON(holdSQL, &out, string(ranges), hashSecret(secret), string(items), s.StaffID, utcText(s.Start), minutes, maxLiveHolds)
+	err := dbJSON(holdSQL, &out, string(ranges), hashSecret(secret), string(items), s.StaffID, utcText(s.Start), minutes, maxLiveHolds, hashSecret(formToken), holdsPerStaff)
 	return out, err
 }
