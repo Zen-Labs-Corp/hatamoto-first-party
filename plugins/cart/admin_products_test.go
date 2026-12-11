@@ -386,6 +386,27 @@ func TestPGOptionsSaveKeepsHandArchived(t *testing.T) {
 	}
 }
 
+// The Stock tab's history read (moves=1) never imports the entry variants.
+func TestPGMovesReadDoesNotImport(t *testing.T) {
+	e := openPG(t)
+	e.entities = func(map[string]any) (string, error) { return productEntry, nil }
+	r := adminRequest("GET", "/admin/products/{id}", "editor")
+	r.PathValues = map[string]string{"id": "p-jumper"}
+	r.Query = map[string][]string{"moves": {"1"}}
+	if resp, err := serve(r); err != nil || resp.Status != 200 {
+		t.Fatalf("moves read = %v %+v", err, resp)
+	}
+	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper'`); c != 0 {
+		t.Errorf("moves read imported %d rows", c)
+	}
+	if resp, _ := productGet("owner", "p-jumper"); resp.Status != 200 {
+		t.Fatalf("get = %d", resp.Status)
+	}
+	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper'`); c == 0 {
+		t.Error("the plain read must still import")
+	}
+}
+
 func TestPGOptionsArchiveAndRestore(t *testing.T) {
 	e := openPG(t)
 	e.entities = func(map[string]any) (string, error) { return productEntry, nil }

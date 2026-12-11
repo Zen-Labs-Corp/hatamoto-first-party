@@ -142,7 +142,8 @@ func readAdminProduct(id string, owner bool) (adminProductRows, error) {
 
 // serveProduct answers GET /admin/products/{id}. The first open of a product
 // whose entry lists variants copies them into the variant table (importSQL is
-// idempotent). Cost is in the answer for the owner only.
+// idempotent), unless the query says moves=1 (the Stock tab reading history).
+// Cost is in the answer for the owner only.
 func serveProduct(r sdk.HTTPRequest) sdk.HTTPResponse {
 	id := r.PathValues["id"]
 	if !validProductID(id) {
@@ -168,7 +169,8 @@ func serveProduct(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if err != nil {
 		return unavailable()
 	}
-	if len(rows.Variants) == 0 {
+	// moves=1 is the Stock tab's history read: it never imports.
+	if len(rows.Variants) == 0 && firstQuery(r, "moves") != "1" {
 		n, err := importVariants(e, s.Currency)
 		if err != nil {
 			logStep("variants import", err)

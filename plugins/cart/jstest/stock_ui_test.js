@@ -16,8 +16,8 @@ const ROWS = [
 async function boot(role, post, moves = {}) {
   const posts = [];
   const gets = [];
-  const respond = (method, p, body) => {
-    if (method === "GET" && p.startsWith("/admin/products/")) { gets.push(p); return reply(200, { ok: true, moves }); }
+  const respond = (method, p, body, query) => {
+    if (method === "GET" && p.startsWith("/admin/products/")) { gets.push(p + (query && query.moves === "1" ? "?moves=1" : "")); return reply(200, { ok: true, moves }); }
     if (method === "POST") { posts.push(body); return post ? post(body) : reply(200, { ok: true }); }
     if (p === "/admin/stock") return reply(200, { ok: true, rows: ROWS, low: 2, threshold: 3, hour: "08:00", new_product_stock: "sold_out" });
     return reply(404, { error: "not found" });
@@ -116,7 +116,7 @@ const rowOf = (ctx, sku) => find(panel(ctx), (n) => n.tag === "tr").find((r) => 
   assert.equal(hist("TT-MOS").attrs["aria-label"], "History: Waffle tea towel, Moss");
   assert.equal(ctx.gets.length, 0);
   await hist("TT-MOS").handlers.click();
-  same(ctx.gets, ["/admin/products/tea-towel"]);
+  same(ctx.gets, ["/admin/products/tea-towel?moves=1"]);
   let items = find(panel(ctx), (n) => n.tag === "li");
   assert.equal(items.length, 20);
   assert.match(textOf(items[1]), /sale -2 HL-7 automatic/);

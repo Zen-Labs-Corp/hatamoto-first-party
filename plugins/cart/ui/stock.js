@@ -73,11 +73,12 @@ const StockTab = (() => {
   }
 
   // toggleHistory shows the newest 20 stock moves of a row under it. The moves
-  // of a product come with its product read, fetched once per product.
+  // of a product come with its product read (moves=1: a read that never imports),
+  // fetched once per product.
   async function toggleHistory(r, tr) {
     if (!tr.hidden) { tr.hidden = true; return; }
     if (!moveCache.has(r.product_id)) {
-      const data = await run(() => api("GET", `/admin/products/${encodeURIComponent(r.product_id)}`));
+      const data = await run(() => api("GET", `/admin/products/${encodeURIComponent(r.product_id)}`, null, { moves: "1" }));
       if (!data) return;
       moveCache.set(r.product_id, data.moves || {});
     }
