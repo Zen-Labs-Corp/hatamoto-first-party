@@ -13,8 +13,9 @@ type heldVisit struct {
 
 // bookingRef is the booking found by the secret of a token.
 type bookingRef struct {
-	ID     int64  `json:"id"`
-	Status string `json:"status"`
+	ID          int64  `json:"id"`
+	Status      string `json:"status"`
+	PaymentMode string `json:"payment_mode"` // none, deposit or card
 }
 
 // holdLookup is what a hold token stands for: the hold while its row exists
@@ -29,7 +30,7 @@ const lookupHoldSQL = `SELECT jsonb_build_object(
  'hold', (SELECT jsonb_build_object('id', h.id, 'items', h.items, 'staff_id', h.staff_id, 'starts_at', h.starts_at,
     'expires_at', h.expires_at, 'live', h.expires_at > now(),
     'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = h.staff_id), '')) FROM sbk_holds h WHERE h.token_hash = $1::text),
- 'booking', (SELECT jsonb_build_object('id', b.id, 'status', b.status) FROM sbk_bookings b WHERE b.secret = $2::text))`
+ 'booking', (SELECT jsonb_build_object('id', b.id, 'status', b.status, 'payment_mode', b.payment_mode) FROM sbk_bookings b WHERE b.secret = $2::text))`
 
 func lookupHold(secret string) (holdLookup, error) {
 	var out holdLookup
@@ -52,7 +53,10 @@ type guestIn struct {
 // repeated post). A returning client is found by lower(email) (the oldest id)
 // and is never changed by this form (name, phone and opt-in stay as stored:
 // the email is not verified); the name typed here is kept on the booking, and
-// the opt-in only counts for a client created by this statement.
+// the opt-in only counts for a client created by this statement. $10 the
+// payment mode, $11 the deposit and $12 the no-show fee of the server's plan
+// (planPayment); a paid plan leaves policy_accepted_at (and fee_agreed_at) to
+// the pay step, which carries the tick.
 const detailsSQL = `WITH h AS (SELECT id, items FROM sbk_holds WHERE id = $1::bigint AND expires_at > now() FOR UPDATE),
  old AS (SELECT id FROM sbk_bookings WHERE hold_id = $1::bigint),
  fresh AS (SELECT h.id, h.items FROM h WHERE NOT EXISTS (SELECT 1 FROM old)),
@@ -66,10 +70,11 @@ const detailsSQL = `WITH h AS (SELECT id, items FROM sbk_holds WHERE id = $1::bi
  bid AS (SELECT nextval('sbk_bookings_id_seq') AS id FROM fresh WHERE EXISTS (SELECT 1 FROM svc)),
  tid AS (SELECT nextval('sbk_bookings_id_seq') AS id FROM bid WHERE EXISTS (SELECT 1 FROM tst)),
  b AS (INSERT INTO sbk_bookings (id, ref, client_id, staff_id, status, starts_at, ends_at, source, payment_mode, deposit_cents,
-     paid_cents, cells_wanted, cells_taken, total_cents, currency, created_by, secret, hold_id, policy_accepted_at, guest_name)
+     paid_cents, cells_wanted, cells_taken, total_cents, currency, created_by, secret, hold_id, policy_accepted_at, guest_name, noshow_fee_cents)
    SELECT bid.id, $2::text, COALESCE((SELECT id FROM ex), (SELECT id FROM cl)), (SELECT min(staff_id) FROM svc), 'held',
-     (SELECT min(starts_at) FROM svc), (SELECT max(ends_at) FROM svc), 'online', 'none', 0, 0, 0, 0,
-     (SELECT COALESCE(sum(price_cents), 0) FROM svc), $9::text, 'online', $3::text, $1::bigint, now(), $5::text
+     (SELECT min(starts_at) FROM svc), (SELECT max(ends_at) FROM svc), 'online', $10::text, $11::bigint, 0, 0, 0,
+     (SELECT COALESCE(sum(price_cents), 0) FROM svc), $9::text, 'online', $3::text, $1::bigint,
+     CASE WHEN $10::text = 'none' THEN now() END, $5::text, $12::bigint
    FROM bid RETURNING id),
  t AS (INSERT INTO sbk_bookings (id, ref, client_id, staff_id, status, starts_at, ends_at, source, payment_mode, deposit_cents,
      paid_cents, cells_wanted, cells_taken, total_cents, currency, created_by, parent_booking_id)
@@ -95,9 +100,10 @@ type detailsOut struct {
 // the caller handles are sbk_bookings_ref_key (new ref) and
 // sbk_bookings_hold_key or sbk_bookings_secret_key (a concurrent post of the
 // same hold won: run it again to read its booking).
-func saveDetails(holdID int64, ref, secret, testRef string, g guestIn, currency string) (detailsOut, error) {
+func saveDetails(holdID int64, ref, secret, testRef string, g guestIn, currency string, plan payPlan) (detailsOut, error) {
 	var out detailsOut
-	err := dbJSON(detailsSQL, &out, holdID, ref, secret, testRef, g.Name, g.Email, g.Phone, g.OptIn, currency)
+	err := dbJSON(detailsSQL, &out, holdID, ref, secret, testRef, g.Name, g.Email, g.Phone, g.OptIn, currency,
+		plan.Mode, plan.DepositCents, plan.FeeCents)
 	return out, err
 }
 
@@ -118,9 +124,12 @@ const (
 // A confirm after the hold lapsed still succeeds when nobody took the time.
 // The row b is read first in the answer: its lock must be taken before u
 // changes the row, since a row this statement changed is skipped by a later
-// lock. $1 the booking id, $2 the owner's address ("" = none).
+// lock. $1 the booking id, $2 the owner's address ("" = none), $3 revive: a
+// booking the cron expired while its payment was in flight is confirmed too
+// (only confirmPaid sets it).
 const confirmSQL = `WITH fam AS (SELECT id FROM sbk_bookings
-   WHERE (id = $1::bigint OR parent_booking_id = $1::bigint) AND status = 'held' ORDER BY id FOR UPDATE),
+   WHERE (id = $1::bigint OR parent_booking_id = $1::bigint) AND (status = 'held' OR ($3::boolean AND status = 'expired'))
+   ORDER BY id FOR UPDATE),
  b AS (SELECT status, hold_id, client_id FROM sbk_bookings WHERE id = $1::bigint FOR UPDATE),
  w AS (SELECT DISTINCT bi.booking_id, o.k, o.id, g AS c
    FROM sbk_booking_items bi JOIN fam ON fam.id = bi.booking_id,
@@ -150,10 +159,20 @@ SELECT jsonb_build_object('booking', (SELECT count(*) FROM b), 'outcome', CASE
 // confirmBooking confirms a held booking once. A time that was taken is the
 // error for which isLostRace is true.
 func confirmBooking(id int64, contact string) (string, error) {
+	return confirm(id, contact, false)
+}
+
+// confirmPaid is confirmBooking for a booking that has been paid: it also
+// revives a booking that expired meanwhile, when its time is still free.
+func confirmPaid(id int64, contact string) (string, error) {
+	return confirm(id, contact, true)
+}
+
+func confirm(id int64, contact string, revive bool) (string, error) {
 	var out struct {
 		Outcome string `json:"outcome"`
 	}
-	if err := dbJSON(confirmSQL, &out, id, contact); err != nil {
+	if err := dbJSON(confirmSQL, &out, id, contact, revive); err != nil {
 		return "", err
 	}
 	return out.Outcome, nil

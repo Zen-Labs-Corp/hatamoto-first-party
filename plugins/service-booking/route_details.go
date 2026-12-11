@@ -99,13 +99,14 @@ func (p publicPost) afterConfirm(out string, err error) sdk.HTTPResponse {
 
 // guestFrom validates the details form; ok is false for a field that is
 // missing or malformed (the client is sent back to the form).
-func guestFrom(v url.Values) (guestIn, bool) {
+// needPolicy is false when the visit is paid: the pay step carries the tick.
+func guestFrom(v url.Values, needPolicy bool) (guestIn, bool) {
 	g := guestIn{Name: formValue(v, "name"), Email: formValue(v, "email"), Phone: formValue(v, "phone"), OptIn: v.Get("optin") == "1"}
 	switch {
 	case !validName(g.Name, maxGuestName):
 	case g.Email == "" || !validEmail(g.Email):
 	case utf8.RuneCountInString(g.Phone) > maxGuestPhone || hasControl(g.Phone):
-	case v.Get("policy") != "1":
+	case needPolicy && v.Get("policy") != "1":
 	default:
 		return g, true
 	}
@@ -113,8 +114,9 @@ func guestFrom(v url.Values) (guestIn, bool) {
 }
 
 // serveDetails is POST /book/details: the client's details on a live hold.
-// It adds the test visit when the rule needs one, writes the held booking and
-// confirms it (no online payment in this part).
+// It adds the test visit when the rule needs one and writes the held booking
+// with the payment plan the server computed from the hold. A visit with no
+// payment is confirmed here; a paid one goes on to the pay step.
 func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 	p, res := readHoldPost(r)
 	if res != nil {
@@ -127,13 +129,21 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if hold == nil || !hold.Live {
 		return p.goneAt(stepGone)
 	}
-	g, ok := guestFrom(p.V)
-	if !ok {
-		return p.backToDetails(stepFix)
-	}
 	set, bad := loadWriteSettings()
 	if bad != nil {
 		return formError(http.StatusServiceUnavailable)
+	}
+	rules, err := loadPayRules(lineServiceIDs(hold.Items))
+	if err != nil {
+		return formError(http.StatusServiceUnavailable)
+	}
+	plan := planPayment(hold.Items, rules, set.DepositPercentDefault)
+	if plan.paid() && !loadStripeKeys().ready() {
+		return p.goneAt(stepCall)
+	}
+	g, ok := guestFrom(p.V, !plan.paid())
+	if !ok {
+		return p.backToDetails(stepFix)
 	}
 	if step, err := ensureTest(p, hold, set, g.Email); err != nil {
 		return formError(http.StatusServiceUnavailable)
@@ -149,7 +159,7 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 			return formError(http.StatusServiceUnavailable)
 		}
 		var err error
-		saved, err = saveDetails(hold.ID, ref, p.Secret, testRef, g, set.Currency)
+		saved, err = saveDetails(hold.ID, ref, p.Secret, testRef, g, set.Currency, plan)
 		// A reference collision gets a new reference; a concurrent post of the
 		// same hold won the unique hold or secret: run again and read its booking.
 		if hostMessageHas(err, "sbk_bookings_ref_key") || hostMessageHas(err, "sbk_bookings_hold_key") ||
@@ -165,8 +175,24 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if saved.ID == nil {
 		return p.goneAt(stepGone)
 	}
+	paid := plan.paid()
+	if saved.Repeat { // the booking written first decides, not a rule changed since
+		paid = p.Lookup.Booking != nil && p.Lookup.Booking.PaymentMode != "none"
+	}
+	if paid {
+		return p.backToDetails("") // the pay step
+	}
 	out, err := confirmBooking(*saved.ID, set.ContactEmail)
 	return p.afterConfirm(out, err)
+}
+
+// lineServiceIDs are the services of the service lines of a hold.
+func lineServiceIDs(items []holdItem) []string {
+	ids := []string{}
+	for _, it := range serviceLines(items) {
+		ids = append(ids, it.ServiceID)
+	}
+	return ids
 }
 
 // ensureTest applies the test visit rule (contract section 10) to the hold
@@ -230,7 +256,8 @@ func ensureTest(p publicPost, hold *heldVisit, set settings, email string) (step
 }
 
 // serveConfirm is POST /book/confirm: confirm the held booking of a hold
-// whose details are saved (a retry; pay and vouchers reuse it). A hold whose
+// whose details are saved (a retry; vouchers reuse it). A held booking with a
+// payment is never confirmed here. A hold whose
 // time has lapsed still confirms when nobody took the time.
 func serveConfirm(r sdk.HTTPRequest) sdk.HTTPResponse {
 	p, res := readHoldPost(r)
@@ -243,6 +270,9 @@ func serveConfirm(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return p.backToDetails("") // the details are not saved yet
 	case b == nil:
 		return p.goneAt(stepGone)
+	}
+	if b.Status == "held" && b.PaymentMode != "none" {
+		return p.backToDetails("") // a paid booking is confirmed by its payment only
 	}
 	set, bad := loadWriteSettings()
 	if bad != nil {

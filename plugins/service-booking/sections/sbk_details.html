@@ -17,9 +17,9 @@
 {{end}}{{with .none}}<p>{{.}}</p>
 {{end}}<label><input type="radio" name="test_start" value=""> {{.have}}</label>
 </fieldset>
-{{end}}<p class="sbk-policy"><label><input type="checkbox" name="policy" value="1" required> {{$c.policy}}</label></p>
+{{end}}{{with $c.policy}}<p class="sbk-policy"><label><input type="checkbox" name="policy" value="1" required> {{.}}</label></p>{{end}}
 <p><label><input type="checkbox" name="optin" value="1"> Send me news and offers (optional)</label></p>
 <input type="hidden" name="t" value="{{$c.token}}">
-<button type="submit">Confirm booking</button>
+<button type="submit">{{$c.submit}}</button>
 </form>
 </section>{{end}}{{end}}
