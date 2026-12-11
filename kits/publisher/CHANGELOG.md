@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.2
+
+For kazahana 1.3.0. The header menu no longer has a Subscribe item: the theme draws its own
+Subscribe button. A new Start here menu fills the theme's Start here list on the front page; it
+links the kit's own pages until you point it at your best posts. About, Start here, Authors,
+Recommendations and Support us have new starter text in sections, and the Support us button reads
+"Send a tip".
+A site that applied 0.1.1: update members to 0.1.4 and kazahana to 1.3.0 first. Applying 0.1.2
+then adds the Start here menu and keeps everything else. To match, remove the Subscribe item from
+the header menu and copy the new page texts in by hand if you want them. Sign in, Account and Save
+for later need the kazahana members links turned on, and the drop cap is turned off in the theme
+settings (README, After applying).
+Needs Hatamoto v1.5.1 or newer, members 0.1.4 or newer and kazahana 1.3.0 or newer.
+
 ## 0.1.1
 
 Fix: the Welcome placeholder is gone from Home. Home is the theme front page (issue line, lead
