@@ -1,7 +1,10 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"time"
 
@@ -18,7 +21,27 @@ var (
 	boardSnap boardView
 	boardTime time.Time
 	boardOK   bool
+	boardGen  string
 )
+
+// errBoardChanged is returned by an indexed func whose token no longer matches
+// the snapshot: the render would mix two versions of the menus, so it fails
+// and the page is not cached.
+var errBoardChanged = errors.New("menu board changed during the render")
+
+// boardToken names the content of a snapshot.
+func boardToken(b boardView) string {
+	raw, _ := json.Marshal(b)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:8])
+}
+
+func setBoard(b boardView) {
+	boardSnap, boardTime, boardOK, boardGen = b, menuNow(), true, boardToken(b)
+}
+
+// boardLoader reads the board; tests replace it.
+var boardLoader = loadBoard
 
 // invalidateBoard drops the snapshot (this instance only).
 func invalidateBoard() { boardOK = false }
@@ -29,26 +52,53 @@ func currentBoard() (boardView, error) {
 	if boardOK && menuNow().Sub(boardTime) < menuTTL {
 		return boardSnap, nil
 	}
-	b, err := loadBoard()
+	b, err := boardLoader()
 	if err != nil {
 		logStep("menus", err)
 		return boardView{}, err
 	}
-	boardSnap, boardTime, boardOK = b, menuNow(), true
+	setBoard(b)
 	return boardSnap, nil
 }
 
-func init() {
-	// menu_board is the one func that may fail: an empty answer for a host
-	// error must not be page-cached, a failed func is served no-store.
-	guest.OnFunc("menu_board", boardFunc)
-	guest.OnFunc("menu", safe(menuFunc))
-	guest.OnFunc("menu_section", safe(sectionFunc))
-	guest.OnFunc("menu_item", safe(itemFunc))
-	guest.OnFunc("menu_allergen", safe(allergenFunc))
+// freshBoard always rebuilds the snapshot (the start of a render).
+func freshBoard() (boardView, error) {
+	invalidateBoard()
+	return currentBoard()
 }
 
-// boardFunc is `menu_board <field>`: count, has_diets, notice, checked.
+// boardForGen returns the snapshot only if it is the version the render started
+// with. It rebuilds once when this instance holds another version, and fails
+// when the content still differs.
+func boardForGen(gen string) (boardView, error) {
+	b, err := currentBoard()
+	if err != nil {
+		return boardView{}, err
+	}
+	if boardGen != gen {
+		if b, err = freshBoard(); err != nil {
+			return boardView{}, err
+		}
+		if boardGen != gen {
+			return boardView{}, errBoardChanged
+		}
+	}
+	return b, nil
+}
+
+func init() {
+	// An empty answer for a host error or a changed board must not be
+	// page-cached; a failed func is served no-store.
+	guest.OnFunc("menu_board", boardFunc)
+	guest.OnFunc("menu", indexed(menuFunc))
+	guest.OnFunc("menu_section", indexed(sectionFunc))
+	guest.OnFunc("menu_item", indexed(itemFunc))
+	guest.OnFunc("menu_allergen", indexed(allergenFunc))
+}
+
+// boardFunc is `menu_board <field>`: gen, count, has_diets, notice, checked.
+// gen rebuilds the snapshot and returns its token; the other funcs take that
+// token as their first argument.
 func boardFunc(args []json.RawMessage) (out string, err error) {
 	defer func() {
 		if recover() != nil {
@@ -62,12 +112,15 @@ func boardFunc(args []json.RawMessage) (out string, err error) {
 	if !ok {
 		return "", nil
 	}
-	b, err := currentBoard()
-	if err != nil {
-		if field == "count" {
+	var b boardView
+	if field == "gen" {
+		if b, err = freshBoard(); err != nil {
 			return "", err
 		}
-		return "", nil
+		return boardGen, nil
+	}
+	if b, err = currentBoard(); err != nil {
+		return "", err
 	}
 	switch field {
 	case "count":
@@ -86,17 +139,13 @@ func boardFunc(args []json.RawMessage) (out string, err error) {
 }
 
 // menuFunc is `menu <m> <field>`.
-func menuFunc(args []json.RawMessage) string {
+func menuFunc(b boardView, args []json.RawMessage) string {
 	if len(args) != 2 {
 		return ""
 	}
 	i, ok1 := indexArg(args[0])
 	field, ok2 := fieldArg(args[1])
-	if !ok1 || !ok2 {
-		return ""
-	}
-	b, err := currentBoard()
-	if err != nil || i >= len(b.Menus) {
+	if !ok1 || !ok2 || i >= len(b.Menus) {
 		return ""
 	}
 	m := b.Menus[i]
@@ -123,7 +172,7 @@ func menuFunc(args []json.RawMessage) string {
 }
 
 // sectionFunc is `menu_section <m> <s> <field>`: name, items.
-func sectionFunc(args []json.RawMessage) string {
+func sectionFunc(b boardView, args []json.RawMessage) string {
 	if len(args) != 3 {
 		return ""
 	}
@@ -133,8 +182,7 @@ func sectionFunc(args []json.RawMessage) string {
 	if !ok1 || !ok2 || !ok3 {
 		return ""
 	}
-	b, err := currentBoard()
-	if err != nil || mi >= len(b.Menus) || si >= len(b.Menus[mi].Sections) {
+	if mi >= len(b.Menus) || si >= len(b.Menus[mi].Sections) {
 		return ""
 	}
 	s := b.Menus[mi].Sections[si]
@@ -148,7 +196,7 @@ func sectionFunc(args []json.RawMessage) string {
 }
 
 // itemFunc is `menu_item <m> <s> <i> <field>`.
-func itemFunc(args []json.RawMessage) string {
+func itemFunc(b boardView, args []json.RawMessage) string {
 	if len(args) != 4 {
 		return ""
 	}
@@ -159,8 +207,7 @@ func itemFunc(args []json.RawMessage) string {
 	if !ok1 || !ok2 || !ok3 || !ok4 {
 		return ""
 	}
-	b, err := currentBoard()
-	if err != nil || mi >= len(b.Menus) || si >= len(b.Menus[mi].Sections) || ii >= len(b.Menus[mi].Sections[si].Items) {
+	if mi >= len(b.Menus) || si >= len(b.Menus[mi].Sections) || ii >= len(b.Menus[mi].Sections[si].Items) {
 		return ""
 	}
 	it := b.Menus[mi].Sections[si].Items[ii]
@@ -188,7 +235,7 @@ func itemFunc(args []json.RawMessage) string {
 }
 
 // allergenFunc is `menu_allergen <n> <field>`: label.
-func allergenFunc(args []json.RawMessage) string {
+func allergenFunc(b boardView, args []json.RawMessage) string {
 	if len(args) != 2 {
 		return ""
 	}
@@ -197,8 +244,7 @@ func allergenFunc(args []json.RawMessage) string {
 	if !ok1 || !ok2 || field != "label" {
 		return ""
 	}
-	b, err := currentBoard()
-	if err != nil || n >= len(b.Key) {
+	if n >= len(b.Key) {
 		return ""
 	}
 	return b.Key[n]
@@ -229,14 +275,28 @@ func indexArg(raw json.RawMessage) (int, bool) {
 	return int(*p), true
 }
 
-// safe turns a func body into a registered func that never fails.
-func safe(fn func([]json.RawMessage) string) func([]json.RawMessage) (string, error) {
+// indexed turns a func body into a registered func. The first argument is
+// the token from `menu_board "gen"`; the body sees only the snapshot of that
+// version. A host error or a changed board is an error, which keeps the page
+// out of the cache; an index past the end gives "".
+func indexed(fn func(boardView, []json.RawMessage) string) func([]json.RawMessage) (string, error) {
 	return func(args []json.RawMessage) (out string, err error) {
 		defer func() {
 			if recover() != nil {
 				out, err = "", nil
 			}
 		}()
-		return fn(args), nil
+		if len(args) == 0 {
+			return "", nil
+		}
+		gen, ok := fieldArg(args[0])
+		if !ok {
+			return "", nil
+		}
+		b, err := boardForGen(gen)
+		if err != nil {
+			return "", err
+		}
+		return fn(b, args[1:]), nil
 	}
 }

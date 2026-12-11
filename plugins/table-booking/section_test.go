@@ -31,10 +31,10 @@ func pluginFunc(fn func([]json.RawMessage) (string, error)) func(...any) (string
 // core func (fromJSON, dict, split...) is reachable from a plugin section.
 var sectionFuncs = template.FuncMap{
 	"plugin_table_booking_menu_board":    pluginFunc(boardFunc),
-	"plugin_table_booking_menu":          pluginFunc(safe(menuFunc)),
-	"plugin_table_booking_menu_section":  pluginFunc(safe(sectionFunc)),
-	"plugin_table_booking_menu_item":     pluginFunc(safe(itemFunc)),
-	"plugin_table_booking_menu_allergen": pluginFunc(safe(allergenFunc)),
+	"plugin_table_booking_menu":          pluginFunc(indexed(menuFunc)),
+	"plugin_table_booking_menu_section":  pluginFunc(indexed(sectionFunc)),
+	"plugin_table_booking_menu_item":     pluginFunc(indexed(itemFunc)),
+	"plugin_table_booking_menu_allergen": pluginFunc(indexed(allergenFunc)),
 	"t":                                  func(key string, _ ...any) string { return key },
 }
 
@@ -64,6 +64,9 @@ func withBoard(t *testing.T, b boardView) *fakeHost {
 	t.Helper()
 	h := newFakeHost(t)
 	primeBoard(t, b)
+	orig := boardLoader
+	boardLoader = func() (boardView, error) { return b, nil }
+	t.Cleanup(func() { boardLoader = orig })
 	return h
 }
 
