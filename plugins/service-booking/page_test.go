@@ -167,6 +167,12 @@ func TestPGPageSlots(t *testing.T) {
 	if len(labels) == 0 || labels[0] != "09:00" || labels[len(labels)-1] != "16:00" {
 		t.Errorf("times = %v", labels)
 	}
+	if first := b.Content["times"].([]map[string]any)[0]; first["end"] == nil || first["end"] == "" || first["end"] == first["label"] {
+		t.Errorf("first time has no end: %v", first)
+	}
+	if tot, _ := b.Content["total"].(string); !strings.HasSuffix(tot, " in total") {
+		t.Errorf("total = %v", b.Content["total"])
+	}
 	days := b.Content["days"].([]map[string]any)
 	if len(days) != 7 || days[0]["label"] != "Fri 15" || days[0]["current"] != true || days[0]["href"] != "/appointments?date=2027-01-15&service=cut" {
 		t.Errorf("days = %+v", days)

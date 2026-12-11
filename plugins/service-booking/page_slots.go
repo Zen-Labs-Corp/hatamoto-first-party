@@ -49,6 +49,7 @@ type slotGrid struct {
 	Days    []map[string]any
 	Times   []map[string]any
 	Date    string // the selected day, YYYY-MM-DD
+	Minutes int    // length of the visit in the first time of the day, 0 with none
 	Earlier string
 	Later   string
 }
@@ -113,7 +114,15 @@ func buildGrid(in slots.Input, set settings, start, today time.Time, date string
 		})
 	}
 	for _, s := range days[pick] {
-		g.Times = append(g.Times, map[string]any{"label": s.Start.In(set.Loc).Format("15:04"), "value": utcText(s.Start)})
+		t := map[string]any{"label": s.Start.In(set.Loc).Format("15:04"), "value": utcText(s.Start)}
+		if n := len(s.Items); n > 0 {
+			end := s.Items[n-1].End
+			t["end"] = end.In(set.Loc).Format("15:04")
+			if g.Minutes == 0 {
+				g.Minutes = int(end.Sub(s.Start) / time.Minute)
+			}
+		}
+		g.Times = append(g.Times, t)
 	}
 	if start.After(today) {
 		g.Earlier = href(start.AddDate(0, 0, -stripDays).Format(dateLayout))
@@ -217,6 +226,9 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 	}
 	if problem != "" {
 		c["problem"] = problem
+	}
+	if grid.Minutes > 0 {
+		c["total"] = minutesText(grid.Minutes) + " in total"
 	}
 	if len(grid.Times) == 0 {
 		c["no_times"] = "No times this day. Pick another day."

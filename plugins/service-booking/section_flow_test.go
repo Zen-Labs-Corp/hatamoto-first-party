@@ -154,3 +154,17 @@ func TestSlotRadiosShareALabel(t *testing.T) {
 		t.Errorf("want each time radio and text in one label in one block, matched %d:\n%s", n, out)
 	}
 }
+
+func TestSlotsSectionShowsEndTotalAndChoice(t *testing.T) {
+	c := slotsContent()
+	c["total"] = "2 h 30 in total"
+	c["times"] = []map[string]any{{"label": "11:15", "end": "13:45", "value": "2027-01-15T11:15:00Z"}}
+	out := renderFlow(t, "sbk_slots", c)
+	for _, want := range []string{"11:15 to 13:45", "2 h 30 in total",
+		`<strong><a href="/appointments?date=2027-01-15" aria-current="date">Fri 15</a></strong>`,
+		`<strong><a href="/appointments" aria-current="true">Anyone</a></strong>`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("slots section lacks %q:\n%s", want, out)
+		}
+	}
+}

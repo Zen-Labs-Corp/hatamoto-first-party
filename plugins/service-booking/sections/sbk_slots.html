@@ -19,19 +19,21 @@
 </details>
 {{end}}<nav aria-label="With">
 <p>With
-{{range $c.people}}{{if .current}}<a href="{{.href}}" aria-current="true">{{.name}}</a>{{else}}<a href="{{.href}}">{{.name}}</a>{{end}}
+{{range $c.people}}{{if .current}}<strong><a href="{{.href}}" aria-current="true">{{.name}}</a></strong>{{else}}<a href="{{.href}}">{{.name}}</a>{{end}}
 {{end}}</p>
 </nav>
 <nav aria-label="Day">
 <p>{{with $c.earlier}}<a href="{{.}}">Earlier</a>{{end}}
-{{range $c.days}}{{if .empty}}<span aria-disabled="true">{{.label}}</span>{{else if .current}}<a href="{{.href}}" aria-current="date">{{.label}}</a>{{else}}<a href="{{.href}}">{{.label}}</a>{{end}}
+{{range $c.days}}{{if .empty}}<span aria-disabled="true">{{.label}}</span>{{else if .current}}<strong><a href="{{.href}}" aria-current="date">{{.label}}</a></strong>{{else}}<a href="{{.href}}">{{.label}}</a>{{end}}
 {{end}}{{with $c.later}}<a href="{{.}}">Later</a>{{end}}</p>
 </nav>
 {{with $c.rule_note}}<p>{{.}}</p>{{end}}
 {{if $c.times}}<form method="post" action="{{$c.action}}">
 <fieldset>
 <legend>Times on {{$c.date}}</legend>
-{{range $c.times}}<div class="sbk-slot"><label><input type="radio" name="start" value="{{.value}}" required> {{.label}}</label></div>
+{{with $c.total}}<p class="sbk-total">{{.}}</p>
+{{end}}
+{{range $c.times}}<div class="sbk-slot"><label><input type="radio" name="start" value="{{.value}}" required> {{.label}}{{with .end}} to {{.}}{{end}}</label></div>
 {{end}}</fieldset>
 {{range $c.service_ids}}<input type="hidden" name="service" value="{{.}}">
 {{end}}{{with $c.staff}}<input type="hidden" name="staff" value="{{.}}">

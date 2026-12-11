@@ -10,13 +10,13 @@
 {{else if $c.move}}<h3>Move to another time</h3>
 <nav aria-label="Day">
 <p>{{with $c.earlier}}<a href="{{.}}">Earlier</a>{{end}}
-{{range $c.days}}{{if .empty}}<span aria-disabled="true">{{.label}}</span>{{else if .current}}<a href="{{.href}}" aria-current="date">{{.label}}</a>{{else}}<a href="{{.href}}">{{.label}}</a>{{end}}
+{{range $c.days}}{{if .empty}}<span aria-disabled="true">{{.label}}</span>{{else if .current}}<strong><a href="{{.href}}" aria-current="date">{{.label}}</a></strong>{{else}}<a href="{{.href}}">{{.label}}</a>{{end}}
 {{end}}{{with $c.later}}<a href="{{.}}">Later</a>{{end}}</p>
 </nav>
 {{if $c.times}}<form method="post" action="{{$c.action}}">
 <fieldset>
 <legend>Times on {{$c.date}}</legend>
-{{range $c.times}}<div class="sbk-slot"><label><input type="radio" name="start" value="{{.value}}" required> {{.label}}</label></div>
+{{range $c.times}}<div class="sbk-slot"><label><input type="radio" name="start" value="{{.value}}" required> {{.label}}{{with .end}} to {{.}}{{end}}</label></div>
 {{end}}</fieldset>
 <input type="hidden" name="t" value="{{$c.token}}">
 <input type="hidden" name="date" value="{{$c.date}}">
