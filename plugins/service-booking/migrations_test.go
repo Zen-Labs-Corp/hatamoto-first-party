@@ -110,9 +110,9 @@ func TestScaffoldTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
 	for _, f := range files {
 		switch f {
-		case "migrations/001_scaffold.sql", "migrations/003_book.sql", "migrations/004_pay.sql", "migrations/006_desk.sql":
+		case "migrations/001_scaffold.sql", "migrations/003_book.sql", "migrations/004_pay.sql", "migrations/005_vouchers.sql", "migrations/006_desk.sql":
 		default:
-			t.Errorf("unexpected migration %s (002 and 005 belong to other parts)", f)
+			t.Errorf("unexpected migration %s (002 belongs to other parts)", f)
 		}
 	}
 }
@@ -167,6 +167,43 @@ func TestPayTables(t *testing.T) {
 	}
 	if strings.Contains(text, "DROP ") {
 		t.Error("004 must only append")
+	}
+}
+
+// TestVoucherTables: 005 only appends; the voucher tables, the named
+// constraints and the four ALTER TABLE statements exist.
+func TestVoucherTables(t *testing.T) {
+	raw, err := os.ReadFile("migrations/005_vouchers.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, tbl := range []string{"sbk_vouchers", "sbk_voucher_ledger", "sbk_voucher_fails"} {
+		if !strings.Contains(text, "CREATE TABLE "+tbl+" (") {
+			t.Errorf("005 does not create %s", tbl)
+		}
+	}
+	for _, name := range []string{
+		"sbk_vouchers_code_key", "sbk_vouchers_secret_key", "sbk_vouchers_form_token_key",
+		"sbk_vouchers_balance_nonneg", "sbk_voucher_ledger_reason", "sbk_voucher_ledger_refund_once",
+		"sbk_bookings_voucher_cents", "sbk_payments_voucher_fk",
+	} {
+		if !strings.Contains(text, name+" ") {
+			t.Errorf("no %s in 005", name)
+		}
+	}
+	for _, alter := range []string{
+		"ALTER TABLE sbk_bookings ADD COLUMN voucher_id ",
+		"ALTER TABLE sbk_bookings ADD COLUMN voucher_cents ",
+		"ALTER TABLE sbk_audit ADD COLUMN voucher_id ",
+		"ALTER TABLE sbk_payments ADD CONSTRAINT sbk_payments_voucher_fk ",
+	} {
+		if !strings.Contains(text, alter) {
+			t.Errorf("005 lacks %q", alter)
+		}
+	}
+	if strings.Contains(text, "DROP ") {
+		t.Error("005 must only append")
 	}
 }
 
