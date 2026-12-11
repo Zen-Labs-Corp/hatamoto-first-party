@@ -55,7 +55,10 @@ func orderLink(o *orderView) [][2]string {
 // parcel is one fulfilment of an order as its mail lists it.
 type parcel struct {
 	TrackingURL string `json:"tracking_url"`
-	Lines       []struct {
+	// More is true when units of the order are still not shipped after this
+	// parcel; only then the mail speaks of part of the order.
+	More  bool `json:"more"`
+	Lines []struct {
 		Name         string `json:"name"`
 		VariantLabel string `json:"variant_label"`
 		Qty          int    `json:"qty"`
@@ -64,7 +67,10 @@ type parcel struct {
 
 // sqlParcel reads the fulfilment $2 of order $1 with the names of its lines;
 // null when the order has no such parcel.
-const sqlParcel = `SELECT COALESCE((SELECT jsonb_build_object('tracking_url', f.tracking_url, 'lines', COALESCE((
+const sqlParcel = `SELECT COALESCE((SELECT jsonb_build_object('tracking_url', f.tracking_url, 'more', EXISTS (
+  SELECT 1 FROM order_lines l WHERE l.order_id = f.order_id AND GREATEST(0, l.qty - l.restocked - COALESCE((
+    SELECT sum((e->>'qty')::int) FROM fulfilments g, jsonb_array_elements(g.lines) e
+    WHERE g.order_id = f.order_id AND g.id <= f.id AND (e->>'pos')::int = l.pos), 0)) > 0), 'lines', COALESCE((
   SELECT jsonb_agg(jsonb_build_object('name', l.name, 'variant_label', l.variant_label, 'qty', (e->>'qty')::int) ORDER BY l.pos)
   FROM jsonb_array_elements(f.lines) e JOIN order_lines l ON l.order_id = f.order_id AND l.pos = (e->>'pos')::int), '[]'::jsonb))
   FROM fulfilments f WHERE f.order_id = $1::bigint AND f.id = $2::bigint), 'null'::jsonb)`
@@ -77,15 +83,18 @@ func loadParcel(orderID, id int64) (*parcel, error) {
 }
 
 // shippedDoc says what left the shop. With a parcel it lists that parcel's
-// lines and its tracking link; without one (a mail queued by 0.1) it speaks of
-// the whole order.
+// lines and its tracking link, and speaks of part of the order only while
+// units remain unshipped after it; without a parcel (a mail queued by 0.1) it
+// speaks of the whole order.
 func shippedDoc(o *orderView, f flow, ref string, p *parcel) mailDoc {
 	d := mailDoc{Subject: "Your order " + ref + " is on its way"}
 	d.Lead = []string{"Order " + ref + " has left the shop."}
 	link := o.TrackingURL
 	if p != nil {
-		d.Subject = "Part of your order " + ref + " is on its way"
-		d.Lead = []string{"Part of order " + ref + " has left the shop."}
+		if p.More {
+			d.Subject = "Part of your order " + ref + " is on its way"
+			d.Lead = []string{"Part of order " + ref + " has left the shop."}
+		}
 		for _, l := range p.Lines {
 			name := plainText(l.Name, false)
 			if l.VariantLabel != "" {

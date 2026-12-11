@@ -937,3 +937,34 @@ func TestEditorCanNoteTagBulkShip(t *testing.T) {
 		}
 	}
 }
+
+// The shipped mail speaks of part of the order only while units remain after
+// its parcel: a full single shipment is "Your order ... is on its way".
+func TestPGShippedMailWording(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	subject := func(id int64, n int) string {
+		t.Helper()
+		fid := count(t, e, `SELECT id FROM (SELECT id, row_number() OVER (ORDER BY id) AS n FROM fulfilments WHERE order_id = $1) x WHERE n = $2`, id, n)
+		m, ok, err := compose(mailOrderShipped, id, strconv.FormatInt(fid, 10))
+		if err != nil || !ok {
+			t.Fatalf("compose: ok %v err %v", ok, err)
+		}
+		return m.Subject
+	}
+	single, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 2, true, 0}, {"p2", "", 1, true, 0}}})
+	if code, m := shipPost(t, single, `{}`); code != 200 {
+		t.Fatalf("ship = %d %v", code, m)
+	}
+	if got := subject(single, 1); !strings.HasPrefix(got, "Your order ") || !strings.HasSuffix(got, " is on its way") {
+		t.Errorf("full single shipment subject = %q", got)
+	}
+	two, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 2, true, 0}, {"p2", "", 1, true, 0}}})
+	shipPost(t, two, `{"lines":[{"pos":1,"qty":2}]}`)
+	shipPost(t, two, `{"lines":[{"pos":2,"qty":1}]}`)
+	if got := subject(two, 1); !strings.HasPrefix(got, "Part of your order ") {
+		t.Errorf("first of two parcels subject = %q", got)
+	}
+	if got := subject(two, 2); !strings.HasPrefix(got, "Your order ") {
+		t.Errorf("last parcel subject = %q", got)
+	}
+}
