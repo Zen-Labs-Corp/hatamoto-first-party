@@ -75,8 +75,8 @@ nothing else breaks.
 3. Open Plugins > Table booking and use the Setup tab, in this order: services, areas, tables,
    combinations and closed dates.
 4. Paste the Stripe secret key (`stripe_secret_key`) and the webhook signing secret
-   (`stripe_webhook_secret`), test mode first. The plugin stores them write-only. The booking pages
-   take them once booking ships, so a guest cannot book yet in the current plugin version.
+   (`stripe_webhook_secret`), test mode first. The plugin stores them write-only. The webhook address
+   is in the [table-booking README](../../plugins/table-booking/README.md).
 5. Create your menus under Content > Menu with diets and allergens. Set `allergen_list`,
    `allergen_notice` and `allergen_checked_on`, and fill in the Allergens page.
 6. Create experiences under Content > Experience and private spaces under Content > Private space.
@@ -91,8 +91,7 @@ nothing else breaks.
 
 ## Data kept
 
-By `table-booking`, in the plugin's own database, as its README describes for the versions that
-add booking:
+By `table-booking`, in the plugin's own database:
 
 - Bookings: 24 months, then anonymised (`retention_booking_months`).
 - Dietary notes: sealed at rest and deleted 30 days after the visit (`retention_diet_days`).
