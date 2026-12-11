@@ -13,7 +13,7 @@ The Phase/owner column names the part that ships each item: `scaffold`, `menu`, 
 | version | `0.1.0` | scaffold | the plugin's own semver |
 | `sdk` | `^0.30` | scaffold | needs `data.seal` (SDK 0.30) and `page_query` (SDK 0.27); `plugin.json` `sdk` matches the `hatamoto.dev/sdk` version in `go.mod` |
 | description | "Appointments with your team: a service menu, staff hours and rooms, online booking with deposits or a card on file, reminders, gift vouchers and a front desk." | scaffold | 158 characters; registry rule 20 to 160, no URL; no `"`, backslash, pipe or `&` |
-| funcs | `price_line`, `bookable`, `staff_line` | menu | template funcs `plugin_service_booking_<func>`, each takes a service entry id and returns plain text: the price line (from-price when `price_to` is empty and per-person overrides differ), `1` or empty when `bookable_online` is on, the who-does-it line. Only the plugin's own sections call them (section 13); themes use sections, never a func. The scaffold declares them in `plugin.json` so the install review does not change |
+| funcs | `price_line`, `bookable`, `staff_line` | scaffold declares, menu implements | template funcs `plugin_service_booking_<func>`, each takes a service entry id and returns plain text: the price line (from-price when `price_to` is empty and per-person overrides differ), `1` or empty when `bookable_online` is on, the who-does-it line. Only the plugin's own sections call them (section 13); themes use sections, never a func. The scaffold declares them in `plugin.json` so the install review does not change |
 
 ## 2. Prefix
 
@@ -264,14 +264,14 @@ Plugin `sections/`. The menu sections read plugin data through the funcs of sect
 | metadata `sbk_kind` | `deposit`, `card`, `voucher`, `fee` | pay | |
 | metadata `sbk_ref` | booking ref or voucher id | pay | |
 | events | `checkout.session.completed`, `checkout.session.expired`, `payment_intent.succeeded`, `payment_intent.payment_failed`, `charge.refunded` | pay | one row each is also fine |
-| idempotency | by event id in `sbk_webhook_events`; outgoing `Idempotency-Key: sbk-<kind>-<id>-<attempt>`, attempt = the count of earlier `sbk_payments` rows for that booking and kind, so a restarted Checkout is a new key | pay | |
+| idempotency | by event id in `sbk_webhook_events`; outgoing `Idempotency-Key: sbk-<kind>-<id>-<attempt>`, attempt = the count of earlier `sbk_payments` rows for that booking and kind. `POST /book/pay` and `POST /vouchers/buy` insert a row with `status` `pending` and the `stripe_session_id` when they create each Checkout session, so an expired session still advances the counter and a restarted Checkout is a new key. A voucher purchase has no booking: its key is `sbk-voucher-<voucher id>-<attempt>`, counting that voucher's `sbk_payments` rows | pay | |
 
 ## 15. Tokens and seal contexts
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| token kind `hold` | `/appointments/details`, `POST /book/details`, `POST /book/pay`, `POST /book/confirm` | book | the hold token; refused on every other page |
-| token kind `booking` | `/appointments/confirmed`, manage page and its POSTs | book | confirm swaps the hold token for a `booking` token |
+| token kind `hold` | `/appointments/details`, `POST /book/details`, `POST /book/pay`, `POST /book/confirm`, `POST /vouchers/check` (vouchers) | book | the hold token; refused on every other page |
+| token kind `booking` | `/appointments/confirmed`, manage page and its POSTs | book | `POST /book/confirm` swaps the hold token for a `booking` token; `POST /book/pay` also mints the `booking` token (the `sbk_bookings` row exists since details) and puts it in the Stripe `success_url` to `/appointments/confirmed`, which shows a confirming note until the webhook sets `confirmed` |
 | token kind `ics` | `GET /ics/{token}` | book | |
 | token kind `voucher` | `/voucher?t=`, `/gift-vouchers?t=` | vouchers | |
 | HMAC key | `sbk_meta` key `token_key` | scaffold | |
@@ -336,7 +336,7 @@ Vertical words are allowed here only.
 | schemas | `service`, `team-member`, `service-booking-page` | kit | 3 of 16; the appendices below |
 | pages | `home` (homepage), `gallery`, `gift-vouchers`, `new-clients`, `visit`, `about`, `careers`, `faq`, `policies`, `contact`, `privacy`, `appointments`, `details`, `confirmed`, `my-appointment`, `voucher` | kit | 16 of 32; `details`, `confirmed` under `appointments`; no `services` or `team` page: `/services` and `/team` are the archive pages (`archive_path`), because `check-kit.sh` step 6 refuses a plugin section on a kit page outside `page_paths` |
 | plugins | `service-booking` `^0.1` (grant all), `reviews`, `social-feeds`, `popups`, `form-alerts`, `subscriber-sync` | kit | 6 of 8 |
-| theme | `ikigai` `>=0.2.0 <1.0.0`, activate | kit, theme | the published ikigai is 0.1.0 and KITS checks the range against the registry, so the theme release (next minor 0.2.0) lands before the kit PR; layouts `archive-service` and `archive-team-member` call `section-dispatch` for `service_menu` and `team_grid`; single service: `{{with .Entity}}{{template "section-dispatch" dict "Type" "book_button" "Content" (dict "service" .ID)}}{{end}}`; single team-member: same with `(dict "staff" .ID)`; never name a `plugin_service_booking_*` func or a `plugin/service-booking/` partial |
+| theme | `ikigai` `>=0.2.0 <1.0.0`, activate | kit, theme | the published ikigai is 0.1.0 and KITS checks the range against the registry, so the theme release (next minor 0.2.0) lands before the kit PR; layouts `archive-service` and `archive-team-member` call `section-dispatch` for `service_menu` and `team_grid`; single service: `book_button` with `service` prints the override-aware price line (the same `price_line` output, produced inside the plugin section) above the button, so the single page needs no theme func and the entry's own `price_from` field is not printed by the layout; `{{with .Entity}}{{template "section-dispatch" dict "Type" "book_button" "Content" (dict "service" .ID)}}{{end}}`; single team-member: same with `(dict "staff" .ID)`; never name a `plugin_service_booking_*` func or a `plugin/service-booking/` partial |
 | menus | `header` (Services, Team, Gallery, Gift vouchers, Visit, Book -> `/appointments`), `footer` (New clients, Policies, FAQ, Careers, Contact, Privacy, Manage my booking -> `/my-appointment`) | kit | |
 | switches | `homepage: home` | kit | comments off |
 | kit `sdk` | `"sdk": "^0.30"` | kit | |
