@@ -11,13 +11,14 @@ const (
 // ($1) and anonymises their bookings in the same statement: no client, no name,
 // no manage link and no Stripe customer or card, while the times, the status
 // and the money stay for the accounts. Their notes go by ON DELETE CASCADE and
-// their test records with them. A client with a visit on or after the cut, or
-// with a held, booked or arrived visit, is kept. $2 the batch size. Rows
+// their test records with them. A client with a booking starting on or after
+// the cut is kept, whatever its status; one whose bookings all started before
+// it is not, even when a past visit was never marked done. $2 the batch size. Rows
 // another run has locked are skipped.
 const retainClientsSQL = `WITH c AS (SELECT cl.id FROM sbk_clients cl
    WHERE COALESCE(cl.last_visit_at, cl.created_at) < $1::timestamptz
      AND NOT EXISTS (SELECT 1 FROM sbk_bookings b WHERE b.client_id = cl.id
-       AND (b.starts_at >= $1::timestamptz OR b.status IN ('held', 'confirmed', 'arrived')))
+       AND b.starts_at >= $1::timestamptz)
    ORDER BY cl.id LIMIT $2::int FOR UPDATE SKIP LOCKED),
  b AS (UPDATE sbk_bookings SET client_id = NULL, guest_name = '', secret = NULL,
      stripe_customer_id = NULL, stripe_payment_method_id = NULL, updated_at = now()

@@ -51,8 +51,8 @@ func TestRetentionKeepsClientWithFutureBooking(t *testing.T) {
 	seedSalon(t, e)
 	// Last seen long ago, but booked ahead.
 	client, _ := retainClient(t, e, "ahead", "2024-06-01T10:00:00Z", "2027-03-01T10:00:00Z", "confirmed")
-	// Last seen long ago, with a live booking in the past (never closed).
-	other, _ := retainClient(t, e, "open", "2024-06-01T10:00:00Z", "2024-06-01T10:00:00Z", "arrived")
+	// Last seen long ago, with a booking inside the retention window.
+	other, _ := retainClient(t, e, "window", "2024-06-01T10:00:00Z", "2025-02-01T10:00:00Z", "confirmed")
 	retain(t)
 	for _, c := range []int64{client, other} {
 		if n := count(t, e, `SELECT count(*) FROM sbk_clients WHERE id = $1`, c); n != 1 {
@@ -61,6 +61,22 @@ func TestRetentionKeepsClientWithFutureBooking(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM sbk_client_notes`); n != 2 {
 		t.Error("notes of kept clients were deleted")
+	}
+}
+
+// A visit that was never marked done stays confirmed for good; it must not
+// keep the client past the retention window.
+func TestRetentionDeletesClientWithOldUnmarkedBooking(t *testing.T) {
+	e := openPG(t)
+	seedSalon(t, e)
+	client, booking := retainClient(t, e, "unmarked", "2024-06-01T10:00:00Z", "2024-06-01T10:00:00Z", "confirmed")
+	retain(t)
+	if n := count(t, e, `SELECT count(*) FROM sbk_clients WHERE id = $1`, client); n != 0 {
+		t.Error("the client with an old confirmed booking is still there")
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_bookings WHERE id = $1 AND client_id IS NULL AND guest_name = '' AND secret IS NULL
+      AND stripe_customer_id IS NULL AND status = 'confirmed'`, booking); n != 1 {
+		t.Error("the booking is not anonymised")
 	}
 }
 
