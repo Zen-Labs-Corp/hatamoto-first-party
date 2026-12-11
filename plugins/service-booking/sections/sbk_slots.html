@@ -1,0 +1,44 @@
+{{define "section-sbk_slots"}}{{$c := .Content}}{{if $c.steps}}<section class="sbk sbk-slots">
+<ol class="sbk-steps">
+{{range $c.steps}}{{if .current}}<li class="sbk-step" aria-current="step">{{.label}} <small>{{.of}}</small></li>{{else}}<li class="sbk-step">{{.label}} <small>{{.of}}</small></li>{{end}}
+{{end}}</ol>
+{{with $c.problem}}<p role="alert">{{.}}</p>{{end}}
+{{if $c.choose}}<h2>Choose a service</h2>
+<ul>
+{{range $c.choose}}<li><a href="{{.href}}">{{.name}}</a> <small>{{.minutes_text}}</small></li>
+{{end}}</ul>
+{{else}}<h2>Book</h2>
+<ul>
+{{range $c.services}}<li>{{.name}} <small>{{.minutes_text}}</small> <a href="{{.remove_href}}">Remove</a></li>
+{{end}}</ul>
+{{with $c.add}}<details>
+<summary>Add another service</summary>
+<ul>
+{{range .}}<li><a href="{{.href}}">{{.name}}</a></li>
+{{end}}</ul>
+</details>
+{{end}}<nav aria-label="With">
+<p>With
+{{range $c.people}}{{if .current}}<a href="{{.href}}" aria-current="true">{{.name}}</a>{{else}}<a href="{{.href}}">{{.name}}</a>{{end}}
+{{end}}</p>
+</nav>
+<nav aria-label="Day">
+<p>{{with $c.earlier}}<a href="{{.}}">Earlier</a>{{end}}
+{{range $c.days}}{{if .empty}}<span aria-disabled="true">{{.label}}</span>{{else if .current}}<a href="{{.href}}" aria-current="date">{{.label}}</a>{{else}}<a href="{{.href}}">{{.label}}</a>{{end}}
+{{end}}{{with $c.later}}<a href="{{.}}">Later</a>{{end}}</p>
+</nav>
+{{with $c.rule_note}}<p>{{.}}</p>{{end}}
+{{if $c.times}}<form method="post" action="{{$c.action}}">
+<fieldset>
+<legend>Times on {{$c.date}}</legend>
+{{range $c.times}}<label class="sbk-slot"><input type="radio" name="start" value="{{.value}}" required> {{.label}}</label>
+{{end}}</fieldset>
+{{range $c.service_ids}}<input type="hidden" name="service" value="{{.}}">
+{{end}}{{with $c.staff}}<input type="hidden" name="staff" value="{{.}}">
+{{end}}<input type="hidden" name="date" value="{{$c.date}}">
+<input type="hidden" name="ft" value="{{$c.ft}}">
+<div hidden><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+<button type="submit">Continue</button>
+</form>
+{{else}}<p>{{$c.no_times}}</p>
+{{end}}{{end}}</section>{{end}}{{end}}

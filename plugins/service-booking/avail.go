@@ -11,6 +11,16 @@ import (
 // counts as full: a slot is never offered from partial data.
 const maxBusyRows = 20000
 
+// catalogExpr is the services a client can pick from, in menu order: active
+// and bookable online (a service that takes a payment is listed too: choosing
+// it shows "call to book"). At most 30.
+const catalogExpr = `COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.service_id, 'name', c.name, 'minutes', c.duration_minutes)
+   ORDER BY c.sort, c.name, c.service_id) FROM (SELECT * FROM sbk_services WHERE active AND bookable_online
+   ORDER BY sort, name, service_id LIMIT 30) c), '[]'::jsonb)`
+
+// catalogSQL reads the catalog alone, for the page that has no service yet.
+const catalogSQL = `SELECT jsonb_build_object('catalog', ` + catalogExpr + `)`
+
 // availSQL is the whole availability read in ONE statement: $1 the service ids
 // as a text array literal ("{a,b}"), $2 the chosen person (0 = anyone), $3 and
 // $4 the window [s, e) in UTC, $5 the booking whose own cells are ignored
@@ -21,8 +31,8 @@ const maxBusyRows = 20000
 // same rule the writers use, so time off, blocks, bookings and live holds all
 // show up here.
 const availSQL = `WITH ids AS (SELECT id, ord FROM unnest($1::text[]) WITH ORDINALITY AS u(id, ord)),
- svc AS (SELECT s.*, ids.ord FROM ids JOIN sbk_services s ON s.service_id = ids.id),
- ppl AS (SELECT p.id, p.name, p.sort FROM sbk_staff p
+ svc AS (SELECT s.*, ids.ord FROM ids JOIN sbk_services s ON s.service_id = ids.id OR (s.slug <> '' AND s.slug = ids.id)),
+ ppl AS (SELECT p.id, p.name, p.sort, p.entry_id, p.slug FROM sbk_staff p
    WHERE p.active AND p.bookable AND ($2::bigint = 0 OR p.id = $2::bigint)
      AND NOT EXISTS (SELECT 1 FROM svc WHERE EXISTS (SELECT 1 FROM sbk_staff_services x WHERE x.service_id = svc.service_id)
        AND NOT EXISTS (SELECT 1 FROM sbk_staff_services x WHERE x.service_id = svc.service_id AND x.staff_id = p.id))),
@@ -36,6 +46,7 @@ const availSQL = `WITH ids AS (SELECT id, ord FROM unnest($1::text[]) WITH ORDIN
      AND ($5::bigint = 0 OR c.booking_id IS DISTINCT FROM $5::bigint)
    LIMIT 20001)
 SELECT jsonb_build_object(
+ 'catalog', ` + catalogExpr + `,
  'services', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', s.service_id, 'name', s.name, 'minutes', s.duration_minutes,
      'buffer', s.buffer_after_minutes, 'price_cents', COALESCE(s.price_from_cents, 0), 'payment_mode', s.payment_mode,
      'bookable_online', s.bookable_online, 'active', s.active,
@@ -50,6 +61,7 @@ SELECT jsonb_build_object(
          JOIN sbk_resources r ON r.id = sr.resource_id AND r.active WHERE sr.service_id = s.service_id), '[]'::jsonb)
    ) ORDER BY s.ord) FROM svc s), '[]'::jsonb),
  'people', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name,
+     'entry_id', COALESCE(p.entry_id, ''), 'slug', p.slug,
      'hours', COALESCE((SELECT jsonb_agg(jsonb_build_object('weekday', h.weekday, 'start', h.start_minute, 'end', h.end_minute)
         ORDER BY h.weekday, h.start_minute) FROM sbk_hours h WHERE h.staff_id = p.id), '[]'::jsonb))
      ORDER BY p.sort, p.name, p.id) FROM ppl p), '[]'::jsonb),
@@ -86,9 +98,11 @@ type availSpan struct {
 }
 
 type availPerson struct {
-	ID    int64       `json:"id"`
-	Name  string      `json:"name"`
-	Hours []availSpan `json:"hours"`
+	ID      int64       `json:"id"`
+	Name    string      `json:"name"`
+	EntryID string      `json:"entry_id"`
+	Slug    string      `json:"slug"`
+	Hours   []availSpan `json:"hours"`
 }
 
 type busyCell struct {
@@ -97,7 +111,15 @@ type busyCell struct {
 	Cell int64  `json:"c"` // unix / 300
 }
 
+// catalogEntry is one service of the menu the slots page lists.
+type catalogEntry struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Minutes int    `json:"minutes"`
+}
+
 type availability struct {
+	Catalog  []catalogEntry `json:"catalog"`
 	Services []availService `json:"services"`
 	People   []availPerson  `json:"people"`
 	Busy     []busyCell     `json:"busy"`

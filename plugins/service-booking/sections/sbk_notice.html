@@ -1,0 +1,7 @@
+{{define "section-sbk_notice"}}{{$c := .Content}}{{if $c.title}}<section class="sbk sbk-notice">
+<h2>{{$c.title}}</h2>
+<p>{{$c.text}}</p>
+{{with $c.tel}}<p><a href="tel:{{.}}">{{$c.phone}}</a></p>
+{{end}}{{with $c.mailto}}<p><a href="mailto:{{.}}">{{.}}</a></p>
+{{end}}<p><a href="{{$c.back}}">{{$c.back_label}}</a></p>
+</section>{{end}}{{end}}
