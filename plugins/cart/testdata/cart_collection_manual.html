@@ -1,0 +1,23 @@
+<div class="cart cart-filter">
+<h2>Our picks</h2>
+<form method="get" action="/collections">
+<input type="hidden" name="c" value="picks">
+<label>From <input type="number" name="min" min="0" value=""></label>
+<label>To <input type="number" name="max" min="0" value=""></label>
+<label><input type="checkbox" name="avail" value="1"> In stock only</label>
+<label>Sort <select class="cart-sort" name="sort">
+<option value="new">Newest</option>
+<option value="price_asc">Price, low to high</option>
+<option value="price_desc">Price, high to low</option>
+<option value="title">Title</option>
+<option value="manual" selected>Manual order</option>
+</select></label>
+<button class="cart-button" type="submit">Show</button>
+</form>
+<p>3 products</p>
+<ul>
+<li><a href="/products/p01">P01</a> <span>£10 <span>was £12</span></span></li>
+<li><a href="/products/p02">P02</a> <span>£10</span> <span>Only 2 left</span></li>
+<li><a href="/products/p03">P03</a> <span>£10</span></li>
+</ul>
+</div>

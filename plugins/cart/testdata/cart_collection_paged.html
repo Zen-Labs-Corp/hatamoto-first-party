@@ -1,0 +1,23 @@
+<div class="cart cart-filter">
+<h2>Summer</h2>
+<form method="get" action="/collections">
+<input type="hidden" name="c" value="summer">
+<label>From <input type="number" name="min" min="0" value=""></label>
+<label>To <input type="number" name="max" min="0" value=""></label>
+<label><input type="checkbox" name="avail" value="1"> In stock only</label>
+<label>Sort <select class="cart-sort" name="sort">
+<option value="new" selected>Newest</option>
+<option value="price_asc">Price, low to high</option>
+<option value="price_desc">Price, high to low</option>
+<option value="title">Title</option>
+</select></label>
+<button class="cart-button" type="submit">Show</button>
+</form>
+<p>200 products</p>
+<ul>
+<li><a href="/products/p01">P01</a> <span>£10 <span>was £12</span></span></li>
+<li><a href="/products/p02">P02</a> <span>£10</span> <span>Only 2 left</span></li>
+<li><a href="/products/p03">P03</a> <span>£10</span></li>
+</ul>
+<nav class="cart-pager" aria-label="Pages"><a href="/collections?c=summer&amp;page=4">Previous page</a> <a href="/collections?c=summer">1</a> <a href="/collections?c=summer&amp;page=3">3</a> <a href="/collections?c=summer&amp;page=4">4</a> <span aria-current="page">5</span> <a href="/collections?c=summer&amp;page=6">6</a> <a href="/collections?c=summer&amp;page=7">7</a> <a href="/collections?c=summer&amp;page=9">9</a> <a href="/collections?c=summer&amp;page=6">Next page</a></nav>
+</div>

@@ -319,3 +319,66 @@ func TestSectionOptionBackorderNote(t *testing.T) {
 		t.Errorf("continue variant with stock: %s", html)
 	}
 }
+
+// collectionFixtureCards are n product cards named P01...
+func collectionFixtureCards(n int) []productCard {
+	var cards []productCard
+	for i := 1; i <= n; i++ {
+		c := productCard{Title: fmt.Sprintf("P%02d", i), URL: fmt.Sprintf("/products/p%02d", i), Price: "£10"}
+		if i == 1 {
+			c.Compare = "£12"
+		}
+		if i == 2 {
+			c.Stock = "Only 2 left"
+		}
+		cards = append(cards, c)
+	}
+	return cards
+}
+
+func TestSectionCollectionList(t *testing.T) {
+	out := renderSection(t, "cart_collection", collectionListContent([]collectionCard{
+		{Title: "All products", Slug: "all", Count: 12, HasCount: true},
+		{Title: "Knit & wool", Description: "Warm <things>", Slug: "knit-wool", Count: 1, HasCount: true},
+		{Title: "Later", Slug: "later"},
+	}))
+	golden(t, "cart_collection_list", out)
+}
+
+func TestSectionCollectionEmpty(t *testing.T) {
+	c := collection{Slug: "summer", Title: "Summer", Kind: kindRules}
+	v := collectionView{Sort: sortNew, Page: 1}
+	golden(t, "cart_collection_empty", renderSection(t, "cart_collection", collectionContent(c, v, nil, nil, 0, 1, "GBP")))
+	// An empty section prints nothing at all.
+	if out := renderSection(t, "cart_collection", map[string]any{}); out != "" {
+		t.Errorf("no content gave %q", out)
+	}
+}
+
+func TestSectionCollectionFiltered(t *testing.T) {
+	c := collection{Slug: "summer", Title: "Summer", Description: "Light & bright", Kind: kindRules}
+	v := collectionView{Min: 1000, Max: 5000, Avail: true, Opts: []optPair{{1, "Red"}, {2, "S,M"}}, Sort: sortPriceAsc, Page: 1, Filtered: true}
+	groups := []optGroup{{Pos: 1, Label: "Colour", Values: []string{"Red", "Blue"}}, {Pos: 2, Label: "Size", Values: []string{"S,M", "L"}}}
+	out := renderSection(t, "cart_collection", collectionContent(c, v, groups, collectionFixtureCards(2), 2, 1, "GBP"))
+	golden(t, "cart_collection_filtered", out)
+	if strings.Contains(out, "<script") || strings.Contains(out, "onchange") {
+		t.Error("the filter needs no script")
+	}
+}
+
+func TestSectionCollectionPaged(t *testing.T) {
+	c := collection{Slug: "summer", Title: "Summer", Kind: kindRules}
+	v := collectionView{Sort: sortNew, Page: 5}
+	out := renderSection(t, "cart_collection", collectionContent(c, v, nil, collectionFixtureCards(3), 200, 9, "GBP"))
+	golden(t, "cart_collection_paged", out)
+}
+
+func TestSectionCollectionManual(t *testing.T) {
+	c := collection{Slug: "picks", Title: "Our picks", Kind: kindManual}
+	v := collectionView{Sort: sortManual, Page: 1}
+	out := renderSection(t, "cart_collection", collectionContent(c, v, nil, collectionFixtureCards(3), 3, 1, "GBP"))
+	golden(t, "cart_collection_manual", out)
+	if !strings.Contains(out, `<option value="manual" selected>`) {
+		t.Error("manual order is not the selected sort")
+	}
+}
