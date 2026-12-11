@@ -560,7 +560,7 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `010_mail_texts.sql` | `mail_texts` | 0.2 | cart-emails | |
 | `mail_texts` columns | `name`, `subject`, `intro`, `footer`, `updated_by` | 0.2 | cart-emails | `name` is a section 29 email name; no row is the built-in text |
 | `011_downloads.sql` | `downloads`, `orders.digital_consent_at` | 0.3 | cart-digital | |
-| `downloads` columns | `order_id`, `pos`, `media_ids`, `used`, `max_uses`, `until` | 0.3 | cart-digital | `max_uses` from `download_limit`, `until` from `download_days` |
+| `downloads` columns | `id`, `order_id`, `pos`, `media_id`, `token_hash`, `used`, `counted_at`, `max_uses`, `until` | 0.3 | cart-digital | one row per file of an order line (one token per file); `token_hash` is the sha-256 of the token in the link, as `reminders`; `max_uses` from `download_limit`, `until` from `download_days` |
 | `orders.digital_consent_at` | timestamptz | 0.3 | cart-digital | the digital content consent tick |
 | `012_gift_cards.sql` | `gift_cards`, `gift_card_moves`, `gift_card_fails`, `orders.giftcard_total` | 0.3 | cart-giftcards | |
 | `gift_cards` columns | `id`, `code_hash`, `last4`, `initial`, `balance`, `currency`, `order_id`, `actor`, `recipient_email`, `message`, `send_at`, `sent_at`, `expires_at`, `disabled_at` | 0.3 | cart-giftcards | `code_hash` sha-256 of the normalised code, the code is never stored; `order_id` NULL and `actor` set when staff issue it; `expires_at` NULL is never |
@@ -594,7 +594,7 @@ Served at `/p/cart<path>`, `public: true`. Core answers every plugin route with 
 | `POST /orders` | public | 0.2 | cart-emails | field `email`; sends `orders_lookup`; 303 to `/orders?sent=1` for every address, known or not; rate limited per address |
 | `POST /gift-card` | public | 0.3 | cart-giftcards | field `code`; balance check under the gift card guard: a code that is not 16 valid characters or not a live card counts one failure in `gift_card_fails` for `cart:<cart cookie id>` (when the cookie is set) and for `all`; at `max_gift_fails_cart` or `max_gift_fails_all` in the current hour the lookup is skipped and the answer is the unknown code answer; one rule for both routes, no client address needed; 303 to `/gift-card` with the answer in the `msg` cookie (`gcbal` or `gcnone`); an unknown, expired, disabled or blocked code gets the same `gcnone` answer |
 | `POST /gift-card/apply` | public | 0.3 | cart-giftcards | field `code` applies a card to the cart, `remove=1` removes it; 303 to `/cart` (a refused code sets `msg` `gcnone`); same gift card guard as `POST /gift-card`; with Stripe Tax on, a card pays whole orders only |
-| `GET /dl/{id}` | public | 0.3 | cart-digital | `{id}` is an unguessable download token, not a row number; counts one use, then 303 to the signed same-site `/-/pm/` link (10 minutes) |
+| `GET /dl/{id}` | public | 0.3 | cart-digital | `{id}` is the unguessable download token of one file (looked up by `token_hash`), not a row number; a use is counted only when `counted_at` is older than the signed link window (10 minutes), so a link scanner, a repeat or a resumed download does not burn a second use; then 303 to the path part of the `media.sign` url (strip scheme and host: core refuses an absolute `Location`) |
 | `POST /remind/unsubscribe` | public | 0.3 | cart-recovery | one-click unsubscribe (RFC 8058): the `List-Unsubscribe` header of `checkout_reminder` and `stock_alert_back` points here with `?t=<token>` as an absolute `https://` URL (core refuses http and paths) built from the site base URL the plugin last saw in `jsonld.enrich`, kept by the plugin; with none known the header is left out and the body link remains; same answer for every token; the email body link is the page `/unsubscribe` (section 26), never a route |
 | `POST /alert` | public | 0.3 | cart-recovery | fields `entry`, `variant`, `email`; back-in-stock double opt-in; one row per (`email_hash`, product, variant), a repeat sends nothing; `stock_alert_confirm` goes from the `mail` cron within `max_alert_mails_hour` and `max_recovery_mails_hour`, the rest wait for the next hour; the answer is the same 303 to the product page for every case |
 | `POST /alert/confirm` | public | 0.3 | cart-recovery | field `t` (token) from the `/alert` page; sets `consent_at`; 303 to the product page; a GET never confirms |
@@ -670,7 +670,7 @@ Appended to section 16.1; the keys there keep their meaning. Value is the defaul
 | `tax_id_collection` | false | 0.2 | cart-shipping-tax | Stripe Checkout tax id field |
 | `gift_card_expiry_months` | 0 | 0.3 | cart-giftcards | 0 is never |
 | `remind_after_minutes` | 60 | 0.3 | cart-recovery | after the hold expires |
-| `download_limit` | 5 | 0.3 | cart-digital | downloads per line |
+| `download_limit` | 5 | 0.3 | cart-digital | downloads per file |
 | `download_days` | 30 | 0.3 | cart-digital | days after payment |
 | `stripe_customer` | false | 0.4 | cart-accounts | one Stripe customer per member |
 
