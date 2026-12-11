@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"math"
 	"slices"
 	"strings"
 )
@@ -9,9 +10,12 @@ import (
 type config struct {
 	Schemas     []string
 	AllowChange bool
+	MinCount    int
 }
 
-func defaultConfig() config { return config{Schemas: []string{"post"}} }
+const defaultMinCount = 3
+
+func defaultConfig() config { return config{Schemas: []string{"post"}, MinCount: defaultMinCount} }
 
 // loadConfig reads the settings. Any error gives the defaults; one bad field
 // does not drop the others.
@@ -19,6 +23,7 @@ func loadConfig() config {
 	var raw struct {
 		Schemas     json.RawMessage `json:"schemas"`
 		AllowChange json.RawMessage `json:"allow_change"`
+		MinCount    json.RawMessage `json:"min_count"`
 	}
 	c := defaultConfig()
 	if err := callHost("settings.get", struct{}{}, &raw); err != nil {
@@ -36,6 +41,10 @@ func loadConfig() config {
 	var allow bool
 	if json.Unmarshal(raw.AllowChange, &allow) == nil {
 		c.AllowChange = allow
+	}
+	var mc float64
+	if json.Unmarshal(raw.MinCount, &mc) == nil && mc >= 1 && mc <= 1e6 && mc == math.Trunc(mc) {
+		c.MinCount = int(mc)
 	}
 	return c
 }
