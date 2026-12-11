@@ -31,7 +31,7 @@
 {{if $c.times}}<form method="post" action="{{$c.action}}">
 <fieldset>
 <legend>Times on {{$c.date}}</legend>
-{{range $c.times}}<label class="sbk-slot"><input type="radio" name="start" value="{{.value}}" required> {{.label}}</label>
+{{range $c.times}}<div class="sbk-slot"><label><input type="radio" name="start" value="{{.value}}" required> {{.label}}</label></div>
 {{end}}</fieldset>
 {{range $c.service_ids}}<input type="hidden" name="service" value="{{.}}">
 {{end}}{{with $c.staff}}<input type="hidden" name="staff" value="{{.}}">

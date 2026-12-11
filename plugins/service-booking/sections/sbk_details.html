@@ -13,7 +13,7 @@
 <label>Mobile (optional) <input type="tel" name="phone" maxlength="40" autocomplete="tel"></label>
 {{with $c.test}}<fieldset>
 <legend>{{.rule}}</legend>
-{{range .times}}<label class="sbk-slot"><input type="radio" name="test_start" value="{{.value}}"> {{.label}}</label>
+{{range .times}}<div class="sbk-slot"><label><input type="radio" name="test_start" value="{{.value}}"> {{.label}}</label></div>
 {{end}}{{with .none}}<p>{{.}}</p>
 {{end}}<label><input type="radio" name="test_start" value=""> {{.have}}</label>
 </fieldset>

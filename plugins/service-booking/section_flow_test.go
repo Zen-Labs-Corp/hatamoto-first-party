@@ -144,3 +144,13 @@ func TestNoticeSection(t *testing.T) {
 		t.Errorf("an empty notice rendered %q", out)
 	}
 }
+
+// A radio and its text sit in one label inside one block, so the circle and
+// the time cannot land on different lines.
+func TestSlotRadiosShareALabel(t *testing.T) {
+	out := renderFlow(t, "sbk_slots", slotsContent())
+	re := regexp.MustCompile(`<div class="sbk-slot"><label><input type="radio"[^>]*> [^<]+</label></div>`)
+	if n := len(re.FindAllString(out, -1)); n < 2 {
+		t.Errorf("want each time radio and text in one label in one block, matched %d:\n%s", n, out)
+	}
+}
