@@ -24,7 +24,7 @@ globalThis.document = { createElement: (tag) => new FakeNode(tag), querySelector
 const {
   TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
   itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
-  paidText, paidForm, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
+  paidText, paidForm, voucherButtons, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
   state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult,
 } = require("./app.js");
 
@@ -292,6 +292,13 @@ assert.equal(sellResult({ code: "GV-ABCD-EFGH", view_url: "" }).find((n) => n.ta
 assert.equal(sellResult({ code: "GV-ABCD-EFGH", view_url: "javascript:alert(1)" }).find((n) => n.tagName === "input").length, 0);
 }
 
+
+// The desk and a client record offer Redeem and Sell, which open the Vouchers tab.
+{
+  const labels = voucherButtons().map((b) => b.textContent);
+  assert.deepEqual(labels, ["Redeem a voucher", "Sell a voucher"]);
+  assert.ok(voucherButtons().every((b) => b.tagName === "button" && typeof b.listeners.click === "function"));
+}
 
 // Paying at the desk with a voucher asks for its code; the field shows only for that method.
 {

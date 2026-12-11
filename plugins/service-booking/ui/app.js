@@ -482,13 +482,17 @@ async function openDesk() {
     out.push(table);
   }
   out.push(detail);
-  const foot = el("div", { className: "row" });
-  if (TABS.includes("vouchers")) {
-    foot.append(button(STRINGS.redeemVoucher, () => showTab("vouchers")), button(STRINGS.sellVoucher, () => showTab("vouchers")));
-  }
+  const foot = el("div", { className: "row" }, ...voucherButtons());
   foot.append(ownerOnly(csvButton(bookingsCsvPath(state.deskDate), STRINGS.exportBookings)));
   out.push(foot);
   panel.replaceChildren(...out);
+}
+
+// voucherButtons are the two shortcuts to the Vouchers tab, kept on the desk
+// and on a client's record: none while the page has no such tab.
+function voucherButtons() {
+  if (!TABS.includes("vouchers")) return [];
+  return [button(STRINGS.redeemVoucher, () => showTab("vouchers")), button(STRINGS.sellVoucher, () => showTab("vouchers"))];
 }
 
 // csvButton shows the export address in a field: the sandboxed frame cannot download.
@@ -664,7 +668,8 @@ async function openClientRecord(id) {
 
   const head = el("div", { className: "box" }, el("h2", { textContent: c.name }),
     text([c.email, c.phone].filter(Boolean).join(DOT), "muted"),
-    text(recordLine(c)), text(c.marketing_opt_in ? STRINGS.marketingYes : STRINGS.marketingNo, "muted"));
+    text(recordLine(c)), text(c.marketing_opt_in ? STRINGS.marketingYes : STRINGS.marketingNo, "muted"),
+    el("div", { className: "row" }, ...voucherButtons()));
 
   const notes = el("div", {}, el("h3", { textContent: STRINGS.notesHead }));
   if (data.notes.length === 0) notes.append(text(STRINGS.noNotes, "muted"));
@@ -1277,7 +1282,7 @@ if (typeof module !== "undefined") {
   module.exports = {
     TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
     itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
-    paidText, paidForm, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
+    paidText, paidForm, voucherButtons, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
     state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult,
   };
 }
