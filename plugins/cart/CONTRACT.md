@@ -10,7 +10,7 @@ The Phase/owner column names the part that ships each item: `contract`, `cart-ca
 |---|---|---|---|
 | name | `cart` | contract | manifest `name` |
 | DB schema | `plugin_cart` | contract | one schema per plugin |
-| version | `0.1.1` | contract | the contract scaffold declares it; first release after `cart-discovery` and `cart-admin` |
+| version | `0.1.2` | contract | the contract scaffold declares it; first release after `cart-discovery` and `cart-admin` |
 | `sdk` | `^0.30` | contract | no 0.31 feature needed; 0.31 adds only `access_provider` |
 | description | `Sell products from your own site: buy box with variants and live stock, cart, Stripe Checkout, delivery or collection, orders and refunds.` | contract | 138 characters |
 
@@ -281,7 +281,7 @@ Schema `plugin_cart`. Per plugin, goose Up only; append, never renumber.
 | `cart-steps` | `/order` | cart-checkout | |
 | `cart-step` | `/order` | cart-checkout | modifiers `is-done`, `is-current` |
 | `cart-withdraw` | `/order?w=...` | cart-discovery | |
-| `cart-notice` | any cart page | cart-catalogue | |
+| `cart-notice` | any cart page | cart-catalogue | the buy box, cart, checkout and pay step error notices carry `role="alert"`; the shared `cart_notice` section does not; the checkout step-1 error also has `id="cart-error"`, `tabindex="-1"` and `autofocus`, and only the tick error marks the boxes `aria-invalid` |
 | `cart-testmode` | `/checkout` | cart-checkout | |
 | `cart-pickup` | `/order` | cart-checkout | the collection location card: heading "Collect from", then name, address, hours, instructions, ready text |
 | `cart-badge` | product cards and archives | cart-catalogue | modifiers `is-sold-out`, `is-low` |
@@ -375,7 +375,7 @@ Every section's markup must avoid the elements core's section check bans: `scrip
       </select>
     </label>
     <p class="cart-buy__stock">Only 3 left</p>
-    <input class="cart-buy__qty" type="number" name="qty" value="6" min="6" step="6">
+    <label>Quantity <input class="cart-buy__qty" type="number" name="qty" value="6" min="6" step="6"></label>
     <button class="cart-button cart-buy__add" type="submit">Add to cart</button>
   </form>
   <p class="cart-buy__incart">6 in your cart</p>

@@ -150,7 +150,7 @@ func TestPageMessageCookie(t *testing.T) {
 		t.Errorf("cookies = %+v", out.SetCookies)
 	}
 	html := renderSection(t, "cart_buy", out.Blocks[1].Content)
-	if !strings.Contains(html, `<p class="cart-notice">Limit 2 per order.</p>`) {
+	if !strings.Contains(html, `<p class="cart-notice" role="alert">Limit 2 per order.</p>`) {
 		t.Errorf("html = %s", html)
 	}
 	// An unknown code shows nothing but is still cleared.

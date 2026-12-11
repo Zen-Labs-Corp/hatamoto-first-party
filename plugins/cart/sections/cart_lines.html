@@ -1,14 +1,14 @@
 {{define "section-cart_lines"}}{{$c := .Content}}<div class="cart cart-lines">
 <h2>{{$c.count_text}}</h2>
-{{if $c.message}}<p class="cart-notice">{{$c.message}}</p>
+{{if $c.message}}<p class="cart-notice" role="alert">{{$c.message}}</p>
 {{end}}{{range $c.lines}}<div class="cart-line">
 <span>{{.name}}{{if .variant_label}}, {{.variant_label}}{{end}}</span>
 <span>{{.price_text}}</span>{{if .price_updated}}
 <span>Price updated</span>{{end}}{{if .ok}}
-<form action="/p/cart/update" method="post"><input type="hidden" name="entry" value="{{.product_id}}"><input type="hidden" name="variant" value="{{.variant}}"><input type="hidden" name="qty" value="{{.minus_qty}}">{{if .minus_disabled}}<button class="cart-button" type="submit" disabled>-</button>{{else}}<button class="cart-button" type="submit">-</button>{{end}}</form>
+<form action="/p/cart/update" method="post"><input type="hidden" name="entry" value="{{.product_id}}"><input type="hidden" name="variant" value="{{.variant}}"><input type="hidden" name="qty" value="{{.minus_qty}}">{{if .minus_disabled}}<button class="cart-button" type="submit" aria-label="Decrease quantity of {{.label}}" disabled>-</button>{{else}}<button class="cart-button" type="submit" aria-label="Decrease quantity of {{.label}}">-</button>{{end}}</form>
 <span class="cart-line__qty">{{.qty}}</span>
-<form action="/p/cart/update" method="post"><input type="hidden" name="entry" value="{{.product_id}}"><input type="hidden" name="variant" value="{{.variant}}"><input type="hidden" name="qty" value="{{.plus_qty}}">{{if .plus_disabled}}<button class="cart-button" type="submit" disabled>+</button>{{else}}<button class="cart-button" type="submit">+</button>{{end}}</form>{{end}}
-<form action="/p/cart/remove" method="post"><input type="hidden" name="entry" value="{{.product_id}}"><input type="hidden" name="variant" value="{{.variant}}"><button class="cart-button" type="submit">Remove</button></form>
+<form action="/p/cart/update" method="post"><input type="hidden" name="entry" value="{{.product_id}}"><input type="hidden" name="variant" value="{{.variant}}"><input type="hidden" name="qty" value="{{.plus_qty}}">{{if .plus_disabled}}<button class="cart-button" type="submit" aria-label="Increase quantity of {{.label}}" disabled>+</button>{{else}}<button class="cart-button" type="submit" aria-label="Increase quantity of {{.label}}">+</button>{{end}}</form>{{end}}
+<form action="/p/cart/remove" method="post"><input type="hidden" name="entry" value="{{.product_id}}"><input type="hidden" name="variant" value="{{.variant}}"><button class="cart-button" type="submit" aria-label="Remove {{.label}}">Remove</button></form>
 </div>
 {{end}}<form action="/p/cart/note" method="post"><input class="cart-note" type="text" name="note" maxlength="500" value="{{$c.note}}" aria-label="Note for the order"><button class="cart-button" type="submit">Save note</button></form>
 {{if $c.gap_text}}<p class="cart-gap">{{$c.gap_text}}</p>

@@ -25,7 +25,7 @@ func checkoutPage(p sdk.PageContext) sdk.PageContext {
 	if err != nil {
 		return p
 	}
-	p, msg := takeMessage(p)
+	p, code, msg := takeMessageCode(p)
 	id, live, err := liveCart(p.Cookies[cookieCart])
 	if err != nil {
 		return p
@@ -63,10 +63,11 @@ func checkoutPage(p sdk.PageContext) sdk.PageContext {
 	cur := f.Currency
 
 	c := map[string]any{
-		"message":    msg,
-		"test_mode":  f.testMode(),
-		"terms_path": f.TermsPath,
-		"countries":  countryOptions(zs, country),
+		"message":       msg,
+		"ticks_invalid": code == "ticks",
+		"test_mode":     f.testMode(),
+		"terms_path":    f.TermsPath,
+		"countries":     countryOptions(zs, country),
 	}
 	var methods []map[string]any
 	var first *choice

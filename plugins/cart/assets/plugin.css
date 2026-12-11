@@ -1,7 +1,7 @@
 .cart{margin:1.5rem 0}
 .cart-buy__variants{border:0;margin:0 0 1rem;padding:0}
 .cart-buy__variants label{display:block;margin:.25rem 0}
-.cart-buy__qty{width:5em}
+.cart-buy__qty{display:block;width:5em;margin:.25rem 0 .5rem}
 .cart-button{display:inline-block;padding:.6rem 1.2rem;border:1px solid currentColor;border-radius:.3rem;background:transparent;color:inherit;font:inherit;cursor:pointer;text-decoration:none}
 .cart-button[disabled]{opacity:.5;cursor:default}
 .cart-specs{border-collapse:collapse;margin:1rem 0}
@@ -13,6 +13,7 @@
 .cart-method,.cart-ticks{display:block;margin:.5rem 0}
 .cart-region{margin:.5rem 0}
 .cart-notice{padding-left:.75rem;border-left:3px solid currentColor}
+.cart-notice[tabindex]:focus{outline:2px solid currentColor;outline-offset:2px}
 .cart-total{margin:.75rem 0;font-weight:600}
 .cart-summary{display:grid;grid-template-columns:1fr auto;gap:.25rem 1rem}
 .cart-summary dt,.cart-summary dd{margin:0}
@@ -21,7 +22,6 @@
 .cart-pickup h3,.cart-pickup p{margin:.25rem 0}
 .cart-testmode{margin:.5rem 0;padding:.4rem .75rem;border:1px dashed currentColor}
 .cart-steps{display:flex;gap:.5rem;padding:0;list-style:none}
-.cart-step{padding:.25rem .75rem;border:1px solid rgba(0,0,0,.2);border-radius:1rem;opacity:.6}
-.cart-step.is-done{opacity:1}
-.cart-step.is-current{opacity:1;font-weight:600;border-color:currentColor}
+.cart-step{padding:.25rem .75rem;border:1px solid rgba(0,0,0,.2);border-radius:1rem}
+.cart-step.is-current{font-weight:600;border-color:currentColor}
 .cart-flag{margin:.5rem 0;font-weight:600}

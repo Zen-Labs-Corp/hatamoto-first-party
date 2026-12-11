@@ -43,3 +43,32 @@ func TestPluginCSSClasses(t *testing.T) {
 		t.Errorf("%d class selectors, want at least 8", count)
 	}
 }
+
+// The current order step is told apart by its border and weight. Step text is
+// never dimmed or recoloured: it keeps the theme's colour and its contrast.
+func TestCartStepsKeepTextContrast(t *testing.T) {
+	step := regexp.MustCompile(`\.cart-step(\.|,|\s|$)`)
+	text := regexp.MustCompile(`opacity|[{;]\s*color:`)
+	seen := 0
+	for _, rule := range strings.Split(readFile(t, "assets/plugin.css"), "}") {
+		i := strings.Index(rule, "{")
+		if i < 0 || !step.MatchString(rule[:i]) {
+			continue
+		}
+		seen++
+		if text.MatchString(rule[i:]) {
+			t.Errorf("rule %q dims or recolours the text", strings.TrimSpace(rule))
+		}
+	}
+	if seen != 2 {
+		t.Errorf("%d .cart-step rules, want 2", seen)
+	}
+}
+
+// A notice that takes focus shows where focus is, whatever the theme does.
+func TestCartNoticeFocusOutline(t *testing.T) {
+	want := ".cart-notice[tabindex]:focus{outline:2px solid currentColor;outline-offset:2px}"
+	if !strings.Contains(readFile(t, "assets/plugin.css"), want) {
+		t.Errorf("plugin.css lacks %q", want)
+	}
+}

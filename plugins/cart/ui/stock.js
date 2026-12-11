@@ -31,7 +31,10 @@ const StockTab = (() => {
     return api("POST", "/admin/stock", { product_id: r.product_id, variant_key: r.variant_key, ...body });
   }
 
+  const named = (node, label) => { node.setAttribute("aria-label", label); return node; };
+
   function row(r) {
+    const what = r.variant ? `${r.product}, ${r.variant}` : r.product;
     const msg = el("span", { className: "stock-warn" });
     const name = cell(r.product);
     if (r.rules_conflict) name.append(el("div", { className: "stock-warn", textContent: CONFLICT }));
@@ -49,14 +52,14 @@ const StockTab = (() => {
     };
     const tracked = r.tracked && r.state !== "untracked";
     if (tracked) {
-      const input = el("input", { type: "number", min: 0, max: MAX_ON_HAND, step: 1, value: String(r.on_hand ?? 0) });
+      const input = named(el("input", { type: "number", min: 0, max: MAX_ON_HAND, step: 1, value: String(r.on_hand ?? 0) }), `On hand: ${what}`);
       onHand.append(input, " ",
-        button("Save", () => {
+        named(button("Save", () => {
           if (!/^\d{1,5}$/.test(String(input.value).trim())) { msg.textContent = "Enter a whole number from 0 to 99999."; return Promise.resolve(); }
           return act({ on_hand: Number(input.value), was: r.on_hand, track: true }, "Saved.");
-        }), " ", button("Stop tracking", () => act({ was: r.on_hand, track: false }, "Stopped tracking.")), " ", msg);
+        }), `Save ${what}`), " ", named(button("Stop tracking", () => act({ was: r.on_hand, track: false }, "Stopped tracking.")), `Stop tracking ${what}`), " ", msg);
     } else {
-      onHand.append("not tracked ", button("Track", () => act({ on_hand: 0, was: r.on_hand, track: true }, "Now tracked, with 0 on hand.")), " ", msg);
+      onHand.append("not tracked ", named(button("Track", () => act({ on_hand: 0, was: r.on_hand, track: true }, "Now tracked, with 0 on hand.")), `Track ${what}`), " ", msg);
     }
     return labelRow(HEADS, name, cell(r.variant || "-"), cell(r.sku || ""), onHand,
       el("td", { className: "num", textContent: String(r.in_carts) }), cell(STATE[r.state] || r.state));

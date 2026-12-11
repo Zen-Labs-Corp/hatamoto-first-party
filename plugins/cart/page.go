@@ -35,19 +35,25 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	return p, nil
 }
 
-// takeMessage reads the one-shot message cookie: its text ("" for an unknown
-// code) and the page with the cookie cleared. A page without the cookie is
-// returned as it was.
-func takeMessage(p sdk.PageContext) (sdk.PageContext, string) {
+// takeMessageCode reads the one-shot message cookie: its code, its text ("" for
+// an unknown code) and the page with the cookie cleared. A page without the
+// cookie is returned as it was.
+func takeMessageCode(p sdk.PageContext) (sdk.PageContext, string, string) {
 	raw, has := p.Cookies[cookieMsg]
 	if !has {
-		return p, ""
+		return p, "", ""
 	}
-	var msg string
-	if code, n, ok := parseMsg(raw); ok {
-		msg = messageFor(code, n)
+	var code, msg string
+	if c, n, ok := parseMsg(raw); ok {
+		code, msg = c, messageFor(c, n)
 	}
 	p.SetCookies = append(append([]sdk.SetCookie(nil), p.SetCookies...), clearMsg())
+	return p, code, msg
+}
+
+// takeMessage is takeMessageCode without the code.
+func takeMessage(p sdk.PageContext) (sdk.PageContext, string) {
+	p, _, msg := takeMessageCode(p)
 	return p, msg
 }
 

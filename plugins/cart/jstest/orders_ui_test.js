@@ -164,6 +164,12 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   await tick.handlers.change();
   const qtys = find(panel(ctx), (n) => n.tag === "input" && n.type === "number");
   assert.equal(qtys.length, 2, "the untracked gift wrapping has no quantity");
+  // each restock quantity sits inside a label that names its line
+  for (const q of qtys) {
+    const wrap = find(panel(ctx), (n) => n.tag === "label" && n.children.includes(q));
+    assert.equal(wrap.length, 1, "a restock quantity has no label");
+    assert.match(textOf(wrap[0]), /: put back/);
+  }
   qtys[0].value = "0";
   qtys[1].value = "1";
   confirm = buttons(panel(ctx), "Refund").pop();

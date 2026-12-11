@@ -46,6 +46,11 @@ const rowOf = (ctx, sku) => find(panel(ctx), (n) => n.tag === "tr").find((r) => 
   // Save posts the typed count with the count it was loaded with
   let r = rowOf(ctx, "TT-MOS");
   const input = find(r, (n) => n.tag === "input")[0];
+  assert.equal(input.attrs["aria-label"], "On hand: Waffle tea towel, Moss");
+  assert.equal(buttons(r, "Save")[0].attrs["aria-label"], "Save Waffle tea towel, Moss");
+  assert.equal(buttons(r, "Stop tracking")[0].attrs["aria-label"], "Stop tracking Waffle tea towel, Moss");
+  assert.equal(buttons(rowOf(ctx, "SS-200"), "Save")[0].attrs["aria-label"], "Save Smoked sea salt 200g");
+  assert.equal(buttons(rowOf(ctx, "GW"), "Track")[0].attrs["aria-label"], "Track Gift wrapping");
   input.value = "12";
   await buttons(r, "Save")[0].handlers.click();
   same(ctx.posts, [{ product_id: "tea-towel", variant_key: "moss", on_hand: 12, was: 3, track: true }]);
