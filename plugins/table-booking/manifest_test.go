@@ -69,7 +69,7 @@ func TestManifest(t *testing.T) {
 }
 
 // TestManifestScaffoldOnly pins what this scaffold does not declare yet. The
-// table-booking-scaffold part replaces this test when it declares them.
+// next release replaces this test when it declares them.
 func TestManifestScaffoldOnly(t *testing.T) {
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(readFile(t, "plugin.json")), &raw); err != nil {
