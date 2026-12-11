@@ -1,0 +1,97 @@
+{
+  "properties": {
+    "code": {
+      "description": "Links the entry to the plugin's experience.",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+      "title": "Code",
+      "type": "string"
+    },
+    "confirm_text": {
+      "title": "Confirmation text",
+      "type": "string",
+      "x-hm-field": "plaintext"
+    },
+    "duration_minutes": {
+      "maximum": 720,
+      "minimum": 15,
+      "title": "Duration (minutes)",
+      "type": "integer"
+    },
+    "gallery": {
+      "items": {
+        "type": "string",
+        "x-hm-field": "image"
+      },
+      "maxItems": 12,
+      "title": "Gallery",
+      "type": "array"
+    },
+    "guests_max": {
+      "minimum": 1,
+      "title": "Guests (max)",
+      "type": "integer"
+    },
+    "guests_min": {
+      "minimum": 1,
+      "title": "Guests (min)",
+      "type": "integer"
+    },
+    "includes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Includes",
+      "type": "array",
+      "x-hm-field": "lines"
+    },
+    "price_options": {
+      "items": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "price": {
+            "pattern": "^\\d{1,6}(\\.\\d{2})?$",
+            "title": "Price",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "price"
+        ],
+        "type": "object"
+      },
+      "title": "Price options",
+      "type": "array"
+    },
+    "price_per_person": {
+      "pattern": "^\\d{1,6}(\\.\\d{2})?$",
+      "title": "Price per person",
+      "type": "string"
+    },
+    "summary": {
+      "title": "Summary",
+      "type": "string",
+      "x-hm-field": "plaintext"
+    }
+  },
+  "required": [
+    "code"
+  ],
+  "title": "Experience",
+  "type": "object",
+  "x-hm-order": [
+    "code",
+    "summary",
+    "price_per_person",
+    "price_options",
+    "guests_min",
+    "guests_max",
+    "duration_minutes",
+    "includes",
+    "gallery",
+    "confirm_text"
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "properties": {
+    "area_code": {
+      "description": "Links the entry to the plugin's area.",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+      "title": "Area code",
+      "type": "string"
+    },
+    "exclusive": {
+      "description": "A paid hold closes every area.",
+      "title": "Exclusive",
+      "type": "boolean"
+    },
+    "gallery": {
+      "items": {
+        "type": "string",
+        "x-hm-field": "image"
+      },
+      "maxItems": 12,
+      "title": "Gallery",
+      "type": "array"
+    },
+    "includes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Includes",
+      "type": "array",
+      "x-hm-field": "lines"
+    },
+    "minimum_spend": {
+      "pattern": "^\\d{1,6}(\\.\\d{2})?$",
+      "title": "Minimum spend",
+      "type": "string"
+    },
+    "seated": {
+      "minimum": 0,
+      "title": "Seated",
+      "type": "integer"
+    },
+    "standing": {
+      "minimum": 0,
+      "title": "Standing",
+      "type": "integer"
+    },
+    "summary": {
+      "title": "Summary",
+      "type": "string",
+      "x-hm-field": "plaintext"
+    }
+  },
+  "required": [
+    "area_code"
+  ],
+  "title": "Private space",
+  "type": "object",
+  "x-hm-order": [
+    "area_code",
+    "summary",
+    "seated",
+    "standing",
+    "minimum_spend",
+    "includes",
+    "gallery",
+    "exclusive"
+  ]
+}
