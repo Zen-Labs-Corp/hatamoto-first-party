@@ -431,3 +431,17 @@ func TestBuilderCategoryAndIDsUnchanged(t *testing.T) {
 		}
 	}
 }
+
+func TestBuilderCollectionUsesSavedSort(t *testing.T) {
+	c := summer(true)
+	c.Sort = sortTitle
+	h := newCollectionPageHost(t, 30, c)
+	h.cached["summer"] = true
+	out, err := answerProducts(builderReq(productsQuery("a", 3, map[string]any{"collection": "summer"})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(builderTitles(t, out), ","); got != "Item 1,Item 10,Item 11" {
+		t.Errorf("saved sort ignored: %s", got)
+	}
+}

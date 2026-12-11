@@ -44,10 +44,7 @@ type collectionView struct {
 
 // parseCollectionQuery reads the page_query keys of /collections for c.
 func parseCollectionQuery(q map[string]string, c collection, cur string) collectionView {
-	v := collectionView{Page: 1, Sort: sortNew}
-	if c.Kind == kindManual {
-		v.Sort = sortManual
-	}
+	v := collectionView{Page: 1, Sort: defaultCollectionSort(c)}
 	if n, ok := wholeUnits(q[qMin], cur); ok && n > 0 {
 		v.Min = n
 	}

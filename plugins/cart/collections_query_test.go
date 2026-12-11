@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -156,5 +157,28 @@ func TestApplyViewPaging24Clamp(t *testing.T) {
 	page, total, pages = applyView(nil, collectionView{Page: 4}, nil, "")
 	if len(page) != 0 || total != 0 || pages != 1 {
 		t.Errorf("empty: %d %d %d", len(page), total, pages)
+	}
+}
+
+func TestSavedSortIsTheDefaultView(t *testing.T) {
+	c := rulesColl()
+	c.Sort = sortPriceAsc
+	if v := parseCollectionQuery(nil, c, "GBP"); v.Sort != sortPriceAsc {
+		t.Errorf("saved sort ignored: %s", v.Sort)
+	}
+	if v := parseCollectionQuery(map[string]string{qSort: sortTitle}, c, "GBP"); v.Sort != sortTitle {
+		t.Errorf("query sort lost: %s", v.Sort)
+	}
+	if got := collectionHref(c, collectionView{Page: 1, Sort: sortPriceAsc}, "GBP"); strings.Contains(got, qSort+"=") {
+		t.Errorf("default sort in the link: %s", got)
+	}
+	c.Sort = sortManual // not valid for a rules collection
+	if v := parseCollectionQuery(nil, c, "GBP"); v.Sort != sortNew {
+		t.Errorf("manual sort on a rules collection: %s", v.Sort)
+	}
+	m := manualColl()
+	m.Sort = sortTitle
+	if v := parseCollectionQuery(nil, m, "GBP"); v.Sort != sortTitle {
+		t.Errorf("manual collection saved sort: %s", v.Sort)
 	}
 }

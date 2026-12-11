@@ -53,8 +53,18 @@ func collectionListContent(cs []collectionCard) map[string]any {
 	return map[string]any{"title": "Collections", "collections": rows}
 }
 
-// defaultCollectionSort is the sort of a view without a sort key.
+// defaultCollectionSort is the sort of a view without a sort key: the sort
+// the owner saved, else the default of the kind (manual order for a hand-picked
+// collection, newest first otherwise). Manual is only for a manual collection.
 func defaultCollectionSort(c collection) string {
+	switch c.Sort {
+	case sortNew, sortPriceAsc, sortPriceDesc, sortTitle:
+		return c.Sort
+	case sortManual:
+		if c.Kind == kindManual {
+			return sortManual
+		}
+	}
 	if c.Kind == kindManual {
 		return sortManual
 	}
