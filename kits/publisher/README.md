@@ -32,7 +32,7 @@ first release that carries `content.access` (`sdk ^0.31`); an older core refuses
     Privacy, Terms and Email policy say what to write, and you replace them before you publish.
 - Header menu: Latest, Archive, Podcast, About. The theme draws its own Subscribe button.
   Start here menu (the theme's `start` location): Where to begin, About this publication, Who
-  writes it, Every post by month, The podcast. The theme shows it in the front page's side column.
+  writes it, Every post, by month, The podcast. The theme shows it in the front page's side column.
   Replace these items with links to your own best posts (step 17). Footer menu: About, Start here, Authors,
   Podcast, Recommendations, Support us, Account, RSS, Privacy, Terms, Contact. Archive is the post
   archive (`/blog`) and RSS is the site feed (`/feed.xml`); change those two items if you move
@@ -61,8 +61,8 @@ care" stays a separate tick.
 - With the tick, `popups` can show a bar on your public pages. The kit adds no campaign: you add
   the bar in the Settings tab of `popups`, for example one that links to `/subscribe`.
 - Without it, no bar shows. Nothing else breaks: the plans on `/subscribe` and the sign-in
-  form on `/signin` always show, and the `members` sign-up section on Home still shows, in the
-  after the post list on Home.
+  form on `/signin` always show, and the `members` sign-up section on Home still shows, after the
+  post list.
 
 `members` adds no script to your public pages.
 
@@ -91,16 +91,18 @@ site mail works (step 3).
     the text block above the button. The button stays inactive until `payment-links` offers an
     editor field.
 13. Site settings: set the site name (the nameplate) and the tagline (shown in the theme's issue
-    line and on the about card). Leave the site colour at the theme's camellia unless you have
-    your own.
+    line and on the about card). Under Themes > Colours and fonts, set the primary (brand) colour
+    to `#b3283a` (the theme's camellia) or to your own. The setup wizard saves a colour of its
+    own, which replaces the theme's.
 14. `kazahana` theme settings: turn on "Sign in and account links" (`members_links`): Sign in,
     Account and Save for later show, and the Subscribe button goes to `/subscribe`. A Header
     button set in the site settings takes precedence; leave it empty or point it to `/subscribe`.
+    Until this is on, the theme's Subscribe button links to the RSS feed.
 15. `kazahana` theme settings: turn off "Drop cap on posts" (`drop_cap`) for the plain post
     opening of the default look. Leave "About card on the home page" (`show_intro`) on.
 16. `kazahana` theme settings, "Most read on the front page" (`most_read`): "views" (default)
     shows the posts read most in the last 30 days; while the site has few readers, choose
-    "Start here" once step 17 is done, or "off".
+    "Start here" (`start_here`) once step 17 is done, or "off".
 17. Menus: edit the Start here menu and point its items at your best posts and episodes (the
     theme shows up to five in the side column, four in the Most read strip).
 

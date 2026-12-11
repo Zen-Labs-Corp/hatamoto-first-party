@@ -209,7 +209,7 @@
           "type": "content",
           "props": {
             "headline": "An independent publication, paid for by its readers",
-            "body": "<p>This is an independent publication, written and published on its own site. We write for readers who want the detail: the numbers, the reasons and the people behind them.</p><h2>How we work</h2><p>We publish on a regular schedule. Everything is paid for by readers, with no advertising and no sponsored posts. Corrections and tips are welcome through the <a href=\"/contact\">contact page</a>.</p><h2>What it costs</h2><p>Most posts are free. Paid members open every post and the full archive, and founding members keep the publication going. The plans and prices are on the <a href=\"/subscribe\">subscribe page</a>.</p><h2>The people</h2><p>Meet the people who write it on the <a href=\"/authors\">authors page</a>.</p>"
+            "body": "<p>This is an independent publication, written and published on its own site. We write for readers who want the detail: the numbers, the reasons and the people behind them.</p><h2>How we work</h2><p>We publish on a regular schedule. Everything is paid for by readers, with no advertising and no sponsored posts. Corrections and tips are welcome through the <a href=\"/contact\">contact page</a>.</p><h2>What it costs</h2><p>Most posts are free. Paid members open every post and the full archive, and paying readers keep the publication going. The plans and prices are on the <a href=\"/subscribe\">subscribe page</a>.</p><h2>The people</h2><p>Meet the people who write it on the <a href=\"/authors\">authors page</a>.</p>"
           }
         }
       ]
@@ -251,7 +251,7 @@
           "type": "content",
           "props": {
             "headline": "If a post helped you, say thanks",
-            "body": "<p>This publication has no advertising and no sponsored posts. A one-off tip pays for the next piece of work.</p><p>Tips are paid with Stripe, in your currency. A tip is not a subscription and gives no access; it is a thank-you.</p><h2>Want the full archive instead?</h2><p>A paid membership opens every post and the archive. <a href=\"/subscribe\">See the plans</a>.</p>"
+            "body": "<p>This publication has no advertising and no sponsored posts. A one-off tip pays for the next piece of work.</p><p>Tips are paid securely with Stripe. A tip is not a subscription and gives no access; it is a thank-you.</p><h2>Want the full archive instead?</h2><p>A paid membership opens every post and the archive. <a href=\"/subscribe\">See the plans</a>.</p>"
           }
         },
         {
