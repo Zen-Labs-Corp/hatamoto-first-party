@@ -37,9 +37,9 @@
         "type": "array",
         "title": "Includes",
         "items": {
-          "type": "string",
-          "x-hm-field": "lines"
-        }
+          "type": "string"
+        },
+        "x-hm-field": "lines"
       },
       "gallery": {
         "type": "array",

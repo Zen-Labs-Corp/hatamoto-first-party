@@ -93,3 +93,27 @@ func TestManifestSDKValidate(t *testing.T) {
 		t.Errorf("core would refuse this manifest: %v", err)
 	}
 }
+
+// TestContractLinesHintOnArray pins the "lines" widget hint to the includes
+// array itself. On the items it is ignored and the field renders as tags.
+func TestContractLinesHintOnArray(t *testing.T) {
+	for _, slug := range []string{"experience", "space"} {
+		var ct struct {
+			Schema struct {
+				Properties map[string]struct {
+					Hint  string `json:"x-hm-field"`
+					Items struct {
+						Hint string `json:"x-hm-field"`
+					} `json:"items"`
+				} `json:"properties"`
+			} `json:"schema"`
+		}
+		if err := json.Unmarshal([]byte(readFile(t, "contract/"+slug+".json")), &ct); err != nil {
+			t.Fatal(err)
+		}
+		inc := ct.Schema.Properties["includes"]
+		if inc.Hint != "lines" || inc.Items.Hint != "" {
+			t.Errorf("%s includes: array hint %q, items hint %q, want lines on the array only", slug, inc.Hint, inc.Items.Hint)
+		}
+	}
+}
