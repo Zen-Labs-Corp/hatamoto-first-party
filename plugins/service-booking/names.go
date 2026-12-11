@@ -68,3 +68,12 @@ const (
 	maxLiveHolds  = 30 // live holds on the whole site, at least
 	holdsPerStaff = 6  // live holds the site allows per active bookable person
 )
+
+// Payment routes and mail kinds (contract sections 7 and 14).
+const (
+	routePay     = "/book/pay"
+	routeWebhook = "/stripe/webhook"
+
+	mailPaymentLink = "payment_link"
+	mailNoShowFee   = "no_show_fee"
+)

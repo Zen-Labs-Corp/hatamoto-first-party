@@ -119,13 +119,18 @@ func TestContractScaffoldRoutes(t *testing.T) {
 	if len(want) != 16 {
 		t.Fatalf("%d scaffold routes in CONTRACT.md, want 16", len(want))
 	}
+	pay := map[string]bool{} // pay's public routes: each one counts once its part has written it
 	for _, r := range contractRows(contractSection(t, "6")) {
-		if r[2] == "book" {
+		switch r[2] {
+		case "book":
 			want[unquote(r[0])] = "public"
+		case "pay":
+			want[unquote(r[0])] = "public"
+			pay[unquote(r[0])] = true
 		}
 	}
-	if len(want) != 22 {
-		t.Fatalf("%d scaffold and book routes in CONTRACT.md, want 22", len(want))
+	if len(want) != 22+len(pay) || len(pay) != 2 {
+		t.Fatalf("%d scaffold, book and pay routes in CONTRACT.md, want 22 and 2 of pay", len(want))
 	}
 	got := map[string]bool{}
 	for _, r := range loadManifest(t).Routes {
@@ -145,7 +150,7 @@ func TestContractScaffoldRoutes(t *testing.T) {
 		}
 	}
 	for key := range want {
-		if !got[key] {
+		if !got[key] && !pay[key] {
 			t.Errorf("plugin.json lacks %s", key)
 		}
 	}

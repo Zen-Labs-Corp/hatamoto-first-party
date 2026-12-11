@@ -19,6 +19,8 @@ func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveDetails(r), true
 	case r.Method == http.MethodPost && r.Pattern == routeConfirm:
 		return serveConfirm(r), true
+	case r.Method == http.MethodPost && r.Pattern == routePay:
+		return servePay(r), true
 	case r.Method == http.MethodPost && r.Pattern == routeMove:
 		return serveMove(r), true
 	case r.Method == http.MethodPost && r.Pattern == routeCancel:
