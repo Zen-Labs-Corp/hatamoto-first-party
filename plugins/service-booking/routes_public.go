@@ -31,9 +31,6 @@ func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 
 func notFound() sdk.HTTPResponse { return plain(http.StatusNotFound, "not found") }
 
-// Handlers that later todos fill in.
-func serveICS(sdk.HTTPRequest) sdk.HTTPResponse { return notFound() }
-
 // siteOrigin is the origin clients reach the site at: the origin of the
 // appointments page's url (filled when the site address is set), which the
 // host provides. It is empty when that is not known. It is never read from the
