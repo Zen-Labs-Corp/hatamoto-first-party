@@ -352,6 +352,40 @@ func TestNoStatementDeletesVariants(t *testing.T) {
 	}
 }
 
+// A variant the owner archived by hand stays archived when the options change;
+// only rows archived because a value left come back with it.
+func TestPGOptionsSaveKeepsHandArchived(t *testing.T) {
+	e := openPG(t)
+	e.entities = func(map[string]any) (string, error) { return productEntry, nil }
+	if resp, _ := productGet("owner", "p-jumper"); resp.Status != 200 {
+		t.Fatalf("get = %d %s", resp.Status, resp.Body)
+	}
+	save := func(body string) {
+		if resp, err := optionsPost("owner", "p-jumper", body); err != nil || resp.Status != 200 {
+			t.Fatalf("save = %v %+v", err, resp)
+		}
+	}
+	two := `[{"name":"Size","values":["S","M"]}]`
+	// Hand-archive S (M stays live).
+	if resp, err := variantsPost("owner", "p-jumper", `{"rows":[{"key":"s","archive":true}]}`); err != nil || resp.Status != 200 {
+		t.Fatalf("archive = %v %+v", err, resp)
+	}
+	three := `[{"name":"Size","values":["S","M","L"]}]`
+	save(`{"options":` + three + `,"was":` + two + `}`)
+	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper' AND option1 = 'S' AND archived_at IS NOT NULL`); c != 1 {
+		t.Errorf("hand-archived S came back: archived rows = %d", c)
+	}
+	// Removing M archives it; adding it back revives it, S stays archived.
+	save(`{"options":[{"name":"Size","values":["S","L"]}],"was":` + three + `}`)
+	save(`{"options":` + three + `,"was":[{"name":"Size","values":["S","L"]}]}`)
+	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper' AND option1 = 'M' AND archived_at IS NULL`); c != 1 {
+		t.Errorf("removed then re-added M live = %d, want 1", c)
+	}
+	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper' AND option1 = 'S' AND archived_at IS NOT NULL`); c != 1 {
+		t.Errorf("S live again after unrelated saves")
+	}
+}
+
 func TestPGOptionsArchiveAndRestore(t *testing.T) {
 	e := openPG(t)
 	e.entities = func(map[string]any) (string, error) { return productEntry, nil }

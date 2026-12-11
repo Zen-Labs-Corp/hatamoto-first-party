@@ -359,7 +359,9 @@ const sqlGridRows = `SELECT COALESCE(jsonb_agg(jsonb_build_object('key', key, 'o
 // $1 product id, $2 the options the screen read (nothing is written when they
 // are no longer the saved ones), $3 how many options there are now, $4 the
 // grid rows, $5 now, $6 the option rows. A row that left the grid is archived,
-// never deleted: order lines and stock moves still point at it.
+// never deleted: order lines and stock moves still point at it. An archived row
+// comes back only when its values were not all in the saved options (it was
+// archived because a value left); one archived by hand stays archived.
 const saveOptionsSQL = `WITH cur AS (
   SELECT COALESCE(jsonb_agg(jsonb_build_object('name', name, 'values', values) ORDER BY position), '[]'::jsonb) AS o
   FROM product_options WHERE product_id = $1),
@@ -375,8 +377,14 @@ ins AS (
   SELECT $1, x.key, x.option1, x.option2, x.option3, x.oversell, x.position
   FROM jsonb_to_recordset($4::jsonb) AS x(key text, option1 text, option2 text, option3 text, oversell text, position integer)
   WHERE (SELECT go FROM ok)
-  ON CONFLICT (product_id, key) DO UPDATE SET archived_at = NULL, option1 = EXCLUDED.option1, option2 = EXCLUDED.option2,
-    option3 = EXCLUDED.option3, position = EXCLUDED.position
+  ON CONFLICT (product_id, key) DO UPDATE SET option1 = EXCLUDED.option1, option2 = EXCLUDED.option2,
+    option3 = EXCLUDED.option3, position = EXCLUDED.position,
+    archived_at = CASE WHEN variants.archived_at IS NOT NULL AND jsonb_array_length((SELECT o FROM cur)) =
+        (variants.option1 <> '')::int + (variants.option2 <> '')::int + (variants.option3 <> '')::int
+      AND (variants.option1 = '' OR COALESCE((SELECT o FROM cur) -> 0 -> 'values' @> to_jsonb(variants.option1), false))
+      AND (variants.option2 = '' OR COALESCE((SELECT o FROM cur) -> 1 -> 'values' @> to_jsonb(variants.option2), false))
+      AND (variants.option3 = '' OR COALESCE((SELECT o FROM cur) -> 2 -> 'values' @> to_jsonb(variants.option3), false))
+      THEN variants.archived_at END
   RETURNING (xmax = 0) AS fresh),
 arc AS (
   UPDATE variants SET archived_at = $5::timestamptz
