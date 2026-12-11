@@ -77,7 +77,7 @@ The From address of every mail is the site's own mail identity; a plugin cannot 
 ## Permissions
 
 - `db`: stores members, tiers, consents, sign-in tokens, sessions, saved posts, events and processed Stripe events in the plugin's own tables.
-- `kv`: keeps the address typed on the sign-in form for 15 minutes so the next page can show where the link went (keyed by a random value in the `sent` cookie), and the address an editor last sent a test email to. The request counters are in the database, not in kv, so a full kv store cannot switch the limits off.
+- `kv`: keeps the address typed on the sign-in form for 15 minutes so the next page can show where the link went (keyed by a random value in the `sent` cookie), the address an editor last sent a test email to, and the Amazon SES signing certificate for a day. The request counters are in the database, not in kv, so a full kv store cannot switch the limits off.
 - `settings`: reads its own settings.
 - `mail.send`: sends the confirmation and sign-in mails, the welcome email and, with site mail as the provider, newsletter issues.
 - `entities.read`: finds the title of a saved post and the site address.
