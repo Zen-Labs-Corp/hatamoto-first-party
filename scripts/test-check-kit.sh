@@ -143,6 +143,15 @@ fixture; echo "hn hn_item" >>"$r/scripts/kit-free-sections.txt"; mutate "$free_b
 fixture; echo "other hn_userbar" >>"$r/scripts/kit-free-sections.txt"; mutate "$free_bar"; expect_fail "free list names the section under another plugin" 'FAIL  page parity'
 fixture; echo "hn hn_feed" >>"$r/scripts/kit-free-sections.txt"; expect_fail "free section no longer satisfies a page path" 'FAIL  page parity'
 
+# a declared free section of a kit plugin passes step 5 before the plugin ships it
+soon='.pages += [{"slug":"extra","name":"Extra","schema":"page","blocks":[{"type":"hn_soon","props":{}}]}]'
+fixture; echo "hn hn_soon" >>"$r/scripts/kit-free-sections.txt"; mutate "$soon"
+out=$(cd "$r" && scripts/check-kit.sh kits/hn 2>&1) && grep -q '^note: hn page extra uses hn hn_soon, declared in kit-free-sections.txt, not built yet' <<<"$out" \
+  && echo "ok   declared free section of a kit plugin, not built yet, passes with a note" \
+  || { echo "FAIL declared free section not built yet: $out"; fails=$((fails + 1)); }
+fixture; echo "other hn_soon" >>"$r/scripts/kit-free-sections.txt"; mutate "$soon"; expect_fail "declared free section of a plugin not in the kit" 'FAIL  sections'
+fixture; mutate "$soon"; expect_fail "undeclared unknown block type" 'FAIL  sections'
+
 # theme sections (scripts/kit-theme-sections.txt): only for themes the kit names
 fixture; mutate '.themes += [{"name":"yuugen","range":"^0.1"}] | (.pages[] | select(.slug == "faq")).blocks += [{"type":"room_cards","props":{}}]'
 passes "section of a theme the kit names passes"

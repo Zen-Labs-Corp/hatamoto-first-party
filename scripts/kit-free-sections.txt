@@ -1,6 +1,8 @@
-# kit-free-sections.txt - plugin sections that render without the plugin's render.page hook, for
-# scripts/check-kit.sh step 6. A kit page may carry one on any path (it need not be in the plugin's
-# page_paths) and it does not make the page a plugin page. One '<plugin> <section>' per line, '#' comments.
+# kit-free-sections.txt - plugin sections that render without the plugin's render.page hook, read by
+# scripts/check-kit.sh. Step 6: a kit page may carry one on any path (it need not be in the plugin's
+# page_paths) and it does not make the page a plugin page. Step 5: a listed section of a kit plugin in
+# this repo passes before plugins/<plugin>/sections/<section>.html exists, with a note.
+# One '<plugin> <section>' per line, '#' comments.
 table-booking menu_board
 table-booking experience_cards
 table-booking space_cards

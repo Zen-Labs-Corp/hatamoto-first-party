@@ -14,7 +14,9 @@
 # renders at "/", so it is never a stray plugin page. A plugin that declares no
 # page_paths owns no page, so its sections may sit on any page. A section listed
 # in scripts/kit-free-sections.txt for <p> renders without render.page: it may
-# sit on any page and never counts as a <p> section here.
+# sit on any page and never counts as a <p> section here. In step 5 such a
+# section of a kit plugin also passes before plugins/<p>/sections/<s>.html
+# exists, with a note.
 #
 # Usage: scripts/check-kit.sh kits/<name>
 # Env: HATAMOTO_BIN        hatamoto binary (default: scripts/hatamoto-bin.sh builds the pinned core)
@@ -98,6 +100,15 @@ anchor_plugins=$({ [ ! -f scripts/kit-anchor-plugins.txt ] || awk '!/^#/ && NF =
 
 # a JSON array of "<plugin> <section>" that render without render.page (scripts/kit-free-sections.txt)
 free_sections=$({ [ ! -f scripts/kit-free-sections.txt ] || awk '!/^#/ && NF == 2 {print $1 " " $2}' scripts/kit-free-sections.txt; } | jq -R . | jq -cs .)
+
+# a JSON array of {p, s}: free sections ('<p> <s>' in scripts/kit-free-sections.txt) of the kit's repo
+# plugins that have no plugins/<p>/sections/<s>.html yet; step 5 accepts them with a note
+pending=$(for p in "${plugs[@]}"; do
+  [ -f scripts/kit-free-sections.txt ] || break
+  awk -v p="$p" '!/^#/ && NF == 2 && $1 == p {print $2}' scripts/kit-free-sections.txt | while read -r s; do
+    [ -f "plugins/$p/sections/$s.html" ] || jq -cn --arg p "$p" --arg s "$s" '{p: $p, s: $s}'
+  done
+done | jq -cs .)
 
 # 1. files: only what core allows in a kit directory
 extra=$(git ls-files --cached --others --exclude-standard -- "$dir" | sed "s#^$dir/##" \
@@ -207,12 +218,16 @@ done
 report "schema parity" "$probs" "${plugs[*]:-no plugin}: kit schema equals the plugin schema file"
 
 # 5. sections: every block type is a built-in or a section of a kit plugin or theme
-probs=$(jq -r --argjson known "$all_sections" --argjson theme "$theme_sections" --arg builtin "$builtin" '
-  ($builtin | split(" ")) as $b
+probs=$(jq -r --argjson known "$all_sections" --argjson theme "$theme_sections" --argjson pending "$pending" --arg builtin "$builtin" '
+  ($builtin | split(" ")) as $b | ($pending | map(.s)) as $ps
   | .pages[]? | .slug as $s | .blocks[]?.type
-  | select(. as $t | ($b + $known + $theme) | index($t) | not)
+  | select(. as $t | ($b + $known + $theme + $ps) | index($t) | not)
   | "page \($s): block type \(.) is no section of a kit plugin or theme, or built-in"' "$k")
 report sections "$probs" "every block type is a plugin or theme section, or built-in"
+jq -r --argjson pending "$pending" --arg kit "$name" '
+  .pages[]? | .slug as $s | ([.blocks[]?.type | strings] | unique)[] as $t
+  | $pending[] | select(.s == $t)
+  | "note: \($kit) page \($s) uses \(.p) \(.s), declared in kit-free-sections.txt, not built yet"' "$k"
 
 # 5b. headings: a page whose theme layout prints the page name as h1 (TITLE_LAYOUTS) must not
 # repeat it as a content block headline (the page would show its title twice)
