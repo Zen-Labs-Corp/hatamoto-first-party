@@ -379,6 +379,21 @@
       ]
     },
     {
+      "slug": "collections",
+      "name": "Collections",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Browse the shop",
+            "body": "<p>Collections are not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
       "slug": "delivery-and-returns",
       "name": "Delivery and returns",
       "schema": "page",
