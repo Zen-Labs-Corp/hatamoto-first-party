@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
@@ -125,6 +126,7 @@ func absoluteRef(base, ref string) string {
 const (
 	schemaInStock    = "https://schema.org/InStock"
 	schemaOutOfStock = "https://schema.org/OutOfStock"
+	schemaPreOrder   = "https://schema.org/PreOrder"
 )
 
 func availabilityURL(inStock bool) string {
@@ -132,6 +134,25 @@ func availabilityURL(inStock bool) string {
 		return schemaInStock
 	}
 	return schemaOutOfStock
+}
+
+// offerAvailability is the availability of one variant: a continue variant
+// at zero stock is a pre-order.
+func offerAvailability(p product, stock map[string]int, key, newStock string) string {
+	n, tracked, backorder := availableFor(p, stock, key, newStock)
+	if backorder {
+		return schemaPreOrder
+	}
+	return availabilityURL(!tracked || n > 0)
+}
+
+// addSale marks an offer that has a compare-at price. schema.org has no field
+// for the compare-at price itself, so the offer says how long the price holds:
+// to the end of this year (UTC).
+func addSale(o map[string]any, v variant) {
+	if v.CompareAt > v.Price {
+		o["priceValidUntil"] = fmt.Sprintf("%d-12-31", now().UTC().Year())
+	}
 }
 
 // productOffers is the Offer of a product without variants, else an
@@ -150,22 +171,24 @@ func productOffers(p product, stock map[string]int, f flow, base string) map[str
 		return o
 	}
 	if len(p.Variants) == 0 {
-		return withURL(map[string]any{
+		o := withURL(map[string]any{
 			"@type": "Offer", "price": cartmath.Decimal(p.Price, cur), "priceCurrency": cur,
-			"availability":  availabilityURL(lvl.State != stockSoldOut),
+			"availability":  offerAvailability(p, stock, "", f.NewStock),
 			"itemCondition": "https://schema.org/NewCondition",
 		})
+		addSale(o, variant{Price: p.Price, CompareAt: p.Base.CompareAt})
+		return o
 	}
 	low, high := p.priceRange()
 	offers := make([]any, len(p.Variants))
 	for i, v := range p.Variants {
-		n, tracked := available(stock, v.Key, f.NewStock)
 		sku, _ := p.lineFacts(v.Key)
 		o := withURL(map[string]any{
 			"@type": "Offer", "name": v.Label, "price": cartmath.Decimal(v.Price, cur), "priceCurrency": cur,
-			"availability":  availabilityURL(!tracked || n > 0),
+			"availability":  offerAvailability(p, stock, v.Key, f.NewStock),
 			"itemCondition": "https://schema.org/NewCondition",
 		})
+		addSale(o, v)
 		if sku != "" {
 			o["sku"] = sku
 		}

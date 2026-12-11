@@ -304,3 +304,25 @@ func TestJSONLDShippingUsesLowestVariantAndSkipsLocal(t *testing.T) {
 		t.Errorf("shipping rates = %v, want 3.00 (weight 500g), 2.50 (value 12.00), 4.00; local and 20.00 minimum skipped", got)
 	}
 }
+
+// A table product: prices, barcodes and compare-at from the variant table, a
+// continue variant at zero stock is a pre-order.
+func TestJSONLDVariantsGolden(t *testing.T) {
+	h := jsonldHost(t, jsonldProduct(""), `{}`, `{"p1":{"s-red":0,"m-red":3,"l-red":0}}`)
+	h.variants = func(call) (string, error) {
+		return `{"options":[{"name":"Size","values":["S","M","L"]},{"name":"Colour","values":["Red"]}],"variants":[
+ {"key":"s-red","option1":"S","option2":"Red","price":1900,"compare_at":2400,"barcode":"4006381333931","sku":"TEE-S","oversell":"continue","position":1},
+ {"key":"m-red","option1":"M","option2":"Red","price":1900,"barcode":"bad","position":2},
+ {"key":"l-red","option1":"L","option2":"Red","price":2100,"position":3}]}`, nil
+	}
+	got := enrichJSON(t, jsonldDoc())
+	for _, bad := range []string{"cost", "compare"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("document has %q", bad)
+		}
+	}
+	if n := strings.Count(got, `"priceValidUntil": "2027-12-31"`); n != 1 {
+		t.Errorf("%d priceValidUntil, want 1 (only the offer with a compare-at price)", n)
+	}
+	goldenFile(t, "cart_jsonld_variants.json", got)
+}
