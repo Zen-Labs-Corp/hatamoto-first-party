@@ -131,16 +131,21 @@ func paragraphs(s string) []string {
 // Rows, facts and links are never touched.
 func (t mailText) apply(d mailDoc, v mailVars) mailDoc {
 	if s := strings.TrimSpace(t.Subject); s != "" && subjectErrs(t.Subject) == nil {
-		// A subject that comes out blank (a placeholder with no value) keeps the built-in one.
-		if x := strings.TrimSpace(expand(s, v)); x != "" {
+		// The expanded text is checked too: {name} is the buyer's. A subject that comes out
+		// blank (a placeholder with no value) or with a link keeps the built-in one.
+		if x := strings.TrimSpace(expand(s, v)); x != "" && !hasLink(x) {
 			d.Subject = x
 		}
 	}
-	if p := paragraphs(expand(t.Intro, v)); len(p) > 0 && blockErrs("", t.Intro) == nil {
-		d.Intro, d.DefaultIntro = p, nil
+	if x := expand(t.Intro, v); blockErrs("", t.Intro) == nil && !hasLink(x) {
+		if p := paragraphs(x); len(p) > 0 {
+			d.Intro, d.DefaultIntro = p, nil
+		}
 	}
-	if p := paragraphs(expand(t.Footer, v)); len(p) > 0 && blockErrs("", t.Footer) == nil {
-		d.Footer = p
+	if x := expand(t.Footer, v); blockErrs("", t.Footer) == nil && !hasLink(x) {
+		if p := paragraphs(x); len(p) > 0 {
+			d.Footer = p
+		}
 	}
 	return d
 }

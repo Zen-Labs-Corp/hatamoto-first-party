@@ -311,3 +311,17 @@ func TestMailTextBlankSubjectKeepsBuiltIn(t *testing.T) {
 		t.Errorf("subject = %q", got.Subject)
 	}
 }
+
+func TestMailTextExpandedLinkKeepsBuiltIn(t *testing.T) {
+	v := mailVars{Name: "Alex, visit http://evil.example/pay", Shop: "Shop"}
+	d := mailDoc{Subject: "S", DefaultIntro: []string{"def"}, Footer: []string{"foot"}}
+	got := mailText{Subject: "Thanks {name}", Intro: "Hi {name}", Footer: "Bye {name}"}.apply(d, v)
+	if got.Subject != "S" || len(got.Intro) != 0 || !reflect.DeepEqual(got.DefaultIntro, []string{"def"}) || !reflect.DeepEqual(got.Footer, []string{"foot"}) {
+		t.Errorf("a link from {name} got through: %#v", got)
+	}
+	// a field without the placeholder is still applied
+	got = mailText{Subject: "Thanks", Intro: "Hi {name}", Footer: "Bye {shop}"}.apply(d, v)
+	if got.Subject != "Thanks" || len(got.Intro) != 0 || !reflect.DeepEqual(got.Footer, []string{"Bye Shop"}) {
+		t.Errorf("fields = %#v", got)
+	}
+}
