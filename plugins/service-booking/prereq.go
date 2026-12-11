@@ -8,7 +8,9 @@ import (
 )
 
 const (
-	maxTestTimes = 8  // test times offered on the details step
+	testDays     = 3 // days with test times offered on the details step
+	testPerDay   = 4 // test times offered per day
+	maxTestTimes = testDays * testPerDay
 	testReadDays = 14 // days of availability read per round
 	itemKindTest = "test"
 )
@@ -75,14 +77,15 @@ func hasValidTest(email, serviceID string, bDay time.Time, validDays int64) (boo
 	return out.OK, err
 }
 
-// testTimes lists up to eight starts of the test service, earliest first,
-// each taken by the first free person in team order (Anyone), that end by the
-// deadline.
+// testTimes lists the starts of the test service, earliest first, each taken
+// by the first free person in team order (Anyone), that end by the deadline:
+// up to testPerDay on each of the first testDays days that have any.
 func testTimes(n testNeed, set settings) ([]slots.Slot, error) {
 	today := time.Date(now().In(set.Loc).Year(), now().In(set.Loc).Month(), now().In(set.Loc).Day(), 0, 0, 0, 0, set.Loc)
 	last := n.Deadline.In(set.Loc)
 	var out []slots.Slot
-	for from := today; len(out) < maxTestTimes && !from.After(last); from = from.AddDate(0, 0, testReadDays) {
+	days := 0
+	for from := today; days < testDays && !from.After(last); from = from.AddDate(0, 0, testReadDays) {
 		a, err := readAvailability([]string{n.ServiceID}, 0, from, from.AddDate(0, 0, testReadDays+1), 0)
 		if err != nil {
 			return nil, err
@@ -96,10 +99,18 @@ func testTimes(n testNeed, set settings) ([]slots.Slot, error) {
 		}
 		day := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, time.UTC)
 		for _, d := range slots.Days(in, day, testReadDays) {
+			if days == testDays {
+				break
+			}
+			taken := 0
 			for _, s := range d {
-				if len(out) < maxTestTimes && !s.Items[len(s.Items)-1].End.After(n.Deadline) {
+				if taken < testPerDay && !s.Items[len(s.Items)-1].End.After(n.Deadline) {
 					out = append(out, s)
+					taken++
 				}
+			}
+			if taken > 0 {
+				days++
 			}
 		}
 	}

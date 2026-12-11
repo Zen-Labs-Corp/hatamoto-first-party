@@ -71,6 +71,18 @@ func TestPGTestTimes(t *testing.T) {
 	if first := got[0].Start; !first.Equal(time.Date(2027, 1, 1, 14, 0, 0, 0, time.UTC)) {
 		t.Errorf("first test time = %s", first)
 	}
+	perDay := map[string]int{}
+	for _, s := range got {
+		perDay[s.Start.Format("2006-01-02")]++
+	}
+	if len(perDay) != testDays {
+		t.Errorf("test times on %d days, want %d: %v", len(perDay), testDays, perDay)
+	}
+	for day, c := range perDay {
+		if c != testPerDay {
+			t.Errorf("%d test times on %s, want %d", c, day, testPerDay)
+		}
+	}
 	for i := 1; i < len(got); i++ {
 		if !got[i].Start.After(got[i-1].Start) {
 			t.Error("test times are not earliest first")
