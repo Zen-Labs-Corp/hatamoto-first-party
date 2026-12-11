@@ -90,3 +90,25 @@ func TestPGMembersContaining(t *testing.T) {
 		t.Errorf("nobody = %+v %v", got, err)
 	}
 }
+
+func TestPGMembersContainingSkipsNonMatchesOfAnyStock(t *testing.T) {
+	e := openPG(t)
+	ins := `INSERT INTO collections (slug, title, kind, match, rules, published, created_at, updated_at) VALUES ($1, 'T', 'rules', 'any', $2::jsonb, true, now(), now())`
+	seed(t, e, ins, "stocked", `[{"field":"in_stock"},{"field":"brand","value":"x"}]`)
+	seed(t, e, ins, "plain", `[{"field":"brand","value":"x"}]`)
+	for slug, items := range map[string]string{
+		"stocked": `[{"id":"p1","at":1,"m":false},{"id":"p2","at":2,"m":true}]`,
+		"plain":   `[{"id":"p1","at":1},{"id":"p3","at":3}]`,
+	} {
+		if err := dbExec(sqlMembersUpsert, slug, items, stamp(now())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := sharedCollectionMembers("p1")
+	if err != nil || len(got) != 1 || len(got[0]) != 2 {
+		t.Fatalf("p1 shares only the plain collection: %+v %v", got, err)
+	}
+	if got, err = sharedCollectionMembers("p2"); err != nil || len(got) != 1 || len(got[0]) != 1 || got[0][0].ID != "p2" {
+		t.Errorf("p2 = %+v %v", got, err)
+	}
+}

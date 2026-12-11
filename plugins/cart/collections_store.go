@@ -47,11 +47,15 @@ func memberCounts() (map[string]int, error) {
 
 // sqlMembersContaining reads, for every published collection whose cache holds
 // the product id in $1 (a JSON array with one object, {"id": ...}), the
-// {id, at} of all its cached members. The built-in "all" has no row here.
+// {id, at} of all its cached members. The built-in "all" has no row here. A
+// collection that is match any with an in_stock rule caches every product, the
+// ones that did not match a static rule with m false: those are not members.
 const sqlMembersContaining = `SELECT COALESCE(jsonb_agg(s.members), '[]'::jsonb) FROM (
-  SELECT (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', i->'id', 'at', i->'at')), '[]'::jsonb) FROM jsonb_array_elements(m.items) i) AS members
+  SELECT (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', i->'id', 'at', i->'at')), '[]'::jsonb) FROM jsonb_array_elements(f.items) i) AS members
   FROM collection_members m JOIN collections c ON c.slug = m.slug
-  WHERE c.published AND m.items @> $1::jsonb) s`
+  CROSS JOIN LATERAL (SELECT COALESCE(jsonb_agg(i), '[]'::jsonb) AS items FROM jsonb_array_elements(m.items) i
+    WHERE c.match <> 'any' OR NOT c.rules @> '[{"field":"in_stock"}]' OR i->>'m' = 'true') f
+  WHERE c.published AND f.items @> $1::jsonb) s`
 
 // sharedCollectionMembers returns the members of each published collection
 // that holds the product id, as cached (stale rows are used as they are).
