@@ -558,6 +558,8 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `order_events` columns | `order_id`, `at`, `actor`, `kind`, `text` | 0.2 | cart-orders-v2 | `kind` `note`, `status`, `payment`, `refund` or `mail` |
 | `refunds` columns | `id`, `order_id`, `amount`, `stripe_refund_id`, `source`, `lines`, `restocked` | 0.2 | cart-orders-v2 | `stripe_refund_id` unique; `source` `admin` or `dashboard` |
 | `orders.tags` | jsonb list of strings | 0.2 | cart-orders-v2 | |
+| `orders.status` | adds `partly_shipped` | 0.2 | cart-orders-v2 | 009 replaces the 002 CHECK |
+| `order data kept` | the anonymiser also clears `fulfilments.tracking_url` and the `text` of `note` rows of `order_events` | 0.2 | cart-orders-v2 | refund rows hold no personal data and are kept |
 | `010_mail_texts.sql` | `mail_texts` | 0.2 | cart-emails | |
 | `mail_texts` columns | `name`, `subject`, `intro`, `footer`, `updated_by` | 0.2 | cart-emails | `name` is a section 29 email name; no row is the built-in text |
 | `011_downloads.sql` | `downloads`, `orders.digital_consent_at` | 0.3 | cart-digital | |

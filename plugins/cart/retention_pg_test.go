@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"regexp"
 	"testing"
 	"time"
 )
@@ -67,5 +69,30 @@ func TestPGRetainOrders(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM orders WHERE anonymised_at IS NOT NULL`); n != 1 {
 		t.Errorf("anonymised orders = %d, want 1", n)
+	}
+}
+
+// The 009 backfill gives every order with a refunded amount one admin refund
+// row without a Stripe id. The harness has already applied 009 to an empty
+// table, so the test seeds a refunded order and runs the file's INSERT again.
+func TestPGOrdersV2Backfill(t *testing.T) {
+	e := openPG(t)
+	id := seedOldOrder(t, e, "cccccccccccccccccccccccccccccccc", "1 year")
+	seedOldOrder(t, e, "dddddddddddddddddddddddddddddddd", "1 year")
+	seed(t, e, `UPDATE orders SET refunded_amount = 500, paid_amount = 2500 WHERE id = $1`, id)
+	raw, err := os.ReadFile("migrations/009_orders_v2.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stmt := regexp.MustCompile(`INSERT INTO refunds[^;]*;`).FindString(string(raw))
+	if stmt == "" {
+		t.Fatal("009 has no refunds backfill")
+	}
+	seed(t, e, stmt)
+	if n := count(t, e, `SELECT count(*) FROM refunds`); n != 1 {
+		t.Fatalf("refunds rows = %d, want 1 (only the refunded order)", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM refunds WHERE order_id = $1 AND amount = 500 AND source = 'admin' AND stripe_refund_id IS NULL AND lines = '[]'::jsonb`, id); n != 1 {
+		t.Error("the backfilled refund row has the wrong shape")
 	}
 }
