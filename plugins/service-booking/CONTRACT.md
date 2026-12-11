@@ -198,6 +198,7 @@ Per plugin, goose Up only, plugin role, no functions or triggers; append, never 
 | `sbk_webhook_events` | `event_id` (PK), `type`, `received_at` | pay | |
 | `sbk_vouchers` | `id`, `code`, `amount_cents`, `balance_cents`, `service_id`, `buyer_name`, `buyer_email`, `to_name`, `to_email`, `message`, `send_on`, `expires_on`, `status` | vouchers | a spend is one statement: `UPDATE sbk_vouchers SET balance_cents = balance_cents - $n WHERE id = $1 AND balance_cents >= $n AND expires_on >= today`, with the ledger row inserted in the same statement (CTE); the ledger stays the history |
 | `sbk_voucher_ledger` | `id`, `voucher_id`, `booking_id`, `delta_cents`, `reason` (`sale`, `redeem`, `refund`, `expire`), `by_role` | vouchers | |
+| `sbk_voucher_fails` | `bucket` (PK, a 15-minute window), `failures` | vouchers | failed code checks, site-wide; the throttle behind `POST /vouchers/check` |
 | `sbk_client_notes` | `id`, `client_id`, `body_sealed`, `by_role`, `created_at` | desk | |
 | `sbk_audit` | `id`, `actor_role`, `action`, `booking_id`, `client_id`, `created_at` | scaffold | written by every part that acts for staff; see section 7 |
 
