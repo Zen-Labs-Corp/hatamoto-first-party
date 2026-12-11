@@ -27,3 +27,6 @@
 - The Clients tab: search by name, email or phone, and a client record with visits, sealed notes and test records. Opening a record is audited.
 - Owner-only CSV exports of clients and a day's bookings, audited, with spreadsheet formula text neutralised.
 - Retention: clients, their notes and test records, and audit rows are deleted after `retention_client_months` and `retention_test_months`; bookings stay without personal data.
+- Gift vouchers: buy an amount or a treatment through Stripe Checkout, send it by email on a chosen day with a printable page, and spend it on the deposit when booking online, or for any amount at the desk. Codes are checked with a limit on wrong tries, every spend is one conditional step with a ledger, and a cancel outside the window puts the value back on the voucher.
+- A Vouchers tab to list, sell at the desk and redeem vouchers, and an owner-only CSV export.
+- Vouchers expire at the end of their last day, never-paid ones are voided, and old ones are deleted after `retention_voucher_years`.

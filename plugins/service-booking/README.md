@@ -2,7 +2,7 @@
 
 Appointments with your team: a service menu, staff hours and rooms, online booking with deposits or a card on file, reminders, gift vouchers and a front desk.
 
-This version (0.1.0) is the setup, the day book, online booking, online payment and the front desk: your team, rooms and services, a day view where you enter phone bookings, block time and add time off, booking pages where clients choose a time, pay a deposit or leave a card, and move or cancel by a link in their email, Stripe payments with refunds and a no-show fee, and a front desk with the day's visits, client records with sealed notes, CSV exports and retention. Gift vouchers come in a later version.
+This version (0.1.0) is the setup, the day book, online booking, online payment and the front desk: your team, rooms and services, a day view where you enter phone bookings, block time and add time off, booking pages where clients choose a time, pay a deposit or leave a card, and move or cancel by a link in their email, Stripe payments with refunds and a no-show fee, and a front desk with the day's visits, client records with sealed notes, CSV exports retention and gift vouchers.
 
 ## Use
 
@@ -19,12 +19,13 @@ Your team and your services come from pages: a `team-member` page for each perso
 - **Clients**: search by name, email or phone (notes are not searched), then open a record: visits, no-show count, sealed notes, test records (patch tests) and the form to add one of each. Opening a record is written to the audit log. The owner can export the clients and a day's bookings as CSV; the frame cannot download, so the page shows an address to copy into a new tab.
 - **Day**: one column per person and per room for one day. Add a phone booking, block time or add time off. Click a booking to see the client and the reference. Click a block or time off to remove it and free the time. A time that is taken is refused, with what is in the way.
 - **Status**: counts, the people and services the plugin knows, whether online payment is set up (and in test or live mode), and a warning while services that take a payment cannot be booked online.
+- **Vouchers**: list, sell and redeem gift vouchers (see Gift vouchers below).
 
-The owner and editor roles can use Desk, Clients, Day (phone bookings, blocks, time off), Status, and read Team, Rooms and Services. Only the owner can change people, hours, rooms and service rules, refund, and export CSV files.
+The owner and editor roles can use Desk, Clients, Day (phone bookings, blocks, time off), Vouchers (except the CSV, which is owner only), Status, and read Team, Rooms and Services. Only the owner can change people, hours, rooms and service rules, refund, and export CSV files.
 
 ### Online booking
 
-The four booking pages are `/appointments`, `/appointments/details`, `/appointments/confirmed` and `/my-appointment`. The plugin fills the block of each page (the one with the anchor `service-booking`, or a new block at the end), so a site that already has its own page at one of these paths must move it. `/gift-vouchers` and `/voucher` are reserved for gift vouchers and stay empty until they ship.
+The four booking pages are `/appointments`, `/appointments/details`, `/appointments/confirmed` and `/my-appointment`. The plugin fills the block of each page (the one with the anchor `service-booking`, or a new block at the end), so a site that already has its own page at one of these paths must move it. `/gift-vouchers` and `/voucher` are the gift voucher pages (see Gift vouchers below).
 
 The pages work without JavaScript. A client books in three steps (a visit that takes a payment has its own third step, below):
 
@@ -53,6 +54,18 @@ Each service has a payment rule on the Services tab: no payment, a deposit, or a
 - **No-show fee.** The plugin can charge the fee of a card-on-file booking after the visit was marked as missed, only for that booking's saved card and agreed fee, and only once. The Desk tab calls it from No-show. If the bank asks the client to confirm, the client gets an email with a Stripe payment link, valid for 23 hours; when the fee is charged, they get an email that says so. Both mails name the amount and nothing about the card.
 - **Stripe setup.** In the Stripe dashboard create a webhook endpoint with the URL `https://<your site>/p/service-booking/stripe/webhook` and these events: `checkout.session.completed`, `checkout.session.expired`, `payment_intent.succeeded`, `payment_intent.payment_failed` and `charge.refunded`. Paste the signing secret (`whsec_`) and a secret or restricted key (`sk_` or `rk_`) into the plugin's settings. Try it first with test keys (`sk_test_`). Both keys must be set before a payment service can be booked online. The site address must be set so Stripe can send clients back.
 - **Receipts.** The plugin sends Stripe no name or email, so Stripe's own receipts and emails follow the settings of your Stripe account.
+
+### Gift vouchers
+
+Gift vouchers are bought on `/gift-vouchers` and paid on Stripe's page, so they need the same two Stripe keys as deposits. Without them the page asks the client to call or write instead.
+
+- **Buy**: the buyer picks one of the amounts in `voucher_amounts`, an amount between `voucher_min` and `voucher_max`, or a treatment (its from-price), and enters who it is for, who it is from, a short message and the day to send it. The page links to Stripe's secure page; the voucher is made active by Stripe's signed message, never by the page. A voucher that was never paid is voided after a day.
+- **Deliver**: the buyer gets a receipt at once. The recipient gets the voucher by email at 08:00 (site time) on the chosen day, or at once when that day is past. The email links to `/voucher?t=...`, a page with the amount, the code, the message and the last day it can be used, laid out to print.
+- **Codes**: eight letters and digits from `crypto/rand`, printed `XXXX-XXXX`, with `voucher_prefix` in front when it is set. A typed code is read without case, spaces or dashes, and without the prefix. Wrong codes are limited: 5 per booking attempt and 30 per 15 minutes on the whole site.
+- **Redeem online**: on the pay step a client types the code. The deposit is reduced by what the voucher covers (all of it, or all but what Stripe needs for the card). A deposit the voucher covers in full is booked with a tick on the cancellation policy and no card. A part-covered deposit is paid by card for the rest. The voucher is spent when the booking is confirmed, in the same step; if the voucher cannot pay by then, the client is told and nothing is booked or charged. Cancelling outside the cancellation window puts the value back on the voucher, never as cash; cancelling inside it keeps the value spent.
+- **Redeem at the desk**: the Vouchers tab lists vouchers (search by code, name or email, newest first) with their history, and redeems an amount from one. Owner and editor can sell a voucher there too (cash or card, no Stripe needed).
+- **CSV**: the owner can copy the address of the vouchers export from the Vouchers tab. It holds codes, amounts, balances and the buyer and recipient, never the message.
+- **Expiry**: a voucher is valid for `voucher_validity_months` (60 by default) and can be used through its last day. After that the balance is written off in the history and nothing more can be spent. A cancel credit added to a voucher that has already expired cannot be used; sell a new voucher at the desk if you want to honour it.
 
 ### Menu, team and Book buttons
 
@@ -87,14 +100,13 @@ Search engines: a service page gets `Service` structured data with an offer, and
 - `anyone_rule`: used by online booking; `first_free` is the only rule.
 - `test_lead_hours`: shown as the default on each service; applied by online booking.
 - `test_valid_days`: shown as the default on each service; applied by online booking.
-- `voucher_validity_months`: used by gift vouchers.
-- `voucher_amounts`: used by gift vouchers.
-- `voucher_min`: used by gift vouchers.
-- `voucher_max`: used by gift vouchers.
-- `voucher_prefix`: used by gift vouchers.
+- `voucher_validity_months`: how many months a gift voucher is valid (60).
+- `voucher_amounts`: the amounts offered on the buy page, in whole currency units, separated by commas (25,50,100).
+- `voucher_min`, `voucher_max`: the range of an amount the buyer types.
+- `voucher_prefix`: up to four capital letters before every new code.
 - `retention_client_months`: a client with no visit for this many months is deleted with its notes and test records; its bookings stay without the client. Audit rows older than this are deleted too. 6 to 120, default 24.
 - `retention_test_months`: test records older than this are deleted. 6 to 120, default 24.
-- `retention_voucher_years`: used by gift vouchers (a later version).
+- `retention_voucher_years`: how long a voucher is kept after its last day (6).
 
 ## Permissions
 
@@ -102,8 +114,8 @@ Search engines: a service page gets `Service` structured data with an offer, and
 - `db`: keeps bookings, staff hours, time off, rooms, service rules and clients in the plugin's own tables.
 - `settings`: reads its own settings.
 - `log`: writes errors to the host log, with page ids only, never names or contact details.
-- `mail.send`: confirmation, reminder, change and cancellation emails to clients, and notices to the owner. Voucher emails come later.
-- `http.fetch`: reaches `api.stripe.com` only, for deposits, saved cards, refunds and the no-show fee. Gift vouchers will use it too.
+- `mail.send`: confirmation, reminder, change and cancellation emails to clients, notices to the owner, and the gift voucher receipt and delivery emails.
+- `http.fetch`: reaches `api.stripe.com` only, for deposits, saved cards, refunds, the no-show fee and gift voucher purchases.
 - `data.seal`: keeps client notes and the notes of test records encrypted at rest. A note is opened only when a client record is shown.
 
 It also reads the `stripe-signature` request header, to check that a webhook message comes from Stripe. Nothing else: no other host, no other header, no site scripts.
@@ -126,11 +138,11 @@ Bookings keep the contact details the person at the desk types in. Staff names, 
 | Booking links | a random secret per online booking, behind the manage and calendar links | as the booking |
 | Staff email | entered by the owner for owner notices | while the person is on the team |
 | Audit rows of desk actions | actor role and action only, no names, notes or amounts | `retention_client_months` after the row was written |
-| Voucher buyer and recipient names, emails, message | later version | `retention_voucher_years` (6) after expiry, for accounting |
+| Voucher buyer and recipient names, emails, message | to deliver and print the voucher and to answer questions about it | `retention_voucher_years` (6) after expiry, then the voucher and its history are deleted; a voucher that was never paid is deleted 30 days after it was started |
 | Payments (`sbk_payments`) | to confirm and refund a payment and to charge the agreed no-show fee; only Stripe ids (session, payment, refund, customer and card ids), the amount, the currency and the status; never card data, a name or an email | as the booking |
 | Webhook events (`sbk_webhook_events`) | to ignore a message Stripe sends twice; the event id, its type and what was done | 30 days |
 
-The retention job runs hourly with the other upkeep: clients whose last visit is older than `retention_client_months` and who have no booking starting within that time or later are deleted (a past visit never marked done does not keep a client), their bookings kept without client, name, manage secret or Stripe customer and card (so times, status and money stay; the payment rows keep their Stripe payment ids), test records recorded more than `retention_test_months` ago are deleted, and so are audit rows written more than `retention_client_months` ago. Gift voucher data is not touched yet. CSV exports leave the site through the owner's browser: they hold names and contact details, so keep them as carefully as the clients. Sent mail rows are deleted after 30 days, and the hold of a time that was never confirmed is released after `hold_minutes`.
+The retention job runs hourly with the other upkeep: clients whose last visit is older than `retention_client_months` and who have no booking starting within that time or later are deleted (a past visit never marked done does not keep a client), their bookings kept without client, name, manage secret or Stripe customer and card (so times, status and money stay; the payment rows keep their Stripe payment ids), test records recorded more than `retention_test_months` ago are deleted, and so are audit rows written more than `retention_client_months` ago. Vouchers are deleted `retention_voucher_years` after they expire, with their history. CSV exports leave the site through the owner's browser: they hold names and contact details, so keep them as carefully as the clients. Sent mail rows are deleted after 30 days, and the hold of a time that was never confirmed is released after `hold_minutes`.
 
 ## Limits
 
@@ -150,7 +162,7 @@ The retention job runs hourly with the other upkeep: clients whose last visit is
 - At most 30 times are held on the site at once, or 6 for each active bookable person if that is more; beyond that clients are asked to try again in a minute. Each page view allows one hold. Without a per-client limit (the host gives the plugin no client address), a script that loads a page for every hold can still keep the site at its cap; the owner can grant a client limit in a later version.
 - The calendar file of a cancelled booking marks the visit as cancelled; its test visit drops out of the file.
 - Emails are in English and queued: a failed send is retried with growing pauses, and gives up after 10 tries.
-- Payments are a deposit or a card on file. There are no part payments beyond the deposit, no Stripe Connect and no card terminal. There are no gift vouchers yet.
+- Payments are a deposit or a card on file. There are no part payments beyond the deposit, no Stripe Connect and no card terminal. Gift vouchers cover a deposit or are spent at the desk; there are no physical cards, no PDF and no cash refund of a balance.
 - A visit with a deposit service and a card service takes the deposit only; the card service's no-show fee is not agreed for it.
 - Online payment has been run against Stripe's test mode only; no live keys were tried in this version.
 - The no-show fee is charged from the Desk tab, once, and only with a saved card and an agreed fee.

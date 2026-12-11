@@ -114,12 +114,14 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 	var bookingID int64
 	var outcome string
 	obj := ev.Data.Object
-	switch ev.Type {
-	case "checkout.session.completed":
+	switch {
+	case voucherSessionEvent(ev): // a voucher purchase has no booking: bookingID stays 0
+		outcome, err = voucherEvent(ev, set)
+	case ev.Type == "checkout.session.completed":
 		bookingID, outcome, err = sessionCompleted(keys, set.ContactEmail, ev)
-	case "checkout.session.expired":
+	case ev.Type == "checkout.session.expired":
 		bookingID, outcome, err = sessionExpired(ev)
-	case "payment_intent.succeeded", "payment_intent.payment_failed":
+	case ev.Type == "payment_intent.succeeded", ev.Type == "payment_intent.payment_failed":
 		bookingID, outcome, err = intentEnded(ev)
 	default: // charge.refunded
 		outcome = "ignored"
@@ -127,6 +129,10 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if pi := string(obj.PaymentIntent); stripeIntentRe.MatchString(pi) && obj.AmountRefunded > 0 {
 			if n, err = markRefundedAmount(pi, obj.AmountRefunded); n > 0 {
 				outcome = "reconciled"
+				var voided int64
+				if voided, err = voidRefundedVoucher(pi); voided > 0 {
+					outcome = "voucher_void"
+				}
 			}
 		}
 	}

@@ -1,5 +1,5 @@
 "use strict";
-// Appointments admin page: Desk, Clients, Day, Team, Rooms, Services and Status.
+// Appointments admin page: Desk, Clients, Day, Team, Rooms, Services, Status and Vouchers.
 // It runs in a sandboxed iframe and reaches the plugin only through the
 // hatamoto bridge. Text is set with textContent or value, never as markup.
 const $ = (sel) => document.querySelector(sel);
@@ -47,7 +47,7 @@ const STRINGS = {
   cancelArmed: "Confirm cancel", cancelHint: "Click Confirm cancel to cancel this visit and free the time.",
   refundArmed: "Confirm refund", refundHint: "Click Confirm refund to give back what was paid online.",
   noShowArmed: "Confirm no-show", noShowHint: "Click Confirm no-show to mark that the client did not come.",
-  method: "Method", amount: "Amount", cash: "Cash", card: "Card", voucher: "Voucher", record: "Record payment",
+  method: "Method", voucherCode: "Voucher code", amount: "Amount", cash: "Cash", card: "Card", voucher: "Voucher", record: "Record payment",
   chargeFee: "Charge", noFee: "No fee", moveTo: "Move to", testClearYes: "clear", testClearNo: "not clear",
   markedArrived: "Marked arrived.", markedDone: "Marked done.", markedPaid: "Payment recorded.", moved: "Moved.", cancelled: "Cancelled.",
   refunded: "Refund started.", exportBookings: "Export CSV",
@@ -61,6 +61,14 @@ const STRINGS = {
   result: "Result", pass: "Clear", fail: "Not clear", notesLabel: "Notes", historyHead: "Visits", noHistory: "No visits yet.",
   exportClients: "Export clients CSV", lastVisit: "Last visit", never: "never",
   depositLabel: "Deposit", cardOnFile: "Card on file", feeLabel: "No-show fee", refundPending: " (refund pending)", refundedMark: " (refunded)",
+  vouchersTab: "Vouchers", searchHint: "Code, name or email", noVouchers: "No vouchers found.",
+  code: "Code", forName: "For", balance: "Balance", expires: "Valid until", redeem: "Redeem", redeemArmed: "Confirm redeem",
+  redeemHint: "Click Confirm redeem to take this amount off the voucher.", redeemed: "Redeemed.",
+  sell: "Sell", sold: "Sold. Code: ", printHint: "The frame cannot open links. Select the address, copy it and open it in a new tab to print.", buyer: "From", recipient: "To",
+  buyerEmail: "Buyer email", recipientEmail: "Recipient email", message: "Message", sendOn: "Send on", payMethod: "Paid by",
+  amountOnly: "Amount only", ledger: "History", showLedger: "History",
+  statusActive: "active", statusUsed: "used", statusExpired: "expired", statusVoid: "void", statusPending: "unpaid",
+  exportCsv: "Export vouchers (CSV)",
 };
 
 // Fixed texts for what chargeNoShow did; the amount is the booking's own.
@@ -74,7 +82,7 @@ const NO_SHOW_OUTCOMES = {
   unavailable: "Stripe did not answer. Marked as no-show; try the charge again later.",
 };
 
-const TABS = ["desk", "clients", "day", "team", "rooms", "services", "status"];
+const TABS = ["desk", "clients", "day", "team", "rooms", "services", "status", "vouchers"];
 
 // Every route string of the page lives here; ui_test.go checks each against plugin.json.
 const ROUTES = {
@@ -91,9 +99,11 @@ const ROUTES = {
   clients: "GET /admin/clients", client: "GET /admin/clients/{id}",
   noteAdd: "POST /admin/clients/{id}/notes", testAdd: "POST /admin/clients/{id}/tests",
   exportClients: "GET /admin/exports/clients.csv", exportBookings: "GET /admin/exports/bookings.csv",
+  vouchers: "GET /admin/vouchers", voucherSell: "POST /admin/vouchers", voucherRedeem: "POST /admin/vouchers/{id}/redeem",
+  vouchersCsv: "GET /admin/exports/vouchers.csv",
 };
 // The routes only the owner may call (no roles key in plugin.json).
-const OWNER_ROUTES = ["staffSave", "hours", "resourceSave", "serviceSave", "refund", "exportClients", "exportBookings"];
+const OWNER_ROUTES = ["staffSave", "hours", "resourceSave", "serviceSave", "refund", "exportClients", "exportBookings", "vouchersCsv"];
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -472,13 +482,17 @@ async function openDesk() {
     out.push(table);
   }
   out.push(detail);
-  const foot = el("div", { className: "row" });
-  if (TABS.includes("vouchers")) {
-    foot.append(button(STRINGS.redeemVoucher, () => showTab("vouchers")), button(STRINGS.sellVoucher, () => showTab("vouchers")));
-  }
+  const foot = el("div", { className: "row" }, ...voucherButtons());
   foot.append(ownerOnly(csvButton(bookingsCsvPath(state.deskDate), STRINGS.exportBookings)));
   out.push(foot);
   panel.replaceChildren(...out);
+}
+
+// voucherButtons are the two shortcuts to the Vouchers tab, kept on the desk
+// and on a client's record: none while the page has no such tab.
+function voucherButtons() {
+  if (!TABS.includes("vouchers")) return [];
+  return [button(STRINGS.redeemVoucher, () => showTab("vouchers")), button(STRINGS.sellVoucher, () => showTab("vouchers"))];
 }
 
 // csvButton shows the export address in a field: the sandboxed frame cannot download.
@@ -544,18 +558,24 @@ function mark(key, row, message, reload) {
 function paidForm(row, exp, detail, reload) {
   const method = select([["cash", STRINGS.cash], ["card", STRINGS.card], ["voucher", STRINGS.voucher]]);
   const amount = el("input", { type: "text", value: moneyText(Math.max(row.total_cents - row.paid_cents, 0), exp) });
+  const code = el("input", { type: "text", maxLength: 40, autocomplete: "off" });
+  const codeField = labelled(STRINGS.voucherCode, code);
+  codeField.hidden = true;
+  method.addEventListener("change", () => { codeField.hidden = method.value !== "voucher"; });
   const submit = button(STRINGS.record, () => run(async () => {
     const cents = parseMoney(amount.value, exp);
     if (cents === null || Number.isNaN(cents) || cents < 1) throw new Error(STRINGS.badMoney);
+    const body = { method: method.value, amount_cents: cents, seen_paid_cents: row.paid_cents };
+    if (method.value === "voucher") body.voucher_code = code.value;
     submit.disabled = true;
     try {
-      await call("paid", { id: row.id }, { method: method.value, amount_cents: cents, seen_paid_cents: row.paid_cents });
+      await call("paid", { id: row.id }, body);
     } finally { submit.disabled = false; }
     say(STRINGS.markedPaid);
     reload();
   }), { className: "primary" });
   return el("form", { className: "box stack", onsubmit: (e) => e.preventDefault() }, el("h3", { textContent: `${STRINGS.paidBtn}: ${row.client.name}` }),
-    labelled(STRINGS.method, method), labelled(STRINGS.amount, amount),
+    labelled(STRINGS.method, method), codeField, labelled(STRINGS.amount, amount),
     el("div", { className: "row" }, submit, button(STRINGS.cancel, () => detail.replaceChildren())));
 }
 
@@ -648,7 +668,8 @@ async function openClientRecord(id) {
 
   const head = el("div", { className: "box" }, el("h2", { textContent: c.name }),
     text([c.email, c.phone].filter(Boolean).join(DOT), "muted"),
-    text(recordLine(c)), text(c.marketing_opt_in ? STRINGS.marketingYes : STRINGS.marketingNo, "muted"));
+    text(recordLine(c)), text(c.marketing_opt_in ? STRINGS.marketingYes : STRINGS.marketingNo, "muted"),
+    el("div", { className: "row" }, ...voucherButtons()));
 
   const notes = el("div", {}, el("h3", { textContent: STRINGS.notesHead }));
   if (data.notes.length === 0) notes.append(text(STRINGS.noNotes, "muted"));
@@ -1129,15 +1150,140 @@ async function openStatus() {
     list(data.services, (s) => `${s.name}, ${durationText(s.duration_minutes)}${s.active ? "" : " (page removed)"}`));
 }
 
+// ---- Vouchers
+
+// voucherStatus is the word for a voucher's state; today is the site's date.
+function voucherStatus(v, today) {
+  if (v.status === "pending") return STRINGS.statusPending;
+  if (v.status === "void") return STRINGS.statusVoid;
+  if (today && v.expires_on < today) return STRINGS.statusExpired;
+  return v.balance > 0 ? STRINGS.statusActive : STRINGS.statusUsed;
+}
+
+// voucherCsvPath is the address of the owner's export (the frame cannot download).
+function voucherCsvPath() {
+  return BASE + routePath(ROUTES.vouchersCsv)[1];
+}
+
+// voucherCsvRow is the owner-only export control: hidden for an editor.
+function voucherCsvRow() {
+  const shown = el("div", { className: "row" });
+  shown.append(button(STRINGS.exportCsv, () => {
+    shown.replaceChildren(copyField(voucherCsvPath()), el("span", { className: "muted", textContent: STRINGS.csvHint }));
+  }));
+  return ownerOnly(shown);
+}
+
+// voucherRow is one table row; the Redeem control only shows while there is
+// something to take off.
+function voucherRow(v, reload, showLedger) {
+  const exp = moneyExp();
+  const cells = [
+    el("td", {}, button(v.code, () => showLedger(v.id), { className: "link", title: STRINGS.showLedger })),
+    el("td", { textContent: [v.to_name, v.service_name].filter(Boolean).join(DOT) }),
+    el("td", { textContent: `${moneyText(v.balance, exp)} / ${moneyText(v.amount, exp)}` }),
+    el("td", { textContent: v.expires_on }),
+    el("td", { textContent: voucherStatus(v, state.today) }),
+  ];
+  const act = el("td");
+  if (v.status === "active" && v.balance > 0) {
+    const amount = el("input", { type: "text", placeholder: STRINGS.amount, title: STRINGS.amount });
+    act.append(amount, confirmButton(STRINGS.redeem, STRINGS.redeemArmed, STRINGS.redeemHint, () => run(async () => {
+      const cents = parseMoney(amount.value, exp);
+      if (cents === null || Number.isNaN(cents) || cents <= 0) throw new Error(STRINGS.badMoney);
+      await call("voucherRedeem", { id: v.id }, { op: "redeem", row: { cents } });
+      say(STRINGS.redeemed);
+      reload();
+    })));
+  }
+  return el("tr", {}, ...cells, act);
+}
+
+// voucherTable is the list, or a note when it is empty.
+function voucherTable(vouchers, reload, showLedger) {
+  if (vouchers.length === 0) return text(STRINGS.noVouchers, "muted");
+  const head = [STRINGS.code, STRINGS.forName, STRINGS.balance, STRINGS.expires, STRINGS.status, ""];
+  return el("table", {}, el("thead", {}, el("tr", {}, ...head.map((h) => el("th", { textContent: h })))),
+    el("tbody", {}, ...vouchers.map((v) => voucherRow(v, reload, showLedger))));
+}
+
+// voucherLedger lists the history of one voucher, newest first.
+function voucherLedger(rows) {
+  const exp = moneyExp();
+  return el("div", { className: "box" }, el("h3", { textContent: STRINGS.ledger }),
+    el("ul", {}, ...rows.map((r) => el("li", { textContent: [r.created_at.slice(0, 16).replace("T", " "), r.reason, moneyText(r.delta, exp), r.by_role].join(DOT) }))));
+}
+
+// sellResult shows the code of a voucher just sold and, when the server knows
+// the site address, the printable address in a copy field (the frame cannot
+// open links).
+function sellResult(out) {
+  const node = el("p", { className: "notice" }, STRINGS.sold, el("strong", { textContent: out.code }));
+  if (typeof out.view_url === "string" && /^https?:\/\//.test(out.view_url)) {
+    node.append(" ", copyField(out.view_url), " ", el("span", { className: "muted", textContent: STRINGS.printHint }));
+  }
+  return node;
+}
+
+function voucherSellForm(done, sold) {
+  const exp = moneyExp();
+  const amount = el("input", { type: "text" });
+  const service = select([["", STRINGS.amountOnly], ...((state.me && state.me.services) || []).map((s) => [s.service_id, s.name])]);
+  const buyer = el("input", { type: "text" });
+  const buyerEmail = el("input", { type: "email" });
+  const to = el("input", { type: "text" });
+  const toEmail = el("input", { type: "email" });
+  const message = el("textarea", { rows: 2, maxLength: 300 });
+  const sendOn = el("input", { type: "date", value: state.today || "" });
+  const method = select([["cash", STRINGS.cash], ["card", STRINGS.card]]);
+  const result = el("div", {}, ...(sold ? [sellResult(sold)] : []));
+  return el("form", { className: "box stack", onsubmit: (e) => e.preventDefault() }, el("h3", { textContent: STRINGS.sellVoucher }),
+    labelled(STRINGS.amount, amount), labelled(STRINGS.service, service),
+    labelled(STRINGS.buyer, buyer), labelled(STRINGS.buyerEmail, buyerEmail),
+    labelled(STRINGS.recipient, to), labelled(STRINGS.recipientEmail, toEmail),
+    labelled(STRINGS.message, message), labelled(STRINGS.sendOn, sendOn), labelled(STRINGS.payMethod, method),
+    el("div", { className: "row" }, button(STRINGS.sell, () => run(async () => {
+      const cents = parseMoney(amount.value, exp);
+      if (cents === null || Number.isNaN(cents) || cents <= 0) throw new Error(STRINGS.badMoney);
+      const out = await call("voucherSell", null, { op: "sell", row: {
+        amount: cents, service_id: service.value, buyer_name: buyer.value, buyer_email: buyerEmail.value,
+        to_name: to.value, to_email: toEmail.value, message: message.value, send_on: sendOn.value, method: method.value } });
+      say("");
+      done(out);
+    }), { className: "primary" })), result);
+}
+
+async function openVouchers(q = "", id = 0, sold = null) {
+  const panel = $("#panel-vouchers");
+  const me = await run(loadCatalogue);
+  if (!me) return;
+  const query = {};
+  if (q) query.q = q;
+  if (id) query.id = String(id);
+  const data = await run(() => call("vouchers", null, null, query));
+  if (!data) return;
+  const search = el("input", { type: "text", value: q, placeholder: STRINGS.searchHint });
+  const go = () => openVouchers(search.value.trim());
+  search.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+  const reload = () => openVouchers(q, id);
+  const form = voucherSellForm((out) => openVouchers(q, id, out), sold);
+  const out = [el("div", { className: "row" }, search, button(STRINGS.search, go)),
+    voucherTable(data.vouchers, reload, (vid) => openVouchers(q, vid))];
+  if (id) out.push(voucherLedger(data.ledger));
+  out.push(form, voucherCsvRow());
+  panel.replaceChildren(...out);
+}
+
 // ---- Startup
 
-const OPENERS = { desk: openDesk, clients: openClients, day: openDay, team: openTeam, rooms: openRooms, services: openServices, status: openStatus };
+const OPENERS = { desk: openDesk, clients: openClients, day: openDay, team: openTeam, rooms: openRooms, services: openServices, status: openStatus, vouchers: openVouchers };
 
 if (typeof module !== "undefined") {
   module.exports = {
     TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
     itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
-    paidText, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
+    paidText, paidForm, voucherButtons, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
+    state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult,
   };
 }
 

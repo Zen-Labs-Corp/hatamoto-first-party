@@ -256,8 +256,9 @@ func ensureTest(p publicPost, hold *heldVisit, set settings, email string) (step
 }
 
 // serveConfirm is POST /book/confirm: confirm the held booking of a hold
-// whose details are saved (a retry; vouchers reuse it). A held booking with a
-// payment is never confirmed here. A hold whose
+// whose details are saved (a retry), or a booking whose deposit a gift voucher
+// covers in full. A held booking with a payment is never confirmed here
+// otherwise. A hold whose
 // time has lapsed still confirms when nobody took the time.
 func serveConfirm(r sdk.HTTPRequest) sdk.HTTPResponse {
 	p, res := readHoldPost(r)
@@ -271,6 +272,9 @@ func serveConfirm(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case b == nil:
 		return p.goneAt(stepGone)
 	}
+	if b.Status == "held" && b.PaymentMode == "deposit" && b.DepositCents > 0 && b.PaidCents == 0 && b.VoucherCents >= b.DepositCents {
+		return p.confirmByVoucher(b) // a gift voucher covers the whole deposit: there is no payment to wait for
+	}
 	if b.Status == "held" && b.PaymentMode != "none" {
 		return p.backToDetails("") // a paid booking is confirmed by its payment only
 	}
@@ -279,5 +283,28 @@ func serveConfirm(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return formError(http.StatusServiceUnavailable)
 	}
 	out, err := confirmBooking(b.ID, set.ContactEmail)
+	return p.afterConfirm(out, err)
+}
+
+// confirmByVoucher is the confirmation of a held booking whose gift voucher
+// covers the deposit. It needs the policy tick, as the payment would. The
+// voucher is spent in the statement that confirms; when it cannot pay any more
+// (spent at the desk, expired meanwhile) nothing changes, the voucher is taken
+// off the booking and the client is told on the pay step.
+func (p publicPost) confirmByVoucher(b *bookingRef) sdk.HTTPResponse {
+	if p.V.Get("agree") != "1" {
+		return p.backToDetails("agree")
+	}
+	set, bad := loadWriteSettings()
+	if bad != nil {
+		return formError(http.StatusServiceUnavailable)
+	}
+	out, err := confirmByVoucher(b.ID, set.ContactEmail)
+	if err == nil && out == outVoucher {
+		if err := clearVoucher(b.ID); err != nil {
+			return formError(http.StatusServiceUnavailable)
+		}
+		return p.backToDetails(stepVoucherChanged)
+	}
 	return p.afterConfirm(out, err)
 }

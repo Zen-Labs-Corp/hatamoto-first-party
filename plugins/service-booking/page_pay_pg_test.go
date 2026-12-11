@@ -42,7 +42,7 @@ func TestPGPagePayShowsTheCheckoutLink(t *testing.T) {
 		t.Fatalf("content = %s", contentJSON(b))
 	}
 	html := renderFlow(t, "sbk_pay", b.Content)
-	if !strings.Contains(html, `<a href="https://checkout.stripe.com/c/pay/cs_test_fake1">Continue to Stripe&#39;s secure page</a>`) || strings.Contains(html, "<form") {
+	if !strings.Contains(html, `<a href="https://checkout.stripe.com/c/pay/cs_test_fake1">Continue to Stripe&#39;s secure page</a>`) || strings.Contains(html, `action="`+routePrefix+routePay+`"`) {
 		t.Errorf("link html:\n%s", html)
 	}
 	// A stored address that is not a Checkout page is never rendered.

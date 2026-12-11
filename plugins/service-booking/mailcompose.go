@@ -70,6 +70,9 @@ func (d mailDoc) out() (outMail, bool, error) {
 // from the booking as it is now, never from what it was when the row was
 // queued.
 func compose(kind, ref, to string, env mailEnv) (outMail, bool, error) {
+	if kind == mailVoucherReceipt || kind == mailVoucherGift { // the ref is a voucher id, not a booking
+		return composeVoucher(kind, ref, to, env)
+	}
 	id, rest, ok := splitMailRef(ref)
 	if !ok || to == "" || !validEmail(to) {
 		return outMail{}, false, nil

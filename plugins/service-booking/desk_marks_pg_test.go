@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"net/http"
+	"strings"
+	"sync"
 	"testing"
 )
 
@@ -244,5 +246,176 @@ func TestDeskNoShowChargeTwice(t *testing.T) {
 		if code != http.StatusOK || fee["outcome"] != want {
 			t.Errorf("post #%d = %d %v, want %s", i+1, code, body, want)
 		}
+	}
+}
+
+func paidVoucherBody(code string, amount int64) string {
+	return `{"method":"voucher","voucher_code":"` + code + `","amount_cents":` + itoa(amount) + `,"seen_paid_cents":0}`
+}
+
+func TestPaidByVoucherSpendsIt(t *testing.T) {
+	e, ana, _ := deskDay(t)
+	seed(t, e, `UPDATE sbk_bookings SET total_cents = 5000 WHERE id = $1`, ana)
+	vid := seedVoucher(t, e, "GV-9D3F-W7HA", "EUR", 5000, "active", "2099-01-01")
+	code, body := deskPost(t, "paid", itoa(ana), asEditor, paidVoucherBody("gv 9d3f w7ha", 4500))
+	if code != http.StatusOK || body["paid_cents"] != float64(4500) {
+		t.Fatalf("paid by voucher = %d %v", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_voucher_ledger WHERE voucher_id = $1 AND booking_id = $2
+      AND reason = 'redeem' AND delta_cents = -4500 AND by_role = 'editor'`, vid, ana); n != 1 {
+		t.Errorf("redeem rows for the booking = %d, want 1", n)
+	}
+	if b := voucherBalance(t, e, vid); b != 500 {
+		t.Errorf("balance = %d, want 500", b)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE booking_id = $1 AND kind = 'desk' AND method = 'voucher' AND amount_cents = 4500`, ana); n != 1 {
+		t.Errorf("desk payment rows = %d, want 1", n)
+	}
+	if n := auditRows(t, e, ana, "paid_desk"); n != 1 {
+		t.Errorf("paid_desk rows = %d, want 1", n)
+	}
+	// By id, and a repeat with the stale paid_cents spends nothing more.
+	if code, _ := deskPost(t, "paid", itoa(ana), asEditor, paidVoucherBody("GV-9D3F-W7HA", 100)); code != http.StatusConflict {
+		t.Errorf("repeat with a stale paid_cents = %d, want 409", code)
+	}
+	if b := voucherBalance(t, e, vid); b != 500 {
+		t.Errorf("balance after the refused repeat = %d, want 500", b)
+	}
+}
+
+func TestPaidByVoucherRefusedRecordsNothing(t *testing.T) {
+	e, ana, _ := deskDay(t)
+	seed(t, e, `UPDATE sbk_bookings SET total_cents = 5000 WHERE id = $1`, ana)
+	vid := seedVoucher(t, e, "GV-9D3F-W7HA", "EUR", 1000, "active", "2099-01-01")
+	seedVoucher(t, e, "GV-2222-3333", "EUR", 1000, "active", "2000-01-01")
+	for name, c := range map[string]struct {
+		code string
+		body string
+		want int
+		msg  string
+	}{
+		"short":   {body: paidVoucherBody("GV-9D3F-W7HA", 1001), want: http.StatusConflict, msg: "voucher balance is too low"},
+		"expired": {body: paidVoucherBody("GV-2222-3333", 100), want: http.StatusConflict, msg: "voucher has expired"},
+		"unknown": {body: paidVoucherBody("GV-ZZZZ-ZZZZ", 100), want: http.StatusNotFound, msg: "voucher not found"},
+	} {
+		code, body := deskPost(t, "paid", itoa(ana), asOwner, c.body)
+		if code != c.want || body["error"] != c.msg {
+			t.Errorf("%s = %d %v, want %d %q", name, code, body, c.want, c.msg)
+		}
+	}
+	if n := count(t, e, `SELECT paid_cents FROM sbk_bookings WHERE id = $1`, ana); n != 0 {
+		t.Errorf("paid_cents = %d after refused spends", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE booking_id = $1 AND kind = 'desk'`, ana); n != 0 {
+		t.Error("a refused spend recorded a payment")
+	}
+	if n := auditRows(t, e, ana, "paid_desk") + auditRows(t, e, ana, "voucher_redeem"); n != 0 {
+		t.Error("a refused spend wrote an audit row")
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_voucher_ledger WHERE reason = 'redeem'`); n != 0 {
+		t.Error("a refused spend wrote a ledger row")
+	}
+	if b := voucherBalance(t, e, vid); b != 1000 {
+		t.Errorf("balance = %d, want 1000", b)
+	}
+}
+
+func TestPaidByVoucherOnACancelledVisitSpendsNothing(t *testing.T) {
+	e, ana, _ := deskDay(t)
+	vid := seedVoucher(t, e, "GV-9D3F-W7HA", "EUR", 1000, "active", "2099-01-01")
+	seed(t, e, `UPDATE sbk_bookings SET status = 'cancelled' WHERE id = $1`, ana)
+	if code, _ := deskPost(t, "paid", itoa(ana), asOwner, paidVoucherBody("GV-9D3F-W7HA", 100)); code != http.StatusConflict {
+		t.Errorf("paid on a cancelled visit = %d, want 409", code)
+	}
+	if b := voucherBalance(t, e, vid); b != 1000 {
+		t.Errorf("balance = %d, want 1000", b)
+	}
+}
+
+func TestDeskVoucherPaidSQLGuardWords(t *testing.T) {
+	assertGuardWords(t, deskVoucherPaidSQL)
+	if strings.Contains(deskVoucherPaidSQL, ";") || strings.Contains(deskVoucherPaidSQL, "--") {
+		t.Error("SQL holds ; or --")
+	}
+}
+
+// Two desks (or a retry) pay the same visit with the same voucher at once:
+// one ledger row, one payment, the voucher charged once.
+func TestPaidByVoucherConcurrentSpendsOnce(t *testing.T) {
+	e, ana, _ := deskDay(t)
+	seed(t, e, `UPDATE sbk_bookings SET total_cents = 5000 WHERE id = $1`, ana)
+	vid := seedVoucher(t, e, "GV-9D3F-W7HA", "EUR", 9000, "active", "2099-01-01")
+	const desks = 6
+	codes := make([]int, desks)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range codes {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			codes[i], _ = deskPost(t, "paid", itoa(ana), asOwner, paidVoucherBody("GV-9D3F-W7HA", 3000))
+		}()
+	}
+	close(start)
+	wg.Wait()
+	ok := 0
+	for _, c := range codes {
+		switch c {
+		case http.StatusOK:
+			ok++
+		case http.StatusConflict:
+		default:
+			t.Errorf("status %d", c)
+		}
+	}
+	if ok != 1 {
+		t.Errorf("%d requests succeeded, want 1 (%v)", ok, codes)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_voucher_ledger WHERE reason = 'redeem' AND booking_id = $1`, ana); n != 1 {
+		t.Errorf("redeem rows = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE booking_id = $1 AND kind = 'desk'`, ana); n != 1 {
+		t.Errorf("desk payments = %d, want 1", n)
+	}
+	if b := voucherBalance(t, e, vid); b != 6000 {
+		t.Errorf("balance = %d, want 6000", b)
+	}
+}
+
+func TestPaidByVoucherCappedAtWhatIsOwed(t *testing.T) {
+	e, ana, _ := deskDay(t)
+	seed(t, e, `UPDATE sbk_bookings SET total_cents = 5000 WHERE id = $1`, ana)
+	vid := seedVoucher(t, e, "GV-9D3F-W7HA", "EUR", 90000, "active", "2099-01-01")
+	code, body := deskPost(t, "paid", itoa(ana), asOwner, paidVoucherBody("GV-9D3F-W7HA", 5001))
+	if code != http.StatusConflict || body["error"] != "the amount is more than the visit still owes" {
+		t.Errorf("over the owed amount = %d %v", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_voucher_ledger WHERE reason = 'redeem'`) +
+		count(t, e, `SELECT count(*) FROM sbk_payments WHERE booking_id = $1 AND kind = 'desk'`, ana) +
+		auditRows(t, e, ana, "paid_desk") + auditRows(t, e, ana, "voucher_redeem"); n != 0 {
+		t.Errorf("a refused spend recorded %d rows", n)
+	}
+	if b := voucherBalance(t, e, vid); b != 90000 {
+		t.Errorf("balance = %d, want 90000", b)
+	}
+	if code, _ := deskPost(t, "paid", itoa(ana), asOwner, paidVoucherBody("GV-9D3F-W7HA", 5000)); code != http.StatusOK {
+		t.Errorf("exactly what is owed = %d, want 200", code)
+	}
+}
+
+func TestPaidByVoucherWrongCurrencyRefused(t *testing.T) {
+	e, ana, _ := deskDay(t)
+	seed(t, e, `UPDATE sbk_bookings SET total_cents = 5000 WHERE id = $1`, ana)
+	vid := seedVoucher(t, e, "GV-9D3F-W7HA", "USD", 9000, "active", "2099-01-01")
+	code, body := deskPost(t, "paid", itoa(ana), asOwner, paidVoucherBody("GV-9D3F-W7HA", 1000))
+	if code != http.StatusConflict || body["error"] != "voucher is in another currency" {
+		t.Errorf("wrong currency = %d %v", code, body)
+	}
+	if b := voucherBalance(t, e, vid); b != 9000 {
+		t.Errorf("balance = %d, want 9000", b)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE booking_id = $1 AND kind = 'desk'`, ana); n != 0 {
+		t.Error("a refused spend recorded a payment")
 	}
 }

@@ -106,9 +106,9 @@ func TestContractNames(t *testing.T) {
 	}
 }
 
-// TestContractScaffoldRoutes: the section 7 rows owned by the scaffold, pay or desk
-// and the section 6 rows owned by book or pay are exactly plugin.json's
-// routes, with the same access (the book and pay routes in section 6 are
+// TestContractScaffoldRoutes: the section 7 rows owned by the scaffold, pay, desk
+// or vouchers and the section 6 rows owned by book, pay or vouchers are exactly
+// plugin.json's routes, with the same access (the routes in section 6 are
 // public, with no roles).
 func TestContractScaffoldRoutes(t *testing.T) {
 	want := map[string]string{}
@@ -121,17 +121,17 @@ func TestContractScaffoldRoutes(t *testing.T) {
 		t.Fatalf("%d scaffold routes in CONTRACT.md, want 16", len(want))
 	}
 	for _, r := range contractRows(contractSection(t, "6")) {
-		if r[2] == "book" || r[2] == "pay" {
-			want[unquote(r[0])] = "public"
+		if k := unquote(r[0]); r[2] == "book" || r[2] == "pay" || r[2] == "vouchers" {
+			want[k] = "public"
 		}
 	}
 	for _, r := range contractRows(contractSection(t, "7")) {
-		if k := unquote(r[0]); (r[2] == "pay" || r[2] == "desk") && (strings.HasPrefix(k, "GET ") || strings.HasPrefix(k, "POST ")) {
+		if k := unquote(r[0]); (r[2] == "pay" || r[2] == "desk" || r[2] == "vouchers") && (strings.HasPrefix(k, "GET ") || strings.HasPrefix(k, "POST ")) {
 			want[k] = r[1]
 		}
 	}
-	if len(want) != 38 {
-		t.Fatalf("%d scaffold, book, pay and desk routes in CONTRACT.md, want 38", len(want))
+	if len(want) != 44 {
+		t.Fatalf("%d scaffold, book, pay, desk and vouchers routes in CONTRACT.md, want 44", len(want))
 	}
 	got := map[string]bool{}
 	for _, r := range loadManifest(t).Routes {
@@ -139,7 +139,7 @@ func TestContractScaffoldRoutes(t *testing.T) {
 		got[key] = true
 		switch access, ok := want[key]; {
 		case !ok:
-			t.Errorf("plugin.json declares %s, which CONTRACT.md does not give the scaffold, book, pay or desk", key)
+			t.Errorf("plugin.json declares %s, which CONTRACT.md does not give the scaffold, book, pay, desk or vouchers", key)
 		case access == "public" && (!r.Public || len(r.Roles) != 0):
 			t.Errorf("%s is public with no roles, got public=%v roles=%v", key, r.Public, r.Roles)
 		case access != "public" && r.Public:
@@ -293,8 +293,8 @@ func TestContractScaffoldColumns(t *testing.T) {
 	}
 	files, _ := os.ReadDir("migrations")
 	for _, f := range files {
-		if n := f.Name(); n != "001_scaffold.sql" && n != "003_book.sql" && n != "004_pay.sql" && n != "006_desk.sql" {
-			t.Errorf("unexpected migration %s (002 and 005 belong to other parts)", n)
+		if n := f.Name(); n != "001_scaffold.sql" && n != "003_book.sql" && n != "004_pay.sql" && n != "005_vouchers.sql" && n != "006_desk.sql" {
+			t.Errorf("unexpected migration %s (002 belongs to other parts)", n)
 		}
 	}
 }
@@ -358,6 +358,25 @@ func TestContractSchemas(t *testing.T) {
 func TestNoPackedSchemas(t *testing.T) {
 	if _, err := os.Stat("schemas"); !os.IsNotExist(err) {
 		t.Errorf("schemas/ exists (%v): the entry schemas live in kit-schemas/", err)
+	}
+}
+
+// TestContractVouchers: section 25 exists, sits after section 24 and before
+// the appendices, and names what the voucher part introduced.
+func TestContractVouchers(t *testing.T) {
+	doc := readFile(t, "CONTRACT.md")
+	at := func(h string) int { return strings.Index(doc, "\n"+h) }
+	s24, s25, app := at("## 24. Pay additions"), at("## 25. Vouchers additions"), at("## Appendix: service schema")
+	if s24 < 0 || s25 < s24 || app < s25 {
+		t.Fatalf("section 25 is not between section 24 and the appendices (%d, %d, %d)", s24, s25, app)
+	}
+	sec := contractSection(t, "25")
+	for _, want := range []string{"voucher_sell", "voucher_redeem", "voucher_receipt", "voucher_gift", "redeemVoucher", "voucher_active", "voucher_changed",
+		"voucher_blocked", "voucher_paying", "voucher_nodeposit", "voucher_expired", "voucher_ok", "voucher_bad", "sbk_voucher_fails", "sbk_payments_voucher_fk",
+		"LEAST(voucher_cents, deposit_cents - paid_cents)", "sbk-voucher-<voucher id>-<attempt>", "retention_voucher_years"} {
+		if !strings.Contains(sec, want) {
+			t.Errorf("section 25 does not name %s", want)
+		}
 	}
 }
 

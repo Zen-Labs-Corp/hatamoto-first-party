@@ -3,6 +3,9 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
 	"time"
 	_ "time/tzdata" // wasm has no zoneinfo
 	"unicode/utf8"
@@ -30,8 +33,14 @@ type settings struct {
 	Phone             string `json:"phone"`               // up to 40 runes
 	Address           string `json:"address"`             // up to 300 runes
 
-	RetentionClientMonths int64 `json:"retention_client_months"` // 6-120
-	RetentionTestMonths   int64 `json:"retention_test_months"`   // 6-120
+	RetentionClientMonths int64  `json:"retention_client_months"` // 6-120
+	RetentionTestMonths   int64  `json:"retention_test_months"`   // 6-120
+	VoucherValidityMonths int64  `json:"voucher_validity_months"` // 1-120, months
+	VoucherAmounts        string `json:"voucher_amounts"`         // whole units, comma separated
+	VoucherMin            int64  `json:"voucher_min"`             // whole units, 1-10000
+	VoucherMax            int64  `json:"voucher_max"`             // whole units, 1-10000
+	VoucherPrefix         string `json:"voucher_prefix"`          // up to four capitals
+	RetentionVoucherYears int64  `json:"retention_voucher_years"` // 1-10
 
 	// Loc is Timezone loaded; UTC when the name is unknown.
 	Loc *time.Location `json:"-"`
@@ -46,6 +55,8 @@ func defaultSettings() settings {
 		SlotStepMinutes: 15, HorizonDays: 90, MinNoticeMinutes: 120, HoldMinutes: 10,
 		CancelWindowHours: 48, ReminderHours: 24, AnyoneRule: "first_free",
 		RetentionClientMonths: 24, RetentionTestMonths: 24,
+		VoucherValidityMonths: 60, VoucherAmounts: "25,50,100", VoucherMin: 10, VoucherMax: 500,
+		RetentionVoucherYears: 6,
 	}
 }
 
@@ -102,6 +113,55 @@ func (s *settings) normalize() {
 	if !plainText(s.Address, 300) {
 		s.Address = ""
 	}
+	s.VoucherValidityMonths = clamp(s.VoucherValidityMonths, 1, 120, d.VoucherValidityMonths)
+	s.VoucherMin = clamp(s.VoucherMin, 1, 10000, d.VoucherMin)
+	s.VoucherMax = clamp(s.VoucherMax, 1, 10000, d.VoucherMax)
+	if s.VoucherMax < s.VoucherMin {
+		s.VoucherMin, s.VoucherMax = d.VoucherMin, d.VoucherMax
+	}
+	if !voucherPrefixRe.MatchString(s.VoucherPrefix) {
+		s.VoucherPrefix = ""
+	}
+	s.RetentionVoucherYears = clamp(s.RetentionVoucherYears, 1, 10, d.RetentionVoucherYears)
+	if !voucherAmountsRe.MatchString(s.VoucherAmounts) {
+		s.VoucherAmounts = d.VoucherAmounts
+	}
+}
+
+var (
+	voucherPrefixRe  = regexp.MustCompile(`^[A-Z]{0,4}$`)
+	voucherAmountsRe = regexp.MustCompile(`^[0-9]{1,5}(,[0-9]{1,5}){0,7}$`)
+)
+
+// voucherAmountsMinor is the offered amounts in minor units, in the order
+// listed; zero and repeated amounts are dropped.
+func (s settings) voucherAmountsMinor() []int64 {
+	unit := pow10(currencyExp(s.Currency))
+	seen := map[int64]bool{}
+	var out []int64
+	for _, f := range strings.Split(s.VoucherAmounts, ",") {
+		n, err := strconv.ParseInt(f, 10, 64)
+		if err != nil || n <= 0 || seen[n] {
+			continue
+		}
+		seen[n] = true
+		out = append(out, n*unit)
+	}
+	return out
+}
+
+// voucherBoundsMinor is the smallest and largest custom amount in minor units.
+func (s settings) voucherBoundsMinor() (min, max int64) {
+	unit := pow10(currencyExp(s.Currency))
+	return s.VoucherMin * unit, s.VoucherMax * unit
+}
+
+func pow10(exp int) int64 {
+	n := int64(1)
+	for ; exp > 0; exp-- {
+		n *= 10
+	}
+	return n
 }
 
 // loadSettings is for admin routes: a host error gives the defaults (fail

@@ -77,3 +77,30 @@ const (
 	mailPaymentLink = "payment_link"
 	mailNoShowFee   = "no_show_fee"
 )
+
+// Gift voucher paths, routes, steps, token kind and mail kinds (contract
+// sections 4, 6, 15, 16 and 25).
+const (
+	pathGifts   = "/gift-vouchers"
+	pathVoucher = "/voucher"
+
+	routeVoucherBuy   = "/vouchers/buy"
+	routeVoucherCheck = "/vouchers/check"
+
+	kindVoucher = "voucher"
+
+	mailVoucherReceipt = "voucher_receipt"
+	mailVoucherGift    = "voucher_gift"
+
+	stepPay              = "pay" // the check form lives on step=pay
+	stepVoucherOK        = "voucher_ok"
+	stepVoucherBad       = "voucher_bad"
+	stepVoucherExpired   = "voucher_expired"
+	stepVoucherBlocked   = "voucher_blocked"
+	stepVoucherPaying    = "voucher_paying"
+	stepVoucherNoDeposit = "voucher_nodeposit"
+	stepVoucherChanged   = "voucher_changed"
+	stepAmount           = "amount"
+	stepRecipient        = "recipient"
+	stepPayFail          = "payfail"
+)

@@ -142,3 +142,58 @@ func TestSettingsBookingClamps(t *testing.T) {
 		})
 	}
 }
+
+func TestVoucherSettings(t *testing.T) {
+	h := newFakeHost(t)
+	s := loadSettings()
+	if s.VoucherValidityMonths != 60 || s.VoucherAmounts != "25,50,100" || s.VoucherMin != 10 ||
+		s.VoucherMax != 500 || s.VoucherPrefix != "" || s.RetentionVoucherYears != 6 {
+		t.Errorf("defaults = %+v", s)
+	}
+	h.settings = `{"voucher_validity_months":24,"voucher_amounts":"20,40","voucher_min":5,"voucher_max":200,"voucher_prefix":"GV","retention_voucher_years":3}`
+	s = loadSettings()
+	if s.VoucherValidityMonths != 24 || s.VoucherAmounts != "20,40" || s.VoucherMin != 5 ||
+		s.VoucherMax != 200 || s.VoucherPrefix != "GV" || s.RetentionVoucherYears != 3 {
+		t.Errorf("loaded = %+v", s)
+	}
+	h.settings = `{"voucher_validity_months":121,"voucher_amounts":"5;6","voucher_min":0,"voucher_max":99999,"voucher_prefix":"gv","retention_voucher_years":11}`
+	s = loadSettings()
+	if s.VoucherValidityMonths != 60 || s.VoucherAmounts != "25,50,100" || s.VoucherMin != 10 ||
+		s.VoucherMax != 500 || s.VoucherPrefix != "" || s.RetentionVoucherYears != 6 {
+		t.Errorf("out of range = %+v", s)
+	}
+	h.settings = `{"voucher_min":300,"voucher_max":100}`
+	if s = loadSettings(); s.VoucherMin != 10 || s.VoucherMax != 500 {
+		t.Errorf("max below min = %d..%d, want the defaults", s.VoucherMin, s.VoucherMax)
+	}
+}
+
+func TestVoucherAmountsMinor(t *testing.T) {
+	cases := []struct {
+		cur, amounts string
+		want         []int64
+		min, max     int64
+	}{
+		{"EUR", "25,50,100", []int64{2500, 5000, 10000}, 1000, 50000},
+		{"JPY", "25,50", []int64{25, 50}, 10, 500},
+		{"KWD", "25,50", []int64{25000, 50000}, 10000, 500000},
+		{"EUR", "50,0,50,20", []int64{5000, 2000}, 1000, 50000},
+	}
+	for _, c := range cases {
+		s := defaultSettings()
+		s.Currency, s.VoucherAmounts = c.cur, c.amounts
+		got := s.voucherAmountsMinor()
+		if len(got) != len(c.want) {
+			t.Errorf("%s %s = %v, want %v", c.cur, c.amounts, got, c.want)
+			continue
+		}
+		for i := range got {
+			if got[i] != c.want[i] {
+				t.Errorf("%s %s = %v, want %v", c.cur, c.amounts, got, c.want)
+			}
+		}
+		if lo, hi := s.voucherBoundsMinor(); lo != c.min || hi != c.max {
+			t.Errorf("%s bounds = %d..%d, want %d..%d", c.cur, lo, hi, c.min, c.max)
+		}
+	}
+}

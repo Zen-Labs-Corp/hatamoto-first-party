@@ -49,6 +49,10 @@
     { "method": "GET", "path": "/admin/exports/bookings.csv" },
     { "method": "POST", "path": "/admin/blocks", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/blocks/{id}/delete", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/vouchers", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/vouchers", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/vouchers/{id}/redeem", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/exports/vouchers.csv" },
     { "method": "POST", "path": "/book/hold", "public": true },
     { "method": "POST", "path": "/book/details", "public": true },
     { "method": "POST", "path": "/book/confirm", "public": true },
@@ -56,7 +60,9 @@
     { "method": "POST", "path": "/stripe/webhook", "public": true },
     { "method": "POST", "path": "/my-booking/move", "public": true },
     { "method": "POST", "path": "/my-booking/cancel", "public": true },
-    { "method": "GET", "path": "/ics/{token}", "public": true }
+    { "method": "GET", "path": "/ics/{token}", "public": true },
+    { "method": "POST", "path": "/vouchers/buy", "public": true },
+    { "method": "POST", "path": "/vouchers/check", "public": true }
   ],
   "limits": {
     "memory_pages": 256,

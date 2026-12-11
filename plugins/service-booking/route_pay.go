@@ -31,6 +31,9 @@ func servePay(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case b.PaymentMode == "none":
 		return p.backToDetails("")
 	}
+	if b.PaymentMode == "deposit" && b.DepositCents > 0 && b.VoucherCents >= b.DepositCents {
+		return p.backToDetails("") // a voucher covers it: no card amount, no session
+	}
 	if p.V.Get("agree") != "1" {
 		return p.backToDetails("agree")
 	}

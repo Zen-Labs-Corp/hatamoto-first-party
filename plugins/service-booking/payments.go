@@ -23,9 +23,10 @@ const (
 // cannot start another one after payMaxSessions sessions of the kind or when the
 // hold began more than payMaxHold ago: otherwise repeating the request would keep
 // a slot blocked, and open Stripe sessions, without ever paying. $1 the booking id, $2 the kind
-// (the booking's payment mode), $3 the new end of the hold.
+// (the booking's payment mode), $3 the new end of the hold. A deposit is
+// what is left after the booking's gift voucher part.
 const startPaySQL = `WITH b AS (SELECT b.id, b.ref, b.hold_id, b.stripe_customer_id, b.currency,
-     CASE WHEN b.payment_mode = 'deposit' THEN b.deposit_cents ELSE b.noshow_fee_cents END AS cents
+     CASE WHEN b.payment_mode = 'deposit' THEN b.deposit_cents - LEAST(b.voucher_cents, b.deposit_cents) ELSE b.noshow_fee_cents END AS cents
    FROM sbk_bookings b JOIN sbk_holds h ON h.id = b.hold_id AND h.expires_at > now()
    WHERE b.id = $1::bigint AND b.status = 'held' AND b.payment_mode = $2::text
      AND NOT EXISTS (SELECT 1 FROM sbk_payments p WHERE p.booking_id = b.id AND p.kind = $2::text AND p.status IN ('paid', 'saved'))
@@ -250,7 +251,7 @@ func releaseSession(session, kind, ref string) (closed, expired bool, err error)
 const markRefundedAmountSQL = `UPDATE sbk_payments SET refunded_cents = GREATEST(refunded_cents, $2::bigint),
    status = CASE WHEN GREATEST(refunded_cents, $2::bigint) >= amount_cents AND amount_cents > 0 THEN 'refunded' ELSE status END,
    updated_at = now()
- WHERE stripe_intent_id = $1::text AND kind IN ('deposit', 'fee') AND status IN ('paid', 'refund_due', 'refund_failed', 'refunded')`
+ WHERE stripe_intent_id = $1::text AND kind IN ('deposit', 'fee', 'voucher') AND status IN ('paid', 'refund_due', 'refund_failed', 'refunded')`
 
 // markRefundedAmount sets what Stripe says is refunded (never lower than what
 // is known), and reports how many rows it touched.

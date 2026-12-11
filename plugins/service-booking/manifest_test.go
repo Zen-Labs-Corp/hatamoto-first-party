@@ -195,6 +195,10 @@ var routeRoles = []struct{ method, path, access string }{
 	{"GET", "/admin/exports/bookings.csv", "owner"},
 	{"POST", "/admin/blocks", "owner,editor"},
 	{"POST", "/admin/blocks/{id}/delete", "owner,editor"},
+	{"GET", "/admin/vouchers", "owner,editor"},
+	{"POST", "/admin/vouchers", "owner,editor"},
+	{"POST", "/admin/vouchers/{id}/redeem", "owner,editor"},
+	{"GET", "/admin/exports/vouchers.csv", "owner"},
 	{"POST", "/book/hold", "public"},
 	{"POST", "/book/details", "public"},
 	{"POST", "/book/confirm", "public"},
@@ -203,6 +207,8 @@ var routeRoles = []struct{ method, path, access string }{
 	{"POST", "/my-booking/move", "public"},
 	{"POST", "/my-booking/cancel", "public"},
 	{"GET", "/ics/{token}", "public"},
+	{"POST", "/vouchers/buy", "public"},
+	{"POST", "/vouchers/check", "public"},
 }
 
 // TestManifestRoles pins the admin page and every route's access to the table.
@@ -373,7 +379,7 @@ func TestManifestBookSurface(t *testing.T) {
 			}
 		}
 	}
-	wantRoutes := []string{"GET /ics/{token}", "POST /book/confirm", "POST /book/details", "POST /book/hold", "POST /book/pay", "POST /my-booking/cancel", "POST /my-booking/move", "POST /stripe/webhook"}
+	wantRoutes := []string{"GET /ics/{token}", "POST /book/confirm", "POST /book/details", "POST /book/hold", "POST /book/pay", "POST /my-booking/cancel", "POST /my-booking/move", "POST /stripe/webhook", "POST /vouchers/buy", "POST /vouchers/check"}
 	if slices.Sort(public); !slices.Equal(public, wantRoutes) {
 		t.Errorf("public routes = %v, want %v", public, wantRoutes)
 	}

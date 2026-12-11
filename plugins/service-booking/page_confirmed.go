@@ -58,6 +58,10 @@ type flowBooking struct {
 	NoShowFeeCents int64  `json:"noshow_fee_cents"`
 	Currency       string `json:"currency"`
 	DepositState   string `json:"deposit_state"`
+	// VoucherCents is what the booking's gift voucher was to cover. VoucherState
+	// is redeemed once that was spent, credited once it went back, else "".
+	VoucherCents int64  `json:"voucher_cents"`
+	VoucherState string `json:"voucher_state"`
 }
 
 // bookingSelectSQL reads a visit in ONE statement: the service lines, and the
@@ -69,6 +73,9 @@ const bookingSelectSQL = `SELECT (SELECT jsonb_build_object('id', b.id, 'ref', b
    'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = b.staff_id), ''),
    'client_name', b.guest_name, 'payment_mode', b.payment_mode, 'deposit_cents', b.deposit_cents,
    'noshow_fee_cents', b.noshow_fee_cents, 'currency', b.currency,
+   'voucher_cents', b.voucher_cents,
+   'voucher_state', (SELECT CASE WHEN bool_or(lg.reason = 'refund') THEN 'credited' WHEN bool_or(lg.reason = 'redeem') THEN 'redeemed' END
+     FROM sbk_voucher_ledger lg WHERE lg.booking_id = b.id),
    'deposit_state', (SELECT y.status FROM sbk_payments y WHERE y.booking_id = b.id AND y.kind = 'deposit'
      AND y.status IN ('paid', 'refund_due', 'refunded') ORDER BY (y.status = 'paid') DESC, y.id DESC LIMIT 1),
    'paying', EXISTS (SELECT 1 FROM sbk_payments y WHERE y.booking_id = b.id AND y.status IN ('pending', 'paid', 'saved')),

@@ -16,6 +16,10 @@ type bookingRef struct {
 	ID          int64  `json:"id"`
 	Status      string `json:"status"`
 	PaymentMode string `json:"payment_mode"` // none, deposit or card
+
+	DepositCents int64 `json:"deposit_cents"`
+	VoucherCents int64 `json:"voucher_cents"` // what the booking's gift voucher is to cover
+	PaidCents    int64 `json:"paid_cents"`    // what the card has paid of the deposit
 }
 
 // holdLookup is what a hold token stands for: the hold while its row exists
@@ -30,7 +34,8 @@ const lookupHoldSQL = `SELECT jsonb_build_object(
  'hold', (SELECT jsonb_build_object('id', h.id, 'items', h.items, 'staff_id', h.staff_id, 'starts_at', h.starts_at,
     'expires_at', h.expires_at, 'live', h.expires_at > now(),
     'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = h.staff_id), '')) FROM sbk_holds h WHERE h.token_hash = $1::text),
- 'booking', (SELECT jsonb_build_object('id', b.id, 'status', b.status, 'payment_mode', b.payment_mode) FROM sbk_bookings b WHERE b.secret = $2::text))`
+ 'booking', (SELECT jsonb_build_object('id', b.id, 'status', b.status, 'payment_mode', b.payment_mode,
+    'deposit_cents', b.deposit_cents, 'voucher_cents', b.voucher_cents, 'paid_cents', b.paid_cents) FROM sbk_bookings b WHERE b.secret = $2::text))`
 
 func lookupHold(secret string) (holdLookup, error) {
 	var out holdLookup
@@ -112,6 +117,7 @@ const (
 	outConfirmed = "confirmed" // the booking is confirmed now
 	outDuplicate = "duplicate" // it already was: nothing changed
 	outGone      = "gone"      // cancelled, expired or missing
+	outVoucher   = "voucher"   // the booking's gift voucher could not be spent: nothing changed
 )
 
 // confirmSQL confirms a held booking (and its held test) in ONE statement.
@@ -127,14 +133,33 @@ const (
 // lock. $1 the booking id, $2 the owner's address ("" = none), $3 revive: a
 // booking the cron expired while its payment was in flight is confirmed too
 // (only confirmPaid sets it).
-const confirmSQL = `WITH fam AS (SELECT id FROM sbk_bookings
+//
+// A booking with a gift voucher also spends it here: bv is what the voucher
+// still owes the booking, LEAST(voucher_cents, deposit_cents - paid_cents),
+// read from the locked rows of fam, so a deposit the card already paid in
+// full leaves nothing to spend. vs takes it off the balance in ONE conditional
+// update (status, balance, expiry and currency in its WHERE) and vl writes
+// the ledger row. Nothing is confirmed unless the spend happened: w, and so
+// the cells, and u wait for vs, and a refused spend answers outVoucher with
+// nothing changed. A cell conflict still rolls back the spend with the rest.
+// $4 the site-local day (YYYY-MM-DD), $5 records the policy tick of a booking
+// confirmed by its voucher alone (the pay step's tick, taken here).
+const confirmSQL = `WITH fam AS (SELECT id, voucher_id, voucher_cents, deposit_cents, paid_cents, currency FROM sbk_bookings
    WHERE (id = $1::bigint OR parent_booking_id = $1::bigint) AND (status = 'held' OR ($3::boolean AND status = 'expired'))
    ORDER BY id FOR UPDATE),
+ bv AS (SELECT fam.voucher_id, LEAST(fam.voucher_cents, fam.deposit_cents - fam.paid_cents) AS cents, fam.currency FROM fam
+   WHERE fam.id = $1::bigint AND fam.voucher_id IS NOT NULL AND LEAST(fam.voucher_cents, fam.deposit_cents - fam.paid_cents) > 0),
+ vs AS (UPDATE sbk_vouchers v SET balance_cents = v.balance_cents - bv.cents, updated_at = now() FROM bv
+   WHERE v.id = bv.voucher_id AND v.status = 'active' AND v.balance_cents >= bv.cents AND v.expires_on >= $4::date AND v.currency = bv.currency
+   RETURNING v.id, bv.cents),
+ vl AS (INSERT INTO sbk_voucher_ledger (voucher_id, booking_id, delta_cents, reason, by_role)
+   SELECT id, $1::bigint, -cents, 'redeem', 'client' FROM vs RETURNING 1),
  b AS (SELECT status, hold_id, client_id FROM sbk_bookings WHERE id = $1::bigint FOR UPDATE),
  w AS (SELECT DISTINCT bi.booking_id, o.k, o.id, g AS c
    FROM sbk_booking_items bi JOIN fam ON fam.id = bi.booking_id,
    LATERAL (SELECT 'staff'::text AS k, bi.staff_id AS id UNION ALL SELECT 'resource', bi.resource_id WHERE bi.resource_id IS NOT NULL) o,
-   generate_series(bi.starts_at, bi.ends_at + make_interval(mins => bi.buffer_after_minutes) - interval '5 minutes', interval '5 minutes') g),
+   generate_series(bi.starts_at, bi.ends_at + make_interval(mins => bi.buffer_after_minutes) - interval '5 minutes', interval '5 minutes') g
+   WHERE NOT EXISTS (SELECT 1 FROM bv) OR EXISTS (SELECT 1 FROM vs)),
  c AS (INSERT INTO sbk_cells (owner_kind, owner_id, cell_start, booking_id)
    SELECT w.k, w.id, w.c, w.booking_id FROM w ORDER BY w.k, w.id, w.c
    ON CONFLICT ON CONSTRAINT sbk_cells_owner_cell DO UPDATE SET booking_id = EXCLUDED.booking_id, hold_id = NULL,
@@ -142,9 +167,10 @@ const confirmSQL = `WITH fam AS (SELECT id FROM sbk_bookings
      WHERE (` + freeCellCond + `) OR sbk_cells.hold_id = (SELECT hold_id FROM b)
    RETURNING booking_id),
  u AS (UPDATE sbk_bookings SET status = 'confirmed', updated_at = now(),
+     policy_accepted_at = CASE WHEN $5::boolean AND sbk_bookings.id = $1::bigint THEN COALESCE(policy_accepted_at, now()) ELSE policy_accepted_at END,
      cells_wanted = (SELECT count(*) FROM w WHERE w.booking_id = sbk_bookings.id),
      cells_taken = (SELECT count(*) FROM c WHERE c.booking_id = sbk_bookings.id)
-   FROM fam WHERE sbk_bookings.id = fam.id RETURNING sbk_bookings.id),
+   FROM fam WHERE sbk_bookings.id = fam.id AND (NOT EXISTS (SELECT 1 FROM bv) OR EXISTS (SELECT 1 FROM vs)) RETURNING sbk_bookings.id),
  d AS (DELETE FROM sbk_holds WHERE id = (SELECT hold_id FROM b) AND EXISTS (SELECT 1 FROM u) RETURNING 1),
  m AS (INSERT INTO sbk_mail_queue (kind, ref, to_email)
    SELECT '` + mailConfirmation + `', $1::text, cl.email FROM sbk_clients cl, b, u WHERE cl.id = b.client_id AND cl.email <> '' AND u.id = $1::bigint
@@ -153,8 +179,9 @@ const confirmSQL = `WITH fam AS (SELECT id FROM sbk_bookings
 SELECT jsonb_build_object('booking', (SELECT count(*) FROM b), 'outcome', CASE
   WHEN (SELECT count(*) FROM u) > 0 THEN '` + outConfirmed + `'
   WHEN (SELECT status FROM b) = 'confirmed' THEN '` + outDuplicate + `'
+  WHEN EXISTS (SELECT 1 FROM bv) AND NOT EXISTS (SELECT 1 FROM vs) THEN '` + outVoucher + `'
   ELSE '` + outGone + `' END, 'cells', (SELECT count(*) FROM c),
-  'mail', (SELECT count(*) FROM m), 'held', (SELECT count(*) FROM d))`
+  'mail', (SELECT count(*) FROM m), 'held', (SELECT count(*) FROM d), 'spent', (SELECT count(*) FROM vl))`
 
 // confirmBooking confirms a held booking once. A time that was taken is the
 // error for which isLostRace is true.
@@ -169,13 +196,32 @@ func confirmPaid(id int64, contact string) (string, error) {
 }
 
 func confirm(id int64, contact string, revive bool) (string, error) {
+	return confirmWith(id, contact, revive, false)
+}
+
+// confirmByVoucher confirms a held booking whose deposit its gift voucher
+// covers in full: the spend and the confirmation are one statement, and the
+// policy tick the client gave is recorded in it. The caller has checked the
+// mode and the amounts; the statement guards the money. outVoucher means the
+// voucher could not pay and nothing changed.
+func confirmByVoucher(id int64, contact string) (string, error) {
+	return confirmWith(id, contact, false, true)
+}
+
+// confirmWith runs confirmSQL. policy records the policy tick on the booking.
+func confirmWith(id int64, contact string, revive, policy bool) (string, error) {
 	var out struct {
 		Outcome string `json:"outcome"`
 	}
-	if err := dbJSON(confirmSQL, &out, id, contact, revive); err != nil {
+	if err := dbJSON(confirmSQL, &out, id, contact, revive, voucherToday(), policy); err != nil {
 		return "", err
 	}
 	return out.Outcome, nil
+}
+
+// voucherToday is the site-local day the voucher expiry is judged by.
+func voucherToday() string {
+	return now().In(loadSettings().Loc).Format(dateLayout)
 }
 
 // expireHeldSQL ends held online bookings whose hold is gone or lapsed, with

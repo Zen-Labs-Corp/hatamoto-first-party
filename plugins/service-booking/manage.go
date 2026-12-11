@@ -88,8 +88,12 @@ func moveBooking(id int64, s slots.Slot, oldMoves int, contact string) (moved bo
 // and the owner notice once. $1 the booking id, $2 the owner's address
 // ("" = none), $3 whether the deposit is given back (the cancel is outside
 // the window): a paid deposit row then becomes refund_due in the same
-// statement, and runRefunds gives the money back after the commit. Nothing happens for a booking that is not confirmed or whose
-// start has passed.
+// statement, and runRefunds gives the money back after the commit. Outside
+// the window the gift voucher value the booking redeemed also goes back: vc
+// writes one refund row per voucher (the unique index lets a repeat insert
+// nothing) and vb adds it to the balance, in the same statement. Never cash.
+// Nothing happens for a booking that is not confirmed or whose start has
+// passed.
 const cancelSQL = `WITH fam AS (SELECT b.id, b.client_id FROM sbk_bookings b
    WHERE (b.id = $1::bigint AND b.status = 'confirmed' AND b.starts_at > now())
      OR (b.parent_booking_id = $1::bigint AND b.status IN ('held', 'confirmed')
@@ -101,13 +105,21 @@ const cancelSQL = `WITH fam AS (SELECT b.id, b.client_id FROM sbk_bookings b
  r AS (UPDATE sbk_payments SET status = 'refund_due', updated_at = now()
    WHERE booking_id = $1::bigint AND kind = 'deposit' AND status = 'paid' AND $3::boolean
      AND EXISTS (SELECT 1 FROM u WHERE u.id = $1::bigint) RETURNING id),
+ vc AS (INSERT INTO sbk_voucher_ledger (voucher_id, booking_id, delta_cents, reason, by_role)
+   SELECT lg.voucher_id, $1::bigint, sum(-lg.delta_cents), 'refund', 'client' FROM sbk_voucher_ledger lg
+   WHERE lg.booking_id = $1::bigint AND lg.reason = 'redeem' AND $3::boolean AND EXISTS (SELECT 1 FROM u WHERE u.id = $1::bigint)
+   GROUP BY lg.voucher_id
+   ON CONFLICT (voucher_id, booking_id) WHERE reason = 'refund' DO NOTHING RETURNING voucher_id, delta_cents),
+ vb AS (UPDATE sbk_vouchers v SET balance_cents = v.balance_cents + vc.delta_cents, updated_at = now() FROM vc
+   WHERE v.id = vc.voucher_id RETURNING v.id),
  m AS (INSERT INTO sbk_mail_queue (kind, ref, to_email)
    SELECT '` + mailCancelled + `', $1::text, cl.email FROM fam JOIN sbk_clients cl ON cl.id = fam.client_id
      WHERE fam.id = $1::bigint AND cl.email <> ''
    UNION ALL SELECT '` + mailOwner + `', $1::text || ':cancelled', $2::text FROM fam WHERE fam.id = $1::bigint AND $2::text <> ''
    ON CONFLICT ON CONSTRAINT sbk_mail_queue_kind_ref_key DO NOTHING RETURNING 1)
 SELECT jsonb_build_object('locked', (SELECT count(*) FROM fam), 'cancelled', (SELECT count(*) FROM u),
-  'cells', (SELECT count(*) FROM d), 'mail', (SELECT count(*) FROM m), 'refund_due', (SELECT count(*) FROM r))`
+  'cells', (SELECT count(*) FROM d), 'mail', (SELECT count(*) FROM m), 'refund_due', (SELECT count(*) FROM r),
+  'voucher_credit', (SELECT count(*) FROM vb))`
 
 // cancelBooking cancels the booking and its test visits. cancelled is false
 // when the booking was not confirmed (nothing is written). refund marks the

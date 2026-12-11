@@ -1,0 +1,33 @@
+{{define "section-sbk_voucher_buy"}}{{$c := .Content}}{{if $c.title}}<section class="sbk sbk-voucher" data-state="{{$c.state}}">
+<h2>{{$c.title}}</h2>
+{{with $c.problem}}<p role="alert">{{.}}</p>
+{{end}}{{if eq $c.state "form"}}<form method="post" action="{{$c.action}}">
+<fieldset>
+<legend>Amount or treatment</legend>
+{{range $c.amounts}}<div><label><input type="radio" name="amount" value="{{.value}}"> {{.label}}</label></div>
+{{end}}<div><label><input type="radio" name="amount" value="other"> Another amount</label> <label>Amount <input type="text" name="custom" inputmode="decimal" autocomplete="off"></label></div>
+<p class="sbk-hint">{{$c.limits}}</p>
+{{if $c.services}}<div><label>{{if $c.service_chosen}}<input type="radio" name="amount" value="service" checked>{{else}}<input type="radio" name="amount" value="service">{{end}} A treatment, for its price</label>
+<label>Treatment <select name="service">
+<option value="">Choose a treatment</option>
+{{range $c.services}}{{if .selected}}<option value="{{.id}}" selected>{{.name}}, {{.minutes_text}}, {{.price}}</option>{{else}}<option value="{{.id}}">{{.name}}, {{.minutes_text}}, {{.price}}</option>{{end}}
+{{end}}</select></label></div>
+{{end}}</fieldset>
+<p><label>Your name <input type="text" name="buyer_name" required maxlength="100" autocomplete="name"></label></p>
+<p><label>Your email, for the receipt <input type="email" name="buyer_email" required maxlength="254" autocomplete="email"></label></p>
+<p><label>For <input type="text" name="to_name" maxlength="100"></label></p>
+<p><label>Their email, to send it to them <input type="email" name="to_email" maxlength="254"></label></p>
+<p><label>Send it on <input type="date" name="send_on"></label></p>
+<p><label>A message, up to 300 characters <input type="text" name="message" maxlength="300"></label></p>
+<input type="hidden" name="ft" value="{{$c.ft}}">
+<div hidden><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+<p>{{$c.validity}}</p>
+<button type="submit">Continue to payment</button>
+</form>
+{{else}}<p class="sbk-summary">{{$c.summary}}</p>
+{{with $c.sent}}<p>{{.}}</p>
+{{end}}{{with $c.note}}<p>{{.}}</p>
+{{end}}{{if $c.pay_href}}<p><a href="{{$c.pay_href}}">{{$c.pay_label}}</a></p>
+{{end}}{{if $c.view_href}}<p><a href="{{$c.view_href}}">{{$c.view_label}}</a></p>
+{{end}}{{if $c.again}}<p><a href="{{$c.again}}">{{$c.again_label}}</a></p>
+{{end}}{{end}}</section>{{end}}{{end}}
