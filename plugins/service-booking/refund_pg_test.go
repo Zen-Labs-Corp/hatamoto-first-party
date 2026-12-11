@@ -3,8 +3,11 @@ package main
 import (
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 const refunds = "POST /v1/refunds"
@@ -130,5 +133,123 @@ func TestMaintainPrunesOldWebhookEvents(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM sbk_webhook_events`); n != 1 {
 		t.Errorf("%d events left, want the new one", n)
+	}
+}
+
+func postRefund(t *testing.T, id int64, user string) (int, map[string]any) {
+	t.Helper()
+	u := asOwner
+	if user == "editor" {
+		u = asEditor
+	}
+	return adminPost(t, "/admin/bookings/{id}/refund", map[string]string{"id": itoa(id)}, u, `{}`)
+}
+
+func TestAdminRefundOwnerOnly(t *testing.T) {
+	e, fs, _, id := confirmedDeposit(t, "")
+	if code, _ := postRefund(t, id, "editor"); code != http.StatusForbidden {
+		t.Errorf("editor = %d, want 403", code)
+	}
+	if res, _ := serve(sdkRequestNoUser(id)); res.Status != http.StatusForbidden {
+		t.Errorf("no user = %d, want 403", res.Status)
+	}
+	if n := len(fs.calls(refunds)); n != 0 {
+		t.Error("a refused request reached Stripe")
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE booking_id = $1 AND status = 'paid'`, id); n != 1 {
+		t.Error("a refused request changed the row")
+	}
+	code, body := postRefund(t, id, "owner")
+	if code != http.StatusOK || body["ok"] != true || body["refund_due"] != float64(1) || body["refunded"] != float64(1) {
+		t.Errorf("owner = %d %v", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE booking_id = $1 AND status = 'refunded' AND refunded_cents = 2000`, id); n != 1 {
+		t.Error("the deposit is not refunded")
+	}
+}
+
+func TestAdminRefundAudits(t *testing.T) {
+	e, fs, _, id := confirmedDeposit(t, "")
+	fs.failPath(refunds, 503, `{}`)
+	code, body := postRefund(t, id, "owner")
+	if code != http.StatusOK || body["refund_due"] != float64(1) || body["refunded"] != float64(0) {
+		t.Errorf("stripe down = %d %v", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_audit WHERE action = 'refund' AND actor_role = 'owner' AND booking_id = $1`, id); n != 1 {
+		t.Error("no audit row")
+	}
+	// The retry goes on with the waiting row and writes no second audit row.
+	fs.clearFail(refunds)
+	if code, body := postRefund(t, id, "owner"); code != http.StatusOK || body["refunded"] != float64(1) {
+		t.Errorf("retry = %d %v", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_audit WHERE action = 'refund' AND booking_id = $1`, id); n != 1 {
+		t.Errorf("%d audit rows after a retry, want 1", n)
+	}
+}
+
+func TestAdminRefundNothing409(t *testing.T) {
+	e, _, _, id := confirmedDeposit(t, "")
+	postRefund(t, id, "owner")
+	code, body := postRefund(t, id, "owner")
+	if code != http.StatusConflict || body["error"] != "nothing to refund" {
+		t.Errorf("second refund = %d %v", code, body)
+	}
+	if code, _ := postRefund(t, 9999, "owner"); code != http.StatusNotFound {
+		t.Errorf("unknown booking = %d, want 404", code)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_audit WHERE action = 'refund'`); n != 1 {
+		t.Errorf("%d audit rows, want 1", n)
+	}
+	if code, _ := adminPost(t, "/admin/bookings/{id}/refund", map[string]string{"id": itoa(id)}, asOwner, `{"amount":1}`); code != http.StatusBadRequest {
+		t.Errorf("a body with an amount = %d, want 400", code)
+	}
+}
+
+func sdkRequestNoUser(id int64) sdk.HTTPRequest {
+	return sdk.HTTPRequest{Method: http.MethodPost, Path: "/admin/bookings/{id}/refund", Pattern: "/admin/bookings/{id}/refund",
+		PathValues: map[string]string{"id": itoa(id)}, Body: `{}`}
+}
+
+// The manage page and the cancelled mail say what happens to the deposit.
+func TestManagePageDepositWords(t *testing.T) {
+	_, _, tok, _ := confirmedDeposit(t, "")
+	page := renderPath(t, pathManage, map[string]string{"t": tok})
+	if page.Content["free_until"] != "You can move or cancel free until Wed 13 Jan, 10:00. After that the deposit is kept." {
+		t.Errorf("free_until = %v", page.Content["free_until"])
+	}
+	cancel := renderPath(t, pathManage, map[string]string{"t": tok, "step": stepCancel})
+	if cancel.Content["deposit_note"] != "Your deposit of 20 EUR will be refunded to your card." {
+		t.Errorf("cancel outside = %v", cancel.Content["deposit_note"])
+	}
+	if html := renderFlow(t, "sbk_manage", cancel.Content); !strings.Contains(html, "<p>Your deposit of 20 EUR will be refunded to your card.</p>") {
+		t.Errorf("cancel html:\n%s", html)
+	}
+	cancelAt(t, tok)
+	done := renderPath(t, pathManage, map[string]string{"t": tok, "step": stepCancelled})
+	if done.Content["deposit_note"] != "Your deposit of 20 EUR is refunded to your card." {
+		t.Errorf("after cancel = %v", done.Content["deposit_note"])
+	}
+}
+
+func TestManagePageDepositKeptInsideWindow(t *testing.T) {
+	_, _, tok, _ := confirmedDeposit(t, `"cancel_window_hours":336`)
+	cancel := renderPath(t, pathManage, map[string]string{"t": tok, "step": stepCancel})
+	if cancel.Content["deposit_note"] != "Your deposit of 20 EUR is kept." {
+		t.Errorf("cancel inside = %v", cancel.Content["deposit_note"])
+	}
+	cancelAt(t, tok)
+	done := renderPath(t, pathManage, map[string]string{"t": tok, "step": stepCancelled})
+	if done.Content["deposit_note"] != "As agreed, your deposit of 20 EUR is kept." {
+		t.Errorf("after cancel = %v", done.Content["deposit_note"])
+	}
+}
+
+func TestManagePageNoShowNotice(t *testing.T) {
+	e, _, tok, id := confirmedDeposit(t, "")
+	seed(t, e, `UPDATE sbk_bookings SET status = 'no_show' WHERE id = $1`, id)
+	page := renderPath(t, pathManage, map[string]string{"t": tok})
+	if page.Type != "sbk_manage" || page.Content["message"] != noShowNotice || page.Content["cancel_href"] != nil || page.Content["move_href"] != nil {
+		t.Errorf("no-show page = %s", contentJSON(page))
 	}
 }

@@ -129,8 +129,14 @@ func TestContractScaffoldRoutes(t *testing.T) {
 			pay[unquote(r[0])] = true
 		}
 	}
-	if len(want) != 22+len(pay) || len(pay) != 2 {
-		t.Fatalf("%d scaffold, book and pay routes in CONTRACT.md, want 22 and 2 of pay", len(want))
+	for _, r := range contractRows(contractSection(t, "7")) {
+		if k := unquote(r[0]); r[2] == "pay" && (strings.HasPrefix(k, "GET ") || strings.HasPrefix(k, "POST ")) {
+			want[k] = r[1]
+			pay[k] = true
+		}
+	}
+	if len(want) != 22+len(pay) || len(pay) != 3 {
+		t.Fatalf("%d scaffold, book and pay routes in CONTRACT.md, want 22 and 3 of pay", len(want))
 	}
 	got := map[string]bool{}
 	for _, r := range loadManifest(t).Routes {

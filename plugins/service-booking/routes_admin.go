@@ -50,6 +50,8 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveDay(r), true
 	case get && r.Pattern == "/admin/bookings/{id}":
 		return serveBookingGet(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/bookings/{id}/refund":
+		return serveRefund(r), true
 	case get && r.Pattern == "/admin/me":
 		return serveMe(r.User), true
 	}

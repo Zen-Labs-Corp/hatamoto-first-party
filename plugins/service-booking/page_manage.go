@@ -21,6 +21,31 @@ var manageMessages = map[string]struct {
 	stepTest:      {"That time is too soon after your test visit. Please pick a later one.", true},
 }
 
+// noShowNotice is all the manage page says of a missed visit: the fee link, if
+// there is one, is in the email it was sent in.
+const noShowNotice = "This visit was missed. If we emailed you a payment link for the no-show fee, it is in that email."
+
+// paidDeposit reports whether the booking holds a deposit the client has paid.
+func (b *flowBooking) paidDeposit() bool {
+	return b.PaymentMode == "deposit" && b.DepositCents > 0 && b.DepositState == "paid"
+}
+
+// depositAfterCancel says what became of the deposit of a cancelled booking:
+// "" when it never had a paid one.
+func (b *flowBooking) depositAfterCancel() string {
+	if b.PaymentMode != "deposit" || b.DepositCents <= 0 {
+		return ""
+	}
+	amt := amountText(b.DepositCents, b.Currency)
+	switch b.DepositState {
+	case "refund_due", "refunded":
+		return "Your deposit of " + amt + " is refunded to your card."
+	case "paid":
+		return "As agreed, your deposit of " + amt + " is kept."
+	}
+	return ""
+}
+
 // manageHrefTo is a link to the manage page of the booking.
 func manageHrefTo(tok, step, date string) string {
 	q := url.Values{qToken: {tok}}
@@ -49,7 +74,7 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 	switch {
 	case err != nil:
 		return notice(p, set, "error", "", "")
-	case !ok || (b.Status != "confirmed" && b.Status != "cancelled"):
+	case !ok || (b.Status != "confirmed" && b.Status != "cancelled" && b.Status != "no_show"):
 		return notice(p, set, "not_found", "", "")
 	}
 	step, date := p.Query[qStep], p.Query[qDate]
@@ -72,9 +97,16 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 	if m, ok := manageMessages[step]; ok {
 		c["message"], c["failed"] = m.Text, m.Failed
 	}
+	if b.Status == "no_show" {
+		c["message"], c["failed"] = noShowNotice, false
+		return placeBlock(p, "sbk_manage", c)
+	}
 	if b.Status == "cancelled" {
 		c["cancelled"], c["book_href"] = true, pathSlots
 		c["message"], c["failed"] = manageMessages[stepCancelled].Text, false
+		if line := b.depositAfterCancel(); line != "" {
+			c["deposit_note"] = line
+		}
 		return placeBlock(p, "sbk_manage", c)
 	}
 	if !start.After(now()) {
@@ -90,6 +122,9 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 		c["window_note"] = "It's less than " + hours + " hours to go, so our cancellation policy applies."
 	default:
 		c["free_until"] = "Free until " + whenText(freeUntil(start, set), set.Loc) + "."
+		if b.paidDeposit() {
+			c["free_until"] = "You can move or cancel free until " + whenText(freeUntil(start, set), set.Loc) + ". After that the deposit is kept."
+		}
 	}
 	if !window {
 		c["move_href"] = manageHrefTo(tok, stepMove, "")
@@ -103,6 +138,12 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 		if window {
 			c["cancel_label"] = "Cancel anyway"
 			c["policy"] = c["window_note"]
+		}
+		if b.paidDeposit() {
+			c["deposit_note"] = "Your deposit of " + amountText(b.DepositCents, b.Currency) + " will be refunded to your card."
+			if window {
+				c["deposit_note"] = "Your deposit of " + amountText(b.DepositCents, b.Currency) + " is kept."
+			}
 		}
 		c["back_href"] = manageHrefTo(tok, "", "")
 	case !window && (step == stepMove || step == stepTaken || step == stepTest):

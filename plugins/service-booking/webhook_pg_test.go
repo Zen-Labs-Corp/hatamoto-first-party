@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 // sessionEvent is a checkout.session.completed or .expired event for the
@@ -135,15 +136,18 @@ func TestWebhookAmountMismatchRefunds(t *testing.T) {
 		cur    string
 	}{"amount": {1500, "eur"}, "currency": {2000, "usd"}} {
 		t.Run(name, func(t *testing.T) {
-			e, _, _, id, ref := paidDeposit(t)
+			e, fs, _, id, ref := paidDeposit(t)
 			if code, word := deliver(t, sessionEvent("evt_m", "checkout.session.completed", "cs_test_fake1", ref, "deposit", "payment", c.amount, c.cur, "pi_m1")); code != http.StatusOK || word != "refund_due" {
 				t.Fatalf("mismatch = %d %q", code, word)
 			}
 			if n := count(t, e, `SELECT count(*) FROM sbk_bookings WHERE id = $1 AND status = 'expired' AND paid_cents = 0`, id); n != 1 {
 				t.Error("a mismatch confirmed or kept the booking")
 			}
-			if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE status = 'refund_due' AND stripe_intent_id = 'pi_m1' AND amount_cents = $1 AND currency = upper($2)`, c.amount, c.cur); n != 1 {
+			if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE status = 'refunded' AND stripe_intent_id = 'pi_m1' AND amount_cents = $1 AND currency = upper($2)`, c.amount, c.cur); n != 1 {
 				t.Error("the row does not carry what was charged")
+			}
+			if calls := fs.calls(refunds); len(calls) != 1 || calls[0].Form.Get("amount") != itoa(c.amount) || calls[0].Form.Get("payment_intent") != "pi_m1" {
+				t.Errorf("refund calls = %+v, want all that was charged", calls)
 			}
 			if n := count(t, e, `SELECT count(*) FROM sbk_mail_queue WHERE kind = 'owner_notice' AND ref = $1 || ':refunded' AND to_email = $2`, itoa(id), ownerMail); n != 1 {
 				t.Error("no owner notice")
@@ -250,7 +254,7 @@ func TestWebhookLateAfterCronRevives(t *testing.T) {
 }
 
 func TestWebhookLateSlotTakenRefunds(t *testing.T) {
-	e, _, _, id, ref := paidDeposit(t)
+	e, fs, _, id, ref := paidDeposit(t)
 	lapse(t, e)
 	if err := expireHeld(func() bool { return false }); err != nil {
 		t.Fatal(err)
@@ -265,8 +269,11 @@ func TestWebhookLateSlotTakenRefunds(t *testing.T) {
 	if n := count(t, e, `SELECT count(*) FROM sbk_bookings WHERE id = $1 AND status = 'expired'`, id); n != 1 {
 		t.Error("the booking is not left expired")
 	}
-	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE booking_id = $1 AND status = 'refund_due' AND stripe_intent_id = 'pi_late1'`, id); n != 1 {
-		t.Error("the money is not marked to give back")
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE booking_id = $1 AND status = 'refunded' AND stripe_intent_id = 'pi_late1' AND refunded_cents = 2000`, id); n != 1 {
+		t.Error("the money is not given back in full")
+	}
+	if calls := fs.calls(refunds); len(calls) != 1 || calls[0].Form.Get("amount") != "2000" {
+		t.Errorf("refund calls = %+v", calls)
 	}
 	if n := count(t, e, `SELECT count(*) FROM sbk_mail_queue WHERE kind = 'owner_notice' AND ref = $1 || ':refunded'`, itoa(id)); n != 1 {
 		t.Error("no owner notice")
@@ -336,5 +343,23 @@ func TestWebhookFeeEvents(t *testing.T) {
 	// A deposit's intent is never touched by the fee events.
 	if _, word := deliver(t, hookBody("evt_f3", "payment_intent.succeeded", map[string]any{"id": "pi_unknown"})); word != "ignored" {
 		t.Errorf("unknown intent = %q", word)
+	}
+}
+
+// With Stripe down the money waits as refund_due and the event still counts
+// as handled: the hourly job gives it back.
+func TestWebhookRefundWaitsWhenStripeIsDown(t *testing.T) {
+	e, fs, _, id, ref := paidDeposit(t)
+	fs.failPath(refunds, 503, `{}`)
+	if code, word := deliver(t, sessionEvent("evt_m", "checkout.session.completed", "cs_test_fake1", ref, "deposit", "payment", 1500, "eur", "pi_m1")); code != http.StatusOK || word != "refund_due" {
+		t.Fatalf("mismatch = %d %q", code, word)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE booking_id = $1 AND status = 'refund_due'`, id); n != 1 {
+		t.Error("the row is not waiting")
+	}
+	fs.clearFail(refunds)
+	maintain(8 * time.Second)
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE booking_id = $1 AND status = 'refunded' AND refunded_cents = 1500`, id); n != 1 {
+		t.Error("the hourly job did not give the money back")
 	}
 }

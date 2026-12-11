@@ -51,6 +51,12 @@ type flowBooking struct {
 	// pending, paid or saved: the webhook has not confirmed the booking yet.
 	PaymentMode string `json:"payment_mode"`
 	Paying      bool   `json:"paying"`
+	// DepositCents and Currency are the booking's own. DepositState is the
+	// newest deposit row's status when one was paid: paid, refund_due or refunded.
+	DepositCents   int64  `json:"deposit_cents"`
+	NoShowFeeCents int64  `json:"noshow_fee_cents"`
+	Currency       string `json:"currency"`
+	DepositState   string `json:"deposit_state"`
 }
 
 // bookingSelectSQL reads a visit in ONE statement: the service lines, and the
@@ -60,7 +66,10 @@ type flowBooking struct {
 const bookingSelectSQL = `SELECT (SELECT jsonb_build_object('id', b.id, 'ref', b.ref, 'secret', COALESCE(b.secret, ''), 'status', b.status, 'starts_at', b.starts_at, 'ends_at', b.ends_at,
    'moves', b.moves, 'staff_id', COALESCE(b.staff_id, 0),
    'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = b.staff_id), ''),
-   'client_name', b.guest_name, 'payment_mode', b.payment_mode,
+   'client_name', b.guest_name, 'payment_mode', b.payment_mode, 'deposit_cents', b.deposit_cents,
+   'noshow_fee_cents', b.noshow_fee_cents, 'currency', b.currency,
+   'deposit_state', (SELECT y.status FROM sbk_payments y WHERE y.booking_id = b.id AND y.kind = 'deposit'
+     AND y.status IN ('paid', 'refund_due', 'refunded') ORDER BY y.id DESC LIMIT 1),
    'paying', EXISTS (SELECT 1 FROM sbk_payments y WHERE y.booking_id = b.id AND y.status IN ('pending', 'paid', 'saved')),
    'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('position', i.position, 'service_id', i.service_id, 'name', sv.name,
        'staff_id', i.staff_id, 'resource_id', COALESCE(i.resource_id, 0), 'starts_at', i.starts_at, 'ends_at', i.ends_at,

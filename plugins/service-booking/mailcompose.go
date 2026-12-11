@@ -132,7 +132,11 @@ func composeDoc(kind, rest string, b *flowBooking, env mailEnv) (mailDoc, bool) 
 			return mailDoc{}, false
 		}
 		b.Tests = nil // a cancelled treatment cancels its test visit too
-		return clientDoc("Your appointment on "+whenText(start, set.Loc)+" is cancelled", "Your appointment is cancelled.", b, env), true
+		doc := clientDoc("Your appointment on "+whenText(start, set.Loc)+" is cancelled", "Your appointment is cancelled.", b, env)
+		if line := b.depositAfterCancel(); line != "" {
+			doc.After = append(doc.After, line)
+		}
+		return doc, true
 	case mailOwner:
 		return ownerDoc(rest, b, env)
 	}

@@ -182,7 +182,7 @@ func depositPaid(contact string, row *payRow, amount int64, currency, intent str
 		if err := markRefundDue(row.ID, amount, strings.ToUpper(currency), intent, contact); err != nil {
 			return "", err
 		}
-		return "refund_due", runRefunds(newDeadline(6*time.Second), row.BookingID)
+		return "refund_due", refundNow(row.BookingID)
 	}
 	if err := markDepositPaid(row.ID, intent); err != nil {
 		return "", err
@@ -197,7 +197,15 @@ func depositPaid(contact string, row *payRow, amount int64, currency, intent str
 	if err := markRefundDue(row.ID, 0, "", "", contact); err != nil {
 		return "", err
 	}
-	return "refund_due", runRefunds(newDeadline(6*time.Second), row.BookingID)
+	return "refund_due", refundNow(row.BookingID)
+}
+
+// refundNow asks Stripe for the refunds of a booking after the rows are marked.
+// The state is committed, so a failure here is not the event's failure: the
+// rows wait as refund_due and the hourly job retries them.
+func refundNow(bookingID int64) error {
+	logRefund(runRefunds(newDeadline(6*time.Second), bookingID))
+	return nil
 }
 
 // cardSaved confirms the booking of a card saved through a setup session, after

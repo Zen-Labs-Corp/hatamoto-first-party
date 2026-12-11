@@ -293,3 +293,41 @@ func TestPGTestVisitGetsItsReminder(t *testing.T) {
 		t.Errorf("%d reminder rows done, want 1", n)
 	}
 }
+
+// The cancelled mail says what became of the deposit, from the rows as they
+// are when it is composed.
+func TestCancelledMailSaysWhatHappenedToTheDeposit(t *testing.T) {
+	for name, c := range map[string]struct {
+		extra, want string
+	}{
+		"outside the window": {"", "Your deposit of 20 EUR is refunded to your card."},
+		"inside the window":  {`"cancel_window_hours":336`, "As agreed, your deposit of 20 EUR is kept."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, tok, id := confirmedDeposit(t, c.extra)
+			cancelAt(t, tok)
+			env, err := loadMailEnv()
+			if err != nil {
+				t.Fatal(err)
+			}
+			m, ok, err := compose(mailCancelled, itoa(id), "ana@example.test", env)
+			if err != nil || !ok || !strings.Contains(m.Text, c.want) || !strings.Contains(m.HTML, c.want) {
+				t.Errorf("mail = %+v %v %v, want %q", m, ok, err, c.want)
+			}
+		})
+	}
+	// A booking with no deposit says nothing about one.
+	e := holdSalon(t)
+	id := heldBooking(t, e, []string{"cut"}, "1", holdSlot, 1)
+	if _, err := confirmBooking(id, ""); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := cancelBooking(id, "", false); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	env, _ := loadMailEnv()
+	m, ok, err := compose(mailCancelled, itoa(id), "guest1@example.test", env)
+	if err != nil || !ok || strings.Contains(m.Text, "deposit") {
+		t.Errorf("plain mail = %+v %v %v", m, ok, err)
+	}
+}
