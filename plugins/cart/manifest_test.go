@@ -81,9 +81,9 @@ func TestManifestDiscovery(t *testing.T) {
 	eq("allowed_hosts", m.AllowedHosts, []string{"api.stripe.com"})
 	eq("cookies", m.Cookies, []string{"cart", "msg"})
 	eq("request_headers", m.RequestHeaders, []string{"stripe-signature", "sec-fetch-site"})
-	eq("page_paths", m.PagePaths, []string{"/cart", "/checkout", "/order", "/orders"})
-	eq("page_path_prefixes", m.PagePathPrefixes, []string{"/products/"})
-	eq("page_query", m.PageQuery, []string{"t", "step", "new", "w", "sent"})
+	eq("page_paths", m.PagePaths, []string{"/cart", "/checkout", "/order", "/orders", "/collections"})
+	eq("page_path_prefixes", m.PagePathPrefixes, []string{"/products/", "/collections/"})
+	eq("page_query", m.PageQuery, []string{"t", "step", "new", "w", "sent", "c", "min", "max", "avail", "opt", "sort", "page"})
 	eq("funcs", m.Funcs, []string{"availability"})
 	if len(m.BuilderSources) != 1 || m.BuilderSources[0].Name != "products" || len(m.BuilderSources[0].Params) != 2 ||
 		m.BuilderSources[0].Params[0].Name != "category" || m.BuilderSources[0].Params[1].Name != "ids" {

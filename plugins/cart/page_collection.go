@@ -1,11 +1,14 @@
 package main
 
 import (
+	"errors"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
+	"hatamoto.dev/sdk"
 )
 
 // Content builders of the cart_collection section: the list of collections
@@ -182,4 +185,172 @@ func collectionContent(c collection, v collectionView, groups []optGroup, items 
 		out["pager"] = pager
 	}
 	return out
+}
+
+// maxOptValues bounds the values one option position lists in the filter.
+const maxOptValues = 20
+
+// collectionsPage is /collections: the list of published collections, or the
+// collection named by c. An unknown or draft c shows the list. A host error
+// leaves the page as it was.
+func collectionsPage(p sdk.PageContext) sdk.PageContext {
+	if slug := p.Query[qC]; slug != "" {
+		c, ok, err := collectionBySlug(slug)
+		if err != nil {
+			return p
+		}
+		if ok && c.Published {
+			return collectionBlock(p, c)
+		}
+	}
+	return collectionListPage(p)
+}
+
+// collectionPrefixPage is /collections/<slug>: the block of that collection,
+// and nothing for a slug without a published collection.
+func collectionPrefixPage(p sdk.PageContext) sdk.PageContext {
+	slug := strings.TrimPrefix(p.Path, prefixCollections)
+	if !collectionSlugRe.MatchString(slug) {
+		return p
+	}
+	c, ok, err := collectionBySlug(slug)
+	if err != nil || !ok || !c.Published {
+		return p
+	}
+	return collectionBlock(p, c)
+}
+
+// collectionListPage lists the published collections with their cached sizes;
+// it never recomputes a cache.
+func collectionListPage(p sdk.PageContext) sdk.PageContext {
+	cs, err := readCollections(true)
+	if err != nil {
+		return p
+	}
+	counts, err := memberCounts()
+	if err != nil {
+		return p
+	}
+	cards := make([]collectionCard, len(cs))
+	for i, c := range cs {
+		n, has := counts[c.Slug]
+		cards[i] = collectionCard{Title: c.Title, Description: c.Description, Slug: c.Slug, Count: n, HasCount: has}
+	}
+	return placeBlock(p, secCollection, collectionListContent(cards))
+}
+
+// collectionBlock places one collection: members from the cache (recomputed
+// when stale), filter, sort and page in memory, stock read once, then only the
+// shown products are read.
+func collectionBlock(p sdk.PageContext, c collection) sdk.PageContext {
+	s, err := readSettings()
+	if err != nil {
+		return p
+	}
+	members, err := membersFor(c, s.Currency, true)
+	if err != nil {
+		return p
+	}
+	v := parseCollectionQuery(p.Query, c, s.Currency)
+	// Stock is live. A stock rule or avail needs it for every member; else
+	// only the shown ones are read.
+	var stock map[string]map[string]int
+	if hasStockRule(c) || v.Avail {
+		if stock, err = stockFor(memberIDs(members)); err != nil {
+			return p
+		}
+		members = slices.DeleteFunc(slices.Clone(members), func(m memberSummary) bool {
+			return !liveMember(c, m, stock[m.ID], s.NewStock)
+		})
+	}
+	page, total, pages := applyView(members, v, stock, s.NewStock)
+	v.Page = min(max(v.Page, 1), pages)
+	shown, err := shownProducts(page, s.Currency)
+	if err != nil {
+		return p
+	}
+	if stock == nil {
+		if stock, err = stockFor(memberIDs(page)); err != nil {
+			return p
+		}
+	}
+	cards := make([]productCard, len(shown))
+	for i, pr := range shown {
+		cards[i] = cardFor(pr, stockState(pr, stock[pr.ID], s.NewStock, s.LowStock), s.Currency)
+	}
+	groups := optGroups(members, shown)
+	return placeBlock(p, secCollection, collectionContent(c, v, groups, cards, total, pages, s.Currency))
+}
+
+func memberIDs(ms []memberSummary) []string {
+	ids := make([]string, len(ms))
+	for i, m := range ms {
+		ids[i] = m.ID
+	}
+	return ids
+}
+
+// shownProducts reads the products of one page, in order: one entities.get
+// each and one variant statement for all. A product that is gone is skipped.
+func shownProducts(page []memberSummary, cur string) ([]product, error) {
+	var out []product
+	for _, m := range page {
+		var e entry
+		if err := callHost(sdk.FnEntitiesGet, map[string]any{"id": m.ID}, &e); err != nil {
+			var he *sdk.HostError
+			if errors.As(err, &he) && he.Code == sdk.ErrNotFound {
+				continue
+			}
+			return nil, err
+		}
+		if pr, ok := parseProduct(e, cur); ok {
+			out = append(out, pr)
+		}
+	}
+	return out, variantsForMany(out)
+}
+
+// cardFor is one product of a collection page.
+func cardFor(pr product, lvl stockLevel, cur string) productCard {
+	low, high := pr.priceRange()
+	price := cartmath.Short(low, cur)
+	if low != high {
+		price = "from " + price
+	}
+	card := productCard{Title: pr.Name, URL: pr.Path, Price: price, Compare: compareText(pr, cur)}
+	switch lvl.State {
+	case stockSoldOut:
+		card.Stock = "Sold out"
+	case stockLow:
+		card.Stock = "Only " + strconv.Itoa(lvl.Left) + " left"
+	}
+	return card
+}
+
+// optGroups lists the option values of the members by position. The label is
+// the option name of a shown product, else "Option N".
+func optGroups(members []memberSummary, shown []product) []optGroup {
+	var groups []optGroup
+	for pos := 1; pos <= 3; pos++ {
+		var values []string
+		for _, m := range members {
+			for _, v := range m.Opts[pos-1] {
+				if len(values) < maxOptValues && !slices.Contains(values, v) {
+					values = append(values, v)
+				}
+			}
+		}
+		if len(values) == 0 {
+			continue
+		}
+		label := "Option " + strconv.Itoa(pos)
+		for _, pr := range shown {
+			if len(pr.Options) >= pos && pr.Options[pos-1].Name != "" {
+				label = pr.Options[pos-1].Name
+				break
+			}
+		}
+		groups = append(groups, optGroup{Pos: pos, Label: label, Values: values})
+	}
+	return groups
 }

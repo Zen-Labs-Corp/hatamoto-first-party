@@ -34,6 +34,17 @@ const sqlMembersStaleAll = `UPDATE collection_members SET stale = true WHERE NOT
 // sqlMembersStaleList lists the slugs of the rows that are stale or computed before $1.
 const sqlMembersStaleList = `SELECT COALESCE(jsonb_agg(slug ORDER BY computed_at), '[]'::jsonb) FROM collection_members WHERE stale OR computed_at <= $1::timestamptz`
 
+// sqlMemberCounts reads the number of cached members per slug, one object.
+const sqlMemberCounts = `SELECT COALESCE(jsonb_object_agg(slug, jsonb_array_length(items)), '{}'::jsonb) FROM collection_members`
+
+// memberCounts reads the cached sizes of the collections; a collection
+// without a cache row is absent.
+func memberCounts() (map[string]int, error) {
+	counts := map[string]int{}
+	err := dbJSON(sqlMemberCounts, &counts)
+	return counts, err
+}
+
 // collectionBySlug reads a saved collection; "all" is the built-in one and
 // costs no statement. The bool is false for a slug without a collection.
 func collectionBySlug(slug string) (collection, bool, error) {

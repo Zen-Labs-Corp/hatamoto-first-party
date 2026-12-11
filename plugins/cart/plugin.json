@@ -7,9 +7,9 @@
   "allowed_hosts": ["api.stripe.com"],
   "request_headers": ["stripe-signature", "sec-fetch-site"],
   "cookies": ["cart", "msg"],
-  "page_paths": ["/cart", "/checkout", "/order", "/orders"],
-  "page_query": ["t", "step", "new", "w", "sent"],
-  "page_path_prefixes": ["/products/"],
+  "page_paths": ["/cart", "/checkout", "/order", "/orders", "/collections"],
+  "page_query": ["t", "step", "new", "w", "sent", "c", "min", "max", "avail", "opt", "sort", "page"],
+  "page_path_prefixes": ["/products/", "/collections/"],
   "funcs": ["availability"],
   "builder_sources": [
     {
