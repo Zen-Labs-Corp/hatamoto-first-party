@@ -2,7 +2,7 @@
 {{if $c.test_mode}}<p class="cart-testmode">Test mode: no real payments.</p>
 {{end}}{{if $c.paid_link}}<p>This order is already paid. <a href="{{$c.paid_link}}">View your order</a></p>
 {{else}}<h2>Review and pay · step 2 of 2</h2>
-{{if $c.message}}<p class="cart-notice">{{$c.message}}</p>
+{{if $c.message}}<p class="cart-notice" role="alert">{{$c.message}}</p>
 {{end}}<dl class="cart-summary">{{range $c.rows}}<dt>{{.name}}</dt><dd>{{.amount_text}}</dd>{{end}}<dt>Total</dt><dd>{{$c.total_text}}</dd></dl>
 <p>{{$c.hold_text}}</p>
 {{if $c.pay_url}}<a class="cart-button" href="{{$c.pay_url}}" rel="noopener">{{$c.pay_text}}</a>

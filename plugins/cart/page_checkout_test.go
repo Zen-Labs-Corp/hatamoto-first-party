@@ -106,13 +106,39 @@ func TestPageCheckoutNotices(t *testing.T) {
 }
 
 func TestPageCheckoutMessage(t *testing.T) {
-	newCoHost(t, cl("p2", "", 1))
-	p := checkoutIn(nil)
-	p.Cookies["msg"] = "ticks"
-	out := runFilter(t, p)
-	html := renderSection(t, "cart_checkout", out.Blocks[0].Content)
+	newCoHost(t, cl("p1", "moss", 1))
+	checkout := func(msg string) (sdk.PageContext, string) {
+		p := checkoutIn(nil)
+		if msg != "" {
+			p.Cookies["msg"] = msg
+		}
+		out := runFilter(t, p)
+		return out, renderSection(t, "cart_checkout", out.Blocks[0].Content)
+	}
+	out, html := checkout("ticks")
 	if !strings.Contains(html, "Please tick the boxes to continue.") || len(out.SetCookies) != 1 || out.SetCookies[0].Name != "msg" {
 		t.Errorf("html = %s, cookies = %+v", html, out.SetCookies)
+	}
+	wantAll(t, html, `<p class="cart-notice" id="cart-error" role="alert" tabindex="-1" autofocus>`)
+	// One confirm box plus the terms box.
+	if n := strings.Count(html, `aria-invalid="true" aria-describedby="cart-error"`); n != 2 {
+		t.Errorf("marked boxes = %d, want 2", n)
+	}
+	for _, name := range []string{"confirm_0", "terms"} {
+		if !strings.Contains(html, `name="`+name+`" value="1" aria-invalid="true"`) {
+			t.Errorf("box %s is not marked invalid", name)
+		}
+	}
+	// Another refusal is announced but marks no box.
+	_, html = checkout("method")
+	wantAll(t, html, `role="alert"`, "Please choose how to receive your order.")
+	if strings.Contains(html, "aria-invalid") {
+		t.Errorf("a method refusal marks a box: %s", html)
+	}
+	// No message: no alert and no marked box.
+	_, html = checkout("")
+	if strings.Contains(html, "role=") || strings.Contains(html, "aria-invalid") {
+		t.Errorf("a plain render has an alert or a marked box: %s", html)
 	}
 }
 
