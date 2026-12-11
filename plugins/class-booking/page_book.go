@@ -166,7 +166,7 @@ SELECT CASE WHEN EXISTS (SELECT 1 FROM s) THEN jsonb_build_object(
  'booking_id', (SELECT id FROM bk), 'booking_status', (SELECT status FROM bk), 'booking_source', (SELECT source FROM bk), 'booking_first_class', COALESCE((SELECT first_class FROM bk), false),
  'booking_unlimited', (SELECT unlimited FROM mb), 'booking_classes_left', (SELECT classes_left FROM mb),
  'credit_left', (SELECT sum(k.delta) FROM cb_credits k WHERE k.customer_id = $2::bigint AND k.kind = 'session' AND k.purchase_id IS NOT DISTINCT FROM (SELECT purchase_id FROM bk)),
- 'credit_size', (SELECT sum(k.delta) FILTER (WHERE k.delta > 0) FROM cb_credits k WHERE k.customer_id = $2::bigint AND k.kind = 'session' AND k.purchase_id IS NOT DISTINCT FROM (SELECT purchase_id FROM bk)),
+ 'credit_size', (SELECT sum(k.delta) FILTER (WHERE k.delta > 0 AND k.reason IN ('purchase', 'adjust')) FROM cb_credits k WHERE k.customer_id = $2::bigint AND k.kind = 'session' AND k.purchase_id IS NOT DISTINCT FROM (SELECT purchase_id FROM bk)),
  'waitlist_pos', (SELECT pos FROM wl), 'waitlist_count', (SELECT count(*) FROM cb_waitlist WHERE session_id = $1::bigint),
  'terms_ok', EXISTS (SELECT 1 FROM cb_terms_acceptances t WHERE t.customer_id = $2::bigint AND t.version = $5::int),
  'source', (SELECT CASE WHEN EXISTS (SELECT 1 FROM mem) THEN 'membership' WHEN EXISTS (SELECT 1 FROM lot) THEN 'credit' WHEN $4::boolean THEN 'desk' END),
@@ -438,6 +438,12 @@ func bookedFields(v *bookView, sess *customerSession, s settings, key []byte, st
 		credits = "Classes left this period " + strconv.Itoa(max(*v.BookingClassesLeft, 0))
 	}
 	reminder := "Reminder email the day before."
+	// The reminder is due six hours before midnight of the class day; when
+	// that has passed already it goes out at once.
+	l := start.In(s.Loc)
+	if due := time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, s.Loc).Add(-6 * time.Hour); !due.After(at) {
+		reminder = "Reminder email today."
+	}
 	if s.LateCancelRule != "free" {
 		if d := cancelDeadline(start, s); d.After(at) {
 			reminder += " Cancel free until " + d.In(s.Loc).Format("Mon 15:04") + "."
@@ -475,10 +481,10 @@ const accountViewSQL = `SELECT jsonb_build_object(
      ORDER BY pu.paid_at DESC, pu.id DESC LIMIT 20) x), '[]'::jsonb),
  'upcoming', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at) FROM (SELECT b.session_id, s.class_name, r.name AS room_name, b.starts_at, b.status
      FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = s.room_id
-     WHERE b.customer_id = $1::bigint AND b.status IN ('held', 'booked') AND b.starts_at > now() ORDER BY b.starts_at LIMIT 20) x), '[]'::jsonb),
+     WHERE b.customer_id = $1::bigint AND b.status IN ('held', 'booked', 'attended', 'late_cancelled') AND b.starts_at > now() ORDER BY b.starts_at LIMIT 20) x), '[]'::jsonb),
  'past', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at DESC) FROM (SELECT s.class_name, b.starts_at, b.status
      FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id
-     WHERE b.customer_id = $1::bigint AND (b.status IN ('attended', 'no_show', 'late_cancelled') OR (b.status = 'booked' AND b.starts_at <= now()))
+     WHERE b.customer_id = $1::bigint AND (b.status IN ('attended', 'no_show', 'late_cancelled', 'booked') AND b.starts_at <= now())
      ORDER BY b.starts_at DESC LIMIT 10) x), '[]'::jsonb),
  'waitlist', COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at) FROM (SELECT w.session_id, s.class_name, s.starts_at,
        (SELECT count(*) FROM cb_waitlist y WHERE y.session_id = w.session_id AND (y.created_at, y.id) < (w.created_at, w.id)) + 1 AS pos
@@ -586,9 +592,14 @@ func accountContent(sess *customerSession, s settings, key []byte) (map[string]a
 	upcoming := []map[string]any{}
 	for _, u := range v.Upcoming {
 		row := map[string]any{"when": u.StartsAt.In(s.Loc).Format("Mon 15:04"), "class": u.ClassName, "room": u.RoomName, "cancel_href": "", "note": ""}
-		if u.Status == "booked" {
+		switch u.Status {
+		case "booked":
 			row["cancel_href"] = bookPath(u.SessionID, "cancel")
-		} else {
+		case "attended":
+			row["note"] = "Checked in"
+		case "late_cancelled":
+			row["note"] = "Late cancel"
+		default:
 			row["note"] = "Held"
 		}
 		upcoming = append(upcoming, row)

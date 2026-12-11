@@ -15,6 +15,7 @@ const CUSTOMER_STRINGS = {
   date: "Date", class: "Class", status: "Status", source: "Booked with", product: "Product", amount: "Amount", method: "Method",
   sell: "Sell a pack or intro", sellButton: "Record sale", sellHint: "Paid in person. Memberships are sold online.", noSellable: "No pack or intro offer is on sale.",
   cash: "Cash", card: "Card", sold: "Sale recorded.", soldAlready: "That sale was already recorded.",
+  settledOne: "1 open desk booking paid from it.", settledMany: "open desk bookings paid from it.",
   delete: "Delete customer", deleteArmed: "Click again to anonymise",
   deleteHint: "Click again to anonymise this customer now. Their purchases and credits stay, without a name or email. This cannot be undone.",
   deleted: "Customer anonymised.", pastDue: "past due",
@@ -176,7 +177,9 @@ function saleBox(id, sellable) {
       button(CUSTOMER_STRINGS.sellButton, () => customersRun(async () => {
         const out = await api("POST", `/admin/customers/${id}/purchases`, { product_id: Number(product.value), method: method.value, desk_key: key });
         await openCustomer(id);
-        say(out.already ? CUSTOMER_STRINGS.soldAlready : CUSTOMER_STRINGS.sold);
+        say(out.already ? CUSTOMER_STRINGS.soldAlready : out.settled
+          ? `${CUSTOMER_STRINGS.sold} ${out.settled === 1 ? CUSTOMER_STRINGS.settledOne : `${out.settled} ${CUSTOMER_STRINGS.settledMany}`}`
+          : CUSTOMER_STRINGS.sold);
       }), { className: "cb-primary" })));
 }
 

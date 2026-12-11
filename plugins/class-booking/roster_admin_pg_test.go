@@ -146,3 +146,28 @@ func TestPGRosterDeskPriceOfTheNamedProduct(t *testing.T) {
 		t.Errorf("no product named: %q", got)
 	}
 }
+
+// TestPGRosterListsDeskProducts: an editor gets the products a walk-in can owe.
+func TestPGRosterListsDeskProducts(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_products (name, kind, price_cents, credits, currency, applies_to) VALUES
+		('Archived', 'drop-in', 1000, 1, 'EUR', 'all'),
+		('Pack', 'pack', 18000, 10, 'EUR', 'all'),
+		('Monthly', 'membership', 9000, NULL, 'EUR', 'all'),
+		('Intro', 'intro', 3900, 3, 'EUR', 'all')`)
+	seed(t, e, `UPDATE cb_products SET active = false WHERE name = 'Archived'`)
+	session := bookFixture(t, e, 5)
+	body, _ := rosterOf(t, session)
+	list, _ := body["desk_products"].([]any)
+	var names []string
+	for _, v := range list {
+		names = append(names, v.(map[string]any)["name"].(string))
+	}
+	if fmt.Sprint(names) != "[Intro Pack]" {
+		t.Errorf("desk_products %v, want [Intro Pack]", names)
+	}
+	if want := count(t, e, `SELECT id FROM cb_products WHERE name = 'Intro'`); body["desk_default"] != float64(want) {
+		t.Errorf("desk_default %v, want the intro %d", body["desk_default"], want)
+	}
+}

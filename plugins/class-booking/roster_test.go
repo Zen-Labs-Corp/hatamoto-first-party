@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 )
@@ -46,5 +47,28 @@ func TestRosterUnknownSession(t *testing.T) {
 	}
 	if code, _ := adminGet(t, "/admin/sessions/{id}/roster", map[string]string{"id": "x"}, asEditor, nil); code != http.StatusBadRequest {
 		t.Errorf("%d, want 400", code)
+	}
+}
+
+func TestDeskChoices(t *testing.T) {
+	ps := []product{
+		{ID: 1, Name: "Pack", Kind: "pack", PriceCents: 18000, Currency: "EUR", Active: true, AppliesTo: "all"},
+		{ID: 2, Name: "Intro", Kind: "intro", PriceCents: 3900, Currency: "EUR", Active: true, AppliesTo: "all"},
+		{ID: 3, Name: "Dear", Kind: "drop-in", PriceCents: 2500, Currency: "EUR", Active: true, AppliesTo: "all"},
+		{ID: 4, Name: "Cheap", Kind: "drop-in", PriceCents: 2200, Currency: "EUR", Active: true, AppliesTo: "category:yoga"},
+		{ID: 5, Name: "Monthly", Kind: "membership", PriceCents: 9000, Active: true, AppliesTo: "all"},
+		{ID: 6, Name: "Room", Kind: "drop-in", PriceCents: 100, Active: true, AppliesTo: "room:1"},
+		{ID: 7, Name: "Other", Kind: "pack", PriceCents: 100, Active: true, AppliesTo: "category:pilates"},
+		{ID: 8, Name: "Archived", Kind: "drop-in", PriceCents: 100, Active: false, AppliesTo: "all"},
+	}
+	var got []int64
+	for _, c := range deskChoices(ps, "yoga") {
+		got = append(got, c.ID)
+	}
+	if want := []int64{4, 3, 2, 1}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("choices %v, want %v", got, want)
+	}
+	if c := deskChoices(nil, ""); c == nil || len(c) != 0 {
+		t.Errorf("no products: %#v, want an empty list", c)
 	}
 }

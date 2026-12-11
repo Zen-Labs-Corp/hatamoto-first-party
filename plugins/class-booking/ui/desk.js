@@ -10,6 +10,7 @@ const DESK_STRINGS = {
   checkIn: "Check in", checkedIn: "Checked in", noShow: "No-show", noShowTag: "No-show", noShowWait: "Available once the class has started", checkInWait: "Available on the day of the class",
   paidAtDesk: "Paid at desk", paidArmed: "Confirm paid", paidHint: "Click Confirm paid to record the payment at the desk.",
   cash: "Cash", card: "Card",
+  walkinProduct: "Pays at the desk with", walkinProductHint: "Used only when the client pays at the desk.",
   walkin: "+ Walk-in", walkinTitle: "Add a walk-in", search: "Search", searchHint: "Name or email", noMatch: "Nobody matches. Add them below.",
   newCustomer: "New customer", name: "Name", email: "Email", phone: "Phone (optional)", addAndBook: "Add and book", close: "Close",
   full: "This class is full.", addAnyway: "Add anyway", addAnywayArmed: "Confirm add anyway",
@@ -82,7 +83,7 @@ async function openRoster(id) {
     : p(DESK_STRINGS.empty, "cb-muted");
   const formBox = el("div");
   const actions = el("div", { className: "cb-row" },
-    button(DESK_STRINGS.walkin, () => formBox.replaceChildren(walkinForm(id, formBox)), { className: "cb-primary", disabled: s.status !== "scheduled" }),
+    button(DESK_STRINGS.walkin, () => formBox.replaceChildren(walkinForm(id, formBox, out.desk_products || [], out.desk_default || 0)), { className: "cb-primary", disabled: s.status !== "scheduled" }),
     ...(s.status === "scheduled" ? [confirmButton(STRINGS.cancelSession, STRINGS.cancelSessionArmed, STRINGS.cancelSessionHint, () => deskRun(async () => {
       const done = await api("POST", `/admin/sessions/${id}/cancel`, {});
       state.tt = null;
@@ -132,9 +133,15 @@ function rosterRow(sessionId, r, started, s, isToday) {
 }
 
 // walkinForm finds a customer (or adds one) and books them onto the class.
-function walkinForm(id, formBox) {
+function walkinForm(id, formBox, products, def) {
   const q = el("input", { type: "search", maxLength: 80, placeholder: DESK_STRINGS.searchHint });
   const results = el("div");
+  const product = products.length
+    ? select(products.map((x) => [x.id, `${x.name} \u00b7 ${x.currency} ${fromMinor(x.price_cents, x.currency)}`]), def || products[0].id)
+    : null;
+  const initial = product ? product.value : "";
+  // product_id is sent only when staff changed the picker, so the server picks for the customer otherwise.
+  const walkinBody = (customerId, extra) => ({ customer_id: customerId, ...(product && product.value !== initial ? { product_id: Number(product.value) } : {}), ...extra });
   const f = {
     name: el("input", { type: "text", maxLength: 120 }), email: el("input", { type: "email", maxLength: 254 }),
     phone: el("input", { type: "text", maxLength: 40 }),
@@ -148,7 +155,7 @@ function walkinForm(id, formBox) {
       const note = p(DESK_STRINGS.full, "cb-notice cb-error");
       if (state.status.role === "owner") {
         note.append(" ", confirmButton(DESK_STRINGS.addAnyway, DESK_STRINGS.addAnywayArmed, DESK_STRINGS.addAnywayHint,
-          () => deskRun(async () => finish(await deskCall("POST", `/admin/sessions/${id}/walkin`, { customer_id: customerId, add_anyway: true }), customerId))));
+          () => deskRun(async () => finish(await deskCall("POST", `/admin/sessions/${id}/walkin`, walkinBody(customerId, { add_anyway: true })), customerId))));
       }
       results.replaceChildren(note);
       return undefined;
@@ -156,7 +163,7 @@ function walkinForm(id, formBox) {
     say(res.data.error || `HTTP ${res.status}`, true);
     return undefined;
   };
-  const book = (customerId) => deskRun(async () => finish(await deskCall("POST", `/admin/sessions/${id}/walkin`, { customer_id: customerId }), customerId));
+  const book = (customerId) => deskRun(async () => finish(await deskCall("POST", `/admin/sessions/${id}/walkin`, walkinBody(customerId)), customerId));
   const find = () => run(async () => {
     const out = await api("GET", "/admin/customers", null, { q: q.value.trim() });
     const rows = out.customers.map((c) => el("div", { className: "cb-row" },
@@ -165,9 +172,10 @@ function walkinForm(id, formBox) {
   });
   const addNew = () => deskRun(async () => {
     const made = await api("POST", "/admin/customers", { name: f.name.value, email: f.email.value, phone: f.phone.value });
-    await finish(await deskCall("POST", `/admin/sessions/${id}/walkin`, { customer_id: made.id }), made.id);
+    await finish(await deskCall("POST", `/admin/sessions/${id}/walkin`, walkinBody(made.id)), made.id);
   });
   return el("div", { className: "cb-box" }, el("h2", { textContent: DESK_STRINGS.walkinTitle }),
+    ...(product ? [labelled(DESK_STRINGS.walkinProduct, product), p(DESK_STRINGS.walkinProductHint, "cb-hint")] : []),
     el("form", { className: "cb-form", onsubmit: (e) => { e.preventDefault(); find(); } }, labelled(DESK_STRINGS.search, q), button(DESK_STRINGS.search, find, { className: "cb-primary" })),
     results,
     el("h3", { textContent: DESK_STRINGS.newCustomer }),

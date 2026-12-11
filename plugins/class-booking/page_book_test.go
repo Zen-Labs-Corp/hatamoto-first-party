@@ -368,3 +368,26 @@ func TestCancelRuleLine(t *testing.T) {
 		t.Errorf("free rule: %q", got)
 	}
 }
+
+func TestBookedFieldsReminderToday(t *testing.T) {
+	s := defaultSettings()
+	key := []byte("test-key")
+	at := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	reminder := func(start time.Time) string {
+		f := bookedFields(&bookView{BookingID: 4}, &customerSession{}, s, key, start, at)
+		for i := 0; i+1 < len(f); i += 2 {
+			if f[i] == "reminder" {
+				return f[i+1].(string)
+			}
+		}
+		return ""
+	}
+	// The reminder goes out six hours before midnight of the class day, so
+	// a class later today has had it due since booking.
+	if got := reminder(at.Add(3 * time.Hour)); !strings.HasPrefix(got, "Reminder email today.") {
+		t.Errorf("same day: %q", got)
+	}
+	if got := reminder(at.Add(48 * time.Hour)); !strings.HasPrefix(got, "Reminder email the day before.") {
+		t.Errorf("two days out: %q", got)
+	}
+}

@@ -138,3 +138,54 @@ func TestPGAccountPastClasses(t *testing.T) {
 		t.Fatalf("past list holds %d, want 10", len(past))
 	}
 }
+
+func TestPGBookedCreditSizeIgnoresGiveBack(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"timezone":"UTC","pay_at_desk":false}`
+	withBookHost(t)
+	first := bookFixture(t, e, 5)
+	second := seedSession(t, e, "c1", 5, time.Now().Add(72*time.Hour).Truncate(time.Minute))
+	c := addCustomer(t, e, true)
+	pu := seedCredits(t, e, c, 10, "", "all")
+	opens := opensBefore(defaultSettings(), now())
+	if res := mustBook(t, bookArgs{Session: first, Customer: c, TermsVersion: 1, OpensBefore: opens, TZ: "UTC"}); res.Reason != "booked" {
+		t.Fatalf("book: %+v", res)
+	}
+	// A free cancel gives the credit back to the same lot.
+	seed(t, e, `UPDATE cb_bookings SET status = 'cancelled' WHERE session_id = $1`, first)
+	seed(t, e, `INSERT INTO cb_credits (customer_id, delta, reason, purchase_id) VALUES ($1, 1, 'cancel', $2)`, c, pu)
+	if res := mustBook(t, bookArgs{Session: second, Customer: c, TermsVersion: 1, OpensBefore: opens, TZ: "UTC"}); res.Reason != "booked" {
+		t.Fatalf("rebook: %+v", res)
+	}
+	got := pagePG(t, e, c, "/book", map[string]string{"session": strconv.FormatInt(second, 10)})
+	if got["screen"] != "booked" || got["credits"] != "Credits left 9 of 10" {
+		t.Fatalf("booked: %v", got)
+	}
+}
+
+func TestPGAccountCheckedInBeforeStart(t *testing.T) {
+	e := openPG(t)
+	e.settings = `{"timezone":"UTC"}`
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_rooms (name, capacity) VALUES ('Room A', 20)`)
+	c := addCustomer(t, e, true)
+	for i, status := range []string{"attended", "late_cancelled"} {
+		id := seedSession(t, e, "c1", 5, time.Now().Add(time.Duration(24+i)*time.Hour))
+		seed(t, e, `INSERT INTO cb_bookings (session_id, customer_id, starts_at, ends_at, status, source)
+			SELECT id, $2, starts_at, ends_at, $3, 'desk' FROM cb_sessions WHERE id = $1`, id, c, status)
+	}
+	acc := pagePG(t, e, c, "/account", nil)
+	var notes []string
+	for _, u := range acc["upcoming"].([]map[string]any) {
+		if u["cancel_href"] != "" {
+			t.Errorf("cancel link on %v", u)
+		}
+		notes = append(notes, u["note"].(string))
+	}
+	if want := "Checked in Late cancel"; strings.Join(notes, " ") != want {
+		t.Errorf("upcoming notes %q, want %q", notes, want)
+	}
+	if past := acc["past"].([]map[string]any); len(past) != 0 {
+		t.Errorf("past %v", past)
+	}
+}

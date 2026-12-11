@@ -67,7 +67,10 @@ const allowanceLeftExpr = `(SELECT jsonb_build_object('left', p.allowance_count 
 const mailFactsSQL = `SELECT COALESCE(
  (SELECT jsonb_build_object('to', c.email, 'name', c.name, 'class', s.class_name, 'instructor', s.instructor_name, 'room', r.name,
     'starts_at', s.starts_at, 'booking_id', b.id, 'source', b.source, 'position', 0, 'credits', ` + creditsLeftExpr + `, 'allowance', ` + allowanceLeftExpr + `,
-    'credit_back', EXISTS (SELECT 1 FROM cb_credits k WHERE k.booking_id = b.id AND k.reason = 'session_cancelled'))
+    'credit_back', EXISTS (SELECT 1 FROM cb_credits k WHERE k.booking_id = b.id AND k.reason = 'session_cancelled'),
+    'owing', CASE WHEN b.source = 'desk' AND b.purchase_id IS NULL THEN (SELECT jsonb_build_object('cents', p.price_cents, 'currency', p.currency)
+       FROM cb_products p WHERE p.id = b.desk_product_id OR (p.kind = 'drop-in' AND p.active AND p.applies_to NOT LIKE 'room:%')
+       ORDER BY (p.id IS NOT DISTINCT FROM b.desk_product_id) DESC, p.price_cents, p.id LIMIT 1) END)
   FROM cb_bookings b JOIN cb_sessions s ON s.id = b.session_id JOIN cb_rooms r ON r.id = s.room_id JOIN cb_customers c ON c.id = b.customer_id
   WHERE $1::text <> 'waitlist_joined' AND b.id = $2::bigint AND c.anonymised_at IS NULL
     AND (($1::text IN ('booked', 'waitlist_promoted', 'reminder') AND b.status = 'booked' AND s.starts_at > now())
@@ -120,11 +123,12 @@ type mailRow struct {
 		Left   int    `json:"left"`
 		Period string `json:"period"`
 	} `json:"allowance"`
-	CreditBack  bool      `json:"credit_back"`
-	Product     *product  `json:"product"`
-	AmountCents int64     `json:"amount_cents"`
-	Currency    string    `json:"currency"`
-	PaidAt      time.Time `json:"paid_at"`
+	CreditBack  bool       `json:"credit_back"`
+	Owing       *deskMoney `json:"owing"`
+	Product     *product   `json:"product"`
+	AmountCents int64      `json:"amount_cents"`
+	Currency    string     `json:"currency"`
+	PaidAt      time.Time  `json:"paid_at"`
 }
 
 // factsError is a failure to read what a mail says, as opposed to a failure of
@@ -240,6 +244,9 @@ func deliver(m queuedMail, s settings, origin string, tpl map[string]mailTemplat
 	case "booked", "waitlist_promoted", "reminder":
 		if dl := cancelDeadline(row.StartsAt, s); s.LateCancelRule != "free" && dl.After(now()) {
 			f.Lines = append(f.Lines, "Cancel free until: "+dl.In(s.Loc).Format("Mon 2 Jan, 15:04"))
+		}
+		if row.Owing != nil {
+			f.Lines = append(f.Lines, "You pay "+shortMoney(row.Owing.Cents, row.Owing.Currency)+" at the desk.")
 		}
 	case "waitlist_joined":
 		f.Lines = append(f.Lines, "Waitlist position: "+strconv.Itoa(row.Position))

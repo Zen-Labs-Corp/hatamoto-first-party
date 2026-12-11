@@ -133,7 +133,7 @@ Manifest `"ui": {"title": "Class booking", "roles": ["owner","editor"]}`. Screen
 | `POST /admin/bookings/{id}/noshow` | owner+editor | desk | |
 | `POST /admin/bookings/{id}/paid` | owner+editor | desk | desk payment |
 | `POST /admin/bookings/{id}/cancel` | owner+editor | desk | same rules as `POST /cancel` (`cancel_window_hours`, `late_cancel_rule`), with a staff override to waive the late-cancel rule |
-| `POST /admin/customers/{id}/purchases` | owner+editor | desk | records a pack or intro sale paid in person (method cash or card), adds the credits; memberships are never sold here |
+| `POST /admin/customers/{id}/purchases` | owner+editor | desk | records a pack or intro sale paid in person (method cash or card), adds the credits; memberships are never sold here; pays that customer's open desk bookings within the credits sold (answer `settled`) |
 | `GET /admin/customers` | owner+editor | desk | |
 | `POST /admin/customers` | owner+editor | desk | |
 | `GET /admin/customers/{id}` | owner+editor | desk | |
@@ -204,7 +204,7 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `class_schedule` | section: the timetable | schedule | |
+| `class_schedule` | section: the timetable; on `/schedule` it has no heading (the page titles it), set the block `variant` to `titled` to show it | schedule | |
 | `class_today` | section: today's sessions | schedule | |
 | `class_pricing` | section: products with price, length, renewal and cancel terms | pay | |
 | `class_signin` | section: email sign-in form | book | |

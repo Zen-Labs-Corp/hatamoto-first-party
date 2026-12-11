@@ -176,3 +176,117 @@ func TestPGWalkinPaysWith(t *testing.T) {
 		t.Errorf("member credits %d, want 2 untouched", n)
 	}
 }
+
+// walkinNaming posts a walk-in that names a product (0: names none).
+func walkinNaming(t *testing.T, session, cust, product int64) (int, map[string]any) {
+	t.Helper()
+	body := fmt.Sprintf(`{"customer_id":%d}`, cust)
+	if product > 0 {
+		body = fmt.Sprintf(`{"customer_id":%d,"product_id":%d}`, cust, product)
+	}
+	return adminPost(t, "/admin/sessions/{id}/walkin", map[string]string{"id": fmt.Sprint(session)}, asEditor, body)
+}
+
+func TestPGWalkinStoresTheNamedProduct(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_products (name, kind, price_cents, credits, currency, applies_to) VALUES ('Drop-in', 'drop-in', 2200, 1, 'EUR', 'all'), ('Pack', 'pack', 18000, 10, 'EUR', 'all')`)
+	pack := count(t, e, `SELECT id FROM cb_products WHERE name = 'Pack'`)
+	session := bookFixture(t, e, 5)
+	cust := addCustomer(t, e, true)
+	if code, body := walkinNaming(t, session, cust, pack); code != http.StatusOK {
+		t.Fatalf("%d %v", code, body)
+	}
+	if got := count(t, e, `SELECT desk_product_id FROM cb_bookings WHERE customer_id = $1`, cust); got != pack {
+		t.Errorf("desk_product_id %d, want the pack %d", got, pack)
+	}
+}
+
+// TestPGWalkinDefaultsToTheIntro: a studio with an intro, a pack and a
+// membership but no drop-in still gets a priced walk-in.
+func TestPGWalkinDefaultsToTheIntro(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_products (name, kind, price_cents, credits, currency, applies_to) VALUES
+		('Intro', 'intro', 3900, 3, 'EUR', 'all'), ('Pack', 'pack', 18000, 10, 'EUR', 'all'), ('Monthly', 'membership', 9000, NULL, 'EUR', 'all')`)
+	intro := count(t, e, `SELECT id FROM cb_products WHERE name = 'Intro'`)
+	session := bookFixture(t, e, 5)
+	cust := addCustomer(t, e, true)
+	if code, body := walkinNaming(t, session, cust, 0); code != http.StatusOK {
+		t.Fatalf("%d %v", code, body)
+	}
+	if got := count(t, e, `SELECT desk_product_id FROM cb_bookings WHERE customer_id = $1`, cust); got != intro {
+		t.Fatalf("desk_product_id %d, want the intro %d", got, intro)
+	}
+	booking := count(t, e, `SELECT id FROM cb_bookings WHERE customer_id = $1`, cust)
+	if code, body := paid(t, booking, "cash"); code != http.StatusOK {
+		t.Fatalf("paid: %d %v", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_purchases WHERE customer_id = $1 AND product_id = $2 AND amount_cents = 3900`, cust, intro); n != 1 {
+		t.Error("the purchase is not the intro at 39.00")
+	}
+}
+
+func TestPGWalkinRefusesMembership(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_products (name, kind, price_cents, currency, applies_to) VALUES ('Monthly', 'membership', 9000, 'EUR', 'all')`)
+	member := count(t, e, `SELECT id FROM cb_products WHERE name = 'Monthly'`)
+	session := bookFixture(t, e, 5)
+	if code, body := walkinNaming(t, session, addCustomer(t, e, true), member); code != http.StatusConflict {
+		t.Fatalf("%d %v, want 409", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM cb_bookings WHERE session_id = $1`, session); n != 0 {
+		t.Errorf("%d bookings, want 0", n)
+	}
+}
+
+// seedUsedIntro gives the customer a paid intro purchase, which bars a second one.
+func seedUsedIntro(t *testing.T, e *pgEnvT, cust, intro int64) {
+	t.Helper()
+	seed(t, e, `INSERT INTO cb_purchases (customer_id, product_id, amount_cents, currency, method, status, paid_at) VALUES ($1, $2, 3900, 'EUR', 'cash', 'paid', now())`, cust, intro)
+}
+
+// TestPGWalkinUsedIntroNamed: the picker may name the intro for a member or a
+// credit holder who has used it; they book from what they hold, not a 409.
+func TestPGWalkinUsedIntroNamed(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_products (name, kind, price_cents, credits, currency, applies_to) VALUES
+		('Intro', 'intro', 3900, 3, 'EUR', 'all'), ('Pack', 'pack', 18000, 10, 'EUR', 'all')`)
+	intro := count(t, e, `SELECT id FROM cb_products WHERE name = 'Intro'`)
+	session := bookFixture(t, e, 5)
+	member, packer := addCustomer(t, e, true), addCustomer(t, e, true)
+	seedMembership(t, e, member, 0, "", "all")
+	seedCredits(t, e, packer, 2, "", "all")
+	for cust, want := range map[int64]string{member: "membership", packer: "credit"} {
+		seedUsedIntro(t, e, cust, intro)
+		if code, body := walkinNaming(t, session, cust, intro); code != http.StatusOK || body["source"] != want {
+			t.Errorf("customer %d: %d %v, want 200 %s", cust, code, body, want)
+		}
+	}
+}
+
+// TestPGWalkinReturningCustomerStoresThePack: nothing named, the intro used and
+// no drop-in: the walk-in owes the cheapest pack.
+func TestPGWalkinReturningCustomerStoresThePack(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_products (name, kind, price_cents, credits, currency, applies_to) VALUES
+		('Intro', 'intro', 3900, 3, 'EUR', 'all'), ('Pack', 'pack', 18000, 10, 'EUR', 'all'), ('Monthly', 'membership', 9000, NULL, 'EUR', 'all')`)
+	intro, pack := count(t, e, `SELECT id FROM cb_products WHERE name = 'Intro'`), count(t, e, `SELECT id FROM cb_products WHERE name = 'Pack'`)
+	session := bookFixture(t, e, 5)
+	cust := addCustomer(t, e, true)
+	seedUsedIntro(t, e, cust, intro)
+	for _, named := range []int64{0, intro} {
+		if named == intro {
+			session = bookFixture(t, e, 5)
+		}
+		if code, body := walkinNaming(t, session, cust, named); code != http.StatusOK {
+			t.Fatalf("named %d: %d %v", named, code, body)
+		}
+		if got := count(t, e, `SELECT desk_product_id FROM cb_bookings WHERE customer_id = $1 AND session_id = $2`, cust, session); got != pack {
+			t.Errorf("named %d: desk_product_id %d, want the pack %d", named, got, pack)
+		}
+	}
+}

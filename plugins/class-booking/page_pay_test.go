@@ -69,8 +69,29 @@ func TestPayStepShownWhenStripeReady(t *testing.T) {
 		t.Errorf("content %v", c)
 	}
 	opts := c["options"].([]any)
-	if opts[0].(map[string]any)["checked"] != true || opts[1].(map[string]any)["checked"] != false {
+	// The intro offer (third) is the preselected option.
+	if opts[0].(map[string]any)["checked"] != false || opts[2].(map[string]any)["checked"] != true {
 		t.Errorf("checked %v", opts)
+	}
+}
+
+func TestPayStepPrefersTheIntro(t *testing.T) {
+	pr := newPayRig(t, true)
+	checkedID := func(c map[string]any) string {
+		var ids []string
+		for _, o := range c["options"].([]any) {
+			if m := o.(map[string]any); m["checked"] == true {
+				ids = append(ids, m["id"].(string))
+			}
+		}
+		return strings.Join(ids, ",")
+	}
+	// product 3 is the intro, 2 the pack
+	if got := checkedID(pr.screen(t, nil)); got != "3" {
+		t.Errorf("checked %q, want the intro (3)", got)
+	}
+	if got := checkedID(pr.screen(t, map[string]string{"session": "9", "product": "2"})); got != "2" {
+		t.Errorf("checked %q with ?product=2, want 2", got)
 	}
 }
 
