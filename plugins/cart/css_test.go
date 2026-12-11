@@ -65,3 +65,11 @@ func TestCartStepsKeepTextContrast(t *testing.T) {
 		t.Errorf("%d .cart-step rules, want 2", seen)
 	}
 }
+
+// A notice that takes focus shows where focus is, whatever the theme does.
+func TestCartNoticeFocusOutline(t *testing.T) {
+	want := ".cart-notice[tabindex]:focus{outline:2px solid currentColor;outline-offset:2px}"
+	if !strings.Contains(readFile(t, "assets/plugin.css"), want) {
+		t.Errorf("plugin.css lacks %q", want)
+	}
+}

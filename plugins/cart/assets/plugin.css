@@ -13,6 +13,7 @@
 .cart-method,.cart-ticks{display:block;margin:.5rem 0}
 .cart-region{margin:.5rem 0}
 .cart-notice{padding-left:.75rem;border-left:3px solid currentColor}
+.cart-notice[tabindex]:focus{outline:2px solid currentColor;outline-offset:2px}
 .cart-total{margin:.75rem 0;font-weight:600}
 .cart-summary{display:grid;grid-template-columns:1fr auto;gap:.25rem 1rem}
 .cart-summary dt,.cart-summary dd{margin:0}
