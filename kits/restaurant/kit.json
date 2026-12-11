@@ -1,0 +1,779 @@
+{
+  "name": "restaurant",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.30",
+  "title": "Restaurant or cafe",
+  "description": "Menus with diet filters and allergens, table booking with deposits, private dining enquiries and gift cards, paid through your own Stripe account.",
+  "plugins": [
+    {
+      "name": "table-booking",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "social-feeds",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "itadakimasu",
+      "range": "^0.1",
+      "activate": true
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  },
+  "schemas": [
+    {
+      "slug": "menu",
+      "name": "Menu",
+      "schema": {
+        "type": "object",
+        "title": "Menu",
+        "properties": {
+          "items": {
+            "type": "array",
+            "title": "Items",
+            "items": {
+              "type": "object",
+              "properties": {
+                "section": {
+                  "type": "string",
+                  "title": "Section"
+                },
+                "name": {
+                  "type": "string",
+                  "title": "Name"
+                },
+                "description": {
+                  "type": "string",
+                  "title": "Description",
+                  "x-hm-field": "plaintext"
+                },
+                "price": {
+                  "type": "string",
+                  "pattern": "^\\d{1,6}(\\.\\d{2})?$",
+                  "title": "Price"
+                },
+                "diets": {
+                  "type": "array",
+                  "title": "Diets",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "vegan",
+                      "vegetarian",
+                      "gluten_free",
+                      "dairy_free"
+                    ]
+                  }
+                },
+                "allergens": {
+                  "type": "array",
+                  "title": "Allergens",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "celery",
+                      "gluten",
+                      "crustaceans",
+                      "eggs",
+                      "fish",
+                      "lupin",
+                      "milk",
+                      "molluscs",
+                      "mustard",
+                      "tree_nuts",
+                      "peanuts",
+                      "sesame",
+                      "soy",
+                      "sulphites",
+                      "wheat"
+                    ]
+                  }
+                },
+                "photo": {
+                  "type": "string",
+                  "title": "Photo",
+                  "x-hm-field": "image"
+                },
+                "sold_out": {
+                  "type": "boolean",
+                  "title": "Sold out"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          },
+          "served": {
+            "type": "string",
+            "title": "Served",
+            "description": "For example Tue to Sat, dinner."
+          },
+          "valid_on": {
+            "type": "string",
+            "title": "Valid on",
+            "format": "date"
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes",
+            "x-hm-field": "plaintext"
+          }
+        },
+        "x-hm-order": [
+          "items",
+          "served",
+          "valid_on",
+          "notes"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/menu/{slug}"
+      }
+    },
+    {
+      "slug": "experience",
+      "name": "Experience",
+      "schema": {
+        "type": "object",
+        "title": "Experience",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+            "title": "Code",
+            "description": "Links the entry to the plugin's experience."
+          },
+          "price_per_person": {
+            "type": "string",
+            "pattern": "^\\d{1,6}(\\.\\d{2})?$",
+            "title": "Price per person"
+          },
+          "guests_min": {
+            "type": "integer",
+            "title": "Guests (min)",
+            "minimum": 1
+          },
+          "guests_max": {
+            "type": "integer",
+            "title": "Guests (max)",
+            "minimum": 1
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "title": "Duration (minutes)",
+            "minimum": 15,
+            "maximum": 720
+          },
+          "includes": {
+            "type": "array",
+            "title": "Includes",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "price_options": {
+            "type": "array",
+            "title": "Price options",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "title": "Label"
+                },
+                "price": {
+                  "type": "string",
+                  "pattern": "^\\d{1,6}(\\.\\d{2})?$",
+                  "title": "Price"
+                }
+              },
+              "required": [
+                "label",
+                "price"
+              ]
+            }
+          },
+          "confirm_text": {
+            "type": "string",
+            "title": "Confirmation text",
+            "x-hm-field": "plaintext"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "x-hm-order": [
+          "code",
+          "summary",
+          "price_per_person",
+          "price_options",
+          "guests_min",
+          "guests_max",
+          "duration_minutes",
+          "includes",
+          "gallery",
+          "confirm_text"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/experiences/{slug}"
+      }
+    },
+    {
+      "slug": "space",
+      "name": "Private space",
+      "schema": {
+        "type": "object",
+        "title": "Private space",
+        "properties": {
+          "area_code": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+            "title": "Area code",
+            "description": "Links the entry to the plugin's area."
+          },
+          "seated": {
+            "type": "integer",
+            "title": "Seated",
+            "minimum": 0
+          },
+          "standing": {
+            "type": "integer",
+            "title": "Standing",
+            "minimum": 0
+          },
+          "minimum_spend": {
+            "type": "string",
+            "pattern": "^\\d{1,6}(\\.\\d{2})?$",
+            "title": "Minimum spend"
+          },
+          "includes": {
+            "type": "array",
+            "title": "Includes",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 12
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "exclusive": {
+            "type": "boolean",
+            "title": "Exclusive",
+            "description": "A paid hold closes every area."
+          }
+        },
+        "required": [
+          "area_code"
+        ],
+        "x-hm-order": [
+          "area_code",
+          "summary",
+          "seated",
+          "standing",
+          "minimum_spend",
+          "includes",
+          "gallery",
+          "exclusive"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/private-dining/{slug}"
+      }
+    },
+    {
+      "slug": "table-booking-page",
+      "name": "Booking pages",
+      "schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "settings": {
+        "url_pattern": "/{path}"
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Welcome",
+            "body": "<p>Say who you are, where you are and what you cook best. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "booking_widget",
+          "props": {}
+        },
+        {
+          "type": "menu_board",
+          "props": {}
+        },
+        {
+          "type": "experience_cards",
+          "props": {}
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "menu",
+      "name": "Menu",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Our menu",
+            "body": "<p>Say what guests can expect from your kitchen. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "menu_board",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "reserve",
+      "name": "Book a table",
+      "schema": "table-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Book a table",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book a table, ask about private dining or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "details",
+      "name": "Your details",
+      "schema": "table-booking-page",
+      "parent": "reserve",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Your details",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book a table, ask about private dining or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "confirmed",
+      "name": "Booking confirmed",
+      "schema": "table-booking-page",
+      "parent": "reserve",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Booking confirmed",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book a table, ask about private dining or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "my-reservation",
+      "name": "Manage booking",
+      "schema": "table-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Manage booking",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book a table, ask about private dining or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "experiences",
+      "name": "Experiences",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Experiences",
+            "body": "<p>Describe your tasting menus, set menus and special evenings. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "experience_cards",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "private-dining",
+      "name": "Private dining",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Private dining",
+            "body": "<p>Describe your rooms for groups and celebrations. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "space_cards",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "enquire",
+      "name": "Enquire",
+      "schema": "table-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Enquire",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book a table, ask about private dining or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "sent",
+      "name": "Enquiry sent",
+      "schema": "table-booking-page",
+      "parent": "enquire",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Enquiry sent",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book a table, ask about private dining or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "gift-cards",
+      "name": "Gift cards",
+      "schema": "table-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Gift cards",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book a table, ask about private dining or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "thanks",
+      "name": "Thank you",
+      "schema": "table-booking-page",
+      "parent": "gift-cards",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Thank you",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book a table, ask about private dining or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "balance",
+      "name": "Gift card balance",
+      "schema": "table-booking-page",
+      "parent": "gift-cards",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Gift card balance",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book a table, ask about private dining or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "gift-card",
+      "name": "Gift card",
+      "schema": "table-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "table-booking",
+            "headline": "Gift card",
+            "body": "<p>Online booking is not available on this page right now. Please call or email us to book a table, ask about private dining or buy a gift card.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "visit",
+      "name": "Visit",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Visit us",
+            "body": "<h3>Opening hours</h3><p>Replace this text with your own.</p><h3>Map</h3><p>Replace this text with your own.</p><h3>Getting here</h3><p>Replace this text with your own.</p><h3>Access</h3><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About us",
+            "body": "<p>Tell guests who you are and how the restaurant began. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Frequently asked questions",
+            "body": "<p>Answer the questions guests ask most. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "allergens",
+      "name": "Allergens",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Allergens",
+            "body": "<p>Explain how you handle allergens and diets. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "policies",
+      "name": "Policies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Policies",
+            "body": "<p>Set out your booking, deposit and cancellation terms. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "careers",
+      "name": "Careers",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Careers",
+            "body": "<p>Say how to apply for a job with you. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact",
+            "body": "<p>Add your address, phone number and email. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>Explain what data you collect and why. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Menu",
+          "url": "/menu"
+        },
+        {
+          "label": "Book a table",
+          "url": "/reserve"
+        },
+        {
+          "label": "Private dining",
+          "url": "/private-dining"
+        },
+        {
+          "label": "Experiences",
+          "url": "/experiences"
+        },
+        {
+          "label": "Gift cards",
+          "url": "/gift-cards"
+        },
+        {
+          "label": "Visit",
+          "url": "/visit"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Allergens",
+          "url": "/allergens"
+        },
+        {
+          "label": "Policies",
+          "url": "/policies"
+        },
+        {
+          "label": "Manage booking",
+          "url": "/my-reservation"
+        },
+        {
+          "label": "Gift card balance",
+          "url": "/gift-cards/balance"
+        },
+        {
+          "label": "Careers",
+          "url": "/careers"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        }
+      ]
+    }
+  ]
+}
