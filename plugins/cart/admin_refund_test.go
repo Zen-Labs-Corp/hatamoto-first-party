@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"strconv"
 	"strings"
@@ -552,5 +553,108 @@ func TestPGMailEventStatement(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM order_events`); n != 1 {
 		t.Errorf("events = %d, want 1 (order 0 writes none)", n)
+	}
+}
+
+// mirrorStripe is a Stripe that lists the given refunds of any charge and
+// answers a refund with the id re_x.
+func mirrorStripe(rows ...stripeRefundRow) func(map[string]any) (string, error) {
+	return func(a map[string]any) (string, error) {
+		if a["method"] == "POST" {
+			return `{"status":200,"body":"{\"id\":\"re_x\"}"}`, nil
+		}
+		list, _ := json.Marshal(map[string]any{"data": rows})
+		cell, _ := json.Marshal(map[string]any{"status": 200, "body": string(list)})
+		return string(cell), nil
+	}
+}
+
+func mirror(t *testing.T, id int64) string {
+	t.Helper()
+	f, err := readFlow()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := applyChargeRefunded(f, "ch_test_1", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// The same refund again, under any event id, changes nothing: one row, one
+// event, one mail, the amount raised once.
+func TestPGMirrorIdempotent(t *testing.T) {
+	e, _ := adminShop(t, mirrorStripe(stripeRefundRow{ID: "re_d1", Amount: 700, Status: "succeeded"}))
+	id, _ := seedOrder(t, e, seedOrd{})
+	if out := mirror(t, id); out != "refunded" {
+		t.Fatalf("first mirror = %q", out)
+	}
+	before := snapshot(t, e)
+	if out := mirror(t, id); out != "noop" {
+		t.Errorf("second mirror = %q, want noop", out)
+	}
+	if snapshot(t, e) != before {
+		t.Error("a repeated refund changed the database")
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND refunded_amount = 700 AND status = 'paid'`, id); n != 1 {
+		t.Error("the order was not raised to 700")
+	}
+	if n := count(t, e, `SELECT count(*) FROM refunds WHERE order_id = $1 AND source = 'dashboard' AND stripe_refund_id = 're_d1' AND amount = 700`, id); n != 1 {
+		t.Error("no dashboard refund row")
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'refund' AND actor = 'stripe'`, id); n != 1 {
+		t.Errorf("refund events = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND dedupe = 'order_refunded:' || $1::bigint::text || ':700'`, id); n != 1 {
+		t.Error("no order_refunded mail keyed by the refunded total")
+	}
+}
+
+// An admin refund is in the table with its Stripe id: the webhook that
+// follows it finds it and adds nothing.
+func TestPGMirrorAfterAdminRefund(t *testing.T) {
+	e, _ := adminShop(t, mirrorStripe(stripeRefundRow{ID: "re_x", Amount: 1000, Status: "succeeded"}))
+	id, _ := seedOrder(t, e, seedOrd{})
+	if code, m := refundPost(t, "owner", id, `{"amount":1000}`); code != 200 {
+		t.Fatalf("refund = %d %v", code, m)
+	}
+	before := snapshot(t, e)
+	if out := mirror(t, id); out != "noop" {
+		t.Errorf("mirror after an admin refund = %q, want noop", out)
+	}
+	if snapshot(t, e) != before {
+		t.Error("the webhook counted an admin refund twice")
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND refunded_amount = 1000`, id); n != 1 {
+		t.Error("refunded_amount is not 1000")
+	}
+}
+
+func TestPGMirrorFullSetsRefunded(t *testing.T) {
+	for _, status := range []string{"paid", "paid_short", "partly_shipped", "shipped", "ready", "collected"} {
+		// 3000 is more than was paid: the order stops at what was paid.
+		e, _ := adminShop(t, mirrorStripe(stripeRefundRow{ID: "re_d1", Amount: 2000, Status: "succeeded"}, stripeRefundRow{ID: "re_d2", Amount: 1000, Status: "succeeded"}))
+		id, _ := seedOrder(t, e, seedOrd{Status: status})
+		if out := mirror(t, id); out != "refunded" {
+			t.Fatalf("%s: mirror = %q", status, out)
+		}
+		if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'refunded' AND refunded_amount = 2495 AND paid_amount = 2495`, id); n != 1 {
+			t.Errorf("%s: a full dashboard refund did not end as refunded at the paid amount", status)
+		}
+		if n := count(t, e, `SELECT count(*) FROM refunds WHERE order_id = $1 AND source = 'dashboard'`, id); n != 2 {
+			t.Errorf("%s: dashboard refund rows = %d, want 2", status, n)
+		}
+	}
+}
+
+func TestPGMirrorCancelledKeepsStatus(t *testing.T) {
+	e, _ := adminShop(t, mirrorStripe(stripeRefundRow{ID: "re_d1", Amount: 2495, Status: "succeeded"}))
+	id, _ := seedOrder(t, e, seedOrd{Status: "cancelled"})
+	if out := mirror(t, id); out != "refunded" {
+		t.Fatalf("mirror = %q", out)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'cancelled' AND refunded_amount = 2495`, id); n != 1 {
+		t.Error("a cancelled order changed status or missed the refunded amount")
 	}
 }

@@ -70,6 +70,7 @@ type stripeEvent struct {
 	Type string `json:"type"`
 	Data struct {
 		Object struct {
+			Object          string            `json:"object"`
 			ID              string            `json:"id"`
 			ClientReference string            `json:"client_reference_id"`
 			Metadata        map[string]string `json:"metadata"`
@@ -177,6 +178,8 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 	switch ev.Type {
 	case "checkout.session.completed", "checkout.session.async_payment_succeeded",
 		"checkout.session.async_payment_failed", "checkout.session.expired":
+	case "charge.refunded":
+		return serveChargeRefunded(f, ev)
 	default:
 		return webhookReply(http.StatusOK, "ignored")
 	}
@@ -203,6 +206,106 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return unavailable()
 	}
 	return webhookReply(http.StatusOK, outcome)
+}
+
+const (
+	// sqlOrderByIntent finds the order a charge paid, by its payment intent
+	// (index orders_intent); null when none has it.
+	sqlOrderByIntent = `SELECT COALESCE((SELECT to_jsonb(id) FROM orders WHERE payment_intent = $1 AND payment_intent <> '' ORDER BY id LIMIT 1), 'null'::jsonb)`
+
+	// sqlMirrorRefunds records the refunds of a charge that the plugin does not
+	// know yet, those made in the Stripe dashboard. $1 order id, $2 JSON
+	// [{id, amount}], $3 now. A refund already in the table (made here, or
+	// mirrored before) conflicts on its Stripe id and adds nothing, so the
+	// order is raised only by what is new, never beyond what was paid. A full
+	// refund moves a refundable order to refunded; a cancelled order keeps its
+	// status. The buyer's mail has the key of an admin refund of the same total.
+	sqlMirrorRefunds = `WITH cur AS (
+  SELECT id FROM orders WHERE id = $1 FOR UPDATE
+), ins AS (
+  INSERT INTO refunds (order_id, amount, stripe_refund_id, source)
+  SELECT cur.id, r.amount, r.id, 'dashboard' FROM cur, jsonb_to_recordset($2::jsonb) AS r(id text, amount bigint) WHERE r.amount > 0
+  ON CONFLICT (stripe_refund_id) DO NOTHING
+  RETURNING amount
+), s AS (
+  SELECT COALESCE(sum(amount), 0)::bigint AS n FROM ins
+), o AS (
+  UPDATE orders SET refunded_amount = LEAST(COALESCE(paid_amount, 0), refunded_amount + s.n),
+    status = CASE WHEN COALESCE(paid_amount, 0) > 0 AND LEAST(COALESCE(paid_amount, 0), refunded_amount + s.n) = paid_amount
+      AND status IN ('paid', 'paid_short', 'partly_shipped', 'shipped', 'ready', 'collected') THEN 'refunded' ELSE status END,
+    updated_at = $3::timestamptz
+  FROM cur, s WHERE orders.id = cur.id AND s.n > 0
+  RETURNING orders.id, orders.status, orders.refunded_amount
+), m AS (
+  INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
+  SELECT '` + mailOrderRefunded + `', o.id, '` + mailOrderRefunded + `:' || o.id || ':' || o.refunded_amount, $3::timestamptz, $3::timestamptz FROM o
+  ON CONFLICT (dedupe) DO NOTHING RETURNING 1
+), ev AS (
+  INSERT INTO order_events (order_id, at, actor, kind, text)
+  SELECT o.id, $3::timestamptz, 'stripe', 'refund', 'refunded ' || (SELECT n FROM s) || ' in the Stripe dashboard' FROM o RETURNING 1
+)
+SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o), 'status', (SELECT status FROM o))`
+)
+
+// serveChargeRefunded mirrors the refunds of a charge that were made outside
+// the plugin. Nothing in the event but the charge and its payment intent is
+// trusted: the refunds are read from Stripe. A charge no order owns is
+// answered 200 and not recorded, since the account may serve other shops.
+func serveChargeRefunded(f flow, ev stripeEvent) sdk.HTTPResponse {
+	unavailable := func() sdk.HTTPResponse { return webhookReply(http.StatusServiceUnavailable, "unavailable") }
+	obj := ev.Data.Object
+	if obj.Object != "charge" || !idRe.MatchString(obj.ID) || !idRe.MatchString(obj.PaymentIntent) {
+		return webhookReply(http.StatusOK, "ignored")
+	}
+	seen, err := eventSeen(ev.ID)
+	if err != nil {
+		return unavailable()
+	}
+	if seen {
+		return webhookReply(http.StatusOK, "duplicate")
+	}
+	var orderID *int64
+	if err := dbJSON(sqlOrderByIntent, &orderID, obj.PaymentIntent); err != nil {
+		return unavailable()
+	}
+	if orderID == nil {
+		return webhookReply(http.StatusOK, "ignored")
+	}
+	outcome, err := applyChargeRefunded(f, obj.ID, *orderID)
+	if err != nil {
+		return unavailable()
+	}
+	if recordEvent(ev.ID, ev.Type, *orderID, outcome) != nil {
+		return unavailable()
+	}
+	return webhookReply(http.StatusOK, outcome)
+}
+
+// applyChargeRefunded lists the charge's refunds at Stripe and records the new
+// ones on the order. "refunded" says the order changed, "noop" that every
+// refund was known.
+func applyChargeRefunded(f flow, chargeID string, orderID int64) (string, error) {
+	rows, err := stripeChargeRefunds(f, chargeID, newDeadline(refundBudget))
+	if err != nil {
+		return "", err
+	}
+	if len(rows) == 0 {
+		return "noop", nil
+	}
+	list, err := json.Marshal(rows)
+	if err != nil {
+		return "", err
+	}
+	var res struct {
+		Changed bool `json:"changed"`
+	}
+	if err := retryDeadlock(func() error { return dbJSON(sqlMirrorRefunds, &res, orderID, string(list), stamp(now())) }); err != nil {
+		return "", err
+	}
+	if !res.Changed {
+		return "noop", nil
+	}
+	return "refunded", nil
 }
 
 // orderOfEvent finds the order an event is about: client_reference_id and

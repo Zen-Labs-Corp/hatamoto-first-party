@@ -117,6 +117,36 @@ func stripeRefund(f flow, paymentIntent string, amount int64, idemKey string, dl
 	return res.ID, nil
 }
 
+// stripeRefundRow is one refund of a charge as Stripe lists it.
+type stripeRefundRow struct {
+	ID     string `json:"id"`
+	Amount int64  `json:"amount"`
+	Status string `json:"status"`
+}
+
+// stripeChargeRefunds lists the refunds of a charge, up to 100, keeping those
+// that are made or on their way (succeeded, pending). The list is asked of
+// Stripe rather than read from an event: newer API versions leave it out of
+// the event. A restricted key needs Refunds: read for it.
+func stripeChargeRefunds(f flow, chargeID string, dl deadline) ([]stripeRefundRow, error) {
+	if !idRe.MatchString(chargeID) {
+		return nil, errProviderRefused
+	}
+	var res struct {
+		Data []stripeRefundRow `json:"data"`
+	}
+	if err := stripeCall(f, "GET", "/v1/refunds?charge="+url.QueryEscape(chargeID)+"&limit=100", nil, "", dl, &res); err != nil {
+		return nil, err
+	}
+	var out []stripeRefundRow
+	for _, r := range res.Data {
+		if idRe.MatchString(r.ID) && r.Amount > 0 && (r.Status == "succeeded" || r.Status == "pending") {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
 // stripeExpireSessionBy closes a session whose hold ended or that a new one
 // replaced.
 func stripeExpireSessionBy(f flow, id string, dl deadline) error {
