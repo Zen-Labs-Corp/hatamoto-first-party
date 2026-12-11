@@ -184,9 +184,13 @@ func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return *refused
 	}
 	join := form.Get("join") == "1"
+	from := pathOrEmpty(form.Get("from"))
 	done := sentPath
 	if join {
 		done = sentJoinPath
+	}
+	if from != "" {
+		done += "&from=" + url.QueryEscape(from)
 	}
 	email, ok := normEmail(form.Get("email"))
 	if !ok {
@@ -200,7 +204,6 @@ func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logWarn("signin: settings " + hostCode(err))
 		return sentAnswer(done, email, false)
 	}
-	from := pathOrEmpty(form.Get("from"))
 	if join {
 		signup(email, from, pathSignin, signupLabel(r, form), st)
 		return sentAnswer(done, email, true)

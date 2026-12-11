@@ -204,7 +204,7 @@ func TestSignInDoesNotRevealAddress(t *testing.T) {
 			t.Fatalf("%q answered %+v, known answered %+v", in, unknown, known)
 		}
 	}
-	if loc(known) != "/signin?sent=1" || len(h.mails) != 1 {
+	if loc(known) != "/signin?sent=1&from=%2Fposts%2Fa" || len(h.mails) != 1 {
 		t.Fatalf("location %q, %d mails", loc(known), len(h.mails))
 	}
 	// A pending address gets the confirm link.
@@ -312,7 +312,7 @@ func TestJoinDoesNotRevealAddress(t *testing.T) {
 			t.Fatalf("%q answered %+v, known answered %+v", in, got, known)
 		}
 	}
-	if loc(known) != "/signin?sent=join" {
+	if loc(known) != "/signin?sent=join&from=%2Fposts%2Fa" {
 		t.Fatalf("location %q", loc(known))
 	}
 }
@@ -323,7 +323,7 @@ func TestJoinDoesNotRevealAddress(t *testing.T) {
 func TestJoinFreeCreatesPendingMember(t *testing.T) {
 	h, m := listsSite(t)
 	res := post("/signin", url.Values{"email": {"New@Example.com"}, "from": {"/posts/a"}, "join": {"1"}}, nil)
-	if res.Status != 303 || loc(res) != "/signin?sent=join" {
+	if res.Status != 303 || loc(res) != "/signin?sent=join&from=%2Fposts%2Fa" {
 		t.Fatalf("join: %d %q", res.Status, loc(res))
 	}
 	if len(m.members) != 1 || m.members[0].Email != "new@example.com" || m.members[0].Status != "pending" {
@@ -693,5 +693,28 @@ func TestSentRecordIsBounded(t *testing.T) {
 	cookieOnly(post("/signin", url.Values{"email": {"carol@example.com"}}, nil), "over budget")
 	if sentBudgetAllow() {
 		t.Fatal("budget not spent")
+	}
+}
+
+// "Send it again" keeps the reader's from path, so the second link still leads
+// back to the post.
+func TestSigninSentKeepsFrom(t *testing.T) {
+	site(t)
+	render := func(res sdk.HTTPResponse, state string) string {
+		u, err := url.Parse(loc(res))
+		if err != nil || u.Query().Get("sent") != state || u.Query().Get("from") != "/posts/a?x=1&y=2" {
+			t.Fatalf("location %q", loc(res))
+		}
+		q := map[string]string{"sent": u.Query().Get("sent"), "from": u.Query().Get("from")}
+		out, _ := pageFilter(pageAt("/signin", q, map[string]string{"sent": sentCookieOf(t, res).Value}))
+		return renderSection(t, "members_signin", blockOf(t, out, "members_signin").Content)
+	}
+	form := url.Values{"email": {"ada@example.com"}, "from": {"/posts/a?x=1&y=2"}}
+	if html := render(post("/signin", form, nil), "1"); !strings.Contains(html, `<a href="/signin?from=%2fposts%2fa%3fx%3d1%26y%3d2">send it again</a>`) {
+		t.Errorf("sent page:\n%s", html)
+	}
+	form.Set("join", "1")
+	if html := render(post("/signin", form, nil), "join"); !strings.Contains(html, `<a href="/signin?join=1&from=%2fposts%2fa%3fx%3d1%26y%3d2">send it again</a>`) {
+		t.Errorf("joined page:\n%s", html)
 	}
 }
