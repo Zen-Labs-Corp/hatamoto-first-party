@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -279,5 +281,325 @@ func TestContractSamplesMarkup(t *testing.T) {
 	}
 	if samples == 0 {
 		t.Fatal("no html samples")
+	}
+}
+
+// contractOwners mirrors the owner table of CONTRACT.md section 23.
+var contractOwners = []string{
+	"contract", "cart-catalogue", "cart-checkout", "cart-admin", "cart-discovery", "kits", "themes",
+	"cart-variants", "cart-collections", "cart-discounts", "cart-shipping-tax", "cart-orders-v2", "cart-emails",
+	"cart-digital", "cart-giftcards", "cart-recovery", "cart-reports-import", "cart-accounts", "cart-events",
+}
+
+var newHeadings = []string{
+	"## 22. SDK surface", "## 23. Releases and SDK", "## 24. Tables 005 onwards", "## 25. Public routes 0.2 to 0.4",
+	"## 26. Page paths, prefix and `page_query` 0.2 to 0.4", "## 27. Admin tabs and routes 0.2 to 0.4",
+	"## 28. Settings keys 0.2 to 0.4", "## 29. Emails 0.2 to 0.4", "## 30. Markup classes and sample markup 0.2 to 0.4",
+	"## 31. Builder source params and item attrs 0.2 to 0.4", "## 32. Events (0.4, reserved now)",
+	"## 33. Kit names 0.2 to 0.4", "## Appendix: product schema",
+}
+
+// docSection is the text of "## <n>. ..." up to the next "\n## ".
+func docSection(t *testing.T, doc string, n int) string {
+	t.Helper()
+	_, after, ok := strings.Cut(doc, fmt.Sprintf("\n## %d. ", n))
+	if !ok {
+		t.Fatalf("no section %d", n)
+	}
+	body, _, _ := strings.Cut(after, "\n## ")
+	return body
+}
+
+type mdTable struct {
+	head []string
+	rows [][]string
+}
+
+// mdTables parses the pipe tables of body: header, separator, rows; cells trimmed.
+func mdTables(body string) []mdTable {
+	var out []mdTable
+	var cur *mdTable
+	for _, line := range strings.Split(body, "\n") {
+		if !strings.HasPrefix(line, "|") {
+			cur = nil
+			continue
+		}
+		cells := strings.Split(strings.Trim(line, "| "), "|")
+		for i := range cells {
+			cells[i] = strings.TrimSpace(cells[i])
+		}
+		switch {
+		case cur == nil:
+			out = append(out, mdTable{head: cells})
+			cur = &out[len(out)-1]
+		case strings.HasPrefix(line, "|---"):
+		default:
+			cur.rows = append(cur.rows, cells)
+		}
+	}
+	return out
+}
+
+func col(head []string, name string) int { return slices.Index(head, name) }
+
+func TestContractNewHeadings(t *testing.T) {
+	doc := readFile(t, "CONTRACT.md")
+	last := -1
+	for _, h := range newHeadings {
+		i := strings.Index(doc, "\n"+h+"\n")
+		if i < 0 || i <= last {
+			t.Errorf("heading %q missing or out of order", h)
+		}
+		last = i
+	}
+	if !strings.Contains(doc, "\n## 20. Reserved\n") {
+		t.Error("heading 20 missing")
+	}
+}
+
+func TestContractOwnersAndReleases(t *testing.T) {
+	doc := readFile(t, "CONTRACT.md")
+	for n := 23; n <= 33; n++ {
+		sec := docSection(t, doc, n)
+		seen := map[string]bool{}
+		for _, tb := range mdTables(sec) {
+			if tb.head[0] == "Owner" {
+				if n != 23 {
+					t.Errorf("section %d: unexpected owner table", n)
+					continue
+				}
+				var got []string
+				for _, r := range tb.rows {
+					got = append(got, strings.Trim(r[0], "`"))
+				}
+				want := slices.Clone(contractOwners)
+				slices.Sort(got)
+				slices.Sort(want)
+				if !slices.Equal(got, want) {
+					t.Errorf("section 23 owner table %v, want %v", got, want)
+				}
+				continue
+			}
+			po, rel := col(tb.head, "Phase/owner"), col(tb.head, "Release")
+			if po < 0 {
+				continue
+			}
+			for _, r := range tb.rows {
+				if r[0] == "" || seen[r[0]] {
+					t.Errorf("section %d: empty or repeated name %q", n, r[0])
+				}
+				seen[r[0]] = true
+				for _, o := range strings.Split(r[po], ", ") {
+					if !slices.Contains(contractOwners, o) {
+						t.Errorf("section %d row %s: unknown owner %q", n, r[0], o)
+					}
+				}
+				if rel >= 0 && !slices.Contains([]string{"0.2", "0.3", "0.4"}, r[rel]) {
+					t.Errorf("section %d row %s: release %q", n, r[0], r[rel])
+				}
+			}
+		}
+	}
+}
+
+func TestContractPinnedNames(t *testing.T) {
+	doc := readFile(t, "CONTRACT.md")
+	type pin struct {
+		sec            int
+		release, owner string
+		names          string
+	}
+	pins := []pin{
+		{23, "0.2", "contract", "0.2.0"}, {23, "0.3", "contract", "0.3.0"}, {23, "0.4", "contract", "0.4.0"},
+		{24, "0.2", "cart-variants", "005_variants.sql product_options variants stock_moves"},
+		{24, "0.2", "cart-collections", "006_collections.sql collections"},
+		{24, "0.2", "cart-discounts", "007_discounts.sql discounts discount_uses orders.discount_id orders.discount_code orders.discount_total orders.checkout_email"},
+		{24, "0.4", "cart-accounts", "discounts.access_level discounts.access_tiers orders.subject"},
+		{24, "0.2", "cart-shipping-tax", "008_tax_rates.sql tax_rates kind bands postcodes min_order"},
+		{24, "0.2", "cart-orders-v2", "009_orders_v2.sql fulfilments order_events refunds orders.tags"},
+		{24, "0.2", "cart-emails", "010_mail_texts.sql mail_texts"},
+		{24, "0.3", "cart-digital", "011_downloads.sql downloads orders.digital_consent_at"},
+		{24, "0.3", "cart-giftcards", "012_gift_cards.sql gift_cards gift_card_moves orders.giftcard_total"},
+		{24, "0.3", "cart-recovery", "013_reminders.sql reminders stock_alerts orders.remind_consent_at"},
+		{25, "0.3", "cart-digital", "POST_/pay"},
+		{25, "0.2", "cart-orders-v2", "POST_/stripe/webhook"},
+		{28, "0.2", "cart-variants", "variants_cap"},
+		{29, "0.2", "cart-emails", "order_confirmed order_shipped order_ready order_collected order_refunded order_cancelled withdrawal_received owner_new_order owner_paid_short owner_address_check owner_double_paid owner_withdrawal owner_low_stock orders_lookup"},
+		{29, "0.3", "cart-digital", "download_ready"},
+		{29, "0.3", "cart-giftcards", "gift_card_sent gift_card_receipt"},
+		{29, "0.3", "cart-recovery", "checkout_reminder stock_alert_confirm stock_alert_back"},
+		{29, "0.4", "cart-events", "review_request"},
+		{30, "0.2", "cart-collections", "cart_collection"},
+		{30, "0.2", "cart-emails", "cart_lookup"},
+		{30, "0.3", "cart-giftcards", "cart_gift_card"},
+		{30, "0.4", "cart-accounts", "cart_account"},
+		{30, "0.2", "cart-variants", "cart-opt cart-opt__group cart-opt__value is-unavailable cart-pairs"},
+		{30, "0.2", "cart-collections", "cart-filter cart-sort cart-pager"},
+		{30, "0.2", "cart-discounts", "cart-code cart-code__applied cart-email"},
+		{30, "0.2", "cart-emails", "cart-lookup"},
+		{30, "0.3", "cart-recovery", "cart-remind cart-alert"},
+		{30, "0.3", "cart-digital", "cart-dl"},
+		{30, "0.3", "cart-giftcards", "cart-gc cart-gc__balance"},
+		{30, "0.4", "cart-accounts", "cart-account"},
+		{31, "0.2", "cart-variants", "compare_text"},
+		{31, "0.4", "cart-events", "rating"},
+		{32, "0.4", "cart-events", "cart.purchase cart.shipped cart.refunded"},
+		{33, "0.2", "kits", "orders collections Collections schemas"},
+		{33, "0.3", "kits", "gift-card"},
+	}
+	tables := map[int][]mdTable{}
+	for _, p := range pins {
+		if tables[p.sec] == nil {
+			tables[p.sec] = mdTables(docSection(t, doc, p.sec))
+		}
+		for _, name := range strings.Fields(p.names) {
+			name = strings.Replace(name, "POST_", "POST ", 1)
+			var row []string
+			var head []string
+			for _, exact := range []bool{true, false} {
+				for _, tb := range tables[p.sec] {
+					for _, r := range tb.rows {
+						if exact && r[0] == "`"+name+"`" || !exact && strings.Contains(r[0], "`"+name+"`") {
+							row, head = r, tb.head
+							break
+						}
+					}
+					if row != nil {
+						break
+					}
+				}
+				if row != nil {
+					break
+				}
+			}
+			if row == nil {
+				t.Errorf("section %d: no row for %s", p.sec, name)
+				continue
+			}
+			if rel := col(head, "Release"); rel < 0 || row[rel] != p.release {
+				t.Errorf("section %d row %s: release is not %s", p.sec, name, p.release)
+			}
+			if po := col(head, "Phase/owner"); po < 0 || !strings.Contains(row[po], p.owner) {
+				t.Errorf("section %d row %s: owner is not %s", p.sec, name, p.owner)
+			}
+		}
+	}
+	mentions := map[int][]string{
+		23: {"media.private", "media.read", "checkout.stripe.com", "redirect_hosts", "access.read", "access.identity", "List-Unsubscribe"},
+		24: {"pwyw_min", "pwyw_suggested", "files", "email_hash"},
+		25: {"charge.refunded"},
+	}
+	for n, words := range mentions {
+		sec := docSection(t, doc, n)
+		for _, w := range words {
+			if !strings.Contains(sec, "`"+w+"`") {
+				t.Errorf("section %d lacks `%s`", n, w)
+			}
+		}
+	}
+}
+
+func TestContractTablesListed(t *testing.T) {
+	doc := readFile(t, "CONTRACT.md")
+	files, _ := filepath.Glob("migrations/*.sql")
+	text := docSection(t, doc, 15) + docSection(t, doc, 24)
+	for _, f := range files {
+		if base := filepath.Base(f); !strings.Contains(text, "`"+base+"`") {
+			t.Errorf("sections 15 and 24 lack `%s`", base)
+		}
+	}
+	fileRow := regexp.MustCompile("^`(\\d{3}_[a-z0-9_]+\\.sql)`$")
+	token := regexp.MustCompile("`([^`]+)`")
+	for _, tb := range mdTables(docSection(t, doc, 24)) {
+		for _, r := range tb.rows {
+			m := fileRow.FindStringSubmatch(r[0])
+			if m == nil {
+				continue
+			}
+			raw, err := os.ReadFile(filepath.Join("migrations", m[1]))
+			if err != nil {
+				continue
+			}
+			for _, tk := range token.FindAllStringSubmatch(r[1], -1) {
+				name := tk[1][strings.LastIndex(tk[1], ".")+1:]
+				if !strings.Contains(string(raw), name) {
+					t.Errorf("%s lacks %s", m[1], tk[1])
+				}
+			}
+		}
+	}
+}
+
+func TestContractNewSamples(t *testing.T) {
+	doc := readFile(t, "CONTRACT.md")
+	sec := docSection(t, doc, 30)
+	var html strings.Builder
+	rest := sec
+	for {
+		_, after, ok := strings.Cut(rest, "```html\n")
+		if !ok {
+			break
+		}
+		body, next, _ := strings.Cut(after, "\n```")
+		html.WriteString(body + "\n")
+		rest = next
+	}
+	if html.Len() == 0 {
+		t.Fatal("section 30 has no html sample")
+	}
+	used := map[string]bool{}
+	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(html.String(), -1) {
+		for _, c := range strings.Fields(m[1]) {
+			used[c] = true
+		}
+	}
+	for _, tb := range mdTables(sec) {
+		if !strings.HasPrefix(tb.rows[0][0], "`cart-") && !strings.HasPrefix(tb.rows[0][0], "`is-") {
+			continue
+		}
+		for _, r := range tb.rows {
+			if name := strings.Trim(r[0], "`"); !used[name] {
+				t.Errorf("class %s is in no sample", name)
+			}
+		}
+	}
+	for _, f := range regexp.MustCompile(`<form[^>]*>`).FindAllString(html.String(), -1) {
+		attr := func(n string) string {
+			m := regexp.MustCompile(n + `="([^"]*)"`).FindStringSubmatch(f)
+			if m == nil {
+				return ""
+			}
+			return m[1]
+		}
+		action := attr("action")
+		switch strings.ToLower(attr("method")) {
+		case "post":
+			path, ok := strings.CutPrefix(action, "/p/cart")
+			if !ok || !strings.Contains(doc, "`POST "+path+"`") {
+				t.Errorf("form %s: POST route is not named", f)
+			}
+		case "get":
+			if !strings.Contains(doc, "`"+action+"`") {
+				t.Errorf("form %s: page path is not named", f)
+			}
+		default:
+			t.Errorf("form %s: method", f)
+		}
+	}
+	for _, tb := range mdTables(sec) {
+		if tb.head[0] != "Name" || !strings.HasPrefix(tb.rows[0][0], "`cart_") {
+			continue
+		}
+		for _, r := range tb.rows {
+			if !strings.Contains(sec, "`"+strings.Trim(r[0], "`")+"`:") {
+				t.Errorf("section %s has no sample", r[0])
+			}
+		}
+	}
+}
+
+func TestContractNoDashes(t *testing.T) {
+	if doc := readFile(t, "CONTRACT.md"); strings.ContainsAny(doc, "\u2014\u2013") {
+		t.Error("CONTRACT.md has an em or en dash")
 	}
 }
