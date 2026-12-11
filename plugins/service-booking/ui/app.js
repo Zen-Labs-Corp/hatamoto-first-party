@@ -23,7 +23,7 @@ const STRINGS = {
   ref: "Reference", client: "Client", times: "Time", status: "Status",
   noStaff: "No people yet. Add a team-member page, or add a person on the Team tab.",
   noServices: "No services yet. Add a service page and it appears here.",
-  hoursHead: "Working hours", addHours: "+ Add hours", noHours: "No hours set.", offDay: "off",
+  hoursHead: "Working hours", addHours: "+ Add hours", noHours: "No hours set.", offDay: "off", offMark: "Off", editHours: "Edit hours",
   breakHint: "A break is two spans: 09:00-13:00 and 14:00-18:00.",
   timeOffHead: "Time off", noTimeOff: "No time off planned.",
   does: "Does", doesNone: "Nobody has chosen what this person does yet. Set it on the Services tab.",
@@ -125,12 +125,49 @@ function itemLabel(item) {
   }
 }
 
-// hoursSummary is "Mon 09:00-13:00, 14:00-18:00 | Tue off | ..." for a week of spans.
+// durationText is "45 min", "1 h" or "1 h 30".
+function durationText(min) {
+  if (min < 60) return `${min} min`;
+  const rest = min % 60;
+  return rest === 0 ? `${min / 60} h` : `${Math.floor(min / 60)} h ${String(rest).padStart(2, "0")}`;
+}
+
+// spansText is "09:00-18:00, break 13:00-13:30" for two spans, else the spans in a row.
+function spansText(spans) {
+  if (spans.length === 0) return STRINGS.offDay;
+  if (spans.length === 2) return `${spans[0].start}-${spans[1].end}, break ${spans[0].end}-${spans[1].start}`;
+  return spans.map((h) => `${h.start}-${h.end}`).join(", ");
+}
+
+// hoursSummary is "Mon off | Tue-Sat 09:00-18:00, break 13:00-13:30 | Sun off" for a
+// week of spans: consecutive days with the same hours share one range.
 function hoursSummary(hours) {
-  return WEEKDAYS.map((name, i) => {
-    const spans = (hours || []).filter((h) => h.weekday === i + 1).sort((a, b) => a.start.localeCompare(b.start));
-    return `${name} ${spans.length ? spans.map((h) => `${h.start}-${h.end}`).join(", ") : STRINGS.offDay}`;
-  }).join(" | ");
+  const days = WEEKDAYS.map((_, i) => spansText((hours || []).filter((h) => h.weekday === i + 1).sort((a, b) => a.start.localeCompare(b.start))));
+  const parts = [];
+  for (let i = 0; i < days.length;) {
+    let j = i;
+    while (j + 1 < days.length && days[j + 1] === days[i]) j++;
+    parts.push(`${j > i ? `${WEEKDAYS[i]}-${WEEKDAYS[j]}` : WEEKDAYS[i]} ${days[i]}`);
+    i = j + 1;
+  }
+  return parts.join(" | ");
+}
+
+// doesText is "Root colour 1 h 30 (+15 min buffer)", plus "from 68.00" for a
+// page price or "at 64.00" for the person's own price.
+function doesText(s) {
+  const buffer = s.buffer_after_minutes > 0 ? ` (+${s.buffer_after_minutes} min buffer)` : "";
+  const price = s.price_cents === null || s.price_cents === undefined ? "" : ` ${s.price_is_own ? "at" : "from"} ${moneyText(s.price_cents)}`;
+  return `${s.name} ${durationText(s.duration_minutes)}${buffer}${price}`;
+}
+
+// columnHead is the name of a day column, marked when the person is not
+// bookable or has no working hours that day (rooms carry no hours).
+function columnHead(c) {
+  const marks = [];
+  if (c.inactive) marks.push(STRINGS.inactiveCol);
+  if (!c.isRoom && (!c.hours || c.hours.length === 0)) marks.push(STRINGS.offMark);
+  return marks.length ? `${c.name} (${marks.join(", ")})` : c.name;
 }
 
 // parseMoney turns "12.50" into 1250 minor units; null for empty, NaN when invalid.
@@ -316,7 +353,7 @@ function dayGrid(columns, detail, reload) {
       const bufferEnd = Math.min(1440, clockToMin(it.end) + (it.buffer_after_minutes || 0));
       if (bufferEnd > clockToMin(it.end) && bufferEnd <= clockToMin(range.end)) b.append(place(el("div", { className: "buffer" }, ""), it.end, minToClock(bufferEnd)));
     }
-    cols.push(el("div", { className: "col" }, el("div", { className: "head", textContent: c.inactive ? `${c.name} (${STRINGS.inactiveCol})` : c.name }), b));
+    cols.push(el("div", { className: "col" }, el("div", { className: "head", textContent: columnHead(c) }), b));
   }
   return el("div", { className: "day-scroll" }, el("div", { className: "day" }, ...cols));
 }
@@ -456,11 +493,13 @@ async function openTeam() {
 function personCard(p, timeOff) {
   const head = el("h2", { textContent: p.name + (p.linked ? "" : ` (${STRINGS.unlinked})`) + (p.active ? "" : " - off") });
   const works = el("div", {}, el("h3", { textContent: STRINGS.hoursHead }), text(hoursSummary(p.hours)));
-  works.append(ownerOnly(hoursEditor(p)));
+  const editor = hoursEditor(p);
+  editor.hidden = true;
+  works.append(ownerOnly(el("div", {}, button(STRINGS.editHours, () => { editor.hidden = !editor.hidden; }), editor)));
 
   const does = el("div", {}, el("h3", { textContent: STRINGS.does }));
   if (p.services.length === 0) does.append(text(STRINGS.doesNone, "muted"));
-  else does.append(text(p.services.map((s) => `${s.name} ${s.duration_minutes} min${s.price_cents === null ? "" : ` at ${moneyText(s.price_cents)}`}`).join(DOT)));
+  else does.append(text(p.services.map(doesText).join(DOT)));
   does.append(button(STRINGS.seeServices, () => showTab("services"), { className: "link" }));
 
   const off = el("div", {}, el("h3", { textContent: STRINGS.timeOffHead }));
@@ -634,7 +673,7 @@ function serviceCard(s, all, rooms, staff, defaults) {
   });
   return el("div", { className: "box" },
     el("h2", { textContent: s.name }),
-    text(`${s.duration_minutes} min${s.price_from_cents === null ? "" : `, from ${moneyText(s.price_from_cents)}`}${s.active ? "" : " (page removed)"}`, "muted"),
+    text(`${durationText(s.duration_minutes)}${s.price_from_cents === null ? "" : `, from ${moneyText(s.price_from_cents)}`}${s.active ? "" : " (page removed)"}`, "muted"),
     line(STRINGS.needsRoom, ...roomBoxes.map((x) => labelled(x.r.name, x.box))),
     line(STRINGS.whoDoes, ...staffRows.map((x) => el("span", { className: "row" }, labelled(x.p.name, x.box), x.minutes, x.price))),
     line(STRINGS.buffer, buffer),
@@ -654,13 +693,13 @@ async function openStatus() {
   $("#panel-status").replaceChildren(
     text(STRINGS.statusHint, "muted"),
     el("p", { className: "kpi" },
-      el("b", { textContent: String(data.upcoming_bookings) }), `${STRINGS.upcoming}  `,
-      el("b", { textContent: String(data.live_holds) }), `${STRINGS.liveHolds}  `,
-      el("b", { textContent: String(data.resources) }), STRINGS.roomCount),
+      el("b", { textContent: String(data.upcoming_bookings) }), ` ${STRINGS.upcoming}  `,
+      el("b", { textContent: String(data.live_holds) }), ` ${STRINGS.liveHolds}  `,
+      el("b", { textContent: String(data.resources) }), ` ${STRINGS.roomCount}`),
     el("h2", { textContent: "Team" }),
     list(data.staff, (p) => `${p.name} (${p.linked ? STRINGS.linked : STRINGS.unlinked})${p.active && p.bookable ? "" : " - not bookable"}`),
     el("h2", { textContent: "Services" }),
-    list(data.services, (s) => `${s.name}, ${s.duration_minutes} min${s.active ? "" : " (page removed)"}`));
+    list(data.services, (s) => `${s.name}, ${durationText(s.duration_minutes)}${s.active ? "" : " (page removed)"}`));
 }
 
 // ---- Startup
@@ -670,7 +709,7 @@ const OPENERS = { day: openDay, team: openTeam, rooms: openRooms, services: open
 if (typeof module !== "undefined") {
   module.exports = {
     TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
-    itemLabel, hoursSummary, parseMoney, moneyText, parseCount,
+    itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount,
   };
 }
 

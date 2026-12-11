@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 
 const {
   TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
-  itemLabel, hoursSummary, parseMoney, moneyText, parseCount,
+  itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount,
 } = require("./app.js");
 
 assert.deepEqual(TABS, ["day", "team", "rooms", "services", "status"]);
@@ -66,7 +66,32 @@ assert.equal(itemLabel({ kind: "hold", label: "Held" }), "Held");
 
 // hours summary
 assert.equal(hoursSummary([{ weekday: 2, start: "14:00", end: "18:00" }, { weekday: 2, start: "09:00", end: "13:00" }]),
-  "Mon off | Tue 09:00-13:00, 14:00-18:00 | Wed off | Thu off | Fri off | Sat off | Sun off");
+  "Mon off | Tue 09:00-18:00, break 13:00-14:00 | Wed-Sun off");
+const week = [];
+for (let d = 2; d <= 6; d++) week.push({ weekday: d, start: "09:00", end: "13:00" }, { weekday: d, start: "13:30", end: "18:00" });
+assert.equal(hoursSummary(week), "Mon off | Tue-Sat 09:00-18:00, break 13:00-13:30 | Sun off");
+assert.equal(hoursSummary([{ weekday: 1, start: "09:00", end: "17:00" }, { weekday: 2, start: "09:00", end: "17:00" }, { weekday: 3, start: "10:00", end: "17:00" }]),
+  "Mon-Tue 09:00-17:00 | Wed 10:00-17:00 | Thu-Sun off");
+assert.equal(hoursSummary([]), "Mon-Sun off");
+assert.equal(hoursSummary([{ weekday: 1, start: "08:00", end: "10:00" }, { weekday: 1, start: "11:00", end: "12:00" }, { weekday: 1, start: "13:00", end: "14:00" }]),
+  "Mon 08:00-10:00, 11:00-12:00, 13:00-14:00 | Tue-Sun off");
+
+// durations and the Does line
+assert.equal(durationText(45), "45 min");
+assert.equal(durationText(60), "1 h");
+assert.equal(durationText(90), "1 h 30");
+assert.equal(durationText(125), "2 h 05");
+assert.equal(doesText({ name: "Root colour", duration_minutes: 90, price_cents: 6800, price_is_own: false, buffer_after_minutes: 15 }),
+  "Root colour 1 h 30 (+15 min buffer) from 68.00");
+assert.equal(doesText({ name: "Cut", duration_minutes: 60, price_cents: 6400, price_is_own: true, buffer_after_minutes: 0 }), "Cut 1 h at 64.00");
+assert.equal(doesText({ name: "Cut", duration_minutes: 45, price_cents: null }), "Cut 45 min");
+
+// day column heads
+assert.equal(columnHead({ name: "Priya", hours: [{ start: "09:00", end: "18:00" }] }), "Priya");
+assert.equal(columnHead({ name: "Mia", hours: [] }), "Mia (Off)");
+assert.equal(columnHead({ name: "Sam" }), "Sam (Off)");
+assert.equal(columnHead({ name: "Room 1", isRoom: true }), "Room 1");
+assert.equal(columnHead({ name: "Lee", inactive: true, hours: [] }), "Lee (not bookable, Off)");
 
 // money and counts
 assert.equal(parseMoney("12.50"), 1250);
