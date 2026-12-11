@@ -42,6 +42,7 @@ func checkoutEntries(args map[string]any) (string, error) {
 type coHostT struct {
 	*fakeHost
 	lines, zones, pickups string
+	taxRows               string // the tax_rates rows
 	country               string
 	reserve               string
 	sessions              string // sessions the cart's earlier order had
@@ -56,7 +57,7 @@ func cl(pid, key string, qty int) string {
 
 func newCoHost(t *testing.T, lines ...string) *coHostT {
 	h := &coHostT{fakeHost: newFakeHost(t), lines: "[" + strings.Join(lines, ",") + "]", zones: "[" + ukZone + "," + usZone + "]",
-		pickups: "[" + shop + "]", country: "GB", reserve: `{"id":7,"lines":1}`, sessions: `[]`, stripeStatus: 200,
+		pickups: "[" + shop + "]", taxRows: "[]", country: "GB", reserve: `{"id":7,"lines":1}`, sessions: `[]`, stripeStatus: 200,
 		stripeURL: "https://checkout.stripe.com/c/pay/cs_test_new"}
 	h.settings = `{"currency":"GBP","stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
 	h.entities = checkoutEntries
@@ -71,6 +72,8 @@ func newCoHost(t *testing.T, lines ...string) *coHostT {
 			return h.zones, nil
 		case sqlPickups:
 			return h.pickups, nil
+		case sqlTaxRates:
+			return h.taxRows, nil
 		case sqlCartCountry:
 			return fmt.Sprintf("%q", h.country), nil
 		case releaseCartStmt:
@@ -587,5 +590,113 @@ func TestPayShortStock(t *testing.T) {
 	wantSee(t, payPost(t, testToken), "/cart", "soldout")
 	if len(h.fetches) != 0 {
 		t.Error("Stripe called without a hold")
+	}
+}
+
+// localZone is the UK zone with a local rate (two postcode prefixes, a minimum
+// order of 10.00) and a weight rate beside the flat one.
+const localZone = `{"id":3,"name":"UK","countries":["GB"],"rates":[
+{"key":"t48","name":"Tracked 48","amount":395,"free_over":0,"days_min":2,"days_max":3},
+{"key":"loc","name":"Local","amount":300,"postcodes":["LS1","LS2"],"min_order":1000},
+{"key":"wt","name":"By weight","amount":0,"kind":"weight","bands":[{"from":0,"to":200,"price":250},{"from":200,"to":0,"price":600}]}],"regions":[]}`
+
+func reserveArgs(h *coHostT) []any {
+	for _, c := range h.calls {
+		if c.sql == reserveSQL {
+			return c.args
+		}
+	}
+	return nil
+}
+
+func TestCheckoutLocalRatePostcode(t *testing.T) {
+	for _, c := range []struct {
+		name, postcode, want string
+		line                 string
+	}{
+		{"wrong postcode", "M1 1AA", "postcode", cl("p2", "", 2)},
+		{"no postcode", "", "postcode", cl("p2", "", 2)},
+		{"below the minimum", "LS1 4AB", "method", cl("p2", "", 1)},
+		{"matching postcode", " ls2 9zz ", "", cl("p2", "", 2)},
+	} {
+		h := newCoHost(t, c.line)
+		h.zones = "[" + localZone + "]"
+		res := postCheckout(t, form("do", "pay", "terms", "1", "method", "rate:3:loc", "postcode", c.postcode))
+		if c.want != "" {
+			wantSee(t, res, "/checkout", c.want)
+			if h.called(reserveSQL) {
+				t.Errorf("%s: held stock", c.name)
+			}
+			continue
+		}
+		if res.Status != 303 || !strings.HasPrefix(res.Headers["Location"], "/checkout?step=pay&t=") {
+			t.Fatalf("%s: %d %v", c.name, res.Status, res.Headers)
+		}
+		if a := reserveArgs(h); a == nil || a[12] != int64(300) {
+			t.Errorf("%s: reserve args = %v", c.name, a)
+		}
+	}
+}
+
+func TestCheckoutWeightRatePricedFromLines(t *testing.T) {
+	// p1 weighs 120 g: two of them are 240 g, the second band
+	h := newCoHost(t, cl("p1", "moss", 2))
+	h.zones = "[" + localZone + "]"
+	postCheckout(t, form("do", "pay", "terms", "1", "confirm_0", "1", "method", "rate:3:wt"))
+	if a := reserveArgs(h); a == nil || a[12] != int64(600) || a[13] != int64(2800+600) {
+		t.Errorf("two lines: reserve args = %v", a)
+	}
+	h = newCoHost(t, cl("p1", "moss", 1))
+	h.zones = "[" + localZone + "]"
+	postCheckout(t, form("do", "pay", "terms", "1", "confirm_0", "1", "method", "rate:3:wt"))
+	if a := reserveArgs(h); a == nil || a[12] != int64(250) {
+		t.Errorf("one line: reserve args = %v", a)
+	}
+}
+
+func TestCheckoutTableTaxStoredAndAdded(t *testing.T) {
+	const rows = `[{"country":"GB","region":"","class":"standard","rate_bp":2000,"shipping_taxed":true}]`
+	for _, c := range []struct {
+		name, settings string
+		wantTax, total int64
+	}{
+		{"inclusive", `"prices_include_tax":true`, 549, 3295},
+		{"exclusive", `"prices_include_tax":false`, 659, 3295 + 659},
+	} {
+		h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
+		h.taxRows = rows
+		h.settings = `{"currency":"GBP","tax_mode":"table",` + c.settings + `,"stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
+		postCheckout(t, payForm("confirm_0", "1"))
+		a := reserveArgs(h)
+		if a == nil || a[12] != int64(395) || a[13] != c.total || a[14] != c.wantTax {
+			t.Errorf("%s: reserve args = %v, want total %d tax %d", c.name, a, c.total, c.wantTax)
+		}
+	}
+}
+
+func TestCheckoutTableTaxReadFailureRefuses(t *testing.T) {
+	h := newCoHost(t, cl("p2", "", 1))
+	h.settings = `{"currency":"GBP","tax_mode":"table","stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlTaxRates {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "host unavailable"}
+		}
+		return inner(c)
+	}
+	wantSee(t, postCheckout(t, payForm()), "/checkout", "error")
+	if h.called(reserveSQL) {
+		t.Error("held stock with an unknown tax")
+	}
+}
+
+func TestCheckoutPickupTaxUsesShopCountry(t *testing.T) {
+	h := newCoHost(t, cl("p2", "", 2))
+	h.taxRows = `[{"country":"GB","region":"","class":"standard","rate_bp":2000,"shipping_taxed":true},{"country":"ES","region":"","class":"standard","rate_bp":1000,"shipping_taxed":true}]`
+	h.settings = `{"currency":"GBP","tax_mode":"table","shop_country":"ES","prices_include_tax":false,"stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
+	postCheckout(t, form("do", "pay", "terms", "1", "method", "pickup:9"))
+	// 15.00 at the shop country's 10 percent
+	if a := reserveArgs(h); a == nil || a[13] != int64(1650) || a[14] != int64(150) {
+		t.Errorf("reserve args = %v", a)
 	}
 }

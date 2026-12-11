@@ -54,6 +54,7 @@ type product struct {
 type varExtra struct {
 	SKU, GTIN, Image string
 	WeightG          int
+	TaxClass         string
 }
 
 // lineFacts are the sku and weight an order line stores: the variant's own
@@ -70,6 +71,10 @@ func (p product) lineFacts(key string) (sku string, weightG int) {
 	}
 	return sku, weightG
 }
+
+// taxClass is the tax class of a line: the variant's, else standard
+// (an empty or unknown class reads as standard).
+func (p product) taxClass(key string) string { return cartmath.Class(p.VarExtra[key].TaxClass) }
 
 const (
 	maxSKU     = 64

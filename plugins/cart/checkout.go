@@ -154,7 +154,7 @@ type choice struct {
 // resolveMethod reads a method value: "rate:<zone id>:<key>" for a rate of
 // the zone serving the country, "pickup:<id>" for an active collection point.
 // A cart holding a pickup-only product cannot be delivered.
-func resolveMethod(v string, b basket, zs []zone, pickups []pickup, country string) (choice, bool) {
+func resolveMethod(v string, b basket, zs []zone, pickups []pickup, country, postcode string) (choice, bool) {
 	parts := strings.Split(v, ":")
 	switch {
 	case len(parts) == 3 && parts[0] == "rate" && !b.PickupOnly:
@@ -164,7 +164,8 @@ func resolveMethod(v string, b basket, zs []zone, pickups []pickup, country stri
 			return choice{}, false
 		}
 		r, ok := rateIn(z, parts[2])
-		return choice{Method: methodDelivery, Zone: &z, Rate: r}, ok
+		// a rate that is not offered comes back too, so the caller can tell why
+		return choice{Method: methodDelivery, Zone: &z, Rate: r}, ok && cartmath.Offered(r, basketBasis(b), postcode, true)
 	case len(parts) == 2 && parts[0] == "pickup":
 		id, err := strconv.ParseInt(parts[1], 10, 64)
 		for i := range pickups {
@@ -284,8 +285,12 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 		return refuse(pathCheckout, "error", 0)
 	}
 	country := chooseCountry(f, zs, stored)
-	c, ok := resolveMethod(form.Get(fieldMethod), b, zs, pickups, country)
+	postcode := capRunes(form.Get(fieldPostcode), maxPostcodeInput)
+	c, ok := resolveMethod(form.Get(fieldMethod), b, zs, pickups, country, postcode)
 	if !ok {
+		if postcodeRefused(c, b, postcode) {
+			return refuse(pathCheckout, "postcode", 0)
+		}
 		return refuse(pathCheckout, "method", 0)
 	}
 	region := ""
@@ -306,13 +311,22 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	}
 	if c.Method == methodDelivery {
 		o.ZoneID, o.RateKey, o.RateName = &c.Zone.ID, c.Rate.Key, c.Rate.Name
-		o.Shipping = cartmath.RateAmount(c.Rate, cartmath.Basis{Items: b.Items})
 	} else {
 		o.PickupID = &c.Pickup.ID
 		o.Pickup = orderPickup{Name: c.Pickup.Name, Address: c.Pickup.Address, Hours: c.Pickup.Hours, Instructions: c.Pickup.Instructions, ReadyText: c.Pickup.ReadyText}
 	}
-	o.Total = o.Items + o.Shipping
-	o.TaxIncl = taxIncluded(f, o.Total)
+	var table cartmath.TaxTable
+	if f.taxMode() == taxTable {
+		if table, _, err = loadTaxTable(f); err != nil {
+			return refuse(pathCheckout, "error", 0)
+		}
+	}
+	taxCountry := country
+	if c.Method == methodCollection {
+		taxCountry = f.Country
+	}
+	pr := priceOrder(f, b, c, table, taxCountry, region)
+	o.Shipping, o.TaxIncl, o.Total = pr.Shipping, pr.Tax, pr.Total
 	for _, text := range b.Confirms {
 		o.Confirms = append(o.Confirms, confirm{Text: text})
 	}
@@ -557,7 +571,7 @@ func repriced(o orderView, f flow) (rate cartmath.Rate, rf cartmath.Refusal, ok 
 		return rate, rf, false
 	}
 	rate, found = rateIn(z, o.RateKey)
-	if !found || rate.Name != o.RateName || cartmath.RateAmount(rate, cartmath.Basis{Items: o.ItemsTotal}) != o.ShippingTotal {
+	if !found || rate.Name != o.RateName || cartmath.RateAmount(rate, orderBasis(&o)) != o.ShippingTotal {
 		return rate, rf, false
 	}
 	return rate, rf, true

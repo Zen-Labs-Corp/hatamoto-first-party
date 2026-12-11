@@ -72,13 +72,32 @@ func checkoutPage(p sdk.PageContext) sdk.PageContext {
 	var methods []map[string]any
 	var first *choice
 	if z, ok := zoneFor(zs, country); ok && !b.PickupOnly {
+		var hidden int64
+		lastLocal := -1
 		for _, r := range z.Rates {
-			amount := cartmath.RateAmount(r, cartmath.Basis{Items: b.Items})
+			if !cartmath.Offered(r, basketBasis(b), "", false) {
+				if hidden == 0 || r.MinOrder < hidden {
+					hidden = r.MinOrder
+				}
+				continue
+			}
+			amount := cartmath.RateAmount(r, basketBasis(b))
 			value := "rate:" + strconv.FormatInt(z.ID, 10) + ":" + r.Key
-			methods = append(methods, map[string]any{"value": value, "name": r.Name, "price_text": priceText(amount, cur), "detail": daysText(r)})
+			m := map[string]any{"value": value, "name": r.Name, "price_text": priceText(amount, cur),
+				"detail": strings.Join(nonEmpty(daysText(r), postcodesText(r)), ", ")}
+			methods = append(methods, m)
+			if len(r.Postcodes) > 0 {
+				lastLocal = len(methods) - 1
+			}
 			if first == nil {
 				first = &choice{Method: methodDelivery, Zone: &z, Rate: r}
 			}
+		}
+		if hidden > 0 {
+			c["delivery_hint"] = "Local delivery from " + cartmath.Full(hidden, cur)
+		}
+		if lastLocal >= 0 {
+			methods[lastLocal]["postcode_after"] = true
 		}
 		if opts := regionOptions(choice{Zone: &z}, country); len(opts) > 0 && len(methods) > 0 {
 			rows := make([]map[string]any, len(opts))
@@ -110,30 +129,37 @@ func checkoutPage(p sdk.PageContext) sdk.PageContext {
 	}
 	c["ticks"] = ticks
 	if first != nil {
-		c["total_text"] = totalText(b.Items, first, f, cur)
+		var table cartmath.TaxTable
+		if f.taxMode() == taxTable {
+			table, _, _ = loadTaxTable(f) // a read error leaves the tax out of the line
+		}
+		c["total_text"] = totalText(b, first, f, table, country, cur)
 	}
 	return placeBlock(p, secCheckout, c)
 }
 
 // totalText is the totals line for the method shown selected: items,
-// delivery, total, and the tax part of the total or a note that Stripe works
-// it out.
-func totalText(items int64, c *choice, f flow, cur string) string {
-	var ship int64
-	if c.Method == methodDelivery {
-		ship = cartmath.RateAmount(c.Rate, cartmath.Basis{Items: items})
+// delivery, tax when it is added on top, total, and the tax part of the total
+// or a note that Stripe works it out.
+func totalText(b basket, c *choice, f flow, table cartmath.TaxTable, country, cur string) string {
+	if c.Method == methodCollection {
+		country = f.Country
 	}
-	total := items + ship
-	text := "Items " + cartmath.Full(items, cur)
+	pr := priceOrder(f, b, *c, table, country, "")
+	text := "Items " + cartmath.Full(itemsBasis(b), cur)
 	if c.Method == methodDelivery {
-		text += " · Delivery " + cartmath.Full(ship, cur)
+		text += " · Delivery " + cartmath.Full(pr.Shipping, cur)
 	}
-	text += " · Total " + cartmath.Full(total, cur)
+	exclusive := f.taxMode() == taxTable && !f.InclTax && pr.Tax > 0
+	if exclusive {
+		text += " · Tax " + cartmath.Full(pr.Tax, cur)
+	}
+	text += " · Total " + cartmath.Full(pr.Total, cur)
 	switch {
-	case f.AutoTax:
+	case f.taxMode() == taxStripe:
 		text += " · Tax calculated at payment"
-	case taxIncluded(f, total) > 0:
-		text += " (incl. VAT " + cartmath.Full(taxIncluded(f, total), cur) + ")"
+	case !exclusive && pr.Tax > 0:
+		text += " (incl. VAT " + cartmath.Full(pr.Tax, cur) + ")"
 	}
 	return text
 }
