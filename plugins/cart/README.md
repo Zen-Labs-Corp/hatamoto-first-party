@@ -48,7 +48,7 @@ The window opens at payment. For delivery it closes the withdrawal days plus the
 
 1. The theme's page for `/checkout` must exist (kits ship it) and the site address must be set: Stripe sends buyers back to the site's own address, never to one taken from the request.
 2. In the Stripe dashboard add a webhook endpoint `https://<your site>/p/cart/stripe/webhook` and enable these events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`. The last one lets the shop record refunds made in the Stripe dashboard.
-3. Paste the endpoint's signing secret (`whsec_...`) and your secret key into the settings. Start with test keys. A restricted key (`rk_...`) needs the permission Refunds: read, besides the ones it needs to open Checkout sessions and create refunds, or dashboard refunds are not recorded.
+3. Paste the endpoint's signing secret (`whsec_...`) and your secret key into the settings. Start with test keys. A restricted key (`rk_...`) needs the permission Refunds: read, besides the ones it needs to open Checkout sessions and create refunds, or the shop cannot read refunds. Without it, the webhook answers 503 to every `charge.refunded` event and Stripe sends it again for about three days, so add the permission as soon as you see those failures. A retry after that records the refund.
 
 ## Orders
 
