@@ -32,6 +32,7 @@ const (
 	routeWebhook  = "/stripe/webhook"
 	routeWithdraw = "/withdraw"
 	routeFeed     = "/feed.xml"
+	routeSummary  = "/summary"
 
 	secWithdraw     = "cart_withdraw"
 	withdrawBlockID = "cart-withdraw"

@@ -60,7 +60,8 @@
     { "method": "POST", "path": "/admin/orders/ship", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/admin/customers", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/customers/export" },
-    { "method": "POST", "path": "/admin/customers/erase" }
+    { "method": "POST", "path": "/admin/customers/erase" },
+    { "method": "GET", "path": "/summary", "public": true }
   ],
   "cron": [
     { "name": "maintain", "every": "5m" },
