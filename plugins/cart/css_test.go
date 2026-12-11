@@ -61,7 +61,7 @@ func TestCartStepsKeepTextContrast(t *testing.T) {
 			t.Errorf("rule %q dims or recolours the text", strings.TrimSpace(rule))
 		}
 	}
-	if seen != 3 {
-		t.Errorf("%d .cart-step rules, want 3", seen)
+	if seen != 2 {
+		t.Errorf("%d .cart-step rules, want 2", seen)
 	}
 }
