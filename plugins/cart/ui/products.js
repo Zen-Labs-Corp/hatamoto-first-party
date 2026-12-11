@@ -8,7 +8,9 @@ const ProductsTab = (() => {
   const HEADS_OWNER = ["Select", "Variant", "Price", "Was", "SKU", "Tax class", "Stock", "At zero", "Actions"];
   const HEADS_EDITOR = ["Variant", "Price", "Was", "SKU", "Stock", "At zero", "Actions"];
   const TAX_CLASSES = [["", "Standard"], ["reduced", "Reduced"], ["zero", "Zero"]];
-  const taxText = (v) => (TAX_CLASSES.find(([k]) => k === (v.tax_class || "")) || TAX_CLASSES[0])[1];
+  // a stored "standard" is the same class as none
+  const taxOf = (v) => (v.tax_class === "standard" ? "" : v.tax_class || "");
+  const taxText = (v) => (TAX_CLASSES.find(([k]) => k === taxOf(v)) || TAX_CLASSES[0])[1];
   const CHUNK = 25; // rows per POST; the server takes at most 25
   const MAX_ON_HAND = 99999;
 
@@ -136,7 +138,7 @@ const ProductsTab = (() => {
         r.price = named(el("input", { type: "text", className: "money", value: v.price == null ? "" : plainMoney(v.price, cur), placeholder: pr.price == null ? "" : plainMoney(pr.price, cur) }), `Price: ${what}`);
         r.was = named(el("input", { type: "text", className: "money", value: v.compare_at == null ? "" : plainMoney(v.compare_at, cur) }), `Was price: ${what}`);
         r.sku = named(el("input", { type: "text", className: "code", value: v.sku || "", maxLength: 64 }), `SKU: ${what}`);
-        r.tax = named(select(TAX_CLASSES, v.tax_class || ""), `Tax class: ${what}`);
+        r.tax = named(select(TAX_CLASSES, taxOf(v)), `Tax class: ${what}`);
         cells.push(cell(r.price), cell(r.was), cell(r.sku), cell(r.tax));
       } else {
         const price = v.price ?? pr.price;
@@ -246,7 +248,7 @@ const ProductsTab = (() => {
   // factsText is the read-only product line: the kind (physical until the
   // digital kinds arrive), the tax class the variants share or "Per variant", the weight.
   function factsText(pr, live) {
-    const classes = new Set(live.map((v) => v.tax_class || ""));
+    const classes = new Set(live.map(taxOf));
     const tax = classes.size > 1 ? "Per variant" : taxText({ tax_class: [...classes][0] || "" });
     const weight = pr.weight_g > 0 ? `${pr.weight_g} g` : "-";
     return `Kind Physical \u00b7 Tax class ${tax} \u00b7 Weight ${weight}`;
@@ -306,7 +308,7 @@ const ProductsTab = (() => {
         };
         if (!field(r.price, v.price, "price", "the price") || !field(r.was, v.compare_at, "compare_at", "the was price")) return;
         if (r.sku.value.trim() !== (v.sku || "")) ch.sku = r.sku.value.trim();
-        if (r.tax.value !== (v.tax_class || "")) ch.tax_class = r.tax.value;
+        if (r.tax.value !== taxOf(v)) ch.tax_class = r.tax.value;
         const os = r.oversell.value;
         if (os !== (v.oversell === "continue" ? "continue" : "deny")) ch.oversell = os;
         if (r.text.value !== (v.oversell_text || "")) ch.oversell_text = r.text.value;

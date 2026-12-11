@@ -251,6 +251,18 @@ const row2 = (ctx, key) => find(panel(ctx), (n) => n.tag === "tr").find((r) => t
     assert.doesNotMatch(d, /0 variants/);
   }
 
+  // a stored "standard" reads as the standard option: no phantom change, no "Per variant"
+  {
+    const std = { ...DETAIL, variants: [variant("ink-s", "Ink", "S", { tax_class: "standard", price: 4200 }), variant("moss-s", "Moss", "S")] };
+    const ctx = await boot("owner", { detail: std });
+    await ctx.get("ProductsTab.openProduct('jumper')");
+    const sel = find(panel(ctx), (n) => n.attrs && n.attrs["aria-label"] === "Tax class: Fisherman jumper, Ink / S")[0];
+    assert.equal(sel.value, "");
+    assert.match(textOf(panel(ctx)), /Tax class Standard/);
+    await buttons(panel(ctx), "Save changes")[0].handlers.click();
+    assert.equal(ctx.posts.length, 0);
+  }
+
   // an empty shop says so
   const ctx = await load({ files: ["common.js", "products.js", "app.js"], respond: (m, p) => (p === "/admin/products" ? reply(200, { ok: true, products: [] }) : reply(404, {})) });
   await ctx.get("ProductsTab.open()");
