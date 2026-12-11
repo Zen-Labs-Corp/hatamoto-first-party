@@ -2,7 +2,7 @@
 
 Appointments with your team: a service menu, staff hours and rooms, online booking with deposits or a card on file, reminders, gift vouchers and a front desk.
 
-This version (0.1.0) is the setup and the day book: your team, rooms and services, and a day view where you enter phone bookings, block time and add time off. Online booking, payments, gift vouchers, reminders and the front desk come in later versions.
+This version (0.1.0) is the setup, the day book and online booking: your team, rooms and services, a day view where you enter phone bookings, block time and add time off, and booking pages where clients choose a time, confirm, and move or cancel by a link in their email. Online payments, gift vouchers and the front desk come in later versions.
 
 ## Use
 
@@ -20,7 +20,25 @@ Your team and your services come from pages: a `team-member` page for each perso
 
 The owner and editor roles can use Day (phone bookings, blocks, time off), Status, and read Team, Rooms and Services. Only the owner can change people, hours, rooms and service rules.
 
-The six booking page paths `/appointments`, `/appointments/details`, `/appointments/confirmed`, `/my-appointment`, `/gift-vouchers` and `/voucher` are reserved now and render nothing until online booking ships, so a site that already has its own page at one of them must move it.
+### Online booking
+
+The four booking pages are `/appointments`, `/appointments/details`, `/appointments/confirmed` and `/my-appointment`. The plugin fills the block of each page (the one with the anchor `service-booking`, or a new block at the end), so a site that already has its own page at one of these paths must move it. `/gift-vouchers` and `/voucher` are reserved for gift vouchers and render nothing yet.
+
+The pages work without JavaScript. A client books in three steps:
+
+1. On `/appointments` they choose one to four services, a person or Anyone, a day and a time. The time is held for `hold_minutes`.
+2. On `/appointments/details` they enter name, email and mobile, tick the cancellation policy and confirm. There is no online payment: confirming books the visit.
+3. `/appointments/confirmed` shows the booking, with a link to move or cancel it and a calendar file (`.ics`).
+
+Clients get these emails: a confirmation, a reminder `reminder_hours` before an online booking, and a mail when the booking is moved or cancelled. When `contact_email` is set it gets a notice for each new, moved and cancelled booking. The emails hold the booking facts, the manage and calendar links, and your address and phone, and nothing else.
+
+The link in the mails opens `/my-appointment`. There a client can move the visit to another time with the same person, only while it starts more than `cancel_window_hours` from now, or cancel it at any time. Inside the window the page states the cancellation policy before it cancels.
+
+A service that needs a test visit first asks the client to pick a test time too, at least `test_lead_hours` before the treatment, unless a passing test record for the same email is newer than `test_valid_days`. Records are matched by email, so the desk still checks at the visit.
+
+A service with a payment rule (deposit or card on file) or one that is not bookable online shows a "Call to book" notice with your `phone` instead of times, until online payment ships.
+
+Online booking needs the site address: set it in core so the `/appointments` page has a URL. Without it the booking pages show a closed notice, the booking forms refuse posts, and emails go out without links.
 
 ### Menu, team and Book buttons
 
@@ -32,7 +50,7 @@ A theme shows your menu through three sections, called with `section-dispatch` (
 
 Categories follow their first service in **Order** (lowest first, then the newest published page); services without a category come last, under no heading. A price shows as `68` for one price, `52 to 64` when the page sets a higher `price_to`, and `from 52` when the people who do the service are priced differently; there is no currency code, the theme can add a symbol. Each line also shows the length (`1 h 30`), who does it (their roles, else their names) and the page's price note.
 
-A service that can be booked online has a Book link to `/appointments?service=<id>`. A team member who takes bookings has `Book with <name>` to `/appointments?staff=<id>`; with both, `book_button` links to `/appointments?service=<id>&staff=<id>`. The link opens the appointments page; the booking itself comes in a later version.
+A service that can be booked online has a Book link to `/appointments?service=<id>`. A team member who takes bookings has `Book with <name>` to `/appointments?staff=<id>`; with both, `book_button` links to `/appointments?service=<id>&staff=<id>`. The link opens the appointments page with the service or person already chosen.
 
 Search engines: a service page gets `Service` structured data with an offer, and the home page gets your list of services and a Book action, each only when the site does not print one already. The plugin never sets what kind of business you are.
 
@@ -40,17 +58,17 @@ Search engines: a service page gets `Service` structured data with an offer, and
 
 - `stripe_secret_key`: write-only; not used in 0.1.0 (online payments).
 - `stripe_webhook_secret`: write-only; not used in 0.1.0 (online payments).
-- `contact_email`: used by online booking (booking notices).
-- `phone`: used by online booking (client emails and booking pages).
-- `address`: used by online booking (client emails).
+- `contact_email`: receives a notice for each new, moved and cancelled online booking. Leave it empty to send none.
+- `phone`: printed in client emails, and shown on the Call to book notice.
+- `address`: printed in client emails and set as the location of the calendar file.
 - `timezone`: the business's time zone; opening hours, the day view and every appointment time use it.
 - `currency`: the currency of prices and bookings.
 - `slot_step_minutes`: used by online booking (start times offered).
 - `horizon_days`: used by online booking (how far ahead).
 - `min_notice_minutes`: used by online booking.
 - `hold_minutes`: used by online booking (how long a chosen time is kept).
-- `cancel_window_hours`: used by online booking and the front desk.
-- `reminder_hours`: used by reminders (a later version).
+- `cancel_window_hours`: online booking offers a move only outside this window, and states the policy when a cancel falls inside it. The front desk uses it later.
+- `reminder_hours`: the reminder email goes out this many hours before an online booking. A booking made inside the window gets none.
 - `deposit_percent_default`: the deposit shown on a service that takes one and sets no amount; applied by online payments.
 - `anyone_rule`: used by online booking; `first_free` is the only rule.
 - `test_lead_hours`: shown as the default on each service; applied by online booking.
@@ -70,7 +88,7 @@ Search engines: a service page gets `Service` structured data with an offer, and
 - `db`: keeps bookings, staff hours, time off, rooms, service rules and clients in the plugin's own tables.
 - `settings`: reads its own settings.
 - `log`: writes errors to the host log, with page ids only, never names or contact details.
-- `mail.send`: booking and voucher emails and owner notices. Not used in 0.1.0.
+- `mail.send`: confirmation, reminder, change and cancellation emails to clients, and notices to the owner. Voucher emails come later.
 - `http.fetch`: reaches `api.stripe.com` only, for deposits, saved cards and vouchers. Not used in 0.1.0.
 - `data.seal`: keeps client notes and test results encrypted at rest. Not used in 0.1.0.
 
@@ -85,16 +103,19 @@ Bookings keep the contact details the person at the desk types in. Staff names, 
 | Client name | to know who is coming | `retention_client_months` (24) after the last visit |
 | Client email | to confirm and remind, and to find a returning client | same as the client name |
 | Client phone | to call back about a booking | same as the client name |
-| Marketing opt-in | stored, off by default; set by online booking in a later version | same as the client name |
+| Marketing opt-in | stored, off by default; set by the tick on the details step, and never turned off by a later booking | same as the client name |
 | Booking history | to show past visits and prevent double booking | same as the client name |
 | No-show count | to tell the desk about repeated no-shows | same as the client name |
-| Notes and test records | sealed; a later version | while the client is active, then `retention_test_months` (24) |
+| Test records (`sbk_test_records`) | read by online booking to skip a test visit; the front desk writes them in a later version | while the client is active, then `retention_test_months` (24) |
+| Notes | sealed; a later version | while the client is active, then `retention_test_months` (24) |
+| Mail queue | the address, the kind of mail and the booking it is about; the text is made when it is sent | 30 days after it is sent |
+| Booking links | a random secret per online booking, behind the manage and calendar links | as the booking |
 | Staff email | entered by the owner for owner notices | while the person is on the team |
 | Audit rows of desk actions | actor role and action only, no names; written by later versions | `retention_client_months` after the booking |
 | Voucher buyer and recipient names, emails, message | later version | `retention_voucher_years` (6) after expiry, for accounting |
 | Stripe ids | later version; never card data | as the booking |
 
-The retention job ships in a later version; until then nothing is deleted automatically.
+The retention job ships in a later version; until then no client, booking or test record is deleted automatically. Sent mail rows are deleted after 30 days, and the hold of a time that was never confirmed is released after `hold_minutes`.
 
 ## Limits
 
@@ -103,7 +124,16 @@ The retention job ships in a later version; until then nothing is deleted automa
 - Time off or a block is refused when a booking, block or time off is in the way: delete the block first.
 - Phone bookings outside working hours are allowed; the day view shows the hours.
 - A phone booking cannot be moved or cancelled yet; that comes with the front desk in a later version.
-- "Anyone" assignment will pick the first free person in team order (`anyone_rule` `first_free`).
+- "Anyone" picks the first free person in team order (`anyone_rule` `first_free`).
+- One person does a whole online visit, with at most 4 services. A visit is not split between people, and it never crosses a break in the hours.
+- When the clocks change, a start time that does not exist is not offered and the repeated hour in autumn is offered once. Lengths count elapsed minutes.
+- A test record is matched by email. Someone who knows a client's email can skip the test step, so the desk still checks at the visit. Until the front desk ships, test records are not written by any screen.
+- Reminders go to online bookings only. Phone bookings get no email in this version.
+- A client can move a visit only outside the cancellation window, and only to a time with the same person. A visit with a test visit cannot move closer than `test_lead_hours` to it.
+- At most 30 times are held on the site at once; beyond that clients are asked to try again in a minute.
+- The calendar file of a cancelled booking marks the visit as cancelled; its test visit drops out of the file.
+- Emails are in English and queued: a failed send is retried with growing pauses, and gives up after 10 tries.
+- There is no online payment yet, and no gift vouchers.
 - The day view shows one day at a time; there is no week view and no dragging.
 - The Status tab lists up to 200 people and 200 services.
 - The admin page runs in a frame that cannot download or print.

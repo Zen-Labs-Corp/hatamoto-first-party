@@ -10,3 +10,9 @@
 - The `service_menu`, `team_grid` and `book_button` sections: the menu by category with prices, lengths and Book links, the team grid, and a Book button for a service or a person.
 - Price, bookable and who-does-it lines for every service, and `menu` and `team` template functions for the plugin's own sections.
 - `Service` and offer structured data on service pages, and a service list and Book action on the home page where the site prints none.
+- Online booking on `/appointments`: choose one to four services, a person or Anyone, and a free time. The time is held while the client enters their details, and nobody is booked twice.
+- The test visit rule: a service that needs a test first asks for a test time, unless the client has a passing test record that is recent enough.
+- Confirmation, reminder, change and cancellation emails, and a notice to the owner for each new, moved or cancelled booking.
+- A calendar file for each booking.
+- Move or cancel from the link in the email, on `/my-appointment`.
+- A service with a payment rule shows "Call to book" until online payment ships.
