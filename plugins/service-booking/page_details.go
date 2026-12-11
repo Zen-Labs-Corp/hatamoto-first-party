@@ -27,16 +27,16 @@ func serviceLines(items []holdItem) []holdItem {
 	return out
 }
 
-// summaryText is "Fri 11 Dec, 11:15 to 13:45 with Priya. 120 in total." when
-// every line has a price, else "... 150 min in total.".
+// summaryText is "Fri 11 Dec, 11:15 to 13:45 with Priya. 120 GBP in total." when
+// every line has a price, else "... 150 min in total.". The minutes are the
+// span shown, buffers between the services included, as on the slots step.
 func summaryText(lines []holdItem, staff string, loc *time.Location, cur string) string {
 	if len(lines) == 0 {
 		return ""
 	}
 	start, end := parseUTC(lines[0].StartsAt), parseUTC(lines[len(lines)-1].EndsAt)
-	total, cents, priced := 0, int64(0), true
+	cents, priced := int64(0), true
 	for _, it := range lines {
-		total += it.Minutes
 		cents += it.PriceCents
 		priced = priced && it.PriceCents > 0
 	}
@@ -45,9 +45,9 @@ func summaryText(lines []holdItem, staff string, loc *time.Location, cur string)
 		t += " with " + staff
 	}
 	if priced {
-		return t + ". " + plainAmount(cents, cur) + " in total."
+		return t + ". " + plainAmount(cents, cur) + " " + strings.ToUpper(cur) + " in total."
 	}
-	return t + ". " + strconv.Itoa(total) + " min in total."
+	return t + ". " + minutesText(int(end.Sub(start)/time.Minute)) + " in total."
 }
 
 // pageDetails is /appointments/details?t=<hold token>: the held time, the

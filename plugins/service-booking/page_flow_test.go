@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/service-booking/slots"
 	"hatamoto.dev/sdk"
 )
 
@@ -40,7 +41,7 @@ func TestPGPageDetails(t *testing.T) {
 		t.Fatalf("block = %s %s", b.Type, b.ID)
 	}
 	c := b.Content
-	if c["summary"] != "Fri 15 Jan, 11:00 to 12:00 with Mia. 60 min in total." {
+	if c["summary"] != "Fri 15 Jan, 11:00 to 12:00 with Mia. 1 h in total." {
 		t.Errorf("summary = %v", c["summary"])
 	}
 	secret, _ := verifyToken(mustKey(t), kindHold, tok)
@@ -251,13 +252,48 @@ func TestSummaryTextTotal(t *testing.T) {
 	mk := func(price int64) holdItem {
 		return holdItem{Minutes: 60, PriceCents: price, StartsAt: "2027-01-15T11:15:00Z", EndsAt: "2027-01-15T12:15:00Z"}
 	}
-	if got := summaryText([]holdItem{mk(6000), mk(6000)}, "Priya", loc, "GBP"); got != "Fri 15 Jan, 11:15 to 12:15 with Priya. 120 in total." {
+	if got := summaryText([]holdItem{mk(6000), mk(6000)}, "Priya", loc, "GBP"); got != "Fri 15 Jan, 11:15 to 12:15 with Priya. 120 GBP in total." {
 		t.Errorf("priced = %q", got)
 	}
-	if got := summaryText([]holdItem{mk(5050)}, "", loc, "GBP"); got != "Fri 15 Jan, 11:15 to 12:15. 50.50 in total." {
+	if got := summaryText([]holdItem{mk(5050)}, "", loc, "GBP"); got != "Fri 15 Jan, 11:15 to 12:15. 50.50 GBP in total." {
 		t.Errorf("fractional = %q", got)
 	}
-	if got := summaryText([]holdItem{mk(6000), mk(0)}, "", loc, "GBP"); got != "Fri 15 Jan, 11:15 to 12:15. 120 min in total." {
+	// Cut (60 min, 15 min buffer) then colour (60 min): the span is 135 min,
+	// the same total the slots step shows.
+	cut := holdItem{Minutes: 60, StartsAt: "2027-01-15T11:15:00Z", EndsAt: "2027-01-15T12:15:00Z"}
+	colour := holdItem{Minutes: 60, StartsAt: "2027-01-15T12:30:00Z", EndsAt: "2027-01-15T13:30:00Z"}
+	if got := summaryText([]holdItem{cut, colour}, "", loc, "GBP"); got != "Fri 15 Jan, 11:15 to 13:30. 2 h 15 in total." {
 		t.Errorf("unpriced = %q", got)
+	}
+}
+
+// TestBuildGridCaptionNeedsOneLength: Anyone gets Ana before 12:00 and Priya,
+// whose colour is shorter, after 13:00. One caption would contradict a row.
+func TestBuildGridCaptionNeedsOneLength(t *testing.T) {
+	h := func(from, to int) map[int][]slots.Span {
+		m := map[int][]slots.Span{}
+		for d := 1; d <= 7; d++ {
+			m[d] = []slots.Span{{Start: from, End: to}}
+		}
+		return m
+	}
+	svc := slots.Service{ID: "colour", Name: "Colour", Minutes: 120,
+		Overrides: map[int64]slots.Override{2: {Minutes: 90}}}
+	in := slots.Input{
+		Loc: time.UTC, Now: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), StepMin: 60, HorizonDays: 90,
+		People:   []slots.Person{{ID: 1, Hours: h(9*60, 12*60)}, {ID: 2, Hours: h(13*60, 17*60)}},
+		Services: []slots.Service{svc}, Busy: map[slots.Owner]map[int64]bool{},
+	}
+	set := settings{Loc: time.UTC}
+	start := time.Date(2027, 1, 15, 0, 0, 0, 0, time.UTC)
+	href := func(string) string { return "" }
+	g := buildGrid(in, set, start, start, "2027-01-15", time.Time{}, href)
+	if len(g.Times) < 2 || g.Minutes != 0 {
+		t.Errorf("mixed lengths: times %d, Minutes %d, want no caption", len(g.Times), g.Minutes)
+	}
+	in.StaffID = 1
+	g = buildGrid(in, set, start, start, "2027-01-15", time.Time{}, href)
+	if g.Minutes != 120 {
+		t.Errorf("one person: Minutes %d, want 120", g.Minutes)
 	}
 }

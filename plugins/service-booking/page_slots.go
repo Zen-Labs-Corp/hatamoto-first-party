@@ -49,7 +49,7 @@ type slotGrid struct {
 	Days    []map[string]any
 	Times   []map[string]any
 	Date    string // the selected day, YYYY-MM-DD
-	Minutes int    // length of the visit in the first time of the day, 0 with none
+	Minutes int    // length of every visit of the day, 0 with none or when they differ
 	Earlier string
 	Later   string
 }
@@ -113,16 +113,23 @@ func buildGrid(in slots.Input, set settings, start, today time.Time, date string
 			"current": i == pick, "empty": len(d) == 0,
 		})
 	}
+	mixed := false
 	for _, s := range days[pick] {
 		t := map[string]any{"label": s.Start.In(set.Loc).Format("15:04"), "value": utcText(s.Start)}
 		if n := len(s.Items); n > 0 {
 			end := s.Items[n-1].End
 			t["end"] = end.In(set.Loc).Format("15:04")
-			if g.Minutes == 0 {
-				g.Minutes = int(end.Sub(s.Start) / time.Minute)
+			switch m := int(end.Sub(s.Start) / time.Minute); {
+			case g.Minutes == 0:
+				g.Minutes = m
+			case g.Minutes != m:
+				mixed = true
 			}
 		}
 		g.Times = append(g.Times, t)
+	}
+	if mixed {
+		g.Minutes = 0
 	}
 	if start.After(today) {
 		g.Earlier = href(start.AddDate(0, 0, -stripDays).Format(dateLayout))
