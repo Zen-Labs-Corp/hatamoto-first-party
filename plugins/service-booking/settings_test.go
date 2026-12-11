@@ -34,6 +34,21 @@ func TestSettingsNormalize(t *testing.T) {
 	}
 }
 
+func TestSettingsRetentionDefaultsAndClamps(t *testing.T) {
+	h := newFakeHost(t)
+	if s := loadSettings(); s.RetentionClientMonths != 24 || s.RetentionTestMonths != 24 {
+		t.Errorf("defaults = %d, %d", s.RetentionClientMonths, s.RetentionTestMonths)
+	}
+	h.settings = `{"retention_client_months":5,"retention_test_months":121}`
+	if s := loadSettings(); s.RetentionClientMonths != 24 || s.RetentionTestMonths != 24 {
+		t.Errorf("out of range = %d, %d, want the defaults", s.RetentionClientMonths, s.RetentionTestMonths)
+	}
+	h.settings = `{"retention_client_months":60,"retention_test_months":6}`
+	if s := loadSettings(); s.RetentionClientMonths != 60 || s.RetentionTestMonths != 6 {
+		t.Errorf("in range = %d, %d", s.RetentionClientMonths, s.RetentionTestMonths)
+	}
+}
+
 func TestSettingsFailOpen(t *testing.T) {
 	newFakeHost(t)
 	orig := callHost
