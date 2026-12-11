@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.4
+
+- /subscribe: the email field comes first, then Monthly or Yearly, then the plans, under "Choose a plan". A plan with a free trial says what it costs after the trial, and visitors who already subscribe get a Sign in link.
+- /signin: after asking for a link, the page shows the address it went to (remembered for 15 minutes, never put in the link) and what to do if nothing arrives. Signed in, it shows your address. The card no longer repeats the page's "Sign in" title.
+- /welcome: shows your address, "You're in. <Plan> starts today." after a payment, and a short description under each email list. With a post to go back to, the button saves and takes you back to it.
+- /account: your address, the plan with its price and renewal date, a short summary under each saved post, and the list descriptions.
+- Email lists have an optional description (up to 300 characters), set in Members > Emails.
+- The sign-up form's email field shows "Your email".
+
 ## 0.1.3
 
 - Newsletter sends through Postmark go out in smaller requests, so a large list (20,000 readers) sends completely instead of stopping the plugin.

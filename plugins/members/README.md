@@ -15,10 +15,10 @@ This version covers free and paid members: visitors sign up with their email add
 
 The plugin owns four page paths:
 
-- `/subscribe`: the plans. It shows the free sign-in and one card per paid tier with a monthly and an annual price (a **members_pricing** section; a page without one gets it added).
-- `/signin`: the sign-in form, the "check your email" notice and the Continue button of the emailed link. Plain sign-in never reveals whether an address is a member. **Join free** on `/subscribe` opens `/signin?join=1`: there a new reader gets the double opt-in mail, and its link makes them a free member with a consent record.
-- `/welcome`: where a member lands after signing in, with the welcome text and their email lists.
-- `/account`: the member's plan, email lists, saved posts, a link to download their data, and Sign out.
+- `/subscribe`: the plans. Under "Choose a plan" it shows the email field (for a visitor who is not signed in), the Monthly / Yearly choice and the plans: the free sign-in and one card per paid tier with a monthly and a yearly price (a **members_pricing** section; a page without one gets it added). When the first plan has a free trial and a yearly price, a line says what it costs after the trial, and a visitor who is not signed in gets an "Already a subscriber? Sign in" link.
+- `/signin`: the sign-in form, the "check your email" notice and the Continue button of the emailed link. The notice names the address the link went to and what to do if nothing arrives; signed in, the page shows the member's address. The address is kept for 15 minutes (see Data kept) and is never put in a link. Plain sign-in never reveals whether an address is a member. **Join free** on `/subscribe` opens `/signin?join=1`: there a new reader gets the double opt-in mail, and its link makes them a free member with a consent record.
+- `/welcome`: where a member lands after signing in, with their address, the welcome text and their email lists, each with its description. After a payment the heading reads "You're in. <Plan> starts today." and the page says a receipt was sent to the address; that depends on receipt emails being turned on in your Stripe account. With a post to go back to, the button reads "Save and keep reading" and returns there.
+- `/account`: the member's address, plan with its price and renewal date, email lists with their descriptions, saved posts with a short summary taken from each post's excerpt (never its body), a link to download their data, and Sign out.
 
 Create these pages with a section of the matching type (`members_pricing`, `members_signin`, `members_welcome`, `members_account`), or add a text block with the anchor `members` and the plugin fills it. A theme can put a Save button on a post with the `plugin/members/save` partial, called with a value that holds the post's `id` and `path`, or with a plain form that posts `entity_id` and `return_to` to `/p/members/save`.
 
@@ -77,7 +77,7 @@ The From address of every mail is the site's own mail identity; a plugin cannot 
 ## Permissions
 
 - `db`: stores members, tiers, consents, sign-in tokens, sessions, saved posts, events and processed Stripe events in the plugin's own tables.
-- `kv`: declared now, used by later versions. The request counters are in the database, not in kv, so a full kv store cannot switch the limits off.
+- `kv`: keeps the address typed on the sign-in form for 15 minutes so the next page can show where the link went (keyed by a random value in the `sent` cookie), and the address an editor last sent a test email to. The request counters are in the database, not in kv, so a full kv store cannot switch the limits off.
 - `settings`: reads its own settings.
 - `mail.send`: sends the confirmation and sign-in mails, the welcome email and, with site mail as the provider, newsletter issues.
 - `entities.read`: finds the title of a saved post and the site address.
@@ -98,6 +98,7 @@ Every row belongs to one member and is deleted with the member, except the reque
 - **Pending claims** (`pending_claims`): a subscription paid at an anonymous Checkout with the address of an existing member, until that member opens the claim link: the hash of the Checkout session id, the member, the Stripe customer and subscription ids, tier, status, interval and period end. Moved to the member when the link is used, deleted after 30 days if not and its subscription has ended.
 - **Sessions**: a hash of the cookie value only, valid for 30 days and renewed while the member is active. Expired sessions are deleted hourly.
 - **Email lists and labels**: which lists a member is on and which labels the team gave them.
+- **Sign-in notice**: the address typed on the sign-in or sign-up form, in kv for 15 minutes, under a hash of a random value. It is not in the export and Delete does not remove it: it expires by itself.
 - **Test address**: the last address each admin user sent a test email to, so the field is filled in next time. Kept 180 days, then forgotten.
 - **Saved posts**: the id of each post a member saved.
 - **Events**: sign-up, confirmation, sign-in, preference and export events with a short reference, for the member's own export. The sign-up event keeps the coarse arrival label (search, direct, social, newsletter, shared, import, added or other), never a URL.
@@ -109,7 +110,7 @@ Every row belongs to one member and is deleted with the member, except the reque
 - **Snapshots**: one row per UTC day with counts only (members, paid, free, monthly recurring revenue and its currency, members who left, new paid members). No personal data. Deleted after 36 months.
 - **Import runs**: for each import the file name, the preset, the column mapping, the counts and the state. No address. Deleted after 13 months.
 - **Import staging** (`import_rows`): while an import is under way, the mapped fields of each row (address, name, note, tier hint, labels) and a keyed hash of the address. Deleted when the import ends, and in any case after 7 days. The uploaded file is never stored: the admin page reads it in your browser and sends only the mapped rows.
-- **Cookies**: `s` is the session. `ref` (30 days) holds one coarse arrival label such as search or social, never a URL; it is read at signup and kept on the signup event.
+- **Cookies**: `s` is the session. `sent` (15 minutes, only on `/signin`) holds a random value, never the address. `ref` (30 days) holds one coarse arrival label such as search or social, never a URL; it is read at signup and kept on the signup event.
 
 A member can download their profile, consents, lists and labels, saved posts and events from `/account`. The send logs and the welcome record are not in that file; the site team can give them on request. The owner can delete a member from the Members tab (Delete, then click again). That removes the member and every row above that belongs to them at once (consents, sessions, saved posts, events, send logs and the welcome record), plus any import staging rows that hold their address. A member whose subscription still bills cannot be deleted until the subscription is cancelled in Stripe. Entries on the suppression list are kept, as a keyed hash and never the address, so an address that unsubscribed or bounced is never mailed again. Data is never sold. Nothing leaves the site except what the Newsletter section lists, to the email provider the owner chose, and to Stripe, which receives the buyer's email address, the tier and the interval (and the member number as a reference). No card data is ever sent to or stored by the site: it is entered on Stripe.
 
@@ -152,7 +153,7 @@ The plugin switches the provider's own open and click tracking off. If a webhook
 
 ### Email lists
 
-A new site, and a site upgraded to this version that has no list, gets a default list named **Newsletter**; on upgrade the existing active members join it. New members join every list marked **New members join it**. The owner manages lists in **Members > Emails**: create, rename and delete. A list cannot be deleted while an email to it is planned or sending, and the last list cannot be deleted at all: with no list, "Everyone" would again include readers who opted out. A saved segment of a deleted list matches nobody.
+A new site, and a site upgraded to this version that has no list, gets a default list named **Newsletter**; on upgrade the existing active members join it. New members join every list marked **New members join it**. The owner manages lists in **Members > Emails**: create, rename (with an optional description of up to 300 characters, shown under the list name on the welcome and account pages) and delete. A list cannot be deleted while an email to it is planned or sending, and the last list cannot be deleted at all: with no list, "Everyone" would again include readers who opted out. A saved segment of a deleted list matches nobody.
 
 ### Welcome email
 
