@@ -138,6 +138,7 @@ func stripeCreateSession(k stripeKeys, in sessionIn, dl deadline) (id, pageURL s
 	form.Set("locale", "auto")
 	switch in.Mode {
 	case "payment":
+		form.Set("payment_method_types[0]", "card") // a delayed method (bank debit) would charge after the hold is gone
 		form.Set("line_items[0][quantity]", "1")
 		form.Set("line_items[0][price_data][currency]", strings.ToLower(in.Currency))
 		form.Set("line_items[0][price_data][unit_amount]", strconv.FormatInt(in.Amount, 10))

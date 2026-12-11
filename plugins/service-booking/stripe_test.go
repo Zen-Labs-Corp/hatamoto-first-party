@@ -371,3 +371,20 @@ func TestLoadStripeKeys(t *testing.T) {
 		t.Errorf("host error gave %+v", k)
 	}
 }
+
+// The payment session takes cards only: a delayed-notification method would
+// pay after the hold lapsed, and nothing would confirm or refund it.
+func TestPaymentSessionCardOnly(t *testing.T) {
+	h := newProvHost(t)
+	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}`}
+	_, _, err := stripeCreateSession(testKeys(), sessionIn{
+		Mode: "payment", Kind: "deposit", Ref: "ABCD2345", Amount: 2000, Currency: "EUR", Label: "Deposit",
+		Success: "https://example.org/ok", Cancel: "https://example.org/no", ExpiresAt: now().Add(31 * time.Minute), Idem: "sbk-deposit-7-0",
+	}, deadline{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := formOf(t, h.calls[0]).Get("payment_method_types[0]"); got != "card" {
+		t.Errorf("payment_method_types[0] = %q", got)
+	}
+}
