@@ -139,3 +139,37 @@ func TestPostcodeMatchAndOffered(t *testing.T) {
 		t.Error("plain rate not offered")
 	}
 }
+
+func TestPostcodeMatchOutward(t *testing.T) {
+	for _, c := range []struct {
+		prefix, postcode string
+		want             bool
+	}{
+		{"LS1", "LS1 4AB", true},
+		{"LS1", "LS10 1AA", false},
+		{"LS1", "ls19 1aa", false},
+		{"LS2", "LS22 6XX", false},
+		{"LS", "LS1 4AB", true},
+		{"LS", "LS10 1AA", true},
+		{"L", "LS1 4AB", true},
+		{"M", "ME4 4AA", true},
+		{"LS14", "LS1 4AB", true},
+		{"LS14A", "LS1 4AB", true},
+		{"LS1", "  LS1   4AB ", true},
+		{"LS1", "LS14AB", true}, // no space: plain prefix
+		{"LS1", "LS101AA", true},
+		{"10115", "10115", true},
+		{"10", "10115", true},
+		{"1011", "10115", true},
+		{"1012", "1012 AB", true},
+		{"1012A", "1012 AB", true},
+		{"1013", "1012 AB", false},
+		{"101", "1012 AB", false},
+		{"10115", "10115 Berlin", true},
+		{"10116", "10115 Berlin", false},
+	} {
+		if got := PostcodeMatch([]string{c.prefix}, c.postcode); got != c.want {
+			t.Errorf("PostcodeMatch(%q, %q) = %v, want %v", c.prefix, c.postcode, got, c.want)
+		}
+	}
+}

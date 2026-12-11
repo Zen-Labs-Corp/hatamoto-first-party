@@ -121,16 +121,37 @@ func NormPostcodes(in []string) ([]string, string) {
 	return out, ""
 }
 
-// PostcodeMatch reports whether a postcode starts with one of the prefixes,
-// ignoring case and spaces. No prefixes match every postcode.
+// PostcodeMatch reports whether a postcode matches one of the prefixes,
+// ignoring case and spaces. No prefixes match every postcode. Without a space
+// in the postcode it is a plain prefix match. With one, the text before the
+// first space is the outward code and a prefix must respect it: LS1 matches
+// "LS1 4AB" but not "LS10 1AA", while LS matches both. A shorter prefix only
+// counts when it ends with a letter (an area), so 10 does not match "1012 AB".
 func PostcodeMatch(prefixes []string, postcode string) bool {
 	if len(prefixes) == 0 {
 		return true
 	}
 	k := postcodeKey(postcode)
+	outward := ""
+	if f := strings.Fields(postcode); len(f) > 1 {
+		outward = postcodeKey(f[0])
+	}
 	for _, p := range prefixes {
-		if strings.HasPrefix(k, p) {
+		switch {
+		case outward == "":
+			if strings.HasPrefix(k, p) {
+				return true
+			}
+		case p == outward:
 			return true
+		case len(p) > len(outward):
+			if strings.HasPrefix(k, p) {
+				return true
+			}
+		default:
+			if strings.HasPrefix(outward, p) && p[len(p)-1] >= 'A' && p[len(p)-1] <= 'Z' {
+				return true
+			}
 		}
 	}
 	return false
