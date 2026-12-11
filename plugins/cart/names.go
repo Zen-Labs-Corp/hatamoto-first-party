@@ -73,6 +73,44 @@ const (
 	funcAvailability = "availability"
 	paramCategory    = "category"
 	paramIDs         = "ids"
+	paramCollection  = "collection"
+	paramRelatedTo   = "related_to"
+	paramSort        = "sort"
+
+	// Collections (sections 24, 26).
+	slugAll           = "all"
+	pathCollections   = "/collections"
+	prefixCollections = "/collections/"
+	secCollection     = "cart_collection"
+
+	// Page query keys of /collections (section 26).
+	qC     = "c"
+	qMin   = "min"
+	qMax   = "max"
+	qAvail = "avail"
+	qOpt   = "opt"
+	qSort  = "sort"
+	qPage  = "page"
+
+	// Collection kinds, match modes and sort values.
+	kindRules  = "rules"
+	kindManual = "manual"
+	matchAll   = "all"
+	matchAny   = "any"
+
+	sortNew       = "new"
+	sortPriceAsc  = "price_asc"
+	sortPriceDesc = "price_desc"
+	sortTitle     = "title"
+	sortManual    = "manual"
+
+	// Collection rule fields.
+	ruleTerm    = "term"
+	ruleBrand   = "brand"
+	rulePrice   = "price"
+	ruleOnSale  = "on_sale"
+	ruleInStock = "in_stock"
+	ruleNewest  = "newest"
 
 	// Product entry attributes (section 18).
 	kPrice        = "price"
