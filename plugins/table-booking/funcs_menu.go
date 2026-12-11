@@ -96,30 +96,36 @@ func init() {
 	guest.OnFunc("menu_allergen", indexed(allergenFunc))
 }
 
-// boardFunc is `menu_board <field>`: gen, count, has_diets, notice, checked.
-// gen rebuilds the snapshot and returns its token; the other funcs take that
-// token as their first argument.
+// boardFunc is `menu_board "gen"` or `menu_board <gen> <field>` with field
+// count, has_diets, notice or checked. gen rebuilds the snapshot and returns
+// its token; the other fields take that token like the indexed funcs, so a
+// stale instance cannot answer from another version of the menus.
 func boardFunc(args []json.RawMessage) (out string, err error) {
 	defer func() {
 		if recover() != nil {
 			out, err = "", nil
 		}
 	}()
-	if len(args) != 1 {
-		return "", nil
-	}
-	field, ok := fieldArg(args[0])
-	if !ok {
-		return "", nil
-	}
 	var b boardView
-	if field == "gen" {
-		if b, err = freshBoard(); err != nil {
+	switch len(args) {
+	case 1:
+		if field, ok := fieldArg(args[0]); !ok || field != "gen" {
+			return "", nil
+		}
+		if _, err = freshBoard(); err != nil {
 			return "", err
 		}
 		return boardGen, nil
+	case 2:
+	default:
+		return "", nil
 	}
-	if b, err = currentBoard(); err != nil {
+	gen, ok1 := fieldArg(args[0])
+	field, ok2 := fieldArg(args[1])
+	if !ok1 || !ok2 {
+		return "", nil
+	}
+	if b, err = boardForGen(gen); err != nil {
 		return "", err
 	}
 	switch field {

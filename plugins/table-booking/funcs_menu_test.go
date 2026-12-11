@@ -45,11 +45,11 @@ func TestFuncsFromSnapshotMakeNoHostCalls(t *testing.T) {
 		got  func() (string, error)
 		want string
 	}{
-		{"count", func() (string, error) { return boardFunc(rawArgs("count")) }, "2"},
-		{"has_diets", func() (string, error) { return boardFunc(rawArgs("has_diets")) }, "1"},
-		{"notice", func() (string, error) { return boardFunc(rawArgs("notice")) }, "Ask us."},
-		{"checked", func() (string, error) { return boardFunc(rawArgs("checked")) }, "18 Dec 2026"},
-		{"unknown board field", func() (string, error) { return boardFunc(rawArgs("nope")) }, ""},
+		{"count", func() (string, error) { return boardFunc(rawArgs(boardGen, "count")) }, "2"},
+		{"has_diets", func() (string, error) { return boardFunc(rawArgs(boardGen, "has_diets")) }, "1"},
+		{"notice", func() (string, error) { return boardFunc(rawArgs(boardGen, "notice")) }, "Ask us."},
+		{"checked", func() (string, error) { return boardFunc(rawArgs(boardGen, "checked")) }, "18 Dec 2026"},
+		{"unknown board field", func() (string, error) { return boardFunc(rawArgs(boardGen, "nope")) }, ""},
 		{"slug", func() (string, error) { return indexed(menuFunc)(rawArgs(boardGen, 0, "slug")) }, "lunch"},
 		{"name", func() (string, error) { return indexed(menuFunc)(rawArgs(boardGen, 1, "name")) }, "Wine"},
 		{"served", func() (string, error) { return indexed(menuFunc)(rawArgs(boardGen, 0, "served")) }, "Tue to Sat"},
@@ -110,7 +110,7 @@ func TestFuncsBadArgs(t *testing.T) {
 			}
 		}
 	}
-	for _, args := range [][]json.RawMessage{nil, rawArgs(3), rawArgs("count", "x"), rawArgs(1)} {
+	for _, args := range [][]json.RawMessage{nil, rawArgs(3), rawArgs("count", "x"), rawArgs(boardGen, 1), rawArgs("gen", "x"), rawArgs(1)} {
 		if got, err := boardFunc(args); got != "" || err != nil {
 			t.Errorf("menu_board bad args = %q, %v", got, err)
 		}
@@ -124,20 +124,24 @@ func TestSnapshotHostErrorIsAnErrorAndNotCached(t *testing.T) {
 	h := newFakeHost(t)
 	invalidateBoard()
 	t.Cleanup(invalidateBoard)
-	if got, err := boardFunc(rawArgs("count")); got != "" || err == nil {
+	if got, err := boardFunc(rawArgs("x", "count")); got != "" || err == nil {
 		t.Fatalf("count = %q, %v; want an error", got, err)
 	}
 	if got, err := indexed(menuFunc)(rawArgs("x", 0, "slug")); got != "" || err == nil {
 		t.Errorf("menu = %q, %v; want an error", got, err)
 	}
-	if got, err := boardFunc(rawArgs("notice")); got != "" || err == nil {
+	if got, err := boardFunc(rawArgs("x", "notice")); got != "" || err == nil {
 		t.Errorf("notice = %q, %v; want an error", got, err)
 	}
 	// The host recovers: the next call retries.
 	h.entities = func(string, map[string]any) (string, error) {
 		return `{"items":[{"slug":"a","name":"A","status":"published"}],"next_cursor":null}`, nil
 	}
-	if got, err := boardFunc(rawArgs("count")); got != "1" || err != nil {
+	gen, err := boardFunc(rawArgs("gen"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := boardFunc(rawArgs(gen, "count")); got != "1" || err != nil {
 		t.Errorf("count after recovery = %q, %v", got, err)
 	}
 	if len(h.logs) == 0 {
@@ -150,7 +154,8 @@ func TestSnapshotZeroMenusIsSuccess(t *testing.T) {
 	h.entities = func(string, map[string]any) (string, error) { return `{"items":[],"next_cursor":null}`, nil }
 	invalidateBoard()
 	t.Cleanup(invalidateBoard)
-	if got, err := boardFunc(rawArgs("count")); got != "" || err != nil {
+	gen, _ := boardFunc(rawArgs("gen"))
+	if got, err := boardFunc(rawArgs(gen, "count")); got != "" || err != nil {
 		t.Errorf("count = %q, %v; want empty success", got, err)
 	}
 }
@@ -166,8 +171,9 @@ func TestSnapshotTTL(t *testing.T) {
 	invalidateBoard()
 	t.Cleanup(func() { menuNow = orig; invalidateBoard() })
 
+	gen, _ := boardFunc(rawArgs("gen"))
 	for range 3 {
-		if got, _ := boardFunc(rawArgs("count")); got != "1" {
+		if got, _ := boardFunc(rawArgs(gen, "count")); got != "1" {
 			t.Fatalf("count = %q", got)
 		}
 	}
@@ -175,12 +181,12 @@ func TestSnapshotTTL(t *testing.T) {
 		t.Errorf("entities calls within the TTL = %d, want 1", n)
 	}
 	now = now.Add(menuTTL - time.Millisecond)
-	_, _ = boardFunc(rawArgs("count"))
+	_, _ = boardFunc(rawArgs(gen, "count"))
 	if n := len(h.entityCalls); n != 1 {
 		t.Errorf("entities calls just before the TTL = %d, want 1", n)
 	}
 	now = now.Add(2 * time.Millisecond)
-	_, _ = boardFunc(rawArgs("count"))
+	_, _ = boardFunc(rawArgs(gen, "count"))
 	if n := len(h.entityCalls); n != 2 {
 		t.Errorf("entities calls after the TTL = %d, want 2", n)
 	}
@@ -260,5 +266,25 @@ func TestSnapshotFailureMidRenderIsAnError(t *testing.T) {
 	}
 	if got, err := indexed(itemFunc)(rawArgs(gen, 0, 0, 5, "name")); got != "" || err != nil {
 		t.Errorf("past the end = %q, %v", got, err)
+	}
+}
+
+// count, has_diets, notice and checked are bound to the render token like the
+// indexed funcs: a stale instance rebuilds, and fails when the content differs.
+func TestBoardFieldsAreBoundToTheToken(t *testing.T) {
+	_, set := twoVersions(t)
+	gen, _ := boardFunc(rawArgs("gen"))
+	old := boardSnap
+	set("Grilled leeks")
+	invalidateBoard() // the render's token is now outdated
+	for _, f := range []string{"count", "has_diets", "notice", "checked"} {
+		if got, err := boardFunc(rawArgs(gen, f)); got != "" || !errors.Is(err, errBoardChanged) {
+			t.Errorf("%s with an outdated token = %q, %v; want errBoardChanged", f, got, err)
+		}
+	}
+	gen2, _ := boardFunc(rawArgs("gen"))
+	boardSnap, boardGen = old, boardToken(old) // this instance missed the edit
+	if got, err := boardFunc(rawArgs(gen2, "count")); got != "1" || err != nil {
+		t.Errorf("count of a stale instance = %q, %v; want it rebuilt to 1", got, err)
 	}
 }

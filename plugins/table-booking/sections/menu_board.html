@@ -40,11 +40,11 @@
 @media (max-width:480px){.tb-item{grid-template-columns:1fr}.tb-item__photo{grid-column:1;grid-row:auto}}
 </style>{{end}}
 
-{{define "section-menu_board"}}{{$id := .ID}}{{$show := "menus"}}{{$key := "/allergens"}}{{with .Content}}{{with .show}}{{$show = printf "%v" .}}{{end}}{{with .key_url}}{{$key = printf "%v" .}}{{end}}{{end}}{{$g := plugin_table_booking_menu_board "gen"}}{{$count := plugin_table_booking_menu_board "count"}}{{if eq $show "allergens"}}<div class="tb-board tb-key">{{template "plugin/table_booking/menu_style"}}{{if plugin_table_booking_menu_allergen $g 0 "label"}}<ul class="tb-key__list">{{range $a := 20}}{{$label := plugin_table_booking_menu_allergen $g $a "label"}}{{if not $label}}{{break}}{{end}}<li>{{$label}}</li>{{end}}</ul>
-<p class="tb-notice">{{plugin_table_booking_menu_board "notice"}}</p>{{with plugin_table_booking_menu_board "checked"}}<p class="tb-checked">Allergen info last checked {{.}}.</p>{{end}}{{end}}</div>
+{{define "section-menu_board"}}{{$id := .ID}}{{$show := "menus"}}{{$key := "/allergens"}}{{with .Content}}{{with .show}}{{$show = printf "%v" .}}{{end}}{{with .key_url}}{{$key = printf "%v" .}}{{end}}{{end}}{{$g := plugin_table_booking_menu_board "gen"}}{{$count := plugin_table_booking_menu_board $g "count"}}{{if eq $show "allergens"}}<div class="tb-board tb-key">{{template "plugin/table_booking/menu_style"}}{{if plugin_table_booking_menu_allergen $g 0 "label"}}<ul class="tb-key__list">{{range $a := 20}}{{$label := plugin_table_booking_menu_allergen $g $a "label"}}{{if not $label}}{{break}}{{end}}<li>{{$label}}</li>{{end}}</ul>
+<p class="tb-notice">{{plugin_table_booking_menu_board $g "notice"}}</p>{{with plugin_table_booking_menu_board $g "checked"}}<p class="tb-checked">Allergen info last checked {{.}}.</p>{{end}}{{end}}</div>
 {{else if $count}}<div class="tb-board">{{template "plugin/table_booking/menu_style"}}
 <nav class="tb-tabs" aria-label="Menus">{{range $m := 12}}{{$slug := plugin_table_booking_menu $g $m "slug"}}{{if not $slug}}{{break}}{{end}}<a class="tb-tab" href="#{{$slug}}">{{plugin_table_booking_menu $g $m "name"}}</a>{{end}}</nav>
-{{if plugin_table_booking_menu_board "has_diets"}}<fieldset class="tb-chips"><legend class="tb-vh">Filter by diet</legend>
+{{if plugin_table_booking_menu_board $g "has_diets"}}<fieldset class="tb-chips"><legend class="tb-vh">Filter by diet</legend>
 <label class="tb-chip"><input type="radio" class="tb-f-all" name="tb-diet-{{$id}}" value="all" checked> Show all</label>
 <label class="tb-chip"><input type="radio" class="tb-f-vegan" name="tb-diet-{{$id}}" value="vegan"> Vegan</label>
 <label class="tb-chip"><input type="radio" class="tb-f-vegetarian" name="tb-diet-{{$id}}" value="vegetarian"> Vegetarian</label>
@@ -58,4 +58,4 @@
 {{with plugin_table_booking_menu_item $g $m $s $i "description"}}<p class="tb-item__desc">{{.}}</p>{{end}}
 {{if or $diets $all $sold}}<p class="tb-item__tags">{{with $diets}}<span class="tb-diets">{{.}}</span>{{end}}{{with $all}}<span class="tb-allergens"><span class="tb-vh">Allergens: </span>{{.}}</span>{{end}}{{with $sold}}<span class="tb-soldout">{{.}}</span>{{end}}</p>{{end}}
 {{with plugin_table_booking_menu_item $g $m $s $i "photo"}}<img class="tb-item__photo" src="{{.}}" alt="" loading="lazy" width="64" height="64">{{end}}</li>{{end}}</ul></div>{{end}}</section>{{end}}</div>
-<p class="tb-notice">{{plugin_table_booking_menu_board "notice"}}</p>{{with plugin_table_booking_menu_board "checked"}}<p class="tb-checked">Allergen info last checked {{.}}.</p>{{end}}{{if ne $key "-"}}<a class="tb-guide" href="{{$key}}">Allergen guide</a>{{end}}</div>{{end}}{{end}}
+<p class="tb-notice">{{plugin_table_booking_menu_board $g "notice"}}</p>{{with plugin_table_booking_menu_board $g "checked"}}<p class="tb-checked">Allergen info last checked {{.}}.</p>{{end}}{{if ne $key "-"}}<a class="tb-guide" href="{{$key}}">Allergen guide</a>{{end}}</div>{{end}}{{end}}
