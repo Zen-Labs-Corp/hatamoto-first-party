@@ -107,6 +107,8 @@ func serveMove(r sdk.HTTPRequest) sdk.HTTPResponse {
 	switch {
 	case b.Status != "confirmed" || len(b.Items) == 0:
 		return g.back(stepGone, "")
+	case !b.start().After(now()):
+		return g.back(stepPast, "")
 	case inWindow(b.start(), set):
 		return g.back(stepCall, "")
 	}
@@ -151,7 +153,7 @@ func serveMove(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return g.back(stepMoved, "")
 }
 
-// serveCancelBooking is POST /my-booking/cancel. A cancel is always allowed;
+// serveCancelBooking is POST /my-booking/cancel. A cancel is allowed until the visit starts;
 // a repeat is the same answer.
 func serveCancelBooking(r sdk.HTTPRequest) sdk.HTTPResponse {
 	g, res := readManagePost(r)
@@ -172,6 +174,9 @@ func serveCancelBooking(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case "confirmed":
 	default:
 		return g.back(stepGone, "")
+	}
+	if !b.start().After(now()) {
+		return g.back(stepPast, "")
 	}
 	cancelled, err := cancelBooking(b.ID, set.ContactEmail)
 	if err != nil {

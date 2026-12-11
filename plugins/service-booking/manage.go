@@ -28,10 +28,10 @@ func freeUntil(start time.Time, set settings) time.Time {
 // booking keeps its ref, secret and person. $1 the booking id, $2 the ranges
 // [{k,id,s,e}] of the new time, $3 the lines [{position,starts_at,ends_at,
 // resource_id}], $4 the new start, $5 the new end, $6 the moves the caller
-// read (a booking that changed meanwhile is left alone), $7 the owner's
+// read (a booking that changed meanwhile is left alone; one that has started is not moved), $7 the owner's
 // address ("" = none). The row b is read first in the answer: its lock must be
 // taken before u changes the row.
-const moveSQL = `WITH b AS (SELECT id, client_id FROM sbk_bookings WHERE id = $1::bigint AND status = 'confirmed' AND moves = $6::int FOR UPDATE),
+const moveSQL = `WITH b AS (SELECT id, client_id FROM sbk_bookings WHERE id = $1::bigint AND status = 'confirmed' AND moves = $6::int AND starts_at > now() FOR UPDATE),
  r AS (SELECT * FROM jsonb_to_recordset($2::jsonb) AS x(k text, id bigint, s timestamptz, e timestamptz)),
  want AS (SELECT DISTINCT r.k, r.id, g AS c FROM r, b, generate_series(r.s, r.e - interval '5 minutes', interval '5 minutes') g),
  c AS (INSERT INTO sbk_cells (owner_kind, owner_id, cell_start, booking_id)
@@ -86,11 +86,12 @@ func moveBooking(id int64, s slots.Slot, oldMoves int, contact string) (moved bo
 // cancelSQL cancels a confirmed booking and the test visits still booked for
 // it, and frees their cells, in ONE statement. It queues the cancelled mail
 // and the owner notice once. $1 the booking id, $2 the owner's address
-// ("" = none). Nothing happens for a booking that is not confirmed.
+// ("" = none). Nothing happens for a booking that is not confirmed or whose
+// start has passed.
 const cancelSQL = `WITH fam AS (SELECT b.id, b.client_id FROM sbk_bookings b
-   WHERE (b.id = $1::bigint AND b.status = 'confirmed')
+   WHERE (b.id = $1::bigint AND b.status = 'confirmed' AND b.starts_at > now())
      OR (b.parent_booking_id = $1::bigint AND b.status IN ('held', 'confirmed')
-         AND EXISTS (SELECT 1 FROM sbk_bookings q WHERE q.id = $1::bigint AND q.status = 'confirmed'))
+         AND EXISTS (SELECT 1 FROM sbk_bookings q WHERE q.id = $1::bigint AND q.status = 'confirmed' AND q.starts_at > now()))
    ORDER BY b.id FOR UPDATE),
  d AS (DELETE FROM sbk_cells WHERE booking_id IN (SELECT id FROM fam) RETURNING 1),
  u AS (UPDATE sbk_bookings SET status = 'cancelled', cancelled_at = now(), updated_at = now()

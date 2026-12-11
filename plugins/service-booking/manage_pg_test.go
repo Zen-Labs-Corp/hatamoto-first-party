@@ -419,3 +419,46 @@ func TestPGPageManage(t *testing.T) {
 		t.Errorf("no token: %s", contentJSON(n))
 	}
 }
+
+// TestPGNoCancelOrMoveOnceStarted: a visit whose start has passed is neither
+// cancelled nor moved, by the statements and by the pages.
+func TestPGNoCancelOrMoveOnceStarted(t *testing.T) {
+	e := manageSalon(t)
+	tok, id := bookOnline(t, e, []string{"cut"}, "1", holdSlot, "ana@example.test", nil)
+	a, err := readAvailability([]string{"cut"}, 1, mustDay(t, "2027-01-16"), mustDay(t, "2027-01-18"), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slot := firstSlotAt(t, a, defaultSettings(), "2027-01-16T09:00:00Z")
+	seed(t, e, `UPDATE sbk_bookings SET starts_at = now() - interval '1 hour', ends_at = now() - interval '30 minutes' WHERE id = $1`, id)
+
+	if moved, err := moveBooking(id, slot, 0, ""); moved || err != nil {
+		t.Errorf("move of a started visit = %v, %v", moved, err)
+	}
+	if ok, err := cancelBooking(id, ownerMail); ok || err != nil {
+		t.Errorf("cancel of a started visit = %v, %v", ok, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_bookings WHERE id = $1 AND status = 'confirmed' AND moves = 0 AND cancelled_at IS NULL`, id); n != 1 {
+		t.Error("the started visit changed")
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_cells WHERE booking_id = $1`, id); n == 0 {
+		t.Error("the cells of the started visit were freed")
+	}
+
+	// The routes and the page, with the clock after the visit of the booking.
+	seed(t, e, `UPDATE sbk_bookings SET starts_at = $2, ends_at = $3 WHERE id = $1`, id, holdSlot, "2027-01-15T11:30:00Z")
+	at(t, "2027-01-16T00:00:00Z")
+	if u := postManage(t, routeCancel, url.Values{"t": {tok}}); u.Query().Get("step") != stepPast {
+		t.Errorf("cancel route after the start = %s", u)
+	}
+	if u := postManage(t, routeMove, moveForm(tok, "2027-01-16T09:00:00Z")); u.Query().Get("step") != stepPast {
+		t.Errorf("move route after the start = %s", u)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_bookings WHERE id = $1 AND status = 'confirmed'`, id); n != 1 {
+		t.Error("the route changed the started visit")
+	}
+	page := renderPath(t, pathManage, map[string]string{"t": tok, "step": stepCancel})
+	if page.Content["cancel_href"] != nil || page.Content["move_href"] != nil || page.Content["cancel"] != nil || page.Content["failed"] != true {
+		t.Errorf("manage page after the start: %s", contentJSON(page))
+	}
+}

@@ -32,7 +32,7 @@ The pages work without JavaScript. A client books in three steps:
 
 Clients get these emails: a confirmation, a reminder `reminder_hours` before an online booking, and a mail when the booking is moved or cancelled. When `contact_email` is set it gets a notice for each new, moved and cancelled booking. The emails hold the booking facts, the manage and calendar links, and your address and phone, and nothing else.
 
-The link in the mails opens `/my-appointment`. There a client can move the visit to another time with the same person, only while it starts more than `cancel_window_hours` from now, or cancel it at any time. Inside the window the page states the cancellation policy before it cancels.
+The link in the mails opens `/my-appointment`. There a client can move the visit to another time with the same person, only while it starts more than `cancel_window_hours` from now, or cancel it until it starts. Inside the window the page states the cancellation policy before it cancels.
 
 A service that needs a test visit first asks the client to pick a test time too, at least `test_lead_hours` before the treatment, unless a passing test record for the same email is newer than `test_valid_days`. Records are matched by email, so the desk still checks at the visit.
 

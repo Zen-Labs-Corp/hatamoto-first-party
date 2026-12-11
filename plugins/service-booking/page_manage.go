@@ -15,6 +15,7 @@ var manageMessages = map[string]struct {
 }{
 	stepMoved:     {"Your booking has moved. A confirmation is on its way.", false},
 	stepCancelled: {"Your booking is cancelled.", false},
+	stepPast:      {"This visit has already started, so it can no longer be changed online. Please call us.", true},
 	stepGone:      {"That change could not be made: this booking is no longer on.", true},
 	stepTaken:     {"That time is no longer free. Please pick another.", true},
 	stepTest:      {"That time is too soon after your test visit. Please pick a later one.", true},
@@ -34,7 +35,7 @@ func manageHrefTo(tok, step, date string) string {
 
 // pageManage is /my-appointment?t=<token>: the booking, and the links to move
 // or cancel it. The default view offers a move only outside the cancellation
-// window; a cancel is always offered. Every fact comes from the booking row.
+// window; a cancel is offered until the visit starts, and nothing after. Every fact comes from the booking row.
 func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 	tok := p.Query[qToken]
 	if tok == "" {
@@ -74,6 +75,10 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 	if b.Status == "cancelled" {
 		c["cancelled"], c["book_href"] = true, pathSlots
 		c["message"], c["failed"] = manageMessages[stepCancelled].Text, false
+		return placeBlock(p, "sbk_manage", c)
+	}
+	if !start.After(now()) {
+		c["message"], c["failed"] = manageMessages[stepPast].Text, true
 		return placeBlock(p, "sbk_manage", c)
 	}
 	window := inWindow(start, set)

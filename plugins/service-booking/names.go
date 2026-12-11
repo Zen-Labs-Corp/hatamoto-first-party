@@ -33,6 +33,7 @@ const (
 	stepTaken   = "taken"
 	stepExpired = "expired"
 	stepCall    = "call"
+	stepPast    = "past" // the visit has started: no move, no cancel online
 	stepBusy    = "busy"
 	stepGone    = "gone"
 	stepFix     = "fix"
