@@ -122,7 +122,7 @@ func payRowByIntent(intent, kind string) (*payRow, error) {
 // row whose charge call may still be running is not a candidate. nil when none.
 func payRowByFeeRef(ref string) (*payRow, error) {
 	var row *payRow
-	err := dbJSON(payRowSelect+`p.kind = 'fee' AND (p.status = 'unsettled' OR (p.status = 'pending' AND p.updated_at < now() - interval '`+feeStale+`'))
+	err := dbJSON(payRowSelect+`p.kind = 'fee' AND (p.status = 'unsettled' OR (p.status = 'pending' AND p.updated_at < now() - interval '`+feeInFlight+`'))
  AND p.stripe_intent_id IS NULL AND b.ref = $1::text
  ORDER BY p.id DESC LIMIT 1)`, &row, ref)
 	return row, err

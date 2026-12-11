@@ -23,6 +23,12 @@ const (
 	// feeStale is how long a fee row may wait for Stripe before a new charge
 	// may replace it.
 	feeStale = "10 minutes"
+	// feeCallTimeout is the deadline of the off-session charge call.
+	feeCallTimeout = 8 * time.Second
+	// feeInFlight is how long a pending fee row may still have its charge call
+	// running: just above feeCallTimeout. Past it, a success event for the
+	// booking's ref settles the row.
+	feeInFlight = "30 seconds"
 )
 
 // noShowResult is what chargeNoShow did. The amount is what the booking
@@ -127,7 +133,7 @@ func chargeNoShow(bookingID int64, role string) (noShowResult, error) {
 		return noShowResult{Outcome: feeNotAllowed}, nil
 	}
 	res := noShowResult{Amount: c.Cents, Currency: c.Currency}
-	dl := newDeadline(8 * time.Second)
+	dl := newDeadline(feeCallTimeout)
 	pi, status, dec, err := stripeChargeOffSession(keys, c.Customer, c.Method, c.Cents, c.Currency, c.Ref,
 		idemKey("fee", bookingID, c.Attempt), dl)
 	needsAction := status == "requires_action" || dec.Code == "authentication_required"

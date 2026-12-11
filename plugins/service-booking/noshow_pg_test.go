@@ -327,6 +327,13 @@ func TestNoShowRefFallbackIsNarrow(t *testing.T) {
 	if _, word := deliver(t, hookBody("evt_r1", "payment_intent.succeeded", meta("fee"))); word != "ignored" || feeRows(t, e, id, "pending") != 1 {
 		t.Fatalf("in-flight row: %q", word)
 	}
+	// Past the charge call's time (a timed-out charge whose success arrives
+	// seconds later): the success event settles the pending row.
+	seed(t, e, `UPDATE sbk_payments SET updated_at = now() - interval '1 minute' WHERE booking_id = $1`, id)
+	if _, word := deliver(t, hookBody("evt_r0", "payment_intent.succeeded", meta("fee"))); word != "fee_paid" || feeRows(t, e, id, "paid") != 1 {
+		t.Fatalf("late success on pending row: %q", word)
+	}
+	seed(t, e, `UPDATE sbk_payments SET status = 'unsettled', stripe_intent_id = NULL WHERE booking_id = $1`, id)
 	// Unsettled: a failure event names no row, a link intent is another kind.
 	seed(t, e, `UPDATE sbk_payments SET status = 'unsettled' WHERE booking_id = $1`, id)
 	if _, word := deliver(t, hookBody("evt_r2", "payment_intent.payment_failed", meta("fee"))); word != "ignored" || feeRows(t, e, id, "unsettled") != 1 {
