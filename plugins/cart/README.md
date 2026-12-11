@@ -58,7 +58,7 @@ The buyer's page is `/order?t=<token>`: the token is a random 128-bit secret in 
 
 ## Admin
 
-The **Shop** page in the admin has six tabs (Tax only for the owner). Owners and editors can see and work orders (pack, print slips, mark shipped in parcels with a tracking link, bulk ship, add notes and tags, mark ready and collected), see the Customers list, correct stock and look at products and their variants. Only the owner can refund, cancel, export the CSV, export or erase a customer and change zones, pickup places and tax rates.
+The **Shop** page in the admin has seven tabs (Tax and Emails only for the owner). Owners and editors can see and work orders (pack, print slips, mark shipped in parcels with a tracking link, bulk ship, add notes and tags, mark ready and collected), see the Customers list, correct stock and look at products and their variants. Only the owner can refund, cancel, export the CSV, export or erase a customer and change zones, pickup places and tax rates.
 
 - **Orders**: To pack, Partly shipped, To collect, Shipped, Not paid, Withdrawals and All, with counts. Not paid is empty for now: unpaid checkouts are listed there from 0.3. An order paid for an address outside its zone's regions is flagged "paid, check address" and comes first in To pack. The detail shows the customer, address or pickup place, lines, note and region. The packing slip (order number, date, address or pickup place, lines with SKU and quantity, note) has a "Hide prices" tick for gift orders; print it from the browser, the page cannot open a print dialog. The All tab searches by order number (with or without the prefix), the start of a name or email, a date range, a status and a tag, 50 orders at a time. Searching by discount code arrives with discounts.
 - **Refunds** (owner): full or part, through Stripe, with an optional "put items back in stock" that returns the chosen quantities of counted lines in the same step as the refund is recorded. A failed Stripe call changes nothing. Cancelling a paid order can refund what is left and restock in one step. A refund made in the Stripe dashboard is recorded from the `charge.refunded` event: it raises the refunded amount, marks the order refunded when nothing is left, writes a timeline entry and emails the buyer, once per refund. It does not put stock back.
@@ -73,6 +73,19 @@ The **Shop** page in the admin has six tabs (Tax only for the owner). Owners and
 - **Tax** (owner): the tax table, one row per country or per state with a standard and a reduced rate and whether shipping is taxed. It is used when the tax mode is `table`. With an empty table the one-rate setting is shown as a row you can save. The mode and the VAT number switch are changed in Settings. In table mode prices that include tax keep their amounts and the tax is the part inside the total; prices that exclude tax get the tax added to the total, shown as a Tax line in Stripe Checkout, on the order page and in the emails. A place missing from the table is not taxed.
 
 The Customers tab lists one row per email address, from the orders that are not yet anonymised: orders, amount spent and last order. The consent column reads "none recorded" because the shop stores no newsletter consent in 0.2. The owner can export one person's data as JSON and CSV, to copy from boxes, or erase it, which anonymises all of that person's orders now in the way the retention job does. The address is sent in the request body and is never part of a URL.
+
+## Emails
+
+The owner edits the text of the 14 shop emails in **Shop / Emails**: 8 sent to buyers (order confirmed, shipped, ready to collect, collected, refunded, cancelled, withdrawal received, and the order lookup mail) and 6 sent to the owner (new order, paid but stock ran out, check the address, paid twice, withdrawal received, low stock). Each email has a subject, an intro and a footer. A field left empty keeps the built-in text, and "Reset to default" clears all three.
+
+- Placeholders: `{order}` (the order number), `{name}` (the buyer's name) and `{shop}` (the shop name). Any other text in braces stays as typed.
+- Rules: the subject is one line of at most 150 characters; the intro and footer are at most 2000 characters each. Text is plain. Text with `://`, `www.` or `mailto:` is refused in every field. Each line break starts a new paragraph.
+- The order lines, totals, address and links are always generated and cannot be edited.
+- Order confirmed: the Order confirmation text setting is that email's default intro. Once you save an intro for it, your intro replaces the setting.
+- Preview shows the subject and the text of the saved email on a fixed sample order; no real order is read. Save before you preview a change.
+- "Send a test" mails the email on the sample order to the owner email, with "Test:" before the subject, at most 5 an hour. It needs the owner email set in Settings.
+
+Only the owner can see or change any of this. Emails sent to the owner and the test mails are not added to an order's timeline.
 
 ## Variants
 
@@ -115,13 +128,16 @@ Carts, cart lines and an optional order note, in `plugin_cart`. The catalogue st
 
 Orders, their lines, the delivery zones and pickup points, the product options and variants, the stock history (change, reason, order number and the staff member's id, or "system") and the mail queue are kept in the same schema. A paid order holds the name, email, phone and delivery address Stripe collected; card data never reaches the site. Queued mail is deleted once sent.
 
+Email texts you save are kept in `mail_texts` (the texts, the id of the person who saved them and the time). `mail_limits` holds the hourly counters that cap lookups and test sends: the key is a hash of the address, never the address, and rows are deleted after 2 hours.
+
 A withdrawal request stores the time, the chosen lines and nothing else: no name or address of its own.
 
 Orders older than **Keep order contact data (years)** are anonymised by the five-minute upkeep job: name, email, phone, delivery address, region, note and tracking link are cleared, the tracking links of parcels and the text of staff notes are cleared, and the reason of any withdrawal is cleared. Lines, amounts, dates, countries and the payment reference stay for the accounts. A second run changes nothing.
 
 ## Pages
 
-- Every `/products/*`, `/cart`, `/checkout` and `/order` view is uncached (`private, no-store`).
+- `/orders` shows a form where a buyer types an email address. Whatever is entered, the answer is a redirect to `/orders?sent=1`, which says that an email is on its way if the address has orders. If it does, one email lists links to its orders of the last 2 years (at most 20). The address gets at most 3 lookups an hour and the site 20, so a burst of lookups can pause lookups for the rest of the hour. The lookup email is sent at once, not queued, and the address is not stored. A shop that uses a kit needs an `orders` page with the cart block; the retail kit has one.
+- Every `/products/*`, `/cart`, `/checkout`, `/order` and `/orders` view is uncached (`private, no-store`).
 - The theme's single-product layout must print the page blocks (`.Blocks`) so the buy box shows.
 - A product edited with builder-only page content gets no buy box: the host skips the page filter for it.
 - Locale-prefixed product URLs (`/fr/products/...`) get no buy box.
