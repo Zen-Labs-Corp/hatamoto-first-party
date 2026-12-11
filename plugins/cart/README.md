@@ -71,7 +71,7 @@ The **Shop** page in the admin has five tabs (Tax only for the owner). Owners an
 
 ## Variants
 
-A product has up to three options (at most 20 values each) and at most 250 variants, one per combination. The Products tab builds the grid from the options. The first time a product is opened there, the variant list of its entry is copied into the plugin's own table, once. Until then, and for any product without rows in the table, the entry's variants stay in use (at most 100).
+A product has up to three options (at most 20 values each) and at most 250 variants, one per combination. The Products tab builds the grid from the options. The first time a product is opened there, the variant list of its entry is copied into the plugin's own table, once. Until then, and for any product without rows in the table, the entry's variants stay in use (at most 100). An entry with more variants than one option takes (20) is not copied: the Products tab shows a notice instead of the grid and refuses option saves until the entry is reduced.
 
 A variant's price, SKU, barcode, weight and image fall back to the product's when left empty: an empty price means "the product price", so changing the product price still reaches such variants. Removing an option value archives its variants instead of deleting them, so orders, stock and history keep pointing at them, and adding the value back restores the same variants.
 

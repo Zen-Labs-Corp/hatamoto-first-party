@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -666,5 +667,28 @@ func TestPGVariantsPostEdits(t *testing.T) {
 	}
 	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper' AND archived_at IS NULL`); c != 2 {
 		t.Errorf("live = %d", c)
+	}
+}
+
+// A product whose entry has more variants than an option takes is not imported:
+// the read says so and an options save is refused, so the entry's variants stay.
+func TestPGOptionsSaveRefusedWhenEntryTooBig(t *testing.T) {
+	e := openPG(t)
+	var vs []string
+	for i := 0; i <= maxOptionValues; i++ {
+		vs = append(vs, `{"key":"v`+strconv.Itoa(i)+`","label":"V`+strconv.Itoa(i)+`"}`)
+	}
+	big := `{"id":"p-jumper","schema_slug":"product","name":"Print","status":"published","attributes":{"price":14,"variants":[` + strings.Join(vs, ",") + `]}}`
+	e.entities = func(map[string]any) (string, error) { return big, nil }
+	resp, _ := productGet("owner", "p-jumper")
+	if resp.Status != 200 || !strings.Contains(string(resp.Body), `"entry_too_many":true`) {
+		t.Fatalf("get = %d %s", resp.Status, resp.Body)
+	}
+	resp, err := optionsPost("owner", "p-jumper", `{"options":[{"name":"Size","values":["S"]}],"was":[]}`)
+	if err != nil || resp.Status != 409 || !strings.Contains(string(resp.Body), "Reduce them in the entry") {
+		t.Fatalf("save = %v %d %s, want 409", err, resp.Status, resp.Body)
+	}
+	if c := count(t, e, `SELECT count(*) FROM variants WHERE product_id = 'p-jumper'`); c != 0 {
+		t.Errorf("rows written: %d", c)
 	}
 }

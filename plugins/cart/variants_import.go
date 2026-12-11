@@ -39,13 +39,12 @@ type importRow struct {
 	Position int    `json:"position"`
 }
 
-// importVariants copies the variants of an entry into the variant table and
-// returns how many rows it inserted: 0 when the entry has none, or the product
-// already has table rows. Only the admin product screen calls it.
-func importVariants(e entry, cur string) (int, error) {
+// importRows is what importVariants would copy: the sellable variants of the
+// entry as rows, and their option values.
+func importRows(e entry, cur string) ([]importRow, []string) {
 	raw, _ := e.Attributes[kVariants].([]any)
 	if len(raw) == 0 || !validProductID(e.ID) {
-		return 0, nil
+		return nil, nil
 	}
 	explicit := map[string]map[string]any{}
 	for _, r := range raw {
@@ -78,11 +77,23 @@ func importVariants(e entry, cur string) (int, error) {
 		rows = append(rows, row)
 		values = append(values, row.Label)
 	}
-	if len(rows) == 0 {
-		return 0, nil
-	}
-	if len(rows) > maxOptionValues {
-		return 0, nil // the options save would refuse this many values: keep the entry
+	return rows, values
+}
+
+// entryTooBigToImport reports an entry whose variants are in use but were left
+// out of the table because they are more than an option takes.
+func entryTooBigToImport(e entry, cur string) bool {
+	rows, _ := importRows(e, cur)
+	return len(rows) > maxOptionValues
+}
+
+// importVariants copies the variants of an entry into the variant table and
+// returns how many rows it inserted: 0 when the entry has none, or the product
+// already has table rows. Only the admin product screen calls it.
+func importVariants(e entry, cur string) (int, error) {
+	rows, values := importRows(e, cur)
+	if len(rows) == 0 || len(rows) > maxOptionValues {
+		return 0, nil // none, or more than the options save takes: keep the entry
 	}
 	optName := strings.TrimSpace(cutRunes(strings.TrimSpace(attrString(e.Attributes[kOptionLabel])), maxOptionLabel))
 	if optName == "" {

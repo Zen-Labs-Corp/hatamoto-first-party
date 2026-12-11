@@ -228,6 +228,16 @@ const row2 = (ctx, key) => find(panel(ctx), (n) => n.tag === "tr").find((r) => t
 
   await editing();
 
+  // an entry with too many variants shows the notice in place of the grid and editor
+  {
+    const ctx = await boot("owner", { detail: { ...DETAIL, options: [], variants: [], entry_too_many: true } });
+    await buttons(rowOf(ctx, "Fisherman jumper"), "Open")[0].handlers.click();
+    const d = textOf(panel(ctx));
+    assert.match(d, /more variants in its entry than the grid allows \(20 values per option\)\. Reduce them in the entry first\./);
+    assert.equal(buttons(panel(ctx), /Save options|\+ Add option/).length, 0);
+    assert.doesNotMatch(d, /0 variants/);
+  }
+
   // an empty shop says so
   const ctx = await load({ files: ["common.js", "products.js", "app.js"], respond: (m, p) => (p === "/admin/products" ? reply(200, { ok: true, products: [] }) : reply(404, {})) });
   await ctx.get("ProductsTab.open()");

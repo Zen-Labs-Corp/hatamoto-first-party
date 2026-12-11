@@ -186,6 +186,7 @@ func serveProduct(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if err != nil {
 		return unavailable()
 	}
+	tooMany := len(rows.Variants) == 0 && entryTooBigToImport(e, s.Currency)
 	for i := range rows.Variants {
 		rows.Variants[i].Label = variantLabel(rows.Variants[i])
 	}
@@ -206,9 +207,14 @@ func serveProduct(r sdk.HTTPRequest) sdk.HTTPResponse {
 			"option_label": cutRunes(attrString(e.Attributes[kOptionLabel]), maxOptionLabel)},
 		"options": opts, "variants": grid, "moves": moves,
 		"cap": variantsCap, "max_options": maxOptions, "max_values": maxOptionValues,
-		"oversell_default": s.OversellDefault,
+		"oversell_default": s.OversellDefault, "entry_too_many": tooMany,
 	})
 }
+
+// tooManyNotice is shown instead of the options editor, and answers a save, for
+// a product whose entry has more variants than the table takes.
+const tooManyNotice = "This product has more variants in its entry than the grid allows (" +
+	"20 values per option). Reduce them in the entry first."
 
 // optionsInput is the body of POST /admin/products/{id}: the options as the
 // screen wants them and as it read them (was), so a stale screen is refused.
@@ -428,6 +434,9 @@ func serveProductPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 	var have []existingRow
 	if err := dbJSON(sqlGridRows, &have, id); err != nil {
 		return unavailable()
+	}
+	if len(have) == 0 && entryTooBigToImport(e, s.Currency) {
+		return failReply(409, tooManyNotice)
 	}
 	grid := buildGrid(in.Options, have, s.OversellDefault)
 	if len(grid) == 0 || len(grid) > variantsCap {

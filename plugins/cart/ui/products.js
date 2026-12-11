@@ -215,6 +215,11 @@ const ProductsTab = (() => {
     const out = [el("div", { className: "row between" },
       el("h2", { textContent: `Products: ${pr.name} \u00b7 entry ${pr.status}` }),
       el("span", {}, editContent(pr), " ", button("Back to products", open)))];
+    if (data.entry_too_many) {
+      out.push(p(`This product has more variants in its entry than the grid allows (${data.max_values || 20} values per option). Reduce them in the entry first.`, "stock-warn"));
+      panel().replaceChildren(...out);
+      return;
+    }
     if (owner) out.push(optionsEditor(data));
     else (data.options || []).forEach((o, i) => out.push(p(`Option ${i + 1} ${o.name}: ${o.values.join(", ")}`)));
     out.push(p(`${live.length} variants \u00b7 cap ${data.cap}`, "muted"));
