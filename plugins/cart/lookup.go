@@ -3,8 +3,13 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 // Hourly counters keep the order lookup and the test send from being used as a
@@ -49,4 +54,65 @@ func lookupList(email string) ([]lookupOrder, error) {
 // pruneLimits deletes the counters of hours that are over.
 func pruneLimits() error {
 	return dbExec(sqlPruneLimits, stamp(now().Add(-2*time.Hour)))
+}
+
+// lookupDoc is the built-in orders_lookup mail: one link per order, newest first.
+func lookupDoc(f flow, origin string, list []lookupOrder) mailDoc {
+	d := mailDoc{Subject: "Your orders"}
+	d.Lead = []string{"Here are links to your orders from the last 2 years."}
+	for _, o := range list {
+		label := "Order " + f.OrderPrefix + strconv.FormatInt(o.Number, 10) + ", " + o.CreatedAt.UTC().Format("2 Jan 2006")
+		d.Links = append(d.Links, [2]string{label, origin + pathOrder + "?" + qT + "=" + o.Token})
+	}
+	return d
+}
+
+// lookupOrders answers POST /orders (CONTRACT.md section 25): the same 303 for
+// every input, so the answer says nothing about which addresses have orders.
+// For a valid address every read runs whatever an earlier one returned, and
+// only the send depends on the result. The mail goes out directly: no queue
+// row, no event, and the address is kept nowhere.
+func lookupOrders(form url.Values) sdk.HTTPResponse {
+	done := see303(pathOrders + "?" + qSent + "=1")
+	email := strings.TrimSpace(form.Get(fieldEmail))
+	if !validEmail(email) {
+		return done
+	}
+	f, errF := readFlow()
+	t, errT := loadMailText(mailOrdersLookup)
+	site, errS := hitLimit(scopeSite)
+	mine, errE := hitLimit(emailScope(email))
+	list, errL := lookupList(email)
+	if err := errors.Join(errF, errT, errS, errE, errL); err != nil {
+		logLine("cart lookup failed: " + hostCode(err))
+		return done
+	}
+	if site > maxLookupsSite || mine > maxLookupsEmail || len(list) == 0 {
+		return done
+	}
+	origin := siteOrigin()
+	if origin == "" {
+		logLine("cart lookup skipped: no site address")
+		return done
+	}
+	d := t.apply(lookupDoc(f, origin, list), mailVars{Shop: shopLabel(f)})
+	d.To = email
+	m, _, err := d.out()
+	if err == nil {
+		err = sendMail(m)
+	}
+	if err != nil {
+		logLine("cart lookup mail failed: " + hostCode(err))
+	}
+	return done
+}
+
+// hostCode is the host error code of err, "error" for anything else. It never
+// carries the message, which could name an address.
+func hostCode(err error) string {
+	var he *sdk.HostError
+	if errors.As(err, &he) {
+		return he.Code
+	}
+	return "error"
 }
