@@ -32,7 +32,7 @@ const SLIP = (hide) => ({
   ok: true, slip: {
     ref: "HL-1042", date: "2027-03-12", method: "delivery", rate_name: "Tracked 48",
     ship: { name: "Test Customer", line1: "12 Elm Road", city: "Leeds", postal_code: "LS6 2AB", country: "GB" },
-    lines: [{ name: "Waffle tea towel", variant: "Moss", sku: "TT-MOS", qty: 1, ...(hide ? {} : { unit: 1000 }) }],
+    lines: [{ name: "Waffle tea towel", variant: "Moss", sku: "TT-MOS", qty: 1, backorder: "Ships in May", ...(hide ? {} : { unit: 1000 }) }],
     note: "It's a gift, no prices please",
     ...(hide ? {} : { totals: { items: 2995, shipping: 300, total: 3295, currency: "GBP" } }),
   },
@@ -218,6 +218,7 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   const addr = find(slip, (n) => n.className === "slip-address")[0];
   assert.ok(addr.children.length > 1 && addr.children.every((c) => c.tag === "div"));
   assert.match(s, /TT-MOS/);
+  assert.match(s, /Waffle tea towel, Moss \(Ships in May\)/);
   assert.match(s, /£10\.00/);
   assert.match(s, /total £32\.95/);
   const hide = find(slip, (n) => n.tag === "input" && n.type === "checkbox")[0];
@@ -229,6 +230,7 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   assert.equal(ctx.routes.filter((r) => r.p === "/admin/orders/5/slip").pop().query.hide_prices, "1");
   assert.doesNotMatch(s, /£/);
   assert.match(s, /TT-MOS/);
+  assert.match(s, /\(Ships in May\)/);
   assert.match(s, /Print this page from your browser/);
   await buttons(slip, "Back")[0].handlers.click();
   assert.equal(slip.hidden, true);
