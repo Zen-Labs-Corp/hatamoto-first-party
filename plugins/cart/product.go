@@ -592,6 +592,9 @@ func applyVariantRows(p *product, r variantRows) {
 			if row.WeightG != nil {
 				p.WeightG = x.WeightG
 			}
+			if x.TaxClass != "" {
+				p.VarExtra[""] = varExtra{TaxClass: x.TaxClass}
+			}
 			continue
 		}
 		if len(p.Variants) >= variantsCap {

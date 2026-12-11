@@ -698,6 +698,23 @@ func TestCheckoutTableTaxReducedVariant(t *testing.T) {
 	}
 }
 
+// A product without options keeps its tax class on the row without a key.
+func TestCheckoutTableTaxReducedNoOptions(t *testing.T) {
+	h := newCoHost(t, cl("p2", "", 1))
+	h.taxRows = `[{"country":"GB","region":"","class":"standard","rate_bp":2000,"shipping_taxed":true},` +
+		`{"country":"GB","region":"","class":"reduced","rate_bp":500,"shipping_taxed":true}]`
+	h.settings = `{"currency":"GBP","tax_mode":"table","prices_include_tax":false,"stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
+	h.variants = func(c call) (string, error) {
+		return `{"options":[],"variants":[{"key":"","price":1000,"tax_class":"reduced","position":0}]}`, nil
+	}
+	postCheckout(t, payForm())
+	a := reserveArgs(h)
+	// 1000 at 5 percent is 50, delivery 395 at 20 percent is 79
+	if a == nil || a[13] != int64(1000+395+129) || a[14] != int64(129) {
+		t.Errorf("reserve args = %v, want total 1524 tax 129", a)
+	}
+}
+
 func TestCheckoutTableTaxReadFailureRefuses(t *testing.T) {
 	h := newCoHost(t, cl("p2", "", 1))
 	h.settings = `{"currency":"GBP","tax_mode":"table","stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
