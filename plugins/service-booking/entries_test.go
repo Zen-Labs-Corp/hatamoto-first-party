@@ -62,7 +62,7 @@ func TestServiceRow(t *testing.T) {
 		{"junk", entry{Status: "published", Attributes: map[string]any{"duration_minutes": "x", "price_from": true}}, 60, nil, 0, true},
 	}
 	for _, c := range cases {
-		r := serviceRow(c.e)
+		r := serviceRow(c.e, "EUR")
 		if r["duration_minutes"] != c.duration || r["price_from_cents"] != c.price || r["sort"] != c.sort || r["active"] != c.active {
 			t.Errorf("%s: %v", c.name, r)
 		}
@@ -304,5 +304,75 @@ func TestPGEntrySync(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM sbk_services`); n != 1 {
 		t.Error("a service row was deleted")
+	}
+}
+
+// A price typed in whole units must print as the same number on the menu and
+// in the JSON-LD, whatever the currency's minor unit is.
+func TestPriceUnitsRoundTrip(t *testing.T) {
+	for _, c := range []struct {
+		cur    string
+		price  any
+		stored int64
+		menu   string
+		ld     string
+	}{
+		{"JPY", 5000.0, 5000, "5000", "5000"},
+		{"EUR", 68.0, 6800, "68", "68.00"},
+		{"EUR", "38.50", 3850, "38.50", "38.50"},
+		{"GBP", 12.5, 1250, "12.50", "12.50"},
+		{"KWD", 12.5, 12500, "12.500", "12.500"},
+	} {
+		e := entry{ID: "s1", Status: "published", Attributes: map[string]any{"price_from": c.price}}
+		stored, _ := serviceRow(e, c.cur)["price_from_cents"].(int64)
+		if stored != c.stored {
+			t.Errorf("%s %v: stored %d, want %d", c.cur, c.price, stored, c.stored)
+		}
+		if got := menuItemOf(e, "", nil, nil, c.cur).Price; got != c.menu {
+			t.Errorf("%s %v: menu %q, want %q", c.cur, c.price, got, c.menu)
+		}
+		if got := priceText(priceFacts{From: &stored}, 0, false, c.cur); got != c.menu {
+			t.Errorf("%s %v: priceText from stored %q, want %q", c.cur, c.price, got, c.menu)
+		}
+		if got := decimalAmount(stored, c.cur); got != c.ld {
+			t.Errorf("%s %v: json-ld %q, want %q", c.cur, c.price, got, c.ld)
+		}
+	}
+}
+
+// failSettings makes settings.get fail on top of the fake host.
+func failSettings() {
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnSettingsGet {
+			return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+		}
+		return inner(fn, args, out)
+	}
+}
+
+func TestSettingsFailureSkipsServicePriceWrites(t *testing.T) {
+	h := newFakeHost(t)
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		if fn == sdk.FnEntitiesGet {
+			return `{"id":"s1","name":"Cut","status":"published"}`, nil
+		}
+		return `{"items":[{"id":"s1","name":"Cut","status":"published"}],"next_cursor":null}`, nil
+	}
+	failSettings()
+	if err := syncServices(); err == nil {
+		t.Error("syncServices must report the settings failure")
+	}
+	fire(t, sdk.EntityUpdated, serviceSchema, "s1")
+	if len(h.dbCalls()) != 0 {
+		t.Errorf("prices written at a guessed scale: %+v", h.dbCalls())
+	}
+	if len(h.logs) != 1 || !strings.Contains(h.logs[0], "s1") {
+		t.Errorf("logs = %v", h.logs)
+	}
+	// The team does not depend on the currency.
+	fire(t, sdk.EntityUpdated, staffSchema, "t1")
+	if len(h.dbCalls()) != 1 {
+		t.Errorf("team write skipped: %+v", h.dbCalls())
 	}
 }

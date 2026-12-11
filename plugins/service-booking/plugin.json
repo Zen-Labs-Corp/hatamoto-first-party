@@ -15,7 +15,7 @@
   "allowed_hosts": ["api.stripe.com"],
   "request_headers": ["stripe-signature"],
   "page_paths": ["/appointments", "/appointments/details", "/appointments/confirmed", "/my-appointment", "/gift-vouchers", "/voucher"],
-  "funcs": ["price_line", "bookable", "staff_line"],
+  "funcs": ["price_line", "bookable", "staff_line", "menu", "team"],
   "ui": { "title": "Appointments", "roles": ["owner", "editor"] },
   "routes": [
     { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] },
@@ -44,7 +44,14 @@
       "entity.updated": 5000,
       "entity.deleted": 5000,
       "http_handle": 10000,
-      "on_cron_maintain": 10000
+      "on_cron_maintain": 10000,
+      "func_price_line": 1000,
+      "func_bookable": 1000,
+      "func_staff_line": 1000,
+      "func_menu": 1000,
+      "func_team": 1000,
+      "jsonld.enrich": 1000,
+      "render.site_graph": 1000
     }
   },
   "cron": [

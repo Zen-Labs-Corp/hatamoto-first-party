@@ -369,6 +369,26 @@ Any change forced by `hatamoto kit check` or core's shape rules is recorded here
 - The schema files live in `kit-schemas/` with their settings files; `check-kit.sh` step 4 diffs them against the kit.
 - `duration_minutes` is required; a multiple of 5 is checked by the plugin, not the schema.
 
+## 22. Menu additions
+
+Added by the menu part. Earlier sections keep their names; these rows extend them.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| funcs | `menu`, `team` | menu | `plugin_service_booking_menu <category> <selector> <field>` and `plugin_service_booking_team <selector> <field>`: plain text from a snapshot of the published `service` and `team-member` entries and the plugin's rows, rebuilt at most every 15 seconds per instance, so right after an edit another instance can still answer from an older snapshot, and a page rendered then stays cached for up to `HATAMOTO_PAGE_CACHE_TTL`. Selector: a number (position in the ordered list, for `menu` filtered by category) or a string (entry id, slug or the end of its path). Fields of `menu`: `name`, `url`, `price`, `time`, `meta`, `book`, `id`, `group`, `cat`; of `team`: `name`, `url`, `role`, `specs`, `days`, `photo`, `book`, `id`. Unknown or out of range: empty. Only the plugin's own sections call them. Sections render a row from one snapshot: one index call reads the `id`, then every other field is read by that id (`menu "" <id> <field>`, `team <id> <field>`), and a row whose id the answering snapshot lacks is skipped |
+| section 13 data note | entries reach the sections through `menu` and `team` | menu | plugin templates cannot call core funcs such as `query`; where section 13 says "through core's `query` func", read these funcs |
+| `render.site_graph` | home only (`/`, `/<segment>`) | menu | adds `hasOfferCatalog` (active services, at most 50) and a `ReserveAction` to `/appointments` to the Organization node, each only when no core node prints it; checks before any host call; never a `@type`; returns every node |
+| `jsonld.enrich` details | `service` entries | menu | `@type` `Service` only when generic; `offers` with a price or a `PriceSpecification` and the booking `url` when bookable; duration is not printed (no schema.org property) |
+| `price_line` second argument | `price_to` in whole units, optional | menu | text: `X to Y` when `price_to` is set and higher, `from L` when per-person prices differ, else `X`; bare amounts, no currency code; the `menu` field `price` uses the same rule |
+| currency change | stored prices follow the currency at the last entry sync | menu | service prices from entries are stored in the minor units of the currency set at sync time; after changing `currency`, open the plugin admin once (or wait for the hourly sync) to rewrite them; amounts typed in the admin are kept as typed |
+| `staff_line` text | roles, else names | menu | active bookable staff who do the service, staff order, at most 3, `a, b or c`; also the first part of the `menu` field `meta` |
+| `bookable` | `1` | menu | the service row exists, is active and `bookable_online`; the `menu` field `book` uses the same rule |
+| `service_menu` order | categories by their first service in `order` | menu | computed by the plugin: `order` ascending (missing last), then newest published, then id; services without a category last, no heading; at most 100 services shown |
+| `book_button` label | `Book with <name>` when `staff` resolves to a bookable team member, else `Book` | menu | `label` wins; `service` and `staff` resolve by entry id, slug or path end among all published entries; an unresolved or not bookable `staff` is left out of the link |
+| `team_grid` Book link | `Book with <name>` to `/appointments?staff=<id>` | menu | only when the person's staff row is active and bookable |
+| markup | plain `h2`, `h3`, `ul`, `li`, `a`, `span`, `p`, `img` inside the section 17 hooks | menu | no new class hooks |
+| `limits.hook_timeouts_ms` | `func_price_line`, `func_bookable`, `func_staff_line`, `func_menu`, `func_team`, `jsonld.enrich`, `render.site_graph`: 1000 | menu | |
+
 ## Appendix: service schema
 
 ```json

@@ -181,7 +181,8 @@ func TestContractScaffoldSettings(t *testing.T) {
 	}
 }
 
-// TestContractPagePathsAndFuncs: the six section 4 paths and the section 1 funcs.
+// TestContractPagePathsAndFuncs: the six section 4 paths and the funcs of
+// sections 1 and 22.
 func TestContractPagePathsAndFuncs(t *testing.T) {
 	m := loadManifest(t)
 	var paths []string
@@ -193,16 +194,19 @@ func TestContractPagePathsAndFuncs(t *testing.T) {
 	if !reflect.DeepEqual(paths, m.PagePaths) {
 		t.Errorf("page_paths = %v, CONTRACT.md section 4 has %v", m.PagePaths, paths)
 	}
+	// The funcs of section 1, then the funcs section 22 adds.
 	var funcs []string
-	for _, r := range contractRows(contractSection(t, "1")) {
-		if r[0] == "funcs" {
-			for _, g := range backticked.FindAllStringSubmatch(r[1], -1) {
-				funcs = append(funcs, g[1])
+	for _, sec := range []string{"1", "22"} {
+		for _, r := range contractRows(contractSection(t, sec)) {
+			if r[0] == "funcs" {
+				for _, g := range backticked.FindAllStringSubmatch(r[1], -1) {
+					funcs = append(funcs, g[1])
+				}
 			}
 		}
 	}
 	if !reflect.DeepEqual(funcs, m.Funcs) {
-		t.Errorf("funcs = %v, CONTRACT.md section 1 has %v", m.Funcs, funcs)
+		t.Errorf("funcs = %v, CONTRACT.md sections 1 and 22 have %v", m.Funcs, funcs)
 	}
 	for _, f := range m.Funcs {
 		if !strings.Contains(readFile(t, "exports_wasip1.go"), "//go:wasmexport func_"+f+"\n") {

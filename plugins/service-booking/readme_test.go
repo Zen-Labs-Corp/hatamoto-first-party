@@ -68,6 +68,20 @@ func TestReadmeDataKept(t *testing.T) {
 	}
 }
 
+// The menu sections, the price rule, the order and the refresh time are
+// documented.
+func TestReadmeMenu(t *testing.T) {
+	readme := readFile(t, "README.md")
+	for _, want := range []string{"service_menu", "team_grid", "book_button", "section-dispatch", "/appointments?service=", "Order", "from", "15 seconds"} {
+		if !strings.Contains(readme, want) {
+			t.Errorf("README does not mention %q", want)
+		}
+	}
+	if strings.Contains(readme, "render nothing yet") {
+		t.Error("README still says the template functions render nothing")
+	}
+}
+
 func TestChangelogVersion(t *testing.T) {
 	if want := "## " + loadManifest(t).Version; !strings.Contains(readFile(t, "CHANGELOG.md"), want) {
 		t.Errorf("CHANGELOG.md has no %q", want)

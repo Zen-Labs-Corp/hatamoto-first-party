@@ -319,15 +319,15 @@ func TestManifestWasmExports(t *testing.T) {
 	}
 }
 
-// TestManifestPagePaths pins the six page paths and the three funcs of the
-// contract (sections 1 and 4).
+// TestManifestPagePaths pins the six page paths and the funcs of the
+// contract: the three section 1 funcs and the two section 22 funcs.
 func TestManifestPagePaths(t *testing.T) {
 	m := loadManifest(t)
 	paths := []string{"/appointments", "/appointments/details", "/appointments/confirmed", "/my-appointment", "/gift-vouchers", "/voucher"}
 	if !slices.Equal(m.PagePaths, paths) {
 		t.Errorf("page_paths = %v", m.PagePaths)
 	}
-	if !slices.Equal(m.Funcs, []string{"price_line", "bookable", "staff_line"}) {
+	if !slices.Equal(m.Funcs, []string{"price_line", "bookable", "staff_line", "menu", "team"}) {
 		t.Errorf("funcs = %v", m.Funcs)
 	}
 }
@@ -350,14 +350,34 @@ func TestManifestNoPublicSurface(t *testing.T) {
 			t.Errorf("plugin.json has %q", k)
 		}
 	}
-	for _, hook := range []string{"render.page", "jsonld.enrich", "on_cron_mail"} {
+	for _, hook := range []string{"render.page", "on_cron_mail"} {
 		if _, ok := m.Limits.HookTimeouts[hook]; ok {
 			t.Errorf("hook timeout %q is declared", hook)
 		}
+	}
+	if got := m.Limits.HookTimeouts["jsonld.enrich"]; got != 1000 {
+		t.Errorf("jsonld.enrich timeout = %d, want 1000", got)
 	}
 	for _, c := range m.Cron {
 		if c.Name == "mail" {
 			t.Error("cron job mail is declared")
 		}
+	}
+}
+
+// TestManifestSiteGraph: the site graph filter has its timeout and the plugin
+// never asks to replace the graph.
+func TestManifestSiteGraph(t *testing.T) {
+	m := loadManifest(t)
+	if got := m.Limits.HookTimeouts["render.site_graph"]; got != 1000 {
+		t.Errorf("render.site_graph timeout = %d, want 1000", got)
+	}
+	for _, p := range m.Permissions {
+		if p == "site.graph" {
+			t.Error("the plugin must not ask to replace the site graph")
+		}
+	}
+	if strings.Contains(readFile(t, "plugin.json"), "replace_site_graph") {
+		t.Error("replace_site_graph is set")
 	}
 }

@@ -38,3 +38,15 @@ func funcBookableExport() int32 { return guest.Run(guest.FuncExport("bookable"))
 
 //go:wasmexport func_staff_line
 func funcStaffLineExport() int32 { return guest.Run(guest.FuncExport("staff_line")) }
+
+//go:wasmexport func_menu
+func funcMenuExport() int32 { return guest.Run(guest.FuncExport("menu")) }
+
+//go:wasmexport func_team
+func funcTeamExport() int32 { return guest.Run(guest.FuncExport("team")) }
+
+//go:wasmexport filter_jsonld_enrich
+func filterJSONLDEnrichExport() int32 { return guest.Run(sdk.JSONLDEnrich.Export()) }
+
+//go:wasmexport filter_render_site_graph
+func filterRenderSiteGraphExport() int32 { return guest.Run(sdk.RenderSiteGraph.Export()) }
