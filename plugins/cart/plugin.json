@@ -48,7 +48,9 @@
     { "method": "POST", "path": "/admin/zones" },
     { "method": "GET", "path": "/admin/pickups" },
     { "method": "POST", "path": "/admin/pickups" },
-    { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] }
+    { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/tax" },
+    { "method": "POST", "path": "/admin/tax" }
   ],
   "cron": [
     { "name": "maintain", "every": "5m" },

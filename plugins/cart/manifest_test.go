@@ -92,7 +92,7 @@ func TestManifestDiscovery(t *testing.T) {
 	if want := (&sdk.AdminUI{Title: "Shop", Roles: []string{"owner", "editor"}}); !reflect.DeepEqual(m.UI, want) {
 		t.Errorf("ui = %+v, want %+v", m.UI, want)
 	}
-	if len(m.Routes) != 25 {
+	if len(m.Routes) != 27 {
 		t.Fatalf("routes = %v", m.Routes)
 	}
 	for i, p := range []string{"/add", "/update", "/remove", "/note", "/checkout", "/pay", "/stripe/webhook", "/withdraw"} {
@@ -115,6 +115,7 @@ func TestManifestDiscovery(t *testing.T) {
 		{"GET", "/admin/zones", true}, {"POST", "/admin/zones", true},
 		{"GET", "/admin/pickups", true}, {"POST", "/admin/pickups", true},
 		{"GET", "/admin/status", false},
+		{"GET", "/admin/tax", true}, {"POST", "/admin/tax", true},
 	}
 	for i, a := range admin {
 		r := m.Routes[9+i]
