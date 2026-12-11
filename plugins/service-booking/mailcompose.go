@@ -1,0 +1,227 @@
+package main
+
+import (
+	"html/template"
+	"strconv"
+	"strings"
+)
+
+// A mail is built from one small document: paragraphs, label and value rows,
+// links and the salon's contact. The same document gives the text and the HTML
+// part, so the two never differ. Every mail is a service message about one
+// booking: facts and links, nothing else.
+type mailDoc struct {
+	Subject string
+	To      string
+	Lead    []string
+	Rows    [][2]string
+	After   []string
+	Links   [][2]string // label, URL
+	Foot    []string
+}
+
+var mailTmpl = template.Must(template.New("mail").Parse(`{{range .Lead}}<p>{{.}}</p>
+{{end}}{{if .Rows}}<table>{{range .Rows}}<tr><td>{{index . 0}}</td><td>{{index . 1}}</td></tr>
+{{end}}</table>
+{{end}}{{range .After}}<p>{{.}}</p>
+{{end}}{{range .Links}}<p>{{index . 0}}: <a href="{{index . 1}}">{{index . 1}}</a></p>
+{{end}}{{if .Foot}}<hr>
+{{range .Foot}}<p>{{.}}</p>
+{{end}}{{end}}`))
+
+func (d mailDoc) text() string {
+	var b strings.Builder
+	for _, l := range d.Lead {
+		b.WriteString(l + "\n\n")
+	}
+	for _, r := range d.Rows {
+		b.WriteString(r[0] + ": " + r[1] + "\n")
+	}
+	if len(d.Rows) > 0 {
+		b.WriteString("\n")
+	}
+	for _, l := range d.After {
+		b.WriteString(l + "\n\n")
+	}
+	for _, l := range d.Links {
+		b.WriteString(l[0] + ": " + l[1] + "\n")
+	}
+	if len(d.Links) > 0 {
+		b.WriteString("\n")
+	}
+	for _, l := range d.Foot {
+		b.WriteString(l + "\n")
+	}
+	return b.String()
+}
+
+func (d mailDoc) out() (outMail, bool, error) {
+	var h strings.Builder
+	if err := mailTmpl.Execute(&h, d); err != nil {
+		return outMail{}, false, err
+	}
+	return outMail{To: d.To, Subject: d.Subject, Text: d.text(), HTML: h.String()}, true, nil
+}
+
+// compose builds the message of one queue row. ok is false when there is
+// nothing to send: the ref does not read, the booking is gone or not in the
+// state the mail needs, or the recipient is not an address. The mail is built
+// from the booking as it is now, never from what it was when the row was
+// queued.
+func compose(kind, ref, to string, env mailEnv) (outMail, bool, error) {
+	id, rest, ok := splitMailRef(ref)
+	if !ok || to == "" || !validEmail(to) {
+		return outMail{}, false, nil
+	}
+	var b *flowBooking
+	if err := dbJSON(bookingByIDSQL, &b, id); err != nil || b == nil {
+		return outMail{}, false, err
+	}
+	doc, ok := composeDoc(kind, rest, b, env)
+	if !ok {
+		return outMail{}, false, nil
+	}
+	doc.To = to
+	return doc.out()
+}
+
+// splitMailRef cuts "<id>" or "<id>:<rest>" into the booking id and the rest.
+func splitMailRef(ref string) (int64, string, bool) {
+	idText, rest, _ := strings.Cut(ref, ":")
+	id, err := strconv.ParseInt(idText, 10, 64)
+	return id, rest, err == nil && id > 0
+}
+
+// composeDoc is the content of each kind; rest is the part of the ref after
+// the booking id.
+func composeDoc(kind, rest string, b *flowBooking, env mailEnv) (mailDoc, bool) {
+	set := env.set
+	start := b.start()
+	switch kind {
+	case mailConfirmation:
+		if b.Status != "confirmed" {
+			return mailDoc{}, false
+		}
+		doc := clientDoc("Your appointment on "+whenText(start, set.Loc), "Your appointment is booked.", b, env)
+		doc.After = []string{reminderText(set.ReminderHours), "You can move it online until " + whenText(freeUntil(start, set), set.Loc) +
+			". You can cancel at any time."}
+		return withLinks(doc, b, env), true
+	case mailChanged:
+		if b.Status != "confirmed" {
+			return mailDoc{}, false
+		}
+		doc := clientDoc("Your appointment moved to "+whenText(start, set.Loc), "Your appointment is moved to a new time.", b, env)
+		return withLinks(doc, b, env), true
+	case mailReminder:
+		at, err := strconv.ParseInt(rest, 10, 64)
+		if b.Status != "confirmed" || err != nil || at != start.Unix() || !start.After(now()) {
+			return mailDoc{}, false
+		}
+		doc := clientDoc("Reminder: your appointment on "+whenText(start, set.Loc), "This is a reminder of your appointment.", b, env)
+		return withLinks(doc, b, env), true
+	case mailCancelled:
+		if b.Status != "cancelled" {
+			return mailDoc{}, false
+		}
+		b.Tests = nil // a cancelled treatment cancels its test visit too
+		return clientDoc("Your appointment on "+whenText(start, set.Loc)+" is cancelled", "Your appointment is cancelled.", b, env), true
+	case mailOwner:
+		return ownerDoc(rest, b, env)
+	}
+	return mailDoc{}, false
+}
+
+// ownerDoc is the notice to the contact address. rest is "new",
+// "moved:<n>" or "cancelled".
+func ownerDoc(rest string, b *flowBooking, env mailEnv) (mailDoc, bool) {
+	when := whenText(b.start(), env.set.Loc)
+	who := mailText(capRunes(b.ClientName, 80))
+	var subject, lead string
+	switch {
+	case rest == "new" && b.Status == "confirmed":
+		subject, lead = "New booking: "+who+", "+when, "A client booked online."
+	case strings.HasPrefix(rest, "moved:") && b.Status == "confirmed":
+		subject, lead = "Booking moved: "+who+", "+when, "A client moved a booking."
+	case rest == "cancelled" && b.Status == "cancelled":
+		b.Tests = nil
+		subject, lead = "Booking cancelled: "+who+", "+when, "A client cancelled a booking."
+	default:
+		return mailDoc{}, false
+	}
+	rows := append([][2]string{{"Client", who}}, visitRows(b, env)...)
+	return mailDoc{Subject: subject, Lead: []string{lead}, Rows: rows}, true
+}
+
+// clientDoc is the mail every client kind starts from: the greeting, the
+// facts of the visit and the salon's address and phone.
+func clientDoc(subject, lead string, b *flowBooking, env mailEnv) mailDoc {
+	return mailDoc{Subject: subject, Lead: []string{greeting(b), lead}, Rows: visitRows(b, env), Foot: salonFoot(env.set)}
+}
+
+// greeting is "Hello Ana,".
+func greeting(b *flowBooking) string {
+	if first := mailText(firstName(b.ClientName)); first != "" {
+		return "Hello " + first + ","
+	}
+	return "Hello,"
+}
+
+// visitRows are the facts of the booking: services, time, person, room, the
+// test visits and the reference.
+func visitRows(b *flowBooking, env mailEnv) [][2]string {
+	loc := env.set.Loc
+	rows := [][2]string{
+		{"Services", mailText(b.serviceNames())},
+		{"When", whenText(b.start(), loc) + " to " + b.end().In(loc).Format("15:04")},
+	}
+	if b.StaffName != "" {
+		rows = append(rows, [2]string{"With", mailText(b.StaffName)})
+	}
+	var rooms []string
+	for _, it := range b.Items {
+		if it.Room != "" && !containsString(rooms, it.Room) {
+			rooms = append(rooms, mailText(it.Room))
+		}
+	}
+	if len(rooms) > 0 {
+		rows = append(rows, [2]string{"Room", strings.Join(rooms, ", ")})
+	}
+	for _, t := range b.Tests {
+		rows = append(rows, [2]string{"Test visit", mailText(t.Name) + ", " + whenText(parseUTC(t.StartsAt), loc)})
+	}
+	return append(rows, [2]string{"Booking", mailText(b.Ref)})
+}
+
+func containsString(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+// withLinks adds the manage and calendar links. Without a site address or a
+// key the mail goes out without them.
+func withLinks(doc mailDoc, b *flowBooking, env mailEnv) mailDoc {
+	if env.origin == "" || env.key == nil || b.Secret == "" {
+		return doc
+	}
+	doc.Links = [][2]string{
+		{"Move or cancel your appointment", env.origin + manageHref(env.key, b.Secret)},
+		{"Add to your calendar", env.origin + icsHref(env.key, b.Secret)},
+	}
+	return doc
+}
+
+// salonFoot is the address and phone from the settings.
+func salonFoot(set settings) []string {
+	var foot []string
+	if set.Address != "" {
+		foot = append(foot, mailText(set.Address))
+	}
+	if set.Phone != "" {
+		foot = append(foot, "Phone: "+mailText(set.Phone))
+	}
+	return foot
+}

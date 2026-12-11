@@ -20,6 +20,7 @@ type flowItem struct {
 	EndsAt     string `json:"ends_at"`
 	Minutes    int    `json:"minutes"`
 	Buffer     int    `json:"buffer"`
+	Room       string `json:"room"`
 }
 
 // flowTest is the test visit booked for a treatment.
@@ -34,7 +35,8 @@ type flowTest struct {
 // flowBooking is a booking found by the secret of a token: what the confirmed
 // and manage pages need. The client's email never leaves the database here.
 type flowBooking struct {
-	Secret     string     `json:"-"` // from the token, never from the row
+	Secret     string     `json:"secret"`
+	Ref        string     `json:"ref"`
 	ID         int64      `json:"id"`
 	Status     string     `json:"status"`
 	StartsAt   string     `json:"starts_at"`
@@ -47,16 +49,18 @@ type flowBooking struct {
 	Tests      []flowTest `json:"tests"`
 }
 
-// bookingBySecretSQL reads a visit by its secret in ONE statement: the
-// service lines, and the test visits that are still on (held or confirmed).
-// A test visit has no secret, so only the treatment is found.
-const bookingBySecretSQL = `SELECT (SELECT jsonb_build_object('id', b.id, 'status', b.status, 'starts_at', b.starts_at, 'ends_at', b.ends_at,
+// bookingSelectSQL reads a visit in ONE statement: the service lines, and the
+// test visits that are still on (held or confirmed). It ends before the
+// condition that picks the row; each condition asks for a row with no parent,
+// so only a treatment is found, never a test visit.
+const bookingSelectSQL = `SELECT (SELECT jsonb_build_object('id', b.id, 'ref', b.ref, 'secret', COALESCE(b.secret, ''), 'status', b.status, 'starts_at', b.starts_at, 'ends_at', b.ends_at,
    'moves', b.moves, 'staff_id', COALESCE(b.staff_id, 0),
    'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = b.staff_id), ''),
    'client_name', COALESCE((SELECT c.name FROM sbk_clients c WHERE c.id = b.client_id), ''),
    'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('position', i.position, 'service_id', i.service_id, 'name', sv.name,
        'staff_id', i.staff_id, 'resource_id', COALESCE(i.resource_id, 0), 'starts_at', i.starts_at, 'ends_at', i.ends_at,
-       'minutes', i.duration_minutes, 'buffer', i.buffer_after_minutes) ORDER BY i.position)
+       'minutes', i.duration_minutes, 'buffer', i.buffer_after_minutes,
+       'room', COALESCE((SELECT r.name FROM sbk_resources r WHERE r.id = i.resource_id), '')) ORDER BY i.position)
      FROM sbk_booking_items i JOIN sbk_services sv ON sv.service_id = i.service_id
      WHERE i.booking_id = b.id AND i.kind = 'service'), '[]'::jsonb),
    'tests', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', t.id, 'status', t.status, 'name', sv.name,
@@ -64,7 +68,13 @@ const bookingBySecretSQL = `SELECT (SELECT jsonb_build_object('id', b.id, 'statu
      FROM sbk_bookings t JOIN sbk_booking_items i ON i.booking_id = t.id AND i.kind = 'test'
        JOIN sbk_services sv ON sv.service_id = i.service_id
      WHERE t.parent_booking_id = b.id AND t.status IN ('held', 'confirmed')), '[]'::jsonb))
-  FROM sbk_bookings b WHERE b.secret = $1::text AND b.parent_booking_id IS NULL)`
+  FROM sbk_bookings b WHERE `
+
+// bookingBySecretSQL finds the visit by the secret of a token ($1).
+const bookingBySecretSQL = bookingSelectSQL + `b.secret = $1::text AND b.parent_booking_id IS NULL)`
+
+// bookingByIDSQL finds the visit by its id ($1): the mail queue names it so.
+const bookingByIDSQL = bookingSelectSQL + `b.id = $1::bigint AND b.parent_booking_id IS NULL)`
 
 // bookingByToken is the booking a token of this kind opens. ok is false for
 // a bad, tampered or other-kind token and for an unknown booking, all alike.
