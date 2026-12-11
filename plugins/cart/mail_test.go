@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
 )
@@ -273,8 +274,13 @@ func TestMailSubjectIsOneLine(t *testing.T) {
 	}
 	long := strings.Repeat("é", 300)
 	_ = sendMail(outMail{To: "owner@example.com", Subject: long})
-	if n := len([]rune(h.mails[1]["subject"].(string))); n != maxSubject {
-		t.Errorf("%d runes", n)
+	if n := len(h.mails[1]["subject"].(string)); n != maxSubject {
+		t.Errorf("%d bytes", n)
+	}
+	// 3-byte runes: the cut falls inside a rune and walks back to its start
+	_ = sendMail(outMail{To: "owner@example.com", Subject: strings.Repeat("日", 100)})
+	if got := h.mails[2]["subject"].(string); len(got) != 198 || !utf8.ValidString(got) {
+		t.Errorf("subject = %d bytes, valid %v", len(got), utf8.ValidString(got))
 	}
 }
 

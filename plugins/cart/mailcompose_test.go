@@ -28,8 +28,11 @@ func TestMailTextValidate(t *testing.T) {
 		t    mailText
 		bad  int
 	}{
-		{"subject 150", mailText{Subject: long(150)}, 0},
-		{"subject 151", mailText{Subject: long(151)}, 1},
+		{"subject 150", mailText{Subject: strings.Repeat("a", 150)}, 0},
+		{"subject 151", mailText{Subject: strings.Repeat("a", 151)}, 1},
+		{"subject 100 two-byte", mailText{Subject: long(100)}, 0},
+		{"subject 101 two-byte", mailText{Subject: long(101)}, 1},
+		{"subject 70 three-byte", mailText{Subject: strings.Repeat("日", 70)}, 1},
 		{"subject newline", mailText{Subject: "a\nb"}, 1},
 		{"subject return", mailText{Subject: "a\rb"}, 1},
 		{"intro 2000", mailText{Intro: long(2000)}, 0},

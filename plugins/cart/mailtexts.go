@@ -73,6 +73,8 @@ func subjectErrs(s string) []string {
 	var errs []string
 	if utf8.RuneCountInString(s) > maxMailSubject {
 		errs = append(errs, "Subject: at most 150 characters.")
+	} else if len(s) > maxSubject {
+		errs = append(errs, "Subject: too long (at most 200 bytes; accented and non-Latin letters count for more than one).")
 	}
 	if strings.IndexFunc(s, unicode.IsControl) >= 0 {
 		errs = append(errs, "Subject: one line only.")

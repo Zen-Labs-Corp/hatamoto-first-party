@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
@@ -92,11 +93,23 @@ func validEmail(s string) bool {
 	return err == nil && a.Address == s && len(s) <= 254
 }
 
+// capBytes cuts s to at most n bytes, on a rune boundary: the host limits a
+// subject in bytes.
+func capBytes(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
+
 // sendMail sends one message to one recipient. The subject is one line.
 func sendMail(m outMail) error {
 	return callHost(sdk.FnMailSend, map[string]any{
 		"to":      []string{m.To},
-		"subject": capRunes(plainText(m.Subject, false), maxSubject),
+		"subject": capBytes(plainText(m.Subject, false), maxSubject),
 		"text":    m.Text,
 		"html":    m.HTML,
 	}, nil)
