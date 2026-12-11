@@ -62,7 +62,7 @@ func pagePay(p sdk.PageContext, set settings, key []byte, secret string, h *held
 		}
 		c["deposit_label"], c["to_pay"], c["to_pay_now"] = label, amountText(v.Deposit, v.Currency), amountText(v.Deposit, v.Currency)
 		c["policy"] = "You can move or cancel free until " + freeBy + ". After that the deposit is kept."
-		c["button"] = "Pay deposit"
+		c["button"], c["button_hint"] = "Pay deposit", "You enter your card on Stripe's page."
 	default:
 		c["card_text"] = "We save your card with Stripe. Nothing is charged now."
 		c["fee_text"] = "If you miss the visit without cancelling, a " + amountText(v.Fee, v.Currency) + " no-show fee is charged."

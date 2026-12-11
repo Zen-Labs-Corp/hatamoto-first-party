@@ -16,5 +16,6 @@
 <p><label><input type="checkbox" name="agree" value="1" required> {{$c.agree_label}}</label></p>
 <input type="hidden" name="t" value="{{$c.token}}">
 <button type="submit">{{$c.button}}</button>
-</form>
+{{with $c.button_hint}}<p class="sbk-hint">{{.}}</p>
+{{end}}</form>
 {{end}}</section>{{end}}{{end}}
