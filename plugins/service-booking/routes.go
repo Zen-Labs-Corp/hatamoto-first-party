@@ -13,6 +13,9 @@ func init() { guest.OnHTTP(serve) }
 // serve answers the routes. It never returns a Go error and never puts host
 // or database error text in a body.
 func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
+	if res, ok := servePublic(r); ok {
+		return res, nil
+	}
 	if res, ok := serveAdmin(r); ok {
 		return res, nil
 	}

@@ -1,0 +1,62 @@
+package main
+
+// Every contract string of the public flow lives here: paths, routes, query
+// keys, steps, token kinds and mail kinds.
+
+const (
+	routePrefix = "/p/service-booking"
+
+	pathSlots     = "/appointments"
+	pathDetails   = "/appointments/details"
+	pathConfirmed = "/appointments/confirmed"
+	pathManage    = "/my-appointment"
+
+	routeHold    = "/book/hold"
+	routeDetails = "/book/details"
+	routeConfirm = "/book/confirm"
+	routeMove    = "/my-booking/move"
+	routeCancel  = "/my-booking/cancel"
+	routeICS     = "/ics/{token}"
+)
+
+// Query keys of the pages.
+const (
+	qService = "service"
+	qStaff   = "staff"
+	qDate    = "date"
+	qToken   = "t"
+	qStep    = "step"
+)
+
+// Steps: the notice a redirect asks the page to show.
+const (
+	stepTaken   = "taken"
+	stepExpired = "expired"
+	stepCall    = "call"
+	stepBusy    = "busy"
+	stepGone    = "gone"
+	stepFix     = "fix"
+	stepTest    = "test"
+)
+
+// Token kinds: the kind is inside the MAC, so a token of one kind never opens
+// another.
+const (
+	kindHold    = "hold"
+	kindBooking = "booking"
+	kindICS     = "ics"
+)
+
+// Mail kinds of sbk_mail_queue.
+const (
+	mailConfirmation = "confirmation"
+	mailReminder     = "reminder"
+	mailChanged      = "changed"
+	mailCancelled    = "cancelled"
+	mailOwner        = "owner_notice"
+)
+
+const (
+	maxServices  = 4  // services in one visit
+	maxLiveHolds = 30 // live holds on the whole site
+)
