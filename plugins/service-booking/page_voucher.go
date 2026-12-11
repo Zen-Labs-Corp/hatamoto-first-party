@@ -211,8 +211,8 @@ func pageVoucherView(p sdk.PageContext, set settings) sdk.PageContext {
 		c["state"] = "ok"
 		c["code"] = v.Code
 		c["valid_until"] = "Valid until " + dayText(v.ExpiresOn)
-		c["book_href"], c["book_label"] = pathSlots, "Book an appointment"
-		c["hint"] = "Enter the code on the payment step when you book, or show it at the salon. You can print this page."
+		c["book_href"], c["book_label"] = pathSlots, "Book with this voucher"
+		c["hint"] = "Enter the code on the payment step when you book, or show it at the salon."
 		if v.Balance < v.Amount {
 			c["left"] = amountText(v.Balance, v.Currency) + " left"
 		}

@@ -25,9 +25,9 @@ func TestDayText(t *testing.T) {
 func TestVoucherSectionsEscapeAndStayInsideTheirState(t *testing.T) {
 	view := renderFlow(t, "sbk_voucher_view", map[string]any{
 		"title": "Gift voucher", "state": "ok", "amount": "50 EUR", "code": "GV-9D3F-W7HA", "to": "Cy", "from": "Bea",
-		"message": "<script>alert(1)</script>", "valid_until": "Valid until 19 Dec 2031", "hint": "h", "book_href": "/appointments", "book_label": "Book",
+		"message": "<script>alert(1)</script>", "valid_until": "Valid until 19 Dec 2031", "hint": "h", "book_href": "/appointments", "book_label": "Book with this voucher",
 	})
-	for _, want := range []string{`class="sbk-voucher__code">GV-9D3F-W7HA</p>`, "For Cy", "From Bea", "Valid until 19 Dec 2031", "&lt;script&gt;alert(1)&lt;/script&gt;"} {
+	for _, want := range []string{`<a class="sbk-book-btn" href="/appointments">Book with this voucher</a>`, "Print this page to give it by hand.", `class="sbk-voucher__code">GV-9D3F-W7HA</p>`, "For Cy", "From Bea", "Valid until 19 Dec 2031", "&lt;script&gt;alert(1)&lt;/script&gt;"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("voucher view lacks %q:\n%s", want, view)
 		}

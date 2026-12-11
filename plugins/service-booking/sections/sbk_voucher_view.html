@@ -7,6 +7,7 @@
 {{end}}{{with $c.message}}<p>{{.}}</p>
 {{end}}<p>{{$c.valid_until}}</p>
 <p>{{$c.hint}}</p>
-<p><a href="{{$c.book_href}}">{{$c.book_label}}</a></p>
+<p><a class="sbk-book-btn" href="{{$c.book_href}}">{{$c.book_label}}</a></p>
+<p class="sbk-hint">Print this page to give it by hand.</p>
 {{else}}<p>{{$c.text}}</p>
 {{end}}</section>{{end}}{{end}}
