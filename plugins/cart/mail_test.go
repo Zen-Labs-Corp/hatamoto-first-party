@@ -594,3 +594,64 @@ func TestMailComposeTaxRowOnlyWhenExclusive(t *testing.T) {
 		t.Errorf("an inclusive order lists a Tax row:\n%s", m.Text)
 	}
 }
+
+// eventCalls are the timeline writes the host saw.
+func (h *mailHostT) eventCalls() []call {
+	var out []call
+	for _, c := range h.calls {
+		if c.sql == sqlMailEvent {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func TestDrainWritesMailEventForCustomerKind(t *testing.T) {
+	h := newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com"}),
+		queuedMail{ID: 5, Kind: mailOrderConfirmed, OrderID: 7})
+	if err := drainMail(never, 10); err != nil {
+		t.Fatal(err)
+	}
+	ev := h.eventCalls()
+	if len(h.mails) != 1 || len(ev) != 1 {
+		t.Fatalf("%d mails, %d events", len(h.mails), len(ev))
+	}
+	if ev[0].args[0] != int64(7) || ev[0].args[2] != mailOrderConfirmed {
+		t.Errorf("event args = %v, want order 7 and the kind", ev[0].args)
+	}
+	for _, a := range ev[0].args {
+		if s, _ := a.(string); strings.Contains(s, "@") {
+			t.Errorf("an event argument holds an address: %q", s)
+		}
+	}
+	assertGuardWords(t, sqlMailEvent)
+
+	// A mail that was not sent (no recipient) or failed leaves no event.
+	h = newMailHost(t, orderJSON(map[string]any{"email": ""}), queuedMail{ID: 5, Kind: mailOrderConfirmed, OrderID: 7})
+	if err := drainMail(never, 10); err != nil || len(h.eventCalls()) != 0 {
+		t.Errorf("a dropped entry wrote %d events (err %v)", len(h.eventCalls()), err)
+	}
+	h = newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com"}), queuedMail{ID: 5, Kind: mailOrderConfirmed, OrderID: 7})
+	orig := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnMailSend {
+			return errors.New("refused")
+		}
+		return orig(fn, args, out)
+	}
+	defer func() { callHost = orig }()
+	if err := drainMail(never, 10); err != nil || len(h.eventCalls()) != 0 {
+		t.Errorf("a failed send wrote %d events (err %v)", len(h.eventCalls()), err)
+	}
+}
+
+func TestDrainSkipsOwnerKindEvent(t *testing.T) {
+	h := newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com"}),
+		queuedMail{ID: 6, Kind: mailOwnerNewOrder, OrderID: 7})
+	if err := drainMail(never, 10); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.mails) != 1 || len(h.eventCalls()) != 0 {
+		t.Errorf("%d mails, %d events; an owner mail is not on the buyer's timeline", len(h.mails), len(h.eventCalls()))
+	}
+}

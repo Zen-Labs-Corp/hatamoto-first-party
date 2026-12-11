@@ -536,3 +536,21 @@ func TestPGPaymentWritesEvent(t *testing.T) {
 		t.Errorf("paid_short events = %d, want 1", n)
 	}
 }
+
+// The mail event statement runs on a real database and ignores order 0.
+func TestPGMailEventStatement(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{})
+	if err := dbExec(sqlMailEvent, id, stamp(now()), mailOrderShipped); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbExec(sqlMailEvent, int64(0), stamp(now()), mailOwnerLowStock); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'mail' AND actor = 'system' AND text = 'order_shipped'`, id); n != 1 {
+		t.Errorf("mail events = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events`); n != 1 {
+		t.Errorf("events = %d, want 1 (order 0 writes none)", n)
+	}
+}
