@@ -102,6 +102,10 @@
               "label": "Price, high to low"
             },
             {
+              "value": "title",
+              "label": "Title"
+            },
+            {
               "value": "manual",
               "label": "Collection order"
             }
@@ -405,7 +409,7 @@
       ]
     },
     {
-      "method": "GET",
+      "method": "POST",
       "path": "/admin/customers/export"
     },
     {

@@ -499,8 +499,8 @@ Sections 23 to 33 name what cart 0.2, 0.3 and 0.4 add. Sections 1 to 22 keep des
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|
 | `0.2.0` | `sdk` `^0.30`; no new permission, host, header or cookie | 0.2 | contract | catalogue and selling rules; `plugin.json` says `0.2.0` while 0.2 is built |
-| `0.3.0` | `sdk` `^0.32`; permissions `media.private`, `media.read`; `allowed_hosts` adds `checkout.stripe.com`; `redirect_hosts` `checkout.stripe.com`; `mail.send` `headers` `List-Unsubscribe`, `List-Unsubscribe-Post` | 0.3 | contract | digital files, gift cards, reminders, reports; a host older than 0.32 refuses the manifest |
-| `0.4.0` | `sdk` `^0.32` plus the plugin events SDK; permissions `access.read`, `access.identity`; the events of section 32 | 0.4 | contract | needs core visitor access and core plugin events, neither released yet |
+| `0.3.0` | `sdk` `^0.32`; permissions `media.private`, `media.read`; `allowed_hosts` adds `checkout.stripe.com`; `redirect_hosts` `checkout.stripe.com`; `mail.send` `headers` `List-Unsubscribe`, `List-Unsubscribe-Post` | 0.3 | contract | digital files, gift cards, reminders, reports; a host older than 0.32 refuses the manifest; the `go.mod` bump waits for a published sdk v0.32.0 |
+| `0.4.0` | `sdk` `^0.32`, or the later SDK that adds plugin events (not in 0.32.0); permissions `access.read`, `access.identity`; the events of section 32 | 0.4 | contract | needs core visitor access and core plugin events, neither released yet |
 
 | Owner | Releases | Covers |
 |---|---|---|
@@ -526,7 +526,7 @@ Sections 23 to 33 name what cart 0.2, 0.3 and 0.4 add. Sections 1 to 22 keep des
 
 ## 24. Tables 005 onwards
 
-Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are fixed now so parts can land in any order: `005` to `010` for 0.2, `011` to `013` for 0.3 (digital, gift cards, recovery); cart-reports-import adds no table (`014` is next if it ever needs one); cart-accounts adds `orders.subject` in 0.4 with the next free number. Amounts are minor units; times are UTC.
+Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are fixed now so parts can land in any order: `005` to `010` for 0.2, `011` to `013` for 0.3 (digital, gift cards, recovery); cart-reports-import adds no table (`014` is next if it ever needs one); cart-accounts adds `orders.subject` in 0.4 with the next free number. Section 15 saying `004_admin.sql` is the last number holds for 0.1 only. Amounts are minor units; times are UTC.
 
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|
@@ -585,7 +585,7 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 
 ## 25. Public routes 0.2 to 0.4
 
-Served at `/p/cart<path>`, `public: true`. Core answers every plugin route with a sandboxing `Content-Security-Policy` (no forms, no scripts, opaque origin), so no route below answers HTML meant for interaction: a page with a button is a declared page path (section 26), whose form posts to a route below. The section 8 `Sec-Fetch-Site` rule covers every POST route below; a request without the header (a mail provider's one-click request) is not refused. A redirect `Location` is a same-site path, except `POST /pay` from 0.3.
+Served at `/p/cart<path>`, `public: true`. New `msg` codes of 0.2 to 0.4 (the code list of section 5 stays): `gcbal` (the gift card balance in minor units, up to 9 digits, shown once then cleared), `gcnone`, `alertok`, `email` (not a valid address), `option` (an option is missing), `pwyw` (amount outside the allowed range), `consent` (the digital content tick is missing). Core answers every plugin route with a sandboxing `Content-Security-Policy` (no forms, no scripts, opaque origin), so no route below answers HTML meant for interaction: a page with a button is a declared page path (section 26), whose form posts to a route below. The section 8 `Sec-Fetch-Site` rule covers every POST route below except `POST /stripe/webhook`; a request without the header (a mail provider's one-click request) is not refused. A redirect `Location` is a same-site path, except `POST /pay` from 0.3.
 
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|
@@ -602,9 +602,19 @@ Served at `/p/cart<path>`, `public: true`. Core answers every plugin route with 
 | `POST /pay` | public, section 8 | 0.3 | cart-digital | from 0.3 answers 303 straight to `https://checkout.stripe.com/...` through `redirect_hosts` instead of the pay step page |
 | `POST /stripe/webhook` | public, section 8 | 0.2 | cart-orders-v2, cart-discounts, cart-giftcards, cart-digital | adds the Stripe event `charge.refunded` (dashboard refunds into `refunds`, matched by `stripe_refund_id`, cart-orders-v2); books `discount_uses` (cart-discounts); from 0.3 takes gift card balances and mints `downloads` |
 
+Form fields that the samples of section 30 use, so parts and themes agree:
+
+| Name | Value | Release | Phase/owner | Notes |
+|---|---|---|---|---|
+| `field o1` | option value of `POST /add`, also `o2` and `o3` | 0.2 | cart-variants | position 1 to 3; the value is the option value text |
+| `field email` | address on `POST /checkout` | 0.2 | cart-discounts | stored as `orders.checkout_email`; also the field of `POST /orders` and `POST /alert` |
+| `field remind` | `1` on `POST /checkout` | 0.3 | cart-recovery | the reminder consent tick |
+| `field pwyw` | amount on `POST /add` in whole currency units, up to 2 decimals | 0.3 | cart-digital | for a pay what you want variant, within `pwyw_min` and the maximum the site allows |
+| `field consent_digital` | `1` on `POST /checkout` | 0.3 | cart-digital | the digital content consent tick |
+
 ## 26. Page paths, prefix and `page_query` 0.2 to 0.4
 
-Appended to sections 6 and 7. Each page is a kit page whose core `content` block has `props.anchor: "cart"` (section 33). Core passes the first value of a declared key only and drops a value over 256 bytes; with these keys the manifest declares 13 of core's 16.
+Appended to sections 6 and 7. Each page except `/account` is a kit page whose core `content` block has `props.anchor: "cart"` (section 33). Core passes the first value of a declared key only and drops a value over 256 bytes; with these keys the manifest declares 13 of core's 16.
 
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|
@@ -613,11 +623,11 @@ Appended to sections 6 and 7. Each page is a kit page whose core `content` block
 | `/gift-card` | kit page slug `gift-card` | 0.3 | cart-giftcards, kits | balance check |
 | `/unsubscribe` | kit page slug `unsubscribe` | 0.3 | cart-recovery, kits | the link in the email body, `?t=<token>`; one button posting `t` to `POST /remind/unsubscribe`; a GET never unsubscribes (link scanners) |
 | `/alert` | kit page slug `alert` | 0.3 | cart-recovery, kits | the link of `stock_alert_confirm`, `?t=<token>`; one button posting `t` to `POST /alert/confirm`; a GET never confirms |
-| `/account` | the members account page | 0.4 | cart-accounts | cart adds the `cart_account` orders block; several plugins may declare one path |
-| `/collections/` | prefix | 0.2 | cart-collections | the plugin is called only for paths core resolves (a 404 under the prefix does not call it), so `/collections?c=<slug>` is the address of every collection; a clean `/collections/<slug>` for every slug needs core (not scheduled); not part of 0.3 |
+| `/account` | the members account page | 0.4 | cart-accounts | not a kit page of this plugin: cart appends the `cart_account` orders block to that page (as `cart_buy` on a product page); several plugins may declare one path |
+| `/collections/` | prefix | 0.2 | cart-collections | the plugin is called only for paths core resolves (a 404 under the prefix does not call it), so `/collections?c=<slug>` is the address of every collection; under the prefix the plugin adds the `cart_collection` block of the collection whose slug is the last path segment, and nothing when there is none; a clean `/collections/<slug>` for every slug needs core (not scheduled); not part of 0.3 |
 | `c` | collection slug | 0.2 | cart-collections | `/collections` |
-| `min` | lowest price, minor units, digits only | 0.2 | cart-collections | `/collections` |
-| `max` | highest price, minor units, digits only | 0.2 | cart-collections | `/collections` |
+| `min` | lowest price in whole currency units (the plugin converts), digits only | 0.2 | cart-collections | `/collections` |
+| `max` | highest price in whole currency units (the plugin converts), digits only | 0.2 | cart-collections | `/collections` |
 | `avail` | `1` | 0.2 | cart-collections | in stock only |
 | `opt` | `<position>:<value>` pairs joined by `,` | 0.2 | cart-collections | one value, never a repeated key; at most 6 pairs; `<position>` 1 to 3; each `<value>` is percent-encoded before joining; example: `?opt=1%3ARed%2C2%3AM` is colour Red and size M; same position matches any, different positions all; filter links carry the joined value, a form can send one pair |
 | `sort` | `new`, `price_asc`, `price_desc`, `title`, `manual` | 0.2 | cart-collections | default `manual` for `manual` collections, `new` for `rules` |
@@ -647,7 +657,7 @@ New tabs of the admin page (section 9 `ui`): Products, Collections, Discounts, T
 | `GET /admin/emails/{name}/preview` | owner | 0.2 | cart-emails | |
 | `POST /admin/emails/{name}/test` | owner | 0.2 | cart-emails | sends to `owner_email` |
 | `GET /admin/customers` | owner+editor | 0.2 | cart-orders-v2 | |
-| `GET /admin/customers/export` | owner | 0.2 | cart-orders-v2 | one person's data |
+| `POST /admin/customers/export` | owner | 0.2 | cart-orders-v2 | one person's data; the address is a body field, never a query, so it stays out of access logs |
 | `POST /admin/customers/erase` | owner | 0.2 | cart-orders-v2 | one person's data |
 | `POST /admin/orders/{id}/note` | owner+editor | 0.2 | cart-orders-v2 | staff note into `order_events` |
 | `POST /admin/orders/{id}/tags` | owner+editor | 0.2 | cart-orders-v2 | |
@@ -773,8 +783,8 @@ Samples follow the section 19 rules.
 <div class="cart cart-filter">
   <form method="get" action="/collections">
     <input type="hidden" name="c" value="summer">
-    <label>From <input type="number" name="min" value="1000"></label>
-    <label>To <input type="number" name="max" value="5000"></label>
+    <label>From <input type="number" name="min" value="10"></label>
+    <label>To <input type="number" name="max" value="50"></label>
     <label><input type="checkbox" name="avail" value="1"> In stock only</label>
     <select class="cart-sort" name="sort">
       <option value="new">Newest</option>
@@ -872,13 +882,13 @@ Appended to section 11 (source `products`). Core sends a text param of at most 2
 |---|---|---|---|---|
 | `collection` | param, text | 0.2 | cart-collections | collection slug |
 | `related_to` | param, text | 0.2 | cart-collections | entry id; products sharing a collection or category, without the entry itself |
-| `sort` | param, select: `new`, `price_asc`, `price_desc`, `manual` | 0.2 | cart-collections | `manual` is the collection order or the `ids` order |
+| `sort` | param, select: `new`, `price_asc`, `price_desc`, `title`, `manual` | 0.2 | cart-collections | `manual` is the collection order or the `ids` order |
 | `compare_text` | item `attrs` key | 0.2 | cart-variants | compare-at price text, '' when none |
 | `rating` | item `attrs` key | 0.4 | cart-events | reserved; absent until cart can read ratings |
 
 ## 32. Events (0.4, reserved now)
 
-Names `<plugin>.<event>`. Needs core plugin events (core part plugin-events, not released). Amounts are minor units; `lines` items are `{"product_id", "variant_key", "sku", "qty", "unit"}`; `email` only reaches subscribers that declared consent at install.
+Names `<plugin>.<event>`. Needs core plugin events (core part plugin-events, not released); the manifest fields that declare them are not pinned yet. Amounts are minor units; `lines` items are `{"product_id", "variant_key", "sku", "qty", "unit"}`; `email` only reaches subscribers that declared consent at install.
 
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|

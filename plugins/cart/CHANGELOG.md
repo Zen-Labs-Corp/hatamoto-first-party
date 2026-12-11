@@ -2,7 +2,7 @@
 
 ## 0.2.0 (unreleased)
 
-- Names for the features of cart 0.2 to 0.4 are fixed in the contract; nothing changes in the cart yet.
+- Names for the coming cart features are fixed in the contract; nothing changes for buyers or owners yet.
 
 ## 0.1.2
 
