@@ -562,10 +562,14 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `011_downloads.sql` | `downloads`, `orders.digital_consent_at` | 0.3 | cart-digital | |
 | `downloads` columns | `order_id`, `pos`, `media_ids`, `used`, `max_uses`, `until` | 0.3 | cart-digital | `max_uses` from `download_limit`, `until` from `download_days` |
 | `orders.digital_consent_at` | timestamptz | 0.3 | cart-digital | the digital content consent tick |
-| `012_gift_cards.sql` | `gift_cards`, `gift_card_moves`, `orders.giftcard_total` | 0.3 | cart-giftcards | |
+| `012_gift_cards.sql` | `gift_cards`, `gift_card_moves`, `gift_card_fails`, `orders.giftcard_total` | 0.3 | cart-giftcards | |
 | `gift_cards` columns | `id`, `code_hash`, `last4`, `initial`, `balance`, `currency`, `order_id`, `actor`, `recipient_email`, `message`, `send_at`, `sent_at`, `expires_at`, `disabled_at` | 0.3 | cart-giftcards | `code_hash` sha-256 of the normalised code, the code is never stored; `order_id` NULL and `actor` set when staff issue it; `expires_at` NULL is never |
 | `gift_card_moves` columns | `card_id`, `order_id`, `delta`, `at` | 0.3 | cart-giftcards | |
+| `gift_card_fails` columns | `scope`, `hour`, `n` | 0.3 | cart-giftcards | the gift card guard counters: `scope` is `cart:<cart cookie id>` or `all`, `hour` the UTC hour; rows older than 2 hours are deleted by `maintain` |
 | `orders.giftcard_total` | minor units | 0.3 | cart-giftcards | |
+| `gift card code` | 16 characters of Crockford base32 (`0-9` and `A-Z` without `I`, `L`, `O`, `U`), 80 bits, shown in groups of 4 | 0.3 | cart-giftcards | generated from the host random source; read as upper case with spaces and dashes dropped; `code_hash` is the sha-256 of those 16 characters |
+| `max_gift_fails_cart` | 5 | 0.3 | cart-giftcards | a code limit: failed codes per cart cookie per hour |
+| `max_gift_fails_all` | 200 | 0.3 | cart-giftcards | a code limit: failed codes for the whole site per hour |
 | `013_reminders.sql` | `reminders`, `stock_alerts`, `orders.remind_consent_at` | 0.3 | cart-recovery | |
 | `reminders` columns | `id`, `cart_id`, `email`, `token_hash`, `consent_at`, `sent_at`, `unsubscribed_at` | 0.3 | cart-recovery | deleted 12 months after sending or unsubscribing |
 | `stock_alerts` columns | `id`, `product_id`, `variant_key`, `email`, `token_hash`, `consent_at`, `sent_at`, `unsubscribed_at` | 0.3 | cart-recovery | `consent_at` NULL until confirmed (double opt-in); deleted 12 months after sending or unsubscribing |
@@ -586,8 +590,8 @@ Served at `/p/cart<path>`, `public: true`. Core answers every plugin route with 
 | `GET /summary` | public, private JSON | 0.2 | cart-orders-v2 | `{"count", "lines": [{"title", "variant_label", "qty", "price_text"}], "subtotal_text", "currency"}`; `Cache-Control: private, no-store`; reads the `cart` cookie, sets none; for theme scripts such as a header cart count |
 | `POST /discount` | public | 0.2 | cart-discounts | field `code` applies a code, `remove=1` removes it; 303 to `/cart?code=<result>` |
 | `POST /orders` | public | 0.2 | cart-emails | field `email`; sends `orders_lookup`; 303 to `/orders?sent=1` for every address, known or not; rate limited per address |
-| `POST /gift-card` | public | 0.3 | cart-giftcards | field `code`; balance check, rate limited; 303 to `/gift-card` with the answer in the `msg` cookie; same answer shape for unknown codes |
-| `POST /gift-card/apply` | public | 0.3 | cart-giftcards | field `code` applies a card to the cart, `remove=1` removes it; 303 to `/cart`; with Stripe Tax on, a card pays whole orders only |
+| `POST /gift-card` | public | 0.3 | cart-giftcards | field `code`; balance check under the gift card guard: a code that is not 16 valid characters or not a live card counts one failure in `gift_card_fails` for `cart:<cart cookie id>` (when the cookie is set) and for `all`; at `max_gift_fails_cart` or `max_gift_fails_all` in the current hour the lookup is skipped and the answer is the unknown code answer; one rule for both routes, no client address needed; 303 to `/gift-card` with the answer in the `msg` cookie (`gcbal` or `gcnone`); an unknown, expired, disabled or blocked code gets the same `gcnone` answer |
+| `POST /gift-card/apply` | public | 0.3 | cart-giftcards | field `code` applies a card to the cart, `remove=1` removes it; 303 to `/cart` (a refused code sets `msg` `gcnone`); same gift card guard as `POST /gift-card`; with Stripe Tax on, a card pays whole orders only |
 | `GET /dl/{id}` | public | 0.3 | cart-digital | `{id}` is an unguessable download token, not a row number; counts one use, then 303 to the signed same-site `/-/pm/` link (10 minutes) |
 | `POST /remind/unsubscribe` | public | 0.3 | cart-recovery | one-click unsubscribe (RFC 8058): the `List-Unsubscribe` header of `checkout_reminder` and `stock_alert_back` points here with `?t=<token>`; same answer for every token; the email body link is the page `/unsubscribe` (section 26), never a route |
 | `POST /alert` | public | 0.3 | cart-recovery | fields `entry`, `variant`, `email`; back-in-stock double opt-in, sends `stock_alert_confirm`; 303 to the product page |
