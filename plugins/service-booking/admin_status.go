@@ -29,6 +29,8 @@ func serveStatus(u *sdk.HTTPUser) sdk.HTTPResponse {
  'upcoming_bookings', (SELECT count(*) FROM sbk_bookings WHERE starts_at >= now() AND status IN ('confirmed', 'arrived')),
  'live_holds', (SELECT count(*) FROM sbk_holds WHERE expires_at > now()),
  'refunds_failed', (SELECT count(*) FROM sbk_payments WHERE status = 'refund_failed'),
+ 'refunds_auth_waiting', (SELECT CASE WHEN EXISTS (SELECT 1 FROM sbk_meta WHERE key = '`+refundAuthKey+`')
+   THEN (SELECT count(*) FROM sbk_payments WHERE status = 'refund_due') ELSE 0 END),
  'services_need_payment', (SELECT count(*) FROM sbk_services WHERE active AND payment_mode <> 'none'),
  'synced_at', (SELECT value FROM sbk_meta WHERE key = 'entries_synced_at'))`, &out)
 	if err != nil {
@@ -46,6 +48,8 @@ func statusPayments(out map[string]any) {
 	delete(out, "services_need_payment")
 	failed, _ := out["refunds_failed"].(float64)
 	delete(out, "refunds_failed")
+	authWaiting, _ := out["refunds_auth_waiting"].(float64)
+	delete(out, "refunds_auth_waiting")
 	keys := loadStripeKeys()
 	out["payments"] = map[string]any{
 		"stripe_ready": keys.ready(), "test_mode": keys.ready() && keys.testMode(), "services_need_payment": int64(need),
@@ -58,6 +62,10 @@ func statusPayments(out map[string]any) {
 	if failed > 0 {
 		warnings = append(warnings, strconv.FormatInt(int64(failed), 10)+
 			" refunds were refused by Stripe and gave up after repeated tries. Refund them in the Stripe dashboard.")
+	}
+	if authWaiting > 0 {
+		warnings = append(warnings, "Stripe rejected the keys; "+strconv.FormatInt(int64(authWaiting), 10)+
+			" refunds waiting. Update the keys in Settings.")
 	}
 	out["warnings"] = warnings
 }

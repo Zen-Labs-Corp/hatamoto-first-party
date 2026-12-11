@@ -373,6 +373,43 @@ func TestRefundBadKeysEndRunWithoutAttempts(t *testing.T) {
 	}
 }
 
+// A key rejection is recorded and shown on the Status tab with the number of
+// refunds waiting; the next answer from Stripe clears it.
+func TestRefundBadKeysWarnOnStatus(t *testing.T) {
+	e, fs, _, id := confirmedDeposit(t, "")
+	seed(t, e, `UPDATE sbk_payments SET status = 'refund_due' WHERE booking_id = $1`, id)
+	warnings := func() []any {
+		code, body := adminGet(t, "/admin/status", asOwner, nil)
+		if code != http.StatusOK {
+			t.Fatalf("status = %d %v", code, body)
+		}
+		w, _ := body["warnings"].([]any)
+		return w
+	}
+	if w := warnings(); len(w) != 0 {
+		t.Fatalf("warnings before = %v", w)
+	}
+	fs.failPath(refunds, 401, `{}`)
+	_ = runRefunds(newDeadline(6*time.Second), 0)
+	w := warnings()
+	if len(w) != 1 || w[0] != "Stripe rejected the keys; 1 refunds waiting. Update the keys in Settings." {
+		t.Fatalf("warnings = %v", w)
+	}
+	fs.clearFail(refunds)
+	seed(t, e, `INSERT INTO sbk_payments (booking_id, kind, status, amount_cents, currency, stripe_intent_id)
+ SELECT booking_id, kind, 'refund_due', amount_cents, currency, 'pi_other' FROM sbk_payments WHERE booking_id = $1 LIMIT 1`, id)
+	if err := runRefunds(newDeadline(6*time.Second), 0); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_meta WHERE key = $1`, refundAuthKey); n != 0 {
+		t.Error("the flag stayed after Stripe answered")
+	}
+	seed(t, e, `UPDATE sbk_payments SET status = 'refund_due' WHERE booking_id = $1`, id)
+	if w := warnings(); len(w) != 0 {
+		t.Errorf("warnings after = %v", w)
+	}
+}
+
 func TestAdminRefundRequeuesRefundFailed(t *testing.T) {
 	e, fs, _, id := confirmedDeposit(t, "")
 	seed(t, e, `UPDATE sbk_payments SET status = 'refund_failed', refund_attempts = 5, refund_error = 'provider_refused', refund_next_at = now() + interval '8 hours' WHERE booking_id = $1`, id)

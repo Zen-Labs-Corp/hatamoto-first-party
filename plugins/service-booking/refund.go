@@ -31,6 +31,16 @@ const refundRefusedSQL = `UPDATE sbk_payments SET refund_attempts = refund_attem
    status = CASE WHEN refund_attempts + 1 >= $3::int THEN 'refund_failed' ELSE status END, updated_at = now()
  WHERE id = $1::bigint AND status = 'refund_due'`
 
+// refundAuthKey is the sbk_meta key that holds the time Stripe last rejected
+// the keys on a refund. The Status tab warns while it is set and refunds wait;
+// the next answer from Stripe that is not a key rejection clears it.
+const refundAuthKey = "stripe_auth_failed_at"
+
+const (
+	markRefundAuthSQL  = `INSERT INTO sbk_meta (key, value) VALUES ('` + refundAuthKey + `', now()::text) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`
+	clearRefundAuthSQL = `DELETE FROM sbk_meta WHERE key = '` + refundAuthKey + `'`
+)
+
 // runRefunds gives back the money of rows in refund_due, of one booking or (0)
 // of any, while dl has time. The amount is what was taken less what is
 // refunded already. The key is per payment row, so a retry after a failure
@@ -58,7 +68,15 @@ func runRefunds(dl deadline, bookingID int64) error {
 		refundID := ""
 		if r.Amount > 0 {
 			var err error
-			if refundID, err = stripeRefund(keys, r.Intent, r.Amount, idemKey("refund", r.ID, 0), dl); err != nil {
+			refundID, err = stripeRefund(keys, r.Intent, r.Amount, idemKey("refund", r.ID, 0), dl)
+			if errors.Is(err, errProviderAuth) {
+				_ = dbExec(markRefundAuthSQL)
+				return err
+			}
+			if err == nil || errors.Is(err, errProviderRefused) {
+				_ = dbExec(clearRefundAuthSQL)
+			}
+			if err != nil {
 				if !errors.Is(err, errProviderRefused) {
 					return err
 				}
