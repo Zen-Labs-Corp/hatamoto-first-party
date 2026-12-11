@@ -317,3 +317,15 @@ func TestPageCheckoutTableTaxFollowsRegion(t *testing.T) {
 		}
 	}
 }
+
+func TestPageCheckoutHintOnlyForLocalRates(t *testing.T) {
+	h := newCoHost(t, cl("p2", "", 1))
+	noStripe(t, h)
+	h.zones = `[{"id":3,"name":"UK","countries":["GB"],"rates":[` +
+		`{"key":"t48","name":"Tracked 48","amount":395},` +
+		`{"key":"prem","name":"Premium","amount":900,"min_order":5000}],"regions":[]}]`
+	html := renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+	if strings.Contains(html, "Local delivery from") || !strings.Contains(html, "rate:3:t48") {
+		t.Errorf("a non-local rate gives the local hint: %s", html)
+	}
+}

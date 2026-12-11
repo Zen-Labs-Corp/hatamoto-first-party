@@ -76,7 +76,7 @@ func checkoutPage(p sdk.PageContext) sdk.PageContext {
 		lastLocal := -1
 		for _, r := range z.Rates {
 			if !cartmath.Offered(r, basketBasis(b), "", false) {
-				if hidden == 0 || r.MinOrder < hidden {
+				if len(r.Postcodes) > 0 && (hidden == 0 || r.MinOrder < hidden) {
 					hidden = r.MinOrder
 				}
 				continue
