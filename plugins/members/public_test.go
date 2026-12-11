@@ -659,3 +659,39 @@ func TestSignupBudgetLogsOncePerHour(t *testing.T) {
 		t.Fatalf("%d logs after the next hour", len(h.logs))
 	}
 }
+
+// The sent-to record is written only for a request that passed the rate limit
+// and loaded the settings, and only within the site-wide hourly budget. Every
+// other answer still sets the cookie and writes no kv key.
+func TestSentRecordIsBounded(t *testing.T) {
+	h, _ := site(t)
+	cookieOnly := func(res sdk.HTTPResponse, what string) {
+		t.Helper()
+		if sentCookieOf(t, res).Value == "" || loc(res) != "/signin?sent=1" {
+			t.Fatalf("%s: answer %+v", what, res)
+		}
+		if len(h.kv) != 0 {
+			t.Fatalf("%s wrote kv: %v", what, h.kv)
+		}
+	}
+	// Over the per-address limit: the first answers remember, later ones do not.
+	for i := 0; i < signInsPerHour; i++ {
+		post("/signin", url.Values{"email": {"ada@example.com"}}, nil)
+	}
+	clear(h.kv)
+	cookieOnly(post("/signin", url.Values{"email": {"ada@example.com"}}, nil), "rate-limited signin")
+	if res := post("/signup", url.Values{"email": {"ada@example.com"}}, nil); len(h.kv) != 0 || sentCookieOf(t, res).Value == "" {
+		t.Fatalf("rate-limited signup wrote kv: %v", h.kv)
+	}
+	// Settings that do not load.
+	h.hostErr[sdk.FnSettingsGet] = &sdk.HostError{Code: sdk.ErrUnavailable}
+	cookieOnly(post("/signin", url.Values{"email": {"bob@example.com"}}, nil), "settings failure")
+	delete(h.hostErr, sdk.FnSettingsGet)
+	// Over the site-wide budget.
+	for sentBudgetAllow() {
+	}
+	cookieOnly(post("/signin", url.Values{"email": {"carol@example.com"}}, nil), "over budget")
+	if sentBudgetAllow() {
+		t.Fatal("budget not spent")
+	}
+}
