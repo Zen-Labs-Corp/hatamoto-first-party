@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "title": "Team member",
+  "description": "A person clients can book.",
+  "properties": {
+    "photo": {
+      "type": "string",
+      "title": "Photo",
+      "x-hm-field": "image"
+    },
+    "role": {
+      "type": "string",
+      "title": "Role"
+    },
+    "specialities": {
+      "type": "array",
+      "title": "Specialities",
+      "items": {
+        "type": "string"
+      },
+      "x-hm-field": "lines"
+    },
+    "days_in": {
+      "type": "string",
+      "title": "Days in",
+      "x-hm-field": "plaintext"
+    },
+    "order": {
+      "type": "integer",
+      "title": "Order",
+      "minimum": 0
+    }
+  },
+  "x-hm-order": [
+    "photo",
+    "role",
+    "specialities",
+    "days_in",
+    "order"
+  ]
+}

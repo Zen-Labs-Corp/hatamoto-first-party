@@ -1,0 +1,72 @@
+{
+  "type": "object",
+  "title": "Service",
+  "description": "A service clients can book, with its time and price.",
+  "properties": {
+    "image": {
+      "type": "string",
+      "title": "Image",
+      "x-hm-field": "image"
+    },
+    "summary": {
+      "type": "string",
+      "title": "Summary",
+      "x-hm-field": "plaintext"
+    },
+    "category": {
+      "type": "string",
+      "title": "Category",
+      "description": "Groups the menu, for example Basics or Extras."
+    },
+    "duration_minutes": {
+      "type": "integer",
+      "title": "Duration (minutes)",
+      "description": "A multiple of 5.",
+      "minimum": 5,
+      "maximum": 600
+    },
+    "price_from": {
+      "type": "number",
+      "title": "Price from",
+      "minimum": 0
+    },
+    "price_to": {
+      "type": "number",
+      "title": "Price to",
+      "minimum": 0
+    },
+    "price_note": {
+      "type": "string",
+      "title": "Price note",
+      "description": "Shown beside the price, for example: by length.",
+      "x-hm-field": "plaintext"
+    },
+    "aftercare": {
+      "type": "array",
+      "title": "Aftercare",
+      "items": {
+        "type": "string"
+      },
+      "x-hm-field": "lines"
+    },
+    "order": {
+      "type": "integer",
+      "title": "Order",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "duration_minutes"
+  ],
+  "x-hm-order": [
+    "image",
+    "summary",
+    "category",
+    "duration_minutes",
+    "price_from",
+    "price_to",
+    "price_note",
+    "aftercare",
+    "order"
+  ]
+}
