@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"testing"
 )
@@ -187,6 +188,29 @@ func TestNoShowChargeCallsPayAfterMark(t *testing.T) {
 	fee, _ := body["fee"].(map[string]any)
 	if code != http.StatusOK || seenStatus != "no_show" || seenRole != "editor" || fee["outcome"] != "charged" || fee["amount_cents"] != float64(3000) {
 		t.Errorf("answer = %d %v, status seen by pay = %q, role %q", code, body, seenStatus, seenRole)
+	}
+}
+
+// pay can charge the card and still fail to record it; the answer must say
+// what happened at the bank, not "unavailable".
+func TestNoShowChargeKeepsOutcomeWhenPayAlsoErrors(t *testing.T) {
+	_, ana, _ := deskDay(t)
+	at(t, "2027-01-15T11:30:00Z")
+	for _, c := range []struct {
+		res  noShowResult
+		want string
+	}{
+		{noShowResult{Outcome: feeCharged, Amount: 3000, Currency: "EUR"}, feeCharged},
+		{noShowResult{}, feeUnavailable},
+	} {
+		orig := chargeNoShowFn
+		chargeNoShowFn = func(int64, string) (noShowResult, error) { return c.res, errors.New("db blip") }
+		code, body := deskPost(t, "no-show", itoa(ana), asOwner, `{"charge":true}`)
+		chargeNoShowFn = orig
+		fee, _ := body["fee"].(map[string]any)
+		if code != http.StatusOK || fee["outcome"] != c.want {
+			t.Errorf("pay %+v with an error = %d %v, want %s", c.res, code, body, c.want)
+		}
 	}
 }
 

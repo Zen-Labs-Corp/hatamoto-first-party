@@ -196,7 +196,9 @@ func serveNoShow(r sdk.HTTPRequest) sdk.HTTPResponse {
 	fee, err := chargeNoShowFn(id, u.Role)
 	if err != nil {
 		deskLog("no-show charge", err)
-		fee = noShowResult{Outcome: feeUnavailable}
+		if fee.Outcome == "" {
+			fee = noShowResult{Outcome: feeUnavailable}
+		}
 	}
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "status": actNoShow, "fee": fee})
 }
