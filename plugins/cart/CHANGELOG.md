@@ -7,6 +7,11 @@
 - Local delivery: a rate can be limited to postcode starts and a minimum order. Checkout asks for the postcode when a local rate is offered and hides a rate below its minimum with a hint.
 - Tax table: a new owner-only Tax tab holds the rates per country or state, standard and reduced, with shipping taxed or not. New settings `tax_mode` (`flat`, `table` or `stripe`) and `tax_id_collection` (a VAT number field at payment).
 - Every Stripe line and the delivery option now say whether prices include tax. With prices that exclude tax and the tax table, the tax is added to the total and shown as a Tax line, on the order page and in the emails.
+- Products can have up to three options (for example colour and size) and up to 250 variants, edited on the new Products tab. The product entry's variant list is copied in the first time a product is opened there and stays the fallback.
+- Each variant can keep selling at zero stock with its own note. Such order lines are marked back-ordered on the order page and the packing slip. A new setting, "New variants at zero stock", sets the rule for variants added later.
+- Every stock change (sale, refund restock, count, import) is kept with who made it. The newest 20 show under each Stock row and in the Products grid.
+- The buy box offers one choice per option and a table of every combination for up to 12 variants.
+- Product structured data and the product feed read variant prices, compare-at prices and barcodes, and mark pre-order variants.
 
 ## 0.1.2
 
