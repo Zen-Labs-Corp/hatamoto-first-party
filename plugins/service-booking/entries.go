@@ -99,13 +99,14 @@ func attrInt(v any, lo, hi int) (n int, ok bool) {
 }
 
 // attrCents reads a price in whole currency units (a number or "68.00") and
-// returns minor units. ok is false when it is missing, negative or absurd.
-func attrCents(v any) (int64, bool) {
+// returns minor units of cur (x100 for EUR, x1 for JPY, x1000 for KWD), the
+// scale money.go prints. ok is false when it is missing, negative or absurd.
+func attrCents(v any, cur string) (int64, bool) {
 	f, ok := attrFloat(v)
 	if !ok || f < 0 {
 		return 0, false
 	}
-	c := math.Round(f * 100)
+	c := math.Round(f * math.Pow10(currencyExp(cur)))
 	if c > maxPriceCents {
 		return 0, false
 	}
@@ -124,14 +125,14 @@ func clip(s string, n int) string {
 
 // serviceRow maps an entry to the entry-derived columns of sbk_services. The
 // duration is rounded up to a multiple of 5 (the contract's cell size).
-func serviceRow(e entry) map[string]any {
+func serviceRow(e entry, cur string) map[string]any {
 	minutes, ok := attrInt(e.Attributes["duration_minutes"], 5, 600)
 	if !ok {
 		minutes = 60
 	}
 	minutes = (minutes + 4) / 5 * 5
 	var price any
-	if c, ok := attrCents(e.Attributes["price_from"]); ok {
+	if c, ok := attrCents(e.Attributes["price_from"], cur); ok {
 		price = c
 	}
 	order, _ := attrInt(e.Attributes["order"], 0, 100000)
@@ -212,10 +213,11 @@ func syncServices() error {
 	if err != nil {
 		return err
 	}
+	cur := loadSettings().Currency
 	rows := make([]map[string]any, 0, len(entries))
 	for _, e := range entries {
 		if serviceIDPattern.MatchString(e.ID) {
-			rows = append(rows, serviceRow(e))
+			rows = append(rows, serviceRow(e, cur))
 		}
 	}
 	return upsertServices(rows, true)
@@ -295,7 +297,7 @@ func onEntryUpdated(ev sdk.EntityEvent) error {
 		if !serviceIDPattern.MatchString(e.ID) {
 			return nil
 		}
-		err = upsertServices([]map[string]any{serviceRow(e)}, false)
+		err = upsertServices([]map[string]any{serviceRow(e, loadSettings().Currency)}, false)
 	case staffSchema:
 		err = upsertStaff([]map[string]any{staffRow(e)}, false)
 	}

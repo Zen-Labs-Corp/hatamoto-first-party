@@ -154,11 +154,11 @@ func buildMenu(es []entry, facts map[string]priceFacts, staff map[string][]staff
 func menuItemOf(e entry, cat string, facts map[string]priceFacts, staff map[string][]staffRef, cur string) menuItem {
 	f, found := facts[e.ID]
 	if !found {
-		if c, ok := attrCents(e.Attributes["price_from"]); ok {
+		if c, ok := attrCents(e.Attributes["price_from"], cur); ok {
 			f = priceFacts{From: &c}
 		}
 	}
-	to, hasTo := attrCents(e.Attributes["price_to"])
+	to, hasTo := attrCents(e.Attributes["price_to"], cur)
 	minutes, _ := attrInt(e.Attributes["duration_minutes"], 0, 1440)
 	note, _ := e.Attributes["price_note"].(string)
 	var meta []string

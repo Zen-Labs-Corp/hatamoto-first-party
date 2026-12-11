@@ -59,12 +59,13 @@ func priceLine(args []json.RawMessage) string {
 	if err != nil || !ok || !f.Active {
 		return ""
 	}
+	cur := loadSettings().Currency
 	var to int64
 	var hasTo bool
 	if len(args) == 2 {
-		to, hasTo = priceToArg(args[1])
+		to, hasTo = priceToArg(args[1], cur)
 	}
-	return priceText(f, to, hasTo, loadSettings().Currency)
+	return priceText(f, to, hasTo, cur)
 }
 
 // bookable is `bookable <service id>`: "1" when the service row exists, is

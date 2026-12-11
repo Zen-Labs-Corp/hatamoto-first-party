@@ -36,7 +36,7 @@ func enrichService(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 	var hasTo bool
 	var e entry
 	if callHost(sdk.FnEntitiesGet, map[string]any{"id": d.Entity.ID}, &e) == nil {
-		to, hasTo = attrCents(e.Attributes["price_to"])
+		to, hasTo = attrCents(e.Attributes["price_to"], cur)
 	}
 	doc := make(map[string]any, len(d.Doc)+3)
 	for k, v := range d.Doc {

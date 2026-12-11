@@ -50,7 +50,7 @@ func TestPriceToArg(t *testing.T) {
 		{`{`, 0, false},
 		{`true`, 0, false},
 	} {
-		cents, ok := priceToArg(json.RawMessage(c.raw))
+		cents, ok := priceToArg(json.RawMessage(c.raw), "EUR")
 		if cents != c.cents || ok != c.ok {
 			t.Errorf("priceToArg(%s) = %d, %v; want %d, %v", c.raw, cents, ok, c.cents, c.ok)
 		}

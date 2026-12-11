@@ -53,10 +53,10 @@ func priceText(f priceFacts, toCents int64, hasTo bool, cur string) string {
 
 // priceToArg reads the optional price_to template argument (whole units): a
 // JSON number or a numeric string. ok is false for null, "" or anything else.
-func priceToArg(raw json.RawMessage) (cents int64, ok bool) {
+func priceToArg(raw json.RawMessage, cur string) (cents int64, ok bool) {
 	var v any
 	if json.Unmarshal(raw, &v) != nil {
 		return 0, false
 	}
-	return attrCents(v)
+	return attrCents(v, cur)
 }
