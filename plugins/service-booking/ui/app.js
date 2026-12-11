@@ -155,9 +155,9 @@ function hoursSummary(hours) {
 
 // doesText is "Root colour 1 h 30 (+15 min buffer)", plus "from 68.00" for a
 // page price or "at 64.00" for the person's own price.
-function doesText(s) {
+function doesText(s, exp = 2) {
   const buffer = s.buffer_after_minutes > 0 ? ` (+${s.buffer_after_minutes} min buffer)` : "";
-  const price = s.price_cents === null || s.price_cents === undefined ? "" : ` ${s.price_is_own ? "at" : "from"} ${moneyText(s.price_cents)}`;
+  const price = s.price_cents === null || s.price_cents === undefined ? "" : ` ${s.price_is_own ? "at" : "from"} ${moneyText(s.price_cents, exp)}`;
   return `${s.name} ${durationText(s.duration_minutes)}${buffer}${price}`;
 }
 
@@ -170,17 +170,28 @@ function columnHead(c) {
   return marks.length ? `${c.name} (${marks.join(", ")})` : c.name;
 }
 
-// parseMoney turns "12.50" into 1250 minor units; null for empty, NaN when invalid.
-function parseMoney(text) {
+// parseMoney turns "12.50" into 1250 minor units for a currency with exp
+// decimals (0 for JPY, 3 for KWD); null for empty, NaN when invalid.
+function parseMoney(text, exp = 2) {
   const t = String(text).trim();
   if (t === "") return null;
-  if (!/^\d{1,7}([.,]\d{1,2})?$/.test(t)) return NaN;
+  const re = exp === 0 ? /^\d{1,7}$/ : new RegExp(`^\\d{1,7}([.,]\\d{1,${exp}})?$`);
+  if (!re.test(t)) return NaN;
   const [whole, frac = ""] = t.replace(",", ".").split(".");
-  return Number(whole) * 100 + Number(frac.padEnd(2, "0"));
+  return Number(whole) * 10 ** exp + (exp === 0 ? 0 : Number(frac.padEnd(exp, "0")));
 }
 
-function moneyText(cents) {
-  return cents === null || cents === undefined ? "" : `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
+// moneyText prints minor units with exp decimals: "68.00", "5000" for JPY.
+function moneyText(minor, exp = 2) {
+  if (minor === null || minor === undefined) return "";
+  if (exp === 0) return String(minor);
+  const unit = 10 ** exp;
+  return `${Math.floor(minor / unit)}.${String(minor % unit).padStart(exp, "0")}`;
+}
+
+// moneyExp is the decimals of the site currency, as /admin/me reports it.
+function moneyExp() {
+  return state.me && Number.isInteger(state.me.currency_exp) ? state.me.currency_exp : 2;
 }
 
 // parseCount turns text into a whole number; null for empty, NaN when invalid.
@@ -499,7 +510,7 @@ function personCard(p, timeOff) {
 
   const does = el("div", {}, el("h3", { textContent: STRINGS.does }));
   if (p.services.length === 0) does.append(text(STRINGS.doesNone, "muted"));
-  else does.append(text(p.services.map(doesText).join(DOT)));
+  else does.append(text(p.services.map((s) => doesText(s, moneyExp())).join(DOT)));
   does.append(button(STRINGS.seeServices, () => showTab("services"), { className: "link" }));
 
   const off = el("div", {}, el("h3", { textContent: STRINGS.timeOffHead }));
@@ -630,15 +641,15 @@ function serviceCard(s, all, rooms, staff, defaults) {
       p,
       box: el("input", { type: "checkbox", checked: Boolean(own), disabled: dis }),
       minutes: el("input", { type: "number", min: 5, step: 5, value: own && own.duration_minutes ? String(own.duration_minutes) : "", placeholder: STRINGS.sameAsPage, disabled: dis }),
-      price: el("input", { type: "text", value: own ? moneyText(own.price_cents) : "", placeholder: STRINGS.sameAsPage, disabled: dis }),
+      price: el("input", { type: "text", value: own ? moneyText(own.price_cents, moneyExp()) : "", placeholder: STRINGS.sameAsPage, disabled: dis }),
     };
   });
   const buffer = el("input", { type: "number", min: 0, max: 240, step: 5, value: String(s.buffer_after_minutes), disabled: dis });
   const mode = select([["none", STRINGS.payNone], ["deposit", STRINGS.payDeposit], ["card", STRINGS.payCard]], s.payment_mode);
   mode.disabled = dis;
   const pct = el("input", { type: "number", min: 0, max: 100, value: s.deposit_percent === null ? "" : String(s.deposit_percent), placeholder: `${defaults.deposit_percent_default}`, disabled: dis });
-  const fixed = el("input", { type: "text", value: moneyText(s.deposit_cents), disabled: dis });
-  const noShow = el("input", { type: "text", value: moneyText(s.noshow_fee_cents), disabled: dis });
+  const fixed = el("input", { type: "text", value: moneyText(s.deposit_cents, moneyExp()), disabled: dis });
+  const noShow = el("input", { type: "text", value: moneyText(s.noshow_fee_cents, moneyExp()), disabled: dis });
   const online = el("input", { type: "checkbox", checked: s.bookable_online, disabled: dis });
   const needs = select([["", STRINGS.noTest], ...all.filter((x) => x.service_id !== s.service_id).map((x) => [x.service_id, x.name])], s.requires_service_id || "");
   needs.disabled = dis;
@@ -647,12 +658,12 @@ function serviceCard(s, all, rooms, staff, defaults) {
 
   const line = (label, ...controls) => el("div", { className: "row" }, el("strong", { textContent: label }), ...controls);
   const submit = () => run(async () => {
-    const fixedCents = parseMoney(fixed.value);
-    const fee = parseMoney(noShow.value);
+    const fixedCents = parseMoney(fixed.value, moneyExp());
+    const fee = parseMoney(noShow.value, moneyExp());
     if (Number.isNaN(fixedCents) || Number.isNaN(fee)) throw new Error(STRINGS.badMoney);
     const staffOut = [];
     for (const x of staffRows.filter((r) => r.box.checked)) {
-      const price = parseMoney(x.price.value);
+      const price = parseMoney(x.price.value, moneyExp());
       const minutes = parseCount(x.minutes.value);
       if (Number.isNaN(price)) throw new Error(STRINGS.badMoney);
       if (Number.isNaN(minutes)) throw new Error(STRINGS.badNumber);
@@ -673,7 +684,7 @@ function serviceCard(s, all, rooms, staff, defaults) {
   });
   return el("div", { className: "box" },
     el("h2", { textContent: s.name }),
-    text(`${durationText(s.duration_minutes)}${s.price_from_cents === null ? "" : `, from ${moneyText(s.price_from_cents)}`}${s.active ? "" : " (page removed)"}`, "muted"),
+    text(`${durationText(s.duration_minutes)}${s.price_from_cents === null ? "" : `, from ${moneyText(s.price_from_cents, moneyExp())}`}${s.active ? "" : " (page removed)"}`, "muted"),
     line(STRINGS.needsRoom, ...roomBoxes.map((x) => labelled(x.r.name, x.box))),
     line(STRINGS.whoDoes, ...staffRows.map((x) => el("span", { className: "row" }, labelled(x.p.name, x.box), x.minutes, x.price))),
     line(STRINGS.buffer, buffer),

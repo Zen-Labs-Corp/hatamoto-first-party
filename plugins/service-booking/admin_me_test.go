@@ -21,7 +21,7 @@ func TestAdminMe(t *testing.T) {
 			user = asEditor
 		}
 		code, body := adminGet(t, "/admin/me", user, nil)
-		if code != http.StatusOK || body["role"] != u || body["currency"] != "GBP" || body["timezone"] != "Europe/Rome" || body["today"] != "2027-01-01" {
+		if code != http.StatusOK || body["role"] != u || body["currency"] != "GBP" || body["currency_exp"] != float64(2) || body["timezone"] != "Europe/Rome" || body["today"] != "2027-01-01" {
 			t.Errorf("%s: %d %v", u, code, body)
 		}
 		if r, _ := body["resources"].([]any); r == nil || len(r) != 0 {
@@ -37,6 +37,18 @@ func TestAdminMe(t *testing.T) {
 			if strings.Contains(c.sql, key) {
 				t.Errorf("the catalogue statement selects %q", key)
 			}
+		}
+	}
+}
+
+func TestAdminMeReportsCurrencyExponent(t *testing.T) {
+	for cur, want := range map[string]float64{"JPY": 0, "EUR": 2, "KWD": 3} {
+		h := newFakeHost(t)
+		h.settings = `{"currency":"` + cur + `"}`
+		h.answer = func(call) (string, error) { return `{}`, nil }
+		code, body := adminGet(t, "/admin/me", asOwner, nil)
+		if code != http.StatusOK || body["currency_exp"] != want {
+			t.Errorf("%s: %d currency_exp = %v, want %v", cur, code, body["currency_exp"], want)
 		}
 	}
 }

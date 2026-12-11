@@ -66,6 +66,6 @@ func serveMe(u *sdk.HTTPUser) sdk.HTTPResponse {
 		}
 	}
 	set := loadSettings()
-	return jsonReply(http.StatusOK, map[string]any{"ok": true, "role": u.Role, "timezone": set.Timezone, "currency": set.Currency,
+	return jsonReply(http.StatusOK, map[string]any{"ok": true, "role": u.Role, "timezone": set.Timezone, "currency": set.Currency, "currency_exp": currencyExp(set.Currency),
 		"today": now().In(set.Loc).Format(dateLayout), "staff": res.Staff, "resources": res.Resources, "services": res.Services})
 }
