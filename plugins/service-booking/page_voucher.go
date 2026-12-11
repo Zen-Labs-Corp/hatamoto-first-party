@@ -11,7 +11,7 @@ import (
 // voucherProblems are the texts of the notices the buy page shows after a
 // redirect (step=...).
 var voucherProblems = map[string]string{
-	stepAmount:  "Please choose an amount from the list, or an amount within the limits.",
+	stepAmount:  "Please choose either one amount, from the list or within the limits, or one treatment, not both.",
 	stepExpired: "The form was open too long. Please fill it in again.",
 	stepUsed:    "That form was already sent. Please fill it in again.",
 	stepFix:     "Please check the form: a name, your email address and, if you add them, the dates and the message.",

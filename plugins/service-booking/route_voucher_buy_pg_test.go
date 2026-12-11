@@ -95,9 +95,13 @@ func TestPGVoucherBuyForATreatment(t *testing.T) {
 	if got := fs.calls(sessions)[0].Form.Get("line_items[0][price_data][unit_amount]"); got != "6800" {
 		t.Errorf("session amount = %s", got)
 	}
-	// An unpriced or unknown service is refused, whatever the amount field says.
+	// A treatment and an amount together are refused, not resolved by guessing.
+	if u := postBuy(t, buyForm(t, "service", "cut")); u.Query().Get("step") != stepAmount {
+		t.Errorf("amount and treatment: %s", u)
+	}
+	// An unpriced or unknown service is refused.
 	for _, svc := range []string{"colour", "nope"} {
-		if u := postBuy(t, buyForm(t, "service", svc)); u.Query().Get("step") != stepFix {
+		if u := postBuy(t, buyForm(t, "amount", "", "service", svc)); u.Query().Get("step") != stepFix {
 			t.Errorf("service %s: %s", svc, u)
 		}
 	}

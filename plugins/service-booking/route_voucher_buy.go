@@ -110,6 +110,9 @@ func serveVoucherBuy(r sdk.HTTPRequest) sdk.HTTPResponse {
 
 	amount, serviceID, serviceName := int64(0), "", ""
 	if id := formValue(v, "service"); id != "" {
+		if formValue(v, "amount") != "" { // an amount and a treatment: do not guess which one is meant
+			return voucherBuyBack(stepAmount)
+		}
 		var svc struct {
 			Name  *string `json:"name"`
 			Price int64   `json:"price"`

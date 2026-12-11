@@ -3,9 +3,9 @@
 {{with $c.problem}}<p role="alert">{{.}}</p>
 {{end}}{{if eq $c.state "form"}}<form method="post" action="{{$c.action}}">
 <fieldset>
-<legend>Amount</legend>
-{{range $c.amounts}}<div><label><input type="radio" name="amount" value="{{.value}}" required> {{.label}}</label></div>
-{{end}}<div><label><input type="radio" name="amount" value="other" required> Another amount</label> <label>Amount <input type="text" name="custom" inputmode="decimal" autocomplete="off"></label></div>
+<legend>Amount, or choose a treatment below</legend>
+{{range $c.amounts}}<div><label><input type="radio" name="amount" value="{{.value}}"> {{.label}}</label></div>
+{{end}}<div><label><input type="radio" name="amount" value="other"> Another amount</label> <label>Amount <input type="text" name="custom" inputmode="decimal" autocomplete="off"></label></div>
 <p class="sbk-hint">{{$c.limits}}</p>
 </fieldset>
 {{if $c.services}}<p><label>Or a treatment, for its price

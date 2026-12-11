@@ -33,12 +33,15 @@ func TestPGGiftsPageForm(t *testing.T) {
 		t.Fatalf("form content = %s", contentJSON(b))
 	}
 	html := renderFlow(t, "sbk_voucher_buy", b.Content)
-	for _, want := range []string{`name="amount" value="25" required`, `name="amount" value="50" required`, `name="amount" value="100" required`,
+	for _, want := range []string{`name="amount" value="25">`, `name="amount" value="50">`, `name="amount" value="100">`,
 		`name="amount" value="other"`, `name="custom"`, `<option value="cut" selected>Cut, 1 h, 68 EUR</option>`, `name="ft" value="`,
 		`name="website"`, `action="` + routePrefix + routeVoucherBuy + `"`, "from 10 EUR to 500 EUR", `role="alert"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("buy html lacks %q:\n%s", want, html)
 		}
+	}
+	if strings.Contains(html, `name="amount" value="25" required`) || strings.Contains(html, `value="other" required`) {
+		t.Error("an amount radio is required: a treatment buyer could not submit")
 	}
 	if strings.Contains(html, `value="colour"`) {
 		t.Error("an unpriced treatment is offered")
