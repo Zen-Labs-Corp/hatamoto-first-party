@@ -3,6 +3,7 @@ package main
 import (
 	"net/url"
 	"strconv"
+	"strings"
 
 	"hatamoto.dev/sdk"
 )
@@ -25,25 +26,75 @@ var manageMessages = map[string]struct {
 // there is one, is in the email it was sent in.
 const noShowNotice = "This visit was missed. If we emailed you a payment link for the no-show fee, it is in that email."
 
-// paidDeposit reports whether the booking holds a deposit the client has paid.
+// paidDeposit reports whether the booking holds a deposit the client has paid,
+// by card or with a gift voucher.
 func (b *flowBooking) paidDeposit() bool {
-	return b.PaymentMode == "deposit" && b.DepositCents > 0 && b.DepositState == "paid"
+	return b.PaymentMode == "deposit" && b.DepositCents > 0 && (b.DepositState == "paid" || b.voucherPaid())
+}
+
+// voucherPaid is true when a gift voucher paid part of the deposit.
+func (b *flowBooking) voucherPaid() bool {
+	return b.VoucherCents > 0 && (b.VoucherState == "redeemed" || b.VoucherState == "credited")
+}
+
+// cardPart is what the card paid of the deposit: all of it, less the gift
+// voucher part. It is 0 when there is no card row.
+func (b *flowBooking) cardPart() int64 {
+	if b.DepositState == "" {
+		return 0
+	}
+	if b.voucherPaid() {
+		return max(b.DepositCents-b.VoucherCents, 0)
+	}
+	return b.DepositCents
 }
 
 // depositAfterCancel says what became of the deposit of a cancelled booking:
-// "" when it never had a paid one.
+// "" when it never had a paid one. A deposit paid partly with a gift voucher
+// names the card part and the voucher part on their own.
 func (b *flowBooking) depositAfterCancel() string {
 	if b.PaymentMode != "deposit" || b.DepositCents <= 0 {
 		return ""
 	}
-	amt := amountText(b.DepositCents, b.Currency)
-	switch b.DepositState {
-	case "refund_due", "refunded":
-		return "Your deposit of " + amt + " is refunded to your card."
-	case "paid":
-		return "As agreed, your deposit of " + amt + " is kept."
+	var lines []string
+	if card := b.cardPart(); card > 0 {
+		switch amt := amountText(card, b.Currency); b.DepositState {
+		case "refund_due", "refunded":
+			lines = append(lines, "Your deposit of "+amt+" is refunded to your card.")
+		case "paid":
+			lines = append(lines, "As agreed, your deposit of "+amt+" is kept.")
+		}
 	}
-	return ""
+	switch amt := amountText(b.VoucherCents, b.Currency); b.VoucherState {
+	case "credited":
+		lines = append(lines, amt+" is back on your gift voucher.")
+	case "redeemed":
+		lines = append(lines, "As agreed, the "+amt+" paid with your gift voucher is kept.")
+	}
+	return strings.Join(lines, " ")
+}
+
+// depositIfCancelled says what cancelling now would do to the deposit: window
+// is true inside the cancellation window, where nothing goes back.
+func (b *flowBooking) depositIfCancelled(window bool) string {
+	var lines []string
+	if card := b.cardPart(); card > 0 && b.DepositState == "paid" {
+		amt := amountText(card, b.Currency)
+		if window {
+			lines = append(lines, "Your deposit of "+amt+" is kept.")
+		} else {
+			lines = append(lines, "Your deposit of "+amt+" will be refunded to your card.")
+		}
+	}
+	if b.VoucherState == "redeemed" && b.VoucherCents > 0 {
+		amt := amountText(b.VoucherCents, b.Currency)
+		if window {
+			lines = append(lines, "The "+amt+" paid with your gift voucher is kept.")
+		} else {
+			lines = append(lines, amt+" will go back on your gift voucher.")
+		}
+	}
+	return strings.Join(lines, " ")
 }
 
 // manageHrefTo is a link to the manage page of the booking.
@@ -140,10 +191,7 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 			c["policy"] = c["window_note"]
 		}
 		if b.paidDeposit() {
-			c["deposit_note"] = "Your deposit of " + amountText(b.DepositCents, b.Currency) + " will be refunded to your card."
-			if window {
-				c["deposit_note"] = "Your deposit of " + amountText(b.DepositCents, b.Currency) + " is kept."
-			}
+			c["deposit_note"] = b.depositIfCancelled(window)
 		}
 		c["back_href"] = manageHrefTo(tok, "", "")
 	case !window && (step == stepMove || step == stepTaken || step == stepTest):
