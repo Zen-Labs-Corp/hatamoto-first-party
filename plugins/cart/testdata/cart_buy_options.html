@@ -1,0 +1,9 @@
+<div class="cart cart-buy">
+<p class="cart-buy__price">£11 <span>was £24</span></p>
+<form action="/p/cart/add" method="post"><input type="hidden" name="entry" value="p1">
+<fieldset class="cart-opt"><div class="cart-opt__group"><span>Colour</span><label class="cart-opt__value"><input type="radio" name="o1" value="Sand" checked> Sand</label><label class="cart-opt__value"><input type="radio" name="o1" value="Ink"> Ink</label></div><div class="cart-opt__group"><span>Size</span><label class="cart-opt__value"><input type="radio" name="o2" value="S" checked> S</label><label class="cart-opt__value is-unavailable"><input type="radio" name="o2" value="M" disabled> M</label></div></fieldset>
+<table class="cart-pairs"><tr><th scope="row">Sand / S</th><td>£11</td></tr><tr><th scope="row">Sand / M, sold out</th><td>£12</td></tr><tr><th scope="row">Ink / S</th><td>£13</td></tr><tr><th scope="row">Ink / M, sold out</th><td>£14</td></tr></table>
+<p class="cart-buy__stock">Only 2 left in Sand / S</p>
+<label>Quantity <input class="cart-buy__qty" type="number" name="qty" min="1" max="99" step="1" value="1"></label>
+<button class="cart-button cart-buy__add" type="submit">Add to cart</button></form>
+</div>

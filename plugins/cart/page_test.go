@@ -182,3 +182,34 @@ func TestPageFilterFailsOpenOnPanic(t *testing.T) {
 		t.Errorf("blocks = %+v", out.Blocks)
 	}
 }
+
+// A table product reads its variants through getProduct; a refusal that
+// carries a selection keeps the choice and names the sold out pair.
+func TestPageBuyBoxOptions(t *testing.T) {
+	h := buyHost(t, pageProduct)
+	h.stock = `{"sand-s":5,"ink-m":5,"ink-xl":0}`
+	h.variants = func(call) (string, error) { return optionRows, nil }
+	out := runFilter(t, productPage())
+	html := renderSection(t, "cart_buy", out.Blocks[1].Content)
+	for _, want := range []string{`name="o1" value="Sand" checked`, `name="o2" value="S" checked`, `name="o2" value="XL" disabled`, `<table class="cart-pairs">`, "Ink / XL, sold out"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q:\n%s", want, html)
+		}
+	}
+	if strings.Contains(html, `name="variant"`) || h.entityCalls != 1 || len(h.variantCalls) != 1 {
+		t.Errorf("variant radios or reads: %d entry reads, %d variant reads", h.entityCalls, len(h.variantCalls))
+	}
+
+	// Choice kept after a refusal of Ink / XL (selection 441): XL is the only
+	// pair of its size and sold out, so only the colour stays checked.
+	p := productPage()
+	p.Cookies = map[string]string{"msg": "soldout441"}
+	out = runFilter(t, p)
+	html = renderSection(t, "cart_buy", out.Blocks[1].Content)
+	if !strings.Contains(html, `name="o1" value="Ink" checked`) || strings.Contains(html, `value="XL" checked`) {
+		t.Errorf("choice not kept:\n%s", html)
+	}
+	if !strings.Contains(html, "Ink / XL is sold out") {
+		t.Errorf("message:\n%s", html)
+	}
+}

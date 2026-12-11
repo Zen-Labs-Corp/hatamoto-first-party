@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
 )
 
 // parseSection parses sections/<name>.html.
@@ -158,6 +160,59 @@ func TestSectionGoldens(t *testing.T) {
 
 	golden(t, "cart_buy_specs_html", renderSection(t, "cart_buy", buyFixture(t, `{"price":20,"specs":[`+row("Note", "<b>x</b>")+`]}`, one, 0)))
 	golden(t, "cart_buy_steps", renderSection(t, "cart_buy", buyFixture(t, `{"price":20,"quantity_step":2,"min_per_order":4}`, one, 0)))
+}
+
+// optionFixture is a table product with the given options; every pair of
+// values is a variant, priced 10 + its position, the first with a compare-at.
+func optionFixture(t *testing.T, opts []option) product {
+	t.Helper()
+	p := product{ID: "p1", Name: "Tee", Path: "/products/tee", Price: 1000, Table: true, Options: opts,
+		Rules: cartmath.ParseRules(nil, nil, nil)}
+	var walk func(i int, vals [3]string)
+	walk = func(i int, vals [3]string) {
+		if i == len(opts) {
+			n := len(p.Variants) + 1
+			v := variant{Key: fmt.Sprintf("v%d", n), Price: int64(1000 + n*100), Opts: vals, Position: n,
+				Label: strings.Join(slices.DeleteFunc(slices.Clone(vals[:]), func(s string) bool { return s == "" }), " / ")}
+			if n == 1 {
+				v.CompareAt = 2400
+			}
+			p.Variants = append(p.Variants, v)
+			return
+		}
+		for _, val := range opts[i].Values {
+			vals[i] = val
+			walk(i+1, vals)
+		}
+	}
+	walk(0, [3]string{})
+	return p
+}
+
+func TestSectionOptionGoldens(t *testing.T) {
+	set := settings{Currency: "GBP", NewStock: "sold_out", LowStock: 3}
+	small := optionFixture(t, []option{{Name: "Colour", Values: []string{"Sand", "Ink"}}, {Name: "Size", Values: []string{"S", "M"}}})
+	// Sand/M is sold out, so is no other pair of Ink.
+	stock := map[string]int{"v1": 2, "v2": 0, "v3": 5, "v4": 0}
+	golden(t, "cart_buy_options", renderSection(t, "cart_buy", buyContent(small, stock, set, 0, "")))
+
+	twelve := optionFixture(t, []option{{Name: "Colour", Values: []string{"Sand", "Ink"}}, {Name: "Size", Values: []string{"S", "M", "L", "XL", "2XL", "3XL"}}})
+	if len(twelve.Variants) != 12 {
+		t.Fatalf("%d variants", len(twelve.Variants))
+	}
+	golden(t, "cart_buy_options_pairs", renderSection(t, "cart_buy", buyContentFor(twelve, map[string]int{}, settings{Currency: "GBP", NewStock: "untracked"}, 0, "", 0)))
+
+	// More than 12 variants: the groups stay, the pairs table goes.
+	many := optionFixture(t, []option{{Name: "Size", Values: []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"}}})
+	html := renderSection(t, "cart_buy", buyContent(many, map[string]int{}, settings{Currency: "GBP", NewStock: "untracked"}, 0, ""))
+	if strings.Contains(html, "cart-pairs") || !strings.Contains(html, "cart-opt__group") {
+		t.Errorf("13 variants: %s", html)
+	}
+	for _, bad := range []string{"<script", "onchange", "cart-buy__variants"} {
+		if strings.Contains(html, bad) {
+			t.Errorf("options box has %q", bad)
+		}
+	}
 }
 
 func TestSectionBuyDetails(t *testing.T) {
