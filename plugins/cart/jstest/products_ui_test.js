@@ -43,7 +43,7 @@ async function boot(role, { detail = DETAIL, post, openAdmin } = {}) {
   return ctx;
 }
 
-const OWNER_HEADS = ["Select", "Variant", "Price", "Was", "SKU", "Stock", "At zero", "Actions"];
+const OWNER_HEADS = ["Select", "Variant", "Price", "Was", "SKU", "Tax class", "Stock", "At zero", "Actions"];
 const EDITOR_HEADS = ["Variant", "Price", "Was", "SKU", "Stock", "At zero", "Actions"];
 
 const panel = (ctx) => ctx.els["#panel-products"];
@@ -64,7 +64,7 @@ async function editing() {
   }
   const names = controls.map(aria);
   for (const want of ["Price: Fisherman jumper, Ink / S", "Was price: Fisherman jumper, Ink / S", "SKU: Fisherman jumper, Ink / S", "On hand: Fisherman jumper, Ink / S",
-    "At zero stock: Fisherman jumper, Ink / S", "Back-order note: Fisherman jumper, Ink / S", "Select: Fisherman jumper, Ink / S", "History: Fisherman jumper, Ink / S",
+    "At zero stock: Fisherman jumper, Ink / S", "Back-order note: Fisherman jumper, Ink / S", "Tax class: Fisherman jumper, Ink / S", "Select: Fisherman jumper, Ink / S", "History: Fisherman jumper, Ink / S",
     "Archive: Fisherman jumper, Ink / S", "Track Fisherman jumper, Moss / S"]) assert.ok(names.includes(want), want);
   // the option editor and bulk inputs name the product too
   for (const n of find(panel(ctx), (x) => x.tag === "input" && !grid.children.some((r) => find(r, (y) => y === x).length))) assert.match(aria(n), /Fisherman jumper$/, aria(n));
@@ -77,8 +77,9 @@ async function editing() {
   inp(ink, "Was price:").value = "";
   inp(ink, "At zero stock:").value = "continue";
   inp(ink, "Back-order note:").value = "Back in May";
+  inp(ink, "Tax class:").value = "reduced";
   await buttons(panel(ctx), "Save changes")[0].handlers.click();
-  same(ctx.posts, [{ p: "/admin/products/jumper/variants", body: { rows: [{ key: "ink-s", price: 4550, compare_at: null, oversell: "continue", oversell_text: "Back in May" }] } }]);
+  same(ctx.posts, [{ p: "/admin/products/jumper/variants", body: { rows: [{ key: "ink-s", price: 4550, compare_at: null, tax_class: "reduced", oversell: "continue", oversell_text: "Back in May" }] } }]);
   assert.equal(ctx.notice().textContent, "Saved.");
 
   // a bad amount is refused before any call
@@ -169,7 +170,7 @@ const row2 = (ctx, key) => find(panel(ctx), (n) => n.tag === "tr").find((r) => t
   for (const role of ["owner", "editor"]) {
     const ctx = await boot(role);
     // the tab sits after Stock
-    same(ctx.get("TABS"), ["orders", "stock", "products", "delivery"]);
+    same(ctx.get("TABS"), ["orders", "stock", "products", "delivery", "tax"]);
 
     // list: one row per product, every cell labelled for the stacked layout
     const t = textOf(panel(ctx));
@@ -203,7 +204,8 @@ const row2 = (ctx, key) => find(panel(ctx), (n) => n.tag === "tr").find((r) => t
       const mossIn = find(rows[1], (n) => n.tag === "input" && n.attrs["aria-label"].startsWith("Price:"))[0];
       assert.equal(mossIn.value, "");
       assert.equal(mossIn.placeholder, "40.00");
-      assert.equal(find(rows[1], (n) => n.tag === "select")[0].value, "continue");
+      assert.equal(find(rows[1], (n) => n.tag === "select" && n.attrs["aria-label"].startsWith("At zero stock:"))[0].value, "continue");
+      assert.equal(find(rows[1], (n) => n.tag === "select" && n.attrs["aria-label"].startsWith("Tax class:"))[0].value, "");
     } else {
       const ink = textOf(rows[0]);
       assert.match(ink, /42\.00/);

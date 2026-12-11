@@ -674,6 +674,30 @@ func TestCheckoutTableTaxStoredAndAdded(t *testing.T) {
 	}
 }
 
+// A variant row with the reduced class is taxed at the reduced rate; the
+// other lines stay standard.
+func TestCheckoutTableTaxReducedVariant(t *testing.T) {
+	h := newCoHost(t, cl("p1", "sand", 1), cl("p2", "", 2))
+	h.taxRows = `[{"country":"GB","region":"","class":"standard","rate_bp":2000,"shipping_taxed":true},` +
+		`{"country":"GB","region":"","class":"reduced","rate_bp":500,"shipping_taxed":true}]`
+	h.settings = `{"currency":"GBP","tax_mode":"table","prices_include_tax":false,"stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
+	h.variants = func(c call) (string, error) {
+		rows := `{"options":[{"name":"Colour","values":["Moss","Sand"]}],"variants":[
+ {"key":"moss","option1":"Moss","price":2000,"position":1},
+ {"key":"sand","option1":"Sand","price":1400,"tax_class":"reduced","position":2}]}`
+		if c.args[0] != "p1" {
+			return "null", nil
+		}
+		return rows, nil
+	}
+	postCheckout(t, payForm("confirm_0", "1"))
+	// 1400 at 5 percent is 70, items 1500 and delivery 395 at 20 percent is 379
+	a := reserveArgs(h)
+	if a == nil || a[13] != int64(3295+449) || a[14] != int64(449) {
+		t.Errorf("reserve args = %v, want total %d tax 449", a, 3295+449)
+	}
+}
+
 func TestCheckoutTableTaxReadFailureRefuses(t *testing.T) {
 	h := newCoHost(t, cl("p2", "", 1))
 	h.settings = `{"currency":"GBP","tax_mode":"table","stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`

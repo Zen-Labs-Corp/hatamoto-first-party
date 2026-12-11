@@ -580,7 +580,7 @@ func applyVariantRows(p *product, r variantRows) {
 		if row.CompareAt != nil {
 			v.CompareAt = *row.CompareAt
 		}
-		x := varExtra{SKU: row.SKU, GTIN: validGTIN(row.Barcode)}
+		x := varExtra{SKU: row.SKU, GTIN: validGTIN(row.Barcode), TaxClass: row.TaxClass}
 		if row.WeightG != nil {
 			x.WeightG = *row.WeightG
 		}
@@ -605,7 +605,7 @@ func applyVariantRows(p *product, r variantRows) {
 		}
 		v.Label = cutRunes(strings.Join(parts, " / "), maxVariantLabel)
 		p.Variants = append(p.Variants, v)
-		if x.SKU != "" || x.WeightG > 0 || x.GTIN != "" {
+		if x.SKU != "" || x.WeightG > 0 || x.GTIN != "" || x.TaxClass != "" {
 			p.VarExtra[row.Key] = x
 		}
 	}

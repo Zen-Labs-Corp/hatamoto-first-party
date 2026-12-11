@@ -5,8 +5,10 @@
 // is named by its product and variant for screen readers.
 const ProductsTab = (() => {
   const LIST_HEADS = ["Product", "Status", "Variants", "Options", ""];
-  const HEADS_OWNER = ["Select", "Variant", "Price", "Was", "SKU", "Stock", "At zero", "Actions"];
+  const HEADS_OWNER = ["Select", "Variant", "Price", "Was", "SKU", "Tax class", "Stock", "At zero", "Actions"];
   const HEADS_EDITOR = ["Variant", "Price", "Was", "SKU", "Stock", "At zero", "Actions"];
+  const TAX_CLASSES = [["", "Standard"], ["reduced", "Reduced"], ["zero", "Zero"]];
+  const taxText = (v) => (TAX_CLASSES.find(([k]) => k === (v.tax_class || "")) || TAX_CLASSES[0])[1];
   const CHUNK = 25; // rows per POST; the server takes at most 25
   const MAX_ON_HAND = 99999;
 
@@ -134,11 +136,13 @@ const ProductsTab = (() => {
         r.price = named(el("input", { type: "text", className: "money", value: v.price == null ? "" : plainMoney(v.price, cur), placeholder: pr.price == null ? "" : plainMoney(pr.price, cur) }), `Price: ${what}`);
         r.was = named(el("input", { type: "text", className: "money", value: v.compare_at == null ? "" : plainMoney(v.compare_at, cur) }), `Was price: ${what}`);
         r.sku = named(el("input", { type: "text", className: "code", value: v.sku || "", maxLength: 64 }), `SKU: ${what}`);
-        cells.push(cell(r.price), cell(r.was), cell(r.sku));
+        r.tax = named(select(TAX_CLASSES, v.tax_class || ""), `Tax class: ${what}`);
+        cells.push(cell(r.price), cell(r.was), cell(r.sku), cell(r.tax));
       } else {
         const price = v.price ?? pr.price;
         cells.push(el("td", { className: "num", textContent: price == null ? "-" : money(price) }),
           el("td", { className: "num", textContent: v.compare_at == null ? "-" : money(v.compare_at) }), cell(v.sku || ""));
+        if (owner) cells.push(cell(taxText(v)));
       }
       const stock = cell();
       if (!v.archived && v.tracked) {
@@ -292,6 +296,7 @@ const ProductsTab = (() => {
         };
         if (!field(r.price, v.price, "price", "the price") || !field(r.was, v.compare_at, "compare_at", "the was price")) return;
         if (r.sku.value.trim() !== (v.sku || "")) ch.sku = r.sku.value.trim();
+        if (r.tax.value !== (v.tax_class || "")) ch.tax_class = r.tax.value;
         const os = r.oversell.value;
         if (os !== (v.oversell === "continue" ? "continue" : "deny")) ch.oversell = os;
         if (r.text.value !== (v.oversell_text || "")) ch.oversell_text = r.text.value;
