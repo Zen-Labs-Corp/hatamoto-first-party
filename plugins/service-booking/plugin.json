@@ -53,6 +53,7 @@
       "render.page": 5000,
       "http_handle": 10000,
       "on_cron_maintain": 10000,
+      "on_cron_mail": 10000,
       "func_price_line": 1000,
       "func_bookable": 1000,
       "func_staff_line": 1000,

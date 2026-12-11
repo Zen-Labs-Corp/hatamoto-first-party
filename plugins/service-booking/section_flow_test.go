@@ -9,9 +9,9 @@ import (
 	"testing"
 )
 
-// flowFuncs stubs the template funcs of the plugin, which only the host
-// defines. The flow sections use none.
-var flowFuncs = template.FuncMap{}
+// flowFuncs is the funcs the host gives a plugin template: the menu part's
+// sections call them, the flow sections use none.
+var flowFuncs = sectionFuncs
 
 // parseFlow parses one section file with the stub funcs.
 func parseFlow(t *testing.T, file string) *template.Template {

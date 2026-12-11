@@ -22,7 +22,7 @@ The owner and editor roles can use Day (phone bookings, blocks, time off), Statu
 
 ### Online booking
 
-The four booking pages are `/appointments`, `/appointments/details`, `/appointments/confirmed` and `/my-appointment`. The plugin fills the block of each page (the one with the anchor `service-booking`, or a new block at the end), so a site that already has its own page at one of these paths must move it. `/gift-vouchers` and `/voucher` are reserved for gift vouchers and render nothing yet.
+The four booking pages are `/appointments`, `/appointments/details`, `/appointments/confirmed` and `/my-appointment`. The plugin fills the block of each page (the one with the anchor `service-booking`, or a new block at the end), so a site that already has its own page at one of these paths must move it. `/gift-vouchers` and `/voucher` are reserved for gift vouchers and stay empty until they ship.
 
 The pages work without JavaScript. A client books in three steps:
 
