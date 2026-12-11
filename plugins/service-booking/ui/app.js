@@ -297,10 +297,12 @@ function noShowMessage(outcome, amount, exp = 2) {
   return t ? t.replace("{amount}", moneyText(amount, exp)) : "Marked as no-show.";
 }
 
-// shortDate is "8 Dec" for a YYYY-MM-DD date.
-function shortDate(iso) {
+// shortDate is "8 Dec" for a YYYY-MM-DD date; "8 Dec 2027" when the year is
+// given and differs (year omitted: no year shown).
+function shortDate(iso, year) {
   const d = new Date(`${iso}T00:00:00Z`);
-  return `${d.getUTCDate()} ${d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })}`;
+  const day = `${d.getUTCDate()} ${d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })}`;
+  return year === undefined || d.getUTCFullYear() === year ? day : `${day} ${d.getUTCFullYear()}`;
 }
 
 // recordLine is "3 visits \u00b7 1 no-show" for the head of a client record.
@@ -310,13 +312,16 @@ function recordLine(c) {
 }
 
 // testText is "Patch test 8 Dec, permanent colour line, clear, by Priya (valid
-// until 9 Jun)". The validity shows for a result that counts (clear).
-function testText(t) {
-  const parts = [`${t.service} ${shortDate(t.tested_on)}`];
-  if (t.product_line) parts.push(`${t.product_line} line`);
+// until 9 Jun 2027)". The validity shows for a result that counts (clear). A
+// date shows its year when it is not year (default: this year). The product
+// line gets "line" unless it already ends with it.
+function testText(t, year = new Date().getFullYear()) {
+  const parts = [`${t.service} ${shortDate(t.tested_on, year)}`];
+  const line = (t.product_line || "").trim();
+  if (line) parts.push(/\bline$/i.test(line) ? line : `${line} line`);
   parts.push(t.result === "pass" ? STRINGS.testClearYes : STRINGS.testClearNo);
   if (t.by_staff) parts.push(`by ${t.by_staff}`);
-  const until = t.result === "pass" && t.valid_until ? ` (valid until ${shortDate(t.valid_until)})` : "";
+  const until = t.result === "pass" && t.valid_until ? ` (valid until ${shortDate(t.valid_until, year)})` : "";
   return parts.join(", ") + until;
 }
 

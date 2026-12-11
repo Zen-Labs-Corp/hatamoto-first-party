@@ -209,11 +209,15 @@ assert.equal(noShowLabel(visit({ fee: 2000, fee_chargeable: false })), "No-show"
 assert.equal(recordLine({ visits: 3, no_show_count: 1 }), "3 visits \u00b7 1 no-show");
 assert.equal(recordLine({ visits: 1, no_show_count: 0 }), "1 visit \u00b7 0 no-shows");
 assert.equal(recordLine({ visits: 0, no_show_count: 2 }), "0 visits \u00b7 2 no-shows");
-assert.equal(testText({ service: "Patch test", tested_on: "2026-12-08", product_line: "permanent colour", result: "pass", by_staff: "Priya", valid_until: "2027-06-09" }),
-  "Patch test 8 Dec, permanent colour line, clear, by Priya (valid until 9 Jun)");
-assert.equal(testText({ service: "Patch test", tested_on: "2026-12-08", product_line: "permanent colour", result: "fail", by_staff: "Priya", valid_until: "2027-06-09" }),
+assert.equal(testText({ service: "Patch test", tested_on: "2026-12-08", product_line: "permanent colour", result: "pass", by_staff: "Priya", valid_until: "2027-06-09" }, 2026),
+  "Patch test 8 Dec, permanent colour line, clear, by Priya (valid until 9 Jun 2027)");
+assert.equal(testText({ service: "Patch test", tested_on: "2026-12-08", product_line: "permanent colour", result: "fail", by_staff: "Priya", valid_until: "2027-06-09" }, 2026),
   "Patch test 8 Dec, permanent colour line, not clear, by Priya");
-assert.equal(testText({ service: "Patch test", tested_on: "2026-12-08", product_line: "", result: "pass", by_staff: "", valid_until: "2027-06-09" }),
-  "Patch test 8 Dec, clear (valid until 9 Jun)");
+assert.equal(testText({ service: "Patch test", tested_on: "2026-12-08", product_line: "", result: "pass", by_staff: "", valid_until: "2027-06-09" }, 2026),
+  "Patch test 8 Dec, clear (valid until 9 Jun 2027)");
+assert.equal(testText({ service: "Patch test", tested_on: "2026-12-08", product_line: "Permanent colour line", result: "pass", by_staff: "", valid_until: "2026-12-20" }, 2026),
+  "Patch test 8 Dec, Permanent colour line, clear (valid until 20 Dec)");
+assert.equal(testText({ service: "Patch test", tested_on: "2026-12-08", product_line: "Permanent colour line", result: "fail", by_staff: "", valid_until: "" }, 2027),
+  "Patch test 8 Dec 2026, Permanent colour line, not clear");
 
 console.log("ui/app_test.js ok");
