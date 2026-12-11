@@ -9,7 +9,7 @@ const same = (got, want) => assert.equal(JSON.stringify(got), JSON.stringify(wan
 const ROWS = [
   { product_id: "tea-towel", product: "Waffle tea towel", variant_key: "moss", variant: "Moss", sku: "TT-MOS", state: "low", tracked: true, on_hand: 3, reserved: 1, in_carts: 1, rules_conflict: false },
   { product_id: "tea-towel", product: "Waffle tea towel", variant_key: "ink", variant: "Ink", sku: "TT-INK", state: "sold out", tracked: true, on_hand: 0, reserved: 0, in_carts: 0, rules_conflict: true },
-  { product_id: "sea-salt", product: "Smoked sea salt 200g", variant_key: "", variant: "", sku: "SS-200", state: "ok", tracked: true, on_hand: 24, reserved: 0, in_carts: 2, rules_conflict: false },
+  { product_id: "sea-salt", product: "Smoked sea salt 200g", variant_key: "", variant: "", sku: "SS-200", state: "ok", tracked: true, on_hand: 24, reserved: 0, in_carts: 2, rules_conflict: false, no_weight: true },
   { product_id: "gift-wrap", product: "Gift wrapping", variant_key: "", variant: "", sku: "GW", state: "untracked", tracked: false, on_hand: 7, reserved: 0, in_carts: 0, rules_conflict: false },
 ];
 
@@ -42,6 +42,12 @@ const rowOf = (ctx, sku) => find(panel(ctx), (n) => n.tag === "tr").find((r) => 
   const heads = find(rowOf(ctx, "TT-INK"), (n) => n.tag === "td").map((td) => td.attrs["data-label"]);
   same(heads, ["Product", "Variant", "SKU", "On hand", "In carts", "Status"]);
   assert.match(textOf(rowOf(ctx, "TT-MOS")), /\blow\b/);
+
+  // the No weight badge shows only on a row flagged no_weight
+  const badge = (sku) => find(rowOf(ctx, sku), (n) => n.className === "badge").map((n) => n.textContent);
+  same(badge("SS-200"), ["No weight"]);
+  same(badge("TT-MOS"), []);
+  same(badge("GW"), []);
 
   // Save posts the typed count with the count it was loaded with
   let r = rowOf(ctx, "TT-MOS");

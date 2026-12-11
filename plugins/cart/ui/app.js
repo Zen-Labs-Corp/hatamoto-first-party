@@ -1,12 +1,13 @@
-// Shop admin page: Orders, Stock and Delivery. The tab modules (orders.js,
-// stock.js, delivery.js) and the helpers (common.js) are plain scripts that
+// Shop admin page: Orders, Stock, Delivery and Tax. The tab modules (orders.js,
+// stock.js, delivery.js, tax.js) and the helpers (common.js) are plain scripts that
 // share this page's globals.
-const TABS = ["orders", "stock", "delivery"];
+const TABS = ["orders", "stock", "delivery", "tax"];
 
 const OPENERS = {
   orders: () => (typeof OrdersTab !== "undefined" ? OrdersTab.open() : soon("orders")),
   stock: () => (typeof StockTab !== "undefined" ? StockTab.open() : soon("stock")),
   delivery: () => (typeof DeliveryTab !== "undefined" ? DeliveryTab.open() : soon("delivery")),
+  tax: () => (typeof TaxTab !== "undefined" ? TaxTab.open() : soon("tax")),
 };
 
 function soon(tab) { $(`#panel-${tab}`).replaceChildren(p("Coming soon.", "muted")); }
@@ -33,6 +34,7 @@ const started = hatamoto.ready.then(async () => {
     return;
   }
   $("#mode").hidden = !state.status.test_mode;
+  $("#tab-tax").hidden = !isOwner();
   if (!isOwner()) $("#owner-warning").textContent = "No owner email is set, so the shop gets no new-order or low-stock emails. Ask the shop owner to set one in Settings.";
   $("#owner-warning").hidden = state.status.owner_email_set !== false;
   await showTab("orders");

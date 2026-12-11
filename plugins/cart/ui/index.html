@@ -14,12 +14,14 @@
       <button id="tab-orders" type="button" class="tab">Orders</button>
       <button id="tab-stock" type="button" class="tab">Stock</button>
       <button id="tab-delivery" type="button" class="tab">Delivery</button>
+      <button id="tab-tax" type="button" class="tab" hidden>Tax</button>
     </nav>
     <p id="notice" class="notice" role="status" hidden></p>
 
     <section id="panel-orders" hidden></section>
     <section id="panel-stock" hidden></section>
     <section id="panel-delivery" hidden></section>
+    <section id="panel-tax" hidden></section>
     <section id="slip" class="slip" hidden></section>
   </main>
   <script src="/plugin-ui/_sdk/bridge.js"></script>
@@ -27,6 +29,7 @@
   <script src="orders.js"></script>
   <script src="stock.js"></script>
   <script src="delivery.js"></script>
+  <script src="tax.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

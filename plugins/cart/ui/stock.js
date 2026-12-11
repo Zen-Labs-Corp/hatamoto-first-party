@@ -38,6 +38,7 @@ const StockTab = (() => {
     const msg = el("span", { className: "stock-warn" });
     const name = cell(r.product);
     if (r.rules_conflict) name.append(el("div", { className: "stock-warn", textContent: CONFLICT }));
+    if (r.no_weight) name.append(" ", el("span", { className: "badge", textContent: "No weight" }));
     const onHand = cell();
     const act = async (body, done) => {
       msg.textContent = "";

@@ -9,7 +9,7 @@ const { load, reply, UI } = require("./dom.js");
 (async () => {
   // the sandbox has no modal dialogs, markup injection, network, storage or new windows
   const scripts = fs.readdirSync(UI).filter((f) => f.endsWith(".js"));
-  assert.ok(scripts.includes("common.js") && scripts.includes("app.js"));
+  assert.ok(scripts.includes("common.js") && scripts.includes("app.js") && scripts.includes("tax.js"));
   for (const f of scripts) {
     const src = fs.readFileSync(path.join(UI, f), "utf8");
     for (const bad of [/\b(confirm|alert|prompt)\s*\(/, /innerHTML|outerHTML|insertAdjacentHTML/, /\beval\s*\(/, /hatamoto\.host/, /localStorage/, /\bfetch\s*\(/, /window\.open|window\.print/, /100vh/]) {
@@ -40,12 +40,20 @@ const { load, reply, UI } = require("./dom.js");
   ctx = await load({ status: { test_mode: true } });
   assert.equal(ctx.els["#mode"].hidden, false);
 
-  // an editor sees all three tabs; the panels say "Coming soon" until the tab modules load
+  // an editor sees orders, stock and delivery but not tax; the panels say "Coming soon" until the tab modules load
   ctx = await load({ status: { role: "editor" } });
   for (const t of ["orders", "stock", "delivery"]) assert.equal(ctx.els[`#tab-${t}`].hidden, false, `editor: ${t}`);
+  assert.equal(ctx.els["#tab-tax"].hidden, true);
+  ctx = await load({ status: { role: "owner" } });
+  assert.equal(ctx.els["#tab-tax"].hidden, false);
+  ctx = await load({ status: { role: "editor" } });
   assert.equal(ctx.els["#panel-orders"].hidden, false);
   assert.equal(ctx.els["#panel-stock"].hidden, true);
   assert.equal(ctx.get("isOwner()"), false);
+
+  // the page loads tax.js after the other tabs and before app.js
+  const order = [...html.matchAll(/<script src="([^"]+)">/g)].map((m) => m[1]);
+  assert.ok(order.indexOf("delivery.js") < order.indexOf("tax.js") && order.indexOf("tax.js") < order.indexOf("app.js"));
 
   // a failed status shows the server's text and hides the tabs
   ctx = await load({ status: null, respond: () => reply(503, { error: "The shop could not answer; try again." }) });
