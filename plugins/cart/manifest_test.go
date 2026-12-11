@@ -92,7 +92,7 @@ func TestManifestDiscovery(t *testing.T) {
 	if want := (&sdk.AdminUI{Title: "Shop", Roles: []string{"owner", "editor"}}); !reflect.DeepEqual(m.UI, want) {
 		t.Errorf("ui = %+v, want %+v", m.UI, want)
 	}
-	if len(m.Routes) != 34 {
+	if len(m.Routes) != 37 {
 		t.Fatalf("routes = %v", m.Routes)
 	}
 	for i, p := range []string{"/add", "/update", "/remove", "/note", "/checkout", "/pay", "/stripe/webhook", "/withdraw"} {
@@ -130,12 +130,20 @@ func TestManifestDiscovery(t *testing.T) {
 		}
 	}
 	// Routes added by later parts follow the 0.1 set, so the indices above stay.
-	for i, a := range []struct{ method, path string }{
-		{"POST", "/admin/orders/{id}/note"}, {"POST", "/admin/orders/{id}/tags"}, {"POST", "/admin/orders/ship"},
+	for i, a := range []struct {
+		method, path string
+		owner        bool
+	}{
+		{"POST", "/admin/orders/{id}/note", false}, {"POST", "/admin/orders/{id}/tags", false}, {"POST", "/admin/orders/ship", false},
+		{"GET", "/admin/customers", false}, {"POST", "/admin/customers/export", true}, {"POST", "/admin/customers/erase", true},
 	} {
+		var roles []string
+		if !a.owner {
+			roles = []string{"owner", "editor"}
+		}
 		r := m.Routes[31+i]
-		if r.Method != a.method || r.Path != a.path || r.Public || !slices.Equal(r.Roles, []string{"owner", "editor"}) {
-			t.Errorf("route %d = %+v, want %s %s roles owner, editor", 31+i, r, a.method, a.path)
+		if r.Method != a.method || r.Path != a.path || r.Public || !slices.Equal(r.Roles, roles) {
+			t.Errorf("route %d = %+v, want %s %s roles %v", 31+i, r, a.method, a.path, roles)
 		}
 	}
 	if len(m.Cron) != 3 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "5m" || m.Cron[1].Name != "mail" || m.Cron[1].Every != "5m" ||

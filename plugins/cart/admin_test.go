@@ -43,8 +43,8 @@ func TestAdminRouteTableMatchesManifest(t *testing.T) {
 			t.Errorf("%s: owner = %v, manifest roles = %v", key, found.owner, mr.Roles)
 		}
 	}
-	if n != 25 || len(adminRoutes) != 25 {
-		t.Errorf("manifest has %d admin routes, table %d, want 25 both", n, len(adminRoutes))
+	if n != 28 || len(adminRoutes) != 28 {
+		t.Errorf("manifest has %d admin routes, table %d, want 28 both", n, len(adminRoutes))
 	}
 	for _, rt := range adminRoutes {
 		if !seen[rt.method+" "+rt.pattern] {

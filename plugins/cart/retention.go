@@ -5,18 +5,19 @@ const (
 	retainBatches = 5   // statements in one run
 )
 
-// sqlRetainOrders anonymises one batch of orders created before $1 (the
-// retention cut-off) and stamps them $2. It clears what identifies the buyer
-// and where the order went, and the free text of a withdrawal; lines, amounts,
-// dates, the countries and the payment intent stay for the books. Rows that
-// are already anonymised are never selected, so a second run changes nothing,
-// and SKIP LOCKED leaves an order that a payment or a request holds for the
-// next run.
-const sqlRetainOrders = `WITH due AS (
-  SELECT id FROM orders WHERE anonymised_at IS NULL AND created_at < $1::timestamptz
-  ORDER BY id LIMIT 200 FOR UPDATE SKIP LOCKED
-), w AS (
+// anonymiseSQL is what both the retention run and an erase do to the orders
+// of a due CTE (a statement's first part). It clears what identifies the buyer
+// and where the order went, the free text of a withdrawal, the tracking link of
+// each parcel and the text of staff notes (they may name the buyer); lines,
+// amounts, dates, the countries and the payment intent stay for the books.
+// $2 is the stamp. Rows already anonymised are never due, so a second run
+// changes nothing.
+const anonymiseSQL = `, w AS (
   UPDATE withdrawals SET reason = '' FROM due WHERE withdrawals.order_id = due.id AND withdrawals.reason <> '' RETURNING 1
+), p AS (
+  UPDATE fulfilments SET tracking_url = '' FROM due WHERE fulfilments.order_id = due.id AND fulfilments.tracking_url <> '' RETURNING 1
+), n AS (
+  UPDATE order_events SET text = '' FROM due WHERE order_events.order_id = due.id AND order_events.kind = 'note' AND order_events.text <> '' RETURNING 1
 ), u AS (
   UPDATE orders SET email = '', name = '', phone = '', ship_name = '', ship_line1 = '', ship_line2 = '', ship_city = '',
     ship_state = '', ship_postal_code = '', region = '', note = '', tracking_url = '', stripe_session_url = '',
@@ -24,6 +25,22 @@ const sqlRetainOrders = `WITH due AS (
   FROM due WHERE orders.id = due.id RETURNING 1
 )
 SELECT jsonb_build_object('count', (SELECT count(*) FROM u))`
+
+// sqlRetainOrders anonymises one batch of orders created before $1 (the
+// retention cut-off) and stamps them $2. SKIP LOCKED leaves an order that a
+// payment or a request holds for the next run.
+const sqlRetainOrders = `WITH due AS (
+  SELECT id FROM orders WHERE anonymised_at IS NULL AND created_at < $1::timestamptz
+  ORDER BY id LIMIT 200 FOR UPDATE SKIP LOCKED
+)` + anonymiseSQL
+
+// sqlEraseOrders anonymises one batch of the orders of the person with the
+// address $1 (any case) and stamps them $2, the same way retention does. It
+// waits for an order a request holds instead of skipping it: the owner asked.
+const sqlEraseOrders = `WITH due AS (
+  SELECT id FROM orders WHERE anonymised_at IS NULL AND lower(email) = lower($1::text)
+  ORDER BY id LIMIT 200 FOR UPDATE
+)` + anonymiseSQL
 
 // retainOrders anonymises the orders older than retention_years in batches,
 // at most retainBatches per run, and stops when a batch comes back short or
