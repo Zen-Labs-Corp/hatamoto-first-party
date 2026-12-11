@@ -146,7 +146,7 @@ assert.deepEqual(deskActions(visit({ is_test: true, refundable: true }), "owner"
 assert.deepEqual(noShowChoice(visit({})), { fee: null, canCharge: false });
 assert.deepEqual(noShowChoice(visit({ fee: 2000 })), { fee: 2000, canCharge: true });
 assert.deepEqual(noShowChoice(visit({ fee: 2000, fee_state: "declined" })), { fee: 2000, canCharge: true });
-for (const st of ["paid", "pending", "requires_action"]) assert.equal(noShowChoice(visit({ fee: 2000, fee_state: st })).canCharge, false, st);
+for (const st of ["paid", "pending", "requires_action", "refund_due", "refund_failed", "refunded"]) assert.equal(noShowChoice(visit({ fee: 2000, fee_state: st })).canCharge, false, st);
 assert.equal(noShowChoice(visit({ fee: 0 })).canCharge, false);
 
 // payment text, with the currency exponent (never a fixed x100)

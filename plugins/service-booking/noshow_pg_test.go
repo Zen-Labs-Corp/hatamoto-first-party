@@ -70,6 +70,25 @@ func TestNoShowTwiceChargesOnce(t *testing.T) {
 	}
 }
 
+func TestNoShowRefundedFeeNotChargedAgain(t *testing.T) {
+	e, fs, id := noShowSalon(t)
+	if res, _ := chargeNoShow(id, "owner"); res.Outcome != feeCharged {
+		t.Fatalf("first = %+v", res)
+	}
+	for _, st := range []string{"refund_due", "refund_failed", "refunded"} {
+		seed(t, e, `UPDATE sbk_payments SET status = $2 WHERE booking_id = $1 AND kind = 'fee'`, id, st)
+		if res, err := chargeNoShow(id, "editor"); err != nil || res.Outcome != feeAlready {
+			t.Fatalf("%s: repeat = %+v %v", st, res, err)
+		}
+	}
+	if n := len(fs.calls(paymentIntents)); n != 1 {
+		t.Errorf("%d charges", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE booking_id = $1 AND kind = 'fee'`, id); n != 1 {
+		t.Errorf("%d fee rows", n)
+	}
+}
+
 func TestNoShowConcurrentOneWins(t *testing.T) {
 	e, fs, id := noShowSalon(t)
 	var wg sync.WaitGroup

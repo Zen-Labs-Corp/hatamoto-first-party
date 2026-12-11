@@ -53,23 +53,31 @@ const expireStaleFeesSQL = `UPDATE sbk_payments SET updated_at = now(),
 // claimFeeSQL checks the conditions of a charge and, only when they hold,
 // inserts the pending fee row and the audit row, in one statement. The amount
 // and currency are the booking's own. The unique index sbk_payments_fee_once
-// makes a second claim fail. The attempt counts the rows with a known outcome,
+// makes a second claim fail while a fee is pending or paid; a fee row in any
+// other state than failed, expired or unsettled (refund_due, refund_failed,
+// refunded, ...) refuses the claim too, so a refunded fee is never charged
+// again. The attempt counts the rows with a known outcome,
 // so a retry after an unsettled row repeats its idempotency key and Stripe
 // answers with the charge the first call made. $1 the booking id, $2 the actor's role.
 const claimFeeSQL = `WITH b AS (SELECT id, ref, secret, currency, noshow_fee_cents AS cents, stripe_customer_id AS cus, stripe_payment_method_id AS pm
    FROM sbk_bookings WHERE id = $1::bigint AND status = 'no_show' AND payment_mode = 'card' AND fee_agreed_at IS NOT NULL
      AND noshow_fee_cents > 0 AND stripe_customer_id IS NOT NULL AND stripe_payment_method_id IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM sbk_payments x WHERE x.booking_id = sbk_bookings.id AND x.kind = 'fee'
+       AND x.status NOT IN ('failed', 'expired', 'unsettled'))
    FOR UPDATE),
+ s AS (SELECT EXISTS (SELECT 1 FROM sbk_payments x WHERE x.booking_id = $1::bigint AND x.kind = 'fee'
+   AND x.status NOT IN ('failed', 'expired', 'unsettled')) AS settled),
  n AS (SELECT count(*) AS n FROM sbk_payments p, b WHERE p.booking_id = b.id AND p.kind = 'fee' AND p.status <> 'unsettled'),
  p AS (INSERT INTO sbk_payments (booking_id, kind, method, amount_cents, currency, status)
    SELECT id, 'fee', 'card', cents, currency, 'pending' FROM b RETURNING id),
  a AS (INSERT INTO sbk_audit (actor_role, action, booking_id) SELECT $2::text, 'no_show_fee', b.id FROM b, p RETURNING 1)
-SELECT jsonb_build_object('allowed', EXISTS (SELECT 1 FROM b), 'payment_id', (SELECT id FROM p), 'attempt', (SELECT n FROM n),
+SELECT jsonb_build_object('allowed', EXISTS (SELECT 1 FROM b), 'settled', (SELECT settled FROM s), 'payment_id', (SELECT id FROM p), 'attempt', (SELECT n FROM n),
   'ref', (SELECT ref FROM b), 'secret', (SELECT secret FROM b), 'cents', (SELECT cents FROM b), 'currency', (SELECT currency FROM b),
   'customer', (SELECT cus FROM b), 'method', (SELECT pm FROM b), 'audited', (SELECT count(*) FROM a))`
 
 type feeClaim struct {
 	Allowed   bool    `json:"allowed"`
+	Settled   bool    `json:"settled"`
 	PaymentID int64   `json:"payment_id"`
 	Attempt   int     `json:"attempt"`
 	Ref       string  `json:"ref"`
@@ -130,6 +138,9 @@ func chargeNoShow(bookingID int64, role string) (noShowResult, error) {
 		return noShowResult{Outcome: feeUnavailable}, err
 	}
 	if !c.Allowed {
+		if c.Settled {
+			return noShowResult{Outcome: feeAlready}, nil
+		}
 		return noShowResult{Outcome: feeNotAllowed}, nil
 	}
 	res := noShowResult{Amount: c.Cents, Currency: c.Currency}

@@ -278,7 +278,7 @@ function deskActions(row, role, nowMs) {
 // list sends a fee only when the card, the agreement and the amount are there,
 // and the screen hides a charge that is already pending or paid.
 function noShowChoice(row) {
-  const busy = ["paid", "pending", "requires_action"].includes(row.fee_state);
+  const busy = ["paid", "pending", "requires_action", "refund_due", "refund_failed", "refunded"].includes(row.fee_state);
   return { fee: row.fee === null || row.fee === undefined ? null : row.fee, canCharge: Number(row.fee) > 0 && !busy };
 }
 
