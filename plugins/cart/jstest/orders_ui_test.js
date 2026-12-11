@@ -345,20 +345,26 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   // timeline: actor labels
   const events = [
     { at: "2027-03-14T10:12:00Z", actor: "stripe", kind: "refund", text: "refunded 500 in the Stripe dashboard" },
-    { at: "2027-03-13T16:40:00Z", actor: "u1", kind: "status", text: "partly_shipped parcel 3" },
+    { at: "2027-03-13T16:40:00Z", actor: "u1", kind: "status", text: "partly_shipped parcel 412" },
     { at: "2027-03-13T09:03:00Z", actor: "u2", kind: "note", text: "Scarf back in stock Friday" },
     { at: "2027-03-12T09:12:00Z", actor: "buyer", kind: "status", text: "withdrawal requested" },
     { at: "2027-03-12T09:11:00Z", actor: "system", kind: "mail", text: "order_paid" },
+    { at: "2027-03-12T09:10:00Z", actor: "stripe", kind: "payment", text: "paid 4999" },
+    { at: "2027-03-12T09:09:00Z", actor: "u1", kind: "status", text: "cancelled" },
   ];
-  ctx = await load({ files: FILES, status: { role: "editor", user_id: "u1" }, respond: server({ order: { events } }).respond });
+  const fulfilments = [{ id: 398, lines: [] }, { id: 412, lines: [] }];
+  ctx = await load({ files: FILES, status: { role: "editor", user_id: "u1" }, respond: server({ order: { events, fulfilments } }).respond });
   await settle();
   await buttons(panel(ctx), "HL-1042")[0].handlers.click();
   const items = find(find(panel(ctx), (n) => n.className === "timeline")[0], (n) => n.tag === "li").map(textOf);
-  assert.match(items[0], /refunded 500 in the Stripe dashboard by Stripe$/);
-  assert.match(items[1], /partly_shipped parcel 3 by you$/);
+  assert.match(items[0], /Refund of £5\.00 made in the Stripe dashboard by Stripe$/);
+  assert.match(items[1], /Parcel 2 shipped by you$/);
   assert.match(items[2], /Note: "Scarf back in stock Friday" by a team member$/);
   assert.match(items[3], /by buyer$/);
   assert.doesNotMatch(items[4], / by /);
+  assert.match(items[5], /Payment of £49\.99 received by Stripe$/);
+  assert.match(items[6], /Order cancelled by you$/);
+  assert.doesNotMatch(items.join("\n"), /\b(4999|412|partly_shipped)\b/);
   assert.match(textOf(panel(ctx)), /Timeline/);
 
   // a note posts, then the form is empty again; the note box is labelled

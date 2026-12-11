@@ -295,9 +295,22 @@ const OrdersTab = (() => {
     return state.status && actor === state.status.user_id ? "you" : "a team member";
   }
 
-  function eventText(e) {
+  // eventText words an event. The server stores amounts in minor units, the
+  // parcel's global id and the raw status code; the owner reads the shop
+  // currency, the parcel's number within this order and the status label.
+  function eventText(e, o) {
     if (e.kind === "note") return `Note: "${e.text}"`;
     if (e.kind === "mail") return `Email sent: ${e.text}`;
+    let m = /^paid (\d+)$/.exec(e.text);
+    if (e.kind === "payment" && m) return `Payment of ${money(Number(m[1]), o.currency)} received`;
+    m = /^refunded (\d+)( in the Stripe dashboard)?$/.exec(e.text);
+    if (e.kind === "refund" && m) return `Refund of ${money(Number(m[1]), o.currency)} made${m[2] || ""}`;
+    m = /^\w+ parcel (\d+)$/.exec(e.text);
+    if (e.kind === "status" && m) {
+      const i = (o.fulfilments || []).findIndex((f) => String(f.id) === m[1]);
+      return i >= 0 ? `Parcel ${i + 1} shipped` : "Parcel shipped";
+    }
+    if (e.kind === "status" && STATUS[e.text]) return `Order ${statusText(e.text)}`;
     return e.text;
   }
 
@@ -305,7 +318,7 @@ const OrdersTab = (() => {
     const list = el("ul", { className: "timeline" });
     for (const e of o.events || []) {
       const by = actorText(e.actor);
-      list.append(el("li", {}, el("span", { className: "muted", textContent: when(e.at) }), ` ${eventText(e)}${by ? ` by ${by}` : ""}`));
+      list.append(el("li", {}, el("span", { className: "muted", textContent: when(e.at) }), ` ${eventText(e, o)}${by ? ` by ${by}` : ""}`));
     }
     return el("div", {}, el("h3", { textContent: "Timeline" }), (o.events || []).length ? list : p("Nothing yet.", "muted"));
   }
