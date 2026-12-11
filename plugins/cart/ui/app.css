@@ -89,3 +89,5 @@ tr[hidden] { display: none !important; }
   #slip { position: absolute; left: 0; top: 0; width: 100%; border: 0; }
   .noprint { display: none; }
 }
+
+.preview { white-space: pre-wrap; overflow-wrap: anywhere; }
