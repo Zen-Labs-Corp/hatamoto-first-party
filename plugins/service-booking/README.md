@@ -2,7 +2,7 @@
 
 Appointments with your team: a service menu, staff hours and rooms, online booking with deposits or a card on file, reminders, gift vouchers and a front desk.
 
-This version (0.1.0) is the setup, the day book, online booking and online payment: your team, rooms and services, a day view where you enter phone bookings, block time and add time off, booking pages where clients choose a time, pay a deposit or leave a card, and move or cancel by a link in their email, and Stripe payments with refunds and a no-show fee. Gift vouchers and the front desk come in later versions.
+This version (0.1.0) is the setup, the day book, online booking, online payment and the front desk: your team, rooms and services, a day view where you enter phone bookings, block time and add time off, booking pages where clients choose a time, pay a deposit or leave a card, and move or cancel by a link in their email, Stripe payments with refunds and a no-show fee, and a front desk with the day's visits, client records with sealed notes, CSV exports and retention. Gift vouchers come in a later version.
 
 ## Use
 
@@ -15,10 +15,12 @@ Your team and your services come from pages: a `team-member` page for each perso
 - **Team**: set each person's working hours (a break is two spans), add time off, and see what they do. A person can be marked not bookable.
 - **Rooms**: the rooms or stations a service can need. A room is booked together with the person.
 - **Services**: for each service, which rooms it can use, who does it (with their own length or price if different), the buffer after it, the payment rule (none, deposit, card on file), a no-show fee, whether it can be booked online, and whether it needs a test visit first.
+- **Desk**: the day's visits in time order, with the client, the services, the person, what has been paid and the status. Per visit: Arrived, Done, Paid (cash, card or voucher, entered by hand: nothing moves money), No-show (with the agreed fee charged to the card on file when there is one), Move and Cancel (a cancel follows the same refund rule as the client's). The owner also gets Refund. A mark cannot be undone.
+- **Clients**: search by name, email or phone (notes are not searched), then open a record: visits, no-show count, sealed notes, test records (patch tests) and the form to add one of each. Opening a record is written to the audit log. The owner can export the clients and a day's bookings as CSV; the frame cannot download, so the page shows an address to copy into a new tab.
 - **Day**: one column per person and per room for one day. Add a phone booking, block time or add time off. Click a booking to see the client and the reference. Click a block or time off to remove it and free the time. A time that is taken is refused, with what is in the way.
 - **Status**: counts, the people and services the plugin knows, whether online payment is set up (and in test or live mode), and a warning while services that take a payment cannot be booked online.
 
-The owner and editor roles can use Day (phone bookings, blocks, time off), Status, and read Team, Rooms and Services. Only the owner can change people, hours, rooms and service rules.
+The owner and editor roles can use Desk, Clients, Day (phone bookings, blocks, time off), Status, and read Team, Rooms and Services. Only the owner can change people, hours, rooms and service rules, refund, and export CSV files.
 
 ### Online booking
 
@@ -47,8 +49,8 @@ Each service has a payment rule on the Services tab: no payment, a deposit, or a
 - **Deposit.** A deposit is the fixed amount set on the service, or a percent of its price (the service's own percent, else `deposit_percent_default`). Online payment needs the Stripe keys. A visit with several services takes the sum of their deposits. If one of the services is a card-on-file service, the card rule is not applied to that visit.
 - **Card on file.** The client saves a card with Stripe and nothing is charged. The fee they agreed to is on the booking, and the desk can charge it if they do not come.
 - **The pay step.** After the details, the client sees "Secure your booking": the amount, the policy in words ("You can move or cancel free until Mon 2 Jan, 15:04. After that the deposit is kept." for a deposit, the fee text for a card), a required tick, and a button. The button opens Stripe's own page through a link. The time stays held while the client pays. A booking is confirmed only when Stripe's signed message says the payment went through, so the confirmed page may say for a moment that the payment is being confirmed.
-- **Refunds.** A cancel outside `cancel_window_hours` gives the deposit back to the card. A cancel inside the window keeps it, and the manage page and the cancellation email say which. If Stripe cannot be reached, the refund is retried every hour. A payment that arrives for a time that was taken in the meantime, or for another amount than the booking's, is refunded in full and the owner gets a notice. The owner can also refund what a booking has paid with `POST /admin/bookings/{id}/refund`; the front desk adds the button.
-- **No-show fee.** The plugin can charge the fee of a card-on-file booking after the visit was marked as missed, only for that booking's saved card and agreed fee, and only once. The front desk calls it. If the bank asks the client to confirm, the client gets an email with a Stripe payment link, valid for 23 hours; when the fee is charged, they get an email that says so. Both mails name the amount and nothing about the card.
+- **Refunds.** A cancel outside `cancel_window_hours` gives the deposit back to the card. A cancel inside the window keeps it, and the manage page and the cancellation email say which. If Stripe cannot be reached, the refund is retried every hour. A payment that arrives for a time that was taken in the meantime, or for another amount than the booking's, is refunded in full and the owner gets a notice. The owner can also refund what a booking has paid with `POST /admin/bookings/{id}/refund`; the Desk tab has the button.
+- **No-show fee.** The plugin can charge the fee of a card-on-file booking after the visit was marked as missed, only for that booking's saved card and agreed fee, and only once. The Desk tab calls it from No-show. If the bank asks the client to confirm, the client gets an email with a Stripe payment link, valid for 23 hours; when the fee is charged, they get an email that says so. Both mails name the amount and nothing about the card.
 - **Stripe setup.** In the Stripe dashboard create a webhook endpoint with the URL `https://<your site>/p/service-booking/stripe/webhook` and these events: `checkout.session.completed`, `checkout.session.expired`, `payment_intent.succeeded`, `payment_intent.payment_failed` and `charge.refunded`. Paste the signing secret (`whsec_`) and a secret or restricted key (`sk_` or `rk_`) into the plugin's settings. Try it first with test keys (`sk_test_`). Both keys must be set before a payment service can be booked online. The site address must be set so Stripe can send clients back.
 - **Receipts.** The plugin sends Stripe no name or email, so Stripe's own receipts and emails follow the settings of your Stripe account.
 
@@ -79,7 +81,7 @@ Search engines: a service page gets `Service` structured data with an offer, and
 - `horizon_days`: used by online booking (how far ahead).
 - `min_notice_minutes`: used by online booking.
 - `hold_minutes`: used by online booking (how long a chosen time is kept).
-- `cancel_window_hours`: online booking offers a move only outside this window, and states the policy when a cancel falls inside it. A cancel outside it refunds the deposit; a cancel inside it keeps the deposit. The front desk uses it later.
+- `cancel_window_hours`: online booking offers a move only outside this window, and states the policy when a cancel falls inside it. A cancel outside it refunds the deposit; a cancel inside it keeps the deposit.
 - `reminder_hours`: the reminder email goes out this many hours before an online booking. A booking made inside the window gets none.
 - `deposit_percent_default`: the deposit percent of a service that takes a deposit and sets no amount.
 - `anyone_rule`: used by online booking; `first_free` is the only rule.
@@ -90,9 +92,9 @@ Search engines: a service page gets `Service` structured data with an offer, and
 - `voucher_min`: used by gift vouchers.
 - `voucher_max`: used by gift vouchers.
 - `voucher_prefix`: used by gift vouchers.
-- `retention_client_months`: used by the retention job (a later version).
-- `retention_test_months`: used by the retention job (a later version).
-- `retention_voucher_years`: used by the retention job (a later version).
+- `retention_client_months`: a client with no visit for this many months is deleted with its notes and test records; its bookings stay without the client. Audit rows older than this are deleted too. 6 to 120, default 24.
+- `retention_test_months`: test records older than this are deleted. 6 to 120, default 24.
+- `retention_voucher_years`: used by gift vouchers (a later version).
 
 ## Permissions
 
@@ -102,7 +104,7 @@ Search engines: a service page gets `Service` structured data with an offer, and
 - `log`: writes errors to the host log, with page ids only, never names or contact details.
 - `mail.send`: confirmation, reminder, change and cancellation emails to clients, and notices to the owner. Voucher emails come later.
 - `http.fetch`: reaches `api.stripe.com` only, for deposits, saved cards, refunds and the no-show fee. Gift vouchers will use it too.
-- `data.seal`: keeps client notes and test results encrypted at rest. Not used in 0.1.0.
+- `data.seal`: keeps client notes and the notes of test records encrypted at rest. A note is opened only when a client record is shown.
 
 It also reads the `stripe-signature` request header, to check that a webhook message comes from Stripe. Nothing else: no other host, no other header, no site scripts.
 
@@ -118,17 +120,17 @@ Bookings keep the contact details the person at the desk types in. Staff names, 
 | Marketing opt-in | stored, off by default; set by the tick on the details step for a new client only; a booking with the email of a stored client never changes that client, since the email is not checked | same as the client name |
 | Booking history | to show past visits and prevent double booking | same as the client name |
 | No-show count | to tell the desk about repeated no-shows | same as the client name |
-| Test records (`sbk_test_records`) | read by online booking to skip a test visit; the front desk writes them in a later version | while the client is active, then `retention_test_months` (24) |
-| Notes | sealed; a later version | while the client is active, then `retention_test_months` (24) |
+| Test records (`sbk_test_records`) | read by online booking to skip a test visit; the Clients tab writes them | while the client is active, then `retention_test_months` (24) |
+| Notes (`sbk_client_notes`) and the notes of test records | sealed with `data.seal`; shown only on the client record, which is audited | with the client |
 | Mail queue | the address, the kind of mail and the booking it is about; the text is made when it is sent | 30 days after it is sent |
 | Booking links | a random secret per online booking, behind the manage and calendar links | as the booking |
 | Staff email | entered by the owner for owner notices | while the person is on the team |
-| Audit rows of desk actions | actor role and action only, no names; written by later versions | `retention_client_months` after the booking |
+| Audit rows of desk actions | actor role and action only, no names, notes or amounts | `retention_client_months` after the booking |
 | Voucher buyer and recipient names, emails, message | later version | `retention_voucher_years` (6) after expiry, for accounting |
 | Payments (`sbk_payments`) | to confirm and refund a payment and to charge the agreed no-show fee; only Stripe ids (session, payment, refund, customer and card ids), the amount, the currency and the status; never card data, a name or an email | as the booking |
 | Webhook events (`sbk_webhook_events`) | to ignore a message Stripe sends twice; the event id, its type and what was done | 30 days |
 
-The retention job ships in a later version; until then no client, booking or test record is deleted automatically. Sent mail rows are deleted after 30 days, and the hold of a time that was never confirmed is released after `hold_minutes`.
+The retention job runs hourly with the other upkeep: clients past `retention_client_months` are deleted, their bookings kept without name, contact details, manage secret or Stripe ids (so times and money stay), test records past `retention_test_months` are deleted, and so are audit rows past `retention_client_months`. Gift voucher data is not touched yet. CSV exports leave the site through the owner's browser: they hold names and contact details, so keep them as carefully as the clients. Sent mail rows are deleted after 30 days, and the hold of a time that was never confirmed is released after `hold_minutes`.
 
 ## Limits
 
@@ -136,11 +138,13 @@ The retention job ships in a later version; until then no client, booking or tes
 - A block lies within one day; time off is whole days, up to 31 per entry. To change time off, delete it and add it again.
 - Time off or a block is refused when a booking, block or time off is in the way: delete the block first.
 - Phone bookings outside working hours are allowed; the day view shows the hours.
-- A phone booking cannot be moved or cancelled yet; that comes with the front desk in a later version.
+- The desk moves a visit only to another time with the same person, before it starts. There is no undo for Arrived, Done or No-show.
+- Paid entries are notes of what the desk took. The plugin does not charge cash, card terminals or vouchers, and a voucher entry does not reduce a voucher balance.
+- A client search shows up to 50 matches; refine it to find others. A record shows the last 50 visits, notes and test records. An export is refused above 10000 rows.
 - "Anyone" picks the first free person in team order (`anyone_rule` `first_free`).
 - One person does a whole online visit, with at most 4 services. A visit is not split between people, and it never crosses a break in the hours.
 - When the clocks change, a start time that does not exist is not offered and the repeated hour in autumn is offered once. Lengths count elapsed minutes.
-- A test record is matched by email. Someone who knows a client's email can skip the test step, so the desk still checks at the visit. Until the front desk ships, test records are not written by any screen.
+- A test record is matched by email. Someone who knows a client's email can skip the test step, so the desk still checks at the visit.
 - Reminders go to online bookings only. Phone bookings get no email in this version.
 - A client can move a visit only outside the cancellation window, and only to a time with the same person. A visit with a test visit cannot move closer than `test_lead_hours` to it.
 - At most 30 times are held on the site at once, or 6 for each active bookable person if that is more; beyond that clients are asked to try again in a minute. Each page view allows one hold. Without a per-client limit (the host gives the plugin no client address), a script that loads a page for every hold can still keep the site at its cap; the owner can grant a client limit in a later version.
@@ -149,7 +153,7 @@ The retention job ships in a later version; until then no client, booking or tes
 - Payments are a deposit or a card on file. There are no part payments beyond the deposit, no Stripe Connect and no card terminal. There are no gift vouchers yet.
 - A visit with a deposit service and a card service takes the deposit only; the card service's no-show fee is not agreed for it.
 - Online payment has been run against Stripe's test mode only; no live keys were tried in this version.
-- The no-show fee is charged by the front desk, which ships in a later version; until then it cannot be charged from a screen.
+- The no-show fee is charged from the Desk tab, once, and only with a saved card and an agreed fee.
 - The day view shows one day at a time; there is no week view and no dragging.
 - The Status tab lists up to 200 people and 200 services.
 - The admin page runs in a frame that cannot download or print.

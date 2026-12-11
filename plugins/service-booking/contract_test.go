@@ -360,3 +360,19 @@ func TestNoPackedSchemas(t *testing.T) {
 		t.Errorf("schemas/ exists (%v): the entry schemas live in kit-schemas/", err)
 	}
 }
+
+// TestContractDesk: section 26 exists and names the eleven audit words, the
+// migration and the seal contexts the desk uses.
+func TestContractDesk(t *testing.T) {
+	sec := contractSection(t, "26")
+	for _, w := range []string{actArrived, actDone, actNoShow, actPaidDesk, actMove, actCancel, actNoteAdd, actTestAdd, actClientOpen, actExportClients, actExportBookings} {
+		if !strings.Contains(sec, "`"+w+"`") {
+			t.Errorf("section 26 does not name the audit word %q", w)
+		}
+	}
+	for _, want := range []string{"006_desk.sql", "sbk_client_notes", "client:<id>:note", "client:<id>:test", "ON DELETE CASCADE"} {
+		if !strings.Contains(sec, want) {
+			t.Errorf("section 26 does not mention %q", want)
+		}
+	}
+}
