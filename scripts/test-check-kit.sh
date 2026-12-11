@@ -143,6 +143,28 @@ fixture; echo "hn hn_item" >>"$r/scripts/kit-free-sections.txt"; mutate "$free_b
 fixture; echo "other hn_userbar" >>"$r/scripts/kit-free-sections.txt"; mutate "$free_bar"; expect_fail "free list names the section under another plugin" 'FAIL  page parity'
 fixture; echo "hn hn_feed" >>"$r/scripts/kit-free-sections.txt"; expect_fail "free section no longer satisfies a page path" 'FAIL  page parity'
 
+# a declared free section of a kit plugin passes step 5 before the plugin ships it
+soon='.pages += [{"slug":"extra","name":"Extra","schema":"page","blocks":[{"type":"hn_soon","props":{}}]}]'
+fixture; echo "hn hn_soon" >>"$r/scripts/kit-free-sections.txt"; mutate "$soon"
+out=$(cd "$r" && scripts/check-kit.sh kits/hn 2>&1) && grep -q '^ *note: hn page extra uses hn hn_soon, declared in kit-free-sections.txt, not built yet' <<<"$out" \
+  && echo "ok   declared free section of a kit plugin, not built yet, passes with a note" \
+  || { echo "FAIL declared free section not built yet: $out"; fails=$((fails + 1)); }
+fixture; echo "other hn_soon" >>"$r/scripts/kit-free-sections.txt"; mutate "$soon"; expect_fail "declared free section of a plugin not in the kit" 'FAIL  sections'
+fixture; mutate "$soon"; expect_fail "undeclared unknown block type" 'FAIL  sections'
+# the declared name must be pending for a plugin of this kit: a plugin that exists in the repo but is not in the kit does not count
+fixture; mkdir -p "$r/plugins/other"; echo '{"name":"other"}' >"$r/plugins/other/plugin.json"; echo "other hn_soon" >>"$r/scripts/kit-free-sections.txt"; mutate "$soon"
+expect_fail "declared free section of a plugin in the repo but not in the kit" 'FAIL  sections'
+# a name that exists only as a partial is no block type
+fixture; echo "hn hn_soon" >>"$r/scripts/kit-free-sections.txt"; mutate "$soon"; mkdir -p "$r/plugins/hn/partials"; : >"$r/plugins/hn/partials/hn_soon.html"
+expect_fail "declared free name that exists only as a partial" 'FAIL  sections'
+# the note goes once the section exists
+fixture; echo "hn hn_soon" >>"$r/scripts/kit-free-sections.txt"; mutate "$soon"; : >"$r/plugins/hn/sections/hn_soon.html"
+out=$(cd "$r" && scripts/check-kit.sh kits/hn 2>&1) && ! grep -q 'not built yet' <<<"$out" \
+  && echo "ok   no note once sections/<s>.html exists" || { echo "FAIL note after the section exists: $out"; fails=$((fails + 1)); }
+# CHECK_KIT_STRICT=1: a pending section fails; a built one passes
+fixture; echo "hn hn_soon" >>"$r/scripts/kit-free-sections.txt"; mutate "$soon"; CHECK_KIT_STRICT=1 expect_fail "strict mode fails a pending section" 'FAIL  sections .*pending section of hn'
+fixture; echo "hn hn_soon" >>"$r/scripts/kit-free-sections.txt"; mutate "$soon"; : >"$r/plugins/hn/sections/hn_soon.html"; CHECK_KIT_STRICT=1 passes "strict mode passes a built section"
+
 # theme sections (scripts/kit-theme-sections.txt): only for themes the kit names
 fixture; mutate '.themes += [{"name":"yuugen","range":"^0.1"}] | (.pages[] | select(.slug == "faq")).blocks += [{"type":"room_cards","props":{}}]'
 passes "section of a theme the kit names passes"

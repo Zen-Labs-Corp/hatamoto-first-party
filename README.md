@@ -60,6 +60,7 @@ comment settings, reviewed and ticked by the owner.
 | `retail` | [kits/retail](kits/retail) | Small shop: catalogue, cart and Stripe checkout (cart, reviews, social-feeds, subscriber-sync, popups, form-alerts), the ichi-go-ichi-e theme, products, pages and menus |
 | `studio` | [kits/studio](kits/studio) | Yoga, pilates or fitness studio: class timetable, online booking, packs and memberships (class-booking, appointments, reviews, social-feeds, popups, form-alerts, subscriber-sync), the kasumi theme, classes and instructors, pages and menus |
 | `salon` | [kits/salon](kits/salon) | Hair salon, barbershop, beauty salon or day spa: service menu, team, online booking and gift vouchers (service-booking, reviews, social-feeds, popups, form-alerts, subscriber-sync), the ikigai theme, services and team members, pages and menus |
+| `restaurant` | [kits/restaurant](kits/restaurant) | Restaurant or cafe: food and drink menus with diet tags and allergens, table booking, private dining enquiries and gift cards (table-booking, reviews, social-feeds, popups, form-alerts, subscriber-sync), the itadakimasu theme, menu, experience and private space content types, pages and header and footer navigation |
 
 ## Layout
 

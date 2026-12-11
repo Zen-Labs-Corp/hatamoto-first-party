@@ -1,0 +1,103 @@
+{
+  "properties": {
+    "items": {
+      "items": {
+        "properties": {
+          "allergens": {
+            "items": {
+              "enum": [
+                "celery",
+                "gluten",
+                "crustaceans",
+                "eggs",
+                "fish",
+                "lupin",
+                "milk",
+                "molluscs",
+                "mustard",
+                "tree_nuts",
+                "peanuts",
+                "sesame",
+                "soy",
+                "sulphites",
+                "wheat"
+              ],
+              "type": "string"
+            },
+            "title": "Allergens",
+            "type": "array"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string",
+            "x-hm-field": "plaintext"
+          },
+          "diets": {
+            "items": {
+              "enum": [
+                "vegan",
+                "vegetarian",
+                "gluten_free",
+                "dairy_free"
+              ],
+              "type": "string"
+            },
+            "title": "Diets",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "photo": {
+            "title": "Photo",
+            "type": "string",
+            "x-hm-field": "image"
+          },
+          "price": {
+            "pattern": "^\\d{1,6}(\\.\\d{2})?$",
+            "title": "Price",
+            "type": "string"
+          },
+          "section": {
+            "title": "Section",
+            "type": "string"
+          },
+          "sold_out": {
+            "title": "Sold out",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "notes": {
+      "title": "Notes",
+      "type": "string",
+      "x-hm-field": "plaintext"
+    },
+    "served": {
+      "description": "For example Tue to Sat, dinner.",
+      "title": "Served",
+      "type": "string"
+    },
+    "valid_on": {
+      "format": "date",
+      "title": "Valid on",
+      "type": "string"
+    }
+  },
+  "title": "Menu",
+  "type": "object",
+  "x-hm-order": [
+    "items",
+    "served",
+    "valid_on",
+    "notes"
+  ]
+}

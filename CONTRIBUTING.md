@@ -14,6 +14,10 @@
   `schemas/<slug>.json` (a plugin with `entity_schema`) and every `kit-schemas/<slug>.json` (a type the kit owns; not packed with the plugin), and it has one page per plugin page path. A block type that comes from the kit's
   theme must be listed in `scripts/kit-theme-sections.txt`. A plugin whose page replaces a
   `props.anchor` block must be listed in `scripts/kit-anchor-plugins.txt`.
+  A plugin section that renders without `render.page` is listed in `scripts/kit-free-sections.txt`;
+  a listed section of a kit plugin passes before the plugin ships it, with a note. With
+  `CHECK_KIT_STRICT=1` (which `scripts/build-kit.sh` sets) it fails instead: a packed kit never ships
+  a block whose section does not exist.
 - **Keep permissions minimal.** A new permission in `plugin.json` needs a
   reason in the pull request.
 - **Migrations** (`migrations/*.sql`) are append-only once released.
