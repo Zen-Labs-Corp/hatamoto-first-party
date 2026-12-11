@@ -153,6 +153,8 @@ func ownerDoc(rest string, b *flowBooking, env mailEnv) (mailDoc, bool) {
 	case rest == "cancelled" && b.Status == "cancelled":
 		b.Tests = nil
 		subject, lead = "Booking cancelled: "+who+", "+when, "A client cancelled a booking."
+	case rest == "refunded" && b.Status == "expired":
+		subject, lead = "Payment refunded: "+who+", "+when, "A payment could not be used for this booking, so it was refunded in full."
 	default:
 		return mailDoc{}, false
 	}
