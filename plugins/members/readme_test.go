@@ -47,13 +47,7 @@ func TestReadmeExplainsPermissions(t *testing.T) {
 			t.Errorf("README Permissions does not explain %s", p)
 		}
 	}
-	for _, later := range []string{"kv"} {
-		line := regexp.MustCompile("(?m)^- `" + regexp.QuoteMeta(later) + "`.*$").FindString(section)
-		if !strings.Contains(line, "declared now, used by later versions") {
-			t.Errorf("README does not say %s is for later versions: %q", later, line)
-		}
-	}
-	for perm, use := range map[string]string{"terms.read": "tag segment", "http.fetch": "email provider"} {
+	for perm, use := range map[string]string{"terms.read": "tag segment", "http.fetch": "email provider", "kv": "sign-in"} {
 		line := regexp.MustCompile("(?m)^- `" + regexp.QuoteMeta(perm) + "`.*$").FindString(section)
 		if !strings.Contains(line, use) || strings.Contains(line, "declared now, used by later versions") {
 			t.Errorf("README does not explain how the newsletter uses %s: %q", perm, line)

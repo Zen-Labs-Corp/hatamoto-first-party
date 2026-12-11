@@ -15,8 +15,9 @@
 .hm-pricing button{display:inline-block;padding:.55rem 1.1rem;border:1px solid currentColor;border-radius:.4rem;background:transparent;color:inherit;font:inherit;cursor:pointer}
 .hm-pricing small{opacity:.75}
 </style>
-<h2>Subscribe</h2>
-{{if $c.payments_ready}}<form method="post" action="/p/members/checkout">{{end}}<fieldset class="hm-fs"><legend class="hm-vh">Billing</legend><input type="radio" name="interval" value="month" id="hm-int-m"><label class="hm-int" for="hm-int-m">Monthly</label><input type="radio" name="interval" value="year" id="hm-int-y" checked><label class="hm-int" for="hm-int-y">Annual</label>
+<h2>Choose a plan</h2>
+{{if $c.payments_ready}}<form method="post" action="/p/members/checkout">{{if $c.email_needed}}<label>Email<input type="email" name="email" required maxlength="254" autocomplete="email"></label>
+{{end}}{{end}}<fieldset class="hm-fs"><legend class="hm-vh">Billing</legend><input type="radio" name="interval" value="month" id="hm-int-m"><label class="hm-int" for="hm-int-m">Monthly</label><input type="radio" name="interval" value="year" id="hm-int-y" checked><label class="hm-int" for="hm-int-y">Yearly</label>
 <fieldset class="hm-fs hm-tiers"><legend class="hm-vh">Plan</legend>
 <div class="hm-tier"><p><strong>Free</strong></p><p>Posts for members, by email.</p><p><a href="/signin?join=1&from={{$c.from}}">Join free</a></p></div>
 {{range $i, $t := $c.tiers}}{{if $c.payments_ready}}<label class="hm-tier">{{if eq $i 0}}<input type="radio" name="tier" value="{{$t.slug}}" checked>{{else}}<input type="radio" name="tier" value="{{$t.slug}}">{{end}} {{else}}<div class="hm-tier">{{end}}<strong>{{$t.name}}</strong>
@@ -24,8 +25,8 @@
 {{if $t.trial}}<p><small>{{$t.trial}}</small></p>{{end}}{{if $t.benefits}}<ul>{{range $t.benefits}}<li>{{.}}</li>{{end}}</ul>{{end}}{{if $c.payments_ready}}</label>{{else}}</div>{{end}}
 {{end}}</fieldset></fieldset>
 {{if $c.payments_ready}}<input type="hidden" name="from" value="{{$c.from}}">
-{{if $c.email_needed}}<label>Email<input type="email" name="email" required maxlength="254" autocomplete="email"></label>{{end}}
 <p><button type="submit">Continue to checkout</button></p>
-<p><small>Prices in your currency at checkout. Cancel any time from your account.</small></p>
+<p><small>{{if $c.then}}{{$c.then}} {{end}}Prices in your currency at checkout. Cancel any time from your account.</small></p>
 </form>{{else}}<p>Payments are not set up yet.</p>{{end}}
-</div>{{end}}
+{{if $c.email_needed}}<p><small>Already a subscriber? <a href="/signin?from={{$c.from}}">Sign in</a></small></p>
+{{end}}</div>{{end}}

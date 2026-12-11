@@ -16,6 +16,7 @@ func pricingContent(sess *session, from string, s settings) map[string]any {
 		return nil
 	}
 	out := []map[string]any{}
+	var first *tier
 	for _, t := range tiers {
 		if t.Monthly == nil && t.Annual == nil {
 			continue
@@ -30,9 +31,17 @@ func pricingContent(sess *session, from string, s settings) map[string]any {
 				continue
 			}
 		}
+		if first == nil {
+			f := t
+			first = &f
+		}
 		out = append(out, tierCard(t))
 	}
 	c := map[string]any{"payments_ready": s.stripeReady(), "email_needed": sess == nil, "tiers": out}
+	// The first listed tier is the pre-selected one: its after-trial price is the footnote.
+	if first != nil && first.TrialDays > 0 && first.Annual != nil {
+		c["then"] = "Then " + shortAmount(*first.Annual, first.Currency) + " a year."
+	}
 	if p := pathOrEmpty(from); p != "" {
 		c["from"] = p
 	} else {

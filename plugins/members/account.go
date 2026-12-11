@@ -54,7 +54,10 @@ type savedItem struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	URL   string `json:"url"`
+	Dek   string `json:"dek"`
 }
+
+const maxSavedDek = 200 // runes of the excerpt shown under a saved title
 
 // accountContent is the account section: the plan, email lists, saved posts
 // and the forms' CSRF token.
@@ -63,7 +66,7 @@ func accountContent(sess *session) map[string]any {
 		return map[string]any{"state": "signed_out"}
 	}
 	c := map[string]any{
-		"state": "member", "plan": "Free member", "csrf": sess.CSRF, "export": exportPath,
+		"state": "member", "plan": "Free member", "csrf": sess.CSRF, "export": exportPath, "email": sess.Email,
 		"lists": []map[string]any{}, "saved": []map[string]any{}, "saved_count": 0,
 	}
 	accountPlan(c, sess.MemberID)
@@ -72,7 +75,7 @@ func accountContent(sess *session) map[string]any {
 	} else if len(lists) > 0 {
 		out := make([]map[string]any, len(lists))
 		for i, l := range lists {
-			out[i] = map[string]any{"slug": l.Slug, "name": l.Name, "on": l.On}
+			out[i] = map[string]any{"slug": l.Slug, "name": l.Name, "description": l.Description, "on": l.On}
 		}
 		c["lists"] = out
 	}
@@ -82,7 +85,7 @@ func accountContent(sess *session) map[string]any {
 	}
 	saved := make([]map[string]any, len(items))
 	for i, it := range items {
-		saved[i] = map[string]any{"id": it.ID, "title": it.Title, "url": it.URL}
+		saved[i] = map[string]any{"id": it.ID, "title": it.Title, "url": it.URL, "dek": it.Dek}
 	}
 	c["saved"], c["saved_count"] = saved, len(saved)
 	return c
@@ -100,6 +103,8 @@ func savedItems(memberID int64) ([]savedItem, error) {
 		var e struct {
 			Name string `json:"name"`
 			Path string `json:"path"`
+			// Only the excerpt is read: the entry body never reaches this page.
+			Attributes map[string]json.RawMessage `json:"attributes"`
 		}
 		if err := callHost(sdk.FnEntitiesGet, map[string]string{"id": id}, &e); err != nil {
 			if hostCode(err) != sdk.ErrNotFound {
@@ -115,9 +120,20 @@ func savedItems(memberID int64) ([]savedItem, error) {
 		if title == "" {
 			title = href
 		}
-		items = append(items, savedItem{ID: id, Title: title, URL: href})
+		var excerpt string
+		_ = json.Unmarshal(e.Attributes[attrExcerpt], &excerpt)
+		items = append(items, savedItem{ID: id, Title: title, URL: href, Dek: dekOf(excerpt)})
 	}
 	return items, nil
+}
+
+// dekOf is the excerpt on one line, cut to maxSavedDek runes with a trailing "…".
+func dekOf(excerpt string) string {
+	dek := strings.Join(strings.Fields(oneLine(excerpt)), " ")
+	if r := []rune(dek); len(r) > maxSavedDek {
+		return strings.TrimSpace(string(r[:maxSavedDek])) + "…"
+	}
+	return dek
 }
 
 // validEntityID accepts the shape of an entry id: letters, digits and hyphens.
@@ -238,6 +254,11 @@ func servePrefs(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logWarn("prefs: consent " + hostCode(err))
 	}
 	logEvent(sess.MemberID, "prefs", "")
+	if back == pathWelcome {
+		if next := pathOrEmpty(form.Get("from")); next != "" {
+			return see(next)
+		}
+	}
 	return see(back)
 }
 

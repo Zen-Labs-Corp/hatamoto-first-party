@@ -80,7 +80,7 @@ func TestGateSection(t *testing.T) {
 
 func pricingSample(ready bool) map[string]any {
 	return map[string]any{
-		"payments_ready": ready, "email_needed": true, "from": "/posts/a",
+		"payments_ready": ready, "email_needed": true, "from": "/posts/a", "then": "Then EUR 90 a year.",
 		"tiers": []map[string]any{
 			{"slug": "pro", "name": "Pro", "monthly": "EUR 9 a month", "annual": "EUR 90 a year (EUR 7.50 a month)", "trial": "14 days free", "benefits": []string{"Archive", "Chat"}},
 			{"slug": "team", "name": "Team", "monthly": "EUR 20 a month", "annual": "EUR 200 a year (EUR 16.66 a month)"},
@@ -91,10 +91,17 @@ func pricingSample(ready bool) map[string]any {
 func TestPricingSection(t *testing.T) {
 	out := renderSection(t, "members_pricing", pricingSample(true))
 	noScript(t, out)
-	for _, w := range []string{`<form method="post" action="/p/members/checkout">`, "Continue to checkout", "EUR 90 a year", "14 days free", "<li>Archive</li>", `name="email"`, `href="/signin?join=1&from=%2fposts%2fa"`} {
+	for _, w := range []string{`<form method="post" action="/p/members/checkout">`, "Continue to checkout", "EUR 90 a year", "14 days free", "<li>Archive</li>", `name="email"`, `href="/signin?join=1&from=%2fposts%2fa"`,
+		"<h2>Choose a plan</h2>", "Then EUR 90 a year. Prices in your currency", "Already a subscriber?", `href="/signin?from=%2fposts%2fa"`} {
 		if !strings.Contains(out, w) {
 			t.Errorf("missing %q in %s", w, out)
 		}
+	}
+	if e, f := strings.Index(out, `name="email"`), strings.Index(out, `<fieldset class="hm-fs">`); e < 0 || f < 0 || e > f {
+		t.Error("the email field is not before the Billing toggle")
+	}
+	if strings.Contains(out, "Annual") || !strings.Contains(out, ">Yearly</label>") {
+		t.Error("the toggle is not Monthly / Yearly")
 	}
 	for _, group := range []string{"interval", "tier"} {
 		n := 0
@@ -114,9 +121,15 @@ func TestPricingSection(t *testing.T) {
 	c["email_needed"] = false
 	if out := renderSection(t, "members_pricing", c); strings.Contains(out, `name="email"`) {
 		t.Errorf("signed-in payer is asked for an email: %s", out)
+	} else if strings.Contains(out, "Already a subscriber?") {
+		t.Errorf("signed-in payer is offered sign-in: %s", out)
+	}
+	c["then"] = nil
+	if out := renderSection(t, "members_pricing", c); strings.Contains(out, "Then EUR") {
+		t.Errorf("footnote without content: %s", out)
 	}
 	out = renderSection(t, "members_pricing", pricingSample(false))
-	for _, w := range []string{"Payments are not set up yet.", "Monthly", "Annual", "Free", "Pro", "Team", "EUR 9 a month", "EUR 90 a year", "14 days free", "<li>Archive</li>"} {
+	for _, w := range []string{"Payments are not set up yet.", "Monthly", "Yearly", "Free", "Pro", "Team", "EUR 9 a month", "EUR 90 a year", "14 days free", "<li>Archive</li>"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("not ready: missing %q in %s", w, out)
 		}
@@ -192,12 +205,28 @@ func TestSubscribeFill(t *testing.T) {
 	if got := tiers[0]["benefits"].([]string); len(got) != 2 || got[1] != "Chat" {
 		t.Fatalf("benefits: %v", got)
 	}
+	if b.Content["then"] != "Then EUR 90 a year." {
+		t.Fatalf("then: %v", b.Content["then"])
+	}
 	if b.Content["payments_ready"] != true || b.Content["email_needed"] != true || b.Content["from"] != "/posts/a" {
 		t.Fatalf("content: %+v", b.Content)
 	}
 	out, _ = pageFilter(pageAt("/subscribe", nil, nil))
 	if b := blockOf(t, out, "members_pricing"); b.ID != mainBlockID || b.Content["from"] != "/" || len(out.Blocks) != 2 {
 		t.Fatalf("not appended: %+v", out.Blocks)
+	}
+
+	// No trial on the first tier: no footnote.
+	m.rows[0].TrialDays = 0
+	out, _ = pageFilter(pageAt("/subscribe", nil, nil))
+	if b := blockOf(t, out, "members_pricing"); b.Content["then"] != nil {
+		t.Fatalf("then without a trial: %v", b.Content["then"])
+	}
+	m.rows[0].TrialDays = 14
+	m.rows[0].Annual = nil
+	out, _ = pageFilter(pageAt("/subscribe", nil, nil))
+	if b := blockOf(t, out, "members_pricing"); b.Content["then"] != nil {
+		t.Fatalf("then without an annual price: %v", b.Content["then"])
 	}
 
 	// Fail open: the tiers cannot be read.

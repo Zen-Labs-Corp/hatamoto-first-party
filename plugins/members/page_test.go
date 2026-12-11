@@ -100,10 +100,10 @@ func TestSigninPageStates(t *testing.T) {
 		if c.query["join"] == "1" && !strings.Contains(html, "<h2>Join free</h2>") {
 			t.Errorf("join form heading missing: %s", html)
 		}
-		if c.want == "form" && c.query["join"] == "" && (!strings.Contains(html, "<h2>Sign in</h2>") || !strings.Contains(html, "Not a member yet?")) {
+		if c.want == "form" && c.query["join"] == "" && (strings.Contains(html, "<h2") || !strings.Contains(html, "We'll email you a link. No password.") || !strings.Contains(html, "Not a member yet?")) {
 			t.Errorf("sign-in form copy missing: %s", html)
 		}
-		if c.want == "joined" && (!strings.Contains(html, "confirm your address") || strings.Contains(html, "Sign in")) {
+		if c.want == "joined" && (!strings.Contains(html, "to confirm it") || strings.Contains(html, "Sign in")) {
 			t.Errorf("joined copy wrong: %s", html)
 		}
 	}
@@ -116,8 +116,12 @@ func TestSigninPageSignedIn(t *testing.T) {
 	m.members = append(m.members, &memberRow{ID: 1, Email: "ada@example.com", Status: "active"})
 	raw, _, _ := createSession(1)
 	out, _ := pageFilter(pageAt("/signin", nil, map[string]string{"s": raw}))
-	if b := blockOf(t, out, "members_signin"); b.Content["state"] != "signed_in" {
+	b := blockOf(t, out, "members_signin")
+	if b.Content["state"] != "signed_in" {
 		t.Fatalf("state %v", b.Content["state"])
+	}
+	if html := renderSection(t, "members_signin", b.Content); !strings.Contains(html, "Signed in as ada@example.com") {
+		t.Fatalf("signed-in page:\n%s", html)
 	}
 	if len(out.SetCookies) != 0 {
 		t.Fatalf("cookies %+v", out.SetCookies)
@@ -179,7 +183,7 @@ func welcomeSetup(t *testing.T) (*fakeHost, *model, string) {
 	m.members = append(m.members, &memberRow{ID: 1, Email: "ada@example.com", Status: "active"})
 	raw, _, _ := createSession(1)
 	h.db[sqlListsForMember] = func(a []any) (string, int64, error) {
-		return `[{"slug":"weekly","name":"Weekly digest","on":true},{"slug":"news","name":"News & views","on":false}]`, 0, nil
+		return `[{"slug":"weekly","name":"Weekly digest","description":"One note a week","on":true},{"slug":"news","name":"News & views","on":false}]`, 0, nil
 	}
 	h.entities = append(h.entities, map[string]any{"id": "e9", "path": "/posts/x", "name": "A good post", "url": "https://site.example.com/posts/x"})
 	h.settings = `{"welcome_text":"Glad you are here."}`
@@ -197,7 +201,9 @@ func TestWelcomeBackLink(t *testing.T) {
 	html := renderSection(t, "members_welcome", b.Content)
 	for _, want := range []string{"You're in.", "Glad you are here.", `<a href="/posts/x">Back to A good post</a>`,
 		`<form method="post" action="/p/members/prefs">`, `name="csrf"`,
-		`<input type="checkbox" name="list" value="weekly" checked>`, `<input type="checkbox" name="list" value="news">`, "News &amp; views"} {
+		`<input type="checkbox" name="list" value="weekly" aria-labelledby="hm-ln-weekly" aria-describedby="hm-ld-weekly" checked>`, `<input type="checkbox" name="list" value="news" aria-labelledby="hm-ln-news" aria-describedby="hm-ld-news">`, "News &amp; views",
+		"Signed in as ada@example.com", `<span><span id="hm-ln-weekly">Weekly digest</span> <small id="hm-ld-weekly">One note a week</small></span>`, `<span id="hm-ln-news">News &amp; views</span>`,
+		`<input type="hidden" name="from" value="/posts/x">`, "Save and keep reading"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("welcome lacks %q:\n%s", want, html)
 		}
@@ -215,10 +221,24 @@ func TestWelcomeBackLink(t *testing.T) {
 			t.Errorf("from %q rendered a link", from)
 		}
 	}
+	// No back link: plain Save and no hidden from.
+	out, _ = pageFilter(pageAt("/welcome", nil, cookies))
+	if html := renderSection(t, "members_welcome", blockOf(t, out, "members_welcome").Content); strings.Contains(html, `name="from"`) ||
+		strings.Contains(html, "keep reading") || !strings.Contains(html, ">Save</button>") {
+		t.Errorf("no back link:\n%s", html)
+	}
 	// A path the host does not know still links back, with a plain title.
 	out, _ = pageFilter(pageAt("/welcome", map[string]string{"from": "/" + url.PathEscape("elsewhere")}, cookies))
 	if b := blockOf(t, out, "members_welcome"); b.Content["back_title"] != "where you were" {
 		t.Fatalf("content %v", b.Content)
+	}
+}
+
+func TestWelcomeEscapesEmailAndDescription(t *testing.T) {
+	html := renderSection(t, "members_welcome", map[string]any{"state": "member", "csrf": "c", "email": "<b>&@example.com",
+		"lists": []map[string]any{{"slug": "a", "name": "A", "description": "<b>&", "on": false}}})
+	if strings.Contains(html, "<b>") || strings.Count(html, "&lt;b&gt;&amp;") != 2 {
+		t.Errorf("not escaped:\n%s", html)
 	}
 }
 
@@ -229,7 +249,7 @@ func TestWelcomeSignedOut(t *testing.T) {
 	if b.Content["state"] != "signed_out" {
 		t.Fatalf("content %v", b.Content)
 	}
-	if html := renderSection(t, "members_welcome", b.Content); !strings.Contains(html, `href="/signin"`) {
+	if html := renderSection(t, "members_welcome", b.Content); !strings.Contains(html, `href="/signin"`) || strings.Contains(html, "<h2") {
 		t.Fatalf("no sign-in link: %s", html)
 	}
 }
@@ -270,8 +290,8 @@ func TestPrefsChoicesRender(t *testing.T) {
 	for _, tc := range []struct{ path, typ string }{{"/welcome", "members_welcome"}, {"/account", "members_account"}} {
 		out, _ := pageFilter(pageAt(tc.path, map[string]string{"from": "/posts/one"}, cookies))
 		html := renderSection(t, tc.typ, blockOf(t, out, tc.typ).Content)
-		for _, want := range []string{`<form method="post" action="/p/members/prefs">`, `<input type="checkbox" name="list" value="weekly" checked>`,
-			`<input type="checkbox" name="list" value="news">`, "Weekly digest", `<button type="submit">Save</button>`} {
+		for _, want := range []string{`<form method="post" action="/p/members/prefs">`, `<input type="checkbox" name="list" value="weekly" aria-labelledby="hm-ln-weekly" aria-describedby="hm-ld-weekly" checked>`,
+			`<input type="checkbox" name="list" value="news" aria-labelledby="hm-ln-news" aria-describedby="hm-ld-news">`, "Weekly digest", `<button type="submit">Save`} {
 			if !strings.Contains(html, want) {
 				t.Errorf("%s lacks %q:\n%s", tc.path, want, html)
 			}

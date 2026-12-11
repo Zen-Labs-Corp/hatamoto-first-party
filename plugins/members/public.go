@@ -14,7 +14,63 @@ const (
 	sentPath      = "/signin?sent=1"
 	sentJoinPath  = "/signin?sent=join" // a join request: confirm the address
 	linkErrPath   = "/signin?e=link"
+	sentCookie    = "sent"
+	sentTTL       = 900 // seconds: the sign-in link lifetime
+	// sentPerHour is the site-wide budget of sent-to records per UTC hour. Each
+	// lives 15 minutes, so at most about this many are in kv at once, far below
+	// the host's 10 000 keys per plugin.
+	sentPerHour = 300
 )
+
+func sentKey(nonce string) string { return "signin.sent." + hashToken(nonce) }
+
+// sentAnswer is the 303 to the sent page. Every answer carries a fresh nonce
+// cookie, whatever the address, so the response never tells a member from a
+// stranger. The address is remembered (kv, keyed by the hash of the nonce) only
+// when remember is set (a valid address that passed the rate limit and loaded
+// the settings) and the site-wide hourly budget has room, and only for the life
+// of the sign-in link, to show it back to the visitor. Without a record the page
+// falls back to the generic copy. The address itself never goes in the cookie,
+// a URL or a log line.
+func sentAnswer(to, email string, remember bool) sdk.HTTPResponse {
+	nonce := newToken()
+	if remember && sentBudgetAllow() {
+		if err := callHost(sdk.FnKVSet, map[string]any{"key": sentKey(nonce), "value": email, "ttl_seconds": sentTTL}, nil); err != nil {
+			logWarn("signin: remember " + hostCode(err))
+		}
+	}
+	return see(to, sdk.SetCookie{Name: sentCookie, Value: nonce, MaxAge: sentTTL, Path: pathSignin})
+}
+
+// sentBudgetAllow counts one sent-to record in the current UTC hour and reports
+// whether the site-wide budget has room. When the counter does not answer, no
+// record is written.
+func sentBudgetAllow() bool {
+	n, err := counterBump("sent")
+	if err != nil {
+		logWarn("signin: sent budget " + hostCode(err))
+		return false
+	}
+	return n <= sentPerHour
+}
+
+// sentTo is the address the nonce was given for, or "" on any doubt.
+func sentTo(nonce string) string {
+	if !validTokenShape(nonce) {
+		return ""
+	}
+	var kv struct {
+		Found bool   `json:"found"`
+		Value string `json:"value"`
+	}
+	if err := callHost(sdk.FnKVGet, map[string]any{"key": sentKey(nonce)}, &kv); err != nil || !kv.Found {
+		return ""
+	}
+	if e, ok := normEmail(kv.Value); ok {
+		return e
+	}
+	return ""
+}
 
 // refLabels are the values the ref cookie may hold: one coarse arrival label,
 // never a URL. The plugin only reads the cookie, at signup.
@@ -39,15 +95,15 @@ func serveSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return see("/signin?e=email")
 	}
 	if !rateAllow(email) {
-		return see(sentJoinPath)
+		return sentAnswer(sentJoinPath, email, false)
 	}
 	st, err := loadSettings()
 	if err != nil {
 		logWarn("signup: settings " + hostCode(err))
-		return see(sentJoinPath)
+		return sentAnswer(sentJoinPath, email, false)
 	}
 	signup(email, pathOrEmpty(form.Get("source")), pathOrEmpty(form.Get("page")), signupLabel(r, form), st)
-	return see(sentJoinPath)
+	return sentAnswer(sentJoinPath, email, true)
 }
 
 func signup(email, source, page, ref string, st settings) {
@@ -128,31 +184,37 @@ func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return *refused
 	}
 	join := form.Get("join") == "1"
+	from := pathOrEmpty(form.Get("from"))
 	done := sentPath
 	if join {
 		done = sentJoinPath
 	}
+	if from != "" {
+		done += "&from=" + url.QueryEscape(from)
+	}
 	email, ok := normEmail(form.Get("email"))
-	if !ok || !rateAllow(email) {
-		return see(done)
+	if !ok {
+		return sentAnswer(done, "", false)
+	}
+	if !rateAllow(email) {
+		return sentAnswer(done, email, false)
 	}
 	st, err := loadSettings()
 	if err != nil {
 		logWarn("signin: settings " + hostCode(err))
-		return see(done)
+		return sentAnswer(done, email, false)
 	}
-	from := pathOrEmpty(form.Get("from"))
 	if join {
 		signup(email, from, pathSignin, signupLabel(r, form), st)
-		return see(done)
+		return sentAnswer(done, email, true)
 	}
 	m, err := memberByEmail(email)
 	if err != nil {
 		logWarn("signin: lookup " + hostCode(err))
-		return see(done)
+		return sentAnswer(done, email, true)
 	}
 	mailExisting(m, from, st)
-	return see(done)
+	return sentAnswer(done, email, true)
 }
 
 // serveVerifyGet answers GET (and HEAD) /verify. It makes no host call and

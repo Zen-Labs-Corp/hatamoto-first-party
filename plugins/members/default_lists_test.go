@@ -38,7 +38,7 @@ func TestConfirmJoinsDefaultLists(t *testing.T) {
 	}
 	out, _ := pageFilter(pageAt("/welcome", nil, map[string]string{res.SetCookies[0].Name: res.SetCookies[0].Value}))
 	html := renderSection(t, "members_welcome", blockOf(t, out, "members_welcome").Content)
-	for _, want := range []string{"What should we send you?", `<input type="checkbox" name="list" value="newsletter" checked>`, `<input type="checkbox" name="list" value="weekly">`} {
+	for _, want := range []string{"What should we send you?", `<input type="checkbox" name="list" value="newsletter" aria-labelledby="hm-ln-newsletter" aria-describedby="hm-ld-newsletter" checked>`, `<input type="checkbox" name="list" value="weekly" aria-labelledby="hm-ln-weekly" aria-describedby="hm-ld-weekly">`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("welcome lacks %q:\n%s", want, html)
 		}

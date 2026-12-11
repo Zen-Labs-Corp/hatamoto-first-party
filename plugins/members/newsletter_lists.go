@@ -14,13 +14,16 @@ import (
 // creation (the preference forms and saved audiences name it); renaming
 // changes the name and whether new members start on it.
 
-const maxListName = 100 // segments.name CHECK 1..100
+const (
+	maxListName        = 100 // segments.name CHECK 1..100
+	maxListDescription = 300 // segments.description CHECK <= 300
+)
 
 const (
-	sqlAdminLists = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'slug', g.slug, 'name', g.name, 'default_on', g.default_on, ` +
+	sqlAdminLists = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'slug', g.slug, 'name', g.name, 'default_on', g.default_on, 'description', g.description, ` +
 		`'count', (SELECT count(*) FROM member_segments s WHERE s.segment_id = g.id)) ORDER BY g.name), '[]'::jsonb) FROM segments g WHERE g.kind = 'list'`
-	sqlCreateList = `INSERT INTO segments (kind, slug, name, default_on) VALUES ('list', $1, $2, $3::boolean) ON CONFLICT (kind, slug) DO NOTHING`
-	sqlRenameList = `UPDATE segments SET name = $2, default_on = $3::boolean WHERE id = $1::bigint AND kind = 'list'`
+	sqlCreateList = `INSERT INTO segments (kind, slug, name, default_on, description) VALUES ('list', $1, $2, $3::boolean, $4) ON CONFLICT (kind, slug) DO NOTHING`
+	sqlRenameList = `UPDATE segments SET name = $2, default_on = $3::boolean, description = $4 WHERE id = $1::bigint AND kind = 'list'`
 	// The delete carries both refusals, so the last list stays (with no list the
 	// audience "everyone" would grow to members who opted out) and so does a list an
 	// unsent email goes to. Under READ COMMITTED an EXISTS over another list reads
@@ -64,22 +67,28 @@ func adminLists(sdk.HTTPRequest) sdk.HTTPResponse {
 
 // listInput is the body of create and rename.
 type listInput struct {
-	Name      string `json:"name"`
-	DefaultOn bool   `json:"default_on"`
+	Name        string `json:"name"`
+	DefaultOn   bool   `json:"default_on"`
+	Description string `json:"description"`
 }
 
-// readList decodes and checks a list body; the name comes back on one line.
-func readList(r sdk.HTTPRequest) (name string, defaultOn bool, bad *sdk.HTTPResponse) {
+// readList decodes and checks a list body; the name and description come back on one line.
+func readList(r sdk.HTTPRequest) (name, description string, defaultOn bool, bad *sdk.HTTPResponse) {
 	var in listInput
 	if bad := adminBody(r, &in); bad != nil {
-		return "", false, bad
+		return "", "", false, bad
 	}
 	name = strings.Join(strings.Fields(oneLine(in.Name)), " ")
 	if name == "" || utf8.RuneCountInString(name) > maxListName {
 		res := badRequest("Name the list in 100 characters or fewer.")
-		return "", false, &res
+		return "", "", false, &res
 	}
-	return name, in.DefaultOn, nil
+	description = strings.Join(strings.Fields(oneLine(in.Description)), " ")
+	if utf8.RuneCountInString(description) > maxListDescription {
+		res := badRequest("Keep the description to 300 characters or fewer.")
+		return "", "", false, &res
+	}
+	return name, description, in.DefaultOn, nil
 }
 
 func listID(r sdk.HTTPRequest) (int64, bool) {
@@ -88,7 +97,7 @@ func listID(r sdk.HTTPRequest) (int64, bool) {
 }
 
 func adminCreateList(r sdk.HTTPRequest) sdk.HTTPResponse {
-	name, defaultOn, bad := readList(r)
+	name, description, defaultOn, bad := readList(r)
 	if bad != nil {
 		return *bad
 	}
@@ -96,7 +105,7 @@ func adminCreateList(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if slug == "" {
 		return badRequest("Use letters or digits in the list name.")
 	}
-	n, err := dbExecN(sqlCreateList, slug, name, defaultOn)
+	n, err := dbExecN(sqlCreateList, slug, name, defaultOn, description)
 	if err != nil {
 		logWarn("admin: lists " + hostCode(err))
 		return unavailable()
@@ -112,11 +121,11 @@ func adminRenameList(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ok {
 		return badRequest("bad id")
 	}
-	name, defaultOn, bad := readList(r)
+	name, description, defaultOn, bad := readList(r)
 	if bad != nil {
 		return *bad
 	}
-	n, err := dbExecN(sqlRenameList, id, name, defaultOn)
+	n, err := dbExecN(sqlRenameList, id, name, defaultOn, description)
 	if err != nil {
 		logWarn("admin: lists " + hostCode(err))
 		return unavailable()

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"net/url"
+	"strings"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -45,7 +47,7 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	}
 	switch p.Path {
 	case pathSignin:
-		out = placeBlock(p, signinType, signinContent(p.Query, sess))
+		out = placeBlock(p, signinType, signinContent(p.Query, sess, p.Cookies[sentCookie]))
 	case pathWelcome:
 		s, err := loadSettings()
 		if err != nil {
@@ -125,10 +127,26 @@ func placeBlock(p sdk.PageContext, typ string, content map[string]any) sdk.PageC
 	return p
 }
 
+// resendHref is the "send it again" link: base, plus the reader's from path
+// when there is one. It is built here because a template may not put an if
+// inside a tag.
+func resendHref(base string, c map[string]any) string {
+	from, _ := c["from"].(string)
+	if from == "" {
+		return base
+	}
+	sep := "?"
+	if strings.Contains(base, "?") {
+		sep = "&"
+	}
+	return base + sep + "from=" + url.QueryEscape(from)
+}
+
 // signinContent is the state of the sign-in section. A token in the query only
 // switches the page to the Continue form: it is not looked up, consumed or
-// logged here, and a value that is not token-shaped is never echoed.
-func signinContent(q map[string]string, sess *session) map[string]any {
+// logged here, and a value that is not token-shaped is never echoed. The sent
+// states show the address the link went to, read back through the nonce cookie.
+func signinContent(q map[string]string, sess *session, sentNonce string) map[string]any {
 	c := map[string]any{"state": "form"}
 	if from := pathOrEmpty(q["from"]); from != "" {
 		c["from"] = from
@@ -142,11 +160,17 @@ func signinContent(q map[string]string, sess *session) map[string]any {
 	case t != "":
 		c["state"] = "link"
 	case sess != nil:
-		c["state"] = "signed_in"
+		c["state"], c["email"] = "signed_in", sess.Email
 	case q["sent"] == "join":
-		c["state"] = "joined"
+		c["state"], c["resend_href"] = "joined", resendHref("/signin?join=1", c)
+		if a := sentTo(sentNonce); a != "" {
+			c["sent_to"] = a
+		}
 	case q["sent"] == "1":
-		c["state"] = "sent"
+		c["state"], c["resend_href"] = "sent", resendHref("/signin", c)
+		if a := sentTo(sentNonce); a != "" {
+			c["sent_to"] = a
+		}
 	case q["e"] == "link":
 		c["state"] = "link"
 	case q["e"] == "email":
@@ -155,14 +179,15 @@ func signinContent(q map[string]string, sess *session) map[string]any {
 	return c
 }
 
-const sqlListsForMember = `SELECT coalesce(jsonb_agg(jsonb_build_object('slug', g.slug, 'name', g.name, 'on', ms.member_id IS NOT NULL) ORDER BY g.name), '[]'::jsonb) ` +
+const sqlListsForMember = `SELECT coalesce(jsonb_agg(jsonb_build_object('slug', g.slug, 'name', g.name, 'description', g.description, 'on', ms.member_id IS NOT NULL) ORDER BY g.name), '[]'::jsonb) ` +
 	`FROM segments g LEFT JOIN member_segments ms ON ms.segment_id = g.id AND ms.member_id = $1::bigint WHERE g.kind = 'list'`
 
 // mailingList is one email list and whether the member is on it.
 type mailingList struct {
-	Slug string `json:"slug"`
-	Name string `json:"name"`
-	On   bool   `json:"on"`
+	Slug        string `json:"slug"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	On          bool   `json:"on"`
 }
 
 func listsFor(memberID int64) ([]mailingList, error) {
@@ -177,13 +202,13 @@ func welcomeContent(from string, sess *session, s settings) map[string]any {
 	if sess == nil || sess.Status != "active" {
 		return map[string]any{"state": "signed_out"}
 	}
-	c := map[string]any{"state": "member", "csrf": sess.CSRF, "text": oneLine(s.WelcomeText)}
+	c := map[string]any{"state": "member", "csrf": sess.CSRF, "email": sess.Email, "text": oneLine(s.WelcomeText)}
 	if lists, err := listsFor(sess.MemberID); err != nil {
 		logWarn("page: lists " + hostCode(err))
 	} else if len(lists) > 0 {
 		out := make([]map[string]any, len(lists))
 		for i, l := range lists {
-			out[i] = map[string]any{"slug": l.Slug, "name": l.Name, "on": l.On}
+			out[i] = map[string]any{"slug": l.Slug, "name": l.Name, "description": l.Description, "on": l.On}
 		}
 		c["lists"] = out
 	}

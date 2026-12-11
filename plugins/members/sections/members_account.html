@@ -9,25 +9,27 @@
 .hm-mb form{margin:0}
 .hm-mb button{display:inline-block;padding:.45rem 1rem;border:1px solid currentColor;border-radius:.4rem;background:transparent;color:inherit;font:inherit;cursor:pointer}
 .hm-mb small{opacity:.75}
+.hm-mb label small{display:block}
+.hm-mb li small{display:block}
 </style>
-{{if eq $c.state "member"}}<h2>Your account</h2>
-<p><strong>{{$c.plan}}</strong>{{if $c.plan_price}} <span>{{$c.plan_price}}</span>{{end}}</p>
-{{if $c.plan_line}}<p><small>{{$c.plan_line}}</small></p>
+{{if eq $c.state "member"}}{{if $c.email}}<p>{{$c.email}}</p>
+{{end}}<h2>Your plan</h2>
+<p><strong>{{$c.plan}}</strong></p>
+{{if $c.plan_meta}}<p><small>{{$c.plan_meta}}</small></p>
 {{end}}{{if $c.manage_href}}<p><a href="{{$c.manage_href}}">Manage billing</a></p>
 {{end}}{{if $c.plans_href}}<p><a href="{{$c.plans_href}}">See plans</a></p>
 {{end}}{{if $c.lists}}<h3>Emails</h3>
 <form method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="return_to" value="/account">
-{{range $c.lists}}<label>{{if .on}}<input type="checkbox" name="list" value="{{.slug}}" checked>{{else}}<input type="checkbox" name="list" value="{{.slug}}">{{end}} {{.name}}</label>
+{{range $c.lists}}<label>{{if .on}}<input type="checkbox" name="list" value="{{.slug}}" aria-labelledby="hm-ln-{{.slug}}" aria-describedby="hm-ld-{{.slug}}" checked>{{else}}<input type="checkbox" name="list" value="{{.slug}}" aria-labelledby="hm-ln-{{.slug}}" aria-describedby="hm-ld-{{.slug}}">{{end}} <span><span id="hm-ln-{{.slug}}">{{.name}}</span>{{if .description}} <small id="hm-ld-{{.slug}}">{{.description}}</small>{{end}}</span></label>
 {{end}}<p><button type="submit">Save</button></p></form>
 {{end}}<h3>Saved ({{$c.saved_count}})</h3>
 {{if $c.saved}}<ul>
-{{range $c.saved}}<li><a href="{{.url}}">{{.title}}</a><form method="post" action="/p/members/unsave"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="entity_id" value="{{.id}}"><input type="hidden" name="return_to" value="/account"><button type="submit">Remove</button></form></li>
+{{range $c.saved}}<li><span><a href="{{.url}}">{{.title}}</a>{{if .dek}}<small>{{.dek}}</small>{{end}}</span><form method="post" action="/p/members/unsave"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="entity_id" value="{{.id}}"><input type="hidden" name="return_to" value="/account"><button type="submit">Remove</button></form></li>
 {{end}}</ul>
 {{else}}<p><small>Nothing saved yet.</small></p>
 {{end}}<h3>Your data</h3>
 <p><a href="{{$c.export}}">Download my data</a></p>
 <form method="post" action="/p/members/signout"><input type="hidden" name="csrf" value="{{$c.csrf}}"><p><button type="submit">Sign out</button></p></form>
-{{else}}<h2>Your account</h2>
-<p>Sign in to see your account.</p>
+{{else}}<p>Sign in to see your account.</p>
 <p><a href="/signin?from=/account">Sign in</a></p>
 {{end}}</div>{{end}}

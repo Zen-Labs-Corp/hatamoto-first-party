@@ -1,6 +1,6 @@
 {
   "name": "members",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "sdk": "^0.31",
   "description": "Members, paid subscriptions and newsletters: email sign-in, free and paid tiers through Stripe, posts sent as email, member import and a growth dashboard.",
   "permissions": [
@@ -259,7 +259,8 @@
   ],
   "cookies": [
     "s",
-    "ref"
+    "ref",
+    "sent"
   ],
   "page_paths": [
     "/subscribe",

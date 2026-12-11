@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"html/template"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -56,12 +57,18 @@ func TestAccountPage(t *testing.T) {
 	html := renderSection(t, "members_account", b.Content)
 	for _, want := range []string{
 		`<form method="post" action="/p/members/prefs">`, `<form method="post" action="/p/members/unsave">`, `<form method="post" action="/p/members/signout">`,
-		`name="csrf" value="` + m.sessions[0].CSRF + `"`, `<input type="checkbox" name="list" value="weekly" checked>`, `<input type="checkbox" name="list" value="news">`,
+		`name="csrf" value="` + m.sessions[0].CSRF + `"`, `<input type="checkbox" name="list" value="weekly" aria-labelledby="hm-ln-weekly" aria-describedby="hm-ld-weekly" checked>`, `<input type="checkbox" name="list" value="news" aria-labelledby="hm-ln-news" aria-describedby="hm-ld-news">`,
 		"Free member", "Saved (2)", `<a href="/posts/two">Post two</a>`, `<a href="/posts/one">Post one</a>`, `<a href="/p/members/export/me">Download my data</a>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("rendered section lacks %q:\n%s", want, html)
 		}
+	}
+	if i, j := strings.Index(html, "<p>ada@example.com</p>"), strings.Index(html, "<h2>Your plan</h2>"); i < 0 || j < 0 || i > j {
+		t.Error("the email is not a plain paragraph before the plan heading")
+	}
+	if !regexp.MustCompile(`<h2>Your plan</h2>\s*<p><strong>[^<]*</strong></p>`).MatchString(html) {
+		t.Error("the plan paragraph does not follow the heading with only a strong child")
 	}
 	if strings.Index(html, "Post two") > strings.Index(html, "Post one") {
 		t.Error("saved posts are not newest first")
@@ -73,8 +80,45 @@ func TestAccountPage(t *testing.T) {
 	out, _ = pageFilter(pageAt("/account", nil, nil))
 	b = blockOf(t, out, "members_account")
 	html = renderSection(t, "members_account", b.Content)
-	if b.Content["state"] != "signed_out" || !strings.Contains(html, `href="/signin?from=/account"`) || strings.Contains(html, "<form") {
+	if b.Content["state"] != "signed_out" || !strings.Contains(html, `href="/signin?from=/account"`) || strings.Contains(html, "<form") || strings.Contains(html, "<h2") {
 		t.Fatalf("signed out: %v\n%s", b.Content, html)
+	}
+}
+
+func TestAccountListDescription(t *testing.T) {
+	_, m, cookies := accountSetup(t)
+	m.segments[0].Description = "One note <b>a</b> week"
+	out, _ := pageFilter(pageAt("/account", nil, cookies))
+	html := renderSection(t, "members_account", blockOf(t, out, "members_account").Content)
+	if !strings.Contains(html, `<span><span id="hm-ln-weekly">Weekly digest</span> <small id="hm-ld-weekly">One note &lt;b&gt;a&lt;/b&gt; week</small></span>`) || !strings.Contains(html, `<span><span id="hm-ln-news">News</span></span>`) ||
+		!strings.Contains(html, `<label><input type="checkbox" name="list" value="weekly" aria-labelledby="hm-ln-weekly" aria-describedby="hm-ld-weekly"`) || !strings.Contains(html, `value="news" aria-labelledby="hm-ln-news" aria-describedby="hm-ld-news"`) {
+		t.Errorf("descriptions:\n%s", html)
+	}
+}
+
+func TestAccountSavedDekExcerptOnly(t *testing.T) {
+	h, _, cookies := accountSetup(t)
+	h.entities = []map[string]any{
+		{"id": "p1", "path": "/posts/one", "name": "Post one", "attributes": map[string]any{"excerpt": "A short <b>dek</b>.", "content": "<p>SENTINELBODY secret words</p>"}},
+		{"id": "p2", "path": "/posts/two", "name": "Post two", "attributes": map[string]any{"content": "<p>SENTINELBODY secret words</p>"}},
+	}
+	out, _ := pageFilter(pageAt("/account", nil, cookies))
+	html := renderSection(t, "members_account", blockOf(t, out, "members_account").Content)
+	if !strings.Contains(html, `<a href="/posts/one">Post one</a><small>A short &lt;b&gt;dek&lt;/b&gt;.</small>`) {
+		t.Errorf("no dek:\n%s", html)
+	}
+	if strings.Contains(html, "SENTINELBODY") || strings.Contains(html, "secret words") {
+		t.Errorf("body words reached the page:\n%s", html)
+	}
+	if li := html[strings.Index(html, `<a href="/posts/two">`):]; strings.Contains(li[:strings.Index(li, "</li>")], "<small>") {
+		t.Errorf("a post without an excerpt has a dek:\n%s", html)
+	}
+	// A long excerpt is cut.
+	h.entities[0]["attributes"] = map[string]any{"excerpt": strings.Repeat("é", 300)}
+	out, _ = pageFilter(pageAt("/account", nil, cookies))
+	html = renderSection(t, "members_account", blockOf(t, out, "members_account").Content)
+	if !strings.Contains(html, "<small>"+strings.Repeat("é", 200)+"…</small>") {
+		t.Errorf("long dek not cut to 200 runes:\n%s", html)
 	}
 }
 
@@ -151,6 +195,19 @@ func TestPrefsRoundTrip(t *testing.T) {
 	last := m.consents[len(m.consents)-1]
 	if last.Kind != "prefs" || !last.Confirmed || last.How != "form" || last.MemberID != 1 || last.TextVersion != prefsTextVersion {
 		t.Fatalf("consent %+v", last)
+	}
+	// The welcome form returns to the page the reader came from, when that is a clean path.
+	res = post("/prefs", url.Values{"csrf": {csrf}, "return_to": {"/welcome"}, "from": {"/posts/x"}}, cookies)
+	if res.Status != 303 || loc(res) != "/posts/x" {
+		t.Fatalf("from: %d %q", res.Status, loc(res))
+	}
+	for _, from := range []string{"//evil.example", "https://evil.example", ""} {
+		if res = post("/prefs", url.Values{"csrf": {csrf}, "return_to": {"/welcome"}, "from": {from}}, cookies); loc(res) != "/welcome" {
+			t.Fatalf("from %q: %q", from, loc(res))
+		}
+	}
+	if res = post("/prefs", url.Values{"csrf": {csrf}, "return_to": {"/account"}, "from": {"/posts/x"}}, cookies); loc(res) != "/account" {
+		t.Fatalf("from ignored off the welcome page: %q", loc(res))
 	}
 	// All boxes off, and a return_to that is not a known page.
 	res = post("/prefs", url.Values{"csrf": {csrf}, "return_to": {"/elsewhere"}}, cookies)

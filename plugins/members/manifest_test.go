@@ -40,7 +40,7 @@ func TestManifestIsValidForTheSDK(t *testing.T) {
 	if ok, err := m.Compatible(); !ok || err != nil {
 		t.Fatalf("Compatible() = %v, %v", ok, err)
 	}
-	if m.Name != "members" || m.SDK != "^0.31" || m.Version != "0.1.3" {
+	if m.Name != "members" || m.SDK != "^0.31" || m.Version != "0.1.4" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 	mod, err := os.ReadFile("go.mod")
@@ -82,7 +82,7 @@ func TestManifestPermissions(t *testing.T) {
 			t.Errorf("plugin.json contains %q", bad)
 		}
 	}
-	if !slices.Equal(m.Cookies, []string{"s", "ref"}) {
+	if !slices.Equal(m.Cookies, []string{"s", "ref", "sent"}) {
 		t.Fatalf("cookies %v", m.Cookies)
 	}
 	if !m.AccessProvider {

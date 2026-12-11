@@ -126,6 +126,24 @@ func accountPlan(c map[string]any, memberID int64) {
 	if card.Line != "" {
 		c["plan_line"] = card.Line
 	}
+	meta := card.Price
+	if meta != "" {
+		switch p.Interval {
+		case "year":
+			meta += " a year"
+		case "month":
+			meta += " a month"
+		}
+	}
+	if card.Line != "" {
+		if meta != "" {
+			meta += " · "
+		}
+		meta += card.Line
+	}
+	if meta != "" {
+		c["plan_meta"] = meta
+	}
 	if card.ManageHref != "" {
 		c["manage_href"] = card.ManageHref
 	}

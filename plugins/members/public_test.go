@@ -42,6 +42,19 @@ func post(pattern string, vals url.Values, cookies map[string]string) sdk.HTTPRe
 
 func loc(res sdk.HTTPResponse) string { return res.Headers["Location"] }
 
+// sentCookieOf is the one nonce cookie every sent-page answer carries.
+func sentCookieOf(t *testing.T, res sdk.HTTPResponse) sdk.SetCookie {
+	t.Helper()
+	if len(res.SetCookies) != 1 {
+		t.Fatalf("cookies %+v, want exactly the sent cookie", res.SetCookies)
+	}
+	c := res.SetCookies[0]
+	if c.Name != "sent" || c.MaxAge != 900 || c.Path != "/signin" || !validTokenShape(c.Value) {
+		t.Fatalf("sent cookie %+v", c)
+	}
+	return c
+}
+
 var tokenInMail = regexp.MustCompile(`verify\?t=([A-Za-z0-9_-]{43})`)
 
 // lastToken returns the token of the newest mail.
@@ -183,12 +196,15 @@ func TestSignInDoesNotRevealAddress(t *testing.T) {
 	}
 	for _, in := range []string{"unknown@example.com", "not an address", ""} {
 		unknown := post("/signin", url.Values{"email": {in}, "from": {"/posts/a"}}, nil)
-		if unknown.Status != known.Status || loc(unknown) != loc(known) || len(unknown.SetCookies) != 0 ||
+		if c := sentCookieOf(t, unknown); c.Value == sentCookieOf(t, known).Value {
+			t.Fatalf("%q reused a nonce", in)
+		}
+		if unknown.Status != known.Status || loc(unknown) != loc(known) ||
 			len(unknown.Headers) != len(known.Headers) || unknown.Body != known.Body {
 			t.Fatalf("%q answered %+v, known answered %+v", in, unknown, known)
 		}
 	}
-	if loc(known) != "/signin?sent=1" || len(h.mails) != 1 {
+	if loc(known) != "/signin?sent=1&from=%2Fposts%2Fa" || len(h.mails) != 1 {
 		t.Fatalf("location %q, %d mails", loc(known), len(h.mails))
 	}
 	// A pending address gets the confirm link.
@@ -202,6 +218,76 @@ func TestSignInDoesNotRevealAddress(t *testing.T) {
 	post("/signin", url.Values{"email": {"gone@example.com"}}, nil)
 	if len(h.mails) != 2 {
 		t.Fatalf("unsubscribed address got mail: %v", h.mails[2:])
+	}
+}
+
+// A sent-page answer remembers a valid address for 15 minutes under the hash of
+// the nonce, and the page shows it back; nothing else does.
+func TestSigninSentRemembersAddress(t *testing.T) {
+	h, _ := site(t)
+	res := post("/signin", url.Values{"email": {"Known@Example.com"}}, nil)
+	nonce := sentCookieOf(t, res).Value
+	key := sentKey(nonce)
+	if h.kv[key] != "known@example.com" || h.kvTTL[key] != 900 {
+		t.Fatalf("kv %v ttl %v", h.kv, h.kvTTL)
+	}
+	if strings.Contains(loc(res), "known") || strings.Contains(nonce, "known") || strings.Contains(key, nonce) {
+		t.Fatalf("address or nonce leaked: %q %q %q", loc(res), nonce, key)
+	}
+	cookies := map[string]string{"sent": nonce}
+	out, _ := pageFilter(pageAt("/signin", map[string]string{"sent": "1"}, cookies))
+	html := renderSection(t, "members_signin", blockOf(t, out, "members_signin").Content)
+	for _, want := range []string{"<strong>known@example.com</strong>", "Look in spam", `<a href="/signin">send it again</a>`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("sent page lacks %q:\n%s", want, html)
+		}
+	}
+	// The join state names it too.
+	jres := post("/signin", url.Values{"email": {"new@example.com"}, "join": {"1"}}, nil)
+	out, _ = pageFilter(pageAt("/signin", map[string]string{"sent": "join"}, map[string]string{"sent": sentCookieOf(t, jres).Value}))
+	html = renderSection(t, "members_signin", blockOf(t, out, "members_signin").Content)
+	if !strings.Contains(html, "<strong>new@example.com</strong>") || !strings.Contains(html, `<a href="/signin?join=1">send it again</a>`) {
+		t.Errorf("joined page:\n%s", html)
+	}
+	// The signup form remembers it as well.
+	sres := post("/signup", url.Values{"email": {"third@example.com"}}, nil)
+	if h.kv[sentKey(sentCookieOf(t, sres).Value)] != "third@example.com" {
+		t.Errorf("signup did not remember the address: %v", h.kv)
+	}
+	// An invalid address gets the cookie and no record.
+	before := len(h.kv)
+	bad := post("/signin", url.Values{"email": {"nope"}}, nil)
+	badNonce := sentCookieOf(t, bad).Value
+	if len(h.kv) != before {
+		t.Fatalf("invalid address stored: %v", h.kv)
+	}
+	out, _ = pageFilter(pageAt("/signin", map[string]string{"sent": "1"}, map[string]string{"sent": badNonce}))
+	if html := renderSection(t, "members_signin", blockOf(t, out, "members_signin").Content); !strings.Contains(html, "If the address is right") || strings.Contains(html, "<strong>") {
+		t.Errorf("generic copy expected:\n%s", html)
+	}
+	// Expired record: generic copy.
+	delete(h.kv, key)
+	out, _ = pageFilter(pageAt("/signin", map[string]string{"sent": "1"}, cookies))
+	if html := renderSection(t, "members_signin", blockOf(t, out, "members_signin").Content); strings.Contains(html, "known@example.com") || !strings.Contains(html, "If the address is right") {
+		t.Errorf("expired record shows the address:\n%s", html)
+	}
+	// A malformed nonce is not looked up.
+	calls := len(h.calls)
+	out, _ = pageFilter(pageAt("/signin", map[string]string{"sent": "1"}, map[string]string{"sent": "not-a-token"}))
+	if b := blockOf(t, out, "members_signin"); b.Content["sent_to"] != nil {
+		t.Fatalf("content %v", b.Content)
+	}
+	for _, c := range h.calls[calls:] {
+		if c.fn == sdk.FnKVGet {
+			t.Fatal("kv read for a malformed nonce")
+		}
+	}
+	// A stored value that is not an address is never shown.
+	evil := newToken()
+	h.kv[sentKey(evil)] = `x"<b>@example.com`
+	out, _ = pageFilter(pageAt("/signin", map[string]string{"sent": "1"}, map[string]string{"sent": evil}))
+	if html := renderSection(t, "members_signin", blockOf(t, out, "members_signin").Content); strings.Contains(html, "<b>") {
+		t.Errorf("raw markup rendered:\n%s", html)
 	}
 }
 
@@ -220,12 +306,13 @@ func TestJoinDoesNotRevealAddress(t *testing.T) {
 	}
 	for _, in := range []string{"unknown@example.com", "not an address", ""} {
 		got := join(in)
-		if got.Status != known.Status || loc(got) != loc(known) || len(got.SetCookies) != 0 ||
+		sentCookieOf(t, got)
+		if got.Status != known.Status || loc(got) != loc(known) ||
 			len(got.Headers) != len(known.Headers) || got.Body != known.Body {
 			t.Fatalf("%q answered %+v, known answered %+v", in, got, known)
 		}
 	}
-	if loc(known) != "/signin?sent=join" {
+	if loc(known) != "/signin?sent=join&from=%2Fposts%2Fa" {
 		t.Fatalf("location %q", loc(known))
 	}
 }
@@ -236,7 +323,7 @@ func TestJoinDoesNotRevealAddress(t *testing.T) {
 func TestJoinFreeCreatesPendingMember(t *testing.T) {
 	h, m := listsSite(t)
 	res := post("/signin", url.Values{"email": {"New@Example.com"}, "from": {"/posts/a"}, "join": {"1"}}, nil)
-	if res.Status != 303 || loc(res) != "/signin?sent=join" {
+	if res.Status != 303 || loc(res) != "/signin?sent=join&from=%2Fposts%2Fa" {
 		t.Fatalf("join: %d %q", res.Status, loc(res))
 	}
 	if len(m.members) != 1 || m.members[0].Email != "new@example.com" || m.members[0].Status != "pending" {
@@ -420,6 +507,13 @@ func TestNoSecretsInLogs(t *testing.T) {
 			t.Errorf("log line looks like it holds a token: %q", line)
 		}
 	}
+	// A failed kv write stays quiet about the address too, and the answer is unchanged.
+	h.hostErr[sdk.FnKVSet] = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "cannot store ada@example.com"}
+	if res := post("/signin", url.Values{"email": {"ada@example.com"}}, nil); loc(res) != "/signin?sent=1" {
+		t.Fatalf("kv failure answered %q", loc(res))
+	}
+	delete(h.hostErr, sdk.FnKVSet)
+	assertNoSecrets(t, h.logs)
 	// A database failure also stays quiet about the address.
 	h.hostErr[sdk.FnDBExec] = &sdk.HostError{Code: sdk.ErrInternal, Message: "duplicate key ada@example.com"}
 	h.hostErr[sdk.FnDBQuery] = &sdk.HostError{Code: sdk.ErrInternal, Message: "duplicate key ada@example.com"}
@@ -563,5 +657,64 @@ func TestSignupBudgetLogsOncePerHour(t *testing.T) {
 	flood()
 	if len(h.logs) != 2 {
 		t.Fatalf("%d logs after the next hour", len(h.logs))
+	}
+}
+
+// The sent-to record is written only for a request that passed the rate limit
+// and loaded the settings, and only within the site-wide hourly budget. Every
+// other answer still sets the cookie and writes no kv key.
+func TestSentRecordIsBounded(t *testing.T) {
+	h, _ := site(t)
+	cookieOnly := func(res sdk.HTTPResponse, what string) {
+		t.Helper()
+		if sentCookieOf(t, res).Value == "" || loc(res) != "/signin?sent=1" {
+			t.Fatalf("%s: answer %+v", what, res)
+		}
+		if len(h.kv) != 0 {
+			t.Fatalf("%s wrote kv: %v", what, h.kv)
+		}
+	}
+	// Over the per-address limit: the first answers remember, later ones do not.
+	for i := 0; i < signInsPerHour; i++ {
+		post("/signin", url.Values{"email": {"ada@example.com"}}, nil)
+	}
+	clear(h.kv)
+	cookieOnly(post("/signin", url.Values{"email": {"ada@example.com"}}, nil), "rate-limited signin")
+	if res := post("/signup", url.Values{"email": {"ada@example.com"}}, nil); len(h.kv) != 0 || sentCookieOf(t, res).Value == "" {
+		t.Fatalf("rate-limited signup wrote kv: %v", h.kv)
+	}
+	// Settings that do not load.
+	h.hostErr[sdk.FnSettingsGet] = &sdk.HostError{Code: sdk.ErrUnavailable}
+	cookieOnly(post("/signin", url.Values{"email": {"bob@example.com"}}, nil), "settings failure")
+	delete(h.hostErr, sdk.FnSettingsGet)
+	// Over the site-wide budget.
+	for sentBudgetAllow() {
+	}
+	cookieOnly(post("/signin", url.Values{"email": {"carol@example.com"}}, nil), "over budget")
+	if sentBudgetAllow() {
+		t.Fatal("budget not spent")
+	}
+}
+
+// "Send it again" keeps the reader's from path, so the second link still leads
+// back to the post.
+func TestSigninSentKeepsFrom(t *testing.T) {
+	site(t)
+	render := func(res sdk.HTTPResponse, state string) string {
+		u, err := url.Parse(loc(res))
+		if err != nil || u.Query().Get("sent") != state || u.Query().Get("from") != "/posts/a?x=1&y=2" {
+			t.Fatalf("location %q", loc(res))
+		}
+		q := map[string]string{"sent": u.Query().Get("sent"), "from": u.Query().Get("from")}
+		out, _ := pageFilter(pageAt("/signin", q, map[string]string{"sent": sentCookieOf(t, res).Value}))
+		return renderSection(t, "members_signin", blockOf(t, out, "members_signin").Content)
+	}
+	form := url.Values{"email": {"ada@example.com"}, "from": {"/posts/a?x=1&y=2"}}
+	if html := render(post("/signin", form, nil), "1"); !strings.Contains(html, `<a href="/signin?from=%2Fposts%2Fa%3Fx%3D1%26y%3D2">send it again</a>`) {
+		t.Errorf("sent page:\n%s", html)
+	}
+	form.Set("join", "1")
+	if html := render(post("/signin", form, nil), "join"); !strings.Contains(html, `<a href="/signin?join=1&amp;from=%2Fposts%2Fa%3Fx%3D1%26y%3D2">send it again</a>`) {
+		t.Errorf("joined page:\n%s", html)
 	}
 }
