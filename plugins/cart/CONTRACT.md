@@ -539,7 +539,7 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `collections` columns | `id`, `slug`, `title`, `description`, `kind`, `match`, `rules`, `entry_ids`, `sort`, `published` | 0.2 | cart-collections | `slug` unique, the `c` value; `kind` `rules` or `manual`; `match` `all` or `any`; `rules` jsonb, at most 12; `entry_ids` jsonb for `manual`; `sort` a section 26 `sort` value |
 | `007_discounts.sql` | `discounts`, `discount_uses`, `orders.discount_id`, `orders.discount_code`, `orders.discount_total`, `orders.checkout_email` | 0.2 | cart-discounts | also creates `discounts.access_level` and `discounts.access_tiers`, empty until 0.4 |
 | `discounts` columns | `id`, `code`, `type`, `value`, `scope`, `scope_ids`, `min_spend`, `min_qty`, `starts_at`, `ends_at`, `max_uses`, `once_per_email`, `access_level`, `access_tiers` | 0.2 | cart-discounts | `code` unique case-folded, NULL is an automatic offer |
-| `discount_uses` columns | `discount_id`, `order_id`, `email_hash` | 0.2 | cart-discounts | `email_hash` is sha-256 of the case-folded email, for `once_per_email` |
+| `discount_uses` columns | `discount_id`, `order_id`, `email_hash` | 0.2 | cart-discounts | `email_hash` is sha-256 of the case-folded email, for `once_per_email`; set to NULL by the `retention_years` anonymiser |
 | `orders.discount_id` | bigint, NULL without a discount | 0.2 | cart-discounts | |
 | `orders.discount_code` | text, '' for an automatic offer | 0.2 | cart-discounts | |
 | `orders.discount_total` | minor units | 0.2 | cart-discounts | |
@@ -571,15 +571,17 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `max_gift_fails_cart` | 5 | 0.3 | cart-giftcards | a code limit: failed codes per cart cookie per hour |
 | `max_gift_fails_all` | 200 | 0.3 | cart-giftcards | a code limit: failed codes for the whole site per hour |
 | `013_reminders.sql` | `reminders`, `stock_alerts`, `orders.remind_consent_at` | 0.3 | cart-recovery | |
-| `reminders` columns | `id`, `cart_id`, `email`, `token_hash`, `consent_at`, `sent_at`, `unsubscribed_at` | 0.3 | cart-recovery | deleted 12 months after sending or unsubscribing |
-| `stock_alerts` columns | `id`, `product_id`, `variant_key`, `email`, `token_hash`, `consent_at`, `sent_at`, `unsubscribed_at` | 0.3 | cart-recovery | `consent_at` NULL until confirmed (double opt-in); deleted 12 months after sending or unsubscribing |
+| `reminders` columns | `id`, `cart_id`, `email`, `token_hash`, `consent_at`, `sent_at`, `unsubscribed_at` | 0.3 | cart-recovery | one row per `cart_id`; deleted when its order is paid or its cart is pruned, else 12 months after sending or unsubscribing |
+| `stock_alerts` columns | `id`, `product_id`, `variant_key`, `email`, `email_hash`, `token_hash`, `consent_at`, `sent_at`, `unsubscribed_at`, `created_at` | 0.3 | cart-recovery | `consent_at` NULL until confirmed (double opt-in); `email_hash` is the sha-256 of the case-folded email, unique with `product_id` and `variant_key`; an unconfirmed row is deleted 7 days after `created_at`; a confirmed one 12 months after sending or unsubscribing |
 | `orders.remind_consent_at` | timestamptz | 0.3 | cart-recovery | |
 | `orders.subject` | access subject of the member who ordered | 0.4 | cart-accounts | added by cart-accounts with the next free migration number |
 | `max_options` | 3 | 0.2 | cart-variants | a code limit |
 | `max_collection_rules` | 12 | 0.2 | cart-collections | a code limit |
 | `max_rate_bands` | 8 | 0.2 | cart-shipping-tax | a code limit; example: 8 weight steps per rate |
+| `max_alert_mails_hour` | 20 | 0.3 | cart-recovery | a code limit: `stock_alert_confirm` mails per hour for the whole site; the default `mail.send` quota is 360 recipients per hour |
+| `max_recovery_mails_hour` | 120 | 0.3 | cart-recovery | a code limit: `stock_alert_confirm`, `checkout_reminder` and `stock_alert_back` together per hour; `order_confirmed`, `owner_new_order` and the other order mail are not counted and always go first |
 | `max_shipping_options` | 5 | 0.2 | cart-shipping-tax | Stripe shipping options per session |
-| data kept | the `retention_years` anonymiser also clears `orders.checkout_email` and `gift_cards.recipient_email` | 0.2 | cart-discounts, cart-giftcards | reminder and alert rows are deleted, not anonymised |
+| data kept | the `retention_years` anonymiser also clears `orders.checkout_email`, `discount_uses.email_hash` and `gift_cards.recipient_email` | 0.2 | cart-discounts, cart-giftcards | reminder and alert rows are deleted, not anonymised |
 
 ## 25. Public routes 0.2 to 0.4
 
@@ -593,8 +595,8 @@ Served at `/p/cart<path>`, `public: true`. Core answers every plugin route with 
 | `POST /gift-card` | public | 0.3 | cart-giftcards | field `code`; balance check under the gift card guard: a code that is not 16 valid characters or not a live card counts one failure in `gift_card_fails` for `cart:<cart cookie id>` (when the cookie is set) and for `all`; at `max_gift_fails_cart` or `max_gift_fails_all` in the current hour the lookup is skipped and the answer is the unknown code answer; one rule for both routes, no client address needed; 303 to `/gift-card` with the answer in the `msg` cookie (`gcbal` or `gcnone`); an unknown, expired, disabled or blocked code gets the same `gcnone` answer |
 | `POST /gift-card/apply` | public | 0.3 | cart-giftcards | field `code` applies a card to the cart, `remove=1` removes it; 303 to `/cart` (a refused code sets `msg` `gcnone`); same gift card guard as `POST /gift-card`; with Stripe Tax on, a card pays whole orders only |
 | `GET /dl/{id}` | public | 0.3 | cart-digital | `{id}` is an unguessable download token, not a row number; counts one use, then 303 to the signed same-site `/-/pm/` link (10 minutes) |
-| `POST /remind/unsubscribe` | public | 0.3 | cart-recovery | one-click unsubscribe (RFC 8058): the `List-Unsubscribe` header of `checkout_reminder` and `stock_alert_back` points here with `?t=<token>`; same answer for every token; the email body link is the page `/unsubscribe` (section 26), never a route |
-| `POST /alert` | public | 0.3 | cart-recovery | fields `entry`, `variant`, `email`; back-in-stock double opt-in, sends `stock_alert_confirm`; 303 to the product page |
+| `POST /remind/unsubscribe` | public | 0.3 | cart-recovery | one-click unsubscribe (RFC 8058): the `List-Unsubscribe` header of `checkout_reminder` and `stock_alert_back` points here with `?t=<token>` as an absolute `https://` URL (core refuses http and paths) built from the site base URL the plugin last saw in `jsonld.enrich`, kept by the plugin; with none known the header is left out and the body link remains; same answer for every token; the email body link is the page `/unsubscribe` (section 26), never a route |
+| `POST /alert` | public | 0.3 | cart-recovery | fields `entry`, `variant`, `email`; back-in-stock double opt-in; one row per (`email_hash`, product, variant), a repeat sends nothing; `stock_alert_confirm` goes from the `mail` cron within `max_alert_mails_hour` and `max_recovery_mails_hour`, the rest wait for the next hour; the answer is the same 303 to the product page for every case |
 | `POST /alert/confirm` | public | 0.3 | cart-recovery | field `t` (token) from the `/alert` page; sets `consent_at`; 303 to the product page; a GET never confirms |
 | `POST /reorder` | public | 0.4 | cart-accounts | field `t` (order token); adds that order's lines to the cart of the signed-in member; 303 to `/cart` |
 | `POST /pay` | public, section 8 | 0.3 | cart-digital | from 0.3 answers 303 straight to `https://checkout.stripe.com/...` through `redirect_hosts` instead of the pay step page |
@@ -697,7 +699,7 @@ Appended to section 16.1; the keys there keep their meaning. Value is the defaul
 | `download_ready` | customer | 0.3 | cart-digital | download links |
 | `gift_card_sent` | customer | 0.3 | cart-giftcards | to the recipient at `send_at` |
 | `gift_card_receipt` | customer | 0.3 | cart-giftcards | to the buyer |
-| `checkout_reminder` | customer | 0.3 | cart-recovery | one reminder; `List-Unsubscribe` header |
+| `checkout_reminder` | customer | 0.3 | cart-recovery | one reminder, sent from the `mail` cron within `max_recovery_mails_hour`; `List-Unsubscribe` header |
 | `stock_alert_confirm` | customer | 0.3 | cart-recovery | double opt-in link to the page `/alert` |
 | `stock_alert_back` | customer | 0.3 | cart-recovery | back in stock; `List-Unsubscribe` header |
 | `review_request` | customer | 0.4 | cart-events | after delivery or collection |
