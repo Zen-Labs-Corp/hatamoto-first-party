@@ -124,7 +124,7 @@ func TestSettlePassesTheActor(t *testing.T) {
 	if _, err := settle(7, 0, 100, nil, false, mailOrderRefunded, "", "staff-1"); err != nil {
 		t.Fatal(err)
 	}
-	if len(h.calls) != 1 || len(h.calls[0].args) != 8 || h.calls[0].args[7] != "staff-1" {
+	if len(h.calls) != 1 || len(h.calls[0].args) != 9 || h.calls[0].args[8] != "staff-1" {
 		t.Errorf("calls = %+v", h.calls)
 	}
 }

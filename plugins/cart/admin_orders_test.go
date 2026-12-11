@@ -701,3 +701,239 @@ func TestSearchEditorRowsNoContactExtras(t *testing.T) {
 		t.Errorf("tags = %v, want []", row["tags"])
 	}
 }
+
+func notePost(t *testing.T, role string, id int64, body string) (int, map[string]any) {
+	t.Helper()
+	code, m, _ := adminCall(t, "POST", "/admin/orders/{id}/note", role, id, nil, body)
+	return code, m
+}
+
+func TestPGNoteAdded(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{})
+	if code, m := notePost(t, "editor", id, `{"text":"  Call before delivery\nGate code 12  "}`); code != 200 || m["ok"] != true {
+		t.Fatalf("note = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'note' AND actor = 'u1' AND text = $2`,
+		id, "Call before delivery\nGate code 12"); n != 1 {
+		t.Errorf("the note event is missing or not trimmed (%d)", n)
+	}
+	// It shows on the timeline of the detail.
+	_, m, _ := adminCall(t, "GET", "/admin/orders/{id}", "editor", id, nil, "")
+	if evs := m["events"].([]any); len(evs) != 1 || evs[0].(map[string]any)["kind"] != "note" {
+		t.Errorf("events = %v", evs)
+	}
+	// An open checkout has no number yet and takes no note; an unknown id is 404.
+	open, _ := seedOrder(t, e, seedOrd{Status: "pending", Hold: "held"})
+	for _, bad := range []int64{open, 999999} {
+		if code, _ := notePost(t, "owner", bad, `{"text":"x"}`); code != 404 {
+			t.Errorf("note on %d = %d, want 404", bad, code)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events`); n != 1 {
+		t.Errorf("events = %d, want 1", n)
+	}
+}
+
+func TestNoteTooLong400(t *testing.T) {
+	h := newFakeHost(t)
+	for _, body := range []string{
+		`{"text":""}`, `{"text":"   "}`, `{"text":"` + strings.Repeat("a", 1001) + `"}`, `{"text":"bell\u0007"}`,
+		`{}`, `{"text":"x","extra":1}`, `not json`,
+	} {
+		if code, _ := notePost(t, "owner", 5, body); code != 400 {
+			t.Errorf("note %.30q = %d, want 400", body, code)
+		}
+	}
+	if len(h.calls) != 0 {
+		t.Errorf("a refused note ran %d queries", len(h.calls))
+	}
+	// 1000 characters (counted as characters, not bytes) fit.
+	h.answer = func(c call) (string, error) { return `{"done":true}`, nil }
+	if code, _ := notePost(t, "owner", 5, `{"text":"`+strings.Repeat("é", 1000)+`"}`); code != 200 {
+		t.Errorf("1000 characters = %d, want 200", code)
+	}
+}
+
+// A staff note is for staff: no buyer mail and not the /order page carries it.
+func TestPGNoteNeverInBuyerMailOrOrderPage(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, tok := seedOrder(t, e, seedOrd{})
+	const secret = "staff-only-remark-zx81"
+	if code, _ := notePost(t, "owner", id, `{"text":"`+secret+`"}`); code != 200 {
+		t.Fatal("note")
+	}
+	if code, _ := shipPost(t, id, `{"tracking_url":"https://track.example/1"}`); code != 200 {
+		t.Fatal("ship")
+	}
+	fid := count(t, e, `SELECT id FROM fulfilments WHERE order_id = $1`, id)
+	for _, c := range []struct{ kind, detail string }{
+		{mailOrderShipped, strconv.FormatInt(fid, 10)}, {mailOrderConfirmed, ""}, {mailOrderRefunded, "500"},
+	} {
+		m, ok, err := compose(c.kind, id, c.detail)
+		if err != nil || !ok {
+			t.Fatalf("compose %s = %v %v", c.kind, ok, err)
+		}
+		if b, _ := json.Marshal(m); strings.Contains(string(b), secret) {
+			t.Errorf("%s mail holds the note: %s", c.kind, b)
+		}
+	}
+	out := orderPage(sdk.PageContext{Path: "/order", Query: map[string]string{"t": tok}})
+	if b, _ := json.Marshal(out); strings.Contains(string(b), secret) || !strings.Contains(string(b), "cart_order") {
+		t.Errorf("order page = %s", b)
+	}
+}
+
+func tagsPost(t *testing.T, role string, id int64, body string) (int, map[string]any) {
+	t.Helper()
+	code, m, _ := adminCall(t, "POST", "/admin/orders/{id}/tags", role, id, nil, body)
+	return code, m
+}
+
+func TestPGTagsReplaceAndLimits(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{})
+	code, m := tagsPost(t, "editor", id, `{"tags":["Gift"," vip ","gift"]}`)
+	if got, _ := json.Marshal(m["tags"]); code != 200 || string(got) != `["Gift","vip"]` {
+		t.Fatalf("tags = %d %s", code, got)
+	}
+	if got := search(t, map[string]string{"tag": "vip"}); !sameIDs(got, id) {
+		t.Errorf("tag search = %v", got)
+	}
+	// The list replaces: an empty one clears.
+	if code, _ := tagsPost(t, "owner", id, `{"tags":["late"]}`); code != 200 {
+		t.Fatal("replace")
+	}
+	if tags := count(t, e, `SELECT jsonb_array_length(tags) FROM orders WHERE id = $1`, id); tags != 1 {
+		t.Errorf("tags after replace = %d, want 1", tags)
+	}
+	if code, _ := tagsPost(t, "owner", id, `{"tags":[]}`); code != 200 {
+		t.Fatal("clear")
+	}
+	if n := count(t, e, `SELECT jsonb_array_length(tags) FROM orders WHERE id = $1`, id); n != 0 {
+		t.Errorf("tags after clear = %d", n)
+	}
+	var eleven []string
+	for i := range 11 {
+		eleven = append(eleven, "t"+strconv.Itoa(i))
+	}
+	long, _ := json.Marshal(map[string]any{"tags": []string{strings.Repeat("x", 31)}})
+	tooMany, _ := json.Marshal(map[string]any{"tags": eleven})
+	for _, body := range []string{string(tooMany), string(long), `{"tags":[""]}`, `{"tags":["a\u0007"]}`, `{}`, `{"tags":null}`, `{"tags":"x"}`} {
+		if code, _ := tagsPost(t, "owner", id, body); code != 400 {
+			t.Errorf("tags %.40q = %d, want 400", body, code)
+		}
+	}
+	// 10 tags and a 30-character tag fit.
+	var ten []string
+	for i := range 9 {
+		ten = append(ten, "t"+strconv.Itoa(i))
+	}
+	ten = append(ten, strings.Repeat("x", 30))
+	okBody, _ := json.Marshal(map[string]any{"tags": ten})
+	if code, _ := tagsPost(t, "owner", id, string(okBody)); code != 200 {
+		t.Errorf("10 tags = %d, want 200", code)
+	}
+	if code, _ := tagsPost(t, "owner", 999999, `{"tags":[]}`); code != 404 {
+		t.Errorf("unknown order = %d, want 404", code)
+	}
+}
+
+func bulkShip(t *testing.T, role, body string) (int, map[string]any) {
+	t.Helper()
+	code, m, _ := adminCall(t, "POST", "/admin/orders/ship", role, 0, nil, body)
+	return code, m
+}
+
+func ids(list ...int64) string {
+	b, _ := json.Marshal(map[string]any{"ids": list})
+	return string(b)
+}
+
+func TestPGBulkShipMixed(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	a, _ := seedOrder(t, e, seedOrd{})
+	b, _ := seedOrder(t, e, seedOrd{Status: "paid_short", Lines: []seedLine{{"p1", "", 1, true, 0}, {"p2", "", 3, true, 0}}})
+	part, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 2, true, 0}, {"p2", "", 1, true, 0}}})
+	collect, _ := seedOrder(t, e, seedOrd{Method: "collection"})
+	done, _ := seedOrder(t, e, seedOrd{Status: "shipped"})
+	if code, _ := shipPost(t, part, `{"lines":[{"pos":1,"qty":1}]}`); code != 200 {
+		t.Fatal("first parcel")
+	}
+	code, m := bulkShip(t, "editor", ids(a, b, part, collect, done, 999999))
+	if code != 200 {
+		t.Fatalf("bulk = %d %v", code, m)
+	}
+	got := func(k string) []int64 {
+		var out []int64
+		for _, v := range m[k].([]any) {
+			out = append(out, int64(v.(float64)))
+		}
+		return out
+	}
+	if !sameIDs(got("shipped"), a, b, part) || !sameIDs(got("skipped"), collect, done, 999999) {
+		t.Errorf("shipped %v skipped %v", got("shipped"), got("skipped"))
+	}
+	for _, id := range []int64{a, b, part} {
+		if s := count(t, e, `SELECT (status = 'shipped' AND shipped_at IS NOT NULL)::int FROM orders WHERE id = $1`, id); s != 1 {
+			t.Errorf("order %d is not shipped", id)
+		}
+		if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind = 'order_shipped'`, id); n < 1 {
+			t.Errorf("order %d queued no mail", id)
+		}
+	}
+	// The partly shipped order got a second parcel with what was left.
+	if n := count(t, e, `SELECT count(*) FROM fulfilments WHERE order_id = $1`, part); n != 2 {
+		t.Errorf("parcels = %d, want 2", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM fulfilments WHERE order_id IN ($1, $2) AND tracking_url <> ''`, a, b); n != 0 {
+		t.Error("a bulk parcel has a tracking link")
+	}
+	// Run again: everything is skipped and nothing more is written.
+	_, m = bulkShip(t, "editor", ids(a, b, part))
+	if len(m["shipped"].([]any)) != 0 || len(m["skipped"].([]any)) != 3 {
+		t.Errorf("second run = %v", m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM fulfilments`); n != 4 {
+		t.Errorf("parcels = %d, want 4", n)
+	}
+}
+
+func TestBulkShip51Is400(t *testing.T) {
+	h := newFakeHost(t)
+	var many []int64
+	for i := range 51 {
+		many = append(many, int64(i+1))
+	}
+	for name, body := range map[string]string{
+		"51": ids(many...), "none": ids(), "dupe": ids(3, 3), "zero": ids(0), "negative": ids(-4),
+		"too big": ids(1 << 54), "extra key": `{"ids":[1],"all":true}`, "missing": `{}`,
+	} {
+		if code, _ := bulkShip(t, "owner", body); code != 400 {
+			t.Errorf("%s = %d, want 400", name, code)
+		}
+	}
+	if len(h.calls) != 0 {
+		t.Errorf("a refused bulk ship ran %d queries", len(h.calls))
+	}
+}
+
+// Editors note, tag and bulk ship; the routes need a signed-in user.
+func TestEditorCanNoteTagBulkShip(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{})
+	if code, _ := notePost(t, "editor", id, `{"text":"ok"}`); code != 200 {
+		t.Errorf("editor note = %d", code)
+	}
+	if code, _ := tagsPost(t, "editor", id, `{"tags":["a"]}`); code != 200 {
+		t.Errorf("editor tags = %d", code)
+	}
+	if code, m := bulkShip(t, "editor", ids(id)); code != 200 || len(m["shipped"].([]any)) != 1 {
+		t.Errorf("editor bulk = %d %v", code, m)
+	}
+	for _, c := range []struct{ pattern string }{{"/admin/orders/{id}/note"}, {"/admin/orders/{id}/tags"}, {"/admin/orders/ship"}} {
+		if code, _, _ := adminCall(t, "POST", c.pattern, "", 1, nil, `{}`); code != 403 {
+			t.Errorf("%s without a user = %d, want 403", c.pattern, code)
+		}
+	}
+}

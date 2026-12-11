@@ -54,7 +54,10 @@
     { "method": "GET", "path": "/admin/products", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/admin/products/{id}", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/products/{id}" },
-    { "method": "POST", "path": "/admin/products/{id}/variants" }
+    { "method": "POST", "path": "/admin/products/{id}/variants" },
+    { "method": "POST", "path": "/admin/orders/{id}/note", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/orders/{id}/tags", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/orders/ship", "roles": ["owner", "editor"] }
   ],
   "cron": [
     { "name": "maintain", "every": "5m" },

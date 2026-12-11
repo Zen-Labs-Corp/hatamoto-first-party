@@ -619,3 +619,57 @@ func moveOrder(r sdk.HTTPRequest, sql, status string) sdk.HTTPResponse {
 	}
 	return jsonReply(200, map[string]any{"ok": true, "status": status})
 }
+
+const (
+	// maxBulkShip is the most orders one bulk ship names.
+	maxBulkShip = 50
+	// bulkShipBudget bounds a bulk ship: the call may run 10 s, so orders not
+	// reached by then are answered as skipped.
+	bulkShipBudget = 8 * time.Second
+)
+
+// serveBulkShip answers POST /admin/orders/ship {"ids":[..]}: it ships every
+// unit still in the shop of each order that can ship, with no tracking link,
+// and answers which orders shipped and which were skipped (collection orders,
+// orders in another state, orders with nothing left, unknown ids).
+func serveBulkShip(r sdk.HTTPRequest) sdk.HTTPResponse {
+	var body struct {
+		IDs []int64 `json:"ids"`
+	}
+	if msg := decodeBody(r, &body); msg != "" {
+		return failReply(400, msg)
+	}
+	if len(body.IDs) < 1 || len(body.IDs) > maxBulkShip {
+		return failReply(400, "Select between 1 and 50 orders.")
+	}
+	seen := map[int64]bool{}
+	for _, id := range body.IDs {
+		if id < 1 || id > maxPathID || seen[id] {
+			return failReply(400, "Name each order once.")
+		}
+		seen[id] = true
+	}
+	dl := newDeadline(bulkShipBudget)
+	shippedIDs, skipped := []int64{}, []int64{}
+	var failed error
+	for _, id := range body.IDs {
+		if failed != nil || dl.left() <= 0 {
+			skipped = append(skipped, id)
+			continue
+		}
+		res, err := shipParts(id, "", nil, r.User.ID)
+		switch {
+		case err != nil:
+			failed = err
+			skipped = append(skipped, id)
+		case res.Done:
+			shippedIDs = append(shippedIDs, id)
+		default:
+			skipped = append(skipped, id)
+		}
+	}
+	if failed != nil && len(shippedIDs) == 0 {
+		return unavailable()
+	}
+	return jsonReply(200, map[string]any{"ok": true, "shipped": shippedIDs, "skipped": skipped})
+}
