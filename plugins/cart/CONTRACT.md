@@ -579,7 +579,7 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 
 ## 25. Public routes 0.2 to 0.4
 
-Served at `/p/cart<path>`, `public: true`. The section 8 `Sec-Fetch-Site` rule covers every POST route below; a request without the header (a mail provider's one-click request) is not refused. A redirect `Location` is a same-site path, except `POST /pay` from 0.3.
+Served at `/p/cart<path>`, `public: true`. Core answers every plugin route with a sandboxing `Content-Security-Policy` (no forms, no scripts, opaque origin), so no route below answers HTML meant for interaction: a page with a button is a declared page path (section 26), whose form posts to a route below. The section 8 `Sec-Fetch-Site` rule covers every POST route below; a request without the header (a mail provider's one-click request) is not refused. A redirect `Location` is a same-site path, except `POST /pay` from 0.3.
 
 | Name | Value | Release | Phase/owner | Notes |
 |---|---|---|---|---|
@@ -589,10 +589,9 @@ Served at `/p/cart<path>`, `public: true`. The section 8 `Sec-Fetch-Site` rule c
 | `POST /gift-card` | public | 0.3 | cart-giftcards | field `code`; balance check, rate limited; 303 to `/gift-card` with the answer in the `msg` cookie; same answer shape for unknown codes |
 | `POST /gift-card/apply` | public | 0.3 | cart-giftcards | field `code` applies a card to the cart, `remove=1` removes it; 303 to `/cart`; with Stripe Tax on, a card pays whole orders only |
 | `GET /dl/{id}` | public | 0.3 | cart-digital | `{id}` is an unguessable download token, not a row number; counts one use, then 303 to the signed same-site `/-/pm/` link (10 minutes) |
-| `POST /remind/unsubscribe` | public | 0.3 | cart-recovery | one-click unsubscribe (RFC 8058): the `List-Unsubscribe` header of `checkout_reminder` and `stock_alert_back` points here with `?t=<token>`; same answer for every token |
-| `GET /unsubscribe` | public | 0.3 | cart-recovery | the link in the email body; a page with one button that posts to `POST /remind/unsubscribe`; a GET never unsubscribes |
+| `POST /remind/unsubscribe` | public | 0.3 | cart-recovery | one-click unsubscribe (RFC 8058): the `List-Unsubscribe` header of `checkout_reminder` and `stock_alert_back` points here with `?t=<token>`; same answer for every token; the email body link is the page `/unsubscribe` (section 26), never a route |
 | `POST /alert` | public | 0.3 | cart-recovery | fields `entry`, `variant`, `email`; back-in-stock double opt-in, sends `stock_alert_confirm`; 303 to the product page |
-| `GET /alert/confirm` | public | 0.3 | cart-recovery | `?t=<token>` from `stock_alert_confirm`; sets `consent_at`; 303 to the product page |
+| `POST /alert/confirm` | public | 0.3 | cart-recovery | field `t` (token) from the `/alert` page; sets `consent_at`; 303 to the product page; a GET never confirms |
 | `POST /reorder` | public | 0.4 | cart-accounts | field `t` (order token); adds that order's lines to the cart of the signed-in member; 303 to `/cart` |
 | `POST /pay` | public, section 8 | 0.3 | cart-digital | from 0.3 answers 303 straight to `https://checkout.stripe.com/...` through `redirect_hosts` instead of the pay step page |
 | `POST /stripe/webhook` | public, section 8 | 0.2 | cart-orders-v2, cart-discounts, cart-giftcards, cart-digital | adds the Stripe event `charge.refunded` (dashboard refunds into `refunds`, matched by `stripe_refund_id`, cart-orders-v2); books `discount_uses` (cart-discounts); from 0.3 takes gift card balances and mints `downloads` |
@@ -606,6 +605,8 @@ Appended to sections 6 and 7. Each page is a kit page whose core `content` block
 | `/orders` | kit page slug `orders` | 0.2 | cart-emails, kits | order lookup form, then `sent=1` |
 | `/collections` | kit page slug `collections` | 0.2 | cart-collections, kits | without `c` lists published collections; with `c` shows one |
 | `/gift-card` | kit page slug `gift-card` | 0.3 | cart-giftcards, kits | balance check |
+| `/unsubscribe` | kit page slug `unsubscribe` | 0.3 | cart-recovery, kits | the link in the email body, `?t=<token>`; one button posting `t` to `POST /remind/unsubscribe`; a GET never unsubscribes (link scanners) |
+| `/alert` | kit page slug `alert` | 0.3 | cart-recovery, kits | the link of `stock_alert_confirm`, `?t=<token>`; one button posting `t` to `POST /alert/confirm`; a GET never confirms |
 | `/account` | the members account page | 0.4 | cart-accounts | cart adds the `cart_account` orders block; several plugins may declare one path |
 | `/collections/` | prefix | 0.2 | cart-collections | the plugin is called only for paths core resolves (a 404 under the prefix does not call it), so `/collections?c=<slug>` is the address of every collection; a clean `/collections/<slug>` for every slug needs core (not scheduled); not part of 0.3 |
 | `c` | collection slug | 0.2 | cart-collections | `/collections` |
@@ -693,7 +694,7 @@ Appended to section 16.1; the keys there keep their meaning. Value is the defaul
 | `gift_card_sent` | customer | 0.3 | cart-giftcards | to the recipient at `send_at` |
 | `gift_card_receipt` | customer | 0.3 | cart-giftcards | to the buyer |
 | `checkout_reminder` | customer | 0.3 | cart-recovery | one reminder; `List-Unsubscribe` header |
-| `stock_alert_confirm` | customer | 0.3 | cart-recovery | double opt-in link to `GET /alert/confirm` |
+| `stock_alert_confirm` | customer | 0.3 | cart-recovery | double opt-in link to the page `/alert` |
 | `stock_alert_back` | customer | 0.3 | cart-recovery | back in stock; `List-Unsubscribe` header |
 | `review_request` | customer | 0.4 | cart-events | after delivery or collection |
 
@@ -888,6 +889,8 @@ Kits keep their cart range until a kit release moves it.
 | `orders` | kit page, path `/orders`, anchor `cart` | 0.2 | kits | |
 | `collections` | kit page, path `/collections`, anchor `cart` | 0.2 | kits | |
 | `gift-card` | kit page, path `/gift-card`, anchor `cart` | 0.3 | kits | |
+| `unsubscribe` | kit page, path `/unsubscribe`, anchor `cart` | 0.3 | kits | |
+| `alert` | kit page, path `/alert`, anchor `cart` | 0.3 | kits | |
 | `Collections` | header menu item to `/collections` | 0.2 | kits | |
 | `schemas` | ratings plugin setting `["product"]` | 0.2 | kits | kits that ship ratings rate products |
 

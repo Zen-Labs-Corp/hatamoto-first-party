@@ -35,6 +35,8 @@
     "/orders",
     "/collections",
     "/gift-card",
+    "/unsubscribe",
+    "/alert",
     "/account"
   ],
   "page_path_prefixes": [
@@ -300,17 +302,12 @@
       "public": true
     },
     {
-      "method": "GET",
-      "path": "/unsubscribe",
-      "public": true
-    },
-    {
       "method": "POST",
       "path": "/alert",
       "public": true
     },
     {
-      "method": "GET",
+      "method": "POST",
       "path": "/alert/confirm",
       "public": true
     },
