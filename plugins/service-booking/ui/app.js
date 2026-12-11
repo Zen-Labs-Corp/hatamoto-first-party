@@ -1,5 +1,5 @@
 "use strict";
-// Appointments admin page: Desk, Day, Team, Rooms, Services and Status.
+// Appointments admin page: Desk, Clients, Day, Team, Rooms, Services and Status.
 // It runs in a sandboxed iframe and reaches the plugin only through the
 // hatamoto bridge. Text is set with textContent or value, never as markup.
 const $ = (sel) => document.querySelector(sel);
@@ -48,11 +48,18 @@ const STRINGS = {
   refundArmed: "Confirm refund", refundHint: "Click Confirm refund to give back what was paid online.",
   noShowArmed: "Confirm no-show", noShowHint: "Click Confirm no-show to mark that the client did not come.",
   method: "Method", amount: "Amount", cash: "Cash", card: "Card", voucher: "Voucher", record: "Record payment",
-  chargeFee: "Charge", noFee: "No fee", moveTo: "Move to", testClear: "Patch test", testClearYes: "clear", testClearNo: "not clear",
+  chargeFee: "Charge", noFee: "No fee", moveTo: "Move to", testClearYes: "clear", testClearNo: "not clear",
   markedArrived: "Marked arrived.", markedDone: "Marked done.", markedPaid: "Payment recorded.", moved: "Moved.", cancelled: "Cancelled.",
   refunded: "Refund started.", exportBookings: "Export CSV",
   csvHint: "The frame cannot download. Select the address, copy it and open it in a new tab.",
   redeemVoucher: "Redeem a voucher", sellVoucher: "Sell a voucher",
+  noPerson: "No person", clientsHint: "Search by name, email or phone. Notes are not searched.", search: "Search", noClients: "No clients found.",
+  moreClients: "More results: refine the search.", backToList: "Back to the list", noShows: "no-shows",
+  marketingYes: "Marketing emails: yes", marketingNo: "Marketing emails: no",
+  notesHead: "Notes", noNotes: "No notes.", noteUnavailable: "Note unavailable", addNote: "Add a note",
+  testsHead: "Test records", noTests: "No test records.", addTest: "Add a test record", productLine: "Product line",
+  result: "Result", pass: "Clear", fail: "Not clear", notesLabel: "Notes", historyHead: "Visits", noHistory: "No visits yet.",
+  exportClients: "Export clients CSV", lastVisit: "Last visit", never: "never",
   depositLabel: "Deposit", cardOnFile: "Card on file", feeLabel: "No-show fee", refundPending: " (refund pending)", refundedMark: " (refunded)",
 };
 
@@ -67,7 +74,7 @@ const NO_SHOW_OUTCOMES = {
   unavailable: "Stripe did not answer. Marked as no-show; try the charge again later.",
 };
 
-const TABS = ["desk", "day", "team", "rooms", "services", "status"];
+const TABS = ["desk", "clients", "day", "team", "rooms", "services", "status"];
 
 // Every route string of the page lives here; ui_test.go checks each against plugin.json.
 const ROUTES = {
@@ -90,7 +97,7 @@ const OWNER_ROUTES = ["staffSave", "hours", "resourceSave", "serviceSave", "refu
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-const state = { me: null, tab: "desk", date: "", deskDate: "", staff: [], rooms: [], services: [] };
+const state = { me: null, tab: "desk", date: "", deskDate: "", clientId: 0, clientQ: "", staff: [], rooms: [], services: [] };
 
 // ---- Pure helpers
 
@@ -281,6 +288,29 @@ function noShowMessage(outcome, amount, exp = 2) {
   return t ? t.replace("{amount}", moneyText(amount, exp)) : "Marked as no-show.";
 }
 
+// shortDate is "8 Dec" for a YYYY-MM-DD date.
+function shortDate(iso) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return `${d.getUTCDate()} ${d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })}`;
+}
+
+// recordLine is "3 visits \u00b7 1 no-show" for the head of a client record.
+function recordLine(c) {
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  return `${plural(c.visits, "visit", "visits")}${DOT}${plural(c.no_show_count, "no-show", "no-shows")}`;
+}
+
+// testText is "Patch test 8 Dec, permanent colour line, clear, by Priya (valid
+// until 9 Jun)". The validity shows for a result that counts (clear).
+function testText(t) {
+  const parts = [`${t.service} ${shortDate(t.tested_on)}`];
+  if (t.product_line) parts.push(`${t.product_line} line`);
+  parts.push(t.result === "pass" ? STRINGS.testClearYes : STRINGS.testClearNo);
+  if (t.by_staff) parts.push(`by ${t.by_staff}`);
+  const until = t.result === "pass" && t.valid_until ? ` (valid until ${shortDate(t.valid_until)})` : "";
+  return parts.join(", ") + until;
+}
+
 // bookingsCsvPath is the address of the bookings export for one day.
 function bookingsCsvPath(day) {
   return `${BASE}/admin/exports/bookings.csv?from=${encodeURIComponent(day)}&to=${encodeURIComponent(day)}`;
@@ -448,11 +478,14 @@ function csvButton(path, label) {
 
 // deskRow is one visit: time, who and what, what was paid, status, buttons.
 function deskRow(row, exp, detail, reload) {
-  const who = el("div", {}, el("strong", { textContent: row.client.name }),
+  const name = row.client.id
+    ? button(row.client.name, () => { state.clientId = row.client.id; showTab("clients"); }, { className: "link" })
+    : el("strong", { textContent: row.client.name });
+  const who = el("div", {}, name,
     ...(row.client.first_visit ? [el("span", { className: "muted", textContent: `${DOT}${STRINGS.firstVisit}` })] : []),
     el("div", { className: "muted", textContent: [row.services.join(" + "), row.staff].filter(Boolean).join(DOT) }));
   if (row.last_test) {
-    who.append(el("div", { className: "muted", textContent: `${STRINGS.testClear} ${row.last_test.tested_on}: ${row.last_test.result === "pass" ? STRINGS.testClearYes : STRINGS.testClearNo}` }));
+    who.append(el("div", { className: "muted", textContent: `${row.last_test.service} ${shortDate(row.last_test.tested_on)}: ${row.last_test.result === "pass" ? STRINGS.testClearYes : STRINGS.testClearNo}` }));
   }
   const paid = paidText(row.paid, exp);
   const paidCell = el("td", { textContent: paid || STRINGS.unpaid, className: paid ? "" : "muted" });
@@ -550,6 +583,106 @@ function noShowBox(row, exp, detail, reload) {
     box.append(el("div", { className: "row" }, confirm, button(STRINGS.cancel, () => detail.replaceChildren())));
   }
   return box;
+}
+
+// ---- Clients
+
+async function openClients() {
+  if (state.clientId) return openClientRecord(state.clientId);
+  const panel = $("#panel-clients");
+  const q = el("input", { type: "text", value: state.clientQ, maxLength: 100 });
+  const results = el("div");
+  const find = () => run(async () => {
+    state.clientQ = q.value.trim();
+    const data = await call("clients", null, null, state.clientQ ? { q: state.clientQ } : undefined);
+    const rows = data.clients.map((c) => el("tr", {},
+      el("td", {}, button(c.name, () => { state.clientId = c.id; openClients(); }, { className: "link" })),
+      el("td", { textContent: [c.email, c.phone].filter(Boolean).join(DOT) }),
+      el("td", { textContent: `${STRINGS.lastVisit}: ${c.last_visit_date || STRINGS.never}` }),
+      el("td", { textContent: c.no_show_count > 0 ? `${c.no_show_count} ${STRINGS.noShows}` : "" })));
+    results.replaceChildren(rows.length === 0 ? text(STRINGS.noClients, "muted") : el("table", {}, el("tbody", {}, ...rows)),
+      ...(data.more ? [text(STRINGS.moreClients, "muted")] : []));
+  });
+  const form = el("form", { className: "row", onsubmit: (e) => { e.preventDefault(); find(); } }, q,
+    button(STRINGS.search, find, { className: "primary" }));
+  const foot = ownerOnly(csvButton(`${BASE}/admin/exports/clients.csv`, STRINGS.exportClients));
+  panel.replaceChildren(text(STRINGS.clientsHint, "muted"), form, results, foot);
+  await find();
+  return undefined;
+}
+
+// openClientRecord shows one client: counts, sealed notes and test notes (the
+// server opens them for this view only), the forms to add them, and the visits.
+async function openClientRecord(id) {
+  const panel = $("#panel-clients");
+  const data = await run(() => call("client", { id }));
+  if (!data) { state.clientId = 0; return; }
+  const c = data.client;
+  const reload = () => openClientRecord(id);
+  const back = button(STRINGS.backToList, () => { state.clientId = 0; openClients(); });
+
+  const head = el("div", { className: "box" }, el("h2", { textContent: c.name }),
+    text([c.email, c.phone].filter(Boolean).join(DOT), "muted"),
+    text(recordLine(c)), text(c.marketing_opt_in ? STRINGS.marketingYes : STRINGS.marketingNo, "muted"));
+
+  const notes = el("div", {}, el("h3", { textContent: STRINGS.notesHead }));
+  if (data.notes.length === 0) notes.append(text(STRINGS.noNotes, "muted"));
+  for (const n of data.notes) {
+    notes.append(el("p", { className: "note", textContent: n.unavailable ? STRINGS.noteUnavailable : n.body }),
+      text(`${n.date}${DOT}${n.by_role}`, "muted"));
+  }
+  const body = el("textarea", { rows: 3, maxLength: 2000 });
+  notes.append(el("form", { className: "stack", onsubmit: (e) => e.preventDefault() }, labelled(STRINGS.addNote, body),
+    button(STRINGS.save, () => run(async () => {
+      await call("noteAdd", { id }, { body: body.value });
+      say(STRINGS.saved);
+      reload();
+    }), { className: "primary" })));
+
+  const tests = el("div", {}, el("h3", { textContent: STRINGS.testsHead }));
+  if (data.tests.length === 0) tests.append(text(STRINGS.noTests, "muted"));
+  for (const t of data.tests) {
+    tests.append(text(testText(t)));
+    if (t.unavailable) tests.append(text(STRINGS.noteUnavailable, "muted"));
+    else if (t.notes) tests.append(el("p", { className: "note", textContent: t.notes }));
+  }
+  tests.append(testForm(id, reload));
+
+  const history = el("div", {}, el("h3", { textContent: STRINGS.historyHead }));
+  if (data.history.length === 0) history.append(text(STRINGS.noHistory, "muted"));
+  else {
+    history.append(el("table", {}, el("tbody", {}, ...data.history.map((h) => el("tr", {},
+      el("td", { textContent: h.date }), el("td", { textContent: h.services.join(" + ") }), el("td", { textContent: h.staff }),
+      el("td", { textContent: h.status.replace("_", "-") }), el("td", { textContent: moneyText(h.total_cents, currencyExpOf(h.currency)) }))))));
+  }
+  panel.replaceChildren(back, head, notes, tests, history);
+}
+
+// currencyExpOf is the decimals of a booking's own currency: the site's
+// when it matches, else the usual rule for the zero- and three-decimal ones.
+function currencyExpOf(cur) {
+  if (state.me && cur === state.me.currency) return moneyExp();
+  if (["BIF", "CLP", "DJF", "GNF", "JPY", "KMF", "KRW", "MGA", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF"].includes(cur)) return 0;
+  return ["BHD", "JOD", "KWD", "OMR", "TND"].includes(cur) ? 3 : 2;
+}
+
+function testForm(id, reload) {
+  const me = state.me;
+  const service = select(me.services.map((s) => [s.service_id, s.name]));
+  const day = el("input", { type: "date", value: me.today });
+  const line = el("input", { type: "text", maxLength: 100 });
+  const result = select([["pass", STRINGS.pass], ["fail", STRINGS.fail]]);
+  const person = select([[0, STRINGS.noPerson], ...me.staff.map((p) => [p.id, p.name])]);
+  const notes = el("textarea", { rows: 2, maxLength: 2000 });
+  return el("form", { className: "box stack", onsubmit: (e) => e.preventDefault() }, el("h3", { textContent: STRINGS.addTest }),
+    labelled(STRINGS.service, service), labelled(STRINGS.date, day), labelled(STRINGS.productLine, line),
+    labelled(STRINGS.result, result), labelled(STRINGS.person, person), labelled(STRINGS.notesLabel, notes),
+    button(STRINGS.save, () => run(async () => {
+      await call("testAdd", { id }, { service_id: service.value, tested_on: day.value, product_line: line.value,
+        result: result.value, by_staff_id: Number(person.value), notes: notes.value });
+      say(STRINGS.saved);
+      reload();
+    }), { className: "primary" }));
 }
 
 // ---- Day
@@ -973,13 +1106,13 @@ async function openStatus() {
 
 // ---- Startup
 
-const OPENERS = { desk: openDesk, day: openDay, team: openTeam, rooms: openRooms, services: openServices, status: openStatus };
+const OPENERS = { desk: openDesk, clients: openClients, day: openDay, team: openTeam, rooms: openRooms, services: openServices, status: openStatus };
 
 if (typeof module !== "undefined") {
   module.exports = {
     TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
     itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
-    paidText, deskActions, noShowChoice, noShowMessage, bookingsCsvPath,
+    paidText, deskActions, noShowChoice, noShowMessage, bookingsCsvPath, recordLine, testText,
   };
 }
 

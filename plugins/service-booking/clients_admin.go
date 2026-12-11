@@ -39,6 +39,8 @@ type clientRow struct {
 	NoShowCount int     `json:"no_show_count"`
 	LastVisitAt *string `json:"last_visit_at"`
 	Visits      int     `json:"visits"`
+	// LastVisitDate is the site-local day of LastVisitAt, "" when none.
+	LastVisitDate string `json:"last_visit_date"`
 }
 
 // serveClients is GET /admin/clients?q=: a search over name, email and phone.
@@ -55,6 +57,7 @@ func serveClients(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if q != "" {
 		pattern = "%" + likeEscape(q) + "%"
 	}
+	set := loadSettings()
 	var rows []clientRow
 	if err := dbJSON(clientsSQL, &rows, pattern); err != nil {
 		return unavailable()
@@ -65,6 +68,9 @@ func serveClients(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	if rows == nil {
 		rows = []clientRow{}
+	}
+	for i := range rows {
+		rows[i].LastVisitDate = localDate(rows[i].LastVisitAt, set.Loc)
 	}
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "clients": rows, "more": more})
 }
@@ -127,6 +133,7 @@ type recordTestIn struct {
 type recordNote struct {
 	ID          int64  `json:"id"`
 	CreatedAt   string `json:"created_at"`
+	Date        string `json:"date"` // site-local day of CreatedAt
 	ByRole      string `json:"by_role"`
 	Body        string `json:"body"`
 	Unavailable bool   `json:"unavailable,omitempty"`
@@ -159,10 +166,10 @@ func serveClient(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	set := loadSettings()
 	var rec *struct {
-		Client  map[string]any `json:"client"`
-		History []any          `json:"history"`
-		Notes   []recordNoteIn `json:"notes"`
-		Tests   []recordTestIn `json:"tests"`
+		Client  map[string]any   `json:"client"`
+		History []map[string]any `json:"history"`
+		Notes   []recordNoteIn   `json:"notes"`
+		Tests   []recordTestIn   `json:"tests"`
 	}
 	if err := dbJSON(clientRecordSQL, &rec, id, u.Role, int(set.TestValidDays)); err != nil {
 		return unavailable()
@@ -173,7 +180,7 @@ func serveClient(r sdk.HTTPRequest) sdk.HTTPResponse {
 	notes := make([]recordNote, 0, len(rec.Notes))
 	for _, n := range rec.Notes {
 		body, opened := openClient(id, sealNote, n.Sealed)
-		notes = append(notes, recordNote{ID: n.ID, CreatedAt: n.CreatedAt, ByRole: n.ByRole, Body: body, Unavailable: !opened})
+		notes = append(notes, recordNote{ID: n.ID, CreatedAt: n.CreatedAt, Date: localDate(&n.CreatedAt, set.Loc), ByRole: n.ByRole, Body: body, Unavailable: !opened})
 	}
 	tests := make([]recordTest, 0, len(rec.Tests))
 	for _, t := range rec.Tests {
@@ -182,7 +189,13 @@ func serveClient(r sdk.HTTPRequest) sdk.HTTPResponse {
 			ByStaff: t.ByStaff, ValidUntil: t.ValidUntil, Notes: text, Unavailable: !opened})
 	}
 	if rec.History == nil {
-		rec.History = []any{}
+		rec.History = []map[string]any{}
+	}
+	// Each visit also carries its site-local day.
+	for _, h := range rec.History {
+		if at, ok := h["starts_at"].(string); ok {
+			h["date"] = localDate(&at, set.Loc)
+		}
 	}
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "client": rec.Client, "history": rec.History, "notes": notes, "tests": tests})
 }

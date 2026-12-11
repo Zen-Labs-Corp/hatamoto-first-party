@@ -86,7 +86,7 @@ func TestClientRecordHistoryAndCounts(t *testing.T) {
 		t.Errorf("client = %v", cl)
 	}
 	hist := body["history"].([]any)
-	if len(hist) != 1 || hist[0].(map[string]any)["status"] != "done" || hist[0].(map[string]any)["services"].([]any)[0] != "Cut" {
+	if len(hist) != 1 || hist[0].(map[string]any)["status"] != "done" || hist[0].(map[string]any)["services"].([]any)[0] != "Cut" || hist[0].(map[string]any)["date"] != "2027-01-15" {
 		t.Errorf("history = %v", hist)
 	}
 	tests := body["tests"].([]any)

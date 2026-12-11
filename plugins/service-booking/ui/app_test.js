@@ -7,10 +7,10 @@ const assert = require("node:assert/strict");
 const {
   TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
   itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
-  paidText, deskActions, noShowChoice, noShowMessage, bookingsCsvPath,
+  paidText, deskActions, noShowChoice, noShowMessage, bookingsCsvPath, recordLine, testText,
 } = require("./app.js");
 
-assert.deepEqual(TABS, ["desk", "day", "team", "rooms", "services", "status"]);
+assert.deepEqual(TABS, ["desk", "clients", "day", "team", "rooms", "services", "status"]);
 assert.equal(Object.keys(ROUTES).length, 30);
 assert.deepEqual(OWNER_ROUTES, ["staffSave", "hours", "resourceSave", "serviceSave", "refund", "exportClients", "exportBookings"]);
 
@@ -176,5 +176,16 @@ assert.equal(noShowMessage("surprise", 0, 2), "Marked as no-show.");
 
 // the export address names the day
 assert.equal(bookingsCsvPath("2027-01-15"), "/api/v1/p/service-booking/admin/exports/bookings.csv?from=2027-01-15&to=2027-01-15");
+
+// Clients: the record head and the test line
+assert.equal(recordLine({ visits: 3, no_show_count: 1 }), "3 visits \u00b7 1 no-show");
+assert.equal(recordLine({ visits: 1, no_show_count: 0 }), "1 visit \u00b7 0 no-shows");
+assert.equal(recordLine({ visits: 0, no_show_count: 2 }), "0 visits \u00b7 2 no-shows");
+assert.equal(testText({ service: "Patch test", tested_on: "2026-12-08", product_line: "permanent colour", result: "pass", by_staff: "Priya", valid_until: "2027-06-09" }),
+  "Patch test 8 Dec, permanent colour line, clear, by Priya (valid until 9 Jun)");
+assert.equal(testText({ service: "Patch test", tested_on: "2026-12-08", product_line: "permanent colour", result: "fail", by_staff: "Priya", valid_until: "2027-06-09" }),
+  "Patch test 8 Dec, permanent colour line, not clear, by Priya");
+assert.equal(testText({ service: "Patch test", tested_on: "2026-12-08", product_line: "", result: "pass", by_staff: "", valid_until: "2027-06-09" }),
+  "Patch test 8 Dec, clear (valid until 9 Jun)");
 
 console.log("ui/app_test.js ok");
