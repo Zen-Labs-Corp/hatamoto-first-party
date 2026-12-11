@@ -95,28 +95,11 @@ func staffLine(args []json.RawMessage) string {
 	if !ok {
 		return ""
 	}
-	var staff []struct {
-		Name string `json:"name"`
-		Role string `json:"role"`
-	}
+	var staff []staffRef
 	if dbJSON(staffLineSQL, &staff, id) != nil {
 		return ""
 	}
-	var roles, names []string
-	seen := map[string]bool{}
-	for _, s := range staff {
-		if role := strings.TrimSpace(s.Role); role != "" && !seen[role] {
-			seen[role] = true
-			roles = append(roles, role)
-		}
-		if name := strings.TrimSpace(s.Name); name != "" {
-			names = append(names, name)
-		}
-	}
-	if len(roles) == 0 {
-		roles = names
-	}
-	return joinOr(roles[:min(len(roles), staffLineMax)])
+	return staffText(staff)
 }
 
 // joinOr writes "a", "a or b" or "a, b or c".

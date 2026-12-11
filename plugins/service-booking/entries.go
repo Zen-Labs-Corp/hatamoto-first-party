@@ -31,11 +31,14 @@ func init() {
 // entry is the part of a service or team-member entity this plugin reads. The
 // display name is the entry title.
 type entry struct {
-	ID         string         `json:"id"`
-	Slug       string         `json:"slug"`
-	Name       string         `json:"name"`
-	Status     string         `json:"status"`
-	Attributes map[string]any `json:"attributes"`
+	ID     string `json:"id"`
+	Slug   string `json:"slug"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Path   string `json:"path"`
+	// PublishedAt is read for the menu order; the sync ignores it.
+	PublishedAt string         `json:"published_at"`
+	Attributes  map[string]any `json:"attributes"`
 }
 
 // listEntries reads every entry of a schema, page by page. A page that is
@@ -277,6 +280,7 @@ func onEntryUpdated(ev sdk.EntityEvent) error {
 	if (ev.SchemaSlug != serviceSchema && ev.SchemaSlug != staffSchema) || ev.ID == "" {
 		return nil
 	}
+	invalidateCatalog()
 	var e entry
 	if err := callHost(sdk.FnEntitiesGet, map[string]any{"id": ev.ID}, &e); err != nil {
 		logEntry("entry sync: read failed", ev.ID)
@@ -306,6 +310,9 @@ func onEntryUpdated(ev sdk.EntityEvent) error {
 func onEntryDeleted(ev sdk.EntityEvent) error {
 	if ev.ID == "" {
 		return nil
+	}
+	if ev.SchemaSlug == serviceSchema || ev.SchemaSlug == staffSchema {
+		invalidateCatalog()
 	}
 	var err error
 	switch ev.SchemaSlug {
