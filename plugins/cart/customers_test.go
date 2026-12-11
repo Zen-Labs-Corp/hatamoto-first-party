@@ -86,6 +86,9 @@ func TestPGCustomerExportJSONCSV(t *testing.T) {
 	seedOrder(t, e, seedOrd{Email: "sam@example.org"})
 	seedOrder(t, e, seedOrd{Email: "other@example.org"})
 	seed(t, e, `UPDATE orders SET name = '=HYPERLINK("https://x.example")' WHERE id = $1`, a)
+	other := count(t, e, `SELECT id FROM orders WHERE email = 'other@example.org'`)
+	seed(t, e, `INSERT INTO order_events (order_id, at, actor, kind, text) VALUES
+  ($1, now(), 'u1', 'note', 'Sam wants a call'), ($1, now(), 'u1', 'status', 'shipped'), ($2, now(), 'u1', 'note', 'Not Sam')`, a, other)
 
 	code, m, body := exportCall(t, "owner", `{"email":" SAM@example.org "}`)
 	if code != 200 || m["ok"] != true {
@@ -93,6 +96,9 @@ func TestPGCustomerExportJSONCSV(t *testing.T) {
 	}
 	if orders := m["orders"].([]any); len(orders) != 2 || orders[0].(map[string]any)["ref"] != "HL-1001" {
 		t.Errorf("orders = %v", orders)
+	}
+	if notes, _ := m["notes"].([]any); len(notes) != 1 || notes[0].(map[string]any)["text"] != "Sam wants a call" || notes[0].(map[string]any)["ref"] != "HL-1001" || strings.Contains(body, "Not Sam") || strings.Contains(body, `"actor"`) {
+		t.Errorf("notes = %v", m["notes"])
 	}
 	if c := m["customer"].(map[string]any); c["email"] != "sam@example.org" || c["orders"] != 2.0 {
 		t.Errorf("customer = %v", c)
@@ -222,7 +228,7 @@ func TestPGEraseRoute(t *testing.T) {
 }
 
 func TestCustomerStatementsPassGuardWords(t *testing.T) {
-	for _, s := range []string{sqlCustomers, sqlCustomerOrdersCSV, sqlRetainOrders, sqlEraseOrders} {
+	for _, s := range []string{sqlCustomers, sqlCustomerOrdersCSV, sqlCustomerNotes, sqlRetainOrders, sqlEraseOrders} {
 		assertGuardWords(t, s)
 	}
 }

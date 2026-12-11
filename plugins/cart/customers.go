@@ -42,6 +42,20 @@ FROM (SELECT lower(o.email) AS email, count(*)::int AS orders,
 // in $1, for the address $2 (any case).
 const sqlCustomerOrdersCSV = csvSelectSQL + ` AND o.anonymised_at IS NULL AND lower(o.email) = lower($2::text)` + csvTailSQL
 
+// sqlCustomerNotes is the staff notes of the numbered orders of the address $1
+// (any case), oldest first. Notes may name the buyer, so a data export holds
+// them like erase clears them. The staff member who wrote one is left out.
+const sqlCustomerNotes = `SELECT COALESCE(jsonb_agg(jsonb_build_object('number', o.number, 'at', e.at, 'text', e.text) ORDER BY e.at, e.text), '[]'::jsonb)
+  FROM order_events e JOIN orders o ON o.id = e.order_id
+  WHERE e.kind = 'note' AND o.number IS NOT NULL AND o.anonymised_at IS NULL AND lower(o.email) = lower($1::text)`
+
+// exportNote is one staff note of the export.
+type exportNote struct {
+	Number int64     `json:"number"`
+	At     time.Time `json:"at"`
+	Text   string    `json:"text"`
+}
+
 // customerRow is one customer of the list. Flags are the consents the shop
 // holds for the person: cart records none in 0.2, so it is always empty.
 type customerRow struct {
@@ -142,6 +156,10 @@ func serveCustomerExport(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case !fits:
 		return csvTooLarge()
 	}
+	var notes []exportNote
+	if err := dbJSON(sqlCustomerNotes, &notes, email); err != nil {
+		return unavailable()
+	}
 	orders := make([]exportOrder, len(rows))
 	last := rows[0].Created
 	for i, o := range rows {
@@ -152,8 +170,17 @@ func serveCustomerExport(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	return jsonReply(http.StatusOK, map[string]any{
 		"ok": true, "customer": map[string]any{"email": strings.ToLower(email), "orders": len(rows), "last_order": last},
-		"orders": orders, "csv": text,
+		"orders": orders, "notes": exportNotes(f.OrderPrefix, notes), "csv": text,
 	})
+}
+
+// exportNotes is the notes with the order reference instead of its number.
+func exportNotes(prefix string, notes []exportNote) []map[string]any {
+	out := make([]map[string]any, len(notes))
+	for i, n := range notes {
+		out[i] = map[string]any{"ref": orderRef(prefix, n.Number), "at": n.At, "text": n.Text}
+	}
+	return out
 }
 
 // serveCustomerErase answers POST /admin/customers/erase {"email","confirm"}

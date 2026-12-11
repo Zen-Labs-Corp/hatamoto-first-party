@@ -71,7 +71,7 @@ const CustomersTab = (() => {
   async function exportOne(email) {
     const res = await run(() => api("POST", "/admin/customers/export", { email }));
     if (!res) return;
-    const json = JSON.stringify({ customer: res.customer, orders: res.orders }, null, 2);
+    const json = JSON.stringify({ customer: res.customer, orders: res.orders, notes: res.notes }, null, 2);
     extraBox.replaceChildren(el("div", { className: "panel-box" },
       p(`Data of ${email}. Copy each box (Ctrl+C); the page cannot download a file.`, "muted"),
       el("div", {}, labelled("JSON", copyField(json))),
