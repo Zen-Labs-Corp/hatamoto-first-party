@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"sort"
+	"strings"
 
 	"hatamoto.dev/sdk"
 )
@@ -124,9 +126,57 @@ func serveRoster(r sdk.HTTPRequest) sdk.HTTPResponse {
 	for i := range doc.Rows {
 		doc.Rows[i].PaysWith = paysWithText(doc.Rows[i], doc.DeskPrice)
 	}
+	choices, def := []deskChoice{}, int64(0)
+	if ps, err := loadProducts(); err != nil {
+		logStep("roster products", err)
+	} else {
+		category := classCategory(doc.Session.ClassID)
+		choices = deskChoices(ps, category)
+		if p := deskProduct(ps, 0, category, false); p != nil {
+			def = p.ID
+		}
+	}
 	return jsonReply(http.StatusOK, map[string]any{
 		"ok": true, "session": doc.Session, "desk_price": doc.DeskPrice, "rows": doc.Rows,
+		"desk_products": choices, "desk_default": def,
 		"label_customer": s.LabelCustomer, "timezone": s.Loc.String(),
 		"today": now().In(s.Loc).Format(dayLayout),
 	})
+}
+
+// deskChoice is a product a walk-in can owe, as the desk picker shows it.
+type deskChoice struct {
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	Kind       string `json:"kind"`
+	PriceCents int64  `json:"price_cents"`
+	Currency   string `json:"currency"`
+}
+
+// deskChoices lists the products walkinProduct accepts for a class: active,
+// not for one room, applying to the category; drop-ins by price, then intros,
+// then packs by price.
+func deskChoices(ps []product, category string) []deskChoice {
+	rank := map[string]int{"drop-in": 0, "intro": 1, "pack": 2}
+	var picked []product
+	for _, p := range ps {
+		if _, ok := rank[p.Kind]; ok && p.Active && !strings.HasPrefix(p.AppliesTo, "room:") && appliesToClass(p, category) {
+			picked = append(picked, p)
+		}
+	}
+	sort.SliceStable(picked, func(i, j int) bool {
+		a, b := picked[i], picked[j]
+		if rank[a.Kind] != rank[b.Kind] {
+			return rank[a.Kind] < rank[b.Kind]
+		}
+		if a.PriceCents != b.PriceCents {
+			return a.PriceCents < b.PriceCents
+		}
+		return a.ID < b.ID
+	})
+	out := make([]deskChoice, 0, len(picked))
+	for _, p := range picked {
+		out = append(out, deskChoice{p.ID, p.Name, p.Kind, p.PriceCents, p.Currency})
+	}
+	return out
 }
