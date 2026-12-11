@@ -1,0 +1,8 @@
+# Changelog
+
+## 0.1.0
+
+First release: service-booking, reviews, social-feeds, popups, form-alerts and subscriber-sync; the
+ikigai theme; Services, Team and Booking pages content types; 16 pages (booking pages nested under
+Appointments); header menu (6 items) and footer menu (7 items); Home as the homepage.
+Needs Hatamoto v1.5.1 or newer and ikigai 0.2.
