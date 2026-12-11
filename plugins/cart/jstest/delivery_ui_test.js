@@ -51,6 +51,16 @@ const inputs = (n) => find(n, (x) => x.tag === "input");
   await buttons(panel(ctx), "Add region rule")[0].handlers.click();
   const code = find(panel(ctx), (n) => n.className === "code")[0];
   code.value = " fr-75 ";
+  // every control in the rate and region rows is named by its row
+  const rows = find(panel(ctx), (n) => n.className === "edit");
+  assert.equal(rows.length, 2);
+  const named = rows.flatMap((tbl) => find(tbl, (n) => ["input", "select"].includes(n.tag) || (n.tag === "button" && n.textContent === "Remove")));
+  assert.equal(named.length, 5 + 1 + 3 + 1);
+  for (const n of named) assert.ok(n.attrs && n.attrs["aria-label"], `${n.tag} ${n.className} has no aria-label`);
+  same(named.map((n) => n.attrs["aria-label"]), [
+    "Rate 1 name", "Rate 1 price", "Rate 1 free over", "Rate 1 days from", "Rate 1 days to", "Remove rate 1",
+    "Region rule 1 type", "Region rule 1 code", "Region rule 1 mode", "Remove region rule 1",
+  ]);
   await buttons(panel(ctx), "Save")[0].handlers.click();
   assert.equal(ctx.posts.length, 1);
   assert.equal(ctx.posts[0].p, "/admin/zones");

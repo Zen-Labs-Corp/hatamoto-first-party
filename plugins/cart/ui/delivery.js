@@ -78,16 +78,19 @@ const DeliveryTab = (() => {
     const regionBox = el("div", { className: "table-scroll" });
     const errors = el("div");
 
+    const named = (node, label) => { node.setAttribute("aria-label", label); return node; };
+
     const drawRates = () => {
       const body = el("tbody");
       rates.forEach((r, i) => {
-        const nm = el("input", { type: "text", value: r.name, maxLength: 60 });
-        const amount = el("input", { type: "text", className: "money", value: plainMoney(r.amount, cur) });
-        const free = el("input", { type: "text", className: "money", value: r.free_over ? plainMoney(r.free_over, cur) : "" });
-        const min = el("input", { type: "number", min: 0, max: 60, step: 1, value: String(r.days_min ?? 0) });
-        const max = el("input", { type: "number", min: 0, max: 60, step: 1, value: String(r.days_max ?? 0) });
+        const k = i + 1;
+        const nm = named(el("input", { type: "text", value: r.name, maxLength: 60 }), `Rate ${k} name`);
+        const amount = named(el("input", { type: "text", className: "money", value: plainMoney(r.amount, cur) }), `Rate ${k} price`);
+        const free = named(el("input", { type: "text", className: "money", value: r.free_over ? plainMoney(r.free_over, cur) : "" }), `Rate ${k} free over`);
+        const min = named(el("input", { type: "number", min: 0, max: 60, step: 1, value: String(r.days_min ?? 0) }), `Rate ${k} days from`);
+        const max = named(el("input", { type: "number", min: 0, max: 60, step: 1, value: String(r.days_max ?? 0) }), `Rate ${k} days to`);
         r.read = () => ({ name: nm.value, amount: amount.value, free: free.value, min: min.value, max: max.value });
-        body.append(el("tr", {}, cell(nm), cell(amount), cell(free), cell(min), cell(max), cell(button("Remove", () => { rates.splice(i, 1); drawRates(); }))));
+        body.append(el("tr", {}, cell(nm), cell(amount), cell(free), cell(min), cell(max), cell(named(button("Remove", () => { rates.splice(i, 1); drawRates(); }), `Remove rate ${k}`))));
       });
       rateBox.replaceChildren(el("table", { className: "edit" },
         el("thead", {}, el("tr", {}, th("Rate"), th("Price"), th("Free over"), th("Days from"), th("to"), th(""))), body));
@@ -102,11 +105,12 @@ const DeliveryTab = (() => {
     const drawRegions = () => {
       const body = el("tbody");
       regions.forEach((r, i) => {
-        const kind = select(KINDS, r.kind);
-        const code = el("input", { type: "text", className: "code", value: r.code, maxLength: 10 });
-        const mode = select(MODES, r.mode);
+        const k = i + 1;
+        const kind = named(select(KINDS, r.kind), `Region rule ${k} type`);
+        const code = named(el("input", { type: "text", className: "code", value: r.code, maxLength: 10 }), `Region rule ${k} code`);
+        const mode = named(select(MODES, r.mode), `Region rule ${k} mode`);
         r.read = () => ({ kind: kind.value, code: code.value.trim().toUpperCase(), mode: mode.value });
-        body.append(el("tr", {}, cell(kind), cell(code), cell(mode), cell(button("Remove", () => { regions.splice(i, 1); drawRegions(); }))));
+        body.append(el("tr", {}, cell(kind), cell(code), cell(mode), cell(named(button("Remove", () => { regions.splice(i, 1); drawRegions(); }), `Remove region rule ${k}`))));
       });
       regionBox.replaceChildren(...(regions.length ? [el("table", { className: "edit" }, body)] : []));
       addRegion.disabled = regions.length >= MAX_REGIONS;
