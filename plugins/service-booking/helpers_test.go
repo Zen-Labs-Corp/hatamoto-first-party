@@ -45,10 +45,12 @@ type fakeHost struct {
 	claimCalls []call
 	// logs holds the message of each log call.
 	logs []string
+	// seal answers data.seal and data.open.
+	seal *sealFake
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
-	h := &fakeHost{t: t, settings: "{}"}
+	h := &fakeHost{t: t, settings: "{}", seal: &sealFake{}}
 	orig := callHost
 	t.Cleanup(func() { callHost = orig })
 	callHost = func(fn string, args, out any) error {
@@ -72,6 +74,9 @@ func newFakeHost(t *testing.T) *fakeHost {
 			msg, _ := a["message"].(string)
 			h.logs = append(h.logs, msg)
 			return nil
+		case sdk.FnDataSeal, sdk.FnDataOpen:
+			_, err := h.seal.handle(fn, args, out)
+			return err
 		case sdk.FnEntitiesList, sdk.FnEntitiesGet:
 			h.entityCalls = append(h.entityCalls, call{fn: fn})
 			if h.entities == nil {
