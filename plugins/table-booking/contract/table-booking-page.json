@@ -1,0 +1,12 @@
+{
+  "slug": "table-booking-page",
+  "name": "Booking pages",
+  "description": "Pages the table-booking plugin renders: reserve, manage, enquire and gift cards.",
+  "schema": {
+    "type": "object",
+    "properties": {}
+  },
+  "settings": {
+    "url_pattern": "/{path}"
+  }
+}

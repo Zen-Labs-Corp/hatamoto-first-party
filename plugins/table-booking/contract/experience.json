@@ -1,0 +1,105 @@
+{
+  "slug": "experience",
+  "name": "Experience",
+  "description": "A bookable experience with a price per person.",
+  "schema": {
+    "type": "object",
+    "title": "Experience",
+    "properties": {
+      "code": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+        "title": "Code",
+        "description": "Links the entry to the plugin's experience."
+      },
+      "price_per_person": {
+        "type": "string",
+        "pattern": "^\\d{1,6}(\\.\\d{2})?$",
+        "title": "Price per person"
+      },
+      "guests_min": {
+        "type": "integer",
+        "title": "Guests (min)",
+        "minimum": 1
+      },
+      "guests_max": {
+        "type": "integer",
+        "title": "Guests (max)",
+        "minimum": 1
+      },
+      "duration_minutes": {
+        "type": "integer",
+        "title": "Duration (minutes)",
+        "minimum": 15,
+        "maximum": 720
+      },
+      "includes": {
+        "type": "array",
+        "title": "Includes",
+        "items": {
+          "type": "string",
+          "x-hm-field": "lines"
+        }
+      },
+      "gallery": {
+        "type": "array",
+        "title": "Gallery",
+        "items": {
+          "type": "string",
+          "x-hm-field": "image"
+        },
+        "maxItems": 12
+      },
+      "summary": {
+        "type": "string",
+        "title": "Summary",
+        "x-hm-field": "plaintext"
+      },
+      "price_options": {
+        "type": "array",
+        "title": "Price options",
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "title": "Label"
+            },
+            "price": {
+              "type": "string",
+              "pattern": "^\\d{1,6}(\\.\\d{2})?$",
+              "title": "Price"
+            }
+          },
+          "required": [
+            "label",
+            "price"
+          ]
+        }
+      },
+      "confirm_text": {
+        "type": "string",
+        "title": "Confirmation text",
+        "x-hm-field": "plaintext"
+      }
+    },
+    "required": [
+      "code"
+    ],
+    "x-hm-order": [
+      "code",
+      "summary",
+      "price_per_person",
+      "price_options",
+      "guests_min",
+      "guests_max",
+      "duration_minutes",
+      "includes",
+      "gallery",
+      "confirm_text"
+    ]
+  },
+  "settings": {
+    "url_pattern": "/experiences/{slug}"
+  }
+}
