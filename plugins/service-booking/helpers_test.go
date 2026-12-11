@@ -73,7 +73,7 @@ func newFakeHost(t *testing.T) *fakeHost {
 			}
 			return jsonInto(cell, out)
 		case sdk.FnDBQuery, sdk.FnDBExec:
-			if strings.Contains(sql, "entries_synced_at") {
+			if strings.Contains(sql, "INSERT INTO sbk_meta") && strings.Contains(sql, "entries_synced_at") {
 				h.claimCalls = append(h.claimCalls, c)
 			} else {
 				h.calls = append(h.calls, c)

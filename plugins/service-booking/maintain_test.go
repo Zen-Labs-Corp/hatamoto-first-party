@@ -1,0 +1,76 @@
+package main
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
+)
+
+// clock moves the fake clock by step on every read.
+func clock(t *testing.T, step time.Duration) {
+	t.Helper()
+	orig := now
+	t.Cleanup(func() { now = orig })
+	cur := orig()
+	now = func() time.Time { cur = cur.Add(step); return cur }
+}
+
+func TestMaintainReleasesThenSyncs(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) { return `{"released":0,"cells":0}`, nil }
+	h.entities = func(string, map[string]any) (string, error) { return `{"items":[],"next_cursor":null}`, nil }
+	maintain(time.Minute)
+	c := h.dbCalls()
+	if len(c) != 3 || !strings.Contains(c[0].sql, "DELETE FROM sbk_holds") || !strings.Contains(c[0].sql, "SKIP LOCKED") ||
+		!strings.Contains(c[0].sql, "booking_id IS NULL AND block_id IS NULL") {
+		t.Fatalf("calls = %+v", c)
+	}
+	assertGuardWords(t, c[0].sql)
+	if len(h.entityCalls) != 2 {
+		t.Errorf("entity calls = %d, want 2", len(h.entityCalls))
+	}
+}
+
+func TestMaintainStopsWhenBudgetIsUsed(t *testing.T) {
+	h := newFakeHost(t)
+	clock(t, time.Hour)
+	maintain(time.Second)
+	if len(h.calls) != 0 || len(h.entityCalls) != 0 {
+		t.Errorf("calls %+v entities %+v", h.calls, h.entityCalls)
+	}
+}
+
+func TestMaintainBatchesFullPages(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) { return `{"released":50,"cells":100}`, nil }
+	h.entities = func(string, map[string]any) (string, error) { return `{"items":[],"next_cursor":null}`, nil }
+	maintain(time.Minute)
+	n := 0
+	for _, c := range h.dbCalls() {
+		if strings.Contains(c.sql, "DELETE FROM sbk_holds") {
+			n++
+		}
+	}
+	if n != expireBatches {
+		t.Errorf("%d release batches, want %d", n, expireBatches)
+	}
+}
+
+func TestMaintainOnlyLogsErrors(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) {
+		return "", &sdk.HostError{Code: sdk.ErrTimeout, Message: "private detail"}
+	}
+	h.entities = func(string, map[string]any) (string, error) { return "", errors.New("down") }
+	if _, err := guest.Handle(guest.CronExport("maintain"), []byte(`{}`)); err != nil {
+		t.Fatalf("cron returned %v", err)
+	}
+	want := []string{"service-booking maintain expire failed: timeout", "service-booking maintain entries failed: error"}
+	if len(h.logs) != len(want) || h.logs[0] != want[0] || h.logs[1] != want[1] {
+		t.Errorf("logs = %v, want %v", h.logs, want)
+	}
+}

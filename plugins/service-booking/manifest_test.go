@@ -241,6 +241,10 @@ func TestEditorRoutesLeakNothing(t *testing.T) {
 	h := newFakeHost(t)
 	h.settings = `{"currency":"EUR","stripe_secret_key":"sk_test_SECRETSECRET","stripe_webhook_secret":"whsec_SECRETSECRET"}`
 	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "'live_holds'") {
+			// The shipped statement selects names, flags and counts, nothing else.
+			return `{"ok":true,"staff":[],"services":[],"resources":0,"upcoming_bookings":0,"live_holds":0}`, nil
+		}
 		return `{"stripe_secret_key":"sk_test_SECRETSECRET","stripe_webhook_secret":"whsec_SECRETSECRET"}`, nil
 	}
 	for _, row := range routeRoles {

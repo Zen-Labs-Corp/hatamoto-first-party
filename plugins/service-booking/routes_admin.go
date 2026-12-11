@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"io"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -17,7 +18,10 @@ const maxBodyBytes = 16 << 10
 // route to its roles; every handler refuses a request without a user, and
 // owner-only handlers check the role again.
 func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
+	get := r.Method == http.MethodGet || r.Method == http.MethodHead
 	switch {
+	case get && r.Pattern == "/admin/status":
+		return serveStatus(r.User), true
 	}
 	return sdk.HTTPResponse{}, false
 }
