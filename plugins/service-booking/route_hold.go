@@ -130,7 +130,7 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 		out, err := holdVisit(slot, secret, v.Get("ft"), set.HoldMinutes)
 		switch {
 		case isFormTokenUsed(err):
-			return back(stepExpired) // one hold per page view
+			return back(stepUsed) // one hold per page view
 		case isLostRace(err):
 			continue
 		case err != nil:

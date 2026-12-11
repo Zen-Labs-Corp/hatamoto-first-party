@@ -55,9 +55,14 @@ func tokenMAC(key []byte, issued string) string {
 }
 
 // formToken is the time token a form carries: issue time in milliseconds, a
-// dot and its signature.
+// dash and a random part (two page views in one millisecond never share a
+// token), a dot and the signature.
 func formToken(key []byte) string {
-	issued := strconv.FormatInt(now().UnixMilli(), 10)
+	var nonce [8]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		panic(err) // crypto/rand does not fail on a working system
+	}
+	issued := strconv.FormatInt(now().UnixMilli(), 10) + "-" + hex.EncodeToString(nonce[:])
 	return issued + "." + tokenMAC(key, issued)
 }
 
@@ -73,7 +78,8 @@ func tokenFresh(key []byte, token string) bool {
 	if err != nil || !hmac.Equal(got, want) {
 		return false
 	}
-	ms, err := strconv.ParseInt(issued, 10, 64)
+	msText, _, _ := strings.Cut(issued, "-")
+	ms, err := strconv.ParseInt(msText, 10, 64)
 	if err != nil {
 		return false
 	}

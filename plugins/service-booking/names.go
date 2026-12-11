@@ -32,6 +32,7 @@ const (
 const (
 	stepTaken   = "taken"
 	stepExpired = "expired"
+	stepUsed    = "used" // the form token already made a hold
 	stepCall    = "call"
 	stepPast    = "past" // the visit has started: no move, no cancel online
 	stepBusy    = "busy"

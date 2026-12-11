@@ -316,8 +316,8 @@ func TestPGHoldFormTokenSingleUse(t *testing.T) {
 		t.Fatalf("first hold = %s", u)
 	}
 	u := postHold(t, holdForm([]string{"cut"}, "1", "2027-01-15", "2027-01-15T14:00:00Z", ft))
-	if u.Path != pathSlots || u.Query().Get("step") != stepExpired {
-		t.Fatalf("second hold with the same token = %s, want step=expired", u)
+	if u.Path != pathSlots || u.Query().Get("step") != stepUsed {
+		t.Fatalf("second hold with the same token = %s, want step=used", u)
 	}
 	if n := count(t, e, `SELECT count(*) FROM sbk_holds`); n != 1 {
 		t.Errorf("%d holds, want 1", n)

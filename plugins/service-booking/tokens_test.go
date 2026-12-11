@@ -72,6 +72,16 @@ func TestTokenFresh(t *testing.T) {
 	}
 }
 
+func TestFormTokenUnique(t *testing.T) {
+	orig := now
+	t.Cleanup(func() { now = orig })
+	base := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	now = func() time.Time { return base }
+	if a, b := formToken(testKey), formToken(testKey); a == b {
+		t.Errorf("two tokens of one millisecond are equal: %s", a)
+	}
+}
+
 func TestHashSecret(t *testing.T) {
 	h := hashSecret("abc")
 	if len(h) != 64 || h != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" {

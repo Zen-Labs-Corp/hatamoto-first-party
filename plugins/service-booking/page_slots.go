@@ -21,6 +21,7 @@ var slotProblems = map[string]string{
 	stepBusy:    "We are busy right now. Please try again in a minute.",
 	stepGone:    "Something changed with those services. Please choose again.",
 	stepExpired: "The page was open too long. Please pick a time again.",
+	stepUsed:    "This time was already chosen from this page. Pick a time again.",
 }
 
 // queryServices reads the service query value: 1 to 4 distinct ids or slugs,
