@@ -203,7 +203,7 @@ func serveProduct(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	return jsonReply(200, map[string]any{
 		"ok": true,
-		"product": map[string]any{"id": e.ID, "name": e.Name, "status": e.Status, "price": base,
+		"product": map[string]any{"id": e.ID, "name": e.Name, "status": e.Status, "price": base, "weight_g": attrWeight(e.Attributes[kWeight]),
 			"option_label": cutRunes(attrString(e.Attributes[kOptionLabel]), maxOptionLabel)},
 		"options": opts, "variants": grid, "moves": moves,
 		"cap": variantsCap, "max_options": maxOptions, "max_values": maxOptionValues,

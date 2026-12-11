@@ -11,7 +11,7 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-const productEntry = `{"id":"p-jumper","schema_slug":"product","name":"Fisherman jumper","status":"published","attributes":{"price":"40.00","option_label":"Size",
+const productEntry = `{"id":"p-jumper","schema_slug":"product","name":"Fisherman jumper","status":"published","attributes":{"price":"40.00","weight_g":640,"option_label":"Size",
   "variants":[{"key":"s","label":"S","price":"42.00"},{"key":"m","label":"M"}]}}`
 
 const productRowsOwner = `{"options":[{"name":"Size","values":["S","M"]}],"variants":[
@@ -72,7 +72,7 @@ func TestAdminProductOwnerSeesCostEditorDoesNot(t *testing.T) {
 	if got.Variants[1]["archived"] != true || got.Variants[1]["on_hand"] != nil {
 		t.Errorf("archived row = %v", got.Variants[1])
 	}
-	if got.Product["price"] != float64(4000) || got.Product["name"] != "Fisherman jumper" || got.Cap != 250 || got.Default != "deny" {
+	if got.Product["price"] != float64(4000) || got.Product["weight_g"] != float64(640) || got.Product["name"] != "Fisherman jumper" || got.Cap != 250 || got.Default != "deny" {
 		t.Errorf("product = %v cap %d default %q", got.Product, got.Cap, got.Default)
 	}
 	if len(got.Moves["s"]) != 1 {

@@ -155,7 +155,7 @@ const ProductsTab = (() => {
       cells.push(stock);
       if (owner && !v.archived) {
         r.oversell = named(select([["deny", "Stop selling"], ["continue", "Keep selling"]], v.oversell === "continue" ? "continue" : "deny"), `At zero stock: ${what}`);
-        r.text = named(el("input", { type: "text", className: "code", value: v.oversell_text || "", maxLength: 80, placeholder: "Back-order note" }), `Back-order note: ${what}`);
+        r.text = named(el("input", { type: "text", className: "note", size: 80, value: v.oversell_text || "", maxLength: 80, placeholder: "Back-order note" }), `Back-order note: ${what}`);
         cells.push(cell(r.oversell, " ", r.text));
       } else cells.push(cell(stopText(v)));
       const acts = cell();
@@ -227,6 +227,7 @@ const ProductsTab = (() => {
     if (owner) out.push(optionsEditor(data));
     else (data.options || []).forEach((o, i) => out.push(p(`Option ${i + 1} ${o.name}: ${o.values.join(", ")}`)));
     out.push(p(`${live.length} variants \u00b7 cap ${data.cap}`, "muted"));
+    out.push(p(factsText(pr, live)));
 
     const g = grid(data, owner, showArchived ? data.variants : live);
 
@@ -240,6 +241,15 @@ const ProductsTab = (() => {
         el("span", { className: "muted", textContent: owner ? "Saves prices, codes, the at-zero rule and stock." : "Saves stock counts." })));
     }
     panel().replaceChildren(...out);
+  }
+
+  // factsText is the read-only product line: the kind (physical until the
+  // digital kinds arrive), the tax class the variants share or "Per variant", the weight.
+  function factsText(pr, live) {
+    const classes = new Set(live.map((v) => v.tax_class || ""));
+    const tax = classes.size > 1 ? "Per variant" : taxText({ tax_class: [...classes][0] || "" });
+    const weight = pr.weight_g > 0 ? `${pr.weight_g} g` : "-";
+    return `Kind Physical \u00b7 Tax class ${tax} \u00b7 Weight ${weight}`;
   }
 
   // editContent opens the content editor where the host supports it.
