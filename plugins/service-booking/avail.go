@@ -131,7 +131,8 @@ type availability struct {
 }
 
 // textArray is a Postgres text array literal of ids already checked against
-// serviceIDPattern (no quoting needed).
+// serviceIDPattern. Each element is double-quoted so an id spelled null is a
+// string, not SQL NULL (the pattern excludes " and \).
 func textArray(ids []string) (string, error) {
 	lit := "{"
 	for i, id := range ids {
@@ -141,7 +142,7 @@ func textArray(ids []string) (string, error) {
 		if i > 0 {
 			lit += ","
 		}
-		lit += id
+		lit += `"` + id + `"`
 	}
 	return lit + "}", nil
 }

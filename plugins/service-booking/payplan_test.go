@@ -62,6 +62,12 @@ func TestLoadPayRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(h.calls) != 1 || h.calls[0].args[0] != `{"a","c"}` {
+		t.Errorf("bound ids = %v", h.calls)
+	}
+	if lit, err := textArray([]string{"null", "NULL", "Nu-ll"}); err != nil || lit != `{"null","NULL","Nu-ll"}` {
+		t.Errorf("textArray = %q, %v", lit, err)
+	}
 	if rules["a"].Mode != "deposit" || *rules["a"].DepositCents != 1500 || *rules["c"].FeeCents != 2000 || rules["c"].DepositCents != nil {
 		t.Errorf("rules %+v", rules)
 	}
