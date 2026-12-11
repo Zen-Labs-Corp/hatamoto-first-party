@@ -117,7 +117,10 @@ func servePhoneBook(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if msg := validPhoneRow(in); msg != "" {
 		return failReply(http.StatusBadRequest, msg)
 	}
-	set := loadSettings()
+	set, bad := loadWriteSettings()
+	if bad != nil {
+		return *bad
+	}
 	day, _ := parseDate(in.Date)
 	min, _ := parseClock(in.Start)
 	start := localInstant(day, min, set.Loc).UTC()

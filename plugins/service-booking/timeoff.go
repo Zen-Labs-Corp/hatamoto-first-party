@@ -115,7 +115,10 @@ func serveTimeOffWrite(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case !validNote(note):
 		return failReply(http.StatusBadRequest, "the note is up to 200 characters")
 	}
-	set := loadSettings()
+	set, bad := loadWriteSettings()
+	if bad != nil {
+		return *bad
+	}
 	s := localInstant(first, 0, set.Loc).UTC()
 	e := localInstant(last, 1440, set.Loc).UTC()
 	return occupy(timeOffSQL, set, "staff", in.StaffID, s.Format(instantLayout), e.Format(instantLayout), note, r.User.ID)

@@ -2,8 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"net/http"
 	"time"
 	_ "time/tzdata" // wasm has no zoneinfo
+
+	"hatamoto.dev/sdk"
 )
 
 // settings is the subset of the plugin settings this part reads. The Stripe
@@ -17,6 +20,8 @@ type settings struct {
 
 	// Loc is Timezone loaded; UTC when the name is unknown.
 	Loc *time.Location `json:"-"`
+	// BadTimezone is the configured name that did not load ("" when fine).
+	BadTimezone string `json:"-"`
 }
 
 func defaultSettings() settings {
@@ -44,10 +49,13 @@ func (s *settings) normalize() {
 	if len(s.Currency) != 3 || !isUpperASCII(s.Currency) {
 		s.Currency = d.Currency
 	}
-	s.Loc = time.UTC
+	s.Loc, s.BadTimezone = time.UTC, ""
 	if loc, err := time.LoadLocation(s.Timezone); err == nil && s.Timezone != "" {
 		s.Loc = loc
 	} else {
+		if s.Timezone != "" {
+			s.BadTimezone = s.Timezone
+		}
 		s.Timezone = d.Timezone
 	}
 	s.TestLeadHours = clamp(s.TestLeadHours, 0, 720, d.TestLeadHours)
@@ -63,6 +71,22 @@ func loadSettings() settings {
 		return defaultSettings()
 	}
 	return s
+}
+
+// loadWriteSettings is for routes that turn local time into stored time: a
+// host error or a time zone that does not load refuses the request, so
+// nothing is ever stored at UTC by mistake.
+func loadWriteSettings() (settings, *sdk.HTTPResponse) {
+	s := defaultSettings()
+	if err := callHost("settings.get", struct{}{}, &s); err != nil {
+		r := unavailable()
+		return s, &r
+	}
+	if s.BadTimezone != "" {
+		r := failReply(http.StatusBadRequest, "the time zone setting is not a valid time zone name; fix it in the plugin settings")
+		return s, &r
+	}
+	return s, nil
 }
 
 // clamp returns def when v is outside lo..hi.

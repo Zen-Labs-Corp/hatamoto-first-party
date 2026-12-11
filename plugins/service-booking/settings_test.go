@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"testing"
 	"time"
 
@@ -41,5 +42,40 @@ func TestSettingsFailOpen(t *testing.T) {
 	defer func() { callHost = orig }()
 	if s := loadSettings(); s.Currency != "EUR" || s.Loc != time.UTC {
 		t.Errorf("fallback = %+v", s)
+	}
+}
+
+// A write route must never store local times at UTC because the settings
+// could not be read or the time zone does not load.
+func TestWriteRoutesRefuseWithoutTimezone(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return `{"target_ok":true,"id":1,"hits":[]}`, nil }
+	routes := map[string]string{"/admin/bookings": phoneBody, "/admin/blocks": blockBody, "/admin/time-off": timeOffBody}
+
+	h.settings = `{"timezone":"Europe/Roma"}`
+	for path, body := range routes {
+		if code, _ := adminPost(t, path, nil, asOwner, body); code != http.StatusBadRequest {
+			t.Errorf("%s with a bad zone = %d, want 400", path, code)
+		}
+	}
+	if s := loadSettings(); s.Loc != time.UTC || s.BadTimezone != "Europe/Roma" {
+		t.Errorf("reads keep the UTC default: %+v", s)
+	}
+
+	orig := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnSettingsGet {
+			return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+		}
+		return orig(fn, args, out)
+	}
+	defer func() { callHost = orig }()
+	for path, body := range routes {
+		if code, _ := adminPost(t, path, nil, asOwner, body); code != http.StatusServiceUnavailable {
+			t.Errorf("%s with no settings = %d, want 503", path, code)
+		}
+	}
+	if n := len(h.dbCalls()); n != 0 {
+		t.Errorf("%d database calls, want none", n)
 	}
 }

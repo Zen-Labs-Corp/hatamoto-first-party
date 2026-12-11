@@ -58,7 +58,10 @@ func serveBlockSave(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case !validNote(note):
 		return failReply(http.StatusBadRequest, "the note is up to 200 characters")
 	}
-	set := loadSettings()
+	set, bad := loadWriteSettings()
+	if bad != nil {
+		return *bad
+	}
 	s := localInstant(day, start, set.Loc).UTC()
 	e := localInstant(day, end, set.Loc).UTC()
 	return occupy(blockSQL, set, in.OwnerKind, in.OwnerID, s.Format(instantLayout), e.Format(instantLayout), note, r.User.ID)
