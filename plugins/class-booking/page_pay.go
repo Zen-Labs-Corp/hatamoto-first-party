@@ -158,11 +158,17 @@ func noDeskScreen(c map[string]any) map[string]any {
 
 // payContent is the content of the pay screen besides the class lines: the
 // products to choose from (checked: the one the visitor came for, else the
-// first), the Stripe form and the desk form. Prices come from the product rows
+// intro offer, else the first), the Stripe form and the desk form. Prices come from the product rows
 // and are shown only: the server reads the product id and nothing else.
 func payContent(sessionID int64, sess *customerSession, offered, all []product, s settings, introUsed bool, focus int64, desk bool) map[string]any {
 	sid := strconv.FormatInt(sessionID, 10)
 	checked := offered[0].ID
+	for _, p := range offered {
+		if p.Kind == "intro" {
+			checked = p.ID
+			break
+		}
+	}
 	for _, p := range offered {
 		if p.ID == focus {
 			checked = p.ID
