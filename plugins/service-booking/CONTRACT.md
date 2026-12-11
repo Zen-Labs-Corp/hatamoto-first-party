@@ -369,6 +369,22 @@ Any change forced by `hatamoto kit check` or core's shape rules is recorded here
 - The schema files live in `kit-schemas/` with their settings files; `check-kit.sh` step 4 diffs them against the kit.
 - `duration_minutes` is required; a multiple of 5 is checked by the plugin, not the schema.
 
+## 22. Menu additions
+
+Added by the menu part. Earlier sections keep their names; these rows extend them.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `render.site_graph` | home only (`/`, `/<segment>`) | menu | adds `hasOfferCatalog` (active services, at most 50) and a `ReserveAction` to `/appointments` to the Organization node, each only when no core node prints it; checks before any host call; never a `@type`; returns every node |
+| `jsonld.enrich` details | `service` entries | menu | `@type` `Service` only when generic; `offers` with a price or a `PriceSpecification` and the booking `url` when bookable; duration is not printed (no schema.org property) |
+| `price_line` second argument | `price_to` in whole units, optional | menu | passed by the plugin's own sections from the entry; text: `X to Y` when `price_to` is set, `from L` when per-person prices differ, else `X`; bare amounts, no currency code |
+| `staff_line` text | roles, else names | menu | active bookable staff who do the service, staff order, at most 3, `a, b or c` |
+| `bookable` | `1` | menu | the service row exists, is active and `bookable_online` |
+| `service_menu` order | categories by their first service in `order` | menu | ties as core's attribute order; services without a category last, no heading; at most 100 services |
+| `book_button` label | `Book with <name>` with a resolved `staff`, else `Book` | menu | `label` wins; `service` and `staff` resolve by entry id or slug among the first 100 published entries |
+| markup | plain `h2`, `h3`, `ul`, `li`, `a`, `span`, `p`, `img` inside the section 17 hooks | menu | no new class hooks |
+| `limits.hook_timeouts_ms` | `func_price_line`, `func_bookable`, `func_staff_line`, `jsonld.enrich`, `render.site_graph`: 1000 | menu | |
+
 ## Appendix: service schema
 
 ```json
