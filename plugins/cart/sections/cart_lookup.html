@@ -1,0 +1,8 @@
+{{define "section-cart_lookup"}}{{$c := .Content}}<div class="cart cart-lookup">
+<h2>{{$c.heading}}</h2>
+{{if $c.sent}}<p class="cart-notice">{{$c.sent_text}}</p>
+{{end}}<form method="post" action="/p/cart/orders">
+<label>Email <input type="email" name="email" maxlength="254" autocomplete="email" required></label>
+<button class="cart-button" type="submit">Email me my orders</button>
+</form>
+</div>{{end}}

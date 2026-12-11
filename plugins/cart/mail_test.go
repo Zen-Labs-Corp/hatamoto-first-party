@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
 )
@@ -273,8 +274,13 @@ func TestMailSubjectIsOneLine(t *testing.T) {
 	}
 	long := strings.Repeat("é", 300)
 	_ = sendMail(outMail{To: "owner@example.com", Subject: long})
-	if n := len([]rune(h.mails[1]["subject"].(string))); n != maxSubject {
-		t.Errorf("%d runes", n)
+	if n := len(h.mails[1]["subject"].(string)); n != maxSubject {
+		t.Errorf("%d bytes", n)
+	}
+	// 3-byte runes: the cut falls inside a rune and walks back to its start
+	_ = sendMail(outMail{To: "owner@example.com", Subject: strings.Repeat("日", 100)})
+	if got := h.mails[2]["subject"].(string); len(got) != 198 || !utf8.ValidString(got) {
+		t.Errorf("subject = %d bytes, valid %v", len(got), utf8.ValidString(got))
 	}
 }
 
@@ -653,5 +659,31 @@ func TestDrainSkipsOwnerKindEvent(t *testing.T) {
 	}
 	if len(h.mails) != 1 || len(h.eventCalls()) != 0 {
 		t.Errorf("%d mails, %d events; an owner mail is not on the buyer's timeline", len(h.mails), len(h.eventCalls()))
+	}
+}
+
+func TestDrainMailEventPerKind(t *testing.T) {
+	order := map[string]any{"email": "sam@example.com"}
+	customer := append([]string{mailOrderConfirmed, mailWithdrawalReceived}, customerKinds...)
+	owner := []string{mailOwnerNewOrder, mailOwnerPaidShort, mailOwnerAddressCheck, mailOwnerDoublePaid, mailOwnerWithdrawal}
+	for _, kind := range append(append([]string{}, customer...), owner...) {
+		h := withdrawalMailHost(t, order, withdrawRow)
+		h.queue = []queuedMail{{ID: 5, Kind: kind, OrderID: 7}}
+		if err := drainMail(never, 10); err != nil {
+			t.Fatal(err)
+		}
+		ev := h.eventCalls()
+		if len(h.mails) != 1 {
+			t.Errorf("%s: %d mails", kind, len(h.mails))
+		}
+		if strings.HasPrefix(kind, ownerMailPrefix) {
+			if len(ev) != 0 {
+				t.Errorf("%s: %d events, want none", kind, len(ev))
+			}
+			continue
+		}
+		if len(ev) != 1 || ev[0].args[2] != kind {
+			t.Errorf("%s: events = %v, want exactly one for the kind", kind, ev)
+		}
 	}
 }

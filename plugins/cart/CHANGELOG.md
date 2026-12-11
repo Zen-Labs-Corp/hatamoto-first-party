@@ -20,6 +20,8 @@
 - A variant can have its own tax class (standard, reduced or zero), set per row in the Products grid by the owner and used by the tax table at checkout.
 - The buy box offers one choice per option and a table of every combination for up to 12 variants.
 - Product structured data and the product feed read variant prices, compare-at prices and barcodes, and mark pre-order variants.
+- Shop / Emails (owner only): edit the subject, intro and footer of each of the 14 shop emails with the placeholders {order}, {name} and {shop}, preview them on a sample order and send a test to the owner email (5 an hour). Texts are plain, at most 150 characters for the subject and 2000 for the intro and footer, and links are not allowed. The order lines, totals, address and links stay generated. An intro for Order confirmed replaces the Order confirmation text setting.
+- A new /orders page lets buyers type their email and get one email with links to their orders of the last 2 years (up to 20). The page gives the same answer whether or not the address has orders; at most 3 lookups per address and 20 per site an hour. Shops using a kit need an `orders` page with the cart block (the retail kit adds it).
 
 ## 0.1.2
 

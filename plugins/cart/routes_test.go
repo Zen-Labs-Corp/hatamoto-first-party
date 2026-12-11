@@ -286,7 +286,7 @@ func TestRouteNote(t *testing.T) {
 // § 8: a cross-site post is a 403 with no cookie and no host call; other
 // values of the header, or none, are handled normally.
 func TestRouteCrossSite(t *testing.T) {
-	for _, pattern := range []string{"/add", "/update", "/remove", "/note"} {
+	for _, pattern := range []string{"/add", "/update", "/remove", "/note", "/orders"} {
 		h := newRouteHost(t, routeProduct)
 		h.lines = `[{"product_id":"p1","variant_key":"moss","qty":2,"price_seen":900}]`
 		body := form("entry", "p1", "variant", "moss", "qty", "1", "note", "x")
@@ -487,4 +487,48 @@ func TestRouteAddOptionRefusals(t *testing.T) {
 			t.Errorf("%s: refusal wrote %+v", c.name, h.execs())
 		}
 	}
+}
+
+// § 25: every input to POST /orders ends in the same 303, with no cookie, also a panic in the host.
+func TestRouteOrdersOneAnswer(t *testing.T) {
+	const orders = `[{"number":1042,"token":"` + testToken + `","created_at":"2026-12-01T10:00:00Z"}]`
+	valid := form("email", "sam@example.com")
+	cases := map[string]struct {
+		p      post
+		orders string
+		panics bool
+	}{
+		"json type":     {p: post{pattern: "/orders", body: valid, headers: map[string]string{"content-type": "application/json"}}},
+		"no type":       {p: post{pattern: "/orders", body: valid, headers: map[string]string{"x": "y"}}},
+		"base64":        {p: post{pattern: "/orders", body: valid, b64: "AAAA"}},
+		"9 KiB":         {p: post{pattern: "/orders", body: valid + "&pad=" + strings.Repeat("a", 9*1024)}},
+		"invalid email": {p: post{pattern: "/orders", body: form("email", "nope")}},
+		"no orders":     {p: post{pattern: "/orders", body: valid}, orders: "[]"},
+		"orders found":  {p: post{pattern: "/orders", body: valid}, orders: orders},
+		"host panics":   {p: post{pattern: "/orders", body: valid}, orders: orders, panics: true},
+	}
+	for name, c := range cases {
+		h := newLookupHost(t, c.orders)
+		if c.panics {
+			callHost = func(string, any, any) error { panic("boom") }
+		}
+		res := send(t, c.p)
+		wantSee(t, res, "/orders?sent=1", "")
+		if len(res.SetCookies) != 0 {
+			t.Errorf("%s: cookies %v", name, res.SetCookies)
+		}
+		if name == "orders found" && len(h.mails) != 1 {
+			t.Errorf("%s: %d mails, want 1", name, len(h.mails))
+		}
+		if strings.HasPrefix(name, "9 KiB") || name == "json type" || name == "no type" || name == "base64" || name == "invalid email" {
+			if len(h.calls) != 0 || len(h.mails) != 0 {
+				t.Errorf("%s: host calls %d, mails %d", name, len(h.calls), len(h.mails))
+			}
+		}
+	}
+	// the other routes keep sending a bad body to the cart
+	h := newRouteHost(t, routeProduct)
+	res := send(t, post{pattern: "/add", body: "x=1", headers: map[string]string{"content-type": "application/json"}})
+	wantSee(t, res, "/cart", "")
+	_ = h
 }

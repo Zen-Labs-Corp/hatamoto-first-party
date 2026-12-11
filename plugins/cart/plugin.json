@@ -7,8 +7,8 @@
   "allowed_hosts": ["api.stripe.com"],
   "request_headers": ["stripe-signature", "sec-fetch-site"],
   "cookies": ["cart", "msg"],
-  "page_paths": ["/cart", "/checkout", "/order"],
-  "page_query": ["t", "step", "new", "w"],
+  "page_paths": ["/cart", "/checkout", "/order", "/orders"],
+  "page_query": ["t", "step", "new", "w", "sent"],
   "page_path_prefixes": ["/products/"],
   "funcs": ["availability"],
   "builder_sources": [
@@ -61,7 +61,12 @@
     { "method": "GET", "path": "/admin/customers", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/customers/export" },
     { "method": "POST", "path": "/admin/customers/erase" },
-    { "method": "GET", "path": "/summary", "public": true }
+    { "method": "GET", "path": "/summary", "public": true },
+    { "method": "POST", "path": "/orders", "public": true },
+    { "method": "GET", "path": "/admin/emails" },
+    { "method": "POST", "path": "/admin/emails" },
+    { "method": "GET", "path": "/admin/emails/{name}/preview" },
+    { "method": "POST", "path": "/admin/emails/{name}/test" }
   ],
   "cron": [
     { "name": "maintain", "every": "5m" },

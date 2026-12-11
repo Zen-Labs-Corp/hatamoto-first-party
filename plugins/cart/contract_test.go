@@ -417,7 +417,7 @@ func TestContractPinnedNames(t *testing.T) {
 		{24, "0.4", "cart-accounts", "discounts.access_level discounts.access_tiers orders.subject"},
 		{24, "0.2", "cart-shipping-tax", "008_tax_rates.sql tax_rates kind bands postcodes min_order"},
 		{24, "0.2", "cart-orders-v2", "009_orders_v2.sql fulfilments order_events refunds orders.tags"},
-		{24, "0.2", "cart-emails", "010_mail_texts.sql mail_texts"},
+		{24, "0.2", "cart-emails", "010_mail_texts.sql mail_texts mail_limits max_lookups_email max_lookups_site max_test_mails max_lookup_orders"},
 		{24, "0.3", "cart-digital", "011_downloads.sql downloads orders.digital_consent_at"},
 		{24, "0.3", "cart-giftcards", "012_gift_cards.sql gift_cards gift_card_moves orders.giftcard_total"},
 		{24, "0.3", "cart-recovery", "013_reminders.sql reminders stock_alerts orders.remind_consent_at"},

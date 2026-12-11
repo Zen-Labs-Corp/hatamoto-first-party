@@ -148,6 +148,20 @@ const (
 	oversellContinue  = "continue"
 	maxPickups        = 3 // max_pickup_locations, a code limit (section 15)
 
+	// The order lookup and the email texts (CONTRACT.md sections 24 to 26).
+	pathOrders      = "/orders"
+	routeOrders     = "/orders"
+	qSent           = "sent"
+	fieldEmail      = "email"
+	secLookup       = "cart_lookup"
+	scopeSite       = "site"
+	scopeTest       = "test"
+	maxLookupsEmail = 3  // lookup mails per address per hour
+	maxLookupsSite  = 20 // lookups per site per hour
+	maxTestMails    = 5  // email test sends per hour
+	maxLookupOrders = 20 // orders in one lookup mail
+	lookupMonths    = 24 // how far back a lookup looks
+
 	// Email kinds written by this part (section 16.2).
 	mailOrderConfirmed    = "order_confirmed"
 	mailOwnerNewOrder     = "owner_new_order"
@@ -158,6 +172,7 @@ const (
 
 	mailWithdrawalReceived = "withdrawal_received"
 	mailOwnerWithdrawal    = "owner_withdrawal"
+	mailOrdersLookup       = "orders_lookup"
 
 	// Email kinds the owner screens write (section 16.2). The dedupe key of
 	// order_refunded ends in the refunded total after that refund.

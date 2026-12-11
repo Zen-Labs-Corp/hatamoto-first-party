@@ -11,23 +11,32 @@ import (
 // A mail is one small document: paragraphs, label and value rows and links.
 // The same document gives the text and the HTML part, so the two never differ.
 type mailDoc struct {
-	Subject string
-	To      string
-	Lead    []string
-	Rows    [][2]string
-	After   []string
-	Links   [][2]string // label, URL
+	Subject      string
+	To           string
+	Intro        []string // the owner's intro, first
+	Lead         []string
+	Rows         [][2]string
+	After        []string
+	DefaultIntro []string    // the built-in intro at its 0.1 place; an owner intro replaces it
+	Links        [][2]string // label, URL
+	Footer       []string    // the owner's footer, last
 }
 
-var mailTmpl = template.Must(template.New("mail").Parse(`{{range .Lead}}<p>{{.}}</p>
+var mailTmpl = template.Must(template.New("mail").Parse(`{{range .Intro}}<p>{{.}}</p>
+{{end}}{{range .Lead}}<p>{{.}}</p>
 {{end}}{{if .Rows}}<table>{{range .Rows}}<tr><td>{{index . 0}}</td><td>{{index . 1}}</td></tr>
 {{end}}</table>
 {{end}}{{range .After}}<p>{{.}}</p>
+{{end}}{{range .DefaultIntro}}<p>{{.}}</p>
 {{end}}{{range .Links}}<p>{{index . 0}}: <a href="{{index . 1}}">{{index . 1}}</a></p>
+{{end}}{{range .Footer}}<p>{{.}}</p>
 {{end}}`))
 
 func (d mailDoc) text() string {
 	var b strings.Builder
+	for _, l := range d.Intro {
+		b.WriteString(l + "\n\n")
+	}
 	for _, l := range d.Lead {
 		b.WriteString(l + "\n\n")
 	}
@@ -40,8 +49,17 @@ func (d mailDoc) text() string {
 	for _, l := range d.After {
 		b.WriteString(l + "\n\n")
 	}
+	for _, l := range d.DefaultIntro {
+		b.WriteString(l + "\n\n")
+	}
 	for _, l := range d.Links {
 		b.WriteString(l[0] + ": " + l[1] + "\n")
+	}
+	if len(d.Links) > 0 && len(d.Footer) > 0 {
+		b.WriteString("\n")
+	}
+	for _, l := range d.Footer {
+		b.WriteString(l + "\n\n")
 	}
 	return b.String()
 }
@@ -88,40 +106,55 @@ func compose(kind string, orderID int64, detail string) (outMail, bool, error) {
 			return outMail{}, false, err
 		}
 	}
-	var doc mailDoc
+	var to string
+	var p *parcel
 	switch kind {
 	case mailWithdrawalReceived:
 		if !validEmail(o.Email) {
 			return outMail{}, false, nil
 		}
-		doc = withdrawalDoc(o, f, ref, w)
-		doc.To = o.Email
+		to = o.Email
 	case mailOrderConfirmed, mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled:
 		if o.AnonymisedAt != nil || !validEmail(o.Email) {
 			return outMail{}, false, nil
 		}
 		// A shipped mail names its parcel in the dedupe key. A key without one
 		// (queued by 0.1) or without a stored parcel speaks of the whole order.
-		var p *parcel
 		if fid, err := strconv.ParseInt(detail, 10, 64); kind == mailOrderShipped && err == nil && fid > 0 {
 			if p, err = loadParcel(o.ID, fid); err != nil {
 				return outMail{}, false, err
 			}
 		}
-		doc = customerDoc(kind, o, f, ref, detail, p)
-		doc.To = o.Email
+		to = o.Email
 	default:
 		if f.OwnerEmail == "" {
 			logLine("cart mail " + kind + " skipped: no owner email")
 			return outMail{}, false, nil
 		}
-		doc = ownerDoc(kind, o, ref, detail)
-		if kind == mailOwnerWithdrawal {
-			doc = ownerWithdrawalDoc(o, ref, w)
-		}
-		doc.To = f.OwnerEmail
+		to = f.OwnerEmail
 	}
+	doc := buildDoc(kind, o, f, ref, detail, w, p)
+	t, err := loadMailText(kind)
+	if err != nil {
+		return outMail{}, false, err
+	}
+	doc = t.apply(doc, mailVars{Order: ref, Name: plainText(o.Name, false), Shop: shopLabel(f)})
+	doc.To = to
 	return doc.out()
+}
+
+// buildDoc is the built-in mail of kind for an order already read. It makes no
+// host call, so a preview can use it on a sample order.
+func buildDoc(kind string, o *orderView, f flow, ref, detail string, w *withdrawal, p *parcel) mailDoc {
+	switch kind {
+	case mailWithdrawalReceived:
+		return withdrawalDoc(o, f, ref, w)
+	case mailOwnerWithdrawal:
+		return ownerWithdrawalDoc(o, ref, w)
+	case mailOrderConfirmed, mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled:
+		return customerDoc(kind, o, f, ref, detail, p)
+	}
+	return ownerDoc(kind, o, ref, detail)
 }
 
 // orderRows are the lines of an order with their prices, the delivery or
@@ -165,7 +198,7 @@ func confirmedDoc(o *orderView, f flow, ref string) mailDoc {
 		d.After = append(d.After, "Going to "+where+". We'll email the tracking link when it leaves the shop.")
 	}
 	if f.Confirmation != "" {
-		d.After = append(d.After, plainText(f.Confirmation, true))
+		d.DefaultIntro = []string{plainText(f.Confirmation, true)}
 	}
 	if origin := siteOrigin(); origin != "" {
 		d.Links = [][2]string{{"Your order", origin + pathOrder + "?" + qT + "=" + o.Token}}
