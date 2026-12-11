@@ -14,7 +14,7 @@ func TestStaffListShowsHoursAsClockTimes(t *testing.T) {
 	h.answer = func(call) (string, error) {
 		return `{"staff":[{"id":1,"name":"Priya","email":"","role":"Stylist","sort":1,"linked":true,"active":true,"bookable":true,
 "hours":[{"weekday":2,"start_minute":540,"end_minute":780},{"weekday":2,"start_minute":810,"end_minute":1080}],
-"services":[{"service_id":"s1","name":"Cut","duration_minutes":60,"price_cents":5000}]}]}`, nil
+"services":[{"service_id":"s1","name":"Cut","duration_minutes":60,"price_cents":5000,"price_is_own":true,"buffer_after_minutes":15}]}]}`, nil
 	}
 	for _, u := range []*sdk.HTTPUser{asOwner, asEditor} {
 		code, body := adminGet(t, "/admin/staff", u, nil)
@@ -27,7 +27,8 @@ func TestStaffListShowsHoursAsClockTimes(t *testing.T) {
 		if len(hours) != 2 || hours[0].(map[string]any)["start"] != "09:00" || hours[1].(map[string]any)["end"] != "18:00" {
 			t.Errorf("hours = %v", hours)
 		}
-		if sv := p["services"].([]any); len(sv) != 1 || sv[0].(map[string]any)["price_cents"] != 5000.0 {
+		if sv := p["services"].([]any); len(sv) != 1 || sv[0].(map[string]any)["price_cents"] != 5000.0 ||
+			sv[0].(map[string]any)["price_is_own"] != true || sv[0].(map[string]any)["buffer_after_minutes"] != 15.0 {
 			t.Errorf("services = %v", sv)
 		}
 	}

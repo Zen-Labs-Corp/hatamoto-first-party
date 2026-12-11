@@ -64,7 +64,8 @@ const staffListSQL = `SELECT jsonb_build_object('staff', COALESCE((SELECT jsonb_
      FROM sbk_hours h WHERE h.staff_id = s.id), '[]'::jsonb),
    'services', COALESCE((SELECT jsonb_agg(jsonb_build_object('service_id', ss.service_id, 'name', v.name,
        'duration_minutes', COALESCE(ss.duration_minutes, v.duration_minutes),
-       'price_cents', COALESCE(ss.price_cents, v.price_from_cents)) ORDER BY v.sort, v.name, v.service_id)
+       'price_cents', COALESCE(ss.price_cents, v.price_from_cents), 'price_is_own', ss.price_cents IS NOT NULL,
+       'buffer_after_minutes', v.buffer_after_minutes) ORDER BY v.sort, v.name, v.service_id)
      FROM sbk_staff_services ss JOIN sbk_services v ON v.service_id = ss.service_id WHERE ss.staff_id = s.id), '[]'::jsonb))
    ORDER BY s.sort, s.name, s.id)
   FROM (SELECT * FROM sbk_staff ORDER BY sort, name, id LIMIT 200) s), '[]'::jsonb))`
@@ -80,6 +81,9 @@ type staffService struct {
 	Name      string `json:"name"`
 	Duration  int    `json:"duration_minutes"`
 	Price     *int64 `json:"price_cents"`
+	// PriceIsOwn is true when the person's own price replaces the page's "from" price.
+	PriceIsOwn bool `json:"price_is_own"`
+	Buffer     int  `json:"buffer_after_minutes"`
 }
 
 type staffView struct {
