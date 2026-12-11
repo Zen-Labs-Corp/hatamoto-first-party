@@ -225,3 +225,33 @@ func TestPayStripeDownKeepsHeld(t *testing.T) {
 		t.Error("a retry after the outage does not start the payment")
 	}
 }
+
+// Starting payment again and again must not keep a slot blocked or open
+// Stripe sessions without end: three sessions per booking, and none once the
+// hold is older than an hour.
+func TestPayCapsSessionsPerBooking(t *testing.T) {
+	e, fs, tok, _ := depositSalon(t)
+	for i := 0; i < 3; i++ {
+		if code, u := postPay(t, url.Values{"t": {tok}, "agree": {"1"}}); code != http.StatusSeeOther || u.Query().Get("step") == stepGone {
+			t.Fatalf("session %d: %d %v", i+1, code, u)
+		}
+		seed(t, e, `UPDATE sbk_payments SET status = 'expired', session_expires_at = now() - interval '1 minute'`)
+	}
+	if _, u := postPay(t, url.Values{"t": {tok}, "agree": {"1"}}); u == nil || u.Query().Get("step") != stepGone {
+		t.Errorf("a 4th session was not refused: %v", u)
+	}
+	if n := len(fs.calls(sessions)); n != 3 {
+		t.Errorf("%d session calls, want 3", n)
+	}
+}
+
+func TestPayCapsHoldAge(t *testing.T) {
+	e, fs, tok, _ := depositSalon(t)
+	seed(t, e, `UPDATE sbk_holds SET created_at = now() - interval '61 minutes'`)
+	if _, u := postPay(t, url.Values{"t": {tok}, "agree": {"1"}}); u == nil || u.Query().Get("step") != stepGone {
+		t.Errorf("an old hold opened a session: %v", u)
+	}
+	if n := len(fs.calls(sessions)); n != 0 {
+		t.Errorf("%d session calls", n)
+	}
+}

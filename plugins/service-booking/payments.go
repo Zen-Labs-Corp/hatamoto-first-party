@@ -6,19 +6,33 @@ import "time"
 // kept, so a payment made in the last minute still finds its time.
 const holdSlack = 2 * time.Minute
 
+const (
+	// payMaxSessions is how many Checkout sessions of one kind a booking may open.
+	payMaxSessions = "3"
+	// payMaxHold is how long after its hold began a booking may still open one.
+	payMaxHold = "60 minutes"
+)
+
 // startPaySQL begins the payment of a held booking in ONE statement. It is
 // guarded on a held booking whose hold is live, whose payment mode is $2 and
 // that has no paid or saved row of that kind yet. It reads the attempt (the
 // rows of that kind so far) and the newest pending row whose session still has
 // more than five minutes to run. When there is no such open session it also
 // extends the hold and its cells to $3 and records the client's agreement
-// (the policy tick, and for a card the fee). $1 the booking id, $2 the kind
+// (the policy tick, and for a card the fee). A client who has no open session
+// cannot start another one after payMaxSessions sessions of the kind or when the
+// hold began more than payMaxHold ago: otherwise repeating the request would keep
+// a slot blocked, and open Stripe sessions, without ever paying. $1 the booking id, $2 the kind
 // (the booking's payment mode), $3 the new end of the hold.
 const startPaySQL = `WITH b AS (SELECT b.id, b.ref, b.hold_id, b.stripe_customer_id, b.currency,
      CASE WHEN b.payment_mode = 'deposit' THEN b.deposit_cents ELSE b.noshow_fee_cents END AS cents
    FROM sbk_bookings b JOIN sbk_holds h ON h.id = b.hold_id AND h.expires_at > now()
    WHERE b.id = $1::bigint AND b.status = 'held' AND b.payment_mode = $2::text
      AND NOT EXISTS (SELECT 1 FROM sbk_payments p WHERE p.booking_id = b.id AND p.kind = $2::text AND p.status IN ('paid', 'saved'))
+     AND (EXISTS (SELECT 1 FROM sbk_payments p WHERE p.booking_id = b.id AND p.kind = $2::text AND p.status = 'pending'
+         AND p.session_expires_at > now() + interval '5 minutes')
+       OR ((SELECT count(*) FROM sbk_payments p WHERE p.booking_id = b.id AND p.kind = $2::text) < ` + payMaxSessions + `
+         AND h.created_at > now() - interval '` + payMaxHold + `'))
    FOR UPDATE OF b),
  n AS (SELECT count(*) AS n FROM sbk_payments p, b WHERE p.booking_id = b.id AND p.kind = $2::text),
  o AS (SELECT p.id FROM sbk_payments p, b WHERE p.booking_id = b.id AND p.kind = $2::text AND p.status = 'pending'
