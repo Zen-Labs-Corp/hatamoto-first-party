@@ -116,16 +116,21 @@ func lineView(l cartLine, pr product, code, cur string) (map[string]any, cartmat
 	switch code {
 	case "":
 	case "gone":
-		row["name"], row["price_text"] = "This item", "No longer available"
+		row["name"], row["label"], row["price_text"] = "This item", "This item", "No longer available"
 		return row, cartmath.Line{}, code
 	default:
-		row["name"], row["price_text"] = "This item", "Price not available right now"
+		row["name"], row["label"], row["price_text"] = "This item", "This item", "Price not available right now"
 		return row, cartmath.Line{}, "error"
 	}
 	step := pr.Rules.Step
 	row["ok"] = true
 	row["name"] = pr.Name
 	row["variant_label"] = v.Label
+	// label names the line for the buttons that act on it.
+	row["label"] = pr.Name
+	if v.Label != "" {
+		row["label"] = pr.Name + ", " + v.Label
+	}
 	row["price_text"] = cartmath.Full(v.Price, cur)
 	row["price_updated"] = l.PriceSeen != v.Price
 	row["minus_qty"], row["plus_qty"] = l.Qty-step, l.Qty+step

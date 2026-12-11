@@ -69,6 +69,15 @@ func TestCartPageGoldens(t *testing.T) {
 	if strings.Contains(html, "cart-gap") {
 		t.Error("no gap line without a free-delivery threshold")
 	}
+	for _, want := range []string{
+		`aria-label="Remove Tea towel, Moss"`, `aria-label="Increase quantity of Tea towel, Moss"`, `aria-label="Decrease quantity of Mug"`,
+		// A disabled button keeps its name.
+		`aria-label="Decrease quantity of Tea towel, Moss" disabled>-`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
 	golden(t, "cart_lines_basic", html)
 
 	h := cartHost(t, `[]`, "")
@@ -101,13 +110,13 @@ func TestCartPageSteps(t *testing.T) {
 	cartHost(t, `[{"product_id":"p2","variant_key":"","qty":2,"price_seen":750},{"product_id":"p1","variant_key":"moss","qty":99,"price_seen":1400}]`, "")
 	html := renderSection(t, "cart_lines", runFilter(t, cartPageIn()).Blocks[0].Content)
 	// Mug in steps of 2: minus would leave 0, so it is disabled; plus goes to 4.
-	if !strings.Contains(html, `value="0"><button class="cart-button" type="submit" disabled>-`) {
+	if !strings.Contains(html, `value="0"><button class="cart-button" type="submit" aria-label="Decrease quantity of Mug" disabled>-`) {
 		t.Errorf("minus of the smallest line is not disabled:\n%s", html)
 	}
-	if !strings.Contains(html, `value="4"><button class="cart-button" type="submit">+`) {
+	if !strings.Contains(html, `value="4"><button class="cart-button" type="submit" aria-label="Increase quantity of Mug">+`) {
 		t.Errorf("plus of the mug missing:\n%s", html)
 	}
-	if !strings.Contains(html, `type="submit" disabled>+`) {
+	if !strings.Contains(html, `" disabled>+`) {
 		t.Errorf("plus at the cap is not disabled:\n%s", html)
 	}
 }
@@ -119,6 +128,9 @@ func TestCartPageGoneAndUnread(t *testing.T) {
 	html := renderSection(t, "cart_lines", out.Blocks[0].Content)
 	if !strings.Contains(html, "Subtotal</dt><dd>£35.00") || strings.Count(html, "No longer available") != 2 || strings.Count(html, "/p/cart/remove") != 4 {
 		t.Errorf("html = %s", html)
+	}
+	if n := strings.Count(html, `aria-label="Remove This item"`); n != 2 {
+		t.Errorf("%d named Remove buttons on gone lines, want 2", n)
 	}
 	h.entities = func(map[string]any) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable} }
 	out = runFilter(t, cartPageIn())
@@ -176,7 +188,7 @@ func TestCartPageMessageCookie(t *testing.T) {
 	if len(out.SetCookies) != 1 || out.SetCookies[0].Name != "msg" || out.SetCookies[0].MaxAge != 1 {
 		t.Errorf("cookies = %+v", out.SetCookies)
 	}
-	if html := renderSection(t, "cart_lines", out.Blocks[0].Content); !strings.Contains(html, `<p class="cart-notice">Only 3 left.</p>`) {
+	if html := renderSection(t, "cart_lines", out.Blocks[0].Content); !strings.Contains(html, `<p class="cart-notice" role="alert">Only 3 left.</p>`) {
 		t.Errorf("html = %s", html)
 	}
 	// An empty cart shows the message with the empty notice.
