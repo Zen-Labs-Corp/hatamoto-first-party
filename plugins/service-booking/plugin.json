@@ -60,7 +60,8 @@
     { "method": "POST", "path": "/stripe/webhook", "public": true },
     { "method": "POST", "path": "/my-booking/move", "public": true },
     { "method": "POST", "path": "/my-booking/cancel", "public": true },
-    { "method": "GET", "path": "/ics/{token}", "public": true }
+    { "method": "GET", "path": "/ics/{token}", "public": true },
+    { "method": "POST", "path": "/vouchers/buy", "public": true }
   ],
   "limits": {
     "memory_pages": 256,
