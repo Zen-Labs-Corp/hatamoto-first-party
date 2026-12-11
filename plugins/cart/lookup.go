@@ -69,8 +69,8 @@ func lookupDoc(f flow, origin string, list []lookupOrder) mailDoc {
 
 // lookupOrders answers POST /orders (CONTRACT.md section 25): the same 303 for
 // every input, so the answer says nothing about which addresses have orders.
-// For a valid address every read runs whatever an earlier one returned, and
-// only the send depends on the result. The mail goes out directly: no queue
+// For a valid address under the site cap every read runs whatever an earlier
+// one returned, and only the send depends on the result. The mail goes out directly: no queue
 // row, no event, and the address is kept nowhere.
 func lookupOrders(form url.Values) sdk.HTTPResponse {
 	done := lookupDone()
@@ -81,8 +81,16 @@ func lookupOrders(form url.Values) sdk.HTTPResponse {
 	f, errF := readFlow()
 	t, errT := loadMailText(mailOrdersLookup)
 	site, errS := hitLimit(scopeSite)
-	mine, errE := hitLimit(emailScope(email))
-	list, errL := lookupList(email)
+	// Past the site cap the answer is already decided: no per-email counter row, no lookup.
+	var (
+		mine       int
+		list       []lookupOrder
+		errE, errL error
+	)
+	if errS == nil && site <= maxLookupsSite {
+		mine, errE = hitLimit(emailScope(email))
+		list, errL = lookupList(email)
+	}
 	if err := errors.Join(errF, errT, errS, errE, errL); err != nil {
 		logLine("cart lookup failed: " + hostCode(err))
 		return done

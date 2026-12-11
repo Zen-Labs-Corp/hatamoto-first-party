@@ -146,12 +146,29 @@ func TestLookupWorkBeforeTheSendIsTheSame(t *testing.T) {
 	if len(none.mails) != 0 || len(found.mails) != 1 {
 		t.Errorf("mails: none %d, found %d", len(none.mails), len(found.mails))
 	}
-	// The lookup runs even when a limit is over, so the answer's work does not show it.
+	// Over the per-email limit the same work runs, so the answer's work does not show it.
 	limited := newLookupHost(t, lookupList2)
-	limited.site, limited.mine = "99", "99"
+	limited.mine = "99"
 	postOrders("sam@example.com")
 	if !reflect.DeepEqual(seqNone, sqlSequence(limited)) || len(limited.mails) != 0 {
 		t.Errorf("limited: %v, %d mails", sqlSequence(limited), len(limited.mails))
+	}
+}
+
+// Past the site cap no counter row is written for the address and nothing is looked up.
+func TestLookupOverSiteCapWritesNoAddressCounter(t *testing.T) {
+	h := newLookupHost(t, lookupList2)
+	h.site = "21"
+	for _, e := range []string{"a@example.com", "b@example.com", "sam@example.com"} {
+		assertLookupDone(t, e, postOrders(e))
+	}
+	for _, c := range h.calls {
+		if c.sql == sqlLookupOrders || (c.sql == sqlHitLimit && c.args[0] != scopeSite) {
+			t.Errorf("work past the site cap: %s %v", c.sql, c.args)
+		}
+	}
+	if len(h.mails) != 0 {
+		t.Errorf("mails = %v", h.mails)
 	}
 }
 
