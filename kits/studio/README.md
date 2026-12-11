@@ -83,7 +83,11 @@ community package there, and ticking it stops the apply.
    (`stripe_webhook_secret`), in test mode first. Add the webhook address
    `/p/class-booking/stripe/webhook` on your site in the Stripe dashboard and select the 9 events
    listed in the plugin README. Use live keys only after a test purchase works end to end.
-3. Add your products: drop-in, class pack, intro offer and membership.
+3. Add your products: drop-in, class pack, intro offer and membership. Pay at the desk is offered
+   online only when a drop-in, or an intro offer the customer may still have, exists: the booking
+   remembers that product and the front desk records the payment at it. With neither, Pay at the
+   desk is not offered, and when nothing is for sale online either the customer is told to ask the
+   studio.
 4. Add your rooms and their number of spaces.
 5. Build the timetable: repeating classes and one-off sessions.
 6. Add your instructors and classes under Content (Instructors, Classes), with photos.

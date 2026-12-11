@@ -247,7 +247,6 @@
         {
           "type": "content",
           "props": {
-            "headline": "Schedule",
             "body": "<p>See what is on this week and book your place. Replace this text with your own.</p>"
           }
         },
@@ -285,7 +284,6 @@
         {
           "type": "content",
           "props": {
-            "headline": "Pricing",
             "body": "<p>Explain your drop-in classes, packs and memberships. Replace this text with your own.</p>"
           }
         },
@@ -303,7 +301,6 @@
         {
           "type": "content",
           "props": {
-            "headline": "New here?",
             "body": "<p>Tell first-timers what to expect, what to bring and how their first class works. Replace this text with your own.</p>"
           }
         },

@@ -2,7 +2,7 @@
 # check-kit.sh - check one kit (kits/<name>): core's own checker (the core
 # pinned in .hatamoto-core), then what core cannot see offline: parity with the
 # first-party plugins the kit names (schema files, kit-schemas and their
-# optional <slug>.settings.json), page and menu
+# optional <slug>.settings.json), block types, repeated page titles, page and menu
 # targets, comment settings, permission grants, neutrality, and a pack round trip. One ok/FAIL line per
 # step, all steps run; exit 1 on any FAIL.
 #
@@ -22,6 +22,9 @@
 #      BUILTIN_PATHS       public paths core serves on a fresh site that a menu may link (default "/blog /feed.xml")
 #      CARE_PERMISSIONS    permissions the review screen leaves to the owner's own tick
 #                          (default below; ui.allow:* is always one)
+#      TITLE_LAYOUTS       "<theme>:<schema>" pairs whose layout prints the page name as h1
+#                          (default "kasumi:class-booking-page"; empty disables the step); a content
+#                          block headline equal to the page name on such a page shows the title twice
 set -euo pipefail
 export LC_ALL=C.UTF-8
 
@@ -39,6 +42,7 @@ version=$(jq -r '.version // ""' "$k")
 BIN=${HATAMOTO_BIN:-$(scripts/hatamoto-bin.sh)}
 builtin=${BUILTIN_SECTIONS:-content}
 builtin_paths=${BUILTIN_PATHS:-/blog /feed.xml}
+title_layouts=${TITLE_LAYOUTS-kasumi:class-booking-page}
 care=${CARE_PERMISSIONS:-site.scripts builder.island http.fetch.any entities.filter client.key entities.write.own comments.moderate}
 
 fails=0
@@ -203,6 +207,22 @@ probs=$(jq -r --argjson known "$all_sections" --argjson theme "$theme_sections" 
   | select(. as $t | ($b + $known + $theme) | index($t) | not)
   | "page \($s): block type \(.) is no section of a kit plugin or theme, or built-in"' "$k")
 report sections "$probs" "every block type is a plugin or theme section, or built-in"
+
+# 5b. headings: a page whose theme layout prints the page name as h1 (TITLE_LAYOUTS) must not
+# repeat it as a content block headline (the page would show its title twice)
+probs=$(jq -r --arg tl "$title_layouts" '
+  def norm: ascii_downcase | gsub("[^a-z0-9]"; "");
+  ($tl | split(" ") | map(select(. != "") | split(":"))) as $pairs
+  | [.themes[]? | objects | .name? | strings] as $th
+  | .pages[]? | objects | . as $p
+  | (($p.schema // "page") | tostring) as $s
+  | select(any($pairs[]; .[1] == $s and (.[0] as $t | any($th[]; . == $t))))
+  | (($p.name // "") | tostring | norm) as $n
+  | select($n != "")
+  | .blocks[]? | objects
+  | select(.type == "content" and (((.props? // {}) | .headline? // "") | strings | norm) == $n)
+  | "page \($p.slug): content headline \(.props.headline | @json) repeats the page name \($p.name | @json), which the \($s) layout already prints"' "$k")
+report headings "$probs" "no content headline repeats a page title its layout prints"
 
 # 6. page parity: one kit page per plugin page path, and no stray plugin page
 probs=""
