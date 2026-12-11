@@ -36,7 +36,9 @@ func TestUIRoutesInManifest(t *testing.T) {
 	js := readFile(t, "ui/app.js")
 	declared := map[string]bool{}
 	for _, r := range loadManifest(t).Routes {
-		declared[r.Method+" "+r.Path] = true
+		if !r.Public { // the public routes are for the site's pages, not the admin page
+			declared[r.Method+" "+r.Path] = true
+		}
 	}
 	used := map[string]bool{}
 	for _, m := range uiRoute.FindAllStringSubmatch(js, -1) {
@@ -59,7 +61,8 @@ func TestUIRoutesInManifest(t *testing.T) {
 	}
 }
 
-// TestUIOwnerRoutes: OWNER_ROUTES names exactly the routes without a roles key.
+// TestUIOwnerRoutes: OWNER_ROUTES names exactly the admin routes without a roles
+// key (the public routes have none either and are not the admin page's).
 func TestUIOwnerRoutes(t *testing.T) {
 	js := readFile(t, "ui/app.js")
 	routes := map[string]string{}
@@ -80,6 +83,9 @@ func TestUIOwnerRoutes(t *testing.T) {
 	}
 	for _, r := range loadManifest(t).Routes {
 		key := r.Method + " " + r.Path
+		if r.Public {
+			continue
+		}
 		if (len(r.Roles) == 0) != owner[key] {
 			t.Errorf("%s: roles %v but in OWNER_ROUTES = %v", key, r.Roles, owner[key])
 		}

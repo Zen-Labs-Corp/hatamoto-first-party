@@ -174,7 +174,7 @@ Per plugin, goose Up only, plugin role, no functions or triggers; append, never 
 |---|---|---|---|
 | `001_scaffold.sql` | `sbk_meta`, `sbk_staff`, `sbk_hours`, `sbk_time_off`, `sbk_resources`, `sbk_services`, `sbk_staff_services`, `sbk_service_resources`, `sbk_clients`, `sbk_bookings`, `sbk_booking_items`, `sbk_cells`, `sbk_holds`, `sbk_blocks`, `sbk_mail_queue`, `sbk_audit` | scaffold | `UNIQUE (owner_kind, owner_id, cell_start)` on `sbk_cells` |
 | `002_menu.sql` | reserved, may be absent | menu | shipped only if the menu part needs a column; if absent at the 0.1.0 release, the number stays unused (a choice, not a core rule) |
-| `003_book.sql` | `sbk_test_records` | book | |
+| `003_book.sql` | `sbk_test_records`; booking and mail queue additions in section 22 | book | |
 | `004_pay.sql` | `sbk_payments`, `sbk_webhook_events`; columns `sbk_bookings.stripe_customer_id`, `stripe_payment_method_id` | pay | |
 | `005_vouchers.sql` | `sbk_vouchers`, `sbk_voucher_ledger` | vouchers | |
 | `006_desk.sql` | `sbk_client_notes` | desk | |
@@ -388,6 +388,37 @@ Added by the menu part. Earlier sections keep their names; these rows extend the
 | `team_grid` Book link | `Book with <name>` to `/appointments?staff=<id>` | menu | only when the person's staff row is active and bookable |
 | markup | plain `h2`, `h3`, `ul`, `li`, `a`, `span`, `p`, `img` inside the section 17 hooks | menu | no new class hooks |
 | `limits.hook_timeouts_ms` | `func_price_line`, `func_bookable`, `func_staff_line`, `func_menu`, `func_team`, `jsonld.enrich`, `render.site_graph`: 1000 | menu | |
+
+## 23. Book additions
+
+What online booking added. Names above are unchanged; this section records the columns, constraints, refs and rules the part introduced.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `003_book.sql` columns | `sbk_bookings.secret` (32 hex, `sbk_bookings_secret_key`), `hold_id` (`sbk_bookings_hold_key`), `reminder_queued_at`, `moves` (default 0), `policy_accepted_at` | book | index `sbk_bookings_status_starts_idx` on `(status, starts_at)` |
+| `sbk_mail_queue_kind_ref_key` | `UNIQUE (kind, ref)` | book | every writer inserts with `ON CONFLICT ON CONSTRAINT sbk_mail_queue_kind_ref_key DO NOTHING`; sent rows keep `sent_at`, so the dedupe holds until the row is pruned |
+| token format | `<secret, 32 hex>.<mac, 32 hex>` | book | the mac is HMAC-SHA256 with `sbk_meta.token_key` over `<kind>:<secret>`, cut to 32 hex; the kind is inside the mac, so a token of one kind never opens another; a bad, tampered or other-kind token gets the same answer and no data |
+| hold token | `sbk_holds.token_hash` = sha256 hex of the secret | book | the booking made from the hold keeps the same secret in `sbk_bookings.secret`: a repeated post after the confirmation still finds its booking, and the `booking` and `ics` tokens differ from the hold token only by their kind; a test booking has no secret |
+| mail ref `confirmation`, `cancelled` | `<booking id>` | book | |
+| mail ref `reminder` | `<booking id>:<starts_at unix>` | book | a move gives a new ref; a row whose start is no longer the booking's start is marked done and not sent |
+| mail ref `changed` | `<booking id>:<moves>` | book | |
+| mail ref `owner_notice` | `<id>:new`, `<id>:moved:<moves>`, `<id>:cancelled` | book | queued only when `contact_email` is set |
+| mail rules | composed at send time from the booking as it is then | book | `confirmation`, `changed` and the owner `new` and `moved` notices need status `confirmed`; `reminder` also needs the start in the future; `cancelled` and the owner `cancelled` notice need status `cancelled`; otherwise the row is marked done and nothing is sent. Bodies hold the booking facts, the manage and calendar links (not in `cancelled`) and the address and phone; no offers, no news, no opt-in text |
+| mail delivery | cron `mail` every 5 minutes, 8 s budget | book | claim one row with a 2 minute lease, send, set `sent_at`; any error backs the row off (5 minutes doubling, up to 24 hours); a rate limit or unavailable answer stops the run and gives the attempt back; after 10 attempts the row is left alone; rows sent more than 30 days ago, and rows that gave up that long ago, are deleted |
+| reminders | `reminder_queued_at` claim and the queue insert are one statement | book | online bookings only (phone bookings get no mail in this part); due when the start is within `reminder_hours` by the plugin's clock; no reminder for a booking made inside that window; a move resets the claim |
+| mail links | the site address is the origin of the `/appointments` page url | book | when it is empty, public POSTs answer 503 and mails go out without links |
+| calendar file | `GET /ics/{token}`, `text/calendar` | book | one event for the visit and one for each confirmed test visit; UTC times, `SEQUENCE` = `moves`, `STATUS:CANCELLED` for a cancelled booking; no manage link; a bad token, another kind, or a status other than `confirmed`, `arrived`, `done` or `cancelled` answers `404 not found` |
+| visit shape | one person does the whole visit, at most 4 services | book | items run back to back; item i+1 starts at the end of item i plus its buffer; each item holds the person's cells until its end plus buffer, and one room's cells when the service has a room list (first free room by `sort, name, id`); the visit ends inside one hours span and never crosses a break |
+| Anyone | the first person in team order (`sort, name, id`) who does every chosen service and is free | book | a service with no `sbk_staff_services` rows can be done by anyone; duration and price use the per-person value when set |
+| hold and confirm | `POST /book/hold` writes the hold and its cells in one statement; `POST /book/details` saves the client and a `held` booking, then confirms | book | a confirm re-takes every cell and fails cleanly when another booking holds one (`sbk_bookings_all_cells`); a confirm after the hold lapsed still succeeds when nobody took the time; a repeated confirm changes nothing and queues nothing |
+| live-hold cap | 30 live holds on the site | book | a hold past the cap answers `step=busy` |
+| bot friction | form field `website` (honeypot) and the signed form time token `ft`, fresh from 3 seconds to 1 hour | book | no new permission; a filled honeypot gets the same redirect as a lost time (`step=taken`), a missing or stale `ft` gets `step=expired` |
+| test visit | rule and records as section 10 | book | a record is found by `lower(email)`; a valid record skips the test even when a time was picked; the test is its own booking with `parent_booking_id`, and cancelling the treatment cancels its test in the same statement |
+| move | `POST /my-booking/move` | book | offered only outside `cancel_window_hours`; keeps the person, `ref`, `secret` and payment fields; one statement takes the new cells, deletes the others, re-times the items, adds 1 to `moves`, resets `reminder_queued_at` and queues `changed` and `owner_notice`; a move to the current start changes nothing; the time must also leave `requires_lead_hours` after the test visit |
+| cancel | `POST /my-booking/cancel` | book | always allowed; inside the window the page first states the policy; one statement cancels the booking and its test, frees the cells and queues `cancelled` and `owner_notice`; a repeat changes nothing |
+| call to book | a chosen service with `payment_mode` other than `none` or `bookable_online` false gets no times | book | `/appointments` shows the `sbk_notice` with the `phone` setting; `POST /book/hold` answers `step=call`; the payment part narrows this to "no Stripe keys" |
+| page steps | `step` values `taken`, `expired`, `call`, `busy`, `gone`, `fix`, `test` (redirect notices), `moved`, `cancelled`, `move`, `cancel` (manage page) | book | |
+| hook timeouts | `render.page` 5000, `on_cron_mail` 10000 | book | merged with the other parts' keys |
 
 ## Appendix: service schema
 
