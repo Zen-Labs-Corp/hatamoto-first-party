@@ -350,10 +350,13 @@ func TestManifestNoPublicSurface(t *testing.T) {
 			t.Errorf("plugin.json has %q", k)
 		}
 	}
-	for _, hook := range []string{"render.page", "jsonld.enrich", "on_cron_mail"} {
+	for _, hook := range []string{"render.page", "on_cron_mail"} {
 		if _, ok := m.Limits.HookTimeouts[hook]; ok {
 			t.Errorf("hook timeout %q is declared", hook)
 		}
+	}
+	if got := m.Limits.HookTimeouts["jsonld.enrich"]; got != 1000 {
+		t.Errorf("jsonld.enrich timeout = %d, want 1000", got)
 	}
 	for _, c := range m.Cron {
 		if c.Name == "mail" {

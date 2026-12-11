@@ -49,7 +49,8 @@
       "func_bookable": 1000,
       "func_staff_line": 1000,
       "func_menu": 1000,
-      "func_team": 1000
+      "func_team": 1000,
+      "jsonld.enrich": 1000
     }
   },
   "cron": [

@@ -44,3 +44,6 @@ func funcMenuExport() int32 { return guest.Run(guest.FuncExport("menu")) }
 
 //go:wasmexport func_team
 func funcTeamExport() int32 { return guest.Run(guest.FuncExport("team")) }
+
+//go:wasmexport filter_jsonld_enrich
+func filterJSONLDEnrichExport() int32 { return guest.Run(sdk.JSONLDEnrich.Export()) }
