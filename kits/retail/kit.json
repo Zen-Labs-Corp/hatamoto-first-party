@@ -364,6 +364,21 @@
       ]
     },
     {
+      "slug": "orders",
+      "name": "Your orders",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "cart",
+            "headline": "Find your orders",
+            "body": "<p>Online ordering is not available on this page right now. Please contact us.</p>"
+          }
+        }
+      ]
+    },
+    {
       "slug": "delivery-and-returns",
       "name": "Delivery and returns",
       "schema": "page",

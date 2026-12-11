@@ -73,7 +73,7 @@ func lookupDoc(f flow, origin string, list []lookupOrder) mailDoc {
 // only the send depends on the result. The mail goes out directly: no queue
 // row, no event, and the address is kept nowhere.
 func lookupOrders(form url.Values) sdk.HTTPResponse {
-	done := see303(pathOrders + "?" + qSent + "=1")
+	done := lookupDone()
 	email := strings.TrimSpace(form.Get(fieldEmail))
 	if !validEmail(email) {
 		return done
@@ -106,6 +106,9 @@ func lookupOrders(form url.Values) sdk.HTTPResponse {
 	}
 	return done
 }
+
+// lookupDone is the one answer of POST /orders.
+func lookupDone() sdk.HTTPResponse { return see303(pathOrders + "?" + qSent + "=1") }
 
 // hostCode is the host error code of err, "error" for anything else. It never
 // carries the message, which could name an address.

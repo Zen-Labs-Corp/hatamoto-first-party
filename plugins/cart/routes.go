@@ -79,15 +79,19 @@ func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
 	if isAdmin(r) {
 		return serveAdmin(r), nil
 	}
-	defer func() {
-		if rec := recover(); rec != nil {
-			resp, err = see303(pathCart, msgCookie(cartmath.Refusal{Code: "error"})), nil
-		}
-	}()
 	pattern := r.Pattern
 	if pattern == "" {
 		pattern = r.Path
 	}
+	defer func() {
+		if rec := recover(); rec != nil {
+			if pattern == routeOrders {
+				resp, err = lookupDone(), nil
+				return
+			}
+			resp, err = see303(pathCart, msgCookie(cartmath.Refusal{Code: "error"})), nil
+		}
+	}()
 	var handle func(url.Values, map[string]string) sdk.HTTPResponse
 	switch {
 	case r.Method != "POST":
@@ -105,6 +109,8 @@ func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
 		handle = func(f url.Values, c map[string]string) sdk.HTTPResponse { return pay(f) }
 	case pattern == routeWithdraw:
 		handle = func(f url.Values, _ map[string]string) sdk.HTTPResponse { return withdraw(f) }
+	case pattern == routeOrders:
+		handle = func(f url.Values, _ map[string]string) sdk.HTTPResponse { return lookupOrders(f) }
 	}
 	if handle == nil {
 		return plain(404, "Not found"), nil
@@ -114,6 +120,9 @@ func serve(r sdk.HTTPRequest) (resp sdk.HTTPResponse, err error) {
 	}
 	form, ok := parseForm(r)
 	if !ok {
+		if pattern == routeOrders {
+			return lookupDone(), nil
+		}
 		return see303(pathCart), nil
 	}
 	return handle(form, r.Cookies), nil
