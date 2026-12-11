@@ -135,7 +135,8 @@ func TestStripeErrorsAreFixedStrings(t *testing.T) {
 		netErr error
 		want   error
 	}{
-		{"401", [2]string{"401", secretBody}, nil, errProviderRefused},
+		{"401", [2]string{"401", secretBody}, nil, errProviderAuth},
+		{"403", [2]string{"403", secretBody}, nil, errProviderAuth},
 		{"402", [2]string{"402", secretBody}, nil, errProviderRefused},
 		{"429", [2]string{"429", secretBody}, nil, errProviderDown},
 		{"500", [2]string{"500", secretBody}, nil, errProviderDown},

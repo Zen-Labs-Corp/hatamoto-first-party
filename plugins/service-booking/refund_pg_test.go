@@ -348,3 +348,45 @@ func TestSecondPaidDepositIsRefunded(t *testing.T) {
 		t.Error("the booking changed")
 	}
 }
+
+// Rejected keys (401/403) are a fault of every row, not of one: the run ends,
+// no attempt is counted, and the rows refund once the key works again. A row
+// that did reach refund_failed is queued again by the owner's refund.
+func TestRefundBadKeysEndRunWithoutAttempts(t *testing.T) {
+	e, fs, _, id := confirmedDeposit(t, "")
+	seed(t, e, `UPDATE sbk_payments SET status = 'refund_due' WHERE booking_id = $1`, id)
+	for _, status := range []int{401, 403} {
+		fs.failPath(refunds, status, `{}`)
+		if err := runRefunds(newDeadline(6*time.Second), 0); err == nil {
+			t.Fatalf("%d: the run did not end with an error", status)
+		}
+		if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE booking_id = $1 AND status = 'refund_due' AND refund_attempts = 0 AND refund_next_at IS NULL`, id); n != 1 {
+			t.Fatalf("%d: an attempt was counted", status)
+		}
+	}
+	fs.clearFail(refunds)
+	if err := runRefunds(newDeadline(6*time.Second), 0); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE booking_id = $1 AND status = 'refunded'`, id); n != 1 {
+		t.Error("the row did not refund once the key worked")
+	}
+}
+
+func TestAdminRefundRequeuesRefundFailed(t *testing.T) {
+	e, fs, _, id := confirmedDeposit(t, "")
+	seed(t, e, `UPDATE sbk_payments SET status = 'refund_failed', refund_attempts = 5, refund_error = 'provider_refused', refund_next_at = now() + interval '8 hours' WHERE booking_id = $1`, id)
+	if code, _ := postRefund(t, id, "editor"); code != http.StatusForbidden {
+		t.Errorf("editor = %d, want 403", code)
+	}
+	code, body := postRefund(t, id, "owner")
+	if code != http.StatusOK || body["refund_due"] != float64(1) || body["refunded"] != float64(1) {
+		t.Fatalf("owner = %d %v", code, body)
+	}
+	if n := len(fs.calls(refunds)); n != 1 {
+		t.Errorf("%d refund calls, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE booking_id = $1 AND status = 'refunded' AND refund_attempts = 0 AND refund_error IS NULL`, id); n != 1 {
+		t.Error("the row is not refunded with a fresh start")
+	}
+}

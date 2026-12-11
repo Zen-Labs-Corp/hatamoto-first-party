@@ -64,6 +64,8 @@ func stripeCallErr(k stripeKeys, method, path string, form url.Values, idem stri
 	switch {
 	case status >= 500 || status == 429:
 		return dec, errProviderDown
+	case status == 401 || status == 403:
+		return dec, errProviderAuth
 	case status == 402:
 		var e struct {
 			Error struct {

@@ -30,6 +30,7 @@ var idRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,255}$`)
 var (
 	errProviderDown      = errors.New("payment provider unreachable")
 	errProviderRefused   = errors.New("payment provider refused the request")
+	errProviderAuth      = errors.New("payment provider rejected the credentials")
 	errProviderBadAnswer = errors.New("payment provider answer not understood")
 	errNoTime            = errors.New("no time left for the payment provider")
 )

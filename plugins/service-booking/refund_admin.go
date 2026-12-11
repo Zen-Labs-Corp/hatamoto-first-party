@@ -8,12 +8,12 @@ import (
 )
 
 // refundAdminSQL moves the paid Stripe rows (deposit or no-show fee) of a
-// booking to refund_due and writes the audit row, in one statement. The audit
+// booking to refund_due (a refund_failed row gets a fresh start) and writes the audit row, in one statement. The audit
 // row is written only when something moved. $1 the booking id, $2 the actor's
 // role.
 const refundAdminSQL = `WITH b AS (SELECT id FROM sbk_bookings WHERE id = $1::bigint),
- r AS (UPDATE sbk_payments SET status = 'refund_due', updated_at = now()
-   WHERE booking_id IN (SELECT id FROM b) AND kind IN ('deposit', 'fee') AND status = 'paid' AND stripe_intent_id IS NOT NULL RETURNING id),
+ r AS (UPDATE sbk_payments SET status = 'refund_due', refund_attempts = 0, refund_next_at = NULL, refund_error = NULL, updated_at = now()
+   WHERE booking_id IN (SELECT id FROM b) AND kind IN ('deposit', 'fee') AND status IN ('paid', 'refund_failed') AND stripe_intent_id IS NOT NULL RETURNING id),
  a AS (INSERT INTO sbk_audit (actor_role, action, booking_id) SELECT $2::text, 'refund', $1::bigint WHERE EXISTS (SELECT 1 FROM r) RETURNING 1)
 SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM b), 'refund_due', (SELECT count(*) FROM r),
   'waiting', (SELECT count(*) FROM sbk_payments WHERE booking_id IN (SELECT id FROM b) AND status = 'refund_due' AND stripe_intent_id IS NOT NULL

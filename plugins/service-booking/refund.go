@@ -38,7 +38,8 @@ const refundRefusedSQL = `UPDATE sbk_payments SET refund_attempts = refund_attem
 // (made in its dashboard) reaches the row through the charge.refunded event.
 // With no keys the rows wait. A row Stripe refuses is set back (see
 // refundRefusedSQL) and the run goes on with the next one; any other error
-// (Stripe or the database not answering, no time left) ends the run, and the
+// (Stripe or the database not answering, Stripe rejecting the keys, no time
+// left) ends the run, and the
 // rest wait for the next one.
 func runRefunds(dl deadline, bookingID int64) error {
 	keys := loadStripeKeys()
@@ -87,6 +88,8 @@ func logRefund(err error) {
 		code = he.Code
 	case errors.Is(err, errProviderDown), errors.Is(err, errNoTime):
 		code = "provider_unavailable"
+	case errors.Is(err, errProviderAuth):
+		code = "provider_auth"
 	case errors.Is(err, errProviderRefused):
 		code = "provider_refused"
 	}
