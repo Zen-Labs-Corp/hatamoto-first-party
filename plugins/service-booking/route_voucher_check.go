@@ -103,7 +103,7 @@ func serveVoucherCheck(r sdk.HTTPRequest) sdk.HTTPResponse {
 	typed := formValue(p.V, "code")
 	code, clear := "", typed == ""
 	if !clear {
-		code, _ = normalizeVoucherCode(typed) // a code that does not parse counts as a failure
+		code, _ = normalizeTypedCode(typed, set.VoucherPrefix) // a code that does not parse counts as a failure
 	}
 	at := now()
 	var out voucherCheckOut

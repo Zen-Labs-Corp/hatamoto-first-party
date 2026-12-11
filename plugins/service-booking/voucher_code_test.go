@@ -54,3 +54,14 @@ func TestNormalizeVoucherCode(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeTypedCode(t *testing.T) {
+	for in, want := range map[string]string{"abcd2345": "GV-ABCD-2345", "abcd-2345": "GV-ABCD-2345", "gv abcd2345": "GV-ABCD-2345"} {
+		if got, ok := normalizeTypedCode(in, "GV"); !ok || got != want {
+			t.Errorf("normalizeTypedCode(%q) = %q, %v, want %q", in, got, ok, want)
+		}
+	}
+	if got, ok := normalizeTypedCode("abcd2345", ""); !ok || got != "ABCD-2345" {
+		t.Errorf("no prefix set: %q, %v", got, ok)
+	}
+}

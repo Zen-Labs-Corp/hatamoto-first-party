@@ -84,7 +84,7 @@ func redeemVoucher(in redeemIn) (redeemOut, error) {
 		return redeemOut{}, err
 	}
 	if in.VoucherID == 0 {
-		code, ok := normalizeVoucherCode(in.Code)
+		code, ok := normalizeTypedCode(in.Code, set.VoucherPrefix)
 		if !ok {
 			return redeemOut{Why: "unknown"}, nil
 		}

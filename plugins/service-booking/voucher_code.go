@@ -70,3 +70,13 @@ func normalizeVoucherCode(in string) (string, bool) {
 	}
 	return formatVoucherCode(prefix, string(body)), true
 }
+
+// normalizeTypedCode is normalizeVoucherCode for a code typed against the
+// site's prefix: eight characters typed without it get the prefix put in front.
+func normalizeTypedCode(in, prefix string) (string, bool) {
+	code, ok := normalizeVoucherCode(in)
+	if ok && prefix != "" && len(code) == len("XXXX-XXXX") {
+		code = prefix + "-" + code
+	}
+	return code, ok
+}

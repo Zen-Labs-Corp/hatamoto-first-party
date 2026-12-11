@@ -56,6 +56,21 @@ func TestPGVoucherCheckStoresWithoutSpending(t *testing.T) {
 	}
 }
 
+func TestPGVoucherCheckAcceptsACodeWithoutThePrefix(t *testing.T) {
+	e, _, tok, id := depositSalon(t)
+	e.settings = `{"voucher_prefix":"GV"}`
+	v := seedVoucher(t, e, "GV-ABCD-2345", "EUR", 5000, "active", "2099-01-01")
+	if u := postCheck(t, tok, "abcd-2345"); stepOf(u) != stepVoucherOK {
+		t.Fatalf("check = %s", u)
+	}
+	if got, _ := storedVoucher(t, e, id); got != v {
+		t.Errorf("stored voucher %d, want %d", got, v)
+	}
+	if n := count(t, e, `SELECT voucher_checks FROM sbk_holds`); n != 0 {
+		t.Errorf("a code without its prefix burned %d tries", n)
+	}
+}
+
 func TestPGVoucherCheckCoverIsLimitedByTheCardMinimum(t *testing.T) {
 	e, _, tok, id := depositSalon(t)
 	v := seedVoucher(t, e, "GV-5P4R-0001", "EUR", 800, "active", "2099-01-01")
