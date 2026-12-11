@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 )
@@ -155,4 +156,44 @@ func TestCatalogFuncsFailOpen(t *testing.T) {
 	if got := callFunc(t, funcTeam, `[0,"name"]`); got != "" {
 		t.Errorf("team panic = %q", got)
 	}
+}
+
+// A row resolved once by index and then read by id stays one service even when
+// the snapshot behind the index changes between the calls.
+func TestFuncsByIDSurviveSnapshotChange(t *testing.T) {
+	prime(t)
+	menuSnap = []menuItem{testMenu[2], testMenu[0]}
+	id := menuFunc(rawArgs(t, "", 0, "id"))
+	menuSnap = []menuItem{testMenu[0], testMenu[2]}
+	if id != "svc-cut" {
+		t.Fatalf("id = %q", id)
+	}
+	if got := menuFunc2(t, id, "name") + "|" + menuFunc2(t, id, "price") + "|" + menuFunc2(t, id, "url"); got != "Cut and finish|52 to 64|/services/cut" {
+		t.Errorf("row = %q", got)
+	}
+	teamSnap = []teamItem{testTeam[1], testTeam[0]}
+	tid := teamFunc(rawArgs(t, 0, "id"))
+	teamSnap = []teamItem{testTeam[0], testTeam[1]}
+	if got := teamFunc(rawArgs(t, tid, "name")); got != "Mia" {
+		t.Errorf("team by id = %q", got)
+	}
+}
+
+func rawArgs(t *testing.T, args ...any) []json.RawMessage {
+	t.Helper()
+	out := make([]json.RawMessage, len(args))
+	for i, a := range args {
+		b, err := json.Marshal(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[i] = b
+	}
+	return out
+}
+
+func menuFunc2(t *testing.T, id, field string) string {
+	t.Helper()
+	got := menuFunc(rawArgs(t, "", id, field))
+	return got
 }

@@ -221,3 +221,39 @@ func TestBookButtonNoLink(t *testing.T) {
 		noHostCalls(t, h, out)
 	}
 }
+
+// flipSnapshots makes every other func call read the other snapshot, the way
+// concurrent wasm instances with different 15 s snapshots would.
+func flipSnapshots(t *testing.T, a, b []menuItem, ta, tb []teamItem) template.FuncMap {
+	t.Helper()
+	n := 0
+	flip := func() {
+		n++
+		if n%2 == 0 {
+			menuSnap, teamSnap = b, tb
+		} else {
+			menuSnap, teamSnap = a, ta
+		}
+	}
+	fm := template.FuncMap{}
+	for k, v := range sectionFuncs {
+		fm[k] = v
+	}
+	menu, team := pluginFunc(safe(menuFunc)), pluginFunc(safe(teamFunc))
+	fm["plugin_service_booking_menu"] = func(args ...any) (string, error) { flip(); return menu(args...) }
+	fm["plugin_service_booking_team"] = func(args ...any) (string, error) { flip(); return team(args...) }
+	return fm
+}
+
+func renderWith(t *testing.T, fm template.FuncMap, name string) string {
+	t.Helper()
+	tpl, err := template.New(name).Funcs(fm).ParseFiles("sections/" + name + ".html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sb strings.Builder
+	if err := tpl.ExecuteTemplate(&sb, "section-"+name, map[string]any{"Content": nil}); err != nil {
+		t.Fatal(err)
+	}
+	return sb.String()
+}

@@ -120,3 +120,27 @@ func TestServiceMenuNoHostCalls(t *testing.T) {
 	h := withCatalog(t, fixtureMenu(), nil)
 	noHostCalls(t, h, renderSection(t, "service_menu", map[string]any{"title": "x"}))
 }
+
+// Two snapshots that disagree on order must never give one row the name of a
+// service and the link, price or Book button of another.
+func TestServiceMenuRowStaysConsistentAcrossSnapshots(t *testing.T) {
+	cut := menuItem{ID: "svc-cut", Slug: "cut", Path: "/services/cut", Name: "Cut", Price: "52", Bookable: true}
+	root := menuItem{ID: "svc-root", Slug: "root", Path: "/services/root", Name: "Root", Price: "68", Bookable: true}
+	withCatalog(t, nil, nil)
+	out := renderWith(t, flipSnapshots(t, []menuItem{cut, root}, []menuItem{root, cut}, nil, nil), "service_menu")
+	items := strings.Split(out, `<li class="sbk-menu__item">`)[1:]
+	if len(items) == 0 {
+		t.Fatalf("no rows: %s", out)
+	}
+	for _, li := range items {
+		for _, s := range []menuItem{cut, root} {
+			if strings.Contains(li, ">"+s.Name+"</a>") {
+				for _, want := range []string{`href="` + s.Path + `"`, ">" + s.Price + "<", "service=" + s.ID + `"`} {
+					if !strings.Contains(li, want) {
+						t.Errorf("%s row lacks %q: %s", s.Name, want, li)
+					}
+				}
+			}
+		}
+	}
+}

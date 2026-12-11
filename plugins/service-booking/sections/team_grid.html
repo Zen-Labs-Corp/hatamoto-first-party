@@ -1,6 +1,6 @@
 {{define "section-team_grid"}}{{$title := ""}}{{with .Content}}{{with .title}}{{$title = .}}{{end}}{{end}}{{if plugin_service_booking_team 0 "name"}}<section class="sbk sbk-team">{{with $title}}<h2>{{.}}</h2>{{end}}<ul>
-{{range $i := 100}}{{$n := plugin_service_booking_team $i "name"}}{{if not $n}}{{break}}{{end}}<li class="sbk-team__card">{{with plugin_service_booking_team $i "photo"}}<img src="{{.}}" alt="" loading="lazy">{{end}}
-<h3><a href="{{plugin_service_booking_team $i "url"}}">{{$n}}</a></h3>{{with plugin_service_booking_team $i "role"}}<p>{{.}}</p>{{end}}
-{{$sp := plugin_service_booking_team $i "specs"}}{{$d := plugin_service_booking_team $i "days"}}{{if or $sp $d}}<p>{{$sp}}{{if and $sp $d}} · {{end}}{{with $d}}In {{.}}{{end}}</p>{{end}}
-{{with plugin_service_booking_team $i "book"}}<a class="sbk-book-btn" href="{{.}}">Book with {{$n}}</a>{{end}}</li>{{end}}
+{{range $i := 100}}{{$id := plugin_service_booking_team $i "id"}}{{if not $id}}{{break}}{{end}}{{$n := plugin_service_booking_team $id "name"}}{{if $n}}<li class="sbk-team__card">{{with plugin_service_booking_team $id "photo"}}<img src="{{.}}" alt="" loading="lazy">{{end}}
+<h3><a href="{{plugin_service_booking_team $id "url"}}">{{$n}}</a></h3>{{with plugin_service_booking_team $id "role"}}<p>{{.}}</p>{{end}}
+{{$sp := plugin_service_booking_team $id "specs"}}{{$d := plugin_service_booking_team $id "days"}}{{if or $sp $d}}<p>{{$sp}}{{if and $sp $d}} · {{end}}{{with $d}}In {{.}}{{end}}</p>{{end}}
+{{with plugin_service_booking_team $id "book"}}<a class="sbk-book-btn" href="{{.}}">Book with {{$n}}</a>{{end}}</li>{{end}}{{end}}
 </ul></section>{{end}}{{end}}

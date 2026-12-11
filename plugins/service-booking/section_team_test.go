@@ -65,3 +65,28 @@ func TestTeamGridPhotoEscaped(t *testing.T) {
 		t.Errorf("photo: %s", out)
 	}
 }
+
+func TestTeamGridRowStaysConsistentAcrossSnapshots(t *testing.T) {
+	priya := teamItem{ID: "team-priya", Path: "/team/priya", Name: "Priya", Role: "Senior stylist", Bookable: true}
+	mia := teamItem{ID: "team-mia", Path: "/team/mia", Name: "Mia", Role: "Colourist"}
+	withCatalog(t, nil, nil)
+	out := renderWith(t, flipSnapshots(t, nil, nil, []teamItem{priya, mia}, []teamItem{mia, priya}), "team_grid")
+	cards := strings.Split(out, `<li class="sbk-team__card">`)[1:]
+	if len(cards) == 0 {
+		t.Fatalf("no cards: %s", out)
+	}
+	for _, c := range cards {
+		switch {
+		case strings.Contains(c, ">Priya</a>"):
+			if !strings.Contains(c, `href="/team/priya"`) || !strings.Contains(c, "Senior stylist") || !strings.Contains(c, "staff=team-priya") || strings.Contains(c, "Colourist") {
+				t.Errorf("Priya card mixed: %s", c)
+			}
+		case strings.Contains(c, ">Mia</a>"):
+			if !strings.Contains(c, `href="/team/mia"`) || !strings.Contains(c, "Colourist") || strings.Contains(c, "sbk-book-btn") {
+				t.Errorf("Mia card mixed: %s", c)
+			}
+		default:
+			t.Errorf("unknown card: %s", c)
+		}
+	}
+}
