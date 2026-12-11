@@ -106,7 +106,7 @@ func TestSessionFormPickupGolden(t *testing.T) {
 	form := sessionForm(sessionOrder("collection"), testFlow(), "https://shop.example", cartmath.Rate{})
 	checkSessionKeys(t, form)
 	for k := range form {
-		if strings.Contains(k, "shipping") || strings.Contains(k, "tax_behavior") || strings.Contains(k, "automatic_tax") || strings.Contains(k, "phone") || strings.Contains(k, "invoice") || strings.Contains(k, "promotion") {
+		if strings.Contains(k, "shipping") || strings.Contains(k, "automatic_tax") || strings.Contains(k, "phone") || strings.Contains(k, "invoice") || strings.Contains(k, "promotion") {
 			t.Errorf("pickup form has %q", k)
 		}
 	}
@@ -379,5 +379,86 @@ func TestStripeRefundRefusesBadInputWithoutAFetch(t *testing.T) {
 	}
 	if len(h.fetches) != 0 {
 		t.Errorf("%d calls reached the host", len(h.fetches))
+	}
+}
+
+// exclusiveOrder is a delivery order whose total holds the table-mode tax on top.
+func exclusiveOrder() orderView {
+	o := sessionOrder("delivery")
+	o.ItemsTotal, o.Total, o.TaxIncluded = 3250, 3250+495+749, 749
+	return o
+}
+
+func TestSessionFormExclusiveTaxLine(t *testing.T) {
+	f := testFlow()
+	f.InclTax, f.TaxMode = false, taxTable
+	form := sessionForm(exclusiveOrder(), f, "https://shop.example", stdRate)
+	checkSessionKeys(t, form)
+	for k, want := range map[string]string{
+		"line_items[2][quantity]":                               "1",
+		"line_items[2][price_data][unit_amount]":                "749",
+		"line_items[2][price_data][currency]":                   "gbp",
+		"line_items[2][price_data][product_data][name]":         "Tax",
+		"line_items[2][price_data][tax_behavior]":               "exclusive",
+		"line_items[0][price_data][tax_behavior]":               "exclusive",
+		"line_items[1][price_data][tax_behavior]":               "exclusive",
+		"shipping_options[0][shipping_rate_data][tax_behavior]": "exclusive",
+	} {
+		if got := form.Get(k); got != want {
+			t.Errorf("%s = %q, want %q", k, got, want)
+		}
+	}
+	if form.Has("line_items[3][quantity]") || form.Has("automatic_tax[enabled]") {
+		t.Errorf("table mode form: %v", form)
+	}
+}
+
+func TestSessionFormInclusiveTableKeepsUnits(t *testing.T) {
+	f := testFlow()
+	f.TaxMode = taxTable
+	o := sessionOrder("delivery")
+	o.ItemsTotal, o.Total, o.TaxIncluded = 3250, 3250+495, 457
+	form := sessionForm(o, f, "https://shop.example", stdRate)
+	if form.Has("line_items[2][quantity]") {
+		t.Error("an inclusive order got a Tax line")
+	}
+	if form.Get("line_items[0][price_data][unit_amount]") != "1200" || form.Get("line_items[0][price_data][tax_behavior]") != "inclusive" ||
+		form.Get("shipping_options[0][shipping_rate_data][tax_behavior]") != "inclusive" {
+		t.Errorf("inclusive form: %v", form)
+	}
+}
+
+func TestSessionFormTaxModes(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		mode     string
+		autoTax  bool
+		wantAuto bool
+	}{
+		{"flat", taxFlat, false, false}, {"table", taxTable, false, false}, {"stripe mode", taxStripe, false, true},
+		{"0.1 switch", taxFlat, true, true},
+	} {
+		f := testFlow()
+		f.TaxMode, f.AutoTax = c.mode, c.autoTax
+		form := sessionForm(sessionOrder("delivery"), f, "https://shop.example", stdRate)
+		if got := form.Get("automatic_tax[enabled]") == "true"; got != c.wantAuto {
+			t.Errorf("%s: automatic_tax = %v", c.name, got)
+		}
+		if form.Get("line_items[0][price_data][tax_behavior]") == "" {
+			t.Errorf("%s: a line has no tax_behavior", c.name)
+		}
+	}
+}
+
+func TestSessionFormTaxIDCollection(t *testing.T) {
+	f := testFlow()
+	if sessionForm(sessionOrder("delivery"), f, "https://shop.example", stdRate).Has("tax_id_collection[enabled]") {
+		t.Error("tax ids collected without the setting")
+	}
+	f.TaxIDs = true
+	form := sessionForm(sessionOrder("collection"), f, "https://shop.example", cartmath.Rate{})
+	checkSessionKeys(t, form)
+	if form.Get("tax_id_collection[enabled]") != "true" {
+		t.Errorf("form: %v", form)
 	}
 }

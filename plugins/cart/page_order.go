@@ -92,6 +92,9 @@ func orderPage(p sdk.PageContext) sdk.PageContext {
 		label = "Collect from " + o.Pickup.Name
 	}
 	rows = append(rows, map[string]any{"name": label, "amount_text": priceText(o.ShippingTotal, cur)})
+	if t := o.exclusiveTax(); t > 0 {
+		rows = append(rows, map[string]any{"name": "Tax", "amount_text": cartmath.Full(t, cur)})
+	}
 	c["rows"] = rows
 
 	word := statusWord(o.Status)

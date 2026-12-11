@@ -190,3 +190,15 @@ func TestPageOrderNotFound(t *testing.T) {
 		t.Errorf("blocks = %+v", out.Blocks)
 	}
 }
+
+func TestPageOrderTaxRowOnlyWhenExclusive(t *testing.T) {
+	orderHost(t, orderJSON(map[string]any{"tax_included": 659, "total": 3954, "paid_amount": 3954}))
+	html := orderHTML(t, orderIn(testToken))
+	wantAll(t, html, "Tracked 48</dt><dd>£3.95", "Tax</dt><dd>£6.59", `<p class="cart-total">Paid £39.54</p>`)
+
+	// prices that include the tax: the stored tax is inside the total, no extra row
+	orderHost(t, orderJSON(map[string]any{"tax_included": 549}))
+	if html := orderHTML(t, orderIn(testToken)); strings.Contains(html, "Tax</dt>") {
+		t.Errorf("an inclusive order shows a Tax row: %s", html)
+	}
+}

@@ -148,9 +148,16 @@ func sessionForm(o orderView, f flow, origin string, rate cartmath.Rate) url.Val
 		if l.TaxCode != "" {
 			v.Set(p+"[price_data][product_data][tax_code]", l.TaxCode)
 		}
-		if f.AutoTax {
-			v.Set(p+"[price_data][tax_behavior]", taxBehavior(f))
-		}
+		v.Set(p+"[price_data][tax_behavior]", taxBehavior(f))
+	}
+	if t := o.exclusiveTax(); t > 0 {
+		// the tax of table mode with prices that exclude it: one line, from the stored order
+		p := "line_items[" + strconv.Itoa(len(o.Lines)) + "]"
+		v.Set(p+"[quantity]", "1")
+		v.Set(p+"[price_data][currency]", cur)
+		v.Set(p+"[price_data][unit_amount]", strconv.FormatInt(t, 10))
+		v.Set(p+"[price_data][product_data][name]", "Tax")
+		v.Set(p+"[price_data][tax_behavior]", "exclusive")
 	}
 	if o.Method == "delivery" {
 		v.Set("shipping_address_collection[allowed_countries][0]", o.Country)
@@ -165,9 +172,7 @@ func sessionForm(o orderView, f flow, origin string, rate cartmath.Rate) url.Val
 			v.Set(s+"[delivery_estimate][maximum][unit]", "business_day")
 			v.Set(s+"[delivery_estimate][maximum][value]", strconv.Itoa(rate.DaysMax))
 		}
-		if f.AutoTax {
-			v.Set(s+"[tax_behavior]", taxBehavior(f))
-		}
+		v.Set(s+"[tax_behavior]", taxBehavior(f))
 	}
 	if f.Phone {
 		v.Set("phone_number_collection[enabled]", "true")
@@ -175,8 +180,11 @@ func sessionForm(o orderView, f flow, origin string, rate cartmath.Rate) url.Val
 	if f.Promo {
 		v.Set("allow_promotion_codes", "true")
 	}
-	if f.AutoTax {
+	if f.taxMode() == taxStripe {
 		v.Set("automatic_tax[enabled]", "true")
+	}
+	if f.TaxIDs {
+		v.Set("tax_id_collection[enabled]", "true")
 	}
 	if f.Invoice {
 		v.Set("invoice_creation[enabled]", "true")

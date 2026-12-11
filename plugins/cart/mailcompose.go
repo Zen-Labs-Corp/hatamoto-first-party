@@ -135,6 +135,9 @@ func orderRows(o *orderView) [][2]string {
 		label = "Collect from " + plainText(o.Pickup.Name, false)
 	}
 	rows = append(rows, [2]string{label, priceText(o.ShippingTotal, o.Currency)})
+	if t := o.exclusiveTax(); t > 0 {
+		rows = append(rows, [2]string{"Tax", cartmath.Full(t, o.Currency)})
+	}
 	paid := o.Total
 	if o.PaidAmount != nil {
 		paid = *o.PaidAmount

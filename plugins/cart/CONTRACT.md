@@ -688,6 +688,13 @@ Appended to section 16.1; the keys there keep their meaning. Value is the defaul
 
 36 settings keys after 0.4 (27 plus 9; `variants_cap` is not one).
 
+Tax at payment. The effective mode is `stripe` when `stripe_automatic_tax` is true, else `tax_mode`.
+
+- `flat`: the 0.1 rule. With prices that include tax the stored tax is the part of the total at `tax_rate_percent`; with prices that exclude tax nothing is added.
+- `table`: the country is the shipping country (`shop_country` for a collection) and the region is the value chosen on `/checkout` (a subdivision code without the country prefix, empty when none). A line takes the `tax_rates` row of its place and class, the region row first and then the country row; an empty class is `standard`; no row means no tax. Shipping is taxed at the `standard` rate of the place when that row has `shipping_taxed`. Lines with the same rate are taxed together, rounded half up (amount times rate over 10000 for prices that exclude tax, over 10000 plus the rate for prices that include it) and spread over the lines by largest remainder, ties to the lower line. Only the sum is stored, in `orders.tax_included`. With prices that include tax the unit amounts and `total` stay items plus shipping. With prices that exclude tax `total` is items plus shipping plus tax, and the Stripe session gets one more line item named `Tax` (quantity 1, amount `tax_included`).
+- `stripe`: `automatic_tax[enabled]` is set and `tax_included` is 0.
+- In every mode each line item and the shipping option carry `tax_behavior`: `inclusive` when `prices_include_tax`, else `exclusive`. `tax_id_collection[enabled]` is set when `tax_id_collection` is true. Amounts always come from the stored order, never from a new calculation.
+
 ## 29. Emails 0.2 to 0.4
 
 `mail_texts.name` is the email name. 0.2 makes 14 emails editable: the 13 of section 16.2 plus `orders_lookup`.

@@ -98,6 +98,15 @@ type orderPickup struct {
 	ReadyText    string `json:"ready_text"`
 }
 
+// exclusiveTax is the tax added on top of the prices: set only when the
+// order's total is items + shipping + tax (table mode, prices without tax).
+func (o *orderView) exclusiveTax() int64 {
+	if o.TaxIncluded > 0 && o.Total == o.ItemsTotal+o.ShippingTotal+o.TaxIncluded {
+		return o.TaxIncluded
+	}
+	return 0
+}
+
 // orderLine is one stored line of an order.
 type orderLine struct {
 	Pos          int    `json:"pos"`

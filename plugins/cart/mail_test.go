@@ -582,3 +582,15 @@ func TestValidTrackingURL(t *testing.T) {
 		}
 	}
 }
+
+func TestMailComposeTaxRowOnlyWhenExclusive(t *testing.T) {
+	h := newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com", "tax_included": 659, "total": 3954, "paid_amount": 3954}))
+	m := composeOne(t, h, mailOrderConfirmed)
+	if !strings.Contains(m.Text, "Tracked 48: £3.95\nTax: £6.59\nPaid: £39.54\n") {
+		t.Errorf("text:\n%s", m.Text)
+	}
+	h = newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com", "tax_included": 549}))
+	if m := composeOne(t, h, mailOrderConfirmed); strings.Contains(m.Text, "Tax:") {
+		t.Errorf("an inclusive order lists a Tax row:\n%s", m.Text)
+	}
+}
