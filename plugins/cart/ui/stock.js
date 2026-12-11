@@ -9,6 +9,8 @@ const StockTab = (() => {
   const HEADS = ["Product", "Variant", "SKU", "On hand", "In carts", "Status"];
 
   const panel = () => $("#panel-stock");
+  // moveCache holds the moves of a product (GET /admin/products/{id}) once read.
+  const moveCache = new Map();
 
   async function open() {
     const data = await run(() => api("GET", "/admin/stock"));
@@ -16,7 +18,8 @@ const StockTab = (() => {
     const head = el("div", { className: "row between" }, el("h2", { textContent: "Stock" }),
       el("span", { textContent: `${data.low} low`, className: data.low > 0 ? "stock-warn" : "muted" }));
     const body = el("tbody");
-    for (const r of data.rows || []) body.append(row(r));
+    moveCache.clear();
+    for (const r of data.rows || []) body.append(...row(r));
     const out = [head];
     if (!(data.rows || []).length) out.push(p("No products yet. Add them in Content.", "muted"));
     else {
@@ -62,8 +65,24 @@ const StockTab = (() => {
     } else {
       onHand.append("not tracked ", named(button("Track", () => act({ on_hand: 0, was: r.on_hand, track: true }, "Now tracked, with 0 on hand.")), `Track ${what}`), " ", msg);
     }
-    return labelRow(HEADS, name, cell(r.variant || "-"), cell(r.sku || ""), onHand,
-      el("td", { className: "num", textContent: String(r.in_carts) }), cell(STATE[r.state] || r.state));
+    const history = el("tr", { className: "history", hidden: true });
+    const status = cell(STATE[r.state] || r.state, " ", named(button("History", () => toggleHistory(r, history)), `History: ${what}`));
+    const main = labelRow(HEADS, name, cell(r.variant || "-"), cell(r.sku || ""), onHand,
+      el("td", { className: "num", textContent: String(r.in_carts) }), status);
+    return [main, history];
+  }
+
+  // toggleHistory shows the newest 20 stock moves of a row under it. The moves
+  // of a product come with its product read, fetched once per product.
+  async function toggleHistory(r, tr) {
+    if (!tr.hidden) { tr.hidden = true; return; }
+    if (!moveCache.has(r.product_id)) {
+      const data = await run(() => api("GET", `/admin/products/${encodeURIComponent(r.product_id)}`));
+      if (!data) return;
+      moveCache.set(r.product_id, data.moves || {});
+    }
+    tr.replaceChildren(el("td", { colSpan: HEADS.length }, historyList(moveCache.get(r.product_id)[r.variant_key] || [])));
+    tr.hidden = false;
   }
 
   return { open };
