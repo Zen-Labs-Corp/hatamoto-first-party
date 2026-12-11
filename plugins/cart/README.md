@@ -25,12 +25,13 @@ The buy box with variants and live stock on product pages, the cart page with it
 - **Right of withdrawal** (`withdrawal`): `auto` (on when the shop country is in the EU), `on` or `off`. **Withdrawal days** (14 to 365) and **Grace days after sending** (0 to 60) set the window.
 - **Return address**: printed on the withdrawal receipt and email. **Return window (days)**: shown in the structured data as the return policy (0 means no returns).
 - **Keep order contact data (years)** (`retention_years`, 1 to 12, default 6): see Data kept.
+- **New variants at zero stock** (`oversell_default`, `deny` or `continue`): the rule a variant gets when the Products tab adds it. Each variant can be changed afterwards.
 - **Product feed** (`feed_enabled`): serves `/p/cart/feed.xml`.
 
 ## Product data for search and cards
 
 - Every published product page carries `Product` structured data (JSON-LD): name, brand, GTIN, image, description, category, facts, an `Offer` (or an `AggregateOffer` with one offer per variant), delivery details from the delivery zones and the return policy. Availability follows the live stock. The cart's offer, in the shop currency, replaces the generic offer the site adds from the price. If the stock cannot be read, the page carries no offer rather than a wrong one.
-- The page builder source `products` lists products as cards: `title`, `url`, `image`, and the attributes `id`, `price_text` ("from £14" when variants differ) and `availability` (`in_stock`, `low`, `sold_out`, `untracked`). Parameters: `category` (a term slug, or `kind:slug`) and `ids` (a comma list). One call reads the stock of all cards at once.
+- The page builder source `products` lists products as cards: `title`, `url`, `image`, and the attributes `id`, `price_text` ("from £14" when variants differ), `compare_text` (the compare-at price of the cheapest variant, empty when none) and `availability` (`in_stock`, `low`, `sold_out`, `untracked`). Parameters: `category` (a term slug, or `kind:slug`) and `ids` (a comma list). One call reads the stock of all cards at once.
 - The template function `plugin_cart_availability` takes a product entry id and returns "Sold out", "Only N left" or an empty text; it never fails a page. Badges can be up to one page-cache lifetime late.
 
 ## Free listings feed
@@ -57,15 +58,26 @@ The buyer's page is `/order?t=<token>`: the token is a random 128-bit secret in 
 
 ## Admin
 
-The **Shop** page in the admin has four tabs (Tax only for the owner). Owners and editors can see and work orders (pack, print a slip, mark shipped with a tracking link, mark ready and collected) and correct stock. Only the owner can refund, cancel, export the CSV and change zones and pickup places.
+The **Shop** page in the admin has five tabs (Tax only for the owner). Owners and editors can see and work orders (pack, print a slip, mark shipped with a tracking link, mark ready and collected), correct stock and look at products and their variants. Only the owner can refund, cancel, export the CSV and change zones, pickup places and tax rates.
 
 - **Orders**: To pack, To collect, Shipped, Withdrawals and All, with counts. An order paid for an address outside its zone's regions is flagged "paid, check address" and comes first in To pack. The detail shows the customer, address or pickup place, lines, note and region. The packing slip (order number, date, address or pickup place, lines with SKU and quantity, note) has a "Hide prices" tick for gift orders; print it from the browser, the page cannot open a print dialog.
 - **Refunds** (owner): full or part, through Stripe, with an optional "put items back in stock" that returns the chosen quantities of counted lines in the same step as the refund is recorded. A failed Stripe call changes nothing. Cancelling a paid order can refund what is left and restock in one step. Refunds made in the Stripe dashboard are not mirrored here.
 - **CSV** (owner): shown in a box to copy, as the page cannot download. Columns: `number`, `created_utc`, `status`, `method`, `name`, `email`, `phone`, `address_line1`, `address_line2`, `city`, `state`, `postal_code`, `country`, `items`, `subtotal`, `delivery`, `tax`, `total`, `refunded`, `currency`, `note`, `region`, `address_check`. Cells that start with `=`, `+`, `-` or `@` are prefixed with `'`. It holds personal data: handle it as such.
 - **Stock**: one row per variant with the on-hand count to edit in place. A count below the units held in open checkouts is refused. "Stop tracking" lets a variant sell without limit; untracked variants never reserve or run out. A product whose max per order does not fit its step or minimum is flagged. The product itself is edited in Content.
+- **Products**: one row per product, opened into its options and variant grid (see Variants below). The owner edits options, prices, compare-at prices, SKUs, the tax class of each row (standard, reduced or zero; it applies when the tax mode is table) and the at-zero rule, and archives variants. Editors see the same grid and change stock counts only. "Edit content" opens the product in the editor on cores that support it, and is plain text on older ones. Each row has a History button with its newest 20 stock changes.
 - **Low-stock email**: once a day, on the first hourly check at or after the **Low-stock hour** (UTC, minutes rounded down to the hour), the owner gets a list of tracked variants at or below the **Low-stock threshold**, only when the list is not empty and differs from the previous day's check (a check that sent nothing still counts as the previous one).
 - **Delivery** (owner): zones (at most 10) with countries, up to 5 rates and an optional "Only these regions" list of up to 50 state codes or postcode starts, each included or excluded; up to 3 pickup places. A rate is priced flat, by the total weight of the order (grams) or by the order value, in up to 8 bands: the first band starts at 0, each starts where the one before ends and the last has no upper limit. Weight rates need a weight on the product or variant; Stock flags lines without one. A rate with postcode starts is local delivery: it is offered only when the buyer's postcode begins with one of them (spaces and case are ignored), and a minimum order hides any rate below that subtotal, with a "Local delivery from" hint at checkout. The postcode is checked at checkout only, not against the address Stripe collects.
 - **Tax** (owner): the tax table, one row per country or per state with a standard and a reduced rate and whether shipping is taxed. It is used when the tax mode is `table`. With an empty table the one-rate setting is shown as a row you can save. The mode and the VAT number switch are changed in Settings. In table mode prices that include tax keep their amounts and the tax is the part inside the total; prices that exclude tax get the tax added to the total, shown as a Tax line in Stripe Checkout, on the order page and in the emails. A place missing from the table is not taxed.
+
+## Variants
+
+A product has up to three options (at most 20 values each) and at most 250 variants, one per combination. The Products tab builds the grid from the options. The first time a product is opened there, the variant list of its entry is copied into the plugin's own table, once. Until then, and for any product without rows in the table, the entry's variants stay in use (at most 100). An entry with more variants than one option takes (20) is not copied: the Products tab shows a notice instead of the grid and refuses option saves until the entry is reduced.
+
+A variant's price, SKU, barcode, weight and image fall back to the product's when left empty: an empty price means "the product price", so changing the product price still reaches such variants. Removing an option value archives its variants instead of deleting them, so orders, stock and history keep pointing at them, and adding the value back restores the same variants.
+
+Roles: the owner edits options, prices, the tax class (used when the tax mode is table) and archive; editors can open the grid and set stock counts, nothing else. Cost is only ever sent to the owner and never appears on the site, in structured data or in the feed.
+
+At zero stock a variant either stops selling (the default) or keeps selling. A keep-selling variant holds the units that are free; when the free units do not cover the quantity, the line is taken as back-ordered: it holds nothing, leaves the stock count unchanged and is marked on the order page and the packing slip with the variant's note (or "Back-ordered").
 
 ## A5 manual round trip
 
@@ -92,7 +104,7 @@ Both are strictly necessary and set only when the visitor changes the cart or a 
 
 Carts, cart lines and an optional order note, in `plugin_cart`. The catalogue stores no personal data (a note is free text the visitor writes). A cart is pruned 30 days after its last change.
 
-Orders, their lines, the delivery zones and pickup points, and the mail queue are kept in the same schema. A paid order holds the name, email, phone and delivery address Stripe collected; card data never reaches the site. Queued mail is deleted once sent.
+Orders, their lines, the delivery zones and pickup points, the product options and variants, the stock history (change, reason, order number and the staff member's id, or "system") and the mail queue are kept in the same schema. A paid order holds the name, email, phone and delivery address Stripe collected; card data never reaches the site. Queued mail is deleted once sent.
 
 A withdrawal request stores the time, the chosen lines and nothing else: no name or address of its own.
 

@@ -39,6 +39,9 @@ const (
 	// Form fields (section 19).
 	fieldEntry   = "entry"
 	fieldVariant = "variant"
+	fieldOpt1    = "o1" // option values of POST /add, positions 1 to 3 (section 25)
+	fieldOpt2    = "o2"
+	fieldOpt3    = "o3"
 	fieldQty     = "qty"
 	fieldNote    = "note"
 
@@ -89,13 +92,14 @@ const (
 	kNoWithdrawal = "no_withdrawal"
 
 	// Settings (section 16.1).
-	sShopCountry   = "shop_country"
-	sCurrency      = "currency"
-	sPricesInclTax = "prices_include_tax"
-	sTaxRate       = "tax_rate_percent"
-	sNewStock      = "new_product_stock"
-	sLowStock      = "low_stock_threshold"
-	sLowStockHour  = "low_stock_hour"
+	sShopCountry     = "shop_country"
+	sCurrency        = "currency"
+	sPricesInclTax   = "prices_include_tax"
+	sTaxRate         = "tax_rate_percent"
+	sNewStock        = "new_product_stock"
+	sOversellDefault = "oversell_default"
+	sLowStock        = "low_stock_threshold"
+	sLowStockHour    = "low_stock_hour"
 
 	sShopName     = "shop_name"
 	sAutoTax      = "stripe_automatic_tax"
@@ -132,8 +136,16 @@ const (
 	maxSpecLabel = 40
 	maxSpecValue = 120
 	maxNote      = 500
-	maxVariants  = 100
-	maxPickups   = 3 // max_pickup_locations, a code limit (section 15)
+	maxVariants  = 100 // the entry fallback cap
+	variantsCap  = 250 // variants_cap, a code limit (section 28): the table cap
+	maxOptions   = 3   // max_options, a code limit (section 24)
+
+	maxOptionValues   = 20 // values per option
+	maxOptionNameLen  = 40 // characters of an option name
+	maxOptionValueLen = 40 // characters of an option value (option1 to option3)
+	oversellDeny      = "deny"
+	oversellContinue  = "continue"
+	maxPickups        = 3 // max_pickup_locations, a code limit (section 15)
 
 	// Email kinds written by this part (section 16.2).
 	mailOrderConfirmed    = "order_confirmed"

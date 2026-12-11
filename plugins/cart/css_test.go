@@ -72,3 +72,23 @@ func TestCartNoticeFocusOutline(t *testing.T) {
 		t.Errorf("plugin.css lacks %q", want)
 	}
 }
+
+// The option groups and the pairs table of the buy box have base styles, so
+// they look like the single-option radios under a theme that styles only those.
+// An unavailable value is struck through, never dimmed: its text keeps contrast.
+func TestBuyBoxOptionStyles(t *testing.T) {
+	css := readFile(t, "assets/plugin.css")
+	for _, want := range []string{
+		".cart-opt{border:0", ".cart-opt__group{display:flex", ".cart-opt__value{", ".cart-opt__value.is-unavailable{text-decoration:line-through}",
+		".cart-pairs{border-collapse:collapse", ".cart-pairs th,.cart-pairs td{",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("plugin.css lacks %q", want)
+		}
+	}
+	for _, rule := range strings.Split(css, "}") {
+		if strings.Contains(rule, "is-unavailable") && strings.Contains(rule, "opacity") {
+			t.Errorf("unavailable values are dimmed: %q", rule)
+		}
+	}
+}

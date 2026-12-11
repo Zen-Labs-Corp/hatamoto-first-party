@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/url"
 	"strconv"
 	"strings"
@@ -57,6 +58,52 @@ func statusWord(status string) string {
 	return ""
 }
 
+// sqlBackorderTexts reads the back-order text of the variants in $1, a JSON
+// list of {p, k} pairs, as an object keyed "product/variant".
+const sqlBackorderTexts = `SELECT COALESCE(jsonb_object_agg(product_id || '/' || key, oversell_text), '{}'::jsonb) FROM variants
+  WHERE (product_id, key) IN (SELECT x.p, x.k FROM jsonb_to_recordset($1::jsonb) AS x(p text, k text))`
+
+// backorderWord is what a back-ordered line says when its variant has no text
+// of its own, or the text cannot be read.
+const backorderWord = "Back-ordered"
+
+// backorderTexts returns the back-order word of each given line key
+// ("product/variant"): the variant's own text, else the plain word. It reads
+// the table once, and not at all when no line is back-ordered. A read error
+// gives the plain word: these pages only read, so they fail open.
+func backorderTexts(keys [][2]string) map[string]string {
+	out := map[string]string{}
+	if len(keys) == 0 {
+		return out
+	}
+	list := make([]map[string]string, len(keys))
+	for i, k := range keys {
+		list[i] = map[string]string{"p": k[0], "k": k[1]}
+	}
+	b, err := json.Marshal(list)
+	if err != nil {
+		return out
+	}
+	var texts map[string]string
+	if err := dbJSON(sqlBackorderTexts, &texts, string(b)); err != nil {
+		return out
+	}
+	for k, v := range texts {
+		if v != "" {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// backorderLabel is the text of one back-ordered line from backorderTexts.
+func backorderLabel(texts map[string]string, productID, key string) string {
+	if t := texts[productID+"/"+key]; t != "" {
+		return t
+	}
+	return backorderWord
+}
+
 // orderPage fills /order?t=: the stored order, its stages and where it goes.
 // It reads and never writes and never calls Stripe. An unknown or garbled
 // token is a plain "not found". A host error leaves the page as it was.
@@ -76,6 +123,13 @@ func orderPage(p sdk.PageContext) sdk.PageContext {
 	anonymised := o.AnonymisedAt != nil
 	c := map[string]any{"test_mode": f.testMode()}
 
+	var back [][2]string
+	for _, l := range o.Lines {
+		if l.Backordered {
+			back = append(back, [2]string{l.ProductID, l.VariantKey})
+		}
+	}
+	texts := backorderTexts(back)
 	var rows []map[string]any
 	for _, l := range o.Lines {
 		name := l.Name
@@ -84,6 +138,9 @@ func orderPage(p sdk.PageContext) sdk.PageContext {
 		}
 		if l.Qty > 1 {
 			name += " × " + strconv.Itoa(l.Qty)
+		}
+		if l.Backordered {
+			name += " (" + backorderLabel(texts, l.ProductID, l.VariantKey) + ")"
 		}
 		rows = append(rows, map[string]any{"name": name, "amount_text": cartmath.Full(l.Unit*int64(l.Qty), cur)})
 	}

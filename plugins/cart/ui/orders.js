@@ -262,7 +262,8 @@ const OrdersTab = (() => {
     head.push(el("div", { className: "slip-address" }, ...slipAddress(s).map((line) => el("div", { textContent: line }))));
     const tbody = el("tbody");
     for (const l of s.lines || []) {
-      const name = l.variant ? `${l.name}, ${l.variant}` : l.name;
+      let name = l.variant ? `${l.name}, ${l.variant}` : l.name;
+      if (l.backorder) name += ` (${l.backorder})`;
       const row = el("tr", {}, cell(name), cell(l.sku || ""), el("td", { className: "num", textContent: `\u00d7 ${l.qty}` }));
       if (l.unit !== undefined && s.totals) row.append(el("td", { className: "num", textContent: money(l.unit, s.totals.currency) }));
       tbody.append(row);

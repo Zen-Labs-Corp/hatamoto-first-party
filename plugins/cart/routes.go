@@ -23,6 +23,7 @@ const maxFormBody = 8192
 // settings is the part of the plugin settings the catalogue reads.
 type settings struct {
 	Currency, NewStock string
+	OversellDefault    string // oversell_default: deny or continue
 	LowStock           int    // low_stock_threshold, 0-999
 	LowStockHour       string // low_stock_hour "HH:MM", UTC
 }
@@ -35,7 +36,7 @@ var (
 // readSettings reads the settings with the contract defaults for a missing or
 // malformed value. It fails only when the host does.
 func readSettings() (settings, error) {
-	s := settings{Currency: "GBP", NewStock: "sold_out", LowStock: 3, LowStockHour: "08:00"}
+	s := settings{Currency: "GBP", NewStock: "sold_out", OversellDefault: oversellDeny, LowStock: 3, LowStockHour: "08:00"}
 	var raw map[string]any
 	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
 		return s, err
@@ -45,6 +46,9 @@ func readSettings() (settings, error) {
 	}
 	if n, _ := raw[sNewStock].(string); n == "untracked" {
 		s.NewStock = n
+	}
+	if n, _ := raw[sOversellDefault].(string); n == oversellContinue {
+		s.OversellDefault = n
 	}
 	if n, ok := raw[sLowStock].(float64); ok && n == math.Trunc(n) && n >= 0 && n <= 999 {
 		s.LowStock = int(n)
@@ -157,6 +161,7 @@ type request struct {
 	set    settings
 	p      product
 	v      variant
+	sel    int // the selection number of the option values, 0 for none
 	qty    int
 	cartID string // the id a write goes to
 	live   bool   // that cart exists
@@ -194,11 +199,17 @@ func prepare(form url.Values, cookie string, toCart bool) (*request, *sdk.HTTPRe
 	if lim := cartmath.LineCap(p.Rules.Step); qty < 1 || qty > lim {
 		return fail(p.Path, "qty", lim)
 	}
-	v, code := resolveVariant(p, key)
-	if code != "" {
-		return fail(p.Path, code, 0)
+	var v variant
+	sel := 0
+	if len(p.Options) > 0 && (form.Has(fieldOpt1) || form.Has(fieldOpt2) || form.Has(fieldOpt3)) {
+		v, code, sel = resolveOptions(p, [3]string{form.Get(fieldOpt1), form.Get(fieldOpt2), form.Get(fieldOpt3)})
+	} else {
+		v, code = resolveVariant(p, key)
 	}
-	rq := &request{set: s, p: p, v: v, qty: qty}
+	if code != "" {
+		return fail(p.Path, code, sel)
+	}
+	rq := &request{set: s, p: p, v: v, qty: qty, sel: sel}
 	id, live, err := liveCart(cookie)
 	if err != nil {
 		return fail(p.Path, "error", 0)
@@ -233,8 +244,12 @@ func (rq *request) commit(newQty int, path string) sdk.HTTPResponse {
 	if err != nil {
 		return refuse(path, "error", 0)
 	}
-	avail, tracked := available(stock, rq.v.Key, rq.set.NewStock)
+	avail, tracked, _ := availableFor(rq.p, stock, rq.v.Key, rq.set.NewStock)
 	if rf := cartmath.Stock(avail, tracked, newQty); rf.Code != "" {
+		if rf.Code == cartmath.CodeSoldOut && rq.sel > 0 {
+			// The page keeps the choice that sold out.
+			rf.N = rq.sel
+		}
 		return refuse(path, rf.Code, rf.N)
 	}
 	if err := saveLine(rq.cartID, rq.p.ID, rq.v.Key, newQty, rq.v.Price); err != nil {

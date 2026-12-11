@@ -38,9 +38,10 @@ th.num, td.num { text-align: right; white-space: nowrap; }
 .fields dt { color: var(--color-hai, #6b6b6b); }
 .fields dd { margin: 0; overflow-wrap: anywhere; }
 .edit th, .edit td { padding: 4px 6px 4px 0; }
-.edit input[type="number"] { width: 72px; }
+.edit input[type="number"] { width: 64px; }
 .edit input.money { width: 80px; }
-.edit input.code { width: 120px; }
+.edit input.code { width: 96px; }
+.edit input.note { width: 14em; max-width: 100%; }
 .edit input.pct { width: 72px; }
 .edit table.bands { width: auto; margin: 4px 0; }
 .slip-address { margin: 4px 0 8px; line-height: 1.35; }
@@ -48,6 +49,11 @@ th.num, td.num { text-align: right; white-space: nowrap; }
 .slip h2 + p { margin: 0 0 4px; }
 .slip { padding: 12px; border: 1px solid var(--color-kinu, #e2e0da); background: #fff; color: #000; }
 .stock-warn { color: var(--color-danger, #b3261e); }
+.chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 4px 0 8px; border: 1px solid var(--color-kinu, #e2e0da); border-radius: 10px; }
+.chip button { padding: 0 6px; border: 0; background: none; }
+.history-list { margin: 0; padding-left: 18px; }
+tr[hidden] { display: none !important; }
 .zone-card { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--color-kinu, #e2e0da); border-radius: 6px; }
 
 @media (max-width: 600px) {
@@ -62,6 +68,7 @@ th.num, td.num { text-align: right; white-space: nowrap; }
   table.stack td::before { content: attr(data-label); flex: none; color: var(--color-hai, #6b6b6b); font-weight: 600; text-align: left; }
   table.stack td.order-cell { justify-content: flex-start; }
   table.stack td > input[type="number"] { width: 80px; }
+  .edit input.note { width: 100%; }
 }
 
 @media print {

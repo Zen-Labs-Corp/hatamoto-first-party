@@ -41,6 +41,9 @@ type holdLine struct {
 	WeightG      int    `json:"weight_g"`
 	// NoWithdrawal is the product's flag at hold time; the order keeps it.
 	NoWithdrawal bool `json:"no_withdrawal"`
+	// Oversell is the variant's rule at hold time: "continue" sells past the
+	// free units, anything else (including "") is deny.
+	Oversell string `json:"oversell"`
 }
 
 // confirm is one confirmation text the buyer ticked.
@@ -72,32 +75,44 @@ const (
 	// $6 rate name, $7 pickup id, $8 pickup JSON, $9 country, $10 region,
 	// $11 currency, $12 items, $13 shipping, $14 total, $15 tax included,
 	// $16 confirms JSON, $17 hold until, $18 now, $19 untracked sales allowed,
-	// $20 lines JSON.
+	// $20 lines JSON. A continue line the free units cover is held like a deny
+	// line. One they do not cover holds nothing and is marked back-ordered; its
+	// stock row stays as it is. A deny line over the free units still trips the
+	// CHECK of the stock table, which aborts the whole statement.
 	reserveSQL = `WITH v AS (
-  SELECT * FROM jsonb_to_recordset($20::jsonb) AS x(pos int, product_id text, variant_key text, name text, variant_label text, sku text, tax_code text, unit bigint, qty int, weight_g int, no_withdrawal boolean)
+  SELECT * FROM jsonb_to_recordset($20::jsonb) AS x(pos int, product_id text, variant_key text, name text, variant_label text, sku text, tax_code text, unit bigint, qty int, weight_g int, no_withdrawal boolean, oversell text)
 ), need AS (
-  SELECT product_id, variant_key, sum(qty)::int AS q FROM v GROUP BY product_id, variant_key
+  SELECT product_id, variant_key, sum(qty)::int AS q, COALESCE(bool_or(oversell = 'continue'), false) AS cont FROM v GROUP BY product_id, variant_key
 ), lk AS (
   SELECT s.product_id, s.variant_key FROM stock s JOIN need USING (product_id, variant_key)
   ORDER BY s.product_id, s.variant_key FOR UPDATE OF s
+), ok AS (
+  SELECT (SELECT count(*) FROM lk) >= 0 AND ($19::boolean OR NOT EXISTS (
+    SELECT 1 FROM need WHERE NOT need.cont AND NOT EXISTS (
+      SELECT 1 FROM lk WHERE lk.product_id = need.product_id AND lk.variant_key = need.variant_key))) AS go
 ), r AS (
   UPDATE stock s SET reserved = s.reserved + need.q, updated_at = $18::timestamptz
   FROM need
   WHERE s.product_id = need.product_id AND s.variant_key = need.variant_key
-    AND s.tracked AND ($19::boolean OR (SELECT count(*) FROM lk) = (SELECT count(*) FROM need))
+    AND s.tracked AND (SELECT go FROM ok)
+    AND (NOT need.cont OR s.on_hand - s.reserved >= need.q)
   RETURNING s.product_id, s.variant_key
 ), o AS (
   INSERT INTO orders (token, cart_id, status, hold_state, hold_until, method, zone_id, rate_key, rate_name, pickup_id, pickup,
     country, region, currency, items_total, shipping_total, total, tax_included, confirms, terms_at, created_at, updated_at)
   SELECT $1, $2, 'pending', 'held', $17::timestamptz, $3, $4::bigint, $5, $6, $7::bigint, $8::jsonb,
     $9, $10, $11, $12, $13, $14, $15, $16::jsonb, $18::timestamptz, $18::timestamptz, $18::timestamptz
-  WHERE $19::boolean OR (SELECT count(*) FROM lk) = (SELECT count(*) FROM need)
+  WHERE (SELECT go FROM ok)
   RETURNING id
 ), l AS (
-  INSERT INTO order_lines (order_id, pos, product_id, variant_key, name, variant_label, sku, unit_amount, qty, tax_code, weight_g, tracked, no_withdrawal)
+  INSERT INTO order_lines (order_id, pos, product_id, variant_key, name, variant_label, sku, unit_amount, qty, tax_code, weight_g, tracked, no_withdrawal, backordered)
   SELECT o.id, v.pos, v.product_id, v.variant_key, v.name, v.variant_label, v.sku, v.unit, v.qty, v.tax_code, v.weight_g,
     EXISTS (SELECT 1 FROM r WHERE r.product_id = v.product_id AND r.variant_key = v.variant_key),
-    COALESCE(v.no_withdrawal, false)
+    COALESCE(v.no_withdrawal, false),
+    COALESCE(v.oversell = 'continue', false)
+      AND NOT EXISTS (SELECT 1 FROM r WHERE r.product_id = v.product_id AND r.variant_key = v.variant_key)
+      AND (EXISTS (SELECT 1 FROM stock s WHERE s.product_id = v.product_id AND s.variant_key = v.variant_key AND s.tracked)
+        OR (NOT $19::boolean AND NOT EXISTS (SELECT 1 FROM stock s WHERE s.product_id = v.product_id AND s.variant_key = v.variant_key)))
   FROM o, v
   RETURNING 1
 )
@@ -160,7 +175,7 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
     payment_intent = $3, paid_amount = $4, email = $5, name = $6, phone = $7, ship_name = $8, ship_line1 = $9, ship_line2 = $10,
     ship_city = $11, ship_state = $12, ship_postal_code = $13, ship_country = $14, address_check = $15::boolean
   FROM cur WHERE orders.id = cur.id
-  RETURNING orders.id, orders.cart_id, cur.was
+  RETURNING orders.id, orders.cart_id, orders.number, cur.was
 ), n AS (
   SELECT l.product_id, l.variant_key, sum(l.qty)::int AS q FROM order_lines l JOIN o ON l.order_id = o.id
   WHERE l.tracked GROUP BY l.product_id, l.variant_key
@@ -171,6 +186,11 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
   UPDATE stock s SET on_hand = s.on_hand - n.q, reserved = s.reserved - CASE WHEN o.was = 'held' THEN n.q ELSE 0 END, updated_at = $2::timestamptz
   FROM n, o
   WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
+  RETURNING s.product_id, s.variant_key
+), mv AS (
+  INSERT INTO stock_moves (product_id, variant_key, delta, reason, ref, actor, at)
+  SELECT st.product_id, st.variant_key, -n.q, 'sale', (SELECT number FROM o)::text, 'system', $2::timestamptz
+  FROM st JOIN n ON n.product_id = st.product_id AND n.variant_key = st.variant_key
   RETURNING 1
 ), m AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
@@ -203,7 +223,9 @@ SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o))`
 	reHoldSQL = `WITH cur AS (
   SELECT id FROM orders WHERE id = $1 AND hold_state = 'released' AND status = 'expired' FOR UPDATE
 ), n AS (
-  SELECT l.product_id, l.variant_key, sum(l.qty)::int AS q FROM order_lines l JOIN cur ON l.order_id = cur.id
+  SELECT l.product_id, l.variant_key, sum(l.qty)::int AS q, COALESCE(bool_or(va.oversell = 'continue'), false) AS cont
+  FROM order_lines l JOIN cur ON l.order_id = cur.id
+  LEFT JOIN variants va ON va.product_id = l.product_id AND va.key = l.variant_key
   WHERE l.tracked GROUP BY l.product_id, l.variant_key
 ), lk AS (
   SELECT s.product_id, s.variant_key FROM stock s JOIN n USING (product_id, variant_key)
@@ -212,9 +234,14 @@ SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM o))`
   UPDATE stock s SET reserved = s.reserved + n.q, updated_at = $3::timestamptz
   FROM n
   WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
+    AND (NOT n.cont OR s.on_hand - s.reserved >= n.q)
   RETURNING s.product_id, s.variant_key
 ), u AS (
-  UPDATE order_lines l SET tracked = EXISTS (SELECT 1 FROM r WHERE r.product_id = l.product_id AND r.variant_key = l.variant_key)
+  UPDATE order_lines l SET tracked = EXISTS (SELECT 1 FROM r WHERE r.product_id = l.product_id AND r.variant_key = l.variant_key),
+    backordered = l.backordered OR (
+      EXISTS (SELECT 1 FROM variants va WHERE va.product_id = l.product_id AND va.key = l.variant_key AND va.oversell = 'continue')
+      AND NOT EXISTS (SELECT 1 FROM r WHERE r.product_id = l.product_id AND r.variant_key = l.variant_key)
+      AND EXISTS (SELECT 1 FROM stock s WHERE s.product_id = l.product_id AND s.variant_key = l.variant_key AND s.tracked))
   FROM cur WHERE l.order_id = cur.id AND l.tracked
 ), o AS (
   UPDATE orders SET status = 'pending', hold_state = 'held', hold_until = $2::timestamptz, updated_at = $3::timestamptz
@@ -467,7 +494,8 @@ func reHold(orderID int64, until time.Time) error {
 //
 // $1 order id, $2 refunded_amount before, $3 amount refunded now (0 for a
 // cancel with nothing left to give back), $4 now, $5 restock JSON
-// [{pos, qty}], $6 cancel, $7 mail kind. A cancel needs everything paid to be
+// [{pos, qty}], $6 cancel, $7 mail kind, $8 the staff user id, written on the
+// restock move of each key that changed. A cancel needs everything paid to be
 // refunded after this statement.
 const settleSQL = `WITH o AS (
   UPDATE orders SET refunded_amount = refunded_amount + $3::bigint,
@@ -476,7 +504,7 @@ const settleSQL = `WITH o AS (
   WHERE id = $1::bigint AND refunded_amount = $2::bigint AND refunded_amount + $3::bigint <= COALESCE(paid_amount, 0)
     AND (($6::boolean AND status IN ('paid', 'paid_short', 'ready', 'refunded') AND refunded_amount + $3::bigint = COALESCE(paid_amount, 0))
       OR (NOT $6::boolean AND $3::bigint > 0 AND status IN ('paid', 'paid_short', 'shipped', 'ready', 'collected')))
-  RETURNING id, status, hold_state, refunded_amount
+  RETURNING id, number, status, hold_state, refunded_amount
 ), want AS (
   SELECT * FROM jsonb_to_recordset($5::jsonb) AS x(pos int, qty int)
 ), rl AS (
@@ -491,6 +519,11 @@ const settleSQL = `WITH o AS (
 ), st AS (
   UPDATE stock s SET on_hand = s.on_hand + n.q, updated_at = $4::timestamptz FROM n
   WHERE s.product_id = n.product_id AND s.variant_key = n.variant_key AND s.tracked AND (SELECT count(*) FROM lk) >= 0
+  RETURNING s.product_id, s.variant_key
+), mv AS (
+  INSERT INTO stock_moves (product_id, variant_key, delta, reason, ref, actor, at)
+  SELECT st.product_id, st.variant_key, n.q, 'restock', COALESCE((SELECT number FROM o)::text, ''), $8::text, $4::timestamptz
+  FROM st JOIN n ON n.product_id = st.product_id AND n.variant_key = st.variant_key
   RETURNING 1
 ), m AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
@@ -519,8 +552,9 @@ type settled struct {
 
 // settle books a refund (amount > 0) and/or a cancel after Stripe has
 // answered, putting the restock lines back on the shelf in the same statement.
-// before is the order's refunded_amount as read before the Stripe call.
-func settle(id, before, amount int64, restock []restockLine, cancel bool, kind string) (settled, error) {
+// before is the order's refunded_amount as read before the Stripe call; actor
+// is the staff user who did it.
+func settle(id, before, amount int64, restock []restockLine, cancel bool, kind, actor string) (settled, error) {
 	if restock == nil {
 		restock = []restockLine{}
 	}
@@ -531,15 +565,17 @@ func settle(id, before, amount int64, restock []restockLine, cancel bool, kind s
 	var res settled
 	err = retryDeadlock(func() error {
 		res = settled{}
-		return dbJSON(settleSQL, &res, id, before, amount, stamp(now()), string(list), cancel, kind)
+		return dbJSON(settleSQL, &res, id, before, amount, stamp(now()), string(list), cancel, kind, actor)
 	})
 	return res, err
 }
 
 // setStockSQL sets one variant's on-hand count or its tracking. $1 product,
-// $2 variant, $3 on_hand, $4 tracked, $5 was (NULL = the screen saw no row), $6 now.
-// It changes nothing when the row moved since the screen read it, or when the
-// change would drop on_hand below the units held in open checkouts.
+// $2 variant, $3 on_hand, $4 tracked, $5 was (NULL = the screen saw no row), $6 now,
+// $7 the staff user id. It changes nothing when the row moved since the screen
+// read it, or when the change would drop on_hand below the units held in open
+// checkouts. A tracked save that changes on_hand writes one count move with the
+// difference, in the same statement.
 const setStockSQL = `WITH cur AS (
   SELECT on_hand, reserved FROM stock WHERE product_id = $1 AND variant_key = $2 FOR UPDATE
 ), ins AS (
@@ -551,6 +587,12 @@ const setStockSQL = `WITH cur AS (
   UPDATE stock s SET on_hand = CASE WHEN $4::boolean THEN $3::int ELSE s.on_hand END, tracked = $4::boolean, updated_at = $6::timestamptz
   FROM cur WHERE s.product_id = $1 AND s.variant_key = $2 AND cur.on_hand = $5::int
     AND CASE WHEN $4::boolean THEN $3::int >= cur.reserved ELSE cur.reserved = 0 END
+  RETURNING 1
+), mv AS (
+  INSERT INTO stock_moves (product_id, variant_key, delta, reason, ref, actor, at)
+  SELECT $1, $2, $3::int - COALESCE((SELECT on_hand FROM cur), 0), 'count', '', $7::text, $6::timestamptz
+  WHERE $4::boolean AND (EXISTS (SELECT 1 FROM ins) OR EXISTS (SELECT 1 FROM up))
+    AND $3::int <> COALESCE((SELECT on_hand FROM cur), 0)
   RETURNING 1
 ) SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM ins) OR EXISTS (SELECT 1 FROM up),
   'existed', EXISTS (SELECT 1 FROM cur), 'on_hand', (SELECT on_hand FROM cur), 'reserved', COALESCE((SELECT reserved FROM cur), 0))`
@@ -564,9 +606,9 @@ type stockResult struct {
 }
 
 // setStock sets the on-hand count of one variant (track) or stops tracking it.
-// was is the count the screen showed, nil when it showed no row. A deadlock
-// victim runs once more.
-func setStock(productID, key string, onHand int, track bool, was *int) (stockResult, error) {
+// was is the count the screen showed, nil when it showed no row; actor is the
+// staff user id. A deadlock victim runs once more.
+func setStock(productID, key string, onHand int, track bool, was *int, actor string) (stockResult, error) {
 	var res stockResult
 	var wasArg any
 	if was != nil {
@@ -574,7 +616,7 @@ func setStock(productID, key string, onHand int, track bool, was *int) (stockRes
 	}
 	err := retryDeadlock(func() error {
 		res = stockResult{}
-		return dbJSON(setStockSQL, &res, productID, key, onHand, track, wasArg, stamp(now()))
+		return dbJSON(setStockSQL, &res, productID, key, onHand, track, wasArg, stamp(now()), actor)
 	})
 	return res, err
 }

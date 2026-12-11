@@ -148,7 +148,7 @@ func paramString(params map[string]any, key string) string {
 }
 
 // productItem is one card: title, links, and the attributes id, price_text
-// ("from £14" when variant prices differ) and availability.
+// ("from £14" when variant prices differ), availability and compare_text.
 func productItem(p product, lvl stockLevel, cur string) sdk.BuilderDataItem {
 	low, high := p.priceRange()
 	price := cartmath.Short(low, cur)
@@ -157,7 +157,7 @@ func productItem(p product, lvl stockLevel, cur string) sdk.BuilderDataItem {
 	}
 	item := sdk.BuilderDataItem{
 		Title: capString(p.Name), URL: p.URL, Image: p.Image, Excerpt: capString(p.Summary),
-		Attrs: map[string]string{"id": p.ID, "price_text": capString(price), "availability": lvl.State},
+		Attrs: map[string]string{"id": p.ID, "price_text": capString(price), "availability": lvl.State, "compare_text": capString(compareText(p, cur))},
 	}
 	if item.URL == "" {
 		item.URL = p.Path
@@ -169,6 +169,21 @@ func productItem(p product, lvl stockLevel, cur string) sdk.BuilderDataItem {
 		}
 	}
 	return item
+}
+
+// compareText is the compare-at price of the cheapest variant ("" when it has
+// none): the old price the card shows struck through.
+func compareText(p product, cur string) string {
+	price, compareAt := p.Price, p.Base.CompareAt
+	for i, v := range p.Variants {
+		if i == 0 || v.Price < price {
+			price, compareAt = v.Price, v.CompareAt
+		}
+	}
+	if compareAt <= price {
+		return ""
+	}
+	return cartmath.Short(compareAt, cur)
 }
 
 // capString shortens s to at most sdk.MaxBuilderDataString bytes on a rune

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
 	"hatamoto.dev/sdk"
@@ -27,6 +28,7 @@ type listedProduct struct {
 	ID, Name, Status, SKU string
 	Variants              []variant
 	Extra                 map[string]varExtra
+	Table                 bool // variants come from the variant table
 	Rules                 cartmath.Rules
 	WeightG               int
 }
@@ -109,6 +111,19 @@ func listAllProducts() ([]listedProduct, error) {
 			break
 		}
 		cursor = res.NextCursor
+	}
+	// Plugin rows override the entry variants, read once per chunk of products.
+	ps := make([]product, len(out))
+	for i, lp := range out {
+		ps[i] = product{ID: lp.ID, Variants: lp.Variants}
+	}
+	if err := variantsForMany(ps); err != nil {
+		return nil, err
+	}
+	for i, p := range ps {
+		if p.Table {
+			out[i].Variants, out[i].Extra, out[i].Table = p.Variants, p.VarExtra, true
+		}
 	}
 	return out, nil
 }
@@ -291,6 +306,34 @@ func heldMessage(n int) string {
 	return fmt.Sprintf("%d are held in open checkouts", n)
 }
 
+// stockMove is one entry of a variant's stock history.
+type stockMove struct {
+	Delta  int       `json:"delta"`
+	Reason string    `json:"reason"`
+	Ref    string    `json:"ref"`
+	Actor  string    `json:"actor"`
+	At     time.Time `json:"at"`
+}
+
+// sqlMoves reads the newest 20 moves of each variant of product $1, newest
+// first, as an object keyed by variant key (null when there are none).
+const sqlMoves = `SELECT jsonb_object_agg(variant_key, m) FROM (
+  SELECT variant_key, jsonb_agg(jsonb_build_object('delta', delta, 'reason', reason, 'ref', ref, 'actor', actor, 'at', at) ORDER BY at DESC, id DESC) AS m
+  FROM (SELECT *, row_number() OVER (PARTITION BY variant_key ORDER BY at DESC, id DESC) AS rn FROM stock_moves WHERE product_id = $1) x
+  WHERE rn <= 20 GROUP BY variant_key) y`
+
+// readMoves returns the newest 20 stock moves per variant key of a product.
+func readMoves(productID string) (map[string][]stockMove, error) {
+	var moves map[string][]stockMove
+	if err := dbJSON(sqlMoves, &moves, productID); err != nil {
+		return nil, err
+	}
+	if moves == nil {
+		moves = map[string][]stockMove{}
+	}
+	return moves, nil
+}
+
 // serveStockPost answers POST /admin/stock: it sets the on-hand count of one
 // variant, or stops tracking it. The statement refuses a count below the held
 // units, so the database CHECK is never reached from this screen.
@@ -309,7 +352,7 @@ func serveStockPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if (in.Track && in.OnHand == nil) || onHand < 0 || onHand > maxOnHand || (in.Was != nil && *in.Was < 0) {
 		return failReply(400, "Enter a whole number from 0 to 99999.")
 	}
-	res, err := setStock(in.ProductID, in.VariantKey, onHand, in.Track, in.Was)
+	res, err := setStock(in.ProductID, in.VariantKey, onHand, in.Track, in.Was, r.User.ID)
 	if stockRefused(err) {
 		return failReply(409, "Some units are held in open checkouts")
 	}

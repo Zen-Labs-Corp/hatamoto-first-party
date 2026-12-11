@@ -13,15 +13,18 @@ const ROWS = [
   { product_id: "gift-wrap", product: "Gift wrapping", variant_key: "", variant: "", sku: "GW", state: "untracked", tracked: false, on_hand: 7, reserved: 0, in_carts: 0, rules_conflict: false },
 ];
 
-async function boot(role, post) {
+async function boot(role, post, moves = {}) {
   const posts = [];
-  const respond = (method, p, body) => {
+  const gets = [];
+  const respond = (method, p, body, query) => {
+    if (method === "GET" && p.startsWith("/admin/products/")) { gets.push(p + (query && query.moves === "1" ? "?moves=1" : "")); return reply(200, { ok: true, moves }); }
     if (method === "POST") { posts.push(body); return post ? post(body) : reply(200, { ok: true }); }
     if (p === "/admin/stock") return reply(200, { ok: true, rows: ROWS, low: 2, threshold: 3, hour: "08:00", new_product_stock: "sold_out" });
     return reply(404, { error: "not found" });
   };
   const ctx = await load({ files: ["common.js", "stock.js", "app.js"], status: { role }, respond });
   ctx.posts = posts;
+  ctx.gets = gets;
   await ctx.get("StockTab.open()");
   return ctx;
 }
@@ -105,6 +108,28 @@ const rowOf = (ctx, sku) => find(panel(ctx), (n) => n.tag === "tr").find((r) => 
   await buttons(r, "Save")[0].handlers.click();
   await settle();
   same(ctx.posts, [{ product_id: "tea-towel", variant_key: "moss", on_hand: 5, was: 3, track: true }]);
+
+  // History fetches the product once and shows its newest 20 moves under the row
+  const moves = Array.from({ length: 25 }, (_, i) => ({ delta: i % 2 ? -2 : 8, reason: i % 2 ? "sale" : "count", ref: i % 2 ? "HL-7" : "", actor: i % 2 ? "system" : "u1", at: "2027-01-01T10:00:00Z" }));
+  ctx = await boot("editor", null, { moss: moves, ink: [] });
+  const hist = (sku) => buttons(rowOf(ctx, sku), "History")[0];
+  assert.equal(hist("TT-MOS").attrs["aria-label"], "History: Waffle tea towel, Moss");
+  assert.equal(ctx.gets.length, 0);
+  await hist("TT-MOS").handlers.click();
+  same(ctx.gets, ["/admin/products/tea-towel?moves=1"]);
+  let items = find(panel(ctx), (n) => n.tag === "li");
+  assert.equal(items.length, 20);
+  assert.match(textOf(items[1]), /sale -2 HL-7 automatic/);
+  assert.match(textOf(items[0]), /count \+8 staff/);
+  // another variant of the same product reads from the cache, an empty one says so
+  await hist("TT-INK").handlers.click();
+  assert.equal(ctx.gets.length, 1);
+  assert.match(textOf(panel(ctx)), /No stock changes yet/);
+  // a second click closes it
+  const trs = find(panel(ctx), (n) => n.tag === "tr" && n.className === "history");
+  assert.equal(trs.filter((t) => !t.hidden).length, 2);
+  await hist("TT-MOS").handlers.click();
+  assert.equal(trs.filter((t) => !t.hidden).length, 1);
 
   console.log("stock_ui_test: ok");
 })().catch((e) => { console.error(e); process.exit(1); });

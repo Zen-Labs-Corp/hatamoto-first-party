@@ -139,3 +139,15 @@ function when(iso) {
   const day = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   return `${day} ${d.toISOString().slice(11, 16)}`;
 }
+
+// historyList shows the stock moves of one variant, newest first, at most 20:
+// "12 Mar 09:12 sale -2 HL-1001 automatic".
+function historyList(moves) {
+  const list = el("ul", { className: "history-list" });
+  if (!moves.length) list.append(el("li", { className: "muted", textContent: "No stock changes yet." }));
+  for (const m of moves.slice(0, 20)) {
+    const sign = m.delta > 0 ? `+${m.delta}` : String(m.delta);
+    list.append(el("li", { textContent: [when(m.at), m.reason, sign, m.ref, m.actor === "system" ? "automatic" : "staff"].filter(Boolean).join(" ") }));
+  }
+  return list;
+}

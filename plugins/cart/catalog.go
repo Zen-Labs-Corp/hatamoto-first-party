@@ -40,8 +40,18 @@ func listProducts(q listQuery, cur string, visit func(product) bool) error {
 		if err != nil {
 			return err
 		}
+		var parsed []product
 		for _, e := range page.Items {
-			if p, ok := parseProduct(e, cur); ok && !visit(p) {
+			if p, ok := parseProduct(e, cur); ok {
+				parsed = append(parsed, p)
+			}
+		}
+		// One variant statement per page, never one per product.
+		if err := variantsForMany(parsed); err != nil {
+			return err
+		}
+		for _, p := range parsed {
+			if !visit(p) {
 				return nil
 			}
 		}
@@ -124,7 +134,7 @@ func stockState(p product, stock map[string]int, newStock string, lowAt int) sto
 	sum, unlimited := 0, 0
 	keys := variantKeys(p)
 	for _, k := range keys {
-		n, tracked := available(stock, k, newStock)
+		n, tracked, _ := availableFor(p, stock, k, newStock)
 		if !tracked {
 			unlimited++
 		} else if n > 0 {

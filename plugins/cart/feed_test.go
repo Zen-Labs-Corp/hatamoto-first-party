@@ -277,3 +277,21 @@ func TestFeedHasNoShippingElement(t *testing.T) {
 		t.Error("the feed carries a shipping element")
 	}
 }
+
+// A table product with a compare-at price and a continue variant at zero
+// stock: g:price is the compare-at price, g:sale_price what is charged.
+func TestFeedVariantsGolden(t *testing.T) {
+	h := feedHost(t, feedFixtures()[:1])
+	h.answer = func(c call) (string, error) { return `{"p001":{"s":0,"m":0,"l":0}}`, nil }
+	h.variants = func(call) (string, error) {
+		return `{"p001":{"options":[{"name":"Size","values":["S","M","L"]}],"variants":[
+ {"key":"s","option1":"S","price":1400,"compare_at":2000,"barcode":"4006381333931","oversell":"continue","position":1},
+ {"key":"m","option1":"M","price":1400,"compare_at":1400,"position":2},
+ {"key":"l","option1":"L","price":1600,"position":3}]}}`, nil
+	}
+	body := getFeed(t, "GET").Body
+	if strings.Contains(body, "cost") || strings.Count(body, "<g:sale_price>") != 1 {
+		t.Errorf("sale prices or cost in the feed:\n%s", body)
+	}
+	goldenFile(t, "cart_feed_variants.xml", body)
+}

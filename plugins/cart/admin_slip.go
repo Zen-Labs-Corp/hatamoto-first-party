@@ -15,7 +15,9 @@ type slipLine struct {
 	Variant string `json:"variant"`
 	SKU     string `json:"sku"`
 	Qty     int    `json:"qty"`
-	Unit    *int64 `json:"unit,omitempty"`
+	// Backorder is the back-order text of a line sent without its units.
+	Backorder string `json:"backorder,omitempty"`
+	Unit      *int64 `json:"unit,omitempty"`
 }
 
 type slipShip struct {
@@ -66,8 +68,18 @@ func buildSlip(o *adminOrder, ref string, hidePrices bool) slip {
 		s.Ship = &slipShip{Name: o.ShipName, Line1: o.ShipLine1, Line2: o.ShipLine2, City: o.ShipCity, State: o.ShipState,
 			PostalCode: o.ShipPostal, Country: o.ShipCountry, Phone: o.Phone}
 	}
+	var back [][2]string
+	for _, l := range o.Lines {
+		if l.Backordered {
+			back = append(back, [2]string{l.ProductID, l.VariantKey})
+		}
+	}
+	texts := backorderTexts(back)
 	for _, l := range o.Lines {
 		sl := slipLine{Name: l.Name, Variant: l.VariantLabel, SKU: l.SKU, Qty: l.Qty}
+		if l.Backordered {
+			sl.Backorder = backorderLabel(texts, l.ProductID, l.VariantKey)
+		}
 		if !hidePrices {
 			unit := l.Unit
 			sl.Unit = &unit

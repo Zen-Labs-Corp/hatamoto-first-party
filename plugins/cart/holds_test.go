@@ -41,6 +41,18 @@ func TestHoldStatementsAreSingleGuardedStatements(t *testing.T) {
 	}
 }
 
+func TestHoldSaleAndRestockWriteTheirMoves(t *testing.T) {
+	for name, tc := range map[string]struct{ sql, reason string }{"sell": {sellSQL, "'sale'"}, "settle": {settleSQL, "'restock'"}} {
+		if !strings.Contains(tc.sql, "INSERT INTO stock_moves") || !strings.Contains(tc.sql, tc.reason) {
+			t.Errorf("%s: no stock move with reason %s", name, tc.reason)
+		}
+		assertGuardWords(t, tc.sql)
+		if strings.Contains(tc.sql, ";") || strings.Contains(tc.sql, "%") {
+			t.Errorf("%s: not a single statement", name)
+		}
+	}
+}
+
 func TestHoldReserveIsOneStatement(t *testing.T) {
 	h := newFakeHost(t)
 	answerWith(h, `{"id":42,"lines":3}`)
@@ -223,5 +235,28 @@ func TestHoldPaidShortAndReHold(t *testing.T) {
 	h.answer = func(call) (string, error) { return "", hostErrText(stockCheckMsg) }
 	if err := reHold(3, now()); err != errShort {
 		t.Errorf("no units = %v, want errShort", err)
+	}
+}
+
+func TestHoldReserveCarriesTheContinueRule(t *testing.T) {
+	for _, want := range []string{"(SELECT count(*) FROM lk) >= 0", "backordered", "oversell", "NOT need.cont OR s.on_hand - s.reserved >= need.q"} {
+		if !strings.Contains(reserveSQL, want) {
+			t.Errorf("reserveSQL lacks %q", want)
+		}
+	}
+	for _, want := range []string{"LEFT JOIN variants va", "backordered", "s.on_hand - s.reserved >= n.q"} {
+		if !strings.Contains(reHoldSQL, want) {
+			t.Errorf("reHoldSQL lacks %q", want)
+		}
+	}
+	h := newFakeHost(t)
+	answerWith(h, `{"id":42,"lines":1}`)
+	o := sampleOrder()
+	o.Lines = []holdLine{{ProductID: "p1", VariantKey: "moss", Name: "Tea towel", Unit: 1000, Qty: 1, Oversell: "continue"}}
+	if _, err := reserveOrder(o); err != nil {
+		t.Fatal(err)
+	}
+	if lines, _ := h.calls[0].args[19].(string); !strings.Contains(lines, `"oversell":"continue"`) {
+		t.Errorf("lines %s lack the oversell rule", lines)
 	}
 }

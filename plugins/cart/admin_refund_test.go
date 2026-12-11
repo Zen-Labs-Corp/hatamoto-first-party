@@ -85,6 +85,10 @@ func TestAdminRefundFullWithRestock(t *testing.T) {
 	if count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1 AND kind = 'order_refunded' AND dedupe = 'order_refunded:' || $1::bigint::text || ':2495'`, id) != 1 {
 		t.Error("no order_refunded mail with the refunded total in its key")
 	}
+	if count(t, e, `SELECT count(*) FROM stock_moves WHERE reason = 'restock' AND actor = 'u1' AND ref = (SELECT number::text FROM orders WHERE id = $1)`, id) != 2 ||
+		count(t, e, `SELECT delta FROM stock_moves WHERE product_id = 'p1' AND reason = 'restock'`) != 2 {
+		t.Error("restock moves are not one per key with the staff id and the order number")
+	}
 	if stockWrites.Load() != 1 {
 		t.Errorf("%d statements wrote stock, want exactly one (the settle statement)", stockWrites.Load())
 	}
@@ -107,6 +111,17 @@ func TestAdminRefundFullWithRestock(t *testing.T) {
 
 // Two part refunds: the restock adds up, never beyond what was sold, and the
 // second key ends in the first amount.
+func TestSettlePassesTheActor(t *testing.T) {
+	h := newFakeHost(t)
+	answerWith(h, `{"done":true}`)
+	if _, err := settle(7, 0, 100, nil, false, mailOrderRefunded, "staff-1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.calls) != 1 || len(h.calls[0].args) != 8 || h.calls[0].args[7] != "staff-1" {
+		t.Errorf("calls = %+v", h.calls)
+	}
+}
+
 func TestAdminRefundPartTwice(t *testing.T) {
 	e, fetches := adminShop(t, stripeOK)
 	seedStock(t, e, "p1", "", 8)
@@ -237,25 +252,25 @@ func TestSettleStaleStateChangesNothing(t *testing.T) {
 	seedStock(t, e, "p1", "", 8)
 	id, _ := seedOrder(t, e, seedOrd{Refunded: 500})
 	before := snapshot(t, e)
-	res, err := settle(id, 0, 100, []restockLine{{Pos: 1, Qty: 1}}, false, mailOrderRefunded)
+	res, err := settle(id, 0, 100, []restockLine{{Pos: 1, Qty: 1}}, false, mailOrderRefunded, "u1")
 	if err != nil || res.Done {
 		t.Fatalf("stale settle: done %v err %v", res.Done, err)
 	}
 	// Over-refund and a cancel that would leave money unrefunded are refused too.
-	if res, err := settle(id, 500, 2000, nil, false, mailOrderRefunded); err != nil || res.Done {
+	if res, err := settle(id, 500, 2000, nil, false, mailOrderRefunded, "u1"); err != nil || res.Done {
 		t.Errorf("over-refund: done %v err %v", res.Done, err)
 	}
-	if res, err := settle(id, 500, 0, nil, true, mailOrderCancelled); err != nil || res.Done {
+	if res, err := settle(id, 500, 0, nil, true, mailOrderCancelled, "u1"); err != nil || res.Done {
 		t.Errorf("cancel with money left: done %v err %v", res.Done, err)
 	}
 	if snapshot(t, e) != before {
 		t.Error("a refused settle changed the database")
 	}
 	// The matching state applies once; the same call again is stale.
-	if res, err := settle(id, 500, 100, []restockLine{{Pos: 1, Qty: 1}}, false, mailOrderRefunded); err != nil || !res.Done || res.Restocked != 1 {
+	if res, err := settle(id, 500, 100, []restockLine{{Pos: 1, Qty: 1}}, false, mailOrderRefunded, "u1"); err != nil || !res.Done || res.Restocked != 1 {
 		t.Fatalf("settle: %+v err %v", res, err)
 	}
-	if res, _ := settle(id, 500, 100, []restockLine{{Pos: 1, Qty: 1}}, false, mailOrderRefunded); res.Done {
+	if res, _ := settle(id, 500, 100, []restockLine{{Pos: 1, Qty: 1}}, false, mailOrderRefunded, "u1"); res.Done {
 		t.Error("the same settle applied twice")
 	}
 	if onHand(t, e, "p1") != 9 {
@@ -269,7 +284,7 @@ func TestSettleSkipsUntrackedStock(t *testing.T) {
 	e, _ := adminShop(t, stripeOK)
 	seed(t, e, `INSERT INTO stock (product_id, variant_key, on_hand, reserved, updated_at, tracked) VALUES ('p1', '', 4, 0, now(), false)`)
 	id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 2, true, 0}}})
-	res, err := settle(id, 0, 100, []restockLine{{Pos: 1, Qty: 2}}, false, mailOrderRefunded)
+	res, err := settle(id, 0, 100, []restockLine{{Pos: 1, Qty: 2}}, false, mailOrderRefunded, "u1")
 	if err != nil || !res.Done {
 		t.Fatalf("settle: %+v err %v", res, err)
 	}

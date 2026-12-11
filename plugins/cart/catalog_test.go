@@ -131,7 +131,7 @@ func TestStockForChunks(t *testing.T) {
 
 func TestStockState(t *testing.T) {
 	plain := product{Price: 100}
-	two := product{Variants: []variant{{"a", "A", 1}, {"b", "B", 1}}}
+	two := product{Variants: []variant{{Key: "a", Label: "A", Price: 1}, {Key: "b", Label: "B", Price: 1}}}
 	for _, c := range []struct {
 		name  string
 		p     product
@@ -186,5 +186,47 @@ func TestStockForUntrackedPostgres(t *testing.T) {
 	body := feedRoute().Body
 	if n := strings.Count(body, "<g:availability>in_stock</g:availability>"); n != 2 || strings.Contains(body, "out_of_stock") || strings.Contains(body, "Only") {
 		t.Errorf("feed: %d in_stock items\n%s", n, body)
+	}
+}
+
+func TestListProductsReadVariantsOncePerPage(t *testing.T) {
+	h := newFakeHost(t)
+	h.list = pagedList(productFixtures(150), 1000)
+	h.variants = func(c call) (string, error) {
+		return `{"p001":{"options":[{"name":"Size","values":["S"]}],"variants":[{"key":"s","option1":"S","price":900}]}}`, nil
+	}
+	var first product
+	err := listProducts(listQuery{}, "GBP", func(p product) bool {
+		if p.ID == "p001" {
+			first = p
+		}
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.listCalls != 2 || len(h.variantCalls) != 2 {
+		t.Errorf("list calls %d, variant reads %d, want 2 and 2", h.listCalls, len(h.variantCalls))
+	}
+	if !first.Table || len(first.Variants) != 1 || first.Variants[0].Price != 900 {
+		t.Errorf("p001 = %+v", first)
+	}
+}
+
+func TestListAllProductsTakesTableVariants(t *testing.T) {
+	h := newFakeHost(t)
+	h.list = pagedList(productFixtures(3), 1000)
+	h.variants = func(c call) (string, error) {
+		return `{"p001":{"options":[],"variants":[{"key":"x","option1":"X","sku":"SKU-X"}]}}`, nil
+	}
+	got, err := listAllProducts()
+	if err != nil || len(got) != 3 {
+		t.Fatalf("%d products, %v", len(got), err)
+	}
+	if !got[0].Table || len(got[0].Variants) != 1 || got[0].Variants[0].Label != "X" || got[0].Extra["x"].SKU != "SKU-X" {
+		t.Errorf("p001 = %+v", got[0])
+	}
+	if got[1].Table {
+		t.Errorf("p002 = %+v", got[1])
 	}
 }

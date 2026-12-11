@@ -81,7 +81,7 @@ func serveRefund(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if _, err := stripeRefund(f, o.PaymentIntent, body.Amount, refundKey(o.Token, o.RefundedAmount), newDeadline(refundBudget)); err != nil {
 		return stripeFailure(err)
 	}
-	res, err := settle(o.ID, o.RefundedAmount, body.Amount, restock, false, mailOrderRefunded)
+	res, err := settle(o.ID, o.RefundedAmount, body.Amount, restock, false, mailOrderRefunded, r.User.ID)
 	if err != nil {
 		logLine("cart refund: Stripe refunded, the order was not updated")
 		return failReply(503, msgNotRecorded)
@@ -163,7 +163,7 @@ func serveCancel(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case o.Status == "pending" && o.HoldState == "held":
 		return cancelCheckout(o)
 	case o.canCancel(true):
-		return cancelPaid(o, body.Refund, body.Restock)
+		return cancelPaid(o, body.Refund, body.Restock, r.User.ID)
 	}
 	return failReply(409, "This order can no longer be cancelled.")
 }
@@ -193,7 +193,7 @@ func cancelCheckout(o *adminOrder) sdk.HTTPResponse {
 }
 
 // cancelPaid cancels a paid order, refunding what is left when asked to.
-func cancelPaid(o *adminOrder, refund, restock bool) sdk.HTTPResponse {
+func cancelPaid(o *adminOrder, refund, restock bool, actor string) sdk.HTTPResponse {
 	rest := o.paidSoFar() - o.RefundedAmount
 	if rest > 0 && !refund {
 		return failReply(409, "Refund the rest first, or tick Refund.")
@@ -221,7 +221,7 @@ func cancelPaid(o *adminOrder, refund, restock bool) sdk.HTTPResponse {
 			return stripeFailure(err)
 		}
 	}
-	res, err := settle(o.ID, o.RefundedAmount, max(rest, 0), lines, true, mailOrderCancelled)
+	res, err := settle(o.ID, o.RefundedAmount, max(rest, 0), lines, true, mailOrderCancelled, actor)
 	if err != nil {
 		logLine("cart cancel: Stripe refunded, the order was not updated")
 		return failReply(503, msgNotRecorded)

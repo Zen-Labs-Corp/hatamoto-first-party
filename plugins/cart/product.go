@@ -1,8 +1,11 @@
 package main
 
 import (
+	"cmp"
+	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -27,6 +30,18 @@ type entry struct {
 type variant struct {
 	Key, Label string
 	Price      int64
+
+	// Set for variants read from the variant table, zero for entry variants.
+	Opts                   [3]string // option values by position
+	CompareAt              int64     // 0 is none
+	Oversell, OversellText string    // "" is deny
+	Position               int
+}
+
+// option is one product option (Size, Colour) with its values.
+type option struct {
+	Name   string   `json:"name"`
+	Values []string `json:"values"`
 }
 
 // spec is one row of the product facts table.
@@ -43,6 +58,13 @@ type product struct {
 	SKU, TaxCode                         string
 	WeightG                              int
 	VarExtra                             map[string]varExtra // per variant key
+
+	// From the variant table (Table is true): the options, and the facts of
+	// the row without a key (compare-at price, oversell) that apply to a
+	// product without options.
+	Options []option
+	Table   bool
+	Base    variant
 
 	// Discovery facts: the absolute entity url, brand, gtin, first image, summary, terms.
 	URL, Brand, GTIN, Image, Summary string
@@ -182,6 +204,11 @@ func getProduct(id, cur string) (product, string) {
 	p, ok := parseProduct(e, cur)
 	if !ok {
 		return product{}, "gone"
+	}
+	if err := variantsFor(&p); err != nil {
+		// The price authority stays server side: never sell at the entry
+		// price because the variant read failed.
+		return product{}, "error"
 	}
 	return p, ""
 }
@@ -324,6 +351,79 @@ func resolveVariant(p product, key string) (variant, string) {
 	return variant{}, "unknown"
 }
 
+// resolveOptions finds the variant the option values name (o1 to o3 of the
+// form). Every option of the product needs a value ("option"); a value the
+// option does not have, or a longer one, is "unknown" without a selection; a
+// pair no live variant carries is "unknown" with its selection. sel is the
+// selection number (see selectionOf), 0 when none can be named.
+func resolveOptions(p product, vals [3]string) (variant, string, int) {
+	if !p.Table || len(p.Options) == 0 {
+		return variant{}, "unknown", 0
+	}
+	var idx [3]int
+	var tuple [3]string
+	missing := false
+	for i := range vals {
+		v := strings.TrimSpace(vals[i])
+		switch {
+		case i >= len(p.Options):
+			if v != "" {
+				return variant{}, "unknown", 0
+			}
+			idx[i] = 1
+		case v == "":
+			missing = true
+			idx[i] = 1
+		default:
+			at := -1
+			if utf8.RuneCountInString(v) <= maxOptionLabel {
+				at = slices.Index(p.Options[i].Values, v)
+			}
+			if at < 0 {
+				return variant{}, "unknown", 0
+			}
+			idx[i], tuple[i] = at+1, v
+		}
+	}
+	sel := 0
+	if idx[0] <= maxOptionValues && idx[1] <= maxOptionValues && idx[2] <= maxOptionValues {
+		sel = (idx[0]-1)*maxOptionValues*maxOptionValues + (idx[1]-1)*maxOptionValues + idx[2]
+	}
+	if missing {
+		return variant{}, "option", sel
+	}
+	for _, v := range p.Variants {
+		if v.Opts == tuple {
+			return v, "", sel
+		}
+	}
+	return variant{}, "unknown", sel
+}
+
+// selectionOf decodes a selection number of resolveOptions into the option
+// values it names; false when it names none of this product's.
+func selectionOf(p product, n int) ([3]string, bool) {
+	var out [3]string
+	if n < 1 || n > maxOptionValues*maxOptionValues*maxOptionValues || len(p.Options) == 0 {
+		return out, false
+	}
+	n--
+	idx := [3]int{n / (maxOptionValues * maxOptionValues), n / maxOptionValues % maxOptionValues, n % maxOptionValues}
+	for i, at := range idx {
+		if i >= len(p.Options) {
+			if at != 0 {
+				return [3]string{}, false
+			}
+			continue
+		}
+		if at >= len(p.Options[i].Values) {
+			return [3]string{}, false
+		}
+		out[i] = p.Options[i].Values[at]
+	}
+	return out, true
+}
+
 // sqlStock reads the units available per variant key of one product; an
 // untracked row reads -1 (also in sqlStockMany: available and stockState map it).
 const sqlStock = `SELECT COALESCE(jsonb_object_agg(variant_key, CASE WHEN tracked THEN on_hand - reserved ELSE -1 END), '{}'::jsonb) FROM stock WHERE product_id = $1`
@@ -348,4 +448,168 @@ func available(stock map[string]int, key, newProductStock string) (avail int, tr
 		return n, true
 	}
 	return 0, newProductStock != "untracked"
+}
+
+// oversellOf is the oversell rule of a variant key: the table row's, the base
+// row's for the key "", else deny. "" is deny.
+func oversellOf(p product, key string) string {
+	if key == "" {
+		return p.Base.Oversell
+	}
+	for _, v := range p.Variants {
+		if v.Key == key {
+			return v.Oversell
+		}
+	}
+	return ""
+}
+
+// availableFor is available with the variant's oversell rule: a continue
+// variant never refuses (tracked is false) and reports backorder when its free
+// units are used up.
+func availableFor(p product, stock map[string]int, key, newStock string) (avail int, tracked, backorder bool) {
+	avail, tracked = available(stock, key, newStock)
+	if oversellOf(p, key) != oversellContinue {
+		return avail, tracked, false
+	}
+	return avail, false, tracked && avail <= 0
+}
+
+// variantRow is one live row of the variant table as the readers select it.
+// The json names are the column names; cost is never selected.
+type variantRow struct {
+	Key          string `json:"key"`
+	Option1      string `json:"option1"`
+	Option2      string `json:"option2"`
+	Option3      string `json:"option3"`
+	Price        *int64 `json:"price"`
+	CompareAt    *int64 `json:"compare_at"`
+	SKU          string `json:"sku"`
+	Barcode      string `json:"barcode"`
+	ImageID      string `json:"image_id"`
+	TaxClass     string `json:"tax_class"`
+	Oversell     string `json:"oversell"`
+	OversellText string `json:"oversell_text"`
+	WeightG      *int   `json:"weight_g"`
+	Position     int    `json:"position"`
+}
+
+// variantRows is the options and live variants of one product.
+type variantRows struct {
+	Options  []option     `json:"options"`
+	Variants []variantRow `json:"variants"`
+}
+
+const variantColumns = `jsonb_build_object('key', v.key, 'option1', v.option1, 'option2', v.option2, 'option3', v.option3,
+  'price', v.price, 'compare_at', v.compare_at, 'sku', v.sku, 'barcode', v.barcode, 'weight_g', v.weight_g,
+  'image_id', v.image_id, 'tax_class', v.tax_class, 'oversell', v.oversell, 'oversell_text', v.oversell_text,
+  'position', v.position)`
+
+// sqlVariantsFor reads the options and live variants of product $1 as one cell.
+const sqlVariantsFor = `SELECT jsonb_build_object(
+  'options', COALESCE((SELECT jsonb_agg(jsonb_build_object('name', o.name, 'values', o.values) ORDER BY o.position)
+    FROM product_options o WHERE o.product_id = $1), '[]'::jsonb),
+  'variants', COALESCE((SELECT jsonb_agg(` + variantColumns + ` ORDER BY v.position, v.key)
+    FROM variants v WHERE v.product_id = $1 AND v.archived_at IS NULL), '[]'::jsonb))`
+
+// sqlVariantsMany is sqlVariantsFor for a JSON array of product ids ($1): the
+// one cell is {product_id: {options, variants}}, without the products that
+// have no live variant.
+const sqlVariantsMany = `SELECT COALESCE(jsonb_object_agg(ids.product_id, jsonb_build_object(
+  'options', COALESCE((SELECT jsonb_agg(jsonb_build_object('name', o.name, 'values', o.values) ORDER BY o.position)
+    FROM product_options o WHERE o.product_id = ids.product_id), '[]'::jsonb),
+  'variants', (SELECT jsonb_agg(` + variantColumns + ` ORDER BY v.position, v.key)
+    FROM variants v WHERE v.product_id = ids.product_id AND v.archived_at IS NULL))), '{}'::jsonb)
+  FROM (SELECT DISTINCT product_id FROM variants
+    WHERE product_id IN (SELECT jsonb_array_elements_text($1::jsonb)) AND archived_at IS NULL) ids`
+
+// variantsFor lets the variant table override the entry's variants of p. A
+// product without live rows keeps the entry data.
+func variantsFor(p *product) error {
+	var rows variantRows
+	if err := dbJSON(sqlVariantsFor, &rows, p.ID); err != nil {
+		return err
+	}
+	applyVariantRows(p, rows)
+	return nil
+}
+
+// variantsForMany is variantsFor for a list, one statement per stockChunk
+// products.
+func variantsForMany(ps []product) error {
+	for start := 0; start < len(ps); start += stockChunk {
+		chunk := ps[start:min(start+stockChunk, len(ps))]
+		ids := make([]string, len(chunk))
+		for i := range chunk {
+			ids[i] = chunk[i].ID
+		}
+		arg, err := json.Marshal(ids)
+		if err != nil {
+			return err
+		}
+		part := map[string]variantRows{}
+		if err := dbJSON(sqlVariantsMany, &part, string(arg)); err != nil {
+			return err
+		}
+		for i := range chunk {
+			if rows, ok := part[chunk[i].ID]; ok {
+				applyVariantRows(&chunk[i], rows)
+			}
+		}
+	}
+	return nil
+}
+
+// applyVariantRows replaces the entry variants of p with the table rows. The
+// row without a key carries the facts of a product without options. A NULL
+// price, weight or barcode inherits from the product.
+func applyVariantRows(p *product, r variantRows) {
+	if len(r.Variants) == 0 {
+		return
+	}
+	p.Options, p.Table = r.Options, true
+	p.Variants, p.VarExtra = nil, map[string]varExtra{}
+	for _, row := range r.Variants {
+		v := variant{
+			Key: row.Key, Price: p.Price, Opts: [3]string{row.Option1, row.Option2, row.Option3},
+			Oversell: row.Oversell, OversellText: row.OversellText, Position: row.Position,
+		}
+		if row.Price != nil {
+			v.Price = *row.Price
+		}
+		if row.CompareAt != nil {
+			v.CompareAt = *row.CompareAt
+		}
+		x := varExtra{SKU: row.SKU, GTIN: validGTIN(row.Barcode), TaxClass: row.TaxClass}
+		if row.WeightG != nil {
+			x.WeightG = *row.WeightG
+		}
+		if row.Key == "" {
+			p.Base = v
+			p.Price = v.Price
+			p.SKU = cmp.Or(x.SKU, p.SKU)
+			p.GTIN = cmp.Or(x.GTIN, p.GTIN)
+			if row.WeightG != nil {
+				p.WeightG = x.WeightG
+			}
+			if x.TaxClass != "" {
+				p.VarExtra[""] = varExtra{TaxClass: x.TaxClass}
+			}
+			continue
+		}
+		if len(p.Variants) >= variantsCap {
+			break
+		}
+		var parts []string
+		for _, o := range v.Opts {
+			if o != "" {
+				parts = append(parts, o)
+			}
+		}
+		v.Label = cutRunes(strings.Join(parts, " / "), maxVariantLabel)
+		p.Variants = append(p.Variants, v)
+		if x.SKU != "" || x.WeightG > 0 || x.GTIN != "" || x.TaxClass != "" {
+			p.VarExtra[row.Key] = x
+		}
+	}
 }

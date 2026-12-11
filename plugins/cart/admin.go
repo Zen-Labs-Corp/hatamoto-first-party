@@ -44,6 +44,10 @@ var adminRoutes = []adminRoute{
 	{"GET", "/admin/status", false, serveStatus},
 	{"GET", "/admin/tax", true, serveTax},
 	{"POST", "/admin/tax", true, serveTaxPost},
+	{"GET", "/admin/products", false, serveProducts},
+	{"GET", "/admin/products/{id}", false, serveProduct},
+	{"POST", "/admin/products/{id}", true, serveProductPost},
+	{"POST", "/admin/products/{id}/variants", true, serveVariantsPost},
 }
 
 // requestPattern is the manifest route that matched, or the path when the

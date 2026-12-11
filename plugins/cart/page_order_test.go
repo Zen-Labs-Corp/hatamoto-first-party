@@ -202,3 +202,62 @@ func TestPageOrderTaxRowOnlyWhenExclusive(t *testing.T) {
 		t.Errorf("an inclusive order shows a Tax row: %s", html)
 	}
 }
+
+// A back-ordered line says so with the variant's own text, else the plain
+// word. The texts cost one statement, and none when no line is back-ordered.
+func TestPageOrderBackorderedLine(t *testing.T) {
+	lines := []any{
+		map[string]any{"pos": 1, "product_id": "p1", "variant_key": "moss", "name": "Waffle tea towel", "variant_label": "Moss", "unit_amount": 1400, "qty": 1, "backordered": true},
+		map[string]any{"pos": 2, "product_id": "p2", "name": "Smoked sea salt", "unit_amount": 750, "qty": 2, "backordered": true},
+		map[string]any{"pos": 3, "product_id": "p3", "name": "Mug", "unit_amount": 500, "qty": 1},
+	}
+	h := orderHost(t, orderJSON(map[string]any{"lines": lines}))
+	inner := h.answer
+	reads := 0
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlBackorderTexts {
+			reads++
+			if args, _ := c.args[0].(string); !strings.Contains(args, `"p":"p1"`) || strings.Contains(args, `"p3"`) {
+				t.Errorf("texts asked for %s", args)
+			}
+			return `{"p1/moss":"Ships in May"}`, nil
+		}
+		return inner(c)
+	}
+	html := orderHTML(t, orderIn(testToken))
+	wantAll(t, html, "Waffle tea towel, Moss (Ships in May)</dt>", "Smoked sea salt × 2 (Back-ordered)</dt>", "<dt>Mug</dt>")
+	if reads != 1 {
+		t.Errorf("%d text reads, want 1", reads)
+	}
+	// The read fails: the plain word, the page still renders.
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlBackorderTexts {
+			return "", hostErrText("database: down")
+		}
+		return inner(c)
+	}
+	wantAll(t, orderHTML(t, orderIn(testToken)), "Waffle tea towel, Moss (Back-ordered)</dt>")
+}
+
+func TestPageOrderWithoutBackorderReadsNoTexts(t *testing.T) {
+	h := orderHost(t, orderJSON(nil))
+	orderHTML(t, orderIn(testToken))
+	for _, c := range h.calls {
+		if c.sql == sqlBackorderTexts {
+			t.Error("the texts were read for an order with no back-ordered line")
+		}
+	}
+}
+
+func TestPGBackorderTexts(t *testing.T) {
+	assertGuardWords(t, sqlBackorderTexts)
+	e := openPG(t)
+	seed(t, e, `INSERT INTO variants (product_id, key, option1, oversell, oversell_text) VALUES ('p1', 'a', 'A', 'continue', 'Ships in May'), ('p1', 'b', 'B', 'continue', ''), ('p2', 'a', 'A', 'continue', 'other')`)
+	got := backorderTexts([][2]string{{"p1", "a"}, {"p1", "b"}, {"p1", "gone"}})
+	if len(got) != 1 || got["p1/a"] != "Ships in May" {
+		t.Errorf("texts = %v", got)
+	}
+	if backorderLabel(got, "p1", "b") != "Back-ordered" || backorderLabel(got, "p1", "a") != "Ships in May" {
+		t.Error("label fallback")
+	}
+}

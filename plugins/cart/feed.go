@@ -131,15 +131,15 @@ func feedRoute() (resp sdk.HTTPResponse) {
 func feedItems(p product, stock map[string]int, f flow, origin string) []string {
 	type row struct {
 		id, key, label, gtin, image string
-		price                       int64
+		price, compareAt            int64
 	}
 	var rows []row
 	if len(p.Variants) == 0 {
-		rows = []row{{id: p.ID, gtin: p.GTIN, image: p.Image, price: p.Price}}
+		rows = []row{{id: p.ID, gtin: p.GTIN, image: p.Image, price: p.Price, compareAt: p.Base.CompareAt}}
 	}
 	for _, v := range p.Variants {
 		x := p.VarExtra[v.Key]
-		r := row{id: feedItemID(p.ID, v.Key), key: v.Key, label: v.Label, gtin: p.GTIN, image: p.Image, price: v.Price}
+		r := row{id: feedItemID(p.ID, v.Key), key: v.Key, label: v.Label, gtin: p.GTIN, image: p.Image, price: v.Price, compareAt: v.CompareAt}
 		if x.GTIN != "" {
 			r.gtin = x.GTIN
 		}
@@ -161,9 +161,12 @@ func feedItems(p product, stock map[string]int, f flow, origin string) []string 
 	}
 	out := make([]string, len(rows))
 	for i, r := range rows {
-		n, tracked := available(stock, r.key, f.NewStock)
+		n, tracked, backorder := availableFor(p, stock, r.key, f.NewStock)
 		avail := "in_stock"
-		if tracked && n <= 0 {
+		switch {
+		case backorder:
+			avail = "backorder"
+		case tracked && n <= 0:
 			avail = "out_of_stock"
 		}
 		title := p.Name
@@ -180,7 +183,13 @@ func feedItems(p product, stock map[string]int, f flow, origin string) []string 
 		if img := absoluteRef(origin, r.image); img != "" {
 			tag("g:image_link", img)
 		}
-		tag("g:price", cartmath.Decimal(r.price, f.Currency)+" "+f.Currency)
+		if r.compareAt > r.price {
+			// Google's convention: price is the regular price, sale_price what is charged.
+			tag("g:price", cartmath.Decimal(r.compareAt, f.Currency)+" "+f.Currency)
+			tag("g:sale_price", cartmath.Decimal(r.price, f.Currency)+" "+f.Currency)
+		} else {
+			tag("g:price", cartmath.Decimal(r.price, f.Currency)+" "+f.Currency)
+		}
 		tag("g:availability", avail)
 		tag("g:condition", "new")
 		if p.Brand != "" {
