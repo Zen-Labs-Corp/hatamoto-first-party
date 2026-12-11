@@ -7,7 +7,7 @@ const { load, reply, textOf, find, buttons, settle } = require("./dom.js");
 // same compares by JSON: the page runs in its own vm realm.
 const same = (got, want) => assert.equal(JSON.stringify(got), JSON.stringify(want));
 
-const FILES = ["common.js", "orders.js", "app.js"];
+const FILES = ["common.js", "orders.js", "customers.js", "app.js"];
 
 const ROWS = [
   { id: 7, number: 1046, ref: "HL-1046", status: "paid", method: "delivery", name: "Test Customer", email: "a@example.com", rate_name: "Tracked 48", currency: "GBP", items: 2, total: 1800, address_check: true, region: "GB-ORK", paid_at: "2027-03-11T08:40:00Z" },

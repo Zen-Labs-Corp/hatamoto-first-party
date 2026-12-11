@@ -1,10 +1,11 @@
-// Shop admin page: Orders, Stock, Products, Delivery and Tax. The tab modules (orders.js,
-// stock.js, products.js, delivery.js, tax.js) and the helpers (common.js) are plain scripts that
-// share this page's globals.
-const TABS = ["orders", "stock", "products", "delivery", "tax"];
+// Shop admin page: Orders, Customers, Stock, Products, Delivery and Tax. The tab modules (orders.js,
+// customers.js, stock.js, products.js, delivery.js, tax.js) and the helpers (common.js) are plain
+// scripts that share this page's globals.
+const TABS = ["orders", "customers", "stock", "products", "delivery", "tax"];
 
 const OPENERS = {
   orders: () => (typeof OrdersTab !== "undefined" ? OrdersTab.open() : soon("orders")),
+  customers: () => (typeof CustomersTab !== "undefined" ? CustomersTab.open() : soon("customers")),
   stock: () => (typeof StockTab !== "undefined" ? StockTab.open() : soon("stock")),
   products: () => (typeof ProductsTab !== "undefined" ? ProductsTab.open() : soon("products")),
   delivery: () => (typeof DeliveryTab !== "undefined" ? DeliveryTab.open() : soon("delivery")),

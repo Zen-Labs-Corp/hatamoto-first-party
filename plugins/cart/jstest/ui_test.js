@@ -55,6 +55,18 @@ const { load, reply, UI } = require("./dom.js");
   const order = [...html.matchAll(/<script src="([^"]+)">/g)].map((m) => m[1]);
   assert.ok(order.indexOf("delivery.js") < order.indexOf("tax.js") && order.indexOf("tax.js") < order.indexOf("app.js"));
 
+  // the Customers tab is listed for both roles, its script loads before app.js, and a missing script says "Coming soon"
+  assert.ok(order.indexOf("customers.js") > -1 && order.indexOf("customers.js") < order.indexOf("app.js"));
+  for (const role of ["owner", "editor"]) {
+    ctx = await load({ status: { role } });
+    assert.equal(ctx.els["#tab-customers"].hidden, false, `${role}: customers`);
+  }
+  ctx = await load({ status: { role: "owner" } });
+  await ctx.get('showTab("customers")');
+  assert.equal(ctx.els["#panel-customers"].hidden, false);
+  assert.equal(ctx.els["#panel-orders"].hidden, true);
+  assert.match(ctx.els["#panel-customers"].children[0].textContent, /Coming soon/);
+
   // a failed status shows the server's text and hides the tabs
   ctx = await load({ status: null, respond: () => reply(503, { error: "The shop could not answer; try again." }) });
   assert.equal(ctx.notice().textContent, "The shop could not answer; try again.");
