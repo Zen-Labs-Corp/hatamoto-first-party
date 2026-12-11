@@ -365,6 +365,9 @@ const OrdersTab = (() => {
         return step(o, "ship", { tracking_url: url.value.trim(), lines }, "Marked shipped.");
       }, { className: "primary" }));
     }
+    if (o.status === "partly_shipped" && o.method === "delivery") {
+      row.append(button("Nothing more to send", () => step(o, "ship", { finish: true }, "Marked shipped.")));
+    }
     if (o.method === "collection") {
       if (open_) row.append(button("Ready", () => step(o, "ready", {}, "Marked ready to collect."), { className: "primary" }));
       if (open_ || o.status === "ready") row.append(button("Collected", () => step(o, "collected", {}, "Marked collected.")));

@@ -747,3 +747,46 @@ func TestPGReturnedShippedUnitDoesNotBlockShipping(t *testing.T) {
 		}
 	}
 }
+
+// A back-ordered line of a paid_short order that is refunded cannot go back to
+// stock; "nothing more to send" closes the order at the last parcel's time,
+// with no mail, and only for a partly shipped order.
+func TestPGFinishPartlyShipped(t *testing.T) {
+	e, _ := adminShop(t, stripeOK)
+	id, _ := seedOrder(t, e, seedOrd{Status: "paid_short", Hold: "none", Lines: []seedLine{{"p1", "", 1, true, 0}, {"p2", "", 1, true, 0}}})
+	if code, _ := shipPost(t, id, `{"finish":true}`); code != 409 {
+		t.Errorf("finish on a paid_short order = %d, want 409", code)
+	}
+	if code, m := shipPost(t, id, `{"lines":[{"pos":1,"qty":1}]}`); code != 200 || m["status"] != "partly_shipped" {
+		t.Fatalf("parcel = %d %v", code, m)
+	}
+	if code, m := refundPost(t, "owner", id, `{"amount":1000}`); code != 200 || m["status"] != "partly_shipped" {
+		t.Fatalf("refund = %d %v", code, m)
+	}
+	mails := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1`, id)
+	if code, _ := shipPost(t, id, `{"finish":true,"lines":[{"pos":2,"qty":1}]}`); code != 400 {
+		t.Errorf("finish with lines = %d, want 400", code)
+	}
+	if code, m := shipPost(t, id, `{"finish":true}`); code != 200 || m["status"] != "shipped" {
+		t.Fatalf("finish = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders o WHERE id = $1 AND status = 'shipped' AND shipped_at = (SELECT max(shipped_at) FROM fulfilments WHERE order_id = o.id)`, id); n != 1 {
+		t.Error("the order is not shipped at the time of its last parcel")
+	}
+	if n := count(t, e, `SELECT count(*) FROM fulfilments WHERE order_id = $1`, id); n != 1 {
+		t.Errorf("fulfilments = %d, want 1", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM mail_queue WHERE order_id = $1`, id); n != mails {
+		t.Error("finishing sent a mail")
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'status' AND text = 'shipped' AND actor <> ''`, id); n != 1 {
+		t.Errorf("shipped events = %d, want 1", n)
+	}
+	if code, _ := shipPost(t, id, `{"finish":true}`); code != 409 {
+		t.Errorf("second finish = %d, want 409", code)
+	}
+	paid, _ := seedOrder(t, e, seedOrd{})
+	if code, _ := shipPost(t, paid, `{"finish":true}`); code != 409 {
+		t.Errorf("finish on a paid order = %d, want 409", code)
+	}
+}

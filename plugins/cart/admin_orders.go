@@ -512,6 +512,20 @@ var shipPartsSQL = `WITH o AS (
 )
 SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM f), 'status', (SELECT status FROM u), 'fulfilment', (SELECT id FROM f))`
 
+// finishPartsSQL closes a partly shipped order with nothing more to send (the
+// rest was refunded without going back to stock). $1 order id, $2 now, $3 who
+// did it. The order is shipped at the time of its last parcel, so the
+// withdrawal window runs from the last parcel. No parcel, no buyer mail.
+const finishPartsSQL = `WITH u AS (
+  UPDATE orders SET status = 'shipped', updated_at = $2::timestamptz,
+    shipped_at = COALESCE((SELECT max(f.shipped_at) FROM fulfilments f WHERE f.order_id = orders.id), $2::timestamptz)
+  WHERE id = $1 AND method = 'delivery' AND status = 'partly_shipped'
+  RETURNING id
+), ev AS (
+  INSERT INTO order_events (order_id, at, actor, kind, text) SELECT u.id, $2::timestamptz, $3::text, 'status', 'shipped' FROM u RETURNING 1
+)
+SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM u))`
+
 // maxShipLines is the most lines one ship request may name.
 const maxShipLines = 100
 
@@ -548,13 +562,21 @@ func shipParts(id int64, link string, lines []shipLine, actor string) (shipped, 
 
 // serveShip answers POST /admin/orders/{id}/ship {"tracking_url", "lines"}.
 // lines is optional: without it every unit still in the shop goes.
+// {"finish": true} ships no parcel: it closes a partly shipped order.
 func serveShip(r sdk.HTTPRequest) sdk.HTTPResponse {
 	var body struct {
 		TrackingURL string     `json:"tracking_url"`
 		Lines       []shipLine `json:"lines"`
+		Finish      bool       `json:"finish"`
 	}
 	if msg := decodeBody(r, &body); msg != "" {
 		return failReply(400, msg)
+	}
+	if body.Finish {
+		if body.TrackingURL != "" || len(body.Lines) > 0 {
+			return failReply(400, "Finishing an order takes no tracking link or lines.")
+		}
+		return finishOrder(r)
 	}
 	link := strings.TrimSpace(body.TrackingURL)
 	if !validTrackingURL(link) {
@@ -582,6 +604,24 @@ func serveShip(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return failReply(409, "Those quantities cannot be shipped (already shipped or refunded): reload the order.")
 	}
 	return jsonReply(200, map[string]any{"ok": true, "status": res.Status})
+}
+
+// finishOrder moves a partly shipped order to shipped with no new parcel.
+func finishOrder(r sdk.HTTPRequest) sdk.HTTPResponse {
+	id, ok := pathID(r)
+	if !ok {
+		return failReply(404, "not found")
+	}
+	var res struct {
+		Done bool `json:"done"`
+	}
+	if err := retryDeadlock(func() error { return dbJSON(finishPartsSQL, &res, id, stamp(now()), r.User.ID) }); err != nil {
+		return unavailable()
+	}
+	if !res.Done {
+		return failReply(409, "Only a partly shipped order can be finished: reload the order.")
+	}
+	return jsonReply(200, map[string]any{"ok": true, "status": "shipped"})
 }
 
 // serveReady answers POST /admin/orders/{id}/ready.

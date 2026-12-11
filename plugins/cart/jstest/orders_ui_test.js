@@ -133,6 +133,7 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   ctx = await boot("editor", { order: { method: "collection", pickup: { name: "Shop", address: "1 High Street" } } });
   await buttons(panel(ctx), "HL-1042")[0].handlers.click();
   assert.equal(buttons(panel(ctx), "Mark shipped").length, 0);
+  assert.equal(buttons(panel(ctx), "Nothing more to send").length, 0);
   assert.match(textOf(panel(ctx)), /Collect from Shop, 1 High Street/);
   await buttons(panel(ctx), "Ready")[0].handlers.click();
   await buttons(panel(ctx), "Collected")[0].handlers.click();
@@ -341,6 +342,11 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   await buttons(panel(ctx), "Mark shipped")[0].handlers.click();
   assert.equal(ctx.posts.length, 0);
   assert.ok(ctx.notice().classes.has("error"));
+
+  // a partly shipped order can be closed with nothing more to send
+  ctx.posts.length = 0;
+  await buttons(panel(ctx), "Nothing more to send")[0].handlers.click();
+  same(ctx.posts, [{ p: "/admin/orders/5/ship", body: { finish: true } }]);
 
   // timeline: actor labels
   const events = [
