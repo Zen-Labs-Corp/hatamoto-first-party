@@ -1,4 +1,4 @@
-{{define "plugin/table-booking/menu_style"}}<style>
+{{define "plugin/table_booking/menu_style"}}<style>
 .tb-board{box-sizing:border-box;max-width:var(--tb-board-width,860px);margin:0 auto;padding:var(--tb-board-padding,24px 16px);color:inherit;font:inherit}
 .tb-board *,.tb-board *::before,.tb-board *::after{box-sizing:inherit}
 .tb-board p,.tb-board ul,.tb-board h2,.tb-board h3{margin:0}
@@ -40,9 +40,9 @@
 @media (max-width:480px){.tb-item{grid-template-columns:1fr}.tb-item__photo{grid-column:1;grid-row:auto}}
 </style>{{end}}
 
-{{define "section-menu_board"}}{{$id := .ID}}{{$show := "menus"}}{{$key := "/allergens"}}{{with .Content}}{{with .show}}{{$show = printf "%v" .}}{{end}}{{with .key_url}}{{$key = printf "%v" .}}{{end}}{{end}}{{$count := plugin_table_booking_menu_board "count"}}{{if eq $show "allergens"}}<div class="tb-board tb-key">{{template "plugin/table-booking/menu_style"}}{{if plugin_table_booking_menu_allergen 0 "label"}}<ul class="tb-key__list">{{range $a := 20}}{{$label := plugin_table_booking_menu_allergen $a "label"}}{{if not $label}}{{break}}{{end}}<li>{{$label}}</li>{{end}}</ul>
+{{define "section-menu_board"}}{{$id := .ID}}{{$show := "menus"}}{{$key := "/allergens"}}{{with .Content}}{{with .show}}{{$show = printf "%v" .}}{{end}}{{with .key_url}}{{$key = printf "%v" .}}{{end}}{{end}}{{$count := plugin_table_booking_menu_board "count"}}{{if eq $show "allergens"}}<div class="tb-board tb-key">{{template "plugin/table_booking/menu_style"}}{{if plugin_table_booking_menu_allergen 0 "label"}}<ul class="tb-key__list">{{range $a := 20}}{{$label := plugin_table_booking_menu_allergen $a "label"}}{{if not $label}}{{break}}{{end}}<li>{{$label}}</li>{{end}}</ul>
 <p class="tb-notice">{{plugin_table_booking_menu_board "notice"}}</p>{{with plugin_table_booking_menu_board "checked"}}<p class="tb-checked">Allergen info last checked {{.}}.</p>{{end}}{{end}}</div>
-{{else if $count}}<div class="tb-board">{{template "plugin/table-booking/menu_style"}}
+{{else if $count}}<div class="tb-board">{{template "plugin/table_booking/menu_style"}}
 <nav class="tb-tabs" aria-label="Menus">{{range $m := 12}}{{$slug := plugin_table_booking_menu $m "slug"}}{{if not $slug}}{{break}}{{end}}<a class="tb-tab" href="#{{$slug}}">{{plugin_table_booking_menu $m "name"}}</a>{{end}}</nav>
 {{if plugin_table_booking_menu_board "has_diets"}}<fieldset class="tb-chips"><legend class="tb-vh">Filter by diet</legend>
 <label class="tb-chip"><input type="radio" class="tb-f-all" name="tb-diet-{{$id}}" value="all" checked> Show all</label>
