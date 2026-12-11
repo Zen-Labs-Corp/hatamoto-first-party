@@ -175,6 +175,9 @@ func depositPaid(contact string, row *payRow, amount int64, currency, intent str
 	if row.Status != "pending" && row.Status != "paid" {
 		return "ignored", nil // expired, or already being given back
 	}
+	if row.Status == "paid" && row.Booking != "held" && row.Booking != "expired" && row.Booking != "confirmed" {
+		return "ignored", nil // a resent event for a deposit that is settled: the booking has moved on and the deposit stands
+	}
 	if amount != row.Amount || !strings.EqualFold(currency, row.Currency) {
 		if len(currency) != 3 || amount < 1 {
 			return "ignored", nil
@@ -214,6 +217,9 @@ func refundNow(bookingID int64) error {
 func cardSaved(keys stripeKeys, contact string, row *payRow, setupIntent string) (string, error) {
 	if row.Status != "pending" && row.Status != "saved" {
 		return "ignored", nil
+	}
+	if row.Status == "saved" && row.Booking != "held" {
+		return "ignored", nil // a resent event must not revive a booking that has ended
 	}
 	if row.Status == "pending" {
 		pm, customer, status, err := stripeGetSetupIntent(keys, setupIntent, newDeadline(6*time.Second))

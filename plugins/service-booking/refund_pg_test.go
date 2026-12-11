@@ -295,3 +295,35 @@ func TestRefundRefusedRowDoesNotBlockOthers(t *testing.T) {
 		t.Errorf("warnings = %v", body["warnings"])
 	}
 }
+
+// A resent checkout.session.completed (a new event id, as after a dashboard
+// resend) must not refund a deposit the salon keeps, nor revive an ended booking.
+func TestResentCompletedEventChangesNothing(t *testing.T) {
+	e, fs, tok, id := confirmedDeposit(t, `"cancel_window_hours":336`)
+	cancelAt(t, tok) // inside the window: the deposit is kept
+	_, word := deliver(t, sessionEvent("evt_resend1", "checkout.session.completed", "cs_test_fake1", refOf(t, id), "deposit", "payment", 2000, "eur", "pi_fake1"))
+	if word != "ignored" {
+		t.Errorf("resent deposit event = %q", word)
+	}
+	if n := len(fs.calls(refunds)); n != 0 {
+		t.Errorf("%d refund calls for a kept deposit", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE booking_id = $1 AND status = 'paid'`, id); n != 1 {
+		t.Error("the kept deposit changed")
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_bookings WHERE id = $1 AND status = 'cancelled'`, id); n != 1 {
+		t.Error("the booking changed")
+	}
+}
+
+func TestResentSetupEventDoesNotReviveBooking(t *testing.T) {
+	e, _, id := noShowSalon(t)
+	seed(t, e, `UPDATE sbk_bookings SET status = 'expired' WHERE id = $1`, id)
+	_, word := deliver(t, sessionEvent("evt_resend2", "checkout.session.completed", "cs_test_fake2", refOf(t, id), "card", "setup", 0, "", ""))
+	if word != "ignored" {
+		t.Errorf("resent setup event = %q", word)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_bookings WHERE id = $1 AND status = 'expired'`, id); n != 1 {
+		t.Error("the ended booking was revived")
+	}
+}

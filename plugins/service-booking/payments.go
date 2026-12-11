@@ -81,10 +81,11 @@ type payRow struct {
 	Amount    int64   `json:"amount"`
 	Currency  string  `json:"currency"`
 	Customer  *string `json:"customer"`
+	Booking   string  `json:"booking_status"`
 }
 
 const payRowSelect = `SELECT (SELECT jsonb_build_object('id', p.id, 'booking_id', p.booking_id, 'status', p.status,
-   'amount', p.amount_cents, 'currency', p.currency, 'customer', b.stripe_customer_id)
+   'amount', p.amount_cents, 'currency', p.currency, 'customer', b.stripe_customer_id, 'booking_status', b.status)
  FROM sbk_payments p JOIN sbk_bookings b ON b.id = p.booking_id WHERE `
 
 // payRowBySession finds the row of a Checkout session of this kind whose
