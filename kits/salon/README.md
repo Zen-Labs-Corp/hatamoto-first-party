@@ -63,9 +63,10 @@ stays a separate tick.
   `*.api.mailchimp.com`, `api.brevo.com`, `connect.mailerlite.com` and `api.kit.com`.
 - `popups`: `settings`.
 
-`popups` also declares `site.scripts`. Hatamoto does not grant it to a community package, so leave the
-switch off: ticking it stops the apply. `popups` installs with its settings only and cannot add its
-script to your pages until Hatamoto treats it as a first-party plugin.
+`popups` declares `site.scripts`. That is your own tick: nothing in the kit grants it. On the
+command line it is `--grant popups:site.scripts`. With the tick, `popups` can show an offer bar on
+your public pages, for example for gift vouchers or new clients. Without it, no bar shows and
+nothing else breaks.
 
 ## After applying
 
@@ -73,14 +74,15 @@ script to your pages until Hatamoto treats it as a first-party plugin.
    the webhook signing secret (`stripe_webhook_secret`), test mode first. The webhook address is in
    the [service-booking README](../../plugins/service-booking/README.md).
 2. Fill in `contact_email`, `phone`, `address`, `timezone` and `currency`.
-3. Set your business type, then add staff, their working hours and time off, and the rooms or
-   stations they work at.
-4. Create your services under Content > Services, with duration, buffers, prices and who does
-   what. Create team members under Content > Team.
-5. Set the deposit rule (`deposit_percent_default`), the no-show fee and the cancellation window
-   (`cancel_window_hours`).
-6. For a service that needs a patch test or test visit, set the rule per service, and check
-   `test_valid_days` and `test_lead_hours`.
+3. Set your business type under Settings > Business.
+4. Create team members under Content > Team and services under Content > Services (name, duration
+   and from-price). Do this before you open the plugin's Team tab: the plugin builds its staff
+   from the Team pages, and a person added by hand there is listed twice once their page exists.
+5. Open Plugins > Appointments. On the Team tab set working hours and time off. On the Rooms tab
+   add the rooms or stations. On the Services tab set who does what, the buffer, the payment rule,
+   the no-show fee and, for a service that needs a patch test or test visit, the test rule.
+6. In Settings > Plugins > Service booking, set the deposit rule (`deposit_percent_default`), the
+   cancellation window (`cancel_window_hours`), `test_valid_days` and `test_lead_hours`.
 7. For gift vouchers, set `voucher_amounts` and `voucher_validity_months`. Check your local law on
    voucher validity first.
 8. Replace the draft policies, privacy and voucher terms, and have a lawyer check them.
@@ -118,4 +120,6 @@ hatamoto kit apply salon                                # fresh site
 hatamoto kit apply salon --activate-theme --homepage    # existing site
 ```
 
-Add `--dry-run` to print the steps and change nothing.
+Add `--dry-run` to print the steps and change nothing. On a site that already has a page at
+`/appointments`, `/my-appointment`, `/gift-vouchers` or `/voucher`, rename or move it before you
+apply: two pages would claim the same address.
