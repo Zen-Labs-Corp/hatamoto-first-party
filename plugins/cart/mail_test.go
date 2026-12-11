@@ -655,3 +655,29 @@ func TestDrainSkipsOwnerKindEvent(t *testing.T) {
 		t.Errorf("%d mails, %d events; an owner mail is not on the buyer's timeline", len(h.mails), len(h.eventCalls()))
 	}
 }
+
+func TestDrainMailEventPerKind(t *testing.T) {
+	order := map[string]any{"email": "sam@example.com"}
+	customer := append([]string{mailOrderConfirmed, mailWithdrawalReceived}, customerKinds...)
+	owner := []string{mailOwnerNewOrder, mailOwnerPaidShort, mailOwnerAddressCheck, mailOwnerDoublePaid, mailOwnerWithdrawal}
+	for _, kind := range append(append([]string{}, customer...), owner...) {
+		h := withdrawalMailHost(t, order, withdrawRow)
+		h.queue = []queuedMail{{ID: 5, Kind: kind, OrderID: 7}}
+		if err := drainMail(never, 10); err != nil {
+			t.Fatal(err)
+		}
+		ev := h.eventCalls()
+		if len(h.mails) != 1 {
+			t.Errorf("%s: %d mails", kind, len(h.mails))
+		}
+		if strings.HasPrefix(kind, ownerMailPrefix) {
+			if len(ev) != 0 {
+				t.Errorf("%s: %d events, want none", kind, len(ev))
+			}
+			continue
+		}
+		if len(ev) != 1 || ev[0].args[2] != kind {
+			t.Errorf("%s: events = %v, want exactly one for the kind", kind, ev)
+		}
+	}
+}

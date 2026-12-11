@@ -178,11 +178,7 @@ func lowStockMail() (outMail, bool, error) {
 		logLine("cart mail " + mailOwnerLowStock + " skipped: no owner email")
 		return outMail{}, false, nil
 	}
-	var low []struct {
-		Product string `json:"p"`
-		Variant string `json:"v"`
-		Left    int    `json:"left"`
-	}
+	var low []lowRow
 	if err := dbJSON(sqlLowStock, &low, f.LowStock); err != nil {
 		return outMail{}, false, err
 	}
@@ -197,8 +193,26 @@ func lowStockMail() (outMail, bool, error) {
 	} else {
 		logStep("low stock names", err)
 	}
+	d := lowStockDoc(f, low, names)
+	d.To = f.OwnerEmail
+	t, err := loadMailText(mailOwnerLowStock)
+	if err != nil {
+		return outMail{}, false, err
+	}
+	return t.apply(d, mailVars{Shop: shopLabel(f)}).out()
+}
+
+// lowRow is one tracked variant at or under the threshold.
+type lowRow struct {
+	Product string `json:"p"`
+	Variant string `json:"v"`
+	Left    int    `json:"left"`
+}
+
+// lowStockDoc is the built-in low stock mail. It makes no host call.
+func lowStockDoc(f flow, low []lowRow, names map[string]listedProduct) mailDoc {
 	seen := map[string]bool{}
-	d := mailDoc{To: f.OwnerEmail}
+	var d mailDoc
 	for i, l := range low {
 		seen[l.Product] = true
 		if i >= maxLowStockRows {
@@ -229,5 +243,5 @@ func lowStockMail() (outMail, bool, error) {
 	if more := len(low) - maxLowStockRows; more > 0 {
 		d.After = []string{"and " + strconv.Itoa(more) + " more"}
 	}
-	return d.out()
+	return d
 }

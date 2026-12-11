@@ -106,40 +106,55 @@ func compose(kind string, orderID int64, detail string) (outMail, bool, error) {
 			return outMail{}, false, err
 		}
 	}
-	var doc mailDoc
+	var to string
+	var p *parcel
 	switch kind {
 	case mailWithdrawalReceived:
 		if !validEmail(o.Email) {
 			return outMail{}, false, nil
 		}
-		doc = withdrawalDoc(o, f, ref, w)
-		doc.To = o.Email
+		to = o.Email
 	case mailOrderConfirmed, mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled:
 		if o.AnonymisedAt != nil || !validEmail(o.Email) {
 			return outMail{}, false, nil
 		}
 		// A shipped mail names its parcel in the dedupe key. A key without one
 		// (queued by 0.1) or without a stored parcel speaks of the whole order.
-		var p *parcel
 		if fid, err := strconv.ParseInt(detail, 10, 64); kind == mailOrderShipped && err == nil && fid > 0 {
 			if p, err = loadParcel(o.ID, fid); err != nil {
 				return outMail{}, false, err
 			}
 		}
-		doc = customerDoc(kind, o, f, ref, detail, p)
-		doc.To = o.Email
+		to = o.Email
 	default:
 		if f.OwnerEmail == "" {
 			logLine("cart mail " + kind + " skipped: no owner email")
 			return outMail{}, false, nil
 		}
-		doc = ownerDoc(kind, o, ref, detail)
-		if kind == mailOwnerWithdrawal {
-			doc = ownerWithdrawalDoc(o, ref, w)
-		}
-		doc.To = f.OwnerEmail
+		to = f.OwnerEmail
 	}
+	doc := buildDoc(kind, o, f, ref, detail, w, p)
+	t, err := loadMailText(kind)
+	if err != nil {
+		return outMail{}, false, err
+	}
+	doc = t.apply(doc, mailVars{Order: ref, Name: plainText(o.Name, false), Shop: shopLabel(f)})
+	doc.To = to
 	return doc.out()
+}
+
+// buildDoc is the built-in mail of kind for an order already read. It makes no
+// host call, so a preview can use it on a sample order.
+func buildDoc(kind string, o *orderView, f flow, ref, detail string, w *withdrawal, p *parcel) mailDoc {
+	switch kind {
+	case mailWithdrawalReceived:
+		return withdrawalDoc(o, f, ref, w)
+	case mailOwnerWithdrawal:
+		return ownerWithdrawalDoc(o, ref, w)
+	case mailOrderConfirmed, mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled:
+		return customerDoc(kind, o, f, ref, detail, p)
+	}
+	return ownerDoc(kind, o, ref, detail)
 }
 
 // orderRows are the lines of an order with their prices, the delivery or

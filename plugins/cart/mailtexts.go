@@ -48,6 +48,19 @@ type mailText struct {
 	Footer  string `json:"footer"`
 }
 
+const sqlMailText = `SELECT COALESCE((SELECT jsonb_build_object('subject', subject, 'intro', intro, 'footer', footer)
+  FROM mail_texts WHERE name = $1::text), 'null'::jsonb)`
+
+// loadMailText reads the owner's text of one email; the zero value (built-in) when there is no row.
+func loadMailText(name string) (mailText, error) {
+	var t *mailText
+	err := dbJSON(sqlMailText, &t, name)
+	if t == nil {
+		return mailText{}, err
+	}
+	return *t, err
+}
+
 // mailVars are the values of the three placeholders.
 type mailVars struct{ Order, Name, Shop string }
 

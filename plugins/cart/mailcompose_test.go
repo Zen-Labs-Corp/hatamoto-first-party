@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -160,4 +161,137 @@ func TestMailInfos(t *testing.T) {
 	if _, ok := mailInfoOf("nope"); ok {
 		t.Error("unknown name found")
 	}
+}
+
+const savedMailText = `{"subject":"S {order} {shop}","intro":"Hi {name}\nLine two","footer":"Bye from {shop}"}`
+
+// withMailText answers the mail_texts read with row ("" is no row).
+func withMailText(h *mailHostT, row string) {
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlMailText {
+			if row == "" {
+				return "null", nil
+			}
+			return row, nil
+		}
+		return inner(c)
+	}
+}
+
+func TestMailComposeAppliesOwnerText(t *testing.T) {
+	order := map[string]any{"email": "sam@example.com"}
+	kinds := []string{mailOrderConfirmed, mailOrderShipped, mailOrderReady, mailOrderCollected, mailOrderRefunded, mailOrderCancelled,
+		mailWithdrawalReceived, mailOwnerNewOrder, mailOwnerPaidShort, mailOwnerAddressCheck, mailOwnerDoublePaid, mailOwnerWithdrawal}
+	for _, kind := range kinds {
+		h := withdrawalMailHost(t, order, withdrawRow)
+		withMailText(h, savedMailText)
+		detail := "1000"
+		if kind == mailOwnerDoublePaid {
+			detail = "pi_test_9"
+		}
+		m, ok, err := compose(kind, 7, detail)
+		if err != nil || !ok {
+			t.Fatalf("%s: ok %v err %v", kind, ok, err)
+		}
+		if !strings.HasPrefix(m.Subject, "S HL-1042 ") {
+			t.Errorf("%s: subject %q", kind, m.Subject)
+		}
+		if !strings.HasPrefix(m.Text, "Hi Sam Hill\n\nLine two\n\n") || !strings.HasSuffix(m.Text, "Bye from our shop\n\n") {
+			t.Errorf("%s: text = %q", kind, m.Text)
+		}
+		if !strings.Contains(m.Text, "HL-1042") {
+			t.Errorf("%s: the order reference is gone: %q", kind, m.Text)
+		}
+		if strings.HasPrefix(kind, ownerMailPrefix) {
+			continue
+		}
+		if !strings.Contains(m.Text, "https://shop.example/order?t="+testToken) {
+			t.Errorf("%s: the order link is gone: %q", kind, m.Text)
+		}
+	}
+}
+
+func TestMailComposeConfirmedKeepsFacts(t *testing.T) {
+	h := newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com"}))
+	withMailText(h, savedMailText)
+	m := composeOne(t, h, mailOrderConfirmed)
+	if !strings.Contains(m.Text, "Paid: ") || strings.Contains(m.Text, "Thanks for supporting a small shop.") {
+		t.Errorf("an owner intro replaces the confirmation text and keeps the rows: %q", m.Text)
+	}
+	h = newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com"}))
+	withMailText(h, `{"subject":"Thanks","intro":"","footer":""}`)
+	m = composeOne(t, h, mailOrderConfirmed)
+	if m.Subject != "Thanks" || !strings.Contains(m.Text, "Thanks for supporting a small shop.") {
+		t.Errorf("a subject alone keeps the confirmation text: %+v", m)
+	}
+}
+
+func TestMailComposeIgnoresStoredLink(t *testing.T) {
+	h := newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com"}))
+	withMailText(h, `{"subject":"","intro":"see https://x.example","footer":"ok"}`)
+	m := composeOne(t, h, mailOrderConfirmed)
+	if strings.Contains(m.Text, "x.example") || !strings.Contains(m.Text, "Thanks for supporting a small shop.") ||
+		!strings.HasSuffix(m.Text, "ok\n\n") {
+		t.Errorf("text = %q", m.Text)
+	}
+}
+
+func TestMailTextReadErrorRetries(t *testing.T) {
+	h := newMailHost(t, orderJSON(map[string]any{"email": "sam@example.com"}),
+		queuedMail{ID: 5, Kind: mailOrderConfirmed, OrderID: 7})
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlMailText {
+			return "", errors.New("down")
+		}
+		return inner(c)
+	}
+	if _, ok, err := compose(mailOrderConfirmed, 7, ""); ok || err == nil {
+		t.Errorf("a read error must be returned: ok %v err %v", ok, err)
+	}
+	if err := drainMail(never, 10); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.retry) != 1 || len(h.done) != 0 || len(h.mails) != 0 {
+		t.Errorf("retry %d, done %d, mails %d", len(h.retry), len(h.done), len(h.mails))
+	}
+}
+
+func TestMailNoRecipientReadsNoText(t *testing.T) {
+	h := newMailHost(t, orderJSON(map[string]any{"email": ""}))
+	if _, ok, err := compose(mailOrderConfirmed, 7, ""); ok || err != nil {
+		t.Fatalf("ok %v err %v", ok, err)
+	}
+	for _, c := range h.calls {
+		if c.sql == sqlMailText {
+			t.Error("mail_texts read for a mail with nothing to send")
+		}
+	}
+}
+
+func TestLowStockMailAppliesOwnerText(t *testing.T) {
+	h := newMailHost(t, orderJSON(nil))
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case sqlLowStock:
+			return `[{"p":"p-tea","v":"","left":2}]`, nil
+		case sqlMailText:
+			return `{"subject":"Restock {shop}","intro":"Hello","footer":"Bye"}`, nil
+		}
+		return inner(c)
+	}
+	m, ok, err := compose(mailOwnerLowStock, 0, "2027-01-01")
+	if err != nil || !ok {
+		t.Fatalf("ok %v err %v", ok, err)
+	}
+	if m.Subject != "Restock our shop" || !strings.HasPrefix(m.Text, "Hello\n\n") || !strings.HasSuffix(m.Text, "Bye\n\n") ||
+		!strings.Contains(m.Text, "p-tea: 2 left") {
+		t.Errorf("mail = %+v", m)
+	}
+}
+
+func TestMailTextSQLGuard(t *testing.T) {
+	assertGuardWords(t, sqlMailText)
 }
