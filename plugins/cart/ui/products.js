@@ -155,7 +155,7 @@ const ProductsTab = (() => {
       cells.push(stock);
       if (owner && !v.archived) {
         r.oversell = named(select([["deny", "Stop selling"], ["continue", "Keep selling"]], v.oversell === "continue" ? "continue" : "deny"), `At zero stock: ${what}`);
-        r.text = named(el("input", { type: "text", className: "note", size: 80, value: v.oversell_text || "", maxLength: 80, placeholder: "Back-order note" }), `Back-order note: ${what}`);
+        r.text = named(el("input", { type: "text", className: "note", size: 18, value: v.oversell_text || "", title: v.oversell_text || "", maxLength: 80, placeholder: "Back-order note" }), `Back-order note: ${what}`);
         cells.push(cell(r.oversell, " ", r.text));
       } else cells.push(cell(stopText(v)));
       const acts = cell();

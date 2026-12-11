@@ -73,12 +73,16 @@ async function editing() {
   const row = (key) => find(grid, (n) => n.tag === "tr").find((r) => textOf(r).includes(key));
   const inp = (r, label) => find(r, (n) => aria(n) && aria(n).startsWith(label))[0];
   const ink = row("Ink / S");
-  // the back-order note fits 80 characters and the product facts sit above the grid
+  // the back-order note is a short box that still takes 80 characters, the Actions cell stays in the row
+  // and the product facts sit above the grid
   const note = inp(ink, "Back-order note:");
-  assert.equal(note.size, 80);
+  assert.equal(note.size, 18);
+  assert.equal(note.title, note.value);
+  assert.ok(find(ink, (n) => n.tag === "button" && aria(n) === "History: Fisherman jumper, Ink / S").length);
+  assert.ok(find(ink, (n) => n.tag === "button" && aria(n) === "Archive: Fisherman jumper, Ink / S").length);
   assert.equal(note.maxLength, 80);
   assert.equal(note.className, "note");
-  assert.match(require("node:fs").readFileSync(require("node:path").join(__dirname, "../ui/app.css"), "utf8"), /\.edit input\.note \{ width: 40em; max-width: 100%; \}/);
+  assert.match(require("node:fs").readFileSync(require("node:path").join(__dirname, "../ui/app.css"), "utf8"), /\.edit input\.note \{ width: 14em; max-width: 100%; \}/);
   assert.ok(textOf(panel(ctx)).includes("Kind Physical \u00b7 Tax class Standard \u00b7 Weight 640 g"), textOf(panel(ctx)));
   inp(ink, "Price:").value = "45.5";
   inp(ink, "Was price:").value = "";
