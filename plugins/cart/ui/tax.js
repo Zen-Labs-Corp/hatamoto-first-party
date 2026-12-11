@@ -98,7 +98,7 @@ const TaxTab = (() => {
     ];
     if (data.mode !== "table") out.push(p("The table below is used only when the tax mode is Tax table.", "muted"));
     if (data.virtual) out.push(p("Copied from your one tax rate; save to keep it.", "notice"));
-    out.push(p("One row per country, or per state with a state code like CN. Zero rated goods are never taxed.", "muted"));
+    out.push(p("One row per country, or per state with a state code like CN. Zero rated goods are never taxed. A state row is used only when the delivery zone asks for the state.", "muted"));
     out.push(box, add, errors, el("div", { className: "row" }, button("Save", submit, { className: "primary" })));
     drawTable();
     panel().replaceChildren(...out);

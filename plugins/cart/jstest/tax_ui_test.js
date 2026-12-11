@@ -45,6 +45,7 @@ const byLabel = (ctx, label) => find(panel(ctx), (n) => n.attrs && n.attrs["aria
   assert.match(t, /Change these in Settings\./);
   assert.equal(find(panel(ctx), (n) => n.tag === "input" && n.attrs && /^Place/.test(n.attrs["aria-label"])).length, 2 * 5);
   assert.equal(byLabel(ctx, "Place 1 standard rate").value, "21");
+  assert.match(textOf(panel(ctx)), /A state row is used only when the delivery zone asks for the state\./);
   assert.equal(byLabel(ctx, "Place 2 region").value, "CN");
   assert.equal(byLabel(ctx, "Place 2 shipping taxed").checked, false);
   assert.ok(!/Copied from your one tax rate/.test(t));
