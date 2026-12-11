@@ -1,0 +1,10 @@
+{
+  "name": "table-booking",
+  "version": "0.1.0",
+  "sdk": "^0.30",
+  "description": "Table and experience booking with deposits or card guarantees, private-space enquiries, gift cards and menus with diet tags, paid through your own Stripe.",
+  "permissions": ["entities.read", "db", "settings", "http.fetch", "mail.send", "log", "data.seal", "builder.data"],
+  "allowed_hosts": ["api.stripe.com"],
+  "request_headers": ["stripe-signature"],
+  "limits": { "memory_pages": 256, "max_instances": 4 }
+}
