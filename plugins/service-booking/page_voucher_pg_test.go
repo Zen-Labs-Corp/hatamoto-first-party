@@ -8,12 +8,12 @@ import (
 const londonKeys = `{"timezone":"Europe/London"}`
 
 // giftPages is a salon with Stripe keys and one priced treatment.
-func giftPages(t *testing.T) *pgEnvT {
+func giftPages(t *testing.T) (*pgEnvT, *fakeStripe) {
 	t.Helper()
-	e, _ := giftSalon(t)
+	e, fs := giftSalon(t)
 	e.settings = withKeys(londonKeys)
 	seed(t, e, `UPDATE sbk_services SET price_from_cents = 6800, slug = 'haircut' WHERE service_id = 'cut'`)
-	return e
+	return e, fs
 }
 
 func TestPGGiftsPageWithoutKeysShowsNoForm(t *testing.T) {
@@ -46,7 +46,7 @@ func TestPGGiftsPageForm(t *testing.T) {
 }
 
 func TestPGGiftsPagePurchaseStates(t *testing.T) {
-	e := giftPages(t)
+	e, _ := giftPages(t)
 	u := postBuy(t, buyForm(t))
 	tok := u.Query().Get("t")
 
@@ -90,7 +90,7 @@ func TestPGGiftsPagePurchaseStates(t *testing.T) {
 }
 
 func TestPGVoucherViewStates(t *testing.T) {
-	e := giftPages(t)
+	e, _ := giftPages(t)
 	u := postBuy(t, buyForm(t, "send_on", ""))
 	tok := u.Query().Get("t")
 	key, _ := hmacSecret()

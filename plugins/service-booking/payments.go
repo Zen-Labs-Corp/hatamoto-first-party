@@ -250,7 +250,7 @@ func releaseSession(session, kind, ref string) (closed, expired bool, err error)
 const markRefundedAmountSQL = `UPDATE sbk_payments SET refunded_cents = GREATEST(refunded_cents, $2::bigint),
    status = CASE WHEN GREATEST(refunded_cents, $2::bigint) >= amount_cents AND amount_cents > 0 THEN 'refunded' ELSE status END,
    updated_at = now()
- WHERE stripe_intent_id = $1::text AND kind IN ('deposit', 'fee') AND status IN ('paid', 'refund_due', 'refund_failed', 'refunded')`
+ WHERE stripe_intent_id = $1::text AND kind IN ('deposit', 'fee', 'voucher') AND status IN ('paid', 'refund_due', 'refund_failed', 'refunded')`
 
 // markRefundedAmount sets what Stripe says is refunded (never lower than what
 // is known), and reports how many rows it touched.
