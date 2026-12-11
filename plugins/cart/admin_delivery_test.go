@@ -306,3 +306,86 @@ func TestZonesNewRateTakesFirstFreeKey(t *testing.T) {
 		t.Errorf("rates = %+v, %v", zs, err)
 	}
 }
+
+// savedRates posts a zone to a fake host and returns the rates jsonb sent to the insert.
+func savedRates(t *testing.T, body string) string {
+	t.Helper()
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) { return "7", nil }
+	if code, m := zonePost(t, "owner", body); code != 200 {
+		t.Fatalf("save: %d %v", code, m)
+	}
+	for _, c := range h.calls {
+		if c.sql == insertZoneSQL {
+			return fmt.Sprint(c.args[2])
+		}
+	}
+	t.Fatalf("no insert in %v", h.calls)
+	return ""
+}
+
+func TestZonesOldRateKeepsItsJSON(t *testing.T) {
+	for name, body := range map[string]string{
+		"0.1 rate":      zoneBody(nil),
+		"explicit flat": zoneBody(func(m map[string]any) { m["rates"] = []map[string]any{{"name": "Std", "amount": 100, "kind": "flat"}} }),
+	} {
+		raw := savedRates(t, body)
+		for _, key := range []string{"kind", "bands", "postcodes", "min_order"} {
+			if strings.Contains(raw, key) {
+				t.Errorf("%s stores %q: %s", name, key, raw)
+			}
+		}
+	}
+}
+
+func TestZonesRateKindRefusals(t *testing.T) {
+	newFakeHost(t)
+	rate := func(r map[string]any) func(m map[string]any) {
+		r["name"] = "Rate"
+		return func(m map[string]any) { m["rates"] = []map[string]any{r} }
+	}
+	band := func(from, to, price int) map[string]any {
+		return map[string]any{"from": from, "to": to, "price": price}
+	}
+	nine := make([]map[string]any, 9)
+	for i := range nine {
+		nine[i] = band(i, i+1, 1)
+	}
+	nine[8]["to"] = 0
+	pcs := make([]string, 201)
+	for i := range pcs {
+		pcs[i] = fmt.Sprintf("A%c%c%d", 'A'+i%26, 'A'+i/26%26, i/676)
+	}
+	for _, c := range []struct {
+		name string
+		mod  func(m map[string]any)
+		want string
+	}{
+		{"9 bands", rate(map[string]any{"kind": "weight", "bands": nine}), "1 to 8 bands"},
+		{"no bands", rate(map[string]any{"kind": "value"}), "1 to 8 bands"},
+		{"first from", rate(map[string]any{"kind": "weight", "bands": []any{band(5, 0, 1)}}), "starts at 0"},
+		{"gap", rate(map[string]any{"kind": "weight", "bands": []any{band(0, 10, 1), band(12, 0, 1)}}), "gaps or overlaps"},
+		{"overlap", rate(map[string]any{"kind": "weight", "bands": []any{band(0, 10, 1), band(8, 0, 1)}}), "gaps or overlaps"},
+		{"open middle", rate(map[string]any{"kind": "weight", "bands": []any{band(0, 0, 1), band(10, 0, 1)}}), "Only the last band"},
+		{"flat with bands", rate(map[string]any{"bands": []any{band(0, 0, 1)}}), "only for weight or order value"},
+		{"unknown kind", rate(map[string]any{"kind": "volume"}), "choose flat, weight or order value"},
+		{"201 postcodes", rate(map[string]any{"amount": 1, "postcodes": pcs}), "at most 200"},
+		{"bad prefix", rate(map[string]any{"amount": 1, "postcodes": []string{"LS!"}}), "postcode prefix"},
+		{"min order", rate(map[string]any{"amount": 1, "min_order": maxMoney + 1}), "minimum order"},
+		{"negative min order", rate(map[string]any{"amount": 1, "min_order": -1}), "minimum order"},
+	} {
+		code, m := zonePost(t, "owner", zoneBody(c.mod))
+		if msg, _ := m["error"].(string); code != 400 || !strings.Contains(msg, "Rate 1: ") || !strings.Contains(msg, c.want) {
+			t.Errorf("%s: %d %v, want an error with %q", c.name, code, m, c.want)
+		}
+	}
+	ok := rate(map[string]any{"kind": "weight", "bands": []any{band(0, 1000, 300), band(1000, 0, 600)}, "postcodes": []string{"ls1", " LS 2", "LS1"}, "min_order": 1500})
+	raw := savedRates(t, zoneBody(ok))
+	var rs []rateRow
+	if err := json.Unmarshal([]byte(raw), &rs); err != nil {
+		t.Fatal(err)
+	}
+	if len(rs) != 1 || rs[0].Kind != "weight" || len(rs[0].Bands) != 2 || strings.Join(rs[0].Postcodes, ",") != "LS1,LS2" || rs[0].MinOrder != 1500 {
+		t.Errorf("stored rates = %s", raw)
+	}
+}

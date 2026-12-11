@@ -28,6 +28,7 @@ type listedProduct struct {
 	Variants              []variant
 	Extra                 map[string]varExtra
 	Rules                 cartmath.Rules
+	WeightG               int
 }
 
 // stockRow is one line of the Stock screen.
@@ -44,6 +45,7 @@ type stockRow struct {
 	Reserved      int    `json:"reserved"`
 	InCarts       int    `json:"in_carts"`
 	RulesConflict bool   `json:"rules_conflict"`
+	NoWeight      bool   `json:"no_weight"`
 }
 
 // sqlAdminStock reads every stock row and the units in carts changed since $1.
@@ -96,6 +98,7 @@ func listAllProducts() ([]listedProduct, error) {
 			}
 			out = append(out, listedProduct{
 				ID: e.ID, Name: e.Name, Status: e.Status,
+				WeightG:  attrWeight(e.Attributes[kWeight]),
 				SKU:      cutRunes(strings.TrimSpace(attrString(e.Attributes["sku"])), maxSKU),
 				Variants: looseVariants(e.Attributes[kVariants]),
 				Extra:    variantExtras(e.Attributes[kVariants]),
@@ -202,6 +205,48 @@ func buildStock(products []listedProduct, rd stockRead, s settings) ([]stockRow,
 	return rows, low
 }
 
+// hasWeightRate reports that an active zone prices a rate by weight. A zones
+// read error counts as none: the flag is a hint and fails open.
+func hasWeightRate() bool {
+	zs, err := loadZones()
+	if err != nil {
+		return false
+	}
+	for _, z := range zs {
+		for _, r := range z.Rates {
+			if r.Kind == cartmath.KindWeight {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// markNoWeight flags the rows whose weight is 0 when a weight rate is active:
+// such a line adds nothing to a weight-priced delivery.
+func markNoWeight(rows []stockRow, products []listedProduct) {
+	if !hasWeightRate() {
+		return
+	}
+	weightless := map[[2]string]bool{}
+	for _, p := range products {
+		keys := p.Variants
+		if len(keys) == 0 {
+			keys = []variant{{}}
+		}
+		for _, v := range keys {
+			w := p.WeightG
+			if x := p.Extra[v.Key]; x.WeightG > 0 {
+				w = x.WeightG
+			}
+			weightless[[2]string{p.ID, v.Key}] = w == 0
+		}
+	}
+	for i := range rows {
+		rows[i].NoWeight = weightless[[2]string{rows[i].ProductID, rows[i].VariantKey}]
+	}
+}
+
 // serveStock answers GET /admin/stock: one list call per page and one
 // database call.
 func serveStock(sdk.HTTPRequest) sdk.HTTPResponse {
@@ -219,6 +264,7 @@ func serveStock(sdk.HTTPRequest) sdk.HTTPResponse {
 		return unavailable()
 	}
 	rows, low := buildStock(products, rd, s)
+	markNoWeight(rows, products)
 	if rows == nil {
 		rows = []stockRow{}
 	}

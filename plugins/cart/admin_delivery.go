@@ -100,6 +100,32 @@ func validateZone(z *zoneIn) []string {
 		if r.FreeOver < 0 || r.FreeOver > maxMoney {
 			bad("Rate %d: the free-delivery threshold is out of range.", i+1)
 		}
+		r.Kind = strings.TrimSpace(r.Kind)
+		switch r.Kind {
+		case cartmath.KindFlat:
+			r.Kind = ""
+			fallthrough
+		case "":
+			if len(r.Bands) > 0 {
+				bad("Rate %d: bands are only for weight or order value.", i+1)
+			}
+		case cartmath.KindWeight, cartmath.KindValue:
+			if msg := cartmath.ValidBands(r.Bands, maxMoney); msg != "" {
+				bad("Rate %d: %s", i+1, msg)
+			}
+		default:
+			bad("Rate %d: choose flat, weight or order value.", i+1)
+		}
+		if len(r.Postcodes) > 0 {
+			pcs, msg := cartmath.NormPostcodes(r.Postcodes)
+			if msg != "" {
+				bad("Rate %d: %s", i+1, msg)
+			}
+			r.Postcodes = pcs
+		}
+		if r.MinOrder < 0 || r.MinOrder > maxMoney {
+			bad("Rate %d: the minimum order is out of range.", i+1)
+		}
 		if r.DaysMin < 0 || r.DaysMax > maxDays || r.DaysMin > r.DaysMax {
 			bad("Rate %d: delivery days must run from 0 to %d, shortest first.", i+1, maxDays)
 		}

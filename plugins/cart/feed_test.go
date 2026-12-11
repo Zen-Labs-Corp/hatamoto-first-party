@@ -270,3 +270,10 @@ func TestFeedItemIDWithinGoogleLimit(t *testing.T) {
 		t.Errorf("short key id = %q", got)
 	}
 }
+
+func TestFeedHasNoShippingElement(t *testing.T) {
+	feedHost(t, feedFixtures())
+	if body := getFeed(t, "GET").Body; strings.Contains(body, "shipping") {
+		t.Error("the feed carries a shipping element")
+	}
+}
