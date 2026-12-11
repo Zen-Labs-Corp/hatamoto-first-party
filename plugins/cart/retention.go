@@ -8,8 +8,9 @@ const (
 // anonymiseSQL is what both the retention run and an erase do to the orders
 // of a due CTE (a statement's first part). It clears what identifies the buyer
 // and where the order went, the free text of a withdrawal, the tracking link of
-// each parcel and the text of staff notes (they may name the buyer); lines,
-// amounts, dates, the countries and the payment intent stay for the books.
+// each parcel, the text of staff notes and the tags (staff type the buyer's name
+// there); lines, amounts, dates,
+// the countries and the payment intent stay for the books.
 // $2 is the stamp. Rows already anonymised are never due, so a second run
 // changes nothing.
 const anonymiseSQL = `, w AS (
@@ -20,7 +21,7 @@ const anonymiseSQL = `, w AS (
   UPDATE order_events SET text = '' FROM due WHERE order_events.order_id = due.id AND order_events.kind = 'note' AND order_events.text <> '' RETURNING 1
 ), u AS (
   UPDATE orders SET email = '', name = '', phone = '', ship_name = '', ship_line1 = '', ship_line2 = '', ship_city = '',
-    ship_state = '', ship_postal_code = '', region = '', note = '', tracking_url = '', stripe_session_url = '',
+    ship_state = '', ship_postal_code = '', region = '', note = '', tracking_url = '', stripe_session_url = '', tags = '[]'::jsonb,
     anonymised_at = $2::timestamptz, updated_at = $2::timestamptz
   FROM due WHERE orders.id = due.id RETURNING 1
 )

@@ -21,6 +21,7 @@ func seedOldOrder(t *testing.T, e *pgEnvT, token, age string) int64 {
 	seed(t, e, `INSERT INTO order_lines (order_id, pos, product_id, name, unit_amount, qty, tracked) VALUES ($1, 1, 'p1', 'Tea towel', 1000, 2, true)`, id)
 	seed(t, e, `INSERT INTO withdrawals (order_id, requested_at, lines, reason) VALUES ($1, now(), '[{"pos":1,"qty":2}]', 'too small')`, id)
 	seed(t, e, `INSERT INTO fulfilments (order_id, lines, tracking_url, shipped_at, actor) VALUES ($1, '[{"pos":1,"qty":2}]', 'https://track.example/p1', now(), 'u1')`, id)
+	seed(t, e, `UPDATE orders SET tags = '["Sam Hill","vip"]'::jsonb WHERE id = $1`, id)
 	seed(t, e, `INSERT INTO order_events (order_id, at, actor, kind, text) VALUES ($1, now(), 'u1', 'note', 'Sam asked for a call'), ($1, now(), 'u1', 'status', 'shipped')`, id)
 	return id
 }
@@ -35,6 +36,9 @@ func assertAnonymised(t *testing.T, e *pgEnvT, id int64) {
     AND tracking_url = '' AND stripe_session_url = '' AND ship_country = 'DE' AND payment_intent = 'pi_keep' AND total = 2500`
 	if n := count(t, e, cleared, id); n != 1 {
 		t.Errorf("order %d still holds personal data, is not stamped or lost what stays", id)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND tags = '[]'::jsonb`, id); n != 1 {
+		t.Errorf("order %d: the tags stay", id)
 	}
 	if n := count(t, e, `SELECT count(*) FROM withdrawals WHERE order_id = $1 AND reason = ''`, id); n != 1 {
 		t.Errorf("order %d: the withdrawal reason stays", id)
