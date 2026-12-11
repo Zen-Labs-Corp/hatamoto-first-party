@@ -257,10 +257,11 @@ function paidText(rows, exp = 2) {
 }
 
 // deskActions lists the buttons of a visit, as keys: arrived, done, paid,
-// noShow, move, cancel, refund. nowMs is the clock; a visit that has not
+// noShow, chargeFee, move, cancel, refund. nowMs is the clock; a visit that has not
 // started can only be arrived, paid, moved or cancelled. Test visits are marked
 // like any visit but are moved, cancelled and paid with their treatment. Only
-// the owner gets refund.
+// the owner gets refund. A no-show whose agreed fee can still be charged (see
+// noShowChoice) offers chargeFee, so a failed or skipped charge can be retried.
 function deskActions(row, role, nowMs) {
   const started = Date.parse(row.starts_at) <= nowMs;
   const live = row.status === "confirmed" || row.status === "arrived";
@@ -269,6 +270,7 @@ function deskActions(row, role, nowMs) {
   if (live && started) out.push("done");
   if (!row.is_test && (live || row.status === "done")) out.push("paid");
   if (live && started) out.push("noShow");
+  if (row.status === "no_show" && !row.is_test && noShowChoice(row).canCharge) out.push("chargeFee");
   if (!row.is_test && row.status === "confirmed" && !started) out.push("move", "cancel");
   if (!row.is_test && role === "owner" && row.refundable) out.push("refund");
   return out;
@@ -495,9 +497,10 @@ function deskRow(row, exp, detail, reload) {
     done: () => mark("done", row, STRINGS.markedDone, reload),
     paid: () => detail.replaceChildren(paidForm(row, exp, detail, reload)),
     noShow: () => detail.replaceChildren(noShowBox(row, exp, detail, reload)),
+    chargeFee: () => detail.replaceChildren(noShowBox(row, exp, detail, reload)),
     move: () => detail.replaceChildren(moveForm(row, detail, reload)),
   };
-  const labels = { arrived: STRINGS.arrived, done: STRINGS.done, paid: STRINGS.paidBtn, noShow: STRINGS.noShow, move: STRINGS.move };
+  const labels = { arrived: STRINGS.arrived, done: STRINGS.done, paid: STRINGS.paidBtn, noShow: STRINGS.noShow, chargeFee: STRINGS.chargeFee, move: STRINGS.move };
   for (const key of deskActions(row, state.me.role, Date.now())) {
     if (act[key]) actions.append(button(labels[key], act[key]));
     else if (key === "cancel") {
@@ -575,7 +578,8 @@ function noShowBox(row, exp, detail, reload) {
   const box = el("div", { className: "box" }, el("h3", { textContent: `${STRINGS.noShow}: ${row.client.name}` }));
   if (choice.canCharge) {
     box.append(text(`Charge the agreed ${moneyText(choice.fee, exp)} fee to the card on file?`));
-    buttons.push(button(`${STRINGS.chargeFee} ${moneyText(choice.fee, exp)}`, () => send(true), { className: "primary" }), button(STRINGS.noFee, () => send(false)));
+    buttons.push(button(`${STRINGS.chargeFee} ${moneyText(choice.fee, exp)}`, () => send(true), { className: "primary" }));
+    if (row.status !== "no_show") buttons.push(button(STRINGS.noFee, () => send(false))); // already marked: only the charge is left
     box.append(el("div", { className: "row" }, ...buttons, button(STRINGS.cancel, () => detail.replaceChildren())));
   } else {
     const confirm = confirmButton(STRINGS.noShow, STRINGS.noShowArmed, STRINGS.noShowHint, () => send(false));

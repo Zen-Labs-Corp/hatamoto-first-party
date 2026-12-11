@@ -136,6 +136,14 @@ assert.deepEqual(deskActions(visit({ starts_at: "2027-01-15T15:00:00Z" }), "edit
 assert.deepEqual(deskActions(visit({ status: "arrived" }), "editor", NOW), ["done", "paid", "noShow"]);
 assert.deepEqual(deskActions(visit({ status: "done" }), "editor", NOW), ["paid"]);
 assert.deepEqual(deskActions(visit({ status: "no_show" }), "owner", NOW), []);
+// a no-show with a chargeable agreed fee can be charged again, unless a fee is busy or settled
+assert.deepEqual(deskActions(visit({ status: "no_show", fee: 2000 }), "editor", NOW), ["chargeFee"]);
+assert.deepEqual(deskActions(visit({ status: "no_show", fee: 2000, fee_state: "declined" }), "editor", NOW), ["chargeFee"]);
+for (const st of ["paid", "pending", "requires_action", "refund_due", "refund_failed", "refunded"]) {
+  assert.deepEqual(deskActions(visit({ status: "no_show", fee: 2000, fee_state: st }), "owner", NOW), [], st);
+}
+assert.deepEqual(deskActions(visit({ status: "no_show", fee: 0 }), "owner", NOW), []);
+assert.deepEqual(deskActions(visit({ status: "no_show", fee: 2000, is_test: true }), "owner", NOW), []);
 assert.deepEqual(deskActions(visit({ status: "cancelled" }), "owner", NOW), []);
 assert.ok(!deskActions(visit({ refundable: true }), "editor", NOW).includes("refund"));
 assert.ok(deskActions(visit({ refundable: true }), "owner", NOW).includes("refund"));
