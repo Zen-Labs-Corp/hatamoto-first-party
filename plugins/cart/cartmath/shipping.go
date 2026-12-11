@@ -125,8 +125,11 @@ func NormPostcodes(in []string) ([]string, string) {
 // ignoring case and spaces. No prefixes match every postcode. Without a space
 // in the postcode it is a plain prefix match. With one, the text before the
 // first space is the outward code and a prefix must respect it: LS1 matches
-// "LS1 4AB" but not "LS10 1AA", while LS matches both. A shorter prefix only
-// counts when it ends with a letter (an area), so 10 does not match "1012 AB".
+// "LS1 4AB" but not "LS10 1AA", while LS matches both. A shorter prefix
+// is refused only when it would cut a digit run inside a mixed outward code:
+// it ends in a digit and the next character is a digit too (LS1 vs "LS10
+// 1AA"). So SW1 matches "SW1A 1AA"; an all-digit outward code keeps plain
+// prefix matching, so 10 matches "1012 AB".
 func PostcodeMatch(prefixes []string, postcode string) bool {
 	if len(prefixes) == 0 {
 		return true
@@ -136,6 +139,7 @@ func PostcodeMatch(prefixes []string, postcode string) bool {
 	if f := strings.Fields(postcode); len(f) > 1 {
 		outward = postcodeKey(f[0])
 	}
+	numeric := outward != "" && strings.Trim(outward, "0123456789") == ""
 	for _, p := range prefixes {
 		switch {
 		case outward == "":
@@ -149,13 +153,15 @@ func PostcodeMatch(prefixes []string, postcode string) bool {
 				return true
 			}
 		default:
-			if strings.HasPrefix(outward, p) && p[len(p)-1] >= 'A' && p[len(p)-1] <= 'Z' {
+			if strings.HasPrefix(outward, p) && (numeric || !(isDigit(p[len(p)-1]) && isDigit(outward[len(p)]))) {
 				return true
 			}
 		}
 	}
 	return false
 }
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
 // Offered reports whether a rate can be chosen: the items reach its minimum
 // order and, for a local rate whose postcode is known, the postcode matches.
