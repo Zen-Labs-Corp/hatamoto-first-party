@@ -476,7 +476,7 @@ Every section's markup must avoid the elements core's section check bans: `scrip
 
 ## 20. Reserved
 
-Names kept for later releases, not built in 0.1.0: back-in-stock alerts, checkout recovery, digital downloads, gift cards, buyer reviews, reports, a second payment provider, a header cart count. (none named yet)
+Names kept for later releases in 0.1.0 (back-in-stock alerts, checkout recovery, digital downloads, gift cards, buyer reviews, reports, a header cart count) are named in sections 23 to 33. Still not named: a second payment provider.
 
 ## 21. Renamed
 
@@ -491,6 +491,211 @@ These names are the ones to use.
 - SDK `^0.30` (core v1.4.7+).
 - Fields used and their SDK minimums: `cookies`, `page_paths` (0.24), `page_path_prefixes` and `page_query` (0.27), `builder_sources`, `request_headers`, `allowed_hosts`.
 - Nothing from 0.31 (`access_provider`).
+
+## 23. Releases and SDK
+
+Sections 23 to 33 name what cart 0.2, 0.3 and 0.4 add. Sections 1 to 22 keep describing 0.1; where they say "exactly" (section 6 page paths, section 7 `page_query`), the lists below are appended in the release named. Every table below has a Release column (the release that first ships the name) and a Phase/owner column (the parts in the owner table). No table cell holds a pipe character.
+
+| Name | Value | Release | Phase/owner | Notes |
+|---|---|---|---|---|
+| `0.2.0` | `sdk` `^0.30`; no new permission, host, header or cookie | 0.2 | contract | catalogue and selling rules; `plugin.json` says `0.2.0` while 0.2 is built |
+| `0.3.0` | `sdk` `^0.32`; permissions `media.private`, `media.read`; `allowed_hosts` adds `checkout.stripe.com`; `redirect_hosts` `checkout.stripe.com`; `mail.send` `headers` `List-Unsubscribe`, `List-Unsubscribe-Post` | 0.3 | contract | digital files, gift cards, reminders, reports; a host older than 0.32 refuses the manifest |
+| `0.4.0` | `sdk` `^0.32` plus the plugin events SDK; permissions `access.read`, `access.identity`; the events of section 32 | 0.4 | contract | needs core visitor access and core plugin events, neither released yet |
+
+| Owner | Releases | Covers |
+|---|---|---|
+| `contract` | 0.1 to 0.4 | this file |
+| `cart-catalogue` | 0.1 | section 5 owner list |
+| `cart-checkout` | 0.1 | section 5 owner list |
+| `cart-admin` | 0.1 | section 5 owner list |
+| `cart-discovery` | 0.1 | section 5 owner list |
+| `kits` | 0.1 to 0.4 | kit pages, menus and kit settings |
+| `themes` | 0.1 to 0.4 | styles for the classes |
+| `cart-variants` | 0.2 | product options, variants, stock moves, admin Products |
+| `cart-collections` | 0.2 | collections, `/collections`, builder params |
+| `cart-discounts` | 0.2 | codes and automatic offers |
+| `cart-shipping-tax` | 0.2 | weight and value rates, postcodes, tax table |
+| `cart-orders-v2` | 0.2 | fulfilments, timeline, tags, refunds mirror, Customers, `GET /summary` |
+| `cart-emails` | 0.2 | editable email texts, `/orders` lookup |
+| `cart-digital` | 0.3 | downloads, pay what you want, straight redirect to Stripe |
+| `cart-giftcards` | 0.3 | gift cards |
+| `cart-recovery` | 0.3 | checkout reminder, back-in-stock alerts |
+| `cart-reports-import` | 0.3 | Reports, product CSV import |
+| `cart-accounts` | 0.4 | member orders, member offers, Stripe customer |
+| `cart-events` | 0.4 | events, review request email |
+
+## 24. Tables 005 onwards
+
+Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are fixed now so parts can land in any order: `005` to `010` for 0.2, `011` to `013` for 0.3 (digital, gift cards, recovery); cart-reports-import adds no table (`014` is next if it ever needs one); cart-accounts adds `orders.subject` in 0.4 with the next free number. Amounts are minor units; times are UTC.
+
+| Name | Value | Release | Phase/owner | Notes |
+|---|---|---|---|---|
+| `005_variants.sql` | `product_options`, `variants`, `stock_moves` | 0.2 | cart-variants | |
+| `product_options` columns | `product_id`, `position`, `name`, `values` | 0.2 | cart-variants | `position` 1 to 3; `values` jsonb list of strings; at most 3 options per product |
+| `variants` columns | `product_id`, `key`, `option1`, `option2`, `option3`, `price`, `compare_at`, `cost`, `sku`, `barcode`, `weight_g`, `image_id`, `tax_class`, `oversell`, `oversell_text`, `kind`, `pwyw_min`, `pwyw_suggested`, `files`, `position`, `archived_at` | 0.2 | cart-variants | `key` is the `variant_key` of `stock` and `cart_lines`; `oversell` `deny` or `continue`; `kind` `physical`, `digital` or `gift_card`; `kind`, `pwyw_min`, `pwyw_suggested` and `files` (jsonb media ids) are created here and used from 0.3 by cart-digital and cart-giftcards |
+| `variants` fallback | the entry's `variants[]` | 0.2 | cart-variants | imported once into `variants`; the code cap of 100 for the entry list stays; the table cap is `variants_cap` (section 28) |
+| `stock_moves` columns | `product_id`, `variant_key`, `delta`, `reason`, `ref`, `actor`, `at` | 0.2 | cart-variants | one row per stock change; `stock` stays the running total |
+| `006_collections.sql` | `collections` | 0.2 | cart-collections | |
+| `collections` columns | `id`, `slug`, `title`, `description`, `kind`, `match`, `rules`, `entry_ids`, `sort`, `published` | 0.2 | cart-collections | `slug` unique, the `c` value; `kind` `rules` or `manual`; `match` `all` or `any`; `rules` jsonb, at most 12; `entry_ids` jsonb for `manual`; `sort` a section 26 `sort` value |
+| `007_discounts.sql` | `discounts`, `discount_uses`, `orders.discount_id`, `orders.discount_code`, `orders.discount_total`, `orders.checkout_email` | 0.2 | cart-discounts | also creates `discounts.access_level` and `discounts.access_tiers`, empty until 0.4 |
+| `discounts` columns | `id`, `code`, `type`, `value`, `scope`, `scope_ids`, `min_spend`, `min_qty`, `starts_at`, `ends_at`, `max_uses`, `once_per_email`, `access_level`, `access_tiers` | 0.2 | cart-discounts | `code` unique case-folded, NULL is an automatic offer |
+| `discount_uses` columns | `discount_id`, `order_id`, `email_hash` | 0.2 | cart-discounts | `email_hash` is sha-256 of the case-folded email, for `once_per_email` |
+| `orders.discount_id` | bigint, NULL without a discount | 0.2 | cart-discounts | |
+| `orders.discount_code` | text, '' for an automatic offer | 0.2 | cart-discounts | |
+| `orders.discount_total` | minor units | 0.2 | cart-discounts | |
+| `orders.checkout_email` | text | 0.2 | cart-discounts | typed on `/checkout`, passed to Stripe as `customer_email`; anonymised with the order |
+| `discounts.access_level` | access level for member offers | 0.4 | cart-accounts | created empty by `007_discounts.sql` |
+| `discounts.access_tiers` | access tiers for member offers | 0.4 | cart-accounts | created empty by `007_discounts.sql` |
+| `008_tax_rates.sql` | `tax_rates` | 0.2 | cart-shipping-tax | no other DDL: the zone rate keys below live in the `rates` jsonb |
+| `tax_rates` columns | `country`, `region`, `class`, `rate_bp`, `shipping_taxed` | 0.2 | cart-shipping-tax | `class` `standard`, `reduced` or `zero`; `rate_bp` basis points; `region` '' is the whole country |
+| `zones.rates` key `kind` | `flat`, `weight` or `value`; missing is `flat` | 0.2 | cart-shipping-tax | a key of each element of `zones.rates` (`002_checkout.sql`), beside `key`, `name`, `amount`, `free_over`, `days_min`, `days_max`; no new column |
+| `zones.rates` key `bands` | list of `{"from", "to", "price"}`, at most 8 | 0.2 | cart-shipping-tax | example: `{"from": 0, "to": 2000, "price": 450}`; `from` and `to` are grams for `weight`, minor units for `value` |
+| `zones.rates` key `postcodes` | list of postcode prefixes; empty is every postcode | 0.2 | cart-shipping-tax | local delivery |
+| `zones.rates` key `min_order` | minor units; 0 is none | 0.2 | cart-shipping-tax | the rate is offered only from this subtotal |
+| `009_orders_v2.sql` | `fulfilments`, `order_events`, `refunds`, `orders.tags` | 0.2 | cart-orders-v2 | |
+| `fulfilments` columns | `id`, `order_id`, `lines`, `tracking_url`, `shipped_at`, `actor` | 0.2 | cart-orders-v2 | `lines` jsonb `[{"pos": 1, "qty": 1}]` as `withdrawals`; several per order |
+| `order_events` columns | `order_id`, `at`, `actor`, `kind`, `text` | 0.2 | cart-orders-v2 | `kind` `note`, `status`, `payment`, `refund` or `mail` |
+| `refunds` columns | `id`, `order_id`, `amount`, `stripe_refund_id`, `source`, `lines`, `restocked` | 0.2 | cart-orders-v2 | `stripe_refund_id` unique; `source` `admin` or `dashboard` |
+| `orders.tags` | jsonb list of strings | 0.2 | cart-orders-v2 | |
+| `010_mail_texts.sql` | `mail_texts` | 0.2 | cart-emails | |
+| `mail_texts` columns | `name`, `subject`, `intro`, `footer`, `updated_by` | 0.2 | cart-emails | `name` is a section 29 email name; no row is the built-in text |
+| `011_downloads.sql` | `downloads`, `orders.digital_consent_at` | 0.3 | cart-digital | |
+| `downloads` columns | `order_id`, `pos`, `media_ids`, `used`, `max_uses`, `until` | 0.3 | cart-digital | `max_uses` from `download_limit`, `until` from `download_days` |
+| `orders.digital_consent_at` | timestamptz | 0.3 | cart-digital | the digital content consent tick |
+| `012_gift_cards.sql` | `gift_cards`, `gift_card_moves`, `orders.giftcard_total` | 0.3 | cart-giftcards | |
+| `gift_cards` columns | `id`, `code_hash`, `last4`, `initial`, `balance`, `currency`, `order_id`, `actor`, `recipient_email`, `message`, `send_at`, `sent_at`, `expires_at`, `disabled_at` | 0.3 | cart-giftcards | `code_hash` sha-256 of the normalised code, the code is never stored; `order_id` NULL and `actor` set when staff issue it; `expires_at` NULL is never |
+| `gift_card_moves` columns | `card_id`, `order_id`, `delta`, `at` | 0.3 | cart-giftcards | |
+| `orders.giftcard_total` | minor units | 0.3 | cart-giftcards | |
+| `013_reminders.sql` | `reminders`, `stock_alerts`, `orders.remind_consent_at` | 0.3 | cart-recovery | |
+| `reminders` columns | `id`, `cart_id`, `email`, `token_hash`, `consent_at`, `sent_at`, `unsubscribed_at` | 0.3 | cart-recovery | deleted 12 months after sending or unsubscribing |
+| `stock_alerts` columns | `id`, `product_id`, `variant_key`, `email`, `token_hash`, `consent_at`, `sent_at`, `unsubscribed_at` | 0.3 | cart-recovery | `consent_at` NULL until confirmed (double opt-in); deleted 12 months after sending or unsubscribing |
+| `orders.remind_consent_at` | timestamptz | 0.3 | cart-recovery | |
+| `orders.subject` | access subject of the member who ordered | 0.4 | cart-accounts | added by cart-accounts with the next free migration number |
+| `max_options` | 3 | 0.2 | cart-variants | a code limit |
+| `max_collection_rules` | 12 | 0.2 | cart-collections | a code limit |
+| `max_rate_bands` | 8 | 0.2 | cart-shipping-tax | a code limit; example: 8 weight steps per rate |
+| `max_shipping_options` | 5 | 0.2 | cart-shipping-tax | Stripe shipping options per session |
+| data kept | the `retention_years` anonymiser also clears `orders.checkout_email` and `gift_cards.recipient_email` | 0.2 | cart-discounts, cart-giftcards | reminder and alert rows are deleted, not anonymised |
+
+## 25. Public routes 0.2 to 0.4
+
+Served at `/p/cart<path>`, `public: true`. The section 8 `Sec-Fetch-Site` rule covers every POST route below; a request without the header (a mail provider's one-click request) is not refused. A redirect `Location` is a same-site path, except `POST /pay` from 0.3.
+
+| Name | Value | Release | Phase/owner | Notes |
+|---|---|---|---|---|
+| `GET /summary` | public, private JSON | 0.2 | cart-orders-v2 | `{"count", "lines": [{"title", "variant_label", "qty", "price_text"}], "subtotal_text", "currency"}`; `Cache-Control: private, no-store`; reads the `cart` cookie, sets none; for theme scripts such as a header cart count |
+| `POST /discount` | public | 0.2 | cart-discounts | field `code` applies a code, `remove=1` removes it; 303 to `/cart?code=<result>` |
+| `POST /orders` | public | 0.2 | cart-emails | field `email`; sends `orders_lookup`; 303 to `/orders?sent=1` for every address, known or not; rate limited per address |
+| `POST /gift-card` | public | 0.3 | cart-giftcards | field `code`; balance check, rate limited; 303 to `/gift-card` with the answer in the `msg` cookie; same answer shape for unknown codes |
+| `POST /gift-card/apply` | public | 0.3 | cart-giftcards | field `code` applies a card to the cart, `remove=1` removes it; 303 to `/cart`; with Stripe Tax on, a card pays whole orders only |
+| `GET /dl/{id}` | public | 0.3 | cart-digital | `{id}` is an unguessable download token, not a row number; counts one use, then 303 to the signed same-site `/-/pm/` link (10 minutes) |
+| `POST /remind/unsubscribe` | public | 0.3 | cart-recovery | one-click unsubscribe (RFC 8058): the `List-Unsubscribe` header of `checkout_reminder` and `stock_alert_back` points here with `?t=<token>`; same answer for every token |
+| `GET /unsubscribe` | public | 0.3 | cart-recovery | the link in the email body; a page with one button that posts to `POST /remind/unsubscribe`; a GET never unsubscribes |
+| `POST /alert` | public | 0.3 | cart-recovery | fields `entry`, `variant`, `email`; back-in-stock double opt-in, sends `stock_alert_confirm`; 303 to the product page |
+| `GET /alert/confirm` | public | 0.3 | cart-recovery | `?t=<token>` from `stock_alert_confirm`; sets `consent_at`; 303 to the product page |
+| `POST /reorder` | public | 0.4 | cart-accounts | field `t` (order token); adds that order's lines to the cart of the signed-in member; 303 to `/cart` |
+| `POST /pay` | public, section 8 | 0.3 | cart-digital | from 0.3 answers 303 straight to `https://checkout.stripe.com/...` through `redirect_hosts` instead of the pay step page |
+| `POST /stripe/webhook` | public, section 8 | 0.2 | cart-orders-v2, cart-discounts, cart-giftcards, cart-digital | adds the Stripe event `charge.refunded` (dashboard refunds into `refunds`, matched by `stripe_refund_id`, cart-orders-v2); books `discount_uses` (cart-discounts); from 0.3 takes gift card balances and mints `downloads` |
+
+## 26. Page paths, prefix and `page_query` 0.2 to 0.4
+
+Appended to sections 6 and 7. Each page is a kit page whose core `content` block has `props.anchor: "cart"` (section 33). Core passes the first value of a declared key only and drops a value over 256 bytes; with these keys the manifest declares 13 of core's 16.
+
+| Name | Value | Release | Phase/owner | Notes |
+|---|---|---|---|---|
+| `/orders` | kit page slug `orders` | 0.2 | cart-emails, kits | order lookup form, then `sent=1` |
+| `/collections` | kit page slug `collections` | 0.2 | cart-collections, kits | without `c` lists published collections; with `c` shows one |
+| `/gift-card` | kit page slug `gift-card` | 0.3 | cart-giftcards, kits | balance check |
+| `/account` | the members account page | 0.4 | cart-accounts | cart adds the `cart_account` orders block; several plugins may declare one path |
+| `/collections/` | prefix | 0.2 | cart-collections | the plugin is called only for paths core resolves (a 404 under the prefix does not call it), so `/collections?c=<slug>` is the address of every collection; a clean `/collections/<slug>` for every slug needs core (not scheduled); not part of 0.3 |
+| `c` | collection slug | 0.2 | cart-collections | `/collections` |
+| `min` | lowest price, minor units, digits only | 0.2 | cart-collections | `/collections` |
+| `max` | highest price, minor units, digits only | 0.2 | cart-collections | `/collections` |
+| `avail` | `1` | 0.2 | cart-collections | in stock only |
+| `opt` | `<position>:<value>` pairs joined by `,` | 0.2 | cart-collections | one value, never a repeated key; at most 6 pairs; `<position>` 1 to 3; each `<value>` is percent-encoded before joining; example: `?opt=1%3ARed%2C2%3AM` is colour Red and size M; same position matches any, different positions all; filter links carry the joined value, a form can send one pair |
+| `sort` | `new`, `price_asc`, `price_desc`, `title`, `manual` | 0.2 | cart-collections | default `manual` for `manual` collections, `new` for `rules` |
+| `page` | page number from 1, digits only | 0.2 | cart-collections | `cart-pager` |
+| `code` | `applied`, `removed`, `refused` | 0.2 | cart-discounts | `/cart`; the result of `POST /discount`, never the code itself |
+| `sent` | `1` | 0.2 | cart-emails | `/orders` |
+
+## 27. Admin tabs and routes 0.2 to 0.4
+
+New tabs of the admin page (section 9 `ui`): Products, Collections, Discounts, Tax, Emails, Customers (0.2); Gift cards, Reports (0.3). Routes are served at `/api/v1/p/cart<path>`; owner+editor means roles `["owner", "editor"]`; owner means no `roles` key. Editors may view Products, Collections, Stock, Orders and Customers; every edit of products and collections, Discounts, Gift cards, Tax, Emails, Reports, the customer export and erase are owner only.
+
+| Name | Value | Release | Phase/owner | Notes |
+|---|---|---|---|---|
+| `GET /admin/products` | owner+editor | 0.2 | cart-variants | Products tab list |
+| `GET /admin/products/{id}` | owner+editor | 0.2 | cart-variants | options, variants, stock history |
+| `POST /admin/products/{id}` | owner | 0.2 | cart-variants | options |
+| `POST /admin/products/{id}/variants` | owner | 0.2 | cart-variants | variant grid |
+| `POST /admin/products/import` | owner | 0.3 | cart-reports-import | product CSV; `dry=1` lists the changes without writing |
+| `GET /admin/collections` | owner+editor | 0.2 | cart-collections | |
+| `POST /admin/collections` | owner | 0.2 | cart-collections | create, edit, delete |
+| `GET /admin/discounts` | owner | 0.2 | cart-discounts | |
+| `POST /admin/discounts` | owner | 0.2 | cart-discounts | |
+| `GET /admin/tax` | owner | 0.2 | cart-shipping-tax | |
+| `POST /admin/tax` | owner | 0.2 | cart-shipping-tax | |
+| `GET /admin/emails` | owner | 0.2 | cart-emails | |
+| `POST /admin/emails` | owner | 0.2 | cart-emails | saves one `mail_texts` row |
+| `GET /admin/emails/{name}/preview` | owner | 0.2 | cart-emails | |
+| `POST /admin/emails/{name}/test` | owner | 0.2 | cart-emails | sends to `owner_email` |
+| `GET /admin/customers` | owner+editor | 0.2 | cart-orders-v2 | |
+| `GET /admin/customers/export` | owner | 0.2 | cart-orders-v2 | one person's data |
+| `POST /admin/customers/erase` | owner | 0.2 | cart-orders-v2 | one person's data |
+| `POST /admin/orders/{id}/note` | owner+editor | 0.2 | cart-orders-v2 | staff note into `order_events` |
+| `POST /admin/orders/{id}/tags` | owner+editor | 0.2 | cart-orders-v2 | |
+| `POST /admin/orders/ship` | owner+editor | 0.2 | cart-orders-v2 | mark several orders shipped |
+| `GET /admin/gift-cards` | owner | 0.3 | cart-giftcards | |
+| `POST /admin/gift-cards` | owner | 0.3 | cart-giftcards | issue, disable |
+| `GET /admin/reports` | owner | 0.3 | cart-reports-import | |
+| `GET /admin/reports.csv` | owner | 0.3 | cart-reports-import | |
+
+## 28. Settings keys 0.2 to 0.4
+
+Appended to section 16.1; the keys there keep their meaning. Value is the default.
+
+| Name | Value | Release | Phase/owner | Notes |
+|---|---|---|---|---|
+| `oversell_default` | `deny` | 0.2 | cart-variants | `deny` or `continue`, for new variants |
+| `variants_cap` | 250 | 0.2 | cart-variants | a code limit, not a settings key: variants per product in the `variants` table; the cap of 100 on the entry's `variants[]` fallback stays |
+| `discount_codes` | true | 0.2 | cart-discounts | switch; while on and any plugin code or automatic offer is active, `allow_promotion_codes` is ignored (Stripe takes one coupon or promotion codes, not both); one ad-hoc Stripe coupon per session |
+| `tax_mode` | `flat` | 0.2 | cart-shipping-tax | `flat` (the 0.1 `tax_rate_percent`), `table` (`tax_rates`) or `stripe`; `stripe_automatic_tax` true keeps its 0.1 meaning and wins |
+| `tax_id_collection` | false | 0.2 | cart-shipping-tax | Stripe Checkout tax id field |
+| `gift_card_expiry_months` | 0 | 0.3 | cart-giftcards | 0 is never |
+| `remind_after_minutes` | 60 | 0.3 | cart-recovery | after the hold expires |
+| `download_limit` | 5 | 0.3 | cart-digital | downloads per line |
+| `download_days` | 30 | 0.3 | cart-digital | days after payment |
+| `stripe_customer` | false | 0.4 | cart-accounts | one Stripe customer per member |
+
+36 settings keys after 0.4 (27 plus 9; `variants_cap` is not one).
+
+## 29. Emails 0.2 to 0.4
+
+`mail_texts.name` is the email name. 0.2 makes 14 emails editable: the 13 of section 16.2 plus `orders_lookup`.
+
+| Name | Value | Release | Phase/owner | Notes |
+|---|---|---|---|---|
+| `order_confirmed` | customer | 0.2 | cart-emails | editable |
+| `order_shipped` | customer | 0.2 | cart-emails | editable |
+| `order_ready` | customer | 0.2 | cart-emails | editable |
+| `order_collected` | customer | 0.2 | cart-emails | editable |
+| `order_refunded` | customer | 0.2 | cart-emails | editable |
+| `order_cancelled` | customer | 0.2 | cart-emails | editable |
+| `withdrawal_received` | customer | 0.2 | cart-emails | editable |
+| `owner_new_order` | owner | 0.2 | cart-emails | editable |
+| `owner_paid_short` | owner | 0.2 | cart-emails | editable |
+| `owner_address_check` | owner | 0.2 | cart-emails | editable |
+| `owner_double_paid` | owner | 0.2 | cart-emails | editable |
+| `owner_withdrawal` | owner | 0.2 | cart-emails | editable |
+| `owner_low_stock` | owner | 0.2 | cart-emails | editable |
+| `orders_lookup` | customer | 0.2 | cart-emails | links to the orders of that address, sent by `POST /orders` |
+| `download_ready` | customer | 0.3 | cart-digital | download links |
+| `gift_card_sent` | customer | 0.3 | cart-giftcards | to the recipient at `send_at` |
+| `gift_card_receipt` | customer | 0.3 | cart-giftcards | to the buyer |
+| `checkout_reminder` | customer | 0.3 | cart-recovery | one reminder; `List-Unsubscribe` header |
+| `stock_alert_confirm` | customer | 0.3 | cart-recovery | double opt-in link to `GET /alert/confirm` |
+| `stock_alert_back` | customer | 0.3 | cart-recovery | back in stock; `List-Unsubscribe` header |
+| `review_request` | customer | 0.4 | cart-events | after delivery or collection |
 
 ## Appendix: product schema
 
