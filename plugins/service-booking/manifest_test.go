@@ -264,8 +264,7 @@ func TestEditorRoutesLeakNothing(t *testing.T) {
 	}
 }
 
-// TestOwnerOnlyHandlersRefuseEditor: an owner-only route answers an editor
-// 403, or 404 while its handler has not landed yet.
+// TestOwnerOnlyHandlersRefuseEditor: every owner-only route answers an editor 403.
 func TestOwnerOnlyHandlersRefuseEditor(t *testing.T) {
 	newFakeHost(t)
 	for _, row := range routeRoles {
@@ -277,7 +276,7 @@ func TestOwnerOnlyHandlersRefuseEditor(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.Status != http.StatusForbidden && res.Status != http.StatusNotFound {
+		if res.Status != http.StatusForbidden {
 			t.Errorf("%s %s as editor = %d, want 403", row.method, row.path, res.Status)
 		}
 	}
