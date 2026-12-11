@@ -92,13 +92,14 @@ const (
 	kNoWithdrawal = "no_withdrawal"
 
 	// Settings (section 16.1).
-	sShopCountry   = "shop_country"
-	sCurrency      = "currency"
-	sPricesInclTax = "prices_include_tax"
-	sTaxRate       = "tax_rate_percent"
-	sNewStock      = "new_product_stock"
-	sLowStock      = "low_stock_threshold"
-	sLowStockHour  = "low_stock_hour"
+	sShopCountry     = "shop_country"
+	sCurrency        = "currency"
+	sPricesInclTax   = "prices_include_tax"
+	sTaxRate         = "tax_rate_percent"
+	sNewStock        = "new_product_stock"
+	sOversellDefault = "oversell_default"
+	sLowStock        = "low_stock_threshold"
+	sLowStockHour    = "low_stock_hour"
 
 	sShopName     = "shop_name"
 	sAutoTax      = "stripe_automatic_tax"
