@@ -85,6 +85,10 @@ const EmailsTab = (() => {
       };
       const test = async () => {
         errors.replaceChildren();
+        if (!saved()) {
+          preview.replaceChildren(p("Save first to send a test of your changes.", "muted"));
+          return;
+        }
         try {
           const res = await api("POST", `/admin/emails/${e.name}/test`, {});
           say(`Test sent to ${res.to || data.owner_email}.`);

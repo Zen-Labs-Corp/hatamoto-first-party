@@ -114,6 +114,14 @@ const edit = (ctx, label) => byLabel(ctx, `Edit ${label}`).handlers.click();
   await click(ctx, /^Send a test/);
   assert.match(textOf(panel(ctx)), /You can send 5 test emails an hour\./);
 
+  // Send a test with an edited field makes no call
+  ctx = await boot("owner");
+  await edit(ctx, "Order confirmed");
+  byLabel(ctx, "Order confirmed intro").value = "Changed";
+  await click(ctx, /^Send a test/);
+  assert.equal(ctx.posts.length, 0);
+  assert.match(textOf(panel(ctx)), /Save first to send a test of your changes\./);
+
   // no owner email: the test button is disabled and says why
   ctx = await boot("owner", { data: { owner_email: "" } });
   await edit(ctx, "Order confirmed");
