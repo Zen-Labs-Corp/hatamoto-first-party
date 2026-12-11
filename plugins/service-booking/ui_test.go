@@ -101,8 +101,8 @@ func TestUITabs(t *testing.T) {
 		t.Fatal("TABS not found")
 	}
 	tabs := regexp.MustCompile(`"(\w+)"`).FindAllStringSubmatch(list[1], -1)
-	if len(tabs) != 5 {
-		t.Fatalf("%d tabs, want 5", len(tabs))
+	if len(tabs) != 6 {
+		t.Fatalf("%d tabs, want 6", len(tabs))
 	}
 	for _, m := range tabs {
 		if !strings.Contains(html, `id="tab-`+m[1]+`"`) || !strings.Contains(html, `id="panel-`+m[1]+`"`) {

@@ -1,5 +1,5 @@
 "use strict";
-// Appointments admin page: Day, Team, Rooms, Services and Status.
+// Appointments admin page: Desk, Day, Team, Rooms, Services and Status.
 // It runs in a sandboxed iframe and reaches the plugin only through the
 // hatamoto bridge. Text is set with textContent or value, never as markup.
 const $ = (sel) => document.querySelector(sel);
@@ -8,6 +8,7 @@ const CONFIRM_MS = 4000;
 const ARM_GUARD_MS = 400;
 const DOT = " \u00b7 ";
 const DEFAULT_RANGE = { start: "08:00", end: "20:00" };
+const BASE = "/api/v1/p/service-booking";
 
 const STRINGS = {
   grantDb: "Grant the Database permission on the Permissions tab to finish setup.",
@@ -41,9 +42,32 @@ const STRINGS = {
   upcoming: "Upcoming bookings", liveHolds: "Held slots", roomCount: "Rooms", linked: "has a page", unlinked: "no page",
   badMoney: "Enter an amount like 12.50.", badNumber: "Enter a whole number.",
   loading: "Loading...",
+  deskNone: "No visits on this day.", firstVisit: "1st visit", unpaid: "not paid", paidHead: "Paid",
+  arrived: "Arrived", done: "Done", paidBtn: "Paid", noShow: "No-show", move: "Move", cancelVisit: "Cancel visit", refund: "Refund",
+  cancelArmed: "Confirm cancel", cancelHint: "Click Confirm cancel to cancel this visit and free the time.",
+  refundArmed: "Confirm refund", refundHint: "Click Confirm refund to give back what was paid online.",
+  noShowArmed: "Confirm no-show", noShowHint: "Click Confirm no-show to mark that the client did not come.",
+  method: "Method", amount: "Amount", cash: "Cash", card: "Card", voucher: "Voucher", record: "Record payment",
+  chargeFee: "Charge", noFee: "No fee", moveTo: "Move to", testClear: "Patch test", testClearYes: "clear", testClearNo: "not clear",
+  markedArrived: "Marked arrived.", markedDone: "Marked done.", markedPaid: "Payment recorded.", moved: "Moved.", cancelled: "Cancelled.",
+  refunded: "Refund started.", exportBookings: "Export CSV",
+  csvHint: "The frame cannot download. Select the address, copy it and open it in a new tab.",
+  redeemVoucher: "Redeem a voucher", sellVoucher: "Sell a voucher",
+  depositLabel: "Deposit", cardOnFile: "Card on file", feeLabel: "No-show fee", refundPending: " (refund pending)", refundedMark: " (refunded)",
 };
 
-const TABS = ["day", "team", "rooms", "services", "status"];
+// Fixed texts for what chargeNoShow did; the amount is the booking's own.
+const NO_SHOW_OUTCOMES = {
+  charged: "Fee of {amount} charged.",
+  link_sent: "The bank asked the client to confirm. A payment link was emailed.",
+  declined: "The card was declined. No fee was charged.",
+  already: "The fee was already charged.",
+  not_allowed: "No agreed fee or card on file. Marked as no-show.",
+  not_configured: "Online payment is not set up. Marked as no-show.",
+  unavailable: "Stripe did not answer. Marked as no-show; try the charge again later.",
+};
+
+const TABS = ["desk", "day", "team", "rooms", "services", "status"];
 
 // Every route string of the page lives here; ui_test.go checks each against plugin.json.
 const ROUTES = {
@@ -66,7 +90,7 @@ const OWNER_ROUTES = ["staffSave", "hours", "resourceSave", "serviceSave", "refu
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-const state = { me: null, tab: "day", date: "", staff: [], rooms: [], services: [] };
+const state = { me: null, tab: "desk", date: "", deskDate: "", staff: [], rooms: [], services: [] };
 
 // ---- Pure helpers
 
@@ -208,6 +232,60 @@ function parseCount(text) {
   return /^\d{1,7}$/.test(t) ? Number(t) : NaN;
 }
 
+// paidText summarises the payment rows of a visit: "Deposit 20.00, Cash 45.00".
+// A card row is the card on file (no amount); a refund shows after its row.
+function paidText(rows, exp = 2) {
+  const parts = [];
+  for (const p of rows || []) {
+    let label;
+    if (p.kind === "card") label = STRINGS.cardOnFile;
+    else if (p.kind === "fee") label = `${STRINGS.feeLabel} ${moneyText(p.amount_cents, exp)}`;
+    else if (p.kind === "desk") label = `${STRINGS[p.method] || STRINGS.paidBtn} ${moneyText(p.amount_cents, exp)}`;
+    else label = `${p.kind === "deposit" ? STRINGS.depositLabel : p.kind} ${moneyText(p.amount_cents, exp)}`;
+    if (p.status === "refund_due") label += STRINGS.refundPending;
+    else if (p.status === "refunded") label += STRINGS.refundedMark;
+    parts.push(label);
+  }
+  return parts.join(", ");
+}
+
+// deskActions lists the buttons of a visit, as keys: arrived, done, paid,
+// noShow, move, cancel, refund. nowMs is the clock; a visit that has not
+// started can only be arrived, paid, moved or cancelled. Test visits are marked
+// like any visit but are moved, cancelled and paid with their treatment. Only
+// the owner gets refund.
+function deskActions(row, role, nowMs) {
+  const started = Date.parse(row.starts_at) <= nowMs;
+  const live = row.status === "confirmed" || row.status === "arrived";
+  const out = [];
+  if (row.status === "confirmed") out.push("arrived");
+  if (live && started) out.push("done");
+  if (!row.is_test && (live || row.status === "done")) out.push("paid");
+  if (live && started) out.push("noShow");
+  if (!row.is_test && row.status === "confirmed" && !started) out.push("move", "cancel");
+  if (!row.is_test && role === "owner" && row.refundable) out.push("refund");
+  return out;
+}
+
+// noShowChoice says whether the no-show confirm offers the agreed fee: the
+// list sends a fee only when the card, the agreement and the amount are there,
+// and the screen hides a charge that is already pending or paid.
+function noShowChoice(row) {
+  const busy = ["paid", "pending", "requires_action"].includes(row.fee_state);
+  return { fee: row.fee === null || row.fee === undefined ? null : row.fee, canCharge: Number(row.fee) > 0 && !busy };
+}
+
+// noShowMessage is the fixed text for the outcome of a fee charge.
+function noShowMessage(outcome, amount, exp = 2) {
+  const t = NO_SHOW_OUTCOMES[outcome];
+  return t ? t.replace("{amount}", moneyText(amount, exp)) : "Marked as no-show.";
+}
+
+// bookingsCsvPath is the address of the bookings export for one day.
+function bookingsCsvPath(day) {
+  return `${BASE}/admin/exports/bookings.csv?from=${encodeURIComponent(day)}&to=${encodeURIComponent(day)}`;
+}
+
 // ---- Page plumbing
 
 function el(tag, props = {}, ...kids) {
@@ -291,7 +369,7 @@ function select(options, value) {
 }
 
 function showTab(name) {
-  if (!TABS.includes(name)) name = "day";
+  if (!TABS.includes(name)) name = "desk";
   state.tab = name;
   for (const t of TABS) {
     $(`#panel-${t}`).hidden = t !== name;
@@ -308,6 +386,170 @@ async function loadCatalogue() {
   state.me = { ...state.me, ...me };
   state.today = me.today;
   return me;
+}
+
+// ---- Desk
+
+// copyField is a read-only field that selects its text on click.
+function copyField(value) {
+  const input = el("input", { type: "text", className: "copy", readOnly: true, value });
+  input.addEventListener("click", () => {
+    input.select();
+    say("Selected. Press Ctrl+C to copy.");
+  });
+  return input;
+}
+
+async function openDesk() {
+  const panel = $("#panel-desk");
+  const me = await run(loadCatalogue);
+  if (!me) return;
+  if (!state.deskDate) state.deskDate = me.today;
+  const data = await run(() => call("desk", null, null, { date: state.deskDate }));
+  if (!data) return;
+
+  const exp = moneyExp();
+  const detail = el("div", { id: "desk-detail" });
+  const reload = () => openDesk();
+  const nav = el("div", { className: "row" },
+    button("<", () => { state.deskDate = shiftDate(state.deskDate, -1); openDesk(); }),
+    el("strong", { textContent: dateLabel(state.deskDate) }),
+    button(">", () => { state.deskDate = shiftDate(state.deskDate, 1); openDesk(); }),
+    button(STRINGS.today, () => { state.deskDate = me.today; openDesk(); }));
+
+  const out = [nav];
+  if (data.rows.length === 0) out.push(text(STRINGS.deskNone, "muted"));
+  else {
+    const table = el("table", { className: "desk" },
+      el("thead", {}, el("tr", {}, ...[STRINGS.times, STRINGS.client, STRINGS.paidHead, STRINGS.status, ""].map((h) => el("th", { textContent: h })))));
+    const body = el("tbody");
+    for (const row of data.rows) body.append(deskRow(row, exp, detail, reload));
+    table.append(body);
+    out.push(table);
+  }
+  out.push(detail);
+  const foot = el("div", { className: "row" });
+  if (TABS.includes("vouchers")) {
+    foot.append(button(STRINGS.redeemVoucher, () => showTab("vouchers")), button(STRINGS.sellVoucher, () => showTab("vouchers")));
+  }
+  foot.append(ownerOnly(csvButton(bookingsCsvPath(state.deskDate), STRINGS.exportBookings)));
+  out.push(foot);
+  panel.replaceChildren(...out);
+}
+
+// csvButton shows the export address in a field: the sandboxed frame cannot download.
+function csvButton(path, label) {
+  const shown = el("span", { className: "row" });
+  shown.append(button(label, () => {
+    shown.replaceChildren(copyField(path), el("span", { className: "muted", textContent: STRINGS.csvHint }));
+  }));
+  return shown;
+}
+
+// deskRow is one visit: time, who and what, what was paid, status, buttons.
+function deskRow(row, exp, detail, reload) {
+  const who = el("div", {}, el("strong", { textContent: row.client.name }),
+    ...(row.client.first_visit ? [el("span", { className: "muted", textContent: `${DOT}${STRINGS.firstVisit}` })] : []),
+    el("div", { className: "muted", textContent: [row.services.join(" + "), row.staff].filter(Boolean).join(DOT) }));
+  if (row.last_test) {
+    who.append(el("div", { className: "muted", textContent: `${STRINGS.testClear} ${row.last_test.tested_on}: ${row.last_test.result === "pass" ? STRINGS.testClearYes : STRINGS.testClearNo}` }));
+  }
+  const paid = paidText(row.paid, exp);
+  const paidCell = el("td", { textContent: paid || STRINGS.unpaid, className: paid ? "" : "muted" });
+  const actions = el("td", { className: "actions" });
+  const act = {
+    arrived: () => mark("arrived", row, STRINGS.markedArrived, reload),
+    done: () => mark("done", row, STRINGS.markedDone, reload),
+    paid: () => detail.replaceChildren(paidForm(row, exp, detail, reload)),
+    noShow: () => detail.replaceChildren(noShowBox(row, exp, detail, reload)),
+    move: () => detail.replaceChildren(moveForm(row, detail, reload)),
+  };
+  const labels = { arrived: STRINGS.arrived, done: STRINGS.done, paid: STRINGS.paidBtn, noShow: STRINGS.noShow, move: STRINGS.move };
+  for (const key of deskActions(row, state.me.role, Date.now())) {
+    if (act[key]) actions.append(button(labels[key], act[key]));
+    else if (key === "cancel") {
+      actions.append(confirmButton(STRINGS.cancelVisit, STRINGS.cancelArmed, STRINGS.cancelHint, () => run(async () => {
+        await call("cancelBooking", { id: row.id }, {});
+        say(STRINGS.cancelled);
+        reload();
+      })));
+    } else if (key === "refund") {
+      actions.append(confirmButton(STRINGS.refund, STRINGS.refundArmed, STRINGS.refundHint, () => run(async () => {
+        await call("refund", { id: row.id }, {});
+        say(STRINGS.refunded);
+        reload();
+      })));
+    }
+  }
+  return el("tr", {}, el("td", { textContent: `${row.start}-${row.end}` }), el("td", {}, who), paidCell,
+    el("td", { textContent: row.status.replace("_", "-") }), actions);
+}
+
+function mark(key, row, message, reload) {
+  return run(async () => {
+    await call(key, { id: row.id }, {});
+    say(message);
+    reload();
+  });
+}
+
+function paidForm(row, exp, detail, reload) {
+  const method = select([["cash", STRINGS.cash], ["card", STRINGS.card], ["voucher", STRINGS.voucher]]);
+  const amount = el("input", { type: "text", value: moneyText(Math.max(row.total_cents - row.paid_cents, 0), exp) });
+  const submit = button(STRINGS.record, () => run(async () => {
+    const cents = parseMoney(amount.value, exp);
+    if (cents === null || Number.isNaN(cents) || cents < 1) throw new Error(STRINGS.badMoney);
+    submit.disabled = true;
+    try {
+      await call("paid", { id: row.id }, { method: method.value, amount_cents: cents, seen_paid_cents: row.paid_cents });
+    } finally { submit.disabled = false; }
+    say(STRINGS.markedPaid);
+    reload();
+  }), { className: "primary" });
+  return el("form", { className: "box stack", onsubmit: (e) => e.preventDefault() }, el("h3", { textContent: `${STRINGS.paidBtn}: ${row.client.name}` }),
+    labelled(STRINGS.method, method), labelled(STRINGS.amount, amount),
+    el("div", { className: "row" }, submit, button(STRINGS.cancel, () => detail.replaceChildren())));
+}
+
+function moveForm(row, detail, reload) {
+  const date = el("input", { type: "date", value: state.deskDate });
+  const start = el("input", { type: "time", step: 300, value: row.start });
+  return el("form", { className: "box stack", onsubmit: (e) => e.preventDefault() }, el("h3", { textContent: `${STRINGS.moveTo}: ${row.client.name}` }),
+    labelled(STRINGS.date, date), labelled(STRINGS.start, start),
+    el("div", { className: "row" },
+      button(STRINGS.move, () => run(async () => {
+        await call("move", { id: row.id }, { date: date.value, start: start.value });
+        say(STRINGS.moved);
+        reload();
+      }), { className: "primary" }),
+      button(STRINGS.cancel, () => detail.replaceChildren())));
+}
+
+// noShowBox is the no-show confirm. With an agreed fee on a saved card it asks
+// whether to charge it; otherwise it only confirms the mark. The buttons are
+// disabled while a call runs, so a double click cannot send it twice.
+function noShowBox(row, exp, detail, reload) {
+  const choice = noShowChoice(row);
+  const buttons = [];
+  const send = (charge) => run(async () => {
+    for (const b of buttons) b.disabled = true;
+    try {
+      const res = await call("noShow", { id: row.id }, { charge });
+      say(noShowMessage(res.fee ? res.fee.outcome : "", res.fee ? res.fee.amount_cents : 0, exp));
+      reload();
+    } finally { for (const b of buttons) b.disabled = false; }
+  });
+  const box = el("div", { className: "box" }, el("h3", { textContent: `${STRINGS.noShow}: ${row.client.name}` }));
+  if (choice.canCharge) {
+    box.append(text(`Charge the agreed ${moneyText(choice.fee, exp)} fee to the card on file?`));
+    buttons.push(button(`${STRINGS.chargeFee} ${moneyText(choice.fee, exp)}`, () => send(true), { className: "primary" }), button(STRINGS.noFee, () => send(false)));
+    box.append(el("div", { className: "row" }, ...buttons, button(STRINGS.cancel, () => detail.replaceChildren())));
+  } else {
+    const confirm = confirmButton(STRINGS.noShow, STRINGS.noShowArmed, STRINGS.noShowHint, () => send(false));
+    buttons.push(confirm);
+    box.append(el("div", { className: "row" }, confirm, button(STRINGS.cancel, () => detail.replaceChildren())));
+  }
+  return box;
 }
 
 // ---- Day
@@ -731,12 +973,13 @@ async function openStatus() {
 
 // ---- Startup
 
-const OPENERS = { day: openDay, team: openTeam, rooms: openRooms, services: openServices, status: openStatus };
+const OPENERS = { desk: openDesk, day: openDay, team: openTeam, rooms: openRooms, services: openServices, status: openStatus };
 
 if (typeof module !== "undefined") {
   module.exports = {
     TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
     itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
+    paidText, deskActions, noShowChoice, noShowMessage, bookingsCsvPath,
   };
 }
 
@@ -752,6 +995,6 @@ if (typeof hatamoto !== "undefined") {
       return;
     }
     const want = typeof location !== "undefined" ? location.hash.slice(1) : "";
-    await showTab(TABS.includes(want) ? want : "day");
+    await showTab(TABS.includes(want) ? want : "desk");
   });
 }

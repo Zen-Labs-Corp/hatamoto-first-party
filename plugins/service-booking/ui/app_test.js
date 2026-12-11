@@ -7,9 +7,10 @@ const assert = require("node:assert/strict");
 const {
   TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
   itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
+  paidText, deskActions, noShowChoice, noShowMessage, bookingsCsvPath,
 } = require("./app.js");
 
-assert.deepEqual(TABS, ["day", "team", "rooms", "services", "status"]);
+assert.deepEqual(TABS, ["desk", "day", "team", "rooms", "services", "status"]);
 assert.equal(Object.keys(ROUTES).length, 30);
 assert.deepEqual(OWNER_ROUTES, ["staffSave", "hours", "resourceSave", "serviceSave", "refund", "exportClients", "exportBookings"]);
 
@@ -126,5 +127,54 @@ assert.equal(paymentLine({ stripe_ready: true, test_mode: true }), "Online payme
 assert.equal(paymentLine({ stripe_ready: true, test_mode: false }), "Online payment: Stripe live mode");
 assert.equal(paymentLine({ stripe_ready: false, test_mode: false }), "Online payment: not set up");
 assert.equal(paymentLine(undefined), "Online payment: not set up");
+
+// Desk: what each visit offers
+const NOW = Date.parse("2027-01-15T12:00:00Z");
+const visit = (over) => ({ status: "confirmed", starts_at: "2027-01-15T10:00:00Z", is_test: false, refundable: false, fee: null, fee_state: null, ...over });
+assert.deepEqual(deskActions(visit({}), "editor", NOW), ["arrived", "done", "paid", "noShow"]);
+assert.deepEqual(deskActions(visit({ starts_at: "2027-01-15T15:00:00Z" }), "editor", NOW), ["arrived", "paid", "move", "cancel"]);
+assert.deepEqual(deskActions(visit({ status: "arrived" }), "editor", NOW), ["done", "paid", "noShow"]);
+assert.deepEqual(deskActions(visit({ status: "done" }), "editor", NOW), ["paid"]);
+assert.deepEqual(deskActions(visit({ status: "no_show" }), "owner", NOW), []);
+assert.deepEqual(deskActions(visit({ status: "cancelled" }), "owner", NOW), []);
+assert.ok(!deskActions(visit({ refundable: true }), "editor", NOW).includes("refund"));
+assert.ok(deskActions(visit({ refundable: true }), "owner", NOW).includes("refund"));
+assert.ok(!deskActions(visit({ refundable: false }), "owner", NOW).includes("refund"));
+assert.deepEqual(deskActions(visit({ is_test: true, refundable: true }), "owner", NOW), ["arrived", "done", "noShow"]);
+
+// no-show: the charge option needs an agreed fee and no live fee row
+assert.deepEqual(noShowChoice(visit({})), { fee: null, canCharge: false });
+assert.deepEqual(noShowChoice(visit({ fee: 2000 })), { fee: 2000, canCharge: true });
+assert.deepEqual(noShowChoice(visit({ fee: 2000, fee_state: "declined" })), { fee: 2000, canCharge: true });
+for (const st of ["paid", "pending", "requires_action"]) assert.equal(noShowChoice(visit({ fee: 2000, fee_state: st })).canCharge, false, st);
+assert.equal(noShowChoice(visit({ fee: 0 })).canCharge, false);
+
+// payment text, with the currency exponent (never a fixed x100)
+const rows = [{ kind: "deposit", method: null, amount_cents: 2000, status: "paid" },
+  { kind: "desk", method: "cash", amount_cents: 4550, status: "paid" }];
+assert.equal(paidText(rows, 2), "Deposit 20.00, Cash 45.50");
+assert.equal(paidText(rows, 0), "Deposit 2000, Cash 4550");
+assert.equal(paidText(rows, 3), "Deposit 2.000, Cash 4.550");
+assert.equal(paidText([{ kind: "card", method: null, amount_cents: 0, status: "saved" }], 2), "Card on file");
+assert.equal(paidText([{ kind: "fee", method: null, amount_cents: 3000, status: "paid" }], 2), "No-show fee 30.00");
+assert.equal(paidText([{ kind: "deposit", method: null, amount_cents: 2000, status: "refund_due" }], 2), "Deposit 20.00 (refund pending)");
+assert.equal(paidText([{ kind: "deposit", method: null, amount_cents: 2000, status: "refunded" }], 2), "Deposit 20.00 (refunded)");
+assert.equal(paidText([{ kind: "desk", method: "voucher", amount_cents: 500, status: "paid" }], 2), "Voucher 5.00");
+assert.equal(paidText([], 2), "");
+assert.equal(paidText(undefined, 2), "");
+
+// no-show outcomes
+assert.equal(noShowMessage("charged", 3000, 2), "Fee of 30.00 charged.");
+assert.equal(noShowMessage("charged", 3000, 0), "Fee of 3000 charged.");
+assert.equal(noShowMessage("link_sent", 3000, 2), "The bank asked the client to confirm. A payment link was emailed.");
+assert.equal(noShowMessage("declined", 0, 2), "The card was declined. No fee was charged.");
+assert.equal(noShowMessage("already", 0, 2), "The fee was already charged.");
+assert.equal(noShowMessage("not_allowed", 0, 2), "No agreed fee or card on file. Marked as no-show.");
+assert.equal(noShowMessage("not_configured", 0, 2), "Online payment is not set up. Marked as no-show.");
+assert.equal(noShowMessage("unavailable", 0, 2), "Stripe did not answer. Marked as no-show; try the charge again later.");
+assert.equal(noShowMessage("surprise", 0, 2), "Marked as no-show.");
+
+// the export address names the day
+assert.equal(bookingsCsvPath("2027-01-15"), "/api/v1/p/service-booking/admin/exports/bookings.csv?from=2027-01-15&to=2027-01-15");
 
 console.log("ui/app_test.js ok");
