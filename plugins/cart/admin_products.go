@@ -187,11 +187,12 @@ func serveProduct(r sdk.HTTPRequest) sdk.HTTPResponse {
 	for i := range rows.Variants {
 		rows.Variants[i].Label = variantLabel(rows.Variants[i])
 	}
-	if rows.Variants == nil {
-		rows.Variants = []adminVariant{}
+	grid, opts := rows.Variants, rows.Options
+	if grid == nil {
+		grid = []adminVariant{}
 	}
-	if rows.Options == nil {
-		rows.Options = []option{}
+	if opts == nil {
+		opts = []option{}
 	}
 	var base *int64
 	if p, ok := attrMoney(e.Attributes[kPrice], s.Currency); ok {
@@ -201,7 +202,7 @@ func serveProduct(r sdk.HTTPRequest) sdk.HTTPResponse {
 		"ok": true,
 		"product": map[string]any{"id": e.ID, "name": e.Name, "status": e.Status, "price": base,
 			"option_label": cutRunes(attrString(e.Attributes[kOptionLabel]), maxOptionLabel)},
-		"options": rows.Options, "variants": rows.Variants, "moves": moves,
+		"options": opts, "variants": grid, "moves": moves,
 		"cap": variantsCap, "max_options": maxOptions, "max_values": maxOptionValues,
 		"oversell_default": s.OversellDefault,
 	})
