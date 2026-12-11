@@ -1,0 +1,19 @@
+{{define "section-sbk_pay"}}{{$c := .Content}}{{if $c.token}}<section class="sbk sbk-pay">
+<ol class="sbk-steps">
+{{range $c.steps}}{{if .current}}<li class="sbk-step" aria-current="step">{{.label}} <small>{{.of}}</small></li>{{else}}<li class="sbk-step">{{.label}} <small>{{.of}}</small></li>{{end}}
+{{end}}</ol>
+<h2>{{$c.title}}</h2>
+<p class="sbk-summary">{{$c.summary}}</p>
+{{with $c.to_pay}}<p>{{$c.deposit_label}}: <strong>{{.}}</strong></p>
+{{end}}{{with $c.card_text}}<p>{{.}}</p>
+{{end}}{{with $c.fee_text}}<p>{{.}}</p>
+{{end}}{{with $c.policy}}<p class="sbk-policy">{{.}}</p>
+{{end}}{{with $c.held_until}}<p>{{.}}</p>{{end}}
+{{with $c.problem}}<p role="alert">{{.}}</p>{{end}}
+{{if $c.pay_href}}<p><a href="{{$c.pay_href}}">{{$c.pay_label}}</a></p>
+{{else}}<form method="post" action="{{$c.action}}">
+<p><label><input type="checkbox" name="agree" value="1" required> {{$c.agree_label}}</label></p>
+<input type="hidden" name="t" value="{{$c.token}}">
+<button type="submit">{{$c.button}}</button>
+</form>
+{{end}}</section>{{end}}{{end}}

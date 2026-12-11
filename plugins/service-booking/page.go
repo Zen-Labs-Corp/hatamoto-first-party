@@ -113,9 +113,12 @@ func telDigits(phone string) string {
 }
 
 // flowSteps is the step list of the three client steps; n is the current one
-// (1 to 3).
-func flowSteps(n int) []map[string]any {
+// (1 to 3, or 0 for none). A paid visit's third step is the pay step.
+func flowSteps(n int, paid bool) []map[string]any {
 	labels := []string{"Book", "Your details", "You're booked"}
+	if paid {
+		labels[2] = "Secure your booking"
+	}
 	out := make([]map[string]any, 0, len(labels))
 	for i, l := range labels {
 		out = append(out, map[string]any{"label": l, "of": strconv.Itoa(i+1) + " of 3", "current": i+1 == n})

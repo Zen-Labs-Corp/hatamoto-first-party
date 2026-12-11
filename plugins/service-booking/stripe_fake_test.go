@@ -136,3 +136,12 @@ func (f *fakeStripe) total() int {
 	defer f.mu.Unlock()
 	return len(f.reqs)
 }
+
+// withKeys adds the fake Stripe keys to a settings JSON object.
+func withKeys(settings string) string {
+	keys := `"stripe_secret_key":"` + fakeKey + `","stripe_webhook_secret":"` + fakeHook + `"`
+	if settings == "" || settings == "{}" {
+		return `{` + keys + `}`
+	}
+	return `{` + keys + `,` + strings.TrimPrefix(settings, "{")
+}

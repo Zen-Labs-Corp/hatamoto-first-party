@@ -222,7 +222,7 @@ func pageSlots(p sdk.PageContext, set settings) sdk.PageContext {
 	})
 
 	c := map[string]any{
-		"steps": flowSteps(1), "action": routePrefix + routeHold, "service_ids": canon,
+		"steps": flowSteps(1, false), "action": routePrefix + routeHold, "service_ids": canon,
 		"ft": formToken(key), "date": grid.Date, "days": grid.Days, "times": grid.Times,
 		"people": peopleLinks(avail.People, staffID, canon, grid.Date),
 	}
@@ -355,7 +355,7 @@ func placeChoose(p sdk.PageContext, set settings, catalog []catalogEntry, proble
 		list = append(list, map[string]any{"name": e.Name, "minutes_text": minutesText(e.Minutes),
 			"href": slotsHref([]string{e.ID}, "", "", "")})
 	}
-	c := map[string]any{"steps": flowSteps(1), "choose": list}
+	c := map[string]any{"steps": flowSteps(1, false), "choose": list}
 	if problem != "" {
 		c["problem"] = problem
 	}
