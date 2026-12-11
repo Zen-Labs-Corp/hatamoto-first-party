@@ -21,24 +21,24 @@ func TestListsOwnerCreateRenameDelete(t *testing.T) {
 	site(t)
 	seen := interceptDB(t,
 		sqlRule{"FROM segments g WHERE g.kind = 'list'", okCell(`[{"id":1,"slug":"newsletter","name":"Newsletter","default_on":true,"count":3}]`)},
-		sqlRule{"INSERT INTO segments (kind, slug, name, default_on)", okCell("")},
+		sqlRule{"INSERT INTO segments (kind, slug, name, default_on, description)", okCell("")},
 		sqlRule{"UPDATE segments SET name", okCell("")},
 		sqlRule{"DELETE FROM segments g WHERE g.id", okCell("")},
 	)
 	if code, out := listsCall(t, "GET", "/admin/lists", nil, asOwner, ""); code != 200 || len(out["lists"].([]any)) != 1 {
 		t.Fatalf("list: %d %v", code, out)
 	}
-	if code, out := listsCall(t, "POST", "/admin/lists", nil, asOwner, `{"name":"  Weekly   digest ","default_on":true}`); code != 200 {
+	if code, out := listsCall(t, "POST", "/admin/lists", nil, asOwner, `{"name":"  Weekly   digest ","default_on":true,"description":"  One note\n a   week. "}`); code != 200 {
 		t.Fatalf("create: %d %v", code, out)
 	}
-	if c := (*seen)[len(*seen)-1]; len(c.args) != 3 || c.args[0] != "weekly-digest" || c.args[1] != "Weekly digest" || c.args[2] != true {
+	if c := (*seen)[len(*seen)-1]; len(c.args) != 4 || c.args[0] != "weekly-digest" || c.args[1] != "Weekly digest" || c.args[2] != true || c.args[3] != "One note a week." {
 		t.Fatalf("create args %v", c.args)
 	}
-	if code, out := listsCall(t, "POST", "/admin/lists/{id}", map[string]string{"id": "7"}, asOwner, `{"name":"Digest","default_on":false}`); code != 200 {
+	if code, out := listsCall(t, "POST", "/admin/lists/{id}", map[string]string{"id": "7"}, asOwner, `{"name":"Digest","default_on":false,"description":"Weekly"}`); code != 200 {
 		t.Fatalf("rename: %d %v", code, out)
 	}
 	c := (*seen)[len(*seen)-1]
-	if len(c.args) != 3 || c.args[1] != "Digest" || c.args[2] != false || strings.Contains(c.sql, "slug") {
+	if len(c.args) != 4 || c.args[1] != "Digest" || c.args[2] != false || c.args[3] != "Weekly" || strings.Contains(c.sql, "slug") {
 		t.Fatalf("rename keeps the slug: %q %v", c.sql, c.args)
 	}
 	if code, out := listsCall(t, "POST", "/admin/lists/{id}/delete", map[string]string{"id": "7"}, asOwner, `{}`); code != 200 {
@@ -74,6 +74,7 @@ func TestListsBadInput(t *testing.T) {
 		{"/admin/lists", `{"name":"` + long + `"}`},
 		{"/admin/lists", `{"name":"!!!"}`}, // no letter or digit: no slug
 		{"/admin/lists/{id}", `{"name":""}`},
+		{"/admin/lists", `{"name":"A","description":"` + strings.Repeat("é", 301) + `"}`},
 	} {
 		if code, _ := listsCall(t, "POST", tc.pattern, map[string]string{"id": "1"}, asOwner, tc.body); code != http.StatusBadRequest {
 			t.Errorf("%s %q: %d, want 400", tc.pattern, tc.body, code)
@@ -88,7 +89,7 @@ func TestListsConflictAndMissing(t *testing.T) {
 	site(t)
 	none := func([]any) (string, int64, error) { return "", 0, nil }
 	interceptDB(t,
-		sqlRule{"INSERT INTO segments (kind, slug, name, default_on)", none},
+		sqlRule{"INSERT INTO segments (kind, slug, name, default_on, description)", none},
 		sqlRule{"UPDATE segments SET name", none},
 		sqlRule{"DELETE FROM segments g WHERE g.id", none},
 		sqlRule{"'found', EXISTS", okCell(`{"found":false,"last":false}`)},
@@ -136,7 +137,7 @@ func TestListsDeleteStatementGuards(t *testing.T) {
 
 func TestListsHostErrorIsOpaque(t *testing.T) {
 	h, _ := site(t)
-	interceptDB(t, sqlRule{"INSERT INTO segments (kind, slug, name, default_on)", func([]any) (string, int64, error) {
+	interceptDB(t, sqlRule{"INSERT INTO segments (kind, slug, name, default_on, description)", func([]any) (string, int64, error) {
 		return "", 0, &sdk.HostError{Code: sdk.ErrUnavailable, Message: "secret detail"}
 	}})
 	code, out := listsCall(t, "POST", "/admin/lists", nil, asOwner, `{"name":"News"}`)
@@ -260,5 +261,16 @@ func TestListsDeleteConcurrentPG(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM segments WHERE kind = 'list'`); n != 1 {
 		t.Fatalf("%d lists left, want 1", n)
+	}
+}
+
+func TestListsDescriptionDefaultsEmpty(t *testing.T) {
+	site(t)
+	seen := interceptDB(t, sqlRule{"INSERT INTO segments (kind, slug, name, default_on, description)", okCell("")})
+	if code, out := listsCall(t, "POST", "/admin/lists", nil, asOwner, `{"name":"Plain"}`); code != 200 {
+		t.Fatalf("create: %d %v", code, out)
+	}
+	if c := (*seen)[len(*seen)-1]; len(c.args) != 4 || c.args[3] != "" {
+		t.Fatalf("args %v", c.args)
 	}
 }
