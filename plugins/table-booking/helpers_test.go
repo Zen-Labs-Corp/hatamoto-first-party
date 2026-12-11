@@ -26,6 +26,10 @@ type fakeHost struct {
 	calls    []call
 	answer   func(c call) (string, error)
 	settings string
+	// entities answers entities.list and entities.get; nil fails them as an
+	// unavailable host. entityCalls records them.
+	entities    func(fn string, args map[string]any) (string, error)
+	entityCalls []call
 	// logs holds the message of each log call.
 	logs []string
 }
@@ -41,6 +45,16 @@ func newFakeHost(t *testing.T) *fakeHost {
 		switch fn {
 		case sdk.FnSettingsGet:
 			return jsonInto(h.settings, out)
+		case sdk.FnEntitiesList, sdk.FnEntitiesGet:
+			h.entityCalls = append(h.entityCalls, call{fn: fn})
+			if h.entities == nil {
+				return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "host unavailable"}
+			}
+			cell, err := h.entities(fn, a)
+			if err != nil {
+				return err
+			}
+			return jsonInto(cell, out)
 		case sdk.FnLog:
 			msg, _ := a["message"].(string)
 			h.logs = append(h.logs, msg)
