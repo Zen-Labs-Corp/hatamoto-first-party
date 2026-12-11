@@ -24,7 +24,7 @@ globalThis.document = { createElement: (tag) => new FakeNode(tag), querySelector
 const {
   TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
   itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
-  paidText, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
+  paidText, paidForm, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
   state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult,
 } = require("./app.js");
 
@@ -290,6 +290,21 @@ assert.equal(soldField[0].value, "https://example.test/voucher?t=abc");
 assert.equal(soldField[0].readOnly, true);
 assert.equal(sellResult({ code: "GV-ABCD-EFGH", view_url: "" }).find((n) => n.tagName === "input").length, 0);
 assert.equal(sellResult({ code: "GV-ABCD-EFGH", view_url: "javascript:alert(1)" }).find((n) => n.tagName === "input").length, 0);
+}
+
+
+// Paying at the desk with a voucher asks for its code; the field shows only for that method.
+{
+  const form = paidForm({ id: 1, client: { name: "Ana" }, total_cents: 5000, paid_cents: 0 }, 2, new FakeNode("div"), () => {});
+  const [field] = form.find((n) => n.tagName === "label" && n.textContentAll.includes("Voucher code"));
+  assert.equal(field.hidden, true);
+  const [method] = form.find((n) => n.tagName === "select");
+  method.value = "voucher";
+  method.listeners.change();
+  assert.equal(field.hidden, false);
+  method.value = "cash";
+  method.listeners.change();
+  assert.equal(field.hidden, true);
 }
 
 console.log("ui/app_test.js ok");

@@ -105,13 +105,28 @@ func TestDeskPaidValidation(t *testing.T) {
 	if len(h.dbCalls()) != 0 {
 		t.Error("an invalid payment reached the database")
 	}
-	if code, _ := deskPost(t, "paid", "1", asOwner, `{"method":"voucher","amount_cents":100000000,"seen_paid_cents":0}`); code != http.StatusOK {
+	if code, _ := deskPost(t, "paid", "1", asOwner, `{"method":"cash","amount_cents":100000000,"seen_paid_cents":0}`); code != http.StatusOK {
 		t.Errorf("the cap itself = %d, want 200", code)
 	}
 	c := h.dbCalls()
 	assertGuardWords(t, c[0].sql)
-	if c[0].args[2] != int64(100000000) || c[0].args[4] != "voucher" {
+	if c[0].args[2] != int64(100000000) || c[0].args[4] != "cash" {
 		t.Errorf("args = %v", c[0].args)
+	}
+}
+
+func TestDeskPaidByVoucherNeedsAVoucher(t *testing.T) {
+	h := markHost(t, `{"changed":1,"status":"done","paid_cents":100}`)
+	for _, body := range []string{
+		`{"method":"voucher","amount_cents":100,"seen_paid_cents":0}`,
+		`{"method":"voucher","amount_cents":100,"seen_paid_cents":0,"voucher_code":"  "}`,
+	} {
+		if code, _ := deskPost(t, "paid", "1", asOwner, body); code != http.StatusBadRequest {
+			t.Errorf("%s = %d, want 400", body, code)
+		}
+	}
+	if len(h.dbCalls()) != 0 {
+		t.Error("a voucher payment without a voucher reached the database")
 	}
 }
 

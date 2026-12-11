@@ -47,7 +47,7 @@ const STRINGS = {
   cancelArmed: "Confirm cancel", cancelHint: "Click Confirm cancel to cancel this visit and free the time.",
   refundArmed: "Confirm refund", refundHint: "Click Confirm refund to give back what was paid online.",
   noShowArmed: "Confirm no-show", noShowHint: "Click Confirm no-show to mark that the client did not come.",
-  method: "Method", amount: "Amount", cash: "Cash", card: "Card", voucher: "Voucher", record: "Record payment",
+  method: "Method", voucherCode: "Voucher code", amount: "Amount", cash: "Cash", card: "Card", voucher: "Voucher", record: "Record payment",
   chargeFee: "Charge", noFee: "No fee", moveTo: "Move to", testClearYes: "clear", testClearNo: "not clear",
   markedArrived: "Marked arrived.", markedDone: "Marked done.", markedPaid: "Payment recorded.", moved: "Moved.", cancelled: "Cancelled.",
   refunded: "Refund started.", exportBookings: "Export CSV",
@@ -554,18 +554,24 @@ function mark(key, row, message, reload) {
 function paidForm(row, exp, detail, reload) {
   const method = select([["cash", STRINGS.cash], ["card", STRINGS.card], ["voucher", STRINGS.voucher]]);
   const amount = el("input", { type: "text", value: moneyText(Math.max(row.total_cents - row.paid_cents, 0), exp) });
+  const code = el("input", { type: "text", maxLength: 40, autocomplete: "off" });
+  const codeField = labelled(STRINGS.voucherCode, code);
+  codeField.hidden = true;
+  method.addEventListener("change", () => { codeField.hidden = method.value !== "voucher"; });
   const submit = button(STRINGS.record, () => run(async () => {
     const cents = parseMoney(amount.value, exp);
     if (cents === null || Number.isNaN(cents) || cents < 1) throw new Error(STRINGS.badMoney);
+    const body = { method: method.value, amount_cents: cents, seen_paid_cents: row.paid_cents };
+    if (method.value === "voucher") body.voucher_code = code.value;
     submit.disabled = true;
     try {
-      await call("paid", { id: row.id }, { method: method.value, amount_cents: cents, seen_paid_cents: row.paid_cents });
+      await call("paid", { id: row.id }, body);
     } finally { submit.disabled = false; }
     say(STRINGS.markedPaid);
     reload();
   }), { className: "primary" });
   return el("form", { className: "box stack", onsubmit: (e) => e.preventDefault() }, el("h3", { textContent: `${STRINGS.paidBtn}: ${row.client.name}` }),
-    labelled(STRINGS.method, method), labelled(STRINGS.amount, amount),
+    labelled(STRINGS.method, method), codeField, labelled(STRINGS.amount, amount),
     el("div", { className: "row" }, submit, button(STRINGS.cancel, () => detail.replaceChildren())));
 }
 
@@ -1271,7 +1277,7 @@ if (typeof module !== "undefined") {
   module.exports = {
     TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
     itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
-    paidText, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
+    paidText, paidForm, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
     state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult,
   };
 }

@@ -108,10 +108,57 @@ const deskPaidSQL = `WITH b AS (SELECT id, client_id, currency FROM sbk_bookings
 SELECT jsonb_build_object('changed', (SELECT count(*) FROM u), 'status', (SELECT status FROM sbk_bookings WHERE id = $1::bigint),
   'paid_cents', (SELECT paid_cents FROM u))`
 
+// deskPaidSeenSQL reads what deskPaidSQL checks, before a voucher is spent for
+// the payment: $1 the booking id.
+const deskPaidSeenSQL = `SELECT jsonb_build_object('status', (SELECT status FROM sbk_bookings WHERE id = $1::bigint),
+  'paid_cents', (SELECT paid_cents FROM sbk_bookings WHERE id = $1::bigint))`
+
 type paidIn struct {
 	Method        string `json:"method"`
 	AmountCents   int64  `json:"amount_cents"`
 	SeenPaidCents int64  `json:"seen_paid_cents"`
+	VoucherCode   string `json:"voucher_code"` // method voucher: the code as typed
+	VoucherID     int64  `json:"voucher_id"`   // or the voucher's id
+}
+
+// voucherRefusals are the words of a refused desk spend.
+var voucherRefusals = map[string]string{
+	"unknown":  "voucher not found",
+	"void":     "voucher is not active",
+	"expired":  "voucher has expired",
+	"currency": "voucher is in another currency",
+	"short":    "voucher balance is too low",
+}
+
+// spendDeskVoucher takes the payment off the voucher before it is recorded. A
+// refusal answers in the reply and nothing was spent. The booking is read
+// first, so a visit that cannot take the payment spends nothing.
+func spendDeskVoucher(id int64, role string, in paidIn) (reply sdk.HTTPResponse, refused bool, err error) {
+	var seen struct {
+		Status    *string `json:"status"`
+		PaidCents int64   `json:"paid_cents"`
+	}
+	if err := dbJSON(deskPaidSeenSQL, &seen, id); err != nil {
+		return sdk.HTTPResponse{}, false, err
+	}
+	switch {
+	case seen.Status == nil:
+		return failReply(http.StatusNotFound, "not found"), true, nil
+	case *seen.Status != "confirmed" && *seen.Status != "arrived" && *seen.Status != "done":
+		return failReply(http.StatusConflict, "a payment cannot be recorded for this visit"), true, nil
+	case seen.PaidCents != in.SeenPaidCents:
+		return failReply(http.StatusConflict, "already recorded"), true, nil
+	}
+	out, err := redeemVoucher(redeemIn{VoucherID: in.VoucherID, Code: in.VoucherCode, Cents: in.AmountCents, BookingID: id, Role: role})
+	switch {
+	case err != nil:
+		return sdk.HTTPResponse{}, false, err
+	case out.Spent:
+		return sdk.HTTPResponse{}, false, nil
+	case out.Why == "unknown":
+		return failReply(http.StatusNotFound, voucherRefusals["unknown"]), true, nil
+	}
+	return failReply(http.StatusConflict, voucherRefusals[out.Why]), true, nil
 }
 
 // servePaid is POST /admin/bookings/{id}/paid.
@@ -135,6 +182,19 @@ func servePaid(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	if in.AmountCents < 1 || in.AmountCents > maxDeskPayment || in.SeenPaidCents < 0 {
 		return failReply(http.StatusBadRequest, "amount_cents is a positive whole number of minor units")
+	}
+	if in.Method == "voucher" {
+		if in.VoucherID <= 0 && strings.TrimSpace(in.VoucherCode) == "" {
+			return failReply(http.StatusBadRequest, "voucher_code is needed to pay with a voucher")
+		}
+		reply, refused, err := spendDeskVoucher(id, u.Role, in)
+		if err != nil {
+			deskLog("voucher spend", err)
+			return unavailable()
+		}
+		if refused {
+			return reply
+		}
 	}
 	var out struct {
 		Changed   int     `json:"changed"`
