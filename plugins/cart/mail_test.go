@@ -570,7 +570,7 @@ func TestValidTrackingURL(t *testing.T) {
 		s    string
 		want bool
 	}{
-		{"", true}, {"https://track.example/t/9?x=1", true}, {"http://track.example", true},
+		{"", true}, {"https://track.example/t/9?x=1", true}, {"http://track.example", false}, {"https://u:p@track.example", false}, {"https://u@track.example/t", false},
 		{"javascript:x", false}, {"ftp://track.example/a", false}, {"https://", false}, {"/relative", false},
 		{"https://track.example/a b", false}, {"https://track.example/a\nb", false}, {"https://track.example/a\x00b", false},
 		{"https://track.example/" + strings.Repeat("a", 500), false},

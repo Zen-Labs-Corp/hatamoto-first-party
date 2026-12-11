@@ -12,8 +12,8 @@ import (
 // maxTrackingURL is the longest tracking link stored and mailed.
 const maxTrackingURL = 500
 
-// validTrackingURL accepts "" (no link) or an http(s) address with a host, at
-// most 500 characters and no space or control character.
+// validTrackingURL accepts "" (no link) or an https address with a host and no
+// user name, at most 500 characters and no space or control character.
 func validTrackingURL(s string) bool {
 	if s == "" {
 		return true
@@ -22,15 +22,15 @@ func validTrackingURL(s string) bool {
 		return false
 	}
 	u, err := url.Parse(s)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil
 }
 
 // customerDoc is the mail a buyer gets for a queue kind. Only the kinds the
 // customer mails name reach it.
-func customerDoc(kind string, o *orderView, f flow, ref, detail string) mailDoc {
+func customerDoc(kind string, o *orderView, f flow, ref, detail string, p *parcel) mailDoc {
 	switch kind {
 	case mailOrderShipped:
-		return shippedDoc(o, f, ref)
+		return shippedDoc(o, f, ref, p)
 	case mailOrderReady:
 		return readyDoc(o, f, ref)
 	case mailOrderCollected:
@@ -52,14 +52,54 @@ func orderLink(o *orderView) [][2]string {
 	return nil
 }
 
-func shippedDoc(o *orderView, f flow, ref string) mailDoc {
+// parcel is one fulfilment of an order as its mail lists it.
+type parcel struct {
+	TrackingURL string `json:"tracking_url"`
+	Lines       []struct {
+		Name         string `json:"name"`
+		VariantLabel string `json:"variant_label"`
+		Qty          int    `json:"qty"`
+	} `json:"lines"`
+}
+
+// sqlParcel reads the fulfilment $2 of order $1 with the names of its lines;
+// null when the order has no such parcel.
+const sqlParcel = `SELECT COALESCE((SELECT jsonb_build_object('tracking_url', f.tracking_url, 'lines', COALESCE((
+  SELECT jsonb_agg(jsonb_build_object('name', l.name, 'variant_label', l.variant_label, 'qty', (e->>'qty')::int) ORDER BY l.pos)
+  FROM jsonb_array_elements(f.lines) e JOIN order_lines l ON l.order_id = f.order_id AND l.pos = (e->>'pos')::int), '[]'::jsonb))
+  FROM fulfilments f WHERE f.order_id = $1::bigint AND f.id = $2::bigint), 'null'::jsonb)`
+
+// loadParcel reads the parcel a shipped mail is about; nil when there is none.
+func loadParcel(orderID, id int64) (*parcel, error) {
+	var p *parcel
+	err := dbJSON(sqlParcel, &p, orderID, id)
+	return p, err
+}
+
+// shippedDoc says what left the shop. With a parcel it lists that parcel's
+// lines and its tracking link; without one (a mail queued by 0.1) it speaks of
+// the whole order.
+func shippedDoc(o *orderView, f flow, ref string, p *parcel) mailDoc {
 	d := mailDoc{Subject: "Your order " + ref + " is on its way"}
 	d.Lead = []string{"Order " + ref + " has left the shop."}
+	link := o.TrackingURL
+	if p != nil {
+		d.Subject = "Part of your order " + ref + " is on its way"
+		d.Lead = []string{"Part of order " + ref + " has left the shop."}
+		for _, l := range p.Lines {
+			name := plainText(l.Name, false)
+			if l.VariantLabel != "" {
+				name += ", " + plainText(l.VariantLabel, false)
+			}
+			d.Rows = append(d.Rows, [2]string{name, "× " + strconv.Itoa(l.Qty)})
+		}
+		link = p.TrackingURL
+	}
 	if where := strings.Join(nonEmpty(plainText(o.ShipName, false), plainText(o.ShipLine1, false), plainText(o.ShipCity, false)), ", "); where != "" {
 		d.After = append(d.After, "Going to "+where+".")
 	}
-	if validTrackingURL(o.TrackingURL) && o.TrackingURL != "" {
-		d.Links = append(d.Links, [2]string{"Track your parcel", o.TrackingURL})
+	if validTrackingURL(link) && link != "" {
+		d.Links = append(d.Links, [2]string{"Track your parcel", link})
 	}
 	d.Links = append(d.Links, orderLink(o)...)
 	return d

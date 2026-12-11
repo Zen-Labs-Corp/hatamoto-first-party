@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 	"time"
@@ -156,7 +157,7 @@ func (o *adminOrder) paidSoFar() int64 {
 // canRefund says money is left to give back on an order that took payment.
 func (o *adminOrder) canRefund(owner bool) bool {
 	switch o.Status {
-	case "paid", "paid_short", "shipped", "ready", "collected":
+	case "paid", "paid_short", "partly_shipped", "shipped", "ready", "collected":
 		return owner && o.paidSoFar() > o.RefundedAmount
 	}
 	return false
@@ -292,43 +293,151 @@ func serveOrder(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return jsonReply(200, d)
 }
 
-// transitionSQL moves an order one step forward and queues the buyer's mail
-// in the same statement. $1 is the order id, $2 the time; set may use $3. The
-// condition is the only way in: an order in another state changes nothing, so
-// a step never goes back and a second click queues no second mail.
+// transitionSQL moves an order one step forward, queues the buyer's mail and
+// writes the timeline event in the same statement. $1 is the order id, $2 the
+// time, $3 who did it. The condition is the only way in: an order in another
+// state changes nothing, so a step never goes back, a second click queues no
+// second mail and writes no second event.
 func transitionSQL(set, cond, kind string) string {
 	return `WITH o AS (
   UPDATE orders SET ` + set + `, updated_at = $2::timestamptz
-  WHERE id = $1 AND ` + cond + ` RETURNING id
+  WHERE id = $1 AND ` + cond + ` RETURNING id, status
 ), m AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
   SELECT '` + kind + `', o.id, '` + kind + `:' || o.id, $2::timestamptz, $2::timestamptz FROM o
   ON CONFLICT (dedupe) DO NOTHING RETURNING 1
+), ev AS (
+  INSERT INTO order_events (order_id, at, actor, kind, text) SELECT o.id, $2::timestamptz, $3::text, 'status', o.status FROM o RETURNING 1
 ) SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM o))`
 }
 
 var (
-	shipSQL = transitionSQL("status = 'shipped', shipped_at = $2::timestamptz, tracking_url = $3",
-		"method = 'delivery' AND status IN ('paid', 'paid_short')", mailOrderShipped)
 	readySQL = transitionSQL("status = 'ready', ready_at = $2::timestamptz",
 		"method = 'collection' AND status IN ('paid', 'paid_short')", mailOrderReady)
 	collectedSQL = transitionSQL("status = 'collected', collected_at = $2::timestamptz",
 		"method = 'collection' AND status IN ('paid', 'paid_short', 'ready')", mailOrderCollected)
 )
 
-// serveShip answers POST /admin/orders/{id}/ship {"tracking_url"}.
+// shipPartsSQL ships one parcel of a delivery order. $1 order id, $2 now,
+// $3 tracking link of this parcel (” for none), $4 the lines JSON
+// [{pos, qty}] ([] = every unit still in the shop), $5 who did it.
+//
+// What is left of a line is qty minus the parcels already out minus the units
+// refunded back to stock. The request must fit every line, or nothing changes.
+// The order row is updated first and only when it is still the version the
+// statement read (xmin): a second ship that raced this one finds a newer row
+// after waiting for the lock and changes nothing, so no unit leaves twice.
+// The parcel, its mail (one per parcel) and its event follow the update.
+// The order is shipped, with shipped_at, once nothing is left; before that it
+// is partly_shipped with no shipped_at, so the withdrawal window stays open.
+var shipPartsSQL = `WITH o AS (
+  SELECT id, xmin::text AS ver FROM orders
+  WHERE id = $1 AND method = 'delivery' AND status IN ('paid', 'paid_short', 'partly_shipped')
+), rem AS (
+  SELECT l.pos, l.qty - l.restocked - COALESCE((SELECT sum((e->>'qty')::int) FROM fulfilments f, jsonb_array_elements(f.lines) e
+    WHERE f.order_id = l.order_id AND (e->>'pos')::int = l.pos), 0) AS rest
+  FROM order_lines l JOIN o ON l.order_id = o.id
+), want AS (
+  SELECT r.pos, CASE WHEN jsonb_array_length($4::jsonb) = 0 THEN r.rest ELSE COALESCE(w.qty, 0) END AS qty
+  FROM rem r LEFT JOIN jsonb_to_recordset($4::jsonb) AS w(pos int, qty int) ON w.pos = r.pos
+), ok AS (
+  SELECT COALESCE((SELECT sum(qty) FROM want), 0) > 0
+    AND NOT EXISTS (SELECT 1 FROM want w JOIN rem r USING (pos) WHERE w.qty < 0 OR w.qty > r.rest)
+    AND NOT EXISTS (SELECT 1 FROM jsonb_to_recordset($4::jsonb) AS x(pos int, qty int) WHERE x.pos NOT IN (SELECT pos FROM rem)) AS v
+), done AS (
+  SELECT NOT EXISTS (SELECT 1 FROM want w JOIN rem r USING (pos) WHERE r.rest - w.qty > 0) AS all_out
+), u AS (
+  UPDATE orders SET status = CASE WHEN done.all_out THEN 'shipped' ELSE 'partly_shipped' END,
+    shipped_at = CASE WHEN done.all_out THEN $2::timestamptz ELSE NULL END,
+    tracking_url = CASE WHEN $3::text <> '' THEN $3::text ELSE orders.tracking_url END,
+    updated_at = $2::timestamptz
+  FROM o, ok, done
+  WHERE orders.id = o.id AND orders.xmin::text = o.ver AND ok.v AND orders.method = 'delivery'
+    AND orders.status IN ('paid', 'paid_short', 'partly_shipped')
+  RETURNING orders.id, orders.status
+), f AS (
+  INSERT INTO fulfilments (order_id, lines, tracking_url, shipped_at, actor)
+  SELECT u.id, (SELECT jsonb_agg(jsonb_build_object('pos', pos, 'qty', qty) ORDER BY pos) FROM want WHERE qty > 0), $3::text, $2::timestamptz, $5::text FROM u
+  RETURNING id, order_id
+), m AS (
+  INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
+  SELECT '` + mailOrderShipped + `', f.order_id, '` + mailOrderShipped + `:' || f.order_id || ':' || f.id, $2::timestamptz, $2::timestamptz FROM f
+  ON CONFLICT (dedupe) DO NOTHING RETURNING 1
+), ev AS (
+  INSERT INTO order_events (order_id, at, actor, kind, text) SELECT u.id, $2::timestamptz, $5::text, 'status', u.status || ' parcel ' || f.id FROM u, f RETURNING 1
+)
+SELECT jsonb_build_object('done', EXISTS (SELECT 1 FROM f), 'status', (SELECT status FROM u), 'fulfilment', (SELECT id FROM f))`
+
+// maxShipLines is the most lines one ship request may name.
+const maxShipLines = 100
+
+// shipLine is units of one order line in a parcel.
+type shipLine struct {
+	Pos int `json:"pos"`
+	Qty int `json:"qty"`
+}
+
+// shipped is the answer of shipPartsSQL.
+type shipped struct {
+	Done       bool    `json:"done"`
+	Status     *string `json:"status"`
+	Fulfilment *int64  `json:"fulfilment"`
+}
+
+// shipParts ships a parcel; Done is false when the order cannot ship these
+// quantities (wrong state, nothing left, more than is left, or it changed).
+func shipParts(id int64, link string, lines []shipLine, actor string) (shipped, error) {
+	if lines == nil {
+		lines = []shipLine{}
+	}
+	list, err := json.Marshal(lines)
+	if err != nil {
+		return shipped{}, err
+	}
+	var res shipped
+	err = retryDeadlock(func() error {
+		res = shipped{}
+		return dbJSON(shipPartsSQL, &res, id, stamp(now()), link, string(list), actor)
+	})
+	return res, err
+}
+
+// serveShip answers POST /admin/orders/{id}/ship {"tracking_url", "lines"}.
+// lines is optional: without it every unit still in the shop goes.
 func serveShip(r sdk.HTTPRequest) sdk.HTTPResponse {
 	var body struct {
-		TrackingURL string `json:"tracking_url"`
+		TrackingURL string     `json:"tracking_url"`
+		Lines       []shipLine `json:"lines"`
 	}
 	if msg := decodeBody(r, &body); msg != "" {
 		return failReply(400, msg)
 	}
 	link := strings.TrimSpace(body.TrackingURL)
 	if !validTrackingURL(link) {
-		return failReply(400, "The tracking link must be a web address (http or https), up to 500 characters.")
+		return failReply(400, "The tracking link must be an https web address without a user name, up to 500 characters.")
 	}
-	return moveOrder(r, shipSQL, "shipped", []any{link})
+	if len(body.Lines) > maxShipLines {
+		return failReply(400, "Too many lines.")
+	}
+	seen := map[int]bool{}
+	for _, l := range body.Lines {
+		if l.Pos < 1 || l.Qty < 1 || seen[l.Pos] {
+			return failReply(400, "Name each line once, with a quantity of at least 1.")
+		}
+		seen[l.Pos] = true
+	}
+	id, ok := pathID(r)
+	if !ok {
+		return failReply(404, "not found")
+	}
+	res, err := shipParts(id, link, body.Lines, r.User.ID)
+	if err != nil {
+		return unavailable()
+	}
+	if !res.Done {
+		return failReply(409, "Those quantities cannot be shipped (already shipped or refunded): reload the order.")
+	}
+	return jsonReply(200, map[string]any{"ok": true, "status": res.Status})
 }
 
 // serveReady answers POST /admin/orders/{id}/ready.
@@ -347,11 +456,11 @@ func serveStep(r sdk.HTTPRequest, sql, status string) sdk.HTTPResponse {
 			return failReply(400, msg)
 		}
 	}
-	return moveOrder(r, sql, status, nil)
+	return moveOrder(r, sql, status)
 }
 
 // moveOrder runs a transition statement for the order in the path.
-func moveOrder(r sdk.HTTPRequest, sql, status string, extra []any) sdk.HTTPResponse {
+func moveOrder(r sdk.HTTPRequest, sql, status string) sdk.HTTPResponse {
 	id, ok := pathID(r)
 	if !ok {
 		return failReply(404, "not found")
@@ -359,7 +468,7 @@ func moveOrder(r sdk.HTTPRequest, sql, status string, extra []any) sdk.HTTPRespo
 	var res struct {
 		Done bool `json:"done"`
 	}
-	if err := dbJSON(sql, &res, append([]any{id, stamp(now())}, extra...)...); err != nil {
+	if err := dbJSON(sql, &res, id, stamp(now()), r.User.ID); err != nil {
 		return unavailable()
 	}
 	if !res.Done {

@@ -23,6 +23,10 @@ func stepIndex(method, status string) int {
 	switch status {
 	case "paid", "paid_short":
 		return 0
+	case "partly_shipped":
+		if method == methodDelivery {
+			return 1
+		}
 	case "shipped":
 		if method == methodDelivery {
 			return 2
@@ -44,6 +48,8 @@ func statusWord(status string) string {
 	switch status {
 	case "paid", "paid_short":
 		return "paid"
+	case "partly_shipped":
+		return "partly shipped"
 	case "shipped":
 		return "shipped"
 	case "ready":
@@ -197,7 +203,7 @@ func orderPage(p sdk.PageContext) sdk.PageContext {
 		c["pickup"] = nonEmpty(o.Pickup.Name, o.Pickup.Address, o.Pickup.Hours, o.Pickup.Instructions, o.Pickup.ReadyText)
 	} else if where := strings.Join(nonEmpty(o.ShipLine1, o.ShipCity), ", "); where != "" {
 		text := "Going to " + where + "."
-		if o.Status == "shipped" {
+		if o.Status == "shipped" || o.Status == "partly_shipped" {
 			if u, err := url.Parse(o.TrackingURL); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" {
 				c["tracking_url"] = o.TrackingURL
 			}

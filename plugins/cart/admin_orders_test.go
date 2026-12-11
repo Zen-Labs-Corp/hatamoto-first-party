@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"hatamoto.dev/sdk"
@@ -304,7 +305,7 @@ func TestAdminShip(t *testing.T) {
 		t.Fatalf("ship = %d %s", code, body)
 	}
 	if count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'shipped' AND shipped_at IS NOT NULL AND tracking_url = 'https://track.example/t/1'`, id) != 1 ||
-		count(t, e, `SELECT count(*) FROM mail_queue WHERE dedupe = 'order_shipped:' || $1::bigint::text AND kind = 'order_shipped'`, id) != 1 {
+		count(t, e, `SELECT count(*) FROM mail_queue WHERE dedupe ~ ('^order_shipped:' || $1::bigint::text || ':[0-9]+$') AND kind = 'order_shipped'`, id) != 1 {
 		t.Error("the order is not shipped with its link and one mail")
 	}
 	// Twice, and a collection order: 409, still one mail.
@@ -324,7 +325,8 @@ func TestAdminShip(t *testing.T) {
 	if code, _, _ := adminCall(t, "POST", "/admin/orders/{id}/ship", "owner", 987654, nil, `{}`); code != 409 {
 		t.Errorf("unknown order = %d, want 409", code)
 	}
-	assertGuardWords(t, shipSQL)
+	assertGuardWords(t, shipPartsSQL)
+	assertGuardWords(t, readySQL)
 }
 
 func TestAdminReadyAndCollected(t *testing.T) {
@@ -366,4 +368,155 @@ func TestAdminReadyAndCollected(t *testing.T) {
 	}
 	assertGuardWords(t, readySQL)
 	assertGuardWords(t, collectedSQL)
+}
+
+// shipPost ships through the route and returns the status code and answer.
+func shipPost(t *testing.T, id int64, body string) (int, map[string]any) {
+	t.Helper()
+	code, m, _ := adminCall(t, "POST", "/admin/orders/{id}/ship", "editor", id, nil, body)
+	return code, m
+}
+
+// Two parcels: the order is partly_shipped with no shipped_at until the last
+// unit is out, each parcel has its own mail row and its own event.
+func TestPGShipPartsTwoParcels(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 2, true, 0}, {"p2", "", 1, true, 0}}})
+
+	if code, m := shipPost(t, id, `{"tracking_url":"https://track.example/a","lines":[{"pos":1,"qty":2}]}`); code != 200 || m["status"] != "partly_shipped" {
+		t.Fatalf("first parcel = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'partly_shipped' AND shipped_at IS NULL AND tracking_url = 'https://track.example/a'`, id); n != 1 {
+		t.Error("after parcel 1 the order is not partly_shipped with no shipped_at")
+	}
+	if code, m := shipPost(t, id, `{"lines":[{"pos":2,"qty":1}]}`); code != 200 || m["status"] != "shipped" {
+		t.Fatalf("second parcel = %d %v", code, m)
+	}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND status = 'shipped' AND shipped_at IS NOT NULL AND tracking_url = 'https://track.example/a'`, id); n != 1 {
+		t.Error("after parcel 2 the order is not shipped with shipped_at")
+	}
+	if n := count(t, e, `SELECT count(*) FROM fulfilments WHERE order_id = $1`, id); n != 2 {
+		t.Errorf("fulfilments = %d, want 2", n)
+	}
+	if n := count(t, e, `SELECT count(DISTINCT dedupe) FROM mail_queue WHERE order_id = $1 AND kind = 'order_shipped'`, id); n != 2 {
+		t.Errorf("order_shipped mails = %d, want 2 with distinct dedupe keys", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'status' AND actor <> '' AND text LIKE '%shipped parcel %'`, id); n != 2 {
+		t.Errorf("ship events = %d, want 2", n)
+	}
+	// Nothing is left: a third ship is refused.
+	if code, _ := shipPost(t, id, `{}`); code != 409 {
+		t.Errorf("ship of a shipped order = %d, want 409", code)
+	}
+}
+
+// A request over what is left, a unit that was refunded back, an unknown line
+// and a parcel with nothing in it are refused with 409 and change nothing.
+func TestPGShipNeverOverships(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 3, true, 1}}})
+	before := snapshot(t, e)
+	for _, body := range []string{
+		`{"lines":[{"pos":1,"qty":3}]}`, // 3 sold, 1 restocked: only 2 can go
+		`{"lines":[{"pos":9,"qty":1}]}`,
+	} {
+		if code, _ := shipPost(t, id, body); code != 409 {
+			t.Errorf("ship %s = %d, want 409", body, code)
+		}
+	}
+	if snapshot(t, e) != before || count(t, e, `SELECT count(*) FROM fulfilments`) != 0 {
+		t.Fatal("a refused ship changed something")
+	}
+	if code, _ := shipPost(t, id, `{"lines":[{"pos":1,"qty":1}]}`); code != 200 {
+		t.Fatalf("ship 1 of 2 = %d", code)
+	}
+	if code, _ := shipPost(t, id, `{"lines":[{"pos":1,"qty":2}]}`); code != 409 {
+		t.Errorf("ship 2 with 1 left = %d, want 409", code)
+	}
+	if code, m := shipPost(t, id, `{}`); code != 200 || m["status"] != "shipped" {
+		t.Errorf("ship the rest = %d %v", code, m)
+	}
+	// Bad bodies never reach the database.
+	for _, body := range []string{`{"lines":[{"pos":1,"qty":0}]}`, `{"lines":[{"pos":1,"qty":1},{"pos":1,"qty":1}]}`, `{"lines":[{"pos":0,"qty":1}]}`} {
+		if code, _ := shipPost(t, id, body); code != 400 {
+			t.Errorf("ship %s = %d, want 400", body, code)
+		}
+	}
+}
+
+// Two ships of the same order at once: one parcel, one winner.
+func TestPGShipConcurrent(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{})
+	codes := make(chan int, 2)
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			code, _ := shipPost(t, id, `{}`)
+			codes <- code
+		}()
+	}
+	wg.Wait()
+	close(codes)
+	wins := 0
+	for c := range codes {
+		if c == 200 {
+			wins++
+		} else if c != 409 {
+			t.Errorf("a ship answered %d", c)
+		}
+	}
+	if wins != 1 {
+		t.Errorf("%d ships won, want 1", wins)
+	}
+	if n := count(t, e, `SELECT count(*) FROM fulfilments WHERE order_id = $1`, id); n != 1 {
+		t.Errorf("fulfilments = %d, want 1", n)
+	}
+}
+
+func TestTrackingURLHTTPSOnly(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{})
+	for _, link := range []string{"http://track.example/t/1", "https://user:pw@track.example/t/1", "https://user@track.example/t/1"} {
+		if code, _ := shipPost(t, id, `{"tracking_url":"`+link+`"}`); code != 400 {
+			t.Errorf("tracking %q = %d, want 400", link, code)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM fulfilments`); n != 0 {
+		t.Fatal("a refused link shipped the order")
+	}
+	if code, _ := shipPost(t, id, `{"tracking_url":"https://track.example/t/1"}`); code != 200 {
+		t.Errorf("an https link = %d, want 200", code)
+	}
+}
+
+// The mail of a parcel lists that parcel's lines and link only.
+func TestShippedMailListsParcelLines(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 2, true, 0}, {"p2", "", 1, true, 0}}})
+	if code, _ := shipPost(t, id, `{"tracking_url":"https://track.example/one","lines":[{"pos":1,"qty":1}]}`); code != 200 {
+		t.Fatal("parcel 1")
+	}
+	if code, _ := shipPost(t, id, `{"tracking_url":"https://track.example/two","lines":[{"pos":2,"qty":1}]}`); code != 200 {
+		t.Fatal("parcel 2")
+	}
+	for _, c := range []struct{ detail, want, not, link, notLink string }{
+		{"1", "p1: \u00d7 1", "p2", "https://track.example/one", "https://track.example/two"},
+		{"2", "p2: \u00d7 1", "p1", "https://track.example/two", "https://track.example/one"},
+	} {
+		fid := count(t, e, `SELECT id FROM fulfilments WHERE order_id = $1 ORDER BY id OFFSET $2 LIMIT 1`, id, map[string]int{"1": 0, "2": 1}[c.detail])
+		m, ok, err := compose(mailOrderShipped, id, strconv.FormatInt(fid, 10))
+		if err != nil || !ok {
+			t.Fatalf("compose parcel %s = %v %v", c.detail, ok, err)
+		}
+		if !strings.Contains(m.Text, c.want) || strings.Contains(m.Text, c.not) || !strings.Contains(m.Text, c.link) || strings.Contains(m.Text, c.notLink) {
+			t.Errorf("parcel %s mail:\n%s", c.detail, m.Text)
+		}
+	}
+	// A mail queued by 0.1 has no parcel in its key: it speaks of the order.
+	if m, ok, err := compose(mailOrderShipped, id, ""); err != nil || !ok || !strings.Contains(m.Text, "has left the shop") {
+		t.Errorf("whole-order mail = %v %v %q", ok, err, m.Text)
+	}
 }
