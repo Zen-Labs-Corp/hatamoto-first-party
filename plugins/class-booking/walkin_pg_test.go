@@ -240,3 +240,53 @@ func TestPGWalkinRefusesMembership(t *testing.T) {
 		t.Errorf("%d bookings, want 0", n)
 	}
 }
+
+// seedUsedIntro gives the customer a paid intro purchase, which bars a second one.
+func seedUsedIntro(t *testing.T, e *pgEnvT, cust, intro int64) {
+	t.Helper()
+	seed(t, e, `INSERT INTO cb_purchases (customer_id, product_id, amount_cents, currency, method, status, paid_at) VALUES ($1, $2, 3900, 'EUR', 'cash', 'paid', now())`, cust, intro)
+}
+
+// TestPGWalkinUsedIntroNamed: the picker may name the intro for a member or a
+// credit holder who has used it; they book from what they hold, not a 409.
+func TestPGWalkinUsedIntroNamed(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_products (name, kind, price_cents, credits, currency, applies_to) VALUES
+		('Intro', 'intro', 3900, 3, 'EUR', 'all'), ('Pack', 'pack', 18000, 10, 'EUR', 'all')`)
+	intro := count(t, e, `SELECT id FROM cb_products WHERE name = 'Intro'`)
+	session := bookFixture(t, e, 5)
+	member, packer := addCustomer(t, e, true), addCustomer(t, e, true)
+	seedMembership(t, e, member, 0, "", "all")
+	seedCredits(t, e, packer, 2, "", "all")
+	for cust, want := range map[int64]string{member: "membership", packer: "credit"} {
+		seedUsedIntro(t, e, cust, intro)
+		if code, body := walkinNaming(t, session, cust, intro); code != http.StatusOK || body["source"] != want {
+			t.Errorf("customer %d: %d %v, want 200 %s", cust, code, body, want)
+		}
+	}
+}
+
+// TestPGWalkinReturningCustomerStoresThePack: nothing named, the intro used and
+// no drop-in: the walk-in owes the cheapest pack.
+func TestPGWalkinReturningCustomerStoresThePack(t *testing.T) {
+	e := openPG(t)
+	withBookHost(t)
+	seed(t, e, `INSERT INTO cb_products (name, kind, price_cents, credits, currency, applies_to) VALUES
+		('Intro', 'intro', 3900, 3, 'EUR', 'all'), ('Pack', 'pack', 18000, 10, 'EUR', 'all'), ('Monthly', 'membership', 9000, NULL, 'EUR', 'all')`)
+	intro, pack := count(t, e, `SELECT id FROM cb_products WHERE name = 'Intro'`), count(t, e, `SELECT id FROM cb_products WHERE name = 'Pack'`)
+	session := bookFixture(t, e, 5)
+	cust := addCustomer(t, e, true)
+	seedUsedIntro(t, e, cust, intro)
+	for _, named := range []int64{0, intro} {
+		if named == intro {
+			session = bookFixture(t, e, 5)
+		}
+		if code, body := walkinNaming(t, session, cust, named); code != http.StatusOK {
+			t.Fatalf("named %d: %d %v", named, code, body)
+		}
+		if got := count(t, e, `SELECT desk_product_id FROM cb_bookings WHERE customer_id = $1 AND session_id = $2`, cust, session); got != pack {
+			t.Errorf("named %d: desk_product_id %d, want the pack %d", named, got, pack)
+		}
+	}
+}

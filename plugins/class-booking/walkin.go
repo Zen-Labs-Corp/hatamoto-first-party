@@ -89,23 +89,42 @@ func serveWalkin(r sdk.HTTPRequest) sdk.HTTPResponse {
 
 // walkinProduct is the product a walk-in owes at the desk: the named one when
 // it is an active drop-in, pack or intro (not used yet) that applies to this
-// class and is not for one room; a refusal otherwise. Nothing named: the pick of
-// deskProduct, which may be nil when nothing fits.
+// class and is not for one room; a refusal otherwise. Nothing named, or a named
+// intro the customer has used (the customer may be a member or hold credits, so
+// the booking may never reach the desk): the pick of deskProduct, else the
+// cheapest pack that fits, which may be nil when nothing fits.
 func walkinProduct(ps []product, named int64, category string, introUsed bool) (*product, string) {
-	if named == 0 {
-		return deskProduct(ps, 0, category, introUsed), ""
-	}
 	for i, p := range ps {
-		if p.ID != named {
+		if named == 0 || p.ID != named || (p.Kind == "intro" && p.Active && introUsed) {
 			continue
-		}
-		if p.Kind == "intro" && p.Active && introUsed {
-			return nil, "The intro offer is for first visits only."
 		}
 		kind := p.Kind == "drop-in" || p.Kind == "pack" || p.Kind == "intro"
 		if kind && p.Active && !strings.HasPrefix(p.AppliesTo, "room:") && appliesToClass(p, category) {
 			return &ps[i], ""
 		}
+		return nil, "This product cannot be used for this class."
 	}
-	return nil, "This product cannot be used for this class."
+	if named != 0 && !namesUsedIntro(ps, named, introUsed) {
+		return nil, "This product cannot be used for this class."
+	}
+	if p := deskProduct(ps, 0, category, introUsed); p != nil {
+		return p, ""
+	}
+	var low *product
+	for i, p := range ps {
+		if p.Kind == "pack" && p.Active && !strings.HasPrefix(p.AppliesTo, "room:") && appliesToClass(p, category) && (low == nil || p.PriceCents < low.PriceCents) {
+			low = &ps[i]
+		}
+	}
+	return low, ""
+}
+
+// namesUsedIntro reports whether named is an active intro the customer has used.
+func namesUsedIntro(ps []product, named int64, introUsed bool) bool {
+	for _, p := range ps {
+		if p.ID == named {
+			return p.Kind == "intro" && p.Active && introUsed
+		}
+	}
+	return false
 }

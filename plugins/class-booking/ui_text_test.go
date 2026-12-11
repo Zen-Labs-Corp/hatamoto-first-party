@@ -50,6 +50,9 @@ func TestWalkinPostsTheProduct(t *testing.T) {
 			t.Errorf("desk.js lacks %q", want)
 		}
 	}
+	if !strings.Contains(js, "product.value !== initial") {
+		t.Error("desk.js posts product_id although staff left the picker on its default")
+	}
 	if strings.Count(js, "walkinBody(") < 3 {
 		t.Error("not every walk-in post goes through walkinBody")
 	}

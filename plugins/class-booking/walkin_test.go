@@ -52,7 +52,10 @@ func TestWalkinProduct(t *testing.T) {
 	}{
 		{"named pack", ps, 3, false, 3, false},
 		{"named intro", ps, 4, false, 4, false},
-		{"named intro used", ps, 4, true, 0, true},
+		{"named intro used falls back to the lowest drop-in", ps, 4, true, 2, false},
+		{"named intro used, no drop-in", []product{ps[2], ps[3], ps[4]}, 4, true, 3, false},
+		{"named intro used, nothing fits", []product{ps[3], ps[4]}, 4, true, 0, false},
+		{"none named, intro used, cheapest pack", []product{ps[2], ps[3], {ID: 9, Kind: "pack", PriceCents: 9000, Active: true, AppliesTo: "all"}}, 0, true, 9, false},
 		{"membership", ps, 5, false, 0, true},
 		{"room", ps, 6, false, 0, true},
 		{"other category", ps, 7, false, 0, true},

@@ -139,7 +139,9 @@ function walkinForm(id, formBox, products, def) {
   const product = products.length
     ? select(products.map((x) => [x.id, `${x.name} \u00b7 ${x.currency} ${fromMinor(x.price_cents, x.currency)}`]), def || products[0].id)
     : null;
-  const walkinBody = (customerId, extra) => ({ customer_id: customerId, ...(product ? { product_id: Number(product.value) } : {}), ...extra });
+  const initial = product ? product.value : "";
+  // product_id is sent only when staff changed the picker, so the server picks for the customer otherwise.
+  const walkinBody = (customerId, extra) => ({ customer_id: customerId, ...(product && product.value !== initial ? { product_id: Number(product.value) } : {}), ...extra });
   const f = {
     name: el("input", { type: "text", maxLength: 120 }), email: el("input", { type: "email", maxLength: 254 }),
     phone: el("input", { type: "text", maxLength: 40 }),
