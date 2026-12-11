@@ -18,7 +18,21 @@
       "kind": "items",
       "params": [
         { "name": "category", "label": "Category", "type": "text" },
-        { "name": "ids", "label": "Product ids", "type": "text" }
+        { "name": "ids", "label": "Product ids", "type": "text" },
+        { "name": "collection", "label": "Collection", "type": "text" },
+        { "name": "related_to", "label": "Related to product id", "type": "text" },
+        {
+          "name": "sort",
+          "label": "Sort",
+          "type": "select",
+          "options": [
+            { "value": "new", "label": "Newest" },
+            { "value": "price_asc", "label": "Price, low to high" },
+            { "value": "price_desc", "label": "Price, high to low" },
+            { "value": "title", "label": "Title" },
+            { "value": "manual", "label": "Collection order" }
+          ]
+        }
       ]
     }
   ],

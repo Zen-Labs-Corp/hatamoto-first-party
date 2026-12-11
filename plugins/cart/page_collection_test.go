@@ -14,6 +14,7 @@ type collectionPageHost struct {
 	*fakeHost
 	rows   []collection
 	cached map[string]bool
+	stale  bool // cache rows are stale
 	fail   bool
 }
 
@@ -74,7 +75,7 @@ func newCollectionPageHost(t *testing.T, n int, rows ...collection) *collectionP
 			if !h.cached[c.args[0].(string)] {
 				return "null", nil
 			}
-			raw, _ := json.Marshal(map[string]any{"items": members, "fresh": true})
+			raw, _ := json.Marshal(map[string]any{"items": members, "fresh": !h.stale})
 			return string(raw), nil
 		case sqlStockMany:
 			return `{}`, nil

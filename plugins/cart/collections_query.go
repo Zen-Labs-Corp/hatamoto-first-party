@@ -143,20 +143,25 @@ func applyView(items []memberSummary, v collectionView, stock map[string]map[str
 			kept = append(kept, s)
 		}
 	}
-	// Stable sorts keep the manual order for ties.
-	switch v.Sort {
-	case sortNew:
-		slices.SortStableFunc(kept, func(a, b memberSummary) int { return cmp.Compare(b.At, a.At) })
-	case sortPriceAsc:
-		slices.SortStableFunc(kept, func(a, b memberSummary) int { return cmp.Compare(a.Price, b.Price) })
-	case sortPriceDesc:
-		slices.SortStableFunc(kept, func(a, b memberSummary) int { return cmp.Compare(b.Price, a.Price) })
-	case sortTitle:
-		slices.SortStableFunc(kept, func(a, b memberSummary) int { return strings.Compare(a.Name, b.Name) })
-	}
+	sortMembers(kept, v.Sort)
 	total = len(kept)
 	pages = max(1, (total+collectionPageSize-1)/collectionPageSize)
 	n := min(max(v.Page, 1), pages)
 	from := (n - 1) * collectionPageSize
 	return kept[from:min(from+collectionPageSize, total)], total, pages
+}
+
+// sortMembers sorts in place. The sorts are stable, so ties keep the order
+// the members came in (the manual order); sort manual leaves it as is.
+func sortMembers(items []memberSummary, key string) {
+	switch key {
+	case sortNew:
+		slices.SortStableFunc(items, func(a, b memberSummary) int { return cmp.Compare(b.At, a.At) })
+	case sortPriceAsc:
+		slices.SortStableFunc(items, func(a, b memberSummary) int { return cmp.Compare(a.Price, b.Price) })
+	case sortPriceDesc:
+		slices.SortStableFunc(items, func(a, b memberSummary) int { return cmp.Compare(b.Price, a.Price) })
+	case sortTitle:
+		slices.SortStableFunc(items, func(a, b memberSummary) int { return strings.Compare(a.Name, b.Name) })
+	}
 }

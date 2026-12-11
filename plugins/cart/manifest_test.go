@@ -85,8 +85,15 @@ func TestManifestDiscovery(t *testing.T) {
 	eq("page_path_prefixes", m.PagePathPrefixes, []string{"/products/", "/collections/"})
 	eq("page_query", m.PageQuery, []string{"t", "step", "new", "w", "sent", "c", "min", "max", "avail", "opt", "sort", "page"})
 	eq("funcs", m.Funcs, []string{"availability"})
-	if len(m.BuilderSources) != 1 || m.BuilderSources[0].Name != "products" || len(m.BuilderSources[0].Params) != 2 ||
-		m.BuilderSources[0].Params[0].Name != "category" || m.BuilderSources[0].Params[1].Name != "ids" {
+	var params []string
+	if len(m.BuilderSources) == 1 {
+		for _, prm := range m.BuilderSources[0].Params {
+			params = append(params, prm.Name)
+		}
+	}
+	if len(m.BuilderSources) != 1 || m.BuilderSources[0].Name != "products" ||
+		!slices.Equal(params, []string{"category", "ids", "collection", "related_to", "sort"}) ||
+		len(m.BuilderSources[0].Params[4].Options) != 5 {
 		t.Errorf("builder_sources = %+v", m.BuilderSources)
 	}
 	if want := (&sdk.AdminUI{Title: "Shop", Roles: []string{"owner", "editor"}}); !reflect.DeepEqual(m.UI, want) {

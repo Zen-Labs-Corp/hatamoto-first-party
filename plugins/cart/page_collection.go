@@ -105,7 +105,7 @@ func wholeOf(minor int64, cur string) int64 {
 
 var collectionSortLabels = []struct{ value, label string }{
 	{sortNew, "Newest"}, {sortPriceAsc, "Price, low to high"}, {sortPriceDesc, "Price, high to low"},
-	{sortTitle, "Title"}, {sortManual, "Manual order"},
+	{sortTitle, "Title"}, {sortManual, "Collection order"},
 }
 
 // collectionContent is one collection: its filter form, option links, the
@@ -265,7 +265,7 @@ func collectionBlock(p sdk.PageContext, c collection) sdk.PageContext {
 	}
 	page, total, pages := applyView(members, v, stock, s.NewStock)
 	v.Page = min(max(v.Page, 1), pages)
-	shown, err := shownProducts(page, s.Currency)
+	shown, err := shownProducts(memberIDs(page), s.Currency)
 	if err != nil {
 		return p
 	}
@@ -290,13 +290,13 @@ func memberIDs(ms []memberSummary) []string {
 	return ids
 }
 
-// shownProducts reads the products of one page, in order: one entities.get
-// each and one variant statement for all. A product that is gone is skipped.
-func shownProducts(page []memberSummary, cur string) ([]product, error) {
+// shownProducts reads the products of ids, in order: one entities.get each
+// and one variant statement for all. A product that is gone is skipped.
+func shownProducts(ids []string, cur string) ([]product, error) {
 	var out []product
-	for _, m := range page {
+	for _, id := range ids {
 		var e entry
-		if err := callHost(sdk.FnEntitiesGet, map[string]any{"id": m.ID}, &e); err != nil {
+		if err := callHost(sdk.FnEntitiesGet, map[string]any{"id": id}, &e); err != nil {
 			var he *sdk.HostError
 			if errors.As(err, &he) && he.Code == sdk.ErrNotFound {
 				continue

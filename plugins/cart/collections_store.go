@@ -45,6 +45,26 @@ func memberCounts() (map[string]int, error) {
 	return counts, err
 }
 
+// sqlMembersContaining reads, for every published collection whose cache holds
+// the product id in $1 (a JSON array with one object, {"id": ...}), the
+// {id, at} of all its cached members. The built-in "all" has no row here.
+const sqlMembersContaining = `SELECT COALESCE(jsonb_agg(s.members), '[]'::jsonb) FROM (
+  SELECT (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', i->'id', 'at', i->'at')), '[]'::jsonb) FROM jsonb_array_elements(m.items) i) AS members
+  FROM collection_members m JOIN collections c ON c.slug = m.slug
+  WHERE c.published AND m.items @> $1::jsonb) s`
+
+// sharedCollectionMembers returns the members of each published collection
+// that holds the product id, as cached (stale rows are used as they are).
+func sharedCollectionMembers(id string) ([][]memberSummary, error) {
+	arg, err := json.Marshal([]map[string]string{{"id": id}})
+	if err != nil {
+		return nil, err
+	}
+	var out [][]memberSummary
+	err = dbJSON(sqlMembersContaining, &out, string(arg))
+	return out, err
+}
+
 // collectionBySlug reads a saved collection; "all" is the built-in one and
 // costs no statement. The bool is false for a slug without a collection.
 func collectionBySlug(slug string) (collection, bool, error) {
