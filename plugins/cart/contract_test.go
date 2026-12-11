@@ -324,7 +324,7 @@ func mdTables(body string) []mdTable {
 			cur = nil
 			continue
 		}
-		cells := strings.Split(strings.Trim(line, "| "), "|")
+		cells := strings.Split(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(line), "|"), "|"), "|")
 		for i := range cells {
 			cells[i] = strings.TrimSpace(cells[i])
 		}
@@ -554,7 +554,7 @@ func TestContractNewSamples(t *testing.T) {
 		}
 	}
 	for _, tb := range mdTables(sec) {
-		if !strings.HasPrefix(tb.rows[0][0], "`cart-") && !strings.HasPrefix(tb.rows[0][0], "`is-") {
+		if len(tb.rows) == 0 || !strings.HasPrefix(tb.rows[0][0], "`cart-") && !strings.HasPrefix(tb.rows[0][0], "`is-") {
 			continue
 		}
 		for _, r := range tb.rows {
@@ -601,5 +601,180 @@ func TestContractNewSamples(t *testing.T) {
 func TestContractNoDashes(t *testing.T) {
 	if doc := readFile(t, "CONTRACT.md"); strings.ContainsAny(doc, "\u2014\u2013") {
 		t.Error("CONTRACT.md has an em or en dash")
+	}
+}
+
+// Every table of sections 23 to 33 is well formed: rows as wide as the header,
+// at least one row, and the Release and Phase/owner columns (the owner table
+// of section 23 excepted). A typo in a header fails here instead of silently
+// switching a check off.
+func TestContractTablesWellFormed(t *testing.T) {
+	doc := readFile(t, "CONTRACT.md")
+	for n := 23; n <= 33; n++ {
+		tables := mdTables(docSection(t, doc, n))
+		if len(tables) == 0 {
+			t.Errorf("section %d has no table", n)
+		}
+		for _, tb := range tables {
+			if len(tb.rows) == 0 {
+				t.Errorf("section %d: table %v has no row", n, tb.head)
+			}
+			for _, r := range tb.rows {
+				if len(r) != len(tb.head) {
+					t.Errorf("section %d: row %q has %d cells, header %d", n, r[0], len(r), len(tb.head))
+				}
+			}
+			if n == 23 && tb.head[0] == "Owner" {
+				continue
+			}
+			if col(tb.head, "Release") < 0 || col(tb.head, "Phase/owner") < 0 {
+				t.Errorf("section %d: table %v lacks Release or Phase/owner", n, tb.head)
+			}
+		}
+	}
+	owners := 0
+	for _, tb := range mdTables(docSection(t, doc, 23)) {
+		if tb.head[0] == "Owner" {
+			owners++
+		}
+	}
+	if owners != 1 {
+		t.Errorf("section 23 has %d owner tables, want 1", owners)
+	}
+}
+
+// Routes of sections 8, 9, 25 and 27 and the fixture are the same set, with
+// the same access: public, owner (no roles) or owner+editor.
+func TestContractRoutesMatchFixture(t *testing.T) {
+	doc := readFile(t, "CONTRACT.md")
+	want := map[string]string{}
+	for _, n := range []int{8, 9, 25, 27} {
+		for _, tb := range mdTables(docSection(t, doc, n)) {
+			for _, r := range tb.rows {
+				name := strings.Trim(r[0], "`")
+				if !regexp.MustCompile(`^(GET|POST) /`).MatchString(name) {
+					continue
+				}
+				var access string
+				switch v := r[1]; {
+				case strings.HasPrefix(v, "public"):
+					access = "public"
+				case v == "owner":
+					access = ""
+				case v == "owner+editor":
+					access = "owner,editor"
+				default:
+					t.Errorf("section %d row %s: access %q", n, name, v)
+				}
+				if old, ok := want[name]; ok && old != access {
+					t.Errorf("route %s has access %q and %q in the contract", name, old, access)
+				}
+				want[name] = access
+			}
+		}
+	}
+	got := routeAccess(loadManifest(t, fixturePath))
+	for name, access := range want {
+		if g, ok := got[name]; !ok {
+			t.Errorf("route %s is in the contract, not in the fixture", name)
+		} else if g != access {
+			t.Errorf("route %s access %q in the fixture, %q in the contract", name, g, access)
+		}
+	}
+	for name := range got {
+		if _, ok := want[name]; !ok {
+			t.Errorf("route %s is in the fixture, not in the contract", name)
+		}
+	}
+}
+
+// Section 28 keys and defaults match the fixture schema; every fixture key is
+// in section 16.1 or section 28.
+func TestContractSettingsMatchFixture(t *testing.T) {
+	doc := readFile(t, "CONTRACT.md")
+	var schema struct {
+		Properties map[string]struct {
+			Default any `json:"default"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(loadManifest(t, fixturePath).SettingsSchema, &schema); err != nil {
+		t.Fatal(err)
+	}
+	in28 := map[string]bool{}
+	for _, tb := range mdTables(docSection(t, doc, 28)) {
+		for _, r := range tb.rows {
+			key := strings.Trim(r[0], "`")
+			if key == "variants_cap" {
+				continue
+			}
+			in28[key] = true
+			p, ok := schema.Properties[key]
+			if !ok {
+				t.Errorf("setting %s is in section 28, not in the fixture", key)
+				continue
+			}
+			if got, want := fmt.Sprint(p.Default), strings.Trim(r[1], "`"); got != want {
+				t.Errorf("setting %s default %q in the fixture, %q in section 28", key, got, want)
+			}
+		}
+	}
+	old := docSection(t, doc, 16)
+	for key := range schema.Properties {
+		if !in28[key] && !strings.Contains(old, "`"+key+"`") {
+			t.Errorf("fixture setting %s is in neither section 16 nor section 28", key)
+		}
+	}
+	if len(schema.Properties) != 36 {
+		t.Errorf("%d settings in the fixture, section 28 says 36", len(schema.Properties))
+	}
+}
+
+// The security rules the review asked for stay in the contract.
+func TestContractSafetyRules(t *testing.T) {
+	doc := readFile(t, "CONTRACT.md")
+	rows := map[string]string{}
+	for _, n := range []int{24, 25} {
+		for _, tb := range mdTables(docSection(t, doc, n)) {
+			for _, r := range tb.rows {
+				rows[strings.ReplaceAll(r[0], "`", "")] = strings.Join(r[1:], " | ")
+			}
+		}
+	}
+	need := map[string][]string{
+		"POST /gift-card":         {"gift card guard", "gcnone"},
+		"POST /gift-card/apply":   {"gift card guard", "gcnone"},
+		"POST /alert":             {"email_hash", "max_alert_mails_hour", "max_recovery_mails_hour"},
+		"POST /alert/confirm":     {"a GET never confirms"},
+		"GET /dl/{id}":            {"token_hash", "counted_at", "media.sign"},
+		"gift card code":          {"Crockford base32", "80 bits"},
+		"gift_card_fails columns": {"cart:<cart cookie id>", "`all`"},
+		"max_gift_fails_cart":     {"cart cookie"},
+		"max_gift_fails_all":      {"hour"},
+		"max_recovery_mails_hour": {"order_confirmed", "always go first"},
+		"downloads columns":       {"token_hash", "media_id"},
+		"data kept":               {"discount_uses.email_hash"},
+	}
+	for name, words := range need {
+		row, ok := rows[name]
+		if !ok {
+			t.Errorf("no row %q in sections 24 or 25", name)
+			continue
+		}
+		for _, w := range words {
+			if !strings.Contains(row, w) {
+				t.Errorf("row %q lacks %q", name, w)
+			}
+		}
+	}
+	sec26 := docSection(t, doc, 26)
+	for _, w := range []string{"`/unsubscribe`", "`/alert`", "a GET never unsubscribes", "a GET never confirms"} {
+		if !strings.Contains(sec26, w) {
+			t.Errorf("section 26 lacks %s", w)
+		}
+	}
+	for _, name := range []string{"GET /unsubscribe", "GET /alert/confirm"} {
+		if strings.Contains(docSection(t, doc, 25), "`"+name+"`") {
+			t.Errorf("section 25 names %s again", name)
+		}
 	}
 }
