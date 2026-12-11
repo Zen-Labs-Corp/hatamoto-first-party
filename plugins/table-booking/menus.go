@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	_ "time/tzdata" // the wasm module has no zoneinfo files
@@ -18,8 +19,8 @@ const (
 	maxMenus     = 12
 	maxSections  = 40
 	maxItems     = 100
-	listLimit    = 200
-	maxListPages = 10
+	listLimit    = 25  // a page of full menus stays well under core's 2 MiB cap
+	maxListItems = 500 // newest first; older published menus are not read
 
 	defaultNotice = "Food allergies? Please ask us before you order."
 )
@@ -41,12 +42,16 @@ type entry struct {
 	Attributes  map[string]any `json:"attributes"`
 }
 
-// listEntries reads every published entry of a schema, page by page.
+// listEntries reads the published entries of a schema, newest first, page by
+// page, up to maxListItems. A page the host refuses as too large is retried
+// with half the limit. Reaching the cap is logged and is not an error, so old
+// dated menus can never take the board down.
 func listEntries(schema string) ([]entry, error) {
 	var all []entry
 	cursor := ""
-	for range maxListPages {
-		args := map[string]any{"schema_slug": schema, "status": "published", "limit": listLimit}
+	limit := listLimit
+	for len(all) < maxListItems {
+		args := map[string]any{"schema_slug": schema, "status": "published", "limit": limit}
 		if cursor != "" {
 			args["cursor"] = cursor
 		}
@@ -55,6 +60,11 @@ func listEntries(schema string) ([]entry, error) {
 			NextCursor *string `json:"next_cursor"`
 		}
 		if err := callHost(sdk.FnEntitiesList, args, &res); err != nil {
+			var he *sdk.HostError
+			if errors.As(err, &he) && he.Code == sdk.ErrInvalidArgument && limit > 1 {
+				limit /= 2
+				continue
+			}
 			return nil, err
 		}
 		all = append(all, res.Items...)
@@ -63,7 +73,8 @@ func listEntries(schema string) ([]entry, error) {
 		}
 		cursor = *res.NextCursor
 	}
-	return nil, errors.New("entities.list: too many pages")
+	_ = callHost(sdk.FnLog, map[string]any{"level": "warn", "message": "table-booking menus: more than " + strconv.Itoa(maxListItems) + " published menus, the oldest are not read"}, nil)
+	return all, nil
 }
 
 // safePhoto keeps an http(s) URL or a site-root path, nothing else.

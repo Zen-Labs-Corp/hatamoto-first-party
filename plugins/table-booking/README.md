@@ -74,7 +74,7 @@ This version keeps only setup (services, areas, tables, combinations, closed dat
 - One venue per site.
 - The admin page is in English.
 - Setup and menus only: there is no availability or booking yet.
-- Menus show up to 12 menus, 40 sections per menu and 100 items per section. A menu with a "Valid on" date shows only on that date in the venue time zone.
+- Menus show up to 12 menus, 40 sections per menu and 100 items per section. A menu with a "Valid on" date shows only on that date in the venue time zone. The board reads the 500 newest published menus; unpublish past dated menus, because older ones beyond that are not read.
 - Menu text is in one language.
 - QR posters are printed with the browser's print, because the admin page cannot open the print dialog itself.
 - Lists show up to 100 services, 100 areas, 500 tables, 500 combinations and 1000 closed dates (newest first). A page notice says when more exist.

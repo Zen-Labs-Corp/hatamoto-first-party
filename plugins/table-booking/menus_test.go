@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 func boardAt(t *testing.T, ts string) time.Time {
@@ -268,7 +270,7 @@ func TestBoardSettingsHostErrorGivesDefaults(t *testing.T) {
 func TestMenuListEntriesPagesAndErrors(t *testing.T) {
 	h := newFakeHost(t)
 	h.entities = func(fn string, args map[string]any) (string, error) {
-		if args["schema_slug"] != "menu" || args["status"] != "published" || args["limit"] != 200 {
+		if args["schema_slug"] != "menu" || args["status"] != "published" || args["limit"] != listLimit {
 			t.Errorf("args = %v", args)
 		}
 		if args["cursor"] == nil {
@@ -299,5 +301,58 @@ func TestMenuLoadBoard(t *testing.T) {
 	b, err := loadBoard()
 	if err != nil || len(b.Menus) != 1 || b.Menus[0].Sections[0].Items[0].Price != "$5" {
 		t.Errorf("board %+v err %v", b, err)
+	}
+}
+
+// Many pages: the read stops at the cap with what it has, newest first, and
+// the board still loads.
+func TestMenuListEntriesStopsAtTheCap(t *testing.T) {
+	h := newFakeHost(t)
+	n := 0
+	h.entities = func(_ string, args map[string]any) (string, error) {
+		var items []string
+		for range args["limit"].(int) {
+			n++
+			items = append(items, fmt.Sprintf(`{"slug":"m%d","name":"M%d"}`, n, n))
+		}
+		return `{"items":[` + strings.Join(items, ",") + `],"next_cursor":"more"}`, nil
+	}
+	es, err := listEntries(menuSchema)
+	if err != nil || len(es) != maxListItems || es[0].Slug != "m1" {
+		t.Fatalf("got %d entries, err %v; want %d and no error", len(es), err, maxListItems)
+	}
+	if len(h.logs) == 0 {
+		t.Error("reaching the cap must be logged")
+	}
+	if _, err := loadBoard(); err != nil {
+		t.Errorf("loadBoard past the cap: %v", err)
+	}
+}
+
+// A page over core's 2 MiB cap is refused with invalid_argument; the read
+// asks again with a smaller limit.
+func TestMenuListEntriesHalvesTheLimitWhenRefused(t *testing.T) {
+	h := newFakeHost(t)
+	var limits []int
+	h.entities = func(_ string, args map[string]any) (string, error) {
+		l := args["limit"].(int)
+		limits = append(limits, l)
+		if l > 6 {
+			return "", &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: "result too large"}
+		}
+		return `{"items":[{"slug":"a","name":"A"}],"next_cursor":null}`, nil
+	}
+	es, err := listEntries(menuSchema)
+	if err != nil || len(es) != 1 {
+		t.Fatalf("entries %v err %v", es, err)
+	}
+	if fmt.Sprint(limits) != "[25 12 6]" {
+		t.Errorf("limits = %v, want [25 12 6]", limits)
+	}
+	h.entities = func(string, map[string]any) (string, error) {
+		return "", &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: "nope"}
+	}
+	if _, err := listEntries(menuSchema); err == nil {
+		t.Error("a refusal at limit 1 must be an error")
 	}
 }
