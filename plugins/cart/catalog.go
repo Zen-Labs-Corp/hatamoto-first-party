@@ -40,8 +40,18 @@ func listProducts(q listQuery, cur string, visit func(product) bool) error {
 		if err != nil {
 			return err
 		}
+		var parsed []product
 		for _, e := range page.Items {
-			if p, ok := parseProduct(e, cur); ok && !visit(p) {
+			if p, ok := parseProduct(e, cur); ok {
+				parsed = append(parsed, p)
+			}
+		}
+		// One variant statement per page, never one per product.
+		if err := variantsForMany(parsed); err != nil {
+			return err
+		}
+		for _, p := range parsed {
+			if !visit(p) {
 				return nil
 			}
 		}

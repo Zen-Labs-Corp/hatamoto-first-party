@@ -27,6 +27,7 @@ type listedProduct struct {
 	ID, Name, Status, SKU string
 	Variants              []variant
 	Extra                 map[string]varExtra
+	Table                 bool // variants come from the variant table
 	Rules                 cartmath.Rules
 	WeightG               int
 }
@@ -109,6 +110,19 @@ func listAllProducts() ([]listedProduct, error) {
 			break
 		}
 		cursor = res.NextCursor
+	}
+	// Plugin rows override the entry variants, read once per chunk of products.
+	ps := make([]product, len(out))
+	for i, lp := range out {
+		ps[i] = product{ID: lp.ID, Variants: lp.Variants}
+	}
+	if err := variantsForMany(ps); err != nil {
+		return nil, err
+	}
+	for i, p := range ps {
+		if p.Table {
+			out[i].Variants, out[i].Extra, out[i].Table = p.Variants, p.VarExtra, true
+		}
 	}
 	return out, nil
 }

@@ -2,6 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -310,6 +313,30 @@ func TestVariantReaderSQL(t *testing.T) {
 		}
 		if strings.Contains(strings.ToLower(sql), "cost") || strings.Contains(sql, ";") {
 			t.Errorf("%s: must not select cost and must be one statement", name)
+		}
+	}
+}
+
+// Only variantsFor and variantsForMany set product.Variants after parseProduct
+// (the admin Stock list overlays its own copy), and only parseProduct reads
+// the entry list.
+func TestOneVariantReader(t *testing.T) {
+	files, _ := filepath.Glob("*.go")
+	assign := regexp.MustCompile(`\.Variants = `)
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(raw)
+		if n := strings.Count(text, "parseVariants("); n > 0 && f != "product.go" {
+			t.Errorf("%s calls parseVariants", f)
+		}
+		if assign.MatchString(text) && f != "product.go" && f != "admin_stock.go" {
+			t.Errorf("%s assigns .Variants", f)
 		}
 	}
 }
