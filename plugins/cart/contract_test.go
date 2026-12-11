@@ -743,10 +743,11 @@ func TestContractSafetyRules(t *testing.T) {
 	need := map[string][]string{
 		"POST /gift-card":         {"gift card guard", "gcnone", "never skips a lookup", "never blocked and never blocks another buyer"},
 		"POST /gift-card/apply":   {"gift card guard", "gcnone"},
-		"POST /alert":             {"email_hash", "max_alert_mails_hour", "max_recovery_mails_hour"},
+		"POST /alert":             {"max_alert_pending", "email_hash", "max_alert_mails_hour", "max_recovery_mails_hour"},
 		"POST /alert/confirm":     {"a GET never confirms"},
 		"GET /dl/{id}":            {"token_hash", "counted_at", "media.sign"},
 		"gift card code":          {"Crockford base32", "80 bits"},
+		"stock_alerts columns":    {"confirm_sent_at", "never NULL"},
 		"max_gift_fails_cart":     {"cart cookie"},
 		"max_gift_fails_all":      {"alarm", "never blocks a lookup", "owner_gift_card_alarm"},
 		"gift_card_fails columns": {"cart:<cart cookie id>", "`all`", "never blocks"},
