@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -98,10 +99,26 @@ func hasBlock(p sdk.PageContext, types ...string) bool {
 	return false
 }
 
+// titledVariant is the class_schedule block variant that keeps the section
+// heading on /schedule.
+const titledVariant = "titled"
+
+// scheduleContent drops the section heading on /schedule, where the page
+// titles it, unless the block asks for it. It never changes c.
+func scheduleContent(c map[string]any, b sdk.Block, onSchedule bool) map[string]any {
+	if !onSchedule || b.Fields["variant"] == titledVariant {
+		return c
+	}
+	out := maps.Clone(c)
+	delete(out, "title")
+	return out
+}
+
 // fillBlocks gives the content to the blocks of each type in content, and the
 // schedule to a placeholder anchor block, keeping id and title. When nothing
-// was filled and appendIfMissing is set it appends one schedule block. p is
-// not changed.
+// was filled and appendIfMissing (the /schedule page) is set it appends one
+// schedule block. On /schedule the schedule has no heading unless the block's
+// variant is "titled". p is not changed.
 func fillBlocks(p sdk.PageContext, content map[string]map[string]any, appendIfMissing bool) sdk.PageContext {
 	blocks := append([]sdk.Block(nil), p.Blocks...)
 	filled := false
@@ -117,11 +134,14 @@ func fillBlocks(p sdk.PageContext, content map[string]map[string]any, appendIfMi
 		if !ok {
 			continue
 		}
+		if typ == typeSchedule {
+			c = scheduleContent(c, b, appendIfMissing)
+		}
 		blocks[i] = sdk.Block{ID: b.ID, Type: typ, Title: b.Title, Content: c}
 		filled = true
 	}
 	if !filled && appendIfMissing {
-		blocks = append(blocks, sdk.Block{ID: mainBlockID, Type: typeSchedule, Content: content[typeSchedule]})
+		blocks = append(blocks, sdk.Block{ID: mainBlockID, Type: typeSchedule, Content: scheduleContent(content[typeSchedule], sdk.Block{}, true)})
 	}
 	p.Blocks = blocks
 	return p

@@ -204,7 +204,7 @@ Themes style `.cb-*` only and never name `plugin_class_booking_*`; they call the
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `class_schedule` | section: the timetable | schedule | |
+| `class_schedule` | section: the timetable; on `/schedule` it has no heading (the page titles it), set the block `variant` to `titled` to show it | schedule | |
 | `class_today` | section: today's sessions | schedule | |
 | `class_pricing` | section: products with price, length, renewal and cancel terms | pay | |
 | `class_signin` | section: email sign-in form | book | |

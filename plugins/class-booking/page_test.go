@@ -168,6 +168,44 @@ func TestPageScheduleAppends(t *testing.T) {
 	}
 }
 
+func TestPageScheduleOmitsHeading(t *testing.T) {
+	pageHost(t)
+	for name, blocks := range map[string][]sdk.Block{
+		"type":     {{ID: "s1", Type: "class_schedule"}},
+		"anchor":   {{ID: "s1", Type: "text", Fields: map[string]any{"anchor": "class-booking"}}},
+		"appended": {{ID: "h", Type: "hero"}},
+	} {
+		out, err := pageFilter(sdk.PageContext{Path: "/schedule", Blocks: blocks})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := out.Blocks[len(out.Blocks)-1]
+		if got.Type != "class_schedule" || got.Content["days"] == nil {
+			t.Fatalf("%s: %+v", name, got)
+		}
+		if _, has := got.Content["title"]; has {
+			t.Errorf("%s: the schedule has a heading %v", name, got.Content["title"])
+		}
+	}
+}
+
+func TestPageScheduleTitledVariant(t *testing.T) {
+	pageHost(t)
+	in := sdk.PageContext{Path: "/schedule", Blocks: []sdk.Block{{ID: "s1", Type: "class_schedule", Fields: map[string]any{"variant": "titled"}}}}
+	out, _ := pageFilter(in)
+	if got := out.Blocks[0].Content["title"]; got != "Schedule" {
+		t.Errorf("title %v", got)
+	}
+}
+
+func TestPageHomeScheduleKeepsHeading(t *testing.T) {
+	pageHost(t)
+	out, _ := pageFilter(sdk.PageContext{Path: "/", Blocks: []sdk.Block{{ID: "s1", Type: "class_schedule"}}})
+	if got := out.Blocks[0].Content["title"]; got != "Schedule" {
+		t.Errorf("title %v", got)
+	}
+}
+
 func TestPageOneQuery(t *testing.T) {
 	h := pageHost(t)
 	n := countHostCalls(t)
