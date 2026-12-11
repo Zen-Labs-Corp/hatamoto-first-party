@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+- Names for the coming cart features are fixed in the contract; nothing changes for buyers or owners yet.
+
 ## 0.1.2
 
 - The buy box shows a "Quantity" label on the quantity box.

@@ -1,6 +1,6 @@
 {
   "name": "cart",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "sdk": "^0.30",
   "description": "Sell products from your own site: buy box with variants and live stock, cart, Stripe Checkout, delivery or collection, orders and refunds.",
   "limits": {
@@ -31,16 +31,32 @@
   "page_paths": [
     "/cart",
     "/checkout",
-    "/order"
+    "/order",
+    "/orders",
+    "/collections",
+    "/gift-card",
+    "/unsubscribe",
+    "/alert",
+    "/account"
   ],
   "page_path_prefixes": [
-    "/products/"
+    "/products/",
+    "/collections/"
   ],
   "page_query": [
     "t",
     "step",
     "new",
-    "w"
+    "w",
+    "c",
+    "min",
+    "max",
+    "avail",
+    "opt",
+    "sort",
+    "page",
+    "code",
+    "sent"
   ],
   "builder_sources": [
     {
@@ -57,6 +73,43 @@
           "name": "ids",
           "label": "Product ids",
           "type": "text"
+        },
+        {
+          "name": "collection",
+          "label": "Collection",
+          "type": "text"
+        },
+        {
+          "name": "related_to",
+          "label": "Related to product id",
+          "type": "text"
+        },
+        {
+          "name": "sort",
+          "label": "Sort",
+          "type": "select",
+          "options": [
+            {
+              "value": "new",
+              "label": "Newest"
+            },
+            {
+              "value": "price_asc",
+              "label": "Price, low to high"
+            },
+            {
+              "value": "price_desc",
+              "label": "Price, high to low"
+            },
+            {
+              "value": "title",
+              "label": "Title"
+            },
+            {
+              "value": "manual",
+              "label": "Collection order"
+            }
+          ]
         }
       ]
     }
@@ -216,6 +269,184 @@
         "owner",
         "editor"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/summary",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/discount",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/orders",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/gift-card",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/gift-card/apply",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/dl/{id}",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/remind/unsubscribe",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/alert",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/alert/confirm",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/reorder",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/admin/products",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/products/{id}",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/products/{id}"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/products/{id}/variants"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/products/import"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/collections",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/collections"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/discounts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/discounts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/gift-cards"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/gift-cards"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tax"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/tax"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/emails"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/emails"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/emails/{name}/preview"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/emails/{name}/test"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/customers",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/customers/export"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/customers/erase"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/reports"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/reports.csv"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/orders/{id}/note",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/orders/{id}/tags",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/orders/ship",
+      "roles": [
+        "owner",
+        "editor"
+      ]
     }
   ],
   "cron": [
@@ -360,6 +591,51 @@
       "feed_enabled": {
         "type": "boolean",
         "default": true
+      },
+      "oversell_default": {
+        "type": "string",
+        "default": "deny",
+        "enum": [
+          "deny",
+          "continue"
+        ]
+      },
+      "discount_codes": {
+        "type": "boolean",
+        "default": true
+      },
+      "tax_mode": {
+        "type": "string",
+        "default": "flat",
+        "enum": [
+          "flat",
+          "table",
+          "stripe"
+        ]
+      },
+      "tax_id_collection": {
+        "type": "boolean",
+        "default": false
+      },
+      "gift_card_expiry_months": {
+        "type": "integer",
+        "default": 0
+      },
+      "remind_after_minutes": {
+        "type": "integer",
+        "default": 60
+      },
+      "download_limit": {
+        "type": "integer",
+        "default": 5
+      },
+      "download_days": {
+        "type": "integer",
+        "default": 30
+      },
+      "stripe_customer": {
+        "type": "boolean",
+        "default": false
       }
     }
   }
