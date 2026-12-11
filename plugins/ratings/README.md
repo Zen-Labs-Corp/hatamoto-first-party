@@ -8,7 +8,7 @@ Star ratings for posts and pages: visitors rate from 1 to 5 with a plain form, t
 2. Open its **Settings** tab:
    - **Entity types** (`schemas`): the entity types that can be rated. The default is `post`.
    - **Allow changing a vote** (`allow_change`): when on, a visitor with a voter cookie can change their vote. When off, the second vote is ignored.
-   - **Add ratings to search results data** (`min_count`): entries of an enabled type with at least this many votes (default 3) get a schema.org `AggregateRating` (average, count, 1 to 5) in the page's structured data. A value another plugin already set is kept.
+   - **Add ratings to search results data** (`min_count`): entries of an enabled type with at least this many votes (default 3) get a schema.org `AggregateRating` (average, count, 1 to 5) in the page's structured data. A value another plugin already set is kept. Search engines show review stars only for some types, such as products, recipes, courses, software and events, and the rating must also be visible on the page. Ratings of your own business are not shown.
 3. In the theme template of those pages add `{{ template "plugin/ratings/form" . }}`. Call it with `.`: the partial reads `.EntityID`, `.SchemaSlug` and `.Path` of the page. It shows five submit buttons (1 to 5 stars) and, below them, the average and the number of ratings. It renders nothing without an entity (for example on a listing) or for an entity type that is not enabled.
 4. Admin > Plugins > Star ratings lists the rated pages with the average, the number of ratings and how many votes each star count got (5 down to 1), most rated first. The table shows at most the 200 most rated pages.
 

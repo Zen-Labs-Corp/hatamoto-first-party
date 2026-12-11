@@ -13,7 +13,10 @@ type config struct {
 	MinCount    int
 }
 
-const defaultMinCount = 3
+const (
+	defaultMinCount = 3
+	maxMinCount     = 1000000
+)
 
 func defaultConfig() config { return config{Schemas: []string{"post"}, MinCount: defaultMinCount} }
 
@@ -43,8 +46,8 @@ func loadConfig() config {
 		c.AllowChange = allow
 	}
 	var mc float64
-	if json.Unmarshal(raw.MinCount, &mc) == nil && mc >= 1 && mc <= 1e6 && mc == math.Trunc(mc) {
-		c.MinCount = int(mc)
+	if json.Unmarshal(raw.MinCount, &mc) == nil && mc >= 1 && mc == math.Trunc(mc) {
+		c.MinCount = int(min(mc, maxMinCount))
 	}
 	return c
 }

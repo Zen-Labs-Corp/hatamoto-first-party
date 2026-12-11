@@ -105,6 +105,7 @@ func TestManifestSettingsSchemaAndNoExtras(t *testing.T) {
 			MinCount struct {
 				Type    string `json:"type"`
 				Minimum *int   `json:"minimum"`
+				Maximum *int   `json:"maximum"`
 				Default *int   `json:"default"`
 			} `json:"min_count"`
 		} `json:"properties"`
@@ -118,7 +119,7 @@ func TestManifestSettingsSchemaAndNoExtras(t *testing.T) {
 	if a := schema.Properties.AllowChange; a.Type != "boolean" || a.Default == nil || *a.Default {
 		t.Errorf("allow_change %+v", a)
 	}
-	if c := schema.Properties.MinCount; c.Type != "integer" || c.Minimum == nil || *c.Minimum != 1 || c.Default == nil || *c.Default != 3 {
+	if c := schema.Properties.MinCount; c.Type != "integer" || c.Minimum == nil || *c.Minimum != 1 || c.Maximum == nil || *c.Maximum != 1000000 || c.Default == nil || *c.Default != 3 {
 		t.Errorf("min_count %+v", c)
 	}
 }

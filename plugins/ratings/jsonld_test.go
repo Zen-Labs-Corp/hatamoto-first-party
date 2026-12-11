@@ -56,6 +56,9 @@ func TestEnrich(t *testing.T) {
 		{"db error", ratedDoc(testID, "post", "published", pageDoc()), settings, nil, func(hostCall, any) error { return errors.New("down") }, "", 1},
 		{"no rows", ratedDoc(testID, "post", "published", pageDoc()), settings, nil, rowsDB(`[]`), "", 1},
 		{"short row", ratedDoc(testID, "post", "published", pageDoc()), settings, nil, rowsDB(`[[31]]`), "", 1},
+		{"empty average", ratedDoc(testID, "post", "published", pageDoc()), settings, nil, rowsDB(`[[31,""]]`), "", 1},
+		{"non-numeric average", ratedDoc(testID, "post", "published", pageDoc()), settings, nil, rowsDB(`[[31,"abc"]]`), "", 1},
+		{"average out of range", ratedDoc(testID, "post", "published", pageDoc()), settings, nil, rowsDB(`[[31,"6.2"]]`), "", 1},
 		{"zero votes", ratedDoc(testID, "post", "published", pageDoc()), `{"schemas":["post"]}`, nil, rowsDB(`[[0,"0"]]`), "", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -154,6 +157,7 @@ func TestLoadConfigMinCount(t *testing.T) {
 		{"whole float", `{"min_count":2.0}`, 2},
 		{"zero", `{"min_count":0}`, 3},
 		{"negative", `{"min_count":-1}`, 3},
+		{"huge is clamped", `{"min_count":100000000}`, 1000000},
 		{"fraction", `{"min_count":2.5}`, 3},
 		{"string", `{"min_count":"4"}`, 3},
 		{"missing", `{}`, 3},

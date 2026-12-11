@@ -1,6 +1,10 @@
 package main
 
-import "hatamoto.dev/sdk"
+import (
+	"strconv"
+
+	"hatamoto.dev/sdk"
+)
 
 const keyAggregate = "aggregateRating"
 
@@ -26,6 +30,9 @@ func enrich(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 	}
 	n, avg, ok := summaryFor(d.Entity.ID)
 	if !ok || n <= 0 || n < cfg.MinCount {
+		return d, nil
+	}
+	if f, perr := strconv.ParseFloat(avg, 64); perr != nil || f < 1 || f > 5 {
 		return d, nil
 	}
 	doc := make(map[string]any, len(d.Doc)+1)
