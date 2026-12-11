@@ -277,7 +277,7 @@ func TestAdminOrderDetail(t *testing.T) {
 }
 
 func TestAdminOrdersStatementsPassGuardWords(t *testing.T) {
-	for _, s := range []string{sqlTabToPack, sqlTabToCollect, sqlTabShipped, sqlTabAll, sqlTabWithdrawals, sqlAdminOrder} {
+	for _, s := range []string{sqlTabToPack, sqlTabToCollect, sqlTabShipped, sqlTabPartly, sqlTabAll, sqlTabWithdrawals, sqlAdminOrder} {
 		assertGuardWords(t, s)
 	}
 }
@@ -518,5 +518,186 @@ func TestShippedMailListsParcelLines(t *testing.T) {
 	// A mail queued by 0.1 has no parcel in its key: it speaks of the order.
 	if m, ok, err := compose(mailOrderShipped, id, ""); err != nil || !ok || !strings.Contains(m.Text, "has left the shop") {
 		t.Errorf("whole-order mail = %v %v %q", ok, err, m.Text)
+	}
+}
+
+// search runs the All tab with filters as role owner.
+func search(t *testing.T, q map[string]string) []int64 {
+	t.Helper()
+	q["tab"] = "all"
+	code, m, body := adminCall(t, "GET", "/admin/orders", "editor", 0, q, "")
+	if code != 200 {
+		t.Fatalf("search %v = %d %s", q, code, body)
+	}
+	return rowIDs(m)
+}
+
+func TestPGSearchNumberExact(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	a, _ := seedOrder(t, e, seedOrd{})
+	b, _ := seedOrder(t, e, seedOrd{})
+	na := count(t, e, `SELECT number FROM orders WHERE id = $1`, a)
+	for _, q := range []string{strconv.FormatInt(na, 10), "HL-" + strconv.FormatInt(na, 10), "hl-" + strconv.FormatInt(na, 10)} {
+		if got := search(t, map[string]string{"q": q}); !sameIDs(got, a) {
+			t.Errorf("q=%q = %v, want only %d (not %d)", q, got, a, b)
+		}
+	}
+	if got := search(t, map[string]string{"q": "999999"}); len(got) != 0 {
+		t.Errorf("unknown number = %v", got)
+	}
+}
+
+func TestPGSearchEmailPrefixCaseless(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	a, _ := seedOrder(t, e, seedOrd{Email: "Alice.Smith@example.com"})
+	b, _ := seedOrder(t, e, seedOrd{Email: "bob@example.org"})
+	seed(t, e, `UPDATE orders SET name = 'Carol Jones' WHERE id = $1`, b)
+	if got := search(t, map[string]string{"q": "ALICE.sm"}); !sameIDs(got, a) {
+		t.Errorf("email prefix = %v, want %d", got, a)
+	}
+	if got := search(t, map[string]string{"q": "carol"}); !sameIDs(got, b) {
+		t.Errorf("name prefix = %v, want %d", got, b)
+	}
+	if got := search(t, map[string]string{"q": "smith"}); len(got) != 0 {
+		t.Errorf("a prefix search matched the middle: %v", got)
+	}
+}
+
+func TestPGSearchLikeEscapes(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	seedOrder(t, e, seedOrd{Email: "a@example.com"})
+	pct, _ := seedOrder(t, e, seedOrd{Email: "100%off@example.com"})
+	if got := search(t, map[string]string{"q": "%"}); len(got) != 0 {
+		t.Errorf("%% matched everything: %v", got)
+	}
+	if got := search(t, map[string]string{"q": "_"}); len(got) != 0 {
+		t.Errorf("_ matched everything: %v", got)
+	}
+	if got := search(t, map[string]string{"q": "100%o"}); !sameIDs(got, pct) {
+		t.Errorf("literal percent = %v, want %d", got, pct)
+	}
+}
+
+func TestPGFilterDateStatusTag(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	old, _ := seedOrder(t, e, seedOrd{})
+	mid, _ := seedOrder(t, e, seedOrd{Status: "shipped"})
+	newest, _ := seedOrder(t, e, seedOrd{})
+	seed(t, e, `UPDATE orders SET created_at = '2026-01-10T23:30:00Z' WHERE id = $1`, old)
+	seed(t, e, `UPDATE orders SET created_at = '2026-02-01T00:00:00Z', tags = '["gift","vip"]' WHERE id = $1`, mid)
+	seed(t, e, `UPDATE orders SET created_at = '2026-03-05T12:00:00Z', tags = '["gift"]' WHERE id = $1`, newest)
+	cases := []struct {
+		q    map[string]string
+		want []int64
+	}{
+		{map[string]string{"from": "2026-02-01"}, []int64{newest, mid}},
+		{map[string]string{"to": "2026-01-10"}, []int64{old}}, // inclusive of the whole day
+		{map[string]string{"from": "2026-01-11", "to": "2026-02-01"}, []int64{mid}},
+		{map[string]string{"status": "shipped"}, []int64{mid}},
+		{map[string]string{"tag": "gift"}, []int64{newest, mid}},
+		{map[string]string{"tag": "vip", "status": "shipped"}, []int64{mid}},
+		{map[string]string{"tag": "vip", "status": "paid"}, nil},
+	}
+	for _, c := range cases {
+		if got := search(t, c.q); !sameIDs(got, c.want...) {
+			t.Errorf("%v = %v, want %v", c.q, got, c.want)
+		}
+	}
+	// A filter keeps the paging cursor.
+	if got := search(t, map[string]string{"tag": "gift", "before": strconv.FormatInt(newest, 10)}); !sameIDs(got, mid) {
+		t.Errorf("filtered page = %v", got)
+	}
+}
+
+func TestSearchBadFiltersAre400(t *testing.T) {
+	// The request is refused before any query.
+	h := newFakeHost(t)
+	for _, q := range []map[string]string{
+		{"tab": "all", "from": "01/02/2026"}, {"tab": "all", "to": "2026-13-01"}, {"tab": "all", "status": "nope"},
+		{"tab": "all", "q": strings.Repeat("a", 101)}, {"tab": "all", "tag": strings.Repeat("a", 31)},
+		{"tab": "to_pack", "q": "x"}, {"tab": "shipped", "status": "paid"},
+	} {
+		if code, _, _ := adminCall(t, "GET", "/admin/orders", "owner", 0, q, ""); code != 400 {
+			t.Errorf("%v = %d, want 400", q, code)
+		}
+	}
+	if len(h.calls) != 0 {
+		t.Errorf("a refused search ran %d queries", len(h.calls))
+	}
+}
+
+func TestSearchCodeDeferred400(t *testing.T) {
+	for _, tab := range []string{"all", "to_pack"} {
+		code, m, _ := adminCall(t, "GET", "/admin/orders", "owner", 0, map[string]string{"tab": tab, "code": "SAVE10"}, "")
+		if code != 400 || !strings.Contains(m["error"].(string), "discounts") {
+			t.Errorf("code on %s = %d %v", tab, code, m)
+		}
+	}
+}
+
+func TestPGPartlyShippedTabCount(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	part, _ := seedOrder(t, e, seedOrd{Status: "partly_shipped"})
+	seedOrder(t, e, seedOrd{Status: "shipped"})
+	seedOrder(t, e, seedOrd{})
+	code, m, body := adminCall(t, "GET", "/admin/orders", "editor", 0, map[string]string{"tab": "partly_shipped"}, "")
+	if code != 200 || !sameIDs(rowIDs(m), part) {
+		t.Fatalf("partly_shipped = %d %s", code, body)
+	}
+	if c := m["counts"].(map[string]any); c["partly_shipped"] != 1.0 || c["to_pack"] != 1.0 {
+		t.Errorf("counts = %v", c)
+	}
+}
+
+func TestPGDetailHasEventsFulfilmentsTags(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	id, _ := seedOrder(t, e, seedOrd{Lines: []seedLine{{"p1", "", 3, true, 0}, {"p2", "", 1, true, 0}}})
+	seed(t, e, `UPDATE orders SET tags = '["gift"]' WHERE id = $1`, id)
+	if code, m := shipPost(t, id, `{"lines":[{"pos":1,"qty":2}]}`); code != 200 || m["status"] != "partly_shipped" {
+		t.Fatalf("ship = %d %v", code, m)
+	}
+	seed(t, e, `INSERT INTO order_events (order_id, at, actor, kind, text) VALUES ($1, now() - interval '1 hour', 'u1', 'note', 'call first')`, id)
+	code, m, body := adminCall(t, "GET", "/admin/orders/{id}", "editor", id, nil, "")
+	if code != 200 {
+		t.Fatalf("detail = %d %s", code, body)
+	}
+	if tags := m["tags"].([]any); len(tags) != 1 || tags[0] != "gift" {
+		t.Errorf("tags = %v", tags)
+	}
+	fs := m["fulfilments"].([]any)
+	if len(fs) != 1 || fs[0].(map[string]any)["actor"] != "u1" || len(fs[0].(map[string]any)["lines"].([]any)) != 1 {
+		t.Errorf("fulfilments = %v", fs)
+	}
+	lines := m["lines"].([]any)
+	if l := lines[0].(map[string]any); l["shipped"] != 2.0 || l["left"] != 1.0 {
+		t.Errorf("line 1 = %v", l)
+	}
+	if l := lines[1].(map[string]any); l["shipped"] != 0.0 || l["left"] != 1.0 {
+		t.Errorf("line 2 = %v", l)
+	}
+	evs := m["events"].([]any)
+	if len(evs) != 2 || evs[0].(map[string]any)["kind"] != "status" || evs[1].(map[string]any)["text"] != "call first" {
+		t.Errorf("events = %v (newest first)", evs)
+	}
+	// The parcel list never carries what identifies a payment.
+	for _, secret := range []string{"pi_test_", "cs_test_", "token"} {
+		if strings.Contains(body, secret) {
+			t.Errorf("detail holds %q", secret)
+		}
+	}
+}
+
+func TestSearchEditorRowsNoContactExtras(t *testing.T) {
+	e, _ := adminShop(t, nil)
+	seedOrder(t, e, seedOrd{})
+	_, m, _ := adminCall(t, "GET", "/admin/orders", "editor", 0, map[string]string{"tab": "all"}, "")
+	row := m["rows"].([]any)[0].(map[string]any)
+	for _, k := range []string{"phone", "ship_line1", "ship_name", "ship_city", "ship_postal_code", "note", "tracking_url"} {
+		if _, has := row[k]; has {
+			t.Errorf("list row has %s", k)
+		}
+	}
+	if tags, ok := row["tags"].([]any); !ok || len(tags) != 0 {
+		t.Errorf("tags = %v, want []", row["tags"])
 	}
 }

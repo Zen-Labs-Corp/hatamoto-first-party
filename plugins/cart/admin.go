@@ -139,7 +139,7 @@ func serveStatus(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return unavailable()
 	}
 	return jsonReply(200, map[string]any{
-		"ok": true, "role": r.User.Role, "currency": f.Currency, "order_prefix": f.OrderPrefix,
+		"ok": true, "role": r.User.Role, "user_id": r.User.ID, "currency": f.Currency, "order_prefix": f.OrderPrefix,
 		"test_mode": f.testMode(), "stripe_ready": f.ready(), "owner_email_set": f.OwnerEmail != "",
 		"low_stock_threshold": f.LowStock, "low_stock_hour": f.LowStockHour, "time_zone": "UTC",
 	})
