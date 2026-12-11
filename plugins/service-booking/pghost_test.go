@@ -290,7 +290,7 @@ func TestPGMigrationsApply(t *testing.T) {
 	for _, tbl := range []string{
 		"sbk_meta", "sbk_staff", "sbk_hours", "sbk_time_off", "sbk_resources", "sbk_services",
 		"sbk_staff_services", "sbk_service_resources", "sbk_clients", "sbk_bookings",
-		"sbk_booking_items", "sbk_cells", "sbk_holds", "sbk_blocks", "sbk_mail_queue", "sbk_audit",
+		"sbk_booking_items", "sbk_cells", "sbk_holds", "sbk_blocks", "sbk_mail_queue", "sbk_audit", "sbk_client_notes",
 	} {
 		n := count(t, e, `SELECT count(*) FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`, e.schema, tbl)
 		if n != 1 {

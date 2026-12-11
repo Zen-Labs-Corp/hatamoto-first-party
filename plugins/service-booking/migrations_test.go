@@ -110,9 +110,9 @@ func TestScaffoldTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
 	for _, f := range files {
 		switch f {
-		case "migrations/001_scaffold.sql", "migrations/003_book.sql", "migrations/004_pay.sql":
+		case "migrations/001_scaffold.sql", "migrations/003_book.sql", "migrations/004_pay.sql", "migrations/006_desk.sql":
 		default:
-			t.Errorf("unexpected migration %s (002, 005 and 006 belong to other parts)", f)
+			t.Errorf("unexpected migration %s (002 and 005 belong to other parts)", f)
 		}
 	}
 }
@@ -167,6 +167,33 @@ func TestPayTables(t *testing.T) {
 	}
 	if strings.Contains(text, "DROP ") {
 		t.Error("004 must only append")
+	}
+}
+
+// TestDeskTables: 006 only appends; the notes table, its cascade and the
+// retention indexes exist.
+func TestDeskTables(t *testing.T) {
+	raw, err := os.ReadFile("migrations/006_desk.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	block := tableBlock(t, text, "sbk_client_notes")
+	for _, col := range []string{"id bigserial", "client_id bigint NOT NULL", "body_sealed text NOT NULL", "by_role text NOT NULL", "created_at timestamptz NOT NULL"} {
+		if !strings.Contains(block, col) {
+			t.Errorf("sbk_client_notes lacks %q", col)
+		}
+	}
+	if !strings.Contains(block, "ON DELETE CASCADE") {
+		t.Error("sbk_client_notes must go with its client (ON DELETE CASCADE)")
+	}
+	for _, idx := range []string{"sbk_client_notes_client_idx", "sbk_test_records_created_idx", "sbk_clients_last_seen_idx"} {
+		if !strings.Contains(text, "CREATE INDEX "+idx+" ") {
+			t.Errorf("006 lacks index %s", idx)
+		}
+	}
+	if strings.Contains(text, "DROP ") || strings.Contains(text, "ALTER TABLE") {
+		t.Error("006 must only add")
 	}
 }
 
