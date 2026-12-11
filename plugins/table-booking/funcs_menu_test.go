@@ -71,6 +71,13 @@ func TestFuncsFromSnapshotMakeNoHostCalls(t *testing.T) {
 		{"sold out", func() (string, error) { return indexed(itemFunc)(rawArgs(boardGen, 0, 0, 1, "sold_out")) }, "Sold out"},
 		{"not sold out", func() (string, error) { return indexed(itemFunc)(rawArgs(boardGen, 0, 0, 0, "sold_out")) }, ""},
 		{"item past the end", func() (string, error) { return indexed(itemFunc)(rawArgs(boardGen, 0, 0, 2, "name")) }, ""},
+		{"flat item name", func() (string, error) { return indexed(itemFunc)(rawArgs(boardGen, 0, 1, "name")) }, "Stew"},
+		{"flat item opens a section", func() (string, error) { return indexed(itemFunc)(rawArgs(boardGen, 0, 0, "opens")) }, "1"},
+		{"flat item inside a section", func() (string, error) { return indexed(itemFunc)(rawArgs(boardGen, 0, 1, "opens")) }, ""},
+		{"flat section name on the first item", func() (string, error) { return indexed(itemFunc)(rawArgs(boardGen, 0, 0, "section")) }, "Starters"},
+		{"flat section name only there", func() (string, error) { return indexed(itemFunc)(rawArgs(boardGen, 0, 1, "section")) }, ""},
+		{"flat item sold out", func() (string, error) { return indexed(itemFunc)(rawArgs(boardGen, 0, 1, "sold_out")) }, "Sold out"},
+		{"flat item past the end", func() (string, error) { return indexed(itemFunc)(rawArgs(boardGen, 0, 2, "name")) }, ""},
 		{"allergen label", func() (string, error) { return indexed(allergenFunc)(rawArgs(boardGen, 1, "label")) }, "Cereals containing gluten"},
 		{"allergen past the end", func() (string, error) { return indexed(allergenFunc)(rawArgs(boardGen, 14, "label")) }, ""},
 	}

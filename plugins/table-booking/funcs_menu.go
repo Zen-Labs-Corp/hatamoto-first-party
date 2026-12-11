@@ -208,8 +208,15 @@ func sectionFunc(b boardView, args []json.RawMessage) string {
 	return ""
 }
 
-// itemFunc is `menu_item <m> <s> <i> <field>`.
+// itemFunc is `menu_item <m> <s> <i> <field>` or, with the items of a menu
+// counted through in one run, `menu_item <m> <k> <field>`. The second form
+// also answers section (the section's name, on its first item) and opens ("1"
+// on the first item of a section): core allows a plugin template two nested
+// ranges, and menus, sections and items would be three.
 func itemFunc(b boardView, args []json.RawMessage) string {
+	if len(args) == 3 {
+		return flatItemFunc(b, args)
+	}
 	if len(args) != 4 {
 		return ""
 	}
@@ -223,7 +230,37 @@ func itemFunc(b boardView, args []json.RawMessage) string {
 	if mi >= len(b.Menus) || si >= len(b.Menus[mi].Sections) || ii >= len(b.Menus[mi].Sections[si].Items) {
 		return ""
 	}
-	it := b.Menus[mi].Sections[si].Items[ii]
+	return itemField(b.Menus[mi].Sections[si].Items[ii], field)
+}
+
+// flatItemFunc is the `menu_item <m> <k> <field>` form of itemFunc.
+func flatItemFunc(b boardView, args []json.RawMessage) string {
+	mi, ok1 := indexArg(args[0])
+	k, ok2 := indexArg(args[1])
+	field, ok3 := fieldArg(args[2])
+	if !ok1 || !ok2 || !ok3 || mi >= len(b.Menus) {
+		return ""
+	}
+	for _, s := range b.Menus[mi].Sections {
+		if k >= len(s.Items) {
+			k -= len(s.Items)
+			continue
+		}
+		switch field {
+		case "opens":
+			return flag(k == 0)
+		case "section":
+			if k == 0 {
+				return s.Name
+			}
+			return ""
+		}
+		return itemField(s.Items[k], field)
+	}
+	return ""
+}
+
+func itemField(it itemView, field string) string {
 	switch field {
 	case "name":
 		return it.Name
