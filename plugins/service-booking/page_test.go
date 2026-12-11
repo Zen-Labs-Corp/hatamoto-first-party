@@ -36,7 +36,7 @@ func blockOf(t *testing.T, p sdk.PageContext) sdk.Block {
 
 func TestPageFilterIgnoresOtherPaths(t *testing.T) {
 	h := pageHost(t, `{}`, true, nil)
-	for _, path := range []string{"/", "/gift-vouchers", "/voucher", "/appointments/other", "/book"} {
+	for _, path := range []string{"/", "/gift-voucher", "/vouchers", "/appointments/other", "/book"} {
 		in := pageCtx(path, nil)
 		out, err := pageFilter(in)
 		if err != nil || len(out.Blocks) != 1 || out.Blocks[0].Type != "content" {

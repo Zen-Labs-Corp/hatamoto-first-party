@@ -1,0 +1,12 @@
+{{define "section-sbk_voucher_view"}}{{$c := .Content}}{{if $c.title}}<section class="sbk sbk-voucher" data-state="{{$c.state}}">
+<h2>{{$c.title}}</h2>
+<p class="sbk-summary">{{$c.amount}}{{with $c.service}}, {{.}}{{end}}{{with $c.left}}, {{.}}{{end}}</p>
+{{if eq $c.state "ok"}}<p class="sbk-voucher__code">{{$c.code}}</p>
+{{with $c.to}}<p>For {{.}}</p>
+{{end}}{{with $c.from}}<p>From {{.}}</p>
+{{end}}{{with $c.message}}<p>{{.}}</p>
+{{end}}<p>{{$c.valid_until}}</p>
+<p>{{$c.hint}}</p>
+<p><a href="{{$c.book_href}}">{{$c.book_label}}</a></p>
+{{else}}<p>{{$c.text}}</p>
+{{end}}</section>{{end}}{{end}}

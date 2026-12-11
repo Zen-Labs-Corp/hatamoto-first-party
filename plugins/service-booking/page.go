@@ -16,10 +16,10 @@ const (
 	mainBlockID       = "service-booking-main"
 )
 
-// pageFilter fills the four booking pages. Every other path (the voucher
-// pages belong to a later part) returns at once, before any host call: the
-// hook runs on every public page view of the site. It never fails a render: a
-// host error or a panic leaves the page as it was.
+// pageFilter fills the four booking pages and the two voucher pages. Every
+// other path returns at once, before any host call: the hook runs on every
+// public page view of the site. It never fails a render: a host error or a
+// panic leaves the page as it was.
 func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -36,6 +36,10 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 		step = pageConfirmed
 	case pathManage:
 		step = pageManage
+	case pathGifts:
+		step = pageGifts
+	case pathVoucher:
+		step = pageVoucherView
 	default:
 		return p, nil
 	}
@@ -67,15 +71,17 @@ func placeBlock(p sdk.PageContext, typ string, content map[string]any) sdk.PageC
 
 // noticeText is the fixed English title and text of each notice kind.
 var noticeText = map[string][2]string{
-	"call":        {"Call to book", "These services are booked by phone. Call us and we will find a time."},
-	"closed":      {"Online booking is not open", "We are not taking online bookings right now. Please contact us to book."},
-	"not_found":   {"Booking not found", "We could not find that booking. Please use the link in your confirmation email."},
-	"use_link":    {"Use the link in your email", "Your booking page opens from the link in your confirmation email."},
-	"gone":        {"This time is no longer held", "The time ran out or was taken. Please choose a time again."},
-	"error":       {"Something went wrong", "Please try again in a moment."},
-	"cancelled":   {"This booking was cancelled", "This booking is cancelled. You are welcome to book again."},
-	"confirmed":   {"Your booking is confirmed", "Thank you. Your booking is confirmed."},
-	"no_services": {"No services to book online", "There is nothing to book online right now. Please contact us."},
+	"call":              {"Call to book", "These services are booked by phone. Call us and we will find a time."},
+	"closed":            {"Online booking is not open", "We are not taking online bookings right now. Please contact us to book."},
+	"not_found":         {"Booking not found", "We could not find that booking. Please use the link in your confirmation email."},
+	"use_link":          {"Use the link in your email", "Your booking page opens from the link in your confirmation email."},
+	"gone":              {"This time is no longer held", "The time ran out or was taken. Please choose a time again."},
+	"error":             {"Something went wrong", "Please try again in a moment."},
+	"cancelled":         {"This booking was cancelled", "This booking is cancelled. You are welcome to book again."},
+	"confirmed":         {"Your booking is confirmed", "Thank you. Your booking is confirmed."},
+	"gifts_call":        {"Gift vouchers", "We cannot take gift voucher orders online right now. Please call or email us to buy one."},
+	"voucher_not_found": {"Voucher not found", "We could not find that voucher. Please use the link in your email."},
+	"no_services":       {"No services to book online", "There is nothing to book online right now. Please contact us."},
 }
 
 // notice shows a fixed message with the salon's contact and a link ("" keeps
