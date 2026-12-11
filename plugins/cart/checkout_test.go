@@ -700,3 +700,45 @@ func TestCheckoutPickupTaxUsesShopCountry(t *testing.T) {
 		t.Errorf("reserve args = %v", a)
 	}
 }
+
+// An order with tax added on top is restarted only while the tax table still
+// adds it; any other tax setting makes the buyer check out again.
+func TestPayRestartRefusedWhenTaxSettingsChanged(t *testing.T) {
+	const table = `"tax_mode":"table","prices_include_tax":false,`
+	for _, c := range []struct {
+		name, settings string
+		restart        bool
+	}{
+		{"unchanged", table, true},
+		{"stripe tax now", `"tax_mode":"stripe",`, false},
+		{"flat now", `"tax_mode":"flat",`, false},
+		{"prices include tax now", `"tax_mode":"table","prices_include_tax":true,`, false},
+	} {
+		h := newCoHost(t)
+		h.settings = `{"currency":"GBP",` + c.settings + `"stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
+		h.order = strings.Replace(coOrder("expired", "released", "2026-12-31T12:00:00Z", 1), `"total":1795,`, `"total":2154,"tax_included":359,`, 1)
+		h.lines = "[]"
+		inner := h.answer
+		h.answer = func(c call) (string, error) {
+			if c.sql == sqlOrderByToken || c.sql == sqlOrderByID {
+				return h.order, nil
+			}
+			return inner(c)
+		}
+		h.entities = func(a map[string]any) (string, error) {
+			if a["id"] == "p1" {
+				return `{"id":"p1","schema_slug":"product","name":"Item p1","status":"published","path":"/x","attributes":{"price":20,"variants":[{"key":"moss","label":"Moss","price":14}]}}`, nil
+			}
+			return checkoutEntries(a)
+		}
+		res := payPost(t, testToken)
+		if c.restart {
+			wantSee(t, res, "/checkout?step=pay&t="+testToken, "")
+		} else {
+			wantSee(t, res, "/checkout", "")
+		}
+		if h.called(reHoldSQL) != c.restart {
+			t.Errorf("%s: re-held = %v, want %v", c.name, h.called(reHoldSQL), c.restart)
+		}
+	}
+}

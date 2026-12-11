@@ -530,6 +530,12 @@ func orderPath(token string) string { return pathOrder + "?t=" + token }
 // A refusal is a rule broken; !ok is any other change. The rate is the zone's
 // current one for a delivery order.
 func repriced(o orderView, f flow) (rate cartmath.Rate, rf cartmath.Refusal, ok bool) {
+	// The tax added on top of the prices only matches the session form while
+	// the tax table still adds it: another tax mode, or prices that now
+	// include tax, would have Stripe tax the Tax line again.
+	if o.exclusiveTax() > 0 && (f.taxMode() != taxTable || f.InclTax) {
+		return rate, rf, false
+	}
 	var rules []ruleLine
 	products := map[string]product{}
 	for _, l := range o.Lines {
