@@ -194,8 +194,8 @@
         {
           "type": "content",
           "props": {
-            "headline": "Start here",
-            "body": "<p>New here? Welcome. The latest posts are on the front page, and everything we have published is in the archive. These are good places to begin.</p>"
+            "headline": "Where to begin",
+            "body": "<p>New here? Welcome. These are the best ways into the publication. Free posts are open to everyone; members and paid readers get more.</p><ol><li><a href=\"/\">The front page</a>: the newest post first, then the latest posts and the most read.</li><li><a href=\"/blog\">The archive</a>: every post we have published, by month and by topic.</li><li><a href=\"/podcast\">The podcast</a>: every episode in one list.</li><li><a href=\"/about\">About</a>: why this publication exists and how it is paid for.</li><li><a href=\"/authors\">The authors</a>: who writes it.</li><li><a href=\"/recommendations\">Recommendations</a>: what we use and read every week.</li></ol><p>Want new posts by email? <a href=\"/subscribe\">See the plans</a>.</p>"
           }
         }
       ]
@@ -250,14 +250,14 @@
         {
           "type": "content",
           "props": {
-            "headline": "Support us",
-            "body": "<p>This publication is independent and funded by its readers. If you find it useful, you can support it with a payment or by becoming a paying member.</p>"
+            "headline": "If a post helped you, say thanks",
+            "body": "<p>This publication has no advertising and no sponsored posts. A one-off tip pays for the next piece of work.</p><p>Tips are paid with Stripe, in your currency. A tip is not a subscription and gives no access; it is a thank-you.</p><h2>Want the full archive instead?</h2><p>A paid membership opens every post and the archive. <a href=\"/subscribe\">See the plans</a>.</p>"
           }
         },
         {
           "type": "payment_button",
           "props": {
-            "label": "Support this publication",
+            "label": "Send a tip",
             "url": ""
           }
         }
