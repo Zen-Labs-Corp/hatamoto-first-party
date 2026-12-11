@@ -697,6 +697,200 @@ Appended to section 16.1; the keys there keep their meaning. Value is the defaul
 | `stock_alert_back` | customer | 0.3 | cart-recovery | back in stock; `List-Unsubscribe` header |
 | `review_request` | customer | 0.4 | cart-events | after delivery or collection |
 
+## 30. Markup classes and sample markup 0.2 to 0.4
+
+### 30.1 Sections
+
+| Name | Value | Release | Phase/owner | Notes |
+|---|---|---|---|---|
+| `cart_collection` | `/collections` | 0.2 | cart-collections | list of collections, or one with filter, sort and pager |
+| `cart_lookup` | `/orders` | 0.2 | cart-emails | order lookup form |
+| `cart_gift_card` | `/gift-card` | 0.3 | cart-giftcards | balance check |
+| `cart_account` | `/account` | 0.4 | cart-accounts | the member's orders with Reorder |
+
+### 30.2 Classes
+
+| Name | Value | Release | Phase/owner | Notes |
+|---|---|---|---|---|
+| `cart-opt` | option groups in `cart_buy` | 0.2 | cart-variants | no script |
+| `cart-opt__group` | one option | 0.2 | cart-variants | |
+| `cart-opt__value` | one value | 0.2 | cart-variants | |
+| `is-unavailable` | modifier of `cart-opt__value` | 0.2 | cart-variants | sold out or no such variant |
+| `cart-pairs` | variant table in `cart_buy` | 0.2 | cart-variants | |
+| `cart-filter` | filter form on `/collections` | 0.2 | cart-collections | |
+| `cart-sort` | sort select on `/collections` | 0.2 | cart-collections | |
+| `cart-pager` | pager on `/collections` | 0.2 | cart-collections | |
+| `cart-code` | discount box on `/cart` | 0.2 | cart-discounts | |
+| `cart-code__applied` | applied code line | 0.2 | cart-discounts | |
+| `cart-email` | email field on `/checkout` | 0.2 | cart-discounts | |
+| `cart-lookup` | order lookup form on `/orders` | 0.2 | cart-emails | |
+| `cart-remind` | reminder tick on `/checkout` | 0.3 | cart-recovery | unticked by default |
+| `cart-alert` | back-in-stock form in `cart_buy` | 0.3 | cart-recovery | |
+| `cart-dl` | downloads list on `/order` | 0.3 | cart-digital | |
+| `cart-gc` | gift card form | 0.3 | cart-giftcards | `/gift-card` and `/cart` |
+| `cart-gc__balance` | balance line | 0.3 | cart-giftcards | |
+| `cart-account` | orders block on `/account` | 0.4 | cart-accounts | |
+
+Samples follow the section 19 rules.
+
+`cart_buy` options:
+
+```html
+<div class="cart cart-buy">
+  <form method="post" action="/p/cart/add">
+    <input type="hidden" name="entry" value="42">
+    <fieldset class="cart-opt">
+      <div class="cart-opt__group">
+        <span>Colour <!-- example --></span>
+        <label class="cart-opt__value"><input type="radio" name="o1" value="Red" checked> Red <!-- example --></label>
+        <label class="cart-opt__value is-unavailable"><input type="radio" name="o1" value="Blue" disabled> Blue <!-- example --></label>
+      </div>
+    </fieldset>
+    <table class="cart-pairs">
+      <tr><th>Red, M <!-- example --></th><td>£24.00 <!-- example --></td></tr>
+    </table>
+    <button class="cart-button cart-buy__add" type="submit">Add to cart</button>
+  </form>
+  <form class="cart-alert" method="post" action="/p/cart/alert">
+    <input type="hidden" name="entry" value="42">
+    <input type="hidden" name="variant" value="blue-m">
+    <label>Email me when it is back <input type="email" name="email"></label>
+    <button class="cart-button" type="submit">Notify me</button>
+  </form>
+</div>
+```
+
+`cart_collection`:
+
+```html
+<div class="cart cart-filter">
+  <form method="get" action="/collections">
+    <input type="hidden" name="c" value="summer">
+    <label>From <input type="number" name="min" value="1000"></label>
+    <label>To <input type="number" name="max" value="5000"></label>
+    <label><input type="checkbox" name="avail" value="1"> In stock only</label>
+    <select class="cart-sort" name="sort">
+      <option value="new">Newest</option>
+      <option value="price_asc">Price, low to high</option>
+    </select>
+    <button class="cart-button" type="submit">Show</button>
+  </form>
+  <p><a href="/collections?c=summer&amp;opt=1%3ARed">Red <!-- example --></a></p>
+  <nav class="cart-pager"><a href="/collections?c=summer&amp;page=2">Next page</a></nav>
+</div>
+```
+
+`cart_lines` discount and gift card:
+
+```html
+<div class="cart cart-code">
+  <form method="post" action="/p/cart/discount">
+    <label>Discount code <input type="text" name="code" maxlength="64"></label>
+    <button class="cart-button" type="submit">Apply</button>
+  </form>
+  <form class="cart-code__applied" method="post" action="/p/cart/discount">
+    <span>SUMMER10 applied <!-- example --></span>
+    <input type="hidden" name="remove" value="1">
+    <button class="cart-button" type="submit">Remove</button>
+  </form>
+  <form class="cart-gc" method="post" action="/p/cart/gift-card/apply">
+    <label>Gift card <input type="text" name="code" maxlength="64"></label>
+    <button class="cart-button" type="submit">Use card</button>
+  </form>
+</div>
+```
+
+`cart_checkout` email and reminder:
+
+```html
+<div class="cart cart-methods">
+  <form method="post" action="/p/cart/checkout">
+    <label class="cart-email">Email <input type="email" name="email" maxlength="254"></label>
+    <label class="cart-remind"><input type="checkbox" name="remind" value="1"> Email me one reminder if I do not finish</label>
+    <button class="cart-button" type="submit">Review and pay</button>
+  </form>
+</div>
+```
+
+`cart_order` downloads:
+
+```html
+<ul class="cart cart-dl">
+  <li><a class="cart-button" href="/p/cart/dl/0f3c9a7d2b6e4c1f8a5d3e2b1c0a9f8e">Download Guide.pdf <!-- example --></a> 4 of 5 left</li>
+</ul>
+```
+
+`cart_gift_card`:
+
+```html
+<div class="cart cart-gc">
+  <form method="post" action="/p/cart/gift-card">
+    <label>Gift card code <input type="text" name="code" maxlength="64"></label>
+    <button class="cart-button" type="submit">Check balance</button>
+  </form>
+  <p class="cart-gc__balance">Balance £20.00 <!-- example --></p>
+</div>
+```
+
+`cart_lookup`:
+
+```html
+<div class="cart cart-lookup">
+  <form method="post" action="/p/cart/orders">
+    <label>Email <input type="email" name="email" maxlength="254"></label>
+    <button class="cart-button" type="submit">Email me my orders</button>
+  </form>
+</div>
+```
+
+`cart_account`:
+
+```html
+<div class="cart cart-account">
+  <table>
+    <tr><th>A-1042 <!-- example --></th><td>£52.00 <!-- example --></td></tr>
+  </table>
+  <form method="post" action="/p/cart/reorder">
+    <input type="hidden" name="t" value="token">
+    <button class="cart-button" type="submit">Reorder</button>
+  </form>
+</div>
+```
+
+## 31. Builder source params and item attrs 0.2 to 0.4
+
+Appended to section 11 (source `products`). Core sends a text param of at most 200 bytes.
+
+| Name | Value | Release | Phase/owner | Notes |
+|---|---|---|---|---|
+| `collection` | param, text | 0.2 | cart-collections | collection slug |
+| `related_to` | param, text | 0.2 | cart-collections | entry id; products sharing a collection or category, without the entry itself |
+| `sort` | param, select: `new`, `price_asc`, `price_desc`, `manual` | 0.2 | cart-collections | `manual` is the collection order or the `ids` order |
+| `compare_text` | item `attrs` key | 0.2 | cart-variants | compare-at price text, '' when none |
+| `rating` | item `attrs` key | 0.4 | cart-events | reserved; absent until cart can read ratings |
+
+## 32. Events (0.4, reserved now)
+
+Names `<plugin>.<event>`. Needs core plugin events (core part plugin-events, not released). Amounts are minor units; `lines` items are `{"product_id", "variant_key", "sku", "qty", "unit"}`; `email` only reaches subscribers that declared consent at install.
+
+| Name | Value | Release | Phase/owner | Notes |
+|---|---|---|---|---|
+| `cart.purchase` | `order`, `currency`, `subtotal`, `discount`, `shipping`, `tax`, `total`, `lines`, `email` | 0.4 | cart-events | after an order is paid |
+| `cart.shipped` | `order`, `lines`, `tracking_url` | 0.4 | cart-events | per fulfilment |
+| `cart.refunded` | `order`, `currency`, `amount`, `lines`, `source` | 0.4 | cart-events | per refund, `source` `admin` or `dashboard` |
+
+## 33. Kit names 0.2 to 0.4
+
+Kits keep their cart range until a kit release moves it.
+
+| Name | Value | Release | Phase/owner | Notes |
+|---|---|---|---|---|
+| `orders` | kit page, path `/orders`, anchor `cart` | 0.2 | kits | |
+| `collections` | kit page, path `/collections`, anchor `cart` | 0.2 | kits | |
+| `gift-card` | kit page, path `/gift-card`, anchor `cart` | 0.3 | kits | |
+| `Collections` | header menu item to `/collections` | 0.2 | kits | |
+| `schemas` | ratings plugin setting `["product"]` | 0.2 | kits | kits that ship ratings rate products |
+
 ## Appendix: product schema
 
 The full kit `schemas[]` entry.
