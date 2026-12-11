@@ -98,8 +98,8 @@ func migrationText(t *testing.T) string {
 
 func TestCatalogueTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
-	if len(files) != 5 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/008_tax_rates.sql" {
-		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql and 008_tax_rates.sql", files)
+	if len(files) != 6 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/005_variants.sql" || files[5] != "migrations/008_tax_rates.sql" {
+		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql, 005_variants.sql and 008_tax_rates.sql", files)
 	}
 	text := migrationText(t)
 	for _, want := range []string{
@@ -205,6 +205,28 @@ func TestTaxRatesMigrationAdditive(t *testing.T) {
 	for _, no := range []string{"drop", "rename", "alter", "delete", "update", "truncate", "references", "variants"} {
 		if regexp.MustCompile(`\b` + no + `\b`).MatchString(body) {
 			t.Errorf("008_tax_rates.sql must only create tax_rates: found %q", no)
+		}
+	}
+}
+
+func TestVariantsMigrationAdditive(t *testing.T) {
+	raw, err := os.ReadFile("migrations/005_variants.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, want := range []string{
+		"CREATE TABLE product_options", "CREATE TABLE variants", "CREATE TABLE stock_moves",
+		"ALTER TABLE order_lines ADD COLUMN backordered boolean NOT NULL DEFAULT false",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("005_variants.sql lacks %q", want)
+		}
+	}
+	body := strings.ToLower(sqlLiteral.ReplaceAllString(sqlLineComment.ReplaceAllString(text, ""), "''"))
+	for _, no := range []string{"drop", "rename", "alter column", "delete", "update", "truncate"} {
+		if regexp.MustCompile(`\b` + no + `\b`).MatchString(body) {
+			t.Errorf("005_variants.sql must stay additive: found %q", no)
 		}
 	}
 }

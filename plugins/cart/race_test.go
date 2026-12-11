@@ -78,7 +78,7 @@ func raceReserve(t *testing.T, orders []newOrder) (held, short int) {
 
 func TestPGMigrationsApply(t *testing.T) {
 	e := openPG(t)
-	for _, tbl := range []string{"carts", "cart_lines", "stock", "orders", "order_lines", "zones", "pickup_locations", "withdrawals", "stripe_events", "mail_queue"} {
+	for _, tbl := range []string{"carts", "cart_lines", "stock", "orders", "order_lines", "zones", "pickup_locations", "withdrawals", "stripe_events", "mail_queue", "product_options", "variants", "stock_moves"} {
 		if n := count(t, e, `SELECT count(*) FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`, e.schema, tbl); n != 1 {
 			t.Errorf("table %s missing in schema %s", tbl, e.schema)
 		}
