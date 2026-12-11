@@ -223,7 +223,7 @@ func TestManifestWasmExports(t *testing.T) {
 		got = append(got, sub[1])
 	}
 	slices.Sort(got)
-	if want := []string{"filter_builder_data", "filter_jsonld_enrich", "filter_render_page", "func_availability", "http_handle", "on_cron_daily", "on_cron_mail", "on_cron_maintain"}; !slices.Equal(got, want) {
+	if want := []string{"filter_builder_data", "filter_jsonld_enrich", "filter_render_page", "func_availability", "http_handle", "on_cron_daily", "on_cron_mail", "on_cron_maintain", "on_entity_deleted", "on_entity_published", "on_entity_updated", "on_import_completed"}; !slices.Equal(got, want) {
 		t.Errorf("exports = %v, want %v", got, want)
 	}
 	for _, fn := range m.Funcs {

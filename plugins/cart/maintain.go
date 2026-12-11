@@ -45,6 +45,9 @@ func maintain(budget time.Duration) {
 	if err := pruneLimits(); err != nil {
 		logStep("limits", err)
 	}
+	if err := refreshStale(func() bool { return !now().Before(deadline) }); err != nil {
+		logStep("collections", err)
+	}
 }
 
 // expireLapsed releases lapsed holds in batches until a batch comes back

@@ -175,6 +175,10 @@ Item fields follow core's builder item shape; see section 21.
 | `on_cron_maintain` | section 13 | cart-catalogue | |
 | `on_cron_mail` | section 13 | cart-checkout | |
 | `on_cron_daily` | section 13 | cart-admin | |
+| `entity.published` | from 0.2: a product marks the collection caches stale | cart-collections | no permission; returns before any host call for another schema |
+| `entity.updated` | from 0.2: a product marks the collection caches stale | cart-collections | as `entity.published` |
+| `entity.deleted` | from 0.2: a product marks the collection caches stale | cart-collections | as `entity.published` |
+| `import.completed` | from 0.2: marks the collection caches stale | cart-collections | |
 
 ## 15. Database
 

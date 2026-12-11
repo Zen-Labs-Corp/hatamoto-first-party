@@ -474,6 +474,7 @@ func serveProductPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !res.Done {
 		return jsonReply(409, failBody("changed"))
 	}
+	markStale("options")
 	return jsonReply(200, map[string]any{"ok": true, "added": res.Added, "archived": res.Archived, "variants": len(grid)})
 }
 
@@ -671,5 +672,6 @@ func serveVariantsPost(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case !res.Restorable:
 		return failReply(409, "Add the value back in the options first: this variant's option value is gone or in use.")
 	}
+	markStale("variants")
 	return jsonReply(200, map[string]any{"ok": true, "saved": res.Saved})
 }

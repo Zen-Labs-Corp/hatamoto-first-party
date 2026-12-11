@@ -322,7 +322,7 @@ func TestAdminProductPostStaleAndOK(t *testing.T) {
 	if resp.Status != 200 || !strings.Contains(resp.Body, `"variants":2`) {
 		t.Errorf("ok = %d %s", resp.Status, resp.Body)
 	}
-	last := h.calls[len(h.calls)-1]
+	last := h.calls[len(h.calls)-2] // the stale mark follows the save
 	if last.sql != saveOptionsSQL || len(last.args) != 6 || last.args[2] != 1 {
 		t.Errorf("save call = %+v", last)
 	}

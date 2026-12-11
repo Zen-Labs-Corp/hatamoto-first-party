@@ -33,3 +33,15 @@ func onCronMailExport() int32 { return guest.Run(guest.CronExport("mail")) }
 
 //go:wasmexport on_cron_daily
 func onCronDailyExport() int32 { return guest.Run(guest.CronExport("daily")) }
+
+//go:wasmexport on_entity_published
+func onEntityPublishedExport() int32 { return guest.Run(sdk.EntityPublished.Export()) }
+
+//go:wasmexport on_entity_updated
+func onEntityUpdatedExport() int32 { return guest.Run(sdk.EntityUpdated.Export()) }
+
+//go:wasmexport on_entity_deleted
+func onEntityDeletedExport() int32 { return guest.Run(sdk.EntityDeleted.Export()) }
+
+//go:wasmexport on_import_completed
+func onImportCompletedExport() int32 { return guest.Run(sdk.ImportCompleted.Export()) }
