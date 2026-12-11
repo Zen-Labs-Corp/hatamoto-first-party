@@ -219,3 +219,113 @@ func TestPagePayOtherOrders(t *testing.T) {
 		t.Errorf("paid order = %s", html)
 	}
 }
+
+func TestPageCheckoutLocalRates(t *testing.T) {
+	h := newCoHost(t, cl("p2", "", 1))
+	noStripe(t, h)
+	h.zones = "[" + localZone + "]"
+	html := renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+	for _, want := range []string{"Local delivery from £10.00", `value="rate:3:t48" checked>`, `value="rate:3:wt">`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+	if strings.Contains(html, "rate:3:loc") || strings.Contains(html, `name="postcode"`) {
+		t.Errorf("a local rate below its minimum is offered: %s", html)
+	}
+
+	h = newCoHost(t, cl("p2", "", 2))
+	noStripe(t, h)
+	h.zones = "[" + localZone + "]"
+	html = renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+	for _, want := range []string{`value="rate:3:loc"> Local · £3.00 <span>Postcodes LS1, LS2 only</span>`, `<input class="cart-postcode" name="postcode"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+	if strings.Contains(html, "Local delivery from") {
+		t.Error("the hint shows although the rate is offered")
+	}
+	// the postcode field follows the local rate, the last one with postcodes
+	if strings.Index(html, `name="postcode"`) < strings.Index(html, "rate:3:loc") || strings.Index(html, `name="postcode"`) > strings.Index(html, "rate:3:wt") {
+		t.Errorf("postcode field is misplaced: %s", html)
+	}
+}
+
+func TestPageCheckoutWeightRate(t *testing.T) {
+	h := newCoHost(t, cl("p1", "moss", 2))
+	noStripe(t, h)
+	h.zones = "[" + localZone + "]"
+	html := renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+	if !strings.Contains(html, "By weight · £6.00") {
+		t.Errorf("weight rate not priced from the lines: %s", html)
+	}
+}
+
+func TestPageCheckoutTableTaxText(t *testing.T) {
+	const rows = `[{"country":"GB","region":"","class":"standard","rate_bp":2000,"shipping_taxed":true}]`
+	for _, c := range []struct{ settings, want string }{
+		{`"prices_include_tax":false`, "Items £29.00 · Delivery £3.95 · Tax £6.59 · Total £39.54"},
+		{`"prices_include_tax":true`, "Items £29.00 · Delivery £3.95 · Total £32.95 (incl. VAT £5.49)"},
+	} {
+		h := newCoHost(t, cl("p1", "moss", 1), cl("p2", "", 2))
+		noStripe(t, h)
+		h.taxRows = rows
+		h.settings = `{"currency":"GBP","tax_mode":"table",` + c.settings + `,"stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
+		html := renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+		if !strings.Contains(html, c.want) {
+			t.Errorf("html lacks %q: %s", c.want, html)
+		}
+	}
+}
+
+func TestPageCheckoutTableTaxReadFailureLeavesTaxOut(t *testing.T) {
+	h := newCoHost(t, cl("p2", "", 2))
+	noStripe(t, h)
+	h.settings = `{"currency":"GBP","tax_mode":"table","prices_include_tax":false,"stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlTaxRates {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "host unavailable"}
+		}
+		return inner(c)
+	}
+	html := renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+	if !strings.Contains(html, "Items £15.00 · Delivery £3.95 · Total £18.95") || strings.Contains(html, "Tax") {
+		t.Errorf("html = %s", html)
+	}
+}
+
+func TestPageCheckoutTableTaxFollowsRegion(t *testing.T) {
+	const rows = `[{"country":"US","region":"","class":"standard","rate_bp":0,"shipping_taxed":false},` +
+		`{"country":"US","region":"CA","class":"standard","rate_bp":1000,"shipping_taxed":false}]`
+	oneRegion := strings.Replace(usZone, `,{"kind":"subdivision","code":"US-TX","mode":"include"}`, "", 1)
+	for _, c := range []struct{ name, zone, settings, want, not string }{
+		{"two regions, exclusive", usZone, `"prices_include_tax":false`, "Items £7.50 · Delivery £15.00 · Tax and total calculated once you choose a region", "Total £"},
+		{"two regions, inclusive", usZone, `"prices_include_tax":true`, "Total £22.50 · Tax depends on the region", "incl. VAT"},
+		{"one region", oneRegion, `"prices_include_tax":false`, "Items £7.50 · Delivery £15.00 · Tax £0.75 · Total £23.25", "once you choose"},
+	} {
+		h := newCoHost(t, cl("p2", "", 1))
+		noStripe(t, h)
+		h.country = "US"
+		h.zones = "[" + c.zone + "]"
+		h.taxRows = rows
+		h.settings = `{"currency":"GBP","tax_mode":"table",` + c.settings + `,"stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
+		html := renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+		if !strings.Contains(html, c.want) || strings.Contains(html, c.not) {
+			t.Errorf("%s: html = %s", c.name, html)
+		}
+	}
+}
+
+func TestPageCheckoutHintOnlyForLocalRates(t *testing.T) {
+	h := newCoHost(t, cl("p2", "", 1))
+	noStripe(t, h)
+	h.zones = `[{"id":3,"name":"UK","countries":["GB"],"rates":[` +
+		`{"key":"t48","name":"Tracked 48","amount":395},` +
+		`{"key":"prem","name":"Premium","amount":900,"min_order":5000}],"regions":[]}]`
+	html := renderSection(t, "cart_checkout", runFilter(t, checkoutIn(nil)).Blocks[0].Content)
+	if strings.Contains(html, "Local delivery from") || !strings.Contains(html, "rate:3:t48") {
+		t.Errorf("a non-local rate gives the local hint: %s", html)
+	}
+}

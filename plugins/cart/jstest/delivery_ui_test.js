@@ -55,10 +55,11 @@ const inputs = (n) => find(n, (x) => x.tag === "input");
   const rows = find(panel(ctx), (n) => n.className === "edit");
   assert.equal(rows.length, 2);
   const named = rows.flatMap((tbl) => find(tbl, (n) => ["input", "select"].includes(n.tag) || (n.tag === "button" && n.textContent === "Remove")));
-  assert.equal(named.length, 5 + 1 + 3 + 1);
+  assert.equal(named.length, 8 + 1 + 3 + 1);
   for (const n of named) assert.ok(n.attrs && n.attrs["aria-label"], `${n.tag} ${n.className} has no aria-label`);
   same(named.map((n) => n.attrs["aria-label"]), [
-    "Rate 1 name", "Rate 1 price", "Rate 1 free over", "Rate 1 days from", "Rate 1 days to", "Remove rate 1",
+    "Rate 1 name", "Rate 1 price by", "Rate 1 price", "Rate 1 free over", "Rate 1 minimum order", "Rate 1 local delivery postcodes",
+    "Rate 1 days from", "Rate 1 days to", "Remove rate 1",
     "Region rule 1 type", "Region rule 1 code", "Region rule 1 mode", "Remove region rule 1",
   ]);
   await buttons(panel(ctx), "Save")[0].handlers.click();
@@ -69,6 +70,59 @@ const inputs = (n) => find(n, (x) => x.tag === "input");
     rates: [{ key: "", name: "Standard", amount: 495, free_over: 5000, days_min: 2, days_max: 4 }],
     regions: [{ kind: "subdivision", code: "FR-75", mode: "include" }], position: 1, active: true,
   });
+
+  // price by weight: bands post as integers, the last "to" is sent as 0; postcodes split and trimmed; minimum order in minor units
+  ctx = await boot("owner");
+  await buttons(panel(ctx), "Add zone")[0].handlers.click();
+  inputs(panel(ctx))[0].value = "Local";
+  inputs(panel(ctx))[1].value = "GB";
+  const kindOf = (c) => find(panel(c), (n) => n.tag === "select" && n.attrs["aria-label"] === "Rate 1 price by")[0];
+  const byLabel = (c, label) => find(panel(c), (n) => n.attrs && n.attrs["aria-label"] === label)[0];
+  kindOf(ctx).value = "weight";
+  await kindOf(ctx).handlers.change();
+  assert.equal(byLabel(ctx, "Rate 1 price"), undefined);
+  assert.match(textOf(panel(ctx)), /by band/);
+  await buttons(panel(ctx), "Add band")[0].handlers.click();
+  byLabel(ctx, "Rate 1 band 1 to").value = "500";
+  byLabel(ctx, "Rate 1 band 1 price").value = "3,50";
+  byLabel(ctx, "Rate 1 band 2 from").value = "500";
+  byLabel(ctx, "Rate 1 band 2 price").value = "6";
+  byLabel(ctx, "Rate 1 minimum order").value = "20";
+  byLabel(ctx, "Rate 1 local delivery postcodes").value = " ls1 , LS2,, ";
+  await buttons(panel(ctx), "Save")[0].handlers.click();
+  same(ctx.posts[0].body.rates, [{
+    key: "", name: "Standard", amount: 0, free_over: 0, days_min: 2, days_max: 4, kind: "weight",
+    bands: [{ from: 0, to: 500, price: 350 }, { from: 500, to: 0, price: 600 }], postcodes: ["ls1", "LS2"], min_order: 2000,
+  }]);
+
+  // Add band is disabled at 8 bands; value bands are money
+  const eight = Array.from({ length: 8 }, (_, i) => ({ from: i * 1000, to: i === 7 ? 0 : (i + 1) * 1000, price: 100 + i }));
+  ctx = await boot("owner", { zones: [{ ...ZONE, rates: [{ ...ZONE.rates[0], kind: "value", bands: eight }] }] });
+  await buttons(panel(ctx), "Edit")[0].handlers.click();
+  assert.equal(buttons(panel(ctx), "Add band")[0].disabled, true);
+  assert.equal(byLabel(ctx, "Rate 1 band 2 from").value, "10.00");
+  assert.equal(byLabel(ctx, "Rate 1 band 8 to").value, "");
+  assert.equal(byLabel(ctx, "Rate 1 band 8 to").disabled, true); // the last band has no upper limit
+  assert.equal(byLabel(ctx, "Rate 1 band 7 to").disabled, false);
+  await buttons(panel(ctx), "Save")[0].handlers.click();
+  same(ctx.posts[0].body.rates[0].bands[7], { from: 7000, to: 0, price: 107 });
+  assert.equal(ctx.posts[0].body.rates[0].kind, "value");
+
+  // a band limit that is not a number is stopped before any call
+  ctx = await boot("owner", { zones: [{ ...ZONE, rates: [{ ...ZONE.rates[0], kind: "weight", bands: [{ from: 0, to: 0, price: 100 }] }] }] });
+  await buttons(panel(ctx), "Edit")[0].handlers.click();
+  byLabel(ctx, "Rate 1 band 1 to").value = "2kg";
+  await buttons(panel(ctx), "Save")[0].handlers.click();
+  assert.equal(ctx.posts.length, 0);
+  assert.match(textOf(panel(ctx)), /Enter band limits and prices/);
+
+  // a rate with a kind, postcodes and a minimum keeps them when edited
+  ctx = await boot("owner", { zones: [{ ...ZONE, rates: [{ ...ZONE.rates[0], postcodes: ["LS1"], min_order: 1500 }] }] });
+  await buttons(panel(ctx), "Edit")[0].handlers.click();
+  assert.equal(byLabel(ctx, "Rate 1 local delivery postcodes").value, "LS1");
+  assert.equal(byLabel(ctx, "Rate 1 minimum order").value, "15.00");
+  await buttons(panel(ctx), "Save")[0].handlers.click();
+  same(ctx.posts[0].body.rates[0], { key: "std", name: "Tracked 48", amount: 395, free_over: 5000, days_min: 2, days_max: 3, postcodes: ["LS1"], min_order: 1500 });
 
   // editing keeps id, key and position; delete needs two clicks
   ctx = await boot("owner");

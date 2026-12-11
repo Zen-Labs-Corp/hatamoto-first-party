@@ -48,7 +48,9 @@
     { "method": "POST", "path": "/admin/zones" },
     { "method": "GET", "path": "/admin/pickups" },
     { "method": "POST", "path": "/admin/pickups" },
-    { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] }
+    { "method": "GET", "path": "/admin/status", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/tax" },
+    { "method": "POST", "path": "/admin/tax" }
   ],
   "cron": [
     { "name": "maintain", "every": "5m" },
@@ -79,6 +81,8 @@
       "tax_rate_percent": { "type": "number", "title": "Tax rate (%)", "default": 0, "minimum": 0, "maximum": 100 },
       "new_product_stock": { "type": "string", "title": "Stock for new products", "default": "sold_out", "enum": ["sold_out", "untracked"] },
       "shop_name": { "type": "string", "title": "Business name", "description": "Shown in emails and on the order page. Empty uses the sender name.", "default": "", "maxLength": 80 },
+      "tax_mode": { "type": "string", "title": "Tax mode", "description": "flat: the one tax rate above. table: the Tax tab. stripe: Stripe Tax.", "default": "flat", "enum": ["flat", "table", "stripe"] },
+      "tax_id_collection": { "type": "boolean", "title": "Ask for VAT numbers", "description": "Business buyers can enter a VAT number at payment.", "default": false },
       "stripe_automatic_tax": { "type": "boolean", "title": "Stripe automatic tax", "description": "Let Stripe calculate tax at payment.", "default": false },
       "stripe_secret_key": {
         "type": "string",

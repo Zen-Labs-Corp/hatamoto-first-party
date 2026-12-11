@@ -276,3 +276,31 @@ func TestJSONLDReadFailureDropsCoreOffer(t *testing.T) {
 		})
 	}
 }
+
+func TestJSONLDShippingUsesLowestVariantAndSkipsLocal(t *testing.T) {
+	h := jsonldHost(t, jsonldProduct(`,"weight_g":900,"variants":[
+	 {"key":"s","label":"Small","price":16},{"key":"l","label":"Light","price":12,"weight_g":500}]`), `{}`, `{"p1":{"s":5,"l":1}}`)
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlZones {
+			return `[{"id":1,"name":"Home","countries":["GB"],"rates":[
+ {"key":"w","name":"By weight","kind":"weight","bands":[{"from":0,"to":600,"price":300},{"from":600,"to":0,"price":900}]},
+ {"key":"v","name":"By value","kind":"value","bands":[{"from":0,"to":1500,"price":250},{"from":1500,"to":0,"price":0}]},
+ {"key":"loc","name":"Local","amount":100,"postcodes":["LS1"]},
+ {"key":"min","name":"Minimum","amount":100,"min_order":2000},
+ {"key":"ok","name":"Reachable","amount":400,"min_order":1200}]}]`, nil
+		}
+		return `{"p1":{"s":5,"l":1}}`, nil
+	}
+	out, err := enrichProduct(jsonldDoc())
+	if err != nil {
+		t.Fatal(err)
+	}
+	details, _ := out.Doc["offers"].(map[string]any)["shippingDetails"].([]any)
+	var got []string
+	for _, d := range details {
+		got = append(got, d.(map[string]any)["shippingRate"].(map[string]any)["value"].(string))
+	}
+	if strings.Join(got, ",") != "3.00,2.50,4.00" {
+		t.Errorf("shipping rates = %v, want 3.00 (weight 500g), 2.50 (value 12.00), 4.00; local and 20.00 minimum skipped", got)
+	}
+}

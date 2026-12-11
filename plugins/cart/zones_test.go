@@ -97,3 +97,34 @@ func TestHomeZoneFreeOver(t *testing.T) {
 		t.Error("no zone for the country shows a gap")
 	}
 }
+
+func TestZonesRateKinds(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) {
+		return `[{"id":1,"name":"UK","countries":["GB"],"rates":[
+ {"key":"old","name":"Old","amount":495,"free_over":5000,"days_min":2,"days_max":4},
+ {"key":"w","name":"By weight","kind":"weight","amount":0,"bands":[{"from":0,"to":1000,"price":300},{"from":1000,"to":0,"price":600}]},
+ {"key":"badbands","name":"Bad bands","kind":"value","bands":[{"from":5,"to":0,"price":1}]},
+ {"key":"closedlast","name":"Closed last","kind":"weight","bands":[{"from":0,"to":1000,"price":300},{"from":1000,"to":30000,"price":600}]},
+ {"key":"badkind","name":"Bad kind","kind":"volume","amount":1},
+ {"key":"badpc","name":"Bad postcode","amount":1,"postcodes":["L!"]},
+ {"key":"local","name":"Local","amount":200,"postcodes":["ls1","LS 2"],"min_order":2000}]}]`, nil
+	}
+	zs, err := loadZones()
+	if err != nil || len(zs) != 1 {
+		t.Fatalf("zones = %v, %v", zs, err)
+	}
+	rs := zs[0].Rates
+	if len(rs) != 3 || rs[0].Key != "old" || rs[1].Key != "w" || rs[2].Key != "local" {
+		t.Fatalf("rates = %+v, want old, w and local", rs)
+	}
+	if rs[0].Kind != "flat" || rs[0].Amount != 495 || rs[0].FreeOver != 5000 || len(rs[0].Bands) != 0 {
+		t.Errorf("0.1 rate = %+v, want flat as before", rs[0])
+	}
+	if rs[1].Kind != "weight" || len(rs[1].Bands) != 2 {
+		t.Errorf("weight rate = %+v", rs[1])
+	}
+	if rs[2].MinOrder != 2000 || strings.Join(rs[2].Postcodes, ",") != "LS1,LS2" {
+		t.Errorf("local rate = %+v", rs[2])
+	}
+}

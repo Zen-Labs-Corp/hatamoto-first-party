@@ -51,7 +51,7 @@ Never `entity_schema` (it would force `entities.write.own`), never `site.scripts
 | `cart` | browser `hmp_cart_cart` | cart-catalogue | random 128-bit id, 30 days (`max_age` 2592000), HttpOnly, SameSite=Lax, Secure on HTTPS, strictly necessary |
 | `msg` | browser `hmp_cart_msg` | cart-catalogue | one-shot message code after a refused or failed form post (for example `step6`), `max_age` 60, HttpOnly, SameSite=Lax, Secure on HTTPS, cleared when shown, strictly necessary |
 
-Message codes of `msg`: `qty`, `lines`, `step`, `min`, `max`, `owner`, `unknown`, `gone`, `soldout`, `stock`, `note`, `error`, `method`, `region`, `ticks`, `payment`; a code may carry a number of up to 4 digits (`max_per_order` goes up to 9999).
+Message codes of `msg`: `qty`, `lines`, `step`, `min`, `max`, `owner`, `unknown`, `gone`, `soldout`, `stock`, `note`, `error`, `method`, `region`, `postcode`, `ticks`, `payment`; a code may carry a number of up to 4 digits (`max_per_order` goes up to 9999).
 
 A public route response with a declared cookie is never shared-cacheable (core rewrites `public`/`s-maxage` to private, no-store), including `GET /feed.xml`. Set it with `set_cookies`, never a `Set-Cookie` header.
 
@@ -549,7 +549,7 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `008_tax_rates.sql` | `tax_rates` | 0.2 | cart-shipping-tax | no other DDL: the zone rate keys below live in the `rates` jsonb |
 | `tax_rates` columns | `country`, `region`, `class`, `rate_bp`, `shipping_taxed` | 0.2 | cart-shipping-tax | `class` `standard`, `reduced` or `zero`; `rate_bp` basis points; `region` '' is the whole country |
 | `zones.rates` key `kind` | `flat`, `weight` or `value`; missing is `flat` | 0.2 | cart-shipping-tax | a key of each element of `zones.rates` (`002_checkout.sql`), beside `key`, `name`, `amount`, `free_over`, `days_min`, `days_max`; no new column |
-| `zones.rates` key `bands` | list of `{"from", "to", "price"}`, at most 8 | 0.2 | cart-shipping-tax | example: `{"from": 0, "to": 2000, "price": 450}`; `from` and `to` are grams for `weight`, minor units for `value` |
+| `zones.rates` key `bands` | list of `{"from", "to", "price"}`, at most 8 | 0.2 | cart-shipping-tax | example: `{"from": 0, "to": 2000, "price": 450}`; `from` and `to` are grams for `weight`, minor units for `value`; the last band has `to` 0, no upper limit |
 | `zones.rates` key `postcodes` | list of postcode prefixes; empty is every postcode | 0.2 | cart-shipping-tax | local delivery |
 | `zones.rates` key `min_order` | minor units; 0 is none | 0.2 | cart-shipping-tax | the rate is offered only from this subtotal |
 | `009_orders_v2.sql` | `fulfilments`, `order_events`, `refunds`, `orders.tags` | 0.2 | cart-orders-v2 | |
@@ -611,6 +611,7 @@ Form fields that the samples of section 30 use, so parts and themes agree:
 | `field email` | address on `POST /checkout` | 0.2 | cart-discounts | stored as `orders.checkout_email`; also the field of `POST /orders` and `POST /alert` |
 | `field remind` | `1` on `POST /checkout` | 0.3 | cart-recovery | the reminder consent tick |
 | `field pwyw` | amount on `POST /add` in whole currency units, up to 2 decimals | 0.3 | cart-digital | for a pay what you want variant, within `pwyw_min` and the maximum the site allows |
+| `field postcode` | postcode on `POST /checkout` | 0.2 | cart-shipping-tax | needed only for a rate with `postcodes`; normalised upper case without spaces |
 | `field consent_digital` | `1` on `POST /checkout` | 0.3 | cart-digital | the digital content consent tick |
 
 ## 26. Page paths, prefix and `page_query` 0.2 to 0.4
@@ -687,6 +688,13 @@ Appended to section 16.1; the keys there keep their meaning. Value is the defaul
 
 36 settings keys after 0.4 (27 plus 9; `variants_cap` is not one).
 
+Tax at payment. The effective mode is `stripe` when `stripe_automatic_tax` is true, else `tax_mode`.
+
+- `flat`: the 0.1 rule. With prices that include tax the stored tax is the part of the total at `tax_rate_percent`; with prices that exclude tax nothing is added.
+- `table`: the country is the shipping country (`shop_country` for a collection) and the region is the value chosen on `/checkout` (a subdivision code without the country prefix, empty when none). A line takes the `tax_rates` row of its place and class, the region row first and then the country row; an empty class is `standard`; no row means no tax. Shipping is taxed at the `standard` rate of the place when that row has `shipping_taxed`. Lines with the same rate are taxed together, rounded half up (amount times rate over 10000 for prices that exclude tax, over 10000 plus the rate for prices that include it) and spread over the lines by largest remainder, ties to the lower line. Only the sum is stored, in `orders.tax_included`. With prices that include tax the unit amounts and `total` stay items plus shipping. With prices that exclude tax `total` is items plus shipping plus tax, and the Stripe session gets one more line item named `Tax` (quantity 1, amount `tax_included`).
+- `stripe`: `automatic_tax[enabled]` is set and `tax_included` is 0.
+- In every mode each line item and the shipping option carry `tax_behavior`: `inclusive` when `prices_include_tax`, else `exclusive`. `tax_id_collection[enabled]` is set when `tax_id_collection` is true. Amounts always come from the stored order, never from a new calculation.
+
 ## 29. Emails 0.2 to 0.4
 
 `mail_texts.name` is the email name. 0.2 makes 14 emails editable: the 13 of section 16.2 plus `orders_lookup`.
@@ -743,6 +751,7 @@ Appended to section 16.1; the keys there keep their meaning. Value is the defaul
 | `cart-code__applied` | applied code line | 0.2 | cart-discounts | |
 | `cart-email` | email field on `/checkout` | 0.2 | cart-discounts | |
 | `cart-lookup` | order lookup form on `/orders` | 0.2 | cart-emails | |
+| `cart-postcode` | postcode field on `/checkout` | 0.2 | cart-shipping-tax | |
 | `cart-remind` | reminder tick on `/checkout` | 0.3 | cart-recovery | unticked by default |
 | `cart-alert` | back-in-stock form in `cart_buy` | 0.3 | cart-recovery | |
 | `cart-dl` | downloads list on `/order` | 0.3 | cart-digital | |
@@ -827,6 +836,17 @@ Samples follow the section 19 rules.
     <label class="cart-email">Email <input type="email" name="email" maxlength="254"></label>
     <label class="cart-remind"><input type="checkbox" name="remind" value="1"> Email me one reminder if I do not finish</label>
     <button class="cart-button" type="submit">Review and pay</button>
+  </form>
+</div>
+```
+
+`cart_checkout` postcode, shown after the last rate that has `postcodes`:
+
+```html
+<div class="cart cart-methods">
+  <form method="post" action="/p/cart/checkout">
+    <label>Postcode <input class="cart-postcode" name="postcode" autocomplete="postal-code" maxlength="20"></label>
+    <button class="cart-button" type="submit">Continue to payment</button>
   </form>
 </div>
 ```

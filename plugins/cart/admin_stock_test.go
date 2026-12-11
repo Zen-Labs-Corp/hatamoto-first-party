@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -36,7 +37,12 @@ func stockHost(t *testing.T, settings string) *fakeHost {
 		}
 		return stockPage1, nil
 	}
-	h.answer = func(c call) (string, error) { return stockCells, nil }
+	h.answer = func(c call) (string, error) {
+		if c.sql == sqlZones {
+			return `[]`, nil
+		}
+		return stockCells, nil
+	}
 	return h
 }
 
@@ -64,8 +70,8 @@ func TestStockGetRowsAndStates(t *testing.T) {
 			t.Fatalf("%s: status %d: %s", role, resp.Status, resp.Body)
 		}
 		rows := stockRows(t, resp.Body)
-		if len(h.listArgs) != 2 || h.listArgs[1]["cursor"] != "c2" || h.listArgs[0]["cursor"] != nil || len(h.calls) != 1 {
-			t.Errorf("%s: %d list calls, %d db calls, want 2 and 1 (list args %v)", role, len(h.listArgs), len(h.calls), h.listArgs)
+		if len(h.listArgs) != 2 || h.listArgs[1]["cursor"] != "c2" || h.listArgs[0]["cursor"] != nil || len(h.calls) != 2 {
+			t.Errorf("%s: %d list calls, %d db calls, want 2 and 2 (list args %v)", role, len(h.listArgs), len(h.calls), h.listArgs)
 		}
 		want := map[string]string{
 			"p-tea/small": "ok", "p-tea/large": "low", "p-pot/": "sold out", "p-free/": "untracked",
@@ -279,5 +285,42 @@ func TestStockPostCheckBackstop(t *testing.T) {
 	code, m := stockPost(t, "owner", `{"product_id":"p1","variant_key":"","on_hand":1,"was":4,"track":true}`)
 	if code != 409 || m["ok"] != false {
 		t.Errorf("%d %v", code, m)
+	}
+}
+
+func TestStockNoWeightFlag(t *testing.T) {
+	const weighted = `{"items":[
+ {"id":"p-a","schema_slug":"product","name":"A","status":"published","attributes":{"weight_g":300,"variants":[{"key":"x","label":"X"},{"key":"y","label":"Y","weight_g":0}]}},
+ {"id":"p-b","schema_slug":"product","name":"B","status":"published","attributes":{"variants":[{"key":"x","label":"X","weight_g":50},{"key":"y","label":"Y"}]}}
+],"next_cursor":null}`
+	run := func(zones string, zonesErr error) map[string]map[string]any {
+		h := newFakeHost(t)
+		h.list = func(map[string]any) (string, error) { return weighted, nil }
+		h.answer = func(c call) (string, error) {
+			if c.sql == sqlZones {
+				return zones, zonesErr
+			}
+			return `{"stock":[],"carts":[]}`, nil
+		}
+		resp := serveAdmin(adminRequest("GET", "/admin/stock", "owner"))
+		if resp.Status != 200 {
+			t.Fatalf("status %d: %s", resp.Status, resp.Body)
+		}
+		return stockRows(t, resp.Body)
+	}
+	byWeight := `[{"id":1,"name":"UK","countries":["GB"],"rates":[{"key":"w","name":"By weight","kind":"weight","amount":0,"bands":[{"from":0,"to":0,"price":500}]}]}]`
+	rows := run(byWeight, nil)
+	for k, want := range map[string]bool{"p-a/x": false, "p-a/y": false, "p-b/x": false, "p-b/y": true} {
+		if got := rows[k]["no_weight"]; got != want {
+			t.Errorf("%s no_weight = %v, want %v", k, got, want)
+		}
+	}
+	flat := `[{"id":1,"name":"UK","countries":["GB"],"rates":[{"key":"f","name":"Flat","amount":300}]}]`
+	for name, rows := range map[string]map[string]map[string]any{"flat only": run(flat, nil), "zones error": run("", fmt.Errorf("db down"))} {
+		for k, r := range rows {
+			if r["no_weight"] != false {
+				t.Errorf("%s: %s no_weight = %v, want false", name, k, r["no_weight"])
+			}
+		}
 	}
 }

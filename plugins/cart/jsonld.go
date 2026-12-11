@@ -187,8 +187,7 @@ func productOffers(p product, stock map[string]int, f flow, base string) map[str
 func addTerms(offers map[string]any, p product, f flow) {
 	if !p.PickupOnly {
 		if zs, err := loadZones(); err == nil {
-			low, _ := p.priceRange()
-			if details := shippingDetails(zs, low, f.Currency); len(details) > 0 {
+			if details := shippingDetails(zs, p.lowestBasis(), f.Currency); len(details) > 0 {
 				offers["shippingDetails"] = details
 			}
 		}
@@ -206,9 +205,24 @@ func addTerms(offers map[string]any, p product, f flow) {
 	offers["hasMerchantReturnPolicy"] = policy
 }
 
+// lowestBasis is the delivery basis of one unit of the lowest-priced variant:
+// its price and its weight.
+func (p product) lowestBasis() cartmath.Basis {
+	key := ""
+	price := p.Price
+	for i, v := range p.Variants {
+		if i == 0 || v.Price < price {
+			key, price = v.Key, v.Price
+		}
+	}
+	_, w := p.lineFacts(key)
+	return cartmath.Basis{Items: price, WeightG: int64(w)}
+}
+
 // shippingDetails is one OfferShippingDetails per zone rate (country level,
-// at most maxShippingDetails), priced for the lowest item price.
-func shippingDetails(zs []zone, items int64, cur string) []any {
+// at most maxShippingDetails), priced for one unit of the basis. Local rates
+// and rates with a minimum order above the basis are skipped.
+func shippingDetails(zs []zone, basis cartmath.Basis, cur string) []any {
 	var out []any
 	for _, z := range zs {
 		if len(z.Countries) == 0 {
@@ -222,10 +236,13 @@ func shippingDetails(zs []zone, items int64, cur string) []any {
 			if len(out) == maxShippingDetails {
 				return out
 			}
+			if len(r.Postcodes) > 0 || r.MinOrder > basis.Items {
+				continue
+			}
 			d := map[string]any{
 				"@type": "OfferShippingDetails",
 				"shippingRate": map[string]any{
-					"@type": "MonetaryAmount", "value": cartmath.Decimal(cartmath.RateAmount(r, items), cur), "currency": cur,
+					"@type": "MonetaryAmount", "value": cartmath.Decimal(cartmath.RateAmount(r, basis), cur), "currency": cur,
 				},
 				"shippingDestination": dest,
 			}

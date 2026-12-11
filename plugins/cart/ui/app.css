@@ -41,6 +41,8 @@ th.num, td.num { text-align: right; white-space: nowrap; }
 .edit input[type="number"] { width: 72px; }
 .edit input.money { width: 80px; }
 .edit input.code { width: 120px; }
+.edit input.pct { width: 72px; }
+.edit table.bands { width: auto; margin: 4px 0; }
 .slip-address { margin: 4px 0 8px; line-height: 1.35; }
 .slip-address > div { margin: 0; }
 .slip h2 + p { margin: 0 0 4px; }

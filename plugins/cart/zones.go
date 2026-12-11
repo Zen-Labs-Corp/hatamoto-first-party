@@ -55,6 +55,34 @@ type rateRow struct {
 	FreeOver int64  `json:"free_over"`
 	DaysMin  int    `json:"days_min"`
 	DaysMax  int    `json:"days_max"`
+
+	Kind      string          `json:"kind,omitempty"`
+	Bands     []cartmath.Band `json:"bands,omitempty"`
+	Postcodes []string        `json:"postcodes,omitempty"`
+	MinOrder  int64           `json:"min_order,omitempty"`
+}
+
+// rate turns a stored rate into a priced one; ok is false for a rate the
+// contract does not allow (unknown kind, bad bands, bad postcodes).
+func (x rateRow) rate() (cartmath.Rate, bool) {
+	r := cartmath.Rate{Key: x.Key, Name: x.Name, Amount: x.Amount, FreeOver: x.FreeOver, DaysMin: x.DaysMin, DaysMax: x.DaysMax, MinOrder: x.MinOrder}
+	switch x.Kind {
+	case "", cartmath.KindFlat:
+		r.Kind = cartmath.KindFlat
+	case cartmath.KindWeight, cartmath.KindValue:
+		if cartmath.ValidBands(x.Bands, maxMoney) != "" {
+			return r, false
+		}
+		r.Kind, r.Bands = x.Kind, x.Bands
+	default:
+		return r, false
+	}
+	pcs, msg := cartmath.NormPostcodes(x.Postcodes)
+	if msg != "" || x.MinOrder < 0 {
+		return r, false
+	}
+	r.Postcodes = pcs
+	return r, true
 }
 
 // loadZones reads the active zones in position order. A malformed row or rate
@@ -82,7 +110,9 @@ func loadZones() ([]zone, error) {
 			if x.Key == "" || strings.TrimSpace(x.Name) == "" || x.Amount < 0 || x.FreeOver < 0 || len(z.Rates) == maxRates {
 				continue
 			}
-			z.Rates = append(z.Rates, cartmath.Rate{Key: x.Key, Name: x.Name, Amount: x.Amount, FreeOver: x.FreeOver, DaysMin: x.DaysMin, DaysMax: x.DaysMax})
+			if rate, ok := x.rate(); ok {
+				z.Rates = append(z.Rates, rate)
+			}
 		}
 		out = append(out, z)
 	}

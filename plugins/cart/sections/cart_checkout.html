@@ -4,9 +4,11 @@
 {{if $c.message}}<p class="cart-notice" id="cart-error" role="alert" tabindex="-1" autofocus>{{$c.message}}</p>
 {{end}}{{if $c.countries}}<form action="/p/cart/checkout" method="post"><label>Deliver to <select name="country">{{range $c.countries}}{{if .selected}}<option value="{{.value}}" selected>{{.label}}</option>{{else}}<option value="{{.value}}">{{.label}}</option>{{end}}{{end}}</select></label> <button class="cart-button" type="submit" name="do" value="country">Update</button></form>
 {{end}}{{if $c.delivery_note}}<p class="cart-notice">{{$c.delivery_note}}</p>
+{{end}}{{if $c.delivery_hint}}<p class="cart-notice">{{$c.delivery_hint}}</p>
 {{end}}{{if $c.methods}}<form action="/p/cart/checkout" method="post">
 {{range $c.methods}}{{if .checked}}<label class="cart-method"><input type="radio" name="method" value="{{.value}}" checked> {{.name}} · {{.price_text}}{{if .detail}} <span>{{.detail}}</span>{{end}}</label>{{else}}<label class="cart-method"><input type="radio" name="method" value="{{.value}}"> {{.name}} · {{.price_text}}{{if .detail}} <span>{{.detail}}</span>{{end}}</label>{{end}}
-{{if .region_after}}<label>Region <select class="cart-region" name="region"><option value="">Choose a region</option>{{range $c.regions}}<option value="{{.value}}">{{.label}}</option>{{end}}</select></label>
+{{if .postcode_after}}<label>Postcode <input class="cart-postcode" name="postcode" autocomplete="postal-code" maxlength="20"></label>
+{{end}}{{if .region_after}}<label>Region <select class="cart-region" name="region"><option value="">Choose a region</option>{{range $c.regions}}<option value="{{.value}}">{{.label}}</option>{{end}}</select></label>
 {{end}}{{end}}{{range $c.ticks}}<label class="cart-ticks">{{if $c.ticks_invalid}}<input type="checkbox" name="{{.name}}" value="1" aria-invalid="true" aria-describedby="cart-error">{{else}}<input type="checkbox" name="{{.name}}" value="1">{{end}} {{.text}}</label>
 {{end}}<label class="cart-ticks">{{if $c.ticks_invalid}}<input type="checkbox" name="terms" value="1" aria-invalid="true" aria-describedby="cart-error">{{else}}<input type="checkbox" name="terms" value="1">{{end}} I accept the <a href="{{$c.terms_path}}">terms of sale</a> and have read about my right to withdraw.</label>
 <p class="cart-total">{{$c.total_text}}</p>
