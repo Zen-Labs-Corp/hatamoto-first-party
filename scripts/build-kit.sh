@@ -2,7 +2,8 @@
 # build-kit.sh - check a kit (scripts/check-kit.sh) and pack it into
 # kits/<name>/build/<name>-<version>.kit.hmp, signed with a throwaway key no site
 # trusts (core always signs a pack). For local tests; releases are signed with
-# the first-party key by the release tooling. Re-checks the packed file.
+# the first-party key by the release tooling. Re-checks the packed file. The check runs with
+# CHECK_KIT_STRICT=1: a kit never ships a block whose plugin section does not exist yet.
 #
 # Usage: scripts/build-kit.sh kits/<name>      Env: HATAMOTO_BIN
 set -euo pipefail
@@ -16,7 +17,7 @@ dir=${1%/}
 name=${dir#kits/}
 export HATAMOTO_BIN=${HATAMOTO_BIN:-$(scripts/hatamoto-bin.sh)}
 
-scripts/check-kit.sh "$dir"
+CHECK_KIT_STRICT=1 scripts/check-kit.sh "$dir"
 version=$(jq -r .version "$dir/kit.json")
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
