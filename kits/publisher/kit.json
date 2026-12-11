@@ -1,6 +1,6 @@
 {
   "name": "publisher",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.31",
   "title": "Publisher",
@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "members",
-      "range": "^0.1.3",
+      "range": "^0.1.4",
       "grant": "all"
     },
     {
@@ -50,7 +50,7 @@
   "themes": [
     {
       "name": "kazahana",
-      "range": "^1.2.2",
+      "range": "^1.3.0",
       "activate": true
     }
   ],
@@ -194,8 +194,8 @@
         {
           "type": "content",
           "props": {
-            "headline": "Start here",
-            "body": "<p>New here? Welcome. The latest posts are on the front page, and everything we have published is in the archive. These are good places to begin.</p>"
+            "headline": "Where to begin",
+            "body": "<p>New here? Welcome. These are the best ways into the publication. Free posts are open to everyone; members and paid readers get more.</p><ol><li><a href=\"/\">The front page</a>: the newest post first, then the latest posts and the most read.</li><li><a href=\"/blog\">The archive</a>: every post we have published, by month and by topic.</li><li><a href=\"/podcast\">The podcast</a>: every episode in one list.</li><li><a href=\"/about\">About</a>: why this publication exists and how it is paid for.</li><li><a href=\"/authors\">The authors</a>: who writes it.</li><li><a href=\"/recommendations\">Recommendations</a>: what we use and read every week.</li></ol><p>Want new posts by email? <a href=\"/subscribe\">See the plans</a>.</p>"
           }
         }
       ]
@@ -208,8 +208,8 @@
         {
           "type": "content",
           "props": {
-            "headline": "About",
-            "body": "<p>This is an independent publication, written and published on its own site. Anyone can read along, and members support the work directly.</p>"
+            "headline": "An independent publication, paid for by its readers",
+            "body": "<p>This is an independent publication, written and published on its own site. We write for readers who want the detail: the numbers, the reasons and the people behind them.</p><h2>How we work</h2><p>We publish on a regular schedule. Everything is paid for by readers, with no advertising and no sponsored posts. Corrections and tips are welcome through the <a href=\"/contact\">contact page</a>.</p><h2>What it costs</h2><p>Most posts are free. Paid members open every post and the full archive, and paying readers keep the publication going. The plans and prices are on the <a href=\"/subscribe\">subscribe page</a>.</p><h2>The people</h2><p>Meet the people who write it on the <a href=\"/authors\">authors page</a>.</p>"
           }
         }
       ]
@@ -222,8 +222,8 @@
         {
           "type": "content",
           "props": {
-            "headline": "Authors",
-            "body": "<p>The people who write for this publication. Each author has a page with their posts.</p>"
+            "headline": "Who writes this publication",
+            "body": "<p>The people who write, edit and host the podcast. Each author has a page with a short bio and every post they have written.</p><p>Open the byline on any post to read more from its author.</p>"
           }
         }
       ]
@@ -236,8 +236,8 @@
         {
           "type": "content",
           "props": {
-            "headline": "Recommendations",
-            "body": "<p>Publications and writers we read and recommend.</p>"
+            "headline": "What we use and read every week",
+            "body": "<p>None of these links pay us anything.</p><h2>Tools</h2><ul><li><strong>A shared publishing calendar.</strong> Two posts a week is easier to keep when everyone can see the plan.</li><li><strong>A spreadsheet for every number we print.</strong> Each figure in a post can be traced back to a row.</li></ul><h2>Reading</h2><ul><li><strong>The trade press of our field.</strong> The best free source of what is moving and why.</li><li><strong>Newsletters from people who do the work.</strong> Short, regular and written from experience.</li></ul><h2>Listening</h2><ul><li><strong>Our own podcast, naturally.</strong> Every episode is on the <a href=\"/podcast\">podcast page</a>.</li></ul>"
           }
         }
       ]
@@ -250,14 +250,14 @@
         {
           "type": "content",
           "props": {
-            "headline": "Support us",
-            "body": "<p>This publication is independent and funded by its readers. If you find it useful, you can support it with a payment or by becoming a paying member.</p>"
+            "headline": "If a post helped you, say thanks",
+            "body": "<p>This publication has no advertising and no sponsored posts. A one-off tip pays for the next piece of work.</p><p>Tips are paid securely with Stripe. A tip is not a subscription and gives no access; it is a thank-you.</p><h2>Want the full archive instead?</h2><p>A paid membership opens every post and the archive. <a href=\"/subscribe\">See the plans</a>.</p>"
           }
         },
         {
           "type": "payment_button",
           "props": {
-            "label": "Support this publication",
+            "label": "Send a tip",
             "url": ""
           }
         }
@@ -340,10 +340,6 @@
         {
           "label": "About",
           "url": "/about"
-        },
-        {
-          "label": "Subscribe",
-          "url": "/subscribe"
         }
       ]
     },
@@ -394,6 +390,32 @@
         {
           "label": "Contact",
           "url": "/contact"
+        }
+      ]
+    },
+    {
+      "location": "start",
+      "name": "Start here",
+      "items": [
+        {
+          "label": "Where to begin",
+          "url": "/start-here"
+        },
+        {
+          "label": "About this publication",
+          "url": "/about"
+        },
+        {
+          "label": "Who writes it",
+          "url": "/authors"
+        },
+        {
+          "label": "Every post, by month",
+          "url": "/blog"
+        },
+        {
+          "label": "The podcast",
+          "url": "/podcast"
         }
       ]
     }

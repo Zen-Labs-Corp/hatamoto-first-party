@@ -3,7 +3,7 @@
 An independent publishing business in one kit: a newsletter, a magazine or a research desk that
 lives on your own site, with members, paid subscriptions and email in one place, and the archive
 and the audience kept on your own domain. It installs eight plugins and the `kazahana` theme,
-adds an Episodes content type, 14 pages and two menus. It needs Hatamoto v1.5.1 or newer, the
+adds an Episodes content type, 14 pages and three menus. It needs Hatamoto v1.5.1 or newer, the
 first release that carries `content.access` (`sdk ^0.31`); an older core refuses the kit. Plugin details:
 [members](../../plugins/members/README.md),
 [share-buttons](../../plugins/share-buttons/README.md),
@@ -19,24 +19,30 @@ first release that carries `content.access` (`sdk ^0.31`); an older core refuses
 - Content type **Episodes** (`episode`), addressed as `/podcast/<slug>`, with its archive at
   `/podcast`.
 - 14 pages:
-  - **Home**: the homepage. It is the `kazahana` front page (issue line, lead story, category
-    rows) with the `members` sign-up section, which the theme places after the category rows as
-    the sign-up band once there are posts.
+  - **Home**: the homepage. It is the `kazahana` front page (lead story, Most read, latest posts,
+    a side column with the about card, Start here, the latest episode and the authors) with the
+    `members` sign-up section, which the theme places after the post list once there are posts.
   - **Subscribe**, **Sign in**, **Welcome** and **Account**: one per path the `members` plugin
     serves (`/subscribe`, `/signin`, `/welcome`, `/account`). Each holds the section the plugin
     fills, with a short intro above it.
-  - **Support us**: a text and the `payment-links` button.
-  - Start here, About, Authors, Recommendations and Contact, with short starter text you edit;
+  - **Support us**: a tip text and the `payment-links` button "Send a tip".
+  - Start here (ways into the publication: front page, archive, podcast, about, authors), About
+    (how we work, what it costs), Authors, Recommendations (tools, reading, listening) and
+    Contact, with short starter text you edit;
     Privacy, Terms and Email policy say what to write, and you replace them before you publish.
-- Header menu: Latest, Archive, Podcast, About, Subscribe. Footer menu: About, Start here, Authors,
+- Header menu: Latest, Archive, Podcast, About. The theme draws its own Subscribe button.
+  Start here menu (the theme's `start` location): Where to begin, About this publication, Who
+  writes it, Every post, by month, The podcast. The theme shows it in the front page's side column.
+  Replace these items with links to your own best posts (step 17). Footer menu: About, Start here, Authors,
   Podcast, Recommendations, Support us, Account, RSS, Privacy, Terms, Contact. Archive is the post
   archive (`/blog`) and RSS is the site feed (`/feed.xml`); change those two items if you move
   them. A location that already holds a menu is kept: add the items by hand.
-- The eight plugins (`members` 0.1.3 or newer in the 0.1 line) and the `kazahana` theme (1.2.2 or newer in the
-  1.x line), from the registry.
+- The eight plugins (`members` 0.1.4 or newer in the 0.1 line) and the `kazahana` theme (1.3.0 or
+  newer in the 1.x line), from the registry.
 
 Not included: sample posts, episodes, prices, tiers or legal texts. Tiers and prices are set in
-the `members` plugin, never in a page.
+the `members` plugin, never in a page. Sample content for a demo site comes with the publisher
+site type, not with the kit.
 
 ## What the owner ticks on the review screen
 
@@ -55,8 +61,8 @@ care" stays a separate tick.
 - With the tick, `popups` can show a bar on your public pages. The kit adds no campaign: you add
   the bar in the Settings tab of `popups`, for example one that links to `/subscribe`.
 - Without it, no bar shows. Nothing else breaks: the plans on `/subscribe` and the sign-in
-  form on `/signin` always show, and the `members` sign-up section on Home still shows, in the
-  theme's sign-up band position.
+  form on `/signin` always show, and the `members` sign-up section on Home still shows, after the
+  post list.
 
 `members` adds no script to your public pages.
 
@@ -84,9 +90,23 @@ site mail works (step 3).
     [payment-links README](../../plugins/payment-links/README.md)), so put the payment link in
     the text block above the button. The button stays inactive until `payment-links` offers an
     editor field.
-13. In the `kazahana` theme settings, turn on the members links (`members_links`). Set the header
-    button in the site settings (Header button) and point it to `/subscribe`; the theme's red
-    button and bands follow it.
+13. Site settings: set the site name (the nameplate) and the tagline (shown in the theme's issue
+    line and on the about card). Under Themes > Colours and fonts, set the primary (brand) colour
+    to `#b3283a` (the theme's camellia) or to your own. The setup wizard saves a colour of its
+    own, which replaces the theme's.
+14. `kazahana` theme settings: turn on "Sign in and account links" (`members_links`): Sign in,
+    Account and Save for later show, and the Subscribe button goes to `/subscribe`. A Header
+    button set in the site settings takes precedence; leave it empty or point it to `/subscribe`.
+    Until this is on, the theme's Subscribe button links to the RSS feed.
+15. `kazahana` theme settings: turn off "Drop cap on posts" (`drop_cap`) for the plain post
+    opening of the default look. Leave "About card on the home page" (`show_intro`) on.
+16. `kazahana` theme settings, "Most read on the front page" (`most_read`): "views" (default)
+    shows the posts read most in the last 30 days; while the site has few readers, choose
+    "Start here" (`start_here`) once step 17 is done, or "off".
+17. Menus: edit the Start here menu and point its items at your best posts and episodes (the
+    theme shows up to five in the side column, four in the Most read strip).
+
+Comments are on (see Apply). There is no likes feature yet; the theme shows no likes row.
 
 A paid post that is emailed to free readers carries the text up to the cut and a link to subscribe.
 Editors see Members and Emails only; everything else is for the owner.
@@ -118,6 +138,10 @@ Update the plugins and the kazahana theme first, then apply the kit again. Pages
 they are: new pages are created, and new menu items go in by hand.
 A site that applied 0.1.0 keeps its Home page as it is: to match the 0.1.1 front page, delete the
 Welcome text from Home in the page editor and keep the members sign-up section.
+For 0.1.2, update `members` to 0.1.4 and `kazahana` to 1.3.0 first (the apply refuses older
+installed versions). Applying again then adds the Start here menu and nothing else. To match,
+remove the Subscribe item from the header menu, and copy the new page texts in by hand if you
+want them.
 
 ## Apply
 
