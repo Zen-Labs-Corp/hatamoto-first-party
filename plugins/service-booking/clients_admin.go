@@ -106,7 +106,8 @@ SELECT (SELECT jsonb_build_object(
  'tests', COALESCE((SELECT jsonb_agg(z.j ORDER BY z.tested_on DESC, z.id DESC) FROM (
     SELECT t.id, t.tested_on, jsonb_build_object('id', t.id, 'service', sv.name, 'tested_on', t.tested_on, 'product_line', t.product_line,
       'result', t.result, 'by_staff', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = t.by_staff_id), ''),
-      'valid_until', t.tested_on + $3::int, 'sealed', t.notes_sealed) AS j
+      'valid_until', t.tested_on + COALESCE((SELECT min(COALESCE(r.requires_valid_days, $3::int))
+         FROM sbk_services r WHERE r.requires_service_id = t.service_id), $3::int), 'sealed', t.notes_sealed) AS j
     FROM sbk_test_records t JOIN sbk_services sv ON sv.service_id = t.service_id
     WHERE t.client_id = c.id ORDER BY t.tested_on DESC, t.id DESC LIMIT 50) z), '[]'::jsonb)) FROM c)`
 

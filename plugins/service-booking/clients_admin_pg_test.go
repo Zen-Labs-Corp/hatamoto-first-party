@@ -96,6 +96,20 @@ func TestClientRecordHistoryAndCounts(t *testing.T) {
 	}
 }
 
+// The validity shown is the one online booking applies: the requiring
+// service's own requires_valid_days, else the site default.
+func TestClientRecordValidUntilUsesServiceValidity(t *testing.T) {
+	e, ana, _ := deskDay(t)
+	c := clientOf(t, e, ana)
+	seed(t, e, `UPDATE sbk_services SET requires_service_id = 'cut', requires_valid_days = 30 WHERE service_id = 'colour'`)
+	seed(t, e, `INSERT INTO sbk_test_records (client_id, service_id, tested_on, result) VALUES ($1, 'cut', '2026-12-08', 'pass')`, c)
+	code, body := adminRequestPath(t, "/admin/clients/{id}", itoa(c), asOwner)
+	tests, _ := body["tests"].([]any)
+	if code != http.StatusOK || len(tests) != 1 || tests[0].(map[string]any)["valid_until"] != "2027-01-07" {
+		t.Errorf("record = %d %v", code, body["tests"])
+	}
+}
+
 func TestClientRecordOpensNotes(t *testing.T) {
 	e, ana, _ := deskDay(t)
 	c := clientOf(t, e, ana)
