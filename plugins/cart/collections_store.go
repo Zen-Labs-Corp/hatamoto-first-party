@@ -280,6 +280,21 @@ func membersFor(c collection, cur string) ([]memberSummary, error) {
 	if err != nil || ok {
 		return items, err
 	}
+	return claimAndWalk(c, cur)
+}
+
+// cachedMembers returns the cached members of c and never walks the
+// catalogue: a collection with no usable row gets errCollectionPending, and
+// the maintain cron builds the row.
+func cachedMembers(c collection) ([]memberSummary, error) {
+	items, _, ok, err := readMembers(c.Slug)
+	if err == nil && !ok {
+		err = errCollectionPending
+	}
+	return items, err
+}
+
+func claimAndWalk(c collection, cur string) ([]memberSummary, error) {
 	var res struct {
 		Claimed bool `json:"claimed"`
 	}

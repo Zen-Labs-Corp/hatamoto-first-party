@@ -156,14 +156,20 @@ func sortProducts(ps []product, key string) []product {
 }
 
 // collectionProducts lists the first limit members of a published collection,
-// from its cache: a stale row is served as is and only a missing row is
-// computed. Only the products it returns are read.
+// from its cache: a stale row is served as is and a missing row gives none.
+// Only the products it returns are read.
 func collectionProducts(slug, sortKey string, limit int, cur string) ([]product, error) {
 	c, ok, err := collectionBySlug(slug)
 	if err != nil || !ok || !c.Published {
 		return nil, err
 	}
-	members, err := membersFor(c, cur)
+	// The host stops builder.data after 450 ms, so the builder never walks the
+	// catalogue: without a usable row this one grid is empty until maintain
+	// builds it, and the other grids of the page are not affected.
+	members, err := cachedMembers(c)
+	if errors.Is(err, errCollectionPending) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -259,14 +259,19 @@ func TestBuilderCollectionDraftEmpty(t *testing.T) {
 	}
 }
 
-func TestBuilderCollectionMissingCacheComputes(t *testing.T) {
+func TestBuilderCollectionMissingCacheNeverWalks(t *testing.T) {
 	h := newCollectionPageHost(t, 4, summer(true))
-	out, err := answerProducts(builderReq(productsQuery("a", 10, map[string]any{"collection": "summer"})))
-	if err != nil || len(builderTitles(t, out)) != 4 {
-		t.Fatalf("items %v %v", builderTitles(t, out), err)
+	h.cached["other"] = true
+	req := builderReq(productsQuery("a", 10, map[string]any{"collection": "summer"}), productsQuery("b", 3, map[string]any{"ids": "p001"}))
+	out, err := answerProducts(req)
+	if err != nil {
+		t.Fatalf("a missing cache failed the batch: %v", err)
 	}
-	if h.listCalls != 1 || h.statements(sqlMembersUpsert) != 1 {
-		t.Errorf("walks %d, cache writes %d", h.listCalls, h.statements(sqlMembersUpsert))
+	if len(out.Results) != 2 || len(out.Results[0].Items) != 0 {
+		t.Errorf("results %+v", out.Results)
+	}
+	if h.statements(sqlMembersClaim) != 0 || h.statements(sqlMembersUpsert) != 0 {
+		t.Errorf("builder walked: claims %d, writes %d", h.statements(sqlMembersClaim), h.statements(sqlMembersUpsert))
 	}
 }
 
@@ -280,19 +285,6 @@ func TestBuilderCollectionStaleServesCache(t *testing.T) {
 	}
 	if h.listCalls != 0 || h.statements(sqlMembersUpsert) != 0 {
 		t.Errorf("a stale row was recomputed: walks %d, writes %d", h.listCalls, h.statements(sqlMembersUpsert))
-	}
-}
-
-func TestBuilderCollectionManualOrder(t *testing.T) {
-	c := collection{ID: 3, Slug: "picks", Title: "Picks", Kind: kindManual, Match: matchAll, Sort: sortManual, Published: true,
-		EntryIDs: []string{"p003", "p001", "p002"}}
-	h := newCollectionPageHost(t, 5, c)
-	out, err := answerProducts(builderReq(productsQuery("a", 10, map[string]any{"collection": "picks"})))
-	if err != nil || strings.Join(builderTitles(t, out), ",") != "Item 3,Item 1,Item 2" {
-		t.Errorf("manual order: %v %v", builderTitles(t, out), err)
-	}
-	if h.listCalls != 1 {
-		t.Errorf("walks = %d", h.listCalls)
 	}
 }
 
