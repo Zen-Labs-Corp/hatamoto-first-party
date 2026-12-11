@@ -201,8 +201,8 @@ func TestWelcomeBackLink(t *testing.T) {
 	html := renderSection(t, "members_welcome", b.Content)
 	for _, want := range []string{"You're in.", "Glad you are here.", `<a href="/posts/x">Back to A good post</a>`,
 		`<form method="post" action="/p/members/prefs">`, `name="csrf"`,
-		`<input type="checkbox" name="list" value="weekly" checked>`, `<input type="checkbox" name="list" value="news">`, "News &amp; views",
-		"Signed in as ada@example.com", "<span>Weekly digest<small>One note a week</small></span>", "<span>News &amp; views</span>",
+		`<input type="checkbox" name="list" value="weekly" aria-describedby="hm-ld-weekly" checked>`, `<input type="checkbox" name="list" value="news">`, "News &amp; views",
+		"Signed in as ada@example.com", `<span>Weekly digest <small id="hm-ld-weekly">One note a week</small></span>`, "<span>News &amp; views</span>",
 		`<input type="hidden" name="from" value="/posts/x">`, "Save and keep reading"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("welcome lacks %q:\n%s", want, html)

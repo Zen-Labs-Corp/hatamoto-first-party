@@ -13,7 +13,7 @@
 {{if $c.text}}<p>{{$c.text}}</p>{{end}}
 {{if $c.lists}}<h3>What should we send you?</h3>
 <form method="post" action="/p/members/prefs"><input type="hidden" name="csrf" value="{{$c.csrf}}"><input type="hidden" name="return_to" value="/welcome">{{if $c.back_href}}<input type="hidden" name="from" value="{{$c.back_href}}">{{end}}
-{{range $c.lists}}<label>{{if .on}}<input type="checkbox" name="list" value="{{.slug}}" checked>{{else}}<input type="checkbox" name="list" value="{{.slug}}">{{end}} <span>{{.name}}{{if .description}}<small>{{.description}}</small>{{end}}</span></label>
+{{range $c.lists}}<label>{{if .on}}<input type="checkbox" name="list" value="{{.slug}}"{{if .description}} aria-describedby="hm-ld-{{.slug}}"{{end}} checked>{{else}}<input type="checkbox" name="list" value="{{.slug}}"{{if .description}} aria-describedby="hm-ld-{{.slug}}"{{end}}>{{end}} <span>{{.name}}{{if .description}} <small id="hm-ld-{{.slug}}">{{.description}}</small>{{end}}</span></label>
 {{end}}<p><button type="submit">{{if $c.back_href}}Save and keep reading{{else}}Save{{end}}</button></p></form>
 {{end}}{{if $c.back_href}}<p><a href="{{$c.back_href}}">Back to {{$c.back_title}}</a></p>
 {{end}}<p><a href="/account">Your account</a></p>

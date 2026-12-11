@@ -90,7 +90,8 @@ func TestAccountListDescription(t *testing.T) {
 	m.segments[0].Description = "One note <b>a</b> week"
 	out, _ := pageFilter(pageAt("/account", nil, cookies))
 	html := renderSection(t, "members_account", blockOf(t, out, "members_account").Content)
-	if !strings.Contains(html, "<span>Weekly digest<small>One note &lt;b&gt;a&lt;/b&gt; week</small></span>") || !strings.Contains(html, "<span>News</span>") {
+	if !strings.Contains(html, `<span>Weekly digest <small id="hm-ld-weekly">One note &lt;b&gt;a&lt;/b&gt; week</small></span>`) || !strings.Contains(html, "<span>News</span>") ||
+		!strings.Contains(html, `<label><input type="checkbox" name="list" value="weekly" aria-describedby="hm-ld-weekly"`) || strings.Contains(html, `value="news" aria-describedby`) {
 		t.Errorf("descriptions:\n%s", html)
 	}
 }
