@@ -1,6 +1,6 @@
 {
   "name": "studio",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.30",
   "title": "Fitness studio",
@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "class-booking",
-      "range": "^0.1",
+      "range": ">=0.1.1 <0.2.0",
       "grant": "all"
     },
     {
@@ -45,7 +45,7 @@
   "themes": [
     {
       "name": "kasumi",
-      "range": ">=0.1.0 <1.0.0",
+      "range": ">=0.1.1 <0.3.0",
       "activate": true
     }
   ],

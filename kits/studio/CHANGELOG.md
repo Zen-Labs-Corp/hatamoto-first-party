@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+Needs class-booking 0.1.1 or newer (pay at the desk, Stripe cancellations and the fresh-install
+fixes) and kasumi 0.1.1 or newer; kasumi 0.2 is accepted too. Booking pages show their title once.
+The README now describes the customer retention job and the owner-side delete that class-booking
+already has.
+
 ## 0.1.0
 
 First release: class-booking, appointments, reviews, social-feeds, popups, form-alerts and
