@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const {
   TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
   itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
-  paidText, deskActions, noShowChoice, noShowLabel, noShowMessage, bookingsCsvPath, recordLine, testText,
+  paidText, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
 } = require("./app.js");
 
 assert.deepEqual(TABS, ["desk", "clients", "day", "team", "rooms", "services", "status"]);
@@ -194,6 +194,16 @@ assert.equal(noShowLabel(visit({})), "No-show");
 assert.equal(noShowLabel(visit({ fee: 2000 })), "No-show (20.00 fee)");
 assert.equal(noShowLabel(visit({ fee: 2000 }), 0), "No-show (2000 fee)");
 assert.equal(noShowLabel(visit({ fee: 2000, fee_chargeable: false })), "No-show");
+
+// reveal puts the box in the detail area, scrolls to it and focuses its first button
+{
+  const log = [];
+  const btn = { focus: () => log.push("focus") };
+  const box = { scrollIntoView: (o) => log.push(`scroll ${o.block}`), querySelector: (q) => (q === "button" ? btn : null) };
+  const detail = { replaceChildren: (b) => log.push(b === box ? "place" : "wrong") };
+  reveal(detail, box);
+  assert.deepEqual(log, ["place", "scroll nearest", "focus"]);
+}
 
 // Clients: the record head and the test line
 assert.equal(recordLine({ visits: 3, no_show_count: 1 }), "3 visits \u00b7 1 no-show");

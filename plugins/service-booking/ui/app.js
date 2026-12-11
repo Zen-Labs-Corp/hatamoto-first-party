@@ -503,8 +503,8 @@ function deskRow(row, exp, detail, reload) {
     arrived: () => mark("arrived", row, STRINGS.markedArrived, reload),
     done: () => mark("done", row, STRINGS.markedDone, reload),
     paid: () => detail.replaceChildren(paidForm(row, exp, detail, reload)),
-    noShow: () => detail.replaceChildren(noShowBox(row, exp, detail, reload)),
-    chargeFee: () => detail.replaceChildren(noShowBox(row, exp, detail, reload)),
+    noShow: () => reveal(detail, noShowBox(row, exp, detail, reload)),
+    chargeFee: () => reveal(detail, noShowBox(row, exp, detail, reload)),
     move: () => detail.replaceChildren(moveForm(row, detail, reload)),
   };
   const labels = { arrived: STRINGS.arrived, done: STRINGS.done, paid: STRINGS.paidBtn, noShow: noShowLabel(row, exp), chargeFee: STRINGS.chargeFee, move: STRINGS.move };
@@ -566,6 +566,15 @@ function moveForm(row, detail, reload) {
         reload();
       }), { className: "primary" }),
       button(STRINGS.cancel, () => detail.replaceChildren())));
+}
+
+// reveal shows box in detail, scrolls it into view (the panel sits below the
+// table, often off screen) and focuses its first button.
+function reveal(detail, box) {
+  detail.replaceChildren(box);
+  box.scrollIntoView({ block: "nearest" });
+  const first = box.querySelector("button");
+  if (first) first.focus();
 }
 
 // noShowBox is the no-show confirm. With an agreed fee on a saved card it asks
@@ -1123,7 +1132,7 @@ if (typeof module !== "undefined") {
   module.exports = {
     TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
     itemLabel, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
-    paidText, deskActions, noShowChoice, noShowLabel, noShowMessage, bookingsCsvPath, recordLine, testText,
+    paidText, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
   };
 }
 
