@@ -6,8 +6,8 @@
 {{if $c.single_variant}}<input type="hidden" name="variant" value="{{$c.single_variant}}">
 {{end}}{{if $c.variants}}<fieldset class="cart-buy__variants"><legend>{{$c.option_label}}</legend>{{range $c.variants}}<label>{{if .disabled}}<input type="radio" name="variant" value="{{.key}}" disabled>{{else if .checked}}<input type="radio" name="variant" value="{{.key}}" checked>{{else}}<input type="radio" name="variant" value="{{.key}}">{{end}} {{.label}}</label>{{end}}</fieldset>
 {{end}}{{if $c.stock_text}}<p class="cart-buy__stock">{{$c.stock_text}}</p>
-{{end}}<input class="cart-buy__qty" type="number" name="qty" min="{{$c.qty_min}}" max="{{$c.qty_max}}" step="{{$c.qty_step}}" value="{{$c.qty_min}}">{{if $c.qty_steps}} <span>(steps of {{$c.qty_step}})</span>{{end}}
+{{end}}<label>Quantity <input class="cart-buy__qty" type="number" name="qty" min="{{$c.qty_min}}" max="{{$c.qty_max}}" step="{{$c.qty_step}}" value="{{$c.qty_min}}">{{if $c.qty_steps}} <span>(steps of {{$c.qty_step}})</span>{{end}}</label>
 {{if $c.sold_out}}<button class="cart-button cart-buy__add" type="submit" disabled>Add to cart</button>{{else}}<button class="cart-button cart-buy__add" type="submit">Add to cart</button>{{end}}</form>
 {{if $c.in_cart_text}}<p class="cart-buy__incart">{{$c.in_cart_text}} · <a href="/cart">View cart</a></p>
-{{end}}{{if $c.message}}<p class="cart-notice">{{$c.message}}</p>
+{{end}}{{if $c.message}}<p class="cart-notice" role="alert">{{$c.message}}</p>
 {{end}}</div>{{end}}

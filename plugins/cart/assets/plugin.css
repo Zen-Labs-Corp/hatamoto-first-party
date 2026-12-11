@@ -1,7 +1,7 @@
 .cart{margin:1.5rem 0}
 .cart-buy__variants{border:0;margin:0 0 1rem;padding:0}
 .cart-buy__variants label{display:block;margin:.25rem 0}
-.cart-buy__qty{width:5em}
+.cart-buy__qty{display:block;width:5em;margin:.25rem 0 .5rem}
 .cart-button{display:inline-block;padding:.6rem 1.2rem;border:1px solid currentColor;border-radius:.3rem;background:transparent;color:inherit;font:inherit;cursor:pointer;text-decoration:none}
 .cart-button[disabled]{opacity:.5;cursor:default}
 .cart-specs{border-collapse:collapse;margin:1rem 0}

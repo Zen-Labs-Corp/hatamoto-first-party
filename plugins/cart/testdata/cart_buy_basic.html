@@ -3,7 +3,7 @@
 <form action="/p/cart/add" method="post"><input type="hidden" name="entry" value="p1">
 <fieldset class="cart-buy__variants"><legend>Colour</legend><label><input type="radio" name="variant" value="moss" checked> Moss, £14</label><label><input type="radio" name="variant" value="sand"> Sand, £7.50</label><label><input type="radio" name="variant" value="ink" disabled> Ink, sold out</label><label><input type="radio" name="variant" value="clay"> Clay, £20</label></fieldset>
 <p class="cart-buy__stock">Only 2 left in Sand</p>
-<input class="cart-buy__qty" type="number" name="qty" min="1" max="99" step="1" value="1">
+<label>Quantity <input class="cart-buy__qty" type="number" name="qty" min="1" max="99" step="1" value="1"></label>
 <button class="cart-button cart-buy__add" type="submit">Add to cart</button></form>
 <p class="cart-buy__incart">2 items in your cart · <a href="/cart">View cart</a></p>
 </div>
