@@ -20,7 +20,21 @@ Your team and your services come from pages: a `team-member` page for each perso
 
 The owner and editor roles can use Day (phone bookings, blocks, time off), Status, and read Team, Rooms and Services. Only the owner can change people, hours, rooms and service rules.
 
-The six booking page paths `/appointments`, `/appointments/details`, `/appointments/confirmed`, `/my-appointment`, `/gift-vouchers` and `/voucher` are reserved now and render nothing until online booking ships, so a site that already has its own page at one of them must move it. The template functions `price_line`, `bookable` and `staff_line` render nothing yet.
+The six booking page paths `/appointments`, `/appointments/details`, `/appointments/confirmed`, `/my-appointment`, `/gift-vouchers` and `/voucher` are reserved now and render nothing until online booking ships, so a site that already has its own page at one of them must move it.
+
+### Menu, team and Book buttons
+
+A theme shows your menu through three sections, called with `section-dispatch` (without the plugin they print only an HTML comment):
+
+- `service_menu` lists the services, grouped by category. Content: `category` (only that category) and `title`.
+- `team_grid` lists the team, with photo, role, specialities and days in. Content: `title`.
+- `book_button` prints a price and a Book link for one service or person. Content: `service` and `staff` (an entry id or slug) and `label`.
+
+Categories follow their first service in **Order** (lowest first, then the newest published page); services without a category come last, under no heading. A price shows as `68` for one price, `52 to 64` when the page sets a higher `price_to`, and `from 52` when the people who do the service are priced differently; there is no currency code, the theme can add a symbol. Each line also shows the length (`1 h 30`), who does it (their roles, else their names) and the page's price note.
+
+A service that can be booked online has a Book link to `/appointments?service=<id>`. A team member who takes bookings has `Book with <name>` to `/appointments?staff=<id>`; with both, `book_button` links to `/appointments?service=<id>&staff=<id>`. The link opens the appointments page; the booking itself comes in a later version.
+
+Search engines: a service page gets `Service` structured data with an offer, and the home page gets your list of services and a Book action, each only when the site does not print one already. The plugin never sets what kind of business you are.
 
 ## Settings
 
@@ -93,6 +107,10 @@ The retention job ships in a later version; until then nothing is deleted automa
 - The day view shows one day at a time; there is no week view and no dragging.
 - The Status tab lists up to 200 people and 200 services.
 - The admin page runs in a frame that cannot download or print.
+- The menu and the team grid list up to 100 services and 100 people; the home page's service list has up to 50.
+- The menu and the grid read your published pages and are refreshed at most every 15 seconds, then kept with the page (5 minutes by default). A page you just saved shows its Book link after the plugin has copied it (within a minute, or when the admin page opens). Changes made only in Appointments (per-person prices, who does what, online booking on or off) reach a cached page after the page cache time.
+- Pages of every language are listed, so a site with translated service pages shows each service once per language.
+- The menu shows no next free time.
 
 ## Build
 
