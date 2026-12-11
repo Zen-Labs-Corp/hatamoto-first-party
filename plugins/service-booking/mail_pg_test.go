@@ -331,3 +331,87 @@ func TestCancelledMailSaysWhatHappenedToTheDeposit(t *testing.T) {
 		t.Errorf("plain mail = %+v %v %v", m, ok, err)
 	}
 }
+
+const feeClient = "Ana@Example.test"
+
+// feeMailSalon is a no-show card booking with mail recorded.
+func feeMailSalon(t *testing.T) (*pgEnvT, *fakeStripe, *sentMail, int64) {
+	t.Helper()
+	e, fs, id := noShowSalon(t)
+	e.settings = withKeys(mailSettings)
+	return e, fs, withMail(t), id
+}
+
+func TestPaymentLinkMailSentOnce(t *testing.T) {
+	_, fs, rec, id := feeMailSalon(t)
+	fs.failPath(paymentIntents, 402, scaBody)
+	if res, _ := chargeNoShow(id, "owner"); res.Outcome != feeLinkSent {
+		t.Fatalf("result = %+v", res)
+	}
+	mailCron(time.Minute)
+	mailCron(time.Minute)
+	got := rec.to(feeClient, "Please confirm the no-show fee for your visit on")
+	if len(got) != 1 {
+		t.Fatalf("%d payment_link mails: %+v", len(got), rec.all())
+	}
+	m := got[0]
+	for _, want := range []string{"a no-show fee of 30 EUR applies", "https://checkout.stripe.com/c/pay/cs_test_fake", "Hello Ana,"} {
+		if !strings.Contains(m.Text, want) || !strings.Contains(m.HTML, want) {
+			t.Errorf("mail lacks %q:\n%s", want, m.Text)
+		}
+	}
+	if strings.Contains(m.Text, "my-appointment") || strings.Contains(m.Text, "pm_") || strings.Contains(m.Text, "cus_") {
+		t.Errorf("mail carries a manage link or a Stripe id:\n%s", m.Text)
+	}
+}
+
+func TestPaymentLinkMailSkippedWhenPaidOrLapsed(t *testing.T) {
+	for name, sql := range map[string]string{
+		"paid":   `UPDATE sbk_payments SET status = 'paid' WHERE kind = 'fee'`,
+		"lapsed": `UPDATE sbk_payments SET session_expires_at = '2027-01-01 11:00:00+00' WHERE kind = 'fee'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, fs, rec, id := feeMailSalon(t)
+			fs.failPath(paymentIntents, 402, scaBody)
+			if res, _ := chargeNoShow(id, "owner"); res.Outcome != feeLinkSent {
+				t.Fatalf("result = %+v", res)
+			}
+			seed(t, e, sql)
+			mailCron(time.Minute)
+			if got := rec.to(feeClient, "Please confirm"); len(got) != 0 {
+				t.Errorf("sent: %+v", got)
+			}
+			if n := count(t, e, `SELECT count(*) FROM sbk_mail_queue WHERE kind = 'payment_link' AND sent_at IS NOT NULL`); n != 1 {
+				t.Error("the skipped row is not closed")
+			}
+		})
+	}
+}
+
+func TestNoShowFeeMailAfterCharge(t *testing.T) {
+	_, _, rec, id := feeMailSalon(t)
+	if res, _ := chargeNoShow(id, "owner"); res.Outcome != feeCharged {
+		t.Fatalf("result = %+v", res)
+	}
+	mailCron(time.Minute)
+	mailCron(time.Minute)
+	got := rec.to(feeClient, "No-show fee for your visit on")
+	if len(got) != 1 || !strings.Contains(got[0].Text, "a no-show fee of 30 EUR was charged to your saved card.") {
+		t.Fatalf("mails = %+v", rec.all())
+	}
+	if strings.Contains(got[0].Text, "pi_") || strings.Contains(got[0].Text, "card ending") {
+		t.Errorf("card or Stripe details in the mail:\n%s", got[0].Text)
+	}
+}
+
+func TestNoShowFeeMailNotSentUnlessPaid(t *testing.T) {
+	e, _, rec, id := feeMailSalon(t)
+	if res, _ := chargeNoShow(id, "owner"); res.Outcome != feeCharged {
+		t.Fatalf("result = %+v", res)
+	}
+	seed(t, e, `UPDATE sbk_payments SET status = 'refund_due' WHERE kind = 'fee'`)
+	mailCron(time.Minute)
+	if got := rec.to(feeClient, "No-show fee"); len(got) != 0 {
+		t.Errorf("sent: %+v", got)
+	}
+}
