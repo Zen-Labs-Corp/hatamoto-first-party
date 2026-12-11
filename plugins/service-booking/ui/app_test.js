@@ -176,7 +176,7 @@ assert.equal(noShowMessage("charged", 3000, 2), "Fee of 30.00 charged.");
 assert.equal(noShowMessage("charged", 3000, 0), "Fee of 3000 charged.");
 assert.equal(noShowMessage("link_sent", 3000, 2), "The bank asked the client to confirm. A payment link was emailed.");
 assert.equal(noShowMessage("declined", 0, 2), "The card was declined. No fee was charged.");
-assert.equal(noShowMessage("already", 0, 2), "The fee was already charged.");
+assert.equal(noShowMessage("already", 0, 2), "A fee for this visit is already in progress, paid or refunded.");
 assert.equal(noShowMessage("not_allowed", 0, 2), "No agreed fee or card on file. Marked as no-show.");
 assert.equal(noShowMessage("not_configured", 0, 2), "Online payment is not set up. Marked as no-show.");
 assert.equal(noShowMessage("unavailable", 0, 2), "Stripe did not answer. Marked as no-show; try the charge again later.");

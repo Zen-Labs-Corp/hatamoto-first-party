@@ -68,7 +68,7 @@ const NO_SHOW_OUTCOMES = {
   charged: "Fee of {amount} charged.",
   link_sent: "The bank asked the client to confirm. A payment link was emailed.",
   declined: "The card was declined. No fee was charged.",
-  already: "The fee was already charged.",
+  already: "A fee for this visit is already in progress, paid or refunded.",
   not_allowed: "No agreed fee or card on file. Marked as no-show.",
   not_configured: "Online payment is not set up. Marked as no-show.",
   unavailable: "Stripe did not answer. Marked as no-show; try the charge again later.",
