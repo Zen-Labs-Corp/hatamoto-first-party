@@ -86,3 +86,47 @@ func TestPGDayA4(t *testing.T) {
 		t.Errorf("me = %d %v", code, body)
 	}
 }
+
+// A person or room that is no longer bookable keeps its column on a day where
+// it still has a booking, a block or time off, and only on those days.
+func TestPGDayKeepsInactiveOwnersWithItems(t *testing.T) {
+	e := openPG(t)
+	seedSalon(t, e)
+	book := `{"op":"save","row":{"date":"2027-01-12","start":"10:00","service_id":"cut","staff_id":1,"resource_id":1,"name":"Ana","email":"ana@example.test","phone":"123"}}`
+	if code, body := adminPost(t, "/admin/bookings", nil, asOwner, book); code != http.StatusOK {
+		t.Fatalf("booking = %d %v", code, body)
+	}
+	off := `{"op":"save","row":{"staff_id":2,"first_day":"2027-01-12","last_day":"2027-01-12","note":"Away"}}`
+	if code, body := adminPost(t, "/admin/time-off", nil, asOwner, off); code != http.StatusOK {
+		t.Fatalf("time off = %d %v", code, body)
+	}
+	seed(t, e, `UPDATE sbk_staff SET bookable = false WHERE id = 1`)
+	seed(t, e, `UPDATE sbk_staff SET active = false WHERE id = 2`)
+	seed(t, e, `UPDATE sbk_resources SET active = false`)
+
+	cols := func(date, key string) map[string]map[string]any {
+		_, body := adminGet(t, "/admin/day", asEditor, map[string][]string{"date": {date}})
+		out := map[string]map[string]any{}
+		for _, c := range body[key].([]any) {
+			m := c.(map[string]any)
+			out[m["name"].(string)] = m
+		}
+		return out
+	}
+	staff := cols("2027-01-12", "staff")
+	for _, name := range []string{"Priya", "Mia"} {
+		c := staff[name]
+		if c == nil || c["inactive"] != true || len(c["items"].([]any)) != 1 {
+			t.Errorf("%s = %v, want an inactive column with its item", name, c)
+		}
+	}
+	if r := cols("2027-01-12", "resources")["Room 1"]; r == nil || r["inactive"] != true || len(r["items"].([]any)) != 1 {
+		t.Errorf("room = %v", r)
+	}
+	if s := cols("2027-01-13", "staff"); len(s) != 0 {
+		t.Errorf("an empty day lists %v", s)
+	}
+	if r := cols("2027-01-13", "resources"); len(r) != 0 {
+		t.Errorf("an empty day lists rooms %v", r)
+	}
+}

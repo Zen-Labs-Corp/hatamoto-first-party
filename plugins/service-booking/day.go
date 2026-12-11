@@ -39,15 +39,31 @@ func dayItemsSQL(kind, id string) string {
    ) t ORDER BY starts_at LIMIT 300) u), '[]'::jsonb)`
 }
 
+// dayBusySQL is true when the owner (kind, id expression) has a booking, a
+// block or time off in [$1, $2). Such an owner keeps its column even when it
+// is no longer active or bookable, so its appointments stay reachable.
+func dayBusySQL(kind, id string) string {
+	itemFilter, timeOff := "bi.staff_id = "+id, ` OR EXISTS (SELECT 1 FROM sbk_time_off o WHERE o.staff_id = `+id+
+		` AND o.starts_at < $2::timestamptz AND o.ends_at > $1::timestamptz)`
+	if kind == "resource" {
+		itemFilter, timeOff = "bi.resource_id = "+id, ""
+	}
+	return `(EXISTS (SELECT 1 FROM sbk_booking_items bi JOIN sbk_bookings b ON b.id = bi.booking_id
+      WHERE ` + itemFilter + ` AND b.status NOT IN ('cancelled', 'expired')
+        AND bi.starts_at < $2::timestamptz AND bi.ends_at + make_interval(mins => bi.buffer_after_minutes) > $1::timestamptz)
+    OR EXISTS (SELECT 1 FROM sbk_blocks k WHERE k.owner_kind = '` + kind + `' AND k.owner_id = ` + id + `
+      AND k.starts_at < $2::timestamptz AND k.ends_at > $1::timestamptz)` + timeOff + `)`
+}
+
 var daySQL = `SELECT jsonb_build_object(
- 'staff', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', st.id, 'name', st.name,
+ 'staff', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', st.id, 'name', st.name, 'inactive', NOT (st.active AND st.bookable),
      'hours', COALESCE((SELECT jsonb_agg(jsonb_build_object('start', h.start_minute, 'end', h.end_minute) ORDER BY h.start_minute)
         FROM sbk_hours h WHERE h.staff_id = st.id AND h.weekday = $3::int), '[]'::jsonb),
      'items', ` + dayItemsSQL("staff", "st.id") + `) ORDER BY st.sort, st.name, st.id)
-   FROM (SELECT * FROM sbk_staff WHERE active AND bookable ORDER BY sort, name, id LIMIT 100) st), '[]'::jsonb),
- 'resources', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', rs.id, 'name', rs.name,
+   FROM (SELECT * FROM sbk_staff WHERE (active AND bookable) OR ` + dayBusySQL("staff", "sbk_staff.id") + ` ORDER BY sort, name, id LIMIT 100) st), '[]'::jsonb),
+ 'resources', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', rs.id, 'name', rs.name, 'inactive', NOT rs.active,
      'items', ` + dayItemsSQL("resource", "rs.id") + `) ORDER BY rs.sort, rs.name, rs.id)
-   FROM (SELECT * FROM sbk_resources WHERE active ORDER BY sort, name, id LIMIT 100) rs), '[]'::jsonb))`
+   FROM (SELECT * FROM sbk_resources WHERE active OR ` + dayBusySQL("resource", "sbk_resources.id") + ` ORDER BY sort, name, id LIMIT 100) rs), '[]'::jsonb))`
 
 type dayItemIn struct {
 	Kind     string `json:"kind"`
@@ -61,10 +77,11 @@ type dayItemIn struct {
 }
 
 type dayOwnerIn struct {
-	ID    int64       `json:"id"`
-	Name  string      `json:"name"`
-	Hours []dayHour   `json:"hours"`
-	Items []dayItemIn `json:"items"`
+	ID       int64       `json:"id"`
+	Name     string      `json:"name"`
+	Inactive bool        `json:"inactive"`
+	Hours    []dayHour   `json:"hours"`
+	Items    []dayItemIn `json:"items"`
 }
 
 type dayHour struct {
@@ -92,10 +109,12 @@ type dayItem struct {
 }
 
 type dayOwner struct {
-	ID    int64        `json:"id"`
-	Name  string       `json:"name"`
-	Hours []dayHourOut `json:"hours,omitempty"`
-	Items []dayItem    `json:"items"`
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	// Inactive marks a column kept only because it has something that day.
+	Inactive bool         `json:"inactive,omitempty"`
+	Hours    []dayHourOut `json:"hours,omitempty"`
+	Items    []dayItem    `json:"items"`
 }
 
 // localMinutes is the wall clock minutes after the local midnight that starts
@@ -146,7 +165,7 @@ func dayItems(in []dayItemIn, from, to time.Time, loc *time.Location) []dayItem 
 func dayOwners(in []dayOwnerIn, from, to time.Time, loc *time.Location) []dayOwner {
 	out := make([]dayOwner, 0, len(in))
 	for _, o := range in {
-		c := dayOwner{ID: o.ID, Name: o.Name, Items: dayItems(o.Items, from, to, loc)}
+		c := dayOwner{ID: o.ID, Name: o.Name, Inactive: o.Inactive, Items: dayItems(o.Items, from, to, loc)}
 		for _, h := range o.Hours {
 			c.Hours = append(c.Hours, dayHourOut{clockText(h.Start), clockText(h.End)})
 		}

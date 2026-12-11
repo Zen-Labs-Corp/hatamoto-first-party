@@ -29,7 +29,7 @@ const STRINGS = {
   does: "Does", doesNone: "Nobody has chosen what this person does yet. Set it on the Services tab.",
   seeServices: "Services tab", addPerson: "Add a person without a page", bookable: "Bookable",
   roomsHead: "Rooms and stations", roomsHint: "A service can need one of these rooms. Rooms are checked together with the person.",
-  kind: "Kind", order: "Order", active: "In use", noRooms: "No rooms yet.",
+  inactiveCol: "not bookable", kind: "Kind", order: "Order", active: "In use", noRooms: "No rooms yet.",
   servicesHint: "Name, length and price come from the service page.",
   needsRoom: "Needs room or station", whoDoes: "Who does it", buffer: "Buffer after (min)", payment: "Payment",
   payNone: "No payment online", payDeposit: "Deposit", payCard: "Card on file",
@@ -316,7 +316,7 @@ function dayGrid(columns, detail, reload) {
       const bufferEnd = Math.min(1440, clockToMin(it.end) + (it.buffer_after_minutes || 0));
       if (bufferEnd > clockToMin(it.end) && bufferEnd <= clockToMin(range.end)) b.append(place(el("div", { className: "buffer" }, ""), it.end, minToClock(bufferEnd)));
     }
-    cols.push(el("div", { className: "col" }, el("div", { className: "head", textContent: c.name }), b));
+    cols.push(el("div", { className: "col" }, el("div", { className: "head", textContent: c.inactive ? `${c.name} (${STRINGS.inactiveCol})` : c.name }), b));
   }
   return el("div", { className: "day-scroll" }, el("div", { className: "day" }, ...cols));
 }

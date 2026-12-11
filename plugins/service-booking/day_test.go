@@ -118,3 +118,15 @@ func TestDayDSTWeekday(t *testing.T) {
 		t.Error("hours are not filtered by weekday")
 	}
 }
+
+func TestDayPassesInactiveFlag(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) {
+		return `{"staff":[{"id":1,"name":"Mia","inactive":true,"items":[]},{"id":2,"name":"Priya","items":[]}],"resources":[]}`, nil
+	}
+	_, body := adminGet(t, "/admin/day", asOwner, map[string][]string{"date": {"2027-01-15"}})
+	s := body["staff"].([]any)
+	if s[0].(map[string]any)["inactive"] != true || s[1].(map[string]any)["inactive"] != nil {
+		t.Errorf("staff = %v", s)
+	}
+}
