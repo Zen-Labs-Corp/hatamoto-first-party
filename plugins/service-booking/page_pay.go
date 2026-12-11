@@ -48,7 +48,7 @@ func pagePay(p sdk.PageContext, set settings, key []byte, secret string, h *held
 		"steps": flowSteps(3, true), "title": "Secure your booking", "token": p.Query[qToken],
 		"summary":     summaryText(lines, h.StaffName, set.Loc, v.Currency),
 		"action":      routePrefix + routePay,
-		"agree_label": "I agree to this policy.",
+		"agree_label": "I agree to the cancellation policy",
 	}
 	if until := parseUTC(h.ExpiresAt); !until.IsZero() {
 		c["held_until"] = "We hold this time until " + until.In(set.Loc).Format("15:04 MST") + "."
@@ -66,7 +66,7 @@ func pagePay(p sdk.PageContext, set settings, key []byte, secret string, h *held
 	default:
 		c["card_text"] = "We save your card with Stripe. Nothing is charged now."
 		c["fee_text"] = "If you miss the visit without cancelling, a " + amountText(v.Fee, v.Currency) + " no-show fee is charged."
-		c["agree_label"] = "I agree to the no-show fee."
+		c["agree_label"] = "I agree"
 		c["button"] = "Save card and book"
 	}
 	if v.URL != nil && checkoutURLOK(*v.URL) {

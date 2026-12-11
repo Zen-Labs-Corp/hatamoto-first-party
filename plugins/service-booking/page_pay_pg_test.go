@@ -14,7 +14,7 @@ func TestPGPagePayDeposit(t *testing.T) {
 	c := b.Content
 	if b.Type != "sbk_pay" || c["title"] != "Secure your booking" || c["deposit_label"] != "Deposit (25%)" || c["to_pay"] != "20 EUR" ||
 		c["policy"] != "You can move or cancel free until Wed 13 Jan, 10:00. After that the deposit is kept." ||
-		c["button"] != "Pay deposit" || c["pay_href"] != nil || c["action"] != routePrefix+routePay {
+		c["button"] != "Pay deposit" || c["agree_label"] != "I agree to the cancellation policy" || c["pay_href"] != nil || c["action"] != routePrefix+routePay {
 		t.Fatalf("pay content = %s", contentJSON(b))
 	}
 	if !strings.Contains(c["summary"].(string), "80 EUR in total.") {
@@ -65,7 +65,7 @@ func TestPGPagePayCard(t *testing.T) {
 	c := b.Content
 	if b.Type != "sbk_pay" || c["card_text"] != "We save your card with Stripe. Nothing is charged now." ||
 		c["fee_text"] != "If you miss the visit without cancelling, a 30 EUR no-show fee is charged." || c["button"] != "Save card and book" ||
-		c["to_pay"] != nil || c["policy"] != nil {
+		c["agree_label"] != "I agree" || c["to_pay"] != nil || c["policy"] != nil {
 		t.Fatalf("card content = %s", contentJSON(b))
 	}
 	html := renderFlow(t, "sbk_pay", c)
