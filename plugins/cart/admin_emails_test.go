@@ -138,6 +138,7 @@ func TestAdminEmailsRefusals(t *testing.T) {
 		{"unknown name", `{"name":"order_lost","subject":"x"}`},
 		{"unknown key", `{"name":"order_shipped","subject":"x","html":"<b>"}`},
 		{"subject 151", `{"name":"order_shipped","subject":"` + long(151) + `"}`},
+		{"subject 201 bytes", `{"name":"order_shipped","subject":"` + long(101) + `"}`},
 		{"subject newline", `{"name":"order_shipped","subject":"a\nb"}`},
 		{"intro 2001", `{"name":"order_shipped","intro":"` + long(2001) + `"}`},
 		{"footer www", `{"name":"order_shipped","footer":"see www.example.com"}`},
@@ -155,9 +156,9 @@ func TestAdminEmailsRefusals(t *testing.T) {
 			t.Errorf("%s: wrote to the db", c.name)
 		}
 	}
-	// the longest allowed texts pass
+	// the longest allowed texts pass (100 é is 200 bytes, the subject byte cap)
 	h := emailsHost(t, "{}")
-	if code, m := emailCall(t, "POST", "/admin/emails", "owner", "", `{"name":"order_shipped","subject":"`+long(150)+`","intro":"`+long(2000)+`","footer":"`+long(2000)+`"}`); code != 200 {
+	if code, m := emailCall(t, "POST", "/admin/emails", "owner", "", `{"name":"order_shipped","subject":"`+long(100)+`","intro":"`+long(2000)+`","footer":"`+long(2000)+`"}`); code != 200 {
 		t.Errorf("limits: %d %v", code, m)
 	}
 	_ = h
