@@ -253,3 +253,45 @@ func TestManagePageNoShowNotice(t *testing.T) {
 		t.Errorf("no-show page = %s", contentJSON(page))
 	}
 }
+
+// A refund Stripe refuses for good must not hold back the refunds behind it:
+// the good row is refunded, the refused one waits with its attempts counted,
+// and at the cap it becomes refund_failed and the Status tab warns.
+func TestRefundRefusedRowDoesNotBlockOthers(t *testing.T) {
+	e, _, _, id := confirmedDeposit(t, "")
+	seed(t, e, `UPDATE sbk_payments SET status = 'refund_due', stripe_intent_id = 'pi_bad' WHERE booking_id = $1`, id)
+	seed(t, e, `INSERT INTO sbk_payments (booking_id, kind, method, stripe_intent_id, amount_cents, currency, status)
+      VALUES ($1, 'deposit', 'card', 'pi_good', 1500, 'EUR', 'refund_due')`, id)
+	base := callHost
+	t.Cleanup(func() { callHost = base })
+	callHost = func(fn string, args, out any) error {
+		if a, _ := args.(map[string]any); fn == sdk.FnHTTPFetch && strings.Contains(a["body"].(string), "payment_intent=pi_bad") {
+			return jsonInto(`{"status":400,"body":"{}"}`, out)
+		}
+		return base(fn, args, out)
+	}
+	if err := runRefunds(newDeadline(6*time.Second), 0); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE stripe_intent_id = 'pi_good' AND status = 'refunded'`); n != 1 {
+		t.Error("the row behind the refused one is not refunded")
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE stripe_intent_id = 'pi_bad' AND status = 'refund_due'
+      AND refund_attempts = 1 AND refund_error = 'provider_refused' AND refund_next_at > now()`); n != 1 {
+		t.Error("the refused attempt is not recorded with a back-off")
+	}
+	seed(t, e, `UPDATE sbk_payments SET refund_next_at = now() - interval '1 minute' WHERE stripe_intent_id = 'pi_bad'`)
+	for i := 0; i < refundMaxAttempts; i++ {
+		seed(t, e, `UPDATE sbk_payments SET refund_next_at = now() - interval '1 minute' WHERE stripe_intent_id = 'pi_bad' AND status = 'refund_due'`)
+		if err := runRefunds(newDeadline(6*time.Second), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_payments WHERE stripe_intent_id = 'pi_bad' AND status = 'refund_failed' AND refund_attempts = $1`, int64(refundMaxAttempts)); n != 1 {
+		t.Error("the row did not stop at the cap")
+	}
+	_, body := adminGet(t, "/admin/status", asOwner, nil)
+	if w, _ := body["warnings"].([]any); len(w) != 1 || !strings.Contains(w[0].(string), "refused by Stripe") {
+		t.Errorf("warnings = %v", body["warnings"])
+	}
+}

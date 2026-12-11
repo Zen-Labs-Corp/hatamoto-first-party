@@ -28,6 +28,7 @@ func serveStatus(u *sdk.HTTPUser) sdk.HTTPResponse {
  'resources', (SELECT count(*) FROM sbk_resources WHERE active),
  'upcoming_bookings', (SELECT count(*) FROM sbk_bookings WHERE starts_at >= now() AND status IN ('confirmed', 'arrived')),
  'live_holds', (SELECT count(*) FROM sbk_holds WHERE expires_at > now()),
+ 'refunds_failed', (SELECT count(*) FROM sbk_payments WHERE status = 'refund_failed'),
  'services_need_payment', (SELECT count(*) FROM sbk_services WHERE active AND payment_mode <> 'none'),
  'synced_at', (SELECT value FROM sbk_meta WHERE key = 'entries_synced_at'))`, &out)
 	if err != nil {
@@ -43,6 +44,8 @@ func serveStatus(u *sdk.HTTPUser) sdk.HTTPResponse {
 func statusPayments(out map[string]any) {
 	need, _ := out["services_need_payment"].(float64)
 	delete(out, "services_need_payment")
+	failed, _ := out["refunds_failed"].(float64)
+	delete(out, "refunds_failed")
 	keys := loadStripeKeys()
 	out["payments"] = map[string]any{
 		"stripe_ready": keys.ready(), "test_mode": keys.ready() && keys.testMode(), "services_need_payment": int64(need),
@@ -51,6 +54,10 @@ func statusPayments(out map[string]any) {
 	if need > 0 && !keys.ready() {
 		warnings = append(warnings, "Online payment is not set up: "+strconv.FormatInt(int64(need), 10)+
 			" services that take a deposit or a card show Call to book. Add the Stripe keys in Settings.")
+	}
+	if failed > 0 {
+		warnings = append(warnings, strconv.FormatInt(int64(failed), 10)+
+			" refunds were refused by Stripe and gave up after repeated tries. Refund them in the Stripe dashboard.")
 	}
 	out["warnings"] = warnings
 }

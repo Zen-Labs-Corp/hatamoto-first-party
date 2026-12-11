@@ -16,6 +16,9 @@ CREATE TABLE sbk_payments (
   refunded_cents bigint NOT NULL DEFAULT 0 CHECK (refunded_cents >= 0),
   currency text NOT NULL CHECK (length(currency) = 3),
   status text NOT NULL CHECK (length(status) BETWEEN 1 AND 20),
+  refund_attempts int NOT NULL DEFAULT 0,
+  refund_next_at timestamptz,
+  refund_error text CHECK (refund_error IS NULL OR length(refund_error) <= 40),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT sbk_payments_session_key UNIQUE (stripe_session_id)
