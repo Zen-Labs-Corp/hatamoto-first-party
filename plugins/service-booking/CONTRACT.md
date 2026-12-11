@@ -261,7 +261,7 @@ Plugin `sections/`. The menu sections read plugin data through the funcs of sect
 | Checkout mode `payment` | deposit, voucher purchase | pay, vouchers | |
 | Checkout mode `setup` | card on file | pay | |
 | off-session PaymentIntent | no-show fee | pay | SCA needed: mail `payment_link` |
-| metadata `sbk_kind` | `deposit`, `card`, `voucher`, `fee` | pay | |
+| metadata `sbk_kind` | `deposit`, `card`, `voucher`, `fee`; `fee_link` on the intent metadata only (never on a session) | pay | |
 | metadata `sbk_ref` | booking ref or voucher id | pay | |
 | events | `checkout.session.completed`, `checkout.session.expired`, `payment_intent.succeeded`, `payment_intent.payment_failed`, `charge.refunded` | pay | one row each is also fine |
 | idempotency | by event id in `sbk_webhook_events`; outgoing `Idempotency-Key: sbk-<kind>-<id>-<attempt>`, attempt = the count of earlier `sbk_payments` rows for that booking and kind. `POST /book/pay` and `POST /vouchers/buy` insert a row with `status` `pending` and the `stripe_session_id` when they create each Checkout session, so an expired session still advances the counter and a restarted Checkout is a new key. A voucher purchase has no booking: its key is `sbk-voucher-<voucher id>-<attempt>`, counting that voucher's `sbk_payments` rows | pay | |
