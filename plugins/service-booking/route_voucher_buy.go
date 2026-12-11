@@ -112,8 +112,12 @@ func serveVoucherBuy(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 
 	amount, serviceID, serviceName := int64(0), "", ""
-	if id := formValue(v, "service"); id != "" {
-		if formValue(v, "amount") != "" { // an amount and a treatment: do not guess which one is meant
+	// One radio group picks the kind: "service" takes the treatment, a number or
+	// "other" takes the amount and ignores the treatment, and no choice with a
+	// treatment selected (a ?service= link) takes the treatment.
+	choice, id := formValue(v, "amount"), formValue(v, "service")
+	if choice == "service" || (choice == "" && id != "") {
+		if id == "" {
 			return voucherBuyBack(stepAmount)
 		}
 		var svc struct {
@@ -131,7 +135,7 @@ func serveVoucherBuy(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 		amount, serviceID, serviceName = svc.Price, id, *svc.Name
 	} else {
-		text := formValue(v, "amount")
+		text := choice
 		custom := text == "other"
 		if custom {
 			text = formValue(v, "custom")

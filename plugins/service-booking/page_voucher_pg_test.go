@@ -34,7 +34,7 @@ func TestPGGiftsPageForm(t *testing.T) {
 	}
 	html := renderFlow(t, "sbk_voucher_buy", b.Content)
 	for _, want := range []string{`name="amount" value="25">`, `name="amount" value="50">`, `name="amount" value="100">`,
-		`name="amount" value="other"`, `name="custom"`, `<option value="cut" selected>Cut, 1 h, 68 EUR</option>`, `name="ft" value="`,
+		`name="amount" value="other"`, `name="custom"`, `name="amount" value="service" checked>`, `<option value="cut" selected>Cut, 1 h, 68 EUR</option>`, `name="ft" value="`,
 		`name="website"`, `action="` + routePrefix + routeVoucherBuy + `"`, "from 10 EUR to 500 EUR", `role="alert"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("buy html lacks %q:\n%s", want, html)

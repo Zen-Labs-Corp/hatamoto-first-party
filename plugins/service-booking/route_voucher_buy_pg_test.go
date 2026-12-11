@@ -96,9 +96,19 @@ func TestPGVoucherBuyForATreatment(t *testing.T) {
 	if got := fs.calls(sessions)[0].Form.Get("line_items[0][price_data][unit_amount]"); got != "6800" {
 		t.Errorf("session amount = %s", got)
 	}
-	// A treatment and an amount together are refused, not resolved by guessing.
-	if u := postBuy(t, buyForm(t, "service", "cut")); u.Query().Get("step") != stepAmount {
+	// The treatment radio takes the treatment; it needs one.
+	if u := postBuy(t, buyForm(t, "amount", "service")); u.Query().Get("step") != stepAmount {
+		t.Errorf("treatment radio without a treatment: %s", u)
+	}
+	if u := postBuy(t, buyForm(t, "amount", "service", "service", "cut")); u.Query().Get("step") != "" {
+		t.Errorf("treatment radio: %s", u)
+	}
+	// An amount ticked and then a treatment picked: the amount wins, the treatment is ignored.
+	if u := postBuy(t, buyForm(t, "service", "cut")); u.Query().Get("step") != "" {
 		t.Errorf("amount and treatment: %s", u)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_vouchers WHERE amount_cents = 5000 AND service_id IS NULL`); n != 1 {
+		t.Errorf("an amount with a treatment picked made %d plain 50 vouchers, want 1", n)
 	}
 	// An unpriced or unknown service is refused.
 	for _, svc := range []string{"colour", "nope"} {
@@ -106,7 +116,7 @@ func TestPGVoucherBuyForATreatment(t *testing.T) {
 			t.Errorf("service %s: %s", svc, u)
 		}
 	}
-	if n := count(t, e, `SELECT count(*) FROM sbk_vouchers`); n != 1 {
+	if n := count(t, e, `SELECT count(*) FROM sbk_vouchers`); n != 3 {
 		t.Errorf("%d vouchers", n)
 	}
 }

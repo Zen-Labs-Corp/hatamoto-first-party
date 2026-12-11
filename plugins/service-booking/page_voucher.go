@@ -119,10 +119,13 @@ func pageGifts(p sdk.PageContext, set settings) sdk.PageContext {
 	}
 	want := strings.TrimSpace(p.Query[qService])
 	var treatments []map[string]any
+	chosen := false
 	for _, s := range services {
+		selected := want != "" && (want == s.ID || want == s.Slug)
+		chosen = chosen || selected
 		treatments = append(treatments, map[string]any{
 			"id": s.ID, "name": s.Name, "minutes_text": minutesText(s.Minutes), "price": amountText(s.Price, set.Currency),
-			"selected": want != "" && (want == s.ID || want == s.Slug),
+			"selected": selected,
 		})
 	}
 	var amounts []map[string]any
@@ -132,7 +135,7 @@ func pageGifts(p sdk.PageContext, set settings) sdk.PageContext {
 	lo, hi := set.voucherBoundsMinor()
 	c := map[string]any{
 		"state": "form", "title": "Give a gift voucher", "action": routePrefix + routeVoucherBuy, "ft": formToken(key),
-		"amounts": amounts, "services": treatments,
+		"amounts": amounts, "services": treatments, "service_chosen": chosen,
 		"limits":   "Or choose your own amount, from " + amountText(lo, set.Currency) + " to " + amountText(hi, set.Currency) + ".",
 		"validity": validityText(set.VoucherValidityMonths) + ". Paid by card on Stripe's secure page.",
 	}
