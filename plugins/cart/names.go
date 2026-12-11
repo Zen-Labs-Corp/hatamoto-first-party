@@ -141,6 +141,7 @@ const (
 	maxOptions   = 3   // max_options, a code limit (section 24)
 
 	maxOptionValues   = 20 // values per option
+	maxOptionNameLen  = 40 // characters of an option name
 	maxOptionValueLen = 40 // characters of an option value (option1 to option3)
 	oversellDeny      = "deny"
 	oversellContinue  = "continue"
