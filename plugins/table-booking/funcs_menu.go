@@ -22,6 +22,9 @@ var (
 	boardTime time.Time
 	boardOK   bool
 	boardGen  string
+	// deadGen is a token that did not match after a rebuild: its render is
+	// outdated, and its remaining calls fail without reloading the board.
+	deadGen string
 )
 
 // errBoardChanged is returned by an indexed func whose token no longer matches
@@ -76,10 +79,14 @@ func boardForGen(gen string) (boardView, error) {
 		return boardView{}, err
 	}
 	if boardGen != gen {
+		if gen == deadGen {
+			return boardView{}, errBoardChanged
+		}
 		if b, err = freshBoard(); err != nil {
 			return boardView{}, err
 		}
 		if boardGen != gen {
+			deadGen = gen
 			return boardView{}, errBoardChanged
 		}
 	}

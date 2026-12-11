@@ -320,3 +320,65 @@ func TestSectionNoActionsInStyle(t *testing.T) {
 		}
 	}
 }
+
+// Core blanks a failed func and counts consecutive failures per func; three
+// pause it for 30 s. An edit in the middle of an item must not give one func
+// that many in a row: the board is checked between pairs of item calls.
+func TestSectionMidRenderChangeStaysUnderTheFuncBreaker(t *testing.T) {
+	before := fixtureBoard(euSettings())
+	s := euSettings()
+	s.Notice = "Changed"
+	after := fixtureBoard(s)
+	withBoard(t, before)
+	cur := before
+	boardLoader = func() (boardView, error) { return cur, nil }
+
+	type streak struct{ run, worst int }
+	streaks := map[string]*streak{}
+	funcs := template.FuncMap{"t": sectionFuncs["t"]}
+	itemCalls := 0
+	for name, fn := range sectionFuncs {
+		if name == "t" {
+			continue
+		}
+		st := &streak{}
+		streaks[name] = st
+		call := fn.(func(...any) (string, error))
+		funcs[name] = func(args ...any) (string, error) {
+			if name == "plugin_table_booking_menu_item" {
+				if itemCalls++; itemCalls == 2 { // the first item's diets
+					cur = after
+					invalidateBoard()
+				}
+			}
+			out, err := call(args...)
+			if err != nil {
+				if st.run++; st.run > st.worst {
+					st.worst = st.run
+				}
+				return "", nil
+			}
+			st.run = 0
+			return out, nil
+		}
+	}
+	tpl, err := template.New("menu_board.html").Funcs(funcs).ParseFiles("sections/menu_board.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sb strings.Builder
+	if err := tpl.ExecuteTemplate(&sb, "section-menu_board", map[string]any{"ID": "x", "Content": map[string]any{}}); err != nil {
+		t.Fatal(err)
+	}
+	if itemCalls < 2 {
+		t.Fatalf("the change never happened (%d item calls)", itemCalls)
+	}
+	for name, st := range streaks {
+		if st.worst >= 3 {
+			t.Errorf("%s failed %d times in a row; core pauses a func at 3", name, st.worst)
+		}
+	}
+	if streaks["plugin_table_booking_menu_item"].worst == 0 {
+		t.Error("the change was not noticed")
+	}
+}

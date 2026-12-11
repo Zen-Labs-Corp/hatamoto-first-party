@@ -288,3 +288,29 @@ func TestBoardFieldsAreBoundToTheToken(t *testing.T) {
 		t.Errorf("count of a stale instance = %q, %v; want it rebuilt to 1", got, err)
 	}
 }
+
+// Once a token is known to be outdated, its remaining calls fail at once and
+// do not reload the board.
+func TestOutdatedTokenFailsWithoutReloading(t *testing.T) {
+	h, set := twoVersions(t)
+	gen, _ := boardFunc(rawArgs("gen"))
+	set("Grilled leeks")
+	invalidateBoard()
+	if _, err := indexed(itemFunc)(rawArgs(gen, 0, 0, 0, "name")); !errors.Is(err, errBoardChanged) {
+		t.Fatalf("first call = %v; want errBoardChanged", err)
+	}
+	calls := len(h.entityCalls)
+	for range 5 {
+		if _, err := indexed(itemFunc)(rawArgs(gen, 0, 0, 0, "diets")); !errors.Is(err, errBoardChanged) {
+			t.Fatalf("repeat call = %v; want errBoardChanged", err)
+		}
+	}
+	if n := len(h.entityCalls); n != calls {
+		t.Errorf("repeat calls with a dead token made %d entity calls", n-calls)
+	}
+	// A new render still works.
+	gen2, _ := boardFunc(rawArgs("gen"))
+	if got, err := indexed(itemFunc)(rawArgs(gen2, 0, 0, 0, "name")); got != "Grilled leeks" || err != nil {
+		t.Errorf("new render = %q, %v", got, err)
+	}
+}
