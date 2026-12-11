@@ -127,9 +127,12 @@ var publicRouteRows = []struct{ method, path string }{
 	{"GET", "/portal"},
 }
 
+// manifestVersion is the version plugin.json must declare; a release bumps it here too.
+const manifestVersion = "0.1.1"
+
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "class-booking" || m.Version != "0.1.0" {
+	if m.Name != "class-booking" || m.Version != manifestVersion {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	got := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+\.\d+\.\d+)`).FindSubmatch([]byte(readFile(t, "go.mod")))
@@ -349,7 +352,7 @@ func TestManifestBook(t *testing.T) {
 // TestManifestPay (ISC-A-3): what the payment lane declares and nothing else.
 func TestManifestPay(t *testing.T) {
 	m := loadManifest(t)
-	if m.Version != "0.1.0" || m.SDK != "^0.30" {
+	if m.Version != manifestVersion || m.SDK != "^0.30" {
 		t.Errorf("version %q sdk %q", m.Version, m.SDK)
 	}
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, []string{"db", "entities.read", "http.fetch", "log", "mail.send", "settings"}) {
@@ -399,10 +402,10 @@ func TestManifestPay(t *testing.T) {
 }
 
 // TestManifestDesk: every desk route is non-public with the roles of
-// deskRoutes, and the desk lane adds no permission and no version bump.
+// deskRoutes, and the desk lane adds no permission.
 func TestManifestDesk(t *testing.T) {
 	m := loadManifest(t)
-	if m.Version != "0.1.0" {
+	if m.Version != manifestVersion {
 		t.Errorf("version %q", m.Version)
 	}
 	roles := map[string][]string{}
