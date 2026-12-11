@@ -52,8 +52,8 @@ assert.match(E.whatHappens(null, null)[1], /^Emails go out/);
 assert.equal(E.testToValue({ test_to: "a@example.com" }), "a@example.com");
 assert.equal(E.testToValue({}), "");
 assert.equal(E.testToValue(null), "");
-assert.deepEqual(E.listRows([{ id: 3, name: "Newsletter", count: 5, default_on: true }, { id: 4, name: "Weekly", count: 0 }]),
-  [{ id: 3, name: "Newsletter", count: 5, def: true }, { id: 4, name: "Weekly", count: 0, def: false }]);
+assert.deepEqual(E.listRows([{ id: 3, name: "Newsletter", description: "Monthly note", count: 5, default_on: true }, { id: 4, name: "Weekly", count: 0 }]),
+  [{ id: 3, name: "Newsletter", description: "Monthly note", count: 5, def: true }, { id: 4, name: "Weekly", description: "", count: 0, def: false }]);
 assert.deepEqual(E.listRows(undefined), []);
 
 // ---- Draw the tab on a fake DOM.
@@ -192,25 +192,25 @@ const base = {
 
   // Lists panel: owners see it, with an add row; an editor (403) sees nothing.
   {
-    const lists = [{ id: 3, name: "Newsletter", count: 5, default_on: true }, { id: 4, name: "Weekly", count: 2, default_on: false }];
+    const lists = [{ id: 3, name: "Newsletter", description: "Monthly note", count: 5, default_on: true }, { id: 4, name: "Weekly", count: 2, default_on: false }];
     const d = await draw(base, segments, lists);
     const t = d.root.text();
     assert.ok(t.includes("Email lists") && t.includes("Readers choose their lists"));
     const names = d.root.find((n) => n.tag === "input" && n.type === "text" && !n.hidden).map((n) => n.value);
-    assert.deepEqual(names.slice(0, 2), ["Newsletter", "Weekly"]);
+    assert.deepEqual(names.slice(0, 4), ["Newsletter", "Monthly note", "Weekly", ""]);
     // Every control sits in a label.
     const inLabels = d.root.find((n) => n.tag === "label").flatMap((l) => l.find((n) => n.tag === "input"));
     assert.equal(d.root.find((n) => n.tag === "input" && (n.type === "text" || n.type === "checkbox") && !n.hidden).filter((n) => !inLabels.includes(n)).length, 0);
     const saves = d.root.find((n) => n.tag === "button" && n.textContent === "Save");
     await saves[1].handlers.click(); // saves[0] is the plan Save
-    assert.deepEqual(d.calls.find((c) => c.path === "/admin/lists/3").body, { name: "Newsletter", default_on: true });
+    assert.deepEqual(d.calls.find((c) => c.path === "/admin/lists/3").body, { name: "Newsletter", description: "Monthly note", default_on: true });
     const del = d.root.find((n) => n.tag === "button" && n.textContent === "Delete")[0];
     await del.handlers.click();
     assert.ok(!d.calls.some((c) => c.path.endsWith("/delete")), "the first click only asks");
     await del.handlers.click();
     assert.ok(d.calls.some((c) => c.method === "POST" && c.path === "/admin/lists/3/delete"));
     await d.root.find((n) => n.tag === "button" && n.textContent === "Add list")[0].handlers.click();
-    assert.deepEqual(d.calls.find((c) => c.method === "POST" && c.path === "/admin/lists").body, { name: "", default_on: true });
+    assert.deepEqual(d.calls.find((c) => c.method === "POST" && c.path === "/admin/lists").body, { name: "", description: "", default_on: true });
   }
   {
     const d = await draw(base, segments, "forbidden");
