@@ -50,3 +50,43 @@ const liveHitsCTE = `hit AS (SELECT c.owner_kind, c.owner_id, min(c.cell_start) 
  WHERE c.cell_start >= w.s AND c.cell_start < w.e
    AND NOT (c.booking_id IS NULL AND c.block_id IS NULL AND c.time_off_id IS NULL AND COALESCE(c.expires_at <= now(), false))
  GROUP BY 1, 2, 5, 6 ORDER BY 3 LIMIT 20)`
+
+// occupier describes a parent row (a block or a time off) that takes the cells
+// of one owner. cols and vals fill the parent insert; vals may use bid (the
+// new id), w (s, e) and the arguments below.
+type occupier struct {
+	table, seq, refCol, cols, vals string
+}
+
+// occupySQL builds the one statement that takes every 5-minute cell of one
+// owner between $3 and $4 for a parent row, or takes nothing. $1 is the owner
+// kind (staff or resource), $2 the owner id, $3 and $4 the instants, $5 the
+// note, $6 who. The answer holds target_ok, the new id and the hits that
+// refused it. A cell taken by a concurrent statement leaves the count short,
+// and the parent's count check refuses the row.
+func occupySQL(o occupier) string {
+	return `WITH w AS (SELECT $3::timestamptz AS s, $4::timestamptz AS e),
+ own AS (SELECT $1::text AS kind, $2::bigint AS id),
+ target AS (SELECT CASE WHEN $1::text = 'staff'
+     THEN EXISTS (SELECT 1 FROM sbk_staff WHERE id = $2::bigint AND active)
+     ELSE EXISTS (SELECT 1 FROM sbk_resources WHERE id = $2::bigint AND active) END AS ok),
+ ` + liveHitsCTE + `,
+ ok AS (SELECT 1 AS one FROM target WHERE ok AND NOT EXISTS (SELECT 1 FROM hit)),
+ bid AS (SELECT nextval('` + o.seq + `') AS id FROM ok),
+ c AS (INSERT INTO sbk_cells (owner_kind, owner_id, cell_start, ` + o.refCol + `)
+   SELECT own.kind, own.id, g, bid.id FROM own, bid, w, generate_series(w.s, w.e - interval '5 minutes', interval '5 minutes') g
+   ON CONFLICT ON CONSTRAINT sbk_cells_owner_cell DO UPDATE SET ` + o.refCol + ` = EXCLUDED.` + o.refCol + `, hold_id = NULL, expires_at = NULL
+     WHERE ` + freeCellCond + `
+   RETURNING 1),
+ p AS (INSERT INTO ` + o.table + ` (id, ` + o.cols + `, starts_at, ends_at, note, cells_wanted, cells_taken, created_by)
+   SELECT bid.id, ` + o.vals + `, w.s, w.e, $5::text, (extract(epoch FROM w.e - w.s) / 300)::int, (SELECT count(*) FROM c), $6::text
+   FROM bid, w RETURNING id)
+SELECT jsonb_build_object('target_ok', (SELECT ok FROM target), 'id', (SELECT id FROM p),
+  'hits', COALESCE((SELECT jsonb_agg(jsonb_build_object('kind', kind, 'first', first, 'end', e)) FROM hit), '[]'::jsonb))`
+}
+
+type occupyOut struct {
+	TargetOK bool      `json:"target_ok"`
+	ID       *int64    `json:"id"`
+	Hits     []cellHit `json:"hits"`
+}

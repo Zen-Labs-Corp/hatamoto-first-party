@@ -38,6 +38,14 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 		return serveServiceWrite(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/admin/bookings":
 		return servePhoneBook(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/blocks":
+		return serveBlockSave(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/blocks/{id}/delete":
+		return serveBlockDelete(r), true
+	case get && r.Pattern == "/admin/time-off":
+		return serveTimeOffList(r), true
+	case r.Method == http.MethodPost && r.Pattern == "/admin/time-off":
+		return serveTimeOffWrite(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }
