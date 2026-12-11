@@ -52,3 +52,16 @@ func TestAdminMeReportsCurrencyExponent(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminMeSettingsErrorIsUnavailable(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{` // the settings.get answer does not decode: a host error
+	h.answer = func(call) (string, error) { return `{}`, nil }
+	code, body := adminGet(t, "/admin/me", asOwner, nil)
+	if code != http.StatusServiceUnavailable {
+		t.Fatalf("settings error = %d %v, want 503", code, body)
+	}
+	if _, ok := body["currency_exp"]; ok {
+		t.Errorf("currency_exp reported on a settings error: %v", body)
+	}
+}

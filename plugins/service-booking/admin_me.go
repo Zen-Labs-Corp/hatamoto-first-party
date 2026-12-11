@@ -34,7 +34,8 @@ type meService struct {
 
 // serveMe is GET /admin/me for owner and editor: the role, the time zone and
 // the lists the booking and block forms pick from. Payment rules and price
-// overrides stay in GET /admin/services.
+// overrides stay in GET /admin/services. A settings error is a 503: the
+// admin page then retries instead of keeping a default currency exponent.
 func serveMe(u *sdk.HTTPUser) sdk.HTTPResponse {
 	if u == nil {
 		return forbidden()
@@ -65,7 +66,12 @@ func serveMe(u *sdk.HTTPUser) sdk.HTTPResponse {
 			res.Services[i].ResourceIDs = []int64{}
 		}
 	}
-	set := loadSettings()
+	// The forms scale every amount by currency_exp, so a settings error
+	// refuses the request instead of reporting a default currency.
+	set, err := loadSettingsStrict()
+	if err != nil {
+		return unavailable()
+	}
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "role": u.Role, "timezone": set.Timezone, "currency": set.Currency, "currency_exp": currencyExp(set.Currency),
 		"today": now().In(set.Loc).Format(dateLayout), "staff": res.Staff, "resources": res.Resources, "services": res.Services})
 }
