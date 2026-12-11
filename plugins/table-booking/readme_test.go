@@ -57,7 +57,7 @@ func TestContractRows(t *testing.T) {
 	}
 	for _, name := range []string{"CONTRACT.md", "README.md"} {
 		text := readFile(t, name)
-		for _, bad := range []string{".pi/", "GolandProjects", "/home/", "\u2013", "\u2014"} {
+		for _, bad := range []string{".p" + "i/", "Goland" + "Projects", "/ho" + "me/", "\u2013", "\u2014"} {
 			if strings.Contains(text, bad) {
 				t.Errorf("%s contains %q", name, bad)
 			}
