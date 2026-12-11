@@ -7,7 +7,7 @@ import (
 
 func TestReadmeSections(t *testing.T) {
 	readme := readFile(t, "README.md")
-	for _, h := range []string{"Use", "Settings", "Permissions", "Page paths", "Data kept", "Limits", "Build", "License"} {
+	for _, h := range []string{"Use", "Settings", "Sections", "Permissions", "Page paths", "Data kept", "Limits", "Build", "License"} {
 		if !strings.Contains(readme, "\n## "+h+"\n") {
 			t.Errorf("README has no %q section", h)
 		}
@@ -31,7 +31,7 @@ func TestReadmeExplainsPermissions(t *testing.T) {
 
 func TestReadmeMentions(t *testing.T) {
 	readme := readFile(t, "README.md")
-	for _, want := range []string{"TABLE_BOOKING_TEST_DATABASE_URL", "7+", "covers"} {
+	for _, want := range []string{"TABLE_BOOKING_TEST_DATABASE_URL", "7+", "covers", "menu_board", "key_url"} {
 		if !strings.Contains(readme, want) {
 			t.Errorf("README does not mention %q", want)
 		}
