@@ -74,7 +74,8 @@ nothing else breaks.
    the webhook signing secret (`stripe_webhook_secret`), test mode first. The webhook address is in
    the [service-booking README](../../plugins/service-booking/README.md).
 2. Fill in `contact_email`, `phone`, `address`, `timezone` and `currency`.
-3. Set your business type under Settings > Business.
+3. Open Settings > Locales > Business details and set your business type. Also turn on
+   **This locale has an office** and fill in the address, or no business details are printed.
 4. Create team members under Content > Team and services under Content > Services (name, duration
    and from-price). Do this before you open the plugin's Team tab: the plugin builds its staff
    from the Team pages, and a person added by hand there is listed twice once their page exists.
@@ -86,7 +87,7 @@ nothing else breaks.
 7. For gift vouchers, set `voucher_amounts` and `voucher_validity_months`. Check your local law on
    voucher validity first.
 8. Replace the draft policies, privacy and voucher terms, and have a lawyer check them.
-9. Choose the mail sender under Settings > Mail, and set the reviews place ID in `reviews`.
+9. Choose the mail sender under Settings > Email, and set the reviews place ID in `reviews`.
 10. Connect your Instagram account in `social-feeds`, and add photos with your clients' consent.
 11. Set the retention periods (`retention_client_months`, `retention_test_months`,
     `retention_voucher_years`). The plugin reads them in a later version.
