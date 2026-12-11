@@ -257,13 +257,17 @@ func sessionExpired(ev stripeEvent) (int64, string, error) {
 	return row.BookingID, "ignored", nil
 }
 
-// intentEnded settles a no-show fee charge by its payment intent.
+// intentEnded settles a no-show fee charge by its payment intent, or by the
+// booking ref the charge carries when the intent was never stored.
 func intentEnded(ev stripeEvent) (int64, string, error) {
 	pi := ev.Data.Object.ID
 	if !stripeIntentRe.MatchString(pi) {
 		return 0, "ignored", nil
 	}
 	row, err := payRowByIntent(pi, "fee")
+	if err == nil && row == nil && ev.Data.Object.Metadata.Kind == "fee" {
+		row, err = payRowByFeeRef(ev.Data.Object.Metadata.Ref) // the charge call timed out before it stored the intent
+	}
 	if err != nil || row == nil {
 		return 0, "ignored", err
 	}

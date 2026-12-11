@@ -172,8 +172,42 @@ func TestNoShowProviderDownThenStaleRetry(t *testing.T) {
 	if res, _ := chargeNoShow(id, "owner"); res.Outcome != feeCharged {
 		t.Fatalf("after the row went stale = %+v", res)
 	}
-	if feeRows(t, e, id, "failed") != 1 || feeRows(t, e, id, "paid") != 1 {
+	if feeRows(t, e, id, "unsettled") != 1 || feeRows(t, e, id, "paid") != 1 {
 		t.Error("the stale row is not closed")
+	}
+	calls := fs.calls(paymentIntents)
+	if len(calls) != 2 || calls[0].Idem != calls[1].Idem {
+		t.Errorf("the retry of an unknown outcome must reuse the idempotency key: %+v", calls)
+	}
+}
+
+// A charge whose answer was lost may have gone through: its late event, which
+// names no stored intent, settles the row by the booking ref, and the next
+// charge is not made.
+func TestNoShowLostAnswerSettledByMetadata(t *testing.T) {
+	e, fs, id := noShowSalon(t)
+	fs.failPath(paymentIntents, 503, `{}`)
+	if res, _ := chargeNoShow(id, "owner"); res.Outcome != feeUnavailable {
+		t.Fatalf("result = %+v", res)
+	}
+	seed(t, e, `UPDATE sbk_payments SET updated_at = now() - interval '11 minutes' WHERE booking_id = $1`, id)
+	if res, _ := chargeNoShow(id, "owner"); res.Outcome != feeUnavailable {
+		t.Fatalf("second result = %+v", res)
+	}
+	seed(t, e, `UPDATE sbk_payments SET updated_at = now() - interval '11 minutes' WHERE booking_id = $1 AND status = 'pending'`, id)
+	ev := hookBody("evt_late1", "payment_intent.succeeded", map[string]any{"id": "pi_lost1", "metadata": map[string]any{"sbk_kind": "fee", "sbk_ref": refOf(t, id)}})
+	if _, word := deliver(t, ev); word != "fee_paid" {
+		t.Fatalf("late event = %q", word)
+	}
+	if feeRows(t, e, id, "paid") != 1 {
+		t.Error("the row is not paid")
+	}
+	fs.clearFail(paymentIntents)
+	if res, _ := chargeNoShow(id, "owner"); res.Outcome != feeAlready {
+		t.Fatalf("after the late payment = %+v", res)
+	}
+	if n := len(fs.calls(paymentIntents)); n != 2 {
+		t.Errorf("charge calls = %d", n)
 	}
 }
 

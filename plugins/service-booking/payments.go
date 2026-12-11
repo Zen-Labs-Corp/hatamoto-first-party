@@ -102,6 +102,16 @@ func payRowByIntent(intent, kind string) (*payRow, error) {
 	return row, err
 }
 
+// payRowByFeeRef finds the open fee row of a booking by its ref, for an intent
+// event whose intent the row never stored (the charge call timed out). nil when
+// none.
+func payRowByFeeRef(ref string) (*payRow, error) {
+	var row *payRow
+	err := dbJSON(payRowSelect+`p.kind = 'fee' AND p.status IN ('pending', 'unsettled') AND p.stripe_intent_id IS NULL AND b.ref = $1::text
+ ORDER BY p.id DESC LIMIT 1)`, &row, ref)
+	return row, err
+}
+
 // markDepositPaidSQL marks a pending deposit row paid and records what the
 // booking has paid, in one statement. A repeat finds no pending row.
 const markDepositPaidSQL = `WITH p AS (UPDATE sbk_payments SET status = 'paid', stripe_intent_id = COALESCE(NULLIF($2::text, ''), stripe_intent_id),
@@ -162,7 +172,7 @@ func markBookingLost(bookingID int64) error {
 // markFeePaidSQL marks a no-show fee row paid and queues the client's mail
 // (once), in one statement. $1 the row, $2 the payment intent that was paid.
 const markFeePaidSQL = `WITH p AS (UPDATE sbk_payments SET status = 'paid', stripe_intent_id = COALESCE(NULLIF($2::text, ''), stripe_intent_id),
-     updated_at = now() WHERE id = $1::bigint AND kind = 'fee' AND status IN ('pending', 'requires_action') RETURNING id, booking_id),
+     updated_at = now() WHERE id = $1::bigint AND kind = 'fee' AND status IN ('pending', 'requires_action', 'unsettled') RETURNING id, booking_id),
  m AS (INSERT INTO sbk_mail_queue (kind, ref, to_email)
    SELECT '` + mailNoShowFee + `', p.booking_id::text || ':' || p.id::text, cl.email
    FROM p JOIN sbk_bookings b ON b.id = p.booking_id JOIN sbk_clients cl ON cl.id = b.client_id WHERE cl.email <> ''
@@ -174,10 +184,11 @@ func markFeePaid(rowID int64, intent string) error {
 	return dbJSON(markFeePaidSQL, &out, rowID, intent)
 }
 
-// markFeeFailedSQL ends a fee row whose charge failed. Only a pending row: a
+// markFeeFailedSQL ends a fee row whose charge failed. Only a pending (or
+// unsettled) row: a
 // row that waits for the client to authenticate (requires_action) is left to
 // its link, since Stripe reports that wait as a failed payment as well.
-const markFeeFailedSQL = `UPDATE sbk_payments SET status = 'failed', updated_at = now() WHERE id = $1::bigint AND kind = 'fee' AND status = 'pending'`
+const markFeeFailedSQL = `UPDATE sbk_payments SET status = 'failed', updated_at = now() WHERE id = $1::bigint AND kind = 'fee' AND status IN ('pending', 'unsettled')`
 
 func markFeeFailed(rowID int64) error { return dbExec(markFeeFailedSQL, rowID) }
 

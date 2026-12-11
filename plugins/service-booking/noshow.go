@@ -35,10 +35,11 @@ type noShowResult struct {
 
 // expireStaleFeesSQL closes the fee rows that can no longer finish, so that
 // sbk_payments_fee_once does not block a new charge: a pending row Stripe never
-// answered for, and a row that waited for the client to confirm after its link
+// answered for (it becomes unsettled, not failed: the charge may have gone
+// through, so the next claim reuses its idempotency key), and a row that waited for the client to confirm after its link
 // lapsed (or that never got a link). $1 the booking id.
 const expireStaleFeesSQL = `UPDATE sbk_payments SET updated_at = now(),
-   status = CASE WHEN status = 'pending' THEN 'failed' ELSE 'expired' END
+   status = CASE WHEN status = 'pending' THEN 'unsettled' ELSE 'expired' END
  WHERE booking_id = $1::bigint AND kind = 'fee' AND (
    (status = 'pending' AND updated_at < now() - interval '` + feeStale + `')
    OR (status = 'requires_action' AND COALESCE(session_expires_at, updated_at + interval '` + feeStale + `') < now()))`
@@ -46,12 +47,14 @@ const expireStaleFeesSQL = `UPDATE sbk_payments SET updated_at = now(),
 // claimFeeSQL checks the conditions of a charge and, only when they hold,
 // inserts the pending fee row and the audit row, in one statement. The amount
 // and currency are the booking's own. The unique index sbk_payments_fee_once
-// makes a second claim fail. $1 the booking id, $2 the actor's role.
+// makes a second claim fail. The attempt counts the rows with a known outcome,
+// so a retry after an unsettled row repeats its idempotency key and Stripe
+// answers with the charge the first call made. $1 the booking id, $2 the actor's role.
 const claimFeeSQL = `WITH b AS (SELECT id, ref, secret, currency, noshow_fee_cents AS cents, stripe_customer_id AS cus, stripe_payment_method_id AS pm
    FROM sbk_bookings WHERE id = $1::bigint AND status = 'no_show' AND payment_mode = 'card' AND fee_agreed_at IS NOT NULL
      AND noshow_fee_cents > 0 AND stripe_customer_id IS NOT NULL AND stripe_payment_method_id IS NOT NULL
    FOR UPDATE),
- n AS (SELECT count(*) AS n FROM sbk_payments p, b WHERE p.booking_id = b.id AND p.kind = 'fee'),
+ n AS (SELECT count(*) AS n FROM sbk_payments p, b WHERE p.booking_id = b.id AND p.kind = 'fee' AND p.status <> 'unsettled'),
  p AS (INSERT INTO sbk_payments (booking_id, kind, method, amount_cents, currency, status)
    SELECT id, 'fee', 'card', cents, currency, 'pending' FROM b RETURNING id),
  a AS (INSERT INTO sbk_audit (actor_role, action, booking_id) SELECT $2::text, 'no_show_fee', b.id FROM b, p RETURNING 1)
