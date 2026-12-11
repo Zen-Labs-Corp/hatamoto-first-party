@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -111,5 +112,37 @@ func TestPGImportWithoutVariants(t *testing.T) {
 	}
 	if c := count(t, e, `SELECT (SELECT count(*) FROM variants) + (SELECT count(*) FROM product_options) + (SELECT count(*) FROM stock_moves)`); c != 0 {
 		t.Errorf("rows written = %d", c)
+	}
+}
+
+// Imported values are what the options save keeps: trimmed after the cut, and
+// the same ignoring case, so a later options save does not re-key them.
+func TestImportValuesMatchTheOptionsSave(t *testing.T) {
+	taken := map[string]bool{}
+	long := strings.Repeat("a", 39) + " tail"
+	if v := uniqueValue(long, "k1", taken); v != strings.Repeat("a", 39) {
+		t.Errorf("cut value = %q, want no trailing space", v)
+	}
+	if v := uniqueValue("Small", "k2", taken); v != "Small" {
+		t.Errorf("first = %q", v)
+	}
+	if v := uniqueValue(" small ", "k3", taken); v != "small 2" {
+		t.Errorf("case duplicate = %q, want %q", v, "small 2")
+	}
+	if v := uniqueValue("   ", "k4", taken); v != "k4" {
+		t.Errorf("blank label = %q, want the key", v)
+	}
+}
+
+// An entry with more variants than an option takes stays on the entry: nothing
+// is written, so the options save never has to refuse what the import made.
+func TestImportSkipsMoreThanTheValueCap(t *testing.T) {
+	var vs []string
+	for i := 0; i <= maxOptionValues; i++ {
+		vs = append(vs, `{"key":"v`+strconv.Itoa(i)+`","label":"V`+strconv.Itoa(i)+`"}`)
+	}
+	ent := entryOf(t, `{"id":"p1","schema_slug":"product","name":"Tee","status":"published","attributes":{"price":14,"variants":[`+strings.Join(vs, ",")+`]}}`)
+	if n, err := importVariants(ent, "GBP"); err != nil || n != 0 {
+		t.Fatalf("import = %d, %v want 0 (left on the entry)", n, err)
 	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"strconv"
+	"strings"
 )
 
 // importSQL copies the entry variants of one product into the variant table,
@@ -67,7 +68,7 @@ func importVariants(e entry, cur string) (int, error) {
 			}
 			row.Price = &price
 		}
-		row.Label = uniqueValue(v.Label, taken)
+		row.Label = uniqueValue(v.Label, v.Key, taken)
 		x := extras[v.Key]
 		row.SKU, row.Barcode = x.SKU, x.GTIN
 		if x.WeightG > 0 {
@@ -80,7 +81,10 @@ func importVariants(e entry, cur string) (int, error) {
 	if len(rows) == 0 {
 		return 0, nil
 	}
-	optName := cutRunes(attrString(e.Attributes[kOptionLabel]), maxOptionLabel)
+	if len(rows) > maxOptionValues {
+		return 0, nil // the options save would refuse this many values: keep the entry
+	}
+	optName := strings.TrimSpace(cutRunes(strings.TrimSpace(attrString(e.Attributes[kOptionLabel])), maxOptionLabel))
 	if optName == "" {
 		optName = "Option"
 	}
@@ -101,14 +105,19 @@ func importVariants(e entry, cur string) (int, error) {
 	return res.Imported, nil
 }
 
-// uniqueValue is label cut to the option value length, with " 2", " 3" and so
-// on added when an earlier value is the same.
-func uniqueValue(label string, taken map[string]bool) string {
-	v := cutRunes(label, maxOptionValueLen)
-	for n := 2; taken[v]; n++ {
-		suffix := " " + strconv.Itoa(n)
-		v = cutRunes(label, maxOptionValueLen-len(suffix)) + suffix
+// uniqueValue is label as the options save would keep it (trimmed, cut to the
+// option value length), with " 2", " 3" and so on added when an earlier value
+// is the same ignoring case. An empty label becomes the variant key.
+func uniqueValue(label, key string, taken map[string]bool) string {
+	cut := func(s string, n int) string { return strings.TrimSpace(cutRunes(strings.TrimSpace(s), n)) }
+	if cut(label, maxOptionValueLen) == "" {
+		label = key
 	}
-	taken[v] = true
+	v := cut(label, maxOptionValueLen)
+	for n := 2; taken[strings.ToLower(v)]; n++ {
+		suffix := " " + strconv.Itoa(n)
+		v = cut(label, maxOptionValueLen-len(suffix)) + suffix
+	}
+	taken[strings.ToLower(v)] = true
 	return v
 }
