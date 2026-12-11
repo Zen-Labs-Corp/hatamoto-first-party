@@ -264,3 +264,32 @@ func TestPGPruneMail(t *testing.T) {
 		t.Errorf("%d old rows kept", n)
 	}
 }
+
+// TestPGTestVisitGetsItsReminder: the test visit of a treatment is claimed
+// for a reminder and the reminder goes out, for the test and not the
+// treatment, without the treatment's links.
+func TestPGTestVisitGetsItsReminder(t *testing.T) {
+	e := prereqSalon(t)
+	e.settings = mailSettings
+	rec := withMail(t)
+	const ana = "ana@example.test"
+	hold := postHold(t, holdForm([]string{"colour"}, "1", "2027-01-15", holdSlot, raceFormToken(t)))
+	done := postDetails(t, detailsForm(hold.Query().Get("t"), url.Values{"email": {ana}, "test_start": {"2027-01-12T09:00:00Z"}}))
+	if done.Path != pathConfirmed {
+		t.Fatalf("details = %s", done)
+	}
+	mailCron(time.Minute)
+	at(t, "2027-01-11T10:00:00Z") // 23 hours before the test, 4 days before the treatment
+	mailCron(time.Minute)
+	mailCron(time.Minute)
+	got := rec.to(ana, "Reminder: ")
+	if len(got) != 1 {
+		t.Fatalf("%d reminders, want 1 (the test visit's)", len(got))
+	}
+	if !strings.Contains(got[0].Subject, "Tue 12 Jan") || !strings.Contains(got[0].Text, "Hello Ana,") || strings.Contains(got[0].Text, "/my-appointment") {
+		t.Errorf("reminder:\n%s\n%s", got[0].Subject, got[0].Text)
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_mail_queue WHERE kind = 'reminder' AND sent_at IS NOT NULL`); n != 1 {
+		t.Errorf("%d reminder rows done, want 1", n)
+	}
+}

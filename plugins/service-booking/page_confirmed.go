@@ -76,6 +76,21 @@ const bookingBySecretSQL = bookingSelectSQL + `b.secret = $1::text AND b.parent_
 // bookingByIDSQL finds the visit by its id ($1): the mail queue names it so.
 const bookingByIDSQL = bookingSelectSQL + `b.id = $1::bigint AND b.parent_booking_id IS NULL)`
 
+// testVisitByIDSQL finds a test visit by its id ($1), in the shape of
+// bookingByIDSQL: the visit is its one line and it is greeted with the name
+// typed on its treatment. It has no secret, so a mail built from it has no
+// manage or calendar link (those are the treatment's).
+const testVisitByIDSQL = `SELECT (SELECT jsonb_build_object('id', t.id, 'ref', t.ref, 'secret', '', 'status', t.status, 'starts_at', t.starts_at,
+   'ends_at', t.ends_at, 'moves', 0, 'staff_id', COALESCE(t.staff_id, 0),
+   'staff_name', COALESCE((SELECT p.name FROM sbk_staff p WHERE p.id = t.staff_id), ''), 'client_name', b.guest_name,
+   'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('position', i.position, 'service_id', i.service_id, 'name', sv.name,
+       'staff_id', i.staff_id, 'resource_id', COALESCE(i.resource_id, 0), 'starts_at', i.starts_at, 'ends_at', i.ends_at,
+       'minutes', i.duration_minutes, 'buffer', i.buffer_after_minutes,
+       'room', COALESCE((SELECT r.name FROM sbk_resources r WHERE r.id = i.resource_id), '')) ORDER BY i.position)
+     FROM sbk_booking_items i JOIN sbk_services sv ON sv.service_id = i.service_id
+     WHERE i.booking_id = t.id AND i.kind = 'test'), '[]'::jsonb), 'tests', '[]'::jsonb)
+  FROM sbk_bookings t JOIN sbk_bookings b ON b.id = t.parent_booking_id WHERE t.id = $1::bigint AND b.status = 'confirmed')`
+
 // bookingByToken is the booking a token of this kind opens. ok is false for
 // a bad, tampered or other-kind token and for an unknown booking, all alike.
 func bookingByToken(key []byte, kind, tok string) (b *flowBooking, ok bool, err error) {

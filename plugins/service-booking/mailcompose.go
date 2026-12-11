@@ -74,8 +74,16 @@ func compose(kind, ref, to string, env mailEnv) (outMail, bool, error) {
 		return outMail{}, false, nil
 	}
 	var b *flowBooking
-	if err := dbJSON(bookingByIDSQL, &b, id); err != nil || b == nil {
+	if err := dbJSON(bookingByIDSQL, &b, id); err != nil {
 		return outMail{}, false, err
+	}
+	if b == nil && kind == mailReminder { // the reminder of a test visit
+		if err := dbJSON(testVisitByIDSQL, &b, id); err != nil {
+			return outMail{}, false, err
+		}
+	}
+	if b == nil {
+		return outMail{}, false, nil
 	}
 	doc, ok := composeDoc(kind, rest, b, env)
 	if !ok {
