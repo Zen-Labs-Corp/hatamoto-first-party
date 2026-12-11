@@ -43,3 +43,25 @@ func TestPluginCSSClasses(t *testing.T) {
 		t.Errorf("%d class selectors, want at least 8", count)
 	}
 }
+
+// Order steps tell done, current and ahead apart by their border and weight,
+// never by dimming or recolouring the text: the text keeps the theme's colour
+// and its contrast.
+func TestCartStepsKeepTextContrast(t *testing.T) {
+	step := regexp.MustCompile(`\.cart-step(\.|,|\s|$)`)
+	text := regexp.MustCompile(`opacity|[{;]\s*color:`)
+	seen := 0
+	for _, rule := range strings.Split(readFile(t, "assets/plugin.css"), "}") {
+		i := strings.Index(rule, "{")
+		if i < 0 || !step.MatchString(rule[:i]) {
+			continue
+		}
+		seen++
+		if text.MatchString(rule[i:]) {
+			t.Errorf("rule %q dims or recolours the text", strings.TrimSpace(rule))
+		}
+	}
+	if seen != 3 {
+		t.Errorf("%d .cart-step rules, want 3", seen)
+	}
+}
