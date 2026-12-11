@@ -218,23 +218,27 @@ const (
 	// [{id, amount}], $3 now. Every listed id is recorded once (a conflict on
 	// its Stripe id adds nothing), but the order is raised by what Stripe lists
 	// in total minus what the order already counts, never beyond what was paid:
-	// refunds made before 0.2 have no id in the table and must not count twice. A full
+	// refunds made before 0.2 have no id in the table and must not count twice.
+	// The amounts are read in the locking step: a mirror that waited for the
+	// lock sees what the one before it committed (a snapshot read would not),
+	// so two mirrors, or a mirror and an admin refund, never count a refund
+	// twice. A full
 	// refund moves a refundable order to refunded; a cancelled order keeps its
 	// status. The buyer's mail has the key of an admin refund of the same total.
 	sqlMirrorRefunds = `WITH cur AS (
-  SELECT id FROM orders WHERE id = $1 FOR UPDATE
+  SELECT id, paid_amount, refunded_amount FROM orders WHERE id = $1 FOR UPDATE
 ), ins AS (
   INSERT INTO refunds (order_id, amount, stripe_refund_id, source)
   SELECT cur.id, r.amount, r.id, 'dashboard' FROM cur, jsonb_to_recordset($2::jsonb) AS r(id text, amount bigint) WHERE r.amount > 0
   ON CONFLICT (stripe_refund_id) DO NOTHING
   RETURNING amount
 ), s AS (
-  SELECT GREATEST(0, LEAST(COALESCE(orders.paid_amount, 0), (SELECT COALESCE(sum(r.amount), 0) FROM jsonb_to_recordset($2::jsonb) AS r(id text, amount bigint) WHERE r.amount > 0))
-    - orders.refunded_amount)::bigint AS n FROM orders, cur WHERE orders.id = cur.id
+  SELECT GREATEST(0, LEAST(COALESCE(cur.paid_amount, 0), (SELECT COALESCE(sum(r.amount), 0) FROM jsonb_to_recordset($2::jsonb) AS r(id text, amount bigint) WHERE r.amount > 0))
+    - cur.refunded_amount)::bigint AS n FROM cur
 ), o AS (
-  UPDATE orders SET refunded_amount = LEAST(COALESCE(paid_amount, 0), refunded_amount + s.n),
-    status = CASE WHEN COALESCE(paid_amount, 0) > 0 AND LEAST(COALESCE(paid_amount, 0), refunded_amount + s.n) = paid_amount
-      AND status IN ('paid', 'paid_short', 'partly_shipped', 'shipped', 'ready', 'collected') THEN 'refunded' ELSE status END,
+  UPDATE orders SET refunded_amount = LEAST(COALESCE(orders.paid_amount, 0), orders.refunded_amount + s.n),
+    status = CASE WHEN COALESCE(orders.paid_amount, 0) > 0 AND LEAST(COALESCE(orders.paid_amount, 0), orders.refunded_amount + s.n) = orders.paid_amount
+      AND orders.status IN ('paid', 'paid_short', 'partly_shipped', 'shipped', 'ready', 'collected') THEN 'refunded' ELSE orders.status END,
     updated_at = $3::timestamptz
   FROM cur, s WHERE orders.id = cur.id AND s.n > 0
   RETURNING orders.id, orders.status, orders.refunded_amount

@@ -4,10 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // snapshot is every row of the tables a refund or cancel may touch, as text,
@@ -788,5 +792,74 @@ func TestPGFinishPartlyShipped(t *testing.T) {
 	paid, _ := seedOrder(t, e, seedOrd{})
 	if code, _ := shipPost(t, paid, `{"finish":true}`); code != 409 {
 		t.Errorf("finish on a paid order = %d, want 409", code)
+	}
+}
+
+// Two mirrors of the same charge that both wait for the order's row lock count
+// the refunds once: the one that waited must use what the first committed.
+func TestPGMirrorConcurrentCountsOnce(t *testing.T) {
+	e, _ := adminShop(t, mirrorStripe(stripeRefundRow{ID: "re_c", Amount: 10, Status: "succeeded"}, stripeRefundRow{ID: "re_d", Amount: 10, Status: "succeeded"}))
+	id, _ := seedOrder(t, e, seedOrd{})
+	ctx := context.Background()
+	hold, err := pgxpool.New(ctx, os.Getenv(pgEnv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hold.Close()
+	tx, err := hold.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SET LOCAL search_path = "+e.schema); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM orders WHERE id = $1 FOR UPDATE`, id); err != nil {
+		t.Fatal(err)
+	}
+	outs := make(chan string, 2)
+	for range 2 {
+		go func() {
+			f, err := readFlow()
+			if err != nil {
+				t.Error(err)
+			}
+			out, err := applyChargeRefunded(f, "ch_test_1", id)
+			if err != nil {
+				t.Error(err)
+			}
+			outs <- out
+		}()
+	}
+	// Let both statements start, and wait on the lock, before releasing it
+	// (asked outside the transaction, whose statistics are a snapshot).
+	for i := 0; ; i++ {
+		var waiting int
+		if err := hold.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting >= 2 {
+			break
+		}
+		if i > 500 {
+			rows, _ := tx.Query(ctx, `SELECT pid, state, wait_event_type, left(query,60) FROM pg_stat_activity WHERE datname = current_database()`)
+			for rows.Next() {
+				var a, b, c, d any
+				rows.Scan(&a, &b, &c, &d)
+				t.Log(a, b, c, d)
+			}
+			t.Fatal("the mirrors did not wait for the lock")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := []string{<-outs, <-outs}
+	if n := count(t, e, `SELECT count(*) FROM orders WHERE id = $1 AND refunded_amount = 20`, id); n != 1 {
+		t.Errorf("refunded_amount is not 20 (mirrors answered %v)", got)
+	}
+	if n := count(t, e, `SELECT count(*) FROM order_events WHERE order_id = $1 AND kind = 'refund' AND actor = 'stripe'`, id); n != 1 {
+		t.Error("the refund was recorded more than once")
 	}
 }
