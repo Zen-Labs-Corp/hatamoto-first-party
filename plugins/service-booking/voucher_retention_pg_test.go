@@ -59,6 +59,24 @@ func TestPGPruneVoidsStalePendingVouchers(t *testing.T) {
 	}
 }
 
+func TestPGPruneDeletesAbandonedVouchers(t *testing.T) {
+	e := openPG(t)
+	old := seedPendingVoucher(t, e, "GV-ABN0-0001", "2026-11-20T10:00:00Z")
+	recent := seedPendingVoucher(t, e, "GV-ABN0-0002", "2026-12-20T10:00:00Z")
+	paid := seedVoucher(t, e, "GV-ABN0-0003", "EUR", 5000, "active", "2031-01-01")
+	seed(t, e, `UPDATE sbk_vouchers SET created_at = '2026-11-20T10:00:00Z', activated_at = '2026-11-20T10:05:00Z' WHERE id = $1`, paid)
+	pruneOnce(t) // the first run voids the old pending one
+	if n := count(t, e, `SELECT count(*) FROM sbk_vouchers WHERE id = $1`, old); n != 0 {
+		t.Error("a never-paid voucher over 30 days old keeps its personal data")
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_vouchers WHERE id = $1`, recent); n != 1 {
+		t.Error("a never-paid voucher under 30 days old was deleted")
+	}
+	if n := count(t, e, `SELECT count(*) FROM sbk_vouchers WHERE id = $1`, paid); n != 1 {
+		t.Error("an activated voucher was deleted")
+	}
+}
+
 func TestPGPruneDeletesVouchersPastRetention(t *testing.T) {
 	e := holdSalon(t)
 	booking := heldBooking(t, e, []string{"cut"}, "1", holdSlot, 1)
@@ -104,7 +122,7 @@ func TestPGPruneRetentionFollowsTheSetting(t *testing.T) {
 }
 
 func TestVoucherPruneSQLObeysTheGuard(t *testing.T) {
-	for _, q := range []string{expireVouchersSQL, voidStaleSQL, deleteOldVouchersSQL} {
+	for _, q := range []string{expireVouchersSQL, voidStaleSQL, deleteAbandonedVouchersSQL, deleteOldVouchersSQL} {
 		assertGuardWords(t, q)
 		if strings.Contains(q, ";") || strings.Contains(q, "--") || strings.Contains(strings.ToLower(q), "current_date") {
 			t.Errorf("bad statement: %.60s", q)

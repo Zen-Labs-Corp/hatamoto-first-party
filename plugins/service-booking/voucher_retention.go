@@ -8,6 +8,9 @@ const (
 	// voucherPendingKeep is how long a voucher that was never paid waits before
 	// it is voided: the Checkout session of a purchase lasts well under a day.
 	voucherPendingKeep = 24 * time.Hour
+	// voucherAbandonedKeep is how long a voucher that was voided without ever
+	// being paid keeps its names and addresses.
+	voucherAbandonedKeep = 30 * 24 * time.Hour
 )
 
 // expireVouchersSQL zeroes the balance of active vouchers past their last day
@@ -26,6 +29,13 @@ SELECT jsonb_build_object('done', (SELECT count(*) FROM u), 'ledger', (SELECT co
 const voidStaleSQL = `WITH u AS (UPDATE sbk_vouchers SET status = 'void', updated_at = now() WHERE id IN (
    SELECT id FROM sbk_vouchers WHERE status = 'pending' AND created_at < $1::timestamptz ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED) RETURNING 1)
 SELECT jsonb_build_object('done', (SELECT count(*) FROM u))`
+
+// deleteAbandonedVouchersSQL deletes vouchers that were never paid (void, never
+// activated) once they are old enough, so the buyer's and recipient's details
+// do not wait for the expiry date. $1 the moment before which one was created.
+const deleteAbandonedVouchersSQL = `WITH d AS (DELETE FROM sbk_vouchers WHERE id IN (
+   SELECT id FROM sbk_vouchers WHERE status = 'void' AND activated_at IS NULL AND created_at < $1::timestamptz ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED) RETURNING 1)
+SELECT jsonb_build_object('done', (SELECT count(*) FROM d))`
 
 // deleteOldVouchersSQL deletes vouchers whose last day is further back than
 // the retention. The ledger goes with them; payments, bookings and the audit
@@ -53,6 +63,7 @@ func pruneVouchers(over func() bool) error {
 	}{
 		{expireVouchersSQL, local.Format(dateLayout)},
 		{voidStaleSQL, at.Add(-voucherPendingKeep).UTC().Format(time.RFC3339)},
+		{deleteAbandonedVouchersSQL, at.Add(-voucherAbandonedKeep).UTC().Format(time.RFC3339)},
 		{deleteOldVouchersSQL, local.AddDate(-int(set.RetentionVoucherYears), 0, 0).Format(dateLayout)},
 	}
 	for _, s := range steps {

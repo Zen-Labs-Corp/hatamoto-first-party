@@ -138,7 +138,7 @@ Bookings keep the contact details the person at the desk types in. Staff names, 
 | Booking links | a random secret per online booking, behind the manage and calendar links | as the booking |
 | Staff email | entered by the owner for owner notices | while the person is on the team |
 | Audit rows of desk actions | actor role and action only, no names, notes or amounts | `retention_client_months` after the row was written |
-| Voucher buyer and recipient names, emails, message | to deliver and print the voucher and to answer questions about it | `retention_voucher_years` (6) after expiry, then the voucher and its history are deleted |
+| Voucher buyer and recipient names, emails, message | to deliver and print the voucher and to answer questions about it | `retention_voucher_years` (6) after expiry, then the voucher and its history are deleted; a voucher that was never paid is deleted 30 days after it was started |
 | Payments (`sbk_payments`) | to confirm and refund a payment and to charge the agreed no-show fee; only Stripe ids (session, payment, refund, customer and card ids), the amount, the currency and the status; never card data, a name or an email | as the booking |
 | Webhook events (`sbk_webhook_events`) | to ignore a message Stripe sends twice; the event id, its type and what was done | 30 days |
 
