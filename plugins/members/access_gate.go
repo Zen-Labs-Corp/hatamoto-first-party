@@ -153,13 +153,18 @@ func gateViewer(cookie string, plans []sdk.GatePlan, cfg settings) (signedIn boo
 		return false, "", e
 	}
 	paid, held := holdsPaid(plan, now(), cfg.graceDays())
-	switch {
-	case !paid:
+	if !paid {
 		viewer = freePlanID
-	case len(held) > 0:
-		viewer = held[0]
+	} else {
+		// The first held tier that is listed; one that is not (archived) is passed over.
+		for _, slug := range held {
+			if slices.ContainsFunc(plans, func(p sdk.GatePlan) bool { return p.ID == slug && !p.Free }) {
+				viewer = slug
+				break
+			}
+		}
 	}
-	// Name only a plan that is listed, and Free only when it is the synthetic one.
+	// Free only when it is the synthetic plan (a tier slugged "free" is not it).
 	if !slices.ContainsFunc(plans, func(p sdk.GatePlan) bool { return p.ID == viewer && p.Free == !paid }) {
 		viewer = ""
 	}

@@ -164,6 +164,7 @@ func TestAccessGateViewer(t *testing.T) {
 		{name: "canceled past the period end", status: "active", plan: planState{Tier: "pro", Status: "canceled", PeriodEnd: at(t0.Add(-day))}, signedIn: true, viewerPlan: "free"},
 		{name: "canceled inside the period", status: "active", plan: planState{Tier: "pro", Status: "canceled", PeriodEnd: at(t0.Add(day))}, signedIn: true, viewerPlan: "pro"},
 		{name: "past due beyond grace", status: "active", plan: planState{Tier: "pro", Status: "past_due", PastDueSince: at(t0.Add(-30 * day))}, signedIn: true, viewerPlan: "free"},
+		{name: "archived subscription plus a listed comp", status: "active", plan: planState{Tier: "gone", Status: "active", CompTier: "pro"}, signedIn: true, viewerPlan: "pro"},
 		{name: "holder of a tier that is not offered", status: "active", plan: planState{Tier: "gone", Status: "active"}, signedIn: true},
 	}
 	for _, c := range cases {
