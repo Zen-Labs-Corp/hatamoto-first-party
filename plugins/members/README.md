@@ -30,7 +30,7 @@ The pages work without JavaScript.
 
 The plugin is the site's access provider. In the post editor, **Who can read this** offers Public, Members, Paid subscribers and one choice per tier. Archived tiers stay listed as "<name> (archived)" so a post that already uses one keeps its label. The choices come from the `access_options` source and list at most 48 entries, active tiers first.
 
-On a members-only post the core also asks for the gate's plan data (`access.gate`): a Free plan, then the tiers the /subscribe page offers (at most 7), with prices, trial and benefits, whether the reader is signed in and which plan they hold, and the checkout and sign-up form targets. A theme draws its plan picker from it. The question only reads the database; if it fails, the core shows the plain gate.
+On a members-only post the core also asks for the gate's plan data (`access.gate`): a Free plan, then the tiers the /subscribe page offers (at most 7), with prices, trial and benefits, whether the reader is signed in and which plan they hold, and the checkout and sign-up form targets. A theme draws its plan picker from it. The question only reads the database. Until Stripe is set up, or if the plugin fails, the core shows the plain gate.
 
 - **Members**: any visitor with a confirmed, active sign-in.
 - **Paid subscribers**: a member with a paid plan or a complimentary plan.
