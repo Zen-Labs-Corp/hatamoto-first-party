@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"slices"
 	"strings"
 	"unicode"
@@ -36,6 +35,14 @@ func accessGate(v sdk.AccessGateValue) (out sdk.AccessGateValue, err error) {
 			out, err = v, nil
 		}
 	}()
+	cfg, e := loadSettings()
+	if e != nil {
+		logWarn("gate: settings " + hostCode(e))
+		return v, nil
+	}
+	if !cfg.stripeReady() {
+		return v, nil // /subscribe shows no checkout either: nothing to buy
+	}
 	tiers, e := offeredTiers()
 	if e != nil {
 		logWarn("gate: tiers " + hostCode(e))
@@ -45,7 +52,7 @@ func accessGate(v sdk.AccessGateValue) (out sdk.AccessGateValue, err error) {
 	if !slices.ContainsFunc(plans, func(p sdk.GatePlan) bool { return !p.Free }) {
 		return v, nil // nothing to buy: the plain gate says it better than Free alone
 	}
-	signedIn, viewer, e := gateViewer(v.Cookies[sessionCookie], plans)
+	signedIn, viewer, e := gateViewer(v.Cookies[sessionCookie], plans, cfg)
 	if e != nil {
 		logWarn("gate: viewer " + hostCode(e))
 		return v, nil
@@ -134,15 +141,14 @@ func gatePrice(a *int64) *int64 {
 // listed plan they hold: Free for a member without paid access (a lapsed
 // subscription included), else their tier. An anonymous visitor costs no
 // query beyond the session lookup.
-func gateViewer(cookie string, plans []sdk.GatePlan) (signedIn bool, viewer string, err error) {
+func gateViewer(cookie string, plans []sdk.GatePlan, cfg settings) (signedIn bool, viewer string, err error) {
 	s, err := sessionStatus(cookie)
 	if err != nil || s == nil || s.Status != "active" {
 		return false, "", err
 	}
 	plan, e := planOf(s.MemberID)
-	cfg, e2 := loadSettings()
-	if e != nil || e2 != nil {
-		return false, "", errors.Join(e, e2)
+	if e != nil {
+		return false, "", e
 	}
 	paid, held := holdsPaid(plan, now(), cfg.graceDays())
 	switch {

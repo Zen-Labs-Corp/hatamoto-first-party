@@ -115,6 +115,7 @@ func askGate(t *testing.T, h *fakeHost, in sdk.AccessGateValue) sdk.AccessGateVa
 
 func gateHost(t *testing.T, tiers ...tier) (*fakeHost, *model) {
 	h := newFakeHost(t)
+	h.settings = stripeOn
 	m := h.useModel()
 	useClock(t, t0)
 	h.db[sqlListTiers] = func([]any) (string, int64, error) { return mustJSON(tiers), 0, nil }
@@ -347,6 +348,10 @@ func TestAccessGateFailsOpen(t *testing.T) {
 		{"settings cannot be read", func(h *fakeHost, m *model) string {
 			h.hostErr[sdk.FnSettingsGet] = &sdk.HostError{Code: sdk.ErrInternal, Message: "boom"}
 			return gateSession(t, m, "active")
+		}},
+		{"payments not set up", func(h *fakeHost, m *model) string {
+			h.settings = `{}`
+			return ""
 		}},
 		{"panic", func(h *fakeHost, m *model) string {
 			h.db[sqlListTiers] = func([]any) (string, int64, error) { panic("boom") }
