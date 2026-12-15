@@ -40,15 +40,15 @@ func TestManifestIsValidForTheSDK(t *testing.T) {
 	if ok, err := m.Compatible(); !ok || err != nil {
 		t.Fatalf("Compatible() = %v, %v", ok, err)
 	}
-	if m.Name != "members" || m.SDK != "^0.31" || m.Version != "0.1.4" {
+	if m.Name != "members" || m.SDK != "^0.33" || m.Version != "0.1.5" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 	mod, err := os.ReadFile("go.mod")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(mod), "hatamoto.dev/sdk v0.31.0-rc.1") {
-		t.Fatal("go.mod does not require hatamoto.dev/sdk v0.31.0-rc.1")
+	if !strings.Contains(string(mod), "hatamoto.dev/sdk v0.33.0") {
+		t.Fatal("go.mod does not require hatamoto.dev/sdk v0.33.0")
 	}
 	if strings.Contains(string(mod), "replace") {
 		t.Fatal("go.mod has a replace")
@@ -167,6 +167,9 @@ func TestManifestPagePaths(t *testing.T) {
 	if got := m.Limits.HookTimeoutsMS["access.check"]; got != 1000 {
 		t.Fatalf("access.check timeout %d", got)
 	}
+	if got := m.Limits.HookTimeoutsMS["access.gate"]; got != 1000 {
+		t.Fatalf("access.gate timeout %d", got)
+	}
 }
 
 // The host drops query keys a plugin does not declare, so every key the page
@@ -248,7 +251,7 @@ func TestManifestWasmExports(t *testing.T) {
 	for _, match := range regexp.MustCompile(`(?m)^//go:wasmexport (\w+)$`).FindAllStringSubmatch(string(raw), -1) {
 		got = append(got, match[1])
 	}
-	want := []string{"http_handle", "filter_render_page", "filter_access_check", "filter_builder_data", "on_cron_prune",
+	want := []string{"http_handle", "filter_render_page", "filter_access_check", "filter_access_gate", "filter_builder_data", "on_cron_prune",
 		"on_entity_published", "on_entity_updated", "on_entity_deleted", "on_cron_send", "on_cron_snapshot"}
 	if !slices.Equal(sortedCopy(got), sortedCopy(want)) {
 		t.Fatalf("exports %v, want %v", got, want)

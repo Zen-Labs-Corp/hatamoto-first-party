@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5
+
+- Answers the new `access.gate` request: on a members-only post the core asks the plugin for the plans on offer (name, monthly and yearly price, trial, benefits), who the reader is (signed in, free or which plan they hold) and where the sign-up and checkout forms post. A theme can use it to show a plan picker in the gate; without one the gate looks as before. The question is read-only and never calls Stripe. The anonymous checkout form must also send the buyer's `email`.
+- Until Stripe is set up the gate stays plain, as /subscribe shows no checkout either.
+- Requires Hatamoto v1.5.5 or later (SDK 0.33).
+
 ## 0.1.4
 
 - /subscribe: the email field comes first, then Monthly or Yearly, then the plans, under "Choose a plan". A plan with a free trial says what it costs after the trial, and visitors who already subscribe get a Sign in link.

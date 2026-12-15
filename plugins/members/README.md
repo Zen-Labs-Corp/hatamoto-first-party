@@ -4,7 +4,7 @@ Members, paid subscriptions and newsletters: email sign-in, free and paid tiers 
 
 This version covers free and paid members: visitors sign up with their email address and a recorded consent, sign in with a single-use link (no password), keep a small account with saved posts and email preferences, and download their own data. The owner can add paid tiers, billed monthly or yearly through Stripe, and restrict posts to paying subscribers. The site team gets a Members tab with search, labels, a manual add, complimentary plans and a CSV export, and the owner a Tiers tab. It also sends a post as an email to the readers you choose (see Newsletter), imports members from a CSV file with a dry run first (see Import members), and shows a growth dashboard (see Dashboard).
 
-**Requires Hatamoto v1.5.1 or later.** v1.5.1 is the first core that enforces the plugin's access answers on members-only posts and sends the `hm_attr` signup source. An older core (v1.5.0 included) installs the plugin but does not hold back restricted posts, so do not run it there. The plugin manifest has no minimum-core field; the publisher kit's `content.access` requirement refuses older cores on its own.
+**Requires Hatamoto v1.5.5 or later.** v1.5.5 is the first core that asks the plugin for the gate's plan data (`access.gate`, SDK 0.33), and the plugin's manifest requires that SDK, so an older core refuses to install it. v1.5.1 was the first core that enforces the plugin's access answers on members-only posts and sends the `hm_attr` signup source.
 
 ## Use
 
@@ -29,6 +29,8 @@ The pages work without JavaScript.
 ### Members-only posts
 
 The plugin is the site's access provider. In the post editor, **Who can read this** offers Public, Members, Paid subscribers and one choice per tier. Archived tiers stay listed as "<name> (archived)" so a post that already uses one keeps its label. The choices come from the `access_options` source and list at most 48 entries, active tiers first.
+
+On a members-only post the core also asks for the gate's plan data (`access.gate`): a Free plan, then the tiers the /subscribe page offers (at most 7), with prices, trial and benefits, whether the reader is signed in and which plan they hold, and the checkout and sign-up form targets. A theme draws its plan picker from it. The question only reads the database. Until Stripe is set up, or if the plugin fails, the core shows the plain gate.
 
 - **Members**: any visitor with a confirmed, active sign-in.
 - **Paid subscribers**: a member with a paid plan or a complimentary plan.

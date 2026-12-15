@@ -1,7 +1,7 @@
 {
   "name": "members",
-  "version": "0.1.4",
-  "sdk": "^0.31",
+  "version": "0.1.5",
+  "sdk": "^0.33",
   "description": "Members, paid subscriptions and newsletters: email sign-in, free and paid tiers through Stripe, posts sent as email, member import and a growth dashboard.",
   "permissions": [
     "db",
@@ -22,6 +22,7 @@
       "http_handle": 10000,
       "on_cron_prune": 10000,
       "access.check": 1000,
+      "access.gate": 1000,
       "entity.published": 10000,
       "entity.updated": 5000,
       "entity.deleted": 5000,

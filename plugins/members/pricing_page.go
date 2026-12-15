@@ -5,18 +5,15 @@ import (
 	"strings"
 )
 
-// pricingContent is the members_pricing section: the tiers a visitor can buy
-// now. Archived tiers, tiers without a price and founding tiers at their cap
-// are left out. It is nil when the tiers cannot be read, so the page stays as
-// it was.
-func pricingContent(sess *session, from string, s settings) map[string]any {
+// offeredTiers is what a visitor can buy now, in sort order. Archived tiers,
+// tiers without a price and founding tiers at their cap are left out. It is
+// shared by the pricing section and the access gate.
+func offeredTiers() ([]tier, error) {
 	tiers, err := listTiers(false)
 	if err != nil {
-		logWarn("pricing: tiers " + hostCode(err))
-		return nil
+		return nil, err
 	}
-	out := []map[string]any{}
-	var first *tier
+	var out []tier
 	for _, t := range tiers {
 		if t.Monthly == nil && t.Annual == nil {
 			continue
@@ -24,13 +21,28 @@ func pricingContent(sess *session, from string, s settings) map[string]any {
 		if t.Founding && t.FoundingCap != nil {
 			taken, err := foundingTaken(t.Slug)
 			if err != nil {
-				logWarn("pricing: founding " + hostCode(err))
-				return nil
+				return nil, err
 			}
 			if taken >= *t.FoundingCap {
 				continue
 			}
 		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+// pricingContent is the members_pricing section: the offered tiers. It is nil
+// when the tiers cannot be read, so the page stays as it was.
+func pricingContent(sess *session, from string, s settings) map[string]any {
+	tiers, err := offeredTiers()
+	if err != nil {
+		logWarn("pricing: tiers " + hostCode(err))
+		return nil
+	}
+	out := []map[string]any{}
+	var first *tier
+	for _, t := range tiers {
 		if first == nil {
 			f := t
 			first = &f
