@@ -42,8 +42,8 @@ func accessGate(v sdk.AccessGateValue) (out sdk.AccessGateValue, err error) {
 		return v, nil
 	}
 	plans := gatePlans(tiers, v.Required)
-	if len(plans) == 0 {
-		return v, nil
+	if !slices.ContainsFunc(plans, func(p sdk.GatePlan) bool { return !p.Free }) {
+		return v, nil // nothing to buy: the plain gate says it better than Free alone
 	}
 	signedIn, viewer, e := gateViewer(v.Cookies[sessionCookie], plans)
 	if e != nil {
@@ -144,14 +144,15 @@ func gateViewer(cookie string, plans []sdk.GatePlan) (signedIn bool, viewer stri
 	if e != nil || e2 != nil {
 		return false, "", errors.Join(e, e2)
 	}
-	viewer = freePlanID
-	if paid, held := holdsPaid(plan, now(), cfg.graceDays()); paid {
-		viewer = ""
-		if len(held) > 0 {
-			viewer = held[0]
-		}
+	paid, held := holdsPaid(plan, now(), cfg.graceDays())
+	switch {
+	case !paid:
+		viewer = freePlanID
+	case len(held) > 0:
+		viewer = held[0]
 	}
-	if !slices.ContainsFunc(plans, func(p sdk.GatePlan) bool { return p.ID == viewer }) {
+	// Name only a plan that is listed, and Free only when it is the synthetic one.
+	if !slices.ContainsFunc(plans, func(p sdk.GatePlan) bool { return p.ID == viewer && p.Free == !paid }) {
 		viewer = ""
 	}
 	return true, viewer, nil
