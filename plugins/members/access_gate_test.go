@@ -220,7 +220,7 @@ func TestAccessGateRecommended(t *testing.T) {
 		{"paid: first paid", sdk.AccessRequirement{Level: sdk.AccessPaid}, "basic"},
 		{"members: first paid", sdk.AccessRequirement{Level: sdk.AccessMembers}, "basic"},
 		{"tiers: the required one", sdk.AccessRequirement{Level: sdk.AccessTiers, Tiers: []string{"pro"}}, "pro"},
-		{"tiers: none offered, first paid", sdk.AccessRequirement{Level: sdk.AccessTiers, Tiers: []string{"gone"}}, "basic"},
+		{"tiers: none offered, none recommended", sdk.AccessRequirement{Level: sdk.AccessTiers, Tiers: []string{"gone"}}, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

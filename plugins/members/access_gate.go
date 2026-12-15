@@ -91,8 +91,9 @@ func gatePlans(tiers []tier, req sdk.AccessRequirement) []sdk.GatePlan {
 }
 
 // recommendedPlan is the index of the one plan to highlight, or -1: for a
-// tiers requirement the first listed plan that satisfies it, else the first
-// paid plan. Free is never recommended.
+// tiers requirement the first listed plan that satisfies it (none when no
+// listed plan does: a plan that cannot unlock the post is not pushed), else
+// the first paid plan. Free is never recommended.
 func recommendedPlan(plans []sdk.GatePlan, req sdk.AccessRequirement) int {
 	if req.Level == sdk.AccessTiers {
 		for i, p := range plans {
@@ -100,6 +101,7 @@ func recommendedPlan(plans []sdk.GatePlan, req sdk.AccessRequirement) int {
 				return i
 			}
 		}
+		return -1
 	}
 	return slices.IndexFunc(plans, func(p sdk.GatePlan) bool { return !p.Free })
 }
