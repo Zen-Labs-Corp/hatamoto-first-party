@@ -100,3 +100,78 @@ All 15 keys of `plugins/listings/CONTRACT.md` section 6, none renamed.
 | `f6` | minimum year | listings | |
 | `view` | grid or list | listings | no map |
 | `t` | alerts manage view | listings | only if the kit ships `listing_alerts`; unused otherwise |
+
+## 5. Listings additions
+
+Neutral names appended to `listings`. The Name column never holds a dealer word; the dealer use goes in Notes.
+
+| Name | Value | Owner | Notes |
+|---|---|---|---|
+| `options` value `auto` | the distinct indexed values with counts; numbers give a minimum and a maximum | listings-facets | dealer `f1` to `f4`, `f6`, `type` |
+| `depends_on` | a query key; the option list narrows to the entries matching that key | listings-facets | dealer `f2` on `f1` |
+| filter kind `max` | at most the value | listings-facets | dealer `f5`; at least stays realty `range` |
+| dotted `attr` | up to 3 segments of `[a-z0-9_]`, also in sort objects and card props | listings-facets | dealer `mileage.value` |
+| sort object | `{id, attr, dir, label}`, `dir` is `asc` or `desc`; plain ids keep working | listings-facets | dealer `mileage_asc` and `year_desc` |
+| prop `q_attrs` | list of attr names; default `address_line`, `town`, `postcode` | listings-facets | dealer `["make", "model", "variant"]` |
+| routing prefix `listing-` | a form whose slug starts with `listing-` is an enquiry form; the setting `enquiry_form` keeps working | listings-forms-credit | dealer `listing-finance`, `listing-part-exchange` |
+| submission `kind` | the submission field `kind`, else the slug suffix with `-` changed to `_` | listings-forms-credit | every submitted field of a `listing-` form is mailed |
+| setting `reply_<kind>` | confirmation mail text per kind | listings-forms-credit | `reply_info`, `reply_test_drive`, `reply_finance`, `reply_part_exchange` |
+| `payment_estimate` prop `disclosure` | value `full` | listings-forms-credit | `/finance` page |
+| `payment_estimate` prop `price` | a whole-unit price, for use without an entry | listings-forms-credit | `/finance` page |
+| `payment_estimate` in `render_page.sections` | the entry section also usable as a page block | listings-forms-credit | `/finance` page |
+| setting `credit_apr` | representative APR | listings-forms-credit | the credit maths is APR driven; no `credit_rate` |
+| setting `credit_fees` | fees added to the amount | listings-forms-credit | |
+| setting `credit_final_payment_percent` | optional final payment, percent of the price | listings-forms-credit | |
+| setting `credit_terms` | list of terms in months; default `24,36,48,60` | listings-forms-credit | |
+| setting `credit_min_deposit_percent` | minimum deposit, percent of the price; default 10 | listings-forms-credit | |
+| setting `credit_statement` | the regulatory statement text | listings-forms-credit | |
+| setting `credit_frn` | the firm reference number | listings-forms-credit | |
+| func `credit_statement` | call `plugin_listings_credit_statement`; the statement and the reference number, empty when unset | listings-forms-credit | |
+
+## 6. Enquiry kinds
+
+| Name | Label | Owner | Notes |
+|---|---|---|---|
+| `info` | Ask a question | listings | realty kind; never `question` |
+| `test_drive` | Book a test drive | listings-forms-credit | appended kind |
+| `finance` | Finance enquiry | listings-forms-credit | appended kind |
+| `part_exchange` | Part exchange | listings-forms-credit | appended kind |
+| `new` | New | listings | enquiry status |
+| `contacted` | Contacted | listings | enquiry status |
+| `booked` | Appointment booked | listings | enquiry status; the admin label is already merged |
+| `closed` | Closed | listings | enquiry status |
+| setting `visit_label` | default `Viewing` | listings | unchanged; confirmation mails for kinds other than `viewing` say "appointment" |
+| setting `owner_email` | blank means the site owner | listings | there is no `contact` attr, so every lead goes to one sales inbox |
+
+## 7. Theme names
+
+| Name | Value | Owner | Notes |
+|---|---|---|---|
+| theme | `hinata` | listings | existing theme |
+| layout `single-listing` | the entry page | listings | existing |
+| layout `archive-listing` | the archive page | listings | existing |
+| partial `listing-card` | the result card | listings | existing |
+| partial `listing-facts` | the key facts, with a vehicle variant inside | realty-theme-dealer | existing name |
+| partial `listing-price` | the price block | listings | existing |
+| partial `listing-enquiry` | the enquiry block | listings | existing |
+| partial `listing-spec-table` | the full specification table | realty-theme-dealer | appended |
+| partial `listing-contact-bar` | a call and enquire bar | realty-theme-dealer | appended |
+| theme setting `listing_variant` | value `vehicle`, chosen automatically when `make` and `mileage` exist | realty-theme-dealer | |
+| section `search_hero` | the home search card | realty-theme-dealer | |
+| dispatched section `payment_estimate` | content `{entry: id}` | realty-theme-dealer | the car page |
+| dispatched form section | one core form section per form | realty-theme-dealer | the car page |
+| builder source `ext.listings.latest` | home "Just arrived" | listings | |
+| builder source `ext.listings.similar` | param `type_attr` is `body` | listings | the car page |
+| builder source `ext.listings.archived` | recently sold | listings | |
+| undefined sections | the theme never defines `section-listing_search` or `section-payment_estimate` | realty-theme-dealer | the plugin owns them |
+
+## 8. Status values
+
+| Name | Label | Tone | JSON-LD | Owner |
+|---|---|---|---|---|
+| `available` | Available | positive | `InStock` | listings |
+| `reserved` | Reserved | warning | `LimitedAvailability` | listings-forms-credit |
+| `sold` | Sold | muted | `SoldOut` | listings |
+| JSON-LD enrich | adds `offers` to a document with a specific root type such as `Car`, without changing `@type` | none | none | listings-forms-credit |
+
+`reserved` maps to `LimitedAvailability` for any non-archived, non-available status. `sold` is in the setting `archived_statuses`.
