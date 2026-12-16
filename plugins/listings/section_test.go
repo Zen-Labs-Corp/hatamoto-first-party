@@ -1,0 +1,133 @@
+package main
+
+import (
+	"html/template"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// parseSection parses sections/<name>.html; the plugin ships no template funcs.
+func parseSection(t *testing.T, file string) *template.Template {
+	t.Helper()
+	tpl, err := template.New(filepath.Base(file)).ParseFiles(file)
+	if err != nil {
+		t.Fatalf("%s does not parse: %v", file, err)
+	}
+	return tpl
+}
+
+// renderSection renders section-<name> with the given content.
+func renderSection(t *testing.T, name string, content map[string]any) string {
+	t.Helper()
+	var sb strings.Builder
+	err := parseSection(t, "sections/"+name+".html").ExecuteTemplate(&sb, "section-"+name, map[string]any{"Content": content})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sb.String()
+}
+
+// The host refuses a whole plugin template pack that breaks its markup rules,
+// so every section is checked against the same banned list here.
+func TestSectionsAvoidBannedMarkup(t *testing.T) {
+	files, err := filepath.Glob("sections/*.html")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no sections found: %v", err)
+	}
+	for _, file := range files {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src := string(raw)
+		for _, bad := range []string{"<textarea", "<script", "<style", "<meta", "<iframe", "<svg", "<link", "<object", "<embed", "<base", "<noscript",
+			"<dialog", "<template", "<title", "<math", "formaction", "http-equiv", "srcdoc", "xlink:href", "javascript:", "data:", "vbscript:"} {
+			if strings.Contains(strings.ToLower(src), bad) {
+				t.Errorf("%s contains %q", file, bad)
+			}
+		}
+		if regexp.MustCompile(`(?i)\son\w+\s*=`).MatchString(src) {
+			t.Errorf("%s has an on* attribute", file)
+		}
+		define := "section-" + strings.TrimSuffix(filepath.Base(file), ".html")
+		if !strings.Contains(src, `{{define "`+define+`"}}`) {
+			t.Errorf("%s does not define %s", file, define)
+		}
+		// Printing actions sit in text or whole quoted attribute values only.
+		if regexp.MustCompile(`<[a-z][^>"']*\{\{`).MatchString(src) {
+			t.Errorf("%s: an action sits inside a tag outside quotes", file)
+		}
+		parseSection(t, file)
+	}
+}
+
+func sampleLst() map[string]any {
+	return map[string]any{
+		"action": "/entries-page", "view_keep": "list", "q": "orchard", "q_label": "Search", "q_hint": "Street or town", "search_label": "Search",
+		"filters": []map[string]any{
+			{"key": "type", "label": "Kind", "kind_select": true, "any_label": "Any", "options": []map[string]any{
+				{"v": "semi", "l": "Semi", "sel": true}, {"v": "flat", "l": "Flat", "sel": false}}},
+			{"key": "min", "label": "Min", "kind_number": true, "value": "100", "any_label": "Any", "options": []map[string]any{}},
+			{"key": "f2", "label": "Garden", "kind_bool": true, "checked": true, "any_label": "Any", "options": []map[string]any{}},
+		},
+		"sort_label": "Sort", "sorts": []map[string]any{{"v": "newest", "l": "Newest", "sel": false}, {"v": "price_asc", "l": "Lowest price", "sel": true}},
+		"count_text":    "42 entries",
+		"views":         []map[string]any{{"l": "Grid", "href": "/entries-page", "cur": false}, {"l": "List", "href": "/entries-page?view=list", "cur": true}},
+		"results_class": "lst-results lst-list",
+		"cards": []map[string]any{
+			{"href": "/entries/orchard-row", "photo": "/media/a.jpg", "name": "4 Orchard Row", "place": "Kingsbridge", "price": "£425,000", "reduced": "Reduced",
+				"status": "Available", "tone_class": "lst-tone-positive", "cta_text": "Enquire", "cta_href": "/entries/orchard-row"},
+			{"href": "", "photo": "", "name": "<script>alert(1)</script>", "place": "", "price": "", "reduced": "",
+				"status": "Sold", "tone_class": "lst-tone-neutral", "cta_text": "", "cta_href": ""},
+		},
+		"pager": map[string]any{"prev_href": "/entries-page?page=1", "prev_label": "Previous", "next_href": "/entries-page?page=3", "next_label": "Next",
+			"pages": []map[string]any{{"n": 1, "href": "/entries-page", "cur": false}, {"n": 2, "href": "/entries-page?page=2", "cur": true}}},
+		"none_text": "No entries match. Try:",
+		"hints":     []map[string]any{{"text": "Kind: Any", "href": "/entries-page?min=100"}},
+	}
+}
+
+func TestSectionRendersSearch(t *testing.T) {
+	out := renderSection(t, "listing_search", map[string]any{"lst": sampleLst()})
+	for _, want := range []string{
+		`<form method="get" action="/entries-page"`, `<option value="semi" selected>Semi</option>`, `<option value="flat">Flat</option>`,
+		`<option value="price_asc" selected>`, `<input type="number" name="min" value="100"`, `<input type="checkbox" name="f2" value="1" checked>`,
+		`<input type="hidden" name="view" value="list">`, `value="orchard"`, `42 entries`, `<span aria-current="true">List</span>`,
+		`<a class="lst-name" href="/entries/orchard-row">4 Orchard Row</a>`, `<span class="lst-reduced">Reduced</span>`, `<a class="lst-cta"`,
+		`<span aria-current="page">2</span>`, `rel="next"`, `<ul class="lst-hints"><li><a href="/entries-page?min=100">Kind: Any</a>`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q", want)
+		}
+	}
+	if strings.Count(out, `<form method="get"`) != 1 {
+		t.Error("want exactly one GET form")
+	}
+	if strings.Contains(out, "<script>") || !strings.Contains(out, "&lt;script&gt;") {
+		t.Error("a hostile name is not escaped")
+	}
+	if strings.Count(out, `<a class="lst-name"`) != 1 || !strings.Contains(out, `<span class="lst-name">`) {
+		t.Error("a card without a link must show its name as text")
+	}
+}
+
+func TestSectionArchiveHasNoEnquiryLink(t *testing.T) {
+	l := sampleLst()
+	l["cards"] = []map[string]any{{"href": "/entries/a", "name": "A", "status": "Sold", "tone_class": "lst-tone-muted", "cta_text": "", "cta_href": ""}}
+	l["hints"], l["pager"] = []map[string]any{}, nil
+	out := renderSection(t, "listing_search", map[string]any{"lst": l})
+	if strings.Contains(out, "lst-cta") || strings.Contains(out, "Enquire") || strings.Contains(out, "lst-hints") || strings.Contains(out, "lst-pager") {
+		t.Errorf("unexpected markup: %s", out)
+	}
+}
+
+func TestSectionEmptyWithoutResults(t *testing.T) {
+	for _, c := range []map[string]any{nil, {}, {"filters": []any{}}} {
+		if out := renderSection(t, "listing_search", c); strings.TrimSpace(out) != "" {
+			t.Errorf("content %v rendered %q", c, out)
+		}
+	}
+}
