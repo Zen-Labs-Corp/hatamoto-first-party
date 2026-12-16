@@ -1368,7 +1368,7 @@
           "type": "content",
           "props": {
             "headline": "Privacy",
-            "body": "<p>Replace this text with your own privacy notice.</p><h2>Maps</h2><p>Our property maps load map tiles from OpenStreetMap (tile.openstreetmap.org), so your browser contacts that service when you view a map. Addresses are looked up with the geocoder we choose, OpenStreetMap Nominatim by default.</p><h2>Forms</h2><p>We keep what you send through our forms for 12 months.</p><h2>Everything else</h2><p>Add your own details.</p>"
+            "body": "<p>Replace this text with your own privacy notice.</p><h2>Maps</h2><p>Our property maps load map tiles from the map provider we choose, so your browser contacts that service when you view a map. Our map provider is [name and host to be completed by the site owner].</p><h2>Forms</h2><p>We keep what you send through our forms for 12 months.</p><h2>Everything else</h2><p>Add your own details.</p>"
           }
         }
       ]

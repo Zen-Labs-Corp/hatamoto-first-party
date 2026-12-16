@@ -19,7 +19,7 @@
 # pending only while neither plugins/<p>/sections/<s>.html nor plugins/<p>/partials/<s>.html
 # exists (a name that exists only as a partial is no block type and fails step 5).
 # scripts/kit-planned-sections.txt lists sections a plugin's CONTRACT.md declares but has not built yet:
-# the same step 5 note, but step 6 is unchanged (they still need render.page).
+# the same step 5 note, but step 6 does not treat them as free; it checks them once the section file exists.
 #
 # Usage: scripts/check-kit.sh kits/<name>
 # Env: HATAMOTO_BIN        hatamoto binary (default: scripts/hatamoto-bin.sh builds the pinned core)

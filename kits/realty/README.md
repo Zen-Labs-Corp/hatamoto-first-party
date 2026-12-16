@@ -13,8 +13,8 @@ a Hatamoto with the `kit.forms` and `plugin.page-sections` features (`sdk ^0.32`
 
 ## What it creates
 
-- Content types Property (`listing`), addressed as `/property/<slug>`, Agent (`agent`), addressed as
-  `/team/<slug>`, and Area (`area`), addressed as `/areas/<slug>`.
+- Content types Properties (`listing`), addressed as `/property/<slug>`, Agents (`agent`), addressed as
+  `/team/<slug>`, and Areas (`area`), addressed as `/areas/<slug>`.
 - Three forms: Property enquiry (7 fields), Book a valuation (9 fields) and Contact us (4 fields).
   Each keeps its answers for 365 days, stores no IP address and sends no confirmation email.
 - 19 pages:
@@ -31,8 +31,8 @@ a Hatamoto with the `kit.forms` and `plugin.page-sections` features (`sdk ^0.32`
 - The seven plugins and the `hinata` theme, from the registry.
 
 The search, map and alert sections belong to `listings`, which ships them in phases. Until a section
-exists the page shows its introduction only. Home and the search pages read the visitor's query, so
-they are served fresh on every visit and not from the page cache.
+exists the page shows its introduction only. Home, the search pages, Contact and Property alerts hold
+`listings` sections, so they are served fresh on every visit and not from the page cache.
 
 Not included: sample properties, agents, areas, photos, plugin settings and legal text. The legal
 text (fees, complaints, redress scheme, privacy, cookies) depends on who runs the agency: write it
@@ -71,11 +71,12 @@ On the command line these are `--grant listings:site.scripts,appointments:site.s
 
 ## After applying
 
-1. Add your listings, photos, agents and areas in the editor (Content > Property, Agent and Area).
-2. Choose the map provider in the Listings settings: OpenStreetMap tiles and Nominatim lookups are
-   the default; a busy site sets a MapTiler or Geoapify key.
-3. Write the legal texts: Fees, Complaints, your redress scheme membership, Privacy (it names the
-   map tile host) and Cookies.
+1. Add your listings, photos, agents and areas in the editor (Content > Properties, Agents and Areas).
+2. Choose a map tile provider in the Listings settings (`tile_url` and `tile_attribution`), for
+   example OpenStreetMap's tile server or a MapTiler or Geoapify key. Without it the map shows a
+   marker list only.
+3. Write the legal texts: Fees, Complaints, your redress scheme membership, Privacy (name your
+   map tile provider's host) and Cookies.
 4. Set the valuation scheduler link in Appointments; it shows on Valuation requested.
 5. Add your CRM, alert channel and newsletter keys (`crm-sync`, `form-alerts`, `subscriber-sync`).
 6. Set the `reviews` source.
