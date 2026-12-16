@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -42,6 +43,7 @@ type pgEnvT struct {
 	mails     []mailOut
 	mailTries int
 	mailErr   func(n int) error
+	errLogs   []string // the message of each error-level log call
 	sealOff   bool
 	// fetch answers http.fetch (set by withFakeStripe before any goroutine
 	// starts); nil makes the call fail as an unavailable host. entries is the
@@ -155,6 +157,11 @@ func (e *pgEnvT) host(fn string, args, out any) error {
 		}
 		return json.Unmarshal([]byte(raw), out)
 	case sdk.FnLog:
+		if m, ok := args.(map[string]any); ok && m["level"] == "error" {
+			e.mu.Lock()
+			e.errLogs = append(e.errLogs, fmt.Sprint(m["message"]))
+			e.mu.Unlock()
+		}
 		return nil
 	case sdk.FnDataSeal, sdk.FnDataOpen:
 		return fakeSeal(fn, args, out, e.sealOff)

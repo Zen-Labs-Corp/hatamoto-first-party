@@ -120,6 +120,7 @@ type sessionIn struct {
 	Kind     string // deposit, prepaid, enquiry (payment), guarantee (setup), fee (payment link); metadata tb_kind
 	Booking  int64  // metadata tb_booking and client_reference_id: the booking id, never a name or an email
 	Enquiry  int64  // kind "enquiry" only: metadata tb_enquiry and client_reference_id "enquiry-<id>"; Booking stays 0
+	Gift     int64  // kind "gift" only: metadata tb_gift and client_reference_id "gift-<id>"; Booking and Enquiry stay 0
 	Amount   int64  // payment mode: one price_data line
 	Currency string
 	Label    string
@@ -135,13 +136,16 @@ type sessionIn struct {
 }
 
 // sessionInOK is the guard of stripeCreateSession: an enquiry session is a
-// payment with an enquiry id and no booking; every other kind needs a booking
-// and no enquiry.
+// payment with an enquiry id and no booking, a gift session a payment with a
+// gift id and neither; every other kind needs a booking and no enquiry or gift.
 func sessionInOK(in sessionIn) bool {
-	if in.Kind == "enquiry" {
-		return in.Mode == "payment" && in.Enquiry > 0 && in.Booking == 0
+	if in.Kind == "gift" {
+		return in.Mode == "payment" && in.Gift > 0 && in.Booking == 0 && in.Enquiry == 0
 	}
-	if in.Booking < 1 || in.Enquiry != 0 {
+	if in.Kind == "enquiry" {
+		return in.Mode == "payment" && in.Enquiry > 0 && in.Booking == 0 && in.Gift == 0
+	}
+	if in.Booking < 1 || in.Enquiry != 0 || in.Gift != 0 {
 		return false
 	}
 	switch in.Mode {
@@ -159,12 +163,16 @@ func stripeCreateSession(k stripeKeys, in sessionIn, dl deadline) (id, pageURL s
 	if !sessionInOK(in) {
 		return "", "", errProviderRefused
 	}
-	// The booking kinds name their booking, the enquiry kind its enquiry; the
-	// two never mix, and no key of the other kind is sent.
+	// The booking kinds name their booking, the enquiry kind its enquiry, the
+	// gift kind its card; they never mix, and no key of another kind is sent.
 	ref, idKey, idVal := "", "tb_booking", strconv.FormatInt(in.Booking, 10)
-	if in.Kind == "enquiry" {
+	switch in.Kind {
+	case "enquiry":
 		idKey, idVal = "tb_enquiry", strconv.FormatInt(in.Enquiry, 10)
 		ref = "enquiry-"
+	case "gift":
+		idKey, idVal = "tb_gift", strconv.FormatInt(in.Gift, 10)
+		ref = "gift-"
 	}
 	ref += idVal
 	site, err := installID()

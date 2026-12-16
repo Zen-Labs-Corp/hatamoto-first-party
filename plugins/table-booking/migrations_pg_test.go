@@ -63,7 +63,7 @@ func tableCount(t *testing.T, e *pgEnvT) int64 {
 
 func TestPGMigrationsApply(t *testing.T) {
 	e := openPG(t)
-	for _, tbl := range slices.Concat(setupTables, engineTables, paymentTables, spaceTables) {
+	for _, tbl := range slices.Concat(setupTables, engineTables, paymentTables, spaceTables, giftTables) {
 		n := count(t, e, `SELECT count(*) FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`, e.schema, tbl)
 		if n != 1 {
 			t.Errorf("table %s missing in schema %s", tbl, e.schema)
@@ -82,14 +82,14 @@ func TestPGMigrationsDownUp(t *testing.T) {
 		t.Fatalf("%d tb_ tables left after Down", n)
 	}
 	e.migrate(t)
-	want := int64(len(setupTables) + len(engineTables) + len(paymentTables) + len(spaceTables))
+	want := int64(len(setupTables) + len(engineTables) + len(paymentTables) + len(spaceTables) + len(giftTables))
 	if n := tableCount(t, e); n != want {
 		t.Fatalf("%d tb_ tables after the second Up, want %d", n, want)
 	}
 	if n := count(t, e, `SELECT count(*) FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'tb_services' AND column_name = 'confirm_text'`, e.schema); n != 1 {
 		t.Errorf("tb_services.confirm_text columns after Down and Up = %d, want 1", n)
 	}
-	for _, tbl := range slices.Concat(setupTables, engineTables, paymentTables, spaceTables) {
+	for _, tbl := range slices.Concat(setupTables, engineTables, paymentTables, spaceTables, giftTables) {
 		if n := count(t, e, `SELECT count(*) FROM `+tbl); n != 0 {
 			t.Errorf("%s holds %d rows after Down and Up", tbl, n)
 		}
@@ -269,4 +269,59 @@ func TestPaymentsOwnerPG(t *testing.T) {
 			t.Errorf("%s was accepted", name)
 		}
 	}
+}
+
+// seedGiftCard inserts an active card valid for a year and returns its id: a
+// money card holding cents, or an experience card for two sold at cents.
+// The hashes are made up, tests that need a real code build their own row.
+func seedGiftCard(t *testing.T, e *pgEnvT, kind string, cents int64) int64 {
+	t.Helper()
+	code, party, uses, balance := "NULL", 0, 0, cents
+	if kind == "experience" {
+		code, party, uses, balance = "'tasting'", 2, 1, 0
+	}
+	seed(t, e, `INSERT INTO tb_gift_cards (kind, state, currency, amount_cents, balance_cents, uses_left, experience_code, party, prefix, code_tail, code_hash, token_hash, send_at, valid_until)
+		VALUES ($1, 'active', 'EUR', $2, $3, $4, `+code+`, $5, 'GC', 'ABCD', md5(random()::text), md5(random()::text), now(), now() + interval '1 year')`, kind, cents, balance, uses, party)
+	var id int64
+	if err := dbJSON(`SELECT to_jsonb(max(id)) FROM tb_gift_cards`, &id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// TestGiftBalanceCheckPG: a balance below zero is refused by the named
+// constraint, the backstop behind the guarded UPDATEs.
+func TestGiftBalanceCheckPG(t *testing.T) {
+	e := openPG(t)
+	seedGiftCard(t, e, "money", 5000)
+	err := tryExec(e, `UPDATE tb_gift_cards SET balance_cents = -1`)
+	if err == nil || !strings.Contains(err.Error(), "tb_gift_cards_balance_chk") {
+		t.Fatalf("balance -1: err = %v, want tb_gift_cards_balance_chk", err)
+	}
+}
+
+// TestGiftLedgerCascadePG: deleting a card deletes its ledger lines.
+func TestGiftLedgerCascadePG(t *testing.T) {
+	e := openPG(t)
+	id := seedGiftCard(t, e, "money", 5000)
+	seed(t, e, `INSERT INTO tb_gift_ledger (card_id, kind, amount_cents, balance_after, by_role) VALUES ($1, 'issue', 5000, 5000, 'system')`, id)
+	if n := count(t, e, `SELECT count(*) FROM tb_gift_ledger`); n != 1 {
+		t.Fatalf("ledger lines = %d, want 1", n)
+	}
+	seed(t, e, `DELETE FROM tb_gift_cards WHERE id = $1`, id)
+	if n := count(t, e, `SELECT count(*) FROM tb_gift_ledger`); n != 0 {
+		t.Errorf("ledger lines after the card is deleted = %d, want 0", n)
+	}
+}
+
+// TestGiftBookingOncePG: one debit and one restore per booking and card kind.
+func TestGiftBookingOncePG(t *testing.T) {
+	e := openPG(t)
+	id := seedGiftCard(t, e, "money", 5000)
+	line := `INSERT INTO tb_gift_ledger (card_id, kind, amount_cents, balance_after, booking_id, by_role) VALUES ($1, $2, -100, 4900, 7, 'guest')`
+	seed(t, e, line, id, "redeem")
+	if err := tryExec(e, line, id, "redeem"); err == nil || !strings.Contains(err.Error(), "tb_gift_ledger_booking_once") {
+		t.Errorf("second redeem line for one booking: err = %v", err)
+	}
+	seed(t, e, line, id, "restore")
 }

@@ -42,10 +42,13 @@ const dropPastHoldsSQL = `WITH d AS (DELETE FROM tb_area_holds WHERE id IN (SELE
 
 // dropExpiredSQL ($1 batch) deletes the bookings of holds that lapsed more
 // than a day ago. A booking with a payment row stays: the row has no cascade
-// and money rows outlive the booking retention.
+// and money rows outlive the booking retention. So does one whose gift card
+// debit was not given back yet, unless that card is no longer active.
 const dropExpiredSQL = `WITH d AS (DELETE FROM tb_bookings WHERE id IN (SELECT id FROM tb_bookings WHERE status = 'expired'
   AND updated_at < now() - interval '1 day'
-  AND NOT EXISTS (SELECT 1 FROM tb_payments p WHERE p.booking_id = tb_bookings.id) LIMIT $1::int) RETURNING 1) SELECT jsonb_build_object('n', (SELECT count(*) FROM d))`
+  AND NOT EXISTS (SELECT 1 FROM tb_payments p WHERE p.booking_id = tb_bookings.id)
+  AND (tb_bookings.gift_cents = 0 OR EXISTS (SELECT 1 FROM tb_gift_ledger g WHERE g.booking_id = tb_bookings.id AND g.kind = 'restore')
+    OR NOT EXISTS (SELECT 1 FROM tb_gift_cards c WHERE c.id = tb_bookings.gift_card_id AND c.state = 'active')) LIMIT $1::int) RETURNING 1) SELECT jsonb_build_object('n', (SELECT count(*) FROM d))`
 
 // dropTokensSQL ($1 batch) deletes the used form tokens past their expiry and
 // the unsent at-most-once mail whose send began a day ago.
@@ -78,6 +81,7 @@ func runMail() error {
 	if _, err := releaseLapsed(lapsedBatch); err != nil {
 		logStep("release", err)
 	}
+	batches("giftrestore", restoreExpiredGiftsSQL, batchSize)
 	if s, err := readEngineSettings(); err != nil {
 		logStep("settings", err)
 	} else if _, err := queueReminders(s); err != nil {
@@ -85,6 +89,9 @@ func runMail() error {
 	}
 	if err := drainMail(deadline, mailPerRun); err != nil {
 		logStep("mail", err)
+	}
+	if err := drainGiftMail(deadline, giftMailPerRun); err != nil {
+		logStep("giftmail", err)
 	}
 	return nil
 }
@@ -96,6 +103,7 @@ func maintain() error {
 	if _, err := releaseLapsed(lapsedBatch); err != nil {
 		logStep("release", err)
 	}
+	batches("giftrestore", restoreExpiredGiftsSQL, batchSize)
 	if s, err := readEngineSettings(); err != nil {
 		logStep("settings", err)
 	} else {
@@ -105,6 +113,7 @@ func maintain() error {
 	batches("expired", dropExpiredSQL, batchSize)
 	batches("area_holds", dropPastHoldsSQL, batchSize)
 	batches("tokens", dropTokensSQL, batchSize)
+	giftUpkeep()
 	paymentsUpkeep(dl)
 	return nil
 }

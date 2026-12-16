@@ -50,6 +50,14 @@ func stepPage(path string) func(sdk.PageContext, engineSettings) sdk.PageContext
 		return pageEnquire
 	case pathEnquireSent:
 		return pageEnquirySent
+	case pathGiftCards:
+		return pageGiftBuy
+	case pathGiftThanks:
+		return pageGiftThanks
+	case pathGiftCard:
+		return pageGiftCard
+	case pathGiftBalance:
+		return pageGiftBalance
 	}
 	return nil
 }

@@ -1,0 +1,57 @@
+{{define "plugin/table_booking/gift_buy_style"}}<style>
+.tb-flow{box-sizing:border-box;max-width:var(--tb-flow-width,640px);margin:0 auto;padding:var(--tb-flow-padding,24px 16px);color:inherit;font:inherit}
+.tb-flow *,.tb-flow *::before,.tb-flow *::after{box-sizing:inherit}
+.tb-flow h1,.tb-flow h2,.tb-flow p{margin:0}
+.tb-flow h1{margin-bottom:.75rem;font-size:1.4em}
+.tb-venue{font-weight:700;margin-bottom:1rem}
+.tb-notice{margin:0 0 1rem;padding:.6rem .8rem;border:1px solid var(--tb-border,rgba(128,128,128,.4));border-radius:var(--tb-radius,6px)}
+.tb-form{display:grid;gap:.9rem}
+.tb-form label{display:block}
+.tb-form input[type=text],.tb-form input[type=email],.tb-form input[type=date],.tb-form input[type=number],.tb-form select{display:block;width:100%;margin-top:.25rem;padding:.5rem .6rem;font:inherit;color:inherit;background:transparent;border:1px solid var(--tb-border,rgba(128,128,128,.5));border-radius:var(--tb-radius,6px)}
+.tb-form .tb-check{display:flex;gap:.5rem;align-items:center}
+.tb-form fieldset{display:grid;gap:.5rem;min-width:0;margin:0;padding:.75rem;border:1px solid var(--tb-border,rgba(128,128,128,.4));border-radius:var(--tb-radius,6px)}
+.tb-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.tb-hint{opacity:.75;font-size:.9em}
+.tb-terms{white-space:pre-line}
+.tb-pay{display:grid;gap:.75rem}
+.tb-pay-amount{font-size:1.2em;font-weight:700}
+.tb-btn{display:inline-block;padding:.6rem 1.2rem;font:inherit;color:inherit;text-decoration:none;background:transparent;border:2px solid currentColor;border-radius:var(--tb-radius,6px);cursor:pointer}
+.tb-btn:focus-visible,.tb-form input:focus-visible,.tb-form select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+</style>{{end}}
+
+{{define "section-tb_gift_buy"}}{{$id := .ID}}{{with .Content}}{{$c := .}}<div class="tb-flow tb-gift">{{template "plugin/table_booking/gift_buy_style"}}
+<p class="tb-venue">{{.venue}}</p>
+<h1>Gift cards</h1>
+{{with .message}}<p class="tb-notice" role="alert">{{.}}</p>{{end}}
+{{with .pay}}<section class="tb-pay"><h2>Pay for your gift card</h2>
+<p class="tb-pay-amount">{{.amount_text}}</p>
+<p>{{.summary}}</p>
+{{with .open_url}}<p><a class="tb-btn" href="{{.}}" rel="noreferrer">Pay {{$c.pay.amount_text}}</a></p>{{end}}
+<p class="tb-hint">Your card is entered on Stripe's page, not on this site.</p>
+</section>{{else}}
+<form class="tb-form" method="post" action="/p/table-booking/gift-cards/buy">
+<fieldset><legend>Money</legend>
+<label class="tb-check"><input type="radio" name="kind" value="amount" checked><span>A gift of money</span></label>
+{{range .presets}}<label class="tb-check"><input type="radio" name="preset" value="{{.value}}"><span>{{.label}}</span></label>{{end}}
+<label class="tb-check"><input type="radio" name="preset" value="other"><span>Another amount</span></label>
+<div><label for="tb-g-other-{{$id}}">Amount in {{.currency}}, from {{.custom_min}} to {{.custom_max}}</label><input type="number" id="tb-g-other-{{$id}}" name="other" min="{{.custom_min}}" max="{{.custom_max}}" inputmode="numeric"></div>
+</fieldset>
+{{if .experiences}}<fieldset><legend>Experience</legend>
+<label class="tb-check"><input type="radio" name="kind" value="experience"><span>An experience for a party</span></label>
+<div><label for="tb-g-exp-{{$id}}">Experience</label><select id="tb-g-exp-{{$id}}" name="exp">{{range .experiences}}<option value="{{.code}}">{{.name}}, {{.price_text}}, {{.guests_text}}</option>{{end}}</select></div>
+<div><label for="tb-g-party-{{$id}}">Guests</label><input type="number" id="tb-g-party-{{$id}}" name="party" min="1" max="50" inputmode="numeric"></div>
+</fieldset>{{end}}
+<div><label for="tb-g-rname-{{$id}}">Who is it for?</label><input type="text" id="tb-g-rname-{{$id}}" name="recipient_name" maxlength="100" required></div>
+<div><label for="tb-g-remail-{{$id}}">Their email, so the card is sent to them (optional)</label><input type="email" id="tb-g-remail-{{$id}}" name="recipient_email" maxlength="254"></div>
+<div><label for="tb-g-message-{{$id}}">A message (optional)</label><input type="text" id="tb-g-message-{{$id}}" name="message" maxlength="300"></div>
+<div><label for="tb-g-send-{{$id}}">Send on (optional, now when empty)</label><input type="date" id="tb-g-send-{{$id}}" name="send_on" min="{{.min_date}}" max="{{.max_date}}"></div>
+<div><label for="tb-g-bname-{{$id}}">Your name</label><input type="text" id="tb-g-bname-{{$id}}" name="buyer_name" maxlength="100" autocomplete="name" required></div>
+<div><label for="tb-g-bemail-{{$id}}">Your email</label><input type="email" id="tb-g-bemail-{{$id}}" name="buyer_email" maxlength="254" autocomplete="email" required></div>
+<input type="hidden" name="ft" value="{{.ft}}">
+<label class="tb-hp" aria-hidden="true">Leave this empty<input type="text" name="website" value="" tabindex="-1" autocomplete="off"></label>
+<p class="tb-hint">{{.validity_text}}</p>
+{{with .terms}}<p class="tb-hint tb-terms">{{.}}</p>{{end}}
+<button class="tb-btn" type="submit">Continue to payment</button>
+</form>{{end}}
+{{with .contact}}<p class="tb-hint">{{.}}</p>{{end}}
+</div>{{end}}{{end}}

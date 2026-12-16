@@ -66,7 +66,7 @@ func isLostRace(err error) bool {
 	}
 	// A deadlock between two holds that lock the same rows in another order is
 	// a lost race too: one of them is aborted, the retry takes the next table.
-	for _, c := range []string{"tb_holds_taken_chk", "tb_bookings_taken_chk", "tb_slot_counts_nonneg_chk", "deadlock detected"} {
+	for _, c := range []string{"tb_holds_taken_chk", "tb_bookings_taken_chk", "tb_slot_counts_nonneg_chk", "tb_gift_cards_balance_chk", "tb_gift_ledger_booking_once", "deadlock detected"} {
 		if strings.Contains(he.Message, c) {
 			return true
 		}

@@ -120,7 +120,7 @@ const posts = (ctx) => ctx.routes.filter((r) => r.method === "POST");
   assert.ok(html.includes('id="tab-setup"'));
   assert.ok(html.includes('id="tab-bookings"') && html.includes('id="panel-bookings"'));
   assert.ok(html.includes('id="tab-menus"') && html.includes('id="panel-menus"'));
-  for (const t of ["today", "private", "gift"]) assert.ok(!html.includes(`id="tab-${t}`), `no ${t} tab`);
+  for (const t of ["today", "private"]) assert.ok(!html.includes(`id="tab-${t}`), `no ${t} tab`);
   // nothing remote: no absolute address in the served files
   const css = fs.readFileSync(path.join(__dirname, "..", "ui", "app.css"), "utf8");
   for (const [name, text] of [["index.html", html], ["app.js", src], ["app.css", css]]) {

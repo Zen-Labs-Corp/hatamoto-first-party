@@ -190,7 +190,7 @@ func TestSectionNotice(t *testing.T) {
 }
 
 func TestSectionStaticListingSections(t *testing.T) {
-	for _, name := range []string{"booking_widget", "tb_book_button"} {
+	for _, name := range []string{"booking_widget", "tb_book_button", "giftcard_cta"} {
 		h := newFakeHost(t)
 		out := renderSection(t, name, nil)
 		assertFlowMarkup(t, name, out)
@@ -209,6 +209,13 @@ func TestSectionStaticListingSections(t *testing.T) {
 	}
 	if m := markup(renderSection(t, "tb_book_button", map[string]any{"exp": "tasting"})); !strings.Contains(m, `<a class="tb-book-btn" href="/reserve?exp=tasting">Book a table</a>`) {
 		t.Errorf("tb_book_button with exp: %s", m)
+	}
+	if m := markup(renderSection(t, "giftcard_cta", nil)); !strings.Contains(m, "<h2>Give a dinner</h2>") || !strings.Contains(m, `<a class="tb-gift-btn" href="/gift-cards">Buy a gift card</a>`) {
+		t.Errorf("giftcard_cta default: %s", m)
+	}
+	if m := markup(renderSection(t, "giftcard_cta", map[string]any{"title": "A table for someone", "text": "Money or a tasting.", "label": "Choose a card"})); !strings.Contains(m, "<h2>A table for someone</h2>") ||
+		!strings.Contains(m, "<p>Money or a tasting.</p>") || !strings.Contains(m, `href="/gift-cards">Choose a card</a>`) {
+		t.Errorf("giftcard_cta props: %s", m)
 	}
 	if m := markup(renderSection(t, "tb_book_button", map[string]any{"label": "Reserve now"})); !strings.Contains(m, `href="/reserve">Reserve now</a>`) {
 		t.Errorf("tb_book_button label: %s", m)
@@ -273,5 +280,69 @@ func TestSectionNamesAreUniqueAmongPlugins(t *testing.T) {
 				t.Errorf("section %s is also shipped by %s", filepath.Base(m), o)
 			}
 		}
+	}
+}
+
+func TestSectionGiftBuyForm(t *testing.T) {
+	c := map[string]any{"venue": "V", "ft": "1.ab", "currency": "EUR", "custom_min": 10, "custom_max": 500, "min_date": "2027-01-10", "max_date": "2032-01-10",
+		"validity_text": "Valid for 5 years from the day it is paid.", "terms": "One card, one use.",
+		"presets":     []any{map[string]any{"value": "2500", "label": "€25"}, map[string]any{"value": "5000", "label": "€50"}},
+		"experiences": []any{map[string]any{"code": "tasting", "name": "Tasting", "price_text": "€85 per guest", "guests_text": "2 to 4 guests"}}}
+	out := renderSection(t, "tb_gift_buy", c)
+	assertFlowMarkup(t, "tb_gift_buy", out)
+	m := markup(out)
+	for _, want := range []string{`action="/p/table-booking/gift-cards/buy"`, `<input type="radio" name="kind" value="amount" checked>`, `<input type="radio" name="kind" value="experience">`,
+		`<input type="radio" name="preset" value="2500">`, `<option value="tasting">Tasting, €85 per guest, 2 to 4 guests</option>`, `name="ft" value="1.ab"`,
+		`name="website"`, `min="10" max="500"`, "One card, one use."} {
+		if !strings.Contains(m, want) {
+			t.Errorf("tb_gift_buy lacks %q", want)
+		}
+	}
+	pay := map[string]any{"venue": "V", "pay": map[string]any{"amount_text": "€50", "summary": "A €50 gift card for Rui.", "open_url": "https://checkout.stripe.com/c/pay/cs_test_1"}}
+	out = renderSection(t, "tb_gift_buy", pay)
+	assertFlowMarkup(t, "tb_gift_buy", out)
+	if m := markup(out); !strings.Contains(m, `rel="noreferrer">Pay €50</a>`) || strings.Contains(m, "<form") {
+		t.Errorf("pay view: %s", m)
+	}
+}
+
+func TestSectionGiftThanks(t *testing.T) {
+	out := renderSection(t, "tb_gift_thanks", map[string]any{"venue": "V", "heading": "Thank you", "text": "Paid.", "card_href": "/gift-card?t=abc"})
+	assertFlowMarkup(t, "tb_gift_thanks", out)
+	if m := markup(out); !strings.Contains(m, `<a class="tb-btn" href="/gift-card?t=abc">See the gift card</a>`) || strings.Contains(m, "Refresh") {
+		t.Errorf("thanks: %s", m)
+	}
+}
+
+func TestSectionGiftCard(t *testing.T) {
+	rows := []map[string]any{{"cells": []string{"tb-qb", "tb-qw"}}, {"cells": []string{"tb-qw", "tb-qb"}}}
+	c := map[string]any{"venue": "V", "to": "Rui", "value": "€50", "note": "Enjoy", "code": "GC-ABCD-EFGH", "qr": rows, "valid_text": "Valid until Mon 10 Jan 2028.",
+		"book_href": "/reserve?exp=tasting"}
+	out := renderSection(t, "tb_gift_card", c)
+	assertFlowMarkup(t, "tb_gift_card", out)
+	m := markup(out)
+	for _, want := range []string{"GC-ABCD-EFGH", `<div class="tb-qrow"><i class="tb-qb"></i><i class="tb-qw"></i></div>`, `href="/reserve?exp=tasting"`, "Valid until Mon 10 Jan 2028."} {
+		if !strings.Contains(m, want) {
+			t.Errorf("tb_gift_card lacks %q", want)
+		}
+	}
+	if !strings.Contains(out, "@media print") {
+		t.Error("the card has no print stylesheet")
+	}
+	if strings.Contains(m, "<img") || strings.Contains(m, "onclick") {
+		t.Error("the card prints an image or a handler")
+	}
+}
+
+func TestSectionGiftBalance(t *testing.T) {
+	out := renderSection(t, "tb_gift_balance", map[string]any{"venue": "V", "ft": "1.ab", "message": "Too many checks."})
+	assertFlowMarkup(t, "tb_gift_balance", out)
+	if m := markup(out); !strings.Contains(m, `<input type="text" id="tb-gb-code-sec1" name="code"`) || !strings.Contains(m, `name="ft" value="1.ab"`) || !strings.Contains(m, "Too many checks.") {
+		t.Errorf("form: %s", m)
+	}
+	out = renderSection(t, "tb_gift_balance", map[string]any{"venue": "V", "result": map[string]any{"value": "Balance €42.50", "valid": "Valid until Sat 4 Mar 2028"}})
+	assertFlowMarkup(t, "tb_gift_balance", out)
+	if m := markup(out); !strings.Contains(m, "Balance €42.50") || strings.Contains(m, "<form") || strings.Contains(m, `name="code"`) {
+		t.Errorf("result: %s", m)
 	}
 }

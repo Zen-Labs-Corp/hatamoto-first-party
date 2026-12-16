@@ -157,13 +157,27 @@ func TestManifestRoutes(t *testing.T) {
 		"POST /admin/enquiries/{id}/reply",
 		"POST /admin/enquiries/{id}/deposit",
 		"POST /admin/enquiries/{id}/status",
+		"POST /gift-cards/buy",
+		"POST /gift-cards/balance",
+		"GET /admin/giftcards",
+		"POST /admin/giftcards/check",
+		"POST /admin/giftcards/redeem",
+		"POST /admin/giftcards",
+		"POST /admin/giftcards/{id}/adjust",
+		"POST /admin/giftcards/{id}/void",
+	}
+	ownerOnly := map[string]bool{
+		"POST /admin/bookings/{id}/refund":  true,
+		"POST /admin/giftcards":             true,
+		"POST /admin/giftcards/{id}/adjust": true,
+		"POST /admin/giftcards/{id}/void":   true,
 	}
 	var got []string
 	for _, r := range m.Routes {
 		got = append(got, r.Method+" "+r.Path)
-		if r.Method+" "+r.Path == "POST /admin/bookings/{id}/refund" {
+		if ownerOnly[r.Method+" "+r.Path] {
 			if r.Public || len(r.Roles) != 0 {
-				t.Errorf("refund: public=%v roles=%v, want no roles (owner only)", r.Public, r.Roles)
+				t.Errorf("%s %s: public=%v roles=%v, want no roles (owner only)", r.Method, r.Path, r.Public, r.Roles)
 			}
 		} else if strings.HasPrefix(r.Path, "/admin/") {
 			if r.Public || !slices.Equal(r.Roles, []string{"owner", "editor"}) {
@@ -194,8 +208,8 @@ func TestManifestPaymentsBudget(t *testing.T) {
 	if n != 5 || n > 6 {
 		t.Errorf("payments routes = %d, want 5 (budget 6)", n)
 	}
-	if len(m.Routes) != 21 || len(m.Routes) > 64 {
-		t.Errorf("routes = %d, want 21 (max 64)", len(m.Routes))
+	if len(m.Routes) != 29 || len(m.Routes) > 64 {
+		t.Errorf("routes = %d, want 29 (max 64)", len(m.Routes))
 	}
 }
 
@@ -215,8 +229,30 @@ func TestManifestSpacesBudget(t *testing.T) {
 	if n != 5 || n > 6 {
 		t.Errorf("spaces routes = %d, want 5 (budget 6)", n)
 	}
-	if len(m.Routes) != 21 || len(m.Routes) > 64 {
-		t.Errorf("routes = %d, want 21 (max 64)", len(m.Routes))
+	if len(m.Routes) != 29 || len(m.Routes) > 64 {
+		t.Errorf("routes = %d, want 29 (max 64)", len(m.Routes))
+	}
+}
+
+// TestManifestGiftBudget keeps the gift card routes inside the contract budget.
+func TestManifestGiftBudget(t *testing.T) {
+	m := loadManifest(t)
+	gifts := map[string]bool{
+		"POST /gift-cards/buy": true, "POST /gift-cards/balance": true, "GET /admin/giftcards": true,
+		"POST /admin/giftcards/check": true, "POST /admin/giftcards/redeem": true, "POST /admin/giftcards": true,
+		"POST /admin/giftcards/{id}/adjust": true, "POST /admin/giftcards/{id}/void": true,
+	}
+	n := 0
+	for _, r := range m.Routes {
+		if gifts[r.Method+" "+r.Path] {
+			n++
+		}
+	}
+	if n != 8 || n > 8 {
+		t.Errorf("gift routes = %d, want 8 (budget 8)", n)
+	}
+	if len(m.Routes) != 29 || len(m.Routes) > 64 {
+		t.Errorf("routes = %d, want 29 (max 64)", len(m.Routes))
 	}
 }
 

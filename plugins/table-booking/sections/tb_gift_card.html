@@ -1,0 +1,38 @@
+{{define "plugin/table_booking/gift_card_style"}}<style>
+.tb-flow{box-sizing:border-box;max-width:var(--tb-flow-width,640px);margin:0 auto;padding:var(--tb-flow-padding,24px 16px);color:inherit;font:inherit}
+.tb-flow *,.tb-flow *::before,.tb-flow *::after{box-sizing:inherit}
+.tb-flow h1,.tb-flow h2,.tb-flow p{margin:0}
+.tb-flow p+p{margin-top:.75rem}
+.tb-card{display:grid;gap:.75rem;padding:1.25rem;text-align:center;border:2px solid var(--tb-border,rgba(128,128,128,.5));border-radius:var(--tb-radius,6px)}
+.tb-venue{font-weight:700}
+.tb-card-value{font-size:1.6em;font-weight:700}
+.tb-card-note{white-space:pre-line;font-style:italic}
+.tb-card-code{font-family:monospace;font-size:1.4em;letter-spacing:.08em}
+.tb-qr{display:inline-block;justify-self:center;padding:8px;background:#fff;line-height:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.tb-qrow{display:flex}
+.tb-qrow i{display:block;width:5px;height:5px}
+.tb-qrow .tb-qb{background:#000}
+.tb-qrow .tb-qw{background:#fff}
+.tb-hint{opacity:.75;font-size:.9em}
+.tb-actions{display:flex;flex-wrap:wrap;gap:.75rem;justify-content:center;margin-top:1rem}
+.tb-btn{display:inline-block;padding:.6rem 1.2rem;font:inherit;color:inherit;text-decoration:none;border:2px solid currentColor;border-radius:var(--tb-radius,6px)}
+.tb-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+@media print{body *{visibility:hidden}.tb-gift-card,.tb-gift-card *{visibility:visible}.tb-gift-card{position:absolute;left:0;top:0;width:100%}.tb-noprint{display:none}}
+</style>{{end}}
+
+{{define "section-tb_gift_card"}}{{with .Content}}<div class="tb-flow tb-gift-card">{{template "plugin/table_booking/gift_card_style"}}
+<div class="tb-card">
+<p class="tb-venue">{{.venue}}</p>
+<h1>Gift card</h1>
+{{with .to}}<p>For {{.}}</p>{{end}}
+<p class="tb-card-value">{{.value}}</p>
+{{with .note}}<p class="tb-card-note">{{.}}</p>{{end}}
+{{with .code}}<p class="tb-card-code">{{.}}</p>{{end}}
+{{with .qr}}<div class="tb-qr" role="img" aria-label="QR code of the gift card code">{{range .}}<div class="tb-qrow">{{range .cells}}<i class="{{.}}"></i>{{end}}</div>{{end}}</div>{{end}}
+{{with .code_missing}}<p>{{.}}</p>{{end}}
+{{with .valid_text}}<p>{{.}}</p>{{end}}
+</div>
+<div class="tb-actions tb-noprint"><a class="tb-btn" href="{{.book_href}}">Book a table with this card</a></div>
+<p class="tb-hint tb-noprint">To print this card, use your browser's print command. Show the code or the QR at the restaurant, or type the code when you book.</p>
+{{with .contact}}<p class="tb-hint tb-noprint">{{.}}</p>{{end}}
+</div>{{end}}{{end}}

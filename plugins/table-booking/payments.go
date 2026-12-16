@@ -27,7 +27,7 @@ const (
 // blocked, and open Stripe sessions, without ever paying. $1 the booking id,
 // $2 the pay kind, $3 the new end of the hold.
 const startPaySQL = `WITH b AS (SELECT b.id, b.hold_id, b.stripe_customer_id, b.currency,
-     CASE b.pay_kind WHEN 'guarantee' THEN b.noshow_fee_cents WHEN 'prepaid' THEN $6::bigint ELSE b.pay_cents END AS cents
+     CASE b.pay_kind WHEN 'guarantee' THEN b.noshow_fee_cents WHEN 'prepaid' THEN $6::bigint - b.gift_cents ELSE b.pay_cents - b.gift_cents END AS cents
    FROM tb_bookings b JOIN tb_holds h ON h.id = b.hold_id AND h.expires_at > now()
    WHERE b.id = $1::bigint AND b.status = 'held' AND b.details_saved_at IS NOT NULL AND b.pay_kind = $2::text
      AND NOT EXISTS (SELECT 1 FROM tb_payments p WHERE p.booking_id = b.id AND p.kind = $2::text AND p.status IN ('paid', 'saved'))

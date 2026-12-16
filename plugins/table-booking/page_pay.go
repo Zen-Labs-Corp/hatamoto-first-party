@@ -62,15 +62,23 @@ func payLines(b *bookingView, s engineSettings) []string {
 		if by != "" {
 			l += " Free to cancel until " + by + "."
 		}
-		return []string{l}
+		return withGift([]string{l}, b, cur)
 	case "prepaid":
 		l := "Paid in full " + amountText(b.PayCents, cur) + "."
 		if by != "" {
 			l += " Free to cancel until " + by + " for a full refund."
 		}
-		return []string{l}
+		return withGift([]string{l}, b, cur)
 	}
 	return nil
+}
+
+// withGift adds the line of a gift card that paid part of the booking.
+func withGift(lines []string, b *bookingView, cur string) []string {
+	if b.GiftCents > 0 {
+		lines = append(lines, "Gift card: "+amountText(b.GiftCents, cur)+".")
+	}
+	return lines
 }
 
 // payNote is the line of the details form that says what comes next.
@@ -114,6 +122,7 @@ func pagePay(p sdk.PageContext, s engineSettings, b *bookingView, t string) sdk.
 		pay["amount_text"] = "Deposit " + amountText(b.PayCents, cur)
 		pay["per_guest_text"] = amountText(perGuest(b), cur) + " per guest, taken off your bill."
 		pay["button_text"] = "Pay deposit"
+		giftPay(pay, b, cur, b.PayCents)
 	case "prepaid":
 		pay["amount_text"] = b.ExperienceName + ", " + amountText(b.PayCents, cur)
 		pay["button_text"] = "Pay " + amountText(b.PayCents, cur)
@@ -129,12 +138,14 @@ func pagePay(p sdk.PageContext, s engineSettings, b *bookingView, t string) sdk.
 			pay["options"] = opts
 			pay["button_text"] = "Continue to payment"
 		}
+		giftPay(pay, b, cur, b.PayCents)
 	default:
 		return notice(p, s, "error", "", "")
 	}
 	var open string
 	if err := dbJSON(openCheckoutSQL, &open, b.ID, b.PayKind); err == nil && checkoutURLOK(open) {
 		pay["open_url"] = open
+		delete(pay, "gift_field")
 	}
 	pay["message"] = stepText(p.Query["step"])
 	c := map[string]any{
@@ -144,4 +155,20 @@ func pagePay(p sdk.PageContext, s engineSettings, b *bookingView, t string) sdk.
 		"pay":         pay,
 	}
 	return placeBlock(p, "tb_details", c)
+}
+
+// giftPay shows a gift card on the pay step: the amount left to pay when one
+// was applied (no price choice any more), else the field for its code.
+func giftPay(pay map[string]any, b *bookingView, cur string, total int64) {
+	if b.GiftCents == 0 {
+		pay["gift_field"] = true
+		return
+	}
+	left := total - b.GiftCents
+	pay["amount_text"] = fmt.Sprint(pay["amount_text"]) + ", gift card " + amountText(b.GiftCents, cur) + " applied, " + amountText(left, cur) + " to pay"
+	delete(pay, "options")
+	pay["button_text"] = "Pay " + amountText(left, cur)
+	if left <= 0 {
+		pay["button_text"] = "Confirm booking"
+	}
 }

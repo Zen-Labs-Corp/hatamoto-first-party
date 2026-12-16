@@ -196,6 +196,54 @@ func TestEnquirySessionForm(t *testing.T) {
 	}
 }
 
+func TestGiftSessionForm(t *testing.T) {
+	h := newProviderHost(t)
+	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_4","url":"https://checkout.stripe.com/c/pay/cs_test_4"}`}
+	_, _, err := stripeCreateSession(testKeys(), sessionIn{Mode: "payment", Kind: "gift", Gift: 7, Amount: 5000, Currency: "EUR", Label: "Gift card", ExpiresAt: now().Add(time.Hour)}, deadline{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := formOf(t, h.calls[0])
+	want := map[string]string{
+		"client_reference_id":                    "gift-7",
+		"metadata[tb_kind]":                      "gift",
+		"metadata[tb_gift]":                      "7",
+		"payment_intent_data[metadata][tb_kind]": "gift",
+		"payment_intent_data[metadata][tb_gift]": "7",
+		"line_items[0][price_data][unit_amount]": "5000",
+	}
+	for k, v := range want {
+		if got.Get(k) != v {
+			t.Errorf("%s = %q, want %q", k, got.Get(k), v)
+		}
+	}
+	for k := range got {
+		if strings.Contains(k, "tb_booking") || strings.Contains(k, "tb_enquiry") || strings.Contains(k, "email") || strings.Contains(k, "promotion") {
+			t.Errorf("unexpected key %s", k)
+		}
+	}
+}
+
+func TestSessionInOKGift(t *testing.T) {
+	good := sessionIn{Mode: "payment", Kind: "gift", Gift: 1}
+	bad := map[string]sessionIn{
+		"booking set":  {Mode: "payment", Kind: "gift", Gift: 1, Booking: 2},
+		"enquiry set":  {Mode: "payment", Kind: "gift", Gift: 1, Enquiry: 2},
+		"no gift id":   {Mode: "payment", Kind: "gift"},
+		"setup":        {Mode: "setup", Kind: "gift", Gift: 1},
+		"deposit+gift": {Mode: "payment", Kind: "deposit", Booking: 2, Gift: 1},
+		"enquiry+gift": {Mode: "payment", Kind: "enquiry", Enquiry: 2, Gift: 1},
+	}
+	if !sessionInOK(good) {
+		t.Error("a gift session is refused")
+	}
+	for name, in := range bad {
+		if sessionInOK(in) {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
 func TestOffSession402Decoded(t *testing.T) {
 	h := newProviderHost(t)
 	const path = "POST https://api.stripe.com/v1/payment_intents"

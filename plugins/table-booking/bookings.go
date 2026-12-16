@@ -48,6 +48,9 @@ type bookingView struct {
 	ExperienceCode string `json:"experience_code"` // "" when the experience row is gone
 	PriceOption    string `json:"price_option"`
 	DetailsSaved   bool   `json:"details_saved"`
+	// The gift card that paid part of the deposit or prepaid price, if any.
+	GiftCents  int64  `json:"gift_cents"`
+	GiftCardID *int64 `json:"gift_card_id"`
 }
 
 // Pays reports whether the booking owes a payment (deposit, guarantee or
@@ -69,7 +72,7 @@ const bookingByTokenSQL = `SELECT COALESCE((SELECT to_jsonb(r) FROM (
     b.pay_kind, b.pay_cents, b.noshow_fee_cents, b.per_guest_cents, b.currency,
     COALESCE(extract(epoch FROM b.cancel_by)::bigint, 0) AS cancel_by, b.experience_id, b.experience_name,
     COALESCE((SELECT x.code FROM tb_experiences x WHERE x.id = b.experience_id), '') AS experience_code, b.price_option,
-    b.details_saved_at IS NOT NULL AS details_saved
+    b.details_saved_at IS NOT NULL AS details_saved, b.gift_cents, b.gift_card_id
   FROM tb_bookings b LEFT JOIN tb_services s ON s.id = b.service_id LEFT JOIN tb_holds h ON h.id = b.hold_id
   WHERE ($2::text = 'manage' AND b.manage_hash = $1) OR ($2::text = 'ics' AND b.ics_hash = $1) LIMIT 1) r), 'null'::jsonb)`
 

@@ -70,3 +70,14 @@ body.poster .menu-card.selected .qr { width: 60vmin; height: 60vmin; margin: 1re
 .enq-actions { display: grid; gap: .35rem; margin-top: .5rem; }
 .enq-actions textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .enq-actions label.check { display: flex; align-items: center; gap: .35rem; }
+
+.gift-redeem, .gift-issue { display: grid; gap: .5rem; max-width: 28rem; margin-bottom: 1rem; }
+.gift-redeem input, .gift-issue input, .gift-issue textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; }
+.gift-redeem button { min-height: 44px; }
+.gift-csv { flex-basis: 100%; }
+.gift-csv textarea { width: 100%; box-sizing: border-box; font: .8rem monospace; }
+.gift-toolbar { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+.gift-table { border-collapse: collapse; width: 100%; }
+.gift-table th, .gift-table td { padding: .25rem .5rem; text-align: left; border-bottom: 1px solid var(--color-kinu, #e2e0da); overflow-wrap: anywhere; }
+.gift-table td:nth-child(-n+4) { white-space: nowrap; overflow-wrap: normal; }
+.gift-actions { display: flex; flex-wrap: wrap; gap: .25rem; }
