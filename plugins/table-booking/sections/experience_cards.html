@@ -1,0 +1,21 @@
+{{define "plugin/table_booking/exp_style"}}<style>
+.tb-exps{box-sizing:border-box;max-width:var(--tb-board-width,860px);margin:0 auto;padding:var(--tb-board-padding,24px 16px);color:inherit;font:inherit}
+.tb-exps *,.tb-exps *::before,.tb-exps *::after{box-sizing:inherit}
+.tb-exps p,.tb-exps ul,.tb-exps h2,.tb-exps h3{margin:0}
+.tb-exps ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:1rem}
+.tb-exps h2{margin-bottom:1rem}
+.tb-exp{display:flex;flex-direction:column;gap:.5rem;padding:1rem;border:1px solid var(--tb-border,rgba(128,128,128,.4));border-radius:var(--tb-radius,6px)}
+.tb-exp__photo{width:100%;height:auto;aspect-ratio:3 / 2;object-fit:cover;border-radius:var(--tb-photo-radius,6px)}
+.tb-exp__name a{color:inherit}
+.tb-exp__facts{opacity:.85}
+.tb-exps .tb-book-btn{display:inline-block;padding:.65rem 1.4rem;color:inherit;font:inherit;text-decoration:none;border:2px solid currentColor;border-radius:var(--tb-radius,6px)}
+.tb-exps .tb-book-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.tb-exp .tb-book-btn{align-self:flex-start;margin-top:auto}
+</style>{{end}}
+
+{{define "section-experience_cards"}}{{$g := plugin_table_booking_experience_cards "gen"}}{{$n := plugin_table_booking_experience_cards $g "count"}}{{if $n}}{{template "plugin/table_booking/exp_style"}}<section class="tb-exps">{{with .Content}}{{with .heading}}<h2>{{.}}</h2>{{end}}{{end}}<ul>{{range $i := 24}}{{$name := plugin_table_booking_experience $g $i "name"}}{{if not $name}}{{break}}{{end}}{{$guests := plugin_table_booking_experience $g $i "guests"}}{{$duration := plugin_table_booking_experience $g $i "duration"}}{{$price := plugin_table_booking_experience $g $i "price"}}
+<li class="tb-exp">{{with plugin_table_booking_experience $g $i "photo"}}<img class="tb-exp__photo" src="{{.}}" alt="" loading="lazy">{{end}}<h3 class="tb-exp__name">{{with plugin_table_booking_experience $g $i "url"}}<a href="{{.}}">{{$name}}</a>{{else}}{{$name}}{{end}}</h3>
+{{with plugin_table_booking_experience $g $i "summary"}}<p class="tb-exp__summary">{{.}}</p>{{end}}
+{{if or $guests $duration}}<p class="tb-exp__facts">{{with $guests}}<span>{{.}}</span>{{end}} {{with $duration}}<span>{{.}}</span>{{end}}</p>{{end}}
+{{with $price}}<p class="tb-price tb-exp__price">From {{.}} per guest</p>{{end}}
+<a class="tb-book-btn" href="{{plugin_table_booking_experience $g $i "book_href"}}">Book this</a></li>{{end}}</ul></section>{{end}}{{end}}
