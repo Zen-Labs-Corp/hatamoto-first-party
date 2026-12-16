@@ -1,0 +1,61 @@
+{
+  "slug": "company",
+  "name": "Companies",
+  "settings": {
+    "url_pattern": "/companies/{slug}"
+  },
+  "schema": {
+    "type": "object",
+    "title": "Company",
+    "description": "A company that posts jobs.",
+    "x-schema-org-type": "Organization",
+    "x-hm-order": [
+      "logo",
+      "website",
+      "about",
+      "size",
+      "location"
+    ],
+    "properties": {
+      "logo": {
+        "type": "string",
+        "title": "Logo",
+        "x-hm-field": "image",
+        "x-schema-org-property": "logo",
+        "x-hm-group": "Company"
+      },
+      "website": {
+        "type": "string",
+        "title": "Website",
+        "format": "uri",
+        "x-schema-org-property": "url",
+        "x-hm-group": "Company"
+      },
+      "about": {
+        "type": "string",
+        "title": "About",
+        "x-hm-field": "textarea",
+        "x-schema-org-property": "description",
+        "x-hm-group": "Company"
+      },
+      "size": {
+        "type": "string",
+        "title": "Size",
+        "enum": [
+          "s1_10",
+          "s11_50",
+          "s51_200",
+          "s201_1000",
+          "s1000_plus"
+        ],
+        "x-hm-group": "Company"
+      },
+      "location": {
+        "type": "string",
+        "title": "Location",
+        "maxLength": 80,
+        "x-hm-group": "Company"
+      }
+    }
+  }
+}
