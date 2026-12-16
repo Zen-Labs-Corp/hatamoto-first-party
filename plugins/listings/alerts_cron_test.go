@@ -60,7 +60,7 @@ func seedAlert(t *testing.T, e *pgEnvT, a alertSeed) string {
 		a.freq = "instant"
 	}
 	if a.created == "" {
-		a.created = "2026-12-01T00:00:00Z"
+		a.created = ago(30 * day)
 	}
 	if a.filters == "" {
 		a.filters = emptyFilters

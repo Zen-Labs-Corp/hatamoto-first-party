@@ -210,6 +210,3 @@ func markSent(sql string, id int64) {
 		logLine("listings: alert send time not stored")
 	}
 }
-
-// digests is filled in by the digest step.
-func (r *alertRun) digests() {}
