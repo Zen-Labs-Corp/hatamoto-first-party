@@ -31,9 +31,9 @@ func queryFirst(r sdk.HTTPRequest, key string) string {
 }
 
 // serveManagePortal is GET /manage/portal: a donor with a session token and
-// one of their own running gifts gets a page with one link to Stripe's billing
-// portal. The customer id comes from the database, never from the request, and
-// Stripe's error text is never shown.
+// one of their own running gifts gets a 303 to Stripe's billing portal. The
+// customer id comes from the database, never from the request, and Stripe's
+// error text is never shown.
 func serveManagePortal(r sdk.HTTPRequest) sdk.HTTPResponse {
 	expired := messagePage(http.StatusGone, "This link has expired", msgPortalExpired, pathManage, "Send me a new link")
 	busy := messagePage(http.StatusServiceUnavailable, "Try again later", msgPortalBusy, pathManage, "Back")
@@ -80,7 +80,8 @@ func serveManagePortal(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 		return busy
 	}
-	// TODO: answer with a 303 once the host lets a plugin redirect to a listed
-	// off-site host (redirect_hosts); until then the donor follows a link.
-	return messagePage(http.StatusOK, "Manage your payment", "Your card and your gifts are managed on Stripe.", out.URL, "Continue to Stripe")
+	if res, ok := seeOffsite(out.URL, portalHosts); ok {
+		return res
+	}
+	return busy
 }

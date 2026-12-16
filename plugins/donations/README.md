@@ -7,7 +7,7 @@ Donations through Stripe: one-off, monthly and yearly gifts to a fund or to an e
 What a visitor sees:
 
 1. `/donate` shows the gift form: amount presets or another amount, name, email, an optional "in memory of" line and an optional news opt-in.
-2. A click on "Continue to secure payment" creates a Stripe Checkout session. The step is a link rather than an automatic redirect, because the host cannot redirect off-site yet.
+2. A click on "Continue to secure payment" creates a Stripe Checkout session and takes the visitor straight to Stripe's page. The browser back button or cancelling at Stripe returns the donor to the form. A donor who opens `/donate?session_id=...` by typing the address while the gift is unpaid sees a "Continue to secure payment" link to the same Stripe page. If Stripe answers with an address on another host, the plugin does not send the donor there: it shows "Payments are not available right now" with a link back to the form.
 3. Stripe takes the payment on its own page, then sends the visitor to `/donate/thanks`, which shows the gift and the receipt address.
 
 Monthly and yearly gifts (and weekly ones, when switched on in `frequencies`) work the same way, except that Stripe repeats the payment. Each paid instalment gets its own receipt by email.
@@ -15,8 +15,8 @@ Monthly and yearly gifts (and weekly ones, when switched on in `frequencies`) wo
 A donor with a running gift can change the card or stop it at `/donate/manage`:
 
 1. The donor enters the email address and gets a link by email. The link is valid for 30 minutes and works once. The page answers the same whether or not the address is known.
-2. The link opens a list of the donor's running gifts. Each has a link to Stripe's billing portal, where the card is changed or the gift is stopped.
-3. The portal step is a link rather than an automatic redirect, because the host cannot redirect off-site yet.
+2. The link opens a list of the donor's running gifts. Each has a link that goes straight to Stripe's billing portal, where the card is changed or the gift is stopped.
+3. If Stripe answers with an unexpected address, the donor sees "Try again later" instead.
 
 Set up the two pages once:
 
@@ -85,6 +85,8 @@ Both keys are stored write-only: the settings form never shows them again.
 | mail.send | receipts, manage links and owner notices |
 | entities.read | resolve `?for=` designations and the site address |
 | log | step and error code lines |
+
+`allowed_hosts` also lists checkout.stripe.com and billing.stripe.com because `redirect_hosts` requires it; the plugin never fetches from them. The install and update prompt shows "Sends visitors to other sites: checkout.stripe.com, billing.stripe.com". Card details are entered on Stripe's pages and never reach the site.
 
 The plugin asks for no `site.scripts` and no `client.key`.
 
@@ -178,7 +180,7 @@ From the repository root: `scripts/build-plugin.sh plugins/donations`.
 - Moving or renaming an entry changes its path, so gifts made earlier stay with the old path and no longer count toward it. The label on each receipt does not change.
 - A public "offline gifts" total is not offered: offline gifts count in the totals above. A separate func for it can be added later.
 - An offline gift's receipt is sent while you save. If the mail fails the reply says so, and the retry covers gifts paid in the last 3 days only, so a back-dated gift is not retried.
-- Requires the Hatamoto plugin SDK `^0.30`.
+- Requires Hatamoto v1.5.5 or later (plugin SDK `^0.33`), the first release that lets a plugin redirect to a declared host.
 
 ## License
 

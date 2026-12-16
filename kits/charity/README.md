@@ -3,7 +3,7 @@
 Sets a site up for a small charity: donations through Stripe, appeals, volunteer roles and impact
 reports. It uses the `donations`, `form-alerts`, `subscriber-sync`, `share-buttons` and `popups`
 plugins, the `omotenashi` theme, five content types, three forms, 17 pages and a header and a footer
-menu. It needs a Hatamoto with the `kit.forms` feature (`sdk ^0.32`). Plugin details:
+menu. It needs a Hatamoto with the `kit.forms` feature (`sdk ^0.33`). Plugin details:
 [donations](../../plugins/donations/README.md), [form-alerts](../../plugins/form-alerts/README.md),
 [subscriber-sync](../../plugins/subscriber-sync/README.md),
 [share-buttons](../../plugins/share-buttons/README.md), [popups](../../plugins/popups/README.md).

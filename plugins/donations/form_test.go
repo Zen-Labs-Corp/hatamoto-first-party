@@ -62,6 +62,24 @@ func TestSee303(t *testing.T) {
 	}
 }
 
+func TestSeeOffsite(t *testing.T) {
+	good := "https://checkout.stripe.com/c/pay/cs_test_a1#fid=x"
+	r, ok := seeOffsite(good, checkoutHosts)
+	if !ok || r.Status != http.StatusSeeOther || r.Headers["Location"] != good || r.Headers["Cache-Control"] != "no-store" {
+		t.Errorf("seeOffsite = %+v %v", r, ok)
+	}
+	for _, bad := range []string{
+		"https://billing.stripe.com/p/x", "https://evil.example/x", "http://checkout.stripe.com/x",
+		"https://checkout.stripe.com:443/x", "https://u@checkout.stripe.com/x", "https://Checkout.stripe.com/x",
+		"https://checkout.stripe.com./x", "https://checkout.stripe.com/x y", "https://checkout.stripe.com/x\tz",
+		"https://checkout.stripe.com\\@evil.example/", "//checkout.stripe.com/x", "/donate", "",
+	} {
+		if r, ok := seeOffsite(bad, checkoutHosts); ok || r.Status != 0 {
+			t.Errorf("seeOffsite(%q) = %+v %v", bad, r, ok)
+		}
+	}
+}
+
 func TestSiteOrigin(t *testing.T) {
 	h := newFakeHost(t)
 	if got := siteOrigin(); got != "" {

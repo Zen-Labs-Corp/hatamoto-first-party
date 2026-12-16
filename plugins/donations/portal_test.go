@@ -41,14 +41,11 @@ func portalReq(t, s string) sdk.HTTPRequest {
 func TestManagePortalLink(t *testing.T) {
 	_, f, tok := portalEnv(t)
 	res := serveManagePortal(portalReq(tok, "4"))
-	if res.Status != 200 || !strings.Contains(res.Body, `href="https://billing.stripe.com/p/session/x"`) {
-		t.Fatalf("%d %s", res.Status, res.Body)
+	if res.Status != 303 || res.Headers["Location"] != "https://billing.stripe.com/p/session/x" || res.Headers["Cache-Control"] != "no-store" {
+		t.Fatalf("%d %v %s", res.Status, res.Headers, res.Body)
 	}
 	if len(f.calls) != 1 || f.calls[0].method != "POST" || f.calls[0].url != "https://api.stripe.com/v1/billing_portal/sessions" {
 		t.Fatalf("calls %+v", f.calls)
-	}
-	if res.Headers["Referrer-Policy"] != "no-referrer" {
-		t.Errorf("headers %v", res.Headers)
 	}
 	v := f.calls[0].form()
 	if strings.Contains(f.calls[0].body, tok) {
@@ -63,17 +60,17 @@ func TestManagePortalRoute(t *testing.T) {
 	_, _, tok := portalEnv(t)
 	r := portalReq(tok, "4")
 	res, err := serve(r)
-	if err != nil || res.Status != 200 {
+	if err != nil || res.Status != 303 {
 		t.Fatalf("%v %d", err, res.Status)
 	}
 }
 
 func TestManagePortalRefusesOtherAddresses(t *testing.T) {
-	for _, u := range []string{"https://evil.example/x", "http://billing.stripe.com/x", "https://billing.stripe.com:444/x", "https://u@billing.stripe.com/x", ""} {
+	for _, u := range []string{"https://evil.example/x", "http://billing.stripe.com/x", "https://billing.stripe.com:444/x", "https://u@billing.stripe.com/x", "https://checkout.stripe.com/x", "https://billing.stripe.com/x y", ""} {
 		_, f, tok := portalEnv(t)
 		f.answers[portalURL] = [2]string{"200", `{"url":"` + u + `"}`}
 		res := serveManagePortal(portalReq(tok, "4"))
-		if res.Status != 503 || (u != "" && strings.Contains(res.Body, u)) || strings.Contains(res.Body, "href=\"http") {
+		if res.Status != 503 || res.Headers["Location"] != "" || (u != "" && strings.Contains(res.Body, u)) || strings.Contains(res.Body, "href=\"http") {
 			t.Errorf("%q: %d %s", u, res.Status, res.Body)
 		}
 	}

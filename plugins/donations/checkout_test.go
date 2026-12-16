@@ -1,6 +1,7 @@
 package main
 
 import (
+	"html"
 	"net/url"
 	"strings"
 	"testing"
@@ -201,10 +202,24 @@ func TestCheckoutCapFailsOpen(t *testing.T) {
 	}
 }
 
+func TestCheckoutRefusesOtherStripeAddresses(t *testing.T) {
+	for _, u := range []string{"https://billing.stripe.com/p/x", "https://evil.example/pay", "https://checkout.stripe.com/x y"} {
+		_, f := checkoutEnv(t, "")
+		f.answers[createURL] = [2]string{"200", `{"id":"cs_test_a1","url":"` + u + `"}`}
+		res := post(goodBody(nil))
+		if res.Status != 502 || res.Headers["Location"] != "" {
+			t.Errorf("%q: %d %v", u, res.Status, res.Headers)
+		}
+		if !strings.Contains(res.Body, html.EscapeString(msgProvider)) || !strings.Contains(res.Body, "Back to the form") || strings.Contains(res.Body, u) {
+			t.Errorf("%q: body %s", u, res.Body)
+		}
+	}
+}
+
 func TestCheckoutGoodPost(t *testing.T) {
 	h, f := checkoutEnv(t, "")
 	res := post(goodBody(url.Values{"news": {"on"}, "tribute": {"In memory of Sam"}}))
-	if res.Status != 303 || res.Headers["Location"] != "/donate?session_id=cs_test_a1" {
+	if res.Status != 303 || res.Headers["Location"] != "https://checkout.stripe.com/c/pay/cs_test_a1" || res.Headers["Cache-Control"] != "no-store" {
 		t.Fatalf("res %+v", res)
 	}
 	if len(f.calls) != 1 {
