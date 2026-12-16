@@ -133,17 +133,34 @@ func TestUpkeepNoDigestForEachOrOff(t *testing.T) {
 func TestUpkeepAnonymiseCutoff(t *testing.T) {
 	h := upkeepHost(t, `[]`, `[]`)
 	upkeep(upkeepBudget)
-	n := 0
+	var got []string
 	for _, c := range h.dbCalls() {
-		if strings.Contains(c.sql, "SET first_name") || strings.Contains(c.sql, "UPDATE donors") {
-			n++
+		switch c.sql {
+		case anonymiseGiftsSQL, anonymiseSubsSQL, anonymiseDonorsSQL:
+			got = append(got, c.sql)
 			if len(c.args) != 1 || c.args[0] != "2020-01-15T12:00:00Z" {
 				t.Errorf("args = %v", c.args)
 			}
 		}
 	}
-	if n != 2 {
-		t.Errorf("%d anonymise statements", n)
+	want := []string{anonymiseGiftsSQL, anonymiseSubsSQL, anonymiseDonorsSQL}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("anonymise statements %d, want gifts, subscriptions, donors in order", len(got))
+	}
+	for _, q := range want {
+		assertGuardWords(t, q)
+	}
+}
+
+func TestUpkeepAnonymiseKeepsLiveSubscriptions(t *testing.T) {
+	if !strings.Contains(anonymiseDonorsSQL, "NOT EXISTS (SELECT 1 FROM subscriptions") || !strings.Contains(anonymiseDonorsSQL, "status <> 'cancelled'") {
+		t.Error("donors SQL lacks the live subscription guard")
+	}
+	if !strings.Contains(anonymiseDonorsSQL, "stripe_customer_id = NULL") || !strings.Contains(anonymiseSubsSQL, "stripe_customer_id = NULL") {
+		t.Error("customer ids are not cleared")
+	}
+	if strings.Contains(anonymiseSubsSQL, "stripe_subscription_id") || !strings.Contains(anonymiseSubsSQL, "status = 'cancelled'") {
+		t.Error("subscriptions SQL must keep the sub_ id and touch only cancelled rows")
 	}
 }
 

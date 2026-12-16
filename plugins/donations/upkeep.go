@@ -80,8 +80,12 @@ FROM (SELECT g.*, COALESCE((SELECT email FROM donors WHERE donors.id = g.donor_i
   'currency', x.currency, 'amount_minor', x.amount_minor, 'paid_at', x.paid_at) ORDER BY x.paid_at, x.id), '[]'::jsonb)
 FROM gifts x WHERE x.status = 'paid' AND x.paid_at >= $1::timestamptz AND x.paid_at < $2::timestamptz`
 
-	anonymiseGiftsSQL  = `UPDATE gifts SET first_name = '', last_name = '', tribute_name = '', donor_id = NULL, anonymised = true WHERE NOT anonymised AND created_at < $1::timestamptz`
-	anonymiseDonorsSQL = `UPDATE donors SET email = NULL, email_lc = NULL, marketing_consent = false, consent_at = NULL WHERE email IS NOT NULL AND last_gift_at < $1::timestamptz`
+	anonymiseGiftsSQL = `UPDATE gifts SET first_name = '', last_name = '', tribute_name = '', donor_id = NULL, anonymised = true WHERE NOT anonymised AND created_at < $1::timestamptz`
+	// A donor with a live subscription keeps the address: the manage page needs it.
+	anonymiseDonorsSQL = `UPDATE donors SET email = NULL, email_lc = NULL, stripe_customer_id = NULL, marketing_consent = false, consent_at = NULL
+WHERE email IS NOT NULL AND last_gift_at < $1::timestamptz
+ AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.donor_id = donors.id AND s.status <> 'cancelled')`
+	anonymiseSubsSQL = `UPDATE subscriptions SET donor_id = NULL, stripe_customer_id = NULL WHERE donor_id IS NOT NULL AND status = 'cancelled' AND cancelled_at < $1::timestamptz`
 )
 
 type giftJSON struct {
@@ -168,11 +172,15 @@ func digestStep(s settings) error {
 	return callHost(sdk.FnKVSet, map[string]any{"key": key, "value": "sent", "ttl_seconds": digestTTLSecs}, nil)
 }
 
-// anonymiseStep clears the names and addresses of gifts and donors older than
-// the retention. Amounts, currency, designation and status stay for totals.
+// anonymiseStep clears the names and addresses of gifts, cancelled
+// subscriptions and donors older than the retention. Amounts, currency,
+// designation, status and the Stripe subscription id stay.
 func anonymiseStep(s settings) error {
 	cutoff := now().UTC().AddDate(-s.RetentionYears, 0, 0).Format(time.RFC3339)
 	if err := dbExec(anonymiseGiftsSQL, cutoff); err != nil {
+		return err
+	}
+	if err := dbExec(anonymiseSubsSQL, cutoff); err != nil {
 		return err
 	}
 	return dbExec(anonymiseDonorsSQL, cutoff)
