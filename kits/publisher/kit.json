@@ -54,6 +54,11 @@
       "activate": true
     }
   ],
+  "theme_settings": {
+    "kazahana": {
+      "members_links": true
+    }
+  },
   "schemas": [
     {
       "slug": "episode",
@@ -507,6 +512,7 @@
     "comments": true
   },
   "requires": [
-    "content.access"
+    "content.access",
+    "kit.theme-settings"
   ]
 }
