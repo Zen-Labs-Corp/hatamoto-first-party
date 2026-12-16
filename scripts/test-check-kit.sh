@@ -3,6 +3,8 @@
 # kits/hn, what it reads from plugins/hn, scripts/kit-theme-sections.txt and scripts/kit-free-sections.txt and scripts/kit-planned-sections.txt into a
 # throwaway repo (plus plugins/cart/kit-schemas/product.json for the kit-schemas cases), applies one mutation at a time (to the kit, or to plugins/hn/plugin.json) and expects exit 1 with the named step failing.
 #
+# Dealer cases: the contract files pass only in a kit named dealer.
+#
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
 set -euo pipefail
 export LC_ALL=C.UTF-8
@@ -83,6 +85,12 @@ out=$(cd "$r" && scripts/check-kit.sh kits/hn 2>&1 || true)
 if grep -q '^ok    page parity' <<<"$out"; then echo "ok   section of a plugin without page_paths on any page passes"; else echo "FAIL plugin without page_paths: $out"; fails=$((fails + 1)); fi
 fixture; printf 'see /ho%s/someone/x\n' me >>"$r/kits/hn/README.md"; expect_fail "private path" 'FAIL  neutrality'
 fixture; mkdir "$r/kits/hn/sections"; touch "$r/kits/hn/sections/x.html"; expect_fail "extra file" 'FAIL  files'
+fixture; touch "$r/kits/hn/CONTRACT.md"; expect_fail "contract file outside kits/dealer" 'FAIL  files'
+fixture; mv "$r/kits/hn" "$r/kits/dealer"; jq '.name = "dealer"' "$r/kits/dealer/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/dealer/kit.json"
+touch "$r/kits/dealer/"{CONTRACT.md,listing.schema.json,forms.json,check-contract.sh}
+if (cd "$r" && scripts/check-kit.sh kits/dealer >/dev/null 2>&1); then echo "ok   dealer contract files pass"; else echo "FAIL dealer contract files refused"; fails=$((fails + 1)); fi
+touch "$r/kits/dealer/notes.md"
+if out=$(cd "$r" && scripts/check-kit.sh kits/dealer 2>&1) || ! grep -q 'FAIL  files' <<<"$out"; then echo "FAIL dealer extra file passed"; fails=$((fails + 1)); else echo "ok   dealer other file refused"; fi
 fixture; mutate '.plugins[0].grant = ["site.scripts"]'; expect_fail "care permission in a grant list" 'FAIL  grants'
 fixture; sed -i 's/site[.]scripts/the script permission/g' "$r/kits/hn/README.md"; expect_fail "care permission not in the README" 'FAIL  grants'
 

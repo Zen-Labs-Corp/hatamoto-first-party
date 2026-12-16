@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check-contract.sh: acceptance A1 to A6 of kits/dealer/CONTRACT.md, listing.schema.json and forms.json.
+# check-contract.sh: acceptance A1 to A8 of kits/dealer/CONTRACT.md, listing.schema.json and forms.json.
 # Usage: bash kits/dealer/check-contract.sh   (env HATAMOTO_BIN as scripts/check-kit.sh)
 # A2 and A3 run the real checkers (scripts/check-kit.sh on a throwaway kit) and need no change when core's rules move.
 set -euo pipefail
@@ -99,7 +99,23 @@ while IFS='|' read -r slug cell; do
 done < <(awk -F'|' '/^## /{on = ($0 ~ /^## 2\./)} on && /^\| `/ { s = $2; gsub(/[ `]/, "", s); print s "|" $3 }' "$c")
 [ -z "$p" ] && ok A6 "contract sections 1 and 2 match the schema and forms.json" || bad A6 "${p#$'\n'}"
 
-# no en or em dash in the four files
-if LC_ALL=C grep -nP '\xe2\x80[\x93\x94]' "$c" "$s" "$f" "$d/check-contract.sh" >/dev/null; then bad dash "en or em dash found"; else ok dash "no en or em dash"; fi
+k=$d/kit.json
+# A7: kit.json inlines the schema and the forms unchanged
+if jq -e --slurpfile s "$s" --slurpfile f "$f" '.schemas == $s and .forms == $f[0]' "$k" >/dev/null; then ok A7 "kit.json schemas and forms equal the source files"; else bad A7 "kit.json schemas or forms differ from listing.schema.json or forms.json"; fi
+
+# A8: page props and counts the brief names
+p=$(jq -r 'def blk(s; t): [.pages[] | select(.slug == s) | .blocks[] | select(.type == t) | .props];
+  (blk("used-cars"; "listing_search")[0] // {}) as $u
+  | (if ($u.fixed == null) and ([$u.filters[]?.key] | sort) == ["f1","f2","f3","f4","f5","f6","max","min","type"] and $u.sort.default == "newest" and (($u.labels // {}) | has("available") and has("reserved") and has("sold")) then empty else "used-cars listing_search props" end),
+  (if blk("recently-sold"; "listing_search")[0].fixed.status == ["sold"] then empty else "recently-sold fixed status" end),
+  (if blk("finance"; "payment_estimate")[0] == {"disclosure":"full","price":10000} then empty else "finance payment_estimate props" end),
+  (if (.plugins | length) == 6 and (.themes | length) == 1 and (.pages | length) == 19 and (.forms | length) == 4 and ([.menus[].items | length] == [7,9]) and .switches == {"homepage":"home"} then empty else "counts or switches" end),
+  (if ([.pages[].blocks[].type] | index("listing_map")) != null then "listing_map block" else empty end)' "$k")
+if [ -z "$p" ]; then ok A8 "page props, counts and switches as the brief"; else bad A8 "$p"; fi
+
+# no en or em dash in the contract sources, kit.json and the kit docs
+dashfiles=("$c" "$s" "$f" "$d/check-contract.sh" "$k")
+for x in README.md CHANGELOG.md; do [ -f "$d/$x" ] && dashfiles+=("$d/$x"); done
+if LC_ALL=C grep -nP '\xe2\x80[\x93\x94]' "${dashfiles[@]}" >/dev/null; then bad dash "en or em dash found"; else ok dash "no en or em dash"; fi
 
 exit $((fails > 0))

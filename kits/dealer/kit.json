@@ -1,0 +1,1556 @@
+{
+  "name": "dealer",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.33",
+  "title": "Used-car dealer",
+  "description": "Stock search, a page for every car, test drive requests, finance with a representative example and part exchange, with every lead in one inbox.",
+  "requires": [
+    "kit.forms",
+    "kit.theme-settings",
+    "plugin.page-sections"
+  ],
+  "plugins": [
+    {
+      "name": "listings",
+      "range": ">=0.8.0 <1.0.0",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "crm-sync",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "share-buttons",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "appointments",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "hinata",
+      "range": ">=0.2.0 <1.0.0",
+      "activate": true
+    }
+  ],
+  "theme_settings": {
+    "hinata": {
+      "listing_archive_url": "/used-cars"
+    }
+  },
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Used cars",
+          "url": "/used-cars"
+        },
+        {
+          "label": "Finance",
+          "url": "/finance"
+        },
+        {
+          "label": "Part exchange",
+          "url": "/part-exchange"
+        },
+        {
+          "label": "Sell your car",
+          "url": "/sell-your-car"
+        },
+        {
+          "label": "Reviews",
+          "url": "/reviews"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Recently sold",
+          "url": "/recently-sold"
+        },
+        {
+          "label": "Test drives",
+          "url": "/test-drives"
+        },
+        {
+          "label": "Warranty",
+          "url": "/warranty"
+        },
+        {
+          "label": "Delivery",
+          "url": "/delivery"
+        },
+        {
+          "label": "Stock alerts",
+          "url": "/alerts"
+        },
+        {
+          "label": "Complaints",
+          "url": "/complaints"
+        },
+        {
+          "label": "How we are paid",
+          "url": "/how-we-are-paid"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Terms",
+          "url": "/terms"
+        }
+      ]
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "listing",
+      "name": "Used cars",
+      "schema": {
+        "type": "object",
+        "title": "Car",
+        "description": "A used car for sale.",
+        "required": [
+          "status"
+        ],
+        "x-schema-org-type": "Car",
+        "x-hm-order": [
+          "status",
+          "price",
+          "price_note",
+          "featured",
+          "arrived_on",
+          "make",
+          "model",
+          "variant",
+          "year",
+          "registration",
+          "show_registration",
+          "mileage",
+          "fuel",
+          "gearbox",
+          "body",
+          "colour",
+          "doors",
+          "seats",
+          "engine_cc",
+          "power_bhp",
+          "owners",
+          "mot_expiry",
+          "service_history",
+          "previous_use",
+          "emissions_zone_ok",
+          "co2",
+          "tax_band",
+          "warranty_months",
+          "key_features",
+          "description",
+          "gallery",
+          "video_url",
+          "vin"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "enum": [
+              "available",
+              "reserved",
+              "sold"
+            ],
+            "default": "available",
+            "x-hm-group": "Price and status"
+          },
+          "price": {
+            "type": "integer",
+            "title": "Price",
+            "minimum": 0,
+            "x-hm-group": "Price and status"
+          },
+          "price_note": {
+            "type": "string",
+            "title": "Price note",
+            "maxLength": 80,
+            "x-hm-group": "Price and status"
+          },
+          "featured": {
+            "type": "boolean",
+            "title": "Featured",
+            "default": false,
+            "x-hm-group": "Price and status"
+          },
+          "arrived_on": {
+            "type": "string",
+            "title": "Arrived on",
+            "format": "date",
+            "x-hm-group": "Price and status"
+          },
+          "make": {
+            "type": "string",
+            "title": "Make",
+            "maxLength": 40,
+            "x-schema-org-property": "brand",
+            "x-hm-group": "Car"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "maxLength": 60,
+            "x-schema-org-property": "model",
+            "x-hm-group": "Car"
+          },
+          "variant": {
+            "type": "string",
+            "title": "Variant",
+            "maxLength": 80,
+            "x-hm-group": "Car"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year",
+            "minimum": 1900,
+            "x-schema-org-property": "vehicleModelDate",
+            "x-hm-group": "Car"
+          },
+          "registration": {
+            "type": "string",
+            "title": "Registration",
+            "maxLength": 10,
+            "x-hm-group": "Car"
+          },
+          "show_registration": {
+            "type": "boolean",
+            "title": "Show registration",
+            "default": false,
+            "x-hm-group": "Car"
+          },
+          "mileage": {
+            "type": "object",
+            "title": "Mileage",
+            "x-schema-org-type": "QuantitativeValue",
+            "x-schema-org-property": "mileageFromOdometer",
+            "x-hm-group": "Car",
+            "properties": {
+              "value": {
+                "type": "integer",
+                "title": "Mileage",
+                "minimum": 0,
+                "x-schema-org-property": "value"
+              },
+              "unit": {
+                "type": "string",
+                "title": "Unit",
+                "enum": [
+                  "SMI",
+                  "KMT"
+                ],
+                "default": "SMI",
+                "description": "SMI = miles, KMT = km",
+                "x-schema-org-property": "unitCode"
+              }
+            }
+          },
+          "fuel": {
+            "type": "string",
+            "title": "Fuel",
+            "maxLength": 40,
+            "x-schema-org-property": "fuelType",
+            "x-hm-group": "Specification"
+          },
+          "gearbox": {
+            "type": "string",
+            "title": "Gearbox",
+            "maxLength": 40,
+            "x-schema-org-property": "vehicleTransmission",
+            "x-hm-group": "Specification"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body type",
+            "maxLength": 40,
+            "x-schema-org-property": "bodyType",
+            "x-hm-group": "Specification"
+          },
+          "colour": {
+            "type": "string",
+            "title": "Colour",
+            "maxLength": 40,
+            "x-schema-org-property": "color",
+            "x-hm-group": "Specification"
+          },
+          "doors": {
+            "type": "integer",
+            "title": "Doors",
+            "minimum": 0,
+            "x-schema-org-property": "numberOfDoors",
+            "x-hm-group": "Specification"
+          },
+          "seats": {
+            "type": "integer",
+            "title": "Seats",
+            "minimum": 0,
+            "x-schema-org-property": "seatingCapacity",
+            "x-hm-group": "Specification"
+          },
+          "engine_cc": {
+            "type": "integer",
+            "title": "Engine size (cc)",
+            "minimum": 0,
+            "x-hm-group": "Specification"
+          },
+          "power_bhp": {
+            "type": "integer",
+            "title": "Power (bhp)",
+            "minimum": 0,
+            "x-hm-group": "Specification"
+          },
+          "owners": {
+            "type": "integer",
+            "title": "Previous owners",
+            "minimum": 0,
+            "x-schema-org-property": "numberOfPreviousOwners",
+            "x-hm-group": "History and checks"
+          },
+          "mot_expiry": {
+            "type": "string",
+            "title": "MOT expiry",
+            "format": "date",
+            "x-hm-group": "History and checks"
+          },
+          "service_history": {
+            "type": "string",
+            "title": "Service history",
+            "enum": [
+              "full",
+              "part",
+              "none"
+            ],
+            "x-hm-group": "History and checks"
+          },
+          "previous_use": {
+            "type": "string",
+            "title": "Previous use",
+            "maxLength": 80,
+            "x-hm-group": "History and checks"
+          },
+          "emissions_zone_ok": {
+            "type": "boolean",
+            "title": "Meets low emission zone rules",
+            "x-hm-group": "History and checks"
+          },
+          "co2": {
+            "type": "integer",
+            "title": "CO2 (g/km)",
+            "minimum": 0,
+            "x-schema-org-property": "emissionsCO2",
+            "x-hm-group": "History and checks"
+          },
+          "tax_band": {
+            "type": "string",
+            "title": "Tax band",
+            "maxLength": 16,
+            "x-hm-group": "History and checks"
+          },
+          "warranty_months": {
+            "type": "integer",
+            "title": "Warranty (months)",
+            "minimum": 0,
+            "x-hm-group": "History and checks"
+          },
+          "key_features": {
+            "type": "array",
+            "title": "Key features",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines",
+            "maxItems": 12,
+            "x-hm-group": "Details"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "x-hm-field": "textarea",
+            "x-schema-org-property": "description",
+            "x-hm-group": "Details"
+          },
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 40,
+            "x-schema-org-property": "image",
+            "x-hm-group": "Media"
+          },
+          "video_url": {
+            "type": "string",
+            "title": "Video URL",
+            "format": "uri",
+            "x-hm-group": "Media"
+          },
+          "vin": {
+            "type": "string",
+            "title": "VIN",
+            "maxLength": 17,
+            "description": "Internal reference, never shown on the site.",
+            "x-hm-group": "History and checks"
+          }
+        }
+      },
+      "settings": {
+        "url_pattern": "/used-cars/{slug}"
+      }
+    }
+  ],
+  "forms": [
+    {
+      "slug": "listing-enquiry",
+      "name": "Car enquiry",
+      "fields": [
+        {
+          "id": "kind",
+          "type": "radio",
+          "label": "I would like to",
+          "name": "kind",
+          "required": true,
+          "default_value": "info",
+          "options": [
+            {
+              "label": "Ask a question",
+              "value": "info"
+            },
+            {
+              "label": "Book a test drive",
+              "value": "test_drive"
+            }
+          ],
+          "position": 0
+        },
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false,
+          "position": 3
+        },
+        {
+          "id": "preferred_day",
+          "type": "date",
+          "label": "Preferred day",
+          "name": "preferred_day",
+          "required": false,
+          "logic": {
+            "field_id": "kind",
+            "op": "is",
+            "value": "test_drive"
+          },
+          "position": 4
+        },
+        {
+          "id": "time_window",
+          "type": "radio",
+          "label": "Time of day",
+          "name": "time_window",
+          "required": false,
+          "options": [
+            {
+              "label": "Morning",
+              "value": "morning"
+            },
+            {
+              "label": "Afternoon",
+              "value": "afternoon"
+            },
+            {
+              "label": "After 5 pm",
+              "value": "after_5pm"
+            }
+          ],
+          "logic": {
+            "field_id": "kind",
+            "op": "is",
+            "value": "test_drive"
+          },
+          "position": 5
+        },
+        {
+          "id": "licence",
+          "type": "checkbox",
+          "label": "I hold a full driving licence",
+          "name": "licence",
+          "required": false,
+          "logic": {
+            "field_id": "kind",
+            "op": "is",
+            "value": "test_drive"
+          },
+          "position": 6
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": false,
+          "position": 7
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree to be contacted about this request",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 8
+        }
+      ],
+      "settings": {
+        "store_submissions": true,
+        "retention_days": 365,
+        "enable_captcha": false,
+        "confirmation_email": false,
+        "success_message": "Thank you. We will be in touch shortly.",
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "listing-finance",
+      "name": "Finance enquiry",
+      "fields": [
+        {
+          "id": "deposit",
+          "type": "number",
+          "label": "Deposit",
+          "name": "deposit",
+          "required": false,
+          "validation": {
+            "min": 0
+          },
+          "position": 0
+        },
+        {
+          "id": "term",
+          "type": "select",
+          "label": "Term",
+          "name": "term",
+          "required": false,
+          "options": [
+            {
+              "label": "24 months",
+              "value": "24"
+            },
+            {
+              "label": "36 months",
+              "value": "36"
+            },
+            {
+              "label": "48 months",
+              "value": "48"
+            },
+            {
+              "label": "60 months",
+              "value": "60"
+            }
+          ],
+          "position": 1
+        },
+        {
+          "id": "annual_mileage",
+          "type": "select",
+          "label": "Annual mileage",
+          "name": "annual_mileage",
+          "required": false,
+          "options": [
+            {
+              "label": "Under 5,000",
+              "value": "under_5000"
+            },
+            {
+              "label": "5,000 to 10,000",
+              "value": "5000_10000"
+            },
+            {
+              "label": "10,000 to 15,000",
+              "value": "10000_15000"
+            },
+            {
+              "label": "Over 15,000",
+              "value": "over_15000"
+            }
+          ],
+          "position": 2
+        },
+        {
+          "id": "part_ex",
+          "type": "radio",
+          "label": "Part exchange",
+          "name": "part_ex",
+          "required": false,
+          "options": [
+            {
+              "label": "Yes",
+              "value": "yes"
+            },
+            {
+              "label": "No",
+              "value": "no"
+            }
+          ],
+          "position": 3
+        },
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 4
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 5
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false,
+          "position": 6
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree to be contacted about this request",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 7
+        }
+      ],
+      "settings": {
+        "store_submissions": true,
+        "retention_days": 365,
+        "enable_captcha": false,
+        "confirmation_email": false,
+        "success_message": "Thank you. We will be in touch shortly.",
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "listing-part-exchange",
+      "name": "Part exchange",
+      "fields": [
+        {
+          "id": "registration",
+          "type": "text",
+          "label": "Registration",
+          "name": "registration",
+          "required": true,
+          "validation": {
+            "max_length": 10
+          },
+          "position": 0
+        },
+        {
+          "id": "mileage",
+          "type": "number",
+          "label": "Mileage",
+          "name": "mileage",
+          "required": false,
+          "validation": {
+            "min": 0
+          },
+          "position": 1
+        },
+        {
+          "id": "condition",
+          "type": "select",
+          "label": "Condition",
+          "name": "condition",
+          "required": false,
+          "options": [
+            {
+              "label": "Excellent",
+              "value": "excellent"
+            },
+            {
+              "label": "Good",
+              "value": "good"
+            },
+            {
+              "label": "Fair",
+              "value": "fair"
+            },
+            {
+              "label": "Poor",
+              "value": "poor"
+            }
+          ],
+          "position": 2
+        },
+        {
+          "id": "service_history",
+          "type": "select",
+          "label": "Service history",
+          "name": "service_history",
+          "required": false,
+          "options": [
+            {
+              "label": "Full",
+              "value": "full"
+            },
+            {
+              "label": "Part",
+              "value": "part"
+            },
+            {
+              "label": "None",
+              "value": "none"
+            }
+          ],
+          "position": 3
+        },
+        {
+          "id": "finance_owed",
+          "type": "radio",
+          "label": "Finance owed",
+          "name": "finance_owed",
+          "required": false,
+          "options": [
+            {
+              "label": "Yes",
+              "value": "yes"
+            },
+            {
+              "label": "No",
+              "value": "no"
+            }
+          ],
+          "position": 4
+        },
+        {
+          "id": "photo_1",
+          "type": "file",
+          "label": "Photo 1",
+          "name": "photo_1",
+          "required": false,
+          "validation": {
+            "accept": [
+              "jpg",
+              "jpeg",
+              "png",
+              "webp"
+            ],
+            "max_mb": 4
+          },
+          "position": 5
+        },
+        {
+          "id": "photo_2",
+          "type": "file",
+          "label": "Photo 2",
+          "name": "photo_2",
+          "required": false,
+          "validation": {
+            "accept": [
+              "jpg",
+              "jpeg",
+              "png",
+              "webp"
+            ],
+            "max_mb": 4
+          },
+          "position": 6
+        },
+        {
+          "id": "photo_3",
+          "type": "file",
+          "label": "Photo 3",
+          "name": "photo_3",
+          "required": false,
+          "validation": {
+            "accept": [
+              "jpg",
+              "jpeg",
+              "png",
+              "webp"
+            ],
+            "max_mb": 4
+          },
+          "position": 7
+        },
+        {
+          "id": "photo_4",
+          "type": "file",
+          "label": "Photo 4",
+          "name": "photo_4",
+          "required": false,
+          "validation": {
+            "accept": [
+              "jpg",
+              "jpeg",
+              "png",
+              "webp"
+            ],
+            "max_mb": 4
+          },
+          "position": 8
+        },
+        {
+          "id": "photo_5",
+          "type": "file",
+          "label": "Photo 5",
+          "name": "photo_5",
+          "required": false,
+          "validation": {
+            "accept": [
+              "jpg",
+              "jpeg",
+              "png",
+              "webp"
+            ],
+            "max_mb": 4
+          },
+          "position": 9
+        },
+        {
+          "id": "photo_6",
+          "type": "file",
+          "label": "Photo 6",
+          "name": "photo_6",
+          "required": false,
+          "validation": {
+            "accept": [
+              "jpg",
+              "jpeg",
+              "png",
+              "webp"
+            ],
+            "max_mb": 4
+          },
+          "position": 10
+        },
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 11
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 12
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false,
+          "position": 13
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree to be contacted about this request",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 14
+        }
+      ],
+      "settings": {
+        "store_submissions": true,
+        "retention_days": 365,
+        "enable_captcha": false,
+        "confirmation_email": false,
+        "success_message": "Thank you. We will be in touch shortly.",
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "contact",
+      "name": "Contact us",
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false,
+          "position": 2
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": true,
+          "position": 3
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree to be contacted about this request",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 4
+        }
+      ],
+      "settings": {
+        "store_submissions": true,
+        "retention_days": 365,
+        "enable_captcha": false,
+        "confirmation_email": false,
+        "success_message": "Thank you. We will reply shortly.",
+        "no_ip": true
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "search_hero",
+          "props": {
+            "variant": "vehicle",
+            "headline": "Find your next car",
+            "lede": "Every car is checked, photographed and priced in the open.",
+            "action": "/used-cars",
+            "chips": [
+              {
+                "label": "Under 10,000",
+                "href": "/used-cars?max=10000"
+              },
+              {
+                "label": "Automatic",
+                "href": "/used-cars?f4=Automatic"
+              },
+              {
+                "label": "Electric",
+                "href": "/used-cars?f3=Electric"
+              }
+            ]
+          }
+        },
+        {
+          "type": "listing_search",
+          "props": {
+            "filters": [],
+            "sort": {
+              "options": [
+                "newest"
+              ],
+              "default": "newest"
+            },
+            "per_page": 6,
+            "text": {
+              "count": "{n} cars",
+              "count_one": "1 car",
+              "none": "No cars match",
+              "q_label": "Search",
+              "enquire": "Enquire"
+            },
+            "similar_path": "/used-cars",
+            "labels": {
+              "available": {
+                "label": "Available",
+                "tone": "positive"
+              },
+              "reserved": {
+                "label": "Reserved",
+                "tone": "warning"
+              },
+              "sold": {
+                "label": "Sold",
+                "tone": "muted"
+              }
+            }
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Why buy from us",
+            "body": "<p>Say what sets your forecourt apart: preparation, warranty, honest descriptions. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Spread the cost",
+            "subheadline": "See what a monthly payment could look like.",
+            "buttonText": "Finance",
+            "buttonUrl": "/finance"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Got a car to swap?",
+            "subheadline": "Tell us about it and get a part exchange offer.",
+            "buttonText": "Part exchange",
+            "buttonUrl": "/part-exchange"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "used-cars",
+      "name": "Used cars",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Used cars",
+            "body": "<p>Every car in stock, with photos, mileage and price. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "listing_search",
+          "props": {
+            "filters": [
+              {
+                "key": "f1",
+                "attr": "make",
+                "label": "Make",
+                "kind": "select",
+                "options": "auto",
+                "any": "Any make"
+              },
+              {
+                "key": "f2",
+                "attr": "model",
+                "label": "Model",
+                "kind": "select",
+                "options": "auto",
+                "depends_on": "f1",
+                "any": "Any model"
+              },
+              {
+                "key": "f3",
+                "attr": "fuel",
+                "label": "Fuel",
+                "kind": "select",
+                "options": "auto",
+                "any": "Any fuel"
+              },
+              {
+                "key": "f4",
+                "attr": "gearbox",
+                "label": "Gearbox",
+                "kind": "select",
+                "options": "auto",
+                "any": "Any gearbox"
+              },
+              {
+                "key": "f5",
+                "attr": "mileage.value",
+                "label": "Max mileage",
+                "kind": "max",
+                "options": [
+                  10000,
+                  20000,
+                  30000,
+                  50000,
+                  75000,
+                  100000
+                ],
+                "any": "Any mileage"
+              },
+              {
+                "key": "f6",
+                "attr": "year",
+                "label": "Year from",
+                "kind": "range",
+                "options": "auto",
+                "any": "Any year"
+              },
+              {
+                "key": "type",
+                "attr": "body",
+                "label": "Body type",
+                "kind": "select",
+                "options": "auto",
+                "any": "Any body type"
+              },
+              {
+                "key": "min",
+                "attr": "price",
+                "label": "Min price",
+                "kind": "range"
+              },
+              {
+                "key": "max",
+                "attr": "price",
+                "label": "Max price",
+                "kind": "range"
+              }
+            ],
+            "sort": {
+              "options": [
+                "newest",
+                "price_asc",
+                "price_desc",
+                {
+                  "id": "mileage_asc",
+                  "attr": "mileage.value",
+                  "dir": "asc",
+                  "label": "Lowest mileage"
+                },
+                {
+                  "id": "year_desc",
+                  "attr": "year",
+                  "dir": "desc",
+                  "label": "Newest year"
+                }
+              ],
+              "default": "newest"
+            },
+            "labels": {
+              "available": {
+                "label": "Available",
+                "tone": "positive"
+              },
+              "reserved": {
+                "label": "Reserved",
+                "tone": "warning"
+              },
+              "sold": {
+                "label": "Sold",
+                "tone": "muted"
+              }
+            },
+            "q_attrs": [
+              "make",
+              "model",
+              "variant"
+            ],
+            "per_page": 12,
+            "text": {
+              "count": "{n} cars",
+              "count_one": "1 car",
+              "none": "No cars match",
+              "q_label": "Search",
+              "enquire": "Enquire"
+            },
+            "similar_path": "/used-cars"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "recently-sold",
+      "name": "Recently sold",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Recently sold",
+            "body": "<p>Cars that found a new owner lately. Looking for something similar? Browse the cars in stock. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "listing_search",
+          "props": {
+            "fixed": {
+              "status": [
+                "sold"
+              ]
+            },
+            "filters": [
+              {
+                "key": "f1",
+                "attr": "make",
+                "label": "Make",
+                "kind": "select",
+                "options": "auto",
+                "any": "Any make"
+              }
+            ],
+            "sort": {
+              "options": [
+                "newest"
+              ],
+              "default": "newest"
+            },
+            "labels": {
+              "sold": {
+                "label": "Sold",
+                "tone": "muted"
+              }
+            },
+            "per_page": 12,
+            "text": {
+              "count": "{n} cars sold",
+              "count_one": "1 car sold",
+              "none": "No sold cars yet",
+              "similar": "See similar cars"
+            },
+            "similar_path": "/used-cars"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "finance",
+      "name": "Finance",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Finance",
+            "body": "<p>Pick a car, choose a deposit and a term, and see an estimate. The figures are ours and an estimate only. If no finance rate is set on this site, no example is shown. We never take a credit application on this site. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "payment_estimate",
+          "props": {
+            "disclosure": "full",
+            "price": 10000
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Ask about finance",
+            "body": "<p>Add the statement about your finance broker status here. Replace this text with your own.</p><p>[form slug=\"listing-finance\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "part-exchange",
+      "name": "Part exchange",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Part exchange",
+            "body": "<p>Tell us about your car, add up to 6 photos of up to 4 MB each, and we come back with an offer. Replace this text with your own.</p><p>[form slug=\"listing-part-exchange\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "sell-your-car",
+      "name": "Sell your car",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Sell your car",
+            "body": "<p>Want to sell rather than swap? Send us the details and photos of your car and we reply with an offer. Up to 6 photos of up to 4 MB each. Replace this text with your own.</p><p>[form slug=\"listing-part-exchange\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "test-drives",
+      "name": "Test drives",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Test drives",
+            "body": "<p>How to book a test drive, what to bring and how long it takes. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Pick your car",
+            "subheadline": "Open a car in stock and ask for a test drive.",
+            "buttonText": "Used cars",
+            "buttonUrl": "/used-cars"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "servicing",
+      "name": "Servicing",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Servicing",
+            "body": "<p>Servicing, MOT and repairs at our workshop. If you have no workshop, unpublish this page. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "appointments",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "reviews",
+      "name": "Reviews",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Reviews",
+            "body": "<p>What our customers say about buying from us. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact",
+            "body": "<p>Opening hours, address and a link to directions: add them here. Replace this text with your own.</p><p>[form slug=\"contact\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "alerts",
+      "name": "Stock alerts",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Stock alerts",
+            "body": "<p>Tell us what you are looking for and we email you when a matching car arrives. You can unsubscribe at any time. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "listing_alerts",
+          "props": {
+            "labels": {
+              "available": {
+                "label": "Available",
+                "tone": "positive"
+              },
+              "reserved": {
+                "label": "Reserved",
+                "tone": "warning"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "slug": "warranty",
+      "name": "Warranty",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Warranty",
+            "body": "<p>What the warranty covers, for how long and how to claim. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "delivery",
+      "name": "Delivery",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Delivery",
+            "body": "<p>Delivery areas, prices and how long it takes. Servicing is on our <a href=\"/servicing\">servicing page</a>. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About",
+            "body": "<p>Who we are, how long we have traded and what we stand for. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "complaints",
+      "name": "Complaints",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Complaints",
+            "body": "<p>How to complain, who handles it and how long it takes. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "how-we-are-paid",
+      "name": "How we are paid",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "How we are paid",
+            "body": "<p>How we earn money on finance and other products, including any commission we receive. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>What we collect and why. Form answers are kept for 365 days. Part exchange photos are deleted together with the answer they belong to. See also our <a href=\"/cookies\">cookies page</a>. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "cookies",
+      "name": "Cookies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Cookies",
+            "body": "<p>Which cookies this site sets and why. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Terms",
+            "body": "<p>The terms of sale and of using this site. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}
