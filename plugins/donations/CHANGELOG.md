@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.1
+
+- Shorter plugin description so the plugin can be listed in the directory. No other change.
+
+## 0.1.0
 
 - First release: one-off, monthly, yearly and weekly gifts through Stripe Checkout, funds and entry designations with goals, UK Gift Aid declarations and export, receipts, a manage link for donors and an owner view of every gift.
 - The donate form and the manage page send the donor straight to Stripe (checkout.stripe.com, billing.stripe.com). The install prompt lists them under "Sends visitors to other sites".
