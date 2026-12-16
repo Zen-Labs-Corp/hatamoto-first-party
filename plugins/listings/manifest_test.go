@@ -215,6 +215,7 @@ func TestManifest(t *testing.T) {
 		"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/suggest", "POST /c/submit", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me",
 		"POST /r/new", "GET /r/confirm/{token}", "GET /r/manage/{token}", "POST /r/manage/{token}", "POST /r/report",
 		"POST /c/reply/{review}",
+		"GET /admin/reviews", "POST /admin/reviews/{id}/{action}",
 		"GET /admin/alerts", "POST /admin/alerts/{id}/delete",
 		"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/suggestions", "POST /admin/suggestions/{id}/{action}", "GET /admin/submissions", "POST /admin/submissions/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}",
 		"POST /checkout", "GET /checkout/return", "POST /stripe/webhook",
@@ -238,6 +239,8 @@ func TestManifest(t *testing.T) {
 		case "GET /admin/enquiries.csv", "GET /admin/alerts", "POST /admin/alerts/{id}/delete",
 			"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/suggestions", "POST /admin/suggestions/{id}/{action}", "GET /admin/submissions", "POST /admin/submissions/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}",
 			"GET /admin/plans", "POST /admin/plans", "GET /admin/placements", "POST /admin/placements", "POST /admin/placements/{id}/{action}", "GET /admin/placements.csv":
+			"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}",
+			"GET /admin/reviews", "POST /admin/reviews/{id}/{action}":
 			wantRoles = []string{"owner"}
 		}
 		if r.Public {

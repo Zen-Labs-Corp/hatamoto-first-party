@@ -225,6 +225,20 @@
     },
     {
       "method": "GET",
+      "path": "/admin/reviews",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/reviews/{id}/{action}",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/admin/alerts",
       "roles": [
         "owner"

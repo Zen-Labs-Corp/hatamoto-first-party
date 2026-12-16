@@ -45,3 +45,13 @@ func ownerReportMail(to string) outMail {
 	line := "A report waits for your decision. Open the Reports tab of the Listings admin page."
 	return outMail{To: to, Subject: "A report waits for your decision", Text: line + "\n", HTML: "<p>" + html.EscapeString(line) + "</p>"}
 }
+
+// reviewRemovedMail is the statement of reasons to a reviewer whose held review
+// the site owner did not publish. The reasons are the owner's words.
+func reviewRemovedMail(to, entryName, reasons string) outMail {
+	name := plainText(entryName, false)
+	reasons = plainText(reasons, true)
+	text := "Your review of " + name + " was not published.\n\nThe reason: " + reasons + "\n"
+	body := `<p>Your review of ` + html.EscapeString(name) + ` was not published.</p><p>The reason: ` + html.EscapeString(reasons) + `</p>`
+	return outMail{To: to, Subject: "Your review was not published", Text: text, HTML: body}
+}
