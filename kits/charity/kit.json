@@ -2,7 +2,7 @@
   "name": "charity",
   "version": "0.1.0",
   "kit": 1,
-  "sdk": "^0.32",
+  "sdk": "^0.33",
   "title": "Small charity",
   "description": "Donations through Stripe, campaigns with goals, volunteer roles and impact reports for a small charity.",
   "requires": [
