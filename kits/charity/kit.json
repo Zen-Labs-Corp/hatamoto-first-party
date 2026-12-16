@@ -1,0 +1,836 @@
+{
+  "name": "charity",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.32",
+  "title": "Small charity",
+  "description": "Donations through Stripe, campaigns with goals, volunteer roles and impact reports for a small charity.",
+  "requires": [
+    "kit.forms"
+  ],
+  "plugins": [
+    {
+      "name": "donations",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "share-buttons",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "omotenashi",
+      "range": ">=0.1.0 <1.0.0",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "cause",
+      "name": "Causes",
+      "schema": {
+        "type": "object",
+        "title": "Cause",
+        "description": "A cause the charity works on, with what a gift achieves.",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "hero": {
+            "type": "string",
+            "title": "Hero image",
+            "x-hm-field": "image"
+          },
+          "outcomes": {
+            "type": "array",
+            "title": "Outcomes",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "title": "Value",
+                  "x-hm-field": "plaintext"
+                },
+                "label": {
+                  "type": "string",
+                  "title": "Label",
+                  "x-hm-field": "plaintext"
+                }
+              }
+            }
+          },
+          "gift_examples": {
+            "type": "array",
+            "title": "Gift examples",
+            "description": "Amounts in whole currency units with what each one does.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "amount": {
+                  "type": "integer",
+                  "title": "Amount",
+                  "minimum": 1
+                },
+                "label": {
+                  "type": "string",
+                  "title": "What it does",
+                  "x-hm-field": "plaintext"
+                }
+              }
+            }
+          }
+        },
+        "x-hm-order": [
+          "hero",
+          "summary",
+          "outcomes",
+          "gift_examples"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/causes/{slug}",
+        "archive_path": "/causes"
+      }
+    },
+    {
+      "slug": "campaign",
+      "name": "Campaigns",
+      "schema": {
+        "type": "object",
+        "title": "Campaign",
+        "description": "A time-boxed appeal with a goal.",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "hero": {
+            "type": "string",
+            "title": "Hero image",
+            "x-hm-field": "image"
+          },
+          "goal_amount": {
+            "type": "integer",
+            "title": "Goal amount",
+            "description": "Whole currency units.",
+            "minimum": 1
+          },
+          "goal_ends_on": {
+            "type": "string",
+            "title": "Ends on",
+            "format": "date"
+          },
+          "gift_examples": {
+            "type": "array",
+            "title": "Gift examples",
+            "description": "Amounts in whole currency units with what each one does.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "amount": {
+                  "type": "integer",
+                  "title": "Amount",
+                  "minimum": 1
+                },
+                "label": {
+                  "type": "string",
+                  "title": "What it does",
+                  "x-hm-field": "plaintext"
+                }
+              }
+            }
+          },
+          "cause": {
+            "type": "string",
+            "title": "Cause",
+            "description": "Path of a cause, for example /causes/clean-water.",
+            "x-hm-field": "plaintext"
+          }
+        },
+        "x-hm-order": [
+          "hero",
+          "summary",
+          "goal_amount",
+          "goal_ends_on",
+          "gift_examples",
+          "cause"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/campaigns/{slug}",
+        "archive_path": "/campaigns"
+      }
+    },
+    {
+      "slug": "report",
+      "name": "Impact reports",
+      "schema": {
+        "type": "object",
+        "title": "Impact report",
+        "description": "A yearly report with headline numbers and a PDF.",
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year",
+            "minimum": 1900,
+            "maximum": 2200
+          },
+          "stats": {
+            "type": "array",
+            "title": "Headline numbers",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "title": "Value",
+                  "x-hm-field": "plaintext"
+                },
+                "suffix": {
+                  "type": "string",
+                  "title": "Suffix",
+                  "x-hm-field": "plaintext"
+                },
+                "label": {
+                  "type": "string",
+                  "title": "Label",
+                  "x-hm-field": "plaintext"
+                }
+              }
+            }
+          },
+          "pdf": {
+            "type": "string",
+            "title": "Report PDF",
+            "format": "uri",
+            "x-media": true
+          }
+        },
+        "x-hm-order": [
+          "year",
+          "stats",
+          "pdf"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/impact/{slug}",
+        "archive_path": "/impact"
+      }
+    },
+    {
+      "slug": "role",
+      "name": "Volunteer roles",
+      "schema": {
+        "type": "object",
+        "title": "Volunteer role",
+        "description": "A volunteer role people can apply for.",
+        "properties": {
+          "where": {
+            "type": "string",
+            "title": "Where",
+            "x-hm-field": "plaintext"
+          },
+          "when": {
+            "type": "string",
+            "title": "When",
+            "x-hm-field": "plaintext"
+          },
+          "commitment": {
+            "type": "string",
+            "title": "Commitment",
+            "x-hm-field": "plaintext"
+          },
+          "checks": {
+            "type": "string",
+            "title": "Checks needed",
+            "enum": [
+              "none",
+              "dbs",
+              "background"
+            ]
+          },
+          "skills": {
+            "type": "array",
+            "title": "Skills",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          }
+        },
+        "x-hm-order": [
+          "where",
+          "when",
+          "commitment",
+          "checks",
+          "skills"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/volunteer/{slug}",
+        "archive_path": "/volunteer"
+      }
+    },
+    {
+      "slug": "charity-page",
+      "name": "Charity pages",
+      "schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "settings": {
+        "url_pattern": "/{path}"
+      }
+    }
+  ],
+  "forms": [
+    {
+      "slug": "volunteer",
+      "name": "Volunteer application",
+      "fields": [
+        {
+          "id": "f_name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true
+        },
+        {
+          "id": "f_email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true
+        },
+        {
+          "id": "f_phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false
+        },
+        {
+          "id": "f_role",
+          "type": "hidden",
+          "label": "Role",
+          "name": "role",
+          "required": false,
+          "hidden": {
+            "source": "param",
+            "param": "role"
+          }
+        },
+        {
+          "id": "f_avail",
+          "type": "checkbox",
+          "label": "When can you help?",
+          "name": "availability",
+          "required": false,
+          "options": [
+            {
+              "label": "Weekday daytime",
+              "value": "weekday_day"
+            },
+            {
+              "label": "Weekday evenings",
+              "value": "weekday_evening"
+            },
+            {
+              "label": "Weekends",
+              "value": "weekend"
+            }
+          ]
+        },
+        {
+          "id": "f_why",
+          "type": "textarea",
+          "label": "Why would you like to help?",
+          "name": "why",
+          "required": false
+        },
+        {
+          "id": "f_over18",
+          "type": "consent",
+          "label": "I am 18 or over",
+          "name": "over_18",
+          "required": true
+        },
+        {
+          "id": "f_consent",
+          "type": "consent",
+          "label": "I agree you may store these details to contact me about volunteering",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy"
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send application",
+        "success_message": "Thank you. We will be in touch soon.",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "fields": [
+        {
+          "id": "f_name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true
+        },
+        {
+          "id": "f_email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true
+        },
+        {
+          "id": "f_message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": true
+        },
+        {
+          "id": "f_consent",
+          "type": "consent",
+          "label": "I agree you may store these details to reply to me",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy"
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send message",
+        "success_message": "Thank you. We will reply soon.",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "newsletter",
+      "name": "Newsletter",
+      "fields": [
+        {
+          "id": "f_email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true
+        },
+        {
+          "id": "f_name",
+          "type": "text",
+          "label": "Name (optional)",
+          "name": "name",
+          "required": false
+        },
+        {
+          "id": "f_consent",
+          "type": "consent",
+          "label": "Send me news and updates by email",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy"
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Subscribe",
+        "success_message": "Thank you for subscribing.",
+        "store_submissions": true,
+        "store_off": false,
+        "no_ip": true
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "blocks": [
+        {
+          "type": "story_hero",
+          "props": {
+            "headline": "Together we change lives",
+            "line": "Replace this text with one sentence about what your charity does and who it helps.",
+            "button_label": "Donate",
+            "button_url": "/donate",
+            "button2_label": "Volunteer",
+            "button2_url": "/volunteer"
+          }
+        },
+        {
+          "type": "card_grid",
+          "props": {
+            "heading": "Where your money goes",
+            "schema": "cause",
+            "limit": 3,
+            "link_label": "All causes",
+            "link_url": "/causes"
+          }
+        },
+        {
+          "type": "stats",
+          "props": {
+            "heading": "Last year",
+            "stats": [
+              {
+                "value": 0,
+                "label": "People helped"
+              },
+              {
+                "value": 0,
+                "label": "Volunteers"
+              },
+              {
+                "value": 0,
+                "label": "Gifts received"
+              },
+              {
+                "value": 0,
+                "label": "Projects delivered"
+              }
+            ]
+          }
+        },
+        {
+          "type": "card_grid",
+          "props": {
+            "heading": "Appeals",
+            "schema": "campaign",
+            "limit": 3,
+            "link_label": "All campaigns",
+            "link_url": "/campaigns"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Give your time",
+            "body": "<p>Tell visitors how they can help beyond giving. Replace this text with your own.</p><p><a href=\"/volunteer\">See volunteer roles</a> or <a href=\"/newsletter\">get our news</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Who we are",
+            "body": "<p>Tell your story: why the charity exists, who it helps and what it has achieved. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "donate",
+      "name": "Donate",
+      "schema": "charity-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "donations",
+            "heading": "Make a donation"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "thanks",
+      "name": "Thank you",
+      "schema": "charity-page",
+      "parent": "donate",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "donations"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "manage",
+      "name": "Manage my gift",
+      "schema": "charity-page",
+      "parent": "donate",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "donations"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "ways-to-give",
+      "name": "Ways to give",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Other ways to support us",
+            "body": "<p>There are many ways to give. Replace this text with your own.</p><ul><li><a href=\"/donate\">Give online</a></li><li><a href=\"/in-memory\">Give in memory</a></li><li><a href=\"/corporate\">Corporate support</a></li><li><a href=\"/fundraise-for-us\">Fundraise for us</a></li></ul>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "get-involved",
+      "name": "Get involved",
+      "schema": "charity-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Join in",
+            "body": "<p>Say how people can help. Replace this text with your own.</p><ul><li><a href=\"/volunteer\">See volunteer roles</a></li><li><a href=\"/get-involved/apply\">Apply to volunteer</a></li><li><a href=\"/fundraise-for-us\">Fundraise for us</a></li></ul>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "apply",
+      "name": "Apply to volunteer",
+      "schema": "charity-page",
+      "parent": "get-involved",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Volunteer application",
+            "body": "<p>Tell us a little about yourself and when you can help. Replace this text with your own.</p><p>[form slug=\"volunteer\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "governance",
+      "name": "Governance",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "How we are run",
+            "body": "<p>Name your trustees, give your registered charity number and link your latest annual accounts. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Questions and answers",
+            "body": "<p>Answer the questions donors ask most: how gifts are used, receipts, cancelling a monthly gift. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Get in touch",
+            "body": "<p>Send us a message and we will reply as soon as we can. Replace this text with your own.</p><p>[form slug=\"contact\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "newsletter",
+      "name": "Newsletter",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Stay in touch",
+            "body": "<p>Sign up for news about our work. Replace this text with your own.</p><p>[form slug=\"newsletter\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "How we use your data",
+            "body": "<p>Explain what you keep about donors, volunteers and subscribers, and for how long. By default gifts are anonymised after 7 years, volunteer applications are kept 365 days, and Gift Aid declarations are kept while in force plus 6 years. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "accessibility",
+      "name": "Accessibility",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Using this site",
+            "body": "<p>Describe how accessible the site is and who to contact about problems. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "fundraise-for-us",
+      "name": "Fundraise for us",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Raise money your way",
+            "body": "<p>Explain how supporters can run their own fundraiser for you. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "in-memory",
+      "name": "Give in memory",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Remember someone special",
+            "body": "<p>Explain how to give in memory of a loved one. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "corporate",
+      "name": "Corporate support",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Partner with us",
+            "body": "<p>Explain how businesses can support your work. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "name": "Header",
+      "location": "header",
+      "items": [
+        {
+          "label": "Causes",
+          "url": "/causes"
+        },
+        {
+          "label": "Campaigns",
+          "url": "/campaigns"
+        },
+        {
+          "label": "Impact",
+          "url": "/impact"
+        },
+        {
+          "label": "Volunteer",
+          "url": "/volunteer"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Donate",
+          "url": "/donate"
+        }
+      ]
+    },
+    {
+      "name": "Footer",
+      "location": "footer",
+      "items": [
+        {
+          "label": "Ways to give",
+          "url": "/ways-to-give"
+        },
+        {
+          "label": "Manage my monthly gift",
+          "url": "/donate/manage"
+        },
+        {
+          "label": "Fundraise for us",
+          "url": "/fundraise-for-us"
+        },
+        {
+          "label": "Governance",
+          "url": "/governance"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Newsletter",
+          "url": "/newsletter"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Accessibility",
+          "url": "/accessibility"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}

@@ -3,7 +3,7 @@
 # pinned in .hatamoto-core), then what core cannot see offline: parity with the
 # first-party plugins the kit names (schema files, kit-schemas and their
 # optional <slug>.settings.json), block types, repeated page titles, page and menu
-# targets, comment settings, permission grants, neutrality, and a pack round trip. One ok/FAIL line per
+# targets, form references, comment settings, permission grants, neutrality, and a pack round trip. One ok/FAIL line per
 # step, all steps run; exit 1 on any FAIL.
 #
 # A kit page's full path follows its kit content type's url_pattern ({slug},
@@ -79,7 +79,11 @@ fp_def='
     | (if ($x.schema // "page") == "page" then ""
        else (first($sch[]? | objects | select(.slug == $x.schema) | .settings.url_pattern? | strings) // "") end) as $pat
     | (if $pat != "" then render($pat; $x.slug; $par) else null end)
-      // (if $par == "" then "/" + $x.slug else "/" + $par + "/" + $x.slug end);'
+      // (if $par == "" then "/" + $x.slug else "/" + $par + "/" + $x.slug end);
+  def known_paths($core): . as $root | (.pages // []) as $ps
+    | [$ps[] | fp($ps; ($root.schemas // []))] + (if any($ps[]; (.homepage // false) or .slug == ($root.switches.homepage // "")) then ["/"] else [] end)
+      + [$root.schemas[]? | objects | .settings.archive_path? // empty | strings]
+      + ($core | split(" ") | map(select(. != "")));'
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -307,17 +311,31 @@ for p in "${plugs[@]}"; do
   prefixes=$(jq -c --slurpfile m "plugins/$p/plugin.json" '. + ($m[0].page_path_prefixes // [])' <<<"$prefixes")
 done
 probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" --arg core "$builtin_paths" "$fp_def"'
-  . as $root
-  | (.pages // []) as $ps
-  | ([$ps[] | fp($ps; ($root.schemas // []))] + (if any($ps[]; (.homepage // false) or .slug == ($root.switches.homepage // "")) then ["/"] else [] end)
-     + [$root.schemas[]? | objects | .settings.archive_path? // empty | strings]
-     + ($core | split(" ") | map(select(. != "")))) as $pages
+  known_paths($core) as $pages
   | .menus[]? | .name as $m | .items[]? | .url as $u0
   | ($u0 | if type == "string" then (if startswith("/") then sub("#.*$"; "") else . end) else tostring end) as $u
   | select(($pages | index($u)) == null and ($paths | index($u)) == null
            and (any($prefixes[]; . as $x | $u | startswith($x)) | not))
   | "menu \($m): \($u0) is no kit page, plugin page path or prefix, content type archive or core path"' "$k")
 report "menu targets" "$probs" "every menu url is a kit page, a plugin page path, a content type archive or a core path"
+
+# 8b. forms: a form a page names ([form slug="x"] in a block prop, or a contact_form block
+#     form_slug) is one of the kit forms[], and a form success_redirect_url is a path step 8 accepts
+probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" --arg core "$builtin_paths" "$fp_def"'
+  known_paths($core) as $pages
+  | [.forms[]? | objects | .slug? | strings] as $fs
+  | ((.pages[]? | objects | .slug as $s | .blocks[]? | objects
+      | ( ((.props // {}) | .. | strings | scan("\\[form((?:\\s+[a-z][a-z0-9_-]*\\s*=\\s*(?:\"[^\"]*\"|\u0027[^\u0027]*\u0027))*)\\s*\\]") | .[0]
+            | scan("\\sslug\\s*=\\s*(?:\"([^\"]*)\"|\u0027([^\u0027]*)\u0027)") | map(select(. != null)) | .[0]),
+          (select(.type == "contact_form") | ((.props // {}) | .form_slug // .formSlug // "contact")) )
+      | select(. as $f | ($fs | index($f)) == null)
+      | "page \($s): names form \(.), which is not in the kit forms[]"),
+     (.forms[]? | objects | .slug as $f | (.settings.success_redirect_url? // empty) | strings | select(. != "") | . as $u0
+      | sub("[?#].*$"; "") as $u
+      | select(($pages | index($u)) == null and ($paths | index($u)) == null
+               and (any($prefixes[]; . as $x | $u | startswith($x)) | not))
+      | "form \($f): success_redirect_url \($u0) is no kit page, plugin page path or prefix, content type archive or core path"))' "$k")
+report forms "$probs" "every form a page names is a kit form; every success redirect is a kit path"
 
 # 9. grants: care permissions are the owner's own ticks, never in a grant list
 probs=$(jq -r --arg care "$care" '
