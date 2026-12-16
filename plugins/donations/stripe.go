@@ -19,6 +19,9 @@ const (
 	maxItemName     = 120
 )
 
+// stripeInterval maps a recurring frequency to Stripe's billing interval.
+var stripeInterval = map[string]string{"monthly": "month", "yearly": "year", "weekly": "week"}
+
 // sessionIn is what a Stripe session is created for. AmountMinor is what the
 // server computed, in minor units. CancelPath is a site path.
 type sessionIn struct {
@@ -27,6 +30,8 @@ type sessionIn struct {
 	Currency    string
 	ItemName    string
 	Email       string
+	Frequency   string // one_off, monthly, yearly or weekly
+	Customer    string // the donor's Stripe customer id, when known
 	Origin      string
 	CancelPath  string
 }
@@ -76,14 +81,20 @@ func stripeCall(s settings, method, path string, form url.Values, idemKey string
 	return nil
 }
 
-// stripeCreateSession opens a one-off Checkout session for a gift and returns
+// stripeCreateSession opens a Checkout session (one-off payment or subscription) for a gift and returns
 // its id and the page to send the donor to. The gift id is unique, so the
 // parameters never differ for one idempotency key.
 func stripeCreateSession(s settings, in sessionIn) (id, pageURL string, err error) {
 	gift := strconv.FormatInt(in.GiftID, 10)
 	form := url.Values{}
-	form.Set("mode", "payment")
-	form.Set("submit_type", "donate")
+	if iv, ok := stripeInterval[in.Frequency]; ok {
+		form.Set("mode", "subscription")
+		form.Set("line_items[0][price_data][recurring][interval]", iv)
+		form.Set("subscription_data[metadata][gift_id]", gift)
+	} else {
+		form.Set("mode", "payment")
+		form.Set("submit_type", "donate")
+	}
 	form.Set("line_items[0][quantity]", "1")
 	form.Set("line_items[0][price_data][currency]", strings.ToLower(in.Currency))
 	form.Set("line_items[0][price_data][unit_amount]", strconv.FormatInt(in.AmountMinor, 10))
@@ -92,7 +103,9 @@ func stripeCreateSession(s settings, in sessionIn) (id, pageURL string, err erro
 	form.Set("metadata[gift_id]", gift)
 	form.Set("success_url", in.Origin+"/donate/thanks?session_id={CHECKOUT_SESSION_ID}")
 	form.Set("cancel_url", in.Origin+in.CancelPath)
-	if in.Email != "" {
+	if strings.HasPrefix(in.Customer, "cus_") && idRe.MatchString(in.Customer) {
+		form.Set("customer", in.Customer) // exclusive with customer_email
+	} else if in.Email != "" {
 		form.Set("customer_email", in.Email)
 	}
 	var res stripeSession

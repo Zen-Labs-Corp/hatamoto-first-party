@@ -17,7 +17,7 @@ const (
 	maxFirstName = 100
 	maxTribute   = 120
 
-	msgFreq     = "Monthly gifts are not available yet."
+	msgFreq     = "This gift frequency is not available. Choose another one."
 	msgAmount   = "Enter an amount, for example 25."
 	msgFor      = "This gift destination is not available. Choose another one."
 	msgEmail    = "Enter your email address, for your receipt."
@@ -28,10 +28,10 @@ const (
 	insertGiftSQL = `WITH d AS (INSERT INTO donors (email, email_lc, last_gift_at)
  VALUES ($1::text, lower($1::text), now())
  ON CONFLICT (email_lc) DO UPDATE SET last_gift_at = now()
- RETURNING id)
-INSERT INTO gifts (donor_id, marketing_consent, first_name, last_name, tribute_name, amount_minor, currency, designation_kind, designation_ref, designation_label)
-SELECT d.id, $2::boolean, $3::text, $4::text, $5::text, $6::bigint, $7::text, $8::text, $9::text, $10::text FROM d
-RETURNING jsonb_build_object('id', id)`
+ RETURNING id, stripe_customer_id)
+INSERT INTO gifts (donor_id, marketing_consent, first_name, last_name, tribute_name, amount_minor, currency, designation_kind, designation_ref, designation_label, frequency)
+SELECT d.id, $2::boolean, $3::text, $4::text, $5::text, $6::bigint, $7::text, $8::text, $9::text, $10::text, $11::text FROM d
+RETURNING jsonb_build_object('id', id, 'customer', COALESCE((SELECT stripe_customer_id FROM d), ''))`
 	attachSessionSQL = `UPDATE gifts SET stripe_session_id = $2::text, checkout_url = $3::text WHERE id = $1::bigint AND status = 'pending'`
 )
 
@@ -59,10 +59,14 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if amountRaw == "other" {
 		amountRaw = formValue(v, "other_amount")
 	}
-	back := backLink(forRaw, amountRaw)
+	freq := formValue(v, "freq")
+	if freq == "" {
+		freq = "one_off"
+	}
+	back := backLink(forRaw, amountRaw, freq)
 
 	var errs []string
-	if f := formValue(v, "freq"); f != "" && f != "one_off" {
+	if !s.offers(freq) {
 		errs = append(errs, msgFreq)
 	}
 	minor, amountOK := toMinor(amountRaw, s.Currency)
@@ -90,21 +94,22 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 
 	var gift struct {
-		ID int64 `json:"id"`
+		ID       int64  `json:"id"`
+		Customer string `json:"customer"`
 	}
 	err := dbJSON(insertGiftSQL, &gift, email, formValue(v, "news") == "on",
 		capRunes(formValue(v, "first_name"), maxFirstName), capRunes(formValue(v, "last_name"), maxFirstName),
-		capRunes(formValue(v, "tribute"), maxTribute), minor, s.Currency, des.Kind, des.Ref, des.Label)
+		capRunes(formValue(v, "tribute"), maxTribute), minor, s.Currency, des.Kind, des.Ref, des.Label, freq)
 	if err != nil || gift.ID < 1 {
 		logWarn("store " + hostCode(err))
 		return refusedPage(http.StatusServiceUnavailable, []string{msgProvider}, back)
 	}
 
 	origin := siteOrigin()
-	cancel := url.Values{"for": {forRaw}, "amount": {decimalAmount(minor, s.Currency)}, "freq": {"one_off"}}
+	cancel := url.Values{"for": {forRaw}, "amount": {decimalAmount(minor, s.Currency)}, "freq": {freq}}
 	sessionID, pageURL, err := stripeCreateSession(s, sessionIn{
 		GiftID: gift.ID, AmountMinor: minor, Currency: s.Currency, ItemName: "Gift to " + des.Label,
-		Email: email, Origin: origin, CancelPath: pathDonate + "?" + cancel.Encode(),
+		Email: email, Frequency: freq, Customer: gift.Customer, Origin: origin, CancelPath: pathDonate + "?" + cancel.Encode(),
 	})
 	if err != nil {
 		logWarn("session create")
@@ -131,8 +136,8 @@ func clampMinor(minor int64, s settings) int64 {
 }
 
 // backLink is the same-site link back to the form with the donor's choices.
-func backLink(forRaw, amountRaw string) string {
-	q := url.Values{"freq": {"one_off"}}
+func backLink(forRaw, amountRaw, freq string) string {
+	q := url.Values{"freq": {freq}}
 	if forRaw != "" {
 		q.Set("for", forRaw)
 	}

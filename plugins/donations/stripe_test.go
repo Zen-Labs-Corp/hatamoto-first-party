@@ -170,3 +170,42 @@ func TestVerifyStripeSignature(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateSessionRecurringForm(t *testing.T) {
+	cases := []struct{ freq, interval string }{{"monthly", "month"}, {"yearly", "year"}, {"weekly", "week"}}
+	for _, c := range cases {
+		newFakeHost(t)
+		f := useStripe(t)
+		f.answers[createURL] = [2]string{"200", `{"id":"cs_test_a1","url":"https://checkout.stripe.com/c/pay/cs_test_a1"}`}
+		in := testSession()
+		in.Frequency = c.freq
+		if _, _, err := stripeCreateSession(withStripe(), in); err != nil {
+			t.Fatal(err)
+		}
+		form := f.calls[0].form()
+		if form.Get("mode") != "subscription" || form.Get("line_items[0][price_data][recurring][interval]") != c.interval ||
+			form.Get("subscription_data[metadata][gift_id]") != "42" || form.Get("metadata[gift_id]") != "42" {
+			t.Errorf("%s: form = %v", c.freq, form)
+		}
+		if _, ok := form["submit_type"]; ok {
+			t.Errorf("%s: submit_type in subscription mode", c.freq)
+		}
+	}
+}
+
+func TestCreateSessionCustomerExcludesEmail(t *testing.T) {
+	for cust, wantCustomer := range map[string]bool{"cus_abc123": true, "evil": false, "": false} {
+		newFakeHost(t)
+		f := useStripe(t)
+		f.answers[createURL] = [2]string{"200", `{"id":"cs_test_a1","url":"https://checkout.stripe.com/c/pay/cs_test_a1"}`}
+		in := testSession()
+		in.Customer = cust
+		if _, _, err := stripeCreateSession(withStripe(), in); err != nil {
+			t.Fatal(err)
+		}
+		form := f.calls[0].form()
+		if (form.Get("customer") != "") != wantCustomer || (form.Get("customer_email") != "") == wantCustomer {
+			t.Errorf("customer %q: form = %v", cust, form)
+		}
+	}
+}
