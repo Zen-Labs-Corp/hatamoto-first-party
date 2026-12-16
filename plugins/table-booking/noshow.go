@@ -51,10 +51,10 @@ const chargeableSQL = `b.pay_kind = 'guarantee' AND b.fee_agreed_at IS NOT NULL 
 // answered for (it becomes unsettled, not failed: the charge may have gone
 // through, so the next claim reuses its idempotency key), and a row that waited
 // for the guest to confirm after its link lapsed (or that never got a link).
-// $1 the booking id.
+// $1 the booking id, or 0 for every booking (the cron).
 const expireStaleFeesSQL = `UPDATE tb_payments SET updated_at = now(),
    status = CASE WHEN status = 'pending' THEN 'unsettled' ELSE 'expired' END
- WHERE booking_id = $1::bigint AND kind = 'fee' AND (
+ WHERE ($1::bigint = 0 OR booking_id = $1::bigint) AND kind = 'fee' AND (
    (status = 'pending' AND updated_at < now() - interval '` + feeStale + `')
    OR (status = 'requires_action' AND COALESCE(session_expires_at, updated_at + interval '` + feeStale + `') < now()))`
 

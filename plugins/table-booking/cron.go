@@ -13,11 +13,13 @@ func init() {
 }
 
 const (
-	mailBudget  = 8 * time.Second // of the 10 s cron limit
-	mailPerRun  = 20
-	batchSize   = 500
-	maxBatches  = 5
-	lapsedBatch = 100
+	mailBudget = 8 * time.Second // of the 10 s cron limit
+	// maintainBudget is the time the payment upkeep (Stripe refunds) may use.
+	maintainBudget = 8 * time.Second
+	mailPerRun     = 20
+	batchSize      = 500
+	maxBatches     = 5
+	lapsedBatch    = 100
 )
 
 // dietRetentionSQL ($1 days, $2 batch) deletes the dietary note of bookings
@@ -27,9 +29,11 @@ const dietRetentionSQL = `WITH u AS (UPDATE tb_bookings SET diet_sealed = NULL
   RETURNING 1) SELECT jsonb_build_object('n', (SELECT count(*) FROM u))`
 
 // dropExpiredSQL ($1 batch) deletes the bookings of holds that lapsed more
-// than a day ago.
+// than a day ago. A booking with a payment row stays: the row has no cascade
+// and money rows outlive the booking retention.
 const dropExpiredSQL = `WITH d AS (DELETE FROM tb_bookings WHERE id IN (SELECT id FROM tb_bookings WHERE status = 'expired'
-  AND updated_at < now() - interval '1 day' LIMIT $1::int) RETURNING 1) SELECT jsonb_build_object('n', (SELECT count(*) FROM d))`
+  AND updated_at < now() - interval '1 day'
+  AND NOT EXISTS (SELECT 1 FROM tb_payments p WHERE p.booking_id = tb_bookings.id) LIMIT $1::int) RETURNING 1) SELECT jsonb_build_object('n', (SELECT count(*) FROM d))`
 
 // dropTokensSQL ($1 batch) deletes the used form tokens past their expiry and
 // the unsent at-most-once mail whose send began a day ago.
@@ -76,6 +80,7 @@ func runMail() error {
 // maintain is the hourly cron: release lapsed holds and clear what is past
 // its keeping time.
 func maintain() error {
+	dl := newDeadline(maintainBudget)
 	if _, err := releaseLapsed(lapsedBatch); err != nil {
 		logStep("release", err)
 	}
@@ -86,5 +91,6 @@ func maintain() error {
 	}
 	batches("expired", dropExpiredSQL, batchSize)
 	batches("tokens", dropTokensSQL, batchSize)
+	paymentsUpkeep(dl)
 	return nil
 }
