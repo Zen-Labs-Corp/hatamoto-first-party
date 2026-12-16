@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -62,7 +63,7 @@ func tableCount(t *testing.T, e *pgEnvT) int64 {
 
 func TestPGMigrationsApply(t *testing.T) {
 	e := openPG(t)
-	for _, tbl := range setupTables {
+	for _, tbl := range append(slices.Clone(setupTables), engineTables...) {
 		n := count(t, e, `SELECT count(*) FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`, e.schema, tbl)
 		if n != 1 {
 			t.Errorf("table %s missing in schema %s", tbl, e.schema)
@@ -81,10 +82,14 @@ func TestPGMigrationsDownUp(t *testing.T) {
 		t.Fatalf("%d tb_ tables left after Down", n)
 	}
 	e.migrate(t)
-	if n := tableCount(t, e); n != int64(len(setupTables)) {
-		t.Fatalf("%d tb_ tables after the second Up, want %d", n, len(setupTables))
+	want := int64(len(setupTables) + len(engineTables))
+	if n := tableCount(t, e); n != want {
+		t.Fatalf("%d tb_ tables after the second Up, want %d", n, want)
 	}
-	for _, tbl := range setupTables {
+	if n := count(t, e, `SELECT count(*) FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'tb_services' AND column_name = 'confirm_text'`, e.schema); n != 1 {
+		t.Errorf("tb_services.confirm_text columns after Down and Up = %d, want 1", n)
+	}
+	for _, tbl := range append(slices.Clone(setupTables), engineTables...) {
 		if n := count(t, e, `SELECT count(*) FROM `+tbl); n != 0 {
 			t.Errorf("%s holds %d rows after Down and Up", tbl, n)
 		}

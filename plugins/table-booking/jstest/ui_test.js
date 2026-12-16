@@ -44,7 +44,7 @@ const same = (got, want, msg) => assert.equal(JSON.stringify(got), JSON.stringif
 
 const STATUS = { ok: true, role: "owner", counts: {}, walkin_default_pct: 10 };
 const LISTS = {
-  services: [{ id: 1, name: "Dinner", weekdays: [5, 6], first_seating: "18:00", last_seating: "21:00", turn_1_2: 90, turn_3_4: 90, turn_5_6: 120, turn_7_plus: 120, pacing_covers: 8, mode: "tables", covers_cap: null, walkin_pct: 0 }],
+  services: [{ id: 1, name: "Dinner", weekdays: [5, 6], first_seating: "18:00", last_seating: "21:00", turn_1_2: 90, turn_3_4: 90, turn_5_6: 120, turn_7_plus: 120, pacing_covers: 8, mode: "tables", covers_cap: null, walkin_pct: 0, confirm_text: "" }],
   areas: [{ id: 1, name: "Inside", code: "inside", online: true }],
   tables: [
     { id: 2, label: "T2", area_id: 1, min_seats: 2, max_seats: 4, online: true },
@@ -168,6 +168,14 @@ const posts = (ctx) => ctx.routes.filter((r) => r.method === "POST");
   await btn(add, "Add").handlers.click();
   assert.equal(posts(ctx)[0].body.covers_cap, null);
   assert.equal(posts(ctx)[0].body.mode, "tables");
+  assert.equal(posts(ctx)[0].body.confirm_text, "", "the guest tick text is sent, empty by default");
+  ctx = await load();
+  add = cards(ctx, "services").at(-1);
+  input(add, "confirm_text").value = "I accept the tasting terms";
+  input(add, "name").value = "Tasting";
+  input(add, "day-2").checked = true;
+  await btn(add, "Add").handlers.click();
+  assert.equal(posts(ctx)[0].body.confirm_text, "I accept the tasting terms");
   ctx = await load();
   add = cards(ctx, "services").at(-1);
   input(add, "mode").value = "covers";

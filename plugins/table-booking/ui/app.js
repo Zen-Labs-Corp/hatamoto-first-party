@@ -52,6 +52,7 @@ const FIELDS = {
     { k: "mode", t: "mode", label: "Mode" },
     { k: "covers_cap", t: "int", label: "Covers cap per 15 min", nullable: true },
     { k: "walkin_pct", t: "int", label: "Walk-ins held % (empty = default)", nullable: true, placeholder: "default" },
+    { k: "confirm_text", t: "text", label: "Guest must tick (optional)" },
   ],
   areas: [
     { k: "name", t: "text", label: "Name" },
