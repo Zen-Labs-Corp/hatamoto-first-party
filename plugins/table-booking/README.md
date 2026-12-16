@@ -20,7 +20,7 @@ Status: guests can book a table. This version sets up the venue (services, areas
 6. Place the `menu_board` section on `/menu` (and on the home page if you like). Place it again with `show` set to `allergens` on `/allergens` to print the allergen key.
 7. Open the Menus tab to show a QR code poster for all menus, for one menu, or for a table label, and print it with your browser (Ctrl+P or Cmd+P) or right-click the code to save it.
 
-8. Booking: the plugin adds the pages `/reserve`, `/reserve/details`, `/reserve/confirmed` and `/my-reservation` as soon as they exist on your site (they come with the restaurant kit; a page you create with one of these paths works too). Put a block with the anchor `table-booking` where the booking should appear, or leave it out and the plugin adds one. Put `booking_widget` or `book_button` on the home page to send guests there.
+8. Booking: the plugin adds the pages `/reserve`, `/reserve/details`, `/reserve/confirmed` and `/my-reservation` as soon as they exist on your site (they come with the restaurant kit; a page you create with one of these paths works too). Put a block with the anchor `table-booking` where the booking should appear, or leave it out and the plugin adds one. Put `booking_widget` or `tb_book_button` on the home page to send guests there.
 
 How a booking goes:
 
@@ -43,7 +43,7 @@ The booking pages use these sections, filled by the plugin on the pages above. T
 - `tb_manage`: the booking, the change search and the cancel button.
 - `tb_notice`: a short message with a link back, for a booking that is not found, an ended hold or a booking too close to its time.
 - `booking_widget`: a date and party search you can place on any page; it opens `/p/table-booking/slots`.
-- `book_button`: a button to `/reserve` (the `label` prop sets its text).
+- `tb_book_button`: a button to `/reserve` (the `label` prop sets its text).
 
 `menu_board` prints the published menus as tabs, one panel per menu, with sections, item names, descriptions, prices in the plugin currency, the word "Sold out", the diets and the allergens as words.
 

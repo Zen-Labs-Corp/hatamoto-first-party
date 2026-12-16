@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -189,7 +190,7 @@ func TestSectionNotice(t *testing.T) {
 }
 
 func TestSectionStaticListingSections(t *testing.T) {
-	for _, name := range []string{"booking_widget", "book_button"} {
+	for _, name := range []string{"booking_widget", "tb_book_button"} {
 		h := newFakeHost(t)
 		out := renderSection(t, name, nil)
 		assertFlowMarkup(t, name, out)
@@ -203,11 +204,11 @@ func TestSectionStaticListingSections(t *testing.T) {
 			t.Errorf("booking_widget lacks %q", want)
 		}
 	}
-	if m := markup(renderSection(t, "book_button", nil)); !strings.Contains(m, `<a class="tb-book-btn" href="/reserve">Book a table</a>`) {
-		t.Errorf("book_button default: %s", m)
+	if m := markup(renderSection(t, "tb_book_button", nil)); !strings.Contains(m, `<a class="tb-book-btn" href="/reserve">Book a table</a>`) {
+		t.Errorf("tb_book_button default: %s", m)
 	}
-	if m := markup(renderSection(t, "book_button", map[string]any{"label": "Reserve now"})); !strings.Contains(m, `href="/reserve">Reserve now</a>`) {
-		t.Errorf("book_button label: %s", m)
+	if m := markup(renderSection(t, "tb_book_button", map[string]any{"label": "Reserve now"})); !strings.Contains(m, `href="/reserve">Reserve now</a>`) {
+		t.Errorf("tb_book_button label: %s", m)
 	}
 }
 
@@ -232,5 +233,19 @@ func TestSectionManage(t *testing.T) {
 	m = markup(renderSection(t, "tb_manage", c))
 	if strings.Contains(m, "my-booking/") || !strings.Contains(m, "Too close to change.") {
 		t.Errorf("late state: %s", m)
+	}
+}
+
+// A section type two plugins both ship is refused for the second, so no section
+// of this plugin may share a name with one of a sibling plugin.
+func TestSectionNamesAreUniqueAmongPlugins(t *testing.T) {
+	mine, _ := filepath.Glob("sections/*.html")
+	for _, m := range mine {
+		others, _ := filepath.Glob("../*/sections/" + filepath.Base(m))
+		for _, o := range others {
+			if !strings.HasPrefix(o, "../table-booking/") {
+				t.Errorf("section %s is also shipped by %s", filepath.Base(m), o)
+			}
+		}
 	}
 }

@@ -11,5 +11,5 @@ table-booking experience_cards
 table-booking space_cards
 table-booking giftcard_cta
 table-booking booking_widget
-table-booking book_button
-table-booking enquire_button
+table-booking tb_book_button
+table-booking tb_enquire_button
