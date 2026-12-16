@@ -59,8 +59,8 @@ const addressEntry = `{"id":"e1","schema_slug":"listing","name":"Orchard Row","s
 func TestHookPublishedQueuesGeocode(t *testing.T) {
 	h := hostWith(t, map[string]string{"e1": addressEntry})
 	fire(t, sdk.EntityPublished, event("e1", "listing", "published"))
-	if len(h.calls) != 2 || h.calls[0].sql != upsertSQL || h.calls[1].sql != enqueueSQL || h.calls[1].args[0] != "e1" {
-		t.Fatalf("calls = %+v", h.calls)
+	if len(hookCalls(h)) != 2 || hookCalls(h)[0].sql != upsertSQL || hookCalls(h)[1].sql != enqueueSQL || hookCalls(h)[1].args[0] != "e1" {
+		t.Fatalf("calls = %+v", hookCalls(h))
 	}
 }
 
@@ -68,8 +68,8 @@ func TestHookFailedUpsertDoesNotQueue(t *testing.T) {
 	h := hostWith(t, map[string]string{"e1": addressEntry})
 	h.answer = func(call) (string, error) { return "", errTest }
 	fire(t, sdk.EntityPublished, event("e1", "listing", "published"))
-	if len(h.calls) != 1 {
-		t.Fatalf("calls = %+v", h.calls)
+	if len(hookCalls(h)) != 1 {
+		t.Fatalf("calls = %+v", hookCalls(h))
 	}
 }
 
@@ -102,11 +102,11 @@ func TestHookPublishedUpserts(t *testing.T) {
 	for _, hook := range []sdk.Action[sdk.EntityEvent]{sdk.EntityCreated, sdk.EntityPublished, sdk.EntityUpdated} {
 		h := hostWith(t, map[string]string{"e1": publishedEntry})
 		fire(t, hook, event("e1", "listing", "published"))
-		if len(h.calls) != 1 || h.calls[0].sql != upsertSQL {
-			t.Fatalf("%s: calls = %+v", hook.Name, h.calls)
+		if len(hookCalls(h)) != 1 || hookCalls(h)[0].sql != upsertSQL {
+			t.Fatalf("%s: calls = %+v", hook.Name, hookCalls(h))
 		}
 		var rows []entryRow
-		if err := json.Unmarshal([]byte(h.calls[0].args[0].(string)), &rows); err != nil {
+		if err := json.Unmarshal([]byte(hookCalls(h)[0].args[0].(string)), &rows); err != nil {
 			t.Fatal(err)
 		}
 		if len(rows) != 1 || rows[0].EntityID != "e1" || rows[0].PriceMinor == nil || *rows[0].PriceMinor != 42500000 || rows[0].Status != "for_sale" {
@@ -191,9 +191,9 @@ func TestHookConfiguredTypes(t *testing.T) {
 	fire(t, sdk.EntityCreated, event("e1", "offer", "published"))
 	fire(t, sdk.EntityCreated, event("e2", "listing", "published"))
 	// e1 is upserted; e2 is of a type that is not indexed: it loses its map page and is checked for references
-	if len(h.calls) != 3 || h.calls[0].sql != upsertSQL || h.calls[1].sql != dropMapPageSQL || h.calls[1].args[0] != "e2" ||
-		h.calls[2].sql != referencedSQL {
-		t.Fatalf("calls = %+v", h.calls)
+	if len(hookCalls(h)) != 3 || hookCalls(h)[0].sql != upsertSQL || hookCalls(h)[1].sql != dropMapPageSQL || hookCalls(h)[1].args[0] != "e2" ||
+		hookCalls(h)[2].sql != referencedSQL {
+		t.Fatalf("calls = %+v", hookCalls(h))
 	}
 }
 
@@ -238,16 +238,16 @@ func TestHookSettingsErrorFailsOpen(t *testing.T) {
 		return orig(fn, args, out)
 	}
 	fire(t, sdk.EntityCreated, event("e1", "listing", "published"))
-	if len(h.calls) != 1 { // defaults apply: the type listing is indexed
-		t.Fatalf("calls = %+v", h.calls)
+	if len(hookCalls(h)) != 1 { // defaults apply: the type listing is indexed
+		t.Fatalf("calls = %+v", hookCalls(h))
 	}
 }
 
 func TestHookWritesTheEntityVersion(t *testing.T) {
 	h := hostWith(t, map[string]string{"e1": strings.Replace(publishedEntry, `{`, `{"version":7,`, 1)})
 	fire(t, sdk.EntityUpdated, event("e1", "listing", "published"))
-	if len(h.calls) != 1 || !strings.Contains(h.calls[0].args[0].(string), `"version":7`) {
-		t.Fatalf("calls = %+v", h.calls)
+	if len(hookCalls(h)) != 1 || !strings.Contains(hookCalls(h)[0].args[0].(string), `"version":7`) {
+		t.Fatalf("calls = %+v", hookCalls(h))
 	}
 	if !strings.Contains(upsertSQL, "EXCLUDED.version >= le.version") {
 		t.Fatal("the upsert does not guard on the version")
