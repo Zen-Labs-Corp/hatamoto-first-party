@@ -82,6 +82,8 @@ type qrow struct {
 	attempts int
 	reason   string
 	msg      string
+	checks   int
+	check    time.Time // checkAfter; zero means no look-up is pending
 }
 
 type qmodel struct {
@@ -91,10 +93,11 @@ type qmodel struct {
 	starts     int    // planned issues started
 	access     string // issues.access, frozen on the first tick
 	links      map[int]string
+	provider   string // issues.provider
 }
 
 func newQModel(n int) *qmodel {
-	m := &qmodel{issueState: "sending", links: map[int]string{}}
+	m := &qmodel{issueState: "sending", links: map[int]string{}, provider: "site"}
 	for i := 1; i <= n; i++ {
 		m.rows = append(m.rows, &qrow{id: int64(i), state: "queued"})
 	}
@@ -109,6 +112,16 @@ func (m *qmodel) count(state string) int {
 		}
 	}
 	return n
+}
+
+// checking reports an unknown row that waits for a provider look-up.
+func (m *qmodel) checking() bool {
+	for _, r := range m.rows {
+		if r.state == "unknown" && !r.check.IsZero() {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *qmodel) states() string {
@@ -155,7 +168,7 @@ func (m *qmodel) rules() []sqlRule {
 		}},
 		{"FROM issues WHERE state = 'planned'", func([]any) (string, int64, error) {
 			if m.issueState == "planned" {
-				return `[{"id":1,"entity_id":"e1","subject":"Hello","audience":{"kind":"everyone"},"mode":"on_publish","state":"planned","provider":"site","fanout_after":"","blocked_reason":"","access":null}]`, 0, nil
+				return `[{"id":1,"entity_id":"e1","subject":"Hello","audience":{"kind":"everyone"},"mode":"on_publish","state":"planned","provider":"` + m.provider + `","fanout_after":"","blocked_reason":"","access":null}]`, 0, nil
 			}
 			return `[]`, 0, nil
 		}},
@@ -163,7 +176,7 @@ func (m *qmodel) rules() []sqlRule {
 			if m.issueState != "started" && m.issueState != "sending" {
 				return `[]`, 0, nil
 			}
-			return `[{"id":1,"entity_id":"e1","subject":"Hello","audience":{"kind":"everyone"},"mode":"now","state":"` + m.issueState + `","provider":"site","fanout_after":"","blocked_reason":"` + m.block + `","access":` + m.accessJSON() + `}]`, 0, nil
+			return `[{"id":1,"entity_id":"e1","subject":"Hello","audience":{"kind":"everyone"},"mode":"now","state":"` + m.issueState + `","provider":"` + m.provider + `","fanout_after":"","blocked_reason":"` + m.block + `","access":` + m.accessJSON() + `}]`, 0, nil
 		}},
 		{"FOR UPDATE SKIP LOCKED", func(a []any) (string, int64, error) {
 			now, lease, limit := qTime(a[0]), qTime(a[1]), int(a[2].(float64))
@@ -192,6 +205,63 @@ func (m *qmodel) rules() []sqlRule {
 			}
 			b, _ := json.Marshal(got)
 			return string(b), 0, nil
+		}},
+		{"SET check_after = $1", func(a []any) (string, int64, error) {
+			var n int64
+			if m.issueState != "sending" || m.provider != "postmark" {
+				return "", 0, nil
+			}
+			for _, r := range m.rows {
+				if r.state == "unknown" && r.check.IsZero() && r.reason != "unchecked" {
+					r.check, n = qTime(a[0]), n+1
+				}
+			}
+			return "", n, nil
+		}},
+		{"t.check_after <= $1::timestamptz", func(a []any) (string, int64, error) {
+			var out []string
+			if m.issueState == "sending" {
+				for _, r := range m.rows {
+					if len(out) < int(a[1].(float64)) && r.state == "unknown" && !r.check.IsZero() && !r.check.After(qTime(a[0])) {
+						out = append(out, fmt.Sprintf(`{"id":%d,"code":"%032x","email":"m%d@example.com","reason":%q,"attempts":%d,"checks":%d}`,
+							r.id, r.id, r.id, r.reason, r.attempts, r.checks))
+					}
+				}
+			}
+			return "[" + strings.Join(out, ",") + "]", 0, nil
+		}},
+		{"AS x(i bigint, st text, r text, p text, a int, k int, c text)", func(a []any) (string, int64, error) {
+			var ups []checkUpdate
+			_ = json.Unmarshal([]byte(a[0].(string)), &ups)
+			for _, u := range ups {
+				r := m.rows[u.ID-1]
+				if r.state != "unknown" {
+					continue
+				}
+				r.state, r.reason, r.lease = u.State, u.Why, time.Time{}
+				if u.Msg != "" {
+					r.msg = u.Msg
+				}
+				r.attempts += u.Tries
+				r.checks += u.Checks
+				r.check = time.Time{}
+				if u.After != "" {
+					r.check = qTime(u.After)
+				}
+				if u.State == "queued" {
+					r.next = qTime(a[1])
+				}
+			}
+			return "", int64(len(ups)), nil
+		}},
+		{"SET reason = 'unchecked'", func([]any) (string, int64, error) {
+			var n int64
+			for _, r := range m.rows {
+				if r.state == "unknown" && !r.check.IsZero() {
+					r.reason, r.check, n = "unchecked", time.Time{}, n+1
+				}
+			}
+			return "", n, nil
 		}},
 		{"FROM jsonb_to_recordset", func(a []any) (string, int64, error) {
 			var ups []update
@@ -278,7 +348,7 @@ func (m *qmodel) rules() []sqlRule {
 		}},
 		{"SELECT state FROM issues WHERE id", func([]any) (string, int64, error) { return `"` + m.issueState + `"`, 0, nil }},
 		{"UPDATE issues SET state = 'done'", func([]any) (string, int64, error) {
-			if m.issueState == "sending" && m.count("queued")+m.count("sending") == 0 {
+			if m.issueState == "sending" && m.count("queued")+m.count("sending") == 0 && !m.checking() {
 				m.issueState = "done"
 			}
 			return "", 0, nil

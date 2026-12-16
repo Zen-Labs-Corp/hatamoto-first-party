@@ -81,7 +81,8 @@ const (
 	sqlBounceSuppress = `INSERT INTO suppressions (hash, reason) VALUES ($1, $2) ON CONFLICT (hash) DO NOTHING`
 	sqlStartSending   = `UPDATE issues SET state = 'sending' WHERE id = $1::bigint AND state = 'started'`
 	sqlCloseIssues    = `UPDATE issues SET state = 'done', finished_at = $1::timestamptz WHERE state = 'sending' ` +
-		`AND NOT EXISTS (SELECT 1 FROM sends WHERE issue_id = issues.id AND state IN ('queued', 'sending'))`
+		`AND NOT EXISTS (SELECT 1 FROM sends WHERE issue_id = issues.id AND state IN ('queued', 'sending')) ` +
+		`AND NOT EXISTS (SELECT 1 FROM sends WHERE issue_id = issues.id AND state = 'unknown' AND check_after IS NOT NULL)`
 	sqlSetBlock = `UPDATE issues SET blocked_reason = $2 WHERE id IN (SELECT x::bigint FROM jsonb_array_elements_text($1::jsonb) x) AND state IN ('started', 'sending')`
 )
 
@@ -144,11 +145,20 @@ func sendTick(b *budget) {
 		logWarn("send: key " + hostCode(err))
 		return
 	}
+	p, perr := providerFn(s)
+	if perr != nil {
+		logWarn("send: provider " + perr.Error())
+	}
+	lk, canLook := p.(looker)
 	t := now()
 	if n, err := dbExecN(sqlExpireLeases, timeArg(t)); err != nil {
 		logWarn("send: leases " + hostCode(err))
 	} else if n > 0 {
-		logWarn("send: " + strconv.FormatInt(n, 10) + " messages have an unknown outcome and are not sent again")
+		tail := " are not sent again"
+		if canLook {
+			tail = " are checked with the provider"
+		}
+		logWarn("send: " + strconv.FormatInt(n, 10) + " messages have an unknown outcome and" + tail)
 	}
 
 	var active []issue
@@ -175,10 +185,10 @@ func sendTick(b *budget) {
 		}
 	}
 
-	p, perr := providerFn(s)
-	if perr != nil {
-		logWarn("send: provider " + perr.Error())
-	} else if len(ready) > 0 {
+	if canLook {
+		recoverUnknown(lk, sliceBudget(b, recoverSlice))
+	}
+	if perr == nil && len(ready) > 0 {
 		var elig []int64
 		bodies := map[int64]issueBody{}
 		subjects := map[int64]string{}
@@ -190,12 +200,31 @@ func sendTick(b *budget) {
 		blocked, sent := drain(p, s, key, elig, bodies, subjects, b)
 		setBlock(ready, blocked, sent)
 	}
+	switch {
+	case canLook:
+		recoverUnknown(lk, b)
+		armChecks()
+	case perr == nil:
+		giveUpChecks()
+	}
 	if err := dbExec(sqlCloseIssues, timeArg(now())); err != nil {
 		logWarn("send: close " + hostCode(err))
 	}
 	if c, ok := p.(cleaner); ok && perr == nil {
 		c.cleanup(b)
 	}
+}
+
+// sliceBudget is the part of b that ends within d.
+func sliceBudget(b *budget, d time.Duration) *budget {
+	return &budget{end: minTime(b.end, now().Add(d)), siteUsed: b.siteUsed}
+}
+
+func minTime(a, c time.Time) time.Time {
+	if c.Before(a) {
+		return c
+	}
+	return a
 }
 
 // promotePlanned starts a "send when published" issue whose post is published,
