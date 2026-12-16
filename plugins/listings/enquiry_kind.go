@@ -43,6 +43,13 @@ func kindFor(s settings, slug string, fields map[string]any) string {
 	return kindFallback
 }
 
+// realtyKind reports whether the kind is one the plugin's own forms send. Those
+// rows are about a visit, so the calendar file and the Enquiries tab keep the
+// visit label for them.
+func realtyKind(k string) bool {
+	return k == kindViewing || k == kindInfo || k == kindOffer
+}
+
 // kindTitle humanises an id: "site_visit" gives "Site visit".
 func kindTitle(k string) string {
 	k = strings.ReplaceAll(k, "_", " ")

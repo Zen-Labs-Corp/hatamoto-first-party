@@ -174,8 +174,8 @@ async function enquiriesTab() {
   assert.ok(textOf(rows[3]).includes("mail not configured"));
 
   // rows of other kinds are booked, not "confirmed as a viewing"
-  const kindsRows = ENQ().items.slice(0, 1).flatMap((i) => ["finance", "info"].map((kind, n) => ({ ...i, id: 20 + n, kind })));
-  const ctxKinds = await load(withEnq({ items: kindsRows, total: 2, kinds: { finance: 2, info: 1 } }));
+  const kindsRows = ENQ().items.slice(0, 1).flatMap((i) => ["finance", "site_visit"].map((kind, n) => ({ ...i, id: 20 + n, kind })));
+  const ctxKinds = await load(withEnq({ items: kindsRows, total: 2, kinds: { finance: 2, site_visit: 1 } }));
   await ctxKinds.els["#tab-enquiries"].handlers.click();
   for (const i of [0, 2]) {
     const c = cellsOf(ctxKinds.els["#enq-rows"].children[i])[4];
@@ -183,6 +183,15 @@ async function enquiriesTab() {
     assert.ok(!/Confirm viewing/.test(c), c);
   }
   assert.equal(textOf(ctxKinds.els["#enq-visit"]).trim(), "Appointment");
+  // realty's own kinds and the empty kind keep "Confirm viewing"
+  const realRows = ["", "viewing", "info", "offer"].map((kind, n) => ({ ...ENQ().items[0], id: 30 + n, kind }));
+  const ctxOwn = await load(withEnq({ items: realRows, total: 4, kinds: { viewing: 3, info: 1, offer: 1 } }));
+  await ctxOwn.els["#tab-enquiries"].handlers.click();
+  for (const i of [0, 2, 4, 6]) {
+    const c = cellsOf(ctxOwn.els["#enq-rows"].children[i])[4];
+    assert.match(c, /Confirm viewing/);
+    assert.ok(!/Book a time/.test(c), c);
+  }
   const ctxReal = await load(withEnq({ kinds: { viewing: 3, info: 1, offer: 1 } }));
   await ctxReal.els["#tab-enquiries"].handlers.click();
   assert.equal(textOf(ctxReal.els["#enq-visit"]).trim(), "Viewing");

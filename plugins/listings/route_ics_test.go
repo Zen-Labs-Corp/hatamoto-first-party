@@ -130,6 +130,8 @@ func TestICSSummaryUsesTheKind(t *testing.T) {
 		"site_visit": "SUMMARY:Site visit: 4 Orchard Row",
 		"viewing":    "SUMMARY:Viewing: 4 Orchard Row",
 		"":           "SUMMARY:Viewing: 4 Orchard Row",
+		"info":       "SUMMARY:Viewing: 4 Orchard Row",
+		"offer":      "SUMMARY:Viewing: 4 Orchard Row",
 	} {
 		row := strings.Replace(icsRow, `"name"`, `"kind":"`+kind+`","name"`, 1)
 		h, tok := icsHost(t, row)

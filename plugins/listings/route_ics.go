@@ -56,7 +56,7 @@ func serveICS(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 	}
 	label := s.VisitLabel
-	if row.Kind != "" && row.Kind != kindViewing {
+	if row.Kind != "" && !realtyKind(row.Kind) {
 		label = kindLabel(s, row.Kind)
 	}
 	body := writeAppointmentICS(id, *row.ConfirmedAt, label, plainText(row.Name, false), strings.Join(where, ", "), now())

@@ -343,8 +343,8 @@ function statusSelect(it) {
 }
 
 // visitKinds keep "Confirm <visit>"; realtyKinds are the kinds the plugin's own forms send.
-const visitKinds = new Set(["", "viewing"]);
 const realtyKinds = new Set(["viewing", "info", "offer"]);
+const visitKinds = new Set(["", ...realtyKinds]);
 
 function visitCell(it, visit) {
   const td = cell();
