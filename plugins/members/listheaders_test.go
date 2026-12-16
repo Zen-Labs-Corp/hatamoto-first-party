@@ -31,11 +31,30 @@ func TestListHeaders(t *testing.T) {
 	}{
 		{"postmark", `{` + base + `"email_provider":"postmark","postmark_token":"tok","postmark_stream":"broadcast"}`, answerPM,
 			func(t *testing.T, r fetchReq) []msg {
+				var out []msg
+				if r.URL == pmTplURL {
+					// A template message: fill the stored template with the reader's model.
+					var tin struct{ Messages []pmTplMsg }
+					if err := json.Unmarshal([]byte(r.Body), &tin); err != nil {
+						t.Fatal(err)
+					}
+					for _, m := range tin.Messages {
+						tpl := pmDefault.templates[m.TemplateAlias]
+						h := map[string]string{}
+						for _, x := range m.Headers {
+							h[x.Name] = x.Value
+						}
+						out = append(out, msg{m.Metadata["hm_send"], m.To, h, fill(tpl["HtmlBody"], m.TemplateModel), fill(tpl["TextBody"], m.TemplateModel)})
+					}
+					return out
+				}
+				if r.URL != pmURL {
+					return nil
+				}
 				var in []pmMsg
 				if err := json.Unmarshal([]byte(r.Body), &in); err != nil {
 					t.Fatal(err)
 				}
-				var out []msg
 				for _, m := range in {
 					h := map[string]string{}
 					for _, x := range m.Headers {
