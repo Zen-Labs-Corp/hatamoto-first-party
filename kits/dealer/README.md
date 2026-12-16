@@ -3,7 +3,7 @@
 Sets a site up for a used-car dealer: your stock with search, a page for every car, test drive
 requests, finance with a representative example, part exchange and stock alerts. It uses the
 `listings` plugin, plus `reviews`, `form-alerts`, `crm-sync`, `share-buttons` and `appointments`, the
-`hinata` theme, one content type, four forms, 19 pages and a header and a footer menu. It needs a
+`hinata` theme, one content type, four forms, 19 pages and a header and a footer menu. Needs Hatamoto v1.5.8 or later. It needs a
 Hatamoto with the `kit.forms`, `kit.theme-settings` and `plugin.page-sections` features (`sdk ^0.33`). Plugin details:
 [listings](../../plugins/listings/README.md), [reviews](../../plugins/reviews/README.md),
 [form-alerts](../../plugins/form-alerts/README.md), [crm-sync](../../plugins/crm-sync/README.md),
@@ -18,22 +18,23 @@ Hatamoto with the `kit.forms`, `kit.theme-settings` and `plugin.page-sections` f
   stores no IP address and sends no confirmation email of its own; `listings` sends a short
   acknowledgement (the `reply_*` settings) for the three car forms.
 - 19 pages:
-  - Home: a search box, the newest cars, why buy from you, reviews and calls to action for finance
-    and part exchange.
+  - Home: a search box, the newest cars, why buy from you, opening hours and visiting, reviews and
+    calls to action for finance and part exchange.
   - Used cars and Recently sold: an introduction and the search over your stock.
   - Finance: how it works, a payment estimate and an enquiry form.
   - Part exchange and Sell your car (with the part exchange form), Test drives, Servicing and Reviews.
-  - Contact (hours, directions and form) and Stock alerts.
+  - Contact (opening hours and visiting, and the form) and Stock alerts.
   - Warranty, Delivery, About, Complaints, How we are paid, Privacy, Cookies and Terms, with
-    placeholder text you replace.
+    finished default text written as the dealer. Every page starts with a title (the page's `h1`).
 - Header menu: Used cars, Finance, Part exchange, Sell your car, Reviews, About, Contact. Footer menu:
   Recently sold, Test drives, Warranty, Delivery, Stock alerts, Complaints, How we are paid, Privacy,
   Terms. A location that already holds a menu is kept: add the items by hand.
 - The six plugins and the `hinata` theme, from the registry, with the theme's `listing_archive_url`
   set to `/used-cars` (kept if you already set it).
 
-Not included: sample cars, a map, payments, plugin settings and legal text. The legal text depends
-on who runs the dealership: write it yourself.
+Not included: sample cars, a map, payments and plugin settings. The default legal text is general
+and states no company facts. Review it with your adviser before you publish, and add your company
+details to the business details of the site, which the text points to from the Contact page.
 
 ## Fields and statuses
 
@@ -65,19 +66,25 @@ On the command line these are `--grant listings:site.scripts,appointments:site.s
 
 ## After applying
 
-1. Add your cars, photos and descriptions in the editor (Content > Used cars).
-2. Enter your finance figures in the Listings settings: `credit_apr`, `credit_fees`,
+1. Set where leads go. Under Settings > General, set the Notification email: it receives the
+   Contact us form and the core form mail. In the Listings settings, set `owner_email`: it receives
+   the car enquiries, finance enquiries and part exchange requests, and while it is empty those are
+   stored in the inbox without mail. A fresh site has neither set.
+2. Add your cars, photos and descriptions in the editor (Content > Used cars).
+3. Enter your finance figures in the Listings settings: `credit_apr`, `credit_fees`,
    `credit_terms`, `credit_final_payment_percent`, `credit_min_deposit_percent`, `credit_statement`
    and `credit_frn`. Fill in the How we are paid page too. If you are not a credit broker, leave
    `credit_apr` unset, remove the payment estimate block from the Finance page, and know that each
    car page still shows a simple estimate from `payment_rate_percent` and `payment_years` (set
    those in the Listings settings to figures you stand behind).
-3. Write the legal texts: Warranty, Delivery, Complaints, Privacy, Cookies and Terms.
-4. Set the `reviews` source, your CRM (`crm-sync`) and your alert channel (`form-alerts`).
-5. Choose the mail sender under Settings > Email, and set `owner_email` in the Listings settings for
-   the sales inbox (blank means the site owner).
-6. Fill in your business profile: phone, opening hours and address, and set the WhatsApp number under the contact button settings.
-7. Set the workshop scheduler link in Appointments, or unpublish Servicing if you have no workshop.
+4. Read the default texts for Warranty, Delivery, Complaints, Privacy, Cookies, Terms and How we
+   are paid, and change anything that does not match how you trade.
+5. Set the `reviews` source, your CRM (`crm-sync`) and your alert channel (`form-alerts`).
+6. Choose the mail sender under Settings > Email.
+7. Fill in your business details: phone, address and the Hours note under Settings > Business
+   details. The hours show at the top of every page, and the Opening hours and visiting block on
+   Home and Contact points visitors to them. Set the WhatsApp number under the contact button settings.
+8. Set the workshop scheduler link in Appointments, or unpublish Servicing if you have no workshop.
 
 ## Credit
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1
+
+Needs Hatamoto v1.5.8 or later. Every page now starts with a title (`h1`), and all 19 pages carry
+finished default copy in place of the "Replace this text" placeholders, including the legal pages
+(privacy, terms, complaints, cookies and how we are paid). Home and Contact gain an Opening hours
+and visiting block. The README says where the sales inbox is set: the Notification email under
+Settings > General and `owner_email` in the Listings settings.
+
 ## 0.1.0
 
 First release: listings, reviews, form-alerts, crm-sync, share-buttons and appointments, the hinata
