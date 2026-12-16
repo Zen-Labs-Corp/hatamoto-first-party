@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	facetCacheTTL      = 86400     // seconds a cached facet list lives at most
+	facetCacheTTL      = 86400    // seconds a cached facet list lives at most
 	maxFacetCacheBytes = 32 << 10 // over this the list is served live, not stored
 )
 
