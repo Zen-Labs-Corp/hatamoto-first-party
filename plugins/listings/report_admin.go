@@ -31,7 +31,8 @@ SELECT jsonb_build_object(
 
 // reportInfoSQL reads what a decision needs. Arg: $1 id.
 const reportInfoSQL = `SELECT jsonb_build_object('status', r.status, 'target', r.target, 'review_id', r.review_id, 'entity_id', x.entity_id,
- 'reporter', r.reporter_email, 'reviewer', x.email, 'entry', COALESCE(e.name, ''))
+ 'reporter', r.reporter_email, 'reviewer', x.email, 'entry', COALESCE(e.name, ''),
+ 'manager', COALESCE((SELECT c.email FROM lst_review_replies p JOIN lst_contributors c ON c.id = p.contributor_id WHERE p.review_id = x.id), ''))
 FROM lst_review_reports r JOIN lst_reviews x ON x.id = r.review_id LEFT JOIN lst_entries e ON e.entity_id = x.entity_id WHERE r.id = $1::bigint`
 
 // decideReportSQL closes an open or asked report. Args: $1 id, $2 new status, $3 reasons, $4 decided by.
@@ -103,6 +104,7 @@ type reportInfo struct {
 	Entity   string `json:"entity_id"`
 	Reporter string `json:"reporter"`
 	Reviewer string `json:"reviewer"`
+	Manager  string `json:"manager"`
 	Entry    string `json:"entry"`
 }
 
@@ -172,7 +174,7 @@ func serveReportAction(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 	}
 	for _, to := range reportMailTargets(info) {
-		if err := sendMail(reportDecisionMail(to, info.Entry, status, text)); err != nil {
+		if err := sendMail(reportDecisionMail(to, info.Entry, status, text, info.Target)); err != nil {
 			logLine("listings reviews: decision mail failed")
 		}
 	}
@@ -198,8 +200,8 @@ func proofMessage(r sdk.HTTPRequest) (msg, bad string) {
 	return msg, ""
 }
 
-// askProof marks the report asked and mails the reviewer. Only the reviewer is
-// mailed: the reporter has been answered already.
+// askProof marks the report asked and mails the author of the reported text
+// (the reviewer, or the reply's manager). Only the author is mailed: the reporter has been answered already.
 func askProof(id int64, info reportInfo, message string) sdk.HTTPResponse {
 	n, err := dbExecN(askProofSQL, id)
 	switch {
@@ -208,7 +210,14 @@ func askProof(id int64, info reportInfo, message string) sdk.HTTPResponse {
 	case n == 0:
 		return reportChangedReply()
 	}
-	if err := sendMail(proofRequestMail(info.Reviewer, info.Entry, message, loadSettings().OwnerEmail)); err != nil {
+	to := info.Reviewer
+	if info.Target == "reply" {
+		to = info.Manager
+	}
+	if to == "" {
+		return jsonReply(http.StatusOK, map[string]any{"ok": true, "status": "asked"})
+	}
+	if err := sendMail(proofRequestMail(to, info.Entry, message, loadSettings().OwnerEmail, info.Target)); err != nil {
 		logLine("listings reviews: proof mail failed")
 	}
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "status": "asked"})
@@ -234,10 +243,16 @@ func removeReported(id int64, info reportInfo, status, reasons, by string) (remo
 	return n > 0, true
 }
 
-// reportMailTargets is the reporter and the reviewer, once each.
+// reportMailTargets is the reporter and the author of the reported text, once
+// each: the reviewer for a review, the manager who wrote the reply for a reply
+// (nobody when that manager is gone).
 func reportMailTargets(info reportInfo) []string {
-	if strings.EqualFold(info.Reporter, info.Reviewer) {
+	author := info.Reviewer
+	if info.Target == "reply" {
+		author = info.Manager
+	}
+	if author == "" || strings.EqualFold(info.Reporter, author) {
 		return []string{info.Reporter}
 	}
-	return []string{info.Reporter, info.Reviewer}
+	return []string{info.Reporter, author}
 }

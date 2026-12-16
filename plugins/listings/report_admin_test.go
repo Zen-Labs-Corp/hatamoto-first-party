@@ -69,14 +69,14 @@ func TestAdminReportsListMasksTheReporter(t *testing.T) {
 }
 
 func TestReportMailsCarryTheReasonsAndNoAddress(t *testing.T) {
-	m := reportDecisionMail("pat@example.com", "Cedar Hall", "removed", "The text is about another place <b>.")
+	m := reportDecisionMail("pat@example.com", "Cedar Hall", "removed", "The text is about another place <b>.", "review")
 	if !strings.Contains(m.Text, "The reasons: The text is about another place <b>.") || !strings.Contains(m.HTML, "&lt;b&gt;") || !strings.Contains(m.Text, "it was removed") {
 		t.Errorf("mail = %+v", m)
 	}
-	if k := reportDecisionMail("a@example.com", "Cedar Hall", "kept", "The visit is documented."); !strings.Contains(k.Text, "it stays as it is") {
+	if k := reportDecisionMail("a@example.com", "Cedar Hall", "kept", "The visit is documented.", "review"); !strings.Contains(k.Text, "it stays as it is") {
 		t.Errorf("kept mail = %q", k.Text)
 	}
-	p := proofRequestMail("sam@example.com", "Cedar Hall", "", "owner@example.com")
+	p := proofRequestMail("sam@example.com", "Cedar Hall", "", "owner@example.com", "review")
 	if !strings.Contains(p.Text, "reply to this email with something that shows your visit") || !strings.Contains(p.Text, "owner@example.com") || len(p.Headers) != 0 {
 		t.Errorf("proof mail = %+v", p)
 	}

@@ -85,7 +85,7 @@ func TestPGAdminReportRemoveReviewHidesItAndDropsTheRating(t *testing.T) {
 func TestPGAdminReportRemoveReplyKeepsTheReview(t *testing.T) {
 	e, mm, key := pgReviewEnv(t)
 	rv := pgSeedReview(t, e, key, "e1", "sam@example.com", "published", "", 4)
-	seed(t, e, `INSERT INTO lst_review_replies (review_id, body) VALUES ($1, 'Thank you.')`, rv)
+	pgSeedReply(t, e, rv)
 	id := pgSeedReport(t, e, rv, "reply", "pat@example.com")
 	if code, _ := adminReport(t, id, "remove", `{"reasons":"The reply is not polite."}`); code != http.StatusOK {
 		t.Fatalf("remove = %d", code)
@@ -97,8 +97,35 @@ func TestPGAdminReportRemoveReplyKeepsTheReview(t *testing.T) {
 		t.Error("the review was changed")
 	}
 	if len(mm.sent) != 2 {
-		t.Errorf("mails = %d, want 2", len(mm.sent))
+		t.Fatalf("mails = %d, want 2", len(mm.sent))
 	}
+	reportReasonsText(t, "pat@example.com", mm.sent, "The reply is not polite.")
+	reportReasonsText(t, "mgr@example.com", mm.sent, "The reply is not polite.")
+	for _, m := range mm.sent {
+		if m.To == "sam@example.com" || !strings.Contains(m.Subject, "reply") {
+			t.Errorf("reply decision mail = %+v", m)
+		}
+	}
+}
+
+func TestPGAdminReportAskProofOnReplyMailsTheManager(t *testing.T) {
+	e, mm, key := pgReviewEnv(t)
+	rv := pgSeedReview(t, e, key, "e1", "sam@example.com", "published", "", 4)
+	pgSeedReply(t, e, rv)
+	id := pgSeedReport(t, e, rv, "reply", "pat@example.com")
+	if code, _ := adminReport(t, id, "ask-proof", ``); code != http.StatusOK {
+		t.Fatalf("ask-proof = %d", code)
+	}
+	if len(mm.sent) != 1 || mm.sent[0].To != "mgr@example.com" || strings.Contains(mm.sent[0].Text, "your visit") {
+		t.Fatalf("mails = %+v", mm.sent)
+	}
+}
+
+// pgSeedReply writes a reply to review rv by the contributor mgr@example.com.
+func pgSeedReply(t *testing.T, e *pgEnvT, rv int64) {
+	t.Helper()
+	seed(t, e, `INSERT INTO lst_contributors (id, email, email_hash) VALUES (501, 'mgr@example.com', 'h501') ON CONFLICT DO NOTHING`)
+	seed(t, e, `INSERT INTO lst_review_replies (review_id, contributor_id, body) VALUES ($1, 501, 'Thank you.')`, rv)
 }
 
 func TestPGAdminReportAskProofMailsTheReviewerThenKeepIsAllowed(t *testing.T) {
