@@ -79,7 +79,7 @@ func TestPageFormView(t *testing.T) {
 	if len(ps) != 3 || ps[0]["text"] != "£5" || ps[1]["sum"] != "£120 a year" || ps[1]["per"] != " a month" || checkedPreset(c) != "10" {
 		t.Errorf("presets %v", ps)
 	}
-	if d := c["designation"].(map[string]any); d["label"] != fundDefaultLabel {
+	if d := c["designation"].(map[string]any); d["label"] != fundDefaultLabel || d["note"] != "" {
 		t.Errorf("designation %v", d)
 	}
 	if c := donateContent(t, donatePage(map[string]string{"amount": "25"})); checkedPreset(c) != "25" || c["other_amount"] != "" {
@@ -102,11 +102,14 @@ func TestPageFormView(t *testing.T) {
 		t.Errorf("freq href %v", f[0]["href"])
 	}
 	c = donateContent(t, donatePage(map[string]string{"for": "/appeals/roof"}))
+	if d := c["designation"].(map[string]any); d["note"] != "" {
+		t.Errorf("for ok has a note: %v", d)
+	}
 	if d := c["designation"].(map[string]any); d["label"] != "Roof" || d["value"] != "/appeals/roof" {
 		t.Errorf("for ok: %v", d)
 	}
 	c = donateContent(t, donatePage(map[string]string{"for": "/about"}))
-	if d := c["designation"].(map[string]any); d["label"] != fundDefaultLabel || d["value"] != "" {
+	if d := c["designation"].(map[string]any); d["label"] != fundDefaultLabel || d["value"] != "" || d["note"] != msgForFallback {
 		t.Errorf("for refused: %v", d)
 	}
 }

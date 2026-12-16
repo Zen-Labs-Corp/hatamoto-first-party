@@ -159,3 +159,17 @@ func TestTrustPartial(t *testing.T) {
 		t.Errorf("number: got %q", got)
 	}
 }
+
+func TestDonateFormFallbackNote(t *testing.T) {
+	form := func(note string) string {
+		return renderDonateForm(t, sectionContent("form", map[string]any{
+			"freq": "monthly", "designation": map[string]any{"value": "", "label": "Where most needed", "note": note}, "change_href": "/donate",
+		}))
+	}
+	if out := form(msgForFallback); !strings.Contains(out, `<p class="donations-note">`+msgForFallback+`</p>`) {
+		t.Errorf("note missing: %s", out)
+	}
+	if out := form(""); strings.Contains(out, "donations-note") {
+		t.Errorf("empty note rendered: %s", out)
+	}
+}

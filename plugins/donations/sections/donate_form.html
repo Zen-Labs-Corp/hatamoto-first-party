@@ -38,6 +38,7 @@
 <p>Your gift goes to: {{$c.designation.label}}
 <input type="hidden" name="for" value="{{$c.designation.value}}">
 <a href="{{$c.change_href}}">change</a></p>
+{{with $c.designation.note}}<p class="donations-note">{{.}}</p>{{end}}
 <p><label for="first_name">First name</label>
 <input id="first_name" name="first_name" autocomplete="given-name"></p>
 <p><label for="last_name">Last name</label>
