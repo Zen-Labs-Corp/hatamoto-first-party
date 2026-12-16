@@ -194,6 +194,11 @@
       "public": true
     },
     {
+      "method": "POST",
+      "path": "/r/new",
+      "public": true
+    },
+    {
       "method": "GET",
       "path": "/admin/alerts",
       "roles": [
