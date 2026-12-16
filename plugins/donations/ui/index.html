@@ -13,6 +13,23 @@
       <span id="fig-today"></span>
       <span id="fig-month"></span>
     </p>
+    <p id="by-designation" class="muted" hidden></p>
+    <p><button id="offline-open" type="button" aria-expanded="false" aria-controls="offline">Add offline gift</button></p>
+    <form id="offline" class="filters" hidden>
+      <label>Amount <input id="o-amount" name="amount" inputmode="decimal" required autocomplete="off"></label>
+      <label>Date <input id="o-date" name="date" type="date" required></label>
+      <label>To <select id="o-for" name="for"></select></label>
+      <label>Method
+        <select id="o-method" name="method">
+          <option value="cash">Cash</option>
+          <option value="cheque">Cheque</option>
+          <option value="bank">Bank transfer</option>
+        </select>
+      </label>
+      <label>Donor email (optional) <input id="o-email" name="email" type="email" autocomplete="off"></label>
+      <label class="inline"><input id="o-receipt" name="send_receipt" type="checkbox" disabled> Send a receipt</label>
+      <button id="o-save" type="submit">Save gift</button>
+    </form>
     <p id="export" class="export" hidden>
       <code id="csv-address"></code>
       <span class="muted">Copy this address into a new tab to download the CSV</span>

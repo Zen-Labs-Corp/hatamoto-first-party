@@ -15,3 +15,5 @@ button { padding: 3px 10px; border: 1px solid var(--color-nezumi, #b5b3ad); bord
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 input, select { padding: 3px 6px; border: 1px solid var(--color-nezumi, #b5b3ad); border-radius: 4px; background: var(--color-paper, #ffffff); color: inherit; font: inherit; }
 [hidden] { display: none; }
+.filters label.inline { flex-direction: row; align-items: center; gap: 6px; }
+#by-designation { margin: 0 0 12px; }
