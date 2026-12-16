@@ -68,7 +68,9 @@ On the command line these are `--grant listings:site.scripts,appointments:site.s
 2. Enter your finance figures in the Listings settings: `credit_apr`, `credit_fees`,
    `credit_terms`, `credit_final_payment_percent`, `credit_min_deposit_percent`, `credit_statement`
    and `credit_frn`. Fill in the How we are paid page too. If you are not a credit broker, leave
-   `credit_apr` unset and remove the payment estimate block from the Finance page.
+   `credit_apr` unset, remove the payment estimate block from the Finance page, and know that each
+   car page still shows a simple estimate from `payment_rate_percent` and `payment_years` (set
+   those in the Listings settings to figures you stand behind).
 3. Write the legal texts: Warranty, Delivery, Complaints, Privacy, Cookies and Terms.
 4. Set the `reviews` source, your CRM (`crm-sync`) and your alert channel (`form-alerts`).
 5. Choose the mail sender under Settings > Email, and set `owner_email` in the Listings settings for
@@ -78,8 +80,10 @@ On the command line these are `--grant listings:site.scripts,appointments:site.s
 
 ## Credit
 
-The finance figures are your responsibility. The kit sets no default APR: with no `credit_apr` the
-site shows no example. The site never takes a credit application or any credit data; the finance
+The finance figures are your responsibility. The kit sets no default APR. Without `credit_apr`, the
+Finance page shows no example, but each car page still shows the simple estimate built from
+`payment_rate_percent` and `payment_years`. Set `credit_apr` (or those two values) to figures you
+can stand behind. The site never takes a credit application or any credit data; the finance
 form is only an enquiry.
 
 ## Buyers in the United States
