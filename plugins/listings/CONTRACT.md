@@ -340,3 +340,74 @@ Phase `forms-credit`; these rows add to sections 5, 8, 10 and 16. The `payment_e
 | `GET /payment` | `disclosure=full` | forms-credit | the answer of the full form; 404 without APR or entry, 400 without a price |
 | migration | `007_enquiry_kinds.sql` | forms-credit | kind format check `^[a-z0-9_]{0,32}$` and an index on the kind |
 | `jsonld.enrich` | reserved and specific types | forms-credit | a shown status other than available, sold, let or archived is LimitedAvailability; a specific root `@type` is kept and gains `offers` |
+
+## 19. Directory additions
+
+Phase `dir`; these rows add to sections 5, 6, 7, 10, 11 and 12. Names are fixed by the shared contract and are never renamed. Words are neutral: "entry", "category", "area". Section 6 lists 15 keys; with `near` the list is 16, the core maximum.
+
+### Budgets
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `page_query` keys | 15 + 1 = 16 of 16 | dir | adds `near`; nothing else may add a key |
+| builder sources | 6 + 1 = 7 of 8 | dir | adds `by_ref` |
+| builder params of `by_ref` | 8 of 8 | dir | the core maximum |
+| migration | `101_dir_index.sql` | dir | gaps after `007` are allowed; later parts use 102 to 105 |
+
+### Settings
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| setting `category_attr` | string, default `categories` | dir | attribute holding the category references |
+| setting `hours_attr` | string, default `hours` | dir | attribute holding the opening hours |
+| setting `schema_type_attr` | string, default `schema_type` | dir | attribute of a category entry that gives the structured-data type |
+| setting `summary_attr` | string, default `summary` | dir | attribute whose text the search text keeps (300 characters) |
+| setting `area_attr` | string, default `area` | dir | exists since the first release; its reference also feeds `refs` |
+| no setting `ranking_page` | none | dir | the link under a result list comes from the section prop `text.ranking_path`, set by the theme or site type |
+
+### Query keys, filters, sorts
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| query key `near` | `<lat>,<lng>` | dir | rounded to 3 decimals, range checked, never stored or logged; set by the browser on a click, JavaScript only |
+| filter `kind` | `ref_any` | dir | on `f1` to `f6`, no `attr`; prop `schema` names the schema of the options; the value is a comma list of at most 20 entry ids |
+| filter `kind` | `rating_min` | dir | on `f1` to `f6`, no `attr`; keeps rows with `rating_count > 0` and `rating_avg` at least the value |
+| filter `kind` | `claimed` | dir | on `f1` to `f6`, no `attr`; value `1` keeps claimed entries only |
+| filter prop `descendants` | bool, default false | dir | on `area` and `ref_any`: also match entries below the chosen one (through `ancestors`) |
+| section props | `q_fields`, `units`, `ratings`, `near` | dir | `q_fields` is a subset of `address`, `name`, `text` (default `address`); `units` is `km` or `mi`; `ratings` shows the average on cards; `near` shows the near-me button |
+| sort id `rating` | sort option | dir | by `rating_avg`, then `rating_count`; allowed only when the section lists it |
+| sort id `reviews` | sort option | dir | by `rating_count`; allowed only when the section lists it |
+| sort id `distance` | sort option | dir | only valid together with `near`; allowed only when the section lists it |
+
+### Builder source
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| builder source `by_ref` | `ext.listings.by_ref` | dir | entries that reference a given category or area entry |
+| `by_ref` param `attr` | `categories` or `area` | dir | which reference attribute to follow |
+| `by_ref` param `entry` | entry id, default the current entry | dir | the referenced entry |
+| `by_ref` param `descendants` | bool, default true | dir | include child categories or areas, through `ancestors` and `refs` |
+| `by_ref` params `limit`, `market`, `filter_attr`, `filter_value` | as in `listing_search` | dir | 8 params in all |
+| `by_ref` param `placed_first` | bool, default true | dir | read and ignored until a part that places entries exists; items carry no `placement` attribute before that |
+
+### Index columns
+
+Migration `101_dir_index.sql` adds these columns to `lst_entries`. The id arrays are `text[]`, not `uuid[]`: every id in this plugin is text checked by the entry id pattern.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `refs` | `text[]`, default `{}`, GIN | dir | ids of the category and area references of the entry, at most 16 |
+| `ancestors` | `text[]`, default `{}`, GIN | dir | parent chain (depth at most 8) of every reference, without the references themselves |
+| `rating_avg` | `numeric(3,2)`, NULL when `rating_count` is 0 | dir | written only by the reviews part; the index upsert never touches it |
+| `rating_count` | `integer`, default 0, at least 0 | dir | written only by the reviews part; the index upsert never touches it |
+| `claimed` | `boolean`, default false | dir | written only by the contributors part; the index upsert never touches it |
+| `search_text` | `text`, default empty | dir | summary and the names of published category references, the text of the `text` search field |
+| `ld` | `jsonb`, NULL | dir | `type` (schema type of the first category) and `hours` rows, so `jsonld.enrich` needs one SELECT |
+
+### Structured data
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `jsonld.enrich` | `openingHoursSpecification`, `aggregateRating` | dir | added with `add`, never replacing a key; `aggregateRating` only when `rating_count` is at least 1 |
+| `jsonld.enrich` | `@type` from `ld.type` | dir | replaces the generic type only; a document with a specific type keeps it |
+| constant `maxLDReviews` | 5 | dir | cap on `review` items; the reviews part supplies them from its own table, none are emitted before |

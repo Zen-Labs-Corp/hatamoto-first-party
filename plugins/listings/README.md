@@ -186,6 +186,10 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `featured_attr` | `featured` | Field marking a featured entry. |
 | `area_attr` | `area` | Field referencing the area entry. |
 | `contact_attr` | `contact` | Field referencing the contact entry. |
+| `category_attr` | `categories` | Field holding the category references (a list of entry ids). |
+| `hours_attr` | `hours` | Field holding the opening hours. |
+| `schema_type_attr` | `schema_type` | Field of a category entry that names its structured-data type. |
+| `summary_attr` | `summary` | Field holding the short summary that the search text matches. |
 | `enquiry_form` | `listing-enquiry` | Slug of the form whose submissions are enquiries. Each new submission is routed and recorded in the inbox. |
 | `owner_email` | empty | Address that gets enquiries without a usable contact person, and the owner copies. Empty: such enquiries are stored in the inbox without mail. |
 | `owner_copy` | on | Send the owner address a copy of each enquiry mailed to a contact person. |

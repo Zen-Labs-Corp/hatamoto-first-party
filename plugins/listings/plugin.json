@@ -198,7 +198,8 @@
     "f5",
     "f6",
     "view",
-    "t"
+    "t",
+    "near"
   ],
   "builder_sources": [
     {
@@ -508,6 +509,34 @@
         "description": "Name of the entry attribute that holds this value.",
         "pattern": "^[a-z][a-z0-9_]{0,63}$",
         "default": "contact"
+      },
+      "category_attr": {
+        "type": "string",
+        "title": "Category field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "categories"
+      },
+      "hours_attr": {
+        "type": "string",
+        "title": "Opening hours field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "hours"
+      },
+      "schema_type_attr": {
+        "type": "string",
+        "title": "Schema type field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "schema_type"
+      },
+      "summary_attr": {
+        "type": "string",
+        "title": "Summary field",
+        "description": "Name of the entry attribute that holds this value.",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
+        "default": "summary"
       },
       "enquiry_form": {
         "type": "string",

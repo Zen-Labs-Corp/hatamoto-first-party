@@ -83,6 +83,12 @@ var scaffoldSettings = map[string]string{
 	"area_attr": "area", "contact_attr": "contact",
 }
 
+// refSettings is every setting of the index additions with its
+// default (contract section 19).
+var refSettings = map[string]string{
+	"category_attr": "categories", "hours_attr": "hours", "schema_type_attr": "schema_type", "summary_attr": "summary",
+}
+
 // enquirySettings is every setting of the enquiries phase with its default.
 var enquirySettings = map[string]any{
 	"enquiry_form": "listing-enquiry", "owner_email": "", "owner_copy": true, "visit_label": "Viewing",
@@ -209,8 +215,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 50 {
-		t.Errorf("%d settings, want 50", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 54 {
+		t.Errorf("%d settings, want 54", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
@@ -220,6 +226,11 @@ func TestManifestSettings(t *testing.T) {
 		}
 		if p.Default != def {
 			t.Errorf("%s default = %v, want %q", k, p.Default, def)
+		}
+	}
+	for k, def := range refSettings {
+		if p, ok := m.Settings.Properties[k]; !ok || p.Default != def {
+			t.Errorf("index setting %q = %+v, want default %q", k, p, def)
 		}
 	}
 	for k, def := range enquirySettings {
@@ -275,10 +286,11 @@ func TestManifestSettings(t *testing.T) {
 		_, payment := paymentSettings[k]
 		_, credit := creditSettings[k]
 		_, scaffold := scaffoldSettings[k]
+		_, refs := refSettings[k]
 		_, enquiry := enquirySettings[k]
 		_, search := searchSettings[k]
 		_, mapped := mapSettings[k]
-		if !scaffold && !enquiry && !search && !mapped && !alert && !payment && !credit && k != "credit_apr" {
+		if !scaffold && !enquiry && !search && !mapped && !refs && !alert && !payment && !credit && k != "credit_apr" {
 			t.Errorf("unexpected setting %q", k)
 		}
 		if p.WriteOnly != (k == "geocoder_key") {
@@ -436,7 +448,7 @@ func TestManifestRenderPage(t *testing.T) {
 	if !m.RenderPage.FullBlocks || !slices.Equal(m.RenderPage.Sections, []string{"listing_search", "listing_map", "listing_alerts", "payment_estimate"}) {
 		t.Errorf("render_page = %+v", m.RenderPage)
 	}
-	wantQuery := []string{"q", "min", "max", "area", "type", "sort", "page", "f1", "f2", "f3", "f4", "f5", "f6", "view", "t"}
+	wantQuery := []string{"q", "min", "max", "area", "type", "sort", "page", "f1", "f2", "f3", "f4", "f5", "f6", "view", "t", "near"}
 	if !slices.Equal(m.PageQuery, wantQuery) {
 		t.Errorf("page_query = %v", m.PageQuery)
 	}

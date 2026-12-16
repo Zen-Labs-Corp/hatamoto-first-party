@@ -27,8 +27,8 @@ func TestSettingsDefaults(t *testing.T) {
 			t.Errorf("attr(%s) = %q, want %q", key, got, def)
 		}
 	}
-	if len(s.Attr) != 14 {
-		t.Errorf("%d attribute settings, want 14", len(s.Attr))
+	if len(s.Attr) != 18 {
+		t.Errorf("%d attribute settings, want 18", len(s.Attr))
 	}
 }
 
@@ -271,6 +271,24 @@ func TestSettingsPayment(t *testing.T) {
 		s = loadSettings()
 		if s.PayDepositPct != 10 || s.PayRatePct != 5 || s.PayYears != 25 {
 			t.Errorf("%s: got %d %v %d", raw, s.PayDepositPct, s.PayRatePct, s.PayYears)
+		}
+	}
+}
+
+func TestSettingsRefAttrs(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{}`
+	s := loadSettings()
+	for k, want := range map[string]string{"category_attr": "categories", "hours_attr": "hours", "schema_type_attr": "schema_type", "summary_attr": "summary"} {
+		if got := s.attr(k); got != want {
+			t.Errorf("%s default = %q, want %q", k, got, want)
+		}
+	}
+	h.settings = `{"category_attr":"tags","hours_attr":"Bad Name","schema_type_attr":"kind_of","summary_attr":""}`
+	s = loadSettings()
+	for k, want := range map[string]string{"category_attr": "tags", "hours_attr": "hours", "schema_type_attr": "kind_of", "summary_attr": "summary"} {
+		if got := s.attr(k); got != want {
+			t.Errorf("%s = %q, want %q", k, got, want)
 		}
 	}
 }

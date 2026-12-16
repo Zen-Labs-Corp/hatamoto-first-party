@@ -59,6 +59,10 @@ var attrDefaults = map[string]string{
 	"featured_attr":           "featured",
 	"area_attr":               "area",
 	"contact_attr":            "contact",
+	"category_attr":           "categories",
+	"hours_attr":              "hours",
+	"schema_type_attr":        "schema_type",
+	"summary_attr":            "summary",
 }
 
 var (

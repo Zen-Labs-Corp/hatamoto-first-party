@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- New settings `category_attr`, `hours_attr`, `schema_type_attr` and `summary_attr`: the entry attributes that hold category references, opening hours, the structured-data type of a category and the short summary.
+- New query key `near` (16 of 16); it is used by a later change of this release.
+- Adds migration `101`: the index columns `refs`, `ancestors`, `rating_avg`, `rating_count`, `claimed`, `search_text` and `ld`. A re-index never resets the rating columns or `claimed`.
+- No new permission.
+
 ## 0.8.0
 
 - Every form whose slug starts with `listing-` is an enquiry form. Its kind is the field `kind` or, when that is missing, the slug suffix.
