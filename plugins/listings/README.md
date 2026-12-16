@@ -141,6 +141,21 @@ A contributor is a person who signs in with an email link and claims an entry to
 - **Delete.** A contributor can delete their own account from the dashboard, and the owner can delete any account. Sessions and claims go with it, and the entry stops being claimed when it had no other manager.
 - **Hourly job `contributors`.** Deletes what the retention rules below say and re-derives the claimed mark of every entry.
 
+## Paid placements
+
+A business that manages an entry can buy a featured spot: its entry is shown in a labelled block above the normal results of one category, one area or the site front page. The site owner sets this up under Admin > Listings > Plans and Featured spots. Nothing is bought from an entry's own page; the offer lives on a page of your choice with the `placement_plans` section.
+
+- **Plans.** A plan has a title, a scope kind (`category`, `area` or `site`), the scope ids it sells (empty for `site`), a length in days, a price, a currency and a number of spots. Spots are numbered, and two buyers can never take the last one: the database refuses the second. A plan with placements keeps its scope kind; a plan is retired, not erased, because placements point at it.
+- **Buying.** A signed-in contributor with an approved claim picks an entry and a spot in the `placement_plans` section and presses "Hold this spot and pay". The spot is held for `placement_hold_minutes` (30 to 120), the visitor lands on a "You are leaving for secure checkout" page on your site and then on hosted Stripe Checkout. Card details never reach this site and no page has a card field. A held spot that is not paid is released by the `placements` job a few minutes after Stripe closes the session.
+- **Starting.** The spot starts when Stripe confirms the payment (the webhook), not when the visitor comes back. The price, currency and plan are the ones stored on the held spot, never values sent by the browser. A payment that arrives after the hold was released is recorded and shown as "paid, not placed" so the owner can refund it. Refunds are never automatic.
+- **No queue and no renewal.** A full plan shows "Full until <date>". A spot ends after the plan's days and does not renew by itself. The business gets one reminder mail `reminder_days` before it ends.
+- **Owner tools.** Featured spots lists spots (active, ending soon, held, past), shows this month's takings, exports the list as CSV (no email address, no session, no payment secret) and offers Refund (the whole payment, on Stripe) and Cancel. "Give spot" creates a free spot for an entry through the same cap and the same one-spot-per-entry rule; it shows as `comp`. Plans lets the owner add, change and delete plans.
+- **Display.** On a list with a category or area filter set to exactly one value, no search text and no other filter, up to `featured_cap` placed entries of that scope appear first in their own block, labelled "Featured · paid placement". The normal results below are unchanged: same cards, same order, same ratings, no duplicates removed. A parent category never inherits the spots of its children. The `placed_entries` section shows the spots of kind `site`. An entry that is unpublished or in a hidden or archived status is paused: it is not shown, and the spot keeps counting down.
+- **How results are ranked.** Every list that shows a featured block must say so. Set `text.ranking_path` and `text.ranking` on the section so that "How results are ranked" is shown with the block; `placed_entries` takes the same props.
+- **Builder.** The `by_ref` source with `placed_first` on (the default) puts the active placements of the entry in front, adds the attr `placement` with the same label to those items, removes them from the tail and keeps the order of the rest. At most one extra query, none for the other sources.
+- **Stripe setup.** Set `stripe_secret_key` (a restricted `rk_` key that can write Checkout Sessions and Refunds, or an `sk_` key) and `stripe_webhook_secret`. In Stripe add a webhook endpoint at `https://<your site>/p/listings/stripe/webhook` for the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired`. While a test key is set and `test_mode_note` is on, the Featured spots tab says "Stripe test mode is on."; use test mode to try the flow before you go live. The keys are write-only and never logged or returned.
+- **What the buyer sees.** Prices, the length, how many spots are left, their own spots ("Featured until 6 January", "Payment pending", "Ended", "Refunded"), the reminder and no-renewal copy, and "Receipt sent by Stripe". You buy position in a labelled block, never ratings or reviews.
+
 ## Builder sources
 
 Seven page-builder sources, `ext.listings.<name>`, each an items source for a loop. Hidden statuses (`hidden_statuses`) are never returned, and every source except `archived` also leaves out archived statuses (`archived_statuses`). Only published entries of the indexed content types are returned. The order is newest first.
@@ -155,9 +170,9 @@ Seven page-builder sources, `ext.listings.<name>`, each an items source for a lo
 | `ext.listings.by_ref` | entries that reference one category or area entry, and by default those below it (param `entry`, else the current entry) |
 | `ext.listings.archived` | only entries with an archived status, the most recently changed first |
 
-Params: `limit` (1 to 48, default 6, else the loop's own limit), `market` (empty for all), `filter_attr` with `filter_value` (entries whose field has that value), `entry` (`similar`, `by_contact`, `by_area`, `by_ref`) and `type_attr` (`similar`). `by_ref` also takes `attr` (`categories` or `area`, the setting names `category_attr` and `area_attr`; empty for either, any other name gives nothing), `descendants` (`1` or `0`, default `1`: include the entries below the chosen entry) and `placed_first` (`1` or `0`, default `1`; read and ignored until entries can be placed, and no `placement` attr is returned). The `by_ref` params are 8 in all, the host maximum. Values are checked and passed to the database as bound arguments only.
+Params: `limit` (1 to 48, default 6, else the loop's own limit), `market` (empty for all), `filter_attr` with `filter_value` (entries whose field has that value), `entry` (`similar`, `by_contact`, `by_area`, `by_ref`) and `type_attr` (`similar`). `by_ref` also takes `attr` (`categories` or `area`, the setting names `category_attr` and `area_attr`; empty for either, any other name gives nothing), `descendants` (`1` or `0`, default `1`: include the entries below the chosen entry) and `placed_first` (`1` or `0`, default `1`: active paid placements of the entry come first and carry the attr `placement`, see Paid placements). The `by_ref` params are 8 in all, the host maximum. Values are checked and passed to the database as bound arguments only.
 
-Each item has the title (the name), the link, the photo, the place as excerpt, the status as category, the listing date as published time and the attrs `price`, `status`, `badge`, `tone` (always `neutral`), `reduced` (`1` when the previous price was higher), `market`, `area` and `town`; an empty value is left out. A source with a bad param, no entry or a database error gives an empty result and never fails the page.
+Each item has the title (the name), the link, the photo, the place as excerpt, the status as category, the listing date as published time and the attrs `price`, `status`, `badge`, `tone` (always `neutral`), `reduced` (`1` when the previous price was higher), `market`, `area` and `town`; an empty value is left out. A placed item of `by_ref` also has `placement` ("Featured · paid placement"). A source with a bad param, no entry or a database error gives an empty result and never fails the page.
 
 ## Payment estimate
 
@@ -281,7 +296,7 @@ A missing or invalid value falls back to the default of that key.
 - `forms.read`: receive enquiry submissions and read their answers at view and export time. Nothing is copied into the plugin's table.
 - No new permission: suggested edits are staged through a run, so the plugin never writes an entry.
 - `mail.send`: mail the contact person, the owner copy, the auto-reply and the confirmation.
-- `http.fetch`: geocoding of saved addresses from the 5-minute cron only, to the three hosts in allowed_hosts.
+- `http.fetch`: geocoding of saved addresses from the 5-minute cron only, to the three geocoder hosts in allowed_hosts; and the Stripe API (`api.stripe.com`) for Checkout sessions and refunds, called only from the checkout and refund routes, never from a page render. The webhook route reads the header `stripe-signature` (`request_headers`). No new permission.
 - `site.scripts`: loads Leaflet and the map script on pages with a map and on entries only.
 - `client.key`: read the keyed visitor and network identifiers of a request, only to cap alert sign-ups. Only keyed hashes of them are stored, never an address.
 - `builder.data`: answers the page-builder sources above; no host function. New in 0.6.0: existing installs grant it again on update.
@@ -454,7 +469,53 @@ The table `lst_submissions` has one row per proposed new entry.
 
 The decline note is mailed to the contributor and never stored. An account with an open or sent suggestion or submission is not deleted for being idle. The hourly `contributors` job applies these rules.
 
-The plugin also keeps these kv keys while installed: `backfill_cursor` (the reconcile position and the time of the last complete check), `backfill_requested` (the time of the last import), `catchup_failed` (when a `catchup` pass last failed; `catchup` waits 10 minutes after it and leaves the retry to the hourly run), `hmac` (the random key that signs calendar links, alert sign-up forms and contributor values, and keys the hashes of alerts and contributors), `enquiry_sweep` (when the cleanup last ran), `geocode_last` (time of the last geocoder request), `ua_host` (site host for the geocoder header), `office_hash` and `office_point` (the office address and its point), `index_version` (a token that every index write replaces) and `facets_<hash>` (cached option lists of the auto filters, kept at most one day).
+The table `lst_plans` has one row per plan the owner defines. It holds no personal data.
+
+- `id`: the row's number.
+- `title`: the plan's name (1 to 80 characters).
+- `scope_kind`: `category`, `area` or `site`.
+- `scope_ids`: the ids of the categories or areas it sells, up to 50; empty for `site`.
+- `days`: how long a spot lasts (1 to 366).
+- `price_minor`, `currency`: the price in minor units and its three letter currency.
+- `spots`: how many spots exist per scope (1 to 20).
+- `active`: whether the plan is on sale.
+- `created_at`, `updated_at`: when it was made and last changed.
+- `deleted_at`: when the owner deleted it; the row stays because placements point at it.
+
+The table `lst_placements` has one row per hold or spot. It holds no card data, ever.
+
+- `id`: the row's number, used by the owner routes.
+- `plan_id`: the plan.
+- `scope_id`: the category or area id, or `site`.
+- `entity_id`: the entry that is featured.
+- `contributor_id`: the buyer's account, empty for a comp; set to empty when the account is deleted.
+- `slot`: the spot number (1 to the plan's spots); one live row per plan, scope and slot, and one per entry, plan and scope.
+- `status`: `held`, `active`, `ended`, `refunded` or `cancelled`.
+- `comp`: true for a free spot the owner gave.
+- `hold_until`: when a hold is released, five minutes after the Stripe session can no longer complete.
+- `starts_at`, `ends_at`: the live period, set when the payment is confirmed (or at once for a comp).
+- `reminded_at`: when the reminder mail was sent, so it is sent once.
+- `session_id`, `checkout_url`: the Stripe Checkout session and the hosted page address; the address only goes to the buyer's browser after a check that the host is `checkout.stripe.com`.
+- `payment_intent`, `refund_id`: the Stripe references used for the refund and the books; never shown in the admin list.
+- `amount_minor`, `currency`: what the plan cost when the spot was held; 0 for a comp.
+- `created_at`, `updated_at`: when it was made and last changed.
+
+The table `lst_stripe_events` has one row per Stripe event handled, so a replay does nothing.
+
+- `event_id`: Stripe's event id (primary key).
+- `type`: the event type.
+- `placement_id`: the spot it changed, empty when none.
+- `received_at`: when it arrived.
+
+| Table | Holds | Why | Kept |
+|---|---|---|---|
+| `lst_plans` | the plans | the offers and the Plans tab | until the owner deletes them (then hidden, not erased) |
+| `lst_placements` | holds, spots, amounts, Stripe references | the featured block, reminders, refunds and the books | 7 years after the spot ended (or after it was held, when it never started), for accounting; the buyer link is cleared when the account is deleted |
+| `lst_stripe_events` | event ids | replay protection | 90 days |
+
+The `placements` job runs every five minutes: it releases holds past their time, ends spots past their end, mails the reminders and deletes what the table above says.
+
+The plugin also keeps these kv keys while installed: `backfill_cursor` (the reconcile position and the time of the last complete check), `backfill_requested` (the time of the last import), `catchup_failed` (when a `catchup` pass last failed; `catchup` waits 10 minutes after it and leaves the retry to the hourly run), `hmac` (the random key that signs calendar links, alert sign-up forms and contributor values, and keys the hashes of alerts and contributors), `enquiry_sweep` (when the cleanup last ran), `geocode_last` (time of the last geocoder request), `ua_host` (site host for the geocoder header), `office_hash` and `office_point` (the office address and its point), `index_version` (a token that every index write replaces) and `facets_<hash>` (cached option lists of the auto filters, kept at most one day) and `placed:site` (the cached list of site front page spots, five minutes).
 
 ## Index updates
 

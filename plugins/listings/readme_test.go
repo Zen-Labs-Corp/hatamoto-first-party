@@ -371,3 +371,78 @@ func TestReadmeAndChangelogCoverSuggestions(t *testing.T) {
 		t.Error("CONTRACT has no section 21")
 	}
 }
+
+// The README explains every column of the placement tables and their
+// retention.
+func TestReadmeExplainsPlacementColumns(t *testing.T) {
+	sql, err := os.ReadFile("migrations/105_placements.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, after, ok := strings.Cut(readFile(t, "README.md"), "\n## Data kept\n")
+	if !ok {
+		t.Fatal("README has no Data kept section")
+	}
+	section, _, _ := strings.Cut(after, "\n## ")
+	tables := []string{"lst_plans", "lst_placements", "lst_stripe_events"}
+	cols := 0
+	for i, table := range tables {
+		start := strings.Index(section, "The table `"+table+"` ")
+		if start < 0 {
+			t.Fatalf("README Data kept has no paragraph for %s", table)
+		}
+		block := section[start:]
+		if i+1 < len(tables) {
+			block, _, _ = strings.Cut(block, "The table `"+tables[i+1]+"` ")
+		} else {
+			block, _, _ = strings.Cut(block, "\n| Table |")
+		}
+		if !strings.Contains(section, "| `"+table+"` |") {
+			t.Errorf("README retention table has no row for %s", table)
+		}
+		body := regexp.MustCompile(`(?s)CREATE TABLE ` + table + ` \((.*?)\n\);`).FindStringSubmatch(string(sql))
+		if body == nil {
+			t.Fatalf("no %s table in 105_placements.sql", table)
+		}
+		for _, line := range strings.Split(body[1], "\n") {
+			f := strings.Fields(line)
+			if len(f) == 0 || f[0] == "PRIMARY" || f[0] == "CHECK" {
+				continue
+			}
+			col := strings.TrimSuffix(f[0], ",")
+			cols++
+			if !strings.Contains(block, "`"+col+"`") {
+				t.Errorf("README Data kept does not explain %s.%s", table, col)
+			}
+		}
+	}
+	if cols != 12+20+4 {
+		t.Errorf("columns parsed = %d, want 36", cols)
+	}
+	for _, word := range []string{"7 years", "90 days", "no card data", "Card details never reach"} {
+		if !strings.Contains(readFile(t, "README.md"), word) {
+			t.Errorf("README lacks %q", word)
+		}
+	}
+}
+
+func TestReadmeAndChangelogCoverPlacements(t *testing.T) {
+	readme := readFile(t, "README.md")
+	for _, key := range []string{"\n## Paid placements\n", "Featured · paid placement", "/p/listings/stripe/webhook", "checkout.session.async_payment_failed", "text.ranking_path", "Stripe test mode is on", "`placement`"} {
+		if !strings.Contains(readme, key) {
+			t.Errorf("README lacks %q", key)
+		}
+	}
+	log, _, _ := strings.Cut(readFile(t, "CHANGELOG.md"), "\n## 0.9.0")
+	if !strings.Contains(log, "## 0.10.0") || !strings.Contains(strings.ToLower(log), "paid placements") {
+		t.Error("CHANGELOG 0.10.0 does not mention paid placements")
+	}
+	for _, key := range []string{"api.stripe.com", "stripe-signature", "placed_first", "`105`", "placements"} {
+		if !strings.Contains(log, key) {
+			t.Errorf("CHANGELOG 0.10.0 lacks %q", key)
+		}
+	}
+	if !strings.Contains(readFile(t, "CONTRACT.md"), "\n## 22. Paid placements\n") {
+		t.Error("CONTRACT has no section 22")
+	}
+}
