@@ -51,7 +51,11 @@ const bookingByIDSQL = `SELECT COALESCE((SELECT to_jsonb(r) FROM (
   SELECT b.id, b.status, COALESCE(b.ref, '') AS ref, b.service_id, b.service_name, b.area_id, b.area_name,
     extract(epoch FROM b.starts_at)::bigint AS starts, extract(epoch FROM b.ends_at)::bigint AS ends, b.party,
     COALESCE(b.name, '') AS name, COALESCE(b.email, '') AS email, COALESCE(b.phone, '') AS phone, b.occasion, b.seq,
-    COALESCE(b.token_sealed, '') AS token_sealed
+    COALESCE(b.token_sealed, '') AS token_sealed,
+    b.pay_kind, b.pay_cents, b.noshow_fee_cents, b.per_guest_cents, b.currency,
+    COALESCE(extract(epoch FROM b.cancel_by)::bigint, 0) AS cancel_by, b.experience_id, b.experience_name,
+    COALESCE((SELECT x.code FROM tb_experiences x WHERE x.id = b.experience_id), '') AS experience_code, b.price_option,
+    b.details_saved_at IS NOT NULL AS details_saved
   FROM tb_bookings b WHERE b.id = $1::bigint) r), 'null'::jsonb)`
 
 type queuedMail struct {
@@ -106,6 +110,9 @@ func deliver(q *queuedMail, s engineSettings, origin string) (stop bool, err err
 		return false, dbExec(deleteMailSQL, q.ID)
 	}
 	subject, text, body := compose(q.Kind, b, s, origin)
+	if subject == "" { // nothing to say (a payment mail whose payment row is gone)
+		return false, dbExec(deleteMailSQL, q.ID)
+	}
 	sendErr := sendMail(to, subject, text, body)
 	var he *sdk.HostError
 	switch {

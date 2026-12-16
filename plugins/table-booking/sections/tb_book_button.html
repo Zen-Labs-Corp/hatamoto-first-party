@@ -3,4 +3,4 @@
 .tb-book-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 </style>{{end}}
 
-{{define "section-tb_book_button"}}{{$label := "Book a table"}}{{with .Content}}{{with .label}}{{$label = .}}{{end}}{{end}}{{template "plugin/table_booking/button_style"}}<a class="tb-book-btn" href="/reserve">{{$label}}</a>{{end}}
+{{define "section-tb_book_button"}}{{$label := "Book a table"}}{{$href := "/reserve"}}{{with .Content}}{{with .label}}{{$label = .}}{{end}}{{with .exp}}{{$href = printf "/reserve?exp=%s" .}}{{end}}{{end}}{{template "plugin/table_booking/button_style"}}<a class="tb-book-btn" href="{{$href}}">{{$label}}</a>{{end}}

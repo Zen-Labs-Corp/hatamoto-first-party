@@ -14,6 +14,7 @@
 .tb-btn{display:inline-block;padding:.6rem 1.2rem;font:inherit;color:inherit;text-decoration:none;border:2px solid currentColor;border-radius:var(--tb-radius,6px)}
 .tb-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .tb-reminder,.tb-address{margin-top:.75rem}
+.tb-payline{margin:0 0 1rem}
 </style>{{end}}
 
 {{define "section-tb_confirmed"}}{{with .Content}}{{$c := .}}<div class="tb-flow tb-done">{{template "plugin/table_booking/confirmed_style"}}
@@ -21,6 +22,7 @@
 <h1>{{.heading}}</h1>
 {{with .message}}<p class="tb-notice" role="status">{{.}}</p>{{end}}
 <p class="tb-facts"><span>{{.when_label}}</span><span>{{.party_label}}</span>{{with .ref}}<span>Reference {{.}}</span>{{end}}</p>
+{{range .pay_lines}}<p class="tb-payline">{{.}}</p>{{end}}
 <p class="tb-actions">{{with .ics_href}}<a class="tb-btn" href="{{.}}">Add to calendar</a>{{end}}{{with .manage_href}}<a class="tb-btn" href="{{.}}">Change or cancel</a>{{end}}</p>
 {{with .reminder_text}}<p class="tb-reminder">{{.}}</p>{{end}}
 {{with .address}}<p class="tb-address">Getting here: {{.}}</p>{{end}}

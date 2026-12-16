@@ -23,7 +23,10 @@ const maxHoldAttempts = 6
 // Arguments: $1 service id, $2 service name, $3 area id (or null), $4 area
 // name, $5 start, $6 end, $7 party, $8 table ids (JSON), $9 cells (JSON,
 // the first is the arrival cell), $10 hold minutes, $11 manage hash, $12
-// calendar hash, $13 covers cap per cell, $14 arrivals cap per cell.
+// calendar hash, $13 covers cap per cell, $14 arrivals cap per cell. The
+// payment plan is written by the same statement: $15 pay kind, $16 rule id,
+// $17 experience id, $18 experience name, $19 per guest cents, $20 pay cents,
+// $21 no-show fee cents, $22 currency, $23 cancel-by instant (or null).
 const holdSQL = `WITH p AS (SELECT $1::bigint AS sid, $7::int AS party, $13::int AS cap, $14::int AS pace,
   ARRAY(SELECT x::bigint FROM jsonb_array_elements_text($8::jsonb) WITH ORDINALITY AS a(x, o) ORDER BY o) AS tids,
   ARRAY(SELECT x::timestamptz FROM jsonb_array_elements_text($9::jsonb) WITH ORDINALITY AS a(x, o) ORDER BY o) AS cells),
@@ -44,9 +47,11 @@ h AS (INSERT INTO tb_holds (id, service_id, starts_at, party, table_ids, slots, 
     cardinality(p.cells), (SELECT count(*) FROM sc), now() + make_interval(mins => $10::int)
   FROM p, hid RETURNING id, expires_at),
 b AS (INSERT INTO tb_bookings (status, hold_id, service_id, service_name, area_id, area_name, starts_at, ends_at, party, table_ids, slots,
-    claims_expected, claims_taken, counts_expected, counts_taken, manage_hash, ics_hash)
+    claims_expected, claims_taken, counts_expected, counts_taken, manage_hash, ics_hash,
+    pay_kind, pay_rule_id, experience_id, experience_name, per_guest_cents, pay_cents, noshow_fee_cents, currency, cancel_by)
   SELECT 'held', h.id, p.sid, $2, $3::bigint, $4, $5::timestamptz, $6::timestamptz, p.party, p.tids, p.cells,
-    cardinality(p.tids) * cardinality(p.cells), cardinality(p.tids) * cardinality(p.cells), cardinality(p.cells), cardinality(p.cells), $11, $12
+    cardinality(p.tids) * cardinality(p.cells), cardinality(p.tids) * cardinality(p.cells), cardinality(p.cells), cardinality(p.cells), $11, $12,
+    $15, $16::bigint, $17::bigint, $18, $19::bigint, $20::bigint, $21::bigint, $22, $23::timestamptz
   FROM p, h RETURNING id)
 SELECT jsonb_build_object('hold_id', (SELECT id FROM h), 'booking_id', (SELECT id FROM b), 'expires_at', (SELECT expires_at FROM h))`
 
@@ -93,6 +98,7 @@ type holdRequest struct {
 	Party     int
 	Area      string // area code, "" = any
 	ServiceID int64
+	Exp       string // experience code; it decides the service, times and area
 }
 
 // holdResult is the outcome of a hold: Status is held, unavailable, busy or
@@ -111,7 +117,7 @@ type holdResult struct {
 // next candidate table set, up to maxHoldAttempts.
 func hold(r holdRequest) (holdResult, error) {
 	day, ok := parseDate(r.Date)
-	if !ok || r.Party < 1 || r.ServiceID < 1 {
+	if !ok || r.Party < 1 || (r.Exp == "" && r.ServiceID < 1) {
 		return holdResult{Status: "invalid"}, nil
 	}
 	s, err := readEngineSettings()
@@ -131,6 +137,13 @@ func hold(r holdRequest) (holdResult, error) {
 	if full {
 		return holdResult{Status: "busy"}, nil
 	}
+	var x *expView
+	if r.Exp != "" {
+		if x, ok = loadExperience(r.Exp, s); !ok || r.Party < x.GuestsMin || r.Party > min(x.GuestsMax, s.PartyMax) {
+			return holdResult{Status: "invalid"}, nil
+		}
+		r.ServiceID = x.ServiceID
+	}
 	v, err := loadDay(day, s, 0)
 	if err != nil {
 		return holdResult{}, err
@@ -144,17 +157,44 @@ func hold(r holdRequest) (holdResult, error) {
 	if svc == nil {
 		return holdResult{Status: "unavailable"}, nil
 	}
+	// An experience has its own times and weekdays and keeps the table for its
+	// own length; the engine's availability still decides everything else.
+	var plan payPlan
 	var start time.Time
-	for _, at := range seatings(*svc, day, s.Loc) {
-		if at.Format("15:04") == r.Time {
-			start = at
+	plansvc, dwell, area := *svc, time.Duration(0), r.Area
+	if x == nil {
+		for _, at := range seatings(*svc, day, s.Loc) {
+			if at.Format("15:04") == r.Time {
+				start = at
+			}
+		}
+		dwell = turnFor(*svc, r.Party)
+	} else {
+		start = experienceStart(x, day, r.Time, s.Loc)
+		dwell = time.Duration(x.Minutes) * time.Minute
+		plansvc.Turn = [4]int{x.Minutes, x.Minutes, x.Minutes, x.Minutes}
+		if area, ok = experienceArea(x, v); !ok {
+			return holdResult{Status: "unavailable"}, nil
 		}
 	}
 	if start.IsZero() {
 		return holdResult{Status: "invalid"}, nil
 	}
-	if !bookable(start, s) || !v.countsAllow(*svc, start, r.Party) {
+	if !bookable(start, s) || !v.countsAllow(plansvc, start, r.Party) {
 		return holdResult{Status: "unavailable"}, nil
+	}
+	if x != nil {
+		if plan, ok = expPlan(x, "", start, r.Party, s); !ok {
+			return holdResult{Status: "invalid"}, nil
+		}
+	} else {
+		// Read once per hold. A host error fails the hold: a booking must never
+		// become free because the rules could not be read.
+		rules, err := loadRules()
+		if err != nil {
+			return holdResult{}, err
+		}
+		plan = planFor(rules, svc.ID, start, r.Party, s)
 	}
 	secret, err := newSecret()
 	if err != nil {
@@ -166,14 +206,13 @@ func hold(r holdRequest) (holdResult, error) {
 	}
 	manage := atRest(key, "manage", secret)
 	ics := atRest(key, "ics", icsToken(key, secret))
-	dwell := turnFor(*svc, r.Party)
 	cs := cells(start, dwell)
-	options := v.candidates(*svc, start, r.Party, r.Area)
+	options := v.candidates(plansvc, start, r.Party, area)
 	for _, tables := range options[:min(maxHoldAttempts, len(options))] {
 		areaID, areaName := v.areaOf(tables)
 		out, err := runHold(holdArgs{Svc: *svc, AreaID: areaID, AreaName: areaName, Start: start, Dwell: dwell, Party: r.Party,
 			Tables: tables, Cells: cs, HoldMin: s.HoldMin, Manage: manage, ICS: ics,
-			CoverCap: v.coverCap(*svc), PaceCap: paceCap(*svc)})
+			CoverCap: v.coverCap(*svc), PaceCap: paceCap(*svc), Plan: plan})
 		if isLostRace(err) {
 			continue
 		}
@@ -200,6 +239,7 @@ type holdArgs struct {
 	ICS      string
 	CoverCap int
 	PaceCap  int
+	Plan     payPlan // zero value = none
 }
 
 type holdOut struct {
@@ -234,10 +274,57 @@ func (a holdArgs) normalised() ([]int64, []string) {
 func runHold(a holdArgs) (holdOut, error) {
 	ids, cellText := a.normalised()
 	var out holdOut
-	err := dbJSON(holdSQL, &out, a.Svc.ID, a.Svc.Name, a.AreaID, a.AreaName, a.Start.UTC().Format(time.RFC3339),
+	args := append([]any{a.Svc.ID, a.Svc.Name, a.AreaID, a.AreaName, a.Start.UTC().Format(time.RFC3339),
 		a.Start.Add(a.Dwell).UTC().Format(time.RFC3339), a.Party, jsonText(ids), jsonText(cellText), a.HoldMin, a.Manage, a.ICS,
-		a.CoverCap, a.PaceCap)
+		a.CoverCap, a.PaceCap}, a.Plan.args()...)
+	err := dbJSON(holdSQL, &out, args...)
 	return out, err
+}
+
+// args are the plan parameters $15..$23 of holdSQL. The zero plan is none, with
+// NULL references, no amounts and no cancel-by instant.
+func (p payPlan) args() []any {
+	kind, cur := p.Kind, p.Currency
+	if kind == "" {
+		kind = "none"
+	}
+	if cur == "" {
+		cur = "EUR"
+	}
+	var cancelBy any
+	if !p.CancelBy.IsZero() {
+		cancelBy = p.CancelBy.UTC().Format(time.RFC3339)
+	}
+	return []any{kind, p.RuleID, p.ExpID, p.ExpName, p.PerGuest, p.PayCents, p.NoShowFee, cur, cancelBy}
+}
+
+// experienceStart is the instant of an experience's start time on a local day,
+// or the zero time when the experience does not run then: wrong weekday, a
+// time it does not list, or a wall time that does not exist that day.
+func experienceStart(x *expView, day civilDate, hhmm string, loc *time.Location) time.Time {
+	m, ok := minutes(hhmm)
+	if !ok || !slices.Contains(x.Weekdays, day.isoWeekday()) || !slices.Contains(x.Times, hhmm) {
+		return time.Time{}
+	}
+	t := time.Date(day.Y, day.M, day.D, m/60, m%60, 0, 0, loc)
+	if t.Hour() != m/60 || t.Minute() != m%60 || dateOf(t) != day {
+		return time.Time{}
+	}
+	return t
+}
+
+// experienceArea is the area code an experience is restricted to ("" = any).
+// An area the day view does not know (offline) is not bookable.
+func experienceArea(x *expView, v dayView) (string, bool) {
+	if x.AreaID == nil {
+		return "", true
+	}
+	for _, a := range v.Areas {
+		if a.ID == *x.AreaID {
+			return a.Code, true
+		}
+	}
+	return "", false
 }
 
 // areaOf is the area (id or nil, and name) of a table set: that of its first

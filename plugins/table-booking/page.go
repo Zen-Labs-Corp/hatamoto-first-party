@@ -76,6 +76,9 @@ var noticeText = map[string][2]string{
 	"large":      {"Larger parties", "For larger parties please ask about private dining and we will arrange it with you."},
 	"too_late":   {"This booking can no longer be changed online", "It is too close to the booking time. Please contact us."},
 	"error":      {"Something went wrong", "Please try again in a moment."},
+	"exp_gone":   {"Not available", "This experience cannot be booked online right now. Please contact us."},
+	// paid_pending: the payment is in, the confirmation follows.
+	"paid_pending": {"Payment received", "Payment received, we are confirming your table. Refresh this page in a moment."},
 }
 
 // notice shows a fixed message with the venue contact and a link, a

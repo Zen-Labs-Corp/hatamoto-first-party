@@ -134,46 +134,64 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return formError(status)
 	}
 	f := readFlow(v.Get)
-	if !f.HasDate || f.Party < 1 || f.Service < 1 || f.Time == "" {
+	// An experience decides the service itself; only its code is read, never
+	// an amount, price, rule or option.
+	exp := v.Get("exp")
+	if exp != "" && !experienceCodeRe.MatchString(exp) {
 		return f.back("invalid")
+	}
+	// Back to the same page, keeping the experience in view.
+	back := f.back
+	if exp != "" {
+		back = func(step string) sdk.HTTPResponse {
+			q := f.values()
+			q.Set("exp", exp)
+			if step != "" {
+				q.Set("step", step)
+			}
+			return see303(pathReserve, q)
+		}
+	}
+	if !f.HasDate || f.Party < 1 || (exp == "" && f.Service < 1) || f.Time == "" {
+		return back("invalid")
 	}
 	// A filled honeypot, a token that is stale, forged or used before all
 	// come back to the search with no message.
 	if v.Get("website") != "" {
-		return f.back("")
+		return back("")
 	}
 	key, err := hmacKey()
 	if err != nil {
-		return f.back("error")
+		return back("error")
 	}
 	if !tokenFresh(key, v.Get("ft")) {
-		return f.back("")
+		return back("")
 	}
 	if first, err := consumeFormToken(v.Get("ft")); err != nil {
-		return f.back("error")
+		return back("error")
 	} else if !first {
-		return f.back("")
+		return back("")
 	}
 	s, err := readEngineSettings()
 	if err != nil {
-		return f.back("error")
+		return back("error")
 	}
 	if f.Party > s.PartyMax {
 		return f.enquire()
 	}
-	res, err := hold(holdRequest{Date: f.Date.String(), Time: f.Time, Party: f.Party, Area: f.Area, ServiceID: f.Service})
+	res, err := hold(holdRequest{Date: f.Date.String(), Time: f.Time, Party: f.Party, Area: f.Area, ServiceID: f.Service, Exp: exp})
 	switch {
 	case err != nil:
 		logStep("hold", err)
-		return f.back("error")
+		return back("error")
 	case res.Status == "held":
 		return see303(pathDetails, url.Values{"t": {res.Secret}})
 	case res.Status == "unavailable":
-		return f.back("taken")
+		return back("taken")
 	case res.Status == "busy":
-		return f.back("busy")
+		return back("busy")
 	}
-	return f.back("invalid")
+	return back("invalid")
 }
 
 // flow is the search a booking was made from, for the way back.
@@ -213,6 +231,9 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if bad != "" {
 		return see303(pathDetails, url.Values{"t": {t}, "step": {bad}})
 	}
+	if b.Pays() {
+		return saveForPayment(b, t, g, f)
+	}
 	out, err := confirm(b, t, g)
 	if err != nil {
 		logStep("confirm", err)
@@ -232,4 +253,33 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return see303(pathDetails, url.Values{"t": {t}, "step": {"limit"}})
 	}
 	return f.back("lapsed")
+}
+
+// saveForPayment keeps the details of a booking that owes a payment and sends
+// the guest to the pay step. Nothing is confirmed here: the payment is. The
+// per-email limit is checked first, so no money is asked for a booking that
+// could not be confirmed.
+func saveForPayment(b *bookingView, t string, g guestIn, f flowParams) sdk.HTTPResponse {
+	back := func(step string) sdk.HTTPResponse { return see303(pathDetails, url.Values{"t": {t}, "step": {step}}) }
+	limit, err := emailLimitReached(b.ID, g.Email)
+	if err != nil {
+		logStep("confirm", err)
+		return back("error")
+	}
+	if limit {
+		return back("limit")
+	}
+	tok, diet, noteKept := sealDetails(b.ID, t, g.Notes)
+	saved, err := saveDetails(b.ID, g, b.ConfirmText != "", tok, diet)
+	if err != nil {
+		logStep("save details", err)
+		return back("error")
+	}
+	if !saved {
+		return f.back("lapsed")
+	}
+	if !noteKept {
+		return back("nonote")
+	}
+	return back("pay")
 }

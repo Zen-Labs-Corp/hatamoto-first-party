@@ -47,3 +47,21 @@ func TestReadEngineSettingsFallbacks(t *testing.T) {
 		t.Errorf("valid values changed: %+v", s)
 	}
 }
+
+func TestPaymentSettingsClamped(t *testing.T) {
+	h := newFakeHost(t)
+	s, _ := readEngineSettings()
+	if s.Currency != "EUR" || s.CancelHours != 24 || s.Promo {
+		t.Errorf("defaults %+v", s)
+	}
+	h.settings = `{"currency":"jpy","cancel_window_hours":48,"allow_promotion_codes":true}`
+	s, _ = readEngineSettings()
+	if s.Currency != "JPY" || s.CancelHours != 48 || !s.Promo {
+		t.Errorf("read %+v", s)
+	}
+	h.settings = `{"currency":"euro","cancel_window_hours":9999}`
+	s, _ = readEngineSettings()
+	if s.Currency != "EUR" || s.CancelHours != 24 {
+		t.Errorf("bad values %+v", s)
+	}
+}

@@ -207,8 +207,34 @@ func TestSectionStaticListingSections(t *testing.T) {
 	if m := markup(renderSection(t, "tb_book_button", nil)); !strings.Contains(m, `<a class="tb-book-btn" href="/reserve">Book a table</a>`) {
 		t.Errorf("tb_book_button default: %s", m)
 	}
+	if m := markup(renderSection(t, "tb_book_button", map[string]any{"exp": "tasting"})); !strings.Contains(m, `<a class="tb-book-btn" href="/reserve?exp=tasting">Book a table</a>`) {
+		t.Errorf("tb_book_button with exp: %s", m)
+	}
 	if m := markup(renderSection(t, "tb_book_button", map[string]any{"label": "Reserve now"})); !strings.Contains(m, `href="/reserve">Reserve now</a>`) {
 		t.Errorf("tb_book_button label: %s", m)
+	}
+}
+
+// TestSectionPayFormLabelled: every field of the pay step has a label, the form
+// posts to the pay route and nothing is a script.
+func TestSectionPayFormLabelled(t *testing.T) {
+	c := map[string]any{"venue": "V", "t": strings.Repeat("a", 32), "when_label": "Friday 15 January 20:15", "party_label": "Table for 2",
+		"pay": map[string]any{"title": "Secure your table", "amount_text": "Tasting, €170", "agree_needed": true, "agree_label": "I agree to the fee.",
+			"button_text": "Continue to payment", "note": "Your card is entered on Stripe's page, not on this site.",
+			"options": []any{map[string]any{"value": "", "label": "Standard", "price_text": "€85 per guest", "checked": true},
+				map[string]any{"value": "Wine pairing", "label": "Wine pairing", "price_text": "€120 per guest"}}}}
+	out := renderSection(t, "tb_details", c)
+	assertFlowMarkup(t, "tb_details", out)
+	m := markup(out)
+	for _, want := range []string{`action="/p/table-booking/book/pay"`, `<label class="tb-check"><input type="radio" name="option" value="" checked><span>Standard, €85 per guest</span></label>`,
+		`<label class="tb-check"><input type="radio" name="option" value="Wine pairing"><span>Wine pairing, €120 per guest</span></label>`,
+		`<label class="tb-check"><input type="checkbox" name="agree" value="1" required><span>I agree to the fee.</span></label>`, `<legend>Choose a price</legend>`} {
+		if !strings.Contains(m, want) {
+			t.Errorf("pay form lacks %q", want)
+		}
+	}
+	if strings.Contains(m, "href=") {
+		t.Error("no session open, yet a link is shown")
 	}
 }
 

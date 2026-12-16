@@ -36,7 +36,23 @@ type bookingView struct {
 	TokenSealed string `json:"token_sealed"`
 	ConfirmText string `json:"confirm_text"`
 	HoldExpires int64  `json:"hold_expires"`
+	// The payment plan agreed at hold time (pay_kind none = no payment).
+	PayKind        string `json:"pay_kind"`
+	PayCents       int64  `json:"pay_cents"`
+	NoShowFee      int64  `json:"noshow_fee_cents"`
+	PerGuest       int64  `json:"per_guest_cents"`
+	Currency       string `json:"currency"`
+	CancelByUnix   int64  `json:"cancel_by"` // 0 = none
+	ExperienceID   *int64 `json:"experience_id"`
+	ExperienceName string `json:"experience_name"`
+	ExperienceCode string `json:"experience_code"` // "" when the experience row is gone
+	PriceOption    string `json:"price_option"`
+	DetailsSaved   bool   `json:"details_saved"`
 }
+
+// Pays reports whether the booking owes a payment (deposit, guarantee or
+// prepaid); an empty kind is none.
+func (b bookingView) Pays() bool { return b.PayKind != "" && b.PayKind != "none" }
 
 func (b bookingView) Starts() time.Time { return time.Unix(b.StartsUnix, 0).UTC() }
 func (b bookingView) Ends() time.Time   { return time.Unix(b.EndsUnix, 0).UTC() }
@@ -49,7 +65,11 @@ const bookingByTokenSQL = `SELECT COALESCE((SELECT to_jsonb(r) FROM (
     extract(epoch FROM b.starts_at)::bigint AS starts, extract(epoch FROM b.ends_at)::bigint AS ends, b.party,
     COALESCE(b.name, '') AS name, COALESCE(b.email, '') AS email, COALESCE(b.phone, '') AS phone, b.occasion, b.seq,
     COALESCE(b.token_sealed, '') AS token_sealed, COALESCE(s.confirm_text, '') AS confirm_text,
-    COALESCE(extract(epoch FROM h.expires_at)::bigint, 0) AS hold_expires
+    COALESCE(extract(epoch FROM h.expires_at)::bigint, 0) AS hold_expires,
+    b.pay_kind, b.pay_cents, b.noshow_fee_cents, b.per_guest_cents, b.currency,
+    COALESCE(extract(epoch FROM b.cancel_by)::bigint, 0) AS cancel_by, b.experience_id, b.experience_name,
+    COALESCE((SELECT x.code FROM tb_experiences x WHERE x.id = b.experience_id), '') AS experience_code, b.price_option,
+    b.details_saved_at IS NOT NULL AS details_saved
   FROM tb_bookings b LEFT JOIN tb_services s ON s.id = b.service_id LEFT JOIN tb_holds h ON h.id = b.hold_id
   WHERE ($2::text = 'manage' AND b.manage_hash = $1) OR ($2::text = 'ics' AND b.ics_hash = $1) LIMIT 1) r), 'null'::jsonb)`
 
@@ -193,6 +213,35 @@ const maxBookingsPerEmailDay = 5
 // address confirmed in the last 24 hours.
 const emailDayCountSQL = `SELECT to_jsonb(count(*)) FROM tb_bookings WHERE email = lower($2::text) AND id <> $1::bigint AND confirmed_at > now() - interval '24 hours'`
 
+// sealDetails seals the manage secret (for later mail links) and the dietary
+// note of a booking. A secret that cannot be sealed leaves later mail without
+// links; a note that cannot be sealed is not kept (noteKept false).
+func sealDetails(id int64, t, notes string) (tok, diet any, noteKept bool) {
+	sid := strconv.FormatInt(id, 10)
+	if sealed, err := seal(t, "tok:"+sid); err == nil && sealed != "" {
+		tok = sealed
+	}
+	noteKept = true
+	if notes != "" {
+		if sealed, err := seal(notes, "diet:"+sid); err == nil && sealed != "" {
+			diet = sealed
+		} else {
+			noteKept = false
+		}
+	}
+	return tok, diet, noteKept
+}
+
+// emailLimitReached reports whether the address has confirmed too many
+// bookings today (the per-email limit), not counting booking id.
+func emailLimitReached(id int64, email string) (bool, error) {
+	var today int
+	if err := dbJSON(emailDayCountSQL, &today, id, email); err != nil {
+		return false, err
+	}
+	return today >= maxBookingsPerEmailDay, nil
+}
+
 // confirm completes a held booking with the guest's details. The outcome is
 // confirmed, confirmed_no_note (the dietary note could not be sealed and was
 // not kept), duplicate (already confirmed), or lapsed (the hold is gone or
@@ -200,35 +249,27 @@ const emailDayCountSQL = `SELECT to_jsonb(count(*)) FROM tb_bookings WHERE email
 // bookings today). t is the manage secret, sealed for
 // later mail.
 func confirm(b *bookingView, t string, g guestIn) (string, error) {
+	tok, diet, noteKept := sealDetails(b.ID, t, g.Notes)
+	return confirmRow(b, g, tok, diet, noteKept)
+}
+
+// confirmRow checks the per-email limit and runs confirmSQL with details that
+// are already sealed, then reads the status when nothing changed.
+func confirmRow(b *bookingView, g guestIn, tok, diet any, noteKept bool) (string, error) {
 	s, err := readEngineSettings()
 	if err != nil {
 		return "", err
 	}
-	var today int
-	if err := dbJSON(emailDayCountSQL, &today, b.ID, g.Email); err != nil {
+	if limit, err := emailLimitReached(b.ID, g.Email); err != nil {
 		return "", err
-	}
-	if today >= maxBookingsPerEmailDay {
+	} else if limit {
 		return "limit", nil
-	}
-	id := strconv.FormatInt(b.ID, 10)
-	var tokenSealed, dietSealed any
-	if sealed, err := seal(t, "tok:"+id); err == nil && sealed != "" {
-		tokenSealed = sealed // else later mail carries no links
-	}
-	noteKept := true
-	if g.Notes != "" {
-		if sealed, err := seal(g.Notes, "diet:"+id); err == nil && sealed != "" {
-			dietSealed = sealed
-		} else {
-			noteKept = false
-		}
 	}
 	var out struct {
 		Outcome string `json:"outcome"`
 	}
-	err = dbJSON(confirmSQL, &out, b.ID, g.Name, g.Email, g.Phone, g.News, consentText, g.Occasion, dietSealed,
-		b.ConfirmText != "", tokenSealed, refPrefix(s.Venue), s.ReminderHours, s.Contact != "")
+	err = dbJSON(confirmSQL, &out, b.ID, g.Name, g.Email, g.Phone, g.News, consentText, g.Occasion, diet,
+		b.ConfirmText != "", tok, refPrefix(s.Venue), s.ReminderHours, s.Contact != "")
 	if isLostRace(err) {
 		return "lapsed", nil
 	}
@@ -249,4 +290,73 @@ func confirm(b *bookingView, t string, g guestIn) (string, error) {
 		return "duplicate", nil
 	}
 	return "lapsed", nil
+}
+
+// saveDetailsSQL ($1 booking, $2 name, $3 email, $4 phone, $5 occasion, $6 news,
+// $7 tick, $8 sealed secret, $9 sealed note) stores the guest's details on a
+// held booking that owes a payment, without confirming it. The booking is
+// confirmed later, by the payment event, from these stored fields.
+const saveDetailsSQL = `WITH u AS (UPDATE tb_bookings SET name = $2::text, email = lower($3::text), phone = NULLIF($4::text, ''), occasion = $5::text,
+    news_wanted = $6::bool, confirm_ticked = $7::bool, token_sealed = $8::text, diet_sealed = $9::text,
+    details_saved_at = now(), updated_at = now()
+  WHERE id = $1::bigint AND status = 'held' AND pay_kind <> 'none' RETURNING id)
+SELECT jsonb_build_object('saved', EXISTS (SELECT 1 FROM u))`
+
+// saveDetails stores the details of a held, payable booking; false when the
+// booking is not held any more or owes no payment.
+func saveDetails(id int64, g guestIn, ticked bool, tok, diet any) (bool, error) {
+	var out struct {
+		Saved bool `json:"saved"`
+	}
+	err := dbJSON(saveDetailsSQL, &out, id, g.Name, g.Email, g.Phone, g.Occasion, g.News, ticked, tok, diet)
+	return out.Saved, err
+}
+
+// storedDetailsSQL ($1 booking) is the details stored by saveDetails, or null
+// when the booking is not held or has none.
+const storedDetailsSQL = `SELECT COALESCE((SELECT jsonb_build_object('name', COALESCE(name, ''), 'email', COALESCE(email, ''), 'phone', COALESCE(phone, ''),
+    'occasion', occasion, 'news', news_wanted, 'ticked', confirm_ticked, 'token', token_sealed, 'diet', diet_sealed)
+  FROM tb_bookings WHERE id = $1::bigint AND status = 'held' AND details_saved_at IS NOT NULL), 'null'::jsonb)`
+
+// confirmStored confirms a held booking from the details saved before the
+// payment (used by the payment event). The outcomes are those of confirm.
+func confirmStored(id int64) (string, error) {
+	var d *struct {
+		Name     string  `json:"name"`
+		Email    string  `json:"email"`
+		Phone    string  `json:"phone"`
+		Occasion string  `json:"occasion"`
+		News     bool    `json:"news"`
+		Ticked   bool    `json:"ticked"`
+		Token    *string `json:"token"`
+		Diet     *string `json:"diet"`
+	}
+	if err := dbJSON(storedDetailsSQL, &d, id); err != nil {
+		return "", err
+	}
+	if d == nil {
+		var status string
+		if err := dbJSON(bookingStatusSQL, &status, id); err != nil {
+			return "", err
+		}
+		if status == "confirmed" {
+			return "duplicate", nil
+		}
+		return "lapsed", nil
+	}
+	// The tick was checked when the details were saved; confirmRow only needs
+	// to know there was one, which a non-empty ConfirmText says.
+	b := &bookingView{ID: id}
+	if d.Ticked {
+		b.ConfirmText = "ticked"
+	}
+	var tok, diet any
+	if d.Token != nil {
+		tok = *d.Token
+	}
+	if d.Diet != nil {
+		diet = *d.Diet
+	}
+	g := guestIn{Name: d.Name, Email: d.Email, Phone: d.Phone, Occasion: d.Occasion, News: d.News}
+	return confirmRow(b, g, tok, diet, true)
 }

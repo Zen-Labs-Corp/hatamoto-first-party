@@ -42,7 +42,10 @@ function find(n, pred, out = []) {
 const reply = (status, obj) => ({ status, body: JSON.stringify(obj) });
 const same = (got, want, msg) => assert.equal(JSON.stringify(got), JSON.stringify(want), msg);
 
-const STATUS = { ok: true, role: "owner", counts: {}, walkin_default_pct: 10 };
+const STATUS = {
+  ok: true, role: "owner", counts: {}, walkin_default_pct: 10, currency: "EUR", currency_exp: 2,
+  payments: { rules: 0, experiences: 0, keys_ready: false, test_mode: false },
+};
 const LISTS = {
   services: [{ id: 1, name: "Dinner", weekdays: [5, 6], first_seating: "18:00", last_seating: "21:00", turn_1_2: 90, turn_3_4: 90, turn_5_6: 120, turn_7_plus: 120, pacing_covers: 8, mode: "tables", covers_cap: null, walkin_pct: 0, confirm_text: "" }],
   areas: [{ id: 1, name: "Inside", code: "inside", online: true }],
@@ -52,6 +55,8 @@ const LISTS = {
   ],
   combos: [],
   closures: [],
+  rules: [{ id: 7, name: "Weekend deposit", priority: 10, party_min: 4, party_max: null, service_id: 1, weekdays: [5, 6], first_day: null, last_day: "2027-12-31", kind: "deposit", per_guest_cents: 1500, cancel_hours: null, online: true }],
+  experiences: [],
 };
 
 const PNG = "data:image/png;base64,iVBORw0KGgo=";
@@ -111,10 +116,11 @@ const posts = (ctx) => ctx.routes.filter((r) => r.method === "POST");
   assert.ok(!/\sstyle\s*=/i.test(html), "no style attribute");
   assert.ok(!/\son[a-z]+\s*=/i.test(html), "no on* attribute");
 
-  // 2. two tabs: Setup and Menus
+  // 2. three tabs: Setup, Bookings and Menus
   assert.ok(html.includes('id="tab-setup"'));
+  assert.ok(html.includes('id="tab-bookings"') && html.includes('id="panel-bookings"'));
   assert.ok(html.includes('id="tab-menus"') && html.includes('id="panel-menus"'));
-  for (const t of ["today", "bookings", "private", "gift"]) assert.ok(!html.includes(`id="tab-${t}`), `no ${t} tab`);
+  for (const t of ["today", "private", "gift"]) assert.ok(!html.includes(`id="tab-${t}`), `no ${t} tab`);
   // nothing remote: no absolute address in the served files
   const css = fs.readFileSync(path.join(__dirname, "..", "ui", "app.css"), "utf8");
   for (const [name, text] of [["index.html", html], ["app.js", src], ["app.css", css]]) {
@@ -126,9 +132,10 @@ const posts = (ctx) => ctx.routes.filter((r) => r.method === "POST");
   let ctx = await load();
   same(ctx.routes.map((r) => `${r.method} ${r.p}`), [
     "GET /admin/status", "GET /admin/setup/services", "GET /admin/setup/areas", "GET /admin/setup/tables", "GET /admin/setup/combos", "GET /admin/setup/closures",
+    "GET /admin/setup/rules", "GET /admin/setup/experiences",
   ]);
   const heads = find(ctx.panel, (n) => n.tag === "h2").map((n) => n.textContent);
-  same(heads, ["Services", "Areas", "Tables", "Combinations", "Closed dates"]);
+  same(heads, ["Services", "Areas", "Tables", "Combinations", "Closed dates", "Payment rules", "Experiences"]);
 
   // 4. a refused status asks for the Database permission and loads nothing
   ctx = await load({ status: () => reply(503, { error: "unavailable" }) });
@@ -330,6 +337,174 @@ const posts = (ctx) => ctx.routes.filter((r) => r.method === "POST");
   await ctx.els["#tab-setup"].handlers.click();
   assert.equal(ctx.els["#panel-menus"].hidden, true);
   assert.ok(ctx.els["#tab-setup"].classes.has("active"));
+
+  // 19. the rules form: "15.00" becomes 1500 with exp 2, "1500" stays 1500 with exp 0, no float
+  ctx = await load();
+  let rec = cards(ctx, "rules")[0];
+  assert.equal(input(rec, "per_guest_cents").value, "15.00", "cents are shown as a decimal");
+  add = cards(ctx, "rules").at(-1);
+  input(add, "name").value = "Big tables";
+  input(add, "per_guest_cents").value = "15.00";
+  input(add, "party_min").value = "6";
+  input(add, "priority").value = "5";
+  input(add, "kind").value = "guarantee";
+  await btn(add, "Add").handlers.click();
+  same(posts(ctx)[0], {
+    method: "POST", p: "/admin/setup/rules",
+    body: { name: "Big tables", priority: 5, party_min: 6, party_max: null, service_id: null, weekdays: [], first_day: null, last_day: null, kind: "guarantee", per_guest_cents: 1500, cancel_hours: null, online: true },
+  });
+  for (const [exp, text, want] of [[2, "15", 1500], [2, "15.5", 1550], [2, "0.05", 5], [0, "1500", 1500], [3, "1.5", 1500], [2, "19999999.99", 1999999999]]) {
+    ctx = await load({ status: () => reply(200, { ...STATUS, currency_exp: exp }) });
+    add = cards(ctx, "rules").at(-1);
+    input(add, "name").value = "R";
+    input(add, "per_guest_cents").value = text;
+    await btn(add, "Add").handlers.click();
+    assert.equal(posts(ctx)[0].body.per_guest_cents, want, `${text} with exp ${exp}`);
+  }
+  for (const [exp, text] of [[2, "15.555"], [0, "15.5"], [2, "abc"], [2, ""], [2, "-1"], [2, "1e3"]]) {
+    ctx = await load({ status: () => reply(200, { ...STATUS, currency_exp: exp }) });
+    add = cards(ctx, "rules").at(-1);
+    input(add, "name").value = "R";
+    input(add, "per_guest_cents").value = text;
+    await btn(add, "Add").handlers.click();
+    assert.equal(posts(ctx).length, 0, `${text} with exp ${exp} posts nothing`);
+    assert.equal(ctx.notice.textContent, ctx.api.STRINGS.badAmount);
+  }
+  assert.equal(ctx.api.centsText(5, 2), "0.05");
+  assert.equal(ctx.api.centsText(1500, 0), "1500");
+  assert.equal(ctx.api.centsText(1500, 3), "1.500");
+
+  // 20. an editor sees the rules read-only: no Save, no Delete, no Add, inputs disabled
+  ctx = await load({ status: () => reply(200, { ...STATUS, role: "editor" }) });
+  rec = cards(ctx, "rules")[0];
+  assert.equal(cards(ctx, "rules").length, 1, "no Add card for an editor");
+  assert.equal(find(rec, (n) => n.tag === "button").length, 0);
+  assert.equal(input(rec, "name").disabled, true);
+  assert.equal(input(rec, "day-5").disabled, true);
+  assert.ok(textOf(find(ctx.panel, (n) => n.id === "kind-rules")[0]).includes(ctx.api.STRINGS.ownerOnly));
+  assert.ok(btn(cards(ctx, "areas")[0], "Save"), "other kinds stay editable");
+  assert.equal(find(cards(ctx, "experiences").at(-1), (n) => n.tag === "button").length, 1, "experiences keep Add for an editor");
+
+  // 21. experiences: times become an array, area is optional
+  ctx = await load();
+  add = cards(ctx, "experiences").at(-1);
+  input(add, "code").value = "tasting";
+  input(add, "name").value = "Tasting";
+  input(add, "day-6").checked = true;
+  input(add, "times").value = "19:30, 18:00";
+  await btn(add, "Add").handlers.click();
+  same(posts(ctx)[0].body, { code: "tasting", name: "Tasting", service_id: 1, area_id: null, weekdays: [6], times: ["19:30", "18:00"], online: true });
+  for (const bad of ["", "25:00", "18:00;19:00", "7:30"]) {
+    ctx = await load();
+    add = cards(ctx, "experiences").at(-1);
+    input(add, "day-6").checked = true;
+    input(add, "times").value = bad;
+    await btn(add, "Add").handlers.click();
+    assert.equal(posts(ctx).length, 0, `times ${JSON.stringify(bad)} post nothing`);
+    assert.equal(ctx.notice.textContent, ctx.api.STRINGS.badTimes);
+  }
+  assert.ok(textOf(find(ctx.panel, (n) => n.id === "kind-experiences")[0]).includes("come from the experience page with the same code"));
+
+  // 22. the payments warning: shown when payments are set up and the keys are missing, with the test badge
+  const withPayments = (payments) => load({ status: () => reply(200, { ...STATUS, payments }) });
+  const warns = (c) => find(c.panel, (n) => n.textContent === c.api.STRINGS.payNoKeys).length;
+  const badges = (c) => find(c.panel, (n) => n.textContent === "Test mode").length;
+  ctx = await withPayments({ rules: 1, experiences: 0, keys_ready: false, test_mode: false });
+  assert.equal(warns(ctx), 1);
+  assert.equal(badges(ctx), 0);
+  ctx = await withPayments({ rules: 0, experiences: 2, keys_ready: false, test_mode: false });
+  assert.equal(warns(ctx), 1);
+  ctx = await withPayments({ rules: 1, experiences: 1, keys_ready: true, test_mode: true });
+  assert.equal(warns(ctx), 0);
+  assert.equal(badges(ctx), 1);
+  ctx = await withPayments({ rules: 0, experiences: 0, keys_ready: false, test_mode: false });
+  assert.equal(warns(ctx), 0, "no payments set up: no warning");
+  ctx = await load({ status: () => reply(200, { ok: true, role: "owner", counts: {} }) });
+  assert.equal(warns(ctx), 0, "an older status answer shows no warning");
+
+  // 23. the Bookings tab: the money row, the desk buttons and who sees them
+  const EUR = "\u20ac";
+  const DAY = {
+    ok: true, date: "2027-01-15", currency: "EUR", currency_exp: 2, truncated: false,
+    rows: [
+      { id: 11, time: "19:00", starts: 500, name: "Mendes", party: 2, tables: ["T6"], status: "no_show", pay_kind: "guarantee", currency: "EUR", noshow_fee_cents: 4000,
+        paid_cents: 0, refunded_cents: 0, chargeable: true, refundable: false, money: [{ kind: "guarantee", status: "saved", amount: 0, refunded: 0 }] },
+      { id: 12, time: "19:30", starts: 500, name: "Costa", party: 4, tables: ["T2", "T3"], status: "confirmed", pay_kind: "deposit", currency: "EUR", noshow_fee_cents: 0,
+        paid_cents: 6000, refunded_cents: 0, chargeable: false, refundable: true, money: [{ kind: "deposit", status: "paid", amount: 6000, refunded: 0 }] },
+      { id: 13, time: "20:00", starts: 5000000, name: "Dias", party: 2, tables: [], status: "confirmed", pay_kind: "prepaid", currency: "EUR", noshow_fee_cents: 0,
+        paid_cents: 17000, refunded_cents: 6000, chargeable: false, refundable: false, money: [{ kind: "prepaid", status: "refund_due", amount: 17000, refunded: 6000 }, { kind: "prepaid", status: "paid", amount: 17000, refunded: 0 }] },
+    ],
+  };
+  let charged = { status: "charged" };
+  const dayAnswer = (m, p, body) => {
+    if (m === "GET" && p.startsWith("/admin/bookings")) return reply(200, DAY);
+    if (m === "POST" && /^\/admin\/bookings\/\d+\/(no-show|refund)$/.test(p)) return reply(200, charged);
+    return standard(m, p, body);
+  };
+  const openDay = async (role) => {
+    const c = await load({ respond: dayAnswer, status: () => reply(200, { ...STATUS, role }) });
+    await c.els["#tab-bookings"].handlers.click();
+    return c;
+  };
+  const dayButtons = (c) => find(c.els["#panel-bookings"], (n) => n.tag === "button").map((n) => n.textContent);
+  ctx = await openDay("editor");
+  assert.equal(ctx.els["#panel-bookings"].hidden, false);
+  assert.equal(ctx.els["#panel-setup"].hidden, true);
+  assert.ok(ctx.routes.some((r) => r.method === "GET" && r.p === "/admin/bookings"), "today is the server's default");
+  let dayText = textOf(ctx.els["#panel-bookings"]);
+  assert.ok(dayText.includes("19:00 Mendes 2 T6 (no-show)"), dayText);
+  assert.ok(dayText.includes(`Card saved, ${EUR}40 no-show fee`), "4000 with exp 2 shows as 40");
+  assert.ok(dayText.includes(`Deposit ${EUR}60 paid: take off the bill`));
+  assert.ok(dayText.includes(`Refunded ${EUR}60`) && dayText.includes(`Paid ${EUR}170`));
+  assert.ok(dayText.includes("19:30 Costa 4 T2+T3"));
+  same(dayButtons(ctx), ["Charge " + EUR + "40?", "No-show"], "an editor sees Charge and No-show, never Refund; No-show only after the start");
+  ctx = await openDay("owner");
+  same(dayButtons(ctx), ["Charge " + EUR + "40?", "No-show", "Refund"]);
+  assert.equal(find(ctx.els["#panel-bookings"], (n) => n.type === "date")[0].value, "2027-01-15");
+  // a charge needs the second click, posts {charge:true} and shows the outcome
+  let chargeBtn = find(ctx.els["#panel-bookings"], (n) => n.tag === "button" && n.textContent === "Charge " + EUR + "40?")[0];
+  await chargeBtn.handlers.click();
+  assert.equal(posts(ctx).length, 0, "the first click only arms");
+  assert.equal(chargeBtn.textContent, "Charge now");
+  ctx.tick(1000);
+  charged = { status: "link_sent" };
+  await chargeBtn.handlers.click();
+  same(posts(ctx).map((r) => [r.p, r.body]), [["/admin/bookings/11/no-show", { charge: true }]]);
+  assert.equal(ctx.notice.textContent, ctx.api.STRINGS.outcome.link_sent);
+  assert.ok(ctx.notice.textContent.includes("emailed a payment link"));
+  // no-show posts {charge:false}; refund posts {} and says refunded
+  let target = find(ctx.els["#panel-bookings"], (n) => n.tag === "button" && n.textContent === "No-show")[0];
+  await target.handlers.click();
+  ctx.tick(1000);
+  await target.handlers.click();
+  same(posts(ctx).at(-1), { method: "POST", p: "/admin/bookings/12/no-show", body: { charge: false } });
+  target = find(ctx.els["#panel-bookings"], (n) => n.tag === "button" && n.textContent === "Refund")[0];
+  await target.handlers.click();
+  ctx.tick(1000);
+  charged = { status: "refunded" };
+  await target.handlers.click();
+  same(posts(ctx).at(-1), { method: "POST", p: "/admin/bookings/12/refund", body: {} });
+  assert.equal(ctx.notice.textContent, "Refunded.");
+  // a refused action shows its error and re-enables the buttons
+  charged = { status: "declined" };
+  ctx = await openDay("owner");
+  chargeBtn = find(ctx.els["#panel-bookings"], (n) => n.tag === "button" && n.textContent === "Charge " + EUR + "40?")[0];
+  await chargeBtn.handlers.click();
+  ctx.tick(1000);
+  await chargeBtn.handlers.click();
+  assert.equal(ctx.notice.textContent, "The card was declined.");
+  // changing the day asks for that day; an empty day and a refused list say so
+  const dayInput = find(ctx.els["#panel-bookings"], (n) => n.type === "date")[0];
+  dayInput.value = "2027-02-01";
+  await dayInput.handlers.change();
+  assert.equal(ctx.routes.at(-1).p, "/admin/bookings?date=2027-02-01");
+  ctx = await load({ respond: (m, p) => (p.startsWith("/admin/bookings") && m === "GET" ? reply(200, { ...DAY, rows: [] }) : standard(m, p)) });
+  await ctx.els["#tab-bookings"].handlers.click();
+  assert.ok(textOf(ctx.els["#panel-bookings"]).includes("No bookings this day."));
+  ctx = await load({ respond: (m, p) => (p.startsWith("/admin/bookings") && m === "GET" ? reply(503, { error: "unavailable" }) : standard(m, p)) });
+  await ctx.els["#tab-bookings"].handlers.click();
+  assert.equal(ctx.notice.textContent, ctx.api.STRINGS.grantDb);
+  assert.equal(ctx.api.STRINGS.outcome.not_configured, "The Stripe keys are missing.");
 
   console.log("ui_test ok");
 })().catch((e) => { console.error(e); process.exit(1); });

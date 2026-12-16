@@ -22,6 +22,7 @@
 <p class="tb-head">{{.venue}}</p>
 <h1>{{.heading}}</h1>
 {{with .message}}<p class="tb-notice" role="status">{{.}}</p>{{end}}
+{{with .rebook_href}}<p class="tb-notice"><a href="{{.}}">Book a new table</a></p>{{end}}
 <p class="tb-facts"><span>{{.when_label}}</span><span>{{.party_label}}</span>{{with .ref}}<span>Reference {{.}}</span>{{end}}</p>
 <p><a class="tb-btn" href="{{.ics_href}}">Add to calendar</a></p>
 {{if .can_change}}<section class="tb-block" aria-labelledby="tb-chg-{{$id}}"><h2 id="tb-chg-{{$id}}">Change the time</h2>
@@ -34,5 +35,6 @@
 {{with .enquire_href}}<p class="tb-enquire">{{$c.enquire_text}} <a href="{{.}}">Ask about private dining.</a></p>{{end}}
 </section>
 <section class="tb-block" aria-labelledby="tb-cnl-{{$id}}"><h2 id="tb-cnl-{{$id}}">Cancel</h2>
+{{with .cancel_money}}<p class="tb-notice">{{.}}</p>{{end}}
 <form method="post" action="/p/table-booking/my-booking/cancel"><input type="hidden" name="t" value="{{.t}}"><button class="tb-btn" type="submit">Cancel this booking</button></form></section>{{else}}<p class="tb-notice">{{.late_text}}</p>{{end}}
 </div>{{end}}{{end}}

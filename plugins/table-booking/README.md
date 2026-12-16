@@ -2,7 +2,7 @@
 
 Table and experience booking with deposits or card guarantees, private-space enquiries, gift cards and menus with diet tags, paid through your own Stripe.
 
-Status: guests can book a table. This version sets up the venue (services, areas, tables, combinations and closed dates), shows menus (the menu board with a diet filter and allergens, menu structured data and QR code posters) and takes bookings: guests pick a time, give their details and get a confirmation email, and can change or cancel until the cut-off. Deposits, enquiries and gift cards come later. The shared names (content types, sections, page paths, routes, settings, data model) are fixed in [CONTRACT.md](CONTRACT.md); the booking features arrive in later releases.
+Status: guests can book a table and pay for it. This version sets up the venue (services, areas, tables, combinations and closed dates), shows menus (the menu board with a diet filter and allergens, menu structured data and QR code posters) and takes bookings: guests pick a time, give their details and get a confirmation email, and can change or cancel until the cut-off. Deposits, card guarantees and prepaid experiences are taken through your own Stripe account. Enquiries and gift cards come later. The shared names (content types, sections, page paths, routes, settings, data model) are fixed in [CONTRACT.md](CONTRACT.md); the booking features arrive in later releases.
 
 ## Use
 
@@ -43,7 +43,7 @@ The booking pages use these sections, filled by the plugin on the pages above. T
 - `tb_manage`: the booking, the change search and the cancel button.
 - `tb_notice`: a short message with a link back, for a booking that is not found, an ended hold or a booking too close to its time.
 - `booking_widget`: a date and party search you can place on any page; it opens `/p/table-booking/slots`.
-- `tb_book_button`: a button to `/reserve` (the `label` prop sets its text).
+- `tb_book_button`: a button to `/reserve` (the `label` prop sets its text; the `exp` prop, an experience code, sends guests to that experience instead).
 
 `menu_board` prints the published menus as tabs, one panel per menu, with sections, item names, descriptions, prices in the plugin currency, the word "Sold out", the diets and the allergens as words.
 
@@ -62,14 +62,35 @@ Menus also add Menu, MenuSection, MenuItem and Offer structured data to each men
 - Booking rules: booking window in days, cut-off in minutes, largest online party, hold time in minutes, default walk-in share.
 - Allergens: the list to use (EU 14 or US 9), a notice and the date it was last checked. The plugin prints your notice and your date as written and makes no claim that your menu meets any legal requirement.
 
-The payment, gift card, promotion code and retention settings and the Stripe keys are used by later versions. The Stripe keys are stored write-only.
+Payments: the Stripe secret key and webhook signing secret (both stored write-only), the free cancellation hours (`cancel_window_hours`) and the promotion code tick. The gift card and retention settings are used by later versions.
+
+## Payments
+
+Payments are off until you add a payment rule or an experience. With neither, a booking is free, the guest never sees Stripe and the plugin makes no call to Stripe.
+
+- Rules (Setup > Payment rules, owner only): each rule matches a party size range, a service, weekdays and a date range, and asks for either a deposit per guest or a card guarantee per guest. The rule with the lowest priority number that matches wins. A rule can set its own cancellation hours; otherwise the `cancel_window_hours` setting applies.
+- Deposit: the guest pays party size times the amount on Stripe Checkout, and the booking is confirmed when Stripe reports the payment. The guest sees the deposit on the booking; take it off the bill at the desk (the plugin does not touch the bill).
+- Card guarantee: the guest ticks the no-show fee and saves a card on Checkout. Nothing is charged now. The fee is the per-guest amount times the party size, fixed when the table is held.
+- Experiences (Setup > Experiences, plus an `experience` entry with the same code): the plugin row sets the service, the days and the start times; the entry sets the price per person or price options, the guest limits and the length. The guest pays in full on Checkout. Link to one with the `exp` prop of `tb_book_button`.
+- Cancellation window: a guest who cancels until the cancel-by time (the visit time minus the hours) gets a deposit or prepaid payment refunded, and a guarantee is released. After that time, and before the booking cut-off, the deposit is kept and the fee can be charged. Guests cannot cancel after the cut-off at all; they are asked to call.
+- Bookings tab: one day at a time with each booking's money row. Mark a booking as a no-show once its time has come; the owner or an editor can then charge the no-show fee. The charge is made once, from the saved card, off session. If the bank asks the guest to confirm, the guest gets an email with a payment link that works for 23 hours (3-D Secure fallback). Refunds are for the owner only and give back the whole payment.
+- Promotion codes: turn on the `allow_promotion_codes` setting to show the Stripe promotion code field on deposit and experience payments (never on a guarantee or a fee link).
+
+Stripe setup:
+
+1. In Stripe, use test mode first. Copy the secret key (starts with `sk_test_`) and paste it into the plugin settings (stored write-only).
+2. Add a webhook endpoint in Stripe at `https://<your site>/p/table-booking/stripe/webhook` for exactly these events: `checkout.session.completed`, `checkout.session.expired`, `payment_intent.succeeded`, `payment_intent.payment_failed` and `charge.refunded`.
+3. Paste the endpoint's signing secret into the plugin settings. Requests without a valid, recent signature are refused. Each Stripe event is handled once.
+4. Book a test table with the card 4242 4242 4242 4242, then try 4000 0027 6000 3184 on a guarantee to see the 3-D Secure payment link. Switch to live keys when you are happy.
+
+If a rule applies but the keys are missing, guests are asked to call and the Status tab warns you. A guest who pays for a table that was taken meanwhile is refunded automatically and told by email. The hourly job retries refunds that did not go through, gives back money paid for bookings that expired, closes fee links that ran out and deletes Stripe event ids after 30 days.
 
 ## Permissions
 
 - `entities.read`: reads menu, experience and private space entries, and the address of your site for the links in booking emails.
 - `db`: keeps its own tables in its own schema (`plugin_table_booking`).
 - `settings`: reads its own settings.
-- `http.fetch` (only `api.stripe.com`): Stripe Checkout, PaymentIntents and refunds with your own Stripe account.
+- `http.fetch` (only `api.stripe.com`): Stripe Checkout sessions, PaymentIntents (the no-show charge) and refunds with your own Stripe account.
 - `mail.send`: guest confirmations, changes, cancellations and reminders, and owner notices.
 - `log`: writes its own log lines.
 - `data.seal`: seals dietary notes at rest, and the guest's manage link so the plugin can put it in later emails.
@@ -88,13 +109,14 @@ This plugin's own pages (not shared with other booking plugins, so they can be i
 - Dietary notes: sealed (context `diet:<booking>`), and deleted the set number of days after the visit (30 by default).
 - Tokens: the link a guest gets to manage a booking and the calendar link are stored only as HMAC hashes; the manage link is also kept sealed (context `tok:<booking>`) for the emails. The HMAC key lives in the plugin's own table, so the hashing protects exports and a leak of single rows, not a copy of the whole database.
 - Newsletter tick: if the guest ticks it, the date and the wording they saw are kept. Keep your own record of consent.
-- Enquiries (24 months), gift cards (6 years) and Stripe ids (never card data) come with later versions.
+- Payments: only Stripe ids (Checkout session, payment intent, setup intent, refund, customer and card id) and amounts are kept, never card data, with the booking, so a booking that has a payment is not deleted when old expired bookings are cleared. Stripe event ids are deleted after 30 days.
+- Enquiries (24 months) and gift cards (6 years) come with later versions.
 
 ## Limits
 
 - One venue per site.
 - The admin page is in English.
-- Booking is for one location, in one language (English), with no deposits yet. Online bookings need the booking pages, and mail needs the site address and the mail setting of your site. Mail is sent within its hourly quota; if the quota is used up, mail waits and goes out later.
+- Booking is for one location, in one language (English), with deposits, guarantees and prepaid experiences through Stripe only. Online bookings need the booking pages, and mail needs the site address and the mail setting of your site. Mail is sent within its hourly quota; if the quota is used up, mail waits and goes out later.
 - Menus show up to 12 menus, 40 sections per menu and 100 items per section. A menu with a "Valid on" date shows only on that date in the venue time zone. The board reads the 500 newest published menus; unpublish past dated menus, because older ones beyond that are not read.
 - Menu text is in one language.
 - QR posters are printed with the browser's print, because the admin page cannot open the print dialog itself.

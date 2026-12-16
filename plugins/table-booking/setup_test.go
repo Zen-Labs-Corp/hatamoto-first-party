@@ -41,7 +41,7 @@ func dbErr(msg string) error {
 func TestSetupUnknownKind(t *testing.T) {
 	h := newFakeHost(t)
 	probeKind(t)
-	for _, kind := range []string{"experiences", "x", ""} {
+	for _, kind := range []string{"spaces", "x", ""} {
 		pv := map[string]string{"kind": kind, "id": "1"}
 		for _, pat := range []string{"/admin/setup/{kind}", "/admin/setup/{kind}/{id}/delete"} {
 			if code, _ := adminPost(t, pat, pv, asOwner, `{}`); code != http.StatusNotFound {
@@ -297,5 +297,67 @@ func TestNamesTrimmed(t *testing.T) {
 		if code, _ := postKind(t, tc.kind, tc.body); code != http.StatusBadRequest {
 			t.Errorf("blank %s = %d, want 400", name, code)
 		}
+	}
+}
+
+// The payments block counts online rules and experiences and says whether the
+// Stripe keys work; the keys themselves never appear in the answer.
+func TestStatusPaymentsBlock(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "tb_payment_rules") {
+			return `{"rules":2,"experiences":1}`, nil
+		}
+		return `{"services":2}`, nil
+	}
+	for name, tc := range map[string]struct {
+		settings          string
+		ready, test       bool
+		currency          string
+		exp               float64
+		wantRules, wantEx float64
+	}{
+		"test keys":  {`{"currency":"CHF","stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `"}`, true, true, "CHF", 2, 2, 1},
+		"live keys":  {`{"currency":"JPY","stripe_secret_key":"sk_live_abcdefghij12","stripe_webhook_secret":"` + testStripeSecret + `"}`, true, false, "JPY", 0, 2, 1},
+		"no keys":    {`{"currency":"KWD"}`, false, false, "KWD", 3, 2, 1},
+		"bad value":  {`{"currency":"euro","stripe_secret_key":"sk_test_x"}`, false, false, "EUR", 2, 2, 1},
+		"no setting": {`{}`, false, false, "EUR", 2, 2, 1},
+	} {
+		h.settings = tc.settings
+		res, _ := serve(sdk.HTTPRequest{Method: "GET", Pattern: "/admin/status", User: asEditor})
+		if res.Status != 200 {
+			t.Fatalf("%s: status %d", name, res.Status)
+		}
+		for _, secret := range []string{testStripeKey, testStripeSecret, "sk_live_", "whsec_", "stripe_secret"} {
+			if strings.Contains(res.Body, secret) {
+				t.Errorf("%s: the answer holds %q", name, secret)
+			}
+		}
+		var out struct {
+			Currency string         `json:"currency"`
+			Exp      float64        `json:"currency_exp"`
+			Payments map[string]any `json:"payments"`
+		}
+		if err := jsonInto(res.Body, &out); err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]any{"rules": tc.wantRules, "experiences": tc.wantEx, "keys_ready": tc.ready, "test_mode": tc.test}
+		if out.Currency != tc.currency || out.Exp != tc.exp || !reflect.DeepEqual(out.Payments, want) {
+			t.Errorf("%s: %+v, want %s %v %v", name, out, tc.currency, tc.exp, want)
+		}
+	}
+	// A failing count never fails the page.
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "tb_payment_rules") {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "SECRET"}
+		}
+		return `{"services":2}`, nil
+	}
+	res, _ := serve(sdk.HTTPRequest{Method: "GET", Pattern: "/admin/status", User: asEditor})
+	if res.Status != 200 || strings.Contains(res.Body, "SECRET") || !strings.Contains(res.Body, `"rules":0`) {
+		t.Errorf("status with failing counts = %d %q", res.Status, res.Body)
+	}
+	for _, c := range h.calls {
+		assertGuardWords(t, c.sql)
 	}
 }

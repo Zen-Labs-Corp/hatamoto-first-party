@@ -18,7 +18,12 @@
     { "method": "POST", "path": "/book/details", "public": true },
     { "method": "POST", "path": "/my-booking/cancel", "public": true },
     { "method": "POST", "path": "/my-booking/change", "public": true },
-    { "method": "GET", "path": "/ics/{token}", "public": true }
+    { "method": "GET", "path": "/ics/{token}", "public": true },
+    { "method": "POST", "path": "/book/pay", "public": true },
+    { "method": "POST", "path": "/stripe/webhook", "public": true },
+    { "method": "GET", "path": "/admin/bookings", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/bookings/{id}/no-show", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/bookings/{id}/refund" }
   ],
   "page_paths": [
     "/reserve",
@@ -261,7 +266,7 @@
       "allow_promotion_codes": {
         "type": "boolean",
         "title": "Allow promotion codes",
-        "description": "Lets guests enter Stripe promotion codes at checkout. Used by a later version.",
+        "description": "Lets guests enter Stripe promotion codes on deposit and experience payments.",
         "default": false
       },
       "stripe_secret_key": {

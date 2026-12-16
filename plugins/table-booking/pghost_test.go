@@ -43,6 +43,11 @@ type pgEnvT struct {
 	mailTries int
 	mailErr   func(n int) error
 	sealOff   bool
+	// fetch answers http.fetch (set by withFakeStripe before any goroutine
+	// starts); nil makes the call fail as an unavailable host. entries is the
+	// JSON array entities.list answers as its items.
+	fetch   func(args any, out any) error
+	entries string
 }
 
 // openPG connects, creates the schema, applies the migrations and installs the
@@ -90,7 +95,8 @@ func openPG(t *testing.T) *pgEnvT {
 
 	orig := callHost
 	keyCache = nil
-	t.Cleanup(func() { callHost = orig; keyCache = nil })
+	installCache = ""
+	t.Cleanup(func() { callHost = orig; keyCache = nil; installCache = "" })
 	callHost = e.host
 	return e
 }
@@ -165,6 +171,19 @@ func (e *pgEnvT) host(fn string, args, out any) error {
 		return nil
 	case sdk.FnDBQuery, sdk.FnDBExec:
 		return e.run(fn, args, out)
+	case sdk.FnHTTPFetch:
+		if e.fetch == nil {
+			return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "fake host: no provider"}
+		}
+		return e.fetch(args, out)
+	case sdk.FnEntitiesGet: // siteOrigin reads the reserve page
+		return json.Unmarshal([]byte(`{"url":"https://restaurant.example/reserve"}`), out)
+	case sdk.FnEntitiesList:
+		items := e.entries
+		if items == "" {
+			items = `[]`
+		}
+		return json.Unmarshal([]byte(`{"items":`+items+`}`), out)
 	}
 	return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "fake host: unsupported call " + fn}
 }

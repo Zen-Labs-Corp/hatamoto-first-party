@@ -43,6 +43,9 @@ type fakeHost struct {
 	// each data.seal call.
 	sealOff bool
 	seals   []sdk.DataSealArgs
+	// fetch answers http.fetch (see withFakeStripeHost); nil fails it as an
+	// unavailable host.
+	fetch func(args any, out any) error
 }
 
 // mailOut is one mail.send call.
@@ -91,11 +94,15 @@ func setNow(t *testing.T, at time.Time) {
 	t.Cleanup(func() { now = orig })
 }
 
+// testSite is the install id of tests that run on the fake host.
+const testSite = "00112233445566778899aabbccddeeff"
+
 func newFakeHost(t *testing.T) *fakeHost {
 	h := &fakeHost{t: t, settings: "{}"}
 	orig := callHost
 	keyCache = nil
-	t.Cleanup(func() { callHost = orig; keyCache = nil })
+	installCache = testSite
+	t.Cleanup(func() { callHost = orig; keyCache = nil; installCache = "" })
 	callHost = func(fn string, args, out any) error {
 		a, _ := args.(map[string]any)
 		sql, _ := a["sql"].(string)
@@ -113,6 +120,11 @@ func newFakeHost(t *testing.T) *fakeHost {
 				return err
 			}
 			return jsonInto(cell, out)
+		case sdk.FnHTTPFetch:
+			if h.fetch == nil {
+				return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "host unavailable"}
+			}
+			return h.fetch(args, out)
 		case sdk.FnLog:
 			msg, _ := a["message"].(string)
 			h.logs = append(h.logs, msg)
