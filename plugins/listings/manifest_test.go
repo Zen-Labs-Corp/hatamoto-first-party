@@ -84,9 +84,12 @@ var enquirySettings = map[string]any{
 // searchSettings is every setting of the search phase with its default.
 var searchSettings = map[string]any{"per_page": float64(12), "archived_statuses": "sold,let", "hidden_statuses": "withdrawn"}
 
+var alertSettings = map[string]any{"alerts_path": "/alerts", "alert_frequency": "daily", "alerts_digest_per_run": float64(50),
+	"alerts_per_visitor_day": float64(5), "alerts_per_network_day": float64(20)}
+
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.3.0" {
+	if m.Name != "listings" || m.Version != "0.4.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if m.Description != contractDescription {
@@ -100,7 +103,7 @@ func TestManifest(t *testing.T) {
 	if got == nil || m.SDK != "^"+string(got[1]) {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
-	want := []string{"db", "entities.read", "forms.read", "kv", "log", "mail.send", "settings"}
+	want := []string{"client.key", "db", "entities.read", "forms.read", "kv", "log", "mail.send", "settings"}
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
 		t.Errorf("permissions = %v, want %v", perms, want)
 	}
@@ -110,8 +113,8 @@ func TestManifest(t *testing.T) {
 	if m.UI.Title != "Listings" || !slices.Equal(m.UI.Roles, []string{"owner", "editor"}) {
 		t.Errorf("ui = %+v", m.UI)
 	}
-	if len(m.Cron) != 1 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" {
-		t.Errorf("cron = %+v, want maintain every 1h", m.Cron)
+	if len(m.Cron) != 2 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "alerts" || m.Cron[1].Every != "15m" {
+		t.Errorf("cron = %+v, want maintain every 1h and alerts every 15m", m.Cron)
 	}
 	if len(m.Limits.HookTimeouts) != 2 || m.Limits.HookTimeouts["form.submitted"] != 9000 || m.Limits.HookTimeouts["render.page"] != 500 {
 		t.Errorf("hook_timeouts_ms = %v, want form.submitted 9000 and render.page 500", m.Limits.HookTimeouts)
@@ -123,6 +126,9 @@ func TestManifest(t *testing.T) {
 		"GET /admin/status", "GET /admin/inventory", "GET /admin/inventory.csv",
 		"GET /admin/enquiries", "POST /admin/enquiries/{id}/status", "POST /admin/enquiries/{id}/confirm",
 		"GET /admin/enquiries.csv", "GET /ics/{token}",
+		"POST /alerts", "GET /alerts/confirm/{token}", "POST /alerts/confirm", "POST /alerts/update",
+		"GET /alerts/unsubscribe/{token}", "POST /alerts/unsubscribe",
+		"GET /admin/alerts", "POST /admin/alerts/{id}/delete",
 	}
 	var gotRoutes []string
 	for _, r := range m.Routes {
@@ -130,12 +136,13 @@ func TestManifest(t *testing.T) {
 		gotRoutes = append(gotRoutes, route)
 		wantRoles := []string{"owner", "editor"}
 		switch route {
-		case "GET /ics/{token}":
+		case "GET /ics/{token}", "POST /alerts", "GET /alerts/confirm/{token}", "POST /alerts/confirm", "POST /alerts/update",
+			"GET /alerts/unsubscribe/{token}", "POST /alerts/unsubscribe":
 			if !r.Public || len(r.Roles) != 0 {
 				t.Errorf("route %s: public %v roles %v, want public without roles", route, r.Public, r.Roles)
 			}
 			continue
-		case "GET /admin/enquiries.csv":
+		case "GET /admin/enquiries.csv", "GET /admin/alerts", "POST /admin/alerts/{id}/delete":
 			wantRoles = []string{"owner"}
 		}
 		if r.Public {
@@ -154,8 +161,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 23 {
-		t.Errorf("%d settings, want 23", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 28 {
+		t.Errorf("%d settings, want 28", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
@@ -183,11 +190,20 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("%s default = %v, want %v", k, p.Default, def)
 		}
 	}
+	for k, def := range alertSettings {
+		p, ok := m.Settings.Properties[k]
+		if !ok {
+			t.Errorf("settings_schema lacks %q", k)
+		} else if p.Default != def {
+			t.Errorf("%s default = %v, want %v", k, p.Default, def)
+		}
+	}
 	for k, p := range m.Settings.Properties {
+		_, alert := alertSettings[k]
 		_, scaffold := scaffoldSettings[k]
 		_, enquiry := enquirySettings[k]
 		_, search := searchSettings[k]
-		if !scaffold && !enquiry && !search {
+		if !scaffold && !enquiry && !search && !alert {
 			t.Errorf("unexpected setting %q", k)
 		}
 		if p.WriteOnly {
@@ -319,14 +335,14 @@ func readFile(t *testing.T, name string) string {
 }
 
 // TestManifestRenderPage pins the section scope: only pages holding a
-// listing_search section call render.page (no page_paths, so core caches every
+// listing_search or listing_alerts section call render.page (no page_paths, so core caches every
 // other page), and the section template ships in the same release.
 func TestManifestRenderPage(t *testing.T) {
 	m := loadManifest(t)
-	if !m.RenderPage.FullBlocks || !slices.Equal(m.RenderPage.Sections, []string{"listing_search"}) {
+	if !m.RenderPage.FullBlocks || !slices.Equal(m.RenderPage.Sections, []string{"listing_search", "listing_alerts"}) {
 		t.Errorf("render_page = %+v", m.RenderPage)
 	}
-	wantQuery := []string{"q", "min", "max", "area", "type", "sort", "page", "f1", "f2", "f3", "f4", "f5", "f6", "view"}
+	wantQuery := []string{"q", "min", "max", "area", "type", "sort", "page", "f1", "f2", "f3", "f4", "f5", "f6", "view", "t"}
 	if !slices.Equal(m.PageQuery, wantQuery) {
 		t.Errorf("page_query = %v", m.PageQuery)
 	}

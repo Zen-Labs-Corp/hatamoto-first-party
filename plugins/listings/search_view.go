@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/url"
 	"sort"
 	"strconv"
@@ -248,4 +249,24 @@ func groupDigits(n int) string {
 		out = append(out, s[i])
 	}
 	return string(out)
+}
+
+// alertRoute is the sign-up route, under the plugin's public prefix.
+const alertRoute = "/p/listings/alerts"
+
+// alertView is the content key "alert" of a search section: the sign-up form
+// of the current filters. The hidden field s is the signed snapshot; the
+// visitor cannot change it without the form being refused.
+func alertView(key []byte, path string, spec searchSpec, q searchQuery, areas []option, s settings) map[string]any {
+	raw, err := json.Marshal(snapshot(path, spec, q, areas, s))
+	if err != nil {
+		return nil
+	}
+	t := spec.Text
+	return map[string]any{
+		"action": alertRoute, "s": signFilters(key, raw),
+		"summary": t["alert"], "email_label": t["alert_email"], "daily": t["alert_daily"], "instant": t["alert_instant"],
+		"create": t["alert_create"], "note": t["alert_note"], "title": alertTitle(spec, q, areas, s),
+		"instant_on": s.AlertFrequency == "instant", "daily_on": s.AlertFrequency != "instant",
+	}
 }

@@ -78,8 +78,8 @@ func TestUIHasTabsAndColumns(t *testing.T) {
 			t.Errorf("ui/index.html lacks the %s button", id)
 		}
 	}
-	if m := regexp.MustCompile(`<button id="tab-alerts"[^>]*>`).FindString(html); !strings.Contains(m, "disabled") || !strings.Contains(m, "Coming in a later version") {
-		t.Errorf("tab-alerts must be disabled with a later-version title: %q", m)
+	if m := regexp.MustCompile(`<button id="tab-alerts"[^>]*>`).FindString(html); !strings.Contains(m, "hidden") || strings.Contains(m, "disabled") {
+		t.Errorf("tab-alerts must start hidden (the owner sees it) and not disabled: %q", m)
 	}
 	if m := regexp.MustCompile(`<button id="tab-enquiries"[^>]*>`).FindString(html); m == "" || strings.Contains(m, "disabled") {
 		t.Errorf("tab-enquiries must be enabled: %q", m)
@@ -90,7 +90,7 @@ func TestUIHasTabsAndColumns(t *testing.T) {
 		}
 	}
 	for _, id := range []string{"q", "status", "market", "export", "rows", "footer", "pager", "csv", "notice",
-		"panel-enquiries", "enq-status", "enq-entry", "enq-rows", "enq-export", "enq-csv", "enq-notice"} {
+		"panel-enquiries", "enq-status", "enq-entry", "enq-rows", "enq-export", "enq-csv", "enq-notice", "panel-alerts", "alerts-rows", "alerts-counts", "alerts-pager"} {
 		if !strings.Contains(html, `id="`+id+`"`) {
 			t.Errorf("ui/index.html lacks #%s", id)
 		}

@@ -278,6 +278,8 @@ FROM jsonb_to_recordset($1::jsonb) AS r(entity_id text, schema_slug text, status
 ON CONFLICT (entity_id) DO UPDATE SET
  previous_price_minor = CASE WHEN le.price_minor IS NOT NULL AND EXCLUDED.price_minor IS NOT NULL AND le.price_minor IS DISTINCT FROM EXCLUDED.price_minor THEN le.price_minor ELSE le.previous_price_minor END,
  price_changed_at = CASE WHEN le.price_minor IS NOT NULL AND EXCLUDED.price_minor IS NOT NULL AND le.price_minor IS DISTINCT FROM EXCLUDED.price_minor THEN now() ELSE le.price_changed_at END,
+ previous_status = CASE WHEN le.status IS DISTINCT FROM EXCLUDED.status THEN le.status ELSE le.previous_status END,
+ status_changed_at = CASE WHEN le.status IS DISTINCT FROM EXCLUDED.status THEN now() ELSE le.status_changed_at END,
  schema_slug = EXCLUDED.schema_slug, status = EXCLUDED.status, market = EXCLUDED.market, price_minor = EXCLUDED.price_minor, currency = EXCLUDED.currency,
  featured = EXCLUDED.featured, area_id = EXCLUDED.area_id, contact_id = EXCLUDED.contact_id, latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude,
  location_precision = EXCLUDED.location_precision, published = true, facets = EXCLUDED.facets, name = EXCLUDED.name,

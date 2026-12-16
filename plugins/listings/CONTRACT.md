@@ -82,7 +82,7 @@ Files `sections/<type>.html`, each defines `section-<type>`. A theme must not de
 |---|---|---|---|
 | `listing_search` | page section | search | filter form (GET to the same page), result list, pager; props `filters`, `fixed`, `sort`, `labels`, `per_page`, `text`, `similar_path` |
 | `listing_map` | page section or theme dispatch | map | prop or content `mode`: `results` (page section, reads the page query and `fixed`), `entry` (theme dispatch, content `{entry: <id>}`), `point` (office point from `office_address`); area precision draws a circle, never the exact point |
-| `listing_alerts` | page section | alerts | sign-up form and, with `t`, the manage view; props `labels` |
+| `listing_alerts` | page section | alerts | sign-up form and, with `t`, the manage view; props `labels`. Without `t` it shows the sign-up form for all entries (saved with an empty search path, so digests have no "and N more" link). A `t` of `sent`, `limit`, `gone` or `unavailable` shows that status message; an expired or unknown view token shows a link-expired message |
 | `payment_estimate` | entry section, theme dispatch | blocks | content `{entry: <id>}` (pattern of stay-booking `room_from_price`); renders nothing without a price or for a `price_period` other than `none`; defaults from the func `payment` |
 | prop `filters` | list of `{key, attr, label, kind, options?, any?, schema?}` | search | `key` is one of `f1` to `f6`, `area`, `type`, `min`, `max`; `kind` is one of `select` (equal to the value), `range` (at least the value) or `bool` (true when the value is `1`); `min` and `max` always mean the price; `options` is a list of `{value, label}` or plain scalars; `any` is the label of the empty option; `schema` is the area content type (default `area`) |
 | prop `fixed` | object, attribute to value or list of values | search | e.g. `{"market": "sale"}`, `{"status": ["sold","let"]}` |
@@ -90,6 +90,7 @@ Files `sections/<type>.html`, each defines `section-<type>`. A theme must not de
 | prop `labels` | object, status value to `{label, tone}` | search | tone is one of `neutral`, `positive`, `warning`, `muted` |
 | prop `per_page` | integer 1 to 48 | search | default is the setting `per_page` |
 | prop `text` | object of words | search | optional keys `search`, `q_label`, `q_hint`, `any`, `sort`, `newest`, `oldest`, `price_asc`, `price_desc`, `grid`, `list`, `prev`, `next`, `count` (`{n} entries`), `count_one`, `none`, `reduced`, `enquire` (empty: no enquiry link), `similar`, and the maps `qualifiers` and `periods` (value to word); defaults are neutral English |
+| alert form | in `listing_search` | alerts | a `<details class="lst-alert">` form (no script) posting to `/p/listings/alerts`, with a signed hidden field `s` holding the filter snapshot; not shown on archive sections or when the signing key cannot be read |
 | prop `similar_path` | site path | search | the live search page; an archive card links to it with `?area=<id>` |
 | card classes | `lst-card`, `lst-reduced`, `lst-tone-<tone>` | search | classes a theme can style; every class of the section starts with `lst-` |
 
@@ -149,7 +150,7 @@ Public routes are served at `/p/listings<path>` with `public: true`; wildcards a
 | `POST /alerts` | public | alerts | sign-up; limits by `addr_key`, `net_key` and the recipient email hash, section 11; sends the confirm mail |
 | `GET /alerts/confirm/{token}` | public | alerts | `{token}` is the mail token from the confirm mail; 303 to `alerts_path?t=<view token>`, no change to the alert (mints a fresh view token; mail scanners prefetch GET, and a scanner GET landing after the user's may expire the user's view token, accepted: the user reopens the mail link); the redirect on a public route needs a test on a 0.32 host |
 | `POST /alerts/confirm` | public | alerts | form field `t` |
-| `POST /alerts/update` | public | alerts | field `t`; filters, frequency |
+| `POST /alerts/update` | public | alerts | field `t`; frequency only in 0.4.0 (a visitor saves a new search to change filters) |
 | `GET /alerts/unsubscribe/{token}` | public | alerts | `{token}` is the mail token from the mail body link; also the manage link in digests; 303 to `alerts_path?t=<view token>`, no change to the alert (mints a fresh view token; the scanner prefetch race above applies, accepted); the manage view masks the email |
 | `POST /alerts/unsubscribe` | public | alerts | field `t`, the view token, like the other alerts POST routes; form POST from the manage view; the unsubscribe link lives in the mail body only (the mail API has no headers) |
 | `GET /admin/status` | owner+editor | scaffold | |
@@ -207,6 +208,8 @@ Schema `plugin_listings`, goose Up only, append, never renumber. Value is the mi
 | `lst_alert_sends` | `004_alerts.sql` | alerts | alert_id, entity_id, sent_at |
 | `lst_alert_limits` | `004_alerts.sql` | alerts | key_hash, kind (`addr`, `net`, `email`), day, count; at most 1 pending confirm per email per 24 h, nothing new is stored while one is pending |
 | `lst_entries` columns | `005_search.sql` | search | adds `path` (from the entity) and `photo` (first string of `gallery`: an https address or a site path), and an index on `area_id` |
+| `lst_entries` columns | `004_alerts.sql` | alerts | adds `previous_status` and `status_changed_at`, set by the index upsert when the status changes (the back-on-market trigger) |
+| `lst_alerts` columns | `004_alerts.sql` | alerts | adds `checked_at`, `confirm_sent_at`, `renewal_sent_at` |
 
 ## 12. Entry attrs
 

@@ -9,7 +9,7 @@ import (
 
 func TestReadmeSections(t *testing.T) {
 	readme := readFile(t, "README.md")
-	for _, h := range []string{"Use", "Enquiries", "Search", "Mail", "Settings", "Permissions", "Data kept", "Index updates", "Inventory", "Limits", "Contract", "Build", "License"} {
+	for _, h := range []string{"Use", "Enquiries", "Search", "Alerts", "Mail", "Settings", "Permissions", "Data kept", "Index updates", "Inventory", "Limits", "Contract", "Build", "License"} {
 		if !strings.Contains(readme, "\n## "+h+"\n") {
 			t.Errorf("README has no %q section", h)
 		}
@@ -24,8 +24,8 @@ func TestReadmeSections(t *testing.T) {
 // Every permission is explained in the README.
 func TestReadmeExplainsPermissions(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Permissions) != 7 {
-		t.Fatalf("permissions = %v, want 7", m.Permissions)
+	if len(m.Permissions) != 8 {
+		t.Fatalf("permissions = %v, want 8", m.Permissions)
 	}
 	_, after, ok := strings.Cut(readFile(t, "README.md"), "## Permissions")
 	if !ok {
@@ -82,5 +82,67 @@ func TestReadmeExplainsEnquiryColumns(t *testing.T) {
 	}
 	if cols != 15 {
 		t.Errorf("columns parsed = %d, want 15", cols)
+	}
+}
+
+// Data kept names every column of lst_alerts, lst_alert_sends and lst_alert_limits,
+// and the two status columns added to lst_entries.
+func TestReadmeExplainsAlertColumns(t *testing.T) {
+	sql, err := os.ReadFile("migrations/004_alerts.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, after, ok := strings.Cut(readFile(t, "README.md"), "\n## Data kept\n")
+	if !ok {
+		t.Fatal("README has no Data kept section")
+	}
+	section, _, _ := strings.Cut(after, "\n## ")
+	cols := 0
+	for _, table := range []string{"lst_alerts", "lst_alert_sends", "lst_alert_limits"} {
+		body := regexp.MustCompile(`(?s)CREATE TABLE ` + table + ` \((.*?)\n\);`).FindStringSubmatch(string(sql))
+		if body == nil {
+			t.Fatalf("no %s table in 004_alerts.sql", table)
+		}
+		for _, line := range strings.Split(body[1], "\n") {
+			f := strings.Fields(line)
+			if len(f) == 0 || f[0] == "PRIMARY" {
+				continue
+			}
+			cols++
+			if !strings.Contains(section, "`"+strings.TrimSuffix(f[0], ",")+"`") {
+				t.Errorf("README Data kept does not explain %s.%s", table, f[0])
+			}
+		}
+	}
+	if cols != 15+3+4 {
+		t.Errorf("columns parsed = %d, want 22", cols)
+	}
+	for _, col := range []string{"previous_status", "status_changed_at"} {
+		if !strings.Contains(section, "`"+col+"`") {
+			t.Errorf("README Data kept does not explain lst_entries.%s", col)
+		}
+	}
+	for _, word := range []string{"7 days", "12 months", "14 days", "400 days", "two days"} {
+		if !strings.Contains(section, word) {
+			t.Errorf("README Data kept does not state the retention %q", word)
+		}
+	}
+}
+
+// The README explains client.key and lists the alert settings in the Alerts
+// section's words, and the changelog has the 0.4.0 entry.
+func TestReadmeAndChangelogCoverAlerts(t *testing.T) {
+	m := loadManifest(t)
+	if m.Version != "0.4.0" {
+		t.Fatalf("version = %s", m.Version)
+	}
+	if !strings.Contains(readFile(t, "CHANGELOG.md"), "\n## 0.4.0\n") {
+		t.Error("CHANGELOG has no 0.4.0 entry")
+	}
+	readme := readFile(t, "README.md")
+	for _, key := range []string{"alerts_path", "alert_frequency", "alerts_digest_per_run", "alerts_per_visitor_day", "alerts_per_network_day", "client.key", "List-Unsubscribe"} {
+		if !strings.Contains(readme, key) {
+			t.Errorf("README does not mention %s", key)
+		}
 	}
 }

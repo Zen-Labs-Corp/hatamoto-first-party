@@ -1,0 +1,20 @@
+{{define "section-listing_alerts"}}{{$c := .Content}}{{if $c.lst}}{{$l := $c.lst}}<section class="lst lst-alerts">
+{{with $l.message}}<p class="lst-alerts-message" role="status">{{.}}</p>{{end}}
+{{with $l.manage}}{{$m := .}}<h2 class="lst-alerts-title">{{.title}}</h2>
+<p class="lst-alerts-email">{{.email}}</p>
+<ul class="lst-alerts-list">{{range .alerts}}<li class="lst-alert-item"><span class="lst-alert-title">{{.title}}</span>{{if .pending}} <span class="lst-alert-state">{{$m.pending_text}}</span>{{end}}
+<form method="post" action="{{$m.base}}/update"><input type="hidden" name="t" value="{{$m.t}}"><input type="hidden" name="id" value="{{.id}}"><select name="frequency">{{range .freqs}}{{if .sel}}<option value="{{.v}}" selected>{{.l}}</option>{{else}}<option value="{{.v}}">{{.l}}</option>{{end}}{{end}}</select> <button type="submit">{{$m.change}}</button></form>
+{{if .can_confirm}}<form method="post" action="{{$m.base}}/confirm"><input type="hidden" name="t" value="{{$m.t}}"><input type="hidden" name="id" value="{{.id}}"><button type="submit">{{.confirm_label}}</button></form>
+{{end}}<form method="post" action="{{$m.base}}/unsubscribe"><input type="hidden" name="t" value="{{$m.t}}"><input type="hidden" name="id" value="{{.id}}"><button type="submit">{{$m.delete}}</button></form></li>
+{{end}}</ul>
+<form method="post" action="{{$m.base}}/unsubscribe"><input type="hidden" name="t" value="{{$m.t}}"><input type="hidden" name="all" value="1"><button type="submit">{{$m.delete_all}}</button></form>{{end}}
+{{with $l.alert}}<form method="post" action="{{.action}}" class="lst-alert-form">
+<p class="lst-alert-title">{{.summary}}</p>
+<label class="lst-alert-email">{{.email_label}} <input type="email" name="email" required maxlength="254" autocomplete="email"></label>
+<label>{{if .daily_on}}<input type="radio" name="frequency" value="daily" checked>{{else}}<input type="radio" name="frequency" value="daily">{{end}} {{.daily}}</label>
+<label>{{if .instant_on}}<input type="radio" name="frequency" value="instant" checked>{{else}}<input type="radio" name="frequency" value="instant">{{end}} {{.instant}}</label>
+<input type="hidden" name="s" value="{{.s}}">
+<button type="submit">{{.create}}</button>
+<p class="lst-alert-note">{{.note}}</p>
+</form>{{end}}
+</section>{{end}}{{end}}
