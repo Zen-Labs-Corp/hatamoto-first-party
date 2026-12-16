@@ -4,7 +4,7 @@ Sets a site up for a used-car dealer: your stock with search, a page for every c
 requests, finance with a representative example, part exchange and stock alerts. It uses the
 `listings` plugin, plus `reviews`, `form-alerts`, `crm-sync`, `share-buttons` and `appointments`, the
 `hinata` theme, one content type, four forms, 19 pages and a header and a footer menu. It needs a
-Hatamoto with the `kit.forms` and `plugin.page-sections` features (`sdk ^0.33`). Plugin details:
+Hatamoto with the `kit.forms`, `kit.theme-settings` and `plugin.page-sections` features (`sdk ^0.33`). Plugin details:
 [listings](../../plugins/listings/README.md), [reviews](../../plugins/reviews/README.md),
 [form-alerts](../../plugins/form-alerts/README.md), [crm-sync](../../plugins/crm-sync/README.md),
 [share-buttons](../../plugins/share-buttons/README.md),
@@ -28,7 +28,8 @@ Hatamoto with the `kit.forms` and `plugin.page-sections` features (`sdk ^0.33`).
 - Header menu: Used cars, Finance, Part exchange, Sell your car, Reviews, About, Contact. Footer menu:
   Recently sold, Test drives, Warranty, Delivery, Stock alerts, Complaints, How we are paid, Privacy,
   Terms. A location that already holds a menu is kept: add the items by hand.
-- The six plugins and the `hinata` theme, from the registry.
+- The six plugins and the `hinata` theme, from the registry, with the theme's `listing_archive_url`
+  set to `/used-cars` (kept if you already set it).
 
 Not included: sample cars, a map, payments, plugin settings and legal text. The legal text depends
 on who runs the dealership: write it yourself.

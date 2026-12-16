@@ -7,6 +7,7 @@
   "description": "Stock search, a page for every car, test drive requests, finance with a representative example and part exchange, with every lead in one inbox.",
   "requires": [
     "kit.forms",
+    "kit.theme-settings",
     "plugin.page-sections"
   ],
   "plugins": [
@@ -48,6 +49,11 @@
       "activate": true
     }
   ],
+  "theme_settings": {
+    "hinata": {
+      "listing_archive_url": "/used-cars"
+    }
+  },
   "menus": [
     {
       "location": "header",
