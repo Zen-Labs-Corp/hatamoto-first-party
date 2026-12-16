@@ -13,6 +13,8 @@ func confirmHost(t *testing.T, outcome, status string) *fakeHost {
 		switch {
 		case strings.HasPrefix(c.sql, "WITH h AS (SELECT id FROM tb_holds"):
 			return `{"outcome":"` + outcome + `"}`, nil
+		case strings.HasPrefix(c.sql, "SELECT to_jsonb(count(*)) FROM tb_bookings WHERE email"):
+			return `0`, nil
 		case strings.HasPrefix(c.sql, "SELECT to_jsonb((SELECT status"):
 			return `"` + status + `"`, nil
 		}

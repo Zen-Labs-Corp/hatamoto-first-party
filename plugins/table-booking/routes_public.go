@@ -228,6 +228,8 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return see303(pathConfirmed, q)
 	case "duplicate":
 		return see303(pathConfirmed, url.Values{"t": {t}})
+	case "limit":
+		return see303(pathDetails, url.Values{"t": {t}, "step": {"limit"}})
 	}
 	return f.back("lapsed")
 }

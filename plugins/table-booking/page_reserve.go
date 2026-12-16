@@ -17,6 +17,7 @@ var stepMessage = map[string]string{
 	"busy":    "We are very busy right now. Please try again in a few minutes.",
 	"lapsed":  "Your held table was released. Please choose a time again.",
 	"error":   "Something went wrong. Please try again.",
+	"limit":   "There are too many bookings for this email today. Please contact us.",
 	"nonote":  "We could not keep your dietary note. Please tell us when you arrive.",
 	"changed": "Your booking was changed. We have sent you an email.",
 	"same":    "Your booking is already at that time.",

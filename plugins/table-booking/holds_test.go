@@ -29,6 +29,8 @@ func holdHost(t *testing.T, holdAnswer func(n int) (string, error)) *fakeHost {
 			return `{"released":0}`, nil
 		case strings.HasPrefix(c.sql, "SELECT to_jsonb((SELECT count(*) FROM tb_holds"):
 			return `false`, nil
+		case strings.HasPrefix(c.sql, "SELECT to_jsonb(count(*)) FROM tb_bookings WHERE email"):
+			return `0`, nil
 		case strings.HasPrefix(c.sql, "WITH svc AS"):
 			return holdDoc, nil
 		case strings.HasPrefix(c.sql, "WITH p AS"):

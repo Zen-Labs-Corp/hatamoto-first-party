@@ -268,3 +268,29 @@ func TestConfirmKeepsExistingGuestPG(t *testing.T) {
 		t.Errorf("the booking must keep its own name")
 	}
 }
+
+func TestConfirmCapsBookingsPerEmailPG(t *testing.T) {
+	e := openPG(t)
+	id := newGuestPG(t, e, maxBookingsPerEmailDay+1)
+	var last string
+	for i := 0; i < maxBookingsPerEmailDay+1; i++ {
+		res, err := hold(dinnerReq("19:00", 2, id))
+		if err != nil || res.Status != "held" {
+			t.Fatalf("hold %d = %+v, %v", i, res, err)
+		}
+		last = confirmHeld(t, res.Secret)
+		if i < maxBookingsPerEmailDay {
+			if last != "confirmed" && last != "confirmed_no_note" {
+				t.Fatalf("confirm %d = %q", i, last)
+			}
+			// cancelled bookings count too, so cancel-and-repeat is capped
+			seed(t, e, `UPDATE tb_bookings SET status = 'cancelled' WHERE status = 'confirmed'`)
+		}
+	}
+	if last != "limit" {
+		t.Errorf("confirm past the cap = %q, want limit", last)
+	}
+	if n := count(t, e, `SELECT count(*) FROM tb_mail_queue WHERE kind = 'confirm'`); n != maxBookingsPerEmailDay {
+		t.Errorf("confirm mails = %d, want %d", n, maxBookingsPerEmailDay)
+	}
+}

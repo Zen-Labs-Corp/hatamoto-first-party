@@ -184,15 +184,32 @@ SELECT jsonb_build_object('outcome', CASE WHEN EXISTS (SELECT 1 FROM u) THEN 'co
 // bookingStatusSQL ($1 booking) is the status of a booking, or null.
 const bookingStatusSQL = `SELECT to_jsonb((SELECT status FROM tb_bookings WHERE id = $1::bigint))`
 
+// maxBookingsPerEmailDay caps the bookings one address can confirm in 24
+// hours, cancelled ones included, so confirm and cancel in a loop cannot mail
+// an address without end.
+const maxBookingsPerEmailDay = 5
+
+// emailDayCountSQL ($1 booking, $2 email) counts the other bookings of the
+// address confirmed in the last 24 hours.
+const emailDayCountSQL = `SELECT to_jsonb(count(*)) FROM tb_bookings WHERE email = lower($2::text) AND id <> $1::bigint AND confirmed_at > now() - interval '24 hours'`
+
 // confirm completes a held booking with the guest's details. The outcome is
 // confirmed, confirmed_no_note (the dietary note could not be sealed and was
 // not kept), duplicate (already confirmed), or lapsed (the hold is gone or
-// its table was taken by another guest). t is the manage secret, sealed for
+// its table was taken by another guest) or limit (the address has too many
+// bookings today). t is the manage secret, sealed for
 // later mail.
 func confirm(b *bookingView, t string, g guestIn) (string, error) {
 	s, err := readEngineSettings()
 	if err != nil {
 		return "", err
+	}
+	var today int
+	if err := dbJSON(emailDayCountSQL, &today, b.ID, g.Email); err != nil {
+		return "", err
+	}
+	if today >= maxBookingsPerEmailDay {
+		return "limit", nil
 	}
 	id := strconv.FormatInt(b.ID, 10)
 	var tokenSealed, dietSealed any
