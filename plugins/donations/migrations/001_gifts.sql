@@ -25,6 +25,7 @@ CREATE TABLE gifts (
   tribute_name text NOT NULL DEFAULT '' CHECK (length(tribute_name) <= 120),
   amount_minor bigint NOT NULL CHECK (amount_minor > 0),
   currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+  marketing_consent boolean NOT NULL DEFAULT false,
   frequency text NOT NULL DEFAULT 'one_off' CHECK (frequency IN ('one_off', 'monthly', 'yearly', 'weekly')),
   designation_kind text NOT NULL CHECK (designation_kind IN ('fund', 'entry')),
   designation_ref text NOT NULL CHECK (length(designation_ref) <= 300),

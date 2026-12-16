@@ -40,12 +40,15 @@ const (
 	claimEventSQL  = `INSERT INTO stripe_events (event_id, type) VALUES ($1, $2) ON CONFLICT (event_id) DO NOTHING`
 	eventStateSQL  = `SELECT jsonb_build_object('outcome', outcome) FROM stripe_events WHERE event_id = $1`
 	finishEventSQL = `UPDATE stripe_events SET outcome = $2, gift_id = $3 WHERE event_id = $1`
-	markPaidSQL    = `UPDATE gifts SET status = 'paid', paid_at = now(), payment_intent = $3::text
+	markPaidSQL    = `WITH g AS (UPDATE gifts SET status = 'paid', paid_at = now(), payment_intent = $3::text
 WHERE id = $1::bigint AND stripe_session_id = $2::text AND status IN ('pending', 'expired') AND amount_minor = $4::bigint AND currency = upper($5::text)
-RETURNING jsonb_build_object('id', id, 'first_name', first_name, 'last_name', last_name,
- 'email', COALESCE((SELECT email FROM donors WHERE donors.id = gifts.donor_id), ''),
- 'tribute', tribute_name, 'label', designation_label, 'currency', currency,
- 'amount_minor', amount_minor, 'paid_at', paid_at)`
+RETURNING id, donor_id, marketing_consent, first_name, last_name, tribute_name, designation_label, currency, amount_minor, paid_at),
+c AS (UPDATE donors SET marketing_consent = true, consent_at = COALESCE(consent_at, now())
+ FROM g WHERE donors.id = g.donor_id AND g.marketing_consent)
+SELECT jsonb_build_object('id', g.id, 'first_name', g.first_name, 'last_name', g.last_name,
+ 'email', COALESCE((SELECT email FROM donors WHERE donors.id = g.donor_id), ''),
+ 'tribute', g.tribute_name, 'label', g.designation_label, 'currency', g.currency,
+ 'amount_minor', g.amount_minor, 'paid_at', g.paid_at) FROM g`
 	pendingGiftSQL = `SELECT jsonb_build_object('n', count(*)) FROM gifts WHERE id = $1::bigint AND stripe_session_id = $2::text AND status = 'pending'`
 	markFailedSQL  = `UPDATE gifts SET status = 'failed' WHERE id = $1::bigint AND stripe_session_id = $2::text AND status = 'pending'`
 	markRefundSQL  = `UPDATE gifts SET refunded_minor = $2::bigint, status = CASE WHEN $3::boolean THEN 'refunded' ELSE status END

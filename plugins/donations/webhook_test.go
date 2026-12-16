@@ -25,7 +25,7 @@ func newHookEnv(t *testing.T) *hookEnv {
 	h := &hookEnv{fakeHost: newFakeHost(t), execN: map[string]int64{}, rows: map[string]string{}, outcome: "paid"}
 	h.settings = `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret +
 		`","receipt_sender_name":"Example Trust","notify_mode":"each","notify_email":"owner@example.org"}`
-	h.rows["UPDATE gifts SET status = 'paid'"] = `{"id":7,"first_name":"Ada","last_name":"L","email":"donor@example.org","tribute":"","label":"Roof fund","currency":"GBP","amount_minor":2500,"paid_at":"2027-01-02T15:04:05Z"}`
+	h.rows["WITH g AS (UPDATE gifts SET status = 'paid'"] = `{"id":7,"first_name":"Ada","last_name":"L","email":"donor@example.org","tribute":"","label":"Roof fund","currency":"GBP","amount_minor":2500,"paid_at":"2027-01-02T15:04:05Z"}`
 	h.rows["SELECT jsonb_build_object('n'"] = `{"n":1}`
 	h.answer = func(c call) (string, error) {
 		if h.failOn != "" && strings.HasPrefix(c.sql, h.failOn) {
@@ -161,7 +161,7 @@ func TestWebhookClaimsBeforeEffect(t *testing.T) {
 		switch {
 		case strings.HasPrefix(c.sql, "INSERT INTO stripe_events"):
 			claim = i
-		case strings.HasPrefix(c.sql, "UPDATE gifts SET status = 'paid'") && effect < 0:
+		case strings.HasPrefix(c.sql, "WITH g AS (UPDATE gifts SET status = 'paid'") && effect < 0:
 			effect = i
 		case strings.HasPrefix(c.sql, "UPDATE stripe_events"):
 			finish = i
@@ -181,7 +181,7 @@ func TestWebhookPaidOnce(t *testing.T) {
 	if status, out := hook(t, body); status != 200 || out != `{"status":"paid"}` {
 		t.Fatalf("%d %s", status, out)
 	}
-	up := h.stmts("UPDATE gifts SET status = 'paid'")
+	up := h.stmts("WITH g AS (UPDATE gifts SET status = 'paid'")
 	if len(up) != 1 || up[0].args[0] != int64(7) || up[0].args[1] != "cs_test_a1" || up[0].args[2] != "pi_test_1" ||
 		up[0].args[3] != int64(2500) || up[0].args[4] != "gbp" {
 		t.Errorf("update %+v", up)
@@ -212,12 +212,12 @@ func TestWebhookPendingClaimReruns(t *testing.T) {
 	h := newHookEnv(t)
 	h.execN["INSERT INTO stripe_events"] = 0
 	h.outcome = "pending"
-	h.rows["UPDATE gifts SET status = 'paid'"] = "" // no row
+	h.rows["WITH g AS (UPDATE gifts SET status = 'paid'"] = "" // no row
 	h.answer = func(c call) (string, error) {
 		switch {
 		case strings.Contains(c.sql, "'outcome', outcome"):
 			return `{"outcome":"pending"}`, nil
-		case strings.HasPrefix(c.sql, "UPDATE gifts SET status = 'paid'"):
+		case strings.HasPrefix(c.sql, "WITH g AS (UPDATE gifts SET status = 'paid'"):
 			return "", errNoRows
 		case strings.HasPrefix(c.sql, "SELECT jsonb_build_object('n'"):
 			return `{"n":0}`, nil
@@ -228,7 +228,7 @@ func TestWebhookPendingClaimReruns(t *testing.T) {
 	if status != 200 || out != `{"status":"noop"}` {
 		t.Fatalf("%d %s", status, out)
 	}
-	if len(h.stmts("UPDATE gifts SET status = 'paid'")) != 1 || len(h.mails) != 0 {
+	if len(h.stmts("WITH g AS (UPDATE gifts SET status = 'paid'")) != 1 || len(h.mails) != 0 {
 		t.Error("rerun")
 	}
 }
@@ -237,7 +237,7 @@ func TestWebhookMismatchSendsNoMail(t *testing.T) {
 	h := newHookEnv(t)
 	inner := h.answer
 	h.answer = func(c call) (string, error) {
-		if strings.HasPrefix(c.sql, "UPDATE gifts SET status = 'paid'") {
+		if strings.HasPrefix(c.sql, "WITH g AS (UPDATE gifts SET status = 'paid'") {
 			return "", errNoRows
 		}
 		return inner(c)
@@ -326,7 +326,7 @@ func TestWebhookMailErrorStillOK(t *testing.T) {
 
 func TestWebhookEffectErrorIs503(t *testing.T) {
 	h := newHookEnv(t)
-	h.failOn = "UPDATE gifts SET status = 'paid'"
+	h.failOn = "WITH g AS (UPDATE gifts SET status = 'paid'"
 	status, out := hook(t, eventBody("evt_1", paidEvent, sessionObj("paid", 2500, "gbp")))
 	if status != 503 || len(h.stmts("UPDATE stripe_events")) != 0 {
 		t.Errorf("%d %s", status, out)
@@ -345,5 +345,12 @@ func TestWebhookBodyHasNoSecretOrEmail(t *testing.T) {
 		if strings.Contains(out, testStripeSecret) || strings.Contains(out, testStripeKey) || strings.Contains(out, "@") {
 			t.Errorf("body %s", out)
 		}
+	}
+}
+
+// A paid gift applies its stored consent to the donor in the same statement.
+func TestWebhookAppliesConsentOnPayment(t *testing.T) {
+	if !strings.Contains(markPaidSQL, "UPDATE donors SET marketing_consent = true") || !strings.Contains(markPaidSQL, "g.marketing_consent") {
+		t.Errorf("markPaidSQL must apply the gift's consent: %s", markPaidSQL)
 	}
 }

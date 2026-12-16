@@ -23,14 +23,14 @@ const (
 	msgEmail      = "Enter your email address, for your receipt."
 	msgBusy       = "Many people are giving right now. Please try again in a minute."
 	msgProvider   = "Payments are not available right now. Please try again in a few minutes."
-	insertGiftSQL = `WITH d AS (INSERT INTO donors (email, email_lc, marketing_consent, consent_at, last_gift_at)
- VALUES ($1::text, lower($1::text), $2::boolean, CASE WHEN $2::boolean THEN now() END, now())
- ON CONFLICT (email_lc) DO UPDATE SET last_gift_at = now(),
-  marketing_consent = donors.marketing_consent OR EXCLUDED.marketing_consent,
-  consent_at = COALESCE(donors.consent_at, EXCLUDED.consent_at)
+	// The consent choice is kept on the gift; the webhook applies it to the
+	// donor once the gift is paid.
+	insertGiftSQL = `WITH d AS (INSERT INTO donors (email, email_lc, last_gift_at)
+ VALUES ($1::text, lower($1::text), now())
+ ON CONFLICT (email_lc) DO UPDATE SET last_gift_at = now()
  RETURNING id)
-INSERT INTO gifts (donor_id, first_name, last_name, tribute_name, amount_minor, currency, designation_kind, designation_ref, designation_label)
-SELECT d.id, $3::text, $4::text, $5::text, $6::bigint, $7::text, $8::text, $9::text, $10::text FROM d
+INSERT INTO gifts (donor_id, marketing_consent, first_name, last_name, tribute_name, amount_minor, currency, designation_kind, designation_ref, designation_label)
+SELECT d.id, $2::boolean, $3::text, $4::text, $5::text, $6::bigint, $7::text, $8::text, $9::text, $10::text FROM d
 RETURNING jsonb_build_object('id', id)`
 	attachSessionSQL = `UPDATE gifts SET stripe_session_id = $2::text, checkout_url = $3::text WHERE id = $1::bigint AND status = 'pending'`
 )

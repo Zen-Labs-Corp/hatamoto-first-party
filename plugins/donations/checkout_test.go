@@ -298,3 +298,14 @@ func TestServeRoutes(t *testing.T) {
 		t.Errorf("unknown route: %d", res.Status)
 	}
 }
+
+// The consent choice must not reach the donor row before the gift is paid.
+func TestCheckoutStoresConsentOnGiftOnly(t *testing.T) {
+	h, _ := checkoutEnv(t, "")
+	post(goodBody(url.Values{"news": {"on"}}))
+	ins := h.calls[0]
+	donor, gift, _ := strings.Cut(ins.sql, "INSERT INTO gifts")
+	if strings.Contains(donor, "marketing_consent") || !strings.Contains(gift, "marketing_consent") || ins.args[1] != true {
+		t.Errorf("consent must be stored on the gift only: %s", ins.sql)
+	}
+}
