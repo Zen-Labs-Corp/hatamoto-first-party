@@ -114,3 +114,12 @@ func TestGiftAidCSVDeclarationOrder(t *testing.T) {
 		t.Errorf("giftAidCSVSQL does not prefer the gift's own declaration:\n%s", giftAidCSVSQL)
 	}
 }
+
+func TestGiftAidCapCellKeepsLimit(t *testing.T) {
+	if got := []rune(capCell("="+strings.Repeat("a", 60), 35)); len(got) != 35 || got[0] != '\'' {
+		t.Errorf("capCell = %q (%d runes)", string(got), len(got))
+	}
+	if got := capCell(strings.Repeat("-", 50), 40); len([]rune(got)) != 40 {
+		t.Errorf("house = %d runes", len([]rune(got)))
+	}
+}

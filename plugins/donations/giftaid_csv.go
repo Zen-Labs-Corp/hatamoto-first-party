@@ -73,8 +73,8 @@ func giftAidCSV(rows []giftAidRow, maxBytes int) (string, bool, error) {
 	}
 	for _, g := range sorted {
 		rec := []string{
-			"", csvCell(capRunes(g.FirstName, 35)), csvCell(capRunes(g.LastName, 35)), csvCell(capRunes(g.House, 40)),
-			csvCell(capRunes(g.Postcode, 8)), "", "", g.PaidAt.UTC().Format("02/01/06"), decimalAmount(g.AmountMinor, "GBP"),
+			"", capCell(g.FirstName, 35), capCell(g.LastName, 35), capCell(g.House, 40),
+			capCell(g.Postcode, 8), "", "", g.PaidAt.UTC().Format("02/01/06"), decimalAmount(g.AmountMinor, "GBP"),
 		}
 		if err := w.Write(rec); err != nil {
 			return "", false, err
@@ -138,3 +138,7 @@ func serveGiftAidCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 		"Cache-Control":       "no-store",
 	}}
 }
+
+// capCell escapes s for a spreadsheet, then cuts to n runes, so the quote
+// csvCell may add never pushes the cell past the HMRC limit.
+func capCell(s string, n int) string { return capRunes(csvCell(s), n) }
