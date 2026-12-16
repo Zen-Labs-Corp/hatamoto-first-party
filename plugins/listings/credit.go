@@ -52,6 +52,14 @@ func creditMaths(price, deposit int64, months int, c creditTerms) (creditExample
 		p, total = int64(math.Round(exact)), int64(math.Round(exact*float64(months)))
 	}
 	last := total - (n-1)*p
+	if last <= 0 {
+		// Rounding up overshot: pay the floor each month, the last takes the rest.
+		p = total / n
+		last = total - (n-1)*p
+	}
+	if p < 1 {
+		return creditExample{}, false // too small to split into whole-unit payments
+	}
 	interest := total + final - fin
 	rate := (2*interest*120000 + fin*n) / (2 * fin * n)
 	ex := creditExample{

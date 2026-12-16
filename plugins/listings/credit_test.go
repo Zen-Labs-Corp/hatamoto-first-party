@@ -45,6 +45,42 @@ func TestCreditMaths(t *testing.T) {
 	}
 }
 
+// A tiny credit over a long term must never give a negative or zero last payment.
+func TestCreditMathsTiny(t *testing.T) {
+	cases := []struct {
+		name           string
+		price, deposit int64
+		months         int
+		apr            int
+		regular, last  int64
+		count          int
+		refused        bool
+	}{
+		{"2 units 60 months", 200, 100, 60, 0, 1, 41, 59, false},
+		{"5 minor 60 months", 105, 100, 60, 0, 0, 0, 0, true},
+		{"2 units 60 months apr", 200, 100, 60, 990, 1, 0, 0, false},
+	}
+	for _, c := range cases {
+		ex, ok := creditMaths(c.price, c.deposit, c.months, creditTerms{APRbp: c.apr})
+		if ok == c.refused {
+			t.Errorf("%s: ok = %v", c.name, ok)
+			continue
+		}
+		if !ok {
+			continue
+		}
+		if ex.Regular < 1 || ex.Last < 0 {
+			t.Errorf("%s: got %+v", c.name, ex)
+		}
+		if got := ex.DepositMinor + ex.Regular*int64(ex.RegularCount) + ex.Last + ex.FinalMinor; got != ex.TotalPayable {
+			t.Errorf("%s: parts add to %d, total %d", c.name, got, ex.TotalPayable)
+		}
+		if c.apr == 0 && (ex.Regular != c.regular || ex.Last != c.last) {
+			t.Errorf("%s: got %+v", c.name, ex)
+		}
+	}
+}
+
 func TestCreditMathsRefuses(t *testing.T) {
 	ok := creditTerms{APRbp: 990}
 	cases := []struct {
