@@ -53,7 +53,7 @@ func TestExpGuestsAndDuration(t *testing.T) {
 		want   string
 	}{
 		{2.0, 8.0, "2 to 8 guests"}, {4.0, 4.0, "4 guests"}, {nil, 8.0, "Up to 8 guests"},
-		{2.0, nil, "From 2 guests"}, {nil, nil, ""}, {0.0, 51.0, ""}, {2.5, "x", ""},
+		{2.0, nil, "From 2 guests"}, {nil, nil, ""}, {0.0, 60.0, "1 to 50 guests"}, {nil, 60.0, "Up to 50 guests"}, {8.0, 2.0, ""}, {2.5, "x", "From 2 guests"},
 	} {
 		if got := expGuestsText(c.lo, c.hi); got != c.want {
 			t.Errorf("guests(%v,%v) = %q, want %q", c.lo, c.hi, got, c.want)
@@ -62,10 +62,44 @@ func TestExpGuestsAndDuration(t *testing.T) {
 	for _, c := range []struct {
 		v    any
 		want string
-	}{{90.0, "90 min"}, {180.0, "3 h"}, {10.0, ""}, {721.0, ""}, {nil, ""}} {
-		v, _ := expCardFrom(entry{Slug: "x", Attributes: map[string]any{"code": "x", "duration_minutes": c.v}}, "EUR")
+	}{{90.0, "90 min"}, {180.0, "3 h"}, {10.0, "15 min"}, {721.0, "12 h"}, {nil, ""}} {
+		v, _ := expCardFrom(entry{Slug: "x", Attributes: map[string]any{"code": "x", "price_per_person": "50", "duration_minutes": c.v}}, "EUR")
 		if v.Duration != c.want {
 			t.Errorf("duration(%v) = %q, want %q", c.v, v.Duration, c.want)
 		}
+	}
+}
+
+func TestBuildExpCardsOnlyBookable(t *testing.T) {
+	ok := map[string]any{"code": "ok", "price_per_person": "50"}
+	with := func(k string, v any) map[string]any {
+		m := map[string]any{"code": "x", "price_per_person": "50"}
+		m[k] = v
+		return m
+	}
+	opt := func(l, p string) []any { return []any{map[string]any{"label": l, "price": p}} }
+	for name, a := range map[string]map[string]any{
+		"options only":  {"code": "x", "price_options": opt("A", "38")},
+		"bad price":     with("price_per_person", "38.5"),
+		"blank label":   with("price_options", opt(" ", "38")),
+		"long label":    with("price_options", opt(string(make([]byte, 61)), "38")),
+		"bad opt price": with("price_options", opt("A", "oops")),
+	} {
+		if got := buildExpCards([]entry{{Slug: "x", Status: "published", Attributes: a}}, "EUR"); len(got) != 0 {
+			t.Errorf("%s: listed %+v", name, got)
+		}
+	}
+	if got := buildExpCards([]entry{{Slug: "ok", Status: "published", Attributes: ok}}, "EUR"); len(got) != 1 {
+		t.Errorf("valid entry not listed: %+v", got)
+	}
+}
+
+func TestExpCardNameFallback(t *testing.T) {
+	a := map[string]any{"code": "dinner", "price_per_person": "50"}
+	if v, _ := expCardFrom(entry{Name: " ", Attributes: a}, "EUR"); v.Name != "dinner" {
+		t.Errorf("name = %q, want code", v.Name)
+	}
+	if v, _ := expCardFrom(entry{Name: " ", Slug: "the-dinner", Attributes: a}, "EUR"); v.Name != "the-dinner" {
+		t.Errorf("name = %q, want slug", v.Name)
 	}
 }

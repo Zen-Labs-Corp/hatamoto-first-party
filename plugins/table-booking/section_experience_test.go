@@ -52,10 +52,10 @@ func TestSectionExperienceCardsLowestOption(t *testing.T) {
 	}
 }
 
-func TestSectionExperienceCardsNoPhotoNoPrice(t *testing.T) {
-	expCardHost(t, `{"items":[{"slug":"x","name":"X","status":"published","attributes":{"code":"x","price_per_person":"oops","gallery":["javascript:alert(1)"]}}],"next_cursor":null}`)
+func TestSectionExperienceCardsNoPhoto(t *testing.T) {
+	expCardHost(t, `{"items":[{"slug":"x","name":"X","status":"published","attributes":{"code":"x","price_per_person":"40","gallery":["javascript:alert(1)"]}}],"next_cursor":null}`)
 	m := markup(renderSection(t, "experience_cards", nil))
-	if strings.Contains(m, "<img") || strings.Contains(m, "per guest") || !strings.Contains(m, `href="/reserve?exp=x"`) {
+	if strings.Contains(m, "<img") || !strings.Contains(m, "From €40 per guest") || !strings.Contains(m, `href="/reserve?exp=x"`) {
 		t.Errorf("card = %s", m)
 	}
 }
@@ -68,5 +68,12 @@ func TestSectionExperienceCardsEmpty(t *testing.T) {
 	expCardHost(t, `{"items":[{"slug":"x","name":"X","status":"published","attributes":{}}],"next_cursor":null}`)
 	if out := strings.TrimSpace(renderSection(t, "experience_cards", nil)); out != "" {
 		t.Errorf("no valid experience printed %q", out)
+	}
+}
+
+func TestSectionExperienceCardsSkipsUnbookable(t *testing.T) {
+	expCardHost(t, `{"items":[{"slug":"x","name":"X","status":"published","attributes":{"code":"x","price_options":[{"label":"A","price":"38"}]}}],"next_cursor":null}`)
+	if out := strings.TrimSpace(renderSection(t, "experience_cards", nil)); out != "" {
+		t.Errorf("options-only entry printed %q", out)
 	}
 }

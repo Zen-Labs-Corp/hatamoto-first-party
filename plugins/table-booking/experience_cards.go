@@ -32,8 +32,9 @@ func listExpCards() ([]expCardView, error) {
 }
 
 // buildExpCards turns entries into cards. It is pure: no host calls. An entry
-// that is not published or has no valid code is skipped: the Book link needs
-// the code.
+// that is not published, has no valid code, or that /reserve would refuse
+// (no valid price_per_person, a bad price option) is skipped, so every card's
+// Book link works.
 func buildExpCards(es []entry, cur string) []expCardView {
 	type ordered struct {
 		v     expCardView
@@ -64,6 +65,9 @@ func expCardFrom(e entry, cur string) (expCardView, bool) {
 	if e.Status != "" && e.Status != "published" || !experienceCodeRe.MatchString(code) {
 		return expCardView{}, false
 	}
+	if !expBookable(a, cur) {
+		return expCardView{}, false
+	}
 	v := expCardView{
 		Code: code, Name: clip(strings.TrimSpace(e.Name)), URL: e.URL,
 		Summary: clip(attrString(a["summary"])),
@@ -76,7 +80,10 @@ func expCardFrom(e entry, cur string) (expCardView, bool) {
 	if v.Name == "" {
 		v.Name = e.Slug
 	}
-	if n, ok := expWhole(a["duration_minutes"], 15, 720); ok {
+	if v.Name == "" {
+		v.Name = code
+	}
+	if n, ok := attrNum(a["duration_minutes"], 15, 720); ok {
 		v.Duration = fmt.Sprintf("%d min", n)
 		if n%60 == 0 {
 			v.Duration = fmt.Sprintf("%d h", n/60)
@@ -86,6 +93,23 @@ func expCardFrom(e entry, cur string) (expCardView, bool) {
 		v.Photo = safePhoto(g[0])
 	}
 	return v, true
+}
+
+// expBookable applies the price rules loadExperience does: a valid
+// price_per_person and a valid label and price on every option.
+func expBookable(a map[string]any, cur string) bool {
+	if _, ok := toMinor(attrString(a["price_per_person"]), cur); !ok {
+		return false
+	}
+	opts, _ := a["price_options"].([]any)
+	for _, o := range opts {
+		m, _ := o.(map[string]any)
+		label := strings.TrimSpace(attrString(m["label"]))
+		if _, ok := toMinor(attrString(m["price"]), cur); label == "" || len(label) > 60 || !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // expLowestPrice is the lowest valid price among price_per_person and every
@@ -110,20 +134,13 @@ func expLowestPrice(a map[string]any, cur string) string {
 	return amountText(best, cur)
 }
 
-// expWhole reads a whole number within lo..hi; anything else is not given.
-func expWhole(v any, lo, hi int) (int, bool) {
-	f, ok := v.(float64)
-	if !ok || f != float64(int(f)) || f < float64(lo) || f > float64(hi) {
-		return 0, false
-	}
-	return int(f), true
-}
-
 // expGuestsText prints the party size an experience takes.
 func expGuestsText(minV, maxV any) string {
-	lo, okLo := expWhole(minV, 1, 50)
-	hi, okHi := expWhole(maxV, 1, 50)
+	lo, okLo := attrNum(minV, 1, 50)
+	hi, okHi := attrNum(maxV, 1, 50)
 	switch {
+	case okLo && okHi && lo > hi:
+		return ""
 	case okLo && okHi && lo == hi:
 		return fmt.Sprintf("%d guests", lo)
 	case okLo && okHi:
