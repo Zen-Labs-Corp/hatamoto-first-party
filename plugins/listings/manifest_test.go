@@ -86,7 +86,7 @@ var searchSettings = map[string]any{"per_page": float64(12), "archived_statuses"
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.2.0" {
+	if m.Name != "listings" || m.Version != "0.3.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if m.Description != contractDescription {

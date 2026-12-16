@@ -2,7 +2,7 @@
 
 Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.
 
-This release keeps an index of every published entry of the content types you choose, gives the owner and editors an Inventory tab to look at it, and routes the enquiries sent from an entry page. Later versions add search, map and alerts on top of the index. The names the parts agree on are fixed in [CONTRACT.md](CONTRACT.md).
+This release keeps an index of every published entry of the content types you choose, gives the owner and editors an Inventory tab to look at it, routes the enquiries sent from an entry page, and adds a search section for pages. Later versions add the map and alerts on top of the index. The names the parts agree on are fixed in [CONTRACT.md](CONTRACT.md).
 
 ## Use
 
@@ -26,6 +26,41 @@ The form named by `enquiry_form` (default `listing-enquiry`) carries the enquiri
 - **Confirm.** Staff pick a time and the plugin mails the enquirer a confirmation with a calendar link, `/p/listings/ics/<token>`. The link is valid for 30 days: a tampered link answers 404, an expired one 410.
 - **Inbox.** The **Enquiries** tab lists enquiries newest first, 50 a page, with filters for status and entry. The name and email are read from the core submission when the page opens; the tab also shows a copyable submission id to find it under Forms > submissions.
 - **CSV.** The owner can show the address of the CSV export, copy it and open it in a new tab. Editors do not see it.
+
+## Search
+
+Add a **Listing search** section (`listing_search`) to a page to show the entries of the index with filters, a sort order, a grid or list view and paging. The visitor's choices travel in the address of the page (a plain GET form), so the page works without JavaScript and a result can be shared or bookmarked. Only a page that holds this section is served uncached; every other page of the site stays cached.
+
+The section is set with props:
+
+- `filters`: a list of `{key, attr, label, kind, options, any, schema}`. `key` is one of `f1` to `f6`, `type`, `area`, `min` or `max`. `min` and `max` are a price range in whole currency units and need no `attr`. `area` is a select of the published entries of the content type `schema` (default `area`). For the other keys `attr` names the entry field to test and `kind` is `select` (equal to the chosen value), `range` (at least the chosen value) or `bool` (a checkbox, true). `options` is a list of `{value, label}` or plain values; `any` is the label of the empty choice. At most 10 filters, 50 options each.
+- `fixed`: fields that are always applied, as a field name and a value or a list of values, for example `{"market": "sale"}`. Fixing the status field to archived statuses (`archived_statuses`) makes an archive page.
+- `sort`: `{"options": ["newest", "price_asc"], "default": "newest"}`. The ids are `newest`, `oldest`, `price_asc` and `price_desc`.
+- `labels`: a status value to `{label, tone}`; the tone is `neutral`, `positive`, `warning` or `muted` and becomes the class `lst-tone-<tone>`.
+- `per_page`: 1 to 48; the setting `per_page` applies when it is missing.
+- `text`: your own words for the section (search button, sort names, "Previous", "Next", the count with `{n}`, the reduced badge, the enquiry link and the similar link). Missing words use neutral English defaults.
+- `similar_path`: the path of the live search page, for the link on archive cards.
+
+Example props:
+
+```json
+{
+  "filters": [
+    {"key": "area", "label": "Place", "any": "Anywhere"},
+    {"key": "min", "label": "From"},
+    {"key": "max", "label": "To"},
+    {"key": "f1", "attr": "size", "kind": "range", "label": "Size", "options": [1, 2, 3]},
+    {"key": "type", "attr": "kind", "label": "Kind", "options": [{"value": "semi", "label": "Semi"}, {"value": "flat", "label": "Flat"}]}
+  ],
+  "fixed": {"market": "sale"},
+  "sort": {"options": ["newest", "price_asc", "price_desc"], "default": "newest"},
+  "per_page": 12
+}
+```
+
+The query keys are `q`, `min`, `max`, `area`, `type`, `sort`, `page`, `f1` to `f6` and `view` (`grid` or `list`). A value the section does not allow (an unknown sort, a key that is not a filter, a number that is not a number, an option that is not listed) is ignored. The search text `q` matches the address, town and postcode fields as plain text; it is never sent to a geocoder.
+
+Each card shows the photo, the name with a link to the entry, the place, the price and the status. A card shows a "reduced" badge only when the previous price is higher than the price. When nothing matches, the section offers up to three links that each drop one filter, the one that gives the most entries first. A page that shows only archived statuses has no enquiry link; each card links to the similar-entries page instead. The entry's link and photo come from the index, so an existing install fills them within one hourly run after the update.
 
 ## Mail
 
@@ -128,6 +163,7 @@ The plugin also keeps these kv keys while installed: `backfill_cursor` (the reco
 - The enquiries inbox shows 50 rows a page; its CSV holds at most 10000 rows and 700 KiB. The inbox and the CSV read submissions 100 at a time.
 - 200 entries a page when reading entries, 50 rows a page on the Inventory tab, at most 1000 pages.
 - Search text up to 100 characters; status and market filters up to 64.
+- At most 2 search sections are filled on one page, 48 entries a page, pages 1 to 1000, search text of 100 characters, 10 filters with 50 options each and 200 area options.
 - The CSV holds at most 10000 rows and 700 KiB; a bigger result is refused with a message to narrow the filters.
 - Prices are read as whole units with up to two decimals, from 0 to under 10^12; anything else is stored as empty.
 

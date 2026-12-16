@@ -9,7 +9,7 @@ import (
 
 func TestReadmeSections(t *testing.T) {
 	readme := readFile(t, "README.md")
-	for _, h := range []string{"Use", "Enquiries", "Mail", "Settings", "Permissions", "Data kept", "Index updates", "Inventory", "Limits", "Contract", "Build", "License"} {
+	for _, h := range []string{"Use", "Enquiries", "Search", "Mail", "Settings", "Permissions", "Data kept", "Index updates", "Inventory", "Limits", "Contract", "Build", "License"} {
 		if !strings.Contains(readme, "\n## "+h+"\n") {
 			t.Errorf("README has no %q section", h)
 		}
