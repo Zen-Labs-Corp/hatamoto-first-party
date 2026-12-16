@@ -72,7 +72,7 @@ func loadManifest(t *testing.T) manifestFile {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "table-booking" || m.Version != "0.1.0" {
+	if m.Name != "table-booking" || m.Version != "0.1.1" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	got := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+\.\d+\.\d+)`).FindStringSubmatch(readFile(t, "go.mod"))
