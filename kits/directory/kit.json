@@ -709,7 +709,49 @@
           "type": "content",
           "props": {
             "headline": "Talk to us",
-            "body": "<p>[form slug=\"advertise\"]</p>"
+            "body": "<p>Ask about featured spots. Replace this text with your own.</p><p>[form slug=\"advertise\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "review-policy",
+      "name": "How we check reviews",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "How we check reviews",
+            "body": "<p>Anyone can write a review of a place. We ask for an email address and send a confirmation link; a review that is not confirmed within 7 days is deleted. Each person can review a place once. Reviewers confirm they have no link to the business and received no reward for the review. A first review can be held until we have read it. If we remove a review we give the reason in writing. Owners can reply to a review and report it, but cannot delete it. The average rating counts every published review. Reviewer names are public; email addresses are never shown. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "ranking",
+      "name": "How results are ranked",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "How results are ranked",
+            "body": "<p>Search results can be ordered by newest, by rating, by number of reviews or by distance when you share your location. Some places pay for a featured spot. Featured spots are labelled on every card and shown in their own row. Paying buys position, never ratings or reviews. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "content-rules",
+      "name": "Content rules",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Content rules",
+            "body": "<p>Listings and reviews must be truthful, lawful and about the business itself. No hate, abuse, personal data of others, spam, or reviews written by the owner, a competitor or anyone paid to write them. You can report a place or a review at any time and we reply with our decision and the reasons. Replace this text with your own.</p>"
           }
         }
       ]
@@ -723,7 +765,21 @@
           "type": "content",
           "props": {
             "headline": "Report a problem",
-            "body": "<p>Tell us what is wrong with a place.</p><p>[form slug=\"listing-report\"]</p>"
+            "body": "<p>Tell us what is wrong with a place. Replace this text with your own.</p><p>[form slug=\"listing-report\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About",
+            "body": "<p>Who runs this directory, why it exists and how to reach us. Replace this text with your own.</p>"
           }
         }
       ]
@@ -737,7 +793,49 @@
           "type": "content",
           "props": {
             "headline": "Contact",
-            "body": "<p>Questions about the site? Write to us.</p><p>[form slug=\"contact\"]</p>"
+            "body": "<p>Questions about the site? Write to us. Replace this text with your own.</p><p>[form slug=\"contact\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Terms",
+            "body": "<p>The terms for people who browse the site and for businesses that list on it: what a listing includes, who can manage it, how featured spots are paid for and refunded, and how we can remove a listing. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>What we collect and why. Contact form answers are kept for 365 days. Reviewer email addresses are private and deleted together with the review. Owner accounts are deleted on request and 30 days after the last claim ends; claim evidence notes are deleted 30 days after the decision. Card details never reach this site: payments are handled by the payment provider. See also our <a href=\"/cookies\">cookies page</a>. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "cookies",
+      "name": "Cookies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Cookies",
+            "body": "<p>This site sets a cookie named sid only when a business owner signs in. It keeps that person signed in for up to 30 days and is removed when they sign out. Visitors who only browse are not given it. Replace this text with your own.</p>"
           }
         }
       ]
