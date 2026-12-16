@@ -80,6 +80,9 @@ func TestBuilderByRefPlacesFirst(t *testing.T) {
 	if res.Items[0].Attrs["placement"] != "Featured · paid placement" || res.Items[1].Attrs["placement"] != "" {
 		t.Errorf("placement attrs = %v / %v", res.Items[0].Attrs, res.Items[1].Attrs)
 	}
+	if !strings.HasPrefix(res.Items[0].Excerpt, featuredLabel) || strings.Contains(res.Items[1].Excerpt, featuredLabel) {
+		t.Errorf("excerpts = %q / %q", res.Items[0].Excerpt, res.Items[1].Excerpt)
+	}
 	if len(res.Items[0].Attrs) > sdk.MaxBuilderDataAttrs {
 		t.Errorf("%d attrs", len(res.Items[0].Attrs))
 	}

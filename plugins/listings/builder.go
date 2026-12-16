@@ -61,6 +61,12 @@ func handleBuilder(req sdk.BuilderDataRequest) (out sdk.BuilderDataRequest, err 
 						it := itemFor(r)
 						if placed[r.ID] {
 							it.Attrs["placement"] = featuredLabel
+							// Templates written before placements render Excerpt, not attrs.
+							if it.Excerpt == "" {
+								it.Excerpt = featuredLabel
+							} else {
+								it.Excerpt = featuredLabel + " · " + it.Excerpt
+							}
 						}
 						res.Items = append(res.Items, it)
 					}
