@@ -1,17 +1,36 @@
 package main
 
 import (
+	"html/template"
+	"strconv"
 	"strings"
 
 	"hatamoto.dev/sdk"
 )
+
+const alertLinkBase = "/p/listings/alerts/"
+
+// maxDigestCards is how many entries one digest shows; the rest is a count
+// with a link to the search.
+const maxDigestCards = 12
 
 // alertRef is what an alert mail needs from a row.
 type alertRef struct {
 	Email string
 	Token string // the mail token, in every link
 	Title string
+	// SearchHref is the saved search as a site path with its query, "" when the
+	// alert has no page to link to.
+	SearchHref string
 }
+
+// alertItem is one entry of a digest. Kind is "new", "drop" or "back".
+type alertItem struct {
+	Card card
+	Kind string
+}
+
+var kindWords = map[string]string{"new": "New", "drop": "Price reduced", "back": "Back on the market"}
 
 // siteOrigin is scheme and host of the public site, read from the url the host
 // gives the alerts page. "" when the site address is not set: mail links need
@@ -26,13 +45,97 @@ func siteOrigin(s settings) string {
 	return originOf(e.URL)
 }
 
-// alertConfirmMail asks the visitor to confirm an alert. Nothing else is sent until
-// the link is followed.
-func alertConfirmMail(origin string, a alertRef) outMail {
-	link := origin + "/p/listings/alerts/confirm/" + a.Token
+// alertTmpl is the html of every alert mail. html/template escapes every
+// value; no image is loaded except an entry photo the entry itself names.
+var alertTmpl = template.Must(template.New("alert").Parse(
+	`<div><p><strong>{{.Heading}}</strong></p>{{if .Intro}}<p>{{.Intro}}</p>{{end}}` +
+		`{{if .ActionLink}}<p><a href="{{.ActionLink}}">{{.Action}}</a></p>{{end}}` +
+		`{{range .Items}}<div>{{if .Card.Photo}}<p><img src="{{.Card.Photo}}" alt="" width="320"></p>{{end}}` +
+		`<p>{{.Kind}}: <strong>{{if .Card.Link}}<a href="{{.Card.Link}}">{{.Card.Name}}</a>{{else}}{{.Card.Name}}{{end}}</strong>` +
+		`{{if .Card.Price}}<br>{{.Card.Price}}{{end}}{{if .Card.Address}}<br>{{.Card.Address}}{{end}}</p></div>{{end}}` +
+		`{{if .More}}<p>{{.More}}{{if .MoreLink}} <a href="{{.MoreLink}}">{{.MoreText}}</a>{{end}}</p>{{end}}` +
+		`<hr><p><a href="{{.Manage}}">Manage alerts</a> | <a href="{{.Manage}}">Unsubscribe</a></p></div>`))
+
+// itemData is an alertItem with the word for its kind.
+type itemData struct {
+	Card card
+	Kind string
+}
+
+type alertBodyData struct {
+	Heading, Intro, Action, ActionLink string
+	Items                              []itemData
+	More, MoreText, MoreLink           string
+	Manage                             string
+}
+
+// alertBody writes the text and html of one alert mail. Every mail ends with
+// the manage and unsubscribe links, which carry the mail token.
+func alertBody(origin string, a alertRef, heading, intro, action, actionLink string, items []alertItem, more int) (text, html string) {
+	d := alertBodyData{Heading: heading, Intro: intro, Action: action, ActionLink: actionLink, Manage: origin + alertLinkBase + "unsubscribe/" + a.Token}
 	var b strings.Builder
-	b.WriteString("Please confirm your alert: " + a.Title + "\n\n")
-	b.WriteString("Confirm: " + link + "\n\n")
-	b.WriteString("If this was not you, ignore this message. Nothing is sent until you confirm.\n")
-	return outMail{To: a.Email, Subject: "Confirm your alert: " + a.Title, Text: b.String()}
+	b.WriteString(heading + "\n\n")
+	if intro != "" {
+		b.WriteString(intro + "\n\n")
+	}
+	if actionLink != "" {
+		b.WriteString(action + ": " + actionLink + "\n\n")
+	}
+	for _, it := range items {
+		d.Items = append(d.Items, itemData{it.Card, kindWords[it.Kind]})
+		b.WriteString(kindWords[it.Kind] + ": " + it.Card.Name + "\n")
+		for _, v := range []string{it.Card.Price, it.Card.Address, it.Card.Link} {
+			if v != "" {
+				b.WriteString(v + "\n")
+			}
+		}
+		b.WriteString("\n")
+	}
+	if more > 0 {
+		d.More = "and " + strconv.Itoa(more) + " more"
+		b.WriteString(d.More + "\n")
+		if a.SearchHref != "" {
+			d.MoreText, d.MoreLink = "See all", origin+a.SearchHref
+			b.WriteString(d.MoreLink + "\n")
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString("Manage alerts: " + d.Manage + "\nUnsubscribe: " + d.Manage + "\n")
+	return b.String(), render(alertTmpl, d)
+}
+
+// alertConfirmMail asks the visitor to confirm an alert. Nothing else is sent
+// until the link is followed.
+func alertConfirmMail(origin string, a alertRef) outMail {
+	text, html := alertBody(origin, a, "Confirm your alert: "+a.Title,
+		"If this was not you, ignore this message. Nothing is sent until you confirm.",
+		"Confirm", origin+alertLinkBase+"confirm/"+a.Token, nil, 0)
+	return outMail{To: a.Email, Subject: "Confirm your alert: " + a.Title, Text: text, HTML: html}
+}
+
+// renewalMail asks for the yearly confirmation; the alert is deleted when it
+// is not confirmed.
+func renewalMail(origin string, a alertRef) outMail {
+	text, html := alertBody(origin, a, "Keep your alert: "+a.Title,
+		"You have had this alert for a year. Confirm to keep it, or it will be deleted in 14 days.",
+		"Keep this alert", origin+alertLinkBase+"confirm/"+a.Token, nil, 0)
+	return outMail{To: a.Email, Subject: "Keep your alert: " + a.Title, Text: text, HTML: html}
+}
+
+// digestMail lists new matches, price reductions and back-on-market entries.
+// more counts the entries left out (over maxDigestCards).
+func digestMail(origin string, a alertRef, items []alertItem, more int) outMail {
+	n := len(items) + more
+	subject := strconv.Itoa(n) + " new matches for your alert"
+	if n == 1 {
+		subject = "1 new match for your alert"
+	}
+	if n == 1 && items[0].Kind == "drop" {
+		subject = "Price reduced: " + items[0].Card.Name
+		if items[0].Card.Price != "" {
+			subject += ", now " + items[0].Card.Price
+		}
+	}
+	text, html := alertBody(origin, a, subject, a.Title, "", "", items, more)
+	return outMail{To: a.Email, Subject: subject, Text: text, HTML: html}
 }
