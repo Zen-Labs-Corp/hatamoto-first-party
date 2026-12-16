@@ -15,3 +15,21 @@ func signinMail(to, link string, minutes int) outMail {
 		`<p><a href="` + html.EscapeString(link) + `">Sign in</a></p>`
 	return outMail{To: to, Subject: "Your sign-in link", Text: text, HTML: body}
 }
+
+// claimCodeMail carries a six digit code to the address a claim is checked at.
+func claimCodeMail(to, entryName, code string, minutes int) outMail {
+	name := plainText(entryName, false)
+	text := "Your code to claim " + name + ": " + code + "\n\nIt works for " + strconv.Itoa(minutes) + " minutes. If you did not ask for it, ignore this mail.\n"
+	body := `<p>Your code to claim ` + html.EscapeString(name) + `: <strong>` + code + `</strong></p>` +
+		`<p>It works for ` + strconv.Itoa(minutes) + ` minutes. If you did not ask for it, ignore this mail.</p>`
+	return outMail{To: to, Subject: "Your claim code", Text: text, HTML: body}
+}
+
+// ownerClaimMail tells the site owner that a claim waits for a manual check. It
+// carries no text the claimant typed.
+func ownerClaimMail(to, entryName string) outMail {
+	name := plainText(entryName, false)
+	text := "A claim for " + name + " waits for your check. Open the Claims tab of the Listings admin page to decide.\n"
+	body := `<p>A claim for ` + html.EscapeString(name) + ` waits for your check. Open the Claims tab of the Listings admin page to decide.</p>`
+	return outMail{To: to, Subject: "A claim waits for your check", Text: text, HTML: body}
+}

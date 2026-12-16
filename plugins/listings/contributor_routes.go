@@ -18,6 +18,8 @@ func serveContributors(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 		return serveLinkCheck(r), true
 	case post && r.Pattern == "/c/link":
 		return serveLinkConsume(r), true
+	case post && r.Pattern == "/c/claim":
+		return serveClaim(r), true
 	case post && r.Pattern == "/c/signout":
 		return serveSessionPost(r, signOut), true
 	case post && r.Pattern == "/c/signout-all":
