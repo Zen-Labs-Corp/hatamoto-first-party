@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +19,8 @@ func giftPageHost(t *testing.T, card string) *flowHost {
 		switch {
 		case strings.HasPrefix(c.sql, "SELECT COALESCE((SELECT jsonb_build_object('id', id, 'kind', kind, 'state', state"):
 			return card, nil
+		case strings.HasPrefix(c.sql, "SELECT COALESCE((SELECT jsonb_build_object('kind', c.kind, 'balance'"):
+			return `null`, nil
 		case strings.HasPrefix(c.sql, "SELECT COALESCE(jsonb_agg(code ORDER BY name)"):
 			return `[]`, nil
 		}
@@ -125,4 +129,153 @@ func TestGiftThanksStates(t *testing.T) {
 	if out.Blocks[1].Type != "tb_notice" {
 		t.Error("a void card has a thanks page")
 	}
+}
+
+func activeCard(extra string) string {
+	return strings.Replace(pendingCard(), `"state":"pending"`, `"state":"active"`+extra, 1)
+}
+
+func TestCardPageShowsCodeAndQR(t *testing.T) {
+	setNow(t, time.Date(2027, 1, 10, 9, 0, 0, 0, time.UTC))
+	card := activeCard(`,"message":"Happy <b>birthday</b>","secret_sealed":"S(gift:4):` + tok32 + ` ABCD2345"`)
+	card = strings.Replace(card, `"valid_until":null`, `"valid_until":"2032-01-10T09:00:00Z"`, 1)
+	giftPageHost(t, card)
+	out, _ := pageFilter(pageIn("/gift-card", map[string]string{"t": tok32}))
+	b := placed(t, out, "tb_gift_card")
+	rows, _ := b.Content["qr"].([]map[string]any)
+	if b.Content["code"] != "GC-ABCD-2345" || len(rows) < 21 || b.Content["book_href"] != "/reserve" || b.Content["to"] != "Rui Costa" {
+		t.Fatalf("content %v", b.Content)
+	}
+	html := renderSection(t, "tb_gift_card", b.Content)
+	assertFlowMarkup(t, "tb_gift_card", html)
+	for _, want := range []string{"GC-ABCD-2345", "€50", "Rui Costa", "Valid until Sat 10 Jan 2032", `<i class="tb-qb">`, `<i class="tb-qw">`, `href="/reserve"`, "Happy &lt;b&gt;birthday&lt;/b&gt;"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("card page lacks %q", want)
+		}
+	}
+	if strings.Contains(html, "<b>birthday") || strings.Contains(html, tok32) || strings.Contains(html, "data:") {
+		t.Error("the message is not escaped, or the token or a data URL is printed")
+	}
+	// The QR encodes the code, as the first row of a version-2 code begins
+	// with the finder pattern (seven dark modules).
+	if cells, _ := rows[0]["cells"].([]string); len(cells) < 21 || strings.Join(cells[:7], "") != strings.Repeat("tb-qb", 7) {
+		t.Errorf("first QR row %v", rows[0])
+	}
+}
+
+func TestCardPageExperienceBookLink(t *testing.T) {
+	card := strings.Replace(activeCard(`,"experience_code":"tasting","secret_sealed":"S(gift:4):`+tok32+` ABCD2345"`), `"kind":"money"`, `"kind":"experience"`, 1)
+	card = strings.Replace(card, `"experience":""`, `"experience":"Tasting"`, 1)
+	card = strings.Replace(card, `"party":0`, `"party":2`, 1)
+	giftPageHost(t, card)
+	out, _ := pageFilter(pageIn("/gift-card", map[string]string{"t": tok32}))
+	b := placed(t, out, "tb_gift_card")
+	if b.Content["book_href"] != "/reserve?exp=tasting" || b.Content["value"] != "Tasting for 2" {
+		t.Errorf("content %v", b.Content)
+	}
+}
+
+func TestCardPageSealFailureShowsNoCode(t *testing.T) {
+	giftPageHost(t, activeCard(`,"secret_sealed":"garbage"`))
+	out, _ := pageFilter(pageIn("/gift-card", map[string]string{"t": tok32}))
+	b := placed(t, out, "tb_gift_card")
+	if b.Content["code"] != nil || b.Content["qr"] != nil || b.Content["code_missing"] == nil {
+		t.Errorf("content %v", b.Content)
+	}
+}
+
+func TestCardPageVoidNotice(t *testing.T) {
+	for _, state := range []string{"void", "pending"} {
+		giftPageHost(t, strings.Replace(pendingCard(), `"state":"pending"`, `"state":"`+state+`"`, 1))
+		out, _ := pageFilter(pageIn("/gift-card", map[string]string{"t": tok32}))
+		b := out.Blocks[1]
+		if b.Type != "tb_notice" || b.Content["title"] != "This gift card link is not valid" || b.Content["code"] != nil {
+			t.Errorf("%s: %+v", state, b)
+		}
+	}
+}
+
+func TestBalancePageForm(t *testing.T) {
+	giftPageHost(t, "null")
+	out, _ := pageFilter(pageIn("/gift-cards/balance", map[string]string{"step": "notfound"}))
+	b := placed(t, out, "tb_gift_balance")
+	html := renderSection(t, "tb_gift_balance", b.Content)
+	assertFlowMarkup(t, "tb_gift_balance", html)
+	for _, want := range []string{`action="/p/table-booking/gift-cards/balance"`, `name="code"`, `autocomplete="off"`, `name="ft"`, giftBalanceText["notfound"]} {
+		if !strings.Contains(html, want) {
+			t.Errorf("balance form lacks %q", want)
+		}
+	}
+	// A view token the table does not know shows the form again.
+	out, _ = pageFilter(pageIn("/gift-cards/balance", map[string]string{"t": tok32}))
+	b = placed(t, out, "tb_gift_balance")
+	if b.Content["result"] != nil || b.Content["message"] != giftBalanceText["gone"] || b.Content["ft"] == "" {
+		t.Errorf("content %v", b.Content)
+	}
+}
+
+func TestBalanceResultLines(t *testing.T) {
+	setNow(t, time.Date(2027, 1, 10, 9, 0, 0, 0, time.UTC))
+	until := time.Date(2028, 3, 4, 9, 0, 0, 0, time.UTC)
+	cases := []struct {
+		v    balanceView
+		want string
+		date string
+	}{
+		{balanceView{Kind: "money", Balance: 4250, Currency: "EUR", ValidUntil: &until}, "Balance €42.50", "Valid until Sat 4 Mar 2028"},
+		{balanceView{Kind: "experience", UsesLeft: 1, Experience: "Tasting", Party: 2, Currency: "EUR", ValidUntil: &until}, "1 use: Tasting for 2", "Valid until Sat 4 Mar 2028"},
+		{balanceView{Kind: "experience", UsesLeft: 0, Currency: "EUR", ValidUntil: &until}, "Used", "Valid until Sat 4 Mar 2028"},
+		{balanceView{Kind: "money", Balance: 100, Currency: "EUR", ValidUntil: ptrTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))}, "Balance €1", "Expired on Thu 1 Jan 2026"},
+	}
+	for _, c := range cases {
+		r := c.v.result(time.UTC)
+		if r["value"] != c.want || r["valid"] != c.date {
+			t.Errorf("%+v = %v, want %q %q", c.v, r, c.want, c.date)
+		}
+	}
+}
+
+func ptrTime(t time.Time) *time.Time { return &t }
+
+// TestBalancePageNoBuyerData: with a view token the page carries the value and
+// the validity and nothing of the buyer, the recipient or the message.
+func TestBalancePageNoBuyerData(t *testing.T) {
+	e := openPG(t)
+	id := seedGiftCard(t, e, "money", 5000)
+	seed(t, e, `UPDATE tb_gift_cards SET buyer_name = 'Zelda Buyerson', buyer_email = 'zelda.buyer@example.org', recipient_name = 'Rex Recipient',
+		recipient_email = 'rex.recipient@example.org', message = 'Secret birthday message', stripe_session_id = 'cs_test_secretsession' WHERE id = $1`, id)
+	key, err := hmacKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed(t, e, `INSERT INTO tb_meta (key, value, expires_at) VALUES ($1, $2, now() + interval '10 minutes')`, viewKey(key, tok32), strconv.FormatInt(id, 10))
+	out, _ := pageFilter(pageIn("/gift-cards/balance", map[string]string{"t": tok32}))
+	b := placed(t, out, "tb_gift_balance")
+	html := renderSection(t, "tb_gift_balance", b.Content)
+	if !strings.Contains(html, "Balance €50") || !strings.Contains(html, "Valid until") {
+		t.Errorf("balance page: %s", markup(html))
+	}
+	for _, leak := range []string{"Zelda", "Buyerson", "zelda.buyer", "Rex", "Recipient", "rex.recipient", "Secret birthday", "cs_test_secret", "ABCD", "example.org"} {
+		if strings.Contains(html, leak) || strings.Contains(strings.ToLower(jsonString(b.Content)), strings.ToLower(leak)) {
+			t.Errorf("the balance page leaks %q", leak)
+		}
+	}
+	// Expired view token: the form again.
+	seed(t, e, `UPDATE tb_meta SET expires_at = now() - interval '1 second' WHERE key LIKE 'gv:%'`)
+	out, _ = pageFilter(pageIn("/gift-cards/balance", map[string]string{"t": tok32}))
+	if b := placed(t, out, "tb_gift_balance"); b.Content["result"] != nil {
+		t.Error("an expired view token shows a result")
+	}
+	// A void card shows nothing either.
+	seed(t, e, `UPDATE tb_meta SET expires_at = now() + interval '1 minute' WHERE key LIKE 'gv:%'`)
+	seed(t, e, `UPDATE tb_gift_cards SET state = 'void' WHERE id = $1`, id)
+	out, _ = pageFilter(pageIn("/gift-cards/balance", map[string]string{"t": tok32}))
+	if b := placed(t, out, "tb_gift_balance"); b.Content["result"] != nil {
+		t.Error("a void card shows a result")
+	}
+}
+
+func jsonString(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
 }

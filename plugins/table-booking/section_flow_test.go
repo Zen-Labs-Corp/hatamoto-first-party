@@ -306,3 +306,36 @@ func TestSectionGiftThanks(t *testing.T) {
 		t.Errorf("thanks: %s", m)
 	}
 }
+
+func TestSectionGiftCard(t *testing.T) {
+	rows := []map[string]any{{"cells": []string{"tb-qb", "tb-qw"}}, {"cells": []string{"tb-qw", "tb-qb"}}}
+	c := map[string]any{"venue": "V", "to": "Rui", "value": "€50", "note": "Enjoy", "code": "GC-ABCD-EFGH", "qr": rows, "valid_text": "Valid until Mon 10 Jan 2028.",
+		"book_href": "/reserve?exp=tasting"}
+	out := renderSection(t, "tb_gift_card", c)
+	assertFlowMarkup(t, "tb_gift_card", out)
+	m := markup(out)
+	for _, want := range []string{"GC-ABCD-EFGH", `<div class="tb-qrow"><i class="tb-qb"></i><i class="tb-qw"></i></div>`, `href="/reserve?exp=tasting"`, "Valid until Mon 10 Jan 2028."} {
+		if !strings.Contains(m, want) {
+			t.Errorf("tb_gift_card lacks %q", want)
+		}
+	}
+	if !strings.Contains(out, "@media print") {
+		t.Error("the card has no print stylesheet")
+	}
+	if strings.Contains(m, "<img") || strings.Contains(m, "onclick") {
+		t.Error("the card prints an image or a handler")
+	}
+}
+
+func TestSectionGiftBalance(t *testing.T) {
+	out := renderSection(t, "tb_gift_balance", map[string]any{"venue": "V", "ft": "1.ab", "message": "Too many checks."})
+	assertFlowMarkup(t, "tb_gift_balance", out)
+	if m := markup(out); !strings.Contains(m, `<input type="text" id="tb-gb-code-sec1" name="code"`) || !strings.Contains(m, `name="ft" value="1.ab"`) || !strings.Contains(m, "Too many checks.") {
+		t.Errorf("form: %s", m)
+	}
+	out = renderSection(t, "tb_gift_balance", map[string]any{"venue": "V", "result": map[string]any{"value": "Balance €42.50", "valid": "Valid until Sat 4 Mar 2028"}})
+	assertFlowMarkup(t, "tb_gift_balance", out)
+	if m := markup(out); !strings.Contains(m, "Balance €42.50") || strings.Contains(m, "<form") || strings.Contains(m, `name="code"`) {
+		t.Errorf("result: %s", m)
+	}
+}

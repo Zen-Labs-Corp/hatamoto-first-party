@@ -212,3 +212,122 @@ func pageGiftThanksOf(p sdk.PageContext, s giftSettings, g *giftView) sdk.PageCo
 	c["card_href"] = pathGiftCard + "?" + url.Values{"t": {tok}}.Encode()
 	return placeBlock(p, "tb_gift_thanks", c)
 }
+
+// viewCardSQL ($1 view key) is what the balance page shows of the card behind
+// a view token: value and validity only, no buyer, recipient or message. JSON
+// null for an unknown or expired token.
+const viewCardSQL = `SELECT COALESCE((SELECT jsonb_build_object('kind', c.kind, 'balance', c.balance_cents, 'amount', c.amount_cents, 'uses_left', c.uses_left,
+  'valid_until', c.valid_until, 'experience', c.experience_name, 'party', c.party, 'currency', c.currency)
+  FROM tb_gift_cards c WHERE c.state = 'active' AND c.id = (SELECT (value)::bigint FROM tb_meta WHERE key = $1 AND expires_at > now())), 'null'::jsonb)`
+
+// viewKey is the tb_meta key of a balance view token.
+func viewKey(key []byte, tok string) string { return "gv:" + mac(key, "giftview", tok) }
+
+// balanceView is what a balance check shows.
+type balanceView struct {
+	Kind       string     `json:"kind"`
+	Balance    int64      `json:"balance"`
+	Amount     int64      `json:"amount"`
+	UsesLeft   int        `json:"uses_left"`
+	ValidUntil *time.Time `json:"valid_until"`
+	Experience string     `json:"experience"`
+	Party      int        `json:"party"`
+	Currency   string     `json:"currency"`
+}
+
+// giftBalanceText is the fixed text of each step code of the balance page.
+var giftBalanceText = map[string]string{
+	"notfound": "We could not find a gift card with that code. Please check it and try again.",
+	"limit":    "Too many checks right now. Please try again in a few minutes.",
+	"gone":     "That result is no longer available. Please enter the code again.",
+	"error":    "Something went wrong. Please try again.",
+}
+
+// pageGiftCard is /gift-card: the printable card with its code and a QR of the
+// code. Only an active card shows; any other token gets the same notice.
+func pageGiftCard(p sdk.PageContext, es engineSettings) sdk.PageContext {
+	g := giftByToken(p.Query["t"])
+	if g == nil || g.State != "active" {
+		return notice(p, es, "gift_invalid", pathGiftCards, "Buy a gift card")
+	}
+	c := map[string]any{"venue": venueName(es), "to": g.Recipient, "value": g.value(), "contact": contactLine(es)}
+	if g.Message != nil {
+		c["note"] = *g.Message
+	}
+	if _, code, ok := openGiftPair(g.ID, deref(g.Sealed)); ok {
+		c["code"] = formatCode(g.Prefix, code)
+		c["qr"] = qrGrid(code)
+	} else {
+		c["code_missing"] = "The code could not be shown here. Please ask the venue."
+	}
+	if g.ValidUntil != nil {
+		day := g.ValidUntil.In(es.Loc).Format("Mon 2 Jan 2006")
+		if g.ValidUntil.After(now()) {
+			c["valid_text"] = "Valid until " + day + "."
+		} else {
+			c["valid_text"] = "Expired on " + day + "."
+		}
+	}
+	book := pathReserve
+	if g.ExpCode != nil {
+		book += "?" + url.Values{"exp": {*g.ExpCode}}.Encode()
+	}
+	c["book_href"] = book
+	return placeBlock(p, "tb_gift_card", c)
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+// pageGiftBalance is /gift-cards/balance: the code form, or with a view token
+// the value and validity of the card, and nothing else.
+func pageGiftBalance(p sdk.PageContext, es engineSettings) sdk.PageContext {
+	c := map[string]any{"venue": venueName(es), "contact": contactLine(es), "message": giftBalanceText[p.Query["step"]]}
+	key, err := hmacKey()
+	if err != nil {
+		return notice(p, es, "error", "", "")
+	}
+	if tok := p.Query["t"]; tok != "" {
+		var v *balanceView
+		if giftTokenRe.MatchString(tok) {
+			if err := dbJSON(viewCardSQL, &v, viewKey(key, tok)); err != nil {
+				logStep("gift balance", err)
+				return notice(p, es, "error", "", "")
+			}
+		}
+		if v == nil {
+			c["message"] = giftBalanceText["gone"]
+		} else {
+			c["result"] = v.result(es.Loc)
+			return placeBlock(p, "tb_gift_balance", c)
+		}
+	}
+	c["ft"] = formToken(key)
+	return placeBlock(p, "tb_gift_balance", c)
+}
+
+// result is the lines of a balance check.
+func (v balanceView) result(loc *time.Location) map[string]any {
+	r := map[string]any{}
+	switch {
+	case v.Kind == "experience" && v.UsesLeft > 0:
+		r["value"] = "1 use: " + v.Experience + " for " + strconv.Itoa(v.Party)
+	case v.Kind == "experience":
+		r["value"] = "Used"
+	default:
+		r["value"] = "Balance " + amountText(v.Balance, v.Currency)
+	}
+	if v.ValidUntil != nil {
+		day := v.ValidUntil.In(loc).Format("Mon 2 Jan 2006")
+		if v.ValidUntil.After(now()) {
+			r["valid"] = "Valid until " + day
+		} else {
+			r["valid"] = "Expired on " + day
+		}
+	}
+	return r
+}
