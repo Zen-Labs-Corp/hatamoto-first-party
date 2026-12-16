@@ -618,3 +618,10 @@ func TestReadmeAndChangelogCoverPosts(t *testing.T) {
 		}
 	}
 }
+
+// The README names the host the automatic publish needs.
+func TestReadmeNamesTheMinimumHostForAutoPublish(t *testing.T) {
+	if !strings.Contains(readFile(t, "README.md"), "`read_store` (SDK 0.34 or newer)") {
+		t.Error("README does not name the host that honours read_store")
+	}
+}
