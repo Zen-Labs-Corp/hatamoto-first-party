@@ -6,7 +6,7 @@ The Owner column names the part that ships each item: `listings` (merged, realty
 
 ## 1. Content type
 
-`kits/dealer/schemas/listing.json` is the source: one kit `schemas[]` entry (slug `listing`, name "Used cars", title "Car", `url_pattern` `/used-cars/{slug}`, `x-schema-org-type` Car, required `status`). `dealer-kit` inlines it verbatim; `site-type-dealer` copies `.schema.properties`. Groups use `x-hm-group`, order uses `x-hm-order`. No `sales_email`, `contact`, `market` or `price_period`.
+`kits/dealer/listing.schema.json` is the source: one kit `schemas[]` entry (slug `listing`, name "Used cars", title "Car", `url_pattern` `/used-cars/{slug}`, `x-schema-org-type` Car, required `status`). `dealer-kit` inlines it verbatim (it is a top-level file because core refuses a kit package that holds a directory, so `scripts/check-kit.sh` step 1 must allow `kits/dealer/{CONTRACT.md,listing.schema.json,forms.json,check-contract.sh}`); `site-type-dealer` copies `.schema.properties`. Groups use `x-hm-group`, order uses `x-hm-order`. No `sales_email`, `contact`, `market` or `price_period`.
 
 | Name | Type | Title | schema.org | Owner | Notes |
 |---|---|---|---|---|---|
