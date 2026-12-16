@@ -33,6 +33,9 @@ func servePayment(r sdk.HTTPRequest) (resp sdk.HTTPResponse) {
 	currency, back := s.Currency, ""
 	var fallback int64
 	if e, ok := payRow(q("entry"), s); ok {
+		if e.onRequest() {
+			return plain(http.StatusBadRequest, "No price is published for this entry.")
+		}
 		if e.Currency != "" {
 			currency = e.Currency
 		}

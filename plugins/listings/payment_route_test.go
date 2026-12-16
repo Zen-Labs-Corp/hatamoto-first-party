@@ -139,3 +139,27 @@ func TestPaymentRouteFailsOpen(t *testing.T) {
 		t.Errorf("no price on a host error: %d", res.Status)
 	}
 }
+
+// An entry on request never has its price printed: neither the stored one nor
+// a figure typed into the query.
+func TestPaymentRouteOnRequest(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) {
+		if hasArg(c.args, "e1") {
+			return payRowQualifierJSON("42500000", "on_request"), nil
+		}
+		return "null", nil
+	}
+	for _, query := range []map[string]string{
+		{"entry": "e1"},
+		{"entry": "e1", "price": "425000", "deposit": "10", "rate": "5", "term": "25"},
+	} {
+		res, _ := serve(payRequest(http.MethodGet, query))
+		if res.Status != http.StatusBadRequest || res.Body != "No price is published for this entry." {
+			t.Errorf("%v: %d %q", query, res.Status, res.Body)
+		}
+		if strings.Contains(res.Body, "425") {
+			t.Errorf("price printed: %s", res.Body)
+		}
+	}
+}

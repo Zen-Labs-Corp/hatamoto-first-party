@@ -148,3 +148,27 @@ func TestPaymentFuncEmpty(t *testing.T) {
 		t.Errorf("kv calls %v", h.kvCalls)
 	}
 }
+
+func payRowQualifierJSON(price, qualifier string) string {
+	return `{"price_minor":` + price + `,"currency":"GBP","path":"/for-sale/seaview","period":null,"qualifier":"` + qualifier + `","status":"available"}`
+}
+
+// An entry whose qualifier is on_request has no price to estimate from: every
+// form of the func gives "".
+func TestPaymentFuncOnRequest(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return payRowQualifierJSON("42500000", "on_request"), nil }
+	for _, field := range []string{"", "price", "monthly", "deposit"} {
+		args := []string{"e1"}
+		if field != "" {
+			args = append(args, field)
+		}
+		if got := callPayment(t, args...); got != "" {
+			t.Errorf("on_request %q = %q", field, got)
+		}
+	}
+	h.answer = func(call) (string, error) { return payRowQualifierJSON("42500000", "guide_price"), nil }
+	if got := callPayment(t, "e1", "price"); got != "425000" {
+		t.Errorf("other qualifier price = %q", got)
+	}
+}

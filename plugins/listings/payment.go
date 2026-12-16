@@ -58,6 +58,7 @@ type payEntry struct {
 	Currency   string `json:"currency"`
 	Path       string `json:"path"`
 	Period     any    `json:"period"`
+	Qualifier  any    `json:"qualifier"`
 	Status     string `json:"status"`
 }
 
@@ -69,7 +70,8 @@ func payRow(id string, s settings) (payEntry, bool) {
 	}
 	var a argList
 	sql := `SELECT jsonb_build_object('price_minor', price_minor, 'currency', currency, 'path', path,
- 'period', facets -> ` + a.add(s.attr("price_period_attr")) + `::text, 'status', status)
+ 'period', facets -> ` + a.add(s.attr("price_period_attr")) + `::text,
+ 'qualifier', facets -> ` + a.add(s.attr("price_qualifier_attr")) + `::text, 'status', status)
  FROM lst_entries WHERE entity_id = ` + a.add(id) + `::text AND published AND ` + statusCond(s.HiddenStatuses, true).Build(&a)
 	var e payEntry
 	if err := dbJSON(sql, &e, a.args...); err != nil {
@@ -78,10 +80,14 @@ func payRow(id string, s settings) (payEntry, bool) {
 	return e, true
 }
 
+// onRequest reports whether the entry's price qualifier says the price is
+// given on request: the stored price is then not shown anywhere.
+func (e payEntry) onRequest() bool { return attrText(e.Qualifier) == "on_request" }
+
 // payable reports whether the entry has a price the estimate applies to: a
-// price in range and no rent period.
+// published price in range and no rent period.
 func (e payEntry) payable() (int64, bool) {
-	if e.PriceMinor == nil {
+	if e.PriceMinor == nil || e.onRequest() {
 		return 0, false
 	}
 	if p := attrText(e.Period); p != "" && p != "none" {
