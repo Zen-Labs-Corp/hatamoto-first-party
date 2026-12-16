@@ -1,5 +1,5 @@
 // Donations admin page: two figures, a filtered gift list and, for the owner,
-// the address of the CSV. It runs in a sandboxed iframe and reaches the plugin
+// the address of the CSV, plus the recurring gifts. It runs in a sandboxed iframe and reaches the plugin
 // only through the hatamoto bridge. Text is set with textContent, never as
 // markup. The frame cannot download, so the CSV address is shown as text.
 const $ = (sel) => document.querySelector(sel);
@@ -83,6 +83,34 @@ async function loadSummary() {
   }
 }
 
+// loadRecurring shows the figures of running gifts and the list, failed
+// payments first.
+async function loadRecurring() {
+  let data;
+  try {
+    data = await api("/admin/recurring");
+  } catch {
+    say(STRINGS.loadFailed, true);
+    return;
+  }
+  $("#rec-figures").textContent =
+    `${data.monthly_donors} monthly donors \u00b7 +${data.new_month} new monthly \u00b7 ${data.failed} failed payments`;
+  const rows = $("#rec-rows");
+  rows.replaceChildren();
+  for (const s of data.rows || []) {
+    const tr = document.createElement("tr");
+    for (const text of [s.donor, `${s.amount} ${s.frequency}`, s.label, s.status, s.since, s.next, s.failed_at]) {
+      const td = document.createElement("td");
+      td.textContent = text || "";
+      tr.appendChild(td);
+    }
+    rows.appendChild(tr);
+  }
+  const any = rows.children.length > 0;
+  $("#rec").hidden = !any;
+  $("#rec-empty").hidden = any;
+}
+
 $("#filters").addEventListener("submit", (e) => {
   e.preventDefault();
   loadGifts(false);
@@ -92,4 +120,5 @@ $("#more").addEventListener("click", () => loadGifts(true));
 hatamoto.ready.then(async () => {
   await loadSummary();
   await loadGifts(false);
+  await loadRecurring();
 });

@@ -49,6 +49,26 @@
       <tbody id="rows"></tbody>
     </table>
     <p><button id="more" type="button" hidden>Show more</button></p>
+
+    <section id="recurring">
+      <h2>Recurring gifts</h2>
+      <p id="rec-figures"></p>
+      <table id="rec" hidden>
+        <thead>
+          <tr>
+            <th scope="col">Donor</th>
+            <th scope="col">Gift</th>
+            <th scope="col">To</th>
+            <th scope="col">Status</th>
+            <th scope="col">Since</th>
+            <th scope="col">Next payment</th>
+            <th scope="col">Failed</th>
+          </tr>
+        </thead>
+        <tbody id="rec-rows"></tbody>
+      </table>
+      <p id="rec-empty" class="muted" hidden>No recurring gifts yet.</p>
+    </section>
   </main>
   <script src="/plugin-ui/_sdk/bridge.js"></script>
   <script src="app.js"></script>

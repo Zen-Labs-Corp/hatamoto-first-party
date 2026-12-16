@@ -15,7 +15,12 @@ const capTTLSeconds = 120
 // a few. On a kv error it returns (false, err) and the caller fails open, so
 // a kv outage never loses a gift.
 func sessionCapReached(limit int) (bool, error) {
-	key := "cap:" + strconv.FormatInt(now().UTC().Unix()/60, 10)
+	return counterReached("cap:"+strconv.FormatInt(now().UTC().Unix()/60, 10), limit, capTTLSeconds)
+}
+
+// counterReached counts one use of the kv counter key and reports whether
+// limit uses were already made. The counter expires after ttl seconds.
+func counterReached(key string, limit, ttl int) (bool, error) {
 	var got struct {
 		Found bool            `json:"found"`
 		Value json.RawMessage `json:"value"`
@@ -33,6 +38,6 @@ func sessionCapReached(limit int) (bool, error) {
 	if n >= limit {
 		return true, nil
 	}
-	err := callHost(sdk.FnKVSet, map[string]any{"key": key, "value": strconv.Itoa(n + 1), "ttl_seconds": capTTLSeconds}, nil)
+	err := callHost(sdk.FnKVSet, map[string]any{"key": key, "value": strconv.Itoa(n + 1), "ttl_seconds": ttl}, nil)
 	return false, err
 }

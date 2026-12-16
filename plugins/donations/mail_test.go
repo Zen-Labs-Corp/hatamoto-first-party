@@ -115,3 +115,34 @@ func TestMailSendsToOneAddress(t *testing.T) {
 		t.Errorf("notice sent when off: %d mails", len(h.mails))
 	}
 }
+
+func TestReceiptMailRecurring(t *testing.T) {
+	g := testGift()
+	g.AmountMinor, g.Frequency, g.ManageURL = 1000, "monthly", "https://example.org/donate/manage"
+	m := receiptMail(mailSettings(), g)
+	if m.Subject != "Receipt for your monthly gift of £10" {
+		t.Errorf("subject %q", m.Subject)
+	}
+	for _, w := range []string{"Thank you for giving £10 a month to Roof fund.", "Frequency: monthly", "Gift reference: G-7",
+		"Manage your monthly gift: https://example.org/donate/manage\n"} {
+		if !strings.Contains(m.Text, w) {
+			t.Errorf("receipt lacks %q:\n%s", w, m.Text)
+		}
+	}
+	if strings.Contains(m.Text, "?t=") {
+		t.Error("a receipt holds a manage token")
+	}
+}
+
+func TestSendReceiptRecurringAddsManageLink(t *testing.T) {
+	h := newFakeHost(t)
+	g := testGift()
+	g.Frequency = "yearly"
+	if err := sendReceipt(mailSettings(), g); err != nil {
+		t.Fatal(err)
+	}
+	text, _ := h.mails[0]["text"].(string)
+	if !strings.Contains(text, "a year") || !strings.Contains(text, "/donate/manage") {
+		t.Errorf("text:\n%s", text)
+	}
+}

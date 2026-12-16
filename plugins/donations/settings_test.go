@@ -27,11 +27,11 @@ func TestSettingsDefaults(t *testing.T) {
 		s.RetentionYears != 7 || s.MaxSessions != 20 || s.StatementText != defaultStatement {
 		t.Errorf("defaults = %+v", s)
 	}
-	if !reflect.DeepEqual(s.Frequencies, []string{"monthly", "one_off"}) {
+	if !reflect.DeepEqual(s.Frequencies, []string{"monthly", "yearly", "one_off"}) {
 		t.Errorf("frequencies = %v", s.Frequencies)
 	}
-	if len(s.PresetsOneOff) != 3 || len(s.PresetsMonthly) != 3 || s.stripeReady() {
-		t.Errorf("presets %v %v, ready %v", s.PresetsOneOff, s.PresetsMonthly, s.stripeReady())
+	if len(s.presetsFor("one_off")) != 3 || len(s.presetsFor("monthly")) != 3 || len(s.presetsFor("yearly")) != 3 || s.stripeReady() {
+		t.Errorf("presets %v, ready %v", s.Presets, s.stripeReady())
 	}
 }
 
@@ -58,10 +58,17 @@ func TestSettingsClamps(t *testing.T) {
 		{"max below min", `{"min_amount":50,"max_amount":20}`, func(s settings) bool { return s.Min == 50 && s.Max == 50 }},
 		{"bad max type", `{"max_amount":"x"}`, func(s settings) bool { return s.Max == 10000 }},
 		{"presets filtered", `{"min_amount":20,"max_amount":60}`, func(s settings) bool {
-			return len(s.PresetsOneOff) == 2 && s.PresetsOneOff[0].Amount == 25 && len(s.PresetsMonthly) == 1
+			return len(s.presetsFor("one_off")) == 2 && s.presetsFor("one_off")[0].Amount == 25 && len(s.presetsFor("monthly")) == 1
 		}},
 		{"presets capped", `{"presets":{"one_off":[{"amount":1},{"amount":2},{"amount":3},{"amount":4},{"amount":5},{"amount":6},{"amount":7}]}}`,
-			func(s settings) bool { return len(s.PresetsOneOff) == 6 && s.PresetsOneOff[5].Amount == 6 }},
+			func(s settings) bool {
+				return len(s.presetsFor("one_off")) == 6 && s.presetsFor("one_off")[5].Amount == 6
+			}},
+		{"yearly presets", `{"presets":{"yearly":[{"amount":120,"label":"heats a room"}],"daily":[{"amount":5}]}}`, func(s settings) bool {
+			y := s.presetsFor("yearly")
+			_, daily := s.Presets["daily"]
+			return len(y) == 1 && y[0].Label == "heats a room" && !daily && len(s.presetsFor("monthly")) == 3
+		}},
 		{"bad currency", `{"currency":"gbp"}`, func(s settings) bool { return s.Currency == "GBP" }},
 		{"currency", `{"currency":"JPY"}`, func(s settings) bool { return s.Currency == "JPY" }},
 		{"sessions out of range", `{"max_sessions_per_minute":5000}`, func(s settings) bool { return s.MaxSessions == 20 }},
@@ -74,7 +81,7 @@ func TestSettingsClamps(t *testing.T) {
 		{"frequencies", `{"frequencies":["one_off","one_off","daily","yearly"]}`, func(s settings) bool {
 			return reflect.DeepEqual(s.Frequencies, []string{"one_off", "yearly"})
 		}},
-		{"no valid frequency", `{"frequencies":["daily"]}`, func(s settings) bool { return len(s.Frequencies) == 2 }},
+		{"no valid frequency", `{"frequencies":["daily"]}`, func(s settings) bool { return len(s.Frequencies) == 3 }},
 		{"empty statement kept", `{"statement_text":""}`, func(s settings) bool { return s.StatementText == "" }},
 		{"long statement capped", `{"statement_text":"` + strings.Repeat("x", 600) + `"}`, func(s settings) bool { return len(s.StatementText) == 500 }},
 		{"status", `{"nonprofit_status":"UKTrust"}`, func(s settings) bool { return s.NonprofitStatus == "UKTrust" }},

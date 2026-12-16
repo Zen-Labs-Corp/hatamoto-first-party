@@ -43,8 +43,7 @@ type fund struct {
 // settings is the normalised settings document. Key names are the contract's.
 type settings struct {
 	Currency         string
-	PresetsOneOff    []preset
-	PresetsMonthly   []preset
+	Presets          map[string][]preset // by frequency: one_off, monthly, yearly, weekly
 	Frequencies      []string
 	Min, Max         int64 // whole units
 	settingsFunds    []fund
@@ -63,11 +62,15 @@ type settings struct {
 
 func defaultSettings() settings {
 	return settings{
-		Currency:       "GBP",
-		PresetsOneOff:  []preset{{10, ""}, {25, ""}, {50, ""}},
-		PresetsMonthly: []preset{{5, ""}, {10, ""}, {25, ""}},
-		Frequencies:    []string{"monthly", "one_off"},
-		Min:            1, Max: 10000,
+		Currency: "GBP",
+		Presets: map[string][]preset{
+			"one_off": {{10, ""}, {25, ""}, {50, ""}},
+			"monthly": {{5, ""}, {10, ""}, {25, ""}},
+			"yearly":  {{60, ""}, {120, ""}, {300, ""}},
+			"weekly":  {{2, ""}, {5, ""}, {10, ""}},
+		},
+		Frequencies: []string{"monthly", "yearly", "one_off"},
+		Min:         1, Max: 10000,
 		StatementText:  defaultStatement,
 		NotifyMode:     "daily",
 		RetentionYears: 7,
@@ -104,20 +107,17 @@ func loadSettings() (settings, bool) {
 		s.Max = 10000
 	}
 	s.Max = max(s.Max, s.Min)
-	var pr struct {
-		OneOff  []preset `json:"one_off"`
-		Monthly []preset `json:"monthly"`
-	}
+	var pr map[string][]preset
 	if get("presets", &pr) {
-		if pr.OneOff != nil {
-			s.PresetsOneOff = pr.OneOff
-		}
-		if pr.Monthly != nil {
-			s.PresetsMonthly = pr.Monthly
+		for f, list := range pr {
+			if list != nil && slices.Contains(allFrequency, f) {
+				s.Presets[f] = list
+			}
 		}
 	}
-	s.PresetsOneOff = s.cleanPresets(s.PresetsOneOff)
-	s.PresetsMonthly = s.cleanPresets(s.PresetsMonthly)
+	for f, list := range s.Presets {
+		s.Presets[f] = s.cleanPresets(list)
+	}
 	var freqs []string
 	if get("frequencies", &freqs) {
 		var ok []string
@@ -196,6 +196,17 @@ func (s settings) cleanPresets(in []preset) []preset {
 	}
 	return out
 }
+
+// presetsFor returns the cleaned presets of frequency f (one_off when f is unknown).
+func (s settings) presetsFor(f string) []preset {
+	if p, ok := s.Presets[f]; ok {
+		return p
+	}
+	return s.Presets["one_off"]
+}
+
+// offers reports whether f is an enabled frequency.
+func (s settings) offers(f string) bool { return slices.Contains(s.Frequencies, f) }
 
 // funds is every fund a gift can go to: where most needed first, then the
 // owner's funds.

@@ -133,7 +133,8 @@ func TestCheckoutValidation(t *testing.T) {
 		{"page designation", url.Values{"for": {"/about"}}, "This gift destination is not available."},
 		{"unpublished entry", url.Values{"for": {"/draft"}}, "This gift destination is not available."},
 		{"unknown fund", url.Values{"for": {"fund:nope"}}, "This gift destination is not available."},
-		{"monthly", url.Values{"freq": {"monthly"}}, "Monthly gifts are not available yet."},
+		{"weekly off", url.Values{"freq": {"weekly"}}, "This gift frequency is not available."},
+		{"unknown frequency", url.Values{"freq": {"daily"}}, "This gift frequency is not available."},
 		{"bad email", url.Values{"email": {"not-an-email"}}, "Enter your email address, for your receipt."},
 		{"missing email", url.Values{"email": {""}}, "Enter your email address"},
 	}
@@ -149,12 +150,12 @@ func TestCheckoutValidation(t *testing.T) {
 
 func TestCheckoutListsEveryError(t *testing.T) {
 	checkoutEnv(t, "")
-	res := post(goodBody(url.Values{"amount": {"x"}, "email": {"x"}, "freq": {"monthly"}, "for": {"fund:nope"}}))
-	refused(t, res, 400, "Monthly gifts")
+	res := post(goodBody(url.Values{"amount": {"x"}, "email": {"x"}, "freq": {"weekly"}, "for": {"fund:nope"}}))
+	refused(t, res, 400, "gift frequency")
 	if strings.Count(res.Body, "<li>") != 4 {
 		t.Errorf("want 4 messages: %s", res.Body)
 	}
-	i, j := strings.Index(res.Body, "Monthly"), strings.Index(res.Body, "Enter an amount")
+	i, j := strings.Index(res.Body, "frequency"), strings.Index(res.Body, "Enter an amount")
 	k, l := strings.Index(res.Body, "destination"), strings.Index(res.Body, "email address")
 	if !(i < j && j < k && k < l) {
 		t.Errorf("errors are not in field order: %s", res.Body)
@@ -226,7 +227,7 @@ func TestCheckoutGoodPost(t *testing.T) {
 		t.Fatalf("%d db calls", len(h.calls))
 	}
 	ins := h.calls[0]
-	want := []any{"donor@example.org", true, "Ada", "Lovelace", "In memory of Sam", int64(2500), "GBP", "fund", "where_most_needed", "Where most needed"}
+	want := []any{"donor@example.org", true, "Ada", "Lovelace", "In memory of Sam", int64(2500), "GBP", "fund", "where_most_needed", "Where most needed", "one_off"}
 	for i, w := range want {
 		if ins.args[i] != w {
 			t.Errorf("insert arg %d = %v, want %v", i+1, ins.args[i], w)
@@ -307,5 +308,104 @@ func TestCheckoutStoresConsentOnGiftOnly(t *testing.T) {
 	donor, gift, _ := strings.Cut(ins.sql, "INSERT INTO gifts")
 	if strings.Contains(donor, "marketing_consent") || !strings.Contains(gift, "marketing_consent") || ins.args[1] != true {
 		t.Errorf("consent must be stored on the gift only: %s", ins.sql)
+	}
+}
+
+func TestCheckoutRecurringSession(t *testing.T) {
+	cases := []struct{ freq, extra, interval string }{
+		{"monthly", "", "month"},
+		{"yearly", "", "year"},
+		{"weekly", `,"frequencies":["weekly","one_off"]`, "week"},
+	}
+	for _, c := range cases {
+		h, f := checkoutEnv(t, c.extra)
+		res := post(goodBody(url.Values{"freq": {c.freq}}))
+		if res.Status != 303 || len(f.calls) != 1 {
+			t.Fatalf("%s: res %+v, %d fetches", c.freq, res, len(f.calls))
+		}
+		form := f.calls[0].form()
+		if form.Get("mode") != "subscription" || form.Get("line_items[0][price_data][recurring][interval]") != c.interval ||
+			form.Get("subscription_data[metadata][gift_id]") != "7" || form.Get("line_items[0][price_data][unit_amount]") != "2500" ||
+			form.Get("customer_email") != "donor@example.org" {
+			t.Errorf("%s: form = %v", c.freq, form)
+		}
+		for _, k := range []string{"submit_type", "customer_creation", "customer"} {
+			if _, ok := form[k]; ok {
+				t.Errorf("%s: form has %s", c.freq, k)
+			}
+		}
+		if got := form.Get("cancel_url"); got != testSite+"/donate?amount=25.00&for=&freq="+c.freq {
+			t.Errorf("%s: cancel_url = %q", c.freq, got)
+		}
+		if got := h.calls[0].args[10]; got != c.freq {
+			t.Errorf("%s: insert frequency arg = %v", c.freq, got)
+		}
+	}
+}
+
+func TestCheckoutRecurringKnownCustomer(t *testing.T) {
+	h, f := checkoutEnv(t, "")
+	h.answer = func(c call) (string, error) { return `{"id":7,"customer":"cus_abc123"}`, nil }
+	if res := post(goodBody(url.Values{"freq": {"monthly"}})); res.Status != 303 {
+		t.Fatalf("res %+v", res)
+	}
+	form := f.calls[0].form()
+	if form.Get("customer") != "cus_abc123" {
+		t.Errorf("form = %v", form)
+	}
+	if _, ok := form["customer_email"]; ok {
+		t.Error("customer and customer_email are both sent")
+	}
+}
+
+func TestCheckoutStaleCustomerFallsBackToEmail(t *testing.T) {
+	h, f := checkoutEnv(t, "")
+	h.answer = func(c call) (string, error) { return `{"id":7,"customer":"cus_test_old"}`, nil }
+	f.answer = func(c fetched) ([2]string, bool) {
+		if c.form().Get("customer") != "" {
+			return [2]string{"400", `{"error":{"code":"resource_missing"}}`}, true
+		}
+		return [2]string{}, false
+	}
+	if res := post(goodBody(url.Values{"freq": {"monthly"}})); res.Status != 303 {
+		t.Fatalf("res %+v", res)
+	}
+	if len(f.calls) != 2 {
+		t.Fatalf("%d stripe calls", len(f.calls))
+	}
+	retry := f.calls[1]
+	if retry.form().Get("customer") != "" || retry.form().Get("customer_email") != "donor@example.org" {
+		t.Errorf("retry form = %v", retry.form())
+	}
+	if retry.headers["Idempotency-Key"] == f.calls[0].headers["Idempotency-Key"] {
+		t.Error("retry reuses the idempotency key")
+	}
+	cleared := false
+	for _, c := range h.calls {
+		if strings.Contains(c.sql, "stripe_customer_id = NULL") {
+			cleared = true
+		}
+	}
+	if !cleared {
+		t.Error("stale customer id not cleared")
+	}
+}
+
+func TestCheckoutOtherRefusalKeepsCustomer(t *testing.T) {
+	h, f := checkoutEnv(t, "")
+	h.answer = func(c call) (string, error) { return `{"id":7,"customer":"cus_test_old"}`, nil }
+	f.answer = func(c fetched) ([2]string, bool) {
+		return [2]string{"400", `{"error":{"code":"parameter_invalid_integer"}}`}, true
+	}
+	if res := post(goodBody(url.Values{"freq": {"monthly"}})); res.Status == 303 {
+		t.Fatalf("res %+v", res)
+	}
+	if len(f.calls) != 1 {
+		t.Errorf("%d stripe calls, want no retry", len(f.calls))
+	}
+	for _, c := range h.calls {
+		if strings.Contains(c.sql, "stripe_customer_id = NULL") {
+			t.Error("customer id cleared on an unrelated refusal")
+		}
 	}
 }

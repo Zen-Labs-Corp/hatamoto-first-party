@@ -67,6 +67,18 @@ func TestUpkeepReceiptRetry(t *testing.T) {
 	}
 }
 
+func TestUpkeepReceiptKeepsFrequency(t *testing.T) {
+	rec := strings.Replace(dueGift, `"amount_minor":2500`, `"frequency":"monthly","amount_minor":1000`, 1)
+	h := upkeepHost(t, `[`+rec+`]`, `[]`)
+	upkeep(upkeepBudget)
+	if len(h.mails) != 1 || h.mails[0]["subject"] != "Receipt for your monthly gift of £10" {
+		t.Fatalf("mails %v", h.mails)
+	}
+	if sqlHas(h, "'frequency', x.frequency") != 1 {
+		t.Error("the receipts query does not select the frequency")
+	}
+}
+
 func TestUpkeepReceiptMailFailureBumpsTries(t *testing.T) {
 	h := upkeepHost(t, `[`+dueGift+`]`, `[]`)
 	h.mailErr = &sdk.HostError{Code: sdk.ErrUnavailable}
@@ -121,17 +133,37 @@ func TestUpkeepNoDigestForEachOrOff(t *testing.T) {
 func TestUpkeepAnonymiseCutoff(t *testing.T) {
 	h := upkeepHost(t, `[]`, `[]`)
 	upkeep(upkeepBudget)
-	n := 0
+	var got []string
 	for _, c := range h.dbCalls() {
-		if strings.Contains(c.sql, "SET first_name") || strings.Contains(c.sql, "UPDATE donors") {
-			n++
+		switch c.sql {
+		case anonymiseGiftsSQL, anonymiseSubsSQL, anonymiseDonorsSQL:
+			got = append(got, c.sql)
 			if len(c.args) != 1 || c.args[0] != "2020-01-15T12:00:00Z" {
 				t.Errorf("args = %v", c.args)
 			}
 		}
 	}
-	if n != 2 {
-		t.Errorf("%d anonymise statements", n)
+	want := []string{anonymiseGiftsSQL, anonymiseSubsSQL, anonymiseDonorsSQL}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("anonymise statements %d, want gifts, subscriptions, donors in order", len(got))
+	}
+	for _, q := range want {
+		assertGuardWords(t, q)
+	}
+}
+
+func TestUpkeepAnonymiseKeepsLiveSubscriptions(t *testing.T) {
+	if !strings.Contains(anonymiseGiftsSQL, "s.gift_id = gifts.id") || !strings.Contains(anonymiseGiftsSQL, "status <> 'cancelled'") {
+		t.Error("the origin gift of a live subscription is anonymised")
+	}
+	if !strings.Contains(anonymiseDonorsSQL, "NOT EXISTS (SELECT 1 FROM subscriptions") || !strings.Contains(anonymiseDonorsSQL, "status <> 'cancelled'") {
+		t.Error("donors SQL lacks the live subscription guard")
+	}
+	if !strings.Contains(anonymiseDonorsSQL, "stripe_customer_id = NULL") || !strings.Contains(anonymiseSubsSQL, "stripe_customer_id = NULL") {
+		t.Error("customer ids are not cleared")
+	}
+	if strings.Contains(anonymiseSubsSQL, "stripe_subscription_id") || !strings.Contains(anonymiseSubsSQL, "status = 'cancelled'") {
+		t.Error("subscriptions SQL must keep the sub_ id and touch only cancelled rows")
 	}
 }
 

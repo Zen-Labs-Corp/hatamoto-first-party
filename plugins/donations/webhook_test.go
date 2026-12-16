@@ -301,7 +301,7 @@ func TestWebhookRefunds(t *testing.T) {
 
 func TestWebhookIgnoresOtherTypes(t *testing.T) {
 	h := newHookEnv(t)
-	for i, typ := range []string{"invoice.paid", "customer.subscription.created", "payment_intent.created"} {
+	for i, typ := range []string{"invoice.created", "customer.subscription.created", "payment_intent.created"} {
 		status, out := hook(t, eventBody("evt_"+strconv.Itoa(i), typ, `{}`))
 		if status != 200 || out != `{"status":"ignored"}` {
 			t.Errorf("%s: %d %s", typ, status, out)
@@ -309,6 +309,21 @@ func TestWebhookIgnoresOtherTypes(t *testing.T) {
 	}
 	if len(h.dbCalls()) != 0 {
 		t.Error("db calls for ignored types")
+	}
+}
+
+func TestWebhookSubscriptionSessionNeverMarksPaid(t *testing.T) {
+	h := newHookEnv(t)
+	obj := `{"id":"cs_test_a1","mode":"subscription","payment_status":"paid","subscription":"sub_1","customer":"cus_1","metadata":{"gift_id":"7","gift_tag":"bb69414481e85f017b2427e3362fda0a"}}`
+	status, out := hook(t, eventBody("evt_1", paidEvent, obj))
+	if status != 200 || out == `{"status":"ignored"}` {
+		t.Fatalf("%d %s", status, out)
+	}
+	if len(h.stmts("WITH g AS (UPDATE gifts SET status = 'paid'")) != 0 {
+		t.Error("a subscription session ran markPaidSQL")
+	}
+	if len(h.mails) != 0 {
+		t.Error("a subscription session sent mail")
 	}
 }
 

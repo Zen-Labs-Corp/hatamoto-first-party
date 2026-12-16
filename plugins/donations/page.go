@@ -22,7 +22,7 @@ const (
 const giftBySessionSQL = `SELECT jsonb_build_object('status', status, 'checkout_url', checkout_url, 'amount_minor', amount_minor, 'currency', currency)
 FROM gifts WHERE stripe_session_id = $1::text`
 
-// pageFilter fills /donate and /donate/thanks. Every other path returns at
+// pageFilter fills /donate, /donate/thanks and /donate/manage. Every other path returns at
 // once, before any host call: the hook runs on every public page view. It never
 // fails a render: a host error or a panic leaves the page as it was.
 func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
@@ -31,15 +31,18 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 			out, err = p, nil
 		}
 	}()
-	if p.Path != pathDonate && p.Path != pathThanks {
+	if p.Path != pathDonate && p.Path != pathThanks && p.Path != pathManage {
 		return p, nil
 	}
 	s, ok := loadSettings()
 	if !ok {
 		return p, nil // fail open
 	}
-	if p.Path == pathThanks {
+	switch p.Path {
+	case pathThanks:
 		return pageThanks(p, s), nil
+	case pathManage:
+		return pageManage(p, s), nil
 	}
 	return pageDonate(p, s), nil
 }
@@ -129,6 +132,11 @@ func pageResume(p sdk.PageContext, s settings, id string) sdk.PageContext {
 	return ended()
 }
 
+var (
+	freqLabel = map[string]string{"one_off": "One-off", "monthly": "Monthly", "yearly": "Yearly", "weekly": "Weekly"}
+	freqPer   = map[string]string{"monthly": " a month", "yearly": " a year", "weekly": " a week"}
+)
+
 // formContent is the content of the form view. Query values are raw: the
 // template escapes them.
 func formContent(p sdk.PageContext, s settings) map[string]any {
@@ -139,7 +147,20 @@ func formContent(p sdk.PageContext, s settings) map[string]any {
 	} else {
 		ref = ""
 	}
-	presets := s.cleanPresets(s.PresetsOneOff)
+	freq := p.Query["freq"]
+	if !s.offers(freq) {
+		freq = s.Frequencies[0]
+	}
+	presets := s.presetsFor(freq)
+	var freqs []map[string]any
+	for _, f := range s.Frequencies {
+		q := url.Values{"freq": {f}}
+		if ref != "" {
+			q.Set("for", ref)
+		}
+		freqs = append(freqs, map[string]any{"value": f, "label": freqLabel[f],
+			"href": pathDonate + "?" + q.Encode(), "current": f == freq})
+	}
 	want := p.Query["amount"]
 	checked, other := len(presets)/2, ""
 	if want != "" {
@@ -157,8 +178,12 @@ func formContent(p sdk.PageContext, s settings) map[string]any {
 	for i, pr := range presets {
 		units := strconv.FormatInt(pr.Amount, 10)
 		minor, _ := toMinor(units, s.Currency)
-		list = append(list, map[string]any{"value": units, "text": formatAmount(minor, s.Currency),
-			"label": pr.Label, "checked": i == checked})
+		item := map[string]any{"value": units, "text": formatAmount(minor, s.Currency),
+			"label": pr.Label, "checked": i == checked, "per": freqPer[freq]}
+		if freq == "monthly" {
+			item["sum"] = formatAmount(minor*12, s.Currency) + " a year"
+		}
+		list = append(list, item)
 	}
 	sym := currencySymbol[s.Currency]
 	if sym == "" {
@@ -167,7 +192,8 @@ func formContent(p sdk.PageContext, s settings) map[string]any {
 	return map[string]any{
 		"view":            "form",
 		"action":          "/p/donations/checkout",
-		"freqs":           []map[string]any{{"value": "one_off", "label": "One-off", "checked": true}},
+		"freqs":           freqs,
+		"freq":            freq,
 		"presets":         list,
 		"other_amount":    other,
 		"currency_symbol": sym,

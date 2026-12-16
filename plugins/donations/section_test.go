@@ -92,15 +92,25 @@ func TestDonateFormViews(t *testing.T) {
 	}
 }
 
+func TestDonateFormManageFormView(t *testing.T) {
+	out := renderDonateForm(t, sectionContent("manage_form", map[string]any{"title": "Manage your gifts", "action": "/p/donations/manage/link"}))
+	for _, w := range []string{"<h2>Manage your gifts</h2>", `action="/p/donations/manage/link"`, `for="manage_email"`, `for="manage_website"`, "Send me a link"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("missing %q in %s", w, out)
+		}
+	}
+}
+
 func TestDonateFormView(t *testing.T) {
 	out := renderDonateForm(t, sectionContent("form", map[string]any{
-		"freqs":           []map[string]any{{"value": "one_off", "label": "One-off", "checked": true}},
-		"presets":         []map[string]any{{"value": "10", "text": "£10", "label": "", "checked": false}, {"value": "25", "text": "£25", "label": "feeds a family", "checked": true}},
+		"freqs":           []map[string]any{{"value": "monthly", "label": "Monthly", "href": "/donate?freq=monthly", "current": true}, {"value": "yearly", "label": "Yearly", "href": "/donate?freq=yearly", "current": false}},
+		"freq":            "monthly",
+		"presets":         []map[string]any{{"value": "10", "text": "£10", "label": "", "checked": false, "per": " a month", "sum": "£120 a year"}, {"value": "25", "text": "£25", "label": "feeds a family", "checked": true}},
 		"currency_symbol": "£",
 		"designation":     map[string]any{"value": "most_needed", "label": "Where most needed"},
 		"change_href":     "/donate",
 	}))
-	for _, w := range []string{`<form method="post" action="/p/donations/checkout">`, "Frequency", "Amount", `type="radio"`, `value="other"`,
+	for _, w := range []string{`<form method="post" action="/p/donations/checkout">`, "Amount", `type="radio"`, `<strong aria-current="true">Monthly</strong>`, `<a href="/donate?freq=yearly">Yearly</a>`, `<input type="hidden" name="freq" value="monthly">`, "£10 a month (£120 a year)", `value="other"`,
 		`for="other_amount">Other amount £`, "Your gift goes to: Where most needed", `name="for" value="most_needed"`, `>change</a>`,
 		`type="email" required autocomplete="email"`, "Email, for your receipt", "In memory of (optional)",
 		"Send me news about our work (you can stop any time)", `<div hidden>`, `tabindex="-1"`, "£25 feeds a family",
@@ -108,6 +118,9 @@ func TestDonateFormView(t *testing.T) {
 		if !strings.Contains(out, w) {
 			t.Errorf("form: missing %q", w)
 		}
+	}
+	if strings.Contains(out, `type="radio" name="freq"`) {
+		t.Error("frequency is still a radio group")
 	}
 	// the checkbox is not ticked
 	if cb := regexp.MustCompile(`<input[^>]*type="checkbox"[^>]*>`).FindString(out); cb == "" || strings.Contains(cb, "checked") {

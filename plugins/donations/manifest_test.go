@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"net/http"
 	"os"
 	"regexp"
 	"slices"
@@ -92,10 +93,10 @@ func TestManifest(t *testing.T) {
 	if n := len(m.Description); n < 20 || n > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
 		t.Errorf("description length %d or forbidden character", n)
 	}
-	if !slices.Equal(m.PagePaths, []string{"/donate", "/donate/thanks"}) {
+	if !slices.Equal(m.PagePaths, []string{"/donate", "/donate/thanks", "/donate/manage"}) {
 		t.Errorf("page_paths = %v", m.PagePaths)
 	}
-	if !slices.Equal(m.PageQuery, []string{"for", "freq", "amount", "session_id"}) {
+	if !slices.Equal(m.PageQuery, []string{"for", "freq", "amount", "session_id", "t"}) {
 		t.Errorf("page_query = %v", m.PageQuery)
 	}
 	if len(m.Cron) != 1 || m.Cron[0].Name != "upkeep" || m.Cron[0].Every != "6h" {
@@ -112,6 +113,9 @@ func TestManifestRoutes(t *testing.T) {
 	want := map[string]string{
 		"POST /checkout":       "public",
 		"POST /stripe/webhook": "public",
+		"POST /manage/link":    "public",
+		"GET /manage/portal":   "public",
+		"GET /admin/recurring": "owner,editor",
 		"GET /admin/summary":   "owner,editor",
 		"GET /admin/gifts":     "owner,editor",
 		"GET /admin/gifts.csv": "owner",
@@ -140,6 +144,19 @@ func TestManifestRoutes(t *testing.T) {
 	}
 }
 
+// Every route of the manifest has a case in serve.
+func TestManifestRoutesAreServed(t *testing.T) {
+	m := loadManifest(t)
+	checkoutEnv(t, "")
+	for _, r := range m.Routes {
+		req := sdk.HTTPRequest{Method: r.Method, Pattern: r.Path, Path: r.Path, User: &sdk.HTTPUser{ID: "u1", Role: "owner"}}
+		res, err := serve(req)
+		if err != nil || res.Status == http.StatusNotFound {
+			t.Errorf("%s %s: status %d, err %v", r.Method, r.Path, res.Status, err)
+		}
+	}
+}
+
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
 	want := map[string]any{
@@ -164,7 +181,7 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("settings_schema lacks %q", k)
 		}
 	}
-	if f := m.Settings.Properties["frequencies"].Default; !slices.Equal(toStrings(f), []string{"monthly", "one_off"}) {
+	if f := m.Settings.Properties["frequencies"].Default; !slices.Equal(toStrings(f), []string{"monthly", "yearly", "one_off"}) {
 		t.Errorf("frequencies default = %v", f)
 	}
 	for _, k := range []string{"stripe_secret_key", "stripe_webhook_secret"} {

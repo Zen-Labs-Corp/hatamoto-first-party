@@ -22,6 +22,10 @@ var apiHosts = map[string]bool{"api.stripe.com": true}
 
 var checkoutHosts = map[string]bool{"checkout.stripe.com": true}
 
+// portalHosts are the hosts a billing portal address may point to. They are
+// only linked to, never fetched, so they are not in allowed_hosts.
+var portalHosts = map[string]bool{"billing.stripe.com": true}
+
 // idRe is what a provider id must match before it is put in a URL path.
 var idRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,255}$`)
 
@@ -78,12 +82,15 @@ func fetchJSON(method, rawURL string, headers map[string]string, body string, dl
 	return res.Status, []byte(res.Body), nil
 }
 
-// checkoutURLOK reports whether a URL a provider answered is one the donor may
-// be sent to: https, no user info, no port, and a known checkout host.
-func checkoutURLOK(raw string) bool {
+// leaveURLOK reports whether a URL a provider answered is one the donor may
+// be sent to: https, no user info, no port, and a host from hosts.
+func leaveURLOK(raw string, hosts map[string]bool) bool {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || u.Opaque != "" {
 		return false
 	}
-	return checkoutHosts[u.Host]
+	return hosts[u.Host]
 }
+
+func checkoutURLOK(raw string) bool { return leaveURLOK(raw, checkoutHosts) }
+func portalURLOK(raw string) bool   { return leaveURLOK(raw, portalHosts) }

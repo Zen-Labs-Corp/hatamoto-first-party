@@ -69,7 +69,7 @@ const (
 	// receipt is not sent, was tried fewer than 5 times and was paid within 3 days.
 	dueReceiptsSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x.id, 'first_name', x.first_name,
   'last_name', x.last_name, 'email', x.email, 'tribute', x.tribute_name, 'label', x.designation_label,
-  'currency', x.currency, 'amount_minor', x.amount_minor, 'paid_at', x.paid_at) ORDER BY x.id), '[]'::jsonb)
+  'currency', x.currency, 'amount_minor', x.amount_minor, 'paid_at', x.paid_at, 'frequency', x.frequency) ORDER BY x.id), '[]'::jsonb)
 FROM (SELECT g.*, COALESCE((SELECT email FROM donors WHERE donors.id = g.donor_id), '') AS email FROM gifts g
   WHERE g.status = 'paid' AND g.receipt_sent_at IS NULL AND g.receipt_tries < 5
     AND g.paid_at > now() - interval '3 days' AND g.id > $1::bigint ORDER BY g.id LIMIT $2::int) x`
@@ -80,8 +80,15 @@ FROM (SELECT g.*, COALESCE((SELECT email FROM donors WHERE donors.id = g.donor_i
   'currency', x.currency, 'amount_minor', x.amount_minor, 'paid_at', x.paid_at) ORDER BY x.paid_at, x.id), '[]'::jsonb)
 FROM gifts x WHERE x.status = 'paid' AND x.paid_at >= $1::timestamptz AND x.paid_at < $2::timestamptz`
 
-	anonymiseGiftsSQL  = `UPDATE gifts SET first_name = '', last_name = '', tribute_name = '', donor_id = NULL, anonymised = true WHERE NOT anonymised AND created_at < $1::timestamptz`
-	anonymiseDonorsSQL = `UPDATE donors SET email = NULL, email_lc = NULL, marketing_consent = false, consent_at = NULL WHERE email IS NOT NULL AND last_gift_at < $1::timestamptz`
+	// The origin gift of a live subscription keeps its donor: every later instalment is copied from it.
+	anonymiseGiftsSQL = `UPDATE gifts SET first_name = '', last_name = '', tribute_name = '', donor_id = NULL, anonymised = true
+WHERE NOT anonymised AND created_at < $1::timestamptz
+ AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.gift_id = gifts.id AND s.status <> 'cancelled')`
+	// A donor with a live subscription keeps the address: the manage page needs it.
+	anonymiseDonorsSQL = `UPDATE donors SET email = NULL, email_lc = NULL, stripe_customer_id = NULL, marketing_consent = false, consent_at = NULL
+WHERE email IS NOT NULL AND last_gift_at < $1::timestamptz
+ AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.donor_id = donors.id AND s.status <> 'cancelled')`
+	anonymiseSubsSQL = `UPDATE subscriptions SET donor_id = NULL, stripe_customer_id = NULL WHERE donor_id IS NOT NULL AND status = 'cancelled' AND cancelled_at < $1::timestamptz`
 )
 
 type giftJSON struct {
@@ -94,11 +101,12 @@ type giftJSON struct {
 	Currency    string    `json:"currency"`
 	AmountMinor int64     `json:"amount_minor"`
 	PaidAt      time.Time `json:"paid_at"`
+	Frequency   string    `json:"frequency"`
 }
 
 func (g giftJSON) view() giftView {
 	return giftView{ID: g.ID, FirstName: g.FirstName, LastName: g.LastName, Email: g.Email, Tribute: g.Tribute,
-		Label: g.Label, Currency: g.Currency, AmountMinor: g.AmountMinor, PaidAt: g.PaidAt}
+		Label: g.Label, Currency: g.Currency, AmountMinor: g.AmountMinor, PaidAt: g.PaidAt, Frequency: g.Frequency}
 }
 
 // receiptsStep sends the receipts that failed at payment time, 20 at a time.
@@ -167,11 +175,15 @@ func digestStep(s settings) error {
 	return callHost(sdk.FnKVSet, map[string]any{"key": key, "value": "sent", "ttl_seconds": digestTTLSecs}, nil)
 }
 
-// anonymiseStep clears the names and addresses of gifts and donors older than
-// the retention. Amounts, currency, designation and status stay for totals.
+// anonymiseStep clears the names and addresses of gifts, cancelled
+// subscriptions and donors older than the retention. Amounts, currency,
+// designation, status and the Stripe subscription id stay.
 func anonymiseStep(s settings) error {
 	cutoff := now().UTC().AddDate(-s.RetentionYears, 0, 0).Format(time.RFC3339)
 	if err := dbExec(anonymiseGiftsSQL, cutoff); err != nil {
+		return err
+	}
+	if err := dbExec(anonymiseSubsSQL, cutoff); err != nil {
 		return err
 	}
 	return dbExec(anonymiseDonorsSQL, cutoff)

@@ -20,7 +20,13 @@ type giftView struct {
 	FirstName, LastName, Email, Tribute, Label, Currency string
 	AmountMinor                                          int64
 	PaidAt                                               time.Time
+	// Frequency is monthly, yearly or weekly for an instalment, else empty.
+	// ManageURL is the donor's link to manage it, filled by sendReceipt.
+	Frequency, ManageURL string
 }
+
+// perWord is how a recurring gift reads after its amount; "" for a one-off.
+var perWord = map[string]string{"monthly": " a month", "yearly": " a year", "weekly": " a week"}
 
 // outMail is one text message for one recipient.
 type outMail struct{ To, Subject, Text string }
@@ -52,7 +58,12 @@ func receiptMail(s settings, g giftView) outMail {
 		name = "friend"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Dear %s,\n\nThank you for your gift.\n\n", name)
+	per := perWord[g.Frequency]
+	if per == "" {
+		fmt.Fprintf(&b, "Dear %s,\n\nThank you for your gift.\n\n", name)
+	} else {
+		fmt.Fprintf(&b, "Dear %s,\n\nThank you for giving %s%s to %s. This is your receipt.\n\n", name, amount, per, plainText(g.Label))
+	}
 	if v := plainText(s.ReceiptSender); v != "" {
 		fmt.Fprintf(&b, "Received by: %s\n", v)
 	}
@@ -63,11 +74,21 @@ func receiptMail(s settings, g giftView) outMail {
 	if v := plainText(g.Tribute); v != "" {
 		fmt.Fprintf(&b, "In memory of: %s\n", v)
 	}
+	if per != "" {
+		fmt.Fprintf(&b, "Frequency: %s\n", g.Frequency)
+	}
 	fmt.Fprintf(&b, "Gift reference: G-%d\n", g.ID)
 	if v := plainText(s.StatementText); v != "" {
 		fmt.Fprintf(&b, "\n%s\n", v)
 	}
-	return outMail{To: g.Email, Subject: "Receipt for your gift of " + amount, Text: b.String()}
+	if per != "" && g.ManageURL != "" {
+		fmt.Fprintf(&b, "\nNeed to change your card or stop? Manage your %s gift: %s\n", g.Frequency, g.ManageURL)
+	}
+	subject := "Receipt for your gift of " + amount
+	if per != "" {
+		subject = "Receipt for your " + g.Frequency + " gift of " + amount
+	}
+	return outMail{To: g.Email, Subject: subject, Text: b.String()}
 }
 
 // noticeMail tells the owner about one gift. It holds no email address.
@@ -110,6 +131,9 @@ func sendMail(m outMail) error {
 func sendReceipt(s settings, g giftView) error {
 	if g.Email == "" {
 		return nil
+	}
+	if perWord[g.Frequency] != "" && g.ManageURL == "" {
+		g.ManageURL = siteOrigin() + pathManage
 	}
 	return sendMail(receiptMail(s, g))
 }
