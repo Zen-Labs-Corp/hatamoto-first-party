@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -677,5 +678,36 @@ func TestCatchupSettingsUnreadableIsSilent(t *testing.T) {
 	catchup(t)
 	if len(h.logs) != 0 || len(h.calls) != 0 || len(h.entityCalls) != 0 {
 		t.Fatalf("logs %v db %d list %d", h.logs, len(h.calls), len(h.entityCalls))
+	}
+}
+
+func TestCatchupBacksOffAfterAFailedPass(t *testing.T) {
+	var probes int
+	h := catchupHost(t, true, &probes)
+	answer := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == upsertSQL {
+			return "", errors.New("rejected")
+		}
+		return answer(c)
+	}
+	clock := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	now = func() time.Time { return clock }
+	t.Cleanup(func() { now = func() time.Time { return time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC) } })
+
+	catchup(t)
+	first := len(h.entityCalls)
+	if first == 0 {
+		t.Fatal("the first tick did not try")
+	}
+	clock = clock.Add(time.Minute)
+	catchup(t)
+	if len(h.entityCalls) != first {
+		t.Fatalf("a tick one minute after a failure did work: %d list calls, want %d", len(h.entityCalls), first)
+	}
+	clock = clock.Add(catchupBackoff)
+	catchup(t)
+	if len(h.entityCalls) == first {
+		t.Fatal("catchup never retried after the back-off")
 	}
 }

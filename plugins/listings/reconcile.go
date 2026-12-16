@@ -10,13 +10,15 @@ import (
 )
 
 const (
-	passBudget   = 7 * time.Second // the cron timeout is 10 s
-	listPageSize = 200
-	smallestPage = 10
-	keyCursor    = "backfill_cursor"
-	keyRequested = "backfill_requested"
+	passBudget       = 7 * time.Second // the cron timeout is 10 s
+	listPageSize     = 200
+	smallestPage     = 10
+	keyCursor        = "backfill_cursor"
+	keyRequested     = "backfill_requested"
+	keyCatchupFailed = "catchup_failed" // when a catchup pass last failed
 
-	catchupQuiet = 30 * time.Second // an active pass saved more recently belongs to a running tick
+	catchupBackoff = 10 * time.Minute // catchup waits this long after a failed pass
+	catchupQuiet   = 30 * time.Second // an active pass saved more recently belongs to a running tick
 )
 
 // passState is the reconcile position, kept in the kv key backfill_cursor. A
@@ -85,10 +87,23 @@ func onCatchup(sdk.CronEvent) error {
 	}
 	var rq request
 	_, _ = kvGet(keyRequested, &rq)
-	if catchupDue(st, rq, s) {
-		reconcile(s, deadline)
+	if catchupDue(st, rq, s) && !catchupBackedOff() {
+		if reconcile(s, deadline) {
+			_ = kvSet(keyCatchupFailed, request{At: now().UTC().Format(time.RFC3339Nano)})
+		}
 	}
 	return nil
+}
+
+// catchupBackedOff reports whether a catchup pass failed less than
+// catchupBackoff ago. A failing pass is then left to the hourly maintain.
+func catchupBackedOff() bool {
+	var f request
+	if found, err := kvGet(keyCatchupFailed, &f); err != nil || !found {
+		return false
+	}
+	at, err := time.Parse(time.RFC3339Nano, f.At)
+	return err == nil && now().Sub(at) < catchupBackoff
 }
 
 // catchupDue reports whether the index needs a reconcile now.
@@ -143,11 +158,12 @@ func newestMissing(s settings) bool {
 // reconcile continues the pass in progress or starts a new one, and reads
 // pages until the listing is complete, the deadline passes or a call fails.
 // A cut-off pass deletes nothing; the next tick resumes from the saved state.
-func reconcile(s settings, deadline time.Time) {
+// It reports failed when a call or a write failed, not when time ran out.
+func reconcile(s settings, deadline time.Time) (failed bool) {
 	var st passState
 	if _, err := kvGet(keyCursor, &st); err != nil {
 		logLine("listings: reconcile state unreadable")
-		return
+		return true
 	}
 	var rq request
 	_, _ = kvGet(keyRequested, &rq)
@@ -156,11 +172,11 @@ func reconcile(s settings, deadline time.Time) {
 		started, err := dbNow()
 		if err != nil {
 			logLine("listings: reconcile cannot start")
-			return
+			return true
 		}
 		st = passState{StartedAt: started, Slugs: s.SchemaSlugs, Active: true, LastCompleteAt: st.LastCompleteAt}
 		if !save(st) {
-			return
+			return true
 		}
 	}
 
@@ -171,7 +187,7 @@ func reconcile(s settings, deadline time.Time) {
 	}
 	for st.SlugIdx < len(st.Slugs) {
 		if !now().Before(deadline) {
-			return
+			return false
 		}
 		slug := st.Slugs[st.SlugIdx]
 		args := map[string]any{"schema_slug": slug, "status": "published", "limit": limit}
@@ -194,10 +210,10 @@ func reconcile(s settings, deadline time.Time) {
 				// The cursor is no longer valid: start a new pass next tick.
 				st.Active = false
 				save(st)
-				return
+				return false
 			default:
 				logLine("listings: reconcile list failed")
-				return
+				return true
 			}
 		}
 		rows := make([]entryRow, 0, len(page.Items))
@@ -218,18 +234,18 @@ func reconcile(s settings, deadline time.Time) {
 			st.Limit = max(limit/2, smallestPage)
 			save(st)
 			logLine("listings: reconcile page cut, page size halved")
-			return
+			return false
 		}
 		if err := upsertRows(rows); err != nil {
 			logLine("listings: reconcile write failed")
-			return
+			return true
 		}
 		st.Cursor = page.NextCursor
 		if st.Cursor == "" {
 			st.SlugIdx++
 		}
 		if !save(st) {
-			return
+			return true
 		}
 	}
 
@@ -237,7 +253,7 @@ func reconcile(s settings, deadline time.Time) {
 	// (updated_at before it began) belong to entries that are gone.
 	if err := dbExec(`DELETE FROM lst_entries WHERE updated_at < $1::timestamptz`, st.StartedAt); err != nil {
 		logLine("listings: reconcile sweep failed")
-		return
+		return true
 	}
 	bumpIndexVersion()
 	st.Active, st.Cursor = false, ""
@@ -246,7 +262,7 @@ func reconcile(s settings, deadline time.Time) {
 	} else {
 		st.LastCompleteAt = now().UTC().Format(time.RFC3339Nano)
 	}
-	save(st)
+	return !save(st)
 }
 
 // smallerPage is the next page size after a page the host refused as too
