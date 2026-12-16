@@ -115,14 +115,15 @@ func TestManifestRoutes(t *testing.T) {
 		t.Errorf("ui = %+v", m.UI)
 	}
 	want := map[string]string{
-		"POST /checkout":       "public",
-		"POST /stripe/webhook": "public",
-		"POST /manage/link":    "public",
-		"GET /manage/portal":   "public",
-		"GET /admin/recurring": "owner,editor",
-		"GET /admin/summary":   "owner,editor",
-		"GET /admin/gifts":     "owner,editor",
-		"GET /admin/gifts.csv": "owner",
+		"POST /checkout":            "public",
+		"POST /stripe/webhook":      "public",
+		"POST /manage/link":         "public",
+		"GET /manage/portal":        "public",
+		"GET /admin/recurring":      "owner,editor",
+		"GET /admin/summary":        "owner,editor",
+		"GET /admin/gifts":          "owner,editor",
+		"GET /admin/gifts.csv":      "owner",
+		"POST /admin/gifts/offline": "owner,editor",
 	}
 	if len(m.Routes) != len(want) {
 		t.Errorf("%d routes, want %d", len(m.Routes), len(want))

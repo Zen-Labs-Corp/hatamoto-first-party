@@ -113,6 +113,14 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/admin/gifts/offline",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/admin/gifts.csv"
     }
