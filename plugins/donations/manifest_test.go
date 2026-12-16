@@ -123,6 +123,7 @@ func TestManifestRoutes(t *testing.T) {
 		"GET /admin/summary":        "owner,editor",
 		"GET /admin/gifts":          "owner,editor",
 		"GET /admin/gifts.csv":      "owner",
+		"GET /admin/giftaid.csv":    "owner",
 		"POST /admin/gifts/offline": "owner,editor",
 	}
 	if len(m.Routes) != len(want) {

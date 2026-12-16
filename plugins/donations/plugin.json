@@ -124,6 +124,10 @@
     {
       "method": "GET",
       "path": "/admin/gifts.csv"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/giftaid.csv"
     }
   ],
   "settings_schema": {
