@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6
+
+- Newsletter sends through Postmark are much faster: the post is stored once per issue as a Postmark template and each message carries only the reader's own links, so a list of 20,000 takes about 30 minutes on a quiet site, also for a long post. The templates are deleted when the issue is done. If Postmark refuses the template, the issue is sent as before.
+- The send gives way to readers: when the site is busy it does less that minute or waits for the next one, and the plugin may run one more instance (5) so the send never takes a reader's place.
+- A message whose outcome is unknown (the server stopped during a Postmark call) is looked up at Postmark: if Postmark has it, it counts as sent; if Postmark has no trace of it on two looks ten minutes apart, it is sent again. One that cannot be checked stays "unconfirmed".
+- Adds a database migration (two columns on sends).
+
 ## 0.1.5
 
 - Answers the new `access.gate` request: on a members-only post the core asks the plugin for the plans on offer (name, monthly and yearly price, trial, benefits), who the reader is (signed in, free or which plan they hold) and where the sign-up and checkout forms post. A theme can use it to show a plan picker in the gate; without one the gate looks as before. The question is read-only and never calls Stripe. The anonymous checkout form must also send the buyer's `email`.
