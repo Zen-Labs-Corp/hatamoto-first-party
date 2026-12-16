@@ -56,6 +56,11 @@ func upkeep(budget time.Duration) {
 			logStep("anonymise", err)
 		}
 	}
+	if ok && !over() {
+		if err := giftAidStep(s, over); err != nil {
+			logStep("giftaid", err)
+		}
+	}
 	if err := dbExec(purgeEventsSQL); err != nil {
 		logStep("events", err)
 	}
