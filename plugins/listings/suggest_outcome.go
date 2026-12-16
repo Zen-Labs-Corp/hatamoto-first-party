@@ -17,7 +17,10 @@ WHERE s.entity_id = $1::text AND s.status IN ('open', 'sent')), 'null'::jsonb)`
 
 const suggestionLiveSQL = `UPDATE lst_suggestions SET status = 'published', decided_at = now(), decided_by = 'publish' WHERE id = $1::bigint AND status IN ('open', 'sent')`
 
-const linkSubmissionSQL = `WITH c AS (SELECT id, contributor_id FROM lst_submissions WHERE status = 'sent' AND name_key = $2::text AND postcode_key = $3::text),
+// linkSubmissionSQL links only a submission that was staged recently, before
+// the entry was published ($4), and whose phone matches when it has one ($5).
+const linkSubmissionSQL = `WITH c AS (SELECT id, contributor_id FROM lst_submissions WHERE status = 'sent' AND name_key = $2::text AND postcode_key = $3::text
+  AND sent_at > now() - interval '30 days' AND sent_at < $4::timestamptz AND (phone_key = '' OR phone_key = $5::text)),
 one AS (SELECT id, contributor_id FROM c WHERE (SELECT count(*) FROM c) = 1 AND NOT EXISTS (SELECT 1 FROM lst_claims WHERE entity_id = $1::text AND status = 'approved')),
 up AS (UPDATE lst_submissions s SET status = 'published', entity_id = $1::text, decided_at = now(), decided_by = 'publish' FROM one WHERE s.id = one.id AND s.status = 'sent' RETURNING s.contributor_id)
 SELECT COALESCE((SELECT jsonb_build_object('contributor', up.contributor_id, 'email', k.email) FROM up JOIN lst_contributors k ON k.id = up.contributor_id), 'null'::jsonb)`
@@ -80,17 +83,20 @@ func sameJSON(a, b []byte) bool {
 
 // linkSubmission ties a freshly published entry to the one staged submission
 // with the same name and postcode: the submitter becomes its manager. With no
-// candidate, several, or an already managed entry nothing is linked.
+// candidate, several, or an already managed entry nothing is linked. The
+// submission must have been staged in the last 30 days and before the entry's
+// publish time, and its phone must match when it has one.
 func linkSubmission(e entityDTO, s settings) {
 	var res struct {
 		Contributor int64  `json:"contributor"`
 		Email       string `json:"email"`
 	}
 	nk, pk := nameKey(e.Name), postcodeKey(attrText(e.Attributes[s.attr("postcode_attr")]))
-	if nk == "" {
+	pub := timestamp(e.PublishedAt)
+	if nk == "" || pub == nil {
 		return
 	}
-	if err := dbJSON(linkSubmissionSQL, &res, e.ID, nk, pk); err != nil {
+	if err := dbJSON(linkSubmissionSQL, &res, e.ID, nk, pk, *pub, phoneKey(attrText(e.Attributes[attrPhone]))); err != nil {
 		logID("listings: submission link failed", e.ID)
 		return
 	}

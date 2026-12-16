@@ -33,6 +33,8 @@ var contributorSweeps = []string{
 	// Open and sent rows wait for the owner and are never deleted by age.
 	`DELETE FROM lst_suggestions WHERE status IN ('published', 'declined') AND decided_at < now() - interval '90 days'`,
 	`DELETE FROM lst_submissions WHERE status IN ('published', 'declined') AND decided_at < now() - interval '30 days'`,
+	// staged submissions the owner never decided: declined after 30 days, so they cannot link later
+	`UPDATE lst_submissions SET status = 'declined', decided_at = now(), decided_by = 'expired' WHERE status = 'sent' AND sent_at < now() - interval '30 days'`,
 	// accounts with no claim left and nothing waiting, 30 days after the last sign-in
 	`DELETE FROM lst_contributors c WHERE NOT EXISTS (SELECT 1 FROM lst_claims WHERE contributor_id = c.id)
  AND NOT EXISTS (SELECT 1 FROM lst_suggestions WHERE contributor_id = c.id AND status IN ('open', 'sent'))

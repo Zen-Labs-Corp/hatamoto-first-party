@@ -8,8 +8,8 @@ import (
 )
 
 func TestContributorSweepsPassTheGuard(t *testing.T) {
-	if len(contributorSweeps) != 10 {
-		t.Fatalf("%d sweeps, want 10", len(contributorSweeps))
+	if len(contributorSweeps) != 11 {
+		t.Fatalf("%d sweeps, want 11", len(contributorSweeps))
 	}
 	for _, q := range contributorSweeps {
 		assertGuardWords(t, q)

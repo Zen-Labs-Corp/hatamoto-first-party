@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -13,13 +14,14 @@ func pgOutcomeEntity(e *pgEnvT, name, postcode string) {
 			return nil, fmt.Errorf("unexpected %s", fn)
 		}
 		return map[string]any{"id": args["id"], "schema_slug": "listing", "name": name, "status": "published",
-			"attributes": map[string]any{"postcode": postcode, "phone": "01632 960000"}}, nil
+			"published_at": time.Now().UTC().Format(time.RFC3339Nano),
+			"attributes":   map[string]any{"postcode": postcode, "phone": "01632 960000"}}, nil
 	}
 }
 
 func pgSubmission(t *testing.T, e *pgEnvT, c int64, name, postcode, status string) {
 	t.Helper()
-	seed(t, e, `INSERT INTO lst_submissions (contributor_id, fields, name_key, postcode_key, status) VALUES ($1, '{}', $2, $3, $4)`,
+	seed(t, e, `INSERT INTO lst_submissions (contributor_id, fields, name_key, postcode_key, status, sent_at) VALUES ($1, '{}', $2, $3, $4, now() - interval '1 day')`,
 		c, nameKey(name), postcodeKey(postcode), status)
 }
 
@@ -66,6 +68,54 @@ func TestPGLinkSubmissionGuards(t *testing.T) {
 	fire(t, sdk.EntityPublished, event("n4", "listing", "published"))
 	if n := count(t, e, `SELECT count(*) FROM lst_submissions WHERE entity_id = 'n4'`); n != 0 {
 		t.Fatal("linked an entry that has an approved claim")
+	}
+}
+
+func TestPGLinkSubmissionTakeover(t *testing.T) {
+	e := openPG(t)
+	pgOutcomeEntity(e, "Corran & Daughters", "AB1 2CD")
+	c := pgContributor(t, e, "sender@example.com")
+	linked := func(id string) bool {
+		fire(t, sdk.EntityPublished, event(id, "listing", "published"))
+		return count(t, e, `SELECT count(*) FROM lst_submissions WHERE entity_id = $1`, id) == 1
+	}
+
+	pgSubmission(t, e, c, "Corran & Daughters", "AB1 2CD", "sent")
+	seed(t, e, `UPDATE lst_submissions SET sent_at = now() - interval '31 days'`)
+	if linked("t1") {
+		t.Fatal("linked a stale sent row")
+	}
+
+	seed(t, e, `UPDATE lst_submissions SET sent_at = now() + interval '1 hour'`)
+	if linked("t2") {
+		t.Fatal("linked an entry published before the submission was staged")
+	}
+
+	seed(t, e, `UPDATE lst_submissions SET sent_at = now() - interval '1 day', phone_key = '01632999999'`)
+	if linked("t3") {
+		t.Fatal("linked with a different phone number")
+	}
+
+	seed(t, e, `UPDATE lst_submissions SET phone_key = '01632960000'`)
+	if !linked("t4") {
+		t.Fatal("did not link with a matching phone number")
+	}
+}
+
+func TestPGStaleSentSubmissionsExpire(t *testing.T) {
+	e := openPG(t)
+	c := pgContributor(t, e, "sender@example.com")
+	pgSubmission(t, e, c, "Old Mill", "AB1 2CD", "sent")
+	pgSubmission(t, e, c, "New Mill", "AB1 2CD", "sent")
+	seed(t, e, `UPDATE lst_submissions SET sent_at = now() - interval '31 days' WHERE name_key = $1`, nameKey("Old Mill"))
+	if err := onContributors(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_submissions WHERE status = 'declined' AND decided_by = 'expired' AND name_key = $1`, nameKey("Old Mill")); n != 1 {
+		t.Fatal("stale row not expired")
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_submissions WHERE status = 'sent'`); n != 1 {
+		t.Fatal("fresh row expired")
 	}
 }
 

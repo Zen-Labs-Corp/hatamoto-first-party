@@ -38,7 +38,7 @@ func outcomeHost(t *testing.T, entity string, answer func(c call) (string, error
 	return m
 }
 
-const outcomeEntry = `{"id":"e1","schema_slug":"listing","name":"Corran & Daughters","status":"published","attributes":{"phone":"01632 960000","postcode":"AB1 2CD"}}`
+const outcomeEntry = `{"id":"e1","schema_slug":"listing","name":"Corran & Daughters","status":"published","published_at":"2026-03-04T05:06:07Z","attributes":{"phone":"01632 960000","postcode":"AB1 2CD"}}`
 
 func suggestionAnswer(fields string) func(call) (string, error) {
 	return func(c call) (string, error) {
@@ -136,5 +136,28 @@ func TestLinkSubmissionNoCandidate(t *testing.T) {
 	fire(t, sdk.EntityPublished, event("e1", "listing", "published"))
 	if sqlCalls(m.fakeHost, linkSubmissionSQL) != 1 || sqlCalls(m.fakeHost, submissionClaimSQL) != 0 || len(m.sent) != 0 {
 		t.Fatalf("calls %+v sent %+v", m.calls, m.sent)
+	}
+}
+
+func TestLinkSubmissionArgs(t *testing.T) {
+	m := outcomeHost(t, outcomeEntry, linkAnswer(false, "null"))
+	fire(t, sdk.EntityPublished, event("e1", "listing", "published"))
+	for _, c := range m.calls {
+		if c.sql == linkSubmissionSQL {
+			if len(c.args) != 5 || c.args[3] != "2026-03-04T05:06:07Z" || c.args[4] != "01632960000" {
+				t.Fatalf("args = %v", c.args)
+			}
+			return
+		}
+	}
+	t.Fatal("no link statement")
+}
+
+func TestLinkSubmissionNeedsPublishTime(t *testing.T) {
+	entry := strings.Replace(outcomeEntry, `"published_at":"2026-03-04T05:06:07Z",`, "", 1)
+	m := outcomeHost(t, entry, linkAnswer(false, `{"contributor":3,"email":"sender@example.com"}`))
+	fire(t, sdk.EntityPublished, event("e1", "listing", "published"))
+	if sqlCalls(m.fakeHost, linkSubmissionSQL) != 0 {
+		t.Fatal("linked an entry with no publish time")
 	}
 }
