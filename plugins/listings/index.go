@@ -94,6 +94,10 @@ func rowFor(e entityDTO, s settings) entryRow {
 	case "area":
 		precision = "area"
 	}
+	var ld *entryLD
+	if h := hoursRows(attr("hours_attr")); len(h) > 0 {
+		ld = &entryLD{Hours: h}
+	}
 	return entryRow{
 		EntityID:          e.ID,
 		SchemaSlug:        e.SchemaSlug,
@@ -116,6 +120,7 @@ func rowFor(e entityDTO, s settings) entryRow {
 		AddressHash:       addressHash(entryAddress(e.Attributes, s)),
 		Refs:              refIDs(attr("category_attr"), attr("area_attr")),
 		SearchText:        summaryText(attr("summary_attr")),
+		LD:                ld,
 	}
 }
 
