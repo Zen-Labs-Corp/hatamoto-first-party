@@ -363,7 +363,7 @@ Phase `dir`; these rows add to sections 5, 6, 7, 10, 11 and 12. Names are fixed 
 | setting `schema_type_attr` | string, default `schema_type` | dir | attribute of a category entry that gives the structured-data type |
 | setting `summary_attr` | string, default `summary` | dir | attribute whose text the search text keeps (300 characters) |
 | setting `area_attr` | string, default `area` | dir | exists since the first release; its reference also feeds `refs` |
-| no setting `ranking_page` | none | dir | the link under a result list comes from the section prop `text.ranking_path`, set by the theme or site type |
+| no setting `ranking_page` | none | dir | the link under a result list comes from the section prop `text.ranking_path`, set by the theme or site type; the text key `ranking` is its words |
 
 ### Query keys, filters, sorts
 
@@ -377,27 +377,35 @@ Phase `dir`; these rows add to sections 5, 6, 7, 10, 11 and 12. Names are fixed 
 | section props | `q_fields`, `units`, `ratings`, `near` | dir | `q_fields` is a subset of `address`, `name`, `text` (default `address`); `units` is `km` or `mi`; `ratings` shows the average on cards; `near` shows the near-me button |
 | sort id `rating` | sort option | dir | by `rating_avg`, then `rating_count`; allowed only when the section lists it |
 | sort id `reviews` | sort option | dir | by `rating_count`; allowed only when the section lists it |
-| sort id `distance` | sort option | dir | only valid together with `near`; allowed only when the section lists it |
+| sort id `distance` | sort option | dir | only valid together with `near`; allowed only when the section lists it; with `near` and no `sort` it is the order, without `near` it falls back to the first other listed sort; the distance on a card is measured to the public point (`publicPoint`) in the unit of `units` |
+
+### Alerts
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| alert filter field `desc` | bool, omitted when false | dir | the `descendants` flag of an `area` or `ref_any` filter, kept in the saved search |
+| alert field `q_fields` | list, omitted when `["address"]` | dir | the search fields of the section; a snapshot of a section without the prop is unchanged |
+| `near` in alerts | never kept | dir | the visitor point is not part of a saved search |
 
 ### Builder source
 
 | Name | Value | Phase | Notes |
 |---|---|---|---|
 | builder source `by_ref` | `ext.listings.by_ref` | dir | entries that reference a given category or area entry |
-| `by_ref` param `attr` | `categories` or `area` | dir | which reference attribute to follow |
+| `by_ref` param `attr` | `categories` or `area` | dir | the setting names `category_attr` or `area_attr`; empty for either, any other name gives an empty result. Ids are unique, so `entry` alone picks the rows |
 | `by_ref` param `entry` | entry id, default the current entry | dir | the referenced entry |
 | `by_ref` param `descendants` | bool, default true | dir | include child categories or areas, through `ancestors` and `refs` |
 | `by_ref` params `limit`, `market`, `filter_attr`, `filter_value` | as in `listing_search` | dir | 8 params in all |
-| `by_ref` param `placed_first` | bool, default true | dir | read and ignored until a part that places entries exists; items carry no `placement` attribute before that |
+| `by_ref` param `placed_first` | bool, default true | dir | read and ignored until a part that places entries exists; items carry no `placement` attribute before that. `descendants` and `placed_first` take `1`, `0`, `true`, `false` or a bool |
 
 ### Index columns
 
-Migration `101_dir_index.sql` adds these columns to `lst_entries`. The id arrays are `text[]`, not `uuid[]`: every id in this plugin is text checked by the entry id pattern.
+The manifest has 54 settings after this part (50 before). Migration `101_dir_index.sql` adds these columns to `lst_entries`. The id arrays are `text[]`, not `uuid[]` (a deliberate difference from the shared contract's `uuid[]`): every id in this plugin is text checked by the entry id pattern, and `uuid[]` would reject the ids of existing sites.
 
 | Name | Value | Phase | Notes |
 |---|---|---|---|
-| `refs` | `text[]`, default `{}`, GIN | dir | ids of the category and area references of the entry, at most 16 |
-| `ancestors` | `text[]`, default `{}`, GIN | dir | parent chain (depth at most 8) of every reference, without the references themselves |
+| `refs` | `text[]`, default `{}`, GIN | dir | ids of the category and area references of the entry, at most 16; the first area reference is also `area_id` |
+| `ancestors` | `text[]`, default `{}`, GIN | dir | parent chain (depth at most 8) of every reference, without the references themselves; at most 32 entry reads for one change, and a change to a referenced entry marks the index for the next reconcile |
 | `rating_avg` | `numeric(3,2)`, NULL when `rating_count` is 0 | dir | written only by the reviews part; the index upsert never touches it |
 | `rating_count` | `integer`, default 0, at least 0 | dir | written only by the reviews part; the index upsert never touches it |
 | `claimed` | `boolean`, default false | dir | written only by the contributors part; the index upsert never touches it |

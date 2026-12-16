@@ -61,12 +61,12 @@ func checkPlace(t *testing.T, doc map[string]any) []string {
 }
 
 func TestJSONLDPlaceType(t *testing.T) {
-	ldHost(t, placeRow(`{"type":"Restaurant","hours":`+placeHours+`}`, "4.26", "21"))
-	got := enrich(t, map[string]any{"@type": "WebPage", "name": "Harbour Cafe", "url": "https://example.test/c"})
+	ldHost(t, placeRow(`{"type":"Service","hours":`+placeHours+`}`, "4.26", "21"))
+	got := enrich(t, map[string]any{"@type": "WebPage", "name": "Harbour Hall", "url": "https://example.test/c"})
 	if errs := checkPlace(t, got.Doc); len(errs) != 0 {
 		t.Errorf("shape: %v in %v", errs, got.Doc)
 	}
-	if got.Doc["@type"] != "Restaurant" {
+	if got.Doc["@type"] != "Service" {
 		t.Errorf("type = %v", got.Doc["@type"])
 	}
 	rating := got.Doc["aggregateRating"].(map[string]any)
@@ -107,9 +107,9 @@ func TestJSONLDLDWithoutTypeKeepsListingPath(t *testing.T) {
 
 func TestJSONLDNoRatingWithoutReviews(t *testing.T) {
 	for _, row := range []string{
-		placeRow(`{"type":"Restaurant"}`, "null", "0"),
-		placeRow(`{"type":"Restaurant"}`, "4.5", "0"),
-		placeRow(`{"type":"Restaurant"}`, "null", "3"),
+		placeRow(`{"type":"Service"}`, "null", "0"),
+		placeRow(`{"type":"Service"}`, "4.5", "0"),
+		placeRow(`{"type":"Service"}`, "null", "3"),
 	} {
 		ldHost(t, row)
 		if _, ok := enrich(t, map[string]any{}).Doc["aggregateRating"]; ok {
@@ -119,7 +119,7 @@ func TestJSONLDNoRatingWithoutReviews(t *testing.T) {
 }
 
 func TestJSONLDFeaturedDoesNotChangeDoc(t *testing.T) {
-	ld := `{"type":"Restaurant","hours":` + placeHours + `}`
+	ld := `{"type":"Service","hours":` + placeHours + `}`
 	var docs [2]string
 	for i, featured := range []string{"false", "true"} {
 		ldHost(t, strings.Replace(placeRow(ld, "4.5", "2"), "{", `{"featured":`+featured+`,`, 1))
@@ -132,7 +132,7 @@ func TestJSONLDFeaturedDoesNotChangeDoc(t *testing.T) {
 }
 
 func TestJSONLDSpecificTypeGainsHoursAndRating(t *testing.T) {
-	ldHost(t, placeRow(`{"type":"Restaurant","hours":`+placeHours+`}`, "4.5", "2"))
+	ldHost(t, placeRow(`{"type":"Service","hours":`+placeHours+`}`, "4.5", "2"))
 	got := enrich(t, map[string]any{"@type": "Product", "name": "x", "aggregateRating": "mine"})
 	if got.Doc["@type"] != "Product" || got.Doc["openingHoursSpecification"] == nil {
 		t.Errorf("doc = %v", got.Doc)
@@ -143,7 +143,7 @@ func TestJSONLDSpecificTypeGainsHoursAndRating(t *testing.T) {
 }
 
 func TestJSONLDNoReviewItems(t *testing.T) {
-	ldHost(t, placeRow(`{"type":"Restaurant"}`, "4.5", "50"))
+	ldHost(t, placeRow(`{"type":"Service"}`, "4.5", "50"))
 	if _, ok := enrich(t, map[string]any{}).Doc["review"]; ok {
 		t.Error("review items without review data")
 	}

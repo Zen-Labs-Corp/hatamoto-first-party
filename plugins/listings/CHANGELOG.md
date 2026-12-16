@@ -3,7 +3,13 @@
 ## Unreleased
 
 - New settings `category_attr`, `hours_attr`, `schema_type_attr` and `summary_attr`: the entry attributes that hold category references, opening hours, the structured-data type of a category and the short summary.
-- New query key `near` (16 of 16); it is used by a later change of this release.
+- New query key `near` (16 of 16, the host maximum).
+- Search: filter kinds `ref_any` (any of several categories or areas, a comma list of up to 20 ids), `rating_min` and `claimed`; `descendants` on the `area` and `ref_any` filters; the prop `q_fields` (`address`, `name`, `text`) for the search text; sorts `rating`, `reviews` and `distance` when a section lists them; the prop `ratings` shows the rating on cards; `text.ranking_path` adds a link under the result count.
+- Search: a `near` point (set by an opt-in "Use my location" button, prop `near`) orders nearest first and shows the distance on cards in `km` or `mi` (prop `units`). The point is rounded to 3 decimals, never stored or logged, and a card measures to the public point of the entry.
+- Saved alerts keep the `descendants` flag of a filter and the `q_fields` of the section.
+- New builder source `by_ref` (entries of a category or area, with the entries below it by default); its `placed_first` param is read and ignored for now.
+- Entry JSON-LD: the type of the entry's first category, `openingHoursSpecification` and `aggregateRating` (from 1 review). No `review` items are emitted. A page with no category type behaves as before.
+- Index: the references of an entry, their parents, a search text and the structured-data type and hours are kept with each row; a change to a referenced category or area is applied by the next hourly run.
 - Adds migration `101`: the index columns `refs`, `ancestors`, `rating_avg`, `rating_count`, `claimed`, `search_text` and `ld`. A re-index never resets the rating columns or `claimed`.
 - No new permission.
 

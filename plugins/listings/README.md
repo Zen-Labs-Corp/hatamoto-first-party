@@ -40,13 +40,20 @@ The section is set with props:
 - `filters`: a list of `{key, attr, label, kind, options, any, schema}`. `key` is one of `f1` to `f6`, `type`, `area`, `min` or `max`. `min` and `max` are a price range in whole currency units and need no `attr`. `area` is a select of the published entries of the content type `schema` (default `area`). For the other keys `attr` names the entry field to test and `kind` is `select` (equal to the chosen value), `range` (at least the chosen value) or `bool` (a checkbox, true). `options` is a list of `{value, label}` or plain values; `any` is the label of the empty choice. At most 10 filters, 50 options each.
   - `kind` also takes `max` (at most the chosen value) and `min` (the same as `range`). `attr` may be a dotted path of 1 to 3 names, each starting with a letter and holding lower-case letters, digits and `_`, for example `size.value`; a path is read from the section props only, never from the address.
   - `options: "auto"` (on a select, `range`, `min` or `max` filter, not on `area`, `min`/`max` price or `bool`) lists what the index holds: the distinct text, number or true/false values of the published entries with the number of entries each, A to Z without regard to case and numbers ascending, hidden statuses left out, values of more than 100 characters, lists and objects skipped, at most 200 options. A number filter lists steps from the lowest to the highest stock value, spaced by `step` (a number as text, default "1"; widened to keep at most 200). Counts follow the other filters in use, leaving out the filter's own value. `option_text` writes the label with `{v}` and `{n}` (default `{v} ({n})` for a select, `{v}` for steps), `thousands` is one separator character for step numbers, and `pending` is the empty choice of a dependent select while its parent is empty.
+  - `kind` also takes `ref_any`, `rating_min` and `claimed`, which need no `attr` and are used on `f1` to `f6`. `ref_any` is a select of the published entries of the content type `schema` (default `category`, at most 200 options) and matches an entry that holds any of the chosen ids in its category or area references; the address may carry a comma list of up to 20 ids, and the select then shows them as one extra choice. `rating_min` keeps entries with at least one review and an average of at least the chosen number (`options` lists the numbers). `claimed` is a checkbox that keeps claimed entries only.
+  - `descendants: true` on an `area` or `ref_any` filter also matches entries below the chosen entry (its children, their children, up to 8 levels). Without it the filter matches the chosen entry only, as before.
   - `depends_on` (a filter key, on an auto select keyed `f1` to `f6` or `type`) names a parent select keyed `f1` to `f6` or `type` that has no parent itself. The child is disabled with no parent value, and with one it lists only the options under that parent; a child value that does not exist under its parent is dropped before the search runs. Anything else is ignored.
 - `fixed`: fields that are always applied, as a field name and a value or a list of values, for example `{"market": "sale"}`. Fixing the status field to archived statuses (`archived_statuses`) makes an archive page.
-- `sort`: `{"options": ["newest", "price_asc"], "default": "newest"}`. The ids are `newest`, `oldest`, `price_asc` and `price_desc`.
+- `sort`: `{"options": ["newest", "price_asc"], "default": "newest"}`. The ids are `newest`, `oldest`, `price_asc` and `price_desc`; a section can also list `rating` (best average first, unrated entries last), `reviews` (most reviews first) and `distance` (nearest first, only with a `near` point; without one the default order applies). Without a list the four price and date orders are offered.
 - `labels`: a status value to `{label, tone}`; the tone is `neutral`, `positive`, `warning` or `muted` and becomes the class `lst-tone-<tone>`.
 - `per_page`: 1 to 48; the setting `per_page` applies when it is missing.
 - `text`: your own words for the section (search button, sort names, "Previous", "Next", the count with `{n}`, the reduced badge, the enquiry link and the similar link). Missing words use neutral English defaults.
 - `similar_path`: the path of the live search page, for the link on archive cards.
+- `q_fields`: which fields the search text looks at, any of `address` (address, town and postcode, the default), `name` and `text` (the summary and the names of the entry's categories).
+- `ratings`: `true` shows the average with stars and the number of reviews on each card, or the "no reviews" word for an unrated entry.
+- `units`: `km` (default) or `mi`, the unit of the distance on cards. The site has no locale the plugin can read, so it is set here.
+- `near`: `true` shows a "Use my location" button when the page also holds a results map. Without JavaScript or location access the button stays hidden and the area select is the way to narrow by place.
+- `text.ranking_path`: a site path; when set, a link ("How results are ranked", the text key `ranking`) is shown under the result count.
 
 Example props:
 
@@ -65,7 +72,7 @@ Example props:
 }
 ```
 
-The query keys are `q`, `min`, `max`, `area`, `type`, `sort`, `page`, `f1` to `f6` and `view` (`grid` or `list`). An auto select accepts any plain text of up to 100 characters; an auto number filter accepts any number. A value the section does not allow (an unknown sort, a key that is not a filter, a number that is not a number, an option that is not listed) is ignored. The search text `q` matches the address, town and postcode fields as plain text; it is never sent to a geocoder.
+The query keys are `q`, `min`, `max`, `area`, `type`, `sort`, `page`, `f1` to `f6`, `view` (`grid`, `list` or `map`), `t` and `near`. `near` is `lat,lng`, set by the near-me button after a click; it is rounded to three decimals (about 100 m), range checked, used only to order and measure this request, and never stored or logged. It counts only when the section lists the `distance` sort; with it and no `sort`, the order is nearest first. The distance on a card is measured to the point the plugin publishes for that entry (an entry with an area precision shows a distance to its rounded point, never to the stored one) and no coordinate is put in the page. An auto select accepts any plain text of up to 100 characters; an auto number filter accepts any number. A value the section does not allow (an unknown sort, a key that is not a filter, a number that is not a number, an option that is not listed) is ignored. The search text `q` matches the fields chosen by `q_fields` (by default the address, town and postcode fields) as plain text; it is never sent to a geocoder.
 
 Every option of a dependent select carries `data-parent` with its parent's value, and the section holds no script. A theme can add a small script that shows only the options of the chosen parent as it changes; without it the form still works through a plain GET.
 
@@ -117,7 +124,7 @@ A search section shows an "Email me new matches" form under the result count. Th
 
 ## Builder sources
 
-Six page-builder sources, `ext.listings.<name>`, each an items source for a loop. Hidden statuses (`hidden_statuses`) are never returned, and every source except `archived` also leaves out archived statuses (`archived_statuses`). Only published entries of the indexed content types are returned. The order is newest first.
+Seven page-builder sources, `ext.listings.<name>`, each an items source for a loop. Hidden statuses (`hidden_statuses`) are never returned, and every source except `archived` also leaves out archived statuses (`archived_statuses`). Only published entries of the indexed content types are returned. The order is newest first.
 
 | Source | Returns |
 |---|---|
@@ -126,9 +133,10 @@ Six page-builder sources, `ext.listings.<name>`, each an items source for a loop
 | `ext.listings.similar` | entries like the current one: same market, price within 20 %, the same value of the field named by `type_attr` when it is set; the same area first, then the closest price; the entry itself and an entry without a price give nothing |
 | `ext.listings.by_contact` | entries of one contact person (param `entry`, else the current entry) |
 | `ext.listings.by_area` | entries in one area (param `entry`, else the current entry) |
+| `ext.listings.by_ref` | entries that reference one category or area entry, and by default those below it (param `entry`, else the current entry) |
 | `ext.listings.archived` | only entries with an archived status, the most recently changed first |
 
-Params: `limit` (1 to 48, default 6, else the loop's own limit), `market` (empty for all), `filter_attr` with `filter_value` (entries whose field has that value), `entry` (`similar`, `by_contact`, `by_area`) and `type_attr` (`similar`). Values are checked and passed to the database as bound arguments only.
+Params: `limit` (1 to 48, default 6, else the loop's own limit), `market` (empty for all), `filter_attr` with `filter_value` (entries whose field has that value), `entry` (`similar`, `by_contact`, `by_area`, `by_ref`) and `type_attr` (`similar`). `by_ref` also takes `attr` (`categories` or `area`, the setting names `category_attr` and `area_attr`; empty for either, any other name gives nothing), `descendants` (`1` or `0`, default `1`: include the entries below the chosen entry) and `placed_first` (`1` or `0`, default `1`; read and ignored until entries can be placed, and no `placement` attr is returned). The `by_ref` params are 8 in all, the host maximum. Values are checked and passed to the database as bound arguments only.
 
 Each item has the title (the name), the link, the photo, the place as excerpt, the status as category, the listing date as published time and the attrs `price`, `status`, `badge`, `tone` (always `neutral`), `reduced` (`1` when the previous price was higher), `market`, `area` and `town`; an empty value is left out. A source with a bad param, no entry or a database error gives an empty result and never fails the page.
 
@@ -159,6 +167,9 @@ With `disclosure: "full"` in the section props, or once the setting `credit_apr`
 The page of an indexed entry gets richer JSON-LD, only when the page's own type is generic (no type, Thing, WebPage, ItemPage, CreativeWork or Article); then it becomes a `RealEstateListing`. A key the page already has is never replaced. A page with a specific type (for example `Product`, or a list of types) keeps its type and only gains `offers`.
 
 - `offers`: an `Offer` with the price as decimal text, the currency and the availability (`available` is InStock; `under_offer`, `sold_stc` and `let_agreed` are LimitedAvailability; `sold`, `let` and any other archived status are SoldOut; `reserved` and any other shown status are LimitedAvailability). An entry with a price period also has a `priceSpecification` with the unit (week, month or year). A price on request has no offer.
+- A typed entry: when the first category of the entry has a type in its `schema_type_attr` field (letters only, for example `Service`), the page gets that `@type` instead of `RealEstateListing`, and no `datePosted` or `contentLocation`; an `offers` is added only when the entry has a price.
+- `openingHoursSpecification`: from the field named by `hours_attr` (a list of rules with days, `opens` and `closes`), on every indexed entry that has valid hours.
+- `aggregateRating`: from the review average and count, only when the count is at least 1. No `review` items are emitted: this plugin stores no review text.
 - `datePosted`: the date the entry was first listed.
 - `contentLocation`: a `Place` with `geo` coordinates. Unless the entry's location precision is `exact`, the point is rounded to two decimals (about 1 km) and the stored coordinate is never published.
 
@@ -266,6 +277,12 @@ The table `lst_entries` has one row per published entry of a configured content 
 - `updated_at`: when the row was last written; the hourly check relies on it.
 
 - `address_hash`: sha256 of the normalised address, the key of the geocode cache.
+- `refs`: the ids of the category and area entries the entry references (at most 16), for the category and area filters and `by_ref`.
+- `ancestors`: the parents, grandparents and so on (up to 8 levels) of every reference, without the references themselves, for `descendants`.
+- `rating_avg`, `rating_count`: the review average (empty with no reviews) and the number of reviews. The index never writes them; a later part that stores reviews does, and a re-index leaves them as they are.
+- `claimed`: whether the entry has been claimed by its owner; written the same way, never by the index.
+- `search_text`: the summary (300 characters) and the names of the published categories, the text the `text` search field matches. It holds no personal data.
+- `ld`: the structured-data type of the first category and the opening hours rows, kept so the entry page needs one read.
 
 A row is kept while the entry is published. It is removed when the entry is unpublished or deleted, and by the hourly check when the entry is gone.
 
@@ -293,7 +310,7 @@ The table `lst_alerts` has one row per alert. It holds the email address, becaus
 - `id`: the row's number.
 - `email`: the address to mail. Shown masked (`j***@example.com`) in the Alerts tab and on the alerts page. It is the only place the plugin keeps it.
 - `email_hash`: a keyed hash of the lowercased address, to count the alerts of one mailbox and to group them in the manage view without comparing addresses.
-- `filters`: the saved search: the search page path, a title, the filter values the visitor chose and the fixed conditions of the section. Only values the section accepted are kept, so it holds no free text except the optional search text the visitor typed.
+- `filters`: the saved search: the search page path, a title, the filter values the visitor chose and the fixed conditions of the section. Only values the section accepted are kept, so it holds no free text except the optional search text the visitor typed. It also keeps the `descendants` flag of a filter and the `q_fields` of the section (when not the default), so the digest matches what the visitor saw; the `near` point is never part of an alert.
 - `frequency`: instant, daily or weekly.
 - `status`: pending, active or stopped.
 - `token`: a random 32-byte mail token (hex). Every mail links to it, so it is kept as is. It can only open a page that mints a 30-minute view token; changes need that view token.
@@ -314,6 +331,7 @@ The plugin also keeps these kv keys while installed: `backfill_cursor` (the reco
 ## Index updates
 
 - When an entry is created, published or changed, its row is added, updated or removed at once. Entries of other content types are ignored.
+- The `refs`, `ancestors`, `search_text` and `ld` values need the category and area entries: the plugin reads each referenced entry (at most 32 reads for one change) and follows its parents. A change to a category or area entry that rows reference marks the index for the next hourly run, which rewrites those rows; until then a renamed or moved category shows its old values.
 - When an import finishes, the plugin only marks the index. The imported entries are picked up by the next hourly run.
 - The hourly `maintain` job reconciles the index on every run: it lists the published entries of each configured content type, 200 at a time, and writes them. Rows it did not see in a complete listing are removed. A run has a time budget; when it is cut short it deletes nothing and the next run resumes where it stopped. The first run after install fills the index.
 
