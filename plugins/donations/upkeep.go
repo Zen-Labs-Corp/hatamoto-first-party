@@ -80,7 +80,10 @@ FROM (SELECT g.*, COALESCE((SELECT email FROM donors WHERE donors.id = g.donor_i
   'currency', x.currency, 'amount_minor', x.amount_minor, 'paid_at', x.paid_at) ORDER BY x.paid_at, x.id), '[]'::jsonb)
 FROM gifts x WHERE x.status = 'paid' AND x.paid_at >= $1::timestamptz AND x.paid_at < $2::timestamptz`
 
-	anonymiseGiftsSQL = `UPDATE gifts SET first_name = '', last_name = '', tribute_name = '', donor_id = NULL, anonymised = true WHERE NOT anonymised AND created_at < $1::timestamptz`
+	// The origin gift of a live subscription keeps its donor: every later instalment is copied from it.
+	anonymiseGiftsSQL = `UPDATE gifts SET first_name = '', last_name = '', tribute_name = '', donor_id = NULL, anonymised = true
+WHERE NOT anonymised AND created_at < $1::timestamptz
+ AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.gift_id = gifts.id AND s.status <> 'cancelled')`
 	// A donor with a live subscription keeps the address: the manage page needs it.
 	anonymiseDonorsSQL = `UPDATE donors SET email = NULL, email_lc = NULL, stripe_customer_id = NULL, marketing_consent = false, consent_at = NULL
 WHERE email IS NOT NULL AND last_gift_at < $1::timestamptz

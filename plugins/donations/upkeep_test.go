@@ -153,6 +153,9 @@ func TestUpkeepAnonymiseCutoff(t *testing.T) {
 }
 
 func TestUpkeepAnonymiseKeepsLiveSubscriptions(t *testing.T) {
+	if !strings.Contains(anonymiseGiftsSQL, "s.gift_id = gifts.id") || !strings.Contains(anonymiseGiftsSQL, "status <> 'cancelled'") {
+		t.Error("the origin gift of a live subscription is anonymised")
+	}
 	if !strings.Contains(anonymiseDonorsSQL, "NOT EXISTS (SELECT 1 FROM subscriptions") || !strings.Contains(anonymiseDonorsSQL, "status <> 'cancelled'") {
 		t.Error("donors SQL lacks the live subscription guard")
 	}
