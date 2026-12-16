@@ -2,7 +2,7 @@
 
 Table and experience booking with deposits or card guarantees, private-space enquiries, gift cards and menus with diet tags, paid through your own Stripe.
 
-Status: setup and menus. This version sets up the venue (services, areas, tables, combinations and closed dates) and shows menus: the menu board with a diet filter and allergens, menu structured data and QR code posters. Guests cannot book yet. The shared names (content types, sections, page paths, routes, settings, data model) are fixed in [CONTRACT.md](CONTRACT.md); the booking features arrive in later releases.
+Status: guests can book a table. This version sets up the venue (services, areas, tables, combinations and closed dates), shows menus (the menu board with a diet filter and allergens, menu structured data and QR code posters) and takes bookings: guests pick a time, give their details and get a confirmation email, and can change or cancel until the cut-off. Deposits, enquiries and gift cards come later. The shared names (content types, sections, page paths, routes, settings, data model) are fixed in [CONTRACT.md](CONTRACT.md); the booking features arrive in later releases.
 
 ## Use
 
@@ -20,9 +20,30 @@ Status: setup and menus. This version sets up the venue (services, areas, tables
 6. Place the `menu_board` section on `/menu` (and on the home page if you like). Place it again with `show` set to `allergens` on `/allergens` to print the allergen key.
 7. Open the Menus tab to show a QR code poster for all menus, for one menu, or for a table label, and print it with your browser (Ctrl+P or Cmd+P) or right-click the code to save it.
 
-Guests cannot book yet in this version. Setup is kept for the releases that add booking.
+8. Booking: the plugin adds the pages `/reserve`, `/reserve/details`, `/reserve/confirmed` and `/my-reservation` as soon as they exist on your site (they come with the restaurant kit; a page you create with one of these paths works too). Put a block with the anchor `table-booking` where the booking should appear, or leave it out and the plugin adds one. Put `booking_widget` or `book_button` on the home page to send guests there.
+
+How a booking goes:
+
+- The guest picks a date, a party size and, if you have several areas, an area, then a time. A party above the online limit is sent to `/enquire`.
+- Choosing a time holds a table for the hold time (10 minutes by default). Another guest cannot take it meanwhile. Two guests who pick the last table at the same moment: one gets it, the other is told to choose again.
+- The guest gives a name and email (phone, occasion and a note are optional), ticks the line you set on the service if there is one, and confirms. The booking is confirmed once, however often the button is pressed.
+- The guest gets an email with the details, a calendar link and a link to change or cancel. The same link is on the confirmation page. A reminder email goes out the set number of hours before the visit, once.
+- Until the cut-off the guest can change the time or party size, or cancel. After it the page asks them to contact you.
+- You can also get an email about each booking at the contact address in Settings.
+
+Tables are allocated by the plugin: the smallest single table that fits the party, in the area the guest chose, else the smallest combination of tables you set up. A booking keeps its tables for the time set for its party size. In tables mode the walk-in share keeps that share of the seats free of online bookings. In covers mode the cap counts guests present in each 15 minutes. The pacing number on a service limits the guests who arrive in one 15 minute slot.
 
 ## Sections
+
+The booking pages use these sections, filled by the plugin on the pages above. Their classes start with `tb-`, they need no JavaScript, and a theme can restyle them with `--tb-*` custom properties.
+
+- `tb_slots`: the search and the times.
+- `tb_details`: the form for name, email and the optional fields.
+- `tb_confirmed`: the confirmation with a calendar link and a link to change or cancel.
+- `tb_manage`: the booking, the change search and the cancel button.
+- `tb_notice`: a short message with a link back, for a booking that is not found, an ended hold or a booking too close to its time.
+- `booking_widget`: a date and party search you can place on any page; it opens `/p/table-booking/slots`.
+- `book_button`: a button to `/reserve` (the `label` prop sets its text).
 
 `menu_board` prints the published menus as tabs, one panel per menu, with sections, item names, descriptions, prices in the plugin currency, the word "Sold out", the diets and the allergens as words.
 
@@ -37,6 +58,7 @@ Menus also add Menu, MenuSection, MenuItem and Offer structured data to each men
 
 - Venue: name, contact email, phone and address.
 - Money and time: currency and time zone.
+- Mail: how many hours before a visit the reminder goes (0 turns it off), and how long dietary notes are kept after the visit.
 - Booking rules: booking window in days, cut-off in minutes, largest online party, hold time in minutes, default walk-in share.
 - Allergens: the list to use (EU 14 or US 9), a notice and the date it was last checked. The plugin prints your notice and your date as written and makes no claim that your menu meets any legal requirement.
 
@@ -44,36 +66,35 @@ The payment, gift card, promotion code and retention settings and the Stripe key
 
 ## Permissions
 
-- `entities.read`: reads menu, experience and private space entries.
+- `entities.read`: reads menu, experience and private space entries, and the address of your site for the links in booking emails.
 - `db`: keeps its own tables in its own schema (`plugin_table_booking`).
 - `settings`: reads its own settings.
 - `http.fetch` (only `api.stripe.com`): Stripe Checkout, PaymentIntents and refunds with your own Stripe account.
-- `mail.send`: guest confirmations and reminders, owner notices.
+- `mail.send`: guest confirmations, changes, cancellations and reminders, and owner notices.
 - `log`: writes its own log lines.
-- `data.seal`: seals dietary notes at rest.
+- `data.seal`: seals dietary notes at rest, and the guest's manage link so the plugin can put it in later emails.
 - `builder.data`: offers menu items to the page builder.
 
 It also reads the `stripe-signature` request header, to verify Stripe webhooks. Nothing else: no other outside hosts, no site scripts.
 
 ## Page paths
 
-This plugin's own pages (not shared with other booking plugins, so they can be installed side by side): `/reserve`, `/reserve/details`, `/reserve/confirmed`, `/my-reservation`, `/enquire`, `/enquire/sent`, `/gift-cards`, `/gift-cards/thanks`, `/gift-cards/balance`, `/gift-card`.
+This plugin's own pages (not shared with other booking plugins, so they can be installed side by side). The booking ones are `/reserve`, `/reserve/details`, `/reserve/confirmed` and `/my-reservation`, which read the query keys `date`, `party`, `time`, `service`, `area`, `t` and `step`. All of them: `/reserve`, `/reserve/details`, `/reserve/confirmed`, `/my-reservation`, `/enquire`, `/enquire/sent`, `/gift-cards`, `/gift-cards/thanks`, `/gift-cards/balance`, `/gift-card`.
 
 ## Data kept
 
-This version keeps only setup (services, areas, tables, combinations, closed dates), with no personal data. Menus are site entries: the plugin stores nothing for them. Later versions add:
-
-- bookings, kept 24 months and then anonymised;
-- dietary notes, sealed and deleted 30 days after the visit;
-- enquiries, kept 24 months;
-- gift cards, kept 6 years;
-- Stripe ids only, never card data.
+- Holds: 10 minutes by default, then released. A hold that was never confirmed is deleted a day later.
+- Bookings and guests (name, email, phone, occasion): kept until you delete them. Anonymising after 24 months comes with a later version.
+- Dietary notes: sealed (context `diet:<booking>`), and deleted the set number of days after the visit (30 by default).
+- Tokens: the link a guest gets to manage a booking and the calendar link are stored only as HMAC hashes; the manage link is also kept sealed (context `tok:<booking>`) for the emails. The HMAC key lives in the plugin's own table, so the hashing protects exports and a leak of single rows, not a copy of the whole database.
+- Newsletter tick: if the guest ticks it, the date and the wording they saw are kept. Keep your own record of consent.
+- Enquiries (24 months), gift cards (6 years) and Stripe ids (never card data) come with later versions.
 
 ## Limits
 
 - One venue per site.
 - The admin page is in English.
-- Setup and menus only: there is no availability or booking yet.
+- Booking is for one location, in one language (English), with no deposits yet. Online bookings need the booking pages, and mail needs the site address and the mail setting of your site. Mail is sent within its hourly quota; if the quota is used up, mail waits and goes out later.
 - Menus show up to 12 menus, 40 sections per menu and 100 items per section. A menu with a "Valid on" date shows only on that date in the venue time zone. The board reads the 500 newest published menus; unpublish past dated menus, because older ones beyond that are not read.
 - Menu text is in one language.
 - QR posters are printed with the browser's print, because the admin page cannot open the print dialog itself.
