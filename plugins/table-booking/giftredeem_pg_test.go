@@ -410,3 +410,23 @@ func TestGiftRefusedWhileSessionOpenPG(t *testing.T) {
 		t.Errorf("balance %d", n)
 	}
 }
+
+// TestExperienceCardCoversOnlyItsPricePG: a card sold at 60.00 a guest covers
+// 120.00 of a 170.00 booking; the guest pays the 50.00 difference.
+func TestExperienceCardCoversOnlyItsPricePG(t *testing.T) {
+	e := openPG(t)
+	f := withFakeStripe(t, e)
+	b, secret := expHeld(t, e, "tasting")
+	id := giftCardWithCode(t, e, "experience", 12000)
+	redirectsTo(t, payAs(secret, "gift", giftCode), pathDetails, "pay")
+	if n := count(t, e, `SELECT count(*) FROM tb_bookings WHERE id = $1 AND status = 'held' AND gift_cents = 12000 AND pay_cents = 17000`, b.ID); n != 1 {
+		t.Error("the card covers more than its price")
+	}
+	reqs := f.calls("POST /v1/checkout/sessions")
+	if len(reqs) != 1 || reqs[0].Form.Get("line_items[0][price_data][unit_amount]") != "5000" {
+		t.Errorf("sessions = %+v, want one of 5000", reqs)
+	}
+	if n := count(t, e, `SELECT count(*) FROM tb_gift_cards WHERE id = $1 AND uses_left = 0`, id); n != 1 {
+		t.Error("the card is not used up")
+	}
+}
