@@ -79,9 +79,20 @@ type guestIn struct {
 
 var phoneChars = func(r rune) bool { return strings.ContainsRune("0123456789 +()-", r) }
 
+// fieldText is the fixed text of each field problem guestFrom reports.
+var fieldText = map[string]string{
+	"name":     "Please give a name.",
+	"email":    "Please give a valid email address.",
+	"phone":    "Please give a phone number with digits only.",
+	"occasion": "Please choose an occasion from the list.",
+	"notes":    "Please keep the note to 500 characters.",
+	"tick":     "Please tick the box to continue.",
+}
+
 // guestFrom validates the details form. confirmText is the service's tick
 // line: when set, the guest must have ticked it. It returns the fields, or
-// a short human text and the zero value.
+// the code of the first field that is wrong (a key of fieldText) and the zero
+// value.
 func guestFrom(v url.Values, confirmText string) (guestIn, string) {
 	g := guestIn{
 		Name:     strings.TrimSpace(v.Get("name")),
@@ -92,28 +103,28 @@ func guestFrom(v url.Values, confirmText string) (guestIn, string) {
 		News:     v.Get("news") == "1",
 	}
 	if !validText(g.Name, 100) {
-		return guestIn{}, "Please give a name."
+		return guestIn{}, "name"
 	}
 	addr, err := mail.ParseAddress(g.Email)
 	if err != nil || addr.Address != g.Email || len(g.Email) > 254 || !strings.Contains(g.Email[strings.LastIndex(g.Email, "@"):], ".") {
-		return guestIn{}, "Please give a valid email address."
+		return guestIn{}, "email"
 	}
 	g.Email = strings.ToLower(g.Email)
 	if len(g.Phone) > 30 || strings.IndexFunc(g.Phone, func(r rune) bool { return !phoneChars(r) }) >= 0 {
-		return guestIn{}, "Please give a phone number with digits only."
+		return guestIn{}, "phone"
 	}
 	known := false
 	for _, o := range occasions {
 		known = known || o == g.Occasion
 	}
 	if !known {
-		return guestIn{}, "Please choose an occasion from the list."
+		return guestIn{}, "occasion"
 	}
 	if utf8.RuneCountInString(g.Notes) > 500 || !utf8.ValidString(g.Notes) || strings.IndexFunc(g.Notes, unicode.IsControl) >= 0 {
-		return guestIn{}, "Please keep the note to 500 characters."
+		return guestIn{}, "notes"
 	}
 	if confirmText != "" && v.Get("confirm") != "1" {
-		return guestIn{}, "Please tick the box to continue."
+		return guestIn{}, "tick"
 	}
 	return g, ""
 }

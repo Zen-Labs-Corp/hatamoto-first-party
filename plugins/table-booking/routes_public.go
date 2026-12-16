@@ -1,0 +1,233 @@
+package main
+
+import (
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+// Page paths of the guest flow.
+const (
+	pathReserve   = "/reserve"
+	pathDetails   = "/reserve/details"
+	pathConfirmed = "/reserve/confirmed"
+	pathManage    = "/my-reservation"
+	pathEnquire   = "/enquire"
+)
+
+// afterConfirm runs once a booking is confirmed; the mail part delivers the
+// confirmation mail now instead of waiting for the cron.
+var afterConfirm = func(bookingID int64) {}
+
+func init() {
+	publicRoute("GET /slots", serveSlots)
+	publicRoute("POST /book/hold", serveHold)
+	publicRoute("POST /book/details", serveDetails)
+}
+
+// queryValue is the first value of a query key.
+func queryValue(r sdk.HTTPRequest, k string) string {
+	if v := r.Query[k]; len(v) > 0 {
+		return v[0]
+	}
+	return ""
+}
+
+// flowParams are the search keys the flow carries from page to page: the day,
+// the party, an area code and a service id. Each is validated; one that is
+// not valid is dropped.
+type flowParams struct {
+	Date    civilDate
+	HasDate bool
+	Party   int
+	Time    string // HH:MM, only for the enquiry link
+	Area    string
+	Service int64
+}
+
+func readFlow(get func(string) string) flowParams {
+	var f flowParams
+	f.Date, f.HasDate = parseDate(get("date"))
+	if n, err := strconv.Atoi(get("party")); err == nil && n >= 1 && n <= 1000 {
+		f.Party = n
+	}
+	if _, ok := minutes(get("time")); ok {
+		f.Time = get("time")
+	}
+	if a := get("area"); areaCodeRe.MatchString(a) {
+		f.Area = a
+	}
+	if n, err := strconv.ParseInt(get("service"), 10, 64); err == nil && validID(n) {
+		f.Service = n
+	}
+	return f
+}
+
+// values is the query of the flow: only what is set.
+func (f flowParams) values() url.Values {
+	q := url.Values{}
+	if f.HasDate {
+		q.Set("date", f.Date.String())
+	}
+	if f.Party > 0 {
+		q.Set("party", strconv.Itoa(f.Party))
+	}
+	if f.Area != "" {
+		q.Set("area", f.Area)
+	}
+	return q
+}
+
+// back is the redirect to the search page with a step message.
+func (f flowParams) back(step string) sdk.HTTPResponse {
+	q := f.values()
+	if step != "" {
+		q.Set("step", step)
+	}
+	return see303(pathReserve, q)
+}
+
+// enquire is the redirect to the enquiry page, prefilled.
+func (f flowParams) enquire() sdk.HTTPResponse {
+	q := url.Values{}
+	if f.HasDate {
+		q.Set("date", f.Date.String())
+	}
+	if f.Time != "" {
+		q.Set("time", f.Time)
+	}
+	if f.Party > 0 {
+		q.Set("party", strconv.Itoa(f.Party))
+	}
+	return see303(pathEnquire, q)
+}
+
+// serveSlots is GET /slots, the target of the search form: it checks the
+// search and sends the guest to the times page, or to the enquiry page when
+// the party is above the online limit.
+func serveSlots(r sdk.HTTPRequest) sdk.HTTPResponse {
+	f := readFlow(func(k string) string { return queryValue(r, k) })
+	if !f.HasDate || f.Party < 1 {
+		return f.back("invalid")
+	}
+	s, err := readEngineSettings()
+	if err != nil {
+		return f.back("error")
+	}
+	if f.Party > s.PartyMax {
+		return f.enquire()
+	}
+	return f.back("")
+}
+
+// serveHold is POST /book/hold: one time of the list was chosen.
+func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
+	origin := siteOrigin()
+	if origin == "" {
+		return plain(http.StatusServiceUnavailable, "unavailable")
+	}
+	v, status := parseForm(r, origin)
+	if status != 0 {
+		return formError(status)
+	}
+	f := readFlow(v.Get)
+	if !f.HasDate || f.Party < 1 || f.Service < 1 || f.Time == "" {
+		return f.back("invalid")
+	}
+	// A filled honeypot, a token that is stale, forged or used before all
+	// come back to the search with no message.
+	if v.Get("website") != "" {
+		return f.back("")
+	}
+	key, err := hmacKey()
+	if err != nil {
+		return f.back("error")
+	}
+	if !tokenFresh(key, v.Get("ft")) {
+		return f.back("")
+	}
+	if first, err := consumeFormToken(v.Get("ft")); err != nil {
+		return f.back("error")
+	} else if !first {
+		return f.back("")
+	}
+	s, err := readEngineSettings()
+	if err != nil {
+		return f.back("error")
+	}
+	if f.Party > s.PartyMax {
+		return f.enquire()
+	}
+	res, err := hold(holdRequest{Date: f.Date.String(), Time: f.Time, Party: f.Party, Area: f.Area, ServiceID: f.Service})
+	switch {
+	case err != nil:
+		logStep("hold", err)
+		return f.back("error")
+	case res.Status == "held":
+		return see303(pathDetails, url.Values{"t": {res.Secret}})
+	case res.Status == "unavailable":
+		return f.back("taken")
+	case res.Status == "busy":
+		return f.back("busy")
+	}
+	return f.back("invalid")
+}
+
+// flow is the search a booking was made from, for the way back.
+func (b bookingView) flow(loc *time.Location) flowParams {
+	return flowParams{Date: dateOf(b.Starts().In(loc)), HasDate: true, Party: b.Party}
+}
+
+// serveDetails is POST /book/details: the guest gives their details and the
+// held booking is confirmed.
+func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
+	origin := siteOrigin()
+	if origin == "" {
+		return plain(http.StatusServiceUnavailable, "unavailable")
+	}
+	v, status := parseForm(r, origin)
+	if status != 0 {
+		return formError(status)
+	}
+	t := v.Get("t")
+	b, ok := bookingByToken(t, "manage")
+	if !ok {
+		return flowParams{}.back("lapsed")
+	}
+	s, err := readEngineSettings()
+	if err != nil {
+		return see303(pathDetails, url.Values{"t": {t}, "step": {"error"}})
+	}
+	f := b.flow(s.Loc)
+	switch b.Status {
+	case "confirmed":
+		return see303(pathConfirmed, url.Values{"t": {t}})
+	case "held":
+	default:
+		return f.back("lapsed")
+	}
+	g, bad := guestFrom(v, b.ConfirmText)
+	if bad != "" {
+		return see303(pathDetails, url.Values{"t": {t}, "step": {bad}})
+	}
+	out, err := confirm(b, t, g)
+	if err != nil {
+		logStep("confirm", err)
+		return see303(pathDetails, url.Values{"t": {t}, "step": {"error"}})
+	}
+	switch out {
+	case "confirmed", "confirmed_no_note":
+		afterConfirm(b.ID)
+		q := url.Values{"t": {t}}
+		if out == "confirmed_no_note" {
+			q.Set("step", "nonote")
+		}
+		return see303(pathConfirmed, q)
+	case "duplicate":
+		return see303(pathConfirmed, url.Values{"t": {t}})
+	}
+	return f.back("lapsed")
+}

@@ -34,6 +34,8 @@ func holdHost(t *testing.T, holdAnswer func(n int) (string, error)) *fakeHost {
 		case strings.HasPrefix(c.sql, "WITH p AS"):
 			holds++
 			return holdAnswer(holds)
+		case strings.HasPrefix(c.sql, "WITH used AS (INSERT INTO tb_meta"):
+			return `true`, nil
 		case strings.HasPrefix(c.sql, "WITH i AS (INSERT INTO tb_meta"):
 			return `"` + strings.Repeat("ab", 32) + `"`, nil
 		}
