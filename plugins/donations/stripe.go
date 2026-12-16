@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -74,6 +75,14 @@ func stripeCall(s settings, method, path string, form url.Values, idemKey string
 	case status >= 500 || status == 429:
 		return errProviderDown
 	case status < 200 || status > 299:
+		var e struct {
+			Error struct {
+				Code string `json:"code"`
+			} `json:"error"`
+		}
+		if json.Unmarshal(raw, &e) == nil && e.Error.Code == "resource_missing" {
+			return errResourceMissing
+		}
 		return errProviderRefused
 	}
 	if out != nil && json.Unmarshal(raw, out) != nil {
@@ -81,6 +90,9 @@ func stripeCall(s settings, method, path string, form url.Values, idemKey string
 	}
 	return nil
 }
+
+// errResourceMissing is a refusal because Stripe does not know an object we named (for example a customer).
+var errResourceMissing = fmt.Errorf("%w: no such resource", errProviderRefused)
 
 // stripeCreateSession opens a Checkout session (one-off payment or subscription) for a gift and returns
 // its id and the page to send the donor to. The gift id is unique, so the
@@ -150,7 +162,7 @@ func stripeInvoicePaymentIntent(s settings, invoiceID string) (string, error) {
 			} `json:"payment"`
 		} `json:"data"`
 	}
-	if err := stripeCall(s, "GET", "/v1/invoice_payments?invoice="+invoiceID, nil, "", deadline{}, &res); err != nil {
+	if err := stripeCall(s, "GET", "/v1/invoice_payments?invoice="+invoiceID+"&status=paid", nil, "", deadline{}, &res); err != nil {
 		return "", err
 	}
 	for _, d := range res.Data {
