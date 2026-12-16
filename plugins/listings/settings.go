@@ -94,6 +94,10 @@ type settings struct {
 	DigestPerRun     int    // alert mails one cron run may send, 1..200
 	PerVisitorDay    int    // alert sign-ups per addr_key and day, 1..100
 	PerNetworkDay    int    // alert sign-ups per net_key and day, 1..1000
+
+	PayDepositPct int     // payment estimate deposit in percent, 0..95
+	PayRatePct    float64 // payment estimate yearly rate in percent, 0..25
+	PayYears      int     // payment estimate term in years, 1..50
 }
 
 func defaultSettings() settings {
@@ -108,6 +112,7 @@ func defaultSettings() settings {
 		DefaultPrecision: "area", AreaRadiusM: defaultAreaRadius, TileURL: defaultTileURL,
 		TileCredit: defaultTileCredit, Geocoder: "nominatim",
 		AlertsPath: defaultAlertsPath, AlertFrequency: "daily", DigestPerRun: 50, PerVisitorDay: 5, PerNetworkDay: 20,
+		PayDepositPct: 10, PayRatePct: 5, PayYears: 25,
 	}
 }
 
@@ -203,6 +208,15 @@ func readSettings() (settings, bool) {
 	if n, ok := intInRange(raw["alerts_per_network_day"], 1, 1000); ok {
 		s.PerNetworkDay = n
 	}
+	if n, ok := intInRange(raw["payment_deposit_percent"], 0, 95); ok {
+		s.PayDepositPct = n
+	}
+	if f, ok := numberInRange(raw["payment_rate_percent"], 0, 25); ok {
+		s.PayRatePct = f
+	}
+	if n, ok := intInRange(raw["payment_years"], 1, 50); ok {
+		s.PayYears = n
+	}
 	return s, true
 }
 
@@ -254,6 +268,28 @@ func intInRange(v any, lo, hi int) (int, bool) {
 		return 0, false
 	}
 	return int(f), true
+}
+
+// numberInRange reads a number lo..hi given as a JSON number or numeric text,
+// rounded to two decimals.
+func numberInRange(v any, lo, hi float64) (float64, bool) {
+	var f float64
+	switch x := v.(type) {
+	case float64:
+		f = x
+	case string:
+		x = strings.TrimSpace(x)
+		if !decimalText.MatchString(x) {
+			return 0, false
+		}
+		f, _ = strconv.ParseFloat(x, 64)
+	default:
+		return 0, false
+	}
+	if math.IsNaN(f) || math.IsInf(f, 0) || f < lo || f > hi {
+		return 0, false
+	}
+	return math.Round(f*100) / 100, true
 }
 
 // parseStatuses reads a comma list: trimmed, capped, deduplicated, at most
