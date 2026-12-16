@@ -267,6 +267,18 @@
             "headline": "Who writes this publication",
             "body": "<p>The people who write, edit and host the podcast. Each author has a page with a short bio and every post they have written.</p><p>Open the byline on any post to read more from its author.</p>"
           }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "person",
+            "order": "title",
+            "limit": 24,
+            "display": "rows",
+            "showImage": true,
+            "showExcerpt": true,
+            "emptyText": "No author profiles yet. Turn on Public profile for an author to list them here."
+          }
         }
       ]
     },
