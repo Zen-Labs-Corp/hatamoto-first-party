@@ -223,3 +223,25 @@ func TestPGClaimCodeAutoApproveSettings(t *testing.T) {
 		})
 	}
 }
+
+// A domain code must not approve a claim that has since switched to the listed
+// method: with claim_auto_approve=listed that would skip the owner's check.
+func TestPGClaimCodeOfAnotherMethodIsRefused(t *testing.T) {
+	e, mm, _, key := pgClaimEnv(t)
+	e.settings = `{"claim_auto_approve":"listed"}`
+	id, sid := pgClaimer(t, e, "jo@shop.example.org")
+	var code string
+	for range maxCodesPerDay {
+		code = pgPendingClaim(t, e, mm, key, sid, "domain")
+	}
+	// The fourth code is refused ("wait"), but the claim switches to listed_code.
+	if m := postClaim(t, key, sid, "p1", url.Values{"method": {"listed"}}); m != "wait" {
+		t.Fatalf("switch answered %q", m)
+	}
+	if m := postCode(t, key, sid, "p1", code); m == "verified" {
+		t.Fatal("a domain code approved a listed claim")
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_claims WHERE contributor_id = $1 AND status = 'approved'`, id); n != 0 {
+		t.Error("the claim was approved")
+	}
+}

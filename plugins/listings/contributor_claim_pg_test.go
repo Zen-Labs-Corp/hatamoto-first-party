@@ -58,7 +58,7 @@ func TestPGClaimListedCodeAndSecondPostKeepsOneClaim(t *testing.T) {
 	if err := dbJSON(`SELECT to_jsonb(id) FROM lst_claims`, &claimID); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, e, `SELECT count(*) FROM lst_claim_codes WHERE claim_id = $1 AND code_hash = $2 AND expires_at > now() + interval '14 minutes' AND expires_at < now() + interval '16 minutes'`, claimID, codeHash(key, claimID, code)); n != 1 {
+	if n := count(t, e, `SELECT count(*) FROM lst_claim_codes WHERE claim_id = $1 AND code_hash = $2 AND expires_at > now() + interval '14 minutes' AND expires_at < now() + interval '16 minutes'`, claimID, codeHash(key, claimID, "listed_code", code)); n != 1 {
 		t.Errorf("code rows = %d: hash or expiry wrong", n)
 	}
 	if n := count(t, e, `SELECT count(*) FROM lst_claim_codes WHERE code_hash = $1`, code); n != 0 {

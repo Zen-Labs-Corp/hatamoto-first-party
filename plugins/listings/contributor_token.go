@@ -121,7 +121,9 @@ func newCode() (string, error) {
 	return fmt.Sprintf("%06d", n.Int64()), nil
 }
 
-// codeHash is the stored form of a claim code, bound to its claim.
-func codeHash(key []byte, claimID int64, code string) string {
-	return keyedHash(key, "claim-code", strconv.FormatInt(claimID, 10)+":"+code)
+// codeHash is the stored form of a claim code, bound to its claim and to the
+// method it was sent for (the stored method, such as "listed_code"). A code
+// sent for one method does not match once the claim has switched to another.
+func codeHash(key []byte, claimID int64, method, code string) string {
+	return keyedHash(key, "claim-code", strconv.FormatInt(claimID, 10)+":"+method+":"+code)
 }

@@ -139,7 +139,7 @@ RETURNING jsonb_build_object('id', id, 'locked', coalesce(locked_until > now(), 
 	if row.Locked {
 		return msgBack(key, b, "locked")
 	}
-	return claimSendCode(key, b, s, e, row.ID, to)
+	return claimSendCode(key, b, s, e, row.ID, method, to)
 }
 
 // claimManual keeps the note and tells the owner a claim waits.
@@ -159,7 +159,7 @@ ON CONFLICT (claim_id) DO UPDATE SET note = EXCLUDED.note, created_at = now()`, 
 
 // claimSendCode mails a fresh code for the claim, at most maxCodesPerDay times
 // in 24 hours. Only the keyed hash of the code is stored.
-func claimSendCode(key []byte, b back, s settings, e *entryRef, claimID int64, to string) sdk.HTTPResponse {
+func claimSendCode(key []byte, b back, s settings, e *entryRef, claimID int64, method, to string) sdk.HTTPResponse {
 	n, err := dbExecN(`UPDATE lst_claims SET codes_sent = CASE WHEN last_code_at IS NULL OR last_code_at < now() - interval '24 hours' THEN 1 ELSE codes_sent + 1 END,
  last_code_at = now(), updated_at = now()
 WHERE id = $1::bigint AND (codes_sent < $2::int OR last_code_at < now() - interval '24 hours')`, claimID, maxCodesPerDay)
@@ -175,7 +175,7 @@ WHERE id = $1::bigint AND (codes_sent < $2::int OR last_code_at < now() - interv
 	}
 	err = dbExec(`INSERT INTO lst_claim_codes (claim_id, code_hash, expires_at) VALUES ($1::bigint, $2::text, now() + $3::int * interval '1 minute')
 ON CONFLICT (claim_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, created_at = now()`,
-		claimID, codeHash(key, claimID, code), s.ClaimCodeMinutes)
+		claimID, codeHash(key, claimID, method, code), s.ClaimCodeMinutes)
 	if err != nil {
 		return unavailableReply()
 	}

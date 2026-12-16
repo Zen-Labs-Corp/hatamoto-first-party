@@ -409,7 +409,7 @@ The table `lst_claim_notes` has one row per manual check.
 The table `lst_claim_codes` has at most one row per claim.
 
 - `claim_id`: the claim (primary key); the row goes with it.
-- `code_hash`: the keyed hash of the code. The code itself is only in the mail.
+- `code_hash`: the keyed hash of the code, its claim and the method it was sent for, so a code does not work after the claim switches method. The code itself is only in the mail.
 - `expires_at`: when the code stops working; a used code is deleted at once.
 - `created_at`: when the code was made.
 

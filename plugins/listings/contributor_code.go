@@ -66,7 +66,7 @@ func checkClaimCode(key []byte, b back, c *contributor, form url.Values) sdk.HTT
 	case err != nil:
 		return unavailableReply()
 	}
-	if !hmac.Equal([]byte(codeHash(key, claim.ID, code)), []byte(stored)) {
+	if !hmac.Equal([]byte(codeHash(key, claim.ID, claim.Method, code)), []byte(stored)) {
 		if claim.Locked {
 			return msgBack(key, b, "locked")
 		}

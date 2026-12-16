@@ -89,10 +89,13 @@ func TestCodeDigitsAndHash(t *testing.T) {
 			t.Fatalf("code %q %v", c, err)
 		}
 	}
-	if codeHash(testKey, 1, "123456") == codeHash(testKey, 2, "123456") {
+	if codeHash(testKey, 1, "listed_code", "123456") == codeHash(testKey, 2, "listed_code", "123456") {
 		t.Error("code hash ignores the claim id")
 	}
-	if codeHash(testKey, 1, "123456") != codeHash(testKey, 1, "123456") || codeHash(testKey, 1, "123456") == codeHash(testKey, 1, "123457") {
+	if codeHash(testKey, 1, "listed_code", "123456") == codeHash(testKey, 1, "domain_code", "123456") {
+		t.Error("code hash ignores the method")
+	}
+	if codeHash(testKey, 1, "listed_code", "123456") != codeHash(testKey, 1, "listed_code", "123456") || codeHash(testKey, 1, "listed_code", "123456") == codeHash(testKey, 1, "listed_code", "123457") {
 		t.Error("code hash not deterministic or ignores the code")
 	}
 }
