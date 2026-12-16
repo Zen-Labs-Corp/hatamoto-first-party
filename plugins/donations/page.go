@@ -168,6 +168,3 @@ func formContent(p sdk.PageContext, s settings) map[string]any {
 		"trust":           trustContent(s),
 	}
 }
-
-// pageThanks is filled in by the thank-you page todo.
-func pageThanks(p sdk.PageContext, s settings) sdk.PageContext { return p }
