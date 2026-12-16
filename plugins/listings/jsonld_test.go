@@ -127,7 +127,7 @@ func TestJSONLDAvailability(t *testing.T) {
 	h := ldHost(t, "")
 	for status, want := range map[string]string{
 		"available": "InStock", "under_offer": "LimitedAvailability", "sold_stc": "LimitedAvailability", "let_agreed": "LimitedAvailability",
-		"sold": "SoldOut", "let": "SoldOut", "withdrawn_x": "",
+		"sold": "SoldOut", "let": "SoldOut", "withdrawn_x": "LimitedAvailability", "reserved": "LimitedAvailability",
 	} {
 		h.answer = func(call) (string, error) {
 			return ldRowJSON("10000000", status, "null", "null", "null", "null", "area"), nil
@@ -223,8 +223,8 @@ func TestJSONLDKeepsExisting(t *testing.T) {
 
 func TestJSONLDLeavesDocAlone(t *testing.T) {
 	h := ldHost(t, ldRowJSON("42500000", "available", "null", "null", "null", "null", "area"))
-	// A specific type stays.
-	if got := enrich(t, map[string]any{"@type": "Product"}); got.Doc["@type"] != "Product" || len(got.Doc) != 1 {
+	// A specific type keeps its @type and gains offers.
+	if got := enrich(t, map[string]any{"@type": "Product"}); got.Doc["@type"] != "Product" || got.Doc["offers"] == nil || len(got.Doc) != 2 {
 		t.Errorf("product: %v", got.Doc)
 	}
 	// A schema that is not indexed makes no db call.
