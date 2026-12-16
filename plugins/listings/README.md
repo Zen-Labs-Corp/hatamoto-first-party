@@ -83,6 +83,8 @@ The table `lst_entries` has one row per published entry of a configured content 
 - `published`: always true in this version, because only published entries are indexed.
 - `facets`: the entry's small fields, for the filters of later versions. The body (`content`, `body`, `page_doc`, `page_sections`, `excerpt`) and any value over 256 bytes are left out.
 - `name`: the entry's name, for the search box and the Inventory tab.
+- `path`: the entry's public path, for the result links.
+- `photo`: the first gallery image address, for the result cards.
 - `listed_at`: when the entry was published (or first indexed), for Days listed.
 - `version`: the entry's version when the row was written; an older write never replaces a newer one.
 - `updated_at`: when the row was last written; the hourly check relies on it.

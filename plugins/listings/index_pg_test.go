@@ -128,3 +128,25 @@ func TestPGOlderVersionChangesNothing(t *testing.T) {
 		t.Fatal("an equal version re-upsert changed the price history")
 	}
 }
+
+// TestPGPathAndPhoto: the path and photo columns are written, and an older
+// version leaves them alone.
+func TestPGPathAndPhoto(t *testing.T) {
+	e := openPG(t)
+	write := func(version int, path, photo string) {
+		t.Helper()
+		r := entryRow{EntityID: "e1", SchemaSlug: "listing", Name: "n", LocationPrecision: "area", Version: version, Path: path, Photo: photo}
+		if err := upsertRows([]entryRow{r}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(2, "/entries/orchard-row", "/media/a.jpg")
+	write(1, "/old", "")
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE path = '/entries/orchard-row' AND photo = '/media/a.jpg'`); n != 1 {
+		t.Fatal("path and photo not stored, or overwritten by an older version")
+	}
+	write(3, "/entries/new", "")
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE path = '/entries/new' AND photo = ''`); n != 1 {
+		t.Fatal("a newer version did not replace path and photo")
+	}
+}
