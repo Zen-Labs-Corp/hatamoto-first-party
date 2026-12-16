@@ -527,6 +527,28 @@ async function suggestTabs() {
   assert.ok(textOf(sub).includes("Same as Corran & Daughters"));
   assert.ok(textOf(sub).includes("Postcode: AB1 2CD"));
   assert.equal(find(sub, (n) => n.tag === "button" && n.textContent === "Stage for review").length, 1);
+
+  // (6) Waiting for you: Approve, Stage with all payload parts, Reject
+  const WAIT = { count: 2, page: 1, more: false, rows: [
+    { id: 5, name: "Night baker", contributor: "j\u2022\u2022\u2022\u2022@example.com", reason: "first_post", state: "waiting_review", can_queue: true, attrs: [] },
+    { id: 6, name: "Link post", contributor: "k\u2022\u2022\u2022\u2022@example.com", reason: "link", state: "waiting_review", can_queue: false, attrs: [], payload: ["P1", "P2"] },
+  ] };
+  ctx = await load((method, p, body, query) => (p === "/admin/inventory" ? reply(200, { ...PAGE, role: "owner" }) : method === "GET" && query && query.view === "posts" ? reply(200, WAIT) : reply(200, { ok: true })));
+  assert.equal(ctx.els["#tab-waiting"].hidden, false);
+  await ctx.els["#tab-waiting"].handlers.click();
+  assert.equal(ctx.els["#tab-waiting"].textContent, "Waiting for you (2)");
+  const wrows = ctx.els["#waiting-rows"].children;
+  assert.ok(textOf(wrows[0]).includes("first entry"));
+  await find(wrows[0], (n) => n.tag === "button" && n.textContent === "Approve")[0].handlers.click();
+  assert.equal(ctx.routes.filter((r) => r.method === "POST").at(-1).p, "/admin/submissions/5/post_approve");
+  assert.equal(find(wrows[1], (n) => n.tag === "button" && n.textContent === "Approve").length, 0);
+  const wruns = [];
+  ctx.hatamoto.runInputs = async (name, vals) => { wruns.push([name, vals]); return { ok: true }; };
+  await find(ctx.els["#waiting-rows"].children[1], (n) => n.tag === "button" && n.textContent === "Stage for review")[0].handlers.click();
+  same(wruns, [["stage_suggestion", { payload: "P1", payload_2: "P2" }]]);
+  assert.equal(ctx.routes.filter((r) => r.method === "POST").at(-1).p, "/admin/submissions/6/post_stage");
+  await find(ctx.els["#waiting-rows"].children[1], (n) => n.tag === "button" && n.textContent === "Reject")[0].handlers.click();
+  assert.equal(ctx.routes.filter((r) => r.method === "POST").at(-1).p, "/admin/submissions/6/post_reject");
 }
 
 async function placementTabs() {

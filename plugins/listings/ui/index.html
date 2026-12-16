@@ -17,6 +17,7 @@
       <button id="tab-contributors" type="button" class="tab" hidden>Contributors</button>
       <button id="tab-edits" type="button" class="tab" hidden>Edits</button>
       <button id="tab-submissions" type="button" class="tab" hidden>Submissions</button>
+      <button id="tab-waiting" type="button" class="tab" hidden>Waiting for you</button>
       <button id="tab-reviews" type="button" class="tab" hidden>Reviews</button>
       <button id="tab-reports" type="button" class="tab" hidden>Reports</button>
       <button id="tab-featured" type="button" class="tab" hidden>Featured spots</button>
@@ -151,6 +152,18 @@
         </table>
       </div>
       <div id="subs-pager" class="row"></div>
+    </section>
+
+    <section id="panel-waiting" hidden>
+      <div class="table-scroll">
+        <table id="waiting">
+          <thead>
+            <tr><th>Entry</th><th>Contributor</th><th>Why it waits</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="waiting-rows"></tbody>
+        </table>
+      </div>
+      <div id="waiting-pager" class="row"></div>
     </section>
 
     <section id="panel-featured" hidden>
