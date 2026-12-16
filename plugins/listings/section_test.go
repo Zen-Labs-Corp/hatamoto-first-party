@@ -13,6 +13,12 @@ import (
 // entry whose id it gets.
 var geoStub = func(any) string { return "" }
 
+// placedStub and latestStub stand in for the plugin funcs of the home sections.
+var (
+	placedStub = func(scope any, i int, field string) string { return "" }
+	latestStub = func(limit any, i int, field string) string { return "" }
+)
+
 // creditStub holds the credit_* answers of the payment stub; nil means the
 // finance example is not configured.
 var creditStub map[string]string
@@ -42,6 +48,8 @@ func parseSection(t *testing.T, file string) *template.Template {
 	t.Helper()
 	tpl, err := template.New(filepath.Base(file)).Funcs(template.FuncMap{
 		"plugin_listings_geo":              func(v any) string { return geoStub(v) },
+		"plugin_listings_placed":           func(s any, i int, f string) string { return placedStub(s, i, f) },
+		"plugin_listings_latest":           func(l any, i int, f string) string { return latestStub(l, i, f) },
 		"plugin_listings_payment":          stubPayment,
 		"plugin_listings_credit_statement": func() string { return creditStatementStub },
 	}).ParseFiles(file)

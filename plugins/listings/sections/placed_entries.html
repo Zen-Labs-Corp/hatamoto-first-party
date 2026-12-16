@@ -1,0 +1,6 @@
+{{define "section-placed_entries"}}{{$s := .Content.scope}}{{if plugin_listings_placed $s 0 "name"}}
+<section class="lst lst-featured lst-home-placed"><ul class="lst-results lst-grid">{{range $i := 6}}{{with plugin_listings_placed $s $i "name"}}
+<li class="lst-card lst-card-placed">{{with plugin_listings_placed $s $i "photo"}}<img src="{{.}}" alt="" loading="lazy">{{end}}
+<p class="lst-price">{{plugin_listings_placed $s $i "price"}}</p><a class="lst-name" href="{{plugin_listings_placed $s $i "href"}}">{{.}}</a>
+<p class="lst-place">{{plugin_listings_placed $s $i "place"}}</p>{{with plugin_listings_placed $s $i "rating"}}<p class="lst-rating">{{.}}</p>{{end}}
+<span class="lst-placed">{{plugin_listings_placed $s $i "placement"}}</span></li>{{end}}{{end}}</ul></section>{{end}}{{end}}
