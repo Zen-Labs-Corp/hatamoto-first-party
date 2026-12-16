@@ -65,7 +65,7 @@ CREATE INDEX tb_payments_booking_idx ON tb_payments (booking_id, kind);
 CREATE INDEX tb_payments_intent_idx ON tb_payments (stripe_intent_id);
 CREATE INDEX tb_payments_status_idx ON tb_payments (status);
 -- One live no-show fee per booking: a second charge loses this race.
-CREATE UNIQUE INDEX tb_payments_fee_once ON tb_payments (booking_id) WHERE kind = 'fee' AND status IN ('pending', 'paid', 'requires_action', 'unsettled');
+CREATE UNIQUE INDEX tb_payments_fee_once ON tb_payments (booking_id) WHERE kind = 'fee' AND status IN ('pending', 'paid', 'requires_action');
 
 -- Stripe event ids already handled, so a replayed delivery changes nothing.
 CREATE TABLE tb_stripe_events (

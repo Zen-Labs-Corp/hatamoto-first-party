@@ -283,3 +283,28 @@ func TestFeeLinkPaidByWebhookPG(t *testing.T) {
 		t.Errorf("after payment = %+v", res)
 	}
 }
+
+// After a Stripe timeout the pending row is stale in ten minutes; the retry
+// closes it as unsettled, reuses the idempotency key and charges once.
+func TestNoShowStaleRetryReusesKeyPG(t *testing.T) {
+	e, fs, b := noShowBooking(t)
+	fs.failPath(paymentIntents, 503, `{}`)
+	if res, _ := chargeNoShow(b.ID, "owner"); res.Outcome != feeUnavailable {
+		t.Fatalf("result = %+v", res)
+	}
+	fs.clearFail(paymentIntents)
+	if res, _ := chargeNoShow(b.ID, "owner"); res.Outcome != feeAlready {
+		t.Fatalf("a fresh pending row = %+v", res)
+	}
+	seed(t, e, `UPDATE tb_payments SET updated_at = now() - interval '11 minutes' WHERE booking_id = $1`, b.ID)
+	if res, err := chargeNoShow(b.ID, "owner"); err != nil || res.Outcome != feeCharged {
+		t.Fatalf("after the row went stale = %+v %v", res, err)
+	}
+	if feeRows(t, e, b.ID, "unsettled") != 1 || feeRows(t, e, b.ID, "paid") != 1 {
+		t.Error("the stale row is not closed next to the paid one")
+	}
+	calls := fs.calls(paymentIntents)
+	if len(calls) != 2 || calls[0].Idem != calls[1].Idem {
+		t.Errorf("the retry of an unknown outcome must reuse the idempotency key: %+v", calls)
+	}
+}
