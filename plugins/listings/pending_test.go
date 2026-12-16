@@ -107,7 +107,8 @@ func TestWaitReason(t *testing.T) {
 		attrs map[string]any
 		want  string
 	}{
-		{"rule field only", map[string]any{"valid_through": "2026-02-01", "status": "closed"}, ""},
+		{"rule field only", map[string]any{"valid_through": "2026-02-01"}, ""},
+		{"status change", map[string]any{"status": "open"}, "text_edit"},
 		{"body", map[string]any{"body": "new"}, "text_edit"},
 		{"apply_url", map[string]any{"apply_url": "https://jobs.example/a"}, "text_edit"},
 		{"unchanged", map[string]any{"body": "old", "salary_min": 10}, ""},

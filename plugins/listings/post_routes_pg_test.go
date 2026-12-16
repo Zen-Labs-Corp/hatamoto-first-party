@@ -150,6 +150,21 @@ func TestPGPostEdits(t *testing.T) {
 	}
 }
 
+// An edit never carries the fixed status of the form: it could reopen an entry
+// the owner closed or filled while the draft waited.
+func TestPGPostEditDropsRuleFields(t *testing.T) {
+	p := newPostEnv(t, "none")
+	a, sid := pgClaimer(t, p.e, "a@example.com")
+	seed(t, p.e, `INSERT INTO lst_entries (entity_id, schema_slug, status) VALUES ($1, 'listing', 'open')`, postEntity)
+	seed(t, p.e, `INSERT INTO lst_claims (entity_id, contributor_id, method, status, slot) VALUES ($1, $2, 'submission', 'approved', 1)`, postEntity, a)
+	seed(t, p.e, `INSERT INTO lst_entry_expiry (entity_id, ends_at, pending_id, days, reopen) VALUES ($1, '2030-01-01', 1, 30, 'open')`, postEntity)
+	v := p.post(t, sid, postEntity, goodFields(url.Values{"a": {"save"}, "name": {"Live entry"}}))
+	id, _ := strconv.ParseInt(v.E, 10, 64)
+	if n := count(t, p.e, `SELECT count(*) FROM lst_pending WHERE id = $1 AND attrs ?| ARRAY['status', 'valid_through', 'featured', 'featured_until']`, id); n != 0 {
+		t.Errorf("the edit draft carries a rule field")
+	}
+}
+
 func TestPGPostGoneForOthers(t *testing.T) {
 	p := newPostEnv(t, "none")
 	a, _ := pgClaimer(t, p.e, "a@example.com")

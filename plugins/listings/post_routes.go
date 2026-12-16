@@ -78,6 +78,9 @@ func postSave(key []byte, b back, c *contributor, form url.Values, sp postSpec) 
 			return unavailableReply()
 		}
 		kind, entityID, days = "edit", b.E, x.Days
+		for _, k := range ruleFields {
+			delete(attrs, k) // the fixed values are for a create: an edit never reopens an entry
+		}
 		if x.Schema != "" {
 			schema = x.Schema
 		}

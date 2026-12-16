@@ -140,7 +140,7 @@ func linkLikeText(v any) bool {
 func waitReason(kind, name string, attrs map[string]any, urlAttrs []string, live map[string]any) string {
 	if kind == "edit" {
 		for k, v := range attrs {
-			if slices.Contains(ruleFields, k) || sameValue(v, live[k]) {
+			if k != "status" && slices.Contains(ruleFields, k) || sameValue(v, live[k]) {
 				continue
 			}
 			return "text_edit"
