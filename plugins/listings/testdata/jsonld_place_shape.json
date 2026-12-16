@@ -1,0 +1,15 @@
+{
+  "required": ["name", "openingHoursSpecification", "aggregateRating"],
+  "type_pattern": "^[A-Z][A-Za-z]+$",
+  "openingHoursSpecification": {
+    "@type": "OpeningHoursSpecification",
+    "required": ["dayOfWeek", "opens", "closes"],
+    "opens": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+    "closes": "^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$"
+  },
+  "aggregateRating": {
+    "@type": "AggregateRating",
+    "required": ["ratingValue", "reviewCount"]
+  },
+  "forbidden_top_level": ["geo", "contentLocation", "datePosted", "review"]
+}
