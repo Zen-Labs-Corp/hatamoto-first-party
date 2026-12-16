@@ -318,3 +318,32 @@ func TestPlacementsMigrationShape(t *testing.T) {
 	}
 	assertGuardWords(t, sql)
 }
+
+// TestReviewsMigrationShape pins migration 104: the four tables, the one live
+// review per entry and address index, hashed secrets only, and no foreign key
+// to the entry index (reviews survive an unpublished entry).
+func TestReviewsMigrationShape(t *testing.T) {
+	sql := readFile(t, "migrations/104_reviews.sql")
+	for _, want := range []string{
+		"CREATE TABLE lst_reviews", "CREATE TABLE lst_review_replies",
+		"CREATE TABLE lst_review_reports", "CREATE TABLE lst_review_limits",
+		"confirm_hash", "manage_hash",
+		"(entity_id, lower(email)) WHERE status <> 'removed'",
+		"CHECK (stars BETWEEN 1 AND 5)", "CHECK (declared)",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("104_reviews.sql lacks %q", want)
+		}
+	}
+	body := sqlLineComment.ReplaceAllString(sql, "")
+	if regexp.MustCompile(`(?m)^\s+(confirm_token|manage_token|token)\s`).MatchString(body) {
+		t.Error("104_reviews.sql stores a raw token")
+	}
+	if strings.Contains(strings.ToUpper(body), "REFERENCES LST_ENTRIES") {
+		t.Error("104_reviews.sql references lst_entries")
+	}
+	if strings.Contains(strings.ToLower(sql), "-- +goose down") {
+		t.Error("migrations are Up only")
+	}
+	assertGuardWords(t, sql)
+}
