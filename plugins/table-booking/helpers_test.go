@@ -43,6 +43,9 @@ type fakeHost struct {
 	// each data.seal call.
 	sealOff bool
 	seals   []sdk.DataSealArgs
+	// fetch answers http.fetch (see withFakeStripeHost); nil fails it as an
+	// unavailable host.
+	fetch func(args any, out any) error
 }
 
 // mailOut is one mail.send call.
@@ -113,6 +116,11 @@ func newFakeHost(t *testing.T) *fakeHost {
 				return err
 			}
 			return jsonInto(cell, out)
+		case sdk.FnHTTPFetch:
+			if h.fetch == nil {
+				return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "host unavailable"}
+			}
+			return h.fetch(args, out)
 		case sdk.FnLog:
 			msg, _ := a["message"].(string)
 			h.logs = append(h.logs, msg)

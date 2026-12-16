@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -14,53 +15,53 @@ const (
 	testStripeSecret = "whsec_abcdefghij12"
 )
 
-// providerHost fakes settings.get and http.fetch and records the fetches.
-type providerHost struct {
-	settings string
-	answers  map[string][2]string // "METHOD url" -> status, body
-	calls    []fetchCall
+// fetched is one http.fetch call the plugin made.
+type fetched struct {
+	method, url, body string
+	headers           map[string]string
+	timeoutMS         int
 }
 
-type fetchCall struct {
-	method, url string
-	timeoutMS   int
+// providerHost fakes settings.get and http.fetch for the provider clients: the
+// answer of a call is looked up by "METHOD url" ({status, body}), every call is
+// recorded. An unknown call answers 404 with a body that carries the key, so a
+// test sees whether it leaks.
+type providerHost struct {
+	answers  map[string][2]string
+	netErr   error
+	settings string
+	calls    []fetched
 }
 
 func newProviderHost(t *testing.T) *providerHost {
 	t.Helper()
-	h := &providerHost{settings: "{}", answers: map[string][2]string{}}
+	h := &providerHost{answers: map[string][2]string{}, settings: "{}"}
 	orig := callHost
 	t.Cleanup(func() { callHost = orig })
 	callHost = func(fn string, args, out any) error {
+		a, _ := args.(map[string]any)
 		switch fn {
 		case sdk.FnSettingsGet:
 			return jsonInto(h.settings, out)
 		case sdk.FnHTTPFetch:
-			a, _ := args.(map[string]any)
-			method, _ := a["method"].(string)
-			url, _ := a["url"].(string)
-			ms, _ := a["timeout_ms"].(int)
-			h.calls = append(h.calls, fetchCall{method, url, ms})
-			ans, ok := h.answers[method+" "+url]
-			if !ok {
-				return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "no answer"}
+			f := fetched{method: a["method"].(string), url: a["url"].(string), timeoutMS: a["timeout_ms"].(int)}
+			f.headers, _ = a["headers"].(map[string]string)
+			f.body, _ = a["body"].(string)
+			h.calls = append(h.calls, f)
+			if h.netErr != nil {
+				return h.netErr
 			}
-			return jsonInto(`{"status":`+ans[0]+`,"body":`+quoteJSON(ans[1])+`}`, out)
+			ans, ok := h.answers[f.method+" "+f.url]
+			if !ok {
+				ans = [2]string{"404", `{"error":"` + testStripeKey + `"}`}
+			}
+			body, _ := json.Marshal(ans[1])
+			return jsonInto(`{"status":`+ans[0]+`,"body":`+string(body)+`}`, out)
 		}
-		return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "unexpected " + fn}
+		t.Errorf("unexpected host call %q", fn)
+		return nil
 	}
 	return h
-}
-
-func quoteJSON(s string) string {
-	b := []byte{'"'}
-	for _, c := range []byte(s) {
-		if c == '"' || c == '\\' {
-			b = append(b, '\\')
-		}
-		b = append(b, c)
-	}
-	return string(append(b, '"'))
 }
 
 func TestLoadStripeKeys(t *testing.T) {
