@@ -78,7 +78,7 @@
 <input type="hidden" name="b" value="{{$l.b}}"><input type="hidden" name="c" value="{{$l.c}}"><button type="submit">{{$d.report_send}}</button></form>
 </details></div>
 {{end}}</div>{{end}}</li>
-{{end}}</ul>{{else}}<p>{{.empty}}</p>{{end}}
+{{end}}</ul>{{else if not $l.entries}}<p>{{.empty}}</p>{{end}}
 <p class="lst-dash-note">{{.fairness}}</p>
 </div>{{end}}
 {{with $l.entries}}{{$en := .}}<div class="lst-dash-entries">

@@ -90,3 +90,21 @@ func TestPGDashboardBusyEntryHasNoActions(t *testing.T) {
 		t.Errorf("busy entry: %s", html)
 	}
 }
+
+func TestDashboardNoEntryLineOnlyWhenNothingListed(t *testing.T) {
+	dash := map[string]any{"title": "Account", "claims": []map[string]any{}, "empty": "You manage no entry yet.", "fairness": "f"}
+	render := func(entries map[string]any) string {
+		lst := map[string]any{"mode": "dashboard", "dash": dash}
+		if entries != nil {
+			lst["entries"] = entries
+		}
+		return renderSection(t, "contributor_dashboard", map[string]any{"lst": lst})
+	}
+	rows := map[string]any{"title": "Your entries", "items": []map[string]any{{"name": "Job", "status": "Live"}}}
+	if html := render(rows); strings.Contains(html, "You manage no entry yet.") {
+		t.Errorf("the empty line contradicts the entries table: %s", html)
+	}
+	if html := render(nil); !strings.Contains(html, "You manage no entry yet.") {
+		t.Errorf("the empty line is gone with nothing listed: %s", html)
+	}
+}
