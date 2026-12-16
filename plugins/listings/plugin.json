@@ -1046,6 +1046,52 @@
         "maxLength": 20,
         "pattern": "^[A-Za-z0-9]{0,20}$",
         "default": ""
+      },
+      "stripe_secret_key": {
+        "type": "string",
+        "title": "Stripe restricted key",
+        "description": "A restricted key from your Stripe dashboard (rk_ or sk_) for paid placements. Stored here and never shown again.",
+        "default": "",
+        "writeOnly": true,
+        "pattern": "^$|^(sk|rk)_(test|live)_[A-Za-z0-9]{10,200}$"
+      },
+      "stripe_webhook_secret": {
+        "type": "string",
+        "title": "Stripe webhook signing secret",
+        "description": "The signing secret (whsec_) of the Stripe webhook endpoint that points at this plugin. Stored here and never shown again.",
+        "default": "",
+        "writeOnly": true,
+        "pattern": "^$|^whsec_[A-Za-z0-9]{10,200}$"
+      },
+      "placement_hold_minutes": {
+        "type": "integer",
+        "title": "Placement hold minutes",
+        "description": "How long a slot is held while a business pays. 30 to 120 minutes.",
+        "minimum": 30,
+        "maximum": 120,
+        "default": 30
+      },
+      "reminder_days": {
+        "type": "integer",
+        "title": "Placement reminder days",
+        "description": "Days before a placement ends that the business gets one reminder mail. 1 to 30.",
+        "minimum": 1,
+        "maximum": 30,
+        "default": 7
+      },
+      "featured_cap": {
+        "type": "integer",
+        "title": "Featured cards per page",
+        "description": "Most paid cards shown above the organic results of one page. 1 to 6.",
+        "minimum": 1,
+        "maximum": 6,
+        "default": 3
+      },
+      "test_mode_note": {
+        "type": "boolean",
+        "title": "Show test mode note",
+        "description": "Show 'Stripe test mode is on' in the admin page while a test key is set.",
+        "default": true
       }
     }
   }

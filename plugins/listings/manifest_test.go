@@ -242,8 +242,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 62 {
-		t.Errorf("%d settings, want 62", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 68 {
+		t.Errorf("%d settings, want 68", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
@@ -323,11 +323,11 @@ func TestManifestSettings(t *testing.T) {
 		_, enquiry := enquirySettings[k]
 		_, search := searchSettings[k]
 		_, mapped := mapSettings[k]
-		if !scaffold && !enquiry && !search && !mapped && !refs && !alert && !payment && !credit && !contributor && k != "credit_apr" {
+		if !scaffold && !enquiry && !search && !mapped && !refs && !alert && !payment && !credit && !contributor && !placementSettingKeys[k] && k != "credit_apr" {
 			t.Errorf("unexpected setting %q", k)
 		}
-		if p.WriteOnly != (k == "geocoder_key") {
-			t.Errorf("%s writeOnly = %v: only geocoder_key holds a secret", k, p.WriteOnly)
+		if p.WriteOnly != (k == "geocoder_key" || k == "stripe_secret_key" || k == "stripe_webhook_secret") {
+			t.Errorf("%s writeOnly = %v: only the geocoder and Stripe keys hold a secret", k, p.WriteOnly)
 		}
 	}
 }
@@ -594,8 +594,8 @@ func TestManifestBuilderSources(t *testing.T) {
 // the counts it states are the manifest's.
 func TestManifestMatchesSuggestContract(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Routes) != 37 || len(m.Settings.Properties) != 62 || len(m.RenderPage.Sections) != 6 {
-		t.Errorf("routes %d, settings %d, sections %d; want 37, 62, 6", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections))
+	if len(m.Routes) != 37 || len(m.Settings.Properties) != 68 || len(m.RenderPage.Sections) != 6 {
+		t.Errorf("routes %d, settings %d, sections %d; want 37, 68, 6", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections))
 	}
 	contract := readFile(t, "CONTRACT.md")
 	for _, want := range []string{"The manifest has 37 routes after this part", "The manifest has 62 settings after this part"} {
