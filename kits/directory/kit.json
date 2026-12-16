@@ -14,7 +14,7 @@
   "plugins": [
     {
       "name": "listings",
-      "range": ">=0.9.0 <1.0.0",
+      "range": ">=0.12.0 <1.0.0",
       "grant": "all"
     },
     {
