@@ -1,0 +1,300 @@
+package main
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+const testSite = "https://example.org"
+
+// checkoutEnv is a fake host with Stripe keys set, the site origin known, a
+// published campaign entry and a page, and a fake Stripe that answers a create.
+func checkoutEnv(t *testing.T, extra string) (*fakeHost, *stripeFake) {
+	t.Helper()
+	h := newFakeHost(t)
+	h.settings = `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `"` + extra + `}`
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		switch a["path"] {
+		case "/donate":
+			return `{"url":"` + testSite + `/donate"}`, nil
+		case "/about":
+			return `{"schema_slug":"page","name":"About","attributes":{"goal_amount":1}}`, nil
+		case "/appeals/roof":
+			return `{"schema_slug":"campaign","name":"Roof","attributes":{"goal_amount":5000}}`, nil
+		}
+		return "", &sdk.HostError{Code: sdk.ErrNotFound, Message: "no"}
+	}
+	h.answer = func(c call) (string, error) { return `{"id":7}`, nil }
+	f := useStripe(t)
+	f.answers[createURL] = [2]string{"200", `{"id":"cs_test_a1","url":"https://checkout.stripe.com/c/pay/cs_test_a1"}`}
+	return h, f
+}
+
+func post(body string) sdk.HTTPResponse {
+	return serveCheckout(formReq(body, map[string]string{"Origin": testSite}))
+}
+
+func goodBody(extra url.Values) string {
+	v := url.Values{"freq": {"one_off"}, "amount": {"25"}, "for": {""}, "email": {"donor@example.org"},
+		"first_name": {"Ada"}, "last_name": {"Lovelace"}}
+	for k, x := range extra {
+		v[k] = x
+	}
+	return v.Encode()
+}
+
+func refused(t *testing.T, res sdk.HTTPResponse, status int, text string) {
+	t.Helper()
+	if res.Status != status {
+		t.Fatalf("status %d, want %d: %.200s", res.Status, status, res.Body)
+	}
+	if !strings.HasPrefix(res.Headers["Content-Type"], "text/html") || res.Headers["Cache-Control"] != "no-store" {
+		t.Errorf("headers %v", res.Headers)
+	}
+	if !strings.Contains(res.Body, text) {
+		t.Errorf("body lacks %q: %s", text, res.Body)
+	}
+	for _, bad := range []string{"<script", "style="} {
+		if strings.Contains(res.Body, bad) {
+			t.Errorf("refused page holds %q", bad)
+		}
+	}
+	if !strings.Contains(res.Body, `role="alert"`) || !strings.Contains(res.Body, "Back to the form") || !strings.Contains(res.Body, `lang="en"`) {
+		t.Errorf("refused page lacks its parts: %s", res.Body)
+	}
+}
+
+func TestCheckoutKeysMissing(t *testing.T) {
+	h, f := checkoutEnv(t, "")
+	h.settings = `{}`
+	res := post(goodBody(nil))
+	if res.Status != 303 || res.Headers["Location"] != "/donate" || len(f.calls) != 0 || len(h.calls) != 0 {
+		t.Errorf("res %+v, %d fetches, %d db calls", res, len(f.calls), len(h.calls))
+	}
+}
+
+func TestCheckoutRefusesBadRequests(t *testing.T) {
+	checkoutEnv(t, "")
+	if res := serveCheckout(formReq("a=1", map[string]string{"Content-Type": "application/json", "Origin": testSite})); res.Status != 415 {
+		t.Errorf("json: %d", res.Status)
+	}
+	if res := serveCheckout(formReq(goodBody(nil), map[string]string{"Origin": "https://evil.example"})); res.Status != 403 {
+		t.Errorf("origin: %d", res.Status)
+	}
+	if res := post("a=" + strings.Repeat("x", 17<<10)); res.Status != 413 {
+		t.Errorf("big: %d", res.Status)
+	}
+}
+
+func TestCheckoutHoneypot(t *testing.T) {
+	h, f := checkoutEnv(t, "")
+	res := post(goodBody(url.Values{"website": {"http://spam.example"}}))
+	if res.Status != 303 || res.Headers["Location"] != "/donate" {
+		t.Errorf("res %+v", res)
+	}
+	if len(h.calls) != 0 || len(h.kv) != 0 || len(f.calls) != 0 {
+		t.Errorf("db %d kv %d fetch %d", len(h.calls), len(h.kv), len(f.calls))
+	}
+}
+
+func TestCheckoutClampsOtherAmount(t *testing.T) {
+	for amount, want := range map[string]string{"0.5": "100", "20000": "1000000", "25.50": "2550"} {
+		h, f := checkoutEnv(t, "")
+		res := post(goodBody(url.Values{"amount": {"other"}, "other_amount": {amount}}))
+		if res.Status != 303 {
+			t.Fatalf("%s: %d %s", amount, res.Status, res.Body)
+		}
+		if got := f.calls[0].form().Get("line_items[0][price_data][unit_amount]"); got != want {
+			t.Errorf("amount %s: unit_amount %s, want %s", amount, got, want)
+		}
+		if got := h.calls[0].args[5]; got != mustInt(want) {
+			t.Errorf("amount %s: stored %v, want %s", amount, got, want)
+		}
+	}
+}
+
+func mustInt(s string) int64 {
+	n, _ := toMinor(s, "JPY")
+	return n
+}
+
+func TestCheckoutValidation(t *testing.T) {
+	cases := []struct {
+		name  string
+		extra url.Values
+		text  string
+	}{
+		{"bad amount", url.Values{"amount": {"abc"}}, "Enter an amount, for example 25."},
+		{"empty amount", url.Values{"amount": {""}}, "Enter an amount"},
+		{"other without value", url.Values{"amount": {"other"}}, "Enter an amount"},
+		{"page designation", url.Values{"for": {"/about"}}, "This gift destination is not available."},
+		{"unpublished entry", url.Values{"for": {"/draft"}}, "This gift destination is not available."},
+		{"unknown fund", url.Values{"for": {"fund:nope"}}, "This gift destination is not available."},
+		{"monthly", url.Values{"freq": {"monthly"}}, "Monthly gifts are not available yet."},
+		{"bad email", url.Values{"email": {"not-an-email"}}, "Enter your email address, for your receipt."},
+		{"missing email", url.Values{"email": {""}}, "Enter your email address"},
+	}
+	for _, c := range cases {
+		h, f := checkoutEnv(t, "")
+		res := post(goodBody(c.extra))
+		refused(t, res, 400, c.text)
+		if len(f.calls) != 0 || len(h.calls) != 0 || len(h.kv) != 0 {
+			t.Errorf("%s: reached db or Stripe (fetch %d, db %d, kv %d)", c.name, len(f.calls), len(h.calls), len(h.kv))
+		}
+	}
+}
+
+func TestCheckoutListsEveryError(t *testing.T) {
+	checkoutEnv(t, "")
+	res := post(goodBody(url.Values{"amount": {"x"}, "email": {"x"}, "freq": {"monthly"}, "for": {"fund:nope"}}))
+	refused(t, res, 400, "Monthly gifts")
+	if strings.Count(res.Body, "<li>") != 4 {
+		t.Errorf("want 4 messages: %s", res.Body)
+	}
+	i, j := strings.Index(res.Body, "Monthly"), strings.Index(res.Body, "Enter an amount")
+	k, l := strings.Index(res.Body, "destination"), strings.Index(res.Body, "email address")
+	if !(i < j && j < k && k < l) {
+		t.Errorf("errors are not in field order: %s", res.Body)
+	}
+}
+
+func TestCheckoutEscapesEcho(t *testing.T) {
+	checkoutEnv(t, "")
+	res := post(goodBody(url.Values{"amount": {`"><script>alert(1)</script>`}}))
+	refused(t, res, 400, "Enter an amount")
+	if strings.Contains(res.Body, "alert(1)</script>") || !strings.Contains(res.Body, "&amp;") {
+		t.Errorf("echo is not escaped: %s", res.Body)
+	}
+}
+
+func TestCheckoutCap(t *testing.T) {
+	_, f := checkoutEnv(t, `,"max_sessions_per_minute":1`)
+	if res := post(goodBody(nil)); res.Status != 303 {
+		t.Fatalf("first post: %d", res.Status)
+	}
+	res := post(goodBody(nil))
+	refused(t, res, 429, "try again in a minute")
+	if len(f.calls) != 1 {
+		t.Errorf("%d Stripe calls, want 1", len(f.calls))
+	}
+}
+
+func TestCheckoutCapFailsOpen(t *testing.T) {
+	h, f := checkoutEnv(t, "")
+	inner := callHost
+	callHost = func(fn string, a, out any) error {
+		if fn == sdk.FnKVGet {
+			return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "kv down"}
+		}
+		return inner(fn, a, out)
+	}
+	t.Cleanup(func() { callHost = inner })
+	if res := post(goodBody(nil)); res.Status != 303 || len(f.calls) != 1 {
+		t.Errorf("kv outage lost the gift: %d, %d fetches", res.Status, len(f.calls))
+	}
+	if len(h.logs) != 1 || h.logs[0] != "donations cap unavailable" {
+		t.Errorf("logs %v", h.logs)
+	}
+}
+
+func TestCheckoutGoodPost(t *testing.T) {
+	h, f := checkoutEnv(t, "")
+	res := post(goodBody(url.Values{"news": {"on"}, "tribute": {"In memory of Sam"}}))
+	if res.Status != 303 || res.Headers["Location"] != "/donate?session_id=cs_test_a1" {
+		t.Fatalf("res %+v", res)
+	}
+	if len(f.calls) != 1 {
+		t.Fatalf("%d fetches", len(f.calls))
+	}
+	form := f.calls[0].form()
+	if form.Get("mode") != "payment" || form.Get("submit_type") != "donate" ||
+		form.Get("line_items[0][price_data][unit_amount]") != "2500" ||
+		form.Get("line_items[0][price_data][currency]") != "gbp" ||
+		form.Get("line_items[0][price_data][product_data][name]") != "Gift to Where most needed" ||
+		form.Get("line_items[0][quantity]") != "1" || form.Get("metadata[gift_id]") != "7" ||
+		form.Get("customer_email") != "donor@example.org" ||
+		form.Get("success_url") != testSite+"/donate/thanks?session_id={CHECKOUT_SESSION_ID}" {
+		t.Errorf("form = %v", form)
+	}
+	if got := form.Get("cancel_url"); got != testSite+"/donate?amount=25.00&for=&freq=one_off" {
+		t.Errorf("cancel_url = %q", got)
+	}
+	if len(h.calls) != 2 {
+		t.Fatalf("%d db calls", len(h.calls))
+	}
+	ins := h.calls[0]
+	want := []any{"donor@example.org", true, "Ada", "Lovelace", "In memory of Sam", int64(2500), "GBP", "fund", "where_most_needed", "Where most needed"}
+	for i, w := range want {
+		if ins.args[i] != w {
+			t.Errorf("insert arg %d = %v, want %v", i+1, ins.args[i], w)
+		}
+	}
+	assertGuardWords(t, ins.sql)
+	up := h.calls[1]
+	if !strings.HasPrefix(up.sql, "UPDATE gifts") || up.args[0] != int64(7) || up.args[1] != "cs_test_a1" ||
+		up.args[2] != "https://checkout.stripe.com/c/pay/cs_test_a1" {
+		t.Errorf("update = %+v", up)
+	}
+	assertGuardWords(t, up.sql)
+	if len(h.logs) != 0 {
+		t.Errorf("logs %v", h.logs)
+	}
+}
+
+func TestCheckoutEntryDesignation(t *testing.T) {
+	h, f := checkoutEnv(t, "")
+	res := post(goodBody(url.Values{"for": {"/appeals/roof"}}))
+	if res.Status != 303 {
+		t.Fatalf("res %+v", res)
+	}
+	if got := f.calls[0].form().Get("line_items[0][price_data][product_data][name]"); got != "Gift to Roof" {
+		t.Errorf("name %q", got)
+	}
+	if h.calls[0].args[7] != "entry" || h.calls[0].args[8] != "/appeals/roof" {
+		t.Errorf("args %v", h.calls[0].args)
+	}
+}
+
+func TestCheckoutStripeDown(t *testing.T) {
+	for status, want := range map[string]int{"503": 503, "429": 503, "402": 502} {
+		h, f := checkoutEnv(t, "")
+		f.answers[createURL] = [2]string{status, `{"error":{"message":"sk_test_leak"}}`}
+		res := post(goodBody(nil))
+		refused(t, res, want, "Payments are not available right now.")
+		if strings.Contains(res.Body, "leak") {
+			t.Error("provider text reached the page")
+		}
+		if len(h.calls) != 1 { // the pending gift stays; no attach
+			t.Errorf("%s: %d db calls", status, len(h.calls))
+		}
+		for _, l := range h.logs {
+			if strings.Contains(l, "leak") || strings.Contains(l, testStripeKey) {
+				t.Errorf("log %q", l)
+			}
+		}
+	}
+}
+
+func TestCheckoutStoreFails(t *testing.T) {
+	h, f := checkoutEnv(t, "")
+	h.answer = func(call) (string, error) { return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "db"} }
+	refused(t, post(goodBody(nil)), 503, "Payments are not available right now.")
+	if len(f.calls) != 0 {
+		t.Error("Stripe was called without a stored gift")
+	}
+}
+
+func TestServeRoutes(t *testing.T) {
+	checkoutEnv(t, "")
+	req := formReq(goodBody(nil), map[string]string{"Origin": testSite})
+	if res, err := serve(req); err != nil || res.Status != 303 {
+		t.Errorf("serve POST /checkout: %+v, %v", res, err)
+	}
+	req.Pattern = "/nope"
+	if res, _ := serve(req); res.Status != 404 {
+		t.Errorf("unknown route: %d", res.Status)
+	}
+}
