@@ -18,7 +18,13 @@ type engineSettings struct {
 	Loc                                                                *time.Location
 	WindowDays, CutoffMin, PartyMax, HoldMin, WalkinPct, ReminderHours int
 	DietDays, MaxHolds                                                 int
-	Venue, Contact, Phone, Address                                     string
+	// Currency is the ISO code payments are taken in, CancelHours the free
+	// cancellation window of a deposit or guarantee without its own, Promo
+	// whether Checkout shows the promotion code field.
+	Currency                       string
+	CancelHours                    int
+	Promo                          bool
+	Venue, Contact, Phone, Address string
 }
 
 // readEngineSettings reads the settings. A host error is returned (the
@@ -39,6 +45,9 @@ func readEngineSettings() (engineSettings, error) {
 		Contact  string `json:"contact_email"`
 		Phone    string `json:"phone"`
 		Address  string `json:"address"`
+		Currency string `json:"currency"`
+		Cancel   *int   `json:"cancel_window_hours"`
+		Promo    bool   `json:"allow_promotion_codes"`
 	}
 	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
 		return engineSettings{}, err
@@ -57,6 +66,12 @@ func readEngineSettings() (engineSettings, error) {
 		Contact:       strings.TrimSpace(raw.Contact),
 		Phone:         strings.TrimSpace(raw.Phone),
 		Address:       strings.TrimSpace(raw.Address),
+		Currency:      "EUR",
+		CancelHours:   clampInt(raw.Cancel, 0, 720, 24),
+		Promo:         raw.Promo,
+	}
+	if c := strings.ToUpper(strings.TrimSpace(raw.Currency)); currencyRe.MatchString(c) {
+		s.Currency = c
 	}
 	if raw.Timezone != "" {
 		if loc, err := time.LoadLocation(raw.Timezone); err == nil {
