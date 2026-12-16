@@ -10,10 +10,10 @@ Nothing here names a kind of organisation; other kits read it unchanged.
 | Field | Value |
 |---|---|
 | name | `donations` |
-| sdk | `^0.30` (parts new-donations to donations-giftaid); the SDK minor of the fleet core release once `donations-redirect-hosts` lands |
+| sdk | `^0.33` from `donations-redirect-hosts` (the SDK minor of Hatamoto v1.5.5, the first release with `redirect_hosts`; SDK 0.32.0 was never published); `^0.30` before |
 | permissions | `settings` (store the Stripe keys and options), `http.fetch` (Stripe API only), `db` (gifts, donors, declarations, subscriptions), `kv` (rate counters, manage links), `mail.send` (receipts and owner digests), `entities.read` (read goal and gift example attributes), `log` (audit lines); `render.page` is implied by `page_paths`. No `site.scripts`, no `client.key` |
 | allowed_hosts | `api.stripe.com`, `checkout.stripe.com`, `billing.stripe.com` |
-| redirect_hosts (after core `redirect_hosts`) | `checkout.stripe.com`, `billing.stripe.com` |
+| redirect_hosts | `checkout.stripe.com`, `billing.stripe.com` |
 | request_headers | `stripe-signature` |
 | page_paths | `/donate`, `/donate/thanks`, `/donate/manage` |
 | page_query | `for`, `freq`, `amount`, `session_id`, `t` |
@@ -29,7 +29,7 @@ Plugin base path `/p/donations`.
 
 | Method and path | Access | Purpose |
 |---|---|---|
-| `POST /checkout` | public | start a Stripe Checkout session (amount clamp, honeypot, session cap) |
+| `POST /checkout` | public | start a Stripe Checkout session (amount clamp, honeypot, session cap); answers 303 to Stripe |
 | `POST /stripe/webhook` | public | signed webhook, idempotent by event id |
 | `POST /manage/link` | public | mail a single-use manage link (30 minutes) |
 | `GET /manage/portal` | public | redirect to the Stripe billing portal for a valid link |
