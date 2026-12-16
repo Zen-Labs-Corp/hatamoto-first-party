@@ -68,8 +68,11 @@ func runRefunds(dl deadline, bookingID int64) error {
 	for _, r := range rows {
 		refundID := ""
 		if r.Amount > 0 {
-			var err error
-			refundID, err = stripeRefund(keys, r.Intent, r.Amount, idemKey("refund", r.ID, 0), dl)
+			idem, err := idemKey("refund", r.ID, 0)
+			if err != nil {
+				return err
+			}
+			refundID, err = stripeRefund(keys, r.Intent, r.Amount, idem, dl)
 			if errors.Is(err, errProviderAuth) {
 				_ = dbExec(markRefundAuthSQL)
 				return err

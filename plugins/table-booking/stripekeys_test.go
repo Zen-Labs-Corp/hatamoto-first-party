@@ -37,7 +37,8 @@ func newProviderHost(t *testing.T) *providerHost {
 	t.Helper()
 	h := &providerHost{answers: map[string][2]string{}, settings: "{}"}
 	orig := callHost
-	t.Cleanup(func() { callHost = orig })
+	installCache = testSite
+	t.Cleanup(func() { callHost = orig; installCache = "" })
 	callHost = func(fn string, args, out any) error {
 		a, _ := args.(map[string]any)
 		switch fn {

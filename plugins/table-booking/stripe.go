@@ -94,8 +94,13 @@ func stripeCallErr(k stripeKeys, method, path string, form url.Values, idem stri
 // stripeCreateCustomer makes a Stripe Customer that carries only the booking
 // id in its metadata (no name, no email).
 func stripeCreateCustomer(k stripeKeys, booking int64, idem string, dl deadline) (string, error) {
+	site, err := installID()
+	if err != nil {
+		return "", err
+	}
 	form := url.Values{}
 	form.Set("metadata[tb_booking]", strconv.FormatInt(booking, 10))
+	form.Set("metadata[tb_site]", site)
 	var res struct {
 		ID string `json:"id"`
 	}
@@ -136,11 +141,16 @@ func stripeCreateSession(k stripeKeys, in sessionIn, dl deadline) (id, pageURL s
 		return "", "", errProviderRefused
 	}
 	booking := strconv.FormatInt(in.Booking, 10)
+	site, err := installID()
+	if err != nil {
+		return "", "", err
+	}
 	form := url.Values{}
 	form.Set("mode", in.Mode)
 	form.Set("client_reference_id", booking)
 	form.Set("metadata[tb_kind]", in.Kind)
 	form.Set("metadata[tb_booking]", booking)
+	form.Set("metadata[tb_site]", site)
 	form.Set("success_url", in.Success)
 	form.Set("cancel_url", in.Cancel)
 	form.Set("expires_at", strconv.FormatInt(in.ExpiresAt.Unix(), 10))
@@ -160,12 +170,14 @@ func stripeCreateSession(k stripeKeys, in sessionIn, dl deadline) (id, pageURL s
 		}
 		form.Set("payment_intent_data[metadata][tb_kind]", intentKind)
 		form.Set("payment_intent_data[metadata][tb_booking]", booking)
+		form.Set("payment_intent_data[metadata][tb_site]", site)
 		if in.Promo && in.Kind != "fee" {
 			form.Set("allow_promotion_codes", "true")
 		}
 	case "setup":
 		form.Set("payment_method_types[0]", "card")
 		form.Set("setup_intent_data[metadata][tb_booking]", booking)
+		form.Set("setup_intent_data[metadata][tb_site]", site)
 		if in.Submit != "" {
 			form.Set("custom_text[submit][message]", in.Submit)
 		}
@@ -223,6 +235,10 @@ func stripeChargeOffSession(k stripeKeys, cus, pm string, amount int64, cur stri
 	if !idRe.MatchString(cus) || !idRe.MatchString(pm) || amount < 1 || amount > maxTotalCents {
 		return "", "", dec, errProviderRefused
 	}
+	site, err := installID()
+	if err != nil {
+		return "", "", dec, err
+	}
 	form := url.Values{}
 	form.Set("amount", strconv.FormatInt(amount, 10))
 	form.Set("currency", strings.ToLower(cur))
@@ -232,6 +248,7 @@ func stripeChargeOffSession(k stripeKeys, cus, pm string, amount int64, cur stri
 	form.Set("confirm", "true")
 	form.Set("metadata[tb_kind]", "fee")
 	form.Set("metadata[tb_booking]", strconv.FormatInt(booking, 10))
+	form.Set("metadata[tb_site]", site)
 	var res struct {
 		ID     string `json:"id"`
 		Status string `json:"status"`
@@ -318,7 +335,13 @@ func verifyStripeSignature(secret, header, body string, at time.Time) bool {
 	return match
 }
 
-// idemKey is the Idempotency-Key of one Stripe call: tb-<kind>-<id>-<attempt>.
-func idemKey(kind string, id int64, attempt int) string {
-	return fmt.Sprintf("tb-%s-%d-%d", kind, id, attempt)
+// idemKey is the Idempotency-Key of one Stripe call:
+// tb-<install>-<kind>-<id>-<attempt>. The install id keeps two sites that share
+// a Stripe account from replaying each other's answers.
+func idemKey(kind string, id int64, attempt int) (string, error) {
+	site, err := installID()
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("tb-%s-%s-%d-%d", site, kind, id, attempt), nil
 }

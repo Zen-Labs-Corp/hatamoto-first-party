@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -14,6 +15,16 @@ type sessionDone struct {
 	Booking                    int64
 	Subtotal, Total            int64
 	Currency, Intent, Setup    string
+	Site                       string
+}
+
+// site is the install id the event carries; a field Site overrides it.
+func (s sessionDone) site() string {
+	if s.Site != "" {
+		return s.Site
+	}
+	id, _ := installID()
+	return id
 }
 
 func (s sessionDone) body() string {
@@ -25,8 +36,8 @@ func (s sessionDone) body() string {
 		status = "no_payment_required"
 	}
 	return fmt.Sprintf(`{"id":%q,"type":"checkout.session.completed","data":{"object":{"id":%q,"client_reference_id":"%d","mode":%q,"payment_status":%q,
- "amount_subtotal":%d,"amount_total":%d,"currency":%q,"payment_intent":%q,"setup_intent":%q,"metadata":{"tb_kind":%q,"tb_booking":"%d"}}}}`,
-		s.Event, s.Session, s.Booking, s.Mode, status, s.Subtotal, s.Total, s.Currency, s.Intent, s.Setup, s.Kind, s.Booking)
+ "amount_subtotal":%d,"amount_total":%d,"currency":%q,"payment_intent":%q,"setup_intent":%q,"metadata":{"tb_kind":%q,"tb_booking":"%d","tb_site":%q}}}}`,
+		s.Event, s.Session, s.Booking, s.Mode, status, s.Subtotal, s.Total, s.Currency, s.Intent, s.Setup, s.Kind, s.Booking, s.site())
 }
 
 func post(t *testing.T, body string) (int, string) {
@@ -276,7 +287,7 @@ func TestWebhookForeignSessionIgnoredPG(t *testing.T) {
 func TestWebhookSessionExpiredKeepsHoldPG(t *testing.T) {
 	e := openPG(t)
 	b := payableDeposit(t, e)
-	body := fmt.Sprintf(`{"id":"evt_exp1","type":"checkout.session.expired","data":{"object":{"id":"cs_test_dep","client_reference_id":"%d","metadata":{"tb_kind":"deposit","tb_booking":"%d"}}}}`, b.ID, b.ID)
+	body := fmt.Sprintf(`{"id":"evt_exp1","type":"checkout.session.expired","data":{"object":{"id":"cs_test_dep","client_reference_id":"%d","metadata":{"tb_kind":"deposit","tb_booking":"%d","tb_site":"%s"}}}}`, b.ID, b.ID, mustSite(t))
 	if _, got := post(t, body); got != `{"status":"expired"}` {
 		t.Fatalf("%s", got)
 	}
@@ -308,5 +319,77 @@ func TestWebhookChargeRefundedNeverLowersPG(t *testing.T) {
 	post(t, refunded("evt_r3", 3000))
 	if n := count(t, e, `SELECT count(*) FROM tb_payments WHERE refunded_cents = 3000 AND status = 'refunded'`); n != 1 {
 		t.Error("a full refund did not close the row")
+	}
+}
+
+func mustSite(t *testing.T) string {
+	t.Helper()
+	id, err := installID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// Stripe sends every event of an account to every endpoint on it: an event
+// that names another install (or none) is ignored, even when its booking id
+// matches a row here.
+func TestWebhookForeignSiteIgnoredPG(t *testing.T) {
+	e := openPG(t)
+	b := payableDeposit(t, e)
+	for i, site := range []string{"ffffffffffffffffffffffffffffffff", "-"} {
+		ev := depositDone(b, fmt.Sprintf("evt_site%d", i))
+		ev.Site = site
+		body := ev.body()
+		if site == "-" { // no tb_site at all
+			body = strings.Replace(body, `,"tb_site":"-"`, "", 1)
+		}
+		if st, out := post(t, body); st != http.StatusOK || out != `{"status":"ignored"}` {
+			t.Fatalf("site %q = %d %s", site, st, out)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM tb_bookings WHERE id = $1 AND status = 'confirmed'`, b.ID); n != 0 {
+		t.Error("a foreign event confirmed a booking")
+	}
+	if n := count(t, e, `SELECT count(*) FROM tb_stripe_events`); n != 0 {
+		t.Error("a foreign event was recorded")
+	}
+	if st, out := post(t, depositDone(b, "evt_ours").body()); st != http.StatusOK || out != `{"status":"confirmed"}` {
+		t.Fatalf("own event = %d %s", st, out)
+	}
+}
+
+// The fee fallback by booking id must not settle a row with another site's
+// charge.
+func TestFeeFallbackForeignSiteIgnoredPG(t *testing.T) {
+	e, fs, b := noShowBooking(t)
+	fs.failPath(paymentIntents, 503, `{}`)
+	if res, _ := chargeNoShow(b.ID, "owner"); res.Outcome != feeUnavailable {
+		t.Fatalf("result = %+v", res)
+	}
+	seed(t, e, `UPDATE tb_payments SET updated_at = now() - interval '1 minute' WHERE booking_id = $1`, b.ID)
+	ev := fmt.Sprintf(`{"id":"evt_other","type":"payment_intent.succeeded","data":{"object":{"id":"pi_other","metadata":{"tb_kind":"fee","tb_booking":"%d","tb_site":"ffffffffffffffffffffffffffffffff"}}}}`, b.ID)
+	if st, out := post(t, ev); st != http.StatusOK || out != `{"status":"ignored"}` {
+		t.Fatalf("foreign fee = %d %s", st, out)
+	}
+	if feeRows(t, e, b.ID, "paid") != 0 {
+		t.Error("another site's charge settled this site's fee row")
+	}
+}
+
+// The install id is made once, kept in tb_meta, shaped as hex, and used in
+// every idempotency key.
+func TestInstallIDStablePG(t *testing.T) {
+	e := openPG(t)
+	a := mustSite(t)
+	installCache = ""
+	if b := mustSite(t); a != b || !installRe.MatchString(a) {
+		t.Fatalf("install id %q then %q", a, b)
+	}
+	if n := count(t, e, `SELECT count(*) FROM tb_meta WHERE key = 'install' AND value = $1`, a); n != 1 {
+		t.Error("the install id is not stored once")
+	}
+	if k, err := idemKey("fee", 7, 1); err != nil || k != "tb-"+a+"-fee-7-1" {
+		t.Errorf("key %q %v", k, err)
 	}
 }

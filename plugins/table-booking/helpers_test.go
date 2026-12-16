@@ -94,11 +94,15 @@ func setNow(t *testing.T, at time.Time) {
 	t.Cleanup(func() { now = orig })
 }
 
+// testSite is the install id of tests that run on the fake host.
+const testSite = "00112233445566778899aabbccddeeff"
+
 func newFakeHost(t *testing.T) *fakeHost {
 	h := &fakeHost{t: t, settings: "{}"}
 	orig := callHost
 	keyCache = nil
-	t.Cleanup(func() { callHost = orig; keyCache = nil })
+	installCache = testSite
+	t.Cleanup(func() { callHost = orig; keyCache = nil; installCache = "" })
 	callHost = func(fn string, args, out any) error {
 		a, _ := args.(map[string]any)
 		sql, _ := a["sql"].(string)

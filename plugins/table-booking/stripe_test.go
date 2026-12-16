@@ -128,6 +128,7 @@ func TestSetupSessionForm(t *testing.T) {
 	want := map[string]string{
 		"mode": "setup", "customer": "cus_1", "payment_method_types[0]": "card", "client_reference_id": "7",
 		"metadata[tb_kind]": "guarantee", "metadata[tb_booking]": "7", "setup_intent_data[metadata][tb_booking]": "7",
+		"metadata[tb_site]": testSite, "setup_intent_data[metadata][tb_site]": testSite,
 		"custom_text[submit][message]": "A 20.00 EUR fee.", "success_url": "https://example.org/ok",
 		"cancel_url": "https://example.org/no", "expires_at": strconv.FormatInt(exp.Unix(), 10), "locale": "auto",
 	}
@@ -218,17 +219,19 @@ func TestSetupIntentAndRefund(t *testing.T) {
 		t.Fatalf("%q %v", id, err)
 	}
 	got := formOf(t, h.calls[len(h.calls)-1])
-	if len(got) != 1 || got.Get("metadata[tb_booking]") != "7" {
+	if len(got) != 2 || got.Get("metadata[tb_booking]") != "7" || got.Get("metadata[tb_site]") != testSite {
 		t.Errorf("customer form %v", got)
 	}
 }
 
 func TestIdemKeyFormat(t *testing.T) {
-	if got := idemKey("deposit", 42, 0); got != "tb-deposit-42-0" {
-		t.Errorf("%q", got)
+	installCache = testSite
+	t.Cleanup(func() { installCache = "" })
+	if got, err := idemKey("deposit", 42, 0); err != nil || got != "tb-"+testSite+"-deposit-42-0" {
+		t.Errorf("%q %v", got, err)
 	}
-	if got := idemKey("refund", 7, 3); got != "tb-refund-7-3" {
-		t.Errorf("%q", got)
+	if got, err := idemKey("refund", 7, 3); err != nil || got != "tb-"+testSite+"-refund-7-3" {
+		t.Errorf("%q %v", got, err)
 	}
 }
 

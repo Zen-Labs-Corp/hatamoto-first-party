@@ -34,7 +34,7 @@ func TestNoShowChargedOncePG(t *testing.T) {
 		t.Fatalf("result = %+v %v", res, err)
 	}
 	calls := fs.calls(paymentIntents)
-	if len(calls) != 1 || calls[0].Idem != fmt.Sprintf("tb-fee-%d-0", b.ID) {
+	if len(calls) != 1 || calls[0].Idem != fmt.Sprintf("tb-%s-fee-%d-0", mustSite(t), b.ID) {
 		t.Fatalf("calls = %+v", calls)
 	}
 	f := calls[0].Form
@@ -115,7 +115,7 @@ func TestNoShowSCASendsLinkPG(t *testing.T) {
 	calls := fs.calls("POST /v1/checkout/sessions")
 	last := calls[len(calls)-1]
 	if last.Form.Get("mode") != "payment" || last.Form.Get("customer") != "cus_test_1" || last.Form.Get("line_items[0][price_data][unit_amount]") != "4000" ||
-		last.Form.Get("metadata[tb_kind]") != "fee" || last.Idem != fmt.Sprintf("tb-feelink-%d-0", b.ID) {
+		last.Form.Get("metadata[tb_kind]") != "fee" || last.Idem != fmt.Sprintf("tb-%s-feelink-%d-0", mustSite(t), b.ID) {
 		t.Errorf("link session form = %v", last)
 	}
 	if again, _ := chargeNoShow(b.ID, "owner"); again.Outcome != feeAlready {
@@ -319,7 +319,7 @@ func TestFeeIntentEventWhileInFlightRetriedPG(t *testing.T) {
 	if res, _ := chargeNoShow(b.ID, "owner"); res.Outcome != feeUnavailable {
 		t.Fatalf("result = %+v", res)
 	}
-	ev := fmt.Sprintf(`{"id":"evt_late1","type":"payment_intent.succeeded","data":{"object":{"id":"pi_late1","metadata":{"tb_kind":"fee","tb_booking":"%d"}}}}`, b.ID)
+	ev := fmt.Sprintf(`{"id":"evt_late1","type":"payment_intent.succeeded","data":{"object":{"id":"pi_late1","metadata":{"tb_kind":"fee","tb_booking":"%d","tb_site":"%s"}}}}`, b.ID, mustSite(t))
 	if st, body := post(t, ev); st != http.StatusServiceUnavailable {
 		t.Fatalf("in flight = %d %s", st, body)
 	}

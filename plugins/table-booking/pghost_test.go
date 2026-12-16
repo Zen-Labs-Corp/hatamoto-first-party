@@ -95,7 +95,8 @@ func openPG(t *testing.T) *pgEnvT {
 
 	orig := callHost
 	keyCache = nil
-	t.Cleanup(func() { callHost = orig; keyCache = nil })
+	installCache = ""
+	t.Cleanup(func() { callHost = orig; keyCache = nil; installCache = "" })
 	callHost = e.host
 	return e
 }

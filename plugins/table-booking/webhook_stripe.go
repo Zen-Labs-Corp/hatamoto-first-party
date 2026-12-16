@@ -57,6 +57,7 @@ type stripeEvent struct {
 			Metadata        struct {
 				Kind    string `json:"tb_kind"`
 				Booking string `json:"tb_booking"`
+				Site    string `json:"tb_site"`
 			} `json:"metadata"`
 		} `json:"object"`
 	} `json:"data"`
@@ -109,6 +110,15 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 	unavailable := func(step string, err error) sdk.HTTPResponse {
 		logStep("webhook "+step, err)
 		return webhookReply(http.StatusServiceUnavailable, "unavailable")
+	}
+	if ev.Type != "charge.refunded" { // a charge's own metadata is not ours to read: its intent is matched to a row
+		site, err := installID()
+		if err != nil {
+			return unavailable("install", err)
+		}
+		if ev.Data.Object.Metadata.Site != site {
+			return webhookReply(http.StatusOK, "ignored") // another site on the same Stripe account
+		}
 	}
 	seen, err := eventSeen(ev.ID)
 	if err != nil {

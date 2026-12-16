@@ -83,7 +83,7 @@ func TestCancelInsideWindowRefundsPG(t *testing.T) {
 	cancelled(t, b)
 	reqs := f.calls("POST /v1/refunds")
 	row := count(t, e, `SELECT id FROM tb_payments WHERE booking_id = $1`, b.ID)
-	if len(reqs) != 1 || reqs[0].Idem != fmt.Sprintf("tb-refund-%d-0", row) || reqs[0].Form.Get("amount") != "3000" || reqs[0].Form.Get("payment_intent") != "pi_test_dep" {
+	if len(reqs) != 1 || reqs[0].Idem != fmt.Sprintf("tb-%s-refund-%d-0", mustSite(t), row) || reqs[0].Form.Get("amount") != "3000" || reqs[0].Form.Get("payment_intent") != "pi_test_dep" {
 		t.Fatalf("refund requests = %+v", reqs)
 	}
 	if n := count(t, e, `SELECT count(*) FROM tb_payments WHERE id = $1 AND status = 'refunded' AND refunded_cents = 3000 AND stripe_refund_id IS NOT NULL`, row); n != 1 {

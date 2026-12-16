@@ -28,7 +28,7 @@ func TestOwnerRefundDepositPG(t *testing.T) {
 	refundAs(t, b.ID, "refunded")
 	row := count(t, e, `SELECT id FROM tb_payments WHERE booking_id = $1`, b.ID)
 	reqs := f.calls("POST /v1/refunds")
-	if len(reqs) != 1 || reqs[0].Idem != fmt.Sprintf("tb-refund-%d-0", row) || reqs[0].Form.Get("amount") != "3000" {
+	if len(reqs) != 1 || reqs[0].Idem != fmt.Sprintf("tb-%s-refund-%d-0", mustSite(t), row) || reqs[0].Form.Get("amount") != "3000" {
 		t.Fatalf("refund requests = %+v", reqs)
 	}
 	if n := count(t, e, `SELECT count(*) FROM tb_payments WHERE id = $1 AND status = 'refunded' AND refunded_cents = 3000`, row); n != 1 {

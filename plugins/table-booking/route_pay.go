@@ -86,7 +86,11 @@ func servePay(r sdk.HTTPRequest) sdk.HTTPResponse {
 		customer = *start.Customer
 	}
 	if kind == "guarantee" && customer == "" {
-		if customer, err = stripeCreateCustomer(keys, b.ID, idemKey("customer", b.ID, 0), dl); err != nil {
+		idem, err := idemKey("customer", b.ID, 0)
+		if err == nil {
+			customer, err = stripeCreateCustomer(keys, b.ID, idem, dl)
+		}
+		if err != nil {
 			logStep("pay customer", err)
 			return formError(http.StatusServiceUnavailable)
 		}
@@ -95,11 +99,16 @@ func servePay(r sdk.HTTPRequest) sdk.HTTPResponse {
 			return formError(http.StatusServiceUnavailable)
 		}
 	}
+	idem, err := idemKey(kind, b.ID, start.Attempt)
+	if err != nil {
+		logStep("pay install", err)
+		return formError(http.StatusServiceUnavailable)
+	}
 	in := sessionIn{
 		Kind: kind, Booking: b.ID, Currency: start.Currency,
 		Success:   origin + pathConfirmed + "?" + url.Values{"t": {t}}.Encode(),
 		Cancel:    origin + pathDetails + "?" + url.Values{"t": {t}, "step": {"paycancelled"}}.Encode(),
-		ExpiresAt: expires, Idem: idemKey(kind, b.ID, start.Attempt),
+		ExpiresAt: expires, Idem: idem,
 		Promo: s.Promo && kind != "guarantee",
 	}
 	amount := int64(0)

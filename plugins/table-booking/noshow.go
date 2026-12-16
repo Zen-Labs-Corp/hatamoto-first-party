@@ -148,6 +148,9 @@ func chargeNoShow(bookingID int64, role string) (noShowResult, error) {
 	if origin == "" {
 		return noShowResult{Outcome: feeUnavailable}, nil
 	}
+	if _, err := installID(); err != nil { // before the claim, so a failure leaves no pending row
+		return noShowResult{Outcome: feeUnavailable}, err
+	}
 	if err := dbExec(expireStaleFeesSQL, bookingID); err != nil {
 		return noShowResult{Outcome: feeUnavailable}, err
 	}
@@ -169,8 +172,12 @@ func chargeNoShow(bookingID int64, role string) (noShowResult, error) {
 	}
 	res := noShowResult{Amount: c.Cents, Currency: c.Currency}
 	dl := newDeadline(feeCallTimeout)
-	pi, status, dec, err := stripeChargeOffSession(keys, c.Customer, c.Method, c.Cents, c.Currency, bookingID,
-		idemKey("fee", bookingID, c.Attempt), dl)
+	idem, err := idemKey("fee", bookingID, c.Attempt)
+	if err != nil {
+		res.Outcome = feeUnavailable
+		return res, err
+	}
+	pi, status, dec, err := stripeChargeOffSession(keys, c.Customer, c.Method, c.Cents, c.Currency, bookingID, idem, dl)
 	needsAction := status == "requires_action" || dec.Code == "authentication_required"
 	switch {
 	case err == nil && status == "succeeded":
@@ -203,10 +210,14 @@ func (c feeClaim) sendLink(keys stripeKeys, origin, pi string, bookingID int64, 
 		back += "?" + url.Values{"t": {tok}}.Encode()
 	}
 	expires := now().Add(feeLinkLife)
+	idem, err := idemKey("feelink", bookingID, c.Attempt)
+	if err != nil {
+		return res, err
+	}
 	id, pageURL, err := stripeCreateSession(keys, sessionIn{
 		Mode: "payment", Kind: "fee", Booking: bookingID, Amount: c.Cents, Currency: c.Currency,
 		Label: "No-show fee, booking " + strconv.FormatInt(bookingID, 10), Customer: c.Customer, Success: back, Cancel: back,
-		ExpiresAt: expires, Idem: idemKey("feelink", bookingID, c.Attempt),
+		ExpiresAt: expires, Idem: idem,
 	}, dl)
 	if err != nil || !checkoutURLOK(pageURL) {
 		return res, nil // the row waits without a link and is replaced once stale
