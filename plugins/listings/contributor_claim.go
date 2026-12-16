@@ -19,6 +19,10 @@ const (
 	maxOpenClaimsPerson = 3                // pending or waiting claims of one contributor
 	maxCodesPerDay      = 3                // codes mailed for one claim in 24 hours
 	claimViewTTL        = 30 * time.Minute // how long a claim view token lives
+	// Per entry and day, over all contributors. They live in lst_alert_limits,
+	// not on a claim, so deleting an account does not reset them.
+	claimEntryTriesDay = 30 // code tries
+	claimEntryCodesDay = 10 // codes mailed
 )
 
 // claimMethods maps the form value to the stored method.
@@ -169,6 +173,11 @@ WHERE id = $1::bigint AND (codes_sent < $2::int OR last_code_at < now() - interv
 	case n == 0:
 		return msgBack(key, b, "wait")
 	}
+	if under, err := entryLimitHit(key, "codes", e.ID, claimEntryCodesDay); err != nil {
+		return unavailableReply()
+	} else if !under {
+		return msgBack(key, b, "wait")
+	}
 	code, err := newCode()
 	if err != nil {
 		return unavailableReply()
@@ -184,4 +193,11 @@ ON CONFLICT (claim_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at 
 		return msgBack(key, b, "mail_failed")
 	}
 	return claimBack(key, b, "code_sent", e.ID, claimID)
+}
+
+// entryLimitHit counts one claim code try or mailed code for an entry today and
+// reports whether the entry is still under max. It does not depend on any
+// claim or contributor row, so "Delete my account" cannot reset it.
+func entryLimitHit(key []byte, what, entityID string, max int) (bool, error) {
+	return limitHit("glob", keyedHash(key, "claim-entry-"+what, entityID), max)
 }

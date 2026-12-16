@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -243,5 +244,39 @@ func TestPGClaimCodeOfAnotherMethodIsRefused(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM lst_claims WHERE contributor_id = $1 AND status = 'approved'`, id); n != 0 {
 		t.Error("the claim was approved")
+	}
+}
+
+// Deleting the account removes the claim and its lock, but the entry's own
+// caps for tries and mailed codes stay.
+func TestPGClaimEntryCapsSurviveDeletingTheAccount(t *testing.T) {
+	e, mm, _, key := pgClaimEnv(t)
+	sent := func() int { return len(mm.sent) }
+	tries := 0
+	for cycle := 0; cycle < 20; cycle++ {
+		_, sid := pgClaimer(t, e, fmt.Sprintf("u%d@example.com", cycle))
+		if sent() >= claimEntryCodesDay {
+			if m := postClaim(t, key, sid, "p1", url.Values{"method": {"listed"}}); m != "wait" {
+				t.Fatalf("cycle %d: %d codes mailed, answered %q", cycle, sent(), m)
+			}
+			break
+		}
+		code := pgPendingClaim(t, e, mm, key, sid, "listed")
+		for range 5 {
+			tries++
+			m := postCode(t, key, sid, "p1", wrongCode(code))
+			if tries > claimEntryTriesDay && m != "locked" {
+				t.Fatalf("try %d answered %q, want locked", tries, m)
+			}
+		}
+		// "Delete my account": the claim and its counters go.
+		v := url.Values{"b": {signBack(key, back{P: "/account", E: "p1"})}, "c": {csrfFor(key, tokenHash(sid))}, "confirm": {"1"}}
+		serveSessionPost(contributorFormReq("/c/delete-me", v, map[string]string{"sid": sid}), deleteMe)
+	}
+	if sent() != claimEntryCodesDay {
+		t.Errorf("%d codes mailed for one entry in a day, want %d", sent(), claimEntryCodesDay)
+	}
+	if tries < claimEntryTriesDay {
+		t.Errorf("only %d tries made", tries)
 	}
 }

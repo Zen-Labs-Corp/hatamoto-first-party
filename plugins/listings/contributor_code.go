@@ -59,6 +59,11 @@ func checkClaimCode(key []byte, b back, c *contributor, form url.Values) sdk.HTT
 	case err != nil:
 		return unavailableReply()
 	}
+	if under, err := entryLimitHit(key, "tries", e.ID, claimEntryTriesDay); err != nil {
+		return unavailableReply()
+	} else if !under {
+		return msgBack(key, b, "locked") // the entry's tries for today are spent: nothing is compared
+	}
 	var stored string
 	switch err := dbJSON(codeHashSQL, &stored, claim.ID); {
 	case err == errNoRows:
