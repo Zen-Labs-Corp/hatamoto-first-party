@@ -272,3 +272,32 @@ func TestPGLinkConsumeRefusesACrossSitePost(t *testing.T) {
 		t.Errorf("same-site referer: status %d", r.Status)
 	}
 }
+
+func TestPGDeleteMeKeepsExpiryAndPendingJobQueues(t *testing.T) {
+	e, _, _, key := pgSigninHost(t)
+	seed(t, e, `INSERT INTO lst_entries (entity_id, schema_slug, status, claimed) VALUES ('x1', 'listing', 'open', true)`)
+	seed(t, e, `INSERT INTO lst_entry_expiry (entity_id, ends_at, pending_id, days, reopen) VALUES ('x1', '2020-01-01', 1, 30, 'open')`)
+	a := pgContributor(t, e, "a@example.com")
+	seed(t, e, `INSERT INTO lst_claims (entity_id, contributor_id, method, status, slot) VALUES ('x1', $1, 'submission', 'approved', 1)`, a)
+	seed(t, e, `INSERT INTO lst_pending (contributor_id, kind, schema_slug, name, state) VALUES ($1, 'create', 'listing', 'n', 'draft')`, a)
+	sid := pgSessionFor(t, e, a)
+	r := serveContributors2(t, "/c/delete-me", sessionForm(t, key, sid, url.Values{"confirm": {"1"}}), map[string]string{"sid": sid})
+	if _, v := viewOf(t, key, location(t, r)); v.M != "deleted" {
+		t.Fatalf("answer %+v", v)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_claims`) + count(t, e, `SELECT count(*) FROM lst_pending`); n != 0 {
+		t.Errorf("claims and posts left: %d", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_entry_expiry WHERE entity_id = 'x1'`); n != 1 {
+		t.Error("expiry row removed")
+	}
+	e.entities = func(fn string, args map[string]any) (any, error) {
+		return map[string]any{"id": "x1", "schema_slug": "listing", "name": "X", "attributes": map[string]any{"status": "open"}}, nil
+	}
+	if err := onPending(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_pending WHERE action = 'expire' AND entity_id = 'x1'`); n != 1 {
+		t.Errorf("expiry queued = %d, want 1", n)
+	}
+}

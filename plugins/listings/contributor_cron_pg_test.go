@@ -131,3 +131,86 @@ func TestPGUnusedContributorKeptWhileWaiting(t *testing.T) {
 		t.Error("the idle contributor stayed once nothing waited")
 	}
 }
+
+func TestPGPendingRetention(t *testing.T) {
+	e := openPG(t)
+	c := pgContributor(t, e, "posts@example.com")
+	seed(t, e, `INSERT INTO lst_pending (id, contributor_id, kind, schema_slug, name, state, decided_at, updated_at) VALUES
+ (1, $1, 'create', 'listing', 'a', 'published', now() - interval '8 days', now()),
+ (2, $1, 'create', 'listing', 'b', 'published', now() - interval '6 days', now()),
+ (3, $1, 'create', 'listing', 'c', 'rejected', now() - interval '8 days', now()),
+ (4, $1, 'create', 'listing', 'd', 'draft', NULL, now() - interval '31 days'),
+ (5, $1, 'create', 'listing', 'e', 'draft', NULL, now() - interval '29 days'),
+ (6, $1, 'create', 'listing', 'f', 'staged', NULL, now() - interval '31 days'),
+ (7, $1, 'create', 'listing', 'g', 'staged', NULL, now() - interval '29 days'),
+ (8, $1, 'create', 'listing', 'h', 'waiting_review', NULL, now() - interval '400 days')`, c)
+	for range 2 { // safe to repeat
+		if err := onContributors(sdk.CronEvent{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, k := range []struct {
+		name, sql string
+		want      int64
+	}{
+		{"published 8 d gone, 6 d kept, rejected 8 d gone", `SELECT count(*) FROM lst_pending WHERE id IN (1, 2, 3)`, 1},
+		{"draft 31 d gone, 29 d kept", `SELECT count(*) FROM lst_pending WHERE id IN (4, 5)`, 1},
+		{"staged 31 d rejected", `SELECT count(*) FROM lst_pending WHERE id = 6 AND state = 'rejected' AND decided_by = 'expired'`, 1},
+		{"staged 29 d kept as staged", `SELECT count(*) FROM lst_pending WHERE id = 7 AND state = 'staged'`, 1},
+		{"waiting_review kept", `SELECT count(*) FROM lst_pending WHERE id = 8`, 1},
+		{"contributor with open posts kept", `SELECT count(*) FROM lst_contributors WHERE id = $1`, 1},
+	} {
+		args := []any{}
+		if k.name == "contributor with open posts kept" {
+			args = append(args, c)
+		}
+		if got := count(t, e, k.sql, args...); got != k.want {
+			t.Errorf("%s: %d, want %d", k.name, got, k.want)
+		}
+	}
+}
+
+func TestPGContributorRetentionMonths(t *testing.T) {
+	e := openPG(t)
+	// seedPoster makes a contributor who holds an approved submission claim on an entry
+	// with the given status (expiry reopen value 'open') and was last active idle ago.
+	n := 0
+	seedPoster := func(status, idle string) int64 {
+		n++
+		c := pgContributor(t, e, fmt.Sprintf("poster%d@example.com", n))
+		id := fmt.Sprintf("post%d", n)
+		seed(t, e, `INSERT INTO lst_entries (entity_id, schema_slug, status) VALUES ($1, 'listing', $2)`, id, status)
+		seed(t, e, `INSERT INTO lst_entry_expiry (entity_id, ends_at, pending_id, days, reopen) VALUES ($1, '2020-01-01', $2, 30, 'open')`, id, n)
+		seed(t, e, `INSERT INTO lst_claims (entity_id, contributor_id, method, status, slot) VALUES ($1, $2, 'submission', 'approved', 1)`, id, c)
+		seed(t, e, `UPDATE lst_contributors SET created_at = now() - interval '40 months', last_signin_at = now() - interval '`+idle+`', last_active_at = now() - interval '`+idle+`' WHERE id = $1`, c)
+		return c
+	}
+	live := seedPoster("open", "40 months")
+	old := seedPoster("closed", "25 months")
+	recent := seedPoster("closed", "23 months")
+	mixed := seedPoster("closed", "40 months")
+	seed(t, e, `INSERT INTO lst_entries (entity_id, schema_slug) VALUES ('listed', 'listing')`)
+	seed(t, e, `INSERT INTO lst_claims (entity_id, contributor_id, method, status, slot) VALUES ('listed', $1, 'listed_code', 'approved', 2)`, mixed)
+	openPost := seedPoster("closed", "40 months")
+	seed(t, e, `INSERT INTO lst_pending (contributor_id, kind, schema_slug, name, state) VALUES ($1, 'create', 'listing', 'n', 'waiting_review')`, openPost)
+	active := seedPoster("closed", "40 months")
+	seed(t, e, `UPDATE lst_contributors SET last_active_at = now() - interval '1 month', last_signin_at = NULL WHERE id = $1`, active)
+
+	if err := onContributors(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		id   int64
+		kept int64
+	}{
+		"live entry": {live, 1}, "closed, 25 months idle": {old, 0}, "closed, 23 months idle": {recent, 1},
+		"also holds a listed_code claim": {mixed, 1}, "has an open post": {openPost, 1}, "recently active": {active, 1},
+	} {
+		if got := count(t, e, `SELECT count(*) FROM lst_contributors WHERE id = $1`, c.id); got != c.kept {
+			t.Errorf("%s: kept %d, want %d", name, got, c.kept)
+		}
+	}
+	if got := count(t, e, `SELECT count(*) FROM lst_entry_expiry`); got != 6 {
+		t.Errorf("expiry rows = %d, want all 6 (they live with the entry)", got)
+	}
+}

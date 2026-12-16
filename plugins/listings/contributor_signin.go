@@ -295,7 +295,9 @@ func signedOut(key []byte, b back, msg string) sdk.HTTPResponse {
 }
 
 // deleteContributor removes the contributor with its sessions and claims in
-// one statement and re-derives claimed for the entries it held.
+// one statement and re-derives claimed for the entries it held. The foreign
+// keys do the work: claims and posts cascade. lst_entry_expiry has no
+// contributor column, so the entries still expire.
 func deleteContributor(id int64) error {
 	return dbExec(`WITH c AS (SELECT entity_id FROM lst_claims WHERE contributor_id = $1::bigint AND status = 'approved'),
 d AS (DELETE FROM lst_contributors WHERE id = $1::bigint RETURNING id)
