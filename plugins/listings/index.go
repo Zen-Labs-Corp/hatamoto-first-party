@@ -308,6 +308,13 @@ func upsertRows(rows []entryRow) error {
 		return nil
 	}
 	chunk := []byte{'['}
+	wrote := false
+	// A chunk that committed before a later one failed still changed the index.
+	defer func() {
+		if wrote {
+			bumpIndexVersion()
+		}
+	}()
 	flush := func() error {
 		if len(chunk) == 1 {
 			return nil
@@ -315,6 +322,7 @@ func upsertRows(rows []entryRow) error {
 		chunk = append(chunk, ']')
 		err := dbExec(upsertSQL, string(chunk))
 		chunk = chunk[:1]
+		wrote = wrote || err == nil
 		return err
 	}
 	for _, r := range rows {
@@ -337,5 +345,9 @@ func upsertRows(rows []entryRow) error {
 
 // deleteRow removes the row of an entry, if any.
 func deleteRow(id string) error {
-	return dbExec(`DELETE FROM lst_entries WHERE entity_id = $1`, id)
+	err := dbExec(`DELETE FROM lst_entries WHERE entity_id = $1`, id)
+	if err == nil {
+		bumpIndexVersion()
+	}
+	return err
 }

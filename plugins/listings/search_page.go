@@ -135,6 +135,12 @@ func fillSearch(p sdk.PageContext, blocks []sdk.Block, s settings, areaSets area
 		q := readQuery(p.Query, spec, ids)
 		archive := isArchive(spec, s)
 		stmt := buildSearch(spec, q, s, archive)
+		if hasDependents(spec) && dropOrphans(spec, &q, stmt) {
+			stmt = buildSearch(spec, q, s, archive)
+		}
+		if hasAuto(spec) {
+			spec = applyFacets(spec, q, loadFacets(spec, stmt))
+		}
 		sql, args := stmt.pageSQL(spec.PerPage, (q.Page-1)*spec.PerPage)
 		var res searchResult
 		if dbJSON(sql, &res, args...) != nil {
@@ -198,4 +204,14 @@ func trackMapPage(p sdk.PageContext) {
 		return
 	}
 	_ = dbExec("INSERT INTO lst_map_pages (entity_id) VALUES ($1) ON CONFLICT DO NOTHING", p.Entity.ID)
+}
+
+// hasAuto reports whether a filter of the spec takes its options from the index.
+func hasAuto(spec searchSpec) bool {
+	return slices.ContainsFunc(spec.Filters, func(f filterSpec) bool { return f.Auto })
+}
+
+// hasDependents reports whether a filter of the spec depends on another.
+func hasDependents(spec searchSpec) bool {
+	return slices.ContainsFunc(spec.Filters, func(f filterSpec) bool { return f.DependsOn != "" })
 }

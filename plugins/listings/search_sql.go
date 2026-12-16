@@ -30,6 +30,7 @@ type searchSQL struct {
 	User  []cond // one per active visitor filter, q first, then the spec order
 	Order string // chosen from a fixed map by sort id, never from input
 	cols  [5]string
+	deps  map[string][]string // parent filter key -> its dependents' keys
 }
 
 // orders are the sort clauses by id. The tiebreak keeps pages stable.
@@ -125,6 +126,12 @@ func buildSearch(spec searchSpec, q searchQuery, s settings, archive bool) searc
 		}})
 	}
 	for _, f := range spec.Filters {
+		if f.DependsOn != "" {
+			if b.deps == nil {
+				b.deps = map[string][]string{}
+			}
+			b.deps[f.DependsOn] = append(b.deps[f.DependsOn], f.Key)
+		}
 		if v, ok := q.Vals[f.Key]; ok {
 			if c, ok := filterCond(f, v); ok {
 				b.User = append(b.User, c)
@@ -132,6 +139,44 @@ func buildSearch(spec searchSpec, q searchQuery, s settings, archive bool) searc
 		}
 	}
 	return b
+}
+
+// facetRefs binds the attribute once and returns its jsonb and text forms. One
+// segment keeps the plain `facets -> $n::text` text; a dotted path is bound as
+// one text array literal.
+func facetRefs(a *argList, attr string) (jsonRef, textRef string) {
+	parts := strings.Split(attr, ".")
+	if len(parts) == 1 {
+		at := a.add(attr)
+		return "facets -> " + at + "::text", "facets ->> " + at + "::text"
+	}
+	elems := slices.Clone(parts)
+	for i, p := range elems {
+		if p == "null" { // an unquoted NULL element reads as SQL NULL; attrNameRe allows nothing else special
+			elems[i] = `"null"`
+		}
+	}
+	at := a.add("{" + strings.Join(elems, ",") + "}")
+	return "facets #> " + at + "::text::text[]", "facets #>> " + at + "::text::text[]"
+}
+
+// facetRef is the SQL of one facet value, as jsonb or as text.
+func facetRef(a *argList, attr string, asText bool) string {
+	j, t := facetRefs(a, attr)
+	if asText {
+		return t
+	}
+	return j
+}
+
+// nestDoc wraps v under a dotted path: a.b -> {"a":{"b":v}}.
+func nestDoc(attr string, v any) map[string]any {
+	parts := strings.Split(attr, ".")
+	doc := map[string]any{parts[len(parts)-1]: v}
+	for i := len(parts) - 2; i >= 0; i-- {
+		doc = map[string]any{parts[i]: doc}
+	}
+	return doc
 }
 
 // filterCond is the condition of one accepted filter value.
@@ -151,16 +196,22 @@ func filterCond(f filterSpec, v string) (cond, bool) {
 	case f.Key == "area":
 		c.Build = func(a *argList) string { return "area_id = " + a.add(v) + "::text" }
 	case f.Kind == "bool":
-		c.Build = func(a *argList) string { return "facets -> " + a.add(f.Attr) + "::text = 'true'::jsonb" }
-	case f.Kind == "range":
-		c.Build = func(a *argList) string {
-			at := a.add(f.Attr)
-			return "(CASE WHEN jsonb_typeof(facets -> " + at + "::text) = 'number' THEN (facets ->> " + at + "::text)::numeric END) >= " + a.add(v) + "::text::numeric"
+		c.Build = func(a *argList) string { return facetRef(a, f.Attr, false) + " = 'true'::jsonb" }
+	case f.Kind == "range" || f.Kind == "max":
+		cmp := ">="
+		if f.Kind == "max" {
+			cmp = "<="
 		}
+		c.Build = func(a *argList) string {
+			j, t := facetRefs(a, f.Attr)
+			return "(CASE WHEN jsonb_typeof(" + j + ") = 'number' THEN (" + t + ")::numeric END) " + cmp + " " + a.add(v) + "::text::numeric"
+		}
+	case f.Auto && f.Kind == "select":
+		c.Build = func(a *argList) string { return facetRef(a, f.Attr, true) + " = " + a.add(v) + "::text" }
 	default:
 		for _, o := range f.Options {
 			if o.Text == v {
-				doc := jsonText(map[string]any{f.Attr: o.Value})
+				doc := jsonText(nestDoc(f.Attr, o.Value))
 				c.Build = func(a *argList) string { return "facets @> " + a.add(doc) + "::jsonb" }
 				return c, true
 			}
@@ -245,7 +296,12 @@ func (b searchSQL) widenSQL() (string, []any) {
 	var a argList
 	cols := make([]string, len(b.User))
 	for i := range b.User {
-		rest := append(append([]cond(nil), b.User[:i]...), b.User[i+1:]...)
+		rest := make([]cond, 0, len(b.User))
+		for j, c := range b.User {
+			if j != i && !slices.Contains(b.deps[b.User[i].Key], c.Key) {
+				rest = append(rest, c)
+			}
+		}
 		cols[i] = "'h" + strconv.Itoa(i) + "', count(*) FILTER (WHERE " + where(&a, rest) + ")"
 	}
 	base := where(&a, b.Base)

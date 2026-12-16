@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0
+
+- A search filter can take `options: "auto"`: the options are the distinct values of the published entries with a count each (zero counts hidden), or evenly spaced steps for a number filter. The counts follow the other active filters. With no filter active the lists are cached in kv and renewed when the index changes.
+- A filter can set `depends_on` to another select filter. Its select is disabled until the parent has a value, lists only the options under that parent, and its options carry `data-parent` for a theme that filters them live.
+- New filter kinds `min` (the same as `range`) and `max` (at most the chosen value), and new filter props `step`, `option_text`, `thousands` and `pending`.
+- A filter `attr` can be a dotted path of up to three levels, for example `size.value`.
+- An alert saved from such a section keeps the same conditions in its digest.
+- No new permission, setting or migration; the plugin keeps the kv keys `index_version` and `facets_<hash>`.
+
 ## 0.6.0
 
 - Adds six page-builder sources: `latest`, `featured`, `similar`, `by_contact`, `by_area` and `archived`. They never return hidden statuses, and all but `archived` leave out archived statuses.

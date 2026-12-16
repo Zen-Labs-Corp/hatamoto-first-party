@@ -107,7 +107,12 @@ func resultPoints(p sdk.PageContext, b sdk.Block, searchBlock *sdk.Block, s sett
 	spec := parseSpec(content, s)
 	_, ids := areaSets.forSpec(spec)
 	q := readQuery(p.Query, spec, ids)
-	sql, args := buildSearch(spec, q, s, isArchive(spec, s)).mapSQL(maxMapPoints)
+	archive := isArchive(spec, s)
+	stmt := buildSearch(spec, q, s, archive)
+	if hasDependents(spec) && dropOrphans(spec, &q, stmt) {
+		stmt = buildSearch(spec, q, s, archive)
+	}
+	sql, args := stmt.mapSQL(maxMapPoints)
 	var rows []mapRow
 	if dbJSON(sql, &rows, args...) != nil {
 		return nil, false

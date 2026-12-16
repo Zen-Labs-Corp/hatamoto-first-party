@@ -33,6 +33,7 @@ type alertFilter struct {
 	Attr  string `json:"attr,omitempty"`
 	Kind  string `json:"kind"`
 	Value any    `json:"value,omitempty"`
+	Auto  bool   `json:"auto,omitempty"` // an auto select: the value is plain text
 }
 
 // snapshot captures the accepted query of a search section. Only filters with
@@ -49,7 +50,7 @@ func snapshot(path string, spec searchSpec, q searchQuery, areas []option, s set
 		if !ok {
 			continue
 		}
-		af := alertFilter{Key: f.Key, Attr: f.Attr, Kind: f.Kind}
+		af := alertFilter{Key: f.Key, Attr: f.Attr, Kind: f.Kind, Auto: f.Auto}
 		if f.Kind == "select" && f.Key != "area" {
 			for _, o := range f.Options {
 				if o.Text == v {
@@ -81,7 +82,12 @@ func (a alertFilters) spec() (searchSpec, searchQuery) {
 		if !ok {
 			continue
 		}
-		fs := filterSpec{Key: f.Key, Attr: f.Attr, Kind: f.Kind}
+		if f.Attr != "" {
+			if _, ok := parsePath(f.Attr); !ok {
+				continue
+			}
+		}
+		fs := filterSpec{Key: f.Key, Attr: f.Attr, Kind: f.Kind, Auto: f.Auto}
 		if f.Kind == "select" && f.Key != "area" {
 			fs.Options = []option{{Value: f.Value, Text: v}}
 		}
@@ -118,6 +124,14 @@ func alertTitle(spec searchSpec, q searchQuery, areas []option, s settings) stri
 				word = f.Key
 			}
 			parts = append(parts, v+"+ "+word)
+		case f.Auto && f.Kind == "select":
+			parts = append(parts, v)
+		case f.Kind == "max":
+			word := strings.ToLower(f.Label)
+			if f.Label == "" {
+				word = f.Key
+			}
+			parts = append(parts, "up to "+v+" "+word)
 		default:
 			parts = append(parts, optionLabel(f.Options, v))
 		}

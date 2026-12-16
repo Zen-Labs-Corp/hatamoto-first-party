@@ -2,7 +2,7 @@
 
 Canonical names for listings and the themes, site types and kits built on it. Later releases may append; never rename or renumber.
 
-The Phase column names the phase that ships each item: `scaffold`, `search`, `map`, `enquiries`, `alerts`, `blocks`.
+The Phase column names the phase that ships each item: `scaffold`, `search`, `map`, `enquiries`, `alerts`, `blocks`, `facets`.
 
 ## 1. Plugin
 
@@ -302,3 +302,18 @@ Appended by the blocks phase; these rows add to sections 7, 8 and 9 and change n
 | `archived` params | common params | blocks | `market`, `filter_attr`, `filter_value` and `limit` |
 | `jsonld.enrich` | RealEstateListing | blocks | `offers` with the availability map, `datePosted` and `contentLocation` geo rounded to 2 decimals unless the precision is `exact` |
 | funcs `price` and `badge`, setting `status_labels` | not shipped in 0.6.0 | blocks | rows of section 8 and 10 stay reserved |
+
+## 17. Facets additions
+
+Appended by the facets phase; these rows add to section 5 and change none of them.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| filter prop `options` | `"auto"` | facets | options come from the index, with counts; select, `range`, `min` and `max` kinds only |
+| filter prop `depends_on` | a filter key | facets | auto select keyed `f1` to `f6` or `type` under a parent select of the same keys, depth 1; invalid values are ignored |
+| filter `kind` | `min` | facets | the same as `range` (at least the value) |
+| filter `kind` | `max` | facets | at most the value |
+| filter `attr` | dotted path, 1 to 3 names | facets | from section props only; each name `[a-z][a-z0-9_]{0,63}` |
+| filter props `step`, `option_text`, `thousands`, `pending` | text | facets | number step, label with `{v}` and `{n}`, one separator character, empty-choice label of a disabled child |
+| option markup | `data-parent` | facets | on every option of a dependent select; the select is `disabled` while its parent is empty; no script |
+| kv keys | `index_version`, `facets_<hash>` | facets | the index version token and the cached option lists (one day) |
