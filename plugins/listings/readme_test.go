@@ -162,7 +162,7 @@ func TestReadmeAndChangelogCoverBlocks(t *testing.T) {
 			t.Errorf("README does not mention %s", key)
 		}
 	}
-	if !strings.Contains(readFile(t, "CONTRACT.md"), "\n## 15. Blocks additions\n") {
-		t.Error("CONTRACT has no section 15")
+	if !strings.Contains(readFile(t, "CONTRACT.md"), "\n## 16. Blocks additions\n") {
+		t.Error("CONTRACT has no section 16")
 	}
 }
