@@ -36,6 +36,8 @@ var defaultText = map[string]string{
 	"grid": "Grid", "list": "List", "map": "Map", "map_note": "The map needs JavaScript.", "prev": "Previous", "next": "Next",
 	"count": "{n} entries", "count_one": "1 entry", "none": "No entries match. Try:",
 	"reduced": "Reduced", "enquire": "", "similar": "See similar entries",
+	"alert": "Email me new matches", "alert_email": "Your email", "alert_daily": "Daily", "alert_instant": "Instant",
+	"alert_create": "Create alert", "alert_note": "Check your inbox to confirm. Nothing is sent until you do.",
 }
 
 var (

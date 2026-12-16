@@ -178,3 +178,21 @@ func TestSectionMapEntryUsesTheGeoFunc(t *testing.T) {
 		}
 	}
 }
+
+func TestSectionRendersAlertForm(t *testing.T) {
+	l := sampleLst()
+	l["alert"] = map[string]any{"action": "/p/listings/alerts", "s": "abc.def", "summary": "Email me new matches", "email_label": "Your email",
+		"daily": "Daily", "instant": "Instant", "create": "Create alert", "note": "Check your inbox.", "title": "2+ bed <b>",
+		"daily_on": true, "instant_on": false}
+	out := renderSection(t, "listing_search", map[string]any{"lst": l})
+	for _, want := range []string{`<details class="lst-alert">`, `<form method="post" action="/p/listings/alerts"`, `name="email"`,
+		`<input type="radio" name="frequency" value="daily" checked>`, `<input type="radio" name="frequency" value="instant">`,
+		`<input type="hidden" name="s" value="abc.def">`, `&lt;b&gt;`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q", want)
+		}
+	}
+	if out := renderSection(t, "listing_search", map[string]any{"lst": sampleLst()}); strings.Contains(out, "lst-alert") {
+		t.Error("a form without alert content")
+	}
+}

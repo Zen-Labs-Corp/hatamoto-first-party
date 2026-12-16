@@ -21,9 +21,10 @@ const (
 	maxVisitLabel      = 40
 	maxEmail           = 254
 
-	defaultPerPage = 12
-	maxPerPage     = 48
-	maxStatuses    = 20
+	defaultPerPage    = 12
+	defaultAlertsPath = "/alerts"
+	maxPerPage        = 48
+	maxStatuses       = 20
 
 	defaultAreaRadius = 500
 	minAreaRadius     = 100
@@ -58,10 +59,11 @@ var attrDefaults = map[string]string{
 }
 
 var (
-	slugRe     = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
-	currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
-	attrNameRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
-	formSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+	slugRe       = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
+	currencyRe   = regexp.MustCompile(`^[A-Z]{3}$`)
+	attrNameRe   = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+	formSlugRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+	alertsPathRe = regexp.MustCompile(`^/[A-Za-z0-9/_-]{0,200}$`)
 )
 
 // settings is the plugin's configuration with every value checked.
@@ -87,6 +89,11 @@ type settings struct {
 	GeocoderKey      string // never logged, never returned by a route
 	SiteHost         string
 	OfficeAddress    string
+	AlertsPath       string // site path of the page with the listing_alerts section
+	AlertFrequency   string // instant | daily | weekly, the sign-up default
+	DigestPerRun     int    // alert mails one cron run may send, 1..200
+	PerVisitorDay    int    // alert sign-ups per addr_key and day, 1..100
+	PerNetworkDay    int    // alert sign-ups per net_key and day, 1..1000
 }
 
 func defaultSettings() settings {
@@ -100,6 +107,7 @@ func defaultSettings() settings {
 		PerPage: defaultPerPage, ArchivedStatuses: []string{"sold", "let"}, HiddenStatuses: []string{"withdrawn"},
 		DefaultPrecision: "area", AreaRadiusM: defaultAreaRadius, TileURL: defaultTileURL,
 		TileCredit: defaultTileCredit, Geocoder: "nominatim",
+		AlertsPath: defaultAlertsPath, AlertFrequency: "daily", DigestPerRun: 50, PerVisitorDay: 5, PerNetworkDay: 20,
 	}
 }
 
@@ -180,6 +188,21 @@ func readSettings() (settings, bool) {
 		s.SiteHost = v
 	}
 	s.OfficeAddress = capRunes(plainText(text("office_address"), false), maxOfficeAddress)
+	if v := text("alerts_path"); alertsPathRe.MatchString(v) {
+		s.AlertsPath = v
+	}
+	if v := text("alert_frequency"); v == "instant" || v == "daily" || v == "weekly" {
+		s.AlertFrequency = v
+	}
+	if n, ok := intInRange(raw["alerts_digest_per_run"], 1, 200); ok {
+		s.DigestPerRun = n
+	}
+	if n, ok := intInRange(raw["alerts_per_visitor_day"], 1, 100); ok {
+		s.PerVisitorDay = n
+	}
+	if n, ok := intInRange(raw["alerts_per_network_day"], 1, 1000); ok {
+		s.PerNetworkDay = n
+	}
 	return s, true
 }
 

@@ -2,17 +2,17 @@
 
 Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.
 
-This release keeps an index of every published entry of the content types you choose, gives the owner and editors an Inventory tab to look at it, routes the enquiries sent from an entry page, and adds a search section for pages. Later versions add the map and alerts on top of the index. The names the parts agree on are fixed in [CONTRACT.md](CONTRACT.md).
+This release keeps an index of every published entry of the content types you choose, gives the owner and editors an Inventory tab to look at it, routes the enquiries sent from an entry page, adds a search section for pages and lets visitors save a search as an email alert. A later version adds the map. The names the parts agree on are fixed in [CONTRACT.md](CONTRACT.md).
 
 ## Use
 
 1. Install the plugin from Admin > Settings > Plugins and grant the permissions it asks for.
 2. In the plugin's **Settings** tab, name the content types to index (`schema_slugs`, default `listing`), the currency and, if your content type uses other field names than the defaults, the field behind each `*_attr` setting.
-3. Open Plugins > Listings. The **Inventory** tab lists the entries in the index, newest first, 50 a page. Filter by name, status and market. Each row shows the status, the price (with the previous price when it changed), and the days since the entry was published. Enquiries and Viewings count the enquiries of the entry and those with a confirmed appointment; Alert matches shows "-" until a later version fills it. The **Enquiries** tab is the inbox (see Enquiries below). The **Alerts** tab is not available yet.
+3. Open Plugins > Listings. The **Inventory** tab lists the entries in the index, newest first, 50 a page. Filter by name, status and market. Each row shows the status, the price (with the previous price when it changed), and the days since the entry was published. Enquiries and Viewings count the enquiries of the entry and those with a confirmed appointment; Alert matches counts the alert mails that named the entry. The **Enquiries** tab is the inbox (see Enquiries below). The **Alerts** tab (owner only) lists the alerts with the email masked and lets the owner delete one; see Alerts below.
 4. **Export CSV** shows an address to copy: the page cannot download a file, so paste the address into a new browser tab. The file follows the filters on the page.
 5. The index fills by itself: the first hourly run after install reads every published entry. The Inventory tab says so while it is empty.
 
-**Roles.** The owner and the editors see the same page. Only the owner can export the enquiries as CSV.
+**Roles.** The owner and the editors see the same page, except that only the owner can export the enquiries as CSV and only the owner sees the Alerts tab.
 
 ## Enquiries
 
@@ -78,10 +78,23 @@ Tiles come from `tile_url` (OpenStreetMap by default) and the credit from `tile_
 Addresses are turned into points only when an owner or editor saves an entry. The save queues the address; a cron job runs every 5 minutes and sends at most one request a second, with a User-Agent that names the site host. Answers are cached by the normalised address, so equal addresses cost one request, and a miss is retried after 24 hours. Busy sites: set a MapTiler or Geoapify key (`geocoder_key`). A manual latitude and longitude pair on an entry always wins and is never geocoded. An entry with the precision `area` shows a circle of `area_radius_m` metres at a point that is offset from the real one, never the exact point. Leave latitude/longitude empty on area entries: those attributes are public on the entry; the geocoded point stays in the plugin.
 
 The **Map** tab of the admin page shows the geocoder, the queue and the entries whose address was not found, with a Retry button on each row. **Queue all** queues every published entry without a point (up to 500 a time); use it for imported or seeded entries, which are not geocoded on import.
+## Alerts
+
+A search section shows an "Email me new matches" form under the result count. The page that holds the `listing_alerts` section (the `alerts_path` setting, default `/alerts`) shows the manage view, and an "all entries" sign-up form when opened without a link from a mail. The site address must be set in the site settings: mail links are absolute, and without the address a sign-up answers "not available" and nothing is mailed.
+
+- **Double opt-in.** A sign-up stores a pending alert and mails a confirm link. Nothing else is sent until the link is followed and Confirm is pressed on the alerts page. Opening a mail link never changes an alert (mail scanners open links); every change is a button on the alerts page.
+- **Frequencies.** `instant` (at every 15-minute run), `daily` (the first run from 08:00 site time, once a day) and `weekly` (the same, on Mondays). The default is the `alert_frequency` setting. The alerts page can change the frequency; to change the filters, save a new search.
+- **What is mailed.** New entries that match since the last check, price decreases and entries back on the market (status changed from an archived status or `under_offer` to one that is neither). Entries with a hidden or archived status are never mailed. A mail shows up to 12 entries and the number of the rest, with a link to the search when the alert has one.
+- **Every mail** ends with "Manage alerts" and "Unsubscribe" links in the body. There is no `List-Unsubscribe` header: the mail interface of the host does not take headers.
+- **Unsubscribe** deletes the alert and the record of what it mailed at once. "Delete all my alerts" deletes every alert of the same mailbox.
+- **Yearly confirmation.** An alert confirmed over 12 months ago gets one mail asking to keep it. It is deleted 14 days after that mail unless it is confirmed again.
+- **Limits.** Sign-ups are capped per visitor and per network and day (`alerts_per_visitor_day`, `alerts_per_network_day`), and per email address: one unconfirmed alert in 24 hours and 10 alerts in all. Every refusal that depends on the email address answers like success, so the form cannot be used to find out which addresses have alerts.
+- **Mail quota.** One run mails at most `alerts_digest_per_run` recipients and at most three quarters of the hourly quota (default 360 recipients) less the alert mails of the last hour. It stops at the first refusal by the quota; the rest go out in the next run. A confirm mail the quota refused at sign-up is sent by the next run.
+- **Pseudonymous keys.** The permission `client.key` gives the plugin a keyed visitor identifier and a keyed network identifier per request. They are used only for the sign-up limits and stored only as keyed hashes.
 
 ## Mail
 
-Mail goes through the site's own sender. When mail is not configured, or the hourly mail quota is reached, the enquiry is still stored and the inbox says so; there is no retry. With mail switched off site-wide (`EMAIL_DISABLED`) core reports success and nothing is sent.
+Mail goes through the site's own sender. When mail is not configured, or the hourly mail quota is reached, the enquiry is still stored and the inbox says so; there is no retry. Alert mail shares the same quota and leaves a quarter of it free for enquiries. With mail switched off site-wide (`EMAIL_DISABLED`) core reports success and nothing is sent.
 
 ## Settings
 
@@ -118,6 +131,11 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `geocoder_key` | empty | Key for MapTiler or Geoapify. Stored here and never shown again. |
 | `site_host` | empty | Host named to the geocoder when entries carry no site address. |
 | `office_address` | empty | Shown by a map section in point mode, geocoded within a few minutes of a change. |
+| `alerts_path` | `/alerts` | Site path of the page that holds the `listing_alerts` section. Alert mail links lead there. |
+| `alert_frequency` | `daily` | Default alert frequency: `instant`, `daily` or `weekly`. |
+| `alerts_digest_per_run` | `50` | Most alert mails sent by one run of the 15-minute alerts job (1 to 200). |
+| `alerts_per_visitor_day` | `5` | Most alert sign-ups per visitor and day (1 to 100). |
+| `alerts_per_network_day` | `20` | Most alert sign-ups per network and day (1 to 1000). |
 
 A missing or invalid value falls back to the default of that key.
 
@@ -132,6 +150,7 @@ A missing or invalid value falls back to the default of that key.
 - `mail.send`: mail the contact person, the owner copy, the auto-reply and the confirmation.
 - `http.fetch`: geocoding of saved addresses from the 5-minute cron only, to the three hosts in allowed_hosts.
 - `site.scripts`: loads Leaflet and the map script on pages with a map and on entries only.
+- `client.key`: read the keyed visitor and network identifiers of a request, only to cap alert sign-ups. Only keyed hashes of them are stored, never an address.
 
 ## Data kept
 
@@ -143,6 +162,7 @@ The table `lst_entries` has one row per published entry of a configured content 
 - `price_minor`: the price in minor units (the price in whole units times 100), empty when the entry has none.
 - `previous_price_minor`, `price_changed_at`: the price before the last change and when it changed. They change only when both the old and the new price are set and differ.
 - `currency`: the currency setting at the time the row was written.
+- `previous_status`, `status_changed_at`: the status before the last change and when it changed, for the back-on-market alert.
 - `featured`, `area_id`, `contact_id`: the featured flag and the two references.
 - `latitude`, `longitude`, `location_precision`: the place, when the entry has one.
 - `published`: always true in this version, because only published entries are indexed.
@@ -177,7 +197,28 @@ A row is deleted by the daily cleanup (around 04:00 UTC) once its core submissio
 
 The table `lst_geocode` caches one answer per normalised address (hash, latitude, longitude, provider, time); empty coordinates are a cached miss. The table `lst_geocode_queue` holds the addresses waiting for the cron (subject, hash, address text, site host, attempts, next try); a row is removed when answered. The table `lst_map_pages` lists the entries whose page holds a map, so only those load the map script. The queue holds address text, so it is the one place a postal address is stored outside the entry; rows leave it within hours.
 
-The plugin also keeps these kv keys while installed: `backfill_cursor` (the reconcile position and the time of the last complete check), `backfill_requested` (the time of the last import), `hmac` (the random key that signs calendar links), `enquiry_sweep` (when the cleanup last ran), `geocode_last` (time of the last geocoder request), `ua_host` (site host for the geocoder header), and `office_hash` and `office_point` (the office address and its point).
+The table `lst_alerts` has one row per alert. It holds the email address, because the plugin must mail it.
+
+- `id`: the row's number.
+- `email`: the address to mail. Shown masked (`j***@example.com`) in the Alerts tab and on the alerts page. It is the only place the plugin keeps it.
+- `email_hash`: a keyed hash of the lowercased address, to count the alerts of one mailbox and to group them in the manage view without comparing addresses.
+- `filters`: the saved search: the search page path, a title, the filter values the visitor chose and the fixed conditions of the section. Only values the section accepted are kept, so it holds no free text except the optional search text the visitor typed.
+- `frequency`: instant, daily or weekly.
+- `status`: pending, active or stopped.
+- `token`: a random 32-byte mail token (hex). Every mail links to it, so it is kept as is. It can only open a page that mints a 30-minute view token; changes need that view token.
+- `view_token_hash`, `view_expires_at`: the SHA-256 hash of the 30-minute view token and its expiry. The token itself is never stored.
+- `created_at`: when the sign-up was made, for the 7-day rule.
+- `confirmed_at`: when the alert was confirmed, for the yearly confirmation.
+- `last_sent_at`: when a digest was last mailed, for the mail quota count.
+- `checked_at`: the database time of the last check for changes; the next digest lists what happened after it.
+- `confirm_sent_at`: when the confirm mail was sent; empty while the quota refused it, and the 15-minute job sends it.
+- `renewal_sent_at`: when the yearly confirmation was mailed; the alert is deleted 14 days later unless confirmed again.
+
+The table `lst_alert_sends` has one row per alert and entry that an alert mail named (`alert_id`, `entity_id`, `sent_at`), so an entry is not announced twice and the Inventory tab can count alert matches. The table `lst_alert_limits` counts sign-ups per day (`kind`, `key_hash`, `day`, `count`); `key_hash` is a keyed hash of the visitor or network identifier. No address, raw identifier or view token is stored. The kind `email` is reserved; the per-email limit reads `lst_alerts`.
+
+Retention: an alert that is not confirmed is deleted after 7 days. An unsubscribed alert, with its sent records, is deleted at once. A confirmed alert is deleted 14 days after an unanswered yearly confirmation mail, which is sent after 12 months. Sign-up counters are deleted after two days and sent records after 400 days. The 15-minute `alerts` job does all of this.
+
+The plugin also keeps these kv keys while installed: `backfill_cursor` (the reconcile position and the time of the last complete check), `backfill_requested` (the time of the last import), `hmac` (the random key that signs calendar links, alert sign-up forms and the keyed hashes of alerts), `enquiry_sweep` (when the cleanup last ran), `geocode_last` (time of the last geocoder request), `ua_host` (site host for the geocoder header), and `office_hash` and `office_point` (the office address and its point).
 
 ## Index updates
 
@@ -187,7 +228,7 @@ The plugin also keeps these kv keys while installed: `backfill_cursor` (the reco
 
 ## Inventory
 
-`GET /admin/inventory` and `GET /admin/inventory.csv` (owner and editor) back the tab; `GET /admin/status` (owner and editor) reports `{indexed, last_reconciled, pass_running, schema_slugs, currency}`. The tab and the CSV address use the filters `q`, `status` and `market`.
+`GET /admin/inventory` and `GET /admin/inventory.csv` (owner and editor) back the tab; `GET /admin/alerts` and `POST /admin/alerts/{id}/delete` (owner) back the Alerts tab. `GET /admin/status` (owner and editor) reports `{indexed, last_reconciled, pass_running, schema_slugs, currency}`. The tab and the CSV address use the filters `q`, `status` and `market`.
 
 ## Limits
 
@@ -196,6 +237,7 @@ The plugin also keeps these kv keys while installed: `backfill_cursor` (the reco
 - Search text up to 100 characters; status and market filters up to 64.
 - At most 2 search sections are filled on one page, 48 entries a page, pages 1 to 1000, search text of 100 characters, 10 filters with 50 options each and 200 area options.
 - The CSV holds at most 10000 rows and 700 KiB; a bigger result is refused with a message to narrow the filters.
+- The Alerts tab shows 50 alerts a page. An alert mail shows 12 entries. A sign-up form is valid for 24 hours after the page was shown.
 - Prices are read as whole units with up to two decimals, from 0 to under 10^12; anything else is stored as empty.
 
 ## Contract

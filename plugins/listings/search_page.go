@@ -19,7 +19,7 @@ const (
 func init() { guest.OnFilter(sdk.RenderPage, searchPage) }
 
 // searchPage fills every listing_search block of the page (at most two) with
-// results, then every listing_map block. It never fails a render: bad props,
+// results, then every listing_map block and the listing_alerts block. It never fails a render: bad props,
 // a host error or a panic leaves the page, or that block, as it was. A page
 // without such a block makes no host call (beyond recording a map section).
 func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
@@ -31,24 +31,57 @@ func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 	visible := func(typ string) bool {
 		return slices.ContainsFunc(p.Blocks, func(b sdk.Block) bool { return b.Type == typ && !b.Hidden })
 	}
-	hasSearch, hasMapBlock := visible(sectionType), visible(mapType)
+	hasSearch, hasMapBlock, hasAlerts := visible(sectionType), visible(mapType), visible(alertsSectionType)
 	if hasMapBlock {
 		trackMapPage(p)
 	}
-	if !hasSearch && !hasMapBlock {
+	if !hasSearch && !hasMapBlock && !hasAlerts {
 		return p, nil
 	}
 	s := loadSettings()
 	blocks := slices.Clone(p.Blocks)
 	areas := areaCache{}
+	key := lazyAlertKey()
 	if hasSearch {
-		fillSearch(p, blocks, s, areas)
+		fillSearch(p, blocks, s, areas, key)
+	}
+	if hasAlerts {
+		fillAlerts(p, blocks, s, key)
 	}
 	if hasMapBlock {
 		fillMaps(p, blocks, s, areas)
 	}
 	p.Blocks = blocks
 	return p, nil
+}
+
+// lazyAlertKey reads the alert signing key once per render, on first use. A
+// read error leaves the key nil and the alert forms out.
+func lazyAlertKey() func() []byte {
+	var alertKey []byte
+	read := false
+	return func() []byte {
+		if !read {
+			read = true
+			if k, err := hmacSecret(); err == nil {
+				alertKey = k
+			}
+		}
+		return alertKey
+	}
+}
+
+// fillAlerts sets the view model of the first visible listing_alerts block.
+func fillAlerts(p sdk.PageContext, blocks []sdk.Block, s settings, key func() []byte) {
+	for i, b := range blocks {
+		if b.Type != alertsSectionType || b.Hidden {
+			continue
+		}
+		if nb, ok := alertsPage(b, p.Query["t"], s, key); ok {
+			blocks[i] = nb
+		}
+		return
+	}
 }
 
 // areaSet is the area filter options of one content type and their ids.
@@ -83,7 +116,7 @@ func (c areaCache) forSpec(spec searchSpec) ([]option, map[string]bool) {
 }
 
 // fillSearch sets the view model of each visible listing_search block in blocks.
-func fillSearch(p sdk.PageContext, blocks []sdk.Block, s settings, areaSets areaCache) {
+func fillSearch(p sdk.PageContext, blocks []sdk.Block, s settings, areaSets areaCache, key func() []byte) {
 	path := sitePath(p.Path)
 	if path == "" || strings.ContainsAny(path, "?#") {
 		return
@@ -117,7 +150,13 @@ func fillSearch(p sdk.PageContext, blocks []sdk.Block, s settings, areaSets area
 		if c == nil {
 			c = map[string]any{}
 		}
-		c["lst"] = searchView(path, spec, q, res, hints, areas, archive, s, hasMap)
+		view := searchView(path, spec, q, res, hints, areas, archive, s, hasMap)
+		if k := key(); k != nil && !archive {
+			if a := alertView(k, path, spec, q, areas, s); a != nil {
+				view["alert"] = a
+			}
+		}
+		c["lst"] = view
 		b.Content = c
 		blocks[i] = b
 	}

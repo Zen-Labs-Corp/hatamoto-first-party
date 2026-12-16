@@ -123,7 +123,7 @@ func TestEntriesColumns(t *testing.T) {
 
 // TestGeocodeTables pins the tables of the map phase.
 func TestGeocodeTables(t *testing.T) {
-	sql := readFile(t, "migrations/002_geocode.sql")
+	sql := readFile(t, "migrations/006_geocode.sql")
 	for table, cols := range map[string][]string{
 		"lst_geocode":       {"address_hash text PRIMARY KEY", "latitude double precision,", "longitude double precision,", "provider text", "fetched_at timestamptz"},
 		"lst_geocode_queue": {"subject text PRIMARY KEY", "address_hash text NOT NULL", "address text NOT NULL", "ua_host text", "attempts integer", "next_at timestamptz", "queued_at timestamptz"},
@@ -131,7 +131,7 @@ func TestGeocodeTables(t *testing.T) {
 	} {
 		body := regexp.MustCompile(`(?s)CREATE TABLE ` + table + ` \((.*?)\);`).FindStringSubmatch(sql)
 		if body == nil {
-			t.Errorf("002_geocode.sql does not create %s", table)
+			t.Errorf("006_geocode.sql does not create %s", table)
 			continue
 		}
 		for _, c := range cols {
@@ -145,7 +145,7 @@ func TestGeocodeTables(t *testing.T) {
 		"CREATE INDEX lst_geocode_queue_next_idx ON lst_geocode_queue (next_at)",
 	} {
 		if !strings.Contains(sql, want) {
-			t.Errorf("002_geocode.sql lacks %q", want)
+			t.Errorf("006_geocode.sql lacks %q", want)
 		}
 	}
 	if strings.Contains(strings.ToLower(sql), "-- +goose down") {
@@ -174,6 +174,29 @@ func TestEnquiriesNoPersonalColumns(t *testing.T) {
 		if strings.Contains(strings.ToLower(sql), bad) {
 			t.Errorf("003_enquiries.sql holds %q", bad)
 		}
+	}
+	assertGuardWords(t, sql)
+}
+
+// TestAlertsMigrationShape pins the alert tables and keeps network
+// identifiers out of them: only keyed hashes of the sign-up keys are stored.
+func TestAlertsMigrationShape(t *testing.T) {
+	sql := readFile(t, "migrations/004_alerts.sql")
+	for _, want := range []string{
+		"CREATE TABLE lst_alerts", "CREATE TABLE lst_alert_sends", "CREATE TABLE lst_alert_limits",
+		"token text NOT NULL UNIQUE", "view_token_hash text UNIQUE", "key_hash text NOT NULL",
+		"previous_status text", "status_changed_at timestamptz",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("004_alerts.sql lacks %q", want)
+		}
+	}
+	body := sqlLineComment.ReplaceAllString(sql, "")
+	if regexp.MustCompile(`(?i)\b(ip|ip_addr\w*|addr_key|net_key)\b`).MatchString(body) {
+		t.Error("004_alerts.sql holds an address column")
+	}
+	if strings.Contains(strings.ToLower(sql), "-- +goose down") {
+		t.Error("migrations are Up only")
 	}
 	assertGuardWords(t, sql)
 }

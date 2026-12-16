@@ -224,3 +224,22 @@ func TestSettingsCredit(t *testing.T) {
 		t.Errorf("credit = %q", got)
 	}
 }
+
+func TestSettingsAlerts(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{}`
+	s := loadSettings()
+	if s.AlertsPath != "/alerts" || s.AlertFrequency != "daily" || s.DigestPerRun != 50 || s.PerVisitorDay != 5 || s.PerNetworkDay != 20 {
+		t.Fatalf("defaults = %+v", s)
+	}
+	h.settings = `{"alerts_path":"/saved-searches","alert_frequency":"weekly","alerts_digest_per_run":"80","alerts_per_visitor_day":9,"alerts_per_network_day":500}`
+	s = loadSettings()
+	if s.AlertsPath != "/saved-searches" || s.AlertFrequency != "weekly" || s.DigestPerRun != 80 || s.PerVisitorDay != 9 || s.PerNetworkDay != 500 {
+		t.Fatalf("overrides = %+v", s)
+	}
+	h.settings = `{"alerts_path":"alerts","alert_frequency":"hourly","alerts_digest_per_run":201,"alerts_per_visitor_day":0,"alerts_per_network_day":1001}`
+	s = loadSettings()
+	if s.AlertsPath != "/alerts" || s.AlertFrequency != "daily" || s.DigestPerRun != 50 || s.PerVisitorDay != 5 || s.PerNetworkDay != 20 {
+		t.Fatalf("invalid values kept: %+v", s)
+	}
+}

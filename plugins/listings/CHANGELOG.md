@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0
+## 0.5.0
 
 - Adds the section `listing_map`: a map of the search results, of one entry, or of the office point.
 - Adds a Map toggle and a split view next to the results of a search section.
@@ -10,7 +10,17 @@
 - Adds the settings `tile_url`, `tile_attribution`, `geocoder`, `geocoder_key`, `site_host`, `office_address`, `default_location_precision` and `area_radius_m`.
 - Adds the permissions `http.fetch` and `site.scripts`, and `allowed_hosts` for the three geocoders; the owner grants them.
 - Adds the Map tab with Retry and Queue all.
-- Adds migration 002 (geocode cache, queue, map pages, `address_hash`).
+- Adds migration `006_geocode.sql` (geocode cache, queue, map pages, `address_hash`).
+
+## 0.4.0
+
+- Adds email alerts for saved searches: an "Email me new matches" form in `listing_search`, double opt-in, instant, daily or weekly digests, and a manage view in the new section `listing_alerts`.
+- Mails new matches, price decreases and entries back on the market; hidden and archived entries are never mailed.
+- Every alert mail ends with manage and unsubscribe links; unsubscribing deletes the alert at once. Unconfirmed alerts are deleted after 7 days; a confirmation is asked again after 12 months and the alert is deleted 14 days later without an answer.
+- Sign-ups are limited per visitor, per network and per email address, and a digest run stays within the hourly mail quota (cron `alerts`, every 15 minutes).
+- Adds the owner-only Alerts tab and fills the Alert matches column of the Inventory tab.
+- Adds the permission `client.key` (sign-up limits only; keyed hashes are stored, never an address), the settings `alerts_path`, `alert_frequency`, `alerts_digest_per_run`, `alerts_per_visitor_day` and `alerts_per_network_day`, the query key `t` and the migration `004_alerts.sql`.
+- The site address must be set for alert mail links. There is no `List-Unsubscribe` header: the mail interface takes none.
 
 ## 0.3.0
 

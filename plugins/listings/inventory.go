@@ -77,7 +77,8 @@ const inventorySQL = `SELECT jsonb_build_object(
     'currency', x.currency, 'price_changed_at', x.price_changed_at, 'listed_at', x.listed_at,
     'days_listed', floor(extract(epoch FROM now() - x.listed_at) / 86400)::int,
     'enquiries', (SELECT count(*) FROM lst_enquiries q WHERE q.entity_id = x.entity_id),
-    'booked', (SELECT count(*) FROM lst_enquiries q WHERE q.entity_id = x.entity_id AND q.status = 'booked')) ORDER BY x.listed_at DESC, x.entity_id)
+    'booked', (SELECT count(*) FROM lst_enquiries q WHERE q.entity_id = x.entity_id AND q.status = 'booked'),
+    'alert_matches', (SELECT count(*) FROM lst_alert_sends m WHERE m.entity_id = x.entity_id)) ORDER BY x.listed_at DESC, x.entity_id)
   FROM (SELECT * FROM lst_entries WHERE ` + invWhere + ` ORDER BY listed_at DESC, entity_id LIMIT $5::int OFFSET $4::int) x), '[]'::jsonb),
  'total', (SELECT count(*) FROM lst_entries WHERE ` + invWhere + `),
  'all', (SELECT count(*) FROM lst_entries),
@@ -97,6 +98,9 @@ func serveInventory(r sdk.HTTPRequest) sdk.HTTPResponse {
 	out["page"] = f.page
 	out["per_page"] = perPage
 	out["currency"] = loadSettings().Currency
+	if r.User != nil {
+		out["role"] = r.User.Role // the page shows the Alerts tab to the owner
+	}
 	out["last_reconciled"] = lastReconciled()
 	return jsonReply(http.StatusOK, out)
 }

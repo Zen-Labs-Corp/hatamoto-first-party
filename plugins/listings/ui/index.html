@@ -12,7 +12,7 @@
       <button id="tab-inventory" type="button" class="tab active">Inventory</button>
       <button id="tab-enquiries" type="button" class="tab">Enquiries</button>
       <button id="tab-map" type="button" class="tab">Map</button>
-      <button id="tab-alerts" type="button" class="tab" disabled title="Coming in a later version">Alerts</button>
+      <button id="tab-alerts" type="button" class="tab" hidden>Alerts</button>
     </nav>
     <p id="notice" class="notice" hidden></p>
 
@@ -78,6 +78,17 @@
           <tbody id="map-rows"></tbody>
         </table>
       </div>
+    <section id="panel-alerts" hidden>
+      <p id="alerts-counts" class="muted"></p>
+      <div class="table-scroll">
+        <table id="alerts">
+          <thead>
+            <tr><th>Email</th><th>Search</th><th>Frequency</th><th>Status</th><th>Created</th><th>Confirmed</th><th>Last mailed</th><th></th></tr>
+          </thead>
+          <tbody id="alerts-rows"></tbody>
+        </table>
+      </div>
+      <div id="alerts-pager" class="row"></div>
     </section>
   </main>
   <script src="/plugin-ui/_sdk/bridge.js"></script>
