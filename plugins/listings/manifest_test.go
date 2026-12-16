@@ -76,6 +76,9 @@ var enquirySettings = map[string]any{
 	"enquiry_form": "listing-enquiry", "owner_email": "", "owner_copy": true, "visit_label": "Viewing",
 }
 
+// searchSettings is every setting of the search phase with its default.
+var searchSettings = map[string]any{"per_page": float64(12), "archived_statuses": "sold,let", "hidden_statuses": "withdrawn"}
+
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
 	if m.Name != "listings" || m.Version != "0.2.0" {
@@ -146,8 +149,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 20 {
-		t.Errorf("%d settings, want 20", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 23 {
+		t.Errorf("%d settings, want 23", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
@@ -167,10 +170,19 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("%s default = %v, want %v", k, p.Default, def)
 		}
 	}
+	for k, def := range searchSettings {
+		p, ok := m.Settings.Properties[k]
+		if !ok {
+			t.Errorf("settings_schema lacks %q", k)
+		} else if p.Default != def {
+			t.Errorf("%s default = %v, want %v", k, p.Default, def)
+		}
+	}
 	for k, p := range m.Settings.Properties {
 		_, scaffold := scaffoldSettings[k]
 		_, enquiry := enquirySettings[k]
-		if !scaffold && !enquiry {
+		_, search := searchSettings[k]
+		if !scaffold && !enquiry && !search {
 			t.Errorf("unexpected setting %q", k)
 		}
 		if p.WriteOnly {

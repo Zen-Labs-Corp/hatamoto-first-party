@@ -1,8 +1,10 @@
 package main
 
 import (
+	"math"
 	"net/mail"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -18,6 +20,10 @@ const (
 	defaultVisitLabel  = "Viewing"
 	maxVisitLabel      = 40
 	maxEmail           = 254
+
+	defaultPerPage = 12
+	maxPerPage     = 48
+	maxStatuses    = 20
 )
 
 // attrDefaults maps each *_attr setting to the attribute name it defaults to
@@ -56,6 +62,10 @@ type settings struct {
 	OwnerEmail  string // address for enquiries without a contact person, "" = none
 	OwnerCopy   bool   // copy the owner on mails to a contact person
 	VisitLabel  string // word for an appointment in the inbox and in mails
+
+	PerPage          int      // search section page size, 1..48
+	ArchivedStatuses []string // statuses an archive page shows; left out elsewhere
+	HiddenStatuses   []string // never shown by the search section
 }
 
 func defaultSettings() settings {
@@ -66,6 +76,7 @@ func defaultSettings() settings {
 	return settings{
 		SchemaSlugs: []string{defaultSlug}, Currency: defaultCurr, Attr: attr,
 		EnquiryForm: defaultEnquiryForm, OwnerCopy: true, VisitLabel: defaultVisitLabel,
+		PerPage: defaultPerPage, ArchivedStatuses: []string{"sold", "let"}, HiddenStatuses: []string{"withdrawn"},
 	}
 }
 
@@ -112,7 +123,54 @@ func readSettings() (settings, bool) {
 	if v := capRunes(plainText(text("visit_label"), false), maxVisitLabel); v != "" {
 		s.VisitLabel = v
 	}
+	if n, ok := perPageValue(raw["per_page"]); ok {
+		s.PerPage = n
+	}
+	if l := parseStatuses(text("archived_statuses")); len(l) > 0 {
+		s.ArchivedStatuses = l
+	}
+	if l := parseStatuses(text("hidden_statuses")); len(l) > 0 {
+		s.HiddenStatuses = l
+	}
 	return s, true
+}
+
+// perPageValue reads the per_page setting: an integer 1..48 as a JSON number
+// or as numeric text.
+func perPageValue(v any) (int, bool) {
+	var f float64
+	switch x := v.(type) {
+	case float64:
+		f = x
+	case string:
+		n, err := strconv.Atoi(strings.TrimSpace(x))
+		if err != nil {
+			return 0, false
+		}
+		f = float64(n)
+	default:
+		return 0, false
+	}
+	if f != math.Trunc(f) || f < 1 || f > maxPerPage {
+		return 0, false
+	}
+	return int(f), true
+}
+
+// parseStatuses reads a comma list: trimmed, capped, deduplicated, at most
+// maxStatuses entries. Empty input gives nil (the caller keeps its default).
+func parseStatuses(text string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, part := range strings.Split(text, ",") {
+		v := capRunes(plainText(part, false), maxTextRunes)
+		if v == "" || seen[v] || len(out) == maxStatuses {
+			continue
+		}
+		seen[v] = true
+		out = append(out, v)
+	}
+	return out
 }
 
 // validEmail reports whether s is one plain address (no display name).

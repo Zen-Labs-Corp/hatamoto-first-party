@@ -55,6 +55,9 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `owner_email` | empty | Address that gets enquiries without a usable contact person, and the owner copies. Empty: such enquiries are stored in the inbox without mail. |
 | `owner_copy` | on | Send the owner address a copy of each enquiry mailed to a contact person. |
 | `visit_label` | `Viewing` | Word for an appointment in the inbox column, the confirm button and the mails. |
+| `per_page` | `12` | Results per page of a search section that does not set its own (1 to 48). |
+| `archived_statuses` | `sold,let` | Comma list. Shown only on a search section whose fixed status names them; left out of every other search section. |
+| `hidden_statuses` | `withdrawn` | Comma list. Never shown by a search section. |
 
 A missing or invalid value falls back to the default of that key.
 

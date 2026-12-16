@@ -129,3 +129,35 @@ func TestValidEmail(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingsSearch(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{}`
+	s := loadSettings()
+	if s.PerPage != 12 || !slices.Equal(s.ArchivedStatuses, []string{"sold", "let"}) || !slices.Equal(s.HiddenStatuses, []string{"withdrawn"}) {
+		t.Fatalf("defaults = %+v", s)
+	}
+	h.settings = `{"per_page":24,"archived_statuses":"sold, let ,,sold","hidden_statuses":"draft,gone"}`
+	s = loadSettings()
+	if s.PerPage != 24 || !slices.Equal(s.ArchivedStatuses, []string{"sold", "let"}) || !slices.Equal(s.HiddenStatuses, []string{"draft", "gone"}) {
+		t.Fatalf("overrides = %+v", s)
+	}
+	h.settings = `{"per_page":"30"}`
+	if s = loadSettings(); s.PerPage != 30 {
+		t.Errorf("numeric text per_page = %d", s.PerPage)
+	}
+	for _, bad := range []string{`0`, `49`, `"x"`, `12.5`, `null`, `true`} {
+		h.settings = `{"per_page":` + bad + `,"archived_statuses":" , ","hidden_statuses":5}`
+		s = loadSettings()
+		if s.PerPage != 12 || !slices.Equal(s.ArchivedStatuses, []string{"sold", "let"}) || !slices.Equal(s.HiddenStatuses, []string{"withdrawn"}) {
+			t.Errorf("per_page %s: %+v", bad, s)
+		}
+	}
+	many := make([]string, 30)
+	for i := range many {
+		many[i] = "s" + strings.Repeat("x", i)
+	}
+	if got := parseStatuses(strings.Join(many, ",")); len(got) != maxStatuses {
+		t.Errorf("%d statuses kept, want %d", len(got), maxStatuses)
+	}
+}
