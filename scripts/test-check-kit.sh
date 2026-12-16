@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-check-kit.sh - prove scripts/check-kit.sh refuses broken kits: copies
-# kits/hn, what it reads from plugins/hn, scripts/kit-theme-sections.txt and scripts/kit-free-sections.txt into a
+# kits/hn, what it reads from plugins/hn, scripts/kit-theme-sections.txt and scripts/kit-free-sections.txt and scripts/kit-planned-sections.txt into a
 # throwaway repo (plus plugins/cart/kit-schemas/product.json for the kit-schemas cases), applies one mutation at a time (to the kit, or to plugins/hn/plugin.json) and expects exit 1 with the named step failing.
 #
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
@@ -17,7 +17,7 @@ r=$tmp/r
 fixture() { # a fresh throwaway repo at $r
   rm -rf "$r"
   mkdir -p "$r/scripts" "$r/plugins/hn" "$r/kits"
-  cp scripts/check-kit.sh scripts/hatamoto-bin.sh scripts/kit-theme-sections.txt scripts/kit-anchor-plugins.txt scripts/kit-free-sections.txt "$r/scripts/"
+  cp scripts/check-kit.sh scripts/hatamoto-bin.sh scripts/kit-theme-sections.txt scripts/kit-anchor-plugins.txt scripts/kit-free-sections.txt scripts/kit-planned-sections.txt "$r/scripts/"
   cp .hatamoto-core "$r/"
   cp -r plugins/hn/plugin.json plugins/hn/schemas plugins/hn/sections "$r/plugins/hn/"
   cp -r kits/hn "$r/kits/hn"
@@ -164,6 +164,17 @@ out=$(cd "$r" && scripts/check-kit.sh kits/hn 2>&1) && ! grep -q 'not built yet'
 # CHECK_KIT_STRICT=1: a pending section fails; a built one passes
 fixture; echo "hn hn_soon" >>"$r/scripts/kit-free-sections.txt"; mutate "$soon"; CHECK_KIT_STRICT=1 expect_fail "strict mode fails a pending section" 'FAIL  sections .*pending section of hn'
 fixture; echo "hn hn_soon" >>"$r/scripts/kit-free-sections.txt"; mutate "$soon"; : >"$r/plugins/hn/sections/hn_soon.html"; CHECK_KIT_STRICT=1 passes "strict mode passes a built section"
+
+# planned sections (scripts/kit-planned-sections.txt): pass step 5 with a note while not built, strict fails them,
+# and they are not free in step 6
+fixture; echo "hn hn_soon" >>"$r/scripts/kit-planned-sections.txt"; mutate "$soon"
+out=$(cd "$r" && scripts/check-kit.sh kits/hn 2>&1) && grep -q '^ *note: hn page extra uses hn hn_soon, declared in kit-planned-sections.txt, not built yet' <<<"$out" \
+  && echo "ok   planned section of a kit plugin, not built yet, passes with a note" \
+  || { echo "FAIL planned section not built yet: $out"; fails=$((fails + 1)); }
+fixture; echo "hn hn_soon" >>"$r/scripts/kit-planned-sections.txt"; mutate "$soon"
+CHECK_KIT_STRICT=1 expect_fail "strict mode fails a planned section" 'FAIL  sections .*declared in kit-planned-sections.txt'
+fixture; echo "other hn_soon" >>"$r/scripts/kit-planned-sections.txt"; mutate "$soon"; expect_fail "planned section of a plugin not in the kit" 'FAIL  sections'
+fixture; echo "hn hn_userbar" >>"$r/scripts/kit-planned-sections.txt"; mutate "$free_bar"; expect_fail "a planned section is not free on a page that is no page path" 'FAIL  page parity'
 
 # theme sections (scripts/kit-theme-sections.txt): only for themes the kit names
 fixture; mutate '.themes += [{"name":"yuugen","range":"^0.1"}] | (.pages[] | select(.slug == "faq")).blocks += [{"type":"room_cards","props":{}}]'
