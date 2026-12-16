@@ -544,10 +544,11 @@ func processClaim(p provider, s nlSettings, key []byte, rows []queueRow, bodies 
 				}
 				handled[res.SendID] = true
 				if res.Reason == "postmark_template" {
-					// Postmark does not know the template: forget it and send the
-					// rest of this claim plain; the next tick stores it again.
+					// Postmark failed a send with the template (gone, or a model it
+					// refuses): this issue goes plain from now on, so the rows do
+					// not burn attempts on a template that keeps failing.
 					if k, ok := aliasOf[res.SendID]; ok && shares[k].ok {
-						sp.forget(k.issue, shares[k].alias)
+						sp.refuse(k.issue, shares[k].alias)
 						shares[k] = shareVal{}
 					}
 				}

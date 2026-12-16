@@ -17,6 +17,7 @@ type pmFake struct {
 	posted          map[string]int               // hm_send code -> times posted to any send endpoint
 	accepted        map[string]string            // code -> MessageID, searchable
 	recipients      map[string]string            // code -> recipient, for the search answer
+	rejectSend      int                          // error code for every row of a template send, when non-zero
 	searchErr       int                          // status for GET /messages/outbound when non-zero
 	reqs            []fetchReq
 }
@@ -53,6 +54,10 @@ func (f *pmFake) answer(r fetchReq) fetchResp {
 		}
 		rows := make([]map[string]any, len(in.Messages))
 		for i, m := range in.Messages {
+			if f.rejectSend != 0 {
+				rows[i] = map[string]any{"ErrorCode": f.rejectSend, "Message": "refused"}
+				continue
+			}
 			if _, ok := f.templates[m.TemplateAlias]; !ok {
 				rows[i] = map[string]any{"ErrorCode": 1101, "Message": "template not found"}
 				continue

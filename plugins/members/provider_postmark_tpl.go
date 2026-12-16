@@ -17,6 +17,8 @@ type sharer interface {
 	share(issueID int64, variant string, sb sharedBody, b *budget) (alias string, ok bool)
 	// forget drops the cached answer for alias (the provider no longer knows it).
 	forget(issueID int64, alias string)
+	// refuse marks the issue's template as unusable: its mail goes plain.
+	refuse(issueID int64, alias string)
 }
 
 // cleaner deletes what the provider stored for issues that are over.
@@ -137,6 +139,12 @@ func fetchWhy(r fetchResp) string {
 
 func (p postmark) forget(issueID int64, alias string) {
 	_ = callHost(sdk.FnKVDelete, map[string]any{"key": pmTplKey(issueID, alias)}, nil)
+}
+
+// refuse caches "no" for alias: Postmark failed a send with it, so asking again
+// would only fail again.
+func (p postmark) refuse(issueID int64, alias string) {
+	kvPut(pmTplKey(issueID, alias), "no")
 }
 
 // sqlOverIssues keeps the issue ids that are over or gone: only an issue that

@@ -134,3 +134,34 @@ func TestQueuePostmarkTemplateUsesIssueSubject(t *testing.T) {
 		}
 	}
 }
+
+// TestQueuePostmarkSendTimeTemplateErrorGoesPlain: Postmark refuses every
+// template send (11xx) although the template exists. The issue goes plain
+// instead of failing its readers after five attempts.
+func TestQueuePostmarkSendTimeTemplateErrorGoesPlain(t *testing.T) {
+	_, m, f := paceFixture(t, 40)
+	f.rejectSend = 1120
+	clock, off := now, time.Duration(0)
+	now = func() time.Time { return clock().Add(off) }
+	t.Cleanup(func() { now = clock })
+	tplSends := func() (n int) {
+		for _, r := range f.reqs {
+			if r.Method == "POST" && r.URL == pmTplURL {
+				n++
+			}
+		}
+		return n
+	}
+	sendTick(newBudget())
+	first := tplSends()
+	for i := 0; i < 5; i++ {
+		off += 2 * time.Minute // past each retry delay
+		sendTick(newBudget())
+	}
+	if m.count("failed") != 0 || m.count("sent") == 0 {
+		t.Fatalf("rows %s", m.states())
+	}
+	if n := tplSends(); n != first {
+		t.Fatalf("%d template sends after the first tick, want none", n-first)
+	}
+}
