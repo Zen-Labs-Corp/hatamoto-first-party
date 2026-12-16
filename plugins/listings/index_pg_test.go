@@ -195,3 +195,34 @@ func TestPGStatusHistoryRule(t *testing.T) {
 		t.Fatal("same-status upsert moved the history")
 	}
 }
+
+// TestPGUpsertKeepsRatings: rating_avg, rating_count and claimed belong to
+// other writers; a re-upsert replaces refs and search_text and leaves them.
+func TestPGUpsertKeepsRatings(t *testing.T) {
+	e := openPG(t)
+	up := func(version int, refs []string, text string) {
+		t.Helper()
+		r := entryRow{EntityID: "l1", SchemaSlug: "listing", Name: "L", Version: version, LocationPrecision: "area",
+			Facets: map[string]any{}, Refs: refs, Ancestors: []string{"p1"}, SearchText: text,
+			LD: &entryLD{Type: "Thing"}}
+		if err := upsertRows([]entryRow{r}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	up(1, []string{"c1"}, "one")
+	seed(t, e, `UPDATE lst_entries SET rating_avg = 4.3, rating_count = 21, claimed = true WHERE entity_id = 'l1'`)
+	up(2, []string{"c2", "c3"}, "two")
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE entity_id = 'l1' AND rating_avg = 4.3 AND rating_count = 21 AND claimed`); n != 1 {
+		t.Fatal("re-upsert reset the rating columns or claimed")
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE entity_id = 'l1' AND refs = ARRAY['c2','c3'] AND ancestors = ARRAY['p1'] AND search_text = 'two' AND ld->>'type' = 'Thing'`); n != 1 {
+		t.Fatal("refs, ancestors, search_text or ld not updated")
+	}
+	// A nil row (no refs) stores the defaults, not NULL.
+	if err := upsertRows([]entryRow{{EntityID: "l2", SchemaSlug: "listing", Name: "L2", Version: 1, LocationPrecision: "area", Facets: map[string]any{}}}); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE entity_id = 'l2' AND refs = '{}' AND ancestors = '{}' AND search_text = '' AND ld IS NULL AND rating_avg IS NULL AND rating_count = 0 AND NOT claimed`); n != 1 {
+		t.Fatal("defaults not stored for an entry without refs")
+	}
+}

@@ -50,6 +50,24 @@ type entryRow struct {
 	Path              string         `json:"path"`
 	Photo             string         `json:"photo"`
 	AddressHash       string         `json:"address_hash"`
+	Refs              []string       `json:"refs"`
+	Ancestors         []string       `json:"ancestors"`
+	SearchText        string         `json:"search_text"`
+	LD                *entryLD       `json:"ld"`
+}
+
+// entryLD is what the structured-data filter needs besides the indexed
+// columns: the schema.org type and the opening hours.
+type entryLD struct {
+	Type  string     `json:"type,omitempty"`
+	Hours []hoursRow `json:"hours,omitempty"`
+}
+
+// hoursRow is one opening-hours rule: day names, then opens and closes as HH:MM.
+type hoursRow struct {
+	Days   []string `json:"days"`
+	Opens  string   `json:"opens"`
+	Closes string   `json:"closes"`
 }
 
 const (
@@ -284,9 +302,9 @@ func priceMinor(v any) *int64 {
 	return &out
 }
 
-const upsertSQL = `INSERT INTO lst_entries AS le (entity_id, schema_slug, status, market, price_minor, currency, featured, area_id, contact_id, latitude, longitude, location_precision, published, facets, name, listed_at, version, path, photo, address_hash, updated_at)
-SELECT r.entity_id, r.schema_slug, r.status, r.market, r.price_minor, r.currency, r.featured, r.area_id, r.contact_id, r.latitude, r.longitude, r.location_precision, true, COALESCE(r.facets, '{}'::jsonb), r.name, COALESCE(r.listed_at, now()), r.version, COALESCE(r.path, ''), COALESCE(r.photo, ''), COALESCE(r.address_hash, ''), now()
-FROM jsonb_to_recordset($1::jsonb) AS r(entity_id text, schema_slug text, status text, market text, price_minor bigint, currency text, featured boolean, area_id text, contact_id text, latitude double precision, longitude double precision, location_precision text, facets jsonb, name text, listed_at timestamptz, version integer, path text, photo text, address_hash text)
+const upsertSQL = `INSERT INTO lst_entries AS le (entity_id, schema_slug, status, market, price_minor, currency, featured, area_id, contact_id, latitude, longitude, location_precision, published, facets, name, listed_at, version, path, photo, address_hash, refs, ancestors, search_text, ld, updated_at)
+SELECT r.entity_id, r.schema_slug, r.status, r.market, r.price_minor, r.currency, r.featured, r.area_id, r.contact_id, r.latitude, r.longitude, r.location_precision, true, COALESCE(r.facets, '{}'::jsonb), r.name, COALESCE(r.listed_at, now()), r.version, COALESCE(r.path, ''), COALESCE(r.photo, ''), COALESCE(r.address_hash, ''), COALESCE(r.refs, '{}'), COALESCE(r.ancestors, '{}'), COALESCE(r.search_text, ''), r.ld, now()
+FROM jsonb_to_recordset($1::jsonb) AS r(entity_id text, schema_slug text, status text, market text, price_minor bigint, currency text, featured boolean, area_id text, contact_id text, latitude double precision, longitude double precision, location_precision text, facets jsonb, name text, listed_at timestamptz, version integer, path text, photo text, address_hash text, refs text[], ancestors text[], search_text text, ld jsonb)
 ON CONFLICT (entity_id) DO UPDATE SET
  previous_price_minor = CASE WHEN le.price_minor IS NOT NULL AND EXCLUDED.price_minor IS NOT NULL AND le.price_minor IS DISTINCT FROM EXCLUDED.price_minor THEN le.price_minor ELSE le.previous_price_minor END,
  price_changed_at = CASE WHEN le.price_minor IS NOT NULL AND EXCLUDED.price_minor IS NOT NULL AND le.price_minor IS DISTINCT FROM EXCLUDED.price_minor THEN now() ELSE le.price_changed_at END,
@@ -295,7 +313,8 @@ ON CONFLICT (entity_id) DO UPDATE SET
  schema_slug = EXCLUDED.schema_slug, status = EXCLUDED.status, market = EXCLUDED.market, price_minor = EXCLUDED.price_minor, currency = EXCLUDED.currency,
  featured = EXCLUDED.featured, area_id = EXCLUDED.area_id, contact_id = EXCLUDED.contact_id, latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude,
  location_precision = EXCLUDED.location_precision, published = true, facets = EXCLUDED.facets, name = EXCLUDED.name,
- listed_at = le.listed_at, version = EXCLUDED.version, path = EXCLUDED.path, photo = EXCLUDED.photo, address_hash = EXCLUDED.address_hash, updated_at = now()
+ listed_at = le.listed_at, version = EXCLUDED.version, path = EXCLUDED.path, photo = EXCLUDED.photo, address_hash = EXCLUDED.address_hash,
+ refs = EXCLUDED.refs, ancestors = EXCLUDED.ancestors, search_text = EXCLUDED.search_text, ld = EXCLUDED.ld, updated_at = now()
 WHERE EXCLUDED.version >= le.version`
 
 // upsertRows writes the rows in statements of at most maxChunkBytes of encoded
