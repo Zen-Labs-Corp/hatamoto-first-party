@@ -57,9 +57,18 @@ p=$(jq -r '.[] | . as $fm | $fm.slug as $slug
   | .[]' "$f")
 [ -z "$p" ] && ok A3x "file limits, form settings, field names" || bad A3x "$p"
 
-# A4: neutral names in sections 5 and 6
-p=$( { names "$c" 5; names "$c" 6; } | grep -iE 'car|vehicle|make|model|mileage|dealer|forecourt|motor' || true)
-[ -z "$p" ] && ok A4 "no dealer word in the Name column of sections 5 and 6" || bad A4 "$p"
+# A4: neutral names in the Name column of sections 5 and 6 and in every `reply_` name in their Notes; the owner-confirmed exception is a named allow list
+allow='test_drive|part_exchange|reply_test_drive|reply_part_exchange'
+p=""
+for n in test_drive part_exchange reply_test_drive reply_part_exchange; do
+  { names "$c" 5; names "$c" 6; } | grep -qx "$n" || grep -qF "\`$n\`" <(awk '/^## [56]\./ { on = 1; next } /^## / { on = 0 } on' "$c") || p="$p"$'\n'"allowed name $n is not in sections 5 or 6"
+done
+w=$(awk -F'|' '/^## /{on = ($0 ~ /^## [56]\./)} on && /^\| / && !/^\| Name / && !/^\|---/ { print $2 }' "$c" \
+  | sed -E "s/\\b($allow)\\b//g" | grep -iE 'car|vehicle|make|model|mileage|dealer|forecourt|motor|drive|exchange' || true)
+r=$(awk '/^## [56]\./ { on = 1; next } /^## / { on = 0 } on' "$c" | grep -o 'reply_[a-z_<>]*' | sort -u | grep -Evx "reply_info|reply_finance|reply_<kind>|reply_(${allow//|/|})" || true)
+[ -z "$r" ] || p="$p"$'\n'"unexpected reply_ name: $r"
+[ -z "$w" ] || p="$p"$'\n'"dealer word outside the allow list: $w"
+[ -z "$p" ] && ok A4 "no dealer word in sections 5 and 6 beyond $allow" || bad A4 "${p#$'\n'}"
 
 # A5: against listings CONTRACT.md: the 15 query keys, listings-owned props, default attrs
 p=""

@@ -1,6 +1,6 @@
 # Dealer contract
 
-Canonical names for the dealer kit, its site type and the listings additions it needs. Append only once merged; never rename or renumber. Realty names (`plugins/listings/CONTRACT.md`) are reused unchanged. Dealer words live here, in kit schema titles, form labels, section props and the theme, never in `plugins/listings`.
+Canonical names for the dealer kit, its site type and the listings additions it needs. Append only once merged; never rename or renumber. Realty names (`plugins/listings/CONTRACT.md`) are reused unchanged. Dealer words live here, in kit schema titles, form labels, section props and the theme, never in `plugins/listings`. The one exception, confirmed by the owner on 2026-12-10: the kind ids `test_drive` and `part_exchange` and the `reply_` settings derived from them (`reply_test_drive`, `reply_part_exchange`) are the only dealer-flavoured neutral names. `check-contract.sh` A4 allows exactly these.
 
 The Owner column names the part that ships each item: `listings` (merged, realty), `listings-facets`, `listings-forms-credit`, `dealer-kit`, `site-type-dealer`, `realty-theme-dealer`.
 
@@ -133,9 +133,9 @@ Neutral names appended to `listings`. The Name column never holds a dealer word;
 | Name | Label | Owner | Notes |
 |---|---|---|---|
 | `info` | Ask a question | listings | realty kind; never `question` |
-| `test_drive` | Book a test drive | listings-forms-credit | appended kind |
-| `finance` | Finance enquiry | listings-forms-credit | appended kind |
-| `part_exchange` | Part exchange | listings-forms-credit | appended kind |
+| `test_drive` | Book a test drive | listings-forms-credit | appended kind, motor |
+| `finance` | Finance enquiry | listings-forms-credit | appended kind, motor |
+| `part_exchange` | Part exchange | listings-forms-credit | appended kind, motor |
 | `new` | New | listings | enquiry status |
 | `contacted` | Contacted | listings | enquiry status |
 | `booked` | Appointment booked | listings | enquiry status; the admin label is already merged |
