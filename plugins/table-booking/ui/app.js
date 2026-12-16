@@ -1,5 +1,7 @@
 // Table booking admin page: Setup (services, areas, tables, combinations,
-// closed dates, payment rules, experiences) and Menus (QR code posters). It runs in a sandboxed iframe and reaches the plugin only
+// closed dates, payment rules, experiences), Bookings (a day's list with the
+// money row: no-show, charge, refund) and Menus (QR code posters). It runs in a
+// sandboxed iframe and reaches the plugin only
 // through hatamoto.route. Text is set with textContent or value, never as
 // markup.
 const $ = (sel) => document.querySelector(sel);
@@ -28,6 +30,21 @@ const STRINGS = {
   testMode: "Test mode",
   newRow: "New", wholeDay: "Whole day", chooseArea: "Choose an area",
   truncated: "More rows exist than are listed. Delete rows you no longer need.",
+  noBookings: "No bookings this day.", noName: "Guest", bookingsMore: "More bookings exist than are listed.",
+  noShow: "No-show", noShowArmed: "Confirm no-show", noShowHint: "Click Confirm no-show to mark the guest as not arrived.",
+  refund: "Refund", refundArmed: "Confirm refund", refundHint: "Click Confirm refund to give back what the guest paid.",
+  chargeArmed: "Charge now", chargeHint: "Click Charge now to take the no-show fee from the saved card.",
+  dateLabel: "Day", statusNoShow: "no-show", statusCancelled: "cancelled",
+  cardSaved: "Card saved, ", feeSuffix: " no-show fee", feeCharged: "No-show fee charged: ", feeLink: "Payment link sent for the no-show fee: ",
+  depositPaid: "Deposit ", takeOff: " paid: take off the bill", paid: "Paid ", refunded: "Refunded ",
+  outcome: {
+    marked: "Marked as a no-show.", charged: "The fee was charged.",
+    link_sent: "The bank asked for confirmation: the guest was emailed a payment link.",
+    declined: "The card was declined.", already: "A fee was charged already or is in progress.",
+    not_allowed: "This booking cannot be charged.", not_configured: "The Stripe keys are missing.",
+    unavailable: "Stripe did not answer. Try again later.",
+    refunded: "Refunded.", queued: "The refund is queued and will be retried.", nothing: "Nothing to refund.",
+  },
   noneYet: "Nothing here yet.", needAreas: "Add an area first.", needTables: "Add tables first.",
   modeTables: "Tables", modeCovers: "Covers only",
   hint: {
@@ -117,7 +134,7 @@ FIELDS.experiences = [
   { k: "online", t: "bool", label: "Online" },
 ];
 
-const state = { status: null, rows: {}, truncated: {}, menus: null, tableLabels: [] };
+const state = { status: null, rows: {}, truncated: {}, menus: null, tableLabels: [], bookings: null };
 
 // Only a PNG data: URI is ever set as an image source: nothing is fetched.
 const QR_PREFIX = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
@@ -507,19 +524,114 @@ async function openMenus() {
   renderMenus();
 }
 
+// --- Bookings: one day with the money row. Amounts are shown from minor units
+// as the server sent them; nothing is computed here and the server decides
+// what may be charged or refunded.
+
+const SYMBOLS = { EUR: "\u20ac", USD: "$", GBP: "\u00a3" };
+
+// moneyText shows minor units for display only: 4000 with exp 2 is the euro sign and 40.
+function moneyText(cents, cur, exp) {
+  if (!Number.isSafeInteger(cents) || cents < 0) return "?";
+  let t = centsText(cents, exp);
+  if (exp > 0 && /^\d+\.0+$/.test(t)) t = t.slice(0, t.indexOf("."));
+  return SYMBOLS[cur] ? SYMBOLS[cur] + t : `${t} ${cur}`;
+}
+
+function moneyRows(b, kinds, statuses) {
+  return (b.money || []).filter((m) => kinds.includes(m.kind) && statuses.includes(m.status));
+}
+
+const sumOf = (rows) => rows.reduce((n, m) => n + m.amount, 0);
+
+// moneyLine is the sentence under a booking: what the guest paid or agreed to.
+function moneyLine(b, d) {
+  const m = (cents) => moneyText(cents, b.currency || d.currency, d.exp);
+  const parts = [];
+  const feePaid = moneyRows(b, ["fee"], ["paid"]);
+  if (feePaid.length) parts.push(STRINGS.feeCharged + m(sumOf(feePaid)));
+  else if (moneyRows(b, ["fee"], ["requires_action"]).length) parts.push(STRINGS.feeLink + m(b.noshow_fee_cents));
+  else if (b.pay_kind === "guarantee" && moneyRows(b, ["guarantee"], ["saved"]).length) parts.push(STRINGS.cardSaved + m(b.noshow_fee_cents) + STRINGS.feeSuffix);
+  const deposit = moneyRows(b, ["deposit"], ["paid"]);
+  if (deposit.length) parts.push(STRINGS.depositPaid + m(sumOf(deposit)) + STRINGS.takeOff);
+  const prepaid = moneyRows(b, ["prepaid"], ["paid"]);
+  if (prepaid.length) parts.push(STRINGS.paid + m(sumOf(prepaid)));
+  if (b.refunded_cents > 0) parts.push(STRINGS.refunded + m(b.refunded_cents));
+  return parts.join(". ");
+}
+
+function bookingRow(b, d) {
+  const isOwner = state.status && state.status.role === "owner";
+  const label = `${b.time} ${b.name || STRINGS.noName} ${b.party}${(b.tables || []).length ? " " + b.tables.join("+") : ""}`;
+  const tag = b.status === "no_show" ? STRINGS.statusNoShow : b.status === "cancelled" ? STRINGS.statusCancelled : "";
+  const buttons = [];
+  const lock = (on) => buttons.forEach((x) => { x.disabled = on; });
+  // act runs one desk action with the row locked, shows the outcome and reloads.
+  const act = (method, path, body) => async () => {
+    lock(true);
+    try {
+      const res = await run(() => api(method, path, body));
+      if (res) {
+        await run(() => openBookings(d.date));
+        say(STRINGS.outcome[res.status] || res.status);
+      }
+    } finally { lock(false); }
+  };
+  if (b.status === "confirmed" && b.starts <= Date.now() / 1000) {
+    buttons.push(confirmButton(STRINGS.noShow, STRINGS.noShowArmed, STRINGS.noShowHint, act("POST", `/admin/bookings/${b.id}/no-show`, { charge: false })));
+  }
+  if (b.chargeable) {
+    const fee = moneyText(b.noshow_fee_cents, b.currency || d.currency, d.exp);
+    buttons.push(confirmButton(`Charge ${fee}?`, STRINGS.chargeArmed, STRINGS.chargeHint, act("POST", `/admin/bookings/${b.id}/no-show`, { charge: true })));
+  }
+  if (isOwner && b.refundable) {
+    buttons.push(confirmButton(STRINGS.refund, STRINGS.refundArmed, STRINGS.refundHint, act("POST", `/admin/bookings/${b.id}/refund`, {})));
+  }
+  return el("li", { className: "booking" },
+    el("div", { className: "line", textContent: tag ? `${label} (${tag})` : label }),
+    el("div", { className: "money muted", textContent: moneyLine(b, d) }),
+    el("div", { className: "actions" }, ...buttons));
+}
+
+function renderBookings() {
+  const d = state.bookings;
+  const day = el("input", { type: "date", value: d.date });
+  day.addEventListener("change", () => run(() => openBookings(day.value)));
+  const list = el("ul", { className: "bookings" }, ...d.rows.map((b) => bookingRow(b, d)));
+  const kids = [el("label", {}, STRINGS.dateLabel + " ", day)];
+  kids.push(d.rows.length ? list : el("p", { className: "muted", textContent: STRINGS.noBookings }));
+  if (d.truncated) kids.push(el("p", { className: "muted", textContent: STRINGS.bookingsMore }));
+  $("#panel-bookings").replaceChildren(...kids);
+}
+
+async function openBookings(date) {
+  let data;
+  try {
+    data = await api("GET", "/admin/bookings" + (date ? `?date=${encodeURIComponent(date)}` : ""));
+  } catch (e) {
+    say(e.status === undefined || e.status === 503 ? STRINGS.grantDb : e.message || STRINGS.unavailable, true);
+    return;
+  }
+  const exp = Number.isInteger(data.currency_exp) && data.currency_exp >= 0 && data.currency_exp <= 3 ? data.currency_exp : 2;
+  state.bookings = { date: data.date, currency: data.currency, exp, rows: data.rows || [], truncated: Boolean(data.truncated) };
+  renderBookings();
+}
+
 function showTab(name) {
   leavePoster();
-  for (const t of ["setup", "menus"]) {
+  for (const t of ["setup", "bookings", "menus"]) {
     $(`#tab-${t}`).classList.toggle("active", t === name);
     $(`#panel-${t}`).hidden = t !== name;
   }
   if (name === "menus") return openMenus();
+  if (name === "bookings") { say(""); return openBookings(state.bookings && state.bookings.date); }
   say("");
   return undefined;
 }
 
 const started = hatamoto.ready.then(async () => {
   $("#tab-setup").addEventListener("click", () => showTab("setup"));
+  $("#tab-bookings").addEventListener("click", () => showTab("bookings"));
   $("#tab-menus").addEventListener("click", () => showTab("menus"));
   try {
     state.status = await api("GET", "/admin/status");
@@ -535,5 +647,5 @@ const started = hatamoto.ready.then(async () => {
 });
 
 if (typeof module !== "undefined") {
-  module.exports = { state, started, openSetup, openMenus, showTab, section, save, remove, reload, confirmButton, FIELDS, KINDS, STRINGS, parseMoney, centsText };
+  module.exports = { state, started, openSetup, openMenus, openBookings, showTab, section, save, remove, reload, confirmButton, FIELDS, KINDS, STRINGS, parseMoney, centsText };
 }

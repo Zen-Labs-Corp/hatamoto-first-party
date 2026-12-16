@@ -116,10 +116,11 @@ const posts = (ctx) => ctx.routes.filter((r) => r.method === "POST");
   assert.ok(!/\sstyle\s*=/i.test(html), "no style attribute");
   assert.ok(!/\son[a-z]+\s*=/i.test(html), "no on* attribute");
 
-  // 2. two tabs: Setup and Menus
+  // 2. three tabs: Setup, Bookings and Menus
   assert.ok(html.includes('id="tab-setup"'));
+  assert.ok(html.includes('id="tab-bookings"') && html.includes('id="panel-bookings"'));
   assert.ok(html.includes('id="tab-menus"') && html.includes('id="panel-menus"'));
-  for (const t of ["today", "bookings", "private", "gift"]) assert.ok(!html.includes(`id="tab-${t}`), `no ${t} tab`);
+  for (const t of ["today", "private", "gift"]) assert.ok(!html.includes(`id="tab-${t}`), `no ${t} tab`);
   // nothing remote: no absolute address in the served files
   const css = fs.readFileSync(path.join(__dirname, "..", "ui", "app.css"), "utf8");
   for (const [name, text] of [["index.html", html], ["app.js", src], ["app.css", css]]) {
@@ -420,6 +421,90 @@ const posts = (ctx) => ctx.routes.filter((r) => r.method === "POST");
   assert.equal(warns(ctx), 0, "no payments set up: no warning");
   ctx = await load({ status: () => reply(200, { ok: true, role: "owner", counts: {} }) });
   assert.equal(warns(ctx), 0, "an older status answer shows no warning");
+
+  // 23. the Bookings tab: the money row, the desk buttons and who sees them
+  const EUR = "\u20ac";
+  const DAY = {
+    ok: true, date: "2027-01-15", currency: "EUR", currency_exp: 2, truncated: false,
+    rows: [
+      { id: 11, time: "19:00", starts: 500, name: "Mendes", party: 2, tables: ["T6"], status: "no_show", pay_kind: "guarantee", currency: "EUR", noshow_fee_cents: 4000,
+        paid_cents: 0, refunded_cents: 0, chargeable: true, refundable: false, money: [{ kind: "guarantee", status: "saved", amount: 0, refunded: 0 }] },
+      { id: 12, time: "19:30", starts: 500, name: "Costa", party: 4, tables: ["T2", "T3"], status: "confirmed", pay_kind: "deposit", currency: "EUR", noshow_fee_cents: 0,
+        paid_cents: 6000, refunded_cents: 0, chargeable: false, refundable: true, money: [{ kind: "deposit", status: "paid", amount: 6000, refunded: 0 }] },
+      { id: 13, time: "20:00", starts: 5000000, name: "Dias", party: 2, tables: [], status: "confirmed", pay_kind: "prepaid", currency: "EUR", noshow_fee_cents: 0,
+        paid_cents: 17000, refunded_cents: 6000, chargeable: false, refundable: false, money: [{ kind: "prepaid", status: "refund_due", amount: 17000, refunded: 6000 }, { kind: "prepaid", status: "paid", amount: 17000, refunded: 0 }] },
+    ],
+  };
+  let charged = { status: "charged" };
+  const dayAnswer = (m, p, body) => {
+    if (m === "GET" && p.startsWith("/admin/bookings")) return reply(200, DAY);
+    if (m === "POST" && /^\/admin\/bookings\/\d+\/(no-show|refund)$/.test(p)) return reply(200, charged);
+    return standard(m, p, body);
+  };
+  const openDay = async (role) => {
+    const c = await load({ respond: dayAnswer, status: () => reply(200, { ...STATUS, role }) });
+    await c.els["#tab-bookings"].handlers.click();
+    return c;
+  };
+  const dayButtons = (c) => find(c.els["#panel-bookings"], (n) => n.tag === "button").map((n) => n.textContent);
+  ctx = await openDay("editor");
+  assert.equal(ctx.els["#panel-bookings"].hidden, false);
+  assert.equal(ctx.els["#panel-setup"].hidden, true);
+  assert.ok(ctx.routes.some((r) => r.method === "GET" && r.p === "/admin/bookings"), "today is the server's default");
+  let dayText = textOf(ctx.els["#panel-bookings"]);
+  assert.ok(dayText.includes("19:00 Mendes 2 T6 (no-show)"), dayText);
+  assert.ok(dayText.includes(`Card saved, ${EUR}40 no-show fee`), "4000 with exp 2 shows as 40");
+  assert.ok(dayText.includes(`Deposit ${EUR}60 paid: take off the bill`));
+  assert.ok(dayText.includes(`Refunded ${EUR}60`) && dayText.includes(`Paid ${EUR}170`));
+  assert.ok(dayText.includes("19:30 Costa 4 T2+T3"));
+  same(dayButtons(ctx), ["Charge " + EUR + "40?", "No-show"], "an editor sees Charge and No-show, never Refund; No-show only after the start");
+  ctx = await openDay("owner");
+  same(dayButtons(ctx), ["Charge " + EUR + "40?", "No-show", "Refund"]);
+  assert.equal(find(ctx.els["#panel-bookings"], (n) => n.type === "date")[0].value, "2027-01-15");
+  // a charge needs the second click, posts {charge:true} and shows the outcome
+  let chargeBtn = find(ctx.els["#panel-bookings"], (n) => n.tag === "button" && n.textContent === "Charge " + EUR + "40?")[0];
+  await chargeBtn.handlers.click();
+  assert.equal(posts(ctx).length, 0, "the first click only arms");
+  assert.equal(chargeBtn.textContent, "Charge now");
+  ctx.tick(1000);
+  charged = { status: "link_sent" };
+  await chargeBtn.handlers.click();
+  same(posts(ctx).map((r) => [r.p, r.body]), [["/admin/bookings/11/no-show", { charge: true }]]);
+  assert.equal(ctx.notice.textContent, ctx.api.STRINGS.outcome.link_sent);
+  assert.ok(ctx.notice.textContent.includes("emailed a payment link"));
+  // no-show posts {charge:false}; refund posts {} and says refunded
+  let target = find(ctx.els["#panel-bookings"], (n) => n.tag === "button" && n.textContent === "No-show")[0];
+  await target.handlers.click();
+  ctx.tick(1000);
+  await target.handlers.click();
+  same(posts(ctx).at(-1), { method: "POST", p: "/admin/bookings/12/no-show", body: { charge: false } });
+  target = find(ctx.els["#panel-bookings"], (n) => n.tag === "button" && n.textContent === "Refund")[0];
+  await target.handlers.click();
+  ctx.tick(1000);
+  charged = { status: "refunded" };
+  await target.handlers.click();
+  same(posts(ctx).at(-1), { method: "POST", p: "/admin/bookings/12/refund", body: {} });
+  assert.equal(ctx.notice.textContent, "Refunded.");
+  // a refused action shows its error and re-enables the buttons
+  charged = { status: "declined" };
+  ctx = await openDay("owner");
+  chargeBtn = find(ctx.els["#panel-bookings"], (n) => n.tag === "button" && n.textContent === "Charge " + EUR + "40?")[0];
+  await chargeBtn.handlers.click();
+  ctx.tick(1000);
+  await chargeBtn.handlers.click();
+  assert.equal(ctx.notice.textContent, "The card was declined.");
+  // changing the day asks for that day; an empty day and a refused list say so
+  const dayInput = find(ctx.els["#panel-bookings"], (n) => n.type === "date")[0];
+  dayInput.value = "2027-02-01";
+  await dayInput.handlers.change();
+  assert.equal(ctx.routes.at(-1).p, "/admin/bookings?date=2027-02-01");
+  ctx = await load({ respond: (m, p) => (p.startsWith("/admin/bookings") && m === "GET" ? reply(200, { ...DAY, rows: [] }) : standard(m, p)) });
+  await ctx.els["#tab-bookings"].handlers.click();
+  assert.ok(textOf(ctx.els["#panel-bookings"]).includes("No bookings this day."));
+  ctx = await load({ respond: (m, p) => (p.startsWith("/admin/bookings") && m === "GET" ? reply(503, { error: "unavailable" }) : standard(m, p)) });
+  await ctx.els["#tab-bookings"].handlers.click();
+  assert.equal(ctx.notice.textContent, ctx.api.STRINGS.grantDb);
+  assert.equal(ctx.api.STRINGS.outcome.not_configured, "The Stripe keys are missing.");
 
   console.log("ui_test ok");
 })().catch((e) => { console.error(e); process.exit(1); });
