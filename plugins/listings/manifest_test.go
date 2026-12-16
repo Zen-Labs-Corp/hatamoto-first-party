@@ -34,9 +34,16 @@ type manifestFile struct {
 		FullBlocks bool     `json:"full_blocks"`
 		Sections   []string `json:"sections"`
 	} `json:"render_page"`
-	PageQuery []string `json:"page_query"`
-	Funcs     []string `json:"funcs"`
-	Cron      []struct {
+	PageQuery      []string `json:"page_query"`
+	BuilderSources []struct {
+		Name   string `json:"name"`
+		Kind   string `json:"kind"`
+		Params []struct {
+			Name string `json:"name"`
+		} `json:"params"`
+	} `json:"builder_sources"`
+	Funcs []string `json:"funcs"`
+	Cron  []struct {
 		Name  string `json:"name"`
 		Every string `json:"every"`
 	} `json:"cron"`
@@ -115,17 +122,20 @@ func TestManifestMapPermissions(t *testing.T) {
 	if m.Limits.HookTimeouts["on_cron_geocode"] != 10000 {
 		t.Errorf("on_cron_geocode timeout = %d, want 10000", m.Limits.HookTimeouts["on_cron_geocode"])
 	}
-	if !slices.Equal(m.Funcs, []string{"geo"}) {
-		t.Errorf("funcs = %v, want [geo]", m.Funcs)
+	if !slices.Contains(m.Funcs, "geo") {
+		t.Errorf("funcs = %v, want geo among them", m.Funcs)
 	}
 }
 
 var alertSettings = map[string]any{"alerts_path": "/alerts", "alert_frequency": "daily", "alerts_digest_per_run": float64(50),
 	"alerts_per_visitor_day": float64(5), "alerts_per_network_day": float64(20)}
 
+// paymentSettings are the settings of the payment estimate with their defaults.
+var paymentSettings = map[string]any{"payment_deposit_percent": float64(10), "payment_rate_percent": float64(5), "payment_years": float64(25)}
+
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.5.0" {
+	if m.Name != "listings" || m.Version != "0.6.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if m.Description != contractDescription {
@@ -139,7 +149,7 @@ func TestManifest(t *testing.T) {
 	if got == nil || m.SDK != "^"+string(got[1]) {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
-	want := []string{"client.key", "db", "entities.read", "forms.read", "http.fetch", "kv", "log", "mail.send", "settings", "site.scripts"}
+	want := []string{"builder.data", "client.key", "db", "entities.read", "forms.read", "http.fetch", "kv", "log", "mail.send", "settings", "site.scripts"}
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
 		t.Errorf("permissions = %v, want %v", perms, want)
 	}
@@ -149,8 +159,11 @@ func TestManifest(t *testing.T) {
 	if len(m.Cron) != 3 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "geocode" || m.Cron[1].Every != "5m" || m.Cron[2].Name != "alerts" || m.Cron[2].Every != "15m" {
 		t.Errorf("cron = %+v, want maintain every 1h, geocode every 5m and alerts every 15m", m.Cron)
 	}
-	if len(m.Limits.HookTimeouts) != 3 || m.Limits.HookTimeouts["form.submitted"] != 9000 || m.Limits.HookTimeouts["render.page"] != 500 {
-		t.Errorf("hook_timeouts_ms = %v, want form.submitted 9000, render.page 500 and on_cron_geocode", m.Limits.HookTimeouts)
+	if len(m.Limits.HookTimeouts) != 4 || m.Limits.HookTimeouts["form.submitted"] != 9000 || m.Limits.HookTimeouts["render.page"] != 500 || m.Limits.HookTimeouts["builder.data"] != 500 {
+		t.Errorf("hook_timeouts_ms = %v, want form.submitted 9000, render.page 500, on_cron_geocode and builder.data 500", m.Limits.HookTimeouts)
+	}
+	if !slices.Equal(m.Funcs, []string{"geo", "payment"}) {
+		t.Errorf("funcs = %v, want [geo payment]", m.Funcs)
 	}
 	wantRoutes := []string{
 		"GET /admin/status", "GET /admin/inventory", "GET /admin/inventory.csv",
@@ -158,7 +171,7 @@ func TestManifest(t *testing.T) {
 		"GET /admin/enquiries.csv", "GET /admin/geocode", "POST /admin/geocode/{id}", "GET /ics/{token}",
 		"POST /alerts", "GET /alerts/confirm/{token}", "POST /alerts/confirm", "POST /alerts/update",
 		"GET /alerts/unsubscribe/{token}", "POST /alerts/unsubscribe",
-		"GET /admin/alerts", "POST /admin/alerts/{id}/delete",
+		"GET /payment", "GET /admin/alerts", "POST /admin/alerts/{id}/delete",
 	}
 	var gotRoutes []string
 	for _, r := range m.Routes {
@@ -166,7 +179,7 @@ func TestManifest(t *testing.T) {
 		gotRoutes = append(gotRoutes, route)
 		wantRoles := []string{"owner", "editor"}
 		switch route {
-		case "GET /ics/{token}", "POST /alerts", "GET /alerts/confirm/{token}", "POST /alerts/confirm", "POST /alerts/update",
+		case "GET /ics/{token}", "GET /payment", "POST /alerts", "GET /alerts/confirm/{token}", "POST /alerts/confirm", "POST /alerts/update",
 			"GET /alerts/unsubscribe/{token}", "POST /alerts/unsubscribe":
 			if !r.Public || len(r.Roles) != 0 {
 				t.Errorf("route %s: public %v roles %v, want public without roles", route, r.Public, r.Roles)
@@ -191,8 +204,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 36 {
-		t.Errorf("%d settings, want 36", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 39 {
+		t.Errorf("%d settings, want 39", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
@@ -236,13 +249,22 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("%s default = %v, want %v", k, p.Default, def)
 		}
 	}
+	for k, def := range paymentSettings {
+		p, ok := m.Settings.Properties[k]
+		if !ok {
+			t.Errorf("settings_schema lacks %q", k)
+		} else if p.Default != def {
+			t.Errorf("%s default = %v, want %v", k, p.Default, def)
+		}
+	}
 	for k, p := range m.Settings.Properties {
 		_, alert := alertSettings[k]
+		_, payment := paymentSettings[k]
 		_, scaffold := scaffoldSettings[k]
 		_, enquiry := enquirySettings[k]
 		_, search := searchSettings[k]
 		_, mapped := mapSettings[k]
-		if !scaffold && !enquiry && !search && !mapped && !alert {
+		if !scaffold && !enquiry && !search && !mapped && !alert && !payment {
 			t.Errorf("unexpected setting %q", k)
 		}
 		if p.WriteOnly != (k == "geocoder_key") {
@@ -368,6 +390,17 @@ func TestManifestWasmExports(t *testing.T) {
 	if len(m.Routes) > 0 && !has("http_handle") {
 		t.Error("routes are declared but there is no //go:wasmexport http_handle")
 	}
+	if len(m.BuilderSources) > 0 && !has("filter_builder_data") {
+		t.Error("builder_sources are declared but there is no //go:wasmexport filter_builder_data")
+	}
+	for _, f := range m.Funcs {
+		if name := "func_" + f; !has(name) {
+			t.Errorf("func %q has no //go:wasmexport %s", f, name)
+		}
+	}
+	if !has("filter_jsonld_enrich") {
+		t.Error("no //go:wasmexport filter_jsonld_enrich")
+	}
 }
 
 // readFile reads a file of the plugin folder. Tests that scan plugin files
@@ -419,5 +452,35 @@ func TestManifestSectionsShipped(t *testing.T) {
 		if _, ok := keys[k]; ok {
 			t.Errorf("plugin.json declares %s: every page would be uncached", k)
 		}
+	}
+}
+
+// TestManifestBuilderSources pins the six sources, their order and params.
+func TestManifestBuilderSources(t *testing.T) {
+	m := loadManifest(t)
+	var names []string
+	for _, b := range m.BuilderSources {
+		names = append(names, b.Name)
+		if b.Kind != "items" {
+			t.Errorf("source %s kind = %q", b.Name, b.Kind)
+		}
+		var params []string
+		for _, p := range b.Params {
+			params = append(params, p.Name)
+		}
+		if !slices.Contains(params, "limit") {
+			t.Errorf("source %s has no limit param", b.Name)
+		}
+		wantEntry := b.Name == "similar" || b.Name == "by_contact" || b.Name == "by_area"
+		if slices.Contains(params, "entry") != wantEntry {
+			t.Errorf("source %s params = %v, entry want %v", b.Name, params, wantEntry)
+		}
+		if slices.Contains(params, "type_attr") != (b.Name == "similar") {
+			t.Errorf("source %s params = %v, type_attr only on similar", b.Name, params)
+		}
+	}
+	want := []string{"latest", "featured", "similar", "by_contact", "by_area", "archived"}
+	if !slices.Equal(names, want) {
+		t.Errorf("sources = %v, want %v", names, want)
 	}
 }
