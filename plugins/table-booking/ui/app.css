@@ -57,3 +57,16 @@ body.poster .menu-card.selected .qr { width: 60vmin; height: 60vmin; margin: 1re
   main { padding: 12px; }
   .rec { grid-template-columns: 1fr 1fr; }
 }
+
+.enq-board { display: grid; grid-template-columns: repeat(5, minmax(10rem, 1fr)); gap: .75rem; overflow-x: auto; }
+.enq-col { display: grid; gap: .5rem; align-content: start; min-width: 0; }
+.enq-col h2 { margin: 0; font-size: 14px; }
+.enq-card { padding: .5rem .75rem; border: 1px solid var(--color-hai, #ddd); border-radius: 6px; background: var(--color-paper, #ffffff); overflow-wrap: anywhere; }
+.enq-card h3 { margin: 0 0 .25rem; font-size: 15px; }
+.enq-card p { margin: .15rem 0; }
+.enq-card .enq-notes, .enq-card .enq-reply { white-space: pre-wrap; }
+.enq-card .enq-reply { padding-left: .5rem; border-left: 2px solid var(--color-kinu, #e2e0da); }
+.enq-card .enq-money { font-weight: 600; }
+.enq-actions { display: grid; gap: .35rem; margin-top: .5rem; }
+.enq-actions textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.enq-actions label.check { display: flex; align-items: center; gap: .35rem; }

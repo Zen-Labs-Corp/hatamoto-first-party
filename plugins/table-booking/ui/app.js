@@ -1,6 +1,7 @@
 // Table booking admin page: Setup (services, areas, tables, combinations,
 // closed dates, payment rules, experiences), Bookings (a day's list with the
-// money row: no-show, charge, refund) and Menus (QR code posters). It runs in a
+// money row: no-show, charge, refund), Menus (QR code posters) and Private
+// dining (enquiries.js). It runs in a
 // sandboxed iframe and reaches the plugin only
 // through hatamoto.route. Text is set with textContent or value, never as
 // markup.
@@ -619,12 +620,13 @@ async function openBookings(date) {
 
 function showTab(name) {
   leavePoster();
-  for (const t of ["setup", "bookings", "menus"]) {
+  for (const t of ["setup", "bookings", "menus", "enquiries"]) {
     $(`#tab-${t}`).classList.toggle("active", t === name);
     $(`#panel-${t}`).hidden = t !== name;
   }
   if (name === "menus") return openMenus();
   if (name === "bookings") { say(""); return openBookings(state.bookings && state.bookings.date); }
+  if (name === "enquiries") { say(""); return openEnquiries(); }
   say("");
   return undefined;
 }
@@ -633,6 +635,7 @@ const started = hatamoto.ready.then(async () => {
   $("#tab-setup").addEventListener("click", () => showTab("setup"));
   $("#tab-bookings").addEventListener("click", () => showTab("bookings"));
   $("#tab-menus").addEventListener("click", () => showTab("menus"));
+  $("#tab-enquiries").addEventListener("click", () => showTab("enquiries"));
   try {
     state.status = await api("GET", "/admin/status");
   } catch (e) {
