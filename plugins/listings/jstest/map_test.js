@@ -4,7 +4,7 @@
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
-const { parseGeo, parsePoints, initMap } = require(path.join(__dirname, "..", "assets", "map.js"));
+const { parseGeo, parsePoints, initMap, refreshMap } = require(path.join(__dirname, "..", "assets", "map.js"));
 
 assert.deepEqual(parseGeo("52.5,-1.9,0"), { lat: 52.5, lng: -1.9, r: 0 });
 assert.deepEqual(parseGeo("52.5,-1.9,800"), { lat: 52.5, lng: -1.9, r: 800 });
@@ -38,12 +38,13 @@ assert.equal(parsePoints(many).length, 300);
 // no view yet has no _map (so Circle.getBounds throws), and a cluster group
 // accepts markers only.
 function stubLeaflet() {
-  const log = { fit: [], views: [], clustered: [], plain: [], markers: [] };
+  const log = { order: [], fit: [], views: [], clustered: [], plain: [], markers: [] };
   const L = {
     map() {
       const m = { hasView: false, layers: [] };
       m.setView = (c) => { m.hasView = true; log.views.push(c); };
-      m.fitBounds = (b) => { m.hasView = true; log.fit.push(b); };
+      m.fitBounds = (b) => { m.hasView = true; log.order.push("fit"); log.fit.push(b); };
+      m.invalidateSize = () => { log.order.push("invalidate"); };
       return m;
     },
     tileLayer: () => ({ addTo() {} }),
@@ -102,6 +103,17 @@ global.document = { createElement: () => ({}) };
   assert.equal(log.markers[0].o.icon.html.textContent, "\u00a3425k");
   assert.equal(typeof log.markers[0].handlers.click, "function");
   assert.equal(log.markers[0].o.keyboard, true);
+}
+
+{
+  // A map built while hidden is re-measured, then fitted again once shown.
+  const { L, log } = stubLeaflet();
+  const pts = JSON.stringify([[52.5, -1.9, 0, "a", "/a"], [52.6, -1.8, 0, "b", "/b"]]);
+  const map = initMap(L, el({ "data-lst-mode": "results", "data-lst-points": pts }), "t", "c");
+  assert.deepEqual(log.order, ["fit"]);
+  refreshMap(map);
+  assert.deepEqual(log.order, ["fit", "invalidate", "fit"]);
+  assert.deepEqual(log.fit[1], log.fit[0]);
 }
 
 console.log("map_test ok");

@@ -118,16 +118,26 @@
     areas.addTo(map);
     layer.addTo(map);
     // The map has no view yet, so bounds come from the coordinates, not from a layer.
-    if (pts.length === 1 && single) {
-      map.fitBounds(L.latLng(single.lat, single.lng).toBounds(single.r * 2));
-    } else if (pts.length === 1) {
-      map.setView(bounds[0], 15);
-    } else if (pts.length > 1) {
-      map.fitBounds(bounds, { padding: [24, 24] });
-    } else {
-      map.setView([0, 0], 1);
-    }
+    // The fit is kept on the map: a map built while hidden has size 0 and must be fitted again once shown.
+    map.lstFit = function () {
+      if (pts.length === 1 && single) {
+        map.fitBounds(L.latLng(single.lat, single.lng).toBounds(single.r * 2));
+      } else if (pts.length === 1) {
+        map.setView(bounds[0], 15);
+      } else if (pts.length > 1) {
+        map.fitBounds(bounds, { padding: [24, 24] });
+      } else {
+        map.setView([0, 0], 1);
+      }
+    };
+    map.lstFit();
     return map;
+  }
+
+  // refreshMap re-measures a map that was hidden, then fits it again.
+  function refreshMap(map) {
+    map.invalidateSize();
+    if (typeof map.lstFit === "function") map.lstFit();
   }
 
   function placeInSlot(el) {
@@ -148,9 +158,7 @@
     var params = new URLSearchParams(root.location.search);
     if (narrow.matches && params.get("view") === "map") html.classList.add("lst-show-map");
     function refresh() {
-      maps.forEach(function (m) {
-        m.invalidateSize();
-      });
+      maps.forEach(refreshMap);
     }
     Array.prototype.forEach.call(links, function (a) {
       a.addEventListener("click", function (ev) {
@@ -193,5 +201,5 @@
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
     else init();
   }
-  if (typeof module !== "undefined") module.exports = { parseGeo: parseGeo, parsePoints: parsePoints, initMap: initMap };
+  if (typeof module !== "undefined") module.exports = { parseGeo: parseGeo, parsePoints: parsePoints, initMap: initMap, refreshMap: refreshMap };
 })(this);
