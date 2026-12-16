@@ -15,7 +15,8 @@ Hatamoto with the `kit.forms`, `kit.theme-settings` and `plugin.page-sections` f
 - Content type Used cars (`listing`), addressed as `/used-cars/<slug>`.
 - Four forms: Car enquiry (9 fields), Finance enquiry (8 fields), Part exchange (15 fields, with up
   to 6 photos of up to 4 MB each) and Contact us (5 fields). Each keeps its answers for 365 days,
-  stores no IP address and sends no confirmation email.
+  stores no IP address and sends no confirmation email of its own; `listings` sends a short
+  acknowledgement (the `reply_*` settings) for the three car forms.
 - 19 pages:
   - Home: a search box, the newest cars, why buy from you, reviews and calls to action for finance
     and part exchange.
@@ -75,7 +76,7 @@ On the command line these are `--grant listings:site.scripts,appointments:site.s
 4. Set the `reviews` source, your CRM (`crm-sync`) and your alert channel (`form-alerts`).
 5. Choose the mail sender under Settings > Email, and set `owner_email` in the Listings settings for
    the sales inbox (blank means the site owner).
-6. Fill in your business profile: phone, WhatsApp number, opening hours and address.
+6. Fill in your business profile: phone, opening hours and address, and set the WhatsApp number under the contact button settings.
 7. Set the workshop scheduler link in Appointments, or unpublish Servicing if you have no workshop.
 
 ## Credit
