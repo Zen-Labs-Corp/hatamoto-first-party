@@ -83,3 +83,50 @@ func TestPGHooksKeepTheIndex(t *testing.T) {
 		t.Fatalf("article indexed: %d rows", n)
 	}
 }
+
+// TestPGHookMarksReindexForReferencedEntries: a change to an entity that rows
+// reference (a category or an area, not indexed itself) restarts the next
+// reconcile pass; an unreferenced entity does not.
+func TestPGHookMarksReindexForReferencedEntries(t *testing.T) {
+	e := openPG(t)
+	if err := upsertRows([]entryRow{{EntityID: "l1", SchemaSlug: "listing", Name: "L", Version: 1, LocationPrecision: "area",
+		Facets: map[string]any{}, Refs: []string{"cat1"}, Ancestors: []string{"top1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]bool{"cat1": true, "top1": true, "other": false} {
+		delete(e.kv, keyRequested)
+		fire(t, sdk.EntityUpdated, event(id, "category", "published"))
+		if _, got := e.kv[keyRequested]; got != want {
+			t.Errorf("%s: backfill_requested set = %v, want %v", id, got, want)
+		}
+	}
+	delete(e.kv, keyRequested)
+	fire(t, sdk.EntityUpdated, event("bad id", "category", "published"))
+	if _, got := e.kv[keyRequested]; got {
+		t.Error("an id that is not a valid entry id set the mark")
+	}
+}
+
+// TestPGHookIndexesRefs: the entity hook stores refs, ancestors, search text
+// and the schema type of a published entry.
+func TestPGHookIndexesRefs(t *testing.T) {
+	e := openPG(t)
+	store := map[string]map[string]any{
+		"l1": {"id": "l1", "schema_slug": "listing", "name": "L", "status": "published", "version": 1.0, "attributes": map[string]any{"categories": []any{"c1"}, "area": "a2", "summary": "Warm rolls"}},
+		"c1": {"id": "c1", "name": "Bakery", "status": "published", "attributes": map[string]any{"schema_type": "Bakery"}},
+		"a2": {"id": "a2", "name": "Two", "status": "published", "parent_id": "a1"},
+		"a1": {"id": "a1", "name": "One", "status": "published"},
+	}
+	e.entities = func(fn string, args map[string]any) (any, error) {
+		id, _ := args["id"].(string)
+		ent, ok := store[id]
+		if fn != sdk.FnEntitiesGet || !ok {
+			return nil, &sdk.HostError{Code: sdk.ErrNotFound, Message: "gone"}
+		}
+		return ent, nil
+	}
+	fire(t, sdk.EntityPublished, event("l1", "listing", "published"))
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE entity_id = 'l1' AND refs = ARRAY['c1','a2'] AND ancestors = ARRAY['a1'] AND search_text = 'Warm rolls Bakery' AND ld->>'type' = 'Bakery'`); n != 1 {
+		t.Fatal("refs, ancestors, search_text or ld not stored")
+	}
+}

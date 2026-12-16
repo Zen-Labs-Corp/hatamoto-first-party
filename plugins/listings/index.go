@@ -114,6 +114,8 @@ func rowFor(e entityDTO, s settings) entryRow {
 		Path:              sitePath(e.Path),
 		Photo:             rowPhoto(e.Attributes),
 		AddressHash:       addressHash(entryAddress(e.Attributes, s)),
+		Refs:              refIDs(attr("category_attr"), attr("area_attr")),
+		SearchText:        summaryText(attr("summary_attr")),
 	}
 }
 
@@ -178,6 +180,13 @@ func facetsFor(attrs map[string]any, drop ...string) map[string]any {
 		}
 	}
 	return out
+}
+
+// summaryText is the short summary kept for the search text: a string
+// attribute with control characters turned into spaces, capped at maxSummary.
+func summaryText(v any) string {
+	s, _ := v.(string)
+	return capRunes(plainText(s, false), maxSummary)
 }
 
 func capRunes(s string, n int) string {

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"time"
+
 	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
 )
@@ -26,6 +28,7 @@ func onEntity(ev sdk.EntityEvent) error {
 	}
 	if !s.accepts(ev.SchemaSlug) {
 		dropMapPage(ev.ID)
+		markIfReferenced(ev.ID)
 		return nil
 	}
 	if ev.Status != "published" {
@@ -54,12 +57,31 @@ func onEntity(ev sdk.EntityEvent) error {
 	if e.Version == 0 {
 		e.Version = ev.Version
 	}
-	if err := upsertRows([]entryRow{rowFor(e, s)}); err != nil {
+	row := rowFor(e, s)
+	withRefs(&row, e, s, newResolver(hookRefCalls, time.Time{}))
+	if err := upsertRows([]entryRow{row}); err != nil {
 		logID("listings: write failed", ev.ID)
 		return nil
 	}
 	enqueueGeocode(e, s)
 	return nil
+}
+
+// markIfReferenced asks for a reconcile pass when the entity that changed is
+// referenced by an indexed row (a category or an area, which are not indexed
+// themselves): the rows hold its name and its parent chain. It fails open.
+func markIfReferenced(id string) {
+	if !entryIDRe.MatchString(id) {
+		return
+	}
+	var on bool
+	if err := dbJSON(`SELECT to_jsonb(EXISTS (SELECT 1 FROM lst_entries WHERE refs @> ARRAY[$1::text] OR ancestors @> ARRAY[$1::text]))`, &on, id); err != nil {
+		logID("listings: reference check failed", id)
+		return
+	}
+	if on {
+		onImport(sdk.ImportEvent{})
+	}
 }
 
 // onEntityDeleted removes the row of a deleted entry of a configured type.

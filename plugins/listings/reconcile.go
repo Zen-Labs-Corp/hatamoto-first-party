@@ -88,6 +88,7 @@ func reconcile(s settings, deadline time.Time) {
 		}
 	}
 
+	res := newResolver(unlimitedCalls, deadline)
 	limit := listPageSize
 	for st.SlugIdx < len(st.Slugs) {
 		if !now().Before(deadline) {
@@ -128,7 +129,12 @@ func reconcile(s settings, deadline time.Time) {
 			if e.SchemaSlug == "" {
 				e.SchemaSlug = slug
 			}
-			rows = append(rows, rowFor(e, s))
+			row := rowFor(e, s)
+			withRefs(&row, e, s, res)
+			rows = append(rows, row)
+		}
+		if res.truncated() {
+			return // the pass ran out of time resolving: write nothing, resume next tick
 		}
 		if err := upsertRows(rows); err != nil {
 			logLine("listings: reconcile write failed")

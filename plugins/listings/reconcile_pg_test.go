@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -94,5 +95,73 @@ func TestPGReconcileKeepsPriceHistory(t *testing.T) {
 	maintain(t)
 	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE previous_price_minor = 10000 AND price_changed_at = '2020-01-01T00:00:00Z'`); n != 1 {
 		t.Fatalf("history changed by a re-upsert: %d", n)
+	}
+}
+
+// refStore is a small tree for the reference tests: entry l1 sits in area a2
+// (child of a1) and in category c1.
+func refStore() map[string]map[string]any {
+	return map[string]map[string]any{
+		"l1": {"id": "l1", "schema_slug": "listing", "name": "L", "status": "published", "version": 1.0,
+			"attributes": map[string]any{"categories": []any{"c1"}, "area": "a2", "summary": "Warm rolls"}},
+		"c1": {"id": "c1", "name": "Bakery", "status": "published", "attributes": map[string]any{"schema_type": "Bakery"}},
+		"a2": {"id": "a2", "name": "Two", "status": "published", "parent_id": "a1"},
+		"a1": {"id": "a1", "name": "One", "status": "published"},
+	}
+}
+
+// TestPGReconcileFillsRefs: a pass stores refs, ancestors, search text and
+// the schema type, and leaves the rating columns and claimed alone.
+func TestPGReconcileFillsRefs(t *testing.T) {
+	e := openPG(t)
+	store := refStore()
+	e.entities = func(fn string, args map[string]any) (any, error) {
+		switch fn {
+		case sdk.FnEntitiesList:
+			return map[string]any{"items": []map[string]any{store["l1"]}, "next_cursor": nil}, nil
+		case sdk.FnEntitiesGet:
+			id, _ := args["id"].(string)
+			if ent, ok := store[id]; ok {
+				return ent, nil
+			}
+		}
+		return nil, &sdk.HostError{Code: sdk.ErrNotFound, Message: "gone"}
+	}
+	maintain(t)
+	seed(t, e, `UPDATE lst_entries SET rating_avg = 4.5, rating_count = 7, claimed = true WHERE entity_id = 'l1'`)
+	maintain(t)
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE entity_id = 'l1' AND refs = ARRAY['c1','a2'] AND ancestors = ARRAY['a1'] AND search_text = 'Warm rolls Bakery' AND ld->>'type' = 'Bakery' AND rating_avg = 4.5 AND rating_count = 7 AND claimed`); n != 1 {
+		t.Fatal("row not as expected after two passes")
+	}
+}
+
+// TestPGReconcileWritesNothingPastTheDeadline: a page whose references cannot
+// all be resolved before the deadline is not written and the pass stays open.
+func TestPGReconcileWritesNothingPastTheDeadline(t *testing.T) {
+	e := openPG(t)
+	store := refStore()
+	clock := now()
+	now = func() time.Time { return clock }
+	t.Cleanup(func() { now = func() time.Time { return time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC) } })
+	e.entities = func(fn string, args map[string]any) (any, error) {
+		switch fn {
+		case sdk.FnEntitiesList:
+			return map[string]any{"items": []map[string]any{store["l1"]}, "next_cursor": nil}, nil
+		case sdk.FnEntitiesGet:
+			clock = clock.Add(passBudget) // the first reference read uses the whole budget
+			id, _ := args["id"].(string)
+			if ent, ok := store[id]; ok {
+				return ent, nil
+			}
+		}
+		return nil, &sdk.HostError{Code: sdk.ErrNotFound, Message: "gone"}
+	}
+	maintain(t)
+	if n := count(t, e, `SELECT count(*) FROM lst_entries`); n != 0 {
+		t.Fatalf("%d rows written past the deadline", n)
+	}
+	var st passState
+	if err := json.Unmarshal(e.kv[keyCursor], &st); err != nil || !st.Active || st.Cursor != "" || st.SlugIdx != 0 {
+		t.Fatalf("pass state = %s (%v)", e.kv[keyCursor], err)
 	}
 }
