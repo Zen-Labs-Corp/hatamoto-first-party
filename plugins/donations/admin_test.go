@@ -275,3 +275,11 @@ func TestAdminSummaryGiftAidFailOpen(t *testing.T) {
 		t.Errorf("logs = %v", h.logs)
 	}
 }
+
+// gifts.marketing_consent and donors.marketing_consent both exist: selecting both into one
+// subquery makes x.marketing_consent ambiguous and the CSV download fails on a real database.
+func TestGiftsCSVSQLNamesMarketingOnce(t *testing.T) {
+	if strings.Contains(giftsCSVSQL, "d.marketing_consent") {
+		t.Error("giftsCSVSQL selects donors.marketing_consent next to g.*, which makes the column ambiguous")
+	}
+}
