@@ -415,7 +415,8 @@
     "credit_statement",
     "claimed",
     "rating",
-    "reviews"
+    "reviews",
+    "placed"
   ],
   "render_page": {
     "full_blocks": true,

@@ -75,6 +75,9 @@ func funcRatingExport() int32 { return guest.Run(guest.FuncExport("rating")) }
 //go:wasmexport func_reviews
 func funcReviewsExport() int32 { return guest.Run(guest.FuncExport("reviews")) }
 
+//go:wasmexport func_placed
+func funcPlacedExport() int32 { return guest.Run(guest.FuncExport("placed")) }
+
 //go:wasmexport filter_builder_data
 func filterBuilderDataExport() int32 { return guest.Run(sdk.BuilderData.Export()) }
 
