@@ -179,6 +179,12 @@ func TestDeskStatusTransitionsPG(t *testing.T) {
 	if code := deskMoveCall(t, serveSeated, c); code != http.StatusConflict {
 		t.Errorf("no_show with a charged fee -> seated: %d", code)
 	}
+	d := book("19:45")
+	setStatus(t, e, d, "no_show")
+	seed(t, e, `INSERT INTO tb_payments (booking_id, kind, amount_cents, currency, status) VALUES ($1, 'fee', 4000, 'EUR', 'unsettled')`, d)
+	if code := deskMoveCall(t, serveSeated, d); code != http.StatusConflict {
+		t.Errorf("no_show with an unsettled fee -> seated: %d", code)
+	}
 	if code := deskMoveCall(t, serveSeated, 999999); code != http.StatusNotFound {
 		t.Errorf("unknown booking: %d", code)
 	}

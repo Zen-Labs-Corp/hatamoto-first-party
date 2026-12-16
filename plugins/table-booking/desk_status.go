@@ -15,14 +15,16 @@ func init() {
 }
 
 // markSeatedSQL seats a confirmed booking from two hours before its start until
-// it ends, or a no_show that nobody was charged for (a late arrival). The
+// it ends, or a no_show that no fee was tried on (a late arrival): a fee row in any state
+// but failed or expired blocks it, an unsettled one too, as that charge may
+// have gone. The
 // answer says whether the booking exists, whether this call moved it and
 // whether it was seated already. $1 the booking id.
 const markSeatedSQL = `WITH u AS (UPDATE tb_bookings b SET status = 'seated', seated_at = now(), no_show_at = NULL, updated_at = now()
    WHERE b.id = $1::bigint AND (
      (b.status = 'confirmed' AND now() >= b.starts_at - interval '2 hours' AND now() < b.ends_at)
      OR (b.status = 'no_show' AND NOT EXISTS (SELECT 1 FROM tb_payments x WHERE x.booking_id = b.id AND x.kind = 'fee'
-       AND x.status NOT IN ('failed', 'expired', 'unsettled')))) RETURNING 1)
+       AND x.status NOT IN ('failed', 'expired')))) RETURNING 1)
 SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM tb_bookings WHERE id = $1::bigint), 'moved', (SELECT count(*) FROM u),
   'was', EXISTS (SELECT 1 FROM tb_bookings WHERE id = $1::bigint AND status = 'seated'))`
 
@@ -51,7 +53,7 @@ SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM tb_bookings WHERE id = 
   'was', EXISTS (SELECT 1 FROM tb_bookings WHERE id = $1::bigint AND status = 'left'))`
 
 // noteBookingSQL sets the staff note and, when asked, the sealed dietary note
-// of a confirmed or seated booking. $1 the booking id, $2 whether to set the
+// of a confirmed or seated. $1 the booking id, $2 whether to set the
 // staff note, $3 the staff note (” clears), $4 whether to set the dietary
 // note, $5 the sealed note (null clears).
 const noteBookingSQL = `WITH u AS (UPDATE tb_bookings SET updated_at = now(),
