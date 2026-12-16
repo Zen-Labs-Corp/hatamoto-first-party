@@ -135,7 +135,7 @@ func sendEnquiryMails(s settings, rt route, e *entryRef, kind string, ev sdk.For
 		st.Reply = statusNone
 		return st
 	}
-	subject, text, html := replyBody(s, e)
+	subject, text, html := replyBodyFor(s, e, kind)
 	err := sendMail(outMail{To: to, Subject: subject, Text: text, HTML: html})
 	if err != nil {
 		logMailStep("reply", err)
@@ -298,7 +298,7 @@ var staffTmpl = template.Must(template.New("staff").Parse(
 		`{{if .Reply}}<p>{{.Reply}}</p>{{end}}<p>Submission id: {{.ID}}</p>`))
 
 var replyTmpl = template.Must(template.New("reply").Parse(
-	`<p>Thanks, we have your request and will be in touch soon.</p>` +
+	`<p>{{.Intro}}</p>` +
 		`<div>{{if .Photo}}<p><img src="{{.Photo}}" alt="" width="320"></p>{{end}}` +
 		`<p><strong>{{if .Link}}<a href="{{.Link}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</strong>` +
 		`{{if .Price}}<br>{{.Price}}{{end}}{{if .Address}}<br>{{.Address}}{{end}}</p></div>`))
@@ -311,19 +311,30 @@ func render(t *template.Template, data any) string {
 	return buf.String()
 }
 
-// replyBody is the auto-reply. It carries the entry card only: nothing the
-// enquirer typed is echoed, so the form cannot be used to relay text.
+// replyBody is the auto-reply of the default text.
 func replyBody(s settings, e *entryRef) (subject, text, html string) {
+	return replyBodyFor(s, e, "")
+}
+
+// replyBodyFor is the auto-reply of one kind: the owner's text for the kind,
+// then the entry card. Nothing the enquirer typed is echoed, so the form
+// cannot be used to relay text.
+func replyBodyFor(s settings, e *entryRef, kind string) (subject, text, html string) {
 	c := cardOf(s, e)
+	intro := s.replyText(kind)
 	var b strings.Builder
-	b.WriteString("Thanks, we have your request and will be in touch soon.\n\n")
+	b.WriteString(intro + "\n\n")
 	b.WriteString(c.Name + "\n")
 	for _, v := range []string{c.Price, c.Address, c.Link} {
 		if v != "" {
 			b.WriteString(v + "\n")
 		}
 	}
-	return "Thanks, we have your request", b.String(), render(replyTmpl, c)
+	data := struct {
+		card
+		Intro string
+	}{c, intro}
+	return "Thanks, we have your request", b.String(), render(replyTmpl, data)
 }
 
 // card is the entry as shown in the auto-reply.
