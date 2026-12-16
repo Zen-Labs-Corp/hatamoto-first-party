@@ -1,0 +1,408 @@
+package main
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Limits of the search section; every one bounds editor or visitor input.
+const (
+	maxSearchPage    = 1000
+	maxSearchFilters = 10
+	maxOptions       = 50
+	maxFixedAttrs    = 8
+	maxFixedValues   = 20
+	maxLabelRunes    = 80
+	maxOptionText    = 100
+)
+
+// filterKeys are the keys a filter of the section props may use (contract
+// section 5): the six attribute filters, the area, the type and the price range.
+var filterKeys = map[string]bool{
+	"f1": true, "f2": true, "f3": true, "f4": true, "f5": true, "f6": true,
+	"area": true, "type": true, "min": true, "max": true,
+}
+
+// sortIDs are the sort orders, in the order they are offered.
+var sortIDs = []string{"newest", "oldest", "price_asc", "price_desc"}
+
+// defaultText are the words of the section; the text prop overrides them.
+var defaultText = map[string]string{
+	"search": "Search", "q_label": "Search", "q_hint": "", "any": "Any", "sort": "Sort",
+	"newest": "Newest", "oldest": "Oldest", "price_asc": "Lowest price", "price_desc": "Highest price",
+	"grid": "Grid", "list": "List", "prev": "Previous", "next": "Next",
+	"count": "{n} entries", "count_one": "1 entry", "none": "No entries match. Try:",
+	"reduced": "Reduced", "enquire": "", "similar": "See similar entries",
+}
+
+var (
+	intText     = regexp.MustCompile(`^\d{1,12}$`)
+	decimalText = regexp.MustCompile(`^\d{1,12}(\.\d{1,4})?$`)
+)
+
+// option is one choice of a filter. Value is typed as in the props (string,
+// float64 or bool); Text is its query-string form.
+type option struct {
+	Value any
+	Text  string
+	Label string
+}
+
+type filterSpec struct {
+	Key, Attr, Label, Any, Kind string // Kind: select | range | bool
+	Schema                      string // area only: the content type of the areas
+	Options                     []option
+}
+
+type statusLabel struct{ Label, Tone string }
+
+type searchSpec struct {
+	Filters     []filterSpec
+	Fixed       map[string][]any // attribute -> allowed values (scalars)
+	Sorts       []string         // allowed sort ids
+	Sort        string           // default sort id
+	Labels      map[string]statusLabel
+	PerPage     int
+	Text        map[string]string
+	Qualifiers  map[string]string
+	Periods     map[string]string
+	SimilarPath string
+}
+
+var tones = map[string]bool{"neutral": true, "positive": true, "warning": true, "muted": true}
+
+// parseSpec reads the block props. The props are editor content, so anything
+// of an odd shape or value is dropped, key by key; it never fails.
+func parseSpec(content map[string]any, s settings) searchSpec {
+	spec := searchSpec{Fixed: map[string][]any{}, Labels: map[string]statusLabel{}, PerPage: s.PerPage,
+		Text: map[string]string{}, Qualifiers: map[string]string{}, Periods: map[string]string{}}
+	spec.Filters = parseFilters(content["filters"])
+	spec.Fixed = parseFixed(content["fixed"])
+	spec.Sorts, spec.Sort = parseSort(content["sort"])
+	if m, ok := content["labels"].(map[string]any); ok {
+		for status, v := range m {
+			if status = capRunes(plainText(status, false), maxTextRunes); status == "" || len(spec.Labels) >= maxOptions {
+				continue
+			}
+			l := statusLabel{Tone: "neutral"}
+			switch x := v.(type) {
+			case string:
+				l.Label = label(x)
+			case map[string]any:
+				l.Label, _ = x["label"].(string)
+				l.Label = label(l.Label)
+				if t, _ := x["tone"].(string); tones[t] {
+					l.Tone = t
+				}
+			default:
+				continue
+			}
+			if l.Label == "" {
+				l.Label = humanise(status)
+			}
+			spec.Labels[status] = l
+		}
+	}
+	if n, ok := perPageValue(content["per_page"]); ok {
+		spec.PerPage = n
+	}
+	for k, v := range defaultText {
+		spec.Text[k] = v
+	}
+	if m, ok := content["text"].(map[string]any); ok {
+		for k := range defaultText {
+			if v, ok := m[k].(string); ok && label(v) != "" {
+				spec.Text[k] = label(v)
+			}
+		}
+		spec.Qualifiers = wordMap(m["qualifiers"])
+		spec.Periods = wordMap(m["periods"])
+	}
+	if p, ok := content["similar_path"].(string); ok && !strings.ContainsAny(p, "?#") {
+		spec.SimilarPath = sitePath(p)
+	}
+	return spec
+}
+
+// label is a short plain-text word: control characters gone, capped.
+func label(s string) string { return capRunes(plainText(s, false), maxLabelRunes) }
+
+// wordMap reads {value: word} with every value and word cleaned and capped.
+func wordMap(v any) map[string]string {
+	out := map[string]string{}
+	m, _ := v.(map[string]any)
+	for k, w := range m {
+		word, _ := w.(string)
+		if k = capRunes(plainText(k, false), maxTextRunes); k != "" && len(out) < maxOptions {
+			out[k] = label(word)
+		}
+	}
+	return out
+}
+
+// humanise turns a stored value into words: "under_offer" -> "Under offer".
+func humanise(s string) string {
+	s = strings.Join(strings.Fields(strings.NewReplacer("_", " ", "-", " ").Replace(s)), " ")
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 {
+		return ""
+	}
+	return string(unicode.ToUpper(r)) + s[n:]
+}
+
+// scalarText is the query-string form of a prop scalar (string, number, bool);
+// ok is false for anything else or for an empty or overlong text.
+func scalarText(v any) (string, bool) {
+	var t string
+	switch x := v.(type) {
+	case string:
+		t = strings.TrimSpace(x)
+	case float64:
+		t = strconv.FormatFloat(x, 'f', -1, 64)
+	case bool:
+		t = strconv.FormatBool(x)
+	default:
+		return "", false
+	}
+	if t == "" || utf8.RuneCountInString(t) > maxOptionText || !utf8.ValidString(t) {
+		return "", false
+	}
+	return t, true
+}
+
+func scalarValue(v any) any {
+	if s, ok := v.(string); ok {
+		return strings.TrimSpace(s)
+	}
+	return v
+}
+
+func parseOptions(v any) []option {
+	list, _ := v.([]any)
+	var out []option
+	seen := map[string]bool{}
+	for _, item := range list {
+		raw := item
+		lbl := ""
+		if m, ok := item.(map[string]any); ok {
+			raw = m["value"]
+			lbl, _ = m["label"].(string)
+		}
+		text, ok := scalarText(raw)
+		if !ok || seen[text] || len(out) == maxOptions {
+			continue
+		}
+		seen[text] = true
+		if lbl = label(lbl); lbl == "" {
+			lbl = humanise(text)
+		}
+		out = append(out, option{Value: scalarValue(raw), Text: text, Label: lbl})
+	}
+	return out
+}
+
+func parseFilters(v any) []filterSpec {
+	list, _ := v.([]any)
+	var out []filterSpec
+	seen := map[string]bool{}
+	for _, item := range list {
+		m, ok := item.(map[string]any)
+		if !ok || len(out) == maxSearchFilters {
+			continue
+		}
+		key, _ := m["key"].(string)
+		if !filterKeys[key] || seen[key] {
+			continue
+		}
+		f := filterSpec{Key: key, Kind: "select", Options: parseOptions(m["options"])}
+		f.Label = label(strAt(m, "label"))
+		if f.Label == "" {
+			f.Label = humanise(key)
+		}
+		f.Any = label(strAt(m, "any"))
+		switch key {
+		case "min", "max":
+			f.Kind = "range"
+		case "area":
+			f.Schema = strAt(m, "schema")
+			if !slugRe.MatchString(f.Schema) {
+				f.Schema = "area"
+			}
+		case "type":
+		default:
+			if k := strAt(m, "kind"); k == "range" || k == "bool" {
+				f.Kind = k
+			}
+		}
+		if key != "min" && key != "max" && key != "area" {
+			f.Attr = strAt(m, "attr")
+			if !attrNameRe.MatchString(f.Attr) {
+				continue
+			}
+			if f.Kind == "select" && len(f.Options) == 0 {
+				continue
+			}
+		}
+		if f.Kind == "bool" {
+			f.Options = nil
+		}
+		f.Options = optionsFitting(f, f.Options)
+		seen[key] = true
+		out = append(out, f)
+	}
+	return out
+}
+
+// optionsFitting drops the options whose value does not have the format the
+// filter compares against (a number for min, max and range filters).
+func optionsFitting(f filterSpec, opts []option) []option {
+	re := valueFormat(f)
+	if re == nil {
+		return opts
+	}
+	var out []option
+	for _, o := range opts {
+		if re.MatchString(o.Text) {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// valueFormat is the pattern a value of f must match, nil when any text will do.
+func valueFormat(f filterSpec) *regexp.Regexp {
+	switch {
+	case f.Key == "min" || f.Key == "max":
+		return intText
+	case f.Kind == "range":
+		return decimalText
+	}
+	return nil
+}
+
+func strAt(m map[string]any, k string) string {
+	s, _ := m[k].(string)
+	return strings.TrimSpace(s)
+}
+
+func parseFixed(v any) map[string][]any {
+	out := map[string][]any{}
+	m, _ := v.(map[string]any)
+	for attr, raw := range m {
+		if !attrNameRe.MatchString(attr) || len(out) == maxFixedAttrs {
+			continue
+		}
+		list, ok := raw.([]any)
+		if !ok {
+			list = []any{raw}
+		}
+		var vals []any
+		for _, x := range list {
+			if _, ok := scalarText(x); ok && len(vals) < maxFixedValues {
+				vals = append(vals, scalarValue(x))
+			}
+		}
+		if len(vals) > 0 {
+			out[attr] = vals
+		}
+	}
+	return out
+}
+
+func parseSort(v any) (sorts []string, def string) {
+	m, _ := v.(map[string]any)
+	allowed := map[string]bool{}
+	for _, id := range sortIDs {
+		allowed[id] = true
+	}
+	seen := map[string]bool{}
+	if list, ok := m["options"].([]any); ok {
+		for _, x := range list {
+			if id, _ := x.(string); allowed[id] && !seen[id] {
+				seen[id] = true
+				sorts = append(sorts, id)
+			}
+		}
+	}
+	if len(sorts) == 0 {
+		sorts = append([]string(nil), sortIDs...)
+	}
+	def = "newest"
+	if d, _ := m["default"].(string); d != "" {
+		for _, id := range sorts {
+			if id == d {
+				def = d
+			}
+		}
+	}
+	found := false
+	for _, id := range sorts {
+		found = found || id == def
+	}
+	if !found {
+		def = sorts[0]
+	}
+	return sorts, def
+}
+
+// searchQuery is the visitor's request, with every value checked against the
+// spec.
+type searchQuery struct {
+	Q    string            // search text, "" when absent or invalid
+	Vals map[string]string // filter key -> accepted raw value
+	Sort string
+	Page int
+	View string // grid | list
+}
+
+// readQuery keeps a value only when the spec allows it; everything else is
+// ignored. areaIDs are the ids the area select lists.
+func readQuery(q map[string]string, spec searchSpec, areaIDs map[string]bool) searchQuery {
+	out := searchQuery{Vals: map[string]string{}, Sort: spec.Sort, Page: 1, View: "grid"}
+	if v := plainText(q["q"], false); v != "" && utf8.RuneCountInString(v) <= maxSearch && utf8.ValidString(v) {
+		out.Q = v
+	}
+	for _, f := range spec.Filters {
+		v := strings.TrimSpace(q[f.Key])
+		if v == "" || !acceptValue(f, v, areaIDs) {
+			continue
+		}
+		out.Vals[f.Key] = v
+	}
+	for _, id := range spec.Sorts {
+		if q["sort"] == id {
+			out.Sort = id
+		}
+	}
+	if q["view"] == "list" {
+		out.View = "list"
+	}
+	if n, err := strconv.Atoi(q["page"]); err == nil && n >= 1 && n <= maxSearchPage {
+		out.Page = n
+	}
+	return out
+}
+
+func acceptValue(f filterSpec, v string, areaIDs map[string]bool) bool {
+	if f.Key == "area" {
+		return areaIDs[v]
+	}
+	if f.Kind == "bool" {
+		return v == "1"
+	}
+	if re := valueFormat(f); re != nil && !re.MatchString(v) {
+		return false
+	}
+	if len(f.Options) > 0 {
+		for _, o := range f.Options {
+			if o.Text == v {
+				return true
+			}
+		}
+		return false
+	}
+	return valueFormat(f) != nil
+}

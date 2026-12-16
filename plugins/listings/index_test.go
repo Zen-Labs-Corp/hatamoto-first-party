@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -118,7 +119,7 @@ func TestRowJSONUsesColumnNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, col := range []string{"entity_id", "schema_slug", "status", "market", "price_minor", "currency", "featured",
-		"area_id", "contact_id", "latitude", "longitude", "location_precision", "facets", "name", "listed_at"} {
+		"area_id", "contact_id", "latitude", "longitude", "location_precision", "facets", "name", "listed_at", "path", "photo"} {
 		if _, ok := m[col]; !ok {
 			t.Errorf("row JSON lacks %q", col)
 		}
@@ -144,5 +145,42 @@ func TestUpsertAndDeleteUseOneCall(t *testing.T) {
 	assertGuardWords(t, h.calls[1].sql)
 	if h.calls[1].args[0] != "e1" {
 		t.Errorf("delete args = %v", h.calls[1].args)
+	}
+}
+
+func TestSitePathAndRowPhoto(t *testing.T) {
+	long := "/" + strings.Repeat("a", 600)
+	for in, want := range map[string]string{
+		"/entries/orchard-row": "/entries/orchard-row", "//x": "", "javascript:x": "", "": "", "/a b": "", "/a\\b": "", "/a\nb": "", long: "",
+	} {
+		if got := sitePath(in); got != want {
+			t.Errorf("sitePath(%q) = %q, want %q", in, got, want)
+		}
+	}
+	g := func(v any) map[string]any { return map[string]any{"gallery": v} }
+	for name, c := range map[string]struct {
+		attrs map[string]any
+		want  string
+	}{
+		"site path":   {g([]any{"/media/a.jpg"}), "/media/a.jpg"},
+		"https":       {g([]any{"https://cdn.example.com/a.jpg"}), "https://cdn.example.com/a.jpg"},
+		"scheme-rel":  {g([]any{"//x"}), ""},
+		"javascript":  {g([]any{"javascript:x"}), ""},
+		"http":        {g([]any{"http://x"}), ""},
+		"media id":    {g([]any{"media-id"}), ""},
+		"empty":       {g([]any{""}), ""},
+		"long":        {g([]any{long}), ""},
+		"not array":   {g("/media/a.jpg"), ""},
+		"number":      {g([]any{1.0}), ""},
+		"no hostname": {g([]any{"https:///a.jpg"}), ""},
+		"none":        {map[string]any{}, ""},
+	} {
+		if got := rowPhoto(c.attrs); got != c.want {
+			t.Errorf("%s: rowPhoto = %q, want %q", name, got, c.want)
+		}
+	}
+	r := rowFor(entityDTO{ID: "e1", Path: "/entries/orchard-row", Attributes: g([]any{"/media/a.jpg"})}, defaultSettings())
+	if r.Path != "/entries/orchard-row" || r.Photo != "/media/a.jpg" {
+		t.Errorf("rowFor path/photo = %q %q", r.Path, r.Photo)
 	}
 }

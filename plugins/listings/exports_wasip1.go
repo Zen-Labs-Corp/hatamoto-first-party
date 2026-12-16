@@ -35,3 +35,6 @@ func onCronMaintainExport() int32 { return guest.Run(guest.CronExport("maintain"
 
 //go:wasmexport on_form_submitted
 func onFormSubmittedExport() int32 { return guest.Run(sdk.FormSubmitted.Export()) }
+
+//go:wasmexport filter_render_page
+func filterRenderPageExport() int32 { return guest.Run(sdk.RenderPage.Export()) }

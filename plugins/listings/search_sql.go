@@ -1,0 +1,259 @@
+package main
+
+import (
+	"encoding/json"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// argList collects the bound arguments of one statement. Every visitor value
+// and every attribute name reaches SQL only through it.
+type argList struct{ args []any }
+
+func (a *argList) add(v any) string {
+	a.args = append(a.args, v)
+	return "$" + strconv.Itoa(len(a.args))
+}
+
+// cond is one WHERE condition, built per statement so the placeholders of a
+// statement are numbered from 1 and every one is used.
+type cond struct {
+	Key   string // query key it came from ("q", "min", ...), "" for a base condition
+	Build func(a *argList) string
+}
+
+// searchSQL is the filter of one search section, ready to become statements.
+type searchSQL struct {
+	Base  []cond // hidden, archived and fixed: never dropped
+	User  []cond // one per active visitor filter, q first, then the spec order
+	Order string // chosen from a fixed map by sort id, never from input
+	cols  [5]string
+}
+
+// orders are the sort clauses by id. The tiebreak keeps pages stable.
+var orders = map[string]string{
+	"newest":     "listed_at DESC, entity_id",
+	"oldest":     "listed_at ASC, entity_id",
+	"price_asc":  "price_minor ASC NULLS LAST, entity_id",
+	"price_desc": "price_minor DESC NULLS LAST, entity_id",
+}
+
+const archiveNewest = "COALESCE(price_changed_at, listed_at) DESC, entity_id"
+
+// isArchive reports whether the section shows only archived statuses: its
+// fixed status values are all in the archived list (D7).
+func isArchive(spec searchSpec, s settings) bool {
+	vals := spec.Fixed[s.attr("status_attr")]
+	if len(vals) == 0 {
+		return false
+	}
+	for _, v := range vals {
+		text, _ := v.(string)
+		if !slices.Contains(s.ArchivedStatuses, text) {
+			return false
+		}
+	}
+	return true
+}
+
+func jsonText(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// statusCond is `<array arg> @> to_jsonb(status)` (a jsonb array contains the
+// scalar), negated when not is set.
+func statusCond(list []string, not bool) cond {
+	return cond{Build: func(a *argList) string {
+		c := a.add(jsonText(list)) + "::jsonb @> to_jsonb(status)"
+		if not {
+			return "NOT (" + c + ")"
+		}
+		return c
+	}}
+}
+
+// buildSearch turns the spec and the accepted query into conditions.
+func buildSearch(spec searchSpec, q searchQuery, s settings, archive bool) searchSQL {
+	b := searchSQL{Order: orders["newest"]}
+	if o, ok := orders[q.Sort]; ok {
+		b.Order = o
+	}
+	if archive && (q.Sort == "newest" || q.Sort == "") {
+		b.Order = archiveNewest
+	}
+	for i, k := range []string{"address_line_attr", "town_attr", "postcode_attr", "price_qualifier_attr", "price_period_attr"} {
+		b.cols[i] = s.attr(k)
+	}
+	b.Base = append(b.Base, cond{Build: func(*argList) string { return "published" }}, statusCond(s.HiddenStatuses, true))
+	statusAttr := s.attr("status_attr")
+	if _, ok := spec.Fixed[statusAttr]; !ok {
+		b.Base = append(b.Base, statusCond(s.ArchivedStatuses, true))
+	}
+	attrs := make([]string, 0, len(spec.Fixed))
+	for attr := range spec.Fixed {
+		attrs = append(attrs, attr)
+	}
+	sort.Strings(attrs)
+	for _, attr := range attrs {
+		vals := spec.Fixed[attr]
+		if attr == statusAttr {
+			list := make([]string, 0, len(vals))
+			for _, v := range vals {
+				text, _ := v.(string)
+				list = append(list, text)
+			}
+			b.Base = append(b.Base, statusCond(list, false))
+			continue
+		}
+		b.Base = append(b.Base, cond{Build: func(a *argList) string {
+			return "jsonb_build_array(facets -> " + a.add(attr) + "::text) <@ " + a.add(jsonText(vals)) + "::jsonb"
+		}})
+	}
+	if q.Q != "" {
+		cols := b.cols[:3]
+		pattern := "%" + likeEscape(q.Q) + "%"
+		b.User = append(b.User, cond{Key: "q", Build: func(a *argList) string {
+			p := a.add(pattern)
+			parts := make([]string, len(cols))
+			for i, c := range cols {
+				parts[i] = "COALESCE(facets ->> " + a.add(c) + "::text, '') ILIKE " + p + `::text ESCAPE '\'`
+			}
+			return "(" + strings.Join(parts, " OR ") + ")"
+		}})
+	}
+	for _, f := range spec.Filters {
+		if v, ok := q.Vals[f.Key]; ok {
+			if c, ok := filterCond(f, v); ok {
+				b.User = append(b.User, c)
+			}
+		}
+	}
+	return b
+}
+
+// filterCond is the condition of one accepted filter value.
+func filterCond(f filterSpec, v string) (cond, bool) {
+	c := cond{Key: f.Key}
+	switch {
+	case f.Key == "min" || f.Key == "max":
+		units, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || units < 0 || units >= maxUnits {
+			return c, false
+		}
+		op := ">="
+		if f.Key == "max" {
+			op = "<="
+		}
+		c.Build = func(a *argList) string { return "price_minor " + op + " " + a.add(units*100) + "::bigint" }
+	case f.Key == "area":
+		c.Build = func(a *argList) string { return "area_id = " + a.add(v) + "::text" }
+	case f.Kind == "bool":
+		c.Build = func(a *argList) string { return "facets -> " + a.add(f.Attr) + "::text = 'true'::jsonb" }
+	case f.Kind == "range":
+		c.Build = func(a *argList) string {
+			at := a.add(f.Attr)
+			return "(CASE WHEN jsonb_typeof(facets -> " + at + "::text) = 'number' THEN (facets ->> " + at + "::text)::numeric END) >= " + a.add(v) + "::text::numeric"
+		}
+	default:
+		for _, o := range f.Options {
+			if o.Text == v {
+				doc := jsonText(map[string]any{f.Attr: o.Value})
+				c.Build = func(a *argList) string { return "facets @> " + a.add(doc) + "::jsonb" }
+				return c, true
+			}
+		}
+		return c, false
+	}
+	return c, true
+}
+
+func where(a *argList, conds ...[]cond) string {
+	var parts []string
+	for _, list := range conds {
+		for _, c := range list {
+			parts = append(parts, c.Build(a))
+		}
+	}
+	if len(parts) == 0 {
+		return "true"
+	}
+	return strings.Join(parts, " AND ")
+}
+
+// pageSQL answers one document {"total": n, "rows": [...]}: the count
+// of all matches and one page of them.
+func (b searchSQL) pageSQL(limit, offset int) (string, []any) {
+	var a argList
+	w := where(&a, b.Base, b.User)
+	var col [5]string
+	for i, c := range b.cols {
+		col[i] = a.add(c)
+	}
+	lim, off := a.add(limit), a.add(offset)
+	sql := `SELECT jsonb_build_object(
+ 'total', (SELECT count(*) FROM lst_entries WHERE ` + w + `),
+ 'rows', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', x.entity_id, 'name', x.name, 'status', x.status,
+    'price_minor', x.price_minor, 'previous_price_minor', x.previous_price_minor, 'currency', x.currency,
+    'path', x.path, 'photo', x.photo, 'area_id', x.area_id,
+    'address', x.facets -> ` + col[0] + `::text, 'town', x.facets -> ` + col[1] + `::text, 'postcode', x.facets -> ` + col[2] + `::text,
+    'qualifier', x.facets -> ` + col[3] + `::text, 'period', x.facets -> ` + col[4] + `::text) ORDER BY ` + qualify(b.Order, "x") + `)
+  FROM (SELECT * FROM lst_entries WHERE ` + w + ` ORDER BY ` + b.Order + ` LIMIT ` + lim + `::int OFFSET ` + off + `::int) x), '[]'::jsonb))`
+	return sql, a.args
+}
+
+// qualify prefixes the columns of an order clause with a table alias.
+func qualify(order, alias string) string {
+	parts := strings.Split(order, ", ")
+	for i, p := range parts {
+		parts[i] = strings.Replace(p, "COALESCE(price_changed_at, listed_at)", "COALESCE("+alias+".price_changed_at, "+alias+".listed_at)", 1)
+		if !strings.HasPrefix(parts[i], "COALESCE") {
+			parts[i] = alias + "." + parts[i]
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// widenSQL counts, for each active visitor filter N, the entries that
+// match when only that filter is dropped: {"h0": n, "h1": n, ...}. It is ""
+// when no visitor filter is active.
+func (b searchSQL) widenSQL() (string, []any) {
+	if len(b.User) == 0 {
+		return "", nil
+	}
+	var a argList
+	cols := make([]string, len(b.User))
+	for i := range b.User {
+		rest := append(append([]cond(nil), b.User[:i]...), b.User[i+1:]...)
+		cols[i] = "'h" + strconv.Itoa(i) + "', count(*) FILTER (WHERE " + where(&a, rest) + ")"
+	}
+	base := where(&a, b.Base)
+	return "SELECT jsonb_build_object(" + strings.Join(cols, ", ") + ") FROM lst_entries WHERE " + base, a.args
+}
+
+// searchRow is one result row as pageSQL returns it. Address, Town,
+// Postcode, Qualifier and Period are raw facet values.
+type searchRow struct {
+	ID                 string `json:"id"`
+	Name               string `json:"name"`
+	Status             string `json:"status"`
+	PriceMinor         *int64 `json:"price_minor"`
+	PreviousPriceMinor *int64 `json:"previous_price_minor"`
+	Currency           string `json:"currency"`
+	Path               string `json:"path"`
+	Photo              string `json:"photo"`
+	AreaID             string `json:"area_id"`
+	Address            any    `json:"address"`
+	Town               any    `json:"town"`
+	Postcode           any    `json:"postcode"`
+	Qualifier          any    `json:"qualifier"`
+	Period             any    `json:"period"`
+}
+
+// searchResult is the document pageSQL answers.
+type searchResult struct {
+	Total int         `json:"total"`
+	Rows  []searchRow `json:"rows"`
+}

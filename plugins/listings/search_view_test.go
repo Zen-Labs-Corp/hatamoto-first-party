@@ -1,0 +1,205 @@
+package main
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+)
+
+func i64p(v int64) *int64 { return &v }
+
+func viewSpec(t *testing.T, extra map[string]any) searchSpec {
+	t.Helper()
+	props := map[string]any{
+		"filters": []any{
+			map[string]any{"key": "min", "label": "Min"},
+			map[string]any{"key": "type", "attr": "kind", "label": "Kind", "any": "Any kind", "options": []any{"semi", "flat"}},
+			map[string]any{"key": "f2", "attr": "garden", "kind": "bool", "label": "Garden"},
+			map[string]any{"key": "area", "label": "Place"},
+		},
+		"per_page": 12.0,
+		"text":     map[string]any{"enquire": "Enquire"},
+	}
+	for k, v := range extra {
+		props[k] = v
+	}
+	return parseSpec(props, defaultSettings())
+}
+
+func cardsOf(v map[string]any) []map[string]any { return v["cards"].([]map[string]any) }
+
+func TestSearchViewReducedBadge(t *testing.T) {
+	spec := viewSpec(t, nil)
+	res := searchResult{Total: 4, Rows: []searchRow{
+		{ID: "a", Name: "A", PriceMinor: i64p(100), PreviousPriceMinor: i64p(200)},
+		{ID: "b", Name: "B", PriceMinor: i64p(200), PreviousPriceMinor: i64p(200)},
+		{ID: "c", Name: "C", PriceMinor: i64p(300), PreviousPriceMinor: i64p(200)},
+		{ID: "d", Name: "D", PriceMinor: i64p(300)},
+	}}
+	cards := cardsOf(searchView("/entries-page", spec, readQuery(nil, spec, nil), res, nil, nil, false, defaultSettings()))
+	for i, want := range []string{"Reduced", "", "", ""} {
+		if cards[i]["reduced"] != want {
+			t.Errorf("card %d reduced = %q, want %q", i, cards[i]["reduced"], want)
+		}
+	}
+}
+
+func TestSearchViewArchiveCards(t *testing.T) {
+	spec := viewSpec(t, map[string]any{"similar_path": "/entries-page", "fixed": map[string]any{"status": "sold"}})
+	s := defaultSettings()
+	res := searchResult{Total: 2, Rows: []searchRow{
+		{ID: "a", Name: "A", Path: "/entries/a", Status: "sold", AreaID: "a1 b"},
+		{ID: "b", Name: "B", Path: "/entries/b", Status: "sold"},
+	}}
+	cards := cardsOf(searchView("/entries-page", spec, readQuery(nil, spec, nil), res, nil, nil, isArchive(spec, s), s))
+	if cards[0]["cta_text"] != "See similar entries" || cards[0]["cta_href"] != "/entries-page?area=a1+b" {
+		t.Errorf("card a cta = %v %v", cards[0]["cta_text"], cards[0]["cta_href"])
+	}
+	if cards[1]["cta_href"] != "/entries-page" {
+		t.Errorf("card b cta = %v", cards[1]["cta_href"])
+	}
+	for _, c := range cards {
+		if c["cta_text"] == "Enquire" || c["cta_href"] == "/entries/a" {
+			t.Errorf("archive card carries the enquiry link: %v", c)
+		}
+	}
+	// Without a similar path there is no link at all.
+	spec.SimilarPath = ""
+	if c := cardsOf(searchView("/p", spec, readQuery(nil, spec, nil), res, nil, nil, true, s)); c[0]["cta_href"] != "" {
+		t.Error("similar link without similar_path")
+	}
+}
+
+func TestSearchViewEnquiryLink(t *testing.T) {
+	spec := viewSpec(t, nil)
+	res := searchResult{Total: 2, Rows: []searchRow{{ID: "a", Name: "A", Path: "/entries/a"}, {ID: "b", Name: "B"}}}
+	cards := cardsOf(searchView("/p", spec, readQuery(nil, spec, nil), res, nil, nil, false, defaultSettings()))
+	if cards[0]["cta_text"] != "Enquire" || cards[0]["cta_href"] != "/entries/a" || cards[0]["href"] != "/entries/a" {
+		t.Errorf("card a = %v", cards[0])
+	}
+	if cards[1]["href"] != "" || cards[1]["cta_href"] != "" {
+		t.Errorf("card without a path = %v", cards[1])
+	}
+	spec.Text["enquire"] = ""
+	if c := cardsOf(searchView("/p", spec, readQuery(nil, spec, nil), res, nil, nil, false, defaultSettings())); c[0]["cta_href"] != "" {
+		t.Error("enquiry link without the text")
+	}
+}
+
+func TestSearchViewCardText(t *testing.T) {
+	spec := viewSpec(t, map[string]any{
+		"labels": map[string]any{"available": map[string]any{"label": "For sale", "tone": "positive"}},
+		"text":   map[string]any{"qualifiers": map[string]any{"guide": "Guide price"}, "periods": map[string]any{"monthly": "a month"}},
+	})
+	res := searchResult{Total: 4, Rows: []searchRow{
+		{Name: "4 Orchard Row", Status: "available", PriceMinor: i64p(42500000), Currency: "GBP", Qualifier: "guide", Address: "4 Orchard Row", Town: "Kingsbridge"},
+		{Name: "B", Status: "under_offer", PriceMinor: i64p(95000), Currency: "GBP", Period: "monthly"},
+		{Name: "C", PriceMinor: i64p(95000), Currency: "GBP", Qualifier: "on_request"},
+		{Name: "D", PriceMinor: i64p(95000), Currency: "GBP", Qualifier: "none", Period: "none"},
+	}}
+	c := cardsOf(searchView("/p", spec, readQuery(nil, spec, nil), res, nil, nil, false, defaultSettings()))
+	for i, want := range []string{"Guide price £425,000", "£950 a month", "On request", "£950"} {
+		if c[i]["price"] != want {
+			t.Errorf("card %d price = %q, want %q", i, c[i]["price"], want)
+		}
+	}
+	if c[0]["status"] != "For sale" || c[0]["tone_class"] != "lst-tone-positive" || c[0]["place"] != "4 Orchard Row, Kingsbridge" {
+		t.Errorf("card 0 = %v", c[0])
+	}
+	if c[1]["status"] != "Under offer" || c[1]["tone_class"] != "lst-tone-neutral" {
+		t.Errorf("card 1 = %v", c[1])
+	}
+}
+
+func TestSearchViewHints(t *testing.T) {
+	spec := viewSpec(t, nil)
+	q := readQuery(map[string]string{"min": "300000", "type": "flat", "f2": "1", "sort": "newest", "page": "3"}, spec, nil)
+	// Active filters in order: min (h0), type (h1), f2 (h2).
+	v := searchView("/xx/entries-page", spec, q, searchResult{}, map[string]int{"h0": 0, "h1": 5, "h2": 9}, nil, false, defaultSettings())
+	hints := v["hints"].([]map[string]any)
+	if len(hints) != 2 || hints[0]["text"] != "Garden: Any" || hints[1]["text"] != "Kind: Any kind" {
+		t.Fatalf("hints = %v", hints)
+	}
+	if hints[0]["href"] != "/xx/entries-page?min=300000&type=flat" {
+		t.Errorf("hint 0 href = %v", hints[0]["href"])
+	}
+	if hints[1]["href"] != "/xx/entries-page?f2=1&min=300000" {
+		t.Errorf("hint 1 href = %v", hints[1]["href"])
+	}
+	if v["none_text"] != "No entries match. Try:" || v["count_text"] != "0 entries" {
+		t.Errorf("none/count = %v / %v", v["none_text"], v["count_text"])
+	}
+	// More than three drops: only the best three, and q counts as one.
+	q = readQuery(map[string]string{"q": "orchard", "min": "1", "type": "flat", "f2": "1"}, spec, nil)
+	v = searchView("/p", spec, q, searchResult{}, map[string]int{"h0": 1, "h1": 2, "h2": 3, "h3": 4}, nil, false, defaultSettings())
+	if h := v["hints"].([]map[string]any); len(h) != 3 || h[0]["text"] != "Garden: Any" {
+		t.Errorf("hints = %v", h)
+	}
+	// Results: no hints key.
+	v = searchView("/p", spec, q, searchResult{Total: 3}, nil, nil, false, defaultSettings())
+	if _, ok := v["hints"]; ok {
+		t.Error("hints with results")
+	}
+}
+
+func TestSearchViewPager(t *testing.T) {
+	spec := viewSpec(t, nil)
+	q := readQuery(map[string]string{"page": "2", "view": "list", "type": "semi", "q": "a&b<c"}, spec, nil)
+	v := searchView("/xx/entries-page", spec, q, searchResult{Total: 42}, nil, nil, false, defaultSettings())
+	p := v["pager"].(map[string]any)
+	if v["count_text"] != "42 entries" {
+		t.Errorf("count = %v", v["count_text"])
+	}
+	prev, next := p["prev_href"].(string), p["next_href"].(string)
+	if prev != "/xx/entries-page?q=a%26b%3Cc&type=semi&view=list" {
+		t.Errorf("prev = %q", prev)
+	}
+	u, err := url.Parse(next)
+	if err != nil || u.Path != "/xx/entries-page" || u.Query().Get("page") != "3" || u.Query().Get("q") != "a&b<c" || u.Query().Get("view") != "list" {
+		t.Errorf("next = %q", next)
+	}
+	pages := p["pages"].([]map[string]any)
+	if len(pages) != 4 || pages[1]["cur"] != true || pages[0]["n"] != 1 || pages[3]["n"] != 4 {
+		t.Errorf("pages = %v", pages)
+	}
+	if first := searchView("/p", spec, readQuery(nil, spec, nil), searchResult{Total: 42}, nil, nil, false, defaultSettings())["pager"].(map[string]any); first["prev_href"] != "" || first["next_href"] != "/p?page=2" {
+		t.Errorf("first page pager = %v", first)
+	}
+	if _, ok := searchView("/p", spec, readQuery(nil, spec, nil), searchResult{Total: 12}, nil, nil, false, defaultSettings())["pager"]; ok {
+		t.Error("pager with one page")
+	}
+}
+
+func TestSearchViewFiltersViewsAndCount(t *testing.T) {
+	spec := viewSpec(t, nil)
+	areas := []option{{Value: "a1", Text: "a1", Label: "Kingsbridge"}, {Value: "a2", Text: "a2", Label: "Dartmouth"}}
+	q := readQuery(map[string]string{"type": "flat", "f2": "1", "area": "a2", "min": "100"}, spec, map[string]bool{"a1": true, "a2": true})
+	v := searchView("/p", spec, q, searchResult{Total: 1}, nil, areas, false, defaultSettings())
+	if v["count_text"] != "1 entry" || v["action"] != "/p" || v["view_keep"] != "" {
+		t.Errorf("view = %v", v)
+	}
+	f := v["filters"].([]map[string]any)
+	if f[0]["kind_number"] != true || f[0]["value"] != "100" || f[0]["kind_select"] != false {
+		t.Errorf("min filter = %v", f[0])
+	}
+	if f[1]["kind_select"] != true || f[1]["any_label"] != "Any kind" || f[1]["options"].([]map[string]any)[0]["sel"] != false || f[1]["options"].([]map[string]any)[1]["sel"] != true {
+		t.Errorf("type filter = %v", f[1])
+	}
+	if f[2]["kind_bool"] != true || f[2]["checked"] != true {
+		t.Errorf("bool filter = %v", f[2])
+	}
+	if o := f[3]["options"].([]map[string]any); f[3]["kind_select"] != true || len(o) != 2 || o[1]["sel"] != true || o[0]["l"] != "Kingsbridge" {
+		t.Errorf("area filter = %v", f[3])
+	}
+	views := v["views"].([]map[string]any)
+	if views[0]["cur"] != true || !strings.Contains(views[1]["href"].(string), "view=list") || strings.Contains(views[0]["href"].(string), "view=") {
+		t.Errorf("views = %v", views)
+	}
+	if groupDigits(1234567) != "1,234,567" || groupDigits(12) != "12" {
+		t.Error("groupDigits")
+	}
+	list := readQuery(map[string]string{"view": "list"}, spec, nil)
+	if lv := searchView("/p", spec, list, searchResult{}, nil, nil, false, defaultSettings()); lv["view_keep"] != "list" || lv["results_class"] != "lst-results lst-list" {
+		t.Errorf("list view = %v", lv["results_class"])
+	}
+}

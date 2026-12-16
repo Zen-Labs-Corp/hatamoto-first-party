@@ -30,8 +30,13 @@ type manifestFile struct {
 		Title string   `json:"title"`
 		Roles []string `json:"roles"`
 	} `json:"ui"`
-	Funcs []string `json:"funcs"`
-	Cron  []struct {
+	RenderPage struct {
+		FullBlocks bool     `json:"full_blocks"`
+		Sections   []string `json:"sections"`
+	} `json:"render_page"`
+	PageQuery []string `json:"page_query"`
+	Funcs     []string `json:"funcs"`
+	Cron      []struct {
 		Name  string `json:"name"`
 		Every string `json:"every"`
 	} `json:"cron"`
@@ -76,9 +81,12 @@ var enquirySettings = map[string]any{
 	"enquiry_form": "listing-enquiry", "owner_email": "", "owner_copy": true, "visit_label": "Viewing",
 }
 
+// searchSettings is every setting of the search phase with its default.
+var searchSettings = map[string]any{"per_page": float64(12), "archived_statuses": "sold,let", "hidden_statuses": "withdrawn"}
+
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.2.0" {
+	if m.Name != "listings" || m.Version != "0.3.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if m.Description != contractDescription {
@@ -105,8 +113,8 @@ func TestManifest(t *testing.T) {
 	if len(m.Cron) != 1 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" {
 		t.Errorf("cron = %+v, want maintain every 1h", m.Cron)
 	}
-	if len(m.Limits.HookTimeouts) != 1 || m.Limits.HookTimeouts["form.submitted"] != 9000 {
-		t.Errorf("hook_timeouts_ms = %v, want form.submitted 9000", m.Limits.HookTimeouts)
+	if len(m.Limits.HookTimeouts) != 2 || m.Limits.HookTimeouts["form.submitted"] != 9000 || m.Limits.HookTimeouts["render.page"] != 500 {
+		t.Errorf("hook_timeouts_ms = %v, want form.submitted 9000 and render.page 500", m.Limits.HookTimeouts)
 	}
 	if len(m.Funcs) != 0 {
 		t.Errorf("funcs = %v, want none", m.Funcs)
@@ -146,8 +154,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 20 {
-		t.Errorf("%d settings, want 20", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 23 {
+		t.Errorf("%d settings, want 23", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
@@ -167,10 +175,19 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("%s default = %v, want %v", k, p.Default, def)
 		}
 	}
+	for k, def := range searchSettings {
+		p, ok := m.Settings.Properties[k]
+		if !ok {
+			t.Errorf("settings_schema lacks %q", k)
+		} else if p.Default != def {
+			t.Errorf("%s default = %v, want %v", k, p.Default, def)
+		}
+	}
 	for k, p := range m.Settings.Properties {
 		_, scaffold := scaffoldSettings[k]
 		_, enquiry := enquirySettings[k]
-		if !scaffold && !enquiry {
+		_, search := searchSettings[k]
+		if !scaffold && !enquiry && !search {
 			t.Errorf("unexpected setting %q", k)
 		}
 		if p.WriteOnly {
@@ -282,6 +299,9 @@ func TestManifestWasmExports(t *testing.T) {
 			t.Errorf("hook %q has no //go:wasmexport %s", hook, name)
 		}
 	}
+	if len(m.RenderPage.Sections) > 0 && !has("filter_render_page") {
+		t.Error("render_page is declared but there is no //go:wasmexport filter_render_page")
+	}
 	if len(m.Routes) > 0 && !has("http_handle") {
 		t.Error("routes are declared but there is no //go:wasmexport http_handle")
 	}
@@ -296,4 +316,45 @@ func readFile(t *testing.T, name string) string {
 		t.Fatal(err)
 	}
 	return string(raw)
+}
+
+// TestManifestRenderPage pins the section scope: only pages holding a
+// listing_search section call render.page (no page_paths, so core caches every
+// other page), and the section template ships in the same release.
+func TestManifestRenderPage(t *testing.T) {
+	m := loadManifest(t)
+	if !m.RenderPage.FullBlocks || !slices.Equal(m.RenderPage.Sections, []string{"listing_search"}) {
+		t.Errorf("render_page = %+v", m.RenderPage)
+	}
+	wantQuery := []string{"q", "min", "max", "area", "type", "sort", "page", "f1", "f2", "f3", "f4", "f5", "f6", "view"}
+	if !slices.Equal(m.PageQuery, wantQuery) {
+		t.Errorf("page_query = %v", m.PageQuery)
+	}
+}
+
+func TestManifestSectionsShipped(t *testing.T) {
+	m := loadManifest(t)
+	for _, typ := range m.RenderPage.Sections {
+		raw, err := os.ReadFile("sections/" + typ + ".html")
+		if err != nil {
+			t.Errorf("section %q has no template: %v", typ, err)
+			continue
+		}
+		if !strings.Contains(string(raw), `{{define "section-`+typ+`"}}`) {
+			t.Errorf("sections/%s.html does not define section-%s", typ, typ)
+		}
+	}
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &keys); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"page_paths", "page_path_prefixes"} {
+		if _, ok := keys[k]; ok {
+			t.Errorf("plugin.json declares %s: every page would be uncached", k)
+		}
+	}
 }

@@ -1,0 +1,200 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"testing"
+)
+
+// searchFixture indexes 60 entries: price 110,000 to 700,000, size 1 to 4,
+// every third a "flat", every tenth sold, every tenth from 5 withdrawn.
+func searchFixture(t *testing.T) *pgEnvT {
+	t.Helper()
+	e := openPG(t)
+	var rows []entryRow
+	for i := 1; i <= 60; i++ {
+		price := int64(100000+i*10000) * 100
+		status := "available"
+		switch i % 10 {
+		case 0:
+			status = "sold"
+		case 5:
+			status = "withdrawn"
+		}
+		kind := "semi"
+		if i%3 == 0 {
+			kind = "flat"
+		}
+		rows = append(rows, entryRow{
+			EntityID: fmt.Sprintf("e%02d", i), SchemaSlug: "listing", Status: status, Market: "sale", PriceMinor: &price, Currency: "GBP",
+			LocationPrecision: "area", Name: fmt.Sprintf("Entry %02d", i), Version: 1, Path: fmt.Sprintf("/entries/e%02d", i),
+			Facets: map[string]any{"size": float64(1 + i%4), "kind": kind, "market": "sale", "town": "Kingsbridge"},
+		})
+	}
+	if err := upsertRows(rows); err != nil {
+		t.Fatal(err)
+	}
+	// Distinct listed_at so the newest order is fully determined.
+	seed(t, e, `UPDATE lst_entries SET listed_at = now() - (substr(entity_id, 2)::int || ' hours')::interval`)
+	return e
+}
+
+func searchProps2() map[string]any {
+	return map[string]any{
+		"filters": []any{
+			map[string]any{"key": "min"}, map[string]any{"key": "max"},
+			map[string]any{"key": "f1", "attr": "size", "kind": "range", "options": []any{1.0, 2.0, 3.0, 4.0}},
+			map[string]any{"key": "type", "attr": "kind", "options": []any{"semi", "flat"}},
+		},
+		"fixed":    map[string]any{"market": "sale"},
+		"sort":     map[string]any{"options": []any{"newest", "oldest", "price_asc", "price_desc"}},
+		"per_page": 5.0,
+	}
+}
+
+// runSearch runs the page statement for a query and returns ids and total.
+func runSearch(t *testing.T, props map[string]any, query map[string]string) (ids []string, total int, b searchSQL) {
+	t.Helper()
+	s := loadSettings()
+	spec := parseSpec(props, s)
+	q := readQuery(query, spec, nil)
+	b = buildSearch(spec, q, s, isArchive(spec, s))
+	sql, args := b.pageSQL(spec.PerPage, (q.Page-1)*spec.PerPage)
+	var res searchResult
+	if err := dbJSON(sql, &res, args...); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range res.Rows {
+		ids = append(ids, r.ID)
+	}
+	return ids, res.Total, b
+}
+
+func handIDs(t *testing.T, e *pgEnvT, where, order string, limit, offset int) []string {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SET LOCAL search_path = "+e.schema); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := tx.Query(ctx, fmt.Sprintf("SELECT entity_id FROM lst_entries WHERE %s ORDER BY %s LIMIT %d OFFSET %d", where, order, limit, offset))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
+const handBase = `status NOT IN ('withdrawn', 'sold', 'let') AND facets ->> 'market' = 'sale'`
+
+// TestPGSearchPage: the filtered, sorted, paged rows and the total equal an
+// independent hand-written query (A1).
+func TestPGSearchPage(t *testing.T) {
+	e := searchFixture(t)
+	query := map[string]string{"min": "200000", "max": "500000", "f1": "2", "sort": "price_asc", "page": "2"}
+	ids, total, _ := runSearch(t, searchProps2(), query)
+	where := handBase + ` AND price_minor >= 20000000 AND price_minor <= 50000000 AND (facets ->> 'size')::numeric >= 2`
+	want := handIDs(t, e, where, "price_minor ASC, entity_id", 5, 5)
+	if len(want) != 5 || !slices.Equal(ids, want) {
+		t.Fatalf("rows %v, want %v", ids, want)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE `+where); int(n) != total || total < 11 {
+		t.Fatalf("total %d, hand count %d", total, n)
+	}
+
+	ids, total, _ = runSearch(t, searchProps2(), map[string]string{"type": "flat", "sort": "newest"})
+	if want = handIDs(t, e, handBase+` AND facets @> '{"kind":"flat"}'`, "listed_at DESC, entity_id", 5, 0); !slices.Equal(ids, want) || total != 16 {
+		t.Fatalf("flat: %v total %d, want %v / 16", ids, total, want)
+	}
+
+	// Hidden and archived statuses never show on a normal page.
+	ids, total, _ = runSearch(t, searchProps2(), map[string]string{"sort": "oldest", "page": "1"})
+	if total != 60-6-6 {
+		t.Errorf("unfiltered total = %d, want 48", total)
+	}
+	for _, id := range ids {
+		if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE entity_id = $1 AND status <> 'available'`, id); n != 0 {
+			t.Errorf("%s is not available", id)
+		}
+	}
+}
+
+// TestPGSearchArchive: a fixed archived status shows only that status.
+func TestPGSearchArchive(t *testing.T) {
+	e := searchFixture(t)
+	props := searchProps2()
+	props["fixed"] = map[string]any{"status": "sold"}
+	ids, total, _ := runSearch(t, props, map[string]string{"sort": "price_desc"})
+	if total != 6 {
+		t.Fatalf("archive total = %d, want 6", total)
+	}
+	if want := handIDs(t, e, `status = 'sold'`, "price_minor DESC, entity_id", 5, 0); !slices.Equal(ids, want) {
+		t.Fatalf("rows %v, want %v", ids, want)
+	}
+	props["fixed"] = map[string]any{"status": []any{"sold", "withdrawn"}}
+	if _, total, _ = runSearch(t, props, nil); total != 6 {
+		t.Errorf("hidden status shown on an archive page: total %d", total)
+	}
+}
+
+// TestPGSearchWiden: each hN counts the matches when filter N is dropped.
+func TestPGSearchWiden(t *testing.T) {
+	e := searchFixture(t)
+	query := map[string]string{"min": "600000", "type": "flat", "f1": "4", "max": "150000"}
+	_, total, b := runSearch(t, searchProps2(), query)
+	if total != 0 {
+		t.Fatalf("total = %d, want 0", total)
+	}
+	sql, args := b.widenSQL()
+	var got map[string]int
+	if err := dbJSON(sql, &got, args...); err != nil {
+		t.Fatal(err)
+	}
+	// User conditions in spec order: min, max, f1, type.
+	conds := []string{`price_minor >= 60000000`, `price_minor <= 15000000`, `(facets ->> 'size')::numeric >= 4`, `facets @> '{"kind":"flat"}'`}
+	if len(got) != 4 {
+		t.Fatalf("widen = %v", got)
+	}
+	for i := range conds {
+		var rest []string
+		for j, c := range conds {
+			if j != i {
+				rest = append(rest, c)
+			}
+		}
+		where := handBase
+		for _, c := range rest {
+			where += " AND " + c
+		}
+		if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE `+where); int(n) != got[fmt.Sprintf("h%d", i)] {
+			t.Errorf("h%d = %d, hand count %d", i, got[fmt.Sprintf("h%d", i)], n)
+		}
+	}
+}
+
+// TestPGSearchText: q matches the address fields as plain text.
+func TestPGSearchText(t *testing.T) {
+	e := searchFixture(t)
+	seed(t, e, `UPDATE lst_entries SET facets = facets || '{"address_line":"4 Orchard Row"}'::jsonb WHERE entity_id = 'e01'`)
+	for q, want := range map[string]int{"orchard": 1, "kingsbridge": 48, "50%": 0, "x'); DROP TABLE lst_entries;--": 0} {
+		if _, total, _ := runSearch(t, searchProps2(), map[string]string{"q": q}); total != want {
+			t.Errorf("q %q: total %d, want %d", q, total, want)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_entries`); n != 60 {
+		t.Fatal("table changed")
+	}
+}

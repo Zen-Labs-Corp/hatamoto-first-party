@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"math"
+	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
@@ -21,6 +22,7 @@ type entityDTO struct {
 	Status      string         `json:"status"`
 	Version     int            `json:"version"`
 	PublishedAt string         `json:"published_at"`
+	Path        string         `json:"path"` // canonical public path
 	Attributes  map[string]any `json:"attributes"`
 }
 
@@ -43,6 +45,8 @@ type entryRow struct {
 	Name              string         `json:"name"`
 	ListedAt          *string        `json:"listed_at"`
 	Version           int            `json:"version"`
+	Path              string         `json:"path"`
+	Photo             string         `json:"photo"`
 }
 
 const (
@@ -51,6 +55,7 @@ const (
 	maxChunkBytes = 128 << 10 // encoded rows per db.exec; the host caps a request at 1 MiB
 	maxTextRunes  = 64
 	maxUnits      = 1_000_000_000_000 // prices are below 10^12 whole units
+	maxLinkBytes  = 512               // longest path or photo address kept
 )
 
 // rowFor maps an entity to its index row. The attribute names come from the
@@ -79,7 +84,44 @@ func rowFor(e entityDTO, s settings) entryRow {
 		Name:              capRunes(strings.TrimSpace(e.Name), 200),
 		ListedAt:          timestamp(e.PublishedAt),
 		Version:           e.Version,
+		Path:              sitePath(e.Path),
+		Photo:             rowPhoto(e.Attributes),
 	}
+}
+
+// sitePath keeps a clean site path ("/x/y") and returns "" for anything else:
+// no scheme-relative "//", no control characters, spaces or backslashes.
+func sitePath(p string) string {
+	if len(p) > maxLinkBytes || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") {
+		return ""
+	}
+	for _, r := range p {
+		if r <= ' ' || r == 0x7f || r == '\\' {
+			return ""
+		}
+	}
+	return p
+}
+
+// rowPhoto is the first string of the gallery attribute (the rule of cardOf),
+// kept when it is an https address with a host or a site path.
+func rowPhoto(attrs map[string]any) string {
+	g, ok := attrs["gallery"].([]any)
+	if !ok || len(g) == 0 {
+		return ""
+	}
+	p, ok := g[0].(string)
+	if !ok {
+		return ""
+	}
+	p = strings.TrimSpace(p)
+	if strings.HasPrefix(p, "https://") {
+		if u, err := url.Parse(p); err == nil && u.Host != "" && len(p) <= maxLinkBytes {
+			return p
+		}
+		return ""
+	}
+	return sitePath(p)
 }
 
 // bodyKeys are the attributes that hold an entry's body; never stored.
@@ -230,16 +272,16 @@ func priceMinor(v any) *int64 {
 	return &out
 }
 
-const upsertSQL = `INSERT INTO lst_entries AS le (entity_id, schema_slug, status, market, price_minor, currency, featured, area_id, contact_id, latitude, longitude, location_precision, published, facets, name, listed_at, version, updated_at)
-SELECT r.entity_id, r.schema_slug, r.status, r.market, r.price_minor, r.currency, r.featured, r.area_id, r.contact_id, r.latitude, r.longitude, r.location_precision, true, COALESCE(r.facets, '{}'::jsonb), r.name, COALESCE(r.listed_at, now()), r.version, now()
-FROM jsonb_to_recordset($1::jsonb) AS r(entity_id text, schema_slug text, status text, market text, price_minor bigint, currency text, featured boolean, area_id text, contact_id text, latitude double precision, longitude double precision, location_precision text, facets jsonb, name text, listed_at timestamptz, version integer)
+const upsertSQL = `INSERT INTO lst_entries AS le (entity_id, schema_slug, status, market, price_minor, currency, featured, area_id, contact_id, latitude, longitude, location_precision, published, facets, name, listed_at, version, path, photo, updated_at)
+SELECT r.entity_id, r.schema_slug, r.status, r.market, r.price_minor, r.currency, r.featured, r.area_id, r.contact_id, r.latitude, r.longitude, r.location_precision, true, COALESCE(r.facets, '{}'::jsonb), r.name, COALESCE(r.listed_at, now()), r.version, COALESCE(r.path, ''), COALESCE(r.photo, ''), now()
+FROM jsonb_to_recordset($1::jsonb) AS r(entity_id text, schema_slug text, status text, market text, price_minor bigint, currency text, featured boolean, area_id text, contact_id text, latitude double precision, longitude double precision, location_precision text, facets jsonb, name text, listed_at timestamptz, version integer, path text, photo text)
 ON CONFLICT (entity_id) DO UPDATE SET
  previous_price_minor = CASE WHEN le.price_minor IS NOT NULL AND EXCLUDED.price_minor IS NOT NULL AND le.price_minor IS DISTINCT FROM EXCLUDED.price_minor THEN le.price_minor ELSE le.previous_price_minor END,
  price_changed_at = CASE WHEN le.price_minor IS NOT NULL AND EXCLUDED.price_minor IS NOT NULL AND le.price_minor IS DISTINCT FROM EXCLUDED.price_minor THEN now() ELSE le.price_changed_at END,
  schema_slug = EXCLUDED.schema_slug, status = EXCLUDED.status, market = EXCLUDED.market, price_minor = EXCLUDED.price_minor, currency = EXCLUDED.currency,
  featured = EXCLUDED.featured, area_id = EXCLUDED.area_id, contact_id = EXCLUDED.contact_id, latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude,
  location_precision = EXCLUDED.location_precision, published = true, facets = EXCLUDED.facets, name = EXCLUDED.name,
- listed_at = le.listed_at, version = EXCLUDED.version, updated_at = now()
+ listed_at = le.listed_at, version = EXCLUDED.version, path = EXCLUDED.path, photo = EXCLUDED.photo, updated_at = now()
 WHERE EXCLUDED.version >= le.version`
 
 // upsertRows writes the rows in statements of at most maxChunkBytes of encoded

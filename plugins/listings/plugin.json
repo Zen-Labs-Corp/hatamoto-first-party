@@ -1,7 +1,7 @@
 {
   "name": "listings",
-  "version": "0.2.0",
-  "sdk": "^0.30",
+  "version": "0.3.0",
+  "sdk": "^0.33",
   "description": "Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.",
   "permissions": [
     "entities.read",
@@ -87,11 +87,14 @@
       "every": "1h"
     }
   ],
+  "render_page": {"full_blocks": true, "sections": ["listing_search"]},
+  "page_query": ["q", "min", "max", "area", "type", "sort", "page", "f1", "f2", "f3", "f4", "f5", "f6", "view"],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,
     "hook_timeouts_ms": {
-      "form.submitted": 9000
+      "form.submitted": 9000,
+      "render.page": 500
     }
   },
   "settings_schema": {
@@ -236,6 +239,26 @@
         "description": "Word for an appointment in the inbox and in mails.",
         "maxLength": 40,
         "default": "Viewing"
+      },
+      "per_page": {
+        "type": "integer",
+        "title": "Entries per page",
+        "description": "Results per page of a search section when the section does not set per_page (1 to 48).",
+        "minimum": 1,
+        "maximum": 48,
+        "default": 12
+      },
+      "archived_statuses": {
+        "type": "string",
+        "title": "Archived statuses",
+        "description": "Comma list. Shown only on a search section whose fixed status names them; left out of every other search section.",
+        "default": "sold,let"
+      },
+      "hidden_statuses": {
+        "type": "string",
+        "title": "Hidden statuses",
+        "description": "Comma list. Never shown by a search section.",
+        "default": "withdrawn"
       }
     }
   }
