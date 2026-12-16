@@ -20,7 +20,7 @@ var suggestLabels = map[string]string{
 // stays as it was.
 func editView(lst map[string]any, s settings, me *contributor, entityID string, words map[string]string) bool {
 	e := resolveEntryID(s, entityID)
-	if e == nil || e.SchemaSlug != suggestSchema {
+	if e == nil || e.SchemaSlug != suggestSchema || len(suggestKeys(s)) == 0 {
 		return false
 	}
 	var manager bool

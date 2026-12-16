@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -13,6 +14,7 @@ func TestSuggestKeysNarrowOnly(t *testing.T) {
 	}{
 		{"default", `{}`, suggestAllow},
 		{"empty", `{"suggest_fields":""}`, suggestAllow},
+		{"typo gives none", `{"suggest_fields":"opening_hours"}`, nil},
 		{"narrowed", `{"suggest_fields":"phone, website,name,address"}`, []string{"phone", "website"}},
 		{"suggestAllow order", `{"suggest_fields":"website,phone"}`, []string{"phone", "website"}},
 		{"hours renamed", `{"hours_attr":"opening"}`, without(suggestAllow, "hours")},
@@ -47,5 +49,17 @@ func TestFilterSuggestDropsUnknown(t *testing.T) {
 	})
 	if len(got) != 2 || got["phone"] == nil || got["categories"] == nil {
 		t.Errorf("filterSuggest = %v", got)
+	}
+}
+
+func TestNoSuggestFieldsMeansNoEditForm(t *testing.T) {
+	h, key := editHost(t, "true")
+	h.settings = `{"suggest_fields":"opening_hours"}`
+	out, _ := searchPage(dashCtx(editToken(key, "p1"), true, dashBlock("")))
+	if html := renderSection(t, "contributor_dashboard", out.Blocks[0].Content); strings.Contains(html, "lst-dash-edit-form") {
+		t.Error("an edit form is shown with no suggestible field")
+	}
+	if got := filterSuggest(loadSettings(), map[string]any{"phone": "01234 567890"}); len(got) != 0 {
+		t.Errorf("filterSuggest = %v, want nothing", got)
 	}
 }

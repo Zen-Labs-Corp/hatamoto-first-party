@@ -81,17 +81,18 @@ func filterSuggest(s settings, f map[string]any) map[string]any {
 }
 
 // parseSuggestFields reads the suggest_fields comma list: lower-cased, only
-// keys of suggestAllow, no repeats. Empty or all-unknown gives every key.
+// keys of suggestAllow, no repeats. Empty gives every key; a list with no valid
+// key gives none, so a typo never widens the setting.
 func parseSuggestFields(list string) []string {
+	if strings.TrimSpace(list) == "" {
+		return slices.Clone(suggestAllow)
+	}
 	var out []string
 	for _, p := range strings.Split(list, ",") {
 		p = strings.ToLower(strings.TrimSpace(p))
 		if slices.Contains(suggestAllow, p) && !slices.Contains(out, p) {
 			out = append(out, p)
 		}
-	}
-	if len(out) == 0 {
-		return slices.Clone(suggestAllow)
 	}
 	return out
 }

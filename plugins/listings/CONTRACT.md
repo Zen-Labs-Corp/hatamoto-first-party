@@ -528,7 +528,7 @@ The manifest has 62 settings after this part (61 before).
 
 | Name | Value | Phase | Notes |
 |---|---|---|---|
-| setting `suggest_fields` | comma list of `summary`, `body`, `phone`, `public_email`, `website`, `social`, `hours`, `hours_note`, `features`, `price_range`, `categories` | directory | the fields a contributor may suggest; a name, address, location or trading status is never suggestible |
+| setting `suggest_fields` | comma list of `summary`, `body`, `phone`, `public_email`, `website`, `social`, `hours`, `hours_note`, `features`, `price_range`, `categories` | directory | the fields a contributor may suggest; empty means all, a list with no valid key means none; a name, address, location or trading status is never suggestible |
 
 ### Run, section, status words
 

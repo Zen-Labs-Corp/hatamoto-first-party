@@ -251,7 +251,7 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `claim_code_tries` | `5` | Wrong tries before a claim is locked for 24 hours (3 to 10). |
 | `claim_auto_approve` | `listed_and_domain` | Which verified claims are approved without the owner: `listed_and_domain`, `listed` or `none`. |
 | `claim_refused_domains` | empty | Extra domains (comma list) that never receive a claim code. Free-mail, social and site-builder hosts are always refused. |
-| `suggest_fields` | all eleven | Fields a contributor may suggest, comma separated, a subset of `summary`, `body`, `phone`, `public_email`, `website`, `social`, `hours`, `hours_note`, `features`, `price_range`, `categories`. It can only narrow the list; name, address, location and trading status are never suggestible. |
+| `suggest_fields` | all eleven | Fields a contributor may suggest, comma separated, a subset of `summary`, `body`, `phone`, `public_email`, `website`, `social`, `hours`, `hours_note`, `features`, `price_range`, `categories`. It can only narrow the list: empty means all, and a list with no valid key means none (no "Edit details", and `/c/suggest` answers "no change"); name, address, location and trading status are never suggestible. |
 | `payment_deposit_percent` | `10` | Deposit the payment estimate assumes, in percent of the price (0 to 95). |
 | `payment_rate_percent` | `5` | Yearly rate the payment estimate assumes, in percent (0 to 25, two decimals). |
 | `payment_years` | `25` | Term the payment estimate assumes, in years (1 to 50). |

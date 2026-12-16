@@ -323,7 +323,8 @@ func TestSettingsSuggestFields(t *testing.T) {
 	}{
 		{`{}`, suggestAllow},
 		{`{"suggest_fields":""}`, suggestAllow},
-		{`{"suggest_fields":"name,address"}`, suggestAllow},
+		{`{"suggest_fields":"name,address"}`, nil},
+		{`{"suggest_fields":"none"}`, nil},
 		{`{"suggest_fields":7}`, suggestAllow},
 		{`{"suggest_fields":" Phone ,WEBSITE,phone,bogus"}`, []string{"phone", "website"}},
 	} {

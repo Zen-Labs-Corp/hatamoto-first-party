@@ -727,7 +727,7 @@
       "suggest_fields": {
         "type": "string",
         "title": "Fields contributors may suggest",
-        "description": "Comma list, a subset of: summary, body, phone, public_email, website, social, hours, hours_note, features, price_range, categories. Name, address, location and trading status are never suggestible.",
+        "description": "Comma list, a subset of: summary, body, phone, public_email, website, social, hours, hours_note, features, price_range, categories. Empty means all; a list with no valid key means none. Name, address, location and trading status are never suggestible.",
         "default": "summary,body,phone,public_email,website,social,hours,hours_note,features,price_range,categories"
       },
       "enquiry_form": {

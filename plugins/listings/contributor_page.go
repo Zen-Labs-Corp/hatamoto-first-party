@@ -178,7 +178,7 @@ WHERE cl.contributor_id = $1::bigint AND cl.status IN ('pending', 'waiting', 'ap
 		case "approved":
 			it["state"] = words["claimed"]
 			it["messages"] = fmt.Sprintf(words["new_messages"], r.Messages)
-			if r.Schema == suggestSchema && r.EntityID != "" {
+			if r.Schema == suggestSchema && r.EntityID != "" && len(suggestKeys(loadSettings())) > 0 {
 				it["edit"] = map[string]any{"href": path + "?t=" + signView(key, view{K: "edit", E: r.EntityID, X: now().Add(editViewTTL).Unix()}), "label": words["edit"]}
 			}
 			if r.RatingAvg != nil {
