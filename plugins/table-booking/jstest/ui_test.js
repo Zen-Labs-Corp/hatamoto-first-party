@@ -42,7 +42,10 @@ function find(n, pred, out = []) {
 const reply = (status, obj) => ({ status, body: JSON.stringify(obj) });
 const same = (got, want, msg) => assert.equal(JSON.stringify(got), JSON.stringify(want), msg);
 
-const STATUS = { ok: true, role: "owner", counts: {}, walkin_default_pct: 10 };
+const STATUS = {
+  ok: true, role: "owner", counts: {}, walkin_default_pct: 10, currency: "EUR", currency_exp: 2,
+  payments: { rules: 0, experiences: 0, keys_ready: false, test_mode: false },
+};
 const LISTS = {
   services: [{ id: 1, name: "Dinner", weekdays: [5, 6], first_seating: "18:00", last_seating: "21:00", turn_1_2: 90, turn_3_4: 90, turn_5_6: 120, turn_7_plus: 120, pacing_covers: 8, mode: "tables", covers_cap: null, walkin_pct: 0, confirm_text: "" }],
   areas: [{ id: 1, name: "Inside", code: "inside", online: true }],
@@ -52,6 +55,8 @@ const LISTS = {
   ],
   combos: [],
   closures: [],
+  rules: [{ id: 7, name: "Weekend deposit", priority: 10, party_min: 4, party_max: null, service_id: 1, weekdays: [5, 6], first_day: null, last_day: "2027-12-31", kind: "deposit", per_guest_cents: 1500, cancel_hours: null, online: true }],
+  experiences: [],
 };
 
 const PNG = "data:image/png;base64,iVBORw0KGgo=";
@@ -126,9 +131,10 @@ const posts = (ctx) => ctx.routes.filter((r) => r.method === "POST");
   let ctx = await load();
   same(ctx.routes.map((r) => `${r.method} ${r.p}`), [
     "GET /admin/status", "GET /admin/setup/services", "GET /admin/setup/areas", "GET /admin/setup/tables", "GET /admin/setup/combos", "GET /admin/setup/closures",
+    "GET /admin/setup/rules", "GET /admin/setup/experiences",
   ]);
   const heads = find(ctx.panel, (n) => n.tag === "h2").map((n) => n.textContent);
-  same(heads, ["Services", "Areas", "Tables", "Combinations", "Closed dates"]);
+  same(heads, ["Services", "Areas", "Tables", "Combinations", "Closed dates", "Payment rules", "Experiences"]);
 
   // 4. a refused status asks for the Database permission and loads nothing
   ctx = await load({ status: () => reply(503, { error: "unavailable" }) });
@@ -330,6 +336,90 @@ const posts = (ctx) => ctx.routes.filter((r) => r.method === "POST");
   await ctx.els["#tab-setup"].handlers.click();
   assert.equal(ctx.els["#panel-menus"].hidden, true);
   assert.ok(ctx.els["#tab-setup"].classes.has("active"));
+
+  // 19. the rules form: "15.00" becomes 1500 with exp 2, "1500" stays 1500 with exp 0, no float
+  ctx = await load();
+  let rec = cards(ctx, "rules")[0];
+  assert.equal(input(rec, "per_guest_cents").value, "15.00", "cents are shown as a decimal");
+  add = cards(ctx, "rules").at(-1);
+  input(add, "name").value = "Big tables";
+  input(add, "per_guest_cents").value = "15.00";
+  input(add, "party_min").value = "6";
+  input(add, "priority").value = "5";
+  input(add, "kind").value = "guarantee";
+  await btn(add, "Add").handlers.click();
+  same(posts(ctx)[0], {
+    method: "POST", p: "/admin/setup/rules",
+    body: { name: "Big tables", priority: 5, party_min: 6, party_max: null, service_id: null, weekdays: [], first_day: null, last_day: null, kind: "guarantee", per_guest_cents: 1500, cancel_hours: null, online: true },
+  });
+  for (const [exp, text, want] of [[2, "15", 1500], [2, "15.5", 1550], [2, "0.05", 5], [0, "1500", 1500], [3, "1.5", 1500], [2, "19999999.99", 1999999999]]) {
+    ctx = await load({ status: () => reply(200, { ...STATUS, currency_exp: exp }) });
+    add = cards(ctx, "rules").at(-1);
+    input(add, "name").value = "R";
+    input(add, "per_guest_cents").value = text;
+    await btn(add, "Add").handlers.click();
+    assert.equal(posts(ctx)[0].body.per_guest_cents, want, `${text} with exp ${exp}`);
+  }
+  for (const [exp, text] of [[2, "15.555"], [0, "15.5"], [2, "abc"], [2, ""], [2, "-1"], [2, "1e3"]]) {
+    ctx = await load({ status: () => reply(200, { ...STATUS, currency_exp: exp }) });
+    add = cards(ctx, "rules").at(-1);
+    input(add, "name").value = "R";
+    input(add, "per_guest_cents").value = text;
+    await btn(add, "Add").handlers.click();
+    assert.equal(posts(ctx).length, 0, `${text} with exp ${exp} posts nothing`);
+    assert.equal(ctx.notice.textContent, ctx.api.STRINGS.badAmount);
+  }
+  assert.equal(ctx.api.centsText(5, 2), "0.05");
+  assert.equal(ctx.api.centsText(1500, 0), "1500");
+  assert.equal(ctx.api.centsText(1500, 3), "1.500");
+
+  // 20. an editor sees the rules read-only: no Save, no Delete, no Add, inputs disabled
+  ctx = await load({ status: () => reply(200, { ...STATUS, role: "editor" }) });
+  rec = cards(ctx, "rules")[0];
+  assert.equal(cards(ctx, "rules").length, 1, "no Add card for an editor");
+  assert.equal(find(rec, (n) => n.tag === "button").length, 0);
+  assert.equal(input(rec, "name").disabled, true);
+  assert.equal(input(rec, "day-5").disabled, true);
+  assert.ok(textOf(find(ctx.panel, (n) => n.id === "kind-rules")[0]).includes(ctx.api.STRINGS.ownerOnly));
+  assert.ok(btn(cards(ctx, "areas")[0], "Save"), "other kinds stay editable");
+  assert.equal(find(cards(ctx, "experiences").at(-1), (n) => n.tag === "button").length, 1, "experiences keep Add for an editor");
+
+  // 21. experiences: times become an array, area is optional
+  ctx = await load();
+  add = cards(ctx, "experiences").at(-1);
+  input(add, "code").value = "tasting";
+  input(add, "name").value = "Tasting";
+  input(add, "day-6").checked = true;
+  input(add, "times").value = "19:30, 18:00";
+  await btn(add, "Add").handlers.click();
+  same(posts(ctx)[0].body, { code: "tasting", name: "Tasting", service_id: 1, area_id: null, weekdays: [6], times: ["19:30", "18:00"], online: true });
+  for (const bad of ["", "25:00", "18:00;19:00", "7:30"]) {
+    ctx = await load();
+    add = cards(ctx, "experiences").at(-1);
+    input(add, "day-6").checked = true;
+    input(add, "times").value = bad;
+    await btn(add, "Add").handlers.click();
+    assert.equal(posts(ctx).length, 0, `times ${JSON.stringify(bad)} post nothing`);
+    assert.equal(ctx.notice.textContent, ctx.api.STRINGS.badTimes);
+  }
+  assert.ok(textOf(find(ctx.panel, (n) => n.id === "kind-experiences")[0]).includes("come from the experience page with the same code"));
+
+  // 22. the payments warning: shown when payments are set up and the keys are missing, with the test badge
+  const withPayments = (payments) => load({ status: () => reply(200, { ...STATUS, payments }) });
+  const warns = (c) => find(c.panel, (n) => n.textContent === c.api.STRINGS.payNoKeys).length;
+  const badges = (c) => find(c.panel, (n) => n.textContent === "Test mode").length;
+  ctx = await withPayments({ rules: 1, experiences: 0, keys_ready: false, test_mode: false });
+  assert.equal(warns(ctx), 1);
+  assert.equal(badges(ctx), 0);
+  ctx = await withPayments({ rules: 0, experiences: 2, keys_ready: false, test_mode: false });
+  assert.equal(warns(ctx), 1);
+  ctx = await withPayments({ rules: 1, experiences: 1, keys_ready: true, test_mode: true });
+  assert.equal(warns(ctx), 0);
+  assert.equal(badges(ctx), 1);
+  ctx = await withPayments({ rules: 0, experiences: 0, keys_ready: false, test_mode: false });
+  assert.equal(warns(ctx), 0, "no payments set up: no warning");
+  ctx = await load({ status: () => reply(200, { ok: true, role: "owner", counts: {} }) });
+  assert.equal(warns(ctx), 0, "an older status answer shows no warning");
 
   console.log("ui_test ok");
 })().catch((e) => { console.error(e); process.exit(1); });

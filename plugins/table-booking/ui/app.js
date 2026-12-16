@@ -1,5 +1,5 @@
 // Table booking admin page: Setup (services, areas, tables, combinations,
-// closed dates) and Menus (QR code posters). It runs in a sandboxed iframe and reaches the plugin only
+// closed dates, payment rules, experiences) and Menus (QR code posters). It runs in a sandboxed iframe and reaches the plugin only
 // through hatamoto.route. Text is set with textContent or value, never as
 // markup.
 const $ = (sel) => document.querySelector(sel);
@@ -20,6 +20,12 @@ const STRINGS = {
   saved: "Saved.", deleted: "Deleted.", save: "Save", add: "Add", delete: "Delete",
   deleteArmed: "Confirm delete", deleteHint: "Click Confirm delete to remove this row.",
   badNumber: "Enter a whole number.", pickDays: "Pick at least one day.",
+  badAmount: "Enter an amount such as 15 or 15.50.", badTimes: "Times are HH:MM, separated by commas.",
+  anyService: "Any service", anyArea: "Any area", everyDay: "Every day if none is ticked",
+  kindDeposit: "Deposit per guest", kindGuarantee: "Card guarantee per guest",
+  ownerOnly: "Only the owner can change payment rules.",
+  payNoKeys: "Payments are set up but the Stripe keys are missing: guests who need to pay are asked to call.",
+  testMode: "Test mode",
   newRow: "New", wholeDay: "Whole day", chooseArea: "Choose an area",
   truncated: "More rows exist than are listed. Delete rows you no longer need.",
   noneYet: "Nothing here yet.", needAreas: "Add an area first.", needTables: "Add tables first.",
@@ -30,11 +36,16 @@ const STRINGS = {
     tables: "Each table has a label, an area and the party sizes it takes.",
     combos: "A combination is a set of tables that can be pushed together for larger parties.",
     closures: "Closed dates stop bookings for a whole day or for one service.",
+    rules: "A rule asks a deposit or a card guarantee per guest when a booking matches it. The lowest priority number that matches wins. Leave days empty for every day.",
+    experiences: "An experience is booked and paid in full at its own start times. Price, guests and duration come from the experience page with the same code.",
   },
 };
 
-const KINDS = ["services", "areas", "tables", "combos", "closures"];
-const TITLES = { services: "Services", areas: "Areas", tables: "Tables", combos: "Combinations", closures: "Closed dates" };
+const KINDS = ["services", "areas", "tables", "combos", "closures", "rules", "experiences"];
+const TITLES = {
+  services: "Services", areas: "Areas", tables: "Tables", combos: "Combinations", closures: "Closed dates",
+  rules: "Payment rules", experiences: "Experiences",
+};
 const DAYS = [[1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"], [7, "Sun"]];
 const MODES = [["tables", STRINGS.modeTables], ["covers", STRINGS.modeCovers]];
 
@@ -78,6 +89,33 @@ const FIELDS = {
     { k: "reason", t: "text", label: "Reason" },
   ],
 };
+
+const RULE_KINDS = [["deposit", STRINGS.kindDeposit], ["guarantee", STRINGS.kindGuarantee]];
+
+FIELDS.rules = [
+  { k: "name", t: "text", label: "Name" },
+  { k: "priority", t: "int", label: "Priority (lowest first)" },
+  { k: "party_min", t: "int", label: "Party from" },
+  { k: "party_max", t: "int", label: "Party to (empty = no limit)", nullable: true, placeholder: "no limit" },
+  { k: "service_id", t: "service", label: "Service", any: STRINGS.anyService },
+  { k: "weekdays", t: "weekdays", label: "Days", optional: true },
+  { k: "first_day", t: "date", label: "First day (optional)", nullable: true },
+  { k: "last_day", t: "date", label: "Last day (optional)", nullable: true },
+  { k: "kind", t: "select", label: "Kind", options: RULE_KINDS },
+  { k: "per_guest_cents", t: "money", label: "Amount per guest" },
+  { k: "cancel_hours", t: "int", label: "Free cancellation (hours, empty = default)", nullable: true, placeholder: "default" },
+  { k: "online", t: "bool", label: "Online" },
+];
+
+FIELDS.experiences = [
+  { k: "code", t: "text", label: "Code" },
+  { k: "name", t: "text", label: "Name" },
+  { k: "service_id", t: "service", label: "Service", required: true },
+  { k: "area_id", t: "area", label: "Area", any: STRINGS.anyArea },
+  { k: "weekdays", t: "weekdays", label: "Days" },
+  { k: "times", t: "times", label: "Start times (HH:MM, comma separated)" },
+  { k: "online", t: "bool", label: "Online" },
+];
 
 const state = { status: null, rows: {}, truncated: {}, menus: null, tableLabels: [] };
 
@@ -183,14 +221,36 @@ function control(f, value) {
     }
     case "area": {
       const rows = state.rows.areas || [];
+      if (f.any) {
+        const node = select([["", f.any], ...idOf(rows)], value);
+        node.name = f.k;
+        return { node, get: () => (node.value === "" ? null : Number(node.value)) };
+      }
       const node = select(rows.length ? idOf(rows) : [["", STRINGS.chooseArea]], value ?? (rows.length ? rows[0].id : ""));
       node.name = f.k;
       return { node, get: () => Number(node.value) };
     }
     case "service": {
-      const node = select([["", STRINGS.wholeDay], ...idOf(state.rows.services || [])], value);
+      const rows = state.rows.services || [];
+      const first = f.required ? [] : [["", f.any || STRINGS.wholeDay]];
+      const node = select([...first, ...idOf(rows)], value ?? (f.required && rows.length ? rows[0].id : ""));
       node.name = f.k;
       return { node, get: () => (node.value === "" ? null : Number(node.value)) };
+    }
+    case "select": {
+      const node = select(f.options, value ?? f.options[0][0]);
+      node.name = f.k;
+      return { node, get: () => node.value };
+    }
+    case "money": {
+      const exp = currencyExp();
+      const node = el("input", { type: "text", name: f.k, value: value === null || value === undefined ? "" : centsText(value, exp) });
+      node.inputMode = "decimal";
+      return { node, get: () => parseMoney(node.value, exp) };
+    }
+    case "times": {
+      const node = el("input", { type: "text", name: f.k, value: (value || []).join(", ") });
+      return { node, get: () => parseTimes(node.value) };
     }
     case "weekdays": {
       const boxes = DAYS.map(([d]) => el("input", { type: "checkbox", name: `day-${d}`, checked: (value || []).includes(d) }));
@@ -199,7 +259,7 @@ function control(f, value) {
         node, wide: true, boxes,
         get: () => {
           const days = DAYS.map(([d], i) => (boxes[i].checked ? d : 0)).filter(Boolean);
-          if (!days.length) throw new Error(STRINGS.pickDays);
+          if (!days.length && !f.optional) throw new Error(STRINGS.pickDays);
           return days;
         },
       };
@@ -218,7 +278,36 @@ function control(f, value) {
 
 function textual(type, f, value) {
   const node = el("input", { type, name: f.k, value: value ?? "" });
-  return { node, get: () => node.value };
+  return { node, get: () => (f.nullable && node.value === "" ? null : node.value) };
+}
+
+// currencyExp is the number of decimals of the shop currency (status).
+function currencyExp() {
+  const n = state.status && state.status.currency_exp;
+  return Number.isInteger(n) && n >= 0 && n <= 3 ? n : 2;
+}
+
+// centsText writes minor units as the decimal a person types: 1500 -> "15.00".
+function centsText(cents, exp) {
+  const digits = String(cents).padStart(exp + 1, "0");
+  return exp === 0 ? digits : `${digits.slice(0, -exp)}.${digits.slice(-exp)}`;
+}
+
+// parseMoney turns "15", "15.5" or "15.50" into minor units with string math
+// only: no float ever touches an amount.
+function parseMoney(text, exp) {
+  const m = /^(\d{1,8})(?:\.(\d{1,3}))?$/.exec(text.trim());
+  if (!m || (m[2] || "").length > exp) throw new Error(STRINGS.badAmount);
+  const cents = Number(m[1] + (m[2] || "").padEnd(exp, "0"));
+  if (!Number.isSafeInteger(cents)) throw new Error(STRINGS.badAmount);
+  return cents;
+}
+
+// parseTimes reads "18:00, 19:30" into ["18:00", "19:30"].
+function parseTimes(text) {
+  const times = text.split(",").map((x) => x.trim()).filter(Boolean);
+  if (!times.length || !times.every((x) => /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(x))) throw new Error(STRINGS.badTimes);
+  return times;
 }
 
 function defaults(kind) {
@@ -229,6 +318,8 @@ function defaults(kind) {
     };
   }
   if (kind === "closures") return { service_id: null };
+  if (kind === "rules") return { priority: 100, party_min: 1, kind: "deposit", online: true, weekdays: [] };
+  if (kind === "experiences") return { weekdays: [], times: [] };
   return {};
 }
 
@@ -250,6 +341,16 @@ function card(kind, row, isNew) {
   const kids = inputs.map(({ f, c }) => el("label", { className: c.wide ? "wide" : c.cls || "" }, f.label, c.node));
   const actions = el("div", { className: "actions" });
   kids.push(actions);
+  if (readOnly(kind)) {
+    // The rules decide what a guest pays: an editor sees them, the owner edits.
+    for (const { c } of inputs) {
+      c.node.disabled = true;
+      for (const box of c.boxes || []) box.disabled = true;
+    }
+    const rec = el("div", { className: "rec readonly" }, ...kids);
+    rec.inputs = byKey;
+    return rec;
+  }
   const rec = el("div", { className: isNew ? "rec new" : "rec" }, ...kids);
   actions.append(button(isNew ? STRINGS.add : STRINGS.save, async () => {
     let body;
@@ -269,11 +370,17 @@ function card(kind, row, isNew) {
   return rec;
 }
 
+// readOnly is true for a kind the signed-in role may look at but not change.
+function readOnly(kind) {
+  return kind === "rules" && !(state.status && state.status.role === "owner");
+}
+
 function section(kind) {
   const rows = state.rows[kind] || [];
   const recs = el("div", { className: "recs" }, ...rows.map((r) => card(kind, r, false)));
   const blocked = (kind === "tables" && !(state.rows.areas || []).length) ? STRINGS.needAreas : "";
   if (blocked) recs.append(el("p", { className: "muted", textContent: blocked }));
+  else if (readOnly(kind)) recs.append(el("p", { className: "muted", textContent: STRINGS.ownerOnly }));
   else recs.append(card(kind, {}, true));
   return el("div", { className: "kind", id: `kind-${kind}` },
     el("h2", { textContent: TITLES[kind] }),
@@ -285,7 +392,17 @@ function section(kind) {
 function save(kind, row) { return api("POST", `/admin/setup/${kind}`, row); }
 function remove(kind, id) { return api("POST", `/admin/setup/${kind}/${id}/delete`, null); }
 
-function render() { $("#panel-setup").replaceChildren(...KINDS.map(section)); }
+// paymentsNotes are the lines above the setup: a warning when payments are set
+// up but the Stripe keys are not, and the test mode badge.
+function paymentsNotes() {
+  const p = (state.status && state.status.payments) || {};
+  const notes = [];
+  if (p.rules + p.experiences > 0 && !p.keys_ready) notes.push(el("p", { className: "notice error pay-warning", textContent: STRINGS.payNoKeys }));
+  if (p.test_mode) notes.push(el("p", { className: "badge test-mode", textContent: STRINGS.testMode }));
+  return notes;
+}
+
+function render() { $("#panel-setup").replaceChildren(...paymentsNotes(), ...KINDS.map(section)); }
 
 async function loadKind(kind) {
   const data = await api("GET", `/admin/setup/${kind}`);
@@ -418,5 +535,5 @@ const started = hatamoto.ready.then(async () => {
 });
 
 if (typeof module !== "undefined") {
-  module.exports = { state, started, openSetup, openMenus, showTab, section, save, remove, reload, confirmButton, FIELDS, KINDS, STRINGS };
+  module.exports = { state, started, openSetup, openMenus, showTab, section, save, remove, reload, confirmButton, FIELDS, KINDS, STRINGS, parseMoney, centsText };
 }
