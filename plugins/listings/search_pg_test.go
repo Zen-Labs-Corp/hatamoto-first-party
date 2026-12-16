@@ -284,3 +284,38 @@ func TestPGSearchDirectory(t *testing.T) {
 	check("q default misses name", nil, map[string]string{"q": "harbour"}, `false`)
 	check("q all", map[string]any{"q_fields": []any{"address", "name", "text"}}, map[string]string{"q": "wine"}, `name ILIKE '%wine%' OR search_text ILIKE '%wine%'`)
 }
+
+// TestPGSearchRating: rating and review orders put unrated rows last; rating_min
+// and claimed keep what a hand-written query keeps.
+func TestPGSearchRating(t *testing.T) {
+	e := dirFixture(t)
+	seed(t, e, `UPDATE lst_entries SET rating_avg = 4.8, rating_count = 3 WHERE entity_id = 'l1'`)
+	seed(t, e, `UPDATE lst_entries SET rating_avg = 4.3, rating_count = 21, claimed = true WHERE entity_id = 'l2'`)
+	seed(t, e, `UPDATE lst_entries SET rating_avg = 4.3, rating_count = 5 WHERE entity_id = 'l3'`)
+	props := map[string]any{
+		"sort": map[string]any{"options": []any{"newest", "rating", "reviews"}},
+		"filters": []any{
+			map[string]any{"key": "f1", "kind": "rating_min", "options": []any{3.0, 4.0, 4.5}},
+			map[string]any{"key": "f2", "kind": "claimed"},
+		},
+	}
+	for name, c := range map[string]struct {
+		query map[string]string
+		want  []string
+	}{
+		"rating":     {map[string]string{"sort": "rating"}, []string{"l1", "l2", "l3", "l4"}},
+		"reviews":    {map[string]string{"sort": "reviews"}, []string{"l2", "l3", "l1", "l4"}},
+		"rating_min": {map[string]string{"f1": "4", "sort": "rating"}, []string{"l1", "l2", "l3"}},
+		"min 4.5":    {map[string]string{"f1": "4.5", "sort": "rating"}, []string{"l1"}},
+		"claimed":    {map[string]string{"f2": "1"}, []string{"l2"}},
+		"both":       {map[string]string{"f1": "4.5", "f2": "1"}, nil},
+	} {
+		got := runDir(t, props, c.query)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+	if want := handIDs(t, e, `rating_count > 0 AND rating_avg >= 4`, "rating_avg DESC, entity_id", 10, 0); !slices.Equal(want, []string{"l1", "l2", "l3"}) {
+		t.Errorf("hand query = %v", want)
+	}
+}

@@ -229,3 +229,29 @@ func TestAlertKeepsDirectoryFilters(t *testing.T) {
 		t.Errorf("replay differs:\n%s %v\n%s %v", got, gargs, want, wargs)
 	}
 }
+
+func TestRatingAndClaimedSQL(t *testing.T) {
+	s := defaultSettings()
+	spec := parseSpec(map[string]any{"filters": []any{
+		map[string]any{"key": "f1", "kind": "rating_min", "options": []any{3.0, 4.0, 4.5}},
+		map[string]any{"key": "f2", "kind": "claimed"},
+	}}, s)
+	q := readQuery(map[string]string{"f1": "4", "f2": "1"}, spec, nil)
+	w, args := alertWhere(spec, q, s)
+	if !strings.HasSuffix(w, " AND (rating_count > 0 AND rating_avg >= $3::text::numeric) AND claimed") || !slices.Contains(args, any("4")) {
+		t.Errorf("where = %s args = %v", w, args)
+	}
+	if q := readQuery(map[string]string{"f1": "2", "f2": "0"}, spec, nil); len(q.Vals) != 0 {
+		t.Errorf("vals = %v", q.Vals)
+	}
+	for _, id := range []string{"rating", "reviews"} {
+		if b := buildSearch(spec, searchQuery{Sort: id}, s, false); b.Order != orders[id] || !strings.Contains(b.Order, "NULLS LAST") {
+			t.Errorf("%s order = %q", id, b.Order)
+		}
+	}
+	page, _ := buildSearch(spec, searchQuery{Sort: "rating"}, s, false).pageSQL(10, 0)
+	if !strings.Contains(page, "ORDER BY x.rating_avg DESC NULLS LAST, x.rating_count DESC, x.entity_id") || !strings.Contains(page, "'rating_avg', x.rating_avg") {
+		t.Errorf("page = %s", page)
+	}
+	assertGuardWords(t, page)
+}

@@ -31,6 +31,10 @@ var filterKeys = map[string]bool{
 // sortIDs are the sort orders, in the order they are offered.
 var sortIDs = []string{"newest", "oldest", "price_asc", "price_desc"}
 
+// extraSortIDs are the sort orders a section may list besides sortIDs; they are
+// never offered unless the section lists them.
+var extraSortIDs = []string{"rating", "reviews"}
+
 // defaultText are the words of the section; the text prop overrides them.
 var defaultText = map[string]string{
 	"search": "Search", "q_label": "Search", "q_hint": "", "any": "Any", "sort": "Sort",
@@ -38,7 +42,9 @@ var defaultText = map[string]string{
 	"grid": "Grid", "list": "List", "map": "Map", "map_note": "The map needs JavaScript.", "prev": "Previous", "next": "Next",
 	"count": "{n} entries", "count_one": "1 entry", "none": "No entries match. Try:",
 	"reduced": "Reduced", "enquire": "", "similar": "See similar entries",
-	"alert": "Email me new matches", "alert_email": "Your email", "alert_daily": "Daily", "alert_instant": "Instant",
+	"rating": "Best rated", "reviews": "Most reviewed", "no_reviews": "No reviews yet", "rating_count": "({n})",
+	"ranking": "How results are ranked",
+	"alert":   "Email me new matches", "alert_email": "Your email", "alert_daily": "Daily", "alert_instant": "Instant",
 	"alert_create": "Create alert", "alert_note": "Check your inbox to confirm. Nothing is sent until you do.",
 }
 
@@ -85,6 +91,8 @@ type searchSpec struct {
 	Qualifiers  map[string]string
 	Periods     map[string]string
 	SimilarPath string
+	Ratings     bool     // cards show the rating (prop ratings)
+	RankingPath string   // site path of the page that explains the ranking (text.ranking_path)
 	QFields     []string // columns the search text looks at: address, name, text
 }
 
@@ -115,6 +123,7 @@ func parseSpec(content map[string]any, s settings) searchSpec {
 		Text: map[string]string{}, Qualifiers: map[string]string{}, Periods: map[string]string{}}
 	spec.Filters = parseFilters(content["filters"])
 	spec.QFields = parseQFields(content["q_fields"])
+	spec.Ratings = content["ratings"] == true
 	spec.Fixed = parseFixed(content["fixed"])
 	spec.Sorts, spec.Sort = parseSort(content["sort"])
 	if m, ok := content["labels"].(map[string]any); ok {
@@ -153,6 +162,7 @@ func parseSpec(content map[string]any, s settings) searchSpec {
 				spec.Text[k] = label(v)
 			}
 		}
+		spec.RankingPath = sitePathProp(m["ranking_path"])
 		spec.Qualifiers = wordMap(m["qualifiers"])
 		spec.Periods = wordMap(m["periods"])
 	}
@@ -429,7 +439,7 @@ func parseFixed(v any) map[string][]any {
 func parseSort(v any) (sorts []string, def string) {
 	m, _ := v.(map[string]any)
 	allowed := map[string]bool{}
-	for _, id := range sortIDs {
+	for _, id := range slices.Concat(sortIDs, extraSortIDs) {
 		allowed[id] = true
 	}
 	seen := map[string]bool{}
@@ -557,4 +567,13 @@ func acceptRefs(f filterSpec, v string) bool {
 		seen[p] = true
 	}
 	return true
+}
+
+// sitePathProp is a clean site path from a prop, "" for anything else.
+func sitePathProp(v any) string {
+	p, _ := v.(string)
+	if strings.ContainsAny(p, "?#") {
+		return ""
+	}
+	return sitePath(p)
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"math"
 	"net/url"
 	"slices"
 	"sort"
@@ -66,6 +67,9 @@ func searchView(path string, spec searchSpec, q searchQuery, res searchResult, h
 	view["cards"] = cards
 	if p := pagerView(path, spec, q, res.Total, t); p != nil {
 		view["pager"] = p
+	}
+	if spec.RankingPath != "" && t["ranking"] != "" {
+		view["ranking_href"], view["ranking_text"] = spec.RankingPath, t["ranking"]
 	}
 	if res.Total == 0 {
 		view["none_text"] = t["none"]
@@ -173,6 +177,9 @@ func cardView(r searchRow, spec searchSpec, archive bool) map[string]any {
 	}
 	if r.PriceMinor != nil && r.PreviousPriceMinor != nil && *r.PreviousPriceMinor > *r.PriceMinor {
 		c["reduced"] = t["reduced"]
+	}
+	if spec.Ratings {
+		ratingView(c, r, t)
 	}
 	switch {
 	case archive:
@@ -309,4 +316,18 @@ func alertView(key []byte, path string, spec searchSpec, q searchQuery, areas []
 		"create": t["alert_create"], "note": t["alert_note"], "title": alertTitle(spec, q, areas, s),
 		"instant_on": s.AlertFrequency == "instant", "daily_on": s.AlertFrequency != "instant",
 	}
+}
+
+// ratingView adds the rating of a card: the average with its stars and the
+// number of reviews, or the "no reviews" word for an unrated entry.
+func ratingView(c map[string]any, r searchRow, t map[string]string) {
+	if r.RatingCount <= 0 || r.RatingAvg == nil {
+		c["no_reviews"] = t["no_reviews"]
+		return
+	}
+	avg := math.Min(5, math.Max(0, *r.RatingAvg))
+	full := int(math.Round(avg))
+	c["rating"] = strconv.FormatFloat(avg, 'f', 1, 64)
+	c["stars"] = strings.Repeat("★", full) + strings.Repeat("☆", 5-full)
+	c["rating_count"] = strings.ReplaceAll(t["rating_count"], "{n}", groupDigits(r.RatingCount))
 }

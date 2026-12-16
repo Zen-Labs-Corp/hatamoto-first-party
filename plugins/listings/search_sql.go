@@ -39,6 +39,8 @@ var orders = map[string]string{
 	"oldest":     "listed_at ASC, entity_id",
 	"price_asc":  "price_minor ASC NULLS LAST, entity_id",
 	"price_desc": "price_minor DESC NULLS LAST, entity_id",
+	"rating":     "rating_avg DESC NULLS LAST, rating_count DESC, entity_id",
+	"reviews":    "rating_count DESC, rating_avg DESC NULLS LAST, entity_id",
 }
 
 const archiveNewest = "COALESCE(price_changed_at, listed_at) DESC, entity_id"
@@ -220,6 +222,10 @@ func filterCond(f filterSpec, v string) (cond, bool) {
 			break
 		}
 		c.Build = func(a *argList) string { return "area_id = " + a.add(v) + "::text" }
+	case f.Kind == "rating_min":
+		c.Build = func(a *argList) string { return "(rating_count > 0 AND rating_avg >= " + a.add(v) + "::text::numeric)" }
+	case f.Kind == "claimed":
+		c.Build = func(*argList) string { return "claimed" }
 	case f.Kind == "ref_any":
 		ids := strings.Split(v, ",")
 		if len(ids) > maxRefValues {
@@ -293,7 +299,8 @@ func (b searchSQL) pageSQL(limit, offset int) (string, []any) {
     'price_minor', x.price_minor, 'previous_price_minor', x.previous_price_minor, 'currency', x.currency,
     'path', x.path, 'photo', x.photo, 'area_id', x.area_id,
     'address', x.facets -> ` + col[0] + `::text, 'town', x.facets -> ` + col[1] + `::text, 'postcode', x.facets -> ` + col[2] + `::text,
-    'qualifier', x.facets -> ` + col[3] + `::text, 'period', x.facets -> ` + col[4] + `::text) ORDER BY ` + qualify(b.Order, "x") + `)
+    'qualifier', x.facets -> ` + col[3] + `::text, 'period', x.facets -> ` + col[4] + `::text,
+    'rating_avg', x.rating_avg, 'rating_count', x.rating_count) ORDER BY ` + qualify(b.Order, "x") + `)
   FROM (SELECT * FROM lst_entries WHERE ` + w + ` ORDER BY ` + b.Order + ` LIMIT ` + lim + `::int OFFSET ` + off + `::int) x), '[]'::jsonb))`
 	return sql, a.args
 }
@@ -354,20 +361,22 @@ func (b searchSQL) widenSQL() (string, []any) {
 // searchRow is one result row as pageSQL returns it. Address, Town,
 // Postcode, Qualifier and Period are raw facet values.
 type searchRow struct {
-	ID                 string `json:"id"`
-	Name               string `json:"name"`
-	Status             string `json:"status"`
-	PriceMinor         *int64 `json:"price_minor"`
-	PreviousPriceMinor *int64 `json:"previous_price_minor"`
-	Currency           string `json:"currency"`
-	Path               string `json:"path"`
-	Photo              string `json:"photo"`
-	AreaID             string `json:"area_id"`
-	Address            any    `json:"address"`
-	Town               any    `json:"town"`
-	Postcode           any    `json:"postcode"`
-	Qualifier          any    `json:"qualifier"`
-	Period             any    `json:"period"`
+	ID                 string   `json:"id"`
+	Name               string   `json:"name"`
+	Status             string   `json:"status"`
+	PriceMinor         *int64   `json:"price_minor"`
+	PreviousPriceMinor *int64   `json:"previous_price_minor"`
+	Currency           string   `json:"currency"`
+	Path               string   `json:"path"`
+	Photo              string   `json:"photo"`
+	AreaID             string   `json:"area_id"`
+	Address            any      `json:"address"`
+	Town               any      `json:"town"`
+	Postcode           any      `json:"postcode"`
+	Qualifier          any      `json:"qualifier"`
+	Period             any      `json:"period"`
+	RatingAvg          *float64 `json:"rating_avg"`
+	RatingCount        int      `json:"rating_count"`
 }
 
 // searchResult is the document pageSQL answers.
