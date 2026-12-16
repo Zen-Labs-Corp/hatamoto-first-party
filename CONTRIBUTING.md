@@ -18,6 +18,9 @@
   a listed section of a kit plugin passes before the plugin ships it, with a note. With
   `CHECK_KIT_STRICT=1` (which `scripts/build-kit.sh` sets) it fails instead: a packed kit never ships
   a block whose section does not exist.
+  A plugin section declared in the plugin's CONTRACT.md but not built yet is listed in
+  `scripts/kit-planned-sections.txt`: it passes the same way, and strict fails it, but it still needs
+  the plugin's `render.page`.
 - **Keep permissions minimal.** A new permission in `plugin.json` needs a
   reason in the pull request.
 - **Migrations** (`migrations/*.sql`) are append-only once released.
