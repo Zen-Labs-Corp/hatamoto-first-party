@@ -114,7 +114,7 @@ p=$(jq -r 'def blk(s; t): [.pages[] | select(.slug == s) | .blocks[] | select(.t
 if [ -z "$p" ]; then ok A8 "page props, counts and switches as the brief"; else bad A8 "$p"; fi
 
 # A9: no placeholder or stub text in kit.json; the legal pages reach a word minimum (tags stripped)
-p=$(grep -inE 'Replace this|lorem ipsum|TODO|add (it|them) here|Add the statement' "$k" | cut -c1-100 || true)
+p=$(grep -inE 'Replace this|lorem ipsum|TODO|add (it|them) here|Add the statement|company details' "$k" | cut -c1-100 || true)
 [ -z "$p" ] || p="placeholder text: $p"
 w=$(jq -r '.pages[] | select(.slug == ("privacy","terms","complaints","cookies","how-we-are-paid")) | .slug as $s
   | ([.blocks[] | select(.type == "content") | .props.body | gsub("<[^>]*>"; " ") | [scan("[A-Za-z0-9]+")] | length] | add // 0) as $n

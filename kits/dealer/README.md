@@ -3,8 +3,7 @@
 Sets a site up for a used-car dealer: your stock with search, a page for every car, test drive
 requests, finance with a representative example, part exchange and stock alerts. It uses the
 `listings` plugin, plus `reviews`, `form-alerts`, `crm-sync`, `share-buttons` and `appointments`, the
-`hinata` theme, one content type, four forms, 19 pages and a header and a footer menu. Needs Hatamoto v1.5.8 or later. It needs a
-Hatamoto with the `kit.forms`, `kit.theme-settings` and `plugin.page-sections` features (`sdk ^0.33`). Plugin details:
+`hinata` theme, one content type, four forms, 19 pages and a header and a footer menu. Needs Hatamoto v1.5.8 or later, with the `kit.forms`, `kit.theme-settings` and `plugin.page-sections` features (`sdk ^0.33`). Plugin details:
 [listings](../../plugins/listings/README.md), [reviews](../../plugins/reviews/README.md),
 [form-alerts](../../plugins/form-alerts/README.md), [crm-sync](../../plugins/crm-sync/README.md),
 [share-buttons](../../plugins/share-buttons/README.md),
@@ -33,8 +32,8 @@ Hatamoto with the `kit.forms`, `kit.theme-settings` and `plugin.page-sections` f
   set to `/used-cars` (kept if you already set it).
 
 Not included: sample cars, a map, payments and plugin settings. The default legal text is general
-and states no company facts. Review it with your adviser before you publish, and add your company
-details to the business details of the site, which the text points to from the Contact page.
+and states no company facts. Review it with your adviser before you publish. No page prints your
+legal name, company number or VAT number: add them to the text of the Contact page by hand.
 
 ## Fields and statuses
 
@@ -69,22 +68,23 @@ On the command line these are `--grant listings:site.scripts,appointments:site.s
 1. Set where leads go. Under Settings > General, set the Notification email: it receives the
    Contact us form and the core form mail. In the Listings settings, set `owner_email`: it receives
    the car enquiries, finance enquiries and part exchange requests, and while it is empty those are
-   stored in the inbox without mail. A fresh site has neither set.
+   stored in the inbox, and core still mails the Notification email if that is set. A fresh site has
+   neither set.
 2. Add your cars, photos and descriptions in the editor (Content > Used cars).
 3. Enter your finance figures in the Listings settings: `credit_apr`, `credit_fees`,
    `credit_terms`, `credit_final_payment_percent`, `credit_min_deposit_percent`, `credit_statement`
-   and `credit_frn`. Fill in the How we are paid page too. If you are not a credit broker, leave
+   and `credit_frn`. Read the How we are paid page too. If you are not a credit broker, leave
    `credit_apr` unset, remove the payment estimate block from the Finance page, and know that each
    car page still shows a simple estimate from `payment_rate_percent` and `payment_years` (set
    those in the Listings settings to figures you stand behind).
 4. Read the default texts for Warranty, Delivery, Complaints, Privacy, Cookies, Terms and How we
    are paid, and change anything that does not match how you trade.
-5. Set the `reviews` source, your CRM (`crm-sync`) and your alert channel (`form-alerts`).
+5. Set the `reviews` source. The plugin hides reviews below its `min_rating` (default 4): set `min_rating` to 1 in the Reviews settings if you want all reviews shown. Then set your CRM (`crm-sync`) and your alert channel (`form-alerts`).
 6. Choose the mail sender under Settings > Email.
 7. Fill in your business details: phone, address and the Hours note under Settings > Business
-   details. The hours show at the top of every page, and the Opening hours and visiting block on
-   Home and Contact points visitors to them. Set the WhatsApp number under the contact button settings.
-8. Set the workshop scheduler link in Appointments, or unpublish Servicing if you have no workshop.
+   details. They show at the top and bottom of every page only once set, and the Opening hours and
+   visiting block on Home and Contact points visitors to them. Set the WhatsApp number under the contact button settings.
+8. Set the workshop scheduler link in Appointments, or unpublish Servicing if you have no workshop: the page is live from the start and says you offer servicing if you do.
 
 ## Credit
 
@@ -111,7 +111,7 @@ README, the plugin README wins.
 ## Updating an existing site
 
 Update the plugins and the theme first, then apply the kit again. Pages, forms, types and menus that
-already exist are kept as they are: only the missing ones are added.
+already exist are kept as they are: only the missing ones are added. On a site set up with 0.1.0 that means the new text is not applied: copy it from `kit.json`, or delete a page before re-applying, to get the 0.1.1 version.
 
 ## Apply
 
