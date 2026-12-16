@@ -11,7 +11,6 @@ import (
 
 const (
 	maxSubject = 200
-	pathManage = "/donate/manage"
 	dateLayout = "2 January 2006"
 )
 
