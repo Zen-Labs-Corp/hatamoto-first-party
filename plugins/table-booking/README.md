@@ -43,7 +43,7 @@ The booking pages use these sections, filled by the plugin on the pages above. T
 - `tb_manage`: the booking, the change search and the cancel button.
 - `tb_notice`: a short message with a link back, for a booking that is not found, an ended hold or a booking too close to its time.
 - `booking_widget`: a date and party search you can place on any page; it opens `/p/table-booking/slots`.
-- `tb_book_button`: a button to `/reserve` (the `label` prop sets its text).
+- `tb_book_button`: a button to `/reserve` (the `label` prop sets its text; the `exp` prop, an experience code, sends guests to that experience instead).
 
 `menu_board` prints the published menus as tabs, one panel per menu, with sections, item names, descriptions, prices in the plugin currency, the word "Sold out", the diets and the allergens as words.
 

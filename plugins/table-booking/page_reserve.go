@@ -22,6 +22,14 @@ var stepMessage = map[string]string{
 	"changed": "Your booking was changed. We have sent you an email.",
 	"same":    "Your booking is already at that time.",
 	"late":    "It is too close to the booking time to change this online. Please contact us.",
+	// Payment steps.
+	"pay":          "Your details are saved. Complete the payment to keep your table.",
+	"agree":        "Please tick the box to agree to the no-show fee.",
+	"option":       "Please choose one of the prices.",
+	"call":         "We cannot take this payment online. Please call us to book.",
+	"paycancelled": "Payment was not completed. Your table is still held for a few minutes.",
+	"rebook":       "This change needs a different deposit or guarantee. Cancel this booking and book again.",
+	"nochange":     "Experiences cannot be changed online. Cancel and book again, or call us.",
 }
 
 // stepText is the message of a step code: a field problem, a flow message or
@@ -67,12 +75,33 @@ func pageReserve(p sdk.PageContext, s engineSettings) sdk.PageContext {
 		f.Area = ""
 	}
 	var services []map[string]any
-	for _, st := range listTimes(v, f.Party, f.Area, s) {
-		times := make([]map[string]any, len(st.Times))
-		for i, t := range st.Times {
-			times[i] = map[string]any{"time": t.In(s.Loc).Format("15:04")}
+	var x *expView
+	if code := p.Query["exp"]; code != "" {
+		var ok bool
+		if !experienceCodeRe.MatchString(code) {
+			return notice(p, s, "exp_gone", pathReserve, "Book a table")
 		}
-		services = append(services, map[string]any{"id": st.Service.ID, "name": st.Service.Name, "times": times})
+		if x, ok = loadExperience(code, s); !ok {
+			return notice(p, s, "exp_gone", pathReserve, "Book a table")
+		}
+		if sv := experienceTimes(x, v, f, s); len(sv) > 0 {
+			services = append(services, sv...)
+		}
+	} else {
+		// Read once per page. A host error shows the times without a payment line.
+		rules, err := loadRules()
+		if err != nil {
+			logStep("page rules", err)
+		}
+		for _, st := range listTimes(v, f.Party, f.Area, s) {
+			times := make([]map[string]any, len(st.Times))
+			for i, t := range st.Times {
+				times[i] = map[string]any{"time": t.In(s.Loc).Format("15:04")}
+			}
+			sv := map[string]any{"id": st.Service.ID, "name": st.Service.Name, "times": times}
+			addPlanLines(sv, planFor(rules, st.Service.ID, st.Times[0], f.Party, s), st.Times[0], s)
+			services = append(services, sv)
+		}
 	}
 	c := map[string]any{
 		"venue": venueName(s), "date": f.Date.String(), "party": f.Party, "party_max": s.PartyMax, "area": f.Area,
@@ -80,6 +109,11 @@ func pageReserve(p sdk.PageContext, s engineSettings) sdk.PageContext {
 		"empty_text":   "No tables are free for that date and party. Please try another day or time.",
 		"enquire_text": fmt.Sprintf("%d or more?", s.PartyMax+1),
 		"enquire_href": pathEnquire + "?" + url.Values{"date": {f.Date.String()}, "party": {strconv.Itoa(s.PartyMax + 1)}}.Encode(),
+	}
+	if x != nil {
+		c["exp"], c["exp_name"], c["exp_facts"] = x.Code, x.Name, expFacts(x, s)
+		delete(c, "areas")
+		delete(c, "enquire_href")
 	}
 	if len(services) > 0 {
 		c["services"] = services
@@ -90,6 +124,80 @@ func pageReserve(p sdk.PageContext, s engineSettings) sdk.PageContext {
 		}
 	}
 	return placeBlock(p, "tb_slots", c)
+}
+
+// addPlanLines puts the payment line and the free-cancellation line of a plan
+// on a service of the times list. A plan of none adds nothing.
+func addPlanLines(sv map[string]any, plan payPlan, start time.Time, s engineSettings) {
+	var line string
+	switch plan.Kind {
+	case "guarantee":
+		line = "Card guarantee " + amountText(plan.PerGuest, plan.Currency) + " per guest"
+	case "deposit":
+		line = "Deposit " + amountText(plan.PerGuest, plan.Currency) + " per guest"
+	case "prepaid":
+		line = "Paid in full when you book"
+	default:
+		return
+	}
+	sv["pay_line"] = line
+	hours := int(start.Sub(plan.CancelBy).Hours())
+	if hours <= 0 {
+		sv["cancel_line"] = "Free to cancel until the time of your booking"
+	} else {
+		sv["cancel_line"] = fmt.Sprintf("Free to cancel until %d h before your time", hours)
+	}
+}
+
+// expFacts is the line under an experience's name: price, guests, length.
+func expFacts(x *expView, s engineSettings) string {
+	length := fmt.Sprintf("%d min", x.Minutes)
+	if x.Minutes%60 == 0 {
+		length = fmt.Sprintf("%d h", x.Minutes/60)
+	}
+	return fmt.Sprintf("%s per guest, %d to %d guests, %s", amountText(x.PerPerson, s.Currency), x.GuestsMin, min(x.GuestsMax, s.PartyMax), length)
+}
+
+// experienceTimes lists the start times of an experience on the searched day,
+// by the engine's availability for the experience's own length and area. It is
+// one entry, or none when the party does not fit the experience or no time is
+// free.
+func experienceTimes(x *expView, v dayView, f flowParams, s engineSettings) []map[string]any {
+	if f.Party < x.GuestsMin || f.Party > min(x.GuestsMax, s.PartyMax) {
+		return nil
+	}
+	var svc *service
+	for i := range v.Services {
+		if v.Services[i].ID == x.ServiceID {
+			svc = &v.Services[i]
+		}
+	}
+	area, ok := experienceArea(x, v)
+	if svc == nil || !ok {
+		return nil
+	}
+	own := *svc
+	own.Turn = [4]int{x.Minutes, x.Minutes, x.Minutes, x.Minutes}
+	var times []map[string]any
+	var first time.Time
+	for _, hhmm := range x.Times {
+		at := experienceStart(x, f.Date, hhmm, s.Loc)
+		if at.IsZero() || !bookable(at, s) || !v.countsAllow(own, at, f.Party) || len(v.candidates(own, at, f.Party, area)) == 0 {
+			continue
+		}
+		if first.IsZero() {
+			first = at
+		}
+		times = append(times, map[string]any{"time": hhmm})
+	}
+	if len(times) == 0 {
+		return nil
+	}
+	sv := map[string]any{"id": x.ServiceID, "name": "Available times", "times": times}
+	if plan, ok := expPlan(x, "", first, f.Party, s); ok {
+		addPlanLines(sv, plan, first, s)
+	}
+	return []map[string]any{sv}
 }
 
 // whenLabel is "Fri 15 Jan, 20:15" in the venue's time zone.
@@ -118,12 +226,18 @@ func pageDetails(p sdk.PageContext, s engineSettings) sdk.PageContext {
 	default:
 		return notice(p, s, "hold_ended", pathReserve+"?"+f.values().Encode(), "Choose a time again")
 	}
+	if b.Pays() && b.DetailsSaved && payStepCodes[p.Query["step"]] {
+		return pagePay(p, s, b, t)
+	}
 	c := map[string]any{
 		"venue": venueName(s), "t": t, "when_label": whenLabel(b.Starts(), s.Loc),
 		"party_label": fmt.Sprintf("Table for %d%s", b.Party, areaSuffix(b)),
 		"until_label": "until " + b.Ends().In(s.Loc).Format("15:04"),
 		"diet_text":   fmt.Sprintf("We keep dietary notes only for this booking and delete them %d days after your visit.", s.DietDays),
 		"message":     stepText(p.Query["step"]),
+	}
+	if b.Pays() {
+		c["submit_text"], c["pay_note"] = "Continue to payment", payNote(b, s)
 	}
 	if b.ConfirmText != "" {
 		c["confirm_text"] = b.ConfirmText
@@ -142,6 +256,10 @@ func pageConfirmed(p sdk.PageContext, s engineSettings) sdk.PageContext {
 	switch b.Status {
 	case "confirmed":
 	case "held":
+		var started bool
+		if b.Pays() && b.DetailsSaved && dbJSON(paymentStartedSQL, &started, b.ID) == nil && started {
+			return notice(p, s, "paid_pending", pathConfirmed+"?"+url.Values{"t": {t}}.Encode(), "Refresh")
+		}
 		return notice(p, s, "held", pathDetails+"?"+url.Values{"t": {t}}.Encode(), "Give your details")
 	case "cancelled":
 		return notice(p, s, "cancelled", pathReserve, "Book again")
@@ -163,6 +281,9 @@ func pageConfirmed(p sdk.PageContext, s engineSettings) sdk.PageContext {
 		"ics_href":    "/p/table-booking/ics/" + icsToken(key, t),
 		"manage_href": pathManage + "?" + url.Values{"t": {t}}.Encode(),
 		"message":     stepText(p.Query["step"]),
+	}
+	if lines := payLines(b, s); len(lines) > 0 {
+		c["pay_lines"] = lines
 	}
 	if s.Address != "" {
 		c["address"] = s.Address

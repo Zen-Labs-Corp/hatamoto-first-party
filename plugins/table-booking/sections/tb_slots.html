@@ -25,19 +25,24 @@
 .tb-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .tb-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .tb-empty,.tb-enquire,.tb-walkin{margin-top:1rem}
+.tb-exp{margin-bottom:1rem}
+.tb-exp h2{font-size:1.2em;margin-bottom:.25rem}
+.tb-payline,.tb-cancelline{margin:0 0 .5rem;font-size:.9em}
 .tb-walkin{opacity:.75;font-size:.9em}
 </style>{{end}}
 
 {{define "section-tb_slots"}}{{$id := .ID}}{{with .Content}}{{$c := .}}<div class="tb-flow tb-slots">{{template "plugin/table_booking/slots_style"}}
 <header class="tb-head"><p class="tb-venue">{{.venue}}</p><ol class="tb-steps"><li class="tb-step tb-is-current" aria-current="step">1 When</li><li class="tb-step">2 You</li><li class="tb-step">3 Done</li></ol></header>
 {{with .message}}<p class="tb-notice" role="status">{{.}}</p>{{end}}
-<form class="tb-search" method="get" action="/p/table-booking/slots">
+{{with .exp_name}}<div class="tb-exp"><h2>{{.}}</h2><p class="tb-exp-facts">{{$c.exp_facts}}</p></div>{{end}}
+{{if .exp}}<form class="tb-search" method="get" action="/reserve">{{else}}<form class="tb-search" method="get" action="/p/table-booking/slots">{{end}}
+{{with .exp}}<input type="hidden" name="exp" value="{{.}}">{{end}}
 <div><label for="tb-date-{{$id}}">Date</label><input type="date" id="tb-date-{{$id}}" name="date" value="{{.date}}" required></div>
 <div><label for="tb-party-{{$id}}">Guests</label><input type="number" id="tb-party-{{$id}}" name="party" value="{{.party}}" min="1" max="99" required></div>
-<fieldset class="tb-areas"><legend>Where</legend>{{range .areas}}{{if .checked}}<label class="tb-chip"><input type="radio" name="area" value="{{.code}}" checked> {{.label}}</label>{{else}}<label class="tb-chip"><input type="radio" name="area" value="{{.code}}"> {{.label}}</label>{{end}}{{end}}</fieldset>
+{{if .areas}}<fieldset class="tb-areas"><legend>Where</legend>{{range .areas}}{{if .checked}}<label class="tb-chip"><input type="radio" name="area" value="{{.code}}" checked> {{.label}}</label>{{else}}<label class="tb-chip"><input type="radio" name="area" value="{{.code}}"> {{.label}}</label>{{end}}{{end}}</fieldset>{{end}}
 <button class="tb-btn" type="submit">Find a table</button>
 </form>
-{{range $s := .services}}<section class="tb-service" aria-labelledby="tb-svc-{{$id}}-{{$s.id}}"><h2 id="tb-svc-{{$id}}-{{$s.id}}">{{$s.name}}</h2><ul class="tb-times">{{range $s.times}}<li><form class="tb-time" method="post" action="/p/table-booking/book/hold"><input type="hidden" name="date" value="{{$c.date}}"><input type="hidden" name="party" value="{{$c.party}}"><input type="hidden" name="area" value="{{$c.area}}"><input type="hidden" name="service" value="{{$s.id}}"><input type="hidden" name="time" value="{{.time}}"><input type="hidden" name="ft" value="{{$c.ft}}"><label class="tb-hp" aria-hidden="true">Leave this empty<input type="text" name="website" value="" tabindex="-1" autocomplete="off"></label><button type="submit">{{.time}}<span class="tb-vh"> {{$s.name}}</span></button></form></li>{{end}}</ul></section>{{end}}
+{{range $s := .services}}<section class="tb-service" aria-labelledby="tb-svc-{{$id}}-{{$s.id}}"><h2 id="tb-svc-{{$id}}-{{$s.id}}">{{$s.name}}</h2>{{with $s.pay_line}}<p class="tb-payline">{{.}}</p>{{end}}{{with $s.cancel_line}}<p class="tb-cancelline">{{.}}</p>{{end}}<ul class="tb-times">{{range $s.times}}<li><form class="tb-time" method="post" action="/p/table-booking/book/hold"><input type="hidden" name="date" value="{{$c.date}}"><input type="hidden" name="party" value="{{$c.party}}"><input type="hidden" name="area" value="{{$c.area}}"><input type="hidden" name="service" value="{{$s.id}}"><input type="hidden" name="time" value="{{.time}}">{{with $c.exp}}<input type="hidden" name="exp" value="{{.}}">{{end}}<input type="hidden" name="ft" value="{{$c.ft}}"><label class="tb-hp" aria-hidden="true">Leave this empty<input type="text" name="website" value="" tabindex="-1" autocomplete="off"></label><button type="submit">{{.time}}<span class="tb-vh"> {{$s.name}}</span></button></form></li>{{end}}</ul></section>{{end}}
 {{if not .services}}<p class="tb-empty">{{.empty_text}}</p>{{end}}
 {{with .enquire_href}}<p class="tb-enquire">{{$c.enquire_text}} <a href="{{.}}">Ask about private dining.</a></p>{{end}}
 {{with .walkin_note}}<p class="tb-walkin">{{.}}</p>{{end}}

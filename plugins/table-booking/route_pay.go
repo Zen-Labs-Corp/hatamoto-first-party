@@ -98,7 +98,7 @@ func servePay(r sdk.HTTPRequest) sdk.HTTPResponse {
 	in := sessionIn{
 		Kind: kind, Booking: b.ID, Currency: start.Currency,
 		Success:   origin + pathConfirmed + "?" + url.Values{"t": {t}}.Encode(),
-		Cancel:    origin + pathDetails + "?" + url.Values{"t": {t}, "step": {"pay"}}.Encode(),
+		Cancel:    origin + pathDetails + "?" + url.Values{"t": {t}, "step": {"paycancelled"}}.Encode(),
 		ExpiresAt: expires, Idem: idemKey(kind, b.ID, start.Attempt),
 		Promo: s.Promo && kind != "guarantee",
 	}

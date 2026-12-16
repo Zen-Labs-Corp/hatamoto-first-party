@@ -140,29 +140,41 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if exp != "" && !experienceCodeRe.MatchString(exp) {
 		return f.back("invalid")
 	}
+	// Back to the same page, keeping the experience in view.
+	back := f.back
+	if exp != "" {
+		back = func(step string) sdk.HTTPResponse {
+			q := f.values()
+			q.Set("exp", exp)
+			if step != "" {
+				q.Set("step", step)
+			}
+			return see303(pathReserve, q)
+		}
+	}
 	if !f.HasDate || f.Party < 1 || (exp == "" && f.Service < 1) || f.Time == "" {
-		return f.back("invalid")
+		return back("invalid")
 	}
 	// A filled honeypot, a token that is stale, forged or used before all
 	// come back to the search with no message.
 	if v.Get("website") != "" {
-		return f.back("")
+		return back("")
 	}
 	key, err := hmacKey()
 	if err != nil {
-		return f.back("error")
+		return back("error")
 	}
 	if !tokenFresh(key, v.Get("ft")) {
-		return f.back("")
+		return back("")
 	}
 	if first, err := consumeFormToken(v.Get("ft")); err != nil {
-		return f.back("error")
+		return back("error")
 	} else if !first {
-		return f.back("")
+		return back("")
 	}
 	s, err := readEngineSettings()
 	if err != nil {
-		return f.back("error")
+		return back("error")
 	}
 	if f.Party > s.PartyMax {
 		return f.enquire()
@@ -171,15 +183,15 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	switch {
 	case err != nil:
 		logStep("hold", err)
-		return f.back("error")
+		return back("error")
 	case res.Status == "held":
 		return see303(pathDetails, url.Values{"t": {res.Secret}})
 	case res.Status == "unavailable":
-		return f.back("taken")
+		return back("taken")
 	case res.Status == "busy":
-		return f.back("busy")
+		return back("busy")
 	}
-	return f.back("invalid")
+	return back("invalid")
 }
 
 // flow is the search a booking was made from, for the way back.
