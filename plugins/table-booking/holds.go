@@ -112,30 +112,63 @@ type holdResult struct {
 	ExpiresAt string
 }
 
+// deskPartyMax is the largest party the desk enters; the tables bound it.
+const deskPartyMax = 99
+
+// holdOpts are the desk's options. They are never read from a request: the
+// public hold route calls hold(r), which passes the zero value.
+type holdOpts struct {
+	Desk   bool    // staff entry: no online party max, busy cap, cut-off or window; full cover cap; no pacing; no deposit
+	Tables []int64 // with Desk: exactly this table set, nil = any
+}
+
 // hold validates a request, makes room for the party in one statement and
 // answers held, unavailable, busy or invalid. A lost race moves on to the
 // next candidate table set, up to maxHoldAttempts.
-func hold(r holdRequest) (holdResult, error) {
+func hold(r holdRequest) (holdResult, error) { return holdWith(r, holdOpts{}) }
+
+// deskStart is the instant of a desk entry: a fifteen minute wall time between
+// the service's first and last seating that is not before the current cell. It
+// is the zero time otherwise.
+func deskStart(svc service, day civilDate, hhmm string, loc *time.Location) time.Time {
+	for _, at := range seatings(svc, day, loc) {
+		if at.Format("15:04") == hhmm && !at.Before(now().Truncate(cellLen)) {
+			return at
+		}
+	}
+	return time.Time{}
+}
+
+// holdWith is hold with the desk's options. With Desk the area holds of paid
+// private-space enquiries still apply: a table in a held area answers
+// area_held.
+func holdWith(r holdRequest, o holdOpts) (holdResult, error) {
 	day, ok := parseDate(r.Date)
-	if !ok || r.Party < 1 || (r.Exp == "" && r.ServiceID < 1) {
+	if !ok || r.Party < 1 || (r.Exp == "" && r.ServiceID < 1) || (o.Desk && r.Exp != "") {
 		return holdResult{Status: "invalid"}, nil
 	}
 	s, err := readEngineSettings()
 	if err != nil {
 		return holdResult{}, err
 	}
-	if r.Party > s.PartyMax {
+	partyMax := s.PartyMax
+	if o.Desk {
+		partyMax = deskPartyMax
+	}
+	if r.Party > partyMax {
 		return holdResult{Status: "invalid"}, nil
 	}
 	if _, err := releaseLapsed(50); err != nil {
 		logStep("release", err) // not fatal: the takeover in the hold statement frees lapsed claims anyway
 	}
-	var full bool
-	if err := dbJSON(holdCapSQL, &full, s.MaxHolds, holdCapFactor); err != nil {
-		return holdResult{}, err
-	}
-	if full {
-		return holdResult{Status: "busy"}, nil
+	if !o.Desk {
+		var full bool
+		if err := dbJSON(holdCapSQL, &full, s.MaxHolds, holdCapFactor); err != nil {
+			return holdResult{}, err
+		}
+		if full {
+			return holdResult{Status: "busy"}, nil
+		}
 	}
 	var x *expView
 	if r.Exp != "" {
@@ -155,7 +188,13 @@ func hold(r holdRequest) (holdResult, error) {
 		}
 	}
 	if svc == nil {
+		if o.Desk && slices.Contains(v.HeldServices, r.ServiceID) {
+			return holdResult{Status: "area_held"}, nil
+		}
 		return holdResult{Status: "unavailable"}, nil
+	}
+	if o.Desk && slices.ContainsFunc(o.Tables, func(id int64) bool { return slices.Contains(v.HeldTables, id) }) {
+		return holdResult{Status: "area_held"}, nil
 	}
 	// An experience has its own times and weekdays and keeps the table for its
 	// own length; the engine's availability still decides everything else.
@@ -163,9 +202,13 @@ func hold(r holdRequest) (holdResult, error) {
 	var start time.Time
 	plansvc, dwell, area := *svc, time.Duration(0), r.Area
 	if x == nil {
-		for _, at := range seatings(*svc, day, s.Loc) {
-			if at.Format("15:04") == r.Time {
-				start = at
+		if o.Desk {
+			start = deskStart(*svc, day, r.Time, s.Loc)
+		} else {
+			for _, at := range seatings(*svc, day, s.Loc) {
+				if at.Format("15:04") == r.Time {
+					start = at
+				}
 			}
 		}
 		dwell = turnFor(*svc, r.Party)
@@ -180,10 +223,18 @@ func hold(r holdRequest) (holdResult, error) {
 	if start.IsZero() {
 		return holdResult{Status: "invalid"}, nil
 	}
-	if !bookable(start, s) || !v.countsAllow(plansvc, start, r.Party) {
+	coverCap, paceLimit := v.coverCap(*svc), paceCap(*svc)
+	if o.Desk {
+		coverCap, paceLimit = v.fullCoverCap(*svc), noLimit
+		if !v.countsAllowCap(plansvc, start, r.Party, coverCap, paceLimit) {
+			return holdResult{Status: "unavailable"}, nil
+		}
+	} else if !bookable(start, s) || !v.countsAllow(plansvc, start, r.Party) {
 		return holdResult{Status: "unavailable"}, nil
 	}
-	if x != nil {
+	if o.Desk {
+		plan = payPlan{} // the desk takes no deposit
+	} else if x != nil {
 		if plan, ok = expPlan(x, "", start, r.Party, s); !ok {
 			return holdResult{Status: "invalid"}, nil
 		}
@@ -208,11 +259,21 @@ func hold(r holdRequest) (holdResult, error) {
 	ics := atRest(key, "ics", icsToken(key, secret))
 	cs := cells(start, dwell)
 	options := v.candidates(plansvc, start, r.Party, area)
+	if o.Desk && o.Tables != nil {
+		want := slices.Clone(o.Tables)
+		slices.Sort(want)
+		want = slices.Compact(want)
+		options = slices.DeleteFunc(options, func(set []int64) bool {
+			have := slices.Clone(set)
+			slices.Sort(have)
+			return !slices.Equal(have, want)
+		})
+	}
 	for _, tables := range options[:min(maxHoldAttempts, len(options))] {
 		areaID, areaName := v.areaOf(tables)
 		out, err := runHold(holdArgs{Svc: *svc, AreaID: areaID, AreaName: areaName, Start: start, Dwell: dwell, Party: r.Party,
 			Tables: tables, Cells: cs, HoldMin: s.HoldMin, Manage: manage, ICS: ics,
-			CoverCap: v.coverCap(*svc), PaceCap: paceCap(*svc), Plan: plan})
+			CoverCap: coverCap, PaceCap: paceLimit, Plan: plan})
 		if isLostRace(err) {
 			continue
 		}

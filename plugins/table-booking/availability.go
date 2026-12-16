@@ -15,7 +15,8 @@ const noLimit = 1_000_000
 // decides what to offer, never what to give. A hold decides that, in one
 // statement, on the rows themselves. An enquiry's paid hold closes an area (or
 // every area, and the covers-mode services, for an exclusive space) for the
-// whole date.
+// whole date. A table block closes the cells it covers for that table, like a
+// claim does.
 const availabilitySQL = `WITH svc AS (
   SELECT s.* FROM tb_services s
   WHERE $2::int = ANY(s.weekdays)
@@ -29,10 +30,16 @@ tb AS (SELECT t.id, t.label, t.area_id, t.min_seats, t.max_seats FROM tb_tables 
 cb AS (SELECT c.id, c.min_seats, c.max_seats,
     (SELECT jsonb_agg(ct.table_id ORDER BY ct.table_id) FROM tb_combo_tables ct WHERE ct.combo_id = c.id) AS table_ids
   FROM tb_combos c),
+bk AS (SELECT b.table_id, g AS slot_at FROM tb_table_blocks b
+  CROSS JOIN LATERAL generate_series(to_timestamp(floor(extract(epoch FROM b.starts_at) / 900) * 900),
+    b.ends_at - interval '1 microsecond', interval '15 minutes') AS g
+  WHERE b.starts_at < $4::timestamptz AND b.ends_at > $3::timestamptz
+    AND g >= $3::timestamptz AND g < $4::timestamptz),
 cl AS (SELECT table_id, jsonb_agg(extract(epoch FROM slot_at)::bigint ORDER BY slot_at) AS cells
-  FROM tb_table_claims
-  WHERE slot_at >= $3::timestamptz AND slot_at < $4::timestamptz
-    AND (booking_id IS NOT NULL OR expires_at > now()) AND booking_id IS DISTINCT FROM $6::bigint
+  FROM (SELECT table_id, slot_at FROM tb_table_claims
+    WHERE slot_at >= $3::timestamptz AND slot_at < $4::timestamptz
+      AND (booking_id IS NOT NULL OR expires_at > now()) AND booking_id IS DISTINCT FROM $6::bigint
+    UNION SELECT table_id, slot_at FROM bk) u
   GROUP BY table_id),
 ct AS (SELECT service_id, extract(epoch FROM slot_at)::bigint AS slot, covers, arrivals FROM tb_slot_counts
   WHERE slot_at >= $3::timestamptz AND slot_at < $4::timestamptz AND (covers > 0 OR arrivals > 0))
@@ -48,7 +55,16 @@ SELECT jsonb_build_object(
   'counts', COALESCE((SELECT jsonb_agg(to_jsonb(ct)) FROM ct), '[]'::jsonb),
   'self', (SELECT jsonb_build_object('service_id', b.service_id, 'party', b.party,
       'slots', (SELECT COALESCE(jsonb_agg(extract(epoch FROM x)::bigint), '[]'::jsonb) FROM unnest(b.slots) AS x))
-    FROM tb_bookings b WHERE b.id = $6::bigint AND b.status = 'confirmed'))`
+    FROM tb_bookings b WHERE b.id = $6::bigint AND b.status = 'confirmed'),
+  'held', jsonb_build_object(
+    'all', EXISTS (SELECT 1 FROM tb_area_holds h WHERE h.day = $1::date AND h.all_areas),
+    'tables', COALESCE((SELECT jsonb_agg(t.id ORDER BY t.id) FROM tb_tables t WHERE EXISTS (SELECT 1 FROM tb_area_holds h
+      WHERE h.day = $1::date AND (h.all_areas OR h.area_id = t.area_id))), '[]'::jsonb),
+    'services', COALESCE((SELECT jsonb_agg(s.id ORDER BY s.id) FROM tb_services s
+      WHERE $2::int = ANY(s.weekdays) AND s.mode = 'covers'
+        AND EXISTS (SELECT 1 FROM tb_area_holds h WHERE h.day = $1::date AND h.all_areas)
+        AND NOT EXISTS (SELECT 1 FROM tb_closures c WHERE c.first_day <= $1::date AND c.last_day >= $1::date
+          AND (c.service_id IS NULL OR c.service_id = s.id))), '[]'::jsonb)))`
 
 type availArea struct {
 	ID   int64  `json:"id"`
@@ -104,6 +120,13 @@ type availabilityDoc struct {
 		Party     int     `json:"party"`
 		Slots     []int64 `json:"slots"`
 	} `json:"self"`
+	// Held is what paid private-space enquiries close that day. The online
+	// views ignore it; the desk uses it to answer area_held.
+	Held struct {
+		All      bool    `json:"all"`
+		Tables   []int64 `json:"tables"`
+		Services []int64 `json:"services"` // covers-mode services dropped by an all-areas hold
+	} `json:"held"`
 }
 
 type cellKey struct {
@@ -124,6 +147,10 @@ type dayView struct {
 	Combos   []availCombo // ordered (max_seats, id)
 	Claimed  map[cellKey]bool
 	Counts   map[cellKey]countVal
+
+	HeldAll      bool    // an enquiry holds every area that day
+	HeldTables   []int64 // tables in held areas (not in Tables)
+	HeldServices []int64 // covers-mode services an all-areas hold closed
 }
 
 // loadDay reads a day. exclude is a confirmed booking to leave out (the one
@@ -143,7 +170,8 @@ func loadDay(day civilDate, s engineSettings, exclude int64) (dayView, error) {
 
 func buildDayView(day civilDate, doc availabilityDoc) dayView {
 	v := dayView{Day: day, Walkin: map[int64]int{}, Areas: doc.Areas, Tables: doc.Tables, Combos: doc.Combos,
-		Claimed: map[cellKey]bool{}, Counts: map[cellKey]countVal{}}
+		Claimed: map[cellKey]bool{}, Counts: map[cellKey]countVal{},
+		HeldAll: doc.Held.All, HeldTables: doc.Held.Tables, HeldServices: doc.Held.Services}
 	for _, r := range doc.Services {
 		v.Services = append(v.Services, service{ID: r.ID, Name: r.Name, First: r.First, Last: r.Last, Turn: r.Turn,
 			Pace: r.Pace, Mode: r.Mode, CoversCap: r.CoversCap, ConfirmText: r.ConfirmText})
@@ -175,8 +203,12 @@ func buildDayView(day civilDate, doc availabilityDoc) dayView {
 // coverCap is the most covers present in one cell for a service: the cap of
 // covers mode, or in tables mode the seats of the online tables, less the
 // share kept for walk-ins. No walk-in share and no cap is noLimit.
-func (v dayView) coverCap(svc service) int {
-	pct := v.Walkin[svc.ID]
+func (v dayView) coverCap(svc service) int { return v.capWith(svc, v.Walkin[svc.ID]) }
+
+// fullCoverCap is coverCap without the walk-in share: what the desk may sell.
+func (v dayView) fullCoverCap(svc service) int { return v.capWith(svc, 0) }
+
+func (v dayView) capWith(svc service, pct int) int {
 	capacity := noLimit
 	switch {
 	case svc.Mode == "covers" && svc.CoversCap != nil:
@@ -204,17 +236,21 @@ func paceCap(svc service) int {
 // countsAllow reports whether a party starting at start fits the covers cap
 // on every cell it occupies and the pacing cap on its arrival cell.
 func (v dayView) countsAllow(svc service, start time.Time, party int) bool {
+	return v.countsAllowCap(svc, start, party, v.coverCap(svc), paceCap(svc))
+}
+
+// countsAllowCap is countsAllow with the covers cap and the pacing cap given.
+func (v dayView) countsAllowCap(svc service, start time.Time, party, coverLimit, paceLimit int) bool {
 	cs := cells(start, turnFor(svc, party))
 	if len(cs) == 0 {
 		return false
 	}
-	capacity := v.coverCap(svc)
 	for i, c := range cs {
 		n := v.Counts[cellKey{svc.ID, c.Unix()}]
-		if n.Covers+party > capacity {
+		if n.Covers+party > coverLimit {
 			return false
 		}
-		if i == 0 && n.Arrivals+party > paceCap(svc) {
+		if i == 0 && n.Arrivals+party > paceLimit {
 			return false
 		}
 	}
