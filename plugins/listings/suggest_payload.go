@@ -24,6 +24,7 @@ type stagePayload struct {
 	E  string         `json:"e,omitempty"` // entry id (edit, post_edit)
 	N  string         `json:"n,omitempty"` // entry name (new, post)
 	O  int64          `json:"o,omitempty"` // post_edit: the pending id of the entry's create (its source key)
+	S  string         `json:"s,omitempty"` // post: the entry type of the post
 	D  int            `json:"d,omitempty"` // post: the days the entry stays listed, from the day it is staged
 	F  map[string]any `json:"f"`
 }

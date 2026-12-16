@@ -235,3 +235,14 @@ func TestStageRunPostEndDateCountsFromStaging(t *testing.T) {
 		t.Errorf("valid_through = %v", attrs["valid_through"])
 	}
 }
+
+func TestStageRunPostUsesThePostsSchema(t *testing.T) {
+	h := newRunHost(t, "")
+	h.params = payloadParams(t, stagePayload{K: "post", ID: 12, N: "Night Baker", S: "offer", F: map[string]any{"body": "x"}})
+	if _, err := onStageStep(sdk.RunStep{Phase: sdk.RunPhaseTransform}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.staged) != 1 || h.staged[0].args[0].(map[string]any)["schema"] != "offer" {
+		t.Errorf("staged %v failed %v", h.staged, h.failed)
+	}
+}

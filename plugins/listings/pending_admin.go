@@ -12,14 +12,14 @@ import (
 const postsAdminSQL = `SELECT jsonb_build_object(
  'rows', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', x.id, 'kind', x.kind, 'action', x.action, 'entity_id', coalesce(x.entity_id, ''),
     'name', x.name, 'email', x.email, 'reason', x.reason, 'state', x.state, 'attrs', x.attrs, 'created_at', x.created_at,
-    'source', x.source, 'days', x.days) ORDER BY x.created_at, x.id)
+    'source', x.source, 'days', x.days, 'schema', x.schema_slug) ORDER BY x.created_at, x.id)
   FROM (SELECT p.*, coalesce(c.email, '') AS email, coalesce(e.pending_id, 0) AS source
         FROM lst_pending p LEFT JOIN lst_contributors c ON c.id = p.contributor_id
         LEFT JOIN lst_entry_expiry e ON e.entity_id = p.entity_id
         WHERE p.state IN ('waiting_review', 'staged') ORDER BY p.created_at, p.id LIMIT 20 OFFSET $1::int) x), '[]'::jsonb),
  'count', (SELECT count(*) FROM lst_pending WHERE state = 'waiting_review'))`
 
-const postReadSQL = `SELECT jsonb_build_object('kind', kind, 'name', name, 'attrs', attrs, 'reason', reason, 'state', state)
+const postReadSQL = `SELECT jsonb_build_object('kind', kind, 'schema', schema_slug, 'name', name, 'attrs', attrs, 'reason', reason, 'state', state)
 FROM lst_pending WHERE id = $1::bigint`
 
 const postApproveSQL = `UPDATE lst_pending SET state = 'queued', decided_by = $2::text, decided_at = now(), updated_at = now()
@@ -57,8 +57,8 @@ var postActions = map[string]string{
 
 // postCanQueue reports whether Approve may queue a post: only a create
 // held by the standing hold setting whose content is predicted clean.
-func postCanQueue(kind, name, reason string, attrs map[string]any) bool {
-	return kind == "create" && (reason == "first_post" || reason == "all_posts") && waitReason("create", name, attrs, nil, nil) == ""
+func postCanQueue(kind, schema, name, reason string, attrs map[string]any) bool {
+	return kind == "create" && schema == suggestSchema && (reason == "first_post" || reason == "all_posts") && waitReason("create", name, attrs, nil, nil) == ""
 }
 
 // servePendingAdmin lists the posts that wait for the owner, owner only.
@@ -84,6 +84,7 @@ func servePendingAdmin(r sdk.HTTPRequest) sdk.HTTPResponse {
 			CreatedAt string         `json:"created_at"`
 			Source    int64          `json:"source"`
 			Days      int            `json:"days"`
+			Schema    string         `json:"schema"`
 		} `json:"rows"`
 		Count int `json:"count"`
 	}
@@ -93,13 +94,13 @@ func servePendingAdmin(r sdk.HTTPRequest) sdk.HTTPResponse {
 	s := loadSettings()
 	rows := make([]map[string]any, 0, len(out.Rows))
 	for _, k := range out.Rows {
-		canQueue := k.State == "waiting_review" && postCanQueue(k.Kind, k.Name, k.Reason, k.Attrs)
+		canQueue := k.State == "waiting_review" && postCanQueue(k.Kind, k.Schema, k.Name, k.Reason, k.Attrs)
 		row := map[string]any{
 			"id": k.ID, "kind": k.Kind, "action": k.Action, "name": plainText(k.Name, false), "contributor": maskAddr(k.Email),
 			"reason": k.Reason, "state": k.State, "created_at": k.CreatedAt, "attrs": bizAttrRows(s, k.Attrs), "can_queue": canQueue,
 		}
 		if !canQueue {
-			p := stagePayload{K: "post", ID: k.ID, N: k.Name, D: k.Days, F: k.Attrs}
+			p := stagePayload{K: "post", ID: k.ID, N: k.Name, S: k.Schema, D: k.Days, F: k.Attrs}
 			if k.Kind != "create" {
 				p = stagePayload{K: "post_edit", ID: k.ID, E: k.EntityID, O: k.Source, F: k.Attrs}
 			}
@@ -131,6 +132,7 @@ func servePendingAction(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if action == "post_approve" {
 		var row struct {
 			Kind   string         `json:"kind"`
+			Schema string         `json:"schema"`
 			Name   string         `json:"name"`
 			Attrs  map[string]any `json:"attrs"`
 			Reason string         `json:"reason"`
@@ -141,7 +143,7 @@ func servePendingAction(r sdk.HTTPRequest) sdk.HTTPResponse {
 			return changed
 		case err != nil:
 			return unavailable()
-		case !postCanQueue(row.Kind, row.Name, row.Reason, row.Attrs):
+		case !postCanQueue(row.Kind, row.Schema, row.Name, row.Reason, row.Attrs):
 			return failReply(http.StatusConflict, "This entry needs Stage for review.")
 		}
 	}

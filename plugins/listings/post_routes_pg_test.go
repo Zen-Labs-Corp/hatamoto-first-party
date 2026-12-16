@@ -240,3 +240,18 @@ func TestPGPostMissingSpecLimitAndOldForm(t *testing.T) {
 		t.Errorf("old form answered %q", view.M)
 	}
 }
+
+// The standing rule covers the listing type only: a post of another type waits
+// for the owner instead of looping through core's hold.
+func TestPGPostOfAnotherSchemaWaits(t *testing.T) {
+	p := newPostEnv(t, "none")
+	p.e.settings = `{"submit_hold":"none","schema_slugs":"offer,listing"}`
+	_, sid := pgClaimer(t, p.e, "a@example.com")
+	id, v := p.create(t, sid, nil)
+	if st, why, _ := p.state(t, id); v.M != "post_held" || st != "waiting_review" || why != "not_auto" {
+		t.Errorf("row = %s/%s (%s)", st, why, v.M)
+	}
+	if n := count(t, p.e, `SELECT count(*) FROM lst_pending WHERE id = $1 AND schema_slug = 'offer'`, id); n != 1 {
+		t.Errorf("the post is not of the first type")
+	}
+}

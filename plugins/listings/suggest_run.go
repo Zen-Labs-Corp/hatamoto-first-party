@@ -135,8 +135,12 @@ func stagePost(s settings, p stagePayload) string {
 		if err != nil || name == "" {
 			return "The prepared entry is not valid."
 		}
+		schema := p.S
+		if schema == "" {
+			schema = submitSchema(s)
+		}
 		_, err = guest.EntityUpsert(callHost, sdk.EntityUpsert{
-			SourceKey: pendingKey(p.ID), Schema: submitSchema(s), Slug: entrySlug(name, p.ID), Name: name, Attributes: raw, Status: "published",
+			SourceKey: pendingKey(p.ID), Schema: schema, Slug: entrySlug(name, p.ID), Name: name, Attributes: raw, Status: "published",
 		})
 		if err != nil {
 			return "Core could not stage this entry. Try again."
