@@ -243,3 +243,34 @@ func TestSettingsAlerts(t *testing.T) {
 		t.Fatalf("invalid values kept: %+v", s)
 	}
 }
+
+func TestSettingsPayment(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{}`
+	s := loadSettings()
+	if s.PayDepositPct != 10 || s.PayRatePct != 5 || s.PayYears != 25 {
+		t.Fatalf("defaults = %d %v %d", s.PayDepositPct, s.PayRatePct, s.PayYears)
+	}
+	h.settings = `{"payment_deposit_percent":20,"payment_rate_percent":4.256,"payment_years":30}`
+	s = loadSettings()
+	if s.PayDepositPct != 20 || s.PayRatePct != 4.26 || s.PayYears != 30 {
+		t.Fatalf("numbers = %d %v %d", s.PayDepositPct, s.PayRatePct, s.PayYears)
+	}
+	h.settings = `{"payment_deposit_percent":"15","payment_rate_percent":"3.5","payment_years":"40"}`
+	s = loadSettings()
+	if s.PayDepositPct != 15 || s.PayRatePct != 3.5 || s.PayYears != 40 {
+		t.Fatalf("text = %d %v %d", s.PayDepositPct, s.PayRatePct, s.PayYears)
+	}
+	for _, raw := range []string{
+		`{"payment_deposit_percent":96,"payment_rate_percent":26,"payment_years":51}`,
+		`{"payment_deposit_percent":-1,"payment_rate_percent":-0.5,"payment_years":0}`,
+		`{"payment_deposit_percent":"x","payment_rate_percent":"NaN","payment_years":"1e2"}`,
+		`{"payment_deposit_percent":true,"payment_rate_percent":[1],"payment_years":{}}`,
+	} {
+		h.settings = raw
+		s = loadSettings()
+		if s.PayDepositPct != 10 || s.PayRatePct != 5 || s.PayYears != 25 {
+			t.Errorf("%s: got %d %v %d", raw, s.PayDepositPct, s.PayRatePct, s.PayYears)
+		}
+	}
+}

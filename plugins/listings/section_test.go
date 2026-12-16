@@ -13,10 +13,22 @@ import (
 // entry whose id it gets.
 var geoStub = func(any) string { return "" }
 
-// parseSection parses sections/<name>.html with the plugin func plugin_listings_geo.
+// stubPayment stands in for the plugin func plugin_listings_payment: fixed
+// answers for the entry "e1", "" for any other.
+func stubPayment(id string, field ...string) string {
+	if id != "e1" || len(field) != 1 {
+		return ""
+	}
+	return map[string]string{"price": "425000", "deposit": "10", "rate": "5", "years": "25", "monthly": "£2,236"}[field[0]]
+}
+
+// parseSection parses sections/<name>.html with the plugin funcs stubbed.
 func parseSection(t *testing.T, file string) *template.Template {
 	t.Helper()
-	tpl, err := template.New(filepath.Base(file)).Funcs(template.FuncMap{"plugin_listings_geo": func(v any) string { return geoStub(v) }}).ParseFiles(file)
+	tpl, err := template.New(filepath.Base(file)).Funcs(template.FuncMap{
+		"plugin_listings_geo":     func(v any) string { return geoStub(v) },
+		"plugin_listings_payment": stubPayment,
+	}).ParseFiles(file)
 	if err != nil {
 		t.Fatalf("%s does not parse: %v", file, err)
 	}
@@ -194,5 +206,32 @@ func TestSectionRendersAlertForm(t *testing.T) {
 	}
 	if out := renderSection(t, "listing_search", map[string]any{"lst": sampleLst()}); strings.Contains(out, "lst-alert") {
 		t.Error("a form without alert content")
+	}
+}
+
+func TestSectionPaymentEstimate(t *testing.T) {
+	out := renderSection(t, "payment_estimate", map[string]any{"entry": "e1"})
+	for _, want := range []string{
+		`action="/p/listings/payment"`, `method="get"`, `<input type="hidden" name="entry" value="e1">`,
+		`name="price" min="1" max="999999999999" step="1" value="425000"`, `name="deposit" min="0" max="95" step="1" value="10"`,
+		`name="rate" min="0" max="25" step="0.01" value="5"`, `name="term" min="1" max="50" step="1" value="25"`,
+		`data-lst-pay="e1"`, `id="lst-pay"`, "About <strong>£2,236</strong> a month (estimate only, not advice)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %s", want, out)
+		}
+	}
+}
+
+func TestSectionPaymentEmpty(t *testing.T) {
+	for name, content := range map[string]map[string]any{
+		"unknown id":    {"entry": "zzz"},
+		"missing entry": {},
+		"empty entry":   {"entry": ""},
+		"number entry":  {"entry": 7},
+	} {
+		if out := renderSection(t, "payment_estimate", content); strings.TrimSpace(out) != "" {
+			t.Errorf("%s renders %q", name, out)
+		}
 	}
 }

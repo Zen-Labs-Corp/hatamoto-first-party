@@ -9,7 +9,7 @@ import (
 
 func TestReadmeSections(t *testing.T) {
 	readme := readFile(t, "README.md")
-	for _, h := range []string{"Use", "Enquiries", "Search", "Map", "Alerts", "Mail", "Settings", "Permissions", "Data kept", "Index updates", "Inventory", "Limits", "Contract", "Build", "License"} {
+	for _, h := range []string{"Use", "Enquiries", "Search", "Map", "Alerts", "Builder sources", "Payment estimate", "Structured data", "Mail", "Settings", "Permissions", "Data kept", "Index updates", "Inventory", "Limits", "Contract", "Build", "License"} {
 		if !strings.Contains(readme, "\n## "+h+"\n") {
 			t.Errorf("README has no %q section", h)
 		}
@@ -24,8 +24,8 @@ func TestReadmeSections(t *testing.T) {
 // Every permission is explained in the README.
 func TestReadmeExplainsPermissions(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Permissions) != 10 {
-		t.Fatalf("permissions = %v, want 10", m.Permissions)
+	if len(m.Permissions) != 11 {
+		t.Fatalf("permissions = %v, want 11", m.Permissions)
 	}
 	_, after, ok := strings.Cut(readFile(t, "README.md"), "## Permissions")
 	if !ok {
@@ -130,19 +130,39 @@ func TestReadmeExplainsAlertColumns(t *testing.T) {
 }
 
 // The README explains client.key and lists the alert settings in the Alerts
-// section's words, and the changelog has the 0.4.0 entry (the 0.5.0 entry adds the map).
+// section's words.
 func TestReadmeAndChangelogCoverAlerts(t *testing.T) {
-	m := loadManifest(t)
-	if m.Version != "0.5.0" {
-		t.Fatalf("version = %s", m.Version)
-	}
-	if !strings.Contains(readFile(t, "CHANGELOG.md"), "\n## 0.4.0\n") {
-		t.Error("CHANGELOG has no 0.4.0 entry")
-	}
 	readme := readFile(t, "README.md")
 	for _, key := range []string{"alerts_path", "alert_frequency", "alerts_digest_per_run", "alerts_per_visitor_day", "alerts_per_network_day", "client.key", "List-Unsubscribe"} {
 		if !strings.Contains(readme, key) {
 			t.Errorf("README does not mention %s", key)
 		}
+	}
+}
+
+// The 0.6.0 release is described: version, changelog, the new permission,
+// settings, sources and the estimate wording.
+func TestReadmeAndChangelogCoverBlocks(t *testing.T) {
+	m := loadManifest(t)
+	if m.Version != "0.6.0" {
+		t.Fatalf("version = %s", m.Version)
+	}
+	log := readFile(t, "CHANGELOG.md")
+	if !strings.Contains(log, "\n## 0.6.0\n") {
+		t.Error("CHANGELOG has no 0.6.0 entry")
+	}
+	for _, key := range []string{"builder.data", "payment_deposit_percent", "payment_rate_percent", "payment_years", "GET /payment", "payment"} {
+		if !strings.Contains(log, key) {
+			t.Errorf("CHANGELOG 0.6.0 does not mention %s", key)
+		}
+	}
+	readme := readFile(t, "README.md")
+	for _, key := range []string{"builder.data", "payment_deposit_percent", "ext.listings.similar", "estimate only, not advice", "RealEstateListing"} {
+		if !strings.Contains(readme, key) {
+			t.Errorf("README does not mention %s", key)
+		}
+	}
+	if !strings.Contains(readFile(t, "CONTRACT.md"), "\n## 16. Blocks additions\n") {
+		t.Error("CONTRACT has no section 16")
 	}
 }

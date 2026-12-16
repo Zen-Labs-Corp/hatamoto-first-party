@@ -50,3 +50,12 @@ func filterRenderHeadExport() int32 { return guest.Run(sdk.RenderHead.Export()) 
 
 //go:wasmexport func_geo
 func funcGeoExport() int32 { return guest.Run(guest.FuncExport("geo")) }
+
+//go:wasmexport filter_builder_data
+func filterBuilderDataExport() int32 { return guest.Run(sdk.BuilderData.Export()) }
+
+//go:wasmexport filter_jsonld_enrich
+func filterJSONLDEnrichExport() int32 { return guest.Run(sdk.JSONLDEnrich.Export()) }
+
+//go:wasmexport func_payment
+func funcPaymentExport() int32 { return guest.Run(guest.FuncExport("payment")) }

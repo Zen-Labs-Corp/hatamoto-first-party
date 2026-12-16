@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+- Adds six page-builder sources: `latest`, `featured`, `similar`, `by_contact`, `by_area` and `archived`. They never return hidden statuses, and all but `archived` leave out archived statuses.
+- Adds the section `payment_estimate` (a mortgage payment estimate, estimate only, not advice) for themes to dispatch, with a form that works without scripts through a public page.
+- Entry JSON-LD becomes a `RealEstateListing` with `offers`, availability and `datePosted`; a map point is published rounded to two decimals unless the entry's precision is `exact`.
+- Adds the permission `builder.data`, the settings `payment_deposit_percent`, `payment_rate_percent` and `payment_years`, the template func `payment`, the public route `GET /payment`; no migration.
+
 ## 0.5.0
 
 - Adds the section `listing_map`: a map of the search results, of one entry, or of the office point.

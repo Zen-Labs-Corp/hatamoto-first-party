@@ -93,6 +93,41 @@ A search section shows an "Email me new matches" form under the result count. Th
 - **Mail quota.** One run mails at most `alerts_digest_per_run` recipients and at most three quarters of the hourly quota (default 360 recipients) less the alert mails of the last hour. It stops at the first refusal by the quota; the rest go out in the next run. A confirm mail the quota refused at sign-up is sent by the next run.
 - **Pseudonymous keys.** The permission `client.key` gives the plugin a keyed visitor identifier and a keyed network identifier per request. They are used only for the sign-up limits and stored only as keyed hashes.
 
+## Builder sources
+
+Six page-builder sources, `ext.listings.<name>`, each an items source for a loop. Hidden statuses (`hidden_statuses`) are never returned, and every source except `archived` also leaves out archived statuses (`archived_statuses`). Only published entries of the indexed content types are returned. The order is newest first.
+
+| Source | Returns |
+|---|---|
+| `ext.listings.latest` | the newest entries |
+| `ext.listings.featured` | entries with the featured field on |
+| `ext.listings.similar` | entries like the current one: same market, price within 20 %, the same value of the field named by `type_attr` when it is set; the same area first, then the closest price; the entry itself and an entry without a price give nothing |
+| `ext.listings.by_contact` | entries of one contact person (param `entry`, else the current entry) |
+| `ext.listings.by_area` | entries in one area (param `entry`, else the current entry) |
+| `ext.listings.archived` | only entries with an archived status, the most recently changed first |
+
+Params: `limit` (1 to 48, default 6, else the loop's own limit), `market` (empty for all), `filter_attr` with `filter_value` (entries whose field has that value), `entry` (`similar`, `by_contact`, `by_area`) and `type_attr` (`similar`). Values are checked and passed to the database as bound arguments only.
+
+Each item has the title (the name), the link, the photo, the place as excerpt, the status as category, the listing date as published time and the attrs `price`, `status`, `badge`, `tone` (always `neutral`), `reduced` (`1` when the previous price was higher), `market`, `area` and `town`; an empty value is left out. A source with a bad param, no entry or a database error gives an empty result and never fails the page.
+
+## Payment estimate
+
+The section `payment_estimate` shows a mortgage payment estimate on an entry page. A theme dispatches it with `{entry: <entry id>}`; the plugin does not list it in its own page sections. It shows a form (price, deposit in percent, rate in percent, term in years) and "About <amount> a month (estimate only, not advice)". Nothing shows for an entry without a price or with a price period other than none (a rent).
+
+The figure is a repayment loan: the price less the deposit, repaid in equal monthly amounts over the term at a fixed yearly rate, rounded to whole currency units. With a rate of 0 it is the loan divided by the months. The defaults come from the settings `payment_deposit_percent` (10), `payment_rate_percent` (5) and `payment_years` (25). Inputs are bounded: price 1 to 999,999,999,999 whole units, deposit 0 to 95 %, rate 0 to 25 %, term 1 to 50 years.
+
+The form sends a plain GET to `/p/listings/payment` and works with scripts off: the answer is a small page with the estimate, the figures used and a link back to the entry. Nothing is stored and nothing the visitor types is logged. A live update without a page reload is not part of this release.
+
+The template func `plugin_listings_payment <entry id>` gives `<deposit>;<monthly>;<years>;<rate>`; with a second argument (`deposit`, `monthly`, `years`, `rate` or `price`) it gives that value alone.
+
+## Structured data
+
+The page of an indexed entry gets richer JSON-LD, only when the page's own type is generic (no type, Thing, WebPage, ItemPage, CreativeWork or Article); then it becomes a `RealEstateListing`. A key the page already has is never replaced.
+
+- `offers`: an `Offer` with the price as decimal text, the currency and the availability (`available` is InStock; `under_offer`, `sold_stc` and `let_agreed` are LimitedAvailability; `sold`, `let` and any other archived status are SoldOut). An entry with a price period also has a `priceSpecification` with the unit (week, month or year). A price on request has no offer.
+- `datePosted`: the date the entry was first listed.
+- `contentLocation`: a `Place` with `geo` coordinates. Unless the entry's location precision is `exact`, the point is rounded to two decimals (about 1 km) and the stored coordinate is never published.
+
 ## Mail
 
 Mail goes through the site's own sender. When mail is not configured, or the hourly mail quota is reached, the enquiry is still stored and the inbox says so; there is no retry. Alert mail shares the same quota and leaves a quarter of it free for enquiries. With mail switched off site-wide (`EMAIL_DISABLED`) core reports success and nothing is sent.
@@ -137,6 +172,9 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `alerts_digest_per_run` | `50` | Most alert mails sent by one run of the 15-minute alerts job (1 to 200). |
 | `alerts_per_visitor_day` | `5` | Most alert sign-ups per visitor and day (1 to 100). |
 | `alerts_per_network_day` | `20` | Most alert sign-ups per network and day (1 to 1000). |
+| `payment_deposit_percent` | `10` | Deposit the payment estimate assumes, in percent of the price (0 to 95). |
+| `payment_rate_percent` | `5` | Yearly rate the payment estimate assumes, in percent (0 to 25, two decimals). |
+| `payment_years` | `25` | Term the payment estimate assumes, in years (1 to 50). |
 
 A missing or invalid value falls back to the default of that key.
 
@@ -152,6 +190,7 @@ A missing or invalid value falls back to the default of that key.
 - `http.fetch`: geocoding of saved addresses from the 5-minute cron only, to the three hosts in allowed_hosts.
 - `site.scripts`: loads Leaflet and the map script on pages with a map and on entries only.
 - `client.key`: read the keyed visitor and network identifiers of a request, only to cap alert sign-ups. Only keyed hashes of them are stored, never an address.
+- `builder.data`: answers the page-builder sources above; no host function. New in 0.6.0: existing installs grant it again on update.
 
 ## Data kept
 
@@ -239,6 +278,7 @@ The plugin also keeps these kv keys while installed: `backfill_cursor` (the reco
 - At most 2 search sections are filled on one page, 48 entries a page, pages 1 to 1000, search text of 100 characters, 10 filters with 50 options each and 200 area options.
 - The CSV holds at most 10000 rows and 700 KiB; a bigger result is refused with a message to narrow the filters.
 - The Alerts tab shows 50 alerts a page. An alert mail shows 12 entries. A sign-up form is valid for 24 hours after the page was shown.
+- 6 of 8 builder sources; one builder request returns at most 48 items, every item string stays under 2048 bytes and an item has 8 attrs. The `builder.data` hook has 500 ms.
 - Prices are read as whole units with up to two decimals, from 0 to under 10^12; anything else is stored as empty.
 
 ## Contract

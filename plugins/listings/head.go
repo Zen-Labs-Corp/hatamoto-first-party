@@ -9,7 +9,7 @@ func init() { guest.OnFilter(sdk.RenderHead, mapHead) }
 
 const (
 	assetBase = "/p/listings/assets/"
-	assetVer  = "?v=0.5.0" // bump with the plugin.json version
+	assetVer  = "?v=0.6.0" // bump with the plugin.json version
 )
 
 // mapHead adds the map tags to the head of a page that shows a map: an entry

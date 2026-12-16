@@ -1,6 +1,6 @@
 {
   "name": "listings",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "sdk": "^0.33",
   "description": "Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.",
   "permissions": [
@@ -13,7 +13,8 @@
     "mail.send",
     "client.key",
     "http.fetch",
-    "site.scripts"
+    "site.scripts",
+    "builder.data"
   ],
   "allowed_hosts": [
     "nominatim.openstreetmap.org",
@@ -136,6 +137,11 @@
     },
     {
       "method": "GET",
+      "path": "/payment",
+      "public": true
+    },
+    {
+      "method": "GET",
       "path": "/admin/alerts",
       "roles": [
         "owner"
@@ -164,7 +170,8 @@
     }
   ],
   "funcs": [
-    "geo"
+    "geo",
+    "payment"
   ],
   "render_page": {
     "full_blocks": true,
@@ -191,13 +198,198 @@
     "view",
     "t"
   ],
+  "builder_sources": [
+    {
+      "name": "latest",
+      "label": "Latest listings",
+      "kind": "items",
+      "params": [
+        {
+          "name": "limit",
+          "label": "How many (1 to 48)",
+          "type": "number"
+        },
+        {
+          "name": "market",
+          "label": "Market (empty for all)",
+          "type": "text"
+        },
+        {
+          "name": "filter_attr",
+          "label": "Filter field",
+          "type": "text"
+        },
+        {
+          "name": "filter_value",
+          "label": "Filter value",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "featured",
+      "label": "Featured listings",
+      "kind": "items",
+      "params": [
+        {
+          "name": "limit",
+          "label": "How many (1 to 48)",
+          "type": "number"
+        },
+        {
+          "name": "market",
+          "label": "Market (empty for all)",
+          "type": "text"
+        },
+        {
+          "name": "filter_attr",
+          "label": "Filter field",
+          "type": "text"
+        },
+        {
+          "name": "filter_value",
+          "label": "Filter value",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "similar",
+      "label": "Similar listings",
+      "kind": "items",
+      "params": [
+        {
+          "name": "limit",
+          "label": "How many (1 to 48)",
+          "type": "number"
+        },
+        {
+          "name": "market",
+          "label": "Market (empty for all)",
+          "type": "text"
+        },
+        {
+          "name": "filter_attr",
+          "label": "Filter field",
+          "type": "text"
+        },
+        {
+          "name": "filter_value",
+          "label": "Filter value",
+          "type": "text"
+        },
+        {
+          "name": "entry",
+          "label": "Entry id (empty: this page)",
+          "type": "text"
+        },
+        {
+          "name": "type_attr",
+          "label": "Type field (same value as this entry)",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "by_contact",
+      "label": "Listings of a contact person",
+      "kind": "items",
+      "params": [
+        {
+          "name": "limit",
+          "label": "How many (1 to 48)",
+          "type": "number"
+        },
+        {
+          "name": "market",
+          "label": "Market (empty for all)",
+          "type": "text"
+        },
+        {
+          "name": "filter_attr",
+          "label": "Filter field",
+          "type": "text"
+        },
+        {
+          "name": "filter_value",
+          "label": "Filter value",
+          "type": "text"
+        },
+        {
+          "name": "entry",
+          "label": "Entry id (empty: this page)",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "by_area",
+      "label": "Listings in an area",
+      "kind": "items",
+      "params": [
+        {
+          "name": "limit",
+          "label": "How many (1 to 48)",
+          "type": "number"
+        },
+        {
+          "name": "market",
+          "label": "Market (empty for all)",
+          "type": "text"
+        },
+        {
+          "name": "filter_attr",
+          "label": "Filter field",
+          "type": "text"
+        },
+        {
+          "name": "filter_value",
+          "label": "Filter value",
+          "type": "text"
+        },
+        {
+          "name": "entry",
+          "label": "Entry id (empty: this page)",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "archived",
+      "label": "Sold and let listings",
+      "kind": "items",
+      "params": [
+        {
+          "name": "limit",
+          "label": "How many (1 to 48)",
+          "type": "number"
+        },
+        {
+          "name": "market",
+          "label": "Market (empty for all)",
+          "type": "text"
+        },
+        {
+          "name": "filter_attr",
+          "label": "Filter field",
+          "type": "text"
+        },
+        {
+          "name": "filter_value",
+          "label": "Filter value",
+          "type": "text"
+        }
+      ]
+    }
+  ],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,
     "hook_timeouts_ms": {
       "form.submitted": 9000,
       "render.page": 500,
-      "on_cron_geocode": 10000
+      "on_cron_geocode": 10000,
+      "builder.data": 500
     }
   },
   "settings_schema": {
@@ -469,6 +661,30 @@
         "minimum": 1,
         "maximum": 1000,
         "default": 20
+      },
+      "payment_deposit_percent": {
+        "type": "integer",
+        "title": "Payment estimate deposit (%)",
+        "description": "Deposit the payment estimate assumes, as a share of the price (0 to 95). An estimate only, not advice.",
+        "minimum": 0,
+        "maximum": 95,
+        "default": 10
+      },
+      "payment_rate_percent": {
+        "type": "number",
+        "title": "Payment estimate rate (%)",
+        "description": "Yearly interest rate the payment estimate assumes (0 to 25). An estimate only, not advice.",
+        "minimum": 0,
+        "maximum": 25,
+        "default": 5
+      },
+      "payment_years": {
+        "type": "integer",
+        "title": "Payment estimate term (years)",
+        "description": "Loan term the payment estimate assumes (1 to 50). An estimate only, not advice.",
+        "minimum": 1,
+        "maximum": 50,
+        "default": 25
       }
     }
   }
