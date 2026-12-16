@@ -1,4 +1,4 @@
-// Listings admin page: the Inventory and Enquiries tabs.
+// Listings admin page: the Inventory, Enquiries and Alerts tabs.
 // It runs in a sandboxed iframe and reaches the plugin only through the
 // hatamoto bridge. Text is set with textContent or value, never as markup.
 // The frame cannot download, so the CSV address is shown in a field that
@@ -15,7 +15,10 @@ const STRINGS = {
   never: "Not reconciled yet: the index fills within the hour or after an import",
   csvHint: "The frame cannot download. Select the address, copy it and open it in a new tab.",
   editHint: "Open this entry in Content. Entry id:",
-  later: "Coming in a later version",
+  noAlerts: "No alerts yet.",
+  alertCounts: (p, a) => `${a} active, ${p} waiting for confirmation`,
+  deleteWord: "Delete",
+  deleted: "Alert deleted",
   empty: "No entries in the index yet.",
   noMatch: "No entries match.",
   previous: "Previous",
@@ -139,7 +142,7 @@ function rowFor(it, currency) {
   const days = it.days_listed === null || it.days_listed === undefined ? STRINGS.dash : String(it.days_listed);
   return el("tr", {},
     cell(it.name || it.id), cell(label(it.status)), cell(priceCell(it, currency)), cell(days),
-    cell(String(it.enquiries ?? STRINGS.dash)), cell(String(it.booked ?? STRINGS.dash)), cell(STRINGS.dash), edit);
+    cell(String(it.enquiries ?? STRINGS.dash)), cell(String(it.booked ?? STRINGS.dash)), cell(String(it.alert_matches ?? STRINGS.dash)), edit);
 }
 
 // filterQuery is the filter as a query object without empty values.
@@ -194,6 +197,7 @@ async function load() {
     return;
   }
   say("");
+  $("#tab-alerts").hidden = data.role !== "owner";
   const items = data.items || [];
   fillOptions($("#status"), data.statuses);
   fillOptions($("#market"), data.markets);
@@ -412,22 +416,71 @@ $("#enq-export").addEventListener("click", () => {
   $("#enq-csv").hidden = false;
 });
 
+// ---- Alerts tab (owner) ----
+
+const alertsView = { page: 1, loaded: false };
+
+function alertRow(it) {
+  const when = (iso) => (iso ? whenLabel(iso) : STRINGS.dash);
+  const del = el("td", {});
+  del.append(button(STRINGS.deleteWord, async () => {
+    try {
+      await api("POST", `/admin/alerts/${it.id}/delete`);
+      await loadAlerts();
+      say(STRINGS.deleted);
+    } catch (e) {
+      say(e.message, true);
+    }
+  }));
+  return el("tr", {},
+    cell(it.email), cell(it.title || STRINGS.dash), cell(label(it.frequency)), cell(label(it.status)),
+    cell(when(it.created_at)), cell(when(it.confirmed_at)), cell(when(it.last_sent_at)), del);
+}
+
+async function loadAlerts() {
+  let data;
+  try {
+    data = await api("GET", "/admin/alerts", null, alertsView.page > 1 ? { page: String(alertsView.page) } : undefined);
+  } catch (e) {
+    say(e.message, true);
+    return;
+  }
+  alertsView.loaded = true;
+  say("");
+  const counts = data.counts || {};
+  $("#alerts-counts").textContent = STRINGS.alertCounts(counts.pending || 0, counts.active || 0);
+  const rows = data.rows || [];
+  if (rows.length) {
+    $("#alerts-rows").replaceChildren(...rows.map(alertRow));
+  } else {
+    $("#alerts-rows").replaceChildren(el("tr", {}, el("td", { colSpan: 8, className: "muted", textContent: STRINGS.noAlerts })));
+  }
+  const pages = Math.max(1, Math.ceil(data.total / (data.per_page || 50)));
+  const go = (p) => { alertsView.page = p; return loadAlerts(); };
+  $("#alerts-pager").replaceChildren(
+    button(STRINGS.previous, () => go(alertsView.page - 1), { disabled: alertsView.page <= 1 }),
+    el("span", { className: "muted", textContent: STRINGS.page(alertsView.page, pages) }),
+    button(STRINGS.next, () => go(alertsView.page + 1), { disabled: alertsView.page >= pages }));
+}
+
 // ---- Tabs ----
 
 function showTab(name) {
-  for (const t of ["inventory", "enquiries"]) {
+  for (const t of ["inventory", "enquiries", "alerts"]) {
     $(`#panel-${t}`).hidden = t !== name;
     $(`#tab-${t}`).classList.toggle("active", t === name);
   }
   say("");
   if (name === "enquiries" && !enquiriesLoaded) return loadEnquiries();
+  if (name === "alerts") return loadAlerts();
 }
 
 $("#tab-inventory").addEventListener("click", () => showTab("inventory"));
 $("#tab-enquiries").addEventListener("click", () => showTab("enquiries"));
+$("#tab-alerts").addEventListener("click", () => showTab("alerts"));
 
 const started = hatamoto.ready.then(load);
 
 if (typeof module !== "undefined") {
-  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries };
+  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries, loadAlerts };
 }

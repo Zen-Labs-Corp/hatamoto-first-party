@@ -40,6 +40,10 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		handler = serveEnquiries
 	case get && r.Pattern == "/admin/enquiries.csv":
 		handler = serveEnquiriesCSV
+	case get && r.Pattern == "/admin/alerts":
+		handler = serveAlertsAdmin
+	case post && r.Pattern == "/admin/alerts/{id}/delete":
+		handler = serveAlertDelete
 	case post && r.Pattern == "/admin/enquiries/{id}/status":
 		handler = serveEnquiryStatus
 	case post && r.Pattern == "/admin/enquiries/{id}/confirm":

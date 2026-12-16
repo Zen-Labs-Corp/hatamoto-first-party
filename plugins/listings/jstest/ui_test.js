@@ -89,10 +89,10 @@ async function enquiriesTab() {
   };
   const cellsOf = (row) => row.children.map((c) => textOf(c).trim());
 
-  // tabs: enquiries enabled, alerts still disabled; Inventory shows the counts
+  // tabs: enquiries enabled, alerts hidden until the owner is known; Inventory shows the counts
   const html = fs.readFileSync(path.join(__dirname, "..", "ui", "index.html"), "utf8");
   assert.ok(!/id="tab-enquiries"[^>]*disabled/.test(html));
-  assert.ok(/id="tab-alerts"[^>]*disabled/.test(html));
+  assert.ok(/id="tab-alerts"[^>]*\bhidden\b/.test(html) && !/id="tab-alerts"[^>]*disabled/.test(html));
   let ctx = await load(withEnq({}));
   assert.equal(ctx.routes.length, 1, "the list loads on the first click only");
   const inv = ctx.els["#rows"].children.map(cellsOf);
@@ -229,6 +229,56 @@ async function enquiriesTab() {
   assert.ok(ctx.els["#notice"].classes.has("error"));
 }
 
+const ALERTS = {
+  rows: [
+    { id: 4, email: "j***@example.com", title: "2+ bed, £200k-£500k", frequency: "daily", status: "active", created_at: "2026-12-20T09:12:00Z", confirmed_at: "2026-12-20T09:15:00Z", last_sent_at: null },
+    { id: 3, email: "s***@example.com", title: "All entries", frequency: "instant", status: "pending", created_at: "2026-12-21T09:12:00Z", confirmed_at: null, last_sent_at: null },
+  ],
+  total: 2, page: 1, per_page: 50, counts: { pending: 1, active: 1 },
+};
+
+async function alertsTab() {
+  const respond = (role, post) => (method, p, body) => {
+    if (p === "/admin/inventory") return reply(200, { ...PAGE, role });
+    if (method === "GET" && p === "/admin/alerts") return reply(200, ALERTS);
+    return post ? post(method, p, body) : reply(204, {});
+  };
+  // the tab is shown to the owner only
+  let ctx = await load(respond("editor"));
+  assert.equal(ctx.els["#tab-alerts"].hidden, true);
+  ctx = await load(respond("owner"));
+  assert.equal(ctx.els["#tab-alerts"].hidden, false);
+  assert.equal(ctx.routes.length, 1, "the list loads on the first click only");
+  await ctx.els["#tab-alerts"].handlers.click();
+  assert.equal(ctx.routes[1].p, "/admin/alerts");
+  assert.equal(ctx.els["#panel-alerts"].hidden, false);
+  assert.equal(ctx.els["#panel-inventory"].hidden, true);
+  assert.equal(textOf(ctx.els["#alerts-counts"]).trim(), "1 active, 1 waiting for confirmation");
+  const rows = ctx.els["#alerts-rows"].children.map((r) => r.children.map((c) => textOf(c).trim()));
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0][0], "j***@example.com");
+  assert.equal(rows[0][1], "2+ bed, £200k-£500k");
+  assert.equal(rows[0][2], "Daily");
+  assert.equal(rows[1][3], "Pending");
+  assert.equal(rows[0][6], "-");
+
+  // Delete posts and reloads
+  const del = find(ctx.els["#alerts-rows"].children[0], (n) => n.tag === "button")[0];
+  await del.handlers.click();
+  const last = ctx.routes.filter((r) => r.method === "POST").at(-1);
+  assert.equal(last.p, "/admin/alerts/4/delete");
+  assert.equal(ctx.routes.at(-1).p, "/admin/alerts");
+  assert.equal(ctx.els["#notice"].textContent, "Alert deleted");
+
+  // an empty list and an error
+  ctx = await load((m, p) => (p === "/admin/inventory" ? reply(200, { ...PAGE, role: "owner" }) : reply(200, { rows: [], total: 0, counts: {}, per_page: 50 })));
+  await ctx.els["#tab-alerts"].handlers.click();
+  assert.ok(textOf(ctx.els["#alerts-rows"]).includes("No alerts yet."));
+  ctx = await load((m, p) => (p === "/admin/inventory" ? reply(200, { ...PAGE, role: "owner" }) : reply(503, { ok: false, error: "unavailable" })));
+  await ctx.els["#tab-alerts"].handlers.click();
+  assert.equal(ctx.els["#notice"].textContent, "unavailable");
+}
+
 (async () => {
   // the sandbox has no modal dialogs, markup injection, network or storage
   for (const bad of [/\b(confirm|alert|prompt)\s*\(/, /innerHTML|insertAdjacentHTML/, /\beval\s*\(/, /hatamoto\.host/, /localStorage/, /\bfetch\s*\(/, /100vh/, /\.download\b|download=|saveAs|createObjectURL/]) {
@@ -329,6 +379,7 @@ async function enquiriesTab() {
   assert.ok(ctx.els["#notice"].classes.has("error"));
 
   await enquiriesTab();
+  await alertsTab();
 
   console.log("ui_test: ok");
 })().catch((e) => { console.error(e); process.exit(1); });
