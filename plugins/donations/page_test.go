@@ -69,22 +69,37 @@ func TestPageFormView(t *testing.T) {
 	if c["view"] != "form" || c["heading"] != "Make a gift" || c["currency_symbol"] != "£" || c["change_href"] != "/donate" {
 		t.Fatalf("content %v", c)
 	}
-	if f := c["freqs"].([]map[string]any); len(f) != 1 || f[0]["value"] != "one_off" {
+	if f := c["freqs"].([]map[string]any); len(f) != 3 || f[0]["value"] != "monthly" || f[0]["current"] != true || f[1]["current"] != false {
 		t.Errorf("freqs %v", f)
 	}
+	if c["freq"] != "monthly" {
+		t.Errorf("freq %v", c["freq"])
+	}
 	ps := c["presets"].([]map[string]any)
-	if len(ps) != 3 || ps[0]["text"] != "£10" || checkedPreset(c) != "25" {
+	if len(ps) != 3 || ps[0]["text"] != "£5" || ps[1]["sum"] != "£120 a year" || ps[1]["per"] != " a month" || checkedPreset(c) != "10" {
 		t.Errorf("presets %v", ps)
 	}
 	if d := c["designation"].(map[string]any); d["label"] != fundDefaultLabel {
 		t.Errorf("designation %v", d)
 	}
-	if c := donateContent(t, donatePage(map[string]string{"amount": "50"})); checkedPreset(c) != "50" || c["other_amount"] != "" {
+	if c := donateContent(t, donatePage(map[string]string{"amount": "25"})); checkedPreset(c) != "25" || c["other_amount"] != "" {
 		t.Errorf("amount=50: %v", c)
 	}
 	c = donateContent(t, donatePage(map[string]string{"amount": "33"}))
 	if checkedPreset(c) != "" || c["other_amount"] != "33" {
 		t.Errorf("amount=33: %v", c)
+	}
+	c = donateContent(t, donatePage(map[string]string{"freq": "weekly"}))
+	if c["freq"] != "monthly" {
+		t.Errorf("weekly is off, freq = %v", c["freq"])
+	}
+	c = donateContent(t, donatePage(map[string]string{"freq": "one_off", "for": "/appeals/roof"}))
+	ps = c["presets"].([]map[string]any)
+	if c["freq"] != "one_off" || ps[0]["text"] != "£10" || ps[0]["sum"] != nil || ps[0]["per"] != "" {
+		t.Errorf("one_off: %v", c)
+	}
+	if f := c["freqs"].([]map[string]any); f[0]["href"] != "/donate?for=%2Fappeals%2Froof&freq=monthly" {
+		t.Errorf("freq href %v", f[0]["href"])
 	}
 	c = donateContent(t, donatePage(map[string]string{"for": "/appeals/roof"}))
 	if d := c["designation"].(map[string]any); d["label"] != "Roof" || d["value"] != "/appeals/roof" {

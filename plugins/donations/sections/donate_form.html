@@ -10,13 +10,11 @@
 {{else if eq $c.view "notice"}}<p>{{$c.text}}</p>
 <p>{{if $c.href}}<a href="{{$c.href}}">{{if $c.link_text}}{{$c.link_text}}{{else}}Make a gift{{end}}</a>{{else}}<a href="/donate">{{if $c.link_text}}{{$c.link_text}}{{else}}Make a gift{{end}}</a>{{end}}</p>
 {{else if eq $c.view "form"}}<form method="post" action="/p/donations/checkout">
-<fieldset>
-<legend>Frequency</legend>
-{{range $c.freqs}}<label>{{if .checked}}<input type="radio" name="freq" value="{{.value}}" checked>{{else}}<input type="radio" name="freq" value="{{.value}}">{{end}} {{.label}}</label>
-{{end}}</fieldset>
+<p class="donations-freqs">{{range $c.freqs}}{{if .current}}<strong aria-current="true">{{.label}}</strong>{{else}}<a href="{{.href}}">{{.label}}</a>{{end}} {{end}}</p>
+<input type="hidden" name="freq" value="{{$c.freq}}">
 <fieldset>
 <legend>Amount</legend>
-{{range $c.presets}}<label>{{if .checked}}<input type="radio" name="amount" value="{{.value}}" checked>{{else}}<input type="radio" name="amount" value="{{.value}}">{{end}} {{.text}} {{.label}}</label>
+{{range $c.presets}}<label>{{if .checked}}<input type="radio" name="amount" value="{{.value}}" checked>{{else}}<input type="radio" name="amount" value="{{.value}}">{{end}} {{.text}}{{.per}}{{if .label}} {{.label}}{{end}}{{if .sum}} ({{.sum}}){{end}}</label>
 {{end}}<label>{{if $c.other_amount}}<input type="radio" name="amount" value="other" checked>{{else}}<input type="radio" name="amount" value="other">{{end}} Other</label>
 <label for="other_amount">Other amount {{$c.currency_symbol}}</label>
 <input id="other_amount" name="other_amount" inputmode="decimal" value="{{$c.other_amount}}">

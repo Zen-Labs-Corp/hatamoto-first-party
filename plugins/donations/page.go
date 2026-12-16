@@ -129,6 +129,11 @@ func pageResume(p sdk.PageContext, s settings, id string) sdk.PageContext {
 	return ended()
 }
 
+var (
+	freqLabel = map[string]string{"one_off": "One-off", "monthly": "Monthly", "yearly": "Yearly", "weekly": "Weekly"}
+	freqPer   = map[string]string{"monthly": " a month", "yearly": " a year", "weekly": " a week"}
+)
+
 // formContent is the content of the form view. Query values are raw: the
 // template escapes them.
 func formContent(p sdk.PageContext, s settings) map[string]any {
@@ -139,7 +144,20 @@ func formContent(p sdk.PageContext, s settings) map[string]any {
 	} else {
 		ref = ""
 	}
-	presets := s.presetsFor("one_off")
+	freq := p.Query["freq"]
+	if !s.offers(freq) {
+		freq = s.Frequencies[0]
+	}
+	presets := s.presetsFor(freq)
+	var freqs []map[string]any
+	for _, f := range s.Frequencies {
+		q := url.Values{"freq": {f}}
+		if ref != "" {
+			q.Set("for", ref)
+		}
+		freqs = append(freqs, map[string]any{"value": f, "label": freqLabel[f],
+			"href": pathDonate + "?" + q.Encode(), "current": f == freq})
+	}
 	want := p.Query["amount"]
 	checked, other := len(presets)/2, ""
 	if want != "" {
@@ -157,8 +175,12 @@ func formContent(p sdk.PageContext, s settings) map[string]any {
 	for i, pr := range presets {
 		units := strconv.FormatInt(pr.Amount, 10)
 		minor, _ := toMinor(units, s.Currency)
-		list = append(list, map[string]any{"value": units, "text": formatAmount(minor, s.Currency),
-			"label": pr.Label, "checked": i == checked})
+		item := map[string]any{"value": units, "text": formatAmount(minor, s.Currency),
+			"label": pr.Label, "checked": i == checked, "per": freqPer[freq]}
+		if freq == "monthly" {
+			item["sum"] = formatAmount(minor*12, s.Currency) + " a year"
+		}
+		list = append(list, item)
 	}
 	sym := currencySymbol[s.Currency]
 	if sym == "" {
@@ -167,7 +189,8 @@ func formContent(p sdk.PageContext, s settings) map[string]any {
 	return map[string]any{
 		"view":            "form",
 		"action":          "/p/donations/checkout",
-		"freqs":           []map[string]any{{"value": "one_off", "label": "One-off", "checked": true}},
+		"freqs":           freqs,
+		"freq":            freq,
 		"presets":         list,
 		"other_amount":    other,
 		"currency_symbol": sym,
