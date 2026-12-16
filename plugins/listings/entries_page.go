@@ -18,7 +18,7 @@ const (
 const entriesSQL = `SELECT COALESCE(json_agg(r ORDER BY r.rank, r.sort_at, r.id), '[]'::json) FROM (
  SELECT * FROM (
   SELECT 0 AS rank, x.ends_at::timestamptz AS sort_at, x.entity_id AS id, 'entry' AS kind, COALESCE(e.name, '') AS name, COALESCE(e.path, '') AS path,
-   COALESCE(e.status, '') AS status, x.reopen AS reopen, (x.ends_at - current_date) AS days_left,
+   COALESCE(e.status, '') AS status, x.reopen AS reopen, (x.ends_at - (now() AT TIME ZONE 'UTC')::date) AS days_left,
    EXISTS (SELECT 1 FROM lst_pending p WHERE p.entity_id = x.entity_id AND p.state IN ('waiting_review', 'queued', 'ready', 'staged')) AS busy
   FROM (SELECT entity_id FROM lst_claims WHERE contributor_id = $1::bigint AND status = 'approved') c
   JOIN lst_entry_expiry x ON x.entity_id = c.entity_id

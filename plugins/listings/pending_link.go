@@ -27,7 +27,7 @@ const linkPostSQL = `WITH p AS (
 UPDATE lst_pending SET state = 'published', entity_id = $1::text, decided_at = now(), updated_at = now()
 WHERE id = $2::bigint AND ` + linkableCreate + ` RETURNING id, contributor_id, days, attrs)
 INSERT INTO lst_entry_expiry (entity_id, ends_at, pending_id, days, reopen)
-SELECT $1::text, CASE WHEN attrs->>$4::text ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN (attrs->>$4::text)::date ELSE current_date + days END,
+SELECT $1::text, CASE WHEN attrs->>$4::text ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN (attrs->>$4::text)::date ELSE (now() AT TIME ZONE 'UTC')::date + days END,
  id, days, coalesce(attrs->>$3::text, '') FROM p
 ON CONFLICT (entity_id) DO NOTHING
 RETURNING to_jsonb((SELECT contributor_id FROM p))`

@@ -193,6 +193,10 @@ func TestPGContributorRetentionMonths(t *testing.T) {
 	seed(t, e, `INSERT INTO lst_claims (entity_id, contributor_id, method, status, slot) VALUES ('listed', $1, 'listed_code', 'approved', 2)`, mixed)
 	openPost := seedPoster("closed", "40 months")
 	seed(t, e, `INSERT INTO lst_pending (contributor_id, kind, schema_slug, name, state) VALUES ($1, 'create', 'listing', 'n', 'waiting_review')`, openPost)
+	openSuggestion := seedPoster("closed", "40 months")
+	seed(t, e, `INSERT INTO lst_suggestions (entity_id, contributor_id, fields, status) VALUES ('sg1', $1, '{}', 'open')`, openSuggestion)
+	openSubmission := seedPoster("closed", "40 months")
+	seed(t, e, `INSERT INTO lst_submissions (contributor_id, fields, name_key, status) VALUES ($1, '{}', 'k', 'sent')`, openSubmission)
 	active := seedPoster("closed", "40 months")
 	seed(t, e, `UPDATE lst_contributors SET last_active_at = now() - interval '1 month', last_signin_at = NULL WHERE id = $1`, active)
 
@@ -204,13 +208,14 @@ func TestPGContributorRetentionMonths(t *testing.T) {
 		kept int64
 	}{
 		"live entry": {live, 1}, "closed, 25 months idle": {old, 0}, "closed, 23 months idle": {recent, 1},
-		"also holds a listed_code claim": {mixed, 1}, "has an open post": {openPost, 1}, "recently active": {active, 1},
+		"also holds a listed_code claim": {mixed, 1}, "has an open post": {openPost, 1},
+		"has an open suggestion": {openSuggestion, 1}, "has an open submission": {openSubmission, 1}, "recently active": {active, 1},
 	} {
 		if got := count(t, e, `SELECT count(*) FROM lst_contributors WHERE id = $1`, c.id); got != c.kept {
 			t.Errorf("%s: kept %d, want %d", name, got, c.kept)
 		}
 	}
-	if got := count(t, e, `SELECT count(*) FROM lst_entry_expiry`); got != 6 {
-		t.Errorf("expiry rows = %d, want all 6 (they live with the entry)", got)
+	if got := count(t, e, `SELECT count(*) FROM lst_entry_expiry`); got != 8 {
+		t.Errorf("expiry rows = %d, want all 8 (they live with the entry)", got)
 	}
 }

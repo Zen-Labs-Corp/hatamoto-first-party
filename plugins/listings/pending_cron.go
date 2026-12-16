@@ -27,7 +27,7 @@ const (
 const expireSQL = `INSERT INTO lst_pending (contributor_id, kind, action, entity_id, schema_slug, name, attrs, state)
 SELECT NULL, 'update', 'expire', x.entity_id, e.schema_slug, '-', jsonb_build_object($1::text, 'closed'), 'queued'
 FROM lst_entry_expiry x JOIN lst_entries e ON e.entity_id = x.entity_id
-WHERE x.ends_at < current_date AND x.reopen <> '' AND e.status = x.reopen
+WHERE x.ends_at < (now() AT TIME ZONE 'UTC')::date AND x.reopen <> '' AND e.status = x.reopen
  AND NOT EXISTS (SELECT 1 FROM lst_pending p WHERE p.entity_id = x.entity_id AND p.state IN ('waiting_review', 'queued', 'ready', 'staged'))
 ORDER BY x.ends_at LIMIT 20 ON CONFLICT DO NOTHING`
 

@@ -156,3 +156,12 @@ func TestRenewDate(t *testing.T) {
 		t.Error("spendAllowance stub")
 	}
 }
+
+// The end date of an entry is a UTC day, whatever the time zone of the session.
+func TestPendingSQLUsesTheUTCDate(t *testing.T) {
+	for name, sql := range map[string]string{"expire": expireSQL, "link": linkPostSQL, "entries": entriesSQL} {
+		if strings.Contains(sql, "current_date") || !strings.Contains(sql, "(now() AT TIME ZONE 'UTC')::date") {
+			t.Errorf("%s SQL does not use the UTC date", name)
+		}
+	}
+}
