@@ -26,3 +26,6 @@ input[type="datetime-local"] { margin-right: 6px; }
 .diff { white-space: pre-wrap; }
 .diff-old { color: var(--color-hai, #6b6b6b); }
 .diff-new { font-weight: 600; }
+
+#panel-plans .row label { display: inline-flex; gap: 4px; align-items: center; }
+#featured-comp { margin-top: 12px; }

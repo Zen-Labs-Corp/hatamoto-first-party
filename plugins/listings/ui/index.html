@@ -17,6 +17,8 @@
       <button id="tab-contributors" type="button" class="tab" hidden>Contributors</button>
       <button id="tab-edits" type="button" class="tab" hidden>Edits</button>
       <button id="tab-submissions" type="button" class="tab" hidden>Submissions</button>
+      <button id="tab-featured" type="button" class="tab" hidden>Featured spots</button>
+      <button id="tab-plans" type="button" class="tab" hidden>Plans</button>
     </nav>
     <p id="notice" class="notice" hidden></p>
 
@@ -146,6 +148,36 @@
         </table>
       </div>
       <div id="subs-pager" class="row"></div>
+    </section>
+
+    <section id="panel-featured" hidden>
+      <div id="featured-notes"></div>
+      <p id="featured-summary"></p>
+      <p id="featured-revenue" class="muted"></p>
+      <div id="featured-switch" class="row"></div>
+      <div id="featured-csv" class="row" hidden></div>
+      <div class="table-scroll">
+        <table id="featured">
+          <thead>
+            <tr><th>Place</th><th>Spot</th><th>Dates</th><th>Paid</th><th>Status</th><th>Next</th></tr>
+          </thead>
+          <tbody id="featured-rows"></tbody>
+        </table>
+      </div>
+      <div id="featured-pager" class="row"></div>
+      <div id="featured-comp"></div>
+    </section>
+
+    <section id="panel-plans" hidden>
+      <div class="table-scroll">
+        <table id="plans">
+          <thead>
+            <tr><th>Plan</th><th>Where</th><th>Days</th><th>Price</th><th>Live</th><th>Off</th><th></th></tr>
+          </thead>
+          <tbody id="plans-rows"></tbody>
+        </table>
+      </div>
+      <div id="plans-form"></div>
     </section>
   </main>
   <script src="/plugin-ui/_sdk/bridge.js"></script>

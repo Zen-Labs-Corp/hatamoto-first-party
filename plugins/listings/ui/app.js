@@ -1,4 +1,4 @@
-// Listings admin page: the Inventory, Enquiries, Map, Alerts, Claims, Contributors, Edits and Submissions tabs.
+// Listings admin page: the Inventory, Enquiries, Map, Alerts, Claims, Contributors, Edits, Submissions, Featured spots and Plans tabs.
 // It runs in a sandboxed iframe and reaches the plugin only through the
 // hatamoto bridge. Text is set with textContent or value, never as markup.
 // The frame cannot download, so the CSV address is shown in a field that
@@ -58,6 +58,37 @@ const STRINGS = {
   queueAll: "Queue all",
   queuedN: (n) => `Queued ${n}`,
   noClaims: "No claims here.",
+  noPlacements: "No featured spots here.",
+  noPlans: "No plans yet.",
+  stripeOff: "Stripe keys are not set: nobody can pay for a spot yet.",
+  testMode: "Stripe test mode is on.",
+  placementCounts: (a, e, h) => `Active ${a} \u00b7 Ending soon ${e} \u00b7 Held ${h}`,
+  revenueLine: (month, amounts, n) => `${month}: ${amounts} from ${n} ${n === 1 ? "spot" : "spots"}`,
+  siteScope: "Site front page",
+  scopeKinds: { category: "Category", area: "Area", site: "Site front page" },
+  placementFilters: { active: "Active", ending: "Ending soon", held: "Held", past: "Past", all: "All" },
+  datesRange: (a, b) => `${a} to ${b}`,
+  heldFor: (n) => `held ${n} min`,
+  freesAt: (t) => `checkout frees ${t}`,
+  endsIn: (d) => `ends in ${d} d`,
+  compWord: "comp",
+  paidNotPlaced: "paid, not placed",
+  refund: "Refund",
+  refundAsk: "Refund the whole payment on Stripe?",
+  cancelPlacement: "Cancel",
+  cancelAsk: "Cancel this spot?",
+  placementDone: { refund: "Refunded", cancel: "Cancelled" },
+  compTitle: "Give a free spot",
+  compAdd: "Give spot",
+  compDone: "Spot given",
+  needComp: "Choose a plan and type the scope id and the entry id.",
+  planSaved: "Plan saved",
+  planDeleted: "Plan deleted",
+  planDelete: "Delete",
+  planDeleteAsk: "Delete this plan? Its placements stay in the books.",
+  planAdd: "Add plan",
+  needPlan: "Enter a title and a price such as 29.00.",
+  planCols: { title: "Title", kind: "Where", ids: "Scope ids (comma list)", days: "Days", price: "Price", currency: "Currency", spots: "Spots", active: "On sale" },
   noContributors: "No contributors yet.",
   switchWord: { waiting: "Waiting", approved: "Approved", rejected: "Rejected" },
   methods: { listed_code: "Code to listed email", domain_code: "Code to website domain", manual: "Manual", submission: "Added the entry" },
@@ -249,7 +280,7 @@ async function load() {
     return;
   }
   say("");
-  for (const t of ["alerts", "claims", "contributors", "edits", "submissions"]) $(`#tab-${t}`).hidden = data.role !== "owner";
+  for (const t of ["alerts", "claims", "contributors", "edits", "submissions", "featured", "plans"]) $(`#tab-${t}`).hidden = data.role !== "owner";
   const items = data.items || [];
   fillOptions($("#status"), data.statuses);
   fillOptions($("#market"), data.markets);
@@ -861,10 +892,207 @@ async function loadMap() {
 
 $("#map-queue-all").addEventListener("click", () => queueGeocode("all"));
 
+// ---- Featured spots and Plans tabs (owner) ----
+
+const featuredView = { status: "active", page: 1 };
+
+const shortDay = (iso) => `${new Date(iso).getDate()} ${MONTHS[new Date(iso).getMonth()]}`;
+
+function scopeWord(id) { return id === "site" ? STRINGS.siteScope : id; }
+
+// placementStatus is the status cell text of a placement row.
+function placementStatus(it, nowDate) {
+  if (it.paid_not_placed) return STRINGS.paidNotPlaced;
+  if (it.status === "held") return STRINGS.freesAt(clock(new Date(it.hold_until)));
+  if (it.status === "active" && it.ends_at) return STRINGS.endsIn(Math.max(0, Math.ceil((new Date(it.ends_at) - nowDate) / 86400000)));
+  return label(it.status);
+}
+
+function placementDates(it, nowDate) {
+  if (it.status === "held") return STRINGS.heldFor(Math.max(0, Math.round((new Date(it.hold_until) - nowDate) / 60000)));
+  if (it.starts_at && it.ends_at) return STRINGS.datesRange(shortDay(it.starts_at), shortDay(it.ends_at));
+  return STRINGS.dash;
+}
+
+async function placementAction(it, action) {
+  try {
+    await api("POST", `/admin/placements/${it.id}/${action}`);
+    await loadFeatured();
+    say(STRINGS.placementDone[action]);
+  } catch (e) {
+    say(e.message, true);
+  }
+}
+
+// featuredRow is one placement: place, spot, dates, paid, status and the
+// buttons the row allows. A refund or a cancel asks first.
+function featuredRow(it, nowDate = new Date()) {
+  const next = el("td", {});
+  if (it.refundable) next.append(askFirst(STRINGS.refund, STRINGS.refundAsk, () => placementAction(it, "refund")));
+  if (it.status === "held" || it.status === "active") {
+    next.append(askFirst(STRINGS.cancelPlacement, STRINGS.cancelAsk, () => placementAction(it, "cancel")));
+  }
+  const paid = it.comp ? STRINGS.compWord : it.amount_minor > 0 ? money(it.amount_minor, it.currency) : STRINGS.dash;
+  return el("tr", {},
+    cell(it.entry || it.entity_id), cell(`${scopeWord(it.scope_id)} ${it.slot}/${it.spots}`),
+    cell(placementDates(it, nowDate)), cell(paid), cell(placementStatus(it, nowDate)), next);
+}
+
+function revenueText(revenue, nowDate = new Date()) {
+  if (!revenue.length) return "";
+  const amounts = revenue.map((r) => money(r.amount_minor, r.currency)).join(", ");
+  const n = revenue.reduce((sum, r) => sum + r.count, 0);
+  return STRINGS.revenueLine(new Date(nowDate).toLocaleString("en", { month: "long" }), amounts, n);
+}
+
+function featuredSwitch() {
+  return Object.keys(STRINGS.placementFilters).map((k) => button(STRINGS.placementFilters[k], () => {
+    featuredView.status = k;
+    featuredView.page = 1;
+    return loadFeatured();
+  }, { className: featuredView.status === k ? "active" : "" }));
+}
+
+// compForm gives an entry a free spot of a plan.
+function compForm(plans) {
+  const plan = el("select", { name: "plan" }, ...plans.map((p) => el("option", { value: String(p.id), textContent: p.title })));
+  const scope = el("input", { type: "text", name: "scope", maxLength: 64, placeholder: STRINGS.planCols.ids.split(" (")[0] });
+  const entry = el("input", { type: "text", name: "entry", maxLength: 64, placeholder: "Entry id" });
+  const add = button(STRINGS.compAdd, async () => {
+    const body = { plan_id: Number(plan.value), scope_id: scope.value.trim(), entity_id: entry.value.trim() };
+    if (!body.plan_id || !body.scope_id || !body.entity_id) {
+      say(STRINGS.needComp, true);
+      return;
+    }
+    try {
+      await api("POST", "/admin/placements", body);
+      await loadFeatured();
+      say(STRINGS.compDone);
+    } catch (e) {
+      say(e.message, true);
+    }
+  });
+  return el("div", { className: "row" }, el("strong", { textContent: STRINGS.compTitle }), plan, scope, entry, add);
+}
+
+async function loadFeatured() {
+  let data;
+  let plans = [];
+  try {
+    const query = { status: featuredView.status };
+    if (featuredView.page > 1) query.page = String(featuredView.page);
+    data = await api("GET", "/admin/placements", null, query);
+    plans = ((await api("GET", "/admin/plans")).plans || []).filter((p) => p.active);
+  } catch (e) {
+    say(e.message, true);
+    return;
+  }
+  say("");
+  const c = data.counts || {};
+  $("#featured-notes").replaceChildren(
+    ...[data.test_mode ? STRINGS.testMode : "", data.stripe_ready ? "" : STRINGS.stripeOff].filter(Boolean).map((t) => el("p", { className: "muted", textContent: t })));
+  $("#featured-summary").textContent = STRINGS.placementCounts(c.active || 0, c.ending || 0, c.held || 0);
+  $("#featured-revenue").textContent = revenueText(data.revenue || []);
+  $("#featured-switch").replaceChildren(...featuredSwitch(),
+    button(STRINGS.exportCsv, () => {
+      $("#featured-csv").replaceChildren(copyField(`${BASE}/admin/placements.csv`), el("span", { className: "muted", textContent: STRINGS.csvHint }));
+      $("#featured-csv").hidden = false;
+    }));
+  $("#featured-comp").replaceChildren(compForm(plans));
+  const rows = data.rows || [];
+  if (rows.length) {
+    $("#featured-rows").replaceChildren(...rows.map((r) => featuredRow(r)));
+  } else {
+    $("#featured-rows").replaceChildren(el("tr", {}, el("td", { colSpan: 6, className: "muted", textContent: STRINGS.noPlacements })));
+  }
+  pageControls(featuredView, $("#featured-pager"), data.total, data.per_page, loadFeatured);
+}
+
+// priceToMinor turns "29.00" into 2900; null when it is not a price.
+function priceToMinor(text) {
+  const t = String(text).trim();
+  if (!/^\d{1,8}(\.\d{1,2})?$/.test(t)) return null;
+  const minor = Math.round(parseFloat(t) * 100);
+  return minor >= 1 ? minor : null;
+}
+
+// planForm is the add or edit form of one plan; onSaved runs after a save.
+function planForm(plan, defaults, onSaved) {
+  const p = plan || { id: 0, title: "", scope_kind: "category", scope_ids: [], days: 30, price_minor: 0, currency: defaults.currency, spots: 3, active: true };
+  const title = el("input", { type: "text", name: "title", maxLength: 80, value: p.title });
+  const kind = el("select", { name: "kind" }, ...Object.keys(STRINGS.scopeKinds).map((k) => el("option", { value: k, textContent: STRINGS.scopeKinds[k] })));
+  kind.value = p.scope_kind;
+  const ids = el("input", { type: "text", name: "ids", value: (p.scope_ids || []).join(", ") });
+  const days = el("input", { type: "number", name: "days", min: 1, max: 366, value: String(p.days) });
+  const price = el("input", { type: "text", name: "price", value: p.price_minor ? (p.price_minor / 100).toFixed(2) : "" });
+  const currency = el("input", { type: "text", name: "currency", maxLength: 3, value: p.currency });
+  const spots = el("input", { type: "number", name: "spots", min: 1, max: 20, value: String(p.spots) });
+  const active = el("input", { type: "checkbox", name: "active", checked: p.active });
+  const save = button(plan ? STRINGS.save : STRINGS.planAdd, async () => {
+    const minor = priceToMinor(price.value);
+    if (!title.value.trim() || minor === null) {
+      say(STRINGS.needPlan, true);
+      return;
+    }
+    const scopeIds = kind.value === "site" ? [] : ids.value.split(",").map((x) => x.trim()).filter(Boolean);
+    const body = { plan: { id: p.id, title: title.value.trim(), scope_kind: kind.value, scope_ids: scopeIds, days: Number(days.value), price_minor: minor, currency: currency.value.trim().toUpperCase(), spots: Number(spots.value), active: active.checked } };
+    try {
+      await api("POST", "/admin/plans", body);
+      say(STRINGS.planSaved);
+      await onSaved();
+    } catch (e) {
+      say(e.message, true);
+    }
+  });
+  const field = (word, input) => el("label", {}, `${word} `, input);
+  const root = el("div", { className: "row" },
+    field(STRINGS.planCols.title, title), field(STRINGS.planCols.kind, kind), field(STRINGS.planCols.ids, ids),
+    field(STRINGS.planCols.days, days), field(STRINGS.planCols.price, price), field(STRINGS.planCols.currency, currency),
+    field(STRINGS.planCols.spots, spots), field(STRINGS.planCols.active, active), save);
+  root.fields = { title, kind, ids, days, price, currency, spots, active, save };
+  return root;
+}
+
+async function deletePlan(p) {
+  try {
+    await api("POST", "/admin/plans", { delete: p.id });
+    await loadPlans();
+    say(STRINGS.planDeleted);
+  } catch (e) {
+    say(e.message, true);
+  }
+}
+
+function planRow(p) {
+  const edit = el("td", {});
+  edit.append(button(STRINGS.edit, () => edit.replaceChildren(planForm(p, { currency: p.currency }, loadPlans))), askFirst(STRINGS.planDelete, STRINGS.planDeleteAsk, () => deletePlan(p)));
+  const where = STRINGS.scopeKinds[p.scope_kind] + (p.scope_ids && p.scope_ids.length ? `: ${p.scope_ids.join(", ")}` : "");
+  return el("tr", {}, cell(p.title), cell(where), cell(String(p.days)), cell(money(p.price_minor, p.currency)),
+    cell(`${p.live}/${p.spots}`), cell(p.active ? STRINGS.dash : label("off")), edit);
+}
+
+async function loadPlans() {
+  let data;
+  try {
+    data = await api("GET", "/admin/plans");
+  } catch (e) {
+    say(e.message, true);
+    return;
+  }
+  say("");
+  const plans = data.plans || [];
+  if (plans.length) {
+    $("#plans-rows").replaceChildren(...plans.map(planRow));
+  } else {
+    $("#plans-rows").replaceChildren(el("tr", {}, el("td", { colSpan: 7, className: "muted", textContent: STRINGS.noPlans })));
+  }
+  $("#plans-form").replaceChildren(planForm(null, { currency: "" }, loadPlans));
+}
+
 // ---- Tabs ----
 
 function showTab(name) {
-  for (const t of ["inventory", "enquiries", "map", "alerts", "claims", "contributors", "edits", "submissions"]) {
+  for (const t of ["inventory", "enquiries", "map", "alerts", "claims", "contributors", "edits", "submissions", "featured", "plans"]) {
     $(`#panel-${t}`).hidden = t !== name;
     $(`#tab-${t}`).classList.toggle("active", t === name);
   }
@@ -876,6 +1104,8 @@ function showTab(name) {
   if (name === "contributors") return loadContributors();
   if (name === "edits") return loadEdits();
   if (name === "submissions") return loadSubmissions();
+  if (name === "featured") return loadFeatured();
+  if (name === "plans") return loadPlans();
 }
 
 $("#tab-inventory").addEventListener("click", () => showTab("inventory"));
@@ -886,9 +1116,11 @@ $("#tab-claims").addEventListener("click", () => showTab("claims"));
 $("#tab-contributors").addEventListener("click", () => showTab("contributors"));
 $("#tab-edits").addEventListener("click", () => showTab("edits"));
 $("#tab-submissions").addEventListener("click", () => showTab("submissions"));
+$("#tab-featured").addEventListener("click", () => showTab("featured"));
+$("#tab-plans").addEventListener("click", () => showTab("plans"));
 
 const started = hatamoto.ready.then(load);
 
 if (typeof module !== "undefined") {
-  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, humanKind, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries, loadAlerts, loadClaims, loadContributors, claimRow, claimsSwitch, claimsView, loadEdits, loadSubmissions };
+  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, humanKind, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries, loadAlerts, loadClaims, loadContributors, claimRow, claimsSwitch, claimsView, loadEdits, loadSubmissions, loadFeatured, loadPlans, featuredRow, planForm, priceToMinor };
 }

@@ -118,3 +118,32 @@ func TestUIHasSuggestTabs(t *testing.T) {
 		}
 	}
 }
+
+// The placement tabs come last, hidden until the owner is known, each with
+// its panel, and the page never shows a key.
+func TestUIHasPlacementTabs(t *testing.T) {
+	html := readUI(t, "index.html")
+	tabs := regexp.MustCompile(`id="tab-([a-z]+)"`).FindAllStringSubmatch(html, -1)
+	if n := len(tabs); n < 2 || tabs[n-2][1] != "featured" || tabs[n-1][1] != "plans" {
+		t.Errorf("the featured and plans tabs are not last: %v", tabs)
+	}
+	for _, id := range []string{"tab-featured", "tab-plans"} {
+		if !regexp.MustCompile(`id="` + id + `"[^>]*\bhidden\b`).MatchString(html) {
+			t.Errorf("%s is not hidden by default", id)
+		}
+	}
+	for _, id := range []string{"panel-featured", "panel-plans", "featured-rows", "plans-rows", "plans-form", "featured-comp"} {
+		if !strings.Contains(html, `id="`+id+`"`) {
+			t.Errorf("ui/index.html lacks %s", id)
+		}
+	}
+	js := readUI(t, "app.js")
+	for _, bad := range []string{"stripe_secret_key", "stripe_webhook_secret", "payment_intent", "confirm("} {
+		if strings.Contains(js, bad) {
+			t.Errorf("ui/app.js mentions %q", bad)
+		}
+	}
+	if m := regexp.MustCompile(`(?i)\bhome\b`).FindString(js + html); m != "" {
+		t.Errorf("ui uses the word %q", m)
+	}
+}
