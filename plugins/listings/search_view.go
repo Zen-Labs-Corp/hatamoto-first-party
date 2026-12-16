@@ -114,12 +114,30 @@ func filterViews(spec searchSpec, q searchQuery, areas []option) []map[string]an
 			opts = areas
 		}
 		m := map[string]any{"key": f.Key, "label": f.Label, "any_label": anyLabel, "value": val,
-			"kind_select": f.Kind != "bool" && (f.Key == "area" || len(f.Options) > 0),
+			"kind_select": f.Kind != "bool" && (f.Key == "area" || len(f.Options) > 0 || (f.Auto && f.Kind == "select")),
 			"kind_bool":   f.Kind == "bool", "checked": f.Kind == "bool" && val == "1"}
 		m["kind_number"] = f.Kind != "bool" && !m["kind_select"].(bool)
+		if f.Step != "" {
+			m["step"] = f.Step
+		}
+		parentVal := ""
+		if f.DependsOn != "" {
+			parentVal = q.Vals[f.DependsOn]
+			m["disabled"] = parentVal == ""
+			if parentVal == "" && f.Pending != "" {
+				m["any_label"] = f.Pending
+			}
+		}
 		os := make([]map[string]any, 0, len(opts))
 		for _, o := range opts {
-			os = append(os, map[string]any{"v": o.Text, "l": o.Label, "sel": o.Text == val})
+			if parentVal != "" && o.Parent != parentVal {
+				continue
+			}
+			om := map[string]any{"v": o.Text, "l": o.Label, "sel": o.Text == val}
+			if f.DependsOn != "" {
+				om["p"] = o.Parent
+			}
+			os = append(os, om)
 		}
 		m["options"] = os
 		out = append(out, m)
