@@ -45,6 +45,59 @@ func event(id, slug, status string) sdk.EntityEvent {
 	return sdk.EntityEvent{ID: id, SchemaSlug: slug, Status: status}
 }
 
+// assertDrop checks that the calls delete the row and its queue entry of e1.
+func assertDrop(t *testing.T, calls []call) {
+	t.Helper()
+	if len(calls) != 2 || !strings.HasPrefix(calls[0].sql, "DELETE FROM lst_entries") || calls[0].args[0] != "e1" ||
+		calls[1].sql != unqueueSQL || calls[1].args[0] != "e1" {
+		t.Fatalf("calls = %+v", calls)
+	}
+}
+
+const addressEntry = `{"id":"e1","schema_slug":"listing","name":"Orchard Row","status":"published","url":"https://example.test/p/e1","attributes":{"town":"Bath"}}`
+
+func TestHookPublishedQueuesGeocode(t *testing.T) {
+	h := hostWith(t, map[string]string{"e1": addressEntry})
+	fire(t, sdk.EntityPublished, event("e1", "listing", "published"))
+	if len(h.calls) != 2 || h.calls[0].sql != upsertSQL || h.calls[1].sql != enqueueSQL || h.calls[1].args[0] != "e1" {
+		t.Fatalf("calls = %+v", h.calls)
+	}
+}
+
+func TestHookFailedUpsertDoesNotQueue(t *testing.T) {
+	h := hostWith(t, map[string]string{"e1": addressEntry})
+	h.answer = func(call) (string, error) { return "", errTest }
+	fire(t, sdk.EntityPublished, event("e1", "listing", "published"))
+	if len(h.calls) != 1 {
+		t.Fatalf("calls = %+v", h.calls)
+	}
+}
+
+func TestMaintainDoesNotQueueGeocode(t *testing.T) {
+	h := listHost(t, map[string][][]string{"listing": {{"e1", "e2"}}})
+	delete(h.kv, keySweep)
+	inner := h.entities
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		cell, err := inner(fn, a)
+		return strings.ReplaceAll(cell, `"price":100`, `"price":100,"town":"Bath"`), err
+	}
+	if err := onMaintain(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	upserts := 0
+	for _, c := range h.calls {
+		if c.sql == upsertSQL {
+			upserts++
+		}
+		if strings.Contains(c.sql, "lst_geocode_queue") {
+			t.Errorf("maintain touched the queue: %.60s", c.sql)
+		}
+	}
+	if upserts == 0 {
+		t.Error("maintain did not upsert; the test proves nothing")
+	}
+}
+
 func TestHookPublishedUpserts(t *testing.T) {
 	for _, hook := range []sdk.Action[sdk.EntityEvent]{sdk.EntityCreated, sdk.EntityPublished, sdk.EntityUpdated} {
 		h := hostWith(t, map[string]string{"e1": publishedEntry})
@@ -65,9 +118,7 @@ func TestHookPublishedUpserts(t *testing.T) {
 func TestHookUnpublishDeletesWithoutRead(t *testing.T) {
 	h := hostWith(t, map[string]string{"e1": publishedEntry})
 	fire(t, sdk.EntityUpdated, event("e1", "listing", "draft"))
-	if len(h.calls) != 1 || !strings.HasPrefix(h.calls[0].sql, "DELETE FROM lst_entries") || h.calls[0].args[0] != "e1" {
-		t.Fatalf("calls = %+v", h.calls)
-	}
+	assertDrop(t, h.calls)
 	if len(h.entityCalls) != 0 {
 		t.Errorf("entities.get called %d times for an unpublish", len(h.entityCalls))
 	}
@@ -78,21 +129,17 @@ func TestHookReadSaysNotPublishedOrGone(t *testing.T) {
 		"draft on read": {"e1": `{"id":"e1","schema_slug":"listing","status":"draft"}`},
 		"not found":     {},
 	}
-	for name, entities := range cases {
+	for _, entities := range cases {
 		h := hostWith(t, entities)
 		fire(t, sdk.EntityPublished, event("e1", "listing", "published"))
-		if len(h.calls) != 1 || !strings.HasPrefix(h.calls[0].sql, "DELETE FROM lst_entries") {
-			t.Errorf("%s: calls = %+v", name, h.calls)
-		}
+		assertDrop(t, h.calls)
 	}
 }
 
 func TestHookDeleted(t *testing.T) {
 	h := hostWith(t, nil)
 	fire(t, sdk.EntityDeleted, event("e1", "listing", "published"))
-	if len(h.calls) != 1 || !strings.HasPrefix(h.calls[0].sql, "DELETE FROM lst_entries") || h.calls[0].args[0] != "e1" {
-		t.Fatalf("calls = %+v", h.calls)
-	}
+	assertDrop(t, h.calls)
 	if len(h.entityCalls) != 0 {
 		t.Error("entities.get called on delete")
 	}

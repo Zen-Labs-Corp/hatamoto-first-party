@@ -45,6 +45,11 @@ type fakeHost struct {
 	kv map[string]json.RawMessage
 	// logs holds the message of each log call.
 	logs []string
+	// kvSets holds the key of each kv.set call.
+	kvSets []string
+	// fetch answers http.fetch; nil fails the test: only the geocode drain
+	// may fetch.
+	fetch func(args map[string]any) (map[string]any, error)
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
@@ -74,12 +79,24 @@ func newFakeHost(t *testing.T) *fakeHost {
 		case sdk.FnKVSet:
 			h.kvCalls = append(h.kvCalls, call{fn: fn})
 			key, _ := a["key"].(string)
+			h.kvSets = append(h.kvSets, key)
 			raw, err := json.Marshal(a["value"])
 			if err != nil {
 				return err
 			}
 			h.kv[key] = raw
 			return nil
+		case sdk.FnHTTPFetch:
+			if h.fetch == nil {
+				t.Errorf("unexpected http.fetch")
+				return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "fake host: unexpected fetch"}
+			}
+			res, err := h.fetch(a)
+			if err != nil {
+				return err
+			}
+			raw, _ := json.Marshal(res)
+			return jsonInto(string(raw), out)
 		case sdk.FnEntitiesList, sdk.FnEntitiesGet:
 			h.entityCalls = append(h.entityCalls, call{fn: fn})
 			if h.entities == nil {

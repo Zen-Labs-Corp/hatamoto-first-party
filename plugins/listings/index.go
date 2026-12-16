@@ -24,6 +24,7 @@ type entityDTO struct {
 	Version     int            `json:"version"`
 	PublishedAt string         `json:"published_at"`
 	Path        string         `json:"path"` // canonical public path
+	URL         string         `json:"url"`  // absolute address of the entry
 	Attributes  map[string]any `json:"attributes"`
 }
 

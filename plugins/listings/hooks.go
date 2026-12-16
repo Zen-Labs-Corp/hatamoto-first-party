@@ -52,7 +52,9 @@ func onEntity(ev sdk.EntityEvent) error {
 	}
 	if err := upsertRows([]entryRow{rowFor(e, s)}); err != nil {
 		logID("listings: write failed", ev.ID)
+		return nil
 	}
+	enqueueGeocode(e, s)
 	return nil
 }
 
@@ -67,6 +69,9 @@ func onEntityDeleted(ev sdk.EntityEvent) error {
 
 func dropRow(id string) {
 	if err := deleteRow(id); err != nil {
+		logID("listings: delete failed", id)
+	}
+	if err := dbExec(unqueueSQL, id); err != nil {
 		logID("listings: delete failed", id)
 	}
 }
