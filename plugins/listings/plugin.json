@@ -1266,6 +1266,25 @@
         "minimum": 1,
         "maximum": 50,
         "default": 3
+      },
+      "submit_hold": {
+        "type": "string",
+        "title": "New entries held for the owner",
+        "description": "Which new entries from contributors wait for you before the automatic-update rule publishes them: a contributor's first entry, all of them, or none. Not the review settings.",
+        "enum": [
+          "first",
+          "all",
+          "none"
+        ],
+        "default": "first"
+      },
+      "contributor_retention_months": {
+        "type": "integer",
+        "title": "Keep contributors who posted entries (months)",
+        "description": "Accounts whose entries are all closed are deleted this many months after their last activity.",
+        "minimum": 1,
+        "maximum": 120,
+        "default": 24
       }
     }
   }

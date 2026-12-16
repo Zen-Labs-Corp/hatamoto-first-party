@@ -307,6 +307,8 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `review_max_chars` | `2000` | Most characters of a review text (100 to 4000); a value below the minimum resets both. |
 | `review_confirm_hours` | `24` | How long the link in the review confirm mail works (1 to 168 hours). |
 | `reviews_per_visitor_day` | `3` | Most reviews one visitor can submit per day (1 to 50). |
+| `submit_hold` | `first` | Which new entries from contributors wait for the owner before the automatic-update rule publishes them: `first` (a contributor's first entry), `all` or `none`. |
+| `contributor_retention_months` | `24` | Contributors whose entries are all closed are deleted this many months after their last activity (1 to 120). |
 
 A missing or invalid value falls back to the default of that key.
 

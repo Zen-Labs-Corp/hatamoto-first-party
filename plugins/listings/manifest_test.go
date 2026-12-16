@@ -67,8 +67,9 @@ type manifestFile struct {
 	} `json:"limits"`
 	Settings struct {
 		Properties map[string]struct {
-			WriteOnly bool `json:"writeOnly"`
-			Default   any  `json:"default"`
+			WriteOnly bool     `json:"writeOnly"`
+			Default   any      `json:"default"`
+			Enum      []string `json:"enum"`
 		} `json:"properties"`
 	} `json:"settings_schema"`
 }
@@ -170,6 +171,8 @@ var contributorSettings = map[string]any{"signin_minutes": float64(15), "session
 var reviewSettings = map[string]any{"review_hold": "first", "review_min_chars": float64(50), "review_max_chars": float64(2000),
 	"review_confirm_hours": float64(24), "reviews_per_visitor_day": float64(3)}
 
+var submitSettings = map[string]any{"submit_hold": "first", "contributor_retention_months": float64(24)}
+
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
 	if m.Name != "listings" || m.Version != "0.12.0" {
@@ -259,8 +262,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 73 {
-		t.Errorf("%d settings, want 73", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 75 {
+		t.Errorf("%d settings, want 75", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
@@ -332,6 +335,14 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("review setting %q = %+v, want default %v", k, p, def)
 		}
 	}
+	for k, def := range submitSettings {
+		if p, ok := m.Settings.Properties[k]; !ok || p.Default != def {
+			t.Errorf("submit setting %q = %+v, want default %v", k, p, def)
+		}
+	}
+	if got := m.Settings.Properties["submit_hold"].Enum; !slices.Equal(got, []string{"first", "all", "none"}) {
+		t.Errorf("submit_hold enum = %v", got)
+	}
 	if p := m.Settings.Properties["credit_apr"]; p.Default != nil {
 		t.Errorf("credit_apr has a default %v: unset must hide the example", p.Default)
 	}
@@ -341,12 +352,13 @@ func TestManifestSettings(t *testing.T) {
 		_, credit := creditSettings[k]
 		_, contributor := contributorSettings[k]
 		_, review := reviewSettings[k]
+		_, submit := submitSettings[k]
 		_, scaffold := scaffoldSettings[k]
 		_, refs := refSettings[k]
 		_, enquiry := enquirySettings[k]
 		_, search := searchSettings[k]
 		_, mapped := mapSettings[k]
-		if !scaffold && !enquiry && !search && !mapped && !refs && !alert && !payment && !credit && !contributor && !placementSettingKeys[k] && !review && k != "credit_apr" {
+		if !scaffold && !enquiry && !search && !mapped && !refs && !alert && !payment && !credit && !contributor && !placementSettingKeys[k] && !review && !submit && k != "credit_apr" {
 			t.Errorf("unexpected setting %q", k)
 		}
 		if p.WriteOnly != (k == "geocoder_key" || k == "stripe_secret_key" || k == "stripe_webhook_secret") {
@@ -617,8 +629,8 @@ func TestManifestBuilderSources(t *testing.T) {
 // the counts it states are the manifest's.
 func TestManifestMatchesSuggestContract(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Routes) != 56 || len(m.Settings.Properties) != 73 || len(m.RenderPage.Sections) != 8 {
-		t.Errorf("routes %d, settings %d, sections %d; want 56, 73, 8", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections))
+	if len(m.Routes) != 56 || len(m.Settings.Properties) != 75 || len(m.RenderPage.Sections) != 8 {
+		t.Errorf("routes %d, settings %d, sections %d; want 56, 75, 8", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections))
 	}
 	contract := readFile(t, "CONTRACT.md")
 	for _, want := range []string{"The manifest has 37 routes after this part", "The manifest has 62 settings after this part"} {
