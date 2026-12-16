@@ -1,0 +1,23 @@
+{
+  "@type": "RealEstateListing",
+  "required": ["datePosted", "offers"],
+  "offers": {
+    "@type": "Offer",
+    "required": ["price", "priceCurrency", "availability"],
+    "availability": [
+      "https://schema.org/InStock",
+      "https://schema.org/LimitedAvailability",
+      "https://schema.org/SoldOut"
+    ],
+    "priceCurrency": "^[A-Z]{3}$",
+    "price": "^[0-9]+(\\.[0-9]{1,2})?$"
+  },
+  "contentLocation": {
+    "@type": "Place",
+    "geo": {
+      "@type": "GeoCoordinates",
+      "required": ["latitude", "longitude"]
+    }
+  },
+  "forbidden_top_level": ["geo"]
+}

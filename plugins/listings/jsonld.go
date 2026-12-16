@@ -1,0 +1,133 @@
+package main
+
+import (
+	"math"
+	"slices"
+	"strconv"
+
+	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
+)
+
+func init() { guest.OnFilter(sdk.JSONLDEnrich, enrichListing) }
+
+// genericLD are the @types of an entry document that may become a RealEstateListing.
+var genericLD = map[string]bool{"": true, "Thing": true, "WebPage": true, "ItemPage": true, "CreativeWork": true, "Article": true}
+
+// ldRow is the part of an index row the structured data reads.
+type ldRow struct {
+	PriceMinor *int64   `json:"price_minor"`
+	Currency   string   `json:"currency"`
+	Status     string   `json:"status"`
+	ListedAt   string   `json:"listed_at"`
+	Latitude   *float64 `json:"latitude"`
+	Longitude  *float64 `json:"longitude"`
+	Precision  string   `json:"precision"`
+	Period     any      `json:"period"`
+	Qualifier  any      `json:"qualifier"`
+}
+
+// enrichListing makes the document of an indexed entry a RealEstateListing
+// with an Offer, the posting date and, below the area precision rule, a
+// place. Only keys the document does not have are added, the input is never
+// changed, and any problem (a schema that is not indexed, a missing or hidden
+// row, a host error) returns the document as it came.
+func enrichListing(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
+	defer func() {
+		if recover() != nil {
+			out, err = d, nil
+		}
+	}()
+	s := loadSettings()
+	if !s.accepts(d.Entity.SchemaSlug) || !entryIDRe.MatchString(d.Entity.ID) {
+		return d, nil
+	}
+	if t, _ := d.Doc["@type"].(string); !genericLD[t] && t != "RealEstateListing" {
+		return d, nil
+	}
+	var a argList
+	sql := `SELECT jsonb_build_object('price_minor', price_minor, 'currency', currency, 'status', status, 'listed_at', listed_at,
+ 'latitude', latitude, 'longitude', longitude, 'precision', location_precision,
+ 'period', facets -> ` + a.add(s.attr("price_period_attr")) + `::text, 'qualifier', facets -> ` + a.add(s.attr("price_qualifier_attr")) + `::text)
+ FROM lst_entries WHERE entity_id = ` + a.add(d.Entity.ID) + `::text AND published AND ` + statusCond(s.HiddenStatuses, true).Build(&a)
+	var r ldRow
+	if dbJSON(sql, &r, a.args...) != nil || r.ListedAt == "" {
+		return d, nil // listed_at is never null: an empty row is no row
+	}
+	doc := make(map[string]any, len(d.Doc)+4)
+	for k, v := range d.Doc {
+		doc[k] = v
+	}
+	add := func(key string, v any) {
+		if _, exists := doc[key]; !exists {
+			doc[key] = v
+		}
+	}
+	doc["@type"] = "RealEstateListing"
+	if r.ListedAt != "" {
+		add("datePosted", r.ListedAt)
+	}
+	if offer := offerFor(r, doc, s); offer != nil {
+		add("offers", offer)
+	}
+	if r.Latitude != nil && r.Longitude != nil {
+		lat, lng := *r.Latitude, *r.Longitude
+		if r.Precision != "exact" {
+			lat, lng = math.Round(lat*100)/100, math.Round(lng*100)/100
+		}
+		add("contentLocation", map[string]any{"@type": "Place",
+			"geo": map[string]any{"@type": "GeoCoordinates", "latitude": lat, "longitude": lng}})
+	}
+	d.Doc = doc
+	return d, nil
+}
+
+// offerFor is the Offer of a row, nil without a price or for a price on request.
+func offerFor(r ldRow, doc map[string]any, s settings) map[string]any {
+	if r.PriceMinor == nil || attrText(r.Qualifier) == "on_request" {
+		return nil
+	}
+	price := decimalPrice(*r.PriceMinor)
+	offer := map[string]any{"@type": "Offer", "price": price, "priceCurrency": r.Currency}
+	if av := availability(r.Status, s); av != "" {
+		offer["availability"] = "https://schema.org/" + av
+	}
+	if u, _ := doc["url"].(string); u != "" {
+		offer["url"] = u
+	}
+	if unit := map[string]string{"week": "WEE", "month": "MON", "year": "ANN"}[attrText(r.Period)]; unit != "" {
+		offer["priceSpecification"] = map[string]any{"@type": "UnitPriceSpecification", "price": price,
+			"priceCurrency": r.Currency, "unitCode": unit}
+	}
+	return offer
+}
+
+// availability maps a status to a schema.org ItemAvailability name, "" when
+// the status is not known.
+func availability(status string, s settings) string {
+	switch status {
+	case "available":
+		return "InStock"
+	case "under_offer", "sold_stc", "let_agreed":
+		return "LimitedAvailability"
+	case "sold", "let":
+		return "SoldOut"
+	}
+	if slices.Contains(s.ArchivedStatuses, status) {
+		return "SoldOut"
+	}
+	return ""
+}
+
+// decimalPrice shows minor units as plain decimal text: "425000", "1250.5".
+func decimalPrice(minor int64) string {
+	out := strconv.FormatInt(minor/100, 10)
+	switch c := minor % 100; {
+	case c == 0:
+	case c%10 == 0:
+		out += "." + strconv.FormatInt(c/10, 10)
+	default:
+		out += "." + strconv.FormatInt(100+c, 10)[1:]
+	}
+	return out
+}
