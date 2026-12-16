@@ -5,11 +5,13 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 
+	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
 )
 
 func init() {
 	guest.OnFunc("placed", placedFunc)
+	guest.OnFunc("latest", latestFunc)
 }
 
 // placedHomeKey caches the flattened cards of the site placements for the
@@ -91,4 +93,71 @@ func homeCards() ([]map[string]string, bool) {
 	}
 	_ = kvSetTTL(placedHomeKey, cards, placedCacheTTL)
 	return cards, true
+}
+
+// latestKey caches the flattened newest reviews for the plain home section;
+// syncRating and onEntityDeleted drop it through dropLatestCache.
+const latestKey = "reviews:latest"
+
+// latestFunc is the template func latest: one text field of the i-th newest
+// published review (`latest 6 0 "entry"`). The limit is the section prop (a
+// number or numeric text), clamped to 1..latestDefaultMax. It never returns an
+// error: "" when the index, the field or anything else is off.
+func latestFunc(args []jsontext.Value) (out string, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			out, err = "", nil
+		}
+	}()
+	if len(args) != 3 {
+		return "", nil
+	}
+	var limit any
+	var field string
+	if json.Unmarshal(args[0], &limit) != nil || json.Unmarshal(args[2], &field) != nil {
+		return "", nil
+	}
+	i, ok := intArg(args[1])
+	n := min(max(latestLimit(limit), 1), latestDefaultMax)
+	if !ok || i < 0 || i >= n {
+		return "", nil
+	}
+	items, ok := homeReviews()
+	if !ok || i >= len(items) {
+		return "", nil
+	}
+	return items[i][field], nil
+}
+
+// homeReviews is the newest reviews, as flat text fields, from kv or, on a
+// miss, from the index. Only fields safe to print are kept.
+func homeReviews() ([]map[string]string, bool) {
+	var items []map[string]string
+	if found, err := kvGet(latestKey, &items); err == nil && found {
+		return items, true
+	}
+	raw := reviewsLatest(latestDefaultMax)
+	if raw == "" {
+		return nil, false
+	}
+	var rows []map[string]any
+	if json.Unmarshal([]byte(raw), &rows) != nil {
+		return nil, false
+	}
+	items = make([]map[string]string, 0, len(rows))
+	for _, r := range rows {
+		flat := map[string]string{}
+		for _, k := range []string{"stars_text", "entry", "href", "body", "name"} {
+			flat[k], _ = r[k].(string)
+		}
+		items = append(items, flat)
+	}
+	_ = kvSetTTL(latestKey, items, placedCacheTTL)
+	return items, true
+}
+
+// dropLatestCache forgets the cached newest reviews. A failure only leaves the
+// cache to expire on its own.
+func dropLatestCache() {
+	_ = callHost(sdk.FnKVDelete, map[string]any{"key": latestKey}, nil)
 }

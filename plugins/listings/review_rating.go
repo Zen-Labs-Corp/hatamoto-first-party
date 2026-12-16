@@ -33,4 +33,5 @@ func syncRating(id string) {
 	if err := dbExec(syncRatingSQL, id); err != nil {
 		logID("listings: rating sync failed", id)
 	}
+	dropLatestCache()
 }

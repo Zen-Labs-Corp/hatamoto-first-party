@@ -416,7 +416,8 @@
     "claimed",
     "rating",
     "reviews",
-    "placed"
+    "placed",
+    "latest"
   ],
   "render_page": {
     "full_blocks": true,

@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"encoding/json/jsontext"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -73,5 +75,83 @@ func TestPlacedFuncOtherScopeAndDBError(t *testing.T) {
 	featuredHost(t, "")
 	if got := callPlaced(t, "home", 0, "name"); got != "" {
 		t.Errorf("db error = %q", got)
+	}
+}
+
+func callLatest(t *testing.T, limit any, i int, field string) string {
+	t.Helper()
+	args := []jsontext.Value{}
+	for _, v := range []any{limit, i, field} {
+		raw, _ := json.Marshal(v)
+		args = append(args, raw)
+	}
+	out, err := latestFunc(args)
+	if err != nil {
+		t.Fatalf("latest returned an error: %v", err)
+	}
+	return out
+}
+
+func latestHost(t *testing.T, n int) (*fakeHost, *int) {
+	h := newFakeHost(t)
+	queries := 0
+	h.answer = func(c call) (string, error) {
+		queries++
+		rows := make([]string, 0, n)
+		for k := 0; k < n; k++ {
+			rows = append(rows, fmt.Sprintf(`{"stars":5,"stars_text":"5 out of 5","name":"Ann","entry":"Place %d","href":"/entries/p%d","body":"Lovely %d"}`, k, k, k))
+		}
+		return "[" + strings.Join(rows, ",") + "]", nil
+	}
+	return h, &queries
+}
+
+func TestLatestFuncEmpty(t *testing.T) {
+	latestHost(t, 0)
+	if got := callLatest(t, 6, 0, "entry"); got != "" {
+		t.Errorf("empty = %q", got)
+	}
+}
+
+func TestLatestFuncLimitAndFields(t *testing.T) {
+	latestHost(t, 8)
+	for _, lim := range []any{6, 6.0, "6"} {
+		if got := callLatest(t, lim, 5, "entry"); got != "Place 5" {
+			t.Errorf("limit %v index 5 = %q", lim, got)
+		}
+		if got := callLatest(t, lim, 6, "entry"); got != "" {
+			t.Errorf("limit %v index 6 = %q", lim, got)
+		}
+	}
+	if got := callLatest(t, 50, 11, "entry"); got != "" {
+		t.Errorf("only 8 exist, index 11 = %q", got)
+	}
+	if got := callLatest(t, 50, 7, "href"); got != "/entries/p7" {
+		t.Errorf("limit 50 index 7 = %q", got)
+	}
+	if got := callLatest(t, nil, 6, "entry"); got != "" {
+		t.Errorf("default limit index 6 = %q", got)
+	}
+	for field, want := range map[string]string{"stars_text": "5 out of 5", "body": "Lovely 0", "name": "Ann", "id": ""} {
+		if got := callLatest(t, 6, 0, field); got != want {
+			t.Errorf("field %s = %q, want %q", field, got, want)
+		}
+	}
+}
+
+func TestLatestFuncCacheAndRefresh(t *testing.T) {
+	h, queries := latestHost(t, 3)
+	callLatest(t, 6, 0, "entry")
+	callLatest(t, 6, 1, "entry")
+	if *queries != 1 {
+		t.Fatalf("%d queries, want 1", *queries)
+	}
+	syncRating("e1")
+	if _, ok := h.kv[latestKey]; ok {
+		t.Error("syncRating left the cache")
+	}
+	callLatest(t, 6, 0, "entry")
+	if *queries != 3 { // sync statement + one refill
+		t.Errorf("%d queries after sync, want 3", *queries)
 	}
 }
