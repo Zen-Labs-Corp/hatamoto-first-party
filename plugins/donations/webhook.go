@@ -19,9 +19,10 @@ var stripeEventRe = regexp.MustCompile(`^evt_[A-Za-z0-9_]{1,250}$`)
 // stripeEvent is the part of a Stripe event the plugin reads. It is decoded
 // only after the signature is verified, and leniently.
 type stripeEvent struct {
-	ID   string `json:"id"`
-	Type string `json:"type"`
-	Data struct {
+	ID      string `json:"id"`
+	Type    string `json:"type"`
+	Created int64  `json:"created"`
+	Data    struct {
 		Object struct {
 			ID              string            `json:"id"`
 			ClientReference string            `json:"client_reference_id"`
@@ -32,6 +33,7 @@ type stripeEvent struct {
 			PaymentIntent   string            `json:"payment_intent"`
 			AmountRefunded  int64             `json:"amount_refunded"`
 			Refunded        bool              `json:"refunded"`
+			Mode            string            `json:"mode"`
 		} `json:"object"`
 	} `json:"data"`
 }
@@ -95,11 +97,34 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if json.Unmarshal([]byte(r.Body), &ev) != nil || !stripeEventRe.MatchString(ev.ID) {
 		return webhookReply(http.StatusBadRequest, "bad request")
 	}
+	var rec *subPatch
 	switch ev.Type {
 	case "checkout.session.completed", "checkout.session.async_payment_succeeded",
 		"checkout.session.async_payment_failed", "charge.refunded":
+		if ev.Type == "checkout.session.completed" && ev.Data.Object.Mode == "subscription" {
+			rec = &subPatch{}
+		}
+	case "invoice.paid", "invoice.payment_failed", "customer.subscription.updated", "customer.subscription.deleted":
+		rec = &subPatch{}
 	default:
 		return webhookReply(http.StatusOK, "ignored")
+	}
+	if rec != nil { // recurring: read the object before the claim, a malformed one is a 400
+		var raw struct {
+			Data struct {
+				Object json.RawMessage `json:"object"`
+			} `json:"data"`
+		}
+		if json.Unmarshal([]byte(r.Body), &raw) != nil {
+			return webhookReply(http.StatusBadRequest, "bad request")
+		}
+		p, handled, err := mapRecurring(ev.Type, ev.Created, raw.Data.Object)
+		if err != nil {
+			return webhookReply(http.StatusBadRequest, "bad request")
+		}
+		if handled {
+			*rec = p // else the zero patch: recorded by the claim, ignored by applyEvent
+		}
 	}
 	unavailable := func(step string, err error) sdk.HTTPResponse {
 		logWarn("webhook " + step + " failed: " + hostCode(err))
@@ -122,7 +147,7 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 	}
 
-	outcome, giftID, err := applyEvent(s, ev)
+	outcome, giftID, err := applyEvent(s, ev, rec)
 	if err != nil {
 		return unavailable("effect", err)
 	}
@@ -137,9 +162,16 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 }
 
 // applyEvent runs the guarded effect of one claimed event and returns its
-// outcome and the gift it concerned (0 when none).
-func applyEvent(s settings, ev stripeEvent) (string, int64, error) {
+// outcome and the gift it concerned (0 when none). rec is the patch of a
+// recurring event, which never takes the one-off path below.
+func applyEvent(s settings, ev stripeEvent, rec *subPatch) (string, int64, error) {
 	obj := ev.Data.Object
+	if rec != nil {
+		if rec.SubID == "" {
+			return "ignored", 0, nil
+		}
+		return applyRecurring(s, *rec)
+	}
 	if ev.Type == "charge.refunded" {
 		if obj.PaymentIntent == "" {
 			return "ignored", 0, nil
