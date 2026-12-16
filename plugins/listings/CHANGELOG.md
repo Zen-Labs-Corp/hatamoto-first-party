@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0
+
+- Every form whose slug starts with `listing-` is an enquiry form. Its kind is the field `kind` or, when that is missing, the slug suffix.
+- The staff mail carries every text answer of the form (the consent answer is left out and uploaded files are counted).
+- New settings `reply_info`, `reply_test_drive`, `reply_finance` and `reply_part_exchange`: the auto-reply text for that kind. The confirmation mail of a kind other than the default says appointment.
+- The Enquiries tab filters by kind and shows a count per kind; the Inventory tab shows the enquiry counts per kind.
+- The section `payment_estimate` has a full mode, chosen with `disclosure: "full"` or by setting `credit_apr`. It takes the prop `price` for a page without an entry and is now also a page block (listed in `render_page.sections`).
+- New settings `credit_apr`, `credit_fees`, `credit_final_payment_percent`, `credit_terms`, `credit_min_deposit_percent`, `credit_statement` and `credit_frn`; new template func `credit_statement`; the func `payment` gives `credit_*` fields.
+- Entry JSON-LD: the status `reserved` (and any other shown status) is LimitedAvailability, and a document with a specific root type keeps its type and gains `offers`.
+- Adds migration `007` (a format check on the enquiry kind and an index on it).
+- No new permission.
+
 ## 0.7.0
 
 - A search filter can take `options: "auto"`: the options are the distinct values of the published entries with a count each (zero counts hidden), or evenly spaced steps for a number filter. The counts follow the other active filters. With no filter active the lists are cached in kv and renewed when the index changes.

@@ -75,6 +75,24 @@ func TestConfirmBooksAndMails(t *testing.T) {
 	}
 }
 
+// The fake row carries kind only when the UPDATE asks for it, so dropping it
+// from RETURNING turns a test drive confirmation back into a viewing one.
+func TestConfirmNamesNonViewingKind(t *testing.T) {
+	h := confirmHost(t, "https://example.com/entries/orchard-row", map[string]any{"email": "ada@example.com"})
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "RETURNING") && strings.Contains(c.sql, "'kind', kind") {
+			return `{"submission_id":"s1","form_slug":"listing-enquiry","entity_id":"e1","kind":"test_drive"}`, nil
+		}
+		return confirmRow, nil
+	}
+	if code, body := confirmAt(t, owner, "5", confirmBody); code != http.StatusOK || body["confirm_mail"] != "sent" {
+		t.Fatalf("%d %v", code, body)
+	}
+	if len(h.sent) != 1 || strings.Contains(h.sent[0].Subject, "viewing") {
+		t.Fatalf("mail = %+v", h.sent)
+	}
+}
+
 func TestConfirmNoOriginNoLink(t *testing.T) {
 	h := confirmHost(t, "", map[string]any{"email": "ada@example.com"})
 	code, body := confirmAt(t, owner, "5", confirmBody)

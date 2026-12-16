@@ -16,7 +16,11 @@ This release keeps an index of every published entry of the content types you ch
 
 ## Enquiries
 
-The form named by `enquiry_form` (default `listing-enquiry`) carries the enquiries. Each submission is recorded in the inbox and mailed once.
+The form named by `enquiry_form` (default `listing-enquiry`) carries the enquiries, and so does every other form whose slug starts with `listing-`. Each submission is recorded in the inbox and mailed once.
+
+- **Kinds.** An enquiry has a kind: the form field `kind` when it is a valid id (a lowercase letter, then letters, digits or underscores, up to 32 characters), else the slug suffix (`listing-test-drive` gives `test_drive`), else `enquiry`. The form named by `enquiry_form` keeps an empty kind unless it sends the field.
+- **Replies by kind.** The settings `reply_info`, `reply_test_drive`, `reply_finance` and `reply_part_exchange` set the auto-reply text for that kind. A confirmation mail for a kind other than the default says appointment.
+- **Mailed fields.** The staff mail lists every text answer of the form. The consent answer is left out and uploaded files are only counted.
 
 - **Recipient.** An enquiry sent from an entry page goes to that entry's contact person when the contact is published and has a valid email. Otherwise it goes to the owner address. An address typed into the form is never used as a recipient; it is used only for the auto-reply to the sender.
 - **Owner copy.** With `owner_copy` on, the owner address also gets a copy of an enquiry mailed to a contact person.
@@ -24,7 +28,7 @@ The form named by `enquiry_form` (default `listing-enquiry`) carries the enquiri
 - **Staff mail.** It carries the name, email, phone and message in its text, because the mail has no reply-to header.
 - **Statuses.** New, Contacted, Appointment booked and Closed. Staff set New, Contacted and Closed; Appointment booked is set by Confirm.
 - **Confirm.** Staff pick a time and the plugin mails the enquirer a confirmation with a calendar link, `/p/listings/ics/<token>`. The link is valid for 30 days: a tampered link answers 404, an expired one 410.
-- **Inbox.** The **Enquiries** tab lists enquiries newest first, 50 a page, with filters for status and entry. The name and email are read from the core submission when the page opens; the tab also shows a copyable submission id to find it under Forms > submissions.
+- **Inbox.** The **Enquiries** tab lists enquiries newest first, 50 a page, with filters for status, kind and entry and a count per kind. The name and email are read from the core submission when the page opens; the tab also shows a copyable submission id to find it under Forms > submissions.
 - **CSV.** The owner can show the address of the CSV export, copy it and open it in a new tab. Editors do not see it.
 
 ## Search
@@ -130,7 +134,7 @@ Each item has the title (the name), the link, the photo, the place as excerpt, t
 
 ## Payment estimate
 
-The section `payment_estimate` shows a mortgage payment estimate on an entry page. A theme dispatches it with `{entry: <entry id>}`; the plugin does not list it in its own page sections. It shows a form (price, deposit in percent, rate in percent, term in years) and "About <amount> a month (estimate only, not advice)". Nothing shows for an entry without a price or with a price period other than none (a rent).
+The section `payment_estimate` shows a mortgage payment estimate on an entry page. A theme dispatches it with `{entry: <entry id>}`. It shows a form (price, deposit in percent, rate in percent, term in years) and "About <amount> a month (estimate only, not advice)". Nothing shows for an entry without a price or with a price period other than none (a rent).
 
 The figure is a repayment loan: the price less the deposit, repaid in equal monthly amounts over the term at a fixed yearly rate, rounded to whole currency units. With a rate of 0 it is the loan divided by the months. The defaults come from the settings `payment_deposit_percent` (10), `payment_rate_percent` (5) and `payment_years` (25). Inputs are bounded: price 1 to 999,999,999,999 whole units, deposit 0 to 95 %, rate 0 to 25 %, term 1 to 50 years.
 
@@ -138,11 +142,23 @@ The form sends a plain GET to `/p/listings/payment` and works with scripts off: 
 
 The template func `plugin_listings_payment <entry id>` gives `<deposit>;<monthly>;<years>;<rate>`; with a second argument (`deposit`, `monthly`, `years`, `rate` or `price`) it gives that value alone.
 
+### Full mode
+
+With `disclosure: "full"` in the section props, or once the setting `credit_apr` is set, the section shows a representative example of credit instead: a form (deposit in currency units, term in months) and eleven items, all in the same style: cash price, deposit, total amount of credit, duration, the number of monthly payments and their amount, the last monthly payment (only when it differs), the optional final payment (only when set), other charges, total amount payable, the fixed rate of interest a year and the representative APR. The statement from `credit_statement` follows, with `credit_frn` after it. The headline line is not larger or bolder than the items.
+
+- **Hidden.** Nothing shows when `credit_apr` is not set, when the entry has no price, a price on request or a rent period, or when the term is not in `credit_terms`.
+- **Price.** An entry gives its own price; a page without an entry takes the prop `price` in whole units. The section is also a page block, so it can be placed on a page such as `/finance`.
+- **Settings.** `credit_apr` (no default), `credit_fees` (0), `credit_final_payment_percent` (0), `credit_terms` (`24,36,48,60`), `credit_min_deposit_percent` (10), `credit_statement` and `credit_frn`. The rate and fees come only from the settings, never from the visitor.
+- **Rounding.** The APR is the yearly effective rate. Each regular payment is rounded to the minor unit and the last payment takes the difference, so the parts always add up to the total payable. The fixed rate is derived from the interest paid.
+- **Inputs.** The deposit is raised to the minimum or lowered to leave the final payment and one unit to finance; a term outside the list moves to the nearest listed one (ties to the shorter). The answer page says so in a plain sentence. The first example uses the smallest deposit and 48 months when listed, else the longest term.
+- **Route.** The form sends a plain GET to `/p/listings/payment` with `disclosure=full`; the answer is a small page with the same items. Nothing is stored or logged.
+- **Funcs.** `plugin_listings_payment <entry id> credit_<field> [price] [index]` gives one field of the example (`credit_show`, `credit_price`, `credit_deposit`, `credit_amount`, `credit_monthly`, `credit_last`, `credit_final`, `credit_fees`, `credit_total`, `credit_months`, `credit_count`, `credit_rate`, `credit_apr`, `credit_deposit_input`, `credit_deposit_min`, `credit_deposit_max`, `credit_price_input`, `credit_term`); `plugin_listings_credit_statement` gives the statement text.
+
 ## Structured data
 
-The page of an indexed entry gets richer JSON-LD, only when the page's own type is generic (no type, Thing, WebPage, ItemPage, CreativeWork or Article); then it becomes a `RealEstateListing`. A key the page already has is never replaced.
+The page of an indexed entry gets richer JSON-LD, only when the page's own type is generic (no type, Thing, WebPage, ItemPage, CreativeWork or Article); then it becomes a `RealEstateListing`. A key the page already has is never replaced. A page with a specific type (for example `Product`, or a list of types) keeps its type and only gains `offers`.
 
-- `offers`: an `Offer` with the price as decimal text, the currency and the availability (`available` is InStock; `under_offer`, `sold_stc` and `let_agreed` are LimitedAvailability; `sold`, `let` and any other archived status are SoldOut). An entry with a price period also has a `priceSpecification` with the unit (week, month or year). A price on request has no offer.
+- `offers`: an `Offer` with the price as decimal text, the currency and the availability (`available` is InStock; `under_offer`, `sold_stc` and `let_agreed` are LimitedAvailability; `sold`, `let` and any other archived status are SoldOut; `reserved` and any other shown status are LimitedAvailability). An entry with a price period also has a `priceSpecification` with the unit (week, month or year). A price on request has no offer.
 - `datePosted`: the date the entry was first listed.
 - `contentLocation`: a `Place` with `geo` coordinates. Unless the entry's location precision is `exact`, the point is rounded to two decimals (about 1 km) and the stored coordinate is never published.
 
@@ -174,6 +190,10 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `owner_email` | empty | Address that gets enquiries without a usable contact person, and the owner copies. Empty: such enquiries are stored in the inbox without mail. |
 | `owner_copy` | on | Send the owner address a copy of each enquiry mailed to a contact person. |
 | `visit_label` | `Viewing` | Word for an appointment in the inbox column, the confirm button and the mails. |
+| `reply_info` | `Thanks, we have your request and will be in touch soon.` | Auto-reply text for an enquiry of kind `info`. Plain text, up to 1000 characters; an empty value keeps the default. |
+| `reply_test_drive` | `Thanks, we have your request and will be in touch soon.` | Auto-reply text for an enquiry of kind `test_drive`. Plain text, up to 1000 characters; an empty value keeps the default. |
+| `reply_finance` | `Thanks, we have your request and will be in touch soon.` | Auto-reply text for an enquiry of kind `finance`. Plain text, up to 1000 characters; an empty value keeps the default. |
+| `reply_part_exchange` | `Thanks, we have your request and will be in touch soon.` | Auto-reply text for an enquiry of kind `part_exchange`. Plain text, up to 1000 characters; an empty value keeps the default. |
 | `per_page` | `12` | Results per page of a search section that does not set its own (1 to 48). |
 | `archived_statuses` | `sold,let` | Comma list. Shown only on a search section whose fixed status names them; left out of every other search section. |
 | `hidden_statuses` | `withdrawn` | Comma list. Never shown by a search section. |
@@ -193,6 +213,13 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `payment_deposit_percent` | `10` | Deposit the payment estimate assumes, in percent of the price (0 to 95). |
 | `payment_rate_percent` | `5` | Yearly rate the payment estimate assumes, in percent (0 to 25, two decimals). |
 | `payment_years` | `25` | Term the payment estimate assumes, in years (1 to 50). |
+| `credit_apr` | unset | Representative APR of the finance example in percent, for example 9.9 (0 to 99.99). The example stays hidden until it is set. |
+| `credit_fees` | `0` | Fees added to the amount repaid, in currency units; shown as other charges (0 to 100000). |
+| `credit_final_payment_percent` | `0` | Optional final payment as a percent of the price (0 to 60). |
+| `credit_terms` | `24,36,48,60` | Terms in months a visitor can pick, a comma list of up to 12 values from 1 to 120. |
+| `credit_min_deposit_percent` | `10` | Smallest deposit a visitor can choose, in percent of the price (0 to 95). |
+| `credit_statement` | empty | Plain statement shown under the finance example (up to 1000 characters). |
+| `credit_frn` | empty | Firm reference number shown after the statement (letters and digits, up to 20). |
 
 A missing or invalid value falls back to the default of that key.
 
@@ -211,6 +238,8 @@ A missing or invalid value falls back to the default of that key.
 - `builder.data`: answers the page-builder sources above; no host function. New in 0.6.0: existing installs grant it again on update.
 
 ## Data kept
+
+The enquiry kind is a short id (at most 32 characters of `a-z`, `0-9` and `_`), enforced by a format check since migration 007. The payment calculator stores nothing.
 
 The table `lst_entries` has one row per published entry of a configured content type. It holds no personal data.
 
@@ -290,6 +319,7 @@ The plugin also keeps these kv keys while installed: `backfill_cursor` (the reco
 
 ## Limits
 
+- The daily cleanup covers 5 distinct form slugs.
 - The enquiries inbox shows 50 rows a page; its CSV holds at most 10000 rows and 700 KiB. The inbox and the CSV read submissions 100 at a time.
 - 200 entries a page when reading entries, 50 rows a page on the Inventory tab, at most 1000 pages.
 - Search text up to 100 characters; status and market filters up to 64.

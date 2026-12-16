@@ -86,6 +86,7 @@ var scaffoldSettings = map[string]string{
 // enquirySettings is every setting of the enquiries phase with its default.
 var enquirySettings = map[string]any{
 	"enquiry_form": "listing-enquiry", "owner_email": "", "owner_copy": true, "visit_label": "Viewing",
+	"reply_info": defaultReply, "reply_test_drive": defaultReply, "reply_finance": defaultReply, "reply_part_exchange": defaultReply,
 }
 
 // searchSettings is every setting of the search phase with its default.
@@ -131,11 +132,15 @@ var alertSettings = map[string]any{"alerts_path": "/alerts", "alert_frequency": 
 	"alerts_per_visitor_day": float64(5), "alerts_per_network_day": float64(20)}
 
 // paymentSettings are the settings of the payment estimate with their defaults.
+// creditSettings are the finance example keys with a default; credit_apr has none.
+var creditSettings = map[string]any{"credit_fees": float64(0), "credit_final_payment_percent": float64(0), "credit_terms": "24,36,48,60",
+	"credit_min_deposit_percent": float64(10), "credit_statement": "", "credit_frn": ""}
+
 var paymentSettings = map[string]any{"payment_deposit_percent": float64(10), "payment_rate_percent": float64(5), "payment_years": float64(25)}
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.7.0" {
+	if m.Name != "listings" || m.Version != "0.8.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if m.Description != contractDescription {
@@ -162,8 +167,8 @@ func TestManifest(t *testing.T) {
 	if len(m.Limits.HookTimeouts) != 4 || m.Limits.HookTimeouts["form.submitted"] != 9000 || m.Limits.HookTimeouts["render.page"] != 500 || m.Limits.HookTimeouts["builder.data"] != 500 {
 		t.Errorf("hook_timeouts_ms = %v, want form.submitted 9000, render.page 500, on_cron_geocode and builder.data 500", m.Limits.HookTimeouts)
 	}
-	if !slices.Equal(m.Funcs, []string{"geo", "payment"}) {
-		t.Errorf("funcs = %v, want [geo payment]", m.Funcs)
+	if !slices.Equal(m.Funcs, []string{"geo", "payment", "credit_statement"}) {
+		t.Errorf("funcs = %v, want [geo payment credit_statement]", m.Funcs)
 	}
 	wantRoutes := []string{
 		"GET /admin/status", "GET /admin/inventory", "GET /admin/inventory.csv",
@@ -204,8 +209,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 39 {
-		t.Errorf("%d settings, want 39", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 50 {
+		t.Errorf("%d settings, want 50", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
@@ -257,14 +262,23 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("%s default = %v, want %v", k, p.Default, def)
 		}
 	}
+	for k, def := range creditSettings {
+		if p, ok := m.Settings.Properties[k]; !ok || p.Default != def {
+			t.Errorf("credit setting %q = %+v, want default %v", k, p, def)
+		}
+	}
+	if p := m.Settings.Properties["credit_apr"]; p.Default != nil {
+		t.Errorf("credit_apr has a default %v: unset must hide the example", p.Default)
+	}
 	for k, p := range m.Settings.Properties {
 		_, alert := alertSettings[k]
 		_, payment := paymentSettings[k]
+		_, credit := creditSettings[k]
 		_, scaffold := scaffoldSettings[k]
 		_, enquiry := enquirySettings[k]
 		_, search := searchSettings[k]
 		_, mapped := mapSettings[k]
-		if !scaffold && !enquiry && !search && !mapped && !alert && !payment {
+		if !scaffold && !enquiry && !search && !mapped && !alert && !payment && !credit && k != "credit_apr" {
 			t.Errorf("unexpected setting %q", k)
 		}
 		if p.WriteOnly != (k == "geocoder_key") {
@@ -419,7 +433,7 @@ func readFile(t *testing.T, name string) string {
 // other page), and the section template ships in the same release.
 func TestManifestRenderPage(t *testing.T) {
 	m := loadManifest(t)
-	if !m.RenderPage.FullBlocks || !slices.Equal(m.RenderPage.Sections, []string{"listing_search", "listing_map", "listing_alerts"}) {
+	if !m.RenderPage.FullBlocks || !slices.Equal(m.RenderPage.Sections, []string{"listing_search", "listing_map", "listing_alerts", "payment_estimate"}) {
 		t.Errorf("render_page = %+v", m.RenderPage)
 	}
 	wantQuery := []string{"q", "min", "max", "area", "type", "sort", "page", "f1", "f2", "f3", "f4", "f5", "f6", "view", "t"}

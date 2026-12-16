@@ -138,6 +138,11 @@ async function enquiriesTab() {
   assert.equal(inv[0][5], "1");
   assert.equal(inv[1][4], "0");
   assert.equal(inv[1][5], "0");
+  const withKinds = await load((m, p) => reply(200, { ...PAGE, items: [{ ...ITEMS[0], enquiries: 3, booked: 1, kinds: { site_visit: 1, finance: 2 } }, ITEMS[1]] }));
+  const small = find(withKinds.els["#rows"].children[0], (n) => n.tag === "small");
+  assert.equal(small.length, 1);
+  assert.equal(textOf(small[0]).trim(), "Finance 2, Site visit 1");
+  assert.equal(find(withKinds.els["#rows"].children[1], (n) => n.tag === "small").length, 0);
 
   // first open
   await ctx.els["#tab-enquiries"].handlers.click();
@@ -183,6 +188,8 @@ async function enquiriesTab() {
   assert.equal(ctx.api.kindLabel("info", "Viewing"), "Question");
   assert.equal(ctx.api.kindLabel("offer", "Viewing"), "Offer");
   assert.equal(ctx.api.kindLabel("", "Viewing"), "-");
+  assert.equal(ctx.api.kindLabel("site_visit", "Viewing"), "Site visit");
+  assert.equal(ctx.api.humanKind("finance"), "Finance");
   const nowDate = new Date(2027, 0, 20, 12, 0);
   assert.equal(ctx.api.received(new Date(2027, 0, 20, 9, 12).toISOString(), nowDate), "Today 09:12");
   assert.equal(ctx.api.received(new Date(2027, 0, 19, 17, 40).toISOString(), nowDate), "Yesterday 17:40");
@@ -259,6 +266,18 @@ async function enquiriesTab() {
   assert.equal(ctx.els["#enq-export"].hidden, true);
   ctx.els["#enq-export"].handlers.click();
   assert.equal(find(ctx.els["#enq-csv"], (n) => n.tag === "input").length, 0);
+
+  // kind select: options by count then id, the filter goes to the list and the CSV path
+  ctx = await load(withEnq({ kinds: { site_visit: 2, finance: 5 } }));
+  await ctx.els["#tab-enquiries"].handlers.click();
+  const kindOpts = ctx.els["#enq-kind"].children.map((o) => [o.value, o.textContent]);
+  same(kindOpts, [["", "All kinds"], ["finance", "Finance (5)"], ["site_visit", "Site visit (2)"]]);
+  ctx.els["#enq-kind"].value = "finance";
+  await ctx.els["#enq-kind"].handlers.change();
+  same(ctx.routes.at(-1).query, { kind: "finance" });
+  assert.equal(ctx.els["#enq-kind"].value, "finance");
+  ctx.els["#enq-export"].handlers.click();
+  assert.equal(find(ctx.els["#enq-csv"], (n) => n.tag === "input")[0].value, "/api/v1/p/listings/admin/enquiries.csv?kind=finance");
 
   // an error reply shows a notice and does not throw
   ctx = await load((m, p) => (p === "/admin/inventory" ? reply(200, PAGE) : reply(503, { ok: false, error: "unavailable" })));

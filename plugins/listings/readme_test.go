@@ -165,7 +165,7 @@ func TestReadmeAndChangelogCoverBlocks(t *testing.T) {
 
 // The 0.7.0 release is described: version, changelog, props, markup and kv keys.
 func TestReadmeAndChangelogCoverFacets(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.7.0" {
+	if m := loadManifest(t); m.Version != "0.8.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -185,5 +185,28 @@ func TestReadmeAndChangelogCoverFacets(t *testing.T) {
 	}
 	if !strings.Contains(readFile(t, "CONTRACT.md"), "\n## 17. Facets additions\n") {
 		t.Error("CONTRACT has no section 17")
+	}
+}
+
+// The 0.8.0 release is described: version, changelog, settings, func and mode.
+func TestReadmeAndChangelogCoverFormsCredit(t *testing.T) {
+	if m := loadManifest(t); m.Version != "0.8.0" {
+		t.Fatalf("version = %s", m.Version)
+	}
+	log := readFile(t, "CHANGELOG.md")
+	if !strings.Contains(log, "\n## 0.8.0\n") {
+		t.Error("CHANGELOG has no 0.8.0 entry")
+	}
+	readme := readFile(t, "README.md")
+	for _, key := range []string{"listing-", "reply_finance", "credit_apr", "credit_statement", "disclosure"} {
+		if !strings.Contains(log, key) {
+			t.Errorf("CHANGELOG does not mention %s", key)
+		}
+		if !strings.Contains(readme, key) {
+			t.Errorf("README does not mention %s", key)
+		}
+	}
+	if !strings.Contains(readFile(t, "CONTRACT.md"), "\n## 18. Forms and credit additions\n") {
+		t.Error("CONTRACT has no section 18")
 	}
 }

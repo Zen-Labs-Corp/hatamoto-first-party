@@ -200,3 +200,27 @@ func TestAlertsMigrationShape(t *testing.T) {
 	}
 	assertGuardWords(t, sql)
 }
+
+// TestEnquiryKindsMigration pins migration 007: kinds become data, checked by
+// format, and no column is added.
+func TestEnquiryKindsMigration(t *testing.T) {
+	sql := readFile(t, "migrations/007_enquiry_kinds.sql")
+	for _, want := range []string{
+		"ALTER TABLE lst_enquiries DROP CONSTRAINT lst_enquiries_kind_check;",
+		"ADD CONSTRAINT lst_enquiries_kind_format CHECK (kind ~ '^[a-z0-9_]{0,32}$');",
+		"CREATE INDEX lst_enquiries_kind_idx ON lst_enquiries (kind);",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("007_enquiry_kinds.sql lacks %q", want)
+		}
+	}
+	personal := regexp.MustCompile(`(?i)\b\w*(name|email|phone|message|fields|data)\w*\b`)
+	body := sqlLineComment.ReplaceAllString(sql, "")
+	for _, w := range personal.FindAllString(body, -1) {
+		t.Errorf("007_enquiry_kinds.sql holds the personal-looking identifier %q", w)
+	}
+	if strings.Contains(strings.ToUpper(sql), "ADD COLUMN") {
+		t.Error("007_enquiry_kinds.sql adds a column")
+	}
+	assertGuardWords(t, sql)
+}

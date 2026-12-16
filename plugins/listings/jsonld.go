@@ -28,6 +28,7 @@ type ldRow struct {
 }
 
 // enrichListing makes the document of an indexed entry a RealEstateListing
+// (a document with a specific @type keeps it and only gains the Offer)
 // with an Offer, the posting date and, below the area precision rule, a
 // place. Only keys the document does not have are added, the input is never
 // changed, and any problem (a schema that is not indexed, a missing or hidden
@@ -42,8 +43,13 @@ func enrichListing(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 	if !ok || !s.accepts(d.Entity.SchemaSlug) || !entryIDRe.MatchString(d.Entity.ID) {
 		return d, nil
 	}
-	if t, _ := d.Doc["@type"].(string); !genericLD[t] && t != "RealEstateListing" {
-		return d, nil
+	specific := false
+	switch t := d.Doc["@type"].(type) {
+	case string:
+		specific = !genericLD[t] && t != "RealEstateListing"
+	case nil:
+	default:
+		specific = true // a list or object @type is kept as is
 	}
 	var a argList
 	sql := `SELECT jsonb_build_object('price_minor', price_minor, 'currency', currency, 'status', status, 'listed_at', listed_at,
@@ -62,6 +68,13 @@ func enrichListing(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 		if _, exists := doc[key]; !exists {
 			doc[key] = v
 		}
+	}
+	if specific {
+		if offer := offerFor(r, doc, s); offer != nil {
+			add("offers", offer)
+		}
+		d.Doc = doc
+		return d, nil
 	}
 	doc["@type"] = "RealEstateListing"
 	if r.ListedAt != "" {
@@ -102,21 +115,22 @@ func offerFor(r ldRow, doc map[string]any, s settings) map[string]any {
 	return offer
 }
 
-// availability maps a status to a schema.org ItemAvailability name, "" when
-// the status is not known.
+// availability maps a status to a schema.org ItemAvailability name: "" for no
+// status, InStock for available, SoldOut for sold, let or an archived status,
+// LimitedAvailability for any other shown status (reserved, under_offer, ...).
 func availability(status string, s settings) string {
 	switch status {
+	case "":
+		return ""
 	case "available":
 		return "InStock"
-	case "under_offer", "sold_stc", "let_agreed":
-		return "LimitedAvailability"
 	case "sold", "let":
 		return "SoldOut"
 	}
 	if slices.Contains(s.ArchivedStatuses, status) {
 		return "SoldOut"
 	}
-	return ""
+	return "LimitedAvailability"
 }
 
 // decimalPrice shows minor units as plain decimal text: "425000", "1250.5".

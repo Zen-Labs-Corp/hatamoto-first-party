@@ -1,6 +1,6 @@
 {
   "name": "listings",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "sdk": "^0.33",
   "description": "Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.",
   "permissions": [
@@ -171,14 +171,16 @@
   ],
   "funcs": [
     "geo",
-    "payment"
+    "payment",
+    "credit_statement"
   ],
   "render_page": {
     "full_blocks": true,
     "sections": [
       "listing_search",
       "listing_map",
-      "listing_alerts"
+      "listing_alerts",
+      "payment_estimate"
     ]
   },
   "page_query": [
@@ -535,6 +537,34 @@
         "maxLength": 40,
         "default": "Viewing"
       },
+      "reply_info": {
+        "type": "string",
+        "title": "Auto-reply for kind info",
+        "description": "Text of the auto-reply to an enquiry of this kind. Plain text, up to 1000 characters.",
+        "maxLength": 1000,
+        "default": "Thanks, we have your request and will be in touch soon."
+      },
+      "reply_test_drive": {
+        "type": "string",
+        "title": "Auto-reply for kind test_drive",
+        "description": "Text of the auto-reply to an enquiry of this kind. Plain text, up to 1000 characters.",
+        "maxLength": 1000,
+        "default": "Thanks, we have your request and will be in touch soon."
+      },
+      "reply_finance": {
+        "type": "string",
+        "title": "Auto-reply for kind finance",
+        "description": "Text of the auto-reply to an enquiry of this kind. Plain text, up to 1000 characters.",
+        "maxLength": 1000,
+        "default": "Thanks, we have your request and will be in touch soon."
+      },
+      "reply_part_exchange": {
+        "type": "string",
+        "title": "Auto-reply for kind part_exchange",
+        "description": "Text of the auto-reply to an enquiry of this kind. Plain text, up to 1000 characters.",
+        "maxLength": 1000,
+        "default": "Thanks, we have your request and will be in touch soon."
+      },
       "per_page": {
         "type": "integer",
         "title": "Entries per page",
@@ -685,6 +715,59 @@
         "minimum": 1,
         "maximum": 50,
         "default": 25
+      },
+      "credit_apr": {
+        "type": "number",
+        "title": "Representative APR (%)",
+        "description": "Representative APR of the finance example, for example 9.9. The finance example is hidden until you set the APR.",
+        "minimum": 0,
+        "maximum": 99.99
+      },
+      "credit_fees": {
+        "type": "number",
+        "title": "Finance example fees",
+        "description": "Fees added to the amount repaid, in currency units; shown as other charges.",
+        "minimum": 0,
+        "maximum": 100000,
+        "default": 0
+      },
+      "credit_final_payment_percent": {
+        "type": "integer",
+        "title": "Final payment (%)",
+        "description": "Optional final payment as a percent of the price; 0 for none.",
+        "minimum": 0,
+        "maximum": 60,
+        "default": 0
+      },
+      "credit_terms": {
+        "type": "string",
+        "title": "Finance terms (months)",
+        "description": "Terms in months a visitor can pick, comma list.",
+        "pattern": "^[0-9]{1,3}(,[0-9]{1,3}){0,11}$",
+        "default": "24,36,48,60"
+      },
+      "credit_min_deposit_percent": {
+        "type": "integer",
+        "title": "Minimum deposit (%)",
+        "description": "Smallest deposit a visitor can choose, as a percent of the price (0 to 95).",
+        "minimum": 0,
+        "maximum": 95,
+        "default": 10
+      },
+      "credit_statement": {
+        "type": "string",
+        "title": "Finance statement",
+        "description": "Statement shown under the finance example.",
+        "maxLength": 1000,
+        "default": ""
+      },
+      "credit_frn": {
+        "type": "string",
+        "title": "Firm reference number",
+        "description": "Firm reference number shown after the statement.",
+        "maxLength": 20,
+        "pattern": "^[A-Za-z0-9]{0,20}$",
+        "default": ""
       }
     }
   }

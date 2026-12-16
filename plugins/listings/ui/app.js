@@ -9,6 +9,7 @@ const BASE = "/api/v1/p/listings";
 
 const STRINGS = {
   dash: "-",
+  allKinds: "All kinds",
   was: "was",
   showing: (n, m) => `Showing ${n} of ${m}`,
   reconciled: "index last reconciled",
@@ -64,7 +65,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const COLUMNS = 8;
 
 const state = { q: "", status: "", market: "", page: 1 };
-const enq = { status: "", entry: "", page: 1 };
+const enq = { status: "", entry: "", kind: "", page: 1 };
 
 function el(tag, props = {}, ...kids) {
   const node = Object.assign(document.createElement(tag), props);
@@ -140,6 +141,16 @@ function priceCell(it, currency) {
 
 function cell(...kids) { return el("td", {}, ...kids); }
 
+// enquiriesCell is the count, with a line per kind when the entry has any.
+function enquiriesCell(it) {
+  const td = cell(String(it.enquiries ?? STRINGS.dash));
+  const kinds = Object.entries(it.kinds || {}).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  if (kinds.length) {
+    td.append(el("br", {}), el("small", { textContent: kinds.map(([k, n]) => `${kindLabel(k, "Viewing")} ${n}`).join(", ") }));
+  }
+  return td;
+}
+
 function rowFor(it, currency) {
   const edit = el("td", {});
   edit.append(button(STRINGS.edit, () => {
@@ -149,7 +160,7 @@ function rowFor(it, currency) {
   const days = it.days_listed === null || it.days_listed === undefined ? STRINGS.dash : String(it.days_listed);
   return el("tr", {},
     cell(it.name || it.id), cell(label(it.status)), cell(priceCell(it, currency)), cell(days),
-    cell(String(it.enquiries ?? STRINGS.dash)), cell(String(it.booked ?? STRINGS.dash)), cell(String(it.alert_matches ?? STRINGS.dash)), edit);
+    enquiriesCell(it), cell(String(it.booked ?? STRINGS.dash)), cell(String(it.alert_matches ?? STRINGS.dash)), edit);
 }
 
 // filterQuery is the filter as a query object without empty values.
@@ -235,11 +246,16 @@ $("#export").addEventListener("click", () => {
 
 // ---- Enquiries tab ----
 
+function humanKind(k) {
+  const s = String(k).replace(/_/g, " ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 function kindLabel(kind, visit) {
   if (kind === "viewing") return visit || STRINGS.dash;
   if (kind === "info") return STRINGS.question;
   if (kind === "offer") return STRINGS.offer;
-  return STRINGS.dash;
+  return kind ? humanKind(kind) : STRINGS.dash;
 }
 
 const two = (n) => String(n).padStart(2, "0");
@@ -281,7 +297,7 @@ let enquiriesLoaded = false;
 
 function enquiryQuery() {
   const query = {};
-  for (const k of ["status", "entry"]) if (enq[k]) query[k] = enq[k];
+  for (const k of ["status", "entry", "kind"]) if (enq[k]) query[k] = enq[k];
   return query;
 }
 
@@ -389,6 +405,13 @@ async function loadEnquiries() {
     entries.filled = true;
     for (const e of data.entries || []) entries.append(el("option", { value: e.id, textContent: e.name || e.id }));
   }
+  const kinds = Object.entries(data.kinds || {}).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  const kindSelect = $("#enq-kind");
+  kindSelect.replaceChildren(
+    el("option", { value: "", textContent: STRINGS.allKinds }),
+    ...kinds.map(([k, n]) => el("option", { value: k, textContent: `${kindLabel(k, visit)} (${n})` })),
+  );
+  kindSelect.value = enq.kind || "";
   const notes = [];
   if (data.owner_email_set === false) notes.push(STRINGS.ownerMissing);
   if (data.mail_unavailable) notes.push(STRINGS.mailDown);
@@ -402,7 +425,7 @@ async function loadEnquiries() {
   if (items.length) {
     $("#enq-rows").replaceChildren(...items.flatMap((it) => enquiryRows(it, visit)));
   } else {
-    const text = enq.status || enq.entry ? STRINGS.noEnquiriesMatch : STRINGS.noEnquiries;
+    const text = enq.status || enq.entry || enq.kind ? STRINGS.noEnquiriesMatch : STRINGS.noEnquiries;
     $("#enq-rows").replaceChildren(el("tr", {}, el("td", { colSpan: 5, className: "muted", textContent: text })));
   }
   enquiryPager(data);
@@ -416,6 +439,7 @@ function setEnquiryFilter(key, value) {
 }
 
 $("#enq-status").addEventListener("change", () => setEnquiryFilter("status", $("#enq-status").value));
+$("#enq-kind").addEventListener("change", () => setEnquiryFilter("kind", $("#enq-kind").value));
 $("#enq-entry").addEventListener("change", () => setEnquiryFilter("entry", $("#enq-entry").value));
 $("#enq-export").addEventListener("click", () => {
   if ($("#enq-export").hidden) return;
@@ -532,5 +556,5 @@ $("#tab-alerts").addEventListener("click", () => showTab("alerts"));
 const started = hatamoto.ready.then(load);
 
 if (typeof module !== "undefined") {
-  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries, loadAlerts };
+  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, humanKind, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries, loadAlerts };
 }

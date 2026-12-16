@@ -56,9 +56,10 @@ func serveEnquiryConfirm(r sdk.HTTPRequest) sdk.HTTPResponse {
 		SubmissionID string  `json:"submission_id"`
 		FormSlug     string  `json:"form_slug"`
 		EntityID     *string `json:"entity_id"`
+		Kind         string  `json:"kind"`
 	}
 	err = dbJSON(`UPDATE lst_enquiries SET status = 'booked', confirmed_at = $2::timestamptz, updated_at = now() WHERE id = $1::bigint
- RETURNING jsonb_build_object('submission_id', submission_id, 'form_slug', form_slug, 'entity_id', entity_id)`,
+ RETURNING jsonb_build_object('submission_id', submission_id, 'form_slug', form_slug, 'entity_id', entity_id, 'kind', kind)`,
 		&row, id, at.UTC().Format(time.RFC3339))
 	switch {
 	case err == errNoRows:
@@ -67,7 +68,7 @@ func serveEnquiryConfirm(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return unavailable()
 	}
 	s := loadSettings()
-	status := confirmMail(s, to, row.EntityID, n, at)
+	status := confirmMail(s, to, row.EntityID, row.Kind, n, at)
 	if err := dbExec(`UPDATE lst_enquiries SET confirm_mail = $2, updated_at = now() WHERE id = $1::bigint`, id, status.mail); err != nil {
 		logLine("listings confirm status not saved")
 	}
@@ -99,7 +100,7 @@ func enquirerAddress(form, submissionID string) (string, bool) {
 
 // confirmMail mails the enquirer at to and reports the mail status and whether
 // the mail carried a calendar link.
-func confirmMail(s settings, to string, entityID *string, id int64, at time.Time) confirmResult {
+func confirmMail(s settings, to string, entityID *string, kind string, id int64, at time.Time) confirmResult {
 	if !validEmail(to) {
 		return confirmResult{mail: statusNone}
 	}
@@ -120,21 +121,25 @@ func confirmMail(s settings, to string, entityID *string, id int64, at time.Time
 			}
 		}
 	}
+	word := strings.ToLower(s.VisitLabel)
+	if kind != "" && kind != kindViewing {
+		word = "appointment"
+	}
 	when := at.Format("Mon 2 Jan, 15:04")
 	title := entryTitle(s, e)
 	address := cardOf(s, e).Address
 	var b strings.Builder
-	b.WriteString("Your " + strings.ToLower(s.VisitLabel) + " is confirmed.\n\n" + title + "\n" + when + "\n")
+	b.WriteString("Your " + word + " is confirmed.\n\n" + title + "\n" + when + "\n")
 	if address != "" {
 		b.WriteString(address + "\n")
 	}
 	if link != "" {
 		b.WriteString("\nAdd to calendar: " + link + "\n")
 	}
-	data := struct{ Label, Title, When, Address, Link string }{strings.ToLower(s.VisitLabel), title, when, address, link}
+	data := struct{ Label, Title, When, Address, Link string }{word, title, when, address, link}
 	m := outMail{
 		To:      to,
-		Subject: "Your " + strings.ToLower(s.VisitLabel) + " is confirmed: " + when,
+		Subject: "Your " + word + " is confirmed: " + when,
 		Text:    b.String(),
 		HTML:    render(confirmTmpl, data),
 	}

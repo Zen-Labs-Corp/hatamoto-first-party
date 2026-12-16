@@ -1,0 +1,139 @@
+package main
+
+import (
+	"encoding/json"
+	"testing"
+
+	"hatamoto.dev/sdk/guest"
+)
+
+// callCredit calls the payment func with raw JSON arguments.
+func callCredit(t *testing.T, args ...string) string {
+	t.Helper()
+	raw := make([]json.RawMessage, len(args))
+	for i, a := range args {
+		raw[i] = json.RawMessage(a)
+	}
+	in, _ := json.Marshal(raw)
+	out, err := guest.Handle(guest.FuncExport("payment"), in)
+	if err != nil {
+		t.Fatalf("the func returned an error: %v", err)
+	}
+	return string(out)
+}
+
+var creditFields = []string{"credit_show", "credit_price", "credit_deposit", "credit_amount", "credit_monthly", "credit_fees",
+	"credit_total", "credit_last", "credit_final", "credit_months", "credit_count", "credit_rate", "credit_apr",
+	"credit_deposit_input", "credit_deposit_min", "credit_deposit_max", "credit_price_input"}
+
+func TestPaymentCreditPrice(t *testing.T) {
+	lastCredit = creditMemo{}
+	h := newFakeHost(t)
+	h.settings = `{"credit_apr":0}`
+	for field, want := range map[string]string{
+		"credit_monthly": "£187.50", "credit_count": "48", "credit_last": "", "credit_total": "£10,000.00",
+		"credit_deposit": "£1,000.00", "credit_show": "1", "credit_price": "£10,000.00", "credit_amount": "£9,000.00",
+		"credit_final": "", "credit_months": "48", "credit_rate": "0%", "credit_apr": "0%", "credit_fees": "£0.00",
+		"credit_deposit_input": "1000", "credit_deposit_min": "1000", "credit_deposit_max": "9999", "credit_price_input": "10000",
+	} {
+		if got := callCredit(t, `""`, `"`+field+`"`, `10000`); got != want {
+			t.Errorf("%s = %q, want %q", field, got, want)
+		}
+	}
+	lastCredit = creditMemo{}
+	if got := callCredit(t, `""`, `"credit_monthly"`, `"10000"`); got != "£187.50" {
+		t.Errorf("digit string price = %q", got)
+	}
+}
+
+func TestPaymentCreditEntry(t *testing.T) {
+	lastCredit = creditMemo{}
+	h := newFakeHost(t)
+	h.settings = `{"credit_apr":9.9}`
+	h.answer = func(call) (string, error) { return payRowJSON("1299500", "null"), nil }
+	ex, ok := creditMaths(1299500, 130000, 48, creditTerms{APRbp: 990})
+	if !ok {
+		t.Fatal("maths refused")
+	}
+	for field, want := range map[string]string{
+		"credit_monthly": formatMinor(ex.Regular, "GBP"), "credit_last": formatMinor(ex.Last, "GBP"),
+		"credit_total": formatMinor(ex.TotalPayable, "GBP"), "credit_count": "47", "credit_rate": percentText(ex.RateBP),
+		"credit_apr": "9.9%", "credit_deposit": "£1,300.00", "credit_amount": formatMinor(ex.CreditMinor, "GBP"),
+		"credit_price": "£12,995.00",
+	} {
+		if got := callCredit(t, `"e1"`, `"`+field+`"`); got != want {
+			t.Errorf("%s = %q, want %q", field, got, want)
+		}
+	}
+	// the memo answers the rest of a render without another read
+	n := len(h.dbCalls())
+	callCredit(t, `"e1"`, `"credit_months"`)
+	if len(h.dbCalls()) != n {
+		t.Errorf("a second call read the row again")
+	}
+}
+
+func TestPaymentCreditHidden(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{}`
+	h.answer = func(call) (string, error) { return payRowJSON("1299500", "null"), nil }
+	lastCredit = creditMemo{}
+	for _, f := range creditFields {
+		if got := callCredit(t, `"e1"`, `"`+f+`"`); got != "" {
+			t.Errorf("APR unset: %s = %q", f, got)
+		}
+	}
+	h.settings = `{"credit_apr":9.9}`
+	for name, row := range map[string]string{
+		"rent": payRowJSON("200000", `"month"`), "no price": payRowJSON("null", "null"), "zero": payRowJSON("0", "null"),
+		"on request": `{"price_minor":1299500,"currency":"GBP","path":"/x","period":null,"qualifier":"on_request","status":"available"}`,
+	} {
+		lastCredit = creditMemo{}
+		h.answer = func(call) (string, error) { return row, nil }
+		if got := callCredit(t, `"e1"`, `"credit_monthly"`); got != "" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	for _, price := range []string{`0`, `"abc"`, `100000001`, `null`} {
+		lastCredit = creditMemo{}
+		if got := callCredit(t, `""`, `"credit_monthly"`, price); got != "" {
+			t.Errorf("price %s: %q", price, got)
+		}
+	}
+	lastCredit = creditMemo{}
+	if got := callCredit(t, `""`, `"credit_monthly"`); got != "" {
+		t.Errorf("no price: %q", got)
+	}
+}
+
+func TestPaymentCreditTerm(t *testing.T) {
+	lastCredit = creditMemo{}
+	h := newFakeHost(t)
+	h.settings = `{"credit_apr":9.9}`
+	for i, want := range []string{"24", "36", "48", "60", ""} {
+		if got := callCredit(t, `""`, `"credit_term"`, `10000`, string(rune('0'+i))); got != want {
+			t.Errorf("term %d = %q, want %q", i, got, want)
+		}
+	}
+	if got := callCredit(t, `""`, `"credit_term"`, `10000`); got != "" {
+		t.Errorf("term without index = %q", got)
+	}
+}
+
+func TestPaymentCreditKeepsOldFields(t *testing.T) {
+	lastCredit = creditMemo{}
+	h := newFakeHost(t)
+	h.settings = `{"credit_apr":9.9}`
+	h.answer = func(call) (string, error) { return payRowJSON("42500000", "null"), nil }
+	if got := callPayment(t, "e1"); got != "10;£2,236;25;5" {
+		t.Errorf("full = %q", got)
+	}
+	for field, want := range map[string]string{"deposit": "10", "monthly": "£2,236", "years": "25", "rate": "5", "price": "425000"} {
+		if got := callPayment(t, "e1", field); got != want {
+			t.Errorf("%s = %q, want %q", field, got, want)
+		}
+	}
+	if got := callCredit(t, `"e1"`, `"monthly"`, `10000`); got != "" {
+		t.Errorf("old field with 3 args = %q", got)
+	}
+}

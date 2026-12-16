@@ -178,8 +178,8 @@ func TestPGInventory(t *testing.T) {
 }
 
 func TestInventoryEnquiryCounts(t *testing.T) {
-	if n := strings.Count(inventorySQL, "lst_enquiries"); n != 2 {
-		t.Errorf("inventorySQL reads lst_enquiries %d times, want 2", n)
+	if n := strings.Count(inventorySQL, "lst_enquiries"); n != 3 { // enquiries, booked, kinds
+		t.Errorf("inventorySQL reads lst_enquiries %d times, want 3", n)
 	}
 	h := newFakeHost(t)
 	h.answer = func(call) (string, error) {

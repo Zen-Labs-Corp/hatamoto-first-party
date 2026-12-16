@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"html/template"
+	"maps"
 	"net/url"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -104,16 +107,6 @@ func worse(a, b string) string {
 	return a
 }
 
-// kindOf returns the kit's kind value, or "".
-func kindOf(v any) string {
-	s, _ := v.(string)
-	switch s = strings.TrimSpace(s); s {
-	case kindViewing, kindInfo, kindOffer:
-		return s
-	}
-	return ""
-}
-
 // sendEnquiryMails sends the staff mail, the owner copy and the auto-reply. The
 // staff recipient comes from routeFor only; the enquirer's own address is used
 // for the reply and nothing else.
@@ -142,7 +135,7 @@ func sendEnquiryMails(s settings, rt route, e *entryRef, kind string, ev sdk.For
 		st.Reply = statusNone
 		return st
 	}
-	subject, text, html := replyBody(s, e)
+	subject, text, html := replyBodyFor(s, e, kind)
 	err := sendMail(outMail{To: to, Subject: subject, Text: text, HTML: html})
 	if err != nil {
 		logMailStep("reply", err)
@@ -175,6 +168,9 @@ func staffSubject(s settings, kind string, e *entryRef) string {
 	case kindOffer:
 		return "Offer: " + t
 	}
+	if kind != "" {
+		return kindTitle(kind) + ": " + t
+	}
 	return "Enquiry: " + t
 }
 
@@ -187,7 +183,57 @@ func kindLabel(s settings, kind string) string {
 	case kindOffer:
 		return "Offer"
 	}
-	return ""
+	return kindTitle(kind)
+}
+
+const maxExtraFields = 30
+
+var fieldKeyRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+
+// mailedElsewhere are the answers staffBody shows on their own or never mails.
+var mailedElsewhere = map[string]bool{
+	fieldName: true, fieldEmail: true, fieldPhone: true, fieldMessage: true,
+	fieldKind: true, fieldTimes: true, fieldPosition: true, "consent": true,
+}
+
+// extraRows is every other text answer, sorted by key, at most 30, each capped
+// at maxFieldText; file answers are only counted.
+func extraRows(fields map[string]any) []labelled {
+	var rows []labelled
+	files := 0
+	for _, k := range slices.Sorted(maps.Keys(fields)) {
+		if mailedElsewhere[k] || !fieldKeyRe.MatchString(k) {
+			continue
+		}
+		files += fileCount(fields[k])
+		if len(rows) >= maxExtraFields {
+			continue
+		}
+		if v := fieldText(fields, k, false, maxFieldText); v != "" {
+			rows = append(rows, labelled{kindTitle(k), v})
+		}
+	}
+	if files > 0 {
+		rows = append(rows, labelled{"Files", strconv.Itoa(files) + " attached"})
+	}
+	return rows
+}
+
+// fileCount counts file answers: objects with a string "id", or lists of them.
+func fileCount(v any) int {
+	switch x := v.(type) {
+	case map[string]any:
+		if id, ok := x["id"].(string); ok && id != "" {
+			return 1
+		}
+	case []any:
+		n := 0
+		for _, e := range x {
+			n += fileCount(e)
+		}
+		return n
+	}
+	return 0
 }
 
 type labelled struct{ Label, Value string }
@@ -213,6 +259,7 @@ func staffBody(s settings, e *entryRef, kind string, ev sdk.FormSubmittedEvent) 
 	add("Phone", fieldPhone)
 	add("Preferred times", fieldTimes)
 	add("Position", fieldPosition)
+	rows = append(rows, extraRows(ev.Fields)...)
 	message := fieldText(ev.Fields, fieldMessage, true, maxMessage)
 	reply := ""
 	if validEmail(email) {
@@ -251,7 +298,7 @@ var staffTmpl = template.Must(template.New("staff").Parse(
 		`{{if .Reply}}<p>{{.Reply}}</p>{{end}}<p>Submission id: {{.ID}}</p>`))
 
 var replyTmpl = template.Must(template.New("reply").Parse(
-	`<p>Thanks, we have your request and will be in touch soon.</p>` +
+	`<p>{{.Intro}}</p>` +
 		`<div>{{if .Photo}}<p><img src="{{.Photo}}" alt="" width="320"></p>{{end}}` +
 		`<p><strong>{{if .Link}}<a href="{{.Link}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</strong>` +
 		`{{if .Price}}<br>{{.Price}}{{end}}{{if .Address}}<br>{{.Address}}{{end}}</p></div>`))
@@ -264,19 +311,30 @@ func render(t *template.Template, data any) string {
 	return buf.String()
 }
 
-// replyBody is the auto-reply. It carries the entry card only: nothing the
-// enquirer typed is echoed, so the form cannot be used to relay text.
+// replyBody is the auto-reply of the default text.
 func replyBody(s settings, e *entryRef) (subject, text, html string) {
+	return replyBodyFor(s, e, "")
+}
+
+// replyBodyFor is the auto-reply of one kind: the owner's text for the kind,
+// then the entry card. Nothing the enquirer typed is echoed, so the form
+// cannot be used to relay text.
+func replyBodyFor(s settings, e *entryRef, kind string) (subject, text, html string) {
 	c := cardOf(s, e)
+	intro := s.replyText(kind)
 	var b strings.Builder
-	b.WriteString("Thanks, we have your request and will be in touch soon.\n\n")
+	b.WriteString(intro + "\n\n")
 	b.WriteString(c.Name + "\n")
 	for _, v := range []string{c.Price, c.Address, c.Link} {
 		if v != "" {
 			b.WriteString(v + "\n")
 		}
 	}
-	return "Thanks, we have your request", b.String(), render(replyTmpl, c)
+	data := struct {
+		card
+		Intro string
+	}{c, intro}
+	return "Thanks, we have your request", b.String(), render(replyTmpl, data)
 }
 
 // card is the entry as shown in the auto-reply.

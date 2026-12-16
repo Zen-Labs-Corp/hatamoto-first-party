@@ -78,6 +78,8 @@ const inventorySQL = `SELECT jsonb_build_object(
     'days_listed', floor(extract(epoch FROM now() - x.listed_at) / 86400)::int,
     'enquiries', (SELECT count(*) FROM lst_enquiries q WHERE q.entity_id = x.entity_id),
     'booked', (SELECT count(*) FROM lst_enquiries q WHERE q.entity_id = x.entity_id AND q.status = 'booked'),
+    'kinds', (SELECT COALESCE(jsonb_object_agg(k.kind, k.n), '{}'::jsonb) FROM (SELECT q.kind, count(*) AS n FROM lst_enquiries q
+       WHERE q.entity_id = x.entity_id AND q.kind <> '' GROUP BY q.kind) k),
     'alert_matches', (SELECT count(*) FROM lst_alert_sends m WHERE m.entity_id = x.entity_id)) ORDER BY x.listed_at DESC, x.entity_id)
   FROM (SELECT * FROM lst_entries WHERE ` + invWhere + ` ORDER BY listed_at DESC, entity_id LIMIT $5::int OFFSET $4::int) x), '[]'::jsonb),
  'total', (SELECT count(*) FROM lst_entries WHERE ` + invWhere + `),
