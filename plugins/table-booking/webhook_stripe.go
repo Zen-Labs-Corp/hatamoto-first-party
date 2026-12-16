@@ -58,6 +58,7 @@ type stripeEvent struct {
 				Kind    string `json:"tb_kind"`
 				Booking string `json:"tb_booking"`
 				Enquiry string `json:"tb_enquiry"`
+				Gift    string `json:"tb_gift"`
 				Site    string `json:"tb_site"`
 			} `json:"metadata"`
 		} `json:"object"`
@@ -133,6 +134,8 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 	obj := ev.Data.Object
 	if enquirySessionEvent(ev) { // an enquiry deposit: no booking, its own row
 		outcome, err = enquiryEvent(ev)
+	} else if giftSessionEvent(ev) { // a gift card purchase: no booking, its own row
+		outcome, err = giftEvent(ev)
 	} else {
 		switch ev.Type {
 		case "checkout.session.completed":
