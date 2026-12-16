@@ -17,6 +17,7 @@ type manifestFile struct {
 	Name         string   `json:"name"`
 	Version      string   `json:"version"`
 	SDK          string   `json:"sdk"`
+	Cookies      []string `json:"cookies"`
 	Description  string   `json:"description"`
 	Permissions  []string `json:"permissions"`
 	AllowedHosts []string `json:"allowed_hosts"`
@@ -152,6 +153,9 @@ func TestManifest(t *testing.T) {
 	m := loadManifest(t)
 	if m.Name != "listings" || m.Version != "0.8.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
+	}
+	if !slices.Equal(m.Cookies, []string{"sid"}) {
+		t.Errorf("cookies = %v, want [sid]", m.Cookies)
 	}
 	if m.Description != contractDescription {
 		t.Errorf("description = %q", m.Description)
