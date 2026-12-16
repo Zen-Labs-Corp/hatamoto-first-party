@@ -95,15 +95,17 @@
     var label = el.getAttribute("data-lst-label") || "";
     var useCluster = mode === "results" && typeof L.markerClusterGroup === "function";
     var layer = useCluster ? L.markerClusterGroup({ iconCreateFunction: clusterIcon(L) }) : L.layerGroup();
+    var areas = L.layerGroup();
     var bounds = [];
-    var circle = null;
+    var single = null;
     pts.forEach(function (p) {
       var ll = [p.lat, p.lng];
       bounds.push(ll);
       if (p.r > 0) {
-        circle = L.circle(ll, { radius: p.r, className: "lst-area" });
-        circle.addTo(layer);
-        return;
+        // Circles stay out of the cluster group: markercluster handles markers only.
+        L.circle(ll, { radius: p.r, className: "lst-area" }).addTo(areas);
+        single = p;
+        if (mode !== "results") return;
       }
       var m = L.marker(ll, { icon: pinIcon(L, p.label || (mode === "point" ? label : "")), keyboard: !!p.href });
       if (p.href) {
@@ -113,10 +115,11 @@
       }
       m.addTo(layer);
     });
+    areas.addTo(map);
     layer.addTo(map);
-    if (pts.length === 1 && circle) {
-      // The map has no view yet, so bounds come from the coordinates, not from the layer.
-      map.fitBounds(L.latLng(bounds[0][0], bounds[0][1]).toBounds(pts[0].r * 2));
+    // The map has no view yet, so bounds come from the coordinates, not from a layer.
+    if (pts.length === 1 && single) {
+      map.fitBounds(L.latLng(single.lat, single.lng).toBounds(single.r * 2));
     } else if (pts.length === 1) {
       map.setView(bounds[0], 15);
     } else if (pts.length > 1) {

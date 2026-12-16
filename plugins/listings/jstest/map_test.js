@@ -79,7 +79,6 @@ const el = (attrs) => ({
   appendChild() {},
 });
 global.document = { createElement: () => ({}) };
-global.location = { assign() {} };
 
 {
   // Area entry: one circle, no view before fitBounds.
@@ -87,6 +86,22 @@ global.location = { assign() {} };
   initMap(L, el({ "data-lst-mode": "entry", "data-lst-geo": "52.5,-1.9,500" }), "t", "c");
   assert.equal(log.fit.length, 1);
   assert.deepEqual(log.fit[0], { lat: 52.5, lng: -1.9, size: 1000 });
+}
+
+{
+  // Results map: area entries keep their price label and link, and no circle
+  // reaches the cluster group.
+  const { L, log } = stubLeaflet();
+  const pts = JSON.stringify([[52.5, -1.9, 500, "\u00a3425k", "/a"], [52.6, -1.8, 0, "\u00a3300k", "/b"]]);
+  initMap(L, el({ "data-lst-mode": "results", "data-lst-points": pts }), "t", "c");
+  assert.equal(log.markers.length, 2);
+  assert.equal(log.clustered.length, 2);
+  assert.ok(log.clustered.every((k) => k.kind === "marker"));
+  assert.equal(log.plain.length, 1);
+  assert.equal(log.plain[0].kind, "circle");
+  assert.equal(log.markers[0].o.icon.html.textContent, "\u00a3425k");
+  assert.equal(typeof log.markers[0].handlers.click, "function");
+  assert.equal(log.markers[0].o.keyboard, true);
 }
 
 console.log("map_test ok");
