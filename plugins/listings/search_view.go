@@ -74,7 +74,7 @@ func searchView(path string, spec searchSpec, q searchQuery, res searchResult, h
 }
 
 // hrefFor is the page path with the accepted values of q as the query,
-// leaving out the key drop. The default sort, the grid view and page 1 are
+// leaving out the key drop and the filters that depend on it. The default sort, the grid view and page 1 are
 // not written.
 func hrefFor(path string, spec searchSpec, q searchQuery, drop string) string {
 	v := url.Values{}
@@ -82,7 +82,7 @@ func hrefFor(path string, spec searchSpec, q searchQuery, drop string) string {
 		v.Set("q", q.Q)
 	}
 	for _, f := range spec.Filters {
-		if val, ok := q.Vals[f.Key]; ok && f.Key != drop {
+		if val, ok := q.Vals[f.Key]; ok && f.Key != drop && (drop == "" || f.DependsOn != drop) {
 			v.Set(f.Key, val)
 		}
 	}

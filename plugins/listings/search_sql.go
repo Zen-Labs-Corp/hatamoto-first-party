@@ -30,6 +30,7 @@ type searchSQL struct {
 	User  []cond // one per active visitor filter, q first, then the spec order
 	Order string // chosen from a fixed map by sort id, never from input
 	cols  [5]string
+	deps  map[string][]string // parent filter key -> its dependents' keys
 }
 
 // orders are the sort clauses by id. The tiebreak keeps pages stable.
@@ -125,6 +126,12 @@ func buildSearch(spec searchSpec, q searchQuery, s settings, archive bool) searc
 		}})
 	}
 	for _, f := range spec.Filters {
+		if f.DependsOn != "" {
+			if b.deps == nil {
+				b.deps = map[string][]string{}
+			}
+			b.deps[f.DependsOn] = append(b.deps[f.DependsOn], f.Key)
+		}
 		if v, ok := q.Vals[f.Key]; ok {
 			if c, ok := filterCond(f, v); ok {
 				b.User = append(b.User, c)
@@ -193,6 +200,8 @@ func filterCond(f filterSpec, v string) (cond, bool) {
 			j, t := facetRefs(a, f.Attr)
 			return "(CASE WHEN jsonb_typeof(" + j + ") = 'number' THEN (" + t + ")::numeric END) " + cmp + " " + a.add(v) + "::text::numeric"
 		}
+	case f.Auto && f.Kind == "select":
+		c.Build = func(a *argList) string { return facetRef(a, f.Attr, true) + " = " + a.add(v) + "::text" }
 	default:
 		for _, o := range f.Options {
 			if o.Text == v {
@@ -281,7 +290,12 @@ func (b searchSQL) widenSQL() (string, []any) {
 	var a argList
 	cols := make([]string, len(b.User))
 	for i := range b.User {
-		rest := append(append([]cond(nil), b.User[:i]...), b.User[i+1:]...)
+		rest := make([]cond, 0, len(b.User))
+		for j, c := range b.User {
+			if j != i && !slices.Contains(b.deps[b.User[i].Key], c.Key) {
+				rest = append(rest, c)
+			}
+		}
 		cols[i] = "'h" + strconv.Itoa(i) + "', count(*) FILTER (WHERE " + where(&a, rest) + ")"
 	}
 	base := where(&a, b.Base)
