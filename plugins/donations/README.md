@@ -31,7 +31,7 @@ Other things to know:
 
 ## Owner setup
 
-1. In the Stripe dashboard, create a secret key or a restricted key. A restricted key needs the right "Checkout Sessions: write". Paste it into the **Stripe secret key** setting.
+1. In the Stripe dashboard, create a secret key or a restricted key. A restricted key needs "Checkout Sessions: write", "Customer portal: write" (the manage page) and "Invoices: read" (finds the payment of an instalment, for refunds). Paste it into the **Stripe secret key** setting.
 2. Add a webhook endpoint in Stripe with the address `https://<your site>/p/donations/stripe/webhook`.
 3. Select these 8 events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted`, `charge.refunded`.
 4. Copy the endpoint's signing secret (`whsec_...`) into the **Stripe webhook signing secret** setting.
@@ -66,10 +66,10 @@ Both keys are stored write-only: the settings form never shows them again.
 | Permission | Reason |
 |---|---|
 | settings | Stripe keys and options |
-| http.fetch to api.stripe.com only | create and read Checkout sessions |
+| http.fetch to api.stripe.com only | create and read Checkout sessions, read the payment of an invoice, open a billing portal session |
 | db | gifts, donors, subscriptions, events seen |
 | kv | the per-minute session counter, the digest marker, manage links and sessions (30 minutes), the manage rate counter |
-| mail.send | receipts and owner notices |
+| mail.send | receipts, manage links and owner notices |
 | entities.read | resolve `?for=` designations and the site address |
 | log | step and error code lines |
 
@@ -122,7 +122,11 @@ From the repository root: `scripts/build-plugin.sh plugins/donations`.
 ## Limits
 
 - A manage link works once on a best effort basis: the key-value store has no atomic take, so two simultaneous opens can both succeed.
-- A refund of an instalment is matched by its payment id. Newer Stripe API versions leave that id out of invoice events, and such a refund is then not matched.
+- A refund of an instalment is matched by its payment id. Newer Stripe API versions leave that id out of invoice events, so the plugin asks Stripe for it; a lookup that fails for another reason than Stripe being down leaves the instalment without it, and its refund is then not matched.
+- The manage link mail is sent while the request waits, so the reply takes longer for an address with running gifts than for another. Someone who times many requests can tell the two apart.
+- Anyone can ask for a link for any address: the per-address 10-minute marker and the site-wide cap of 30 requests per 10 minutes stop a flood, and also let a script delay a donor's link or use up the cap. The cap counter is read and then written, so it can be overshot a little, and it lets requests through when the key-value store fails.
+- A mail scanner that opens the link first uses it up; the donor asks for a new one.
+- The manage page cannot set a `Referrer-Policy` header (the host renders it). The portal links carry `rel="noreferrer"` and the plugin's own pages send `Referrer-Policy: no-referrer`.
 - `max_sessions_per_minute` is a soft site-wide cap: concurrent posts can overshoot it by a few.
 - The totals in Admin > Donations use UTC days and months, for gifts in the configured currency.
 - Refunds happen in Stripe. The `charge.refunded` event marks the gift refunded and the totals subtract it.
