@@ -92,3 +92,13 @@ func TestPostmarkLookupBudgetSpent(t *testing.T) {
 		t.Fatalf("result %+v", r)
 	}
 }
+
+func TestPostmarkLookupTruncatedIsInconclusive(t *testing.T) {
+	h, _, p := tplSetup(t)
+	h.answer = func(fetchReq) fetchResp {
+		return fetchResp{Status: 200, Body: `{"TotalCount":120,"Messages":[{"MessageID":"x","Metadata":{"hm_send":"other"}}]}`}
+	}
+	if r := p.lookup("abc", "a@example.com", testBudget(t)); r.Found || r.Err != "truncated" {
+		t.Fatalf("result %+v", r)
+	}
+}

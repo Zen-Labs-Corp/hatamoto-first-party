@@ -13,8 +13,8 @@ type lookupResult struct {
 	Found     bool
 	MessageID string
 	// Err is "" when the answer was conclusive (found or missing), else a short
-	// code: a host code, "http_<status>", "rate_limited", "unreadable" or
-	// "no_metadata".
+	// code: a host code, "http_<status>", "rate_limited", "unreadable",
+	// "truncated" or "no_metadata".
 	Err string
 }
 
@@ -53,7 +53,8 @@ func (p postmark) lookup(code, email string, b *budget) lookupResult {
 		return lookupResult{Err: "http_" + strconv.Itoa(resp.Status)}
 	}
 	var out struct {
-		Messages []struct {
+		TotalCount int
+		Messages   []struct {
 			MessageID string
 			Metadata  map[string]string
 		}
@@ -67,6 +68,10 @@ func (p postmark) lookup(code, email string, b *budget) lookupResult {
 			return lookupResult{Found: true, MessageID: m.MessageID}
 		}
 		withMeta = withMeta || len(m.Metadata) > 0
+	}
+	if out.TotalCount > len(out.Messages) {
+		// More messages than this page holds: the one we want may be on another.
+		return lookupResult{Err: "truncated"}
 	}
 	if len(out.Messages) > 0 && !withMeta {
 		// The answer does not show metadata: it cannot prove the message missing.
