@@ -2,7 +2,7 @@
 
 Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.
 
-This release keeps an index of every published entry of the content types you choose, gives the owner and editors an Inventory tab to look at it, routes the enquiries sent from an entry page, adds a search section for pages and lets visitors save a search as an email alert. A later version adds the map. The names the parts agree on are fixed in [CONTRACT.md](CONTRACT.md).
+This release keeps an index of every published entry of the content types you choose, gives the owner and editors an Inventory tab to look at it, routes the enquiries sent from an entry page, adds a search section for pages and lets visitors save a search as an email alert. A map section shows the results and single entries on a map. The names the parts agree on are fixed in [CONTRACT.md](CONTRACT.md).
 
 ## Use
 
@@ -78,6 +78,7 @@ Tiles come from `tile_url` (OpenStreetMap by default) and the credit from `tile_
 Addresses are turned into points only when an owner or editor saves an entry. The save queues the address; a cron job runs every 5 minutes and sends at most one request a second, with a User-Agent that names the site host. Answers are cached by the normalised address, so equal addresses cost one request, and a miss is retried after 24 hours. Busy sites: set a MapTiler or Geoapify key (`geocoder_key`). A manual latitude and longitude pair on an entry always wins and is never geocoded. An entry with the precision `area` shows a circle of `area_radius_m` metres at a point that is offset from the real one, never the exact point. Leave latitude/longitude empty on area entries: those attributes are public on the entry; the geocoded point stays in the plugin.
 
 The **Map** tab of the admin page shows the geocoder, the queue and the entries whose address was not found, with a Retry button on each row. **Queue all** queues every published entry without a point (up to 500 a time); use it for imported or seeded entries, which are not geocoded on import.
+
 ## Alerts
 
 A search section shows an "Email me new matches" form under the result count. The page that holds the `listing_alerts` section (the `alerts_path` setting, default `/alerts`) shows the manage view, and an "all entries" sign-up form when opened without a link from a mail. The site address must be set in the site settings: mail links are absolute, and without the address a sign-up answers "not available" and nothing is mailed.
