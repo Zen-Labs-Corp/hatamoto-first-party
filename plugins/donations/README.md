@@ -7,7 +7,7 @@ Donations through Stripe: one-off, monthly and yearly gifts to a fund or to an e
 What a visitor sees:
 
 1. `/donate` shows the gift form: amount presets or another amount, name, email, an optional "in memory of" line and an optional news opt-in.
-2. A click on "Continue to secure payment" creates a Stripe Checkout session and takes the visitor straight to Stripe's page. A donor who comes back to `/donate?session_id=...` (for example with the browser back button) while the gift is unpaid sees a "Continue to secure payment" link to the same Stripe page. If Stripe answers with an address on another host, the plugin does not send the donor there: it shows "Payments are not available right now" with a link back to the form.
+2. A click on "Continue to secure payment" creates a Stripe Checkout session and takes the visitor straight to Stripe's page. The browser back button or cancelling at Stripe returns the donor to the form. A donor who opens `/donate?session_id=...` by typing the address while the gift is unpaid sees a "Continue to secure payment" link to the same Stripe page. If Stripe answers with an address on another host, the plugin does not send the donor there: it shows "Payments are not available right now" with a link back to the form.
 3. Stripe takes the payment on its own page, then sends the visitor to `/donate/thanks`, which shows the gift and the receipt address.
 
 Monthly and yearly gifts (and weekly ones, when switched on in `frequencies`) work the same way, except that Stripe repeats the payment. Each paid instalment gets its own receipt by email.
