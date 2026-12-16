@@ -34,7 +34,7 @@ func TestSharedBodyEqualsRender(t *testing.T) {
 				b.ClickIdx = idx
 				for _, variant := range []string{"full", "teaser"} {
 					for _, track := range []bool{true, false} {
-						sb, ok := b.shared(variant, track, composeSettings)
+						sb, ok := b.shared(b.Subject, variant, track, composeSettings)
 						if !ok {
 							t.Fatalf("%s/%v/%s/%v: not ok", name, access, variant, track)
 						}
@@ -61,7 +61,7 @@ func TestSharedBodyEqualsRender(t *testing.T) {
 func TestSharedBodyClicksAreDeduped(t *testing.T) {
 	composeHost(t, composeEntity("published", map[string]any{attrBody: `<p><a href="/a">1</a> <a href="/a">2</a></p>`}))
 	b, _ := buildIssueBody("e1", composeSettings)
-	sb, ok := b.shared("full", true, composeSettings)
+	sb, ok := b.shared(b.Subject, "full", true, composeSettings)
 	if !ok {
 		t.Fatal("not ok")
 	}
@@ -80,7 +80,7 @@ func TestSharedBodyClicksAreDeduped(t *testing.T) {
 func TestSharedBodyRefusesTripleBrace(t *testing.T) {
 	composeHost(t, composeEntity("published", map[string]any{attrBody: "<p>a {}} b</p>"}))
 	b, _ := buildIssueBody("e1", composeSettings)
-	if _, ok := b.shared("full", true, composeSettings); ok {
+	if _, ok := b.shared(b.Subject, "full", true, composeSettings); ok {
 		t.Fatal("text that escapes to a triple brace accepted")
 	}
 }
@@ -88,14 +88,14 @@ func TestSharedBodyRefusesTripleBrace(t *testing.T) {
 func TestSharedBodyRefusesSentinel(t *testing.T) {
 	composeHost(t, composeEntity("published", map[string]any{attrBody: "<p>x\x01k\x01</p>"}))
 	b, _ := buildIssueBody("e1", composeSettings)
-	if _, ok := b.shared("full", true, composeSettings); ok {
+	if _, ok := b.shared(b.Subject, "full", true, composeSettings); ok {
 		t.Fatal("sentinel in the post accepted")
 	}
 	composeHost(t, composeEntity("published", map[string]any{attrBody: "<p>x</p>"}))
 	b, _ = buildIssueBody("e1", composeSettings)
 	s := composeSettings
 	s.Footer = "a\x01b"
-	if _, ok := b.shared("full", true, s); ok {
+	if _, ok := b.shared(b.Subject, "full", true, s); ok {
 		t.Fatal("sentinel in the footer accepted")
 	}
 }

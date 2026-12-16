@@ -487,7 +487,7 @@ func processClaim(p provider, s nlSettings, key []byte, rows []queueRow, bodies 
 		}
 		var v shareVal
 		if canShare {
-			if sb, ok := bodies[r.IssueID].shared(r.Variant, s.trackOpens(), s); ok {
+			if sb, ok := bodies[r.IssueID].shared(subjects[r.IssueID], r.Variant, s.trackOpens(), s); ok {
 				if alias, ok := sp.share(r.IssueID, r.Variant, sb, b); ok {
 					v = shareVal{sb, alias, true}
 				}

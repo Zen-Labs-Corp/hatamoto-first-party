@@ -23,12 +23,12 @@ var mustacheEsc = strings.NewReplacer("{{", "{{lb}}", "}}", "{{rb}}")
 
 var markRe = regexp.MustCompile("\x01([a-z0-9]+)\x01")
 
-// shared renders variant once, with a Mustachio tag in place of every
+// shared renders variant once under the issue's own subject (frozen at plan), with a Mustachio tag in place of every
 // per-reader token. ok is false when the text cannot be a template safely: it
 // holds the sentinel byte, or escaping leaves a triple brace. The queue then
 // sends plain messages.
-func (b issueBody) shared(variant string, track bool, s nlSettings) (sharedBody, bool) {
-	for _, v := range []string{b.Subject, b.Title, b.Origin, b.PostURL, b.PostPath, b.FullHTML, b.TeaserHTML,
+func (b issueBody) shared(subject, variant string, track bool, s nlSettings) (sharedBody, bool) {
+	for _, v := range []string{subject, b.Subject, b.Title, b.Origin, b.PostURL, b.PostPath, b.FullHTML, b.TeaserHTML,
 		b.FullText, b.TeaserText, s.SenderName, s.Footer, s.PostalAddress, strings.Join(b.Links, "\n")} {
 		if strings.Contains(v, tokMark) {
 			return sharedBody{}, false
@@ -58,7 +58,7 @@ func (b issueBody) shared(variant string, track bool, s nlSettings) (sharedBody,
 		}
 		return markRe.ReplaceAllString(out, "{{$1}}")
 	}
-	sb := sharedBody{Subject: conv(b.Subject), HTML: conv(h), Text: conv(t), Clicks: clicks, Braces: braces}
+	sb := sharedBody{Subject: conv(subject), HTML: conv(h), Text: conv(t), Clicks: clicks, Braces: braces}
 	for _, v := range []string{sb.Subject, sb.HTML, sb.Text} {
 		if strings.Contains(v, "{{{") {
 			return sharedBody{}, false

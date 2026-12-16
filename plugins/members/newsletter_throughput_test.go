@@ -115,3 +115,18 @@ func TestQueuePostmarkTemplateRefusedSendsPlain(t *testing.T) {
 		t.Fatalf("%d template creates, want 1", creates)
 	}
 }
+
+// TestQueuePostmarkTemplateUsesIssueSubject: the template carries the subject
+// frozen on the issue ("Hello"), not the post's title ("A title").
+func TestQueuePostmarkTemplateUsesIssueSubject(t *testing.T) {
+	_, _, f := paceFixture(t, 40)
+	sendTick(newBudget())
+	if len(f.templates) == 0 {
+		t.Fatal("no template was stored")
+	}
+	for alias, tpl := range f.templates {
+		if tpl["Subject"] != "Hello" {
+			t.Fatalf("template %s subject %q, want the issue subject", alias, tpl["Subject"])
+		}
+	}
+}
