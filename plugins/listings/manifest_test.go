@@ -193,6 +193,7 @@ func TestManifest(t *testing.T) {
 		"GET /payment",
 		"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me",
 		"GET /admin/alerts", "POST /admin/alerts/{id}/delete",
+		"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}",
 	}
 	var gotRoutes []string
 	for _, r := range m.Routes {
@@ -207,7 +208,8 @@ func TestManifest(t *testing.T) {
 				t.Errorf("route %s: public %v roles %v, want public without roles", route, r.Public, r.Roles)
 			}
 			continue
-		case "GET /admin/enquiries.csv", "GET /admin/alerts", "POST /admin/alerts/{id}/delete":
+		case "GET /admin/enquiries.csv", "GET /admin/alerts", "POST /admin/alerts/{id}/delete",
+			"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}":
 			wantRoles = []string{"owner"}
 		}
 		if r.Public {

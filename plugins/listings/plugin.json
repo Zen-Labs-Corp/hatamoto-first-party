@@ -194,6 +194,34 @@
       "roles": [
         "owner"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/claims",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/claims/{id}/{action}",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/contributors",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/contributors/{id}/{action}",
+      "roles": [
+        "owner"
+      ]
     }
   ],
   "cron": [

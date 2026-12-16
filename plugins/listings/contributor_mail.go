@@ -42,3 +42,15 @@ func managerClaimMail(to, entryName string) outMail {
 	body := `<p>Someone asked to manage ` + html.EscapeString(name) + `. The site owner decides.</p>`
 	return outMail{To: to, Subject: "A request to manage " + name, Text: text, HTML: body}
 }
+
+// decisionMail tells a claimant what the owner decided. It is neutral and
+// carries no note.
+func decisionMail(to, entryName, status string) outMail {
+	name := plainText(entryName, false)
+	if name == "" {
+		name = "the entry"
+	}
+	what := map[string]string{"approved": "approved", "rejected": "declined", "revoked": "ended"}[status]
+	line := "Your claim on " + name + " was " + what + "."
+	return outMail{To: to, Subject: "Your claim was " + what, Text: line + "\n", HTML: "<p>" + html.EscapeString(line) + "</p>"}
+}
