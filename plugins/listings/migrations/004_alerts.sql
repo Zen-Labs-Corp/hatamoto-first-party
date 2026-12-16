@@ -33,7 +33,7 @@ CREATE TABLE lst_alert_sends (
 
 CREATE TABLE lst_alert_limits (
   key_hash text NOT NULL,
-  kind text NOT NULL CHECK (kind IN ('addr', 'net', 'email')),
+  kind text NOT NULL CHECK (kind IN ('addr', 'net', 'email', 'glob', 'mail')),
   day date NOT NULL,
   count integer NOT NULL DEFAULT 0,
   PRIMARY KEY (kind, key_hash, day)

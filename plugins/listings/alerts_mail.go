@@ -107,10 +107,11 @@ func alertBody(origin string, a alertRef, heading, intro, action, actionLink str
 // alertConfirmMail asks the visitor to confirm an alert. Nothing else is sent
 // until the link is followed.
 func alertConfirmMail(origin string, a alertRef) outMail {
-	text, html := alertBody(origin, a, "Confirm your alert: "+a.Title,
+	// No visitor text: this goes to an address that did not ask for it yet.
+	text, html := alertBody(origin, a, "Confirm your email alert",
 		"If this was not you, ignore this message. Nothing is sent until you confirm.",
 		"Confirm", origin+alertLinkBase+"confirm/"+a.Token, nil, 0)
-	return outMail{To: a.Email, Subject: "Confirm your alert: " + a.Title, Text: text, HTML: html}
+	return outMail{To: a.Email, Subject: "Confirm your email alert", Text: text, HTML: html}
 }
 
 // renewalMail asks for the yearly confirmation; the alert is deleted when it

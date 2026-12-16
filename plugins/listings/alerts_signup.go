@@ -13,6 +13,7 @@ import (
 const (
 	maxAlertsPerEmail = 10
 	signedFormMaxAge  = 24 * time.Hour
+	globalSignupDay   = 500 // sign-ups a day when the host gives no visitor key
 )
 
 // seeOther answers 303 to a same-site path.
@@ -78,6 +79,17 @@ func serveAlertSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if origin == "" {
 		return alertsBack(s, "unavailable")
 	}
+	if r.AddrKey == "" && r.NetKey == "" {
+		// No key from the host: one shared bucket keeps a single client from
+		// mailing the whole world.
+		under, err := limitHit("glob", keyedHash(key, "glob", ""), globalSignupDay)
+		if err != nil {
+			return plain(http.StatusServiceUnavailable, "unavailable")
+		}
+		if !under {
+			return alertsBack(s, "limit")
+		}
+	}
 	for _, l := range []struct {
 		kind, value string
 		max         int
@@ -110,12 +122,18 @@ func serveAlertSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if created == 0 {
 		return alertsBack(s, "sent")
 	}
-	// A refusal by the mail quota leaves confirm_sent_at null: cron sends it
-	// later.
-	if err := sendMail(alertConfirmMail(origin, alertRef{Email: email, Token: tok, Title: f.Title})); err != nil {
+	// A spent alert budget or a refusal by the mail quota leaves confirm_sent_at
+	// null: cron sends it later.
+	if alertRoom() <= 0 {
+		return alertsBack(s, "sent")
+	}
+	if err := sendMail(alertConfirmMail(origin, alertRef{Email: email, Token: tok})); err != nil {
 		logMailStep("alert confirm", err)
-	} else if err := dbExec(`UPDATE lst_alerts SET confirm_sent_at = now() WHERE token = $1`, tok); err != nil {
-		logLine("listings alert confirm time not stored")
+	} else {
+		countAlertMail()
+		if err := dbExec(`UPDATE lst_alerts SET confirm_sent_at = now() WHERE token = $1`, tok); err != nil {
+			logLine("listings alert confirm time not stored")
+		}
 	}
 	return alertsBack(s, "sent")
 }

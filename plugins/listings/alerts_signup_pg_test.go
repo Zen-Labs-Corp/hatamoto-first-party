@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -38,7 +39,7 @@ func TestPGSignupCreatesPendingRowAndMail(t *testing.T) {
 	if n := count(t, e, `SELECT count(*) FROM lst_alert_limits WHERE key_hash IN ('a1','n1')`); n != 0 {
 		t.Error("raw keys stored")
 	}
-	if n := count(t, e, `SELECT count(*) FROM lst_alert_limits`); n != 2 {
+	if n := count(t, e, `SELECT count(*) FROM lst_alert_limits WHERE kind IN ('addr','net')`); n != 2 {
 		t.Errorf("limit rows = %d, want addr and net", n)
 	}
 }
@@ -100,5 +101,39 @@ func TestPGSignupRateLimitedMailKeepsRowUnsent(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM lst_alerts WHERE status = 'pending' AND confirm_sent_at IS NULL`); n != 1 {
 		t.Errorf("unsent pending rows = %d, want 1", n)
+	}
+}
+
+func TestPGSignupSpentBudgetLeavesConfirmForCron(t *testing.T) {
+	e, mm := pgSignupHost(t)
+	withQuota(t, 40) // room 30
+	seed(t, e, `INSERT INTO lst_alert_limits (key_hash, kind, day, count) VALUES ($1, 'mail', $2::date, 30)`, alertMailHour(), now().UTC().Format(time.DateOnly))
+	serveAlertSignup(signupReq("a@example.com", signedField(t, 0), "a1", "n1"))
+	if len(mm.sent) != 0 {
+		t.Errorf("sent %d mails past the budget", len(mm.sent))
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_alerts WHERE status = 'pending' AND confirm_sent_at IS NULL`); n != 1 {
+		t.Errorf("unsent pending rows = %d, want 1", n)
+	}
+}
+
+func TestPGSignupCountsItsMailAndHasNoSearchText(t *testing.T) {
+	e, mm := pgSignupHost(t)
+	serveAlertSignup(signupReq("a@example.com", signedField(t, 0), "a1", "n1"))
+	if n := count(t, e, `SELECT COALESCE(sum(count), 0) FROM lst_alert_limits WHERE kind = 'mail'`); n != 1 {
+		t.Errorf("mail count = %d, want 1", n)
+	}
+	if len(mm.sent) != 1 || mm.sent[0].Subject != "Confirm your email alert" {
+		t.Errorf("mail = %+v", mm.sent)
+	}
+}
+
+func TestPGSignupWithoutKeysUsesGlobalBucket(t *testing.T) {
+	e, _ := pgSignupHost(t)
+	for i := range globalSignupDay + 1 {
+		serveAlertSignup(signupReq(fmt.Sprintf("g%d@example.com", i), signedField(t, 0), "", ""))
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_alerts`); n != globalSignupDay {
+		t.Errorf("rows = %d, want %d", n, globalSignupDay)
 	}
 }

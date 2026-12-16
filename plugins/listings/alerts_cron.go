@@ -68,10 +68,23 @@ func pruneAlerts() {
 	}
 }
 
-// alertBudget is how many alert mails one run may send: the per-run setting,
-// or three quarters of the hourly quota less the alert mails of the last hour,
-// whichever is smaller. The rest of the quota stays for enquiry mail.
-func alertBudget(s settings) int {
+// alertMailHour is the key of the counter row for the current hour.
+func alertMailHour() string { return now().UTC().Format("2006-01-02T15") }
+
+// countAlertMail counts one alert mail sent in this hour. Every successful
+// alert send counts: confirms, renewals and digests alike.
+func countAlertMail() {
+	if err := dbExec(`INSERT INTO lst_alert_limits (key_hash, kind, day, count) VALUES ($1, 'mail', $2::date, 1)
+ ON CONFLICT (kind, key_hash, day) DO UPDATE SET count = lst_alert_limits.count + 1`, alertMailHour(), now().UTC().Format(time.DateOnly)); err != nil {
+		logLine("listings: alert mail not counted")
+	}
+}
+
+// alertRoom is how many more alert mails this hour may send: three quarters
+// of the hourly quota less the alert mails already counted for the hour. The
+// rest of the quota stays for enquiry mail. It is 0 when the count cannot be
+// read.
+func alertRoom() int {
 	rph := defaultMailRPH
 	var p sdk.PermissionsResult
 	if err := callHost("permissions", struct{}{}, &p); err == nil && p.Mail != nil && p.Mail.RecipientsPerHour > 0 {
@@ -80,15 +93,18 @@ func alertBudget(s settings) int {
 	var res struct {
 		N int `json:"n"`
 	}
-	hourAgo := stamp(now().Add(-time.Hour))
-	if err := dbJSON(`SELECT jsonb_build_object('n',
- (SELECT count(*) FROM lst_alerts WHERE confirm_sent_at > $1::timestamptz) +
- (SELECT count(*) FROM lst_alerts WHERE renewal_sent_at > $1::timestamptz) +
- (SELECT count(*) FROM lst_alerts WHERE last_sent_at > $1::timestamptz))`, &res, hourAgo); err != nil {
+	if err := dbJSON(`SELECT jsonb_build_object('n', COALESCE((SELECT sum(count) FROM lst_alert_limits
+ WHERE kind = 'mail' AND key_hash = $1), 0))`, &res, alertMailHour()); err != nil {
 		logLine("listings: alert mail quota not counted")
 		return 0
 	}
-	return max(0, min(s.DigestPerRun, rph*3/4-res.N))
+	return max(0, rph*3/4-res.N)
+}
+
+// alertBudget is how many alert mails one run may send: the per-run setting
+// or the room left in the hour, whichever is smaller.
+func alertBudget(s settings) int {
+	return min(s.DigestPerRun, alertRoom())
 }
 
 // alertRun is the state of one cron run.
@@ -110,6 +126,7 @@ func (r *alertRun) send(m outMail, step string) bool {
 	r.budget--
 	err := sendMail(m)
 	if err == nil {
+		countAlertMail()
 		return true
 	}
 	logMailStep(step, err)

@@ -185,8 +185,8 @@ func TestPGCronBatchStaysWithinQuota(t *testing.T) {
 			for range 60 {
 				seedAlert(t, e, alertSeed{status: "pending", created: ago(time.Hour)})
 			}
-			for range c.usedLast {
-				seedAlert(t, e, alertSeed{status: "active", confirmed: ago(day), checked: ago(day), lastSent: ago(10 * time.Minute), freq: "weekly"})
+			if c.usedLast > 0 {
+				seed(t, e, `INSERT INTO lst_alert_limits (key_hash, kind, day, count) VALUES ($1, 'mail', $3::date, $2)`, alertMailHour(), c.usedLast, now().UTC().Format(time.DateOnly))
 			}
 			_ = onAlerts(sdk.CronEvent{})
 			if len(mm.sent) != c.want {
@@ -246,5 +246,20 @@ func TestPGCronNoOriginSendsNothing(t *testing.T) {
 	}
 	if len(mm.sent) != 0 {
 		t.Errorf("mails = %d", len(mm.sent))
+	}
+}
+
+// Every alert mail counts for the hour, one row, however often a mailbox is mailed.
+func TestPGCronCountsEachMailOfTheHour(t *testing.T) {
+	e, mm := cronPG(t, 360)
+	for range 3 {
+		seedAlert(t, e, alertSeed{status: "pending", created: ago(time.Hour)})
+	}
+	_ = onAlerts(sdk.CronEvent{})
+	if len(mm.sent) != 3 {
+		t.Fatalf("sent %d", len(mm.sent))
+	}
+	if n := count(t, e, `SELECT COALESCE(sum(count), 0) FROM lst_alert_limits WHERE kind = 'mail' AND key_hash = $1`, alertMailHour()); n != 3 {
+		t.Errorf("counted %d, want 3", n)
 	}
 }

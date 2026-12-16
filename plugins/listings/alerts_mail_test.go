@@ -36,7 +36,7 @@ func TestAlertConfirmAndRenewalLinks(t *testing.T) {
 	link := "https://shop.example/p/listings/alerts/confirm/" + tokA
 	c := alertConfirmMail("https://shop.example", testAlert)
 	r := renewalMail("https://shop.example", testAlert)
-	if c.Subject != "Confirm your alert: 2+ bed <i>" || r.Subject != "Keep your alert: 2+ bed <i>" {
+	if c.Subject != "Confirm your email alert" || r.Subject != "Keep your alert: 2+ bed <i>" {
 		t.Errorf("subjects %q %q", c.Subject, r.Subject)
 	}
 	for _, m := range []outMail{c, r} {
@@ -44,8 +44,8 @@ func TestAlertConfirmAndRenewalLinks(t *testing.T) {
 			t.Errorf("%q lacks the confirm link", m.Subject)
 		}
 	}
-	if strings.Contains(c.HTML, "<i>") || !strings.Contains(c.HTML, "&lt;i&gt;") {
-		t.Error("title not escaped in html")
+	if strings.Contains(c.Text+c.HTML+c.Subject, "2+ bed") {
+		t.Error("search text in the confirm mail")
 	}
 }
 

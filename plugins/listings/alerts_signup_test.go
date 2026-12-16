@@ -119,6 +119,7 @@ func TestSignupWithoutSiteAddressIsUnavailable(t *testing.T) {
 func TestSignupStoresHashedKeysOnly(t *testing.T) {
 	h := originHost(t)
 	recordMail(t)
+	withQuota(t, 360)
 	serveAlertSignup(signupReq("a@example.com", signedField(t, 0), "ADDR-KEY", "NET-KEY"))
 	for _, c := range h.dbCalls() {
 		for _, a := range c.args {
@@ -133,6 +134,7 @@ func TestSignupStoresHashedKeysOnly(t *testing.T) {
 func TestSignupPostRouteIsPublic(t *testing.T) {
 	originHost(t)
 	recordMail(t)
+	withQuota(t, 360)
 	r, err := serve(signupReq("a@example.com", signedField(t, 0), "", ""))
 	if err != nil || r.Status != 303 {
 		t.Fatalf("%v %+v", err, r)
