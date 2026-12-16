@@ -205,6 +205,11 @@
     },
     {
       "method": "GET",
+      "path": "/r/manage/{token}",
+      "public": true
+    },
+    {
+      "method": "GET",
       "path": "/admin/alerts",
       "roles": [
         "owner"

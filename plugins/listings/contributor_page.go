@@ -71,6 +71,7 @@ func fillDashboard(p sdk.PageContext, blocks []sdk.Block, s settings) {
 		if b.Type != dashType || b.Hidden {
 			continue
 		}
+		rememberDashPath(p.Path)
 		if nb, ok := dashPage(p, b, s); ok {
 			blocks[i] = nb
 		}
