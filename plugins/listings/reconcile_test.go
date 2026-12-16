@@ -544,3 +544,138 @@ func state2(h *fakeHost) passState {
 	}
 	return st
 }
+
+// catchup runs one catchup tick through the guest dispatcher.
+func catchup(t *testing.T) {
+	t.Helper()
+	if _, err := guest.Handle(guest.CronExport("catchup"), []byte(`{}`)); err != nil {
+		t.Fatalf("catchup returned an error: %v", err)
+	}
+}
+
+// catchupHost wraps listHost: a limit-1 list is the drift probe and answers the
+// newest entry "n1" (version 3); the count query answers held (1) or not (0).
+// probes counts the drift calls.
+func catchupHost(t *testing.T, held bool, probes *int) *fakeHost {
+	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 3)}})
+	list := h.entities
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		if a["limit"] == 1 {
+			*probes++
+			return `{"items":[{"id":"n1","version":3,"status":"published"}],"next_cursor":null}`, nil
+		}
+		return list(fn, a)
+	}
+	answer := h.answer
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "count(*)") {
+			if held {
+				return `{"n":1}`, nil
+			}
+			return `{"n":0}`, nil
+		}
+		return answer(c)
+	}
+	return h
+}
+
+const completedFiveMinAgo = `{"started_at":"2027-01-01T11:54:00Z","slugs":["listing"],"slug_idx":0,"cursor":"","active":false,"last_complete_at":"2027-01-01T11:55:00Z"}`
+
+func TestCatchupFirstTickFillsTheIndex(t *testing.T) {
+	var probes int
+	h := catchupHost(t, true, &probes)
+	catchup(t)
+	if n, rows := upserts(h); n != 1 || rows != 3 {
+		t.Fatalf("upserts %d rows %d", n, rows)
+	}
+	if st := state(t, h); st.Active || st.LastCompleteAt == "" || st.UpdatedAt == "" {
+		t.Fatalf("state = %+v", st)
+	}
+	if probes != 0 {
+		t.Errorf("drift probes = %d", probes)
+	}
+}
+
+func TestCatchupQuietWhenIndexHoldsNewest(t *testing.T) {
+	var probes int
+	h := catchupHost(t, true, &probes)
+	h.kv[keyCursor] = json.RawMessage(completedFiveMinAgo)
+	catchup(t)
+	if n, _ := upserts(h); n != 0 || len(sweeps(h)) != 0 || len(h.logs) != 0 || probes != 1 {
+		t.Fatalf("upserts %d sweeps %d logs %v probes %d", n, len(sweeps(h)), h.logs, probes)
+	}
+	for _, c := range h.calls {
+		assertGuardWords(t, c.sql)
+	}
+}
+
+func TestCatchupIndexesAMissingNewestEntry(t *testing.T) {
+	var probes int
+	h := catchupHost(t, false, &probes)
+	h.kv[keyCursor] = json.RawMessage(completedFiveMinAgo)
+	catchup(t)
+	if n, rows := upserts(h); n != 1 || rows != 3 {
+		t.Fatalf("upserts %d rows %d", n, rows)
+	}
+	if st := state(t, h); st.Active || st.LastCompleteAt != "2027-01-01T12:00:00Z" {
+		t.Fatalf("state = %+v", st)
+	}
+	for _, c := range h.calls {
+		assertGuardWords(t, c.sql)
+	}
+}
+
+func TestCatchupImportAfterLastPass(t *testing.T) {
+	var probes int
+	h := catchupHost(t, true, &probes)
+	h.kv[keyCursor] = json.RawMessage(completedFiveMinAgo)
+	h.kv[keyRequested] = json.RawMessage(`{"at":"2027-01-01T11:58:00Z"}`)
+	catchup(t)
+	if n, _ := upserts(h); n != 1 || probes != 0 {
+		t.Fatalf("upserts %d probes %d", n, probes)
+	}
+}
+
+func TestCatchupLeavesAFreshActivePassAlone(t *testing.T) {
+	active := func(updated string) string {
+		return `{"started_at":"2027-01-01T11:59:00Z","slugs":["listing"],"slug_idx":0,"cursor":"","active":true` + updated + `}`
+	}
+	var probes int
+	h := catchupHost(t, true, &probes)
+	h.kv[keyCursor] = json.RawMessage(active(`,"updated_at":"2027-01-01T11:59:55Z"`))
+	catchup(t)
+	if len(h.entityCalls) != 0 || len(h.calls) != 0 {
+		t.Fatalf("fresh pass touched: list %d db %d", len(h.entityCalls), len(h.calls))
+	}
+	for _, updated := range []string{`,"updated_at":"2027-01-01T11:58:00Z"`, ``} {
+		h := catchupHost(t, true, &probes)
+		h.kv[keyCursor] = json.RawMessage(active(updated))
+		catchup(t)
+		if n, _ := upserts(h); n != 1 {
+			t.Errorf("stale pass (%q) not resumed: upserts %d", updated, n)
+		}
+	}
+}
+
+func TestCatchupNeverRunsTheSweep(t *testing.T) {
+	h := dueSweepHost(t)
+	catchup(t)
+	if _, ok := h.kv[keySweep]; ok {
+		t.Fatal("enquiry sweep state written")
+	}
+	for _, c := range h.calls {
+		if strings.Contains(c.sql, "DISTINCT form_slug") {
+			t.Fatalf("enquiry sweep ran: %s", c.sql)
+		}
+	}
+}
+
+func TestCatchupSettingsUnreadableIsSilent(t *testing.T) {
+	var probes int
+	h := catchupHost(t, false, &probes)
+	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+	catchup(t)
+	if len(h.logs) != 0 || len(h.calls) != 0 || len(h.entityCalls) != 0 {
+		t.Fatalf("logs %v db %d list %d", h.logs, len(h.calls), len(h.entityCalls))
+	}
+}
