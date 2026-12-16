@@ -55,6 +55,10 @@ type outMsg struct {
 	HTML    string
 	Text    string
 	Headers [][2]string
+	// Shared is the provider template alias when the body is stored at the
+	// provider: Model is then the reader's tokens and HTML and Text are empty.
+	Shared string
+	Model  map[string]string
 	// Wire is the provider's encoding of the message, set by chunk when the
 	// provider measures marshalled bytes (Postmark), so send does not encode twice.
 	Wire []byte
