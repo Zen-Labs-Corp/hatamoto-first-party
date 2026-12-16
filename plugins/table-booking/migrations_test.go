@@ -443,3 +443,48 @@ func TestGiftNoPlainSecrets(t *testing.T) {
 		}
 	}
 }
+
+var deskTables = []string{"tb_table_blocks"}
+
+// TestDeskConstraintNames pins the names the Go code matches in database
+// errors and the ones the tests rely on.
+func TestDeskConstraintNames(t *testing.T) {
+	up, down := partsOf(t, "migrations/006_desk.sql")
+	for _, name := range []string{
+		"tb_bookings_source_chk", "tb_bookings_staff_note_chk", "tb_bookings_status_chk", "tb_bookings_ends_idx",
+		"tb_table_blocks_table_fk", "tb_table_blocks_reason_chk", "tb_table_blocks_span_chk", "tb_table_blocks_at_idx",
+	} {
+		if !strings.Contains(up, name) {
+			t.Errorf("Up lacks the constraint %s", name)
+		}
+	}
+	for _, tbl := range deskTables {
+		if !strings.Contains(up, "CREATE TABLE "+tbl+" (") || !strings.Contains(down, "DROP TABLE "+tbl+";") {
+			t.Errorf("Up or Down does not create or drop %s", tbl)
+		}
+	}
+	for _, col := range []string{"source", "seated_at", "left_at", "staff_note", "anonymised_at"} {
+		if !strings.Contains(up, "ADD COLUMN "+col+" ") || !strings.Contains(down, "DROP COLUMN "+col+";") {
+			t.Errorf("tb_bookings.%s is not added in Up and dropped in Down", col)
+		}
+	}
+	if !strings.Contains(up, "'no_show', 'seated', 'left'))") || !strings.Contains(down, "'expired', 'no_show'))") {
+		t.Error("the status list is not extended in Up and restored in Down")
+	}
+	for _, kept := range []string{"tb_enquiries", "tb_area_holds", "tb_gift_", "gift_card_id", "gift_cents"} {
+		if strings.Contains(up, kept) || strings.Contains(down, kept) {
+			t.Errorf("006 touches %s", kept)
+		}
+	}
+}
+
+// TestDeskMigrationWords: no word of one business type, comments included.
+func TestDeskMigrationWords(t *testing.T) {
+	raw := readFile(t, "migrations/006_desk.sql")
+	if m := regexp.MustCompile(`(?i)restaurants?|diners?|dish(es)?|dining|reservation_tables?`).FindString(raw); m != "" {
+		t.Errorf("006_desk.sql holds the word %q", m)
+	}
+	if strings.Contains(raw, "$$") || strings.Contains(raw, "plugin_table_booking") {
+		t.Error("006_desk.sql names the schema or uses $$")
+	}
+}
