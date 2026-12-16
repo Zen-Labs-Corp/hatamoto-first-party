@@ -179,7 +179,8 @@
     "sections": [
       "listing_search",
       "listing_map",
-      "listing_alerts"
+      "listing_alerts",
+      "payment_estimate"
     ]
   },
   "page_query": [
