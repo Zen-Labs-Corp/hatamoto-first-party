@@ -112,21 +112,35 @@ func contactOf(s settings, e *entryRef) (string, string) {
 	return id, email
 }
 
-// route is the staff recipient of one enquiry. Kind is contact, owner or none.
+// route is the staff recipients of one enquiry. Kind is contributors, contact,
+// owner or none; Managers is set for contributors only.
 type route struct {
 	Kind      string
 	To        string
 	ContactID string
 	EntityID  string
+	Managers  []string
 }
 
-// routeFor decides who is mailed. It takes no submission fields: a recipient
-// never comes from what the enquirer typed.
-func routeFor(s settings, sourcePath string) (route, *entryRef) {
+// reportKind is the enquiry kind of a report about an entry; it never goes to
+// the entry's managers.
+const reportKind = "report"
+
+// routeFor decides who is mailed. The verified managers of the entry come
+// first (not for a report), then its contact person, then the site owner. It
+// takes no submission fields: a recipient never comes from what the enquirer
+// typed. A failed managers read falls through, so the enquiry still reaches
+// someone.
+func routeFor(s settings, sourcePath, kind string) (route, *entryRef) {
 	e := resolveEntry(s, sourcePath)
 	rt := route{Kind: "owner", To: s.OwnerEmail}
 	if e != nil {
 		rt.EntityID = e.ID
+		if kind != reportKind {
+			if m, err := managersOf(e.ID); err == nil && len(m) > 0 {
+				return route{Kind: "contributors", Managers: m, EntityID: e.ID}, e
+			}
+		}
 		if id, email := contactOf(s, e); id != "" {
 			return route{Kind: "contact", To: email, ContactID: id, EntityID: e.ID}, e
 		}

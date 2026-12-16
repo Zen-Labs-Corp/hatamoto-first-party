@@ -13,6 +13,8 @@
       <button id="tab-enquiries" type="button" class="tab">Enquiries</button>
       <button id="tab-map" type="button" class="tab">Map</button>
       <button id="tab-alerts" type="button" class="tab" hidden>Alerts</button>
+      <button id="tab-claims" type="button" class="tab" hidden>Claims</button>
+      <button id="tab-contributors" type="button" class="tab" hidden>Contributors</button>
     </nav>
     <p id="notice" class="notice" hidden></p>
 
@@ -91,6 +93,30 @@
         </table>
       </div>
       <div id="alerts-pager" class="row"></div>
+    </section>
+    <section id="panel-claims" hidden>
+      <div id="claims-switch" class="row"></div>
+      <div class="table-scroll">
+        <table id="claims">
+          <thead>
+            <tr><th>Entry</th><th>Who</th><th>Check</th><th>Note</th><th>Next</th></tr>
+          </thead>
+          <tbody id="claims-rows"></tbody>
+        </table>
+      </div>
+      <div id="claims-pager" class="row"></div>
+    </section>
+
+    <section id="panel-contributors" hidden>
+      <div class="table-scroll">
+        <table id="contributors">
+          <thead>
+            <tr><th>Email</th><th>Created</th><th>Last sign-in</th><th>Claims</th><th></th></tr>
+          </thead>
+          <tbody id="contributors-rows"></tbody>
+        </table>
+      </div>
+      <div id="contributors-pager" class="row"></div>
     </section>
   </main>
   <script src="/plugin-ui/_sdk/bridge.js"></script>

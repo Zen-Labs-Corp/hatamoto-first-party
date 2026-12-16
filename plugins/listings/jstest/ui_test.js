@@ -359,6 +359,84 @@ async function alertsTab() {
   assert.equal(ctx.els["#notice"].textContent, "unavailable");
 }
 
+const CLAIMS = {
+  rows: [
+    { id: 5, entity_id: "e1", entry: "Entry One", email: "d••••@example.org", method: "manual", status: "waiting", note: "<b>Owner</b> since 2019", auto: false },
+  ],
+  total: 1, page: 1, per_page: 50, counts: { waiting: 1, approved: 2, rejected: 0 },
+};
+
+async function claimsTab() {
+  const respond = (role, post) => (method, p, body, query) => {
+    if (p === "/admin/inventory") return reply(200, { ...PAGE, role });
+    if (method === "GET" && p === "/admin/claims") return reply(200, CLAIMS);
+    if (method === "GET" && p === "/admin/contributors") return reply(200, { rows: [{ id: 9, email: "j••••@example.com", created_at: "2026-12-20T09:12:00Z", last_signin_at: null, claims: 2 }], total: 1, per_page: 50 });
+    return post ? post(method, p, body) : reply(200, { ok: true });
+  };
+  const html = fs.readFileSync(path.join(__dirname, "..", "ui", "index.html"), "utf8");
+  assert.ok(/id="tab-claims"[^>]*\bhidden\b/.test(html) && /id="tab-contributors"[^>]*\bhidden\b/.test(html));
+  let ctx = await load(respond("editor"));
+  assert.equal(ctx.els["#tab-claims"].hidden, true);
+  assert.equal(ctx.els["#tab-contributors"].hidden, true);
+  ctx = await load(respond("owner"));
+  assert.equal(ctx.els["#tab-claims"].hidden, false);
+  assert.equal(ctx.routes.length, 1, "the list loads on the first click only");
+  await ctx.els["#tab-claims"].handlers.click();
+  assert.equal(ctx.routes[1].p, "/admin/claims");
+  same(ctx.routes[1].query, { status: "waiting" });
+  assert.equal(ctx.els["#panel-claims"].hidden, false);
+  assert.equal(textOf(ctx.els["#claims-switch"]).replace(/\s+/g, " ").trim(), "Waiting 1 Approved 2 Rejected 0");
+
+  // waiting: note as text, Approve and Reject
+  const cells = (row) => row.children.map((c) => textOf(c).replace(/\s+/g, " ").trim());
+  const waiting = ctx.els["#claims-rows"].children[0];
+  assert.deepEqual(cells(waiting).slice(0, 4), ["Entry One", "d••••@example.org", "Manual", "<b>Owner</b> since 2019"]);
+  assert.deepEqual(find(waiting, (n) => n.tag === "button").map((b) => b.textContent), ["Approve", "Reject"]);
+  await find(waiting, (n) => n.tag === "button")[0].handlers.click();
+  assert.equal(ctx.routes.filter((r) => r.method === "POST").at(-1).p, "/admin/claims/5/approve");
+  assert.equal(ctx.routes.at(-1).p, "/admin/claims");
+  assert.equal(ctx.els["#notice"].textContent, "Claim approved");
+
+  // approved: automatic shows the words and no note; manual has Revoke and Transfer only
+  const auto = ctx.api.claimRow({ id: 6, entity_id: "e1", entry: "", email: "a••••@example.org", method: "listed_code", status: "approved", note: "", auto: true });
+  assert.deepEqual(cells(auto).slice(0, 5), ["e1", "a••••@example.org", "Code to listed email \u2713", "-", "approved automatically Revoke Transfer"]);
+  const manual = ctx.api.claimRow({ id: 7, entity_id: "e1", entry: "E", email: "a••••@example.org", method: "domain_code", status: "approved", note: "", auto: false });
+  assert.equal(cells(manual)[2], "Code to website domain \u2713");
+  assert.ok(!cells(manual)[4].includes("automatically"));
+  assert.equal(cells(ctx.api.claimRow({ id: 8, entity_id: "e", email: "x", method: "manual", status: "revoked", note: "" }))[4], "Revoked");
+
+  // Transfer asks in the page first and posts only after Yes
+  const before = ctx.routes.length;
+  const transfer = find(manual, (n) => n.tag === "button").find((b) => b.textContent === "Transfer");
+  transfer.handlers.click();
+  assert.equal(ctx.routes.length, before, "no request before the answer");
+  assert.ok(textOf(manual).includes("Make this the only manager of the entry?"));
+  await find(manual, (n) => n.tag === "button").find((b) => b.textContent === "Yes").handlers.click();
+  assert.equal(ctx.routes.filter((r) => r.method === "POST").at(-1).p, "/admin/claims/7/transfer");
+  find(manual, (n) => n.tag === "button").find((b) => b.textContent === "Cancel");
+
+  // the status switch asks for that tab
+  await find(ctx.els["#claims-switch"], (n) => n.tag === "button")[1].handlers.click();
+  same(ctx.routes.at(-1).query, { status: "approved" });
+
+  // an error is shown
+  ctx = await load((m, p) => (p === "/admin/inventory" ? reply(200, { ...PAGE, role: "owner" }) : reply(409, { ok: false, error: "This claim changed; reload." })));
+  await ctx.els["#tab-claims"].handlers.click();
+  assert.equal(ctx.els["#notice"].textContent, "This claim changed; reload.");
+
+  // contributors: delete asks first
+  ctx = await load(respond("owner"));
+  await ctx.els["#tab-contributors"].handlers.click();
+  assert.equal(ctx.routes[1].p, "/admin/contributors");
+  const row = ctx.els["#contributors-rows"].children[0];
+  assert.deepEqual(cells(row).slice(0, 4), ["j••••@example.com", cells(row)[1], "-", "2"]);
+  find(row, (n) => n.tag === "button")[0].handlers.click();
+  assert.equal(ctx.routes.filter((r) => r.method === "POST").length, 0);
+  await find(row, (n) => n.tag === "button").find((b) => b.textContent === "Yes").handlers.click();
+  assert.equal(ctx.routes.filter((r) => r.method === "POST").at(-1).p, "/admin/contributors/9/delete");
+  assert.equal(ctx.els["#notice"].textContent, "Account deleted");
+}
+
 (async () => {
   // the sandbox has no modal dialogs, markup injection, network or storage
   for (const bad of [/\b(confirm|alert|prompt)\s*\(/, /innerHTML|insertAdjacentHTML/, /\beval\s*\(/, /hatamoto\.host/, /localStorage/, /\bfetch\s*\(/, /100vh/, /\.download\b|download=|saveAs|createObjectURL/]) {
@@ -462,6 +540,7 @@ async function alertsTab() {
   await enquiriesTab();
   await mapTab();
   await alertsTab();
+  await claimsTab();
 
   console.log("ui_test: ok");
 })().catch((e) => { console.error(e); process.exit(1); });

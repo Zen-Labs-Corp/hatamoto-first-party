@@ -198,13 +198,17 @@ func TestStructureCheckerRules(t *testing.T) {
 	}
 }
 
-// Every section of the plugin obeys the host's structural rules.
+// Every section and partial of the plugin obeys the host's structural rules.
 func TestSectionsObeyHostStructure(t *testing.T) {
 	files, err := filepath.Glob("sections/*.html")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no sections found: %v", err)
 	}
-	for _, file := range files {
+	partials, err := filepath.Glob("partials/*.html")
+	if err != nil || len(partials) == 0 {
+		t.Fatalf("no partials found: %v", err)
+	}
+	for _, file := range append(files, partials...) {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)

@@ -15,8 +15,8 @@ func onFormSubmitted(ev sdk.FormSubmittedEvent) error {
 	if !isEnquiryForm(s, ev.FormSlug) || ev.SubmissionID == "" || len(ev.SubmissionID) > maxRefID {
 		return nil
 	}
-	rt, entry := routeFor(s, ev.SourcePath)
 	kind := kindFor(s, ev.FormSlug, ev.Fields)
+	rt, entry := routeFor(s, ev.SourcePath, kind)
 	id, fresh, err := insertEnquiry(ev.SubmissionID, ev.FormSlug, rt, kind)
 	if err == nil && !fresh {
 		return nil // the same delivery again: no second mail

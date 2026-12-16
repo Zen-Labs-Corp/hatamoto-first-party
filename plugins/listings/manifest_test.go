@@ -17,6 +17,7 @@ type manifestFile struct {
 	Name         string   `json:"name"`
 	Version      string   `json:"version"`
 	SDK          string   `json:"sdk"`
+	Cookies      []string `json:"cookies"`
 	Description  string   `json:"description"`
 	Permissions  []string `json:"permissions"`
 	AllowedHosts []string `json:"allowed_hosts"`
@@ -144,10 +145,17 @@ var creditSettings = map[string]any{"credit_fees": float64(0), "credit_final_pay
 
 var paymentSettings = map[string]any{"payment_deposit_percent": float64(10), "payment_rate_percent": float64(5), "payment_years": float64(25)}
 
+// contributorSettings are the contributor and claim settings with their defaults.
+var contributorSettings = map[string]any{"signin_minutes": float64(15), "session_days": float64(30), "claim_max_managers": float64(3),
+	"claim_code_minutes": float64(15), "claim_code_tries": float64(5), "claim_auto_approve": "listed_and_domain", "claim_refused_domains": ""}
+
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.8.0" {
+	if m.Name != "listings" || m.Version != "0.9.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
+	}
+	if !slices.Equal(m.Cookies, []string{"sid"}) {
+		t.Errorf("cookies = %v, want [sid]", m.Cookies)
 	}
 	if m.Description != contractDescription {
 		t.Errorf("description = %q", m.Description)
@@ -167,14 +175,14 @@ func TestManifest(t *testing.T) {
 	if m.UI.Title != "Listings" || !slices.Equal(m.UI.Roles, []string{"owner", "editor"}) {
 		t.Errorf("ui = %+v", m.UI)
 	}
-	if len(m.Cron) != 4 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "geocode" || m.Cron[1].Every != "5m" || m.Cron[2].Name != "alerts" || m.Cron[2].Every != "15m" || m.Cron[3].Name != "catchup" || m.Cron[3].Every != "1m" {
-		t.Errorf("cron = %+v, want maintain every 1h, geocode every 5m, alerts every 15m and catchup every 1m", m.Cron)
+	if len(m.Cron) != 5 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "geocode" || m.Cron[1].Every != "5m" || m.Cron[2].Name != "alerts" || m.Cron[2].Every != "15m" || m.Cron[3].Name != "catchup" || m.Cron[3].Every != "1m" || m.Cron[4].Name != "contributors" || m.Cron[4].Every != "1h" {
+		t.Errorf("cron = %+v, want maintain every 1h, geocode every 5m, alerts every 15m, catchup every 1m and contributors every 1h", m.Cron)
 	}
 	if len(m.Limits.HookTimeouts) != 4 || m.Limits.HookTimeouts["form.submitted"] != 9000 || m.Limits.HookTimeouts["render.page"] != 500 || m.Limits.HookTimeouts["builder.data"] != 500 {
 		t.Errorf("hook_timeouts_ms = %v, want form.submitted 9000, render.page 500, on_cron_geocode and builder.data 500", m.Limits.HookTimeouts)
 	}
-	if !slices.Equal(m.Funcs, []string{"geo", "payment", "credit_statement"}) {
-		t.Errorf("funcs = %v, want [geo payment credit_statement]", m.Funcs)
+	if !slices.Equal(m.Funcs, []string{"geo", "payment", "credit_statement", "claimed"}) {
+		t.Errorf("funcs = %v, want [geo payment credit_statement claimed]", m.Funcs)
 	}
 	wantRoutes := []string{
 		"GET /admin/status", "GET /admin/inventory", "GET /admin/inventory.csv",
@@ -182,7 +190,10 @@ func TestManifest(t *testing.T) {
 		"GET /admin/enquiries.csv", "GET /admin/geocode", "POST /admin/geocode/{id}", "GET /ics/{token}",
 		"POST /alerts", "GET /alerts/confirm/{token}", "POST /alerts/confirm", "POST /alerts/update",
 		"GET /alerts/unsubscribe/{token}", "POST /alerts/unsubscribe",
-		"GET /payment", "GET /admin/alerts", "POST /admin/alerts/{id}/delete",
+		"GET /payment",
+		"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me",
+		"GET /admin/alerts", "POST /admin/alerts/{id}/delete",
+		"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}",
 	}
 	var gotRoutes []string
 	for _, r := range m.Routes {
@@ -191,12 +202,14 @@ func TestManifest(t *testing.T) {
 		wantRoles := []string{"owner", "editor"}
 		switch route {
 		case "GET /ics/{token}", "GET /payment", "POST /alerts", "GET /alerts/confirm/{token}", "POST /alerts/confirm", "POST /alerts/update",
-			"GET /alerts/unsubscribe/{token}", "POST /alerts/unsubscribe":
+			"GET /alerts/unsubscribe/{token}", "POST /alerts/unsubscribe",
+			"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me":
 			if !r.Public || len(r.Roles) != 0 {
 				t.Errorf("route %s: public %v roles %v, want public without roles", route, r.Public, r.Roles)
 			}
 			continue
-		case "GET /admin/enquiries.csv", "GET /admin/alerts", "POST /admin/alerts/{id}/delete":
+		case "GET /admin/enquiries.csv", "GET /admin/alerts", "POST /admin/alerts/{id}/delete",
+			"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}":
 			wantRoles = []string{"owner"}
 		}
 		if r.Public {
@@ -215,8 +228,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 54 {
-		t.Errorf("%d settings, want 54", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 61 {
+		t.Errorf("%d settings, want 61", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
@@ -278,6 +291,11 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("credit setting %q = %+v, want default %v", k, p, def)
 		}
 	}
+	for k, def := range contributorSettings {
+		if p, ok := m.Settings.Properties[k]; !ok || p.Default != def {
+			t.Errorf("contributor setting %q = %+v, want default %v", k, p, def)
+		}
+	}
 	if p := m.Settings.Properties["credit_apr"]; p.Default != nil {
 		t.Errorf("credit_apr has a default %v: unset must hide the example", p.Default)
 	}
@@ -285,12 +303,13 @@ func TestManifestSettings(t *testing.T) {
 		_, alert := alertSettings[k]
 		_, payment := paymentSettings[k]
 		_, credit := creditSettings[k]
+		_, contributor := contributorSettings[k]
 		_, scaffold := scaffoldSettings[k]
 		_, refs := refSettings[k]
 		_, enquiry := enquirySettings[k]
 		_, search := searchSettings[k]
 		_, mapped := mapSettings[k]
-		if !scaffold && !enquiry && !search && !mapped && !refs && !alert && !payment && !credit && k != "credit_apr" {
+		if !scaffold && !enquiry && !search && !mapped && !refs && !alert && !payment && !credit && !contributor && k != "credit_apr" {
 			t.Errorf("unexpected setting %q", k)
 		}
 		if p.WriteOnly != (k == "geocoder_key") {
@@ -445,7 +464,7 @@ func readFile(t *testing.T, name string) string {
 // other page), and the section template ships in the same release.
 func TestManifestRenderPage(t *testing.T) {
 	m := loadManifest(t)
-	if !m.RenderPage.FullBlocks || !slices.Equal(m.RenderPage.Sections, []string{"listing_search", "listing_map", "listing_alerts", "payment_estimate"}) {
+	if !m.RenderPage.FullBlocks || !slices.Equal(m.RenderPage.Sections, []string{"listing_search", "listing_map", "listing_alerts", "payment_estimate", "contributor_dashboard"}) {
 		t.Errorf("render_page = %+v", m.RenderPage)
 	}
 	wantQuery := []string{"q", "min", "max", "area", "type", "sort", "page", "f1", "f2", "f3", "f4", "f5", "f6", "view", "t", "near"}

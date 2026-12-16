@@ -71,6 +71,7 @@ var (
 	attrNameRe   = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 	formSlugRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 	alertsPathRe = regexp.MustCompile(`^/[A-Za-z0-9/_-]{0,200}$`)
+	domainRe     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 )
 
 // settings is the plugin's configuration with every value checked.
@@ -101,6 +102,14 @@ type settings struct {
 	DigestPerRun     int    // alert mails one cron run may send, 1..200
 	PerVisitorDay    int    // alert sign-ups per addr_key and day, 1..100
 	PerNetworkDay    int    // alert sign-ups per net_key and day, 1..1000
+
+	SigninMinutes    int      // signin_minutes, 5..60
+	SessionDays      int      // session_days, 1..365
+	ClaimMaxManagers int      // claim_max_managers, 1..10
+	ClaimCodeMinutes int      // claim_code_minutes, 5..60
+	ClaimCodeTries   int      // claim_code_tries, 3..10
+	ClaimAutoApprove string   // listed_and_domain | listed | none
+	ClaimRefused     []string // claim_refused_domains: extra domains, lower-case
 
 	Replies map[string]string // kind -> auto-reply text, only the kinds the owner set
 
@@ -141,7 +150,9 @@ func defaultSettings() settings {
 		DefaultPrecision: "area", AreaRadiusM: defaultAreaRadius, TileURL: defaultTileURL,
 		TileCredit: defaultTileCredit, Geocoder: "nominatim",
 		AlertsPath: defaultAlertsPath, AlertFrequency: "daily", DigestPerRun: 50, PerVisitorDay: 5, PerNetworkDay: 20,
-		PayDepositPct: 10, PayRatePct: 5, PayYears: 25,
+		SigninMinutes: 15, SessionDays: 30, ClaimMaxManagers: 3, ClaimCodeMinutes: 15, ClaimCodeTries: 5,
+		ClaimAutoApprove: "listed_and_domain",
+		PayDepositPct:    10, PayRatePct: 5, PayYears: 25,
 		CreditTerms: []int{24, 36, 48, 60}, CreditMinDepositPct: 10,
 	}
 }
@@ -243,6 +254,25 @@ func readSettings() (settings, bool) {
 	if n, ok := intInRange(raw["alerts_per_network_day"], 1, 1000); ok {
 		s.PerNetworkDay = n
 	}
+	if n, ok := intInRange(raw["signin_minutes"], 5, 60); ok {
+		s.SigninMinutes = n
+	}
+	if n, ok := intInRange(raw["session_days"], 1, 365); ok {
+		s.SessionDays = n
+	}
+	if n, ok := intInRange(raw["claim_max_managers"], 1, 10); ok {
+		s.ClaimMaxManagers = n
+	}
+	if n, ok := intInRange(raw["claim_code_minutes"], 5, 60); ok {
+		s.ClaimCodeMinutes = n
+	}
+	if n, ok := intInRange(raw["claim_code_tries"], 3, 10); ok {
+		s.ClaimCodeTries = n
+	}
+	if v := text("claim_auto_approve"); v == "listed_and_domain" || v == "listed" || v == "none" {
+		s.ClaimAutoApprove = v
+	}
+	s.ClaimRefused = parseDomains(text("claim_refused_domains"))
 	if n, ok := intInRange(raw["payment_deposit_percent"], 0, 95); ok {
 		s.PayDepositPct = n
 	}
@@ -385,6 +415,25 @@ func parseStatuses(text string) []string {
 		}
 		seen[v] = true
 		out = append(out, v)
+	}
+	return out
+}
+
+// maxRefusedDomains caps claim_refused_domains.
+const maxRefusedDomains = 200
+
+// parseDomains reads a comma list of domains: lower-cased, invalid and
+// repeated entries dropped, at most maxRefusedDomains kept.
+func parseDomains(text string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, part := range strings.Split(text, ",") {
+		d := strings.ToLower(strings.TrimSpace(part))
+		if !domainRe.MatchString(d) || len(d) > 253 || seen[d] || len(out) == maxRefusedDomains {
+			continue
+		}
+		seen[d] = true
+		out = append(out, d)
 	}
 	return out
 }

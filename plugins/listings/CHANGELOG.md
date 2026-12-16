@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
 - New settings `category_attr`, `hours_attr`, `schema_type_attr` and `summary_attr`: the entry attributes that hold category references, opening hours, the structured-data type of a category and the short summary.
 - New query key `near` (16 of 16, the host maximum).
@@ -18,6 +18,15 @@
 - Enquiries tab: rows of other kinds show "Book a time" instead of "Confirm viewing", and the column reads "Appointment" when the site has kinds beyond viewing, info and offer. The Inventory column "Viewings" is now "Booked".
 - Digest and renewal mails carry a `List-Unsubscribe` header when the site address is https.
 - README: the representative example of credit lists ten items (nine always, the last monthly payment when it differs, the optional final payment adds one).
+- Contributors: sign in with an email link (single use, `signin_minutes`), a session cookie `sid` (`session_days`), "Sign out" and "Sign out everywhere", and deletion of the own account.
+- Claims: an entry is claimed with a six-digit code sent to its listed email or to an address at its website domain, or by a manual check the owner decides. Free-mail, social and site-builder hosts never receive a code. A wrong code is counted and the claim is locked for 24 hours after `claim_code_tries` tries. `claim_auto_approve` chooses which verified claims need no owner; an entry has at most `claim_max_managers` managers.
+- New section `contributor_dashboard` (sign-in, claim steps and account view), new template func `claimed` and new partial `claim_badge`.
+- Enquiries about a claimed entry are mailed to its managers only; an entry with no manager keeps the contact person, then the owner order. Reports never go to managers.
+- The admin page has the tabs Claims (approve, reject, revoke, transfer) and Contributors (delete).
+- New cookie `sid` (declared in the manifest) and new settings `signin_minutes`, `session_days`, `claim_max_managers`, `claim_code_minutes`, `claim_code_tries`, `claim_auto_approve` and `claim_refused_domains`.
+- New hourly job `contributors`: deletes sign-in tokens and codes 24 hours after expiry, expired sessions, notes and ended claims 30 days after the decision and unused accounts 30 days after the last sign-in, and re-derives the claimed mark.
+- Adds migration `102`.
+- Adds the dependency golang.org/x/net (public suffix list).
 - No new permission.
 
 ## 0.8.0

@@ -9,7 +9,7 @@ import (
 
 func TestReadmeSections(t *testing.T) {
 	readme := readFile(t, "README.md")
-	for _, h := range []string{"Use", "Enquiries", "Search", "Map", "Alerts", "Builder sources", "Payment estimate", "Structured data", "Mail", "Settings", "Permissions", "Data kept", "Index updates", "Inventory", "Limits", "Contract", "Build", "License"} {
+	for _, h := range []string{"Use", "Enquiries", "Search", "Map", "Alerts", "Contributors", "Builder sources", "Payment estimate", "Structured data", "Mail", "Settings", "Permissions", "Data kept", "Index updates", "Inventory", "Limits", "Contract", "Build", "License"} {
 		if !strings.Contains(readme, "\n## "+h+"\n") {
 			t.Errorf("README has no %q section", h)
 		}
@@ -129,6 +129,61 @@ func TestReadmeExplainsAlertColumns(t *testing.T) {
 	}
 }
 
+// Data kept names every column of the six contributor tables of migration 102
+// under the table's own paragraph, and states each retention in words.
+func TestReadmeExplainsContributorColumns(t *testing.T) {
+	sql, err := os.ReadFile("migrations/102_contributors.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, after, ok := strings.Cut(readFile(t, "README.md"), "\n## Data kept\n")
+	if !ok {
+		t.Fatal("README has no Data kept section")
+	}
+	section, _, _ := strings.Cut(after, "\n## ")
+	tables := []string{"lst_contributors", "lst_signin_tokens", "lst_sessions", "lst_claims", "lst_claim_notes", "lst_claim_codes"}
+	cols := 0
+	for i, table := range tables {
+		start := strings.Index(section, "The table `"+table+"` ")
+		if start < 0 {
+			t.Fatalf("README Data kept has no paragraph for %s", table)
+		}
+		block := section[start:]
+		if i+1 < len(tables) {
+			if end := strings.Index(block, "The table `"+tables[i+1]+"` "); end > 0 {
+				block = block[:end]
+			}
+		} else if end := strings.Index(block, "\nRetention of contributor data"); end > 0 {
+			block = block[:end]
+		}
+		if !strings.Contains(section, "| `"+table+"` |") {
+			t.Errorf("README retention table has no row for %s", table)
+		}
+		body := regexp.MustCompile(`(?s)CREATE TABLE ` + table + ` \((.*?)\n\);`).FindStringSubmatch(string(sql))
+		if body == nil {
+			t.Fatalf("no %s table in 102_contributors.sql", table)
+		}
+		for _, line := range strings.Split(body[1], "\n") {
+			f := strings.Fields(line)
+			if len(f) == 0 || f[0] == "PRIMARY" || f[0] == "CHECK" {
+				continue
+			}
+			cols++
+			if !strings.Contains(block, "- `"+strings.TrimSuffix(f[0], ",")+"`") && !strings.Contains(block, "`"+strings.TrimSuffix(f[0], ",")+"`, ") && !strings.Contains(block, ", `"+strings.TrimSuffix(f[0], ",")+"`") {
+				t.Errorf("README Data kept does not explain %s.%s", table, f[0])
+			}
+		}
+	}
+	if cols != 5+7+5+14+3+4 {
+		t.Errorf("columns parsed = %d, want 38", cols)
+	}
+	for _, word := range []string{"| Table | Holds | Why | Kept |", "24 hours", "30 days", "session_days", "data.seal", "contributors, contact, owner or none"} {
+		if !strings.Contains(section, word) {
+			t.Errorf("README Data kept lacks %q", word)
+		}
+	}
+}
+
 // The README explains client.key and lists the alert settings in the Alerts
 // section's words.
 func TestReadmeAndChangelogCoverAlerts(t *testing.T) {
@@ -165,7 +220,7 @@ func TestReadmeAndChangelogCoverBlocks(t *testing.T) {
 
 // The 0.7.0 release is described: version, changelog, props, markup and kv keys.
 func TestReadmeAndChangelogCoverFacets(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.8.0" {
+	if m := loadManifest(t); m.Version != "0.9.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -190,7 +245,7 @@ func TestReadmeAndChangelogCoverFacets(t *testing.T) {
 
 // The 0.8.0 release is described: version, changelog, settings, func and mode.
 func TestReadmeAndChangelogCoverFormsCredit(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.8.0" {
+	if m := loadManifest(t); m.Version != "0.9.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -208,5 +263,32 @@ func TestReadmeAndChangelogCoverFormsCredit(t *testing.T) {
 	}
 	if !strings.Contains(readFile(t, "CONTRACT.md"), "\n## 18. Forms and credit additions\n") {
 		t.Error("CONTRACT has no section 18")
+	}
+}
+
+// The 0.9.0 release is described: version, changelog and the README sections of
+// contributors, with the cookie, settings, job and migration named.
+func TestReadmeAndChangelogCoverContributors(t *testing.T) {
+	if m := loadManifest(t); m.Version != "0.9.0" {
+		t.Fatalf("version = %s", m.Version)
+	}
+	log := readFile(t, "CHANGELOG.md")
+	if !strings.Contains(log, "\n## 0.9.0\n") || strings.Contains(log, "## Unreleased") {
+		t.Error("CHANGELOG has no 0.9.0 entry, or still has Unreleased")
+	}
+	for _, key := range []string{"contributor_dashboard", "claimed", "claim_badge", "`sid`", "signin_minutes", "session_days", "claim_max_managers", "claim_code_minutes", "claim_code_tries", "claim_auto_approve", "claim_refused_domains", "`contributors`", "migration `102`", "golang.org/x/net", "No new permission."} {
+		if !strings.Contains(log, key) {
+			t.Errorf("CHANGELOG does not mention %s", key)
+		}
+	}
+	readme := readFile(t, "README.md")
+	for _, key := range []string{"contributor_dashboard", "claim_badge", "hmp_listings_sid", "claim_refused_domains", "Sign out everywhere", "/claim?t=", "10 per visitor"} {
+		if !strings.Contains(readme, key) {
+			t.Errorf("README does not mention %s", key)
+		}
+	}
+	contract := readFile(t, "CONTRACT.md")
+	if !strings.Contains(contract, "\n## 20. Contributors and claims\n") || !strings.Contains(contract, "POST /c/link") {
+		t.Error("CONTRACT has no section 20")
 	}
 }

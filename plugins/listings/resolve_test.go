@@ -58,7 +58,7 @@ func TestRouteForSourcePaths(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			h := entryHost(t, paths, ids, "owner@example.com")
-			rt, _ := routeFor(loadSettings(), c.path)
+			rt, _ := routeFor(loadSettings(), c.path, "")
 			if rt.Kind != c.kind || rt.To != c.to {
 				t.Errorf("route = %+v, want %s %s", rt, c.kind, c.to)
 			}
@@ -96,7 +96,7 @@ func TestRouteForEntryAndContactGates(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			h := entryHost(t, map[string]string{"/entries/orchard-row": c.entry}, map[string]string{"c1": c.contact}, "owner@example.com")
-			rt, _ := routeFor(loadSettings(), "/entries/orchard-row")
+			rt, _ := routeFor(loadSettings(), "/entries/orchard-row", "")
 			want := "owner@example.com"
 			if c.kind == "contact" {
 				want = "jo@example.com"
@@ -113,7 +113,7 @@ func TestRouteForEntryAndContactGates(t *testing.T) {
 
 func TestRouteForBlankOwnerIsNone(t *testing.T) {
 	h := entryHost(t, map[string]string{}, map[string]string{}, "")
-	rt, e := routeFor(loadSettings(), "/about")
+	rt, e := routeFor(loadSettings(), "/about", "")
 	if rt.Kind != "none" || rt.To != "" || e != nil {
 		t.Errorf("route = %+v entry %v", rt, e)
 	}
@@ -123,7 +123,7 @@ func TestRouteForBlankOwnerIsNone(t *testing.T) {
 func TestRouteForHostUnavailable(t *testing.T) {
 	h := newFakeHost(t)
 	h.settings = `{"owner_email":"owner@example.com"}`
-	rt, _ := routeFor(loadSettings(), "/entries/orchard-row")
+	rt, _ := routeFor(loadSettings(), "/entries/orchard-row", "")
 	if rt.Kind != "owner" || rt.To != "owner@example.com" {
 		t.Errorf("route = %+v", rt)
 	}
@@ -131,7 +131,7 @@ func TestRouteForHostUnavailable(t *testing.T) {
 
 func TestRouteForEntityID(t *testing.T) {
 	entryHost(t, map[string]string{"/entries/orchard-row": orchardEntry}, map[string]string{"c1": personJo}, "")
-	rt, e := routeFor(loadSettings(), "/entries/orchard-row")
+	rt, e := routeFor(loadSettings(), "/entries/orchard-row", "")
 	if rt.EntityID != "e1" || rt.ContactID != "c1" || e == nil || e.Name != "4 Orchard Row" {
 		t.Errorf("route = %+v entry %+v", rt, e)
 	}

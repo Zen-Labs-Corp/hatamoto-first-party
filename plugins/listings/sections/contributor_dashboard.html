@@ -1,0 +1,44 @@
+{{define "section-contributor_dashboard"}}{{$c := .Content}}{{if $c.lst}}{{$l := $c.lst}}<section class="lst lst-dash">
+{{with $l.message}}<p class="lst-dash-message" role="status">{{.}}</p>{{end}}
+{{with $l.signin}}<form method="post" action="{{$l.base}}/signin" class="lst-dash-signin">
+<h2 class="lst-dash-title">{{.title}}</h2>
+<label>{{.email_label}} <input type="email" name="email" required maxlength="254" autocomplete="email"></label>
+<input type="hidden" name="b" value="{{$l.b}}">
+<button type="submit">{{.send}}</button>
+<p class="lst-dash-note">{{.note}}</p>
+</form>{{end}}
+{{with $l.finish}}<form method="post" action="{{$l.base}}/link" class="lst-dash-finish">
+<h2 class="lst-dash-title">{{.title}}</h2>
+<input type="hidden" name="t" value="{{.t}}">
+<button type="submit">{{.button}}</button>
+</form>{{end}}
+{{with $l.me}}<p class="lst-dash-me">{{.label}} {{.email}}</p>
+<form method="post" action="{{$l.base}}/signout" class="lst-dash-signout"><input type="hidden" name="b" value="{{$l.b}}"><input type="hidden" name="c" value="{{$l.c}}"><button type="submit">{{.signout}}</button></form>
+{{end}}
+{{with $l.claim}}{{$cl := .}}<div class="lst-dash-claim">
+<h2 class="lst-dash-title">{{.title}}</h2>
+{{with .done}}<p class="lst-dash-done">{{.}}</p>{{end}}
+{{with .methods}}<form method="post" action="{{$l.base}}/claim">
+<p>{{$cl.how}}</p>
+{{range .}}<label>{{if .on}}<input type="radio" name="method" value="{{.v}}" checked>{{else}}<input type="radio" name="method" value="{{.v}}">{{end}} {{.l}}</label>
+{{end}}<label>{{$cl.note_label}} <input type="text" name="note" maxlength="1000"></label>
+<input type="hidden" name="b" value="{{$l.b}}"><input type="hidden" name="c" value="{{$l.c}}">
+<button type="submit">{{$cl.send}}</button>
+</form>{{end}}
+{{with .code}}<form method="post" action="{{$l.base}}/claim/code">
+<h3>{{.title}}</h3>
+<p>{{.note}}</p>
+<label>{{.label}} <input type="text" name="code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></label>
+<input type="hidden" name="b" value="{{$l.b}}"><input type="hidden" name="c" value="{{$l.c}}">
+<button type="submit">{{.confirm}}</button>
+</form>{{end}}
+<p class="lst-dash-note">{{.fairness}}</p>
+</div>{{end}}
+{{with $l.dash}}<div class="lst-dash-list">
+<h2 class="lst-dash-title">{{.title}}</h2>
+{{if .claims}}<ul>{{range .claims}}<li class="lst-dash-item"><a href="{{.href}}">{{.name}}</a> <span class="lst-dash-state">{{.state}}</span>{{with .messages}} <span class="lst-dash-messages">{{.}}</span>{{end}}{{with .rating}} <span class="lst-dash-rating">{{.}}</span>{{end}}</li>
+{{end}}</ul>{{else}}<p>{{.empty}}</p>{{end}}
+</div>{{end}}
+{{with $l.me}}<form method="post" action="{{$l.base}}/signout-all" class="lst-dash-signout-all"><input type="hidden" name="b" value="{{$l.b}}"><input type="hidden" name="c" value="{{$l.c}}"><button type="submit">{{.signout_all}}</button></form>
+<form method="post" action="{{$l.base}}/delete-me" class="lst-dash-delete"><label><input type="checkbox" name="confirm" value="1" required> {{.delete_confirm}}</label> <input type="hidden" name="b" value="{{$l.b}}"><input type="hidden" name="c" value="{{$l.c}}"><button type="submit">{{.delete}}</button></form>{{end}}
+</section>{{end}}{{end}}
