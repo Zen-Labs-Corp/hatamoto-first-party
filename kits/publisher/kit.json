@@ -1,6 +1,6 @@
 {
   "name": "publisher",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "kit": 1,
   "sdk": "^0.31",
   "title": "Publisher",
@@ -456,10 +456,6 @@
         {
           "label": "Support us",
           "url": "/support"
-        },
-        {
-          "label": "Account",
-          "url": "/account"
         },
         {
           "label": "RSS",
