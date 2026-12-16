@@ -1,0 +1,130 @@
+package main
+
+import (
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func loadWith(t *testing.T, doc string) settings {
+	t.Helper()
+	h := newFakeHost(t)
+	h.settings = doc
+	s, ok := loadSettings()
+	if !ok {
+		t.Fatal("loadSettings reported a host failure")
+	}
+	return s
+}
+
+func TestSettingsDefaults(t *testing.T) {
+	s := loadWith(t, `{}`)
+	if !reflect.DeepEqual(s, defaultSettings()) {
+		t.Errorf("defaults = %+v", s)
+	}
+	if s.Currency != "GBP" || s.Min != 1 || s.Max != 10000 || s.NotifyMode != "daily" ||
+		s.RetentionYears != 7 || s.MaxSessions != 20 || s.StatementText != defaultStatement {
+		t.Errorf("defaults = %+v", s)
+	}
+	if !reflect.DeepEqual(s.Frequencies, []string{"monthly", "one_off"}) {
+		t.Errorf("frequencies = %v", s.Frequencies)
+	}
+	if len(s.PresetsOneOff) != 3 || len(s.PresetsMonthly) != 3 || s.stripeReady() {
+		t.Errorf("presets %v %v, ready %v", s.PresetsOneOff, s.PresetsMonthly, s.stripeReady())
+	}
+}
+
+func TestSettingsHostFailure(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `[1]`
+	if s, ok := loadSettings(); !ok || !reflect.DeepEqual(s, defaultSettings()) {
+		t.Errorf("malformed document: ok=%v", ok)
+	}
+	orig := callHost
+	t.Cleanup(func() { callHost = orig })
+	callHost = func(string, any, any) error { return errors.New("down") }
+	if s, ok := loadSettings(); ok || !reflect.DeepEqual(s, defaultSettings()) {
+		t.Errorf("host error: ok=%v", ok)
+	}
+}
+
+func TestSettingsClamps(t *testing.T) {
+	cases := []struct {
+		name, doc string
+		check     func(settings) bool
+	}{
+		{"min below 1", `{"min_amount":0}`, func(s settings) bool { return s.Min == 1 }},
+		{"max below min", `{"min_amount":50,"max_amount":20}`, func(s settings) bool { return s.Min == 50 && s.Max == 50 }},
+		{"bad max type", `{"max_amount":"x"}`, func(s settings) bool { return s.Max == 10000 }},
+		{"presets filtered", `{"min_amount":20,"max_amount":60}`, func(s settings) bool {
+			return len(s.PresetsOneOff) == 2 && s.PresetsOneOff[0].Amount == 25 && len(s.PresetsMonthly) == 1
+		}},
+		{"presets capped", `{"presets":{"one_off":[{"amount":1},{"amount":2},{"amount":3},{"amount":4},{"amount":5},{"amount":6},{"amount":7}]}}`,
+			func(s settings) bool { return len(s.PresetsOneOff) == 6 && s.PresetsOneOff[5].Amount == 6 }},
+		{"bad currency", `{"currency":"gbp"}`, func(s settings) bool { return s.Currency == "GBP" }},
+		{"currency", `{"currency":"JPY"}`, func(s settings) bool { return s.Currency == "JPY" }},
+		{"sessions out of range", `{"max_sessions_per_minute":5000}`, func(s settings) bool { return s.MaxSessions == 20 }},
+		{"sessions", `{"max_sessions_per_minute":3}`, func(s settings) bool { return s.MaxSessions == 3 }},
+		{"retention out of range", `{"retention_years":11}`, func(s settings) bool { return s.RetentionYears == 7 }},
+		{"notify mode", `{"notify_mode":"each"}`, func(s settings) bool { return s.NotifyMode == "each" }},
+		{"bad notify mode", `{"notify_mode":"hourly"}`, func(s settings) bool { return s.NotifyMode == "daily" }},
+		{"notify email", `{"notify_email":"a@b.example"}`, func(s settings) bool { return s.NotifyEmail == "a@b.example" }},
+		{"bad notify email", `{"notify_email":"a b@c"}`, func(s settings) bool { return s.NotifyEmail == "" }},
+		{"frequencies", `{"frequencies":["one_off","one_off","daily","yearly"]}`, func(s settings) bool {
+			return reflect.DeepEqual(s.Frequencies, []string{"one_off", "yearly"})
+		}},
+		{"no valid frequency", `{"frequencies":["daily"]}`, func(s settings) bool { return len(s.Frequencies) == 2 }},
+		{"empty statement kept", `{"statement_text":""}`, func(s settings) bool { return s.StatementText == "" }},
+		{"long statement capped", `{"statement_text":"` + strings.Repeat("x", 600) + `"}`, func(s settings) bool { return len(s.StatementText) == 500 }},
+		{"status", `{"nonprofit_status":"UKTrust"}`, func(s settings) bool { return s.NonprofitStatus == "UKTrust" }},
+		{"bad status", `{"nonprofit_status":"a b"}`, func(s settings) bool { return s.NonprofitStatus == "" }},
+		{"designation types", `{"designation_types":["campaign","Bad","campaign"]}`, func(s settings) bool {
+			return reflect.DeepEqual(s.DesignationTypes, []string{"campaign"})
+		}},
+	}
+	for _, c := range cases {
+		if s := loadWith(t, c.doc); !c.check(s) {
+			t.Errorf("%s: %s gave %+v", c.name, c.doc, s)
+		}
+	}
+}
+
+func TestFundsAlwaysStartWithWhereMostNeeded(t *testing.T) {
+	s := loadWith(t, `{}`)
+	if f := s.funds(); len(f) != 1 || f[0] != (fund{"where_most_needed", "Where most needed"}) {
+		t.Errorf("funds = %v", f)
+	}
+	s = loadWith(t, `{"funds":[
+		{"slug":"roof","label":"Roof repair"},
+		{"slug":"where_most_needed","label":"Mine"},
+		{"slug":"roof","label":"Again"},
+		{"slug":"Bad","label":"x"},
+		{"slug":"nolabel","label":" "},
+		{"slug":"well","label":"Clean water"}]}`)
+	want := []fund{{"where_most_needed", "Where most needed"}, {"roof", "Roof repair"}, {"well", "Clean water"}}
+	if got := s.funds(); !reflect.DeepEqual(got, want) {
+		t.Errorf("funds = %v, want %v", got, want)
+	}
+}
+
+func TestStripeReady(t *testing.T) {
+	const key, hook = "sk_test_abcdefghij12", "whsec_abcdefghij12"
+	cases := []struct {
+		name, doc string
+		want      bool
+	}{
+		{"both", `{"stripe_secret_key":"` + key + `","stripe_webhook_secret":"` + hook + `"}`, true},
+		{"restricted live key", `{"stripe_secret_key":"rk_live_abcdefghij12","stripe_webhook_secret":"` + hook + `"}`, true},
+		{"no hook", `{"stripe_secret_key":"` + key + `"}`, false},
+		{"bad key", `{"stripe_secret_key":"pk_test_abcdefghij12","stripe_webhook_secret":"` + hook + `"}`, false},
+		{"short key", `{"stripe_secret_key":"sk_test_abc","stripe_webhook_secret":"` + hook + `"}`, false},
+		{"bad hook", `{"stripe_secret_key":"` + key + `","stripe_webhook_secret":"whsec_ab"}`, false},
+		{"none", `{}`, false},
+	}
+	for _, c := range cases {
+		if got := loadWith(t, c.doc).stripeReady(); got != c.want {
+			t.Errorf("%s: stripeReady = %v", c.name, got)
+		}
+	}
+}
