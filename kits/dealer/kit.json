@@ -1025,6 +1025,14 @@
               "default": "newest"
             },
             "per_page": 6,
+            "text": {
+              "count": "{n} cars",
+              "count_one": "1 car",
+              "none": "No cars match",
+              "q_label": "Search",
+              "enquire": "Enquire"
+            },
+            "similar_path": "/used-cars",
             "labels": {
               "available": {
                 "label": "Available",
@@ -1263,7 +1271,8 @@
             "text": {
               "count": "{n} cars sold",
               "count_one": "1 car sold",
-              "none": "No sold cars yet"
+              "none": "No sold cars yet",
+              "similar": "See similar cars"
             },
             "similar_path": "/used-cars"
           }
