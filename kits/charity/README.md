@@ -77,7 +77,8 @@ On the command line this is `--grant popups:site.scripts`.
 ## Data kept
 
 Form answers (Volunteer application, Contact) stay in Hatamoto for 365 days and no IP address is
-stored. `donations` anonymises gifts after 7 years by default (you can choose 1 to 10 years) and keeps
+stored. Newsletter sign-ups have no retention period: subscribers are kept until you delete them
+(set a retention in Forms if you want one). `donations` anonymises gifts after 7 years by default (you can choose 1 to 10 years) and keeps
 Gift Aid declarations while they are in force plus 6 years. Background checks are recorded on a role as
 "needed for this role" and are never collected online. `form-alerts`, `subscriber-sync`,
 `share-buttons` and `popups` keep what their own READMEs list. If a number here differs from a plugin
@@ -93,7 +94,8 @@ slug, such as a `contact` form your site already has. A second apply prints
 ## Apply
 
 ```
-hatamoto kit apply charity                                  # fresh site
+hatamoto kit apply charity                                  # fresh site; add
+                                                            # --grant popups:site.scripts for the appeal bar
 hatamoto kit apply charity --activate-theme --homepage \
   --grant popups:site.scripts                               # existing site
 ```
