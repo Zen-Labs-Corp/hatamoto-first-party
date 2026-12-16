@@ -24,3 +24,8 @@ kasumi team_cards
 hinata hero
 hinata cta
 hinata entry_list
+# kazahana 1.3+: no sections dir for these; the publisher kit uses core's default-theme hero (the page
+# h1) and entry_list (the authors list), reached through the lookup chain. Props: hero: headline;
+# entry_list: schema, order, limit, display, showImage, showExcerpt, emptyText
+kazahana hero
+kazahana entry_list
