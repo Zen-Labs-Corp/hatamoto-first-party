@@ -1123,9 +1123,353 @@
           }
         }
       ]
+    },
+    {
+      "slug": "valuation",
+      "name": "Book a valuation",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Book a valuation",
+            "body": "<p>Tell us about your property and we will arrange a free valuation visit. Replace this text with your own.</p><p>[form slug=\"valuation\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "valuation-thanks",
+      "name": "Valuation requested",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Valuation requested",
+            "body": "<p>Thank you. Pick a time for your valuation visit below.</p>"
+          }
+        },
+        {
+          "type": "appointments",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "sell",
+      "name": "Sell",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Sell your home",
+            "body": "<p>Explain how you sell homes: your process, your marketing and what owners can expect. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "What is your home worth?",
+            "subheadline": "Find out what your home could sell for.",
+            "buttonText": "Book a valuation",
+            "buttonUrl": "/valuation"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "landlords",
+      "name": "Landlords",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Let your property",
+            "body": "<p>Explain how you let and manage homes: finding tenants, checks and management. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "What is your home worth?",
+            "subheadline": "Find out what your property could let for.",
+            "buttonText": "Book a valuation",
+            "buttonUrl": "/valuation"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "buying-guide",
+      "name": "Buying guide",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Buying guide",
+            "body": "<p>Walk buyers through the steps from search to keys. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "renting-guide",
+      "name": "Renting guide",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Renting guide",
+            "body": "<p>Walk tenants through the steps from search to move-in. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "team",
+      "name": "Team",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Meet the team",
+            "body": "<p>Introduce your agents. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "agent",
+            "order": "title",
+            "limit": 24,
+            "display": "cards",
+            "showImage": true
+          }
+        }
+      ]
+    },
+    {
+      "slug": "areas",
+      "name": "Areas",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Areas we cover",
+            "body": "<p>Describe the areas you work in. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "area",
+            "order": "title",
+            "limit": 24,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About us",
+            "body": "<p>Tell your story: who you are, how long you have worked here and what you stand for. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact us",
+            "body": "<p>Your office address, opening hours and phone number go here.</p><p>[form slug=\"contact\"]</p>"
+          }
+        },
+        {
+          "type": "listing_map",
+          "props": {
+            "mode": "point"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "alerts",
+      "name": "Property alerts",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Property alerts",
+            "body": "<p>Get an email when a new home matching your search comes on the market. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "listing_alerts",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "fees",
+      "name": "Fees",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Fees",
+            "body": "<h2>Fees for sellers</h2><p>Add your own details.</p><h2>Fees for landlords</h2><p>Add your own details.</p><h2>Fees for tenants</h2><p>Add your own details.</p><h2>Redress scheme</h2><p>Add your own details.</p><h2>Client money protection</h2><p>Add your own details.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "complaints",
+      "name": "Complaints",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Complaints",
+            "body": "<h2>How to complain</h2><p>Add your own details.</p><h2>Our response times</h2><p>Add your own details.</p><h2>Redress scheme</h2><p>Add your own details.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>Replace this text with your own privacy notice.</p><h2>Maps</h2><p>Our property maps load map tiles from OpenStreetMap (tile.openstreetmap.org), so your browser contacts that service when you view a map. Addresses are looked up with the geocoder we choose, OpenStreetMap Nominatim by default.</p><h2>Forms</h2><p>We keep what you send through our forms for 12 months.</p><h2>Everything else</h2><p>Add your own details.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "cookies",
+      "name": "Cookies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Cookies",
+            "body": "<p>Explain which cookies your site sets and why. Replace this text with your own.</p>"
+          }
+        }
+      ]
     }
   ],
-  "menus": [],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Buy",
+          "url": "/property-for-sale"
+        },
+        {
+          "label": "Rent",
+          "url": "/property-to-rent"
+        },
+        {
+          "label": "Sell",
+          "url": "/sell"
+        },
+        {
+          "label": "Landlords",
+          "url": "/landlords"
+        },
+        {
+          "label": "Valuation",
+          "url": "/valuation"
+        },
+        {
+          "label": "Team",
+          "url": "/team"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Areas",
+          "url": "/areas"
+        },
+        {
+          "label": "Sold",
+          "url": "/sold"
+        },
+        {
+          "label": "Buying guide",
+          "url": "/buying-guide"
+        },
+        {
+          "label": "Renting guide",
+          "url": "/renting-guide"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Fees",
+          "url": "/fees"
+        },
+        {
+          "label": "Complaints",
+          "url": "/complaints"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Cookies",
+          "url": "/cookies"
+        },
+        {
+          "label": "Alerts",
+          "url": "/alerts"
+        }
+      ]
+    }
+  ],
   "switches": {
     "homepage": "home"
   }
