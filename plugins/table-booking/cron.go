@@ -28,6 +28,18 @@ const dietRetentionSQL = `WITH u AS (UPDATE tb_bookings SET diet_sealed = NULL
   WHERE id IN (SELECT id FROM tb_bookings WHERE diet_sealed IS NOT NULL AND starts_at < now() - make_interval(days => $1::int) LIMIT $2::int)
   RETURNING 1) SELECT jsonb_build_object('n', (SELECT count(*) FROM u))`
 
+// anonymiseEnquiriesSQL ($1 months, $2 batch) blanks the personal and free-text
+// fields of enquiries older than $1 months whose date has passed. Date, party,
+// space, status and money stay.
+const anonymiseEnquiriesSQL = `WITH u AS (UPDATE tb_enquiries SET name = '', email = '', phone = '', notes = '', occasion = '', budget = '', replies = '[]'::jsonb,
+    anonymised_at = now(), updated_at = now()
+  WHERE id IN (SELECT id FROM tb_enquiries WHERE anonymised_at IS NULL AND created_at < now() - make_interval(months => $1::int) AND day < current_date LIMIT $2::int)
+  RETURNING 1) SELECT jsonb_build_object('n', (SELECT count(*) FROM u))`
+
+// dropPastHoldsSQL ($1 batch) deletes area holds whose date is more than a day past.
+const dropPastHoldsSQL = `WITH d AS (DELETE FROM tb_area_holds WHERE id IN (SELECT id FROM tb_area_holds WHERE day < current_date - 1 LIMIT $1::int) RETURNING 1)
+  SELECT jsonb_build_object('n', (SELECT count(*) FROM d))`
+
 // dropExpiredSQL ($1 batch) deletes the bookings of holds that lapsed more
 // than a day ago. A booking with a payment row stays: the row has no cascade
 // and money rows outlive the booking retention.
@@ -88,8 +100,10 @@ func maintain() error {
 		logStep("settings", err)
 	} else {
 		batches("diet", dietRetentionSQL, s.DietDays, batchSize)
+		batches("enquiries", anonymiseEnquiriesSQL, s.EnquiryMonths, batchSize)
 	}
 	batches("expired", dropExpiredSQL, batchSize)
+	batches("area_holds", dropPastHoldsSQL, batchSize)
 	batches("tokens", dropTokensSQL, batchSize)
 	paymentsUpkeep(dl)
 	return nil

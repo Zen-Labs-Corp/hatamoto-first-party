@@ -48,6 +48,25 @@ func TestReadEngineSettingsFallbacks(t *testing.T) {
 	}
 }
 
+func TestEnquiryRetentionSetting(t *testing.T) {
+	h := newFakeHost(t)
+	for _, c := range []struct {
+		settings string
+		want     int
+	}{
+		{`{}`, 24},
+		{`{"retention_enquiry_months":0}`, 24},
+		{`{"retention_enquiry_months":121}`, 24},
+		{`{"retention_enquiry_months":6}`, 6},
+		{`{"retention_enquiry_months":120}`, 120},
+	} {
+		h.settings = c.settings
+		if s, _ := readEngineSettings(); s.EnquiryMonths != c.want {
+			t.Errorf("%s: EnquiryMonths = %d, want %d", c.settings, s.EnquiryMonths, c.want)
+		}
+	}
+}
+
 func TestPaymentSettingsClamped(t *testing.T) {
 	h := newFakeHost(t)
 	s, _ := readEngineSettings()
