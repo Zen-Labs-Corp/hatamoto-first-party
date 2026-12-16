@@ -134,7 +134,7 @@ func serveSummary(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logWarn("summary failed: " + hostCode(err))
 		return unavailable()
 	}
-	return jsonReply(http.StatusOK, map[string]any{
+	out := map[string]any{
 		"currency":       s.Currency,
 		"today":          formatAmount(sums.Today, s.Currency),
 		"month":          formatAmount(sums.Month, s.Currency),
@@ -144,7 +144,20 @@ func serveSummary(r sdk.HTTPRequest) sdk.HTTPResponse {
 		"can_export":     isOwner(r.User),
 		"by_designation": byDesignation(s, month),
 		"destinations":   destinations(s),
-	})
+	}
+	if isOwner(r.User) && s.giftAidOn() {
+		var ga struct {
+			Total int64 `json:"total"`
+		}
+		since := t.AddDate(-4, 0, 0).Format(time.RFC3339)
+		if err := dbJSON(giftAidClaimSQL, &ga, since); err != nil {
+			logWarn("giftaid sum failed: " + hostCode(err)) // the summary still answers
+		} else {
+			out["giftaid_claim"] = formatAmount(ga.Total/4, "GBP")
+			out["giftaid_csv"] = "/admin/giftaid.csv"
+		}
+	}
+	return jsonReply(http.StatusOK, out)
 }
 
 // giftsSQL lists one page of gifts, newest id first. $1 and $2 are the

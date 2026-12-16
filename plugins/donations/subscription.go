@@ -127,6 +127,12 @@ func applyRecurring(s settings, p subPatch) (string, int64, error) {
 	if p.Inv == nil {
 		switch {
 		case row.Status == "cancelled":
+			// The Gift Aid declaration made with this gift stops at the
+			// cancellation date. Upkeep runs the same statement, so a failure
+			// here only waits for it.
+			if err := dbExec(giftAidEndCancelledSQL); err != nil {
+				logWarn("giftaid end " + hostCode(err))
+			}
 			return "cancelled", row.GiftID, nil
 		case p.Failed:
 			return "past_due", row.GiftID, nil

@@ -123,6 +123,7 @@ func TestManifestRoutes(t *testing.T) {
 		"GET /admin/summary":        "owner,editor",
 		"GET /admin/gifts":          "owner,editor",
 		"GET /admin/gifts.csv":      "owner",
+		"GET /admin/giftaid.csv":    "owner",
 		"POST /admin/gifts/offline": "owner,editor",
 	}
 	if len(m.Routes) != len(want) {
@@ -169,6 +170,7 @@ func TestManifestSettings(t *testing.T) {
 		"stripe_secret_key": "", "stripe_webhook_secret": "",
 		"statement_text": "No goods or services were provided in return for this gift.",
 		"notify_mode":    "daily", "retention_years": 7.0, "max_sessions_per_minute": 20.0,
+		"gift_aid_enabled": false, "gift_aid_scope": "enduring", "gift_aid_text": "",
 	}
 	for k, def := range want {
 		p, ok := m.Settings.Properties[k]
@@ -193,6 +195,9 @@ func TestManifestSettings(t *testing.T) {
 		if !m.Settings.Properties[k].WriteOnly {
 			t.Errorf("%s is not writeOnly", k)
 		}
+	}
+	if e := m.Settings.Properties["gift_aid_scope"].Enum; !slices.Equal(toStrings(e), []string{"enduring", "this_gift"}) {
+		t.Errorf("gift_aid_scope enum = %v", e)
 	}
 	if e := m.Settings.Properties["nonprofit_status"].Enum; e != nil {
 		t.Errorf("nonprofit_status has an enum: %v", e)

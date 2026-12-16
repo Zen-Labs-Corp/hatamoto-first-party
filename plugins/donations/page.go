@@ -180,6 +180,7 @@ func formContent(p sdk.PageContext, s settings) map[string]any {
 			other = capRunes(want, maxOtherAmount)
 		}
 	}
+	ga := s.giftAidOn()
 	list := []map[string]any{}
 	for i, pr := range presets {
 		units := strconv.FormatInt(pr.Amount, 10)
@@ -187,7 +188,11 @@ func formContent(p sdk.PageContext, s settings) map[string]any {
 		item := map[string]any{"value": units, "text": formatAmount(minor, s.Currency),
 			"label": pr.Label, "checked": i == checked, "per": freqPer[freq]}
 		if freq == "monthly" {
-			item["sum"] = formatAmount(minor*12, s.Currency) + " a year"
+			sum := formatAmount(minor*12, s.Currency) + " a year"
+			if ga {
+				sum += ", plus " + formatAmount(minor*12/4, s.Currency) + " Gift Aid"
+			}
+			item["sum"] = sum
 		}
 		list = append(list, item)
 	}
@@ -195,7 +200,7 @@ func formContent(p sdk.PageContext, s settings) map[string]any {
 	if sym == "" {
 		sym = s.Currency
 	}
-	return map[string]any{
+	content := map[string]any{
 		"view":            "form",
 		"action":          "/p/donations/checkout",
 		"freqs":           freqs,
@@ -209,4 +214,8 @@ func formContent(p sdk.PageContext, s settings) map[string]any {
 		"change_href":     pathDonate,
 		"trust":           trustContent(s),
 	}
+	if ga {
+		content["gift_aid"] = map[string]any{"text": s.giftAidWording()}
+	}
+	return content
 }

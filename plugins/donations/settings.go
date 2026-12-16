@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -15,6 +16,12 @@ const (
 	maxPresets       = 6
 	maxFunds         = 20
 	defaultStatement = "No goods or services were provided in return for this gift."
+	maxGiftAidText   = 2000
+
+	// HMRC model wording; %s takes " to <charity>" or nothing.
+	giftAidEnduringText = "I want to Gift Aid this gift and any gifts I make in the future or have made in the past 4 years%s. " + giftAidTaxText
+	giftAidThisGiftText = "I want to Gift Aid this gift%s. " + giftAidTaxText
+	giftAidTaxText      = "I am a UK taxpayer and understand that if I pay less Income Tax and/or Capital Gains Tax than the amount of Gift Aid claimed on all my donations in that tax year it is my responsibility to pay any difference."
 )
 
 var (
@@ -58,6 +65,9 @@ type settings struct {
 	NotifyEmail      string
 	RetentionYears   int
 	MaxSessions      int
+	GiftAidEnabled   bool   // gift_aid_enabled
+	GiftAidScope     string // gift_aid_scope: "enduring" or "this_gift"
+	GiftAidText      string // gift_aid_text: owner wording, "" = HMRC model wording
 }
 
 func defaultSettings() settings {
@@ -75,6 +85,7 @@ func defaultSettings() settings {
 		NotifyMode:     "daily",
 		RetentionYears: 7,
 		MaxSessions:    20,
+		GiftAidScope:   "enduring",
 	}
 }
 
@@ -156,23 +167,22 @@ func loadSettings() (settings, bool) {
 	if get("stripe_webhook_secret", &hook) && stripeHookRe.MatchString(hook) {
 		s.StripeHook = hook
 	}
-	var str string
-	if get("registered_number", &str) {
+	if str := ""; get("registered_number", &str) {
 		s.RegisteredNumber = capRunes(strings.TrimSpace(str), 40)
 	}
-	if get("nonprofit_status", &str) && statusRe.MatchString(str) {
+	if str := ""; get("nonprofit_status", &str) && statusRe.MatchString(str) {
 		s.NonprofitStatus = str
 	}
-	if get("receipt_sender_name", &str) {
+	if str := ""; get("receipt_sender_name", &str) {
 		s.ReceiptSender = capRunes(strings.TrimSpace(str), 120)
 	}
-	if get("statement_text", &str) {
+	if str := ""; get("statement_text", &str) {
 		s.StatementText = capRunes(strings.TrimSpace(str), 500)
 	}
-	if get("notify_mode", &str) && slices.Contains([]string{"each", "daily", "off"}, str) {
+	if str := ""; get("notify_mode", &str) && slices.Contains([]string{"each", "daily", "off"}, str) {
 		s.NotifyMode = str
 	}
-	if get("notify_email", &str) && len(str) <= 254 && notifyMailRe.MatchString(str) {
+	if str := ""; get("notify_email", &str) && len(str) <= 254 && notifyMailRe.MatchString(str) {
 		s.NotifyEmail = str
 	}
 	var n int
@@ -182,7 +192,36 @@ func loadSettings() (settings, bool) {
 	if get("max_sessions_per_minute", &n) && n >= 1 && n <= 1000 {
 		s.MaxSessions = n
 	}
+	var on bool
+	if get("gift_aid_enabled", &on) {
+		s.GiftAidEnabled = on
+	}
+	if str := ""; get("gift_aid_scope", &str) && (str == "enduring" || str == "this_gift") {
+		s.GiftAidScope = str
+	}
+	if str := ""; get("gift_aid_text", &str) {
+		s.GiftAidText = capRunes(strings.TrimSpace(str), maxGiftAidText)
+	}
 	return s, true
+}
+
+// giftAidOn reports whether the form offers Gift Aid: switch on and gifts in GBP.
+func (s settings) giftAidOn() bool { return s.GiftAidEnabled && s.Currency == "GBP" }
+
+// giftAidWording is the declaration text shown and stored: the owner's, or the
+// HMRC model wording for the scope, naming the receipt sender when set.
+func (s settings) giftAidWording() string {
+	if s.GiftAidText != "" {
+		return s.GiftAidText
+	}
+	to := ""
+	if s.ReceiptSender != "" {
+		to = " to " + s.ReceiptSender
+	}
+	if s.GiftAidScope == "this_gift" {
+		return fmt.Sprintf(giftAidThisGiftText, to)
+	}
+	return fmt.Sprintf(giftAidEnduringText, to)
 }
 
 // cleanPresets keeps the presets inside min..max, at most six.

@@ -409,3 +409,92 @@ func TestCheckoutOtherRefusalKeepsCustomer(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckoutGiftAidOffStoresNothing(t *testing.T) {
+	h, _ := checkoutEnv(t, "")
+	res := post(goodBody(url.Values{"gift_aid": {"on"}, "house": {"12"}, "postcode": {"SW1A 1AA"}}))
+	if res.Status != 303 {
+		t.Fatalf("res %+v", res)
+	}
+	for _, c := range h.calls {
+		if strings.Contains(c.sql, "giftaid_declarations") {
+			t.Errorf("declaration stored with the switch off: %s", c.sql)
+		}
+	}
+	if ins := h.calls[0]; ins.sql != insertGiftSQL || len(ins.args) != 11 {
+		t.Errorf("insert = %d args", len(ins.args))
+	}
+}
+
+func TestCheckoutGiftAidValidation(t *testing.T) {
+	cases := []struct {
+		name  string
+		extra url.Values
+		text  string
+	}{
+		{"no first name", url.Values{"first_name": {" "}, "house": {"12"}, "postcode": {"SW1A 1AA"}}, msgGAName},
+		{"no last name", url.Values{"last_name": {""}, "house": {"12"}, "postcode": {"SW1A 1AA"}}, msgGAName},
+		{"no house", url.Values{"postcode": {"SW1A 1AA"}}, msgGAHouse},
+		{"short postcode", url.Values{"house": {"12"}, "postcode": {"SW1A"}}, msgGAPostcode},
+		{"digits postcode", url.Values{"house": {"12"}, "postcode": {"12345"}}, msgGAPostcode},
+		{"no postcode", url.Values{"house": {"12"}}, msgGAPostcode},
+	}
+	for _, c := range cases {
+		h, f := checkoutEnv(t, `,"gift_aid_enabled":true`)
+		c.extra.Set("gift_aid", "on")
+		res := post(goodBody(c.extra))
+		refused(t, res, 400, c.text)
+		if len(h.calls) != 0 || len(f.calls) != 0 {
+			t.Errorf("%s: stored or reached Stripe", c.name)
+		}
+	}
+	checkoutEnv(t, `,"gift_aid_enabled":true`)
+	res := post(goodBody(url.Values{"gift_aid": {"on"}, "first_name": {""}, "postcode": {"1"}}))
+	refused(t, res, 400, msgGAName)
+	for _, m := range []string{msgGAName, msgGAHouse, msgGAPostcode} {
+		if !strings.Contains(res.Body, m) {
+			t.Errorf("body lacks %q", m)
+		}
+	}
+}
+
+func TestCheckoutGiftAidDeclared(t *testing.T) {
+	h, _ := checkoutEnv(t, `,"gift_aid_enabled":true,"receipt_sender_name":"Riverside Trust"`)
+	res := post(goodBody(url.Values{"gift_aid": {"on"}, "house": {" 12a "}, "postcode": {"sw1a1aa"}, "gift_aid_text": {"posted"}, "gift_aid_scope": {"this_gift"}}))
+	if res.Status != 303 {
+		t.Fatalf("res %+v", res)
+	}
+	ins := h.calls[0]
+	if ins.sql != insertGiftDeclaredSQL || len(ins.args) != 15 {
+		t.Fatalf("insert: %d args", len(ins.args))
+	}
+	if ins.args[11] != "12a" || ins.args[12] != "SW1A 1AA" || ins.args[13] != "enduring" ||
+		ins.args[14] != (settings{ReceiptSender: "Riverside Trust", GiftAidScope: "enduring"}).giftAidWording() {
+		t.Errorf("declaration args = %v", ins.args[11:])
+	}
+	assertGuardWords(t, insertGiftDeclaredSQL)
+	if len(h.calls) != 2 {
+		t.Errorf("%d db calls", len(h.calls))
+	}
+}
+
+func TestCheckoutGiftAidNotTicked(t *testing.T) {
+	h, _ := checkoutEnv(t, `,"gift_aid_enabled":true`)
+	post(goodBody(url.Values{"house": {"12"}, "postcode": {"bad"}}))
+	if ins := h.calls[0]; ins.sql != insertGiftSQL {
+		t.Errorf("unticked used %s", ins.sql)
+	}
+}
+
+func TestNormPostcode(t *testing.T) {
+	for in, want := range map[string]string{"EC1A 1BB": "EC1A 1BB", "W1A 0AX": "W1A 0AX", " m11ae": "M1 1AE", "b33  8th": "B33 8TH", "CR2 6XH": "CR2 6XH", "DN551PT": "DN55 1PT"} {
+		if got, ok := normPostcode(in); !ok || got != want {
+			t.Errorf("%q = %q, %v", in, got, ok)
+		}
+	}
+	for _, in := range []string{"", "X", "SW1A 1A", "1AA SW1", "GIR 0AA", "SW1A 1AAA"} {
+		if got, ok := normPostcode(in); ok {
+			t.Errorf("%q accepted as %q", in, got)
+		}
+	}
+}

@@ -84,6 +84,11 @@ async function loadSummary() {
       const origin = typeof location !== "undefined" && location.origin && location.origin !== "null" ? location.origin : "";
       $("#csv-address").textContent = `${origin}${BASE}/admin/gifts.csv`;
       $("#export").hidden = false;
+      if (s.giftaid_csv) {
+        $("#fig-giftaid").textContent = s.giftaid_claim;
+        $("#giftaid-address").textContent = `${origin}${BASE}${s.giftaid_csv}`;
+        $("#giftaid").hidden = false;
+      }
     }
   } catch {
     say(STRINGS.loadFailed, true);

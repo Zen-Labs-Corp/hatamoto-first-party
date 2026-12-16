@@ -1,6 +1,7 @@
 package main
 
 import (
+	"hatamoto.dev/sdk"
 	"html/template"
 	"os"
 	"path/filepath"
@@ -212,5 +213,46 @@ func TestDonateFormThanksTotalLine(t *testing.T) {
 	base["designation_total"] = "£6,410"
 	if out := renderDonateForm(t, sectionContent("thanks", base)); !strings.Contains(out, "<p>£6,410 raised so far for Roof.</p>") {
 		t.Errorf("line missing: %s", out)
+	}
+}
+
+func giftAidForm(t *testing.T, edit func(*settings)) string {
+	t.Helper()
+	s := defaultSettings()
+	edit(&s)
+	return renderDonateForm(t, formContent(sdk.PageContext{Path: "/donate", Query: map[string]string{"freq": "monthly"}}, s))
+}
+
+func TestDonateFormGiftAidOff(t *testing.T) {
+	for name, edit := range map[string]func(*settings){
+		"default":    func(*settings) {},
+		"EUR":        func(s *settings) { s.GiftAidEnabled, s.Currency = true, "EUR" },
+		"switch off": func(s *settings) { s.GiftAidEnabled = false },
+	} {
+		out := giftAidForm(t, edit)
+		for _, no := range []string{"Gift Aid", `name="gift_aid"`, `name="house"`, `name="postcode"`} {
+			if strings.Contains(out, no) {
+				t.Errorf("%s: form holds %q", name, no)
+			}
+		}
+	}
+}
+
+func TestDonateFormGiftAidOn(t *testing.T) {
+	out := giftAidForm(t, func(s *settings) { s.GiftAidEnabled = true })
+	for _, w := range []string{"Gift Aid (UK)", `name="gift_aid"`, "Add Gift Aid", "We claim 25p from HMRC for every £1 you give",
+		`name="house"`, `name="postcode"`, "I want to Gift Aid this gift and any gifts I make in the future", "£120 a year, plus £30 Gift Aid"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("form lacks %q", w)
+		}
+	}
+	for _, m := range regexp.MustCompile(`\sid="([^"]+)"`).FindAllStringSubmatch(out, -1) {
+		if !strings.Contains(out, `for="`+m[1]+`"`) {
+			t.Errorf("input id %q has no label for", m[1])
+		}
+	}
+	out = giftAidForm(t, func(s *settings) { s.GiftAidEnabled, s.GiftAidText = true, "<script>x</script>" })
+	if strings.Contains(out, "<script>") || !strings.Contains(out, "&lt;script&gt;") {
+		t.Error("owner wording is not escaped")
 	}
 }

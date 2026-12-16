@@ -32,6 +32,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveOffline(r), nil
 	case "GET /admin/gifts.csv":
 		return serveGiftsCSV(r), nil
+	case "GET /admin/giftaid.csv":
+		return serveGiftAidCSV(r), nil
 	}
 	return plain(http.StatusNotFound, "not found"), nil
 }

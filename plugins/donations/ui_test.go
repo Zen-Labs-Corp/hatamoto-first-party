@@ -52,3 +52,21 @@ func TestAdminButtonsAreNotSubmit(t *testing.T) {
 		}
 	}
 }
+
+// The Gift Aid figure and file address show only when the summary carries them.
+func TestAdminShowsGiftAidExport(t *testing.T) {
+	html, err := os.ReadFile("ui/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js, err := os.ReadFile("ui/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(html), `id="giftaid-address"`) || !strings.Contains(string(html), `id="giftaid" class="export" hidden`) {
+		t.Error("index.html lost the Gift Aid export address")
+	}
+	if !strings.Contains(string(js), "s.giftaid_csv") || !strings.Contains(string(js), `$("#fig-giftaid").textContent = s.giftaid_claim`) {
+		t.Error("app.js does not read the Gift Aid summary keys")
+	}
+}

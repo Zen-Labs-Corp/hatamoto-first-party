@@ -37,7 +37,7 @@ Plugin base path `/p/donations`.
 | `GET /admin/gifts` | `owner`, `editor` | gift list |
 | `GET /admin/gifts.csv` | `owner` | gift export |
 | `POST /admin/gifts/offline` | `owner`, `editor` | add a cash, cheque or bank gift |
-| `GET /admin/giftaid.csv` | `owner` | Gift Aid export, HMRC schedule columns (Title, First name, Last name, House, Postcode, Aggregated, Sponsored, Date, Amount) |
+| `GET /admin/giftaid.csv?from=&to=` | `owner` | Gift Aid export (YYYY-MM-DD, paid date), HMRC schedule columns (Title, First name, Last name, House, Postcode, Aggregated, Sponsored, Date, Amount) |
 | `GET /admin/recurring` | `owner`, `editor` | recurring gifts |
 
 Exports hold home addresses and are owner only. Nothing in Hatamoto moves money: refunds happen in Stripe and the
@@ -88,13 +88,13 @@ schema has a `goal_amount` or `gift_examples` property. Pages and posts are refu
 | `registered_number`, `nonprofit_status` | shown by `trust` and in the site graph | |
 | `receipt_sender_name`, `statement_text` | receipt sender and card statement text | |
 | `notify_mode` | `each`, `daily` (default), `off` | |
-| `giftaid_enabled`, `giftaid_text` | Gift Aid switch and declaration wording (default off, HMRC model wording) | |
+| `gift_aid_enabled`, `gift_aid_scope`, `gift_aid_text` | Gift Aid switch (default off, GBP only), declaration scope (`enduring` default, `this_gift`), wording (empty = HMRC model wording) | |
 | `retention_years` | 1 to 10, default 7 | |
 
 ### 1.7 Data and retention
 
 Tables: `gifts`, `donors`, `giftaid_declarations`, `subscriptions`, `stripe_events`. No card data. Gifts are anonymised
-after `retention_years`; Gift Aid declarations are kept while in force plus 6 years. Marketing consent is separate and
+after `retention_years`; Gift Aid declarations are kept while in force plus 6 years; a declaration ends when its recurring gift is cancelled, when a single-gift declaration's gift is paid, or when the donor has not given for `retention_years` and has no running gift. Marketing consent is separate and
 unticked. Session cap 20 new Checkout sessions per minute site-wide and 5 per IP per 10 minutes. Structured data:
 `nonprofitStatus` and `DonateAction` on the site Organization through `render.site_graph`.
 

@@ -49,7 +49,17 @@
 <p><label for="tribute">In memory of (optional)</label>
 <input id="tribute" name="tribute"></p>
 <p><label for="news"><input id="news" type="checkbox" name="news"> Send me news about our work (you can stop any time)</label></p>
-<div hidden><label for="website">Leave this empty</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
+{{with $c.gift_aid}}<fieldset class="donations-giftaid">
+<legend>Gift Aid (UK)</legend>
+<p><label for="gift_aid"><input id="gift_aid" type="checkbox" name="gift_aid"> Add Gift Aid</label></p>
+<p>We claim 25p from HMRC for every £1 you give, at no cost to you.</p>
+<p><label for="house">House name or number (for Gift Aid)</label>
+<input id="house" name="house" autocomplete="address-line1"></p>
+<p><label for="postcode">Postcode (for Gift Aid)</label>
+<input id="postcode" name="postcode" autocomplete="postal-code"></p>
+<p class="donations-giftaid-text">{{.text}}</p>
+</fieldset>
+{{end}}<div hidden><label for="website">Leave this empty</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
 <p><button type="submit">Continue to secure payment</button></p>
 <p>checkout.stripe.com · card, Apple Pay, Google Pay</p>
 </form>
