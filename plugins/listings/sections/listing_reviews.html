@@ -1,4 +1,10 @@
-{{define "section-listing_reviews"}}{{$c := .Content}}{{with $c.lst}}{{$id := .id}}{{$name := .entry.name}}{{$form := .form}}
+{{define "section-listing_reviews"}}{{$c := .Content}}{{with $c.lst}}{{if .latest}}{{with .items}}
+<section class="lst lst-latest">
+<h2>Latest reviews</h2>
+<ul class="lst-reviews">{{range .}}
+<li><p class="lst-stars" aria-label="{{.stars_text}}">{{.stars_text}}</p><a href="{{.href}}">{{.entry}}</a><p>{{.body}}</p></li>{{end}}
+</ul>
+</section>{{end}}{{else}}{{$id := .id}}{{$name := .entry.name}}{{$form := .form}}
 <section class="lst lst-reviews-block" id="reviews">
 <h2>Reviews</h2>
 {{if .rating.count}}<p class="lst-summary"><span class="lst-stars" aria-label="{{.rating.avg}} out of 5">{{.rating.stars}}</span> {{.rating.avg}} · {{.rating.count}} reviews</p>{{else}}<p class="lst-summary">No reviews yet.</p>{{end}}
@@ -33,4 +39,4 @@
 <label><input type="checkbox" name="declare" value="1" required> I have no link to this business and I was not paid or rewarded for this review.</label>
 <button type="submit">Send review</button></form>
 {{with $c.text}}<p class="lst-review-links">{{with .review_policy_path}}<a href="{{.}}">How we check reviews</a>{{end}}{{with .content_rules_path}} · <a href="{{.}}">Content rules</a>{{end}}</p>{{end}}
-</section>{{end}}{{end}}
+</section>{{end}}{{end}}{{end}}

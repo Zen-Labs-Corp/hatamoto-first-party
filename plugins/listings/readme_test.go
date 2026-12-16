@@ -457,13 +457,13 @@ func TestReadmeAndChangelogCoverReviews(t *testing.T) {
 	if !strings.Contains(log, "\n## 0.11.0\n") || strings.Contains(log, "## Unreleased") {
 		t.Error("CHANGELOG has no 0.11.0 entry, or still has Unreleased")
 	}
-	for _, key := range []string{"review_hold", "review_min_chars", "review_max_chars", "review_confirm_hours", "reviews_per_visitor_day", "rating_avg", "rating_count", "aggregateRating", "`review`", "`rating`", "`reviews`", "listing_reviews", "latest_reviews", "`reviews` (every hour)", "10 new routes", "Adds migration `104`.", "No new permission."} {
+	for _, key := range []string{"review_hold", "review_min_chars", "review_max_chars", "review_confirm_hours", "reviews_per_visitor_day", "rating_avg", "rating_count", "aggregateRating", "`review`", "`rating`", "`reviews`", "listing_reviews", "`reviews` (every hour)", "10 new routes", "Adds migration `104`.", "No new permission."} {
 		if !strings.Contains(log, key) {
 			t.Errorf("CHANGELOG does not mention %s", key)
 		}
 	}
 	readme := readFile(t, "README.md")
-	for _, key := range []string{"## Reviews", "listing_reviews", "latest_reviews", "confirm link", "manage link", "review_hold", "Only the site owner removes", "review_dash_path", "lst_reviews", "56 KiB", "`rating <entry id>`"} {
+	for _, key := range []string{"## Reviews", "listing_reviews", "confirm link", "manage link", "review_hold", "Only the site owner removes", "review_dash_path", "lst_reviews", "56 KiB", "`rating <entry id>`"} {
 		if !strings.Contains(readme, key) {
 			t.Errorf("README does not mention %s", key)
 		}

@@ -427,9 +427,7 @@
       "contributor_dashboard",
       "listing_submit",
       "placement_plans",
-      "placed_entries",
-      "listing_reviews",
-      "latest_reviews"
+      "listing_reviews"
     ]
   },
   "page_query": [

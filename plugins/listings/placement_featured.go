@@ -9,7 +9,6 @@ import (
 
 const (
 	featuredLabel  = "Featured · paid placement"
-	placedType     = "placed_entries"
 	placedCacheTTL = 300 // seconds the site list stays in kv
 )
 
@@ -90,13 +89,19 @@ func placedCards(rows []searchRow, spec searchSpec, archive bool) []map[string]a
 	return out
 }
 
-// fillPlaced sets the view model of each visible placed_entries block: the
-// active spots of kind site, cached in kv for five minutes.
+// isPlacedBlock is a placement_plans block with the prop kind "site": it shows
+// the active spots of the site front page instead of the offers.
+func isPlacedBlock(b sdk.Block) bool {
+	return b.Type == plansType && paramText(b.Content["kind"]) == "site"
+}
+
+// fillPlaced sets the view model of each visible placement_plans block with
+// kind "site": the active spots of kind site, cached in kv for five minutes.
 func fillPlaced(p sdk.PageContext, blocks []sdk.Block, s settings) {
 	var rows []searchRow
 	loaded := false
 	for i, b := range blocks {
-		if b.Type != placedType || b.Hidden {
+		if !isPlacedBlock(b) || b.Hidden {
 			continue
 		}
 		if !loaded {

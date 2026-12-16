@@ -597,7 +597,7 @@ The manifest has 8 sections after this part, the host maximum, and 6 cron jobs.
 | Name | Value | Phase | Notes |
 |---|---|---|---|
 | section `placement_plans` | props `text` | placements | plans on offer, the buy form of each claimed entry for a signed-in manager, the contributor's own spots and the leave, paid and cancel panels; `render.page` only; no card field, no script |
-| section `placed_entries` | props as `listing_search` cards, `limit` (1 to 6), `text.ranking_path` | placements | the active spots of kind `site`, cached five minutes |
+| prop `kind` `site` of `placement_plans` | props as `listing_search` cards, `limit` (1 to 6), `text.ranking_path` | placements | the same section type shows the active spots of kind `site`, cached five minutes, instead of the offers (the host allows 8 sections, so one type serves both) |
 | cron `placements` | every 5m | placements | releases holds past `hold_until`, ends spots past `ends_at`, mails reminders (at most 20 a run), applies retention; 8 s budget |
 | view key `lst.featured` | list of cards | placements | in `listing_search`; each card has `placement` = "Featured · paid placement"; absent when there is none; `cards` is never changed |
 | view key `lst.featured_label` | text | placements | "Featured · paid placement" |
@@ -628,7 +628,7 @@ Phase `reviews`; these rows add to sections 5, 6, 7, 10, 11 and 12. Names follow
 
 ### Routes
 
-The manifest has 47 routes after this part (37 before). Public routes carry no roles; admin routes are owner only.
+The manifest has 56 routes after this part (46 before). Public routes carry no roles; admin routes are owner only.
 
 | Name | Value | Phase | Notes |
 |---|---|---|---|
@@ -645,7 +645,7 @@ The manifest has 47 routes after this part (37 before). Public routes carry no r
 
 ### Settings
 
-The manifest has 67 settings after this part (62 before).
+The manifest has 73 settings after this part (68 before).
 
 | Name | Value | Phase | Notes |
 |---|---|---|---|
@@ -662,9 +662,8 @@ The manifest has 67 settings after this part (62 before).
 | cron `reviews` | every `1h` | reviews | the retention rules of the tables below and the rating re-derivation |
 | func `rating` | `rating <entry id>` gives `<average>;<count>` | reviews | plain text; the average has one decimal; an empty string when the count is 0 or the entry is not indexed; reads `lst_entries` |
 | func `reviews` | `reviews "entry" <entry id>` and `reviews "latest" <n>` | reviews | JSON; `entry` gives the entry name, `rating` (`avg`, `count`, `stars`), up to 50 `items` newest first and at most 56 KiB, `more` and `form` (`min`, `max`, `months`); `latest` gives up to 12 newest published reviews with `href`; never an address |
-| section `listing_reviews` | content `entry`; `text.review_policy_path`, `text.content_rules_path` | reviews | in `render_page` (filled by render.page as `lst`); the review block of an entry |
-| `render_page.sections` | adds `listing_reviews` and `latest_reviews` | reviews | a plugin template may call only the plugin's own funcs, so render.page sets the view model `lst` instead of the template decoding the `reviews` func |
-| section `latest_reviews` | prop `limit` (default 6, at most 12) | reviews | in `render_page` (filled by render.page as `lst`); the newest reviews of the site; nothing when there are none |
+| section `listing_reviews` | prop `entry` (the entry id) or prop `kind` `latest` with `limit` (default 6, at most 12); `text.review_policy_path`, `text.content_rules_path` | reviews | in `render_page` (filled by render.page as `lst`); the review block of an entry, or with `kind` `latest` the newest reviews of the site (nothing when there are none); one type serves both because the host allows 8 sections |
+| `render_page.sections` | adds `listing_reviews` (the list stays at the host maximum of 8) | reviews | a plugin template may call only the plugin's own funcs, so render.page sets the view model `lst` instead of the template decoding the `reviews` func |
 | kv key `review_dash_path` | the path of a page that holds `contributor_dashboard` | reviews | learned when `render.page` fills that section; written only when it changes; checked again before redirecting |
 
 ### Tables (migration `104_reviews.sql`)

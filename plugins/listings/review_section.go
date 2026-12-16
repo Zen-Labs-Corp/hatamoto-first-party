@@ -11,34 +11,33 @@ import (
 
 const (
 	reviewsSectionType = "listing_reviews"
-	latestSectionType  = "latest_reviews"
 	latestDefaultLimit = 6 // the limit when the prop is absent
 )
 
-// fillReviews sets the view model "lst" of every visible listing_reviews and
-// latest_reviews block. A plugin template cannot decode the JSON of the
+// fillReviews sets the view model "lst" of every visible listing_reviews block:
+// the reviews of one entry, or with the prop kind "latest" the newest reviews
+// of the site. A plugin template cannot decode the JSON of the
 // reviews func (core only lets it call the plugin's own funcs), so the data
 // reaches the section through render.page like every other listings section.
 // A block whose data is not available is left as it was and renders nothing.
 func fillReviews(blocks []sdk.Block) {
 	for i, b := range blocks {
-		if b.Hidden {
+		if b.Hidden || b.Type != reviewsSectionType {
 			continue
 		}
-		switch b.Type {
-		case reviewsSectionType:
-			id := strings.TrimSpace(paramText(b.Content["entry"]))
-			if !entryIDRe.MatchString(id) {
-				continue
-			}
-			if doc, ok := reviewsDoc(reviewsEntry(id)).(map[string]any); ok {
-				doc["id"] = id
-				blocks[i].Content = withLst(b.Content, doc)
-			}
-		case latestSectionType:
+		if paramText(b.Content["kind"]) == "latest" {
 			if items := reviewsDoc(reviewsLatest(min(max(latestLimit(b.Content["limit"]), 1), latestDefaultMax))); items != nil {
-				blocks[i].Content = withLst(b.Content, map[string]any{"items": items})
+				blocks[i].Content = withLst(b.Content, map[string]any{"latest": true, "items": items})
 			}
+			continue
+		}
+		id := strings.TrimSpace(paramText(b.Content["entry"]))
+		if !entryIDRe.MatchString(id) {
+			continue
+		}
+		if doc, ok := reviewsDoc(reviewsEntry(id)).(map[string]any); ok {
+			doc["id"] = id
+			blocks[i].Content = withLst(b.Content, doc)
 		}
 	}
 }

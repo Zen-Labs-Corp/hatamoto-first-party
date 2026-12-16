@@ -127,9 +127,9 @@ func renderLatest(t *testing.T, content map[string]any, doc string) string {
 		c[k] = v
 	}
 	if items := reviewsDoc(doc); items != nil {
-		c["lst"] = map[string]any{"items": items}
+		c["lst"] = map[string]any{"latest": true, "items": items}
 	}
-	return renderSection(t, "latest_reviews", c)
+	return renderSection(t, "listing_reviews", c)
 }
 
 func TestLatestReviewsSection(t *testing.T) {
