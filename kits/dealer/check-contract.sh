@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# check-contract.sh: acceptance A1 to A5 of kits/dealer/CONTRACT.md, schemas/listing.json and forms.json.
+# Usage: bash kits/dealer/check-contract.sh   (env HATAMOTO_BIN as scripts/check-kit.sh)
+# A2 and A3 run the real checkers (scripts/check-kit.sh on a throwaway kit) and need no change when core's rules move.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+cd "$(git rev-parse --show-toplevel)"
+
+d=kits/dealer
+c=$d/CONTRACT.md
+s=$d/schemas/listing.json
+f=$d/forms.json
+L=plugins/listings/CONTRACT.md
+fails=0
+ok() { printf 'ok    %-4s %s\n' "$1" "$2"; }
+bad() { printf 'FAIL  %-4s %s\n' "$1" "${2//$'\n'/$'\n'            }"; fails=$((fails + 1)); }
+
+# names <file> <section number>: the backticked ids in column 1 of the section's table rows
+names() {
+  awk -v n="## $2." 'index($0, n) == 1 { on = 1; next } /^## / { on = 0 } on && /^\| / && !/^\| Name / && !/^\|---/' "$1" \
+    | cut -d'|' -f2 | grep -o '`[^`]*`' | tr -d '`'
+}
+
+# A1: the 8 sections in order, every table row has a non-empty Owner column
+want=$'## 1. Content type\n## 2. Forms\n## 3. Search props\n## 4. Query keys\n## 5. Listings additions\n## 6. Enquiry kinds\n## 7. Theme names\n## 8. Status values'
+p=""
+[ "$(grep '^## ' "$c")" = "$want" ] || p="headings differ from the 8 expected sections"
+o=$(awk -F'|' '
+  /^## / { idx = 0; next }
+  /^\| Name / { idx = 0; for (i = 2; i < NF; i++) { h = $i; gsub(/ /, "", h); if (h == "Owner") idx = i } ; next }
+  /^\|---/ { next }
+  /^\| / && idx { v = $idx; gsub(/ /, "", v); if (v == "") print "empty Owner: " $2 }
+  /^\| / && !idx { print "no Owner column before row: " $2 }' "$c")
+[ -z "$o" ] || p="$p"$'\n'"$o"
+[ -z "$p" ] && ok A1 "8 sections in order, every row has an Owner" || bad A1 "${p#$'\n'}"
+
+# A2 and A3: a throwaway kit through the real checkers
+t=kits/dealer-contract-check
+trap 'rm -rf "$t"' EXIT
+mkdir -p "$t"
+jq -n --slurpfile s "$s" --slurpfile f "$f" '{name: "dealer-contract-check", version: "0.0.0", kit: 1, sdk: "^0.33",
+  title: "Dealer contract check", description: "Throwaway kit for the dealer contract check.",
+  requires: ["kit.forms"], schemas: $s, forms: $f[0]}' >"$t/kit.json"
+out=$(scripts/check-kit.sh "$t" 2>&1 || true)
+if grep -Eq '^ok +schema shape' <<<"$out"; then ok A2 "schema shape (scripts/check-kit.sh step 3)"; else bad A2 "$(grep -A3 'schema shape' <<<"$out" || echo "$out")"; fi
+if grep -Eq '^ok +kit check' <<<"$out"; then ok A3 "kit check, forms (scripts/check-kit.sh step 2)"; else bad A3 "$(grep -A3 'kit check' <<<"$out" || echo "$out")"; fi
+rm -rf "$t"
+
+# A3 extra: limits core does not enforce for this contract
+p=$(jq -r '.[] | . as $fm | $fm.slug as $slug
+  | ([$fm.fields[] | select(.type == "file") | .validation.max_mb // 10] | add // 0) as $mb
+  | (if $mb > 25 then ["\($slug): file fields add up to \($mb) MB"] else [] end)
+  + [$fm.fields[] | select(.type == "file" and (.validation.max_mb // null) == null) | "\($slug): file field \(.id) has no max_mb"]
+  + (if $fm.settings.no_ip == true and $fm.settings.store_submissions == true and $fm.settings.retention_days == 365 then [] else ["\($slug): settings must be no_ip, store_submissions, 365 days"] end)
+  + [$fm.fields[] | select(.name != .id) | "\($slug): field \(.id) name differs from id"]
+  + [$fm.fields[] | select(.id | test("birth|dob|income|licence_number")) | "\($slug): forbidden field \(.id)"]
+  | .[]' "$f")
+[ -z "$p" ] && ok A3x "file limits, form settings, field names" || bad A3x "$p"
+
+# A4: neutral names in sections 5 and 6
+p=$( { names "$c" 5; names "$c" 6; } | grep -iE 'car|vehicle|make|model|mileage|dealer|forecourt|motor' || true)
+[ -z "$p" ] && ok A4 "no dealer word in the Name column of sections 5 and 6" || bad A4 "$p"
+
+# A5: against listings CONTRACT.md: the 15 query keys, listings-owned props, default attrs
+p=""
+k=$(diff <(names "$c" 4 | sort) <(names "$L" 6 | sort) || true)
+[ -z "$k" ] || p="query keys differ from listings section 6:"$'\n'"$k"
+[ "$(names "$c" 4 | wc -l)" -eq 15 ] || p="$p"$'\n'"section 4 does not list 15 keys"
+while read -r prop; do
+  grep -qF "| prop \`$prop\` |" "$L" || p="$p"$'\n'"prop $prop is not in listings section 5"
+done < <(awk -F'|' '/^## /{on = ($0 ~ /^## 3\./)} on && /^\| prop / { o = $4; gsub(/ /, "", o); if (o == "listings" && match($2, /`[^`]*`/)) print substr($2, RSTART + 1, RLENGTH - 2) }' "$c" | sort -u)
+for a in price status featured; do
+  names "$L" 12 | grep -qx "$a" || p="$p"$'\n'"default attr $a is not in listings section 12"
+done
+[ -z "$p" ] && ok A5 "15 query keys, listings props and default attrs match listings" || bad A5 "${p#$'\n'}"
+
+# no en or em dash in the four files
+if LC_ALL=C grep -nP '\xe2\x80[\x93\x94]' "$c" "$s" "$f" "$0" >/dev/null; then bad dash "en or em dash found"; else ok dash "no en or em dash"; fi
+
+exit $((fails > 0))
