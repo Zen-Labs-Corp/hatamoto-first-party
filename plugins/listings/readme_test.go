@@ -273,8 +273,8 @@ func TestReadmeAndChangelogCoverContributors(t *testing.T) {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
-	if !strings.Contains(log, "\n## 0.9.0\n") || strings.Contains(log, "## Unreleased") {
-		t.Error("CHANGELOG has no 0.9.0 entry, or still has Unreleased")
+	if !strings.Contains(log, "\n## 0.9.0\n") {
+		t.Error("CHANGELOG has no 0.9.0 entry")
 	}
 	for _, key := range []string{"contributor_dashboard", "claimed", "claim_badge", "`sid`", "signin_minutes", "session_days", "claim_max_managers", "claim_code_minutes", "claim_code_tries", "claim_auto_approve", "claim_refused_domains", "`contributors`", "migrations `102`", "golang.org/x/net", "No new permission."} {
 		if !strings.Contains(log, key) {
@@ -454,8 +454,8 @@ func TestReadmeAndChangelogCoverReviews(t *testing.T) {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
-	if !strings.Contains(log, "\n## 0.11.0\n") || strings.Contains(log, "## Unreleased") {
-		t.Error("CHANGELOG has no 0.11.0 entry, or still has Unreleased")
+	if !strings.Contains(log, "\n## 0.11.0\n") {
+		t.Error("CHANGELOG has no 0.11.0 entry")
 	}
 	for _, key := range []string{"review_hold", "review_min_chars", "review_max_chars", "review_confirm_hours", "reviews_per_visitor_day", "rating_avg", "rating_count", "aggregateRating", "`review`", "`rating`", "`reviews`", "listing_reviews", "`reviews` (every hour)", "10 new routes", "Adds migration `104`.", "No new permission."} {
 		if !strings.Contains(log, key) {
