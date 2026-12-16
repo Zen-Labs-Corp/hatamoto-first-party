@@ -203,3 +203,14 @@ func TestDonateFormInlineViewDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestDonateFormThanksTotalLine(t *testing.T) {
+	base := map[string]any{"amount_text": "£25", "designation_label": "Roof", "email": "a@example.org"}
+	if out := renderDonateForm(t, sectionContent("thanks", base)); strings.Contains(out, "raised so far") {
+		t.Errorf("line shown without a total: %s", out)
+	}
+	base["designation_total"] = "£6,410"
+	if out := renderDonateForm(t, sectionContent("thanks", base)); !strings.Contains(out, "<p>£6,410 raised so far for Roof.</p>") {
+		t.Errorf("line missing: %s", out)
+	}
+}

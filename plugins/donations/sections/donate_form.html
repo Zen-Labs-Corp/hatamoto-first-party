@@ -5,7 +5,8 @@
 <p><a href="{{$c.pay_href}}" rel="noopener">Continue to secure payment</a></p>
 {{else if eq $c.view "thanks"}}<p>{{if $c.first_name}}Thank you, {{$c.first_name}}.{{else}}Thank you.{{end}}</p>
 <p>Your {{$c.amount_text}} gift is on its way to {{$c.designation_label}}.</p>
-<p>Your receipt is on its way to {{$c.email}}.</p>
+{{with $c.designation_total}}<p>{{.}} raised so far for {{$c.designation_label}}.</p>
+{{end}}<p>Your receipt is on its way to {{$c.email}}.</p>
 {{else if eq $c.view "processing"}}<p>Thank you. Your payment is being processed; your receipt follows when it clears.</p>
 {{else if eq $c.view "notice"}}<p>{{$c.text}}</p>
 <p>{{if $c.href}}<a href="{{$c.href}}">{{if $c.link_text}}{{$c.link_text}}{{else}}Make a gift{{end}}</a>{{else}}<a href="/donate">{{if $c.link_text}}{{$c.link_text}}{{else}}Make a gift{{end}}</a>{{end}}</p>
