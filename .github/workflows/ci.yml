@@ -98,6 +98,9 @@ jobs:
         env:
           KIT: ${{ matrix.kit }}
         run: scripts/check-kit.sh "$KIT"
+      - name: Dealer contract and kit parity
+        if: matrix.kit == 'kits/dealer'
+        run: bash kits/dealer/check-contract.sh
       - name: check-kit.sh refuses broken kits
         run: scripts/test-check-kit.sh
       - name: changed-kits.sh lists the right kits
