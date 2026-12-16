@@ -11,11 +11,15 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-var emailRe = regexp.MustCompile(`^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$`)
+var (
+	emailRe    = regexp.MustCompile(`^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$`)
+	postcodeRe = regexp.MustCompile(`^[A-Z]{1,2}[0-9][A-Z0-9]?[0-9][A-Z]{2}$`)
+)
 
 const (
 	maxFirstName = 100
 	maxTribute   = 120
+	maxHouse     = 100
 
 	msgFreq     = "This gift frequency is not available. Choose another one."
 	msgAmount   = "Enter an amount, for example 25."
@@ -32,6 +36,21 @@ const (
 INSERT INTO gifts (donor_id, marketing_consent, first_name, last_name, tribute_name, amount_minor, currency, designation_kind, designation_ref, designation_label, frequency)
 SELECT d.id, $2::boolean, $3::text, $4::text, $5::text, $6::bigint, $7::text, $8::text, $9::text, $10::text, $11::text FROM d
 RETURNING jsonb_build_object('id', id, 'customer', COALESCE((SELECT stripe_customer_id FROM d), ''))`
+	msgGAName     = "For Gift Aid, enter your first and last name."
+	msgGAHouse    = "For Gift Aid, enter your house name or number."
+	msgGAPostcode = "For Gift Aid, enter a UK postcode, for example SW1A 1AA."
+	// insertGiftDeclaredSQL is insertGiftSQL plus the Gift Aid declaration, in
+	// one statement so a gift never lacks the declaration made with it.
+	insertGiftDeclaredSQL = `WITH d AS (INSERT INTO donors (email, email_lc, last_gift_at)
+ VALUES ($1::text, lower($1::text), now())
+ ON CONFLICT (email_lc) DO UPDATE SET last_gift_at = now()
+ RETURNING id, stripe_customer_id),
+g AS (INSERT INTO gifts (donor_id, marketing_consent, first_name, last_name, tribute_name, amount_minor, currency, designation_kind, designation_ref, designation_label, frequency)
+ SELECT d.id, $2::boolean, $3::text, $4::text, $5::text, $6::bigint, $7::text, $8::text, $9::text, $10::text, $11::text FROM d
+ RETURNING id, donor_id),
+x AS (INSERT INTO giftaid_declarations (gift_id, donor_id, email_lc, first_name, last_name, house, postcode, scope, declaration_text)
+ SELECT g.id, g.donor_id, lower($1::text), $3::text, $4::text, $12::text, $13::text, $14::text, $15::text FROM g)
+SELECT jsonb_build_object('id', g.id, 'customer', COALESCE((SELECT stripe_customer_id FROM d), '')) FROM g`
 	// clearCustomerSQL forgets a customer id Stripe does not know (a test-mode id
 	// under live keys, or a customer deleted in the dashboard).
 	clearCustomerSQL = `UPDATE donors SET stripe_customer_id = NULL WHERE email_lc = lower($1::text) AND stripe_customer_id = $2::text`
@@ -86,6 +105,21 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !emailRe.MatchString(email) {
 		errs = append(errs, msgEmail)
 	}
+	first, last := capRunes(formValue(v, "first_name"), maxFirstName), capRunes(formValue(v, "last_name"), maxFirstName)
+	declared := s.giftAidOn() && formValue(v, "gift_aid") == "on"
+	house, postcode := capRunes(formValue(v, "house"), maxHouse), ""
+	if declared {
+		var pcOK bool
+		if first == "" || last == "" {
+			errs = append(errs, msgGAName)
+		}
+		if house == "" {
+			errs = append(errs, msgGAHouse)
+		}
+		if postcode, pcOK = normPostcode(formValue(v, "postcode")); !pcOK {
+			errs = append(errs, msgGAPostcode)
+		}
+	}
 	if len(errs) > 0 {
 		return refusedPage(http.StatusBadRequest, errs, back)
 	}
@@ -100,9 +134,14 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 		ID       int64  `json:"id"`
 		Customer string `json:"customer"`
 	}
-	err := dbJSON(insertGiftSQL, &gift, email, formValue(v, "news") == "on",
-		capRunes(formValue(v, "first_name"), maxFirstName), capRunes(formValue(v, "last_name"), maxFirstName),
-		capRunes(formValue(v, "tribute"), maxTribute), minor, s.Currency, des.Kind, des.Ref, des.Label, freq)
+	query := insertGiftSQL
+	args := []any{email, formValue(v, "news") == "on", first, last,
+		capRunes(formValue(v, "tribute"), maxTribute), minor, s.Currency, des.Kind, des.Ref, des.Label, freq}
+	if declared { // the wording and scope are the settings', never the posted ones
+		query = insertGiftDeclaredSQL
+		args = append(args, house, postcode, s.GiftAidScope, s.giftAidWording())
+	}
+	err := dbJSON(query, &gift, args...)
 	if err != nil || gift.ID < 1 {
 		logWarn("store " + hostCode(err))
 		return refusedPage(http.StatusServiceUnavailable, []string{msgProvider}, back)
@@ -177,4 +216,14 @@ func refusedPage(status int, errs []string, back string) sdk.HTTPResponse {
 	b.WriteString("<p><a href=\"" + html.EscapeString(back) + "\">Back to the form</a></p>\n</main>\n</body>\n</html>\n")
 	return sdk.HTTPResponse{Status: status, Headers: map[string]string{
 		"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"}, Body: b.String()}
+}
+
+// normPostcode upper-cases a UK postcode, drops its spaces, checks the shape
+// and returns it as "OUTWARD INWARD".
+func normPostcode(v string) (string, bool) {
+	pc := strings.ToUpper(strings.Join(strings.Fields(v), ""))
+	if !postcodeRe.MatchString(pc) {
+		return "", false
+	}
+	return pc[:len(pc)-3] + " " + pc[len(pc)-3:], true
 }
