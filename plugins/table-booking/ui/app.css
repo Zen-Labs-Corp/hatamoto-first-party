@@ -81,3 +81,50 @@ body.poster .menu-card.selected .qr { width: 60vmin; height: 60vmin; margin: 1re
 .gift-table th, .gift-table td { padding: .25rem .5rem; text-align: left; border-bottom: 1px solid var(--color-kinu, #e2e0da); overflow-wrap: anywhere; }
 .gift-table td:nth-child(-n+4) { white-space: nowrap; overflow-wrap: normal; }
 .gift-actions { display: flex; flex-wrap: wrap; gap: .25rem; }
+
+.tb-toolbar { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0 1rem; }
+.tb-toolbar button { min-height: 44px; }
+.tb-datebar { display: block; margin-top: .5rem; }
+.tb-kpis { display: flex; flex-wrap: wrap; gap: .25rem .5rem; margin: .25rem 0 .5rem; font-weight: 600; }
+.tb-cells { display: flex; flex-wrap: wrap; gap: .25rem; }
+.tb-cell { padding: 2px 6px; border-radius: 4px; background: var(--color-accent-soft, #e8eef6); font-size: 12px; }
+.tb-cell.over { background: var(--color-danger-soft, #fbe9e7); color: var(--color-danger, #b3261e); font-weight: 600; }
+.tb-timeline { overflow-x: auto; max-width: 100%; margin: .5rem 0 1rem; }
+.tb-grid { border-collapse: collapse; table-layout: fixed; }
+.tb-grid th, .tb-grid td { padding: 2px 4px; border: 1px solid var(--color-kinu, #e2e0da); font-size: 12px; font-weight: 400; white-space: nowrap; overflow: hidden; min-width: 3.5rem; }
+.tb-grid th:first-child { position: sticky; left: 0; min-width: 6rem; text-align: left; background: var(--color-shiro, #fafaf8); }
+.tb-seg.tb-booking { background: var(--color-accent-soft, #e8eef6); }
+.tb-seg.tb-block { background: var(--color-kinu, #e2e0da); }
+.tb-seg.tb-held { background: var(--color-danger-soft, #fbe9e7); }
+.tb-list { list-style: none; margin: .5rem 0 1rem; padding: 0; display: grid; gap: .5rem; }
+.tb-booking { display: grid; grid-template-columns: 4rem minmax(8rem, 2fr) 3rem 5rem minmax(8rem, 3fr) minmax(7rem, 1fr); gap: .25rem .75rem; align-items: start; padding: .5rem .75rem; border: 1px solid var(--color-hai, #ddd); border-radius: 6px; background: var(--color-paper, #ffffff); overflow-wrap: anywhere; }
+.tb-booking .tb-actions, .tb-booking .tb-slot { grid-column: 1 / -1; }
+.tb-booking .tb-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.tb-booking .tb-time { font-weight: 600; }
+.tb-form, .tb-note-form, .tb-csv { display: grid; gap: .5rem; max-width: 28rem; margin: .5rem 0 1rem; padding: .75rem; border: 1px solid var(--color-hai, #ddd); border-radius: 6px; }
+.tb-form input:not([type="checkbox"]), .tb-form select, .tb-form textarea, .tb-note-form textarea, .tb-csv textarea, .tb-guest-search input { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; }
+.tb-form label, .tb-note-form label, .tb-csv label { display: grid; gap: .15rem; }
+.tb-form label.check, .tb-checks label { display: flex; align-items: center; gap: .35rem; }
+.tb-checks { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
+.tb-guest-search { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; max-width: 28rem; }
+.tb-guest-search input { flex: 1 1 12rem; width: auto; }
+.tb-guests, .tb-history { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .35rem; }
+.tb-guest-detail { display: grid; gap: .5rem; max-width: 36rem; }
+.tb-print-bar { margin-bottom: .75rem; }
+
+@media (max-width: 600px) {
+  .tb-booking { grid-template-columns: 3.5rem 1fr 2.5rem; }
+  .tb-booking .tb-tables, .tb-booking .tb-notes, .tb-booking .tb-status { grid-column: 1 / -1; }
+  .tb-toolbar button { flex: 1 1 8rem; }
+}
+
+body.tb-print-view .tabs, body.tb-print-view .notice, body.tb-print-view h1, body.tb-print-view .tb-toolbar, body.tb-print-view .tb-datebar,
+body.tb-print-view .tb-timeline, body.tb-print-view .tb-pace, body.tb-print-view .tb-form, body.tb-print-view .tb-slot { display: none; }
+body.tb-print-view .tb-booking { grid-template-columns: 4rem 2fr 3rem 5rem 3fr 1fr; border-radius: 0; }
+body.tb-print-view .tb-actions { display: none; }
+
+@media print {
+  @page { size: A4; margin: 12mm }
+  nav, .tabs, .tb-timeline, .tb-actions, .tb-print-bar, button { display: none; }
+  .tb-sitting { break-after: page; }
+}

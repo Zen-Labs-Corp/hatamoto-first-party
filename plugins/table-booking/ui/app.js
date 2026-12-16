@@ -1,7 +1,8 @@
 // Table booking admin page: Setup (services, areas, tables, combinations,
 // closed dates, payment rules, experiences), Bookings (a day's list with the
-// money row: no-show, charge, refund), Menus (QR code posters) and Private
-// dining (enquiries.js). It runs in a
+// money row: no-show, charge, refund), Menus (QR code posters), Private
+// dining (enquiries.js), Gift cards (giftcards.js) and Today and Guests
+// (desk.js). It runs in a
 // sandboxed iframe and reaches the plugin only
 // through hatamoto.route. Text is set with textContent or value, never as
 // markup.
@@ -620,10 +621,12 @@ async function openBookings(date) {
 
 function showTab(name) {
   leavePoster();
-  for (const t of ["setup", "bookings", "menus", "enquiries", "giftcards"]) {
+  for (const t of ["today", "setup", "bookings", "guests", "menus", "enquiries", "giftcards"]) {
     $(`#tab-${t}`).classList.toggle("active", t === name);
     $(`#panel-${t}`).hidden = t !== name;
   }
+  if (name === "today") { say(""); return openToday(); }
+  if (name === "guests") { say(""); return openGuests(); }
   if (name === "menus") return openMenus();
   if (name === "bookings") { say(""); return openBookings(state.bookings && state.bookings.date); }
   if (name === "enquiries") { say(""); return openEnquiries(); }
@@ -633,7 +636,9 @@ function showTab(name) {
 }
 
 const started = hatamoto.ready.then(async () => {
+  $("#tab-today").addEventListener("click", () => showTab("today"));
   $("#tab-setup").addEventListener("click", () => showTab("setup"));
+  $("#tab-guests").addEventListener("click", () => showTab("guests"));
   $("#tab-bookings").addEventListener("click", () => showTab("bookings"));
   $("#tab-menus").addEventListener("click", () => showTab("menus"));
   $("#tab-enquiries").addEventListener("click", () => showTab("enquiries"));
@@ -649,6 +654,9 @@ const started = hatamoto.ready.then(async () => {
     return;
   }
   await run(openSetup);
+  // A venue that has set up its tables opens on Today.
+  const c = state.status.counts || {};
+  if (c.services > 0 && c.tables > 0) await showTab("today");
 });
 
 if (typeof module !== "undefined") {

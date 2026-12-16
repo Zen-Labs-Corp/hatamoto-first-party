@@ -10,16 +10,20 @@
   <main>
     <h1>Table booking</h1>
     <nav class="tabs">
+      <button id="tab-today" type="button" class="tab">Today</button>
       <button id="tab-setup" type="button" class="tab active">Setup</button>
       <button id="tab-bookings" type="button" class="tab">Bookings</button>
+      <button id="tab-guests" type="button" class="tab">Guests</button>
       <button id="tab-menus" type="button" class="tab">Menus</button>
       <button id="tab-enquiries" type="button" class="tab">Private dining</button>
       <button id="tab-giftcards" type="button" class="tab">Gift cards</button>
     </nav>
     <p id="notice" class="notice" role="status" hidden></p>
 
+    <section id="panel-today" hidden></section>
     <section id="panel-setup"></section>
     <section id="panel-bookings" hidden></section>
+    <section id="panel-guests" hidden></section>
     <section id="panel-menus" hidden></section>
     <section id="panel-enquiries" hidden></section>
     <section id="panel-giftcards" hidden></section>
@@ -28,5 +32,6 @@
   <script src="app.js"></script>
   <script src="enquiries.js"></script>
   <script src="giftcards.js"></script>
+  <script src="desk.js"></script>
 </body>
 </html>
