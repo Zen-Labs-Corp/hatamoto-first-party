@@ -25,7 +25,7 @@ func serveContributors(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 	case post && r.Pattern == "/c/suggest":
 		return serveSessionPost(r, suggestEdit), true
 	case post && r.Pattern == "/c/submit":
-		return serveSessionPost(r, submitBiz), true
+		return serveSessionPost(r, submitOrPost), true
 	case post && r.Pattern == "/c/signout":
 		return serveSessionPost(r, signOut), true
 	case post && r.Pattern == "/c/signout-all":
