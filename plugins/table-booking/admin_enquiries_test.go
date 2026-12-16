@@ -107,10 +107,13 @@ func TestReplyBodyStrict(t *testing.T) {
 func TestEnquiryStatusRefusals(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = enquiryAnswers
-	for _, body := range []string{`{"status":"replied"}`, `{"status":"booked","x":1}`, `{"status":"lost","refund":true}`, `{"status":"booked","area_id":-1}`, `{}`} {
+	for _, body := range []string{`{"status":"replied"}`, `{"status":"booked","x":1}`, `{"status":"booked","refund":true}`, `{"status":"booked","area_id":-1}`, `{}`} {
 		if code, _ := adminPost(t, enquiryStatusPatt, enquiryOne, asOwner, body); code != http.StatusBadRequest {
 			t.Errorf("%s got %d", body, code)
 		}
+	}
+	if code, _ := adminPost(t, enquiryStatusPatt, enquiryOne, asEditor, `{"status":"lost","refund":true}`); code != http.StatusForbidden {
+		t.Errorf("an editor's refund got %d", code)
 	}
 	if code, _ := adminPost(t, enquiryStatusPatt, map[string]string{"id": "x"}, asOwner, `{"status":"lost"}`); code != http.StatusNotFound {
 		t.Errorf("bad id got %d", code)

@@ -137,15 +137,18 @@ const markBookedSQL = `WITH x AS (SELECT id, status FROM tb_enquiries WHERE id =
 SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM x), 'open', EXISTS (SELECT 1 FROM e), 'area_ok', $2::bigint = 0 OR EXISTS (SELECT 1 FROM a),
   'booked', (SELECT count(*) FROM u), 'hold', (SELECT count(*) FROM h))`
 
-// markLostSQL ($1 id) closes an enquiry that is not lost yet, releases its hold
-// and expires its pending payment row in one statement. It returns the
-// sessions of the expired rows.
+// markLostSQL ($1 id, $2 refund) closes an enquiry that is not lost yet,
+// releases its hold and expires its pending payment row in one statement. With
+// $2 the paid deposit becomes a refund to give back (a refund_failed row gets
+// a fresh start). It returns the sessions of the expired rows.
 const markLostSQL = `WITH x AS (SELECT id, status FROM tb_enquiries WHERE id = $1::bigint AND anonymised_at IS NULL),
  u AS (UPDATE tb_enquiries SET status = 'lost', updated_at = now() WHERE id IN (SELECT id FROM x WHERE status <> 'lost') RETURNING id),
  d AS (DELETE FROM tb_area_holds WHERE enquiry_id IN (SELECT id FROM u) RETURNING 1),
  p AS (UPDATE tb_payments SET status = 'expired', updated_at = now()
-   WHERE enquiry_id IN (SELECT id FROM u) AND kind = 'enquiry' AND status = 'pending' RETURNING stripe_session_id)
-SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM x), 'lost', (SELECT count(*) FROM u), 'released', (SELECT count(*) FROM d),
+   WHERE enquiry_id IN (SELECT id FROM u) AND kind = 'enquiry' AND status = 'pending' RETURNING stripe_session_id),
+ r AS (UPDATE tb_payments SET status = 'refund_due', refund_attempts = 0, refund_next_at = NULL, refund_error = NULL, updated_at = now()
+   WHERE $2::bool AND enquiry_id IN (SELECT id FROM x) AND kind = 'enquiry' AND status IN ('paid', 'refund_failed') AND stripe_intent_id IS NOT NULL RETURNING id)
+SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM x), 'lost', (SELECT count(*) FROM u), 'released', (SELECT count(*) FROM d), 'refund_due', (SELECT count(*) FROM r),
   'sessions', COALESCE((SELECT jsonb_agg(stripe_session_id) FROM p WHERE stripe_session_id IS NOT NULL), '[]'::jsonb))`
 
 // serveEnquiryStatus is POST /admin/enquiries/{id}/status.
@@ -169,10 +172,13 @@ func serveEnquiryStatus(r sdk.HTTPRequest) sdk.HTTPResponse {
 		}
 		return bookEnquiry(id, body.AreaID)
 	case "lost":
-		if body.AreaID != 0 || body.Refund {
+		if body.AreaID != 0 {
 			return badRequest()
 		}
-		return loseEnquiry(id)
+		if body.Refund && !isOwner(r.User) { // before any change: giving money back is the owner's
+			return forbidden()
+		}
+		return loseEnquiry(id, body.Refund)
 	}
 	return badRequest()
 }
@@ -200,13 +206,14 @@ func bookEnquiry(id, areaID int64) sdk.HTTPResponse {
 	return jsonReply(http.StatusOK, map[string]any{"status": "booked", "hold": res.Hold > 0})
 }
 
-func loseEnquiry(id int64) sdk.HTTPResponse {
+func loseEnquiry(id int64, refund bool) sdk.HTTPResponse {
 	var res struct {
-		Found    bool     `json:"found"`
-		Lost     int64    `json:"lost"`
-		Sessions []string `json:"sessions"`
+		Found     bool     `json:"found"`
+		Lost      int64    `json:"lost"`
+		RefundDue int64    `json:"refund_due"`
+		Sessions  []string `json:"sessions"`
 	}
-	if err := dbJSON(markLostSQL, &res, id); err != nil {
+	if err := dbJSON(markLostSQL, &res, id, refund); err != nil {
 		logStep("enquiry lose", err)
 		return unavailable()
 	}
@@ -218,5 +225,8 @@ func loseEnquiry(id int64) sdk.HTTPResponse {
 			expireSessions(keys, res.Sessions, newDeadline(depositCallsLife))
 		}
 	}
-	return jsonReply(http.StatusOK, map[string]any{"status": "lost"})
+	if res.RefundDue > 0 { // committed as refund_due; a failed call is retried by the hourly run
+		_ = refundNow(0)
+	}
+	return jsonReply(http.StatusOK, map[string]any{"status": "lost", "refund": res.RefundDue > 0})
 }
