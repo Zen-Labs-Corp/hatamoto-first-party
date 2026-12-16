@@ -113,7 +113,7 @@ func TestAvailabilityJSONSizePG(t *testing.T) {
 	seed(t, e, `INSERT INTO tb_slot_counts (service_id, slot_at, covers, arrivals)
 		SELECT s.id, timestamptz '2027-01-15 00:00+00' + (g * interval '15 minutes'), 20, 4 FROM tb_services s, generate_series(0, 95) g`)
 	var raw json.RawMessage
-	if err := dbJSON(availabilitySQL, &raw, "2027-01-15", 5, "2027-01-15T00:00:00Z", "2027-01-16T08:00:00Z", 0, 0); err != nil {
+	if err := dbJSON(availabilitySQL, &raw, "2027-01-15", 5, "2027-01-15T00:00:00Z", "2027-01-16T08:00:00Z", 0, 0, false); err != nil {
 		t.Fatal(err)
 	}
 	if len(raw) > 1<<20 || len(raw) < 1000 {

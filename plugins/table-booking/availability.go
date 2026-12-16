@@ -11,7 +11,8 @@ const noLimit = 1_000_000
 // availabilitySQL reads everything one day's availability needs in one
 // statement and returns one jsonb document ($1 the local day, $2 its ISO
 // weekday, $3 and $4 the window of cells to read, $5 the walkin_default_pct
-// setting, $6 a booking to leave out, 0 for none). It does not lock: it
+// setting, $6 a booking to leave out, 0 for none, $7 whether the desk reads it: the
+// desk also sees the tables and areas that are not bookable online). It does not lock: it
 // decides what to offer, never what to give. A hold decides that, in one
 // statement, on the rows themselves. An enquiry's paid hold closes an area (or
 // every area, and the covers-mode services, for an exclusive space) for the
@@ -24,9 +25,9 @@ const availabilitySQL = `WITH svc AS (
       AND (c.service_id IS NULL OR c.service_id = s.id))
     AND NOT (s.mode = 'covers' AND EXISTS (SELECT 1 FROM tb_area_holds h WHERE h.day = $1::date AND h.all_areas))
 ),
-ar AS (SELECT a.id, a.name, a.code FROM tb_areas a WHERE a.online
+ar AS (SELECT a.id, a.name, a.code FROM tb_areas a WHERE (a.online OR $7::bool)
   AND NOT EXISTS (SELECT 1 FROM tb_area_holds h WHERE h.day = $1::date AND (h.all_areas OR h.area_id = a.id))),
-tb AS (SELECT t.id, t.label, t.area_id, t.min_seats, t.max_seats FROM tb_tables t JOIN ar ON ar.id = t.area_id WHERE t.online),
+tb AS (SELECT t.id, t.label, t.area_id, t.min_seats, t.max_seats FROM tb_tables t JOIN ar ON ar.id = t.area_id WHERE (t.online OR $7::bool)),
 cb AS (SELECT c.id, c.min_seats, c.max_seats,
     (SELECT jsonb_agg(ct.table_id ORDER BY ct.table_id) FROM tb_combo_tables ct WHERE ct.combo_id = c.id) AS table_ids
   FROM tb_combos c),
@@ -156,13 +157,19 @@ type dayView struct {
 // loadDay reads a day. exclude is a confirmed booking to leave out (the one
 // being changed), 0 for none.
 func loadDay(day civilDate, s engineSettings, exclude int64) (dayView, error) {
+	return loadDayFor(day, s, exclude, false)
+}
+
+// loadDayFor is loadDay for the desk when desk is set: tables and areas that
+// are not bookable online are part of the view.
+func loadDayFor(day civilDate, s engineSettings, exclude int64, desk bool) (dayView, error) {
 	from := time.Date(day.Y, day.M, day.D, 0, 0, 0, 0, s.Loc)
 	next := day.addDays(1)
 	// Cells to read: the local day plus the longest dwell (8 h) after midnight.
 	to := time.Date(next.Y, next.M, next.D, 8, 0, 0, 0, s.Loc)
 	var doc availabilityDoc
 	if err := dbJSON(availabilitySQL, &doc, day.String(), day.isoWeekday(), from.UTC().Format(time.RFC3339),
-		to.UTC().Format(time.RFC3339), s.WalkinPct, exclude); err != nil {
+		to.UTC().Format(time.RFC3339), s.WalkinPct, exclude, desk); err != nil {
 		return dayView{}, err
 	}
 	return buildDayView(day, doc), nil

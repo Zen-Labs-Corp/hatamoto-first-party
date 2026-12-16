@@ -375,3 +375,24 @@ func TestBlockedTableNotOfferedPG(t *testing.T) {
 	}
 	countsMatch(t, e)
 }
+
+// The desk seats at tables and in areas that are not bookable online; the
+// online view still does not offer them.
+func TestDeskSeatsOfflineTablesPG(t *testing.T) {
+	e := openPG(t)
+	setNow(t, raceNow)
+	seedVenue(t, e, 1)
+	seed(t, e, `UPDATE tb_tables SET online = false`)
+	svc := serviceID(t, e, "Dinner")
+	if r, _ := hold(dinnerReq("19:00", 2, svc)); r.Status != "unavailable" {
+		t.Errorf("online hold on an offline table: %+v", r)
+	}
+	if code, body := deskPost(t, phoneEntry(svc, "19:00", 2)); code != http.StatusOK {
+		t.Fatalf("desk entry on an offline table: %d %v", code, body)
+	}
+	seed(t, e, `UPDATE tb_tables SET online = true; UPDATE tb_areas SET online = false`)
+	if code, body := deskPost(t, phoneEntry(svc, "21:00", 2)); code != http.StatusOK {
+		t.Fatalf("desk entry in an offline area: %d %v", code, body)
+	}
+	countsMatch(t, e)
+}

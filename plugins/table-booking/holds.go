@@ -177,7 +177,7 @@ func holdWith(r holdRequest, o holdOpts) (holdResult, error) {
 		}
 		r.ServiceID = x.ServiceID
 	}
-	v, err := loadDay(day, s, 0)
+	v, err := loadDayFor(day, s, 0, o.Desk)
 	if err != nil {
 		return holdResult{}, err
 	}
