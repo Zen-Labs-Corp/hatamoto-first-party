@@ -2,7 +2,7 @@
 
 Table and experience booking with deposits or card guarantees, private-space enquiries, gift cards and menus with diet tags, paid through your own Stripe.
 
-Status: guests can book a table and pay for it. This version sets up the venue (services, areas, tables, combinations and closed dates), shows menus (the menu board with a diet filter and allergens, menu structured data and QR code posters) and takes bookings: guests pick a time, give their details and get a confirmation email, and can change or cancel until the cut-off. Deposits, card guarantees and prepaid experiences are taken through your own Stripe account. Enquiries and gift cards come later. The shared names (content types, sections, page paths, routes, settings, data model) are fixed in [CONTRACT.md](CONTRACT.md); the booking features arrive in later releases.
+Status: guests can book a table and pay for it. This version sets up the venue (services, areas, tables, combinations and closed dates), shows menus (the menu board with a diet filter and allergens, menu structured data and QR code posters) and takes bookings: guests pick a time, give their details and get a confirmation email, and can change or cancel until the cut-off. Deposits, card guarantees and prepaid experiences are taken through your own Stripe account. Guests can also ask about private spaces and large parties through an enquiry form, and you answer, ask for a deposit and hold the date from the admin page. Gift cards come later. The shared names (content types, sections, page paths, routes, settings, data model) are fixed in [CONTRACT.md](CONTRACT.md); the booking features arrive in later releases.
 
 ## Use
 
@@ -33,6 +33,18 @@ How a booking goes:
 
 Tables are allocated by the plugin: the smallest single table that fits the party, in the area the guest chose, else the smallest combination of tables you set up. A booking keeps its tables for the time set for its party size. In tables mode the walk-in share keeps that share of the seats free of online bookings. In covers mode the cap counts guests present in each 15 minutes. The pacing number on a service limits the guests who arrive in one 15 minute slot.
 
+## Private dining enquiries
+
+Guests who want a private space or a party above the online limit send an enquiry instead of booking a table.
+
+- The form is the page `/enquire` and needs no JavaScript. It is prefilled from `/reserve` for a party above `party_max_online`, and from the "Ask about a date" button of a space. Guests give a date, the number of guests, optional time, occasion and budget, a name, an email and optional phone and notes.
+- The owner gets an email at the contact address with every field. The guest gets an email that says "We reply within one working day. Nothing is booked or charged yet." and repeats no free text.
+- Admin > Private dining shows the pipeline: New, Replied, Deposit asked, Booked and Lost. Owner and editor can reply (the reply is mailed to the guest and kept on the card), request a deposit, mark an enquiry booked or mark it lost. Only the owner can give the deposit back when marking an enquiry lost.
+- Deposit: you type the amount, the plugin opens a Stripe Checkout payment for exactly that amount and emails the guest the link, which works for 23 hours. Asking again replaces the earlier link. Stripe keys are needed (see Payments); promotion codes are not offered on a deposit.
+- Hold: when the deposit is paid, or when you mark the enquiry booked, the whole date is held. A space with an area holds that area; a space marked `exclusive` holds every area; you can pick the area yourself for an enquiry without a space. A hold on one area does not limit a covers-only service; an exclusive hold closes those too. Bookings that already exist are kept. Marking the enquiry lost releases the hold, and holds of past dates are deleted.
+- A payment that arrives for a link you replaced, or for another amount than asked, is refunded automatically.
+- Retention: `retention_enquiry_months` (24 by default). After that time, once the date has passed, names, emails, phones, notes, occasions, budgets and replies are erased. Dates, guests, the space, the status and the money stay.
+
 ## Sections
 
 The booking pages use these sections, filled by the plugin on the pages above. Their classes start with `tb-`, they need no JavaScript, and a theme can restyle them with `--tb-*` custom properties.
@@ -43,6 +55,8 @@ The booking pages use these sections, filled by the plugin on the pages above. T
 - `tb_manage`: the booking, the change search and the cancel button.
 - `tb_notice`: a short message with a link back, for a booking that is not found, an ended hold or a booking too close to its time.
 - `booking_widget`: a date and party search you can place on any page; it opens `/p/table-booking/slots`.
+- `space_cards`: a listing of the published `space` entries, each with an "Ask about a date" button to `/enquire`.
+- `tb_enquire_button`: a button to `/enquire` (the `label` prop sets its text; the `space` prop, the slug of a space entry, prefills that space).
 - `tb_book_button`: a button to `/reserve` (the `label` prop sets its text; the `exp` prop, an experience code, sends guests to that experience instead).
 
 `menu_board` prints the published menus as tabs, one panel per menu, with sections, item names, descriptions, prices in the plugin currency, the word "Sold out", the diets and the allergens as words.
@@ -59,10 +73,11 @@ Menus also add Menu, MenuSection, MenuItem and Offer structured data to each men
 - Venue: name, contact email, phone and address.
 - Money and time: currency and time zone.
 - Mail: how many hours before a visit the reminder goes (0 turns it off), and how long dietary notes are kept after the visit.
+- Enquiries: how many months enquiry details are kept (`retention_enquiry_months`).
 - Booking rules: booking window in days, cut-off in minutes, largest online party, hold time in minutes, default walk-in share.
 - Allergens: the list to use (EU 14 or US 9), a notice and the date it was last checked. The plugin prints your notice and your date as written and makes no claim that your menu meets any legal requirement.
 
-Payments: the Stripe secret key and webhook signing secret (both stored write-only), the free cancellation hours (`cancel_window_hours`) and the promotion code tick. The gift card and retention settings are used by later versions.
+Payments: the Stripe secret key and webhook signing secret (both stored write-only), the free cancellation hours (`cancel_window_hours`) and the promotion code tick. The gift card settings are used by a later version.
 
 ## Payments
 
@@ -110,7 +125,10 @@ This plugin's own pages (not shared with other booking plugins, so they can be i
 - Tokens: the link a guest gets to manage a booking and the calendar link are stored only as HMAC hashes; the manage link is also kept sealed (context `tok:<booking>`) for the emails. The HMAC key lives in the plugin's own table, so the hashing protects exports and a leak of single rows, not a copy of the whole database.
 - Newsletter tick: if the guest ticks it, the date and the wording they saw are kept. Keep your own record of consent.
 - Payments: only Stripe ids (Checkout session, payment intent, setup intent, refund, customer and card id) and amounts are kept, never card data, with the booking, so a booking that has a payment is not deleted when old expired bookings are cleared. Stripe event ids are deleted after 30 days.
-- Enquiries (24 months) and gift cards (6 years) come with later versions.
+- Enquiries (`tb_enquiries`): the form fields, the replies and the deposit amount. Names, emails, phones, notes, occasions, budgets and replies are erased after `retention_enquiry_months` (24 by default) once the date has passed; the row stays with its date, party, space, status and money.
+- Area holds (`tb_area_holds`): one row per booked enquiry with a hold, deleted a day after its date.
+- Enquiry deposits are rows of `tb_payments` with kind `enquiry` and no booking: only Stripe ids and amounts, as for bookings.
+- Gift cards (6 years) come with a later version.
 
 ## Limits
 
