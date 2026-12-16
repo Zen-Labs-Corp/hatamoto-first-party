@@ -151,7 +151,7 @@ var contributorSettings = map[string]any{"signin_minutes": float64(15), "session
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.8.0" {
+	if m.Name != "listings" || m.Version != "0.9.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if !slices.Equal(m.Cookies, []string{"sid"}) {

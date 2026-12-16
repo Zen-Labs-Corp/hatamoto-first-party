@@ -422,3 +422,85 @@ The manifest has 54 settings after this part (50 before). Migration `101_dir_ind
 | `jsonld.enrich` | `openingHoursSpecification`, `aggregateRating` | dir | added with `add`, never replacing a key; `aggregateRating` only when `rating_count` is at least 1 |
 | `jsonld.enrich` | `@type` from `ld.type` | dir | replaces the generic type only; a document with a specific type keeps it |
 | constant `maxLDReviews` | 5 | dir | cap on `review` items; the reviews part supplies them from its own table, none are emitted before |
+
+## 20. Contributors and claims
+
+Phase `directory`; these rows add to sections 5, 6, 7, 10, 11 and 12. Names are fixed by the shared contract and are never renamed. Words are neutral: "entry", "contributor", "claim", "manager".
+
+### Cookie
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| cookie `sid` | session id, 64 hex characters | directory | declared in the manifest `cookies`; the browser name is `hmp_listings_sid`, HttpOnly, SameSite=Lax, `Path=/`; lives `session_days`; only its SHA-256 hash is stored |
+
+### Routes
+
+The manifest has 31 routes after this part. Public routes carry no roles; admin routes are owner only.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `POST /c/signin` | form `email`, `b` | directory | mails a single-use link; every refusal that depends on the address answers like success |
+| `GET /c/link/{token}` | public | directory | checks the token and answers 303 to the stored page with a view value `t` of kind `link`; changes no row |
+| `POST /c/link` | form `t`, `b` | directory | consumes the link, sets `sid` and answers 303 |
+| `POST /c/claim` | form `method`, `note`, `b`, `c` | directory | `method` is `listed`, `domain` or `manual`; starts or returns the open claim |
+| `POST /c/claim/code` | form `code`, `t`, `b`, `c` | directory | counts a try before comparing |
+| `POST /c/signout`, `POST /c/signout-all`, `POST /c/delete-me` | form `b`, `c` | directory | end this session, every session, or delete the account |
+| `GET /admin/claims` | `status` (`waiting`, `approved`, `rejected`), `page` | directory | owner only; masked address; `rejected` also lists revoked claims |
+| `POST /admin/claims/{id}/{action}` | `approve`, `reject`, `revoke`, `transfer` | directory | owner only; 409 `This claim changed; reload.` when the claim is no longer in the state the action needs |
+| `GET /admin/contributors` | `page` | directory | owner only; masked address and the open claims count |
+| `POST /admin/contributors/{id}/{action}` | `delete` | directory | owner only; the account goes with its sessions and claims |
+
+### Settings
+
+The manifest has 61 settings after this part (54 before).
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| setting `signin_minutes` | integer 5 to 60, default 15 | directory | life of a sign-in link |
+| setting `session_days` | integer 1 to 365, default 30 | directory | life of a session |
+| setting `claim_max_managers` | integer 1 to 10, default 3 | directory | managers of one entry |
+| setting `claim_code_minutes` | integer 5 to 60, default 15 | directory | life of a claim code |
+| setting `claim_code_tries` | integer 3 to 10, default 5 | directory | wrong tries before a 24-hour lock |
+| setting `claim_auto_approve` | `listed_and_domain`, `listed` or `none`, default `listed_and_domain` | directory | which verified claims are approved without the owner |
+| setting `claim_refused_domains` | comma list, default empty | directory | adds to the shipped refused list of free-mail, social and site-builder hosts |
+
+### Cron, func, partial, section
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| cron `contributors` | every `1h` | directory | the retention rules of the tables below and the `claimed` re-derivation |
+| func `claimed` | `claimed <entry id>` gives `1` or an empty string | directory | true when an approved claim holds the entry; reads `lst_claims` |
+| partial `plugin/listings/claim_badge` | input `.id` (entry id) | directory | "Claimed", or a link `/claim?t=<id>` |
+| section `contributor_dashboard` | prop `mode` `dashboard` (default), `claim` or `signin`; prop `text` | directory | a page block; `render.page` only, no cookie is set and no row changed there |
+| view value `t` | `v1.<base64url json>.<mac>`, kinds `msg`, `link`, `claim` | directory | signed with the plugin key, 30 minutes (15 for the kind `link`); carries a status word `m`, the entry id `e`, the claim id `l` and the expiry `x` |
+| status words of `t` | `sent`, `signed_in`, `signed_out`, `deleted`, `code_sent`, `no_listed`, `no_domain`, `already`, `busy`, `bad_code`, `expired`, `gone`, `limit`, `locked`, `mail_failed`, `no_claim`, `note_needed`, `unavailable`, `verified`, `wait`, `waiting`, `full` | directory | each is a key of the section's `text` prop |
+
+### Tables (migration `102_contributors.sql`)
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `lst_contributors` | `id`, `email`, `email_hash` (unique), `created_at`, `last_signin_at` | directory | email stored plain, no `data.seal` |
+| `lst_signin_tokens` | `token_hash` (primary key), `email`, `email_hash`, `back`, `expires_at`, `used_at`, `created_at` | directory | deleted 24 hours after expiry |
+| `lst_sessions` | `sid_hash` (primary key), `contributor_id`, `created_at`, `last_seen_at`, `expires_at` | directory | deleted at expiry |
+| `lst_claims` | `id`, `entity_id`, `contributor_id`, `method`, `status`, `slot`, `attempts`, `locked_until`, `codes_sent`, `last_code_at`, `decided_by`, `decided_at`, `created_at`, `updated_at` | directory | one active claim per contributor and entry; one claim per (entry, slot); rejected and revoked deleted 30 days after the decision |
+| `lst_claim_notes` | `claim_id` (primary key), `note`, `created_at` | directory | deleted 30 days after the decision |
+| `lst_claim_codes` | `claim_id` (primary key), `code_hash`, `expires_at`, `created_at` | directory | deleted 24 hours after expiry, at once when used |
+| `lst_enquiries.routed` | adds `contributors` | directory | the staff mail went to the managers of the entry |
+
+### Notes
+
+Deviations from the shared directory contract and choices that follow from the host, each one deliberate.
+
+1. Version `0.9.0` is set by this part; the release itself is a separate step.
+2. `GET /c/link/{token}` does not consume the link, because mail scanners open links. The added route `POST /c/link` consumes it; the page asks for one more press ("Finish signing in") in the section, because a page a plugin serves has no form.
+3. The job `contributors` runs every hour, not daily: the first call of a job comes one period after the plugin loads, so a daily job can starve across reloads.
+4. The `t` value of the claim link is the bare entry id (`/claim?t=<id>`), because a partial cannot sign; the section re-reads the entry. Redirects the plugin issues carry the signed form.
+5. Refused domains apply to both code methods; an entry whose public email is at a refused host can only be claimed by a manual check.
+6. The shipped refused list is code; `claim_refused_domains` only adds to it. A domain matches when it is equal or a subdomain.
+7. A sign-in token holds the address, not a contributor: the account is created when the link is used.
+8. Wrong tries are counted on the claim, not on the code, so the 24-hour lock survives a new code.
+9. `transfer` revokes every other approved claim of the entry and then approves this one; a failure between the two leaves the entry with fewer managers, never more.
+10. Admin lists show addresses masked everywhere; the full address is used only for mail.
+11. The site owner gets one mail per claim that waits for a check, the claimant one mail per decision, and the current managers one mail when someone else asks to manage their entry.
+12. The host runs one statement per call and refuses advisory locks, so an approval takes a free slot `1..claim_max_managers` in one statement; two approvals that pick the same slot meet at a unique index and the loser retries.
+13. Every expiry is decided by the database clock; the Go clock is used only for the expiry inside signed values.

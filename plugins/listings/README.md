@@ -123,6 +123,22 @@ A search section shows an "Email me new matches" form under the result count. Th
 - **Mail quota.** One run mails at most `alerts_digest_per_run` recipients and at most three quarters of the hourly quota (default 360 recipients) less the alert mails of the last hour. It stops at the first refusal by the quota; the rest go out in the next run. A confirm mail the quota refused at sign-up is sent by the next run.
 - **Pseudonymous keys.** The permission `client.key` gives the plugin a keyed visitor identifier and a keyed network identifier per request. They are used only for the sign-up limits and stored only as keyed hashes.
 
+## Contributors
+
+A contributor is a person who signs in with an email link and claims an entry to manage it. Only the managers of a claimed entry receive its enquiries. Put the section `contributor_dashboard` on a page (for example `/account`) to show sign-in, the claim steps and the account view; the plugin adds no page of its own. Claiming does not change the position of an entry in results or its reviews.
+
+- **Sign in.** The visitor enters an email address and gets a link that works once, for `signin_minutes` (default 15). Opening the link changes nothing (mail scanners open links): the page it leads to shows a "Finish signing in" button, and that button signs the visitor in. The session is the cookie `sid` (declared in the manifest; the browser name is `hmp_listings_sid`, HttpOnly, SameSite=Lax) and lasts `session_days` (default 30). "Sign out" ends the session; "Sign out everywhere" ends every session of the contributor. A contributor row is created only when a link is used. The link, the session id and the codes are never logged.
+- **Claim methods.** From a page that holds the section in `claim` mode (the badge links to `/claim?t=<entry id>`) a signed-in contributor picks one of three checks. A code to the public email the entry lists (the address is shown masked and never typed by the claimant). A code to the contributor's own address, when it is at the entry's website domain (the registrable domain, so `a@other.co.uk` does not match `site.co.uk`). A manual check: the contributor writes a note about their role and the site owner decides.
+- **Refused domains.** Free-mail, social and site-builder hosts, and the domains in `claim_refused_domains`, never receive a code, on either code method (an entry whose public email is at such a host can only be claimed by a manual check). The shipped list cannot be shortened.
+- **Codes.** Six digits, valid for `claim_code_minutes` (default 15), kept only as a keyed hash. After `claim_code_tries` wrong tries (default 5) the claim is locked for 24 hours. At most 3 codes are mailed for one claim in 24 hours.
+- **Approval.** `claim_auto_approve` decides which verified claims are approved without the owner: `listed_and_domain` (default), `listed` or `none`; a manual check always waits for the owner. When the entry already has a manager, a new verified claim waits for the owner too, and the current managers are told that someone asked, without a name. An entry has at most `claim_max_managers` managers (default 3). The owner can approve, reject, revoke or transfer (make one claim the only manager) in the Claims tab.
+- **Enquiries.** An enquiry about a claimed entry is mailed to its managers only. An entry with no manager follows the earlier order: its contact person, then the site owner. Reports about an entry (`kind` `report`) never go to managers. The `routed` value of the enquiry is `contributors` for the first case.
+- **Template.** The func `claimed` (argument: the entry id) gives `1` for an entry with a manager and an empty string otherwise, for example to hide a message form. The partial `claim_badge` (input `.id`, the entry id) prints "Claimed" or an "Is this yours? Claim it" link to `/claim?t=<id>`; a theme that uses another path writes its own markup with the func.
+- **Section `contributor_dashboard`.** Modes: `dashboard` (default: the account view with the entries the contributor manages), `claim` (the claim steps for the entry in `t`) and `signin` (the sign-in form; every mode shows it when nobody is signed in). The words are the keys of the prop `text`, each overriding the default: `signin_title`, `signin_note`, `email`, `send`, `finish_title`, `finish`, `signed_in_as`, `signout`, `signout_all`, `delete`, `delete_confirm`, `account`, `claimed`, `new_messages`, `reviews`, `no_claims`, `state_pending`, `state_waiting`, `claim_title`, `how`, `via_domain`, `via_listed`, `via_manual`, `note`, `send_code`, `code_title`, `code_note`, `code`, `confirm`, `verified_text`, `fairness`, `waiting_text`, `locked_text` and one word per answer: `sent`, `signed_in`, `signed_out`, `deleted`, `code_sent`, `no_listed`, `no_domain`, `already`, `busy`, `bad_code`, `expired`, `gone`, `limit`, `locked`, `mail_failed`, `no_claim`, `note_needed`, `unavailable`, `verified`, `wait`, `waiting`, `full`.
+- **Owner tabs.** Claims (waiting, approved and rejected, with the manual-check note, who asked, and Approve, Reject, Revoke and Transfer) and Contributors (masked address, created, last sign-in, open claims, and Delete). Both are for the owner only; addresses are masked.
+- **Delete.** A contributor can delete their own account from the dashboard, and the owner can delete any account. Sessions and claims go with it, and the entry stops being claimed when it had no other manager.
+- **Hourly job `contributors`.** Deletes what the retention rules below say and re-derives the claimed mark of every entry.
+
 ## Builder sources
 
 Seven page-builder sources, `ext.listings.<name>`, each an items source for a loop. Hidden statuses (`hidden_statuses`) are never returned, and every source except `archived` also leaves out archived statuses (`archived_statuses`). Only published entries of the indexed content types are returned. The order is newest first.
@@ -176,7 +192,7 @@ The page of an indexed entry gets richer JSON-LD, only when the page's own type 
 
 ## Mail
 
-Mail goes through the site's own sender. When mail is not configured, or the hourly mail quota is reached, the enquiry is still stored and the inbox says so; there is no retry. Alert mail shares the same quota and leaves a quarter of it free for enquiries. With mail switched off site-wide (`EMAIL_DISABLED`) core reports success and nothing is sent.
+Mail goes through the site's own sender. When mail is not configured, or the hourly mail quota is reached, the enquiry is still stored and the inbox says so; there is no retry. Alert mail shares the same quota and leaves a quarter of it free for enquiries. Contributor mail is one message per recipient: the sign-in link, the claim code, the decision on a claim (approved, declined or ended, with no note), a notice to the site owner when a manual check waits (when `owner_email` is set) and a notice to the current managers when someone else asks to manage their entry. None of them carries text a visitor typed. With mail switched off site-wide (`EMAIL_DISABLED`) core reports success and nothing is sent.
 
 ## Settings
 
@@ -304,7 +320,7 @@ The table `lst_enquiries` has one row per enquiry. It holds no name, email, phon
 - `kind`: viewing, info or offer, or empty.
 - `status`: new, contacted, booked or closed.
 - `confirmed_at`: the confirmed appointment time, when there is one.
-- `routed`: who the staff mail was addressed to (contact, owner or none).
+- `routed`: who the staff mail was addressed to (contributors, contact, owner or none).
 - `staff_mail`, `reply_mail`, `confirm_mail`: the delivery outcome of each mail (sent, unavailable, rate_limited, failed or none).
 - `sweep_pass`: the marker the cleanup uses to tell present submissions from gone ones.
 - `created_at`, `updated_at`: when the row was written and last changed.
@@ -334,7 +350,72 @@ The table `lst_alert_sends` has one row per alert and entry that an alert mail n
 
 Retention: an alert that is not confirmed is deleted after 7 days. An unsubscribed alert, with its sent records, is deleted at once. A confirmed alert is deleted 14 days after an unanswered yearly confirmation mail, which is sent after 12 months. Sign-up counters are deleted after two days and sent records after 400 days. The 15-minute `alerts` job does all of this.
 
-The plugin also keeps these kv keys while installed: `backfill_cursor` (the reconcile position and the time of the last complete check), `backfill_requested` (the time of the last import), `catchup_failed` (when a `catchup` pass last failed; `catchup` waits 10 minutes after it and leaves the retry to the hourly run), `hmac` (the random key that signs calendar links, alert sign-up forms and the keyed hashes of alerts), `enquiry_sweep` (when the cleanup last ran), `geocode_last` (time of the last geocoder request), `ua_host` (site host for the geocoder header), `office_hash` and `office_point` (the office address and its point), `index_version` (a token that every index write replaces) and `facets_<hash>` (cached option lists of the auto filters, kept at most one day).
+Contributor data. The email address is stored as written, because the plugin must mail it, next to a keyed hash used to find the account; it is not sealed with `data.seal`. Sign-in tokens, session ids and claim codes are stored only as hashes and nothing here is logged.
+
+| Table | Holds | Why | Kept |
+|---|---|---|---|
+| `lst_contributors` | email and its keyed hash, created, last sign-in | sign in, claim codes and enquiry mail | until 30 days after the last claim row is gone and the last sign-in, or until deleted on request |
+| `lst_signin_tokens` | hash of the link token, email, page to return to, expiry, used | the single-use sign-in link | 24 hours after expiry |
+| `lst_sessions` | hash of the session id, contributor, created, last seen, expiry | the `sid` cookie; "sign out everywhere" deletes all of a contributor's | until expiry (`session_days`) |
+| `lst_claims` | entry, contributor, method, status, manager slot, tries, lock, who decided and when | the owner queue and the audit | while it is active; rejected and revoked claims 30 days after the decision; unanswered claims 30 days after the last change |
+| `lst_claim_notes` | the manual-check note | the owner decides on it | 30 days after the decision |
+| `lst_claim_codes` | hash of the six-digit code, claim, expiry | the email check | until used, or 24 hours after expiry |
+
+Claims in the owner queue (`waiting`) are kept until decided.
+
+The table `lst_contributors` has one row per contributor.
+
+- `id`: the row's number.
+- `email`: the address, shown masked (`j••••@example.com`) in the admin tabs and the dashboard.
+- `email_hash`: a keyed hash of the lowercased address (unique), to find the account without comparing addresses.
+- `created_at`: when the first link was used.
+- `last_signin_at`: the last sign-in, for the 30-day rule.
+
+The table `lst_signin_tokens` has one row per sign-in link.
+
+- `token_hash`: the SHA-256 hash of the link token (primary key). The token itself is never stored.
+- `email`, `email_hash`: the address the link was mailed to and its keyed hash; no contributor row exists until the link is used.
+- `back`: the page path the contributor returns to.
+- `expires_at`: when the link stops working.
+- `used_at`: when the link was used; a used link never works again.
+- `created_at`: when the link was made, for the per-address limit.
+
+The table `lst_sessions` has one row per signed-in browser.
+
+- `sid_hash`: the SHA-256 hash of the session id (primary key). The id itself is only in the cookie.
+- `contributor_id`: the account; the row goes with it.
+- `created_at`, `last_seen_at`: when the session started and was last used.
+- `expires_at`: when it ends, `session_days` after it started.
+
+The table `lst_claims` has one row per claim.
+
+- `id`: the row's number, used by the owner routes.
+- `entity_id`: the entry the claim is about.
+- `contributor_id`: the claimant; the row goes with the account.
+- `method`: `listed_code`, `domain_code` or `manual`.
+- `status`: `pending` (waiting for the code), `waiting` (waiting for the owner), `approved`, `rejected` or `revoked`.
+- `slot`: the manager place (1 to `claim_max_managers`) of an approved claim, empty otherwise; it keeps an entry from having too many managers.
+- `attempts`, `locked_until`: wrong code tries and the end of the 24-hour lock.
+- `codes_sent`, `last_code_at`: codes mailed in the last 24 hours, for the limit.
+- `decided_by`, `decided_at`: the owner's user id and the time of the decision; `decided_by` is empty for an automatic approval.
+- `created_at`, `updated_at`: when the claim was made and last changed.
+
+The table `lst_claim_notes` has one row per manual check.
+
+- `claim_id`: the claim (primary key); the row goes with it.
+- `note`: the claimant's text about their role (up to 1000 characters). It is shown to the owner as plain text and is the evidence the owner decides on.
+- `created_at`: when it was written.
+
+The table `lst_claim_codes` has at most one row per claim.
+
+- `claim_id`: the claim (primary key); the row goes with it.
+- `code_hash`: the keyed hash of the code. The code itself is only in the mail.
+- `expires_at`: when the code stops working; a used code is deleted at once.
+- `created_at`: when the code was made.
+
+Retention of contributor data: sign-in tokens and codes are deleted 24 hours after they expire, sessions when they expire (`session_days`), notes and rejected or revoked claims 30 days after the decision, unanswered claims 30 days after their last change, and an account 30 days after its last claim row is gone and its last sign-in, or at once when the contributor or the owner deletes it. The hourly `contributors` job does all of this.
+
+The plugin also keeps these kv keys while installed: `backfill_cursor` (the reconcile position and the time of the last complete check), `backfill_requested` (the time of the last import), `catchup_failed` (when a `catchup` pass last failed; `catchup` waits 10 minutes after it and leaves the retry to the hourly run), `hmac` (the random key that signs calendar links, alert sign-up forms and contributor values, and keys the hashes of alerts and contributors), `enquiry_sweep` (when the cleanup last ran), `geocode_last` (time of the last geocoder request), `ua_host` (site host for the geocoder header), `office_hash` and `office_point` (the office address and its point), `index_version` (a token that every index write replaces) and `facets_<hash>` (cached option lists of the auto filters, kept at most one day).
 
 ## Index updates
 
@@ -358,6 +439,8 @@ The plugin also keeps these kv keys while installed: `backfill_cursor` (the reco
 - The CSV holds at most 10000 rows and 700 KiB; a bigger result is refused with a message to narrow the filters.
 - The Alerts tab shows 50 alerts a page. An alert mail shows 12 entries. A sign-up form is valid for 24 hours after the page was shown.
 - 6 of 8 builder sources; one builder request returns at most 48 items, every item string stays under 2048 bytes and an item has 8 attrs. The `builder.data` hook has 500 ms.
+- Sign-in links: 10 per visitor, 100 per network, 5 per address and day; 500 a day for the whole site when the host gives no visitor key. A claim code is mailed at most 3 times for one claim in 24 hours. An entry has at most 5 open claims and a contributor at most 3.
+- The Claims and Contributors tabs show 50 rows a page.
 - Prices are read as whole units with up to two decimals, from 0 to under 10^12; anything else is stored as empty.
 
 ## Contract
