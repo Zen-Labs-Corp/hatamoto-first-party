@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -114,9 +115,9 @@ func filterViews(spec searchSpec, q searchQuery, areas []option) []map[string]an
 			opts = areas
 		}
 		m := map[string]any{"key": f.Key, "label": f.Label, "any_label": anyLabel, "value": val,
-			"kind_select": f.Kind != "bool" && (f.Key == "area" || len(f.Options) > 0 || (f.Auto && f.Kind == "select")),
-			"kind_bool":   f.Kind == "bool", "checked": f.Kind == "bool" && val == "1"}
-		m["kind_number"] = f.Kind != "bool" && !m["kind_select"].(bool)
+			"kind_select": f.Kind != "bool" && f.Kind != "claimed" && (f.Key == "area" || f.Kind == "ref_any" || len(f.Options) > 0 || (f.Auto && f.Kind == "select")),
+			"kind_bool":   f.Kind == "bool" || f.Kind == "claimed", "checked": (f.Kind == "bool" || f.Kind == "claimed") && val == "1"}
+		m["kind_number"] = f.Kind != "bool" && f.Kind != "claimed" && !m["kind_select"].(bool)
 		if f.Step != "" {
 			m["step"] = f.Step
 		}
@@ -138,6 +139,14 @@ func filterViews(spec searchSpec, q searchQuery, areas []option) []map[string]an
 				om["p"] = o.Parent
 			}
 			os = append(os, om)
+		}
+		if f.Kind == "ref_any" && strings.Contains(val, ",") && !slices.ContainsFunc(opts, func(o option) bool { return o.Text == val }) {
+			// A link may carry several ids; the select shows them as one extra choice.
+			var names []string
+			for _, id := range strings.Split(val, ",") {
+				names = append(names, optionLabel(opts, id))
+			}
+			os = append(os, map[string]any{"v": val, "l": strings.Join(names, ", "), "sel": true})
 		}
 		m["options"] = os
 		out = append(out, m)

@@ -198,3 +198,89 @@ func TestPGSearchText(t *testing.T) {
 		t.Fatal("table changed")
 	}
 }
+
+// dirFixture indexes four directory entries: l1 in area A3 (A3 < A2 < A1) with
+// three categories, the first below the category c0; l2 in A2; l3 in A1; l4
+// with no references.
+func dirFixture(t *testing.T) *pgEnvT {
+	t.Helper()
+	e := openPG(t)
+	row := func(id, name, area string, refs, ancestors []string, text string) entryRow {
+		var areaID *string
+		if area != "" {
+			areaID = &area
+		}
+		return entryRow{EntityID: id, SchemaSlug: "listing", Status: "open", Currency: "GBP", LocationPrecision: "area", Name: name,
+			Version: 1, Path: "/d/" + id, AreaID: areaID, Refs: refs, Ancestors: ancestors, SearchText: text,
+			Facets: map[string]any{"market": "sale"}}
+	}
+	err := upsertRows([]entryRow{
+		row("l1", "Harbour Cafe", "A3", []string{"A3", "c1", "c2", "c3"}, []string{"A2", "A1", "c0"}, "Fresh bread. Cafes Pubs Bars"),
+		row("l2", "Old Pub", "A2", []string{"A2", "c2"}, []string{"A1"}, "Ales. Pubs"),
+		row("l3", "Wine Bar", "A1", []string{"A1", "c3"}, nil, "Wine. Bars"),
+		row("l4", "Plain", "", nil, nil, ""),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed(t, e, `UPDATE lst_entries SET listed_at = now() - (substr(entity_id, 2)::int || ' hours')::interval`)
+	return e
+}
+
+func runDir(t *testing.T, props map[string]any, query map[string]string) []string {
+	t.Helper()
+	s := loadSettings()
+	spec := parseSpec(props, s)
+	for i, f := range spec.Filters {
+		if f.Kind == "ref_any" {
+			spec.Filters[i].Options = []option{{Text: "c0"}, {Text: "c1"}, {Text: "c2"}, {Text: "c3"}}
+		}
+	}
+	q := readQuery(query, spec, map[string]bool{"A1": true, "A2": true, "A3": true})
+	sql, args := buildSearch(spec, q, s, false).pageSQL(20, 0)
+	var res searchResult
+	if err := dbJSON(sql, &res, args...); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, r := range res.Rows {
+		ids = append(ids, r.ID)
+	}
+	return ids
+}
+
+// TestPGSearchDirectory: ref_any, area descendants and q_fields give the rows
+// of independent hand-written queries.
+func TestPGSearchDirectory(t *testing.T) {
+	e := dirFixture(t)
+	filters := func(fs ...map[string]any) map[string]any {
+		l := make([]any, len(fs))
+		for i, f := range fs {
+			l[i] = f
+		}
+		return map[string]any{"filters": l}
+	}
+	check := func(name string, props map[string]any, query map[string]string, where string) {
+		t.Helper()
+		got := runDir(t, props, query)
+		want := handIDs(t, e, where, "listed_at DESC, entity_id", 20, 0)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", name, got, want)
+		}
+	}
+	area := map[string]any{"key": "area"}
+	areaDesc := map[string]any{"key": "area", "descendants": true}
+	check("area equality", filters(area), map[string]string{"area": "A1"}, `area_id = 'A1'`)
+	check("area descendants", filters(areaDesc), map[string]string{"area": "A1"}, `area_id = 'A1' OR 'A1' = ANY(ancestors)`)
+	check("area leaf", filters(areaDesc), map[string]string{"area": "A3"}, `area_id = 'A3'`)
+	any1 := map[string]any{"key": "f1", "kind": "ref_any"}
+	check("one category", filters(any1), map[string]string{"f1": "c1"}, `'c1' = ANY(refs)`)
+	check("any of two", filters(any1), map[string]string{"f1": "c2,c3"}, `'c2' = ANY(refs) OR 'c3' = ANY(refs)`)
+	check("no descendants", filters(any1), map[string]string{"f1": "c0"}, `'c0' = ANY(refs)`)
+	check("descendants", filters(map[string]any{"key": "f1", "kind": "ref_any", "descendants": true}), map[string]string{"f1": "c0"}, `'c0' = ANY(refs) OR 'c0' = ANY(ancestors)`)
+	check("unknown id ignored", filters(any1), map[string]string{"f1": "c9"}, `true`)
+	check("q name", map[string]any{"q_fields": []any{"name"}}, map[string]string{"q": "harbour"}, `name ILIKE '%harbour%'`)
+	check("q text", map[string]any{"q_fields": []any{"text"}}, map[string]string{"q": "pubs"}, `search_text ILIKE '%pubs%'`)
+	check("q default misses name", nil, map[string]string{"q": "harbour"}, `false`)
+	check("q all", map[string]any{"q_fields": []any{"address", "name", "text"}}, map[string]string{"q": "wine"}, `name ILIKE '%wine%' OR search_text ILIKE '%wine%'`)
+}

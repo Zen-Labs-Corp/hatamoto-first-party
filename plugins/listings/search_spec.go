@@ -2,6 +2,7 @@ package main
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -59,8 +60,9 @@ type option struct {
 }
 
 type filterSpec struct {
-	Key, Attr, Label, Any, Kind string // Kind: select | range | bool | max
-	Schema                      string // area only: the content type of the areas
+	Key, Attr, Label, Any, Kind string // Kind: select | range | bool | max | ref_any | rating_min | claimed
+	Schema                      string // area and ref_any: the content type of the options
+	Descendants                 bool   // area and ref_any: also match entries below the chosen one
 	Options                     []option
 	Auto                        bool   // options: "auto", the list comes from the index
 	DependsOn                   string // key of the parent filter (auto select only)
@@ -83,6 +85,7 @@ type searchSpec struct {
 	Qualifiers  map[string]string
 	Periods     map[string]string
 	SimilarPath string
+	QFields     []string // columns the search text looks at: address, name, text
 }
 
 var tones = map[string]bool{"neutral": true, "positive": true, "warning": true, "muted": true}
@@ -111,6 +114,7 @@ func parseSpec(content map[string]any, s settings) searchSpec {
 	spec := searchSpec{Fixed: map[string][]any{}, Labels: map[string]statusLabel{}, PerPage: s.PerPage,
 		Text: map[string]string{}, Qualifiers: map[string]string{}, Periods: map[string]string{}}
 	spec.Filters = parseFilters(content["filters"])
+	spec.QFields = parseQFields(content["q_fields"])
 	spec.Fixed = parseFixed(content["fixed"])
 	spec.Sorts, spec.Sort = parseSort(content["sort"])
 	if m, ok := content["labels"].(map[string]any); ok {
@@ -263,16 +267,25 @@ func parseFilters(v any) []filterSpec {
 			if !slugRe.MatchString(f.Schema) {
 				f.Schema = "area"
 			}
+			f.Descendants = m["descendants"] == true
 		case "type":
 		default:
 			switch k := strAt(m, "kind"); k {
-			case "range", "bool", "max":
+			case "range", "bool", "max", "rating_min", "claimed":
 				f.Kind = k
+			case "ref_any":
+				f.Kind = k
+				f.Schema = strAt(m, "schema")
+				if !slugRe.MatchString(f.Schema) {
+					f.Schema = "category"
+				}
+				f.Descendants = m["descendants"] == true
+				f.Options = nil // the options come from the entries of the schema
 			case "min":
 				f.Kind = "range" // same comparison (>=)
 			}
 		}
-		if key != "min" && key != "max" && key != "area" {
+		if key != "min" && key != "max" && key != "area" && !attrless(f.Kind) {
 			f.Attr = strAt(m, "attr")
 			if _, ok := parsePath(f.Attr); !ok {
 				continue
@@ -295,8 +308,11 @@ func parseFilters(v any) []filterSpec {
 				continue
 			}
 		}
-		if f.Kind == "bool" {
+		if f.Kind == "bool" || f.Kind == "claimed" {
 			f.Options = nil
+		}
+		if f.Kind == "rating_min" && len(f.Options) == 0 {
+			continue
 		}
 		f.Options = optionsFitting(f, f.Options)
 		seen[key] = true
@@ -304,6 +320,30 @@ func parseFilters(v any) []filterSpec {
 		out = append(out, f)
 	}
 	linkDependents(out, rawDeps)
+	return out
+}
+
+// attrless reports the filter kinds that read an index column, not an attribute.
+func attrless(kind string) bool {
+	return kind == "ref_any" || kind == "rating_min" || kind == "claimed"
+}
+
+// qFieldIDs are the columns the search text may look at; the first is the default.
+var qFieldIDs = []string{"address", "name", "text"}
+
+// parseQFields reads the q_fields prop: a subset of qFieldIDs, in the order
+// written; anything else gives the default (address).
+func parseQFields(v any) []string {
+	var out []string
+	list, _ := v.([]any)
+	for _, x := range list {
+		if id, _ := x.(string); slices.Contains(qFieldIDs, id) && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	if len(out) == 0 {
+		return []string{"address"}
+	}
 	return out
 }
 
@@ -351,7 +391,7 @@ func valueFormat(f filterSpec) *regexp.Regexp {
 	switch {
 	case f.Key == "min" || f.Key == "max":
 		return intText
-	case f.Kind == "range" || f.Kind == "max":
+	case f.Kind == "range" || f.Kind == "max" || f.Kind == "rating_min":
 		return decimalText
 	}
 	return nil
@@ -469,8 +509,11 @@ func acceptValue(f filterSpec, v string, areaIDs map[string]bool) bool {
 	if f.Key == "area" {
 		return areaIDs[v]
 	}
-	if f.Kind == "bool" {
+	if f.Kind == "bool" || f.Kind == "claimed" {
 		return v == "1"
+	}
+	if f.Kind == "ref_any" {
+		return acceptRefs(f, v)
 	}
 	if re := valueFormat(f); re != nil && !re.MatchString(v) {
 		return false
@@ -490,4 +533,28 @@ func acceptValue(f filterSpec, v string, areaIDs map[string]bool) bool {
 		return false
 	}
 	return valueFormat(f) != nil
+}
+
+// maxRefValues bounds the ids of one ref_any value.
+const maxRefValues = 20
+
+// acceptRefs accepts a comma list of 1 to maxRefValues distinct ids that the
+// filter lists.
+func acceptRefs(f filterSpec, v string) bool {
+	parts := strings.Split(v, ",")
+	if len(parts) > maxRefValues {
+		return false
+	}
+	known := make(map[string]bool, len(f.Options))
+	for _, o := range f.Options {
+		known[o.Text] = true
+	}
+	seen := map[string]bool{}
+	for _, p := range parts {
+		if !known[p] || seen[p] {
+			return false
+		}
+		seen[p] = true
+	}
+	return true
 }

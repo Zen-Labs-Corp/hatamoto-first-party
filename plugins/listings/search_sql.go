@@ -115,12 +115,22 @@ func buildSearch(spec searchSpec, q searchQuery, s settings, archive bool) searc
 	}
 	if q.Q != "" {
 		cols := b.cols[:3]
+		fields := spec.QFields
 		pattern := "%" + likeEscape(q.Q) + "%"
 		b.User = append(b.User, cond{Key: "q", Build: func(a *argList) string {
 			p := a.add(pattern)
-			parts := make([]string, len(cols))
-			for i, c := range cols {
-				parts[i] = "COALESCE(facets ->> " + a.add(c) + "::text, '') ILIKE " + p + `::text ESCAPE '\'`
+			var parts []string
+			for _, f := range qFieldsOrDefault(fields) {
+				switch f {
+				case "address":
+					for _, c := range cols {
+						parts = append(parts, "COALESCE(facets ->> "+a.add(c)+"::text, '') ILIKE "+p+`::text ESCAPE '\'`)
+					}
+				case "name":
+					parts = append(parts, "name ILIKE "+p+`::text ESCAPE '\'`)
+				case "text":
+					parts = append(parts, "search_text ILIKE "+p+`::text ESCAPE '\'`)
+				}
 			}
 			return "(" + strings.Join(parts, " OR ") + ")"
 		}})
@@ -179,6 +189,14 @@ func nestDoc(attr string, v any) map[string]any {
 	return doc
 }
 
+// qFieldsOrDefault is the q_fields of a spec; a replayed alert may carry none.
+func qFieldsOrDefault(f []string) []string {
+	if len(f) == 0 {
+		return []string{"address"}
+	}
+	return f
+}
+
 // filterCond is the condition of one accepted filter value.
 func filterCond(f filterSpec, v string) (cond, bool) {
 	c := cond{Key: f.Key}
@@ -194,7 +212,32 @@ func filterCond(f filterSpec, v string) (cond, bool) {
 		}
 		c.Build = func(a *argList) string { return "price_minor " + op + " " + a.add(units*100) + "::bigint" }
 	case f.Key == "area":
+		if f.Descendants {
+			c.Build = func(a *argList) string {
+				e := a.add(v)
+				return "(area_id = " + e + "::text OR ancestors @> ARRAY[" + e + "::text])"
+			}
+			break
+		}
 		c.Build = func(a *argList) string { return "area_id = " + a.add(v) + "::text" }
+	case f.Kind == "ref_any":
+		ids := strings.Split(v, ",")
+		if len(ids) > maxRefValues {
+			return c, false
+		}
+		for _, id := range ids {
+			if !entryIDRe.MatchString(id) {
+				return c, false
+			}
+		}
+		list := "{" + v + "}" // ids hold no comma, quote or brace
+		c.Build = func(a *argList) string {
+			e := a.add(list)
+			if f.Descendants {
+				return "(refs && " + e + "::text[] OR ancestors && " + e + "::text[])"
+			}
+			return "refs && " + e + "::text[]"
+		}
 	case f.Kind == "bool":
 		c.Build = func(a *argList) string { return facetRef(a, f.Attr, false) + " = 'true'::jsonb" }
 	case f.Kind == "range" || f.Kind == "max":

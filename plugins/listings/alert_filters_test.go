@@ -126,3 +126,17 @@ func TestAlertTitle(t *testing.T) {
 		t.Errorf("long title has %d runes", utf8.RuneCountInString(got))
 	}
 }
+
+// A snapshot of a realty search carries none of the directory fields.
+func TestSnapshotRealtyHasNoDirectoryFields(t *testing.T) {
+	spec, q, areas, s := alertFixture(t)
+	raw, err := json.Marshal(snapshot("/buy", spec, q, areas, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{`"desc"`, `"q_fields"`} {
+		if strings.Contains(string(raw), k) {
+			t.Errorf("snapshot holds %s: %s", k, raw)
+		}
+	}
+}

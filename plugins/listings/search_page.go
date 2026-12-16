@@ -94,25 +94,35 @@ type areaSet struct {
 type areaCache map[string]areaSet
 
 // forSpec returns the options and ids of the spec's area filter, if it has one.
+// It also fills, in place, the options of the spec's ref_any filters.
 func (c areaCache) forSpec(spec searchSpec) ([]option, map[string]bool) {
 	var areas []option
 	ids := map[string]bool{}
-	for _, f := range spec.Filters {
+	for i, f := range spec.Filters {
+		if f.Kind == "ref_any" {
+			spec.Filters[i].Options = c.set(f.Schema).options
+		}
 		if f.Key != "area" {
 			continue
 		}
-		set, ok := c[f.Schema]
-		if !ok {
-			set.options = areaOptions(f.Schema)
-			set.ids = map[string]bool{}
-			for _, o := range set.options {
-				set.ids[o.Text] = true
-			}
-			c[f.Schema] = set
-		}
+		set := c.set(f.Schema)
 		areas, ids = set.options, set.ids
 	}
 	return areas, ids
+}
+
+// set returns the options and ids of one content type, listed once per render.
+func (c areaCache) set(schema string) areaSet {
+	set, ok := c[schema]
+	if !ok {
+		set.options = areaOptions(schema)
+		set.ids = map[string]bool{}
+		for _, o := range set.options {
+			set.ids[o.Text] = true
+		}
+		c[schema] = set
+	}
+	return set
 }
 
 // fillSearch sets the view model of each visible listing_search block in blocks.
