@@ -1,0 +1,19 @@
+{{define "plugin/table_booking/widget_style"}}<style>
+.tb-widget{box-sizing:border-box;max-width:var(--tb-flow-width,640px);margin:0 auto;padding:var(--tb-flow-padding,24px 16px);color:inherit;font:inherit}
+.tb-widget *,.tb-widget *::before,.tb-widget *::after{box-sizing:inherit}
+.tb-widget h2{margin:0 0 .75rem;font-size:1.2em}
+.tb-widget form{display:flex;flex-wrap:wrap;gap:.75rem 1rem;align-items:end}
+.tb-widget label{display:block}
+.tb-widget input{display:block;margin-top:.25rem;padding:.45rem .6rem;font:inherit;color:inherit;background:transparent;border:1px solid var(--tb-border,rgba(128,128,128,.5));border-radius:var(--tb-radius,6px)}
+.tb-widget button{padding:.5rem 1rem;font:inherit;color:inherit;background:transparent;border:2px solid currentColor;border-radius:var(--tb-radius,6px);cursor:pointer}
+.tb-widget input:focus-visible,.tb-widget button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+</style>{{end}}
+
+{{define "section-booking_widget"}}<div class="tb-widget">{{template "plugin/table_booking/widget_style"}}
+<h2>Book a table</h2>
+<form method="get" action="/p/table-booking/slots">
+<label>Date<input type="date" name="date" required></label>
+<label>Guests<input type="number" name="party" value="2" min="1" max="99" required></label>
+<button type="submit">Find a table</button>
+</form>
+</div>{{end}}

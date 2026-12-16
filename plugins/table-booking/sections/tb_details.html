@@ -1,0 +1,38 @@
+{{define "plugin/table_booking/details_style"}}<style>
+.tb-flow{box-sizing:border-box;max-width:var(--tb-flow-width,640px);margin:0 auto;padding:var(--tb-flow-padding,24px 16px);color:inherit;font:inherit}
+.tb-flow *,.tb-flow *::before,.tb-flow *::after{box-sizing:inherit}
+.tb-flow h1,.tb-flow h2,.tb-flow p,.tb-flow ul,.tb-flow ol{margin:0}
+.tb-flow ul,.tb-flow ol{list-style:none;padding:0}
+.tb-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem 1rem;margin-bottom:1rem}
+.tb-venue{font-weight:700}
+.tb-steps{display:flex;gap:.75rem;opacity:.7}
+.tb-step.tb-is-current{font-weight:700;opacity:1}
+.tb-notice{margin:0 0 1rem;padding:.6rem .8rem;border:1px solid var(--tb-border,rgba(128,128,128,.4));border-radius:var(--tb-radius,6px)}
+.tb-summary{margin-bottom:1.25rem;font-size:1.1em}
+.tb-summary strong{display:block}
+.tb-form{display:grid;gap:.9rem}
+.tb-form label{display:block}
+.tb-form input[type=text],.tb-form input[type=email],.tb-form input[type=tel],.tb-form select{display:block;width:100%;margin-top:.25rem;padding:.5rem .6rem;font:inherit;color:inherit;background:transparent;border:1px solid var(--tb-border,rgba(128,128,128,.5));border-radius:var(--tb-radius,6px)}
+.tb-form .tb-check{display:flex;gap:.5rem;align-items:start}
+.tb-hint{opacity:.75;font-size:.9em}
+.tb-btn{padding:.6rem 1.2rem;font:inherit;color:inherit;background:transparent;border:2px solid currentColor;border-radius:var(--tb-radius,6px);cursor:pointer}
+.tb-btn:focus-visible,.tb-form input:focus-visible,.tb-form select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+</style>{{end}}
+
+{{define "section-tb_details"}}{{with .Content}}{{$c := .}}<div class="tb-flow tb-details">{{template "plugin/table_booking/details_style"}}
+<header class="tb-head"><p class="tb-venue">{{.venue}}</p><ol class="tb-steps"><li class="tb-step">1 When</li><li class="tb-step tb-is-current" aria-current="step">2 You</li><li class="tb-step">3 Done</li></ol></header>
+{{with .message}}<p class="tb-notice" role="alert">{{.}}</p>{{end}}
+<p class="tb-summary"><strong>{{.when_label}}</strong>{{.party_label}}{{with .until_label}}, {{.}}{{end}}</p>
+<form class="tb-form" method="post" action="/p/table-booking/book/details">
+<input type="hidden" name="t" value="{{.t}}">
+<label>Name<input type="text" name="name" autocomplete="name" maxlength="100" required></label>
+<label>Email<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+<label>Phone (optional)<input type="tel" name="phone" autocomplete="tel" maxlength="30"></label>
+<label>Occasion (optional)<select name="occasion"><option value="">None</option><option value="birthday">Birthday</option><option value="anniversary">Anniversary</option><option value="business">Business</option><option value="other">Other</option></select></label>
+<label>Anything we should know? (optional)<input type="text" name="notes" maxlength="500"></label>
+<p class="tb-hint">{{.diet_text}}</p>
+{{with .confirm_text}}<label class="tb-check"><input type="checkbox" name="confirm" value="1" required><span>{{.}}</span></label>{{end}}
+<label class="tb-check"><input type="checkbox" name="news" value="1"><span>Send me news (optional)</span></label>
+<button class="tb-btn" type="submit">Book</button>
+</form>
+</div>{{end}}{{end}}

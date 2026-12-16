@@ -1,0 +1,27 @@
+{{define "plugin/table_booking/confirmed_style"}}<style>
+.tb-flow{box-sizing:border-box;max-width:var(--tb-flow-width,640px);margin:0 auto;padding:var(--tb-flow-padding,24px 16px);color:inherit;font:inherit}
+.tb-flow *,.tb-flow *::before,.tb-flow *::after{box-sizing:inherit}
+.tb-flow h1,.tb-flow h2,.tb-flow p,.tb-flow ul,.tb-flow ol{margin:0}
+.tb-flow ul,.tb-flow ol{list-style:none;padding:0}
+.tb-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem 1rem;margin-bottom:1rem}
+.tb-venue{font-weight:700}
+.tb-steps{display:flex;gap:.75rem;opacity:.7}
+.tb-step.tb-is-current{font-weight:700;opacity:1}
+.tb-notice{margin:0 0 1rem;padding:.6rem .8rem;border:1px solid var(--tb-border,rgba(128,128,128,.4));border-radius:var(--tb-radius,6px)}
+.tb-done h1{margin-bottom:.5rem;font-size:1.5em}
+.tb-facts{display:grid;gap:.15rem;margin-bottom:1.25rem;font-size:1.1em}
+.tb-actions{display:flex;flex-wrap:wrap;gap:.75rem;margin-bottom:1.25rem}
+.tb-btn{display:inline-block;padding:.6rem 1.2rem;font:inherit;color:inherit;text-decoration:none;border:2px solid currentColor;border-radius:var(--tb-radius,6px)}
+.tb-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.tb-reminder,.tb-address{margin-top:.75rem}
+</style>{{end}}
+
+{{define "section-tb_confirmed"}}{{with .Content}}{{$c := .}}<div class="tb-flow tb-done">{{template "plugin/table_booking/confirmed_style"}}
+<header class="tb-head"><p class="tb-venue">{{.venue}}</p><ol class="tb-steps"><li class="tb-step">1 When</li><li class="tb-step">2 You</li><li class="tb-step tb-is-current" aria-current="step">3 Done</li></ol></header>
+<h1>{{.heading}}</h1>
+{{with .message}}<p class="tb-notice" role="status">{{.}}</p>{{end}}
+<p class="tb-facts"><span>{{.when_label}}</span><span>{{.party_label}}</span>{{with .ref}}<span>Reference {{.}}</span>{{end}}</p>
+<p class="tb-actions">{{with .ics_href}}<a class="tb-btn" href="{{.}}">Add to calendar</a>{{end}}{{with .manage_href}}<a class="tb-btn" href="{{.}}">Change or cancel</a>{{end}}</p>
+{{with .reminder_text}}<p class="tb-reminder">{{.}}</p>{{end}}
+{{with .address}}<p class="tb-address">Getting here: {{.}}</p>{{end}}
+</div>{{end}}{{end}}
