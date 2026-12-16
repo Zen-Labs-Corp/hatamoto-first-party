@@ -240,7 +240,7 @@ func TestMaintainListErrorDeletesNothing(t *testing.T) {
 
 func TestMaintainSettingsErrorSkipsTheRun(t *testing.T) {
 	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 5)}})
-	saved := `{"started_at":"2027-01-01T11:00:00Z","slugs":["vehicle"],"cursor":"","active":true}`
+	saved := `{"started_at":"2027-01-01T11:00:00Z","slugs":["listing"],"cursor":"","active":true}`
 	h.kv[keyCursor] = json.RawMessage(saved)
 	orig := callHost
 	callHost = func(fn string, args, out any) error {

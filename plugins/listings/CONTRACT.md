@@ -317,3 +317,26 @@ Appended by the facets phase; these rows add to section 5 and change none of the
 | filter props `step`, `option_text`, `thousands`, `pending` | text | facets | number step, label with `{v}` and `{n}`, one separator character, empty-choice label of a disabled child |
 | option markup | `data-parent` | facets | on every option of a dependent select; the select is `disabled` while its parent is empty; no script |
 | kv keys | `index_version`, `facets_<hash>` | facets | the index version token and the cached option lists (one day) |
+
+## 18. Forms and credit additions
+
+Phase `forms-credit`; these rows add to sections 5, 8, 10 and 16. The `payment_estimate` row of sections 4 and 5 ("not listed in render_page") is superseded.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| form routing prefix | `listing-` | forms-credit | every form whose slug starts with `listing-`, and `enquiry_form`, is an enquiry form |
+| submission kind | field `kind`, else slug suffix | forms-credit | a valid id `[a-z][a-z0-9_]{0,31}`; the suffix has `-` changed to `_`; else `enquiry`; empty for `enquiry_form` |
+| settings `reply_info`, `reply_test_drive`, `reply_finance`, `reply_part_exchange` | text | forms-credit | auto-reply text per kind |
+| setting `credit_apr` | number 0 to 99.99, no default | forms-credit | unset hides the full example |
+| setting `credit_fees` | 0 to 100000, default 0 | forms-credit | other charges, whole units |
+| setting `credit_final_payment_percent` | 0 to 60, default 0 | forms-credit | optional final payment |
+| setting `credit_terms` | comma list of months, default `24,36,48,60` | forms-credit | up to 12 terms |
+| setting `credit_min_deposit_percent` | 0 to 95, default 10 | forms-credit | smallest deposit |
+| settings `credit_statement`, `credit_frn` | text up to 1000, id up to 20 | forms-credit | shown under the example |
+| func `credit_statement` | text | forms-credit | the statement and "FRN <n>", empty when unset; never an error |
+| func `payment` fields | `credit_*` | forms-credit | third argument a price in whole units for a page without an entry, fourth a term index for `credit_term` |
+| section props | `disclosure`, `price` | forms-credit | `disclosure: "full"` or `credit_apr` set shows the full example; `price` for a page without an entry |
+| `render_page.sections` | adds `payment_estimate` | forms-credit | the template reads funcs; render.page changes nothing |
+| `GET /payment` | `disclosure=full` | forms-credit | the answer of the full form; 404 without APR or entry, 400 without a price |
+| migration | `007_enquiry_kinds.sql` | forms-credit | kind format check `^[a-z0-9_]{0,32}$` and an index on the kind |
+| `jsonld.enrich` | reserved and specific types | forms-credit | a shown status other than available, sold, let or archived is LimitedAvailability; a specific root `@type` is kept and gains `offers` |

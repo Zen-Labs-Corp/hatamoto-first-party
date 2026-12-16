@@ -140,7 +140,7 @@ var paymentSettings = map[string]any{"payment_deposit_percent": float64(10), "pa
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.7.0" {
+	if m.Name != "listings" || m.Version != "0.8.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if m.Description != contractDescription {
