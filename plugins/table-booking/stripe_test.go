@@ -165,6 +165,37 @@ func TestPaymentSessionFormHasNoEmail(t *testing.T) {
 	}
 }
 
+func TestEnquirySessionForm(t *testing.T) {
+	h := newProviderHost(t)
+	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"200", `{"id":"cs_test_3","url":"https://checkout.stripe.com/c/pay/cs_test_3"}`}
+	_, _, err := stripeCreateSession(testKeys(), sessionIn{Mode: "payment", Kind: "enquiry", Enquiry: 3, Amount: 20000, Currency: "EUR", Label: "Deposit: The Cellar", ExpiresAt: now().Add(time.Hour)}, deadline{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := formOf(t, h.calls[0])
+	want := map[string]string{
+		"client_reference_id":                       "enquiry-3",
+		"metadata[tb_kind]":                         "enquiry",
+		"metadata[tb_enquiry]":                      "3",
+		"payment_intent_data[metadata][tb_kind]":    "enquiry",
+		"payment_intent_data[metadata][tb_enquiry]": "3",
+		"line_items[0][price_data][unit_amount]":    "20000",
+	}
+	for k, v := range want {
+		if got.Get(k) != v {
+			t.Errorf("%s = %q, want %q", k, got.Get(k), v)
+		}
+	}
+	if got.Get("metadata[tb_site]") != testSite || got.Get("payment_intent_data[metadata][tb_site]") != testSite {
+		t.Errorf("site keys: %v", got)
+	}
+	for k := range got {
+		if strings.Contains(k, "tb_booking") || strings.Contains(k, "email") {
+			t.Errorf("unexpected key %s", k)
+		}
+	}
+}
+
 func TestOffSession402Decoded(t *testing.T) {
 	h := newProviderHost(t)
 	const path = "POST https://api.stripe.com/v1/payment_intents"
@@ -266,8 +297,12 @@ func TestPaymentSessionPromoOnlyWhenSet(t *testing.T) {
 		{"prepaid on", sessionIn{Mode: "payment", Kind: "prepaid", Promo: true}, true},
 		{"fee link never", sessionIn{Mode: "payment", Kind: "fee", Customer: "cus_1", Promo: true}, false},
 		{"setup never", sessionIn{Mode: "setup", Kind: "guarantee", Customer: "cus_1", Promo: true}, false},
+		{"enquiry never", sessionIn{Mode: "payment", Kind: "enquiry", Enquiry: 3, Promo: true}, false},
 	} {
 		c.in.Booking, c.in.Amount, c.in.Currency, c.in.ExpiresAt = 7, 2000, "EUR", exp
+		if c.in.Kind == "enquiry" {
+			c.in.Booking = 0
+		}
 		h.calls = nil
 		if _, _, err := stripeCreateSession(testKeys(), c.in, deadline{}); err != nil {
 			t.Fatalf("%s: %v", c.name, err)
@@ -299,6 +334,10 @@ func TestSessionKindsAreChecked(t *testing.T) {
 		{Mode: "payment", Kind: "guarantee", Booking: 7},
 		{Mode: "payment", Kind: "deposit"},
 		{Mode: "subscription", Kind: "deposit", Booking: 7},
+		{Mode: "payment", Kind: "enquiry"},
+		{Mode: "setup", Kind: "enquiry", Enquiry: 3},
+		{Mode: "payment", Kind: "enquiry", Enquiry: 3, Booking: 7},
+		{Mode: "payment", Kind: "deposit", Booking: 7, Enquiry: 3},
 	} {
 		if _, _, err := stripeCreateSession(testKeys(), in, deadline{}); !errors.Is(err, errProviderRefused) {
 			t.Errorf("%+v: %v", in, err)

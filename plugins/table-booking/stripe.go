@@ -117,8 +117,9 @@ func stripeCreateCustomer(k stripeKeys, booking int64, idem string, dl deadline)
 // server computed, in minor units.
 type sessionIn struct {
 	Mode     string // "payment" | "setup"
-	Kind     string // deposit, prepaid (payment), guarantee (setup), fee (payment link); metadata tb_kind
+	Kind     string // deposit, prepaid, enquiry (payment), guarantee (setup), fee (payment link); metadata tb_kind
 	Booking  int64  // metadata tb_booking and client_reference_id: the booking id, never a name or an email
+	Enquiry  int64  // kind "enquiry" only: metadata tb_enquiry and client_reference_id "enquiry-<id>"; Booking stays 0
 	Amount   int64  // payment mode: one price_data line
 	Currency string
 	Label    string
@@ -133,23 +134,48 @@ type sessionIn struct {
 	Idem      string
 }
 
+// sessionInOK is the guard of stripeCreateSession: an enquiry session is a
+// payment with an enquiry id and no booking; every other kind needs a booking
+// and no enquiry.
+func sessionInOK(in sessionIn) bool {
+	if in.Kind == "enquiry" {
+		return in.Mode == "payment" && in.Enquiry > 0 && in.Booking == 0
+	}
+	if in.Booking < 1 || in.Enquiry != 0 {
+		return false
+	}
+	switch in.Mode {
+	case "setup":
+		return in.Kind == "guarantee" && in.Customer != ""
+	case "payment":
+		return in.Kind == "deposit" || in.Kind == "prepaid" || in.Kind == "fee"
+	}
+	return true // the mode switch below refuses any other
+}
+
 // stripeCreateSession opens a Checkout session and returns its id and the page
 // to send the client to.
 func stripeCreateSession(k stripeKeys, in sessionIn, dl deadline) (id, pageURL string, err error) {
-	if in.Booking < 1 || in.Mode == "setup" && (in.Kind != "guarantee" || in.Customer == "") ||
-		in.Mode == "payment" && in.Kind != "deposit" && in.Kind != "prepaid" && in.Kind != "fee" {
+	if !sessionInOK(in) {
 		return "", "", errProviderRefused
 	}
-	booking := strconv.FormatInt(in.Booking, 10)
+	// The booking kinds name their booking, the enquiry kind its enquiry; the
+	// two never mix, and no key of the other kind is sent.
+	ref, idKey, idVal := "", "tb_booking", strconv.FormatInt(in.Booking, 10)
+	if in.Kind == "enquiry" {
+		idKey, idVal = "tb_enquiry", strconv.FormatInt(in.Enquiry, 10)
+		ref = "enquiry-"
+	}
+	ref += idVal
 	site, err := installID()
 	if err != nil {
 		return "", "", err
 	}
 	form := url.Values{}
 	form.Set("mode", in.Mode)
-	form.Set("client_reference_id", booking)
+	form.Set("client_reference_id", ref)
 	form.Set("metadata[tb_kind]", in.Kind)
-	form.Set("metadata[tb_booking]", booking)
+	form.Set("metadata["+idKey+"]", idVal)
 	form.Set("metadata[tb_site]", site)
 	form.Set("success_url", in.Success)
 	form.Set("cancel_url", in.Cancel)
@@ -169,14 +195,14 @@ func stripeCreateSession(k stripeKeys, in sessionIn, dl deadline) (id, pageURL s
 			intentKind = "fee_link"
 		}
 		form.Set("payment_intent_data[metadata][tb_kind]", intentKind)
-		form.Set("payment_intent_data[metadata][tb_booking]", booking)
+		form.Set("payment_intent_data[metadata]["+idKey+"]", idVal)
 		form.Set("payment_intent_data[metadata][tb_site]", site)
-		if in.Promo && in.Kind != "fee" {
+		if in.Promo && (in.Kind == "deposit" || in.Kind == "prepaid") {
 			form.Set("allow_promotion_codes", "true")
 		}
 	case "setup":
 		form.Set("payment_method_types[0]", "card")
-		form.Set("setup_intent_data[metadata][tb_booking]", booking)
+		form.Set("setup_intent_data[metadata][tb_booking]", idVal)
 		form.Set("setup_intent_data[metadata][tb_site]", site)
 		if in.Submit != "" {
 			form.Set("custom_text[submit][message]", in.Submit)

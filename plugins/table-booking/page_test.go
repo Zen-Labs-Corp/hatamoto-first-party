@@ -86,7 +86,7 @@ func TestReserveAreaFilterAndStepMessage(t *testing.T) {
 
 func TestReserveOtherPathNoHostCall(t *testing.T) {
 	h := newFlowHost(t, nil)
-	for _, path := range []string{"/", "/reserve/other", "/enquire", "/gift-cards", "/my-booking", "/p/table-booking/slots"} {
+	for _, path := range []string{"/", "/reserve/other", "/gift-cards", "/my-booking", "/p/table-booking/slots"} {
 		in := pageIn(path, nil)
 		out, err := pageFilter(in)
 		if err != nil || out.Blocks[1].Type != "content" {
@@ -246,7 +246,7 @@ func TestReserveDSTDay(t *testing.T) {
 }
 
 func TestPageHooksRegistered(t *testing.T) {
-	if stepPage("/reserve") == nil || stepPage("/reserve/details") == nil || stepPage("/reserve/confirmed") == nil || stepPage("/x") != nil {
+	if stepPage("/reserve") == nil || stepPage("/reserve/details") == nil || stepPage("/reserve/confirmed") == nil || stepPage("/enquire") == nil || stepPage("/enquire/sent") == nil || stepPage("/x") != nil {
 		t.Error("stepPage does not cover exactly the engine pages")
 	}
 }

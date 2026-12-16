@@ -13,14 +13,18 @@ const noLimit = 1_000_000
 // weekday, $3 and $4 the window of cells to read, $5 the walkin_default_pct
 // setting, $6 a booking to leave out, 0 for none). It does not lock: it
 // decides what to offer, never what to give. A hold decides that, in one
-// statement, on the rows themselves.
+// statement, on the rows themselves. An enquiry's paid hold closes an area (or
+// every area, and the covers-mode services, for an exclusive space) for the
+// whole date.
 const availabilitySQL = `WITH svc AS (
   SELECT s.* FROM tb_services s
   WHERE $2::int = ANY(s.weekdays)
     AND NOT EXISTS (SELECT 1 FROM tb_closures c WHERE c.first_day <= $1::date AND c.last_day >= $1::date
       AND (c.service_id IS NULL OR c.service_id = s.id))
+    AND NOT (s.mode = 'covers' AND EXISTS (SELECT 1 FROM tb_area_holds h WHERE h.day = $1::date AND h.all_areas))
 ),
-ar AS (SELECT id, name, code FROM tb_areas WHERE online),
+ar AS (SELECT a.id, a.name, a.code FROM tb_areas a WHERE a.online
+  AND NOT EXISTS (SELECT 1 FROM tb_area_holds h WHERE h.day = $1::date AND (h.all_areas OR h.area_id = a.id))),
 tb AS (SELECT t.id, t.label, t.area_id, t.min_seats, t.max_seats FROM tb_tables t JOIN ar ON ar.id = t.area_id WHERE t.online),
 cb AS (SELECT c.id, c.min_seats, c.max_seats,
     (SELECT jsonb_agg(ct.table_id ORDER BY ct.table_id) FROM tb_combo_tables ct WHERE ct.combo_id = c.id) AS table_ids

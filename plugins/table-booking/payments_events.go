@@ -151,7 +151,7 @@ func markSessionExpired(rowID int64) (bool, error) {
 const markRefundedAmountSQL = `UPDATE tb_payments SET refunded_cents = GREATEST(refunded_cents, $2::bigint),
    status = CASE WHEN GREATEST(refunded_cents, $2::bigint) >= amount_cents AND amount_cents > 0 THEN 'refunded' ELSE status END,
    updated_at = now()
- WHERE stripe_intent_id = $1::text AND kind IN ('deposit', 'prepaid', 'fee') AND status IN ('paid', 'refund_due', 'refund_failed', 'refunded')`
+ WHERE stripe_intent_id = $1::text AND kind IN ('deposit', 'prepaid', 'fee', 'enquiry') AND status IN ('paid', 'refund_due', 'refund_failed', 'refunded')`
 
 // markRefundedAmount reports how many rows it touched.
 func markRefundedAmount(intent string, refunded int64) (int64, error) {

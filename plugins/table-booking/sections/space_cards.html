@@ -1,0 +1,21 @@
+{{define "plugin/table_booking/space_style"}}<style>
+.tb-spaces{box-sizing:border-box;max-width:var(--tb-board-width,860px);margin:0 auto;padding:var(--tb-board-padding,24px 16px);color:inherit;font:inherit}
+.tb-spaces *,.tb-spaces *::before,.tb-spaces *::after{box-sizing:inherit}
+.tb-spaces p,.tb-spaces ul,.tb-spaces h2,.tb-spaces h3{margin:0}
+.tb-spaces ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:1rem}
+.tb-spaces h2{margin-bottom:1rem}
+.tb-space{display:flex;flex-direction:column;gap:.5rem;padding:1rem;border:1px solid var(--tb-border,rgba(128,128,128,.4));border-radius:var(--tb-radius,6px)}
+.tb-space__photo{width:100%;height:auto;aspect-ratio:3 / 2;object-fit:cover;border-radius:var(--tb-photo-radius,6px)}
+.tb-space__name a{color:inherit}
+.tb-space__caps,.tb-space__min{opacity:.85}
+.tb-spaces .tb-book-btn{display:inline-block;padding:.65rem 1.4rem;color:inherit;font:inherit;text-decoration:none;border:2px solid currentColor;border-radius:var(--tb-radius,6px)}
+.tb-spaces .tb-book-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.tb-space .tb-book-btn{align-self:flex-start;margin-top:auto}
+</style>{{end}}
+
+{{define "section-space_cards"}}{{$g := plugin_table_booking_space_cards "gen"}}{{$n := plugin_table_booking_space_cards $g "count"}}{{if $n}}{{template "plugin/table_booking/space_style"}}<section class="tb-spaces">{{with .Content}}{{with .heading}}<h2>{{.}}</h2>{{end}}{{end}}<ul>{{range $i := 24}}{{$name := plugin_table_booking_space $g $i "name"}}{{if not $name}}{{break}}{{end}}{{$seated := plugin_table_booking_space $g $i "seated"}}{{$standing := plugin_table_booking_space $g $i "standing"}}{{$min := plugin_table_booking_space $g $i "minimum_spend"}}
+<li class="tb-space">{{with plugin_table_booking_space $g $i "photo"}}<img class="tb-space__photo" src="{{.}}" alt="" loading="lazy">{{end}}<h3 class="tb-space__name">{{with plugin_table_booking_space $g $i "url"}}<a href="{{.}}">{{$name}}</a>{{else}}{{$name}}{{end}}</h3>
+{{if or $seated $standing}}<p class="tb-space__caps">{{with $seated}}<span>Seated {{.}}</span>{{end}} {{with $standing}}<span>Standing {{.}}</span>{{end}}</p>{{end}}
+{{with $min}}<p class="tb-space__min">Minimum spend {{.}}</p>{{end}}
+{{with plugin_table_booking_space $g $i "summary"}}<p class="tb-space__summary">{{.}}</p>{{end}}
+<a class="tb-book-btn" href="{{plugin_table_booking_space $g $i "enquire_href"}}">Ask about a date</a></li>{{end}}</ul></section>{{end}}{{end}}

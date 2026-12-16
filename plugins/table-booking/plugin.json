@@ -23,7 +23,12 @@
     { "method": "POST", "path": "/stripe/webhook", "public": true },
     { "method": "GET", "path": "/admin/bookings", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/bookings/{id}/no-show", "roles": ["owner", "editor"] },
-    { "method": "POST", "path": "/admin/bookings/{id}/refund" }
+    { "method": "POST", "path": "/admin/bookings/{id}/refund" },
+    { "method": "POST", "path": "/enquire", "public": true },
+    { "method": "GET", "path": "/admin/enquiries", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/enquiries/{id}/reply", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/enquiries/{id}/deposit", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/enquiries/{id}/status", "roles": ["owner", "editor"] }
   ],
   "page_paths": [
     "/reserve",
@@ -38,7 +43,7 @@
     "/gift-card"
   ],
   "page_query": ["date", "party", "time", "service", "area", "exp", "space", "t", "code", "step"],
-  "funcs": ["menu_board", "menu", "menu_section", "menu_item", "menu_allergen"],
+  "funcs": ["menu_board", "menu", "menu_section", "menu_item", "menu_allergen", "space_cards", "space"],
   "builder_sources": [
     {
       "name": "menu_items",
@@ -61,7 +66,9 @@
       "func_menu": 1000,
       "func_menu_section": 1000,
       "func_menu_item": 1000,
-      "func_menu_allergen": 1000
+      "func_menu_allergen": 1000,
+      "func_space_cards": 1000,
+      "func_space": 1000
     }
   },
   "cron": [
@@ -242,7 +249,7 @@
       "retention_enquiry_months": {
         "type": "integer",
         "title": "Keep enquiries (months)",
-        "description": "Private-space enquiries are deleted this long after they arrive.",
+        "description": "Names, contact details and notes of private-space enquiries are erased this long after the date has passed.",
         "default": 24,
         "minimum": 1,
         "maximum": 120

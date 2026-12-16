@@ -1,0 +1,6 @@
+{{define "plugin/table_booking/enquire_button_style"}}<style>
+.tb-book-btn{display:inline-block;padding:.65rem 1.4rem;color:inherit;font:inherit;text-decoration:none;border:2px solid currentColor;border-radius:var(--tb-radius,6px)}
+.tb-book-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+</style>{{end}}
+
+{{define "section-tb_enquire_button"}}{{$label := "Ask about a date"}}{{$href := "/enquire"}}{{with .Content}}{{with .label}}{{$label = .}}{{end}}{{with .space}}{{$href = printf "/enquire?space=%s" (urlquery .)}}{{end}}{{end}}{{template "plugin/table_booking/enquire_button_style"}}<a class="tb-book-btn" href="{{$href}}">{{$label}}</a>{{end}}

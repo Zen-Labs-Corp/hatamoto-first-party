@@ -1,0 +1,17 @@
+{{define "plugin/table_booking/enquiry_sent_style"}}<style>
+.tb-flow{box-sizing:border-box;max-width:var(--tb-flow-width,640px);margin:0 auto;padding:var(--tb-flow-padding,24px 16px);color:inherit;font:inherit}
+.tb-flow *,.tb-flow *::before,.tb-flow *::after{box-sizing:inherit}
+.tb-flow h1,.tb-flow h2,.tb-flow p{margin:0}
+.tb-flow p+p{margin-top:.75rem}
+.tb-venue{font-weight:700;margin-bottom:1rem}
+.tb-btn{display:inline-block;padding:.6rem 1.2rem;font:inherit;color:inherit;text-decoration:none;border:2px solid currentColor;border-radius:var(--tb-radius,6px)}
+.tb-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+</style>{{end}}
+
+{{define "section-tb_enquiry_sent"}}{{with .Content}}<div class="tb-flow tb-sent">{{template "plugin/table_booking/enquiry_sent_style"}}
+<p class="tb-venue">{{.venue}}</p>
+<h2>Enquiry received</h2>
+<p role="status">{{.text}}</p>
+{{with .contact}}<p class="tb-hint">{{.}}</p>{{end}}
+<p><a class="tb-btn" href="/">Back to the site</a></p>
+</div>{{end}}{{end}}

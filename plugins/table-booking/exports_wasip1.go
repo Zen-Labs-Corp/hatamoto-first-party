@@ -42,5 +42,11 @@ func funcMenuItemExport() int32 { return guest.Run(guest.FuncExport("menu_item")
 //go:wasmexport func_menu_allergen
 func funcMenuAllergenExport() int32 { return guest.Run(guest.FuncExport("menu_allergen")) }
 
+//go:wasmexport func_space_cards
+func funcSpaceCardsExport() int32 { return guest.Run(guest.FuncExport("space_cards")) }
+
+//go:wasmexport func_space
+func funcSpaceExport() int32 { return guest.Run(guest.FuncExport("space")) }
+
 // main is never called: a c-shared wasm module is a reactor.
 func main() {}

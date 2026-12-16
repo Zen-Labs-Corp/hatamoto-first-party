@@ -152,6 +152,11 @@ func TestManifestRoutes(t *testing.T) {
 		"GET /admin/bookings",
 		"POST /admin/bookings/{id}/no-show",
 		"POST /admin/bookings/{id}/refund",
+		"POST /enquire",
+		"GET /admin/enquiries",
+		"POST /admin/enquiries/{id}/reply",
+		"POST /admin/enquiries/{id}/deposit",
+		"POST /admin/enquiries/{id}/status",
 	}
 	var got []string
 	for _, r := range m.Routes {
@@ -189,8 +194,29 @@ func TestManifestPaymentsBudget(t *testing.T) {
 	if n != 5 || n > 6 {
 		t.Errorf("payments routes = %d, want 5 (budget 6)", n)
 	}
-	if len(m.Routes) != 16 || len(m.Routes) > 64 {
-		t.Errorf("routes = %d, want 16 (max 64)", len(m.Routes))
+	if len(m.Routes) != 21 || len(m.Routes) > 64 {
+		t.Errorf("routes = %d, want 21 (max 64)", len(m.Routes))
+	}
+}
+
+// TestManifestSpacesBudget keeps the spaces routes inside the contract budget.
+func TestManifestSpacesBudget(t *testing.T) {
+	m := loadManifest(t)
+	spaces := map[string]bool{
+		"POST /enquire": true, "GET /admin/enquiries": true, "POST /admin/enquiries/{id}/reply": true,
+		"POST /admin/enquiries/{id}/deposit": true, "POST /admin/enquiries/{id}/status": true,
+	}
+	n := 0
+	for _, r := range m.Routes {
+		if spaces[r.Method+" "+r.Path] {
+			n++
+		}
+	}
+	if n != 5 || n > 6 {
+		t.Errorf("spaces routes = %d, want 5 (budget 6)", n)
+	}
+	if len(m.Routes) != 21 || len(m.Routes) > 64 {
+		t.Errorf("routes = %d, want 21 (max 64)", len(m.Routes))
 	}
 }
 
@@ -209,7 +235,7 @@ func TestManifestHookTimeouts(t *testing.T) {
 	m := loadManifest(t)
 	got := slices.Sorted(maps.Keys(m.Limits.HookTimeouts))
 	want := []string{
-		"builder.data", "func_menu", "func_menu_allergen", "func_menu_board", "func_menu_item", "func_menu_section",
+		"builder.data", "func_menu", "func_menu_allergen", "func_menu_board", "func_menu_item", "func_menu_section", "func_space", "func_space_cards",
 		"http_handle", "jsonld.enrich", "on_cron_mail", "on_cron_maintain", "render.page",
 	}
 	if !slices.Equal(got, want) {
@@ -287,11 +313,11 @@ func TestManifestWasmExports(t *testing.T) {
 	}
 }
 
-// TestManifestMenus pins the menus part: five template funcs, one builder
-// source.
+// TestManifestMenus pins the menus part (five template funcs, one builder
+// source) and the two space funcs after them.
 func TestManifestMenus(t *testing.T) {
 	m := loadManifest(t)
-	want := []string{"menu_board", "menu", "menu_section", "menu_item", "menu_allergen"}
+	want := []string{"menu_board", "menu", "menu_section", "menu_item", "menu_allergen", "space_cards", "space"}
 	if !slices.Equal(m.Funcs, want) {
 		t.Errorf("funcs = %v, want %v", m.Funcs, want)
 	}

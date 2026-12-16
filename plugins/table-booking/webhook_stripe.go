@@ -57,6 +57,7 @@ type stripeEvent struct {
 			Metadata        struct {
 				Kind    string `json:"tb_kind"`
 				Booking string `json:"tb_booking"`
+				Enquiry string `json:"tb_enquiry"`
 				Site    string `json:"tb_site"`
 			} `json:"metadata"`
 		} `json:"object"`
@@ -130,18 +131,22 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 	var bookingID int64
 	outcome := "ignored"
 	obj := ev.Data.Object
-	switch ev.Type {
-	case "checkout.session.completed":
-		bookingID, outcome, err = sessionCompleted(keys, ev)
-	case "checkout.session.expired":
-		bookingID, outcome, err = sessionExpired(ev)
-	case "payment_intent.succeeded", "payment_intent.payment_failed":
-		bookingID, outcome, err = intentEnded(ev)
-	default: // charge.refunded
-		if pi := string(obj.PaymentIntent); stripeIntentRe.MatchString(pi) && obj.AmountRefunded > 0 {
-			var n int64
-			if n, err = markRefundedAmount(pi, obj.AmountRefunded); n > 0 {
-				outcome = "reconciled"
+	if enquirySessionEvent(ev) { // an enquiry deposit: no booking, its own row
+		outcome, err = enquiryEvent(ev)
+	} else {
+		switch ev.Type {
+		case "checkout.session.completed":
+			bookingID, outcome, err = sessionCompleted(keys, ev)
+		case "checkout.session.expired":
+			bookingID, outcome, err = sessionExpired(ev)
+		case "payment_intent.succeeded", "payment_intent.payment_failed":
+			bookingID, outcome, err = intentEnded(ev)
+		default: // charge.refunded
+			if pi := string(obj.PaymentIntent); stripeIntentRe.MatchString(pi) && obj.AmountRefunded > 0 {
+				var n int64
+				if n, err = markRefundedAmount(pi, obj.AmountRefunded); n > 0 {
+					outcome = "reconciled"
+				}
 			}
 		}
 	}
