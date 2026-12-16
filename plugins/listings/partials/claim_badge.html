@@ -1,0 +1,1 @@
+{{define "plugin/listings/claim_badge"}}{{if plugin_listings_claimed .id}}<span class="lst-claimed">✓ Claimed</span>{{else}}<a class="lst-claim-link" href="/claim?t={{.id}}">Is this yours? Claim it</a>{{end}}{{end}}

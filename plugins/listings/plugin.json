@@ -217,7 +217,8 @@
   "funcs": [
     "geo",
     "payment",
-    "credit_statement"
+    "credit_statement",
+    "claimed"
   ],
   "render_page": {
     "full_blocks": true,
