@@ -135,6 +135,13 @@ func qTime(v any) time.Time {
 
 func (m *qmodel) rules() []sqlRule {
 	return []sqlRule{
+		// The provider's template cleanup: the issue (id 1) is over when it is done.
+		{"jsonb_array_elements_text($1::jsonb) x\nWHERE NOT EXISTS", func(a []any) (string, int64, error) {
+			if m.issueState == "done" || m.issueState == "stopped" || m.issueState == "cancelled" {
+				return a[0].(string), 1, nil
+			}
+			return "[]", 1, nil
+		}},
 		{"INSERT INTO newsletter_meta", okCell("")},
 		{"FROM newsletter_meta WHERE key", okCell(`"` + strings.Repeat("ab", 32) + `"`)},
 		{"state = 'unknown', reason = 'lease_expired'", func(a []any) (string, int64, error) {
@@ -470,11 +477,20 @@ func TestQueuePostmark20kStaysSmall(t *testing.T) {
 		if len(r.Body) > 192<<10 {
 			t.Fatalf("request %d body is %d bytes", i, len(r.Body))
 		}
-		var in []pmMsg
-		if err := json.Unmarshal([]byte(r.Body), &in); err != nil {
-			t.Fatal(err)
+		switch r.URL {
+		case pmURL:
+			var in []pmMsg
+			if err := json.Unmarshal([]byte(r.Body), &in); err != nil {
+				t.Fatal(err)
+			}
+			posted += len(in)
+		case pmTplURL:
+			var in struct{ Messages []pmTplMsg }
+			if err := json.Unmarshal([]byte(r.Body), &in); err != nil {
+				t.Fatal(err)
+			}
+			posted += len(in.Messages)
 		}
-		posted += len(in)
 	}
 	if posted != 20000 {
 		t.Fatalf("%d messages posted", posted)
@@ -550,8 +566,14 @@ func TestQueueAccountErrors(t *testing.T) {
 			h.settings = tc.settings
 			h.answer = func(fetchReq) fetchResp { return tc.resp }
 			sendTick(newBudget())
-			if len(h.reqs) != 1 {
-				t.Fatalf("%d requests, want the tick to stop after 1", len(h.reqs))
+			sends := 0
+			for _, r := range h.reqs {
+				if !strings.Contains(r.URL, "/templates") {
+					sends++
+				}
+			}
+			if sends != 1 {
+				t.Fatalf("%d send requests, want the tick to stop after 1", sends)
 			}
 			if got := m.states(); got != "queued=3" || m.block != tc.want {
 				t.Fatalf("rows %s, block %q", got, m.block)
@@ -561,7 +583,9 @@ func TestQueueAccountErrors(t *testing.T) {
 					t.Fatalf("row %d cost %d attempts", r.id, r.attempts)
 				}
 			}
-			// The account is fixed: the rows go out and the reason clears.
+			// The account is fixed: the rows go out and the reason clears. (The
+			// canned answer above said every template exists: forget that.)
+			clear(h.kv)
 			h.answer = func(r fetchReq) fetchResp {
 				if strings.Contains(r.URL, "postmarkapp") {
 					return answerPM(r)

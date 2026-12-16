@@ -107,6 +107,11 @@ func (p postmark) share(issueID int64, variant string, sb sharedBody, b *budget)
 		"Name": alias, "Alias": alias, "Subject": sb.Subject, "HtmlBody": sb.HTML, "TextBody": sb.Text,
 		"TemplateType": "Standard",
 	})
+	if body.Len() > pmMaxOne {
+		// Too large to send in one request: this issue goes plain.
+		kvPut(key, "no")
+		return "", false
+	}
 	post := fetchFn(fetchReq{Method: "POST", URL: pmTplBase, Body: body.String(), Headers: p.tplHeaders()}, b)
 	switch {
 	case post.Code == "" && post.Status >= 200 && post.Status < 300:

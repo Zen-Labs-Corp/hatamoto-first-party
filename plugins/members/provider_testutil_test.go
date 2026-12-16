@@ -24,6 +24,7 @@ type nlHost struct {
 func useNLHost(t *testing.T) *nlHost {
 	t.Helper()
 	h := &nlHost{fakeHost: newFakeHost(t), kv: map[string]string{}}
+	pmDefault = newPMFake(nil)
 	base := callHost
 	callHost = func(fn string, args, out any) error {
 		switch fn {

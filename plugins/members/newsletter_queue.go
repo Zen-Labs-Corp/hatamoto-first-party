@@ -26,6 +26,9 @@ const (
 	// memory is 16 MiB; the window, its encoded copy and one request body
 	// (Postmark: pmMaxBytes) stay well under 1 MiB together.
 	renderWindow = 128 << 10
+	// sharedWindow bounds the tokens of the shared messages held at once: they
+	// hold no body, so the window is larger than renderWindow.
+	sharedWindow = 384 << 10
 )
 
 // retryDelays are the waits before attempt 2, 3, 4 and 5.
@@ -172,8 +175,9 @@ func sendTick(b *budget) {
 		}
 	}
 
-	if p, err := providerFn(s); err != nil {
-		logWarn("send: provider " + err.Error())
+	p, perr := providerFn(s)
+	if perr != nil {
+		logWarn("send: provider " + perr.Error())
 	} else if len(ready) > 0 {
 		var elig []int64
 		bodies := map[int64]issueBody{}
@@ -188,6 +192,9 @@ func sendTick(b *budget) {
 	}
 	if err := dbExec(sqlCloseIssues, timeArg(now())); err != nil {
 		logWarn("send: close " + hostCode(err))
+	}
+	if c, ok := p.(cleaner); ok && perr == nil {
+		c.cleanup(b)
 	}
 }
 
@@ -433,10 +440,49 @@ func processClaim(p provider, s nlSettings, key []byte, rows []queueRow, bodies 
 	// before the next one is rendered, so the live set stays within the
 	// guest's memory however large the post or the claim is.
 	handled := map[int64]bool{}
+	sp, canShare := p.(sharer)
+	type shareKey struct {
+		issue   int64
+		variant string
+	}
+	type shareVal struct {
+		sb    sharedBody
+		alias string
+		ok    bool
+	}
+	shares := map[shareKey]shareVal{}
+	sharedFor := func(r queueRow) shareVal {
+		k := shareKey{r.IssueID, r.Variant}
+		if v, seen := shares[k]; seen {
+			return v
+		}
+		var v shareVal
+		if canShare {
+			if sb, ok := bodies[r.IssueID].shared(r.Variant, s.trackOpens(), s); ok {
+				if alias, ok := sp.share(r.IssueID, r.Variant, sb, b); ok {
+					v = shareVal{sb, alias, true}
+				}
+			}
+		}
+		shares[k] = v
+		return v
+	}
+	aliasOf := map[int64]shareKey{} // send id -> the template it was sent with
 	for next := 0; next < len(cands) && b.ok(); {
 		var msgs []outMsg
-		for size := 0; next < len(cands) && (len(msgs) == 0 || size < renderWindow); next++ {
+		for size, sharedSize := 0, 0; next < len(cands) && (len(msgs) == 0 || (size < renderWindow && sharedSize < sharedWindow)); next++ {
 			r := cands[next]
+			if v := sharedFor(r); v.ok {
+				model := sharedModel(key, r.Code, s.trackOpens(), v.sb)
+				unsub := bodies[r.IssueID].Origin + "/p/members/unsubscribe?t=" + r.Code + "." + model["u"]
+				msgs = append(msgs, outMsg{
+					SendID: r.ID, Code: r.Code, To: r.Email, Variant: r.Variant, Subject: subjects[r.IssueID],
+					Shared: v.alias, Model: model, Headers: listUnsubHeaders(unsub),
+				})
+				aliasOf[r.ID] = shareKey{r.IssueID, r.Variant}
+				sharedSize += modelBytes(model) + 512
+				continue
+			}
 			pers := newPersonal(key, bodies[r.IssueID].Origin, r.Code, s.trackOpens())
 			h, t := bodies[r.IssueID].render(r.Variant, pers, s)
 			size += len(h) + len(t)
@@ -468,6 +514,14 @@ func processClaim(p provider, s nlSettings, key []byte, rows []queueRow, bodies 
 					continue
 				}
 				handled[res.SendID] = true
+				if res.Reason == "postmark_template" {
+					// Postmark does not know the template: forget it and send the
+					// rest of this claim plain; the next tick stores it again.
+					if k, ok := aliasOf[res.SendID]; ok && shares[k].ok {
+						sp.forget(k.issue, shares[k].alias)
+						shares[k] = shareVal{}
+					}
+				}
 				switch res.Outcome {
 				case outBlocked:
 					blocked = res.Reason
@@ -510,6 +564,15 @@ func processClaim(p provider, s nlSettings, key []byte, rows []queueRow, bodies 
 	}
 	release(rest)
 	return progress, sent, blocked
+}
+
+// modelBytes is the size of a reader's template model on the wire.
+func modelBytes(m map[string]string) int {
+	n := 2
+	for k, v := range m {
+		n += len(k) + len(v) + 6
+	}
+	return n
 }
 
 // markSending moves the batch's rows to sending in one UPDATE and returns the
