@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check-contract.sh: acceptance A1 to A5 of kits/dealer/CONTRACT.md, listing.schema.json and forms.json.
+# check-contract.sh: acceptance A1 to A6 of kits/dealer/CONTRACT.md, listing.schema.json and forms.json.
 # Usage: bash kits/dealer/check-contract.sh   (env HATAMOTO_BIN as scripts/check-kit.sh)
 # A2 and A3 run the real checkers (scripts/check-kit.sh on a throwaway kit) and need no change when core's rules move.
 set -euo pipefail
@@ -21,7 +21,7 @@ names() {
     | cut -d'|' -f2 | grep -o '`[^`]*`' | tr -d '`'
 }
 
-# A1: the 8 sections in order, every table row has a non-empty Owner column
+# A1: the 8 sections in order, every table row has a known Owner
 want=$'## 1. Content type\n## 2. Forms\n## 3. Search props\n## 4. Query keys\n## 5. Listings additions\n## 6. Enquiry kinds\n## 7. Theme names\n## 8. Status values'
 p=""
 [ "$(grep '^## ' "$c")" = "$want" ] || p="headings differ from the 8 expected sections"
@@ -29,10 +29,10 @@ o=$(awk -F'|' '
   /^## / { idx = 0; next }
   /^\| Name / { idx = 0; for (i = 2; i < NF; i++) { h = $i; gsub(/ /, "", h); if (h == "Owner") idx = i } ; next }
   /^\|---/ { next }
-  /^\| / && idx { v = $idx; gsub(/ /, "", v); if (v == "") print "empty Owner: " $2 }
+  /^\| / && idx { v = $idx; gsub(/ /, "", v); if (v == "") print "empty Owner: " $2; else if (v !~ /^(listings|listings-facets|listings-forms-credit|dealer-kit|site-type-dealer|realty-theme-dealer|none)$/) print "unknown Owner " v ": " $2 }
   /^\| / && !idx { print "no Owner column before row: " $2 }' "$c")
 [ -z "$o" ] || p="$p"$'\n'"$o"
-[ -z "$p" ] && ok A1 "8 sections in order, every row has an Owner" || bad A1 "${p#$'\n'}"
+[ -z "$p" ] && ok A1 "8 sections in order, every row has a known Owner" || bad A1 "${p#$'\n'}"
 
 # A2 and A3: a throwaway kit through the real checkers
 t=kits/dealer-contract-check
@@ -79,11 +79,27 @@ while read -r prop; do
   grep -qF "| prop \`$prop\` |" "$L" || p="$p"$'\n'"prop $prop is not in listings section 5"
 done < <(awk -F'|' '/^## /{on = ($0 ~ /^## 3\./)} on && /^\| prop / { o = $4; gsub(/ /, "", o); if (o == "listings" && match($2, /`[^`]*`/)) print substr($2, RSTART + 1, RLENGTH - 2) }' "$c" | sort -u)
 for a in price status featured; do
-  names "$L" 12 | grep -qx "$a" || p="$p"$'\n'"default attr $a is not in listings section 12"
+  grep -qx "$a" <(names "$L" 12) || p="$p"$'\n'"default attr $a is not in listings section 12"
 done
 [ -z "$p" ] && ok A5 "15 query keys, listings props and default attrs match listings" || bad A5 "${p#$'\n'}"
 
+# A6: the contract tables equal the JSON files: section 1 against the schema, section 2 against forms.json
+p=""
+k=$(diff <(names "$c" 1 | sort) <(jq -r '.schema.properties | keys[]' "$s" | sort) || true)
+[ -z "$k" ] || p="section 1 names differ from the schema properties:"$'\n'"$k"
+k=$(diff <(names "$c" 1) <(jq -r '.schema["x-hm-order"][]' "$s") || true)
+[ -z "$k" ] || p="$p"$'\n'"section 1 order differs from x-hm-order:"$'\n'"$k"
+jq -e '(. | length) > 0 and map(.slug) == ["listing-enquiry", "listing-finance", "listing-part-exchange", "contact"]' "$f" >/dev/null \
+  || p="$p"$'\n'"forms.json must hold exactly the slugs listing-enquiry, listing-finance, listing-part-exchange, contact in order"
+[ "$(names "$c" 2 | tr '\n' ' ')" = "listing-enquiry listing-finance listing-part-exchange contact " ] \
+  || p="$p"$'\n'"section 2 must list the 4 form slugs in order"
+while IFS='|' read -r slug cell; do
+  k=$(diff <(grep -o '`[^`]*`' <<<"$cell" | tr -d '`') <(jq -r --arg s "$slug" '.[] | select(.slug == $s) | .fields | sort_by(.position)[].id' "$f") || true)
+  [ -z "$k" ] || p="$p"$'\n'"section 2 $slug fields differ from forms.json:"$'\n'"$k"
+done < <(awk -F'|' '/^## /{on = ($0 ~ /^## 2\./)} on && /^\| `/ { s = $2; gsub(/[ `]/, "", s); print s "|" $3 }' "$c")
+[ -z "$p" ] && ok A6 "contract sections 1 and 2 match the schema and forms.json" || bad A6 "${p#$'\n'}"
+
 # no en or em dash in the four files
-if LC_ALL=C grep -nP '\xe2\x80[\x93\x94]' "$c" "$s" "$f" "$0" >/dev/null; then bad dash "en or em dash found"; else ok dash "no en or em dash"; fi
+if LC_ALL=C grep -nP '\xe2\x80[\x93\x94]' "$c" "$s" "$f" "$d/check-contract.sh" >/dev/null; then bad dash "en or em dash found"; else ok dash "no en or em dash"; fi
 
 exit $((fails > 0))
