@@ -202,8 +202,8 @@ func TestManifest(t *testing.T) {
 	if len(m.Limits.HookTimeouts) != 4 || m.Limits.HookTimeouts["form.submitted"] != 9000 || m.Limits.HookTimeouts["render.page"] != 500 || m.Limits.HookTimeouts["builder.data"] != 500 {
 		t.Errorf("hook_timeouts_ms = %v, want form.submitted 9000, render.page 500, on_cron_geocode and builder.data 500", m.Limits.HookTimeouts)
 	}
-	if !slices.Equal(m.Funcs, []string{"geo", "payment", "credit_statement", "claimed"}) {
-		t.Errorf("funcs = %v, want [geo payment credit_statement claimed]", m.Funcs)
+	if !slices.Equal(m.Funcs, []string{"geo", "payment", "credit_statement", "claimed", "rating", "reviews"}) {
+		t.Errorf("funcs = %v, want [geo payment credit_statement claimed rating reviews]", m.Funcs)
 	}
 	wantRoutes := []string{
 		"GET /admin/status", "GET /admin/inventory", "GET /admin/inventory.csv",

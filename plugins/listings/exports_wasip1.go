@@ -66,6 +66,12 @@ func funcGeoExport() int32 { return guest.Run(guest.FuncExport("geo")) }
 //go:wasmexport func_claimed
 func funcClaimedExport() int32 { return guest.Run(guest.FuncExport("claimed")) }
 
+//go:wasmexport func_rating
+func funcRatingExport() int32 { return guest.Run(guest.FuncExport("rating")) }
+
+//go:wasmexport func_reviews
+func funcReviewsExport() int32 { return guest.Run(guest.FuncExport("reviews")) }
+
 //go:wasmexport filter_builder_data
 func filterBuilderDataExport() int32 { return guest.Run(sdk.BuilderData.Export()) }
 

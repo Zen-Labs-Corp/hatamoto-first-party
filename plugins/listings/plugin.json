@@ -409,7 +409,9 @@
     "geo",
     "payment",
     "credit_statement",
-    "claimed"
+    "claimed",
+    "rating",
+    "reviews"
   ],
   "render_page": {
     "full_blocks": true,
