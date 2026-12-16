@@ -14,6 +14,8 @@ func servePlacements(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 	switch {
 	case r.Method == http.MethodPost && r.Pattern == "/checkout":
 		return serveSessionPost(r, buyPlacement), true
+	case r.Method == http.MethodPost && r.Pattern == "/stripe/webhook":
+		return serveStripeWebhook(r), true
 	case (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.Pattern == "/checkout/return":
 		return serveCheckoutReturn(r), true
 	}
