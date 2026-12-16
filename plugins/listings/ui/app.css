@@ -22,3 +22,7 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 tr.detail td { color: var(--color-hai, #6b6b6b); border-bottom: 1px solid var(--color-kinu, #e2e0da); }
 tr.detail input.copy { width: 8em; }
 input[type="datetime-local"] { margin-right: 6px; }
+
+.diff { white-space: pre-wrap; }
+.diff-old { color: var(--color-hai, #6b6b6b); }
+.diff-new { font-weight: 600; }

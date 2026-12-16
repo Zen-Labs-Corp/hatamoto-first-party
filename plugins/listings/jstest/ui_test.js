@@ -67,7 +67,7 @@ async function load(respond) {
   const mod = { exports: {} };
   vm.runInContext(src, vm.createContext({ document, hatamoto, module: mod, location: { hash: "" } }));
   await mod.exports.started;
-  return { els, routes, api: mod.exports };
+  return { els, routes, api: mod.exports, hatamoto };
 }
 
 const same = (got, want, msg) => assert.deepEqual(JSON.parse(JSON.stringify(got)), want, msg);
@@ -437,6 +437,97 @@ async function claimsTab() {
   assert.equal(ctx.els["#notice"].textContent, "Account deleted");
 }
 
+async function suggestTabs() {
+  const EDITS = (over = {}) => ({
+    edits_on: true, counts: { open: 1, done: 0 }, page: 1, more: false,
+    rows: [{ id: 4, entity_id: "e1", entry: "Corran & Daughters", email: "o••@example.com", status: "open", created_at: "2027-01-01T09:12:00Z",
+      diff: [{ field: "phone", label: "Phone", current: "01632 960000", suggested: "01632 960111" }], payload: "PAYLOAD-4" }],
+    ...over,
+  });
+  const SUBS = {
+    counts: { open: 1, done: 0 }, page: 1, more: false,
+    rows: [{ id: 9, name: "New Bakery", email: "s••@example.com", status: "open", created_at: "2027-01-01T09:12:00Z",
+      attrs: [{ label: "Postcode", value: "AB1 2CD" }], duplicate: { entity: "e1", name: "Corran & Daughters", edit: true }, payload: "PAYLOAD-9" }],
+  };
+  const respond = (role, edits, post) => (method, p, body) => {
+    if (p === "/admin/inventory") return reply(200, { ...PAGE, role });
+    if (method === "GET" && p === "/admin/suggestions") return reply(200, edits);
+    if (method === "GET" && p === "/admin/submissions") return reply(200, SUBS);
+    return post ? post(method, p, body) : reply(200, { ok: true });
+  };
+  const html = fs.readFileSync(path.join(__dirname, "..", "ui", "index.html"), "utf8");
+  assert.ok(/id="tab-edits"[^>]*\bhidden\b/.test(html) && /id="tab-submissions"[^>]*\bhidden\b/.test(html));
+
+  // (1) the owner sees both tabs, an editor does not
+  let ctx = await load(respond("editor", EDITS()));
+  assert.equal(ctx.els["#tab-edits"].hidden, true);
+  assert.equal(ctx.els["#tab-submissions"].hidden, true);
+  ctx = await load(respond("owner", EDITS()));
+  assert.equal(ctx.els["#tab-edits"].hidden, false);
+  assert.equal(ctx.els["#tab-submissions"].hidden, false);
+
+  // (2) Stage runs the input first, then posts; cancelled posts nothing
+  const stage = (c) => find(c.els["#edits-rows"].children[0], (n) => n.tag === "button" && n.textContent === "Stage for review")[0];
+  const runs = [];
+  ctx = await load(respond("owner", EDITS()));
+  await ctx.els["#tab-edits"].handlers.click();
+  assert.equal(textOf(ctx.els["#edits-rows"].children[0]).includes("- Phone: 01632 960000"), true);
+  assert.equal(textOf(ctx.els["#edits-rows"].children[0]).includes("+ Phone: 01632 960111"), true);
+  assert.equal(ctx.els["#edits-off"].hidden, true);
+  const hat = ctx.hatamoto;
+  hat.runInputs = async (name, vals) => { runs.push([name, vals]); return { ok: true }; };
+  await stage(ctx).handlers.click();
+  same(runs, [["stage_suggestion", { payload: "PAYLOAD-4" }]]);
+  assert.equal(ctx.routes.filter((r) => r.method === "POST").at(-1).p, "/admin/suggestions/4/stage");
+  assert.equal(ctx.els["#notice"].textContent, ctx.api.STRINGS.staged);
+  hat.runInputs = async () => "cancelled";
+  const before = ctx.routes.length;
+  await stage(ctx).handlers.click();
+  assert.equal(ctx.routes.length, before, "cancelled starts nothing");
+  hat.runInputs = async () => { throw new Error("old core"); };
+  await stage(ctx).handlers.click();
+  assert.equal(ctx.els["#notice"].textContent, ctx.api.STRINGS.runFailed);
+  assert.equal(ctx.routes.length, before);
+
+  // (3) edits off: no Stage, a note, Open in editor reaches the host
+  ctx = await load(respond("owner", EDITS({ edits_on: false, rows: [{ ...EDITS().rows[0], payload: undefined }] })));
+  const opened = [];
+  ctx.hatamoto.openAdmin = (a) => { opened.push(a); return Promise.resolve({ ok: true }); };
+  await ctx.els["#tab-edits"].handlers.click();
+  assert.equal(ctx.els["#edits-off"].hidden, false);
+  assert.equal(ctx.els["#edits-off"].textContent, ctx.api.STRINGS.editsOff);
+  const row = ctx.els["#edits-rows"].children[0];
+  assert.equal(find(row, (n) => n.tag === "button" && n.textContent === "Stage for review").length, 0);
+  find(row, (n) => n.tag === "button" && n.textContent === "Open in editor")[0].handlers.click();
+  same(opened, [{ screen: "entity.edit", id: "e1" }]);
+
+  // (4) Mark declined needs a note
+  ctx = await load(respond("owner", EDITS()));
+  await ctx.els["#tab-edits"].handlers.click();
+  find(ctx.els["#edits-rows"].children[0], (n) => n.tag === "button" && n.textContent === "Mark declined")[0].handlers.click();
+  const box = ctx.els["#edits-rows"].children[0];
+  const note = find(box, (n) => n.tag === "textarea")[0];
+  assert.equal(note.maxLength, 1000);
+  const confirm = find(box, (n) => n.tag === "button" && n.textContent === "Mark declined")[0];
+  const posts = () => ctx.routes.filter((r) => r.method === "POST");
+  note.value = "   ";
+  await confirm.handlers.click();
+  assert.equal(posts().length, 0);
+  note.value = "Not accurate";
+  await confirm.handlers.click();
+  same(posts().at(-1).body, { note: "Not accurate" });
+  assert.equal(posts().at(-1).p, "/admin/suggestions/4/decline");
+
+  // (5) a submission shows the duplicate hint
+  ctx = await load(respond("owner", EDITS()));
+  await ctx.els["#tab-submissions"].handlers.click();
+  assert.equal(ctx.routes.at(-1).p, "/admin/submissions");
+  const sub = ctx.els["#subs-rows"].children[0];
+  assert.ok(textOf(sub).includes("Same as Corran & Daughters"));
+  assert.ok(textOf(sub).includes("Postcode: AB1 2CD"));
+  assert.equal(find(sub, (n) => n.tag === "button" && n.textContent === "Stage for review").length, 1);
+}
+
 (async () => {
   // the sandbox has no modal dialogs, markup injection, network or storage
   for (const bad of [/\b(confirm|alert|prompt)\s*\(/, /innerHTML|insertAdjacentHTML/, /\beval\s*\(/, /hatamoto\.host/, /localStorage/, /\bfetch\s*\(/, /100vh/, /\.download\b|download=|saveAs|createObjectURL/]) {
@@ -541,6 +632,7 @@ async function claimsTab() {
   await mapTab();
   await alertsTab();
   await claimsTab();
+  await suggestTabs();
 
   console.log("ui_test: ok");
 })().catch((e) => { console.error(e); process.exit(1); });
