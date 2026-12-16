@@ -78,6 +78,24 @@ var tones = map[string]bool{"neutral": true, "positive": true, "warning": true, 
 
 // parseSpec reads the block props. The props are editor content, so anything
 // of an odd shape or value is dropped, key by key; it never fails.
+// maxPathSegments bounds a dotted attribute path.
+const maxPathSegments = 3
+
+// parsePath splits a dotted attribute path: 1 to 3 segments, each one a valid
+// attribute name.
+func parsePath(s string) ([]string, bool) {
+	parts := strings.Split(s, ".")
+	if len(parts) > maxPathSegments {
+		return nil, false
+	}
+	for _, p := range parts {
+		if !attrNameRe.MatchString(p) {
+			return nil, false
+		}
+	}
+	return parts, true
+}
+
 func parseSpec(content map[string]any, s settings) searchSpec {
 	spec := searchSpec{Fixed: map[string][]any{}, Labels: map[string]statusLabel{}, PerPage: s.PerPage,
 		Text: map[string]string{}, Qualifiers: map[string]string{}, Periods: map[string]string{}}
@@ -241,7 +259,7 @@ func parseFilters(v any) []filterSpec {
 		}
 		if key != "min" && key != "max" && key != "area" {
 			f.Attr = strAt(m, "attr")
-			if !attrNameRe.MatchString(f.Attr) {
+			if _, ok := parsePath(f.Attr); !ok {
 				continue
 			}
 			if f.Kind == "select" && len(f.Options) == 0 {
