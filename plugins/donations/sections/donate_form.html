@@ -1,5 +1,5 @@
 {{define "section-donate_form"}}{{$c := .Content}}<section class="donations donations-{{$c.view}}" style="max-width:720px;margin:0 auto">
-<h2>{{if eq $c.view "notice"}}{{$c.title}}{{else}}{{$c.heading}}{{end}}</h2>
+<h2>{{if $c.title}}{{$c.title}}{{else}}{{$c.heading}}{{end}}</h2>
 {{if eq $c.view "closed"}}<p>Online giving opens soon.</p>
 {{else if eq $c.view "continue"}}<p>You give {{$c.amount_text}} on Stripe's secure page.</p>
 <p><a href="{{$c.pay_href}}" rel="noopener">Continue to secure payment</a></p>
@@ -9,6 +9,22 @@
 {{else if eq $c.view "processing"}}<p>Thank you. Your payment is being processed; your receipt follows when it clears.</p>
 {{else if eq $c.view "notice"}}<p>{{$c.text}}</p>
 <p>{{if $c.href}}<a href="{{$c.href}}">{{if $c.link_text}}{{$c.link_text}}{{else}}Make a gift{{end}}</a>{{else}}<a href="/donate">{{if $c.link_text}}{{$c.link_text}}{{else}}Make a gift{{end}}</a>{{end}}</p>
+{{else if eq $c.view "manage_form"}}<form method="post" action="{{$c.action}}">
+<p>Enter the email address you gave with your gift and we will send you a link to manage it.</p>
+<p><label for="manage_email">Email</label>
+<input id="manage_email" name="email" type="email" required autocomplete="email"></p>
+<div hidden><label for="manage_website">Leave this empty</label><input id="manage_website" name="website" tabindex="-1" autocomplete="off"></div>
+<p><button type="submit">Send me a link</button></p>
+</form>
+{{else if eq $c.view "manage_list"}}{{range $c.gifts}}<div class="donations-gift">
+<p>{{.text}}</p>
+{{if .since}}<p>Since {{.since}}</p>
+{{end}}{{if .next}}<p>Next payment {{.next}}</p>
+{{end}}{{if .failed}}<p>Last payment failed. Please update your card.</p>
+{{end}}<p><a href="{{.portal_href}}">Change card or stop this gift</a></p>
+</div>
+{{else}}<p>There are no running gifts for this address.</p>
+{{end}}<p>Link valid for 30 minutes. Lost it? Enter your email at <a href="/donate/manage">/donate/manage</a>.</p>
 {{else if eq $c.view "form"}}<form method="post" action="/p/donations/checkout">
 <p class="donations-freqs">{{range $c.freqs}}{{if .current}}<strong aria-current="true">{{.label}}</strong>{{else}}<a href="{{.href}}">{{.label}}</a>{{end}} {{end}}</p>
 <input type="hidden" name="freq" value="{{$c.freq}}">

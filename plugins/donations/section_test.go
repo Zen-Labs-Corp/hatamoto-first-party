@@ -92,6 +92,15 @@ func TestDonateFormViews(t *testing.T) {
 	}
 }
 
+func TestDonateFormManageFormView(t *testing.T) {
+	out := renderDonateForm(t, sectionContent("manage_form", map[string]any{"title": "Manage your gifts", "action": "/p/donations/manage/link"}))
+	for _, w := range []string{"<h2>Manage your gifts</h2>", `action="/p/donations/manage/link"`, `for="manage_email"`, `for="manage_website"`, "Send me a link"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("missing %q in %s", w, out)
+		}
+	}
+}
+
 func TestDonateFormView(t *testing.T) {
 	out := renderDonateForm(t, sectionContent("form", map[string]any{
 		"freqs":           []map[string]any{{"value": "monthly", "label": "Monthly", "href": "/donate?freq=monthly", "current": true}, {"value": "yearly", "label": "Yearly", "href": "/donate?freq=yearly", "current": false}},
