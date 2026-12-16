@@ -40,7 +40,7 @@ func TestManifestIsValidForTheSDK(t *testing.T) {
 	if ok, err := m.Compatible(); !ok || err != nil {
 		t.Fatalf("Compatible() = %v, %v", ok, err)
 	}
-	if m.Name != "members" || m.SDK != "^0.33" || m.Version != "0.1.5" {
+	if m.Name != "members" || m.SDK != "^0.33" || m.Version != "0.1.6" {
 		t.Fatalf("name %q sdk %q version %q", m.Name, m.SDK, m.Version)
 	}
 	mod, err := os.ReadFile("go.mod")
@@ -163,6 +163,9 @@ func TestManifestPagePaths(t *testing.T) {
 	if len(m.Cron) != 3 || m.Cron[0].Name != "prune" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "send" || m.Cron[1].Every != "1m" ||
 		m.Cron[2].Name != "snapshot" || m.Cron[2].Every != "1h" {
 		t.Fatalf("cron %+v", m.Cron)
+	}
+	if m.Limits.MaxInstances != 5 {
+		t.Fatalf("max_instances %d", m.Limits.MaxInstances)
 	}
 	if got := m.Limits.HookTimeoutsMS["access.check"]; got != 1000 {
 		t.Fatalf("access.check timeout %d", got)

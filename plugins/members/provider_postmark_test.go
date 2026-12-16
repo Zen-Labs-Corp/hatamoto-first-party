@@ -25,8 +25,16 @@ func testMsgs(n, bodyLen int) []outMsg {
 	return msgs
 }
 
-// answerPM answers every batch with one ErrorCode-0 row per message.
+// pmDefault answers the template and look-up endpoints for answerPM. Every
+// test that installs the newsletter host starts it fresh.
+var pmDefault = newPMFake(nil)
+
+// answerPM answers every plain batch with one ErrorCode-0 row per message and
+// every other Postmark endpoint (templates, template batches) like pmDefault.
 func answerPM(r fetchReq) fetchResp {
+	if r.URL != pmURL {
+		return pmDefault.answer(r)
+	}
 	var in []pmMsg
 	_ = json.Unmarshal([]byte(r.Body), &in)
 	rows := make([]map[string]any, len(in))

@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +24,7 @@ type nlHost struct {
 func useNLHost(t *testing.T) *nlHost {
 	t.Helper()
 	h := &nlHost{fakeHost: newFakeHost(t), kv: map[string]string{}}
+	pmDefault = newPMFake(nil)
 	base := callHost
 	callHost = func(fn string, args, out any) error {
 		switch fn {
@@ -37,6 +40,24 @@ func useNLHost(t *testing.T) *nlHost {
 			_ = json.Unmarshal(b, &a)
 			h.kv[a.Key] = a.Value
 			return nil
+		case sdk.FnKVList:
+			var a struct {
+				Prefix string
+				Limit  int
+			}
+			b, _ := json.Marshal(args)
+			_ = json.Unmarshal(b, &a)
+			var keys []string
+			for k := range h.kv {
+				if strings.HasPrefix(k, a.Prefix) {
+					keys = append(keys, k)
+				}
+			}
+			sort.Strings(keys)
+			if a.Limit > 0 && len(keys) > a.Limit {
+				keys = keys[:a.Limit]
+			}
+			return jsonInto(mustJSON(map[string]any{"keys": keys}), out)
 		case sdk.FnKVDelete:
 			delete(h.kv, h.key(args))
 			return nil
