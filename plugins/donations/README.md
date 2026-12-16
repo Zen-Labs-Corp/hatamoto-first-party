@@ -27,7 +27,16 @@ Set up the two pages once:
 Other things to know:
 
 - Without Stripe keys the page says "Online giving opens soon."
-- `/donate?for=<fund or entry path>` pre-selects where the gift goes. "Where most needed" is always offered.
+- `/donate?for=<fund, entry path or entry id>` pre-selects where the gift goes (`fund:<slug>` for a fund). "Where most needed" is always offered.
+- An entry can receive gifts when it is published, is not a page or post, and either has a type listed in `designation_types` or, with that list empty, carries `goal_amount` or `gift_examples`. The gift keeps the entry's canonical path, so an id and a path count toward the same entry.
+- When `for` is refused, the form falls back to "Where most needed" and says so in a note.
+
+Offline gifts (cash, cheque, bank transfer):
+
+- Admin > Donations > Add offline gift (owner and editor): amount, date, where it goes, method and an optional donor email.
+- It is stored as a paid one-off gift and counts in every total. The list shows its method.
+- A receipt is sent only when "Send a receipt" is ticked and an email is given. With no receipt, none is ever sent.
+- An email links the gift to that donor, so the Gift Aid export can include it when that donor has a declaration in force. Offline gifts are kept and anonymised like online ones.
 
 ## Owner setup
 
@@ -81,6 +90,7 @@ The plugin asks for no `site.scripts` and no `client.key`.
 - `donors.stripe_customer_id`: one Stripe customer per email address, so the billing portal shows all of a donor's gifts. It is cleared together with the address.
 - `subscriptions`: the Stripe subscription and customer ids, frequency, amount, status and the Stripe dates of a recurring gift. The row is kept with the gift. The link to the donor and the customer id are cleared `retention_years` after the gift was cancelled.
 - `gifts`: names, the "in memory of" line, amount, currency, the fund or entry (with a label snapshot), status, refunded amount, the Stripe session and payment ids, receipt progress and dates. A recurring gift has one row per paid instalment, with the Stripe invoice id and the subscription it belongs to.
+- `gifts.method` (card, cash, cheque or bank) and `gifts.entered_by` (the admin user who added an offline gift; empty for online gifts).
 - `stripe_events`: the Stripe event ids already handled, with their outcome.
 - No card data is ever stored: Stripe holds it.
 - The six-hourly upkeep anonymises gifts and donors after `retention_years` (default 7). Names, the "in memory of" line and email addresses are cleared; amounts, currency, fund and status stay so totals do not change.
@@ -104,9 +114,10 @@ A theme may override the `donate_form` section. It receives `.Content` with a `v
 | all | `heading`, `trust` |
 | `form` | `action`, `freqs`, `presets`, `other_amount`, `currency_symbol`, `min`, `max`, `designation` (`value`, `label`), `change_href` |
 | `continue` | `pay_href`, `amount_text` |
-| `thanks` | `first_name`, `amount_text`, `designation_label`, `email` |
+| `thanks` | `first_name`, `amount_text`, `designation_label`, `designation_total` (when known), `email` |
 | `processing` | none besides the common keys |
 | `closed` | none besides the common keys |
+| none (placed on any page) | `heading`, `intro`, `designation` (a `for` value, empty for where most needed), `default_freq` (`one_off`, `monthly` or `yearly`, default `monthly`) |
 | `notice` | `title`, `text`, and optionally `href` and `link_text` |
 
 - A `notice` view shows a link under the text. `href` and `link_text` are optional: without them the link goes to `/donate` and reads "Make a gift".
@@ -114,6 +125,32 @@ A theme may override the `donate_form` section. It receives `.Content` with a `v
 - The `notice` view shows `title` as its heading instead of `heading`.
 
 The `plugin/donations/trust` partial renders the trust line: the registered number and the nonprofit status when set, then "Payments by Stripe; we never see your card." The section calls it with `{{template "plugin/donations/trust" $c.trust}}`, a map with the optional keys `registered_number` and `nonprofit_status`.
+
+### Goals and totals in your theme
+
+Five template funcs read the gifts of one designation. The argument is an entry id, an entry path or `fund:<slug>`. They return plain text, and an empty string when the argument is not a designation or anything fails:
+
+- `{{plugin_donations_raised .EntityID}}`: the amount raised, formatted, for example `£6,410`.
+- `{{plugin_donations_percent .EntityID}}`: whole percent of `goal_amount`, `0` with no goal. It is not capped: a browser clamps a `<progress>` bar.
+- `{{plugin_donations_donors .EntityID}}`: the number of donors. A gift with no donor (an offline gift without an email, or an anonymised gift) counts as one donor.
+- `{{plugin_donations_days_left .EntityID}}`: whole days until `goal_ends_on`, counted from today in the site time zone (UTC when the host does not say), never negative, empty with no end date.
+- `{{plugin_donations_goal .EntityID}}`: the goal, formatted, empty with no goal.
+
+Totals are paid gifts plus offline gifts minus refunds, in the currency of the settings only. Use `.EntityID` on a page: `.Entity` has no id.
+
+Two partials take a map:
+
+- `{{template "plugin/donations/progress" (dict "entry" .EntityID)}}`: a `<progress>` bar with an accessible name, the raised and goal text, the donors and the days left. It prints nothing when the entry is not a designation. It needs no script.
+- `{{template "plugin/donations/donate_button" (dict "entry" .EntityID "label" "Give to this appeal")}}`: a link to `/donate?for=<entry>`. The label defaults to "Give now".
+
+Two sections can be placed on any page:
+
+- `donate_form` with no `view`: an inline form that opens `/donate` with the chosen frequency and amount. Keys: `heading`, `intro`, `designation`, `default_freq`.
+- `designation_totals`: a row of donors and raised per designation. Keys: `heading`, `designations` (a list of `{for, label}`; `for` is an entry id, entry path or `fund:<slug>`) and `limit` (a number from 1 to 50, default 10).
+
+Totals on campaign pages are cached with the page and can lag up to the page cache time (5 minutes by default); the thanks page shows the fresh total.
+
+Structured data: the site Organization gets `nonprofitStatus` (when the setting is filled in) and a `DonateAction` to `/donate` once the Stripe keys are set. Keys the Organization already has are never replaced.
 
 ## Build
 
@@ -130,6 +167,9 @@ From the repository root: `scripts/build-plugin.sh plugins/donations`.
 - `max_sessions_per_minute` is a soft site-wide cap: concurrent posts can overshoot it by a few.
 - The totals in Admin > Donations use UTC days and months, for gifts in the configured currency.
 - Refunds happen in Stripe. The `charge.refunded` event marks the gift refunded and the totals subtract it.
+- Moving or renaming an entry changes its path, so gifts made earlier stay with the old path and no longer count toward it. The label on each receipt does not change.
+- A public "offline gifts" total is not offered: offline gifts count in the totals above. A separate func for it can be added later.
+- An offline gift's receipt is sent while you save. If the mail fails the reply says so, and the retry covers gifts paid in the last 3 days only, so a back-dated gift is not retried.
 - Requires the Hatamoto plugin SDK `^0.30`.
 
 ## License

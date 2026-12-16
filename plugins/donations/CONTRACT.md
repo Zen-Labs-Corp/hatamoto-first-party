@@ -17,7 +17,7 @@ Nothing here names a kind of organisation; other kits read it unchanged.
 | request_headers | `stripe-signature` |
 | page_paths | `/donate`, `/donate/thanks`, `/donate/manage` |
 | page_query | `for`, `freq`, `amount`, `session_id`, `t` |
-| funcs | `raised`, `percent`, `donors`, `days_left`, `goal` (entry id in, plain text out) |
+| funcs | `raised`, `percent`, `donors`, `days_left`, `goal` (entry id, entry path or `fund:<slug>` in, plain text out) |
 | partials | `progress`, `trust`, `donate_button` |
 | sections | `donate_form`, `designation_totals` |
 | cron | `upkeep` every 6h: anonymise after the retention years, expire manage links, reconcile pending sessions |
@@ -53,23 +53,23 @@ Exports hold home addresses and are owner only. Nothing in Hatamoto moves money:
 
 | Name | Kind | Input | Output |
 |---|---|---|---|
-| `raised` | func | entry id | amount raised for that designation, formatted |
-| `percent` | func | entry id | whole percent of the goal, 0 when no goal |
-| `donors` | func | entry id | number of donors |
-| `days_left` | func | entry id | whole days until `goal_ends_on`, empty when none |
-| `goal` | func | entry id | goal amount, formatted, empty when none |
+| `raised` | func | entry id, entry path or `fund:<slug>` | amount raised for that designation, formatted |
+| `percent` | func | entry id, entry path or `fund:<slug>` | whole percent of the goal, 0 when no goal |
+| `donors` | func | entry id, entry path or `fund:<slug>` | number of donors |
+| `days_left` | func | entry id, entry path or `fund:<slug>` | whole days until `goal_ends_on`, empty when none |
+| `goal` | func | entry id, entry path or `fund:<slug>` | goal amount, formatted, empty when none |
 | `progress` | partial `plugin/donations/progress` | `entry` | progress bar with raised, goal, percent, donors, days left |
 | `trust` | partial `plugin/donations/trust` | none | registered number, nonprofit status and secure-payment line from settings |
 | `donate_button` | partial `plugin/donations/donate_button` | `entry`, `label` | link to `/donate?for=<path of entry>` |
-| `donate_form` | section | `anchor`, `default_freq`, `heading` | the donation form |
-| `designation_totals` | section | `heading`, `limit` | totals per fund or designation |
+| `donate_form` | section | `anchor`, `default_freq`, `heading`, `intro`, `designation` | the donation form; on a page the plugin does not fill, an inline form that opens `/donate` |
+| `designation_totals` | section | `heading`, `designations` (`[{for, label}]`), `limit` | totals per fund or designation |
 
 ### 1.5 Entry attributes the plugin reads
 
 `goal_amount` (integer >= 1), `goal_ends_on` (date string), `gift_examples` (array of `{amount, label}`).
 Any kit's content type may carry them.
 
-Designation rule (setting `designation_types` empty): a `?for=<path>` is accepted when the entry is published and its
+Designation rule (setting `designation_types` empty): a `?for=<entry id or path>` is accepted when the entry is published and its
 schema has a `goal_amount` or `gift_examples` property. Pages and posts are refused and the form falls back to
 "where most needed".
 
