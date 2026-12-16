@@ -18,12 +18,20 @@ func creditStatementFunc(args []json.RawMessage) (out string, err error) {
 		}
 	}()
 	s, ok := readSettings()
-	if !ok || s.CreditStatement == "" {
+	if !ok {
 		return "", nil
 	}
-	out = s.CreditStatement
-	if s.CreditFRN != "" {
-		out += " FRN " + s.CreditFRN
+	return s.creditStatement(), nil
+}
+
+// creditStatement is the owner's statement with "FRN <n>" after it, "" when
+// the statement is unset.
+func (s settings) creditStatement() string {
+	if s.CreditStatement == "" {
+		return ""
 	}
-	return out, nil
+	if s.CreditFRN != "" {
+		return s.CreditStatement + " FRN " + s.CreditFRN
+	}
+	return s.CreditStatement
 }

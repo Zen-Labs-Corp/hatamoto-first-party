@@ -33,6 +33,9 @@ func servePayment(r sdk.HTTPRequest) (resp sdk.HTTPResponse) {
 	if !ok {
 		return plain(http.StatusServiceUnavailable, "The estimate is not available right now.")
 	}
+	if q("disclosure") == "full" {
+		return serveCredit(q, s)
+	}
 	currency, back := s.Currency, ""
 	var fallback int64
 	if e, ok := payRow(q("entry"), s); ok {
@@ -96,6 +99,122 @@ func paymentPage(in payInput, currency, back string) string {
 	b.WriteString(`<p>Price ` + money(in.Price) + `, deposit ` + strconv.Itoa(in.DepositPct) + ` % (` + money(deposit) +
 		`), rate ` + rate + ` %, ` + strconv.Itoa(in.Years) + ` years.</p>` + "\n")
 	b.WriteString(`<p class="small">Estimate only, not advice. Repayment loan, the rate fixed for the whole term.</p>` + "\n")
+	if back != "" {
+		b.WriteString(`<p><a href="` + html.EscapeString(back) + `">Change the figures</a></p>` + "\n")
+	}
+	b.WriteString("</body>\n</html>\n")
+	return b.String()
+}
+
+// serveCredit answers the full-mode form. The price comes from the entry (a
+// query price is ignored when an entry is given) or from price; the deposit is
+// in whole units and the term in months; rate and fees come only from the
+// settings. It stores and logs nothing.
+func serveCredit(q func(string) string, s settings) sdk.HTTPResponse {
+	if !s.CreditAPRSet {
+		return plain(http.StatusNotFound, "No finance example is available.")
+	}
+	currency, back := s.Currency, ""
+	var price int64
+	if id := q("entry"); id != "" {
+		e, ok := payRow(id, s)
+		if !ok || e.Status == "" {
+			return plain(http.StatusNotFound, "No finance example is available.")
+		}
+		if p := attrText(e.Period); e.PriceMinor == nil || *e.PriceMinor < 1 || e.onRequest() || (p != "" && p != "none") {
+			return plain(http.StatusBadRequest, "No price is published for this entry.")
+		}
+		price = *e.PriceMinor
+		if e.Currency != "" {
+			currency = e.Currency
+		}
+		if p := sitePath(e.Path); p != "" {
+			back = p + "#lst-pay"
+		}
+	} else {
+		v := q("price")
+		units, err := strconv.ParseInt(v, 10, 64)
+		if !intText.MatchString(v) || err != nil || units < 1 || units > maxCreditPriceMinor/100 {
+			return plain(http.StatusBadRequest, "Enter a price.")
+		}
+		price = units * 100
+	}
+	choice, ok := creditDefaults(price, s)
+	if !ok {
+		return plain(http.StatusNotFound, "No finance example is available.")
+	}
+	deposit, months := choice.DepositMinor, choice.Months
+	if v := q("deposit"); intText.MatchString(v) {
+		n, _ := strconv.ParseInt(v, 10, 64)
+		deposit = min(n, maxCreditPriceMinor/100) * 100
+	}
+	if v := q("term"); intText.MatchString(v) {
+		n, _ := strconv.ParseInt(v, 10, 64)
+		months = int(min(n, 1000))
+	}
+	ch, ok := clampCredit(price, deposit, months, s, currency)
+	if !ok {
+		return plain(http.StatusNotFound, "No finance example is available.")
+	}
+	ex, ok := creditMaths(price, ch.DepositMinor, ch.Months, creditTermsOf(s))
+	if !ok {
+		return plain(http.StatusNotFound, "No finance example is available.")
+	}
+	return sdk.HTTPResponse{
+		Status:  http.StatusOK,
+		Headers: map[string]string{"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"},
+		Body:    creditPage(ex, ch, currency, s.creditStatement(), back),
+	}
+}
+
+// creditPage renders the example: the headline line and the eleven items all
+// in one style, then the statement. Every value is escaped; the host sandbox
+// allows inline style but no script and no form.
+func creditPage(ex creditExample, ch creditChoice, currency, statement, back string) string {
+	money := func(minor int64) string { return html.EscapeString(formatMinor(minor, currency)) }
+	item := func(label, value string) string {
+		return `<p class="item"><span>` + html.EscapeString(label) + `</span> ` + value + "</p>\n"
+	}
+	count := strconv.Itoa(ex.RegularCount)
+	var b strings.Builder
+	b.WriteString(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Representative example</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem}h1{font-size:1.5rem}.item{margin:.25rem 0}.item span{color:#555}</style>
+</head>
+<body>
+<h1>Representative example</h1>
+`)
+	for _, n := range ch.Notes {
+		b.WriteString(`<p class="item">` + html.EscapeString(n) + "</p>\n")
+	}
+	line := count + " monthly payments of " + money(ex.Regular)
+	if ex.Last != 0 {
+		line += ", then " + money(ex.Last)
+	}
+	b.WriteString(`<p class="item">` + line + "</p>\n")
+	b.WriteString(item("Cash price", money(ex.PriceMinor)))
+	b.WriteString(item("Deposit", money(ex.DepositMinor)))
+	b.WriteString(item("Total amount of credit", money(ex.CreditMinor)))
+	b.WriteString(item("Duration", strconv.Itoa(ex.Months)+" months"))
+	b.WriteString(item(count+" monthly payments of", money(ex.Regular)))
+	if ex.Last != 0 {
+		b.WriteString(item("Last monthly payment", money(ex.Last)))
+	}
+	if ex.FinalMinor != 0 {
+		b.WriteString(item("Optional final payment", money(ex.FinalMinor)))
+	}
+	b.WriteString(item("Other charges", money(ex.FeesMinor)))
+	b.WriteString(item("Total amount payable", money(ex.TotalPayable)))
+	b.WriteString(item("Fixed rate of interest", html.EscapeString(percentText(ex.RateBP))+" a year"))
+	b.WriteString(item("Representative APR", html.EscapeString(percentText(ex.APRbp))))
+	if statement != "" {
+		b.WriteString(`<p class="item">` + html.EscapeString(statement) + "</p>\n")
+	}
 	if back != "" {
 		b.WriteString(`<p><a href="` + html.EscapeString(back) + `">Change the figures</a></p>` + "\n")
 	}
