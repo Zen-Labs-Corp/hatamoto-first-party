@@ -93,6 +93,11 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `per_page` | `12` | Results per page of a search section that does not set its own (1 to 48). |
 | `archived_statuses` | `sold,let` | Comma list. Shown only on a search section whose fixed status names them; left out of every other search section. |
 | `hidden_statuses` | `withdrawn` | Comma list. Never shown by a search section. |
+| `alerts_path` | `/alerts` | Site path of the page that holds the `listing_alerts` section. Alert mail links lead there. |
+| `alert_frequency` | `daily` | Default alert frequency: `instant`, `daily` or `weekly`. |
+| `alerts_digest_per_run` | `50` | Most alert mails sent by one run of the 15-minute alerts job (1 to 200). |
+| `alerts_per_visitor_day` | `5` | Most alert sign-ups per visitor and day (1 to 100). |
+| `alerts_per_network_day` | `20` | Most alert sign-ups per network and day (1 to 1000). |
 
 A missing or invalid value falls back to the default of that key.
 
@@ -105,6 +110,7 @@ A missing or invalid value falls back to the default of that key.
 - `kv`: keep the reconcile position and the time of the last import, the calendar-link signing key and the cleanup state.
 - `forms.read`: receive enquiry submissions and read their answers at view and export time. Nothing is copied into the plugin's table.
 - `mail.send`: mail the contact person, the owner copy, the auto-reply and the confirmation.
+- `client.key`: read the keyed visitor and network identifiers of a request, only to cap alert sign-ups. Only keyed hashes of them are stored, never an address.
 
 ## Data kept
 

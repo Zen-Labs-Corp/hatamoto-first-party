@@ -1,6 +1,6 @@
 {
   "name": "listings",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "sdk": "^0.33",
   "description": "Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.",
   "permissions": [
@@ -10,7 +10,8 @@
     "log",
     "kv",
     "forms.read",
-    "mail.send"
+    "mail.send",
+    "client.key"
   ],
   "ui": {
     "title": "Listings",
@@ -79,16 +80,86 @@
       "method": "GET",
       "path": "/ics/{token}",
       "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/alerts",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/alerts/confirm/{token}",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/alerts/confirm",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/alerts/update",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/alerts/unsubscribe/{token}",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/alerts/unsubscribe",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/admin/alerts",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/alerts/{id}/delete",
+      "roles": [
+        "owner"
+      ]
     }
   ],
   "cron": [
     {
       "name": "maintain",
       "every": "1h"
+    },
+    {
+      "name": "alerts",
+      "every": "15m"
     }
   ],
-  "render_page": {"full_blocks": true, "sections": ["listing_search"]},
-  "page_query": ["q", "min", "max", "area", "type", "sort", "page", "f1", "f2", "f3", "f4", "f5", "f6", "view"],
+  "render_page": {
+    "full_blocks": true,
+    "sections": [
+      "listing_search",
+      "listing_alerts"
+    ]
+  },
+  "page_query": [
+    "q",
+    "min",
+    "max",
+    "area",
+    "type",
+    "sort",
+    "page",
+    "f1",
+    "f2",
+    "f3",
+    "f4",
+    "f5",
+    "f6",
+    "view",
+    "t"
+  ],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,
@@ -259,6 +330,48 @@
         "title": "Hidden statuses",
         "description": "Comma list. Never shown by a search section.",
         "default": "withdrawn"
+      },
+      "alerts_path": {
+        "type": "string",
+        "title": "Alerts page",
+        "description": "Site path of the page that holds the listing_alerts section. Confirmation and manage links lead there.",
+        "pattern": "^/[A-Za-z0-9/_-]{0,200}$",
+        "default": "/alerts"
+      },
+      "alert_frequency": {
+        "type": "string",
+        "title": "Default alert frequency",
+        "description": "How often a new alert mails its matches unless the visitor picks another.",
+        "enum": [
+          "instant",
+          "daily",
+          "weekly"
+        ],
+        "default": "daily"
+      },
+      "alerts_digest_per_run": {
+        "type": "integer",
+        "title": "Alert mails per run",
+        "description": "Most alert mails sent by one run of the 15-minute alerts job (1 to 200).",
+        "minimum": 1,
+        "maximum": 200,
+        "default": 50
+      },
+      "alerts_per_visitor_day": {
+        "type": "integer",
+        "title": "Alert sign-ups per visitor and day",
+        "description": "Most alert sign-ups from one visitor in a day (1 to 100).",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 5
+      },
+      "alerts_per_network_day": {
+        "type": "integer",
+        "title": "Alert sign-ups per network and day",
+        "description": "Most alert sign-ups from one network in a day (1 to 1000).",
+        "minimum": 1,
+        "maximum": 1000,
+        "default": 20
       }
     }
   }

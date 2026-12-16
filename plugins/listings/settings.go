@@ -21,9 +21,10 @@ const (
 	maxVisitLabel      = 40
 	maxEmail           = 254
 
-	defaultPerPage = 12
-	maxPerPage     = 48
-	maxStatuses    = 20
+	defaultPerPage    = 12
+	defaultAlertsPath = "/alerts"
+	maxPerPage        = 48
+	maxStatuses       = 20
 )
 
 // attrDefaults maps each *_attr setting to the attribute name it defaults to
@@ -46,10 +47,11 @@ var attrDefaults = map[string]string{
 }
 
 var (
-	slugRe     = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
-	currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
-	attrNameRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
-	formSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+	slugRe       = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
+	currencyRe   = regexp.MustCompile(`^[A-Z]{3}$`)
+	attrNameRe   = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+	formSlugRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+	alertsPathRe = regexp.MustCompile(`^/[A-Za-z0-9/_-]{0,200}$`)
 )
 
 // settings is the plugin's configuration with every value checked.
@@ -66,6 +68,12 @@ type settings struct {
 	PerPage          int      // search section page size, 1..48
 	ArchivedStatuses []string // statuses an archive page shows; left out elsewhere
 	HiddenStatuses   []string // never shown by the search section
+
+	AlertsPath     string // site path of the page with the listing_alerts section
+	AlertFrequency string // instant | daily | weekly, the sign-up default
+	DigestPerRun   int    // alert mails one cron run may send, 1..200
+	PerVisitorDay  int    // alert sign-ups per addr_key and day, 1..100
+	PerNetworkDay  int    // alert sign-ups per net_key and day, 1..1000
 }
 
 func defaultSettings() settings {
@@ -77,6 +85,7 @@ func defaultSettings() settings {
 		SchemaSlugs: []string{defaultSlug}, Currency: defaultCurr, Attr: attr,
 		EnquiryForm: defaultEnquiryForm, OwnerCopy: true, VisitLabel: defaultVisitLabel,
 		PerPage: defaultPerPage, ArchivedStatuses: []string{"sold", "let"}, HiddenStatuses: []string{"withdrawn"},
+		AlertsPath: defaultAlertsPath, AlertFrequency: "daily", DigestPerRun: 50, PerVisitorDay: 5, PerNetworkDay: 20,
 	}
 }
 
@@ -132,12 +141,30 @@ func readSettings() (settings, bool) {
 	if l := parseStatuses(text("hidden_statuses")); len(l) > 0 {
 		s.HiddenStatuses = l
 	}
+	if v := text("alerts_path"); alertsPathRe.MatchString(v) {
+		s.AlertsPath = v
+	}
+	if v := text("alert_frequency"); v == "instant" || v == "daily" || v == "weekly" {
+		s.AlertFrequency = v
+	}
+	if n, ok := intInRange(raw["alerts_digest_per_run"], 1, 200); ok {
+		s.DigestPerRun = n
+	}
+	if n, ok := intInRange(raw["alerts_per_visitor_day"], 1, 100); ok {
+		s.PerVisitorDay = n
+	}
+	if n, ok := intInRange(raw["alerts_per_network_day"], 1, 1000); ok {
+		s.PerNetworkDay = n
+	}
 	return s, true
 }
 
 // perPageValue reads the per_page setting: an integer 1..48 as a JSON number
 // or as numeric text.
-func perPageValue(v any) (int, bool) {
+func perPageValue(v any) (int, bool) { return intInRange(v, 1, maxPerPage) }
+
+// intInRange reads an integer lo..hi given as a JSON number or numeric text.
+func intInRange(v any, lo, hi float64) (int, bool) {
 	var f float64
 	switch x := v.(type) {
 	case float64:
@@ -151,7 +178,7 @@ func perPageValue(v any) (int, bool) {
 	default:
 		return 0, false
 	}
-	if f != math.Trunc(f) || f < 1 || f > maxPerPage {
+	if f != math.Trunc(f) || f < lo || f > hi {
 		return 0, false
 	}
 	return int(f), true
