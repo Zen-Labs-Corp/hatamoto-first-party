@@ -190,7 +190,7 @@ func TestSectionNotice(t *testing.T) {
 }
 
 func TestSectionStaticListingSections(t *testing.T) {
-	for _, name := range []string{"booking_widget", "tb_book_button"} {
+	for _, name := range []string{"booking_widget", "tb_book_button", "giftcard_cta"} {
 		h := newFakeHost(t)
 		out := renderSection(t, name, nil)
 		assertFlowMarkup(t, name, out)
@@ -209,6 +209,13 @@ func TestSectionStaticListingSections(t *testing.T) {
 	}
 	if m := markup(renderSection(t, "tb_book_button", map[string]any{"exp": "tasting"})); !strings.Contains(m, `<a class="tb-book-btn" href="/reserve?exp=tasting">Book a table</a>`) {
 		t.Errorf("tb_book_button with exp: %s", m)
+	}
+	if m := markup(renderSection(t, "giftcard_cta", nil)); !strings.Contains(m, "<h2>Give a dinner</h2>") || !strings.Contains(m, `<a class="tb-gift-btn" href="/gift-cards">Buy a gift card</a>`) {
+		t.Errorf("giftcard_cta default: %s", m)
+	}
+	if m := markup(renderSection(t, "giftcard_cta", map[string]any{"title": "A table for someone", "text": "Money or a tasting.", "label": "Choose a card"})); !strings.Contains(m, "<h2>A table for someone</h2>") ||
+		!strings.Contains(m, "<p>Money or a tasting.</p>") || !strings.Contains(m, `href="/gift-cards">Choose a card</a>`) {
+		t.Errorf("giftcard_cta props: %s", m)
 	}
 	if m := markup(renderSection(t, "tb_book_button", map[string]any{"label": "Reserve now"})); !strings.Contains(m, `href="/reserve">Reserve now</a>`) {
 		t.Errorf("tb_book_button label: %s", m)

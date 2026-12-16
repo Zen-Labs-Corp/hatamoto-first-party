@@ -2,7 +2,7 @@
 
 Table and experience booking with deposits or card guarantees, private-space enquiries, gift cards and menus with diet tags, paid through your own Stripe.
 
-Status: guests can book a table and pay for it. This version sets up the venue (services, areas, tables, combinations and closed dates), shows menus (the menu board with a diet filter and allergens, menu structured data and QR code posters) and takes bookings: guests pick a time, give their details and get a confirmation email, and can change or cancel until the cut-off. Deposits, card guarantees and prepaid experiences are taken through your own Stripe account. Guests can also ask about private spaces and large parties through an enquiry form, and you answer, ask for a deposit and hold the date from the admin page. Gift cards come later. The shared names (content types, sections, page paths, routes, settings, data model) are fixed in [CONTRACT.md](CONTRACT.md); the booking features arrive in later releases.
+Status: guests can book a table and pay for it. This version sets up the venue (services, areas, tables, combinations and closed dates), shows menus (the menu board with a diet filter and allergens, menu structured data and QR code posters) and takes bookings: guests pick a time, give their details and get a confirmation email, and can change or cancel until the cut-off. Deposits, card guarantees and prepaid experiences are taken through your own Stripe account. Guests can also ask about private spaces and large parties through an enquiry form, and you answer, ask for a deposit and hold the date from the admin page. Guests can also buy gift cards, which arrive by email on a date they choose and can be redeemed at the desk or against a booking deposit. The shared names (content types, sections, page paths, routes, settings, data model) are fixed in [CONTRACT.md](CONTRACT.md).
 
 ## Use
 
@@ -57,6 +57,8 @@ The booking pages use these sections, filled by the plugin on the pages above. T
 - `booking_widget`: a date and party search you can place on any page; it opens `/p/table-booking/slots`.
 - `space_cards`: a listing of the published `space` entries, each with an "Ask about a date" button to `/enquire`.
 - `tb_enquire_button`: a button to `/enquire` (the `label` prop sets its text; the `space` prop, the slug of a space entry, prefills that space).
+- `tb_gift_buy`, `tb_gift_thanks`, `tb_gift_balance`, `tb_gift_card`: the gift card pages (buy, thanks, balance check and the printable card).
+- `giftcard_cta`: a banner with a "Buy a gift card" button to `/gift-cards` (the `title`, `text` and `label` props set its words); it needs no host calls, so any page can carry it.
 - `tb_book_button`: a button to `/reserve` (the `label` prop sets its text; the `exp` prop, an experience code, sends guests to that experience instead).
 
 `menu_board` prints the published menus as tabs, one panel per menu, with sections, item names, descriptions, prices in the plugin currency, the word "Sold out", the diets and the allergens as words.
@@ -77,7 +79,7 @@ Menus also add Menu, MenuSection, MenuItem and Offer structured data to each men
 - Booking rules: booking window in days, cut-off in minutes, largest online party, hold time in minutes, default walk-in share.
 - Allergens: the list to use (EU 14 or US 9), a notice and the date it was last checked. The plugin prints your notice and your date as written and makes no claim that your menu meets any legal requirement.
 
-Payments: the Stripe secret key and webhook signing secret (both stored write-only), the free cancellation hours (`cancel_window_hours`) and the promotion code tick. The gift card settings are used by a later version.
+Payments: the Stripe secret key and webhook signing secret (both stored write-only), the free cancellation hours (`cancel_window_hours`) and the promotion code tick. The gift card settings are described under Gift cards.
 
 ## Payments
 
@@ -100,6 +102,22 @@ Stripe setup:
 
 If a rule applies but the keys are missing, guests are asked to call and the Status tab warns you. A guest who pays for a table that was taken meanwhile is refunded automatically and told by email. The hourly job retries refunds that did not go through, gives back money paid for bookings that expired, closes fee links that ran out and deletes Stripe event ids after 30 days.
 
+## Gift cards
+
+Gift cards need Stripe keys, like deposits. Guests buy them at `/gift-cards` and pay on Stripe Checkout.
+
+- Buying: a money card in one of the amounts of `giftcard_presets` (25, 50 and 100 by default) or another whole amount from 10 to 500, or an experience card for one of your published experiences and a party size (the price is the experience price per person times the party). The guest gives the buyer and recipient details, an optional message of up to 300 characters and an optional date to send it. The validity and your `giftcard_terms` are shown above the pay button. At most 50 unpaid cards can be open in an hour.
+- Delivery: the card goes to the recipient (or to the buyer when there is no recipient email) at 08:00 on the chosen date in your time zone, or at once without a date, and the buyer gets a receipt. A failed send is retried by the mail job and a card is never mailed twice.
+- The card page (`/gift-card`) shows the venue, the value, the message, the code, a QR code of the code, the valid-until date, a print link and a "Book" button. The code looks like `GC-XXXX-XXXX` (the prefix is `giftcard_prefix`).
+- Balance page (`/gift-cards/balance`): anyone with the full code sees the balance and the valid-until date, nothing else. Unknown, unpaid and void codes all get the same answer, and checks are limited to 30 per 10 minutes for the whole site.
+- At the desk (admin, Gift cards tab): the owner and editors check a code and redeem an amount, or use an experience card. The tab shows the outstanding total (the value of all active, unexpired cards), lists the cards, and exports them as CSV. Only the owner can issue a card, adjust its value (plus or minus, with a reason) or void it (with a reason).
+- Against a booking: on the pay step of a deposit or prepaid experience, the guest can enter a code. A money card pays what it can of the amount, Stripe takes the rest, and a card that covers it all confirms the booking with no Stripe payment. An experience card of the booking's own experience covers its price for the card's party size and is used up. If the booking is cancelled before the cancel-by time, or the hold lapses, or the table is lost, the gift card gets its value (or its use) back.
+- Validity: `giftcard_validity_months` after payment (60 by default). An expired card cannot be redeemed.
+- Retention: cards and their ledger are deleted `retention_giftcard_years` years after they expire or are used up.
+- Void does not refund. A void card is ended and no money moves: refund the buyer's payment in your Stripe dashboard.
+- A gift card cannot pay a private-space enquiry deposit yet. Redeem the card at the desk and ask for a smaller deposit.
+- If you refund a booking that was part paid by gift card, only the card payment is returned; adjust the gift card to give back the rest.
+
 ## Permissions
 
 - `entities.read`: reads menu, experience and private space entries, and the address of your site for the links in booking emails.
@@ -108,7 +126,7 @@ If a rule applies but the keys are missing, guests are asked to call and the Sta
 - `http.fetch` (only `api.stripe.com`): Stripe Checkout sessions, PaymentIntents (the no-show charge) and refunds with your own Stripe account.
 - `mail.send`: guest confirmations, changes, cancellations and reminders, and owner notices.
 - `log`: writes its own log lines.
-- `data.seal`: seals dietary notes at rest, and the guest's manage link so the plugin can put it in later emails.
+- `data.seal`: seals dietary notes at rest, the guest's manage link and gift card links so the plugin can put them in later emails.
 - `builder.data`: offers menu items to the page builder.
 
 It also reads the `stripe-signature` request header, to verify Stripe webhooks. Nothing else: no other outside hosts, no site scripts.
@@ -128,7 +146,7 @@ This plugin's own pages (not shared with other booking plugins, so they can be i
 - Enquiries (`tb_enquiries`): the form fields, the replies and the deposit amount. Names, emails, phones, notes, occasions, budgets and replies are erased after `retention_enquiry_months` (24 by default) once the date has passed; the row stays with its date, party, space, status and money.
 - Area holds (`tb_area_holds`): one row per booked enquiry with a hold, deleted a day after its date.
 - Enquiry deposits are rows of `tb_payments` with kind `enquiry` and no booking: only Stripe ids and amounts, as for bookings.
-- Gift cards (6 years) come with a later version.
+- Gift cards (`tb_gift_cards`) and their ledger lines (`tb_gift_ledger`): the buyer and recipient names and emails, the message, the amounts and every change of value. Cards are deleted with their ledger `retention_giftcard_years` years (6 by default) after they expire or are used up or voided; a card that was never paid is deleted after 2 days. The card code and the card page link are stored only as HMAC hashes; the link and the code are also kept sealed so the delivery email and the card page can show them.
 
 ## Limits
 

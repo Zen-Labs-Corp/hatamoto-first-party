@@ -1,0 +1,13 @@
+{{define "plugin/table_booking/giftcta_style"}}<style>
+.tb-gift-cta{box-sizing:border-box;max-width:var(--tb-flow-width,640px);margin:0 auto;padding:var(--tb-flow-padding,24px 16px);color:inherit;font:inherit;text-align:center}
+.tb-gift-cta h2{margin:0 0 .5rem;font-size:1.3em}
+.tb-gift-cta p{margin:0 0 1rem}
+.tb-gift-cta a{display:inline-block;padding:.65rem 1.4rem;color:inherit;font:inherit;text-decoration:none;border:2px solid currentColor;border-radius:var(--tb-radius,6px)}
+.tb-gift-cta a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+</style>{{end}}
+
+{{define "section-giftcard_cta"}}{{$title := "Give a dinner"}}{{$text := ""}}{{$label := "Buy a gift card"}}{{with .Content}}{{with .title}}{{$title = .}}{{end}}{{with .text}}{{$text = .}}{{end}}{{with .label}}{{$label = .}}{{end}}{{end}}<div class="tb-gift-cta">{{template "plugin/table_booking/giftcta_style"}}
+<h2>{{$title}}</h2>
+{{with $text}}<p>{{.}}</p>{{end}}
+<a class="tb-gift-btn" href="/gift-cards">{{$label}}</a>
+</div>{{end}}
