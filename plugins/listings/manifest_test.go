@@ -588,3 +588,66 @@ func TestManifestBuilderSources(t *testing.T) {
 		t.Errorf("sources = %v, want %v", names, want)
 	}
 }
+
+// TestManifestMatchesSuggestContract reads the rows of CONTRACT.md section 21:
+// every route, setting, run and section it names exists in plugin.json, and
+// the counts it states are the manifest's.
+func TestManifestMatchesSuggestContract(t *testing.T) {
+	m := loadManifest(t)
+	if len(m.Routes) != 37 || len(m.Settings.Properties) != 62 || len(m.RenderPage.Sections) != 6 {
+		t.Errorf("routes %d, settings %d, sections %d; want 37, 62, 6", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections))
+	}
+	contract := readFile(t, "CONTRACT.md")
+	for _, want := range []string{"The manifest has 37 routes after this part", "The manifest has 62 settings after this part"} {
+		if !strings.Contains(contract, want) {
+			t.Errorf("section 21 lacks %q", want)
+		}
+	}
+	routes := map[string]bool{}
+	for _, r := range m.Routes {
+		routes[r.Method+" "+r.Path] = true
+	}
+	word := regexp.MustCompile("^(setting|section|run) `([a-z_]+)`$")
+	runs := map[string]bool{}
+	for _, r := range m.Runs {
+		runs[r.Name] = true
+	}
+	seen := 0
+	section21 := contract[strings.Index(contract, "\n## 21."):]
+	for _, line := range strings.Split(section21, "\n") {
+		if !strings.HasPrefix(line, "|") {
+			continue
+		}
+		cells := strings.Split(strings.Trim(line, "| "), "|")
+		if len(cells) < 3 || strings.TrimSpace(cells[2]) != "directory" {
+			continue
+		}
+		name := strings.TrimSpace(cells[0])
+		switch w := word.FindStringSubmatch(name); {
+		case w != nil && w[1] == "setting":
+			seen++
+			if _, ok := m.Settings.Properties[w[2]]; !ok {
+				t.Errorf("contract setting %q missing from plugin.json", w[2])
+			}
+		case w != nil && w[1] == "section":
+			seen++
+			if !slices.Contains(m.RenderPage.Sections, w[2]) {
+				t.Errorf("contract section %q missing from render_page", w[2])
+			}
+		case w != nil && w[1] == "run":
+			seen++
+			if !runs[w[2]] {
+				t.Errorf("contract run %q missing from plugin.json", w[2])
+			}
+		case strings.HasPrefix(name, "`GET /") || strings.HasPrefix(name, "`POST /"):
+			seen++
+			route := strings.Trim(name, "`")
+			if !routes[route] {
+				t.Errorf("contract route %q missing from plugin.json", route)
+			}
+		}
+	}
+	if seen != 9 {
+		t.Errorf("section 21 rows checked = %d, want 9", seen)
+	}
+}

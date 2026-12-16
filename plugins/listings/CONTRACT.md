@@ -504,3 +504,53 @@ Deviations from the shared directory contract and choices that follow from the h
 11. The site owner gets one mail per claim that waits for a check, the claimant one mail per decision, and the current managers one mail when someone else asks to manage their entry.
 12. The host runs one statement per call and refuses advisory locks, so an approval takes a free slot `1..claim_max_managers` in one statement; two approvals that pick the same slot meet at a unique index and the loser retries.
 13. Every expiry is decided by the database clock; the Go clock is used only for the expiry inside signed values.
+
+## 21. Suggested edits and new entries
+
+Phase `directory`; these rows add to sections 5, 6, 7, 10, 11 and 12 and follow the words of section 20 ("entry", "contributor", "manager"). Nothing here writes an entry: a change reaches the site only when the site owner stages it through a run and publishes it in core's review.
+
+### Routes
+
+The manifest has 37 routes after this part. The public routes carry no roles and go through the signed form, `Origin` check, session and CSRF value of section 20; the admin routes are owner only.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `POST /c/suggest` | form `e`, one value per suggested field, `b`, `c` | directory | a manager of the entry only; stores one open suggestion per entry and replaces it on a new send; limits 10 per contributor and 10 per entry a day |
+| `POST /c/submit` | form `name`, `category`, `area`, `address`, `postcode`, `phone`, `website`, hours, `b`, `c` | directory | a signed-in contributor proposes a new entry; limits 3 per contributor and 50 for the site a day; answers `duplicate` with a claim link when the entry exists |
+| `GET /admin/suggestions` | `status` (`open`, `done`), `page` | directory | owner only; masked address, the current and the suggested value of each field, `edits_on` and the run input of each open row |
+| `POST /admin/suggestions/{id}/{action}` | `stage`, `decline` | directory | owner only; `decline` needs a `note` (1 to 1000 characters) that is mailed and never stored; 409 `This change changed; reload.` when the row is no longer open |
+| `GET /admin/submissions` | `status` (`open`, `done`), `page` | directory | owner only; masked address, the attributes, a duplicate hint and the run input |
+| `POST /admin/submissions/{id}/{action}` | `stage`, `decline` | directory | owner only; same rules as the suggestion action |
+
+### Settings
+
+The manifest has 62 settings after this part (61 before).
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| setting `suggest_fields` | comma list of `summary`, `body`, `phone`, `public_email`, `website`, `social`, `hours`, `hours_note`, `features`, `price_range`, `categories` | directory | the fields a contributor may suggest; a name, address, location or trading status is never suggestible |
+
+### Run, section, status words
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| run `stage_suggestion` | input `payload` (text, required, at most 4096 bytes); stages `fetch`, `transform`; suggests the fields of `suggest_fields` for the type `listing` | directory | the payload is built by the plugin and handed to the run unchanged; the run checks it again; there is no standing approval |
+| section `listing_submit` | props `category_schema`, `area_schema`, `signin_path`, `text` | directory | the "Add your business" form; `render.page` only, no row changed there |
+| status words of `t` | `edit_sent`, `no_change`, `too_long`, `not_manager`, `submit_sent`, `duplicate`, `missing` | directory | added to the words of section 20; each is a key of the `text` prop |
+
+### Tables (migration `103_suggestions.sql`)
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `lst_suggestions` | `id`, `entity_id`, `contributor_id`, `fields`, `status`, `created_at`, `sent_at`, `decided_at`, `decided_by` | directory | one open or sent row per entry; deleted 90 days after the decision; open and sent rows wait for the owner |
+| `lst_submissions` | `id`, `contributor_id`, `fields`, `name_key`, `postcode_key`, `phone_key`, `duplicate_of`, `status`, `entity_id`, `created_at`, `sent_at`, `decided_at`, `decided_by` | directory | deleted 30 days after it is published or declined; open and sent rows wait for the owner |
+| `lst_claims.method` | adds `submission` | directory | the claim a published submission gives its sender |
+
+### Notes
+
+1. Option (b) of the design: core has no public-route staging, so a suggestion is stored in the plugin and the owner starts the run from the admin page. `handOff` is the one function to swap when core offers a public staging call.
+2. A decline is learned only from the owner's "Mark declined": core sends no event for a refused change, `changeset.entity.suggestions` is read inside a run only, and a run cannot write plugin tables. The sender is mailed the owner's note, which is not stored.
+3. The feature probe `suggestEditsOn` decides whether Stage is offered; when edits are off the Edits tab shows the changes and the owner copies them with "Open in editor".
+4. When an entry is published and is new to the index, the one staged submission with the same name and postcode links to it: the sender becomes its manager through an approved claim of method `submission`. With no candidate, several candidates or an entry that already has an approved claim, nothing is linked. An entry that was already indexed is never linked.
+5. The list of suggestible fields is static code and equals the `suggests` list of the run, because core refuses other keys. A field whose attribute a `*_attr` setting renames (`summary`, `hours`, `categories`) is left out of the form while the name differs from the key.
+6. The payload is at most 4096 bytes, because core refuses a longer run input. It is not signed, because plugin storage is closed inside a run, so the run validates it again and trusts nothing in it.

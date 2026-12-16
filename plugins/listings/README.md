@@ -135,7 +135,9 @@ A contributor is a person who signs in with an email link and claims an entry to
 - **Enquiries.** An enquiry about a claimed entry is mailed to its managers only. An entry with no manager follows the earlier order: its contact person, then the site owner. Reports about an entry (`kind` `report`) never go to managers. The `routed` value of the enquiry is `contributors` for the first case.
 - **Template.** The func `claimed` (argument: the entry id) gives `1` for an entry with a manager and an empty string otherwise, for example to hide a message form. The partial `claim_badge` (input `.id`, the entry id) prints "Claimed" or an "Is this yours? Claim it" link to `/claim?t=<id>`; a theme that uses another path writes its own markup with the func.
 - **Section `contributor_dashboard`.** Modes: `dashboard` (default: the account view with the entries the contributor manages), `claim` (the claim steps for the entry in `t`) and `signin` (the sign-in form; every mode shows it when nobody is signed in). The words are the keys of the prop `text`, each overriding the default: `signin_title`, `signin_note`, `email`, `send`, `finish_title`, `finish`, `signed_in_as`, `signout`, `signout_all`, `delete`, `delete_confirm`, `account`, `claimed`, `new_messages`, `reviews`, `no_claims`, `state_pending`, `state_waiting`, `claim_title`, `how`, `via_domain`, `via_listed`, `via_manual`, `note`, `send_code`, `code_title`, `code_note`, `code`, `confirm`, `verified_text`, `fairness`, `waiting_text`, `locked_text` and one word per answer: `sent`, `signed_in`, `signed_out`, `deleted`, `code_sent`, `no_listed`, `no_domain`, `already`, `busy`, `bad_code`, `expired`, `gone`, `limit`, `locked`, `mail_failed`, `no_claim`, `note_needed`, `unavailable`, `verified`, `wait`, `waiting`, `full`.
-- **Owner tabs.** Claims (waiting, approved and rejected, with the manual-check note, who asked, and Approve, Reject, Revoke and Transfer) and Contributors (masked address, created, last sign-in, open claims, and Delete). Both are for the owner only; addresses are masked.
+- **Suggested edits.** A manager of a claimed entry sees an "Edit details" view in the dashboard and can suggest changes to the fields in the setting `suggest_fields` (a name, address, location or trading status is never offered). Nothing is live before the owner publishes: the suggestion waits in the Edits tab, where the owner sees the current and the suggested value of each field. "Stage for review" starts the run `stage_suggestion`; the change then appears in core's review as "Suggested by Listings", and when the owner publishes it the manager is told it is live. "Mark declined" needs a note, which is mailed to the manager. When suggested edits are off on the site, the tab says so and the owner uses "Open in editor" to copy the changes.
+- **Add your business.** The section `listing_submit` (props `category_schema`, `area_schema`, `signin_path`, `text`) lets a signed-in contributor propose a new entry. The Submissions tab lists them with a hint when the name and postcode or the phone number match an entry or another submission; the owner stages, or marks one declined with a note. Nothing is live before the owner publishes it. When the staged entry is published, the sender becomes its manager.
+- **Owner tabs.** Edits, Submissions, Claims (waiting, approved and rejected, with the manual-check note, who asked, and Approve, Reject, Revoke and Transfer) and Contributors (masked address, created, last sign-in, open claims, and Delete). Both are for the owner only; addresses are masked.
 - **Delete.** A contributor can delete their own account from the dashboard, and the owner can delete any account. Sessions and claims go with it, and the entry stops being claimed when it had no other manager.
 - **Hourly job `contributors`.** Deletes what the retention rules below say and re-derives the claimed mark of every entry.
 
@@ -192,7 +194,7 @@ The page of an indexed entry gets richer JSON-LD, only when the page's own type 
 
 ## Mail
 
-Mail goes through the site's own sender. When mail is not configured, or the hourly mail quota is reached, the enquiry is still stored and the inbox says so; there is no retry. Alert mail shares the same quota and leaves a quarter of it free for enquiries. Contributor mail is one message per recipient: the sign-in link, the claim code, the decision on a claim (approved, declined or ended, with no note), a notice to the site owner when a manual check waits (when `owner_email` is set) and a notice to the current managers when someone else asks to manage their entry. None of them carries text a visitor typed. With mail switched off site-wide (`EMAIL_DISABLED`) core reports success and nothing is sent.
+Mail goes through the site's own sender. When mail is not configured, or the hourly mail quota is reached, the enquiry is still stored and the inbox says so; there is no retry. Alert mail shares the same quota and leaves a quarter of it free for enquiries. Contributor mail is one message per recipient: the sign-in link, the claim code, the decision on a claim (approved, declined or ended, with no note), a notice to the site owner when a manual check waits (when `owner_email` is set) and a notice to the current managers when someone else asks to manage their entry. Suggested edits and new entries add six: a notice to the site owner that a change waits, a notice that a new entry waits, "your changes are live" and "your changes were not published" (with the owner's note) to the manager, and "is now listed" and "was not added" (with the note) to the sender of a new entry. None of them carries text a visitor typed. With mail switched off site-wide (`EMAIL_DISABLED`) core reports success and nothing is sent.
 
 ## Settings
 
@@ -271,6 +273,7 @@ A missing or invalid value falls back to the default of that key.
 - `log`: write operational lines. They hold entry ids only, never names, prices or other content.
 - `kv`: keep the reconcile position and the time of the last import, the calendar-link signing key and the cleanup state.
 - `forms.read`: receive enquiry submissions and read their answers at view and export time. Nothing is copied into the plugin's table.
+- No new permission: suggested edits are staged through a run, so the plugin never writes an entry.
 - `mail.send`: mail the contact person, the owner copy, the auto-reply and the confirmation.
 - `http.fetch`: geocoding of saved addresses from the 5-minute cron only, to the three hosts in allowed_hosts.
 - `site.scripts`: loads Leaflet and the map script on pages with a map and on entries only.
@@ -416,6 +419,35 @@ The table `lst_claim_codes` has at most one row per claim.
 
 Retention of contributor data: sign-in tokens and codes are deleted 24 hours after they expire, sessions when they expire (`session_days`), notes and rejected or revoked claims 30 days after the decision, unanswered claims 30 days after their last change, and an account 30 days after its last claim row is gone and its last sign-in, or at once when the contributor or the owner deletes it. The hourly `contributors` job does all of this.
 
+The table `lst_suggestions` has one row per suggested change. At most one is open or sent for an entry.
+
+- `id`: the row's number, used by the owner routes.
+- `entity_id`: the entry the change is about.
+- `contributor_id`: the manager who suggested it; the row goes with the account.
+- `fields`: the suggested values as the contributor sent them, at most 3500 bytes.
+- `status`: `open`, `sent` (staged by the owner), `published` or `declined`.
+- `created_at`, `sent_at`: when it was made and when the owner staged it.
+- `decided_at`, `decided_by`: when it was published or declined and by whom (`publish` when the entry went live).
+
+The table `lst_submissions` has one row per proposed new entry.
+
+- `id`: the row's number.
+- `contributor_id`: the sender; the row goes with the account.
+- `fields`: the name and attributes of the proposed entry, at most 3500 bytes.
+- `name_key`, `postcode_key`, `phone_key`: the name, postcode and phone number reduced for the duplicate check and for linking the published entry.
+- `duplicate_of`: the entry or earlier submission that looks the same, empty when none.
+- `status`: `open`, `sent` (staged by the owner), `published` or `declined`.
+- `entity_id`: the entry it became, set when it is published.
+- `created_at`, `sent_at`: when it was made and when the owner staged it.
+- `decided_at`, `decided_by`: when it was published or declined and by whom.
+
+| Table | Holds | Why | Kept |
+|---|---|---|---|
+| `lst_suggestions` | entry, contributor, suggested values, status | the Edits tab and the live mail | 90 days after it is published or declined; open and sent rows wait for the owner |
+| `lst_submissions` | contributor, proposed entry, match keys, status | the Submissions tab and the link to the published entry | 30 days after it is published or declined; open and sent rows wait for the owner |
+
+The decline note is mailed to the contributor and never stored. An account with an open or sent suggestion or submission is not deleted for being idle. The hourly `contributors` job applies these rules.
+
 The plugin also keeps these kv keys while installed: `backfill_cursor` (the reconcile position and the time of the last complete check), `backfill_requested` (the time of the last import), `catchup_failed` (when a `catchup` pass last failed; `catchup` waits 10 minutes after it and leaves the retry to the hourly run), `hmac` (the random key that signs calendar links, alert sign-up forms and contributor values, and keys the hashes of alerts and contributors), `enquiry_sweep` (when the cleanup last ran), `geocode_last` (time of the last geocoder request), `ua_host` (site host for the geocoder header), `office_hash` and `office_point` (the office address and its point), `index_version` (a token that every index write replaces) and `facets_<hash>` (cached option lists of the auto filters, kept at most one day).
 
 ## Index updates
@@ -441,7 +473,8 @@ The plugin also keeps these kv keys while installed: `backfill_cursor` (the reco
 - The Alerts tab shows 50 alerts a page. An alert mail shows 12 entries. A sign-up form is valid for 24 hours after the page was shown.
 - 6 of 8 builder sources; one builder request returns at most 48 items, every item string stays under 2048 bytes and an item has 8 attrs. The `builder.data` hook has 500 ms.
 - Sign-in links: 10 per visitor, 100 per network, 5 per address and day; 500 a day for the whole site when the host gives no visitor key. A claim code is mailed at most 3 times for one claim in 24 hours. An entry has at most 5 open claims and a contributor at most 3.
-- The Claims and Contributors tabs show 50 rows a page.
+- The Claims and Contributors tabs show 50 rows a page; the Edits and Submissions tabs 20.
+- A contributor may send 10 suggestions a day and an entry takes 10; 3 new entries a contributor and 50 for the site a day. A run payload is at most 4096 bytes.
 - Prices are read as whole units with up to two decimals, from 0 to under 10^12; anything else is stored as empty.
 
 ## Contract

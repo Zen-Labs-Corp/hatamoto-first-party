@@ -25,7 +25,12 @@
 - The admin page has the tabs Claims (approve, reject, revoke, transfer) and Contributors (delete).
 - New cookie `sid` (declared in the manifest) and new settings `signin_minutes`, `session_days`, `claim_max_managers`, `claim_code_minutes`, `claim_code_tries`, `claim_auto_approve` and `claim_refused_domains`.
 - New hourly job `contributors`: deletes sign-in tokens and codes 24 hours after expiry, expired sessions, notes and ended claims 30 days after the decision and unused accounts 30 days after the last sign-in, and re-derives the claimed mark.
-- Adds migration `102`.
+- Suggested edits: a manager of a claimed entry suggests changes to the fields in the new setting `suggest_fields`. The owner stages one with the new run `stage_suggestion`; it then appears in core's review as "Suggested by Listings". Nothing is live before the owner publishes it, and the manager is mailed when it is.
+- Add your business: the new section `listing_submit` lets a signed-in contributor propose a new entry. The Submissions tab shows duplicate hints; the sender becomes a manager of the entry when it is published.
+- The admin page has the tabs Edits and Submissions (Stage for review, Open in editor, Mark declined with a note).
+- Outcome mails: a change is live, a change or new entry was not published or added (with the owner's note), a new entry is listed, and the owner is told when something waits.
+- The hourly job `contributors` also deletes decided suggestions after 90 days and decided submissions after 30 days, and keeps an account while it has one waiting.
+- Adds migrations `102` and `103`.
 - Adds the dependency golang.org/x/net (public suffix list).
 - No new permission.
 
