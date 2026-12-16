@@ -165,7 +165,7 @@ func TestReadmeAndChangelogCoverBlocks(t *testing.T) {
 
 // The 0.7.0 release is described: version, changelog, props, markup and kv keys.
 func TestReadmeAndChangelogCoverFacets(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.8.0" {
+	if m := loadManifest(t); m.Version != "0.9.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -190,7 +190,7 @@ func TestReadmeAndChangelogCoverFacets(t *testing.T) {
 
 // The 0.8.0 release is described: version, changelog, settings, func and mode.
 func TestReadmeAndChangelogCoverFormsCredit(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.8.0" {
+	if m := loadManifest(t); m.Version != "0.9.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
