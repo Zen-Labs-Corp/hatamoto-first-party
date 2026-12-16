@@ -72,7 +72,7 @@ func countsMatch(t *testing.T, e *pgEnvT) {
       FROM tb_holds h, unnest(h.slots) WITH ORDINALITY AS x(c, o)
     UNION ALL
     SELECT b.service_id, x.c, b.party, CASE WHEN x.o = 1 THEN b.party ELSE 0 END
-      FROM tb_bookings b, unnest(b.slots) WITH ORDINALITY AS x(c, o) WHERE b.status IN ('confirmed', 'no_show')) u
+      FROM tb_bookings b, unnest(b.slots) WITH ORDINALITY AS x(c, o) WHERE b.status IN ('confirmed', 'no_show', 'seated', 'left')) u
   GROUP BY service_id, slot_at) calc
 FULL JOIN tb_slot_counts k ON k.service_id = calc.service_id AND k.slot_at = calc.slot_at
 WHERE COALESCE(calc.covers, 0) <> COALESCE(k.covers, 0) OR COALESCE(calc.arrivals, 0) <> COALESCE(k.arrivals, 0)`)
@@ -80,7 +80,7 @@ WHERE COALESCE(calc.covers, 0) <> COALESCE(k.covers, 0) OR COALESCE(calc.arrival
 		t.Errorf("%d cells whose counters differ from the live holds and confirmed bookings", bad)
 	}
 	orphans := count(t, e, `SELECT count(*) FROM tb_table_claims c
-WHERE NOT EXISTS (SELECT 1 FROM tb_holds h WHERE h.id = c.hold_id) AND NOT EXISTS (SELECT 1 FROM tb_bookings b WHERE b.id = c.booking_id AND b.status IN ('confirmed', 'no_show'))
+WHERE NOT EXISTS (SELECT 1 FROM tb_holds h WHERE h.id = c.hold_id) AND NOT EXISTS (SELECT 1 FROM tb_bookings b WHERE b.id = c.booking_id AND b.status IN ('confirmed', 'no_show', 'seated', 'left'))
   AND c.expires_at > now()`)
 	if orphans != 0 {
 		t.Errorf("%d live claims without a hold or a confirmed booking", orphans)
