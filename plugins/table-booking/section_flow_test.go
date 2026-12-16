@@ -275,3 +275,34 @@ func TestSectionNamesAreUniqueAmongPlugins(t *testing.T) {
 		}
 	}
 }
+
+func TestSectionGiftBuyForm(t *testing.T) {
+	c := map[string]any{"venue": "V", "ft": "1.ab", "currency": "EUR", "custom_min": 10, "custom_max": 500, "min_date": "2027-01-10", "max_date": "2032-01-10",
+		"validity_text": "Valid for 5 years from the day it is paid.", "terms": "One card, one use.",
+		"presets":     []any{map[string]any{"value": "2500", "label": "€25"}, map[string]any{"value": "5000", "label": "€50"}},
+		"experiences": []any{map[string]any{"code": "tasting", "name": "Tasting", "price_text": "€85 per guest", "guests_text": "2 to 4 guests"}}}
+	out := renderSection(t, "tb_gift_buy", c)
+	assertFlowMarkup(t, "tb_gift_buy", out)
+	m := markup(out)
+	for _, want := range []string{`action="/p/table-booking/gift-cards/buy"`, `<input type="radio" name="kind" value="amount" checked>`, `<input type="radio" name="kind" value="experience">`,
+		`<input type="radio" name="preset" value="2500">`, `<option value="tasting">Tasting, €85 per guest, 2 to 4 guests</option>`, `name="ft" value="1.ab"`,
+		`name="website"`, `min="10" max="500"`, "One card, one use."} {
+		if !strings.Contains(m, want) {
+			t.Errorf("tb_gift_buy lacks %q", want)
+		}
+	}
+	pay := map[string]any{"venue": "V", "pay": map[string]any{"amount_text": "€50", "summary": "A €50 gift card for Rui.", "open_url": "https://checkout.stripe.com/c/pay/cs_test_1"}}
+	out = renderSection(t, "tb_gift_buy", pay)
+	assertFlowMarkup(t, "tb_gift_buy", out)
+	if m := markup(out); !strings.Contains(m, `rel="noreferrer">Pay €50</a>`) || strings.Contains(m, "<form") {
+		t.Errorf("pay view: %s", m)
+	}
+}
+
+func TestSectionGiftThanks(t *testing.T) {
+	out := renderSection(t, "tb_gift_thanks", map[string]any{"venue": "V", "heading": "Thank you", "text": "Paid.", "card_href": "/gift-card?t=abc"})
+	assertFlowMarkup(t, "tb_gift_thanks", out)
+	if m := markup(out); !strings.Contains(m, `<a class="tb-btn" href="/gift-card?t=abc">See the gift card</a>`) || strings.Contains(m, "Refresh") {
+		t.Errorf("thanks: %s", m)
+	}
+}

@@ -1,0 +1,19 @@
+{{define "plugin/table_booking/gift_thanks_style"}}<style>
+.tb-flow{box-sizing:border-box;max-width:var(--tb-flow-width,640px);margin:0 auto;padding:var(--tb-flow-padding,24px 16px);color:inherit;font:inherit}
+.tb-flow *,.tb-flow *::before,.tb-flow *::after{box-sizing:inherit}
+.tb-flow h1,.tb-flow h2,.tb-flow p{margin:0}
+.tb-flow p+p{margin-top:.75rem}
+.tb-venue{font-weight:700;margin-bottom:1rem}
+.tb-hint{opacity:.75;font-size:.9em}
+.tb-btn{display:inline-block;padding:.6rem 1.2rem;font:inherit;color:inherit;text-decoration:none;border:2px solid currentColor;border-radius:var(--tb-radius,6px)}
+.tb-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+</style>{{end}}
+
+{{define "section-tb_gift_thanks"}}{{with .Content}}<div class="tb-flow tb-gift-thanks">{{template "plugin/table_booking/gift_thanks_style"}}
+<p class="tb-venue">{{.venue}}</p>
+<h2>{{.heading}}</h2>
+<p role="status">{{.text}}</p>
+{{with .card_href}}<p><a class="tb-btn" href="{{.}}">See the gift card</a></p>{{end}}
+{{with .reload_href}}<p><a class="tb-btn" href="{{.}}">Refresh</a></p>{{end}}
+{{with .contact}}<p class="tb-hint">{{.}}</p>{{end}}
+</div>{{end}}{{end}}
