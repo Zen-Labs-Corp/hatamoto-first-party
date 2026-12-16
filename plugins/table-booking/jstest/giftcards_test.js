@@ -201,6 +201,12 @@ const input = (n, name) => find(n, (x) => x.name === name)[0];
   input(issue2, "amount").value = "10";
   await button(issue2, "Issue").handlers.click();
   assert.equal(ctx.notice.textContent, "Only the owner can do this.");
+  ctx = await load({ role: "owner", handler: (m, p) => (p === "/admin/giftcards" && m === "POST" ? reply(503, { ok: false, error: "no site address" }) : null) });
+  await ctx.app.showTab("giftcards");
+  const issue3 = find(ctx.panel, (n) => n.id === "gift-issue")[0];
+  input(issue3, "amount").value = "10";
+  await button(issue3, "Issue").handlers.click();
+  assert.equal(ctx.notice.textContent, "Set the site address and add a Reserve page first.");
 
   // the export shows the CSV to copy: the sandbox cannot download a file
   ctx = await load();

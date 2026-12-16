@@ -127,3 +127,17 @@ func TestIssueChecksInput(t *testing.T) {
 		}
 	}
 }
+
+func TestIssueNeedsSiteAddress(t *testing.T) {
+	h := ownerHost(t)
+	h.entities = nil
+	code, out := adminPost(t, giftIssuePattern, nil, asOwner, `{"amount":"50"}`)
+	if code != http.StatusServiceUnavailable || out["error"] != errNoSiteAddress {
+		t.Errorf("issue without a site address -> %d %v", code, out)
+	}
+	for _, c := range h.calls {
+		if strings.HasPrefix(c.sql, "WITH c AS (INSERT") {
+			t.Error("a card was issued without a site address")
+		}
+	}
+}

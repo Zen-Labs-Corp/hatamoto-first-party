@@ -38,6 +38,10 @@ const attachDeskSealedSQL = `UPDATE tb_gift_cards SET secret_sealed = $2::text, 
 // giftCurrencySQL answers the currency of card $1, JSON null for none.
 const giftCurrencySQL = `SELECT COALESCE((SELECT to_jsonb(currency) FROM tb_gift_cards WHERE id = $1::bigint), 'null'::jsonb)`
 
+// errNoSiteAddress is the desk refusal to issue a card before the site address
+// and the Reserve page exist; the admin page words it for the owner.
+const errNoSiteAddress = "no site address"
+
 // serveGiftIssue is POST /admin/giftcards: the owner issues a money card at
 // the desk. The answer is the only one besides the card page that carries the
 // full code, so the owner can hand it over. The code is never logged.
@@ -81,8 +85,11 @@ func serveGiftIssue(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return badRequest()
 	}
 	origin := siteOrigin()
+	if origin == "" {
+		return failReply(http.StatusServiceUnavailable, errNoSiteAddress)
+	}
 	key, kerr := hmacKey()
-	if origin == "" || kerr != nil {
+	if kerr != nil {
 		return unavailable()
 	}
 	tok, err := newSecret()

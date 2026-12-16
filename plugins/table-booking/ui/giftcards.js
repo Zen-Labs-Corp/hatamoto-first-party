@@ -19,6 +19,7 @@ const GIFT = {
   errors: {
     not_found: "No card with that code.", insufficient: "Not enough left on the card.", expired: "That card has expired.", void: "That card is void.",
     refused: "The card could not be changed.", "not allowed": "Only the owner can do this.",
+    "no site address": "Set the site address and add a Reserve page first.",
   },
 };
 const GIFT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
