@@ -150,7 +150,13 @@ func facetRefs(a *argList, attr string) (jsonRef, textRef string) {
 		at := a.add(attr)
 		return "facets -> " + at + "::text", "facets ->> " + at + "::text"
 	}
-	at := a.add("{" + strings.Join(parts, ",") + "}")
+	elems := slices.Clone(parts)
+	for i, p := range elems {
+		if p == "null" { // an unquoted NULL element reads as SQL NULL; attrNameRe allows nothing else special
+			elems[i] = `"null"`
+		}
+	}
+	at := a.add("{" + strings.Join(elems, ",") + "}")
 	return "facets #> " + at + "::text::text[]", "facets #>> " + at + "::text::text[]"
 }
 
