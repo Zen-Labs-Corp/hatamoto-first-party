@@ -91,3 +91,32 @@ func TestRetentionPurgesUnreferencedGuestsPG(t *testing.T) {
 		}
 	}
 }
+
+func TestRetentionGuestNoteAndAnonymisedBookingNotePG(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO tb_guests (email, name, note_sealed, updated_at) VALUES
+		('old@example.com', 'O', 'S(g):a', now() - interval '40 days'),
+		('recent@example.com', 'R', 'S(g):b', now() - interval '5 days'),
+		('visit@example.com', 'V', 'S(g):c', now() - interval '40 days'),
+		('late@example.com', 'L', 'S(g):d', now() - interval '40 days')`)
+	id := func(email string) int64 {
+		return count(t, e, `SELECT id FROM tb_guests WHERE email = $1`, email)
+	}
+	retentionBooking(t, e, "10 days", id("visit@example.com"), "m-visit")
+	retentionBooking(t, e, "-3 days", id("late@example.com"), "m-late")
+	if err := maintain(); err != nil {
+		t.Fatal(err)
+	}
+	for email, want := range map[string]int64{"old@example.com": 0, "recent@example.com": 1, "visit@example.com": 1, "late@example.com": 1} {
+		if n := count(t, e, `SELECT count(*) FROM tb_guests WHERE email = $1 AND note_sealed IS NOT NULL`, email); n != want {
+			t.Errorf("%s: note kept = %d, want %d", email, n, want)
+		}
+	}
+	// a note cannot be written onto an anonymised booking
+	b := retentionBooking(t, e, "1 day", 0, "m-anon")
+	seed(t, e, `UPDATE tb_bookings SET anonymised_at = now(), staff_note = NULL, diet_sealed = NULL WHERE id = $1`, b)
+	var out struct{ Moved int64 }
+	if err := dbJSON(noteBookingSQL, &out, b, true, "walk-in", false, nil); err != nil || out.Moved != 0 {
+		t.Errorf("note on an anonymised booking: %+v %v", out, err)
+	}
+}
