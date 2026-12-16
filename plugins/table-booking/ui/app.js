@@ -620,13 +620,14 @@ async function openBookings(date) {
 
 function showTab(name) {
   leavePoster();
-  for (const t of ["setup", "bookings", "menus", "enquiries"]) {
+  for (const t of ["setup", "bookings", "menus", "enquiries", "giftcards"]) {
     $(`#tab-${t}`).classList.toggle("active", t === name);
     $(`#panel-${t}`).hidden = t !== name;
   }
   if (name === "menus") return openMenus();
   if (name === "bookings") { say(""); return openBookings(state.bookings && state.bookings.date); }
   if (name === "enquiries") { say(""); return openEnquiries(); }
+  if (name === "giftcards") { say(""); return openGiftcards(); }
   say("");
   return undefined;
 }
@@ -636,6 +637,7 @@ const started = hatamoto.ready.then(async () => {
   $("#tab-bookings").addEventListener("click", () => showTab("bookings"));
   $("#tab-menus").addEventListener("click", () => showTab("menus"));
   $("#tab-enquiries").addEventListener("click", () => showTab("enquiries"));
+  $("#tab-giftcards").addEventListener("click", () => showTab("giftcards"));
   try {
     state.status = await api("GET", "/admin/status");
   } catch (e) {
