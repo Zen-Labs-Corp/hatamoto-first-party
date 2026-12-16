@@ -17,12 +17,12 @@ const (
 	maxFirstName = 100
 	maxTribute   = 120
 
-	msgFreq       = "Monthly gifts are not available yet."
-	msgAmount     = "Enter an amount, for example 25."
-	msgFor        = "This gift destination is not available. Choose another one."
-	msgEmail      = "Enter your email address, for your receipt."
-	msgBusy       = "Many people are giving right now. Please try again in a minute."
-	msgProvider   = "Payments are not available right now. Please try again in a few minutes."
+	msgFreq     = "Monthly gifts are not available yet."
+	msgAmount   = "Enter an amount, for example 25."
+	msgFor      = "This gift destination is not available. Choose another one."
+	msgEmail    = "Enter your email address, for your receipt."
+	msgBusy     = "Many people are giving right now. Please try again in a minute."
+	msgProvider = "Payments are not available right now. Please try again in a few minutes."
 	// The consent choice is kept on the gift; the webhook applies it to the
 	// donor once the gift is paid.
 	insertGiftSQL = `WITH d AS (INSERT INTO donors (email, email_lc, last_gift_at)
