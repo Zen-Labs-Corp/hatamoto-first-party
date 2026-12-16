@@ -83,6 +83,7 @@ type qrow struct {
 	reason   string
 	msg      string
 	checks   int
+	created  time.Time // created_at; zero is recent
 	check    time.Time // checkAfter; zero means no look-up is pending
 }
 
@@ -212,7 +213,7 @@ func (m *qmodel) rules() []sqlRule {
 				return "", 0, nil
 			}
 			for _, r := range m.rows {
-				if r.state == "unknown" && r.check.IsZero() && r.reason != "unchecked" {
+				if r.state == "unknown" && r.check.IsZero() && r.reason != "unchecked" && (r.created.IsZero() || r.created.After(qTime(a[1]))) {
 					r.check, n = qTime(a[0]), n+1
 				}
 			}

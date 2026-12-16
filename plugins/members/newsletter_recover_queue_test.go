@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -122,5 +123,33 @@ func TestQueueUnknownNonPostmarkUnchanged(t *testing.T) {
 	}
 	if r := m.rows[0]; !r.check.IsZero() || r.reason != "lease_expired" {
 		t.Fatalf("row 1: %s, armed %v", r.reason, !r.check.IsZero())
+	}
+}
+
+// TestQueueOldUnknownIsNotLookedUp: an unknown row older than maxCheckAge is
+// beyond what Postmark can answer for. It is never armed, never looked up and
+// never re-queued; a younger one is armed as usual.
+func TestQueueOldUnknownIsNotLookedUp(t *testing.T) {
+	if !strings.Contains(sqlArmChecks, "s.created_at > $2::timestamptz") {
+		t.Fatal("the arming statement does not bound the row's age")
+	}
+	m, f, clock := recoverFixture(t, 4)
+	for i := 0; i < 2; i++ {
+		m.rows[i].state, m.rows[i].lease = "sending", clock0.Add(-time.Minute)
+	}
+	m.rows[0].created = clock0.Add(-maxCheckAge - time.Hour)
+	sendTick(newBudget())
+	for i := 0; i < 3; i++ {
+		*clock = clock.Add(15 * time.Minute)
+		sendTick(newBudget())
+	}
+	if r := m.rows[0]; r.state != "unknown" || !r.check.IsZero() || r.reason == "not_found" {
+		t.Fatalf("old row: %s %s armed %v", r.state, r.reason, !r.check.IsZero())
+	}
+	if f.posted[rowCode(1)] != 0 {
+		t.Fatal("old row was sent again")
+	}
+	if r := m.rows[1]; r.state != "sent" && r.state != "queued" {
+		t.Fatalf("recent row: %s", r.state)
 	}
 }

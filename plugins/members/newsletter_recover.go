@@ -16,6 +16,10 @@ const (
 	checkErrDelay = 2 * time.Minute  // retry after an inconclusive look-up
 	maxChecks     = 6                // look-ups before a row is given up as unchecked
 	maxChecksTick = 25               // look-ups in one pass
+	// maxCheckAge bounds arming by the row's age: Postmark keeps messages for a
+	// limited time, so an older send cannot be proven missing. Such rows stay
+	// unknown, as they were before look-ups existed, and are never re-queued.
+	maxCheckAge = 30 * 24 * time.Hour
 	// recoverSlice is how much of the tick the look-ups before the drain may
 	// take: they start only within it, so the drain keeps most of the budget.
 	recoverSlice = minCall + time.Second
@@ -24,7 +28,7 @@ const (
 const (
 	// sqlArmChecks makes unknown rows of sending Postmark issues wait for a look-up.
 	sqlArmChecks = `UPDATE sends s SET check_after = $1::timestamptz WHERE s.state = 'unknown' AND s.check_after IS NULL ` +
-		`AND s.reason <> 'unchecked' AND EXISTS (SELECT 1 FROM issues i WHERE i.id = s.issue_id AND i.state = 'sending' AND i.provider = 'postmark')`
+		`AND s.created_at > $2::timestamptz AND s.reason <> 'unchecked' AND EXISTS (SELECT 1 FROM issues i WHERE i.id = s.issue_id AND i.state = 'sending' AND i.provider = 'postmark')`
 	sqlDueChecks = `SELECT coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'code', s.code, 'email', m.email, ` +
 		`'attempts', s.attempts, 'checks', s.checks, 'reason', s.reason) ORDER BY s.check_after, s.id), '[]'::jsonb) ` +
 		`FROM (SELECT * FROM sends t WHERE t.state = 'unknown' AND t.check_after <= $1::timestamptz ` +
@@ -84,7 +88,7 @@ func decideCheck(r dueCheck, res lookupResult, t time.Time) checkUpdate {
 
 // armChecks schedules the first look-up of rows that went unknown.
 func armChecks() {
-	n, err := dbExecN(sqlArmChecks, timeArg(now().Add(checkDelay)))
+	n, err := dbExecN(sqlArmChecks, timeArg(now().Add(checkDelay)), timeArg(now().Add(-maxCheckAge)))
 	if err != nil {
 		logWarn("send: arm checks " + hostCode(err))
 	} else if n > 0 {
