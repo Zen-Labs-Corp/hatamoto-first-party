@@ -308,3 +308,51 @@ func TestNoShowStaleRetryReusesKeyPG(t *testing.T) {
 		t.Errorf("the retry of an unknown outcome must reuse the idempotency key: %+v", calls)
 	}
 }
+
+// The fee call timed out, the charge went through and its payment_intent
+// event arrives while the row is still in flight: the webhook answers 503 and
+// does not record the event, so Stripe sends it again; once the row is past
+// the in-flight window the same event settles it.
+func TestFeeIntentEventWhileInFlightRetriedPG(t *testing.T) {
+	e, fs, b := noShowBooking(t)
+	fs.failPath(paymentIntents, 503, `{}`)
+	if res, _ := chargeNoShow(b.ID, "owner"); res.Outcome != feeUnavailable {
+		t.Fatalf("result = %+v", res)
+	}
+	ev := fmt.Sprintf(`{"id":"evt_late1","type":"payment_intent.succeeded","data":{"object":{"id":"pi_late1","metadata":{"tb_kind":"fee","tb_booking":"%d"}}}}`, b.ID)
+	if st, body := post(t, ev); st != http.StatusServiceUnavailable {
+		t.Fatalf("in flight = %d %s", st, body)
+	}
+	if count(t, e, `SELECT count(*) FROM tb_stripe_events WHERE event_id = 'evt_late1'`) != 0 || feeRows(t, e, b.ID, "pending") != 1 {
+		t.Fatal("the event was recorded or the row moved while the charge was in flight")
+	}
+	seed(t, e, `UPDATE tb_payments SET updated_at = now() - interval '1 minute' WHERE booking_id = $1`, b.ID)
+	if st, body := post(t, ev); st != http.StatusOK || body != `{"status":"fee_paid"}` {
+		t.Fatalf("redelivery = %d %s", st, body)
+	}
+	if feeRows(t, e, b.ID, "paid") != 1 {
+		t.Error("the fee row is not paid")
+	}
+}
+
+// An unsettled fee older than Stripe keeps its idempotency key is not charged
+// again: the first call may have succeeded unseen, and a new call would take a
+// new charge.
+func TestNoShowOldUnsettledNotRetriedPG(t *testing.T) {
+	e, fs, b := noShowBooking(t)
+	fs.failPath(paymentIntents, 503, `{}`)
+	if res, _ := chargeNoShow(b.ID, "owner"); res.Outcome != feeUnavailable {
+		t.Fatalf("result = %+v", res)
+	}
+	fs.clearFail(paymentIntents)
+	seed(t, e, `UPDATE tb_payments SET updated_at = now() - interval '11 minutes', created_at = now() - interval '25 hours' WHERE booking_id = $1`, b.ID)
+	if res, err := chargeNoShow(b.ID, "owner"); err != nil || res.Outcome != feeUnavailable {
+		t.Fatalf("retry after the key lapsed = %+v %v", res, err)
+	}
+	if n := len(fs.calls(paymentIntents)); n != 1 {
+		t.Errorf("%d charge calls, want the first only", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM tb_payments WHERE booking_id = $1 AND kind = 'fee'`, b.ID); n != 1 {
+		t.Errorf("%d fee rows", n)
+	}
+}

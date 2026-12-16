@@ -47,6 +47,15 @@ func payRowByFeeRef(bookingID int64) (*payRow, error) {
 	return row, err
 }
 
+// feeInFlightFor reports whether a fee row of the booking is pending with no
+// intent and its charge call may still be running (see feeInFlight).
+func feeInFlightFor(bookingID int64) (bool, error) {
+	var n int64
+	err := dbJSON(`SELECT count(*) FROM tb_payments WHERE kind = 'fee' AND status = 'pending' AND stripe_intent_id IS NULL
+ AND booking_id = $1::bigint AND updated_at >= now() - interval '`+feeInFlight+`'`, &n, bookingID)
+	return n > 0, err
+}
+
 // markDepositPaidSQL marks a pending deposit or prepaid row paid and stores
 // what Stripe took ($3, after a promotion code), in one statement. A repeat
 // finds no pending row. $1 the row, $2 the intent.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"mime"
 	"net/http"
 	"regexp"
@@ -294,6 +295,8 @@ func sessionExpired(ev stripeEvent) (int64, string, error) {
 	return row.BookingID, "ignored", nil
 }
 
+var errFeeInFlight = errors.New("fee charge still in flight")
+
 // intentEnded settles a no-show fee charge by its payment intent, or by the
 // booking the charge names when the intent was never stored (a success only: a
 // late failure could belong to an older attempt, and the unsettled row's retry
@@ -307,6 +310,15 @@ func intentEnded(ev stripeEvent) (int64, string, error) {
 	if err == nil && row == nil && ev.Type == "payment_intent.succeeded" && ev.Data.Object.Metadata.Kind == "fee" {
 		if id, perr := strconv.ParseInt(ev.Data.Object.Metadata.Booking, 10, 64); perr == nil && id > 0 {
 			row, err = payRowByFeeRef(id) // the charge call timed out before it stored the intent
+			if err == nil && row == nil {
+				// The charge call may still be running: answer 503 so Stripe sends
+				// the event again once the row is a candidate. Recording it as
+				// ignored would lose the only notice of a charge that went through.
+				var busy bool
+				if busy, err = feeInFlightFor(id); busy {
+					err = errFeeInFlight
+				}
+			}
 		}
 	}
 	if err != nil || row == nil {

@@ -27,6 +27,11 @@ const (
 	// feeStale is how long a fee row may wait for Stripe before a new charge
 	// may replace it.
 	feeStale = "10 minutes"
+	// feeKeyLife is how long the retry of an unsettled fee may rely on Stripe
+	// replaying the first call's answer for its idempotency key (Stripe keeps a
+	// key 24 h). Past it the charge may have gone through unseen, so a new call
+	// could charge twice: the claim refuses and the owner checks Stripe.
+	feeKeyLife = "23 hours"
 	// feeCallTimeout is the deadline of the off-session charge call.
 	feeCallTimeout = 8 * time.Second
 )
@@ -71,19 +76,24 @@ const claimFeeSQL = `WITH b AS (SELECT b.id, b.token_sealed, b.currency, b.nosho
    FROM tb_bookings b WHERE b.id = $1::bigint AND ` + chargeableSQL + `
      AND NOT EXISTS (SELECT 1 FROM tb_payments x WHERE x.booking_id = b.id AND x.kind = 'fee'
        AND x.status NOT IN ('failed', 'expired', 'unsettled'))
+     AND NOT EXISTS (SELECT 1 FROM tb_payments x WHERE x.booking_id = b.id AND x.kind = 'fee'
+       AND x.status = 'unsettled' AND x.created_at < now() - interval '` + feeKeyLife + `')
    FOR UPDATE OF b),
+ h AS (SELECT EXISTS (SELECT 1 FROM tb_payments x WHERE x.booking_id = $1::bigint AND x.kind = 'fee'
+   AND x.status = 'unsettled' AND x.created_at < now() - interval '` + feeKeyLife + `') AS held),
  s AS (SELECT EXISTS (SELECT 1 FROM tb_payments x WHERE x.booking_id = $1::bigint AND x.kind = 'fee'
    AND x.status NOT IN ('failed', 'expired', 'unsettled')) AS settled),
  n AS (SELECT count(*) AS n FROM tb_payments p, b WHERE p.booking_id = b.id AND p.kind = 'fee' AND p.status <> 'unsettled'),
  p AS (INSERT INTO tb_payments (booking_id, kind, amount_cents, currency, status)
    SELECT id, 'fee', cents, currency, 'pending' FROM b RETURNING id)
-SELECT jsonb_build_object('allowed', EXISTS (SELECT 1 FROM b), 'settled', (SELECT settled FROM s), 'payment_id', (SELECT id FROM p), 'attempt', (SELECT n FROM n),
+SELECT jsonb_build_object('allowed', EXISTS (SELECT 1 FROM b), 'settled', (SELECT settled FROM s), 'held', (SELECT held FROM h), 'payment_id', (SELECT id FROM p), 'attempt', (SELECT n FROM n),
   'token_sealed', (SELECT token_sealed FROM b), 'cents', (SELECT cents FROM b), 'currency', (SELECT currency FROM b),
   'customer', (SELECT cus FROM b), 'method', (SELECT pm FROM b))`
 
 type feeClaim struct {
 	Allowed     bool   `json:"allowed"`
 	Settled     bool   `json:"settled"`
+	Held        bool   `json:"held"`
 	PaymentID   int64  `json:"payment_id"`
 	Attempt     int    `json:"attempt"`
 	TokenSealed string `json:"token_sealed"`
@@ -151,6 +161,9 @@ func chargeNoShow(bookingID int64, role string) (noShowResult, error) {
 	if !c.Allowed {
 		if c.Settled {
 			return noShowResult{Outcome: feeAlready}, nil
+		}
+		if c.Held {
+			return noShowResult{Outcome: feeUnavailable}, nil
 		}
 		return noShowResult{Outcome: feeNotAllowed}, nil
 	}
