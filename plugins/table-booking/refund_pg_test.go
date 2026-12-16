@@ -39,6 +39,7 @@ func savedGuarantee(t *testing.T, e *pgEnvT) (*bookingView, *fakeStripe) {
 	}
 	b, _ := bookingByToken(res.Secret, "manage")
 	saveGuest(t, b, "secret-for-the-test")
+	seed(t, e, `UPDATE tb_bookings SET fee_agreed_at = now() WHERE id = $1`, b.ID) // the guest ticked the fee on the pay step
 	if err := setCustomer(b.ID, "cus_test_1"); err != nil {
 		t.Fatal(err)
 	}

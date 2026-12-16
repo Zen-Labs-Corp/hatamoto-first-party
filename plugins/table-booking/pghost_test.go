@@ -175,6 +175,8 @@ func (e *pgEnvT) host(fn string, args, out any) error {
 			return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "fake host: no provider"}
 		}
 		return e.fetch(args, out)
+	case sdk.FnEntitiesGet: // siteOrigin reads the reserve page
+		return json.Unmarshal([]byte(`{"url":"https://restaurant.example/reserve"}`), out)
 	case sdk.FnEntitiesList:
 		items := e.entries
 		if items == "" {
