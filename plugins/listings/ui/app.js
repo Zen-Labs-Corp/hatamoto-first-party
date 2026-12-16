@@ -141,6 +141,16 @@ function priceCell(it, currency) {
 
 function cell(...kids) { return el("td", {}, ...kids); }
 
+// enquiriesCell is the count, with a line per kind when the entry has any.
+function enquiriesCell(it) {
+  const td = cell(String(it.enquiries ?? STRINGS.dash));
+  const kinds = Object.entries(it.kinds || {}).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  if (kinds.length) {
+    td.append(el("br", {}), el("small", { textContent: kinds.map(([k, n]) => `${kindLabel(k, "Viewing")} ${n}`).join(", ") }));
+  }
+  return td;
+}
+
 function rowFor(it, currency) {
   const edit = el("td", {});
   edit.append(button(STRINGS.edit, () => {
@@ -150,7 +160,7 @@ function rowFor(it, currency) {
   const days = it.days_listed === null || it.days_listed === undefined ? STRINGS.dash : String(it.days_listed);
   return el("tr", {},
     cell(it.name || it.id), cell(label(it.status)), cell(priceCell(it, currency)), cell(days),
-    cell(String(it.enquiries ?? STRINGS.dash)), cell(String(it.booked ?? STRINGS.dash)), cell(String(it.alert_matches ?? STRINGS.dash)), edit);
+    enquiriesCell(it), cell(String(it.booked ?? STRINGS.dash)), cell(String(it.alert_matches ?? STRINGS.dash)), edit);
 }
 
 // filterQuery is the filter as a query object without empty values.

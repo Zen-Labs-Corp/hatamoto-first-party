@@ -138,6 +138,11 @@ async function enquiriesTab() {
   assert.equal(inv[0][5], "1");
   assert.equal(inv[1][4], "0");
   assert.equal(inv[1][5], "0");
+  const withKinds = await load((m, p) => reply(200, { ...PAGE, items: [{ ...ITEMS[0], enquiries: 3, booked: 1, kinds: { site_visit: 1, finance: 2 } }, ITEMS[1]] }));
+  const small = find(withKinds.els["#rows"].children[0], (n) => n.tag === "small");
+  assert.equal(small.length, 1);
+  assert.equal(textOf(small[0]).trim(), "Finance 2, Site visit 1");
+  assert.equal(find(withKinds.els["#rows"].children[1], (n) => n.tag === "small").length, 0);
 
   // first open
   await ctx.els["#tab-enquiries"].handlers.click();
