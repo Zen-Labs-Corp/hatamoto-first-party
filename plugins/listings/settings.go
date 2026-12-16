@@ -4,6 +4,7 @@ import (
 	"math"
 	"net/mail"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -102,6 +103,15 @@ type settings struct {
 	PayDepositPct int     // payment estimate deposit in percent, 0..95
 	PayRatePct    float64 // payment estimate yearly rate in percent, 0..25
 	PayYears      int     // payment estimate term in years, 1..50
+
+	CreditAPRSet        bool   // credit_apr present: the full example may show
+	CreditAPRbp         int    // hundredths of a percent, 990 = 9.9 %
+	CreditFeesMinor     int64  // 0..10,000,000
+	CreditFinalPct      int    // 0..60
+	CreditTerms         []int  // months, ascending, unique, 1..120, at most 12
+	CreditMinDepositPct int    // 0..95
+	CreditStatement     string // plain text, at most 1000 runes
+	CreditFRN           string // [A-Za-z0-9]{1,20}
 }
 
 // replyKinds are the kinds with an auto-reply setting reply_<kind>.
@@ -128,6 +138,7 @@ func defaultSettings() settings {
 		TileCredit: defaultTileCredit, Geocoder: "nominatim",
 		AlertsPath: defaultAlertsPath, AlertFrequency: "daily", DigestPerRun: 50, PerVisitorDay: 5, PerNetworkDay: 20,
 		PayDepositPct: 10, PayRatePct: 5, PayYears: 25,
+		CreditTerms: []int{24, 36, 48, 60}, CreditMinDepositPct: 10,
 	}
 }
 
@@ -237,7 +248,53 @@ func readSettings() (settings, bool) {
 	if n, ok := intInRange(raw["payment_years"], 1, 50); ok {
 		s.PayYears = n
 	}
+	if f, ok := numberInRange(raw["credit_apr"], 0, 99.99); ok {
+		s.CreditAPRSet, s.CreditAPRbp = true, int(math.Round(f*100))
+	}
+	if f, ok := numberInRange(raw["credit_fees"], 0, 100000); ok {
+		s.CreditFeesMinor = int64(math.Round(f * 100))
+	}
+	if n, ok := intInRange(raw["credit_final_payment_percent"], 0, 60); ok {
+		s.CreditFinalPct = n
+	}
+	if terms := parseTerms(text("credit_terms")); terms != nil {
+		s.CreditTerms = terms
+	}
+	if n, ok := intInRange(raw["credit_min_deposit_percent"], 0, 95); ok {
+		s.CreditMinDepositPct = n
+	}
+	s.CreditStatement = capRunes(plainText(text("credit_statement"), false), 1000)
+	if v := text("credit_frn"); creditFRNRe.MatchString(v) {
+		s.CreditFRN = v
+	}
 	return s, true
+}
+
+var creditFRNRe = regexp.MustCompile(`^[A-Za-z0-9]{1,20}$`)
+
+// parseTerms reads a comma list of months: ascending and unique. Any invalid
+// part, a value outside 1..120 or more than 12 values gives nil (keep default).
+func parseTerms(text string) []int {
+	if text == "" {
+		return nil
+	}
+	seen := map[int]bool{}
+	var out []int
+	for _, part := range strings.Split(text, ",") {
+		n, err := strconv.Atoi(strings.TrimSpace(part))
+		if err != nil || n < 1 || n > 120 {
+			return nil
+		}
+		if !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	if len(out) > 12 {
+		return nil
+	}
+	sort.Ints(out)
+	return out
 }
 
 // validTileURL accepts an https address with the three tile placeholders and

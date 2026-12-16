@@ -132,6 +132,10 @@ var alertSettings = map[string]any{"alerts_path": "/alerts", "alert_frequency": 
 	"alerts_per_visitor_day": float64(5), "alerts_per_network_day": float64(20)}
 
 // paymentSettings are the settings of the payment estimate with their defaults.
+// creditSettings are the finance example keys with a default; credit_apr has none.
+var creditSettings = map[string]any{"credit_fees": float64(0), "credit_final_payment_percent": float64(0), "credit_terms": "24,36,48,60",
+	"credit_min_deposit_percent": float64(10), "credit_statement": "", "credit_frn": ""}
+
 var paymentSettings = map[string]any{"payment_deposit_percent": float64(10), "payment_rate_percent": float64(5), "payment_years": float64(25)}
 
 func TestManifest(t *testing.T) {
@@ -205,8 +209,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 43 {
-		t.Errorf("%d settings, want 43", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 50 {
+		t.Errorf("%d settings, want 50", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
@@ -258,14 +262,23 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("%s default = %v, want %v", k, p.Default, def)
 		}
 	}
+	for k, def := range creditSettings {
+		if p, ok := m.Settings.Properties[k]; !ok || p.Default != def {
+			t.Errorf("credit setting %q = %+v, want default %v", k, p, def)
+		}
+	}
+	if p := m.Settings.Properties["credit_apr"]; p.Default != nil {
+		t.Errorf("credit_apr has a default %v: unset must hide the example", p.Default)
+	}
 	for k, p := range m.Settings.Properties {
 		_, alert := alertSettings[k]
 		_, payment := paymentSettings[k]
+		_, credit := creditSettings[k]
 		_, scaffold := scaffoldSettings[k]
 		_, enquiry := enquirySettings[k]
 		_, search := searchSettings[k]
 		_, mapped := mapSettings[k]
-		if !scaffold && !enquiry && !search && !mapped && !alert && !payment {
+		if !scaffold && !enquiry && !search && !mapped && !alert && !payment && !credit && k != "credit_apr" {
 			t.Errorf("unexpected setting %q", k)
 		}
 		if p.WriteOnly != (k == "geocoder_key") {

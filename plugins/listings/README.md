@@ -197,6 +197,13 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `payment_deposit_percent` | `10` | Deposit the payment estimate assumes, in percent of the price (0 to 95). |
 | `payment_rate_percent` | `5` | Yearly rate the payment estimate assumes, in percent (0 to 25, two decimals). |
 | `payment_years` | `25` | Term the payment estimate assumes, in years (1 to 50). |
+| `credit_apr` | unset | Representative APR of the finance example in percent, for example 9.9 (0 to 99.99). The example stays hidden until it is set. |
+| `credit_fees` | `0` | Fees added to the amount repaid, in currency units; shown as other charges (0 to 100000). |
+| `credit_final_payment_percent` | `0` | Optional final payment as a percent of the price (0 to 60). |
+| `credit_terms` | `24,36,48,60` | Terms in months a visitor can pick, a comma list of up to 12 values from 1 to 120. |
+| `credit_min_deposit_percent` | `10` | Smallest deposit a visitor can choose, in percent of the price (0 to 95). |
+| `credit_statement` | empty | Plain statement shown under the finance example (up to 1000 characters). |
+| `credit_frn` | empty | Firm reference number shown after the statement (letters and digits, up to 20). |
 
 A missing or invalid value falls back to the default of that key.
 
