@@ -29,6 +29,7 @@ class Node {
   replaceChildren(...kids) { this.children = kids; }
   addEventListener(type, fn) { this.handlers[type] = fn; }
   click() { this.clicked = true; }
+  select() { this.selected = true; }
 }
 
 const textOf = (n) => (typeof n === "string" ? n : [n.textContent, ...n.children.map(textOf)].join(" "));
@@ -58,7 +59,8 @@ const CHECK = { ok: true, id: 1, kind: "money", state: "active", balance: 5000, 
 async function load({ role = "owner", handler = () => null } = {}) {
   const els = new Proxy({}, { get(t, k) { return (t[k] ??= new Node(k)); } });
   const routes = [];
-  const document = { querySelector: (s) => els[s], createElement: (t) => new Node(t) };
+  let copied = 0;
+  const document = { execCommand: () => { copied++; return true; }, querySelector: (s) => els[s], createElement: (t) => new Node(t) };
   const hatamoto = {
     ready: Promise.resolve(),
     route: async (method, p, body) => {
@@ -84,7 +86,7 @@ async function load({ role = "owner", handler = () => null } = {}) {
   await mod.exports.started;
   const app = mod.exports;
   vm.runInContext(giftSrc, context);
-  return { els, routes, app, made, tick: (ms) => { clock += ms; }, panel: els["#panel-giftcards"], notice: els["#notice"] };
+  return { get copied() { return copied; }, els, routes, app, made, tick: (ms) => { clock += ms; }, panel: els["#panel-giftcards"], notice: els["#notice"] };
 }
 
 const posts = (ctx) => ctx.routes.filter((r) => r.method === "POST");
@@ -198,12 +200,19 @@ const input = (n, name) => find(n, (x) => x.name === name)[0];
   await button(issue2, "Issue").handlers.click();
   assert.equal(ctx.notice.textContent, "Only the owner can do this.");
 
-  // the export fetches the CSV and hands it over as a file
+  // the export shows the CSV to copy: the sandbox cannot download a file
   ctx = await load();
   await ctx.app.showTab("giftcards");
   await button(ctx.panel, "Export CSV").handlers.click();
   assert.equal(ctx.routes.at(-1).p, "/admin/giftcards?format=csv");
-  same(ctx.made, ["code,state\n"]);
+  assert.equal(ctx.made.length, 0, "no blob is made for a download");
+  const csv = input(ctx.panel, "csv");
+  assert.equal(csv.value, "code,state\n");
+  assert.equal(csv.readOnly, true);
+  await button(ctx.panel, "Copy").handlers.click();
+  assert.equal(csv.selected, true);
+  assert.equal(ctx.copied, 1);
+  assert.equal(ctx.notice.textContent, "Copied.");
 
   // the filter reloads with q
   const q = input(ctx.panel, "q");

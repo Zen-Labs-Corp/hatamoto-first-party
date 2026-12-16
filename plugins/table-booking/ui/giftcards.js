@@ -15,7 +15,7 @@ const GIFT = {
   reason: "Reason", issue: "Issue", issued: (code) => `Card issued. Give this code to the guest: ${code}`,
   adjust: "Adjust", adjustHint: "Amount, plus or minus", void: "Void", voidArmed: "Confirm void",
   voidHint: "Click Confirm void to end this card. No money moves: refund the buyer in Stripe.",
-  adjusted: (left) => `Adjusted. ${left} left.`, voided: "Card voided.", needReason: "Write a reason first.", exported: "gift-cards.csv",
+  adjusted: (left) => `Adjusted. ${left} left.`, voided: "Card voided.", needReason: "Write a reason first.", copy: "Copy", copied: "Copied.", copyFailed: "Select the text and copy it.",
   errors: {
     not_found: "No card with that code.", insufficient: "Not enough left on the card.", expired: "That card has expired.", void: "That card is void.",
     refused: "The card could not be changed.", "not allowed": "Only the owner can do this.",
@@ -129,18 +129,21 @@ function giftIssuePanel() {
 function giftToolbar() {
   const q = el("input", { type: "search", name: "q", value: gift.q, placeholder: GIFT.filter, maxLength: 100 });
   q.addEventListener("change", () => { gift.q = q.value.trim(); return openGiftcards(); });
-  return el("div", { className: "gift-toolbar" }, q, button(GIFT.exportCsv, giftDownload));
+  const csv = el("div", { className: "gift-csv", id: "gift-csv" });
+  return el("div", { className: "gift-toolbar" }, q, button(GIFT.exportCsv, () => giftShowCsv(csv)), csv);
 }
 
-// giftDownload fetches the CSV through the bridge and hands it to the browser
-// as a file.
-async function giftDownload() {
+// giftShowCsv fetches the CSV through the bridge and shows it in a read-only
+// box to copy: the sandboxed page cannot start a download.
+async function giftShowCsv(box) {
   const res = await hatamoto.route("GET", "/admin/giftcards?format=csv", null);
   if (typeof res?.status !== "number" || res.status !== 200) { say(STRINGS.unavailable, true); return; }
-  const url = URL.createObjectURL(new Blob([res.body || ""], { type: "text/csv" }));
-  const a = el("a", { href: url, download: GIFT.exported });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const text = el("textarea", { name: "csv", readOnly: true, rows: 8, value: res.body || "" });
+  const copy = button(GIFT.copy, () => {
+    text.select();
+    say(document.execCommand("copy") ? GIFT.copied : GIFT.copyFailed, false);
+  });
+  box.replaceChildren(text, copy);
 }
 
 function giftStateText(c) {
