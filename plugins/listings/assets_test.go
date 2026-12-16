@@ -38,3 +38,19 @@ func TestNoGlobalAssets(t *testing.T) {
 		}
 	}
 }
+
+// TestMapJSSafe keeps map.js strict-CSP safe and map.css free of fetches.
+func TestMapJSSafe(t *testing.T) {
+	js := readFile(t, "assets/map.js")
+	for _, bad := range []string{"innerHTML", "eval(", "new Function", "javascript:", "onclick"} {
+		if strings.Contains(js, bad) {
+			t.Errorf("assets/map.js contains %q", bad)
+		}
+	}
+	css := readFile(t, "assets/map.css")
+	for _, bad := range []string{"url(", "data:", "@import"} {
+		if strings.Contains(css, bad) {
+			t.Errorf("assets/map.css contains %q", bad)
+		}
+	}
+}
