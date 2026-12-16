@@ -12,7 +12,7 @@ CREATE TABLE lst_pending (
   name text NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
   attrs jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (octet_length(attrs::text) <= 12000),
   state text NOT NULL DEFAULT 'draft' CHECK (state IN ('draft', 'waiting_review', 'queued', 'ready', 'staged', 'published', 'rejected')),
-  reason text NOT NULL DEFAULT '' CHECK (reason IN ('', 'first_post', 'all_posts', 'link', 'text_edit', 'not_auto')),
+  reason text NOT NULL DEFAULT '' CHECK (reason IN ('', 'first_post', 'all_posts', 'link', 'text_edit', 'not_auto', 'not_covered', 'not_staged')),
   days integer NOT NULL DEFAULT 30 CHECK (days BETWEEN 1 AND 365),
   ready_at timestamptz,
   decided_at timestamptz,

@@ -512,7 +512,7 @@ The table `lst_pending` has one row per post a contributor makes, and the few ch
 - `name`: the entry's name, kept to build the entry's address and to show in the owner view.
 - `attrs`: the values to write, as sent by the contributor, at most 12,000 bytes.
 - `state`: `draft`, `waiting_review` (waiting for the owner), `queued`, `ready` (offered to the run), `staged`, `published` or `rejected`.
-- `reason`: why a post waits: `first_post`, `all_posts`, `link`, `text_edit` or `not_auto`; empty otherwise.
+- `reason`: why a post waits: `first_post`, `all_posts`, `link`, `text_edit`, `not_auto`, `not_covered` or `not_staged`; empty otherwise.
 - `days`: how many days the entry stays open, 1 to 365.
 - `ready_at`: when the row was offered to the run.
 - `decided_at`, `decided_by`: when it was published or rejected and by whom (the owner's user id, or `expired`).

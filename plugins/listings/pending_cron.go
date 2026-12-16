@@ -71,7 +71,10 @@ func onPending(sdk.CronEvent) error {
 }
 
 // demoteStale handles each ready row older than the ready window. A create the
-// run did not publish waits for the owner (onEntity still links a late event).
+// run did not publish waits for the owner. When its slug is free a held
+// changeset may still publish it, so a late event links (not_auto); when the
+// slug is taken the run never staged it (stageCreate refuses a taken slug), so
+// it is not_staged and never links.
 // An update whose values are live is confirmed; any other waits.
 func demoteStale() error {
 	var rows []pendingRow
@@ -84,7 +87,7 @@ func demoteStale() error {
 		if r.Kind == "update" && updateIsLive(r) {
 			err = confirmUpdate(r)
 		} else {
-			err = dbExec(`UPDATE lst_pending SET state = 'waiting_review', reason = 'not_auto', updated_at = now() WHERE id = $1::bigint AND state = 'ready'`, r.ID)
+			err = dbExec(`UPDATE lst_pending SET state = 'waiting_review', reason = $2::text, updated_at = now() WHERE id = $1::bigint AND state = 'ready'`, r.ID, staleReason(r))
 		}
 		if err != nil {
 			logID("listings pending demote failed", strconv.FormatInt(r.ID, 10))
@@ -94,6 +97,25 @@ func demoteStale() error {
 		}
 	}
 	return firstErr
+}
+
+// slugIndexedSQL is true when a published entry of the schema is indexed under
+// the slug: its public path ends in it. $1 schema, $2 slug.
+const slugIndexedSQL = `SELECT to_jsonb(EXISTS (SELECT 1 FROM lst_entries WHERE schema_slug = $1::text AND (path = $2::text OR right(path, length($2::text) + 1) = '/' || $2::text)))`
+
+// staleReason is the reason of a ready row the run did not publish: not_staged
+// for a create whose slug is taken by a published entry, or when that cannot be
+// told; not_auto otherwise. The hook cannot call entities.slug_taken (runs
+// only), so the index of published entries answers.
+func staleReason(r pendingRow) string {
+	if r.Kind != "create" {
+		return "not_auto"
+	}
+	var taken bool
+	if err := dbJSON(slugIndexedSQL, &taken, r.Schema, entrySlug(r.Name, r.ID)); err != nil || taken {
+		return "not_staged"
+	}
+	return "not_auto"
 }
 
 // updateIsLive reports whether every attribute of the update equals the live

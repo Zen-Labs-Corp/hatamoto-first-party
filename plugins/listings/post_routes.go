@@ -139,9 +139,6 @@ func postSend(key []byte, b back, c *contributor, form url.Values, sp postSpec) 
 	if reason == "" && row.Kind == "edit" && row.Name != liveName {
 		reason = "text_edit"
 	}
-	if reason == "" && row.Schema != suggestSchema {
-		reason = "not_auto" // the standing rule covers the listing type only
-	}
 	kind := row.Kind
 	if kind == "edit" && reason == "" {
 		kind = "update"
@@ -152,6 +149,9 @@ func postSend(key []byte, b back, c *contributor, form url.Values, sp postSpec) 
 			return unavailableReply()
 		}
 		reason = holdReason(s.SubmitHold, has)
+	}
+	if reason == "" && row.Schema != suggestSchema {
+		reason = "not_covered" // the standing rule covers the listing type only; nothing is staged
 	}
 	if _, ok := spendAllowance(c.ID, "post", row.EntityID, id); !ok {
 		return msgBack(key, b, "no_allowance")

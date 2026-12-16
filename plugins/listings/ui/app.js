@@ -122,6 +122,8 @@ const STRINGS = {
     link: "has an outside link",
     text_edit: "text edited after going live",
     not_auto: "not published automatically",
+    not_covered: "type not covered by the standing rule",
+    not_staged: "not staged · slug was taken",
   },
   waitingTab: (n) => (n ? `Waiting for you (${n})` : "Waiting for you"),
   approve: "Approve",

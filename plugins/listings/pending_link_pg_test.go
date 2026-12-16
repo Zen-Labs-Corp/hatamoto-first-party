@@ -85,6 +85,25 @@ func TestPGPostNotLinkedWhenTheSlugOrTypeDiffers(t *testing.T) {
 	}
 }
 
+// A row the plugin never staged (refused slug, schema guard) must not link
+// when an entry with its slug is published later, say a republished one.
+func TestPGPostNotLinkedFromAnUnstagedRow(t *testing.T) {
+	for _, reason := range []string{"not_staged", "not_covered", "first_post"} {
+		e := openPG(t)
+		c := pgContributor(t, e, "a@example.com")
+		pgLiveEntity(e, "listing", map[string]any{"status": "open"})
+		id := pgPost(t, e, c, "waiting_review", "Christmas Market")
+		seed(t, e, `UPDATE lst_pending SET reason = $2 WHERE id = $1`, id, reason)
+		firePost(t, "n9", "listing", entrySlug("Christmas Market", id))
+		if st, _, _ := (postEnv{}).state(t, id); st != "waiting_review" {
+			t.Errorf("%s: state = %s", reason, st)
+		}
+		if n := count(t, e, `SELECT count(*) FROM lst_entry_expiry`) + count(t, e, `SELECT count(*) FROM lst_claims`); n != 0 {
+			t.Errorf("%s: expiry and claims = %d", reason, n)
+		}
+	}
+}
+
 func TestPGPostLateLinkFromAHeldRow(t *testing.T) {
 	e := openPG(t)
 	c := pgContributor(t, e, "a@example.com")

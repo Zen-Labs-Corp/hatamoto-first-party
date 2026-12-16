@@ -130,6 +130,12 @@ func TestPGPendingStaleReadyRows(t *testing.T) {
 	seed(t, e, `INSERT INTO lst_pending (kind, action, entity_id, schema_slug, name, attrs, state, ready_at) VALUES
  ('update', 'x', 'live', 'listing', '-', '{"status":"closed"}', 'ready', now() - interval '200 seconds'),
  ('update', 'x', 'notlive', 'listing', '-', '{"status":"closed"}', 'ready', now() - interval '200 seconds')`)
+	seed(t, e, `INSERT INTO lst_pending (contributor_id, kind, schema_slug, name, attrs, state, ready_at) VALUES ($1, 'create', 'listing', 'taken', '{}', 'ready', now() - interval '200 seconds')`, c)
+	var tid int64
+	if err := dbJSON(`SELECT to_jsonb(id) FROM lst_pending WHERE name = 'taken'`, &tid); err != nil {
+		t.Fatal(err)
+	}
+	seed(t, e, `INSERT INTO lst_entries (entity_id, schema_slug, status, path) VALUES ('owner', 'listing', 'published', $1)`, "/listing/"+entrySlug("taken", tid))
 	seed(t, e, `INSERT INTO lst_pending (contributor_id, kind, schema_slug, name, attrs, state, ready_at) VALUES ($1, 'create', 'listing', 'fresh', '{}', 'ready', now() - interval '10 seconds')`, c)
 	if err := demoteStale(); err != nil {
 		t.Fatal(err)
@@ -145,6 +151,7 @@ func TestPGPendingStaleReadyRows(t *testing.T) {
 		}
 	}
 	check(`kind = 'create' AND name = 'n'`, "waiting_review", "not_auto")
+	check(`name = 'taken'`, "waiting_review", "not_staged")
 	check(`entity_id = 'live'`, "published", "")
 	check(`entity_id = 'notlive'`, "waiting_review", "not_auto")
 	check(`name = 'fresh'`, "ready", "")
