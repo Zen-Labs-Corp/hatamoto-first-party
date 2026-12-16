@@ -52,7 +52,7 @@ func TestSectionsAvoidBannedMarkup(t *testing.T) {
 	}
 }
 
-func formContent(view string, extra map[string]any) map[string]any {
+func sectionContent(view string, extra map[string]any) map[string]any {
 	c := map[string]any{"view": view, "heading": "Make a gift", "trust": map[string]any{"registered_number": "1234567"}}
 	for k, v := range extra {
 		c[k] = v
@@ -77,7 +77,7 @@ func TestDonateFormViews(t *testing.T) {
 			[]string{"<h2>Payment not finished</h2>", "Please start again.", `href="/donate"`}},
 	}
 	for _, c := range cases {
-		out := renderDonateForm(t, formContent(c.view, c.extra))
+		out := renderDonateForm(t, sectionContent(c.view, c.extra))
 		for _, w := range c.want {
 			if !strings.Contains(out, w) {
 				t.Errorf("%s: missing %q in %s", c.view, w, out)
@@ -93,7 +93,7 @@ func TestDonateFormViews(t *testing.T) {
 }
 
 func TestDonateFormView(t *testing.T) {
-	out := renderDonateForm(t, formContent("form", map[string]any{
+	out := renderDonateForm(t, sectionContent("form", map[string]any{
 		"freqs":           []map[string]any{{"value": "one_off", "label": "One-off", "checked": true}},
 		"presets":         []map[string]any{{"value": "10", "text": "£10", "label": "", "checked": false}, {"value": "25", "text": "£25", "label": "feeds a family", "checked": true}},
 		"currency_symbol": "£",

@@ -1,0 +1,173 @@
+package main
+
+import (
+	"net/url"
+	"strconv"
+	"strings"
+
+	"hatamoto.dev/sdk"
+	"hatamoto.dev/sdk/guest"
+)
+
+func init() { guest.OnFilter(sdk.RenderPage, pageFilter) }
+
+const (
+	pathThanks     = "/donate/thanks"
+	mainBlockID    = "donations-main"
+	blockAnchor    = "donations"
+	defaultHeading = "Make a gift"
+	maxOtherAmount = 20
+)
+
+const giftBySessionSQL = `SELECT jsonb_build_object('status', status, 'checkout_url', checkout_url, 'amount_minor', amount_minor, 'currency', currency)
+FROM gifts WHERE stripe_session_id = $1::text`
+
+// pageFilter fills /donate and /donate/thanks. Every other path returns at
+// once, before any host call: the hook runs on every public page view. It never
+// fails a render: a host error or a panic leaves the page as it was.
+func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			out, err = p, nil
+		}
+	}()
+	if p.Path != pathDonate && p.Path != pathThanks {
+		return p, nil
+	}
+	s, ok := loadSettings()
+	if !ok {
+		return p, nil // fail open
+	}
+	if p.Path == pathThanks {
+		return pageThanks(p, s), nil
+	}
+	return pageDonate(p, s), nil
+}
+
+// placeBlock puts the donate_form section on the page: it replaces the block
+// anchored "donations" and keeps its id and title, else it appends one block.
+// The block's "heading" field, when set, is the section heading. p is not
+// changed.
+func placeBlock(p sdk.PageContext, content map[string]any) sdk.PageContext {
+	blocks := append([]sdk.Block(nil), p.Blocks...)
+	content["heading"] = defaultHeading
+	for i, b := range blocks {
+		if b.Fields["anchor"] == blockAnchor {
+			if h, ok := b.Fields["heading"].(string); ok && strings.TrimSpace(h) != "" {
+				content["heading"] = h
+			}
+			blocks[i] = sdk.Block{ID: b.ID, Type: "donate_form", Title: b.Title, Content: content}
+			p.Blocks = blocks
+			return p
+		}
+	}
+	p.Blocks = append(blocks, sdk.Block{ID: mainBlockID, Type: "donate_form", Content: content})
+	return p
+}
+
+// trustContent is what the trust line shows.
+func trustContent(s settings) map[string]any {
+	return map[string]any{"registered_number": s.RegisteredNumber, "nonprofit_status": s.NonprofitStatus}
+}
+
+// notice is a fixed message page with a link (the form page by default).
+func notice(p sdk.PageContext, s settings, title, text, href, linkText string) sdk.PageContext {
+	c := map[string]any{"view": "notice", "title": title, "text": text, "trust": trustContent(s)}
+	if href != "" {
+		c["href"], c["link_text"] = href, linkText
+	}
+	return placeBlock(p, c)
+}
+
+// pageDonate shows the gift form, or the way on to Stripe for a gift that is
+// waiting for payment. It never calls Stripe.
+func pageDonate(p sdk.PageContext, s settings) sdk.PageContext {
+	if !s.stripeReady() {
+		return placeBlock(p, map[string]any{"view": "closed", "trust": trustContent(s)})
+	}
+	if id := p.Query["session_id"]; id != "" {
+		return pageResume(p, s, id)
+	}
+	return placeBlock(p, formContent(p, s))
+}
+
+// pageResume answers /donate?session_id=: continue to pay, done, or ended.
+func pageResume(p sdk.PageContext, s settings, id string) sdk.PageContext {
+	ended := func() sdk.PageContext {
+		return notice(p, s, "This payment link has ended", "Please start again.", "", "")
+	}
+	if !idRe.MatchString(id) {
+		return ended()
+	}
+	var g struct {
+		Status      string `json:"status"`
+		CheckoutURL string `json:"checkout_url"`
+		AmountMinor int64  `json:"amount_minor"`
+		Currency    string `json:"currency"`
+	}
+	if err := dbJSON(giftBySessionSQL, &g, id); err != nil {
+		return ended()
+	}
+	switch {
+	case g.Status == "pending" && checkoutURLOK(g.CheckoutURL):
+		return placeBlock(p, map[string]any{"view": "continue", "pay_href": g.CheckoutURL,
+			"amount_text": formatAmount(g.AmountMinor, g.Currency), "trust": trustContent(s)})
+	case g.Status == "paid":
+		return notice(p, s, "Your gift is complete", "Thank you for your gift.",
+			pathThanks+"?"+url.Values{"session_id": {id}}.Encode(), "See your receipt details")
+	}
+	return ended()
+}
+
+// formContent is the content of the form view. Query values are raw: the
+// template escapes them.
+func formContent(p sdk.PageContext, s settings) map[string]any {
+	des := designation{"fund", fundDefault, fundDefaultLabel}
+	ref := p.Query["for"]
+	if d, ok := resolveDesignation(s, ref); ok {
+		des = d
+	} else {
+		ref = ""
+	}
+	presets := s.cleanPresets(s.PresetsOneOff)
+	want := p.Query["amount"]
+	checked, other := len(presets)/2, ""
+	if want != "" {
+		checked = -1
+		for i, pr := range presets {
+			if strconv.FormatInt(pr.Amount, 10) == want {
+				checked = i
+			}
+		}
+		if checked < 0 {
+			other = capRunes(want, maxOtherAmount)
+		}
+	}
+	list := []map[string]any{}
+	for i, pr := range presets {
+		units := strconv.FormatInt(pr.Amount, 10)
+		minor, _ := toMinor(units, s.Currency)
+		list = append(list, map[string]any{"value": units, "text": formatAmount(minor, s.Currency),
+			"label": pr.Label, "checked": i == checked})
+	}
+	sym := currencySymbol[s.Currency]
+	if sym == "" {
+		sym = s.Currency
+	}
+	return map[string]any{
+		"view":            "form",
+		"action":          "/p/donations/checkout",
+		"freqs":           []map[string]any{{"value": "one_off", "label": "One-off", "checked": true}},
+		"presets":         list,
+		"other_amount":    other,
+		"currency_symbol": sym,
+		"min":             s.Min,
+		"max":             s.Max,
+		"designation":     map[string]any{"value": ref, "label": des.Label},
+		"change_href":     pathDonate,
+		"trust":           trustContent(s),
+	}
+}
+
+// pageThanks is filled in by the thank-you page todo.
+func pageThanks(p sdk.PageContext, s settings) sdk.PageContext { return p }

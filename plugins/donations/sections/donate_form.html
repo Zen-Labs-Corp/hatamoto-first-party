@@ -8,7 +8,7 @@
 <p>Your receipt is on its way to {{$c.email}}.</p>
 {{else if eq $c.view "processing"}}<p>Thank you. Your payment is being processed; your receipt follows when it clears.</p>
 {{else if eq $c.view "notice"}}<p>{{$c.text}}</p>
-<p><a href="/donate">Make a gift</a></p>
+<p><a href="{{if $c.href}}{{$c.href}}{{else}}/donate{{end}}">{{if $c.link_text}}{{$c.link_text}}{{else}}Make a gift{{end}}</a></p>
 {{else if eq $c.view "form"}}<form method="post" action="/p/donations/checkout">
 <fieldset>
 <legend>Frequency</legend>
