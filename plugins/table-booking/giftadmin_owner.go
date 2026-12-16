@@ -106,7 +106,7 @@ func serveGiftIssue(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return unavailable()
 	}
 	code := formatCode(s.Prefix, body)
-	sealed, err := sealGiftPair(id, tok, code)
+	sealed, err := sealGiftPair(id, tok, body)
 	if err == nil {
 		err = dbExec(attachDeskSealedSQL, id, sealed, sendAt)
 	}

@@ -2,7 +2,9 @@ package main
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -36,9 +38,25 @@ func TestIssueDeskCardPG(t *testing.T) {
 	if mailsTo(e, "rui@example.com") != 1 {
 		t.Fatalf("mails %+v", e.mails)
 	}
+	// The mail and the card page show the code once formatted, and it redeems.
+	shown := body["code"].(string)
+	if strings.Count(shown, "GC") != 1 || normaliseCode(shown) == "" {
+		t.Fatalf("code %q", shown)
+	}
+	if m := e.mails[len(e.mails)-1]; !strings.Contains(m.Text, "Gift card code: "+shown+"\n") {
+		t.Errorf("mail has no %q: %q", shown, m.Text)
+	}
+	link, _ := url.Parse(body["link"].(string))
+	out, _ := pageFilter(pageIn("/gift-card", map[string]string{"t": link.Query().Get("t")}))
+	if got := placed(t, out, "tb_gift_card").Content["code"]; got != shown {
+		t.Errorf("card page code %v, want %q", got, shown)
+	}
+	if left, ok, err := redeem(codeHash(key, normaliseCode(shown)), 1, 0, "owner", "u-owner"); err != nil || !ok || left != 7549 {
+		t.Errorf("redeem by the shown code = %d %v %v", left, ok, err)
+	}
 	// And the desk can redeem it.
 	left, ok, err := redeem(hash, 1000, 0, "owner", "u-owner")
-	if err != nil || !ok || left != 6550 {
+	if err != nil || !ok || left != 6549 {
 		t.Errorf("redeem = %d %v %v", left, ok, err)
 	}
 }
