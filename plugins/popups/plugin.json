@@ -1,6 +1,6 @@
 {
   "name": "popups",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "sdk": "^0.8",
   "title": "Popups and announcement bars",
   "description": "Announcement bars and popups with page targeting, start and end dates and frequency caps, built to stay accessible and keep pages cached.",

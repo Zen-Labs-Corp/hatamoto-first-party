@@ -190,8 +190,38 @@
       onDismiss(c);
     });
     bar.appendChild(close);
-    doc.body.appendChild(bar);
+    placeBar(doc, bar);
+    reserveSpace(doc, bar, c.position === 'bottom' ? 'bottom' : 'top');
     return bar;
+  }
+
+  // placeBar puts the bar first in DOM order so keyboard and screen reader users
+  // meet it where it appears: first child of body, or right after a skip link.
+  function placeBar(doc, bar) {
+    var body = doc.body;
+    var first = body.children[0];
+    var href = first && /^a$/i.test(first.tagName) ? first.getAttribute('href') : null;
+    var afterSkip = typeof href === 'string' && href.charAt(0) === '#';
+    body.insertBefore(bar, (afterSkip ? body.children[1] : first) || null);
+  }
+
+  // reserveSpace keeps the space the stylesheet reserves equal to the real bar
+  // height, which grows when the message wraps. Without it the stylesheet's 48px
+  // minimum applies.
+  function reserveSpace(doc, bar, pos) {
+    var win = doc.defaultView;
+    function measure() {
+      try {
+        var h = bar.offsetHeight;
+        if (h > 0) doc.documentElement.style.setProperty('--hm-popups-' + pos + '-h', h + 'px');
+      } catch (e) { /* keep the minimum */ }
+    }
+    measure();
+    if (!win) return;
+    try {
+      if (typeof win.ResizeObserver === 'function') new win.ResizeObserver(measure).observe(bar);
+      else win.addEventListener('resize', measure);
+    } catch (e) { /* keep the minimum */ }
   }
 
   function showPopup(doc, c, onDismiss) {
