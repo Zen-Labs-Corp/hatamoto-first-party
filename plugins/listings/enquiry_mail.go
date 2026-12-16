@@ -127,9 +127,16 @@ func sendEnquiryMails(s settings, rt route, e *entryRef, kind string, ev sdk.For
 		}
 		st.Staff = worse(st.Staff, mailCode(err))
 	}
-	if rt.To == "" {
+	switch {
+	case rt.Kind == "contributors":
+		text, html := staffBody(s, e, kind, ev)
+		subject := staffSubject(s, kind, e)
+		for _, to := range rt.Managers {
+			staff(outMail{To: to, Subject: subject, Text: text, HTML: html}, "manager")
+		}
+	case rt.To == "":
 		st.Staff = statusNone
-	} else {
+	default:
 		text, html := staffBody(s, e, kind, ev)
 		m := outMail{To: rt.To, Subject: staffSubject(s, kind, e), Text: text, HTML: html}
 		staff(m, "staff")
