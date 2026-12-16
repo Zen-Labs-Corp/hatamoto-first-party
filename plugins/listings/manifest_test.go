@@ -366,11 +366,11 @@ func readFile(t *testing.T, name string) string {
 }
 
 // TestManifestRenderPage pins the section scope: only pages holding a
-// listing_search section call render.page (no page_paths, so core caches every
+// listing_search or listing_map section call render.page (no page_paths, so core caches every
 // other page), and the section template ships in the same release.
 func TestManifestRenderPage(t *testing.T) {
 	m := loadManifest(t)
-	if !m.RenderPage.FullBlocks || !slices.Equal(m.RenderPage.Sections, []string{"listing_search"}) {
+	if !m.RenderPage.FullBlocks || !slices.Equal(m.RenderPage.Sections, []string{"listing_search", "listing_map"}) {
 		t.Errorf("render_page = %+v", m.RenderPage)
 	}
 	wantQuery := []string{"q", "min", "max", "area", "type", "sort", "page", "f1", "f2", "f3", "f4", "f5", "f6", "view"}

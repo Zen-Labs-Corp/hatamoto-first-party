@@ -19,32 +19,78 @@ const (
 func init() { guest.OnFilter(sdk.RenderPage, searchPage) }
 
 // searchPage fills every listing_search block of the page (at most two) with
-// results. It never fails a render: bad props, a host error or a panic leaves
-// the page, or that block, as it was. A page without such a block makes no
-// host call.
+// results, then every listing_map block. It never fails a render: bad props,
+// a host error or a panic leaves the page, or that block, as it was. A page
+// without such a block makes no host call (beyond recording a map section).
 func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			out, err = p, nil
 		}
 	}()
-	if slices.ContainsFunc(p.Blocks, func(b sdk.Block) bool { return b.Type == mapType && !b.Hidden }) {
+	visible := func(typ string) bool {
+		return slices.ContainsFunc(p.Blocks, func(b sdk.Block) bool { return b.Type == typ && !b.Hidden })
+	}
+	hasSearch, hasMapBlock := visible(sectionType), visible(mapType)
+	if hasMapBlock {
 		trackMapPage(p)
 	}
-	if !slices.ContainsFunc(p.Blocks, func(b sdk.Block) bool { return b.Type == sectionType && !b.Hidden }) {
-		return p, nil
-	}
-	path := sitePath(p.Path)
-	if path == "" || strings.ContainsAny(path, "?#") {
+	if !hasSearch && !hasMapBlock {
 		return p, nil
 	}
 	s := loadSettings()
-	type areaSet struct {
-		options []option
-		ids     map[string]bool
-	}
-	areaCache := map[string]areaSet{} // one entities.list per content type and render
 	blocks := slices.Clone(p.Blocks)
+	areas := areaCache{}
+	if hasSearch {
+		fillSearch(p, blocks, s, areas)
+	}
+	if hasMapBlock {
+		fillMaps(p, blocks, s, areas)
+	}
+	p.Blocks = blocks
+	return p, nil
+}
+
+// areaSet is the area filter options of one content type and their ids.
+type areaSet struct {
+	options []option
+	ids     map[string]bool
+}
+
+// areaCache holds one entities.list per content type and render.
+type areaCache map[string]areaSet
+
+// forSpec returns the options and ids of the spec's area filter, if it has one.
+func (c areaCache) forSpec(spec searchSpec) ([]option, map[string]bool) {
+	var areas []option
+	ids := map[string]bool{}
+	for _, f := range spec.Filters {
+		if f.Key != "area" {
+			continue
+		}
+		set, ok := c[f.Schema]
+		if !ok {
+			set.options = areaOptions(f.Schema)
+			set.ids = map[string]bool{}
+			for _, o := range set.options {
+				set.ids[o.Text] = true
+			}
+			c[f.Schema] = set
+		}
+		areas, ids = set.options, set.ids
+	}
+	return areas, ids
+}
+
+// fillSearch sets the view model of each visible listing_search block in blocks.
+func fillSearch(p sdk.PageContext, blocks []sdk.Block, s settings, areaSets areaCache) {
+	path := sitePath(p.Path)
+	if path == "" || strings.ContainsAny(path, "?#") {
+		return
+	}
+	hasMap := s.TileURL != "" && slices.ContainsFunc(blocks, func(b sdk.Block) bool {
+		return b.Type == mapType && !b.Hidden && mapMode(b) == "results"
+	})
 	filled := 0
 	for i, b := range blocks {
 		if b.Type != sectionType || b.Hidden || filled == maxSearchBlocks {
@@ -52,23 +98,7 @@ func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 		}
 		filled++
 		spec := parseSpec(b.Content, s)
-		var areas []option
-		ids := map[string]bool{}
-		for _, f := range spec.Filters {
-			if f.Key != "area" {
-				continue
-			}
-			set, ok := areaCache[f.Schema]
-			if !ok {
-				set.options = areaOptions(f.Schema)
-				set.ids = map[string]bool{}
-				for _, o := range set.options {
-					set.ids[o.Text] = true
-				}
-				areaCache[f.Schema] = set
-			}
-			areas, ids = set.options, set.ids
-		}
+		areas, ids := areaSets.forSpec(spec)
 		q := readQuery(p.Query, spec, ids)
 		archive := isArchive(spec, s)
 		stmt := buildSearch(spec, q, s, archive)
@@ -87,12 +117,10 @@ func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 		if c == nil {
 			c = map[string]any{}
 		}
-		c["lst"] = searchView(path, spec, q, res, hints, areas, archive, s)
+		c["lst"] = searchView(path, spec, q, res, hints, areas, archive, s, hasMap)
 		b.Content = c
 		blocks[i] = b
 	}
-	p.Blocks = blocks
-	return p, nil
 }
 
 // areaOptions lists the published entries of the area content type, by name.

@@ -13,18 +13,25 @@ const maxHints = 3
 // contract of plan "View model"). path is the page's clean site path; hints
 // maps "hN" to the count when active filter N is dropped; areas are the
 // options of the area filter.
-func searchView(path string, spec searchSpec, q searchQuery, res searchResult, hints map[string]int, areas []option, archive bool, s settings) map[string]any {
+func searchView(path string, spec searchSpec, q searchQuery, res searchResult, hints map[string]int, areas []option, archive bool, s settings, hasMap bool) map[string]any {
 	t := spec.Text
+	if q.View == "map" && !hasMap {
+		q.View = "grid" // no map on this page: the view is the grid
+	}
 	view := map[string]any{
 		"action": path, "q": q.Q, "q_label": t["q_label"], "q_hint": t["q_hint"], "search_label": t["search"],
 		"sort_label": t["sort"], "results_class": "lst-results lst-grid", "none_text": "",
 	}
-	if q.View == "list" {
+	view["view_keep"] = ""
+	switch q.View {
+	case "list":
 		view["view_keep"] = "list"
 		view["results_class"] = "lst-results lst-list"
-	} else {
-		view["view_keep"] = ""
+	case "map":
+		view["view_keep"] = "map"
+		view["map_note"] = t["map_note"]
 	}
+	view["map_slot"] = hasMap
 	view["filters"] = filterViews(spec, q, areas)
 	sorts := make([]map[string]any, 0, len(spec.Sorts))
 	for _, id := range spec.Sorts {
@@ -40,10 +47,16 @@ func searchView(path string, spec searchSpec, q searchQuery, res searchResult, h
 	grid, list := q, q
 	grid.View, grid.Page = "grid", 1
 	list.View, list.Page = "list", 1
-	view["views"] = []map[string]any{
-		{"l": t["grid"], "href": hrefFor(path, spec, grid, ""), "cur": q.View != "list"},
-		{"l": t["list"], "href": hrefFor(path, spec, list, ""), "cur": q.View == "list"},
+	views := []map[string]any{
+		{"l": t["grid"], "href": hrefFor(path, spec, grid, ""), "cur": q.View == "grid", "v": "grid"},
+		{"l": t["list"], "href": hrefFor(path, spec, list, ""), "cur": q.View == "list", "v": "list"},
 	}
+	if hasMap {
+		m := q
+		m.View, m.Page = "map", 1
+		views = append(views, map[string]any{"l": t["map"], "href": hrefFor(path, spec, m, ""), "cur": q.View == "map", "v": "map"})
+	}
+	view["views"] = views
 	cards := make([]map[string]any, 0, len(res.Rows))
 	for _, r := range res.Rows {
 		cards = append(cards, cardView(r, spec, archive))
@@ -75,8 +88,8 @@ func hrefFor(path string, spec searchSpec, q searchQuery, drop string) string {
 	if q.Sort != "" && q.Sort != spec.Sort {
 		v.Set("sort", q.Sort)
 	}
-	if q.View == "list" {
-		v.Set("view", "list")
+	if q.View == "list" || q.View == "map" {
+		v.Set("view", q.View)
 	}
 	if q.Page > 1 {
 		v.Set("page", strconv.Itoa(q.Page))

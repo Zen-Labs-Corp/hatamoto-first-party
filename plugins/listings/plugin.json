@@ -104,7 +104,8 @@
   "render_page": {
     "full_blocks": true,
     "sections": [
-      "listing_search"
+      "listing_search",
+      "listing_map"
     ]
   },
   "page_query": [

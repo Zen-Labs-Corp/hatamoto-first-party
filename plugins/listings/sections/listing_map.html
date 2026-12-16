@@ -1,0 +1,3 @@
+{{define "section-listing_map"}}{{$c := .Content}}{{if $c.lst}}{{$l := $c.lst}}<section class="lst lst-map-wrap">
+<div class="{{$l.class}}" data-lst-mode="{{$l.mode}}" data-lst-points="{{$l.points}}" data-lst-label="{{$l.label}}"><p class="lst-map-credit">{{$l.credit}}</p></div>
+</section>{{else}}{{with $c.entry}}{{$g := plugin_listings_geo .}}{{if $g}}<section class="lst lst-map-wrap"><div class="lst-map lst-map-entry" data-lst-mode="entry" data-lst-geo="{{$g}}"></div></section>{{end}}{{end}}{{end}}{{end}}

@@ -352,13 +352,18 @@ func formatPrice(minor int64, currency string) string {
 	if c := minor % 100; c != 0 {
 		out += "." + (strconv.FormatInt(100+c, 10))[1:]
 	}
+	return priceSymbol(currency) + out
+}
+
+// priceSymbol is the sign of GBP, EUR and USD, else the code and a space.
+func priceSymbol(currency string) string {
 	switch currency {
 	case "GBP":
-		return "£" + out
+		return "£"
 	case "EUR":
-		return "€" + out
+		return "€"
 	case "USD":
-		return "$" + out
+		return "$"
 	}
-	return currency + " " + out
+	return currency + " "
 }

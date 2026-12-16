@@ -9,10 +9,14 @@ import (
 	"testing"
 )
 
-// parseSection parses sections/<name>.html; the plugin ships no template funcs.
+// geoStub stands in for the plugin func the section calls: the geo text of the
+// entry whose id it gets.
+var geoStub = func(any) string { return "" }
+
+// parseSection parses sections/<name>.html with the plugin func plugin_listings_geo.
 func parseSection(t *testing.T, file string) *template.Template {
 	t.Helper()
-	tpl, err := template.New(filepath.Base(file)).ParseFiles(file)
+	tpl, err := template.New(filepath.Base(file)).Funcs(template.FuncMap{"plugin_listings_geo": func(v any) string { return geoStub(v) }}).ParseFiles(file)
 	if err != nil {
 		t.Fatalf("%s does not parse: %v", file, err)
 	}
@@ -74,8 +78,10 @@ func sampleLst() map[string]any {
 			{"key": "f2", "label": "Garden", "kind_bool": true, "checked": true, "any_label": "Any", "options": []map[string]any{}},
 		},
 		"sort_label": "Sort", "sorts": []map[string]any{{"v": "newest", "l": "Newest", "sel": false}, {"v": "price_asc", "l": "Lowest price", "sel": true}},
-		"count_text":    "42 entries",
-		"views":         []map[string]any{{"l": "Grid", "href": "/entries-page", "cur": false}, {"l": "List", "href": "/entries-page?view=list", "cur": true}},
+		"count_text": "42 entries",
+		"views": []map[string]any{{"l": "Grid", "href": "/entries-page", "cur": false, "v": "grid"}, {"l": "List", "href": "/entries-page?view=list", "cur": true, "v": "list"},
+			{"l": "Map", "href": "/entries-page?view=map", "cur": false, "v": "map"}},
+		"map_slot": true, "map_note": "The map needs JavaScript.",
 		"results_class": "lst-results lst-list",
 		"cards": []map[string]any{
 			{"href": "/entries/orchard-row", "photo": "/media/a.jpg", "name": "4 Orchard Row", "place": "Kingsbridge", "price": "£425,000", "reduced": "Reduced",
@@ -95,7 +101,8 @@ func TestSectionRendersSearch(t *testing.T) {
 	for _, want := range []string{
 		`<form method="get" action="/entries-page"`, `<option value="semi" selected>Semi</option>`, `<option value="flat">Flat</option>`,
 		`<option value="price_asc" selected>`, `<input type="number" name="min" value="100"`, `<input type="checkbox" name="f2" value="1" checked>`,
-		`<input type="hidden" name="view" value="list">`, `value="orchard"`, `42 entries`, `<span aria-current="true">List</span>`,
+		`<input type="hidden" name="view" value="list">`, `value="orchard"`, `42 entries`, `<span aria-current="true" data-lst-view="list">List</span>`, `<a href="/entries-page?view=map" data-lst-view="map">Map</a>`,
+		`<div class="lst-map-slot"></div>`, `<p class="lst-map-note">The map needs JavaScript.</p>`,
 		`<a class="lst-name" href="/entries/orchard-row">4 Orchard Row</a>`, `<span class="lst-reduced">Reduced</span>`, `<a class="lst-cta"`,
 		`<span aria-current="page">2</span>`, `rel="next"`, `<ul class="lst-hints"><li><a href="/entries-page?min=100">Kind: Any</a>`,
 	} {
@@ -127,6 +134,46 @@ func TestSectionArchiveHasNoEnquiryLink(t *testing.T) {
 func TestSectionEmptyWithoutResults(t *testing.T) {
 	for _, c := range []map[string]any{nil, {}, {"filters": []any{}}} {
 		if out := renderSection(t, "listing_search", c); strings.TrimSpace(out) != "" {
+			t.Errorf("content %v rendered %q", c, out)
+		}
+	}
+}
+
+func TestSectionMapRendersResultsAndPoint(t *testing.T) {
+	points := `[[51.50012,-0.12034,500,"£425k","/entries/orchard-row"]]`
+	for _, mode := range []string{"results", "point"} {
+		out := renderSection(t, "listing_map", map[string]any{"lst": map[string]any{
+			"class": "lst-map lst-map-" + mode, "mode": mode, "points": points, "label": "Map", "credit": "© Example tiles"}})
+		for _, want := range []string{`<div class="lst-map lst-map-` + mode + `" data-lst-mode="` + mode + `"`, `data-lst-label="Map"`,
+			`<p class="lst-map-credit">© Example tiles</p>`, `data-lst-points="[[51.50012,-0.12034,500,&#34;£425k&#34;,&#34;/entries/orchard-row&#34;]]"`} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s: output lacks %q:\n%s", mode, want, out)
+			}
+		}
+		if strings.Contains(out, "<script") || strings.Contains(out, "data-lst-geo") {
+			t.Errorf("%s: unexpected markup", mode)
+		}
+	}
+}
+
+func TestSectionMapEntryUsesTheGeoFunc(t *testing.T) {
+	var got any
+	geoStub = func(v any) string { got = v; return "51.5,-0.1,500" }
+	t.Cleanup(func() { geoStub = func(any) string { return "" } })
+	out := renderSection(t, "listing_map", map[string]any{"entry": "e1"})
+	if got != "e1" || !strings.Contains(out, `data-lst-mode="entry" data-lst-geo="51.5,-0.1,500"`) {
+		t.Errorf("got %v, output %q", got, out)
+	}
+	if strings.Contains(out, "lst-map-credit") {
+		t.Error("the entry map prints no credit; map.js adds it from the head meta")
+	}
+	// no point, no markup
+	geoStub = func(any) string { return "" }
+	if out := renderSection(t, "listing_map", map[string]any{"entry": "e1"}); strings.TrimSpace(out) != "" {
+		t.Errorf("rendered %q without a point", out)
+	}
+	for _, c := range []map[string]any{nil, {}} {
+		if out := renderSection(t, "listing_map", c); strings.TrimSpace(out) != "" {
 			t.Errorf("content %v rendered %q", c, out)
 		}
 	}

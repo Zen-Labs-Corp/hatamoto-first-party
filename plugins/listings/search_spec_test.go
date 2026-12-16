@@ -146,7 +146,7 @@ func TestReadQuery(t *testing.T) {
 	if q := readQuery(map[string]string{"sort": "newest", "view": "list"}, spec, ids); q.Sort != "newest" || q.View != "list" {
 		t.Errorf("sort/view = %q %q", q.Sort, q.View)
 	}
-	if q := readQuery(map[string]string{"sort": "oldest", "view": "map"}, spec, ids); q.Sort != "price_asc" || q.View != "grid" {
+	if q := readQuery(map[string]string{"sort": "oldest", "view": "table"}, spec, ids); q.Sort != "price_asc" || q.View != "grid" {
 		t.Errorf("not allowed sort/view = %q %q", q.Sort, q.View)
 	}
 	if q := readQuery(map[string]string{"q": " Orchard "}, spec, ids); q.Q != "Orchard" {
