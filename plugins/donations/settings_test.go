@@ -170,3 +170,11 @@ func TestStripeReady(t *testing.T) {
 		}
 	}
 }
+
+// A stored null leaves the target untouched; it must not leak the previous key's value.
+func TestSettingsNullDoesNotLeak(t *testing.T) {
+	s := loadWith(t, `{"gift_aid_scope":"enduring","gift_aid_text":null}`)
+	if s.GiftAidText != "" {
+		t.Errorf("gift_aid_text = %q", s.GiftAidText)
+	}
+}

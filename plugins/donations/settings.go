@@ -167,23 +167,22 @@ func loadSettings() (settings, bool) {
 	if get("stripe_webhook_secret", &hook) && stripeHookRe.MatchString(hook) {
 		s.StripeHook = hook
 	}
-	var str string
-	if get("registered_number", &str) {
+	if str := ""; get("registered_number", &str) {
 		s.RegisteredNumber = capRunes(strings.TrimSpace(str), 40)
 	}
-	if get("nonprofit_status", &str) && statusRe.MatchString(str) {
+	if str := ""; get("nonprofit_status", &str) && statusRe.MatchString(str) {
 		s.NonprofitStatus = str
 	}
-	if get("receipt_sender_name", &str) {
+	if str := ""; get("receipt_sender_name", &str) {
 		s.ReceiptSender = capRunes(strings.TrimSpace(str), 120)
 	}
-	if get("statement_text", &str) {
+	if str := ""; get("statement_text", &str) {
 		s.StatementText = capRunes(strings.TrimSpace(str), 500)
 	}
-	if get("notify_mode", &str) && slices.Contains([]string{"each", "daily", "off"}, str) {
+	if str := ""; get("notify_mode", &str) && slices.Contains([]string{"each", "daily", "off"}, str) {
 		s.NotifyMode = str
 	}
-	if get("notify_email", &str) && len(str) <= 254 && notifyMailRe.MatchString(str) {
+	if str := ""; get("notify_email", &str) && len(str) <= 254 && notifyMailRe.MatchString(str) {
 		s.NotifyEmail = str
 	}
 	var n int
@@ -197,10 +196,10 @@ func loadSettings() (settings, bool) {
 	if get("gift_aid_enabled", &on) {
 		s.GiftAidEnabled = on
 	}
-	if get("gift_aid_scope", &str) && (str == "enduring" || str == "this_gift") {
+	if str := ""; get("gift_aid_scope", &str) && (str == "enduring" || str == "this_gift") {
 		s.GiftAidScope = str
 	}
-	if get("gift_aid_text", &str) {
+	if str := ""; get("gift_aid_text", &str) {
 		s.GiftAidText = capRunes(strings.TrimSpace(str), maxGiftAidText)
 	}
 	return s, true
