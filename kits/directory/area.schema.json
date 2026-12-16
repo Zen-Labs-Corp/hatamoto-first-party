@@ -1,0 +1,38 @@
+{
+  "slug": "area",
+  "name": "Areas",
+  "schema": {
+    "type": "object",
+    "title": "Area",
+    "description": "A neighbourhood or town the entries sit in.",
+    "x-schema-org-type": "Place",
+    "x-hm-order": [
+      "intro",
+      "latitude",
+      "longitude"
+    ],
+    "properties": {
+      "intro": {
+        "type": "string",
+        "title": "Intro",
+        "format": "textarea",
+        "x-hm-field": "plaintext"
+      },
+      "latitude": {
+        "type": "number",
+        "title": "Centre latitude",
+        "minimum": -90,
+        "maximum": 90
+      },
+      "longitude": {
+        "type": "number",
+        "title": "Centre longitude",
+        "minimum": -180,
+        "maximum": 180
+      }
+    }
+  },
+  "settings": {
+    "url_pattern": "/area/{path}"
+  }
+}

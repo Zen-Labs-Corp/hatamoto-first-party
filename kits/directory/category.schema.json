@@ -1,0 +1,61 @@
+{
+  "slug": "category",
+  "name": "Categories",
+  "schema": {
+    "type": "object",
+    "title": "Category",
+    "description": "A kind of local business.",
+    "x-hm-order": [
+      "icon",
+      "intro",
+      "schema_type"
+    ],
+    "properties": {
+      "icon": {
+        "type": "string",
+        "title": "Icon",
+        "maxLength": 40,
+        "description": "Icon id; the theme fixes the list."
+      },
+      "intro": {
+        "type": "string",
+        "title": "Intro",
+        "format": "textarea",
+        "x-hm-field": "plaintext"
+      },
+      "schema_type": {
+        "type": "string",
+        "title": "Schema.org type",
+        "enum": [
+          "LocalBusiness",
+          "Plumber",
+          "Electrician",
+          "HVACBusiness",
+          "Locksmith",
+          "RoofingContractor",
+          "CafeOrCoffeeShop",
+          "Restaurant",
+          "BarOrPub",
+          "Bakery",
+          "HairSalon",
+          "BeautySalon",
+          "Dentist",
+          "Physician",
+          "VeterinaryCare",
+          "Store",
+          "AutoRepair",
+          "ChildCare",
+          "AccountingService",
+          "LegalService",
+          "RealEstateAgent",
+          "HealthClub",
+          "Hotel"
+        ],
+        "default": "LocalBusiness"
+      }
+    }
+  },
+  "settings": {
+    "url_pattern": "/category/{path}"
+  }
+}
