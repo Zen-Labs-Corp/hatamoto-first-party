@@ -62,7 +62,7 @@
     "/gift-card"
   ],
   "page_query": ["date", "party", "time", "service", "area", "exp", "space", "t", "code", "step"],
-  "funcs": ["menu_board", "menu", "menu_section", "menu_item", "menu_allergen", "space_cards", "space"],
+  "funcs": ["menu_board", "menu", "menu_section", "menu_item", "menu_allergen", "space_cards", "space", "experience_cards", "experience"],
   "builder_sources": [
     {
       "name": "menu_items",
@@ -87,7 +87,9 @@
       "func_menu_item": 1000,
       "func_menu_allergen": 1000,
       "func_space_cards": 1000,
-      "func_space": 1000
+      "func_space": 1000,
+      "func_experience_cards": 1000,
+      "func_experience": 1000
     }
   },
   "cron": [

@@ -306,7 +306,7 @@ func TestManifestHookTimeouts(t *testing.T) {
 	m := loadManifest(t)
 	got := slices.Sorted(maps.Keys(m.Limits.HookTimeouts))
 	want := []string{
-		"builder.data", "func_menu", "func_menu_allergen", "func_menu_board", "func_menu_item", "func_menu_section", "func_space", "func_space_cards",
+		"builder.data", "func_experience", "func_experience_cards", "func_menu", "func_menu_allergen", "func_menu_board", "func_menu_item", "func_menu_section", "func_space", "func_space_cards",
 		"http_handle", "jsonld.enrich", "on_cron_mail", "on_cron_maintain", "render.page",
 	}
 	if !slices.Equal(got, want) {
@@ -385,10 +385,10 @@ func TestManifestWasmExports(t *testing.T) {
 }
 
 // TestManifestMenus pins the menus part (five template funcs, one builder
-// source) and the two space funcs after them.
+// source) the two space funcs and the two experience funcs after them.
 func TestManifestMenus(t *testing.T) {
 	m := loadManifest(t)
-	want := []string{"menu_board", "menu", "menu_section", "menu_item", "menu_allergen", "space_cards", "space"}
+	want := []string{"menu_board", "menu", "menu_section", "menu_item", "menu_allergen", "space_cards", "space", "experience_cards", "experience"}
 	if !slices.Equal(m.Funcs, want) {
 		t.Errorf("funcs = %v, want %v", m.Funcs, want)
 	}

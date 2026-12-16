@@ -30,14 +30,16 @@ func pluginFunc(fn func([]json.RawMessage) (string, error)) func(...any) (string
 // sectionFuncs is all a plugin template may call: its own funcs and "t". No
 // core func (fromJSON, dict, split...) is reachable from a plugin section.
 var sectionFuncs = template.FuncMap{
-	"plugin_table_booking_menu_board":    pluginFunc(boardFunc),
-	"plugin_table_booking_menu":          pluginFunc(indexed(menuFunc)),
-	"plugin_table_booking_menu_section":  pluginFunc(indexed(sectionFunc)),
-	"plugin_table_booking_menu_item":     pluginFunc(indexed(itemFunc)),
-	"plugin_table_booking_menu_allergen": pluginFunc(indexed(allergenFunc)),
-	"plugin_table_booking_space_cards":   pluginFunc(spaceCardsFunc),
-	"plugin_table_booking_space":         pluginFunc(spaceFunc),
-	"t":                                  func(key string, _ ...any) string { return key },
+	"plugin_table_booking_menu_board":       pluginFunc(boardFunc),
+	"plugin_table_booking_menu":             pluginFunc(indexed(menuFunc)),
+	"plugin_table_booking_menu_section":     pluginFunc(indexed(sectionFunc)),
+	"plugin_table_booking_menu_item":        pluginFunc(indexed(itemFunc)),
+	"plugin_table_booking_menu_allergen":    pluginFunc(indexed(allergenFunc)),
+	"plugin_table_booking_space_cards":      pluginFunc(spaceCardsFunc),
+	"plugin_table_booking_space":            pluginFunc(spaceFunc),
+	"plugin_table_booking_experience_cards": pluginFunc(expCardsFunc),
+	"plugin_table_booking_experience":       pluginFunc(expFunc),
+	"t":                                     func(key string, _ ...any) string { return key },
 }
 
 func parseSection(t *testing.T, file string) *template.Template {
