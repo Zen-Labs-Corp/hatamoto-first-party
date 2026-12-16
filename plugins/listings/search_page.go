@@ -97,9 +97,17 @@ func areaOptions(schema string) []option {
 	var out struct {
 		Items []entityDTO `json:"items"`
 	}
-	args := map[string]any{"schema_slug": schema, "status": "published", "limit": maxAreaOptions}
-	if callHost(sdk.FnEntitiesList, args, &out) != nil {
-		return nil
+	// A page over the host's result cap is refused: ask for fewer entries, as
+	// the sync does.
+	for limit := maxAreaOptions; ; limit = smallerPage(limit) {
+		args := map[string]any{"schema_slug": schema, "status": "published", "limit": limit}
+		err := callHost(sdk.FnEntitiesList, args, &out)
+		if err == nil {
+			break
+		}
+		if !isInvalid(err) || limit <= smallestPage {
+			return nil
+		}
 	}
 	var opts []option
 	for _, e := range out.Items {

@@ -204,3 +204,28 @@ func TestSearchPageFillsTwoBlocksOnly(t *testing.T) {
 		t.Errorf("%d db calls, %d entity calls, want 2 and 1", len(h.calls), len(h.entityCalls))
 	}
 }
+
+func TestAreaOptionsStepDownOnResultCap(t *testing.T) {
+	h := newFakeHost(t)
+	var limits []any
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		limits = append(limits, a["limit"])
+		if a["limit"] != smallestPage {
+			return "", &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: "result too large"}
+		}
+		return `{"items":[{"id":"a2","name":"Beta"},{"id":"a1","name":"Alpha"}]}`, nil
+	}
+	got := areaOptions("area")
+	if len(got) != 2 || got[0].Label != "Alpha" {
+		t.Errorf("options = %+v", got)
+	}
+	if len(limits) != 3 || limits[0] != maxAreaOptions || limits[1] != 50 {
+		t.Errorf("limits tried = %v", limits)
+	}
+	h.entities = func(string, map[string]any) (string, error) {
+		return "", &sdk.HostError{Code: sdk.ErrUnavailable}
+	}
+	if got := areaOptions("area"); got != nil {
+		t.Errorf("host error gave %+v", got)
+	}
+}
