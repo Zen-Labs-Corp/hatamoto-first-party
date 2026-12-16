@@ -3,8 +3,8 @@
 An independent publishing business in one kit: a newsletter, a magazine or a research desk that
 lives on your own site, with members, paid subscriptions and email in one place, and the archive
 and the audience kept on your own domain. It installs eight plugins and the `kazahana` theme,
-adds an Episodes content type, 14 pages and three menus. It needs Hatamoto v1.5.1 or newer, the
-first release that carries `content.access` (`sdk ^0.31`); an older core refuses the kit. Plugin details:
+adds an Episodes content type, 14 pages and three menus. It needs Hatamoto v1.5.8 or newer, the
+first release where a kit sets theme settings (`kit.theme-settings`, with `content.access` and `sdk ^0.31`); an older core refuses the kit. Plugin details:
 [members](../../plugins/members/README.md),
 [share-buttons](../../plugins/share-buttons/README.md),
 [popups](../../plugins/popups/README.md),
@@ -25,18 +25,24 @@ first release that carries `content.access` (`sdk ^0.31`); an older core refuses
   - **Subscribe**, **Sign in**, **Welcome** and **Account**: one per path the `members` plugin
     serves (`/subscribe`, `/signin`, `/welcome`, `/account`). Each holds the section the plugin
     fills, with a short intro above it.
+  - Every page except Home opens with its title as the page heading.
+  - **Authors** lists every author with a public profile (up to 24, by name); it stays empty until
+    an author's Public profile is on.
   - **Support us**: a tip text and the `payment-links` button "Send a tip".
   - Start here (ways into the publication: front page, archive, podcast, about, authors), About
     (how we work, what it costs), Authors, Recommendations (tools, reading, listening) and
     Contact, with short starter text you edit;
     Privacy, Terms and Email policy say what to write, and you replace them before you publish.
-- Header menu: Latest, Archive, Podcast, About. The theme draws its own Subscribe button.
+- Header menu: Latest, Archive, Podcast, About. The theme draws its own Sign in link and Subscribe
+  button (to `/subscribe`).
   Start here menu (the theme's `start` location): Where to begin, About this publication, Who
   writes it, Every post, by month, The podcast. The theme shows it in the front page's side column.
   Replace these items with links to your own best posts (step 17). Footer menu: About, Start here, Authors,
-  Podcast, Recommendations, Support us, Account, RSS, Privacy, Terms, Contact. Archive is the post
+  Podcast, Recommendations, Support us, RSS, Privacy, Terms, Contact; the theme adds Sign in and Account. Archive is the post
   archive (`/blog`) and RSS is the site feed (`/feed.xml`); change those two items if you move
   them. A location that already holds a menu is kept: add the items by hand.
+- The `kazahana` theme setting "Sign in and account links" (`members_links`) is turned on (a value
+  you already set is kept).
 - The eight plugins (`members` 0.1.4 or newer in the 0.1 line) and the `kazahana` theme (1.3.0 or
   newer in the 1.x line), from the registry.
 
@@ -94,10 +100,10 @@ site mail works (step 3).
     line and on the about card). Under Themes > Colours and fonts, set the primary (brand) colour
     to `#b3283a` (the theme's camellia) or to your own. The setup wizard saves a colour of its
     own, which replaces the theme's.
-14. `kazahana` theme settings: turn on "Sign in and account links" (`members_links`): Sign in,
-    Account and Save for later show, and the Subscribe button goes to `/subscribe`. A Header
-    button set in the site settings takes precedence; leave it empty or point it to `/subscribe`.
-    Until this is on, the theme's Subscribe button links to the RSS feed.
+14. `kazahana` theme settings: the kit turns on "Sign in and account links" (`members_links`): Sign
+    in, Account and Save for later show, and the Subscribe button goes to `/subscribe`. If it is
+    off (you set it before applying), turn it on. A Header button set in the site settings takes
+    precedence; leave it empty or point it to `/subscribe`.
 15. `kazahana` theme settings: turn off "Drop cap on posts" (`drop_cap`) for the plain post
     opening of the default look. Leave "About card on the home page" (`show_intro`) on.
 16. `kazahana` theme settings, "Most read on the front page" (`most_read`): "views" (default)
@@ -142,6 +148,11 @@ For 0.1.2, update `members` to 0.1.4 and `kazahana` to 1.3.0 first (the apply re
 installed versions). Applying again then adds the Start here menu and nothing else. To match,
 remove the Subscribe item from the header menu, and copy the new page texts in by hand if you
 want them.
+For 0.1.3, update Hatamoto to v1.5.8 first. Applying again turns on `members_links` unless you
+already set it. Existing pages and menus are kept, so by hand: remove the footer Account item (the
+theme adds Sign in and Account), add a hero section with the page title at the top of each page
+except Home, add the content list block (content type Person) to Authors, and remove the duplicate
+headline on Contact, Privacy, Terms and Email policy.
 
 ## Apply
 
