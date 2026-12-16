@@ -1053,7 +1053,7 @@
           "type": "content",
           "props": {
             "headline": "Why buy from us",
-            "body": "<p>Say what sets your forecourt apart: preparation, warranty, honest descriptions. Replace this text with your own.</p>"
+            "body": "<p>Every car in stock has its own page with photos, mileage and price at the top, so you can judge a car before you travel. Descriptions say what the car is and what it has, and the status shows whether it is available, reserved or sold.</p><p>If you want to know more, ask. Each car page has a form for questions and test drive requests, and we reply by email.</p>"
           }
         },
         {
@@ -1095,7 +1095,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Every car in stock, with photos, mileage and price. Replace this text with your own.</p>"
+            "body": "<p>These are the cars we have in stock now. Narrow the list by price, fuel, gearbox and more, or sort by newest. Open a car to see every photo, the full description and its key features, then ask a question or request a test drive from the same page.</p>"
           }
         },
         {
@@ -1246,7 +1246,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Cars that found a new owner lately. Looking for something similar? Browse the cars in stock. Replace this text with your own.</p>"
+            "body": "<p>These cars have found a new owner. They stay here for a while so you can see the kind of car we sell and the prices they went for. If something here is close to what you want, <a href=\"/used-cars\">browse the cars in stock</a> or <a href=\"/alerts\">set up a stock alert</a> and we email you when a match arrives.</p>"
           }
         },
         {
@@ -1306,7 +1306,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Pick a car, choose a deposit and a term, and see an estimate. The figures are ours and an estimate only. If no finance rate is set on this site, no example is shown. We never take a credit application on this site. Replace this text with your own.</p>"
+            "body": "<p>Choose a car, a deposit and a term to see what a monthly payment could look like. The figures are an estimate to help you plan, not an offer. If no finance rate is set on this site, no example is shown.</p><p>We never take a credit application on this site and we never ask for your income or date of birth here. The form below is an enquiry, and we come back to you by email or phone to talk it through.</p>"
           }
         },
         {
@@ -1320,7 +1320,7 @@
           "type": "content",
           "props": {
             "headline": "Ask about finance",
-            "body": "<p>Add the statement about your finance broker status here. Replace this text with your own.</p><p>[form slug=\"listing-finance\"]</p>"
+            "body": "<p>If we arrange finance for you, we do so as a credit broker and not as a lender. Whether you are offered finance depends on your circumstances and on the lender's checks. Our <a href=\"/how-we-are-paid\">How we are paid</a> page explains what we may receive if you take finance through us.</p><p>Tell us what you have in mind and we reply with the next steps.</p><p>[form slug=\"listing-finance\"]</p>"
           }
         }
       ]
@@ -1340,7 +1340,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Tell us about your car, add up to 6 photos of up to 4 MB each, and we come back with an offer. Replace this text with your own.</p><p>[form slug=\"listing-part-exchange\"]</p>"
+            "body": "<p>Tell us about the car you want to swap: registration, mileage, condition, service history and whether you still owe money on it. You can add up to 6 photos of up to 4 MB each (jpg, jpeg, png or webp), which helps us give a firmer figure.</p><p>We reply with an offer, which you can accept or ignore without obligation. We keep your answers for 365 days and delete the photos together with them. Our <a href=\"/privacy\">privacy page</a> has the details.</p><p>[form slug=\"listing-part-exchange\"]</p>"
           }
         }
       ]
@@ -1360,7 +1360,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Want to sell rather than swap? Send us the details and photos of your car and we reply with an offer. Up to 6 photos of up to 4 MB each. Replace this text with your own.</p><p>[form slug=\"listing-part-exchange\"]</p>"
+            "body": "<p>Want to sell rather than swap? Send us the registration, mileage and condition of your car with up to 6 photos of up to 4 MB each, and we reply with an offer. You do not have to buy a car from us.</p><p>If you still owe money on the car, say so in the form, because that affects how a sale works. We keep your answers for 365 days and delete the photos with them.</p><p>[form slug=\"listing-part-exchange\"]</p>"
           }
         }
       ]
@@ -1380,7 +1380,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>How to book a test drive, what to bring and how long it takes. Replace this text with your own.</p>"
+            "body": "<p>Open the car you like on our <a href=\"/used-cars\">used cars</a> page, choose Book a test drive in the enquiry form and tell us the day and time of day that suit you. We confirm by email or phone.</p><p>Bring your driving licence. The form only asks you to tick that you hold a full licence, and we never store the licence number. We may ask to see it when you arrive.</p><p>If you cannot visit within the hours shown on this site, tell us in the message box and we will try to arrange another time.</p>"
           }
         },
         {
@@ -1409,7 +1409,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Servicing, MOT and repairs at our workshop. If you have no workshop, unpublish this page. Replace this text with your own.</p>"
+            "body": "<p>Servicing, MOT and repairs are handled at our workshop. Use the booking tool below to pick a time that suits you.</p><p>Prefer to talk it through first? Use our <a href=\"/contact\">Contact page</a>.</p>"
           }
         },
         {
@@ -1433,7 +1433,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>What our customers say about buying from us. Replace this text with your own.</p>"
+            "body": "<p>These are reviews from customers who bought from us. We show them as they come in, so you see what people thought of the car, the price and how we dealt with them. If you have bought from us, we would be glad to hear how it went.</p>"
           }
         },
         {
@@ -1477,7 +1477,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Tell us what you are looking for and we email you when a matching car arrives. You can unsubscribe at any time. Replace this text with your own.</p>"
+            "body": "<p>Tell us what you are looking for and we email you when a matching car arrives. You can unsubscribe at any time with the link in every email, and doing so deletes your alert at once.</p><p>An alert you have not confirmed is deleted after 7 days. A confirmed alert gets a yearly confirmation email after 12 months and is deleted 14 days later unless you confirm it again.</p>"
           }
         },
         {
