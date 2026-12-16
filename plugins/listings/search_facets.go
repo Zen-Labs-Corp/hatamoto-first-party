@@ -13,7 +13,7 @@ import (
 
 const (
 	facetCacheTTL      = 86400     // seconds a cached facet list lives at most
-	maxFacetCacheBytes = 200 << 10 // over this the list is served live, not stored
+	maxFacetCacheBytes = 32 << 10 // over this the list is served live, not stored
 )
 
 // filterByKey finds a filter of the spec by its key.

@@ -55,6 +55,18 @@ func TestLoadFacetsCachesUnfiltered(t *testing.T) {
 	}
 }
 
+func TestLoadFacetsSkipsCacheOverCap(t *testing.T) {
+	big := strings.Repeat("x", 40<<10)
+	h := facetHost(t, `{"f1": [["`+big+`", 3, null]]}`)
+	spec, _, b := facetSpecFor(t, brandProps(), nil)
+	if doc := loadFacets(spec, b); doc["f1"] == nil {
+		t.Fatalf("doc = %v", doc)
+	}
+	if len(h.kvSets) != 0 {
+		t.Errorf("stored an oversize list: %v", h.kvSets)
+	}
+}
+
 func TestLoadFacetsFilteredIsLiveWithoutKeys(t *testing.T) {
 	h := facetHost(t, `{"f1": [["Brand A", 3, null]]}`)
 	spec, _, b := facetSpecFor(t, map[string]any{"filters": []any{
