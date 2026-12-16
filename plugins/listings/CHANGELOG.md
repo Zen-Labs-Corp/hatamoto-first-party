@@ -11,6 +11,13 @@
 - Entry JSON-LD: the type of the entry's first category, `openingHoursSpecification` and `aggregateRating` (from 1 review). No `review` items are emitted. A page with no category type behaves as before.
 - Index: the references of an entry, their parents, a search text and the structured-data type and hours are kept with each row; a change to a referenced category or area is applied by the next hourly run.
 - Adds migration `101`: the index columns `refs`, `ancestors`, `rating_avg`, `rating_count`, `claimed`, `search_text` and `ld`. A re-index never resets the rating columns or `claimed`.
+- Index: a `catchup` cron (every minute) reconciles when the index lags: the first fill one minute after install, a cut-off pass, an import, or a newest published entry that has no row. The hourly `maintain` is unchanged.
+- Search: the prop `q_attrs` (up to six entry attributes) adds attributes to the search text; saved alerts keep it.
+- Index: a `body`, `content` or `excerpt` value that is a short plain label (at most 64 bytes, no markup) is kept as a facet.
+- The calendar file of a booked enquiry names the kind (for example "Site visit") instead of the visit word when the kind is not a viewing.
+- Enquiries tab: rows of other kinds show "Book a time" instead of "Confirm viewing", and the column reads "Appointment" when the site has kinds beyond viewing, info and offer. The Inventory column "Viewings" is now "Booked".
+- Digest and renewal mails carry a `List-Unsubscribe` header when the site address is https.
+- README: the representative example of credit lists ten items (nine always, the last monthly payment when it differs, the optional final payment adds one).
 - No new permission.
 
 ## 0.8.0

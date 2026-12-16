@@ -70,6 +70,7 @@ The page sections are declared in `render_page.sections` beside `full_blocks`, s
 | hook `form.submitted` | only the form in `enquiry_form` | enquiries | the entry is resolved from `source_path` with `entities.get`; an enquiry from a page that is not an entry has `entity_id` null |
 | hook `builder.data` | section 7 | blocks | |
 | cron `maintain` | every 1h, `on_cron_maintain` | scaffold | prune, then reconcile: index entries missing from or stale in `lst_entries` (page through `entities.list`) and remove rows whose entity is gone; the first run after install is a full backfill; each run stops at a time budget (well under the cron timeout) and continues from the kv key `backfill_cursor` on the next tick |
+| cron `catchup` | every 1m, `on_cron_catchup` | scaffold | runs the reconcile only when the index lags: no complete pass yet, an active pass not saved in the last 30 s, an import after the last complete pass, or the newest published entry of a configured type has no row at its version; never runs the enquiry cleanup; silent when nothing is due |
 | cron `geocode` | every 5m, `on_cron_geocode` | map | work the queue |
 | cron `alerts` | every 15m, `on_cron_alerts` | alerts | digests |
 | forms | none created by the plugin | enquiries | a kit ships them in `forms[]` (core feature `kit.forms`) |
@@ -152,7 +153,7 @@ Public routes are served at `/p/listings<path>` with `public: true`; wildcards a
 | `POST /alerts/confirm` | public | alerts | form field `t` |
 | `POST /alerts/update` | public | alerts | field `t`; frequency only in 0.4.0 (a visitor saves a new search to change filters) |
 | `GET /alerts/unsubscribe/{token}` | public | alerts | `{token}` is the mail token from the mail body link; also the manage link in digests; 303 to `alerts_path?t=<view token>`, no change to the alert (mints a fresh view token; the scanner prefetch race above applies, accepted); the manage view masks the email |
-| `POST /alerts/unsubscribe` | public | alerts | field `t`, the view token, like the other alerts POST routes; form POST from the manage view; the unsubscribe link lives in the mail body only (the mail API has no headers) |
+| `POST /alerts/unsubscribe` | public | alerts | field `t`, the view token, like the other alerts POST routes; form POST from the manage view; the unsubscribe link is in the mail body, and digests and renewals also send it as the `List-Unsubscribe` header when the site origin is https (no one-click header) |
 | `GET /admin/status` | owner+editor | scaffold | |
 | `GET /admin/geocode` | owner+editor | map | |
 | `POST /admin/geocode/{id}` | owner+editor | map | |
@@ -316,6 +317,7 @@ Appended by the facets phase; these rows add to section 5 and change none of the
 | filter `attr` | dotted path, 1 to 3 names | facets | from section props only; each name `[a-z][a-z0-9_]{0,63}` |
 | filter props `step`, `option_text`, `thousands`, `pending` | text | facets | number step, label with `{v}` and `{n}`, one separator character, empty-choice label of a disabled child |
 | option markup | `data-parent` | facets | on every option of a dependent select; the select is `disabled` while its parent is empty; no script |
+| facet rule | body keys | facets | `body`, `content` and `excerpt` are kept in `facets` when the value is a plain string of at most 64 bytes with no `<` and no line break; `page_doc` and `page_sections` never |
 | kv keys | `index_version`, `facets_<hash>` | facets | the index version token and the cached option lists (one day) |
 
 ## 18. Forms and credit additions
@@ -374,7 +376,7 @@ Phase `dir`; these rows add to sections 5, 6, 7, 10, 11 and 12. Names are fixed 
 | filter `kind` | `rating_min` | dir | on `f1` to `f6`, no `attr`; keeps rows with `rating_count > 0` and `rating_avg` at least the value |
 | filter `kind` | `claimed` | dir | on `f1` to `f6`, no `attr`; value `1` keeps claimed entries only |
 | filter prop `descendants` | bool, default false | dir | on `area` and `ref_any`: also match entries below the chosen one (through `ancestors`) |
-| section props | `q_fields`, `units`, `ratings`, `near` | dir | `q_fields` is a subset of `address`, `name`, `text` (default `address`); `units` is `km` or `mi`; `ratings` shows the average on cards; `near` shows the near-me button |
+| section props | `q_fields`, `q_attrs`, `units`, `ratings`, `near` | dir | `q_fields` is a subset of `address`, `name`, `text` (default `address`); `q_attrs` is up to 6 dotted attribute paths the search text also matches; `units` is `km` or `mi`; `ratings` shows the average on cards; `near` shows the near-me button |
 | sort id `rating` | sort option | dir | by `rating_avg`, then `rating_count`; allowed only when the section lists it |
 | sort id `reviews` | sort option | dir | by `rating_count`; allowed only when the section lists it |
 | sort id `distance` | sort option | dir | only valid together with `near`; allowed only when the section lists it; with `near` and no `sort` it is the order, without `near` it falls back to the first other listed sort; the distance on a card is measured to the public point (`publicPoint`) in the unit of `units` |
@@ -384,6 +386,7 @@ Phase `dir`; these rows add to sections 5, 6, 7, 10, 11 and 12. Names are fixed 
 | Name | Value | Phase | Notes |
 |---|---|---|---|
 | alert filter field `desc` | bool, omitted when false | dir | the `descendants` flag of an `area` or `ref_any` filter, kept in the saved search |
+| alert field `q_attrs` | list, omitted when empty | dir | the `q_attrs` of the section, kept with a search text |
 | alert field `q_fields` | list, omitted when `["address"]` | dir | the search fields of the section; a snapshot of a section without the prop is unchanged |
 | `near` in alerts | never kept | dir | the visitor point is not part of a saved search |
 

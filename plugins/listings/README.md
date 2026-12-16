@@ -8,9 +8,9 @@ This release keeps an index of every published entry of the content types you ch
 
 1. Install the plugin from Admin > Settings > Plugins and grant the permissions it asks for.
 2. In the plugin's **Settings** tab, name the content types to index (`schema_slugs`, default `listing`), the currency and, if your content type uses other field names than the defaults, the field behind each `*_attr` setting.
-3. Open Plugins > Listings. The **Inventory** tab lists the entries in the index, newest first, 50 a page. Filter by name, status and market. Each row shows the status, the price (with the previous price when it changed), and the days since the entry was published. Enquiries and Viewings count the enquiries of the entry and those with a confirmed appointment; Alert matches counts the alert mails that named the entry. The **Enquiries** tab is the inbox (see Enquiries below). The **Alerts** tab (owner only) lists the alerts with the email masked and lets the owner delete one; see Alerts below.
+3. Open Plugins > Listings. The **Inventory** tab lists the entries in the index, newest first, 50 a page. Filter by name, status and market. Each row shows the status, the price (with the previous price when it changed), and the days since the entry was published. Enquiries and Booked count the enquiries of the entry and those with a confirmed appointment; Alert matches counts the alert mails that named the entry. The **Enquiries** tab is the inbox (see Enquiries below). The **Alerts** tab (owner only) lists the alerts with the email masked and lets the owner delete one; see Alerts below.
 4. **Export CSV** shows an address to copy: the page cannot download a file, so paste the address into a new browser tab. The file follows the filters on the page.
-5. The index fills by itself: the first hourly run after install reads every published entry. The Inventory tab says so while it is empty.
+5. The index fills by itself: a check that runs every minute reads every published entry about a minute after install, and picks up entries that were created without the site noticing (by the command line or an import). The hourly run checks everything again. The Inventory tab says so while it is empty.
 
 **Roles.** The owner and the editors see the same page, except that only the owner can export the enquiries as CSV and only the owner sees the Alerts tab.
 
@@ -49,6 +49,7 @@ The section is set with props:
 - `per_page`: 1 to 48; the setting `per_page` applies when it is missing.
 - `text`: your own words for the section (search button, sort names, "Previous", "Next", the count with `{n}`, the reduced badge, the enquiry link and the similar link). Missing words use neutral English defaults.
 - `similar_path`: the path of the live search page, for the link on archive cards.
+- `q_attrs`: up to six entry attributes (dotted paths allowed) that the search text also matches, case-insensitively, in addition to `q_fields`. Saved alerts keep them.
 - `q_fields`: which fields the search text looks at, any of `address` (address, town and postcode, the default), `name` and `text` (the summary and the names of the entry's categories).
 - `ratings`: `true` shows the average with stars and the number of reviews on each card, or the "no reviews" word for an unrated entry.
 - `units`: `km` (default) or `mi`, the unit of the distance on cards. The site has no locale the plugin can read, so it is set here.
@@ -115,7 +116,7 @@ A search section shows an "Email me new matches" form under the result count. Th
 - **Double opt-in.** A sign-up stores a pending alert and mails a confirm link. Nothing else is sent until the link is followed and Confirm is pressed on the alerts page. Opening a mail link never changes an alert (mail scanners open links); every change is a button on the alerts page.
 - **Frequencies.** `instant` (at every 15-minute run), `daily` (the first run from 08:00 site time, once a day) and `weekly` (the same, on Mondays). The default is the `alert_frequency` setting. The alerts page can change the frequency; to change the filters, save a new search.
 - **What is mailed.** New entries that match since the last check, price decreases and entries back on the market (status changed from an archived status or `under_offer` to one that is neither). Entries with a hidden or archived status are never mailed. A mail shows up to 12 entries and the number of the rest, with a link to the search when the alert has one.
-- **Every mail** ends with "Manage alerts" and "Unsubscribe" links in the body. There is no `List-Unsubscribe` header: the mail interface of the host does not take headers.
+- **Every mail** ends with "Manage alerts" and "Unsubscribe" links in the body. Digest and renewal mails also carry a `List-Unsubscribe` header with the unsubscribe link when the site address is https; there is no one-click header.
 - **Unsubscribe** deletes the alert and the record of what it mailed at once. "Delete all my alerts" deletes every alert of the same mailbox.
 - **Yearly confirmation.** An alert confirmed over 12 months ago gets one mail asking to keep it. It is deleted 14 days after that mail unless it is confirmed again.
 - **Limits.** Sign-ups are capped per visitor and per network and day (`alerts_per_visitor_day`, `alerts_per_network_day`), and per email address: one unconfirmed alert in 24 hours and 10 alerts in all. Every refusal that depends on the email address answers like success, so the form cannot be used to find out which addresses have alerts.
@@ -152,7 +153,7 @@ The template func `plugin_listings_payment <entry id>` gives `<deposit>;<monthly
 
 ### Full mode
 
-With `disclosure: "full"` in the section props, or once the setting `credit_apr` is set, the section shows a representative example of credit instead: a form (deposit in currency units, term in months) and eleven items, all in the same style: cash price, deposit, total amount of credit, duration, the number of monthly payments and their amount, the last monthly payment (only when it differs), the optional final payment (only when set), other charges, total amount payable, the fixed rate of interest a year and the representative APR. The statement from `credit_statement` follows, with `credit_frn` after it. The headline line is not larger or bolder than the items.
+With `disclosure: "full"` in the section props, or once the setting `credit_apr` is set, the section shows a representative example of credit instead: a form (deposit in currency units, term in months) and ten items, all in the same style (nine always, plus the last monthly payment when rounding makes it differ; the optional final payment, when `credit_final_payment_percent` is set, adds one more): cash price, deposit, total amount of credit, duration, the number of monthly payments and their amount, the last monthly payment (only when it differs), the optional final payment (only when set), other charges, total amount payable, the fixed rate of interest a year and the representative APR. The statement from `credit_statement` follows, with `credit_frn` after it. The headline line is not larger or bolder than the items.
 
 - **Hidden.** Nothing shows when `credit_apr` is not set, when the entry has no price, a price on request or a rent period, or when the term is not in `credit_terms`.
 - **Price.** An entry gives its own price; a page without an entry takes the prop `price` in whole units. The section is also a page block, so it can be placed on a page such as `/finance`.
@@ -204,7 +205,7 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `enquiry_form` | `listing-enquiry` | Slug of the form whose submissions are enquiries. Each new submission is routed and recorded in the inbox. |
 | `owner_email` | empty | Address that gets enquiries without a usable contact person, and the owner copies. Empty: such enquiries are stored in the inbox without mail. |
 | `owner_copy` | on | Send the owner address a copy of each enquiry mailed to a contact person. |
-| `visit_label` | `Viewing` | Word for an appointment in the inbox column, the confirm button and the mails. |
+| `visit_label` | `Viewing` | Word for an appointment in the inbox column, the confirm button and the mails. Rows of other kinds say "Book a time", and the column reads "Appointment" when the site has kinds beyond viewing, info and offer. |
 | `reply_info` | `Thanks, we have your request and will be in touch soon.` | Auto-reply text for an enquiry of kind `info`. Plain text, up to 1000 characters; an empty value keeps the default. |
 | `reply_test_drive` | `Thanks, we have your request and will be in touch soon.` | Auto-reply text for an enquiry of kind `test_drive`. Plain text, up to 1000 characters; an empty value keeps the default. |
 | `reply_finance` | `Thanks, we have your request and will be in touch soon.` | Auto-reply text for an enquiry of kind `finance`. Plain text, up to 1000 characters; an empty value keeps the default. |
@@ -268,7 +269,7 @@ The table `lst_entries` has one row per published entry of a configured content 
 - `featured`, `area_id`, `contact_id`: the featured flag and the two references.
 - `latitude`, `longitude`, `location_precision`: the place, when the entry has one.
 - `published`: always true in this version, because only published entries are indexed.
-- `facets`: the entry's small fields, for the filters of later versions. The body (`content`, `body`, `page_doc`, `page_sections`, `excerpt`) and any value over 256 bytes are left out.
+- `facets`: the entry's small fields, for the filters of later versions. The body (`content`, `body`, `page_doc`, `page_sections`, `excerpt`) is left out, except that `body`, `content` and `excerpt` are kept when the value is a short plain label (at most 64 bytes, no markup, one line), so a select filter on such an attribute lists it. Any value over 256 bytes is left out.
 - `name`: the entry's name, for the search box and the Inventory tab.
 - `path`: the entry's public path, for the result links.
 - `photo`: the first gallery image address, for the result cards.
@@ -310,7 +311,7 @@ The table `lst_alerts` has one row per alert. It holds the email address, becaus
 - `id`: the row's number.
 - `email`: the address to mail. Shown masked (`j***@example.com`) in the Alerts tab and on the alerts page. It is the only place the plugin keeps it.
 - `email_hash`: a keyed hash of the lowercased address, to count the alerts of one mailbox and to group them in the manage view without comparing addresses.
-- `filters`: the saved search: the search page path, a title, the filter values the visitor chose and the fixed conditions of the section. Only values the section accepted are kept, so it holds no free text except the optional search text the visitor typed. It also keeps the `descendants` flag of a filter and the `q_fields` of the section (when not the default), so the digest matches what the visitor saw; the `near` point is never part of an alert.
+- `filters`: the saved search: the search page path, a title, the filter values the visitor chose and the fixed conditions of the section. Only values the section accepted are kept, so it holds no free text except the optional search text the visitor typed. It also keeps the `descendants` flag of a filter and the `q_fields` (when not the default) and `q_attrs` of the section, so the digest matches what the visitor saw; the `near` point is never part of an alert.
 - `frequency`: instant, daily or weekly.
 - `status`: pending, active or stopped.
 - `token`: a random 32-byte mail token (hex). Every mail links to it, so it is kept as is. It can only open a page that mints a 30-minute view token; changes need that view token.
@@ -332,7 +333,8 @@ The plugin also keeps these kv keys while installed: `backfill_cursor` (the reco
 
 - When an entry is created, published or changed, its row is added, updated or removed at once. Entries of other content types are ignored.
 - The `refs`, `ancestors`, `search_text` and `ld` values need the category and area entries: the plugin reads each referenced entry (at most 32 reads for one change) and follows its parents. A change to a category or area entry that rows reference marks the index for the next hourly run, which rewrites those rows; until then a renamed or moved category shows its old values.
-- When an import finishes, the plugin only marks the index. The imported entries are picked up by the next hourly run.
+- When an import finishes, the plugin only marks the index. The imported entries are picked up by the next `catchup` run (every minute).
+- The `catchup` job runs every minute and reconciles only when the index is known to lag: nothing was ever reconciled (the first fill, one minute after install), a run was cut short, an import finished after the last complete check, or the newest published entry of a content type is missing from the index. Otherwise it does nothing and logs nothing.
 - The hourly `maintain` job reconciles the index on every run: it lists the published entries of each configured content type, 200 at a time, and writes them. Rows it did not see in a complete listing are removed. A run has a time budget; when it is cut short it deletes nothing and the next run resumes where it stopped. The first run after install fills the index.
 
 ## Inventory
