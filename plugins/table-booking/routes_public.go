@@ -219,6 +219,9 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if bad != "" {
 		return see303(pathDetails, url.Values{"t": {t}, "step": {bad}})
 	}
+	if b.Pays() {
+		return saveForPayment(b, t, g, f)
+	}
 	out, err := confirm(b, t, g)
 	if err != nil {
 		logStep("confirm", err)
@@ -238,4 +241,33 @@ func serveDetails(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return see303(pathDetails, url.Values{"t": {t}, "step": {"limit"}})
 	}
 	return f.back("lapsed")
+}
+
+// saveForPayment keeps the details of a booking that owes a payment and sends
+// the guest to the pay step. Nothing is confirmed here: the payment is. The
+// per-email limit is checked first, so no money is asked for a booking that
+// could not be confirmed.
+func saveForPayment(b *bookingView, t string, g guestIn, f flowParams) sdk.HTTPResponse {
+	back := func(step string) sdk.HTTPResponse { return see303(pathDetails, url.Values{"t": {t}, "step": {step}}) }
+	limit, err := emailLimitReached(b.ID, g.Email)
+	if err != nil {
+		logStep("confirm", err)
+		return back("error")
+	}
+	if limit {
+		return back("limit")
+	}
+	tok, diet, noteKept := sealDetails(b.ID, t, g.Notes)
+	saved, err := saveDetails(b.ID, g, b.ConfirmText != "", tok, diet)
+	if err != nil {
+		logStep("save details", err)
+		return back("error")
+	}
+	if !saved {
+		return f.back("lapsed")
+	}
+	if !noteKept {
+		return back("nonote")
+	}
+	return back("pay")
 }

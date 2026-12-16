@@ -209,7 +209,7 @@ func TestLoadExperienceNeedsPublishedEntry(t *testing.T) {
 	}
 }
 
-func TestPaySQLGuardWords(t *testing.T) {
+func TestPlanSQLGuardWords(t *testing.T) {
 	assertGuardWords(t, rulesSQL)
 	assertGuardWords(t, experienceSQL)
 }
