@@ -28,6 +28,9 @@ type setupKind struct {
 	// returns one jsonb cell {"id": n}, null when an update found no row. A
 	// non-empty bad is the human text of a 400 and no SQL runs.
 	save func(r sdk.HTTPRequest) (sql string, args []any, bad string)
+	// ownerOnly makes save and delete answer 403 to an editor; the list stays
+	// open to staff.
+	ownerOnly bool
 	// errs maps constraint names to an answer, checked before the generic ones.
 	errs []errRule
 }
@@ -83,6 +86,9 @@ func serveSetupSave(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ok {
 		return notFound()
 	}
+	if k.ownerOnly && !isOwner(r.User) {
+		return forbidden()
+	}
 	sql, args, bad := k.save(r)
 	if bad != "" {
 		return failReply(http.StatusBadRequest, bad)
@@ -127,6 +133,9 @@ func serveSetupDelete(r sdk.HTTPRequest) sdk.HTTPResponse {
 	id, idOK := pathID(r)
 	if !ok || !idOK {
 		return notFound()
+	}
+	if k.ownerOnly && !isOwner(r.User) {
+		return forbidden()
 	}
 	var out struct {
 		Deleted bool `json:"deleted"`

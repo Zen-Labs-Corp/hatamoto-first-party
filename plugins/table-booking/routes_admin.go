@@ -37,6 +37,9 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 // staff reports an owner or an editor.
 func staff(u *sdk.HTTPUser) bool { return u != nil && (u.Role == "owner" || u.Role == "editor") }
 
+// isOwner reports the owner, for the routes an editor may not use.
+func isOwner(u *sdk.HTTPUser) bool { return u != nil && u.Role == "owner" }
+
 // maxID keeps ids inside what a JSON number holds exactly.
 const maxID = 1 << 53
 

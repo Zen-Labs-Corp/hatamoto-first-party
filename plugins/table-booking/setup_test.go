@@ -41,7 +41,7 @@ func dbErr(msg string) error {
 func TestSetupUnknownKind(t *testing.T) {
 	h := newFakeHost(t)
 	probeKind(t)
-	for _, kind := range []string{"experiences", "x", ""} {
+	for _, kind := range []string{"spaces", "x", ""} {
 		pv := map[string]string{"kind": kind, "id": "1"}
 		for _, pat := range []string{"/admin/setup/{kind}", "/admin/setup/{kind}/{id}/delete"} {
 			if code, _ := adminPost(t, pat, pv, asOwner, `{}`); code != http.StatusNotFound {

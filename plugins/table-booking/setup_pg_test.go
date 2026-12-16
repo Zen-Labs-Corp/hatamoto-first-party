@@ -245,3 +245,38 @@ func execInSchema(e *pgEnvT, sql string) error {
 	_, err = tx.Exec(ctx, sql)
 	return err
 }
+
+// Rules and experiences round trip through the real database: arrays, dates
+// and nulls are stored and listed as sent, and a service in use cannot be
+// deleted.
+func TestRulesAndExperiencesPG(t *testing.T) {
+	openPG(t)
+	svc := mustSave(t, "services", validService)
+	rule := `{"name":"Big tables","priority":5,"party_min":6,"party_max":12,"service_id":` + strconv.FormatInt(svc, 10) + `,"weekdays":[6,5],"first_day":"2027-03-01","last_day":null,"kind":"guarantee","per_guest_cents":2000,"cancel_hours":null,"online":true}`
+	if code, resp := adminPost(t, "/admin/setup/{kind}", map[string]string{"kind": "rules"}, asOwner, rule); code != http.StatusOK {
+		t.Fatalf("save rule = %d %v", code, resp)
+	}
+	rows := setupRows(t, "rules")
+	if len(rows) != 1 || rows[0]["kind"] != "guarantee" || rows[0]["per_guest_cents"] != 2000.0 || rows[0]["first_day"] != "2027-03-01" ||
+		rows[0]["last_day"] != nil || rows[0]["cancel_hours"] != nil || !reflect.DeepEqual(rows[0]["weekdays"], []any{5.0, 6.0}) {
+		t.Fatalf("rules = %v", rows)
+	}
+	exp := `{"code":"tasting","name":"Tasting","service_id":` + strconv.FormatInt(svc, 10) + `,"area_id":null,"weekdays":[7,6],"times":["19:30","18:00"],"online":true}`
+	id := mustSave(t, "experiences", exp)
+	rows = setupRows(t, "experiences")
+	if len(rows) != 1 || !reflect.DeepEqual(rows[0]["times"], []any{"18:00", "19:30"}) || !reflect.DeepEqual(rows[0]["weekdays"], []any{6.0, 7.0}) {
+		t.Fatalf("experiences = %v", rows)
+	}
+	if code, _ := setupPost(t, "experiences", exp); code != http.StatusConflict {
+		t.Errorf("duplicate code = %d, want 409", code)
+	}
+	if code, _ := setupDelete(t, "services", svc); code != http.StatusConflict {
+		t.Errorf("delete service in use = %d, want 409", code)
+	}
+	if code, _ := setupPost(t, "experiences", strings.NewReplacer(`"service_id":`+strconv.FormatInt(svc, 10), `"service_id":999`, `"tasting"`, `"other"`).Replace(exp)); code != http.StatusBadRequest {
+		t.Errorf("unknown service = %d, want 400", code)
+	}
+	if code, _ := setupDelete(t, "experiences", id); code != http.StatusOK {
+		t.Errorf("delete experience = %d", code)
+	}
+}
