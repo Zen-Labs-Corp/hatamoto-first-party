@@ -132,3 +132,20 @@ func TestPGBuilderSimilar(t *testing.T) {
 	wantIDs(t, "rent market", builderIDs(t, "l5", "similar", nil))
 	wantIDs(t, "market param narrows", builderIDs(t, "l1", "similar", map[string]any{"market": "rent"}))
 }
+
+// payRow runs against the real table: it reads the price qualifier of a
+// visible entry and nothing for a hidden or unknown one.
+func TestPGPayRow(t *testing.T) {
+	builderFixture(t)
+	s := defaultSettings()
+	e, ok := payRow("l1", s)
+	if !ok || e.PriceMinor == nil || *e.PriceMinor != 40000000 || e.onRequest() {
+		t.Errorf("l1 = %+v %v", e, ok)
+	}
+	if _, ok := payRow("l8", s); ok {
+		t.Error("a withdrawn entry must not be read")
+	}
+	if _, ok := payRow("zz", s); ok {
+		t.Error("an unknown entry must not be read")
+	}
+}
