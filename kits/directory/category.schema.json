@@ -14,8 +14,8 @@
       "icon": {
         "type": "string",
         "title": "Icon",
-        "maxLength": 40,
-        "description": "Icon id; the theme fixes the list."
+        "enum": ["cafe", "trades", "hair", "health", "food", "shops", "pets", "other"],
+        "description": "Icon id; append only."
       },
       "intro": {
         "type": "string",

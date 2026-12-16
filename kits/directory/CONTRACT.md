@@ -6,7 +6,7 @@ Sources of truth: `kits/directory/listing.schema.json`, `category.schema.json` a
 
 The Owner column names the part that ships each row: `E1` listings-dir-search, `E2` listings-contributors, `E3` listings-suggest, `E4` listings-reviews, `E5` listings-placements, `kit` directory-kit, `site-type` site-type-directory, `theme` realty-theme-directory, `core`, `none` (a rule, nobody ships it).
 
-Four decisions were fixed against what listings actually merged (0.8.0) and win over the programme brief:
+Four decisions were fixed against what listings actually merged (0.8.0) and win over the original plan:
 
 - D1. Schemas are flat top-level files, not a `schemas/` folder: core refuses a kit package holding any directory.
 - D2. `listing_claim` is folded into `contributor_dashboard` (prop `mode`: `signin`, `dashboard`, `claim`), as `contributor_signin` already was. Listings declares 4 page sections today (`payment_estimate` came with dealer); 4 + 4 would be 8/8 and leave nothing for jobs, so the directory adds 3 and stays at 7/8.
@@ -23,10 +23,11 @@ Before-values measured on 2026-12-17 against `plugins/listings/plugin.json` 0.8.
 | builder sources | 6 + 1 = 7 / 8 | E1 | adds `by_ref` |
 | `page_query` keys | 15 + 1 = 16 / 16 | E1 | adds `near`; nothing else may add a key |
 | cookies | 0 + 1 = 1 / 8 | E2 | `sid` |
-| routes | 19 + 32 = 51 / 64 | E1 | section 7 lists 32 rows (at most 32 allowed), admin actions use one `{action}` segment route per resource |
-| cron jobs | 3 + 3 = 6 / 16 | E2 | `contributors` daily, `reviews` hourly, `placements` every 15 minutes |
+| routes | 19 + 34 = 53 / 64 | E1 | section 7 lists 34 rows; the earlier target of 32 was a plan target, 34 is fine under the 64 cap; admin actions use one `{action}` segment route per resource |
+| cron jobs | 3 + 3 = 6 / 16 | E2 | `contributors` daily, `reviews` hourly, `placements` every 15 minutes; these win over the brief's shared daily `retention` job and its 5 minute placements job |
 | funcs | 3 + 2 = 5 / 64 | E2 | before: `geo`, `payment`, `credit_statement`; `price` and `badge` are reserved by dealer, so 7 counting them; adds `rating`, `claimed` |
 | `redirect_hosts` | 0 + 1 = 1 / 4 | E5 | `checkout.stripe.com`, also in `allowed_hosts` |
+| `allowed_hosts` | 3 + 2 = 5 | E5 | adds `checkout.stripe.com` and `api.stripe.com` |
 | builder params of `by_ref` | 8 / 8 | E1 | `MaxBuilderParams` |
 | migration versions | 101 to 105 used | E1 | 106 to 199 stay free for jobs |
 
@@ -74,12 +75,15 @@ Template call: `plugin_listings_<name> <entry id>`.
 | `by_ref` param `filter_attr` | string | E1 | optional extra filter, with `filter_value` |
 | `by_ref` param `filter_value` | string | E1 | 8 params in all, the cap |
 
+JSON-LD `address`, `geo` and opening hours come from E1 `jsonld.enrich`, not from schema annotations. Reads of an enquiry of kind `report` use the hidden `path` value (the `entry` param of the page), not `SourcePath`.
+
 ## 6. Query keys
 
 | Name | Value | Owner | Notes |
 |---|---|---|---|
 | `near` | `<lat>,<lng>` | E1 | the only new key (16 / 16); set by the browser, opt in, JavaScript only |
 | `ref_any` | filter kind on `f1` to `f6` | E1 | comma list of entry ids, because only the first value of a repeated key reaches `render.page` (`events.go` PageContext.Query) |
+| sort id `distance` | sort option | E1 | only valid together with `near` |
 | `rating_min` | filter kind on `f1` to `f6` | E4 | minimum average, 1 to 5; E1 wires the filter, E4 fills the index |
 | `claimed` | filter kind on `f1` to `f6` | E2 | value `1` keeps claimed entries only |
 | `t` | signed view token | E2 | exists for alerts; now also the claim target, the sign-in result, the dashboard tab and the checkout result for every listings section; never a mail token |
@@ -110,9 +114,11 @@ Public routes sit under `/p/listings`, admin routes under `/api/v1/p/listings/ad
 | `POST /checkout` | hold a spot and start the payment | E5 | contributor of a claimed entry; answers 303 to the payment page |
 | `GET /checkout/return` | back from the payment | E5 | redirects with a `t` token |
 | `POST /stripe/webhook` | payment events | E5 | signature checked, event id idempotent |
+| `GET /admin/contributors` | contributors list | E2 | admin tab |
+| `POST /admin/contributors/{id}/{action}` | act on a contributor | E2 | action `delete` |
 | `GET /admin/claims` | claims queue | E2 | admin tab |
 | `POST /admin/claims/{id}/{action}` | decide a claim | E2 | action `approve`, `reject`, `revoke` or `transfer` |
-| `GET /admin/suggestions` | suggested edits seen so far | E3 | read only on the UQ1 path |
+| `GET /admin/suggestions` | suggested edits seen so far | E3 | read only on the review-screen path |
 | `GET /admin/submissions` | new entry submissions | E3 | admin tab |
 | `POST /admin/submissions/{id}/{action}` | decide a submission | E3 | action `stage` or `decline` |
 | `GET /admin/reviews` | held reviews | E4 | admin tab |
@@ -138,21 +144,24 @@ Type and default in Value. WO means write-only: the host never returns the value
 | `schema_type_attr` | string, `schema_type` | E1 | attribute on the category entry giving the JSON-LD type |
 | `signin_minutes` | integer, 15 | E2 | sign-in link lifetime; this name wins over the brief's `signin_link_minutes` |
 | `session_days` | integer, 30 | E2 | `sid` cookie lifetime |
-| `claim_max_managers` | integer, 3 | E2 | verified contributors per entry |
+| `claim_max_managers` | integer, 3 | E2 | verified contributors per entry; wins over the brief's `max_contributors` |
 | `claim_code_minutes` | integer, 15 | E2 |  |
 | `claim_code_tries` | integer, 5 | E2 |  |
-| `claim_refused_domains` | string list, shipped list | E2 | free-mail, social and site-builder hosts; the owner can add |
+| `claim_refused_domains` | string list, shipped list | E2 | free-mail, social and site-builder hosts; the owner can add; wins over the brief's `domain_blocklist` |
+| `claim_auto_approve` | string, `listed_and_domain` | E2 | owner-decided claim policy |
 | `suggest_fields` | string list, at most 32 | E3 | the allowlist of suggestible fields; also the `fields` of `runs[].suggests` |
 | `review_hold` | string, `first` | E4 | `first`, `all` or `none` |
 | `review_min_chars` | integer, 50 | E4 |  |
 | `review_max_chars` | integer, 2000 | E4 |  |
 | `review_confirm_hours` | integer, 24 | E4 |  |
-| `reviews_per_visitor_day` | integer, 3 | E4 | per visitor and day |
-| `stripe_secret_key` | string, WO | E5 | admin shows "Stripe test mode is on" when it starts `sk_test_` |
+| `reviews_per_visitor_day` | integer, 3 | E4 | per visitor and day; wins over the brief's `review_daily_cap_per_email` (per email) and `review_daily_cap_per_entry`, which is dropped |
+| `stripe_secret_key` | string, WO | E5 | replaces the brief's `test_mode_note`; admin shows "Stripe test mode is on" when it starts `sk_test_` |
 | `stripe_webhook_secret` | string, WO | E5 |  |
 | `placement_hold_minutes` | integer, 30 | E5 | how long a spot is held during payment |
-| `placement_reminder_days` | integer, 7 | E5 | reminder before a spot ends |
-| `featured_above_results` | integer, 3 | E5 | most spots shown above organic results |
+| `placement_reminder_days` | integer, 7 | E5 | reminder before a spot ends; wins over the brief's `reminder_days` |
+| `placements_above_results` | integer, 3 | E5 | most spots shown above organic results; wins over the brief's `featured_cap`; not the editor's pick `featured` |
+
+Dropped page-path settings `ranking_page`, `review_policy_page` and `content_rules_page`: result lists link to those pages through a section prop `text.ranking_path` (and likewise for the other two), set by the theme or site type.
 
 Plans are not settings: they live in the `lst_plans` table (section 9), edited in the Plans tab (members `admin_tiers` precedent).
 
@@ -163,14 +172,14 @@ Schema `plugin_listings`. Value is the migration file; table names are `lst_<plu
 | Name | Value | Owner | Notes |
 |---|---|---|---|
 | `101_dir_index.sql` | columns on `lst_entries`: `rating_avg`, `rating_count`, `claimed`, `ancestors uuid[]`, `refs uuid[]` | E1 | GIN on `refs`; counts stay 0 and `claimed` false until E4 and E2 fill them |
-| `102_contributors.sql` | `lst_contributors`, `lst_claims`, `lst_signin_tokens`, `lst_sessions` | E2 | evidence notes deleted 30 days after the decision |
+| `102_contributors.sql` | `lst_contributors`, `lst_claims`, `lst_signin_tokens`, `lst_sessions`, `lst_claim_codes`, `lst_claim_notes` | E2 | evidence notes deleted 30 days after the decision |
 | `103_suggest.sql` | `lst_suggestions`, `lst_submissions` | E3 | suggestions kept 90 days after the decision |
 | `104_reviews.sql` | `lst_reviews`, `lst_review_replies`, `lst_review_reports`, `lst_review_limits` | E4 | unconfirmed reviews purged after 7 days |
 | `105_placements.sql` | `lst_plans`, `lst_placements`, `lst_checkouts`, `lst_stripe_events` | E5 | no card data, ever; spots kept 7 years for accounting |
 
 ## 10. Runs
 
-Question UQ1 was answered by the owner on 2026-12-10: contributor edits and new entry submissions reach the review screen.
+The owner decided on 2026-12-10 that contributor edits and new entry submissions reach the review screen.
 
 | Name | Value | Owner | Notes |
 |---|---|---|---|
@@ -178,7 +187,7 @@ Question UQ1 was answered by the owner on 2026-12-10: contributor edits and new 
 | kit `requires` | `plugin.suggest-edits` | kit | the feature name from the fleet core contract |
 | path | `/c/suggest` and `/c/submit` store into the 103 tables | E3 | the suggestion reaches core's Changes screen as "Suggested by listings" through `changeset.entity.suggest` |
 | core gap | core v1.5.6 allows `changeset.entity.suggest` only inside a run | core | `hostapi_suggest.go`, `runctx.go`; calling it from a public route is a core extension; E3 stops BLOCKED with evidence if the core release lacks it |
-| fallback names | admin tabs `suggestions` and `submissions`, action `stage` | E3 | only if the factory reverses UQ1: an owner-started run stages the queued item |
+| fallback names | admin tabs `suggestions` and `submissions`, action `stage` | E3 | only if the review-screen path is dropped: an owner-started run stages the queued item |
 
 ## 11. Pages
 
@@ -188,7 +197,7 @@ The 19 kit page slugs and the block each holds. Directory words are allowed here
 |---|---|---|---|
 | `home` | spot row (`placed_entries`), category and area links, `latest_reviews` | kit |  |
 | `search` | `listing_search` and `listing_map` | kit | the kit page wins over core search |
-| `categories` | category archive | kit | the category `icon` is a plain string; the theme fixes the list later, append only |
+| `categories` | category archive | kit | the category `icon` is a enum `cafe`, `trades`, `hair`, `health`, `food`, `shops`, `pets`, `other`; this contract owns it, append only |
 | `areas` | area archive | kit |  |
 | `add-business` | `listing_submit` | kit |  |
 | `claim` | `contributor_dashboard` mode `claim` | kit |  |
@@ -198,7 +207,7 @@ The 19 kit page slugs and the block each holds. Directory words are allowed here
 | `review-policy` | text | kit | how reviews are collected and moderated |
 | `ranking` | text | kit | how results are ordered |
 | `content-rules` | text | kit |  |
-| `report` | form `listing-report` | kit | an enquiry of kind `report`, not a review report |
+| `report` | form `listing-report` | kit | the entry page links to `/report?entry=<path>`, which fills the hidden field; an enquiry of kind `report`, not a review report |
 | `about` | text | kit |  |
 | `contact` | form `contact` | kit |  |
 | `terms` | text | kit |  |

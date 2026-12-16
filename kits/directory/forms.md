@@ -24,7 +24,7 @@ Same slug as realty's form, directory fields. Routed by the `listing-` prefix as
 | `details` | textarea | Details | yes | none |
 | `email` | email | Your email | no | none |
 
-Routed by the `listing-` prefix as an enquiry of kind `report` (listings contract section 18). These are problem reports about an entry, not review reports: review reports use `POST /p/listings/r/report` and never this form. `path` is a hidden field with source `page`: the host fills it with the URL of the page the form sits on.
+Routed by the `listing-` prefix as an enquiry of kind `report` (listings contract section 18). These are problem reports about an entry, not review reports: review reports use `POST /p/listings/r/report` and never this form. `path` is a hidden field with source `param` (param `entry`): the entry page links to `/report?entry=<path>` and the host fills the field from that param. Listings reads `path`, not the source path of the page, for kind `report`.
 
 ## contact
 
@@ -136,7 +136,8 @@ Sent from the advertise page. `org_name` is labelled "Business name".
         "required": false,
         "position": 0,
         "hidden": {
-          "source": "page"
+          "source": "param",
+          "param": "entry"
         }
       },
       {
