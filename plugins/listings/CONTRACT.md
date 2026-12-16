@@ -655,16 +655,16 @@ The manifest has 67 settings after this part (62 before).
 | setting `review_confirm_hours` | integer 1 to 168, default 24 | reviews | life of the confirm link |
 | setting `reviews_per_visitor_day` | integer 1 to 50, default 3 | reviews | reviews one visitor can submit per day |
 
-### Cron, funcs, sections, partial
+### Cron, funcs, sections
 
 | Name | Value | Phase | Notes |
 |---|---|---|---|
 | cron `reviews` | every `1h` | reviews | the retention rules of the tables below and the rating re-derivation |
 | func `rating` | `rating <entry id>` gives `<average>;<count>` | reviews | plain text; the average has one decimal; an empty string when the count is 0 or the entry is not indexed; reads `lst_entries` |
 | func `reviews` | `reviews "entry" <entry id>` and `reviews "latest" <n>` | reviews | JSON; `entry` gives the entry name, `rating` (`avg`, `count`, `stars`), up to 50 `items` newest first and at most 56 KiB, `more` and `form` (`min`, `max`, `months`); `latest` gives up to 12 newest published reviews with `href`; never an address |
-| section `listing_reviews` | content `entry`; `text.review_policy_path`, `text.content_rules_path` | reviews | plain, cached, not in `render_page`; the review block of an entry |
-| section `latest_reviews` | prop `limit` (default 6, at most 12) | reviews | plain, cached, not in `render_page`; the newest reviews of the site; nothing when there are none |
-| partial `plugin/listings/listing_reviews` | input: the entry id, or a map with `id` | reviews | the block the section wraps |
+| section `listing_reviews` | content `entry`; `text.review_policy_path`, `text.content_rules_path` | reviews | in `render_page` (filled by render.page as `lst`); the review block of an entry |
+| `render_page.sections` | adds `listing_reviews` and `latest_reviews` | reviews | a plugin template may call only the plugin's own funcs, so render.page sets the view model `lst` instead of the template decoding the `reviews` func |
+| section `latest_reviews` | prop `limit` (default 6, at most 12) | reviews | in `render_page` (filled by render.page as `lst`); the newest reviews of the site; nothing when there are none |
 | kv key `review_dash_path` | the path of a page that holds `contributor_dashboard` | reviews | learned when `render.page` fills that section; written only when it changes; checked again before redirecting |
 
 ### Tables (migration `104_reviews.sql`)

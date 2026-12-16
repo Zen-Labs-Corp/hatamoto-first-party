@@ -1,11 +1,11 @@
 package main
 
 import (
-	"fmt"
-	"html/template"
 	"regexp"
 	"strings"
 	"testing"
+
+	"hatamoto.dev/sdk"
 )
 
 const reviewsDocJSON = `{"entry":{"name":"Cedar Hall"},"rating":{"avg":"4.3","count":2,"stars":"★★★★☆"},
@@ -15,33 +15,23 @@ const reviewsDocJSON = `{"entry":{"name":"Cedar Hall"},"rating":{"avg":"4.3","co
 
 const reviewsEmptyDocJSON = `{"entry":{"name":"Cedar Hall"},"rating":{"avg":"","count":0,"stars":""},"items":[],"more":0,"form":{"min":50,"max":2000,"months":[{"v":"2026-12","l":"Dec 2026"}]}}`
 
-// renderReviews renders the named template of the review files with the
-// reviews func answering doc for an entry.
-func renderReviews(t *testing.T, name string, dot any, doc string) string {
+// renderReviews renders the review section with doc as the view model the
+// render.page filter sets for the entry in content (no doc: no view model).
+func renderReviews(t *testing.T, content map[string]any, doc string) string {
 	t.Helper()
-	reviewsStub = func(kind string, arg any) string {
-		if kind == "entry" {
-			return doc
-		}
-		return ""
+	c := map[string]any{}
+	for k, v := range content {
+		c[k] = v
 	}
-	t.Cleanup(func() { reviewsStub = func(string, any) string { return "" } })
-	tpl, err := template.New("r").Funcs(template.FuncMap{
-		"plugin_listings_reviews": func(kind string, arg any) string { return reviewsStub(kind, arg) },
-		"fromJSON":                fromJSONStub,
-	}).ParseFiles("partials/listing_reviews.html", "sections/listing_reviews.html", "sections/latest_reviews.html")
-	if err != nil {
-		t.Fatal(err)
+	if m, ok := reviewsDoc(doc).(map[string]any); ok && c["entry"] != nil {
+		m["id"] = c["entry"]
+		c["lst"] = m
 	}
-	var sb strings.Builder
-	if err := tpl.ExecuteTemplate(&sb, name, dot); err != nil {
-		t.Fatal(err)
-	}
-	return sb.String()
+	return renderSection(t, "listing_reviews", c)
 }
 
 func TestReviewBlockForm(t *testing.T) {
-	out := renderReviews(t, "section-listing_reviews", map[string]any{"Content": map[string]any{"entry": "e1"}}, reviewsDocJSON)
+	out := renderReviews(t, map[string]any{"entry": "e1"}, reviewsDocJSON)
 	radios := regexp.MustCompile(`<label><input type="radio" name="stars" value="[1-5]" required> [1-5]</label>`).FindAllString(out, -1)
 	if len(radios) != 5 {
 		t.Errorf("%d labelled radios, want 5", len(radios))
@@ -81,7 +71,7 @@ func TestReviewBlockForm(t *testing.T) {
 }
 
 func TestReviewBlockReportForms(t *testing.T) {
-	out := renderReviews(t, "section-listing_reviews", map[string]any{"Content": map[string]any{"entry": "e1"}}, reviewsDocJSON)
+	out := renderReviews(t, map[string]any{"entry": "e1"}, reviewsDocJSON)
 	if n := strings.Count(out, `action="/p/listings/r/report"`); n != 3 {
 		t.Fatalf("%d report forms, want 3 (two reviews, one reply)", n)
 	}
@@ -101,7 +91,7 @@ func TestReviewBlockReportForms(t *testing.T) {
 }
 
 func TestReviewBlockEmptyShowsFormOnly(t *testing.T) {
-	out := renderReviews(t, "section-listing_reviews", map[string]any{"Content": map[string]any{"entry": "e1"}}, reviewsEmptyDocJSON)
+	out := renderReviews(t, map[string]any{"entry": "e1"}, reviewsEmptyDocJSON)
 	if strings.Contains(out, `<ul class="lst-reviews">`) || strings.Contains(out, "lst-report") || !strings.Contains(out, "No reviews yet.") {
 		t.Errorf("empty block: %s", out)
 	}
@@ -109,68 +99,43 @@ func TestReviewBlockEmptyShowsFormOnly(t *testing.T) {
 		t.Error("no review form")
 	}
 	// No answer from the func (unknown entry, host error): nothing at all.
-	if got := strings.TrimSpace(renderReviews(t, "section-listing_reviews", map[string]any{"Content": map[string]any{"entry": "e1"}}, "")); got != "" {
+	if got := strings.TrimSpace(renderReviews(t, map[string]any{"entry": "e1"}, "")); got != "" {
 		t.Errorf("no doc rendered %q", got)
 	}
 }
 
 func TestReviewSectionPolicyLinks(t *testing.T) {
 	content := map[string]any{"entry": "e1", "text": map[string]any{"review_policy_path": "/review-policy", "content_rules_path": "/content-rules"}}
-	out := renderReviews(t, "section-listing_reviews", map[string]any{"Content": content}, reviewsDocJSON)
+	out := renderReviews(t, content, reviewsDocJSON)
 	if !strings.Contains(out, `<p class="lst-review-links"><a href="/review-policy">How we check reviews</a> · <a href="/content-rules">Content rules</a></p>`) {
 		t.Errorf("links: %s", out)
 	}
 	content["text"] = map[string]any{"review_policy_path": "/review-policy"}
-	out = renderReviews(t, "section-listing_reviews", map[string]any{"Content": content}, reviewsDocJSON)
+	out = renderReviews(t, content, reviewsDocJSON)
 	if !strings.Contains(out, `<a href="/review-policy">How we check reviews</a></p>`) || strings.Contains(out, "Content rules") {
 		t.Errorf("one link: %s", out)
 	}
-	if got := renderReviews(t, "section-listing_reviews", map[string]any{"Content": map[string]any{"text": map[string]any{}}}, reviewsDocJSON); strings.TrimSpace(got) != "" {
+	if got := renderReviews(t, map[string]any{"text": map[string]any{}}, reviewsDocJSON); strings.TrimSpace(got) != "" {
 		t.Errorf("no entry rendered %q", got)
 	}
 }
 
-func TestReviewPartialDot(t *testing.T) {
-	for name, dot := range map[string]any{
-		"id string": "e1",
-		"id map":    map[string]any{"id": "e1"},
-		"map text":  map[string]any{"id": "e1", "text": map[string]any{"review_policy_path": "/p"}},
-	} {
-		out := renderReviews(t, "plugin/listings/listing_reviews", dot, reviewsDocJSON)
-		if !strings.Contains(out, `<input type="hidden" name="e" value="e1">`) {
-			t.Errorf("%s: no entry id in the form", name)
-		}
-		if links := strings.Contains(out, "How we check reviews"); links != (name == "map text") {
-			t.Errorf("%s: policy link = %v", name, links)
-		}
-	}
-}
-
-func renderLatest(t *testing.T, content map[string]any, doc string) (out string, limit any) {
+func renderLatest(t *testing.T, content map[string]any, doc string) string {
 	t.Helper()
-	reviewsStub = func(kind string, arg any) string {
-		if kind == "latest" {
-			limit = arg
-			return doc
-		}
-		return ""
+	c := map[string]any{}
+	for k, v := range content {
+		c[k] = v
 	}
-	t.Cleanup(func() { reviewsStub = func(string, any) string { return "" } })
-	tpl := parseSection(t, "sections/latest_reviews.html")
-	var sb strings.Builder
-	if err := tpl.ExecuteTemplate(&sb, "section-latest_reviews", map[string]any{"Content": content}); err != nil {
-		t.Fatal(err)
+	if items := reviewsDoc(doc); items != nil {
+		c["lst"] = map[string]any{"items": items}
 	}
-	return sb.String(), limit
+	return renderSection(t, "latest_reviews", c)
 }
 
 func TestLatestReviewsSection(t *testing.T) {
 	doc := `[{"stars":5,"stars_text":"5 out of 5","name":"Sam","entry":"Cedar <Hall>","href":"/places/cedar-hall","body":"Lovely."},
 {"stars":3,"stars_text":"3 out of 5","name":"Lee","entry":"Birch House","href":"/places/birch-house","body":"Fine."}]`
-	out, limit := renderLatest(t, nil, doc)
-	if fmt.Sprint(limit) != "6" {
-		t.Errorf("default limit %v", limit)
-	}
+	out := renderLatest(t, nil, doc)
 	for _, want := range []string{`<section class="lst lst-latest">`, `<h2>Latest reviews</h2>`, `<ul class="lst-reviews">`,
 		`<li><p class="lst-stars" aria-label="5 out of 5">5 out of 5</p><a href="/places/cedar-hall">Cedar &lt;Hall&gt;</a><p>Lovely.</p></li>`,
 		`<a href="/places/birch-house">Birch House</a>`} {
@@ -178,15 +143,34 @@ func TestLatestReviewsSection(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
 	}
-	if _, limit := renderLatest(t, map[string]any{"limit": 3}, doc); fmt.Sprint(limit) != "3" {
-		t.Errorf("limit from content = %v", limit)
-	}
 	for _, empty := range []string{"[]", ""} {
-		if got, _ := renderLatest(t, nil, empty); strings.TrimSpace(got) != "" {
+		if got := renderLatest(t, nil, empty); strings.TrimSpace(got) != "" {
 			t.Errorf("empty list %q rendered %q", empty, got)
 		}
 	}
 	if strings.Contains(out, "@") {
 		t.Error("address in output")
+	}
+}
+
+func TestLatestLimit(t *testing.T) {
+	for in, want := range map[any]int{nil: 6, 3: 3, 4.0: 4, "5": 5, " 7 ": 7, "x": 6, true: 6} {
+		if got := latestLimit(in); got != want {
+			t.Errorf("latestLimit(%v) = %d, want %d", in, got, want)
+		}
+	}
+}
+
+func TestFillReviewsLeavesUnavailableBlocksAlone(t *testing.T) {
+	blocks := []sdk.Block{
+		{Type: reviewsSectionType, Content: map[string]any{"entry": "bad id!"}},
+		{Type: reviewsSectionType, Hidden: true, Content: map[string]any{"entry": "e1"}},
+		{Type: "other"},
+	}
+	fillReviews(blocks)
+	for i, b := range blocks {
+		if _, has := b.Content["lst"]; has {
+			t.Errorf("block %d got a view model", i)
+		}
 	}
 }

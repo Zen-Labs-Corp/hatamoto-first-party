@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"html/template"
 	"os"
 	"path/filepath"
@@ -38,19 +37,6 @@ func stubPayment(id string, args ...any) string {
 	return map[string]string{"price": "425000", "deposit": "10", "rate": "5", "years": "25", "monthly": "£2,236"}[field]
 }
 
-// reviewsStub is the answer of the reviews func stub: the JSON text for a kind
-// ("entry" or "latest") and argument; the empty text means no answer.
-var reviewsStub = func(kind string, arg any) string { return "" }
-
-// fromJSONStub decodes func text like the host's fromJSON; "" gives nil.
-func fromJSONStub(s string) any {
-	var v any
-	if s == "" || json.Unmarshal([]byte(s), &v) != nil {
-		return nil
-	}
-	return v
-}
-
 // parseSection parses sections/<name>.html with the plugin funcs stubbed.
 func parseSection(t *testing.T, file string) *template.Template {
 	t.Helper()
@@ -58,8 +44,6 @@ func parseSection(t *testing.T, file string) *template.Template {
 		"plugin_listings_geo":              func(v any) string { return geoStub(v) },
 		"plugin_listings_payment":          stubPayment,
 		"plugin_listings_credit_statement": func() string { return creditStatementStub },
-		"plugin_listings_reviews":          func(kind string, arg any) string { return reviewsStub(kind, arg) },
-		"fromJSON":                         fromJSONStub,
 	}).ParseFiles(file)
 	if err != nil {
 		t.Fatalf("%s does not parse: %v", file, err)

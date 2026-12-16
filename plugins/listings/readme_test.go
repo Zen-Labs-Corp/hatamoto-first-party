@@ -463,7 +463,7 @@ func TestReadmeAndChangelogCoverReviews(t *testing.T) {
 		}
 	}
 	readme := readFile(t, "README.md")
-	for _, key := range []string{"## Reviews", "listing_reviews", "latest_reviews", "plugin/listings/listing_reviews", "confirm link", "manage link", "review_hold", "Only the site owner removes", "review_dash_path", "lst_reviews", "56 KiB", "`rating <entry id>`"} {
+	for _, key := range []string{"## Reviews", "listing_reviews", "latest_reviews", "confirm link", "manage link", "review_hold", "Only the site owner removes", "review_dash_path", "lst_reviews", "56 KiB", "`rating <entry id>`"} {
 		if !strings.Contains(readme, key) {
 			t.Errorf("README does not mention %s", key)
 		}

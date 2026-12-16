@@ -542,11 +542,11 @@ func readFile(t *testing.T, name string) string {
 }
 
 // TestManifestRenderPage pins the section scope: only pages holding a
-// listing_search, listing_map or listing_alerts section call render.page (no page_paths, so core caches every
+// listing_search, listing_map, listing_alerts, listing_submit, listing_reviews or latest_reviews section call render.page (no page_paths, so core caches every
 // other page), and the section template ships in the same release.
 func TestManifestRenderPage(t *testing.T) {
 	m := loadManifest(t)
-	if !m.RenderPage.FullBlocks || !slices.Equal(m.RenderPage.Sections, []string{"listing_search", "listing_map", "listing_alerts", "payment_estimate", "contributor_dashboard", "listing_submit", "placement_plans", "placed_entries"}) {
+	if !m.RenderPage.FullBlocks || !slices.Equal(m.RenderPage.Sections, []string{"listing_search", "listing_map", "listing_alerts", "payment_estimate", "contributor_dashboard", "listing_submit", "placement_plans", "placed_entries", "listing_reviews", "latest_reviews"}) {
 		t.Errorf("render_page = %+v", m.RenderPage)
 	}
 	wantQuery := []string{"q", "min", "max", "area", "type", "sort", "page", "f1", "f2", "f3", "f4", "f5", "f6", "view", "t", "near"}
@@ -617,8 +617,8 @@ func TestManifestBuilderSources(t *testing.T) {
 // the counts it states are the manifest's.
 func TestManifestMatchesSuggestContract(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Routes) != 56 || len(m.Settings.Properties) != 73 || len(m.RenderPage.Sections) != 8 {
-		t.Errorf("routes %d, settings %d, sections %d; want 56, 73, 8", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections))
+	if len(m.Routes) != 56 || len(m.Settings.Properties) != 73 || len(m.RenderPage.Sections) != 10 {
+		t.Errorf("routes %d, settings %d, sections %d; want 56, 73, 10", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections))
 	}
 	contract := readFile(t, "CONTRACT.md")
 	for _, want := range []string{"The manifest has 37 routes after this part", "The manifest has 62 settings after this part"} {

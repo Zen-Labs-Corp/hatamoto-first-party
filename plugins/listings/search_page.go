@@ -36,7 +36,8 @@ func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 	if hasMapBlock {
 		trackMapPage(p)
 	}
-	if !hasSearch && !hasMapBlock && !hasAlerts && !hasDash && !hasSubmit && !hasPlans && !hasPlaced {
+	hasReviews := visible(reviewsSectionType) || visible(latestSectionType)
+	if !hasSearch && !hasMapBlock && !hasAlerts && !hasDash && !hasSubmit && !hasPlans && !hasPlaced && !hasReviews {
 		return p, nil
 	}
 	s := loadSettings()
@@ -60,6 +61,9 @@ func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 	}
 	if hasPlaced {
 		fillPlaced(p, blocks, s)
+	}
+	if hasReviews {
+		fillReviews(blocks)
 	}
 	if hasMapBlock {
 		fillMaps(p, blocks, s, areas)
