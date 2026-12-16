@@ -62,7 +62,11 @@ func searchView(path string, spec searchSpec, q searchQuery, res searchResult, h
 	view["views"] = views
 	cards := make([]map[string]any, 0, len(res.Rows))
 	for _, r := range res.Rows {
-		cards = append(cards, cardView(r, spec, archive))
+		c := cardView(r, spec, archive)
+		if q.Near != nil {
+			nearView(c, r, spec, *q.Near, s)
+		}
+		cards = append(cards, c)
 	}
 	view["cards"] = cards
 	if p := pagerView(path, spec, q, res.Total, t); p != nil {
@@ -70,6 +74,12 @@ func searchView(path string, spec searchSpec, q searchQuery, res searchResult, h
 	}
 	if spec.RankingPath != "" && t["ranking"] != "" {
 		view["ranking_href"], view["ranking_text"] = spec.RankingPath, t["ranking"]
+	}
+	if spec.NearMe && hasMap && t["near"] != "" {
+		view["near_button"], view["near_label"], view["near_value"] = true, t["near"], ""
+		if q.Near != nil {
+			view["near_value"] = nearText(*q.Near)
+		}
 	}
 	if res.Total == 0 {
 		view["none_text"] = t["none"]
@@ -91,7 +101,12 @@ func hrefFor(path string, spec searchSpec, q searchQuery, drop string) string {
 			v.Set(f.Key, val)
 		}
 	}
-	if q.Sort != "" && q.Sort != spec.Sort {
+	if q.Near != nil {
+		v.Set("near", nearText(*q.Near))
+		if q.Sort != "" && q.Sort != "distance" { // with a point the nearest is the default
+			v.Set("sort", q.Sort)
+		}
+	} else if q.Sort != "" && q.Sort != spec.Sort {
 		v.Set("sort", q.Sort)
 	}
 	if q.View == "list" || q.View == "map" {
@@ -330,4 +345,17 @@ func ratingView(c map[string]any, r searchRow, t map[string]string) {
 	c["rating"] = strconv.FormatFloat(avg, 'f', 1, 64)
 	c["stars"] = strings.Repeat("★", full) + strings.Repeat("☆", 5-full)
 	c["rating_count"] = strings.ReplaceAll(t["rating_count"], "{n}", groupDigits(r.RatingCount))
+}
+
+// nearView adds the distance of a card, measured to the public point of the
+// entry, so the number never reveals a precision the entry does not publish.
+// The stored point is not put in the view.
+func nearView(c map[string]any, r searchRow, spec searchSpec, near [2]float64, s settings) {
+	if r.Lat == nil || r.Lng == nil {
+		return
+	}
+	lat, lng, _ := publicPoint(r.ID, *r.Lat, *r.Lng, r.Precision, s.AreaRadiusM)
+	if d := distanceText(greatCircleM(near[0], near[1], lat, lng), spec); d != "" {
+		c["distance"] = d
+	}
 }

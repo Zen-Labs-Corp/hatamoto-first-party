@@ -26,9 +26,10 @@ type cond struct {
 
 // searchSQL is the filter of one search section, ready to become statements.
 type searchSQL struct {
-	Base  []cond // hidden, archived and fixed: never dropped
-	User  []cond // one per active visitor filter, q first, then the spec order
-	Order string // chosen from a fixed map by sort id, never from input
+	Base  []cond      // hidden, archived and fixed: never dropped
+	User  []cond      // one per active visitor filter, q first, then the spec order
+	Order string      // chosen from a fixed map by sort id, never from input
+	Near  *[2]float64 // visitor point: adds the dist column the distance order reads
 	cols  [5]string
 	deps  map[string][]string // parent filter key -> its dependents' keys
 }
@@ -41,6 +42,7 @@ var orders = map[string]string{
 	"price_desc": "price_minor DESC NULLS LAST, entity_id",
 	"rating":     "rating_avg DESC NULLS LAST, rating_count DESC, entity_id",
 	"reviews":    "rating_count DESC, rating_avg DESC NULLS LAST, entity_id",
+	"distance":   "dist ASC NULLS LAST, entity_id",
 }
 
 const archiveNewest = "COALESCE(price_changed_at, listed_at) DESC, entity_id"
@@ -80,8 +82,8 @@ func statusCond(list []string, not bool) cond {
 
 // buildSearch turns the spec and the accepted query into conditions.
 func buildSearch(spec searchSpec, q searchQuery, s settings, archive bool) searchSQL {
-	b := searchSQL{Order: orders["newest"]}
-	if o, ok := orders[q.Sort]; ok {
+	b := searchSQL{Order: orders["newest"], Near: q.Near}
+	if o, ok := orders[q.Sort]; ok && (q.Sort != "distance" || q.Near != nil) {
 		b.Order = o
 	}
 	if archive && (q.Sort == "newest" || q.Sort == "") {
@@ -293,6 +295,10 @@ func (b searchSQL) pageSQL(limit, offset int) (string, []any) {
 		col[i] = a.add(c)
 	}
 	lim, off := a.add(limit), a.add(offset)
+	from, point := "lst_entries", ""
+	if b.Near != nil {
+		from, point = b.geoRows(&a), ", 'lat', x.lat, 'lng', x.lng, 'precision', x.location_precision"
+	}
 	sql := `SELECT jsonb_build_object(
  'total', (SELECT count(*) FROM lst_entries WHERE ` + w + `),
  'rows', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', x.entity_id, 'name', x.name, 'status', x.status,
@@ -300,8 +306,8 @@ func (b searchSQL) pageSQL(limit, offset int) (string, []any) {
     'path', x.path, 'photo', x.photo, 'area_id', x.area_id,
     'address', x.facets -> ` + col[0] + `::text, 'town', x.facets -> ` + col[1] + `::text, 'postcode', x.facets -> ` + col[2] + `::text,
     'qualifier', x.facets -> ` + col[3] + `::text, 'period', x.facets -> ` + col[4] + `::text,
-    'rating_avg', x.rating_avg, 'rating_count', x.rating_count) ORDER BY ` + qualify(b.Order, "x") + `)
-  FROM (SELECT * FROM lst_entries WHERE ` + w + ` ORDER BY ` + b.Order + ` LIMIT ` + lim + `::int OFFSET ` + off + `::int) x), '[]'::jsonb))`
+    'rating_avg', x.rating_avg, 'rating_count', x.rating_count` + point + `) ORDER BY ` + qualify(b.Order, "x") + `)
+  FROM (SELECT * FROM ` + from + ` WHERE ` + w + ` ORDER BY ` + b.Order + ` LIMIT ` + lim + `::int OFFSET ` + off + `::int) x), '[]'::jsonb))`
 	return sql, a.args
 }
 
@@ -314,14 +320,28 @@ func (b searchSQL) mapSQL(limit int) (string, []any) {
 	var a argList
 	w := where(&a, b.Base, b.User)
 	lim := a.add(limit)
+	geo := b.geoRows(&a)
 	sql := `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x.entity_id, 'path', x.path, 'price_minor', x.price_minor,
     'currency', x.currency, 'precision', x.location_precision, 'lat', x.lat, 'lng', x.lng) ORDER BY ` + qualify(b.Order, "x") + `), '[]'::jsonb)
-FROM (SELECT * FROM (SELECT e.*,
-    CASE WHEN e.latitude IS NOT NULL AND e.longitude IS NOT NULL THEN e.latitude ELSE g.latitude END AS lat,
-    CASE WHEN e.latitude IS NOT NULL AND e.longitude IS NOT NULL THEN e.longitude ELSE g.longitude END AS lng
-  FROM lst_entries e LEFT JOIN lst_geocode g ON e.address_hash <> '' AND g.address_hash = e.address_hash) j
+FROM (SELECT * FROM ` + geo + `
   WHERE ` + w + ` AND j.lat IS NOT NULL AND j.lng IS NOT NULL ORDER BY ` + b.Order + ` LIMIT ` + lim + `::int) x`
 	return sql, a.args
+}
+
+// geoRows is the aliased (j) set of entries with their point, the manual pair
+// when both coordinates are set, else the cached geocode pair. With a visitor
+// point it also has dist, a flat-earth distance in degrees that only orders
+// rows (no row shows it); rows without a point have a NULL dist.
+func (b searchSQL) geoRows(a *argList) string {
+	const rows = `(SELECT e.*,
+    CASE WHEN e.latitude IS NOT NULL AND e.longitude IS NOT NULL THEN e.latitude ELSE g.latitude END AS lat,
+    CASE WHEN e.latitude IS NOT NULL AND e.longitude IS NOT NULL THEN e.longitude ELSE g.longitude END AS lng
+  FROM lst_entries e LEFT JOIN lst_geocode g ON e.address_hash <> '' AND g.address_hash = e.address_hash) j`
+	if b.Near == nil {
+		return rows
+	}
+	la, ln := a.add(b.Near[0])+"::float8", a.add(b.Near[1])+"::float8"
+	return "(SELECT j.*, sqrt(power(j.lat - " + la + ", 2) + power((j.lng - " + ln + ") * cos(radians(" + la + ")), 2)) AS dist FROM " + rows + ") j"
 }
 
 // qualify prefixes the columns of an order clause with a table alias.
@@ -377,6 +397,9 @@ type searchRow struct {
 	Period             any      `json:"period"`
 	RatingAvg          *float64 `json:"rating_avg"`
 	RatingCount        int      `json:"rating_count"`
+	Lat                *float64 `json:"lat"` // only with a visitor point; never shown
+	Lng                *float64 `json:"lng"`
+	Precision          string   `json:"precision"`
 }
 
 // searchResult is the document pageSQL answers.

@@ -319,3 +319,42 @@ func TestPGSearchRating(t *testing.T) {
 		t.Errorf("hand query = %v", want)
 	}
 }
+
+// TestPGSearchNear: the distance order puts the nearest point first and rows
+// without a point last; the manual pair wins over a cached geocode pair.
+func TestPGSearchNear(t *testing.T) {
+	e := dirFixture(t)
+	seed(t, e, `UPDATE lst_entries SET latitude = 52.10, longitude = -1.90 WHERE entity_id = 'l1'`)
+	seed(t, e, `UPDATE lst_entries SET latitude = 52.50, longitude = -1.90 WHERE entity_id = 'l2'`)
+	seed(t, e, `UPDATE lst_entries SET address_hash = 'h3' WHERE entity_id = 'l3'`)
+	seed(t, e, `INSERT INTO lst_geocode (address_hash, latitude, longitude) VALUES ('h3', 52.30, -1.90)`)
+	props := map[string]any{"sort": map[string]any{"options": []any{"newest", "distance"}}}
+	for name, c := range map[string]struct {
+		query map[string]string
+		want  []string
+	}{
+		"from the south": {map[string]string{"near": "52.0,-1.9"}, []string{"l1", "l3", "l2", "l4"}},
+		"from the north": {map[string]string{"near": "52.6,-1.9"}, []string{"l2", "l3", "l1", "l4"}},
+		"no point":       {map[string]string{"sort": "distance"}, []string{"l1", "l2", "l3", "l4"}},
+	} {
+		if got := runDir(t, props, c.query); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+	s := loadSettings()
+	spec := parseSpec(props, s)
+	q := readQuery(map[string]string{"near": "52.0,-1.9"}, spec, nil)
+	sql, args := buildSearch(spec, q, s, false).pageSQL(2, 1)
+	var res searchResult
+	if err := dbJSON(sql, &res, args...); err != nil {
+		t.Fatal(err)
+	}
+	if res.Total != 4 || len(res.Rows) != 2 || res.Rows[0].ID != "l3" || res.Rows[0].Lat == nil || *res.Rows[0].Lat != 52.30 {
+		t.Errorf("page 2: %+v", res)
+	}
+	msql, margs := buildSearch(spec, q, s, false).mapSQL(10)
+	var pts []mapRow
+	if err := dbJSON(msql, &pts, margs...); err != nil || len(pts) != 3 || pts[0].ID != "l1" || pts[2].ID != "l2" {
+		t.Errorf("map order: %v %+v", err, pts)
+	}
+}

@@ -33,7 +33,7 @@ var sortIDs = []string{"newest", "oldest", "price_asc", "price_desc"}
 
 // extraSortIDs are the sort orders a section may list besides sortIDs; they are
 // never offered unless the section lists them.
-var extraSortIDs = []string{"rating", "reviews"}
+var extraSortIDs = []string{"rating", "reviews", "distance"}
 
 // defaultText are the words of the section; the text prop overrides them.
 var defaultText = map[string]string{
@@ -42,7 +42,7 @@ var defaultText = map[string]string{
 	"grid": "Grid", "list": "List", "map": "Map", "map_note": "The map needs JavaScript.", "prev": "Previous", "next": "Next",
 	"count": "{n} entries", "count_one": "1 entry", "none": "No entries match. Try:",
 	"reduced": "Reduced", "enquire": "", "similar": "See similar entries",
-	"rating": "Best rated", "reviews": "Most reviewed", "no_reviews": "No reviews yet", "rating_count": "({n})",
+	"rating": "Best rated", "reviews": "Most reviewed", "distance": "Nearest", "near": "Use my location", "km": "{d} km", "mi": "{d} mi", "no_reviews": "No reviews yet", "rating_count": "({n})",
 	"ranking": "How results are ranked",
 	"alert":   "Email me new matches", "alert_email": "Your email", "alert_daily": "Daily", "alert_instant": "Instant",
 	"alert_create": "Create alert", "alert_note": "Check your inbox to confirm. Nothing is sent until you do.",
@@ -94,6 +94,8 @@ type searchSpec struct {
 	Ratings     bool     // cards show the rating (prop ratings)
 	RankingPath string   // site path of the page that explains the ranking (text.ranking_path)
 	QFields     []string // columns the search text looks at: address, name, text
+	NearMe      bool     // the form offers the near-me button (prop near)
+	Units       string   // distance unit on cards: km or mi (prop units)
 }
 
 var tones = map[string]bool{"neutral": true, "positive": true, "warning": true, "muted": true}
@@ -124,6 +126,11 @@ func parseSpec(content map[string]any, s settings) searchSpec {
 	spec.Filters = parseFilters(content["filters"])
 	spec.QFields = parseQFields(content["q_fields"])
 	spec.Ratings = content["ratings"] == true
+	spec.NearMe = content["near"] == true
+	spec.Units = "km"
+	if u, _ := content["units"].(string); u == "mi" {
+		spec.Units = u
+	}
 	spec.Fixed = parseFixed(content["fixed"])
 	spec.Sorts, spec.Sort = parseSort(content["sort"])
 	if m, ok := content["labels"].(map[string]any); ok {
@@ -479,7 +486,8 @@ type searchQuery struct {
 	Vals map[string]string // filter key -> accepted raw value
 	Sort string
 	Page int
-	View string // grid | list | map
+	View string      // grid | list | map
+	Near *[2]float64 // visitor point (lat, lng), 3 decimals; never logged or stored
 }
 
 // readQuery keeps a value only when the spec allows it; everything else is
@@ -501,9 +509,22 @@ func readQuery(q map[string]string, spec searchSpec, areaIDs map[string]bool) se
 			delete(out.Vals, f.Key)
 		}
 	}
+	if slices.Contains(spec.Sorts, "distance") {
+		out.Near = parseNear(q["near"])
+	}
+	sortSet := false
 	for _, id := range spec.Sorts {
 		if q["sort"] == id {
-			out.Sort = id
+			out.Sort, sortSet = id, true
+		}
+	}
+	switch {
+	case out.Near != nil && !sortSet:
+		out.Sort = "distance"
+	case out.Near == nil && out.Sort == "distance":
+		out.Sort = "newest" // the default is the nearest but there is no point
+		if i := slices.IndexFunc(spec.Sorts, func(id string) bool { return id != "distance" }); i >= 0 {
+			out.Sort = spec.Sorts[i]
 		}
 	}
 	if v := q["view"]; v == "list" || v == "map" {
