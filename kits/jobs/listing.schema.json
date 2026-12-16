@@ -202,7 +202,6 @@
       "apply_url": {
         "type": "string",
         "title": "Apply link",
-        "x-hm-group": "Apply",
         "format": "uri"
       },
       "body": {

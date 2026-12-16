@@ -80,9 +80,9 @@ Name "Companies", title "Company", `url_pattern` `/companies/{slug}`, `x-schema-
 
 | Name | Value | Owner | Notes |
 |---|---|---|---|
-| `home` | theme `search_hero`; builder `ext.listings.featured`, `ext.listings.latest`; calls to action | jobs-kit | `search_hero` ships with realty-theme-jobs |
+| `home` | theme `search_hero`; builder `ext.listings.featured`, `ext.listings.latest`, both with `filter_attr` `status` and `filter_value` `open`; calls to action | jobs-kit | `search_hero` ships with realty-theme-jobs |
 | `jobs` | `listing_search`: `fixed` `{status:["open"]}`, sort default `newest`, `q_attrs` `["company_name","location"]`, filters `f1` category select `options:"auto"`, `f2` workplace select, `f3` employment_type select, `f4` seniority select | jobs-kit | closed and filled jobs are hidden by `fixed`, not by `archived_statuses` |
-| `jobs` filters | `f5` kind `range_at_least` on `salary_min` and `salary_max`; `f6` kind `within_days`; `type` kind `multi` on `remote_regions` | listings-fit | kinds are section 6 additions |
+| `jobs` filters | `f5` kind `range_at_least` with `attr` `salary_min` and `attr_max` `salary_max`; `f6` kind `within_days`; `type` kind `multi` on `remote_regions` | listings-fit | kinds are section 6 additions |
 | `remote-jobs` | `listing_search` with `fixed` `{status:["open"], workplace:["remote"]}` | jobs-kit | |
 | `companies` | company archive | jobs-kit | |
 | `post-a-job` | `placement_plans` prop `kind` `credits`, then `listing_submit` | jobs-kit | |
@@ -119,11 +119,11 @@ Neutral names appended to `listings`; a later part copies these rows into a new 
 | `listing_submit` prop `fields` | `[{attr, kind, label, required, options?, max?}]`, kinds `text textarea select multi number date url bool` | listings-submit | the form of the post page |
 | `listing_submit` prop `fixed` | attr to value, set on every new entry | listings-submit | `status` `open` |
 | `listing_submit` prop `days_attr` | date attr set to today plus the plan days | listings-submit | `valid_through` |
-| setting `review_first` | enum `off first every`, default `first` | listings-submit | |
-| run `publish_entries` | cron-started (cron `publish`, every 1m), no inputs; `standing_approval` `{fields:[status, valid_through, featured, featured_until], schemas:[listing], max_per_hour:200, read_store:true, create:{schemas:[listing], max_per_hour:60}}` | listings-submit | |
+| setting `submit_hold` | enum `none first all`, default `first`; holds submitted entries for owner review (not the customer review settings) | listings-submit | `none` publishes on its own, `first` holds a contributor's first entry, `all` holds every entry |
+| run `publish_entries` | cron-started (cron `publish`, every 1m), no inputs; `standing_approval` `{fields:[status, valid_through, featured, featured_until], schemas:[listing], max_per_hour:200, read_store:true, create:{schemas:[listing], max_per_hour:60, link_fields:[apply_url]}}` | listings-submit | `link_fields` lets a link-mode post publish on its own: core refuses auto-create of an entry with a URL unless the field is listed, and it only accepts a plain `type`/`format`/`title`/`description` definition, so `apply_url` carries no `x-hm-group`; expiry covers only entries the run created, so a batch holding an owner-authored entry waits for review as a whole: listings-submit confirms this with a host test |
 | cron `publish` | every 1m; stages creates and expiry (status `closed` at `days_attr`) | listings-submit | |
 | `POST /c/entry/{id}/{action}` | `close`, `renew` (one credit) | listings-submit | |
-| table `lst_entry_owners` (migration `106_entry_owners.sql`) | entry id, contributor id, submission id, ends_at | listings-submit | |
+| table `lst_entry_expiry` (migration `106_entry_expiry.sql`) | entry id, ends_at | listings-submit | ownership stays in approved claims of method `submission`: the contributor dashboard and manager checks read claims, so this table holds only expiry data and no contributor id |
 | `placement_plans` prop `kind` value `credits` | plans that sell entry credits | listings-packages | |
 | table `lst_credits` (migration `107_credits.sql`) | ledger: contributor, delta, reason, placement or plan ref | listings-packages | |
 | Stripe metadata `credit_id` | set on a credits Checkout Session beside the shipped `placement_id` | listings-packages | |
@@ -131,15 +131,18 @@ Neutral names appended to `listings`; a later part copies these rows into a new 
 | setting `stripe_tax` / `stripe_invoices` | bool, default off; `automatic_tax` / `invoice_creation` | listings-packages | |
 | `contributor_dashboard` prop `stages` | `[{id, label}]`, at most 8, ids `[a-z][a-z0-9_]{0,31}`, first is initial | listings-responses | |
 | table `lst_responses` (migration `108_responses.sql`) | enquiry id, entry id, stage, note; gone when the core submission is purged | listings-responses | |
-| permission `forms.files.link` | `forms.file_link {submission_id, field, ttl_s: 604800}` returns `{url, expires_at}`; needs `forms.read`, present; existing installs re-grant | listings-responses | the CV link |
+| permission `forms.files.link` | `forms.file_link {submission_id, field, ttl_s: 604800}` returns `{url, expires_at}`; needs `forms.read`, present; existing installs re-grant | listings-responses | the CV link; core code floors the sdk at 0.32 while its docs say 0.34, listings is `^0.33`, so listings-responses checks the floor against the core pin |
 | setting `response_digest_default` | enum `instant daily`, default `instant` | listings-responses | |
 | `POST /responses/{id}/{action}` | `stage`, `note`, `decline`, `link` (re-mint) | listings-responses | one route instead of several |
 | `GET /responses.csv` | session-checked | listings-responses | |
 | `GET /out/{entry}` | counted 302 to the entry's link attr, `utm_source` added | listings-responses | `apply_url` |
 | filter kind `within_days` | entries published in the last N days | listings-fit | |
-| filter kind `range_at_least` | a min/max attr pair whose range reaches the value | listings-fit | |
-| filter kind `multi` | any of several values | listings-fit | |
+| filter kind `range_at_least` | a min/max attr pair whose range reaches the value; props `attr` (min) and `attr_max` | listings-fit | |
+| filter kind `multi` | any of several values, sent as one comma list in the query key, at most 8 values | listings-fit | the host keeps only the first value of a repeated key, so the list is one value |
 | structured data: amount range | min/max/currency/period attrs become `MonetaryAmount` | listings-fit | |
+| structured data: entry name as title | copies `name` to `title` for root types that take `title` | listings-fit | |
+| structured data: organization from a name attr or a ref | the `company_name` attr, or the `company` ref, becomes an `Organization` under `hiringOrganization` | listings-fit | job use |
+| structured data: remote regions and direct apply | remote region values become `applicantLocationRequirements`; an `apply_mode` of `on_site` gives `directApply` | listings-fit | |
 | structured data: no `offers` | enrich adds no `offers` to root types that take none | listings-fit | |
 | structured data: place and remote | location attrs become `Place`; a remote value gives `jobLocationType` `TELECOMMUTE` | listings-fit | |
 | `GET /feed.xml` | open entries feed | listings-fit | |

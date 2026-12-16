@@ -57,6 +57,11 @@ if grep -Eq '^ok +schema shape' <<<"$out"; then ok A2 "schema shape (scripts/che
 if grep -Eq '^ok +kit check' <<<"$out"; then ok A3 "kit check, forms (scripts/check-kit.sh step 2)"; else bad A3 "$(grep -A3 'kit check' <<<"$out" || echo "$out")"; fi
 rm -rf "$t"
 
+# apply_url must stay a plain link field (core's link_fields rule): only these keys
+jq -e '.schema.properties.apply_url | keys == ["description", "format", "title", "type"] or keys == ["format", "title", "type"]' "$ls" >/dev/null \
+  || bad A2b "apply_url may hold only type, format, title, description"
+grep -q 'link_fields:\[apply_url\]' "$c" || bad A2b "publish_entries create needs link_fields [apply_url]"
+
 # A3 extra: limits core does not enforce for this contract
 p=$(jq -r '.[] | . as $fm | $fm.slug as $slug
   | ([$fm.fields[] | select(.type == "file") | .validation.max_mb // 10] | add // 0) as $mb
@@ -77,12 +82,29 @@ w=$(col1 "$c" 6 | grep -iE 'job|employer|candidate|\bcv\b|salary|hiring|hire|res
 
 # A5: against listings: no new section, key or cookie; known sections; route and migration budgets
 p=""
-b=$(col1 "$c" 6 | grep -iE '^ *(query key|cookie|section)' || true)
-[ -z "$b" ] || p="section 6 claims a section, query key or cookie: $b"
+# section 6 backticked tokens: a route-shaped one (after an optional method) missing from plugin.json is a new route;
+# a token of a row not owned by listings must not be a shipped cookie or page_query name
+newr=""
+while IFS='|' read -r own cell; do
+  own=${own// /}
+  while read -r tok; do
+    [ -n "$tok" ] || continue
+    tok=${tok#GET }; tok=${tok#POST }
+    if [[ "$tok" == /* ]]; then
+      jq -e --arg t "$tok" '[.routes[].path] | index($t)' "$P" >/dev/null && known=1 || known=0
+      if [ "$own" = listings ]; then
+        [ "$known" = 1 ] || p="$p"$'\n'"listings row names route $tok, not in plugin.json routes"
+      elif [ "$known" = 0 ]; then newr="$newr"$'\n'"$tok"
+      fi
+    elif [ "$own" != listings ] && jq -e --arg t "$tok" '(.cookies + .page_query) | index($t)' "$P" >/dev/null; then
+      p="$p"$'\n'"new token $tok equals a shipped cookie or page_query name"
+    fi
+  done < <(grep -o '`[^`]*`' <<<"$cell" | tr -d '`')
+done < <(awk -F'|' '/^## /{on = ($0 ~ /^## 6\./)} on && /^\| / && !/^\| Name / && !/^\|---/ { print $4 "|" $2 }' "$c")
 while read -r tok; do
   jq -e --arg t "$tok" '.render_page.sections | index($t)' "$P" >/dev/null || p="$p"$'\n'"section 4 names $tok, not in render_page.sections"
 done < <(awk '/^## 4\./ { on = 1; next } /^## / { on = 0 } on' "$c" | grep -oE '`(listing_[a-z_]+|contributor_dashboard|placement_plans|payment_estimate)`' | tr -d '`' | sort -u)
-n=$(col1 "$c" 6 | grep -cE '^ *`?(GET|POST) ' || true)
+n=$(printf '%s\n' "$newr" | grep -c . || true)
 r=$(jq '.routes | length' "$P")
 [ $((n + r)) -le 64 ] || p="$p"$'\n'"routes $r + $n exceed 64"
 for m in $(col1 "$c" 6 | grep -oE '[0-9]{3}_[a-z_]+\.sql'); do
@@ -115,7 +137,7 @@ done < <(awk -F'|' '/^## /{on = ($0 ~ /^## 3\./)} on && /^\| `/ { s = $2; gsub(/
 [ -z "$p" ] && ok A6 "contract sections 2 and 3 match the schemas and forms.json" || bad A6 "${p#$'\n'}"
 
 # no en or em dash, and no private path, in the contract sources
-files=("$c" "$ls" "$cs" "$f" "$d/check-contract.sh")
+files=("$d"/*)
 if LC_ALL=C grep -nP '\xe2\x80[\x93\x94]' "${files[@]}" >/dev/null; then bad dash "en or em dash found"; else ok dash "no en or em dash"; fi
 priv="\.p""i/|Goland""Projects|/ho""me/"
 if grep -nE "$priv" "${files[@]}" >/dev/null; then bad priv "private path found"; else ok priv "no private path"; fi
