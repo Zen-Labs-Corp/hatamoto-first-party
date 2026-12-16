@@ -256,6 +256,9 @@ func stepOptions(f filterSpec, selected string, raw json.RawMessage) []option {
 		}
 		return math.Floor(lo / step), math.Floor(hi / step)
 	}
+	if hi/step >= 1e12 {
+		return nil // no option that large fits decimalText
+	}
 	first, last := bounds()
 	if n := last - first + 1; n > maxAutoOptions {
 		step *= math.Ceil(n / maxAutoOptions)
@@ -274,8 +277,8 @@ func stepOptions(f filterSpec, selected string, raw json.RawMessage) []option {
 		}
 		opts = append(opts, option{Value: x, Text: text, Label: optionLabelText(tmpl, groupThousands(text, f.Thousands), 0)})
 	}
-	for i := first; i <= last && len(opts) < maxAutoOptions; i++ {
-		add(i * step)
+	for k := 0.0; first+k <= last && len(opts) < maxAutoOptions; k++ {
+		add((first + k) * step)
 	}
 	if v, err := strconv.ParseFloat(selected, 64); err == nil && selected != "" {
 		add(v)
