@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"regexp"
 	"strings"
@@ -149,5 +150,16 @@ func TestJSONLDNoReviewItems(t *testing.T) {
 	}
 	if maxLDReviews != 5 {
 		t.Error("review cap")
+	}
+}
+
+// TestJSONLDRatingMatchesCard: the structured data and the card round one
+// average the same way (4.25 is 4.3 in both).
+func TestJSONLDRatingMatchesCard(t *testing.T) {
+	ldHost(t, placeRow(`{"type":"Service"}`, "4.25", "8"))
+	got := enrich(t, map[string]any{"@type": "WebPage", "name": "Harbour Hall"})
+	rating := got.Doc["aggregateRating"].(map[string]any)
+	if rating["ratingValue"] != 4.3 || fmt.Sprint(rating["ratingValue"]) != ratingText(4.25) {
+		t.Errorf("rating = %v, card text %s", rating, ratingText(4.25))
 	}
 }

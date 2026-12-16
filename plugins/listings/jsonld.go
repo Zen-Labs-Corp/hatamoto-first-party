@@ -83,7 +83,7 @@ func enrichListing(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 			add("openingHoursSpecification", hoursLD(r.LD.Hours))
 		}
 		if r.RatingCount >= 1 && r.RatingAvg != nil {
-			add("aggregateRating", map[string]any{"@type": "AggregateRating", "ratingValue": math.Round(*r.RatingAvg*10) / 10,
+			add("aggregateRating", map[string]any{"@type": "AggregateRating", "ratingValue": ratingValue(*r.RatingAvg),
 				"reviewCount": r.RatingCount, "bestRating": 5, "worstRating": 1})
 		}
 	}
