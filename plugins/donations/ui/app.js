@@ -127,7 +127,7 @@ async function saveOffline(e) {
   const body = {
     amount: $("#o-amount").value.trim(),
     date: $("#o-date").value,
-    for: $("#o-for").value,
+    for: $("#o-other").value.trim() || $("#o-for").value,
     method: $("#o-method").value,
     email,
     send_receipt: email !== "" && $("#o-receipt").checked,
