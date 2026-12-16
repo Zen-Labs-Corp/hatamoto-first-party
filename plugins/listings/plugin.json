@@ -511,6 +511,27 @@
       ]
     }
   ],
+  "runs": [
+    {
+      "name": "stage_suggestion",
+      "title": "Stage a suggested change or new entry",
+      "inputs": [
+        {
+          "name": "payload",
+          "label": "Prepared by the Listings admin (Edits or Submissions tab)",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "stages": ["fetch", "transform"],
+      "suggests": [
+        {
+          "schema": "listing",
+          "fields": ["summary", "body", "phone", "public_email", "website", "social", "hours", "hours_note", "features", "price_range", "categories"]
+        }
+      ]
+    }
+  ],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,

@@ -44,7 +44,20 @@ type manifestFile struct {
 		} `json:"params"`
 	} `json:"builder_sources"`
 	Funcs []string `json:"funcs"`
-	Cron  []struct {
+	Runs  []struct {
+		Name   string `json:"name"`
+		Inputs []struct {
+			Name     string `json:"name"`
+			Type     string `json:"type"`
+			Required bool   `json:"required"`
+		} `json:"inputs"`
+		Stages   []string `json:"stages"`
+		Suggests []struct {
+			Schema string   `json:"schema"`
+			Fields []string `json:"fields"`
+		} `json:"suggests"`
+	} `json:"runs"`
+	Cron []struct {
 		Name  string `json:"name"`
 		Every string `json:"every"`
 	} `json:"cron"`
@@ -446,6 +459,51 @@ func TestManifestWasmExports(t *testing.T) {
 	}
 	if !has("filter_jsonld_enrich") {
 		t.Error("no //go:wasmexport filter_jsonld_enrich")
+	}
+	if len(m.Runs) > 0 && !has("on_run_step") {
+		t.Error("runs are declared but there is no //go:wasmexport on_run_step")
+	}
+}
+
+// TestManifestRunsSuggests pins the stage_suggestion run: its one required
+// input, its stages, a suggests list equal to suggestAllow, no standing
+// approval, no cron, and the unchanged permissions.
+func TestManifestRunsSuggests(t *testing.T) {
+	m := loadManifest(t)
+	if len(m.Runs) != 1 || m.Runs[0].Name != "stage_suggestion" {
+		t.Fatalf("runs = %+v", m.Runs)
+	}
+	r := m.Runs[0]
+	if len(r.Inputs) != 1 || r.Inputs[0].Name != "payload" || r.Inputs[0].Type != "text" || !r.Inputs[0].Required {
+		t.Errorf("inputs = %+v", r.Inputs)
+	}
+	if !slices.Equal(r.Stages, []string{"fetch", "transform"}) {
+		t.Errorf("stages = %v", r.Stages)
+	}
+	if len(r.Suggests) != 1 || r.Suggests[0].Schema != suggestSchema || !slices.Equal(r.Suggests[0].Fields, suggestAllow) {
+		t.Errorf("suggests = %+v, want schema %s with %v", r.Suggests, suggestSchema, suggestAllow)
+	}
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var generic struct {
+		Runs []map[string]json.RawMessage `json:"runs"`
+	}
+	if err := json.Unmarshal(raw, &generic); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"cron", "standing_approval", "proposes"} {
+		if _, bad := generic.Runs[0][key]; bad {
+			t.Errorf("the run declares %q", key)
+		}
+	}
+	want := []string{"entities.read", "db", "settings", "log", "kv", "forms.read", "mail.send", "client.key", "http.fetch", "site.scripts", "builder.data"}
+	if !slices.Equal(m.Permissions, want) {
+		t.Errorf("permissions = %v, want %v", m.Permissions, want)
+	}
+	if m.Version != "0.9.0" || m.SDK != "^0.33" {
+		t.Errorf("version %s sdk %s", m.Version, m.SDK)
 	}
 }
 
