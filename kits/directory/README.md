@@ -5,7 +5,7 @@ read and write reviews, owners claim and manage their listing, and paid featured
 labelled. It uses the `listings` plugin, plus `form-alerts`, `subscriber-sync` and `share-buttons`,
 the `hinata` theme, three content types, four forms, 19 pages and a header and a footer menu. It
 needs a Hatamoto with the `kit.forms`, `kit.theme-settings`, `plugin.page-sections` and
-`plugin.suggest-edits` features (`sdk ^0.33`) and `listings` 0.9.0 or later. Plugin details:
+`plugin.suggest-edits` features (`sdk ^0.33`) and `listings` 0.12.0 or later. Plugin details:
 [listings](../../plugins/listings/README.md),
 [form-alerts](../../plugins/form-alerts/README.md),
 [subscriber-sync](../../plugins/subscriber-sync/README.md),
