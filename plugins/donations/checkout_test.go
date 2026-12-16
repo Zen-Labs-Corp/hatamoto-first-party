@@ -390,3 +390,22 @@ func TestCheckoutStaleCustomerFallsBackToEmail(t *testing.T) {
 		t.Error("stale customer id not cleared")
 	}
 }
+
+func TestCheckoutOtherRefusalKeepsCustomer(t *testing.T) {
+	h, f := checkoutEnv(t, "")
+	h.answer = func(c call) (string, error) { return `{"id":7,"customer":"cus_test_old"}`, nil }
+	f.answer = func(c fetched) ([2]string, bool) {
+		return [2]string{"400", `{"error":{"code":"parameter_invalid_integer"}}`}, true
+	}
+	if res := post(goodBody(url.Values{"freq": {"monthly"}})); res.Status == 303 {
+		t.Fatalf("res %+v", res)
+	}
+	if len(f.calls) != 1 {
+		t.Errorf("%d stripe calls, want no retry", len(f.calls))
+	}
+	for _, c := range h.calls {
+		if strings.Contains(c.sql, "stripe_customer_id = NULL") {
+			t.Error("customer id cleared on an unrelated refusal")
+		}
+	}
+}

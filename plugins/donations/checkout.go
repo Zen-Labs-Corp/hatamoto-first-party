@@ -115,7 +115,7 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 		Email: email, Frequency: freq, Customer: gift.Customer, Origin: origin, CancelPath: pathDonate + "?" + cancel.Encode(),
 	}
 	sessionID, pageURL, err := stripeCreateSession(s, in)
-	if errors.Is(err, errProviderRefused) && in.Customer != "" {
+	if errors.Is(err, errResourceMissing) && in.Customer != "" {
 		// The stored customer may be unknown to these keys: forget it and go on with the email.
 		if e := dbExec(clearCustomerSQL, email, in.Customer); e != nil {
 			logWarn("clear customer " + hostCode(e))
