@@ -32,6 +32,8 @@ const STRINGS = {
   noEnquiriesMatch: "No enquiries match.",
   saved: "Saved",
   confirmWord: (w) => `Confirm ${w}`,
+  bookTime: "Book a time",
+  appointment: "Appointment",
   save: "Save",
   pickTime: "Pick a date and time.",
   confirmSent: "Confirmation sent",
@@ -340,6 +342,10 @@ function statusSelect(it) {
   return sel;
 }
 
+// visitKinds keep "Confirm <visit>"; realtyKinds are the kinds the plugin's own forms send.
+const visitKinds = new Set(["", "viewing"]);
+const realtyKinds = new Set(["viewing", "info", "offer"]);
+
 function visitCell(it, visit) {
   const td = cell();
   if (it.confirmed_at) {
@@ -347,7 +353,8 @@ function visitCell(it, visit) {
     return td;
   }
   if (it.kind !== "viewing" && it.status === "closed") return td;
-  td.append(button(STRINGS.confirmWord(visit.toLowerCase()), () => {
+  const word = visitKinds.has(it.kind || "") ? STRINGS.confirmWord(visit.toLowerCase()) : STRINGS.bookTime;
+  td.append(button(word, () => {
     const when = el("input", { type: "datetime-local" });
     const save = button(STRINGS.save, () => {
       const at = isoWithOffset(when.value);
@@ -399,7 +406,8 @@ async function loadEnquiries() {
   enquiriesLoaded = true;
   say("");
   const visit = data.visit_label || "Viewing";
-  $("#enq-visit").textContent = visit;
+  const other = Object.keys(data.kinds || {}).some((k) => !realtyKinds.has(k));
+  $("#enq-visit").textContent = other ? STRINGS.appointment : visit;
   const entries = $("#enq-entry");
   if (!entries.filled) {
     entries.filled = true;
