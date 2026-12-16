@@ -1,4 +1,29 @@
-{{define "section-payment_estimate"}}{{$id := ""}}{{with .Content}}{{with .entry}}{{$id = printf "%v" .}}{{end}}{{end}}{{with $id}}{{with plugin_listings_payment $id "price"}}<section class="lst-pay" id="lst-pay" data-lst-pay="{{$id}}">
+{{define "section-payment_estimate"}}{{$id := ""}}{{$price := ""}}{{$full := false}}{{with .Content}}{{with .entry}}{{$id = printf "%v" .}}{{end}}{{with .price}}{{$price = .}}{{end}}{{if eq (printf "%v" .disclosure) "full"}}{{$full = true}}{{end}}{{end}}{{if plugin_listings_payment $id "credit_show" $price}}{{$months := plugin_listings_payment $id "credit_months" $price}}
+<section class="lst-pay lst-credit" id="lst-pay" data-lst-pay="{{$id}}">
+<h2 class="lst-pay-title">Representative example</h2>
+<form class="lst-pay-form" method="get" action="/p/listings/payment">
+<input type="hidden" name="disclosure" value="full">
+{{if $id}}<input type="hidden" name="entry" value="{{$id}}">{{else}}<input type="hidden" name="price" value="{{plugin_listings_payment $id "credit_price_input" $price}}">{{end}}
+<label class="lst-pay-field">Deposit <input type="number" name="deposit" min="{{plugin_listings_payment $id "credit_deposit_min" $price}}" max="{{plugin_listings_payment $id "credit_deposit_max" $price}}" step="1" value="{{plugin_listings_payment $id "credit_deposit_input" $price}}"></label>
+<label class="lst-pay-field">Term <select name="term">{{range $i := 12}}{{with plugin_listings_payment $id "credit_term" $price $i}}{{if eq . $months}}<option value="{{.}}" selected>{{.}} months</option>{{else}}<option value="{{.}}">{{.}} months</option>{{end}}{{end}}{{end}}</select></label>
+<button type="submit" class="lst-pay-go">Calculate</button>
+</form>
+<p class="lst-credit-item">{{plugin_listings_payment $id "credit_count" $price}} monthly payments of {{plugin_listings_payment $id "credit_monthly" $price}}{{with plugin_listings_payment $id "credit_last" $price}}, then {{.}}{{end}}</p>
+<dl class="lst-credit-list">
+<div class="lst-credit-item"><dt>Cash price</dt><dd>{{plugin_listings_payment $id "credit_price" $price}}</dd></div>
+<div class="lst-credit-item"><dt>Deposit</dt><dd>{{plugin_listings_payment $id "credit_deposit" $price}}</dd></div>
+<div class="lst-credit-item"><dt>Total amount of credit</dt><dd>{{plugin_listings_payment $id "credit_amount" $price}}</dd></div>
+<div class="lst-credit-item"><dt>Duration</dt><dd>{{$months}} months</dd></div>
+<div class="lst-credit-item"><dt>{{plugin_listings_payment $id "credit_count" $price}} monthly payments of</dt><dd>{{plugin_listings_payment $id "credit_monthly" $price}}</dd></div>
+{{with plugin_listings_payment $id "credit_last" $price}}<div class="lst-credit-item"><dt>Last monthly payment</dt><dd>{{.}}</dd></div>{{end}}
+{{with plugin_listings_payment $id "credit_final" $price}}<div class="lst-credit-item"><dt>Optional final payment</dt><dd>{{.}}</dd></div>{{end}}
+<div class="lst-credit-item"><dt>Other charges</dt><dd>{{plugin_listings_payment $id "credit_fees" $price}}</dd></div>
+<div class="lst-credit-item"><dt>Total amount payable</dt><dd>{{plugin_listings_payment $id "credit_total" $price}}</dd></div>
+<div class="lst-credit-item"><dt>Fixed rate of interest</dt><dd>{{plugin_listings_payment $id "credit_rate" $price}} a year</dd></div>
+<div class="lst-credit-item"><dt>Representative APR</dt><dd>{{plugin_listings_payment $id "credit_apr" $price}}</dd></div>
+</dl>
+{{with plugin_listings_credit_statement}}<p class="lst-credit-item lst-credit-statement">{{.}}</p>{{end}}
+</section>{{else if not $full}}{{with $id}}{{with plugin_listings_payment $id "price"}}<section class="lst-pay" id="lst-pay" data-lst-pay="{{$id}}">
 <h2 class="lst-pay-title">Payment estimate</h2>
 <form class="lst-pay-form" method="get" action="/p/listings/payment">
 <input type="hidden" name="entry" value="{{$id}}">
@@ -9,4 +34,4 @@
 <button type="submit" class="lst-pay-go">Calculate</button>
 </form>
 <p class="lst-pay-result">About <strong>{{plugin_listings_payment $id "monthly"}}</strong> a month (estimate only, not advice)</p>
-</section>{{end}}{{end}}{{end}}
+</section>{{end}}{{end}}{{end}}{{end}}

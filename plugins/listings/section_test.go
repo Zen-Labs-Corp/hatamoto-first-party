@@ -13,21 +13,37 @@ import (
 // entry whose id it gets.
 var geoStub = func(any) string { return "" }
 
+// creditStub holds the credit_* answers of the payment stub; nil means the
+// finance example is not configured.
+var creditStub map[string]string
+
+// creditStatementStub is the text of the statement func stub.
+var creditStatementStub string
+
 // stubPayment stands in for the plugin func plugin_listings_payment: fixed
-// answers for the entry "e1", "" for any other.
-func stubPayment(id string, field ...string) string {
-	if id != "e1" || len(field) != 1 {
+// answers for the entry "e1", "" for any other; credit_* fields come from
+// creditStub for any entry or price.
+func stubPayment(id string, args ...any) string {
+	if len(args) == 0 {
 		return ""
 	}
-	return map[string]string{"price": "425000", "deposit": "10", "rate": "5", "years": "25", "monthly": "£2,236"}[field[0]]
+	field, _ := args[0].(string)
+	if strings.HasPrefix(field, "credit_") {
+		return creditStub[field]
+	}
+	if id != "e1" || len(args) != 1 {
+		return ""
+	}
+	return map[string]string{"price": "425000", "deposit": "10", "rate": "5", "years": "25", "monthly": "£2,236"}[field]
 }
 
 // parseSection parses sections/<name>.html with the plugin funcs stubbed.
 func parseSection(t *testing.T, file string) *template.Template {
 	t.Helper()
 	tpl, err := template.New(filepath.Base(file)).Funcs(template.FuncMap{
-		"plugin_listings_geo":     func(v any) string { return geoStub(v) },
-		"plugin_listings_payment": stubPayment,
+		"plugin_listings_geo":              func(v any) string { return geoStub(v) },
+		"plugin_listings_payment":          stubPayment,
+		"plugin_listings_credit_statement": func() string { return creditStatementStub },
 	}).ParseFiles(file)
 	if err != nil {
 		t.Fatalf("%s does not parse: %v", file, err)
