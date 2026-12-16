@@ -30,6 +30,8 @@ func serveContributors(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 		return serveSessionPost(r, signOut), true
 	case post && r.Pattern == "/c/signout-all":
 		return serveSessionPost(r, signOutAll), true
+	case post && r.Pattern == "/c/reply/{review}":
+		return serveSessionPost(r, replyAction(r.PathValues["review"])), true
 	case post && r.Pattern == "/c/delete-me":
 		return serveSessionPost(r, deleteMe), true
 	}

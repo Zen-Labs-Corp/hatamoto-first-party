@@ -63,10 +63,23 @@
 <button type="submit">{{.send}}</button>
 <p class="lst-dash-note">{{.note}}</p>
 </form>{{end}}
-{{with $l.dash}}<div class="lst-dash-list">
+{{with $l.dash}}{{$d := .}}<div class="lst-dash-list">
 <h2 class="lst-dash-title">{{.title}}</h2>
-{{if .claims}}<ul>{{range .claims}}<li class="lst-dash-item"><a href="{{.href}}">{{.name}}</a> <span class="lst-dash-state">{{.state}}</span>{{with .messages}} <span class="lst-dash-messages">{{.}}</span>{{end}}{{with .rating}} <span class="lst-dash-rating">{{.}}</span>{{end}}{{with .edit}} <a class="lst-dash-edit" href="{{.href}}">{{.label}}</a>{{end}}</li>
+{{if .claims}}<ul>{{range .claims}}<li class="lst-dash-item"><a href="{{.href}}">{{.name}}</a> <span class="lst-dash-state">{{.state}}</span>{{with .messages}} <span class="lst-dash-messages">{{.}}</span>{{end}}{{with .rating}} <span class="lst-dash-rating">{{.}}</span>{{end}}{{with .edit}} <a class="lst-dash-edit" href="{{.href}}">{{.label}}</a>{{end}}{{with .reviews}}
+<div class="lst-dash-reviews"><h3>{{$d.reviews_title}}</h3>
+{{range .}}<div class="lst-dash-review-item"><p><span class="lst-dash-stars-text">{{.stars}}</span> {{.name}} <span class="lst-dash-visited">{{.visited}}</span></p>
+<p>{{.body}}</p>
+<form method="post" action="{{.reply_action}}" class="lst-dash-reply"><label>{{$d.reply_label}} <input type="text" name="text" required maxlength="2000" value="{{.reply}}"></label>
+<input type="hidden" name="b" value="{{$l.b}}"><input type="hidden" name="c" value="{{$l.c}}"><button type="submit">{{.send}}</button></form>
+<details><summary>{{$d.report_open}}</summary>
+<form method="post" action="{{.report_action}}" class="lst-dash-report"><label>{{$d.report_reason}} <select name="reason">{{range .reasons}}<option value="{{.v}}">{{.l}}</option>{{end}}</select></label>
+<label>{{$d.report_details}} <input type="text" name="details" maxlength="1000"></label>
+<input type="hidden" name="review" value="{{.id}}"><input type="hidden" name="target" value="review">
+<input type="hidden" name="b" value="{{$l.b}}"><input type="hidden" name="c" value="{{$l.c}}"><button type="submit">{{$d.report_send}}</button></form>
+</details></div>
+{{end}}</div>{{end}}</li>
 {{end}}</ul>{{else}}<p>{{.empty}}</p>{{end}}
+<p class="lst-dash-note">{{.fairness}}</p>
 </div>{{end}}
 {{with $l.me}}<form method="post" action="{{$l.base}}/signout-all" class="lst-dash-signout-all"><input type="hidden" name="b" value="{{$l.b}}"><input type="hidden" name="c" value="{{$l.c}}"><button type="submit">{{.signout_all}}</button></form>
 <form method="post" action="{{$l.base}}/delete-me" class="lst-dash-delete"><label><input type="checkbox" name="confirm" value="1" required> {{.delete_confirm}}</label> <input type="hidden" name="b" value="{{$l.b}}"><input type="hidden" name="c" value="{{$l.c}}"><button type="submit">{{.delete}}</button></form>{{end}}

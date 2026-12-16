@@ -219,6 +219,11 @@
       "public": true
     },
     {
+      "method": "POST",
+      "path": "/c/reply/{review}",
+      "public": true
+    },
+    {
       "method": "GET",
       "path": "/admin/alerts",
       "roles": [

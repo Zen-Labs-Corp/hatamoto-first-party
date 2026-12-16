@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"maps"
+	"strconv"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -56,6 +57,12 @@ var dashText = map[string]string{
 	"review_saved": "Your review is saved.", "review_deleted": "Your review was deleted.", "review_gone": "This review is no longer here.",
 	"review_invalid": "Check your review and try again.", "report_sent": "We received your report.", "reply_saved": "Your reply is saved.",
 	"reply_invalid": "Check your reply and try again.", "not_allowed": "You cannot do that.",
+	// The manager's review list: reply and report forms.
+	"recent_reviews": "Recent reviews", "visited": "Visited %s", "reply_label": "Your reply", "reply_send": "Reply", "reply_save": "Save reply",
+	"report_open": "Report this review", "report_reason": "Reason", "report_details": "Details", "report_send": "Send report",
+	"reason_fake": "Not a real visitor", "reason_conflict": "Conflict of interest", "reason_offensive": "Offensive",
+	"reason_personal_data": "Personal data", "reason_illegal": "Illegal content", "reason_other": "Other",
+	"reply_fairness": "Businesses can reply and report; only the site owner removes reviews.",
 }
 
 // dashWords is dashText with the block's text prop applied.
@@ -162,15 +169,32 @@ func dashPage(p sdk.PageContext, b sdk.Block, s settings) (sdk.Block, bool) {
 
 // dashClaim is one row of the dashboard query.
 type dashClaim struct {
-	EntityID    string   `json:"entity_id"`
-	Schema      string   `json:"schema"`
-	Status      string   `json:"status"`
-	Name        string   `json:"name"`
-	Path        string   `json:"path"`
-	RatingAvg   *float64 `json:"rating_avg"`
-	RatingCount int      `json:"rating_count"`
-	Messages    int      `json:"messages"`
+	EntityID    string       `json:"entity_id"`
+	Schema      string       `json:"schema"`
+	Status      string       `json:"status"`
+	Name        string       `json:"name"`
+	Path        string       `json:"path"`
+	RatingAvg   *float64     `json:"rating_avg"`
+	RatingCount int          `json:"rating_count"`
+	Messages    int          `json:"messages"`
+	Reviews     []dashReview `json:"reviews"`
 }
+
+// dashReview is one published review shown to a manager of its entry.
+type dashReview struct {
+	ID    int64  `json:"id"`
+	Stars int    `json:"stars"`
+	Name  string `json:"name"`
+	Month string `json:"month"`
+	Body  string `json:"body"`
+	Reply string `json:"reply"`
+}
+
+const (
+	dashReviewsPerEntry = 10
+	dashReviewChars     = 300
+	reviewReportPath    = "/p/listings/r/report"
+)
 
 // dashView lists the contributor's open claims, approved first, in one query.
 // The slots after each row are left to later sections.
@@ -178,7 +202,11 @@ func dashView(lst map[string]any, key []byte, path string, me *contributor, word
 	var rows []dashClaim
 	err := dbJSON(`SELECT COALESCE(jsonb_agg(jsonb_build_object('status', cl.status, 'entity_id', cl.entity_id, 'schema', COALESCE(e.schema_slug, ''), 'name', COALESCE(e.name, ''), 'path', COALESCE(e.path, ''),
  'rating_avg', e.rating_avg, 'rating_count', COALESCE(e.rating_count, 0),
- 'messages', (SELECT count(*) FROM lst_enquiries q WHERE q.entity_id = cl.entity_id AND q.status = 'new' AND q.routed = 'contributors'))
+ 'messages', (SELECT count(*) FROM lst_enquiries q WHERE q.entity_id = cl.entity_id AND q.status = 'new' AND q.routed = 'contributors'),
+ 'reviews', CASE WHEN cl.status = 'approved' THEN COALESCE((SELECT jsonb_agg(jsonb_build_object('id', q.id, 'stars', q.stars, 'name', q.public_name,
+   'month', q.visit_month, 'body', left(q.body, 300), 'reply', COALESCE(q.reply, '')) ORDER BY q.published_at DESC, q.id DESC)
+  FROM (SELECT x.*, p.body AS reply FROM lst_reviews x LEFT JOIN lst_review_replies p ON p.review_id = x.id
+   WHERE x.entity_id = cl.entity_id AND x.status = 'published' ORDER BY x.published_at DESC, x.id DESC LIMIT 10) q), '[]'::jsonb) ELSE '[]'::jsonb END)
  ORDER BY (cl.status = 'approved') DESC, cl.created_at, cl.id), '[]'::jsonb)
 FROM lst_claims cl LEFT JOIN lst_entries e ON e.entity_id = cl.entity_id
 WHERE cl.contributor_id = $1::bigint AND cl.status IN ('pending', 'waiting', 'approved')`, &rows, me.ID)
@@ -198,6 +226,9 @@ WHERE cl.contributor_id = $1::bigint AND cl.status IN ('pending', 'waiting', 'ap
 			if r.RatingAvg != nil {
 				it["rating"] = fmt.Sprintf(words["reviews"], fmt.Sprintf("%.1f", *r.RatingAvg), r.RatingCount)
 			}
+			if len(r.Reviews) > 0 {
+				it["reviews"] = dashReviewItems(r.Reviews, words)
+			}
 		case "waiting":
 			it["state"] = words["state_waiting"]
 		default:
@@ -205,8 +236,34 @@ WHERE cl.contributor_id = $1::bigint AND cl.status IN ('pending', 'waiting', 'ap
 		}
 		items = append(items, it)
 	}
-	lst["dash"] = map[string]any{"title": words["account"], "claims": items, "empty": words["no_claims"]}
+	lst["dash"] = map[string]any{"title": words["account"], "claims": items, "empty": words["no_claims"],
+		"reviews_title": words["recent_reviews"], "reply_label": words["reply_label"], "report_open": words["report_open"],
+		"report_reason": words["report_reason"], "report_details": words["report_details"], "report_send": words["report_send"],
+		"fairness": words["reply_fairness"]}
 	return true
+}
+
+// dashReviewItems is the view model of the reviews of one claimed entry: the
+// text, the reply so far and the paths of the reply and report forms.
+func dashReviewItems(rows []dashReview, words map[string]string) []map[string]any {
+	reasons := make([]map[string]any, 0, len(reportReasons))
+	for _, k := range reportReasons {
+		reasons = append(reasons, map[string]any{"v": k, "l": words["reason_"+k]})
+	}
+	out := make([]map[string]any, 0, len(rows))
+	for _, q := range rows {
+		id := strconv.FormatInt(q.ID, 10)
+		send := words["reply_send"]
+		if q.Reply != "" {
+			send = words["reply_save"]
+		}
+		out = append(out, map[string]any{
+			"id": id, "stars": starsText(float64(q.Stars)), "name": plainText(q.Name, false), "visited": fmt.Sprintf(words["visited"], q.Month),
+			"body": plainText(q.Body, true), "reply": q.Reply, "reply_action": dashBase + "/reply/" + id, "send": send,
+			"report_action": reviewReportPath, "reasons": reasons,
+		})
+	}
+	return out
 }
 
 // claimView shows the step of the signed-in contributor's claim on the target
