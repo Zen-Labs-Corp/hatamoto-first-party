@@ -139,10 +139,7 @@ func applyInstalment(s settings, row subRow, in instalment) (string, int64, erro
 	if in.Reason == "subscription_create" {
 		sql = fillFirstInstalmentSQL
 	}
-	var g struct {
-		giftJSON
-		Frequency string `json:"frequency"`
-	}
+	var g giftJSON
 	err := dbJSON(sql, &g, row.GiftID, in.InvoiceID, in.PaymentIntent, in.PaidAt, in.AmountMinor, in.Currency, row.ID)
 	if err == errNoRows {
 		return "noop", row.GiftID, nil // this invoice is already recorded

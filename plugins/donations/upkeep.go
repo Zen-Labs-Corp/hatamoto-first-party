@@ -69,7 +69,7 @@ const (
 	// receipt is not sent, was tried fewer than 5 times and was paid within 3 days.
 	dueReceiptsSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x.id, 'first_name', x.first_name,
   'last_name', x.last_name, 'email', x.email, 'tribute', x.tribute_name, 'label', x.designation_label,
-  'currency', x.currency, 'amount_minor', x.amount_minor, 'paid_at', x.paid_at) ORDER BY x.id), '[]'::jsonb)
+  'currency', x.currency, 'amount_minor', x.amount_minor, 'paid_at', x.paid_at, 'frequency', x.frequency) ORDER BY x.id), '[]'::jsonb)
 FROM (SELECT g.*, COALESCE((SELECT email FROM donors WHERE donors.id = g.donor_id), '') AS email FROM gifts g
   WHERE g.status = 'paid' AND g.receipt_sent_at IS NULL AND g.receipt_tries < 5
     AND g.paid_at > now() - interval '3 days' AND g.id > $1::bigint ORDER BY g.id LIMIT $2::int) x`
@@ -94,11 +94,12 @@ type giftJSON struct {
 	Currency    string    `json:"currency"`
 	AmountMinor int64     `json:"amount_minor"`
 	PaidAt      time.Time `json:"paid_at"`
+	Frequency   string    `json:"frequency"`
 }
 
 func (g giftJSON) view() giftView {
 	return giftView{ID: g.ID, FirstName: g.FirstName, LastName: g.LastName, Email: g.Email, Tribute: g.Tribute,
-		Label: g.Label, Currency: g.Currency, AmountMinor: g.AmountMinor, PaidAt: g.PaidAt}
+		Label: g.Label, Currency: g.Currency, AmountMinor: g.AmountMinor, PaidAt: g.PaidAt, Frequency: g.Frequency}
 }
 
 // receiptsStep sends the receipts that failed at payment time, 20 at a time.

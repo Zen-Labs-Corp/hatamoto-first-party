@@ -67,6 +67,18 @@ func TestUpkeepReceiptRetry(t *testing.T) {
 	}
 }
 
+func TestUpkeepReceiptKeepsFrequency(t *testing.T) {
+	rec := strings.Replace(dueGift, `"amount_minor":2500`, `"frequency":"monthly","amount_minor":1000`, 1)
+	h := upkeepHost(t, `[`+rec+`]`, `[]`)
+	upkeep(upkeepBudget)
+	if len(h.mails) != 1 || h.mails[0]["subject"] != "Receipt for your monthly gift of £10" {
+		t.Fatalf("mails %v", h.mails)
+	}
+	if sqlHas(h, "'frequency', x.frequency") != 1 {
+		t.Error("the receipts query does not select the frequency")
+	}
+}
+
 func TestUpkeepReceiptMailFailureBumpsTries(t *testing.T) {
 	h := upkeepHost(t, `[`+dueGift+`]`, `[]`)
 	h.mailErr = &sdk.HostError{Code: sdk.ErrUnavailable}
