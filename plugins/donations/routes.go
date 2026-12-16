@@ -16,6 +16,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	switch r.Method + " " + r.Pattern {
 	case "POST /checkout":
 		return serveCheckout(r), nil
+	case "POST /stripe/webhook":
+		return serveStripeWebhook(r), nil
 	}
 	return plain(http.StatusNotFound, "not found"), nil
 }
