@@ -25,11 +25,12 @@ const giftAidCoversSQL = `EXISTS (SELECT 1 FROM gifts o WHERE o.id = x.gift_id A
 const giftAidClaimable = `g.status = 'paid' AND g.refunded_minor = 0 AND g.currency = 'GBP' AND g.paid_at IS NOT NULL`
 
 // giftAidCSVSQL returns up to 500 covered gifts with an id above $1, paid in
-// [$2, $3) (NULL = open), with the identity of the newest declaration covering each.
+// [$2, $3) (NULL = open), with the identity of the declaration covering each: the gift's own first,
+// then one on its subscription, then the newest.
 const giftAidCSVSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', y.id, 'paid_at', y.paid_at, 'amount_minor', y.amount_minor,
   'first_name', y.first_name, 'last_name', y.last_name, 'house', y.house, 'postcode', y.postcode) ORDER BY y.id), '[]'::jsonb)
 FROM (SELECT g.id, g.paid_at, g.amount_minor, x.first_name, x.last_name, x.house, x.postcode FROM gifts g
- CROSS JOIN LATERAL (SELECT x.* FROM giftaid_declarations x WHERE ` + giftAidCoversSQL + ` ORDER BY x.declared_at DESC, x.id DESC LIMIT 1) x
+ CROSS JOIN LATERAL (SELECT x.* FROM giftaid_declarations x WHERE ` + giftAidCoversSQL + ` ORDER BY (x.gift_id = g.id) DESC, EXISTS (SELECT 1 FROM gifts s WHERE s.id = x.gift_id AND s.subscription_id = g.subscription_id) DESC, x.declared_at DESC, x.id DESC LIMIT 1) x
  WHERE ` + giftAidClaimable + ` AND g.id > $1::bigint
   AND ($2::timestamptz IS NULL OR g.paid_at >= $2::timestamptz) AND ($3::timestamptz IS NULL OR g.paid_at < $3::timestamptz)
  ORDER BY g.id LIMIT 500) y`

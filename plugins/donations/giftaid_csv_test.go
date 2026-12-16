@@ -105,3 +105,12 @@ func TestGiftAidSQLShape(t *testing.T) {
 	assertGuardWords(t, giftAidCSVSQL)
 	assertGuardWords(t, giftAidClaimSQL)
 }
+
+// Two declarations on one email must not hand one person's gift to the other:
+// the gift's own declaration, then its subscription's, then the newest.
+func TestGiftAidCSVDeclarationOrder(t *testing.T) {
+	order := "ORDER BY (x.gift_id = g.id) DESC, EXISTS (SELECT 1 FROM gifts s WHERE s.id = x.gift_id AND s.subscription_id = g.subscription_id) DESC, x.declared_at DESC, x.id DESC LIMIT 1"
+	if !strings.Contains(giftAidCSVSQL, order) {
+		t.Errorf("giftAidCSVSQL does not prefer the gift's own declaration:\n%s", giftAidCSVSQL)
+	}
+}
