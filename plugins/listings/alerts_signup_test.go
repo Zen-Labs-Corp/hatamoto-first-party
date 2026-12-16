@@ -33,7 +33,7 @@ func recordMail(t *testing.T) *alertMail {
 		subject, _ := a["subject"].(string)
 		text, _ := a["text"].(string)
 		html, _ := a["html"].(string)
-		m.sent = append(m.sent, outMail{to[0], subject, text, html})
+		m.sent = append(m.sent, outMail{To: to[0], Subject: subject, Text: text, HTML: html})
 		if m.sendErr != nil {
 			return m.sendErr(len(m.sent))
 		}

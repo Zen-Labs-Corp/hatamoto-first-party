@@ -59,17 +59,25 @@ func capBytes(s string, n int) string {
 	return s[:n]
 }
 
-type outMail struct{ To, Subject, Text, HTML string }
+type outMail struct {
+	To, Subject, Text, HTML string
+	Headers                 map[string]string // only List-Unsubscribe (the mail.send allowlist)
+}
 
 // sendMail sends one message to one recipient. The subject is one line. The
-// host takes exactly to, subject, text and html: no reply-to, no from.
+// host takes to, subject, text and html, and headers only when there are any:
+// no reply-to, no from.
 func sendMail(m outMail) error {
-	return callHost(sdk.FnMailSend, map[string]any{
+	args := map[string]any{
 		"to":      []string{m.To},
 		"subject": capBytes(plainText(m.Subject, false), maxSubject),
 		"text":    m.Text,
 		"html":    m.HTML,
-	}, nil)
+	}
+	if len(m.Headers) > 0 {
+		args["headers"] = m.Headers
+	}
+	return callHost(sdk.FnMailSend, args, nil)
 }
 
 // mailCode maps a mail.send result to the status kept on the row.
