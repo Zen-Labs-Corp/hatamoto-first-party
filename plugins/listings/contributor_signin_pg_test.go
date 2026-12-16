@@ -242,3 +242,33 @@ func TestPGDeleteMeCascadesAndClearsClaimed(t *testing.T) {
 		t.Error("p2 lost its claimed mark though b still holds it")
 	}
 }
+
+// A sign-in link asked for by someone else must not sign a visitor in when the
+// form is posted from another site (login CSRF).
+func TestPGLinkConsumeRefusesACrossSitePost(t *testing.T) {
+	e, mm, _, key := pgSigninHost(t)
+	pgSignin(t, key, "jo@example.com")
+	tok := linkInMail.FindStringSubmatch(mm.sent[0].Text)[1]
+	_, v := viewOf(t, key, location(t, pgLinkGet(tok)))
+	form := url.Values{"t": {signView(key, v)}}
+	for name, h := range map[string]map[string]string{
+		"other origin":     {"origin": "https://evil.example"},
+		"other referer":    {"referer": "https://evil.example/x"},
+		"null origin":      {"origin": "null"},
+		"no origin header": nil,
+	} {
+		req := contributorFormReq("/c/link", form, nil)
+		req.Headers = h
+		if r := serveLinkConsume(req); r.Status != 403 || len(r.SetCookies) != 0 {
+			t.Errorf("%s: status %d, cookies %v", name, r.Status, r.SetCookies)
+		}
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_signin_tokens WHERE used_at IS NOT NULL`) + count(t, e, `SELECT count(*) FROM lst_sessions`); n != 0 {
+		t.Fatal("a refused post spent the link or made a session")
+	}
+	req := contributorFormReq("/c/link", form, nil)
+	req.Headers = map[string]string{"referer": "https://shop.example/account?t=x"}
+	if r := serveLinkConsume(req); r.Status != 303 || len(r.SetCookies) != 1 {
+		t.Errorf("same-site referer: status %d", r.Status)
+	}
+}

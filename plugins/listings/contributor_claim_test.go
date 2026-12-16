@@ -61,6 +61,9 @@ func TestClaimTarget(t *testing.T) {
 func claimUnitHost(t *testing.T, attrs map[string]any) (*fakeHost, *alertMail, []byte) {
 	h, mm, key := signinHost(t)
 	h.entities = func(fn string, args map[string]any) (string, error) {
+		if args["path"] == "/account" {
+			return `{"id":"p0","url":"https://shop.example/account"}`, nil
+		}
 		if args["id"] != "p1" {
 			return "", &sdk.HostError{Code: sdk.ErrNotFound, Message: "gone"}
 		}

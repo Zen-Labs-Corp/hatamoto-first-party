@@ -14,7 +14,8 @@ const testSID = "abababababababababababababababababababababababababababababababa
 var linkInMail = regexp.MustCompile(`/p/listings/c/link/([0-9a-f]{64})`)
 
 func contributorFormReq(pattern string, v url.Values, cookies map[string]string) sdk.HTTPRequest {
-	return sdk.HTTPRequest{Method: "POST", Path: "/p/listings" + pattern, Pattern: pattern, Body: v.Encode(), Cookies: cookies, AddrKey: "a1", NetKey: "n1"}
+	return sdk.HTTPRequest{Method: "POST", Path: "/p/listings" + pattern, Pattern: pattern, Body: v.Encode(), Cookies: cookies, AddrKey: "a1", NetKey: "n1",
+		Headers: map[string]string{"origin": "https://shop.example"}}
 }
 
 // signinHost is a fake host that knows the site address and records mail.
@@ -255,5 +256,20 @@ func TestSigninOriginComesFromTheFormPage(t *testing.T) {
 	}
 	if len(mm.sent) != 1 || !strings.Contains(mm.sent[0].Text, "https://shop.example/p/listings/c/link/") {
 		t.Fatalf("mail %+v", mm.sent)
+	}
+}
+
+func TestSigninAndSessionPostsRefuseACrossSiteOrigin(t *testing.T) {
+	_, mm, key := claimUnitHost(t, map[string]any{"public_email": "hello@shop.example.org"})
+	cross := map[string]string{"origin": "https://evil.example"}
+	req := contributorFormReq("/c/signin", url.Values{"email": {"jo@example.com"}, "b": {signedBack(t, key)}}, nil)
+	req.Headers = cross
+	if r := serveSignin(req); r.Status != 403 || len(mm.sent) != 0 {
+		t.Errorf("sign-in: status %d, mail %d", r.Status, len(mm.sent))
+	}
+	req = contributorFormReq("/c/claim", claimForm(t, key, "p1", url.Values{"method": {"listed"}}), map[string]string{"sid": testSID})
+	req.Headers = cross
+	if r := serveClaim(req); r.Status != 403 || len(mm.sent) != 0 {
+		t.Errorf("claim: status %d, mail %d", r.Status, len(mm.sent))
 	}
 }

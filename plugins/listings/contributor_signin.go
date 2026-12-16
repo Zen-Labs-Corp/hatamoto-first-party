@@ -73,6 +73,19 @@ func signinOrigin(s settings, b back) string {
 	return ""
 }
 
+// sameSite reports whether a POST comes from a page of this site: its Origin
+// header, or its Referer when there is no Origin, must be the site origin. A
+// cross-site form, which could otherwise sign a visitor in as someone else
+// (login CSRF) or act for them, is refused. No header is refused too: browsers
+// send Origin on every form POST.
+func sameSite(r sdk.HTTPRequest, origin string) bool {
+	from := r.Headers["origin"]
+	if from == "" {
+		from = originOf(r.Headers["referer"])
+	}
+	return origin != "" && strings.EqualFold(from, origin)
+}
+
 // serveSignin is POST /c/signin: it mails a single-use link. Every refusal that
 // depends on the address answers like success.
 func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
@@ -96,6 +109,9 @@ func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 	origin := signinOrigin(s, b)
 	if origin == "" {
 		return msgBack(key, b, "unavailable")
+	}
+	if !sameSite(r, origin) {
+		return plain(http.StatusForbidden, "forbidden")
 	}
 	under, err := signinLimits(key, r, email, s)
 	switch {
@@ -168,6 +184,18 @@ func serveLinkConsume(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ok || v.K != "link" || !tokenRe.MatchString(v.L) {
 		return notFound()
 	}
+	// The browser that posts must come from a page of this site, so a link
+	// someone else asked for cannot be pushed into a visitor's browser.
+	var page string
+	switch err := dbJSON(`SELECT to_jsonb(back) FROM lst_signin_tokens WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()`, &page, v.L); {
+	case err == errNoRows:
+		return notFound()
+	case err != nil:
+		return unavailableReply()
+	}
+	if !sameSite(r, signinOrigin(loadSettings(), back{P: page})) {
+		return plain(http.StatusForbidden, "forbidden")
+	}
 	var tok struct {
 		Email string `json:"email"`
 		Back  string `json:"back"`
@@ -218,6 +246,9 @@ func serveSessionPost(r sdk.HTTPRequest, act sessionAction) sdk.HTTPResponse {
 	b, ok := readBack(key, form.Get("b"))
 	if !ok {
 		return seeOther("/")
+	}
+	if !sameSite(r, signinOrigin(loadSettings(), b)) {
+		return plain(http.StatusForbidden, "forbidden")
 	}
 	c := sessionOf(r.Cookies)
 	if c == nil {

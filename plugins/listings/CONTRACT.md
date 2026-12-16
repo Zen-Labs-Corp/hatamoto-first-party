@@ -492,7 +492,7 @@ The manifest has 61 settings after this part (54 before).
 Deviations from the shared directory contract and choices that follow from the host, each one deliberate.
 
 1. Version `0.9.0` is set by this part; the release itself is a separate step.
-2. `GET /c/link/{token}` does not consume the link, because mail scanners open links. The added route `POST /c/link` consumes it; the page asks for one more press ("Finish signing in") in the section, because a page a plugin serves has no form.
+2. `GET /c/link/{token}` does not consume the link, because mail scanners open links. The added route `POST /c/link` consumes it; the page asks for one more press ("Finish signing in") in the section, because a page a plugin serves has no form. Every `/c/*` POST checks `Origin` (else `Referer`) against the site origin read from the page of its signed `b` (or the stored page of the link) and answers 403 otherwise, which stops login CSRF on `POST /c/link` without a cookie or script.
 3. The job `contributors` runs every hour, not daily: the first call of a job comes one period after the plugin loads, so a daily job can starve across reloads.
 4. The `t` value of the claim link is the bare entry id (`/claim?t=<id>`), because a partial cannot sign; the section re-reads the entry. Redirects the plugin issues carry the signed form.
 5. Refused domains apply to both code methods; an entry whose public email is at a refused host can only be claimed by a manual check.
