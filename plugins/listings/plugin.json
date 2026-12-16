@@ -269,7 +269,8 @@
       "listing_map",
       "listing_alerts",
       "payment_estimate",
-      "contributor_dashboard"
+      "contributor_dashboard",
+      "listing_submit"
     ]
   },
   "page_query": [

@@ -1,0 +1,21 @@
+{{define "section-listing_submit"}}{{$c := .Content}}{{if $c.lst}}{{$l := $c.lst}}<section class="lst lst-submit">
+<h2 class="lst-submit-title">{{$l.title}}</h2>
+{{with $l.message}}<p class="lst-submit-message" role="status">{{.}}{{with $l.claim}} <a class="lst-submit-claim" href="{{.href}}">{{.label}}</a>{{end}}</p>{{end}}
+{{with $l.signin}}<p class="lst-submit-signin">{{.text}} <a href="{{.href}}">{{.label}}</a></p>{{end}}
+{{with $l.form}}{{$f := .}}{{$w := .w}}<form method="post" action="{{.action}}" class="lst-submit-form">
+<label>{{$w.name}} <input type="text" name="name" required minlength="2" maxlength="120"></label>
+{{range .categories}}{{if .required}}<label>{{$w.category}} <select name="category" required><option value="">{{$w.none}}</option>{{range .options}}<option value="{{.id}}">{{.name}}</option>{{end}}</select></label>
+{{else}}<label>{{$w.category}} <select name="category"><option value="">{{$w.none}}</option>{{range .options}}<option value="{{.id}}">{{.name}}</option>{{end}}</select></label>
+{{end}}{{end}}<label>{{$w.area}} <select name="area"><option value="">{{$w.none}}</option>{{range .areas}}<option value="{{.id}}">{{.name}}</option>{{end}}</select></label>
+<label>{{$w.address}} <input type="text" name="address" maxlength="200"></label>
+<label>{{$w.postcode}} <input type="text" name="postcode" required maxlength="12"></label>
+<label>{{$w.phone}} <input type="tel" name="phone" maxlength="30"></label>
+<label>{{$w.website}} <input type="url" name="website" maxlength="300"></label>
+<fieldset><legend>{{$w.hours}}</legend>
+{{range .hours}}<div class="lst-submit-hours-row"><span>{{.day}}</span> <input type="text" name="{{.opens_name}}" maxlength="5" placeholder="09:00"> <input type="text" name="{{.closes_name}}" maxlength="5" placeholder="17:00"> <label><input type="checkbox" name="{{.closed_name}}" value="1"> {{$w.closed}}</label></div>
+{{end}}</fieldset>
+<input type="hidden" name="b" value="{{.b}}"><input type="hidden" name="c" value="{{.c}}">
+<button type="submit">{{$w.send}}</button>
+</form>{{end}}
+<p class="lst-submit-note">{{$l.note}}</p>
+</section>{{end}}{{end}}
