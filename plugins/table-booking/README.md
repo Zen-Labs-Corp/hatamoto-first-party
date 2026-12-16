@@ -133,13 +133,16 @@ It also reads the `stripe-signature` request header, to verify Stripe webhooks. 
 
 ## Page paths
 
+At the desk: the Today tab is the book for the evening, by sitting and table, with the covers booked in every 15 minutes against the pacing limit. Use `+ Phone booking` and `+ Walk-in` to enter a party. An entry takes the same race-safe hold as an online booking, so a table is never sold twice, but the desk ignores the cut-off, the booking window, the online party limit, the walk-in reserve and pacing: it can use every seat. Mark a party Seated when it sits down and Left when it goes, which frees its table for the rest of the sitting, or No-show. The no-show fee is charged only for a booking with a saved card and an agreed fee, and an editor may charge it; refunds stay with the owner. `Close a service` closes one sitting for a day and `Block tables` takes tables off the book for a span of hours. An area held for a private booking shows as held and is never sold at the desk: release it in Private dining. Gift cards are redeemed from the Gift cards tab, one tap from Today. The Guests tab finds a guest by email or name with the visits, no-shows and a note about the guest. `Print the list` opens a list-only view for the browser's print, one A4 page per sitting (the admin frame cannot open the print dialog itself). The owner can export bookings as CSV for up to 366 days with the marketing opt-in date and wording and without any dietary note.
+
 This plugin's own pages (not shared with other booking plugins, so they can be installed side by side). The booking ones are `/reserve`, `/reserve/details`, `/reserve/confirmed` and `/my-reservation`, which read the query keys `date`, `party`, `time`, `service`, `area`, `t` and `step`. All of them: `/reserve`, `/reserve/details`, `/reserve/confirmed`, `/my-reservation`, `/enquire`, `/enquire/sent`, `/gift-cards`, `/gift-cards/thanks`, `/gift-cards/balance`, `/gift-card`.
 
 ## Data kept
 
 - Holds: 10 minutes by default, then released. A hold that was never confirmed is deleted a day later.
-- Bookings and guests (name, email, phone, occasion): kept until you delete them. Anonymising after 24 months comes with a later version.
-- Dietary notes: sealed (context `diet:<booking>`), and deleted the set number of days after the visit (30 by default).
+- Bookings: name, email, phone, occasion, notes and the Stripe customer and card ids are erased `retention_booking_months` (24 by default) after the visit. The row stays with its party, time, status, tables and money, and its payment rows are kept.
+- Guests: a guest record is deleted when no booking refers to it any more and it was last used more than `retention_booking_months` ago. The note about a guest is sealed (context `guest:<guest>`).
+- Dietary notes and staff notes: the dietary note is sealed (context `diet:<booking>`); both are deleted the set number of days after the visit ends (`retention_diet_days`, 30 by default). They are shown only to signed-in staff.
 - Tokens: the link a guest gets to manage a booking and the calendar link are stored only as HMAC hashes; the manage link is also kept sealed (context `tok:<booking>`) for the emails. The HMAC key lives in the plugin's own table, so the hashing protects exports and a leak of single rows, not a copy of the whole database.
 - Newsletter tick: if the guest ticks it, the date and the wording they saw are kept. Keep your own record of consent.
 - Payments: only Stripe ids (Checkout session, payment intent, setup intent, refund, customer and card id) and amounts are kept, never card data, with the booking, so a booking that has a payment is not deleted when old expired bookings are cleared. Stripe event ids are deleted after 30 days.
@@ -159,6 +162,9 @@ This plugin's own pages (not shared with other booking plugins, so they can be i
 - Lists show up to 100 services, 100 areas, 500 tables, 500 combinations and 1000 closed dates (newest first). A page notice says when more exist.
 - A combination joins 2 to 8 tables.
 - A closure covers up to 366 days.
+- Today shows at most 300 bookings per day.
+- The CSV export has at most 10000 rows and 700 KiB; a longer one is refused and you narrow the dates.
+- A block created at the same moment as an online hold may lose to it; the timeline shows the booking.
 
 ## Build
 

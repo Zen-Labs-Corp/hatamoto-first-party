@@ -31,7 +31,7 @@ func TestReadmeExplainsPermissions(t *testing.T) {
 
 func TestReadmeMentions(t *testing.T) {
 	readme := readFile(t, "README.md")
-	for _, want := range []string{"TABLE_BOOKING_TEST_DATABASE_URL", "7+", "covers", "menu_board", "key_url", "/reserve", "diet:", "HMAC", "tb_slots", "booking_widget", "stripe/webhook", "checkout.session.completed", "no-show", "cancel_window_hours", "Private dining enquiries", "space_cards", "tb_enquire_button", "tb_enquiries", "tb_area_holds", "retention_enquiry_months", "We reply within one working day. Nothing is booked or charged yet.", "23 hours", "exclusive", "Gift cards", "outstanding", "void", "retention_giftcard_years"} {
+	for _, want := range []string{"TABLE_BOOKING_TEST_DATABASE_URL", "7+", "covers", "menu_board", "key_url", "/reserve", "diet:", "HMAC", "tb_slots", "booking_widget", "stripe/webhook", "checkout.session.completed", "no-show", "cancel_window_hours", "Private dining enquiries", "space_cards", "tb_enquire_button", "tb_enquiries", "tb_area_holds", "retention_enquiry_months", "We reply within one working day. Nothing is booked or charged yet.", "23 hours", "exclusive", "Gift cards", "outstanding", "void", "retention_giftcard_years", "seated", "retention_booking_months", "walk-in", "guest:"} {
 		if !strings.Contains(readme, want) {
 			t.Errorf("README does not mention %q", want)
 		}
@@ -40,7 +40,7 @@ func TestReadmeMentions(t *testing.T) {
 
 func TestContractRows(t *testing.T) {
 	contract := readFile(t, "CONTRACT.md")
-	for _, want := range []string{"## Built so far", "`GET /admin/status`", "/admin/setup/{kind}/{id}/delete", "001_setup.sql", "tb_combo_tables", "`GET /admin/menus`", "`menu_items`", "002_engine.sql", "`GET /slots`", "tb_table_claims", "003_payments.sql", "`POST /book/pay`", "tb_payments", "`POST /enquire`", "`GET /admin/enquiries`", "`POST /admin/enquiries/{id}/deposit`", "004_spaces.sql", "tb_enquiries", "tb_area_holds", "`tb_enquire_button`", "retention_enquiry_months", "005_giftcards.sql", "tb_gift_cards", "`POST /gift-cards/buy`"} {
+	for _, want := range []string{"## Built so far", "`GET /admin/status`", "/admin/setup/{kind}/{id}/delete", "001_setup.sql", "tb_combo_tables", "`GET /admin/menus`", "`menu_items`", "002_engine.sql", "`GET /slots`", "tb_table_claims", "003_payments.sql", "`POST /book/pay`", "tb_payments", "`POST /enquire`", "`GET /admin/enquiries`", "`POST /admin/enquiries/{id}/deposit`", "004_spaces.sql", "tb_enquiries", "tb_area_holds", "`tb_enquire_button`", "retention_enquiry_months", "005_giftcards.sql", "tb_gift_cards", "`POST /gift-cards/buy`", "`GET /admin/desk`", "`GET /admin/exports/bookings.csv`", "006_desk.sql", "tb_table_blocks", "table_blocks"} {
 		if !strings.Contains(contract, want) {
 			t.Errorf("CONTRACT.md does not mention %q", want)
 		}

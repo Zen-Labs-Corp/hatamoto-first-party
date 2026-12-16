@@ -3,6 +3,7 @@ package main
 import (
 	"net/mail"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -128,28 +129,40 @@ func guestFrom(v url.Values, confirmText string) (guestIn, string) {
 	if !validText(g.Name, 100) {
 		return guestIn{}, "name"
 	}
-	addr, err := mail.ParseAddress(g.Email)
-	if err != nil || addr.Address != g.Email || len(g.Email) > 254 || !strings.Contains(g.Email[strings.LastIndex(g.Email, "@"):], ".") {
+	if !validEmail(g.Email) {
 		return guestIn{}, "email"
 	}
 	g.Email = strings.ToLower(g.Email)
-	if len(g.Phone) > 30 || strings.IndexFunc(g.Phone, func(r rune) bool { return !phoneChars(r) }) >= 0 {
+	if !validPhone(g.Phone) {
 		return guestIn{}, "phone"
 	}
-	known := false
-	for _, o := range occasions {
-		known = known || o == g.Occasion
-	}
-	if !known {
+	if !slices.Contains(occasions, g.Occasion) {
 		return guestIn{}, "occasion"
 	}
-	if utf8.RuneCountInString(g.Notes) > 500 || !utf8.ValidString(g.Notes) || strings.IndexFunc(g.Notes, unicode.IsControl) >= 0 {
+	if !validNote(g.Notes, 500) {
 		return guestIn{}, "notes"
 	}
 	if confirmText != "" && v.Get("confirm") != "1" {
 		return guestIn{}, "tick"
 	}
 	return g, ""
+}
+
+// validEmail reports a plain address of at most 254 bytes with a dot after the @.
+func validEmail(email string) bool {
+	addr, err := mail.ParseAddress(email)
+	return err == nil && addr.Address == email && len(email) <= 254 && strings.Contains(email[strings.LastIndex(email, "@"):], ".")
+}
+
+// validPhone reports a phone of at most 30 digits, spaces and + ( ) -; empty is fine.
+func validPhone(phone string) bool {
+	return len(phone) <= 30 && strings.IndexFunc(phone, func(r rune) bool { return !phoneChars(r) }) < 0
+}
+
+// validNote reports free text of at most max characters without control
+// characters; empty is fine.
+func validNote(note string, max int) bool {
+	return utf8.RuneCountInString(note) <= max && utf8.ValidString(note) && strings.IndexFunc(note, unicode.IsControl) < 0
 }
 
 // refPrefix is the booking reference prefix: the initials (A to Z) of the

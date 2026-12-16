@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -308,5 +310,264 @@ func TestRunHoldDedupe(t *testing.T) {
 	_, _ = runHold(holdArgs{Svc: service{ID: 1}, Start: c, Dwell: time.Hour, Party: 2, Cells: []time.Time{c}})
 	if h.calls[1].args[7] != "[]" {
 		t.Errorf("empty tables = %v", h.calls[1].args[7])
+	}
+}
+
+// deskHost is holdHost with another availability answer.
+func deskHost(t *testing.T, doc string) *fakeHost {
+	h := holdHost(t, func(int) (string, error) { return heldAnswer, nil })
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if strings.HasPrefix(c.sql, "WITH svc AS") {
+			return doc, nil
+		}
+		return inner(c)
+	}
+	return h
+}
+
+func callsWith(h *fakeHost, prefix string) int {
+	n := 0
+	for _, c := range h.calls {
+		if strings.HasPrefix(c.sql, prefix) {
+			n++
+		}
+	}
+	return n
+}
+
+// TestDeskHoldInsideCutoff: the desk seats a party the cut-off keeps from the
+// web, takes no deposit and neither checks the busy cap nor reads the rules.
+func TestDeskHoldInsideCutoff(t *testing.T) {
+	h := holdHost(t, func(int) (string, error) { return heldAnswer, nil })
+	setNow(t, time.Date(2027, 1, 10, 18, 30, 0, 0, time.UTC))
+	r := holdRequest{Date: "2027-01-10", Time: "19:00", Party: 2, ServiceID: 1}
+	if res, err := hold(r); err != nil || res.Status != "unavailable" {
+		t.Fatalf("online hold inside the cut-off = %+v, %v", res, err)
+	}
+	h.calls = nil
+	res, err := holdWith(r, holdOpts{Desk: true})
+	if err != nil || res.Status != "held" {
+		t.Fatalf("desk hold = %+v, %v", res, err)
+	}
+	if n := callsWith(h, "SELECT to_jsonb((SELECT count(*) FROM tb_holds") + callsWith(h, "SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'priority'"); n != 0 {
+		t.Errorf("desk hold ran %d busy or rules reads", n)
+	}
+	a := holdCalls(h)[0].args
+	if a[12] != noLimit || a[13] != noLimit || a[14] != "none" || a[18] != int64(0) || a[19] != int64(0) {
+		t.Errorf("desk caps and plan = %#v", a[12:])
+	}
+}
+
+// TestDeskHoldStartRules: any quarter-hour of the service from the current
+// cell on; not earlier, not off the grid, not outside the service.
+func TestDeskHoldStartRules(t *testing.T) {
+	setup := func() {
+		holdHost(t, func(int) (string, error) { return heldAnswer, nil })
+		setNow(t, time.Date(2027, 1, 10, 19, 20, 0, 0, time.UTC))
+	}
+	for name, tc := range map[string]struct{ time, want string }{
+		"current cell":  {"19:15", "held"},
+		"later":         {"20:45", "held"},
+		"earlier cell":  {"19:00", "invalid"},
+		"off the grid":  {"19:20", "invalid"},
+		"after service": {"21:15", "invalid"},
+	} {
+		setup()
+		res, err := holdWith(holdRequest{Date: "2027-01-10", Time: tc.time, Party: 2, ServiceID: 1}, holdOpts{Desk: true})
+		if err != nil || res.Status != tc.want {
+			t.Errorf("%s: %+v, %v, want %s", name, res, err, tc.want)
+		}
+	}
+	setup()
+	if res, _ := holdWith(holdRequest{Date: "2027-01-09", Time: "19:00", Party: 2, ServiceID: 1}, holdOpts{Desk: true}); res.Status != "invalid" {
+		t.Errorf("yesterday: %+v", res)
+	}
+}
+
+// TestDeskHoldPartyAndExperience: the online party max does not bind the desk,
+// 99 does; an experience is never a desk entry.
+func TestDeskHoldPartyAndExperience(t *testing.T) {
+	holdHost(t, func(int) (string, error) { return heldAnswer, nil })
+	big := `{"services":[{"id":1,"name":"Dinner","first":"19:00","last":"21:00","turn":[90,90,120,150],"pace":0,"mode":"tables","covers_cap":null,"walkin":0,"confirm_text":""}],
+"areas":[{"id":7,"name":"Inside","code":"inside"}],"tables":[{"id":11,"label":"Long","area_id":7,"min_seats":2,"max_seats":99}],"combos":[],"claims":[],"counts":[],"self":null}`
+	deskHost(t, big)
+	r := holdRequest{Date: "2027-01-15", Time: "19:00", Party: 12, ServiceID: 1}
+	if res, _ := hold(r); res.Status != "invalid" {
+		t.Errorf("online party 12: %+v", res)
+	}
+	if res, err := holdWith(r, holdOpts{Desk: true}); err != nil || res.Status != "held" {
+		t.Errorf("desk party 12: %+v, %v", res, err)
+	}
+	r.Party = 100
+	if res, _ := holdWith(r, holdOpts{Desk: true}); res.Status != "invalid" {
+		t.Errorf("desk party 100: %+v", res)
+	}
+	r.Party, r.Exp = 2, "tasting"
+	if res, _ := holdWith(r, holdOpts{Desk: true}); res.Status != "invalid" {
+		t.Errorf("desk experience: %+v", res)
+	}
+}
+
+// TestDeskHoldCaps: the desk ignores the walk-in share and pacing, not the
+// full covers cap.
+func TestDeskHoldCaps(t *testing.T) {
+	cell := time.Date(2027, 1, 15, 19, 0, 0, 0, time.UTC).Unix()
+	tables := `{"services":[{"id":1,"name":"Dinner","first":"19:00","last":"21:00","turn":[90,90,120,150],"pace":2,"mode":"tables","covers_cap":null,"walkin":50,"confirm_text":""}],
+"areas":[{"id":7,"name":"Inside","code":"inside"}],"tables":[{"id":11,"label":"T1","area_id":7,"min_seats":2,"max_seats":4},{"id":12,"label":"T2","area_id":7,"min_seats":2,"max_seats":4}],
+"combos":[],"claims":[],"counts":[],"self":null}`
+	deskHost(t, tables)
+	r := holdRequest{Date: "2027-01-15", Time: "19:00", Party: 3, ServiceID: 1}
+	if res, _ := hold(r); res.Status != "unavailable" {
+		t.Errorf("online party 3 over pacing 2: %+v", res)
+	}
+	if res, err := holdWith(r, holdOpts{Desk: true}); err != nil || res.Status != "held" {
+		t.Errorf("desk over pacing and walk-in share: %+v, %v", res, err)
+	}
+	covers := `{"services":[{"id":1,"name":"Dinner","first":"19:00","last":"21:00","turn":[90,90,120,150],"pace":0,"mode":"covers","covers_cap":10,"walkin":50,"confirm_text":""}],
+"areas":[],"tables":[],"combos":[],"claims":[],"counts":[{"service_id":1,"slot":` + strconv.FormatInt(cell, 10) + `,"covers":8,"arrivals":8}],"self":null}`
+	deskHost(t, covers)
+	r.Party = 3
+	if res, _ := holdWith(r, holdOpts{Desk: true}); res.Status != "unavailable" {
+		t.Errorf("desk past the full cap (8 + 3 > 10): %+v", res)
+	}
+	r.Party = 2
+	if res, err := holdWith(r, holdOpts{Desk: true}); err != nil || res.Status != "held" {
+		t.Errorf("desk up to the full cap (8 + 2): %+v, %v", res, err)
+	}
+	r.Party = 1
+	if res, _ := hold(r); res.Status != "unavailable" {
+		t.Errorf("online keeps the walk-in share: %+v", res)
+	}
+}
+
+// TestDeskHoldTablesRestrict: the table set must be the offered one.
+func TestDeskHoldTablesRestrict(t *testing.T) {
+	h := holdHost(t, func(int) (string, error) { return heldAnswer, nil })
+	res, err := holdWith(goodReq, holdOpts{Desk: true, Tables: []int64{12}})
+	if err != nil || res.Status != "held" {
+		t.Fatalf("hold T2 = %+v, %v", res, err)
+	}
+	if a := holdCalls(h)[0].args; a[7] != "[12]" {
+		t.Errorf("tables = %v, want [12]", a[7])
+	}
+	for name, tables := range map[string][]int64{"unknown": {99}, "no such combination": {11, 12}} {
+		if res, _ := holdWith(goodReq, holdOpts{Desk: true, Tables: tables}); res.Status != "unavailable" {
+			t.Errorf("%s: %+v", name, res)
+		}
+	}
+}
+
+// TestDeskHoldRespectsAreaHolds: a table in an area held for a private
+// enquiry answers area_held; the online hold never reads the held keys.
+func TestDeskHoldRespectsAreaHolds(t *testing.T) {
+	held := strings.Replace(holdDoc, `"self":null}`, `"self":null,"held":{"all":false,"tables":[21,22],"services":[]}}`, 1)
+	h := deskHost(t, held)
+	if res, err := holdWith(goodReq, holdOpts{Desk: true, Tables: []int64{21}}); err != nil || res.Status != "area_held" {
+		t.Errorf("desk in a held area = %+v, %v", res, err)
+	}
+	if n := len(holdCalls(h)); n != 0 {
+		t.Errorf("area_held ran %d hold statements", n)
+	}
+	if res, err := hold(goodReq); err != nil || res.Status != "held" {
+		t.Errorf("online hold with the same doc = %+v, %v", res, err)
+	}
+	if res, _ := holdWith(goodReq, holdOpts{Desk: true, Tables: []int64{11}}); res.Status != "held" {
+		t.Errorf("desk on a free table = %+v", res)
+	}
+	// An exclusive space closes the covers-mode services: the doc has none.
+	gone := `{"services":[],"areas":[],"tables":[],"combos":[],"claims":[],"counts":[],"self":null,"held":{"all":true,"tables":[],"services":[1]}}`
+	deskHost(t, gone)
+	if res, _ := holdWith(goodReq, holdOpts{Desk: true}); res.Status != "area_held" {
+		t.Errorf("desk on a covers service under an all-areas hold = %+v", res)
+	}
+	if res, _ := hold(goodReq); res.Status != "unavailable" {
+		t.Errorf("online hold under it = %+v", res)
+	}
+}
+
+// TestBlockedTableNeverCandidate: a block is a claimed cell to the day view.
+func TestBlockedTableNeverCandidate(t *testing.T) {
+	var doc availabilityDoc
+	if err := json.Unmarshal([]byte(holdDoc), &doc); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2027, 1, 15, 19, 0, 0, 0, time.UTC)
+	for _, c := range cells(start, 90*time.Minute) {
+		doc.Claims = append(doc.Claims, struct {
+			TableID int64   `json:"table_id"`
+			Cells   []int64 `json:"cells"`
+		}{11, []int64{c.Unix()}})
+	}
+	v := buildDayView(civilDate{2027, 1, 15}, doc)
+	got := v.candidates(v.Services[0], start, 2, "")
+	if len(got) != 1 || got[0][0] != 12 {
+		t.Errorf("candidates = %v, want only table 12", got)
+	}
+}
+
+// TestBlockedTablePG: a block closes the cells it overlaps for its table,
+// the cell before and after stay open, and online holds skip the table.
+func TestBlockedTablePG(t *testing.T) {
+	e := openPG(t)
+	seedVenue(t, e, 2)
+	setNow(t, time.Date(2027, 1, 10, 9, 0, 0, 0, time.UTC))
+	var tid int64
+	if err := dbJSON(`SELECT to_jsonb(min(id)) FROM tb_tables`, &tid); err != nil {
+		t.Fatal(err)
+	}
+	seed(t, e, `INSERT INTO tb_table_blocks (table_id, starts_at, ends_at, reason) VALUES ($1, $2, $3, 'Repair')`,
+		tid, "2027-01-15T19:30:00Z", "2027-01-15T20:10:00Z")
+	s := engSettings()
+	v, err := loadDay(civilDate{2027, 1, 15}, s, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		h, m int
+		want bool
+	}{{19, 15, false}, {19, 30, true}, {19, 45, true}, {20, 0, true}, {20, 15, false}} {
+		if got := v.Claimed[cellKey{tid, at(c.h, c.m).Unix()}]; got != c.want {
+			t.Errorf("cell %02d:%02d blocked = %v, want %v", c.h, c.m, got, c.want)
+		}
+	}
+	for _, o := range v.candidates(v.Services[0], at(19, 0), 2, "") {
+		if o[0] == tid {
+			t.Errorf("blocked table offered for 19:00..20:30: %v", o)
+		}
+	}
+	if got := v.candidates(v.Services[0], at(20, 15), 2, ""); len(got) != 2 {
+		t.Errorf("both tables are free from 20:15: %v", got)
+	}
+}
+
+// TestPublicHoldHasNoDeskPath: the desk option is built in desk_*.go only.
+func TestPublicHoldHasNoDeskPath(t *testing.T) {
+	files, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		name := f.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name == "holds.go" {
+			continue
+		}
+		raw, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), "Desk: true") && !strings.HasPrefix(name, "desk_") {
+			t.Errorf("%s builds a desk hold", name)
+		}
+		if strings.Contains(string(raw), "holdWith(") && !strings.HasPrefix(name, "desk_") {
+			t.Errorf("%s calls holdWith", name)
+		}
+	}
+	raw, err := os.ReadFile("routes_public.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "holdOpts") {
+		t.Error("the public routes name holdOpts")
 	}
 }

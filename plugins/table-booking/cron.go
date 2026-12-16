@@ -22,12 +22,6 @@ const (
 	lapsedBatch    = 100
 )
 
-// dietRetentionSQL ($1 days, $2 batch) deletes the dietary note of bookings
-// whose visit was more than $1 days ago.
-const dietRetentionSQL = `WITH u AS (UPDATE tb_bookings SET diet_sealed = NULL
-  WHERE id IN (SELECT id FROM tb_bookings WHERE diet_sealed IS NOT NULL AND starts_at < now() - make_interval(days => $1::int) LIMIT $2::int)
-  RETURNING 1) SELECT jsonb_build_object('n', (SELECT count(*) FROM u))`
-
 // anonymiseEnquiriesSQL ($1 months, $2 batch) blanks the personal and free-text
 // fields of enquiries older than $1 months whose date has passed. Date, party,
 // space, status and money stay.
@@ -107,7 +101,7 @@ func maintain() error {
 	if s, err := readEngineSettings(); err != nil {
 		logStep("settings", err)
 	} else {
-		batches("diet", dietRetentionSQL, s.DietDays, batchSize)
+		retention(s)
 		batches("enquiries", anonymiseEnquiriesSQL, s.EnquiryMonths, batchSize)
 	}
 	batches("expired", dropExpiredSQL, batchSize)

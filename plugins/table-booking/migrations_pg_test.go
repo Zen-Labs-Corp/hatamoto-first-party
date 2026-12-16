@@ -63,7 +63,7 @@ func tableCount(t *testing.T, e *pgEnvT) int64 {
 
 func TestPGMigrationsApply(t *testing.T) {
 	e := openPG(t)
-	for _, tbl := range slices.Concat(setupTables, engineTables, paymentTables, spaceTables, giftTables) {
+	for _, tbl := range slices.Concat(setupTables, engineTables, paymentTables, spaceTables, giftTables, deskTables) {
 		n := count(t, e, `SELECT count(*) FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`, e.schema, tbl)
 		if n != 1 {
 			t.Errorf("table %s missing in schema %s", tbl, e.schema)
@@ -82,14 +82,14 @@ func TestPGMigrationsDownUp(t *testing.T) {
 		t.Fatalf("%d tb_ tables left after Down", n)
 	}
 	e.migrate(t)
-	want := int64(len(setupTables) + len(engineTables) + len(paymentTables) + len(spaceTables) + len(giftTables))
+	want := int64(len(setupTables) + len(engineTables) + len(paymentTables) + len(spaceTables) + len(giftTables) + len(deskTables))
 	if n := tableCount(t, e); n != want {
 		t.Fatalf("%d tb_ tables after the second Up, want %d", n, want)
 	}
 	if n := count(t, e, `SELECT count(*) FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'tb_services' AND column_name = 'confirm_text'`, e.schema); n != 1 {
 		t.Errorf("tb_services.confirm_text columns after Down and Up = %d, want 1", n)
 	}
-	for _, tbl := range slices.Concat(setupTables, engineTables, paymentTables, spaceTables, giftTables) {
+	for _, tbl := range slices.Concat(setupTables, engineTables, paymentTables, spaceTables, giftTables, deskTables) {
 		if n := count(t, e, `SELECT count(*) FROM `+tbl); n != 0 {
 			t.Errorf("%s holds %d rows after Down and Up", tbl, n)
 		}
@@ -182,6 +182,44 @@ func TestStatusCheckHasNoShowPG(t *testing.T) {
 	// Money rows outlive the booking: no cascade.
 	if err := tryExec(e, `DELETE FROM tb_bookings`); err == nil {
 		t.Error("a booking with payment rows was deleted")
+	}
+}
+
+// TestStatusCheckHasSeatedLeftPG: seated and left are booking statuses, the
+// source list is closed and a block cannot span more than a day.
+func TestStatusCheckHasSeatedLeftPG(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, seedBookingSQL)
+	for _, st := range []string{"seated", "left"} {
+		if err := tryExec(e, `UPDATE tb_bookings SET status = $1`, st); err != nil {
+			t.Errorf("%s refused: %v", st, err)
+		}
+	}
+	if err := tryExec(e, `UPDATE tb_bookings SET status = 'gone'`); err == nil {
+		t.Error("an unknown status was accepted")
+	}
+	for _, src := range []string{"online", "phone", "walk_in"} {
+		if err := tryExec(e, `UPDATE tb_bookings SET source = $1`, src); err != nil {
+			t.Errorf("source %s refused: %v", src, err)
+		}
+	}
+	if err := tryExec(e, `UPDATE tb_bookings SET source = 'fax'`); err == nil {
+		t.Error("an unknown source was accepted")
+	}
+	if err := tryExec(e, `UPDATE tb_bookings SET staff_note = repeat('x', 301)`); err == nil {
+		t.Error("a staff note over 300 characters was accepted")
+	}
+	seed(t, e, `INSERT INTO tb_areas (name, code) VALUES ('Terrace', 'terrace')`)
+	seed(t, e, `INSERT INTO tb_tables (label, area_id, min_seats, max_seats) SELECT 'T1', id, 1, 4 FROM tb_areas`)
+	const block = `INSERT INTO tb_table_blocks (table_id, starts_at, ends_at, reason) SELECT id, now(), now() + $1::interval, 'Repair' FROM tb_tables`
+	if err := tryExec(e, block, "2 hours"); err != nil {
+		t.Errorf("a two hour block refused: %v", err)
+	}
+	if err := tryExec(e, block, "25 hours"); err == nil {
+		t.Error("a block over 24 hours was accepted")
+	}
+	if err := tryExec(e, block, "0 hours"); err == nil {
+		t.Error("an empty block was accepted")
 	}
 }
 

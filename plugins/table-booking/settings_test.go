@@ -84,3 +84,22 @@ func TestPaymentSettingsClamped(t *testing.T) {
 		t.Errorf("bad values %+v", s)
 	}
 }
+
+func TestBookingRetentionSetting(t *testing.T) {
+	h := newFakeHost(t)
+	for _, c := range []struct {
+		settings string
+		want     int
+	}{
+		{`{}`, 24},
+		{`{"retention_booking_months":0}`, 24},
+		{`{"retention_booking_months":121}`, 24},
+		{`{"retention_booking_months":1}`, 1},
+		{`{"retention_booking_months":120}`, 120},
+	} {
+		h.settings = c.settings
+		if s, _ := readEngineSettings(); s.BookingMonths != c.want {
+			t.Errorf("%s: BookingMonths = %d, want %d", c.settings, s.BookingMonths, c.want)
+		}
+	}
+}

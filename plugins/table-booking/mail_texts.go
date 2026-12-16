@@ -282,7 +282,8 @@ func wanted(kind string, b *bookingView) bool {
 	case mailPayLink:
 		return b.Status == "no_show" || b.Status == "cancelled"
 	case mailRefund:
-		return b.Status == "confirmed" || b.Status == "cancelled" || b.Status == "no_show"
+		return b.Status == "confirmed" || b.Status == "cancelled" || b.Status == "no_show" ||
+			b.Status == "seated" || b.Status == "left"
 	case mailLost:
 		return b.Status == "expired" || b.Status == "held" || b.Status == "cancelled"
 	}

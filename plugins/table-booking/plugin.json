@@ -36,7 +36,18 @@
     { "method": "POST", "path": "/admin/giftcards/redeem", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/giftcards" },
     { "method": "POST", "path": "/admin/giftcards/{id}/adjust" },
-    { "method": "POST", "path": "/admin/giftcards/{id}/void" }
+    { "method": "POST", "path": "/admin/giftcards/{id}/void" },
+    { "method": "GET", "path": "/admin/desk", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/desk/bookings", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/bookings/{id}/seated", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/bookings/{id}/left", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/bookings/{id}/note", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/blocks", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/blocks/{id}/delete", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/guests", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/guests/{id}", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/guests/{id}/note", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/exports/bookings.csv" }
   ],
   "page_paths": [
     "/reserve",

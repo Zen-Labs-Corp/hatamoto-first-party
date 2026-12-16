@@ -165,12 +165,24 @@ func TestManifestRoutes(t *testing.T) {
 		"POST /admin/giftcards",
 		"POST /admin/giftcards/{id}/adjust",
 		"POST /admin/giftcards/{id}/void",
+		"GET /admin/desk",
+		"POST /admin/desk/bookings",
+		"POST /admin/bookings/{id}/seated",
+		"POST /admin/bookings/{id}/left",
+		"POST /admin/bookings/{id}/note",
+		"POST /admin/blocks",
+		"POST /admin/blocks/{id}/delete",
+		"GET /admin/guests",
+		"GET /admin/guests/{id}",
+		"POST /admin/guests/{id}/note",
+		"GET /admin/exports/bookings.csv",
 	}
 	ownerOnly := map[string]bool{
 		"POST /admin/bookings/{id}/refund":  true,
 		"POST /admin/giftcards":             true,
 		"POST /admin/giftcards/{id}/adjust": true,
 		"POST /admin/giftcards/{id}/void":   true,
+		"GET /admin/exports/bookings.csv":   true,
 	}
 	var got []string
 	for _, r := range m.Routes {
@@ -208,8 +220,8 @@ func TestManifestPaymentsBudget(t *testing.T) {
 	if n != 5 || n > 6 {
 		t.Errorf("payments routes = %d, want 5 (budget 6)", n)
 	}
-	if len(m.Routes) != 29 || len(m.Routes) > 64 {
-		t.Errorf("routes = %d, want 29 (max 64)", len(m.Routes))
+	if len(m.Routes) != 40 || len(m.Routes) > 64 {
+		t.Errorf("routes = %d, want 40 (max 64)", len(m.Routes))
 	}
 }
 
@@ -229,8 +241,8 @@ func TestManifestSpacesBudget(t *testing.T) {
 	if n != 5 || n > 6 {
 		t.Errorf("spaces routes = %d, want 5 (budget 6)", n)
 	}
-	if len(m.Routes) != 29 || len(m.Routes) > 64 {
-		t.Errorf("routes = %d, want 29 (max 64)", len(m.Routes))
+	if len(m.Routes) != 40 || len(m.Routes) > 64 {
+		t.Errorf("routes = %d, want 40 (max 64)", len(m.Routes))
 	}
 }
 
@@ -251,8 +263,31 @@ func TestManifestGiftBudget(t *testing.T) {
 	if n != 8 || n > 8 {
 		t.Errorf("gift routes = %d, want 8 (budget 8)", n)
 	}
-	if len(m.Routes) != 29 || len(m.Routes) > 64 {
-		t.Errorf("routes = %d, want 29 (max 64)", len(m.Routes))
+	if len(m.Routes) != 40 || len(m.Routes) > 64 {
+		t.Errorf("routes = %d, want 40 (max 64)", len(m.Routes))
+	}
+}
+
+// TestManifestDeskBudget keeps the desk routes inside the contract budget.
+func TestManifestDeskBudget(t *testing.T) {
+	m := loadManifest(t)
+	desk := map[string]bool{
+		"GET /admin/desk": true, "POST /admin/desk/bookings": true, "POST /admin/bookings/{id}/seated": true,
+		"POST /admin/bookings/{id}/left": true, "POST /admin/bookings/{id}/note": true, "POST /admin/blocks": true,
+		"POST /admin/blocks/{id}/delete": true, "GET /admin/guests": true, "GET /admin/guests/{id}": true,
+		"POST /admin/guests/{id}/note": true, "GET /admin/exports/bookings.csv": true,
+	}
+	n := 0
+	for _, r := range m.Routes {
+		if desk[r.Method+" "+r.Path] {
+			n++
+		}
+	}
+	if n != 11 || n > 14 {
+		t.Errorf("desk routes = %d, want 11 (budget 14)", n)
+	}
+	if len(m.Routes) != 40 || len(m.Routes) > 64 {
+		t.Errorf("routes = %d, want 40 (max 64)", len(m.Routes))
 	}
 }
 

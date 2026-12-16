@@ -168,11 +168,11 @@ func TestPayMailHasNoStripeIDs(t *testing.T) {
 func TestWantedNewKinds(t *testing.T) {
 	want := map[string][]string{
 		mailPayLink: {"no_show", "cancelled"},
-		mailRefund:  {"confirmed", "cancelled", "no_show"},
+		mailRefund:  {"confirmed", "cancelled", "no_show", "seated", "left"},
 		mailLost:    {"expired", "held", "cancelled"},
 	}
 	for kind, ok := range want {
-		for _, status := range []string{"held", "confirmed", "cancelled", "expired", "no_show"} {
+		for _, status := range []string{"held", "confirmed", "cancelled", "expired", "no_show", "seated", "left"} {
 			got := wanted(kind, &bookingView{Status: status})
 			wantIt := false
 			for _, o := range ok {

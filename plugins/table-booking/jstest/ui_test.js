@@ -120,7 +120,11 @@ const posts = (ctx) => ctx.routes.filter((r) => r.method === "POST");
   assert.ok(html.includes('id="tab-setup"'));
   assert.ok(html.includes('id="tab-bookings"') && html.includes('id="panel-bookings"'));
   assert.ok(html.includes('id="tab-menus"') && html.includes('id="panel-menus"'));
-  for (const t of ["today", "private"]) assert.ok(!html.includes(`id="tab-${t}`), `no ${t} tab`);
+  for (const t of ["private"]) assert.ok(!html.includes(`id="tab-${t}`), `no ${t} tab`);
+  assert.ok(html.includes('id="tab-today"') && html.includes('id="panel-today"'));
+  assert.ok(html.includes('id="tab-guests"') && html.includes('id="panel-guests"'));
+  const order = ["tab-today", "tab-setup", "tab-bookings", "tab-guests", "tab-menus", "tab-enquiries", "tab-giftcards"].map((id) => html.indexOf(`id="${id}"`));
+  assert.ok(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), "tab order: Today, Setup, Bookings, Guests, Menus, Private dining, Gift cards");
   // nothing remote: no absolute address in the served files
   const css = fs.readFileSync(path.join(__dirname, "..", "ui", "app.css"), "utf8");
   for (const [name, text] of [["index.html", html], ["app.js", src], ["app.css", css]]) {
