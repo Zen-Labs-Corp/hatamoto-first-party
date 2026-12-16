@@ -1,6 +1,6 @@
 {
   "name": "donations",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "description": "Donations through Stripe: one-off and monthly gifts to funds or campaigns, goals with progress bars, Gift Aid, receipts, a manage-my-gift link and an owner view of every gift.",
   "sdk": "^0.30",
   "permissions": [
