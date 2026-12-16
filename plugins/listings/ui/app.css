@@ -15,6 +15,8 @@ input.copy { width: 100%; max-width: 640px; box-sizing: border-box; }
 .tabs button { border-radius: 4px 4px 0 0; border-bottom: 0; }
 .tabs button.active { background: var(--color-accent-soft, #e8eef6); font-weight: 600; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0; }
+.row button.active { background: var(--color-accent-soft, #e8eef6); font-weight: 600; }
+.claim-note { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 28em; }
 .table-scroll { overflow-x: auto; max-width: 100%; }
 td.num, th.num { text-align: right; white-space: nowrap; }
 tr.detail td { color: var(--color-hai, #6b6b6b); border-bottom: 1px solid var(--color-kinu, #e2e0da); }

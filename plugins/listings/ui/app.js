@@ -1,4 +1,4 @@
-// Listings admin page: the Inventory, Enquiries, Map and Alerts tabs.
+// Listings admin page: the Inventory, Enquiries, Map, Alerts, Claims and Contributors tabs.
 // It runs in a sandboxed iframe and reaches the plugin only through the
 // hatamoto bridge. Text is set with textContent or value, never as markup.
 // The frame cannot download, so the CSV address is shown in a field that
@@ -57,6 +57,21 @@ const STRINGS = {
   retry: "Retry",
   queueAll: "Queue all",
   queuedN: (n) => `Queued ${n}`,
+  noClaims: "No claims here.",
+  noContributors: "No contributors yet.",
+  switchWord: { waiting: "Waiting", approved: "Approved", rejected: "Rejected" },
+  methods: { listed_code: "Code to listed email", domain_code: "Code to website domain", manual: "Manual" },
+  approve: "Approve",
+  reject: "Reject",
+  revoke: "Revoke",
+  transfer: "Transfer",
+  yes: "Yes",
+  cancel: "Cancel",
+  auto: "approved automatically",
+  decided: { approve: "Claim approved", reject: "Claim rejected", revoke: "Claim ended", transfer: "Claim transferred" },
+  transferAsk: "Make this the only manager of the entry?",
+  deleteAsk: "Delete this account with its sessions and claims?",
+  contributorDeleted: "Account deleted",
   states: { queued: "Queued", waiting: "Waiting", missed: "Not found" },
 };
 
@@ -217,7 +232,7 @@ async function load() {
     return;
   }
   say("");
-  $("#tab-alerts").hidden = data.role !== "owner";
+  for (const t of ["alerts", "claims", "contributors"]) $(`#tab-${t}`).hidden = data.role !== "owner";
   const items = data.items || [];
   fillOptions($("#status"), data.statuses);
   fillOptions($("#market"), data.markets);
@@ -502,6 +517,122 @@ async function loadAlerts() {
     button(STRINGS.next, () => go(alertsView.page + 1), { disabled: alertsView.page >= pages }));
 }
 
+// ---- Claims and Contributors tabs (owner) ----
+
+const claimsView = { status: "waiting", page: 1 };
+const contributorsView = { page: 1 };
+
+// askFirst is a button that, once pressed, asks the question in the page and
+// runs onYes only after Yes: the sandboxed frame has no modal dialogs.
+function askFirst(text, question, onYes) {
+  const box = el("span", {});
+  const ask = button(text, () => {
+    box.replaceChildren(
+      el("span", { className: "muted", textContent: question + " " }),
+      button(STRINGS.yes, onYes),
+      button(STRINGS.cancel, () => box.replaceChildren(ask)));
+  });
+  box.append(ask);
+  return box;
+}
+
+async function decideClaim(it, action) {
+  try {
+    await api("POST", `/admin/claims/${it.id}/${action}`);
+    await loadClaims();
+    say(STRINGS.decided[action]);
+  } catch (e) {
+    say(e.message, true);
+  }
+}
+
+function claimRow(it) {
+  const check = (STRINGS.methods[it.method] || label(it.method)) + (it.status === "approved" ? " \u2713" : "");
+  const note = el("td", { className: "claim-note" });
+  note.textContent = it.note || STRINGS.dash;
+  const next = el("td", {});
+  if (it.status === "waiting") {
+    next.append(button(STRINGS.approve, () => decideClaim(it, "approve")), button(STRINGS.reject, () => decideClaim(it, "reject")));
+  } else if (it.status === "approved") {
+    if (it.auto) next.append(el("span", { className: "muted", textContent: STRINGS.auto + " " }));
+    next.append(button(STRINGS.revoke, () => decideClaim(it, "revoke")),
+      askFirst(STRINGS.transfer, STRINGS.transferAsk, () => decideClaim(it, "transfer")));
+  } else {
+    next.append(label(it.status));
+  }
+  return el("tr", {}, cell(it.entry || it.entity_id), cell(it.email), cell(check), note, next);
+}
+
+function claimsSwitch(counts) {
+  return ["waiting", "approved", "rejected"].map((k) => button(`${STRINGS.switchWord[k]} ${counts[k] || 0}`, () => {
+    claimsView.status = k;
+    claimsView.page = 1;
+    return loadClaims();
+  }, { className: claimsView.status === k ? "active" : "" }));
+}
+
+function pageControls(view, box, total, perPage, reload) {
+  const pages = Math.max(1, Math.ceil(total / (perPage || 50)));
+  const go = (p) => { view.page = p; return reload(); };
+  box.replaceChildren(
+    button(STRINGS.previous, () => go(view.page - 1), { disabled: view.page <= 1 }),
+    el("span", { className: "muted", textContent: STRINGS.page(view.page, pages) }),
+    button(STRINGS.next, () => go(view.page + 1), { disabled: view.page >= pages }));
+}
+
+async function loadClaims() {
+  let data;
+  try {
+    const query = { status: claimsView.status };
+    if (claimsView.page > 1) query.page = String(claimsView.page);
+    data = await api("GET", "/admin/claims", null, query);
+  } catch (e) {
+    say(e.message, true);
+    return;
+  }
+  say("");
+  $("#claims-switch").replaceChildren(...claimsSwitch(data.counts || {}));
+  const rows = data.rows || [];
+  if (rows.length) {
+    $("#claims-rows").replaceChildren(...rows.map(claimRow));
+  } else {
+    $("#claims-rows").replaceChildren(el("tr", {}, el("td", { colSpan: 5, className: "muted", textContent: STRINGS.noClaims })));
+  }
+  pageControls(claimsView, $("#claims-pager"), data.total, data.per_page, loadClaims);
+}
+
+function contributorRow(it) {
+  const when = (iso) => (iso ? whenLabel(iso) : STRINGS.dash);
+  const del = askFirst(STRINGS.deleteWord, STRINGS.deleteAsk, async () => {
+    try {
+      await api("POST", `/admin/contributors/${it.id}/delete`);
+      await loadContributors();
+      say(STRINGS.contributorDeleted);
+    } catch (e) {
+      say(e.message, true);
+    }
+  });
+  return el("tr", {}, cell(it.email), cell(when(it.created_at)), cell(when(it.last_signin_at)), cell(String(it.claims ?? 0)), cell(del));
+}
+
+async function loadContributors() {
+  let data;
+  try {
+    data = await api("GET", "/admin/contributors", null, contributorsView.page > 1 ? { page: String(contributorsView.page) } : undefined);
+  } catch (e) {
+    say(e.message, true);
+    return;
+  }
+  say("");
+  const rows = data.rows || [];
+  if (rows.length) {
+    $("#contributors-rows").replaceChildren(...rows.map(contributorRow));
+  } else {
+    $("#contributors-rows").replaceChildren(el("tr", {}, el("td", { colSpan: 5, className: "muted", textContent: STRINGS.noContributors })));
+  }
+  pageControls(contributorsView, $("#contributors-pager"), data.total, data.per_page, loadContributors);
+}
+
 // ---- Map tab ----
 
 let mapLoaded = false;
@@ -546,7 +677,7 @@ $("#map-queue-all").addEventListener("click", () => queueGeocode("all"));
 // ---- Tabs ----
 
 function showTab(name) {
-  for (const t of ["inventory", "enquiries", "map", "alerts"]) {
+  for (const t of ["inventory", "enquiries", "map", "alerts", "claims", "contributors"]) {
     $(`#panel-${t}`).hidden = t !== name;
     $(`#tab-${t}`).classList.toggle("active", t === name);
   }
@@ -554,15 +685,19 @@ function showTab(name) {
   if (name === "enquiries" && !enquiriesLoaded) return loadEnquiries();
   if (name === "map" && !mapLoaded) return loadMap();
   if (name === "alerts") return loadAlerts();
+  if (name === "claims") return loadClaims();
+  if (name === "contributors") return loadContributors();
 }
 
 $("#tab-inventory").addEventListener("click", () => showTab("inventory"));
 $("#tab-enquiries").addEventListener("click", () => showTab("enquiries"));
 $("#tab-map").addEventListener("click", () => showTab("map"));
 $("#tab-alerts").addEventListener("click", () => showTab("alerts"));
+$("#tab-claims").addEventListener("click", () => showTab("claims"));
+$("#tab-contributors").addEventListener("click", () => showTab("contributors"));
 
 const started = hatamoto.ready.then(load);
 
 if (typeof module !== "undefined") {
-  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, humanKind, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries, loadAlerts };
+  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, humanKind, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries, loadAlerts, loadClaims, loadContributors, claimRow, claimsSwitch, claimsView };
 }
