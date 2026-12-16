@@ -25,8 +25,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	if get && r.Pattern == routeICS {
 		return serveICS(r), nil
 	}
-	if post && r.Pattern == "/alerts" {
-		return serveAlertSignup(r), nil
+	if resp, ok := serveAlerts(r); ok {
+		return resp, nil
 	}
 	var handler func(sdk.HTTPRequest) sdk.HTTPResponse
 	switch {
