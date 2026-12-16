@@ -1,0 +1,226 @@
+package main
+
+import (
+	"encoding/json"
+	"mime"
+	"net/http"
+	"regexp"
+	"strconv"
+	"time"
+
+	"hatamoto.dev/sdk"
+)
+
+// maxWebhookBody is the most a webhook body may be. Stripe events pass 4 KiB.
+const maxWebhookBody = 256 << 10
+
+var stripeEventRe = regexp.MustCompile(`^evt_[A-Za-z0-9_]{1,250}$`)
+
+// stripeEvent is the part of a Stripe event the plugin reads. It is decoded
+// only after the signature is verified, and leniently.
+type stripeEvent struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	Data struct {
+		Object struct {
+			ID              string            `json:"id"`
+			ClientReference string            `json:"client_reference_id"`
+			Metadata        map[string]string `json:"metadata"`
+			PaymentStatus   string            `json:"payment_status"`
+			AmountTotal     int64             `json:"amount_total"`
+			Currency        string            `json:"currency"`
+			PaymentIntent   string            `json:"payment_intent"`
+			AmountRefunded  int64             `json:"amount_refunded"`
+			Refunded        bool              `json:"refunded"`
+		} `json:"object"`
+	} `json:"data"`
+}
+
+const (
+	claimEventSQL  = `INSERT INTO stripe_events (event_id, type) VALUES ($1, $2) ON CONFLICT (event_id) DO NOTHING`
+	eventStateSQL  = `SELECT jsonb_build_object('outcome', outcome) FROM stripe_events WHERE event_id = $1`
+	finishEventSQL = `UPDATE stripe_events SET outcome = $2, gift_id = $3 WHERE event_id = $1`
+	markPaidSQL    = `WITH g AS (UPDATE gifts SET status = 'paid', paid_at = now(), payment_intent = $3::text
+WHERE id = $1::bigint AND stripe_session_id = $2::text AND status IN ('pending', 'expired') AND amount_minor = $4::bigint AND currency = upper($5::text)
+RETURNING id, donor_id, marketing_consent, first_name, last_name, tribute_name, designation_label, currency, amount_minor, paid_at),
+c AS (UPDATE donors SET marketing_consent = true, consent_at = COALESCE(consent_at, now())
+ FROM g WHERE donors.id = g.donor_id AND g.marketing_consent)
+SELECT jsonb_build_object('id', g.id, 'first_name', g.first_name, 'last_name', g.last_name,
+ 'email', COALESCE((SELECT email FROM donors WHERE donors.id = g.donor_id), ''),
+ 'tribute', g.tribute_name, 'label', g.designation_label, 'currency', g.currency,
+ 'amount_minor', g.amount_minor, 'paid_at', g.paid_at) FROM g`
+	pendingGiftSQL = `SELECT jsonb_build_object('n', count(*)) FROM gifts WHERE id = $1::bigint AND stripe_session_id = $2::text AND status = 'pending'`
+	markFailedSQL  = `UPDATE gifts SET status = 'failed' WHERE id = $1::bigint AND stripe_session_id = $2::text AND status = 'pending'`
+	markRefundSQL  = `UPDATE gifts SET refunded_minor = $2::bigint, status = CASE WHEN $3::boolean THEN 'refunded' ELSE status END
+WHERE payment_intent = $1::text AND status IN ('paid', 'refunded')`
+	receiptSentSQL   = `UPDATE gifts SET receipt_sent_at = now(), receipt_tries = receipt_tries + 1 WHERE id = $1::bigint`
+	receiptFailedSQL = `UPDATE gifts SET receipt_tries = receipt_tries + 1 WHERE id = $1::bigint`
+)
+
+// webhookReply is the answer of the webhook route: a status word only.
+func webhookReply(code int, status string) sdk.HTTPResponse {
+	return jsonReply(code, map[string]string{"status": status})
+}
+
+// webhookBody checks the request shape: JSON content type, no base64 body, not
+// empty, at most maxWebhookBody. false is a 400.
+func webhookBody(r sdk.HTTPRequest) bool {
+	if r.BodyB64 != "" || len(r.Body) == 0 || len(r.Body) > maxWebhookBody {
+		return false
+	}
+	mt, _, err := mime.ParseMediaType(headerValue(r.Headers, "content-type"))
+	return err == nil && mt == "application/json"
+}
+
+// serveStripeWebhook is POST /stripe/webhook. The signature is checked over the
+// raw body first. The event is then claimed in the books before any effect, so
+// a replay changes nothing; the effects are guarded in SQL, so a delivery that
+// repeats a claim left pending runs them again safely. Trouble on our side is
+// a 503 (Stripe sends the event again). A mail error is not one: cron retries.
+func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if !webhookBody(r) {
+		return webhookReply(http.StatusBadRequest, "bad request")
+	}
+	s, ok := loadSettings()
+	if !ok {
+		return webhookReply(http.StatusServiceUnavailable, "unavailable")
+	}
+	if !s.stripeReady() {
+		return webhookReply(http.StatusBadRequest, "not configured")
+	}
+	if !verifyStripeSignature(s.StripeHook, headerValue(r.Headers, "stripe-signature"), r.Body, now()) {
+		return webhookReply(http.StatusBadRequest, "bad signature")
+	}
+	var ev stripeEvent
+	if json.Unmarshal([]byte(r.Body), &ev) != nil || !stripeEventRe.MatchString(ev.ID) {
+		return webhookReply(http.StatusBadRequest, "bad request")
+	}
+	switch ev.Type {
+	case "checkout.session.completed", "checkout.session.async_payment_succeeded",
+		"checkout.session.async_payment_failed", "charge.refunded":
+	default:
+		return webhookReply(http.StatusOK, "ignored")
+	}
+	unavailable := func(step string, err error) sdk.HTTPResponse {
+		logWarn("webhook " + step + " failed: " + hostCode(err))
+		return webhookReply(http.StatusServiceUnavailable, "unavailable")
+	}
+
+	n, err := dbExecN(claimEventSQL, ev.ID, ev.Type)
+	if err != nil {
+		return unavailable("claim", err)
+	}
+	if n == 0 {
+		var st struct {
+			Outcome string `json:"outcome"`
+		}
+		if err := dbJSON(eventStateSQL, &st, ev.ID); err != nil {
+			return unavailable("claim", err)
+		}
+		if st.Outcome != "pending" {
+			return webhookReply(http.StatusOK, "duplicate")
+		}
+	}
+
+	outcome, giftID, err := applyEvent(s, ev)
+	if err != nil {
+		return unavailable("effect", err)
+	}
+	var gid any
+	if giftID != 0 {
+		gid = giftID
+	}
+	if err := dbExec(finishEventSQL, ev.ID, outcome, gid); err != nil {
+		return unavailable("finish", err)
+	}
+	return webhookReply(http.StatusOK, outcome)
+}
+
+// applyEvent runs the guarded effect of one claimed event and returns its
+// outcome and the gift it concerned (0 when none).
+func applyEvent(s settings, ev stripeEvent) (string, int64, error) {
+	obj := ev.Data.Object
+	if ev.Type == "charge.refunded" {
+		if obj.PaymentIntent == "" {
+			return "ignored", 0, nil
+		}
+		n, err := dbExecN(markRefundSQL, obj.PaymentIntent, obj.AmountRefunded, obj.Refunded)
+		switch {
+		case err != nil:
+			return "", 0, err
+		case n == 0:
+			return "noop", 0, nil
+		case obj.Refunded:
+			return "refunded", 0, nil
+		}
+		return "partly_refunded", 0, nil
+	}
+
+	ref := obj.Metadata["gift_id"]
+	if ref == "" {
+		ref = obj.ClientReference
+	}
+	id, perr := strconv.ParseInt(ref, 10, 64)
+	if perr != nil || id < 1 || obj.ID == "" {
+		return "ignored", 0, nil
+	}
+	switch {
+	case ev.Type == "checkout.session.async_payment_failed":
+		n, err := dbExecN(markFailedSQL, id, obj.ID)
+		if err != nil {
+			return "", 0, err
+		}
+		if n == 0 {
+			return "noop", id, nil
+		}
+		return "failed", id, nil
+	case ev.Type == "checkout.session.completed" && obj.PaymentStatus != "paid":
+		return "waiting", id, nil
+	}
+
+	var row struct {
+		ID          int64     `json:"id"`
+		FirstName   string    `json:"first_name"`
+		LastName    string    `json:"last_name"`
+		Email       string    `json:"email"`
+		Tribute     string    `json:"tribute"`
+		Label       string    `json:"label"`
+		Currency    string    `json:"currency"`
+		AmountMinor int64     `json:"amount_minor"`
+		PaidAt      time.Time `json:"paid_at"`
+	}
+	err := dbJSON(markPaidSQL, &row, id, obj.ID, obj.PaymentIntent, obj.AmountTotal, obj.Currency)
+	if err == errNoRows {
+		var p struct {
+			N int `json:"n"`
+		}
+		if err := dbJSON(pendingGiftSQL, &p, id, obj.ID); err != nil {
+			return "", 0, err
+		}
+		if p.N > 0 { // still pending: the amount or currency differs
+			logWarn("webhook mismatch")
+			return "mismatch", id, nil
+		}
+		return "noop", id, nil
+	}
+	if err != nil {
+		return "", 0, err
+	}
+	g := giftView{ID: row.ID, FirstName: row.FirstName, LastName: row.LastName, Email: row.Email,
+		Tribute: row.Tribute, Label: row.Label, Currency: row.Currency, AmountMinor: row.AmountMinor, PaidAt: row.PaidAt}
+	if err := sendReceipt(s, g); err != nil {
+		logMailStep("receipt", err)
+		_ = dbExec(receiptFailedSQL, id)
+	} else {
+		_ = dbExec(receiptSentSQL, id)
+	}
+	if err := sendNotice(s, g); err != nil {
+		logMailStep("notice", err)
+	}
+	return "paid", id, nil
+}
+
+// logMailStep writes one warn line: the step and the host error code only.
+func logMailStep(step string, err error) {
+	logWarn("mail " + step + " failed: " + hostCode(err))
+}

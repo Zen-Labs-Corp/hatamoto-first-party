@@ -1,0 +1,148 @@
+package main
+
+import (
+	"html/template"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// renderDonateForm renders section-donate_form with the trust partial.
+func renderDonateForm(t *testing.T, content map[string]any) string {
+	t.Helper()
+	tpl, err := template.ParseFiles("sections/donate_form.html", "partials/trust.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sb strings.Builder
+	if err := tpl.ExecuteTemplate(&sb, "section-donate_form", map[string]any{"Content": content}); err != nil {
+		t.Fatal(err)
+	}
+	return sb.String()
+}
+
+// The host refuses a template pack that breaks its markup rules.
+func TestSectionsAvoidBannedMarkup(t *testing.T) {
+	files, _ := filepath.Glob("sections/*.html")
+	more, _ := filepath.Glob("partials/*.html")
+	files = append(files, more...)
+	if len(files) < 2 {
+		t.Fatalf("templates not found: %v", files)
+	}
+	for _, file := range files {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src := strings.ToLower(string(raw))
+		for _, bad := range []string{"<textarea", "<script", "<style", "<meta", "<iframe", "<svg", "<link", "<object", "<embed", "<base", "<noscript",
+			"<dialog", "<template", "<title", "<math", "formaction", "http-equiv", "srcdoc", "xlink:href", "javascript:", "data:", "vbscript:"} {
+			if strings.Contains(src, bad) {
+				t.Errorf("%s contains %q", file, bad)
+			}
+		}
+		if regexp.MustCompile(`(?i)\son\w+\s*=`).MatchString(src) {
+			t.Errorf("%s has an on* attribute", file)
+		}
+		if regexp.MustCompile(`<[a-z][^>"']*\{\{`).MatchString(src) {
+			t.Errorf("%s: an action sits inside a tag outside quotes", file)
+		}
+	}
+}
+
+func sectionContent(view string, extra map[string]any) map[string]any {
+	c := map[string]any{"view": view, "heading": "Make a gift", "trust": map[string]any{"registered_number": "1234567"}}
+	for k, v := range extra {
+		c[k] = v
+	}
+	return c
+}
+
+func TestDonateFormViews(t *testing.T) {
+	cases := []struct {
+		view  string
+		extra map[string]any
+		want  []string
+	}{
+		{"closed", nil, []string{"<h2>Make a gift</h2>", "Online giving opens soon.", "Registered number 1234567"}},
+		{"continue", map[string]any{"amount_text": "£25", "pay_href": "https://checkout.stripe.com/c/pay/cs_1"},
+			[]string{"You give £25 on Stripe's secure page.", `href="https://checkout.stripe.com/c/pay/cs_1" rel="noopener"`, "Continue to secure payment"}},
+		{"thanks", map[string]any{"first_name": "Amira", "amount_text": "£25", "designation_label": "Where most needed", "email": "a@example.org"},
+			[]string{"Thank you, Amira.", "Your £25 gift is on its way to Where most needed.", "Your receipt is on its way to a@example.org."}},
+		{"thanks", map[string]any{"amount_text": "£25"}, []string{"<p>Thank you.</p>"}},
+		{"processing", nil, []string{"Your payment is being processed; your receipt follows when it clears."}},
+		{"notice", map[string]any{"title": "Payment not finished", "text": "Please start again."},
+			[]string{"<h2>Payment not finished</h2>", "Please start again.", `href="/donate"`}},
+	}
+	for _, c := range cases {
+		out := renderDonateForm(t, sectionContent(c.view, c.extra))
+		for _, w := range c.want {
+			if !strings.Contains(out, w) {
+				t.Errorf("%s: missing %q in %s", c.view, w, out)
+			}
+		}
+		if strings.Contains(out, "<form") {
+			t.Errorf("%s: unexpected form", c.view)
+		}
+		if !strings.Contains(out, "Payments by Stripe; we never see your card.") {
+			t.Errorf("%s: no trust line", c.view)
+		}
+	}
+}
+
+func TestDonateFormView(t *testing.T) {
+	out := renderDonateForm(t, sectionContent("form", map[string]any{
+		"freqs":           []map[string]any{{"value": "one_off", "label": "One-off", "checked": true}},
+		"presets":         []map[string]any{{"value": "10", "text": "£10", "label": "", "checked": false}, {"value": "25", "text": "£25", "label": "feeds a family", "checked": true}},
+		"currency_symbol": "£",
+		"designation":     map[string]any{"value": "most_needed", "label": "Where most needed"},
+		"change_href":     "/donate",
+	}))
+	for _, w := range []string{`<form method="post" action="/p/donations/checkout">`, "Frequency", "Amount", `type="radio"`, `value="other"`,
+		`for="other_amount">Other amount £`, "Your gift goes to: Where most needed", `name="for" value="most_needed"`, `>change</a>`,
+		`type="email" required autocomplete="email"`, "Email, for your receipt", "In memory of (optional)",
+		"Send me news about our work (you can stop any time)", `<div hidden>`, `tabindex="-1"`, "£25 feeds a family",
+		"Continue to secure payment", "checkout.stripe.com · card, Apple Pay, Google Pay"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("form: missing %q", w)
+		}
+	}
+	// the checkbox is not ticked
+	if cb := regexp.MustCompile(`<input[^>]*type="checkbox"[^>]*>`).FindString(out); cb == "" || strings.Contains(cb, "checked") {
+		t.Errorf("checkbox missing or ticked: %q", cb)
+	}
+	// every radio sits inside a label
+	radios := strings.Count(out, `type="radio"`)
+	wrapped := len(regexp.MustCompile(`<label><input type="radio"`).FindAllString(out, -1))
+	if radios == 0 || radios != wrapped {
+		t.Errorf("radios %d, wrapped in a label %d", radios, wrapped)
+	}
+	// every id has a label for
+	for _, m := range regexp.MustCompile(`\sid="([^"]+)"`).FindAllStringSubmatch(out, -1) {
+		if !strings.Contains(out, `for="`+m[1]+`"`) {
+			t.Errorf("input id %q has no label for", m[1])
+		}
+	}
+}
+
+func TestTrustPartial(t *testing.T) {
+	tpl, err := template.ParseFiles("partials/trust.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(data any) string {
+		var sb strings.Builder
+		if err := tpl.ExecuteTemplate(&sb, "plugin/donations/trust", data); err != nil {
+			t.Fatal(err)
+		}
+		return sb.String()
+	}
+	if got, want := run(nil), `<p class="donations-trust">Payments by Stripe; we never see your card.</p>`; got != want {
+		t.Errorf("nil: got %q", got)
+	}
+	if got := run(map[string]any{"registered_number": "1234567"}); !strings.Contains(got, "Registered number 1234567") {
+		t.Errorf("number: got %q", got)
+	}
+}

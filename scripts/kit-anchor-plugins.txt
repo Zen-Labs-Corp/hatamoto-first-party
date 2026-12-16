@@ -12,3 +12,5 @@ class-booking
 service-booking
 # table-booking: placeholder anchor "table-booking" on its table-booking-page pages (its CONTRACT.md C4)
 table-booking
+# donations: page.go placeBlock matches props.anchor "donations" on /donate and /donate/thanks (its CONTRACT.md section 1.1)
+donations

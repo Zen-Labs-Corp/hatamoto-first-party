@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Donations</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main>
+    <h1>Donations</h1>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <p id="figures" class="figures">
+      <span id="fig-today"></span>
+      <span id="fig-month"></span>
+    </p>
+    <p id="export" class="export" hidden>
+      <code id="csv-address"></code>
+      <span class="muted">Copy this address into a new tab to download the CSV</span>
+    </p>
+
+    <form id="filters" class="filters">
+      <label>From <input id="f-from" name="from" type="date"></label>
+      <label>To <input id="f-to" name="to" type="date"></label>
+      <label>Status
+        <select id="f-status" name="status">
+          <option value="">Any</option>
+          <option value="paid">Paid</option>
+          <option value="pending">Pending</option>
+          <option value="failed">Failed</option>
+          <option value="expired">Expired</option>
+          <option value="refunded">Refunded</option>
+        </select>
+      </label>
+      <label>Designation <input id="f-designation" name="designation" type="text" maxlength="300"></label>
+      <button type="submit">Show</button>
+    </form>
+
+    <p id="empty" class="muted" hidden>No gifts yet.</p>
+    <table id="gifts" hidden>
+      <thead>
+        <tr>
+          <th scope="col">When</th>
+          <th scope="col">Donor</th>
+          <th scope="col">Gift</th>
+          <th scope="col">To</th>
+          <th scope="col">Status</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p><button id="more" type="button" hidden>Show more</button></p>
+  </main>
+  <script src="/plugin-ui/_sdk/bridge.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
