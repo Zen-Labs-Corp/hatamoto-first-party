@@ -11,6 +11,9 @@ func entityHost(t *testing.T, answers map[string]string) *fakeHost {
 	h := newFakeHost(t)
 	h.entities = func(fn string, a map[string]any) (string, error) {
 		p, _ := a["path"].(string)
+		if id, ok := a["id"].(string); ok {
+			p = id
+		}
 		if ans, ok := answers[p]; ok {
 			return ans, nil
 		}
@@ -40,6 +43,12 @@ func TestResolveDesignation(t *testing.T) {
 		{"entry without attributes", `{}`, "/appeals/x", map[string]string{"/appeals/x": `{"schema_slug":"campaign","name":"X","attributes":{"summary":"s"}}`}, designation{}, false},
 		{"types match", `{"designation_types":["project"]}`, "/p/a", map[string]string{"/p/a": `{"schema_slug":"project","name":"A","attributes":{}}`}, designation{"entry", "/p/a", "A"}, true},
 		{"types do not match", `{"designation_types":["project"]}`, "/p/a", map[string]string{"/p/a": `{"schema_slug":"campaign","name":"A","attributes":{"goal_amount":1}}`}, designation{}, false},
+		{"id published", `{}`, "0b9c1f4e-3d2a-4c55-8a10-2f6b7e9d1a33", map[string]string{"0b9c1f4e-3d2a-4c55-8a10-2f6b7e9d1a33": `{"schema_slug":"campaign","name":"X","status":"published","path":"/campaigns/x","attributes":{"goal_amount":1}}`}, designation{"entry", "/campaigns/x", "X"}, true},
+		{"id draft", `{}`, "0b9c1f4e-3d2a-4c55-8a10-2f6b7e9d1a33", map[string]string{"0b9c1f4e-3d2a-4c55-8a10-2f6b7e9d1a33": `{"schema_slug":"campaign","name":"X","status":"draft","path":"/campaigns/x","attributes":{"goal_amount":1}}`}, designation{}, false},
+		{"trailing slash canonical", `{}`, "/campaigns/x/", map[string]string{"/campaigns/x/": `{"schema_slug":"campaign","name":"X","status":"published","path":"/campaigns/x","attributes":{"goal_amount":1}}`}, designation{"entry", "/campaigns/x", "X"}, true},
+		{"path draft", `{}`, "/campaigns/x", map[string]string{"/campaigns/x": `{"schema_slug":"campaign","name":"X","status":"draft","attributes":{"goal_amount":1}}`}, designation{}, false},
+		{"appeal type with goal", `{}`, "/appeals/a", map[string]string{"/appeals/a": `{"schema_slug":"appeal","name":"A","attributes":{"goal_amount":9}}`}, designation{"entry", "/appeals/a", "A"}, true},
+		{"neither id nor path", `{}`, "abc", nil, designation{}, false},
 		{"not found", `{}`, "/missing", nil, designation{}, false},
 		{"double slash", `{}`, "//evil.example", map[string]string{"//evil.example": roof}, designation{}, false},
 		{"dot dot", `{}`, "/a/../b", map[string]string{"/a/../b": roof}, designation{}, false},
@@ -75,5 +84,12 @@ func TestLabelCapped(t *testing.T) {
 	d, ok := resolveDesignation(defaultSettings(), "/a")
 	if !ok || len([]rune(d.Label)) != 120 {
 		t.Errorf("label %d runes, ok %v", len([]rune(d.Label)), ok)
+	}
+}
+
+func TestResolveDesignationNeitherNoHostCall(t *testing.T) {
+	h := entityHost(t, nil)
+	if _, ok := resolveDesignation(defaultSettings(), "abc"); ok || len(h.entityCalls) != 0 {
+		t.Errorf("abc: ok %v, %d host calls", ok, len(h.entityCalls))
 	}
 }

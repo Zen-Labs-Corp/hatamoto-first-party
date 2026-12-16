@@ -40,6 +40,13 @@
       "editor"
     ]
   },
+  "funcs": [
+    "raised",
+    "percent",
+    "donors",
+    "days_left",
+    "goal"
+  ],
   "cron": [
     {
       "name": "upkeep",
@@ -51,8 +58,14 @@
     "max_instances": 4,
     "hook_timeouts_ms": {
       "render.page": 5000,
+      "render.site_graph": 500,
       "http_handle": 10000,
-      "on_cron_upkeep": 10000
+      "on_cron_upkeep": 10000,
+      "func_raised": 1500,
+      "func_percent": 1500,
+      "func_donors": 1500,
+      "func_days_left": 1500,
+      "func_goal": 1500
     }
   },
   "routes": [
@@ -95,6 +108,14 @@
     {
       "method": "GET",
       "path": "/admin/gifts",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/gifts/offline",
       "roles": [
         "owner",
         "editor"

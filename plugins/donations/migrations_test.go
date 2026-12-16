@@ -41,6 +41,30 @@ func TestRecurringMigration(t *testing.T) {
 	}
 }
 
+func TestOfflineMigration(t *testing.T) {
+	text := readFile(t, "migrations/003_offline.sql")
+	if !strings.HasPrefix(text, "-- +goose Up") {
+		t.Error("the migration does not start with -- +goose Up")
+	}
+	if strings.Contains(strings.ToLower(text), "goose down") {
+		t.Error("the migration has a Down section")
+	}
+	upper := strings.ToUpper(text)
+	for _, banned := range []string{"CREATE FUNCTION", "TRIGGER", "PG_", "PUBLIC.", "SET ROLE"} {
+		if strings.Contains(upper, banned) {
+			t.Errorf("the migration holds %q", banned)
+		}
+	}
+	for _, want := range []string{"ADD COLUMN method", "entered_by", "gifts_designation_idx"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the migration lacks %q", want)
+		}
+	}
+	if strings.Contains(text, "giftaid_declarations") {
+		t.Error("giftaid_declarations belongs to a later migration")
+	}
+}
+
 func TestMigrationsPassCoreGuard(t *testing.T) {
 	files, err := filepath.Glob("migrations/*.sql")
 	if err != nil || len(files) == 0 {

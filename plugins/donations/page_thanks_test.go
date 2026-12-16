@@ -105,3 +105,43 @@ func TestThanksUnknownSessionIsNotice(t *testing.T) {
 		t.Fatalf("content %v", c)
 	}
 }
+
+func TestThanksShowsFreshDesignationTotal(t *testing.T) {
+	h, _ := thanksEnv(t, "paid")
+	h.answer = func(c call) (string, error) {
+		if c.sql == statsSQL {
+			return `{"raised":641000,"donors":212}`, nil
+		}
+		return `{"status":"paid","first_name":"Amira","email":"amira@example.org","amount_minor":2500,"currency":"GBP","label":"Roof","kind":"entry","ref":"/campaigns/roof"}`, nil
+	}
+	c := donateContent(t, thanksPage(testSessionID))
+	if c["designation_total"] != "£6,410" {
+		t.Fatalf("content %v", c)
+	}
+	calls := h.dbCalls()
+	if len(calls) != 2 || calls[1].sql != statsSQL || calls[1].args[0] != "entry" || calls[1].args[1] != "/campaigns/roof" || calls[1].args[2] != "GBP" {
+		t.Fatalf("db calls %+v", calls)
+	}
+	if out := renderDonateForm(t, c); !strings.Contains(out, "£6,410 raised so far for Roof.") {
+		t.Errorf("render: %s", out)
+	}
+	donateContent(t, thanksPage(testSessionID))
+	if n := len(h.dbCalls()); n != 4 {
+		t.Errorf("the thanks page used a cached total: %d db calls", n)
+	}
+	noUpdate(t, h)
+}
+
+func TestThanksStatsErrorLeavesTotalOut(t *testing.T) {
+	h, _ := thanksEnv(t, "paid")
+	h.answer = func(c call) (string, error) {
+		if c.sql == statsSQL {
+			return "", errNoRows
+		}
+		return `{"status":"paid","first_name":"Amira","amount_minor":2500,"currency":"GBP","label":"Roof","kind":"fund","ref":"roof"}`, nil
+	}
+	c := donateContent(t, thanksPage(testSessionID))
+	if _, ok := c["designation_total"]; ok || c["view"] != "thanks" {
+		t.Fatalf("content %v", c)
+	}
+}

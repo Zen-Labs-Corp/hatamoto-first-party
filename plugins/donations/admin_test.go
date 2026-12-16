@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -24,14 +25,34 @@ func adminGet(t *testing.T, r sdk.HTTPRequest) sdk.HTTPResponse {
 
 func TestAdminSummary(t *testing.T) {
 	h := newFakeHost(t)
-	h.settings = `{"currency":"GBP"}`
-	h.answer = func(call) (string, error) {
+	h.settings = `{"currency":"GBP","funds":[{"slug":"roof","label":"Roof repair"}]}`
+	h.answer = func(c call) (string, error) {
+		if c.sql == byDesignationSQL {
+			return `[{"label":"Roof","gifts":3,"total":31000},{"label":"Where most needed","gifts":1,"total":500}]`, nil
+		}
 		return `{"today":84200,"month":931500,"paid_today":4,"paid_month":51}`, nil
 	}
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		return `{"items":[{"schema_slug":"campaign","name":"Winter warmth","status":"published","path":"/campaigns/winter","attributes":{"goal_amount":500}},` +
+			`{"schema_slug":"page","name":"About","status":"published","path":"/about","attributes":{"goal_amount":1}},` +
+			`{"schema_slug":"campaign","name":"Plain","status":"published","path":"/campaigns/plain","attributes":{}}],"next_cursor":null}`, nil
+	}
 	res := adminGet(t, adminReq("/admin/summary", "owner", nil))
-	want := `{"can_export":true,"currency":"GBP","month":"£9,315","month_name":"January","paid_month":51,"paid_today":4,"today":"£842"}`
-	if res.Status != 200 || res.Body != want {
+	var got struct {
+		CanExport     bool                `json:"can_export"`
+		Month         string              `json:"month"`
+		ByDesignation []map[string]any    `json:"by_designation"`
+		Destinations  []map[string]string `json:"destinations"`
+	}
+	if err := jsonInto(res.Body, &got); err != nil || res.Status != 200 || !got.CanExport || got.Month != "£9,315" {
 		t.Fatalf("owner: %d %s", res.Status, res.Body)
+	}
+	if len(got.ByDesignation) != 2 || got.ByDesignation[0]["label"] != "Roof" || got.ByDesignation[0]["total"] != "£310" || got.ByDesignation[0]["gifts"] != float64(3) {
+		t.Errorf("by_designation %v", got.ByDesignation)
+	}
+	wantDest := []map[string]string{{"for": "fund:where_most_needed", "label": fundDefaultLabel}, {"for": "fund:roof", "label": "Roof repair"}, {"for": "/campaigns/winter", "label": "Winter warmth"}}
+	if !reflect.DeepEqual(got.Destinations, wantDest) {
+		t.Errorf("destinations %v", got.Destinations)
 	}
 	if !strings.Contains(adminGet(t, adminReq("/admin/summary", "editor", nil)).Body, `"can_export":false`) {
 		t.Error("an editor must not get can_export")
@@ -40,7 +61,42 @@ func TestAdminSummary(t *testing.T) {
 	if c.args[0] != "2027-01-15T00:00:00Z" || c.args[1] != "2027-01-01T00:00:00Z" || c.args[2] != "GBP" {
 		t.Errorf("args = %v", c.args)
 	}
+	by := h.dbCalls()[1]
+	if by.args[0] != "2027-01-01T00:00:00Z" || by.args[1] != "GBP" {
+		t.Errorf("by designation args = %v", by.args)
+	}
 	assertGuardWords(t, c.sql)
+	assertGuardWords(t, byDesignationSQL)
+}
+
+func TestAdminSummaryDestinationsFailOpen(t *testing.T) {
+	h := newFakeHost(t) // entities nil: entities.list fails
+	h.settings = `{"currency":"GBP"}`
+	h.answer = func(c call) (string, error) {
+		if c.sql == byDesignationSQL {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable}
+		}
+		return `{"today":0,"month":0,"paid_today":0,"paid_month":0}`, nil
+	}
+	res := adminGet(t, adminReq("/admin/summary", "owner", nil))
+	if res.Status != 200 || !strings.Contains(res.Body, `"by_designation":[]`) || !strings.Contains(res.Body, `"for":"fund:where_most_needed"`) {
+		t.Errorf("%d %s", res.Status, res.Body)
+	}
+}
+
+func TestAdminSummaryDestinationsByType(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"currency":"GBP","designation_types":["project","appeal"]}`
+	h.answer = func(c call) (string, error) { return `{}`, nil }
+	var schemas []any
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		schemas = append(schemas, a["schema_slug"])
+		return `{"items":[],"next_cursor":"c1"}`, nil
+	}
+	adminGet(t, adminReq("/admin/summary", "owner", nil))
+	if len(schemas) != 4 || schemas[0] != "project" || schemas[2] != "appeal" {
+		t.Errorf("list calls by schema: %v", schemas)
+	}
 }
 
 func TestAdminGiftsFilters(t *testing.T) {
@@ -72,7 +128,7 @@ func TestAdminGiftsPageAndNames(t *testing.T) {
 		if i == 0 {
 			name = `"first_name":"","last_name":""`
 		}
-		rows = append(rows, `{"id":`+itoa(200-i)+`,`+name+`,"when":"2027-01-14T10:30:00Z","amount_minor":2500,"currency":"GBP","to":"General","status":"paid"}`)
+		rows = append(rows, `{"id":`+itoa(200-i)+`,`+name+`,"when":"2027-01-14T10:30:00Z","amount_minor":2500,"currency":"GBP","to":"General","status":"paid","method":"cash"}`)
 	}
 	h.answer = func(call) (string, error) { return "[" + strings.Join(rows, ",") + "]", nil }
 	res := adminGet(t, adminReq("/admin/gifts", "editor", nil))
@@ -87,7 +143,7 @@ func TestAdminGiftsPageAndNames(t *testing.T) {
 		t.Fatalf("%d gifts, next %d", len(got.Gifts), got.Next)
 	}
 	if got.Gifts[0]["name"] != "Anonymous" || got.Gifts[1]["name"] != "Ann Lee" || got.Gifts[1]["amount"] != "£25" ||
-		got.Gifts[1]["when"] != "2027-01-14 10:30" {
+		got.Gifts[1]["when"] != "2027-01-14 10:30" || got.Gifts[1]["method"] != "cash" {
 		t.Errorf("gifts = %v %v", got.Gifts[0], got.Gifts[1])
 	}
 	if strings.Contains(res.Body, "@") {

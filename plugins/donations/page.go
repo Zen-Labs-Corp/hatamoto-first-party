@@ -17,6 +17,8 @@ const (
 	blockAnchor    = "donations"
 	defaultHeading = "Make a gift"
 	maxOtherAmount = 20
+
+	msgForFallback = "This page cannot take gifts here, so your gift goes where most needed."
 )
 
 const giftBySessionSQL = `SELECT jsonb_build_object('status', status, 'checkout_url', checkout_url, 'amount_minor', amount_minor, 'currency', currency)
@@ -142,9 +144,13 @@ var (
 func formContent(p sdk.PageContext, s settings) map[string]any {
 	des := designation{"fund", fundDefault, fundDefaultLabel}
 	ref := p.Query["for"]
+	note := ""
 	if d, ok := resolveDesignation(s, ref); ok {
 		des = d
 	} else {
+		if ref != "" {
+			note = msgForFallback
+		}
 		ref = ""
 	}
 	freq := p.Query["freq"]
@@ -199,7 +205,7 @@ func formContent(p sdk.PageContext, s settings) map[string]any {
 		"currency_symbol": sym,
 		"min":             s.Min,
 		"max":             s.Max,
-		"designation":     map[string]any{"value": ref, "label": des.Label},
+		"designation":     map[string]any{"value": ref, "label": des.Label, "note": note},
 		"change_href":     pathDonate,
 		"trust":           trustContent(s),
 	}

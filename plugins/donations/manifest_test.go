@@ -35,6 +35,10 @@ type manifestFile struct {
 	RenderPage struct {
 		FullBlocks bool `json:"full_blocks"`
 	} `json:"render_page"`
+	Funcs  []string `json:"funcs"`
+	Limits struct {
+		HookTimeouts map[string]int `json:"hook_timeouts_ms"`
+	} `json:"limits"`
 	Cron []struct {
 		Name  string `json:"name"`
 		Every string `json:"every"`
@@ -111,14 +115,15 @@ func TestManifestRoutes(t *testing.T) {
 		t.Errorf("ui = %+v", m.UI)
 	}
 	want := map[string]string{
-		"POST /checkout":       "public",
-		"POST /stripe/webhook": "public",
-		"POST /manage/link":    "public",
-		"GET /manage/portal":   "public",
-		"GET /admin/recurring": "owner,editor",
-		"GET /admin/summary":   "owner,editor",
-		"GET /admin/gifts":     "owner,editor",
-		"GET /admin/gifts.csv": "owner",
+		"POST /checkout":            "public",
+		"POST /stripe/webhook":      "public",
+		"POST /manage/link":         "public",
+		"GET /manage/portal":        "public",
+		"GET /admin/recurring":      "owner,editor",
+		"GET /admin/summary":        "owner,editor",
+		"GET /admin/gifts":          "owner,editor",
+		"GET /admin/gifts.csv":      "owner",
+		"POST /admin/gifts/offline": "owner,editor",
 	}
 	if len(m.Routes) != len(want) {
 		t.Errorf("%d routes, want %d", len(m.Routes), len(want))
@@ -225,5 +230,21 @@ func TestManifestFullBlocks(t *testing.T) {
 	}
 	if !m.RenderPage.FullBlocks {
 		t.Error("render_page.full_blocks must be true")
+	}
+}
+
+func TestManifestFuncs(t *testing.T) {
+	m := loadManifest(t)
+	want := []string{"raised", "percent", "donors", "days_left", "goal"}
+	if !slices.Equal(m.Funcs, want) {
+		t.Errorf("funcs = %v, want %v", m.Funcs, want)
+	}
+	if m.Limits.HookTimeouts["render.site_graph"] != 500 {
+		t.Errorf("render.site_graph timeout = %d", m.Limits.HookTimeouts["render.site_graph"])
+	}
+	for _, f := range want {
+		if m.Limits.HookTimeouts["func_"+f] != 1500 {
+			t.Errorf("func_%s timeout = %d", f, m.Limits.HookTimeouts["func_"+f])
+		}
 	}
 }

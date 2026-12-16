@@ -13,6 +13,25 @@
       <span id="fig-today"></span>
       <span id="fig-month"></span>
     </p>
+    <p id="by-designation" class="muted" hidden></p>
+    <p><button id="offline-open" type="button" aria-expanded="false" aria-controls="offline">Add offline gift</button></p>
+    <form id="offline" class="filters" hidden>
+      <label>Amount <input id="o-amount" name="amount" inputmode="decimal" required autocomplete="off"></label>
+      <label>Date <input id="o-date" name="date" type="date" required></label>
+      <label>To <select id="o-for" name="for"></select></label>
+      <label>Or a page path or entry id <input id="o-other" name="other" autocomplete="off" aria-describedby="o-other-note"></label>
+      <p id="o-other-note" class="muted">The list shows only recent entries. On a large site, type the campaign's path (for example /campaigns/winter) or its entry id here; this wins over the list.</p>
+      <label>Method
+        <select id="o-method" name="method">
+          <option value="cash">Cash</option>
+          <option value="cheque">Cheque</option>
+          <option value="bank">Bank transfer</option>
+        </select>
+      </label>
+      <label>Donor email (optional) <input id="o-email" name="email" type="email" autocomplete="off"></label>
+      <label class="inline"><input id="o-receipt" name="send_receipt" type="checkbox" disabled> Send a receipt</label>
+      <button id="o-save" type="button">Save gift</button>
+    </form>
     <p id="export" class="export" hidden>
       <code id="csv-address"></code>
       <span class="muted">Copy this address into a new tab to download the CSV</span>
@@ -32,7 +51,7 @@
         </select>
       </label>
       <label>Designation <input id="f-designation" name="designation" type="text" maxlength="300"></label>
-      <button type="submit">Show</button>
+      <button id="f-show" type="button">Show</button>
     </form>
 
     <p id="empty" class="muted" hidden>No gifts yet.</p>

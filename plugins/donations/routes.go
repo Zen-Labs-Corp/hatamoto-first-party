@@ -28,6 +28,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveRecurring(r), nil
 	case "GET /admin/gifts":
 		return serveGifts(r), nil
+	case "POST /admin/gifts/offline":
+		return serveOffline(r), nil
 	case "GET /admin/gifts.csv":
 		return serveGiftsCSV(r), nil
 	}
