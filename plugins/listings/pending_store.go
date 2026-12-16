@@ -85,6 +85,9 @@ func saveDraft(cid, id int64, kind, entityID, schema, name string, attrs map[str
 func ownPending(cid, id int64) (pendingRow, error) {
 	var row pendingRow
 	err := dbJSON(`SELECT `+pendingCols+` FROM lst_pending WHERE id = $1::bigint AND contributor_id = $2::bigint`, &row, id, cid)
+	if err == nil && row.ID == 0 {
+		return row, errNoRows
+	}
 	return row, err
 }
 
@@ -128,6 +131,9 @@ FROM lst_entry_expiry x
 JOIN lst_claims c ON c.entity_id = x.entity_id AND c.contributor_id = $1::bigint AND c.status = 'approved'
 LEFT JOIN lst_entries e ON e.entity_id = x.entity_id
 WHERE x.entity_id = $2::text`, &row, cid, entityID)
+	if err == nil && row.EntityID == "" {
+		return row, errNoRows
+	}
 	return row, err
 }
 

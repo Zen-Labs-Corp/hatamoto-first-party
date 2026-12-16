@@ -2,7 +2,11 @@ package main
 
 import (
 	"fmt"
+	"html"
 	"maps"
+	"slices"
+	"strconv"
+	"strings"
 
 	"hatamoto.dev/sdk"
 )
@@ -25,10 +29,16 @@ var submitText = map[string]string{
 	"postcode": "Postcode", "phone": "Phone", "website": "Website", "hours": "Opening hours", "closed": "Closed",
 	"send": "Send for checking", "note": "We check every new place before it appears.",
 	"signin": "Sign in to add your business.", "signin_label": "Sign in", "none": "-",
+	// The fields mode (a form the site declares).
+	"post_title": "Add an entry", "preview_title": "Check your entry", "save": "Preview", "send_post": "Send", "edit_post": "Edit",
+	"post_queued": "Thanks. Your entry goes live in a few minutes.", "post_held": "Thanks. Your entry goes live after the site owner checks it.",
+	"see_entries": "See your entries", "field_missing": "Fill in %s.", "field_invalid": "Check %s and try again.",
+	"page_changed": "This form changed. Reload the page and try again.", "no_allowance": "You cannot send more entries right now.",
+	"comma_hint": "Separate with commas", "yes": "Yes", "no": "No",
 }
 
 // submitStatusWords are the dashText words the section shows as a message.
-var submitStatusWords = []string{"submit_sent", "duplicate", "claim_instead", "missing", "bad_category", "limit", "too_long", "unavailable", "signed_out"}
+var submitStatusWords = []string{"submit_sent", "duplicate", "claim_instead", "missing", "bad_category", "limit", "too_long", "unavailable", "signed_out", "gone", "busy"}
 
 func submitWords(b sdk.Block) map[string]string {
 	words := maps.Clone(submitText)
@@ -72,6 +82,9 @@ func submitPage(p sdk.PageContext, b sdk.Block) (sdk.Block, bool) {
 		return b, false
 	}
 	words := submitWords(b)
+	if sp, ok := parsePostSpec(b); ok {
+		return postPage(p, b, sp, key, words)
+	}
 	lst := map[string]any{"title": words["title"], "note": words["note"]}
 	if t := p.Query["t"]; t != "" {
 		if v, ok := readView(key, t); ok && v.K == "msg" {
@@ -156,4 +169,233 @@ func submitOptions(schema string) []submitOpt {
 		_ = kvSetTTL(submitOptsKey+schema, opts, submitOptsTTL)
 	}
 	return opts
+}
+
+// postPage is the fields mode of the section: the declared form, and the
+// preview of a saved draft. It only reads (and caches the spec in kv).
+func postPage(p sdk.PageContext, b sdk.Block, sp postSpec, key []byte, words map[string]string) (sdk.Block, bool) {
+	hash := storeSpec(sp)
+	if hash == "" {
+		return b, false
+	}
+	lst := map[string]any{"title": words["post_title"], "note": words["note"]}
+	var v view
+	if t := p.Query["t"]; t != "" {
+		if rv, ok := readView(key, t); ok {
+			v = rv
+		}
+	}
+	if v.K == "msg" {
+		postMessage(lst, v, words, sp.SigninPath)
+	}
+	me := sessionOf(p.Cookies)
+	if me == nil || signBack(key, back{P: p.Path}) == "" {
+		lst["signin"] = map[string]any{"text": words["signin"], "href": sp.SigninPath, "label": words["signin_label"]}
+	} else {
+		form := func(entityID string, name string, vals map[string]any, draftID int64) map[string]any {
+			f := map[string]any{
+				"action": submitBase + "/submit", "b": signBack(key, back{P: p.Path, E: entityID}), "c": csrfFor(key, me.SidHash),
+				"s": hash, "name_value": name, "fields": formFields(sp, vals, words), "w": words,
+			}
+			if draftID > 0 {
+				f["p"] = strconv.FormatInt(draftID, 10)
+			}
+			return f
+		}
+		row, haveRow := ownDraftOf(me.ID, v)
+		switch {
+		case haveRow:
+			lst["title"] = words["preview_title"]
+			f := form(row.EntityID, row.Name, row.Attrs, row.ID)
+			lst["post"] = f
+			lst["preview"] = map[string]any{
+				"rows": previewRows(sp, row, words), "w": words,
+				"send": map[string]any{"action": f["action"], "b": f["b"], "c": f["c"], "s": hash, "p": f["p"]},
+			}
+		case v.K == "post_edit":
+			if name, vals, ok := liveEntry(me.ID, v.E); ok {
+				lst["post"] = form(v.E, name, vals, 0)
+				break
+			}
+			lst["post"] = form("", "", nil, 0)
+		default:
+			lst["post"] = form("", "", nil, 0)
+		}
+	}
+	c := maps.Clone(b.Content)
+	if c == nil {
+		c = map[string]any{}
+	}
+	c["lst"] = lst
+	b.Content = c
+	return b, true
+}
+
+// postMessage sets the message of a view token; a sent post also links to the
+// contributor's account page.
+func postMessage(lst map[string]any, v view, words map[string]string, signinPath string) {
+	w, ok := words[v.M]
+	if !ok || v.M == "" {
+		return
+	}
+	if strings.Contains(w, "%s") {
+		w = fmt.Sprintf(w, plainText(v.L, false))
+	}
+	lst["message"] = w
+	if v.M == "post_queued" || v.M == "post_held" {
+		lst["claim"] = map[string]any{"href": signinPath, "label": words["see_entries"]}
+	}
+}
+
+// ownDraftOf returns the contributor's own unsent post named by a post view.
+// Another contributor's id, a sent post or a bad id gives false.
+func ownDraftOf(cid int64, v view) (pendingRow, bool) {
+	if v.K != "post" || !alertIDRe.MatchString(v.E) {
+		return pendingRow{}, false
+	}
+	id, err := strconv.ParseInt(v.E, 10, 64)
+	if err != nil {
+		return pendingRow{}, false
+	}
+	row, err := ownPending(cid, id)
+	return row, err == nil && row.State == "draft"
+}
+
+// liveEntry reads the name and attributes of an entry the contributor manages.
+func liveEntry(cid int64, entityID string) (string, map[string]any, bool) {
+	if !entityIDRe.MatchString(entityID) {
+		return "", nil, false
+	}
+	if _, err := managedEntry(cid, entityID); err != nil {
+		return "", nil, false
+	}
+	var e entryRef
+	if callHost(sdk.FnEntitiesGet, map[string]any{"id": entityID}, &e) != nil || e.ID == "" {
+		return "", nil, false
+	}
+	return e.Name, e.Attributes, true
+}
+
+// formFields is the template form of the declared fields, prefilled from vals.
+func formFields(sp postSpec, vals map[string]any, words map[string]string) []map[string]any {
+	rows := make([]map[string]any, len(sp.Fields))
+	for i, f := range sp.Fields {
+		v := vals[f.Attr]
+		row := map[string]any{"name": formFieldPref + f.Attr, "kind": f.Kind, "label": f.Label, "required": f.Required}
+		switch f.Kind {
+		case "text":
+			row["max"], row["value"] = maxOr(f.Max, 200), valueText(v)
+		case "textarea":
+			row["max"], row["value"] = maxOr(f.Max, 5000), plainRich(valueText(v))
+		case "number":
+			row["max"], row["value"] = "", valueText(v)
+			if f.Max > 0 {
+				row["max"] = strconv.Itoa(f.Max)
+			}
+		case "bool":
+			on, _ := v.(bool)
+			row["checked"] = on
+		case "multi":
+			have := valueList(v)
+			if len(f.Options) == 0 {
+				row["value"], row["hint"] = strings.Join(have, ", "), words["comma_hint"]
+				break
+			}
+			row["options"] = optRows(f.Options, have)
+		case "select":
+			row["options"] = optRows(f.Options, valueList(v))
+		default: // date, url
+			row["value"] = valueText(v)
+		}
+		rows[i] = row
+	}
+	return rows
+}
+
+// optRows lists options with the chosen ones marked.
+func optRows(opts []fieldOpt, chosen []string) []map[string]any {
+	rows := make([]map[string]any, len(opts))
+	for i, o := range opts {
+		rows[i] = map[string]any{"value": o.Value, "label": o.Label, "selected": slices.Contains(chosen, o.Value)}
+	}
+	return rows
+}
+
+// previewRows lists the name and the filled fields of a draft as label and value.
+func previewRows(sp postSpec, row pendingRow, words map[string]string) []map[string]any {
+	rows := []map[string]any{{"label": words["name"], "value": row.Name}}
+	for _, f := range sp.Fields {
+		v, ok := row.Attrs[f.Attr]
+		if !ok {
+			continue
+		}
+		var val string
+		switch f.Kind {
+		case "bool":
+			val = words["no"]
+			if on, _ := v.(bool); on {
+				val = words["yes"]
+			}
+		case "select", "multi":
+			var labels []string
+			for _, x := range valueList(v) {
+				labels = append(labels, specOptLabel(f, x))
+			}
+			val = strings.Join(labels, ", ")
+		case "textarea":
+			val = plainRich(valueText(v))
+		default:
+			val = valueText(v)
+		}
+		if val != "" {
+			rows = append(rows, map[string]any{"label": f.Label, "value": val})
+		}
+	}
+	return rows
+}
+
+func specOptLabel(f fieldSpec, value string) string {
+	for _, o := range f.Options {
+		if o.Value == value {
+			return o.Label
+		}
+	}
+	return value
+}
+
+// valueText shows a stored value as input text.
+func valueText(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case float64:
+		return strconv.FormatFloat(t, 'f', -1, 64)
+	}
+	return ""
+}
+
+// valueList shows a stored value as a list of strings.
+func valueList(v any) []string {
+	switch t := v.(type) {
+	case string:
+		return []string{t}
+	case []string:
+		return t
+	case []any:
+		var out []string
+		for _, x := range t {
+			if s, ok := x.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// plainRich undoes richText: paragraphs become blank-line separated text.
+func plainRich(s string) string {
+	s = strings.ReplaceAll(s, "</p><p>", "\n\n")
+	s = strings.NewReplacer("<p>", "", "</p>", "", "<br>", "\n").Replace(s)
+	return html.UnescapeString(s)
 }
