@@ -55,9 +55,8 @@ on who runs the dealership: write it yourself.
 `grant: "all"` covers all six plugins. Every permission the review screen marks "Handle with care"
 stays a separate tick; the plugin READMEs list the rest.
 
-- `site.scripts`: `listings` uses it for the payment estimate, `appointments` for the scheduler
-  frame. Without the tick those parts do not load and nothing else breaks. The kit has no map, so
-  leave the `listings` tick off unless you add one yourself and want the estimate script.
+- `site.scripts`: `listings` uses it only for a map, which this kit does not place, so leave that
+  tick off. `appointments` uses it for the scheduler frame.
 - `client.key`: `listings` uses it to limit alert sign-ups per visitor. No address is stored.
 
 On the command line these are `--grant listings:site.scripts,appointments:site.scripts,listings:client.key`.
