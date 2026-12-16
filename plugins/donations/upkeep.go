@@ -61,13 +61,28 @@ func upkeep(budget time.Duration) {
 			logStep("giftaid", err)
 		}
 	}
+	if err := purgeUnpaid(); err != nil {
+		logStep("unpaid", err)
+	}
 	if err := dbExec(purgeEventsSQL); err != nil {
 		logStep("events", err)
 	}
 }
 
 const (
-	expireSQL      = `UPDATE gifts SET status = 'expired', checkout_url = '' WHERE status = 'pending' AND created_at < now() - interval '24 hours'`
+	expireSQL = `UPDATE gifts SET status = 'expired', checkout_url = '' WHERE status = 'pending' AND created_at < now() - interval '24 hours'`
+	// A gift that was never paid keeps its name and address for 30 days, then goes
+	// with its declaration, and so does a donor left with no gift and no paid date.
+	dropUnpaidDeclsSQL = `DELETE FROM giftaid_declarations WHERE gift_id IN (SELECT id FROM gifts
+ WHERE status IN ('pending', 'expired', 'failed') AND paid_at IS NULL AND created_at < now() - interval '30 days'
+ AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.gift_id = gifts.id) ORDER BY id LIMIT 1000)`
+	dropUnpaidGiftsSQL = `DELETE FROM gifts WHERE id IN (SELECT id FROM gifts
+ WHERE status IN ('pending', 'expired', 'failed') AND paid_at IS NULL AND created_at < now() - interval '30 days'
+ AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.gift_id = gifts.id) ORDER BY id LIMIT 1000)`
+	dropUnpaidDonorsSQL = `DELETE FROM donors WHERE last_gift_at IS NULL AND created_at < now() - interval '30 days'
+ AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id = donors.id)
+ AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.donor_id = donors.id)
+ AND NOT EXISTS (SELECT 1 FROM giftaid_declarations x WHERE x.donor_id = donors.id)`
 	purgeEventsSQL = `DELETE FROM stripe_events WHERE received_at < now() - interval '90 days'`
 
 	// dueReceiptsSQL returns up to $2 paid gifts with an id above $1 whose
@@ -192,4 +207,14 @@ func anonymiseStep(s settings) error {
 		return err
 	}
 	return dbExec(anonymiseDonorsSQL, cutoff)
+}
+
+// purgeUnpaid deletes gifts that never got paid, and donors who never gave, after 30 days.
+func purgeUnpaid() error {
+	for _, q := range []string{dropUnpaidDeclsSQL, dropUnpaidGiftsSQL, dropUnpaidDonorsSQL} {
+		if err := dbExec(q); err != nil {
+			return err
+		}
+	}
+	return nil
 }

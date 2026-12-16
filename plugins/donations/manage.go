@@ -22,6 +22,7 @@ const (
 	pathManage     = "/donate/manage"
 	manageTTL      = 1800 // seconds a link or session token lives
 	manageRateCap  = 30   // link requests per window, site-wide
+	manageIPCap    = 5    // link requests per address per window
 	manageRateTTL  = 600  // seconds, the window and the per-address marker
 	msgManageSent  = "If we have monthly gifts for that address, a link is on its way."
 	msgManageEmail = "Enter your email address."
@@ -67,6 +68,10 @@ func serveManageLink(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return messagePage(http.StatusServiceUnavailable, "Try again later", msgProvider, pathManage, "Back")
 	}
 	origin := siteOrigin()
+	if origin == "" {
+		logWarn(msgNoSiteLog)
+		return messagePage(http.StatusServiceUnavailable, "Try again later", msgNoSite, pathManage, "Back")
+	}
 	v, code := parseForm(r, origin)
 	if code != 0 {
 		return plain(code, http.StatusText(code))
@@ -78,6 +83,11 @@ func serveManageLink(r sdk.HTTPRequest) sdk.HTTPResponse {
 	email := formValue(v, "email")
 	if !emailRe.MatchString(email) {
 		return messagePage(http.StatusBadRequest, "Check your email address", msgManageEmail, pathManage, "Back")
+	}
+	if capped, err := ipCapReached("manage:ip", r.AddrKey, manageIPCap); err != nil {
+		logWarn("manage ip rate " + hostCode(err))
+	} else if capped {
+		return messagePage(http.StatusTooManyRequests, "Try again later", msgManageBusy, pathManage, "Back")
 	}
 	if capped, err := manageRateReached(); err != nil {
 		logWarn("manage rate " + hostCode(err))

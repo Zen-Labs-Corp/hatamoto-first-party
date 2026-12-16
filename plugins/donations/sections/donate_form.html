@@ -1,5 +1,5 @@
 {{define "section-donate_form"}}{{$c := .Content}}<section class="donations donations-{{$c.view}}" style="max-width:720px;margin:0 auto">
-<h2>{{if $c.title}}{{$c.title}}{{else if $c.heading}}{{$c.heading}}{{else}}Make a gift{{end}}</h2>
+{{$h := "Make a gift"}}{{if $c.title}}{{$h = $c.title}}{{else if $c.heading}}{{$h = $c.heading}}{{end}}{{if $c.h1}}<h1>{{$h}}</h1>{{else}}<h2>{{$h}}</h2>{{end}}
 {{if eq $c.view "closed"}}<p>Online giving opens soon.</p>
 {{else if eq $c.view "continue"}}<p>You give {{$c.amount_text}} on Stripe's secure page.</p>
 <p><a href="{{$c.pay_href}}" rel="noopener">Continue to secure payment</a></p>
@@ -32,31 +32,32 @@
 <fieldset>
 <legend>Amount</legend>
 {{range $c.presets}}<label>{{if .checked}}<input type="radio" name="amount" value="{{.value}}" checked>{{else}}<input type="radio" name="amount" value="{{.value}}">{{end}} {{.text}}{{.per}}{{if .label}} {{.label}}{{end}}{{if .sum}} ({{.sum}}){{end}}</label>
-{{end}}<label>{{if $c.other_amount}}<input type="radio" name="amount" value="other" checked>{{else}}<input type="radio" name="amount" value="other">{{end}} Other</label>
+{{end}}<label>{{if $c.other_amount}}<input type="radio" name="amount" value="other" aria-describedby="amount_other_hint" checked>{{else}}<input type="radio" name="amount" value="other" aria-describedby="amount_other_hint">{{end}} Other</label>
 <label for="other_amount">Other amount {{$c.currency_symbol}}</label>
-<input id="other_amount" name="other_amount" inputmode="decimal" value="{{$c.other_amount}}">
+<input id="other_amount" name="other_amount" inputmode="decimal" aria-describedby="amount_other_hint" value="{{$c.other_amount}}">
+<span id="amount_other_hint">Choose Other, then enter the amount you would like to give, between {{$c.currency_symbol}}{{$c.min}} and {{$c.currency_symbol}}{{$c.max}}.</span>
 </fieldset>
 <p>Your gift goes to: {{$c.designation.label}}
 <input type="hidden" name="for" value="{{$c.designation.value}}">
 <a href="{{$c.change_href}}">change</a></p>
 {{with $c.designation.note}}<p class="donations-note">{{.}}</p>{{end}}
 <p><label for="first_name">First name</label>
-<input id="first_name" name="first_name" autocomplete="given-name"></p>
+<input id="first_name" name="first_name" autocomplete="given-name" value="{{$c.fields.first_name}}"></p>
 <p><label for="last_name">Last name</label>
-<input id="last_name" name="last_name" autocomplete="family-name"></p>
+<input id="last_name" name="last_name" autocomplete="family-name" value="{{$c.fields.last_name}}"></p>
 <p><label for="email">Email, for your receipt</label>
-<input id="email" name="email" type="email" required autocomplete="email"></p>
+<input id="email" name="email" type="email" required autocomplete="email" value="{{$c.fields.email}}"></p>
 <p><label for="tribute">In memory of (optional)</label>
-<input id="tribute" name="tribute"></p>
-<p><label for="news"><input id="news" type="checkbox" name="news"> Send me news about our work (you can stop any time)</label></p>
+<input id="tribute" name="tribute" value="{{$c.fields.tribute}}"></p>
+<p><label for="news"><input id="news" type="checkbox" name="news"{{if $c.fields.news}} checked{{end}}> Send me news about our work (you can stop any time)</label></p>
 {{with $c.gift_aid}}<fieldset class="donations-giftaid">
 <legend>Gift Aid (UK)</legend>
-<p><label for="gift_aid"><input id="gift_aid" type="checkbox" name="gift_aid"> Add Gift Aid</label></p>
+<p><label for="gift_aid"><input id="gift_aid" type="checkbox" name="gift_aid"{{if $c.fields.gift_aid}} checked{{end}}> Add Gift Aid</label></p>
 <p>We claim 25p from HMRC for every £1 you give, at no cost to you.</p>
 <p><label for="house">House name or number (for Gift Aid)</label>
-<input id="house" name="house" autocomplete="address-line1"></p>
+<input id="house" name="house" autocomplete="address-line1" value="{{$c.fields.house}}"></p>
 <p><label for="postcode">Postcode (for Gift Aid)</label>
-<input id="postcode" name="postcode" autocomplete="postal-code"></p>
+<input id="postcode" name="postcode" autocomplete="postal-code" value="{{$c.fields.postcode}}"></p>
 <p class="donations-giftaid-text">{{.text}}</p>
 </fieldset>
 {{end}}<div hidden><label for="website">Leave this empty</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>

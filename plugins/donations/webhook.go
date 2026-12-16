@@ -38,22 +38,26 @@ type stripeEvent struct {
 	} `json:"data"`
 }
 
+// outcomeRetry is applyEvent's answer for an event that cannot be applied yet.
+const outcomeRetry = "retry"
+
 const (
 	claimEventSQL  = `INSERT INTO stripe_events (event_id, type) VALUES ($1, $2) ON CONFLICT (event_id) DO NOTHING`
 	eventStateSQL  = `SELECT jsonb_build_object('outcome', outcome) FROM stripe_events WHERE event_id = $1`
-	finishEventSQL = `UPDATE stripe_events SET outcome = $2, gift_id = $3 WHERE event_id = $1`
-	markPaidSQL    = `WITH g AS (UPDATE gifts SET status = 'paid', paid_at = now(), payment_intent = $3::text
+	finishEventSQL = `UPDATE stripe_events SET outcome = $2, gift_id = $3 WHERE event_id = $1 AND outcome = 'pending'`
+	markPaidSQL    = `WITH g AS (UPDATE gifts SET status = 'paid', paid_at = now(), payment_intent = NULLIF($3::text, '')
 WHERE id = $1::bigint AND stripe_session_id = $2::text AND status IN ('pending', 'expired') AND amount_minor = $4::bigint AND currency = upper($5::text)
 RETURNING id, donor_id, marketing_consent, first_name, last_name, tribute_name, designation_label, currency, amount_minor, paid_at),
-c AS (UPDATE donors SET marketing_consent = true, consent_at = COALESCE(consent_at, now())
- FROM g WHERE donors.id = g.donor_id AND g.marketing_consent)
+c AS (UPDATE donors SET last_gift_at = now(), marketing_consent = donors.marketing_consent OR g.marketing_consent,
+ consent_at = CASE WHEN g.marketing_consent THEN COALESCE(donors.consent_at, now()) ELSE donors.consent_at END
+ FROM g WHERE donors.id = g.donor_id)
 SELECT jsonb_build_object('id', g.id, 'first_name', g.first_name, 'last_name', g.last_name,
  'email', COALESCE((SELECT email FROM donors WHERE donors.id = g.donor_id), ''),
  'tribute', g.tribute_name, 'label', g.designation_label, 'currency', g.currency,
  'amount_minor', g.amount_minor, 'paid_at', g.paid_at) FROM g`
 	pendingGiftSQL = `SELECT jsonb_build_object('n', count(*)) FROM gifts WHERE id = $1::bigint AND stripe_session_id = $2::text AND status = 'pending'`
 	markFailedSQL  = `UPDATE gifts SET status = 'failed' WHERE id = $1::bigint AND stripe_session_id = $2::text AND status = 'pending'`
-	markRefundSQL  = `UPDATE gifts SET refunded_minor = $2::bigint, status = CASE WHEN $3::boolean THEN 'refunded' ELSE status END
+	markRefundSQL  = `UPDATE gifts SET refunded_minor = GREATEST(refunded_minor, $2::bigint), status = CASE WHEN $3::boolean THEN 'refunded' ELSE status END
 WHERE payment_intent = $1::text AND status IN ('paid', 'refunded')`
 	receiptSentSQL   = `UPDATE gifts SET receipt_sent_at = now(), receipt_tries = receipt_tries + 1 WHERE id = $1::bigint`
 	receiptFailedSQL = `UPDATE gifts SET receipt_tries = receipt_tries + 1 WHERE id = $1::bigint`
@@ -152,6 +156,10 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if err != nil {
 		return unavailable("effect", err)
 	}
+	if outcome == outcomeRetry {
+		logWarn("webhook refund before gift, retry")
+		return webhookReply(http.StatusServiceUnavailable, "unavailable")
+	}
 	var gid any
 	if giftID != 0 {
 		gid = giftID
@@ -174,7 +182,7 @@ func applyEvent(s settings, ev stripeEvent, rec *subPatch) (string, int64, error
 		return applyRecurring(s, *rec)
 	}
 	if ev.Type == "charge.refunded" {
-		if obj.PaymentIntent == "" {
+		if !piIDRe.MatchString(obj.PaymentIntent) {
 			return "ignored", 0, nil
 		}
 		n, err := dbExecN(markRefundSQL, obj.PaymentIntent, obj.AmountRefunded, obj.Refunded)
@@ -182,7 +190,9 @@ func applyEvent(s settings, ev stripeEvent, rec *subPatch) (string, int64, error
 		case err != nil:
 			return "", 0, err
 		case n == 0:
-			return "noop", 0, nil
+			// No paid gift carries this charge yet: the refund may have outrun
+			// the paid event. The claim stays pending and Stripe sends it again.
+			return outcomeRetry, 0, nil
 		case obj.Refunded:
 			return "refunded", 0, nil
 		}
@@ -222,7 +232,11 @@ func applyEvent(s settings, ev stripeEvent, rec *subPatch) (string, int64, error
 		AmountMinor int64     `json:"amount_minor"`
 		PaidAt      time.Time `json:"paid_at"`
 	}
-	err := dbJSON(markPaidSQL, &row, id, obj.ID, obj.PaymentIntent, obj.AmountTotal, obj.Currency)
+	pi := obj.PaymentIntent
+	if !piIDRe.MatchString(pi) { // a malformed id would fail the column check and be retried for days
+		pi = ""
+	}
+	err := dbJSON(markPaidSQL, &row, id, obj.ID, pi, obj.AmountTotal, obj.Currency)
 	if err == errNoRows {
 		var p struct {
 			N int `json:"n"`

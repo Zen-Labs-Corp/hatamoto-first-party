@@ -15,7 +15,7 @@ var statFuncs = map[string]func([]json.RawMessage) (string, error){
 		if st.GoalMinor <= 0 || st.RaisedMinor <= 0 {
 			return "0"
 		}
-		return strconv.FormatInt(st.RaisedMinor*100/st.GoalMinor, 10)
+		return strconv.FormatInt(min(st.RaisedMinor*100/st.GoalMinor, 100), 10)
 	}),
 	"donors": statFunc(func(st stats) string { return strconv.FormatInt(st.Donors, 10) }),
 	"days_left": statFunc(func(st stats) string {

@@ -90,7 +90,9 @@ func TestAdminSummaryDestinationsByType(t *testing.T) {
 	h.answer = func(c call) (string, error) { return `{}`, nil }
 	var schemas []any
 	h.entities = func(fn string, a map[string]any) (string, error) {
-		schemas = append(schemas, a["schema_slug"])
+		if fn == sdk.FnEntitiesList {
+			schemas = append(schemas, a["schema_slug"])
+		}
 		return `{"items":[],"next_cursor":"c1"}`, nil
 	}
 	adminGet(t, adminReq("/admin/summary", "owner", nil))

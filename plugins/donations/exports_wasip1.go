@@ -38,3 +38,6 @@ func funcGoalExport() int32 { return guest.Run(guest.FuncExport("goal")) }
 
 //go:wasmexport filter_render_site_graph
 func filterRenderSiteGraphExport() int32 { return guest.Run(sdk.RenderSiteGraph.Export()) }
+
+//go:wasmexport filter_render_head
+func filterRenderHeadExport() int32 { return guest.Run(sdk.RenderHead.Export()) }

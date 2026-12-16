@@ -283,7 +283,15 @@ func TestCheckoutStripeDown(t *testing.T) {
 		if strings.Contains(res.Body, "leak") {
 			t.Error("provider text reached the page")
 		}
-		if len(h.calls) != 1 { // the pending gift stays; no attach
+		// A refusal (402) drops the pending gift; an outage keeps it for cron to expire. Never an attach.
+		wantCalls := 1
+		if status == "402" {
+			wantCalls = 2
+			if !strings.Contains(h.calls[1].sql, "DELETE FROM gifts") {
+				t.Errorf("%s: second statement %q", status, h.calls[1].sql)
+			}
+		}
+		if len(h.calls) != wantCalls {
 			t.Errorf("%s: %d db calls", status, len(h.calls))
 		}
 		for _, l := range h.logs {

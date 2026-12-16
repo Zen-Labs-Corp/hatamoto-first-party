@@ -50,9 +50,9 @@ func TestStatFuncsNoGoal(t *testing.T) {
 	}
 }
 
-func TestStatFuncPercentNotCapped(t *testing.T) {
+func TestStatFuncPercentCappedAt100(t *testing.T) {
 	funcsHost(t, `{"goal_amount":1000}`)
-	if got := callStat(t, "percent", `"/campaigns/roof"`); got != "641" {
+	if got := callStat(t, "percent", `"/campaigns/roof"`); got != "100" {
 		t.Errorf("percent = %q", got)
 	}
 }

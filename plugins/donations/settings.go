@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"hatamoto.dev/sdk"
@@ -196,6 +197,9 @@ func loadSettings() (settings, bool) {
 	if get("gift_aid_enabled", &on) {
 		s.GiftAidEnabled = on
 	}
+	if s.GiftAidEnabled && s.RetentionYears < minGiftAidRetention {
+		s.RetentionYears = minGiftAidRetention // HMRC allows claims for 4 years; retention anonymises the donor link
+	}
 	if str := ""; get("gift_aid_scope", &str) && (str == "enduring" || str == "this_gift") {
 		s.GiftAidScope = str
 	}
@@ -206,6 +210,9 @@ func loadSettings() (settings, bool) {
 }
 
 // giftAidOn reports whether the form offers Gift Aid: switch on and gifts in GBP.
+// minGiftAidRetention is the fewest retention years that keep Gift Aid claims whole.
+const minGiftAidRetention = 4
+
 func (s settings) giftAidOn() bool { return s.GiftAidEnabled && s.Currency == "GBP" }
 
 // giftAidWording is the declaration text shown and stored: the owner's, or the
@@ -242,6 +249,16 @@ func (s settings) presetsFor(f string) []preset {
 		return p
 	}
 	return s.Presets["one_off"]
+}
+
+// presetAmount reports whether amount is one of the preset amounts of frequency f.
+func (s settings) presetAmount(f, amount string) bool {
+	for _, p := range s.presetsFor(f) {
+		if strconv.FormatInt(p.Amount, 10) == amount {
+			return true
+		}
+	}
+	return false
 }
 
 // offers reports whether f is an enabled frequency.
