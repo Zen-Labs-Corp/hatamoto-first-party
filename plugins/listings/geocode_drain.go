@@ -60,7 +60,7 @@ func onGeocode(sdk.CronEvent) error {
 }
 
 const dueSQL = `SELECT COALESCE(jsonb_agg(to_jsonb(x)), '[]'::jsonb) FROM (
-SELECT subject, address_hash, address, ua_host, attempts FROM lst_geocode_queue WHERE next_at <= now() ORDER BY queued_at LIMIT $1) x`
+SELECT subject, address_hash, address, ua_host, attempts FROM lst_geocode_queue WHERE next_at <= now() AND ` + notManualSQL + ` ORDER BY queued_at LIMIT $1) x`
 
 func dueRows(limit int) []queued {
 	var rows []queued

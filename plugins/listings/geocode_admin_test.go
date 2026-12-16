@@ -174,3 +174,19 @@ func TestGeocodeQueueAll(t *testing.T) {
 		t.Errorf("queue all called entities: %d", len(h.entityCalls))
 	}
 }
+
+// A manual lat/lng pair is never geocoded: such an entry must not count as
+// queued, waiting or listed, and the drain must not pick it up.
+func TestManualPairNeverShownOrDrainedAsQueued(t *testing.T) {
+	for name, sql := range map[string]string{"state": geocodeStateSQL, "due": dueSQL} {
+		if !strings.Contains(sql, notManualSQL) {
+			t.Errorf("%s query does not skip manual pairs", name)
+		}
+	}
+	if got := strings.Count(geocodeStateSQL, notManualSQL); got != 3 {
+		t.Errorf("state query skips manual pairs %d times, want 3 (queued, waiting, rows)", got)
+	}
+	if !strings.Contains(queueAllSelectSQL, "(latitude IS NULL OR longitude IS NULL)") {
+		t.Error("queue all selects entries with a manual pair")
+	}
+}

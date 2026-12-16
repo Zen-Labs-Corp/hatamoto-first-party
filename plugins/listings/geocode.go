@@ -116,14 +116,14 @@ const unqueueSQL = `DELETE FROM lst_geocode_queue WHERE subject = $1`
 // entry with both manual coordinates, no address or a geocoder that is off is
 // not queued (and loses a row queued earlier). Failures are logged by id only.
 func enqueueGeocode(e entityDTO, s settings) {
-	if s.Geocoder == "off" {
-		return
-	}
 	manual := coord(e.Attributes[s.attr("latitude_attr")], 90) != nil && coord(e.Attributes[s.attr("longitude_attr")], 180) != nil
 	if manual {
 		if dbExec(unqueueSQL, e.ID) != nil {
 			logID("listings: geocode queue failed", e.ID)
 		}
+		return
+	}
+	if s.Geocoder == "off" {
 		return
 	}
 	addr := entryAddress(e.Attributes, s)

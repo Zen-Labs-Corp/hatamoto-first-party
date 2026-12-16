@@ -144,6 +144,16 @@ func TestEnqueueGeocodeManualPinDequeues(t *testing.T) {
 	}
 }
 
+func TestEnqueueGeocodeManualPinDequeuesWhenGeocoderOff(t *testing.T) {
+	h := newFakeHost(t)
+	off := defaultSettings()
+	off.Geocoder = "off"
+	enqueueGeocode(addressEntity(map[string]any{"town": "Bath", "latitude": 51.4, "longitude": "-2.3"}), off)
+	if len(h.calls) != 1 || h.calls[0].sql != unqueueSQL {
+		t.Fatalf("calls = %+v", h.calls)
+	}
+}
+
 func TestEnqueueGeocodeSkips(t *testing.T) {
 	h := newFakeHost(t)
 	off := defaultSettings()

@@ -17,12 +17,17 @@ const (
 	maxQueueAllText = "500"
 )
 
+// notManualSQL keeps the queue rows of entries without a manual lat/lng pair
+// (and the office row); a pair is never geocoded, so a stale row is not shown
+// as queued. It reads the queue row as the outer query (the column is unambiguous: entries have no subject).
+const notManualSQL = `NOT EXISTS (SELECT 1 FROM lst_entries m WHERE m.entity_id = subject AND m.latitude IS NOT NULL AND m.longitude IS NOT NULL)`
+
 // geocodeStateSQL answers one jsonb document: the queue counts and up to 50
 // rows (queued, waiting for a retry, or cached as a miss). Coordinates and
 // addresses are not selected.
 const geocodeStateSQL = `SELECT jsonb_build_object(
- 'queued', (SELECT count(*) FROM lst_geocode_queue WHERE subject <> 'office' AND next_at <= now()),
- 'waiting', (SELECT count(*) FROM lst_geocode_queue WHERE subject <> 'office' AND next_at > now()),
+ 'queued', (SELECT count(*) FROM lst_geocode_queue WHERE subject <> 'office' AND next_at <= now() AND ` + notManualSQL + `),
+ 'waiting', (SELECT count(*) FROM lst_geocode_queue WHERE subject <> 'office' AND next_at > now() AND ` + notManualSQL + `),
  'missed', (SELECT count(*) FROM lst_entries e JOIN lst_geocode g ON g.address_hash = e.address_hash AND g.latitude IS NULL
             WHERE e.address_hash <> '' AND (e.latitude IS NULL OR e.longitude IS NULL)),
  'office_queued', EXISTS (SELECT 1 FROM lst_geocode_queue WHERE subject = 'office'),
@@ -31,7 +36,7 @@ const geocodeStateSQL = `SELECT jsonb_build_object(
    FROM (SELECT * FROM (
       SELECT q.subject AS entity_id, COALESCE(e.name, '') AS name, CASE WHEN q.next_at <= now() THEN 'queued' ELSE 'waiting' END AS state,
              q.attempts, q.next_at, CASE WHEN q.next_at <= now() THEN 1 ELSE 2 END AS rank
-      FROM lst_geocode_queue q LEFT JOIN lst_entries e ON e.entity_id = q.subject WHERE q.subject <> 'office'
+      FROM lst_geocode_queue q LEFT JOIN lst_entries e ON e.entity_id = q.subject WHERE q.subject <> 'office' AND ` + notManualSQL + `
       UNION ALL
       SELECT e.entity_id, e.name, 'missed', 0, NULL::timestamptz, 3
       FROM lst_entries e JOIN lst_geocode g ON g.address_hash = e.address_hash AND g.latitude IS NULL
