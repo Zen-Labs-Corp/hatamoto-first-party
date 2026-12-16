@@ -1,0 +1,40 @@
+{{define "section-donate_form"}}{{$c := .Content}}<section class="donations donations-{{$c.view}}" style="max-width:720px;margin:0 auto">
+<h2>{{if eq $c.view "notice"}}{{$c.title}}{{else}}{{$c.heading}}{{end}}</h2>
+{{if eq $c.view "closed"}}<p>Online giving opens soon.</p>
+{{else if eq $c.view "continue"}}<p>You give {{$c.amount_text}} on Stripe's secure page.</p>
+<p><a href="{{$c.pay_href}}" rel="noopener">Continue to secure payment</a></p>
+{{else if eq $c.view "thanks"}}<p>{{if $c.first_name}}Thank you, {{$c.first_name}}.{{else}}Thank you.{{end}}</p>
+<p>Your {{$c.amount_text}} gift is on its way to {{$c.designation_label}}.</p>
+<p>Your receipt is on its way to {{$c.email}}.</p>
+{{else if eq $c.view "processing"}}<p>Thank you. Your payment is being processed; your receipt follows when it clears.</p>
+{{else if eq $c.view "notice"}}<p>{{$c.text}}</p>
+<p><a href="/donate">Make a gift</a></p>
+{{else if eq $c.view "form"}}<form method="post" action="/p/donations/checkout">
+<fieldset>
+<legend>Frequency</legend>
+{{range $c.freqs}}<label><input type="radio" name="freq" value="{{.value}}"{{if .checked}} checked{{end}}> {{.label}}</label>
+{{end}}</fieldset>
+<fieldset>
+<legend>Amount</legend>
+{{range $c.presets}}<label><input type="radio" name="amount" value="{{.value}}"{{if .checked}} checked{{end}}> {{.text}} {{.label}}</label>
+{{end}}<label><input type="radio" name="amount" value="other"{{if $c.other_amount}} checked{{end}}> Other</label>
+<label for="other_amount">Other amount {{$c.currency_symbol}}</label>
+<input id="other_amount" name="other_amount" inputmode="decimal" value="{{$c.other_amount}}">
+</fieldset>
+<p>Your gift goes to: {{$c.designation.label}}
+<input type="hidden" name="for" value="{{$c.designation.value}}">
+<a href="{{$c.change_href}}">change</a></p>
+<p><label for="first_name">First name</label>
+<input id="first_name" name="first_name" autocomplete="given-name"></p>
+<p><label for="last_name">Last name</label>
+<input id="last_name" name="last_name" autocomplete="family-name"></p>
+<p><label for="email">Email, for your receipt</label>
+<input id="email" name="email" type="email" required autocomplete="email"></p>
+<p><label for="tribute">In memory of (optional)</label>
+<input id="tribute" name="tribute"></p>
+<p><label for="news"><input id="news" type="checkbox" name="news"> Send me news about our work (you can stop any time)</label></p>
+<div hidden><label for="website">Leave this empty</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
+<p><button type="submit">Continue to secure payment</button></p>
+<p>checkout.stripe.com · card, Apple Pay, Google Pay</p>
+</form>
+{{end}}{{template "plugin/donations/trust" $c.trust}}</section>{{end}}
