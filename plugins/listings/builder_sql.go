@@ -21,7 +21,7 @@ type sourceParams struct {
 	Market, FilterAttr, FilterValue, Entry, TypeAttr string
 	Attr                                             string // by_ref: the reference attribute followed, "" for any
 	Descendants                                      bool   // by_ref: include the children of the entry (default true)
-	PlacedFirst                                      bool   // by_ref: read and kept; placements arrive with a later phase (default true)
+	PlacedFirst                                      bool   // by_ref: active placements of the entry come first (placement_builder.go, default true)
 }
 
 // paramText reads a text param: text as is, a number as its plain form.
@@ -124,7 +124,7 @@ func sourceSQL(name string, p sourceParams, s settings) (sql string, args []any,
 		if p.Entry == "" || (p.Attr != "" && p.Attr != s.attr("category_attr") && p.Attr != s.attr("area_attr")) {
 			return "", nil, false
 		}
-		// placed_first is read and ignored: no placement data exists yet.
+		// placed_first: placed rows are read separately (placement_builder.go).
 		base = append(base, cond{Build: func(a *argList) string {
 			e := a.add(p.Entry) + "::text"
 			if p.Descendants {

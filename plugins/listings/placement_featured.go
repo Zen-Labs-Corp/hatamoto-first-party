@@ -37,16 +37,22 @@ func placementScope(spec searchSpec, q searchQuery) string {
 // row; $1 to $5 are the five card columns.
 const placedColumns = `jsonb_build_object('id', y.entity_id, 'name', y.name, 'status', y.status,
     'price_minor', y.price_minor, 'previous_price_minor', y.previous_price_minor, 'currency', y.currency,
-    'path', y.path, 'photo', y.photo, 'area_id', y.area_id,
+    'path', y.path, 'photo', y.photo, 'area_id', y.area_id, 'market', y.market, 'listed_at', y.listed_at,
     'address', y.facets -> $1::text, 'town', y.facets -> $2::text, 'postcode', y.facets -> $3::text,
     'qualifier', y.facets -> $4::text, 'period', y.facets -> $5::text,
     'rating_avg', y.rating_avg, 'rating_count', y.rating_count) ORDER BY y.ps, y.pslot`
 
-// featuredSQL builds one SELECT of the active placements of one scope
-// joined to published entries, started at the clock, at most limit of them, oldest
+// featuredSQL builds one SELECT of the active placements of one scope joined
+// to published entries, started at the clock, at most limit of them, oldest
 // first. The base conditions of the search (published, hidden and archived
-// statuses, fixed values) apply, so a paused entry never shows. A scope of ""
-func featuredSQL(b searchSQL, cols [5]string, scope string, at string, limit int) (string, []any) {
+// statuses, fixed values) apply, so a paused entry never shows. Only plans of
+// kind site count when site is set, only the other kinds otherwise, so an
+// entry id can never be mistaken for the site scope.
+func featuredSQL(b searchSQL, cols [5]string, scope string, site bool, at string, limit int) (string, []any) {
+	kind := "<> 'site'"
+	if site {
+		kind = "= 'site'"
+	}
 	var a argList
 	for _, c := range cols {
 		a.add(c)
@@ -56,6 +62,7 @@ func featuredSQL(b searchSQL, cols [5]string, scope string, at string, limit int
 	sql := `SELECT coalesce(jsonb_agg(` + placedColumns + `), '[]'::jsonb) FROM (
  SELECT x.*, pl.starts_at AS ps, pl.slot AS pslot FROM (SELECT * FROM lst_entries WHERE ` + w + `) x
  JOIN (SELECT entity_id, starts_at, slot FROM lst_placements WHERE scope_id = ` + sc + `::text AND status = 'active'
+   AND plan_id IN (SELECT id FROM lst_plans WHERE scope_kind ` + kind + `)
    AND starts_at <= ` + ts + `::timestamptz AND ends_at > ` + ts + `::timestamptz) pl ON pl.entity_id = x.entity_id
  ORDER BY pl.starts_at, pl.slot LIMIT ` + lim + `::int) y`
 	return sql, a.args
@@ -65,7 +72,7 @@ func featuredSQL(b searchSQL, cols [5]string, scope string, at string, limit int
 // label. A database error gives none: the organic list is never held back.
 func featuredCards(scope string, spec searchSpec, q searchQuery, s settings, archive bool) []map[string]any {
 	b := buildSearch(spec, q, s, archive)
-	sql, args := featuredSQL(b, b.cols, scope, stamp(now()), s.Place.FeaturedCap)
+	sql, args := featuredSQL(b, b.cols, scope, false, stamp(now()), s.Place.FeaturedCap)
 	var rows []searchRow
 	if dbJSON(sql, &rows, args...) != nil {
 		return nil
@@ -131,7 +138,7 @@ func fillPlaced(p sdk.PageContext, blocks []sdk.Block, s settings) {
 // largest cap a block may ask for.
 func placedSiteRows(s settings) ([]searchRow, bool) {
 	b := buildSearch(parseSpec(nil, s), searchQuery{Vals: map[string]string{}, Page: 1}, s, false)
-	sql, args := featuredSQL(b, b.cols, siteScope, stamp(now()), 6)
+	sql, args := featuredSQL(b, b.cols, siteScope, true, stamp(now()), 6)
 	var rows []searchRow
 	if dbJSON(sql, &rows, args...) != nil {
 		return nil, false
