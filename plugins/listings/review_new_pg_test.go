@@ -77,3 +77,39 @@ func TestPGReviewNewSecondPostSameEmailKeepsOneRowAndSendsNothing(t *testing.T) 
 		t.Errorf("rows %d mails %d, want 2 and 2", n, len(mm.sent))
 	}
 }
+
+func TestPGReviewNewResubmitReplacesAnExpiredUnconfirmedRow(t *testing.T) {
+	e, mm, key := pgReviewEnv(t)
+	// Someone filed a review under this address and never confirmed it.
+	old := pgSeedReview(t, e, key, "e1", "sam@example.com", "unconfirmed", "o", 1)
+	seed(t, e, `UPDATE lst_reviews SET confirm_expires_at = now() - interval '1 hour' WHERE id = $1`, old)
+	if r := serveReviewNew(reviewPost(pgReviewForm("e1", "sam@example.com"))); r.Status != 200 {
+		t.Fatalf("status %d", r.Status)
+	}
+	if len(mm.sent) != 1 || mm.sent[0].To != "sam@example.com" {
+		t.Fatalf("mails = %+v, want one new confirm mail", mm.sent)
+	}
+	ct := reviewConfirmLink.FindStringSubmatch(mm.sent[0].Text)
+	if ct == nil {
+		t.Fatalf("no confirm link: %q", mm.sent[0].Text)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_reviews WHERE entity_id = 'e1' AND id = $1 AND status = 'unconfirmed' AND stars = 4 AND confirm_hash = $2 AND confirm_expires_at > now()`,
+		old, keyedHash(key, "review-confirm", ct[1])); n != 1 {
+		t.Error("the expired row was not refreshed with the new token")
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_reviews WHERE entity_id = 'e1'`); n != 1 {
+		t.Errorf("rows = %d, want 1", n)
+	}
+}
+
+func TestPGReviewNewResubmitKeepsAPublishedReview(t *testing.T) {
+	e, mm, key := pgReviewEnv(t)
+	rv := pgSeedReview(t, e, key, "e1", "sam@example.com", "published", "", 4)
+	serveReviewNew(reviewPost(pgReviewForm("e1", "sam@example.com")))
+	if len(mm.sent) != 0 {
+		t.Errorf("mails = %d, want 0", len(mm.sent))
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_reviews WHERE id = $1 AND status = 'published' AND stars = 4`, rv); n != 1 {
+		t.Error("a published review was overwritten")
+	}
+}

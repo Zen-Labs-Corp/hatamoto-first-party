@@ -103,7 +103,10 @@ func serveReviewNew(r sdk.HTTPRequest) sdk.HTTPResponse {
 	confirmHash := keyedHash(key, "review-confirm", confirmTok)
 	n, err := dbExecN(`INSERT INTO lst_reviews (entity_id, stars, body, visit_month, public_name, email, declared, status, confirm_hash, confirm_expires_at, manage_hash)
  VALUES ($1, $2::smallint, $3, $4, $5, $6, true, 'unconfirmed', $7, now() + make_interval(hours => $8::int), $9)
- ON CONFLICT (entity_id, lower(email)) WHERE status <> 'removed' DO NOTHING`,
+ ON CONFLICT (entity_id, lower(email)) WHERE status <> 'removed' DO UPDATE SET stars = EXCLUDED.stars, body = EXCLUDED.body,
+  visit_month = EXCLUDED.visit_month, public_name = EXCLUDED.public_name, confirm_hash = EXCLUDED.confirm_hash,
+  confirm_expires_at = EXCLUDED.confirm_expires_at, manage_hash = EXCLUDED.manage_hash, created_at = now()
+  WHERE lst_reviews.status = 'unconfirmed' AND lst_reviews.confirm_expires_at < now()`,
 		in.Entry, in.Stars, in.Text, in.Month, in.Name, in.Email, confirmHash, s.ReviewConfirmHours, keyedHash(key, "review-manage", manageTok))
 	if err != nil {
 		logLine("listings reviews: insert failed")

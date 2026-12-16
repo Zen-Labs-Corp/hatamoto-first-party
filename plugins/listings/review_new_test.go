@@ -152,7 +152,7 @@ func TestReviewNewSendsOneMailWithBothLinksAndNoText(t *testing.T) {
 	if ins == nil {
 		t.Fatal("no insert")
 	}
-	if !strings.Contains(ins.sql, "now() + make_interval") || !strings.Contains(ins.sql, "ON CONFLICT (entity_id, lower(email)) WHERE status <> 'removed' DO NOTHING") {
+	if !strings.Contains(ins.sql, "now() + make_interval") || !strings.Contains(ins.sql, "ON CONFLICT (entity_id, lower(email)) WHERE status <> 'removed' DO UPDATE SET") {
 		t.Errorf("insert: %s", ins.sql)
 	}
 	assertGuardWords(t, ins.sql)
