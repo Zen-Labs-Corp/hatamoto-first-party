@@ -2,9 +2,9 @@
 
 ## 0.1.6
 
-- Newsletter sends through Postmark are much faster: the post is stored once per issue as a Postmark template and each message carries only the reader's own links, so a list of 20,000 takes about 30 minutes on a quiet site, also for a long post. The templates are deleted when the issue is done. If Postmark refuses the template, the issue is sent as before.
-- The send gives way to readers: when the site is busy it does less that minute or waits for the next one, and the plugin may run one more instance (5) so the send never takes a reader's place.
-- A message whose outcome is unknown (the server stopped during a Postmark call) is looked up at Postmark: if Postmark has it, it counts as sent; if Postmark has no trace of it on two looks ten minutes apart, it is sent again. One that cannot be checked stays "unconfirmed".
+- Newsletter sends through Postmark are much faster: the post is stored once per issue as a Postmark template and each message carries only the reader's own links, so a list of 20,000 takes about 30 minutes on a quiet site for a typical number of links (a post with very many links sends slower). The templates are deleted when the issue is done. If Postmark refuses the template, the issue is sent as before.
+- The send gives way to readers: when the site is busy it does less that minute or waits for the next one, and the plugin may run one more instance (5, up to 160 MiB of memory instead of 128 MiB at worst); the send backs off when it had to wait for a slot.
+- A message whose outcome is unknown (the server stopped during a Postmark call) is looked up at Postmark: if Postmark has it, it counts as sent; if Postmark has no trace of it on two looks ten minutes apart, it is sent again. One that cannot be checked stays "unconfirmed", and so does one older than 30 days.
 - Adds a database migration (two columns on sends).
 
 ## 0.1.5
