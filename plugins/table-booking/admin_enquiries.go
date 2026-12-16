@@ -26,8 +26,10 @@ const listEnquiriesSQL = `SELECT jsonb_build_object(
   'enquiries', COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY r.day, r.id) FROM (
     SELECT e.id, e.status, e.day::text AS day, e.at_time, e.party, e.space_name, e.exclusive, e.occasion, e.budget, e.name, e.email, e.phone,
       e.notes, e.replies, e.deposit_cents, e.currency, EXISTS (SELECT 1 FROM tb_area_holds h WHERE h.enquiry_id = e.id) AS hold,
-      e.owner_mailed, e.guest_mailed, e.created_at
+      e.owner_mailed, e.guest_mailed, e.created_at,
+      CASE WHEN p.status IS NULL THEN NULL ELSE jsonb_build_object('status', p.status, 'amount_cents', p.amount_cents, 'refunded_cents', p.refunded_cents) END AS payment
     FROM tb_enquiries e
+    LEFT JOIN LATERAL (SELECT status, amount_cents, refunded_cents FROM tb_payments WHERE enquiry_id = e.id AND kind = 'enquiry' ORDER BY id DESC LIMIT 1) p ON true
     WHERE e.anonymised_at IS NULL AND (e.status IN ('new', 'replied', 'deposit_requested')
       OR (e.status = 'booked' AND e.day >= current_date - 7)
       OR (e.status = 'lost' AND e.updated_at >= date_trunc('month', now())))
@@ -35,13 +37,15 @@ const listEnquiriesSQL = `SELECT jsonb_build_object(
   'lost_this_month', (SELECT count(*) FROM tb_enquiries WHERE anonymised_at IS NULL AND status = 'lost' AND updated_at >= date_trunc('month', now())),
   'areas', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', a.id, 'name', a.name) ORDER BY a.name) FROM tb_areas a WHERE a.online), '[]'::jsonb))`
 
-// serveEnquiries is GET /admin/enquiries.
+// serveEnquiries is GET /admin/enquiries. deposits_ready tells whether the
+// Stripe keys are set, so the page can offer the deposit.
 func serveEnquiries(r sdk.HTTPRequest) sdk.HTTPResponse {
 	var out map[string]any
 	if err := dbJSON(listEnquiriesSQL, &out); err != nil {
 		logStep("enquiries list", err)
 		return unavailable()
 	}
+	out["deposits_ready"] = loadStripeKeys().ready()
 	return jsonReply(http.StatusOK, out)
 }
 
@@ -133,12 +137,16 @@ const markBookedSQL = `WITH x AS (SELECT id, status FROM tb_enquiries WHERE id =
 SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM x), 'open', EXISTS (SELECT 1 FROM e), 'area_ok', $2::bigint = 0 OR EXISTS (SELECT 1 FROM a),
   'booked', (SELECT count(*) FROM u), 'hold', (SELECT count(*) FROM h))`
 
-// markLostSQL ($1 id) closes an enquiry that is not lost yet and releases its
-// hold in one statement.
+// markLostSQL ($1 id) closes an enquiry that is not lost yet, releases its hold
+// and expires its pending payment row in one statement. It returns the
+// sessions of the expired rows.
 const markLostSQL = `WITH x AS (SELECT id, status FROM tb_enquiries WHERE id = $1::bigint AND anonymised_at IS NULL),
  u AS (UPDATE tb_enquiries SET status = 'lost', updated_at = now() WHERE id IN (SELECT id FROM x WHERE status <> 'lost') RETURNING id),
- d AS (DELETE FROM tb_area_holds WHERE enquiry_id IN (SELECT id FROM u) RETURNING 1)
-SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM x), 'lost', (SELECT count(*) FROM u), 'released', (SELECT count(*) FROM d))`
+ d AS (DELETE FROM tb_area_holds WHERE enquiry_id IN (SELECT id FROM u) RETURNING 1),
+ p AS (UPDATE tb_payments SET status = 'expired', updated_at = now()
+   WHERE enquiry_id IN (SELECT id FROM u) AND kind = 'enquiry' AND status = 'pending' RETURNING stripe_session_id)
+SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM x), 'lost', (SELECT count(*) FROM u), 'released', (SELECT count(*) FROM d),
+  'sessions', COALESCE((SELECT jsonb_agg(stripe_session_id) FROM p WHERE stripe_session_id IS NOT NULL), '[]'::jsonb))`
 
 // serveEnquiryStatus is POST /admin/enquiries/{id}/status.
 func serveEnquiryStatus(r sdk.HTTPRequest) sdk.HTTPResponse {
@@ -194,8 +202,9 @@ func bookEnquiry(id, areaID int64) sdk.HTTPResponse {
 
 func loseEnquiry(id int64) sdk.HTTPResponse {
 	var res struct {
-		Found bool  `json:"found"`
-		Lost  int64 `json:"lost"`
+		Found    bool     `json:"found"`
+		Lost     int64    `json:"lost"`
+		Sessions []string `json:"sessions"`
 	}
 	if err := dbJSON(markLostSQL, &res, id); err != nil {
 		logStep("enquiry lose", err)
@@ -203,6 +212,11 @@ func loseEnquiry(id int64) sdk.HTTPResponse {
 	}
 	if !res.Found {
 		return failReply(http.StatusNotFound, "not found")
+	}
+	if len(res.Sessions) > 0 {
+		if keys := loadStripeKeys(); keys.ready() {
+			expireSessions(keys, res.Sessions, newDeadline(depositCallsLife))
+		}
 	}
 	return jsonReply(http.StatusOK, map[string]any{"status": "lost"})
 }
