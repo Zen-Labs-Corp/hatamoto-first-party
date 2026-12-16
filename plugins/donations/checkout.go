@@ -58,8 +58,7 @@ SELECT jsonb_build_object('id', g.id, 'customer', COALESCE((SELECT stripe_custom
 )
 
 // serveCheckout handles POST /checkout: validate the form, store a pending
-// gift, open a Stripe Checkout session and send the donor to /donate, which
-// shows the link to pay. The amount is always the server's own clamped value.
+// gift, open a Stripe Checkout session and answer 303 to its page on Stripe. The amount is always the server's own clamped value.
 func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	s, ok := loadSettings()
 	if !ok {
@@ -174,7 +173,11 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 		logWarn("attach " + hostCode(err))
 		return refusedPage(http.StatusServiceUnavailable, []string{msgProvider}, back)
 	}
-	return see303(pathDonate, url.Values{"session_id": {sessionID}})
+	if res, ok := seeOffsite(pageURL, checkoutHosts); ok {
+		return res
+	}
+	logWarn("checkout address") // defensive: stripeCreateSession already refuses a foreign address
+	return refusedPage(http.StatusBadGateway, []string{msgProvider}, back)
 }
 
 // clampMinor holds an amount inside min_amount..max_amount (whole units).
