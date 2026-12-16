@@ -14,6 +14,8 @@ func serveReviews(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 	switch {
 	case post && r.Pattern == "/r/new":
 		return serveReviewNew(r), true
+	case r.Method == http.MethodGet && r.Pattern == "/r/confirm/{token}":
+		return serveReviewConfirm(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }

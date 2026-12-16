@@ -23,3 +23,11 @@ func reviewConfirmMail(to, entryName, confirmURL, manageURL string, hours int) o
 		`<p>If you did not write a review, ignore this mail.</p>`
 	return outMail{To: to, Subject: "Confirm your review of " + name, Text: text, HTML: body}
 }
+
+// ownerReviewMail tells the site owner that a review waits for a check. It
+// carries no review text and no reviewer address.
+func ownerReviewMail(to, entryName string) outMail {
+	name := plainText(entryName, false)
+	line := "A review of " + name + " waits for your check. Open the Reviews tab of the Listings admin page."
+	return outMail{To: to, Subject: "A review waits for your check", Text: line + "\n", HTML: "<p>" + html.EscapeString(line) + "</p>"}
+}

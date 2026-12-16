@@ -200,6 +200,11 @@
     },
     {
       "method": "GET",
+      "path": "/r/confirm/{token}",
+      "public": true
+    },
+    {
+      "method": "GET",
       "path": "/admin/alerts",
       "roles": [
         "owner"
