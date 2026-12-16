@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.12.0
+## 0.13.0
 
 - Posting entries: a signed-in contributor fills a form the site declares (the prop `fields` of `listing_submit`, with `fixed`, `days_attr`, `days` and `signin_path`), previews it and sends it. The post becomes an entry through the run `publish_entries` when the owner's rule allows it, otherwise it waits in the new "Waiting for you" view of the Submissions tab, where the owner approves it, stages it to Changes or rejects it. Without `fields` the section works as before.
 - A contributor owns what they post through an approved claim of method `submission`. The dashboard (`contributor_dashboard`, mode `dashboard`) lists their entries with status, days left, and Edit, Close and Renew (prop `submit_path` names the form page). An entry past its end date closes on its own; renewing sets a new end date.
@@ -11,6 +11,10 @@
 - Retention: finished posts are deleted 7 days after the decision, drafts and staged posts after 30 days; a contributor whose entries are all closed is deleted `contributor_retention_months` after their last activity. Deleting an account removes its claims and posts; the entries stay and still expire.
 - Limits: 20 posts per contributor and 300 per site a day, 55 creates and 190 updates an hour, 12,000 bytes per post.
 - Adds migration `106_entry_expiry.sql`. It creates the tables `lst_pending` and `lst_entry_expiry` and adds `last_active_at` to `lst_contributors`.
+- No new permission.
+
+## 0.12.0
+
 - Two plain sections for a home page: `placed_entries` (prop `scope`, `home` for the site front page) shows up to `featured_cap` active placements, each labelled "Featured · paid placement", and `latest_reviews` (prop `limit`, default 6, at most 12) shows the newest published reviews. Both render nothing when there is nothing to show and are not in `render_page`, so the page stays cached.
 - New template funcs `placed` and `latest` give the sections their data one field at a time. Both lists are cached in kv for five minutes and refreshed when a placement starts, ends or is cancelled or refunded, and when a review is published, edited, removed or deleted.
 - No new permission.

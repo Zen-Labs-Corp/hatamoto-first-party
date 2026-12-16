@@ -220,7 +220,7 @@ func TestReadmeAndChangelogCoverBlocks(t *testing.T) {
 
 // The 0.7.0 release is described: version, changelog, props, markup and kv keys.
 func TestReadmeAndChangelogCoverFacets(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" {
+	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -245,7 +245,7 @@ func TestReadmeAndChangelogCoverFacets(t *testing.T) {
 
 // The 0.8.0 release is described: version, changelog, settings, func and mode.
 func TestReadmeAndChangelogCoverFormsCredit(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" {
+	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -269,7 +269,7 @@ func TestReadmeAndChangelogCoverFormsCredit(t *testing.T) {
 // The 0.9.0 release is described: version, changelog and the README sections of
 // contributors, with the cookie, settings, job and migration named.
 func TestReadmeAndChangelogCoverContributors(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" {
+	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -352,7 +352,7 @@ func TestReadmeExplainsSuggestionColumns(t *testing.T) {
 }
 
 func TestReadmeAndChangelogCoverSuggestions(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" {
+	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -450,7 +450,7 @@ func TestReadmeAndChangelogCoverPlacements(t *testing.T) {
 // The 0.11.0 release is described: version, changelog and the README sections
 // of reviews, with the jobs, funcs, sections, routes and migration named.
 func TestReadmeAndChangelogCoverReviews(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.11.0" && m.Version != "0.12.0" {
+	if m := loadManifest(t); m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -590,15 +590,15 @@ func TestReadmeExplainsPendingColumns(t *testing.T) {
 	}
 }
 
-// The 0.12.0 release is described: version, changelog, README and contract
+// The 0.13.0 release is described: version, changelog, README and contract
 // section 24 name the route, settings, jobs, run and migration.
 func TestReadmeAndChangelogCoverPosts(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.12.0" {
+	if m := loadManifest(t); m.Version != "0.13.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
-	if !strings.Contains(log, "\n## 0.12.0\n") {
-		t.Error("CHANGELOG has no 0.12.0 entry")
+	if !strings.Contains(log, "\n## 0.13.0\n") {
+		t.Error("CHANGELOG has no 0.13.0 entry")
 	}
 	for _, key := range []string{"`POST /c/entry/{id}/{action}`", "submit_hold", "contributor_retention_months", "`pending` (every minute)", "`publish_entries`", "cron `publish`", "`106_entry_expiry.sql`", "No new permission."} {
 		if !strings.Contains(log, key) {
