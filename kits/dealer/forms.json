@@ -1,0 +1,549 @@
+[
+  {
+    "slug": "listing-enquiry",
+    "name": "Car enquiry",
+    "fields": [
+      {
+        "id": "kind",
+        "type": "radio",
+        "label": "I would like to",
+        "name": "kind",
+        "required": true,
+        "default_value": "info",
+        "options": [
+          {
+            "label": "Ask a question",
+            "value": "info"
+          },
+          {
+            "label": "Book a test drive",
+            "value": "test_drive"
+          }
+        ],
+        "position": 0
+      },
+      {
+        "id": "name",
+        "type": "text",
+        "label": "Name",
+        "name": "name",
+        "required": true,
+        "position": 1
+      },
+      {
+        "id": "email",
+        "type": "email",
+        "label": "Email",
+        "name": "email",
+        "required": true,
+        "position": 2
+      },
+      {
+        "id": "phone",
+        "type": "phone",
+        "label": "Phone",
+        "name": "phone",
+        "required": false,
+        "position": 3
+      },
+      {
+        "id": "preferred_day",
+        "type": "date",
+        "label": "Preferred day",
+        "name": "preferred_day",
+        "required": false,
+        "logic": {
+          "field_id": "kind",
+          "op": "is",
+          "value": "test_drive"
+        },
+        "position": 4
+      },
+      {
+        "id": "time_window",
+        "type": "radio",
+        "label": "Time of day",
+        "name": "time_window",
+        "required": false,
+        "options": [
+          {
+            "label": "Morning",
+            "value": "morning"
+          },
+          {
+            "label": "Afternoon",
+            "value": "afternoon"
+          },
+          {
+            "label": "After 5 pm",
+            "value": "after_5pm"
+          }
+        ],
+        "logic": {
+          "field_id": "kind",
+          "op": "is",
+          "value": "test_drive"
+        },
+        "position": 5
+      },
+      {
+        "id": "licence",
+        "type": "checkbox",
+        "label": "I hold a full driving licence",
+        "name": "licence",
+        "required": false,
+        "logic": {
+          "field_id": "kind",
+          "op": "is",
+          "value": "test_drive"
+        },
+        "position": 6
+      },
+      {
+        "id": "message",
+        "type": "textarea",
+        "label": "Message",
+        "name": "message",
+        "required": false,
+        "position": 7
+      },
+      {
+        "id": "consent",
+        "type": "consent",
+        "label": "I agree to be contacted about this request",
+        "name": "consent",
+        "required": true,
+        "link": "/privacy",
+        "position": 8
+      }
+    ],
+    "settings": {
+      "store_submissions": true,
+      "retention_days": 365,
+      "enable_captcha": false,
+      "confirmation_email": false,
+      "success_message": "Thank you. We will be in touch shortly.",
+      "no_ip": true
+    }
+  },
+  {
+    "slug": "listing-finance",
+    "name": "Finance enquiry",
+    "fields": [
+      {
+        "id": "deposit",
+        "type": "number",
+        "label": "Deposit",
+        "name": "deposit",
+        "required": false,
+        "validation": {
+          "min": 0
+        },
+        "position": 0
+      },
+      {
+        "id": "term",
+        "type": "select",
+        "label": "Term",
+        "name": "term",
+        "required": false,
+        "options": [
+          {
+            "label": "24 months",
+            "value": "24"
+          },
+          {
+            "label": "36 months",
+            "value": "36"
+          },
+          {
+            "label": "48 months",
+            "value": "48"
+          },
+          {
+            "label": "60 months",
+            "value": "60"
+          }
+        ],
+        "position": 1
+      },
+      {
+        "id": "annual_mileage",
+        "type": "select",
+        "label": "Annual mileage",
+        "name": "annual_mileage",
+        "required": false,
+        "options": [
+          {
+            "label": "Under 5,000",
+            "value": "under_5000"
+          },
+          {
+            "label": "5,000 to 10,000",
+            "value": "5000_10000"
+          },
+          {
+            "label": "10,000 to 15,000",
+            "value": "10000_15000"
+          },
+          {
+            "label": "Over 15,000",
+            "value": "over_15000"
+          }
+        ],
+        "position": 2
+      },
+      {
+        "id": "part_ex",
+        "type": "radio",
+        "label": "Part exchange",
+        "name": "part_ex",
+        "required": false,
+        "options": [
+          {
+            "label": "Yes",
+            "value": "yes"
+          },
+          {
+            "label": "No",
+            "value": "no"
+          }
+        ],
+        "position": 3
+      },
+      {
+        "id": "name",
+        "type": "text",
+        "label": "Name",
+        "name": "name",
+        "required": true,
+        "position": 4
+      },
+      {
+        "id": "email",
+        "type": "email",
+        "label": "Email",
+        "name": "email",
+        "required": true,
+        "position": 5
+      },
+      {
+        "id": "phone",
+        "type": "phone",
+        "label": "Phone",
+        "name": "phone",
+        "required": false,
+        "position": 6
+      },
+      {
+        "id": "consent",
+        "type": "consent",
+        "label": "I agree to be contacted about this request",
+        "name": "consent",
+        "required": true,
+        "link": "/privacy",
+        "position": 7
+      }
+    ],
+    "settings": {
+      "store_submissions": true,
+      "retention_days": 365,
+      "enable_captcha": false,
+      "confirmation_email": false,
+      "success_message": "Thank you. We will be in touch shortly.",
+      "no_ip": true
+    }
+  },
+  {
+    "slug": "listing-part-exchange",
+    "name": "Part exchange",
+    "fields": [
+      {
+        "id": "registration",
+        "type": "text",
+        "label": "Registration",
+        "name": "registration",
+        "required": true,
+        "validation": {
+          "max_length": 10
+        },
+        "position": 0
+      },
+      {
+        "id": "mileage",
+        "type": "number",
+        "label": "Mileage",
+        "name": "mileage",
+        "required": false,
+        "validation": {
+          "min": 0
+        },
+        "position": 1
+      },
+      {
+        "id": "condition",
+        "type": "select",
+        "label": "Condition",
+        "name": "condition",
+        "required": false,
+        "options": [
+          {
+            "label": "Excellent",
+            "value": "excellent"
+          },
+          {
+            "label": "Good",
+            "value": "good"
+          },
+          {
+            "label": "Fair",
+            "value": "fair"
+          },
+          {
+            "label": "Poor",
+            "value": "poor"
+          }
+        ],
+        "position": 2
+      },
+      {
+        "id": "service_history",
+        "type": "select",
+        "label": "Service history",
+        "name": "service_history",
+        "required": false,
+        "options": [
+          {
+            "label": "Full",
+            "value": "full"
+          },
+          {
+            "label": "Part",
+            "value": "part"
+          },
+          {
+            "label": "None",
+            "value": "none"
+          }
+        ],
+        "position": 3
+      },
+      {
+        "id": "finance_owed",
+        "type": "radio",
+        "label": "Finance owed",
+        "name": "finance_owed",
+        "required": false,
+        "options": [
+          {
+            "label": "Yes",
+            "value": "yes"
+          },
+          {
+            "label": "No",
+            "value": "no"
+          }
+        ],
+        "position": 4
+      },
+      {
+        "id": "photo_1",
+        "type": "file",
+        "label": "Photo 1",
+        "name": "photo_1",
+        "required": false,
+        "validation": {
+          "accept": [
+            "jpg",
+            "jpeg",
+            "png",
+            "webp"
+          ],
+          "max_mb": 4
+        },
+        "position": 5
+      },
+      {
+        "id": "photo_2",
+        "type": "file",
+        "label": "Photo 2",
+        "name": "photo_2",
+        "required": false,
+        "validation": {
+          "accept": [
+            "jpg",
+            "jpeg",
+            "png",
+            "webp"
+          ],
+          "max_mb": 4
+        },
+        "position": 6
+      },
+      {
+        "id": "photo_3",
+        "type": "file",
+        "label": "Photo 3",
+        "name": "photo_3",
+        "required": false,
+        "validation": {
+          "accept": [
+            "jpg",
+            "jpeg",
+            "png",
+            "webp"
+          ],
+          "max_mb": 4
+        },
+        "position": 7
+      },
+      {
+        "id": "photo_4",
+        "type": "file",
+        "label": "Photo 4",
+        "name": "photo_4",
+        "required": false,
+        "validation": {
+          "accept": [
+            "jpg",
+            "jpeg",
+            "png",
+            "webp"
+          ],
+          "max_mb": 4
+        },
+        "position": 8
+      },
+      {
+        "id": "photo_5",
+        "type": "file",
+        "label": "Photo 5",
+        "name": "photo_5",
+        "required": false,
+        "validation": {
+          "accept": [
+            "jpg",
+            "jpeg",
+            "png",
+            "webp"
+          ],
+          "max_mb": 4
+        },
+        "position": 9
+      },
+      {
+        "id": "photo_6",
+        "type": "file",
+        "label": "Photo 6",
+        "name": "photo_6",
+        "required": false,
+        "validation": {
+          "accept": [
+            "jpg",
+            "jpeg",
+            "png",
+            "webp"
+          ],
+          "max_mb": 4
+        },
+        "position": 10
+      },
+      {
+        "id": "name",
+        "type": "text",
+        "label": "Name",
+        "name": "name",
+        "required": true,
+        "position": 11
+      },
+      {
+        "id": "email",
+        "type": "email",
+        "label": "Email",
+        "name": "email",
+        "required": true,
+        "position": 12
+      },
+      {
+        "id": "phone",
+        "type": "phone",
+        "label": "Phone",
+        "name": "phone",
+        "required": false,
+        "position": 13
+      },
+      {
+        "id": "consent",
+        "type": "consent",
+        "label": "I agree to be contacted about this request",
+        "name": "consent",
+        "required": true,
+        "link": "/privacy",
+        "position": 14
+      }
+    ],
+    "settings": {
+      "store_submissions": true,
+      "retention_days": 365,
+      "enable_captcha": false,
+      "confirmation_email": false,
+      "success_message": "Thank you. We will be in touch shortly.",
+      "no_ip": true
+    }
+  },
+  {
+    "slug": "contact",
+    "name": "Contact us",
+    "fields": [
+      {
+        "id": "name",
+        "type": "text",
+        "label": "Name",
+        "name": "name",
+        "required": true,
+        "position": 0
+      },
+      {
+        "id": "email",
+        "type": "email",
+        "label": "Email",
+        "name": "email",
+        "required": true,
+        "position": 1
+      },
+      {
+        "id": "phone",
+        "type": "phone",
+        "label": "Phone",
+        "name": "phone",
+        "required": false,
+        "position": 2
+      },
+      {
+        "id": "message",
+        "type": "textarea",
+        "label": "Message",
+        "name": "message",
+        "required": true,
+        "position": 3
+      },
+      {
+        "id": "consent",
+        "type": "consent",
+        "label": "I agree to be contacted about this request",
+        "name": "consent",
+        "required": true,
+        "link": "/privacy",
+        "position": 4
+      }
+    ],
+    "settings": {
+      "store_submissions": true,
+      "retention_days": 365,
+      "enable_captcha": false,
+      "confirmation_email": false,
+      "success_message": "Thank you. We will reply shortly.",
+      "no_ip": true
+    }
+  }
+]

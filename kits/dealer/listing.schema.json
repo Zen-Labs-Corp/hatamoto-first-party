@@ -1,0 +1,301 @@
+{
+  "slug": "listing",
+  "name": "Used cars",
+  "schema": {
+    "type": "object",
+    "title": "Car",
+    "description": "A used car for sale.",
+    "required": [
+      "status"
+    ],
+    "x-schema-org-type": "Car",
+    "x-hm-order": [
+      "status",
+      "price",
+      "price_note",
+      "featured",
+      "arrived_on",
+      "make",
+      "model",
+      "variant",
+      "year",
+      "registration",
+      "show_registration",
+      "mileage",
+      "fuel",
+      "gearbox",
+      "body",
+      "colour",
+      "doors",
+      "seats",
+      "engine_cc",
+      "power_bhp",
+      "owners",
+      "mot_expiry",
+      "service_history",
+      "previous_use",
+      "emissions_zone_ok",
+      "co2",
+      "tax_band",
+      "warranty_months",
+      "key_features",
+      "description",
+      "gallery",
+      "video_url",
+      "vin"
+    ],
+    "properties": {
+      "status": {
+        "type": "string",
+        "title": "Status",
+        "enum": [
+          "available",
+          "reserved",
+          "sold"
+        ],
+        "default": "available",
+        "x-hm-group": "Price and status"
+      },
+      "price": {
+        "type": "integer",
+        "title": "Price",
+        "minimum": 0,
+        "x-hm-group": "Price and status"
+      },
+      "price_note": {
+        "type": "string",
+        "title": "Price note",
+        "maxLength": 80,
+        "x-hm-group": "Price and status"
+      },
+      "featured": {
+        "type": "boolean",
+        "title": "Featured",
+        "default": false,
+        "x-hm-group": "Price and status"
+      },
+      "arrived_on": {
+        "type": "string",
+        "title": "Arrived on",
+        "format": "date",
+        "x-hm-group": "Price and status"
+      },
+      "make": {
+        "type": "string",
+        "title": "Make",
+        "maxLength": 40,
+        "x-schema-org-property": "brand",
+        "x-hm-group": "Car"
+      },
+      "model": {
+        "type": "string",
+        "title": "Model",
+        "maxLength": 60,
+        "x-schema-org-property": "model",
+        "x-hm-group": "Car"
+      },
+      "variant": {
+        "type": "string",
+        "title": "Variant",
+        "maxLength": 80,
+        "x-hm-group": "Car"
+      },
+      "year": {
+        "type": "integer",
+        "title": "Year",
+        "minimum": 1900,
+        "x-schema-org-property": "vehicleModelDate",
+        "x-hm-group": "Car"
+      },
+      "registration": {
+        "type": "string",
+        "title": "Registration",
+        "maxLength": 10,
+        "x-hm-group": "Car"
+      },
+      "show_registration": {
+        "type": "boolean",
+        "title": "Show registration",
+        "default": false,
+        "x-hm-group": "Car"
+      },
+      "mileage": {
+        "type": "object",
+        "title": "Mileage",
+        "x-schema-org-type": "QuantitativeValue",
+        "x-schema-org-property": "mileageFromOdometer",
+        "x-hm-group": "Car",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "title": "Mileage",
+            "minimum": 0,
+            "x-schema-org-property": "value"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "enum": [
+              "SMI",
+              "KMT"
+            ],
+            "default": "SMI",
+            "description": "SMI = miles, KMT = km",
+            "x-schema-org-property": "unitCode"
+          }
+        }
+      },
+      "fuel": {
+        "type": "string",
+        "title": "Fuel",
+        "maxLength": 40,
+        "x-schema-org-property": "fuelType",
+        "x-hm-group": "Specification"
+      },
+      "gearbox": {
+        "type": "string",
+        "title": "Gearbox",
+        "maxLength": 40,
+        "x-schema-org-property": "vehicleTransmission",
+        "x-hm-group": "Specification"
+      },
+      "body": {
+        "type": "string",
+        "title": "Body type",
+        "maxLength": 40,
+        "x-schema-org-property": "bodyType",
+        "x-hm-group": "Specification"
+      },
+      "colour": {
+        "type": "string",
+        "title": "Colour",
+        "maxLength": 40,
+        "x-schema-org-property": "color",
+        "x-hm-group": "Specification"
+      },
+      "doors": {
+        "type": "integer",
+        "title": "Doors",
+        "minimum": 0,
+        "x-schema-org-property": "numberOfDoors",
+        "x-hm-group": "Specification"
+      },
+      "seats": {
+        "type": "integer",
+        "title": "Seats",
+        "minimum": 0,
+        "x-schema-org-property": "seatingCapacity",
+        "x-hm-group": "Specification"
+      },
+      "engine_cc": {
+        "type": "integer",
+        "title": "Engine size (cc)",
+        "minimum": 0,
+        "x-hm-group": "Specification"
+      },
+      "power_bhp": {
+        "type": "integer",
+        "title": "Power (bhp)",
+        "minimum": 0,
+        "x-hm-group": "Specification"
+      },
+      "owners": {
+        "type": "integer",
+        "title": "Previous owners",
+        "minimum": 0,
+        "x-schema-org-property": "numberOfPreviousOwners",
+        "x-hm-group": "History and checks"
+      },
+      "mot_expiry": {
+        "type": "string",
+        "title": "MOT expiry",
+        "format": "date",
+        "x-hm-group": "History and checks"
+      },
+      "service_history": {
+        "type": "string",
+        "title": "Service history",
+        "enum": [
+          "full",
+          "part",
+          "none"
+        ],
+        "x-hm-group": "History and checks"
+      },
+      "previous_use": {
+        "type": "string",
+        "title": "Previous use",
+        "maxLength": 80,
+        "x-hm-group": "History and checks"
+      },
+      "emissions_zone_ok": {
+        "type": "boolean",
+        "title": "Meets low emission zone rules",
+        "x-hm-group": "History and checks"
+      },
+      "co2": {
+        "type": "integer",
+        "title": "CO2 (g/km)",
+        "minimum": 0,
+        "x-schema-org-property": "emissionsCO2",
+        "x-hm-group": "History and checks"
+      },
+      "tax_band": {
+        "type": "string",
+        "title": "Tax band",
+        "maxLength": 16,
+        "x-hm-group": "History and checks"
+      },
+      "warranty_months": {
+        "type": "integer",
+        "title": "Warranty (months)",
+        "minimum": 0,
+        "x-hm-group": "History and checks"
+      },
+      "key_features": {
+        "type": "array",
+        "title": "Key features",
+        "items": {
+          "type": "string"
+        },
+        "x-hm-field": "lines",
+        "maxItems": 12,
+        "x-hm-group": "Details"
+      },
+      "description": {
+        "type": "string",
+        "title": "Description",
+        "x-hm-field": "textarea",
+        "x-schema-org-property": "description",
+        "x-hm-group": "Details"
+      },
+      "gallery": {
+        "type": "array",
+        "title": "Gallery",
+        "items": {
+          "type": "string",
+          "x-hm-field": "image"
+        },
+        "maxItems": 40,
+        "x-schema-org-property": "image",
+        "x-hm-group": "Media"
+      },
+      "video_url": {
+        "type": "string",
+        "title": "Video URL",
+        "format": "uri",
+        "x-hm-group": "Media"
+      },
+      "vin": {
+        "type": "string",
+        "title": "VIN",
+        "maxLength": 17,
+        "description": "Internal reference, never shown on the site.",
+        "x-hm-group": "History and checks"
+      }
+    }
+  },
+  "settings": {
+    "url_pattern": "/used-cars/{slug}"
+  }
+}
