@@ -358,6 +358,53 @@
       ]
     },
     {
+      "name": "by_ref",
+      "label": "Entries of a category or area",
+      "kind": "items",
+      "params": [
+        {
+          "name": "limit",
+          "label": "How many (1 to 48)",
+          "type": "number"
+        },
+        {
+          "name": "attr",
+          "label": "Reference field (categories or area; empty for either)",
+          "type": "text"
+        },
+        {
+          "name": "entry",
+          "label": "Entry id (empty: this page)",
+          "type": "text"
+        },
+        {
+          "name": "descendants",
+          "label": "Include child entries (1 or 0, default 1)",
+          "type": "text"
+        },
+        {
+          "name": "placed_first",
+          "label": "Placed entries first (1 or 0, default 1)",
+          "type": "text"
+        },
+        {
+          "name": "market",
+          "label": "Market (empty for all)",
+          "type": "text"
+        },
+        {
+          "name": "filter_attr",
+          "label": "Filter field",
+          "type": "text"
+        },
+        {
+          "name": "filter_value",
+          "label": "Filter value",
+          "type": "text"
+        }
+      ]
+    },
+    {
       "name": "archived",
       "label": "Sold and let listings",
       "kind": "items",

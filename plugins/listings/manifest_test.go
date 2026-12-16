@@ -497,7 +497,7 @@ func TestManifestBuilderSources(t *testing.T) {
 		if !slices.Contains(params, "limit") {
 			t.Errorf("source %s has no limit param", b.Name)
 		}
-		wantEntry := b.Name == "similar" || b.Name == "by_contact" || b.Name == "by_area"
+		wantEntry := b.Name == "similar" || b.Name == "by_contact" || b.Name == "by_area" || b.Name == "by_ref"
 		if slices.Contains(params, "entry") != wantEntry {
 			t.Errorf("source %s params = %v, entry want %v", b.Name, params, wantEntry)
 		}
@@ -505,7 +505,7 @@ func TestManifestBuilderSources(t *testing.T) {
 			t.Errorf("source %s params = %v, type_attr only on similar", b.Name, params)
 		}
 	}
-	want := []string{"latest", "featured", "similar", "by_contact", "by_area", "archived"}
+	want := []string{"latest", "featured", "similar", "by_contact", "by_area", "by_ref", "archived"}
 	if !slices.Equal(names, want) {
 		t.Errorf("sources = %v, want %v", names, want)
 	}
