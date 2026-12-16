@@ -88,7 +88,7 @@ const bookingsDaySQL = `WITH r AS (SELECT b.id, COALESCE(b.ref, '') AS ref, extr
        AND NOT EXISTS (SELECT 1 FROM tb_payments x WHERE x.booking_id = b.id AND x.kind = 'fee' AND x.status NOT IN ('failed', 'expired', 'unsettled'))) AS chargeable,
      EXISTS (SELECT 1 FROM tb_payments p WHERE p.booking_id = b.id AND p.kind IN ('deposit', 'prepaid', 'fee')
        AND p.status IN ('paid', 'refund_failed') AND p.stripe_intent_id IS NOT NULL) AS refundable
-   FROM tb_bookings b WHERE b.status IN ('confirmed', 'no_show', 'cancelled') AND b.starts_at >= $1::timestamptz AND b.starts_at < $2::timestamptz
+   FROM tb_bookings b WHERE b.status IN ('confirmed', 'seated', 'left', 'no_show', 'cancelled') AND b.starts_at >= $1::timestamptz AND b.starts_at < $2::timestamptz
    ORDER BY b.starts_at, b.id LIMIT ` + maxDayRowsPlus + `)
 SELECT jsonb_build_object('rows', COALESCE((SELECT jsonb_agg(to_jsonb(x)) FROM (SELECT * FROM r ORDER BY starts, id LIMIT ` + maxDayRowsText + `) x), '[]'::jsonb),
   'truncated', (SELECT count(*) FROM r) > ` + maxDayRowsText + `)`
