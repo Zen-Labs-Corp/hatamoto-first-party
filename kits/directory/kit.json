@@ -433,7 +433,338 @@
       }
     }
   ],
-  "pages": [],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "search_hero",
+          "props": {
+            "variant": "place",
+            "headline": "Find a local business",
+            "lede": "Search by what you need and where you are.",
+            "action": "/search"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "Browse by category",
+            "schema": "category",
+            "order": "title",
+            "limit": 24,
+            "showImage": false,
+            "showExcerpt": false
+          }
+        },
+        {
+          "type": "placed_entries",
+          "props": {
+            "scope": "home"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "New places",
+            "schema": "listing",
+            "order": "newest",
+            "limit": 6
+          }
+        },
+        {
+          "type": "latest_reviews",
+          "props": {
+            "limit": 6
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Own a business here?",
+            "subheadline": "Add it for free and manage it yourself.",
+            "buttonText": "Add your business",
+            "buttonUrl": "/add-business"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "search",
+      "name": "Search",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "listing_search",
+          "props": {
+            "filters": [
+              {
+                "key": "area",
+                "label": "Where",
+                "any": "Anywhere",
+                "schema": "area",
+                "descendants": true
+              },
+              {
+                "key": "f1",
+                "kind": "ref_any",
+                "label": "Category",
+                "any": "Any category",
+                "schema": "category",
+                "descendants": true
+              },
+              {
+                "key": "f2",
+                "kind": "rating_min",
+                "label": "Rating",
+                "any": "Any rating",
+                "options": [
+                  4,
+                  3
+                ]
+              },
+              {
+                "key": "f3",
+                "kind": "claimed",
+                "label": "Claimed only"
+              }
+            ],
+            "sort": {
+              "options": [
+                "newest",
+                "rating",
+                "reviews",
+                "distance"
+              ],
+              "default": "newest"
+            },
+            "per_page": 12,
+            "q_fields": [
+              "name",
+              "text",
+              "address"
+            ],
+            "units": "km",
+            "ratings": true,
+            "near": true,
+            "text": {
+              "q_label": "What",
+              "count": "{n} places",
+              "count_one": "1 place",
+              "none": "No places match",
+              "enquire": "",
+              "ranking": "How results are ranked",
+              "ranking_path": "/ranking"
+            }
+          }
+        },
+        {
+          "type": "listing_map",
+          "props": {
+            "mode": "results"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "categories",
+      "name": "Categories",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Categories",
+            "body": "<p>Browse places by what they do. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "category",
+            "order": "title",
+            "limit": 24
+          }
+        }
+      ]
+    },
+    {
+      "slug": "areas",
+      "name": "Areas",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Areas",
+            "body": "<p>Browse places by where they are. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "area",
+            "order": "title",
+            "limit": 24
+          }
+        }
+      ]
+    },
+    {
+      "slug": "add-business",
+      "name": "Add your business",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Add your business",
+            "body": "<p>Tell us about your business. We check each submission before it goes live.</p>"
+          }
+        },
+        {
+          "type": "listing_submit",
+          "props": {
+            "fields": [
+              "summary",
+              "categories",
+              "area",
+              "address_line",
+              "town",
+              "postcode",
+              "phone",
+              "public_email",
+              "website"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "slug": "claim",
+      "name": "Claim",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Claim your business",
+            "body": "<p>Already listed? Prove it is yours to update it, reply to reviews and promote it.</p>"
+          }
+        },
+        {
+          "type": "contributor_dashboard",
+          "props": {
+            "mode": "claim"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "sign-in",
+      "name": "Sign in",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "contributor_dashboard",
+          "props": {
+            "mode": "signin"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "Your account",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "contributor_dashboard",
+          "props": {
+            "mode": "dashboard"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "advertise",
+      "name": "Advertise",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Advertise",
+            "body": "<p>Claimed businesses can take a featured spot. Featured spots are labelled, and paying never changes ratings.</p>"
+          }
+        },
+        {
+          "type": "placement_plans",
+          "props": {}
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Talk to us",
+            "body": "<p>[form slug=\"advertise\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "report",
+      "name": "Report a problem",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Report a problem",
+            "body": "<p>Tell us what is wrong with a place.</p><p>[form slug=\"listing-report\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact",
+            "body": "<p>Questions about the site? Write to us.</p><p>[form slug=\"contact\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "guides",
+      "name": "Guides",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Guides",
+            "body": "<p>Advice and local know-how.</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "post",
+            "order": "newest",
+            "limit": 12
+          }
+        }
+      ]
+    }
+  ],
   "menus": [
     {
       "location": "header",
