@@ -31,3 +31,17 @@ func ownerReviewMail(to, entryName string) outMail {
 	line := "A review of " + name + " waits for your check. Open the Reviews tab of the Listings admin page."
 	return outMail{To: to, Subject: "A review waits for your check", Text: line + "\n", HTML: "<p>" + html.EscapeString(line) + "</p>"}
 }
+
+// reportAckMail tells a reporter that the report arrived and what happens next.
+func reportAckMail(to, entryName string) outMail {
+	name := plainText(entryName, false)
+	line := "We received your report about a review of " + name + ". The site owner decides and will email you the decision with the reasons."
+	return outMail{To: to, Subject: "We received your report", Text: line + "\n", HTML: "<p>" + html.EscapeString(line) + "</p>"}
+}
+
+// ownerReportMail tells the site owner that a report waits. It carries no
+// reporter address and no report text.
+func ownerReportMail(to string) outMail {
+	line := "A report waits for your decision. Open the Reports tab of the Listings admin page."
+	return outMail{To: to, Subject: "A report waits for your decision", Text: line + "\n", HTML: "<p>" + html.EscapeString(line) + "</p>"}
+}

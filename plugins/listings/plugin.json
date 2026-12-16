@@ -214,6 +214,11 @@
       "public": true
     },
     {
+      "method": "POST",
+      "path": "/r/report",
+      "public": true
+    },
+    {
       "method": "GET",
       "path": "/admin/alerts",
       "roles": [

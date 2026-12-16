@@ -20,6 +20,8 @@ func serveReviews(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 		return serveReviewManage(r), true
 	case post && r.Pattern == "/r/manage/{token}":
 		return serveReviewManagePost(r), true
+	case post && r.Pattern == "/r/report":
+		return serveReport(r), true
 	}
 	return sdk.HTTPResponse{}, false
 }
