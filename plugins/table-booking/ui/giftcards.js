@@ -40,8 +40,7 @@ async function giftRun(fn) {
 }
 
 async function openGiftcards() {
-  const q = gift.q ? `?q=${encodeURIComponent(gift.q)}` : "";
-  const data = await run(() => api("GET", `/admin/giftcards${q}`));
+  const data = await run(() => api("GET", "/admin/giftcards", null, gift.q ? { q: gift.q } : undefined));
   if (!data) return;
   gift.cards = Array.isArray(data.cards) ? data.cards : [];
   gift.outstanding = Number.isSafeInteger(data.outstanding) ? data.outstanding : 0;
@@ -136,7 +135,7 @@ function giftToolbar() {
 // giftShowCsv fetches the CSV through the bridge and shows it in a read-only
 // box to copy: the sandboxed page cannot start a download.
 async function giftShowCsv(box) {
-  const res = await hatamoto.route("GET", "/admin/giftcards?format=csv", null);
+  const res = await hatamoto.route("GET", "/admin/giftcards", null, { format: "csv" });
   if (typeof res?.status !== "number" || res.status !== 200) { say(STRINGS.unavailable, true); return; }
   const text = el("textarea", { name: "csv", readOnly: true, rows: 8, value: res.body || "" });
   const copy = button(GIFT.copy, () => {

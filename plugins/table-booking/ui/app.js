@@ -153,8 +153,8 @@ function say(msg, isError) {
   n.hidden = !msg;
 }
 
-async function api(method, path, body) {
-  const res = await hatamoto.route(method, path, body ?? null);
+async function api(method, path, body, query) {
+  const res = await hatamoto.route(method, path, body ?? null, query);
   // A refusal by the bridge itself (expired session, rate limit) has no HTTP
   // status of the plugin's answer: it is an error, never an empty success.
   if (typeof res?.status !== "number" || res.status === 0) throw new Error((res && res.error) || STRINGS.unavailable);

@@ -63,12 +63,14 @@ async function load({ role = "owner", handler = () => null } = {}) {
   const document = { execCommand: () => { copied++; return true; }, querySelector: (s) => els[s], createElement: (t) => new Node(t) };
   const hatamoto = {
     ready: Promise.resolve(),
-    route: async (method, p, body) => {
-      routes.push({ method, p, body });
+    route: async (method, p, body, query) => {
+      // core refuses a query string in the path: it goes in the fourth argument
+      if (p.includes("?")) return { status: 0, error: "bad route" };
+      routes.push({ method, p, body, query });
       const custom = handler(method, p, body);
       if (custom) return custom;
       if (p === "/admin/status") return reply(200, { ok: true, role, counts: {}, currency: "EUR", currency_exp: 2, payments: {} });
-      if (method === "GET" && p === "/admin/giftcards?format=csv") return { status: 200, body: "code,state\n" };
+      if (method === "GET" && p === "/admin/giftcards" && query?.format === "csv") return { status: 200, body: "code,state\n" };
       if (method === "GET" && p.startsWith("/admin/giftcards")) return reply(200, LIST);
       if (/^\/admin\/setup\//.test(p)) return reply(200, { ok: true, rows: [] });
       if (p === "/admin/giftcards/check") return reply(200, CHECK);
@@ -204,7 +206,8 @@ const input = (n, name) => find(n, (x) => x.name === name)[0];
   ctx = await load();
   await ctx.app.showTab("giftcards");
   await button(ctx.panel, "Export CSV").handlers.click();
-  assert.equal(ctx.routes.at(-1).p, "/admin/giftcards?format=csv");
+  assert.equal(ctx.routes.at(-1).p, "/admin/giftcards");
+  assert.equal(JSON.stringify(ctx.routes.at(-1).query), JSON.stringify({ format: "csv" }));
   assert.equal(ctx.made.length, 0, "no blob is made for a download");
   const csv = input(ctx.panel, "csv");
   assert.equal(csv.value, "code,state\n");
@@ -218,7 +221,8 @@ const input = (n, name) => find(n, (x) => x.name === name)[0];
   const q = input(ctx.panel, "q");
   q.value = "2XPD";
   await q.handlers.change();
-  assert.equal(ctx.routes.at(-1).p, "/admin/giftcards?q=2XPD");
+  assert.equal(ctx.routes.at(-1).p, "/admin/giftcards");
+  assert.equal(JSON.stringify(ctx.routes.at(-1).query), JSON.stringify({ q: "2XPD" }));
 
   console.log("giftcards_test ok");
 })().catch((e) => { console.error(e); process.exit(1); });
