@@ -639,6 +639,99 @@ async function placementTabs() {
   assert.ok(/id="tab-featured"[^>]*\bhidden\b/.test(html) && /id="tab-plans"[^>]*\bhidden\b/.test(html));
 }
 
+const REVIEWS = {
+  rows: [{ id: 3, entity_id: "e1", entry: "Hollins Plumbing", stars: 4, body: "<b>Quick</b> and tidy", month: "2026-11", name: "J. Whitley", email: "j***@example.com" }],
+  total: 1, page: 1, per_page: 20,
+};
+const REPORTS = {
+  rows: [
+    { id: 8, target: "review", reason: "fake", details: "Not a customer", from_manager: true, reporter: "p***@example.com", status: "open", stars: 1, name: "J. Whitley", entry: "Hollins Plumbing", text: "Terrible." },
+    { id: 9, target: "reply", reason: "offensive", details: "", from_manager: false, reporter: "q***@example.com", status: "asked", stars: 3, name: "Sam", entry: "Cedar Hall", text: "We disagree." },
+  ],
+  total: 2, page: 1, per_page: 20, counts: { open: 2, decided: 1 },
+};
+
+async function reviewsAndReportsTabs() {
+  const respond = (role, post) => (method, p, body) => {
+    if (p === "/admin/inventory") return reply(200, { ...PAGE, role });
+    if (method === "GET" && p === "/admin/reviews") return reply(200, REVIEWS);
+    if (method === "GET" && p === "/admin/reports") return reply(200, REPORTS);
+    return post ? post(method, p, body) : reply(200, { ok: true });
+  };
+  const cells = (n) => textOf(n).replace(/\s+/g, " ").trim();
+  let ctx = await load(respond("editor"));
+  assert.equal(ctx.els["#tab-reviews"].hidden, true);
+  assert.equal(ctx.els["#tab-reports"].hidden, true);
+  ctx = await load(respond("owner"));
+  assert.equal(ctx.els["#tab-reviews"].hidden, false);
+  assert.equal(ctx.els["#tab-reports"].hidden, false);
+
+  // Reviews: the row, the body as text, Publish at once, Remove after the reasons
+  await ctx.els["#tab-reviews"].handlers.click();
+  assert.equal(ctx.routes.at(-1).p, "/admin/reviews");
+  const item = ctx.els["#reviews-rows"].children[0];
+  assert.ok(cells(item).startsWith("\u2605\u2605\u2605\u2605\u2606 J. Whitley on Hollins Plumbing \u00b7 2026-11"));
+  assert.ok(cells(item).includes("<b>Quick</b> and tidy"));
+  await find(item, (n) => n.tag === "button").find((b) => b.textContent === "Publish").handlers.click();
+  assert.equal(ctx.routes.filter((r) => r.method === "POST").at(-1).p, "/admin/reviews/3/publish");
+  assert.equal(ctx.els["#notice"].textContent, "Review published");
+  const posts = () => ctx.routes.filter((r) => r.method === "POST").length;
+  const before = posts();
+  find(item, (n) => n.tag === "button").find((b) => b.textContent.startsWith("Remove")).handlers.click();
+  assert.equal(posts(), before, "no request before the reasons");
+  const input = find(item, (n) => n.tag === "input")[0];
+  input.value = "too short";
+  await find(item, (n) => n.tag === "button").find((b) => b.textContent.startsWith("Remove")).handlers.click();
+  assert.equal(posts(), before, "short reasons are not sent");
+  assert.ok(ctx.els["#notice"].classes.has("error"));
+  input.value = "The text is about another place.";
+  await find(item, (n) => n.tag === "button").find((b) => b.textContent.startsWith("Remove")).handlers.click();
+  const last = ctx.routes.filter((r) => r.method === "POST").at(-1);
+  assert.equal(last.p, "/admin/reviews/3/remove");
+  same(last.body, { reasons: "The text is about another place." });
+  assert.equal(ctx.els["#notice"].textContent, "Review removed");
+
+  // Reports: the Client view line, the three buttons, the quote
+  ctx = await load(respond("owner"));
+  await ctx.els["#tab-reports"].handlers.click();
+  assert.equal(ctx.routes.at(-1).p, "/admin/reports");
+  same(ctx.routes.at(-1).query, { status: "open" });
+  assert.equal(cells(ctx.els["#reports-switch"]), "Open 2 Decided 1");
+  const open = ctx.els["#reports-rows"].children[0];
+  assert.ok(cells(open).startsWith('\u2605\u2606\u2606\u2606\u2606 J. Whitley on Hollins Plumbing \u00b7 reported by the business: "Not a customer"'));
+  assert.ok(cells(open).includes("Review: Terrible."));
+  assert.deepEqual(find(open, (n) => n.tag === "button").map((b) => b.textContent), ["Keep, tell both why", "Ask the reviewer for proof", "Remove, tell both why"]);
+  const asked = ctx.els["#reports-rows"].children[1];
+  assert.ok(cells(asked).includes("reported by a visitor: \"Offensive\""));
+  assert.ok(cells(asked).includes("Reply: We disagree."));
+  assert.deepEqual(find(asked, (n) => n.tag === "button").map((b) => b.textContent), ["Keep, tell both why", "Remove, tell both why"]);
+
+  // ask-proof posts at once; keep and remove need the reasons
+  await find(open, (n) => n.tag === "button").find((b) => b.textContent === "Ask the reviewer for proof").handlers.click();
+  assert.equal(ctx.routes.filter((r) => r.method === "POST").at(-1).p, "/admin/reports/8/ask-proof");
+  assert.equal(ctx.els["#notice"].textContent, "The reviewer was asked for proof");
+  find(open, (n) => n.tag === "button").find((b) => b.textContent === "Keep, tell both why").handlers.click();
+  find(open, (n) => n.tag === "input")[0].value = "The visit is documented.";
+  await find(open, (n) => n.tag === "button").find((b) => b.textContent === "Keep, tell both why").handlers.click();
+  const keep = ctx.routes.filter((r) => r.method === "POST").at(-1);
+  assert.equal(keep.p, "/admin/reports/8/keep");
+  same(keep.body, { reasons: "The visit is documented." });
+  await find(ctx.els["#reports-switch"], (n) => n.tag === "button")[1].handlers.click();
+  same(ctx.routes.at(-1).query, { status: "decided" });
+
+  // a decided report shows its reasons; a 409 is shown as returned
+  assert.ok(cells(ctx.api.reportItem({ id: 1, target: "review", reason: "fake", details: "", from_manager: false, status: "kept", reasons: "Documented.", stars: 5, name: "A", entry: "E", text: "t" })).includes("Kept: Documented."));
+  ctx = await load((m, p, b) => (p === "/admin/inventory" ? reply(200, { ...PAGE, role: "owner" }) : m === "GET" ? reply(200, REPORTS) : reply(409, { ok: false, error: "This report changed; reload." })));
+  await ctx.els["#tab-reports"].handlers.click();
+  await find(ctx.els["#reports-rows"].children[0], (n) => n.tag === "button").find((b) => b.textContent === "Ask the reviewer for proof").handlers.click();
+  assert.equal(ctx.els["#notice"].textContent, "This report changed; reload.");
+  ctx = await load((m, p) => (p === "/admin/inventory" ? reply(200, { ...PAGE, role: "owner" }) : reply(200, { rows: [], total: 0, counts: {}, per_page: 20 })));
+  await ctx.els["#tab-reviews"].handlers.click();
+  assert.ok(textOf(ctx.els["#reviews-rows"]).includes("No review waits for a check."));
+  await ctx.els["#tab-reports"].handlers.click();
+  assert.ok(textOf(ctx.els["#reports-rows"]).includes("No reports here."));
+}
+
 (async () => {
   // the sandbox has no modal dialogs, markup injection, network or storage
   for (const bad of [/\b(confirm|alert|prompt)\s*\(/, /innerHTML|insertAdjacentHTML/, /\beval\s*\(/, /hatamoto\.host/, /localStorage/, /\bfetch\s*\(/, /100vh/, /\.download\b|download=|saveAs|createObjectURL/]) {
@@ -745,6 +838,7 @@ async function placementTabs() {
   await claimsTab();
   await suggestTabs();
   await placementTabs();
+  await reviewsAndReportsTabs();
 
   console.log("ui_test: ok");
 })().catch((e) => { console.error(e); process.exit(1); });

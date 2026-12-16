@@ -29,3 +29,7 @@ input[type="datetime-local"] { margin-right: 6px; }
 
 #panel-plans .row label { display: inline-flex; gap: 4px; align-items: center; }
 #featured-comp { margin-top: 12px; }
+.item { padding: 8px 0; border-bottom: 1px solid var(--color-kinu, #e2e0da); }
+.item p { margin: 2px 0; }
+.item .quote { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 40em; }
+.item input.reasons { width: 20em; max-width: 100%; }

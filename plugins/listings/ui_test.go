@@ -147,3 +147,45 @@ func TestUIHasPlacementTabs(t *testing.T) {
 		t.Errorf("ui uses the word %q", m)
 	}
 }
+
+// The Reviews and Reports tabs start hidden (the owner sees them), have their
+// panels, and call only the owner routes the manifest declares.
+func TestUIReviewsAndReportsTabs(t *testing.T) {
+	html := readUI(t, "index.html")
+	for _, id := range []string{"tab-reviews", "tab-reports"} {
+		if m := regexp.MustCompile(`<button id="` + id + `"[^>]*>`).FindString(html); !strings.Contains(m, "hidden") || strings.Contains(m, "disabled") {
+			t.Errorf("%s must start hidden and not disabled: %q", id, m)
+		}
+	}
+	for _, id := range []string{"panel-reviews", "reviews-rows", "reviews-pager", "panel-reports", "reports-switch", "reports-rows", "reports-pager"} {
+		if !strings.Contains(html, `id="`+id+`"`) {
+			t.Errorf("ui/index.html lacks #%s", id)
+		}
+	}
+	if !strings.Contains(html, "only you remove. Every decision goes by email with the reason.") {
+		t.Error("ui/index.html lacks the fairness note of the Reports tab")
+	}
+	js := readUI(t, "app.js")
+	declared := string(mustRead(t, "plugin.json"))
+	calls := regexp.MustCompile("api\\(\"(?:GET|POST)\", `?\"?(/admin/(?:reviews|reports)[^`\",]*)").FindAllStringSubmatch(js, -1)
+	if len(calls) != 4 {
+		t.Fatalf("app.js has %d review or report route calls, want 4", len(calls))
+	}
+	for _, call := range calls {
+		path := regexp.MustCompile(`\$\{[^}]*\}`).ReplaceAllString(call[1], "{x}")
+		want := map[string]string{"/admin/reviews": "/admin/reviews", "/admin/reviews/{x}/{x}": "/admin/reviews/{id}/{action}",
+			"/admin/reports": "/admin/reports", "/admin/reports/{x}/{x}": "/admin/reports/{id}/{action}"}[path]
+		if want == "" || !strings.Contains(declared, `"path": "`+want+`"`) {
+			t.Errorf("app.js calls %q, which the manifest does not declare", call[1])
+		}
+	}
+}
+
+func mustRead(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
