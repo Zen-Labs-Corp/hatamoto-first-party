@@ -28,7 +28,15 @@
     { "method": "GET", "path": "/admin/enquiries", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/enquiries/{id}/reply", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/enquiries/{id}/deposit", "roles": ["owner", "editor"] },
-    { "method": "POST", "path": "/admin/enquiries/{id}/status", "roles": ["owner", "editor"] }
+    { "method": "POST", "path": "/admin/enquiries/{id}/status", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/gift-cards/buy", "public": true },
+    { "method": "POST", "path": "/gift-cards/balance", "public": true },
+    { "method": "GET", "path": "/admin/giftcards", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/giftcards/check", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/giftcards/redeem", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/giftcards" },
+    { "method": "POST", "path": "/admin/giftcards/{id}/adjust" },
+    { "method": "POST", "path": "/admin/giftcards/{id}/void" }
   ],
   "page_paths": [
     "/reserve",
