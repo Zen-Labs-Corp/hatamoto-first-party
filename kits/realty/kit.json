@@ -801,7 +801,330 @@
       }
     }
   ],
-  "pages": [],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Find your next home",
+            "subheadline": "<p>Search homes for sale and to rent in your area. Replace this text with your own.</p>",
+            "primaryCta": "Property for sale",
+            "ctaUrl": "/property-for-sale",
+            "secondaryCta": "Property to rent",
+            "secondaryCtaUrl": "/property-to-rent"
+          }
+        },
+        {
+          "type": "listing_search",
+          "props": {
+            "fixed": {
+              "featured": true
+            },
+            "filters": [],
+            "sort": {
+              "options": [
+                "newest"
+              ],
+              "default": "newest"
+            },
+            "per_page": 3
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "What is your home worth?",
+            "subheadline": "Ask for a free valuation visit from one of our agents.",
+            "buttonText": "Book a valuation",
+            "buttonUrl": "/valuation"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "property-for-sale",
+      "name": "Property for sale",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Homes for sale",
+            "body": "<p>Search our homes for sale. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "listing_search",
+          "props": {
+            "fixed": {
+              "market": "sale"
+            },
+            "filters": [
+              {
+                "key": "area",
+                "attr": "area",
+                "label": "Area",
+                "kind": "select",
+                "any": "Any area"
+              },
+              {
+                "key": "type",
+                "attr": "property_type",
+                "label": "Property type",
+                "kind": "select",
+                "any": "Any type",
+                "options": [
+                  {
+                    "value": "detached",
+                    "label": "Detached"
+                  },
+                  {
+                    "value": "semi_detached",
+                    "label": "Semi-detached"
+                  },
+                  {
+                    "value": "terraced",
+                    "label": "Terraced"
+                  },
+                  {
+                    "value": "flat",
+                    "label": "Flat"
+                  },
+                  {
+                    "value": "bungalow",
+                    "label": "Bungalow"
+                  },
+                  {
+                    "value": "land",
+                    "label": "Land"
+                  },
+                  {
+                    "value": "commercial",
+                    "label": "Commercial"
+                  },
+                  {
+                    "value": "other",
+                    "label": "Other"
+                  }
+                ]
+              },
+              {
+                "key": "min",
+                "attr": "price",
+                "label": "Min price",
+                "kind": "range"
+              },
+              {
+                "key": "max",
+                "attr": "price",
+                "label": "Max price",
+                "kind": "range"
+              },
+              {
+                "key": "f1",
+                "attr": "bedrooms",
+                "label": "Min bedrooms",
+                "kind": "range"
+              }
+            ],
+            "sort": {
+              "options": [
+                "newest",
+                "price_asc",
+                "price_desc"
+              ],
+              "default": "newest"
+            },
+            "labels": {
+              "available": {
+                "label": "For sale",
+                "tone": "positive"
+              },
+              "under_offer": {
+                "label": "Under offer",
+                "tone": "warning"
+              },
+              "sold_stc": {
+                "label": "Sold STC",
+                "tone": "warning"
+              }
+            },
+            "per_page": 12
+          }
+        }
+      ]
+    },
+    {
+      "slug": "property-to-rent",
+      "name": "Property to rent",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Homes to rent",
+            "body": "<p>Search our homes to rent. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "listing_search",
+          "props": {
+            "fixed": {
+              "market": "rent"
+            },
+            "filters": [
+              {
+                "key": "area",
+                "attr": "area",
+                "label": "Area",
+                "kind": "select",
+                "any": "Any area"
+              },
+              {
+                "key": "type",
+                "attr": "property_type",
+                "label": "Property type",
+                "kind": "select",
+                "any": "Any type",
+                "options": [
+                  {
+                    "value": "detached",
+                    "label": "Detached"
+                  },
+                  {
+                    "value": "semi_detached",
+                    "label": "Semi-detached"
+                  },
+                  {
+                    "value": "terraced",
+                    "label": "Terraced"
+                  },
+                  {
+                    "value": "flat",
+                    "label": "Flat"
+                  },
+                  {
+                    "value": "bungalow",
+                    "label": "Bungalow"
+                  },
+                  {
+                    "value": "land",
+                    "label": "Land"
+                  },
+                  {
+                    "value": "commercial",
+                    "label": "Commercial"
+                  },
+                  {
+                    "value": "other",
+                    "label": "Other"
+                  }
+                ]
+              },
+              {
+                "key": "min",
+                "attr": "price",
+                "label": "Min rent",
+                "kind": "range"
+              },
+              {
+                "key": "max",
+                "attr": "price",
+                "label": "Max rent",
+                "kind": "range"
+              },
+              {
+                "key": "f1",
+                "attr": "bedrooms",
+                "label": "Min bedrooms",
+                "kind": "range"
+              }
+            ],
+            "sort": {
+              "options": [
+                "newest",
+                "price_asc",
+                "price_desc"
+              ],
+              "default": "newest"
+            },
+            "labels": {
+              "available": {
+                "label": "To let",
+                "tone": "positive"
+              },
+              "let_agreed": {
+                "label": "Let agreed",
+                "tone": "warning"
+              }
+            },
+            "per_page": 12
+          }
+        }
+      ]
+    },
+    {
+      "slug": "sold",
+      "name": "Sold",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Recently sold and let",
+            "body": "<p>A look at homes we have recently sold or let. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "listing_search",
+          "props": {
+            "fixed": {
+              "status": [
+                "sold",
+                "let"
+              ]
+            },
+            "similar_path": "/property-for-sale",
+            "filters": [
+              {
+                "key": "area",
+                "attr": "area",
+                "label": "Area",
+                "kind": "select",
+                "any": "Any area"
+              }
+            ],
+            "sort": {
+              "options": [
+                "newest"
+              ],
+              "default": "newest"
+            },
+            "labels": {
+              "sold": {
+                "label": "Sold",
+                "tone": "muted"
+              },
+              "let": {
+                "label": "Let",
+                "tone": "muted"
+              }
+            },
+            "per_page": 12
+          }
+        }
+      ]
+    }
+  ],
   "menus": [],
   "switches": {
     "homepage": "home"
