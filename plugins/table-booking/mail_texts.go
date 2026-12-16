@@ -251,7 +251,7 @@ func contactLine(s engineSettings) string {
 // linkLabels are the lines the plugin builds itself that carry a link. Only
 // these become anchors: any other line may hold guest text, which is never
 // linked.
-var linkLabels = map[string]bool{"Change or cancel": true, "Add to calendar": true, "Pay now": true, "Pay securely here": true}
+var linkLabels = map[string]bool{"Change or cancel": true, "Add to calendar": true, "Pay now": true, "See your gift card": true, "Pay securely here": true}
 
 // htmlOf is the text as escaped paragraphs; a line of linkLabels with a link
 // becomes an anchor.

@@ -86,6 +86,9 @@ func runMail() error {
 	if err := drainMail(deadline, mailPerRun); err != nil {
 		logStep("mail", err)
 	}
+	if err := drainGiftMail(deadline, giftMailPerRun); err != nil {
+		logStep("giftmail", err)
+	}
 	return nil
 }
 
