@@ -3,7 +3,7 @@
 # kits/hn, what it reads from plugins/hn, scripts/kit-theme-sections.txt and scripts/kit-free-sections.txt and scripts/kit-planned-sections.txt into a
 # throwaway repo (plus plugins/cart/kit-schemas/product.json for the kit-schemas cases), applies one mutation at a time (to the kit, or to plugins/hn/plugin.json) and expects exit 1 with the named step failing.
 #
-# Dealer and directory cases: the contract files pass only in a kit of that name.
+# Dealer, directory and jobs cases: the contract files pass only in a kit of that name.
 #
 # Usage: scripts/test-check-kit.sh      Env: HATAMOTO_BIN (else the pinned core is built once)
 set -euo pipefail
@@ -97,6 +97,12 @@ touch "$r/kits/directory/"{CONTRACT.md,forms.md,listing.schema.json,category.sch
 if (cd "$r" && scripts/check-kit.sh kits/directory >/dev/null 2>&1); then echo "ok   directory contract files pass"; else echo "FAIL directory contract files refused"; fails=$((fails + 1)); fi
 touch "$r/kits/directory/forms.json"
 if out=$(cd "$r" && scripts/check-kit.sh kits/directory 2>&1) || ! grep -q 'FAIL  files' <<<"$out"; then echo "FAIL directory forms.json passed"; fails=$((fails + 1)); else echo "ok   directory forms.json refused"; fi
+fixture; touch "$r/kits/hn/company.schema.json"; expect_fail "company.schema.json outside kits/jobs" 'FAIL  files'
+fixture; mv "$r/kits/hn" "$r/kits/jobs"; jq '.name = "jobs"' "$r/kits/jobs/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/jobs/kit.json"
+touch "$r/kits/jobs/"{CONTRACT.md,listing.schema.json,company.schema.json,forms.json,check-contract.sh}
+if (cd "$r" && scripts/check-kit.sh kits/jobs >/dev/null 2>&1); then echo "ok   jobs contract files pass"; else echo "FAIL jobs contract files refused"; fails=$((fails + 1)); fi
+touch "$r/kits/jobs/forms.md"
+if out=$(cd "$r" && scripts/check-kit.sh kits/jobs 2>&1) || ! grep -q 'FAIL  files' <<<"$out"; then echo "FAIL jobs forms.md passed"; fails=$((fails + 1)); else echo "ok   jobs forms.md refused"; fi
 fixture; mutate '.plugins[0].grant = ["site.scripts"]'; expect_fail "care permission in a grant list" 'FAIL  grants'
 fixture; sed -i 's/site[.]scripts/the script permission/g' "$r/kits/hn/README.md"; expect_fail "care permission not in the README" 'FAIL  grants'
 
