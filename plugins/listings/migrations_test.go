@@ -144,3 +144,26 @@ func TestEnquiriesNoPersonalColumns(t *testing.T) {
 	}
 	assertGuardWords(t, sql)
 }
+
+// TestAlertsMigrationShape pins the alert tables and keeps network
+// identifiers out of them: only keyed hashes of the sign-up keys are stored.
+func TestAlertsMigrationShape(t *testing.T) {
+	sql := readFile(t, "migrations/004_alerts.sql")
+	for _, want := range []string{
+		"CREATE TABLE lst_alerts", "CREATE TABLE lst_alert_sends", "CREATE TABLE lst_alert_limits",
+		"token text NOT NULL UNIQUE", "view_token_hash text UNIQUE", "key_hash text NOT NULL",
+		"previous_status text", "status_changed_at timestamptz",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("004_alerts.sql lacks %q", want)
+		}
+	}
+	body := sqlLineComment.ReplaceAllString(sql, "")
+	if regexp.MustCompile(`(?i)\b(ip|ip_addr\w*|addr_key|net_key)\b`).MatchString(body) {
+		t.Error("004_alerts.sql holds an address column")
+	}
+	if strings.Contains(strings.ToLower(sql), "-- +goose down") {
+		t.Error("migrations are Up only")
+	}
+	assertGuardWords(t, sql)
+}

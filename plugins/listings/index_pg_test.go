@@ -150,3 +150,29 @@ func TestPGPathAndPhoto(t *testing.T) {
 		t.Fatal("a newer version did not replace path and photo")
 	}
 }
+
+// TestPGStatusHistoryRule: a status change records the old status and the
+// time; a re-upsert with the same status leaves both alone.
+func TestPGStatusHistoryRule(t *testing.T) {
+	e := openPG(t)
+	up := func(status string) {
+		t.Helper()
+		r := entryRow{EntityID: "s1", SchemaSlug: "listing", Name: "S", Status: status, LocationPrecision: "area", Facets: map[string]any{}}
+		if err := upsertRows([]entryRow{r}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	up("for_sale")
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE entity_id = 's1' AND previous_status IS NULL AND status_changed_at IS NULL`); n != 1 {
+		t.Fatal("insert set status history")
+	}
+	up("sold")
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE entity_id = 's1' AND previous_status = 'for_sale' AND status_changed_at IS NOT NULL`); n != 1 {
+		t.Fatal("status change not recorded")
+	}
+	seed(t, e, `UPDATE lst_entries SET status_changed_at = '2020-06-01' WHERE entity_id = 's1'`)
+	up("sold")
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE entity_id = 's1' AND previous_status = 'for_sale' AND status_changed_at = '2020-06-01'`); n != 1 {
+		t.Fatal("same-status upsert moved the history")
+	}
+}
