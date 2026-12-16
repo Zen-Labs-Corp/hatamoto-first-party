@@ -32,3 +32,11 @@ hinata search_hero
 # entry_list: schema, order, limit, display, showImage, showExcerpt, emptyText
 kazahana hero
 kazahana entry_list
+# omotenashi 0.1 (the shared charity theme; parish and museum extend it): sections/story_hero.html and
+# sections/card_grid.html; the charity kit home also uses core's default-theme stats section through the lookup chain.
+# Props the theme must honour: story_hero: headline, line, image, image_alt, caption, button_label, button_url,
+# button2_label, button2_url; card_grid: heading, intro, schema, limit, link_label, link_url;
+# stats: heading, subheading, variant, columns, stats
+omotenashi story_hero
+omotenashi card_grid
+omotenashi stats
