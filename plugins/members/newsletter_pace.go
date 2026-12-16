@@ -22,12 +22,16 @@ func paceFor(late time.Duration) time.Duration {
 	return cronBudget
 }
 
-// lateness is how long after scheduled_at (RFC 3339) the call started; an empty
-// or unreadable time counts as on time.
+// truncation is what core's whole-second scheduled_at can lag the real fire
+// time by; it is not lateness.
+const truncation = time.Second
+
+// lateness is how long after scheduled_at (RFC 3339) the call started, less the
+// second core's timestamp drops; an empty or unreadable time counts as on time.
 func lateness(scheduledAt string) time.Duration {
 	t, err := time.Parse(time.RFC3339, scheduledAt)
 	if err != nil {
 		return 0
 	}
-	return max(0, now().Sub(t))
+	return max(0, now().Sub(t)-truncation)
 }

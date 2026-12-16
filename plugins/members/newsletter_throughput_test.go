@@ -58,7 +58,11 @@ func TestQueuePostmarkLongPostPace(t *testing.T) {
 	for name, paras := range map[string]int{"4000 words 30 links": 40, "8000 words": 80} {
 		t.Run(name, func(t *testing.T) {
 			h, m, f := paceFixture(t, paras)
-			sendTick(newBudget())
+			// Through the cron, fired 0.9 s before the call and cut to whole seconds by core.
+			ev := sdk.CronEvent{Name: "send", ScheduledAt: clock0.Add(-900 * time.Millisecond).Truncate(time.Second).Format(time.RFC3339)}
+			if err := cronSend(ev); err != nil {
+				t.Fatal(err)
+			}
 			if n := m.count("sent"); n < 670 {
 				t.Fatalf("%d sent in one tick, want at least 670 (%s)", n, m.states())
 			}

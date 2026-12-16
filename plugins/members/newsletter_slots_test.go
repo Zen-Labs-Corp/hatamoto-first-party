@@ -26,7 +26,9 @@ func TestLateness(t *testing.T) {
 		in   string
 		want time.Duration
 	}{
-		{"", 0}, {"bad", 0}, {clock0.Add(-5 * time.Second).Format(time.RFC3339), 5 * time.Second},
+		{"", 0}, {"bad", 0}, {clock0.Add(-5 * time.Second).Format(time.RFC3339), 4 * time.Second},
+		// core drops the fraction: a tick that fired 0.9 s ago reads as 0.9 s late at most
+		{clock0.Add(-900 * time.Millisecond).Truncate(time.Second).Format(time.RFC3339), 0},
 		{clock0.Add(5 * time.Second).Format(time.RFC3339), 0},
 	} {
 		if got := lateness(c.in); got != c.want {
@@ -65,7 +67,7 @@ func TestCronSendWorksLessWhenLate(t *testing.T) {
 		}
 		return p.calls
 	}
-	busy, onTime := run(1500*time.Millisecond), run(0)
+	busy, onTime := run(2500*time.Millisecond), run(0)
 	if busy == 0 || busy > 2 || onTime <= busy {
 		t.Fatalf("calls: %d late, %d on time", busy, onTime)
 	}
