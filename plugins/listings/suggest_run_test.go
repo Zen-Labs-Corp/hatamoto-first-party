@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -156,5 +157,66 @@ func TestStageRunDropsEveryField(t *testing.T) {
 	_, _ = onStageStep(sdk.RunStep{Phase: sdk.RunPhaseTransform})
 	if len(h.staged) != 0 || len(h.failed) != 1 {
 		t.Errorf("staged %v failed %v", h.staged, h.failed)
+	}
+}
+
+// partsParams is the run input of a payload that is split over payload..payload_4.
+func partsParams(t *testing.T, p stagePayload) string {
+	t.Helper()
+	parts, ok := encodePayloadParts(p)
+	if !ok {
+		t.Fatal("payload too long")
+	}
+	m := map[string]string{}
+	for i, part := range parts {
+		name := "payload"
+		if i > 0 {
+			name += "_" + strconv.Itoa(i+1)
+		}
+		m[name] = part
+	}
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
+func TestStageRunUpsertsAPost(t *testing.T) {
+	h := newRunHost(t, "")
+	desc := strings.Repeat("Café 日本語 ", 900) // spans two inputs
+	h.params = partsParams(t, stagePayload{K: "post", ID: 12, N: "Night Baker", F: map[string]any{
+		"body": desc, "status": "open", "valid_through": "2030-06-01", "featured": true, "hero_image": "x",
+	}})
+	if _, err := onStageStep(sdk.RunStep{Phase: sdk.RunPhaseTransform}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.staged) != 1 || len(h.failed) != 0 || len(h.finished) != 1 {
+		t.Fatalf("staged %v failed %v finished %v", h.staged, h.failed, h.finished)
+	}
+	a := h.staged[0].args[0].(map[string]any)
+	attrs, _ := a["attributes"].(map[string]any)
+	if a["source_key"] != "pending:12" || a["slug"] != "night-baker-12" || a["status"] != "published" || a["name"] != "Night Baker" || a["schema"] != "listing" {
+		t.Errorf("upsert = %v", a)
+	}
+	if attrs["body"] != desc || attrs["valid_through"] != "2030-06-01" || attrs["featured"] != nil || attrs["hero_image"] != nil {
+		t.Errorf("attributes = %v", attrs)
+	}
+}
+
+func TestStageRunPostEditUsesTheCreatesKey(t *testing.T) {
+	h := newRunHost(t, "")
+	h.entities = func(fn string, args map[string]any) (string, error) {
+		return `{"id":"` + probeEntity + `","schema_slug":"listing","slug":"baker-3","name":"Baker","attributes":{"status":"open","summary":"Hi"}}`, nil
+	}
+	h.params = partsParams(t, stagePayload{K: "post_edit", ID: 20, E: probeEntity, O: 3, F: map[string]any{"summary": "New", "featured": true}})
+	if _, err := onStageStep(sdk.RunStep{Phase: sdk.RunPhaseTransform}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.staged) != 1 || len(h.failed) != 0 {
+		t.Fatalf("staged %v failed %v", h.staged, h.failed)
+	}
+	a := h.staged[0].args[0].(map[string]any)
+	attrs, _ := a["attributes"].(map[string]any)
+	if a["source_key"] != "pending:3" || a["slug"] != "baker-3" || a["name"] != "Baker" || a["status"] != nil ||
+		attrs["summary"] != "New" || attrs["status"] != "open" || attrs["featured"] != nil {
+		t.Errorf("upsert = %v", a)
 	}
 }

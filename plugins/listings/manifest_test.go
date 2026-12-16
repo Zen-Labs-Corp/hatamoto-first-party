@@ -5,6 +5,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -503,8 +504,7 @@ func TestManifestWasmExports(t *testing.T) {
 	}
 }
 
-// TestManifestRunsSuggests pins the stage_suggestion run: its one required
-// input, its stages, a suggests list equal to suggestAllow, no standing
+// TestManifestRunsSuggests pins the stage_suggestion run: its payload inputs (the first required), its stages, a suggests list equal to suggestAllow, no standing
 // approval, no cron, and the unchanged permissions.
 func TestManifestRunsSuggests(t *testing.T) {
 	m := loadManifest(t)
@@ -512,8 +512,13 @@ func TestManifestRunsSuggests(t *testing.T) {
 		t.Fatalf("runs = %+v", m.Runs)
 	}
 	r := m.Runs[0]
-	if len(r.Inputs) != 1 || r.Inputs[0].Name != "payload" || r.Inputs[0].Type != "text" || !r.Inputs[0].Required {
+	if len(r.Inputs) != 4 || r.Inputs[0].Name != "payload" || !r.Inputs[0].Required {
 		t.Errorf("inputs = %+v", r.Inputs)
+	}
+	for i, in := range r.Inputs {
+		if in.Type != "text" || in.Required != (i == 0) || i > 0 && in.Name != "payload_"+strconv.Itoa(i+1) {
+			t.Errorf("input %d = %+v", i, in)
+		}
 	}
 	if !slices.Equal(r.Stages, []string{"fetch", "transform"}) {
 		t.Errorf("stages = %v", r.Stages)

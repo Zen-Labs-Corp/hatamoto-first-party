@@ -699,6 +699,21 @@
           "label": "Prepared by the Listings admin (Edits or Submissions tab)",
           "type": "text",
           "required": true
+        },
+        {
+          "name": "payload_2",
+          "label": "Continued (filled in by the Listings admin)",
+          "type": "text"
+        },
+        {
+          "name": "payload_3",
+          "label": "Continued (filled in by the Listings admin)",
+          "type": "text"
+        },
+        {
+          "name": "payload_4",
+          "label": "Continued (filled in by the Listings admin)",
+          "type": "text"
         }
       ],
       "stages": ["fetch", "transform"],
