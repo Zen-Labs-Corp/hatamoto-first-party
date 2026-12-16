@@ -151,6 +151,25 @@ func TestPGPathAndPhoto(t *testing.T) {
 	}
 }
 
+func TestPGUpsertKeepsAddressHash(t *testing.T) {
+	e := openPG(t)
+	attrs := map[string]any{"address_line": "1 High St", "town": "Oxford"}
+	if err := upsertRows([]entryRow{rowFor(entityDTO{ID: "h1", SchemaSlug: "listing", Version: 1, Attributes: attrs}, defaultSettings())}); err != nil {
+		t.Fatal(err)
+	}
+	want := addressHash("1 high st, oxford")
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE entity_id = 'h1' AND address_hash = '`+want+`'`); n != 1 {
+		t.Fatalf("address_hash not stored (%d rows)", n)
+	}
+	attrs["address_line"] = "2 High St"
+	if err := upsertRows([]entryRow{rowFor(entityDTO{ID: "h1", SchemaSlug: "listing", Version: 2, Attributes: attrs}, defaultSettings())}); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_entries WHERE entity_id = 'h1' AND address_hash = '`+addressHash("2 high st, oxford")+`'`); n != 1 {
+		t.Fatal("address_hash not updated")
+	}
+}
+
 // TestPGStatusHistoryRule: a status change records the old status and the
 // time; a re-upsert with the same status leaves both alone.
 func TestPGStatusHistoryRule(t *testing.T) {

@@ -121,6 +121,39 @@ func TestEntriesColumns(t *testing.T) {
 	assertGuardWords(t, sql)
 }
 
+// TestGeocodeTables pins the tables of the map phase.
+func TestGeocodeTables(t *testing.T) {
+	sql := readFile(t, "migrations/006_geocode.sql")
+	for table, cols := range map[string][]string{
+		"lst_geocode":       {"address_hash text PRIMARY KEY", "latitude double precision,", "longitude double precision,", "provider text", "fetched_at timestamptz"},
+		"lst_geocode_queue": {"subject text PRIMARY KEY", "address_hash text NOT NULL", "address text NOT NULL", "ua_host text", "attempts integer", "next_at timestamptz", "queued_at timestamptz"},
+		"lst_map_pages":     {"entity_id text PRIMARY KEY", "seen_at timestamptz"},
+	} {
+		body := regexp.MustCompile(`(?s)CREATE TABLE ` + table + ` \((.*?)\);`).FindStringSubmatch(sql)
+		if body == nil {
+			t.Errorf("006_geocode.sql does not create %s", table)
+			continue
+		}
+		for _, c := range cols {
+			if !strings.Contains(body[1], c) {
+				t.Errorf("%s lacks %q", table, c)
+			}
+		}
+	}
+	for _, want := range []string{
+		"ALTER TABLE lst_entries ADD COLUMN address_hash text NOT NULL DEFAULT ''",
+		"CREATE INDEX lst_geocode_queue_next_idx ON lst_geocode_queue (next_at)",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("006_geocode.sql lacks %q", want)
+		}
+	}
+	if strings.Contains(strings.ToLower(sql), "-- +goose down") {
+		t.Error("migrations are Up only")
+	}
+	assertGuardWords(t, sql)
+}
+
 // TestEnquiriesNoPersonalColumns keeps lst_enquiries ids and status only: no
 // column may hold what the enquirer typed.
 func TestEnquiriesNoPersonalColumns(t *testing.T) {

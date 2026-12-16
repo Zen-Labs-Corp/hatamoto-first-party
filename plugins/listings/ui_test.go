@@ -73,7 +73,7 @@ func TestUIHasOneOwnStylesheet(t *testing.T) {
 
 func TestUIHasTabsAndColumns(t *testing.T) {
 	html := readUI(t, "index.html")
-	for _, id := range []string{"tab-inventory", "tab-enquiries", "tab-alerts"} {
+	for _, id := range []string{"tab-inventory", "tab-enquiries", "tab-map", "tab-alerts"} {
 		if !strings.Contains(html, `id="`+id+`"`) {
 			t.Errorf("ui/index.html lacks the %s button", id)
 		}
@@ -84,13 +84,14 @@ func TestUIHasTabsAndColumns(t *testing.T) {
 	if m := regexp.MustCompile(`<button id="tab-enquiries"[^>]*>`).FindString(html); m == "" || strings.Contains(m, "disabled") {
 		t.Errorf("tab-enquiries must be enabled: %q", m)
 	}
-	for _, h := range []string{"Entry", "Status", "Price", "Days listed", "Enquiries", "Viewings", "Alert matches"} {
+	for _, h := range []string{"Entry", "Status", "Price", "Days listed", "Enquiries", "Viewings", "Alert matches", "State", "Attempts", "Next try"} {
 		if !strings.Contains(html, "<th>"+h+"</th>") {
 			t.Errorf("ui/index.html lacks the %q column", h)
 		}
 	}
 	for _, id := range []string{"q", "status", "market", "export", "rows", "footer", "pager", "csv", "notice",
-		"panel-enquiries", "enq-status", "enq-entry", "enq-rows", "enq-export", "enq-csv", "enq-notice", "panel-alerts", "alerts-rows", "alerts-counts", "alerts-pager"} {
+		"panel-enquiries", "enq-status", "enq-entry", "enq-rows", "enq-export", "enq-csv", "enq-notice",
+		"panel-alerts", "alerts-rows", "alerts-counts", "alerts-pager", "panel-map", "map-geocoder", "map-counts", "map-rows", "map-queue-all"} {
 		if !strings.Contains(html, `id="`+id+`"`) {
 			t.Errorf("ui/index.html lacks #%s", id)
 		}

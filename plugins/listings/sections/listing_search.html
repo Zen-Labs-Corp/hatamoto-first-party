@@ -17,8 +17,9 @@
 <button type="submit">{{.create}}</button>
 <p class="lst-alert-note">{{.note}}</p>
 </form></details>{{end}}
-<p class="lst-views">{{range $l.views}}{{if .cur}}<span aria-current="true">{{.l}}</span>{{else}}<a href="{{.href}}">{{.l}}</a>{{end}} {{end}}</p>
+<p class="lst-views">{{range $l.views}}{{if .cur}}<span aria-current="true" data-lst-view="{{.v}}">{{.l}}</span>{{else}}<a href="{{.href}}" data-lst-view="{{.v}}">{{.l}}</a>{{end}} {{end}}</p>
 <ul class="{{$l.results_class}}">{{range $l.cards}}<li class="lst-card">{{with .photo}}<img src="{{.}}" alt="" loading="lazy">{{end}}{{with .reduced}}<span class="lst-reduced">{{.}}</span>{{end}}<p class="lst-price">{{.price}}</p>{{if .href}}<a class="lst-name" href="{{.href}}">{{.name}}</a>{{else}}<span class="lst-name">{{.name}}</span>{{end}}<p class="lst-place">{{.place}}</p><span class="{{.tone_class}}">{{.status}}</span>{{if .cta_href}}<a class="lst-cta" href="{{.cta_href}}">{{.cta_text}}</a>{{end}}</li>{{end}}</ul>
+{{if $l.map_slot}}<div class="lst-map-slot"></div>{{end}}{{with $l.map_note}}<p class="lst-map-note">{{.}}</p>{{end}}
 {{with $l.pager}}<nav class="lst-pager">{{if .prev_href}}<a rel="prev" href="{{.prev_href}}">{{.prev_label}}</a>{{end}} {{range .pages}}{{if .cur}}<span aria-current="page">{{.n}}</span>{{else}}<a href="{{.href}}">{{.n}}</a>{{end}} {{end}}{{if .next_href}}<a rel="next" href="{{.next_href}}">{{.next_label}}</a>{{end}}</nav>{{end}}
 {{if $l.hints}}<p class="lst-none">{{$l.none_text}}</p><ul class="lst-hints">{{range $l.hints}}<li><a href="{{.href}}">{{.text}}</a></li>{{end}}</ul>{{end}}
 </section>{{end}}{{end}}

@@ -10,7 +10,7 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-var adminPatterns = []string{"/admin/status", "/admin/inventory", "/admin/inventory.csv", "/admin/enquiries", "/admin/enquiries.csv"}
+var adminPatterns = []string{"/admin/status", "/admin/inventory", "/admin/inventory.csv", "/admin/enquiries", "/admin/enquiries.csv", "/admin/geocode"}
 
 func adminRequest(pattern string, user *sdk.HTTPUser) sdk.HTTPRequest {
 	return sdk.HTTPRequest{Method: http.MethodGet, Path: pattern, Pattern: pattern, User: user}

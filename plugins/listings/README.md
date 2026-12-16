@@ -2,7 +2,7 @@
 
 Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.
 
-This release keeps an index of every published entry of the content types you choose, gives the owner and editors an Inventory tab to look at it, routes the enquiries sent from an entry page, adds a search section for pages and lets visitors save a search as an email alert. A later version adds the map. The names the parts agree on are fixed in [CONTRACT.md](CONTRACT.md).
+This release keeps an index of every published entry of the content types you choose, gives the owner and editors an Inventory tab to look at it, routes the enquiries sent from an entry page, adds a search section for pages and lets visitors save a search as an email alert. A map section shows the results and single entries on a map. The names the parts agree on are fixed in [CONTRACT.md](CONTRACT.md).
 
 ## Use
 
@@ -62,6 +62,23 @@ The query keys are `q`, `min`, `max`, `area`, `type`, `sort`, `page`, `f1` to `f
 
 Each card shows the photo, the name with a link to the entry, the place, the price and the status. A card shows a "reduced" badge only when the previous price is higher than the price. When nothing matches, the section offers up to three links that each drop one filter, the one that gives the most entries first. A page that shows only archived statuses has no enquiry link; each card links to the similar-entries page instead. The entry's link and photo come from the index, so an existing install fills them within one hourly run after the update.
 
+## Map
+
+Add a **Listing map** section (`listing_map`) to a page. Its `mode` prop is `results` (default) or `point`:
+
+- `results` shows the entries the page's search matches, with price chips and clusters. Next to a Listing search section it sits beside the results on wide screens, and the search section gets a Map toggle on narrow ones. A page without JavaScript shows the list; `?view=map` shows a note instead of a map.
+- `point` shows one point: the `office_address` setting, geocoded within a few minutes of a change.
+
+A theme can show the map of one entry by dispatching the section with `{entry: id}`; the template function `plugin_listings_geo` gives the `lat,lng,radius` text of an entry, empty when it has no point.
+
+Leaflet and the map script load only on pages that hold a map and on entry pages of the configured content types, never site-wide. They need the `site.scripts` permission; without it the list and search keep working and there is no map. The map is off when `tile_url` is empty.
+
+Tiles come from `tile_url` (OpenStreetMap by default) and the credit from `tile_attribution`; the credit is always visible on the map. The OpenStreetMap tile server is for light use: a busy site should use its own tile host or a provider with a key. Add the tile host to your privacy page: visitors' browsers request tiles from it.
+
+Addresses are turned into points only when an owner or editor saves an entry. The save queues the address; a cron job runs every 5 minutes and sends at most one request a second, with a User-Agent that names the site host. Answers are cached by the normalised address, so equal addresses cost one request, and a miss is retried after 24 hours. Busy sites: set a MapTiler or Geoapify key (`geocoder_key`). A manual latitude and longitude pair on an entry always wins and is never geocoded. An entry with the precision `area` shows a circle of `area_radius_m` metres at a point that is offset from the real one, never the exact point. Leave latitude/longitude empty on area entries: those attributes are public on the entry; the geocoded point stays in the plugin.
+
+The **Map** tab of the admin page shows the geocoder, the queue and the entries whose address was not found, with a Retry button on each row. **Queue all** queues every published entry without a point (up to 500 a time); use it for imported or seeded entries, which are not geocoded on import.
+
 ## Alerts
 
 A search section shows an "Email me new matches" form under the result count. The page that holds the `listing_alerts` section (the `alerts_path` setting, default `/alerts`) shows the manage view, and an "all entries" sign-up form when opened without a link from a mail. The site address must be set in the site settings: mail links are absolute, and without the address a sign-up answers "not available" and nothing is mailed.
@@ -107,6 +124,14 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `per_page` | `12` | Results per page of a search section that does not set its own (1 to 48). |
 | `archived_statuses` | `sold,let` | Comma list. Shown only on a search section whose fixed status names them; left out of every other search section. |
 | `hidden_statuses` | `withdrawn` | Comma list. Never shown by a search section. |
+| `default_location_precision` | `area` | Used when an entry leaves its precision field empty. Area shows a circle, never the exact point. |
+| `area_radius_m` | `500` | Radius of the area circle in metres (100 to 5000). |
+| `tile_url` | OpenStreetMap tiles | Browser tile address with `{z}`, `{x}` and `{y}`. Empty turns the maps off. |
+| `tile_attribution` | `© OpenStreetMap contributors` | Credit printed under every map. |
+| `geocoder` | `nominatim` | Turns saved addresses into map points, only when an entry is saved. Busy sites: set a MapTiler or Geoapify key. `off` never looks up an address. |
+| `geocoder_key` | empty | Key for MapTiler or Geoapify. Stored here and never shown again. |
+| `site_host` | empty | Host named to the geocoder when entries carry no site address. |
+| `office_address` | empty | Shown by a map section in point mode, geocoded within a few minutes of a change. |
 | `alerts_path` | `/alerts` | Site path of the page that holds the `listing_alerts` section. Alert mail links lead there. |
 | `alert_frequency` | `daily` | Default alert frequency: `instant`, `daily` or `weekly`. |
 | `alerts_digest_per_run` | `50` | Most alert mails sent by one run of the 15-minute alerts job (1 to 200). |
@@ -124,6 +149,8 @@ A missing or invalid value falls back to the default of that key.
 - `kv`: keep the reconcile position and the time of the last import, the calendar-link signing key and the cleanup state.
 - `forms.read`: receive enquiry submissions and read their answers at view and export time. Nothing is copied into the plugin's table.
 - `mail.send`: mail the contact person, the owner copy, the auto-reply and the confirmation.
+- `http.fetch`: geocoding of saved addresses from the 5-minute cron only, to the three hosts in allowed_hosts.
+- `site.scripts`: loads Leaflet and the map script on pages with a map and on entries only.
 - `client.key`: read the keyed visitor and network identifiers of a request, only to cap alert sign-ups. Only keyed hashes of them are stored, never an address.
 
 ## Data kept
@@ -148,6 +175,8 @@ The table `lst_entries` has one row per published entry of a configured content 
 - `version`: the entry's version when the row was written; an older write never replaces a newer one.
 - `updated_at`: when the row was last written; the hourly check relies on it.
 
+- `address_hash`: sha256 of the normalised address, the key of the geocode cache.
+
 A row is kept while the entry is published. It is removed when the entry is unpublished or deleted, and by the hourly check when the entry is gone.
 
 The table `lst_enquiries` has one row per enquiry. It holds no name, email, phone or message: those stay in the core submission and are read when needed.
@@ -166,6 +195,8 @@ The table `lst_enquiries` has one row per enquiry. It holds no name, email, phon
 - `created_at`, `updated_at`: when the row was written and last changed.
 
 A row is deleted by the daily cleanup (around 04:00 UTC) once its core submission is gone, which follows the form's retention (365 days on the kit form). The cleanup reads at most 8000 submissions of a form per run and deletes nothing when it cannot read them all. The cleanup is the first step of the hourly `maintain` job: it prunes, then reconciles the index.
+
+The table `lst_geocode` caches one answer per normalised address (hash, latitude, longitude, provider, time); empty coordinates are a cached miss. The table `lst_geocode_queue` holds the addresses waiting for the cron (subject, hash, address text, site host, attempts, next try); a row is removed when answered. The table `lst_map_pages` lists the entries whose page holds a map, so only those load the map script. The queue holds address text, so it is the one place a postal address is stored outside the entry; rows leave it within hours.
 
 The table `lst_alerts` has one row per alert. It holds the email address, because the plugin must mail it.
 
@@ -188,7 +219,7 @@ The table `lst_alert_sends` has one row per alert and entry that an alert mail n
 
 Retention: an alert that is not confirmed is deleted after 7 days. An unsubscribed alert, with its sent records, is deleted at once. A confirmed alert is deleted 14 days after an unanswered yearly confirmation mail, which is sent after 12 months. Sign-up counters are deleted after two days and sent records after 400 days. The 15-minute `alerts` job does all of this.
 
-The plugin also keeps these kv keys while installed: `backfill_cursor` (the reconcile position and the time of the last complete check), `backfill_requested` (the time of the last import), `hmac` (the random key that signs calendar links, alert sign-up forms and the keyed hashes of alerts) and `enquiry_sweep` (when the cleanup last ran).
+The plugin also keeps these kv keys while installed: `backfill_cursor` (the reconcile position and the time of the last complete check), `backfill_requested` (the time of the last import), `hmac` (the random key that signs calendar links, alert sign-up forms and the keyed hashes of alerts), `enquiry_sweep` (when the cleanup last ran), `geocode_last` (time of the last geocoder request), `ua_host` (site host for the geocoder header), and `office_hash` and `office_point` (the office address and its point).
 
 ## Index updates
 
@@ -220,4 +251,4 @@ From the repository root: `scripts/build-plugin.sh plugins/listings`.
 
 ## License
 
-Apache-2.0.
+Apache-2.0. The files under `assets/leaflet/` are Leaflet 1.9.4 (BSD-2-Clause) and Leaflet.markercluster 1.5.3 (MIT), each with its licence file.

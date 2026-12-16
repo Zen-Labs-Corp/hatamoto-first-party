@@ -1,6 +1,6 @@
 {
   "name": "listings",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "sdk": "^0.33",
   "description": "Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.",
   "permissions": [
@@ -11,7 +11,14 @@
     "kv",
     "forms.read",
     "mail.send",
-    "client.key"
+    "client.key",
+    "http.fetch",
+    "site.scripts"
+  ],
+  "allowed_hosts": [
+    "nominatim.openstreetmap.org",
+    "api.maptiler.com",
+    "api.geoapify.com"
   ],
   "ui": {
     "title": "Listings",
@@ -78,6 +85,22 @@
     },
     {
       "method": "GET",
+      "path": "/admin/geocode",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/geocode/{id}",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/ics/{token}",
       "public": true
     },
@@ -132,14 +155,22 @@
       "every": "1h"
     },
     {
+      "name": "geocode",
+      "every": "5m"
+    },
+    {
       "name": "alerts",
       "every": "15m"
     }
+  ],
+  "funcs": [
+    "geo"
   ],
   "render_page": {
     "full_blocks": true,
     "sections": [
       "listing_search",
+      "listing_map",
       "listing_alerts"
     ]
   },
@@ -165,7 +196,8 @@
     "max_instances": 4,
     "hook_timeouts_ms": {
       "form.submitted": 9000,
-      "render.page": 500
+      "render.page": 500,
+      "on_cron_geocode": 10000
     }
   },
   "settings_schema": {
@@ -330,6 +362,71 @@
         "title": "Hidden statuses",
         "description": "Comma list. Never shown by a search section.",
         "default": "withdrawn"
+      },
+      "default_location_precision": {
+        "type": "string",
+        "title": "Default location precision",
+        "description": "Used when an entry leaves its precision field empty. Area shows a circle, never the exact point.",
+        "enum": [
+          "area",
+          "exact"
+        ],
+        "default": "area"
+      },
+      "area_radius_m": {
+        "type": "integer",
+        "title": "Area circle radius (m)",
+        "minimum": 100,
+        "maximum": 5000,
+        "default": 500
+      },
+      "tile_url": {
+        "type": "string",
+        "title": "Map tiles",
+        "description": "Browser tile address with {z}, {x} and {y}. Empty turns the maps off.",
+        "maxLength": 300,
+        "pattern": "^(https://[^\\s\"'<>]+)?$",
+        "default": "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+      },
+      "tile_attribution": {
+        "type": "string",
+        "title": "Map credit",
+        "maxLength": 200,
+        "default": "© OpenStreetMap contributors"
+      },
+      "geocoder": {
+        "type": "string",
+        "title": "Geocoder",
+        "description": "Turns saved addresses into map points, only when an entry is saved. Busy sites: set a MapTiler or Geoapify key.",
+        "enum": [
+          "nominatim",
+          "maptiler",
+          "geoapify",
+          "off"
+        ],
+        "default": "nominatim"
+      },
+      "geocoder_key": {
+        "type": "string",
+        "title": "Geocoder key",
+        "description": "Key for MapTiler or Geoapify. Stored here and never shown again.",
+        "writeOnly": true,
+        "maxLength": 200,
+        "default": ""
+      },
+      "site_host": {
+        "type": "string",
+        "title": "Site host",
+        "description": "Host named to the geocoder when entries carry no site address.",
+        "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+)?$",
+        "default": ""
+      },
+      "office_address": {
+        "type": "string",
+        "title": "Office address",
+        "description": "Shown by a map section in point mode, geocoded within a few minutes of a change.",
+        "maxLength": 300,
+        "default": ""
       },
       "alerts_path": {
         "type": "string",

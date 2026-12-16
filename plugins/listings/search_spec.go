@@ -33,7 +33,7 @@ var sortIDs = []string{"newest", "oldest", "price_asc", "price_desc"}
 var defaultText = map[string]string{
 	"search": "Search", "q_label": "Search", "q_hint": "", "any": "Any", "sort": "Sort",
 	"newest": "Newest", "oldest": "Oldest", "price_asc": "Lowest price", "price_desc": "Highest price",
-	"grid": "Grid", "list": "List", "prev": "Previous", "next": "Next",
+	"grid": "Grid", "list": "List", "map": "Map", "map_note": "The map needs JavaScript.", "prev": "Previous", "next": "Next",
 	"count": "{n} entries", "count_one": "1 entry", "none": "No entries match. Try:",
 	"reduced": "Reduced", "enquire": "", "similar": "See similar entries",
 	"alert": "Email me new matches", "alert_email": "Your email", "alert_daily": "Daily", "alert_instant": "Instant",
@@ -357,7 +357,7 @@ type searchQuery struct {
 	Vals map[string]string // filter key -> accepted raw value
 	Sort string
 	Page int
-	View string // grid | list
+	View string // grid | list | map
 }
 
 // readQuery keeps a value only when the spec allows it; everything else is
@@ -379,8 +379,8 @@ func readQuery(q map[string]string, spec searchSpec, areaIDs map[string]bool) se
 			out.Sort = id
 		}
 	}
-	if q["view"] == "list" {
-		out.View = "list"
+	if v := q["view"]; v == "list" || v == "map" {
+		out.View = v
 	}
 	if n, err := strconv.Atoi(q["page"]); err == nil && n >= 1 && n <= maxSearchPage {
 		out.Page = n

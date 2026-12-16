@@ -81,6 +81,44 @@ const ENQ = (over = {}) => ({
   entries: [{ id: "e1", name: "4 Orchard Row" }], counts: {}, ...over,
 });
 
+async function mapTab() {
+  const doc = {
+    geocoder: "nominatim", key_set: false, ua_host: "example.test", queued: 1, waiting: 1, missed: 1, office: "none",
+    rows: [
+      { entity_id: "e1", name: "4 Orchard Row", state: "queued", attempts: 0, next_at: "2027-01-01T10:00:00Z" },
+      { entity_id: "e9", name: "", state: "missed", attempts: 0, next_at: null },
+    ],
+  };
+  const respond = (method, p) => {
+    if (p === "/admin/inventory") return reply(200, PAGE);
+    if (method === "GET" && p === "/admin/geocode") return reply(200, doc);
+    return reply(202, { queued: 1 });
+  };
+  const ctx = await load(respond);
+  assert.equal(ctx.routes.length, 1, "the map loads on the first click only");
+  await ctx.els["#tab-map"].handlers.click();
+  assert.equal(ctx.routes[1].p, "/admin/geocode");
+  assert.equal(ctx.els["#panel-map"].hidden, false);
+  assert.ok(ctx.els["#map-geocoder"].textContent.includes("nominatim"));
+  assert.ok(ctx.els["#map-geocoder"].textContent.includes("no key"));
+  assert.ok(ctx.els["#map-counts"].textContent.includes("1 queued"));
+  const rows = ctx.els["#map-rows"].children;
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0].children.map((c) => textOf(c).trim()).slice(0, 3), ["4 Orchard Row", "Queued", "0"]);
+  assert.equal(textOf(rows[1].children[0]).trim(), "e9");
+  assert.equal(textOf(rows[1].children[1]).trim(), "Not found");
+  await ctx.els["#tab-map"].handlers.click();
+  assert.equal(ctx.routes.length, 2, "reopening does not reload");
+
+  const retry = find(rows[0], (n) => n.tag === "button")[0];
+  await retry.handlers.click();
+  const post = ctx.routes.find((r) => r.method === "POST");
+  assert.equal(post.p, "/admin/geocode/e1");
+  assert.equal(ctx.els["#notice"].textContent, "Queued 1");
+  await ctx.els["#map-queue-all"].handlers.click();
+  assert.equal(ctx.routes.filter((r) => r.method === "POST").pop().p, "/admin/geocode/all");
+}
+
 async function enquiriesTab() {
   const withEnq = (over, post) => (method, p, body) => {
     if (p === "/admin/inventory") return reply(200, { ...PAGE, items: [{ ...ITEMS[0], enquiries: 3, booked: 1 }, { ...ITEMS[1], enquiries: 0, booked: 0 }] });
@@ -379,6 +417,7 @@ async function alertsTab() {
   assert.ok(ctx.els["#notice"].classes.has("error"));
 
   await enquiriesTab();
+  await mapTab();
   await alertsTab();
 
   console.log("ui_test: ok");

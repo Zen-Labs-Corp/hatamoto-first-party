@@ -96,7 +96,7 @@ Files `sections/<type>.html`, each defines `section-<type>`. A theme must not de
 
 ## 6. Query keys
 
-`page_query` has 14 of 16 (`MaxPageQueryKeys`) keys in search and 15 with alerts. First value only; values over 256 bytes are dropped.
+`page_query` has 14 of 16 (`MaxPageQueryKeys`) keys in search and 15 with alerts; the map phase adds no key (`view` already existed). First value only; values over 256 bytes are dropped.
 
 | Name | Value | Phase | Notes |
 |---|---|---|---|
@@ -202,7 +202,7 @@ Schema `plugin_listings`, goose Up only, append, never renumber. Value is the mi
 | Name | Value | Phase | Notes |
 |---|---|---|---|
 | `lst_entries` | `001_index.sql` | scaffold | entity_id (PK), schema_slug, status, market, price_minor bigint, currency, featured, area_id, contact_id, latitude, longitude, location_precision, published, facets jsonb, updated_at |
-| `lst_geocode` | `002_geocode.sql` | map | cache; address_hash (PK), latitude, longitude, provider, fetched_at |
+| `lst_geocode` | `006_geocode.sql` | map | cache; address_hash (PK), latitude, longitude, provider, fetched_at |
 | `lst_enquiries` | `003_enquiries.sql` | enquiries | id, submission_id, form_slug, entity_id, contact_id, kind, created_at; ids only, the answers stay in core's form submissions |
 | `lst_alerts` | `004_alerts.sql` | alerts | id, email, filters jsonb, frequency, status (`pending`, `active`, `stopped`), token (random 32-byte mail token, kept because every digest links to it; unique, indexed), view_token_hash (random 32-byte view token, only the hash is stored, overwritten on each mint; unique, indexed), view_expires_at, email_hash, created_at, confirmed_at, last_sent_at |
 | `lst_alert_sends` | `004_alerts.sql` | alerts | alert_id, entity_id, sent_at |
@@ -263,3 +263,28 @@ Appended by the enquiries phase; these rows win over section 13's removal of the
 | `owner_copy` | `true` | enquiries | setting |
 | `visit_label` | `Viewing` | enquiries | setting |
 | hook timeout `form.submitted` | 9000 | enquiries | |
+
+## 15. Map additions
+
+Appended by the map phase; these rows win over the rows of sections 2, 4, 5, 8, 9, 10 and 11 they name.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| assets | `leaflet/leaflet.js`, `leaflet/leaflet.css`, `leaflet/images/`, `leaflet/LICENSE` (BSD-2, Leaflet 1.9.4), `leaflet/markercluster/` (1.5.3, MIT, LICENSE), `map.js`, `map.css` | map | no `plugin.js` / `plugin.css` (core links them on every page); replaces the section 9 asset rows |
+| `site.scripts` | permission | map | render.head script-src tags on entry pages of schema_slugs and on pages in `lst_map_pages` only (replaces "assets/plugin.js starts the map") |
+| hook `render.head` | tags above plus meta `lst-map-tiles` and `lst-map-credit` | map | no tags when `tile_url` is empty |
+| `render_page` | `{"full_blocks": true, "sections": ["listing_search", "listing_map", "listing_alerts"]}` | map | the alerts phase appended `listing_alerts` |
+| `funcs` | `["geo"]` | map | ships in the map phase (section 4 said blocks) |
+| cron `geocode` | every 5m | map | at most 6 requests a tick, 1.1 s apart; `limits.hook_timeouts_ms` `on_cron_geocode` 10000 |
+| `tile_url` | default `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | map | owner decision 2026-12-10; replaces "empty"; empty turns the maps off (no marker-only map) |
+| `tile_attribution` | default `© OpenStreetMap contributors` | map | empty with a `tile_url` shows "Map tiles: <host>" |
+| `lst_geocode` | latitude/longitude NULL | map | cached miss, retried after 24 h on a save, or from the admin |
+| `lst_geocode_queue` | `006_geocode.sql` | map | subject (entry id or `office`), address_hash, address, ua_host, attempts, next_at, queued_at |
+| `lst_map_pages` | `006_geocode.sql` | map | entity_id, seen_at; filled by render.page, cleared by entity hooks |
+| `lst_entries` columns | `006_geocode.sql` | map | adds address_hash (sha256 of the normalised address) |
+| kv keys | `geocode_last`, `ua_host`, `office_hash`, `office_point` | map | |
+| `view` | value `map` | map | `page_query` unchanged |
+| section `listing_map` markup | `data-lst-mode`, `data-lst-points` (`[[lat,lng,radius,label,href]]`), `data-lst-geo`, `data-lst-label` | map | `listing_search` adds `data-lst-view`, `lst-map-slot`, `lst-map-note`; prop text keys `map`, `map_note` |
+| `GET /admin/geocode` | owner+editor | map | geocoder state, queue counts, at most 50 rows; never the key, an address or a coordinate |
+| `POST /admin/geocode/{id}` | owner+editor | map | `{id}` is an entry id or `all`; queues only, the cron fetches |
+| area point | grid of `area_radius_m` plus a per-entry offset of at most a quarter radius | map | the area entry centre is not used |

@@ -204,6 +204,25 @@ func (b searchSQL) pageSQL(limit, offset int) (string, []any) {
 	return sql, a.args
 }
 
+// mapSQL answers a jsonb array of at most limit rows that have a point, in the
+// order of the search: id, path, price_minor, currency, precision, lat, lng.
+// The point is the manual pair when both coordinates are set, else the cached
+// geocode pair (as geoQuery). The stored point never leaves the plugin: the
+// caller turns it into a public one.
+func (b searchSQL) mapSQL(limit int) (string, []any) {
+	var a argList
+	w := where(&a, b.Base, b.User)
+	lim := a.add(limit)
+	sql := `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x.entity_id, 'path', x.path, 'price_minor', x.price_minor,
+    'currency', x.currency, 'precision', x.location_precision, 'lat', x.lat, 'lng', x.lng) ORDER BY ` + qualify(b.Order, "x") + `), '[]'::jsonb)
+FROM (SELECT * FROM (SELECT e.*,
+    CASE WHEN e.latitude IS NOT NULL AND e.longitude IS NOT NULL THEN e.latitude ELSE g.latitude END AS lat,
+    CASE WHEN e.latitude IS NOT NULL AND e.longitude IS NOT NULL THEN e.longitude ELSE g.longitude END AS lng
+  FROM lst_entries e LEFT JOIN lst_geocode g ON e.address_hash <> '' AND g.address_hash = e.address_hash) j
+  WHERE ` + w + ` AND j.lat IS NOT NULL AND j.lng IS NOT NULL ORDER BY ` + b.Order + ` LIMIT ` + lim + `::int) x`
+	return sql, a.args
+}
+
 // qualify prefixes the columns of an order clause with a table alias.
 func qualify(order, alias string) string {
 	parts := strings.Split(order, ", ")

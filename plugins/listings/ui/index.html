@@ -11,6 +11,7 @@
     <nav class="tabs">
       <button id="tab-inventory" type="button" class="tab active">Inventory</button>
       <button id="tab-enquiries" type="button" class="tab">Enquiries</button>
+      <button id="tab-map" type="button" class="tab">Map</button>
       <button id="tab-alerts" type="button" class="tab" hidden>Alerts</button>
     </nav>
     <p id="notice" class="notice" hidden></p>
@@ -65,6 +66,18 @@
       <div id="enq-csv" class="row" hidden></div>
     </section>
 
+    <section id="panel-map" hidden>
+      <p id="map-geocoder" class="muted"></p>
+      <p id="map-counts" class="muted"></p>
+      <div class="row"><button id="map-queue-all" type="button">Queue all</button></div>
+      <div class="table-scroll">
+        <table id="map-table">
+          <thead>
+            <tr><th>Entry</th><th>State</th><th>Attempts</th><th>Next try</th><th></th></tr>
+          </thead>
+          <tbody id="map-rows"></tbody>
+        </table>
+      </div>
     <section id="panel-alerts" hidden>
       <p id="alerts-counts" class="muted"></p>
       <div class="table-scroll">

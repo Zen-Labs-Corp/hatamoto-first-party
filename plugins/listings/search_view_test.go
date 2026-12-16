@@ -36,7 +36,7 @@ func TestSearchViewReducedBadge(t *testing.T) {
 		{ID: "c", Name: "C", PriceMinor: i64p(300), PreviousPriceMinor: i64p(200)},
 		{ID: "d", Name: "D", PriceMinor: i64p(300)},
 	}}
-	cards := cardsOf(searchView("/entries-page", spec, readQuery(nil, spec, nil), res, nil, nil, false, defaultSettings()))
+	cards := cardsOf(searchView("/entries-page", spec, readQuery(nil, spec, nil), res, nil, nil, false, defaultSettings(), false))
 	for i, want := range []string{"Reduced", "", "", ""} {
 		if cards[i]["reduced"] != want {
 			t.Errorf("card %d reduced = %q, want %q", i, cards[i]["reduced"], want)
@@ -51,7 +51,7 @@ func TestSearchViewArchiveCards(t *testing.T) {
 		{ID: "a", Name: "A", Path: "/entries/a", Status: "sold", AreaID: "a1 b"},
 		{ID: "b", Name: "B", Path: "/entries/b", Status: "sold"},
 	}}
-	cards := cardsOf(searchView("/entries-page", spec, readQuery(nil, spec, nil), res, nil, nil, isArchive(spec, s), s))
+	cards := cardsOf(searchView("/entries-page", spec, readQuery(nil, spec, nil), res, nil, nil, isArchive(spec, s), s, false))
 	if cards[0]["cta_text"] != "See similar entries" || cards[0]["cta_href"] != "/entries-page?area=a1+b" {
 		t.Errorf("card a cta = %v %v", cards[0]["cta_text"], cards[0]["cta_href"])
 	}
@@ -65,7 +65,7 @@ func TestSearchViewArchiveCards(t *testing.T) {
 	}
 	// Without a similar path there is no link at all.
 	spec.SimilarPath = ""
-	if c := cardsOf(searchView("/p", spec, readQuery(nil, spec, nil), res, nil, nil, true, s)); c[0]["cta_href"] != "" {
+	if c := cardsOf(searchView("/p", spec, readQuery(nil, spec, nil), res, nil, nil, true, s, false)); c[0]["cta_href"] != "" {
 		t.Error("similar link without similar_path")
 	}
 }
@@ -73,7 +73,7 @@ func TestSearchViewArchiveCards(t *testing.T) {
 func TestSearchViewEnquiryLink(t *testing.T) {
 	spec := viewSpec(t, nil)
 	res := searchResult{Total: 2, Rows: []searchRow{{ID: "a", Name: "A", Path: "/entries/a"}, {ID: "b", Name: "B"}}}
-	cards := cardsOf(searchView("/p", spec, readQuery(nil, spec, nil), res, nil, nil, false, defaultSettings()))
+	cards := cardsOf(searchView("/p", spec, readQuery(nil, spec, nil), res, nil, nil, false, defaultSettings(), false))
 	if cards[0]["cta_text"] != "Enquire" || cards[0]["cta_href"] != "/entries/a" || cards[0]["href"] != "/entries/a" {
 		t.Errorf("card a = %v", cards[0])
 	}
@@ -81,7 +81,7 @@ func TestSearchViewEnquiryLink(t *testing.T) {
 		t.Errorf("card without a path = %v", cards[1])
 	}
 	spec.Text["enquire"] = ""
-	if c := cardsOf(searchView("/p", spec, readQuery(nil, spec, nil), res, nil, nil, false, defaultSettings())); c[0]["cta_href"] != "" {
+	if c := cardsOf(searchView("/p", spec, readQuery(nil, spec, nil), res, nil, nil, false, defaultSettings(), false)); c[0]["cta_href"] != "" {
 		t.Error("enquiry link without the text")
 	}
 }
@@ -97,7 +97,7 @@ func TestSearchViewCardText(t *testing.T) {
 		{Name: "C", PriceMinor: i64p(95000), Currency: "GBP", Qualifier: "on_request"},
 		{Name: "D", PriceMinor: i64p(95000), Currency: "GBP", Qualifier: "none", Period: "none"},
 	}}
-	c := cardsOf(searchView("/p", spec, readQuery(nil, spec, nil), res, nil, nil, false, defaultSettings()))
+	c := cardsOf(searchView("/p", spec, readQuery(nil, spec, nil), res, nil, nil, false, defaultSettings(), false))
 	for i, want := range []string{"Guide price £425,000", "£950 a month", "On request", "£950"} {
 		if c[i]["price"] != want {
 			t.Errorf("card %d price = %q, want %q", i, c[i]["price"], want)
@@ -115,7 +115,7 @@ func TestSearchViewHints(t *testing.T) {
 	spec := viewSpec(t, nil)
 	q := readQuery(map[string]string{"min": "300000", "type": "flat", "f2": "1", "sort": "newest", "page": "3"}, spec, nil)
 	// Active filters in order: min (h0), type (h1), f2 (h2).
-	v := searchView("/xx/entries-page", spec, q, searchResult{}, map[string]int{"h0": 0, "h1": 5, "h2": 9}, nil, false, defaultSettings())
+	v := searchView("/xx/entries-page", spec, q, searchResult{}, map[string]int{"h0": 0, "h1": 5, "h2": 9}, nil, false, defaultSettings(), false)
 	hints := v["hints"].([]map[string]any)
 	if len(hints) != 2 || hints[0]["text"] != "Garden: Any" || hints[1]["text"] != "Kind: Any kind" {
 		t.Fatalf("hints = %v", hints)
@@ -131,12 +131,12 @@ func TestSearchViewHints(t *testing.T) {
 	}
 	// More than three drops: only the best three, and q counts as one.
 	q = readQuery(map[string]string{"q": "orchard", "min": "1", "type": "flat", "f2": "1"}, spec, nil)
-	v = searchView("/p", spec, q, searchResult{}, map[string]int{"h0": 1, "h1": 2, "h2": 3, "h3": 4}, nil, false, defaultSettings())
+	v = searchView("/p", spec, q, searchResult{}, map[string]int{"h0": 1, "h1": 2, "h2": 3, "h3": 4}, nil, false, defaultSettings(), false)
 	if h := v["hints"].([]map[string]any); len(h) != 3 || h[0]["text"] != "Garden: Any" {
 		t.Errorf("hints = %v", h)
 	}
 	// Results: no hints key.
-	v = searchView("/p", spec, q, searchResult{Total: 3}, nil, nil, false, defaultSettings())
+	v = searchView("/p", spec, q, searchResult{Total: 3}, nil, nil, false, defaultSettings(), false)
 	if _, ok := v["hints"]; ok {
 		t.Error("hints with results")
 	}
@@ -145,7 +145,7 @@ func TestSearchViewHints(t *testing.T) {
 func TestSearchViewPager(t *testing.T) {
 	spec := viewSpec(t, nil)
 	q := readQuery(map[string]string{"page": "2", "view": "list", "type": "semi", "q": "a&b<c"}, spec, nil)
-	v := searchView("/xx/entries-page", spec, q, searchResult{Total: 42}, nil, nil, false, defaultSettings())
+	v := searchView("/xx/entries-page", spec, q, searchResult{Total: 42}, nil, nil, false, defaultSettings(), false)
 	p := v["pager"].(map[string]any)
 	if v["count_text"] != "42 entries" {
 		t.Errorf("count = %v", v["count_text"])
@@ -162,10 +162,10 @@ func TestSearchViewPager(t *testing.T) {
 	if len(pages) != 4 || pages[1]["cur"] != true || pages[0]["n"] != 1 || pages[3]["n"] != 4 {
 		t.Errorf("pages = %v", pages)
 	}
-	if first := searchView("/p", spec, readQuery(nil, spec, nil), searchResult{Total: 42}, nil, nil, false, defaultSettings())["pager"].(map[string]any); first["prev_href"] != "" || first["next_href"] != "/p?page=2" {
+	if first := searchView("/p", spec, readQuery(nil, spec, nil), searchResult{Total: 42}, nil, nil, false, defaultSettings(), false)["pager"].(map[string]any); first["prev_href"] != "" || first["next_href"] != "/p?page=2" {
 		t.Errorf("first page pager = %v", first)
 	}
-	if _, ok := searchView("/p", spec, readQuery(nil, spec, nil), searchResult{Total: 12}, nil, nil, false, defaultSettings())["pager"]; ok {
+	if _, ok := searchView("/p", spec, readQuery(nil, spec, nil), searchResult{Total: 12}, nil, nil, false, defaultSettings(), false)["pager"]; ok {
 		t.Error("pager with one page")
 	}
 }
@@ -174,7 +174,7 @@ func TestSearchViewFiltersViewsAndCount(t *testing.T) {
 	spec := viewSpec(t, nil)
 	areas := []option{{Value: "a1", Text: "a1", Label: "Kingsbridge"}, {Value: "a2", Text: "a2", Label: "Dartmouth"}}
 	q := readQuery(map[string]string{"type": "flat", "f2": "1", "area": "a2", "min": "100"}, spec, map[string]bool{"a1": true, "a2": true})
-	v := searchView("/p", spec, q, searchResult{Total: 1}, nil, areas, false, defaultSettings())
+	v := searchView("/p", spec, q, searchResult{Total: 1}, nil, areas, false, defaultSettings(), false)
 	if v["count_text"] != "1 entry" || v["action"] != "/p" || v["view_keep"] != "" {
 		t.Errorf("view = %v", v)
 	}
@@ -199,7 +199,52 @@ func TestSearchViewFiltersViewsAndCount(t *testing.T) {
 		t.Error("groupDigits")
 	}
 	list := readQuery(map[string]string{"view": "list"}, spec, nil)
-	if lv := searchView("/p", spec, list, searchResult{}, nil, nil, false, defaultSettings()); lv["view_keep"] != "list" || lv["results_class"] != "lst-results lst-list" {
+	if lv := searchView("/p", spec, list, searchResult{}, nil, nil, false, defaultSettings(), false); lv["view_keep"] != "list" || lv["results_class"] != "lst-results lst-list" {
 		t.Errorf("list view = %v", lv["results_class"])
+	}
+}
+
+func TestSearchViewMapToggle(t *testing.T) {
+	spec := viewSpec(t, nil)
+	q := readQuery(map[string]string{"view": "map", "type": "flat", "page": "3"}, spec, nil)
+	if q.View != "map" {
+		t.Fatalf("view = %q", q.View)
+	}
+	v := searchView("/p", spec, q, searchResult{Total: 42}, nil, nil, false, defaultSettings(), true)
+	views := v["views"].([]map[string]any)
+	if len(views) != 3 || views[2]["l"] != "Map" || views[2]["cur"] != true || views[0]["cur"] != false || views[2]["v"] != "map" {
+		t.Fatalf("views = %v", views)
+	}
+	if views[2]["href"] != "/p?type=flat&view=map" || views[0]["href"] != "/p?type=flat" {
+		t.Errorf("hrefs = %v %v", views[2]["href"], views[0]["href"])
+	}
+	if v["map_slot"] != true || v["map_note"] != "The map needs JavaScript." || v["view_keep"] != "map" || v["results_class"] != "lst-results lst-grid" {
+		t.Errorf("view = %v", v)
+	}
+	if next := v["pager"].(map[string]any)["next_href"]; next != "/p?page=4&type=flat&view=map" {
+		t.Errorf("pager keeps the view: %v", next)
+	}
+
+	// grid view on a page with a map: no note
+	g := searchView("/p", spec, readQuery(nil, spec, nil), searchResult{Total: 1}, nil, nil, false, defaultSettings(), true)
+	if _, ok := g["map_note"]; ok || g["views"].([]map[string]any)[0]["cur"] != true {
+		t.Errorf("grid view = %v", g)
+	}
+
+	// no map on the page: no Map link, and view=map falls back to the grid
+	n := searchView("/p", spec, q, searchResult{Total: 1}, nil, nil, false, defaultSettings(), false)
+	nv := n["views"].([]map[string]any)
+	if len(nv) != 2 || n["map_slot"] != false || n["view_keep"] != "" || nv[0]["cur"] != true {
+		t.Errorf("view without a map = %v", n)
+	}
+	if _, ok := n["map_note"]; ok {
+		t.Error("a map note without a map")
+	}
+}
+
+func TestReadQueryAcceptsMapView(t *testing.T) {
+	spec := viewSpec(t, nil)
+	if readQuery(map[string]string{"view": "map"}, spec, nil).View != "map" || readQuery(map[string]string{"view": "x"}, spec, nil).View != "grid" {
+		t.Error("view parsing")
 	}
 }

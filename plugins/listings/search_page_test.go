@@ -230,6 +230,61 @@ func TestAreaOptionsStepDownOnResultCap(t *testing.T) {
 	}
 }
 
+// mapPageCalls returns the db calls that touch lst_map_pages.
+func mapPageCalls(h *fakeHost) []call {
+	var out []call
+	for _, c := range h.calls {
+		if strings.Contains(c.sql, "lst_map_pages") {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func TestSearchPageTracksMapPages(t *testing.T) {
+	h := searchHost(t, 3)
+	m := sdk.Block{ID: "m1", Type: mapType, Content: map[string]any{"mode": "results"}}
+	p := searchPageCtx(t, nil, m)
+	p.Entity = &sdk.EntitySummary{ID: "p1"}
+	out, err := searchPage(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	track := mapPageCalls(h)
+	if len(track) != 1 || !strings.Contains(track[0].sql, "INSERT INTO lst_map_pages") || !strings.Contains(track[0].sql, "ON CONFLICT DO NOTHING") || track[0].args[0] != "p1" {
+		t.Fatalf("calls = %+v", h.calls)
+	}
+	if len(out.Blocks) != 1 || out.Blocks[0].Content["lst"] != nil {
+		t.Errorf("blocks = %+v", out.Blocks)
+	}
+}
+
+func TestSearchPageDoesNotTrackHiddenOrEntitylessMaps(t *testing.T) {
+	h := searchHost(t, 3)
+	hidden := sdk.Block{ID: "m1", Type: mapType, Hidden: true}
+	p := searchPageCtx(t, nil, hidden)
+	p.Entity = &sdk.EntitySummary{ID: "p1"}
+	_, _ = searchPage(p)
+	_, _ = searchPage(searchPageCtx(t, nil, sdk.Block{ID: "m1", Type: mapType}))
+	p.Entity = &sdk.EntitySummary{}
+	p.Blocks = []sdk.Block{{ID: "m1", Type: mapType}}
+	_, _ = searchPage(p)
+	if c := mapPageCalls(h); len(c) != 0 {
+		t.Errorf("calls = %+v", c)
+	}
+}
+
+func TestSearchPageTrackingErrorIsIgnored(t *testing.T) {
+	h := searchHost(t, 3)
+	h.answer = func(call) (string, error) { return "", errTest }
+	p := searchPageCtx(t, nil, sdk.Block{ID: "m1", Type: mapType})
+	p.Entity = &sdk.EntitySummary{ID: "p1"}
+	out, err := searchPage(p)
+	if err != nil || len(out.Blocks) != 1 {
+		t.Errorf("out %+v err %v", out, err)
+	}
+}
+
 func alertOf(t *testing.T, out sdk.PageContext) map[string]any {
 	t.Helper()
 	lst, _ := out.Blocks[0].Content["lst"].(map[string]any)
