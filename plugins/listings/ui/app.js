@@ -677,7 +677,8 @@ function stageButton(it, kind, reload) {
       return;
     }
     try {
-      await api("POST", `/admin/${kind}/${it.id}/stage`);
+      // a suggestion is staged only if it is still the version the run was started with
+      await api("POST", `/admin/${kind}/${it.id}/stage`, null, kind === "suggestions" ? { v: it.created_at } : undefined);
       await reload();
       say(STRINGS.staged);
     } catch (e) {

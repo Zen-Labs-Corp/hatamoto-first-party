@@ -518,7 +518,7 @@ The manifest has 37 routes after this part. The public routes carry no roles and
 | `POST /c/suggest` | form `e`, one value per suggested field, `b`, `c` | directory | a manager of the entry only; stores one open suggestion per entry and replaces it on a new send; limits 10 per contributor and 10 per entry a day |
 | `POST /c/submit` | form `name`, `category`, `area`, `address`, `postcode`, `phone`, `website`, hours, `b`, `c` | directory | a signed-in contributor proposes a new entry; limits 3 per contributor and 50 for the site a day; answers `duplicate` with a claim link when the entry exists |
 | `GET /admin/suggestions` | `status` (`open`, `done`), `page` | directory | owner only; masked address, the current and the suggested value of each field, `edits_on` and the run input of each open row |
-| `POST /admin/suggestions/{id}/{action}` | `stage`, `decline` | directory | owner only; `decline` needs a `note` (1 to 1000 characters) that is mailed and never stored; 409 `This change changed; reload.` when the row is no longer open |
+| `POST /admin/suggestions/{id}/{action}` | `stage`, `decline` | directory | owner only; `stage` needs the query `v`, the `created_at` of the version the owner saw, and a newer or missing version is a 409; `decline` needs a `note` (1 to 1000 characters) that is mailed and never stored; 409 `This suggestion changed; reload.` when the row is no longer open |
 | `GET /admin/submissions` | `status` (`open`, `done`), `page` | directory | owner only; masked address, the attributes, a duplicate hint and the run input |
 | `POST /admin/submissions/{id}/{action}` | `stage`, `decline` | directory | owner only; same rules as the suggestion action |
 

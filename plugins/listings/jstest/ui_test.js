@@ -479,6 +479,7 @@ async function suggestTabs() {
   await stage(ctx).handlers.click();
   same(runs, [["stage_suggestion", { payload: "PAYLOAD-4" }]]);
   assert.equal(ctx.routes.filter((r) => r.method === "POST").at(-1).p, "/admin/suggestions/4/stage");
+  same(ctx.routes.filter((r) => r.method === "POST").at(-1).query, { v: "2027-01-01T09:12:00Z" }, "stage names the version the owner saw");
   assert.equal(ctx.els["#notice"].textContent, ctx.api.STRINGS.staged);
   hat.runInputs = async () => "cancelled";
   const before = ctx.routes.length;

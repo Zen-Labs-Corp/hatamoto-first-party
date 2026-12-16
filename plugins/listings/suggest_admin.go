@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
@@ -28,7 +29,9 @@ SELECT jsonb_build_object(
  'counts', jsonb_build_object('open', (SELECT count(*) FROM lst_suggestions WHERE status IN ('open', 'sent')),
     'done', (SELECT count(*) FROM lst_suggestions WHERE status IN ('published', 'declined'))))`
 
-const stageSuggestionSQL = `UPDATE lst_suggestions SET status = 'sent', sent_at = now() WHERE id = $1::bigint AND status IN ('open', 'sent')`
+// stageSuggestionSQL marks the suggestion the owner saw as sent. $2 is its
+// created_at, which a replacement resets, so a newer version matches no row.
+const stageSuggestionSQL = `UPDATE lst_suggestions SET status = 'sent', sent_at = now() WHERE id = $1::bigint AND created_at = $2::timestamptz AND status IN ('open', 'sent')`
 
 // declineSuggestionSQL ends an open or sent suggestion and returns the address
 // and the entry for the notice, in one statement.
@@ -190,11 +193,16 @@ func serveSuggestionAction(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	id, _ := strconv.ParseInt(r.PathValues["id"], 10, 64)
 	if action == "stage" {
-		switch n, err := dbExecN(stageSuggestionSQL, id); {
+		// v is the created_at of the version the owner saw and started the run with.
+		v, perr := time.Parse(time.RFC3339Nano, queryValue(r, "v"))
+		if perr != nil {
+			return failReply(http.StatusConflict, "This suggestion changed; reload.")
+		}
+		switch n, err := dbExecN(stageSuggestionSQL, id, v.UTC().Format(time.RFC3339Nano)); {
 		case err != nil:
 			return unavailable()
 		case n == 0:
-			return failReply(http.StatusConflict, "This change changed; reload.")
+			return failReply(http.StatusConflict, "This suggestion changed; reload.")
 		}
 		return jsonReply(http.StatusOK, map[string]any{"ok": true, "status": "sent"})
 	}
@@ -208,7 +216,7 @@ func serveSuggestionAction(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	switch err := dbJSON(declineSuggestionSQL, &who, id, deciderOf(r.User)); {
 	case err == errNoRows:
-		return failReply(http.StatusConflict, "This change changed; reload.")
+		return failReply(http.StatusConflict, "This suggestion changed; reload.")
 	case err != nil:
 		return unavailable()
 	}

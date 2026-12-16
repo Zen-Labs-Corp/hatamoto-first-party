@@ -88,11 +88,20 @@ func TestSuggestionsAdminEditsOff(t *testing.T) {
 func TestSuggestionActionStage(t *testing.T) {
 	h := suggestAdminHost(t, phaseDenied, "null")
 	pv := map[string]string{"id": "4", "action": "stage"}
-	if code, body := enqPost(t, "/admin/suggestions/{id}/{action}", pv, owner, ""); code != http.StatusOK || body["status"] != "sent" {
+	stage := func() (int, map[string]any) {
+		return enqRun(t, sdk.HTTPRequest{Method: http.MethodPost, Path: "/admin/suggestions/{id}/{action}", Pattern: "/admin/suggestions/{id}/{action}",
+			PathValues: pv, User: owner, Query: map[string][]string{"v": {"2027-01-01T09:12:00.123456+00:00"}}})
+	}
+	if code, body := stage(); code != http.StatusOK || body["status"] != "sent" {
 		t.Errorf("stage = %d %v", code, body)
 	}
-	if !strings.Contains(h.dbCalls()[0].sql, "status IN ('open', 'sent')") {
-		t.Errorf("stage is not conditional: %s", h.dbCalls()[0].sql)
+	if c := h.dbCalls()[0]; !strings.Contains(c.sql, "status IN ('open', 'sent')") || !strings.Contains(c.sql, "created_at = $2") || len(c.args) != 2 || c.args[1] != "2027-01-01T09:12:00.123456Z" {
+		t.Errorf("stage is not conditional on the version: %s %v", c.sql, c.args)
+	}
+	// no version, or one that is not a time: refused before any write
+	n := len(h.dbCalls())
+	if code, _ := enqPost(t, "/admin/suggestions/{id}/{action}", pv, owner, ""); code != http.StatusConflict || len(h.dbCalls()) != n {
+		t.Errorf("stage without a version = %d, %d writes", code, len(h.dbCalls())-n)
 	}
 	// A declined or published row matches no row.
 	inner := callHost
@@ -103,7 +112,7 @@ func TestSuggestionActionStage(t *testing.T) {
 		return inner(fn, args, out)
 	}
 	t.Cleanup(func() { callHost = inner })
-	if code, _ := enqPost(t, "/admin/suggestions/{id}/{action}", pv, owner, ""); code != http.StatusConflict {
+	if code, _ := stage(); code != http.StatusConflict {
 		t.Errorf("stage of a closed row = %d, want 409", code)
 	}
 }
