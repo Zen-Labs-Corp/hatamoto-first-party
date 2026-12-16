@@ -34,6 +34,87 @@ const summarySQL = `SELECT jsonb_build_object(
   'paid_month', count(*))
 FROM gifts WHERE status IN ('paid', 'refunded') AND currency = $3 AND paid_at >= $2::timestamptz`
 
+// byDesignationSQL totals the gifts since $1 (the UTC month) per designation,
+// in the currency $2, for the 20 biggest. The label is the newest snapshot.
+const byDesignationSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('label', x.label, 'gifts', x.n, 'total', x.total) ORDER BY x.total DESC), '[]'::jsonb)
+FROM (SELECT (array_agg(designation_label ORDER BY id DESC))[1] AS label, count(*) AS n, sum(amount_minor - refunded_minor) AS total
+ FROM gifts WHERE status IN ('paid', 'refunded') AND currency = $2::text AND paid_at >= $1::timestamptz
+ GROUP BY designation_kind, designation_ref ORDER BY total DESC LIMIT 20) x`
+
+const (
+	destPageSize = 100
+	destMaxPages = 2
+	destMaxItems = 100
+)
+
+// byDesignation is the month's gifts per designation, formatted. A database
+// error is logged and leaves the list empty.
+func byDesignation(s settings, month time.Time) []map[string]any {
+	var rows []struct {
+		Label string `json:"label"`
+		Gifts int    `json:"gifts"`
+		Total int64  `json:"total"`
+	}
+	out := []map[string]any{}
+	if err := dbJSON(byDesignationSQL, &rows, month.Format(time.RFC3339), s.Currency); err != nil {
+		logWarn("by designation failed: " + hostCode(err))
+		return out
+	}
+	for _, r := range rows {
+		out = append(out, map[string]any{"label": r.Label, "gifts": r.Gifts, "total": formatAmount(r.Total, s.Currency)})
+	}
+	return out
+}
+
+// destinations lists where an offline gift can go: every fund (where most
+// needed first, for = "fund:<slug>"), then the published entries that may take
+// gifts (for = the entry path), at most destMaxItems of them. A host error
+// leaves the funds only.
+func destinations(s settings) []map[string]string {
+	out := []map[string]string{}
+	for _, f := range s.funds() {
+		out = append(out, map[string]string{"for": "fund:" + f.Slug, "label": f.Label})
+	}
+	schemas := s.DesignationTypes
+	if len(schemas) == 0 {
+		schemas = []string{""}
+	}
+	n := 0
+	for _, schema := range schemas {
+		cursor := ""
+		for range destMaxPages {
+			args := map[string]any{"status": "published", "limit": destPageSize}
+			if schema != "" {
+				args["schema_slug"] = schema
+			}
+			if cursor != "" {
+				args["cursor"] = cursor
+			}
+			var res struct {
+				Items      []entryDTO `json:"items"`
+				NextCursor *string    `json:"next_cursor"`
+			}
+			if err := callHost(sdk.FnEntitiesList, args, &res); err != nil {
+				logWarn("destinations failed: " + hostCode(err))
+				return out
+			}
+			for _, e := range res.Items {
+				label := capRunes(plainText(e.Name), 120)
+				if n >= destMaxItems || label == "" || !entryPathOK(e.Path) || !entryAllowed(s, e) {
+					continue
+				}
+				out = append(out, map[string]string{"for": e.Path, "label": label})
+				n++
+			}
+			if res.NextCursor == nil || *res.NextCursor == "" {
+				break
+			}
+			cursor = *res.NextCursor
+		}
+	}
+	return out
+}
+
 // serveSummary is GET /admin/summary: today's and this month's totals.
 func serveSummary(r sdk.HTTPRequest) sdk.HTTPResponse {
 	s, ok := loadSettings()
@@ -54,13 +135,15 @@ func serveSummary(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return unavailable()
 	}
 	return jsonReply(http.StatusOK, map[string]any{
-		"currency":   s.Currency,
-		"today":      formatAmount(sums.Today, s.Currency),
-		"month":      formatAmount(sums.Month, s.Currency),
-		"month_name": t.Month().String(),
-		"paid_today": sums.PaidToday,
-		"paid_month": sums.PaidMonth,
-		"can_export": isOwner(r.User),
+		"currency":       s.Currency,
+		"today":          formatAmount(sums.Today, s.Currency),
+		"month":          formatAmount(sums.Month, s.Currency),
+		"month_name":     t.Month().String(),
+		"paid_today":     sums.PaidToday,
+		"paid_month":     sums.PaidMonth,
+		"can_export":     isOwner(r.User),
+		"by_designation": byDesignation(s, month),
+		"destinations":   destinations(s),
 	})
 }
 
@@ -70,7 +153,7 @@ func serveSummary(r sdk.HTTPRequest) sdk.HTTPResponse {
 // The email is never selected.
 const giftsSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x.id, 'when', x.at, 'first_name', x.first_name,
   'last_name', x.last_name, 'amount_minor', x.amount_minor, 'currency', x.currency,
-  'to', x.designation_label, 'status', x.status) ORDER BY x.id DESC), '[]'::jsonb)
+  'to', x.designation_label, 'status', x.status, 'method', x.method) ORDER BY x.id DESC), '[]'::jsonb)
 FROM (SELECT g.*, COALESCE(g.paid_at, g.created_at) AS at FROM gifts g
   WHERE ($1::timestamptz IS NULL OR COALESCE(g.paid_at, g.created_at) >= $1::timestamptz)
     AND ($2::timestamptz IS NULL OR COALESCE(g.paid_at, g.created_at) < $2::timestamptz)
@@ -88,6 +171,7 @@ type giftRow struct {
 	Currency    string    `json:"currency"`
 	To          string    `json:"to"`
 	Status      string    `json:"status"`
+	Method      string    `json:"method"`
 }
 
 func (g giftRow) donorName() string {
@@ -161,6 +245,7 @@ func serveGifts(r sdk.HTTPRequest) sdk.HTTPResponse {
 			"amount": formatAmount(g.AmountMinor, g.Currency),
 			"to":     g.To,
 			"status": g.Status,
+			"method": g.Method,
 		})
 	}
 	return jsonReply(http.StatusOK, map[string]any{"gifts": gifts, "next_before": next})
