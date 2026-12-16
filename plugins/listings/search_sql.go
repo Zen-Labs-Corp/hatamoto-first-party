@@ -184,10 +184,14 @@ func filterCond(f filterSpec, v string) (cond, bool) {
 		c.Build = func(a *argList) string { return "area_id = " + a.add(v) + "::text" }
 	case f.Kind == "bool":
 		c.Build = func(a *argList) string { return facetRef(a, f.Attr, false) + " = 'true'::jsonb" }
-	case f.Kind == "range":
+	case f.Kind == "range" || f.Kind == "max":
+		cmp := ">="
+		if f.Kind == "max" {
+			cmp = "<="
+		}
 		c.Build = func(a *argList) string {
 			j, t := facetRefs(a, f.Attr)
-			return "(CASE WHEN jsonb_typeof(" + j + ") = 'number' THEN (" + t + ")::numeric END) >= " + a.add(v) + "::text::numeric"
+			return "(CASE WHEN jsonb_typeof(" + j + ") = 'number' THEN (" + t + ")::numeric END) " + cmp + " " + a.add(v) + "::text::numeric"
 		}
 	default:
 		for _, o := range f.Options {

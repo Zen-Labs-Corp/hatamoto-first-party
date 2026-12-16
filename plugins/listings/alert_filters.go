@@ -118,6 +118,12 @@ func alertTitle(spec searchSpec, q searchQuery, areas []option, s settings) stri
 				word = f.Key
 			}
 			parts = append(parts, v+"+ "+word)
+		case f.Kind == "max":
+			word := strings.ToLower(f.Label)
+			if f.Label == "" {
+				word = f.Key
+			}
+			parts = append(parts, "up to "+v+" "+word)
 		default:
 			parts = append(parts, optionLabel(f.Options, v))
 		}

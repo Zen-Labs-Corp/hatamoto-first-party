@@ -253,8 +253,11 @@ func parseFilters(v any) []filterSpec {
 			}
 		case "type":
 		default:
-			if k := strAt(m, "kind"); k == "range" || k == "bool" {
+			switch k := strAt(m, "kind"); k {
+			case "range", "bool", "max":
 				f.Kind = k
+			case "min":
+				f.Kind = "range" // same comparison (>=)
 			}
 		}
 		if key != "min" && key != "max" && key != "area" {
@@ -297,7 +300,7 @@ func valueFormat(f filterSpec) *regexp.Regexp {
 	switch {
 	case f.Key == "min" || f.Key == "max":
 		return intText
-	case f.Kind == "range":
+	case f.Kind == "range" || f.Kind == "max":
 		return decimalText
 	}
 	return nil
