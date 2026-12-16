@@ -184,7 +184,8 @@ func TestCreateSessionRecurringForm(t *testing.T) {
 		}
 		form := f.calls[0].form()
 		if form.Get("mode") != "subscription" || form.Get("line_items[0][price_data][recurring][interval]") != c.interval ||
-			form.Get("subscription_data[metadata][gift_id]") != "42" || form.Get("metadata[gift_id]") != "42" {
+			form.Get("subscription_data[metadata][gift_id]") != "42" || form.Get("metadata[gift_id]") != "42" ||
+			form.Get("metadata[gift_tag]") != giftTag(testStripeSecret, 42) || form.Get("subscription_data[metadata][gift_tag]") != giftTag(testStripeSecret, 42) {
 			t.Errorf("%s: form = %v", c.freq, form)
 		}
 		if _, ok := form["submit_type"]; ok {

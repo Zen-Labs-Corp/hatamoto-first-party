@@ -18,7 +18,7 @@ func num(n int64) string { return strconv.FormatInt(n, 10) }
 
 func evSession(id string, created int64) string {
 	return evBody(id, "checkout.session.completed", created,
-		`{"id":"cs_test_1","mode":"subscription","payment_status":"paid","subscription":"sub_1","customer":"cus_1","metadata":{"gift_id":"7"}}`)
+		`{"id":"cs_test_1","mode":"subscription","payment_status":"paid","subscription":"sub_1","customer":"cus_1","metadata":{"gift_id":"7","gift_tag":"bb69414481e85f017b2427e3362fda0a"}}`)
 }
 
 // evInvoice is an invoice event; newShape picks the API 2025 layout, else the older one.
@@ -26,9 +26,9 @@ func evInvoice(id, typ, inv, reason string, created, amount int64, newShape bool
 	obj := `{"id":"` + inv + `","customer":"cus_1","billing_reason":"` + reason + `","currency":"gbp","amount_paid":` + num(amount) +
 		`,"status_transitions":{"paid_at":` + num(created) + `},"lines":{"data":[{"period":{"end":` + num(created+2592000) + `}}]},`
 	if newShape {
-		obj += `"parent":{"subscription_details":{"subscription":"sub_1","metadata":{"gift_id":"7"}}}}`
+		obj += `"parent":{"subscription_details":{"subscription":"sub_1","metadata":{"gift_id":"7","gift_tag":"bb69414481e85f017b2427e3362fda0a"}}}}`
 	} else {
-		obj += `"subscription":"sub_1","payment_intent":"pi_` + inv + `","subscription_details":{"metadata":{"gift_id":"7"}}}`
+		obj += `"subscription":"sub_1","payment_intent":"pi_` + inv + `","subscription_details":{"metadata":{"gift_id":"7","gift_tag":"bb69414481e85f017b2427e3362fda0a"}}}`
 	}
 	return evBody(id, typ, created, obj)
 }
@@ -43,12 +43,12 @@ func evInvoiceFailed(id, inv string, created int64) string {
 
 func evSubUpdated(id, status string, created int64) string {
 	return evBody(id, "customer.subscription.updated", created,
-		`{"id":"sub_1","status":"`+status+`","customer":"cus_1","start_date":100,"cancel_at_period_end":false,"metadata":{"gift_id":"7"}}`)
+		`{"id":"sub_1","status":"`+status+`","customer":"cus_1","start_date":100,"cancel_at_period_end":false,"metadata":{"gift_id":"7","gift_tag":"bb69414481e85f017b2427e3362fda0a"}}`)
 }
 
 func evSubDeleted(id string, created, canceledAt int64) string {
 	return evBody(id, "customer.subscription.deleted", created,
-		`{"id":"sub_1","status":"canceled","customer":"cus_1","start_date":100,"canceled_at":`+num(canceledAt)+`,"metadata":{"gift_id":"7"}}`)
+		`{"id":"sub_1","status":"canceled","customer":"cus_1","start_date":100,"canceled_at":`+num(canceledAt)+`,"metadata":{"gift_id":"7","gift_tag":"bb69414481e85f017b2427e3362fda0a"}}`)
 }
 
 func (w *subWorld) deliver(t *testing.T, body string) (int, string) {
@@ -263,7 +263,7 @@ func TestRecurringAsyncSessionEventsIgnored(t *testing.T) {
 	w := newSubWorld(t)
 	for _, typ := range []string{"checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed"} {
 		body := evBody("evt_"+typ[len(typ)-6:], typ, 100,
-			`{"id":"cs_test_1","mode":"subscription","payment_status":"paid","payment_intent":null,"subscription":"sub_1","customer":"cus_1","metadata":{"gift_id":"7"}}`)
+			`{"id":"cs_test_1","mode":"subscription","payment_status":"paid","payment_intent":null,"subscription":"sub_1","customer":"cus_1","metadata":{"gift_id":"7","gift_tag":"bb69414481e85f017b2427e3362fda0a"}}`)
 		if status, out := w.deliver(t, body); status != http.StatusOK || !strings.Contains(out, "ignored") {
 			t.Fatalf("%s: %d %s", typ, status, out)
 		}
@@ -273,5 +273,20 @@ func TestRecurringAsyncSessionEventsIgnored(t *testing.T) {
 	}
 	if w.gifts[7].status != "pending" {
 		t.Errorf("origin gift %q", w.gifts[7].status)
+	}
+}
+
+// Another site on the same Stripe account sends us its events: a gift id
+// without this site's tag must not create or link a subscription.
+func TestRecurringForeignGiftIgnored(t *testing.T) {
+	w := newSubWorld(t)
+	for _, tag := range []string{"", "00000000000000000000000000000000"} {
+		body := strings.ReplaceAll(evSession("evt_f"+tag[:min(len(tag), 1)], 100), `,"gift_tag":"`+giftTag(testStripeSecret, 7)+`"`, `,"gift_tag":"`+tag+`"`)
+		if status, out := w.deliver(t, body); status != http.StatusOK || !strings.Contains(out, "ignored") {
+			t.Fatalf("tag %q: %d %s", tag, status, out)
+		}
+	}
+	if e := w.state(); e.Subs != 0 {
+		t.Errorf("state %+v", e)
 	}
 }

@@ -92,6 +92,8 @@ func stripeCreateSession(s settings, in sessionIn) (id, pageURL string, err erro
 		form.Set("mode", "subscription")
 		form.Set("line_items[0][price_data][recurring][interval]", iv)
 		form.Set("subscription_data[metadata][gift_id]", gift)
+		form.Set("subscription_data[metadata][gift_tag]", giftTag(s.StripeHook, in.GiftID))
+		form.Set("metadata[gift_tag]", giftTag(s.StripeHook, in.GiftID))
 	} else {
 		form.Set("mode", "payment")
 		form.Set("submit_type", "donate")

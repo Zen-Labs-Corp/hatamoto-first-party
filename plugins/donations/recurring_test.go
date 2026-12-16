@@ -99,7 +99,7 @@ func TestMapRecurring(t *testing.T) {
 		check          func(p subPatch) bool
 	}{
 		{"session paid", "checkout.session.completed",
-			`{"mode":"subscription","payment_status":"paid","subscription":"sub_1","customer":"cus_9","metadata":{"gift_id":"7"}}`,
+			`{"mode":"subscription","payment_status":"paid","subscription":"sub_1","customer":"cus_9","metadata":{"gift_id":"7","gift_tag":"bb69414481e85f017b2427e3362fda0a"}}`,
 			true, func(p subPatch) bool {
 				return p.SubID == "sub_1" && p.GiftID == 7 && p.Status == "active" && p.StartedAt == 1000 && p.Customer == "cus_9"
 			}},

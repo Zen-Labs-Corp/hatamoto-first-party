@@ -1,6 +1,9 @@
 package main
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"regexp"
 	"strconv"
@@ -44,13 +47,13 @@ type instalment struct {
 
 // subPatch is what one event says about a subscription. Zero values say nothing.
 type subPatch struct {
-	SubID, Customer, Status string
-	GiftID, At              int64
-	PeriodEnd, CancelledAt  int64
-	StartedAt               int64
-	CancelAtEnd             *bool
-	Failed                  bool
-	Inv                     *instalment
+	SubID, Customer, Status, GiftTag string
+	GiftID, At                       int64
+	PeriodEnd, CancelledAt           int64
+	StartedAt                        int64
+	CancelAtEnd                      *bool
+	Failed                           bool
+	Inv                              *instalment
 }
 
 // stripeSubStatus maps a Stripe subscription status to ours; "" claims nothing.
@@ -164,14 +167,28 @@ type recurringObject struct {
 	} `json:"status_transitions"`
 }
 
-// giftID reads the gift id our checkout put in the first metadata that has one.
-func giftID(maps ...map[string]string) int64 {
+// giftTag proves a gift id in Stripe metadata came from this site: an HMAC
+// keyed with the webhook secret, which differs per endpoint. Two sites on one
+// Stripe account see each other's events but cannot claim each other's gifts.
+func giftTag(secret string, id int64) string {
+	m := hmac.New(sha256.New, []byte(secret))
+	m.Write([]byte("gift:" + strconv.FormatInt(id, 10)))
+	return hex.EncodeToString(m.Sum(nil))[:32]
+}
+
+// giftTagOK is true when tag is the tag of gift id.
+func giftTagOK(secret string, id int64, tag string) bool {
+	return hmac.Equal([]byte(tag), []byte(giftTag(secret, id)))
+}
+
+// giftID reads the gift id and its tag that our checkout put in the first metadata that has an id.
+func giftID(maps ...map[string]string) (int64, string) {
 	for _, m := range maps {
 		if n, err := strconv.ParseInt(m["gift_id"], 10, 64); err == nil && n > 0 {
-			return n
+			return n, m["gift_tag"]
 		}
 	}
-	return 0
+	return 0, ""
 }
 
 // mapRecurring turns a verified event into a patch. handled is false when the
@@ -192,9 +209,10 @@ func mapRecurring(evType string, created int64, raw json.RawMessage) (p subPatch
 			return p, false, nil
 		}
 		p.SubID = o.Subscription
-		p.GiftID = giftID(o.Metadata)
+		p.GiftID, p.GiftTag = giftID(o.Metadata)
 		if p.GiftID == 0 {
 			p.GiftID, _ = strconv.ParseInt(o.ClientReference, 10, 64)
+			p.GiftTag = o.Metadata["gift_tag"]
 		}
 		if o.PaymentStatus == "paid" {
 			p.Status = "active"
@@ -202,7 +220,7 @@ func mapRecurring(evType string, created int64, raw json.RawMessage) (p subPatch
 		p.StartedAt = created
 	case "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted":
 		p.SubID = o.ID
-		p.GiftID = giftID(o.Metadata)
+		p.GiftID, p.GiftTag = giftID(o.Metadata)
 		p.Status = stripeSubStatus(o.Status)
 		if evType == "customer.subscription.deleted" {
 			p.Status = "cancelled"
@@ -238,7 +256,7 @@ func mapRecurring(evType string, created int64, raw json.RawMessage) (p subPatch
 			p.PeriodEnd = max(p.PeriodEnd, l.Period.End)
 			maps = append(maps, l.Metadata)
 		}
-		p.GiftID = giftID(maps...)
+		p.GiftID, p.GiftTag = giftID(maps...)
 		if evType == "invoice.payment_failed" {
 			p.Status, p.Failed = "past_due", true
 			p.PeriodEnd = 0 // a failed payment never moves the period end

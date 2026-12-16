@@ -314,7 +314,7 @@ func TestWebhookIgnoresOtherTypes(t *testing.T) {
 
 func TestWebhookSubscriptionSessionNeverMarksPaid(t *testing.T) {
 	h := newHookEnv(t)
-	obj := `{"id":"cs_test_a1","mode":"subscription","payment_status":"paid","subscription":"sub_1","customer":"cus_1","metadata":{"gift_id":"7"}}`
+	obj := `{"id":"cs_test_a1","mode":"subscription","payment_status":"paid","subscription":"sub_1","customer":"cus_1","metadata":{"gift_id":"7","gift_tag":"bb69414481e85f017b2427e3362fda0a"}}`
 	status, out := hook(t, eventBody("evt_1", paidEvent, obj))
 	if status != 200 || out == `{"status":"ignored"}` {
 		t.Fatalf("%d %s", status, out)

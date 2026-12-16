@@ -82,6 +82,9 @@ const casTries = 3
 // the outcome word and the origin gift id. A conflict that outlasts casTries
 // is an error, so the webhook answers 503 and Stripe sends the event again.
 func applyRecurring(s settings, p subPatch) (string, int64, error) {
+	if p.GiftID > 0 && !giftTagOK(s.StripeHook, p.GiftID, p.GiftTag) {
+		p.GiftID = 0 // not a gift of this site: its subscription is none of ours
+	}
 	if p.GiftID > 0 {
 		if err := dbExec(ensureSubSQL, p.GiftID, p.SubID); err != nil {
 			return "", 0, err
