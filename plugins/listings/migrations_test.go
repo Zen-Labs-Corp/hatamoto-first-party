@@ -224,3 +224,34 @@ func TestEnquiryKindsMigration(t *testing.T) {
 	}
 	assertGuardWords(t, sql)
 }
+
+// TestContributorsMigrationShape pins migration 102: the six tables, the two
+// partial unique indexes, hashed secrets only, and the widened routed check.
+func TestContributorsMigrationShape(t *testing.T) {
+	sql := readFile(t, "migrations/102_contributors.sql")
+	for _, want := range []string{
+		"CREATE TABLE lst_contributors", "CREATE TABLE lst_signin_tokens", "CREATE TABLE lst_sessions",
+		"CREATE TABLE lst_claims", "CREATE TABLE lst_claim_codes", "CREATE TABLE lst_claim_notes",
+		"CREATE UNIQUE INDEX lst_claims_active_idx", "CREATE UNIQUE INDEX lst_claims_slot_idx",
+		"token_hash text PRIMARY KEY", "sid_hash text PRIMARY KEY", "code_hash text NOT NULL",
+		"DROP CONSTRAINT lst_enquiries_routed_check", "'none', 'contributors'",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("102_contributors.sql lacks %q", want)
+		}
+	}
+	body := sqlLineComment.ReplaceAllString(sql, "")
+	if regexp.MustCompile(`(?m)^\s+(token|sid|code)\s`).MatchString(body) {
+		t.Error("102_contributors.sql stores a raw token, session id or code")
+	}
+	lower := strings.ToLower(body)
+	for _, bad := range []string{"pg_", "public", "copy"} {
+		if strings.Contains(lower, bad) {
+			t.Errorf("102_contributors.sql holds %q", bad)
+		}
+	}
+	if strings.Contains(strings.ToLower(sql), "-- +goose down") {
+		t.Error("migrations are Up only")
+	}
+	assertGuardWords(t, sql)
+}
