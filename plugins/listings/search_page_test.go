@@ -229,3 +229,62 @@ func TestAreaOptionsStepDownOnResultCap(t *testing.T) {
 		t.Errorf("host error gave %+v", got)
 	}
 }
+
+func alertOf(t *testing.T, out sdk.PageContext) map[string]any {
+	t.Helper()
+	lst, _ := out.Blocks[0].Content["lst"].(map[string]any)
+	if lst == nil {
+		t.Fatal("block not filled")
+	}
+	a, _ := lst["alert"].(map[string]any)
+	return a
+}
+
+func TestSearchPageAlertFormIsSigned(t *testing.T) {
+	h := searchHost(t, 30)
+	p := searchPageCtx(t, map[string]string{"min": "200000", "area": "a1", "q": "orchard"}, sdk.Block{ID: "s1", Type: sectionType, Content: searchFixtureProps(t)})
+	out, _ := searchPage(p)
+	a := alertOf(t, out)
+	if a == nil || a["action"] != "/p/listings/alerts" {
+		t.Fatalf("alert = %v", a)
+	}
+	key, err := hmacSecret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, ok := verifyFilters(key, a["s"].(string))
+	if !ok {
+		t.Fatal("hidden field s does not verify")
+	}
+	var f alertFilters
+	if err := json.Unmarshal(raw, &f); err != nil || f.Path != "/entries-page" || f.Q["q"] != "orchard" || f.Q["area"] != "a1" || f.Q["min"] != "200000" {
+		t.Errorf("snapshot = %+v (%v)", f, err)
+	}
+	_ = h
+}
+
+func TestSearchPageAlertFormOmittedWithoutKey(t *testing.T) {
+	h := searchHost(t, 3)
+	orig := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnKVGet || fn == sdk.FnKVSet {
+			return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+		}
+		return orig(fn, args, out)
+	}
+	out, _ := searchPage(searchPageCtx(t, nil, sdk.Block{ID: "s1", Type: sectionType, Content: searchFixtureProps(t)}))
+	if a := alertOf(t, out); a != nil {
+		t.Errorf("alert = %v, want none", a)
+	}
+	_ = h
+}
+
+func TestSearchPageArchiveHasNoAlertForm(t *testing.T) {
+	searchHost(t, 3)
+	props := searchFixtureProps(t)
+	props["fixed"] = map[string]any{"status": "sold"}
+	out, _ := searchPage(searchPageCtx(t, nil, sdk.Block{ID: "s1", Type: sectionType, Content: props}))
+	if a := alertOf(t, out); a != nil {
+		t.Errorf("alert = %v, want none", a)
+	}
+}

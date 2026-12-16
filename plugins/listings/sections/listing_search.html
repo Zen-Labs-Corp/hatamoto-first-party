@@ -7,6 +7,16 @@
 <button type="submit">{{$l.search_label}}</button>
 </form>
 <p class="lst-count">{{$l.count_text}}</p>
+{{with $l.alert}}<details class="lst-alert"><summary>{{.summary}}</summary>
+<form method="post" action="{{.action}}" class="lst-alert-form">
+<p class="lst-alert-title">{{.title}}</p>
+<label class="lst-alert-email">{{.email_label}} <input type="email" name="email" required maxlength="254" autocomplete="email"></label>
+<label>{{if .daily_on}}<input type="radio" name="frequency" value="daily" checked>{{else}}<input type="radio" name="frequency" value="daily">{{end}} {{.daily}}</label>
+<label>{{if .instant_on}}<input type="radio" name="frequency" value="instant" checked>{{else}}<input type="radio" name="frequency" value="instant">{{end}} {{.instant}}</label>
+<input type="hidden" name="s" value="{{.s}}">
+<button type="submit">{{.create}}</button>
+<p class="lst-alert-note">{{.note}}</p>
+</form></details>{{end}}
 <p class="lst-views">{{range $l.views}}{{if .cur}}<span aria-current="true">{{.l}}</span>{{else}}<a href="{{.href}}">{{.l}}</a>{{end}} {{end}}</p>
 <ul class="{{$l.results_class}}">{{range $l.cards}}<li class="lst-card">{{with .photo}}<img src="{{.}}" alt="" loading="lazy">{{end}}{{with .reduced}}<span class="lst-reduced">{{.}}</span>{{end}}<p class="lst-price">{{.price}}</p>{{if .href}}<a class="lst-name" href="{{.href}}">{{.name}}</a>{{else}}<span class="lst-name">{{.name}}</span>{{end}}<p class="lst-place">{{.place}}</p><span class="{{.tone_class}}">{{.status}}</span>{{if .cta_href}}<a class="lst-cta" href="{{.cta_href}}">{{.cta_text}}</a>{{end}}</li>{{end}}</ul>
 {{with $l.pager}}<nav class="lst-pager">{{if .prev_href}}<a rel="prev" href="{{.prev_href}}">{{.prev_label}}</a>{{end}} {{range .pages}}{{if .cur}}<span aria-current="page">{{.n}}</span>{{else}}<a href="{{.href}}">{{.n}}</a>{{end}} {{end}}{{if .next_href}}<a rel="next" href="{{.next_href}}">{{.next_label}}</a>{{end}}</nav>{{end}}

@@ -41,6 +41,10 @@ func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 	}
 	areaCache := map[string]areaSet{} // one entities.list per content type and render
 	blocks := slices.Clone(p.Blocks)
+	var alertKey []byte // read once per render; an error leaves the forms out
+	if k, err := hmacSecret(); err == nil {
+		alertKey = k
+	}
 	filled := 0
 	for i, b := range blocks {
 		if b.Type != sectionType || b.Hidden || filled == maxSearchBlocks {
@@ -83,7 +87,13 @@ func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 		if c == nil {
 			c = map[string]any{}
 		}
-		c["lst"] = searchView(path, spec, q, res, hints, areas, archive, s)
+		view := searchView(path, spec, q, res, hints, areas, archive, s)
+		if alertKey != nil && !archive {
+			if a := alertView(alertKey, path, spec, q, areas, s); a != nil {
+				view["alert"] = a
+			}
+		}
+		c["lst"] = view
 		b.Content = c
 		blocks[i] = b
 	}
