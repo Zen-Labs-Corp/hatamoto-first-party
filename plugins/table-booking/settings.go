@@ -17,7 +17,7 @@ var now = time.Now
 type engineSettings struct {
 	Loc                                                                *time.Location
 	WindowDays, CutoffMin, PartyMax, HoldMin, WalkinPct, ReminderHours int
-	DietDays, MaxHolds, EnquiryMonths                                  int
+	DietDays, MaxHolds, EnquiryMonths, BookingMonths                   int
 	// Currency is the ISO code payments are taken in, CancelHours the free
 	// cancellation window of a deposit or guarantee without its own, Promo
 	// whether Checkout shows the promotion code field.
@@ -42,6 +42,7 @@ func readEngineSettings() (engineSettings, error) {
 		DietDays *int   `json:"retention_diet_days"`
 		MaxHolds *int   `json:"max_unpaid_holds"`
 		EnquiryM *int   `json:"retention_enquiry_months"`
+		BookingM *int   `json:"retention_booking_months"`
 		Venue    string `json:"venue_name"`
 		Contact  string `json:"contact_email"`
 		Phone    string `json:"phone"`
@@ -64,6 +65,7 @@ func readEngineSettings() (engineSettings, error) {
 		DietDays:      clampInt(raw.DietDays, 1, 365, 30),
 		MaxHolds:      clampInt(raw.MaxHolds, 0, 1000, 0),
 		EnquiryMonths: clampInt(raw.EnquiryM, 1, 120, 24),
+		BookingMonths: clampInt(raw.BookingM, 1, 120, 24),
 		Venue:         strings.TrimSpace(raw.Venue),
 		Contact:       strings.TrimSpace(raw.Contact),
 		Phone:         strings.TrimSpace(raw.Phone),
