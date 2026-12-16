@@ -249,10 +249,38 @@ func parseFilters(v any) []filterSpec {
 		if f.Kind == "bool" {
 			f.Options = nil
 		}
+		f.Options = optionsFitting(f, f.Options)
 		seen[key] = true
 		out = append(out, f)
 	}
 	return out
+}
+
+// optionsFitting drops the options whose value does not have the format the
+// filter compares against (a number for min, max and range filters).
+func optionsFitting(f filterSpec, opts []option) []option {
+	re := valueFormat(f)
+	if re == nil {
+		return opts
+	}
+	var out []option
+	for _, o := range opts {
+		if re.MatchString(o.Text) {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// valueFormat is the pattern a value of f must match, nil when any text will do.
+func valueFormat(f filterSpec) *regexp.Regexp {
+	switch {
+	case f.Key == "min" || f.Key == "max":
+		return intText
+	case f.Kind == "range":
+		return decimalText
+	}
+	return nil
 }
 
 func strAt(m map[string]any, k string) string {
@@ -365,6 +393,9 @@ func acceptValue(f filterSpec, v string, areaIDs map[string]bool) bool {
 	if f.Kind == "bool" {
 		return v == "1"
 	}
+	if re := valueFormat(f); re != nil && !re.MatchString(v) {
+		return false
+	}
 	if len(f.Options) > 0 {
 		for _, o := range f.Options {
 			if o.Text == v {
@@ -373,11 +404,5 @@ func acceptValue(f filterSpec, v string, areaIDs map[string]bool) bool {
 		}
 		return false
 	}
-	switch {
-	case f.Key == "min" || f.Key == "max":
-		return intText.MatchString(v)
-	case f.Kind == "range":
-		return decimalText.MatchString(v)
-	}
-	return false
+	return valueFormat(f) != nil
 }

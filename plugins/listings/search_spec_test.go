@@ -167,3 +167,24 @@ func TestHumanise(t *testing.T) {
 		}
 	}
 }
+
+func TestOptionsMustFitFilterKind(t *testing.T) {
+	opt := func(v any) map[string]any { return map[string]any{"value": v, "label": "x"} }
+	spec := parseSpec(map[string]any{"filters": []any{
+		map[string]any{"key": "f1", "attr": "size", "kind": "range", "options": []any{opt("2+"), opt(3.0)}},
+		map[string]any{"key": "max", "options": []any{opt("250k"), opt(250000.5), opt(300000.0)}},
+	}}, defaultSettings())
+	if len(spec.Filters) != 2 || len(spec.Filters[0].Options) != 1 || len(spec.Filters[1].Options) != 1 {
+		t.Fatalf("options kept: %+v", spec.Filters)
+	}
+	for key, v := range map[string]string{"f1": "2+", "max": "250k"} {
+		if got := readQuery(map[string]string{key: v}, spec, nil).Vals[key]; got != "" {
+			t.Errorf("%s=%q accepted", key, v)
+		}
+	}
+	// Even a hand-built option list cannot let a malformed value through.
+	f := filterSpec{Key: "f1", Kind: "range", Options: []option{{Text: "2+", Value: "2+"}}}
+	if acceptValue(f, "2+", nil) {
+		t.Error("range value 2+ accepted")
+	}
+}
