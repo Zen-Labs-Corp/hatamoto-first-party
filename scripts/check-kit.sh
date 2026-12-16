@@ -325,11 +325,12 @@ probs=$(jq -r --argjson paths "$paths" --argjson prefixes "$prefixes" --arg core
   known_paths($core) as $pages
   | [.forms[]? | objects | .slug? | strings] as $fs
   | ((.pages[]? | objects | .slug as $s | .blocks[]? | objects
-      | ( ((.props // {}) | .. | strings | scan("\\[form slug=\"([^\"\\]]*)\"\\]") | .[0]),
+      | ( ((.props // {}) | .. | strings | scan("\\[form((?:\\s+[a-z][a-z0-9_-]*\\s*=\\s*(?:\"[^\"]*\"|\u0027[^\u0027]*\u0027))*)\\s*\\]") | .[0]
+            | scan("\\sslug\\s*=\\s*(?:\"([^\"]*)\"|\u0027([^\u0027]*)\u0027)") | map(select(. != null)) | .[0]),
           (select(.type == "contact_form") | ((.props // {}) | .form_slug // .formSlug // "contact")) )
       | select(. as $f | ($fs | index($f)) == null)
       | "page \($s): names form \(.), which is not in the kit forms[]"),
-     (.forms[]? | objects | .slug as $f | (.settings.success_redirect_url? // empty) | strings | . as $u0
+     (.forms[]? | objects | .slug as $f | (.settings.success_redirect_url? // empty) | strings | select(. != "") | . as $u0
       | sub("[?#].*$"; "") as $u
       | select(($pages | index($u)) == null and ($paths | index($u)) == null
                and (any($prefixes[]; . as $x | $u | startswith($x)) | not))

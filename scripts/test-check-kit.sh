@@ -211,6 +211,10 @@ fixture; mutate "$fm"; passes "a kit form with a redirect to a kit page passes"
 fixture; mutate "$fm | (.pages[] | select(.slug == \"faq\")).blocks[0].props.body = \"<p>[form slug=\\\"ask\\\"]</p>\""; passes "a page naming a kit form passes"
 fixture; mutate "$fm | (.pages[] | select(.slug == \"faq\")).blocks[0].props.body = \"<p>[form slug=\\\"nope\\\"]</p>\""; expect_fail "a page naming a form the kit lacks" 'FAIL  forms .*page faq: names form nope'
 fixture; mutate "$fm | (.pages[] | select(.slug == \"faq\")).blocks += [{\"type\":\"contact_form\",\"props\":{\"form_slug\":\"nope\"}}]"; expect_fail "a contact_form block naming a form the kit lacks" 'FAIL  forms'
+fixture; mutate "$fm | .forms[0].settings.success_redirect_url = \"\""; passes "an empty success redirect (no redirect) passes"
+fixture; mutate "$fm | (.pages[] | select(.slug == \"faq\")).blocks[0].props.body = \"<p>[form  slug = 'ask' ]</p>\""; passes "a single quoted form shortcode with extra spaces naming a kit form passes"
+fixture; mutate "$fm | (.pages[] | select(.slug == \"faq\")).blocks[0].props.body = \"<p>[form slug = 'nope' ]</p>\""; expect_fail "a single quoted shortcode naming a form the kit lacks" 'FAIL  forms .*page faq: names form nope'
+fixture; mutate "$fm | (.pages[] | select(.slug == \"faq\")).blocks[0].props.body = \"<p>[form class=\\\"x\\\" slug=\\\"nope\\\"]</p>\""; expect_fail "a shortcode with another attribute first naming a missing form" 'FAIL  forms .*page faq: names form nope'
 fixture; mutate "$fm | .forms[0].settings.success_redirect_url = \"/nowhere\""; expect_fail "a success redirect that is no kit path" 'FAIL  forms .*success_redirect_url /nowhere'
 
 ((fails == 0)) || { echo "test-check-kit: $fails case(s) failed" >&2; exit 1; }
