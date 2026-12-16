@@ -772,6 +772,63 @@
         "maximum": 1000,
         "default": 20
       },
+      "signin_minutes": {
+        "type": "integer",
+        "title": "Sign-in link lifetime (minutes)",
+        "description": "How long a contributor sign-in link works (5 to 60).",
+        "minimum": 5,
+        "maximum": 60,
+        "default": 15
+      },
+      "session_days": {
+        "type": "integer",
+        "title": "Contributor session (days)",
+        "description": "How long a contributor stays signed in (1 to 365).",
+        "minimum": 1,
+        "maximum": 365,
+        "default": 30
+      },
+      "claim_max_managers": {
+        "type": "integer",
+        "title": "Managers per entry",
+        "description": "Most contributors that can manage one entry at a time (1 to 10).",
+        "minimum": 1,
+        "maximum": 10,
+        "default": 3
+      },
+      "claim_code_minutes": {
+        "type": "integer",
+        "title": "Claim code lifetime (minutes)",
+        "description": "How long a claim code works (5 to 60).",
+        "minimum": 5,
+        "maximum": 60,
+        "default": 15
+      },
+      "claim_code_tries": {
+        "type": "integer",
+        "title": "Claim code tries",
+        "description": "Wrong tries before a claim is locked for 24 hours (3 to 10).",
+        "minimum": 3,
+        "maximum": 10,
+        "default": 5
+      },
+      "claim_auto_approve": {
+        "type": "string",
+        "title": "Automatic claim approval",
+        "description": "Which verified claims are approved without the owner: by the listed public email and the website domain, by the listed email only, or none.",
+        "enum": [
+          "listed_and_domain",
+          "listed",
+          "none"
+        ],
+        "default": "listed_and_domain"
+      },
+      "claim_refused_domains": {
+        "type": "string",
+        "title": "Extra refused domains",
+        "description": "Extra domains (comma list) that never receive a claim code. Free-mail, social and site-builder hosts are always refused.",
+        "default": ""
+      },
       "payment_deposit_percent": {
         "type": "integer",
         "title": "Payment estimate deposit (%)",

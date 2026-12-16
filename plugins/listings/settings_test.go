@@ -292,3 +292,25 @@ func TestSettingsRefAttrs(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingsContributors(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{}`
+	s := loadSettings()
+	if s.SigninMinutes != 15 || s.SessionDays != 30 || s.ClaimMaxManagers != 3 || s.ClaimCodeMinutes != 15 ||
+		s.ClaimCodeTries != 5 || s.ClaimAutoApprove != "listed_and_domain" || s.ClaimRefused != nil {
+		t.Fatalf("defaults = %+v", s)
+	}
+	h.settings = `{"signin_minutes":30,"session_days":90,"claim_max_managers":5,"claim_code_minutes":10,"claim_code_tries":7,"claim_auto_approve":"none","claim_refused_domains":"Example.NET, bad_domain, example.org"}`
+	s = loadSettings()
+	if s.SigninMinutes != 30 || s.SessionDays != 90 || s.ClaimMaxManagers != 5 || s.ClaimCodeMinutes != 10 ||
+		s.ClaimCodeTries != 7 || s.ClaimAutoApprove != "none" || !slices.Equal(s.ClaimRefused, []string{"example.net", "example.org"}) {
+		t.Fatalf("overrides = %+v", s)
+	}
+	h.settings = `{"signin_minutes":4,"session_days":366,"claim_max_managers":11,"claim_code_minutes":61,"claim_code_tries":2,"claim_auto_approve":"all"}`
+	s = loadSettings()
+	if s.SigninMinutes != 15 || s.SessionDays != 30 || s.ClaimMaxManagers != 3 || s.ClaimCodeMinutes != 15 ||
+		s.ClaimCodeTries != 5 || s.ClaimAutoApprove != "listed_and_domain" {
+		t.Fatalf("out of range = %+v", s)
+	}
+}

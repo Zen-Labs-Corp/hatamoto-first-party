@@ -226,6 +226,13 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `alerts_digest_per_run` | `50` | Most alert mails sent by one run of the 15-minute alerts job (1 to 200). |
 | `alerts_per_visitor_day` | `5` | Most alert sign-ups per visitor and day (1 to 100). |
 | `alerts_per_network_day` | `20` | Most alert sign-ups per network and day (1 to 1000). |
+| `signin_minutes` | `15` | How long a contributor sign-in link works (5 to 60). |
+| `session_days` | `30` | How long a contributor stays signed in (1 to 365). |
+| `claim_max_managers` | `3` | Most contributors that can manage one entry at a time (1 to 10). |
+| `claim_code_minutes` | `15` | How long a claim code works (5 to 60). |
+| `claim_code_tries` | `5` | Wrong tries before a claim is locked for 24 hours (3 to 10). |
+| `claim_auto_approve` | `listed_and_domain` | Which verified claims are approved without the owner: `listed_and_domain`, `listed` or `none`. |
+| `claim_refused_domains` | empty | Extra domains (comma list) that never receive a claim code. Free-mail, social and site-builder hosts are always refused. |
 | `payment_deposit_percent` | `10` | Deposit the payment estimate assumes, in percent of the price (0 to 95). |
 | `payment_rate_percent` | `5` | Yearly rate the payment estimate assumes, in percent (0 to 25, two decimals). |
 | `payment_years` | `25` | Term the payment estimate assumes, in years (1 to 50). |
