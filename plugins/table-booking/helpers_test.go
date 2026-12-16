@@ -39,8 +39,10 @@ type fakeHost struct {
 	mails     []mailOut
 	mailTries int
 	mailErr   func(n int) error
-	// sealOff answers data.seal and data.open as unavailable.
+	// sealOff answers data.seal and data.open as unavailable; seals records
+	// each data.seal call.
 	sealOff bool
+	seals   []sdk.DataSealArgs
 }
 
 // mailOut is one mail.send call.
@@ -116,6 +118,9 @@ func newFakeHost(t *testing.T) *fakeHost {
 			h.logs = append(h.logs, msg)
 			return nil
 		case sdk.FnDataSeal, sdk.FnDataOpen:
+			if sa, ok := args.(sdk.DataSealArgs); ok {
+				h.seals = append(h.seals, sa)
+			}
 			return fakeSeal(fn, args, out, h.sealOff)
 		case sdk.FnMailSend:
 			h.mailTries++
