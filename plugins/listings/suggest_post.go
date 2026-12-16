@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
 )
@@ -126,9 +127,9 @@ func readSuggestField(k string, form url.Values, cur any) (any, bool) {
 	if _, ok := form[k]; !ok {
 		return nil, false
 	}
-	curText, isText := cur.(string)
-	if cur != nil && !isText {
-		return nil, false // a rich or structured value the form does not edit
+	curText, ok := currentText(k, cur)
+	if !ok {
+		return nil, false // a value the form does not edit or cannot hand back unchanged
 	}
 	v := strings.TrimSpace(form.Get(k))
 	switch kind {
@@ -149,7 +150,7 @@ func readSuggestField(k string, form url.Values, cur any) (any, bool) {
 			return nil, false
 		}
 	}
-	if v == strings.TrimSpace(curText) {
+	if v == curText {
 		return nil, false
 	}
 	return v, true
@@ -161,7 +162,7 @@ func readSuggestLines(k string, form url.Values, cur any) (any, bool) {
 		return nil, false
 	}
 	old, ok := stringList(cur)
-	if !ok {
+	if !ok || !linesEditable(old) {
 		return nil, false
 	}
 	items := []string{}
@@ -188,7 +189,7 @@ func readSuggestRefs(k string, form url.Values, cur any) (any, bool) {
 		return nil, false
 	}
 	old, ok := stringList(cur)
-	if !ok {
+	if !ok || !refsEditable(old) {
 		return nil, false
 	}
 	ids := []string{}
@@ -223,7 +224,8 @@ func readSuggestHours(form url.Values, cur any) (any, bool) {
 	if !posted {
 		return nil, false
 	}
-	if list, ok := cur.([]any); cur != nil && !ok || ok && !hoursListEditable(list) {
+	old, ok := normalHours(cur)
+	if !ok {
 		return nil, false
 	}
 	rows := []any{}
@@ -242,27 +244,111 @@ func readSuggestHours(form url.Values, cur any) (any, bool) {
 		}
 		rows = append(rows, map[string]any{"day": day, "opens": opens, "closes": closes})
 	}
-	if cur == nil && len(rows) == 0 || reflect.DeepEqual(rows, cur) {
+	if reflect.DeepEqual(rows, old) {
 		return nil, false
 	}
 	return rows, true
 }
 
-// hoursListEditable reports whether every row of the current hours is a
-// {day, opens, closes, closed} object with one day, the shape the grid writes.
-func hoursListEditable(list []any) bool {
+// normalHours is the current hours as the grid writes them: Monday to Sunday,
+// one row per day, a closed day as {day, closed}, open days as {day, opens,
+// closes}, and "closed": false dropped. ok is false when the grid cannot hand
+// the value back unchanged: not a list of objects, a day that is not spelled
+// in full, a day twice, other keys or times the grid would refuse.
+func normalHours(cur any) ([]any, bool) {
+	list, isList := cur.([]any)
+	if cur != nil && !isList {
+		return nil, false
+	}
+	byDay := map[string]map[string]any{}
 	for _, it := range list {
 		m, ok := it.(map[string]any)
 		if !ok {
-			return false
+			return nil, false
 		}
-		if _, day := m["day"].(string); !day {
-			return false
+		day, _ := m["day"].(string)
+		if !slices.Contains(dayNames, day) || byDay[day] != nil {
+			return nil, false
 		}
 		for key := range m {
 			if key != "day" && key != "opens" && key != "closes" && key != "closed" {
-				return false
+				return nil, false
 			}
+		}
+		closed := false
+		if v, has := m["closed"]; has {
+			if closed, ok = v.(bool); !ok {
+				return nil, false
+			}
+		}
+		if closed {
+			byDay[day] = map[string]any{"day": day, "closed": true}
+			continue
+		}
+		opens, _ := m["opens"].(string)
+		closes, _ := m["closes"].(string)
+		if !opensRe.MatchString(opens) || !closesRe.MatchString(closes) {
+			return nil, false
+		}
+		byDay[day] = map[string]any{"day": day, "opens": opens, "closes": closes}
+	}
+	rows := []any{}
+	for _, day := range dayNames {
+		if m := byDay[day]; m != nil {
+			rows = append(rows, m)
+		}
+	}
+	return rows, true
+}
+
+// currentText is the current value of a text field as the form hands it back:
+// trimmed, with the same clean-up a posted value gets. ok is false when the
+// value is not text, is longer than the form accepts, or (for a long text)
+// holds a line break, which a text input would lose.
+func currentText(k string, cur any) (string, bool) {
+	text, isText := cur.(string)
+	if cur != nil && !isText {
+		return "", false
+	}
+	switch kind := suggestKinds[k]; kind {
+	case skText, skLongText:
+		max := maxSuggestText
+		if kind == skLongText {
+			max = maxSuggestLong
+		}
+		v := plainText(text, kind == skLongText)
+		// A text input cannot hold a line break (sections may not use a textarea).
+		return v, utf8.RuneCountInString(v) <= max && !strings.ContainsAny(v, "\n\t")
+	case skURL:
+		v := strings.TrimSpace(text)
+		return v, len(v) <= maxSuggestURL
+	}
+	return strings.TrimSpace(text), true
+}
+
+// linesEditable reports whether a list of lines survives the form: at most 20
+// items, each already clean and not empty.
+func linesEditable(items []string) bool {
+	if len(items) > maxSuggestLines {
+		return false
+	}
+	for _, it := range items {
+		if it == "" || it != capRunes(plainText(it, false), maxSuggestText) {
+			return false
+		}
+	}
+	return true
+}
+
+// refsEditable reports whether a list of ids survives the form: at most three
+// distinct ids of the shape the form reads.
+func refsEditable(ids []string) bool {
+	if len(ids) > maxSuggestCategories {
+		return false
+	}
+	for i, id := range ids {
+		if !entityIDRe.MatchString(id) || slices.Contains(ids[:i], id) {
+			return false
 		}
 	}
 	return true

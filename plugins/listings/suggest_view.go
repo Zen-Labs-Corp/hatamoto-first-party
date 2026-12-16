@@ -53,8 +53,8 @@ func editField(k string, cur any) map[string]any {
 	f := map[string]any{"name": k, "label": suggestLabels[k]}
 	switch suggestKinds[k] {
 	case skHours:
-		list, ok := cur.([]any)
-		if cur != nil && !ok || ok && !hoursListEditable(list) {
+		list, ok := normalHours(cur)
+		if !ok {
 			return nil
 		}
 		f["kind"] = "hours"
@@ -64,28 +64,31 @@ func editField(k string, cur any) map[string]any {
 		if !ok {
 			return nil
 		}
-		if len(ids) == 0 {
-			return nil // nothing to pick from: the form lists no categories to add
+		if len(ids) == 0 || !refsEditable(ids) {
+			return nil // nothing to pick from, or more than the form keeps
 		}
 		f["kind"] = "refs"
 		f["refs"] = refSelects(ids)
 	case skLines:
 		items, ok := stringList(cur)
-		if !ok {
+		if !ok || !linesEditable(items) {
 			return nil
 		}
 		f["kind"] = "lines"
 		f["lines"] = append(items, "", "")
 	default:
-		text, ok := cur.(string)
-		if cur != nil && !ok {
+		text, ok := currentText(k, cur)
+		if !ok {
 			return nil
 		}
 		f["kind"] = "input"
 		f["value"] = text
-		f["max"] = maxSuggestURL
-		if suggestKinds[k] == skLongText {
+		f["max"] = maxSuggestText
+		switch suggestKinds[k] {
+		case skLongText:
 			f["max"] = maxSuggestLong
+		case skURL, skEmail, skPhone:
+			f["max"] = maxSuggestURL
 		}
 		f["type"] = map[suggestKind]string{skEmail: "email", skURL: "url", skPhone: "tel"}[suggestKinds[k]]
 		if f["type"] == "" {

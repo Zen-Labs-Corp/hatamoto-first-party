@@ -23,7 +23,7 @@ func editToken(key []byte, entity string) string {
 	return signView(key, view{K: "edit", E: entity, X: now().Add(editViewTTL).Unix()})
 }
 
-const editAttrs = `{"phone":"01234 567890","website":"https://example.com","summary":"Old","hours":[{"day":"Monday","opens":"07:30","closes":"17:30"},{"day":"Sunday","closed":true}],"categories":["c1"],"name":"x"}`
+const editAttrs = `{"phone":"01234 567890","website":"https://example.com","summary":"Old","hours":[{"day":"Monday","opens":"07:30","closes":"17:30"},{"day":"Sunday","closed":true}],"categories":["11111111-1111-4111-8111-111111111111"],"name":"x"}`
 
 func editHost(t *testing.T, manager string) (*fakeHost, []byte) {
 	attrs := map[string]any{}
