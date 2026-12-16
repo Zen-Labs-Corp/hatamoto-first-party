@@ -208,10 +208,10 @@ type holdOut struct {
 	ExpiresAt string `json:"expires_at"`
 }
 
-// runHold runs holdSQL once. Table ids and cells are sorted and made unique
-// first: one INSERT cannot claim a row twice. A lost race is an error that
-// isLostRace recognises.
-func runHold(a holdArgs) (holdOut, error) {
+// normalised is the table ids, sorted and unique (never nil), and the cells
+// as UTC text in their order without repeats: one INSERT cannot claim a row
+// twice.
+func (a holdArgs) normalised() ([]int64, []string) {
 	ids := slices.Clone(a.Tables)
 	slices.Sort(ids)
 	ids = slices.Compact(ids)
@@ -225,6 +225,14 @@ func runHold(a holdArgs) (holdOut, error) {
 			cellText = append(cellText, text)
 		}
 	}
+	return ids, cellText
+}
+
+// runHold runs holdSQL once. Table ids and cells are sorted and made unique
+// first: one INSERT cannot claim a row twice. A lost race is an error that
+// isLostRace recognises.
+func runHold(a holdArgs) (holdOut, error) {
+	ids, cellText := a.normalised()
 	var out holdOut
 	err := dbJSON(holdSQL, &out, a.Svc.ID, a.Svc.Name, a.AreaID, a.AreaName, a.Start.UTC().Format(time.RFC3339),
 		a.Start.Add(a.Dwell).UTC().Format(time.RFC3339), a.Party, jsonText(ids), jsonText(cellText), a.HoldMin, a.Manage, a.ICS,

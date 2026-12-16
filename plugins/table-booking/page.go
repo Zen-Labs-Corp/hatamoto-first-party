@@ -44,6 +44,8 @@ func stepPage(path string) func(sdk.PageContext, engineSettings) sdk.PageContext
 		return pageDetails
 	case pathConfirmed:
 		return pageConfirmed
+	case pathManage:
+		return pageManage
 	}
 	return nil
 }

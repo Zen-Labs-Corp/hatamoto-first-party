@@ -51,7 +51,7 @@ func assertFlowMarkup(t *testing.T, name, out string) {
 	}
 	for _, f := range formTag.FindAllString(m, -1) {
 		method, action := attrOf(f, "method"), attrOf(f, "action")
-		if (method != "get" && method != "post") || !strings.HasPrefix(action, "/p/table-booking/") {
+		if (method != "get" && method != "post") || !(strings.HasPrefix(action, "/p/table-booking/") || action == "/my-reservation") {
 			t.Errorf("%s: form %s lacks a method or an action under /p/table-booking/", name, f)
 		}
 	}
@@ -208,5 +208,29 @@ func TestSectionStaticListingSections(t *testing.T) {
 	}
 	if m := markup(renderSection(t, "book_button", map[string]any{"label": "Reserve now"})); !strings.Contains(m, `href="/reserve">Reserve now</a>`) {
 		t.Errorf("book_button label: %s", m)
+	}
+}
+
+func TestSectionManage(t *testing.T) {
+	tok := strings.Repeat("a", 32)
+	c := map[string]any{"venue": "V", "heading": "Your booking", "t": tok, "ref": "TB-1001", "when_label": "Friday 15 January 20:15", "party_label": "4 guests",
+		"ics_href": "/p/table-booking/ics/" + strings.Repeat("b", 32), "can_change": true, "date": "2027-01-15", "party": 4, "searched": true,
+		"services": []any{map[string]any{"id": 1, "name": "Dinner", "times": []any{map[string]any{"time": "19:00"}, map[string]any{"time": "19:15"}}}}}
+	out := renderSection(t, "tb_manage", c)
+	assertFlowMarkup(t, "tb_manage", out)
+	m := markup(out)
+	if n := strings.Count(m, `action="/p/table-booking/my-booking/change"`); n != 2 {
+		t.Errorf("%d change forms, want 2", n)
+	}
+	for _, want := range []string{`action="/p/table-booking/my-booking/cancel"`, `<form class="tb-search" method="get" action="/my-reservation">`, `name="t" value="` + tok + `"`, `Cancel this booking`, `name="time" value="19:15"`} {
+		if !strings.Contains(m, want) {
+			t.Errorf("tb_manage lacks %q", want)
+		}
+	}
+	// Past the cut-off only the late text shows, no form posts.
+	c["can_change"], c["late_text"] = false, "Too close to change."
+	m = markup(renderSection(t, "tb_manage", c))
+	if strings.Contains(m, "my-booking/") || !strings.Contains(m, "Too close to change.") {
+		t.Errorf("late state: %s", m)
 	}
 }

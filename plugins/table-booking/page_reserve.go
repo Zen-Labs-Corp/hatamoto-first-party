@@ -18,6 +18,9 @@ var stepMessage = map[string]string{
 	"lapsed":  "Your held table was released. Please choose a time again.",
 	"error":   "Something went wrong. Please try again.",
 	"nonote":  "We could not keep your dietary note. Please tell us when you arrive.",
+	"changed": "Your booking was changed. We have sent you an email.",
+	"same":    "Your booking is already at that time.",
+	"late":    "It is too close to the booking time to change this online. Please contact us.",
 }
 
 // stepText is the message of a step code: a field problem, a flow message or
