@@ -19,6 +19,8 @@ const (
 	defaultEnquiryForm = "listing-enquiry"
 	defaultVisitLabel  = "Viewing"
 	maxVisitLabel      = 40
+	maxReply           = 1000
+	defaultReply       = "Thanks, we have your request and will be in touch soon."
 	maxEmail           = 254
 
 	defaultPerPage    = 12
@@ -95,9 +97,22 @@ type settings struct {
 	PerVisitorDay    int    // alert sign-ups per addr_key and day, 1..100
 	PerNetworkDay    int    // alert sign-ups per net_key and day, 1..1000
 
+	Replies map[string]string // kind -> auto-reply text, only the kinds the owner set
+
 	PayDepositPct int     // payment estimate deposit in percent, 0..95
 	PayRatePct    float64 // payment estimate yearly rate in percent, 0..25
 	PayYears      int     // payment estimate term in years, 1..50
+}
+
+// replyKinds are the kinds with an auto-reply setting reply_<kind>.
+var replyKinds = []string{"info", "test_drive", "finance", "part_exchange"}
+
+// replyText is the auto-reply text of a kind: the setting, else the default.
+func (s settings) replyText(kind string) string {
+	if v := s.Replies[kind]; v != "" {
+		return v
+	}
+	return defaultReply
 }
 
 func defaultSettings() settings {
@@ -107,7 +122,7 @@ func defaultSettings() settings {
 	}
 	return settings{
 		SchemaSlugs: []string{defaultSlug}, Currency: defaultCurr, Attr: attr,
-		EnquiryForm: defaultEnquiryForm, OwnerCopy: true, VisitLabel: defaultVisitLabel,
+		EnquiryForm: defaultEnquiryForm, OwnerCopy: true, VisitLabel: defaultVisitLabel, Replies: map[string]string{},
 		PerPage: defaultPerPage, ArchivedStatuses: []string{"sold", "let"}, HiddenStatuses: []string{"withdrawn"},
 		DefaultPrecision: "area", AreaRadiusM: defaultAreaRadius, TileURL: defaultTileURL,
 		TileCredit: defaultTileCredit, Geocoder: "nominatim",
@@ -158,6 +173,11 @@ func readSettings() (settings, bool) {
 	}
 	if v := capRunes(plainText(text("visit_label"), false), maxVisitLabel); v != "" {
 		s.VisitLabel = v
+	}
+	for _, k := range replyKinds {
+		if v := capRunes(plainText(text("reply_"+k), true), maxReply); v != "" {
+			s.Replies[k] = v
+		}
 	}
 	if n, ok := perPageValue(raw["per_page"]); ok {
 		s.PerPage = n

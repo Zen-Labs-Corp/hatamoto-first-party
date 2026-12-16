@@ -535,6 +535,34 @@
         "maxLength": 40,
         "default": "Viewing"
       },
+      "reply_info": {
+        "type": "string",
+        "title": "Auto-reply for kind info",
+        "description": "Text of the auto-reply to an enquiry of this kind. Plain text, up to 1000 characters.",
+        "maxLength": 1000,
+        "default": "Thanks, we have your request and will be in touch soon."
+      },
+      "reply_test_drive": {
+        "type": "string",
+        "title": "Auto-reply for kind test_drive",
+        "description": "Text of the auto-reply to an enquiry of this kind. Plain text, up to 1000 characters.",
+        "maxLength": 1000,
+        "default": "Thanks, we have your request and will be in touch soon."
+      },
+      "reply_finance": {
+        "type": "string",
+        "title": "Auto-reply for kind finance",
+        "description": "Text of the auto-reply to an enquiry of this kind. Plain text, up to 1000 characters.",
+        "maxLength": 1000,
+        "default": "Thanks, we have your request and will be in touch soon."
+      },
+      "reply_part_exchange": {
+        "type": "string",
+        "title": "Auto-reply for kind part_exchange",
+        "description": "Text of the auto-reply to an enquiry of this kind. Plain text, up to 1000 characters.",
+        "maxLength": 1000,
+        "default": "Thanks, we have your request and will be in touch soon."
+      },
       "per_page": {
         "type": "integer",
         "title": "Entries per page",

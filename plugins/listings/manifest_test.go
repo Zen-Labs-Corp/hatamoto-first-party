@@ -86,6 +86,7 @@ var scaffoldSettings = map[string]string{
 // enquirySettings is every setting of the enquiries phase with its default.
 var enquirySettings = map[string]any{
 	"enquiry_form": "listing-enquiry", "owner_email": "", "owner_copy": true, "visit_label": "Viewing",
+	"reply_info": defaultReply, "reply_test_drive": defaultReply, "reply_finance": defaultReply, "reply_part_exchange": defaultReply,
 }
 
 // searchSettings is every setting of the search phase with its default.
@@ -204,8 +205,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 39 {
-		t.Errorf("%d settings, want 39", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 43 {
+		t.Errorf("%d settings, want 43", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
