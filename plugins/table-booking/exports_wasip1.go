@@ -24,6 +24,9 @@ func filterJSONLDEnrichExport() int32 { return guest.Run(sdk.JSONLDEnrich.Export
 //go:wasmexport filter_builder_data
 func filterBuilderDataExport() int32 { return guest.Run(sdk.BuilderData.Export()) }
 
+//go:wasmexport filter_render_page
+func filterRenderPageExport() int32 { return guest.Run(sdk.RenderPage.Export()) }
+
 //go:wasmexport func_menu_board
 func funcMenuBoardExport() int32 { return guest.Run(guest.FuncExport("menu_board")) }
 

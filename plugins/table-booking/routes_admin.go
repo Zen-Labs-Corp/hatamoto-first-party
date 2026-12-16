@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"io"
-	"net/http"
 	"strconv"
 	"strings"
 
@@ -28,11 +27,7 @@ func serveAdmin(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 	if !staff(r.User) {
 		return forbidden(), true
 	}
-	method := r.Method
-	if method == http.MethodHead {
-		method = http.MethodGet // core mounts GET routes, which also match HEAD
-	}
-	h, ok := adminRoutes[method+" "+r.Pattern]
+	h, ok := adminRoutes[routeMethod(r)+" "+r.Pattern]
 	if !ok {
 		return sdk.HTTPResponse{}, false
 	}
