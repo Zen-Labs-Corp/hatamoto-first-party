@@ -151,7 +151,7 @@ want them.
 For 0.1.3, update Hatamoto to v1.5.8 first. Applying again turns on `members_links` unless you
 already set it. Existing pages and menus are kept, so by hand: remove the footer Account item (the
 theme adds Sign in and Account), add a hero section with the page title at the top of each page
-except Home, add the content list block (content type Person) to Authors, and remove the duplicate
+except Home, add the entry list block (content type slug `person`) to Authors, and remove the duplicate
 headline on Contact, Privacy, Terms and Email policy.
 
 ## Apply
