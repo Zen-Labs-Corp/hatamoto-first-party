@@ -143,10 +143,6 @@ func TestReadmeAndChangelogCoverAlerts(t *testing.T) {
 // The 0.6.0 release is described: version, changelog, the new permission,
 // settings, sources and the estimate wording.
 func TestReadmeAndChangelogCoverBlocks(t *testing.T) {
-	m := loadManifest(t)
-	if m.Version != "0.6.0" {
-		t.Fatalf("version = %s", m.Version)
-	}
 	log := readFile(t, "CHANGELOG.md")
 	if !strings.Contains(log, "\n## 0.6.0\n") {
 		t.Error("CHANGELOG has no 0.6.0 entry")
@@ -164,5 +160,30 @@ func TestReadmeAndChangelogCoverBlocks(t *testing.T) {
 	}
 	if !strings.Contains(readFile(t, "CONTRACT.md"), "\n## 16. Blocks additions\n") {
 		t.Error("CONTRACT has no section 16")
+	}
+}
+
+// The 0.7.0 release is described: version, changelog, props, markup and kv keys.
+func TestReadmeAndChangelogCoverFacets(t *testing.T) {
+	if m := loadManifest(t); m.Version != "0.7.0" {
+		t.Fatalf("version = %s", m.Version)
+	}
+	log := readFile(t, "CHANGELOG.md")
+	if !strings.Contains(log, "\n## 0.7.0\n") {
+		t.Error("CHANGELOG has no 0.7.0 entry")
+	}
+	for _, key := range []string{"depends_on", "auto", "max"} {
+		if !strings.Contains(log, key) {
+			t.Errorf("CHANGELOG 0.7.0 does not mention %s", key)
+		}
+	}
+	readme := readFile(t, "README.md")
+	for _, key := range []string{"depends_on", "data-parent", "index_version", "facets_"} {
+		if !strings.Contains(readme, key) {
+			t.Errorf("README does not mention %s", key)
+		}
+	}
+	if !strings.Contains(readFile(t, "CONTRACT.md"), "\n## 17. Facets additions\n") {
+		t.Error("CONTRACT has no section 17")
 	}
 }

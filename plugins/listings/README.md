@@ -34,6 +34,9 @@ Add a **Listing search** section (`listing_search`) to a page to show the entrie
 The section is set with props:
 
 - `filters`: a list of `{key, attr, label, kind, options, any, schema}`. `key` is one of `f1` to `f6`, `type`, `area`, `min` or `max`. `min` and `max` are a price range in whole currency units and need no `attr`. `area` is a select of the published entries of the content type `schema` (default `area`). For the other keys `attr` names the entry field to test and `kind` is `select` (equal to the chosen value), `range` (at least the chosen value) or `bool` (a checkbox, true). `options` is a list of `{value, label}` or plain values; `any` is the label of the empty choice. At most 10 filters, 50 options each.
+  - `kind` also takes `max` (at most the chosen value) and `min` (the same as `range`). `attr` may be a dotted path of 1 to 3 names, each starting with a letter and holding lower-case letters, digits and `_`, for example `size.value`; a path is read from the section props only, never from the address.
+  - `options: "auto"` (on a select, `range`, `min` or `max` filter, not on `area`, `min`/`max` price or `bool`) lists what the index holds: the distinct text, number or true/false values of the published entries with the number of entries each, A to Z without regard to case and numbers ascending, hidden statuses left out, values of more than 100 characters, lists and objects skipped, at most 200 options. A number filter lists steps from the lowest to the highest stock value, spaced by `step` (a number as text, default "1"; widened to keep at most 200). Counts follow the other filters in use, leaving out the filter's own value. `option_text` writes the label with `{v}` and `{n}` (default `{v} ({n})` for a select, `{v}` for steps), `thousands` is one separator character for step numbers, and `pending` is the empty choice of a dependent select while its parent is empty.
+  - `depends_on` (a filter key, on an auto select keyed `f1` to `f6` or `type`) names a parent select keyed `f1` to `f6` or `type` that has no parent itself. The child is disabled with no parent value, and with one it lists only the options under that parent; a child value that does not exist under its parent is dropped before the search runs. Anything else is ignored.
 - `fixed`: fields that are always applied, as a field name and a value or a list of values, for example `{"market": "sale"}`. Fixing the status field to archived statuses (`archived_statuses`) makes an archive page.
 - `sort`: `{"options": ["newest", "price_asc"], "default": "newest"}`. The ids are `newest`, `oldest`, `price_asc` and `price_desc`.
 - `labels`: a status value to `{label, tone}`; the tone is `neutral`, `positive`, `warning` or `muted` and becomes the class `lst-tone-<tone>`.
@@ -58,7 +61,22 @@ Example props:
 }
 ```
 
-The query keys are `q`, `min`, `max`, `area`, `type`, `sort`, `page`, `f1` to `f6` and `view` (`grid` or `list`). A value the section does not allow (an unknown sort, a key that is not a filter, a number that is not a number, an option that is not listed) is ignored. The search text `q` matches the address, town and postcode fields as plain text; it is never sent to a geocoder.
+The query keys are `q`, `min`, `max`, `area`, `type`, `sort`, `page`, `f1` to `f6` and `view` (`grid` or `list`). An auto select accepts any plain text of up to 100 characters; an auto number filter accepts any number. A value the section does not allow (an unknown sort, a key that is not a filter, a number that is not a number, an option that is not listed) is ignored. The search text `q` matches the address, town and postcode fields as plain text; it is never sent to a geocoder.
+
+Every option of a dependent select carries `data-parent` with its parent's value, and the section holds no script. A theme can add a small script that shows only the options of the chosen parent as it changes; without it the form still works through a plain GET.
+
+Example with dependent and nested filters:
+
+```json
+{
+  "filters": [
+    {"key": "f1", "attr": "brand", "label": "Brand", "options": "auto", "any": "Any brand"},
+    {"key": "f2", "attr": "series", "label": "Series", "options": "auto", "depends_on": "f1", "pending": "Pick a brand first"},
+    {"key": "f3", "attr": "size.value", "kind": "max", "label": "Up to", "options": "auto", "step": "10000", "thousands": ","},
+    {"key": "f4", "attr": "year", "kind": "min", "label": "From year", "options": "auto"}
+  ]
+}
+```
 
 Each card shows the photo, the name with a link to the entry, the place, the price and the status. A card shows a "reduced" badge only when the previous price is higher than the price. When nothing matches, the section offers up to three links that each drop one filter, the one that gives the most entries first. A page that shows only archived statuses has no enquiry link; each card links to the similar-entries page instead. The entry's link and photo come from the index, so an existing install fills them within one hourly run after the update.
 
@@ -258,7 +276,7 @@ The table `lst_alert_sends` has one row per alert and entry that an alert mail n
 
 Retention: an alert that is not confirmed is deleted after 7 days. An unsubscribed alert, with its sent records, is deleted at once. A confirmed alert is deleted 14 days after an unanswered yearly confirmation mail, which is sent after 12 months. Sign-up counters are deleted after two days and sent records after 400 days. The 15-minute `alerts` job does all of this.
 
-The plugin also keeps these kv keys while installed: `backfill_cursor` (the reconcile position and the time of the last complete check), `backfill_requested` (the time of the last import), `hmac` (the random key that signs calendar links, alert sign-up forms and the keyed hashes of alerts), `enquiry_sweep` (when the cleanup last ran), `geocode_last` (time of the last geocoder request), `ua_host` (site host for the geocoder header), and `office_hash` and `office_point` (the office address and its point).
+The plugin also keeps these kv keys while installed: `backfill_cursor` (the reconcile position and the time of the last complete check), `backfill_requested` (the time of the last import), `hmac` (the random key that signs calendar links, alert sign-up forms and the keyed hashes of alerts), `enquiry_sweep` (when the cleanup last ran), `geocode_last` (time of the last geocoder request), `ua_host` (site host for the geocoder header), `office_hash` and `office_point` (the office address and its point), `index_version` (a counter that every index write raises) and `facets_<hash>` (cached option lists of the auto filters, kept at most one day).
 
 ## Index updates
 
@@ -275,7 +293,7 @@ The plugin also keeps these kv keys while installed: `backfill_cursor` (the reco
 - The enquiries inbox shows 50 rows a page; its CSV holds at most 10000 rows and 700 KiB. The inbox and the CSV read submissions 100 at a time.
 - 200 entries a page when reading entries, 50 rows a page on the Inventory tab, at most 1000 pages.
 - Search text up to 100 characters; status and market filters up to 64.
-- At most 2 search sections are filled on one page, 48 entries a page, pages 1 to 1000, search text of 100 characters, 10 filters with 50 options each and 200 area options.
+- At most 2 search sections are filled on one page, 48 entries a page, pages 1 to 1000, search text of 100 characters, 10 filters with 50 options each, 200 area options and 200 auto options, filter paths of 3 levels at most. A nested value must fit the 256-byte facet limit to be indexed.
 - The CSV holds at most 10000 rows and 700 KiB; a bigger result is refused with a message to narrow the filters.
 - The Alerts tab shows 50 alerts a page. An alert mail shows 12 entries. A sign-up form is valid for 24 hours after the page was shown.
 - 6 of 8 builder sources; one builder request returns at most 48 items, every item string stays under 2048 bytes and an item has 8 attrs. The `builder.data` hook has 500 ms.
