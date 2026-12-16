@@ -70,3 +70,25 @@ func applyGift(bookingID int64, codeHash string, due int64, plan payPlan) (giftA
 	err := dbJSON(applyGiftSQL, &out, bookingID, codeHash, due, plan.Option, plan.PerGuest, plan.PayCents)
 	return out, err
 }
+
+// restoreExpiredGiftsSQL ($1 batch) gives back what a gift card paid towards a
+// booking that expired (a lapsed hold, or a slot lost after payment): the
+// money, or the card's one use, with a restore line, in ONE statement. A
+// booking is picked only while its card is active and has no restore line for
+// it yet; one booking per card per run, so a card hit by two expired bookings
+// gets the second one on the next run. It answers how many it restored.
+const restoreExpiredGiftsSQL = `WITH p AS (SELECT DISTINCT ON (gift_card_id) id FROM tb_bookings
+    WHERE status = 'expired' AND gift_cents > 0 AND gift_card_id IS NOT NULL
+      AND EXISTS (SELECT 1 FROM tb_gift_cards c WHERE c.id = tb_bookings.gift_card_id AND c.state = 'active')
+      AND NOT EXISTS (SELECT 1 FROM tb_gift_ledger g WHERE g.booking_id = tb_bookings.id AND g.kind = 'restore')
+    ORDER BY gift_card_id, id LIMIT $1::int),
+s AS (SELECT id, gift_card_id, gift_cents FROM tb_bookings WHERE id IN (SELECT id FROM p) ORDER BY id FOR UPDATE SKIP LOCKED),
+gu AS (UPDATE tb_gift_cards c SET balance_cents = c.balance_cents + CASE WHEN c.kind = 'money' THEN s.gift_cents ELSE 0 END,
+    uses_left = CASE WHEN c.kind = 'experience' THEN 1 ELSE c.uses_left END, closed_at = NULL, updated_at = now()
+  FROM s WHERE c.id = s.gift_card_id AND c.state = 'active'
+    AND NOT EXISTS (SELECT 1 FROM tb_gift_ledger g WHERE g.booking_id = s.id AND g.kind = 'restore')
+  RETURNING c.id, c.kind, c.balance_cents, s.id AS booking_id, s.gift_cents),
+gl AS (INSERT INTO tb_gift_ledger (card_id, kind, amount_cents, uses_delta, balance_after, booking_id, by_role)
+  SELECT id, 'restore', CASE WHEN kind = 'money' THEN gift_cents ELSE 0 END, CASE WHEN kind = 'experience' THEN 1 ELSE 0 END,
+    balance_cents, booking_id, 'system' FROM gu RETURNING 1)
+SELECT jsonb_build_object('n', (SELECT count(*) FROM gl))`

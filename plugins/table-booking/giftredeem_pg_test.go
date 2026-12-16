@@ -219,3 +219,143 @@ func TestGuaranteeRefusesCardPG(t *testing.T) {
 		t.Errorf("%d sessions", n)
 	}
 }
+
+// partlyPaid books a 30.00 deposit with a 10.00 gift card and returns the
+// booking, its secret and the card. confirmed also delivers the signed payment
+// event of the 20.00 left, which confirms the booking.
+func partlyPaid(t *testing.T, e *pgEnvT, confirmed bool) (*bookingView, string, int64) {
+	t.Helper()
+	b, secret := heldSecret(t, e, "deposit")
+	id := giftCardWithCode(t, e, "money", 1000)
+	redirectsTo(t, payAs(secret, "gift", giftCode), pathDetails, "pay")
+	if confirmed {
+		sess := sessionDone{Event: "evt_gift_c", Session: "cs_test_fake1", Kind: "deposit", Mode: "payment", Booking: b.ID, Subtotal: 2000, Total: 2000, Intent: "pi_test_gc"}
+		if code, body := post(t, sess.body()); code != http.StatusOK || body != `{"status":"confirmed"}` {
+			t.Fatalf("webhook %d %s", code, body)
+		}
+	}
+	got, ok := bookingByToken(secret, "manage")
+	if !ok {
+		t.Fatal("no booking")
+	}
+	return got, secret, id
+}
+
+func restoreLines(t *testing.T, e *pgEnvT, id int64) int64 {
+	t.Helper()
+	return count(t, e, `SELECT count(*) FROM tb_gift_ledger WHERE card_id = $1 AND kind = 'restore' AND by_role = 'system'`, id)
+}
+
+func cardBalance(t *testing.T, e *pgEnvT, id int64) int64 {
+	t.Helper()
+	return count(t, e, `SELECT balance_cents FROM tb_gift_cards WHERE id = $1`, id)
+}
+
+func sweepGifts() { batches("giftrestore", restoreExpiredGiftsSQL, batchSize) }
+
+// TestRestoreOnCancelPG: ISC-12, a booking cancelled inside cancel_by.
+func TestRestoreOnCancelPG(t *testing.T) {
+	e := openPG(t)
+	withFakeStripe(t, e)
+	b, _, id := partlyPaid(t, e, true)
+	if out, err := cancel(b); err != nil || out != "cancelled" {
+		t.Fatalf("cancel = %q, %v", out, err)
+	}
+	if bal := cardBalance(t, e, id); bal != 1000 || restoreLines(t, e, id) != 1 {
+		t.Errorf("balance %d, restore lines %d, want 1000 and 1", bal, restoreLines(t, e, id))
+	}
+	if n := count(t, e, `SELECT count(*) FROM tb_gift_cards WHERE id = $1 AND closed_at IS NULL`, id); n != 1 {
+		t.Error("a restored card is still closed")
+	}
+}
+
+func TestNoRestoreOutsideWindowPG(t *testing.T) {
+	e := openPG(t)
+	withFakeStripe(t, e)
+	b, _, id := partlyPaid(t, e, true)
+	seed(t, e, `UPDATE tb_bookings SET cancel_by = now() - interval '1 hour' WHERE id = $1`, b.ID)
+	if out, err := cancel(b); err != nil || out != "cancelled" {
+		t.Fatalf("cancel = %q, %v", out, err)
+	}
+	if bal := cardBalance(t, e, id); bal != 0 || restoreLines(t, e, id) != 0 {
+		t.Errorf("balance %d, restore lines %d, want the gift to stay spent", bal, restoreLines(t, e, id))
+	}
+}
+
+// TestRestoreOnLapsePG: the hold of a partly paid booking lapses; the mail
+// cron gives the gift back.
+func TestRestoreOnLapsePG(t *testing.T) {
+	e := openPG(t)
+	withFakeStripe(t, e)
+	b, _, id := partlyPaid(t, e, false)
+	seed(t, e, `UPDATE tb_holds SET expires_at = now() - interval '1 minute'`)
+	if err := runMail(); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM tb_bookings WHERE id = $1 AND status = 'expired'`, b.ID); n != 1 {
+		t.Fatal("the booking did not expire")
+	}
+	if bal := cardBalance(t, e, id); bal != 1000 || restoreLines(t, e, id) != 1 {
+		t.Errorf("balance %d, restore lines %d, want 1000 and 1", bal, restoreLines(t, e, id))
+	}
+}
+
+// TestRestoreOnLostPG: a lost slot after payment is restored like a lapse.
+func TestRestoreOnLostPG(t *testing.T) {
+	e := openPG(t)
+	withFakeStripe(t, e)
+	b, _, id := partlyPaid(t, e, false)
+	if err := markBookingLost(b.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	sweepGifts()
+	if bal := cardBalance(t, e, id); bal != 1000 || restoreLines(t, e, id) != 1 {
+		t.Errorf("balance %d, restore lines %d, want 1000 and 1", bal, restoreLines(t, e, id))
+	}
+}
+
+func TestRestoreOncePG(t *testing.T) {
+	e := openPG(t)
+	withFakeStripe(t, e)
+	b, _, id := partlyPaid(t, e, false)
+	if err := markBookingLost(b.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	sweepGifts()
+	sweepGifts()
+	if bal := cardBalance(t, e, id); bal != 1000 || restoreLines(t, e, id) != 1 {
+		t.Errorf("balance %d, restore lines %d, want 1000 and 1", bal, restoreLines(t, e, id))
+	}
+	// A void card is not restored and does not hold the booking back.
+	seed(t, e, `UPDATE tb_gift_cards SET state = 'void', balance_cents = 0 WHERE id = $1`, id)
+	seed(t, e, `DELETE FROM tb_gift_ledger WHERE kind = 'restore'`)
+	sweepGifts()
+	if bal := cardBalance(t, e, id); bal != 0 || restoreLines(t, e, id) != 0 {
+		t.Errorf("a void card was restored: balance %d", bal)
+	}
+}
+
+// TestExpiredGiftBookingKeptUntilRestoredPG: the cleanup of expired bookings
+// waits for the restore.
+func TestExpiredGiftBookingKeptUntilRestoredPG(t *testing.T) {
+	e := openPG(t)
+	b, _ := heldSecret(t, e, "deposit")
+	id := giftCardWithCode(t, e, "money", 1000)
+	hash, _ := giftHashOf(giftCode)
+	if got, err := applyGift(b.ID, hash, 3000, payPlan{}); err != nil || !got.Applied {
+		t.Fatalf("apply = %+v, %v", got, err)
+	}
+	seed(t, e, `UPDATE tb_bookings SET status = 'expired', updated_at = now() - interval '2 days' WHERE id = $1`, b.ID)
+	batches("expired", dropExpiredSQL, batchSize)
+	if n := count(t, e, `SELECT count(*) FROM tb_bookings WHERE id = $1`, b.ID); n != 1 {
+		t.Fatal("an unrestored booking was deleted")
+	}
+	sweepGifts()
+	batches("expired", dropExpiredSQL, batchSize)
+	if n := count(t, e, `SELECT count(*) FROM tb_bookings WHERE id = $1`, b.ID); n != 0 {
+		t.Error("the restored booking was kept")
+	}
+	if bal := cardBalance(t, e, id); bal != 1000 {
+		t.Errorf("balance %d", bal)
+	}
+}

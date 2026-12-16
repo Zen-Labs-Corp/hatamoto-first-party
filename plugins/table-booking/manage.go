@@ -23,21 +23,29 @@ func init() {
 // The counters change by one pre-aggregated delta per (service, cell). A paid
 // deposit or prepaid row of a booking cancelled before its cancel_by becomes
 // refund_due in the same statement (the window is tested here, never trusted
-// from the page); a saved card is left alone and is chargeable only when the
+// from the page), and a gift card that paid part of it gets that part (money or
+// the one use) back with a restore line in the same window; a saved card is left alone and is chargeable only when the
 // cancel came at or after cancel_by.
 const cancelSQL = `WITH b AS (UPDATE tb_bookings SET status = 'cancelled', cancelled_at = now(), updated_at = now(), seq = seq + 1
     WHERE id = $1::bigint AND status = 'confirmed' AND seq = $4::int AND starts_at - make_interval(mins => $2::int) > now()
-    RETURNING id, service_id, party, slots, cancel_by),
+    RETURNING id, service_id, party, slots, cancel_by, gift_card_id, gift_cents),
 r AS (UPDATE tb_payments p SET status = 'refund_due', updated_at = now() FROM b
   WHERE p.booking_id = b.id AND p.kind IN ('deposit', 'prepaid') AND p.status = 'paid'
     AND b.cancel_by IS NOT NULL AND now() < b.cancel_by RETURNING p.id),
+gu AS (UPDATE tb_gift_cards c SET balance_cents = c.balance_cents + CASE WHEN c.kind = 'money' THEN b.gift_cents ELSE 0 END,
+    uses_left = CASE WHEN c.kind = 'experience' THEN 1 ELSE c.uses_left END, closed_at = NULL, updated_at = now()
+  FROM b WHERE c.id = b.gift_card_id AND c.state = 'active' AND b.cancel_by IS NOT NULL AND now() < b.cancel_by AND b.gift_cents > 0
+    AND NOT EXISTS (SELECT 1 FROM tb_gift_ledger g WHERE g.booking_id = b.id AND g.kind = 'restore')
+  RETURNING c.id, c.kind, c.balance_cents, b.id AS booking_id, b.gift_cents),
+gl AS (INSERT INTO tb_gift_ledger (card_id, kind, amount_cents, uses_delta, balance_after, booking_id, by_role)
+  SELECT id, 'restore', CASE WHEN kind = 'money' THEN gift_cents ELSE 0 END, CASE WHEN kind = 'experience' THEN 1 ELSE 0 END, balance_cents, booking_id, 'system' FROM gu RETURNING 1),
 cl AS (DELETE FROM tb_table_claims WHERE booking_id IN (SELECT id FROM b) RETURNING 1),
 dec AS (SELECT b.service_id, x.c AS slot_at, sum(b.party)::int AS covers, sum(CASE WHEN x.o = 1 THEN b.party ELSE 0 END)::int AS arrivals
   FROM b, unnest(b.slots) WITH ORDINALITY AS x(c, o) GROUP BY b.service_id, x.c),
 sc AS (UPDATE tb_slot_counts k SET covers = GREATEST(0, k.covers - dec.covers), arrivals = GREATEST(0, k.arrivals - dec.arrivals)
   FROM dec WHERE k.service_id = dec.service_id AND k.slot_at = dec.slot_at RETURNING 1),
 q AS (INSERT INTO tb_mail_queue (kind, booking_id) SELECT 'cancel', id FROM b UNION ALL SELECT 'owner', id FROM b WHERE $3::bool RETURNING 1)
-SELECT jsonb_build_object('cancelled', EXISTS (SELECT 1 FROM b), 'refund', (SELECT count(*) FROM r))`
+SELECT jsonb_build_object('cancelled', EXISTS (SELECT 1 FROM b), 'refund', (SELECT count(*) FROM r), 'gift', (SELECT count(*) FROM gl))`
 
 // changeSQL moves a confirmed booking to a new time, party or table set in
 // ONE statement. The booking row is locked first; the new claims are
