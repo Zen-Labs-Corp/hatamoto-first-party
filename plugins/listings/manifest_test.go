@@ -172,7 +172,7 @@ var reviewSettings = map[string]any{"review_hold": "first", "review_min_chars": 
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.11.0" {
+	if m.Name != "listings" || m.Version != "0.12.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if !slices.Equal(m.Cookies, []string{"sid"}) {
@@ -525,7 +525,7 @@ func TestManifestRunsSuggests(t *testing.T) {
 	if !slices.Equal(m.Permissions, want) {
 		t.Errorf("permissions = %v, want %v", m.Permissions, want)
 	}
-	if m.Version != "0.11.0" || m.SDK != "^0.33" {
+	if m.Version != "0.12.0" || m.SDK != "^0.33" {
 		t.Errorf("version %s sdk %s", m.Version, m.SDK)
 	}
 }

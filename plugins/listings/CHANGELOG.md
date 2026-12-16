@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0
 
 - Two plain sections for a home page: `placed_entries` (prop `scope`, `home` for the site front page) shows up to `featured_cap` active placements, each labelled "Featured · paid placement", and `latest_reviews` (prop `limit`, default 6, at most 12) shows the newest published reviews. Both render nothing when there is nothing to show and are not in `render_page`, so the page stays cached.
 - New template funcs `placed` and `latest` give the sections their data one field at a time. Both lists are cached in kv for five minutes and refreshed when a placement starts, ends or is cancelled or refunded, and when a review is published, edited, removed or deleted.
