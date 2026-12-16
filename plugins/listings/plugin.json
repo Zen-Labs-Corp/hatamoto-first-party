@@ -225,7 +225,8 @@
       "listing_search",
       "listing_map",
       "listing_alerts",
-      "payment_estimate"
+      "payment_estimate",
+      "contributor_dashboard"
     ]
   },
   "page_query": [

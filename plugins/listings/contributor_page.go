@@ -1,0 +1,232 @@
+package main
+
+import (
+	"fmt"
+	"maps"
+
+	"hatamoto.dev/sdk"
+)
+
+const (
+	dashType = "contributor_dashboard"
+	dashBase = "/p/listings/c"
+)
+
+// dashText are the words of the contributor_dashboard section; the text prop
+// overrides each one. The status words match the message keys the /c routes
+// put in a view token.
+var dashText = map[string]string{
+	"signin_title": "Sign in", "signin_note": "We email you a link. It works once, for 15 minutes.", "email": "Email", "send": "Send link",
+	"finish_title": "Finish signing in", "finish": "Finish signing in",
+	"signed_in_as": "Signed in as", "signout": "Sign out", "signout_all": "Sign out everywhere",
+	"delete": "Delete my account", "delete_confirm": "I understand this deletes my account and my claims",
+	"account": "Your account", "claimed": "claimed", "new_messages": "%d new messages", "reviews": "%s (%d reviews)",
+	"no_claims": "You manage no entry yet.", "state_pending": "Enter your code", "state_waiting": "Waiting for the site owner",
+	"claim_title": "Claim %s", "how": "How should we check you manage this entry?",
+	"via_domain": "Send a code to %s (an address at the website's domain)", "via_listed": "Send a code to the email on this listing %s",
+	"via_manual": "Ask for a manual check", "note": "Tell us your role", "send_code": "Send code",
+	"code_title": "Enter the code", "code_note": "We emailed a six-digit code. It works for %d minutes; %d tries.", "code": "Code", "confirm": "Confirm",
+	"verified_text": "You now manage %s", "fairness": "Claiming does not change the position in results or the reviews.",
+	"waiting_text": "The site owner checks your request.", "locked_text": "Too many tries. Try again tomorrow.",
+	// One word per status key of the /c routes.
+	"sent": "Check your inbox. The link works once.", "signed_in": "You are signed in.", "signed_out": "Sign in to continue.",
+	"deleted": "Your account was deleted.", "code_sent": "We emailed you a code.", "no_listed": "This entry shows no email we can use.",
+	"no_domain": "Your address is not at this entry's website domain.", "already": "You already have a request for this entry.",
+	"busy": "Too many requests are open for this entry. Try again later.", "bad_code": "Enter the six digits of the code.",
+	"expired": "That did not work. Ask for a new code.", "gone": "This entry is not available.", "limit": "Too many tries. Try again tomorrow.",
+	"locked": "Too many tries. Try again tomorrow.", "mail_failed": "We could not send the email. Try again later.",
+	"no_claim": "Start a claim first.", "note_needed": "Tell us your role.", "unavailable": "This is not available right now.",
+	"verified": "You now manage this entry.", "wait": "A code was sent a moment ago. Use it, or try again later.", "waiting": "The site owner checks your request.",
+	"full": "This entry has no free manager slot.",
+}
+
+// dashWords is dashText with the block's text prop applied.
+func dashWords(b sdk.Block) map[string]string {
+	words := maps.Clone(dashText)
+	if m, ok := b.Content["text"].(map[string]any); ok {
+		for k := range dashText {
+			if v, ok := m[k].(string); ok && label(v) != "" {
+				words[k] = label(v)
+			}
+		}
+	}
+	return words
+}
+
+// fillDashboard sets the view model of the first visible contributor_dashboard
+// block. It only reads: it never sets a cookie or changes a row, and a failure
+// leaves the block as it was.
+func fillDashboard(p sdk.PageContext, blocks []sdk.Block, s settings) {
+	for i, b := range blocks {
+		if b.Type != dashType || b.Hidden {
+			continue
+		}
+		if nb, ok := dashPage(p, b, s); ok {
+			blocks[i] = nb
+		}
+		return
+	}
+}
+
+// dashPage builds the block: sign-in (or the finish step of a link), the
+// dashboard of a signed-in contributor, or the claim steps of one entry.
+func dashPage(p sdk.PageContext, b sdk.Block, s settings) (sdk.Block, bool) {
+	key, err := hmacSecret()
+	if err != nil {
+		return b, false
+	}
+	words := dashWords(b)
+	mode, _ := b.Content["mode"].(string)
+	if mode != "signin" && mode != "claim" {
+		mode = "dashboard"
+	}
+	var v view
+	var target string
+	if t := p.Query["t"]; t != "" {
+		if sv, ok := readView(key, t); ok {
+			v = sv
+			if sv.K == "claim" {
+				target = sv.E
+			}
+		} else if mode == "claim" && entryIDRe.MatchString(t) {
+			target = t
+		}
+	}
+	me := sessionOf(p.Cookies)
+	if me == nil {
+		target = ""
+	}
+	bk := signBack(key, back{P: p.Path, E: target})
+	if bk == "" {
+		return b, false
+	}
+	lst := map[string]any{"base": dashBase, "mode": mode, "b": bk}
+	if w, ok := words[v.M]; ok && v.M != "" && (v.K == "msg" || v.K == "claim") {
+		lst["message"] = w
+	}
+	if me == nil {
+		lst["signin"] = map[string]any{"title": words["signin_title"], "note": words["signin_note"], "email_label": words["email"], "send": words["send"]}
+		if v.K == "link" {
+			lst["finish"] = map[string]any{"title": words["finish_title"], "button": words["finish"], "t": p.Query["t"]}
+		}
+	} else {
+		lst["c"] = csrfFor(key, me.SidHash)
+		lst["me"] = map[string]any{
+			"label": words["signed_in_as"], "email": maskAddr(me.Email), "signout": words["signout"], "signout_all": words["signout_all"],
+			"delete": words["delete"], "delete_confirm": words["delete_confirm"],
+		}
+		var ok bool
+		if mode == "claim" {
+			ok = claimView(lst, s, me, target, v, words)
+		} else {
+			ok = dashView(lst, me, words)
+		}
+		if !ok {
+			return b, false
+		}
+	}
+	c := maps.Clone(b.Content)
+	if c == nil {
+		c = map[string]any{}
+	}
+	c["lst"] = lst
+	b.Content = c
+	return b, true
+}
+
+// dashClaim is one row of the dashboard query.
+type dashClaim struct {
+	Status      string   `json:"status"`
+	Name        string   `json:"name"`
+	Path        string   `json:"path"`
+	RatingAvg   *float64 `json:"rating_avg"`
+	RatingCount int      `json:"rating_count"`
+	Messages    int      `json:"messages"`
+}
+
+// dashView lists the contributor's open claims, approved first, in one query.
+// The slots after each row are left to later sections.
+func dashView(lst map[string]any, me *contributor, words map[string]string) bool {
+	var rows []dashClaim
+	err := dbJSON(`SELECT COALESCE(jsonb_agg(jsonb_build_object('status', cl.status, 'name', COALESCE(e.name, ''), 'path', COALESCE(e.path, ''),
+ 'rating_avg', e.rating_avg, 'rating_count', COALESCE(e.rating_count, 0),
+ 'messages', (SELECT count(*) FROM lst_enquiries q WHERE q.entity_id = cl.entity_id AND q.status = 'new' AND q.routed = 'contributors'))
+ ORDER BY (cl.status = 'approved') DESC, cl.created_at, cl.id), '[]'::jsonb)
+FROM lst_claims cl LEFT JOIN lst_entries e ON e.entity_id = cl.entity_id
+WHERE cl.contributor_id = $1::bigint AND cl.status IN ('pending', 'waiting', 'approved')`, &rows, me.ID)
+	if err != nil {
+		return false
+	}
+	items := make([]map[string]any, 0, len(rows))
+	for _, r := range rows {
+		it := map[string]any{"name": plainText(r.Name, false), "href": sitePath(r.Path)}
+		switch r.Status {
+		case "approved":
+			it["state"] = words["claimed"]
+			it["messages"] = fmt.Sprintf(words["new_messages"], r.Messages)
+			if r.RatingAvg != nil {
+				it["rating"] = fmt.Sprintf(words["reviews"], fmt.Sprintf("%.1f", *r.RatingAvg), r.RatingCount)
+			}
+		case "waiting":
+			it["state"] = words["state_waiting"]
+		default:
+			it["state"] = words["state_pending"]
+		}
+		items = append(items, it)
+	}
+	lst["dash"] = map[string]any{"title": words["account"], "claims": items, "empty": words["no_claims"]}
+	return true
+}
+
+// claimView shows the step of the signed-in contributor's claim on the target
+// entry: the method choice, the code form, or its outcome.
+func claimView(lst map[string]any, s settings, me *contributor, target string, v view, words map[string]string) bool {
+	if target == "" {
+		return true
+	}
+	e := resolveEntryID(s, target)
+	if e == nil {
+		lst["message"] = words["gone"]
+		return true
+	}
+	var cl struct {
+		Status string `json:"status"`
+		Locked bool   `json:"locked"`
+	}
+	err := dbJSON(`SELECT jsonb_build_object('status', status, 'locked', coalesce(locked_until > now(), false)) FROM lst_claims
+WHERE contributor_id = $1::bigint AND entity_id = $2::text AND status IN ('pending', 'waiting', 'approved')`, &cl, me.ID, e.ID)
+	if err != nil && err != errNoRows {
+		return false
+	}
+	name := plainText(e.Name, false)
+	box := map[string]any{"title": fmt.Sprintf(words["claim_title"], name), "fairness": words["fairness"]}
+	switch cl.Status {
+	case "approved":
+		box["done"] = fmt.Sprintf(words["verified_text"], name)
+	case "waiting":
+		box["done"] = words["waiting_text"]
+	case "pending":
+		if cl.Locked {
+			box["done"] = words["locked_text"]
+			break
+		}
+		box["code"] = map[string]any{"title": words["code_title"], "label": words["code"], "confirm": words["confirm"],
+			"note": fmt.Sprintf(words["code_note"], s.ClaimCodeMinutes, s.ClaimCodeTries)}
+	default:
+		methods := []map[string]any{}
+		if to, msg := claimTarget(s, e, me, "domain"); msg == "" {
+			methods = append(methods, map[string]any{"v": "domain", "l": fmt.Sprintf(words["via_domain"], maskAddr(to))})
+		}
+		if to, msg := claimTarget(s, e, me, "listed"); msg == "" {
+			methods = append(methods, map[string]any{"v": "listed", "l": fmt.Sprintf(words["via_listed"], maskAddr(to))})
+		}
+		methods = append(methods, map[string]any{"v": "manual", "l": words["via_manual"]})
+		methods[0]["on"] = true
+		box["how"] = words["how"]
+		box["methods"] = methods
+		box["note_label"] = words["note"]
+		box["send"] = words["send_code"]
+	}
+	lst["claim"] = box
+	return true
+}
