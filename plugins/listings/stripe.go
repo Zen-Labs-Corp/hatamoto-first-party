@@ -121,6 +121,7 @@ func stripeCreateSession(key string, in sessionIn, dl stripeDeadline) (id, pageU
 	form.Set("line_items[0][price_data][currency]", strings.ToLower(in.Currency))
 	form.Set("line_items[0][price_data][unit_amount]", strconv.FormatInt(in.AmountMinor, 10))
 	form.Set("line_items[0][price_data][product_data][name]", in.Title)
+	form.Set("adaptive_pricing[enabled]", "false") // the charge stays in the row's currency and amount
 	form.Set("client_reference_id", "lst-"+pid)
 	form.Set("metadata[placement_id]", pid)
 	form.Set("success_url", in.SuccessURL)

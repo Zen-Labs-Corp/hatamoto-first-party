@@ -33,7 +33,7 @@ func TestStripeCreateSession(t *testing.T) {
 	for k, want := range map[string]string{
 		"mode": "payment", "line_items[0][price_data][currency]": "gbp", "line_items[0][price_data][unit_amount]": "4900",
 		"line_items[0][price_data][product_data][name]": "Featured spot", "line_items[0][quantity]": "1",
-		"client_reference_id": "lst-7", "metadata[placement_id]": "7",
+		"adaptive_pricing[enabled]": "false", "client_reference_id": "lst-7", "metadata[placement_id]": "7",
 		"expires_at": strconv.FormatInt(testSession().ExpiresAt.Unix(), 10),
 	} {
 		if form.Get(k) != want {

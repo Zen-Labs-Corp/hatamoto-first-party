@@ -106,6 +106,9 @@ func TestWebhookAmountMustMatchOurRow(t *testing.T) {
 		if word != "mismatch" || len(planSQLCalls(h, "SET status = 'active'")) != 0 {
 			t.Errorf("%s: %q activated or not flagged", name, word)
 		}
+		if m := planSQLCalls(h, "SET payment_intent"); len(m) != 1 || m[0].args[1] != "pi_test_abc123" {
+			t.Errorf("%s: intent not kept for refund: %+v", name, m)
+		}
 	}
 }
 

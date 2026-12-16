@@ -86,6 +86,12 @@ const activateSQL = `UPDATE lst_placements SET status = 'active', starts_at = $2
 const paidLateSQL = `UPDATE lst_placements SET payment_intent = $2::text, updated_at = $3::timestamptz
  WHERE id = $1::bigint AND payment_intent = ''`
 
+// paidMismatchSQL keeps the intent of a payment that does not match our row
+// and ends the hold, so the admin shows it as paid-not-placed and Refund works.
+const paidMismatchSQL = `UPDATE lst_placements SET payment_intent = $2::text, updated_at = $3::timestamptz,
+ status = CASE WHEN status = 'held' THEN 'cancelled' ELSE status END
+ WHERE id = $1::bigint AND payment_intent = ''`
+
 const sessionEndedSQL = `UPDATE lst_placements SET status = 'cancelled', updated_at = $3::timestamptz
  WHERE id = $1::bigint AND status = 'held' AND session_id = $2::text`
 
@@ -177,6 +183,11 @@ func placementEffect(typ, payStatus string, row *sessionPlacement, sessionID, in
 	case payStatus != "paid":
 		return "pending", nil
 	case amount != row.AmountMinor || !strings.EqualFold(currency, row.Currency) || !stripeIDRe.MatchString(intent):
+		if stripeIDRe.MatchString(intent) {
+			if _, err := dbExecN(paidMismatchSQL, row.ID, intent, at); err != nil {
+				return "", err
+			}
+		}
 		logID("placement amount mismatch", id)
 		return "mismatch", nil
 	}
