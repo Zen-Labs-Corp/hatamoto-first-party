@@ -24,6 +24,7 @@ type alertFilters struct {
 	Q       map[string]string `json:"q"`
 	IAT     int64             `json:"iat"`
 	QFields []string          `json:"q_fields,omitempty"` // only when not the default
+	QAttrs  []string          `json:"q_attrs,omitempty"`  // only when the section had q_attrs
 }
 
 // alertFilter is one filter the visitor used. Value is the typed option value
@@ -68,6 +69,9 @@ func snapshot(path string, spec searchSpec, q searchQuery, areas []option, s set
 		if qf := qFieldsOrDefault(spec.QFields); !slices.Equal(qf, []string{"address"}) {
 			a.QFields = qf
 		}
+		if len(spec.QAttrs) > 0 {
+			a.QAttrs = slices.Clone(spec.QAttrs)
+		}
 	}
 	a.Title = alertTitle(spec, q, areas, s)
 	return a
@@ -101,6 +105,7 @@ func (a alertFilters) spec() (searchSpec, searchQuery) {
 	}
 	q.Q = a.Q["q"]
 	spec.QFields = parseQFields(anySlice(a.QFields))
+	spec.QAttrs = parseQAttrs(anySlice(a.QAttrs))
 	return spec, q
 }
 

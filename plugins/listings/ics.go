@@ -48,7 +48,8 @@ func fold(line string) string {
 
 // writeAppointmentICS renders one confirmed appointment as a calendar with one
 // event of half an hour, CRLF line ends. It carries the entry name and address
-// only: no link and nothing the enquirer typed.
+// only, plus the kind id (bounded by kindRe) in the title: no link and no
+// free text the enquirer typed.
 func writeAppointmentICS(id int64, at time.Time, label, name, location string, stamp time.Time) string {
 	var out strings.Builder
 	line := func(s string) {

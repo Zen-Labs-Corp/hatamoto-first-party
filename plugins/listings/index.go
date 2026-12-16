@@ -159,18 +159,33 @@ func rowPhoto(attrs map[string]any) string {
 	return sitePath(p)
 }
 
-// bodyKeys are the attributes that hold an entry's body; never stored.
+// maxBodyFacetBytes caps a body-key value kept as a facet: only a short label.
+const maxBodyFacetBytes = 64
+
+// bodyKeys are the attributes that hold an entry's body; not stored as facets
+// unless the value is a short plain label (see keepBodyKey).
 var bodyKeys = map[string]bool{"content": true, "body": true, "page_doc": true, "page_sections": true, "excerpt": true}
 
+// keepBodyKey reports whether a body-key value is a short plain string (a
+// label such as a style name), not rich text: at most 64 bytes, no '<', no
+// line break. page_doc and page_sections are never kept.
+func keepBodyKey(k string, v any) bool {
+	if k == "page_doc" || k == "page_sections" {
+		return false
+	}
+	s, ok := v.(string)
+	return ok && s != "" && len(s) <= maxBodyFacetBytes && !strings.ContainsAny(s, "<\n\r")
+}
+
 // facetsFor keeps the small attributes of an entry for filters: not the body
-// keys, and not a value whose encoding is over maxFacetBytes (such a value is
+// keys (unless a short plain label), and not a value whose encoding is over maxFacetBytes (such a value is
 // dropped, not cut). The drop keys (the coordinate attributes) are never kept:
 // a facet is readable by every filter, and an area entry must not leak its
 // exact point. At most maxFacetKeys keys are kept, in name order.
 func facetsFor(attrs map[string]any, drop ...string) map[string]any {
 	keys := make([]string, 0, len(attrs))
 	for k := range attrs {
-		if !bodyKeys[k] && !slices.Contains(drop, k) {
+		if (!bodyKeys[k] || keepBodyKey(k, attrs[k])) && !slices.Contains(drop, k) {
 			keys = append(keys, k)
 		}
 	}

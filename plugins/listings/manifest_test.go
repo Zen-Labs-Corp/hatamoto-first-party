@@ -167,8 +167,8 @@ func TestManifest(t *testing.T) {
 	if m.UI.Title != "Listings" || !slices.Equal(m.UI.Roles, []string{"owner", "editor"}) {
 		t.Errorf("ui = %+v", m.UI)
 	}
-	if len(m.Cron) != 3 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "geocode" || m.Cron[1].Every != "5m" || m.Cron[2].Name != "alerts" || m.Cron[2].Every != "15m" {
-		t.Errorf("cron = %+v, want maintain every 1h, geocode every 5m and alerts every 15m", m.Cron)
+	if len(m.Cron) != 4 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "geocode" || m.Cron[1].Every != "5m" || m.Cron[2].Name != "alerts" || m.Cron[2].Every != "15m" || m.Cron[3].Name != "catchup" || m.Cron[3].Every != "1m" {
+		t.Errorf("cron = %+v, want maintain every 1h, geocode every 5m, alerts every 15m and catchup every 1m", m.Cron)
 	}
 	if len(m.Limits.HookTimeouts) != 4 || m.Limits.HookTimeouts["form.submitted"] != 9000 || m.Limits.HookTimeouts["render.page"] != 500 || m.Limits.HookTimeouts["builder.data"] != 500 {
 		t.Errorf("hook_timeouts_ms = %v, want form.submitted 9000, render.page 500, on_cron_geocode and builder.data 500", m.Limits.HookTimeouts)

@@ -10,6 +10,20 @@ import (
 
 const alertLinkBase = "/p/listings/alerts/"
 
+// maxListUnsubscribe is the host's cap on a List-Unsubscribe value.
+const maxListUnsubscribe = 900
+
+// unsubscribeHeader is the List-Unsubscribe header of a recurring alert mail:
+// the unsubscribe link of the mail body, only for an https origin (the host
+// refuses anything else, and a refused header would drop the mail).
+func unsubscribeHeader(origin string, a alertRef) map[string]string {
+	v := "<" + origin + alertLinkBase + "unsubscribe/" + a.Token + ">"
+	if !strings.HasPrefix(origin, "https://") || len(v) > maxListUnsubscribe {
+		return nil
+	}
+	return map[string]string{"List-Unsubscribe": v}
+}
+
 // maxDigestCards is how many entries one digest shows; the rest is a count
 // with a link to the search.
 const maxDigestCards = 12
@@ -120,7 +134,7 @@ func renewalMail(origin string, a alertRef) outMail {
 	text, html := alertBody(origin, a, "Keep your alert: "+a.Title,
 		"You have had this alert for a year. Confirm to keep it, or it will be deleted in 14 days.",
 		"Keep this alert", origin+alertLinkBase+"confirm/"+a.Token, nil, 0)
-	return outMail{To: a.Email, Subject: "Keep your alert: " + a.Title, Text: text, HTML: html}
+	return outMail{To: a.Email, Subject: "Keep your alert: " + a.Title, Text: text, HTML: html, Headers: unsubscribeHeader(origin, a)}
 }
 
 // digestMail lists new matches, price reductions and back-on-market entries.
@@ -138,5 +152,5 @@ func digestMail(origin string, a alertRef, items []alertItem, more int) outMail 
 		}
 	}
 	text, html := alertBody(origin, a, subject, a.Title, "", "", items, more)
-	return outMail{To: a.Email, Subject: subject, Text: text, HTML: html}
+	return outMail{To: a.Email, Subject: subject, Text: text, HTML: html, Headers: unsubscribeHeader(origin, a)}
 }

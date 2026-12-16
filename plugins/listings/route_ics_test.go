@@ -124,3 +124,25 @@ func TestICSRouteBadTokenWritesNothing(t *testing.T) {
 		t.Errorf("work for a bad token: kv %d db %d", len(h.kvCalls), len(h.dbCalls()))
 	}
 }
+
+func TestICSSummaryUsesTheKind(t *testing.T) {
+	for kind, want := range map[string]string{
+		"site_visit": "SUMMARY:Site visit: 4 Orchard Row",
+		"viewing":    "SUMMARY:Viewing: 4 Orchard Row",
+		"":           "SUMMARY:Viewing: 4 Orchard Row",
+		"info":       "SUMMARY:Viewing: 4 Orchard Row",
+		"offer":      "SUMMARY:Viewing: 4 Orchard Row",
+	} {
+		row := strings.Replace(icsRow, `"name"`, `"kind":"`+kind+`","name"`, 1)
+		h, tok := icsHost(t, row)
+		res := icsGet(http.MethodGet, tok)
+		if res.Status != http.StatusOK || !strings.Contains(res.Body, want) {
+			t.Errorf("kind %q: %d %q, want %s", kind, res.Status, res.Body, want)
+		}
+		for _, c := range h.dbCalls() {
+			if len(c.args) != 1 || c.args[0] != "5" {
+				t.Errorf("args = %v", c.args)
+			}
+		}
+	}
+}

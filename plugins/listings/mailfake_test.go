@@ -28,7 +28,7 @@ func newMailHost(t *testing.T) *mailHost {
 		}
 		a, _ := args.(map[string]any)
 		for k := range a {
-			if k != "to" && k != "subject" && k != "text" && k != "html" {
+			if k != "to" && k != "subject" && k != "text" && k != "html" && k != "headers" {
 				t.Errorf("mail.send got the key %q", k)
 			}
 		}
@@ -40,7 +40,11 @@ func newMailHost(t *testing.T) *mailHost {
 		subject, _ := a["subject"].(string)
 		text, _ := a["text"].(string)
 		html, _ := a["html"].(string)
-		h.sent = append(h.sent, outMail{to[0], subject, text, html})
+		headers, _ := a["headers"].(map[string]string)
+		if _, ok := a["headers"]; ok && len(headers) == 0 {
+			t.Errorf("mail.send got empty headers: %v", a["headers"])
+		}
+		h.sent = append(h.sent, outMail{To: to[0], Subject: subject, Text: text, HTML: html, Headers: headers})
 		if h.sendErr != nil {
 			return h.sendErr(len(h.sent))
 		}

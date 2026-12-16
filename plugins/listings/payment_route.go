@@ -167,7 +167,7 @@ func serveCredit(q func(string) string, s settings) sdk.HTTPResponse {
 	}
 }
 
-// creditPage renders the example: the headline line and the eleven items all
+// creditPage renders the example: the headline line and the items (nine, plus the last and final payments when they apply) all
 // in one style, then the statement. Every value is escaped; the host sandbox
 // allows inline style but no script and no form.
 func creditPage(ex creditExample, ch creditChoice, currency, statement, back string) string {

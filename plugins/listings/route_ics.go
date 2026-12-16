@@ -35,9 +35,10 @@ func serveICS(r sdk.HTTPRequest) sdk.HTTPResponse {
 		Status      string         `json:"status"`
 		ConfirmedAt *time.Time     `json:"confirmed_at"`
 		Name        string         `json:"name"`
+		Kind        string         `json:"kind"`
 		Facets      map[string]any `json:"facets"`
 	}
-	err = dbJSON(`SELECT jsonb_build_object('status', e.status, 'confirmed_at', e.confirmed_at, 'name', COALESCE(li.name, ''),
+	err = dbJSON(`SELECT jsonb_build_object('status', e.status, 'kind', e.kind, 'confirmed_at', e.confirmed_at, 'name', COALESCE(li.name, ''),
  'facets', COALESCE(li.facets, '{}'::jsonb)) FROM lst_enquiries e LEFT JOIN lst_entries li ON li.entity_id = e.entity_id WHERE e.id = $1::bigint`, &row, strconv.FormatInt(id, 10))
 	switch {
 	case err == errNoRows:
@@ -54,7 +55,11 @@ func serveICS(r sdk.HTTPRequest) sdk.HTTPResponse {
 			where = append(where, v)
 		}
 	}
-	body := writeAppointmentICS(id, *row.ConfirmedAt, s.VisitLabel, plainText(row.Name, false), strings.Join(where, ", "), now())
+	label := s.VisitLabel
+	if row.Kind != "" && !realtyKind(row.Kind) {
+		label = kindLabel(s, row.Kind)
+	}
+	body := writeAppointmentICS(id, *row.ConfirmedAt, label, plainText(row.Name, false), strings.Join(where, ", "), now())
 	return sdk.HTTPResponse{Status: http.StatusOK, Headers: map[string]string{
 		"Content-Type":        "text/calendar; charset=utf-8",
 		"Content-Disposition": `attachment; filename="appointment-` + strconv.FormatInt(id, 10) + `.ics"`,

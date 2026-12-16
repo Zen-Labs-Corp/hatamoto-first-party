@@ -134,9 +134,32 @@ func TestSnapshotRealtyHasNoDirectoryFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{`"desc"`, `"q_fields"`} {
+	for _, k := range []string{`"desc"`, `"q_fields"`, `"q_attrs"`} {
 		if strings.Contains(string(raw), k) {
 			t.Errorf("snapshot holds %s: %s", k, raw)
 		}
+	}
+}
+
+func TestSnapshotKeepsQAttrs(t *testing.T) {
+	spec, q, areas, s := alertFixture(t)
+	spec.QAttrs = []string{"style"}
+	a := snapshot("/buy", spec, q, areas, s)
+	raw, err := json.Marshal(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back alertFilters
+	if err := json.Unmarshal(raw, &back); err != nil {
+		t.Fatal(err)
+	}
+	spec2, q2 := back.spec()
+	w1, args1 := alertWhere(spec, q, s)
+	w2, args2 := alertWhere(spec2, q2, s)
+	if len(back.QAttrs) != 1 || w1 != w2 || len(args1) != len(args2) {
+		t.Fatalf("q_attrs lost: %v\n%s\n%s", back.QAttrs, w1, w2)
+	}
+	if !strings.Contains(w1, "COALESCE(facets ->> ") || len(args1) < 9 {
+		t.Errorf("fixture does not search the attribute: %s", w1)
 	}
 }

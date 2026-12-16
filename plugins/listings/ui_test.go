@@ -84,7 +84,7 @@ func TestUIHasTabsAndColumns(t *testing.T) {
 	if m := regexp.MustCompile(`<button id="tab-enquiries"[^>]*>`).FindString(html); m == "" || strings.Contains(m, "disabled") {
 		t.Errorf("tab-enquiries must be enabled: %q", m)
 	}
-	for _, h := range []string{"Entry", "Status", "Price", "Days listed", "Enquiries", "Viewings", "Alert matches", "State", "Attempts", "Next try"} {
+	for _, h := range []string{"Entry", "Status", "Price", "Days listed", "Enquiries", "Booked", "Alert matches", "State", "Attempts", "Next try"} {
 		if !strings.Contains(html, "<th>"+h+"</th>") {
 			t.Errorf("ui/index.html lacks the %q column", h)
 		}

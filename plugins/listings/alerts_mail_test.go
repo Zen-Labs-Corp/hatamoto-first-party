@@ -83,3 +83,40 @@ func TestDigestSubjectsAndCards(t *testing.T) {
 		t.Errorf("text %q", m.Text)
 	}
 }
+
+func TestRecurringAlertMailsCarryListUnsubscribe(t *testing.T) {
+	items := []alertItem{{Card: card{Name: "7 Quay Street"}, Kind: "new"}}
+	want := map[string]string{"List-Unsubscribe": "<" + testManage + ">"}
+	for name, m := range map[string]outMail{
+		"digest":  digestMail("https://shop.example", testAlert, items, 0),
+		"renewal": renewalMail("https://shop.example", testAlert),
+	} {
+		if len(m.Headers) != 1 || m.Headers["List-Unsubscribe"] != want["List-Unsubscribe"] {
+			t.Errorf("%s: headers = %v", name, m.Headers)
+		}
+	}
+	for name, m := range map[string]outMail{
+		"http digest":  digestMail("http://shop.example", testAlert, items, 0),
+		"http renewal": renewalMail("http://shop.example", testAlert),
+		"long origin":  digestMail("https://"+strings.Repeat("a", 900)+".example", testAlert, items, 0),
+		"confirm":      alertConfirmMail("https://shop.example", testAlert),
+	} {
+		if m.Headers != nil {
+			t.Errorf("%s: headers = %v", name, m.Headers)
+		}
+	}
+}
+
+func TestSendMailPassesHeadersOnlyWhenSet(t *testing.T) {
+	h := newMailHost(t)
+	items := []alertItem{{Card: card{Name: "7 Quay Street"}, Kind: "new"}}
+	if err := sendMail(digestMail("https://shop.example", testAlert, items, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if err := sendMail(outMail{To: "jo@example.com", Subject: "s", Text: "t", HTML: "<p>t</p>"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.sent) != 2 || h.sent[0].Headers["List-Unsubscribe"] != "<"+testManage+">" || h.sent[1].Headers != nil {
+		t.Fatalf("sent = %+v", h.sent)
+	}
+}

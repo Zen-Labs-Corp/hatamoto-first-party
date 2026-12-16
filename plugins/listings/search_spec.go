@@ -94,6 +94,7 @@ type searchSpec struct {
 	Ratings     bool     // cards show the rating (prop ratings)
 	RankingPath string   // site path of the page that explains the ranking (text.ranking_path)
 	QFields     []string // columns the search text looks at: address, name, text
+	QAttrs      []string // entry attributes the search text also looks at (prop q_attrs), dotted paths
 	NearMe      bool     // the form offers the near-me button (prop near)
 	Units       string   // distance unit on cards: km or mi (prop units)
 }
@@ -125,6 +126,7 @@ func parseSpec(content map[string]any, s settings) searchSpec {
 		Text: map[string]string{}, Qualifiers: map[string]string{}, Periods: map[string]string{}}
 	spec.Filters = parseFilters(content["filters"])
 	spec.QFields = parseQFields(content["q_fields"])
+	spec.QAttrs = parseQAttrs(content["q_attrs"])
 	spec.Ratings = content["ratings"] == true
 	spec.NearMe = content["near"] == true
 	spec.Units = "km"
@@ -360,6 +362,26 @@ func parseQFields(v any) []string {
 	}
 	if len(out) == 0 {
 		return []string{"address"}
+	}
+	return out
+}
+
+// maxQAttrs bounds the q_attrs prop.
+const maxQAttrs = 6
+
+// parseQAttrs reads the q_attrs prop: up to 6 distinct valid dotted attribute
+// paths, in order; anything else is skipped.
+func parseQAttrs(v any) []string {
+	var out []string
+	list, _ := v.([]any)
+	for _, x := range list {
+		a, _ := x.(string)
+		if _, ok := parsePath(a); ok && !slices.Contains(out, a) {
+			out = append(out, a)
+			if len(out) == maxQAttrs {
+				break
+			}
+		}
 	}
 	return out
 }
