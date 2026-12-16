@@ -150,3 +150,32 @@ func TestPGPostDeleteDropsExpiryAndClosesRows(t *testing.T) {
 		t.Errorf("finished row is %s", st)
 	}
 }
+
+// A post nobody staged (held for the owner) or an entry that is already
+// indexed or only updated never becomes the entry of a post, whatever its slug.
+func TestPGPostNotLinkedFromHeldOrUpdatedEntry(t *testing.T) {
+	e := openPG(t)
+	c := pgContributor(t, e, "a@example.com")
+	pgLiveEntity(e, "listing", map[string]any{"status": "open"})
+
+	held := pgPost(t, e, c, "waiting_review", "Joes Pizza")
+	seed(t, e, `UPDATE lst_pending SET reason = 'first_post' WHERE id = $1`, held)
+	firePost(t, "h1", "listing", entrySlug("Joes Pizza", held))
+
+	ready := pgPost(t, e, c, "ready", "Night Baker")
+	fire(t, sdk.EntityUpdated, sdk.EntityEvent{ID: "h2", SchemaSlug: "listing", Slug: entrySlug("Night Baker", ready), Status: "published"})
+
+	indexed := pgPost(t, e, c, "ready", "Old Bakery")
+	seedEntry(t, e, entrySeed{id: "h3"})
+	firePost(t, "h3", "listing", entrySlug("Old Bakery", indexed))
+
+	if n := count(t, e, `SELECT count(*) FROM lst_entry_expiry`); n != 0 {
+		t.Errorf("expiry rows = %d", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_claims`); n != 0 {
+		t.Errorf("claims = %d", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_pending WHERE state IN ('ready', 'waiting_review')`); n != 3 {
+		t.Errorf("open posts = %d", n)
+	}
+}
