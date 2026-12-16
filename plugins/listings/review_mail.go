@@ -55,3 +55,38 @@ func reviewRemovedMail(to, entryName, reasons string) outMail {
 	body := `<p>Your review of ` + html.EscapeString(name) + ` was not published.</p><p>The reason: ` + html.EscapeString(reasons) + `</p>`
 	return outMail{To: to, Subject: "Your review was not published", Text: text, HTML: body}
 }
+
+// reportDecisionMail tells the reporter and the reviewer what the site owner
+// decided about a report and why. status is "kept" or "removed"; the reasons
+// are the owner's words. It names neither party's address.
+func reportDecisionMail(to, entryName, status, reasons string) outMail {
+	name := plainText(entryName, false)
+	reasons = plainText(reasons, true)
+	what := "it stays as it is"
+	if status == "removed" {
+		what = "it was removed"
+	}
+	line := "The site owner decided on the report about a review of " + name + ": " + what + "."
+	text := line + "\n\nThe reasons: " + reasons + "\n"
+	body := "<p>" + html.EscapeString(line) + "</p><p>The reasons: " + html.EscapeString(reasons) + "</p>"
+	return outMail{To: to, Subject: "Decision on a report about a review of " + name, Text: text, HTML: body}
+}
+
+// proofRequestMail asks a reviewer for something that shows the visit. The
+// host allows no Reply-To, so the owner's address, when set, is in the text.
+// It names no reporter.
+func proofRequestMail(to, entryName, message, ownerEmail string) outMail {
+	name := plainText(entryName, false)
+	line := "Someone reported your review of " + name + ". Please reply to this email with something that shows your visit (for example a receipt). The site owner decides."
+	if ownerEmail != "" {
+		line += " You can also write to " + ownerEmail + "."
+	}
+	message = plainText(message, true)
+	text := line + "\n"
+	body := "<p>" + html.EscapeString(line) + "</p>"
+	if message != "" {
+		text += "\nMessage from the site owner: " + message + "\n"
+		body += "<p>Message from the site owner: " + html.EscapeString(message) + "</p>"
+	}
+	return outMail{To: to, Subject: "Please show your visit to " + name, Text: text, HTML: body}
+}

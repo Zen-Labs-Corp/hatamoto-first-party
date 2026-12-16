@@ -239,6 +239,20 @@
     },
     {
       "method": "GET",
+      "path": "/admin/reports",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/reports/{id}/{action}",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/admin/alerts",
       "roles": [
         "owner"
