@@ -105,9 +105,14 @@ func (d *drain) one(r queued) bool {
 	if host == "" {
 		host = d.s.SiteHost
 	}
+	if host == "" {
+		_, _ = kvGet("ua_host", &host)
+	}
 	reqURL, headers, ok := geocodeRequest(d.s, r.Address, host)
 	if !ok {
-		return true // waits for a key or a host
+		// Waits for a key or a host. Step aside so it cannot hold the head of the queue.
+		dbExecQuiet(`UPDATE lst_geocode_queue SET next_at = now() + interval '15 minutes' WHERE subject = $1 AND address_hash = $2`, r.Subject, r.AddressHash)
+		return true
 	}
 	d.pace()
 	left := d.deadline.Sub(now())

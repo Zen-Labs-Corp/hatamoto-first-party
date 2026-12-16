@@ -223,7 +223,30 @@ func TestDrainKeyedProviderWithoutKeyWaits(t *testing.T) {
 	h := newDrainHost(t, "maptiler", row(1))
 	h.settings = `{"geocoder":"maptiler"}`
 	run(t)
-	if len(h.fetches) != 0 || len(h.sqls("DELETE")) != 0 || len(h.sqls("UPDATE")) != 0 {
+	if len(h.fetches) != 0 || len(h.sqls("DELETE")) != 0 || len(h.sqls("UPDATE")) != 1 {
+		t.Errorf("fetches %d calls %+v", len(h.fetches), h.calls)
+	}
+}
+
+func TestDrainRowWithoutHostUsesSavedUAHost(t *testing.T) {
+	r := row(1)
+	r.UAHost = ""
+	h := newDrainHost(t, "nominatim", r)
+	h.settings = `{"geocoder":"nominatim"}`
+	h.kv["ua_host"] = json.RawMessage(`"saved.test"`)
+	run(t)
+	if len(h.fetches) != 1 || !strings.Contains(h.fetches[0]["headers"].(map[string]string)["User-Agent"], "saved.test") {
+		t.Errorf("fetches = %v", h.fetches)
+	}
+}
+
+func TestDrainUnsendableRowStepsAside(t *testing.T) {
+	r := row(1)
+	r.UAHost = ""
+	h := newDrainHost(t, "nominatim", r)
+	h.settings = `{"geocoder":"nominatim"}`
+	run(t)
+	if len(h.fetches) != 0 || len(h.sqls("UPDATE lst_geocode_queue SET next_at")) != 1 {
 		t.Errorf("fetches %d calls %+v", len(h.fetches), h.calls)
 	}
 }
