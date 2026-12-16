@@ -238,3 +238,26 @@ func TestSitePathAndRowPhoto(t *testing.T) {
 		t.Errorf("rowFor path/photo = %q %q", r.Path, r.Photo)
 	}
 }
+
+func TestFacetsForKeepsShortPlainBodyLabel(t *testing.T) {
+	got := facetsFor(map[string]any{"body": "Compact", "excerpt": "Tall", "content": "Wide"})
+	if got["body"] != "Compact" || got["excerpt"] != "Tall" || got["content"] != "Wide" {
+		t.Errorf("short labels dropped: %v", got)
+	}
+	for name, v := range map[string]any{
+		"html":    "<p>Long rich text</p>",
+		"long":    strings.Repeat("a", 65),
+		"newline": "a\nb",
+		"number":  12,
+		"object":  map[string]any{"a": "b"},
+		"empty":   "",
+	} {
+		if _, ok := facetsFor(map[string]any{"body": v})["body"]; ok {
+			t.Errorf("%s: body kept", name)
+		}
+	}
+	got = facetsFor(map[string]any{"page_doc": "Compact", "page_sections": "Compact"})
+	if len(got) != 0 {
+		t.Errorf("page keys kept: %v", got)
+	}
+}
