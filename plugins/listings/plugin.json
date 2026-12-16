@@ -167,6 +167,10 @@
     {
       "name": "alerts",
       "every": "15m"
+    },
+    {
+      "name": "catchup",
+      "every": "1m"
     }
   ],
   "funcs": [

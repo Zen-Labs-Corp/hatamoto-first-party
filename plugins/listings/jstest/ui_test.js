@@ -384,6 +384,7 @@ async function alertsTab() {
   // never reconciled
   ctx = await load(() => reply(200, { ...PAGE, last_reconciled: null }));
   assert.ok(textOf(ctx.els["#footer"]).includes(ctx.api.STRINGS.never));
+  assert.match(textOf(ctx.els["#footer"]), /within a few minutes/);
   assert.ok(!/index last reconciled/.test(textOf(ctx.els["#footer"])));
 
   // empty index

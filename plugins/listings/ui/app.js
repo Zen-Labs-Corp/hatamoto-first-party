@@ -13,7 +13,7 @@ const STRINGS = {
   was: "was",
   showing: (n, m) => `Showing ${n} of ${m}`,
   reconciled: "index last reconciled",
-  never: "Not reconciled yet: the index fills within the hour or after an import",
+  never: "Not reconciled yet: the index fills within a few minutes or after an import",
   csvHint: "The frame cannot download. Select the address, copy it and open it in a new tab.",
   editHint: "Open this entry in Content. Entry id:",
   noAlerts: "No alerts yet.",
