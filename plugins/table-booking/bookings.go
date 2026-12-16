@@ -152,7 +152,9 @@ func refPrefix(venue string) string {
 // booking's claims_taken is the number of claims actually stamped: a lapsed
 // hold whose cells a newer hold took over stamps fewer, and the named CHECK
 // tb_bookings_taken_chk aborts the whole statement. Nothing is half
-// confirmed. When no hold row is found (another confirm or a release
+// confirmed. An existing guest (same email) keeps the stored name, phone and
+// news consent, because the visitor does not prove they own the address: only
+// empty name and phone are filled. When no hold row is found (another confirm or a release
 // finished first) nothing changes and the outcome is "none"; the caller
 // reads the booking then, because this statement's snapshot cannot tell.
 // Arguments: $1 booking, $2 name, $3 email, $4 phone, $5 news, $6 consent
@@ -162,10 +164,9 @@ func refPrefix(venue string) string {
 const confirmSQL = `WITH h AS (SELECT id FROM tb_holds WHERE id = (SELECT hold_id FROM tb_bookings WHERE id = $1::bigint AND status = 'held') FOR UPDATE),
 g AS (INSERT INTO tb_guests (email, name, phone, news_opt_in, news_consent_at, news_consent_text)
   SELECT lower($3::text), $2::text, NULLIF($4::text, ''), $5::bool, CASE WHEN $5::bool THEN now() END, CASE WHEN $5::bool THEN $6::text END FROM h
-  ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, phone = EXCLUDED.phone, updated_at = now(),
-    news_opt_in = tb_guests.news_opt_in OR EXCLUDED.news_opt_in,
-    news_consent_at = CASE WHEN EXCLUDED.news_opt_in THEN EXCLUDED.news_consent_at ELSE tb_guests.news_consent_at END,
-    news_consent_text = CASE WHEN EXCLUDED.news_opt_in THEN EXCLUDED.news_consent_text ELSE tb_guests.news_consent_text END
+  ON CONFLICT (email) DO UPDATE SET updated_at = now(),
+    name = COALESCE(NULLIF(tb_guests.name, ''), EXCLUDED.name),
+    phone = COALESCE(NULLIF(tb_guests.phone, ''), EXCLUDED.phone)
   RETURNING id),
 c AS (UPDATE tb_table_claims SET booking_id = $1::bigint, hold_id = NULL
   WHERE hold_id = (SELECT id FROM h) AND booking_id IS NULL RETURNING 1),

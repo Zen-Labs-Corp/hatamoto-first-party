@@ -241,3 +241,30 @@ func TestTokensHashedAtRestPG(t *testing.T) {
 		t.Error("the note is stored in the clear")
 	}
 }
+
+func TestConfirmKeepsExistingGuestPG(t *testing.T) {
+	e := openPG(t)
+	id := newGuestPG(t, e, 2)
+	book := func(g guestIn) {
+		t.Helper()
+		res, err := hold(dinnerReq("19:00", 2, id))
+		if err != nil || res.Status != "held" {
+			t.Fatalf("hold = %+v, %v", res, err)
+		}
+		b, _ := bookingByToken(res.Secret, "manage")
+		if out, err := confirm(b, res.Secret, g); err != nil || out != "confirmed" && out != "confirmed_no_note" {
+			t.Fatalf("confirm = %q, %v", out, err)
+		}
+	}
+	book(guestIn{Name: "Ana Reis", Email: "ana@example.com", Phone: "+351 912 345 678", Occasion: "birthday"})
+	book(guestIn{Name: "Mallory", Email: "ana@example.com", Phone: "", Occasion: "birthday", News: true})
+	if n := count(t, e, `SELECT count(*) FROM tb_guests WHERE name = 'Ana Reis' AND phone = '+351 912 345 678'`); n != 1 {
+		t.Errorf("guest name or phone was overwritten")
+	}
+	if n := count(t, e, `SELECT count(*) FROM tb_guests WHERE news_opt_in OR news_consent_at IS NOT NULL OR news_consent_text IS NOT NULL`); n != 0 {
+		t.Errorf("consent was recorded for an address the visitor did not prove")
+	}
+	if n := count(t, e, `SELECT count(*) FROM tb_bookings WHERE name = 'Mallory' AND status = 'confirmed'`); n != 1 {
+		t.Errorf("the booking must keep its own name")
+	}
+}
