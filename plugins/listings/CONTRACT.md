@@ -316,4 +316,4 @@ Appended by the facets phase; these rows add to section 5 and change none of the
 | filter `attr` | dotted path, 1 to 3 names | facets | from section props only; each name `[a-z][a-z0-9_]{0,63}` |
 | filter props `step`, `option_text`, `thousands`, `pending` | text | facets | number step, label with `{v}` and `{n}`, one separator character, empty-choice label of a disabled child |
 | option markup | `data-parent` | facets | on every option of a dependent select; the select is `disabled` while its parent is empty; no script |
-| kv keys | `index_version`, `facets_<hash>` | facets | the index write counter and the cached option lists (one day) |
+| kv keys | `index_version`, `facets_<hash>` | facets | the index version token and the cached option lists (one day) |
