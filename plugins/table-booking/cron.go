@@ -108,6 +108,7 @@ func maintain() error {
 	batches("expired", dropExpiredSQL, batchSize)
 	batches("area_holds", dropPastHoldsSQL, batchSize)
 	batches("tokens", dropTokensSQL, batchSize)
+	giftUpkeep()
 	paymentsUpkeep(dl)
 	return nil
 }
