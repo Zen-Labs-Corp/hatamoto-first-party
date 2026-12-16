@@ -277,3 +277,96 @@ func TestJSONLDSettingsFailureLeavesDoc(t *testing.T) {
 		t.Errorf("%d db calls without settings", n)
 	}
 }
+
+// reviewsRow adds a reviews array of n rows, newest first, to an index row.
+func reviewsRow(row string, n int) string {
+	items := make([]string, n)
+	for i := range items {
+		items[i] = fmt.Sprintf(`{"id":%d,"p":"x","stars":%d,"public_name":"Reviewer %d","body":"Text %d","d":"2026-12-%02d"}`, n-i, 5-i%5, i, i, 20-i)
+	}
+	return strings.Replace(row, "{", `{"reviews":[`+strings.Join(items, ",")+`],`, 1)
+}
+
+func TestJSONLDReviewItems(t *testing.T) {
+	// A typed entry, a specific type and the listing path all carry the items.
+	for name, c := range map[string]struct {
+		row string
+		doc map[string]any
+	}{
+		"listing path":  {ldRowJSON("42500000", "available", "null", "null", "51.5", "-0.12", "area"), map[string]any{"@type": "WebPage"}},
+		"specific type": {ldRowJSON("42500000", "available", "null", "null", "51.5", "-0.12", "area"), map[string]any{"@type": "Product"}},
+		"typed entry":   {placeRow(`{"type":"Service"}`, "4.5", "7"), map[string]any{"@type": "WebPage"}},
+	} {
+		ldHost(t, reviewsRow(c.row, 5))
+		got := enrich(t, c.doc)
+		items, _ := got.Doc["review"].([]any)
+		if len(items) != 5 {
+			t.Fatalf("%s: %d review items in %v", name, len(items), got.Doc)
+		}
+		first := items[0].(map[string]any)
+		author := first["author"].(map[string]any)
+		rating := first["reviewRating"].(map[string]any)
+		if first["@type"] != "Review" || author["@type"] != "Person" || author["name"] != "Reviewer 0" || rating["ratingValue"] != float64(5) ||
+			rating["bestRating"] != float64(5) || rating["worstRating"] != float64(1) || first["datePublished"] != "2026-12-20" || first["reviewBody"] != "Text 0" {
+			t.Errorf("%s: first = %v", name, first)
+		}
+		if raw, _ := json.Marshal(got.Doc); strings.Contains(string(raw), "@example") || strings.Contains(string(raw), `"email"`) {
+			t.Errorf("%s: address in %s", name, raw)
+		}
+	}
+}
+
+func TestJSONLDReviewItemsCappedAndAdditive(t *testing.T) {
+	ldHost(t, reviewsRow(ldRowJSON("42500000", "available", "null", "null", "51.5", "-0.12", "area"), 8))
+	got := enrich(t, map[string]any{"@type": "Product"})
+	if items, _ := got.Doc["review"].([]any); len(items) != maxLDReviews {
+		t.Errorf("%d items, cap %d", len(items), maxLDReviews)
+	}
+	ldHost(t, reviewsRow(ldRowJSON("42500000", "available", "null", "null", "51.5", "-0.12", "area"), 3))
+	if got := enrich(t, map[string]any{"@type": "Product", "review": "mine"}); got.Doc["review"] != "mine" {
+		t.Error("own review replaced")
+	}
+	ldHost(t, ldRowJSON("42500000", "available", "null", "null", "51.5", "-0.12", "area"))
+	if _, ok := enrich(t, map[string]any{"@type": "Product"}).Doc["review"]; ok {
+		t.Error("review without rows")
+	}
+}
+
+func TestJSONLDReviewQueryReadsPublishedOnly(t *testing.T) {
+	h := ldHost(t, ldRowJSON("1", "available", "null", "null", "51.5", "-0.12", "area"))
+	enrich(t, map[string]any{})
+	sql := h.dbCalls()[0].sql
+	assertGuardWords(t, sql)
+	for _, want := range []string{"FROM lst_reviews", "status = 'published'", "ORDER BY published_at DESC, id DESC LIMIT 5"} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("SQL lacks %q", want)
+		}
+	}
+	for _, bad := range []string{"email", "manage_hash", "confirm_hash"} {
+		if strings.Contains(sql, bad) {
+			t.Errorf("SQL reads %q", bad)
+		}
+	}
+}
+
+func TestPGJSONLDReviewItems(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO lst_entries (entity_id, schema_slug, status, name, path) VALUES ('e1', 'listing', 'published', 'Cedar Hall', '/a')`)
+	for i := 1; i <= 6; i++ {
+		pgFuncReview(t, e, "e1", fmt.Sprintf("p%d@example.com", i), "published", fmt.Sprintf("Published %d", i), 1+i%5, i)
+	}
+	pgFuncReview(t, e, "e1", "held@example.com", "held", "Held text", 5, 0)
+	got := enrich(t, map[string]any{"@type": "Product"})
+	items, _ := got.Doc["review"].([]any)
+	if len(items) != 5 {
+		t.Fatalf("%d items: %v", len(items), got.Doc)
+	}
+	for i, it := range items {
+		if body := it.(map[string]any)["reviewBody"]; body != fmt.Sprintf("Published %d", i+1) {
+			t.Errorf("item %d = %v, newest first expected", i, body)
+		}
+	}
+	if raw, _ := json.Marshal(got.Doc); strings.Contains(string(raw), "Held text") || strings.Contains(string(raw), "@example") {
+		t.Errorf("held review or address in %s", raw)
+	}
+}

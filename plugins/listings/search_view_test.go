@@ -249,6 +249,15 @@ func TestReadQueryAcceptsMapView(t *testing.T) {
 	}
 }
 
+func TestSearchViewRatingRounds(t *testing.T) {
+	res := searchResult{Total: 1, Rows: []searchRow{{Name: "A", RatingAvg: f64p(4.25), RatingCount: 3}}}
+	on := viewSpec(t, map[string]any{"ratings": true})
+	c := cardsOf(searchView("/p", on, readQuery(nil, on, nil), res, nil, nil, false, defaultSettings(), false))
+	if c[0]["rating"] != "4.3" {
+		t.Errorf("4.25 shows %v, want 4.3", c[0]["rating"])
+	}
+}
+
 func TestSearchViewRatings(t *testing.T) {
 	res := searchResult{Total: 3, Rows: []searchRow{
 		{Name: "A", RatingAvg: f64p(4.26), RatingCount: 1234},

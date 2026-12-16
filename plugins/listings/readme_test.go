@@ -220,7 +220,7 @@ func TestReadmeAndChangelogCoverBlocks(t *testing.T) {
 
 // The 0.7.0 release is described: version, changelog, props, markup and kv keys.
 func TestReadmeAndChangelogCoverFacets(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.10.0" {
+	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -245,7 +245,7 @@ func TestReadmeAndChangelogCoverFacets(t *testing.T) {
 
 // The 0.8.0 release is described: version, changelog, settings, func and mode.
 func TestReadmeAndChangelogCoverFormsCredit(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.10.0" {
+	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -269,7 +269,7 @@ func TestReadmeAndChangelogCoverFormsCredit(t *testing.T) {
 // The 0.9.0 release is described: version, changelog and the README sections of
 // contributors, with the cookie, settings, job and migration named.
 func TestReadmeAndChangelogCoverContributors(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.10.0" {
+	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -352,7 +352,7 @@ func TestReadmeExplainsSuggestionColumns(t *testing.T) {
 }
 
 func TestReadmeAndChangelogCoverSuggestions(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.10.0" {
+	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -444,5 +444,85 @@ func TestReadmeAndChangelogCoverPlacements(t *testing.T) {
 	}
 	if !strings.Contains(readFile(t, "CONTRACT.md"), "\n## 22. Paid placements\n") {
 		t.Error("CONTRACT has no section 22")
+	}
+}
+
+// The 0.11.0 release is described: version, changelog and the README sections
+// of reviews, with the jobs, funcs, sections, routes and migration named.
+func TestReadmeAndChangelogCoverReviews(t *testing.T) {
+	if m := loadManifest(t); m.Version != "0.11.0" {
+		t.Fatalf("version = %s", m.Version)
+	}
+	log := readFile(t, "CHANGELOG.md")
+	if !strings.Contains(log, "\n## 0.11.0\n") || strings.Contains(log, "## Unreleased") {
+		t.Error("CHANGELOG has no 0.11.0 entry, or still has Unreleased")
+	}
+	for _, key := range []string{"review_hold", "review_min_chars", "review_max_chars", "review_confirm_hours", "reviews_per_visitor_day", "rating_avg", "rating_count", "aggregateRating", "`review`", "`rating`", "`reviews`", "listing_reviews", "`reviews` (every hour)", "10 new routes", "Adds migration `104`.", "No new permission."} {
+		if !strings.Contains(log, key) {
+			t.Errorf("CHANGELOG does not mention %s", key)
+		}
+	}
+	readme := readFile(t, "README.md")
+	for _, key := range []string{"## Reviews", "listing_reviews", "confirm link", "manage link", "review_hold", "Only the site owner removes", "review_dash_path", "lst_reviews", "56 KiB", "`rating <entry id>`"} {
+		if !strings.Contains(readme, key) {
+			t.Errorf("README does not mention %s", key)
+		}
+	}
+	contract := readFile(t, "CONTRACT.md")
+	if !strings.Contains(contract, "\n## 23. Reviews and reports\n") || !strings.Contains(contract, "POST /r/new") {
+		t.Error("CONTRACT has no section 23")
+	}
+}
+
+// Data kept names every column of the four review tables of migration 104
+// under the table's own paragraph.
+func TestReadmeExplainsReviewColumns(t *testing.T) {
+	sql, err := os.ReadFile("migrations/104_reviews.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, after, ok := strings.Cut(readFile(t, "README.md"), "\n## Data kept\n")
+	if !ok {
+		t.Fatal("README has no Data kept section")
+	}
+	section, _, _ := strings.Cut(after, "\n## ")
+	tables := []string{"lst_reviews", "lst_review_replies", "lst_review_reports", "lst_review_limits"}
+	cols := 0
+	for i, table := range tables {
+		start := strings.Index(section, "The table `"+table+"` ")
+		if start < 0 {
+			t.Fatalf("README Data kept has no paragraph for %s", table)
+		}
+		block := section[start:]
+		if i+1 < len(tables) {
+			if end := strings.Index(block, "The table `"+tables[i+1]+"` "); end > 0 {
+				block = block[:end]
+			}
+		} else if end := strings.Index(block, "\nRetention of review data"); end > 0 {
+			block = block[:end]
+		}
+		body := regexp.MustCompile(`(?s)CREATE TABLE ` + table + ` \((.*?)\n\);`).FindStringSubmatch(string(sql))
+		if body == nil {
+			t.Fatalf("no %s table in 104_reviews.sql", table)
+		}
+		for _, line := range strings.Split(body[1], "\n") {
+			f := strings.Fields(line)
+			if len(f) == 0 || f[0] == "PRIMARY" || f[0] == "CHECK" {
+				continue
+			}
+			cols++
+			col := strings.TrimSuffix(f[0], ",")
+			if !strings.Contains(block, "`"+col+"`") {
+				t.Errorf("README Data kept does not explain %s.%s", table, col)
+			}
+		}
+	}
+	if cols != 18+5+12+4 {
+		t.Errorf("columns parsed = %d, want 39", cols)
+	}
+	for _, word := range []string{"7 days", "12 months", "2 days", "never shown"} {
+		if !strings.Contains(section, word) {
+			t.Errorf("README Data kept lacks %q", word)
+		}
 	}
 }

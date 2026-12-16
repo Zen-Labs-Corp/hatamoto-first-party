@@ -59,7 +59,7 @@ const addressEntry = `{"id":"e1","schema_slug":"listing","name":"Orchard Row","s
 func TestHookPublishedQueuesGeocode(t *testing.T) {
 	h := hostWith(t, map[string]string{"e1": addressEntry})
 	fire(t, sdk.EntityPublished, event("e1", "listing", "published"))
-	if len(hookCalls(h)) != 2 || hookCalls(h)[0].sql != upsertSQL || hookCalls(h)[1].sql != enqueueSQL || hookCalls(h)[1].args[0] != "e1" {
+	if len(hookCalls(h)) != 3 || hookCalls(h)[0].sql != upsertSQL || hookCalls(h)[1].sql != syncRatingSQL || hookCalls(h)[2].sql != enqueueSQL || hookCalls(h)[2].args[0] != "e1" {
 		t.Fatalf("calls = %+v", hookCalls(h))
 	}
 }
@@ -102,7 +102,7 @@ func TestHookPublishedUpserts(t *testing.T) {
 	for _, hook := range []sdk.Action[sdk.EntityEvent]{sdk.EntityCreated, sdk.EntityPublished, sdk.EntityUpdated} {
 		h := hostWith(t, map[string]string{"e1": publishedEntry})
 		fire(t, hook, event("e1", "listing", "published"))
-		if len(hookCalls(h)) != 1 || hookCalls(h)[0].sql != upsertSQL {
+		if len(hookCalls(h)) != 2 || hookCalls(h)[0].sql != upsertSQL || hookCalls(h)[1].sql != syncRatingSQL || hookCalls(h)[1].args[0] != "e1" {
 			t.Fatalf("%s: calls = %+v", hook.Name, hookCalls(h))
 		}
 		var rows []entryRow
@@ -139,10 +139,10 @@ func TestHookReadSaysNotPublishedOrGone(t *testing.T) {
 func TestHookDeleted(t *testing.T) {
 	h := hostWith(t, nil)
 	fire(t, sdk.EntityDeleted, event("e1", "listing", "published"))
-	if len(h.calls) != 3 || h.calls[0].sql != dropMapPageSQL {
+	if len(h.calls) != 4 || h.calls[0].sql != deleteReviewsSQL || h.calls[0].args[0] != "e1" || h.calls[1].sql != dropMapPageSQL {
 		t.Fatalf("calls = %+v", h.calls)
 	}
-	assertDrop(t, h.calls[1:])
+	assertDrop(t, h.calls[2:])
 	if len(h.entityCalls) != 0 {
 		t.Error("entities.get called on delete")
 	}
@@ -153,6 +153,8 @@ const referencedSQL = `SELECT to_jsonb(EXISTS (SELECT 1 FROM lst_entries WHERE r
 // notReferenced answers the reference check with false.
 func notReferenced(c call) (string, error) { return "false", nil }
 
+const deleteReviewsSQL = "DELETE FROM lst_reviews WHERE entity_id = $1"
+
 const dropMapPageSQL = "DELETE FROM lst_map_pages WHERE entity_id = $1"
 
 // TestHookOtherTypesOnlyForgetTheMapPage: an entry of another type costs the
@@ -162,11 +164,16 @@ func TestHookOtherTypesOnlyForgetTheMapPage(t *testing.T) {
 		h := hostWith(t, map[string]string{"e1": publishedEntry})
 		h.answer = notReferenced
 		fire(t, hook, event("e1", "article", "published"))
+		calls := h.calls
 		wantCalls := 2
 		if hook == sdk.EntityDeleted {
-			wantCalls = 1 // a delete only forgets the map page
+			// a delete drops the reviews and forgets the map page
+			if len(calls) == 0 || calls[0].sql != deleteReviewsSQL {
+				t.Fatalf("%s: calls = %+v", hook.Name, calls)
+			}
+			calls, wantCalls = calls[1:], 1
 		}
-		if len(h.calls) != wantCalls || h.calls[0].sql != dropMapPageSQL || h.calls[0].args[0] != "e1" {
+		if len(calls) != wantCalls || calls[0].sql != dropMapPageSQL || calls[0].args[0] != "e1" {
 			t.Errorf("%s: calls = %+v", hook.Name, h.calls)
 		}
 		if len(h.entityCalls) != 0 || len(h.logs) != 0 || len(h.kvCalls) != 0 {
@@ -190,9 +197,9 @@ func TestHookConfiguredTypes(t *testing.T) {
 	h.answer = notReferenced
 	fire(t, sdk.EntityCreated, event("e1", "offer", "published"))
 	fire(t, sdk.EntityCreated, event("e2", "listing", "published"))
-	// e1 is upserted; e2 is of a type that is not indexed: it loses its map page and is checked for references
-	if len(hookCalls(h)) != 3 || hookCalls(h)[0].sql != upsertSQL || hookCalls(h)[1].sql != dropMapPageSQL || hookCalls(h)[1].args[0] != "e2" ||
-		hookCalls(h)[2].sql != referencedSQL {
+	// e1 is upserted and its rating re-derived; e2 is of a type that is not indexed: it loses its map page and is checked for references
+	if len(hookCalls(h)) != 4 || hookCalls(h)[0].sql != upsertSQL || hookCalls(h)[1].sql != syncRatingSQL || hookCalls(h)[2].sql != dropMapPageSQL || hookCalls(h)[2].args[0] != "e2" ||
+		hookCalls(h)[3].sql != referencedSQL {
 		t.Fatalf("calls = %+v", hookCalls(h))
 	}
 }
@@ -238,7 +245,7 @@ func TestHookSettingsErrorFailsOpen(t *testing.T) {
 		return orig(fn, args, out)
 	}
 	fire(t, sdk.EntityCreated, event("e1", "listing", "published"))
-	if len(hookCalls(h)) != 1 { // defaults apply: the type listing is indexed
+	if len(hookCalls(h)) != 2 { // defaults apply: the type listing is indexed (upsert and rating)
 		t.Fatalf("calls = %+v", hookCalls(h))
 	}
 }
@@ -246,7 +253,7 @@ func TestHookSettingsErrorFailsOpen(t *testing.T) {
 func TestHookWritesTheEntityVersion(t *testing.T) {
 	h := hostWith(t, map[string]string{"e1": strings.Replace(publishedEntry, `{`, `{"version":7,`, 1)})
 	fire(t, sdk.EntityUpdated, event("e1", "listing", "published"))
-	if len(hookCalls(h)) != 1 || !strings.Contains(hookCalls(h)[0].args[0].(string), `"version":7`) {
+	if len(hookCalls(h)) != 2 || !strings.Contains(hookCalls(h)[0].args[0].(string), `"version":7`) {
 		t.Fatalf("calls = %+v", hookCalls(h))
 	}
 	if !strings.Contains(upsertSQL, "EXCLUDED.version >= le.version") {

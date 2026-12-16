@@ -154,7 +154,7 @@ func TestFeaturedCapFromSettingAndDBError(t *testing.T) {
 
 func TestPlacedEntriesCachesSiteList(t *testing.T) {
 	h := featuredHost(t, featuredRows)
-	blk := sdk.Block{ID: "pe", Type: placedType, Content: map[string]any{"limit": 2.0, "text": map[string]any{"ranking": "How results are ranked", "ranking_path": "/ranking"}}}
+	blk := sdk.Block{ID: "pe", Type: plansType, Content: map[string]any{"kind": "site", "limit": 2.0, "text": map[string]any{"ranking": "How results are ranked", "ranking_path": "/ranking"}}}
 	for i := 0; i < 2; i++ {
 		out, _ := searchPage(sdk.PageContext{Path: "/", Query: map[string]string{}, Blocks: []sdk.Block{blk}})
 		l := featuredLst(t, out, 0)
@@ -162,7 +162,7 @@ func TestPlacedEntriesCachesSiteList(t *testing.T) {
 		if len(f) != 1 || f[0]["placement"] != featuredLabel {
 			t.Fatalf("render %d: featured = %v", i, l["featured"])
 		}
-		html := renderSection(t, "placed_entries", out.Blocks[0].Content)
+		html := renderSection(t, "placement_plans", out.Blocks[0].Content)
 		if !strings.Contains(html, "Featured · paid placement") || !strings.Contains(html, "Paid Cafe") {
 			t.Errorf("html = %s", html)
 		}

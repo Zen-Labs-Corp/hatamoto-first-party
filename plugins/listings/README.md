@@ -150,11 +150,27 @@ A business that manages an entry can buy a featured spot: its entry is shown in 
 - **Starting.** The spot starts when Stripe confirms the payment (the webhook), not when the visitor comes back. The price, currency and plan are the ones stored on the held spot, never values sent by the browser. A payment that arrives after the hold was released is recorded and shown as "paid, not placed" so the owner can refund it. Refunds are never automatic.
 - **No queue and no renewal.** A full plan shows "Full until <date>". A spot ends after the plan's days and does not renew by itself. The business gets one reminder mail `reminder_days` before it ends.
 - **Owner tools.** Featured spots lists spots (active, ending soon, held, past), shows this month's takings, exports the list as CSV (no email address, no session, no payment secret) and offers Refund (the whole payment, on Stripe) and Cancel. "Give spot" creates a free spot for an entry through the same cap and the same one-spot-per-entry rule; it shows as `comp`. Plans lets the owner add, change and delete plans.
-- **Display.** On a list with a category or area filter set to exactly one value, no search text and no other filter, up to `featured_cap` placed entries of that scope appear first in their own block, labelled "Featured · paid placement". The normal results below are unchanged: same cards, same order, same ratings, no duplicates removed. A parent category never inherits the spots of its children. The `placed_entries` section shows the spots of kind `site`. An entry that is unpublished or in a hidden or archived status is paused: it is not shown, and the spot keeps counting down.
-- **How results are ranked.** Every list that shows a featured block must say so. Set `text.ranking_path` and `text.ranking` on the section so that "How results are ranked" is shown with the block; `placed_entries` takes the same props.
+- **Display.** On a list with a category or area filter set to exactly one value, no search text and no other filter, up to `featured_cap` placed entries of that scope appear first in their own block, labelled "Featured · paid placement". The normal results below are unchanged: same cards, same order, same ratings, no duplicates removed. A parent category never inherits the spots of its children. A `placement_plans` section with the prop `kind` set to `site` shows the spots of kind `site` instead of the offers. An entry that is unpublished or in a hidden or archived status is paused: it is not shown, and the spot keeps counting down.
+- **How results are ranked.** Every list that shows a featured block must say so. Set `text.ranking_path` and `text.ranking` on the section so that "How results are ranked" is shown with the block; the `placement_plans` section with `kind` `site` takes the same props.
 - **Builder.** The `by_ref` source with `placed_first` on (the default) puts the active placements of the entry in front, adds the attr `placement` with the same label to those items, removes them from the tail and keeps the order of the rest. At most one extra query, none for the other sources.
 - **Stripe setup.** Set `stripe_secret_key` (a restricted `rk_` key that can write Checkout Sessions and Refunds, or an `sk_` key) and `stripe_webhook_secret`. In Stripe add a webhook endpoint at `https://<your site>/p/listings/stripe/webhook` for the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired`. While a test key is set and `test_mode_note` is on, the Featured spots tab says "Stripe test mode is on."; use test mode to try the flow before you go live. The keys are write-only and never logged or returned.
 - **What the buyer sees.** Prices, the length, how many spots are left, their own spots ("Featured until 6 January", "Payment pending", "Ended", "Refunded"), the reminder and no-renewal copy, and "Receipt sent by Stripe". You buy position in a labelled block, never ratings or reviews.
+
+## Reviews
+
+Visitors review an entry; the owner checks, a manager of the entry may reply once, and anyone may report a review or a reply. Put the section `listing_reviews` (prop `entry`) on the entry page for the summary, the reviews and the form, and the same section with the prop `kind` set to `latest` (and `limit`, default 6, at most 12) on a home page for the newest reviews of the site. It is in the `render_page` list: the plugin fills it while the page renders (core lets a plugin template call only the plugin's own funcs, so a template cannot decode the JSON of a func), and a page holding one is not cached. A theme that places the block itself reads the `reviews` func with `fromJSON` (theme templates only).
+
+- **Who can review.** Anyone with an email address: 1 to 5 stars, a text of `review_min_chars` to `review_max_chars` characters, the month of the visit (one of the last 24), a name shown and an address that is never shown. The visitor ticks that they have no link to the business and were not paid or rewarded. A text or name holding a link is refused. The form is plain markup (radio buttons inside a fieldset, one text input) and posts without JavaScript.
+- **Confirm link.** A review is not shown until its author confirms the address. The mail holds a confirm link that works for `review_confirm_hours` (default 24). Opening it changes nothing (mail scanners open links): the page it leads to shows a "Confirm your review" link, and only that second step confirms. One review per entry and address; a second try answers like the first and sends nothing.
+- **Hold modes.** `review_hold` decides what a confirmed review does: `first` (default) holds the first review of an email address until the owner publishes it (an address with a published review on this site is not held), `all` holds every review, `none` publishes at once. The owner is mailed when a review waits and `owner_email` is set.
+- **Edit and delete.** The confirm mail also holds a manage link. Deleting a review needs only that link. Editing needs a page of the site that holds the section `contributor_dashboard`: the plugin learns that page when the section is first shown and sends the reviewer there with a signed value valid for 30 minutes; until then the manage link offers deleting only. An edited review is held again when `review_hold` is `all`, otherwise it keeps its state.
+- **Reply once.** A signed-in manager of the entry (see Contributors) can reply to a published review from the dashboard; a second post edits the same reply. A manager can never remove or hide a review.
+- **Report.** Every review and reply has a "Report" form: a reason, details and the reporter's address. A manager can report from the dashboard (marked as reported by the business). The reporter gets an acknowledgement, the owner a notice.
+- **Owner decisions.** Only the site owner removes a review or a reply. The Reviews and Reports tabs list what waits (addresses masked): publish or remove a held review, keep, ask for proof or remove on a report. Removing and keeping need written reasons (10 to 2000 characters) and every decision is mailed with them to the reporter and the reviewer. A removed review stays in the table for 12 months as the trail, then goes.
+- **Order and ratings.** Reviews show newest first; there is no sort by rating. Paid placement, `featured` and the claimed state never change a review, its order or the rating. The average (one decimal, rounded the same way everywhere) and the count are written to the index on publish, edit and removal and re-derived hourly, so cards, the block, the func `rating` and `aggregateRating` agree.
+- **Funcs.** `rating <entry id>` gives `<average>;<count>` (for example `4.3;12`) or an empty string. `reviews "entry" <entry id>` gives JSON for the block (entry name, rating, up to 50 items newest first and at most 56 KiB, `more`, the form limits and months); `reviews "latest" <n>` gives the newest published reviews of the site (body cut at 280 characters). Neither holds an address, a hash or an unpublished review. Themes read them with `fromJSON`.
+- **Words.** The review text, the reply text and the reasons are shown as plain text. The policy links ("How we check reviews", "Content rules") appear when the section's prop `text` holds `review_policy_path` and `content_rules_path`.
+- **Hourly job `reviews`.** Deletes what the retention rules below say and re-derives the rating of every entry.
 
 ## Builder sources
 
@@ -203,13 +219,14 @@ The page of an indexed entry gets richer JSON-LD, only when the page's own type 
 - `offers`: an `Offer` with the price as decimal text, the currency and the availability (`available` is InStock; `under_offer`, `sold_stc` and `let_agreed` are LimitedAvailability; `sold`, `let` and any other archived status are SoldOut; `reserved` and any other shown status are LimitedAvailability). An entry with a price period also has a `priceSpecification` with the unit (week, month or year). A price on request has no offer.
 - A typed entry: when the first category of the entry has a type in its `schema_type_attr` field (letters only, for example `Service`), the page gets that `@type` instead of `RealEstateListing`, and no `datePosted` or `contentLocation`; an `offers` is added only when the entry has a price.
 - `openingHoursSpecification`: from the field named by `hours_attr` (a list of rules with days, `opens` and `closes`), on every indexed entry that has valid hours.
-- `aggregateRating`: from the review average and count, only when the count is at least 1. No `review` items are emitted: this plugin stores no review text.
+- `aggregateRating`: from the review average and count, only when the count is at least 1.
+- `review`: up to 5 `Review` items, the newest published reviews of the entry (name, stars, text and day; never an address). They are always shown in the block too.
 - `datePosted`: the date the entry was first listed.
 - `contentLocation`: a `Place` with `geo` coordinates. Unless the entry's location precision is `exact`, the point is rounded to two decimals (about 1 km) and the stored coordinate is never published.
 
 ## Mail
 
-Mail goes through the site's own sender. When mail is not configured, or the hourly mail quota is reached, the enquiry is still stored and the inbox says so; there is no retry. Alert mail shares the same quota and leaves a quarter of it free for enquiries. Contributor mail is one message per recipient: the sign-in link, the claim code, the decision on a claim (approved, declined or ended, with no note), a notice to the site owner when a manual check waits (when `owner_email` is set) and a notice to the current managers when someone else asks to manage their entry. Suggested edits and new entries add six: a notice to the site owner that a change waits, a notice that a new entry waits, "your changes are live" and "your changes were not published" (with the owner's note) to the manager, and "is now listed" and "was not added" (with the note) to the sender of a new entry. None of them carries text a visitor typed. With mail switched off site-wide (`EMAIL_DISABLED`) core reports success and nothing is sent.
+Mail goes through the site's own sender. When mail is not configured, or the hourly mail quota is reached, the enquiry is still stored and the inbox says so; there is no retry. Alert mail shares the same quota and leaves a quarter of it free for enquiries. Contributor mail is one message per recipient: the sign-in link, the claim code, the decision on a claim (approved, declined or ended, with no note), a notice to the site owner when a manual check waits (when `owner_email` is set) and a notice to the current managers when someone else asks to manage their entry. Suggested edits and new entries add six: a notice to the site owner that a change waits, a notice that a new entry waits, "your changes are live" and "your changes were not published" (with the owner's note) to the manager, and "is now listed" and "was not added" (with the note) to the sender of a new entry. Review mail is seven messages: the confirm link with the manage link, a notice to the owner when a review waits, the acknowledgement of a report, a notice to the owner when a report waits, the removal of a review (to its author, with the reasons), the decision on a report (to the reporter and the author, with the reasons) and a request for proof (to the author). None of the other mails carries text a visitor typed. With mail switched off site-wide (`EMAIL_DISABLED`) core reports success and nothing is sent.
 
 ## Settings
 
@@ -283,6 +300,11 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `credit_min_deposit_percent` | `10` | Smallest deposit a visitor can choose, in percent of the price (0 to 95). |
 | `credit_statement` | empty | Plain statement shown under the finance example (up to 1000 characters). |
 | `credit_frn` | empty | Firm reference number shown after the statement (letters and digits, up to 20). |
+| `review_hold` | `first` | Which confirmed reviews wait for the owner before they show: `first` (the first review of an email address), `all` or `none`. |
+| `review_min_chars` | `50` | Fewest characters of a review text (1 to 500). |
+| `review_max_chars` | `2000` | Most characters of a review text (100 to 4000); a value below the minimum resets both. |
+| `review_confirm_hours` | `24` | How long the link in the review confirm mail works (1 to 168 hours). |
+| `reviews_per_visitor_day` | `3` | Most reviews one visitor can submit per day (1 to 50). |
 
 A missing or invalid value falls back to the default of that key.
 
@@ -298,7 +320,7 @@ A missing or invalid value falls back to the default of that key.
 - `mail.send`: mail the contact person, the owner copy, the auto-reply and the confirmation.
 - `http.fetch`: geocoding of saved addresses from the 5-minute cron only, to the three geocoder hosts in allowed_hosts; and the Stripe API (`api.stripe.com`) for Checkout sessions and refunds, called only from the checkout and refund routes, never from a page render. The webhook route reads the header `stripe-signature` (`request_headers`). No new permission.
 - `site.scripts`: loads Leaflet and the map script on pages with a map and on entries only.
-- `client.key`: read the keyed visitor and network identifiers of a request, only to cap alert sign-ups. Only keyed hashes of them are stored, never an address.
+- `client.key`: read the keyed visitor and network identifiers of a request, only to cap alert sign-ups and the reviews and reports of one visitor. Only keyed hashes of them are stored, never an address.
 - `builder.data`: answers the page-builder sources above; no host function. New in 0.6.0: existing installs grant it again on update.
 
 ## Data kept
@@ -328,7 +350,7 @@ The table `lst_entries` has one row per published entry of a configured content 
 - `address_hash`: sha256 of the normalised address, the key of the geocode cache.
 - `refs`: the ids of the category and area entries the entry references (at most 16), for the category and area filters and `by_ref`.
 - `ancestors`: the parents, grandparents and so on (up to 8 levels) of every reference, without the references themselves, for `descendants`.
-- `rating_avg`, `rating_count`: the review average (empty with no reviews) and the number of reviews. The index never writes them; a later part that stores reviews does, and a re-index leaves them as they are.
+- `rating_avg`, `rating_count`: the review average (empty with no reviews) and the number of reviews. The index never writes them; the reviews part does (on publish, edit and removal, after a re-index and in the hourly job), and a re-index leaves them as they are.
 - `claimed`: whether the entry has been claimed by its owner; written the same way, never by the index.
 - `search_text`: the summary (300 characters) and the names of the published categories, the text the `text` search field matches. It holds no personal data.
 - `ld`: the structured-data type of the first category and the opening hours rows, kept so the entry page needs one read.
@@ -469,6 +491,44 @@ The table `lst_submissions` has one row per proposed new entry.
 
 The decline note is mailed to the contributor and never stored. An account with an open or sent suggestion or submission is not deleted for being idle. The hourly `contributors` job applies these rules.
 
+The table `lst_reviews` has one row per review.
+
+- `id`: the row's number, used by the owner routes.
+- `entity_id`: the entry reviewed. There is no foreign key: a review survives an entry that is unpublished and goes when the entry is deleted.
+- `stars`: 1 to 5.
+- `body`: the review text (up to 4000 characters).
+- `visit_month`: the month of the visit, `YYYY-MM`.
+- `public_name`: the name shown (up to 60 characters).
+- `email`: the author's address, stored plain, used only for mail and to enforce one review per entry and address; never shown, never in any func, page, structured data or log, masked in the owner tabs. It is deleted with the row.
+- `declared`: always true; the ticked declaration of no link and no reward.
+- `status`: `unconfirmed`, `held`, `published` or `removed`.
+- `confirm_hash`, `confirm_expires_at`: the keyed hash of the confirm link and when it stops working; empty once confirmed. `manage_hash`: the keyed hash of the manage link. The links themselves are only in the mail.
+- `removed_reasons`: the owner's written reasons for a removal.
+- `created_at`, `confirmed_at`, `published_at`, `edited_at`, `removed_at`: when the review was written, confirmed, shown, last edited and removed.
+
+The table `lst_review_replies` has at most one row per review.
+
+- `review_id`: the review (primary key); the row goes with it.
+- `contributor_id`: the manager who wrote it; empty when that account is deleted.
+- `body`: the reply text (up to 2000 characters).
+- `created_at`, `edited_at`: when it was written and last changed.
+
+The table `lst_review_reports` has one row per report.
+
+- `id`: the row's number, used by the owner routes.
+- `review_id`: the review reported; the row goes with it.
+- `target`: `review` or `reply`.
+- `reporter_email`: the reporter's address, stored plain, used for the acknowledgement and the decision mail, masked in the owner tab.
+- `from_manager`: true when the report came from a signed-in manager.
+- `reason`: `fake`, `conflict`, `offensive`, `personal_data`, `illegal` or `other`. `details`: the reporter's text (up to 1000 characters).
+- `status`: `open`, `asked` (proof requested), `kept` or `removed`. `reasons`: the owner's written reasons. `decided_by`: the owner's user id. `decided_at`, `created_at`: when it was decided and made.
+
+The table `lst_review_limits` holds the daily counters of the review and report caps.
+
+- `key_hash`, `kind`, `day`, `count`: the keyed hash of the visitor, network, address, entry or site, what it counts (`addr`, `net`, `email`, `entry`, `glob` or `report`), the day and the number of uses. No address is kept, only the hash.
+
+Retention of review data: reviews never confirmed are deleted 7 days after they were written, removed reviews 12 months after the removal, decided reports 12 months after the decision, day counters after 2 days. A review's address is deleted with the review, at once when the author deletes it or the entry is deleted. The hourly `reviews` job does all of this.
+
 The table `lst_plans` has one row per plan the owner defines. It holds no personal data.
 
 - `id`: the row's number.
@@ -515,11 +575,12 @@ The table `lst_stripe_events` has one row per Stripe event handled, so a replay 
 
 The `placements` job runs every five minutes: it releases holds past their time, ends spots past their end, mails the reminders and deletes what the table above says.
 
-The plugin also keeps these kv keys while installed: `backfill_cursor` (the reconcile position and the time of the last complete check), `backfill_requested` (the time of the last import), `catchup_failed` (when a `catchup` pass last failed; `catchup` waits 10 minutes after it and leaves the retry to the hourly run), `hmac` (the random key that signs calendar links, alert sign-up forms and contributor values, and keys the hashes of alerts and contributors), `enquiry_sweep` (when the cleanup last ran), `geocode_last` (time of the last geocoder request), `ua_host` (site host for the geocoder header), `office_hash` and `office_point` (the office address and its point), `index_version` (a token that every index write replaces) and `facets_<hash>` (cached option lists of the auto filters, kept at most one day) and `placed:site` (the cached list of site front page spots, five minutes).
+The plugin also keeps these kv keys while installed: `review_dash_path` (the page that holds the contributor dashboard, learned when it is shown, so the manage link can lead there), `backfill_cursor` (the reconcile position and the time of the last complete check), `backfill_requested` (the time of the last import), `catchup_failed` (when a `catchup` pass last failed; `catchup` waits 10 minutes after it and leaves the retry to the hourly run), `hmac` (the random key that signs calendar links, alert sign-up forms and contributor values, and keys the hashes of alerts and contributors), `enquiry_sweep` (when the cleanup last ran), `geocode_last` (time of the last geocoder request), `ua_host` (site host for the geocoder header), `office_hash` and `office_point` (the office address and its point), `index_version` (a token that every index write replaces) and `facets_<hash>` (cached option lists of the auto filters, kept at most one day) and `placed:site` (the cached list of site front page spots, five minutes).
 
 ## Index updates
 
-- When an entry is created, published or changed, its row is added, updated or removed at once. Entries of other content types are ignored.
+- When an entry is created, published or changed, its row is added, updated or removed at once and its rating is derived from its published reviews. Entries of other content types are ignored. When an entry is deleted its reviews, replies and reports are deleted.
+- The ratings (`rating_avg`, `rating_count`) are written by the reviews part when a review is published, edited or removed, and re-derived for every row by the hourly `reviews` job.
 - The `refs`, `ancestors`, `search_text` and `ld` values need the category and area entries: the plugin reads each referenced entry (at most 32 reads for one change) and follows its parents. A change to a category or area entry that rows reference marks the index for the next `catchup` run (within a minute), which rewrites those rows; until then a renamed or moved category shows its old values. Many such changes run many full passes, at most one a minute.
 - When an import finishes, the plugin only marks the index. The imported entries are picked up by the next `catchup` run (every minute).
 - The `catchup` job runs every minute and reconciles only when the index is known to lag: nothing was ever reconciled (the first fill, one minute after install), a run was cut short, an import finished after the last complete check, or the newest published entry of a content type is missing from the index. Otherwise it does nothing and logs nothing.
@@ -542,6 +603,7 @@ The plugin also keeps these kv keys while installed: `backfill_cursor` (the reco
 - Sign-in links: 10 per visitor, 100 per network, 5 per address and day; 500 a day for the whole site when the host gives no visitor key. A claim code is mailed at most 3 times for one claim in 24 hours. An entry has at most 5 open claims and a contributor at most 3.
 - The Claims and Contributors tabs show 50 rows a page; the Edits and Submissions tabs 20.
 - A contributor may send 10 suggestions a day and an entry takes 10; 3 new entries a contributor and 50 for the site a day. A run payload is at most 4096 bytes.
+- Reviews: 3 reviews a day for one address, 20 for one entry, 20 for one network and `reviews_per_visitor_day` (default 3) for one visitor; 300 a day for the whole site when the host gives no visitor key. Reports: 10 a day for one address and 10 for one visitor. A confirmed review text is 1 to 4000 characters; the block lists at most 50 reviews and the func output stays under 56 KiB (the host cap is 64 KiB), the rest is counted as `more`. The Reviews and Reports tabs show 50 rows a page.
 - Prices are read as whole units with up to two decimals, from 0 to under 10^12; anything else is stored as empty.
 
 ## Contract

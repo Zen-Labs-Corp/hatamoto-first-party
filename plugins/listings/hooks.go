@@ -66,6 +66,7 @@ func onEntity(ev sdk.EntityEvent) error {
 		logID("listings: write failed", ev.ID)
 		return nil
 	}
+	syncRating(ev.ID) // a re-indexed entry gets its rating back at once
 	enqueueGeocode(e, s)
 	noteSuggestionOutcome(e)
 	if fresh {
@@ -91,10 +92,14 @@ func markIfReferenced(id string) {
 	}
 }
 
-// onEntityDeleted removes the row of a deleted entry of a configured type.
+// onEntityDeleted removes the row of a deleted entry of a configured type and,
+// whatever its type, its reviews (their replies and reports follow by cascade).
 func onEntityDeleted(ev sdk.EntityEvent) error {
 	if ev.ID == "" {
 		return nil
+	}
+	if err := dbExec(`DELETE FROM lst_reviews WHERE entity_id = $1`, ev.ID); err != nil {
+		logID("listings: delete failed", ev.ID)
 	}
 	dropMapPage(ev.ID)
 	if loadSettings().accepts(ev.SchemaSlug) {

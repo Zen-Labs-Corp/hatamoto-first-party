@@ -21,8 +21,9 @@ func TestManifestMatchesPlacementsContract(t *testing.T) {
 			t.Errorf("section 22 lacks %q", want)
 		}
 	}
-	if len(m.Routes) != 46 || len(m.Settings.Properties) != 68 || len(m.RenderPage.Sections) != 8 || len(m.Cron) != 6 {
-		t.Errorf("routes %d, settings %d, sections %d, cron %d; want 46, 68, 8, 6", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections), len(m.Cron))
+	// the later sections add routes, settings and a cron job; the section list stays at the host maximum
+	if len(m.Routes) < 46 || len(m.Settings.Properties) < 68 || len(m.RenderPage.Sections) != 8 || len(m.Cron) < 6 {
+		t.Errorf("routes %d, settings %d, sections %d, cron %d; want at least 46, 68, 8 and 6", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections), len(m.Cron))
 	}
 	routes := map[string]bool{}
 	for _, r := range m.Routes {
@@ -72,9 +73,9 @@ func TestManifestMatchesPlacementsContract(t *testing.T) {
 			}
 		}
 	}
-	// 9 routes, 6 settings, 2 sections, 1 cron job.
-	if seen != 18 {
-		t.Errorf("section 22 rows checked = %d, want 18", seen)
+	// 9 routes, 6 settings, 1 section (placement_plans also serves the site spots), 1 cron job.
+	if seen != 17 {
+		t.Errorf("section 22 rows checked = %d, want 17", seen)
 	}
 	hosts := slices.Contains(m.AllowedHosts, "api.stripe.com") && strings.Contains(contract, "| `api.stripe.com` | host | placements |")
 	if !hosts {

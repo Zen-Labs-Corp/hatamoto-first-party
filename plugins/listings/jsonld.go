@@ -16,23 +16,32 @@ var genericLD = map[string]bool{"": true, "Thing": true, "WebPage": true, "ItemP
 
 // ldRow is the part of an index row the structured data reads.
 type ldRow struct {
-	PriceMinor  *int64   `json:"price_minor"`
-	Currency    string   `json:"currency"`
-	Status      string   `json:"status"`
-	ListedAt    string   `json:"listed_at"`
-	Latitude    *float64 `json:"latitude"`
-	Longitude   *float64 `json:"longitude"`
-	Precision   string   `json:"precision"`
-	Period      any      `json:"period"`
-	Qualifier   any      `json:"qualifier"`
-	LD          *entryLD `json:"ld"` // schema type and opening hours kept at index time
-	RatingAvg   *float64 `json:"rating_avg"`
-	RatingCount int      `json:"rating_count"`
+	PriceMinor  *int64     `json:"price_minor"`
+	Currency    string     `json:"currency"`
+	Status      string     `json:"status"`
+	ListedAt    string     `json:"listed_at"`
+	Latitude    *float64   `json:"latitude"`
+	Longitude   *float64   `json:"longitude"`
+	Precision   string     `json:"precision"`
+	Period      any        `json:"period"`
+	Qualifier   any        `json:"qualifier"`
+	LD          *entryLD   `json:"ld"` // schema type and opening hours kept at index time
+	RatingAvg   *float64   `json:"rating_avg"`
+	RatingCount int        `json:"rating_count"`
+	Reviews     []ldReview `json:"reviews"`
 }
 
-// maxLDReviews is the most review items a document may carry. This plugin
-// stores no review text, so it emits none; the reviews feature adds them from
-// its own table, up to this cap.
+// ldReview is one published review of the entry: the public name, the stars,
+// the text and the day it went live. Never an address.
+type ldReview struct {
+	Stars int    `json:"stars"`
+	Name  string `json:"public_name"`
+	Body  string `json:"body"`
+	Date  string `json:"d"`
+}
+
+// maxLDReviews is the most review items a document may carry: the newest
+// published reviews of the entry, which the review block always shows too.
 const maxLDReviews = 5
 
 // enrichListing makes the document of an indexed entry a RealEstateListing
@@ -63,7 +72,9 @@ func enrichListing(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 	sql := `SELECT jsonb_build_object('price_minor', price_minor, 'currency', currency, 'status', status, 'listed_at', listed_at,
  'latitude', latitude, 'longitude', longitude, 'precision', location_precision,
  'period', facets -> ` + a.add(s.attr("price_period_attr")) + `::text, 'qualifier', facets -> ` + a.add(s.attr("price_qualifier_attr")) + `::text,
- 'ld', ld, 'rating_avg', rating_avg, 'rating_count', rating_count)
+ 'ld', ld, 'rating_avg', rating_avg, 'rating_count', rating_count,
+ 'reviews', (SELECT COALESCE(jsonb_agg(x ORDER BY x.p DESC, x.id DESC), '[]'::jsonb) FROM (SELECT id, published_at AS p, stars, public_name, body, to_char(published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS d
+  FROM lst_reviews WHERE entity_id = ` + a.add(d.Entity.ID) + `::text AND status = 'published' ORDER BY published_at DESC, id DESC LIMIT ` + strconv.Itoa(maxLDReviews) + `) x))
  FROM lst_entries WHERE entity_id = ` + a.add(d.Entity.ID) + `::text AND published AND ` + statusCond(s.HiddenStatuses, true).Build(&a)
 	var r ldRow
 	if dbJSON(sql, &r, a.args...) != nil || r.ListedAt == "" {
@@ -83,8 +94,17 @@ func enrichListing(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 			add("openingHoursSpecification", hoursLD(r.LD.Hours))
 		}
 		if r.RatingCount >= 1 && r.RatingAvg != nil {
-			add("aggregateRating", map[string]any{"@type": "AggregateRating", "ratingValue": math.Round(*r.RatingAvg*10) / 10,
+			add("aggregateRating", map[string]any{"@type": "AggregateRating", "ratingValue": ratingValue(*r.RatingAvg),
 				"reviewCount": r.RatingCount, "bestRating": 5, "worstRating": 1})
+		}
+		if len(r.Reviews) > 0 {
+			items := make([]any, 0, min(len(r.Reviews), maxLDReviews))
+			for _, v := range r.Reviews[:min(len(r.Reviews), maxLDReviews)] {
+				items = append(items, map[string]any{"@type": "Review", "author": map[string]any{"@type": "Person", "name": v.Name},
+					"reviewRating":  map[string]any{"@type": "Rating", "ratingValue": v.Stars, "bestRating": 5, "worstRating": 1},
+					"datePublished": v.Date, "reviewBody": v.Body})
+			}
+			add("review", items)
 		}
 	}
 	if specific {

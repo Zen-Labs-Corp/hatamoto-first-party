@@ -114,6 +114,12 @@ type settings struct {
 
 	SuggestFields []string // suggest_fields: a subset of suggestAllow, never wider
 
+	ReviewHold           string // review_hold: first | all | none
+	ReviewMinChars       int    // review_min_chars, 1..500
+	ReviewMaxChars       int    // review_max_chars, 100..4000, never below the minimum
+	ReviewConfirmHours   int    // review_confirm_hours, 1..168
+	ReviewsPerVisitorDay int    // reviews_per_visitor_day, 1..50
+
 	Replies map[string]string // kind -> auto-reply text, only the kinds the owner set
 
 	Place placeSettings // paid placements (placement_settings.go)
@@ -157,6 +163,7 @@ func defaultSettings() settings {
 		AlertsPath: defaultAlertsPath, AlertFrequency: "daily", DigestPerRun: 50, PerVisitorDay: 5, PerNetworkDay: 20,
 		SigninMinutes: 15, SessionDays: 30, ClaimMaxManagers: 3, ClaimCodeMinutes: 15, ClaimCodeTries: 5,
 		ClaimAutoApprove: "listed_and_domain", SuggestFields: slices.Clone(suggestAllow),
+		ReviewHold: "first", ReviewMinChars: 50, ReviewMaxChars: 2000, ReviewConfirmHours: 24, ReviewsPerVisitorDay: 3,
 		PayDepositPct: 10, PayRatePct: 5, PayYears: 25,
 		CreditTerms: []int{24, 36, 48, 60}, CreditMinDepositPct: 10,
 		Place: defaultPlaceSettings(),
@@ -309,7 +316,32 @@ func readSettings() (settings, bool) {
 		s.CreditFRN = v
 	}
 	s.Place = readPlaceSettings(raw)
+	readReviewSettings(raw, &s)
 	return s, true
+}
+
+// readReviewSettings reads the five review settings; an invalid value keeps
+// the default, and a maximum below the minimum resets both.
+func readReviewSettings(raw map[string]any, s *settings) {
+	switch v, _ := raw["review_hold"].(string); strings.TrimSpace(v) {
+	case "first", "all", "none":
+		s.ReviewHold = strings.TrimSpace(v)
+	}
+	if n, ok := intInRange(raw["review_min_chars"], 1, 500); ok {
+		s.ReviewMinChars = n
+	}
+	if n, ok := intInRange(raw["review_max_chars"], 100, 4000); ok {
+		s.ReviewMaxChars = n
+	}
+	if s.ReviewMaxChars < s.ReviewMinChars {
+		s.ReviewMinChars, s.ReviewMaxChars = 50, 2000
+	}
+	if n, ok := intInRange(raw["review_confirm_hours"], 1, 168); ok {
+		s.ReviewConfirmHours = n
+	}
+	if n, ok := intInRange(raw["reviews_per_visitor_day"], 1, 50); ok {
+		s.ReviewsPerVisitorDay = n
+	}
 }
 
 var creditFRNRe = regexp.MustCompile(`^[A-Za-z0-9]{1,20}$`)

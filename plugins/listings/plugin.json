@@ -1,6 +1,6 @@
 {
   "name": "listings",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "sdk": "^0.33",
   "cookies": ["sid"],
   "description": "Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.",
@@ -194,6 +194,64 @@
       "public": true
     },
     {
+      "method": "POST",
+      "path": "/r/new",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/r/confirm/{token}",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/r/manage/{token}",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/r/manage/{token}",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/r/report",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/c/reply/{review}",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/admin/reviews",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/reviews/{id}/{action}",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/reports",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/reports/{id}/{action}",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/admin/alerts",
       "roles": [
@@ -345,13 +403,19 @@
     {
       "name": "placements",
       "every": "5m"
+    },
+    {
+      "name": "reviews",
+      "every": "1h"
     }
   ],
   "funcs": [
     "geo",
     "payment",
     "credit_statement",
-    "claimed"
+    "claimed",
+    "rating",
+    "reviews"
   ],
   "render_page": {
     "full_blocks": true,
@@ -363,7 +427,7 @@
       "contributor_dashboard",
       "listing_submit",
       "placement_plans",
-      "placed_entries"
+      "listing_reviews"
     ]
   },
   "page_query": [
@@ -1157,6 +1221,49 @@
         "title": "Show test mode note",
         "description": "Show 'Stripe test mode is on' in the admin page while a test key is set.",
         "default": true
+      },
+      "review_hold": {
+        "type": "string",
+        "title": "Reviews held for the owner",
+        "description": "Which confirmed reviews wait for the owner before they show: the first review of an email address, all of them, or none.",
+        "enum": [
+          "first",
+          "all",
+          "none"
+        ],
+        "default": "first"
+      },
+      "review_min_chars": {
+        "type": "integer",
+        "title": "Shortest review",
+        "description": "Fewest characters a review text may have (1 to 500).",
+        "minimum": 1,
+        "maximum": 500,
+        "default": 50
+      },
+      "review_max_chars": {
+        "type": "integer",
+        "title": "Longest review",
+        "description": "Most characters a review text may have (100 to 4000).",
+        "minimum": 100,
+        "maximum": 4000,
+        "default": 2000
+      },
+      "review_confirm_hours": {
+        "type": "integer",
+        "title": "Review confirm link hours",
+        "description": "How long the link in the confirm mail of a review works (1 to 168 hours).",
+        "minimum": 1,
+        "maximum": 168,
+        "default": 24
+      },
+      "reviews_per_visitor_day": {
+        "type": "integer",
+        "title": "Reviews per visitor and day",
+        "description": "Most reviews one visitor can submit in a day (1 to 50).",
+        "minimum": 1,
+        "maximum": 50,
+        "default": 3
       }
     }
   }

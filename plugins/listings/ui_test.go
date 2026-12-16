@@ -147,3 +147,83 @@ func TestUIHasPlacementTabs(t *testing.T) {
 		t.Errorf("ui uses the word %q", m)
 	}
 }
+
+// The Reviews and Reports tabs start hidden (the owner sees them), have their
+// panels, and call only the owner routes the manifest declares.
+func TestUIReviewsAndReportsTabs(t *testing.T) {
+	html := readUI(t, "index.html")
+	for _, id := range []string{"tab-reviews", "tab-reports"} {
+		if m := regexp.MustCompile(`<button id="` + id + `"[^>]*>`).FindString(html); !strings.Contains(m, "hidden") || strings.Contains(m, "disabled") {
+			t.Errorf("%s must start hidden and not disabled: %q", id, m)
+		}
+	}
+	for _, id := range []string{"panel-reviews", "reviews-rows", "reviews-pager", "panel-reports", "reports-switch", "reports-rows", "reports-pager"} {
+		if !strings.Contains(html, `id="`+id+`"`) {
+			t.Errorf("ui/index.html lacks #%s", id)
+		}
+	}
+	if !strings.Contains(html, "only you remove. Every decision goes by email with the reason.") {
+		t.Error("ui/index.html lacks the fairness note of the Reports tab")
+	}
+	js := readUI(t, "app.js")
+	declared := string(mustRead(t, "plugin.json"))
+	calls := regexp.MustCompile("api\\(\"(?:GET|POST)\", `?\"?(/admin/(?:reviews|reports)[^`\",]*)").FindAllStringSubmatch(js, -1)
+	if len(calls) != 4 {
+		t.Fatalf("app.js has %d review or report route calls, want 4", len(calls))
+	}
+	for _, call := range calls {
+		path := regexp.MustCompile(`\$\{[^}]*\}`).ReplaceAllString(call[1], "{x}")
+		want := map[string]string{"/admin/reviews": "/admin/reviews", "/admin/reviews/{x}/{x}": "/admin/reviews/{id}/{action}",
+			"/admin/reports": "/admin/reports", "/admin/reports/{x}/{x}": "/admin/reports/{id}/{action}"}[path]
+		if want == "" || !strings.Contains(declared, `"path": "`+want+`"`) {
+			t.Errorf("app.js calls %q, which the manifest does not declare", call[1])
+		}
+	}
+}
+
+func mustRead(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// A panel section that is never closed swallows the panels after it: they end
+// up inside a hidden panel and never show. Every tag must balance and every
+// panel-* section must sit at the same depth.
+func TestUIPanelsAreSiblings(t *testing.T) {
+	tag := regexp.MustCompile(`(?s)<!--.*?-->|<(/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*)>`)
+	void := map[string]bool{"input": true, "meta": true, "link": true, "br": true, "img": true, "hr": true}
+	var stack []string
+	depth := map[string]int{}
+	for _, m := range tag.FindAllStringSubmatch(readUI(t, "index.html"), -1) {
+		if m[2] == "" || void[strings.ToLower(m[2])] || strings.HasSuffix(m[3], "/") {
+			continue
+		}
+		name := strings.ToLower(m[2])
+		if m[1] == "/" {
+			if len(stack) == 0 || stack[len(stack)-1] != name {
+				t.Fatalf("</%s> closes %v", name, stack)
+			}
+			stack = stack[:len(stack)-1]
+			continue
+		}
+		if id := regexp.MustCompile(`\bid="(panel-[a-z]+)"`).FindStringSubmatch(m[3]); name == "section" && id != nil {
+			depth[id[1]] = len(stack)
+		}
+		stack = append(stack, name)
+	}
+	if len(stack) != 0 {
+		t.Errorf("unclosed tags: %v", stack)
+	}
+	if len(depth) < 5 {
+		t.Fatalf("found %d panels", len(depth))
+	}
+	for id, d := range depth {
+		if d != depth["panel-map"] {
+			t.Errorf("%s is at depth %d, panel-map at %d: a panel is not closed", id, d, depth["panel-map"])
+		}
+	}
+}

@@ -150,11 +150,13 @@ func shortDate(t *time.Time) string {
 	return t.UTC().Format("2 Jan")
 }
 
-// fillPlans sets the view model of the first visible placement_plans block.
-// A host or database error leaves the block as it was.
+// fillPlans sets the view model of the first visible placement_plans block and
+// of every one with kind "site". A host or database error leaves the block as
+// it was.
 func fillPlans(p sdk.PageContext, blocks []sdk.Block, s settings) {
+	fillPlaced(p, blocks, s)
 	for i, b := range blocks {
-		if b.Type != plansType || b.Hidden {
+		if b.Type != plansType || b.Hidden || isPlacedBlock(b) {
 			continue
 		}
 		if nb, ok := plansPage(p, b, s); ok {

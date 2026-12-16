@@ -1,4 +1,4 @@
-// Listings admin page: the Inventory, Enquiries, Map, Alerts, Claims, Contributors, Edits, Submissions, Featured spots and Plans tabs.
+// Listings admin page: the Inventory, Enquiries, Map, Alerts, Claims, Contributors, Edits, Submissions, Reviews, Reports, Featured spots and Plans tabs.
 // It runs in a sandboxed iframe and reaches the plugin only through the
 // hatamoto bridge. Text is set with textContent or value, never as markup.
 // The frame cannot download, so the CSV address is shown in a field that
@@ -121,6 +121,26 @@ const STRINGS = {
   deleteAsk: "Delete this account with its sessions and claims?",
   contributorDeleted: "Account deleted",
   states: { queued: "Queued", waiting: "Waiting", missed: "Not found" },
+  noReviews: "No review waits for a check.",
+  noReports: "No reports here.",
+  publish: "Publish",
+  removeWord: "Remove",
+  removeReview: "Remove, tell the reviewer why",
+  keepBoth: "Keep, tell both why",
+  removeBoth: "Remove, tell both why",
+  askProof: "Ask the reviewer for proof",
+  reasonsHint: "Reasons (sent by email)",
+  reasonsShort: "Write the reasons first (10 to 2000 characters).",
+  reportSwitch: { open: "Open", decided: "Decided" },
+  reportDecided: { keep: "Report decided, review kept", remove: "Report decided, removed", "ask-proof": "The reviewer was asked for proof" },
+  reviewPublished: "Review published",
+  reviewRemoved: "Review removed",
+  byBusiness: "reported by the business",
+  byVisitor: "reported by a visitor",
+  reasonWords: { fake: "Not a real visitor", conflict: "Conflict of interest", offensive: "Offensive", personal_data: "Personal data", illegal: "Illegal content", other: "Other" },
+  replyWord: "Reply",
+  reviewWord: "Review",
+  askedWord: "Proof asked",
 };
 
 const STATUS_LABELS = { new: "New", contacted: "Contacted", booked: "Appointment booked", closed: "Closed" };
@@ -280,7 +300,7 @@ async function load() {
     return;
   }
   say("");
-  for (const t of ["alerts", "claims", "contributors", "edits", "submissions", "featured", "plans"]) $(`#tab-${t}`).hidden = data.role !== "owner";
+  for (const t of ["alerts", "claims", "contributors", "edits", "submissions", "reviews", "reports", "featured", "plans"]) $(`#tab-${t}`).hidden = data.role !== "owner";
   const items = data.items || [];
   fillOptions($("#status"), data.statuses);
   fillOptions($("#market"), data.markets);
@@ -851,6 +871,127 @@ async function loadSubmissions() {
   morePager(subsView, $("#subs-pager"), data.more, loadSubmissions);
 }
 
+// ---- Reviews and Reports tabs (owner) ----
+
+const reviewsView = { page: 1 };
+const reportsView = { status: "open", page: 1 };
+
+function starsLine(n) {
+  const full = Math.max(0, Math.min(5, Number(n) || 0));
+  return "\u2605".repeat(full) + "\u2606".repeat(5 - full);
+}
+
+// reasonsAction is a button that, once pressed, shows a reasons input and
+// sends the reasons only when they are 10 to 2000 characters.
+function reasonsAction(text, onSend) {
+  const box = el("span", {});
+  const open = button(text, () => {
+    const input = el("input", { type: "text", className: "reasons", maxLength: 2000, placeholder: STRINGS.reasonsHint });
+    box.replaceChildren(input, button(text, () => {
+      const reasons = input.value.trim();
+      if (reasons.length < 10 || reasons.length > 2000) return say(STRINGS.reasonsShort, true);
+      return onSend(reasons);
+    }), button(STRINGS.cancel, () => box.replaceChildren(open)));
+  });
+  box.append(open);
+  return box;
+}
+
+async function reviewAction(it, action, body, done) {
+  try {
+    await api("POST", `/admin/reviews/${it.id}/${action}`, body);
+    await loadReviews();
+    say(done);
+  } catch (e) {
+    say(e.message, true);
+  }
+}
+
+function reviewItem(it) {
+  const head = `${starsLine(it.stars)} ${it.name || STRINGS.dash} on ${it.entry || it.entity_id} \u00b7 ${it.month || STRINGS.dash}`;
+  const quote = el("p", { className: "quote" });
+  quote.textContent = it.body || "";
+  const next = el("p", {}, button(STRINGS.publish, () => reviewAction(it, "publish", null, STRINGS.reviewPublished)),
+    reasonsAction(STRINGS.removeReview, (reasons) => reviewAction(it, "remove", { reasons }, STRINGS.reviewRemoved)));
+  return el("div", { className: "item" }, el("p", { textContent: head }), quote, next);
+}
+
+async function loadReviews() {
+  let data;
+  try {
+    data = await api("GET", "/admin/reviews", null, reviewsView.page > 1 ? { page: String(reviewsView.page) } : undefined);
+  } catch (e) {
+    say(e.message, true);
+    return;
+  }
+  say("");
+  const rows = data.rows || [];
+  if (rows.length) {
+    $("#reviews-rows").replaceChildren(...rows.map(reviewItem));
+  } else {
+    $("#reviews-rows").replaceChildren(el("p", { className: "muted", textContent: STRINGS.noReviews }));
+  }
+  pageControls(reviewsView, $("#reviews-pager"), data.total, data.per_page, loadReviews);
+}
+
+async function reportAction(it, action, body) {
+  try {
+    await api("POST", `/admin/reports/${it.id}/${action}`, body);
+    await loadReports();
+    say(STRINGS.reportDecided[action]);
+  } catch (e) {
+    say(e.message, true);
+  }
+}
+
+function reportItem(it) {
+  const by = it.from_manager ? STRINGS.byBusiness : STRINGS.byVisitor;
+  const said = it.details || STRINGS.reasonWords[it.reason] || label(it.reason);
+  const head = `${starsLine(it.stars)} ${it.name || STRINGS.dash} on ${it.entry || STRINGS.dash} \u00b7 ${by}: "${said}"`;
+  const quote = el("p", { className: "quote" });
+  quote.textContent = `${it.target === "reply" ? STRINGS.replyWord : STRINGS.reviewWord}: ${it.text || ""}`;
+  const item = el("div", { className: "item" }, el("p", { textContent: head }), quote);
+  if (it.status === "open" || it.status === "asked") {
+    const next = el("p", {}, reasonsAction(STRINGS.keepBoth, (reasons) => reportAction(it, "keep", { reasons })));
+    if (it.status === "open") next.append(button(STRINGS.askProof, () => reportAction(it, "ask-proof")));
+    next.append(reasonsAction(STRINGS.removeBoth, (reasons) => reportAction(it, "remove", { reasons })));
+    if (it.status === "asked") next.append(el("span", { className: "muted", textContent: ` ${STRINGS.askedWord}` }));
+    item.append(next);
+  } else {
+    item.append(el("p", { className: "muted", textContent: `${label(it.status)}: ${it.reasons || STRINGS.dash}` }));
+  }
+  return item;
+}
+
+function reportsSwitch(counts) {
+  return ["open", "decided"].map((k) => button(`${STRINGS.reportSwitch[k]} ${counts[k] || 0}`, () => {
+    reportsView.status = k;
+    reportsView.page = 1;
+    return loadReports();
+  }, { className: reportsView.status === k ? "active" : "" }));
+}
+
+async function loadReports() {
+  let data;
+  try {
+    const query = { status: reportsView.status };
+    if (reportsView.page > 1) query.page = String(reportsView.page);
+    data = await api("GET", "/admin/reports", null, query);
+  } catch (e) {
+    say(e.message, true);
+    return;
+  }
+  say("");
+  $("#reports-switch").replaceChildren(...reportsSwitch(data.counts || {}));
+  const rows = data.rows || [];
+  if (rows.length) {
+    $("#reports-rows").replaceChildren(...rows.map(reportItem));
+  } else {
+    $("#reports-rows").replaceChildren(el("p", { className: "muted", textContent: STRINGS.noReports }));
+  }
+  pageControls(reportsView, $("#reports-pager"), data.total, data.per_page, loadReports);
+}
+
 // ---- Map tab ----
 
 let mapLoaded = false;
@@ -1092,7 +1233,7 @@ async function loadPlans() {
 // ---- Tabs ----
 
 function showTab(name) {
-  for (const t of ["inventory", "enquiries", "map", "alerts", "claims", "contributors", "edits", "submissions", "featured", "plans"]) {
+  for (const t of ["inventory", "enquiries", "map", "alerts", "claims", "contributors", "edits", "submissions", "reviews", "reports", "featured", "plans"]) {
     $(`#panel-${t}`).hidden = t !== name;
     $(`#tab-${t}`).classList.toggle("active", t === name);
   }
@@ -1104,6 +1245,8 @@ function showTab(name) {
   if (name === "contributors") return loadContributors();
   if (name === "edits") return loadEdits();
   if (name === "submissions") return loadSubmissions();
+  if (name === "reviews") return loadReviews();
+  if (name === "reports") return loadReports();
   if (name === "featured") return loadFeatured();
   if (name === "plans") return loadPlans();
 }
@@ -1116,11 +1259,13 @@ $("#tab-claims").addEventListener("click", () => showTab("claims"));
 $("#tab-contributors").addEventListener("click", () => showTab("contributors"));
 $("#tab-edits").addEventListener("click", () => showTab("edits"));
 $("#tab-submissions").addEventListener("click", () => showTab("submissions"));
+$("#tab-reviews").addEventListener("click", () => showTab("reviews"));
+$("#tab-reports").addEventListener("click", () => showTab("reports"));
 $("#tab-featured").addEventListener("click", () => showTab("featured"));
 $("#tab-plans").addEventListener("click", () => showTab("plans"));
 
 const started = hatamoto.ready.then(load);
 
 if (typeof module !== "undefined") {
-  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, humanKind, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries, loadAlerts, loadClaims, loadContributors, claimRow, claimsSwitch, claimsView, loadEdits, loadSubmissions, loadFeatured, loadPlans, featuredRow, planForm, priceToMinor };
+  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, humanKind, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries, loadAlerts, loadClaims, loadContributors, claimRow, claimsSwitch, claimsView, loadEdits, loadSubmissions, loadFeatured, loadPlans, loadReviews, loadReports, reviewItem, reportItem, featuredRow, planForm, priceToMinor };
 }

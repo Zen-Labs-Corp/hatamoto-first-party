@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"math"
 	"net/url"
 	"slices"
 	"sort"
@@ -340,10 +339,8 @@ func ratingView(c map[string]any, r searchRow, t map[string]string) {
 		c["no_reviews"] = t["no_reviews"]
 		return
 	}
-	avg := math.Min(5, math.Max(0, *r.RatingAvg))
-	full := int(math.Round(avg))
-	c["rating"] = strconv.FormatFloat(avg, 'f', 1, 64)
-	c["stars"] = strings.Repeat("★", full) + strings.Repeat("☆", 5-full)
+	c["rating"] = ratingText(*r.RatingAvg)
+	c["stars"] = starsText(*r.RatingAvg)
 	c["rating_count"] = strings.ReplaceAll(t["rating_count"], "{n}", groupDigits(r.RatingCount))
 }
 

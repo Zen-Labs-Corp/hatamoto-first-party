@@ -32,11 +32,12 @@ func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 		return slices.ContainsFunc(p.Blocks, func(b sdk.Block) bool { return b.Type == typ && !b.Hidden })
 	}
 	hasSearch, hasMapBlock, hasAlerts, hasDash, hasSubmit := visible(sectionType), visible(mapType), visible(alertsSectionType), visible(dashType), visible(submitType)
-	hasPlans, hasPlaced := visible(plansType), visible(placedType)
+	hasPlans := visible(plansType)
 	if hasMapBlock {
 		trackMapPage(p)
 	}
-	if !hasSearch && !hasMapBlock && !hasAlerts && !hasDash && !hasSubmit && !hasPlans && !hasPlaced {
+	hasReviews := visible(reviewsSectionType)
+	if !hasSearch && !hasMapBlock && !hasAlerts && !hasDash && !hasSubmit && !hasPlans && !hasReviews {
 		return p, nil
 	}
 	s := loadSettings()
@@ -58,8 +59,8 @@ func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 	if hasPlans {
 		fillPlans(p, blocks, s)
 	}
-	if hasPlaced {
-		fillPlaced(p, blocks, s)
+	if hasReviews {
+		fillReviews(blocks)
 	}
 	if hasMapBlock {
 		fillMaps(p, blocks, s, areas)

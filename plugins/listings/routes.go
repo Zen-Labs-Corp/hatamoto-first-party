@@ -37,6 +37,9 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	if resp, ok := servePlacements(r); ok {
 		return resp, nil
 	}
+	if resp, ok := serveReviews(r); ok {
+		return resp, nil
+	}
 	var handler func(sdk.HTTPRequest) sdk.HTTPResponse
 	switch {
 	case get && r.Pattern == "/admin/status":
@@ -69,6 +72,14 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		handler = serveBizAdmin
 	case post && r.Pattern == "/admin/submissions/{id}/{action}":
 		handler = serveBizAction
+	case get && r.Pattern == "/admin/reviews":
+		handler = serveReviewsAdmin
+	case post && r.Pattern == "/admin/reviews/{id}/{action}":
+		handler = serveReviewAction
+	case get && r.Pattern == "/admin/reports":
+		handler = serveReportsAdmin
+	case post && r.Pattern == "/admin/reports/{id}/{action}":
+		handler = serveReportAction
 	case get && r.Pattern == "/admin/contributors":
 		handler = serveContributorsAdmin
 	case post && r.Pattern == "/admin/contributors/{id}/{action}":
