@@ -1057,6 +1057,13 @@
           }
         },
         {
+          "type": "content",
+          "props": {
+            "headline": "Opening hours and visiting",
+            "body": "<p>Our opening hours are shown at the top of every page. Viewings and test drives outside those hours are possible by arrangement: tell us the day and time that suit you in the form and we reply to confirm.</p><p>Please contact us before you travel, so we can have the car ready and check that it is still available.</p>"
+          }
+        },
+        {
           "type": "reviews",
           "props": {}
         },
@@ -1457,7 +1464,15 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Opening hours, address and a link to directions: add them here. Replace this text with your own.</p><p>[form slug=\"contact\"]</p>"
+            "body": "<p>Our opening hours are shown at the top of every page. Viewings and test drives outside those hours are possible by arrangement: tell us the day and time that suit you in the form and we reply to confirm.</p><p>Please contact us before you travel, so we can have the car ready and check that it is still available.</p>",
+            "headline": "Opening hours and visiting"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Send us a message",
+            "body": "<p>Ask a question, tell us what you are looking for or arrange a visit. We reply by email, and we keep your message for 365 days (see our <a href=\"/privacy\">privacy page</a>).</p><p>[form slug=\"contact\"]</p>"
           }
         }
       ]
@@ -1512,7 +1527,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>What the warranty covers, for how long and how to claim. Replace this text with your own.</p>"
+            "body": "<p>Cars bought from a dealer come with legal rights whatever else is offered. Under the Consumer Rights Act 2015 a car must be of satisfactory quality, fit for its purpose and as described. That applies to every car we sell and is separate from any warranty.</p><p>If we include a warranty or you buy one, the details are in the paperwork for your car: what it covers, how long it lasts, what it excludes and how to claim. Ask us before you buy if you want to see the warranty terms first. The length of cover can differ from car to car, so check the description on the car's page and your sales documents.</p><p>To make a claim, contact us through the <a href=\"/contact\">Contact page</a> with your registration number and a description of the fault. If something goes wrong soon after you buy, see our <a href=\"/terms\">terms</a> for your right to reject a faulty car.</p>"
           }
         }
       ]
@@ -1532,7 +1547,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Delivery areas, prices and how long it takes. Servicing is on our <a href=\"/servicing\">servicing page</a>. Replace this text with your own.</p>"
+            "body": "<p>Whether we can deliver a car, where to and at what price depends on the car and on where you live, so we agree it with you before you buy. Ask on the car's page or through the <a href=\"/contact\">Contact page</a>, and we reply with the options.</p><p>You can also collect the car in person. Contact us first so the car is ready, and bring photo identification and your documents for any part exchange.</p><p>Before the car leaves us, check it against the description and the paperwork. If you buy at a distance, you have rights to cancel, described on our <a href=\"/terms\">terms page</a>. Servicing is on our <a href=\"/servicing\">servicing page</a>.</p>"
           }
         }
       ]
@@ -1552,7 +1567,7 @@
         {
           "type": "content",
           "props": {
-            "body": "<p>Who we are, how long we have traded and what we stand for. Replace this text with your own.</p>"
+            "body": "<p>We are a used-car dealer. We sell cars through this site and in person, and every car in stock is listed here with its photos, mileage and price.</p><p>We aim to describe each car as it is, answer your questions and leave the decision to you. You can ask for a test drive, arrange finance or part exchange your current car, and you can read what other customers say on our <a href=\"/reviews\">reviews page</a>.</p><p>Our company details are on our <a href=\"/contact\">Contact page</a>. The way we handle complaints is on our <a href=\"/complaints\">complaints page</a> and how we earn money is on <a href=\"/how-we-are-paid\">How we are paid</a>.</p>"
           }
         }
       ]
