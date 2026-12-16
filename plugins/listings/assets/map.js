@@ -115,7 +115,8 @@
     });
     layer.addTo(map);
     if (pts.length === 1 && circle) {
-      map.fitBounds(circle.getBounds());
+      // The map has no view yet, so bounds come from the coordinates, not from the layer.
+      map.fitBounds(L.latLng(bounds[0][0], bounds[0][1]).toBounds(pts[0].r * 2));
     } else if (pts.length === 1) {
       map.setView(bounds[0], 15);
     } else if (pts.length > 1) {
@@ -189,5 +190,5 @@
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
     else init();
   }
-  if (typeof module !== "undefined") module.exports = { parseGeo: parseGeo, parsePoints: parsePoints };
+  if (typeof module !== "undefined") module.exports = { parseGeo: parseGeo, parsePoints: parsePoints, initMap: initMap };
 })(this);

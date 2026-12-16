@@ -4,7 +4,7 @@
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
-const { parseGeo, parsePoints } = require(path.join(__dirname, "..", "assets", "map.js"));
+const { parseGeo, parsePoints, initMap } = require(path.join(__dirname, "..", "assets", "map.js"));
 
 assert.deepEqual(parseGeo("52.5,-1.9,0"), { lat: 52.5, lng: -1.9, r: 0 });
 assert.deepEqual(parseGeo("52.5,-1.9,800"), { lat: 52.5, lng: -1.9, r: 800 });
@@ -33,5 +33,60 @@ assert.deepEqual(parsePoints('{"a":1}'), []);
 
 const many = JSON.stringify(Array.from({ length: 400 }, (_, i) => [1, 2, 0, "p" + i, "/p"]));
 assert.equal(parsePoints(many).length, 300);
+
+// A stub Leaflet that mimics the real constraints: a layer added to a map with
+// no view yet has no _map (so Circle.getBounds throws), and a cluster group
+// accepts markers only.
+function stubLeaflet() {
+  const log = { fit: [], views: [], clustered: [], plain: [], markers: [] };
+  const L = {
+    map() {
+      const m = { hasView: false, layers: [] };
+      m.setView = (c) => { m.hasView = true; log.views.push(c); };
+      m.fitBounds = (b) => { m.hasView = true; log.fit.push(b); };
+      return m;
+    },
+    tileLayer: () => ({ addTo() {} }),
+    divIcon: (o) => o,
+    latLng: (lat, lng) => ({ toBounds: (size) => ({ lat, lng, size }) }),
+    layerGroup() {
+      const g = { kids: [], add(k) { g.kids.push(k); log.plain.push(k); }, addTo(map) { g.map = map; } };
+      return g;
+    },
+    markerClusterGroup() {
+      const g = { kids: [], add(k) {
+        if (typeof k.clusterHide !== "function") throw new TypeError("clusterHide is not a function");
+        g.kids.push(k); log.clustered.push(k);
+      }, addTo(map) { g.map = map; } };
+      return g;
+    },
+    circle(ll, o) {
+      const c = { kind: "circle", ll, o, getBounds() { throw new TypeError("no _map"); }, addTo: (g) => { g.add(c); return c; } };
+      return c;
+    },
+    marker(ll, o) {
+      const m = { kind: "marker", ll, o, handlers: {}, clusterHide() {}, on(ev, f) { m.handlers[ev] = f; }, addTo: (g) => { g.add(m); return m; } };
+      log.markers.push(m);
+      return m;
+    },
+  };
+  return { L, log };
+}
+
+const el = (attrs) => ({
+  getAttribute: (k) => (k in attrs ? attrs[k] : null),
+  querySelector: () => ({}),
+  appendChild() {},
+});
+global.document = { createElement: () => ({}) };
+global.location = { assign() {} };
+
+{
+  // Area entry: one circle, no view before fitBounds.
+  const { L, log } = stubLeaflet();
+  initMap(L, el({ "data-lst-mode": "entry", "data-lst-geo": "52.5,-1.9,500" }), "t", "c");
+  assert.equal(log.fit.length, 1);
+  assert.deepEqual(log.fit[0], { lat: 52.5, lng: -1.9, size: 1000 });
+}
 
 console.log("map_test ok");
