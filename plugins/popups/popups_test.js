@@ -19,10 +19,15 @@ function test(name, fn) {
 function element(tag) {
   var listeners = {};
   var el = {
-    tag: tag, children: [], parentNode: null, attrs: {}, className: '', _text: '',
+    tag: tag, tagName: tag.toUpperCase(), children: [], parentNode: null, attrs: {}, className: '', _text: '',
     setAttribute: function (k, v) { this.attrs[k] = v; },
     getAttribute: function (k) { return k in this.attrs ? this.attrs[k] : null; },
     appendChild: function (c) { c.parentNode = this; this.children.push(c); return c; },
+    insertBefore: function (c, ref) {
+      c.parentNode = this;
+      this.children.splice(ref ? this.children.indexOf(ref) : this.children.length, 0, c);
+      return c;
+    },
     removeChild: function (c) { this.children.splice(this.children.indexOf(c), 1); c.parentNode = null; },
     addEventListener: function (n, f) { (listeners[n] = listeners[n] || []).push(f); },
     emit: function (n, e) { (listeners[n] || []).forEach(function (f) { f(e || {}); }); },
@@ -80,6 +85,13 @@ function setup(opts) {
     addEventListener: function (n, f) { (doc.listeners[n] = doc.listeners[n] || []).push(f); },
   };
   body.ownerDoc = doc;
+  if (opts.bodyFirst) {
+    opts.bodyFirst.forEach(function (spec) {
+      var e = element(spec.tag);
+      if (spec.href) e.setAttribute('href', spec.href);
+      body.appendChild(e);
+    });
+  }
   var timers = [];
   var winListeners = {};
   var win = {
@@ -393,6 +405,51 @@ test('source has no inline handlers, eval or innerHTML', function () {
   ['onclick', 'onload', 'eval(', 'innerHTML', 'document.write', 'insertAdjacentHTML'].forEach(function (bad) {
     assert.ok(src.indexOf(bad) < 0, bad);
   });
+});
+
+test('bar is the first child of body', function () {
+  var s = setup({ campaigns: [bar], bodyFirst: [{ tag: 'header' }, { tag: 'main' }] });
+  p.run(s.win, s.doc);
+  assert.strictEqual(s.body.children[0].attrs['aria-label'], 'Announcement');
+  assert.strictEqual(s.body.children.length, 3);
+});
+
+test('bar goes right after a skip link', function () {
+  var s = setup({ campaigns: [bar], bodyFirst: [{ tag: 'a', href: '#main-content' }, { tag: 'header' }] });
+  p.run(s.win, s.doc);
+  assert.strictEqual(s.body.children[0].tag, 'a');
+  assert.strictEqual(s.body.children[1].attrs['aria-label'], 'Announcement');
+  assert.strictEqual(s.body.children[2].tag, 'header');
+});
+
+test('bar after a lone skip link, and a link that is not a skip link stays second', function () {
+  var s = setup({ campaigns: [bar], bodyFirst: [{ tag: 'a', href: '#main' }] });
+  p.run(s.win, s.doc);
+  assert.strictEqual(s.body.children[1].attrs['aria-label'], 'Announcement');
+  var t = setup({ campaigns: [bar], bodyFirst: [{ tag: 'a', href: '/home' }] });
+  p.run(t.win, t.doc);
+  assert.strictEqual(t.body.children[0].attrs['aria-label'], 'Announcement');
+});
+
+test('bar height is published for the reserve', function () {
+  var s = setup({ campaigns: [bar] });
+  var props = {};
+  s.doc.documentElement.style = { setProperty: function (k, v) { props[k] = v; } };
+  s.doc.defaultView = { addEventListener: function () {} };
+  var create = s.doc.createElement;
+  s.doc.createElement = function (t) { var e = create(t); e.offsetHeight = 96; return e; };
+  p.run(s.win, s.doc);
+  assert.strictEqual(props['--hm-popups-top-h'], '96px');
+});
+
+test('plugin.css lets the message wrap and uses theme tokens', function () {
+  var css = fs.readFileSync(path.join(__dirname, 'assets', 'plugin.css'), 'utf8');
+  var bar = css.match(/\.hm-popups-bar\s*\{[^}]*\}/)[0];
+  assert.ok(/min-height:\s*48px/.test(bar) && !/[^-]height:\s*48px/.test(bar));
+  assert.ok(!/ellipsis|nowrap/.test(css));
+  assert.ok(/var\(--hm-text, #14213d\)/.test(bar) && /var\(--hm-bg, #ffffff\)/.test(bar));
+  assert.ok(/--hm-popups-top-h, 48px/.test(css));
+  assert.ok(/\.hm-popups-dialog\s*\{[^}]*var\(--hm-bg, #ffffff\)/.test(css));
 });
 
 test('plugin.css has no animation or transition', function () {
