@@ -32,7 +32,7 @@ type sessionIn struct {
 	Email       string
 	Frequency   string // one_off, monthly, yearly or weekly
 	Customer    string // the donor's Stripe customer id, when known
-	Retry       bool // a second try after the customer id was dropped: a new idempotency key
+	Retry       bool   // a second try after the customer id was dropped: a new idempotency key
 	Origin      string
 	CancelPath  string
 }
@@ -132,6 +132,31 @@ func stripeGetSession(s settings, id string) (stripeSession, error) {
 	}
 	err := stripeCall(s, "GET", "/v1/checkout/sessions/"+id, nil, "", deadline{}, &res)
 	return res, err
+}
+
+// stripeInvoicePaymentIntent finds the payment intent that paid an invoice, for
+// API versions whose invoice object no longer carries it. "" when there is none.
+func stripeInvoicePaymentIntent(s settings, invoiceID string) (string, error) {
+	if !invIDRe.MatchString(invoiceID) {
+		return "", errProviderRefused
+	}
+	var res struct {
+		Data []struct {
+			Payment struct {
+				Type          string `json:"type"`
+				PaymentIntent string `json:"payment_intent"`
+			} `json:"payment"`
+		} `json:"data"`
+	}
+	if err := stripeCall(s, "GET", "/v1/invoice_payments?invoice="+invoiceID, nil, "", deadline{}, &res); err != nil {
+		return "", err
+	}
+	for _, d := range res.Data {
+		if d.Payment.Type == "payment_intent" && piIDRe.MatchString(d.Payment.PaymentIntent) {
+			return d.Payment.PaymentIntent, nil
+		}
+	}
+	return "", nil
 }
 
 // verifyStripeSignature checks a Stripe-Signature header against the raw body:

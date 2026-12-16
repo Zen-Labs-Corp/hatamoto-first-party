@@ -139,6 +139,16 @@ func applyInstalment(s settings, row subRow, in instalment) (string, int64, erro
 	if in.Reason == "subscription_create" {
 		sql = fillFirstInstalmentSQL
 	}
+	if in.PaymentIntent == "" { // newer API versions have no payment_intent on the invoice
+		pi, err := stripeInvoicePaymentIntent(s, in.InvoiceID)
+		if errors.Is(err, errProviderDown) {
+			return "", 0, err // Stripe sends the event again; a refund needs the payment intent
+		}
+		if err != nil {
+			logWarn("invoice payment lookup failed")
+		}
+		in.PaymentIntent = pi
+	}
 	var g giftJSON
 	err := dbJSON(sql, &g, row.GiftID, in.InvoiceID, in.PaymentIntent, in.PaidAt, in.AmountMinor, in.Currency, row.ID)
 	if err == errNoRows {

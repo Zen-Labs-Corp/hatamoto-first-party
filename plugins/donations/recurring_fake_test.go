@@ -38,6 +38,7 @@ type subWorld struct {
 	nextSub  int64
 	// beforeCAS runs just before a compare-and-set is judged, to play a concurrent writer.
 	beforeCAS func(s *fSub)
+	stripe    *stripeFake
 }
 
 const worldEmail = "donor@example.org"
@@ -80,6 +81,7 @@ func newSubWorld(t *testing.T) *subWorld {
 		b, _ := json.Marshal(cell)
 		return jsonInto(`{"rows":[[`+string(b)+`]]}`, out)
 	}
+	w.stripe = useStripe(t)
 	return w
 }
 

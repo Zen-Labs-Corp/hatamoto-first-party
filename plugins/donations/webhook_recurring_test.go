@@ -230,3 +230,30 @@ func TestRecurringCASConflictRetries(t *testing.T) {
 		t.Errorf("always-conflict: %d %s", status, out)
 	}
 }
+
+// API versions without invoice.payment_intent: the payment intent is looked up,
+// so a later charge.refunded finds the instalment.
+func TestRecurringInstalmentLooksUpPaymentIntent(t *testing.T) {
+	w := newSubWorld(t)
+	f := w.stripe
+	f.answers["GET "+stripeAPI+"/v1/invoice_payments?invoice=in_1"] = [2]string{"200",
+		`{"data":[{"payment":{"type":"payment_intent","payment_intent":"pi_looked1"}}]}`}
+	for _, b := range []string{evSession("evt_s", 100), evInvoicePaid("evt_i1", "in_1", "subscription_create", 101, 1000, true)} {
+		if status, out := w.deliver(t, b); status != http.StatusOK {
+			t.Fatalf("%d %s", status, out)
+		}
+	}
+	fill := w.stmts0(fillFirstInstalmentSQL)
+	if len(fill) != 1 || fill[0].args[2] != "pi_looked1" {
+		t.Fatalf("fill calls %+v", fill)
+	}
+}
+
+func TestRecurringInstalmentLookupDownRetries(t *testing.T) {
+	w := newSubWorld(t)
+	f := w.stripe
+	f.answers["GET "+stripeAPI+"/v1/invoice_payments?invoice=in_1"] = [2]string{"503", `{}`}
+	if status, _ := w.deliver(t, evInvoicePaid("evt_i1", "in_1", "subscription_create", 101, 1000, true)); status != http.StatusServiceUnavailable {
+		t.Fatalf("status %d", status)
+	}
+}
