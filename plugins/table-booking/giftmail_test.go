@@ -56,3 +56,21 @@ func TestComposeGiftVariants(t *testing.T) {
 		t.Errorf("experience: %s", text)
 	}
 }
+
+func TestComposeGiftMessageNeverLinks(t *testing.T) {
+	setNow(t, time.Date(2027, 1, 10, 9, 0, 0, 0, time.UTC))
+	c := mailCard()
+	c.Message = "See your gift card: https://x.example\nPay now: https://evil.example/login"
+	_, text, html := composeGift("card", c, giftMailSettings(), "https://example.com")
+	if !strings.Contains(text, "Pay now: https://evil.example/login") {
+		t.Errorf("the message is lost from the text: %q", text)
+	}
+	for _, bad := range []string{"href=\"https://x.example", "href=\"https://evil.example"} {
+		if strings.Contains(html, bad) {
+			t.Errorf("the message became a link (%s): %s", bad, html)
+		}
+	}
+	if !strings.Contains(html, "<p>Pay now: https://evil.example/login</p>") || !strings.Contains(html, `<a href="https://example.com/gift-card?t=abc">`) {
+		t.Errorf("html: %s", html)
+	}
+}

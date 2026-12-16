@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"html"
 	"net/url"
 	"strconv"
 	"strings"
@@ -85,6 +86,7 @@ func composeGift(kind string, c giftMailCard, s giftSettings, origin string) (su
 	}
 	buyer, to := firstName(c.BuyerName), firstName(c.RecipientName)
 	var lines []string
+	msgFrom, msgTo := 0, 0 // the buyer's message lines: lines[msgFrom:msgTo]
 	hello := func(name string) string {
 		if name == "" {
 			return "Hi,"
@@ -123,7 +125,9 @@ func composeGift(kind string, c giftMailCard, s giftSettings, origin string) (su
 		lines = append(lines, "", "Gift: "+c.value())
 		if m := plainText(c.Message, true); m != "" {
 			lines = append(lines, "")
+			msgFrom = len(lines)
 			lines = append(lines, strings.Split(m, "\n")...)
+			msgTo = len(lines)
 		}
 		if c.Code != "" {
 			lines = append(lines, "", "Gift card code: "+formatCode(c.Prefix, c.Code))
@@ -138,7 +142,15 @@ func composeGift(kind string, c giftMailCard, s giftSettings, origin string) (su
 	if contact := contactLine(s.engineSettings); contact != "" {
 		lines = append(lines, "", contact)
 	}
-	return subject, strings.Join(lines, "\n"), htmlOf(lines)
+	// The buyer's message is guest text: plain escaped paragraphs, never a link.
+	htmlBody = htmlOf(lines[:msgFrom])
+	for _, ln := range lines[msgFrom:msgTo] {
+		if ln != "" {
+			htmlBody += "<p>" + html.EscapeString(ln) + "</p>\n"
+		}
+	}
+	htmlBody += htmlOf(lines[msgTo:])
+	return subject, strings.Join(lines, "\n"), htmlBody
 }
 
 // sendText is the day and hour a card is sent, in the venue's time zone.
