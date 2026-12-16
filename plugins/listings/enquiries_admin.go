@@ -14,8 +14,8 @@ var enquiryIDRe = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
 
 // enquiryFilter is the query of the enquiries list and the CSV.
 type enquiryFilter struct {
-	status, entry string
-	page          int
+	status, entry, kind string
+	page                int
 }
 
 func validEnquiryStatus(s string) bool {
@@ -26,7 +26,7 @@ func validEnquiryStatus(s string) bool {
 	return false
 }
 
-// parseEnquiryFilter reads status, entry and page; unknown keys are ignored.
+// parseEnquiryFilter reads status, entry, kind and page; unknown keys are ignored.
 // msg is empty when the query is fine, else a fixed message for a 400.
 func parseEnquiryFilter(r sdk.HTTPRequest) (f enquiryFilter, msg string) {
 	f.page = 1
@@ -37,6 +37,10 @@ func parseEnquiryFilter(r sdk.HTTPRequest) (f enquiryFilter, msg string) {
 	f.entry = queryValue(r, "entry")
 	if utf8.RuneCountInString(f.entry) > maxFilter || !utf8.ValidString(f.entry) {
 		return f, "entry is too long"
+	}
+	f.kind = queryValue(r, "kind")
+	if f.kind != "" && !kindRe.MatchString(f.kind) {
+		return f, "kind must be a short id"
 	}
 	if p := queryValue(r, "page"); p != "" {
 		n, err := strconv.Atoi(p)
@@ -51,16 +55,31 @@ func parseEnquiryFilter(r sdk.HTTPRequest) (f enquiryFilter, msg string) {
 // enquiryWhere ($1 status, $2 entry id) is the filter of the list and the CSV.
 const enquiryWhere = `($1::text = '' OR e.status = $1::text) AND ($2::text = '' OR e.entity_id = $2::text)`
 
-// enquiriesSQL answers one jsonb document. Args: $1 status, $2 entry id,
-// $3 offset.
-const enquiriesSQL = `SELECT jsonb_build_object(
+// enquiryKindWhere adds the kind as $4; the unfiltered queries keep three args.
+const enquiryKindWhere = enquiryWhere + ` AND e.kind = $4::text`
+
+// enquiriesListSQL answers one jsonb document. Args: $1 status, $2 entry id,
+// $3 offset, and $4 kind when where is enquiryKindWhere.
+func enquiriesListSQL(where string) string {
+	return enquiriesListHead + where + enquiriesListMid + where + enquiriesListTail
+}
+
+var (
+	enquiriesSQL     = enquiriesListSQL(enquiryWhere)
+	enquiriesKindSQL = enquiriesListSQL(enquiryKindWhere)
+)
+
+const enquiriesListHead = `SELECT jsonb_build_object(
  'items', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', x.id, 'submission_id', x.submission_id, 'form_slug', x.form_slug,
     'entity_id', x.entity_id, 'entry_name', x.entry_name, 'kind', x.kind, 'status', x.status, 'confirmed_at', x.confirmed_at,
     'routed', x.routed, 'staff_mail', x.staff_mail, 'reply_mail', x.reply_mail, 'confirm_mail', x.confirm_mail,
     'created_at', x.created_at) ORDER BY x.created_at DESC, x.id DESC)
   FROM (SELECT e.*, li.name AS entry_name FROM lst_enquiries e LEFT JOIN lst_entries li ON li.entity_id = e.entity_id
-        WHERE ` + enquiryWhere + ` ORDER BY e.created_at DESC, e.id DESC LIMIT 50 OFFSET $3::int) x), '[]'::jsonb),
- 'total', (SELECT count(*) FROM lst_enquiries e WHERE ` + enquiryWhere + `),
+        WHERE `
+const enquiriesListMid = ` ORDER BY e.created_at DESC, e.id DESC LIMIT 50 OFFSET $3::int) x), '[]'::jsonb),
+ 'total', (SELECT count(*) FROM lst_enquiries e WHERE `
+const enquiriesListTail = `),
+ 'kinds', COALESCE((SELECT jsonb_object_agg(kind, n) FROM (SELECT kind, count(*) AS n FROM lst_enquiries WHERE kind <> '' GROUP BY kind ORDER BY n DESC, kind LIMIT 12) k), '{}'::jsonb),
  'counts', COALESCE((SELECT jsonb_object_agg(status, n) FROM (SELECT status, count(*) AS n FROM lst_enquiries GROUP BY status) c), '{}'::jsonb),
  'entries', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', y.entity_id, 'name', y.name) ORDER BY y.name)
   FROM (SELECT DISTINCT e.entity_id, COALESCE(li.name, e.entity_id) AS name FROM lst_enquiries e
@@ -76,7 +95,11 @@ func serveEnquiries(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return failReply(http.StatusBadRequest, msg)
 	}
 	var out map[string]any
-	if err := dbJSON(enquiriesSQL, &out, f.status, f.entry, (f.page-1)*perPage); err != nil {
+	sql, args := enquiriesSQL, []any{f.status, f.entry, (f.page - 1) * perPage}
+	if f.kind != "" {
+		sql, args = enquiriesKindSQL, append(args, f.kind)
+	}
+	if err := dbJSON(sql, &out, args...); err != nil {
 		return unavailable()
 	}
 	items, _ := out["items"].([]any)

@@ -29,13 +29,20 @@ type csvEnquiry struct {
 	CreatedAt    string  `json:"created_at"`
 }
 
-// enquiriesCSVSQL: $1 status, $2 entry id, $3 only rows with a smaller id (0 =
-// from the newest).
-const enquiriesCSVSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x.id, 'submission_id', x.submission_id, 'form_slug', x.form_slug,
+// enquiriesCSVListSQL: $1 status, $2 entry id, $3 only rows with a smaller id
+// (0 = from the newest), and $4 kind when where is enquiryKindWhere.
+func enquiriesCSVListSQL(where string) string {
+	return `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x.id, 'submission_id', x.submission_id, 'form_slug', x.form_slug,
   'entity_id', x.entity_id, 'entry', x.entry, 'kind', x.kind, 'status', x.status, 'confirmed_at', x.confirmed_at, 'routed', x.routed,
   'staff_mail', x.staff_mail, 'reply_mail', x.reply_mail, 'confirm_mail', x.confirm_mail, 'created_at', x.created_at) ORDER BY x.id DESC), '[]'::jsonb)
 FROM (SELECT e.*, li.name AS entry FROM lst_enquiries e LEFT JOIN lst_entries li ON li.entity_id = e.entity_id
-      WHERE ` + enquiryWhere + ` AND ($3::bigint = 0 OR e.id < $3::bigint) ORDER BY e.id DESC LIMIT 500) x`
+      WHERE ` + where + ` AND ($3::bigint = 0 OR e.id < $3::bigint) ORDER BY e.id DESC LIMIT 500) x`
+}
+
+var (
+	enquiriesCSVSQL     = enquiriesCSVListSQL(enquiryWhere)
+	enquiriesCSVKindSQL = enquiriesCSVListSQL(enquiryKindWhere)
+)
 
 func deref0(s *string) string {
 	if s == nil {
@@ -98,7 +105,11 @@ func serveEnquiriesCSV(r sdk.HTTPRequest) sdk.HTTPResponse {
 			after = rows[len(rows)-1].ID
 		}
 		var batch []csvEnquiry
-		if err := dbJSON(enquiriesCSVSQL, &batch, f.status, f.entry, after); err != nil {
+		sql, args := enquiriesCSVSQL, []any{f.status, f.entry, after}
+		if f.kind != "" {
+			sql, args = enquiriesCSVKindSQL, append(args, f.kind)
+		}
+		if err := dbJSON(sql, &batch, args...); err != nil {
 			return unavailable()
 		}
 		rows = append(rows, batch...)
