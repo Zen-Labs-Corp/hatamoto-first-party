@@ -33,3 +33,12 @@ func ownerClaimMail(to, entryName string) outMail {
 	body := `<p>A claim for ` + html.EscapeString(name) + ` waits for your check. Open the Claims tab of the Listings admin page to decide.</p>`
 	return outMail{To: to, Subject: "A claim waits for your check", Text: text, HTML: body}
 }
+
+// managerClaimMail tells a current manager that someone else asked to manage the
+// entry. It names no one: the site owner decides.
+func managerClaimMail(to, entryName string) outMail {
+	name := plainText(entryName, false)
+	text := "Someone asked to manage " + name + ". The site owner decides.\n"
+	body := `<p>Someone asked to manage ` + html.EscapeString(name) + `. The site owner decides.</p>`
+	return outMail{To: to, Subject: "A request to manage " + name, Text: text, HTML: body}
+}

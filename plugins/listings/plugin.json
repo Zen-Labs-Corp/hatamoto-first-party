@@ -163,6 +163,11 @@
     },
     {
       "method": "POST",
+      "path": "/c/claim/code",
+      "public": true
+    },
+    {
+      "method": "POST",
       "path": "/c/signout",
       "public": true
     },
