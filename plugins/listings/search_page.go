@@ -32,10 +32,11 @@ func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 		return slices.ContainsFunc(p.Blocks, func(b sdk.Block) bool { return b.Type == typ && !b.Hidden })
 	}
 	hasSearch, hasMapBlock, hasAlerts, hasDash, hasSubmit := visible(sectionType), visible(mapType), visible(alertsSectionType), visible(dashType), visible(submitType)
+	hasPlans, hasPlaced := visible(plansType), visible(placedType)
 	if hasMapBlock {
 		trackMapPage(p)
 	}
-	if !hasSearch && !hasMapBlock && !hasAlerts && !hasDash && !hasSubmit {
+	if !hasSearch && !hasMapBlock && !hasAlerts && !hasDash && !hasSubmit && !hasPlans && !hasPlaced {
 		return p, nil
 	}
 	s := loadSettings()
@@ -53,6 +54,12 @@ func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 	}
 	if hasSubmit {
 		fillSubmit(p, blocks, s)
+	}
+	if hasPlans {
+		fillPlans(p, blocks, s)
+	}
+	if hasPlaced {
+		fillPlaced(p, blocks, s)
 	}
 	if hasMapBlock {
 		fillMaps(p, blocks, s, areas)
@@ -176,6 +183,11 @@ func fillSearch(p sdk.PageContext, blocks []sdk.Block, s settings, areaSets area
 		if k := key(); k != nil && !archive {
 			if a := alertView(k, path, spec, q, areas, s); a != nil {
 				view["alert"] = a
+			}
+		}
+		if sc := placementScope(spec, q); sc != "" && !archive {
+			if f := featuredCards(sc, spec, q, s, archive); len(f) > 0 {
+				view["featured"], view["featured_label"] = f, featuredLabel
 			}
 		}
 		c["lst"] = view

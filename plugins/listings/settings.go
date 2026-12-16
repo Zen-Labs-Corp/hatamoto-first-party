@@ -116,6 +116,8 @@ type settings struct {
 
 	Replies map[string]string // kind -> auto-reply text, only the kinds the owner set
 
+	Place placeSettings // paid placements (placement_settings.go)
+
 	PayDepositPct int     // payment estimate deposit in percent, 0..95
 	PayRatePct    float64 // payment estimate yearly rate in percent, 0..25
 	PayYears      int     // payment estimate term in years, 1..50
@@ -157,6 +159,7 @@ func defaultSettings() settings {
 		ClaimAutoApprove: "listed_and_domain", SuggestFields: slices.Clone(suggestAllow),
 		PayDepositPct: 10, PayRatePct: 5, PayYears: 25,
 		CreditTerms: []int{24, 36, 48, 60}, CreditMinDepositPct: 10,
+		Place: defaultPlaceSettings(),
 	}
 }
 
@@ -305,6 +308,7 @@ func readSettings() (settings, bool) {
 	if v := text("credit_frn"); creditFRNRe.MatchString(v) {
 		s.CreditFRN = v
 	}
+	s.Place = readPlaceSettings(raw)
 	return s, true
 }
 

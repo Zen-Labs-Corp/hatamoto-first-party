@@ -45,6 +45,9 @@ func onCronCatchupExport() int32 { return guest.Run(guest.CronExport("catchup"))
 //go:wasmexport on_cron_contributors
 func onCronContributorsExport() int32 { return guest.Run(guest.CronExport("contributors")) }
 
+//go:wasmexport on_cron_placements
+func onCronPlacementsExport() int32 { return guest.Run(guest.CronExport("placements")) }
+
 //go:wasmexport on_form_submitted
 func onFormSubmittedExport() int32 { return guest.Run(sdk.FormSubmitted.Export()) }
 

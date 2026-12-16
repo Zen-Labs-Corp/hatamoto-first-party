@@ -529,6 +529,116 @@ async function suggestTabs() {
   assert.equal(find(sub, (n) => n.tag === "button" && n.textContent === "Stage for review").length, 1);
 }
 
+async function placementTabs() {
+  const at = new Date("2027-01-01T12:00:00");
+  const base = { id: 1, entry: "Paid Cafe", entity_id: "e1", plan: "Cafes", scope_id: "cafes", slot: 1, spots: 3, comp: false, amount_minor: 2900, currency: "GBP", hold_until: null, starts_at: null, ends_at: null, paid_not_placed: false, refundable: false };
+  const cellsOf = (row) => row.children.map((c) => textOf(c).trim());
+  const ctx0 = await load(() => reply(200, PAGE));
+  const { featuredRow, priceToMinor } = ctx0.api;
+  const buttons = (row) => find(row, (n) => n.tag === "button").map((b) => b.textContent);
+
+  const active = cellsOf(featuredRow({ ...base, status: "active", starts_at: "2026-12-26T12:00:00", ends_at: "2027-01-06T12:00:00", refundable: true }, at));
+  assert.deepEqual(active, ["Paid Cafe", "cafes 1/3", "26 Dec to 6 Jan", "\u00a329", "ends in 5 d", "Refund  Cancel"]);
+  assert.deepEqual(buttons(featuredRow({ ...base, status: "active", ends_at: "2027-01-06T12:00:00Z", refundable: true }, at)), ["Refund", "Cancel"]);
+
+  const until = new Date(at.getTime() + 30 * 60000);
+  const held = cellsOf(featuredRow({ ...base, status: "held", slot: 2, hold_until: until.toISOString() }, at));
+  assert.equal(held[4], `checkout frees ${String(until.getHours()).padStart(2, "0")}:${String(until.getMinutes()).padStart(2, "0")}`);
+  assert.equal(held[2], "held 30 min");
+  assert.deepEqual(buttons(featuredRow({ ...base, status: "held", hold_until: until.toISOString() }, at)), ["Cancel"]);
+
+  const comp = cellsOf(featuredRow({ ...base, status: "active", scope_id: "site", comp: true, amount_minor: 0, starts_at: "2026-12-26T12:00:00Z", ends_at: "2027-01-06T12:00:00Z" }, at));
+  assert.equal(comp[3], "comp");
+  assert.equal(comp[1], "Site front page 1/3");
+
+  const notPlaced = featuredRow({ ...base, status: "cancelled", paid_not_placed: true, refundable: true }, at);
+  assert.equal(cellsOf(notPlaced)[4], "paid, not placed");
+  assert.deepEqual(buttons(notPlaced), ["Refund"]);
+  const refund = find(notPlaced, (n) => n.tag === "button")[0];
+  assert.equal(refund.handlers.click !== undefined, true);
+
+  assert.equal(priceToMinor("29.00"), 2900);
+  assert.equal(priceToMinor("29"), 2900);
+  assert.equal(priceToMinor("0.5"), 50);
+  assert.equal(priceToMinor("abc"), null);
+  assert.equal(priceToMinor("0"), null);
+  assert.equal(priceToMinor("1.234"), null);
+
+  // the tabs load on click, show the notes, the counts and the revenue line
+  const doc = (over = {}) => ({ rows: [{ ...base, status: "active", refundable: true, ends_at: "2027-01-06T12:00:00Z", starts_at: "2026-12-26T12:00:00Z" }], total: 1, per_page: 50, page: 1, counts: { active: 7, ending: 2, held: 1 }, revenue: [{ currency: "GBP", amount_minor: 41200, count: 14 }], test_mode: false, stripe_ready: true, ...over });
+  const plansDoc = { plans: [{ id: 4, title: "Cafes", scope_kind: "category", scope_ids: ["cafes"], days: 30, price_minor: 2900, currency: "GBP", spots: 3, active: true, live: 1 }] };
+  const respond = (over) => (method, p, body) => {
+    if (p === "/admin/inventory") return reply(200, { ...PAGE, role: "owner" });
+    if (method === "GET" && p === "/admin/placements") return reply(200, doc(over));
+    if (method === "GET" && p === "/admin/plans") return reply(200, plansDoc);
+    return reply(200, { ok: true, id: 9 });
+  };
+  let ctx = await load(respond({ test_mode: true, stripe_ready: false }));
+  assert.equal(ctx.routes.filter((r) => r.p === "/admin/placements").length, 0, "nothing loads before the click");
+  assert.equal(ctx.els["#tab-featured"].hidden, false);
+  assert.equal(ctx.els["#tab-plans"].hidden, false);
+  await ctx.els["#tab-featured"].handlers.click();
+  assert.equal(ctx.els["#panel-featured"].hidden, false);
+  assert.ok(textOf(ctx.els["#featured-notes"]).includes("Stripe test mode is on."));
+  assert.ok(textOf(ctx.els["#featured-notes"]).includes("Stripe keys are not set"));
+  assert.equal(ctx.els["#featured-summary"].textContent, "Active 7 \u00b7 Ending soon 2 \u00b7 Held 1");
+  assert.match(ctx.els["#featured-revenue"].textContent, /^\w+: \u00a3412 from 14 spots$/);
+  assert.equal(ctx.els["#featured-rows"].children.length, 1);
+  const exportBtn = find(ctx.els["#featured-switch"], (n) => n.tag === "button" && n.textContent === "Export CSV")[0];
+  exportBtn.handlers.click();
+  assert.equal(find(ctx.els["#featured-csv"], (n) => n.tag === "input")[0].value, "/api/v1/p/listings/admin/placements.csv");
+  assert.equal(ctx.els["#featured-csv"].hidden, false);
+
+  ctx = await load(respond({}));
+  await ctx.els["#tab-featured"].handlers.click();
+  assert.equal(textOf(ctx.els["#featured-notes"]).trim(), "", "no note when test mode is off and Stripe is ready");
+
+  // comp: plan select, scope id, entry id
+  const compBox = find(ctx.els["#featured-comp"], (n) => n.tag === "div")[0];
+  const [planSel, scope, entry] = [["select"], ["input"], ["input"]].map((x, i) => find(compBox, (n) => n.tag === x[0])[i === 2 ? 1 : 0]);
+  assert.equal(planSel.children.length, 1);
+  scope.value = "cafes";
+  entry.value = "e2";
+  planSel.value = "4";
+  await find(compBox, (n) => n.tag === "button")[0].handlers.click();
+  const post = ctx.routes.find((r) => r.method === "POST");
+  assert.equal(post.p, "/admin/placements");
+  same(post.body, { plan_id: 4, scope_id: "cafes", entity_id: "e2" });
+
+  // plans: a row, the form, price in major units becomes minor units
+  await ctx.els["#tab-plans"].handlers.click();
+  assert.equal(ctx.els["#panel-plans"].hidden, false);
+  assert.deepEqual(cellsOf(ctx.els["#plans-rows"].children[0]).slice(0, 5), ["Cafes", "Category: cafes", "30", "\u00a329", "1/3"]);
+  const form = find(ctx.els["#plans-form"], (n) => n.fields)[0];
+  const f = form.fields;
+  f.title.value = "Bars";
+  f.kind.value = "area";
+  f.ids.value = "a1, a2";
+  f.price.value = "29.00";
+  f.currency.value = "gbp";
+  await f.save.handlers.click();
+  const saved = ctx.routes.filter((r) => r.method === "POST" && r.p === "/admin/plans").pop();
+  same(saved.body, { plan: { id: 0, title: "Bars", scope_kind: "area", scope_ids: ["a1", "a2"], days: 30, price_minor: 2900, currency: "GBP", spots: 3, active: true } });
+  f.price.value = "x";
+  const before = ctx.routes.length;
+  await f.save.handlers.click();
+  assert.equal(ctx.routes.length, before, "a bad price posts nothing");
+  assert.equal(ctx.els["#notice"].classes.has("error"), true);
+  f.kind.value = "site";
+  f.price.value = "5";
+  await f.save.handlers.click();
+  same(ctx.routes.filter((r) => r.method === "POST" && r.p === "/admin/plans").pop().body.plan.scope_ids, []);
+  const del = find(ctx.els["#plans-rows"].children[0], (n) => n.tag === "button");
+  assert.equal(del.length >= 1, true);
+
+  // the placement tabs stay hidden from an editor
+  ctx = await load((m, p) => reply(200, { ...PAGE, role: "editor" }));
+  assert.equal(ctx.els["#tab-featured"].hidden, true);
+  assert.equal(ctx.els["#tab-plans"].hidden, true);
+  const html = fs.readFileSync(path.join(__dirname, "..", "ui", "index.html"), "utf8");
+  assert.ok(/id="tab-featured"[^>]*\bhidden\b/.test(html) && /id="tab-plans"[^>]*\bhidden\b/.test(html));
+}
+
 (async () => {
   // the sandbox has no modal dialogs, markup injection, network or storage
   for (const bad of [/\b(confirm|alert|prompt)\s*\(/, /innerHTML|insertAdjacentHTML/, /\beval\s*\(/, /hatamoto\.host/, /localStorage/, /\bfetch\s*\(/, /100vh/, /\.download\b|download=|saveAs|createObjectURL/]) {
@@ -634,6 +744,7 @@ async function suggestTabs() {
   await alertsTab();
   await claimsTab();
   await suggestTabs();
+  await placementTabs();
 
   console.log("ui_test: ok");
 })().catch((e) => { console.error(e); process.exit(1); });

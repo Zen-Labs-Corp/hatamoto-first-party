@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -167,10 +168,44 @@ func TestPGBuilderByRef(t *testing.T) {
 	wantIDs(t, "area attr", builderIDs(t, "", "by_ref", map[string]any{"entry": "A2", "attr": "area"}), "l3", "l4")
 	wantIDs(t, "wrong attr", builderIDs(t, "", "by_ref", map[string]any{"entry": "c0", "attr": "price"}))
 	wantIDs(t, "no entry", builderIDs(t, "", "by_ref", nil))
-	wantIDs(t, "placed_first is a no-op", builderIDs(t, "", "by_ref", map[string]any{"entry": "c0", "placed_first": "1"}), "l1", "l2", "l3", "l4")
+	wantIDs(t, "placed_first without placements changes nothing", builderIDs(t, "", "by_ref", map[string]any{"entry": "c0", "placed_first": "1"}), "l1", "l2", "l3", "l4")
 	for _, it := range askBuilder(t, sdk.BuilderDataRequest{Requests: []sdk.BuilderDataQuery{{ID: "q", Source: "ext.listings.by_ref", Params: map[string]any{"entry": "c0", "placed_first": true}}}}).Results[0].Items {
 		if _, ok := it.Attrs["placement"]; ok {
 			t.Error("placement attr without a placement source")
 		}
+	}
+}
+
+func TestPGBuilderByRefPlacedFirst(t *testing.T) {
+	e := builderFixture(t)
+	seed(t, e, `UPDATE lst_entries SET refs = '{A1,c1}', ancestors = '{c0}' WHERE entity_id IN ('l1', 'l2')`)
+	seed(t, e, `UPDATE lst_entries SET refs = '{A2,c2}', ancestors = '{c0}' WHERE entity_id = 'l3'`)
+	seed(t, e, `UPDATE lst_entries SET refs = '{c1}' WHERE entity_id = 'l8'`) // withdrawn: paused
+	cat := pgPlan(t, e, 3)
+	site := int64(0)
+	if err := e.pool.QueryRow(t.Context(), "INSERT INTO "+e.schema+".lst_plans (title, scope_kind, scope_ids, days, price_minor, currency, spots) VALUES ('Front', 'site', '{}', 7, 9900, 'GBP', 2) RETURNING id").Scan(&site); err != nil {
+		t.Fatal(err)
+	}
+	at := now().Add(-time.Hour)
+	for _, p := range []struct {
+		plan          int64
+		scope, entity string
+	}{{cat, "c1", "l2"}, {cat, "c1", "l8"}, {cat, "c1", "gone"}, {cat, "c0", "l3"}, {site, "c1", "l1"}} {
+		if _, err := takeSlot(p.plan, p.scope, p.entity, nil, true, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// l2 is placed in c1: it comes first, l1 keeps its place after it. The
+	// withdrawn l8 and the entry that is not indexed are skipped; the site plan
+	// never counts for a by_ref scope.
+	wantIDs(t, "placed first", builderIDs(t, "", "by_ref", map[string]any{"entry": "c1"}), "l2", "l1")
+	wantIDs(t, "off", builderIDs(t, "", "by_ref", map[string]any{"entry": "c1", "placed_first": "0"}), "l1", "l2")
+	// c0 is an ancestor of c1: its own placement does not reach c1, and the
+	// c1 placements do not reach c0.
+	wantIDs(t, "ancestor scope", builderIDs(t, "", "by_ref", map[string]any{"entry": "c0"}), "l3", "l1", "l2")
+	wantIDs(t, "limit", builderIDs(t, "", "by_ref", map[string]any{"entry": "c1", "limit": 1.0}), "l2")
+	items := askBuilder(t, sdk.BuilderDataRequest{Requests: []sdk.BuilderDataQuery{{ID: "q", Source: "ext.listings.by_ref", Params: map[string]any{"entry": "c1"}}}}).Results[0].Items
+	if items[0].Attrs["placement"] != featuredLabel || items[1].Attrs["placement"] != "" {
+		t.Errorf("attrs = %v / %v", items[0].Attrs, items[1].Attrs)
 	}
 }

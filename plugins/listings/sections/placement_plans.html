@@ -1,0 +1,32 @@
+{{define "section-placement_plans"}}{{$c := .Content}}{{if $c.lst}}{{$l := $c.lst}}<section class="lst lst-plans">
+<h2 class="lst-plans-title">{{$l.title}}</h2>
+{{with $l.message}}<p class="lst-plans-message" role="status">{{.}}</p>{{end}}
+{{with $l.leave}}<div class="lst-plans-leave">
+<h3>{{.title}}</h3>
+<p>{{.text}}</p>
+<a class="lst-leave" href="{{.href}}" rel="noopener">{{.button}}</a>
+</div>{{end}}
+{{with $l.plans}}<h3 class="lst-plans-subtitle">{{$l.plans_title}}</h3>
+<ul class="lst-plans-list">{{range .}}<li class="lst-plan"><span class="lst-plan-title">{{.title}}</span> <span class="lst-plan-price">{{.price}}</span> <span class="lst-plan-days">{{.days}}</span> <span class="lst-plan-status">{{.status}}</span></li>
+{{end}}</ul>{{end}}
+{{with $l.offers}}<h3 class="lst-plans-subtitle">{{$l.offers_title}}</h3>
+{{range .}}{{$o := .}}<div class="lst-offer">
+<h4 class="lst-offer-name">{{.name}}</h4>
+{{range .options}}{{if .disabled}}<p class="lst-option lst-option-off">{{.label}} · {{.price}} · {{.days}} · {{.status}}</p>
+{{else}}<form method="post" action="{{$l.action}}" class="lst-option">
+<span>{{.label}} · {{.price}} · {{.days}} · {{.status}}</span>
+<input type="hidden" name="plan" value="{{.plan}}"><input type="hidden" name="s" value="{{.scope}}"><input type="hidden" name="e" value="{{$o.entity}}">
+<input type="hidden" name="b" value="{{$l.b}}"><input type="hidden" name="c" value="{{$l.c}}">
+<button type="submit">{{$o.buy}}</button>
+</form>
+{{end}}{{end}}</div>
+{{end}}{{end}}
+{{with $l.mine}}<div class="lst-mine">
+<h3>{{.title}}</h3>
+<ul>{{range .items}}<li>{{.name}} · {{.title}} · {{.status}}{{with .amount}} · {{.}}{{end}}</li>
+{{end}}</ul>
+<p class="lst-plans-note">{{.remind}}</p>
+<p class="lst-plans-note">{{.receipt}}</p>
+</div>{{end}}
+<p class="lst-plans-note">{{$l.note}}</p>
+</section>{{end}}{{end}}

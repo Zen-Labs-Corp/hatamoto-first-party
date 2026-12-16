@@ -49,8 +49,26 @@ func handleBuilder(req sdk.BuilderDataRequest) (out sdk.BuilderDataRequest, err 
 					if len(rows) > p.Limit {
 						rows = rows[:p.Limit]
 					}
+					var placed map[string]bool
+					if name == "by_ref" && p.PlacedFirst {
+						if first, err := placedRows(p.Entry, p, s); err != nil {
+							logID("builder: placements", q.ID)
+						} else if len(first) > 0 {
+							rows, placed = placeFirst(first, rows, p.Limit)
+						}
+					}
 					for _, r := range rows {
-						res.Items = append(res.Items, itemFor(r))
+						it := itemFor(r)
+						if placed[r.ID] {
+							it.Attrs["placement"] = featuredLabel
+							// Templates written before placements render Excerpt, not attrs.
+							if it.Excerpt == "" {
+								it.Excerpt = featuredLabel
+							} else {
+								it.Excerpt = featuredLabel + " · " + it.Excerpt
+							}
+						}
+						res.Items = append(res.Items, it)
 					}
 				}
 			}

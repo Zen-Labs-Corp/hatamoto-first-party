@@ -288,3 +288,33 @@ func TestSuggestionsMigrationShape(t *testing.T) {
 	}
 	assertGuardWords(t, sql)
 }
+
+// TestPlacementsMigrationShape pins migration 105: the three tables, both
+// partial unique indexes that make a slot and an entry single-use while live,
+// accounting rows that outlive accounts, and no card data columns.
+func TestPlacementsMigrationShape(t *testing.T) {
+	sql := readFile(t, "migrations/105_placements.sql")
+	for _, want := range []string{
+		"CREATE TABLE lst_plans", "CREATE TABLE lst_placements", "CREATE TABLE lst_stripe_events",
+		"CREATE UNIQUE INDEX lst_placements_slot_idx ON lst_placements (plan_id, scope_id, slot) WHERE status IN ('held', 'active')",
+		"CREATE UNIQUE INDEX lst_placements_entry_idx ON lst_placements (plan_id, scope_id, entity_id) WHERE status IN ('held', 'active')",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("105_placements.sql lacks %q", want)
+		}
+	}
+	if n := strings.Count(sql, "ON DELETE SET NULL"); n != 1 {
+		t.Errorf("105_placements.sql has %d ON DELETE SET NULL, want 1", n)
+	}
+	if strings.Contains(sql, "ON DELETE CASCADE") {
+		t.Error("105_placements.sql cascades; accounting rows must outlive accounts")
+	}
+	body := sqlLineComment.ReplaceAllString(sql, "")
+	if regexp.MustCompile(`(?mi)^\s+(\w*(card|cvc|pan|expiry)\w*)\s`).MatchString(body) {
+		t.Error("105_placements.sql has a card data column")
+	}
+	if strings.Contains(strings.ToLower(body), "-- +goose down") || strings.Contains(strings.ToLower(sql), "-- +goose down") {
+		t.Error("migrations are Up only")
+	}
+	assertGuardWords(t, sql)
+}

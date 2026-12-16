@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -362,7 +363,8 @@ func TestOnlyTheDrainFetches(t *testing.T) {
 			files = append(files, f)
 		}
 	}
-	if len(files) != 1 || files[0] != "./geocode_drain.go" {
+	slices.Sort(files)
+	if !slices.Equal(files, []string{"./geocode_drain.go", "./stripe.go"}) {
 		t.Errorf("FnHTTPFetch in %v", files)
 	}
 }

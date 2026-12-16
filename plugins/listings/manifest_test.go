@@ -57,7 +57,8 @@ type manifestFile struct {
 			Fields []string `json:"fields"`
 		} `json:"suggests"`
 	} `json:"runs"`
-	Cron []struct {
+	RequestHeaders []string `json:"request_headers"`
+	Cron           []struct {
 		Name  string `json:"name"`
 		Every string `json:"every"`
 	} `json:"cron"`
@@ -128,9 +129,12 @@ func TestManifestMapPermissions(t *testing.T) {
 			t.Errorf("permissions lack %s", p)
 		}
 	}
-	wantHosts := []string{"nominatim.openstreetmap.org", "api.maptiler.com", "api.geoapify.com"}
+	wantHosts := []string{"nominatim.openstreetmap.org", "api.maptiler.com", "api.geoapify.com", "api.stripe.com"}
 	if !slices.Equal(m.AllowedHosts, wantHosts) {
 		t.Errorf("allowed_hosts = %v, want %v", m.AllowedHosts, wantHosts)
+	}
+	if !slices.Equal(m.RequestHeaders, []string{"stripe-signature"}) {
+		t.Errorf("request_headers = %v, want [stripe-signature]", m.RequestHeaders)
 	}
 	if !slices.ContainsFunc(m.Cron, func(c struct {
 		Name  string `json:"name"`
@@ -165,7 +169,7 @@ var contributorSettings = map[string]any{"signin_minutes": float64(15), "session
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.9.0" {
+	if m.Name != "listings" || m.Version != "0.10.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if !slices.Equal(m.Cookies, []string{"sid"}) {
@@ -189,8 +193,8 @@ func TestManifest(t *testing.T) {
 	if m.UI.Title != "Listings" || !slices.Equal(m.UI.Roles, []string{"owner", "editor"}) {
 		t.Errorf("ui = %+v", m.UI)
 	}
-	if len(m.Cron) != 5 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "geocode" || m.Cron[1].Every != "5m" || m.Cron[2].Name != "alerts" || m.Cron[2].Every != "15m" || m.Cron[3].Name != "catchup" || m.Cron[3].Every != "1m" || m.Cron[4].Name != "contributors" || m.Cron[4].Every != "1h" {
-		t.Errorf("cron = %+v, want maintain every 1h, geocode every 5m, alerts every 15m, catchup every 1m and contributors every 1h", m.Cron)
+	if len(m.Cron) != 6 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" || m.Cron[1].Name != "geocode" || m.Cron[1].Every != "5m" || m.Cron[2].Name != "alerts" || m.Cron[2].Every != "15m" || m.Cron[3].Name != "catchup" || m.Cron[3].Every != "1m" || m.Cron[4].Name != "contributors" || m.Cron[4].Every != "1h" || m.Cron[5].Name != "placements" || m.Cron[5].Every != "5m" {
+		t.Errorf("cron = %+v, want maintain every 1h, geocode every 5m, alerts every 15m, catchup every 1m, contributors every 1h and placements every 5m", m.Cron)
 	}
 	if len(m.Limits.HookTimeouts) != 4 || m.Limits.HookTimeouts["form.submitted"] != 9000 || m.Limits.HookTimeouts["render.page"] != 500 || m.Limits.HookTimeouts["builder.data"] != 500 {
 		t.Errorf("hook_timeouts_ms = %v, want form.submitted 9000, render.page 500, on_cron_geocode and builder.data 500", m.Limits.HookTimeouts)
@@ -208,6 +212,8 @@ func TestManifest(t *testing.T) {
 		"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/suggest", "POST /c/submit", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me",
 		"GET /admin/alerts", "POST /admin/alerts/{id}/delete",
 		"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/suggestions", "POST /admin/suggestions/{id}/{action}", "GET /admin/submissions", "POST /admin/submissions/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}",
+		"POST /checkout", "GET /checkout/return", "POST /stripe/webhook",
+		"GET /admin/plans", "POST /admin/plans", "GET /admin/placements", "POST /admin/placements", "POST /admin/placements/{id}/{action}", "GET /admin/placements.csv",
 	}
 	var gotRoutes []string
 	for _, r := range m.Routes {
@@ -217,13 +223,15 @@ func TestManifest(t *testing.T) {
 		switch route {
 		case "GET /ics/{token}", "GET /payment", "POST /alerts", "GET /alerts/confirm/{token}", "POST /alerts/confirm", "POST /alerts/update",
 			"GET /alerts/unsubscribe/{token}", "POST /alerts/unsubscribe",
-			"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/suggest", "POST /c/submit", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me":
+			"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/suggest", "POST /c/submit", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me",
+			"POST /checkout", "GET /checkout/return", "POST /stripe/webhook":
 			if !r.Public || len(r.Roles) != 0 {
 				t.Errorf("route %s: public %v roles %v, want public without roles", route, r.Public, r.Roles)
 			}
 			continue
 		case "GET /admin/enquiries.csv", "GET /admin/alerts", "POST /admin/alerts/{id}/delete",
-			"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/suggestions", "POST /admin/suggestions/{id}/{action}", "GET /admin/submissions", "POST /admin/submissions/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}":
+			"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/suggestions", "POST /admin/suggestions/{id}/{action}", "GET /admin/submissions", "POST /admin/submissions/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}",
+			"GET /admin/plans", "POST /admin/plans", "GET /admin/placements", "POST /admin/placements", "POST /admin/placements/{id}/{action}", "GET /admin/placements.csv":
 			wantRoles = []string{"owner"}
 		}
 		if r.Public {
@@ -242,8 +250,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 62 {
-		t.Errorf("%d settings, want 62", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 68 {
+		t.Errorf("%d settings, want 68", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
@@ -323,11 +331,11 @@ func TestManifestSettings(t *testing.T) {
 		_, enquiry := enquirySettings[k]
 		_, search := searchSettings[k]
 		_, mapped := mapSettings[k]
-		if !scaffold && !enquiry && !search && !mapped && !refs && !alert && !payment && !credit && !contributor && k != "credit_apr" {
+		if !scaffold && !enquiry && !search && !mapped && !refs && !alert && !payment && !credit && !contributor && !placementSettingKeys[k] && k != "credit_apr" {
 			t.Errorf("unexpected setting %q", k)
 		}
-		if p.WriteOnly != (k == "geocoder_key") {
-			t.Errorf("%s writeOnly = %v: only geocoder_key holds a secret", k, p.WriteOnly)
+		if p.WriteOnly != (k == "geocoder_key" || k == "stripe_secret_key" || k == "stripe_webhook_secret") {
+			t.Errorf("%s writeOnly = %v: only the geocoder and Stripe keys hold a secret", k, p.WriteOnly)
 		}
 	}
 }
@@ -502,7 +510,7 @@ func TestManifestRunsSuggests(t *testing.T) {
 	if !slices.Equal(m.Permissions, want) {
 		t.Errorf("permissions = %v, want %v", m.Permissions, want)
 	}
-	if m.Version != "0.9.0" || m.SDK != "^0.33" {
+	if m.Version != "0.10.0" || m.SDK != "^0.33" {
 		t.Errorf("version %s sdk %s", m.Version, m.SDK)
 	}
 }
@@ -523,7 +531,7 @@ func readFile(t *testing.T, name string) string {
 // other page), and the section template ships in the same release.
 func TestManifestRenderPage(t *testing.T) {
 	m := loadManifest(t)
-	if !m.RenderPage.FullBlocks || !slices.Equal(m.RenderPage.Sections, []string{"listing_search", "listing_map", "listing_alerts", "payment_estimate", "contributor_dashboard", "listing_submit"}) {
+	if !m.RenderPage.FullBlocks || !slices.Equal(m.RenderPage.Sections, []string{"listing_search", "listing_map", "listing_alerts", "payment_estimate", "contributor_dashboard", "listing_submit", "placement_plans", "placed_entries"}) {
 		t.Errorf("render_page = %+v", m.RenderPage)
 	}
 	wantQuery := []string{"q", "min", "max", "area", "type", "sort", "page", "f1", "f2", "f3", "f4", "f5", "f6", "view", "t", "near"}
@@ -594,8 +602,8 @@ func TestManifestBuilderSources(t *testing.T) {
 // the counts it states are the manifest's.
 func TestManifestMatchesSuggestContract(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Routes) != 37 || len(m.Settings.Properties) != 62 || len(m.RenderPage.Sections) != 6 {
-		t.Errorf("routes %d, settings %d, sections %d; want 37, 62, 6", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections))
+	if len(m.Routes) != 46 || len(m.Settings.Properties) != 68 || len(m.RenderPage.Sections) != 8 {
+		t.Errorf("routes %d, settings %d, sections %d; want 46, 68, 8", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections))
 	}
 	contract := readFile(t, "CONTRACT.md")
 	for _, want := range []string{"The manifest has 37 routes after this part", "The manifest has 62 settings after this part"} {

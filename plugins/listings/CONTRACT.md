@@ -43,6 +43,7 @@ Geocoding sends a per-site UA header (plugin name plus the site host) and paces 
 | `nominatim.openstreetmap.org` | host | map | geocoder `nominatim` |
 | `api.maptiler.com` | host | map | geocoder `maptiler` |
 | `api.geoapify.com` | host | map | geocoder `geoapify` |
+| `api.stripe.com` | host | placements | Checkout sessions and refunds (section 22); called from the checkout and refund routes only, never from a page render |
 
 ## 4. Manifest
 
@@ -399,7 +400,7 @@ Phase `dir`; these rows add to sections 5, 6, 7, 10, 11 and 12. Names are fixed 
 | `by_ref` param `entry` | entry id, default the current entry | dir | the referenced entry |
 | `by_ref` param `descendants` | bool, default true | dir | include child categories or areas, through `ancestors` and `refs` |
 | `by_ref` params `limit`, `market`, `filter_attr`, `filter_value` | as in `listing_search` | dir | 8 params in all |
-| `by_ref` param `placed_first` | bool, default true | dir | read and ignored until a part that places entries exists; items carry no `placement` attribute before that. `descendants` and `placed_first` take `1`, `0`, `true`, `false` or a bool |
+| `by_ref` param `placed_first` | bool, default true | dir | active paid placements of the entry come first and their items carry the attr `placement` (section 22); without placements the result is unchanged. `descendants` and `placed_first` take `1`, `0`, `true`, `false` or a bool |
 
 ### Index columns
 
@@ -555,3 +556,68 @@ The manifest has 62 settings after this part (61 before).
 5. The list of suggestible fields is static code and equals the `suggests` list of the run, because core refuses other keys. A field whose attribute a `*_attr` setting renames (`summary`, `hours`, `categories`) is left out of the form while the name differs from the key. The edit form offers a field only when its current value survives the round trip (a text without a line break and within its limit, hours with one row per day and full day names, at most three categories, at most 20 lines); posting the form back unchanged suggests nothing.
 6. The payload is at most 4096 bytes, because core refuses a longer run input. It is not signed, because plugin storage is closed inside a run, so the run validates it again and trusts nothing in it.
 7. `POST /c/suggest` checks each category id the manager adds with `entities.get`, as `POST /c/submit` does: it must be published and not of a listed schema. Ids already on the entry are kept without a lookup. A failed check answers the word `bad_category`.
+
+## 22. Paid placements
+
+Phase `placements`; these rows add to sections 3, 5, 7, 10, 11 and 12 and follow the words of section 20 ("entry", "contributor", "manager"). A manager buys a labelled, capped spot through hosted Stripe Checkout; the plugin never sees a card. No permission is added: `allowed_hosts` and `request_headers` grow only.
+
+### Routes
+
+The manifest has 46 routes after this part. The public routes carry no roles; the admin routes are owner only.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `POST /checkout` | form `plan`, `s` (scope id), `e` (entry id), `b`, `c` | placements | a manager of the entry only (`not_manager` otherwise); holds a spot, opens a Checkout session and answers `303` to the page of `b` with a `leave` view; limit 10 holds per contributor a day |
+| `GET /checkout/return` | query `b`, `p`, `x` | placements | changes nothing: answers `303` to the page of `b` with a `paid` view, or a `cancel` view when `x` is `1` |
+| `POST /stripe/webhook` | Stripe event, header `stripe-signature` | placements | a bad or stale signature is 400 and changes nothing; a replayed event id answers `duplicate`; only the four Checkout session events act |
+| `GET /admin/plans` | none | placements | owner only; every plan with its live count |
+| `POST /admin/plans` | `{"plan": {...}}` or `{"delete": id}` | placements | owner only; creates (id 0), updates or soft-deletes a plan |
+| `GET /admin/placements` | `status` (`active`, `ending`, `held`, `past`, `all`), `page` | placements | owner only; rows, counts, this month's takings, `test_mode` and `stripe_ready` |
+| `POST /admin/placements` | `{plan_id, scope_id, entity_id}` | placements | owner only; a free spot (`comp`), through the same slot SQL as a hold |
+| `POST /admin/placements/{id}/{action}` | `refund`, `cancel` | placements | owner only; `refund` calls Stripe `POST /v1/refunds` for the whole payment and marks the row `refunded` |
+| `GET /admin/placements.csv` | none | placements | owner only; no address, session or contributor id |
+
+### Settings
+
+The manifest has 68 settings after this part (62 before).
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| setting `stripe_secret_key` | empty, `rk_` or `sk_` key | placements | `writeOnly`; never logged or returned |
+| setting `stripe_webhook_secret` | empty, `whsec_` secret | placements | `writeOnly`; never logged or returned |
+| setting `placement_hold_minutes` | 30, range 30 to 120 | placements | how long a spot is held; the Stripe session lives this long plus one minute and the row five minutes more |
+| setting `reminder_days` | 7, range 1 to 30 | placements | days before the end a reminder mail is sent, once |
+| setting `featured_cap` | 3, range 1 to 6 | placements | most placed cards above one list |
+| setting `test_mode_note` | true | placements | the admin page says "Stripe test mode is on." while a test key is set; only this boolean leaves the plugin |
+
+### Sections, cron, view keys
+
+The manifest has 8 sections after this part, the host maximum, and 6 cron jobs.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| section `placement_plans` | props `text` | placements | plans on offer, the buy form of each claimed entry for a signed-in manager, the contributor's own spots and the leave, paid and cancel panels; `render.page` only; no card field, no script |
+| section `placed_entries` | props as `listing_search` cards, `limit` (1 to 6), `text.ranking_path` | placements | the active spots of kind `site`, cached five minutes |
+| cron `placements` | every 5m | placements | releases holds past `hold_until`, ends spots past `ends_at`, mails reminders (at most 20 a run), applies retention; 8 s budget |
+| view key `lst.featured` | list of cards | placements | in `listing_search`; each card has `placement` = "Featured · paid placement"; absent when there is none; `cards` is never changed |
+| view key `lst.featured_label` | text | placements | "Featured · paid placement" |
+| view keys of `placement_plans` | `plans`, `offers`, `mine`, `leave`, `message`, `note`, `action`, `b`, `c` | placements | `offers` and `mine` only for a signed-in manager |
+| builder attr `placement` | "Featured · paid placement" | placements | on a `by_ref` item that is a placed spot |
+| status words of `t` | `just_taken`, `already_live`, `pay_off`, `pay_down`, `slow_down`, `gone` and the kinds `leave`, `paid`, `cancel` | placements | added to the words of section 20; each is a key of the `text` prop |
+
+### Tables (migration `105_placements.sql`)
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `lst_plans` | `id`, `title`, `scope_kind`, `scope_ids`, `days`, `price_minor`, `currency`, `spots`, `active`, `created_at`, `updated_at`, `deleted_at` | placements | soft-deleted; scope kinds `category`, `area`, `site` |
+| `lst_placements` | `id`, `plan_id`, `scope_id`, `entity_id`, `contributor_id`, `slot`, `status`, `comp`, `hold_until`, `starts_at`, `ends_at`, `reminded_at`, `session_id`, `checkout_url`, `payment_intent`, `refund_id`, `amount_minor`, `currency`, `created_at`, `updated_at` | placements | unique live slot per (plan, scope, slot) and live entry per (plan, scope); kept 7 years |
+| `lst_stripe_events` | `event_id`, `type`, `placement_id`, `received_at` | placements | kept 90 days |
+
+### Notes
+
+1. The scope of the site front page is the kind `site` with the scope id `site`; owner copy such as a page name is the plan title.
+2. A placement starts at the payment time and ends after the plan's `days`. Activation uses the amount, currency and plan stored on the held row; a Stripe session that differs is not activated. A payment that arrives after the hold was released keeps its Stripe references and is listed as "paid, not placed" for the owner to refund; refunds are never automatic.
+3. A list shows placements only when exactly one category or area value is the whole query (no text, no other filter, page 1). A parent never inherits the spots of a child. The normal cards, their order, ratings and JSON-LD are the same with and without placements.
+4. An entry that is unpublished or in a hidden or archived status is not shown while it is paused; the spot keeps counting down.
+5. Themes must set `text.ranking_path` so "How results are ranked" is shown with every list that can show a featured block.
+6. Every placement statement takes the clock from the plugin (a bound timestamp), never from SQL `now()`.

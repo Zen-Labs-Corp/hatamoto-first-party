@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.0
+
+- Paid placements: a business that manages an entry can buy a labelled, capped featured spot of a category, an area or the site front page through hosted Stripe Checkout. Spots are held race-safe (one buyer wins the last spot), start when the Stripe webhook confirms the payment, end after the plan's days and do not renew; one reminder mail goes out `reminder_days` before the end.
+- Stripe: Checkout sessions and refunds through `api.stripe.com`; a signed, replay-safe webhook at `/p/listings/stripe/webhook` (request header `stripe-signature`). Card details never reach the site. Refunds are only made on the owner's click.
+- New settings `stripe_secret_key`, `stripe_webhook_secret` (write-only), `placement_hold_minutes`, `reminder_days`, `featured_cap` and `test_mode_note`; the allowed host `api.stripe.com`; no new permission.
+- New sections `placement_plans` (offers, the buyer's own spots, the leave-for-checkout page) and `placed_entries` (site front page spots); new routes `POST /checkout`, `GET /checkout/return`, `POST /stripe/webhook` and the owner routes for plans, placements and the CSV export.
+- Search: a block "Featured · paid placement" above the normal results of a list filtered to one category or area; the normal results are unchanged. Set `text.ranking_path` so "How results are ranked" shows with it.
+- Builder: the `by_ref` param `placed_first` now places active spots first and adds the attr `placement`.
+- Admin: tabs Featured spots (spots, takings, CSV, Refund, Cancel, free spots) and Plans (owner only).
+- New cron job `placements` (every 5 minutes): releases holds, ends spots, sends reminders and applies retention.
+- Adds migration `105`: the tables `lst_plans`, `lst_placements` and `lst_stripe_events`.
+
 ## 0.9.0
 
 - New settings `category_attr`, `hours_attr`, `schema_type_attr` and `summary_attr`: the entry attributes that hold category references, opening hours, the structured-data type of a category and the short summary.
