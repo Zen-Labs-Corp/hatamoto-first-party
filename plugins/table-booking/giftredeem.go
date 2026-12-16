@@ -47,7 +47,8 @@ func giftTryAllowed(bookingID int64) (bool, error) {
 // guest, total), stored with the gift so the price is fixed with it; they are
 // ignored for a deposit. A money card pays LEAST(balance, $3); an experience
 // card of the booking's own experience pays LEAST($3, card party x per guest)
-// and is used up. The booking is locked first, so a second apply finds the
+// and is used up. While a Checkout session of the booking is open no card is
+// taken, or the guest would pay that session as well. The booking is locked first, so a second apply finds the
 // card already set and does nothing; the old card row is locked next, so the
 // line states what was really taken.
 const applyGiftSQL = `WITH b AS (SELECT b.id, b.currency, x.code AS exp_code,
@@ -58,7 +59,8 @@ const applyGiftSQL = `WITH b AS (SELECT b.id, b.currency, x.code AS exp_code,
  o AS (SELECT c.id, c.kind, c.balance_cents,
      CASE WHEN c.kind = 'money' THEN LEAST(c.balance_cents, $3::bigint) ELSE LEAST($3::bigint, c.party * b.per_guest) END AS took
    FROM tb_gift_cards c, b
-   WHERE c.code_hash = $2::text AND c.state = 'active' AND c.valid_until > now() AND upper(c.currency) = upper(b.currency) AND $3::bigint > 0
+   WHERE NOT EXISTS (SELECT 1 FROM tb_payments p WHERE p.booking_id = b.id AND p.status = 'pending' AND p.session_expires_at > now())
+     AND c.code_hash = $2::text AND c.state = 'active' AND c.valid_until > now() AND upper(c.currency) = upper(b.currency) AND $3::bigint > 0
      AND ((c.kind = 'money' AND c.balance_cents > 0) OR (c.kind = 'experience' AND c.uses_left = 1 AND c.experience_code = b.exp_code))
    FOR UPDATE OF c),
  u AS (UPDATE tb_gift_cards c SET
@@ -75,12 +77,14 @@ const applyGiftSQL = `WITH b AS (SELECT b.id, b.currency, x.code AS exp_code,
      per_guest_cents = CASE WHEN pay_kind = 'prepaid' THEN $5::bigint ELSE per_guest_cents END,
      pay_cents = CASE WHEN pay_kind = 'prepaid' THEN $6::bigint ELSE pay_cents END, updated_at = now()
    FROM u WHERE tb_bookings.id = $1::bigint RETURNING tb_bookings.gift_cents, tb_bookings.pay_cents)
-SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM b), 'applied', EXISTS (SELECT 1 FROM l),
+SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM b),
+  'open', EXISTS (SELECT 1 FROM tb_payments p, b WHERE p.booking_id = b.id AND p.status = 'pending' AND p.session_expires_at > now()), 'applied', EXISTS (SELECT 1 FROM l),
   'gift_cents', (SELECT gift_cents FROM bk), 'pay_cents', (SELECT pay_cents FROM bk))`
 
 // giftApplied is what applyGift answers.
 type giftApplied struct {
 	Found     bool   `json:"found"`   // the booking is held, with details, a deposit or prepaid, and had no gift
+	Open      bool   `json:"open"`    // a Checkout session is open, so no card is taken
 	Applied   bool   `json:"applied"` // the card paid something
 	GiftCents *int64 `json:"gift_cents"`
 	PayCents  *int64 `json:"pay_cents"`

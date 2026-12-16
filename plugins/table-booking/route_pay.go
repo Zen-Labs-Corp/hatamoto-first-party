@@ -97,6 +97,8 @@ func servePay(r sdk.HTTPRequest) sdk.HTTPResponse {
 			return formError(http.StatusServiceUnavailable)
 		case !got.Found:
 			return b.flow(s.Loc).back("lapsed")
+		case got.Open:
+			return step("giftopen")
 		case !got.Applied || got.GiftCents == nil || got.PayCents == nil:
 			return step("gift")
 		}

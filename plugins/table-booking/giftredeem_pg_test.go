@@ -390,3 +390,23 @@ func TestPayGiftSiteLimitPG(t *testing.T) {
 	}
 	redirectsTo(t, payAs(secret, "gift", giftCode), pathDetails, "giftlimit")
 }
+
+func TestGiftRefusedWhileSessionOpenPG(t *testing.T) {
+	e := openPG(t)
+	withFakeStripe(t, e)
+	b, secret := heldSecret(t, e, "deposit")
+	id := giftCardWithCode(t, e, "money", 5000)
+	if res := payAs(secret); res.Status != http.StatusSeeOther {
+		t.Fatalf("open session: %d %q", res.Status, res.Body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM tb_payments WHERE booking_id = $1 AND status = 'pending'`, b.ID); n != 1 {
+		t.Fatalf("%d pending sessions", n)
+	}
+	redirectsTo(t, payAs(secret, "gift", giftCode), pathDetails, "giftopen")
+	if n := count(t, e, `SELECT count(*) FROM tb_bookings WHERE id = $1 AND (gift_card_id IS NOT NULL OR status <> 'held')`, b.ID); n != 0 {
+		t.Error("the gift was applied while a session was open")
+	}
+	if n := cardBalance(t, e, id); n != 5000 {
+		t.Errorf("balance %d", n)
+	}
+}

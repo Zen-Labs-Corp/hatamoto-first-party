@@ -145,6 +145,7 @@ func pagePay(p sdk.PageContext, s engineSettings, b *bookingView, t string) sdk.
 	var open string
 	if err := dbJSON(openCheckoutSQL, &open, b.ID, b.PayKind); err == nil && checkoutURLOK(open) {
 		pay["open_url"] = open
+		delete(pay, "gift_field")
 	}
 	pay["message"] = stepText(p.Query["step"])
 	c := map[string]any{
