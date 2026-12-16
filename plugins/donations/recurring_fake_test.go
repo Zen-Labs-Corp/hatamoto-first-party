@@ -188,6 +188,8 @@ func (w *subWorld) run(sql string, a []any) (n int64, cell any, ok bool) {
 		w.nextGift++
 		w.gifts[g.id] = &g
 		return 1, w.giftCell(&g), true
+	case giftAidEndCancelledSQL:
+		return 0, nil, true
 	case receiptSentSQL:
 		g := w.gifts[argI(a[0])]
 		g.receiptSent, g.receiptTries = true, g.receiptTries+1

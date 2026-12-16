@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"hatamoto.dev/sdk"
 )
 
 // The event builders. Every object carries the gift id like our checkout puts
@@ -288,5 +290,52 @@ func TestRecurringForeignGiftIgnored(t *testing.T) {
 	}
 	if e := w.state(); e.Subs != 0 {
 		t.Errorf("state %+v", e)
+	}
+}
+
+func TestRecurringCancelEndsGiftAid(t *testing.T) {
+	w := newSubWorld(t)
+	for _, b := range []string{evSession("evt_s", 100), evInvoicePaid("evt_i1", "in_1", "subscription_create", 101, 1000, true)} {
+		w.deliver(t, b)
+	}
+	if n := len(w.stmts0(giftAidEndCancelledSQL)); n != 0 {
+		t.Fatalf("ended a declaration before the cancel: %d calls", n)
+	}
+	if status, out := w.deliver(t, evSubDeleted("evt_d", 400, 400)); status != http.StatusOK || out != `{"status":"cancelled"}` {
+		t.Fatalf("%d %s", status, out)
+	}
+	calls := w.stmts0(giftAidEndCancelledSQL)
+	if len(calls) != 1 || len(calls[0].args) != 0 {
+		t.Fatalf("%d calls to end the declaration", len(calls))
+	}
+	assertGuardWords(t, calls[0].sql)
+}
+
+func TestRecurringCancelGiftAidFailureIsLoggedOnly(t *testing.T) {
+	w := newSubWorld(t)
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if a, ok := args.(map[string]any); ok && a["sql"] == giftAidEndCancelledSQL {
+			return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "donor@example.org"}
+		}
+		return inner(fn, args, out)
+	}
+	t.Cleanup(func() { callHost = inner })
+	w.deliver(t, evSession("evt_s", 100))
+	status, out := w.deliver(t, evSubDeleted("evt_d", 400, 400))
+	if status != http.StatusOK || out != `{"status":"cancelled"}` {
+		t.Fatalf("%d %s", status, out)
+	}
+	n := 0
+	for _, l := range w.logs {
+		if strings.Contains(l, "giftaid end unavailable") {
+			n++
+		}
+		if strings.Contains(l, "example.org") {
+			t.Errorf("log leaks the error text: %q", l)
+		}
+	}
+	if n != 1 {
+		t.Errorf("logs = %v", w.logs)
 	}
 }
