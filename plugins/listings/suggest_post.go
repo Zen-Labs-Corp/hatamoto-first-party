@@ -57,6 +57,13 @@ func suggestEdit(key []byte, b back, c *contributor, form url.Values) sdk.HTTPRe
 	if len(fields) == 0 {
 		return msgBack(key, b, "no_change")
 	}
+	// Only the ids the manager adds are looked up; the ones already on the entry stay.
+	if ids, ok := fields["categories"].([]string); ok {
+		old, _ := stringList(e.Attributes["categories"])
+		if !refIDsOK(s, slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return slices.Contains(old, id) })) {
+			return msgBack(key, b, "bad_category")
+		}
+	}
 	raw, err := json.Marshal(fields)
 	if err != nil {
 		return unavailableReply()
@@ -181,8 +188,8 @@ func readSuggestLines(k string, form url.Values, cur any) (any, bool) {
 	return items, true
 }
 
-// readSuggestRefs reads up to three entry ids; the caller checks them with
-// entities.get where it needs to.
+// readSuggestRefs reads up to three entry ids; suggestEdit checks the new ones
+// with entities.get.
 func readSuggestRefs(k string, form url.Values, cur any) (any, bool) {
 	vals, posted := form[k]
 	if !posted {

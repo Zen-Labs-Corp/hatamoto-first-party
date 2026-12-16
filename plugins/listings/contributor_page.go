@@ -46,7 +46,7 @@ var dashText = map[string]string{
 	"edit_note":   "Changes go live after the site team checks them.",
 	"edits_off":   "Online review of changes is off on this site; the site owner applies your changes by hand.",
 	"submit_sent": "Thanks. We check every new place before it appears.", "duplicate": "Possible duplicate: %s",
-	"claim_instead": "Claim it instead", "missing": "Fill in the name, the postcode and a category.",
+	"claim_instead": "Claim it instead", "missing": "Fill in the name, the postcode and a category.", "bad_category": "Choose a category from the list.",
 	"too_long": "That is too long. Shorten the text and send again.", "not_manager": "Only a manager of this entry can suggest changes.",
 }
 

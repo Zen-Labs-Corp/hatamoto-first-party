@@ -204,3 +204,16 @@ func TestSubmitBizDuplicateWord(t *testing.T) {
 		}
 	}
 }
+
+// A *_attr setting that names the category attribute overwrites the list; the
+// form is refused instead of trapping.
+func TestSubmitBizCollidingAttrSettings(t *testing.T) {
+	for _, setting := range []string{"postcode_attr", "area_attr", "address_line_attr"} {
+		h, _, key := submitHost(t, "null")
+		h.settings = `{"owner_email":"owner@example.com","` + setting + `":"categories"}`
+		f := bizForm(url.Values{"area": {catD}, "address": {"1 High Street"}})
+		if _, v := postSubmit(t, key, f); v.M != "missing" {
+			t.Errorf("%s: %+v", setting, v)
+		}
+	}
+}

@@ -199,3 +199,55 @@ func TestSuggestEditStoresAndMailsOwner(t *testing.T) {
 		}
 	}
 }
+
+// categoryHost answers the entry p1 and these ids: catA a published category,
+// catB a draft, catC a listing; every other id is unknown.
+func categoryHost(t *testing.T, attrs map[string]any) (*fakeHost, []byte) {
+	h, _, key := suggestHost(t, attrs, true)
+	base := h.entities
+	h.entities = func(fn string, args map[string]any) (string, error) {
+		switch args["id"] {
+		case catA:
+			return `{"id":"` + catA + `","schema_slug":"category","name":"Cafes","status":"published","attributes":{}}`, nil
+		case catB:
+			return `{"id":"` + catB + `","schema_slug":"category","name":"Draft","status":"draft","attributes":{}}`, nil
+		case catC:
+			return `{"id":"` + catC + `","schema_slug":"listing","name":"Entry","status":"published","attributes":{}}`, nil
+		}
+		return base(fn, args)
+	}
+	return h, key
+}
+
+func storedSuggestions(h *fakeHost) int {
+	n := 0
+	for _, c := range h.dbCalls() {
+		if strings.Contains(c.sql, "INSERT INTO lst_suggestions") {
+			n++
+		}
+	}
+	return n
+}
+
+func TestSuggestEditChecksNewCategories(t *testing.T) {
+	for name, cats := range map[string][]string{
+		"draft":      {catB},
+		"a listing":  {catC},
+		"unknown id": {catD},
+		"one bad":    {catA, catB},
+	} {
+		h, key := categoryHost(t, map[string]any{"categories": []any{}})
+		if v := postSuggest(t, key, suggestForm(t, key, "p1", url.Values{"categories": cats})); v.M != "bad_category" || storedSuggestions(h) != 0 {
+			t.Errorf("%s: view %+v, stored %d", name, v, storedSuggestions(h))
+		}
+	}
+	h, key := categoryHost(t, map[string]any{"categories": []any{}})
+	if v := postSuggest(t, key, suggestForm(t, key, "p1", url.Values{"categories": {catA}})); v.M != "edit_sent" || storedSuggestions(h) != 1 {
+		t.Errorf("published category: view %+v, stored %d", v, storedSuggestions(h))
+	}
+	// an id already on the entry is not looked up again, so dropping the other one still works
+	h, key = categoryHost(t, map[string]any{"categories": []any{catB, catA}})
+	if v := postSuggest(t, key, suggestForm(t, key, "p1", url.Values{"categories": {catB}})); v.M != "edit_sent" || storedSuggestions(h) != 1 {
+		t.Errorf("keeping an existing id: view %+v, stored %d", v, storedSuggestions(h))
+	}
+}

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -205,11 +206,20 @@ func submitBiz(key []byte, b back, c *contributor, form url.Values) sdk.HTTPResp
 // submitRefsOK checks the chosen category and area ids with entities.get: each
 // must be published and of a schema the directory does not list itself.
 func submitRefsOK(s settings, attrs map[string]any) bool {
-	var ids []string
-	ids = append(ids, attrs[s.attr("category_attr")].([]string)...)
+	cats, ok := attrs[s.attr("category_attr")].([]string)
+	if !ok {
+		return false // a colliding attribute setting overwrote the list
+	}
+	ids := slices.Clone(cats)
 	if a, ok := attrs[s.attr("area_attr")].(string); ok {
 		ids = append(ids, a)
 	}
+	return refIDsOK(s, ids)
+}
+
+// refIDsOK reports whether every id is a published entry of a schema the
+// directory does not list itself (a category or an area, not a listing).
+func refIDsOK(s settings, ids []string) bool {
 	for _, id := range ids {
 		var e entryRef
 		if err := callHost(sdk.FnEntitiesGet, map[string]any{"id": id}, &e); err != nil {
