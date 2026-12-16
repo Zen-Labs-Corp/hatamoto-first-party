@@ -35,6 +35,8 @@ var sectionFuncs = template.FuncMap{
 	"plugin_table_booking_menu_section":  pluginFunc(indexed(sectionFunc)),
 	"plugin_table_booking_menu_item":     pluginFunc(indexed(itemFunc)),
 	"plugin_table_booking_menu_allergen": pluginFunc(indexed(allergenFunc)),
+	"plugin_table_booking_space_cards":   pluginFunc(spaceCardsFunc),
+	"plugin_table_booking_space":         pluginFunc(spaceFunc),
 	"t":                                  func(key string, _ ...any) string { return key },
 }
 
