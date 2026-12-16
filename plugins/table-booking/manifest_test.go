@@ -147,11 +147,20 @@ func TestManifestRoutes(t *testing.T) {
 		"POST /my-booking/cancel",
 		"POST /my-booking/change",
 		"GET /ics/{token}",
+		"POST /book/pay",
+		"POST /stripe/webhook",
+		"GET /admin/bookings",
+		"POST /admin/bookings/{id}/no-show",
+		"POST /admin/bookings/{id}/refund",
 	}
 	var got []string
 	for _, r := range m.Routes {
 		got = append(got, r.Method+" "+r.Path)
-		if strings.HasPrefix(r.Path, "/admin/") {
+		if r.Method+" "+r.Path == "POST /admin/bookings/{id}/refund" {
+			if r.Public || len(r.Roles) != 0 {
+				t.Errorf("refund: public=%v roles=%v, want no roles (owner only)", r.Public, r.Roles)
+			}
+		} else if strings.HasPrefix(r.Path, "/admin/") {
 			if r.Public || !slices.Equal(r.Roles, []string{"owner", "editor"}) {
 				t.Errorf("%s %s: public=%v roles=%v, want roles [owner editor]", r.Method, r.Path, r.Public, r.Roles)
 			}
@@ -161,6 +170,27 @@ func TestManifestRoutes(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("routes = %v, want %v", got, want)
+	}
+}
+
+// TestManifestPaymentsBudget keeps the payments routes inside the contract budget.
+func TestManifestPaymentsBudget(t *testing.T) {
+	m := loadManifest(t)
+	payments := map[string]bool{
+		"POST /book/pay": true, "POST /stripe/webhook": true, "GET /admin/bookings": true,
+		"POST /admin/bookings/{id}/no-show": true, "POST /admin/bookings/{id}/refund": true,
+	}
+	n := 0
+	for _, r := range m.Routes {
+		if payments[r.Method+" "+r.Path] {
+			n++
+		}
+	}
+	if n != 5 || n > 6 {
+		t.Errorf("payments routes = %d, want 5 (budget 6)", n)
+	}
+	if len(m.Routes) != 16 || len(m.Routes) > 64 {
+		t.Errorf("routes = %d, want 16 (max 64)", len(m.Routes))
 	}
 }
 
