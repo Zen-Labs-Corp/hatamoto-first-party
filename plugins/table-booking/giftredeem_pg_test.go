@@ -359,3 +359,34 @@ func TestExpiredGiftBookingKeptUntilRestoredPG(t *testing.T) {
 		t.Errorf("balance %d", bal)
 	}
 }
+
+func TestPayGiftTriesLimitedPG(t *testing.T) {
+	e := openPG(t)
+	withFakeStripe(t, e)
+	b, secret := heldSecret(t, e, "deposit")
+	id := giftCardWithCode(t, e, "money", 1000)
+	for i := 0; i < payGiftTries; i++ {
+		redirectsTo(t, payAs(secret, "gift", "GC-ZZZZ-9999"), pathDetails, "gift")
+	}
+	// The next try is refused even for the right code, which stays unspent.
+	redirectsTo(t, payAs(secret, "gift", giftCode), pathDetails, "giftlimit")
+	if n := count(t, e, `SELECT count(*) FROM tb_bookings WHERE id = $1 AND gift_card_id IS NOT NULL`, b.ID); n != 0 {
+		t.Error("the card was applied over the limit")
+	}
+	if n := cardBalance(t, e, id); n != 1000 {
+		t.Errorf("balance %d", n)
+	}
+}
+
+func TestPayGiftSiteLimitPG(t *testing.T) {
+	e := openPG(t)
+	withFakeStripe(t, e)
+	_, secret := heldSecret(t, e, "deposit")
+	giftCardWithCode(t, e, "money", 1000)
+	for i := 0; i < balanceLimit; i++ {
+		if _, err := countLookup(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	redirectsTo(t, payAs(secret, "gift", giftCode), pathDetails, "giftlimit")
+}

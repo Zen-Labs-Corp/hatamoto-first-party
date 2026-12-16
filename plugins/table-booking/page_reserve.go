@@ -30,6 +30,7 @@ var stepMessage = map[string]string{
 	"paycancelled":   "Payment was not completed. Your table is still held for a few minutes.",
 	"rebook":         "This change needs a different deposit or guarantee. Cancel this booking and book again.",
 	"gift":           "That gift card code is not valid, has no balance left or has expired.",
+	"giftlimit":      "Too many gift card codes tried. Please try again later.",
 	"giftnotdeposit": "A gift card pays a deposit or a prepaid experience.",
 	"nochange":       "Experiences cannot be changed online. Cancel and book again, or call us.",
 }

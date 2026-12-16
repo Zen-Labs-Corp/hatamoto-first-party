@@ -79,6 +79,13 @@ func servePay(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if b.PayKind == "guarantee" {
 			return step("giftnotdeposit")
 		}
+		switch allowed, err := giftTryAllowed(b.ID); {
+		case err != nil:
+			logStep("pay gift count", err)
+			return step("error")
+		case !allowed:
+			return step("giftlimit")
+		}
 		hash, ok := giftHashOf(code)
 		if !ok {
 			return step("gift")

@@ -24,6 +24,15 @@ const lookupCountSQL = `INSERT INTO tb_meta (key, value, expires_at) VALUES ($1:
 // viewTokenSQL ($1 view key, $2 card id) keeps a result link for ten minutes.
 const viewTokenSQL = `INSERT INTO tb_meta (key, value, expires_at) VALUES ($1::text, $2::text, now() + interval '10 minutes') RETURNING to_jsonb(1)`
 
+// countLookup counts one code lookup in the current site-wide window, for the
+// balance page and the pay step alike, and answers the count so far.
+func countLookup() (int, error) {
+	secs := int64(balanceWindow.Seconds())
+	var n int
+	err := dbJSON(lookupCountSQL, &n, "gl:"+strconv.FormatInt(now().Unix()/secs*secs, 10), int(2*secs))
+	return n, err
+}
+
 func balanceBack(step string) sdk.HTTPResponse {
 	q := url.Values{}
 	if step != "" {
@@ -60,9 +69,8 @@ func serveGiftBalance(r sdk.HTTPRequest) sdk.HTTPResponse {
 	} else if !first {
 		return balanceBack("")
 	}
-	window := now().Unix() / int64(balanceWindow.Seconds()) * int64(balanceWindow.Seconds())
-	var n int
-	if err := dbJSON(lookupCountSQL, &n, "gl:"+strconv.FormatInt(window, 10), int(2*balanceWindow.Seconds())); err != nil {
+	n, err := countLookup()
+	if err != nil {
 		logStep("gift lookup count", err)
 		return balanceBack("error")
 	}

@@ -1,5 +1,10 @@
 package main
 
+import (
+	"strconv"
+	"time"
+)
+
 // giftHashOf is the code hash of what a guest typed; ok is false when it
 // cannot be a code or the install key is unavailable.
 func giftHashOf(typed string) (hash string, ok bool) {
@@ -12,6 +17,24 @@ func giftHashOf(typed string) (hash string, ok bool) {
 		return "", false
 	}
 	return codeHash(key, body), true
+}
+
+// payGiftTries is how many gift codes one booking may try on the pay step.
+const payGiftTries = 5
+
+// giftTryAllowed counts one code try, right or wrong, against the booking and
+// the site-wide window of the balance page, before the code is looked at. It
+// is false over either limit; an error means the caller must refuse too.
+func giftTryAllowed(bookingID int64) (bool, error) {
+	var n int
+	if err := dbJSON(lookupCountSQL, &n, "gp:"+strconv.FormatInt(bookingID, 10), int((24 * time.Hour).Seconds())); err != nil {
+		return false, err
+	}
+	w, err := countLookup()
+	if err != nil {
+		return false, err
+	}
+	return n <= payGiftTries && w <= balanceLimit, nil
 }
 
 // Online redemption of a gift card on the pay step. Like every balance change
