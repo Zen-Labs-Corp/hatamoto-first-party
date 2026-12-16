@@ -32,6 +32,14 @@ func servePlacements(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 		return servePlansAdmin(r), true
 	case post && r.Pattern == "/admin/plans":
 		return servePlanSave(r), true
+	case get && r.Pattern == "/admin/placements":
+		return servePlacementsAdmin(r), true
+	case get && r.Pattern == "/admin/placements.csv":
+		return servePlacementsCSV(r), true
+	case post && r.Pattern == "/admin/placements":
+		return servePlacementComp(r), true
+	case post && r.Pattern == "/admin/placements/{id}/{action}":
+		return servePlacementAction(r), true
 	}
 	return plain(http.StatusNotFound, "not found"), true
 }

@@ -35,7 +35,7 @@ func TestPlansOwnerOnly(t *testing.T) {
 	if code, _ := enqPost(t, "/admin/placements/{id}/{action}", map[string]string{"id": "1", "action": "refund"}, editor, ""); code != http.StatusForbidden {
 		t.Errorf("editor placements = %d, want 403", code)
 	}
-	if code, _ := enqGet(t, "/admin/placements.csv", owner, nil); code != http.StatusNotFound {
+	if code, _ := enqGet(t, "/admin/plans/extra", owner, nil); code != http.StatusNotFound {
 		t.Errorf("unhandled placements route = %d, want 404", code)
 	}
 	if len(h.dbCalls()) != 0 {
