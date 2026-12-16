@@ -1,0 +1,10 @@
+# kit-planned-sections.txt - plugin sections declared in the plugin's CONTRACT.md but not built yet,
+# read by scripts/check-kit.sh step 5 only. A listed section of a kit plugin in this repo passes while
+# neither plugins/<plugin>/sections/<section>.html nor plugins/<plugin>/partials/<section>.html exists,
+# with a note; CHECK_KIT_STRICT=1 (scripts/build-kit.sh) fails it. Unlike kit-free-sections.txt it does
+# not change step 6: step 6 checks the section once its file exists.
+# One '<plugin> <section>' per line, '#' comments.
+# listings: CONTRACT.md section 5 (phases search, map, alerts)
+listings listing_search
+listings listing_map
+listings listing_alerts

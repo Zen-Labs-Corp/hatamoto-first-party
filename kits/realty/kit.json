@@ -1,0 +1,1476 @@
+{
+  "name": "realty",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.32",
+  "title": "Realty",
+  "description": "Estate and letting agents: homes for sale and to rent with search, map, viewings, valuations, alerts and agent pages.",
+  "requires": [
+    "kit.forms",
+    "plugin.page-sections"
+  ],
+  "plugins": [
+    {
+      "name": "listings",
+      "range": ">=0.2.0 <1.0.0",
+      "grant": "all"
+    },
+    {
+      "name": "appointments",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "crm-sync",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "share-buttons",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "hinata",
+      "range": ">=0.1.0 <1.0.0",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "listing",
+      "name": "Properties",
+      "schema": {
+        "type": "object",
+        "title": "Property",
+        "description": "A property for sale or to rent.",
+        "properties": {
+          "market": {
+            "type": "string",
+            "title": "Market",
+            "enum": [
+              "sale",
+              "rent"
+            ],
+            "x-hm-group": "Price and status"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "enum": [
+              "available",
+              "under_offer",
+              "sold_stc",
+              "sold",
+              "let_agreed",
+              "let",
+              "withdrawn"
+            ],
+            "default": "available",
+            "x-hm-group": "Price and status"
+          },
+          "price": {
+            "type": "integer",
+            "title": "Price",
+            "minimum": 0,
+            "x-hm-group": "Price and status"
+          },
+          "price_qualifier": {
+            "type": "string",
+            "title": "Price qualifier",
+            "enum": [
+              "none",
+              "guide_price",
+              "offers_over",
+              "offers_in_region",
+              "fixed_price",
+              "from",
+              "on_request"
+            ],
+            "default": "none",
+            "x-hm-group": "Price and status"
+          },
+          "price_period": {
+            "type": "string",
+            "title": "Price period",
+            "enum": [
+              "none",
+              "week",
+              "month",
+              "year"
+            ],
+            "default": "none",
+            "x-hm-group": "Price and status"
+          },
+          "featured": {
+            "type": "boolean",
+            "title": "Featured",
+            "default": false,
+            "x-hm-group": "Price and status"
+          },
+          "available_from": {
+            "type": "string",
+            "title": "Available from",
+            "format": "date",
+            "x-hm-group": "Price and status"
+          },
+          "property_type": {
+            "type": "string",
+            "title": "Property type",
+            "enum": [
+              "detached",
+              "semi_detached",
+              "terraced",
+              "flat",
+              "bungalow",
+              "land",
+              "commercial",
+              "other"
+            ],
+            "x-hm-group": "Details"
+          },
+          "bedrooms": {
+            "type": "integer",
+            "title": "Bedrooms",
+            "minimum": 0,
+            "x-hm-group": "Details"
+          },
+          "bathrooms": {
+            "type": "integer",
+            "title": "Bathrooms",
+            "minimum": 0,
+            "x-hm-group": "Details"
+          },
+          "receptions": {
+            "type": "integer",
+            "title": "Receptions",
+            "minimum": 0,
+            "x-hm-group": "Details"
+          },
+          "floor_area": {
+            "type": "number",
+            "title": "Floor area",
+            "minimum": 0,
+            "x-hm-group": "Details"
+          },
+          "floor_area_unit": {
+            "type": "string",
+            "title": "Floor area unit",
+            "enum": [
+              "sq_m",
+              "sq_ft"
+            ],
+            "default": "sq_m",
+            "x-hm-group": "Details"
+          },
+          "key_features": {
+            "type": "array",
+            "title": "Key features",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines",
+            "maxItems": 12,
+            "x-hm-group": "Details"
+          },
+          "tenure": {
+            "type": "string",
+            "title": "Tenure",
+            "enum": [
+              "freehold",
+              "leasehold",
+              "share_of_freehold",
+              "commonhold",
+              "unknown"
+            ],
+            "x-hm-group": "Material information"
+          },
+          "tax_band": {
+            "type": "string",
+            "title": "Tax band",
+            "maxLength": 16,
+            "x-hm-group": "Material information"
+          },
+          "annual_tax": {
+            "type": "integer",
+            "title": "Annual tax",
+            "minimum": 0,
+            "x-hm-group": "Material information"
+          },
+          "service_charge": {
+            "type": "integer",
+            "title": "Service charge",
+            "minimum": 0,
+            "x-hm-group": "Material information"
+          },
+          "energy_rating": {
+            "type": "string",
+            "title": "Energy rating",
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D",
+              "E",
+              "F",
+              "G",
+              "unknown"
+            ],
+            "x-hm-group": "Material information"
+          },
+          "material_info": {
+            "type": "string",
+            "title": "Material information",
+            "x-hm-field": "richtext",
+            "x-hm-group": "Material information"
+          },
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 40,
+            "x-hm-group": "Media"
+          },
+          "floorplans": {
+            "type": "array",
+            "title": "Floorplans",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 6,
+            "x-hm-group": "Media"
+          },
+          "energy_chart": {
+            "type": "string",
+            "title": "Energy chart",
+            "x-hm-field": "image",
+            "x-hm-group": "Media"
+          },
+          "video_url": {
+            "type": "string",
+            "title": "Video URL",
+            "format": "uri",
+            "x-hm-group": "Media"
+          },
+          "tour_url": {
+            "type": "string",
+            "title": "Virtual tour URL",
+            "format": "uri",
+            "x-hm-group": "Media"
+          },
+          "address_line": {
+            "type": "string",
+            "title": "Address line",
+            "x-hm-group": "Location"
+          },
+          "town": {
+            "type": "string",
+            "title": "Town",
+            "x-hm-group": "Location"
+          },
+          "postcode": {
+            "type": "string",
+            "title": "Postcode",
+            "x-hm-group": "Location"
+          },
+          "latitude": {
+            "type": "number",
+            "title": "Latitude",
+            "minimum": -90,
+            "maximum": 90,
+            "x-hm-group": "Location"
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude",
+            "minimum": -180,
+            "maximum": 180,
+            "x-hm-group": "Location"
+          },
+          "location_precision": {
+            "type": "string",
+            "title": "Location precision",
+            "enum": [
+              "area",
+              "exact"
+            ],
+            "default": "area",
+            "description": "Area draws a circle on the public map; exact shows the point.",
+            "x-hm-group": "Location"
+          },
+          "contact": {
+            "type": "array",
+            "title": "Agent",
+            "description": "The person who handles this entry.",
+            "items": {
+              "type": "string"
+            },
+            "x-entity-schema": "agent",
+            "x-multiple": false,
+            "maxItems": 1,
+            "x-hm-group": "People"
+          },
+          "area": {
+            "type": "array",
+            "title": "Area",
+            "description": "The area this entry sits in.",
+            "items": {
+              "type": "string"
+            },
+            "x-entity-schema": "area",
+            "x-multiple": false,
+            "maxItems": 1,
+            "x-hm-group": "Location"
+          }
+        },
+        "required": [
+          "market",
+          "status"
+        ],
+        "x-hm-order": [
+          "market",
+          "status",
+          "price",
+          "price_qualifier",
+          "price_period",
+          "featured",
+          "available_from",
+          "property_type",
+          "bedrooms",
+          "bathrooms",
+          "receptions",
+          "floor_area",
+          "floor_area_unit",
+          "key_features",
+          "tenure",
+          "tax_band",
+          "annual_tax",
+          "service_charge",
+          "energy_rating",
+          "material_info",
+          "gallery",
+          "floorplans",
+          "energy_chart",
+          "video_url",
+          "tour_url",
+          "address_line",
+          "town",
+          "postcode",
+          "latitude",
+          "longitude",
+          "location_precision",
+          "contact",
+          "area"
+        ],
+        "x-schema-org-type": "RealEstateListing"
+      },
+      "settings": {
+        "url_pattern": "/property/{slug}"
+      }
+    },
+    {
+      "slug": "agent",
+      "name": "Agents",
+      "schema": {
+        "type": "object",
+        "title": "Agent",
+        "description": "A member of the team.",
+        "properties": {
+          "photo": {
+            "type": "string",
+            "title": "Photo",
+            "x-hm-field": "image"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "phone": {
+            "type": "string",
+            "title": "Phone"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email",
+            "format": "email"
+          },
+          "bio": {
+            "type": "string",
+            "title": "Bio",
+            "format": "textarea",
+            "x-hm-field": "plaintext"
+          },
+          "languages": {
+            "type": "array",
+            "title": "Languages",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "x-hm-order": [
+          "photo",
+          "role",
+          "phone",
+          "email",
+          "bio",
+          "languages"
+        ],
+        "x-schema-org-type": "Person"
+      },
+      "settings": {
+        "url_pattern": "/team/{slug}"
+      }
+    },
+    {
+      "slug": "area",
+      "name": "Areas",
+      "schema": {
+        "type": "object",
+        "title": "Area",
+        "description": "A neighbourhood or town the listings sit in.",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "format": "textarea",
+            "x-hm-field": "plaintext"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "x-hm-field": "image"
+          },
+          "latitude": {
+            "type": "number",
+            "title": "Latitude",
+            "minimum": -90,
+            "maximum": 90,
+            "description": "Area centre, used for area precision."
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude",
+            "minimum": -180,
+            "maximum": 180,
+            "description": "Area centre, used for area precision."
+          }
+        },
+        "x-hm-order": [
+          "summary",
+          "image",
+          "latitude",
+          "longitude"
+        ],
+        "x-schema-org-type": "Place"
+      },
+      "settings": {
+        "url_pattern": "/areas/{slug}"
+      }
+    }
+  ],
+  "forms": [
+    {
+      "slug": "listing-enquiry",
+      "name": "Property enquiry",
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false,
+          "position": 2
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": false,
+          "position": 3
+        },
+        {
+          "id": "kind",
+          "type": "select",
+          "label": "I would like to",
+          "name": "kind",
+          "required": true,
+          "options": [
+            {
+              "label": "Arrange a viewing",
+              "value": "viewing"
+            },
+            {
+              "label": "More information",
+              "value": "info"
+            },
+            {
+              "label": "Make an offer",
+              "value": "offer"
+            }
+          ],
+          "position": 4
+        },
+        {
+          "id": "preferred_times",
+          "type": "text",
+          "label": "Preferred times",
+          "name": "preferred_times",
+          "required": false,
+          "position": 5
+        },
+        {
+          "id": "position",
+          "type": "select",
+          "label": "Your position",
+          "name": "position",
+          "required": false,
+          "options": [
+            {
+              "label": "First-time buyer",
+              "value": "first_time"
+            },
+            {
+              "label": "Chain free",
+              "value": "chain_free"
+            },
+            {
+              "label": "Selling a home",
+              "value": "selling"
+            },
+            {
+              "label": "Need to sell",
+              "value": "not_started"
+            },
+            {
+              "label": "Renting",
+              "value": "renting"
+            },
+            {
+              "label": "Investor",
+              "value": "investor"
+            }
+          ],
+          "position": 6
+        }
+      ],
+      "settings": {
+        "store_submissions": true,
+        "retention_days": 365,
+        "enable_captcha": false,
+        "confirmation_email": false,
+        "success_message": "Thank you. We will be in touch shortly.",
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "valuation",
+      "name": "Book a valuation",
+      "fields": [
+        {
+          "id": "address",
+          "type": "text",
+          "label": "Property address",
+          "name": "address",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "postcode",
+          "type": "text",
+          "label": "Postcode",
+          "name": "postcode",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "property_type",
+          "type": "select",
+          "label": "Property type",
+          "name": "property_type",
+          "required": false,
+          "options": [
+            {
+              "label": "Detached",
+              "value": "detached"
+            },
+            {
+              "label": "Semi-detached",
+              "value": "semi_detached"
+            },
+            {
+              "label": "Terraced",
+              "value": "terraced"
+            },
+            {
+              "label": "Flat",
+              "value": "flat"
+            },
+            {
+              "label": "Bungalow",
+              "value": "bungalow"
+            },
+            {
+              "label": "Land",
+              "value": "land"
+            },
+            {
+              "label": "Commercial",
+              "value": "commercial"
+            },
+            {
+              "label": "Other",
+              "value": "other"
+            }
+          ],
+          "position": 2
+        },
+        {
+          "id": "bedrooms",
+          "type": "number",
+          "label": "Bedrooms",
+          "name": "bedrooms",
+          "required": false,
+          "position": 3
+        },
+        {
+          "id": "reason",
+          "type": "radio",
+          "label": "I want to",
+          "name": "reason",
+          "required": true,
+          "options": [
+            {
+              "label": "Sell",
+              "value": "sell"
+            },
+            {
+              "label": "Let",
+              "value": "let"
+            },
+            {
+              "label": "Sell or let",
+              "value": "both"
+            }
+          ],
+          "position": 4
+        },
+        {
+          "id": "timing",
+          "type": "select",
+          "label": "Timing",
+          "name": "timing",
+          "required": false,
+          "options": [
+            {
+              "label": "As soon as possible",
+              "value": "asap"
+            },
+            {
+              "label": "Within 3 months",
+              "value": "three_months"
+            },
+            {
+              "label": "Within 6 months",
+              "value": "six_months"
+            },
+            {
+              "label": "Just curious",
+              "value": "curious"
+            }
+          ],
+          "position": 5
+        },
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 6
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 7
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false,
+          "position": 8
+        }
+      ],
+      "settings": {
+        "store_submissions": true,
+        "retention_days": 365,
+        "enable_captcha": false,
+        "confirmation_email": false,
+        "success_message": "Thank you. We will arrange your valuation shortly.",
+        "success_redirect_url": "/valuation-thanks",
+        "no_ip": true
+      }
+    },
+    {
+      "slug": "contact",
+      "name": "Contact us",
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false,
+          "position": 2
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": true,
+          "position": 3
+        }
+      ],
+      "settings": {
+        "store_submissions": true,
+        "retention_days": 365,
+        "enable_captcha": false,
+        "confirmation_email": false,
+        "success_message": "Thank you. We will reply shortly.",
+        "no_ip": true
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Find your next home",
+            "subheadline": "<p>Search homes for sale and to rent in your area. Replace this text with your own.</p>",
+            "primaryCta": "Property for sale",
+            "ctaUrl": "/property-for-sale",
+            "secondaryCta": "Property to rent",
+            "secondaryCtaUrl": "/property-to-rent"
+          }
+        },
+        {
+          "type": "listing_search",
+          "props": {
+            "fixed": {
+              "featured": true
+            },
+            "filters": [],
+            "sort": {
+              "options": [
+                "newest"
+              ],
+              "default": "newest"
+            },
+            "per_page": 3
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "What is your home worth?",
+            "subheadline": "Ask for a free valuation visit from one of our agents.",
+            "buttonText": "Book a valuation",
+            "buttonUrl": "/valuation"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "property-for-sale",
+      "name": "Property for sale",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Homes for sale",
+            "body": "<p>Search our homes for sale. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "listing_search",
+          "props": {
+            "fixed": {
+              "market": "sale"
+            },
+            "filters": [
+              {
+                "key": "area",
+                "attr": "area",
+                "label": "Area",
+                "kind": "select",
+                "any": "Any area"
+              },
+              {
+                "key": "type",
+                "attr": "property_type",
+                "label": "Property type",
+                "kind": "select",
+                "any": "Any type",
+                "options": [
+                  {
+                    "value": "detached",
+                    "label": "Detached"
+                  },
+                  {
+                    "value": "semi_detached",
+                    "label": "Semi-detached"
+                  },
+                  {
+                    "value": "terraced",
+                    "label": "Terraced"
+                  },
+                  {
+                    "value": "flat",
+                    "label": "Flat"
+                  },
+                  {
+                    "value": "bungalow",
+                    "label": "Bungalow"
+                  },
+                  {
+                    "value": "land",
+                    "label": "Land"
+                  },
+                  {
+                    "value": "commercial",
+                    "label": "Commercial"
+                  },
+                  {
+                    "value": "other",
+                    "label": "Other"
+                  }
+                ]
+              },
+              {
+                "key": "min",
+                "attr": "price",
+                "label": "Min price",
+                "kind": "range"
+              },
+              {
+                "key": "max",
+                "attr": "price",
+                "label": "Max price",
+                "kind": "range"
+              },
+              {
+                "key": "f1",
+                "attr": "bedrooms",
+                "label": "Min bedrooms",
+                "kind": "range"
+              }
+            ],
+            "sort": {
+              "options": [
+                "newest",
+                "price_asc",
+                "price_desc"
+              ],
+              "default": "newest"
+            },
+            "labels": {
+              "available": {
+                "label": "For sale",
+                "tone": "positive"
+              },
+              "under_offer": {
+                "label": "Under offer",
+                "tone": "warning"
+              },
+              "sold_stc": {
+                "label": "Sold STC",
+                "tone": "warning"
+              }
+            },
+            "per_page": 12
+          }
+        }
+      ]
+    },
+    {
+      "slug": "property-to-rent",
+      "name": "Property to rent",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Homes to rent",
+            "body": "<p>Search our homes to rent. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "listing_search",
+          "props": {
+            "fixed": {
+              "market": "rent"
+            },
+            "filters": [
+              {
+                "key": "area",
+                "attr": "area",
+                "label": "Area",
+                "kind": "select",
+                "any": "Any area"
+              },
+              {
+                "key": "type",
+                "attr": "property_type",
+                "label": "Property type",
+                "kind": "select",
+                "any": "Any type",
+                "options": [
+                  {
+                    "value": "detached",
+                    "label": "Detached"
+                  },
+                  {
+                    "value": "semi_detached",
+                    "label": "Semi-detached"
+                  },
+                  {
+                    "value": "terraced",
+                    "label": "Terraced"
+                  },
+                  {
+                    "value": "flat",
+                    "label": "Flat"
+                  },
+                  {
+                    "value": "bungalow",
+                    "label": "Bungalow"
+                  },
+                  {
+                    "value": "land",
+                    "label": "Land"
+                  },
+                  {
+                    "value": "commercial",
+                    "label": "Commercial"
+                  },
+                  {
+                    "value": "other",
+                    "label": "Other"
+                  }
+                ]
+              },
+              {
+                "key": "min",
+                "attr": "price",
+                "label": "Min rent",
+                "kind": "range"
+              },
+              {
+                "key": "max",
+                "attr": "price",
+                "label": "Max rent",
+                "kind": "range"
+              },
+              {
+                "key": "f1",
+                "attr": "bedrooms",
+                "label": "Min bedrooms",
+                "kind": "range"
+              }
+            ],
+            "sort": {
+              "options": [
+                "newest",
+                "price_asc",
+                "price_desc"
+              ],
+              "default": "newest"
+            },
+            "labels": {
+              "available": {
+                "label": "To let",
+                "tone": "positive"
+              },
+              "let_agreed": {
+                "label": "Let agreed",
+                "tone": "warning"
+              }
+            },
+            "per_page": 12
+          }
+        }
+      ]
+    },
+    {
+      "slug": "sold",
+      "name": "Sold",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Recently sold and let",
+            "body": "<p>A look at homes we have recently sold or let. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "listing_search",
+          "props": {
+            "fixed": {
+              "status": [
+                "sold",
+                "let"
+              ]
+            },
+            "similar_path": "/property-for-sale",
+            "filters": [
+              {
+                "key": "area",
+                "attr": "area",
+                "label": "Area",
+                "kind": "select",
+                "any": "Any area"
+              }
+            ],
+            "sort": {
+              "options": [
+                "newest"
+              ],
+              "default": "newest"
+            },
+            "labels": {
+              "sold": {
+                "label": "Sold",
+                "tone": "muted"
+              },
+              "let": {
+                "label": "Let",
+                "tone": "muted"
+              }
+            },
+            "per_page": 12
+          }
+        }
+      ]
+    },
+    {
+      "slug": "valuation",
+      "name": "Book a valuation",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Book a valuation",
+            "body": "<p>Tell us about your property and we will arrange a free valuation visit. Replace this text with your own.</p><p>[form slug=\"valuation\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "valuation-thanks",
+      "name": "Valuation requested",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Valuation requested",
+            "body": "<p>Thank you. Pick a time for your valuation visit below.</p>"
+          }
+        },
+        {
+          "type": "appointments",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "sell",
+      "name": "Sell",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Sell your home",
+            "body": "<p>Explain how you sell homes: your process, your marketing and what owners can expect. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "What is your home worth?",
+            "subheadline": "Find out what your home could sell for.",
+            "buttonText": "Book a valuation",
+            "buttonUrl": "/valuation"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "landlords",
+      "name": "Landlords",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Let your property",
+            "body": "<p>Explain how you let and manage homes: finding tenants, checks and management. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "What is your home worth?",
+            "subheadline": "Find out what your property could let for.",
+            "buttonText": "Book a valuation",
+            "buttonUrl": "/valuation"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "buying-guide",
+      "name": "Buying guide",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Buying guide",
+            "body": "<p>Walk buyers through the steps from search to keys. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "renting-guide",
+      "name": "Renting guide",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Renting guide",
+            "body": "<p>Walk tenants through the steps from search to move-in. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "team",
+      "name": "Team",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Meet the team",
+            "body": "<p>Introduce your agents. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "agent",
+            "order": "title",
+            "limit": 24,
+            "display": "cards",
+            "showImage": true
+          }
+        }
+      ]
+    },
+    {
+      "slug": "areas",
+      "name": "Areas",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Areas we cover",
+            "body": "<p>Describe the areas you work in. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "area",
+            "order": "title",
+            "limit": 24,
+            "display": "cards",
+            "showImage": true,
+            "showExcerpt": true
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About us",
+            "body": "<p>Tell your story: who you are, how long you have worked here and what you stand for. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact us",
+            "body": "<p>Your office address, opening hours and phone number go here.</p><p>[form slug=\"contact\"]</p>"
+          }
+        },
+        {
+          "type": "listing_map",
+          "props": {
+            "mode": "point"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "alerts",
+      "name": "Property alerts",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Property alerts",
+            "body": "<p>Get an email when a new home matching your search comes on the market. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "listing_alerts",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "fees",
+      "name": "Fees",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Fees",
+            "body": "<h2>Fees for sellers</h2><p>Add your own details.</p><h2>Fees for landlords</h2><p>Add your own details.</p><h2>Fees for tenants</h2><p>Add your own details.</p><h2>Redress scheme</h2><p>Add your own details.</p><h2>Client money protection</h2><p>Add your own details.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "complaints",
+      "name": "Complaints",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Complaints",
+            "body": "<h2>How to complain</h2><p>Add your own details.</p><h2>Our response times</h2><p>Add your own details.</p><h2>Redress scheme</h2><p>Add your own details.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>Replace this text with your own privacy notice.</p><h2>Maps</h2><p>Our property maps load map tiles from the map provider we choose, so your browser contacts that service when you view a map. Our map provider is [name and host to be completed by the site owner].</p><h2>Forms</h2><p>We keep what you send through our forms for 12 months.</p><h2>Everything else</h2><p>Add your own details.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "cookies",
+      "name": "Cookies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Cookies",
+            "body": "<p>Explain which cookies your site sets and why. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Buy",
+          "url": "/property-for-sale"
+        },
+        {
+          "label": "Rent",
+          "url": "/property-to-rent"
+        },
+        {
+          "label": "Sell",
+          "url": "/sell"
+        },
+        {
+          "label": "Landlords",
+          "url": "/landlords"
+        },
+        {
+          "label": "Valuation",
+          "url": "/valuation"
+        },
+        {
+          "label": "Team",
+          "url": "/team"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Areas",
+          "url": "/areas"
+        },
+        {
+          "label": "Sold",
+          "url": "/sold"
+        },
+        {
+          "label": "Buying guide",
+          "url": "/buying-guide"
+        },
+        {
+          "label": "Renting guide",
+          "url": "/renting-guide"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Fees",
+          "url": "/fees"
+        },
+        {
+          "label": "Complaints",
+          "url": "/complaints"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Cookies",
+          "url": "/cookies"
+        },
+        {
+          "label": "Alerts",
+          "url": "/alerts"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}
