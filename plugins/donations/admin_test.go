@@ -196,3 +196,82 @@ func TestAdminGiftsCSVEditorForbidden(t *testing.T) {
 		t.Fatalf("no user: %d", res.Status)
 	}
 }
+
+func giftAidSummaryHost(t *testing.T, settings string) *fakeHost {
+	t.Helper()
+	h := newFakeHost(t)
+	h.settings = settings
+	h.answer = func(c call) (string, error) {
+		switch c.sql {
+		case byDesignationSQL:
+			return `[]`, nil
+		case giftAidClaimSQL:
+			return `{"total":12000}`, nil
+		}
+		return `{"today":0,"month":0,"paid_today":0,"paid_month":0}`, nil
+	}
+	return h
+}
+
+func claimCalls(h *fakeHost) int {
+	n := 0
+	for _, c := range h.dbCalls() {
+		if c.sql == giftAidClaimSQL {
+			n++
+		}
+	}
+	return n
+}
+
+func TestAdminSummaryGiftAid(t *testing.T) {
+	h := giftAidSummaryHost(t, `{"currency":"GBP","gift_aid_enabled":true}`)
+	res := adminGet(t, adminReq("/admin/summary", "owner", nil))
+	if !strings.Contains(res.Body, `"giftaid_claim":"£30"`) || !strings.Contains(res.Body, `"giftaid_csv":"/admin/giftaid.csv"`) {
+		t.Errorf("owner: %s", res.Body)
+	}
+	var claim call
+	for _, c := range h.dbCalls() {
+		if c.sql == giftAidClaimSQL {
+			claim = c
+		}
+	}
+	if claim.args[0] != "2023-01-15T12:00:00Z" {
+		t.Errorf("claim since = %v", claim.args)
+	}
+
+	h = giftAidSummaryHost(t, `{"currency":"GBP","gift_aid_enabled":true}`)
+	if res := adminGet(t, adminReq("/admin/summary", "editor", nil)); strings.Contains(res.Body, "giftaid") || claimCalls(h) != 0 {
+		t.Errorf("editor: %s", res.Body)
+	}
+	h = giftAidSummaryHost(t, `{"currency":"GBP"}`)
+	if res := adminGet(t, adminReq("/admin/summary", "owner", nil)); strings.Contains(res.Body, "giftaid") || claimCalls(h) != 0 {
+		t.Errorf("switch off: %s", res.Body)
+	}
+}
+
+func TestAdminSummaryGiftAidFailOpen(t *testing.T) {
+	h := giftAidSummaryHost(t, `{"currency":"GBP","gift_aid_enabled":true}`)
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if c.sql == giftAidClaimSQL {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "total 12000"}
+		}
+		return inner(c)
+	}
+	res := adminGet(t, adminReq("/admin/summary", "owner", nil))
+	if res.Status != 200 || strings.Contains(res.Body, "giftaid") {
+		t.Errorf("%d %s", res.Status, res.Body)
+	}
+	n := 0
+	for _, l := range h.logs {
+		if strings.Contains(l, "giftaid") {
+			n++
+		}
+		if strings.Contains(l, "12000") {
+			t.Errorf("log leaks an amount: %q", l)
+		}
+	}
+	if n != 1 {
+		t.Errorf("logs = %v", h.logs)
+	}
+}
