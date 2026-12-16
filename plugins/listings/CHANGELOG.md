@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+- Adds the section `listing_map`: a map of the search results, of one entry, or of the office point.
+- Adds a Map toggle and a split view next to the results of a search section.
+- Vendors Leaflet 1.9.4 and markercluster 1.5.3 with their licences; they load only on pages that hold a map.
+- Adds a geocoding queue: the cron job `geocode` turns saved addresses into points, with Nominatim by default or MapTiler or Geoapify with a key.
+- An entry with the precision area shows a precision circle, not its exact point.
+- Adds the settings `tile_url`, `tile_attribution`, `geocoder`, `geocoder_key`, `site_host`, `office_address`, `default_location_precision` and `area_radius_m`.
+- Adds the permissions `http.fetch` and `site.scripts`, and `allowed_hosts` for the three geocoders; the owner grants them.
+- Adds the Map tab with Retry and Queue all.
+- Adds migration 002 (geocode cache, queue, map pages, `address_hash`).
+
 ## 0.3.0
 
 - Adds the search section `listing_search`: filters set in the section props, a text search on the address fields, sorting, a grid or list view, paging, a result count and links that widen a search with no result.
