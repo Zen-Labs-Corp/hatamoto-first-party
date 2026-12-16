@@ -190,7 +190,9 @@ func TestManifest(t *testing.T) {
 		"GET /admin/enquiries.csv", "GET /admin/geocode", "POST /admin/geocode/{id}", "GET /ics/{token}",
 		"POST /alerts", "GET /alerts/confirm/{token}", "POST /alerts/confirm", "POST /alerts/update",
 		"GET /alerts/unsubscribe/{token}", "POST /alerts/unsubscribe",
-		"GET /payment", "GET /admin/alerts", "POST /admin/alerts/{id}/delete",
+		"GET /payment",
+		"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me",
+		"GET /admin/alerts", "POST /admin/alerts/{id}/delete",
 	}
 	var gotRoutes []string
 	for _, r := range m.Routes {
@@ -199,7 +201,8 @@ func TestManifest(t *testing.T) {
 		wantRoles := []string{"owner", "editor"}
 		switch route {
 		case "GET /ics/{token}", "GET /payment", "POST /alerts", "GET /alerts/confirm/{token}", "POST /alerts/confirm", "POST /alerts/update",
-			"GET /alerts/unsubscribe/{token}", "POST /alerts/unsubscribe":
+			"GET /alerts/unsubscribe/{token}", "POST /alerts/unsubscribe",
+			"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me":
 			if !r.Public || len(r.Roles) != 0 {
 				t.Errorf("route %s: public %v roles %v, want public without roles", route, r.Public, r.Roles)
 			}

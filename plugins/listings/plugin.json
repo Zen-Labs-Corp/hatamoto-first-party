@@ -142,6 +142,36 @@
       "public": true
     },
     {
+      "method": "POST",
+      "path": "/c/signin",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/c/link/{token}",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/c/link",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/c/signout",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/c/signout-all",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/c/delete-me",
+      "public": true
+    },
+    {
       "method": "GET",
       "path": "/admin/alerts",
       "roles": [

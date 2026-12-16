@@ -31,6 +31,9 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	if resp, ok := serveAlerts(r); ok {
 		return resp, nil
 	}
+	if resp, ok := serveContributors(r); ok {
+		return resp, nil
+	}
 	var handler func(sdk.HTTPRequest) sdk.HTTPResponse
 	switch {
 	case get && r.Pattern == "/admin/status":
