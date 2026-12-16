@@ -314,3 +314,22 @@ func TestSettingsContributors(t *testing.T) {
 		t.Fatalf("out of range = %+v", s)
 	}
 }
+
+func TestSettingsSuggestFields(t *testing.T) {
+	h := newFakeHost(t)
+	for _, tc := range []struct {
+		json string
+		want []string
+	}{
+		{`{}`, suggestAllow},
+		{`{"suggest_fields":""}`, suggestAllow},
+		{`{"suggest_fields":"name,address"}`, suggestAllow},
+		{`{"suggest_fields":7}`, suggestAllow},
+		{`{"suggest_fields":" Phone ,WEBSITE,phone,bogus"}`, []string{"phone", "website"}},
+	} {
+		h.settings = tc.json
+		if got := loadSettings().SuggestFields; !slices.Equal(got, tc.want) {
+			t.Errorf("%s: SuggestFields = %v, want %v", tc.json, got, tc.want)
+		}
+	}
+}

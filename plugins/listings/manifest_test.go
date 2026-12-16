@@ -147,7 +147,8 @@ var paymentSettings = map[string]any{"payment_deposit_percent": float64(10), "pa
 
 // contributorSettings are the contributor and claim settings with their defaults.
 var contributorSettings = map[string]any{"signin_minutes": float64(15), "session_days": float64(30), "claim_max_managers": float64(3),
-	"claim_code_minutes": float64(15), "claim_code_tries": float64(5), "claim_auto_approve": "listed_and_domain", "claim_refused_domains": ""}
+	"claim_code_minutes": float64(15), "claim_code_tries": float64(5), "claim_auto_approve": "listed_and_domain", "claim_refused_domains": "",
+	"suggest_fields": "summary,body,phone,public_email,website,social,hours,hours_note,features,price_range,categories"}
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
@@ -228,8 +229,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 61 {
-		t.Errorf("%d settings, want 61", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 62 {
+		t.Errorf("%d settings, want 62", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]

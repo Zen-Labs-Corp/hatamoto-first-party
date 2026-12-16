@@ -4,6 +4,7 @@ import (
 	"math"
 	"net/mail"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -111,6 +112,8 @@ type settings struct {
 	ClaimAutoApprove string   // listed_and_domain | listed | none
 	ClaimRefused     []string // claim_refused_domains: extra domains, lower-case
 
+	SuggestFields []string // suggest_fields: a subset of suggestAllow, never wider
+
 	Replies map[string]string // kind -> auto-reply text, only the kinds the owner set
 
 	PayDepositPct int     // payment estimate deposit in percent, 0..95
@@ -151,8 +154,8 @@ func defaultSettings() settings {
 		TileCredit: defaultTileCredit, Geocoder: "nominatim",
 		AlertsPath: defaultAlertsPath, AlertFrequency: "daily", DigestPerRun: 50, PerVisitorDay: 5, PerNetworkDay: 20,
 		SigninMinutes: 15, SessionDays: 30, ClaimMaxManagers: 3, ClaimCodeMinutes: 15, ClaimCodeTries: 5,
-		ClaimAutoApprove: "listed_and_domain",
-		PayDepositPct:    10, PayRatePct: 5, PayYears: 25,
+		ClaimAutoApprove: "listed_and_domain", SuggestFields: slices.Clone(suggestAllow),
+		PayDepositPct: 10, PayRatePct: 5, PayYears: 25,
 		CreditTerms: []int{24, 36, 48, 60}, CreditMinDepositPct: 10,
 	}
 }
@@ -188,6 +191,7 @@ func readSettings() (settings, bool) {
 			s.Attr[k] = v
 		}
 	}
+	s.SuggestFields = parseSuggestFields(text("suggest_fields"))
 	if v := text("enquiry_form"); formSlugRe.MatchString(v) {
 		s.EnquiryForm = v
 	}
