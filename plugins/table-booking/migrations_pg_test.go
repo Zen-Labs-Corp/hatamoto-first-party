@@ -63,7 +63,7 @@ func tableCount(t *testing.T, e *pgEnvT) int64 {
 
 func TestPGMigrationsApply(t *testing.T) {
 	e := openPG(t)
-	for _, tbl := range slices.Concat(setupTables, engineTables, paymentTables) {
+	for _, tbl := range slices.Concat(setupTables, engineTables, paymentTables, spaceTables) {
 		n := count(t, e, `SELECT count(*) FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`, e.schema, tbl)
 		if n != 1 {
 			t.Errorf("table %s missing in schema %s", tbl, e.schema)
@@ -82,14 +82,14 @@ func TestPGMigrationsDownUp(t *testing.T) {
 		t.Fatalf("%d tb_ tables left after Down", n)
 	}
 	e.migrate(t)
-	want := int64(len(setupTables) + len(engineTables) + len(paymentTables))
+	want := int64(len(setupTables) + len(engineTables) + len(paymentTables) + len(spaceTables))
 	if n := tableCount(t, e); n != want {
 		t.Fatalf("%d tb_ tables after the second Up, want %d", n, want)
 	}
 	if n := count(t, e, `SELECT count(*) FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'tb_services' AND column_name = 'confirm_text'`, e.schema); n != 1 {
 		t.Errorf("tb_services.confirm_text columns after Down and Up = %d, want 1", n)
 	}
-	for _, tbl := range slices.Concat(setupTables, engineTables, paymentTables) {
+	for _, tbl := range slices.Concat(setupTables, engineTables, paymentTables, spaceTables) {
 		if n := count(t, e, `SELECT count(*) FROM `+tbl); n != 0 {
 			t.Errorf("%s holds %d rows after Down and Up", tbl, n)
 		}
@@ -190,5 +190,83 @@ func TestPGFakeHostReachesSchema(t *testing.T) {
 	var got struct{ N int }
 	if err := dbJSON(`SELECT jsonb_build_object('n', (SELECT count(*) FROM tb_areas))`, &got); err != nil || got.N != 0 {
 		t.Fatalf("dbJSON through the fake host = %+v, %v", got, err)
+	}
+}
+
+const seedEnquirySQL = `INSERT INTO tb_enquiries (day, party, name, email) VALUES (current_date + 30, 12, 'Ada', 'ada@example.com')`
+
+// TestEnquiryChecksPG: the status list, the time shape and the replies cap.
+func TestEnquiryChecksPG(t *testing.T) {
+	e := openPG(t)
+	if err := tryExec(e, seedEnquirySQL); err != nil {
+		t.Fatalf("good enquiry refused: %v", err)
+	}
+	for name, q := range map[string]string{
+		"status open":    `UPDATE tb_enquiries SET status = 'open'`,
+		"time 24:00":     `UPDATE tb_enquiries SET at_time = '24:00'`,
+		"party 0":        `UPDATE tb_enquiries SET party = 0`,
+		"replies cap":    `UPDATE tb_enquiries SET replies = (SELECT jsonb_agg(i) FROM generate_series(1, 21) i)`,
+		"replies object": `UPDATE tb_enquiries SET replies = '{}'`,
+		"deposit 49":     `UPDATE tb_enquiries SET deposit_cents = 49`,
+	} {
+		if err := tryExec(e, q); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	for name, q := range map[string]string{
+		"time 19:30":  `UPDATE tb_enquiries SET at_time = '19:30'`,
+		"replies 20":  `UPDATE tb_enquiries SET replies = (SELECT jsonb_agg(i) FROM generate_series(1, 20) i)`,
+		"deposit 50":  `UPDATE tb_enquiries SET deposit_cents = 50`,
+		"status lost": `UPDATE tb_enquiries SET status = 'lost'`,
+	} {
+		if err := tryExec(e, q); err != nil {
+			t.Errorf("%s refused: %v", name, err)
+		}
+	}
+}
+
+// TestAreaHoldScopePG: a hold names an area or every area, once per enquiry.
+func TestAreaHoldScopePG(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, seedEnquirySQL)
+	seed(t, e, `INSERT INTO tb_areas (name, code) VALUES ('Cellar', 'cellar')`)
+	if err := tryExec(e, `INSERT INTO tb_area_holds (enquiry_id, day) SELECT id, day FROM tb_enquiries`); err == nil {
+		t.Error("a hold without area and without all_areas was accepted")
+	}
+	seed(t, e, `INSERT INTO tb_area_holds (enquiry_id, day, area_id) SELECT e.id, e.day, a.id FROM tb_enquiries e, tb_areas a`)
+	if err := tryExec(e, `INSERT INTO tb_area_holds (enquiry_id, day, all_areas) SELECT id, day, true FROM tb_enquiries`); err == nil {
+		t.Error("a second hold for the same enquiry was accepted")
+	}
+	seed(t, e, `DELETE FROM tb_areas`)
+	if n := count(t, e, `SELECT count(*) FROM tb_area_holds`); n != 0 {
+		t.Errorf("%d holds left after the area was deleted", n)
+	}
+}
+
+// TestPaymentsOwnerPG: a payment row belongs to one booking or one enquiry,
+// and kind enquiry goes with an enquiry id.
+func TestPaymentsOwnerPG(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, seedBookingSQL)
+	seed(t, e, seedEnquirySQL)
+	const base = `INSERT INTO tb_payments (booking_id, enquiry_id, kind, currency, status) SELECT %s, 'EUR', 'pending' FROM tb_bookings, tb_enquiries`
+	for name, c := range map[string]struct {
+		cols string
+		ok   bool
+	}{
+		"both owners":             {"tb_bookings.id, tb_enquiries.id, 'deposit'", false},
+		"no owner":                {"NULL, NULL, 'deposit'", false},
+		"enquiry kind no enquiry": {"tb_bookings.id, NULL, 'enquiry'", false},
+		"deposit with enquiry":    {"NULL, tb_enquiries.id, 'deposit'", false},
+		"enquiry row":             {"NULL, tb_enquiries.id, 'enquiry'", true},
+		"booking row":             {"tb_bookings.id, NULL, 'deposit'", true},
+	} {
+		err := tryExec(e, strings.Replace(base, "%s", c.cols, 1))
+		if c.ok && err != nil {
+			t.Errorf("%s refused: %v", name, err)
+		}
+		if !c.ok && err == nil {
+			t.Errorf("%s was accepted", name)
+		}
 	}
 }

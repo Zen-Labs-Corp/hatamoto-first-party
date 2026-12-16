@@ -316,3 +316,50 @@ func TestPaymentsMigrationWords(t *testing.T) {
 		t.Error("003_payments.sql names the schema or uses $$")
 	}
 }
+
+var spaceTables = []string{"tb_enquiries", "tb_area_holds"}
+
+// TestSpacesConstraintNames pins the names the Go code matches in database
+// errors and the ones the tests rely on.
+func TestSpacesConstraintNames(t *testing.T) {
+	up, down := partsOf(t, "migrations/004_spaces.sql")
+	for _, name := range []string{
+		"tb_enquiries_status_chk", "tb_enquiries_time_chk", "tb_enquiries_party_chk", "tb_enquiries_replies_chk",
+		"tb_enquiries_deposit_chk", "tb_enquiries_currency_chk", "tb_enquiries_space_slug_chk",
+		"tb_enquiries_space_name_chk", "tb_enquiries_area_code_chk", "tb_enquiries_occasion_chk",
+		"tb_enquiries_budget_chk", "tb_enquiries_name_chk", "tb_enquiries_email_chk", "tb_enquiries_phone_chk",
+		"tb_enquiries_notes_chk", "tb_enquiries_status_idx", "tb_enquiries_email_idx", "tb_enquiries_created_idx",
+		"tb_area_holds_enquiry_fk", "tb_area_holds_area_fk", "tb_area_holds_scope_chk", "tb_area_holds_enquiry_key",
+		"tb_area_holds_day_idx", "tb_payments_enquiry_fk", "tb_payments_owner_chk", "tb_payments_enquiry_kind_chk",
+		"tb_payments_kind_chk", "tb_payments_enquiry_idx",
+	} {
+		if !strings.Contains(up, name) {
+			t.Errorf("Up lacks the constraint %s", name)
+		}
+	}
+	for _, tbl := range spaceTables {
+		if !strings.Contains(up, "CREATE TABLE "+tbl+" (") || !strings.Contains(down, "DROP TABLE "+tbl+";") {
+			t.Errorf("Up or Down does not create or drop %s", tbl)
+		}
+	}
+	if strings.Index(down, "DROP TABLE tb_area_holds;") > strings.Index(down, "DROP TABLE tb_enquiries;") {
+		t.Error("Down drops tb_enquiries before tb_area_holds")
+	}
+	if !strings.Contains(up, "'fee', 'enquiry'))") || !strings.Contains(down, "kind IN ('deposit', 'prepaid', 'guarantee', 'fee'))") {
+		t.Error("the payments kind list is not extended in Up and restored in Down")
+	}
+	if strings.Contains(up, "tb_payments_enquiry_fk REFERENCES tb_enquiries (id) ON DELETE") {
+		t.Error("tb_payments.enquiry_id must not cascade: money rows outlive retention")
+	}
+}
+
+// TestSpacesMigrationWords: no word of one business type, comments included.
+func TestSpacesMigrationWords(t *testing.T) {
+	raw := readFile(t, "migrations/004_spaces.sql")
+	if m := regexp.MustCompile(`(?i)restaurants?|diners?|dish(es)?|dining|reservation_tables?`).FindString(raw); m != "" {
+		t.Errorf("004_spaces.sql holds the word %q", m)
+	}
+	if strings.Contains(raw, "$$") || strings.Contains(raw, "plugin_table_booking") {
+		t.Error("004_spaces.sql names the schema or uses $$")
+	}
+}
