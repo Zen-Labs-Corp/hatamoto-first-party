@@ -104,16 +104,6 @@ func worse(a, b string) string {
 	return a
 }
 
-// kindOf returns the kit's kind value, or "".
-func kindOf(v any) string {
-	s, _ := v.(string)
-	switch s = strings.TrimSpace(s); s {
-	case kindViewing, kindInfo, kindOffer:
-		return s
-	}
-	return ""
-}
-
 // sendEnquiryMails sends the staff mail, the owner copy and the auto-reply. The
 // staff recipient comes from routeFor only; the enquirer's own address is used
 // for the reply and nothing else.

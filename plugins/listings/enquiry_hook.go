@@ -1,8 +1,6 @@
 package main
 
 import (
-	"strings"
-
 	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
 )
@@ -14,11 +12,11 @@ func init() { guest.OnAction(sdk.FormSubmitted, onFormSubmitted) }
 // logged with ids or host codes only and the hook returns nil.
 func onFormSubmitted(ev sdk.FormSubmittedEvent) error {
 	s := loadSettings()
-	if strings.TrimSpace(ev.FormSlug) != s.EnquiryForm || ev.SubmissionID == "" || len(ev.SubmissionID) > maxRefID {
+	if !isEnquiryForm(s, ev.FormSlug) || ev.SubmissionID == "" || len(ev.SubmissionID) > maxRefID {
 		return nil
 	}
 	rt, entry := routeFor(s, ev.SourcePath)
-	kind := kindOf(ev.Fields[fieldKind])
+	kind := kindFor(s, ev.FormSlug, ev.Fields)
 	id, fresh, err := insertEnquiry(ev.SubmissionID, ev.FormSlug, rt, kind)
 	if err == nil && !fresh {
 		return nil // the same delivery again: no second mail
