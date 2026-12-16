@@ -92,10 +92,10 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if freq == "" {
 		freq = "one_off"
 	}
-	// A typed other amount counts when "Other" is chosen, and also when no
-	// amount option matches (a form without script, or a stale one).
+	// A typed other amount always wins over the radio: without script the
+	// Other radio is not ticked when someone types in the field.
 	amountRaw := formValue(v, "amount")
-	if other := formValue(v, "other_amount"); amountRaw == "other" || (other != "" && !s.presetAmount(freq, amountRaw)) {
+	if other := formValue(v, "other_amount"); other != "" || amountRaw == "other" {
 		amountRaw = other
 	}
 	back := backLink(forRaw, amountRaw, freq, v)
@@ -234,7 +234,7 @@ func backLink(forRaw, amountRaw, freq string, v url.Values) string {
 }
 
 const refusedCSS = `body{font:1rem/1.5 system-ui,sans-serif;color:#1a1a1a;background:#fff}main{max-width:36rem;margin:2rem auto;padding:0 1rem}` +
-	`[role=alert]{border-left:.3rem solid #b00020;padding:.5rem 1rem;margin:1rem 0}h2{margin-top:0;font-size:1.1rem}a{color:#0b57d0}`
+	`[role=alert]{border-left:.3rem solid #b00020;padding:.5rem 1rem;margin:1rem 0}a{color:#0b57d0}`
 
 // refusedPage is the answer to a refused post: a plain HTML page with an error
 // summary at the top and a link back to the form. It has no script and only a
@@ -246,7 +246,7 @@ func refusedPage(status int, errs []string, back string) sdk.HTTPResponse {
 	b.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
 	b.WriteString("<title>" + title + "</title>\n<style>" + refusedCSS + "</style>\n</head>\n<body>\n<main>\n")
 	b.WriteString("<h1>" + title + "</h1>\n")
-	b.WriteString("<div role=\"alert\" aria-labelledby=\"err-h\">\n<h2 id=\"err-h\">There is a problem</h2>\n<ul>\n")
+	b.WriteString("<div role=\"alert\">\n<ul>\n")
 	for _, e := range errs {
 		b.WriteString("<li>" + html.EscapeString(e) + "</li>\n")
 	}

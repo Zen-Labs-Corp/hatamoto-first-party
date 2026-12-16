@@ -301,12 +301,29 @@ func TestWebhookRefundBeforePaidIsRetried(t *testing.T) {
 	h := newHookEnv(t)
 	h.execN["UPDATE gifts SET refunded_minor"] = 0
 	full := `{"payment_intent":"pi_test_1","amount_refunded":2500,"refunded":true}`
-	status, out := hook(t, eventBody("evt_1", "charge.refunded", full))
+	young := strconv.FormatInt(now().Add(-time.Minute).Unix(), 10)
+	status, out := hook(t, strings.Replace(eventBody("evt_1", "charge.refunded", full), `"type"`, `"created":`+young+`,"type"`, 1))
 	if status != 503 || out != `{"status":"unavailable"}` {
 		t.Errorf("%d %s", status, out)
 	}
 	if len(h.stmts("UPDATE stripe_events")) != 0 {
 		t.Error("the claim was finalised")
+	}
+}
+
+// After ten minutes a refund that still matches no gift is finished as a no-op
+// (200), so an unrelated charge does not fail for days.
+func TestWebhookOldRefundWithoutGiftIsNoop(t *testing.T) {
+	h := newHookEnv(t)
+	h.execN["UPDATE gifts SET refunded_minor"] = 0
+	full := `{"payment_intent":"pi_nobody","amount_refunded":2500,"refunded":true}`
+	old := strconv.FormatInt(now().Add(-11*time.Minute).Unix(), 10)
+	status, out := hook(t, strings.Replace(eventBody("evt_1", "charge.refunded", full), `"type"`, `"created":`+old+`,"type"`, 1))
+	if status != 200 || out != `{"status":"noop"}` {
+		t.Errorf("%d %s", status, out)
+	}
+	if len(h.stmts("UPDATE stripe_events")) != 1 {
+		t.Error("the claim was not finalised")
 	}
 }
 
@@ -318,7 +335,7 @@ func TestMarkRefundKeepsLargestAmount(t *testing.T) {
 }
 
 func TestFinishEventOnlyFromPending(t *testing.T) {
-	if !strings.Contains(finishEventSQL, "AND outcome = 'pending'") {
+	if !strings.Contains(finishEventSQL, "outcome = 'pending'") || !strings.Contains(finishEventSQL, "outcome IN ('noop', 'duplicate') AND $2::text NOT IN ('noop', 'duplicate')") {
 		t.Errorf("finishEventSQL: %s", finishEventSQL)
 	}
 }

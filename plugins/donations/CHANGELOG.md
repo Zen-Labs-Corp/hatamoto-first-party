@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.4
+
+More fixes from the second test pass.
+
+- A refund of a charge that is not one of our gifts no longer fails for three days. We answer 503 only while the refund is under 10 minutes old, in case it outran the payment; after that it is recorded as a no-op and answered 200.
+- A number typed in "Other amount" is always used, also when a preset amount is selected and also without script, where typing does not tick the Other option.
+- The thank-you page heading is now "Thank you for your gift". The page shown for a refused gift has one heading instead of two.
+- The recorded outcome of a webhook event can no longer be overwritten by a concurrent duplicate or no-op: "paid" stays "paid".
+
 ## 0.1.3
 
 Fixes from a test pass on a fresh install.

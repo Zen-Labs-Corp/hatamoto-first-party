@@ -244,11 +244,11 @@ func TestOtherAmountUsedWhenNoOptionMatches(t *testing.T) {
 	for name, tc := range map[string]struct {
 		amount, other, want string
 	}{
-		"other radio":            {"other", "40", "4000"},
-		"no radio":               {"", "40", "4000"},
-		"unknown radio value":    {"abc", "40", "4000"},
-		"preset radio wins":      {"25", "40", "2500"},
-		"other radio left empty": {"other", "", ""},
+		"other radio":               {"other", "40", "4000"},
+		"no radio":                  {"", "40", "4000"},
+		"unknown radio value":       {"abc", "40", "4000"},
+		"typed amount beats preset": {"25", "40", "4000"},
+		"other radio left empty":    {"other", "", ""},
 	} {
 		h, _ := checkoutEnv(t, "")
 		res := post(goodBody(url.Values{"amount": {tc.amount}, "other_amount": {tc.other}}))
@@ -266,6 +266,13 @@ func TestOtherAmountUsedWhenNoOptionMatches(t *testing.T) {
 		if got := h.calls[0].args[5]; got != want {
 			t.Errorf("%s: stored %v, want %s", name, got, tc.want)
 		}
+	}
+}
+
+func TestRefusedPageHasOneHeading(t *testing.T) {
+	out := refusedPage(400, []string{"Enter an amount"}, "/donate").Body
+	if strings.Count(out, "<h1>") != 1 || strings.Contains(out, "<h2") {
+		t.Errorf("headings: %s", out)
 	}
 }
 
@@ -289,5 +296,12 @@ func TestCheckoutRefusedSessionDropsThePendingGift(t *testing.T) {
 	post(goodBody(nil))
 	if len(h2.calls) != 1 {
 		t.Errorf("an outage must keep the gift for a late payment: %d calls", len(h2.calls))
+	}
+}
+
+func TestThanksViewHeadingIsAThankYou(t *testing.T) {
+	c := sectionContent("thanks", map[string]any{"amount_text": "£25", "h1": true})
+	if out := renderDonateForm(t, c); !strings.Contains(out, "<h1>Thank you for your gift</h1>") {
+		t.Errorf("thanks heading: %s", out)
 	}
 }
