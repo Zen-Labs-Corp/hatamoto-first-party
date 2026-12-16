@@ -55,13 +55,15 @@ SELECT jsonb_build_object('cancelled', EXISTS (SELECT 1 FROM b), 'refund', (SELE
 // $15 owner mail wanted, $16 the seq the caller read (see cancelSQL), $17..$19
 // the pay kind, total and no-show fee the booking was agreed on (the lock
 // finds the booking only while they are still stored, so a move never lands on
-// another plan), $20 the new cancel_by (null = none).
+// another plan; a paid booking past its cancel_by is not found either, or the
+// move would reset the free-cancel window), $20 the new cancel_by (null = none).
 const changeSQL = `WITH n AS (SELECT $3::bigint AS sid, $9::int AS party, $12::int AS cap, $13::int AS pace,
   ARRAY(SELECT x::bigint FROM jsonb_array_elements_text($10::jsonb) WITH ORDINALITY AS a(x, o) ORDER BY o) AS tids,
   ARRAY(SELECT x::timestamptz FROM jsonb_array_elements_text($11::jsonb) WITH ORDINALITY AS a(x, o) ORDER BY o) AS cells),
 b AS (SELECT id, service_id, party, slots FROM tb_bookings
   WHERE id = $1::bigint AND status = 'confirmed' AND seq = $16::int AND starts_at - make_interval(mins => $2::int) > now()
-    AND pay_kind = $17::text AND pay_cents = $18::bigint AND noshow_fee_cents = $19::bigint FOR UPDATE),
+    AND pay_kind = $17::text AND pay_cents = $18::bigint AND noshow_fee_cents = $19::bigint
+    AND (pay_kind = 'none' OR cancel_by IS NULL OR now() < cancel_by) FOR UPDATE),
 cl AS (INSERT INTO tb_table_claims (table_id, slot_at, booking_id, expires_at)
   SELECT t, c, b.id, now() FROM n, b, unnest(n.tids) AS t, unnest(n.cells) AS c
   ON CONFLICT (table_id, slot_at) DO UPDATE SET booking_id = EXCLUDED.booking_id, hold_id = NULL, expires_at = EXCLUDED.expires_at
@@ -195,6 +197,9 @@ func change(b *bookingView, r changeRequest) (string, error) {
 	}
 	if b.Status != "confirmed" || !cutoffOpen(b, s) {
 		return "too_late", nil
+	}
+	if b.PayKind != "none" && b.CancelByUnix != 0 && !now().Before(time.Unix(b.CancelByUnix, 0)) {
+		return "too_late", nil // a move would give a paid booking a new free-cancel window
 	}
 	v, err := loadDay(day, s, b.ID)
 	if err != nil {

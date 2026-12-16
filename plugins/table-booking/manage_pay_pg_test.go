@@ -11,7 +11,7 @@ func TestChangeSamePlanKeepsPaymentPG(t *testing.T) {
 	e := openPG(t)
 	b, _ := paidDeposit(t, e)
 	seed(t, e, `UPDATE tb_payments SET updated_at = '2020-01-01 00:00+00'`)
-	seed(t, e, `UPDATE tb_bookings SET cancel_by = '2020-01-01 00:00+00' WHERE id = $1`, b.ID)
+	seed(t, e, `UPDATE tb_bookings SET cancel_by = '2099-01-01 00:00+00' WHERE id = $1`, b.ID)
 	svc := serviceID(t, e, "Dinner")
 	out, err := change(loadBooking(t, b.ID), changeRequest{Date: "2027-01-15", Time: "20:00", Party: 2, ServiceID: svc})
 	if err != nil || out != "changed" {
@@ -83,4 +83,24 @@ func runChangeStale(t *testing.T, b *bookingView, svc int64) error {
 	}
 	areaID, areaName := v.areaOf(opts[0])
 	return runChange(b, sv, areaID, areaName, start, dwell, 2, opts[0], cells(start, dwell), time.Time{}, v, s)
+}
+
+// TestChangePaidAfterCancelByRefusedPG: a paid booking past its cancel_by is
+// not moved, so the move cannot reset the free-cancel window.
+func TestChangePaidAfterCancelByRefusedPG(t *testing.T) {
+	e := openPG(t)
+	b, _ := paidDeposit(t, e)
+	seed(t, e, `UPDATE tb_bookings SET cancel_by = '2020-01-01 00:00+00' WHERE id = $1`, b.ID)
+	svc := serviceID(t, e, "Dinner")
+	out, err := change(loadBooking(t, b.ID), changeRequest{Date: "2027-01-15", Time: "20:00", Party: 2, ServiceID: svc})
+	if err != nil || out != "too_late" {
+		t.Fatalf("change = %q, %v", out, err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM tb_bookings WHERE id = $1 AND cancel_by = '2020-01-01 00:00+00' AND to_char(starts_at AT TIME ZONE 'UTC', 'HH24:MI') <> '20:00'`, b.ID); n != 1 {
+		t.Error("the booking moved or got a new cancel_by")
+	}
+	// The statement refuses it too, for a caller that read the booking earlier.
+	if err := runChangeStale(t, loadBooking(t, b.ID), svc); err != errNotChanged {
+		t.Errorf("statement: %v", err)
+	}
 }
