@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
@@ -11,12 +12,34 @@ import (
 func init() { guest.OnHTTP(serve) }
 
 // serve answers the routes. It never returns a Go error and never puts host
-// or database error text in a body. There is no public route yet.
+// or database error text in a body. Public routes are answered before the
+// admin dispatch, which refuses anyone who is not staff.
 func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
+	if h, ok := publicRoutes[routeMethod(r)+" "+r.Pattern]; ok {
+		return h(r), nil
+	}
+	if !strings.HasPrefix(r.Pattern, "/admin/") {
+		return plain(http.StatusNotFound, "not found"), nil // an unserved public pattern
+	}
 	if res, ok := serveAdmin(r); ok {
 		return res, nil
 	}
 	return plain(http.StatusNotFound, "not found"), nil
+}
+
+// publicRoutes maps "METHOD pattern" to the handler of a public route (guests,
+// no login). Each route file registers its own from init().
+var publicRoutes = map[string]func(sdk.HTTPRequest) sdk.HTTPResponse{}
+
+func publicRoute(key string, h func(sdk.HTTPRequest) sdk.HTTPResponse) { publicRoutes[key] = h }
+
+// routeMethod is the request method, HEAD as GET (core mounts GET routes,
+// which also match HEAD).
+func routeMethod(r sdk.HTTPRequest) string {
+	if r.Method == http.MethodHead {
+		return http.MethodGet
+	}
+	return r.Method
 }
 
 func plain(code int, body string) sdk.HTTPResponse {

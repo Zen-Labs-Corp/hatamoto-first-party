@@ -97,16 +97,30 @@ func TestManifest(t *testing.T) {
 	}
 }
 
-// TestManifestNotYet pins what the engine part declares: page paths.
-func TestManifestNotYet(t *testing.T) {
-	var raw map[string]json.RawMessage
+// TestManifestEngine pins what the engine declares: the ten page paths of the
+// contract (C4; the engine serves the first four, the filter returns the
+// others unchanged), the query keys and the render.page timeout.
+func TestManifestEngine(t *testing.T) {
+	var raw struct {
+		PagePaths []string `json:"page_paths"`
+		PageQuery []string `json:"page_query"`
+	}
 	if err := json.Unmarshal([]byte(readFile(t, "plugin.json")), &raw); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"page_paths", "page_query"} {
-		if _, ok := raw[key]; ok {
-			t.Errorf("plugin.json declares %q before the part that serves it", key)
-		}
+	paths := []string{
+		"/reserve", "/reserve/details", "/reserve/confirmed", "/my-reservation", "/enquire", "/enquire/sent",
+		"/gift-cards", "/gift-cards/thanks", "/gift-cards/balance", "/gift-card",
+	}
+	if !slices.Equal(raw.PagePaths, paths) {
+		t.Errorf("page_paths = %v, want %v", raw.PagePaths, paths)
+	}
+	query := []string{"date", "party", "time", "service", "area", "exp", "space", "t", "code", "step"}
+	if !slices.Equal(raw.PageQuery, query) {
+		t.Errorf("page_query = %v, want %v", raw.PageQuery, query)
+	}
+	if got := loadManifest(t).Limits.HookTimeouts["render.page"]; got != 5000 {
+		t.Errorf("render.page timeout = %d, want 5000", got)
 	}
 }
 
@@ -117,7 +131,8 @@ func TestManifestUI(t *testing.T) {
 	}
 }
 
-// TestManifestRoutes pins the setup and menus routes: staff only, none public.
+// TestManifestRoutes pins the routes: setup and menus are staff only, the six
+// engine routes are public and have no roles.
 func TestManifestRoutes(t *testing.T) {
 	m := loadManifest(t)
 	want := []string{
@@ -126,15 +141,22 @@ func TestManifestRoutes(t *testing.T) {
 		"POST /admin/setup/{kind}",
 		"POST /admin/setup/{kind}/{id}/delete",
 		"GET /admin/menus",
+		"GET /slots",
+		"POST /book/hold",
+		"POST /book/details",
+		"POST /my-booking/cancel",
+		"POST /my-booking/change",
+		"GET /ics/{token}",
 	}
 	var got []string
 	for _, r := range m.Routes {
 		got = append(got, r.Method+" "+r.Path)
-		if r.Public || !slices.Equal(r.Roles, []string{"owner", "editor"}) {
-			t.Errorf("%s %s: public=%v roles=%v, want roles [owner editor]", r.Method, r.Path, r.Public, r.Roles)
-		}
-		if !strings.HasPrefix(r.Path, "/admin/") {
-			t.Errorf("%s is not under /admin/", r.Path)
+		if strings.HasPrefix(r.Path, "/admin/") {
+			if r.Public || !slices.Equal(r.Roles, []string{"owner", "editor"}) {
+				t.Errorf("%s %s: public=%v roles=%v, want roles [owner editor]", r.Method, r.Path, r.Public, r.Roles)
+			}
+		} else if !r.Public || len(r.Roles) != 0 {
+			t.Errorf("%s %s: public=%v roles=%v, want public without roles", r.Method, r.Path, r.Public, r.Roles)
 		}
 	}
 	if !slices.Equal(got, want) {
@@ -158,7 +180,7 @@ func TestManifestHookTimeouts(t *testing.T) {
 	got := slices.Sorted(maps.Keys(m.Limits.HookTimeouts))
 	want := []string{
 		"builder.data", "func_menu", "func_menu_allergen", "func_menu_board", "func_menu_item", "func_menu_section",
-		"http_handle", "jsonld.enrich", "on_cron_mail", "on_cron_maintain",
+		"http_handle", "jsonld.enrich", "on_cron_mail", "on_cron_maintain", "render.page",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("hook_timeouts_ms keys = %v, want %v", got, want)
@@ -233,15 +255,10 @@ func TestManifestWasmExports(t *testing.T) {
 	if len(m.Routes) > 0 && !has("http_handle") {
 		t.Error("routes are declared but there is no //go:wasmexport http_handle")
 	}
-	for _, banned := range []string{"render_page"} {
-		if strings.Contains(src, "//go:wasmexport "+banned) {
-			t.Errorf("exports_wasip1.go exports %q before the part that serves it", banned)
-		}
-	}
 }
 
 // TestManifestMenus pins the menus part: five template funcs, one builder
-// source, no page paths and no render.page hook.
+// source.
 func TestManifestMenus(t *testing.T) {
 	m := loadManifest(t)
 	want := []string{"menu_board", "menu", "menu_section", "menu_item", "menu_allergen"}
@@ -250,16 +267,6 @@ func TestManifestMenus(t *testing.T) {
 	}
 	if len(m.BuilderSources) != 1 || m.BuilderSources[0].Name != "menu_items" || m.BuilderSources[0].Kind != "items" {
 		t.Errorf("builder_sources = %+v, want one items source menu_items", m.BuilderSources)
-	}
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(readFile(t, "plugin.json")), &raw); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := raw["page_paths"]; ok {
-		t.Error("plugin.json declares page_paths")
-	}
-	if _, ok := m.Limits.HookTimeouts["render.page"]; ok {
-		t.Error("plugin.json times a render.page hook")
 	}
 }
 

@@ -1,0 +1,38 @@
+{{define "plugin/table_booking/manage_style"}}<style>
+.tb-flow{box-sizing:border-box;max-width:var(--tb-flow-width,640px);margin:0 auto;padding:var(--tb-flow-padding,24px 16px);color:inherit;font:inherit}
+.tb-flow *,.tb-flow *::before,.tb-flow *::after{box-sizing:inherit}
+.tb-flow h1,.tb-flow h2,.tb-flow p,.tb-flow ul,.tb-flow fieldset{margin:0}
+.tb-flow ul{list-style:none;padding:0}
+.tb-head{margin-bottom:1rem;font-weight:700}
+.tb-notice{margin:0 0 1rem;padding:.6rem .8rem;border:1px solid var(--tb-border,rgba(128,128,128,.4));border-radius:var(--tb-radius,6px)}
+.tb-facts{display:grid;gap:.15rem;margin:.5rem 0 1.25rem;font-size:1.1em}
+.tb-block{margin-top:1.5rem}
+.tb-block h2{margin-bottom:.5rem;font-size:1.1em}
+.tb-search{display:flex;flex-wrap:wrap;gap:.75rem 1rem;align-items:end}
+.tb-search label{display:block}
+.tb-search input{display:block;margin-top:.25rem;padding:.45rem .6rem;font:inherit;color:inherit;background:transparent;border:1px solid var(--tb-border,rgba(128,128,128,.5));border-radius:var(--tb-radius,6px)}
+.tb-times{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
+.tb-time{margin:0}
+.tb-btn,.tb-time button{display:inline-block;padding:.5rem 1rem;font:inherit;color:inherit;text-decoration:none;background:transparent;border:2px solid currentColor;border-radius:var(--tb-radius,6px);cursor:pointer}
+.tb-btn:focus-visible,.tb-time button:focus-visible,.tb-search input:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.tb-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>{{end}}
+
+{{define "section-tb_manage"}}{{$id := .ID}}{{with .Content}}{{$c := .}}<div class="tb-flow tb-manage">{{template "plugin/table_booking/manage_style"}}
+<p class="tb-head">{{.venue}}</p>
+<h1>{{.heading}}</h1>
+{{with .message}}<p class="tb-notice" role="status">{{.}}</p>{{end}}
+<p class="tb-facts"><span>{{.when_label}}</span><span>{{.party_label}}</span>{{with .ref}}<span>Reference {{.}}</span>{{end}}</p>
+<p><a class="tb-btn" href="{{.ics_href}}">Add to calendar</a></p>
+{{if .can_change}}<section class="tb-block" aria-labelledby="tb-chg-{{$id}}"><h2 id="tb-chg-{{$id}}">Change the time</h2>
+<form class="tb-search" method="get" action="/my-reservation"><input type="hidden" name="t" value="{{.t}}">
+<label>Date<input type="date" name="date" value="{{.date}}" required></label>
+<label>Guests<input type="number" name="party" value="{{.party}}" min="1" max="99" required></label>
+<button class="tb-btn" type="submit">Find a time</button></form>
+{{range $s := .services}}<h2 class="tb-svc">{{$s.name}}</h2><ul class="tb-times">{{range $s.times}}<li><form class="tb-time" method="post" action="/p/table-booking/my-booking/change"><input type="hidden" name="t" value="{{$c.t}}"><input type="hidden" name="date" value="{{$c.date}}"><input type="hidden" name="party" value="{{$c.party}}"><input type="hidden" name="service" value="{{$s.id}}"><input type="hidden" name="time" value="{{.time}}"><button type="submit">{{.time}}<span class="tb-vh"> {{$s.name}}</span></button></form></li>{{end}}</ul>{{end}}
+{{if and .searched (not .services)}}<p class="tb-empty">{{.empty_text}}</p>{{end}}
+{{with .enquire_href}}<p class="tb-enquire">{{$c.enquire_text}} <a href="{{.}}">Ask about private dining.</a></p>{{end}}
+</section>
+<section class="tb-block" aria-labelledby="tb-cnl-{{$id}}"><h2 id="tb-cnl-{{$id}}">Cancel</h2>
+<form method="post" action="/p/table-booking/my-booking/cancel"><input type="hidden" name="t" value="{{.t}}"><button class="tb-btn" type="submit">Cancel this booking</button></form></section>{{else}}<p class="tb-notice">{{.late_text}}</p>{{end}}
+</div>{{end}}{{end}}

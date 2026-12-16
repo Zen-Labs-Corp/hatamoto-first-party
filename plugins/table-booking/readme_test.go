@@ -31,7 +31,7 @@ func TestReadmeExplainsPermissions(t *testing.T) {
 
 func TestReadmeMentions(t *testing.T) {
 	readme := readFile(t, "README.md")
-	for _, want := range []string{"TABLE_BOOKING_TEST_DATABASE_URL", "7+", "covers", "menu_board", "key_url"} {
+	for _, want := range []string{"TABLE_BOOKING_TEST_DATABASE_URL", "7+", "covers", "menu_board", "key_url", "/reserve", "diet:", "HMAC", "tb_slots", "booking_widget"} {
 		if !strings.Contains(readme, want) {
 			t.Errorf("README does not mention %q", want)
 		}
@@ -40,7 +40,7 @@ func TestReadmeMentions(t *testing.T) {
 
 func TestContractRows(t *testing.T) {
 	contract := readFile(t, "CONTRACT.md")
-	for _, want := range []string{"## Built so far", "`GET /admin/status`", "/admin/setup/{kind}/{id}/delete", "001_setup.sql", "tb_combo_tables", "`GET /admin/menus`", "`menu_items`"} {
+	for _, want := range []string{"## Built so far", "`GET /admin/status`", "/admin/setup/{kind}/{id}/delete", "001_setup.sql", "tb_combo_tables", "`GET /admin/menus`", "`menu_items`", "002_engine.sql", "`GET /slots`", "tb_table_claims"} {
 		if !strings.Contains(contract, want) {
 			t.Errorf("CONTRACT.md does not mention %q", want)
 		}

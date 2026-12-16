@@ -67,14 +67,48 @@ func TestPathID(t *testing.T) {
 	}
 }
 
-func TestCronStubs(t *testing.T) {
+// TestCronsFailSoft: a host that fails every call never fails a cron run, and
+// the log holds the error code only.
+func TestCronsFailSoft(t *testing.T) {
 	h := newFakeHost(t)
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnLog {
+			m, _ := args.(map[string]any)
+			h.logs = append(h.logs, m["message"].(string))
+			return nil
+		}
+		return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "secret detail"}
+	}
 	for _, name := range []string{"maintain", "mail"} {
 		if _, err := guest.Handle(guest.CronExport(name), []byte(`{"name":"`+name+`"}`)); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if len(h.calls) != 0 || len(h.logs) != 0 {
-		t.Errorf("cron stubs touched the host: %v %v", h.calls, h.logs)
+	for _, l := range h.logs {
+		if strings.Contains(l, "secret") {
+			t.Errorf("log line holds error text: %q", l)
+		}
+	}
+}
+
+// TestPublicBeforeAdmin: a public route answers anonymous requests (never the
+// admin 403), an unserved public pattern is a plain 404, admin is unchanged.
+func TestPublicBeforeAdmin(t *testing.T) {
+	newFakeHost(t)
+	publicRoute("GET /test-public", func(sdk.HTTPRequest) sdk.HTTPResponse { return plain(http.StatusOK, "hello") })
+	t.Cleanup(func() { delete(publicRoutes, "GET /test-public") })
+	for _, method := range []string{"GET", "HEAD"} {
+		res, err := serve(sdk.HTTPRequest{Method: method, Pattern: "/test-public"})
+		if err != nil || res.Status != http.StatusOK || res.Body != "hello" {
+			t.Errorf("%s public: got %d %q %v", method, res.Status, res.Body, err)
+		}
+	}
+	res, _ := serve(sdk.HTTPRequest{Method: "POST", Pattern: "/test-public"})
+	if res.Status != http.StatusNotFound || res.Body != "not found" {
+		t.Errorf("unserved public pattern: got %d %q", res.Status, res.Body)
+	}
+	res, _ = serve(sdk.HTTPRequest{Method: "GET", Pattern: "/admin/nothing"})
+	if res.Status != http.StatusForbidden {
+		t.Errorf("admin without user: got %d", res.Status)
 	}
 }

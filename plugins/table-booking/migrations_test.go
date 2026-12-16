@@ -99,10 +99,16 @@ func migrationText(t *testing.T) string {
 // migrationParts splits 001_setup.sql into its Up and Down text.
 func migrationParts(t *testing.T) (up, down string) {
 	t.Helper()
-	text := migrationText(t)
+	return partsOf(t, "migrations/001_setup.sql")
+}
+
+// partsOf splits one migration file into its Up and Down text.
+func partsOf(t *testing.T, file string) (up, down string) {
+	t.Helper()
+	text := readFile(t, file)
 	i := strings.Index(text, "-- +goose Down")
 	if !strings.HasPrefix(text, "-- +goose Up") || i < 0 {
-		t.Fatal("001_setup.sql needs a goose Up and a goose Down section")
+		t.Fatal(file + " needs a goose Up and a goose Down section")
 	}
 	return text[:i], text[i:]
 }
@@ -156,5 +162,59 @@ func TestMigrationNoSchemaName(t *testing.T) {
 		if strings.Contains(lit, ";") {
 			t.Errorf("literal %s holds a semicolon", lit)
 		}
+	}
+}
+
+var engineTables = []string{"tb_meta", "tb_guests", "tb_holds", "tb_bookings", "tb_table_claims", "tb_slot_counts", "tb_mail_queue"}
+
+// TestEngineTables: Up creates and Down drops the engine tables and the
+// reference sequence, in reverse order.
+func TestEngineTables(t *testing.T) {
+	up, down := partsOf(t, "migrations/002_engine.sql")
+	for _, tbl := range engineTables {
+		if !strings.Contains(up, "CREATE TABLE "+tbl+" (") {
+			t.Errorf("Up does not create %s", tbl)
+		}
+		if !strings.Contains(down, "DROP TABLE "+tbl+";") {
+			t.Errorf("Down does not drop %s", tbl)
+		}
+	}
+	if !strings.Contains(up, "CREATE SEQUENCE tb_booking_ref_seq START 1000;") || !strings.Contains(down, "DROP SEQUENCE tb_booking_ref_seq;") {
+		t.Error("the booking reference sequence is not created and dropped")
+	}
+	if !strings.Contains(down, "ALTER TABLE tb_services DROP COLUMN confirm_text;") {
+		t.Error("Down keeps tb_services.confirm_text")
+	}
+	last := -1
+	for i := len(engineTables) - 1; i >= 0; i-- {
+		at := strings.Index(down, "DROP TABLE "+engineTables[i]+";")
+		if at < last {
+			t.Errorf("Down drops %s out of reverse order", engineTables[i])
+		}
+		last = at
+	}
+}
+
+// TestEngineConstraintNames pins the names the Go code matches in database
+// errors and the ones the tests rely on.
+func TestEngineConstraintNames(t *testing.T) {
+	up, _ := partsOf(t, "migrations/002_engine.sql")
+	for _, name := range []string{
+		"tb_holds_taken_chk", "tb_bookings_taken_chk", "tb_table_claims_pkey", "tb_slot_counts_pkey",
+		"tb_bookings_manage_key", "tb_bookings_ics_key", "tb_guests_email_key", "tb_mail_queue_kind_chk",
+		"tb_services_confirm_chk", "tb_slot_counts_nonneg_chk", "tb_bookings_ref_key",
+	} {
+		if !strings.Contains(up, name) {
+			t.Errorf("Up lacks the constraint %s", name)
+		}
+	}
+}
+
+// TestEngineMigrationWords: the engine tables are shared with other kits, so
+// no word of one business type may appear, comments included.
+func TestEngineMigrationWords(t *testing.T) {
+	raw := readFile(t, "migrations/002_engine.sql")
+	if m := regexp.MustCompile(`(?i)restaurants?|diners?|dish(es)?|reservation_tables?`).FindString(raw); m != "" {
+		t.Errorf("002_engine.sql holds the word %q", m)
 	}
 }

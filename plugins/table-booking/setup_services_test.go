@@ -28,7 +28,7 @@ func TestServiceInsert(t *testing.T) {
 	if !strings.HasPrefix(c.sql, "WITH r AS (INSERT INTO tb_services") {
 		t.Errorf("sql = %.60q", c.sql)
 	}
-	want := []any{"Dinner", "[2,3,4]", "18:00", "21:30", 90, 105, 120, 150, 20, "tables", (*int)(nil), ptr(10)}
+	want := []any{"Dinner", "[2,3,4]", "18:00", "21:30", 90, 105, 120, 150, 20, "tables", (*int)(nil), ptr(10), ""}
 	if !reflect.DeepEqual(c.args, want) {
 		t.Errorf("args = %#v, want %#v", c.args, want)
 	}
@@ -71,7 +71,7 @@ func TestServiceUpdateCovers(t *testing.T) {
 	if !strings.HasPrefix(c.sql, "WITH r AS (UPDATE tb_services") || !strings.Contains(c.sql, "WHERE id = $1") || !strings.Contains(c.sql, "updated_at = now()") {
 		t.Errorf("sql = %.80q", c.sql)
 	}
-	if c.args[0] != int64(9) || len(c.args) != 13 || c.args[11] == nil {
+	if c.args[0] != int64(9) || len(c.args) != 14 || c.args[11] == nil {
 		t.Errorf("args = %#v", c.args)
 	}
 	assertGuardWords(t, c.sql)
@@ -130,4 +130,26 @@ func TestServiceList(t *testing.T) {
 		t.Errorf("list = %d %q", res.Status, res.Body)
 	}
 	assertGuardWords(t, h.calls[0].sql)
+}
+
+func TestSaveServiceConfirmText(t *testing.T) {
+	long := strings.Repeat("a", 301)
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return `{"id":4}`, nil }
+	body := strings.Replace(validService, `"walkin_pct":10`, `"walkin_pct":10,"confirm_text":"`+long+`"`, 1)
+	if code, _ := postKind(t, "services", body); code != 400 {
+		t.Errorf("301 characters = %d, want 400", code)
+	}
+	body = strings.Replace(validService, `"walkin_pct":10`, `"walkin_pct":10,"confirm_text":"  I accept the tasting terms  "`, 1)
+	if code, _ := postKind(t, "services", body); code != 200 {
+		t.Fatalf("valid text = %d", code)
+	}
+	args := h.calls[len(h.calls)-1].args
+	if got := args[len(args)-1]; got != "I accept the tasting terms" {
+		t.Errorf("stored value = %#v", got)
+	}
+	body = strings.Replace(validService, `"walkin_pct":10`, `"walkin_pct":10,"confirm_text":"bad\u0007text"`, 1)
+	if code, _ := postKind(t, "services", body); code != 400 {
+		t.Errorf("control character = %d, want 400", code)
+	}
 }

@@ -12,8 +12,27 @@
     { "method": "GET", "path": "/admin/setup/{kind}", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/setup/{kind}", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/setup/{kind}/{id}/delete", "roles": ["owner", "editor"] },
-    { "method": "GET", "path": "/admin/menus", "roles": ["owner", "editor"] }
+    { "method": "GET", "path": "/admin/menus", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/slots", "public": true },
+    { "method": "POST", "path": "/book/hold", "public": true },
+    { "method": "POST", "path": "/book/details", "public": true },
+    { "method": "POST", "path": "/my-booking/cancel", "public": true },
+    { "method": "POST", "path": "/my-booking/change", "public": true },
+    { "method": "GET", "path": "/ics/{token}", "public": true }
   ],
+  "page_paths": [
+    "/reserve",
+    "/reserve/details",
+    "/reserve/confirmed",
+    "/my-reservation",
+    "/enquire",
+    "/enquire/sent",
+    "/gift-cards",
+    "/gift-cards/thanks",
+    "/gift-cards/balance",
+    "/gift-card"
+  ],
+  "page_query": ["date", "party", "time", "service", "area", "exp", "space", "t", "code", "step"],
   "funcs": ["menu_board", "menu", "menu_section", "menu_item", "menu_allergen"],
   "builder_sources": [
     {
@@ -32,6 +51,7 @@
       "on_cron_mail": 10000,
       "jsonld.enrich": 1000,
       "builder.data": 1000,
+      "render.page": 5000,
       "func_menu_board": 1000,
       "func_menu": 1000,
       "func_menu_section": 1000,

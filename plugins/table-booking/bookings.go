@@ -1,0 +1,252 @@
+package main
+
+import (
+	"net/mail"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// consentText is the wording stored with a guest who ticks the news box.
+const consentText = "Send me news and offers from the venue by email. I can unsubscribe at any time."
+
+// occasions are the choices of the occasion field; "" is none.
+var occasions = []string{"", "birthday", "anniversary", "business", "other"}
+
+// bookingView is a booking as the guest pages and mail need it.
+type bookingView struct {
+	ID          int64  `json:"id"`
+	Status      string `json:"status"`
+	Ref         string `json:"ref"`
+	ServiceID   int64  `json:"service_id"`
+	ServiceName string `json:"service_name"`
+	AreaID      *int64 `json:"area_id"`
+	AreaName    string `json:"area_name"`
+	StartsUnix  int64  `json:"starts"`
+	EndsUnix    int64  `json:"ends"`
+	Party       int    `json:"party"`
+	Name        string `json:"name"`
+	Email       string `json:"email"`
+	Phone       string `json:"phone"`
+	Occasion    string `json:"occasion"`
+	Seq         int    `json:"seq"`
+	TokenSealed string `json:"token_sealed"`
+	ConfirmText string `json:"confirm_text"`
+	HoldExpires int64  `json:"hold_expires"`
+}
+
+func (b bookingView) Starts() time.Time { return time.Unix(b.StartsUnix, 0).UTC() }
+func (b bookingView) Ends() time.Time   { return time.Unix(b.EndsUnix, 0).UTC() }
+
+// bookingByTokenSQL ($1 the hash at rest, $2 manage or ics) is one booking or
+// null. The service's tick text is read live: a booking made before it was
+// set has no tick to give.
+const bookingByTokenSQL = `SELECT COALESCE((SELECT to_jsonb(r) FROM (
+  SELECT b.id, b.status, COALESCE(b.ref, '') AS ref, b.service_id, b.service_name, b.area_id, b.area_name,
+    extract(epoch FROM b.starts_at)::bigint AS starts, extract(epoch FROM b.ends_at)::bigint AS ends, b.party,
+    COALESCE(b.name, '') AS name, COALESCE(b.email, '') AS email, COALESCE(b.phone, '') AS phone, b.occasion, b.seq,
+    COALESCE(b.token_sealed, '') AS token_sealed, COALESCE(s.confirm_text, '') AS confirm_text,
+    COALESCE(extract(epoch FROM h.expires_at)::bigint, 0) AS hold_expires
+  FROM tb_bookings b LEFT JOIN tb_services s ON s.id = b.service_id LEFT JOIN tb_holds h ON h.id = b.hold_id
+  WHERE ($2::text = 'manage' AND b.manage_hash = $1) OR ($2::text = 'ics' AND b.ics_hash = $1) LIMIT 1) r), 'null'::jsonb)`
+
+// bookingByToken finds a booking by its manage secret or calendar token
+// (kind "manage" or "ics"). A malformed, unknown or other-kind token all
+// answer nil, false: they cannot be told apart.
+func bookingByToken(tok, kind string) (*bookingView, bool) {
+	if !tokenRe.MatchString(tok) || (kind != "manage" && kind != "ics") {
+		return nil, false
+	}
+	key, err := hmacKey()
+	if err != nil {
+		return nil, false
+	}
+	var b *bookingView
+	if err := dbJSON(bookingByTokenSQL, &b, atRest(key, kind, tok), kind); err != nil || b == nil {
+		return nil, false
+	}
+	return b, true
+}
+
+// guestIn is the validated details of the guest.
+type guestIn struct {
+	Name, Email, Phone, Occasion, Notes string
+	News                                bool
+}
+
+var phoneChars = func(r rune) bool { return strings.ContainsRune("0123456789 +()-", r) }
+
+// fieldText is the fixed text of each field problem guestFrom reports.
+var fieldText = map[string]string{
+	"name":     "Please give a name.",
+	"email":    "Please give a valid email address.",
+	"phone":    "Please give a phone number with digits only.",
+	"occasion": "Please choose an occasion from the list.",
+	"notes":    "Please keep the note to 500 characters.",
+	"tick":     "Please tick the box to continue.",
+}
+
+// guestFrom validates the details form. confirmText is the service's tick
+// line: when set, the guest must have ticked it. It returns the fields, or
+// the code of the first field that is wrong (a key of fieldText) and the zero
+// value.
+func guestFrom(v url.Values, confirmText string) (guestIn, string) {
+	g := guestIn{
+		Name:     strings.TrimSpace(v.Get("name")),
+		Email:    strings.TrimSpace(v.Get("email")),
+		Phone:    strings.TrimSpace(v.Get("phone")),
+		Occasion: v.Get("occasion"),
+		Notes:    strings.TrimSpace(v.Get("notes")),
+		News:     v.Get("news") == "1",
+	}
+	if !validText(g.Name, 100) {
+		return guestIn{}, "name"
+	}
+	addr, err := mail.ParseAddress(g.Email)
+	if err != nil || addr.Address != g.Email || len(g.Email) > 254 || !strings.Contains(g.Email[strings.LastIndex(g.Email, "@"):], ".") {
+		return guestIn{}, "email"
+	}
+	g.Email = strings.ToLower(g.Email)
+	if len(g.Phone) > 30 || strings.IndexFunc(g.Phone, func(r rune) bool { return !phoneChars(r) }) >= 0 {
+		return guestIn{}, "phone"
+	}
+	known := false
+	for _, o := range occasions {
+		known = known || o == g.Occasion
+	}
+	if !known {
+		return guestIn{}, "occasion"
+	}
+	if utf8.RuneCountInString(g.Notes) > 500 || !utf8.ValidString(g.Notes) || strings.IndexFunc(g.Notes, unicode.IsControl) >= 0 {
+		return guestIn{}, "notes"
+	}
+	if confirmText != "" && v.Get("confirm") != "1" {
+		return guestIn{}, "tick"
+	}
+	return g, ""
+}
+
+// refPrefix is the booking reference prefix: the initials (A to Z) of the
+// first two words of the venue name, TB when there are none.
+func refPrefix(venue string) string {
+	var b strings.Builder
+	for _, w := range strings.Fields(venue)[:min(2, len(strings.Fields(venue)))] {
+		if r := unicode.ToUpper([]rune(w)[0]); r >= 'A' && r <= 'Z' {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return "TB"
+	}
+	return b.String()
+}
+
+// confirmSQL turns a held booking into a confirmed one in ONE statement. The
+// hold row is locked first (the booking is then updated, never locked
+// first, so a release of lapsed holds, which also goes hold then booking,
+// cannot deadlock with it). It restamps the claims of the hold to the
+// booking, deletes the hold, upserts the guest and queues the mails. The
+// booking's claims_taken is the number of claims actually stamped: a lapsed
+// hold whose cells a newer hold took over stamps fewer, and the named CHECK
+// tb_bookings_taken_chk aborts the whole statement. Nothing is half
+// confirmed. An existing guest (same email) keeps the stored name, phone and
+// news consent, because the visitor does not prove they own the address: only
+// empty name and phone are filled. When no hold row is found (another confirm or a release
+// finished first) nothing changes and the outcome is "none"; the caller
+// reads the booking then, because this statement's snapshot cannot tell.
+// Arguments: $1 booking, $2 name, $3 email, $4 phone, $5 news, $6 consent
+// text, $7 occasion, $8 sealed note (or null), $9 tick, $10 sealed manage
+// secret (or null), $11 reference prefix, $12 reminder hours, $13 owner
+// mail wanted.
+const confirmSQL = `WITH h AS (SELECT id FROM tb_holds WHERE id = (SELECT hold_id FROM tb_bookings WHERE id = $1::bigint AND status = 'held') FOR UPDATE),
+g AS (INSERT INTO tb_guests (email, name, phone, news_opt_in, news_consent_at, news_consent_text)
+  SELECT lower($3::text), $2::text, NULLIF($4::text, ''), $5::bool, CASE WHEN $5::bool THEN now() END, CASE WHEN $5::bool THEN $6::text END FROM h
+  ON CONFLICT (email) DO UPDATE SET updated_at = now(),
+    name = COALESCE(NULLIF(tb_guests.name, ''), EXCLUDED.name),
+    phone = COALESCE(NULLIF(tb_guests.phone, ''), EXCLUDED.phone)
+  RETURNING id),
+c AS (UPDATE tb_table_claims SET booking_id = $1::bigint, hold_id = NULL
+  WHERE hold_id = (SELECT id FROM h) AND booking_id IS NULL RETURNING 1),
+d AS (DELETE FROM tb_holds WHERE id IN (SELECT id FROM h) RETURNING 1),
+u AS (UPDATE tb_bookings b SET status = 'confirmed', ref = $11::text || '-' || nextval('tb_booking_ref_seq')::text, hold_id = NULL,
+    guest_id = (SELECT id FROM g), name = $2::text, email = lower($3::text), phone = NULLIF($4::text, ''), occasion = $7::text,
+    diet_sealed = $8::text, confirm_ticked = $9::bool, token_sealed = $10::text,
+    claims_taken = (SELECT count(*) FROM c), counts_taken = b.counts_expected,
+    reminder_queued_at = CASE WHEN b.starts_at - make_interval(hours => $12::int) <= now() THEN now() END,
+    confirmed_at = now(), updated_at = now()
+  WHERE b.id = $1::bigint AND b.status = 'held' AND EXISTS (SELECT 1 FROM h) RETURNING b.id, b.ref),
+q AS (INSERT INTO tb_mail_queue (kind, booking_id) SELECT 'confirm', id FROM u UNION ALL SELECT 'owner', id FROM u WHERE $13::bool RETURNING 1)
+SELECT jsonb_build_object('outcome', CASE WHEN EXISTS (SELECT 1 FROM u) THEN 'confirmed' ELSE 'none' END, 'ref', (SELECT ref FROM u))`
+
+// bookingStatusSQL ($1 booking) is the status of a booking, or null.
+const bookingStatusSQL = `SELECT to_jsonb((SELECT status FROM tb_bookings WHERE id = $1::bigint))`
+
+// maxBookingsPerEmailDay caps the bookings one address can confirm in 24
+// hours, cancelled ones included, so confirm and cancel in a loop cannot mail
+// an address without end.
+const maxBookingsPerEmailDay = 5
+
+// emailDayCountSQL ($1 booking, $2 email) counts the other bookings of the
+// address confirmed in the last 24 hours.
+const emailDayCountSQL = `SELECT to_jsonb(count(*)) FROM tb_bookings WHERE email = lower($2::text) AND id <> $1::bigint AND confirmed_at > now() - interval '24 hours'`
+
+// confirm completes a held booking with the guest's details. The outcome is
+// confirmed, confirmed_no_note (the dietary note could not be sealed and was
+// not kept), duplicate (already confirmed), or lapsed (the hold is gone or
+// its table was taken by another guest) or limit (the address has too many
+// bookings today). t is the manage secret, sealed for
+// later mail.
+func confirm(b *bookingView, t string, g guestIn) (string, error) {
+	s, err := readEngineSettings()
+	if err != nil {
+		return "", err
+	}
+	var today int
+	if err := dbJSON(emailDayCountSQL, &today, b.ID, g.Email); err != nil {
+		return "", err
+	}
+	if today >= maxBookingsPerEmailDay {
+		return "limit", nil
+	}
+	id := strconv.FormatInt(b.ID, 10)
+	var tokenSealed, dietSealed any
+	if sealed, err := seal(t, "tok:"+id); err == nil && sealed != "" {
+		tokenSealed = sealed // else later mail carries no links
+	}
+	noteKept := true
+	if g.Notes != "" {
+		if sealed, err := seal(g.Notes, "diet:"+id); err == nil && sealed != "" {
+			dietSealed = sealed
+		} else {
+			noteKept = false
+		}
+	}
+	var out struct {
+		Outcome string `json:"outcome"`
+	}
+	err = dbJSON(confirmSQL, &out, b.ID, g.Name, g.Email, g.Phone, g.News, consentText, g.Occasion, dietSealed,
+		b.ConfirmText != "", tokenSealed, refPrefix(s.Venue), s.ReminderHours, s.Contact != "")
+	if isLostRace(err) {
+		return "lapsed", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if out.Outcome == "confirmed" {
+		if !noteKept {
+			return "confirmed_no_note", nil
+		}
+		return "confirmed", nil
+	}
+	var status string
+	if err := dbJSON(bookingStatusSQL, &status, b.ID); err != nil {
+		return "", err
+	}
+	if status == "confirmed" {
+		return "duplicate", nil
+	}
+	return "lapsed", nil
+}

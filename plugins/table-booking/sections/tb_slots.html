@@ -1,0 +1,44 @@
+{{define "plugin/table_booking/slots_style"}}<style>
+.tb-flow{box-sizing:border-box;max-width:var(--tb-flow-width,640px);margin:0 auto;padding:var(--tb-flow-padding,24px 16px);color:inherit;font:inherit}
+.tb-flow *,.tb-flow *::before,.tb-flow *::after{box-sizing:inherit}
+.tb-flow h1,.tb-flow h2,.tb-flow p,.tb-flow ul,.tb-flow ol,.tb-flow fieldset{margin:0}
+.tb-flow ul,.tb-flow ol{list-style:none;padding:0}
+.tb-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem 1rem;margin-bottom:1rem}
+.tb-venue{font-weight:700}
+.tb-steps{display:flex;gap:.75rem;opacity:.7}
+.tb-step.tb-is-current{font-weight:700;opacity:1}
+.tb-notice{margin:0 0 1rem;padding:.6rem .8rem;border:1px solid var(--tb-border,rgba(128,128,128,.4));border-radius:var(--tb-radius,6px)}
+.tb-search{display:flex;flex-wrap:wrap;gap:.75rem 1rem;align-items:end;margin-bottom:1.25rem}
+.tb-search label,.tb-search legend{display:block}
+.tb-search input[type=date],.tb-search input[type=number]{padding:.45rem .6rem;font:inherit;border:1px solid var(--tb-border,rgba(128,128,128,.5));border-radius:var(--tb-radius,6px);background:transparent;color:inherit}
+.tb-areas{display:flex;flex-wrap:wrap;gap:.5rem;border:0;padding:0;min-width:0}
+.tb-areas legend{padding:0;margin-bottom:.25rem}
+.tb-chip{padding:.3rem .8rem;border:1px solid var(--tb-border,rgba(128,128,128,.4));border-radius:var(--tb-radius,999px);cursor:pointer}
+.tb-chip input{position:absolute;opacity:0;width:1px;height:1px}
+.tb-chip:has(input:checked){font-weight:700;border-width:2px}
+.tb-chip:has(input:focus-visible),.tb-btn:focus-visible,.tb-time button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.tb-btn,.tb-time button{padding:.5rem 1rem;font:inherit;color:inherit;background:transparent;border:2px solid currentColor;border-radius:var(--tb-radius,6px);cursor:pointer}
+.tb-service{margin-top:1.25rem}
+.tb-service h2{margin-bottom:.5rem;font-size:1.1em}
+.tb-times{display:flex;flex-wrap:wrap;gap:.5rem}
+.tb-time{margin:0}
+.tb-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tb-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.tb-empty,.tb-enquire,.tb-walkin{margin-top:1rem}
+.tb-walkin{opacity:.75;font-size:.9em}
+</style>{{end}}
+
+{{define "section-tb_slots"}}{{$id := .ID}}{{with .Content}}{{$c := .}}<div class="tb-flow tb-slots">{{template "plugin/table_booking/slots_style"}}
+<header class="tb-head"><p class="tb-venue">{{.venue}}</p><ol class="tb-steps"><li class="tb-step tb-is-current" aria-current="step">1 When</li><li class="tb-step">2 You</li><li class="tb-step">3 Done</li></ol></header>
+{{with .message}}<p class="tb-notice" role="status">{{.}}</p>{{end}}
+<form class="tb-search" method="get" action="/p/table-booking/slots">
+<div><label for="tb-date-{{$id}}">Date</label><input type="date" id="tb-date-{{$id}}" name="date" value="{{.date}}" required></div>
+<div><label for="tb-party-{{$id}}">Guests</label><input type="number" id="tb-party-{{$id}}" name="party" value="{{.party}}" min="1" max="99" required></div>
+<fieldset class="tb-areas"><legend>Where</legend>{{range .areas}}{{if .checked}}<label class="tb-chip"><input type="radio" name="area" value="{{.code}}" checked> {{.label}}</label>{{else}}<label class="tb-chip"><input type="radio" name="area" value="{{.code}}"> {{.label}}</label>{{end}}{{end}}</fieldset>
+<button class="tb-btn" type="submit">Find a table</button>
+</form>
+{{range $s := .services}}<section class="tb-service" aria-labelledby="tb-svc-{{$id}}-{{$s.id}}"><h2 id="tb-svc-{{$id}}-{{$s.id}}">{{$s.name}}</h2><ul class="tb-times">{{range $s.times}}<li><form class="tb-time" method="post" action="/p/table-booking/book/hold"><input type="hidden" name="date" value="{{$c.date}}"><input type="hidden" name="party" value="{{$c.party}}"><input type="hidden" name="area" value="{{$c.area}}"><input type="hidden" name="service" value="{{$s.id}}"><input type="hidden" name="time" value="{{.time}}"><input type="hidden" name="ft" value="{{$c.ft}}"><label class="tb-hp" aria-hidden="true">Leave this empty<input type="text" name="website" value="" tabindex="-1" autocomplete="off"></label><button type="submit">{{.time}}<span class="tb-vh"> {{$s.name}}</span></button></form></li>{{end}}</ul></section>{{end}}
+{{if not .services}}<p class="tb-empty">{{.empty_text}}</p>{{end}}
+{{with .enquire_href}}<p class="tb-enquire">{{$c.enquire_text}} <a href="{{.}}">Ask about private dining.</a></p>{{end}}
+{{with .walkin_note}}<p class="tb-walkin">{{.}}</p>{{end}}
+</div>{{end}}{{end}}
