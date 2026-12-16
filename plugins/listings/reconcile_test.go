@@ -496,3 +496,51 @@ func TestImportCompletedNeverRunsTheSweep(t *testing.T) {
 		t.Fatal("sweep state written")
 	}
 }
+
+// TestMaintainSlowRefsShrinkPage: a page whose references cannot be resolved
+// within the budget is not written, but the next tick asks for a smaller page,
+// so the cursor moves instead of repeating the same cut forever.
+func TestMaintainSlowRefsShrinkPage(t *testing.T) {
+	h := newFakeHost(t)
+	sweepDone(h)
+	h.answer = func(c call) (string, error) { return dbClock, nil }
+	clock := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	now = func() time.Time { return clock }
+	t.Cleanup(func() { now = func() time.Time { return time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC) } })
+	var limits []int
+	h.entities = func(fn string, a map[string]any) (string, error) {
+		if fn == sdk.FnEntitiesGet {
+			clock = clock.Add(100 * time.Millisecond) // every reference read is slow
+			return `{"id":"x","name":"Cat","status":"published"}`, nil
+		}
+		limit, _ := a["limit"].(int)
+		limits = append(limits, limit)
+		cur, _ := a["cursor"].(string) // each page has its own references, so none is memoised
+		items := make([]map[string]any, 0, limit)
+		for i := 0; i < limit; i++ {
+			id := fmt.Sprintf("e%s_%d", cur, i)
+			items = append(items, map[string]any{"id": id, "schema_slug": "listing", "name": id, "status": "published",
+				"attributes": map[string]any{"categories": []any{"cat" + id}}})
+		}
+		b, _ := json.Marshal(map[string]any{"items": items, "next_cursor": "c1"})
+		return string(b), nil
+	}
+	for tick := 0; tick < 4 && state2(h).Cursor == ""; tick++ {
+		maintain(t)
+	}
+	if st := state(t, h); st.Cursor != "c1" {
+		t.Fatalf("cursor never moved; list sizes asked: %v, state %+v", limits, st)
+	}
+	if len(limits) < 2 || limits[0] != listPageSize || limits[1] >= limits[0] {
+		t.Errorf("page size did not shrink after a cut: %v", limits)
+	}
+}
+
+// state2 is the saved pass state, or the zero value before the first tick.
+func state2(h *fakeHost) passState {
+	var st passState
+	if raw, ok := h.kv[keyCursor]; ok {
+		_ = json.Unmarshal(raw, &st)
+	}
+	return st
+}

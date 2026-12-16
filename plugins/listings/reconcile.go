@@ -25,6 +25,7 @@ type passState struct {
 	SlugIdx        int      `json:"slug_idx"`
 	Cursor         string   `json:"cursor"`
 	Active         bool     `json:"active"`
+	Limit          int      `json:"limit,omitempty"` // page size; halved when a page ran out of time
 	LastCompleteAt string   `json:"last_complete_at"`
 }
 
@@ -89,7 +90,10 @@ func reconcile(s settings, deadline time.Time) {
 	}
 
 	res := newResolver(unlimitedCalls, deadline)
-	limit := listPageSize
+	limit := st.Limit
+	if limit < smallestPage {
+		limit = listPageSize
+	}
 	for st.SlugIdx < len(st.Slugs) {
 		if !now().Before(deadline) {
 			return
@@ -134,7 +138,12 @@ func reconcile(s settings, deadline time.Time) {
 			rows = append(rows, row)
 		}
 		if res.truncated() {
-			return // the pass ran out of time resolving: write nothing, resume next tick
+			// The pass ran out of time resolving: write nothing, and ask for a
+			// smaller page next tick so the cursor can move.
+			st.Limit = max(limit/2, smallestPage)
+			save(st)
+			logLine("listings: reconcile page cut, page size halved")
+			return
 		}
 		if err := upsertRows(rows); err != nil {
 			logLine("listings: reconcile write failed")
