@@ -1,6 +1,6 @@
 {
   "name": "dealer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.33",
   "title": "Used-car dealer",
@@ -1086,9 +1086,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Used cars",
+            "subheadline": "Every car in stock, with photos, mileage and price."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>Every car in stock, with photos, mileage and price. Replace this text with your own.</p>"
           }
         },
@@ -1231,9 +1237,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Recently sold",
+            "subheadline": "Cars that found a new owner lately."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>Cars that found a new owner lately. Looking for something similar? Browse the cars in stock. Replace this text with your own.</p>"
           }
         },
@@ -1285,9 +1297,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Finance",
+            "subheadline": "See what a monthly payment could look like."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>Pick a car, choose a deposit and a term, and see an estimate. The figures are ours and an estimate only. If no finance rate is set on this site, no example is shown. We never take a credit application on this site. Replace this text with your own.</p>"
           }
         },
@@ -1313,9 +1331,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Part exchange",
+            "subheadline": "Tell us about your car and get an offer."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>Tell us about your car, add up to 6 photos of up to 4 MB each, and we come back with an offer. Replace this text with your own.</p><p>[form slug=\"listing-part-exchange\"]</p>"
           }
         }
@@ -1327,9 +1351,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Sell your car",
+            "subheadline": "Send us your car's details and photos."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>Want to sell rather than swap? Send us the details and photos of your car and we reply with an offer. Up to 6 photos of up to 4 MB each. Replace this text with your own.</p><p>[form slug=\"listing-part-exchange\"]</p>"
           }
         }
@@ -1341,9 +1371,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Test drives",
+            "subheadline": "How to book a drive and what to expect."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>How to book a test drive, what to bring and how long it takes. Replace this text with your own.</p>"
           }
         },
@@ -1364,9 +1400,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Servicing",
+            "subheadline": "Servicing, MOT and repairs."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>Servicing, MOT and repairs at our workshop. If you have no workshop, unpublish this page. Replace this text with your own.</p>"
           }
         },
@@ -1382,9 +1424,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Reviews",
+            "subheadline": "What customers say about buying from us."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>What our customers say about buying from us. Replace this text with your own.</p>"
           }
         },
@@ -1400,9 +1448,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Contact",
+            "subheadline": "Talk to us, visit us or send a message."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>Opening hours, address and a link to directions: add them here. Replace this text with your own.</p><p>[form slug=\"contact\"]</p>"
           }
         }
@@ -1414,9 +1468,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Stock alerts",
+            "subheadline": "Get an email when a matching car arrives."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>Tell us what you are looking for and we email you when a matching car arrives. You can unsubscribe at any time. Replace this text with your own.</p>"
           }
         },
@@ -1443,9 +1503,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Warranty",
+            "subheadline": "What is covered and how to claim."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>What the warranty covers, for how long and how to claim. Replace this text with your own.</p>"
           }
         }
@@ -1457,9 +1523,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Delivery",
+            "subheadline": "How your car reaches you."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>Delivery areas, prices and how long it takes. Servicing is on our <a href=\"/servicing\">servicing page</a>. Replace this text with your own.</p>"
           }
         }
@@ -1471,9 +1543,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "About",
+            "subheadline": "Who we are and how we work."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>Who we are, how long we have traded and what we stand for. Replace this text with your own.</p>"
           }
         }
@@ -1485,9 +1563,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Complaints",
+            "subheadline": "How to raise a problem and what happens next."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>How to complain, who handles it and how long it takes. Replace this text with your own.</p>"
           }
         }
@@ -1499,9 +1583,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "How we are paid",
+            "subheadline": "How we earn money and what we tell you about it."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>How we earn money on finance and other products, including any commission we receive. Replace this text with your own.</p>"
           }
         }
@@ -1513,9 +1603,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Privacy",
+            "subheadline": "What we collect, why, and your rights."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>What we collect and why. Form answers are kept for 365 days. Part exchange photos are deleted together with the answer they belong to. See also our <a href=\"/cookies\">cookies page</a>. Replace this text with your own.</p>"
           }
         }
@@ -1527,9 +1623,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Cookies",
+            "subheadline": "Which cookies this site uses."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>Which cookies this site sets and why. Replace this text with your own.</p>"
           }
         }
@@ -1541,9 +1643,15 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Terms",
+            "subheadline": "The terms of sale and of using this site."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
             "body": "<p>The terms of sale and of using this site. Replace this text with your own.</p>"
           }
         }
