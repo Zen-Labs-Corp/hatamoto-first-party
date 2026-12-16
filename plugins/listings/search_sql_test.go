@@ -119,3 +119,30 @@ func TestIsArchive(t *testing.T) {
 		}
 	}
 }
+
+func TestQAttrsSQL(t *testing.T) {
+	s := defaultSettings()
+	where := func(props map[string]any) (string, []any) {
+		spec := parseSpec(props, s)
+		return alertWhere(spec, readQuery(map[string]string{"q": "tall"}, spec, nil), s)
+	}
+	def, _ := where(map[string]any{})
+	w, args := where(map[string]any{"q_attrs": []any{"style", "dim.width"}})
+	if strings.Count(w, "ILIKE") != strings.Count(def, "ILIKE")+2 {
+		t.Errorf("one ILIKE per attr expected: %s", w)
+	}
+	if strings.Contains(w, "style") || strings.Contains(w, "width") {
+		t.Errorf("attr names must be bound: %s", w)
+	}
+	var sawStyle, sawPath bool
+	for _, a := range args {
+		sawStyle = sawStyle || a == "style"
+		sawPath = sawPath || a == "{dim,width}"
+	}
+	if !sawStyle || !sawPath {
+		t.Errorf("args = %v", args)
+	}
+	if again, _ := where(map[string]any{"q_attrs": []any{}}); again != def {
+		t.Errorf("no q_attrs must keep the SQL:\n%s\n%s", again, def)
+	}
+}

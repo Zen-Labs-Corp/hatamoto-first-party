@@ -122,6 +122,7 @@ func buildSearch(spec searchSpec, q searchQuery, s settings, archive bool) searc
 	if q.Q != "" {
 		cols := b.cols[:3]
 		fields := spec.QFields
+		qattrs := spec.QAttrs
 		pattern := "%" + likeEscape(q.Q) + "%"
 		b.User = append(b.User, cond{Key: "q", Build: func(a *argList) string {
 			p := a.add(pattern)
@@ -137,6 +138,10 @@ func buildSearch(spec searchSpec, q searchQuery, s settings, archive bool) searc
 				case "text":
 					parts = append(parts, "search_text ILIKE "+p+`::text ESCAPE '\'`)
 				}
+			}
+			for _, attr := range qattrs {
+				_, text := facetRefs(a, attr)
+				parts = append(parts, "COALESCE("+text+", '') ILIKE "+p+`::text ESCAPE '\'`)
 			}
 			return "(" + strings.Join(parts, " OR ") + ")"
 		}})
