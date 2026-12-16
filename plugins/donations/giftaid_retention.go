@@ -24,9 +24,10 @@ WHERE x.ended_at IS NULL AND x.scope = 'enduring' AND x.declared_at < $1::timest
  AND NOT EXISTS (SELECT 1 FROM donors dn WHERE (dn.id = x.donor_id OR dn.email_lc = x.email_lc) AND dn.last_gift_at >= $1::timestamptz)
  AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.donor_id = x.donor_id AND s.status <> 'cancelled')`
 
-	// giftAidDropUnpaidSQL deletes up to $1 declarations whose gift was never paid.
+	// giftAidDropUnpaidSQL deletes up to $1 declarations whose gift expired or failed
+	// more than 30 days ago. Expired is not final: a late webhook still marks the gift paid.
 	giftAidDropUnpaidSQL = `DELETE FROM giftaid_declarations WHERE id IN (SELECT x.id FROM giftaid_declarations x
- JOIN gifts o ON o.id = x.gift_id WHERE o.status IN ('expired', 'failed') ORDER BY x.id LIMIT $1::int)`
+ JOIN gifts o ON o.id = x.gift_id WHERE o.status IN ('expired', 'failed') AND o.created_at < now() - interval '30 days' ORDER BY x.id LIMIT $1::int)`
 
 	// giftAidDeleteSQL deletes up to $2 declarations that ended before $1 (6 years ago).
 	giftAidDeleteSQL = `DELETE FROM giftaid_declarations WHERE id IN (SELECT id FROM giftaid_declarations

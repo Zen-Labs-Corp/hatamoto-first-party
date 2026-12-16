@@ -83,7 +83,7 @@ func TestGiftAidSQLRules(t *testing.T) {
 		giftAidEndCancelledSQL: {"end_reason = 'cancelled'", "s.cancelled_at", "x.ended_at IS NULL"},
 		giftAidEndSingleSQL:    {"scope = 'this_gift'", "end_reason = 'single_gift'", "o.frequency = 'one_off'"},
 		giftAidLapseSQL:        {"last_gift_at >= $1", "status <> 'cancelled'", "end_reason = 'lapsed'", "x.ended_at IS NULL"},
-		giftAidDropUnpaidSQL:   {"'expired', 'failed'"},
+		giftAidDropUnpaidSQL:   {"'expired', 'failed'", "o.created_at < now() - interval '30 days'"},
 		giftAidDeleteSQL:       {"ended_at < $1"},
 	} {
 		for _, p := range parts {
