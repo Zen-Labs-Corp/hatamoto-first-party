@@ -377,6 +377,11 @@
       "roles": [
         "owner"
       ]
+    },
+    {
+      "method": "POST",
+      "path": "/c/entry/{id}/{action}",
+      "public": true
     }
   ],
   "cron": [
