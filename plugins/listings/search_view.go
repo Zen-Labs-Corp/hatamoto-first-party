@@ -1,0 +1,251 @@
+package main
+
+import (
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+const maxHints = 3
+
+// searchView builds the content key "lst" the section template renders (the
+// contract of plan "View model"). path is the page's clean site path; hints
+// maps "hN" to the count when active filter N is dropped; areas are the
+// options of the area filter.
+func searchView(path string, spec searchSpec, q searchQuery, res searchResult, hints map[string]int, areas []option, archive bool, s settings) map[string]any {
+	t := spec.Text
+	view := map[string]any{
+		"action": path, "q": q.Q, "q_label": t["q_label"], "q_hint": t["q_hint"], "search_label": t["search"],
+		"sort_label": t["sort"], "results_class": "lst-results lst-grid", "none_text": "",
+	}
+	if q.View == "list" {
+		view["view_keep"] = "list"
+		view["results_class"] = "lst-results lst-list"
+	} else {
+		view["view_keep"] = ""
+	}
+	view["filters"] = filterViews(spec, q, areas)
+	sorts := make([]map[string]any, 0, len(spec.Sorts))
+	for _, id := range spec.Sorts {
+		sorts = append(sorts, map[string]any{"v": id, "l": t[id], "sel": id == q.Sort})
+	}
+	view["sorts"] = sorts
+
+	if res.Total == 1 {
+		view["count_text"] = t["count_one"]
+	} else {
+		view["count_text"] = strings.ReplaceAll(t["count"], "{n}", groupDigits(res.Total))
+	}
+	grid, list := q, q
+	grid.View, grid.Page = "grid", 1
+	list.View, list.Page = "list", 1
+	view["views"] = []map[string]any{
+		{"l": t["grid"], "href": hrefFor(path, spec, grid, ""), "cur": q.View != "list"},
+		{"l": t["list"], "href": hrefFor(path, spec, list, ""), "cur": q.View == "list"},
+	}
+	cards := make([]map[string]any, 0, len(res.Rows))
+	for _, r := range res.Rows {
+		cards = append(cards, cardView(r, spec, archive))
+	}
+	view["cards"] = cards
+	if p := pagerView(path, spec, q, res.Total, t); p != nil {
+		view["pager"] = p
+	}
+	if res.Total == 0 {
+		view["none_text"] = t["none"]
+		view["hints"] = hintViews(path, spec, q, hints)
+	}
+	return view
+}
+
+// hrefFor is the page path with the accepted values of q as the query,
+// leaving out the key drop. The default sort, the grid view and page 1 are
+// not written.
+func hrefFor(path string, spec searchSpec, q searchQuery, drop string) string {
+	v := url.Values{}
+	if q.Q != "" && drop != "q" {
+		v.Set("q", q.Q)
+	}
+	for _, f := range spec.Filters {
+		if val, ok := q.Vals[f.Key]; ok && f.Key != drop {
+			v.Set(f.Key, val)
+		}
+	}
+	if q.Sort != "" && q.Sort != spec.Sort {
+		v.Set("sort", q.Sort)
+	}
+	if q.View == "list" {
+		v.Set("view", "list")
+	}
+	if q.Page > 1 {
+		v.Set("page", strconv.Itoa(q.Page))
+	}
+	if len(v) == 0 {
+		return path
+	}
+	return path + "?" + v.Encode()
+}
+
+func filterViews(spec searchSpec, q searchQuery, areas []option) []map[string]any {
+	out := make([]map[string]any, 0, len(spec.Filters))
+	for _, f := range spec.Filters {
+		val := q.Vals[f.Key]
+		anyLabel := f.Any
+		if anyLabel == "" {
+			anyLabel = spec.Text["any"]
+		}
+		opts := f.Options
+		if f.Key == "area" {
+			opts = areas
+		}
+		m := map[string]any{"key": f.Key, "label": f.Label, "any_label": anyLabel, "value": val,
+			"kind_select": f.Kind != "bool" && (f.Key == "area" || len(f.Options) > 0),
+			"kind_bool":   f.Kind == "bool", "checked": f.Kind == "bool" && val == "1"}
+		m["kind_number"] = f.Kind != "bool" && !m["kind_select"].(bool)
+		os := make([]map[string]any, 0, len(opts))
+		for _, o := range opts {
+			os = append(os, map[string]any{"v": o.Text, "l": o.Label, "sel": o.Text == val})
+		}
+		m["options"] = os
+		out = append(out, m)
+	}
+	return out
+}
+
+func cardView(r searchRow, spec searchSpec, archive bool) map[string]any {
+	t := spec.Text
+	place := make([]string, 0, 2)
+	for _, v := range []any{r.Address, r.Town} {
+		if p := plainText(attrText(v), false); p != "" {
+			place = append(place, p)
+		}
+	}
+	l, ok := spec.Labels[r.Status]
+	if !ok {
+		l = statusLabel{Label: humanise(r.Status), Tone: "neutral"}
+	}
+	c := map[string]any{
+		"href": sitePath(r.Path), "photo": r.Photo, "name": plainText(r.Name, false), "place": strings.Join(place, ", "),
+		"price": priceWords(r, spec), "reduced": "", "status": l.Label, "tone_class": "lst-tone-" + l.Tone,
+		"cta_text": "", "cta_href": "",
+	}
+	if r.PriceMinor != nil && r.PreviousPriceMinor != nil && *r.PreviousPriceMinor > *r.PriceMinor {
+		c["reduced"] = t["reduced"]
+	}
+	switch {
+	case archive:
+		if spec.SimilarPath != "" && t["similar"] != "" {
+			href := spec.SimilarPath
+			if r.AreaID != "" {
+				href += "?area=" + url.QueryEscape(r.AreaID)
+			}
+			c["cta_text"], c["cta_href"] = t["similar"], href
+		}
+	case t["enquire"] != "" && sitePath(r.Path) != "":
+		c["cta_text"], c["cta_href"] = t["enquire"], sitePath(r.Path)
+	}
+	return c
+}
+
+// priceWords is the price with its qualifier word before and period suffix
+// after; "on_request" shows the word alone.
+func priceWords(r searchRow, spec searchSpec) string {
+	qual, period := attrText(r.Qualifier), attrText(r.Period)
+	word := ""
+	if qual != "" && qual != "none" {
+		if w, ok := spec.Qualifiers[qual]; ok {
+			word = w
+		} else {
+			word = humanise(qual)
+		}
+	}
+	if qual == "on_request" || r.PriceMinor == nil {
+		return word
+	}
+	out := formatPrice(*r.PriceMinor, r.Currency)
+	if word != "" {
+		out = word + " " + out
+	}
+	if period != "" && period != "none" {
+		if w, ok := spec.Periods[period]; ok {
+			out += " " + w
+		} else {
+			out += " " + strings.ToLower(humanise(period))
+		}
+	}
+	return strings.TrimSpace(out)
+}
+
+func pagerView(path string, spec searchSpec, q searchQuery, total int, t map[string]string) map[string]any {
+	last := (total + spec.PerPage - 1) / spec.PerPage
+	if last <= 1 {
+		return nil
+	}
+	at := func(n int) string {
+		p := q
+		p.Page = n
+		return hrefFor(path, spec, p, "")
+	}
+	p := map[string]any{"prev_href": "", "next_href": "", "prev_label": t["prev"], "next_label": t["next"]}
+	if q.Page > 1 {
+		p["prev_href"] = at(min(q.Page-1, last))
+	}
+	if q.Page < last {
+		p["next_href"] = at(q.Page + 1)
+	}
+	pages := []map[string]any{}
+	for n := max(1, q.Page-2); n <= min(last, q.Page+2); n++ {
+		pages = append(pages, map[string]any{"n": n, "href": at(n), "cur": n == q.Page})
+	}
+	p["pages"] = pages
+	return p
+}
+
+// hintViews are up to maxHints links that each drop one active filter, the
+// one that gives the most entries first; a drop that gives none is left out.
+func hintViews(path string, spec searchSpec, q searchQuery, hints map[string]int) []map[string]any {
+	type active struct {
+		key, text string
+		n         int
+	}
+	var list []active
+	if q.Q != "" {
+		list = append(list, active{key: "q", text: spec.Text["q_label"] + ": " + spec.Text["any"]})
+	}
+	for _, f := range spec.Filters {
+		if _, ok := q.Vals[f.Key]; ok {
+			anyLabel := f.Any
+			if anyLabel == "" {
+				anyLabel = spec.Text["any"]
+			}
+			list = append(list, active{key: f.Key, text: f.Label + ": " + anyLabel})
+		}
+	}
+	for i := range list {
+		list[i].n = hints["h"+strconv.Itoa(i)]
+	}
+	sort.SliceStable(list, func(a, b int) bool { return list[a].n > list[b].n })
+	out := []map[string]any{}
+	for _, h := range list {
+		if h.n > 0 && len(out) < maxHints {
+			p := q
+			p.Page = 1
+			out = append(out, map[string]any{"text": h.text, "href": hrefFor(path, spec, p, h.key)})
+		}
+	}
+	return out
+}
+
+// groupDigits writes n with a comma between thousands.
+func groupDigits(n int) string {
+	s := strconv.Itoa(n)
+	var out []byte
+	for i := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			out = append(out, ',')
+		}
+		out = append(out, s[i])
+	}
+	return string(out)
+}
