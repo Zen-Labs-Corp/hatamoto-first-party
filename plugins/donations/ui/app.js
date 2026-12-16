@@ -141,7 +141,8 @@ async function saveOffline(e) {
       say(out.error || STRINGS.saveFailed, true);
       return;
     }
-    say(`Gift ${out.id} added: ${out.amount} to ${out.to}.`);
+    const note = out.receipt === "queued" ? " The receipt could not be sent." : out.receipt === "sent" ? " Receipt sent." : "";
+    say(`Gift ${out.id} added: ${out.amount} to ${out.to}.${note}`, out.receipt === "queued");
     $("#offline").reset();
     $("#o-date").value = today();
     $("#o-receipt").disabled = true;

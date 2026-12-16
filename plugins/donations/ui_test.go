@@ -24,3 +24,14 @@ func TestOfflineFormHasFreeTextDestination(t *testing.T) {
 		t.Error("app.js does not send the free-text destination")
 	}
 }
+
+// The route answers "queued" when the receipt mail failed; the admin must say so.
+func TestOfflineSaveShowsReceiptFailure(t *testing.T) {
+	js, err := os.ReadFile("ui/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(js), `out.receipt === "queued"`) {
+		t.Error("app.js ignores a failed receipt")
+	}
+}
