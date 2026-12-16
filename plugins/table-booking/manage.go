@@ -20,17 +20,24 @@ func init() {
 // confirmed booking, frees its claims, gives its counters back and queues the
 // mails, in ONE statement. The cut-off is in the WHERE of the UPDATE, so a
 // page left open past it cannot cancel; a repeat finds nothing to update.
-// The counters change by one pre-aggregated delta per (service, cell).
+// The counters change by one pre-aggregated delta per (service, cell). A paid
+// deposit or prepaid row of a booking cancelled before its cancel_by becomes
+// refund_due in the same statement (the window is tested here, never trusted
+// from the page); a saved card is left alone and is chargeable only when the
+// cancel came at or after cancel_by.
 const cancelSQL = `WITH b AS (UPDATE tb_bookings SET status = 'cancelled', cancelled_at = now(), updated_at = now(), seq = seq + 1
     WHERE id = $1::bigint AND status = 'confirmed' AND seq = $4::int AND starts_at - make_interval(mins => $2::int) > now()
-    RETURNING id, service_id, party, slots),
+    RETURNING id, service_id, party, slots, cancel_by),
+r AS (UPDATE tb_payments p SET status = 'refund_due', updated_at = now() FROM b
+  WHERE p.booking_id = b.id AND p.kind IN ('deposit', 'prepaid') AND p.status = 'paid'
+    AND b.cancel_by IS NOT NULL AND now() < b.cancel_by RETURNING p.id),
 cl AS (DELETE FROM tb_table_claims WHERE booking_id IN (SELECT id FROM b) RETURNING 1),
 dec AS (SELECT b.service_id, x.c AS slot_at, sum(b.party)::int AS covers, sum(CASE WHEN x.o = 1 THEN b.party ELSE 0 END)::int AS arrivals
   FROM b, unnest(b.slots) WITH ORDINALITY AS x(c, o) GROUP BY b.service_id, x.c),
 sc AS (UPDATE tb_slot_counts k SET covers = GREATEST(0, k.covers - dec.covers), arrivals = GREATEST(0, k.arrivals - dec.arrivals)
   FROM dec WHERE k.service_id = dec.service_id AND k.slot_at = dec.slot_at RETURNING 1),
 q AS (INSERT INTO tb_mail_queue (kind, booking_id) SELECT 'cancel', id FROM b UNION ALL SELECT 'owner', id FROM b WHERE $3::bool RETURNING 1)
-SELECT jsonb_build_object('cancelled', EXISTS (SELECT 1 FROM b))`
+SELECT jsonb_build_object('cancelled', EXISTS (SELECT 1 FROM b), 'refund', (SELECT count(*) FROM r))`
 
 // changeSQL moves a confirmed booking to a new time, party or table set in
 // ONE statement. The booking row is locked first; the new claims are
@@ -96,11 +103,19 @@ func cancel(b *bookingView) (string, error) {
 	}
 	var out struct {
 		Cancelled bool `json:"cancelled"`
+		Refund    int  `json:"refund"`
 	}
 	if err := dbJSON(cancelSQL, &out, b.ID, s.CutoffMin, s.Contact != "", b.Seq); err != nil {
 		return "", err
 	}
 	if out.Cancelled {
+		if out.Refund > 0 {
+			// Before the cancel mail is composed, so it sees the refund. An error
+			// is swallowed: the row waits as refund_due and the cron retries.
+			if err := refundNow(b.ID); err != nil {
+				logStep("cancel refund", err)
+			}
+		}
 		return "cancelled", nil
 	}
 	var status string
@@ -275,6 +290,9 @@ func pageManage(p sdk.PageContext, s engineSettings) sdk.PageContext {
 		"message":     stepText(p.Query["step"]),
 		"can_change":  open,
 	}
+	if m := cancelMoneyText(b); m != "" {
+		c["cancel_money"] = m
+	}
 	if !open {
 		c["late_text"] = noticeText["too_late"][0] + ". " + noticeText["too_late"][1]
 		return placeBlock(p, "tb_manage", c)
@@ -314,6 +332,29 @@ func pageManage(p sdk.PageContext, s engineSettings) sdk.PageContext {
 		c["services"] = services
 	}
 	return placeBlock(p, "tb_manage", c)
+}
+
+// cancelMoneyText says before the cancel button what cancelling now does to
+// the money of a paid booking, from cancel_by and the clock (the statement
+// decides again when the guest cancels). "" when the booking pays nothing.
+func cancelMoneyText(b *bookingView) string {
+	if !b.Pays() {
+		return ""
+	}
+	free := b.CancelByUnix != 0 && now().Before(time.Unix(b.CancelByUnix, 0))
+	switch {
+	case b.PayKind == "guarantee" && free:
+		return "Cancel now: no no-show fee will be charged."
+	case b.PayKind == "guarantee":
+		return "Cancel now: the no-show fee of " + amountText(b.NoShowFee, b.Currency) + " may still be charged."
+	case b.PayKind == "prepaid" && free:
+		return "Cancel now: your payment of " + amountText(b.PayCents, b.Currency) + " is refunded."
+	case free:
+		return "Cancel now: your " + amountText(b.PayCents, b.Currency) + " deposit is refunded."
+	case b.PayKind == "prepaid":
+		return "Cancel now: your payment of " + amountText(b.PayCents, b.Currency) + " is kept."
+	}
+	return "Cancel now: your " + amountText(b.PayCents, b.Currency) + " deposit is kept."
 }
 
 // manageBack is the redirect to the manage page, with a step code.

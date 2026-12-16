@@ -34,5 +34,6 @@
 {{with .enquire_href}}<p class="tb-enquire">{{$c.enquire_text}} <a href="{{.}}">Ask about private dining.</a></p>{{end}}
 </section>
 <section class="tb-block" aria-labelledby="tb-cnl-{{$id}}"><h2 id="tb-cnl-{{$id}}">Cancel</h2>
+{{with .cancel_money}}<p class="tb-notice">{{.}}</p>{{end}}
 <form method="post" action="/p/table-booking/my-booking/cancel"><input type="hidden" name="t" value="{{.t}}"><button class="tb-btn" type="submit">Cancel this booking</button></form></section>{{else}}<p class="tb-notice">{{.late_text}}</p>{{end}}
 </div>{{end}}{{end}}

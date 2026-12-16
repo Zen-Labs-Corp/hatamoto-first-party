@@ -39,13 +39,20 @@ func post(t *testing.T, body string) (int, string) {
 // and records its open Checkout session cs_test_dep.
 func payableDeposit(t *testing.T, e *pgEnvT) *bookingView {
 	t.Helper()
-	withFakeStripe(t, e)
+	b, _ := payableDepositF(t, e)
+	return b
+}
+
+// payableDepositF is payableDeposit that also returns the fake Stripe.
+func payableDepositF(t *testing.T, e *pgEnvT) (*bookingView, *fakeStripe) {
+	t.Helper()
+	f := withFakeStripe(t, e)
 	b := heldPayable(t, e)
 	saveGuest(t, b, "secret-for-the-test")
 	if err := recordSession(b.ID, "deposit", "cs_test_dep", "https://checkout.stripe.com/c/pay/cs_test_dep", time.Now().Add(time.Hour), 3000, "EUR"); err != nil {
 		t.Fatal(err)
 	}
-	return b
+	return b, f
 }
 
 func depositDone(b *bookingView, event string) sessionDone {
@@ -142,14 +149,17 @@ func TestWebhookCardSavedConfirmsPG(t *testing.T) {
 
 func TestWebhookAmountMismatchRefundsPG(t *testing.T) {
 	e := openPG(t)
-	b := payableDeposit(t, e)
+	b, f := payableDepositF(t, e)
 	ev := depositDone(b, "evt_dep1")
 	ev.Subtotal, ev.Total = 2500, 2500
 	if code, body := post(t, ev.body()); code != http.StatusOK || body != `{"status":"refund_due"}` {
 		t.Fatalf("%d %s", code, body)
 	}
-	if n := count(t, e, `SELECT count(*) FROM tb_payments WHERE booking_id = $1 AND status = 'refund_due' AND amount_cents = 2500 AND stripe_intent_id = 'pi_test_dep'`, b.ID); n != 1 {
-		t.Error("the row does not hold what Stripe took")
+	if n := count(t, e, `SELECT count(*) FROM tb_payments WHERE booking_id = $1 AND status = 'refunded' AND amount_cents = 2500 AND refunded_cents = 2500 AND stripe_intent_id = 'pi_test_dep'`, b.ID); n != 1 {
+		t.Error("what Stripe took is not refunded in full")
+	}
+	if reqs := f.calls("POST /v1/refunds"); len(reqs) != 1 || reqs[0].Form.Get("amount") != "2500" {
+		t.Errorf("refund requests = %+v", reqs)
 	}
 	if n := count(t, e, `SELECT count(*) FROM tb_bookings WHERE status = 'confirmed'`); n != 0 {
 		t.Error("a wrong amount confirmed the booking")
@@ -180,7 +190,7 @@ func TestWebhookPromoSubtotalPG(t *testing.T) {
 
 func TestWebhookLostSlotRefundsPG(t *testing.T) {
 	e := openPG(t)
-	b := payableDeposit(t, e)
+	b, f := payableDepositF(t, e)
 	seed(t, e, `UPDATE tb_holds SET expires_at = now() - interval '1 minute'`)
 	if n, err := releaseLapsed(10); err != nil || n != 1 {
 		t.Fatalf("release = %d, %v", n, err)
@@ -188,8 +198,11 @@ func TestWebhookLostSlotRefundsPG(t *testing.T) {
 	if code, body := post(t, depositDone(b, "evt_dep1").body()); code != http.StatusOK || body != `{"status":"refund_due"}` {
 		t.Fatalf("%d %s", code, body)
 	}
-	if n := count(t, e, `SELECT count(*) FROM tb_payments WHERE booking_id = $1 AND status = 'refund_due' AND amount_cents = 3000`, b.ID); n != 1 {
-		t.Error("the payment of a lost table is not to be given back")
+	if n := count(t, e, `SELECT count(*) FROM tb_payments WHERE booking_id = $1 AND status = 'refunded' AND amount_cents = 3000 AND refunded_cents = 3000`, b.ID); n != 1 {
+		t.Error("the payment of a lost table is not refunded")
+	}
+	if n := len(f.calls("POST /v1/refunds")); n != 1 {
+		t.Errorf("refund calls = %d", n)
 	}
 	if n := count(t, e, `SELECT count(*) FROM tb_bookings WHERE id = $1 AND status = 'expired'`, b.ID); n != 1 {
 		t.Error("the lost booking is not expired")
@@ -202,6 +215,9 @@ func TestWebhookLostSlotRefundsPG(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM tb_mail_queue WHERE kind = 'lost'`); n != 1 {
 		t.Errorf("lost mails after a replay = %d", n)
+	}
+	if n := len(f.calls("POST /v1/refunds")); n != 1 {
+		t.Errorf("refund calls after a replay = %d", n)
 	}
 	countsMatch(t, e)
 }

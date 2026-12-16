@@ -5,10 +5,6 @@ package main
 // booking.
 const feeInFlight = "30 seconds"
 
-// refundNow asks Stripe for the refunds of a booking after its rows are marked
-// refund_due. It is set by refund.go; the rows wait for the cron otherwise.
-var refundNow = func(int64) error { return nil }
-
 // payRow is a payment row of ours, found by what a webhook event names. The
 // event is trusted only through this row, never through its own metadata.
 type payRow struct {

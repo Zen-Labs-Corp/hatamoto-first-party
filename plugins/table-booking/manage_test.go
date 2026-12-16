@@ -177,3 +177,25 @@ func TestManagePage(t *testing.T) {
 		t.Errorf("unknown: %v", b.Content)
 	}
 }
+
+func TestCancelMoneyText(t *testing.T) {
+	at := time.Unix(1800000000, 0)
+	setNow(t, at)
+	by := func(d time.Duration) int64 { return at.Add(d).Unix() }
+	cases := []struct {
+		b    bookingView
+		want string
+	}{
+		{bookingView{}, ""},
+		{bookingView{PayKind: "deposit", PayCents: 6000, Currency: "EUR", CancelByUnix: by(time.Hour)}, "Cancel now: your €60 deposit is refunded."},
+		{bookingView{PayKind: "deposit", PayCents: 6000, Currency: "EUR", CancelByUnix: by(-time.Hour)}, "Cancel now: your €60 deposit is kept."},
+		{bookingView{PayKind: "prepaid", PayCents: 17000, Currency: "EUR", CancelByUnix: by(time.Hour)}, "Cancel now: your payment of €170 is refunded."},
+		{bookingView{PayKind: "guarantee", NoShowFee: 4000, Currency: "EUR", CancelByUnix: by(time.Hour)}, "Cancel now: no no-show fee will be charged."},
+		{bookingView{PayKind: "guarantee", NoShowFee: 4000, Currency: "EUR", CancelByUnix: by(-time.Hour)}, "Cancel now: the no-show fee of €40 may still be charged."},
+	}
+	for _, c := range cases {
+		if got := cancelMoneyText(&c.b); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.b, got, c.want)
+		}
+	}
+}
