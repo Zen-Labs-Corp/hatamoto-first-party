@@ -101,7 +101,8 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 	switch ev.Type {
 	case "checkout.session.completed", "checkout.session.async_payment_succeeded",
 		"checkout.session.async_payment_failed", "charge.refunded":
-		if ev.Type == "checkout.session.completed" && ev.Data.Object.Mode == "subscription" {
+		// A subscription's delayed-payment events say nothing the invoice events do not: never the one-off path.
+		if ev.Type != "charge.refunded" && ev.Data.Object.Mode == "subscription" {
 			rec = &subPatch{}
 		}
 	case "invoice.paid", "invoice.payment_failed", "customer.subscription.updated", "customer.subscription.deleted":

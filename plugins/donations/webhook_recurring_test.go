@@ -257,3 +257,21 @@ func TestRecurringInstalmentLookupDownRetries(t *testing.T) {
 		t.Fatalf("status %d", status)
 	}
 }
+
+// A subscription's async_payment_* events never take the one-off path.
+func TestRecurringAsyncSessionEventsIgnored(t *testing.T) {
+	w := newSubWorld(t)
+	for _, typ := range []string{"checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed"} {
+		body := evBody("evt_"+typ[len(typ)-6:], typ, 100,
+			`{"id":"cs_test_1","mode":"subscription","payment_status":"paid","payment_intent":null,"subscription":"sub_1","customer":"cus_1","metadata":{"gift_id":"7"}}`)
+		if status, out := w.deliver(t, body); status != http.StatusOK || !strings.Contains(out, "ignored") {
+			t.Fatalf("%s: %d %s", typ, status, out)
+		}
+	}
+	if len(w.stmts0(markPaidSQL)) != 0 || len(w.stmts0(markFailedSQL)) != 0 {
+		t.Error("the one-off path ran for a subscription")
+	}
+	if w.gifts[7].status != "pending" {
+		t.Errorf("origin gift %q", w.gifts[7].status)
+	}
+}
