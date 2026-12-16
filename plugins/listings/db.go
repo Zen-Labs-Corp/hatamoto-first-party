@@ -78,5 +78,10 @@ func kvSet(key string, v any) error {
 	return callHost(sdk.FnKVSet, map[string]any{"key": key, "value": v}, nil)
 }
 
+// kvSetTTL stores v under key for ttl seconds.
+func kvSetTTL(key string, v any, ttl int) error {
+	return callHost(sdk.FnKVSet, map[string]any{"key": key, "value": v, "ttl_seconds": ttl}, nil)
+}
+
 // now is the clock; tests swap it.
 var now = time.Now

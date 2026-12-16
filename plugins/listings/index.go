@@ -332,10 +332,18 @@ func upsertRows(rows []entryRow) error {
 		}
 		chunk = append(chunk, raw...)
 	}
-	return flush()
+	if err := flush(); err != nil {
+		return err
+	}
+	bumpIndexVersion()
+	return nil
 }
 
 // deleteRow removes the row of an entry, if any.
 func deleteRow(id string) error {
-	return dbExec(`DELETE FROM lst_entries WHERE entity_id = $1`, id)
+	err := dbExec(`DELETE FROM lst_entries WHERE entity_id = $1`, id)
+	if err == nil {
+		bumpIndexVersion()
+	}
+	return err
 }

@@ -149,6 +149,7 @@ func reconcile(s settings, deadline time.Time) {
 		logLine("listings: reconcile sweep failed")
 		return
 	}
+	bumpIndexVersion()
 	st.Active, st.Cursor = false, ""
 	if done, err := dbNow(); err == nil {
 		st.LastCompleteAt = done
