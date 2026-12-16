@@ -164,7 +164,7 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("settings_schema lacks %q", k)
 		}
 	}
-	if f := m.Settings.Properties["frequencies"].Default; !slices.Equal(toStrings(f), []string{"monthly", "one_off"}) {
+	if f := m.Settings.Properties["frequencies"].Default; !slices.Equal(toStrings(f), []string{"monthly", "yearly", "one_off"}) {
 		t.Errorf("frequencies default = %v", f)
 	}
 	for _, k := range []string{"stripe_secret_key", "stripe_webhook_secret"} {

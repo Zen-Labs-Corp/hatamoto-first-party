@@ -169,6 +169,76 @@
                 "label": ""
               }
             ]
+          },
+          "yearly": {
+            "type": "array",
+            "title": "Yearly presets",
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "properties": {
+                "amount": {
+                  "type": "integer",
+                  "title": "Amount",
+                  "minimum": 1,
+                  "maximum": 1000000
+                },
+                "label": {
+                  "type": "string",
+                  "title": "Label",
+                  "maxLength": 120
+                }
+              }
+            },
+            "default": [
+              {
+                "amount": 60,
+                "label": ""
+              },
+              {
+                "amount": 120,
+                "label": ""
+              },
+              {
+                "amount": 300,
+                "label": ""
+              }
+            ]
+          },
+          "weekly": {
+            "type": "array",
+            "title": "Weekly presets",
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "properties": {
+                "amount": {
+                  "type": "integer",
+                  "title": "Amount",
+                  "minimum": 1,
+                  "maximum": 1000000
+                },
+                "label": {
+                  "type": "string",
+                  "title": "Label",
+                  "maxLength": 120
+                }
+              }
+            },
+            "default": [
+              {
+                "amount": 2,
+                "label": ""
+              },
+              {
+                "amount": 5,
+                "label": ""
+              },
+              {
+                "amount": 10,
+                "label": ""
+              }
+            ]
           }
         },
         "default": {
@@ -218,6 +288,7 @@
         "uniqueItems": true,
         "default": [
           "monthly",
+          "yearly",
           "one_off"
         ]
       },

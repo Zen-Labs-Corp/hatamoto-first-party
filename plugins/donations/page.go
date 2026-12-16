@@ -139,7 +139,7 @@ func formContent(p sdk.PageContext, s settings) map[string]any {
 	} else {
 		ref = ""
 	}
-	presets := s.cleanPresets(s.PresetsOneOff)
+	presets := s.presetsFor("one_off")
 	want := p.Query["amount"]
 	checked, other := len(presets)/2, ""
 	if want != "" {
