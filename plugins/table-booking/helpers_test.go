@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -32,12 +33,67 @@ type fakeHost struct {
 	entityCalls []call
 	// logs holds the message of each log call.
 	logs []string
+	// mails holds each mail.send that succeeded; mailTries counts every
+	// attempt and mailErr(n) fails the n-th attempt (1-based) when it returns
+	// an error.
+	mails     []mailOut
+	mailTries int
+	mailErr   func(n int) error
+	// sealOff answers data.seal and data.open as unavailable.
+	sealOff bool
+}
+
+// mailOut is one mail.send call.
+type mailOut struct {
+	To            []string
+	Subject, Text string
+	HTML          string
+}
+
+// fakeSeal answers data.seal and data.open: the sealed text is
+// "S(<ctx>):<plain>", and open refuses a context that does not match.
+func fakeSeal(fn string, args, out any, off bool) error {
+	if off {
+		return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "sealing is not set up"}
+	}
+	if fn == sdk.FnDataSeal {
+		a := args.(sdk.DataSealArgs)
+		*(out.(*sdk.DataSealResult)) = sdk.DataSealResult{Sealed: "S(" + a.Context + "):" + a.Plaintext}
+		return nil
+	}
+	a := args.(sdk.DataOpenArgs)
+	prefix := "S(" + a.Context + "):"
+	if !strings.HasPrefix(a.Sealed, prefix) {
+		return &sdk.HostError{Code: sdk.ErrInvalidArgument, Message: "cannot open"}
+	}
+	*(out.(*sdk.DataOpenResult)) = sdk.DataOpenResult{Plaintext: strings.TrimPrefix(a.Sealed, prefix)}
+	return nil
+}
+
+// mailArgs reads the mail.send arguments the plugin builds.
+func mailArgs(args any) mailOut {
+	a, _ := args.(map[string]any)
+	m := mailOut{}
+	m.To, _ = a["to"].([]string)
+	m.Subject, _ = a["subject"].(string)
+	m.Text, _ = a["text"].(string)
+	m.HTML, _ = a["html"].(string)
+	return m
+}
+
+// setNow moves the engine clock for the test.
+func setNow(t *testing.T, at time.Time) {
+	t.Helper()
+	orig := now
+	now = func() time.Time { return at }
+	t.Cleanup(func() { now = orig })
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
 	h := &fakeHost{t: t, settings: "{}"}
 	orig := callHost
-	t.Cleanup(func() { callHost = orig })
+	keyCache = nil
+	t.Cleanup(func() { callHost = orig; keyCache = nil })
 	callHost = func(fn string, args, out any) error {
 		a, _ := args.(map[string]any)
 		sql, _ := a["sql"].(string)
@@ -58,6 +114,17 @@ func newFakeHost(t *testing.T) *fakeHost {
 		case sdk.FnLog:
 			msg, _ := a["message"].(string)
 			h.logs = append(h.logs, msg)
+			return nil
+		case sdk.FnDataSeal, sdk.FnDataOpen:
+			return fakeSeal(fn, args, out, h.sealOff)
+		case sdk.FnMailSend:
+			h.mailTries++
+			if h.mailErr != nil {
+				if err := h.mailErr(h.mailTries); err != nil {
+					return err
+				}
+			}
+			h.mails = append(h.mails, mailArgs(args))
 			return nil
 		case sdk.FnDBQuery, sdk.FnDBExec:
 			c := call{fn, sql, ar}

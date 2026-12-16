@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"hatamoto.dev/sdk"
 )
@@ -53,4 +54,20 @@ func logStep(step string, err error) {
 		code = he.Code
 	}
 	_ = callHost(sdk.FnLog, map[string]any{"level": "warn", "message": "table-booking " + step + " failed: " + code}, nil)
+}
+
+// isLostRace reports whether err is a lost hold race: the host maps every
+// Postgres error to invalid_argument "database: <message>" (no SQLSTATE), so
+// the named constraints are matched in the text.
+func isLostRace(err error) bool {
+	var he *sdk.HostError
+	if !errors.As(err, &he) || he.Code != sdk.ErrInvalidArgument {
+		return false
+	}
+	for _, c := range []string{"tb_holds_taken_chk", "tb_bookings_taken_chk", "tb_slot_counts_nonneg_chk"} {
+		if strings.Contains(he.Message, c) {
+			return true
+		}
+	}
+	return false
 }
