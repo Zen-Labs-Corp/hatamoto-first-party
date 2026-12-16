@@ -389,7 +389,6 @@
       "settings": {
         "submit_button_text": "Send application",
         "success_message": "Thank you. We will be in touch soon.",
-        "success_redirect_url": "/get-involved/apply",
         "store_submissions": true,
         "retention_days": 365,
         "no_ip": true
