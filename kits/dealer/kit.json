@@ -1293,6 +1293,107 @@
       ]
     },
     {
+      "slug": "part-exchange",
+      "name": "Part exchange",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Part exchange",
+            "body": "<p>Tell us about your car, add up to 6 photos of up to 4 MB each, and we come back with an offer. Replace this text with your own.</p><p>[form slug=\"listing-part-exchange\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "sell-your-car",
+      "name": "Sell your car",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Sell your car",
+            "body": "<p>Want to sell rather than swap? Send us the details and photos of your car and we reply with an offer. Up to 6 photos of up to 4 MB each. Replace this text with your own.</p><p>[form slug=\"listing-part-exchange\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "test-drives",
+      "name": "Test drives",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Test drives",
+            "body": "<p>How to book a test drive, what to bring and how long it takes. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Pick your car",
+            "subheadline": "Open a car in stock and ask for a test drive.",
+            "buttonText": "Used cars",
+            "buttonUrl": "/used-cars"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "servicing",
+      "name": "Servicing",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Servicing",
+            "body": "<p>Servicing, MOT and repairs at our workshop. If you have no workshop, unpublish this page. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "appointments",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "reviews",
+      "name": "Reviews",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Reviews",
+            "body": "<p>What our customers say about buying from us. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact",
+            "body": "<p>Opening hours, address and a link to directions: add them here. Replace this text with your own.</p><p>[form slug=\"contact\"]</p>"
+          }
+        }
+      ]
+    },
+    {
       "slug": "alerts",
       "name": "Stock alerts",
       "schema": "page",
@@ -1317,6 +1418,118 @@
                 "tone": "warning"
               }
             }
+          }
+        }
+      ]
+    },
+    {
+      "slug": "warranty",
+      "name": "Warranty",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Warranty",
+            "body": "<p>What the warranty covers, for how long and how to claim. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "delivery",
+      "name": "Delivery",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Delivery",
+            "body": "<p>Delivery areas, prices and how long it takes. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About",
+            "body": "<p>Who we are, how long we have traded and what we stand for. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "complaints",
+      "name": "Complaints",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Complaints",
+            "body": "<p>How to complain, who handles it and how long it takes. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "how-we-are-paid",
+      "name": "How we are paid",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "How we are paid",
+            "body": "<p>How we earn money on finance and other products, including any commission we receive. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>What we collect and why. Form answers are kept for 365 days. Part exchange photos are deleted together with the answer they belong to. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "cookies",
+      "name": "Cookies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Cookies",
+            "body": "<p>Which cookies this site sets and why. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Terms",
+            "body": "<p>The terms of sale and of using this site. Replace this text with your own.</p>"
           }
         }
       ]
