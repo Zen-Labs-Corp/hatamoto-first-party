@@ -11,6 +11,7 @@ import (
 
 const (
 	sectionType     = "listing_search"
+	mapType         = "listing_map"
 	maxSearchBlocks = 2   // blocks filled per page: bounds the hook time
 	maxAreaOptions  = 200 // entries read for the area select
 )
@@ -27,6 +28,9 @@ func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 			out, err = p, nil
 		}
 	}()
+	if slices.ContainsFunc(p.Blocks, func(b sdk.Block) bool { return b.Type == mapType && !b.Hidden }) {
+		trackMapPage(p)
+	}
 	if !slices.ContainsFunc(p.Blocks, func(b sdk.Block) bool { return b.Type == sectionType && !b.Hidden }) {
 		return p, nil
 	}
@@ -117,4 +121,14 @@ func areaOptions(schema string) []option {
 	}
 	slices.SortStableFunc(opts, func(a, b option) int { return strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)) })
 	return opts
+}
+
+// trackMapPage records that the page shows a map section, so the head filter
+// (which runs after render.page) loads the map assets on it. An error is
+// ignored: the page then renders without a map script.
+func trackMapPage(p sdk.PageContext) {
+	if p.Entity == nil || p.Entity.ID == "" {
+		return
+	}
+	_ = dbExec("INSERT INTO lst_map_pages (entity_id) VALUES ($1) ON CONFLICT DO NOTHING", p.Entity.ID)
 }

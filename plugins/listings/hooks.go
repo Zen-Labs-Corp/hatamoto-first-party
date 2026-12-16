@@ -21,7 +21,11 @@ func init() {
 // unpublish arrives as entity.updated with a status other than published.
 func onEntity(ev sdk.EntityEvent) error {
 	s := loadSettings()
-	if ev.ID == "" || !s.accepts(ev.SchemaSlug) {
+	if ev.ID == "" {
+		return nil
+	}
+	if !s.accepts(ev.SchemaSlug) {
+		dropMapPage(ev.ID)
 		return nil
 	}
 	if ev.Status != "published" {
@@ -60,11 +64,22 @@ func onEntity(ev sdk.EntityEvent) error {
 
 // onEntityDeleted removes the row of a deleted entry of a configured type.
 func onEntityDeleted(ev sdk.EntityEvent) error {
-	if ev.ID == "" || !loadSettings().accepts(ev.SchemaSlug) {
+	if ev.ID == "" {
 		return nil
 	}
-	dropRow(ev.ID)
+	dropMapPage(ev.ID)
+	if loadSettings().accepts(ev.SchemaSlug) {
+		dropRow(ev.ID)
+	}
 	return nil
+}
+
+// dropMapPage forgets that a page shows a map; the next view of a page that
+// still holds the section records it again.
+func dropMapPage(id string) {
+	if err := dbExec(`DELETE FROM lst_map_pages WHERE entity_id = $1`, id); err != nil {
+		logID("listings: delete failed", id)
+	}
 }
 
 func dropRow(id string) {
