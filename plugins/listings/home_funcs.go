@@ -86,9 +86,6 @@ func homeCards() ([]map[string]string, bool) {
 				flat[k] = str
 			}
 		}
-		if flat["rating"] != "" {
-			flat["rating"] = flat["stars"] + " " + flat["rating"] + " " + flat["rating_count"]
-		}
 		cards = append(cards, flat)
 	}
 	_ = kvSetTTL(placedHomeKey, cards, placedCacheTTL)

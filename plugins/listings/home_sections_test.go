@@ -19,7 +19,7 @@ func TestHomePlacedEntriesSection(t *testing.T) {
 		if i >= 3 {
 			return ""
 		}
-		return map[string]string{"name": fmt.Sprintf("Spot %d", i), "href": "/e/x", "placement": "Featured · paid placement", "rating": "★★★★☆ 4.0 (2)"}[field]
+		return map[string]string{"name": fmt.Sprintf("Spot %d", i), "href": "/e/x", "placement": "Featured · paid placement"}[field]
 	}
 	out := renderSection(t, "placed_entries", map[string]any{"scope": "home"})
 	if n := strings.Count(out, "<li"); n != 3 {
@@ -28,7 +28,7 @@ func TestHomePlacedEntriesSection(t *testing.T) {
 	if n := strings.Count(out, "Featured · paid placement"); n != 3 {
 		t.Errorf("%d labels, want 3", n)
 	}
-	if !strings.Contains(out, `<a class="lst-name" href="/e/x">Spot 2</a>`) || !strings.Contains(out, "4.0") {
+	if !strings.Contains(out, `<a class="lst-name" href="/e/x">Spot 2</a>`) {
 		t.Errorf("card incomplete:\n%s", out)
 	}
 	if scopes[0] != "home" {
