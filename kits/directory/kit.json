@@ -1,0 +1,1186 @@
+{
+  "name": "directory",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.33",
+  "title": "Local directory",
+  "description": "Find local businesses by what and where; reviews, claims and paid featured spots.",
+  "requires": [
+    "kit.forms",
+    "kit.theme-settings",
+    "plugin.page-sections",
+    "plugin.suggest-edits"
+  ],
+  "plugins": [
+    {
+      "name": "listings",
+      "range": ">=0.9.0 <1.0.0",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "share-buttons",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "hinata",
+      "range": ">=0.2.0 <1.0.0",
+      "activate": true
+    }
+  ],
+  "theme_settings": {
+    "hinata": {
+      "listing_archive_url": "/search"
+    }
+  },
+  "schemas": [
+    {
+      "slug": "listing",
+      "name": "Places",
+      "schema": {
+        "type": "object",
+        "title": "Place",
+        "description": "A local business listed on the site.",
+        "x-schema-org-type": "LocalBusiness",
+        "x-hm-order": [
+          "summary",
+          "body",
+          "categories",
+          "area",
+          "address_line",
+          "town",
+          "postcode",
+          "country",
+          "latitude",
+          "longitude",
+          "location_precision",
+          "phone",
+          "public_email",
+          "website",
+          "social",
+          "hours",
+          "hours_note",
+          "features",
+          "price_range",
+          "logo",
+          "gallery",
+          "trading_status",
+          "featured"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "format": "textarea",
+            "maxLength": 300,
+            "x-hm-field": "plaintext",
+            "x-schema-org-property": "description",
+            "x-hm-group": "Listing"
+          },
+          "body": {
+            "type": "string",
+            "title": "About",
+            "x-hm-field": "richtext",
+            "x-hm-group": "Listing"
+          },
+          "categories": {
+            "type": "array",
+            "title": "Categories",
+            "description": "One to three categories.",
+            "items": {
+              "type": "string"
+            },
+            "x-entity-schema": "category",
+            "minItems": 1,
+            "maxItems": 3,
+            "x-hm-group": "Listing"
+          },
+          "area": {
+            "type": "array",
+            "title": "Area",
+            "description": "The area this entry sits in.",
+            "items": {
+              "type": "string"
+            },
+            "x-entity-schema": "area",
+            "x-multiple": false,
+            "maxItems": 1,
+            "x-hm-group": "Location"
+          },
+          "address_line": {
+            "type": "string",
+            "title": "Address",
+            "maxLength": 120,
+            "x-hm-group": "Location"
+          },
+          "town": {
+            "type": "string",
+            "title": "Town",
+            "maxLength": 80,
+            "x-hm-group": "Location"
+          },
+          "postcode": {
+            "type": "string",
+            "title": "Postcode",
+            "maxLength": 16,
+            "x-hm-group": "Location"
+          },
+          "country": {
+            "type": "string",
+            "title": "Country",
+            "maxLength": 2,
+            "description": "Two letter country code.",
+            "x-hm-group": "Location"
+          },
+          "latitude": {
+            "type": "number",
+            "title": "Latitude",
+            "minimum": -90,
+            "maximum": 90,
+            "x-hm-group": "Location"
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude",
+            "minimum": -180,
+            "maximum": 180,
+            "x-hm-group": "Location"
+          },
+          "location_precision": {
+            "type": "string",
+            "title": "Location precision",
+            "enum": [
+              "exact",
+              "area"
+            ],
+            "default": "exact",
+            "description": "Exact shows the address pin; area shows the area centre.",
+            "x-hm-group": "Location"
+          },
+          "phone": {
+            "type": "string",
+            "title": "Phone",
+            "maxLength": 32,
+            "x-schema-org-property": "telephone",
+            "x-hm-group": "Contact"
+          },
+          "public_email": {
+            "type": "string",
+            "title": "Public email",
+            "format": "email",
+            "x-schema-org-property": "email",
+            "x-hm-group": "Contact"
+          },
+          "website": {
+            "type": "string",
+            "title": "Website",
+            "format": "uri",
+            "x-schema-org-property": "url",
+            "x-hm-group": "Contact"
+          },
+          "social": {
+            "type": "array",
+            "title": "Social links",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "maxItems": 8,
+            "x-schema-org-property": "sameAs",
+            "x-hm-group": "Contact"
+          },
+          "hours": {
+            "type": "array",
+            "title": "Opening hours",
+            "maxItems": 7,
+            "items": {
+              "type": "object",
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "title": "Day",
+                  "enum": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri",
+                    "sat",
+                    "sun"
+                  ]
+                },
+                "opens": {
+                  "type": "string",
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "title": "Opens"
+                },
+                "closes": {
+                  "type": "string",
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "title": "Closes"
+                },
+                "closed": {
+                  "type": "boolean",
+                  "title": "Closed",
+                  "default": false
+                }
+              },
+              "required": [
+                "day"
+              ]
+            },
+            "x-hm-group": "Hours"
+          },
+          "hours_note": {
+            "type": "string",
+            "title": "Hours note",
+            "maxLength": 200,
+            "x-hm-group": "Hours"
+          },
+          "features": {
+            "type": "array",
+            "title": "Features",
+            "items": {
+              "type": "string",
+              "enum": [
+                "wheelchair_access",
+                "step_free_entrance",
+                "parking",
+                "card_payments",
+                "cash_only",
+                "outdoor_seating",
+                "dogs_welcome",
+                "free_wifi",
+                "home_visits",
+                "emergency_call_out",
+                "open_late",
+                "delivery"
+              ]
+            },
+            "x-hm-group": "Details"
+          },
+          "price_range": {
+            "type": "string",
+            "title": "Price range",
+            "enum": [
+              "£",
+              "££",
+              "£££",
+              "££££"
+            ],
+            "x-schema-org-property": "priceRange",
+            "x-hm-group": "Details"
+          },
+          "logo": {
+            "type": "string",
+            "title": "Logo",
+            "x-hm-field": "image",
+            "x-schema-org-property": "logo",
+            "x-hm-group": "Media"
+          },
+          "gallery": {
+            "type": "array",
+            "title": "Gallery",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 40,
+            "x-schema-org-property": "image",
+            "x-hm-group": "Media"
+          },
+          "trading_status": {
+            "type": "string",
+            "title": "Trading status",
+            "enum": [
+              "open",
+              "temporarily_closed",
+              "closed"
+            ],
+            "default": "open",
+            "x-hm-group": "Details"
+          },
+          "featured": {
+            "type": "boolean",
+            "title": "Editor's pick",
+            "default": false,
+            "x-hm-group": "Details"
+          }
+        }
+      },
+      "settings": {
+        "url_pattern": "/places/{slug}"
+      }
+    },
+    {
+      "slug": "category",
+      "name": "Categories",
+      "schema": {
+        "type": "object",
+        "title": "Category",
+        "description": "A kind of local business.",
+        "x-hm-order": [
+          "icon",
+          "intro",
+          "schema_type"
+        ],
+        "properties": {
+          "icon": {
+            "type": "string",
+            "title": "Icon",
+            "enum": [
+              "cafe",
+              "trades",
+              "hair",
+              "health",
+              "food",
+              "shops",
+              "pets",
+              "other"
+            ],
+            "description": "Icon id; append only."
+          },
+          "intro": {
+            "type": "string",
+            "title": "Intro",
+            "format": "textarea",
+            "x-hm-field": "plaintext"
+          },
+          "schema_type": {
+            "type": "string",
+            "title": "Schema.org type",
+            "enum": [
+              "LocalBusiness",
+              "Plumber",
+              "Electrician",
+              "HVACBusiness",
+              "Locksmith",
+              "RoofingContractor",
+              "CafeOrCoffeeShop",
+              "Restaurant",
+              "BarOrPub",
+              "Bakery",
+              "HairSalon",
+              "BeautySalon",
+              "Dentist",
+              "Physician",
+              "VeterinaryCare",
+              "Store",
+              "AutoRepair",
+              "ChildCare",
+              "AccountingService",
+              "LegalService",
+              "RealEstateAgent",
+              "HealthClub",
+              "Hotel"
+            ],
+            "default": "LocalBusiness"
+          }
+        }
+      },
+      "settings": {
+        "url_pattern": "/category/{path}"
+      }
+    },
+    {
+      "slug": "area",
+      "name": "Areas",
+      "schema": {
+        "type": "object",
+        "title": "Area",
+        "description": "A neighbourhood or town the entries sit in.",
+        "x-schema-org-type": "Place",
+        "x-hm-order": [
+          "intro",
+          "latitude",
+          "longitude"
+        ],
+        "properties": {
+          "intro": {
+            "type": "string",
+            "title": "Intro",
+            "format": "textarea",
+            "x-hm-field": "plaintext"
+          },
+          "latitude": {
+            "type": "number",
+            "title": "Centre latitude",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Centre longitude",
+            "minimum": -180,
+            "maximum": 180
+          }
+        }
+      },
+      "settings": {
+        "url_pattern": "/area/{path}"
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "search_hero",
+          "props": {
+            "variant": "place",
+            "headline": "Find a local business",
+            "lede": "Search by what you need and where you are.",
+            "action": "/search"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "Browse by category",
+            "schema": "category",
+            "order": "title",
+            "limit": 24,
+            "showImage": false,
+            "showExcerpt": false
+          }
+        },
+        {
+          "type": "placed_entries",
+          "props": {
+            "scope": "home"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "New places",
+            "schema": "listing",
+            "order": "newest",
+            "limit": 6
+          }
+        },
+        {
+          "type": "latest_reviews",
+          "props": {
+            "limit": 6
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Own a business here?",
+            "subheadline": "Add it for free and manage it yourself.",
+            "buttonText": "Add your business",
+            "buttonUrl": "/add-business"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "search",
+      "name": "Search",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "listing_search",
+          "props": {
+            "filters": [
+              {
+                "key": "area",
+                "label": "Where",
+                "any": "Anywhere",
+                "schema": "area",
+                "descendants": true
+              },
+              {
+                "key": "f1",
+                "kind": "ref_any",
+                "label": "Category",
+                "any": "Any category",
+                "schema": "category",
+                "descendants": true
+              },
+              {
+                "key": "f2",
+                "kind": "rating_min",
+                "label": "Rating",
+                "any": "Any rating",
+                "options": [
+                  4,
+                  3
+                ]
+              },
+              {
+                "key": "f3",
+                "kind": "claimed",
+                "label": "Claimed only"
+              }
+            ],
+            "sort": {
+              "options": [
+                "newest",
+                "rating",
+                "reviews",
+                "distance"
+              ],
+              "default": "newest"
+            },
+            "per_page": 12,
+            "q_fields": [
+              "name",
+              "text",
+              "address"
+            ],
+            "units": "km",
+            "ratings": true,
+            "near": true,
+            "text": {
+              "q_label": "What",
+              "count": "{n} places",
+              "count_one": "1 place",
+              "none": "No places match",
+              "enquire": "",
+              "ranking": "How results are ranked",
+              "ranking_path": "/ranking"
+            }
+          }
+        },
+        {
+          "type": "listing_map",
+          "props": {
+            "mode": "results"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "categories",
+      "name": "Categories",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Categories",
+            "body": "<p>Browse places by what they do. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "category",
+            "order": "title",
+            "limit": 24
+          }
+        }
+      ]
+    },
+    {
+      "slug": "areas",
+      "name": "Areas",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Areas",
+            "body": "<p>Browse places by where they are. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "area",
+            "order": "title",
+            "limit": 24
+          }
+        }
+      ]
+    },
+    {
+      "slug": "add-business",
+      "name": "Add your business",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Add your business",
+            "body": "<p>Tell us about your business. We check each submission before it goes live.</p>"
+          }
+        },
+        {
+          "type": "listing_submit",
+          "props": {
+            "fields": [
+              "summary",
+              "categories",
+              "area",
+              "address_line",
+              "town",
+              "postcode",
+              "phone",
+              "public_email",
+              "website"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "slug": "claim",
+      "name": "Claim",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Claim your business",
+            "body": "<p>Already listed? Prove it is yours to update it, reply to reviews and promote it.</p>"
+          }
+        },
+        {
+          "type": "contributor_dashboard",
+          "props": {
+            "mode": "claim"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "sign-in",
+      "name": "Sign in",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "contributor_dashboard",
+          "props": {
+            "mode": "signin"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "account",
+      "name": "Your account",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "contributor_dashboard",
+          "props": {
+            "mode": "dashboard"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "advertise",
+      "name": "Advertise",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Advertise",
+            "body": "<p>Claimed businesses can take a featured spot. Featured spots are labelled, and paying never changes ratings.</p>"
+          }
+        },
+        {
+          "type": "placement_plans",
+          "props": {}
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Talk to us",
+            "body": "<p>Ask about featured spots. Replace this text with your own.</p><p>[form slug=\"advertise\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "review-policy",
+      "name": "How we check reviews",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "How we check reviews",
+            "body": "<p>Anyone can write a review of a place. We ask for an email address and send a confirmation link; a review that is not confirmed within 7 days is deleted. Each person can review a place once. Reviewers confirm they have no link to the business and received no reward for the review. A first review can be held until we have read it. If we remove a review we give the reason in writing. Owners can reply to a review and report it, but cannot delete it. The average rating counts every published review. Reviewer names are public; email addresses are never shown. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "ranking",
+      "name": "How results are ranked",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "How results are ranked",
+            "body": "<p>Search results can be ordered by newest, by rating, by number of reviews or by distance when you share your location. Some places pay for a featured spot. Featured spots are labelled on every card and shown in their own row. Paying buys position, never ratings or reviews. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "content-rules",
+      "name": "Content rules",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Content rules",
+            "body": "<p>Listings and reviews must be truthful, lawful and about the business itself. No hate, abuse, personal data of others, spam, or reviews written by the owner, a competitor or anyone paid to write them. You can report a place or a review at any time and we reply with our decision and the reasons. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "report",
+      "name": "Report a problem",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Report a problem",
+            "body": "<p>Tell us what is wrong with a place. Replace this text with your own.</p><p>[form slug=\"listing-report\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About",
+            "body": "<p>Who runs this directory, why it exists and how to reach us. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact",
+            "body": "<p>Questions about the site? Write to us. Replace this text with your own.</p><p>[form slug=\"contact\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "terms",
+      "name": "Terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Terms",
+            "body": "<p>The terms for people who browse the site and for businesses that list on it: what a listing includes, who can manage it, how featured spots are paid for and refunded, and how we can remove a listing. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<p>What we collect and why. Contact form answers are kept for 365 days. Reviewer email addresses are private and deleted together with the review. Owner accounts are deleted on request and 30 days after the last claim ends; claim evidence notes are deleted 30 days after the decision. Card details never reach this site: payments are handled by the payment provider. See also our <a href=\"/cookies\">cookies page</a>. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "cookies",
+      "name": "Cookies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Cookies",
+            "body": "<p>This site sets a cookie named sid only when a business owner signs in. It keeps that person signed in for up to 30 days and is removed when they sign out. Visitors who only browse are not given it. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "guides",
+      "name": "Guides",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Guides",
+            "body": "<p>Advice and local know-how.</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "schema": "post",
+            "order": "newest",
+            "limit": 12
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Categories",
+          "url": "/categories"
+        },
+        {
+          "label": "Areas",
+          "url": "/areas"
+        },
+        {
+          "label": "Search",
+          "url": "/search"
+        },
+        {
+          "label": "Guides",
+          "url": "/guides"
+        },
+        {
+          "label": "Add your business",
+          "url": "/add-business"
+        },
+        {
+          "label": "Sign in",
+          "url": "/sign-in"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Advertise",
+          "url": "/advertise"
+        },
+        {
+          "label": "How we check reviews",
+          "url": "/review-policy"
+        },
+        {
+          "label": "How results are ranked",
+          "url": "/ranking"
+        },
+        {
+          "label": "Content rules",
+          "url": "/content-rules"
+        },
+        {
+          "label": "Report a problem",
+          "url": "/report"
+        },
+        {
+          "label": "Terms",
+          "url": "/terms"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Cookies",
+          "url": "/cookies"
+        }
+      ]
+    }
+  ],
+  "forms": [
+    {
+      "slug": "listing-enquiry",
+      "name": "Enquiry",
+      "settings": {
+        "store_submissions": true,
+        "retention_days": 365,
+        "enable_captcha": false,
+        "confirmation_email": false,
+        "success_message": "Thank you. Your message has been sent.",
+        "no_ip": true
+      },
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false,
+          "position": 2
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": true,
+          "position": 3
+        },
+        {
+          "id": "newsletter",
+          "type": "checkbox",
+          "label": "Send me occasional local updates",
+          "name": "newsletter",
+          "required": false,
+          "position": 4
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree to be contacted about this request",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 5
+        }
+      ]
+    },
+    {
+      "slug": "listing-report",
+      "name": "Report a problem",
+      "settings": {
+        "store_submissions": true,
+        "retention_days": 365,
+        "enable_captcha": false,
+        "confirmation_email": false,
+        "success_message": "Thank you. We will look into it.",
+        "no_ip": true
+      },
+      "fields": [
+        {
+          "id": "path",
+          "type": "hidden",
+          "label": "Entry path",
+          "name": "path",
+          "required": false,
+          "position": 0,
+          "hidden": {
+            "source": "param",
+            "param": "entry"
+          }
+        },
+        {
+          "id": "reason",
+          "type": "select",
+          "label": "What is wrong?",
+          "name": "reason",
+          "required": true,
+          "options": [
+            {
+              "label": "Wrong details",
+              "value": "wrong_details"
+            },
+            {
+              "label": "Closed or moved",
+              "value": "closed"
+            },
+            {
+              "label": "Duplicate entry",
+              "value": "duplicate"
+            },
+            {
+              "label": "Offensive content",
+              "value": "offensive"
+            },
+            {
+              "label": "Something else",
+              "value": "other"
+            }
+          ],
+          "position": 1
+        },
+        {
+          "id": "details",
+          "type": "textarea",
+          "label": "Details",
+          "name": "details",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Your email",
+          "name": "email",
+          "required": false,
+          "position": 3
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact us",
+      "settings": {
+        "store_submissions": true,
+        "retention_days": 365,
+        "enable_captcha": false,
+        "confirmation_email": false,
+        "success_message": "Thank you. We will reply shortly.",
+        "no_ip": true
+      },
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree to be contacted about this request",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 3
+        }
+      ]
+    },
+    {
+      "slug": "advertise",
+      "name": "Advertise with us",
+      "settings": {
+        "store_submissions": true,
+        "retention_days": 365,
+        "enable_captcha": false,
+        "confirmation_email": false,
+        "success_message": "Thank you. We will be in touch shortly.",
+        "no_ip": true
+      },
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "org_name",
+          "type": "text",
+          "label": "Business name",
+          "name": "org_name",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": false,
+          "position": 3
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree to be contacted about this request",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 4
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}
