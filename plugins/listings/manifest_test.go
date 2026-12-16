@@ -207,7 +207,7 @@ func TestManifest(t *testing.T) {
 		"GET /payment",
 		"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/suggest", "POST /c/submit", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me",
 		"GET /admin/alerts", "POST /admin/alerts/{id}/delete",
-		"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}",
+		"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/suggestions", "POST /admin/suggestions/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}",
 	}
 	var gotRoutes []string
 	for _, r := range m.Routes {
@@ -223,7 +223,7 @@ func TestManifest(t *testing.T) {
 			}
 			continue
 		case "GET /admin/enquiries.csv", "GET /admin/alerts", "POST /admin/alerts/{id}/delete",
-			"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}":
+			"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/suggestions", "POST /admin/suggestions/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}":
 			wantRoles = []string{"owner"}
 		}
 		if r.Public {

@@ -58,6 +58,10 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		handler = serveClaimsAdmin
 	case post && r.Pattern == "/admin/claims/{id}/{action}":
 		handler = serveClaimAction
+	case get && r.Pattern == "/admin/suggestions":
+		handler = serveSuggestionsAdmin
+	case post && r.Pattern == "/admin/suggestions/{id}/{action}":
+		handler = serveSuggestionAction
 	case get && r.Pattern == "/admin/contributors":
 		handler = serveContributorsAdmin
 	case post && r.Pattern == "/admin/contributors/{id}/{action}":

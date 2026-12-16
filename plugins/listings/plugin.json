@@ -221,6 +221,20 @@
     },
     {
       "method": "GET",
+      "path": "/admin/suggestions",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/suggestions/{id}/{action}",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/admin/contributors",
       "roles": [
         "owner"

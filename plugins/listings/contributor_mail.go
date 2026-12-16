@@ -71,3 +71,20 @@ func ownerSubmitMail(to string) outMail {
 	body := "<p>A new entry waits for your check. Open the Submissions tab of the Listings admin page.</p>"
 	return outMail{To: to, Subject: "A new entry waits", Text: text, HTML: body}
 }
+
+// liveMail tells a manager that the suggested changes are published.
+func liveMail(to, entryName string) outMail {
+	name := plainText(entryName, false)
+	line := "Your changes to " + name + " are live."
+	return outMail{To: to, Subject: "Your changes to " + name + " are live", Text: line + "\n", HTML: "<p>" + html.EscapeString(line) + "</p>"}
+}
+
+// declinedMail tells a manager that the suggested changes were not published
+// and why. The note is the owner's text, escaped in the HTML part.
+func declinedMail(to, entryName, note string) outMail {
+	name := plainText(entryName, false)
+	note = plainText(note, true)
+	text := "Your changes to " + name + " were not published: " + note + "\n"
+	body := "<p>Your changes to " + html.EscapeString(name) + " were not published: " + html.EscapeString(note) + "</p>"
+	return outMail{To: to, Subject: "Your changes to " + name + " were not published", Text: text, HTML: body}
+}
