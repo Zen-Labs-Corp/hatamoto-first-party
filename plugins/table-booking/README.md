@@ -146,7 +146,7 @@ This plugin's own pages (not shared with other booking plugins, so they can be i
 - Enquiries (`tb_enquiries`): the form fields, the replies and the deposit amount. Names, emails, phones, notes, occasions, budgets and replies are erased after `retention_enquiry_months` (24 by default) once the date has passed; the row stays with its date, party, space, status and money.
 - Area holds (`tb_area_holds`): one row per booked enquiry with a hold, deleted a day after its date.
 - Enquiry deposits are rows of `tb_payments` with kind `enquiry` and no booking: only Stripe ids and amounts, as for bookings.
-- Gift cards (`tb_gift_cards`) and their ledger lines (`tb_gift_ledger`): the buyer and recipient names and emails, the message, the amounts and every change of value. Cards are deleted with their ledger `retention_giftcard_years` years (6 by default) after they expire or are used up or voided; a card that was never paid is deleted after 2 days. The card code and the card page link are stored only as HMAC hashes; the link and the code are also kept sealed so the delivery email and the card page can show them.
+- Gift cards (`tb_gift_cards`) and their ledger lines (`tb_gift_ledger`): the buyer and recipient names and emails, the message, the amounts and every change of value. Cards are deleted with their ledger `retention_giftcard_years` years (6 by default) after they expire or are used up or voided; a card that was never paid is deleted after 4 days (one whose payment did not match its amount is kept for the owner). The card code and the card page link are stored only as HMAC hashes; the link and the code are also kept sealed so the delivery email and the card page can show them.
 
 ## Limits
 

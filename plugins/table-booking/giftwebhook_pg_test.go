@@ -98,6 +98,20 @@ func TestGiftPaidReplayPG(t *testing.T) {
 	}
 }
 
+func TestGiftLateOnSweptCardLoggedPG(t *testing.T) {
+	e := openPG(t)
+	id, session := boughtGift(t, e)
+	seed(t, e, `DELETE FROM tb_gift_cards WHERE id = $1`, id)
+	if _, out := (giftDone{Event: "evt_late", Session: session, Gift: id, Total: 5000}).post(t); out != `{"status":"ignored"}` {
+		t.Fatalf("late payment: %s", out)
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if len(e.errLogs) != 1 || !strings.Contains(e.errLogs[0], "gift_paid_unknown") {
+		t.Errorf("error logs %q", e.errLogs)
+	}
+}
+
 func TestGiftAmountMismatchPG(t *testing.T) {
 	e := openPG(t)
 	id, session := boughtGift(t, e)
@@ -109,6 +123,10 @@ func TestGiftAmountMismatchPG(t *testing.T) {
 		if code, body := d.post(t); code != http.StatusOK || body != `{"status":"gift_mismatch"}` {
 			t.Errorf("%s: %d %s", name, code, body)
 		}
+	}
+	// A mismatch is flagged so the sweep keeps the card.
+	if n := count(t, e, `SELECT count(*) FROM tb_gift_cards WHERE id = $1 AND state = 'pending' AND closed_at IS NOT NULL`, id); n != 1 {
+		t.Error("the mismatched card is not flagged")
 	}
 	if n := count(t, e, `SELECT count(*) FROM tb_gift_cards WHERE id = $1 AND state = 'pending' AND balance_cents = 0 AND valid_until IS NULL`, id); n != 1 {
 		t.Error("a mismatch must leave the card pending")

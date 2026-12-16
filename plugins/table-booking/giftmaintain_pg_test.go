@@ -41,11 +41,13 @@ func TestRetentionPurgePG(t *testing.T) {
 
 func TestPendingSweepPG(t *testing.T) {
 	e := openPG(t)
-	stale := seedAged(t, e, "pending", "NULL", "NULL", "now() - interval '3 days'")
+	stale := seedAged(t, e, "pending", "NULL", "NULL", "now() - interval '5 days'")
 	fresh := seedAged(t, e, "pending", "NULL", "NULL", "now() - interval '1 day'")
+	retry := seedAged(t, e, "pending", "NULL", "NULL", "now() - interval '3 days'")
+	flagged := seedAged(t, e, "pending", "NULL", "now() - interval '5 days'", "now() - interval '9 days'")
 	active := seedAged(t, e, "active", "now() + interval '1 year'", "NULL", "now() - interval '3 days'")
 	batches("giftpending", dropPendingGiftsSQL, batchSize)
-	for id, want := range map[int64]bool{stale: false, fresh: true, active: true} {
+	for id, want := range map[int64]bool{stale: false, fresh: true, retry: true, flagged: true, active: true} {
 		if got := giftExists(t, e, id); got != want {
 			t.Errorf("card %d exists = %v, want %v", id, got, want)
 		}

@@ -3,6 +3,8 @@ package main
 import (
 	"strconv"
 	"strings"
+
+	"hatamoto.dev/sdk"
 )
 
 // Gift card purchases ride the payments webhook: the session names a card
@@ -43,6 +45,17 @@ SELECT jsonb_build_object('ok', EXISTS (SELECT 1 FROM l))`
 // JSON null when there is none.
 const giftStateSQL = `SELECT (SELECT to_jsonb(state) FROM tb_gift_cards WHERE stripe_session_id = $1::text AND id = $2::bigint)`
 
+// flagGiftMismatchSQL ($1 session, $2 card) marks a pending card whose payment
+// disagreed with its row, by setting closed_at, which a pending card has no
+// other use for; the unpaid sweep keeps it.
+const flagGiftMismatchSQL = `UPDATE tb_gift_cards SET closed_at = COALESCE(closed_at, now()), updated_at = now()
+ WHERE stripe_session_id = $1::text AND id = $2::bigint AND state = 'pending'`
+
+// logGiftError writes one error line for a paid purchase the owner must look at.
+func logGiftError(what string, giftID int64) {
+	_ = callHost(sdk.FnLog, map[string]any{"level": "error", "message": "table-booking " + what + " for gift card " + strconv.FormatInt(giftID, 10)}, nil)
+}
+
 // giftPaid settles a paid purchase and returns the outcome: gift_paid, gift_repeat
 // (the card is already past pending) or gift_mismatch (amount or currency
 // differ from the row: the card stays pending for the owner to look at, and
@@ -63,8 +76,14 @@ func giftPaid(months int, sessionID string, giftID, amountTotal int64, currency,
 	}
 	switch {
 	case state == nil:
+		// Paid, but our row is gone (or is another one's): the money is taken.
+		logGiftError("gift_paid_unknown: a paid purchase has no card", giftID)
 		return "ignored", nil
 	case *state == "pending":
+		if err := dbExec(flagGiftMismatchSQL, sessionID, giftID); err != nil {
+			return "", err
+		}
+		logGiftError("gift_mismatch: a paid purchase differs from its card", giftID)
 		return "gift_mismatch", nil
 	}
 	return "gift_repeat", nil

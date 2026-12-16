@@ -4,9 +4,12 @@ package main
 // how many rows it removed, in the shape batches expects.
 
 // dropPendingGiftsSQL ($1 batch) deletes the cards whose payment never came:
-// pending for more than two days. The state is checked again on the outer
-// DELETE, so a card that was paid after the subselect is never removed.
-const dropPendingGiftsSQL = `WITH d AS (DELETE FROM tb_gift_cards WHERE state = 'pending' AND id IN (SELECT id FROM tb_gift_cards WHERE state = 'pending' AND created_at < now() - interval '2 days' LIMIT $1::int) RETURNING 1)
+// pending for more than four days, which outlasts the three days Stripe
+// retries a webhook that failed, so a payment still on its way finds its card.
+// A card flagged by an amount mismatch (closed_at set, see flagGiftMismatch)
+// is never removed: the owner looks at it. The state is checked again on the
+// outer DELETE, so a card that was paid after the subselect is never removed.
+const dropPendingGiftsSQL = `WITH d AS (DELETE FROM tb_gift_cards WHERE state = 'pending' AND id IN (SELECT id FROM tb_gift_cards WHERE state = 'pending' AND closed_at IS NULL AND created_at < now() - interval '4 days' LIMIT $1::int) RETURNING 1)
 SELECT jsonb_build_object('n', (SELECT count(*) FROM d))`
 
 // purgeGiftsSQL ($1 years, $2 batch) deletes the cards that ended more than
