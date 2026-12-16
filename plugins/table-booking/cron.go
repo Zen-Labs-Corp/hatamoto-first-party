@@ -1,13 +1,90 @@
 package main
 
 import (
+	"time"
+
 	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
 )
 
 func init() {
-	// Both jobs are declared now so the manifest equals the contract; they do
-	// nothing until later phases give them work.
-	guest.OnCron("maintain", func(sdk.CronEvent) error { return nil })
-	guest.OnCron("mail", func(sdk.CronEvent) error { return nil })
+	guest.OnCron("maintain", func(sdk.CronEvent) error { return maintain() })
+	guest.OnCron("mail", func(sdk.CronEvent) error { return runMail() })
+}
+
+const (
+	mailBudget  = 8 * time.Second // of the 10 s cron limit
+	mailPerRun  = 20
+	batchSize   = 500
+	maxBatches  = 5
+	lapsedBatch = 100
+)
+
+// dietRetentionSQL ($1 days, $2 batch) deletes the dietary note of bookings
+// whose visit was more than $1 days ago.
+const dietRetentionSQL = `WITH u AS (UPDATE tb_bookings SET diet_sealed = NULL
+  WHERE id IN (SELECT id FROM tb_bookings WHERE diet_sealed IS NOT NULL AND starts_at < now() - make_interval(days => $1::int) LIMIT $2::int)
+  RETURNING 1) SELECT jsonb_build_object('n', (SELECT count(*) FROM u))`
+
+// dropExpiredSQL ($1 batch) deletes the bookings of holds that lapsed more
+// than a day ago.
+const dropExpiredSQL = `WITH d AS (DELETE FROM tb_bookings WHERE id IN (SELECT id FROM tb_bookings WHERE status = 'expired'
+  AND updated_at < now() - interval '1 day' LIMIT $1::int) RETURNING 1) SELECT jsonb_build_object('n', (SELECT count(*) FROM d))`
+
+// dropTokensSQL ($1 batch) deletes the used form tokens past their expiry and
+// the unsent at-most-once mail whose send began a day ago.
+const dropTokensSQL = `WITH t AS (DELETE FROM tb_meta WHERE key IN (SELECT key FROM tb_meta WHERE key LIKE 'ft:%' AND expires_at < now() LIMIT $1::int) RETURNING 1),
+m AS (DELETE FROM tb_mail_queue WHERE id IN (SELECT id FROM tb_mail_queue WHERE at_most_once AND sending_at < now() - interval '1 day' LIMIT $1::int) RETURNING 1)
+SELECT jsonb_build_object('n', (SELECT count(*) FROM t) + (SELECT count(*) FROM m))`
+
+// batches runs a statement that answers how many rows it changed until a run
+// changes fewer than the batch or maxBatches ran.
+func batches(step, sql string, args ...any) {
+	for range maxBatches {
+		var out struct {
+			N int `json:"n"`
+		}
+		if err := dbJSON(sql, &out, args...); err != nil {
+			logStep(step, err)
+			return
+		}
+		if out.N < batchSize {
+			return
+		}
+	}
+}
+
+// runMail is the mail cron: release lapsed holds, queue the due reminders and
+// send what is due, within the budget. A step that fails is logged and the
+// next one still runs.
+func runMail() error {
+	deadline := now().Add(mailBudget)
+	if _, err := releaseLapsed(lapsedBatch); err != nil {
+		logStep("release", err)
+	}
+	if s, err := readEngineSettings(); err != nil {
+		logStep("settings", err)
+	} else if _, err := queueReminders(s); err != nil {
+		logStep("reminders", err)
+	}
+	if err := drainMail(deadline, mailPerRun); err != nil {
+		logStep("mail", err)
+	}
+	return nil
+}
+
+// maintain is the hourly cron: release lapsed holds and clear what is past
+// its keeping time.
+func maintain() error {
+	if _, err := releaseLapsed(lapsedBatch); err != nil {
+		logStep("release", err)
+	}
+	if s, err := readEngineSettings(); err != nil {
+		logStep("settings", err)
+	} else {
+		batches("diet", dietRetentionSQL, s.DietDays, batchSize)
+	}
+	batches("expired", dropExpiredSQL, batchSize)
+	batches("tokens", dropTokensSQL, batchSize)
+	return nil
 }

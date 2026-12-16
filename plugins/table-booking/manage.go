@@ -379,8 +379,8 @@ func serveCancel(r sdk.HTTPRequest) sdk.HTTPResponse {
 // afterCancel and afterChange run once a booking is cancelled or changed; the
 // mail part delivers the mail now instead of waiting for the cron.
 var (
-	afterCancel = func(bookingID int64) {}
-	afterChange = func(bookingID int64) {}
+	afterCancel = deliverBooking(mailCancel)
+	afterChange = deliverBooking(mailChange)
 )
 
 // serveChange is POST /my-booking/change.

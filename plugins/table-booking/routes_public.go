@@ -20,7 +20,7 @@ const (
 
 // afterConfirm runs once a booking is confirmed; the mail part delivers the
 // confirmation mail now instead of waiting for the cron.
-var afterConfirm = func(bookingID int64) {}
+var afterConfirm = deliverBooking(mailConfirm)
 
 func init() {
 	publicRoute("GET /slots", serveSlots)
