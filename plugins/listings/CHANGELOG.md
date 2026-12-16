@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.0
+
+- Reviews: a visitor writes a review of an entry (1 to 5 stars, a text, the month of the visit, a name and an address that is never shown) and confirms it with a link in a mail. One review per entry and address. `review_hold` (`first`, `all` or `none`) decides which confirmed reviews wait for the owner; the author edits or deletes the review from a manage link in the same mail (editing needs a page with the section `contributor_dashboard`, otherwise the manage link deletes only).
+- A manager of an entry replies once to a published review (a second post edits the reply). A manager cannot remove or hide a review.
+- Reports: anyone can report a review or a reply. Only the owner removes: the Reviews and Reports tabs hold what waits, and every decision is mailed to the reporter and the author with the written reasons, or a request for proof.
+- Ratings fill the index: `rating_avg` and `rating_count` are written when a review is published, edited or removed, after a re-index and by the hourly job, so cards, the block and `aggregateRating` agree (one rounding everywhere). Entry JSON-LD also carries up to 5 `review` items (the newest published ones, never an address).
+- New settings `review_hold`, `review_min_chars`, `review_max_chars`, `review_confirm_hours` and `reviews_per_visitor_day`; the other caps are fixed: 3 reviews a day per address, 20 per entry, 20 per network, 300 for the site when the host gives no visitor key, 10 reports a day per address and per visitor.
+- New template funcs `rating` (`<average>;<count>`) and `reviews` (JSON for the block and the newest reviews; at most 50 items and 56 KiB), new plain sections `listing_reviews` and `latest_reviews` and the partial `listing_reviews`.
+- New hourly cron job `reviews` (every hour): deletes reviews never confirmed after 7 days, removed reviews and decided reports after 12 months and day counters after 2 days, and re-derives every rating. A deleted entry loses its reviews.
+- 10 new routes: `POST /r/new`, `GET /r/confirm/{token}`, `GET` and `POST /r/manage/{token}`, `POST /r/report`, `POST /c/reply/{review}`, `GET /admin/reviews`, `POST /admin/reviews/{id}/{action}`, `GET /admin/reports` and `POST /admin/reports/{id}/{action}`. Seven new mails (confirm, owner notices, report acknowledgement, removal, decision, proof request).
+- Adds migration `104`. It creates the tables `lst_reviews`, `lst_review_replies`, `lst_review_reports` and `lst_review_limits`.
+- No new permission.
+
 ## 0.10.0
 
 - Paid placements: a business that manages an entry can buy a labelled, capped featured spot of a category, an area or the site front page through hosted Stripe Checkout. Spots are held race-safe (one buyer wins the last spot), start when the Stripe webhook confirms the payment, end after the plan's days and do not renew; one reminder mail goes out `reminder_days` before the end.

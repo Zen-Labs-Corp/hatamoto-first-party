@@ -621,3 +621,76 @@ The manifest has 8 sections after this part, the host maximum, and 6 cron jobs.
 4. An entry that is unpublished or in a hidden or archived status is not shown while it is paused; the spot keeps counting down.
 5. Themes must set `text.ranking_path` so "How results are ranked" is shown with every list that can show a featured block.
 6. Every placement statement takes the clock from the plugin (a bound timestamp), never from SQL `now()`.
+
+## 23. Reviews and reports
+
+Phase `reviews`; these rows add to sections 5, 6, 7, 10, 11 and 12. Names follow the shared directory contract. Words are neutral: "review", "reply", "report", "entry", "reviewer", "manager".
+
+### Routes
+
+The manifest has 47 routes after this part (37 before). Public routes carry no roles; admin routes are owner only.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `POST /r/new` | form `e`, `stars`, `text`, `month`, `name`, `email`, `declare` | reviews | public; stores an unconfirmed review and mails the confirm and manage links; a second review for the same entry and address answers the same page and sends nothing |
+| `GET /r/confirm/{token}` | `go` | reviews | public; without `go` it only checks the token and offers a link with `go`; only the `go` request confirms and applies `review_hold` |
+| `GET /r/manage/{token}` | public | reviews | checks the token and answers 303 to the learned dashboard page with a signed value `t` of kind `rmanage`; without a known page it answers a delete-only page |
+| `POST /r/manage/{token}` | form `action` `save` or `delete`, `stars`, `text`, `month`, `name` | reviews | `{token}` is the signed `rmanage` value, never the mail token; `save` re-validates, `delete` removes the row |
+| `POST /r/report` | form `review`, `target`, `reason`, `details`, `email`; `b`, `c` from the dashboard | reviews | public; a signed-in manager of the entry (session and `c`) marks the report `from_manager` |
+| `POST /c/reply/{review}` | form `text`, `b`, `c` | reviews | a manager with an approved claim on the entry; the review must be published; a second post edits the reply |
+| `GET /admin/reviews` | `page` | reviews | owner only; held reviews, masked address |
+| `POST /admin/reviews/{id}/{action}` | `publish`, `remove` | reviews | owner only; `remove` needs `reasons` of 10 to 2000 characters; 409 `This review changed; reload.` when the state differs |
+| `GET /admin/reports` | `page` | reviews | owner only; open and asked reports, masked address |
+| `POST /admin/reports/{id}/{action}` | `keep`, `ask-proof`, `remove` | reviews | owner only; `keep` and `remove` need `reasons`; 409 `This report changed; reload.` |
+
+### Settings
+
+The manifest has 67 settings after this part (62 before).
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| setting `review_hold` | `first`, `all` or `none`, default `first` | reviews | which confirmed reviews wait for the owner |
+| setting `review_min_chars` | integer 1 to 500, default 50 | reviews | fewest characters of a review |
+| setting `review_max_chars` | integer 100 to 4000, default 2000 | reviews | most characters; a value below the minimum resets both |
+| setting `review_confirm_hours` | integer 1 to 168, default 24 | reviews | life of the confirm link |
+| setting `reviews_per_visitor_day` | integer 1 to 50, default 3 | reviews | reviews one visitor can submit per day |
+
+### Cron, funcs, sections, partial
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| cron `reviews` | every `1h` | reviews | the retention rules of the tables below and the rating re-derivation |
+| func `rating` | `rating <entry id>` gives `<average>;<count>` | reviews | plain text; the average has one decimal; an empty string when the count is 0 or the entry is not indexed; reads `lst_entries` |
+| func `reviews` | `reviews "entry" <entry id>` and `reviews "latest" <n>` | reviews | JSON; `entry` gives the entry name, `rating` (`avg`, `count`, `stars`), up to 50 `items` newest first and at most 56 KiB, `more` and `form` (`min`, `max`, `months`); `latest` gives up to 12 newest published reviews with `href`; never an address |
+| section `listing_reviews` | content `entry`; `text.review_policy_path`, `text.content_rules_path` | reviews | plain, cached, not in `render_page`; the review block of an entry |
+| section `latest_reviews` | prop `limit` (default 6, at most 12) | reviews | plain, cached, not in `render_page`; the newest reviews of the site; nothing when there are none |
+| partial `plugin/listings/listing_reviews` | input: the entry id, or a map with `id` | reviews | the block the section wraps |
+| kv key `review_dash_path` | the path of a page that holds `contributor_dashboard` | reviews | learned when `render.page` fills that section; written only when it changes; checked again before redirecting |
+
+### Tables (migration `104_reviews.sql`)
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `lst_reviews` | `id`, `entity_id`, `stars`, `body`, `visit_month`, `public_name`, `email`, `declared`, `status`, `confirm_hash` (unique), `confirm_expires_at`, `manage_hash` (unique), `removed_reasons`, `created_at`, `confirmed_at`, `published_at`, `edited_at`, `removed_at` | reviews | one live review per entry and lower-cased address (unique index); unconfirmed rows go after 7 days, removed rows 12 months after the removal |
+| `lst_review_replies` | `review_id` (primary key), `contributor_id`, `body`, `created_at`, `edited_at` | reviews | one reply per review; goes with the review |
+| `lst_review_reports` | `id`, `review_id`, `target`, `reporter_email`, `from_manager`, `reason`, `details`, `status`, `reasons`, `decided_by`, `decided_at`, `created_at` | reviews | one open report per review, target and address; decided rows go after 12 months |
+| `lst_review_limits` | `key_hash`, `kind`, `day`, `count` (primary key `kind`, `key_hash`, `day`) | reviews | daily counters; deleted after 2 days |
+| `lst_entries.rating_avg`, `lst_entries.rating_count` | written by this part | reviews | the average of the published reviews and their number |
+
+### Notes
+
+Deviations from the brief and choices that follow from the host, each one deliberate.
+
+1. The kit contract wins over the brief (decisions D6 to D9): the five settings above, no policy-page settings, the cron `reviews`, the func `rating` as plain text and the extra func `reviews` for the block.
+2. Fixed caps, not settings (D7): 3 reviews a day per address, 20 per entry, 20 per network, 300 for the site when the host gives no visitor key; reports 10 a day per address and 10 per visitor.
+3. Version `0.10.0` is set by this part; the release is a separate step.
+4. The host serves plugin route HTML under a `sandbox` content policy, so a route page has no form. `GET /r/manage/{token}` therefore redirects to the learned dashboard page (D12) and `POST /r/manage/{token}` takes the signed view, never the mail token. With no dashboard page known the route page offers a delete link only.
+5. `POST /r/new` and `GET /r/confirm/{token}` answer small status pages with a link back to the entry (D13), because the block is cached and cannot show per-visitor state. They never redirect with a `t` value.
+6. Confirming takes two steps (D14): the mailed link only checks the token, the link inside the page (a signed value valid 15 minutes) confirms, because mail scanners follow the first link.
+7. The review text is an `<input type="text">`, not a `<textarea>` (D16): the host refuses `<textarea>` in plugin templates unless the owner granted `site.scripts`.
+8. One rounding for every average (D17): one decimal, half up, for cards, the func, the block and `aggregateRating`.
+9. Reviews have no foreign key to `lst_entries` (D18): an unpublished entry loses its index row and keeps its reviews; a deleted entry loses them, with their replies and reports.
+10. A report can target a review or its reply (D20). Removing a reply deletes it; removing a review sets `removed`. A report from a signed-in manager is marked `from_manager`.
+11. For `review_hold` `first`, an address is new when it has no published review on the site (D19).
+12. The host runs one statement per call and refuses advisory locks; every caps check, confirm and owner action is one statement. Every expiry is decided by the database clock; the Go clock is used only for the expiry inside signed values.
+13. Admin lists show addresses masked everywhere; the full address is used only for mail. No address, hash or token is logged.
