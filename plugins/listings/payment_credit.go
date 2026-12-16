@@ -1,0 +1,144 @@
+package main
+
+import (
+	"encoding/json"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// creditMemoTTL is how long the last example of an instance is reused.
+const creditMemoTTL = 10 * time.Second
+
+// creditMemo keeps the last example of this instance for 10 s, so the ~16
+// calls of one render make one settings read and one row read.
+type creditMemo struct {
+	key      string
+	at       time.Time
+	ok       bool
+	ex       creditExample
+	currency string
+	terms    []int
+	lo, hi   int64
+}
+
+var lastCredit creditMemo
+
+// wholeNumber reads a JSON number or a digit string without a fraction.
+func wholeNumber(raw json.RawMessage) (int64, bool) {
+	t := strings.Trim(strings.TrimSpace(string(raw)), `"`)
+	if t == "" || t == "null" {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(t, 10, 64)
+	return n, err == nil
+}
+
+// creditField is one field of the finance example of an entry (id) or of a
+// price given in whole units. Any hidden example gives "".
+func creditField(id, field string, price json.RawMessage, index int) string {
+	m := creditExampleOf(id, price)
+	if !m.ok {
+		return ""
+	}
+	ex, cur := m.ex, m.currency
+	units := func(minor int64) string { return strconv.FormatInt(minor/100, 10) }
+	optional := func(minor int64) string {
+		if minor == 0 {
+			return ""
+		}
+		return formatMinor(minor, cur)
+	}
+	switch field {
+	case "credit_show":
+		return "1"
+	case "credit_price":
+		return formatMinor(ex.PriceMinor, cur)
+	case "credit_deposit":
+		return formatMinor(ex.DepositMinor, cur)
+	case "credit_amount":
+		return formatMinor(ex.CreditMinor, cur)
+	case "credit_monthly":
+		return formatMinor(ex.Regular, cur)
+	case "credit_fees":
+		return formatMinor(ex.FeesMinor, cur)
+	case "credit_total":
+		return formatMinor(ex.TotalPayable, cur)
+	case "credit_last":
+		return optional(ex.Last)
+	case "credit_final":
+		return optional(ex.FinalMinor)
+	case "credit_months":
+		return strconv.Itoa(ex.Months)
+	case "credit_count":
+		return strconv.Itoa(ex.RegularCount)
+	case "credit_rate":
+		return percentText(ex.RateBP)
+	case "credit_apr":
+		return percentText(ex.APRbp)
+	case "credit_deposit_input":
+		return units(ex.DepositMinor)
+	case "credit_deposit_min":
+		return units(m.lo)
+	case "credit_deposit_max":
+		return units(m.hi)
+	case "credit_price_input":
+		return units(ex.PriceMinor)
+	case "credit_term":
+		if index >= 0 && index < len(m.terms) {
+			return strconv.Itoa(m.terms[index])
+		}
+	}
+	return ""
+}
+
+// creditExampleOf returns the memo for this call, building it when the last
+// one is older than the TTL or belongs to another entry or price.
+func creditExampleOf(id string, price json.RawMessage) creditMemo {
+	key := id + "|" + string(price)
+	if lastCredit.key == key && now().Sub(lastCredit.at) < creditMemoTTL {
+		return lastCredit
+	}
+	m := creditMemo{key: key, at: now()}
+	m.build(id, price)
+	lastCredit = m
+	return m
+}
+
+func (m *creditMemo) build(id string, price json.RawMessage) {
+	s, ok := readSettings()
+	if !ok || !s.CreditAPRSet {
+		return
+	}
+	var minor int64
+	m.currency = s.Currency
+	if id != "" {
+		e, ok := payRow(id, s)
+		if !ok || e.PriceMinor == nil || *e.PriceMinor < 1 || e.onRequest() {
+			return
+		}
+		if p := attrText(e.Period); p != "" && p != "none" {
+			return
+		}
+		minor = *e.PriceMinor
+		if e.Currency != "" {
+			m.currency = e.Currency
+		}
+	} else {
+		units, ok := wholeNumber(price)
+		if !ok || units < 1 || units > maxCreditPriceMinor/100 {
+			return
+		}
+		minor = units * 100
+	}
+	choice, ok := creditDefaults(minor, s)
+	if !ok {
+		return
+	}
+	lo, hi, _ := depositBounds(minor, s)
+	ex, ok := creditMaths(minor, choice.DepositMinor, choice.Months, creditTermsOf(s))
+	if !ok {
+		return
+	}
+	m.ok, m.ex, m.terms, m.lo, m.hi = true, ex, s.CreditTerms, lo, hi
+}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"strconv"
+	"strings"
 
 	"hatamoto.dev/sdk/guest"
 )
@@ -108,14 +109,30 @@ func paymentFunc(args []json.RawMessage) (out string, err error) {
 			out, err = "", nil
 		}
 	}()
-	if len(args) < 1 || len(args) > 2 {
+	if len(args) < 1 || len(args) > 4 {
 		return "", nil
 	}
 	var id, field string
 	if json.Unmarshal(args[0], &id) != nil {
 		return "", nil
 	}
-	if len(args) == 2 && json.Unmarshal(args[1], &field) != nil {
+	if len(args) >= 2 && json.Unmarshal(args[1], &field) != nil {
+		return "", nil
+	}
+	if strings.HasPrefix(field, "credit_") {
+		var price json.RawMessage
+		index := -1
+		if len(args) >= 3 {
+			price = args[2]
+		}
+		if len(args) == 4 {
+			if n, ok := wholeNumber(args[3]); ok {
+				index = int(n)
+			}
+		}
+		return creditField(id, field, price, index), nil
+	}
+	if len(args) > 2 {
 		return "", nil
 	}
 	s, ok := readSettings()
