@@ -84,6 +84,22 @@
     },
     {
       "method": "GET",
+      "path": "/admin/geocode",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/geocode/{id}",
+      "roles": [
+        "owner",
+        "editor"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/ics/{token}",
       "public": true
     }

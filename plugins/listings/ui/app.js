@@ -1,4 +1,4 @@
-// Listings admin page: the Inventory and Enquiries tabs.
+// Listings admin page: the Inventory, Enquiries and Map tabs.
 // It runs in a sandboxed iframe and reaches the plugin only through the
 // hatamoto bridge. Text is set with textContent or value, never as markup.
 // The frame cannot download, so the CSV address is shown in a field that
@@ -45,6 +45,13 @@ const STRINGS = {
   yesterday: "Yesterday",
   question: "Question",
   offer: "Offer",
+  geocoderLine: (g, key, host) => `Geocoder: ${g}${g === "off" ? "" : key ? ", key set" : ", no key"}${host ? `, requests identify ${host}` : ""}`,
+  mapCounts: (q, w, m, o) => `${q} queued, ${w} waiting for a retry, ${m} not found. Office: ${o}.`,
+  mapEmpty: "Nothing is waiting.",
+  retry: "Retry",
+  queueAll: "Queue all",
+  queuedN: (n) => `Queued ${n}`,
+  states: { queued: "Queued", waiting: "Waiting", missed: "Not found" },
 };
 
 const STATUS_LABELS = { new: "New", contacted: "Contacted", booked: "Appointment booked", closed: "Closed" };
@@ -412,19 +419,62 @@ $("#enq-export").addEventListener("click", () => {
   $("#enq-csv").hidden = false;
 });
 
+// ---- Map tab ----
+
+let mapLoaded = false;
+
+async function queueGeocode(id) {
+  try {
+    const ans = await api("POST", `/admin/geocode/${id}`);
+    say(STRINGS.queuedN(ans.queued));
+    await loadMap();
+  } catch (e) {
+    say(e.message, true);
+  }
+}
+
+async function loadMap() {
+  let data;
+  try {
+    data = await api("GET", "/admin/geocode");
+  } catch (e) {
+    say(e.message, true);
+    return;
+  }
+  mapLoaded = true;
+  $("#map-geocoder").textContent = STRINGS.geocoderLine(data.geocoder, data.key_set, data.ua_host);
+  $("#map-counts").textContent = STRINGS.mapCounts(data.queued, data.waiting, data.missed, data.office);
+  const rows = data.rows || [];
+  if (rows.length === 0) {
+    $("#map-rows").replaceChildren(el("tr", {}, el("td", { colSpan: 5, className: "muted", textContent: STRINGS.mapEmpty })));
+    return;
+  }
+  $("#map-rows").replaceChildren(...rows.map((r) => el("tr", {},
+    cell(r.name || r.entity_id),
+    cell(STRINGS.states[r.state] || r.state),
+    cell(String(r.attempts)),
+    cell(r.next_at ? whenLabel(r.next_at) : STRINGS.dash),
+    cell(button(STRINGS.retry, () => queueGeocode(r.entity_id))),
+  )));
+}
+
+$("#map-queue-all").addEventListener("click", () => queueGeocode("all"));
+
 // ---- Tabs ----
 
 function showTab(name) {
-  for (const t of ["inventory", "enquiries"]) {
+  for (const t of ["inventory", "enquiries", "map"]) {
     $(`#panel-${t}`).hidden = t !== name;
     $(`#tab-${t}`).classList.toggle("active", t === name);
   }
   say("");
   if (name === "enquiries" && !enquiriesLoaded) return loadEnquiries();
+  if (name === "map" && !mapLoaded) return loadMap();
 }
 
 $("#tab-inventory").addEventListener("click", () => showTab("inventory"));
 $("#tab-enquiries").addEventListener("click", () => showTab("enquiries"));
+$("#tab-map").addEventListener("click", () => showTab("map"));
 
 const started = hatamoto.ready.then(load);
 

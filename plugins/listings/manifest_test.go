@@ -152,7 +152,7 @@ func TestManifest(t *testing.T) {
 	wantRoutes := []string{
 		"GET /admin/status", "GET /admin/inventory", "GET /admin/inventory.csv",
 		"GET /admin/enquiries", "POST /admin/enquiries/{id}/status", "POST /admin/enquiries/{id}/confirm",
-		"GET /admin/enquiries.csv", "GET /ics/{token}",
+		"GET /admin/enquiries.csv", "GET /admin/geocode", "POST /admin/geocode/{id}", "GET /ics/{token}",
 	}
 	var gotRoutes []string
 	for _, r := range m.Routes {
