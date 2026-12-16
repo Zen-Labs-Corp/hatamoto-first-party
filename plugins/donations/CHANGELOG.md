@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- Fix: the all-gifts CSV download always failed, because the query named the marketing column twice. The file now lists each gift's own marketing choice.
+
 ## 0.1.1
 
 - Shorter plugin description so the plugin can be listed in the directory. No other change.

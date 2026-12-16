@@ -326,10 +326,10 @@ func giftsCSV(rows []csvGift, maxBytes int) (string, bool, error) {
 
 // giftsCSVSQL returns up to 500 gifts with an id above $1, oldest first.
 const giftsCSVSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x.id, 'when', x.at, 'first_name', x.first_name,
-  'last_name', x.last_name, 'email', COALESCE(x.email, ''), 'marketing', COALESCE(x.marketing_consent, false),
+  'last_name', x.last_name, 'email', COALESCE(x.email, ''), 'marketing', x.marketing_consent,
   'amount_minor', x.amount_minor, 'currency', x.currency, 'to', x.designation_label, 'status', x.status,
   'refunded_minor', x.refunded_minor, 'tribute', x.tribute_name) ORDER BY x.id), '[]'::jsonb)
-FROM (SELECT g.*, COALESCE(g.paid_at, g.created_at) AS at, d.email, d.marketing_consent
+FROM (SELECT g.*, COALESCE(g.paid_at, g.created_at) AS at, d.email
   FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id
   WHERE g.id > $1::bigint ORDER BY g.id LIMIT 500) x`
 
