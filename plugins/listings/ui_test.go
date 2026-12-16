@@ -189,3 +189,41 @@ func mustRead(t *testing.T, name string) []byte {
 	}
 	return b
 }
+
+// A panel section that is never closed swallows the panels after it: they end
+// up inside a hidden panel and never show. Every tag must balance and every
+// panel-* section must sit at the same depth.
+func TestUIPanelsAreSiblings(t *testing.T) {
+	tag := regexp.MustCompile(`(?s)<!--.*?-->|<(/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*)>`)
+	void := map[string]bool{"input": true, "meta": true, "link": true, "br": true, "img": true, "hr": true}
+	var stack []string
+	depth := map[string]int{}
+	for _, m := range tag.FindAllStringSubmatch(readUI(t, "index.html"), -1) {
+		if m[2] == "" || void[strings.ToLower(m[2])] || strings.HasSuffix(m[3], "/") {
+			continue
+		}
+		name := strings.ToLower(m[2])
+		if m[1] == "/" {
+			if len(stack) == 0 || stack[len(stack)-1] != name {
+				t.Fatalf("</%s> closes %v", name, stack)
+			}
+			stack = stack[:len(stack)-1]
+			continue
+		}
+		if id := regexp.MustCompile(`\bid="(panel-[a-z]+)"`).FindStringSubmatch(m[3]); name == "section" && id != nil {
+			depth[id[1]] = len(stack)
+		}
+		stack = append(stack, name)
+	}
+	if len(stack) != 0 {
+		t.Errorf("unclosed tags: %v", stack)
+	}
+	if len(depth) < 5 {
+		t.Fatalf("found %d panels", len(depth))
+	}
+	for id, d := range depth {
+		if d != depth["panel-map"] {
+			t.Errorf("%s is at depth %d, panel-map at %d: a panel is not closed", id, d, depth["panel-map"])
+		}
+	}
+}
