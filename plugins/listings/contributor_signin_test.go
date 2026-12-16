@@ -238,3 +238,22 @@ func TestContributorRoutesAreDispatched(t *testing.T) {
 		t.Error("POST /c/link/{token} is routed")
 	}
 }
+
+// A site with no page at alerts_path can still sign contributors in: the
+// origin comes from the page the form was on.
+func TestSigninOriginComesFromTheFormPage(t *testing.T) {
+	h, mm, key := signinHost(t)
+	h.entities = func(fn string, args map[string]any) (string, error) {
+		if args["path"] == "/account" {
+			return `{"id":"p1","url":"https://shop.example/account"}`, nil
+		}
+		return "", &sdk.HostError{Code: sdk.ErrNotFound, Message: "not found"}
+	}
+	r := serveSignin(contributorFormReq("/c/signin", url.Values{"email": {"jo@example.com"}, "b": {signedBack(t, key)}}, nil))
+	if _, v := viewOf(t, key, location(t, r)); v.M != "sent" {
+		t.Fatalf("view %+v", v)
+	}
+	if len(mm.sent) != 1 || !strings.Contains(mm.sent[0].Text, "https://shop.example/p/listings/c/link/") {
+		t.Fatalf("mail %+v", mm.sent)
+	}
+}

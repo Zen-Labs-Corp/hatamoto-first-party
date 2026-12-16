@@ -53,6 +53,26 @@ func signinLimits(key []byte, r sdk.HTTPRequest, email string, s settings) (unde
 	return true, nil
 }
 
+// signinOrigin is the site origin for the link: read from the page the form was
+// on (it exists, it was just rendered and signed), else from the alerts page.
+// "" when neither gives an address.
+func signinOrigin(s settings, b back) string {
+	for _, path := range []string{b.P, s.AlertsPath} {
+		var e struct {
+			URL string `json:"url"`
+		}
+		if path == "" {
+			continue
+		}
+		if err := callHost(sdk.FnEntitiesGet, map[string]any{"path": path}, &e); err == nil {
+			if o := originOf(e.URL); o != "" {
+				return o
+			}
+		}
+	}
+	return ""
+}
+
 // serveSignin is POST /c/signin: it mails a single-use link. Every refusal that
 // depends on the address answers like success.
 func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
@@ -73,7 +93,7 @@ func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return msgBack(key, b, "sent")
 	}
 	s := loadSettings()
-	origin := siteOrigin(s)
+	origin := signinOrigin(s, b)
 	if origin == "" {
 		return msgBack(key, b, "unavailable")
 	}
