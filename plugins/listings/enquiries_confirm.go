@@ -59,7 +59,7 @@ func serveEnquiryConfirm(r sdk.HTTPRequest) sdk.HTTPResponse {
 		Kind         string  `json:"kind"`
 	}
 	err = dbJSON(`UPDATE lst_enquiries SET status = 'booked', confirmed_at = $2::timestamptz, updated_at = now() WHERE id = $1::bigint
- RETURNING jsonb_build_object('submission_id', submission_id, 'form_slug', form_slug, 'entity_id', entity_id)`,
+ RETURNING jsonb_build_object('submission_id', submission_id, 'form_slug', form_slug, 'entity_id', entity_id, 'kind', kind)`,
 		&row, id, at.UTC().Format(time.RFC3339))
 	switch {
 	case err == errNoRows:
