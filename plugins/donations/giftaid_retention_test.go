@@ -10,7 +10,7 @@ import (
 func giftAidCalls(h *fakeHost) []call {
 	var out []call
 	for _, c := range h.dbCalls() {
-		if strings.Contains(c.sql, "giftaid_declarations") {
+		if strings.Contains(c.sql, "giftaid_declarations") && c.sql != dropUnpaidDeclsSQL && c.sql != dropUnpaidDonorsSQL {
 			out = append(out, c)
 		}
 	}

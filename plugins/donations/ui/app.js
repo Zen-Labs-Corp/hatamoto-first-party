@@ -78,6 +78,7 @@ async function loadSummary() {
     const s = await api("/admin/summary");
     $("#fig-today").textContent = `${s.today} ${STRINGS.today}`;
     $("#fig-month").textContent = `${s.month} ${s.month_name}`;
+    if (s.site_address_missing) say(STRINGS.noSiteAddress, true);
     showByDesignation(s);
     fillDestinations(s.destinations || []);
     if (s.can_export) {

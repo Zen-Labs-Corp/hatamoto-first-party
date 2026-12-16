@@ -293,9 +293,52 @@ func TestWebhookRefunds(t *testing.T) {
 	if len(u) != 2 || u[1].args[1] != int64(1000) || u[1].args[2] != false || u[0].args[2] != true {
 		t.Errorf("updates %+v", u)
 	}
+}
+
+// A refund that matches no paid gift (it outran the paid event) is not
+// finalised: 503 so Stripe sends it again, and the claim stays pending.
+func TestWebhookRefundBeforePaidIsRetried(t *testing.T) {
+	h := newHookEnv(t)
 	h.execN["UPDATE gifts SET refunded_minor"] = 0
-	if _, out := hook(t, eventBody("evt_3", "charge.refunded", full)); out != `{"status":"noop"}` {
-		t.Errorf("noop %s", out)
+	full := `{"payment_intent":"pi_test_1","amount_refunded":2500,"refunded":true}`
+	status, out := hook(t, eventBody("evt_1", "charge.refunded", full))
+	if status != 503 || out != `{"status":"unavailable"}` {
+		t.Errorf("%d %s", status, out)
+	}
+	if len(h.stmts("UPDATE stripe_events")) != 0 {
+		t.Error("the claim was finalised")
+	}
+}
+
+// refunded_minor only grows: a late, smaller partial refund cannot lower it.
+func TestMarkRefundKeepsLargestAmount(t *testing.T) {
+	if !strings.Contains(markRefundSQL, "GREATEST(refunded_minor, $2::bigint)") {
+		t.Errorf("markRefundSQL: %s", markRefundSQL)
+	}
+}
+
+func TestFinishEventOnlyFromPending(t *testing.T) {
+	if !strings.Contains(finishEventSQL, "AND outcome = 'pending'") {
+		t.Errorf("finishEventSQL: %s", finishEventSQL)
+	}
+}
+
+// A malformed payment_intent is not sent to the column check: the gift is paid without one.
+func TestWebhookMalformedPaymentIntent(t *testing.T) {
+	h := newHookEnv(t)
+	obj := strings.Replace(sessionObj("paid", 2500, "gbp"), `"payment_intent":"pi_test_1"`, `"payment_intent":"pi_x'; drop"`, 1)
+	if !strings.Contains(obj, "drop") {
+		t.Skip("fixture has another payment_intent shape")
+	}
+	if status, out := hook(t, eventBody("evt_1", paidEvent, obj)); status != 200 || out != `{"status":"paid"}` {
+		t.Fatalf("%d %s", status, out)
+	}
+	if u := h.stmts("WITH g AS (UPDATE gifts SET status = 'paid'"); len(u) != 1 || u[0].args[2] != "" {
+		t.Errorf("paid update %+v", u)
+	}
+	badRefund := `{"payment_intent":"pi_x'; drop","amount_refunded":1,"refunded":true}`
+	if _, out := hook(t, eventBody("evt_2", "charge.refunded", badRefund)); out != `{"status":"ignored"}` {
+		t.Errorf("refund %s", out)
 	}
 }
 
@@ -365,7 +408,7 @@ func TestWebhookBodyHasNoSecretOrEmail(t *testing.T) {
 
 // A paid gift applies its stored consent to the donor in the same statement.
 func TestWebhookAppliesConsentOnPayment(t *testing.T) {
-	if !strings.Contains(markPaidSQL, "UPDATE donors SET marketing_consent = true") || !strings.Contains(markPaidSQL, "g.marketing_consent") {
+	if !strings.Contains(markPaidSQL, "marketing_consent = donors.marketing_consent OR g.marketing_consent") || !strings.Contains(markPaidSQL, "g.marketing_consent") {
 		t.Errorf("markPaidSQL must apply the gift's consent: %s", markPaidSQL)
 	}
 }

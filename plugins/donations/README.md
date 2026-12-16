@@ -88,7 +88,7 @@ Both keys are stored write-only: the settings form never shows them again.
 
 `allowed_hosts` also lists checkout.stripe.com and billing.stripe.com because `redirect_hosts` requires it; the plugin never fetches from them. The install and update prompt shows "Sends visitors to other sites: checkout.stripe.com, billing.stripe.com". Card details are entered on Stripe's pages and never reach the site.
 
-The plugin asks for no `site.scripts` and no `client.key`.
+The plugin asks for no `site.scripts` and no `client.key`. The per-visitor limits (5 gifts and 5 manage-link requests per 10 minutes) use the host's visitor key and only apply on a site where the owner has granted `client.key`; the site-wide limits always apply.
 
 ## Data kept
 

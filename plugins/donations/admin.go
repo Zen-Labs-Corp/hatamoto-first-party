@@ -145,6 +145,9 @@ func serveSummary(r sdk.HTTPRequest) sdk.HTTPResponse {
 		"by_designation": byDesignation(s, month),
 		"destinations":   destinations(s),
 	}
+	if siteOrigin() == "" {
+		out["site_address_missing"] = true
+	}
 	if isOwner(r.User) && s.giftAidOn() {
 		var ga struct {
 			Total int64 `json:"total"`

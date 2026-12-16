@@ -50,7 +50,7 @@ func TestUpkeepStepOrder(t *testing.T) {
 			}
 		}
 	}
-	want := "receipt_tries < 5|SET status = 'expired'|paid_at >= $1|SET first_name|UPDATE donors|giftaid_declarations|giftaid_declarations|giftaid_declarations|giftaid_declarations|giftaid_declarations|DELETE FROM stripe_events"
+	want := "receipt_tries < 5|SET status = 'expired'|paid_at >= $1|SET first_name|UPDATE donors|giftaid_declarations|giftaid_declarations|giftaid_declarations|giftaid_declarations|giftaid_declarations|giftaid_declarations|giftaid_declarations|DELETE FROM stripe_events"
 	if strings.Join(order, "|") != want {
 		t.Errorf("order = %v", order)
 	}

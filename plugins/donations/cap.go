@@ -41,3 +41,21 @@ func counterReached(key string, limit, ttl int) (bool, error) {
 	err := callHost(sdk.FnKVSet, map[string]any{"key": key, "value": strconv.Itoa(n + 1), "ttl_seconds": ttl}, nil)
 	return false, err
 }
+
+const (
+	ipCapLimit = 5   // new Checkout sessions per address per window (contract 1.7)
+	ipCapTTL   = 600 // seconds, the window
+)
+
+// ipCapReached counts one use for the visitor behind addrKey in this
+// 10-minute window and reports whether limit uses were already made. The key is
+// the host's pseudonymous address key (the plugin never sees the address). An
+// empty key, which is what a host without the client.key grant sends, is not
+// capped: only the site-wide counter applies then.
+func ipCapReached(prefix, addrKey string, limit int) (bool, error) {
+	if addrKey == "" {
+		return false, nil
+	}
+	window := strconv.FormatInt(now().UTC().Unix()/ipCapTTL, 10)
+	return counterReached(prefix+":"+sha256Hex(addrKey)+":"+window, limit, ipCapTTL)
+}

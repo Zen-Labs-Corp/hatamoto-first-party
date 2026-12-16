@@ -73,7 +73,7 @@ func loadManifest(t *testing.T) manifestFile {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "donations" || m.Version != "0.1.2" {
+	if m.Name != "donations" || m.Version != "0.1.3" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	got := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+\.\d+)\.\d+`).FindStringSubmatch(readFile(t, "go.mod"))
@@ -115,7 +115,7 @@ func TestManifest(t *testing.T) {
 	if !slices.Equal(m.PagePaths, []string{"/donate", "/donate/thanks", "/donate/manage"}) {
 		t.Errorf("page_paths = %v", m.PagePaths)
 	}
-	if !slices.Equal(m.PageQuery, []string{"for", "freq", "amount", "session_id", "t"}) {
+	if !slices.Equal(m.PageQuery, []string{"for", "freq", "amount", "session_id", "t", "first_name", "last_name", "email", "tribute", "news", "gift_aid", "house", "postcode"}) {
 		t.Errorf("page_query = %v", m.PageQuery)
 	}
 	if len(m.Cron) != 1 || m.Cron[0].Name != "upkeep" || m.Cron[0].Every != "6h" {

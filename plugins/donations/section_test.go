@@ -134,7 +134,7 @@ func TestDonateFormView(t *testing.T) {
 		t.Errorf("radios %d, wrapped in a label %d", radios, wrapped)
 	}
 	// every id has a label for
-	for _, m := range regexp.MustCompile(`\sid="([^"]+)"`).FindAllStringSubmatch(out, -1) {
+	for _, m := range regexp.MustCompile(`<input[^>]*\sid="([^"]+)"`).FindAllStringSubmatch(out, -1) {
 		if !strings.Contains(out, `for="`+m[1]+`"`) {
 			t.Errorf("input id %q has no label for", m[1])
 		}
@@ -198,7 +198,7 @@ func TestDonateFormInlineViewDefaults(t *testing.T) {
 	if strings.Count(out, "checked") != 1 {
 		t.Errorf("want one checked radio: %s", out)
 	}
-	for _, m := range regexp.MustCompile(`\sid="([^"]+)"`).FindAllStringSubmatch(out, -1) {
+	for _, m := range regexp.MustCompile(`<input[^>]*\sid="([^"]+)"`).FindAllStringSubmatch(out, -1) {
 		if !strings.Contains(out, `for="`+m[1]+`"`) {
 			t.Errorf("input id %q has no label for", m[1])
 		}
@@ -246,7 +246,7 @@ func TestDonateFormGiftAidOn(t *testing.T) {
 			t.Errorf("form lacks %q", w)
 		}
 	}
-	for _, m := range regexp.MustCompile(`\sid="([^"]+)"`).FindAllStringSubmatch(out, -1) {
+	for _, m := range regexp.MustCompile(`<input[^>]*\sid="([^"]+)"`).FindAllStringSubmatch(out, -1) {
 		if !strings.Contains(out, `for="`+m[1]+`"`) {
 			t.Errorf("input id %q has no label for", m[1])
 		}

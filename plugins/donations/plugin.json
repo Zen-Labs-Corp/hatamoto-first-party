@@ -1,6 +1,6 @@
 {
   "name": "donations",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Donations through Stripe: one-off and monthly gifts to funds and campaigns, goals, Gift Aid, receipts and an owner view of every gift.",
   "sdk": "^0.33",
   "permissions": [
@@ -37,7 +37,15 @@
     "freq",
     "amount",
     "session_id",
-    "t"
+    "t",
+    "first_name",
+    "last_name",
+    "email",
+    "tribute",
+    "news",
+    "gift_aid",
+    "house",
+    "postcode"
   ],
   "ui": {
     "title": "Donations",

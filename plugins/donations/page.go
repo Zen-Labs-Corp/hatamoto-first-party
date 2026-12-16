@@ -66,11 +66,13 @@ func blockField(b sdk.Block, key string) any {
 func placeBlock(p sdk.PageContext, content map[string]any) sdk.PageContext {
 	blocks := append([]sdk.Block(nil), p.Blocks...)
 	content["heading"] = defaultHeading
+	content["h1"] = len(blocks) == 0 // the plugin owns the page heading when its block is the first section
 	for i, b := range blocks {
 		if blockField(b, "anchor") == blockAnchor {
 			if h, ok := blockField(b, "heading").(string); ok && strings.TrimSpace(h) != "" {
 				content["heading"] = h
 			}
+			content["h1"] = i == 0
 			blocks[i] = sdk.Block{ID: b.ID, Type: "donate_form", Title: b.Title, Content: content}
 			p.Blocks = blocks
 			return p
@@ -181,6 +183,13 @@ func formContent(p sdk.PageContext, s settings) map[string]any {
 		}
 	}
 	ga := s.giftAidOn()
+	// A refused post sends the donor's other answers back in the query.
+	fields := map[string]any{}
+	for _, k := range backLinkFields {
+		fields[k] = p.Query[k]
+	}
+	fields["news"] = p.Query["news"] == "on"
+	fields["gift_aid"] = ga && p.Query["gift_aid"] == "on"
 	list := []map[string]any{}
 	for i, pr := range presets {
 		units := strconv.FormatInt(pr.Amount, 10)
@@ -207,6 +216,7 @@ func formContent(p sdk.PageContext, s settings) map[string]any {
 		"freq":            freq,
 		"presets":         list,
 		"other_amount":    other,
+		"fields":          fields,
 		"currency_symbol": sym,
 		"min":             s.Min,
 		"max":             s.Max,
