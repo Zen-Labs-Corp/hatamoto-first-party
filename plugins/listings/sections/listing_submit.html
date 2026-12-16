@@ -2,6 +2,23 @@
 <h2 class="lst-submit-title">{{$l.title}}</h2>
 {{with $l.message}}<p class="lst-submit-message" role="status">{{.}}{{with $l.claim}} <a class="lst-submit-claim" href="{{.href}}">{{.label}}</a>{{end}}</p>{{end}}
 {{with $l.signin}}<p class="lst-submit-signin">{{.text}} <a href="{{.href}}">{{.label}}</a></p>{{end}}
+{{with $l.signin_form}}<form method="post" action="{{.action}}" class="lst-submit-signin-form"><label>{{.email}} <input type="email" name="email" required maxlength="254" autocomplete="email"></label><input type="hidden" name="b" value="{{.b}}"><button type="submit">{{.send}}</button><p class="lst-submit-note">{{.note}}</p></form>{{end}}
+{{with $l.preview}}{{$w := .w}}<dl class="lst-submit-preview">{{range .rows}}<dt>{{.label}}</dt><dd>{{.value}}</dd>{{end}}</dl>
+{{with .send}}<form method="post" action="{{.action}}" class="lst-submit-send"><input type="hidden" name="b" value="{{.b}}"><input type="hidden" name="c" value="{{.c}}"><input type="hidden" name="s" value="{{.s}}"><input type="hidden" name="p" value="{{.p}}"><button type="submit" name="a" value="send">{{$w.send_post}}</button></form>{{end}}
+<h3 class="lst-submit-edit">{{$w.edit_post}}</h3>{{end}}
+{{with $l.post}}{{$w := .w}}<form method="post" action="{{.action}}" class="lst-submit-form">
+<label>{{$w.name}} * <input type="text" name="name" minlength="2" maxlength="120" value="{{.name_value}}"></label>
+{{range .fields}}{{if eq .kind "select"}}<label>{{.label}}{{if .required}} *{{end}} <select name="{{.name}}"><option value="">{{$w.none}}</option>{{range .options}}{{if .selected}}<option value="{{.value}}" selected>{{.label}}</option>{{else}}<option value="{{.value}}">{{.label}}</option>{{end}}{{end}}</select></label>
+{{else if eq .kind "multi"}}{{if .options}}{{$n := .name}}<fieldset><legend>{{.label}}{{if .required}} *{{end}}</legend>{{range .options}}{{if .selected}}<label><input type="checkbox" name="{{$n}}" value="{{.value}}" checked> {{.label}}</label>{{else}}<label><input type="checkbox" name="{{$n}}" value="{{.value}}"> {{.label}}</label>{{end}} {{end}}</fieldset>
+{{else}}<label>{{.label}}{{if .required}} *{{end}} <input type="text" name="{{.name}}" value="{{.value}}" placeholder="{{.hint}}"></label>
+{{end}}{{else if eq .kind "bool"}}{{if .checked}}<label><input type="checkbox" name="{{.name}}" value="1" checked> {{.label}}</label>{{else}}<label><input type="checkbox" name="{{.name}}" value="1"> {{.label}}</label>{{end}}
+{{else if eq .kind "number"}}<label>{{.label}}{{if .required}} *{{end}} <input type="number" name="{{.name}}" value="{{.value}}" max="{{.max}}"></label>
+{{else if eq .kind "date"}}<label>{{.label}}{{if .required}} *{{end}} <input type="date" name="{{.name}}" value="{{.value}}"></label>
+{{else if eq .kind "url"}}<label>{{.label}}{{if .required}} *{{end}} <input type="url" name="{{.name}}" value="{{.value}}" maxlength="2048"></label>
+{{else}}<label>{{.label}}{{if .required}} *{{end}} <input type="text" name="{{.name}}" value="{{.value}}" maxlength="{{.max}}"></label>
+{{end}}{{end}}<input type="hidden" name="b" value="{{.b}}"><input type="hidden" name="c" value="{{.c}}"><input type="hidden" name="s" value="{{.s}}">{{with .p}}<input type="hidden" name="p" value="{{.}}">{{end}}
+<button type="submit" name="a" value="save">{{$w.save}}</button>
+</form>{{end}}
 {{with $l.form}}{{$f := .}}{{$w := .w}}<form method="post" action="{{.action}}" class="lst-submit-form">
 <label>{{$w.name}} <input type="text" name="name" required minlength="2" maxlength="120"></label>
 {{range .categories}}{{if .required}}<label>{{$w.category}} <select name="category" required><option value="">{{$w.none}}</option>{{range .options}}<option value="{{.id}}">{{.name}}</option>{{end}}</select></label>

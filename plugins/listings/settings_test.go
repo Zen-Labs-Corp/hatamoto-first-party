@@ -362,3 +362,26 @@ func TestSettingsSuggestFields(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingsSubmit(t *testing.T) {
+	h := newFakeHost(t)
+	for raw, want := range map[string]struct {
+		hold   string
+		months int
+	}{
+		`{}`:                                   {"first", 24},
+		`{"submit_hold":"every"}`:              {"first", 24},
+		`{"submit_hold":"off"}`:                {"first", 24},
+		`{"submit_hold":""}`:                   {"first", 24},
+		`{"submit_hold":"none"}`:               {"none", 24},
+		`{"submit_hold":"all"}`:                {"all", 24},
+		`{"contributor_retention_months":0}`:   {"first", 24},
+		`{"contributor_retention_months":500}`: {"first", 24},
+		`{"contributor_retention_months":6}`:   {"first", 6},
+	} {
+		h.settings = raw
+		if s := loadSettings(); s.SubmitHold != want.hold || s.RetentionMonths != want.months {
+			t.Errorf("%s: hold %q months %d, want %+v", raw, s.SubmitHold, s.RetentionMonths, want)
+		}
+	}
+}

@@ -13,7 +13,7 @@ func hookCalls(h *fakeHost) []call {
 	var out []call
 	for _, c := range h.calls {
 		switch c.sql {
-		case entryIndexedSQL, openSuggestionSQL, suggestionLiveSQL, linkSubmissionSQL, submissionClaimSQL, approveSQL:
+		case entryIndexedSQL, openSuggestionSQL, suggestionLiveSQL, linkSubmissionSQL, submissionClaimSQL, approveSQL, openUpdatesSQL, dropExpirySQL:
 			continue
 		}
 		out = append(out, c)

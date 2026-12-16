@@ -8,10 +8,10 @@ import (
 )
 
 func TestContributorSweepsPassTheGuard(t *testing.T) {
-	if len(contributorSweeps) != 11 {
-		t.Fatalf("%d sweeps, want 11", len(contributorSweeps))
+	if len(contributorSweeps) != 14 {
+		t.Fatalf("%d sweeps, want 14", len(contributorSweeps))
 	}
-	for _, q := range contributorSweeps {
+	for _, q := range append([]string{retentionSweep}, contributorSweeps...) {
 		assertGuardWords(t, q)
 	}
 }
@@ -22,10 +22,12 @@ func TestOnContributorsLogsOnlyTheStep(t *testing.T) {
 	if err := onContributors(sdk.CronEvent{}); err != nil {
 		t.Fatalf("the job failed: %v", err)
 	}
-	if len(h.dbCalls()) != len(contributorSweeps) {
-		t.Errorf("%d statements ran, want %d", len(h.dbCalls()), len(contributorSweeps))
+	// every sweep, then the retention statement that takes the months as an argument
+	steps := len(contributorSweeps) + 1
+	if len(h.dbCalls()) != steps {
+		t.Errorf("%d statements ran, want %d", len(h.dbCalls()), steps)
 	}
-	if len(h.logs) != len(contributorSweeps) || h.logs[0] != "listings contributors sweep failed: 0" {
+	if len(h.logs) != steps || h.logs[0] != "listings contributors sweep failed: 0" {
 		t.Errorf("logs = %v", h.logs)
 	}
 }

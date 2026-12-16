@@ -3,7 +3,9 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"hatamoto.dev/sdk"
@@ -33,7 +35,17 @@ func onStageStep(st sdk.RunStep) (res sdk.RunStepResult, err error) {
 	case sdk.RunPhaseFetch:
 		return sdk.RunStepResult{}, guest.RunFinish(callHost, nil)
 	case sdk.RunPhaseTransform:
-		return stageTransform()
+		info, err := guest.RunInfo(callHost)
+		if err != nil {
+			return failRun("The run inputs could not be read.")
+		}
+		switch info.Name {
+		case runPublishEntries:
+			return publishTransform()
+		case runStageSuggestion:
+			return stageTransform(info)
+		}
+		return failRun("This run is not known to the plugin.")
 	}
 	return sdk.RunStepResult{}, nil
 }
@@ -48,18 +60,12 @@ func failRun(reason string) (sdk.RunStepResult, error) {
 	return sdk.RunStepResult{}, guest.RunFail(callHost, reason)
 }
 
-func stageTransform() (sdk.RunStepResult, error) {
-	info, err := guest.RunInfo(callHost)
-	if err != nil || info.Name != runStageSuggestion {
-		return failRun("The run inputs could not be read.")
-	}
-	var params struct {
-		Payload string `json:"payload"`
-	}
+func stageTransform(info sdk.RunInfo) (sdk.RunStepResult, error) {
+	var params map[string]string
 	if json.Unmarshal(info.Params, &params) != nil {
 		return failRun("The run inputs could not be read.")
 	}
-	p, err := decodePayload(params.Payload)
+	p, err := decodePayload(joinPayload(params))
 	if err != nil {
 		return failRun("The prepared change is not valid. Start it again from the Listings admin page.")
 	}
@@ -78,6 +84,10 @@ func stageTransform() (sdk.RunStepResult, error) {
 				return failRun("Core refused this change (the entry came from a submission, or a field is not part of the entry type). Use Open in editor.")
 			}
 			return failRun("Core could not stage this change. Try again, or use Open in editor.")
+		}
+	case "post", "post_edit":
+		if reason := stagePost(s, p); reason != "" {
+			return failRun(reason)
 		}
 	case "new":
 		attrs := filterSubmit(s, p.F)
@@ -99,6 +109,92 @@ func stageTransform() (sdk.RunStepResult, error) {
 		}
 	}
 	return sdk.RunStepResult{}, guest.RunFinish(callHost, map[string]any{"staged": 1, "kind": p.K, "id": p.ID})
+}
+
+// joinPayload joins the inputs payload, payload_2 .. payload_4 in order.
+func joinPayload(params map[string]string) string {
+	out := params["payload"]
+	for i := 2; i <= maxPayloadParts; i++ {
+		out += params["payload_"+strconv.Itoa(i)]
+	}
+	return out
+}
+
+// stagePost stages an owner-started post: a published create under the post's
+// source key, or the merge of a managed entry's live values. The owner
+// publishes the changeset in core; onEntity then links the entry. It returns
+// the reason a failure shows the owner, "" when staged.
+func stagePost(s settings, p stagePayload) string {
+	attrs := filterPostAttrs(p.F)
+	if len(attrs) == 0 {
+		return "Nothing left to stage: the fields are not allowed."
+	}
+	if p.K == "post" {
+		name := plainText(p.N, false)
+		raw, err := json.Marshal(endFromToday(attrs, p.D))
+		if err != nil || name == "" {
+			return "The prepared entry is not valid."
+		}
+		schema := p.S
+		if schema == "" {
+			schema = submitSchema(s)
+		}
+		_, err = guest.EntityUpsert(callHost, sdk.EntityUpsert{
+			SourceKey: pendingKey(p.ID), Schema: schema, Slug: entrySlug(name, p.ID), Name: name, Attributes: raw, Status: "published",
+		})
+		if err != nil {
+			return "Core could not stage this entry. Try again."
+		}
+		return ""
+	}
+	var e liveEntity
+	if err := callHost(sdk.FnEntitiesGet, map[string]any{"id": p.E}, &e); err != nil || e.ID == "" {
+		return "The entry is not available. Use Open in editor."
+	}
+	name := plainText(p.N, false) // a renamed edit carries the new name
+	if name == "" {
+		name = e.Name
+	}
+	merged := maps.Clone(e.Attributes)
+	if merged == nil {
+		merged = map[string]any{}
+	}
+	maps.Copy(merged, attrs)
+	raw, err := json.Marshal(merged)
+	if err != nil {
+		return "The prepared change is not valid."
+	}
+	if _, err := guest.EntityUpsert(callHost, sdk.EntityUpsert{
+		SourceKey: pendingKey(p.O), Schema: e.SchemaSlug, Slug: e.Slug, Name: name, Attributes: raw,
+	}); err != nil {
+		return "Core could not stage this change. Use Open in editor."
+	}
+	return ""
+}
+
+// endFromToday sets the end date of a create that carries one to today plus
+// days when it is staged, so a post the owner reviews late keeps its full
+// period. It returns attrs unchanged when there is no end date or no days.
+func endFromToday(attrs map[string]any, days int) map[string]any {
+	if _, ok := attrs[validThroughAttr]; !ok || days <= 0 {
+		return attrs
+	}
+	out := maps.Clone(attrs)
+	out[validThroughAttr] = renewDate(now(), "", days)
+	return out
+}
+
+// filterPostAttrs drops what a post may never carry: image attributes, and the
+// rule fields other than status and valid_through (a post sets no feature).
+func filterPostAttrs(f map[string]any) map[string]any {
+	out := make(map[string]any, len(f))
+	for k, v := range f {
+		if slices.Contains(imageAttrs, k) || slices.Contains(ruleFields, k) && k != "status" && k != validThroughAttr {
+			continue
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // submitKeys are the entry attributes a new-business submission may carry

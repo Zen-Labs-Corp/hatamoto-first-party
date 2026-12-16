@@ -14,14 +14,20 @@ import (
 func init() {
 	guest.OnAction(sdk.EntityCreated, onEntity)
 	guest.OnAction(sdk.EntityPublished, onEntity)
-	guest.OnAction(sdk.EntityUpdated, onEntity)
+	guest.OnAction(sdk.EntityUpdated, onEntityUpdated)
 	guest.OnAction(sdk.EntityDeleted, onEntityDeleted)
 }
 
 // onEntity keeps the row of one entry in step with the entry: a published
 // entry of a configured type is upserted, anything else loses its row. An
 // unpublish arrives as entity.updated with a status other than published.
-func onEntity(ev sdk.EntityEvent) error {
+func onEntity(ev sdk.EntityEvent) error { return handleEntity(ev, true) }
+
+// onEntityUpdated is onEntity without post linking: an edit of an existing
+// entry never makes it the entry of a post.
+func onEntityUpdated(ev sdk.EntityEvent) error { return handleEntity(ev, false) }
+
+func handleEntity(ev sdk.EntityEvent, mayLink bool) error {
 	s := loadSettings()
 	if ev.ID == "" {
 		return nil
@@ -69,7 +75,7 @@ func onEntity(ev sdk.EntityEvent) error {
 	syncRating(ev.ID) // a re-indexed entry gets its rating back at once
 	enqueueGeocode(e, s)
 	noteSuggestionOutcome(e)
-	if fresh {
+	if linked := notePostOutcome(ev, e, s, mayLink && fresh); !linked && fresh {
 		linkSubmission(e, s)
 	}
 	return nil
@@ -103,6 +109,7 @@ func onEntityDeleted(ev sdk.EntityEvent) error {
 	}
 	dropLatestCache()
 	dropMapPage(ev.ID)
+	dropExpiry(ev.ID)
 	if loadSettings().accepts(ev.SchemaSlug) {
 		dropRow(ev.ID)
 	}

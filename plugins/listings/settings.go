@@ -120,6 +120,9 @@ type settings struct {
 	ReviewConfirmHours   int    // review_confirm_hours, 1..168
 	ReviewsPerVisitorDay int    // reviews_per_visitor_day, 1..50
 
+	SubmitHold      string // submit_hold: first | all | none
+	RetentionMonths int    // contributor_retention_months, 1..120
+
 	Replies map[string]string // kind -> auto-reply text, only the kinds the owner set
 
 	Place placeSettings // paid placements (placement_settings.go)
@@ -164,6 +167,7 @@ func defaultSettings() settings {
 		SigninMinutes: 15, SessionDays: 30, ClaimMaxManagers: 3, ClaimCodeMinutes: 15, ClaimCodeTries: 5,
 		ClaimAutoApprove: "listed_and_domain", SuggestFields: slices.Clone(suggestAllow),
 		ReviewHold: "first", ReviewMinChars: 50, ReviewMaxChars: 2000, ReviewConfirmHours: 24, ReviewsPerVisitorDay: 3,
+		SubmitHold: "first", RetentionMonths: 24,
 		PayDepositPct: 10, PayRatePct: 5, PayYears: 25,
 		CreditTerms: []int{24, 36, 48, 60}, CreditMinDepositPct: 10,
 		Place: defaultPlaceSettings(),
@@ -317,7 +321,20 @@ func readSettings() (settings, bool) {
 	}
 	s.Place = readPlaceSettings(raw)
 	readReviewSettings(raw, &s)
+	readSubmitSettings(raw, &s)
 	return s, true
+}
+
+// readSubmitSettings reads the two contributor post settings; an invalid
+// value keeps the default.
+func readSubmitSettings(raw map[string]any, s *settings) {
+	switch v, _ := raw["submit_hold"].(string); strings.TrimSpace(v) {
+	case "first", "all", "none":
+		s.SubmitHold = strings.TrimSpace(v)
+	}
+	if n, ok := intInRange(raw["contributor_retention_months"], 1, 120); ok {
+		s.RetentionMonths = n
+	}
 }
 
 // readReviewSettings reads the five review settings; an invalid value keeps

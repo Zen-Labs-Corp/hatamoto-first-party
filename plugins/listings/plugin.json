@@ -1,6 +1,6 @@
 {
   "name": "listings",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "sdk": "^0.33",
   "cookies": ["sid"],
   "description": "Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.",
@@ -377,6 +377,11 @@
       "roles": [
         "owner"
       ]
+    },
+    {
+      "method": "POST",
+      "path": "/c/entry/{id}/{action}",
+      "public": true
     }
   ],
   "cron": [
@@ -407,6 +412,14 @@
     {
       "name": "reviews",
       "every": "1h"
+    },
+    {
+      "name": "pending",
+      "every": "1m"
+    },
+    {
+      "name": "publish",
+      "every": "1m"
     }
   ],
   "funcs": [
@@ -691,6 +704,21 @@
           "label": "Prepared by the Listings admin (Edits or Submissions tab)",
           "type": "text",
           "required": true
+        },
+        {
+          "name": "payload_2",
+          "label": "Continued (filled in by the Listings admin)",
+          "type": "text"
+        },
+        {
+          "name": "payload_3",
+          "label": "Continued (filled in by the Listings admin)",
+          "type": "text"
+        },
+        {
+          "name": "payload_4",
+          "label": "Continued (filled in by the Listings admin)",
+          "type": "text"
         }
       ],
       "stages": ["fetch", "transform"],
@@ -700,6 +728,23 @@
           "fields": ["summary", "body", "phone", "public_email", "website", "social", "hours", "hours_note", "features", "price_range", "categories"]
         }
       ]
+    },
+    {
+      "name": "publish_entries",
+      "title": "Publish contributors' entries",
+      "stages": ["fetch", "transform"],
+      "cron": "publish",
+      "standing_approval": {
+        "fields": ["status", "valid_through", "featured", "featured_until"],
+        "schemas": ["listing"],
+        "max_per_hour": 200,
+        "read_store": true,
+        "create": {
+          "schemas": ["listing"],
+          "max_per_hour": 60,
+          "link_fields": ["apply_url"]
+        }
+      }
     }
   ],
   "limits": {
@@ -1266,6 +1311,25 @@
         "minimum": 1,
         "maximum": 50,
         "default": 3
+      },
+      "submit_hold": {
+        "type": "string",
+        "title": "New entries held for the owner",
+        "description": "Which new entries from contributors wait for you before the automatic-update rule publishes them: a contributor's first entry, all of them, or none. Not the review settings.",
+        "enum": [
+          "first",
+          "all",
+          "none"
+        ],
+        "default": "first"
+      },
+      "contributor_retention_months": {
+        "type": "integer",
+        "title": "Keep contributors who posted entries (months)",
+        "description": "Accounts whose entries are all closed are deleted this many months after their last activity.",
+        "minimum": 1,
+        "maximum": 120,
+        "default": 24
       }
     }
   }

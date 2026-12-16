@@ -695,3 +695,69 @@ Deviations from the brief and choices that follow from the host, each one delibe
 11. For `review_hold` `first`, an address is new when it has no published review on the site (D19).
 12. The host runs one statement per call and refuses advisory locks; every caps check, confirm and owner action is one statement. Every expiry is decided by the database clock; the Go clock is used only for the expiry inside signed values.
 13. Admin lists show addresses masked everywhere; the full address is used only for mail. No address, hash or token is logged.
+
+## 24. Contributors' entries
+
+Phase `submit`; these rows add to sections 5, 6, 7, 10, 11 and 12 and follow the words of section 20 ("entry", "contributor", "manager"). Rows copied from the kit contract carry their value unchanged; rows marked "addition" were made by this part. Sections stay 8 of 8, query keys 16 of 16 and cookies 1 of 8.
+
+### Routes
+
+The manifest has 57 routes after this part (56 before).
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `POST /c/entry/{id}/{action}` | `close`, `renew` (one credit) | submit | a manager with an approved claim of method `submission` on an entry that has an `lst_entry_expiry` row; `close` queues status `closed`, `renew` queues `valid_through` and the stored `reopen` status; both are rule-field-only updates. The credit is a stub (`allowance`) until the packages part |
+| `POST /c/submit` (addition) | form `s` (the spec hash), `a` (`save`, `send`) and the declared fields | submit | the shipped route; a form that carries `s` goes to the post actions, every other form to the business form unchanged |
+| `GET /admin/submissions` (addition) | `view=posts` | submit | owner only; the "Waiting for you" list |
+| `POST /admin/submissions/{id}/{action}` (addition) | `post_approve`, `post_stage`, `post_reject` | submit | owner only; the shipped route; the plain `stage` and `decline` keep their meaning for submissions |
+
+### Settings
+
+The manifest has 75 settings after this part (73 before).
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| setting `submit_hold` | enum `none first all`, default `first`; holds submitted entries for owner review (not the customer review settings) | submit | `none` publishes on its own, `first` holds a contributor's first entry, `all` holds every entry |
+| setting `contributor_retention_months` (addition) | integer 1 to 120, default 24 | submit | a contributor whose entries are all closed is deleted this many months after the last activity |
+
+### Run, cron
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| run `publish_entries` | cron-started (cron `publish`, every 1m), no inputs; `standing_approval` `{fields:[status, valid_through, featured, featured_until], schemas:[listing], max_per_hour:200, read_store:true, create:{schemas:[listing], max_per_hour:60, link_fields:[apply_url]}}` | submit | `link_fields` lets a link-mode post publish on its own: core refuses auto-create of an entry with a URL unless the field is listed, and it only accepts a plain `type`/`format`/`title`/`description` definition, so `apply_url` carries no `x-hm-group`; expiry covers only entries the run created, so a batch holding an owner-authored entry waits for review as a whole |
+| rule (addition) | the owner allows the standing approval on the Automatic updates tab | submit | the approval is void on every update of the plugin that changes it; the owner allows it again |
+| cron `publish` | every 1m; stages creates and expiry (status `closed` at `days_attr`) | submit | run-bound: it starts `publish_entries`; the run reads with `db.query` and writes nothing |
+| cron `pending` (addition) | every 1m; hook cron, writable | submit | queues the expiry of entries past `ends_at`, turns a `ready` row that did not publish into `waiting_review` after 150 seconds (reason `not_staged` for a create whose slug is taken, which the run never staged and which never links; `not_auto` otherwise), and promotes `queued` rows (up to 20 updates, or 1 create, a tick; at most 55 creates and 190 updates an hour) |
+
+### Sections, status words
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `listing_submit` prop `fields` | `[{attr, kind, label, required, options?, max?}]`, kinds `text textarea select multi number date url bool` | submit | the form of the post page; `fields` must not hold `name`: the built-in required name input is the entry's name; `textarea` renders as a one-line input |
+| `listing_submit` prop `fixed` | attr to value, set on every new entry | submit | `status` `open` |
+| `listing_submit` prop `days_attr` | date attr set to today plus the plan days | submit | `valid_through` |
+| `listing_submit` prop `signin_path` | page with the sign-in form | submit | the shipped prop; also the account link after sending |
+| `listing_submit` prop `days` (addition) | integer 1 to 365, default 30 | submit | the days from today to `days_attr` |
+| `listing_submit` view kinds (addition) | `post` (preview), `post_edit` (edit a live entry) | submit | values of the signed view `t`; the field spec reaches the post handler through the hash `s` and kv `submit_spec:<hash>` (7 days) |
+| `contributor_dashboard` mode `dashboard` (addition) | adds an entries table when the contributor has posts: status, days left, Edit, Close, Renew | submit | no new mode; prop `submit_path` (addition, default `/submit`) is the form page that Edit links to |
+| status words of `t` (addition) | `post_queued`, `post_held`, `entry_closing`, `entry_renewing`, `no_allowance`, `page_changed`, `field_missing`, `field_invalid` | submit | keys of the `text` prop; owner states are `st_live`, `st_closed`, `st_review`, `st_draft`, `st_rejected`, `st_change` |
+
+### Tables (migration `106_entry_expiry.sql`)
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| table `lst_entry_expiry` | entry id, ends_at | submit | ownership stays in approved claims of method `submission`: the contributor dashboard and manager checks read claims, so this table holds only expiry data and no contributor id. Columns added by this part: `pending_id`, `days`, `reopen`, `created_at`, `updated_at` |
+| `lst_pending` (addition) | `id`, `contributor_id`, `kind`, `action`, `entity_id`, `schema_slug`, `name`, `attrs`, `state`, `reason`, `days`, `ready_at`, `decided_at`, `decided_by`, `created_at`, `updated_at` | submit | a post or a queued change; at most one open row per entry (partial unique index); finished rows go after 7 days, drafts and staged rows after 30 days; rows waiting for the owner stay until decided |
+| `lst_contributors.last_active_at` (addition) | timestamptz | submit | the last post or change, for the retention setting |
+| `lst_claims.method` | `submission` | submit | the claim a published post gives its sender, written on link by the entry's address |
+
+### Notes
+
+1. Predict, then one path per outcome (D1): a run cannot write plugin storage and core holds a changeset without an event, so the plugin predicts the outcome when the post is sent. A post with no link-like text outside `apply_url`, a strict `apply_url` and a passing `submit_hold` is queued; every other post waits in "Waiting for you", where the owner approves it or stages it for review.
+2. A deviation from the first design (A1) is narrowed by `link_fields`: a strict https `apply_url` publishes on its own; any other link waits for the owner.
+3. Linking by address: every new entry gets the address `<name>-<post number>`; on publish the plugin reads the post number from the address, checks the whole address against the stored name and only then writes the `submission` claim and the expiry row. There is no match on name, phone or postcode.
+4. The source key `pending:<post number>` of the first post is reused by every later update of the entry, so core maps an update to its entry.
+5. The closed value is `closed`; an entry with the status `filled` is never expired and never reopened. All dates are UTC.
+6. `allowance` is the seam where the packages part adds its credit check; here it never refuses.
+7. Deleting an account cascades its claims and posts; the expiry row stays, so the entry still expires.
+8. Sections 1 to 23 keep their names.

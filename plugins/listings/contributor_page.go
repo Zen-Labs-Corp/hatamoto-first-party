@@ -63,6 +63,15 @@ var dashText = map[string]string{
 	"reason_fake": "Not a real visitor", "reason_conflict": "Conflict of interest", "reason_offensive": "Offensive",
 	"reason_personal_data": "Personal data", "reason_illegal": "Illegal content", "reason_other": "Other",
 	"reply_fairness": "Businesses can reply and report; only the site owner removes reviews.",
+	// The entries table of a contributor who posted.
+	"entries_title": "Your entries", "col_entry": "Entry", "col_status": "Status", "col_days": "Days left", "col_responses": "Responses", "col_clicks": "Clicks",
+	"st_live": "Live", "st_closed": "Closed", "st_review": "In review", "st_draft": "Draft", "st_rejected": "Not accepted", "st_change": "Change waiting",
+	"act_edit": "Edit", "act_close": "Close", "act_renew": "Renew",
+	"entry_closing": "Closing. This takes a few minutes.", "entry_renewing": "Renewing. This takes a few minutes.",
+	"no_allowance": "You have nothing left to renew with.", "page_changed": "This form changed. Reload the page and try again.",
+	"post_queued": "Thanks. Your entry goes live in a few minutes.", "post_held": "Thanks. Your entry goes live after the site owner checks it.",
+	"field_missing":       "Fill in %s.",
+	"delete_entries_note": "Your live entries stay until they expire.",
 }
 
 // dashWords is dashText with the block's text prop applied.
@@ -153,6 +162,9 @@ func dashPage(p sdk.PageContext, b sdk.Block, s settings) (sdk.Block, bool) {
 			ok = editView(lst, s, me, target, words)
 		} else {
 			ok = dashView(lst, key, p.Path, me, words)
+			if ok {
+				entriesView(lst, key, me, words, dashSubmitPath(b))
+			}
 		}
 		if !ok {
 			return b, false
@@ -209,7 +221,8 @@ func dashView(lst map[string]any, key []byte, path string, me *contributor, word
    WHERE x.entity_id = cl.entity_id AND x.status = 'published' ORDER BY x.published_at DESC, x.id DESC LIMIT 10) q), '[]'::jsonb) ELSE '[]'::jsonb END)
  ORDER BY (cl.status = 'approved') DESC, cl.created_at, cl.id), '[]'::jsonb)
 FROM lst_claims cl LEFT JOIN lst_entries e ON e.entity_id = cl.entity_id
-WHERE cl.contributor_id = $1::bigint AND cl.status IN ('pending', 'waiting', 'approved')`, &rows, me.ID)
+WHERE cl.contributor_id = $1::bigint AND cl.status IN ('pending', 'waiting', 'approved')
+ AND NOT EXISTS (SELECT 1 FROM lst_entry_expiry x WHERE x.entity_id = cl.entity_id)`, &rows, me.ID)
 	if err != nil {
 		return false
 	}

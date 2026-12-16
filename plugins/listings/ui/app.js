@@ -109,6 +109,23 @@ const STRINGS = {
   sameEntry: (name) => `Same as ${name}`,
   sameSub: (id) => `Same as submission #${id}`,
   tooBig: "Too big to stage: use Open in editor.",
+  noWaiting: "Nothing is waiting for you.",
+  approve: "Approve",
+  reject: "Reject",
+  rejected: "Rejected.",
+  approved: "Approved. It goes live in a few minutes.",
+  reviewInChanges: "Review in Changes",
+  tooBigPost: "Too big to stage: ask the contributor to shorten it.",
+  waitingWhy: {
+    first_post: "first entry · new contributor",
+    all_posts: "every entry is checked",
+    link: "has an outside link",
+    text_edit: "text edited after going live",
+    not_auto: "not published automatically",
+    not_covered: "type not covered by the standing rule",
+    not_staged: "not staged · slug was taken",
+  },
+  waitingTab: (n) => (n ? `Waiting for you (${n})` : "Waiting for you"),
   approve: "Approve",
   reject: "Reject",
   revoke: "Revoke",
@@ -300,7 +317,7 @@ async function load() {
     return;
   }
   say("");
-  for (const t of ["alerts", "claims", "contributors", "edits", "submissions", "reviews", "reports", "featured", "plans"]) $(`#tab-${t}`).hidden = data.role !== "owner";
+  for (const t of ["alerts", "claims", "contributors", "edits", "submissions", "waiting", "reviews", "reports", "featured", "plans"]) $(`#tab-${t}`).hidden = data.role !== "owner";
   const items = data.items || [];
   fillOptions($("#status"), data.statuses);
   fillOptions($("#market"), data.markets);
@@ -871,6 +888,70 @@ async function loadSubmissions() {
   morePager(subsView, $("#subs-pager"), data.more, loadSubmissions);
 }
 
+// ---- Waiting for you tab (owner): posts held for review ----
+
+const waitingView = { page: 1 };
+
+// postStageButton starts the run from the click, with nothing awaited before
+// it: the payload parts are the server's strings, passed on unchanged.
+function postStageButton(it) {
+  const inputs = {};
+  it.payload.forEach((part, i) => { inputs[i === 0 ? "payload" : `payload_${i + 1}`] = part; });
+  return button(it.state === "staged" ? STRINGS.stageAgain : STRINGS.stage, async () => {
+    let r;
+    try {
+      r = await hatamoto.runInputs("stage_suggestion", inputs);
+    } catch {
+      say(STRINGS.runFailed, true);
+      return;
+    }
+    if (r === "cancelled" || (r && r.error === "cancelled")) return;
+    if (!r || !r.ok) {
+      say((r && r.error) || STRINGS.runFailed, true);
+      return;
+    }
+    await postAction(it, "post_stage", STRINGS.staged);
+  });
+}
+
+async function postAction(it, action, done) {
+  try {
+    await api("POST", `/admin/submissions/${it.id}/${action}`);
+    await loadWaiting();
+    say(done);
+  } catch (e) {
+    const msg = e.message;
+    await loadWaiting();
+    say(msg, true);
+  }
+}
+
+function waitingRow(it) {
+  const entry = el("td", { className: "diff" }, el("div", { textContent: it.name }));
+  for (const a of it.attrs || []) entry.append(el("div", { textContent: `${a.label}: ${a.value}` }));
+  const actions = el("td", {});
+  if (it.can_queue) actions.append(button(STRINGS.approve, () => postAction(it, "post_approve", STRINGS.approved)));
+  if (it.payload) actions.append(postStageButton(it));
+  if (it.too_big) actions.append(el("span", { className: "muted", textContent: STRINGS.tooBigPost + " " }));
+  if (it.state === "staged") actions.append(el("span", { className: "muted", textContent: STRINGS.reviewInChanges + " " }));
+  actions.append(button(STRINGS.reject, () => postAction(it, "post_reject", STRINGS.rejected)));
+  return el("tr", {}, entry, cell(it.contributor), cell(STRINGS.waitingWhy[it.reason] || label(it.reason)), actions);
+}
+
+async function loadWaiting() {
+  let data;
+  try {
+    data = await api("GET", "/admin/submissions", null, waitingView.page > 1 ? { view: "posts", page: String(waitingView.page) } : { view: "posts" });
+  } catch (e) {
+    say(e.message, true);
+    return;
+  }
+  $("#tab-waiting").textContent = STRINGS.waitingTab(data.count);
+  const rows = data.rows || [];
+  $("#waiting-rows").replaceChildren(...(rows.length ? rows.map(waitingRow) : [emptyRow(STRINGS.noWaiting)]));
+  morePager(waitingView, $("#waiting-pager"), data.more, loadWaiting);
+}
+
 // ---- Reviews and Reports tabs (owner) ----
 
 const reviewsView = { page: 1 };
@@ -1233,7 +1314,7 @@ async function loadPlans() {
 // ---- Tabs ----
 
 function showTab(name) {
-  for (const t of ["inventory", "enquiries", "map", "alerts", "claims", "contributors", "edits", "submissions", "reviews", "reports", "featured", "plans"]) {
+  for (const t of ["inventory", "enquiries", "map", "alerts", "claims", "contributors", "edits", "submissions", "waiting", "reviews", "reports", "featured", "plans"]) {
     $(`#panel-${t}`).hidden = t !== name;
     $(`#tab-${t}`).classList.toggle("active", t === name);
   }
@@ -1245,6 +1326,7 @@ function showTab(name) {
   if (name === "contributors") return loadContributors();
   if (name === "edits") return loadEdits();
   if (name === "submissions") return loadSubmissions();
+  if (name === "waiting") return loadWaiting();
   if (name === "reviews") return loadReviews();
   if (name === "reports") return loadReports();
   if (name === "featured") return loadFeatured();
@@ -1259,6 +1341,7 @@ $("#tab-claims").addEventListener("click", () => showTab("claims"));
 $("#tab-contributors").addEventListener("click", () => showTab("contributors"));
 $("#tab-edits").addEventListener("click", () => showTab("edits"));
 $("#tab-submissions").addEventListener("click", () => showTab("submissions"));
+$("#tab-waiting").addEventListener("click", () => showTab("waiting"));
 $("#tab-reviews").addEventListener("click", () => showTab("reviews"));
 $("#tab-reports").addEventListener("click", () => showTab("reports"));
 $("#tab-featured").addEventListener("click", () => showTab("featured"));
@@ -1267,5 +1350,5 @@ $("#tab-plans").addEventListener("click", () => showTab("plans"));
 const started = hatamoto.ready.then(load);
 
 if (typeof module !== "undefined") {
-  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, humanKind, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries, loadAlerts, loadClaims, loadContributors, claimRow, claimsSwitch, claimsView, loadEdits, loadSubmissions, loadFeatured, loadPlans, loadReviews, loadReports, reviewItem, reportItem, featuredRow, planForm, priceToMinor };
+  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, humanKind, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries, loadAlerts, loadClaims, loadContributors, claimRow, claimsSwitch, claimsView, loadEdits, loadSubmissions, loadWaiting, loadFeatured, loadPlans, loadReviews, loadReports, reviewItem, reportItem, featuredRow, planForm, priceToMinor };
 }

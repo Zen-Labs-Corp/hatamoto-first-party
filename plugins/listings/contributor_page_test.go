@@ -137,7 +137,7 @@ func TestDashboardRows(t *testing.T) {
 	if strings.Contains(html, "jo@shop") {
 		t.Error("the full address is shown")
 	}
-	if n := len(h.dbCalls()); n != 2 {
+	if n := len(h.dbCalls()); n != 3 {
 		t.Errorf("%d db calls, want 1 session + 1 claims", n)
 	}
 }

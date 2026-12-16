@@ -227,3 +227,29 @@ func TestUIPanelsAreSiblings(t *testing.T) {
 		}
 	}
 }
+
+func TestUIHasWaitingTab(t *testing.T) {
+	html := readUI(t, "index.html")
+	if m := regexp.MustCompile(`<button id="tab-waiting"[^>]*>`).FindString(html); m == "" || !strings.Contains(m, "hidden") || strings.Contains(m, "disabled") {
+		t.Errorf("tab-waiting must exist, start hidden and not disabled: %q", m)
+	}
+	for _, id := range []string{"panel-waiting", "waiting", "waiting-rows", "waiting-pager"} {
+		if !strings.Contains(html, `id="`+id+`"`) {
+			t.Errorf("ui/index.html lacks #%s", id)
+		}
+	}
+	for _, h := range []string{"Entry", "Contributor", "Why it waits", "Actions"} {
+		if !strings.Contains(html, "<th>"+h+"</th>") {
+			t.Errorf("ui/index.html lacks the %q column", h)
+		}
+	}
+	js := readUI(t, "app.js")
+	if n := strings.Count(js, `"waiting", "reviews"`); n != 2 {
+		t.Errorf("waiting is in %d of the 2 tab lists", n)
+	}
+	for _, want := range []string{`"/admin/submissions", null`, `view: "posts"`, "post_approve", "post_stage", "post_reject", `runInputs("stage_suggestion"`} {
+		if !strings.Contains(js, want) {
+			t.Errorf("ui/app.js lacks %s", want)
+		}
+	}
+}
