@@ -288,3 +288,17 @@ Appended by the map phase; these rows win over the rows of sections 2, 4, 5, 8, 
 | `GET /admin/geocode` | owner+editor | map | geocoder state, queue counts, at most 50 rows; never the key, an address or a coordinate |
 | `POST /admin/geocode/{id}` | owner+editor | map | `{id}` is an entry id or `all`; queues only, the cron fetches |
 | area point | grid of `area_radius_m` plus a per-entry offset of at most a quarter radius | map | the area entry centre is not used |
+
+## 16. Blocks additions
+
+Appended by the blocks phase; these rows add to sections 7, 8 and 9 and change none of them.
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `GET /payment` | public | blocks | the answer of the `payment_estimate` form with scripts off; stores and logs nothing |
+| func `payment` second argument | `deposit`, `monthly`, `years`, `rate` or `price` | blocks | gives that value alone; plugin templates cannot split the one-argument string |
+| source param `market` | all sources | blocks | narrows to one market; empty for all |
+| source param `type_attr` | `similar` | blocks | `similar` also keeps the same market and, when set, the same value of that field |
+| `archived` params | common params | blocks | `market`, `filter_attr`, `filter_value` and `limit` |
+| `jsonld.enrich` | RealEstateListing | blocks | `offers` with the availability map, `datePosted` and `contentLocation` geo rounded to 2 decimals unless the precision is `exact` |
+| funcs `price` and `badge`, setting `status_labels` | not shipped in 0.6.0 | blocks | rows of section 8 and 10 stay reserved |

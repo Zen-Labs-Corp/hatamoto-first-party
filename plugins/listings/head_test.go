@@ -74,7 +74,7 @@ func TestMapHeadMapPage(t *testing.T) {
 		}
 		if tag.Kind == "link" || tag.Kind == "script-src" {
 			ref := tag.Attrs["href"] + tag.Attrs["src"]
-			if !strings.HasPrefix(ref, "/p/listings/assets/") || !strings.HasSuffix(ref, "?v=0.5.0") {
+			if !strings.HasPrefix(ref, "/p/listings/assets/") || !strings.HasSuffix(ref, "?v=0.6.0") {
 				t.Errorf("asset address %q", ref)
 			}
 		}
