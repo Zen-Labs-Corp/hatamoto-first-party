@@ -18,6 +18,12 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveCheckout(r), nil
 	case "POST /stripe/webhook":
 		return serveStripeWebhook(r), nil
+	case "GET /admin/summary":
+		return serveSummary(r), nil
+	case "GET /admin/gifts":
+		return serveGifts(r), nil
+	case "GET /admin/gifts.csv":
+		return serveGiftsCSV(r), nil
 	}
 	return plain(http.StatusNotFound, "not found"), nil
 }
