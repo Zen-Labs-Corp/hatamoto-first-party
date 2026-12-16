@@ -27,6 +27,12 @@ func TestPGReviewManageLinkDeletesWithTheSecondStepOnly(t *testing.T) {
 	}
 	g := signView(key, view{K: "rdelete", L: strconv.FormatInt(id, 10), X: time.Now().Add(time.Minute).Unix()})
 	if r := serveReviewManage(manageReq(tok, url.Values{"go": {g}})); r.Status != 200 {
+		t.Fatalf("GET with go: status %d", r.Status)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_reviews WHERE id = $1`, id); n != 1 {
+		t.Fatal("a GET with go deleted the row")
+	}
+	if r := serveReviewManagePost(managePost(tok, url.Values{"go": {g}})); r.Status != 200 {
 		t.Fatalf("delete: status %d", r.Status)
 	}
 	if n := count(t, e, `SELECT count(*) FROM lst_reviews WHERE id = $1`, id); n != 0 {

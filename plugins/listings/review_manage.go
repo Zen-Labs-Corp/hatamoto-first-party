@@ -1,6 +1,7 @@
 package main
 
 import (
+	"html"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -74,10 +75,20 @@ func reviewGone() sdk.HTTPResponse {
 	return reviewPage(http.StatusGone, "Link expired", []string{"This review is no longer here."}, "", "")
 }
 
-// serveReviewManage is GET /r/manage/{token}. It only reads, with one
-// exception: a signed "go" of kind rdelete, offered by the fallback page,
-// deletes the review. With a dashboard page known the visitor is sent there
-// with a signed view of the review, so the raw token stays in the mail.
+// reviewByManageHash reads the live review of a manage token hash.
+func reviewByManageHash(hash string) (reviewManageRow, error) {
+	var row reviewManageRow
+	err := dbJSON(`SELECT jsonb_build_object('id', x.id, 'stars', x.stars, 'body', x.body, 'status', x.status, 'entry', COALESCE(e.name, ''), 'path', COALESCE(e.path, ''))
+FROM lst_reviews x LEFT JOIN lst_entries e ON e.entity_id = x.entity_id
+WHERE x.manage_hash = $1 AND x.status <> 'removed'`, &row, hash)
+	return row, err
+}
+
+// serveReviewManage is GET /r/manage/{token}. It only reads: mail scanners
+// fetch links. With a dashboard page known the visitor is sent there with a
+// signed view of the review, so the raw token stays in the mail. Without one
+// the page shows the review and a form whose POST (signed "rdelete" field)
+// deletes it.
 func serveReviewManage(r sdk.HTTPRequest) sdk.HTTPResponse {
 	tok := r.PathValues["token"]
 	if !tokenRe.MatchString(tok) {
@@ -87,11 +98,7 @@ func serveReviewManage(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if err != nil {
 		return reviewUnavailable()
 	}
-	hash := keyedHash(key, "review-manage", tok)
-	var row reviewManageRow
-	err = dbJSON(`SELECT jsonb_build_object('id', x.id, 'stars', x.stars, 'body', x.body, 'status', x.status, 'entry', COALESCE(e.name, ''), 'path', COALESCE(e.path, ''))
-FROM lst_reviews x LEFT JOIN lst_entries e ON e.entity_id = x.entity_id
-WHERE x.manage_hash = $1 AND x.status <> 'removed'`, &row, hash)
+	row, err := reviewByManageHash(keyedHash(key, "review-manage", tok))
 	switch {
 	case err == errNoRows:
 		return reviewGone()
@@ -99,22 +106,36 @@ WHERE x.manage_hash = $1 AND x.status <> 'removed'`, &row, hash)
 		return reviewUnavailable()
 	}
 	id := strconv.FormatInt(row.ID, 10)
-	if g := firstQuery(r, "go"); g != "" {
-		if v, ok := readView(key, g); ok && v.K == "rdelete" && v.L == id {
-			return deleteByLink(row.ID, hash, row.Path)
-		}
-		return reviewGone()
-	}
 	if p := dashPath(); p != "" {
 		t := signView(key, view{K: "rmanage", L: id, X: now().Add(viewManageTTL).Unix()})
 		return seeOther(p + "?t=" + url.QueryEscape(t))
 	}
 	g := signView(key, view{K: "rdelete", L: id, X: now().Add(viewDeleteTTL).Unix()})
-	return reviewPage(http.StatusOK, "Your review of "+plainText(row.Entry, false), []string{
+	resp := reviewPage(http.StatusOK, "Your review of "+plainText(row.Entry, false), []string{
 		starsText(float64(row.Stars)) + " " + strconv.Itoa(row.Stars) + " of 5",
 		row.Body,
 		"Status: " + reviewStatusWords[row.Status] + ".",
-	}, reviewManageBase+tok+"?go="+url.QueryEscape(g), "Delete my review")
+	}, "", "")
+	resp.Body = strings.Replace(resp.Body, "</body>", `<form method="post" action="`+html.EscapeString(reviewManageBase+tok)+`"><input type="hidden" name="go" value="`+html.EscapeString(g)+`"><button type="submit">Delete my review</button></form>
+</body>`, 1)
+	return resp
+}
+
+// deleteByForm is the POST of the fallback page: a raw manage token and a
+// signed rdelete field for that review delete the review.
+func deleteByForm(key []byte, tok, g string) sdk.HTTPResponse {
+	hash := keyedHash(key, "review-manage", tok)
+	row, err := reviewByManageHash(hash)
+	switch {
+	case err == errNoRows:
+		return reviewGone()
+	case err != nil:
+		return reviewUnavailable()
+	}
+	if v, ok := readView(key, g); !ok || v.K != "rdelete" || v.L != strconv.FormatInt(row.ID, 10) {
+		return reviewGone()
+	}
+	return deleteByLink(row.ID, hash, row.Path)
 }
 
 // deleteByLink removes the review of a manage token and re-derives the rating.

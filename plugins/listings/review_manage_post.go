@@ -60,8 +60,9 @@ FROM lst_reviews x LEFT JOIN lst_entries e ON e.entity_id = x.entity_id WHERE x.
 }
 
 // serveReviewManagePost is POST /r/manage/{token}: save or delete the review of
-// a signed manage view. The raw mail token is refused: only the view the
-// dashboard page makes from it is accepted, and the post must come from the
+// a signed manage view. A raw mail token only deletes, with the signed field
+// of the fallback page; otherwise only the view the dashboard page makes from
+// it is accepted, and the post must come from the
 // dashboard page's own site.
 func serveReviewManagePost(r sdk.HTTPRequest) sdk.HTTPResponse {
 	form, ok := formBody(r)
@@ -71,6 +72,9 @@ func serveReviewManagePost(r sdk.HTTPRequest) sdk.HTTPResponse {
 	key, err := hmacSecret()
 	if err != nil {
 		return reviewUnavailable()
+	}
+	if tok := r.PathValues["token"]; tokenRe.MatchString(tok) {
+		return deleteByForm(key, tok, form.Get("go"))
 	}
 	v, ok := readView(key, r.PathValues["token"])
 	id, perr := strconv.ParseInt(v.L, 10, 64)

@@ -46,14 +46,17 @@ func TestReviewManagePostRefusesRawTokenAndBadViews(t *testing.T) {
 	h := postHost(t)
 	key, _ := hmacSecret()
 	for name, tok := range map[string]string{
-		"raw mail token": testManageTok,
-		"expired":        signedManage(t, key, "7", -1),
-		"other kind":     signView(key, view{K: "rdelete", L: "7", X: now().Unix() + 60}),
-		"flipped":        signedManage(t, key, "7", 60)[:20] + "x",
+		"expired":    signedManage(t, key, "7", -1),
+		"other kind": signView(key, view{K: "rdelete", L: "7", X: now().Unix() + 60}),
+		"flipped":    signedManage(t, key, "7", 60)[:20] + "x",
 	} {
 		if r := serveReviewManagePost(managePost(tok, editForm("save"))); r.Status != 403 {
 			t.Errorf("%s: status %d", name, r.Status)
 		}
+	}
+	// The raw mail token only deletes, with the signed field of the fallback page.
+	if r := serveReviewManagePost(managePost(testManageTok, editForm("save"))); r.Status != 410 {
+		t.Errorf("raw mail token: status %d", r.Status)
 	}
 	if countStmts(h, "UPDATE lst_reviews")+countStmts(h, "DELETE") != 0 {
 		t.Error("a refused post wrote")

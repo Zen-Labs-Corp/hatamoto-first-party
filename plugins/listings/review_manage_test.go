@@ -98,11 +98,8 @@ func TestReviewManageFallbackShowsReviewAndDeleteLink(t *testing.T) {
 	if r.Status != 200 || !strings.Contains(r.Body, "Lovely visit.") || !strings.Contains(r.Body, "Delete my review") || !strings.Contains(r.Body, "Status: published.") {
 		t.Fatalf("status %d body %q", r.Status, r.Body)
 	}
-	if !strings.Contains(r.Body, "/p/listings/r/manage/"+testManageTok+"?go=") {
-		t.Error("no delete link")
-	}
-	if strings.Contains(r.Body, "<form") {
-		t.Error("the page holds a form")
+	if !strings.Contains(r.Body, `<form method="post" action="/p/listings/r/manage/`+testManageTok+`"`) || strings.Contains(r.Body, "?go=") {
+		t.Error("no delete form")
 	}
 	if countStmts(h, "DELETE") != 0 {
 		t.Error("a GET without go deleted")
@@ -119,7 +116,7 @@ func TestReviewManageDeleteNeedsAValidGo(t *testing.T) {
 		"kind":     signView(key, view{K: "rmanage", L: "7", X: later}),
 		"other id": signView(key, view{K: "rdelete", L: "8", X: later}),
 	} {
-		if r := serveReviewManage(manageReq(testManageTok, url.Values{"go": {g}})); r.Status != 410 {
+		if r := serveReviewManagePost(managePost(testManageTok, url.Values{"go": {g}})); r.Status != 410 {
 			t.Errorf("%s: status %d", name, r.Status)
 		}
 	}
@@ -127,7 +124,10 @@ func TestReviewManageDeleteNeedsAValidGo(t *testing.T) {
 		t.Fatal("a bad go deleted")
 	}
 	g := signView(key, view{K: "rdelete", L: "7", X: later})
-	r := serveReviewManage(manageReq(testManageTok, url.Values{"go": {g}}))
+	if r := serveReviewManage(manageReq(testManageTok, url.Values{"go": {g}})); countStmts(h, "DELETE") != 0 || r.Status != 200 {
+		t.Fatalf("a GET with go deleted: status %d", r.Status)
+	}
+	r := serveReviewManagePost(managePost(testManageTok, url.Values{"go": {g}}))
 	if r.Status != 200 || !strings.Contains(r.Body, "Your review was deleted.") {
 		t.Fatalf("status %d body %q", r.Status, r.Body)
 	}
