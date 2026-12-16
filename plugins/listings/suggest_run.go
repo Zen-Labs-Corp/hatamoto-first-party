@@ -121,7 +121,7 @@ func joinPayload(params map[string]string) string {
 }
 
 // stagePost stages an owner-started post: a published create under the post's
-// source key, or the overlay of a managed entry's live values. The owner
+// source key, or the merge of a managed entry's live values. The owner
 // publishes the changeset in core; onEntity then links the entry. It returns
 // the reason a failure shows the owner, "" when staged.
 func stagePost(s settings, p stagePayload) string {

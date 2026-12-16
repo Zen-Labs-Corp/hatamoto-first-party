@@ -37,7 +37,7 @@ type readyItem struct {
 	CreatePending *int64         `json:"create_pending"`
 }
 
-// liveEntity is the part of entities.get the update overlay needs.
+// liveEntity is the part of entities.get the update merge needs.
 type liveEntity struct {
 	ID         string         `json:"id"`
 	SchemaSlug string         `json:"schema_slug"`

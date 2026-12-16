@@ -109,7 +109,7 @@ func TestPublishRunSkipsATakenSlug(t *testing.T) {
 	}
 }
 
-func TestPublishRunUpdateOverlaysTheLiveEntry(t *testing.T) {
+func TestPublishRunUpdateMergesTheLiveEntry(t *testing.T) {
 	h := newPublishHost(t, `[{"id":9,"kind":"update","entity_id":"e1","schema_slug":"listing","name":"-","attrs":{"status":"closed"},"create_pending":3},
 {"id":10,"kind":"update","entity_id":"e2","schema_slug":"listing","name":"-","attrs":{"status":"open"},"create_pending":4}]`)
 	h.live["e1"] = liveJSON
