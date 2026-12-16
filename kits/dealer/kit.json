@@ -1,6 +1,6 @@
 {
   "name": "dealer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.33",
   "title": "Used-car dealer",
@@ -1053,7 +1053,14 @@
           "type": "content",
           "props": {
             "headline": "Why buy from us",
-            "body": "<p>Say what sets your forecourt apart: preparation, warranty, honest descriptions. Replace this text with your own.</p>"
+            "body": "<p>Every car in stock has its own page with photos, mileage and price at the top, so you can judge a car before you travel. Descriptions say what the car is and what it has, and the status shows whether it is available, reserved or sold.</p><p>If you want to know more, ask. Each car page has a form for questions and test drive requests, and we reply by email.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Opening hours and visiting",
+            "body": "<p>Where we have set them, our opening hours, address and phone number are shown at the top and bottom of every page. Viewings and test drives outside those hours are possible by arrangement: tell us the day and time that suit you in the form and we reply to confirm.</p><p>Please contact us before you travel, so we can have the car ready and check that it is still available.</p>"
           }
         },
         {
@@ -1086,10 +1093,16 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Used cars",
-            "body": "<p>Every car in stock, with photos, mileage and price. Replace this text with your own.</p>"
+            "subheadline": "Every car in stock, with photos, mileage and price."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>These are the cars we have in stock now. Narrow the list by price, fuel, gearbox and more, or sort by newest. Open a car to see every photo, the full description and its key features, then ask a question or request a test drive from the same page.</p>"
           }
         },
         {
@@ -1231,10 +1244,16 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Recently sold",
-            "body": "<p>Cars that found a new owner lately. Looking for something similar? Browse the cars in stock. Replace this text with your own.</p>"
+            "subheadline": "Cars that found a new owner lately."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>These cars have found a new owner. They stay here for a while so you can see the kind of car we sell and the prices we asked. If something here is close to what you want, <a href=\"/used-cars\">browse the cars in stock</a> or <a href=\"/alerts\">set up a stock alert</a> and we email you when a match arrives.</p>"
           }
         },
         {
@@ -1285,10 +1304,16 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Finance",
-            "body": "<p>Pick a car, choose a deposit and a term, and see an estimate. The figures are ours and an estimate only. If no finance rate is set on this site, no example is shown. We never take a credit application on this site. Replace this text with your own.</p>"
+            "subheadline": "See what a monthly payment could look like."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Choose a car, a deposit and a term to see what a monthly payment could look like. The figures are an estimate to help you plan, not an offer. If no finance rate is set on this site, no example is shown.</p><p>We never take a credit application on this site and we never ask for your income or date of birth here. The form below is an enquiry, and we come back to you by email or phone to talk it through.</p>"
           }
         },
         {
@@ -1302,7 +1327,7 @@
           "type": "content",
           "props": {
             "headline": "Ask about finance",
-            "body": "<p>Add the statement about your finance broker status here. Replace this text with your own.</p><p>[form slug=\"listing-finance\"]</p>"
+            "body": "<p>If we arrange finance for you, we do so as a credit broker and not as a lender. Whether you are offered finance depends on your circumstances and on the lender's checks. Our <a href=\"/how-we-are-paid\">How we are paid</a> page explains what we may receive if you take finance through us.</p><p>Tell us what you have in mind and we reply with the next steps.</p><p>[form slug=\"listing-finance\"]</p>"
           }
         }
       ]
@@ -1313,10 +1338,16 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Part exchange",
-            "body": "<p>Tell us about your car, add up to 6 photos of up to 4 MB each, and we come back with an offer. Replace this text with your own.</p><p>[form slug=\"listing-part-exchange\"]</p>"
+            "subheadline": "Tell us about your car and get an offer."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Tell us about the car you want to swap: registration, mileage, condition, service history and whether you still owe money on it. You can add up to 6 photos of up to 4 MB each (jpg, jpeg, png or webp), which helps us give a firmer figure.</p><p>We reply with an offer, which you can accept or ignore without obligation. We keep your answers for 365 days and delete the photos together with them. Our <a href=\"/privacy\">privacy page</a> has the details.</p><p>[form slug=\"listing-part-exchange\"]</p>"
           }
         }
       ]
@@ -1327,10 +1358,16 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Sell your car",
-            "body": "<p>Want to sell rather than swap? Send us the details and photos of your car and we reply with an offer. Up to 6 photos of up to 4 MB each. Replace this text with your own.</p><p>[form slug=\"listing-part-exchange\"]</p>"
+            "subheadline": "Send us your car's details and photos."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Want to sell rather than swap? Send us the registration, mileage and condition of your car with up to 6 photos of up to 4 MB each, and we reply with an offer. You do not have to buy a car from us.</p><p>If you still owe money on the car, say so in the form, because that affects how a sale works. We keep your answers for 365 days and delete the photos with them.</p><p>[form slug=\"listing-part-exchange\"]</p>"
           }
         }
       ]
@@ -1341,10 +1378,16 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Test drives",
-            "body": "<p>How to book a test drive, what to bring and how long it takes. Replace this text with your own.</p>"
+            "subheadline": "How to book a drive and what to expect."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Open the car you like on our <a href=\"/used-cars\">used cars</a> page, choose Book a test drive in the enquiry form and tell us the day and time of day that suit you. We confirm by email or phone.</p><p>Bring your driving licence. The form only asks you to tick that you hold a full licence, and we never store the licence number. We may ask to see it when you arrive.</p><p>If you cannot visit within the hours shown on this site, tell us in the message box and we will try to arrange another time.</p>"
           }
         },
         {
@@ -1364,10 +1407,16 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Servicing",
-            "body": "<p>Servicing, MOT and repairs at our workshop. If you have no workshop, unpublish this page. Replace this text with your own.</p>"
+            "subheadline": "Servicing, MOT and repairs."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>If we offer servicing, MOT and repairs, you can book at our workshop. Use the booking tool below to pick a time that suits you.</p><p>Prefer to talk it through first? Use our <a href=\"/contact\">Contact page</a>.</p>"
           }
         },
         {
@@ -1382,10 +1431,16 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Reviews",
-            "body": "<p>What our customers say about buying from us. Replace this text with your own.</p>"
+            "subheadline": "What customers say about buying from us."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Reviews that people have left about us on Google and Trustpilot. Read them in full on the review site. If you have bought from us, we would be glad to hear how it went.</p>"
           }
         },
         {
@@ -1400,10 +1455,24 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Contact",
-            "body": "<p>Opening hours, address and a link to directions: add them here. Replace this text with your own.</p><p>[form slug=\"contact\"]</p>"
+            "subheadline": "Talk to us, visit us or send a message."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Where we have set them, our opening hours, address and phone number are shown at the top and bottom of every page. Viewings and test drives outside those hours are possible by arrangement: tell us the day and time that suit you in the form and we reply to confirm.</p><p>Please contact us before you travel, so we can have the car ready and check that it is still available.</p>",
+            "headline": "Opening hours and visiting"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Send us a message",
+            "body": "<p>Ask a question, tell us what you are looking for or arrange a visit. We reply by email, and we keep your message for 365 days (see our <a href=\"/privacy\">privacy page</a>).</p><p>[form slug=\"contact\"]</p>"
           }
         }
       ]
@@ -1414,10 +1483,16 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Stock alerts",
-            "body": "<p>Tell us what you are looking for and we email you when a matching car arrives. You can unsubscribe at any time. Replace this text with your own.</p>"
+            "subheadline": "Get an email when a matching car arrives."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Tell us what you are looking for and we email you when a matching car arrives. You can unsubscribe at any time with the link in every email, and doing so deletes your alert at once.</p><p>An alert you have not confirmed is deleted after 7 days. A confirmed alert gets a yearly confirmation email after 12 months and is deleted 14 days later unless you confirm it again.</p>"
           }
         },
         {
@@ -1443,10 +1518,16 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Warranty",
-            "body": "<p>What the warranty covers, for how long and how to claim. Replace this text with your own.</p>"
+            "subheadline": "What is covered and how to claim."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Cars bought from a dealer come with legal rights whatever else is offered. Under the Consumer Rights Act 2015 a car must be of satisfactory quality, fit for its purpose and as described. That applies to every car we sell and is separate from any warranty.</p><p>If we include a warranty or you buy one, the details are in the paperwork for your car: what it covers, how long it lasts, what it excludes and how to claim. Ask us before you buy if you want to see the warranty terms first. The length of cover can differ from car to car, so check the description on the car's page and your sales documents.</p><p>To make a claim, contact us through the <a href=\"/contact\">Contact page</a> with your registration number and a description of the fault. If something goes wrong soon after you buy, see our <a href=\"/terms\">terms</a> for your right to reject a faulty car.</p>"
           }
         }
       ]
@@ -1457,10 +1538,16 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Delivery",
-            "body": "<p>Delivery areas, prices and how long it takes. Servicing is on our <a href=\"/servicing\">servicing page</a>. Replace this text with your own.</p>"
+            "subheadline": "How your car reaches you."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Whether we can deliver a car, where to and at what price depends on the car and on where you live, so we agree it with you before you buy. Ask on the car's page or through the <a href=\"/contact\">Contact page</a>, and we reply with the options.</p><p>You can also collect the car in person. Contact us first so the car is ready, and bring photo identification and your documents for any part exchange.</p><p>Before the car leaves us, check it against the description and the paperwork. If you buy at a distance, you have rights to cancel, described on our <a href=\"/terms\">terms page</a>. Servicing is on our <a href=\"/servicing\">servicing page</a>.</p>"
           }
         }
       ]
@@ -1471,10 +1558,16 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "About",
-            "body": "<p>Who we are, how long we have traded and what we stand for. Replace this text with your own.</p>"
+            "subheadline": "Who we are and how we work."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>We are a used-car dealer. We sell cars through this site and in person, and every car in stock is listed here with its photos, mileage and price.</p><p>We aim to describe each car as it is, answer your questions and leave the decision to you. You can ask for a test drive, arrange finance or part exchange your current car, and you can read what other customers say on our <a href=\"/reviews\">reviews page</a>.</p><p>Our address and phone number are at the top and bottom of every page, and you can reach us through our <a href=\"/contact\">Contact page</a>. The way we handle complaints is on our <a href=\"/complaints\">complaints page</a> and how we earn money is on <a href=\"/how-we-are-paid\">How we are paid</a>.</p>"
           }
         }
       ]
@@ -1485,10 +1578,16 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Complaints",
-            "body": "<p>How to complain, who handles it and how long it takes. Replace this text with your own.</p>"
+            "subheadline": "How to raise a problem and what happens next."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>If something has gone wrong, we want to hear about it and put it right. Contact us through the <a href=\"/contact\">Contact page</a>, by email or by phone, and give us your name, the car's registration number and what happened. Say what you would like us to do about it.</p><h3>What happens next</h3><p>We acknowledge your complaint, look into it and tell you what we found and what we propose. We aim to do this promptly, and we keep you informed if it takes longer than expected. If you are not happy with our answer, ask for it to be looked at again by someone more senior.</p><h3>If we cannot agree</h3><p>If you arranged finance through us and we acted as a credit broker, you may be able to take a complaint about the finance to the Financial Ombudsman Service once we have given you our final answer or after 8 weeks, whichever comes first. The Ombudsman is free to use. Complaints about the sale of a car can also be taken to a court, and Citizens Advice can explain your options. Your legal rights under the Consumer Rights Act 2015 are not affected by this page.</p>"
           }
         }
       ]
@@ -1499,10 +1598,16 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "How we are paid",
-            "body": "<p>How we earn money on finance and other products, including any commission we receive. Replace this text with your own.</p>"
+            "subheadline": "How we earn money and what we tell you about it."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>We earn our money by selling cars. The price you see on a car's page is the price we ask for the car, and we aim to be open about anything else that affects what you pay.</p><h3>Finance</h3><p>If we arrange finance for you, we do so as a credit broker and not as a lender. A lender may pay us a commission when you take out a loan or hire purchase agreement through us. The amount can depend on the lender, the size of the loan and the rate. Where we receive commission, we tell you before you sign, and you can ask us how much it is at any time.</p><p>The finance example on our <a href=\"/finance\">finance page</a> is an estimate that uses a rate we have set. It is not an offer, and the rate you are offered may be different.</p><h3>Other products</h3><p>If we offer a warranty, insurance or another product alongside a car, we may also receive a fee or commission for arranging it. You do not have to buy any extra product to buy a car from us. Ask us if you would like to know what we receive.</p>"
           }
         }
       ]
@@ -1513,10 +1618,16 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Privacy",
-            "body": "<p>What we collect and why. Form answers are kept for 365 days. Part exchange photos are deleted together with the answer they belong to. See also our <a href=\"/cookies\">cookies page</a>. Replace this text with your own.</p>"
+            "subheadline": "What we collect, why, and your rights."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>This page explains what personal information we collect through this site, why we collect it and what your rights are. You can reach us about your data through our <a href=\"/contact\">Contact page</a>, and our address and phone number are at the top and bottom of every page.</p><h3>What we collect</h3><p>We collect what you type into our forms: your name, email address and phone number, your message, and the details you give about a car, a finance enquiry or a part exchange. If you add photos of your car to a part exchange or a sale enquiry, we keep those too. If you ask for a test drive, you tick a box to say you hold a full driving licence. We do not store the licence number. We never take a credit application on this site and we do not ask for your income or date of birth.</p><p>We do not store your IP address with your form answers.</p><h3>Why we use it</h3><p>We use your details to answer your enquiry, to arrange a test drive, to give you a finance or part exchange quote and, if you ask for a stock alert, to email you when a matching car arrives. You consent to this when you tick the box on the form or confirm a stock alert, and you can withdraw that consent at any time.</p><h3>How long we keep it</h3><p>Form answers stored on this site are deleted after 365 days. Copies passed to the services described below follow those services' retention, which we set. Part exchange photos are deleted together with the answer they belong to. A stock alert you have not confirmed is deleted after 7 days. An unsubscribe deletes it at once. A confirmed alert gets a confirmation email after 12 months and is deleted 14 days later unless you confirm it again.</p><h3>Who we share it with</h3><p>We use the services we have connected to this site to handle your enquiry. If we have connected a customer records system or an alert channel, your details are passed to it so that we can follow up. We do not sell your information. If we arrange finance for you, we share what the lender needs to consider your application, and we tell you at that point.</p><h3>Your rights</h3><p>Under the UK GDPR you can ask us for a copy of the information we hold about you, ask us to correct it, ask us to delete it, ask us to restrict how we use it, object to our use of it and ask for it in a portable format. Contact us through the <a href=\"/contact\">Contact page</a> to do any of these. If you are unhappy with how we handle your information, you can complain to the Information Commissioner's Office at ico.org.uk. See also our <a href=\"/cookies\">cookies page</a>.</p>"
           }
         }
       ]
@@ -1527,10 +1638,16 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Cookies",
-            "body": "<p>Which cookies this site sets and why. Replace this text with your own.</p>"
+            "subheadline": "Which cookies this site uses."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>Cookies are small files that a website stores on your device. This page explains how this site uses them.</p><h3>Cookies we use</h3><p>We use only the cookies that are strictly necessary to run the site, for example to protect forms from misuse or to remember a choice you made on the page. These cookies do not need your consent under the UK rules, so we do not ask for it.</p><h3>Analytics and marketing</h3><p>We do not set analytics or advertising cookies unless we say so here and ask you first. If we ever add them, you will see a clear choice before any such cookie is set, and you can change your mind later.</p><h3>Other websites</h3><p>Some pages may show content from another service, such as the booking tool on our <a href=\"/servicing\">servicing page</a>. That service may set its own cookies, which are covered by its own policy. Our <a href=\"/privacy\">privacy page</a> explains what we do with the information you send us.</p>"
           }
         }
       ]
@@ -1541,10 +1658,16 @@
       "schema": "page",
       "blocks": [
         {
-          "type": "content",
+          "type": "hero",
           "props": {
             "headline": "Terms",
-            "body": "<p>The terms of sale and of using this site. Replace this text with your own.</p>"
+            "subheadline": "The terms of sale and of using this site."
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "body": "<p>These terms cover buying a car from us and using this site. Our address and phone number are at the top and bottom of every page. These terms do not affect your legal rights as a consumer.</p><h3>The cars</h3><p>We describe each car as accurately as we can, with photos, mileage and price. Please read the description and ask us about anything you want to check before you buy. A car shown as reserved or sold may no longer be available. Prices and details can change, and a car is only sold to you when we both agree a sale in writing.</p><h3>Your rights when you buy</h3><p>A car you buy from us must be of satisfactory quality, fit for its purpose and as described. This comes from the Consumer Rights Act 2015. If a car is faulty, you have a short-term right to reject it and get a refund within 30 days of the day you take delivery. After that, you may be entitled to a repair or replacement, a price reduction or to reject it, depending on the fault and how long you have had the car.</p><h3>Buying at a distance</h3><p>If you buy a car without meeting us in person, for example after agreeing everything by phone or email, the Consumer Contracts Regulations give you 14 days from the day you receive the car to cancel, and you can do so without giving a reason. Tell us clearly that you want to cancel. We may deduct an amount for any loss in value caused by handling the car more than was needed to check it.</p><h3>Part exchange and finance</h3><p>A part exchange value we quote depends on the car matching what you told us and showed in your photos. We may change the figure if it does not. Finance is subject to status and to a lender's checks, and an estimate on this site is not an offer. See <a href=\"/how-we-are-paid\">How we are paid</a>.</p><h3>Using this site</h3><p>You may use this site to look at our cars and to contact us. Please do not misuse it or send us anything unlawful. We try to keep the information here correct and current, but we cannot promise that it is free of mistakes. Our <a href=\"/privacy\">privacy page</a> explains how we use your information, and our <a href=\"/complaints\">complaints page</a> explains what to do if something goes wrong.</p>"
           }
         }
       ]

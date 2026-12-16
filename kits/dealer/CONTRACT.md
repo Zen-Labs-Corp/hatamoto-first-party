@@ -46,7 +46,7 @@ The Owner column names the part that ships each item: `listings` (merged, realty
 
 ## 2. Forms
 
-`kits/dealer/forms.json` is the source: an array of kit `forms[]` entries. Every form stores submissions, keeps them 365 days, records no IP, sets no `notify_email` (the form notifies the site address) and has a `success_message`. Every field `name` equals its `id`. The consent field has id `consent`, type `consent`, is required and links to `/privacy`. Never a field: date of birth, income, licence number, a photo of a person or document.
+`kits/dealer/forms.json` is the source: an array of kit `forms[]` entries. Every form stores submissions, keeps them 365 days, records no IP, sets no `notify_email` (a kit cannot set it; the form mails the site Notification email under Settings > General, which is empty on a fresh site) and has a `success_message`. Every field `name` equals its `id`. The consent field has id `consent`, type `consent`, is required and links to `/privacy`. Never a field: date of birth, income, licence number, a photo of a person or document.
 
 | Name | Fields | Limits | Owner | Notes |
 |---|---|---|---|---|

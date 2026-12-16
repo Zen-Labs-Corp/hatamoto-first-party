@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check-contract.sh: acceptance A1 to A8 of kits/dealer/CONTRACT.md, listing.schema.json and forms.json.
+# check-contract.sh: acceptance A1 to A12 of kits/dealer/CONTRACT.md, listing.schema.json and forms.json.
 # Usage: bash kits/dealer/check-contract.sh   (env HATAMOTO_BIN as scripts/check-kit.sh)
 # A2 and A3 run the real checkers (scripts/check-kit.sh on a throwaway kit) and need no change when core's rules move.
 set -euo pipefail
@@ -112,6 +112,42 @@ p=$(jq -r 'def blk(s; t): [.pages[] | select(.slug == s) | .blocks[] | select(.t
   (if (.plugins | length) == 6 and (.themes | length) == 1 and (.pages | length) == 19 and (.forms | length) == 4 and ([.menus[].items | length] == [7,9]) and .switches == {"homepage":"home"} then empty else "counts or switches" end),
   (if ([.pages[].blocks[].type] | index("listing_map")) != null then "listing_map block" else empty end)' "$k")
 if [ -z "$p" ]; then ok A8 "page props, counts and switches as the brief"; else bad A8 "$p"; fi
+
+# A9: no placeholder or stub text in kit.json; the legal pages reach a word minimum (tags stripped)
+p=$(grep -inE 'Replace this|lorem ipsum|TODO|add (it|them) here|Add the statement|company details' "$k" | cut -c1-100 || true)
+[ -z "$p" ] || p="placeholder text: $p"
+w=$(jq -r '.pages[] | select(.slug == ("privacy","terms","complaints","cookies","how-we-are-paid")) | .slug as $s
+  | ([.blocks[] | select(.type == "content") | .props.body | gsub("<[^>]*>"; " ") | [scan("[A-Za-z0-9]+")] | length] | add // 0) as $n
+  | ({"privacy": 250, "terms": 250, "complaints": 150, "cookies": 100, "how-we-are-paid": 100}[$s]) as $min
+  | select($n < $min) | "\($s): \($n) words, need \($min)"' "$k")
+[ -z "$w" ] || p="$p"$'\n'"$w"
+[ -z "$p" ] && ok A9 "no placeholder text, legal pages reach their word minimum" || bad A9 "${p#$'\n'}"
+
+# A10: every page has one h1: search_hero on the home, a hero named like the page on the others, no repeated content headline
+p=$(jq -r '.pages[] | . as $pg
+  | if .slug == "home" then (if .blocks[0].type == "search_hero" then empty else "home: first block is not search_hero" end)
+    else (if .blocks[0].type == "hero" and .blocks[0].props.headline == .name then empty else "\(.slug): first block is not a hero headed \"\(.name)\"" end),
+      ([.blocks[1:][] | select(.type == "hero")] | if length > 0 then "\($pg.slug): more than one hero" else empty end),
+      (.blocks[] | select(.type == "content" and .props.headline == $pg.name) | "\($pg.slug): content headline repeats the page title")
+    end' "$k")
+[ -z "$p" ] && ok A10 "one h1 per page, no doubled title" || bad A10 "$p"
+
+# A11: hours and visiting block on contact and home, without clock times
+p=$(jq -r '.pages[] | select(.slug == ("contact", "home")) | .slug as $s
+  | [.blocks[] | select(.type == "content" and .props.headline == "Opening hours and visiting") | .props.body] as $b
+  | if ($b | length) != 1 then "\($s): needs exactly one \"Opening hours and visiting\" block"
+    elif ($b[0] | test("[0-9]{1,2}[:.][0-9]{2}|[0-9] ?(am|pm)\\b"; "i")) then "\($s): hours block holds a clock time" else empty end' "$k")
+[ -z "$p" ] && ok A11 "hours and visiting block on contact and home, no clock times" || bad A11 "$p"
+
+# A12: version 0.1.1, requires are core feature names, only core's top-level keys, the v1.5.8 requirement is stated
+p=""
+jq -e '.version == "0.1.1"' "$k" >/dev/null || p="kit.json version is not 0.1.1"
+jq -e '(.requires | type == "array") and all(.requires[]; type == "string")' "$k" >/dev/null || p="$p"$'\n'"requires is not an array of strings"
+x=$(jq -r 'keys[] | select(. as $key | ["name","version","kit","sdk","title","description","requires","plugins","themes","theme_settings","schemas","forms","pages","menus","switches"] | index($key) | not)' "$k")
+[ -z "$x" ] || p="$p"$'\n'"unknown top-level keys: $x"
+grep -qF 'Needs Hatamoto v1.5.8 or later' "$d/README.md" || p="$p"$'\n'"README lacks \"Needs Hatamoto v1.5.8 or later\""
+awk '/^## 0\.1\.1/ { on = 1; next } /^## / { on = 0 } on' "$d/CHANGELOG.md" | grep -qF 'v1.5.8' || p="$p"$'\n'"CHANGELOG has no 0.1.1 entry naming v1.5.8"
+[ -z "$p" ] && ok A12 "version 0.1.1, requires, top-level keys, v1.5.8 stated" || bad A12 "${p#$'\n'}"
 
 # no en or em dash in the contract sources, kit.json and the kit docs
 dashfiles=("$c" "$s" "$f" "$d/check-contract.sh" "$k")
