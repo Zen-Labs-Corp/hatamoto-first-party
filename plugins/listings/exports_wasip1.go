@@ -59,3 +59,8 @@ func filterJSONLDEnrichExport() int32 { return guest.Run(sdk.JSONLDEnrich.Export
 
 //go:wasmexport func_payment
 func funcPaymentExport() int32 { return guest.Run(guest.FuncExport("payment")) }
+
+//go:wasmexport func_credit_statement
+func funcCreditStatementExport() int32 {
+	return guest.Run(guest.FuncExport("credit_statement"))
+}

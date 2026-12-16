@@ -171,7 +171,8 @@
   ],
   "funcs": [
     "geo",
-    "payment"
+    "payment",
+    "credit_statement"
   ],
   "render_page": {
     "full_blocks": true,
