@@ -289,6 +289,47 @@ func TestSuggestionsMigrationShape(t *testing.T) {
 	assertGuardWords(t, sql)
 }
 
+// TestEntryExpiryMigrationShape pins migration 106: the post queue, the expiry
+// table without any contributor column (ownership stays in claims), the one
+// open change per entry index, and the contributor activity column.
+func TestEntryExpiryMigrationShape(t *testing.T) {
+	sql := readFile(t, "migrations/106_entry_expiry.sql")
+	for _, want := range []string{
+		"CREATE TABLE lst_pending", "CREATE TABLE lst_entry_expiry",
+		"ALTER TABLE lst_contributors ADD COLUMN last_active_at timestamptz",
+		"CREATE UNIQUE INDEX lst_pending_open_idx ON lst_pending (entity_id) WHERE entity_id IS NOT NULL AND state IN ('waiting_review', 'queued', 'ready', 'staged')",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("106_entry_expiry.sql lacks %q", want)
+		}
+	}
+	if n := strings.Count(sql, "REFERENCES lst_contributors (id) ON DELETE CASCADE"); n != 1 {
+		t.Errorf("106_entry_expiry.sql cascades from lst_contributors %d times, want 1", n)
+	}
+	body := sqlLineComment.ReplaceAllString(sql, "")
+	start := strings.Index(body, "CREATE TABLE lst_entry_expiry (")
+	if start < 0 {
+		t.Fatal("no lst_entry_expiry table")
+	}
+	block := body[start:]
+	if end := strings.Index(block, ");"); end >= 0 {
+		block = block[:end]
+	}
+	if strings.Contains(strings.ToLower(block), "contributor") {
+		t.Error("lst_entry_expiry holds a contributor column")
+	}
+	lower := strings.ToLower(body)
+	for _, bad := range []string{"pg_", "public", "copy", "display_name", "lst_entry_owners"} {
+		if strings.Contains(lower, bad) {
+			t.Errorf("106_entry_expiry.sql holds %q", bad)
+		}
+	}
+	if strings.Contains(lower, "-- +goose down") {
+		t.Error("migrations are Up only")
+	}
+	assertGuardWords(t, sql)
+}
+
 // TestPlacementsMigrationShape pins migration 105: the three tables, both
 // partial unique indexes that make a slot and an entry single-use while live,
 // accounting rows that outlive accounts, and no card data columns.
