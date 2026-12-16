@@ -41,7 +41,7 @@ const (
 	eventStateSQL  = `SELECT jsonb_build_object('outcome', outcome) FROM stripe_events WHERE event_id = $1`
 	finishEventSQL = `UPDATE stripe_events SET outcome = $2, gift_id = $3 WHERE event_id = $1`
 	markPaidSQL    = `UPDATE gifts SET status = 'paid', paid_at = now(), payment_intent = $3::text
-WHERE id = $1::bigint AND stripe_session_id = $2::text AND status = 'pending' AND amount_minor = $4::bigint AND currency = upper($5::text)
+WHERE id = $1::bigint AND stripe_session_id = $2::text AND status IN ('pending', 'expired') AND amount_minor = $4::bigint AND currency = upper($5::text)
 RETURNING jsonb_build_object('id', id, 'first_name', first_name, 'last_name', last_name,
  'email', COALESCE((SELECT email FROM donors WHERE donors.id = gifts.donor_id), ''),
  'tribute', tribute_name, 'label', designation_label, 'currency', currency,

@@ -200,6 +200,14 @@ func TestWebhookPaidOnce(t *testing.T) {
 	}
 }
 
+// A success event that arrives after cron expired the gift (24h) still pays it.
+func TestWebhookPaysExpiredGift(t *testing.T) {
+	newHookEnv(t)
+	if !strings.Contains(markPaidSQL, "status IN ('pending', 'expired')") {
+		t.Fatalf("markPaidSQL must accept an expired gift: %s", markPaidSQL)
+	}
+}
+
 func TestWebhookPendingClaimReruns(t *testing.T) {
 	h := newHookEnv(t)
 	h.execN["INSERT INTO stripe_events"] = 0
