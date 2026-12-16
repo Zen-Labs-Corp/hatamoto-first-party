@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0
+
+- Paid placements: a claimed business can buy a labelled, capped featured spot through hosted Stripe Checkout. New settings `stripe_secret_key`, `stripe_webhook_secret`, `placement_hold_minutes`, `reminder_days`, `featured_cap` and `test_mode_note`; the host `api.stripe.com` and the request header `stripe-signature`; new tables `lst_plans`, `lst_placements` and `lst_stripe_events`; sections `placement_plans` and `placed_entries`; the cron job `placements`.
+
 ## 0.9.0
 
 - New settings `category_attr`, `hours_attr`, `schema_type_attr` and `summary_attr`: the entry attributes that hold category references, opening hours, the structured-data type of a category and the short summary.
