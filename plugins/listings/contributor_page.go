@@ -48,6 +48,14 @@ var dashText = map[string]string{
 	"submit_sent": "Thanks. We check every new place before it appears.", "duplicate": "Possible duplicate: %s",
 	"claim_instead": "Claim it instead", "missing": "Fill in the name, the postcode and a category.", "bad_category": "Choose a category from the list.",
 	"too_long": "That is too long. Shorten the text and send again.", "not_manager": "Only a manager of this entry can suggest changes.",
+	// The review box (opened from the manage link of a review) and the words of the review routes' messages.
+	"review_title": "Your review of %s", "review_status": "Status", "review_unconfirmed": "waiting for your confirmation",
+	"review_held": "waiting for a check by a person", "review_published": "published", "your_rating": "Your rating", "stars_label": "%d of 5",
+	"review_text": "Your review", "review_month": "Month of your visit", "review_name": "Name shown with your review",
+	"review_save": "Save changes", "review_delete": "Delete my review",
+	"review_saved": "Your review is saved.", "review_deleted": "Your review was deleted.", "review_gone": "This review is no longer here.",
+	"review_invalid": "Check your review and try again.", "report_sent": "We received your report.", "reply_saved": "Your reply is saved.",
+	"reply_invalid": "Check your reply and try again.", "not_allowed": "You cannot do that.",
 }
 
 // dashWords is dashText with the block's text prop applied.
@@ -112,6 +120,11 @@ func dashPage(p sdk.PageContext, b sdk.Block, s settings) (sdk.Block, bool) {
 		return b, false
 	}
 	lst := map[string]any{"base": dashBase, "mode": mode, "b": bk, "e": target}
+	if v.K == "rmanage" {
+		if box := reviewBox(key, v, s, words); box != nil {
+			lst["review"] = box
+		}
+	}
 	if w, ok := words[v.M]; ok && v.M != "" && (v.K == "msg" || v.K == "claim") {
 		lst["message"] = w
 	}

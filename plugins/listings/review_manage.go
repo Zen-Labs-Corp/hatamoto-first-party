@@ -30,19 +30,27 @@ func rememberDashPath(path string) {
 	_ = kvSet(keyReviewDash, path)
 }
 
+// dashLookup returns the remembered dashboard path and the site origin of
+// the page there, both "" unless entities.get still finds a page at the path.
+func dashLookup() (path, origin string) {
+	var p string
+	if ok, err := kvGet(keyReviewDash, &p); err != nil || !ok || !alertsPathRe.MatchString(p) || strings.Contains(p, "//") {
+		return "", ""
+	}
+	var e struct {
+		ID  string `json:"id"`
+		URL string `json:"url"`
+	}
+	if err := callHost(sdk.FnEntitiesGet, map[string]any{"path": p}, &e); err != nil || e.ID == "" {
+		return "", ""
+	}
+	return p, originOf(e.URL)
+}
+
 // dashPath returns the remembered path if entities.get still finds a page
 // there, else "".
 func dashPath() string {
-	var p string
-	if ok, err := kvGet(keyReviewDash, &p); err != nil || !ok || !alertsPathRe.MatchString(p) || strings.Contains(p, "//") {
-		return ""
-	}
-	var e struct {
-		ID string `json:"id"`
-	}
-	if err := callHost(sdk.FnEntitiesGet, map[string]any{"path": p}, &e); err != nil || e.ID == "" {
-		return ""
-	}
+	p, _ := dashLookup()
 	return p
 }
 

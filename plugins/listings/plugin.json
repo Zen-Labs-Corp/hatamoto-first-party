@@ -209,6 +209,11 @@
       "public": true
     },
     {
+      "method": "POST",
+      "path": "/r/manage/{token}",
+      "public": true
+    },
+    {
       "method": "GET",
       "path": "/admin/alerts",
       "roles": [
