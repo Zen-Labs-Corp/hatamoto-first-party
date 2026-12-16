@@ -411,6 +411,10 @@
     {
       "name": "pending",
       "every": "1m"
+    },
+    {
+      "name": "publish",
+      "every": "1m"
     }
   ],
   "funcs": [
@@ -704,6 +708,23 @@
           "fields": ["summary", "body", "phone", "public_email", "website", "social", "hours", "hours_note", "features", "price_range", "categories"]
         }
       ]
+    },
+    {
+      "name": "publish_entries",
+      "title": "Publish contributors' entries",
+      "stages": ["fetch", "transform"],
+      "cron": "publish",
+      "standing_approval": {
+        "fields": ["status", "valid_through", "featured", "featured_until"],
+        "schemas": ["listing"],
+        "max_per_hour": 200,
+        "read_store": true,
+        "create": {
+          "schemas": ["listing"],
+          "max_per_hour": 60,
+          "link_fields": ["apply_url"]
+        }
+      }
     }
   ],
   "limits": {

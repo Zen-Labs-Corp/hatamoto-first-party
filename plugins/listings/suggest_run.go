@@ -33,7 +33,17 @@ func onStageStep(st sdk.RunStep) (res sdk.RunStepResult, err error) {
 	case sdk.RunPhaseFetch:
 		return sdk.RunStepResult{}, guest.RunFinish(callHost, nil)
 	case sdk.RunPhaseTransform:
-		return stageTransform()
+		info, err := guest.RunInfo(callHost)
+		if err != nil {
+			return failRun("The run inputs could not be read.")
+		}
+		switch info.Name {
+		case runPublishEntries:
+			return publishTransform()
+		case runStageSuggestion:
+			return stageTransform(info)
+		}
+		return failRun("This run is not known to the plugin.")
 	}
 	return sdk.RunStepResult{}, nil
 }
@@ -48,11 +58,7 @@ func failRun(reason string) (sdk.RunStepResult, error) {
 	return sdk.RunStepResult{}, guest.RunFail(callHost, reason)
 }
 
-func stageTransform() (sdk.RunStepResult, error) {
-	info, err := guest.RunInfo(callHost)
-	if err != nil || info.Name != runStageSuggestion {
-		return failRun("The run inputs could not be read.")
-	}
+func stageTransform(info sdk.RunInfo) (sdk.RunStepResult, error) {
 	var params struct {
 		Payload string `json:"payload"`
 	}
