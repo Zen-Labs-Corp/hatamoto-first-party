@@ -1,0 +1,19 @@
+{
+  "name": "donations",
+  "version": "0.1.0",
+  "sdk": "^0.8",
+  "description": "Donations through Stripe: one-off and monthly gifts to funds or campaigns, goals with progress bars, Gift Aid, receipts, a manage-my-gift link and an owner view of every gift.",
+  "permissions": ["settings"],
+  "limits": { "memory_pages": 256, "max_instances": 4 },
+  "settings_schema": {
+    "type": "object",
+    "properties": {
+      "greeting": {
+        "type": "string",
+        "title": "Greeting",
+        "description": "Published as a meta tag on every public page. Leave empty to add nothing.",
+        "maxLength": 64
+      }
+    }
+  }
+}
