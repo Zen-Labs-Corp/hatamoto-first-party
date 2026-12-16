@@ -173,6 +173,11 @@
     },
     {
       "method": "POST",
+      "path": "/c/submit",
+      "public": true
+    },
+    {
+      "method": "POST",
       "path": "/c/signout",
       "public": true
     },

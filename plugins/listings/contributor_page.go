@@ -43,9 +43,11 @@ var dashText = map[string]string{
 	"full":      "This entry has no free manager slot.",
 	"edit_sent": "Thanks. Your changes go live after the site owner checks them.", "no_change": "Nothing changed.",
 	"edit": "Edit details", "edit_title": "Edit %s", "edit_send": "Send changes for checking",
-	"edit_note": "Changes go live after the site team checks them.",
-	"edits_off": "Online review of changes is off on this site; the site owner applies your changes by hand.",
-	"too_long":  "That is too long. Shorten the text and send again.", "not_manager": "Only a manager of this entry can suggest changes.",
+	"edit_note":   "Changes go live after the site team checks them.",
+	"edits_off":   "Online review of changes is off on this site; the site owner applies your changes by hand.",
+	"submit_sent": "Thanks. We check every new place before it appears.", "duplicate": "Possible duplicate: %s",
+	"claim_instead": "Claim it instead", "missing": "Fill in the name, the postcode and a category.",
+	"too_long": "That is too long. Shorten the text and send again.", "not_manager": "Only a manager of this entry can suggest changes.",
 }
 
 // dashWords is dashText with the block's text prop applied.

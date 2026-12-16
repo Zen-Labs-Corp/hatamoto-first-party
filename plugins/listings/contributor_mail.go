@@ -63,3 +63,11 @@ func ownerSuggestMail(to, entryName string) outMail {
 	body := `<p>A suggested change to ` + html.EscapeString(name) + ` waits for your check. Open the Edits tab of the Listings admin page.</p>`
 	return outMail{To: to, Subject: "A suggested change waits", Text: text, HTML: body}
 }
+
+// ownerSubmitMail tells the site owner that a new entry waits. It carries no
+// text the visitor typed.
+func ownerSubmitMail(to string) outMail {
+	text := "A new entry waits for your check. Open the Submissions tab of the Listings admin page.\n"
+	body := "<p>A new entry waits for your check. Open the Submissions tab of the Listings admin page.</p>"
+	return outMail{To: to, Subject: "A new entry waits", Text: text, HTML: body}
+}
