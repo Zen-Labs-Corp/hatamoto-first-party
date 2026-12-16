@@ -1,7 +1,7 @@
 {
   "name": "listings",
   "version": "0.2.0",
-  "sdk": "^0.30",
+  "sdk": "^0.33",
   "description": "Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.",
   "permissions": [
     "entities.read",

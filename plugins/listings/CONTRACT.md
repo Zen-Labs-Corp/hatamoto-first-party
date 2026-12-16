@@ -12,7 +12,7 @@ The Phase column names the phase that ships each item: `scaffold`, `search`, `ma
 | description | Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources. | scaffold | at most 200 characters, exactly this text |
 | DB schema | `plugin_listings` | scaffold | one schema per plugin |
 | version | `0.1.0` | scaffold | the plugin's own semver |
-| `sdk` | `^0.32` | scaffold | fleet core SDK 0.32.0; `plugin.json` `sdk` must match the `hatamoto.dev/sdk` version in `go.mod`; the scaffold checks first that v0.32.x is fetchable from the public proxy |
+| `sdk` | `^0.33` | scaffold | SDK v0.33.0, the first release at or above 0.32 that the public proxy serves; `plugin.json` `sdk` must match the `hatamoto.dev/sdk` version in `go.mod` |
 
 ## 2. Permissions
 
@@ -48,7 +48,7 @@ Geocoding sends a per-site UA header (plugin name plus the site host) and paces 
 
 The page sections are declared in `render_page.sections` beside `full_blocks`, spelled as in the fleet core contract.
 
-Depends on the fleet core contract dropping the page_paths/page_path_prefixes requirement for render_page.sections (C33 vs page-sections A1). Escalated to the kit-factory coordinator, which owns the core programme.
+`render_page.sections` alone is enough: no `page_paths` or `page_path_prefixes` is declared, so only pages holding one of these sections call `render.page` and are uncached. It needs `sdk` `^0.33` (a range that admits 0.31 is refused).
 
 | Name | Value | Phase | Notes |
 |---|---|---|---|
