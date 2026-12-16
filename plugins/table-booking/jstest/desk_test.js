@@ -310,5 +310,9 @@ const input = (n, name) => find(n, (x) => x.name === name)[0];
   assert.equal(ctx.today.hidden, false);
   assert.equal(ctx.routes.at(-1).p, "/admin/desk");
 
+  // the card grid is scoped to the list item: a timeline cell shares the class
+  assert.ok(!/(^|[\s,}])\.tb-booking\s*[{,.\s]/m.test(css.replace(/\.tb-seg\.tb-booking/g, "").replace(/li\.tb-booking/g, "")), "unscoped .tb-booking rule would restyle timeline cells");
+  assert.ok(/li\.tb-booking \{ display: grid/.test(css));
+
   console.log("desk_test ok");
 })().catch((e) => { console.error(e); process.exit(1); });
