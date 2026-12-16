@@ -49,10 +49,10 @@
 <input id="email" name="email" type="email" required autocomplete="email" value="{{$c.fields.email}}"></p>
 <p><label for="tribute">In memory of (optional)</label>
 <input id="tribute" name="tribute" value="{{$c.fields.tribute}}"></p>
-<p><label for="news"><input id="news" type="checkbox" name="news"{{if $c.fields.news}} checked{{end}}> Send me news about our work (you can stop any time)</label></p>
+<p><label for="news">{{if $c.fields.news}}<input id="news" type="checkbox" name="news" checked>{{else}}<input id="news" type="checkbox" name="news">{{end}} Send me news about our work (you can stop any time)</label></p>
 {{with $c.gift_aid}}<fieldset class="donations-giftaid">
 <legend>Gift Aid (UK)</legend>
-<p><label for="gift_aid"><input id="gift_aid" type="checkbox" name="gift_aid"{{if $c.fields.gift_aid}} checked{{end}}> Add Gift Aid</label></p>
+<p><label for="gift_aid">{{if $c.fields.gift_aid}}<input id="gift_aid" type="checkbox" name="gift_aid" checked>{{else}}<input id="gift_aid" type="checkbox" name="gift_aid">{{end}} Add Gift Aid</label></p>
 <p>We claim 25p from HMRC for every £1 you give, at no cost to you.</p>
 <p><label for="house">House name or number (for Gift Aid)</label>
 <input id="house" name="house" autocomplete="address-line1" value="{{$c.fields.house}}"></p>
