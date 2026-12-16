@@ -403,6 +403,10 @@
     {
       "name": "placements",
       "every": "5m"
+    },
+    {
+      "name": "reviews",
+      "every": "1h"
     }
   ],
   "funcs": [
