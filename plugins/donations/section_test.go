@@ -173,3 +173,33 @@ func TestDonateFormFallbackNote(t *testing.T) {
 		t.Errorf("empty note rendered: %s", out)
 	}
 }
+
+func TestDonateFormInlineView(t *testing.T) {
+	out := renderDonateForm(t, map[string]any{"heading": "Help now", "intro": "Every gift counts.", "designation": "/campaigns/a", "default_freq": "yearly"})
+	for _, w := range []string{"<h2>Help now</h2>", "Every gift counts.", `<form method="get" action="/donate">`, `name="for" value="/campaigns/a"`,
+		`name="freq" value="yearly" checked`, `name="freq" value="monthly">`, `name="freq" value="one_off">`, `name="amount"`, "Payments by Stripe; we never see your card."} {
+		if !strings.Contains(out, w) {
+			t.Errorf("missing %q in %s", w, out)
+		}
+	}
+	if strings.Contains(out, "/p/donations/checkout") || strings.Contains(out, "Registered number") {
+		t.Errorf("inline form must not post to checkout or show a trust number: %s", out)
+	}
+}
+
+func TestDonateFormInlineViewDefaults(t *testing.T) {
+	out := renderDonateForm(t, map[string]any{})
+	for _, w := range []string{"<h2>Make a gift</h2>", `name="freq" value="monthly" checked`, `name="for" value=""`} {
+		if !strings.Contains(out, w) {
+			t.Errorf("missing %q in %s", w, out)
+		}
+	}
+	if strings.Count(out, "checked") != 1 {
+		t.Errorf("want one checked radio: %s", out)
+	}
+	for _, m := range regexp.MustCompile(`\sid="([^"]+)"`).FindAllStringSubmatch(out, -1) {
+		if !strings.Contains(out, `for="`+m[1]+`"`) {
+			t.Errorf("input id %q has no label for", m[1])
+		}
+	}
+}

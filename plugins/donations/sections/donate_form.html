@@ -1,5 +1,5 @@
 {{define "section-donate_form"}}{{$c := .Content}}<section class="donations donations-{{$c.view}}" style="max-width:720px;margin:0 auto">
-<h2>{{if $c.title}}{{$c.title}}{{else}}{{$c.heading}}{{end}}</h2>
+<h2>{{if $c.title}}{{$c.title}}{{else if $c.heading}}{{$c.heading}}{{else}}Make a gift{{end}}</h2>
 {{if eq $c.view "closed"}}<p>Online giving opens soon.</p>
 {{else if eq $c.view "continue"}}<p>You give {{$c.amount_text}} on Stripe's secure page.</p>
 <p><a href="{{$c.pay_href}}" rel="noopener">Continue to secure payment</a></p>
@@ -51,5 +51,17 @@
 <div hidden><label for="website">Leave this empty</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
 <p><button type="submit">Continue to secure payment</button></p>
 <p>checkout.stripe.com · card, Apple Pay, Google Pay</p>
+</form>
+{{else if not $c.view}}{{with $c.intro}}<p>{{.}}</p>
+{{end}}<form method="get" action="/donate">
+<input type="hidden" name="for" value="{{$c.designation}}">
+<fieldset><legend>How often</legend>
+<label>{{if eq $c.default_freq "one_off"}}<input type="radio" name="freq" value="one_off" checked>{{else}}<input type="radio" name="freq" value="one_off">{{end}} Once</label>
+<label>{{if or (eq $c.default_freq "one_off") (eq $c.default_freq "yearly")}}<input type="radio" name="freq" value="monthly">{{else}}<input type="radio" name="freq" value="monthly" checked>{{end}} Monthly</label>
+<label>{{if eq $c.default_freq "yearly"}}<input type="radio" name="freq" value="yearly" checked>{{else}}<input type="radio" name="freq" value="yearly">{{end}} Yearly</label>
+</fieldset>
+<p><label for="donations_inline_amount">Amount</label>
+<input id="donations_inline_amount" name="amount" inputmode="decimal"></p>
+<p><button type="submit">Give</button></p>
 </form>
 {{end}}{{template "plugin/donations/trust" $c.trust}}</section>{{end}}
