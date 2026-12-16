@@ -1,0 +1,14 @@
+{
+  "filters": [
+    {"key": "area", "label": "Place", "any": "Anywhere"},
+    {"key": "min", "label": "Min price"},
+    {"key": "max", "label": "Max price"},
+    {"key": "f1", "attr": "size", "kind": "range", "label": "Size", "options": [{"value": 1, "label": "1+"}, {"value": 2, "label": "2+"}, {"value": 3, "label": "3+"}]},
+    {"key": "type", "attr": "kind", "label": "Kind", "options": [{"value": "semi", "label": "Semi"}, {"value": "flat", "label": "Flat"}]}
+  ],
+  "fixed": {"market": "sale"},
+  "sort": {"options": ["newest", "price_asc", "price_desc"], "default": "newest"},
+  "labels": {"available": {"label": "Available", "tone": "positive"}},
+  "per_page": 12,
+  "text": {"count": "{n} entries"}
+}

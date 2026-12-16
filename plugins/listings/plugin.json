@@ -87,11 +87,14 @@
       "every": "1h"
     }
   ],
+  "render_page": {"full_blocks": true, "sections": ["listing_search"]},
+  "page_query": ["q", "min", "max", "area", "type", "sort", "page", "f1", "f2", "f3", "f4", "f5", "f6", "view"],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,
     "hook_timeouts_ms": {
-      "form.submitted": 9000
+      "form.submitted": 9000,
+      "render.page": 500
     }
   },
   "settings_schema": {
