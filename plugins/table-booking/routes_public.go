@@ -134,7 +134,13 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return formError(status)
 	}
 	f := readFlow(v.Get)
-	if !f.HasDate || f.Party < 1 || f.Service < 1 || f.Time == "" {
+	// An experience decides the service itself; only its code is read, never
+	// an amount, price, rule or option.
+	exp := v.Get("exp")
+	if exp != "" && !experienceCodeRe.MatchString(exp) {
+		return f.back("invalid")
+	}
+	if !f.HasDate || f.Party < 1 || (exp == "" && f.Service < 1) || f.Time == "" {
 		return f.back("invalid")
 	}
 	// A filled honeypot, a token that is stale, forged or used before all
@@ -161,7 +167,7 @@ func serveHold(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if f.Party > s.PartyMax {
 		return f.enquire()
 	}
-	res, err := hold(holdRequest{Date: f.Date.String(), Time: f.Time, Party: f.Party, Area: f.Area, ServiceID: f.Service})
+	res, err := hold(holdRequest{Date: f.Date.String(), Time: f.Time, Party: f.Party, Area: f.Area, ServiceID: f.Service, Exp: exp})
 	switch {
 	case err != nil:
 		logStep("hold", err)

@@ -33,6 +33,8 @@ func holdHost(t *testing.T, holdAnswer func(n int) (string, error)) *fakeHost {
 			return `0`, nil
 		case strings.HasPrefix(c.sql, "WITH svc AS"):
 			return holdDoc, nil
+		case strings.HasPrefix(c.sql, "SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'priority'"):
+			return `[]`, nil
 		case strings.HasPrefix(c.sql, "WITH p AS"):
 			holds++
 			return holdAnswer(holds)
@@ -90,6 +92,121 @@ func TestHoldArgsShape(t *testing.T) {
 	assertGuardWords(t, holdSQL)
 	assertGuardWords(t, releaseLapsedSQL)
 	assertGuardWords(t, holdCapSQL)
+	// No rule: the plan is none, with NULL references and no cancel-by.
+	if a[14] != "none" || a[15].(*int64) != nil || a[16].(*int64) != nil || a[17] != "" || a[18] != int64(0) || a[19] != int64(0) || a[20] != int64(0) ||
+		a[21] != "EUR" || a[22] != nil || len(a) != 23 {
+		t.Errorf("plan args = %#v", a[14:])
+	}
+}
+
+// withRules answers the rules read of a hold host.
+func withRules(h *fakeHost, doc string) {
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if strings.HasPrefix(c.sql, "SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'priority'") {
+			return doc, nil
+		}
+		return inner(c)
+	}
+}
+
+// TestHoldPassesPlanParams: the plan in the statement comes from the rules and
+// the server's own party and start, never from the request.
+func TestHoldPassesPlanParams(t *testing.T) {
+	h := holdHost(t, func(int) (string, error) { return heldAnswer, nil })
+	withRules(h, `[{"id":3,"priority":1,"party_min":2,"party_max":null,"service_id":null,"weekdays":[],"first_day":null,"last_day":null,"kind":"deposit","per_guest_cents":1500,"cancel_hours":null}]`)
+	if res, err := hold(goodReq); err != nil || res.Status != "held" {
+		t.Fatalf("hold = %+v, %v", res, err)
+	}
+	a := holdCalls(h)[0].args
+	// 19:00 local (UTC in January) minus the default 24 hours.
+	if a[14] != "deposit" || *a[15].(*int64) != 3 || a[16].(*int64) != nil || a[18] != int64(1500) || a[19] != int64(3000) || a[20] != int64(0) ||
+		a[21] != "EUR" || a[22] != "2027-01-14T19:00:00Z" {
+		t.Errorf("plan args = %#v", a[14:])
+	}
+	rules := 0
+	for _, c := range h.calls {
+		if strings.HasPrefix(c.sql, "SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'priority'") {
+			rules++
+		}
+	}
+	if rules != 1 {
+		t.Errorf("rules read %d times in one hold", rules)
+	}
+}
+
+// TestHoldRulesErrorFailsClosed: unreadable rules never make a free booking.
+func TestHoldRulesErrorFailsClosed(t *testing.T) {
+	h := holdHost(t, func(int) (string, error) { return heldAnswer, nil })
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if strings.HasPrefix(c.sql, "SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'priority'") {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+		}
+		return inner(c)
+	}
+	if _, err := hold(goodReq); err == nil || len(holdCalls(h)) != 0 {
+		t.Errorf("err %v, %d hold statements", err, len(holdCalls(h)))
+	}
+}
+
+const tastingRow = `{"id":4,"code":"tasting","name":"Tasting","service_id":1,"area_id":7,"weekdays":[5],"times":["19:30"],"online":true}`
+const tastingEntries = `{"items":[{"slug":"t","name":"Tasting","status":"published","attributes":{"code":"tasting","price_per_person":"85.00","guests_min":2,"guests_max":4,"duration_minutes":120}}],"next_cursor":null}`
+
+func expHold(t *testing.T) *fakeHost {
+	h := holdHost(t, func(int) (string, error) { return heldAnswer, nil })
+	inner := h.answer
+	h.answer = func(c call) (string, error) {
+		if strings.HasPrefix(c.sql, "SELECT to_jsonb(e) FROM tb_experiences") {
+			return tastingRow, nil
+		}
+		return inner(c)
+	}
+	h.entities = func(string, map[string]any) (string, error) { return tastingEntries, nil }
+	return h
+}
+
+// TestExperienceHoldOwnTimesOnly: only the experience's times and weekdays are
+// taken (the service's 19:00 is not), the service comes from the experience.
+func TestExperienceHoldOwnTimesOnly(t *testing.T) {
+	h := expHold(t)
+	res, err := hold(holdRequest{Date: "2027-01-15", Time: "19:30", Party: 2, Exp: "tasting", ServiceID: 99})
+	if err != nil || res.Status != "held" {
+		t.Fatalf("hold = %+v, %v", res, err)
+	}
+	a := holdCalls(h)[0].args
+	if a[0] != int64(1) || a[4] != "2027-01-15T19:30:00Z" || a[5] != "2027-01-15T21:30:00Z" {
+		t.Errorf("args = %#v", a[:8])
+	}
+	if a[14] != "prepaid" || *a[16].(*int64) != 4 || a[17] != "Tasting" || a[18] != int64(8500) || a[19] != int64(17000) {
+		t.Errorf("plan args = %#v", a[14:])
+	}
+	// The service's own 19:00 is not an experience time; nor is another weekday.
+	for name, r := range map[string]holdRequest{
+		"service time": {Date: "2027-01-15", Time: "19:00", Party: 2, Exp: "tasting"},
+		"other day":    {Date: "2027-01-16", Time: "19:30", Party: 2, Exp: "tasting"},
+	} {
+		h := expHold(t)
+		if res, err := hold(r); err != nil || res.Status != "invalid" || len(holdCalls(h)) != 0 {
+			t.Errorf("%s: %+v, %v", name, res, err)
+		}
+	}
+}
+
+func TestExperienceGuestBounds(t *testing.T) {
+	for party, want := range map[int]string{1: "invalid", 2: "held", 4: "held", 5: "invalid"} {
+		expHold(t)
+		res, err := hold(holdRequest{Date: "2027-01-15", Time: "19:30", Party: party, Exp: "tasting"})
+		if err != nil || res.Status != want {
+			t.Errorf("party %d: %+v, %v, want %s", party, res, err, want)
+		}
+	}
+	// An unknown or unpublished code is invalid, and no rules are read.
+	h := expHold(t)
+	h.entities = func(string, map[string]any) (string, error) { return `{"items":[],"next_cursor":null}`, nil }
+	if res, _ := hold(holdRequest{Date: "2027-01-15", Time: "19:30", Party: 2, Exp: "tasting"}); res.Status != "invalid" {
+		t.Errorf("no entry: %+v", res)
+	}
 }
 
 // TestHoldLostRaceTriesNextCandidate: a lost race on the first table moves on to the second.
