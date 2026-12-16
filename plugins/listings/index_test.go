@@ -81,8 +81,62 @@ func TestRowForUsesConfiguredAttributes(t *testing.T) {
 	if r.ListedAt == nil || *r.ListedAt != "2026-03-04T04:06:07Z" {
 		t.Errorf("listed_at = %v", r.ListedAt)
 	}
-	if r.Facets["extra"] != "kept" || len(r.Facets) != len(e.Attributes) {
+	if r.Facets["extra"] != "kept" || len(r.Facets) != len(e.Attributes)-2 {
 		t.Errorf("facets = %v", r.Facets)
+	}
+	if _, ok := r.Facets["latitude"]; ok {
+		t.Error("facets hold the latitude")
+	}
+	if _, ok := r.Facets["longitude"]; ok {
+		t.Error("facets hold the longitude")
+	}
+}
+
+func TestRowForFacetsDropRenamedCoordinates(t *testing.T) {
+	s := defaultSettings()
+	s.Attr["latitude_attr"] = "lat"
+	s.Attr["longitude_attr"] = "lon"
+	r := rowFor(entityDTO{ID: "e1", Attributes: map[string]any{"lat": 51.5, "lon": -0.12, "latitude": 1.0, "town": "Oxford"}}, s)
+	if _, ok := r.Facets["lat"]; ok {
+		t.Error("facets hold the renamed latitude")
+	}
+	if _, ok := r.Facets["lon"]; ok {
+		t.Error("facets hold the renamed longitude")
+	}
+	if r.Facets["latitude"] != 1.0 || r.Facets["town"] != "Oxford" {
+		t.Errorf("facets = %v", r.Facets)
+	}
+	if r.Latitude == nil || *r.Latitude != 51.5 {
+		t.Errorf("latitude column = %v", r.Latitude)
+	}
+}
+
+func TestRowForPrecisionDefault(t *testing.T) {
+	s := defaultSettings()
+	cases := []struct {
+		def, attr, want string
+	}{
+		{"area", "", "area"}, {"exact", "", "exact"}, {"exact", "area", "area"},
+		{"area", "exact", "exact"}, {"exact", "junk", "exact"}, {"", "", "area"},
+	}
+	for _, c := range cases {
+		s.DefaultPrecision = c.def
+		r := rowFor(entityDTO{ID: "e1", Attributes: map[string]any{"location_precision": c.attr}}, s)
+		if r.LocationPrecision != c.want {
+			t.Errorf("default %q attr %q: precision %q, want %q", c.def, c.attr, r.LocationPrecision, c.want)
+		}
+	}
+}
+
+func TestRowForAddressHash(t *testing.T) {
+	s := defaultSettings()
+	e := entityDTO{ID: "e1", Attributes: map[string]any{"address_line": "1 High St", "town": "Oxford"}}
+	r := rowFor(e, s)
+	if r.AddressHash != addressHash("1 high st, oxford") || r.AddressHash == "" {
+		t.Errorf("address hash = %q", r.AddressHash)
+	}
+	if rowFor(entityDTO{ID: "e2"}, s).AddressHash != "" {
+		t.Error("an entry without an address must have an empty hash")
 	}
 }
 
@@ -119,7 +173,7 @@ func TestRowJSONUsesColumnNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, col := range []string{"entity_id", "schema_slug", "status", "market", "price_minor", "currency", "featured",
-		"area_id", "contact_id", "latitude", "longitude", "location_precision", "facets", "name", "listed_at", "path", "photo"} {
+		"area_id", "contact_id", "latitude", "longitude", "location_precision", "facets", "name", "listed_at", "path", "photo", "address_hash"} {
 		if _, ok := m[col]; !ok {
 			t.Errorf("row JSON lacks %q", col)
 		}
