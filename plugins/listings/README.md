@@ -93,6 +93,14 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `per_page` | `12` | Results per page of a search section that does not set its own (1 to 48). |
 | `archived_statuses` | `sold,let` | Comma list. Shown only on a search section whose fixed status names them; left out of every other search section. |
 | `hidden_statuses` | `withdrawn` | Comma list. Never shown by a search section. |
+| `default_location_precision` | `area` | Used when an entry leaves its precision field empty. Area shows a circle, never the exact point. |
+| `area_radius_m` | `500` | Radius of the area circle in metres (100 to 5000). |
+| `tile_url` | OpenStreetMap tiles | Browser tile address with `{z}`, `{x}` and `{y}`. Empty turns the maps off. |
+| `tile_attribution` | `© OpenStreetMap contributors` | Credit printed under every map. |
+| `geocoder` | `nominatim` | Turns saved addresses into map points, only when an entry is saved. Busy sites: set a MapTiler or Geoapify key. `off` never looks up an address. |
+| `geocoder_key` | empty | Key for MapTiler or Geoapify. Stored here and never shown again. |
+| `site_host` | empty | Host named to the geocoder when entries carry no site address. |
+| `office_address` | empty | Shown by a map section in point mode, geocoded within a few minutes of a change. |
 
 A missing or invalid value falls back to the default of that key.
 
@@ -105,6 +113,8 @@ A missing or invalid value falls back to the default of that key.
 - `kv`: keep the reconcile position and the time of the last import, the calendar-link signing key and the cleanup state.
 - `forms.read`: receive enquiry submissions and read their answers at view and export time. Nothing is copied into the plugin's table.
 - `mail.send`: mail the contact person, the owner copy, the auto-reply and the confirmation.
+- `http.fetch`: geocoding of saved addresses from the 5-minute cron only, to the three hosts in allowed_hosts.
+- `site.scripts`: loads Leaflet and the map script on pages with a map and on entries only.
 
 ## Data kept
 

@@ -38,3 +38,12 @@ func onFormSubmittedExport() int32 { return guest.Run(sdk.FormSubmitted.Export()
 
 //go:wasmexport filter_render_page
 func filterRenderPageExport() int32 { return guest.Run(sdk.RenderPage.Export()) }
+
+//go:wasmexport on_cron_geocode
+func onCronGeocodeExport() int32 { return guest.Run(guest.CronExport("geocode")) }
+
+//go:wasmexport filter_render_head
+func filterRenderHeadExport() int32 { return guest.Run(sdk.RenderHead.Export()) }
+
+//go:wasmexport func_geo
+func funcGeoExport() int32 { return guest.Run(guest.FuncExport("geo")) }

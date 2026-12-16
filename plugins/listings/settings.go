@@ -24,7 +24,19 @@ const (
 	defaultPerPage = 12
 	maxPerPage     = 48
 	maxStatuses    = 20
+
+	defaultAreaRadius = 500
+	minAreaRadius     = 100
+	maxAreaRadius     = 5000
+	defaultTileURL    = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+	defaultTileCredit = "\u00a9 OpenStreetMap contributors"
+	maxTileURL        = 300
+	maxTileCredit     = 200
+	maxGeocoderKey    = 200
+	maxOfficeAddress  = 300
 )
+
+var siteHostRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
 
 // attrDefaults maps each *_attr setting to the attribute name it defaults to
 // (contract section 12).
@@ -66,6 +78,15 @@ type settings struct {
 	PerPage          int      // search section page size, 1..48
 	ArchivedStatuses []string // statuses an archive page shows; left out elsewhere
 	HiddenStatuses   []string // never shown by the search section
+
+	DefaultPrecision string // "area" | "exact"
+	AreaRadiusM      int    // 100..5000
+	TileURL          string // "" = maps off; https with {z}, {x} and {y}
+	TileCredit       string
+	Geocoder         string // nominatim | maptiler | geoapify | off
+	GeocoderKey      string // never logged, never returned by a route
+	SiteHost         string
+	OfficeAddress    string
 }
 
 func defaultSettings() settings {
@@ -77,6 +98,8 @@ func defaultSettings() settings {
 		SchemaSlugs: []string{defaultSlug}, Currency: defaultCurr, Attr: attr,
 		EnquiryForm: defaultEnquiryForm, OwnerCopy: true, VisitLabel: defaultVisitLabel,
 		PerPage: defaultPerPage, ArchivedStatuses: []string{"sold", "let"}, HiddenStatuses: []string{"withdrawn"},
+		DefaultPrecision: "area", AreaRadiusM: defaultAreaRadius, TileURL: defaultTileURL,
+		TileCredit: defaultTileCredit, Geocoder: "nominatim",
 	}
 }
 
@@ -132,12 +155,65 @@ func readSettings() (settings, bool) {
 	if l := parseStatuses(text("hidden_statuses")); len(l) > 0 {
 		s.HiddenStatuses = l
 	}
+	if v := text("default_location_precision"); v == "area" || v == "exact" {
+		s.DefaultPrecision = v
+	}
+	if n, ok := intInRange(raw["area_radius_m"], minAreaRadius, maxAreaRadius); ok {
+		s.AreaRadiusM = n
+	}
+	if v, present := raw["tile_url"].(string); present {
+		if v = strings.TrimSpace(v); v == "" || validTileURL(v) {
+			s.TileURL = v
+		}
+	}
+	if v, present := raw["tile_attribution"].(string); present {
+		s.TileCredit = capRunes(plainText(strings.TrimSpace(v), false), maxTileCredit)
+	}
+	switch v := text("geocoder"); v {
+	case "nominatim", "maptiler", "geoapify", "off":
+		s.Geocoder = v
+	}
+	if v := text("geocoder_key"); len(v) <= maxGeocoderKey {
+		s.GeocoderKey = v
+	}
+	if v := strings.ToLower(text("site_host")); siteHostRe.MatchString(v) {
+		s.SiteHost = v
+	}
+	s.OfficeAddress = capRunes(plainText(text("office_address"), false), maxOfficeAddress)
 	return s, true
+}
+
+// validTileURL accepts an https address with the three tile placeholders and
+// no whitespace, quote or angle bracket.
+func validTileURL(v string) bool {
+	if len(v) > maxTileURL || !strings.HasPrefix(v, "https://") || strings.ContainsAny(v, " \t\r\n\"'<>") {
+		return false
+	}
+	return strings.Contains(v, "{z}") && strings.Contains(v, "{x}") && strings.Contains(v, "{y}")
+}
+
+// credit is the text printed under a map: the configured credit, else the tile
+// host, else nothing.
+func (s settings) credit() string {
+	if s.TileCredit != "" {
+		return s.TileCredit
+	}
+	if s.TileURL == "" {
+		return ""
+	}
+	rest := strings.TrimPrefix(s.TileURL, "https://")
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		rest = rest[:i]
+	}
+	return "Map tiles: " + rest
 }
 
 // perPageValue reads the per_page setting: an integer 1..48 as a JSON number
 // or as numeric text.
-func perPageValue(v any) (int, bool) {
+func perPageValue(v any) (int, bool) { return intInRange(v, 1, maxPerPage) }
+
+// intInRange reads an integer lo..hi given as a JSON number or numeric text.
+func intInRange(v any, lo, hi int) (int, bool) {
 	var f float64
 	switch x := v.(type) {
 	case float64:
@@ -151,7 +227,7 @@ func perPageValue(v any) (int, bool) {
 	default:
 		return 0, false
 	}
-	if f != math.Trunc(f) || f < 1 || f > maxPerPage {
+	if f != math.Trunc(f) || f < float64(lo) || f > float64(hi) {
 		return 0, false
 	}
 	return int(f), true

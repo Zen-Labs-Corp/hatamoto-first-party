@@ -84,9 +84,45 @@ var enquirySettings = map[string]any{
 // searchSettings is every setting of the search phase with its default.
 var searchSettings = map[string]any{"per_page": float64(12), "archived_statuses": "sold,let", "hidden_statuses": "withdrawn"}
 
+// mapSettings is every setting of the map phase with its default.
+var mapSettings = map[string]any{
+	"default_location_precision": "area", "area_radius_m": float64(500),
+	"tile_url":         "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+	"tile_attribution": "\u00a9 OpenStreetMap contributors",
+	"geocoder":         "nominatim", "geocoder_key": "", "site_host": "", "office_address": "",
+}
+
+// TestManifestMapPermissions pins what the map phase asks the owner to grant.
+func TestManifestMapPermissions(t *testing.T) {
+	m := loadManifest(t)
+	for _, p := range []string{"http.fetch", "site.scripts"} {
+		if !slices.Contains(m.Permissions, p) {
+			t.Errorf("permissions lack %s", p)
+		}
+	}
+	wantHosts := []string{"nominatim.openstreetmap.org", "api.maptiler.com", "api.geoapify.com"}
+	if !slices.Equal(m.AllowedHosts, wantHosts) {
+		t.Errorf("allowed_hosts = %v, want %v", m.AllowedHosts, wantHosts)
+	}
+	if !slices.ContainsFunc(m.Cron, func(c struct {
+		Name  string `json:"name"`
+		Every string `json:"every"`
+	}) bool {
+		return c.Name == "geocode" && c.Every == "5m"
+	}) {
+		t.Errorf("cron = %+v, want geocode every 5m", m.Cron)
+	}
+	if m.Limits.HookTimeouts["on_cron_geocode"] != 10000 {
+		t.Errorf("on_cron_geocode timeout = %d, want 10000", m.Limits.HookTimeouts["on_cron_geocode"])
+	}
+	if !slices.Equal(m.Funcs, []string{"geo"}) {
+		t.Errorf("funcs = %v, want [geo]", m.Funcs)
+	}
+}
+
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.3.0" {
+	if m.Name != "listings" || m.Version != "0.4.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if m.Description != contractDescription {
@@ -100,24 +136,18 @@ func TestManifest(t *testing.T) {
 	if got == nil || m.SDK != "^"+string(got[1]) {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
-	want := []string{"db", "entities.read", "forms.read", "kv", "log", "mail.send", "settings"}
+	want := []string{"db", "entities.read", "forms.read", "http.fetch", "kv", "log", "mail.send", "settings", "site.scripts"}
 	if perms := slices.Sorted(slices.Values(m.Permissions)); !slices.Equal(perms, want) {
 		t.Errorf("permissions = %v, want %v", perms, want)
-	}
-	if len(m.AllowedHosts) != 0 {
-		t.Errorf("allowed_hosts = %v, want none", m.AllowedHosts)
 	}
 	if m.UI.Title != "Listings" || !slices.Equal(m.UI.Roles, []string{"owner", "editor"}) {
 		t.Errorf("ui = %+v", m.UI)
 	}
-	if len(m.Cron) != 1 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" {
-		t.Errorf("cron = %+v, want maintain every 1h", m.Cron)
+	if len(m.Cron) != 2 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "1h" {
+		t.Errorf("cron = %+v, want maintain every 1h first", m.Cron)
 	}
-	if len(m.Limits.HookTimeouts) != 2 || m.Limits.HookTimeouts["form.submitted"] != 9000 || m.Limits.HookTimeouts["render.page"] != 500 {
-		t.Errorf("hook_timeouts_ms = %v, want form.submitted 9000 and render.page 500", m.Limits.HookTimeouts)
-	}
-	if len(m.Funcs) != 0 {
-		t.Errorf("funcs = %v, want none", m.Funcs)
+	if len(m.Limits.HookTimeouts) != 3 || m.Limits.HookTimeouts["form.submitted"] != 9000 || m.Limits.HookTimeouts["render.page"] != 500 {
+		t.Errorf("hook_timeouts_ms = %v, want form.submitted 9000, render.page 500 and on_cron_geocode", m.Limits.HookTimeouts)
 	}
 	wantRoutes := []string{
 		"GET /admin/status", "GET /admin/inventory", "GET /admin/inventory.csv",
@@ -154,8 +184,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 23 {
-		t.Errorf("%d settings, want 23", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 31 {
+		t.Errorf("%d settings, want 31", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
@@ -183,15 +213,24 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("%s default = %v, want %v", k, p.Default, def)
 		}
 	}
+	for k, def := range mapSettings {
+		p, ok := m.Settings.Properties[k]
+		if !ok {
+			t.Errorf("settings_schema lacks %q", k)
+		} else if p.Default != def {
+			t.Errorf("%s default = %v, want %v", k, p.Default, def)
+		}
+	}
 	for k, p := range m.Settings.Properties {
 		_, scaffold := scaffoldSettings[k]
 		_, enquiry := enquirySettings[k]
 		_, search := searchSettings[k]
-		if !scaffold && !enquiry && !search {
+		_, mapped := mapSettings[k]
+		if !scaffold && !enquiry && !search && !mapped {
 			t.Errorf("unexpected setting %q", k)
 		}
-		if p.WriteOnly {
-			t.Errorf("%s is writeOnly, none of these holds a secret", k)
+		if p.WriteOnly != (k == "geocoder_key") {
+			t.Errorf("%s writeOnly = %v: only geocoder_key holds a secret", k, p.WriteOnly)
 		}
 	}
 }
@@ -298,6 +337,14 @@ func TestManifestWasmExports(t *testing.T) {
 		if name := "on_" + strings.ReplaceAll(hook, ".", "_"); !has(name) {
 			t.Errorf("hook %q has no //go:wasmexport %s", hook, name)
 		}
+	}
+	for _, f := range m.Funcs {
+		if name := "func_" + f; !has(name) {
+			t.Errorf("func %q has no //go:wasmexport %s", f, name)
+		}
+	}
+	if !has("filter_render_head") {
+		t.Error("render.head is filtered but there is no //go:wasmexport filter_render_head")
 	}
 	if len(m.RenderPage.Sections) > 0 && !has("filter_render_page") {
 		t.Error("render_page is declared but there is no //go:wasmexport filter_render_page")

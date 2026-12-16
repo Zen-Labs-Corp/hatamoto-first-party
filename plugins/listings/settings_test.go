@@ -161,3 +161,66 @@ func TestSettingsSearch(t *testing.T) {
 		t.Errorf("%d statuses kept, want %d", len(got), maxStatuses)
 	}
 }
+
+func TestSettingsMapDefaults(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{}`
+	s := loadSettings()
+	if s.DefaultPrecision != "area" || s.AreaRadiusM != 500 || s.TileURL != defaultTileURL ||
+		s.TileCredit != defaultTileCredit || s.Geocoder != "nominatim" ||
+		s.GeocoderKey != "" || s.SiteHost != "" || s.OfficeAddress != "" {
+		t.Fatalf("map defaults = %+v", s)
+	}
+}
+
+func TestSettingsMapValues(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"default_location_precision":"exact","area_radius_m":"750","tile_url":"https://tiles.example.com/{z}/{x}/{y}.png",
+"tile_attribution":" Tiles by Example ","geocoder":"maptiler","geocoder_key":"k-123","site_host":"Example.com","office_address":"1 High Street, Town"}`
+	s := loadSettings()
+	if s.DefaultPrecision != "exact" || s.AreaRadiusM != 750 || s.TileURL != "https://tiles.example.com/{z}/{x}/{y}.png" ||
+		s.TileCredit != "Tiles by Example" || s.Geocoder != "maptiler" || s.GeocoderKey != "k-123" ||
+		s.SiteHost != "example.com" || s.OfficeAddress != "1 High Street, Town" {
+		t.Fatalf("map values = %+v", s)
+	}
+}
+
+func TestSettingsMapInvalidFallsBack(t *testing.T) {
+	h := newFakeHost(t)
+	for _, bad := range []string{
+		`{"default_location_precision":"city","area_radius_m":50}`,
+		`{"area_radius_m":5001,"geocoder":"bing"}`,
+		`{"area_radius_m":"big","site_host":"not a host"}`,
+		`{"tile_url":"http://tiles.example.com/{z}/{x}/{y}.png"}`,
+		`{"tile_url":"https://tiles.example.com/{z}/{x}.png"}`,
+		`{"tile_url":"https://tiles.example.com/{z}/{x}/{y}.png\"onload=x"}`,
+	} {
+		h.settings = bad
+		s := loadSettings()
+		if s.DefaultPrecision != "area" || s.AreaRadiusM != 500 || s.TileURL != defaultTileURL ||
+			s.Geocoder != "nominatim" || s.SiteHost != "" {
+			t.Errorf("%s: settings = %+v", bad, s)
+		}
+	}
+}
+
+func TestSettingsEmptyTileURLTurnsMapsOff(t *testing.T) {
+	h := newFakeHost(t)
+	h.settings = `{"tile_url":"","tile_attribution":""}`
+	s := loadSettings()
+	if s.TileURL != "" || s.credit() != "" {
+		t.Fatalf("tile url %q credit %q, want maps off", s.TileURL, s.credit())
+	}
+}
+
+func TestSettingsCredit(t *testing.T) {
+	s := defaultSettings()
+	if s.credit() != defaultTileCredit {
+		t.Errorf("credit = %q", s.credit())
+	}
+	s.TileCredit = ""
+	s.TileURL = "https://tiles.example.com/{z}/{x}/{y}.png"
+	if got := s.credit(); got != "Map tiles: tiles.example.com" {
+		t.Errorf("credit = %q", got)
+	}
+}
