@@ -32,6 +32,9 @@ const (
 INSERT INTO gifts (donor_id, marketing_consent, first_name, last_name, tribute_name, amount_minor, currency, designation_kind, designation_ref, designation_label, frequency)
 SELECT d.id, $2::boolean, $3::text, $4::text, $5::text, $6::bigint, $7::text, $8::text, $9::text, $10::text, $11::text FROM d
 RETURNING jsonb_build_object('id', id, 'customer', COALESCE((SELECT stripe_customer_id FROM d), ''))`
+	// clearCustomerSQL forgets a customer id Stripe does not know (a test-mode id
+	// under live keys, or a customer deleted in the dashboard).
+	clearCustomerSQL = `UPDATE donors SET stripe_customer_id = NULL WHERE email_lc = lower($1::text) AND stripe_customer_id = $2::text`
 	attachSessionSQL = `UPDATE gifts SET stripe_session_id = $2::text, checkout_url = $3::text WHERE id = $1::bigint AND status = 'pending'`
 )
 
@@ -107,10 +110,19 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 
 	origin := siteOrigin()
 	cancel := url.Values{"for": {forRaw}, "amount": {decimalAmount(minor, s.Currency)}, "freq": {freq}}
-	sessionID, pageURL, err := stripeCreateSession(s, sessionIn{
+	in := sessionIn{
 		GiftID: gift.ID, AmountMinor: minor, Currency: s.Currency, ItemName: "Gift to " + des.Label,
 		Email: email, Frequency: freq, Customer: gift.Customer, Origin: origin, CancelPath: pathDonate + "?" + cancel.Encode(),
-	})
+	}
+	sessionID, pageURL, err := stripeCreateSession(s, in)
+	if errors.Is(err, errProviderRefused) && in.Customer != "" {
+		// The stored customer may be unknown to these keys: forget it and go on with the email.
+		if e := dbExec(clearCustomerSQL, email, in.Customer); e != nil {
+			logWarn("clear customer " + hostCode(e))
+		}
+		in.Customer, in.Retry = "", true
+		sessionID, pageURL, err = stripeCreateSession(s, in)
+	}
 	if err != nil {
 		logWarn("session create")
 		status := http.StatusBadGateway

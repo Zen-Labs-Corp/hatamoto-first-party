@@ -32,6 +32,7 @@ type sessionIn struct {
 	Email       string
 	Frequency   string // one_off, monthly, yearly or weekly
 	Customer    string // the donor's Stripe customer id, when known
+	Retry       bool // a second try after the customer id was dropped: a new idempotency key
 	Origin      string
 	CancelPath  string
 }
@@ -108,8 +109,12 @@ func stripeCreateSession(s settings, in sessionIn) (id, pageURL string, err erro
 	} else if in.Email != "" {
 		form.Set("customer_email", in.Email)
 	}
+	key := "donations-gift-" + gift + "-create"
+	if in.Retry {
+		key += "-nocustomer"
+	}
 	var res stripeSession
-	if err := stripeCall(s, "POST", "/v1/checkout/sessions", form, "donations-gift-"+gift+"-create", deadline{}, &res); err != nil {
+	if err := stripeCall(s, "POST", "/v1/checkout/sessions", form, key, deadline{}, &res); err != nil {
 		return "", "", err
 	}
 	if !strings.HasPrefix(res.ID, "cs_") || !idRe.MatchString(res.ID) || !checkoutURLOK(res.URL) {

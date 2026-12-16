@@ -357,3 +357,36 @@ func TestCheckoutRecurringKnownCustomer(t *testing.T) {
 		t.Error("customer and customer_email are both sent")
 	}
 }
+
+func TestCheckoutStaleCustomerFallsBackToEmail(t *testing.T) {
+	h, f := checkoutEnv(t, "")
+	h.answer = func(c call) (string, error) { return `{"id":7,"customer":"cus_test_old"}`, nil }
+	f.answer = func(c fetched) ([2]string, bool) {
+		if c.form().Get("customer") != "" {
+			return [2]string{"400", `{"error":{"code":"resource_missing"}}`}, true
+		}
+		return [2]string{}, false
+	}
+	if res := post(goodBody(url.Values{"freq": {"monthly"}})); res.Status != 303 {
+		t.Fatalf("res %+v", res)
+	}
+	if len(f.calls) != 2 {
+		t.Fatalf("%d stripe calls", len(f.calls))
+	}
+	retry := f.calls[1]
+	if retry.form().Get("customer") != "" || retry.form().Get("customer_email") != "donor@example.org" {
+		t.Errorf("retry form = %v", retry.form())
+	}
+	if retry.headers["Idempotency-Key"] == f.calls[0].headers["Idempotency-Key"] {
+		t.Error("retry reuses the idempotency key")
+	}
+	cleared := false
+	for _, c := range h.calls {
+		if strings.Contains(c.sql, "stripe_customer_id = NULL") {
+			cleared = true
+		}
+	}
+	if !cleared {
+		t.Error("stale customer id not cleared")
+	}
+}
