@@ -22,6 +22,9 @@
     "/donate",
     "/donate/thanks"
   ],
+  "render_page": {
+    "full_blocks": true
+  },
   "page_query": [
     "for",
     "freq",

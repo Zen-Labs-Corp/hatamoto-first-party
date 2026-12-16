@@ -44,6 +44,16 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 	return pageDonate(p, s), nil
 }
 
+// blockField reads a block's content key. The manifest asks for full blocks
+// (render_page.full_blocks), which carry Content and no Fields, because the
+// slim Fields never hold "heading". Fields is the fallback.
+func blockField(b sdk.Block, key string) any {
+	if v, ok := b.Content[key]; ok {
+		return v
+	}
+	return b.Fields[key]
+}
+
 // placeBlock puts the donate_form section on the page: it replaces the block
 // anchored "donations" and keeps its id and title, else it appends one block.
 // The block's "heading" field, when set, is the section heading. p is not
@@ -52,8 +62,8 @@ func placeBlock(p sdk.PageContext, content map[string]any) sdk.PageContext {
 	blocks := append([]sdk.Block(nil), p.Blocks...)
 	content["heading"] = defaultHeading
 	for i, b := range blocks {
-		if b.Fields["anchor"] == blockAnchor {
-			if h, ok := b.Fields["heading"].(string); ok && strings.TrimSpace(h) != "" {
+		if blockField(b, "anchor") == blockAnchor {
+			if h, ok := blockField(b, "heading").(string); ok && strings.TrimSpace(h) != "" {
 				content["heading"] = h
 			}
 			blocks[i] = sdk.Block{ID: b.ID, Type: "donate_form", Title: b.Title, Content: content}

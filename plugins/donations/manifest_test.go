@@ -29,9 +29,12 @@ type manifestFile struct {
 		Title string   `json:"title"`
 		Roles []string `json:"roles"`
 	} `json:"ui"`
-	PagePaths []string `json:"page_paths"`
-	PageQuery []string `json:"page_query"`
-	Cron      []struct {
+	PagePaths  []string `json:"page_paths"`
+	PageQuery  []string `json:"page_query"`
+	RenderPage struct {
+		FullBlocks bool `json:"full_blocks"`
+	} `json:"render_page"`
+	Cron []struct {
 		Name  string `json:"name"`
 		Every string `json:"every"`
 	} `json:"cron"`
@@ -193,5 +196,17 @@ func TestManifestSDKValidate(t *testing.T) {
 	}
 	if err := m.Validate(); err != nil {
 		t.Errorf("core would refuse this manifest: %v", err)
+	}
+}
+
+// The page filter reads the anchored block's "heading", which the slim payload
+// never carries (only variant, anchor and label), so full blocks are required.
+func TestManifestFullBlocks(t *testing.T) {
+	var m manifestFile
+	if err := json.Unmarshal([]byte(readFile(t, "plugin.json")), &m); err != nil {
+		t.Fatal(err)
+	}
+	if !m.RenderPage.FullBlocks {
+		t.Error("render_page.full_blocks must be true")
 	}
 }

@@ -111,6 +111,17 @@ func TestPageAnchorReplacedInPlace(t *testing.T) {
 	}
 }
 
+func TestPageAnchorFromFullContent(t *testing.T) {
+	pageEnv(t)
+	p := donatePage(nil)
+	p.Blocks = []sdk.Block{{ID: "slot", Type: "content", Content: map[string]any{"anchor": "donations", "heading": "Give now"}}}
+	out, _ := pageFilter(p)
+	if len(out.Blocks) != 1 || out.Blocks[0].ID != "slot" || out.Blocks[0].Type != "donate_form" ||
+		out.Blocks[0].Content["heading"] != "Give now" {
+		t.Fatalf("blocks %+v", out.Blocks)
+	}
+}
+
 func TestPageNoAnchorAppends(t *testing.T) {
 	pageEnv(t)
 	p := donatePage(nil)
