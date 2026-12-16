@@ -37,12 +37,15 @@ type fakeHost struct {
 	// mails records each mail.send; a non-nil mailErr fails them.
 	mails   []map[string]any
 	mailErr error
+	// siteInfo is the site.info answer; "" fails it as phase_denied.
+	siteInfo string
 	// logs holds the message of each log call.
 	logs []string
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
 	h := &fakeHost{t: t, settings: "{}", kv: map[string]json.RawMessage{}, kvTTL: map[string]int{}}
+	statsCache = map[string]statsEntry{}
 	orig := callHost
 	t.Cleanup(func() { callHost = orig })
 	callHost = func(fn string, args, out any) error {
@@ -83,6 +86,11 @@ func newFakeHost(t *testing.T) *fakeHost {
 			}
 			h.mails = append(h.mails, a)
 			return nil
+		case sdk.FnSiteInfo:
+			if h.siteInfo == "" {
+				return &sdk.HostError{Code: sdk.ErrPhaseDenied, Message: "outside a run"}
+			}
+			return jsonInto(h.siteInfo, out)
 		case sdk.FnEntitiesList, sdk.FnEntitiesGet:
 			h.entityCalls = append(h.entityCalls, call{fn: fn})
 			if h.entities == nil {
