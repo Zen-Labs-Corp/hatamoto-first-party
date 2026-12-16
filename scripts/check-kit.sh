@@ -18,6 +18,8 @@
 # section of a kit plugin also passes before the plugin ships it, with a note: it counts as
 # pending only while neither plugins/<p>/sections/<s>.html nor plugins/<p>/partials/<s>.html
 # exists (a name that exists only as a partial is no block type and fails step 5).
+# scripts/kit-planned-sections.txt lists sections a plugin's CONTRACT.md declares but has not built yet:
+# the same step 5 note, but step 6 is unchanged (they still need render.page).
 #
 # Usage: scripts/check-kit.sh kits/<name>
 # Env: HATAMOTO_BIN        hatamoto binary (default: scripts/hatamoto-bin.sh builds the pinned core)
@@ -104,13 +106,16 @@ anchor_plugins=$({ [ ! -f scripts/kit-anchor-plugins.txt ] || awk '!/^#/ && NF =
 # a JSON array of "<plugin> <section>" that render without render.page (scripts/kit-free-sections.txt)
 free_sections=$({ [ ! -f scripts/kit-free-sections.txt ] || awk '!/^#/ && NF == 2 {print $1 " " $2}' scripts/kit-free-sections.txt; } | jq -R . | jq -cs .)
 
-# a JSON array of {p, s}: free sections ('<p> <s>' in scripts/kit-free-sections.txt) of the kit's repo
+# a JSON array of {p, s, f}: free sections ('<p> <s>' in scripts/kit-free-sections.txt) and planned
+# sections (scripts/kit-planned-sections.txt, f is the file) of the kit's repo
 # plugins that have neither plugins/<p>/sections/<s>.html nor plugins/<p>/partials/<s>.html yet;
 # step 5 accepts them with a note (CHECK_KIT_STRICT=1: it fails them)
 pending=$(for p in "${plugs[@]}"; do
-  [ -f scripts/kit-free-sections.txt ] || break
-  awk -v p="$p" '!/^#/ && NF == 2 && $1 == p {print $2}' scripts/kit-free-sections.txt | while read -r s; do
-    [ -f "plugins/$p/sections/$s.html" ] || [ -f "plugins/$p/partials/$s.html" ] || jq -cn --arg p "$p" --arg s "$s" '{p: $p, s: $s}'
+  for list in kit-free-sections.txt kit-planned-sections.txt; do
+    [ -f "scripts/$list" ] || continue
+    awk -v p="$p" '!/^#/ && NF == 2 && $1 == p {print $2}' "scripts/$list" | while read -r s; do
+      [ -f "plugins/$p/sections/$s.html" ] || [ -f "plugins/$p/partials/$s.html" ] || jq -cn --arg p "$p" --arg s "$s" --arg f "$list" '{p: $p, s: $s, f: $f}'
+    done
   done
 done | jq -cs .)
 
@@ -229,13 +234,13 @@ probs=$(jq -r --argjson known "$all_sections" --argjson theme "$theme_sections" 
   | select(. as $t | ($b + $known + $theme + $ps) | index($t) | not)
   | . as $t
   | (first($pending[] | select(.s == $t)) // null) as $pe
-  | if $pe != null then "page \($s): block type \($t) is a pending section of \($pe.p) (declared in kit-free-sections.txt, plugins/\($pe.p)/sections/\($t).html does not exist), not allowed in a release build"
+  | if $pe != null then "page \($s): block type \($t) is a pending section of \($pe.p) (declared in \($pe.f), plugins/\($pe.p)/sections/\($t).html does not exist), not allowed in a release build"
     else "page \($s): block type \($t) is no section of a kit plugin or theme, or built-in" end' "$k")
 report sections "$probs" "every block type is a plugin or theme section, or built-in"
 [ "$strict" = 1 ] || jq -r --argjson pending "$pending" --arg kit "$name" '
   .pages[]? | .slug as $s | ([.blocks[]?.type | strings] | unique)[] as $t
   | $pending[] | select(.s == $t)
-  | "                      note: \($kit) page \($s) uses \(.p) \(.s), declared in kit-free-sections.txt, not built yet"' "$k"
+  | "                      note: \($kit) page \($s) uses \(.p) \(.s), declared in \(.f), not built yet"' "$k"
 
 # 5b. headings: a page whose theme layout prints the page name as h1 (TITLE_LAYOUTS) must not
 # repeat it as a content block headline (the page would show its title twice)
