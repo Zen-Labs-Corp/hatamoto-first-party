@@ -121,8 +121,8 @@ function today() {
 }
 
 // saveOffline posts the form as JSON and reloads the figures and the list.
-async function saveOffline(e) {
-  e.preventDefault();
+async function saveOffline() {
+  if (!$("#offline").reportValidity()) return;
   const email = $("#o-email").value.trim();
   const body = {
     amount: $("#o-amount").value.trim(),
@@ -183,12 +183,21 @@ async function loadRecurring() {
   $("#rec-empty").hidden = any;
 }
 
-$("#filters").addEventListener("submit", (e) => {
-  e.preventDefault();
-  loadGifts(false);
-});
+// The plugin frame is sandboxed without allow-forms, so a native submit is
+// blocked: both forms are driven by a button click and Enter in a field.
+function onEnter(form, fn) {
+  form.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.target.tagName === "BUTTON" || e.target.tagName === "TEXTAREA") return;
+    e.preventDefault();
+    fn();
+  });
+}
+const showGifts = () => loadGifts(false);
+$("#f-show").addEventListener("click", showGifts);
+onEnter($("#filters"), showGifts);
 $("#more").addEventListener("click", () => loadGifts(true));
-$("#offline").addEventListener("submit", saveOffline);
+$("#o-save").addEventListener("click", saveOffline);
+onEnter($("#offline"), saveOffline);
 $("#offline-open").addEventListener("click", () => {
   const form = $("#offline");
   form.hidden = !form.hidden;
