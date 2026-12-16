@@ -13,6 +13,7 @@ const (
 	maxSearchPage    = 1000
 	maxSearchFilters = 10
 	maxOptions       = 50
+	maxAutoOptions   = 200 // auto lists, apart from the static maxOptions
 	maxFixedAttrs    = 8
 	maxFixedValues   = 20
 	maxLabelRunes    = 80
@@ -51,12 +52,22 @@ type option struct {
 	Value any
 	Text  string
 	Label string
+	// Parent is the parent's value text of an auto child option.
+	Parent string
+	// Count is the number of entries behind an auto option.
+	Count int
 }
 
 type filterSpec struct {
-	Key, Attr, Label, Any, Kind string // Kind: select | range | bool
+	Key, Attr, Label, Any, Kind string // Kind: select | range | bool | max
 	Schema                      string // area only: the content type of the areas
 	Options                     []option
+	Auto                        bool   // options: "auto", the list comes from the index
+	DependsOn                   string // key of the parent filter (auto select only)
+	Step                        string // decimalText, number kinds
+	OptionText                  string // {v} and {n} placeholders, "" for the default
+	Thousands                   string // one rune, number steps only
+	Pending                     string // empty option label while the parent is unset
 }
 
 type statusLabel struct{ Label, Tone string }
@@ -76,8 +87,6 @@ type searchSpec struct {
 
 var tones = map[string]bool{"neutral": true, "positive": true, "warning": true, "muted": true}
 
-// parseSpec reads the block props. The props are editor content, so anything
-// of an odd shape or value is dropped, key by key; it never fails.
 // maxPathSegments bounds a dotted attribute path.
 const maxPathSegments = 3
 
@@ -96,6 +105,8 @@ func parsePath(s string) ([]string, bool) {
 	return parts, true
 }
 
+// parseSpec reads the block props. The props are editor content, so anything
+// of an odd shape or value is dropped, key by key; it never fails.
 func parseSpec(content map[string]any, s settings) searchSpec {
 	spec := searchSpec{Fixed: map[string][]any{}, Labels: map[string]statusLabel{}, PerPage: s.PerPage,
 		Text: map[string]string{}, Qualifiers: map[string]string{}, Periods: map[string]string{}}
@@ -228,6 +239,7 @@ func parseFilters(v any) []filterSpec {
 	list, _ := v.([]any)
 	var out []filterSpec
 	seen := map[string]bool{}
+	rawDeps := map[string]string{} // depends_on as written, by key
 	for _, item := range list {
 		m, ok := item.(map[string]any)
 		if !ok || len(out) == maxSearchFilters {
@@ -265,7 +277,21 @@ func parseFilters(v any) []filterSpec {
 			if _, ok := parsePath(f.Attr); !ok {
 				continue
 			}
-			if f.Kind == "select" && len(f.Options) == 0 {
+			if auto, _ := m["options"].(string); auto == "auto" && f.Kind != "bool" {
+				f.Auto = true
+				f.Options = nil
+				if st := strAt(m, "step"); decimalText.MatchString(st) {
+					if n, err := strconv.ParseFloat(st, 64); err == nil && n > 0 {
+						f.Step = st
+					}
+				}
+				f.OptionText = label(strAt(m, "option_text"))
+				if t := strAt(m, "thousands"); utf8.RuneCountInString(t) == 1 && plainText(t, false) == t && (t[0] < '0' || t[0] > '9') {
+					f.Thousands = t
+				}
+				f.Pending = label(strAt(m, "pending"))
+			}
+			if f.Kind == "select" && len(f.Options) == 0 && !f.Auto {
 				continue
 			}
 		}
@@ -274,9 +300,34 @@ func parseFilters(v any) []filterSpec {
 		}
 		f.Options = optionsFitting(f, f.Options)
 		seen[key] = true
+		rawDeps[key] = strAt(m, "depends_on")
 		out = append(out, f)
 	}
+	linkDependents(out, rawDeps)
 	return out
+}
+
+// linkDependents sets DependsOn where the raw depends_on is valid: the child is
+// an auto select, the parent another declared select filter that depends on
+// nothing itself (depth 1), both keyed f1..f6 or type. Anything else is ignored
+// and the filter stays.
+func linkDependents(filters []filterSpec, raw map[string]string) {
+	byKey := map[string]filterSpec{}
+	for _, f := range filters {
+		byKey[f.Key] = f
+	}
+	linkable := func(k string) bool { return k == "type" || (len(k) == 2 && k[0] == 'f') }
+	for i, f := range filters {
+		dep := raw[f.Key]
+		parent, ok := byKey[dep]
+		if dep == "" || dep == f.Key || !ok || !f.Auto || f.Kind != "select" || !linkable(f.Key) {
+			continue
+		}
+		if !linkable(dep) || parent.Kind != "select" || raw[dep] != "" {
+			continue
+		}
+		filters[i].DependsOn = dep
+	}
 }
 
 // optionsFitting drops the options whose value does not have the format the
@@ -395,6 +446,11 @@ func readQuery(q map[string]string, spec searchSpec, areaIDs map[string]bool) se
 		}
 		out.Vals[f.Key] = v
 	}
+	for _, f := range spec.Filters {
+		if f.DependsOn != "" && out.Vals[f.DependsOn] == "" {
+			delete(out.Vals, f.Key)
+		}
+	}
 	for _, id := range spec.Sorts {
 		if q["sort"] == id {
 			out.Sort = id
@@ -418,6 +474,12 @@ func acceptValue(f filterSpec, v string, areaIDs map[string]bool) bool {
 	}
 	if re := valueFormat(f); re != nil && !re.MatchString(v) {
 		return false
+	}
+	if f.Auto {
+		if f.Kind != "select" {
+			return true // the decimal format above is the whole check
+		}
+		return plainText(v, false) == v && utf8.RuneCountInString(v) <= maxOptionText && utf8.ValidString(v)
 	}
 	if len(f.Options) > 0 {
 		for _, o := range f.Options {
