@@ -34,9 +34,26 @@
 </form>{{end}}
 <p class="lst-dash-note">{{.fairness}}</p>
 </div>{{end}}
+{{with $l.edit}}{{$ed := .}}<form method="post" action="{{$l.base}}/suggest" class="lst-dash-edit-form">
+<h2 class="lst-dash-title">{{.title}}</h2>
+{{with .off}}<p class="lst-dash-off">{{.}}</p>{{end}}
+{{range .fields}}{{if eq .kind "hours"}}<fieldset><legend>{{.label}}</legend>
+{{range .hours}}<div class="lst-dash-hours-row"><span>{{.day}}</span> <input type="text" name="{{.opens_name}}" value="{{.opens}}" maxlength="5" placeholder="09:00"> <input type="text" name="{{.closes_name}}" value="{{.closes}}" maxlength="5" placeholder="17:00"> <label>{{if .closed}}<input type="checkbox" name="{{.closed_name}}" value="1" checked>{{else}}<input type="checkbox" name="{{.closed_name}}" value="1">{{end}} Closed</label></div>
+{{end}}</fieldset>
+{{else if eq .kind "refs"}}<fieldset><legend>{{.label}}</legend>
+{{$n := .name}}{{range .refs}}<select name="{{$n}}"><option value="">-</option><option value="{{.id}}" selected>{{.name}}</option></select>
+{{end}}</fieldset>
+{{else if eq .kind "lines"}}<fieldset><legend>{{.label}}</legend>
+{{$n := .name}}{{range .lines}}<input type="text" name="{{$n}}" value="{{.}}" maxlength="200">
+{{end}}</fieldset>
+{{else}}<label>{{.label}} <input type="{{.type}}" name="{{.name}}" value="{{.value}}" maxlength="{{.max}}"></label>
+{{end}}{{end}}<input type="hidden" name="b" value="{{$l.b}}"><input type="hidden" name="c" value="{{$l.c}}"><input type="hidden" name="e" value="{{$l.e}}">
+<button type="submit">{{.send}}</button>
+<p class="lst-dash-note">{{.note}}</p>
+</form>{{end}}
 {{with $l.dash}}<div class="lst-dash-list">
 <h2 class="lst-dash-title">{{.title}}</h2>
-{{if .claims}}<ul>{{range .claims}}<li class="lst-dash-item"><a href="{{.href}}">{{.name}}</a> <span class="lst-dash-state">{{.state}}</span>{{with .messages}} <span class="lst-dash-messages">{{.}}</span>{{end}}{{with .rating}} <span class="lst-dash-rating">{{.}}</span>{{end}}</li>
+{{if .claims}}<ul>{{range .claims}}<li class="lst-dash-item"><a href="{{.href}}">{{.name}}</a> <span class="lst-dash-state">{{.state}}</span>{{with .messages}} <span class="lst-dash-messages">{{.}}</span>{{end}}{{with .rating}} <span class="lst-dash-rating">{{.}}</span>{{end}}{{with .edit}} <a class="lst-dash-edit" href="{{.href}}">{{.label}}</a>{{end}}</li>
 {{end}}</ul>{{else}}<p>{{.empty}}</p>{{end}}
 </div>{{end}}
 {{with $l.me}}<form method="post" action="{{$l.base}}/signout-all" class="lst-dash-signout-all"><input type="hidden" name="b" value="{{$l.b}}"><input type="hidden" name="c" value="{{$l.c}}"><button type="submit">{{.signout_all}}</button></form>

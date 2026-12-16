@@ -155,7 +155,7 @@ func readSuggestField(k string, form url.Values, cur any) (any, bool) {
 	return v, true
 }
 
-// readSuggestLines reads one item per line.
+// readSuggestLines reads one item per input value or per line.
 func readSuggestLines(k string, form url.Values, cur any) (any, bool) {
 	if _, ok := form[k]; !ok {
 		return nil, false
@@ -165,7 +165,11 @@ func readSuggestLines(k string, form url.Values, cur any) (any, bool) {
 		return nil, false
 	}
 	items := []string{}
-	for _, line := range strings.Split(strings.ReplaceAll(form.Get(k), "\r", ""), "\n") {
+	var raw []string // one value per input; a value may also hold several lines
+	for _, v := range form[k] {
+		raw = append(raw, strings.Split(strings.ReplaceAll(v, "\r", ""), "\n")...)
+	}
+	for _, line := range raw {
 		if line = capRunes(plainText(line, false), maxSuggestText); line != "" && len(items) < maxSuggestLines {
 			items = append(items, line)
 		}

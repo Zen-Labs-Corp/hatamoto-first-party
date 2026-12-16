@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"maps"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -10,6 +11,8 @@ import (
 const (
 	dashType = "contributor_dashboard"
 	dashBase = "/p/listings/c"
+
+	editViewTTL = 30 * time.Minute
 )
 
 // dashText are the words of the contributor_dashboard section; the text prop
@@ -39,7 +42,10 @@ var dashText = map[string]string{
 	"verified": "You now manage this entry.", "wait": "A code was sent a moment ago. Use it, or try again later.", "waiting": "The site owner checks your request.",
 	"full":      "This entry has no free manager slot.",
 	"edit_sent": "Thanks. Your changes go live after the site owner checks them.", "no_change": "Nothing changed.",
-	"too_long": "That is too long. Shorten the text and send again.", "not_manager": "Only a manager of this entry can suggest changes.",
+	"edit": "Edit details", "edit_title": "Edit %s", "edit_send": "Send changes for checking",
+	"edit_note": "Changes go live after the site team checks them.",
+	"edits_off": "Online review of changes is off on this site; the site owner applies your changes by hand.",
+	"too_long":  "That is too long. Shorten the text and send again.", "not_manager": "Only a manager of this entry can suggest changes.",
 }
 
 // dashWords is dashText with the block's text prop applied.
@@ -87,7 +93,7 @@ func dashPage(p sdk.PageContext, b sdk.Block, s settings) (sdk.Block, bool) {
 	if t := p.Query["t"]; t != "" {
 		if sv, ok := readView(key, t); ok {
 			v = sv
-			if sv.K == "claim" {
+			if sv.K == "claim" || sv.K == "edit" {
 				target = sv.E
 			}
 		} else if mode == "claim" && entryIDRe.MatchString(t) {
@@ -102,7 +108,7 @@ func dashPage(p sdk.PageContext, b sdk.Block, s settings) (sdk.Block, bool) {
 	if bk == "" {
 		return b, false
 	}
-	lst := map[string]any{"base": dashBase, "mode": mode, "b": bk}
+	lst := map[string]any{"base": dashBase, "mode": mode, "b": bk, "e": target}
 	if w, ok := words[v.M]; ok && v.M != "" && (v.K == "msg" || v.K == "claim") {
 		lst["message"] = w
 	}
@@ -120,8 +126,10 @@ func dashPage(p sdk.PageContext, b sdk.Block, s settings) (sdk.Block, bool) {
 		var ok bool
 		if mode == "claim" {
 			ok = claimView(lst, s, me, target, v, words)
+		} else if v.K == "edit" {
+			ok = editView(lst, s, me, target, words)
 		} else {
-			ok = dashView(lst, me, words)
+			ok = dashView(lst, key, p.Path, me, words)
 		}
 		if !ok {
 			return b, false
@@ -138,6 +146,8 @@ func dashPage(p sdk.PageContext, b sdk.Block, s settings) (sdk.Block, bool) {
 
 // dashClaim is one row of the dashboard query.
 type dashClaim struct {
+	EntityID    string   `json:"entity_id"`
+	Schema      string   `json:"schema"`
 	Status      string   `json:"status"`
 	Name        string   `json:"name"`
 	Path        string   `json:"path"`
@@ -148,9 +158,9 @@ type dashClaim struct {
 
 // dashView lists the contributor's open claims, approved first, in one query.
 // The slots after each row are left to later sections.
-func dashView(lst map[string]any, me *contributor, words map[string]string) bool {
+func dashView(lst map[string]any, key []byte, path string, me *contributor, words map[string]string) bool {
 	var rows []dashClaim
-	err := dbJSON(`SELECT COALESCE(jsonb_agg(jsonb_build_object('status', cl.status, 'name', COALESCE(e.name, ''), 'path', COALESCE(e.path, ''),
+	err := dbJSON(`SELECT COALESCE(jsonb_agg(jsonb_build_object('status', cl.status, 'entity_id', cl.entity_id, 'schema', COALESCE(e.schema_slug, ''), 'name', COALESCE(e.name, ''), 'path', COALESCE(e.path, ''),
  'rating_avg', e.rating_avg, 'rating_count', COALESCE(e.rating_count, 0),
  'messages', (SELECT count(*) FROM lst_enquiries q WHERE q.entity_id = cl.entity_id AND q.status = 'new' AND q.routed = 'contributors'))
  ORDER BY (cl.status = 'approved') DESC, cl.created_at, cl.id), '[]'::jsonb)
@@ -166,6 +176,9 @@ WHERE cl.contributor_id = $1::bigint AND cl.status IN ('pending', 'waiting', 'ap
 		case "approved":
 			it["state"] = words["claimed"]
 			it["messages"] = fmt.Sprintf(words["new_messages"], r.Messages)
+			if r.Schema == suggestSchema && r.EntityID != "" {
+				it["edit"] = map[string]any{"href": path + "?t=" + signView(key, view{K: "edit", E: r.EntityID, X: now().Add(editViewTTL).Unix()}), "label": words["edit"]}
+			}
 			if r.RatingAvg != nil {
 				it["rating"] = fmt.Sprintf(words["reviews"], fmt.Sprintf("%.1f", *r.RatingAvg), r.RatingCount)
 			}
