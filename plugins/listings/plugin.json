@@ -240,6 +240,10 @@
     {
       "name": "catchup",
       "every": "1m"
+    },
+    {
+      "name": "contributors",
+      "every": "1h"
     }
   ],
   "funcs": [

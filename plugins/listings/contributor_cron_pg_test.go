@@ -1,0 +1,83 @@
+package main
+
+import (
+	"fmt"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+func TestPGContributorRetention(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, `INSERT INTO lst_entries (entity_id, schema_slug) VALUES ('r1', 'listing'), ('r2', 'listing')`)
+	// Tokens and codes: 25 hours past expiry goes, 23 hours stays.
+	for i, ago := range []string{"25 hours", "23 hours"} {
+		seed(t, e, fmt.Sprintf(`INSERT INTO lst_signin_tokens (token_hash, email, email_hash, back, expires_at) VALUES ('t%d', 'x@example.com', 'h', '/', now() - interval '%s')`, i, ago))
+	}
+	seed(t, e, `INSERT INTO lst_contributors (id, email, email_hash, created_at, last_signin_at) VALUES
+ (1, 'c1@example.com', 'h1', now() - interval '90 days', now() - interval '31 days'),
+ (2, 'c2@example.com', 'h2', now() - interval '90 days', now() - interval '29 days'),
+ (3, 'c3@example.com', 'h3', now() - interval '31 days', NULL),
+ (4, 'c4@example.com', 'h4', now() - interval '29 days', NULL),
+ (5, 'c5@example.com', 'h5', now() - interval '90 days', now() - interval '90 days'),
+ (6, 'c6@example.com', 'h6', now() - interval '90 days', now() - interval '90 days')`)
+	// Claims: contributor 5 keeps an approved claim, 6 a waiting one, both far older than 30 days.
+	seed(t, e, `INSERT INTO lst_claims (id, entity_id, contributor_id, method, status, slot, decided_at, updated_at) VALUES
+ (11, 'r1', 5, 'manual', 'approved', 1, now() - interval '90 days', now() - interval '90 days')`)
+	seed(t, e, `INSERT INTO lst_claims (id, entity_id, contributor_id, method, status) VALUES (12, 'r2', 6, 'manual', 'waiting')`)
+	seed(t, e, `UPDATE lst_claims SET created_at = now() - interval '90 days', updated_at = now() - interval '90 days' WHERE id = 12`)
+	seed(t, e, `INSERT INTO lst_contributors (id, email, email_hash) VALUES (7, 'c7@example.com', 'h7'), (8, 'c8@example.com', 'h8'), (9, 'c9@example.com', 'h9'), (10, 'c10@example.com', 'h10'), (11, 'c11@example.com', 'h11')`)
+	// Ended claims: 31 days goes, 29 days stays. Pending: 31 days since the last change goes, 29 stays.
+	seed(t, e, `INSERT INTO lst_claims (id, entity_id, contributor_id, method, status, decided_at, updated_at) VALUES
+ (21, 'r1', 7, 'manual', 'rejected', now() - interval '31 days', now()),
+ (22, 'r1', 8, 'manual', 'revoked', now() - interval '29 days', now()),
+ (23, 'r1', 9, 'manual', 'rejected', now() - interval '29 days', now())`)
+	seed(t, e, `INSERT INTO lst_claims (id, entity_id, contributor_id, method, status, updated_at) VALUES
+ (24, 'r2', 10, 'listed_code', 'pending', now() - interval '31 days'),
+ (25, 'r2', 11, 'listed_code', 'pending', now() - interval '29 days')`)
+	seed(t, e, `INSERT INTO lst_claim_notes (claim_id, note) VALUES (21, 'n'), (23, 'n'), (12, 'n')`)
+	seed(t, e, `UPDATE lst_claims SET decided_at = now() - interval '31 days' WHERE id = 23`)
+	// Codes of claim 24 (deleted with it by the cascade), 25 (expired 25 hours ago), 12 (expired 23 hours ago).
+	seed(t, e, `INSERT INTO lst_claim_codes (claim_id, code_hash, expires_at) VALUES (24, 'h', now() + interval '1 hour'), (25, 'h', now() - interval '25 hours'), (12, 'h', now() - interval '23 hours')`)
+	// Sessions: expired goes, live stays.
+	seed(t, e, `INSERT INTO lst_sessions (sid_hash, contributor_id, expires_at) VALUES ('s1', 5, now() - interval '1 minute'), ('s2', 5, now() + interval '1 day')`)
+	// Claimed drift: r1 has an approved claim but claimed=false, r2 has none but claimed=true.
+	seed(t, e, `UPDATE lst_entries SET claimed = (entity_id = 'r2')`)
+
+	if err := onContributors(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, sql string
+		want      int64
+	}{
+		{"fresh token kept", `SELECT count(*) FROM lst_signin_tokens WHERE token_hash = 't1'`, 1},
+		{"token expired 25 hours ago gone", `SELECT count(*) FROM lst_signin_tokens WHERE token_hash = 't0'`, 0},
+		{"code expired 25 hours ago gone", `SELECT count(*) FROM lst_claim_codes WHERE claim_id = 25`, 0},
+		{"sessions", `SELECT count(*) FROM lst_sessions`, 1},
+		{"contributor 1 (31 d since sign-in, no claim) gone", `SELECT count(*) FROM lst_contributors WHERE id = 1`, 0},
+		{"contributor 2 (29 d) kept", `SELECT count(*) FROM lst_contributors WHERE id = 2`, 1},
+		{"contributor 3 (never signed in, created 31 d) gone", `SELECT count(*) FROM lst_contributors WHERE id = 3`, 0},
+		{"contributor 4 (created 29 d) kept", `SELECT count(*) FROM lst_contributors WHERE id = 4`, 1},
+		{"contributors with a claim kept", `SELECT count(*) FROM lst_contributors WHERE id IN (5, 6)`, 2},
+		{"rejected 31 d gone, revoked 29 d kept", `SELECT count(*) FROM lst_claims WHERE id IN (21, 22)`, 1},
+		{"rejected 31 d with note gone (cascade)", `SELECT count(*) FROM lst_claims WHERE id = 23`, 0},
+		{"pending 31 d gone, 29 d kept", `SELECT count(*) FROM lst_claims WHERE id IN (24, 25)`, 1},
+		{"waiting claim kept with its note", `SELECT count(*) FROM lst_claims c JOIN lst_claim_notes n ON n.claim_id = c.id WHERE c.id = 12`, 1},
+		{"notes left", `SELECT count(*) FROM lst_claim_notes`, 1},
+		{"claim 12 code (23 h) kept", `SELECT count(*) FROM lst_claim_codes WHERE claim_id = 12`, 1},
+		{"r1 claimed", `SELECT count(*) FROM lst_entries WHERE entity_id = 'r1' AND claimed`, 1},
+		{"r2 unclaimed", `SELECT count(*) FROM lst_entries WHERE entity_id = 'r2' AND NOT claimed`, 1},
+	} {
+		if got := count(t, e, c.sql); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+	// Repeating changes nothing.
+	if err := onContributors(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_claims`); n != 4 {
+		t.Errorf("claims after the second run = %d, want 4", n)
+	}
+}
