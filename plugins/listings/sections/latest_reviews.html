@@ -1,0 +1,7 @@
+{{define "section-latest_reviews"}}{{$n := 6}}{{with .Content}}{{with .limit}}{{$n = .}}{{end}}{{end}}{{with fromJSON (plugin_listings_reviews "latest" $n)}}
+<section class="lst lst-latest">
+<h2>Latest reviews</h2>
+<ul class="lst-reviews">{{range .}}
+<li><p class="lst-stars" aria-label="{{.stars_text}}">{{.stars_text}}</p><a href="{{.href}}">{{.entry}}</a><p>{{.body}}</p></li>{{end}}
+</ul>
+</section>{{end}}{{end}}

@@ -1,0 +1,36 @@
+{{define "plugin/listings/listing_reviews"}}{{$id := ""}}{{$text := ""}}{{if eq (printf "%T" .) "map[string]interface {}"}}{{with .id}}{{$id = printf "%v" .}}{{end}}{{with .text}}{{$text = .}}{{end}}{{else}}{{$id = printf "%v" .}}{{end}}{{with fromJSON (plugin_listings_reviews "entry" $id)}}{{$name := .entry.name}}{{$form := .form}}
+<section class="lst lst-reviews-block" id="reviews">
+<h2>Reviews</h2>
+{{if .rating.count}}<p class="lst-summary"><span class="lst-stars" aria-label="{{.rating.avg}} out of 5">{{.rating.stars}}</span> {{.rating.avg}} · {{.rating.count}} reviews</p>{{else}}<p class="lst-summary">No reviews yet.</p>{{end}}
+{{if .items}}<ul class="lst-reviews">{{range .items}}{{$rid := .id}}
+<li><p class="lst-stars" aria-label="{{.stars_text}}">{{.stars_text}}</p><p><strong>{{.name}}</strong> visited {{.visited}}</p><p>{{.body}}</p>
+{{with .reply}}<div class="lst-reply"><p><strong>Reply from {{$name}}</strong></p><p>{{.body}}</p></div>{{end}}
+<details class="lst-report"><summary>Report this review</summary><form method="post" action="/p/listings/r/report" class="lst-form"><input type="hidden" name="review" value="{{.id}}"><input type="hidden" name="target" value="review">
+<label>Reason <select name="reason"><option value="fake">Not a real visit</option><option value="conflict">Written by someone with a link to the business</option><option value="offensive">Offensive</option><option value="personal_data">Personal data</option><option value="illegal">Illegal</option><option value="other">Other</option></select></label>
+<label>Details <input type="text" name="details" maxlength="1000"></label>
+<label>Your email (never shown) <input type="email" name="email" required></label>
+<button type="submit">Send report</button></form></details>
+{{with .reply}}<details class="lst-report"><summary>Report this reply</summary><form method="post" action="/p/listings/r/report" class="lst-form"><input type="hidden" name="review" value="{{$rid}}"><input type="hidden" name="target" value="reply">
+<label>Reason <select name="reason"><option value="offensive">Offensive</option><option value="personal_data">Personal data</option><option value="illegal">Illegal</option><option value="fake">Not true</option><option value="other">Other</option></select></label>
+<label>Details <input type="text" name="details" maxlength="1000"></label>
+<label>Your email (never shown) <input type="email" name="email" required></label>
+<button type="submit">Send report</button></form></details>{{end}}
+</li>{{end}}
+</ul>{{end}}
+{{if .more}}<p class="lst-more">{{.more}} more reviews are not shown here.</p>{{end}}
+<form method="post" action="/p/listings/r/new" class="lst-form"><input type="hidden" name="e" value="{{$id}}">
+<fieldset><legend>Your rating</legend>
+<label><input type="radio" name="stars" value="5" required> 5</label>
+<label><input type="radio" name="stars" value="4" required> 4</label>
+<label><input type="radio" name="stars" value="3" required> 3</label>
+<label><input type="radio" name="stars" value="2" required> 2</label>
+<label><input type="radio" name="stars" value="1" required> 1</label>
+</fieldset>
+<label>Your review (at least {{$form.min}} characters) <input type="text" name="text" required minlength="{{$form.min}}" maxlength="{{$form.max}}"></label>
+<label>Visited <select name="month">{{range $form.months}}<option value="{{.v}}">{{.l}}</option>{{end}}</select></label>
+<label>Name shown <input name="name" maxlength="60" required></label>
+<label>Email (never shown) <input type="email" name="email" required></label>
+<label><input type="checkbox" name="declare" value="1" required> I have no link to this business and I was not paid or rewarded for this review.</label>
+<button type="submit">Send review</button></form>
+{{with $text}}<p class="lst-review-links">{{with .review_policy_path}}<a href="{{.}}">How we check reviews</a>{{end}}{{with .content_rules_path}} · <a href="{{.}}">Content rules</a>{{end}}</p>{{end}}
+</section>{{end}}{{end}}

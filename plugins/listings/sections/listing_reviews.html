@@ -1,0 +1,1 @@
+{{define "section-listing_reviews"}}{{with .Content}}{{$text := .text}}{{with .entry}}{{template "plugin/listings/listing_reviews" (printf "%v" .)}}{{with $text}}<p class="lst-review-links">{{with .review_policy_path}}<a href="{{.}}">How we check reviews</a>{{end}}{{with .content_rules_path}} · <a href="{{.}}">Content rules</a>{{end}}</p>{{end}}{{end}}{{end}}{{end}}
