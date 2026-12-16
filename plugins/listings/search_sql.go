@@ -30,8 +30,10 @@ type searchSQL struct {
 	User  []cond      // one per active visitor filter, q first, then the spec order
 	Order string      // chosen from a fixed map by sort id, never from input
 	Near  *[2]float64 // visitor point: adds the dist column the distance order reads
-	cols  [5]string
-	deps  map[string][]string // parent filter key -> its dependents' keys
+	// Radius is the area radius in metres the public point is computed with.
+	Radius int
+	cols   [5]string
+	deps   map[string][]string // parent filter key -> its dependents' keys
 }
 
 // orders are the sort clauses by id. The tiebreak keeps pages stable.
@@ -82,7 +84,7 @@ func statusCond(list []string, not bool) cond {
 
 // buildSearch turns the spec and the accepted query into conditions.
 func buildSearch(spec searchSpec, q searchQuery, s settings, archive bool) searchSQL {
-	b := searchSQL{Order: orders["newest"], Near: q.Near}
+	b := searchSQL{Order: orders["newest"], Near: q.Near, Radius: s.AreaRadiusM}
 	if o, ok := orders[q.Sort]; ok && (q.Sort != "distance" || q.Near != nil) {
 		b.Order = o
 	}
@@ -331,7 +333,11 @@ FROM (SELECT * FROM ` + geo + `
 // geoRows is the aliased (j) set of entries with their point, the manual pair
 // when both coordinates are set, else the cached geocode pair. With a visitor
 // point it also has dist, a flat-earth distance in degrees that only orders
-// rows (no row shows it); rows without a point have a NULL dist.
+// rows (no row shows it); rows without a point have a NULL dist. The distance
+// is to the public point the cards show (publicPoint in privacy.go, repeated
+// here in SQL: grid cell centre plus the sha256(id) offset), never to the
+// stored point of an area-precision entry, so the order matches the shown
+// distances and cannot be probed for the hidden point.
 func (b searchSQL) geoRows(a *argList) string {
 	const rows = `(SELECT e.*,
     CASE WHEN e.latitude IS NOT NULL AND e.longitude IS NOT NULL THEN e.latitude ELSE g.latitude END AS lat,
@@ -340,8 +346,20 @@ func (b searchSQL) geoRows(a *argList) string {
 	if b.Near == nil {
 		return rows
 	}
-	la, ln := a.add(b.Near[0])+"::float8", a.add(b.Near[1])+"::float8"
-	return "(SELECT j.*, sqrt(power(j.lat - " + la + ", 2) + power((j.lng - " + ln + ") * cos(radians(" + la + ")), 2)) AS dist FROM " + rows + ") j"
+	la, ln, r := a.add(b.Near[0])+"::float8", a.add(b.Near[1])+"::float8", a.add(b.Radius)+"::float8"
+	m := strconv.FormatFloat(metresPerDegree, 'f', -1, 64)
+	cosOf := func(lat string) string { return "greatest(cos(radians(" + lat + ")), 0.01)" } // lngScale
+	return `(SELECT j.*, sqrt(power(CASE WHEN j.location_precision = 'exact' THEN j.lat ELSE p4.lat END - ` + la + `, 2)
+    + power((CASE WHEN j.location_precision = 'exact' THEN j.lng ELSE p4.lng END - ` + ln + `) * cos(radians(` + la + `)), 2)) AS dist
+  FROM ` + rows + `
+  CROSS JOIN LATERAL (SELECT sha256(convert_to(j.entity_id, 'UTF8')) AS h) p0
+  CROSS JOIN LATERAL (SELECT (floor(j.lat / (` + r + ` / ` + m + `)) + 0.5) * (` + r + ` / ` + m + `) AS lat) p1
+  CROSS JOIN LATERAL (SELECT (floor(j.lng / (` + r + ` / (` + m + ` * ` + cosOf("p1.lat") + `))) + 0.5) * (` + r + ` / (` + m + ` * ` + cosOf("p1.lat") + `)) AS lng,
+    (get_byte(p0.h, 0) * 256 + get_byte(p0.h, 1)) / 65536.0 * 2 * pi() AS ang,
+    (get_byte(p0.h, 2) * 256 + get_byte(p0.h, 3)) / 65536.0 * ` + r + ` / 4 AS d) p2
+  CROSS JOIN LATERAL (SELECT least(90, greatest(-90, p1.lat + p2.d * cos(p2.ang) / ` + m + `)) AS lat) p3
+  CROSS JOIN LATERAL (SELECT p2.lng + p2.d * sin(p2.ang) / (` + m + ` * ` + cosOf("p3.lat") + `) AS lng,
+    p3.lat AS lat) p4) j`
 }
 
 // qualify prefixes the columns of an order clause with a table alias.

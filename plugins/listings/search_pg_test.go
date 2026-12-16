@@ -1,8 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"testing"
 )
@@ -356,5 +358,50 @@ func TestPGSearchNear(t *testing.T) {
 	var pts []mapRow
 	if err := dbJSON(msql, &pts, margs...); err != nil || len(pts) != 3 || pts[0].ID != "l1" || pts[2].ID != "l2" {
 		t.Errorf("map order: %v %+v", err, pts)
+	}
+}
+
+// TestPGSearchNearPublicPoint: the distance order follows the public point the
+// cards show, not the stored one. The stored points of area-precision rows move
+// inside their grid cell and the order stays that of publicPoint; an exact row
+// keeps its stored point.
+func TestPGSearchNearPublicPoint(t *testing.T) {
+	e := dirFixture(t)
+	seed(t, e, `UPDATE lst_entries SET location_precision = 'exact' WHERE entity_id = 'l4'`)
+	s := loadSettings()
+	dLat := float64(s.AreaRadiusM) / metresPerDegree
+	cLat := (math.Floor(52.5/dLat) + 0.5) * dLat
+	dLng := float64(s.AreaRadiusM) / (metresPerDegree * lngScale(cLat))
+	cLng := (math.Floor(-1.9/dLng) + 0.5) * dLng
+	props := map[string]any{"sort": map[string]any{"options": []any{"newest", "distance"}}}
+	near := [2]float64{52.5, -1.9}
+	ids := []string{"l1", "l2", "l3", "l4"}
+	for _, spread := range []float64{0.05, -0.05, 0.2} {
+		type pd struct {
+			id string
+			d  float64
+		}
+		var ps []pd
+		for i, id := range ids {
+			// Inside the cell, apart per row and per round.
+			lat := cLat + dLat*spread*float64(i+1)/4
+			lng := cLng - dLng*spread*float64(4-i)/4
+			seed(t, e, fmt.Sprintf(`UPDATE lst_entries SET latitude = %v, longitude = %v WHERE entity_id = '%s'`, lat, lng, id))
+			prec := "area"
+			if id == "l4" {
+				prec = "exact"
+			}
+			plat, plng, _ := publicPoint(id, lat, lng, prec, s.AreaRadiusM)
+			ps = append(ps, pd{id, math.Hypot(plat-near[0], (plng-near[1])*math.Cos(near[0]*math.Pi/180))})
+		}
+		slices.SortFunc(ps, func(a, b pd) int { return cmp.Compare(a.d, b.d) })
+		var want []string
+		for _, p := range ps {
+			want = append(want, p.id)
+		}
+		got := runDir(t, props, map[string]string{"near": "52.5,-1.9"})
+		if !slices.Equal(got, want) {
+			t.Errorf("spread %v: order %v, want %v (by public point)", spread, got, want)
+		}
 	}
 }
