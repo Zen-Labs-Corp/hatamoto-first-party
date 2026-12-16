@@ -63,7 +63,7 @@ func tableCount(t *testing.T, e *pgEnvT) int64 {
 
 func TestPGMigrationsApply(t *testing.T) {
 	e := openPG(t)
-	for _, tbl := range append(slices.Clone(setupTables), engineTables...) {
+	for _, tbl := range slices.Concat(setupTables, engineTables, paymentTables) {
 		n := count(t, e, `SELECT count(*) FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`, e.schema, tbl)
 		if n != 1 {
 			t.Errorf("table %s missing in schema %s", tbl, e.schema)
@@ -82,17 +82,106 @@ func TestPGMigrationsDownUp(t *testing.T) {
 		t.Fatalf("%d tb_ tables left after Down", n)
 	}
 	e.migrate(t)
-	want := int64(len(setupTables) + len(engineTables))
+	want := int64(len(setupTables) + len(engineTables) + len(paymentTables))
 	if n := tableCount(t, e); n != want {
 		t.Fatalf("%d tb_ tables after the second Up, want %d", n, want)
 	}
 	if n := count(t, e, `SELECT count(*) FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'tb_services' AND column_name = 'confirm_text'`, e.schema); n != 1 {
 		t.Errorf("tb_services.confirm_text columns after Down and Up = %d, want 1", n)
 	}
-	for _, tbl := range append(slices.Clone(setupTables), engineTables...) {
+	for _, tbl := range slices.Concat(setupTables, engineTables, paymentTables) {
 		if n := count(t, e, `SELECT count(*) FROM `+tbl); n != 0 {
 			t.Errorf("%s holds %d rows after Down and Up", tbl, n)
 		}
+	}
+}
+
+// tryExec runs one statement in the test schema and returns its error.
+func tryExec(e *pgEnvT, sql string, args ...any) error {
+	ctx := context.Background()
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SET LOCAL search_path = "+e.schema); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, sql, args...); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+const seedBookingSQL = `INSERT INTO tb_bookings (status, service_id, service_name, starts_at, ends_at, party, slots, manage_hash, ics_hash)
+	VALUES ('confirmed', 1, 'Dinner', now(), now() + interval '2 hours', 2, '{}', 'm1', 'i1')`
+
+// TestPaymentsIDChecksPG: every Stripe column accepts only its own id shape.
+func TestPaymentsIDChecksPG(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, seedBookingSQL)
+	const ins = `INSERT INTO tb_payments (booking_id, kind, %s, currency, status) SELECT id, 'deposit', $1, 'EUR', 'pending' FROM tb_bookings`
+	for col, c := range map[string]struct{ good, bad string }{
+		"stripe_session_id":      {"cs_test_a1B2", "pi_test123"},
+		"stripe_intent_id":       {"pi_test123", "ch_x"},
+		"stripe_setup_intent_id": {"seti_test123", "pi_test123"},
+		"stripe_refund_id":       {"re_test123", "py_x"},
+	} {
+		q := strings.Replace(ins, "%s", col, 1)
+		if err := tryExec(e, q, c.bad); err == nil {
+			t.Errorf("%s accepted %q", col, c.bad)
+		}
+		if err := tryExec(e, q, c.good); err != nil {
+			t.Errorf("%s refused %q: %v", col, c.good, err)
+		}
+	}
+	for col, bad := range map[string]string{"stripe_customer_id": "pi_x", "stripe_payment_method_id": "cus_x"} {
+		if err := tryExec(e, `UPDATE tb_bookings SET `+col+` = $1`, bad); err == nil {
+			t.Errorf("tb_bookings.%s accepted %q", col, bad)
+		}
+	}
+	if err := tryExec(e, `UPDATE tb_bookings SET stripe_customer_id = 'cus_test1', stripe_payment_method_id = 'pm_test1'`); err != nil {
+		t.Errorf("good customer and method refused: %v", err)
+	}
+	if err := tryExec(e, `INSERT INTO tb_stripe_events (event_id, type) VALUES ('ev_x', 'a')`); err == nil {
+		t.Error("tb_stripe_events accepted ev_x")
+	}
+	if err := tryExec(e, `INSERT INTO tb_stripe_events (event_id, type) VALUES ('evt_test1', 'a')`); err != nil {
+		t.Errorf("evt_test1 refused: %v", err)
+	}
+	if err := tryExec(e, `INSERT INTO tb_payments (booking_id, kind, checkout_url, currency, status) SELECT id, 'fee', 'https://example.com/x', 'EUR', 'pending' FROM tb_bookings`); err == nil {
+		t.Error("tb_payments accepted a checkout url off the Stripe host")
+	}
+}
+
+// TestStatusCheckHasNoShowPG: no_show is a booking status, pay_link a mail kind,
+// and the fee row is claimed once.
+func TestStatusCheckHasNoShowPG(t *testing.T) {
+	e := openPG(t)
+	seed(t, e, seedBookingSQL)
+	if err := tryExec(e, `UPDATE tb_bookings SET status = 'no_show'`); err != nil {
+		t.Errorf("no_show refused: %v", err)
+	}
+	if err := tryExec(e, `UPDATE tb_bookings SET status = 'gone'`); err == nil {
+		t.Error("an unknown status was accepted")
+	}
+	for _, k := range []string{"pay_link", "refund", "lost"} {
+		if err := tryExec(e, `INSERT INTO tb_mail_queue (kind, booking_id) VALUES ($1, 1)`, k); err != nil {
+			t.Errorf("mail kind %s refused: %v", k, err)
+		}
+	}
+	const fee = `INSERT INTO tb_payments (booking_id, kind, currency, status) SELECT id, 'fee', 'EUR', 'pending' FROM tb_bookings`
+	seed(t, e, fee)
+	if err := tryExec(e, fee); err == nil {
+		t.Error("a second live fee row was accepted")
+	}
+	seed(t, e, `UPDATE tb_payments SET status = 'failed'`)
+	if err := tryExec(e, fee); err != nil {
+		t.Errorf("a new fee row after a failed one was refused: %v", err)
+	}
+	// Money rows outlive the booking: no cascade.
+	if err := tryExec(e, `DELETE FROM tb_bookings`); err == nil {
+		t.Error("a booking with payment rows was deleted")
 	}
 }
 

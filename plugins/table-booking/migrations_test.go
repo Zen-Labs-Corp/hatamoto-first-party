@@ -218,3 +218,101 @@ func TestEngineMigrationWords(t *testing.T) {
 		t.Errorf("002_engine.sql holds the word %q", m)
 	}
 }
+
+var paymentTables = []string{"tb_payment_rules", "tb_experiences", "tb_payments", "tb_stripe_events"}
+
+// TestPaymentsConstraintNames pins the names the Go code matches in database
+// errors and the ones the tests rely on.
+func TestPaymentsConstraintNames(t *testing.T) {
+	up, down := partsOf(t, "migrations/003_payments.sql")
+	for _, tbl := range paymentTables {
+		if !strings.Contains(up, "CREATE TABLE "+tbl+" (") || !strings.Contains(down, "DROP TABLE "+tbl+";") {
+			t.Errorf("%s is not created in Up and dropped in Down", tbl)
+		}
+	}
+	for _, name := range []string{
+		"tb_payment_rules_name_chk", "tb_payment_rules_priority_chk", "tb_payment_rules_service_fk",
+		"tb_payment_rules_kind_chk", "tb_payment_rules_amount_chk", "tb_payment_rules_cancel_chk",
+		"tb_payment_rules_party_chk", "tb_payment_rules_days_chk",
+		"tb_experiences_code_key", "tb_experiences_code_chk", "tb_experiences_service_fk",
+		"tb_experiences_area_fk", "tb_experiences_times_chk",
+		"tb_payments_booking_fk", "tb_payments_kind_chk", "tb_payments_status_chk", "tb_payments_session_key",
+		"tb_payments_booking_idx", "tb_payments_intent_idx", "tb_payments_status_idx", "tb_payments_fee_once",
+		"tb_stripe_events_id_chk", "tb_stripe_events_received_idx",
+		"tb_bookings_pay_kind_chk", "tb_bookings_customer_chk", "tb_bookings_pm_chk",
+		"tb_bookings_status_chk", "tb_mail_queue_kind_chk",
+	} {
+		if !strings.Contains(up, name) {
+			t.Errorf("Up lacks %s", name)
+		}
+	}
+	if strings.Contains(up, "ON DELETE") {
+		t.Error("payment rows must not cascade from bookings")
+	}
+	for _, kind := range []string{"'pay_link'", "'refund'", "'lost'", "'no_show'"} {
+		if !strings.Contains(up, kind) {
+			t.Errorf("Up lacks %s", kind)
+		}
+	}
+	// Down puts the engine lists back.
+	if !strings.Contains(down, "('held', 'confirmed', 'cancelled', 'expired')") ||
+		!strings.Contains(down, "('confirm', 'change', 'cancel', 'reminder', 'owner')") {
+		t.Error("Down does not restore the engine CHECK lists")
+	}
+	// The engine already holds these booking columns: never add them again.
+	for _, col := range []string{"name", "email", "phone", "occasion", "diet_sealed", "token_sealed", "confirm_ticked", "guest_id", "cancelled_at", "confirmed_at"} {
+		if strings.Contains(up, "ADD COLUMN "+col+" ") {
+			t.Errorf("Up adds the engine column %s", col)
+		}
+	}
+}
+
+var (
+	stripeColumn = regexp.MustCompile(`(?m)^\s+(stripe_[a-z_]+) text`)
+	cardWord     = regexp.MustCompile(`(?i)card|number|cvc|exp_|last4|brand`)
+)
+
+// TestPaymentsOnlyStripeIDs: every Stripe column is checked against an id
+// shape and no column is named like card data.
+func TestPaymentsOnlyStripeIDs(t *testing.T) {
+	up, _ := partsOf(t, "migrations/003_payments.sql")
+	idShape := regexp.MustCompile(`~ '\^(cs|pi|seti|re|cus|pm|evt)_`)
+	cols := 0
+	for _, line := range strings.Split(up, "\n") {
+		if m := stripeColumn.FindStringSubmatch(line); m != nil {
+			cols++
+			if !idShape.MatchString(line) {
+				t.Errorf("%s has no Stripe id CHECK", m[1])
+			}
+		}
+	}
+	for _, line := range strings.Split(up, "\n") {
+		if strings.Contains(line, "ADD COLUMN stripe_") {
+			cols++
+			if !idShape.MatchString(line) {
+				t.Errorf("no Stripe id CHECK: %s", line)
+			}
+		}
+	}
+	if cols != 6 {
+		t.Errorf("found %d Stripe id columns, want 6", cols)
+	}
+	body := sqlLiteral.ReplaceAllString(sqlLineComment.ReplaceAllString(up, ""), "''")
+	colName := regexp.MustCompile(`(?m)^\s+([a-z_0-9]+) (?:text|bigint|integer|boolean|smallint|date|timestamptz|bigserial)|ADD COLUMN ([a-z_0-9]+) `)
+	for _, m := range colName.FindAllStringSubmatch(body, -1) {
+		if n := m[1] + m[2]; cardWord.MatchString(n) {
+			t.Errorf("column %s is named like card data", n)
+		}
+	}
+}
+
+// TestPaymentsMigrationWords: no word of one business type, comments included.
+func TestPaymentsMigrationWords(t *testing.T) {
+	raw := readFile(t, "migrations/003_payments.sql")
+	if m := regexp.MustCompile(`(?i)restaurants?|diners?|dish(es)?|reservation_tables?`).FindString(raw); m != "" {
+		t.Errorf("003_payments.sql holds the word %q", m)
+	}
+	if strings.Contains(raw, "$$") || strings.Contains(raw, "plugin_table_booking") {
+		t.Error("003_payments.sql names the schema or uses $$")
+	}
+}
