@@ -978,7 +978,350 @@
       }
     }
   ],
-  "pages": [],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "search_hero",
+          "props": {
+            "variant": "vehicle",
+            "headline": "Find your next car",
+            "lede": "Every car is checked, photographed and priced in the open.",
+            "action": "/used-cars",
+            "chips": [
+              {
+                "label": "Under 10,000",
+                "href": "/used-cars?max=10000"
+              },
+              {
+                "label": "Automatic",
+                "href": "/used-cars?f4=Automatic"
+              },
+              {
+                "label": "Electric",
+                "href": "/used-cars?f3=Electric"
+              }
+            ]
+          }
+        },
+        {
+          "type": "listing_search",
+          "props": {
+            "filters": [],
+            "sort": {
+              "options": [
+                "newest"
+              ],
+              "default": "newest"
+            },
+            "per_page": 6,
+            "labels": {
+              "available": {
+                "label": "Available",
+                "tone": "positive"
+              },
+              "reserved": {
+                "label": "Reserved",
+                "tone": "warning"
+              },
+              "sold": {
+                "label": "Sold",
+                "tone": "muted"
+              }
+            }
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Why buy from us",
+            "body": "<p>Say what sets your forecourt apart: preparation, warranty, honest descriptions. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Spread the cost",
+            "subheadline": "See what a monthly payment could look like.",
+            "buttonText": "Finance",
+            "buttonUrl": "/finance"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Got a car to swap?",
+            "subheadline": "Tell us about it and get a part exchange offer.",
+            "buttonText": "Part exchange",
+            "buttonUrl": "/part-exchange"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "used-cars",
+      "name": "Used cars",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Used cars",
+            "body": "<p>Every car in stock, with photos, mileage and price. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "listing_search",
+          "props": {
+            "filters": [
+              {
+                "key": "f1",
+                "attr": "make",
+                "label": "Make",
+                "kind": "select",
+                "options": "auto",
+                "any": "Any make"
+              },
+              {
+                "key": "f2",
+                "attr": "model",
+                "label": "Model",
+                "kind": "select",
+                "options": "auto",
+                "depends_on": "f1",
+                "any": "Any model"
+              },
+              {
+                "key": "f3",
+                "attr": "fuel",
+                "label": "Fuel",
+                "kind": "select",
+                "options": "auto",
+                "any": "Any fuel"
+              },
+              {
+                "key": "f4",
+                "attr": "gearbox",
+                "label": "Gearbox",
+                "kind": "select",
+                "options": "auto",
+                "any": "Any gearbox"
+              },
+              {
+                "key": "f5",
+                "attr": "mileage.value",
+                "label": "Max mileage",
+                "kind": "max",
+                "options": [
+                  10000,
+                  20000,
+                  30000,
+                  50000,
+                  75000,
+                  100000
+                ],
+                "any": "Any mileage"
+              },
+              {
+                "key": "f6",
+                "attr": "year",
+                "label": "Year from",
+                "kind": "range",
+                "options": "auto",
+                "any": "Any year"
+              },
+              {
+                "key": "type",
+                "attr": "body",
+                "label": "Body type",
+                "kind": "select",
+                "options": "auto",
+                "any": "Any body type"
+              },
+              {
+                "key": "min",
+                "attr": "price",
+                "label": "Min price",
+                "kind": "range"
+              },
+              {
+                "key": "max",
+                "attr": "price",
+                "label": "Max price",
+                "kind": "range"
+              }
+            ],
+            "sort": {
+              "options": [
+                "newest",
+                "price_asc",
+                "price_desc",
+                {
+                  "id": "mileage_asc",
+                  "attr": "mileage.value",
+                  "dir": "asc",
+                  "label": "Lowest mileage"
+                },
+                {
+                  "id": "year_desc",
+                  "attr": "year",
+                  "dir": "desc",
+                  "label": "Newest year"
+                }
+              ],
+              "default": "newest"
+            },
+            "labels": {
+              "available": {
+                "label": "Available",
+                "tone": "positive"
+              },
+              "reserved": {
+                "label": "Reserved",
+                "tone": "warning"
+              },
+              "sold": {
+                "label": "Sold",
+                "tone": "muted"
+              }
+            },
+            "q_attrs": [
+              "make",
+              "model",
+              "variant"
+            ],
+            "per_page": 12,
+            "text": {
+              "count": "{n} cars",
+              "count_one": "1 car",
+              "none": "No cars match",
+              "q_label": "Search",
+              "enquire": "Enquire"
+            },
+            "similar_path": "/used-cars"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "recently-sold",
+      "name": "Recently sold",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Recently sold",
+            "body": "<p>Cars that found a new owner lately. Looking for something similar? Browse the cars in stock. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "listing_search",
+          "props": {
+            "fixed": {
+              "status": [
+                "sold"
+              ]
+            },
+            "filters": [
+              {
+                "key": "f1",
+                "attr": "make",
+                "label": "Make",
+                "kind": "select",
+                "options": "auto",
+                "any": "Any make"
+              }
+            ],
+            "sort": {
+              "options": [
+                "newest"
+              ],
+              "default": "newest"
+            },
+            "labels": {
+              "sold": {
+                "label": "Sold",
+                "tone": "muted"
+              }
+            },
+            "per_page": 12,
+            "text": {
+              "count": "{n} cars sold",
+              "count_one": "1 car sold",
+              "none": "No sold cars yet"
+            },
+            "similar_path": "/used-cars"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "finance",
+      "name": "Finance",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Finance",
+            "body": "<p>Pick a car, choose a deposit and a term, and see an estimate. The figures are ours and an estimate only. If no finance rate is set on this site, no example is shown. We never take a credit application on this site. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "payment_estimate",
+          "props": {
+            "disclosure": "full",
+            "price": 10000
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Ask about finance",
+            "body": "<p>Add the statement about your finance broker status here. Replace this text with your own.</p><p>[form slug=\"listing-finance\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "alerts",
+      "name": "Stock alerts",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Stock alerts",
+            "body": "<p>Tell us what you are looking for and we email you when a matching car arrives. You can unsubscribe at any time. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "listing_alerts",
+          "props": {
+            "labels": {
+              "available": {
+                "label": "Available",
+                "tone": "positive"
+              },
+              "reserved": {
+                "label": "Reserved",
+                "tone": "warning"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
   "switches": {
     "homepage": "home"
   }
