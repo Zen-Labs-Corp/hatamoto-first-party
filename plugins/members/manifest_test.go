@@ -164,6 +164,9 @@ func TestManifestPagePaths(t *testing.T) {
 		m.Cron[2].Name != "snapshot" || m.Cron[2].Every != "1h" {
 		t.Fatalf("cron %+v", m.Cron)
 	}
+	if m.Limits.MaxInstances != 5 {
+		t.Fatalf("max_instances %d", m.Limits.MaxInstances)
+	}
 	if got := m.Limits.HookTimeoutsMS["access.check"]; got != 1000 {
 		t.Fatalf("access.check timeout %d", got)
 	}

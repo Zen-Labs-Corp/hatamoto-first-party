@@ -37,9 +37,15 @@ func newsletterRoute(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 
 // cronSend is the one-minute send cron. The welcome mail draws from the tick's
 // site mail share first; the queue gets the rest. (The name differs from the
-// onCronSend wasm export in exports_wasip1.go.)
-func cronSend(sdk.CronEvent) error {
-	b := newBudget()
+// onCronSend wasm export in exports_wasip1.go.) A call that starts late waited
+// for an instance slot that readers hold, so it works less or not at all.
+func cronSend(ev sdk.CronEvent) error {
+	d := paceFor(lateness(ev.ScheduledAt))
+	if d == 0 {
+		logWarn("send: site busy, tick skipped")
+		return nil
+	}
+	b := &budget{end: now().Add(d)}
 	sendWelcomes(b)
 	sendTick(b)
 	return nil
