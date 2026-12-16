@@ -48,6 +48,7 @@ Offline gifts (cash, cheque, bank transfer):
 
 6. In Stripe, open Settings > Billing > Customer portal and turn on cancelling and updating the payment method. Whether donors may change the amount is up to you.
 7. Keep Stripe's failed-payment retries and emails switched on (Settings > Billing > Subscriptions and emails). The plugin marks a gift past due and lists it under failed payments in Admin > Donations. Stripe does the retries and the reminder emails.
+8. UK charities can turn on **Gift Aid (UK)**. Set `receipt_sender_name` so the declaration names your charity, and check the wording against HMRC guidance. This is not legal advice.
 
 Both keys are stored write-only: the settings form never shows them again.
 
@@ -67,7 +68,10 @@ Both keys are stored write-only: the settings form never shows them again.
 - `statement_text`: the closing statement on the receipt.
 - `notify_mode`: `each` mails the owner per gift, `daily` mails a digest of yesterday, `off` sends nothing.
 - `notify_email`: where the owner notices go.
-- `retention_years`: how long names and addresses are kept (default 7).
+- `gift_aid_enabled`: offers Gift Aid on the form (off by default; gifts in GBP only).
+- `gift_aid_scope`: `enduring` (default) covers this gift, gifts made in future and gifts of the past 4 years; `this_gift` covers this gift and, for a recurring gift, its instalments.
+- `gift_aid_text`: the declaration wording. Empty means the HMRC model wording for the scope, naming `receipt_sender_name` when it is set.
+- `retention_years`: how long names and addresses are kept (default 7). Keep it at 4 or more when you claim Gift Aid: an anonymised gift loses its link to the donor.
 - `max_sessions_per_minute`: site-wide cap on new Stripe sessions (default 20).
 
 ## Permissions
@@ -92,6 +96,8 @@ The plugin asks for no `site.scripts` and no `client.key`.
 - `gifts`: names, the "in memory of" line, amount, currency, the fund or entry (with a label snapshot), status, refunded amount, the Stripe session and payment ids, receipt progress and dates. A recurring gift has one row per paid instalment, with the Stripe invoice id and the subscription it belongs to.
 - `gifts.method` (card, cash, cheque or bank) and `gifts.entered_by` (the admin user who added an offline gift; empty for online gifts).
 - `stripe_events`: the Stripe event ids already handled, with their outcome.
+- `giftaid_declarations` (only with Gift Aid on and ticked by the donor): first and last name, house name or number and postcode (HMRC needs them to identify a UK taxpayer), the lower-cased email (to find the donor's later gifts, kept after the donor row is anonymised), the scope, the wording the donor saw (proof of the declaration), the gift it was made with, the start and end dates and why it ended.
+- A declaration is kept while in force and for 6 years after it ends, then deleted by the upkeep. A cancelled recurring gift ends its declaration at the cancellation date and the record stays. A single-gift declaration ends when that gift is paid. An enduring declaration ends when the donor has not given for `retention_years` and has no running gift. A declaration whose gift was never paid is deleted. Gift anonymisation keeps amounts, dates and funds, so totals and the Gift Aid figure stay right.
 - No card data is ever stored: Stripe holds it.
 - The six-hourly upkeep anonymises gifts and donors after `retention_years` (default 7). Names, the "in memory of" line and email addresses are cleared; amounts, currency, fund and status stay so totals do not change.
 - Stripe event ids are kept for 90 days.
@@ -104,6 +110,7 @@ Who sees what:
 
 - The list in Admin > Donations is for owner and editor roles and shows no email address.
 - The CSV export (names, emails, marketing consent) is owner only. The admin frame cannot download, so the page shows the CSV address: copy it into a new browser tab.
+- The Gift Aid file and the "Gift Aid to claim" figure are owner only. The file (`/admin/giftaid.csv`, optionally `?from=YYYY-MM-DD&to=YYYY-MM-DD`) lists paid GBP gifts without refunds that a declaration covers, with the columns of HMRC's schedule: Title, First name, Last name, House name or number, Postcode, Aggregated donations, Sponsored event, Donation date (DD/MM/YY) and Amount. You submit the claim yourself on HMRC's service.
 
 ## Theme integration
 
@@ -112,7 +119,7 @@ A theme may override the `donate_form` section. It receives `.Content` with a `v
 | View | Keys |
 |---|---|
 | all | `heading`, `trust` |
-| `form` | `action`, `freqs`, `presets`, `other_amount`, `currency_symbol`, `min`, `max`, `designation` (`value`, `label`), `change_href` |
+| `form` | `action`, `freqs`, `presets`, `other_amount`, `currency_symbol`, `min`, `max`, `designation` (`value`, `label`), `change_href`, `gift_aid` (`text`, only when Gift Aid is on) |
 | `continue` | `pay_href`, `amount_text` |
 | `thanks` | `first_name`, `amount_text`, `designation_label`, `designation_total` (when known), `email` |
 | `processing` | none besides the common keys |
@@ -123,6 +130,7 @@ A theme may override the `donate_form` section. It receives `.Content` with a `v
 - A `notice` view shows a link under the text. `href` and `link_text` are optional: without them the link goes to `/donate` and reads "Make a gift".
 - `heading` comes from the `heading` field of the anchored content block when it is filled in, else "Make a gift". The override only works in full-block mode, that is when the page carries the block anchored `donations`. A block the plugin appends itself always uses the default heading.
 - The `notice` view shows `title` as its heading instead of `heading`.
+- A theme override of the form must keep the field names `gift_aid` (checkbox), `house` and `postcode` when it renders the `gift_aid` key; checkout reads them only when Gift Aid is on.
 
 The `plugin/donations/trust` partial renders the trust line: the registered number and the nonprofit status when set, then "Payments by Stripe; we never see your card." The section calls it with `{{template "plugin/donations/trust" $c.trust}}`, a map with the optional keys `registered_number` and `nonprofit_status`.
 
