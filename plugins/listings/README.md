@@ -283,6 +283,11 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `credit_min_deposit_percent` | `10` | Smallest deposit a visitor can choose, in percent of the price (0 to 95). |
 | `credit_statement` | empty | Plain statement shown under the finance example (up to 1000 characters). |
 | `credit_frn` | empty | Firm reference number shown after the statement (letters and digits, up to 20). |
+| `review_hold` | `first` | Which confirmed reviews wait for the owner before they show: `first` (the first review of an email address), `all` or `none`. |
+| `review_min_chars` | `50` | Fewest characters of a review text (1 to 500). |
+| `review_max_chars` | `2000` | Most characters of a review text (100 to 4000); a value below the minimum resets both. |
+| `review_confirm_hours` | `24` | How long the link in the review confirm mail works (1 to 168 hours). |
+| `reviews_per_visitor_day` | `3` | Most reviews one visitor can submit per day (1 to 50). |
 
 A missing or invalid value falls back to the default of that key.
 

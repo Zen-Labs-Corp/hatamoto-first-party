@@ -167,6 +167,9 @@ var contributorSettings = map[string]any{"signin_minutes": float64(15), "session
 	"claim_code_minutes": float64(15), "claim_code_tries": float64(5), "claim_auto_approve": "listed_and_domain", "claim_refused_domains": "",
 	"suggest_fields": "summary,body,phone,public_email,website,social,hours,hours_note,features,price_range,categories"}
 
+var reviewSettings = map[string]any{"review_hold": "first", "review_min_chars": float64(50), "review_max_chars": float64(2000),
+	"review_confirm_hours": float64(24), "reviews_per_visitor_day": float64(3)}
+
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
 	if m.Name != "listings" || m.Version != "0.10.0" {
@@ -250,8 +253,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 68 {
-		t.Errorf("%d settings, want 68", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 73 {
+		t.Errorf("%d settings, want 73", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
@@ -318,6 +321,11 @@ func TestManifestSettings(t *testing.T) {
 			t.Errorf("contributor setting %q = %+v, want default %v", k, p, def)
 		}
 	}
+	for k, def := range reviewSettings {
+		if p, ok := m.Settings.Properties[k]; !ok || p.Default != def {
+			t.Errorf("review setting %q = %+v, want default %v", k, p, def)
+		}
+	}
 	if p := m.Settings.Properties["credit_apr"]; p.Default != nil {
 		t.Errorf("credit_apr has a default %v: unset must hide the example", p.Default)
 	}
@@ -326,12 +334,13 @@ func TestManifestSettings(t *testing.T) {
 		_, payment := paymentSettings[k]
 		_, credit := creditSettings[k]
 		_, contributor := contributorSettings[k]
+		_, review := reviewSettings[k]
 		_, scaffold := scaffoldSettings[k]
 		_, refs := refSettings[k]
 		_, enquiry := enquirySettings[k]
 		_, search := searchSettings[k]
 		_, mapped := mapSettings[k]
-		if !scaffold && !enquiry && !search && !mapped && !refs && !alert && !payment && !credit && !contributor && !placementSettingKeys[k] && k != "credit_apr" {
+		if !scaffold && !enquiry && !search && !mapped && !refs && !alert && !payment && !credit && !contributor && !placementSettingKeys[k] && !review && k != "credit_apr" {
 			t.Errorf("unexpected setting %q", k)
 		}
 		if p.WriteOnly != (k == "geocoder_key" || k == "stripe_secret_key" || k == "stripe_webhook_secret") {

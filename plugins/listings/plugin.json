@@ -1157,6 +1157,49 @@
         "title": "Show test mode note",
         "description": "Show 'Stripe test mode is on' in the admin page while a test key is set.",
         "default": true
+      },
+      "review_hold": {
+        "type": "string",
+        "title": "Reviews held for the owner",
+        "description": "Which confirmed reviews wait for the owner before they show: the first review of an email address, all of them, or none.",
+        "enum": [
+          "first",
+          "all",
+          "none"
+        ],
+        "default": "first"
+      },
+      "review_min_chars": {
+        "type": "integer",
+        "title": "Shortest review",
+        "description": "Fewest characters a review text may have (1 to 500).",
+        "minimum": 1,
+        "maximum": 500,
+        "default": 50
+      },
+      "review_max_chars": {
+        "type": "integer",
+        "title": "Longest review",
+        "description": "Most characters a review text may have (100 to 4000).",
+        "minimum": 100,
+        "maximum": 4000,
+        "default": 2000
+      },
+      "review_confirm_hours": {
+        "type": "integer",
+        "title": "Review confirm link hours",
+        "description": "How long the link in the confirm mail of a review works (1 to 168 hours).",
+        "minimum": 1,
+        "maximum": 168,
+        "default": 24
+      },
+      "reviews_per_visitor_day": {
+        "type": "integer",
+        "title": "Reviews per visitor and day",
+        "description": "Most reviews one visitor can submit in a day (1 to 50).",
+        "minimum": 1,
+        "maximum": 50,
+        "default": 3
       }
     }
   }

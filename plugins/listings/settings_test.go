@@ -244,6 +244,34 @@ func TestSettingsAlerts(t *testing.T) {
 	}
 }
 
+func TestSettingsReviews(t *testing.T) {
+	h := newFakeHost(t)
+	want := func(s settings, hold string, min, max, hours, perDay int) {
+		t.Helper()
+		if s.ReviewHold != hold || s.ReviewMinChars != min || s.ReviewMaxChars != max || s.ReviewConfirmHours != hours || s.ReviewsPerVisitorDay != perDay {
+			t.Fatalf("review settings = %+v", s)
+		}
+	}
+	h.settings = `{}`
+	want(loadSettings(), "first", 50, 2000, 24, 3)
+	h.settings = `{"review_hold":"all","review_min_chars":"20","review_max_chars":500,"review_confirm_hours":48,"reviews_per_visitor_day":7}`
+	want(loadSettings(), "all", 20, 500, 48, 7)
+	h.settings = `{"review_hold":"none"}`
+	want(loadSettings(), "none", 50, 2000, 24, 3)
+	for name, raw := range map[string]string{
+		"bad hold":       `{"review_hold":"x"}`,
+		"zero min":       `{"review_min_chars":0}`,
+		"huge max":       `{"review_max_chars":99999}`,
+		"zero hours":     `{"review_confirm_hours":0}`,
+		"too many a day": `{"reviews_per_visitor_day":51}`,
+	} {
+		h.settings = raw
+		t.Run(name, func(t *testing.T) { want(loadSettings(), "first", 50, 2000, 24, 3) })
+	}
+	h.settings = `{"review_min_chars":300,"review_max_chars":200}`
+	want(loadSettings(), "first", 50, 2000, 24, 3)
+}
+
 func TestSettingsPayment(t *testing.T) {
 	h := newFakeHost(t)
 	h.settings = `{}`
