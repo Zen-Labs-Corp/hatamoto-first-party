@@ -142,7 +142,13 @@ func contactLine(s engineSettings) string {
 	return "Questions? Please " + strings.Join(parts, " or ") + "."
 }
 
-// htmlOf is the text as escaped paragraphs; a line that is a link becomes an anchor.
+// linkLabels are the lines the plugin builds itself that carry a link. Only
+// these become anchors: any other line may hold guest text, which is never
+// linked.
+var linkLabels = map[string]bool{"Change or cancel": true, "Add to calendar": true}
+
+// htmlOf is the text as escaped paragraphs; a line of linkLabels with a link
+// becomes an anchor.
 func htmlOf(lines []string) string {
 	var b strings.Builder
 	for _, ln := range lines {
@@ -150,7 +156,7 @@ func htmlOf(lines []string) string {
 			continue
 		}
 		label, link, ok := strings.Cut(ln, ": ")
-		if ok && strings.HasPrefix(link, "https://") && !strings.ContainsAny(link, " \"<>") {
+		if ok && linkLabels[label] && strings.HasPrefix(link, "https://") && !strings.ContainsAny(link, " \"<>") {
 			b.WriteString("<p>" + html.EscapeString(label) + `: <a href="` + html.EscapeString(link) + `">` + html.EscapeString(link) + "</a></p>\n")
 			continue
 		}

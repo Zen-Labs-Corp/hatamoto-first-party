@@ -273,3 +273,13 @@ func TestQueueRemindersOffWithZeroHours(t *testing.T) {
 		t.Errorf("zero hours: %d %v %d", n, err, len(h.calls))
 	}
 }
+
+func TestHTMLOfLinksOnlyThePluginsOwnLines(t *testing.T) {
+	got := htmlOf([]string{"Guest: https://evil.example/x", "Change or cancel: https://site.example/my-reservation?t=abc"})
+	if strings.Contains(got, `<a href="https://evil.example`) || !strings.Contains(got, "<p>Guest: https://evil.example/x</p>") {
+		t.Errorf("guest text was linked: %s", got)
+	}
+	if !strings.Contains(got, `<a href="https://site.example/my-reservation?t=abc">`) {
+		t.Errorf("the manage link lost its anchor: %s", got)
+	}
+}
