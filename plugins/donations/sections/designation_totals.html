@@ -1,0 +1,7 @@
+{{define "section-designation_totals"}}{{$c := .Content}}{{$lim := "010"}}{{with $c.limit}}{{$lim = printf "%03.0f" .}}{{end}}<section class="donations-totals">
+{{with $c.heading}}<h2>{{.}}</h2>
+{{end}}<table>
+<thead><tr><th scope="col">For</th><th scope="col">Donors</th><th scope="col">Raised</th></tr></thead>
+<tbody>{{range $i, $d := $c.designations}}{{if and $d.label $d.for (lt (printf "%03d" $i) $lim) (lt (printf "%03d" $i) "050")}}<tr><th scope="row">{{$d.label}}</th><td>{{plugin_donations_donors $d.for}}</td><td>{{plugin_donations_raised $d.for}}</td></tr>
+{{end}}{{end}}</tbody>
+</table></section>{{end}}

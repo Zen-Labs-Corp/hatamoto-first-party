@@ -1,0 +1,5 @@
+{{define "plugin/donations/progress"}}{{$e := .entry}}{{$r := plugin_donations_raised $e}}{{if $r}}{{$g := plugin_donations_goal $e}}{{$p := plugin_donations_percent $e}}{{$d := plugin_donations_donors $e}}<div class="donations-progress">
+{{if $g}}<progress max="100" value="{{$p}}" aria-label="{{$p}}% of the {{$g}} goal">{{$p}}%</progress>
+<p>{{$r}} raised of {{$g}}</p>{{else}}<p>{{$r}} raised</p>{{end}}
+<p>{{$d}} {{if eq $d "1"}}donor{{else}}donors{{end}}{{with plugin_donations_days_left $e}} · {{.}} {{if eq . "1"}}day{{else}}days{{end}} left{{end}}</p>
+</div>{{end}}{{end}}
