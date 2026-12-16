@@ -17,3 +17,10 @@ ichi-go-ichi-e category_tiles
 kasumi intro_offer
 kasumi class_cards
 kasumi team_cards
+# hinata 0.1 (the shared listings theme): the realty kit uses core's default-theme hero, cta and entry_list
+# sections, which every theme reaches through the lookup chain. Props: hero: headline, subheadline,
+# primaryCta, ctaUrl, secondaryCta, secondaryCtaUrl; cta: headline, subheadline, buttonText, buttonUrl;
+# entry_list: schema, order, limit, display, showImage, showExcerpt
+hinata hero
+hinata cta
+hinata entry_list
