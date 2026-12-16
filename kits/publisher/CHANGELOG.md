@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.3
+
+The kit turns on the kazahana "Sign in and account links" setting: the header shows Sign in, the
+Subscribe button goes to /subscribe, and the footer gets Sign in and Account from the theme (the
+kit's own footer Account item is gone). Every page except Home opens with its title as the page
+heading, and Authors lists the names of every author with a public profile.
+A site that applied 0.1.2: update Hatamoto to v1.5.8 first. Applying 0.1.3 turns the setting on
+unless you already set it and keeps your pages and menus; see the README for the by-hand steps.
+Needs Hatamoto v1.5.8 or newer, members 0.1.4 or newer and kazahana 1.3.0 or newer.
+
 ## 0.1.2
 
 For kazahana 1.3.0. The header menu no longer has a Subscribe item: the theme draws its own
