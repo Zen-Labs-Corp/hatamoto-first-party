@@ -435,6 +435,28 @@
         "maxLength": 254,
         "pattern": "^$|^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
       },
+      "gift_aid_enabled": {
+        "type": "boolean",
+        "title": "Gift Aid (UK)",
+        "description": "Offer UK Gift Aid on the donation form (gifts in GBP only). Not legal advice: check the wording against HMRC guidance.",
+        "default": false
+      },
+      "gift_aid_scope": {
+        "type": "string",
+        "title": "Gift Aid declaration covers",
+        "enum": [
+          "enduring",
+          "this_gift"
+        ],
+        "default": "enduring"
+      },
+      "gift_aid_text": {
+        "type": "string",
+        "title": "Gift Aid declaration wording",
+        "description": "Leave empty for the HMRC model wording.",
+        "maxLength": 2000,
+        "default": ""
+      },
       "retention_years": {
         "type": "integer",
         "title": "Keep gifts for (years)",

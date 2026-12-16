@@ -35,6 +35,41 @@ func TestSettingsDefaults(t *testing.T) {
 	}
 }
 
+func TestGiftAidSettings(t *testing.T) {
+	if s := loadWith(t, `{"gift_aid_scope":"forever"}`); s.GiftAidScope != "enduring" || s.GiftAidEnabled {
+		t.Errorf("bad scope = %+v", s)
+	}
+	if s := loadWith(t, `{"gift_aid_scope":"this_gift","gift_aid_enabled":true}`); s.GiftAidScope != "this_gift" || !s.GiftAidEnabled {
+		t.Errorf("this_gift = %+v", s)
+	}
+	long := strings.Repeat("é", 2100)
+	if s := loadWith(t, `{"gift_aid_text":"  `+long+`  "}`); len([]rune(s.GiftAidText)) != 2000 {
+		t.Errorf("text runes = %d", len([]rune(s.GiftAidText)))
+	}
+	if s := loadWith(t, `{"gift_aid_enabled":true,"currency":"EUR"}`); s.giftAidOn() {
+		t.Error("Gift Aid is on for EUR")
+	}
+	if s := loadWith(t, `{"gift_aid_enabled":true}`); !s.giftAidOn() {
+		t.Error("Gift Aid is off for GBP")
+	}
+	s := loadWith(t, `{}`)
+	if w := s.giftAidWording(); !strings.Contains(w, "past 4 years. I am a UK taxpayer") {
+		t.Errorf("enduring wording = %q", w)
+	}
+	s = loadWith(t, `{"gift_aid_scope":"this_gift","receipt_sender_name":"Riverside Trust"}`)
+	if w := s.giftAidWording(); !strings.HasPrefix(w, "I want to Gift Aid this gift to Riverside Trust. I am a UK taxpayer") || strings.Contains(w, "future") {
+		t.Errorf("this_gift wording = %q", w)
+	}
+	s = loadWith(t, `{"receipt_sender_name":"Riverside Trust"}`)
+	if w := s.giftAidWording(); !strings.Contains(w, "past 4 years to Riverside Trust. I am") {
+		t.Errorf("named wording = %q", w)
+	}
+	s = loadWith(t, `{"gift_aid_text":"My words"}`)
+	if s.giftAidWording() != "My words" {
+		t.Errorf("owner wording = %q", s.giftAidWording())
+	}
+}
+
 func TestSettingsHostFailure(t *testing.T) {
 	h := newFakeHost(t)
 	h.settings = `[1]`
