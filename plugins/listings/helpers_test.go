@@ -86,6 +86,10 @@ func newFakeHost(t *testing.T) *fakeHost {
 			}
 			h.kv[key] = raw
 			return nil
+		case sdk.FnKVDelete:
+			key, _ := a["key"].(string)
+			delete(h.kv, key)
+			return nil
 		case sdk.FnHTTPFetch:
 			if h.fetch == nil {
 				t.Errorf("unexpected http.fetch")
