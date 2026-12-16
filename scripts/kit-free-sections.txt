@@ -13,3 +13,6 @@ table-booking giftcard_cta
 table-booking booking_widget
 table-booking tb_book_button
 table-booking tb_enquire_button
+# listings 0.9.0 (directory kit): sections outside render_page
+listings placed_entries
+listings latest_reviews

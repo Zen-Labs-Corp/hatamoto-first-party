@@ -8,3 +8,7 @@
 listings listing_search
 listings listing_map
 listings listing_alerts
+# listings 0.9.0 (directory kit): render_page sections of the contributors and placements phases
+listings contributor_dashboard
+listings listing_submit
+listings placement_plans
