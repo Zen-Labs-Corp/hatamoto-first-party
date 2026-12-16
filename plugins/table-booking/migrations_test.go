@@ -363,3 +363,83 @@ func TestSpacesMigrationWords(t *testing.T) {
 		t.Error("004_spaces.sql names the schema or uses $$")
 	}
 }
+
+var giftTables = []string{"tb_gift_cards", "tb_gift_ledger"}
+
+// TestGiftTables: Up creates and Down drops both tables and the two booking
+// columns, the ledger before the cards.
+func TestGiftTables(t *testing.T) {
+	up, down := partsOf(t, "migrations/005_giftcards.sql")
+	for _, tbl := range giftTables {
+		if !strings.Contains(up, "CREATE TABLE "+tbl+" (") || !strings.Contains(down, "DROP TABLE "+tbl+";") {
+			t.Errorf("Up or Down does not create or drop %s", tbl)
+		}
+	}
+	if strings.Index(down, "DROP TABLE tb_gift_ledger;") > strings.Index(down, "DROP TABLE tb_gift_cards;") {
+		t.Error("Down drops tb_gift_cards before tb_gift_ledger")
+	}
+	for _, col := range []string{"gift_card_id", "gift_cents"} {
+		if !strings.Contains(up, "ALTER TABLE tb_bookings ADD COLUMN "+col+" ") || !strings.Contains(down, "ALTER TABLE tb_bookings DROP COLUMN "+col+";") {
+			t.Errorf("Up or Down does not add or drop tb_bookings.%s", col)
+		}
+	}
+	for _, name := range []string{"tb_mail_queue_kind_chk", "tb_bookings_status_chk"} {
+		if strings.Contains(up, name) {
+			t.Errorf("005 touches %s", name)
+		}
+	}
+}
+
+// TestGiftConstraintNames pins the names the Go code matches in database
+// errors and the ones the tests rely on.
+func TestGiftConstraintNames(t *testing.T) {
+	up, _ := partsOf(t, "migrations/005_giftcards.sql")
+	for _, name := range []string{
+		"tb_gift_cards_kind_chk", "tb_gift_cards_state_chk", "tb_gift_cards_source_chk", "tb_gift_cards_currency_chk",
+		"tb_gift_cards_amount_chk", "tb_gift_cards_balance_chk", "tb_gift_cards_uses_chk", "tb_gift_cards_experience_chk",
+		"tb_gift_cards_party_chk", "tb_gift_cards_prefix_chk", "tb_gift_cards_tail_chk", "tb_gift_cards_code_key",
+		"tb_gift_cards_token_key", "tb_gift_cards_session_key", "tb_gift_cards_session_chk", "tb_gift_cards_intent_chk",
+		"tb_gift_cards_checkout_chk", "tb_gift_cards_shape_chk", "tb_gift_cards_send_idx", "tb_gift_cards_state_idx",
+		"tb_gift_ledger_card_fk", "tb_gift_ledger_kind_chk", "tb_gift_ledger_role_chk", "tb_gift_ledger_card_idx",
+		"tb_gift_ledger_booking_once", "tb_bookings_gift_chk",
+	} {
+		if !strings.Contains(up, name) {
+			t.Errorf("Up lacks the constraint %s", name)
+		}
+	}
+	if !strings.Contains(up, "ON DELETE CASCADE") {
+		t.Error("the ledger does not cascade with its card")
+	}
+	if strings.Contains(up, "gift_card_id bigint NULL REFERENCES") {
+		t.Error("tb_bookings.gift_card_id must not be a foreign key")
+	}
+}
+
+// TestGiftMigrationWords: no word of one business type, comments included.
+func TestGiftMigrationWords(t *testing.T) {
+	raw := readFile(t, "migrations/005_giftcards.sql")
+	if m := regexp.MustCompile(`(?i)restaurants?|diners?|dish(es)?|dining|reservation_tables?`).FindString(raw); m != "" {
+		t.Errorf("005_giftcards.sql holds the word %q", m)
+	}
+	if strings.Contains(raw, "$$") || strings.Contains(raw, "plugin_table_booking") {
+		t.Error("005_giftcards.sql names the schema or uses $$")
+	}
+}
+
+// TestGiftNoPlainSecrets: the only code and token columns are hashes, the
+// plain tail and the sealed pair.
+func TestGiftNoPlainSecrets(t *testing.T) {
+	up, _ := partsOf(t, "migrations/005_giftcards.sql")
+	col := regexp.MustCompile(`(?m)^\s+([a-z_]+) (?:text|bigint|smallint|boolean|timestamptz)\b`)
+	for _, m := range col.FindAllStringSubmatch(up, -1) {
+		name := m[1]
+		if !strings.Contains(name, "code") && !strings.Contains(name, "token") && !strings.Contains(name, "secret") {
+			continue
+		}
+		switch name {
+		case "code_hash", "token_hash", "code_tail", "secret_sealed", "experience_code":
+		default:
+			t.Errorf("column %s may hold a plain secret", name)
+		}
+	}
+}
