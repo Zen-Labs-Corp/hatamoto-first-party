@@ -172,3 +172,15 @@ func TestPaymentFuncOnRequest(t *testing.T) {
 		t.Errorf("other qualifier price = %q", got)
 	}
 }
+
+func TestPaymentFuncSettingsFailureIsEmpty(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return payRowJSON("42500000", "null"), nil }
+	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+	if got := callPayment(t, "e1"); got != "" {
+		t.Errorf("func = %q", got)
+	}
+	if n := len(h.dbCalls()); n != 0 {
+		t.Errorf("%d db calls without settings", n)
+	}
+}

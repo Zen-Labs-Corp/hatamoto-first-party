@@ -38,8 +38,8 @@ func enrichListing(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 			out, err = d, nil
 		}
 	}()
-	s := loadSettings()
-	if !s.accepts(d.Entity.SchemaSlug) || !entryIDRe.MatchString(d.Entity.ID) {
+	s, ok := readSettings()
+	if !ok || !s.accepts(d.Entity.SchemaSlug) || !entryIDRe.MatchString(d.Entity.ID) {
 		return d, nil
 	}
 	if t, _ := d.Doc["@type"].(string); !genericLD[t] && t != "RealEstateListing" {

@@ -29,7 +29,10 @@ func servePayment(r sdk.HTTPRequest) (resp sdk.HTTPResponse) {
 		}
 		return ""
 	}
-	s := loadSettings()
+	s, ok := readSettings()
+	if !ok {
+		return plain(http.StatusServiceUnavailable, "The estimate is not available right now.")
+	}
 	currency, back := s.Currency, ""
 	var fallback int64
 	if e, ok := payRow(q("entry"), s); ok {
@@ -59,7 +62,7 @@ func servePayment(r sdk.HTTPRequest) (resp sdk.HTTPResponse) {
 		n, _ := strconv.ParseInt(v, 10, 64)
 		in.Years = int(min(n, 100))
 	}
-	in, ok := clampInput(in)
+	in, ok = clampInput(in)
 	if !ok {
 		return plain(http.StatusBadRequest, "Enter a price.")
 	}

@@ -163,3 +163,15 @@ func TestPaymentRouteOnRequest(t *testing.T) {
 		}
 	}
 }
+
+func TestPaymentRouteSettingsFailure(t *testing.T) {
+	h := payHost(t)
+	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+	res, _ := serve(payRequest(http.MethodGet, map[string]string{"entry": "e1", "price": "425000"}))
+	if res.Status != http.StatusServiceUnavailable || !strings.HasPrefix(res.Headers["Content-Type"], "text/plain") || strings.Contains(res.Body, "<") {
+		t.Errorf("%d %v %q", res.Status, res.Headers, res.Body)
+	}
+	if n := len(h.dbCalls()); n != 0 {
+		t.Errorf("%d db calls without settings", n)
+	}
+}

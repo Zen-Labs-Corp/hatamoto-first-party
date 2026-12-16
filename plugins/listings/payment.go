@@ -118,7 +118,10 @@ func paymentFunc(args []json.RawMessage) (out string, err error) {
 	if len(args) == 2 && json.Unmarshal(args[1], &field) != nil {
 		return "", nil
 	}
-	s := loadSettings()
+	s, ok := readSettings()
+	if !ok {
+		return "", nil
+	}
 	e, ok := payRow(id, s)
 	if !ok {
 		return "", nil

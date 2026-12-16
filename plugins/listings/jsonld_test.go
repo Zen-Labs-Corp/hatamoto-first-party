@@ -266,3 +266,14 @@ func TestDecimalPrice(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONLDSettingsFailureLeavesDoc(t *testing.T) {
+	h := ldHost(t, ldRowJSON("42500000", "available", "null", "null", "null", "null", "area"))
+	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+	if got := enrich(t, map[string]any{"@type": "WebPage"}); got.Doc["@type"] != "WebPage" || len(got.Doc) != 1 {
+		t.Errorf("doc = %v", got.Doc)
+	}
+	if n := len(h.dbCalls()); n != 0 {
+		t.Errorf("%d db calls without settings", n)
+	}
+}

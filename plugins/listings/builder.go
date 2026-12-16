@@ -31,14 +31,15 @@ func handleBuilder(req sdk.BuilderDataRequest) (out sdk.BuilderDataRequest, err 
 			out, err = req, nil
 		}
 	}()
-	s := loadSettings()
+	s, settingsOK := readSettings()
 	queries := req.Requests
 	if len(queries) > sdk.MaxBuilderDataRequests {
 		queries = queries[:sdk.MaxBuilderDataRequests]
 	}
 	for _, q := range queries {
 		res := sdk.BuilderDataResult{ID: q.ID}
-		if name, ok := strings.CutPrefix(q.Source, sourcePrefix); ok {
+		// Without the settings the hidden statuses are unknown: no rows.
+		if name, ok := strings.CutPrefix(q.Source, sourcePrefix); ok && settingsOK {
 			p := readParams(q.Params, q.Limit, req.EntityID)
 			if sql, args, ok := sourceSQL(name, p, s); ok {
 				var rows []builderRow

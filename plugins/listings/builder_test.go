@@ -180,3 +180,18 @@ func TestBuilderCapsRequests(t *testing.T) {
 		t.Errorf("%d results", len(got.Results))
 	}
 }
+
+// A settings read that fails must not fall back to the default hidden
+// statuses: the sources answer empty and run no statement.
+func TestBuilderSettingsFailureIsEmpty(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return builderRowsJSON, nil }
+	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+	got := askBuilder(t, sdk.BuilderDataRequest{Requests: []sdk.BuilderDataQuery{{ID: "a", Source: "ext.listings.latest"}}})
+	if len(got.Results) != 1 || got.Results[0].ID != "a" || len(got.Results[0].Items) != 0 || got.Results[0].Error != "" {
+		t.Errorf("results = %+v", got.Results)
+	}
+	if n := len(h.dbCalls()); n != 0 {
+		t.Errorf("%d db calls without settings", n)
+	}
+}
