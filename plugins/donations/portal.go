@@ -70,7 +70,7 @@ func serveManagePortal(r sdk.HTTPRequest) sdk.HTTPResponse {
 	var out struct {
 		URL string `json:"url"`
 	}
-	form := url.Values{"customer": {sub.Customer}, "return_url": {siteOrigin() + pathManage + "?t=" + t}}
+	form := url.Values{"customer": {sub.Customer}, "return_url": {siteOrigin() + pathManage}} // no session token: Stripe keeps return URLs
 	err = stripeCall(s, "POST", "/v1/billing_portal/sessions", form, "", newDeadline(portalWait), &out)
 	if err != nil || !portalURLOK(out.URL) {
 		if err != nil {

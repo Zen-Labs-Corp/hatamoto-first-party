@@ -136,7 +136,7 @@ func TestPageManageListRenders(t *testing.T) {
 		{"text": "£10 monthly to Roof <b>fund</b>", "since": "7 December 2026", "next": "5 January 2027", "failed": true, "portal_href": "/p/donations/manage/portal?s=4&t=abc"},
 	}}))
 	for _, w := range []string{"<h2>Your gifts</h2>", "£10 monthly to Roof &lt;b&gt;fund&lt;/b&gt;", "Since 7 December 2026", "Next payment 5 January 2027",
-		"Last payment failed. Please update your card.", "Change card or stop this gift", `href="/p/donations/manage/portal?s=4&amp;t=abc"`,
+		"Last payment failed. Please update your card.", "Change card or stop this gift", `href="/p/donations/manage/portal?s=4&amp;t=abc" rel="noreferrer"`,
 		"Link valid for 30 minutes. Lost it? Enter your email at"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("list lacks %q in %s", w, out)

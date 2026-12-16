@@ -47,8 +47,14 @@ func TestManagePortalLink(t *testing.T) {
 	if len(f.calls) != 1 || f.calls[0].method != "POST" || f.calls[0].url != "https://api.stripe.com/v1/billing_portal/sessions" {
 		t.Fatalf("calls %+v", f.calls)
 	}
+	if res.Headers["Referrer-Policy"] != "no-referrer" {
+		t.Errorf("headers %v", res.Headers)
+	}
 	v := f.calls[0].form()
-	if v.Get("customer") != "cus_1" || v.Get("return_url") != testSite+"/donate/manage?t="+tok {
+	if strings.Contains(f.calls[0].body, tok) {
+		t.Error("the session token went to Stripe")
+	}
+	if v.Get("customer") != "cus_1" || v.Get("return_url") != testSite+"/donate/manage" {
 		t.Errorf("form %v", v)
 	}
 }

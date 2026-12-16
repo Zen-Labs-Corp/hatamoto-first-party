@@ -21,7 +21,7 @@
 {{if .since}}<p>Since {{.since}}</p>
 {{end}}{{if .next}}<p>Next payment {{.next}}</p>
 {{end}}{{if .failed}}<p>Last payment failed. Please update your card.</p>
-{{end}}<p><a href="{{.portal_href}}">Change card or stop this gift</a></p>
+{{end}}<p><a href="{{.portal_href}}" rel="noreferrer">Change card or stop this gift</a></p>
 </div>
 {{else}}<p>There are no running gifts for this address.</p>
 {{end}}<p>Link valid for 30 minutes. Lost it? Enter your email at <a href="/donate/manage">/donate/manage</a>.</p>

@@ -133,5 +133,5 @@ func messagePage(status int, title, text, href, linkText string) sdk.HTTPRespons
 	b.WriteString("<h1>" + html.EscapeString(title) + "</h1>\n<p>" + html.EscapeString(text) + "</p>\n")
 	b.WriteString("<p><a href=\"" + html.EscapeString(href) + "\">" + html.EscapeString(linkText) + "</a></p>\n</main>\n</body>\n</html>\n")
 	return sdk.HTTPResponse{Status: status, Headers: map[string]string{
-		"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"}, Body: b.String()}
+		"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}, Body: b.String()}
 }
