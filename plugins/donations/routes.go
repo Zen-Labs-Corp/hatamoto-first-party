@@ -24,6 +24,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveManagePortal(r), nil
 	case "GET /admin/summary":
 		return serveSummary(r), nil
+	case "GET /admin/recurring":
+		return serveRecurring(r), nil
 	case "GET /admin/gifts":
 		return serveGifts(r), nil
 	case "GET /admin/gifts.csv":
