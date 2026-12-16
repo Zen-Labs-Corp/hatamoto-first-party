@@ -151,6 +151,10 @@ func stagePost(s settings, p stagePayload) string {
 	if err := callHost(sdk.FnEntitiesGet, map[string]any{"id": p.E}, &e); err != nil || e.ID == "" {
 		return "The entry is not available. Use Open in editor."
 	}
+	name := plainText(p.N, false) // a renamed edit carries the new name
+	if name == "" {
+		name = e.Name
+	}
 	merged := maps.Clone(e.Attributes)
 	if merged == nil {
 		merged = map[string]any{}
@@ -161,7 +165,7 @@ func stagePost(s settings, p stagePayload) string {
 		return "The prepared change is not valid."
 	}
 	if _, err := guest.EntityUpsert(callHost, sdk.EntityUpsert{
-		SourceKey: pendingKey(p.O), Schema: e.SchemaSlug, Slug: e.Slug, Name: e.Name, Attributes: raw,
+		SourceKey: pendingKey(p.O), Schema: e.SchemaSlug, Slug: e.Slug, Name: name, Attributes: raw,
 	}); err != nil {
 		return "Core could not stage this change. Use Open in editor."
 	}

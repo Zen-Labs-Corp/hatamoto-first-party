@@ -110,7 +110,7 @@ func TestPGPostEndDateRefreshAndUpdateConfirm(t *testing.T) {
 	seed(t, e, `INSERT INTO lst_entry_expiry (entity_id, ends_at, pending_id, days, reopen) VALUES ('n6', '2030-01-01', 1, 30, 'open')`)
 	seed(t, e, `INSERT INTO lst_entries (entity_id, schema_slug, status) VALUES ('n6', 'listing', 'open')`)
 	var partial int64
-	if err := dbJSON(`INSERT INTO lst_pending (contributor_id, kind, entity_id, schema_slug, name, attrs, state) VALUES ($1::bigint, 'edit', 'n6', 'listing', 'x', '{"status":"closed","summary":"New"}', 'ready') RETURNING to_jsonb(id)`, &partial, c); err != nil {
+	if err := dbJSON(`INSERT INTO lst_pending (contributor_id, kind, entity_id, schema_slug, name, attrs, state) VALUES ($1::bigint, 'edit', 'n6', 'listing', 'Night Baker', '{"status":"closed","summary":"New"}', 'ready') RETURNING to_jsonb(id)`, &partial, c); err != nil {
 		t.Fatal(err)
 	}
 	pgLiveEntity(e, "listing", map[string]any{"status": "closed", "summary": "Old", "valid_through": "2031-02-02"})
@@ -177,5 +177,23 @@ func TestPGPostNotLinkedFromHeldOrUpdatedEntry(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM lst_pending WHERE state IN ('ready', 'waiting_review')`); n != 3 {
 		t.Errorf("open posts = %d", n)
+	}
+}
+
+// An edit that renames the entry is not confirmed while the live name is the
+// old one, even when every attribute already matches.
+func TestPGPostRenameNotConfirmedUntilLive(t *testing.T) {
+	e := openPG(t)
+	c := pgContributor(t, e, "a@example.com")
+	seed(t, e, `INSERT INTO lst_entry_expiry (entity_id, ends_at, pending_id, days, reopen) VALUES ('n8', '2030-01-01', 1, 30, 'open')`)
+	seed(t, e, `INSERT INTO lst_entries (entity_id, schema_slug, status) VALUES ('n8', 'listing', 'open')`)
+	var id int64
+	if err := dbJSON(`INSERT INTO lst_pending (contributor_id, kind, entity_id, schema_slug, name, attrs, state) VALUES ($1::bigint, 'edit', 'n8', 'listing', 'Night Bakery', '{"summary":"Same"}', 'staged') RETURNING to_jsonb(id)`, &id, c); err != nil {
+		t.Fatal(err)
+	}
+	pgLiveEntity(e, "listing", map[string]any{"summary": "Same"}) // the live name is Night Baker
+	firePost(t, "n8", "listing", "night-baker")
+	if st, _, _ := (postEnv{}).state(t, id); st != "staged" {
+		t.Errorf("a rename was confirmed with the old name live: %s", st)
 	}
 }

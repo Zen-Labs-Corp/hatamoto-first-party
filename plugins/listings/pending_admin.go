@@ -102,7 +102,7 @@ func servePendingAdmin(r sdk.HTTPRequest) sdk.HTTPResponse {
 		if !canQueue {
 			p := stagePayload{K: "post", ID: k.ID, N: k.Name, S: k.Schema, D: k.Days, F: k.Attrs}
 			if k.Kind != "create" {
-				p = stagePayload{K: "post_edit", ID: k.ID, E: k.EntityID, O: k.Source, F: k.Attrs}
+				p = stagePayload{K: "post_edit", ID: k.ID, E: k.EntityID, N: k.Name, O: k.Source, F: k.Attrs}
 			}
 			if parts, ok := encodePayloadParts(p); ok {
 				row["payload"] = parts

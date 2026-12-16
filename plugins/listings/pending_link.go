@@ -85,7 +85,7 @@ func linkPost(slug string, id int64, e entityDTO, s settings) bool {
 }
 
 // confirmOpenUpdates marks the open updates and edits of the entry published
-// when every attribute they carry equals the live one.
+// when every attribute they carry, and the name, equal the live ones.
 func confirmOpenUpdates(e entityDTO) {
 	var rows []pendingRow
 	err := dbJSON(openUpdatesSQL, &rows, e.ID)
@@ -94,13 +94,19 @@ func confirmOpenUpdates(e entityDTO) {
 		return
 	}
 	for _, r := range rows {
-		if len(r.Attrs) == 0 || !attrsLive(r.Attrs, e.Attributes) {
+		if len(r.Attrs) == 0 || !attrsLive(r.Attrs, e.Attributes) || !nameLive(r.Name, e.Name) {
 			continue
 		}
 		if err := dbExec(`UPDATE lst_pending SET state = 'published', decided_at = now(), updated_at = now() WHERE id = $1::bigint AND state IN ('ready', 'staged')`, r.ID); err != nil {
 			logID("listings: update confirm failed", strconv.FormatInt(r.ID, 10))
 		}
 	}
+}
+
+// nameLive is true when the name an edit carries is the live one. A system or
+// action update carries no name ("-").
+func nameLive(want, live string) bool {
+	return want == "" || want == "-" || want == live
 }
 
 func attrsLive(want, live map[string]any) bool {

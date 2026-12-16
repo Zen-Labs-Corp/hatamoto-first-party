@@ -246,3 +246,17 @@ func TestStageRunPostUsesThePostsSchema(t *testing.T) {
 		t.Errorf("staged %v failed %v", h.staged, h.failed)
 	}
 }
+
+func TestStageRunPostEditCarriesTheName(t *testing.T) {
+	h := newRunHost(t, "")
+	h.entities = func(fn string, args map[string]any) (string, error) {
+		return `{"id":"` + probeEntity + `","schema_slug":"listing","slug":"baker-3","name":"Baker","attributes":{"summary":"Hi"}}`, nil
+	}
+	h.params = payloadParams(t, stagePayload{K: "post_edit", ID: 20, E: probeEntity, O: 3, N: "Bakery", F: map[string]any{"summary": "Hi"}})
+	if _, err := onStageStep(sdk.RunStep{Phase: sdk.RunPhaseTransform}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.staged) != 1 || h.staged[0].args[0].(map[string]any)["name"] != "Bakery" {
+		t.Errorf("staged %v failed %v", h.staged, h.failed)
+	}
+}

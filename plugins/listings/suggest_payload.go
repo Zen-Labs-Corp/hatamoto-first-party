@@ -22,7 +22,7 @@ type stagePayload struct {
 	K  string         `json:"k"`           // "edit" | "new" | "post" | "post_edit"
 	ID int64          `json:"id"`          // lst_suggestions.id, lst_submissions.id or lst_pending.id
 	E  string         `json:"e,omitempty"` // entry id (edit, post_edit)
-	N  string         `json:"n,omitempty"` // entry name (new, post)
+	N  string         `json:"n,omitempty"` // entry name (new, post, post_edit)
 	O  int64          `json:"o,omitempty"` // post_edit: the pending id of the entry's create (its source key)
 	S  string         `json:"s,omitempty"` // post: the entry type of the post
 	D  int            `json:"d,omitempty"` // post: the days the entry stays listed, from the day it is staged
