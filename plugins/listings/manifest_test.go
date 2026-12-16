@@ -205,7 +205,7 @@ func TestManifest(t *testing.T) {
 		"POST /alerts", "GET /alerts/confirm/{token}", "POST /alerts/confirm", "POST /alerts/update",
 		"GET /alerts/unsubscribe/{token}", "POST /alerts/unsubscribe",
 		"GET /payment",
-		"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me",
+		"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/suggest", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me",
 		"GET /admin/alerts", "POST /admin/alerts/{id}/delete",
 		"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}",
 	}
@@ -217,7 +217,7 @@ func TestManifest(t *testing.T) {
 		switch route {
 		case "GET /ics/{token}", "GET /payment", "POST /alerts", "GET /alerts/confirm/{token}", "POST /alerts/confirm", "POST /alerts/update",
 			"GET /alerts/unsubscribe/{token}", "POST /alerts/unsubscribe",
-			"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me":
+			"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/suggest", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me":
 			if !r.Public || len(r.Roles) != 0 {
 				t.Errorf("route %s: public %v roles %v, want public without roles", route, r.Public, r.Roles)
 			}

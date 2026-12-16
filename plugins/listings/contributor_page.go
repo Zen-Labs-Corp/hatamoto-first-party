@@ -37,7 +37,9 @@ var dashText = map[string]string{
 	"locked": "Too many tries. Try again tomorrow.", "mail_failed": "We could not send the email. Try again later.",
 	"no_claim": "Start a claim first.", "note_needed": "Tell us your role.", "unavailable": "This is not available right now.",
 	"verified": "You now manage this entry.", "wait": "A code was sent a moment ago. Use it, or try again later.", "waiting": "The site owner checks your request.",
-	"full": "This entry has no free manager slot.",
+	"full":      "This entry has no free manager slot.",
+	"edit_sent": "Thanks. Your changes go live after the site owner checks them.", "no_change": "Nothing changed.",
+	"too_long": "That is too long. Shorten the text and send again.", "not_manager": "Only a manager of this entry can suggest changes.",
 }
 
 // dashWords is dashText with the block's text prop applied.

@@ -54,3 +54,12 @@ func decisionMail(to, entryName, status string) outMail {
 	line := "Your claim on " + name + " was " + what + "."
 	return outMail{To: to, Subject: "Your claim was " + what, Text: line + "\n", HTML: "<p>" + html.EscapeString(line) + "</p>"}
 }
+
+// ownerSuggestMail tells the site owner that a suggested change waits. It names
+// the entry and carries no text the contributor typed.
+func ownerSuggestMail(to, entryName string) outMail {
+	name := plainText(entryName, false)
+	text := "A suggested change to " + name + " waits for your check. Open the Edits tab of the Listings admin page.\n"
+	body := `<p>A suggested change to ` + html.EscapeString(name) + ` waits for your check. Open the Edits tab of the Listings admin page.</p>`
+	return outMail{To: to, Subject: "A suggested change waits", Text: text, HTML: body}
+}

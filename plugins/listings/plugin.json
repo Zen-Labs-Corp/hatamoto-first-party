@@ -168,6 +168,11 @@
     },
     {
       "method": "POST",
+      "path": "/c/suggest",
+      "public": true
+    },
+    {
+      "method": "POST",
       "path": "/c/signout",
       "public": true
     },
