@@ -86,7 +86,7 @@ func TestReserveAreaFilterAndStepMessage(t *testing.T) {
 
 func TestReserveOtherPathNoHostCall(t *testing.T) {
 	h := newFlowHost(t, nil)
-	for _, path := range []string{"/", "/reserve/other", "/gift-cards", "/my-booking", "/p/table-booking/slots"} {
+	for _, path := range []string{"/", "/reserve/other", "/gift-cards/other", "/my-booking", "/p/table-booking/slots"} {
 		in := pageIn(path, nil)
 		out, err := pageFilter(in)
 		if err != nil || out.Blocks[1].Type != "content" {
