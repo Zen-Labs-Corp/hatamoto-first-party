@@ -235,6 +235,20 @@
     },
     {
       "method": "GET",
+      "path": "/admin/submissions",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/submissions/{id}/{action}",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/admin/contributors",
       "roles": [
         "owner"
