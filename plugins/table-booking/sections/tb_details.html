@@ -37,6 +37,7 @@
 <form class="tb-form" method="post" action="/p/table-booking/book/pay">
 <input type="hidden" name="t" value="{{$c.t}}">
 {{if .options}}<fieldset class="tb-options"><legend>Choose a price</legend>{{range .options}}{{if .checked}}<label class="tb-check"><input type="radio" name="option" value="{{.value}}" checked><span>{{.label}}, {{.price_text}}</span></label>{{else}}<label class="tb-check"><input type="radio" name="option" value="{{.value}}"><span>{{.label}}, {{.price_text}}</span></label>{{end}}{{end}}</fieldset>{{end}}
+{{if .gift_field}}<label>Gift card code (optional)<input type="text" name="gift" autocomplete="off" inputmode="text" maxlength="40"></label>{{end}}
 {{if .agree_needed}}<label class="tb-check"><input type="checkbox" name="agree" value="1" required><span>{{.agree_label}}</span></label>{{end}}
 <button class="tb-btn" type="submit">{{.button_text}}</button>
 </form>

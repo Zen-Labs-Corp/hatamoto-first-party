@@ -1,0 +1,72 @@
+package main
+
+// giftHashOf is the code hash of what a guest typed; ok is false when it
+// cannot be a code or the install key is unavailable.
+func giftHashOf(typed string) (hash string, ok bool) {
+	body := normaliseCode(typed)
+	if body == "" {
+		return "", false
+	}
+	key, err := hmacKey()
+	if err != nil {
+		return "", false
+	}
+	return codeHash(key, body), true
+}
+
+// Online redemption of a gift card on the pay step. Like every balance change
+// it is ONE statement that updates tb_gift_cards, inserts the tb_gift_ledger
+// line and stamps the booking.
+
+// applyGiftSQL puts the gift card with code hash $2 against the held booking
+// $1, once. $3 is what the booking owes now (the deposit, or the prepaid total
+// of the chosen price); $4, $5 and $6 are the prepaid plan (option label, per
+// guest, total), stored with the gift so the price is fixed with it; they are
+// ignored for a deposit. A money card pays LEAST(balance, $3); an experience
+// card of the booking's own experience pays LEAST($3, card party x per guest)
+// and is used up. The booking is locked first, so a second apply finds the
+// card already set and does nothing; the old card row is locked next, so the
+// line states what was really taken.
+const applyGiftSQL = `WITH b AS (SELECT b.id, b.currency, x.code AS exp_code,
+     CASE b.pay_kind WHEN 'prepaid' THEN $5::bigint ELSE b.per_guest_cents END AS per_guest
+   FROM tb_bookings b JOIN tb_holds h ON h.id = b.hold_id AND h.expires_at > now() LEFT JOIN tb_experiences x ON x.id = b.experience_id
+   WHERE b.id = $1::bigint AND b.status = 'held' AND b.details_saved_at IS NOT NULL AND b.pay_kind IN ('deposit', 'prepaid') AND b.gift_card_id IS NULL
+   FOR UPDATE OF b),
+ o AS (SELECT c.id, c.kind, c.balance_cents,
+     CASE WHEN c.kind = 'money' THEN LEAST(c.balance_cents, $3::bigint) ELSE LEAST($3::bigint, c.party * b.per_guest) END AS took
+   FROM tb_gift_cards c, b
+   WHERE c.code_hash = $2::text AND c.state = 'active' AND c.valid_until > now() AND upper(c.currency) = upper(b.currency) AND $3::bigint > 0
+     AND ((c.kind = 'money' AND c.balance_cents > 0) OR (c.kind = 'experience' AND c.uses_left = 1 AND c.experience_code = b.exp_code))
+   FOR UPDATE OF c),
+ u AS (UPDATE tb_gift_cards c SET
+     balance_cents = CASE WHEN c.kind = 'money' THEN c.balance_cents - o.took ELSE c.balance_cents END,
+     uses_left = CASE WHEN c.kind = 'experience' THEN 0 ELSE c.uses_left END,
+     closed_at = CASE WHEN c.kind = 'experience' OR c.balance_cents - o.took = 0 THEN now() ELSE c.closed_at END, updated_at = now()
+   FROM o WHERE c.id = o.id AND o.took > 0
+   RETURNING c.id, c.kind, c.balance_cents, o.took),
+ l AS (INSERT INTO tb_gift_ledger (card_id, kind, amount_cents, uses_delta, balance_after, booking_id, by_role)
+   SELECT id, CASE WHEN kind = 'money' THEN 'redeem' ELSE 'use' END, CASE WHEN kind = 'money' THEN -took ELSE 0 END,
+     CASE WHEN kind = 'experience' THEN -1 ELSE 0 END, balance_cents, $1::bigint, 'guest' FROM u RETURNING id),
+ bk AS (UPDATE tb_bookings SET gift_card_id = u.id, gift_cents = u.took,
+     price_option = CASE WHEN pay_kind = 'prepaid' THEN $4::text ELSE price_option END,
+     per_guest_cents = CASE WHEN pay_kind = 'prepaid' THEN $5::bigint ELSE per_guest_cents END,
+     pay_cents = CASE WHEN pay_kind = 'prepaid' THEN $6::bigint ELSE pay_cents END, updated_at = now()
+   FROM u WHERE tb_bookings.id = $1::bigint RETURNING tb_bookings.gift_cents, tb_bookings.pay_cents)
+SELECT jsonb_build_object('found', EXISTS (SELECT 1 FROM b), 'applied', EXISTS (SELECT 1 FROM l),
+  'gift_cents', (SELECT gift_cents FROM bk), 'pay_cents', (SELECT pay_cents FROM bk))`
+
+// giftApplied is what applyGift answers.
+type giftApplied struct {
+	Found     bool   `json:"found"`   // the booking is held, with details, a deposit or prepaid, and had no gift
+	Applied   bool   `json:"applied"` // the card paid something
+	GiftCents *int64 `json:"gift_cents"`
+	PayCents  *int64 `json:"pay_cents"`
+}
+
+// applyGift runs applyGiftSQL. due is what the booking owes now; the plan is
+// the prepaid one (zero for a deposit).
+func applyGift(bookingID int64, codeHash string, due int64, plan payPlan) (giftApplied, error) {
+	var out giftApplied
+	err := dbJSON(applyGiftSQL, &out, bookingID, codeHash, due, plan.Option, plan.PerGuest, plan.PayCents)
+	return out, err
+}

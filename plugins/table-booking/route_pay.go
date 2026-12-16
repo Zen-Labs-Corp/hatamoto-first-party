@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -53,15 +54,58 @@ func servePay(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return step("agree")
 	}
 	// The price of an experience is the entry's, by the option label; an
-	// unknown label asks again and never reaches Stripe.
+	// unknown label asks again and never reaches Stripe. A gift card applied
+	// earlier fixed the price: the posted option is ignored then.
 	var plan payPlan
-	if b.PayKind == "prepaid" {
+	switch {
+	case b.PayKind == "prepaid" && b.GiftCents > 0:
+		plan = payPlan{Kind: "prepaid", Option: b.PriceOption, PerGuest: b.PerGuest, PayCents: b.PayCents}
+	case b.PayKind == "prepaid":
 		x, ok := loadExperience(b.ExperienceCode, s)
 		if !ok {
 			return step("call")
 		}
 		if plan, ok = expPlan(x, v.Get("option"), b.Starts(), b.Party, s); !ok || plan.Kind != "prepaid" {
 			return step("option")
+		}
+	}
+	// A gift card pays a deposit or a prepaid price; the code is never put in
+	// a redirect or a log line.
+	giftCents, owed := b.GiftCents, b.PayCents
+	if plan.Kind == "prepaid" {
+		owed = plan.PayCents
+	}
+	if code := strings.TrimSpace(v.Get("gift")); code != "" && b.GiftCents == 0 {
+		if b.PayKind == "guarantee" {
+			return step("giftnotdeposit")
+		}
+		hash, ok := giftHashOf(code)
+		if !ok {
+			return step("gift")
+		}
+		got, err := applyGift(b.ID, hash, owed, plan)
+		switch {
+		case err != nil:
+			logStep("pay gift", err)
+			return formError(http.StatusServiceUnavailable)
+		case !got.Found:
+			return b.flow(s.Loc).back("lapsed")
+		case !got.Applied || got.GiftCents == nil || got.PayCents == nil:
+			return step("gift")
+		}
+		giftCents, owed = *got.GiftCents, *got.PayCents
+	}
+	if giftCents > 0 && giftCents >= owed {
+		// The card covers it all: no Stripe. The expired-booking sweep gives the
+		// card back if the booking is lost before this confirms.
+		switch out, err := confirmStored(b.ID); {
+		case err != nil:
+			logStep("pay gift confirm", err)
+			return step("error")
+		case out == "confirmed", out == "confirmed_no_note", out == "duplicate":
+			return see303(pathConfirmed, url.Values{"t": {t}})
+		default:
+			return step("error")
 		}
 	}
 	keys := loadStripeKeys()

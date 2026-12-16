@@ -23,13 +23,15 @@ var stepMessage = map[string]string{
 	"same":    "Your booking is already at that time.",
 	"late":    "It is too close to the booking time to change this online. Please contact us.",
 	// Payment steps.
-	"pay":          "Your details are saved. Complete the payment to keep your table.",
-	"agree":        "Please tick the box to agree to the no-show fee.",
-	"option":       "Please choose one of the prices.",
-	"call":         "We cannot take this payment online. Please call us to book.",
-	"paycancelled": "Payment was not completed. Your table is still held for a few minutes.",
-	"rebook":       "This change needs a different deposit or guarantee. Cancel this booking and book again.",
-	"nochange":     "Experiences cannot be changed online. Cancel and book again, or call us.",
+	"pay":            "Your details are saved. Complete the payment to keep your table.",
+	"agree":          "Please tick the box to agree to the no-show fee.",
+	"option":         "Please choose one of the prices.",
+	"call":           "We cannot take this payment online. Please call us to book.",
+	"paycancelled":   "Payment was not completed. Your table is still held for a few minutes.",
+	"rebook":         "This change needs a different deposit or guarantee. Cancel this booking and book again.",
+	"gift":           "That gift card code is not valid, has no balance left or has expired.",
+	"giftnotdeposit": "A gift card pays a deposit or a prepaid experience.",
+	"nochange":       "Experiences cannot be changed online. Cancel and book again, or call us.",
 }
 
 // stepText is the message of a step code: a field problem, a flow message or
