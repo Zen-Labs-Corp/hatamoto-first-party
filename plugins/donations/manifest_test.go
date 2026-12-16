@@ -239,6 +239,9 @@ func TestManifestFuncs(t *testing.T) {
 	if !slices.Equal(m.Funcs, want) {
 		t.Errorf("funcs = %v, want %v", m.Funcs, want)
 	}
+	if m.Limits.HookTimeouts["render.site_graph"] != 500 {
+		t.Errorf("render.site_graph timeout = %d", m.Limits.HookTimeouts["render.site_graph"])
+	}
 	for _, f := range want {
 		if m.Limits.HookTimeouts["func_"+f] != 1500 {
 			t.Errorf("func_%s timeout = %d", f, m.Limits.HookTimeouts["func_"+f])

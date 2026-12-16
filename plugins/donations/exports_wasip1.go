@@ -35,3 +35,6 @@ func funcDaysLeftExport() int32 { return guest.Run(guest.FuncExport("days_left")
 
 //go:wasmexport func_goal
 func funcGoalExport() int32 { return guest.Run(guest.FuncExport("goal")) }
+
+//go:wasmexport filter_render_site_graph
+func filterRenderSiteGraphExport() int32 { return guest.Run(sdk.RenderSiteGraph.Export()) }

@@ -58,6 +58,7 @@
     "max_instances": 4,
     "hook_timeouts_ms": {
       "render.page": 5000,
+      "render.site_graph": 500,
       "http_handle": 10000,
       "on_cron_upkeep": 10000,
       "func_raised": 1500,
