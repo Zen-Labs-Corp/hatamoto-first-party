@@ -9,8 +9,9 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-// The provider host the plugin talks to is the one allowed_hosts entry of
-// plugin.json. The Checkout page host is only a place a donor may be sent to.
+// The API host is the only one the plugin fetches (fetchJSON checks apiHosts).
+// The Checkout and billing portal hosts are pages a donor is sent to with a
+// 303; they are in allowed_hosts only because redirect_hosts requires it.
 const (
 	stripeAPI      = "https://api.stripe.com"
 	callTimeoutMS  = 4000 // longest a single provider call may take
@@ -23,7 +24,7 @@ var apiHosts = map[string]bool{"api.stripe.com": true}
 var checkoutHosts = map[string]bool{"checkout.stripe.com": true}
 
 // portalHosts are the hosts a billing portal address may point to. They are
-// only linked to, never fetched, so they are not in allowed_hosts.
+// only redirected to, never fetched.
 var portalHosts = map[string]bool{"billing.stripe.com": true}
 
 // idRe is what a provider id must match before it is put in a URL path.
@@ -83,8 +84,14 @@ func fetchJSON(method, rawURL string, headers map[string]string, body string, dl
 }
 
 // leaveURLOK reports whether a URL a provider answered is one the donor may
-// be sent to: https, no user info, no port, and a host from hosts.
+// be sent to: no control, space, DEL or backslash byte (core refuses those in
+// a Location), https, no user info, no port, and a host from hosts.
 func leaveURLOK(raw string, hosts map[string]bool) bool {
+	for i := 0; i < len(raw); i++ {
+		if c := raw[i]; c <= 0x20 || c == 0x7f || c == '\\' {
+			return false
+		}
+	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || u.Opaque != "" {
 		return false

@@ -69,6 +69,17 @@ func see303(path string, q url.Values) sdk.HTTPResponse {
 		"Location": loc, "Cache-Control": "no-store"}}
 }
 
+// seeOffsite answers a request with a 303 to an https address on one of
+// hosts, which plugin.json lists in redirect_hosts. ok is false for any other
+// address; the caller then shows its own error page.
+func seeOffsite(raw string, hosts map[string]bool) (sdk.HTTPResponse, bool) {
+	if !leaveURLOK(raw, hosts) {
+		return sdk.HTTPResponse{}, false
+	}
+	return sdk.HTTPResponse{Status: http.StatusSeeOther, Headers: map[string]string{
+		"Location": raw, "Cache-Control": "no-store"}}, true
+}
+
 // siteOrigin is the origin donors reach the site at: the origin of the /donate
 // page's url (filled when the site address is set), which the host provides.
 // It is empty when that is not known. It is never read from the request: a
