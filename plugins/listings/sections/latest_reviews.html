@@ -1,0 +1,7 @@
+{{define "section-latest_reviews"}}{{$l := .Content.limit}}{{if plugin_listings_latest $l 0 "entry"}}
+<section class="lst lst-latest">
+<h2>Latest reviews</h2>
+<ul class="lst-reviews">{{range $i := 12}}{{with plugin_listings_latest $l $i "entry"}}
+<li><p class="lst-stars" aria-label="{{plugin_listings_latest $l $i "stars_text"}}">{{plugin_listings_latest $l $i "stars_text"}}</p><a href="{{plugin_listings_latest $l $i "href"}}">{{.}}</a><p>{{plugin_listings_latest $l $i "body"}}</p></li>{{end}}{{end}}
+</ul>
+</section>{{end}}{{end}}

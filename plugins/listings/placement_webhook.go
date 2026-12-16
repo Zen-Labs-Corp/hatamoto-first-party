@@ -65,6 +65,7 @@ func webhookBody(r sdk.HTTPRequest) bool {
 // the cache to expire on its own.
 func dropPlacedCache() {
 	_ = callHost(sdk.FnKVDelete, map[string]any{"key": placedCacheKey}, nil)
+	_ = callHost(sdk.FnKVDelete, map[string]any{"key": placedHomeKey}, nil)
 }
 
 // placementOfSession is our placement row of a Stripe session: the session id
