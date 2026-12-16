@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"hatamoto.dev/sdk"
@@ -249,16 +248,6 @@ func (s settings) presetsFor(f string) []preset {
 		return p
 	}
 	return s.Presets["one_off"]
-}
-
-// presetAmount reports whether amount is one of the preset amounts of frequency f.
-func (s settings) presetAmount(f, amount string) bool {
-	for _, p := range s.presetsFor(f) {
-		if strconv.FormatInt(p.Amount, 10) == amount {
-			return true
-		}
-	}
-	return false
 }
 
 // offers reports whether f is an enabled frequency.

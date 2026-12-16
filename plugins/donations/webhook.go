@@ -41,10 +41,16 @@ type stripeEvent struct {
 // outcomeRetry is applyEvent's answer for an event that cannot be applied yet.
 const outcomeRetry = "retry"
 
+// refundRetryWindow is how long a refund that matches no gift is answered 503.
+// A refund can outrun its paid event by seconds; after the window the charge is
+// taken to belong to something else and the event is finished as a no-op, so
+// unrelated refunds on the Stripe account do not fail for days.
+const refundRetryWindow = 10 * time.Minute
+
 const (
 	claimEventSQL  = `INSERT INTO stripe_events (event_id, type) VALUES ($1, $2) ON CONFLICT (event_id) DO NOTHING`
 	eventStateSQL  = `SELECT jsonb_build_object('outcome', outcome) FROM stripe_events WHERE event_id = $1`
-	finishEventSQL = `UPDATE stripe_events SET outcome = $2, gift_id = $3 WHERE event_id = $1 AND outcome = 'pending'`
+	finishEventSQL = `UPDATE stripe_events SET outcome = $2, gift_id = $3 WHERE event_id = $1 AND (outcome = 'pending' OR (outcome IN ('noop', 'duplicate') AND $2::text NOT IN ('noop', 'duplicate')))`
 	markPaidSQL    = `WITH g AS (UPDATE gifts SET status = 'paid', paid_at = now(), payment_intent = NULLIF($3::text, '')
 WHERE id = $1::bigint AND stripe_session_id = $2::text AND status IN ('pending', 'expired') AND amount_minor = $4::bigint AND currency = upper($5::text)
 RETURNING id, donor_id, marketing_consent, first_name, last_name, tribute_name, designation_label, currency, amount_minor, paid_at),
@@ -191,8 +197,12 @@ func applyEvent(s settings, ev stripeEvent, rec *subPatch) (string, int64, error
 			return "", 0, err
 		case n == 0:
 			// No paid gift carries this charge yet: the refund may have outrun
-			// the paid event. The claim stays pending and Stripe sends it again.
-			return outcomeRetry, 0, nil
+			// the paid event. While the event is young the claim stays pending
+			// and Stripe sends it again.
+			if age := now().Sub(time.Unix(ev.Created, 0)); ev.Created > 0 && age < refundRetryWindow {
+				return outcomeRetry, 0, nil
+			}
+			return "noop", 0, nil
 		case obj.Refunded:
 			return "refunded", 0, nil
 		}
