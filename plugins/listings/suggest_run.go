@@ -131,7 +131,7 @@ func stagePost(s settings, p stagePayload) string {
 	}
 	if p.K == "post" {
 		name := plainText(p.N, false)
-		raw, err := json.Marshal(attrs)
+		raw, err := json.Marshal(endFromToday(attrs, p.D))
 		if err != nil || name == "" {
 			return "The prepared entry is not valid."
 		}
@@ -162,6 +162,18 @@ func stagePost(s settings, p stagePayload) string {
 		return "Core could not stage this change. Use Open in editor."
 	}
 	return ""
+}
+
+// endFromToday sets the end date of a create that carries one to today plus
+// days when it is staged, so a post the owner reviews late keeps its full
+// period. It returns attrs unchanged when there is no end date or no days.
+func endFromToday(attrs map[string]any, days int) map[string]any {
+	if _, ok := attrs[validThroughAttr]; !ok || days <= 0 {
+		return attrs
+	}
+	out := maps.Clone(attrs)
+	out[validThroughAttr] = renewDate(now(), "", days)
+	return out
 }
 
 // filterPostAttrs drops what a post may never carry: image attributes, and the

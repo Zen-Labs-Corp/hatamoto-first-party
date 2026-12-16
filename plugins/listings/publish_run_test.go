@@ -167,3 +167,17 @@ func TestPublishRunOneRefusedItemDoesNotStopTheOthers(t *testing.T) {
 		}
 	}
 }
+
+// The end date of a create is today plus the post's days at the time it is
+// staged, not the date of the save.
+func TestPublishRunEndDateCountsFromStaging(t *testing.T) {
+	h := newPublishHost(t, `[{"id":7,"kind":"create","entity_id":"","schema_slug":"listing","name":"Night Baker","attrs":{"status":"open","valid_through":"2026-01-31"},"days":30,"create_pending":null}]`)
+	h.step(t)
+	if len(h.upserts) != 1 {
+		t.Fatalf("upserts = %v", h.upserts)
+	}
+	attrs, _ := h.upserts[0]["attributes"].(map[string]any)
+	if attrs["valid_through"] != "2027-01-31" { // the test clock is 2027-01-01
+		t.Errorf("valid_through = %v", attrs["valid_through"])
+	}
+}

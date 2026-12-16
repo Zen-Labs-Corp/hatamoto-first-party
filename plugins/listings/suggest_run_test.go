@@ -220,3 +220,18 @@ func TestStageRunPostEditUsesTheCreatesKey(t *testing.T) {
 		t.Errorf("upsert = %v", a)
 	}
 }
+
+func TestStageRunPostEndDateCountsFromStaging(t *testing.T) {
+	h := newRunHost(t, "")
+	h.params = payloadParams(t, stagePayload{K: "post", ID: 12, N: "Night Baker", D: 14, F: map[string]any{"status": "open", "valid_through": "2026-01-31"}})
+	if _, err := onStageStep(sdk.RunStep{Phase: sdk.RunPhaseTransform}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.staged) != 1 {
+		t.Fatalf("staged %v failed %v", h.staged, h.failed)
+	}
+	attrs, _ := h.staged[0].args[0].(map[string]any)["attributes"].(map[string]any)
+	if attrs["valid_through"] != "2027-01-15" {
+		t.Errorf("valid_through = %v", attrs["valid_through"])
+	}
+}

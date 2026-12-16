@@ -22,7 +22,7 @@ const (
 // readySQL lists ready rows still inside the ready window. An update carries
 // the source key id of the create its entry came from.
 var readySQL = `SELECT coalesce(json_agg(r ORDER BY r.id), '[]') FROM (SELECT p.id, p.kind, coalesce(p.entity_id, '') AS entity_id,
- p.schema_slug, p.name, p.attrs, x.pending_id AS create_pending
+ p.schema_slug, p.name, p.attrs, p.days, x.pending_id AS create_pending
  FROM lst_pending p LEFT JOIN lst_entry_expiry x ON x.entity_id = p.entity_id
  WHERE p.state = 'ready' AND p.ready_at > now() - make_interval(secs => ` + strconv.Itoa(readyWindow) + `) ORDER BY p.id LIMIT ` + strconv.Itoa(maxReadyBatch) + `) r`
 
@@ -34,6 +34,7 @@ type readyItem struct {
 	Schema        string         `json:"schema_slug"`
 	Name          string         `json:"name"`
 	Attrs         map[string]any `json:"attrs"`
+	Days          int            `json:"days"`
 	CreatePending *int64         `json:"create_pending"`
 }
 
@@ -85,7 +86,7 @@ func stageCreate(it readyItem) bool {
 	if taken, err := guest.SlugTaken(callHost, it.Schema, slug, ""); err != nil || taken {
 		return false
 	}
-	raw, err := json.Marshal(it.Attrs)
+	raw, err := json.Marshal(endFromToday(it.Attrs, it.Days))
 	if err != nil {
 		return false
 	}

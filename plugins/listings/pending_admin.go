@@ -12,7 +12,7 @@ import (
 const postsAdminSQL = `SELECT jsonb_build_object(
  'rows', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', x.id, 'kind', x.kind, 'action', x.action, 'entity_id', coalesce(x.entity_id, ''),
     'name', x.name, 'email', x.email, 'reason', x.reason, 'state', x.state, 'attrs', x.attrs, 'created_at', x.created_at,
-    'source', x.source) ORDER BY x.created_at, x.id)
+    'source', x.source, 'days', x.days) ORDER BY x.created_at, x.id)
   FROM (SELECT p.*, coalesce(c.email, '') AS email, coalesce(e.pending_id, 0) AS source
         FROM lst_pending p LEFT JOIN lst_contributors c ON c.id = p.contributor_id
         LEFT JOIN lst_entry_expiry e ON e.entity_id = p.entity_id
@@ -83,6 +83,7 @@ func servePendingAdmin(r sdk.HTTPRequest) sdk.HTTPResponse {
 			Attrs     map[string]any `json:"attrs"`
 			CreatedAt string         `json:"created_at"`
 			Source    int64          `json:"source"`
+			Days      int            `json:"days"`
 		} `json:"rows"`
 		Count int `json:"count"`
 	}
@@ -98,7 +99,7 @@ func servePendingAdmin(r sdk.HTTPRequest) sdk.HTTPResponse {
 			"reason": k.Reason, "state": k.State, "created_at": k.CreatedAt, "attrs": bizAttrRows(s, k.Attrs), "can_queue": canQueue,
 		}
 		if !canQueue {
-			p := stagePayload{K: "post", ID: k.ID, N: k.Name, F: k.Attrs}
+			p := stagePayload{K: "post", ID: k.ID, N: k.Name, D: k.Days, F: k.Attrs}
 			if k.Kind != "create" {
 				p = stagePayload{K: "post_edit", ID: k.ID, E: k.EntityID, O: k.Source, F: k.Attrs}
 			}
