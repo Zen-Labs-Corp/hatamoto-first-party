@@ -52,12 +52,16 @@ SELECT jsonb_build_object('cancelled', EXISTS (SELECT 1 FROM b), 'refund', (SELE
 // name, $5 area id (or null), $6 area name, $7 start, $8 end, $9 party,
 // $10 table ids (JSON), $11 cells (JSON, the first is the arrival cell),
 // $12 covers cap per cell, $13 arrivals cap per cell, $14 reminder hours,
-// $15 owner mail wanted, $16 the seq the caller read (see cancelSQL).
+// $15 owner mail wanted, $16 the seq the caller read (see cancelSQL), $17..$19
+// the pay kind, total and no-show fee the booking was agreed on (the lock
+// finds the booking only while they are still stored, so a move never lands on
+// another plan), $20 the new cancel_by (null = none).
 const changeSQL = `WITH n AS (SELECT $3::bigint AS sid, $9::int AS party, $12::int AS cap, $13::int AS pace,
   ARRAY(SELECT x::bigint FROM jsonb_array_elements_text($10::jsonb) WITH ORDINALITY AS a(x, o) ORDER BY o) AS tids,
   ARRAY(SELECT x::timestamptz FROM jsonb_array_elements_text($11::jsonb) WITH ORDINALITY AS a(x, o) ORDER BY o) AS cells),
 b AS (SELECT id, service_id, party, slots FROM tb_bookings
-  WHERE id = $1::bigint AND status = 'confirmed' AND seq = $16::int AND starts_at - make_interval(mins => $2::int) > now() FOR UPDATE),
+  WHERE id = $1::bigint AND status = 'confirmed' AND seq = $16::int AND starts_at - make_interval(mins => $2::int) > now()
+    AND pay_kind = $17::text AND pay_cents = $18::bigint AND noshow_fee_cents = $19::bigint FOR UPDATE),
 cl AS (INSERT INTO tb_table_claims (table_id, slot_at, booking_id, expires_at)
   SELECT t, c, b.id, now() FROM n, b, unnest(n.tids) AS t, unnest(n.cells) AS c
   ON CONFLICT (table_id, slot_at) DO UPDATE SET booking_id = EXCLUDED.booking_id, hold_id = NULL, expires_at = EXCLUDED.expires_at
@@ -82,7 +86,8 @@ u AS (UPDATE tb_bookings k SET service_id = n.sid, service_name = $4::text, area
     starts_at = $7::timestamptz, ends_at = $8::timestamptz, party = n.party, table_ids = n.tids, slots = n.cells,
     claims_expected = cardinality(n.tids) * cardinality(n.cells), claims_taken = (SELECT count(*) FROM cl),
     counts_expected = cardinality(n.cells), counts_taken = cardinality(n.cells) - ((SELECT count(*) FROM dl) - (SELECT count(*) FROM sc)),
-    seq = k.seq + 1, reminder_queued_at = CASE WHEN $7::timestamptz - make_interval(hours => $14::int) <= now() THEN now() END, updated_at = now()
+    seq = k.seq + 1, reminder_queued_at = CASE WHEN $7::timestamptz - make_interval(hours => $14::int) <= now() THEN now() END,
+    cancel_by = $20::timestamptz, updated_at = now()
   FROM n, b WHERE k.id = b.id RETURNING k.id),
 q AS (INSERT INTO tb_mail_queue (kind, booking_id) SELECT 'change', id FROM u UNION ALL SELECT 'owner', id FROM u WHERE $15::bool RETURNING 1)
 SELECT jsonb_build_object('changed', EXISTS (SELECT 1 FROM u))`
@@ -175,7 +180,9 @@ type changeRequest struct {
 }
 
 // change moves a booking. The outcome is changed, same (nothing to change),
-// unavailable, too_late or invalid. Candidate table sets are tried like a
+// unavailable, too_late, invalid, nochange (an experience is not changed
+// online) or rebook (the new time or party falls under another payment plan:
+// nothing moves, the guest cancels and books again). Candidate table sets are tried like a
 // hold's, the booking's own area first.
 func change(b *bookingView, r changeRequest) (string, error) {
 	day, ok := parseDate(r.Date)
@@ -214,6 +221,17 @@ func change(b *bookingView, r changeRequest) (string, error) {
 	if start.Equal(b.Starts()) && r.Party == b.Party && svc.ID == b.ServiceID {
 		return "same", nil
 	}
+	if b.ExperienceID != nil {
+		return "nochange", nil
+	}
+	rules, err := loadRules() // once per request
+	if err != nil {
+		return "", err
+	}
+	np := planFor(rules, svc.ID, start, r.Party, s)
+	if np.Kind != b.PayKind || np.PayCents != b.PayCents || np.NoShowFee != b.NoShowFee || np.Currency != b.Currency {
+		return "rebook", nil // nothing moves
+	}
 	if !bookable(start, s) || !v.countsAllow(*svc, start, r.Party) {
 		return "unavailable", nil
 	}
@@ -233,7 +251,7 @@ func change(b *bookingView, r changeRequest) (string, error) {
 	}
 	for _, tables := range options[:min(maxHoldAttempts, len(options))] {
 		areaID, areaName := v.areaOf(tables)
-		err := runChange(b, *svc, areaID, areaName, start, dwell, r.Party, tables, cs, v, s)
+		err := runChange(b, *svc, areaID, areaName, start, dwell, r.Party, tables, cs, np.CancelBy, v, s)
 		if isLostRace(err) {
 			continue
 		}
@@ -251,15 +269,19 @@ var errNotChanged = fmt.Errorf("booking not changed")
 // statement found no booking to change (the cut-off passed meanwhile, or it
 // was cancelled).
 func runChange(b *bookingView, svc service, areaID any, areaName string, start time.Time, dwell time.Duration, party int,
-	tables []int64, cs []time.Time, v dayView, s engineSettings) error {
+	tables []int64, cs []time.Time, cancelBy time.Time, v dayView, s engineSettings) error {
 	a := holdArgs{Tables: tables, Cells: cs}
 	ids, cellText := a.normalised()
 	var out struct {
 		Changed bool `json:"changed"`
 	}
+	var newCancelBy any
+	if !cancelBy.IsZero() {
+		newCancelBy = cancelBy.UTC().Format(time.RFC3339)
+	}
 	err := dbJSON(changeSQL, &out, b.ID, s.CutoffMin, svc.ID, svc.Name, areaID, areaName, start.UTC().Format(time.RFC3339),
 		start.Add(dwell).UTC().Format(time.RFC3339), party, jsonText(ids), jsonText(cellText), v.coverCap(svc), paceCap(svc),
-		s.ReminderHours, s.Contact != "", b.Seq)
+		s.ReminderHours, s.Contact != "", b.Seq, b.PayKind, b.PayCents, b.NoShowFee, newCancelBy)
 	if err == nil && !out.Changed {
 		return errNotChanged
 	}
@@ -292,6 +314,11 @@ func pageManage(p sdk.PageContext, s engineSettings) sdk.PageContext {
 	}
 	if m := cancelMoneyText(b); m != "" {
 		c["cancel_money"] = m
+	}
+	if p.Query["step"] == "rebook" {
+		if f := readFlow(func(k string) string { return p.Query[k] }); f.HasDate && f.Party >= 1 && f.Party <= s.PartyMax {
+			c["rebook_href"] = pathReserve + "?" + url.Values{"date": {f.Date.String()}, "party": {strconv.Itoa(f.Party)}}.Encode()
+		}
 	}
 	if !open {
 		c["late_text"] = noticeText["too_late"][0] + ". " + noticeText["too_late"][1]
@@ -455,6 +482,10 @@ func serveChange(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return manageBack(t, "changed", nil)
 	case "same":
 		return manageBack(t, "same", nil)
+	case "rebook":
+		return manageBack(t, "rebook", search)
+	case "nochange":
+		return manageBack(t, "nochange", nil)
 	case "too_late":
 		return manageBack(t, "late", nil)
 	case "notfound":

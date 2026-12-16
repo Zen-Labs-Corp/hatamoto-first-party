@@ -19,7 +19,7 @@ type manageHost struct {
 
 func newManageHost(t *testing.T) *manageHost {
 	h := &manageHost{flowHost: newFlowHost(t, nil), cancelOut: `{"cancelled":true}`, changeOut: `{"changed":true}`}
-	h.booking = bookingJSON("confirmed", `,"seq":3`)
+	h.booking = bookingJSON("confirmed", `,"seq":3,"pay_kind":"none","currency":"EUR"`)
 	setNow(t, time.Unix(1799000000, 0).Add(-7*24*time.Hour))
 	inner := h.answer
 	h.answer = func(c call) (string, error) {
