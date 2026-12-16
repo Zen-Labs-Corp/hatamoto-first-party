@@ -20,6 +20,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		return serveStripeWebhook(r), nil
 	case "POST /manage/link":
 		return serveManageLink(r), nil
+	case "GET /manage/portal":
+		return serveManagePortal(r), nil
 	case "GET /admin/summary":
 		return serveSummary(r), nil
 	case "GET /admin/gifts":
