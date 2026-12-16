@@ -81,3 +81,53 @@ func TestPGContributorRetention(t *testing.T) {
 		t.Errorf("claims after the second run = %d, want 4", n)
 	}
 }
+
+func TestPGSuggestRetention(t *testing.T) {
+	e := openPG(t)
+	c := pgContributor(t, e, "keep@example.com")
+	seed(t, e, `INSERT INTO lst_suggestions (entity_id, contributor_id, fields, status, decided_at, created_at) VALUES
+ ('s1', $1, '{}', 'published', now() - interval '91 days', now() - interval '95 days'),
+ ('s2', $1, '{}', 'published', now() - interval '89 days', now() - interval '95 days'),
+ ('s3', $1, '{}', 'open', NULL, now() - interval '200 days')`, c)
+	seed(t, e, `INSERT INTO lst_submissions (contributor_id, fields, name_key, status, decided_at, created_at) VALUES
+ ($1, '{}', 'a', 'declined', now() - interval '31 days', now() - interval '40 days'),
+ ($1, '{}', 'b', 'declined', now() - interval '29 days', now() - interval '40 days'),
+ ($1, '{}', 'c', 'sent', NULL, now() - interval '200 days')`, c)
+	for range 2 { // safe to repeat
+		if err := onContributors(sdk.CronEvent{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := count(t, e, `SELECT count(*) FROM lst_suggestions WHERE entity_id IN ('s2', 's3')`); got != 2 {
+		t.Errorf("suggestions kept = %d, want 2", got)
+	}
+	if got := count(t, e, `SELECT count(*) FROM lst_suggestions WHERE entity_id = 's1'`); got != 0 {
+		t.Error("the old decided suggestion stayed")
+	}
+	if got := count(t, e, `SELECT count(*) FROM lst_submissions WHERE name_key IN ('b', 'c')`); got != 2 {
+		t.Errorf("submissions kept = %d, want 2", got)
+	}
+	if got := count(t, e, `SELECT count(*) FROM lst_submissions WHERE name_key = 'a'`); got != 0 {
+		t.Error("the old declined submission stayed")
+	}
+}
+
+func TestPGUnusedContributorKeptWhileWaiting(t *testing.T) {
+	e := openPG(t)
+	c := pgContributor(t, e, "wait@example.com")
+	seed(t, e, `UPDATE lst_contributors SET last_signin_at = now() - interval '60 days' WHERE id = $1`, c)
+	seed(t, e, `INSERT INTO lst_submissions (contributor_id, fields, name_key, status) VALUES ($1, '{}', 'x', 'open')`, c)
+	if err := onContributors(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(t, e, `SELECT count(*) FROM lst_contributors WHERE id = $1`, c); got != 1 {
+		t.Fatal("a contributor with an open submission was deleted")
+	}
+	seed(t, e, `UPDATE lst_submissions SET status = 'declined', decided_at = now() - interval '31 days'`)
+	if err := onContributors(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(t, e, `SELECT count(*) FROM lst_contributors WHERE id = $1`, c); got != 0 {
+		t.Error("the idle contributor stayed once nothing waited")
+	}
+}

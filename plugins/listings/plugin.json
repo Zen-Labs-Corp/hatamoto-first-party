@@ -168,6 +168,16 @@
     },
     {
       "method": "POST",
+      "path": "/c/suggest",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/c/submit",
+      "public": true
+    },
+    {
+      "method": "POST",
       "path": "/c/signout",
       "public": true
     },
@@ -205,6 +215,34 @@
     {
       "method": "POST",
       "path": "/admin/claims/{id}/{action}",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/suggestions",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/suggestions/{id}/{action}",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/submissions",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/submissions/{id}/{action}",
       "roles": [
         "owner"
       ]
@@ -259,7 +297,8 @@
       "listing_map",
       "listing_alerts",
       "payment_estimate",
-      "contributor_dashboard"
+      "contributor_dashboard",
+      "listing_submit"
     ]
   },
   "page_query": [
@@ -511,6 +550,27 @@
       ]
     }
   ],
+  "runs": [
+    {
+      "name": "stage_suggestion",
+      "title": "Stage a suggested change or new entry",
+      "inputs": [
+        {
+          "name": "payload",
+          "label": "Prepared by the Listings admin (Edits or Submissions tab)",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "stages": ["fetch", "transform"],
+      "suggests": [
+        {
+          "schema": "listing",
+          "fields": ["summary", "body", "phone", "public_email", "website", "social", "hours", "hours_note", "features", "price_range", "categories"]
+        }
+      ]
+    }
+  ],
   "limits": {
     "memory_pages": 256,
     "max_instances": 4,
@@ -663,6 +723,12 @@
         "description": "Name of the entry attribute that holds this value.",
         "pattern": "^[a-z][a-z0-9_]{0,63}$",
         "default": "summary"
+      },
+      "suggest_fields": {
+        "type": "string",
+        "title": "Fields contributors may suggest",
+        "description": "Comma list, a subset of: summary, body, phone, public_email, website, social, hours, hours_note, features, price_range, categories. Empty means all; a list with no valid key means none. Name, address, location and trading status are never suggestible.",
+        "default": "summary,body,phone,public_email,website,social,hours,hours_note,features,price_range,categories"
       },
       "enquiry_form": {
         "type": "string",

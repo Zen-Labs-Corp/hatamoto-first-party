@@ -15,6 +15,8 @@
       <button id="tab-alerts" type="button" class="tab" hidden>Alerts</button>
       <button id="tab-claims" type="button" class="tab" hidden>Claims</button>
       <button id="tab-contributors" type="button" class="tab" hidden>Contributors</button>
+      <button id="tab-edits" type="button" class="tab" hidden>Edits</button>
+      <button id="tab-submissions" type="button" class="tab" hidden>Submissions</button>
     </nav>
     <p id="notice" class="notice" hidden></p>
 
@@ -117,6 +119,33 @@
         </table>
       </div>
       <div id="contributors-pager" class="row"></div>
+    </section>
+
+    <section id="panel-edits" hidden>
+      <p id="edits-off" class="muted" hidden></p>
+      <div id="edits-switch" class="row"></div>
+      <div class="table-scroll">
+        <table id="edits">
+          <thead>
+            <tr><th>Entry</th><th>Change</th><th>From</th><th>Sent</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="edits-rows"></tbody>
+        </table>
+      </div>
+      <div id="edits-pager" class="row"></div>
+    </section>
+
+    <section id="panel-submissions" hidden>
+      <div id="subs-switch" class="row"></div>
+      <div class="table-scroll">
+        <table id="subs">
+          <thead>
+            <tr><th>Name</th><th>Details</th><th>Possible duplicate</th><th>From</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="subs-rows"></tbody>
+        </table>
+      </div>
+      <div id="subs-pager" class="row"></div>
     </section>
   </main>
   <script src="/plugin-ui/_sdk/bridge.js"></script>

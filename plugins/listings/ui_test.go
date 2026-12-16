@@ -97,3 +97,24 @@ func TestUIHasTabsAndColumns(t *testing.T) {
 		}
 	}
 }
+
+func TestUIHasSuggestTabs(t *testing.T) {
+	html := readUI(t, "index.html")
+	for _, id := range []string{"tab-edits", "tab-submissions"} {
+		m := regexp.MustCompile(`<button id="` + id + `"[^>]*>`).FindString(html)
+		if m == "" || !strings.Contains(m, "hidden") || strings.Contains(m, "disabled") {
+			t.Errorf("%s must exist, start hidden and not disabled: %q", id, m)
+		}
+	}
+	for _, id := range []string{"panel-edits", "edits-off", "edits-switch", "edits", "edits-rows", "edits-pager",
+		"panel-submissions", "subs-switch", "subs", "subs-rows", "subs-pager"} {
+		if !strings.Contains(html, `id="`+id+`"`) {
+			t.Errorf("ui/index.html lacks #%s", id)
+		}
+	}
+	for _, h := range []string{"Change", "From", "Sent", "Actions", "Name", "Details", "Possible duplicate"} {
+		if !strings.Contains(html, "<th>"+h+"</th>") {
+			t.Errorf("ui/index.html lacks the %q column", h)
+		}
+	}
+}

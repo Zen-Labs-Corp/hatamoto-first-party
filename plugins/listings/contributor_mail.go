@@ -54,3 +54,54 @@ func decisionMail(to, entryName, status string) outMail {
 	line := "Your claim on " + name + " was " + what + "."
 	return outMail{To: to, Subject: "Your claim was " + what, Text: line + "\n", HTML: "<p>" + html.EscapeString(line) + "</p>"}
 }
+
+// ownerSuggestMail tells the site owner that a suggested change waits. It names
+// the entry and carries no text the contributor typed.
+func ownerSuggestMail(to, entryName string) outMail {
+	name := plainText(entryName, false)
+	text := "A suggested change to " + name + " waits for your check. Open the Edits tab of the Listings admin page.\n"
+	body := `<p>A suggested change to ` + html.EscapeString(name) + ` waits for your check. Open the Edits tab of the Listings admin page.</p>`
+	return outMail{To: to, Subject: "A suggested change waits", Text: text, HTML: body}
+}
+
+// ownerSubmitMail tells the site owner that a new entry waits. It carries no
+// text the visitor typed.
+func ownerSubmitMail(to string) outMail {
+	text := "A new entry waits for your check. Open the Submissions tab of the Listings admin page.\n"
+	body := "<p>A new entry waits for your check. Open the Submissions tab of the Listings admin page.</p>"
+	return outMail{To: to, Subject: "A new entry waits", Text: text, HTML: body}
+}
+
+// liveMail tells a manager that the suggested changes are published.
+func liveMail(to, entryName string) outMail {
+	name := plainText(entryName, false)
+	line := "Your changes to " + name + " are live."
+	return outMail{To: to, Subject: "Your changes to " + name + " are live", Text: line + "\n", HTML: "<p>" + html.EscapeString(line) + "</p>"}
+}
+
+// declinedMail tells a manager that the suggested changes were not published
+// and why. The note is the owner's text, escaped in the HTML part.
+func declinedMail(to, entryName, note string) outMail {
+	name := plainText(entryName, false)
+	note = plainText(note, true)
+	text := "Your changes to " + name + " were not published: " + note + "\n"
+	body := "<p>Your changes to " + html.EscapeString(name) + " were not published: " + html.EscapeString(note) + "</p>"
+	return outMail{To: to, Subject: "Your changes to " + name + " were not published", Text: text, HTML: body}
+}
+
+// bizDeclinedMail tells the sender that a proposed entry was not added and why.
+// The note is the owner's text, escaped in the HTML part.
+func bizDeclinedMail(to, name, note string) outMail {
+	name = plainText(name, false)
+	note = plainText(note, true)
+	text := name + " was not added: " + note + "\n"
+	body := "<p>" + html.EscapeString(name) + " was not added: " + html.EscapeString(note) + "</p>"
+	return outMail{To: to, Subject: name + " was not added", Text: text, HTML: body}
+}
+
+// bizListedMail tells the sender that a proposed entry is listed and managed by them.
+func bizListedMail(to, name string) outMail {
+	name = plainText(name, false)
+	line := name + " is now listed. You manage it."
+	return outMail{To: to, Subject: name + " is now listed", Text: line + "\n", HTML: "<p>" + html.EscapeString(line) + "</p>"}
+}

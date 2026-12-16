@@ -44,7 +44,20 @@ type manifestFile struct {
 		} `json:"params"`
 	} `json:"builder_sources"`
 	Funcs []string `json:"funcs"`
-	Cron  []struct {
+	Runs  []struct {
+		Name   string `json:"name"`
+		Inputs []struct {
+			Name     string `json:"name"`
+			Type     string `json:"type"`
+			Required bool   `json:"required"`
+		} `json:"inputs"`
+		Stages   []string `json:"stages"`
+		Suggests []struct {
+			Schema string   `json:"schema"`
+			Fields []string `json:"fields"`
+		} `json:"suggests"`
+	} `json:"runs"`
+	Cron []struct {
 		Name  string `json:"name"`
 		Every string `json:"every"`
 	} `json:"cron"`
@@ -147,7 +160,8 @@ var paymentSettings = map[string]any{"payment_deposit_percent": float64(10), "pa
 
 // contributorSettings are the contributor and claim settings with their defaults.
 var contributorSettings = map[string]any{"signin_minutes": float64(15), "session_days": float64(30), "claim_max_managers": float64(3),
-	"claim_code_minutes": float64(15), "claim_code_tries": float64(5), "claim_auto_approve": "listed_and_domain", "claim_refused_domains": ""}
+	"claim_code_minutes": float64(15), "claim_code_tries": float64(5), "claim_auto_approve": "listed_and_domain", "claim_refused_domains": "",
+	"suggest_fields": "summary,body,phone,public_email,website,social,hours,hours_note,features,price_range,categories"}
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
@@ -191,9 +205,9 @@ func TestManifest(t *testing.T) {
 		"POST /alerts", "GET /alerts/confirm/{token}", "POST /alerts/confirm", "POST /alerts/update",
 		"GET /alerts/unsubscribe/{token}", "POST /alerts/unsubscribe",
 		"GET /payment",
-		"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me",
+		"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/suggest", "POST /c/submit", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me",
 		"GET /admin/alerts", "POST /admin/alerts/{id}/delete",
-		"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}",
+		"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/suggestions", "POST /admin/suggestions/{id}/{action}", "GET /admin/submissions", "POST /admin/submissions/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}",
 	}
 	var gotRoutes []string
 	for _, r := range m.Routes {
@@ -203,13 +217,13 @@ func TestManifest(t *testing.T) {
 		switch route {
 		case "GET /ics/{token}", "GET /payment", "POST /alerts", "GET /alerts/confirm/{token}", "POST /alerts/confirm", "POST /alerts/update",
 			"GET /alerts/unsubscribe/{token}", "POST /alerts/unsubscribe",
-			"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me":
+			"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/suggest", "POST /c/submit", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me":
 			if !r.Public || len(r.Roles) != 0 {
 				t.Errorf("route %s: public %v roles %v, want public without roles", route, r.Public, r.Roles)
 			}
 			continue
 		case "GET /admin/enquiries.csv", "GET /admin/alerts", "POST /admin/alerts/{id}/delete",
-			"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}":
+			"GET /admin/claims", "POST /admin/claims/{id}/{action}", "GET /admin/suggestions", "POST /admin/suggestions/{id}/{action}", "GET /admin/submissions", "POST /admin/submissions/{id}/{action}", "GET /admin/contributors", "POST /admin/contributors/{id}/{action}":
 			wantRoles = []string{"owner"}
 		}
 		if r.Public {
@@ -228,8 +242,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 61 {
-		t.Errorf("%d settings, want 61", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 62 {
+		t.Errorf("%d settings, want 62", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
@@ -446,6 +460,51 @@ func TestManifestWasmExports(t *testing.T) {
 	if !has("filter_jsonld_enrich") {
 		t.Error("no //go:wasmexport filter_jsonld_enrich")
 	}
+	if len(m.Runs) > 0 && !has("on_run_step") {
+		t.Error("runs are declared but there is no //go:wasmexport on_run_step")
+	}
+}
+
+// TestManifestRunsSuggests pins the stage_suggestion run: its one required
+// input, its stages, a suggests list equal to suggestAllow, no standing
+// approval, no cron, and the unchanged permissions.
+func TestManifestRunsSuggests(t *testing.T) {
+	m := loadManifest(t)
+	if len(m.Runs) != 1 || m.Runs[0].Name != "stage_suggestion" {
+		t.Fatalf("runs = %+v", m.Runs)
+	}
+	r := m.Runs[0]
+	if len(r.Inputs) != 1 || r.Inputs[0].Name != "payload" || r.Inputs[0].Type != "text" || !r.Inputs[0].Required {
+		t.Errorf("inputs = %+v", r.Inputs)
+	}
+	if !slices.Equal(r.Stages, []string{"fetch", "transform"}) {
+		t.Errorf("stages = %v", r.Stages)
+	}
+	if len(r.Suggests) != 1 || r.Suggests[0].Schema != suggestSchema || !slices.Equal(r.Suggests[0].Fields, suggestAllow) {
+		t.Errorf("suggests = %+v, want schema %s with %v", r.Suggests, suggestSchema, suggestAllow)
+	}
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var generic struct {
+		Runs []map[string]json.RawMessage `json:"runs"`
+	}
+	if err := json.Unmarshal(raw, &generic); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"cron", "standing_approval", "proposes"} {
+		if _, bad := generic.Runs[0][key]; bad {
+			t.Errorf("the run declares %q", key)
+		}
+	}
+	want := []string{"entities.read", "db", "settings", "log", "kv", "forms.read", "mail.send", "client.key", "http.fetch", "site.scripts", "builder.data"}
+	if !slices.Equal(m.Permissions, want) {
+		t.Errorf("permissions = %v, want %v", m.Permissions, want)
+	}
+	if m.Version != "0.9.0" || m.SDK != "^0.33" {
+		t.Errorf("version %s sdk %s", m.Version, m.SDK)
+	}
 }
 
 // readFile reads a file of the plugin folder. Tests that scan plugin files
@@ -464,7 +523,7 @@ func readFile(t *testing.T, name string) string {
 // other page), and the section template ships in the same release.
 func TestManifestRenderPage(t *testing.T) {
 	m := loadManifest(t)
-	if !m.RenderPage.FullBlocks || !slices.Equal(m.RenderPage.Sections, []string{"listing_search", "listing_map", "listing_alerts", "payment_estimate", "contributor_dashboard"}) {
+	if !m.RenderPage.FullBlocks || !slices.Equal(m.RenderPage.Sections, []string{"listing_search", "listing_map", "listing_alerts", "payment_estimate", "contributor_dashboard", "listing_submit"}) {
 		t.Errorf("render_page = %+v", m.RenderPage)
 	}
 	wantQuery := []string{"q", "min", "max", "area", "type", "sort", "page", "f1", "f2", "f3", "f4", "f5", "f6", "view", "t", "near"}
@@ -527,5 +586,68 @@ func TestManifestBuilderSources(t *testing.T) {
 	want := []string{"latest", "featured", "similar", "by_contact", "by_area", "by_ref", "archived"}
 	if !slices.Equal(names, want) {
 		t.Errorf("sources = %v, want %v", names, want)
+	}
+}
+
+// TestManifestMatchesSuggestContract reads the rows of CONTRACT.md section 21:
+// every route, setting, run and section it names exists in plugin.json, and
+// the counts it states are the manifest's.
+func TestManifestMatchesSuggestContract(t *testing.T) {
+	m := loadManifest(t)
+	if len(m.Routes) != 37 || len(m.Settings.Properties) != 62 || len(m.RenderPage.Sections) != 6 {
+		t.Errorf("routes %d, settings %d, sections %d; want 37, 62, 6", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections))
+	}
+	contract := readFile(t, "CONTRACT.md")
+	for _, want := range []string{"The manifest has 37 routes after this part", "The manifest has 62 settings after this part"} {
+		if !strings.Contains(contract, want) {
+			t.Errorf("section 21 lacks %q", want)
+		}
+	}
+	routes := map[string]bool{}
+	for _, r := range m.Routes {
+		routes[r.Method+" "+r.Path] = true
+	}
+	word := regexp.MustCompile("^(setting|section|run) `([a-z_]+)`$")
+	runs := map[string]bool{}
+	for _, r := range m.Runs {
+		runs[r.Name] = true
+	}
+	seen := 0
+	section21 := contract[strings.Index(contract, "\n## 21."):]
+	for _, line := range strings.Split(section21, "\n") {
+		if !strings.HasPrefix(line, "|") {
+			continue
+		}
+		cells := strings.Split(strings.Trim(line, "| "), "|")
+		if len(cells) < 3 || strings.TrimSpace(cells[2]) != "directory" {
+			continue
+		}
+		name := strings.TrimSpace(cells[0])
+		switch w := word.FindStringSubmatch(name); {
+		case w != nil && w[1] == "setting":
+			seen++
+			if _, ok := m.Settings.Properties[w[2]]; !ok {
+				t.Errorf("contract setting %q missing from plugin.json", w[2])
+			}
+		case w != nil && w[1] == "section":
+			seen++
+			if !slices.Contains(m.RenderPage.Sections, w[2]) {
+				t.Errorf("contract section %q missing from render_page", w[2])
+			}
+		case w != nil && w[1] == "run":
+			seen++
+			if !runs[w[2]] {
+				t.Errorf("contract run %q missing from plugin.json", w[2])
+			}
+		case strings.HasPrefix(name, "`GET /") || strings.HasPrefix(name, "`POST /"):
+			seen++
+			route := strings.Trim(name, "`")
+			if !routes[route] {
+				t.Errorf("contract route %q missing from plugin.json", route)
+			}
+		}
+	}
+	if seen != 9 {
+		t.Errorf("section 21 rows checked = %d, want 9", seen)
 	}
 }

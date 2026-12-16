@@ -1,4 +1,4 @@
-// Listings admin page: the Inventory, Enquiries, Map, Alerts, Claims and Contributors tabs.
+// Listings admin page: the Inventory, Enquiries, Map, Alerts, Claims, Contributors, Edits and Submissions tabs.
 // It runs in a sandboxed iframe and reaches the plugin only through the
 // hatamoto bridge. Text is set with textContent or value, never as markup.
 // The frame cannot download, so the CSV address is shown in a field that
@@ -60,7 +60,24 @@ const STRINGS = {
   noClaims: "No claims here.",
   noContributors: "No contributors yet.",
   switchWord: { waiting: "Waiting", approved: "Approved", rejected: "Rejected" },
-  methods: { listed_code: "Code to listed email", domain_code: "Code to website domain", manual: "Manual" },
+  methods: { listed_code: "Code to listed email", domain_code: "Code to website domain", manual: "Manual", submission: "Added the entry" },
+  noEdits: "No suggested edits here.",
+  noSubs: "No new entries here.",
+  editsOff: "Suggested edits are off on this site: open the entry and copy the changes.",
+  openWord: "Open",
+  doneWord: "Done",
+  stage: "Stage for review",
+  stageAgain: "Stage again",
+  staged: "Started. Review it under Changes when the run ends.",
+  runFailed: "The run could not start. Use Open in editor.",
+  openEditor: "Open in editor",
+  decline: "Mark declined",
+  declineAsk: "Why? The contributor reads this.",
+  noteMissing: "Write a note for the contributor.",
+  declined: "Marked declined",
+  sameEntry: (name) => `Same as ${name}`,
+  sameSub: (id) => `Same as submission #${id}`,
+  tooBig: "Too big to stage: use Open in editor.",
   approve: "Approve",
   reject: "Reject",
   revoke: "Revoke",
@@ -232,7 +249,7 @@ async function load() {
     return;
   }
   say("");
-  for (const t of ["alerts", "claims", "contributors"]) $(`#tab-${t}`).hidden = data.role !== "owner";
+  for (const t of ["alerts", "claims", "contributors", "edits", "submissions"]) $(`#tab-${t}`).hidden = data.role !== "owner";
   const items = data.items || [];
   fillOptions($("#status"), data.statuses);
   fillOptions($("#market"), data.markets);
@@ -633,6 +650,176 @@ async function loadContributors() {
   pageControls(contributorsView, $("#contributors-pager"), data.total, data.per_page, loadContributors);
 }
 
+// ---- Edits and Submissions tabs (owner) ----
+
+const editsView = { status: "open", page: 1 };
+const subsView = { status: "open", page: 1 };
+
+function openInEditor(id) {
+  if (typeof hatamoto.openAdmin !== "function" || !id) return null;
+  return button(STRINGS.openEditor, () => hatamoto.openAdmin({ screen: "entity.edit", id }));
+}
+
+// stageButton starts the run from the click, with nothing awaited before it:
+// the payload is the server's string, passed on unchanged.
+function stageButton(it, kind, reload) {
+  return button(it.status === "sent" ? STRINGS.stageAgain : STRINGS.stage, async () => {
+    let r;
+    try {
+      r = await hatamoto.runInputs("stage_suggestion", { payload: it.payload });
+    } catch {
+      say(STRINGS.runFailed, true);
+      return;
+    }
+    if (r === "cancelled" || (r && r.error === "cancelled")) return;
+    if (!r || !r.ok) {
+      say((r && r.error) || STRINGS.runFailed, true);
+      return;
+    }
+    try {
+      // a suggestion is staged only if it is still the version the run was started with
+      await api("POST", `/admin/${kind}/${it.id}/stage`, null, kind === "suggestions" ? { v: it.created_at } : undefined);
+      await reload();
+      say(STRINGS.staged);
+    } catch (e) {
+      say(e.message, true);
+    }
+  });
+}
+
+// declineBox is the "Mark declined" button: it opens a required note, and the
+// decline is sent only with one.
+function declineBox(it, kind, reload) {
+  const box = el("span", {});
+  const open = button(STRINGS.decline, () => {
+    const note = el("textarea", { maxLength: 1000, required: true, placeholder: STRINGS.declineAsk });
+    box.replaceChildren(note, button(STRINGS.decline, async () => {
+      const text = note.value.trim();
+      if (!text) {
+        say(STRINGS.noteMissing, true);
+        return;
+      }
+      try {
+        await api("POST", `/admin/${kind}/${it.id}/decline`, { note: text });
+        await reload();
+        say(STRINGS.declined);
+      } catch (e) {
+        const msg = e.message;
+        await reload();
+        say(msg, true);
+      }
+    }), button(STRINGS.cancel, () => box.replaceChildren(open)));
+  });
+  box.append(open);
+  return box;
+}
+
+function diffCell(diff) {
+  const td = el("td", { className: "diff" });
+  for (const d of diff || []) {
+    td.append(
+      el("div", { className: "diff-old", textContent: `- ${d.label || d.field}: ${d.current}` }),
+      el("div", { className: "diff-new", textContent: `+ ${d.label || d.field}: ${d.suggested}` }));
+  }
+  return td;
+}
+
+function sentCell(it) {
+  const when = it.decided_at || it.sent_at || it.created_at;
+  return cell(`${label(it.status)} ${when ? whenLabel(when) : ""}`.trim());
+}
+
+function actionsCell(it, kind, canStage, entityID, reload) {
+  const td = el("td", {});
+  if (it.status === "open" || it.status === "sent") {
+    if (canStage && it.payload) td.append(stageButton(it, kind, reload));
+    else if (it.too_big) td.append(el("span", { className: "muted", textContent: STRINGS.tooBig + " " }));
+    const editor = openInEditor(entityID);
+    if (editor) td.append(editor);
+    td.append(declineBox(it, kind, reload));
+  }
+  return td;
+}
+
+function simpleSwitch(view, counts, reload) {
+  return [["open", STRINGS.openWord], ["done", STRINGS.doneWord]].map(([k, word]) => button(`${word} ${counts[k] || 0}`, () => {
+    view.status = k;
+    view.page = 1;
+    return reload();
+  }, { className: view.status === k ? "active" : "" }));
+}
+
+function morePager(view, box, more, reload) {
+  const go = (p) => { view.page = p; return reload(); };
+  box.replaceChildren(
+    button(STRINGS.previous, () => go(view.page - 1), { disabled: view.page <= 1 }),
+    el("span", { className: "muted", textContent: STRINGS.page(view.page, more ? view.page + 1 : view.page) }),
+    button(STRINGS.next, () => go(view.page + 1), { disabled: !more }));
+}
+
+async function fetchList(path, view) {
+  const query = { status: view.status };
+  if (view.page > 1) query.page = String(view.page);
+  try {
+    const data = await api("GET", path, null, query);
+    say("");
+    return data;
+  } catch (e) {
+    say(e.message, true);
+    return null;
+  }
+}
+
+function emptyRow(text) {
+  return el("tr", {}, el("td", { colSpan: 5, className: "muted", textContent: text }));
+}
+
+function editRow(it, editsOn) {
+  return el("tr", {}, cell(it.entry || it.entity_id), diffCell(it.diff), cell(it.email), sentCell(it),
+    actionsCell(it, "suggestions", editsOn, it.entity_id, loadEdits));
+}
+
+async function loadEdits() {
+  const data = await fetchList("/admin/suggestions", editsView);
+  if (!data) return;
+  const off = data.edits_on === false;
+  $("#edits-off").textContent = off ? STRINGS.editsOff : "";
+  $("#edits-off").hidden = !off;
+  $("#edits-switch").replaceChildren(...simpleSwitch(editsView, data.counts || {}, loadEdits));
+  const rows = data.rows || [];
+  $("#edits-rows").replaceChildren(...(rows.length ? rows.map((it) => editRow(it, !off)) : [emptyRow(STRINGS.noEdits)]));
+  morePager(editsView, $("#edits-pager"), data.more, loadEdits);
+}
+
+function dupCell(dup) {
+  const td = el("td", {});
+  if (!dup) return td;
+  if (dup.submission) {
+    td.append(el("span", { textContent: STRINGS.sameSub(dup.submission) }));
+    return td;
+  }
+  td.append(el("span", { textContent: STRINGS.sameEntry(dup.name || dup.entity) + " " }));
+  const editor = dup.edit ? openInEditor(dup.entity) : null;
+  if (editor) td.append(editor);
+  return td;
+}
+
+function subRow(it) {
+  const details = el("td", { className: "diff" });
+  for (const a of it.attrs || []) details.append(el("div", { textContent: `${a.label}: ${a.value}` }));
+  return el("tr", {}, cell(it.name), details, dupCell(it.duplicate), cell(it.email),
+    actionsCell(it, "submissions", true, "", loadSubmissions));
+}
+
+async function loadSubmissions() {
+  const data = await fetchList("/admin/submissions", subsView);
+  if (!data) return;
+  $("#subs-switch").replaceChildren(...simpleSwitch(subsView, data.counts || {}, loadSubmissions));
+  const rows = data.rows || [];
+  $("#subs-rows").replaceChildren(...(rows.length ? rows.map(subRow) : [emptyRow(STRINGS.noSubs)]));
+  morePager(subsView, $("#subs-pager"), data.more, loadSubmissions);
+}
+
 // ---- Map tab ----
 
 let mapLoaded = false;
@@ -677,7 +864,7 @@ $("#map-queue-all").addEventListener("click", () => queueGeocode("all"));
 // ---- Tabs ----
 
 function showTab(name) {
-  for (const t of ["inventory", "enquiries", "map", "alerts", "claims", "contributors"]) {
+  for (const t of ["inventory", "enquiries", "map", "alerts", "claims", "contributors", "edits", "submissions"]) {
     $(`#panel-${t}`).hidden = t !== name;
     $(`#tab-${t}`).classList.toggle("active", t === name);
   }
@@ -687,6 +874,8 @@ function showTab(name) {
   if (name === "alerts") return loadAlerts();
   if (name === "claims") return loadClaims();
   if (name === "contributors") return loadContributors();
+  if (name === "edits") return loadEdits();
+  if (name === "submissions") return loadSubmissions();
 }
 
 $("#tab-inventory").addEventListener("click", () => showTab("inventory"));
@@ -695,9 +884,11 @@ $("#tab-map").addEventListener("click", () => showTab("map"));
 $("#tab-alerts").addEventListener("click", () => showTab("alerts"));
 $("#tab-claims").addEventListener("click", () => showTab("claims"));
 $("#tab-contributors").addEventListener("click", () => showTab("contributors"));
+$("#tab-edits").addEventListener("click", () => showTab("edits"));
+$("#tab-submissions").addEventListener("click", () => showTab("submissions"));
 
 const started = hatamoto.ready.then(load);
 
 if (typeof module !== "undefined") {
-  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, humanKind, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries, loadAlerts, loadClaims, loadContributors, claimRow, claimsSwitch, claimsView };
+  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, humanKind, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries, loadAlerts, loadClaims, loadContributors, claimRow, claimsSwitch, claimsView, loadEdits, loadSubmissions };
 }

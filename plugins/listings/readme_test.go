@@ -276,7 +276,7 @@ func TestReadmeAndChangelogCoverContributors(t *testing.T) {
 	if !strings.Contains(log, "\n## 0.9.0\n") || strings.Contains(log, "## Unreleased") {
 		t.Error("CHANGELOG has no 0.9.0 entry, or still has Unreleased")
 	}
-	for _, key := range []string{"contributor_dashboard", "claimed", "claim_badge", "`sid`", "signin_minutes", "session_days", "claim_max_managers", "claim_code_minutes", "claim_code_tries", "claim_auto_approve", "claim_refused_domains", "`contributors`", "migration `102`", "golang.org/x/net", "No new permission."} {
+	for _, key := range []string{"contributor_dashboard", "claimed", "claim_badge", "`sid`", "signin_minutes", "session_days", "claim_max_managers", "claim_code_minutes", "claim_code_tries", "claim_auto_approve", "claim_refused_domains", "`contributors`", "migrations `102`", "golang.org/x/net", "No new permission."} {
 		if !strings.Contains(log, key) {
 			t.Errorf("CHANGELOG does not mention %s", key)
 		}
@@ -290,5 +290,84 @@ func TestReadmeAndChangelogCoverContributors(t *testing.T) {
 	contract := readFile(t, "CONTRACT.md")
 	if !strings.Contains(contract, "\n## 20. Contributors and claims\n") || !strings.Contains(contract, "POST /c/link") {
 		t.Error("CONTRACT has no section 20")
+	}
+}
+
+// The README explains every column of the suggestion tables and their
+// retention.
+func TestReadmeExplainsSuggestionColumns(t *testing.T) {
+	sql, err := os.ReadFile("migrations/103_suggestions.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, after, ok := strings.Cut(readFile(t, "README.md"), "\n## Data kept\n")
+	if !ok {
+		t.Fatal("README has no Data kept section")
+	}
+	section, _, _ := strings.Cut(after, "\n## ")
+	retention := strings.Index(section, "Retention of contributor data")
+	if retention < 0 {
+		t.Fatal("README Data kept has no retention paragraph for contributor data")
+	}
+	tables := []string{"lst_suggestions", "lst_submissions"}
+	cols := 0
+	for i, table := range tables {
+		start := strings.Index(section, "The table `"+table+"` ")
+		if start < 0 || start < retention {
+			t.Fatalf("README Data kept has no paragraph for %s after the contributor retention paragraph", table)
+		}
+		block := section[start:]
+		if i+1 < len(tables) {
+			block, _, _ = strings.Cut(block, "The table `"+tables[i+1]+"` ")
+		} else {
+			block, _, _ = strings.Cut(block, "\n| Table |")
+		}
+		if !strings.Contains(section, "| `"+table+"` |") {
+			t.Errorf("README retention table has no row for %s", table)
+		}
+		body := regexp.MustCompile(`(?s)CREATE TABLE ` + table + ` \((.*?)\n\);`).FindStringSubmatch(string(sql))
+		if body == nil {
+			t.Fatalf("no %s table in 103_suggestions.sql", table)
+		}
+		for _, line := range strings.Split(body[1], "\n") {
+			f := strings.Fields(line)
+			if len(f) == 0 || f[0] == "PRIMARY" || f[0] == "CHECK" {
+				continue
+			}
+			col := strings.TrimSuffix(f[0], ",")
+			cols++
+			if !strings.Contains(block, "`"+col+"`") {
+				t.Errorf("README Data kept does not explain %s.%s", table, col)
+			}
+		}
+	}
+	if cols != 9+13 {
+		t.Errorf("columns parsed = %d, want 22", cols)
+	}
+	for _, word := range []string{"90 days", "30 days", "never stored"} {
+		if !strings.Contains(section, word) {
+			t.Errorf("README Data kept lacks %q", word)
+		}
+	}
+}
+
+func TestReadmeAndChangelogCoverSuggestions(t *testing.T) {
+	if m := loadManifest(t); m.Version != "0.9.0" {
+		t.Fatalf("version = %s", m.Version)
+	}
+	log := readFile(t, "CHANGELOG.md")
+	for _, key := range []string{"suggest_fields", "listing_submit", "stage_suggestion", "`103`"} {
+		if !strings.Contains(log, key) {
+			t.Errorf("CHANGELOG does not mention %s", key)
+		}
+	}
+	readme := readFile(t, "README.md")
+	for _, key := range []string{"Mark declined", "Open in editor", "Suggested by"} {
+		if !strings.Contains(readme, key) {
+			t.Errorf("README does not mention %s", key)
+		}
+	}
+	if !strings.Contains(readFile(t, "CONTRACT.md"), "\n## 21. Suggested edits and new entries\n") {
+		t.Error("CONTRACT has no section 21")
 	}
 }

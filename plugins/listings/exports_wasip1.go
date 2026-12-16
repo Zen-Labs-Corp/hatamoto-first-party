@@ -27,6 +27,9 @@ func onEntityDeletedExport() int32 { return guest.Run(sdk.EntityDeleted.Export()
 //go:wasmexport on_import_completed
 func onImportCompletedExport() int32 { return guest.Run(sdk.ImportCompleted.Export()) }
 
+//go:wasmexport on_run_step
+func onRunStepExport() int32 { return guest.Run(sdk.RunStepExport) }
+
 //go:wasmexport http_handle
 func httpHandle() int32 { return guest.Run(guest.HTTPExport) }
 

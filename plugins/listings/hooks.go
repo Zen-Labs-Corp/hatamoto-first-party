@@ -57,6 +57,9 @@ func onEntity(ev sdk.EntityEvent) error {
 	if e.Version == 0 {
 		e.Version = ev.Version
 	}
+	// A fresh entry has no row yet; on doubt it is not fresh, so nothing links.
+	indexed, ierr := entryIndexed(ev.ID)
+	fresh := ierr == nil && !indexed
 	row := rowFor(e, s)
 	withRefs(&row, e, s, newResolver(hookRefCalls, time.Time{}))
 	if err := upsertRows([]entryRow{row}); err != nil {
@@ -64,6 +67,10 @@ func onEntity(ev sdk.EntityEvent) error {
 		return nil
 	}
 	enqueueGeocode(e, s)
+	noteSuggestionOutcome(e)
+	if fresh {
+		linkSubmission(e, s)
+	}
 	return nil
 }
 

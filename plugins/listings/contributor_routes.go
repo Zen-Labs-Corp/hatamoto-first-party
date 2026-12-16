@@ -22,6 +22,10 @@ func serveContributors(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 		return serveClaimCode(r), true
 	case post && r.Pattern == "/c/claim":
 		return serveClaim(r), true
+	case post && r.Pattern == "/c/suggest":
+		return serveSessionPost(r, suggestEdit), true
+	case post && r.Pattern == "/c/submit":
+		return serveSessionPost(r, submitBiz), true
 	case post && r.Pattern == "/c/signout":
 		return serveSessionPost(r, signOut), true
 	case post && r.Pattern == "/c/signout-all":

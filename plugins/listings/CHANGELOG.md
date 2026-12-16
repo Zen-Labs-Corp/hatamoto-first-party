@@ -25,7 +25,17 @@
 - The admin page has the tabs Claims (approve, reject, revoke, transfer) and Contributors (delete).
 - New cookie `sid` (declared in the manifest) and new settings `signin_minutes`, `session_days`, `claim_max_managers`, `claim_code_minutes`, `claim_code_tries`, `claim_auto_approve` and `claim_refused_domains`.
 - New hourly job `contributors`: deletes sign-in tokens and codes 24 hours after expiry, expired sessions, notes and ended claims 30 days after the decision and unused accounts 30 days after the last sign-in, and re-derives the claimed mark.
-- Adds migration `102`.
+- Suggested edits: a manager of a claimed entry suggests changes to the fields in the new setting `suggest_fields`. The owner stages one with the new run `stage_suggestion`; it then appears in core's review as "Suggested by Listings". Nothing is live before the owner publishes it, and the manager is mailed when it is.
+- Add your business: the new section `listing_submit` lets a signed-in contributor propose a new entry. The Submissions tab shows duplicate hints; the sender becomes a manager of the entry when it is published.
+- The admin page has the tabs Edits and Submissions (Stage for review, Open in editor, Mark declined with a note).
+- Suggested edits check the categories a manager adds (published, not a listing type); a bad one is refused. A `*_attr` setting that collides with `category_attr` no longer makes "Add your business" fail.
+- `suggest_fields`: an empty setting offers every field; a list with no valid key offers none (a typo no longer widens it).
+- Edits tab: Stage marks the version of the suggestion the owner saw; if the manager sent a newer one meanwhile, the owner is told to reload instead of the new version being marked as staged.
+- Suggested edits: the form compares what is sent back with the current value as the form shows it, and does not offer a field that cannot survive the round trip (a text with a line break or over its limit, hours with short or repeated day names, more than three categories, more than 20 lines). Sending a form unchanged is "no changes".
+- A staged submission links to a published entry only within 30 days, only when staged before the entry was published, and only when its phone matches (if it has one); undecided `sent` rows are declined after 30 days by the `contributors` job.
+- Outcome mails: a change is live, a change or new entry was not published or added (with the owner's note), a new entry is listed, and the owner is told when something waits.
+- The hourly job `contributors` also deletes decided suggestions after 90 days and decided submissions after 30 days, and keeps an account while it has one waiting.
+- Adds migrations `102` and `103`.
 - Adds the dependency golang.org/x/net (public suffix list).
 - No new permission.
 
