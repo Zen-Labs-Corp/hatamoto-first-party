@@ -253,7 +253,7 @@ func deskDayVenue(t *testing.T, e *pgEnvT) {
 	seed(t, e, `UPDATE tb_services SET first_seating = '00:00', last_seating = '23:45'`)
 }
 
-func deskCell(t *testing.T, e *pgEnvT, sql string, args ...any) int64 {
+func pgCount(t *testing.T, e *pgEnvT, sql string, args ...any) int64 {
 	t.Helper()
 	return count(t, e, sql, args...)
 }
@@ -272,15 +272,15 @@ func TestDeskFlowPG(t *testing.T) {
 		t.Fatalf("walk-in got %d %v", code, body)
 	}
 	id := int64(body["id"].(float64))
-	if n := deskCell(t, e, `SELECT count(*) FROM tb_bookings WHERE id = $1 AND status = 'seated' AND source = 'walk_in' AND name = 'Walk-in' AND guest_id IS NULL
+	if n := pgCount(t, e, `SELECT count(*) FROM tb_bookings WHERE id = $1 AND status = 'seated' AND source = 'walk_in' AND name = 'Walk-in' AND guest_id IS NULL
 		AND seated_at IS NOT NULL AND email IS NULL AND diet_sealed IS NOT NULL`, id); n != 1 {
 		t.Fatalf("walk-in row wrong (%d)", n)
 	}
-	if n := deskCell(t, e, `SELECT count(*) FROM tb_mail_queue`); n != 0 {
+	if n := pgCount(t, e, `SELECT count(*) FROM tb_mail_queue`); n != 0 {
 		t.Errorf("walk-in queued %d mails", n)
 	}
-	cellsBefore := deskCell(t, e, `SELECT cardinality(slots) FROM tb_bookings WHERE id = $1`, id)
-	if n := deskCell(t, e, `SELECT count(*) FROM tb_table_claims WHERE booking_id = $1`, id); n != cellsBefore {
+	cellsBefore := pgCount(t, e, `SELECT cardinality(slots) FROM tb_bookings WHERE id = $1`, id)
+	if n := pgCount(t, e, `SELECT count(*) FROM tb_table_claims WHERE booking_id = $1`, id); n != cellsBefore {
 		t.Fatalf("%d claims for %d cells", n, cellsBefore)
 	}
 	// Phone booking for the other table with an email: a guest and one mail.
@@ -294,13 +294,13 @@ func TestDeskFlowPG(t *testing.T) {
 	if code != http.StatusOK || body["status"] != "confirmed" {
 		t.Fatalf("phone got %d %v", code, body)
 	}
-	if n := deskCell(t, e, `SELECT count(*) FROM tb_guests WHERE email = 'ana@example.com' AND news_opt_in AND news_consent_text = $1`, deskConsentText); n != 1 {
+	if n := pgCount(t, e, `SELECT count(*) FROM tb_guests WHERE email = 'ana@example.com' AND news_opt_in AND news_consent_text = $1`, deskConsentText); n != 1 {
 		t.Error("no guest with the desk consent")
 	}
-	if n := deskCell(t, e, `SELECT count(*) FROM tb_mail_queue WHERE kind = 'confirm'`); n != 1 {
+	if n := pgCount(t, e, `SELECT count(*) FROM tb_mail_queue WHERE kind = 'confirm'`); n != 1 {
 		t.Errorf("%d confirm mails", n)
 	}
-	if n := deskCell(t, e, `SELECT count(*) FROM tb_mail_queue WHERE kind = 'owner'`); n != 0 {
+	if n := pgCount(t, e, `SELECT count(*) FROM tb_mail_queue WHERE kind = 'owner'`); n != 0 {
 		t.Errorf("%d owner mails", n)
 	}
 	// The same table set cannot be entered twice for the walk-in's cell.
@@ -311,19 +311,19 @@ func TestDeskFlowPG(t *testing.T) {
 		t.Errorf("third walk-in with no table got %d %v", code, body)
 	}
 	// Left: the later cells and covers come back, the first stays.
-	coversBefore := deskCell(t, e, `SELECT coalesce(sum(covers), 0) FROM tb_slot_counts`)
+	coversBefore := pgCount(t, e, `SELECT coalesce(sum(covers), 0) FROM tb_slot_counts`)
 	if code, body = adminPost(t, leftPattern, map[string]string{"id": strconv.FormatInt(id, 10)}, asEditor, `{}`); code != http.StatusOK || body["moved"] != true {
 		t.Fatalf("left got %d %v", code, body)
 	}
-	if n := deskCell(t, e, `SELECT count(*) FROM tb_bookings WHERE id = $1 AND status = 'left' AND left_at IS NOT NULL AND cardinality(slots) BETWEEN 1 AND $2
+	if n := pgCount(t, e, `SELECT count(*) FROM tb_bookings WHERE id = $1 AND status = 'left' AND left_at IS NOT NULL AND cardinality(slots) BETWEEN 1 AND $2
 		AND claims_expected = claims_taken AND counts_expected = counts_taken AND claims_expected = cardinality(table_ids) * cardinality(slots)`, id, cellsBefore-1); n != 1 {
 		t.Fatal("left booking not shrunk in step")
 	}
-	left := deskCell(t, e, `SELECT cardinality(slots) FROM tb_bookings WHERE id = $1`, id)
-	if n := deskCell(t, e, `SELECT count(*) FROM tb_table_claims WHERE booking_id = $1`, id); n != left {
+	left := pgCount(t, e, `SELECT cardinality(slots) FROM tb_bookings WHERE id = $1`, id)
+	if n := pgCount(t, e, `SELECT count(*) FROM tb_table_claims WHERE booking_id = $1`, id); n != left {
 		t.Errorf("%d claims for %d kept cells", n, left)
 	}
-	if now := deskCell(t, e, `SELECT coalesce(sum(covers), 0) FROM tb_slot_counts`); now != coversBefore-2*(cellsBefore-left) {
+	if now := pgCount(t, e, `SELECT coalesce(sum(covers), 0) FROM tb_slot_counts`); now != coversBefore-2*(cellsBefore-left) {
 		t.Errorf("covers %d -> %d after freeing %d cells of 2", coversBefore, now, cellsBefore-left)
 	}
 	if code, body = adminPost(t, leftPattern, map[string]string{"id": strconv.FormatInt(id, 10)}, asEditor, `{}`); code != http.StatusOK || body["moved"] != false {
