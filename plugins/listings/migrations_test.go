@@ -255,3 +255,36 @@ func TestContributorsMigrationShape(t *testing.T) {
 	}
 	assertGuardWords(t, sql)
 }
+
+// TestSuggestionsMigrationShape pins migration 103: both tables, the partial
+// unique index that keeps one open suggestion per entry, the widened claim
+// method check, and no stored decline note.
+func TestSuggestionsMigrationShape(t *testing.T) {
+	sql := readFile(t, "migrations/103_suggestions.sql")
+	for _, want := range []string{
+		"CREATE TABLE lst_suggestions", "CREATE TABLE lst_submissions",
+		"CREATE UNIQUE INDEX lst_suggestions_open_idx ON lst_suggestions (entity_id) WHERE status IN ('open', 'sent')",
+		"DROP CONSTRAINT lst_claims_method_check", "'manual', 'submission'",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("103_suggestions.sql lacks %q", want)
+		}
+	}
+	if n := strings.Count(sql, "REFERENCES lst_contributors (id) ON DELETE CASCADE"); n != 2 {
+		t.Errorf("103_suggestions.sql cascades from lst_contributors %d times, want 2", n)
+	}
+	body := sqlLineComment.ReplaceAllString(sql, "")
+	if regexp.MustCompile(`(?mi)^\s+note\s`).MatchString(body) {
+		t.Error("103_suggestions.sql stores a note")
+	}
+	lower := strings.ToLower(body)
+	for _, bad := range []string{"pg_", "public", "copy"} {
+		if strings.Contains(lower, bad) {
+			t.Errorf("103_suggestions.sql holds %q", bad)
+		}
+	}
+	if strings.Contains(lower, "-- +goose down") {
+		t.Error("migrations are Up only")
+	}
+	assertGuardWords(t, sql)
+}
