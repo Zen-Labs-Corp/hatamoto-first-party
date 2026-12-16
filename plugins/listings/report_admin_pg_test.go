@@ -128,3 +128,42 @@ func TestPGAdminReportAskProofMailsTheReviewerThenKeepIsAllowed(t *testing.T) {
 		t.Errorf("decided tab: %d %v", code, body)
 	}
 }
+
+func TestPGAdminReportRemoveHeldReviewClosesAndRemoves(t *testing.T) {
+	e, mm, key := pgReviewEnv(t)
+	rv := pgSeedReview(t, e, key, "e1", "sam@example.com", "held", "x", 1)
+	id := pgSeedReport(t, e, rv, "review", "pat@example.com")
+	if code, body := adminReport(t, id, "remove", `{"reasons":"It describes another place."}`); code != http.StatusOK || body["status"] != "removed" {
+		t.Fatalf("remove = %d %v", code, body)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_reviews WHERE id = $1 AND status = 'removed'`, rv); n != 1 {
+		t.Error("a held review was not removed")
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_review_reports WHERE id = $1 AND status = 'removed'`, id); n != 1 {
+		t.Error("the report is not closed")
+	}
+	if len(mm.sent) != 2 {
+		t.Errorf("mails = %d, want 2", len(mm.sent))
+	}
+}
+
+func TestPGAdminReportRemoveNothingToRemoveSendsNoMail(t *testing.T) {
+	e, mm, key := pgReviewEnv(t)
+	rv := pgSeedReview(t, e, key, "e1", "sam@example.com", "removed", "x", 1)
+	id := pgSeedReport(t, e, rv, "review", "pat@example.com")
+	if code, _ := adminReport(t, id, "remove", `{"reasons":"It describes another place."}`); code != http.StatusOK {
+		t.Fatalf("remove = %d", code)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_review_reports WHERE id = $1 AND status = 'removed'`, id); n != 1 {
+		t.Error("the report is not closed")
+	}
+	if len(mm.sent) != 0 {
+		t.Errorf("mails = %d, want 0", len(mm.sent))
+	}
+	// A reply that is already gone is the same.
+	rv2 := pgSeedReview(t, e, key, "e1", "kim@example.com", "published", "y", 4)
+	id2 := pgSeedReport(t, e, rv2, "reply", "pat@example.com")
+	if code, _ := adminReport(t, id2, "remove", `{"reasons":"The reply is not polite."}`); code != http.StatusOK || len(mm.sent) != 0 {
+		t.Errorf("gone reply = %d, mails %d", code, len(mm.sent))
+	}
+}

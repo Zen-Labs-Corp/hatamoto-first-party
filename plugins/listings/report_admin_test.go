@@ -49,7 +49,7 @@ func TestAdminReportsOwnerOnlyAndBadInput(t *testing.T) {
 	if len(h.dbCalls()) != 0 {
 		t.Errorf("a refused request reached the database: %d calls", len(h.dbCalls()))
 	}
-	for _, q := range []string{reportsAdminSQL, reportInfoSQL, decideReportSQL, askProofSQL, removeReportedReviewSQL} {
+	for _, q := range []string{reportsAdminSQL, reportInfoSQL, decideReportSQL, askProofSQL, removeReviewReportSQL, removeReplyReportSQL} {
 		assertGuardWords(t, q)
 	}
 }

@@ -41,8 +41,22 @@ WHERE id = $1::bigint AND status IN ('open', 'asked')`
 // askProofSQL marks an open report as asked. Arg: $1 id.
 const askProofSQL = `UPDATE lst_review_reports SET status = 'asked' WHERE id = $1::bigint AND status = 'open'`
 
-// removeReportedReviewSQL hides a published review. Args: $1 id, $2 reasons.
-const removeReportedReviewSQL = `UPDATE lst_reviews SET status = 'removed', removed_at = now(), removed_reasons = $2 WHERE id = $1::bigint AND status = 'published'`
+// removeReviewReportSQL closes a report and removes the reported review in one
+// statement, so neither half can happen alone. The review may be published or
+// held. Args: $1 id, $2 new status, $3 reasons, $4 decided by, $5 review id.
+// Rows affected: the reviews removed.
+const removeReviewReportSQL = `WITH d AS (UPDATE lst_review_reports SET status = $2, reasons = $3, decided_by = $4, decided_at = now()
+  WHERE id = $1::bigint AND status IN ('open', 'asked')
+  AND EXISTS (SELECT 1 FROM lst_reviews WHERE id = $5::bigint AND status IN ('published', 'held')) RETURNING id)
+UPDATE lst_reviews SET status = 'removed', removed_at = now(), removed_reasons = $3
+WHERE id = $5::bigint AND status IN ('published', 'held') AND EXISTS (SELECT 1 FROM d)`
+
+// removeReplyReportSQL is removeReviewReportSQL for a reported reply: the
+// reply is deleted. Same args; rows affected: the replies deleted.
+const removeReplyReportSQL = `WITH d AS (UPDATE lst_review_reports SET status = $2, reasons = $3, decided_by = $4, decided_at = now()
+  WHERE id = $1::bigint AND status IN ('open', 'asked')
+  AND EXISTS (SELECT 1 FROM lst_review_replies WHERE review_id = $5::bigint) RETURNING id)
+DELETE FROM lst_review_replies WHERE review_id = $5::bigint AND EXISTS (SELECT 1 FROM d)`
 
 func reportChangedReply() sdk.HTTPResponse {
 	return failReply(http.StatusConflict, "This report changed; reload.")
@@ -132,15 +146,30 @@ func serveReportAction(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return askProof(id, info, text)
 	}
 	status := map[string]string{"keep": "kept", "remove": "removed"}[action]
-	n, err := dbExecN(decideReportSQL, id, status, text, by)
-	switch {
-	case err != nil:
-		return unavailable()
-	case n == 0:
-		return reportChangedReply()
-	}
-	if action == "remove" && !removeReported(info, text) {
-		return unavailable()
+	if action == "remove" {
+		removed, ok := removeReported(id, info, status, text, by)
+		if !ok {
+			return unavailable()
+		}
+		if !removed {
+			// Nothing left to remove: close the report quietly, no mail.
+			n, err := dbExecN(decideReportSQL, id, status, text, by)
+			switch {
+			case err != nil:
+				return unavailable()
+			case n == 0:
+				return reportChangedReply()
+			}
+			return jsonReply(http.StatusOK, map[string]any{"ok": true, "status": status})
+		}
+	} else {
+		n, err := dbExecN(decideReportSQL, id, status, text, by)
+		switch {
+		case err != nil:
+			return unavailable()
+		case n == 0:
+			return reportChangedReply()
+		}
 	}
 	for _, to := range reportMailTargets(info) {
 		if err := sendMail(reportDecisionMail(to, info.Entry, status, text)); err != nil {
@@ -185,26 +214,24 @@ func askProof(id int64, info reportInfo, message string) sdk.HTTPResponse {
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "status": "asked"})
 }
 
-// removeReported applies a removal to the reported text after the report is
-// closed: a reply is deleted, a review is set to removed and the rating
-// follows. false means the second step failed; it is logged.
-func removeReported(info reportInfo, reasons string) bool {
+// removeReported closes the report and removes the reported text in one
+// statement. removed is false when there was nothing to remove (the report
+// stays open); ok is false on a database error. A removed review moves the
+// rating.
+func removeReported(id int64, info reportInfo, status, reasons, by string) (removed, ok bool) {
+	q := removeReviewReportSQL
 	if info.Target == "reply" {
-		if err := dbExec(`DELETE FROM lst_review_replies WHERE review_id = $1::bigint`, info.ReviewID); err != nil {
-			logLine("listings reviews: reply removal failed")
-			return false
-		}
-		return true
+		q = removeReplyReportSQL
 	}
-	n, err := dbExecN(removeReportedReviewSQL, info.ReviewID, reasons)
+	n, err := dbExecN(q, id, status, reasons, by, info.ReviewID)
 	if err != nil {
-		logLine("listings reviews: review removal failed")
-		return false
+		logLine("listings reviews: report removal failed")
+		return false, false
 	}
-	if n > 0 {
+	if n > 0 && info.Target != "reply" {
 		syncRating(info.Entity)
 	}
-	return true
+	return n > 0, true
 }
 
 // reportMailTargets is the reporter and the reviewer, once each.
