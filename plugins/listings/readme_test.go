@@ -526,3 +526,95 @@ func TestReadmeExplainsReviewColumns(t *testing.T) {
 		}
 	}
 }
+
+// Data kept names every column of the two post tables of migration 106 under
+// the table's own paragraph, and last_active_at under the contributors one.
+func TestReadmeExplainsPendingColumns(t *testing.T) {
+	sql, err := os.ReadFile("migrations/106_entry_expiry.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, after, ok := strings.Cut(readFile(t, "README.md"), "\n## Data kept\n")
+	if !ok {
+		t.Fatal("README has no Data kept section")
+	}
+	section, _, _ := strings.Cut(after, "\n## ")
+	tables := []string{"lst_pending", "lst_entry_expiry"}
+	cols := 0
+	for i, table := range tables {
+		start := strings.Index(section, "The table `"+table+"` ")
+		if start < 0 {
+			t.Fatalf("README Data kept has no paragraph for %s", table)
+		}
+		block := section[start:]
+		if i+1 < len(tables) {
+			if end := strings.Index(block, "The table `"+tables[i+1]+"` "); end > 0 {
+				block = block[:end]
+			}
+		} else if end := strings.Index(block, "\n\n"); end > 0 {
+			// the paragraph and its list end at the first blank line after the list
+			if list := strings.Index(block, "\n- "); list > 0 {
+				if e2 := strings.Index(block[list:], "\n\n"); e2 > 0 {
+					block = block[:list+e2]
+				}
+			}
+		}
+		if !strings.Contains(section, "| `"+table+"` |") {
+			t.Errorf("README retention table has no row for %s", table)
+		}
+		body := regexp.MustCompile(`(?s)CREATE TABLE ` + table + ` \((.*?)\n\);`).FindStringSubmatch(string(sql))
+		if body == nil {
+			t.Fatalf("no %s table in 106_entry_expiry.sql", table)
+		}
+		for _, line := range strings.Split(body[1], "\n") {
+			f := strings.Fields(line)
+			if len(f) == 0 || f[0] == "PRIMARY" || f[0] == "CHECK" {
+				continue
+			}
+			cols++
+			if col := strings.TrimSuffix(f[0], ","); !strings.Contains(block, "`"+col+"`") {
+				t.Errorf("README Data kept does not explain %s.%s", table, col)
+			}
+		}
+	}
+	if cols != 16+7 {
+		t.Errorf("columns parsed = %d, want 23", cols)
+	}
+	if !strings.Contains(section, "`last_active_at`") {
+		t.Error("README Data kept does not explain lst_contributors.last_active_at")
+	}
+	for _, word := range []string{"holds no contributor", "7 days", "24 months", "contributor_retention_months"} {
+		if !strings.Contains(section, word) {
+			t.Errorf("README Data kept lacks %q", word)
+		}
+	}
+}
+
+// The 0.12.0 release is described: version, changelog, README and contract
+// section 24 name the route, settings, jobs, run and migration.
+func TestReadmeAndChangelogCoverPosts(t *testing.T) {
+	if m := loadManifest(t); m.Version != "0.12.0" {
+		t.Fatalf("version = %s", m.Version)
+	}
+	log := readFile(t, "CHANGELOG.md")
+	if !strings.Contains(log, "\n## 0.12.0\n") {
+		t.Error("CHANGELOG has no 0.12.0 entry")
+	}
+	for _, key := range []string{"`POST /c/entry/{id}/{action}`", "submit_hold", "contributor_retention_months", "`pending` (every minute)", "`publish_entries`", "cron `publish`", "`106_entry_expiry.sql`", "No new permission."} {
+		if !strings.Contains(log, key) {
+			t.Errorf("CHANGELOG does not mention %s", key)
+		}
+	}
+	readme := readFile(t, "README.md")
+	for _, key := range []string{"Posting entries", "Waiting for you", "Automatic updates", "submit_hold", "contributor_retention_months", "lst_pending", "lst_entry_expiry", "12,000 bytes", "55 creates", "190 updates"} {
+		if !strings.Contains(readme, key) {
+			t.Errorf("README does not mention %s", key)
+		}
+	}
+	contract := readFile(t, "CONTRACT.md")
+	for _, key := range []string{"\n## 24. Contributors' entries\n", "`POST /c/entry/{id}/{action}`", "`publish_entries`", "`106_entry_expiry.sql`", "`submit_hold`"} {
+		if !strings.Contains(contract, key) {
+			t.Errorf("CONTRACT section 24 lacks %s", key)
+		}
+	}
+}

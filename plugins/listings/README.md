@@ -137,6 +137,11 @@ A contributor is a person who signs in with an email link and claims an entry to
 - **Section `contributor_dashboard`.** Modes: `dashboard` (default: the account view with the entries the contributor manages), `claim` (the claim steps for the entry in `t`) and `signin` (the sign-in form; every mode shows it when nobody is signed in). The words are the keys of the prop `text`, each overriding the default: `signin_title`, `signin_note`, `email`, `send`, `finish_title`, `finish`, `signed_in_as`, `signout`, `signout_all`, `delete`, `delete_confirm`, `account`, `claimed`, `new_messages`, `reviews`, `no_claims`, `state_pending`, `state_waiting`, `claim_title`, `how`, `via_domain`, `via_listed`, `via_manual`, `note`, `send_code`, `code_title`, `code_note`, `code`, `confirm`, `verified_text`, `fairness`, `waiting_text`, `locked_text` and one word per answer: `sent`, `signed_in`, `signed_out`, `deleted`, `code_sent`, `no_listed`, `no_domain`, `already`, `busy`, `bad_code`, `expired`, `gone`, `limit`, `locked`, `mail_failed`, `no_claim`, `note_needed`, `unavailable`, `verified`, `wait`, `waiting`, `full`.
 - **Suggested edits.** A manager of a claimed entry sees an "Edit details" view in the dashboard and can suggest changes to the fields in the setting `suggest_fields` (a name, address, location or trading status is never offered). A field the form cannot hand back unchanged is not offered for that entry: a text with a line break (the form has no multi-line box), a text longer than the form accepts, hours that are not one row per day with full day names, more than three categories, more than 20 lines. Nothing is live before the owner publishes: the suggestion waits in the Edits tab, where the owner sees the current and the suggested value of each field. "Stage for review" starts the run `stage_suggestion`; the change then appears in core's review as "Suggested by Listings", and when the owner publishes it the manager is told it is live. "Mark declined" needs a note, which is mailed to the manager. When suggested edits are off on the site, the tab says so and the owner uses "Open in editor" to copy the changes.
 - **Add your business.** The section `listing_submit` (props `category_schema`, `area_schema`, `signin_path`, `text`) lets a signed-in contributor propose a new entry. The Submissions tab lists them with a hint when the name and postcode or the phone number match an entry or another submission; the owner stages, or marks one declined with a note. Nothing is live before the owner publishes it. When the staged entry is published, the sender becomes its manager.
+- **Posting entries.** Give the section `listing_submit` a prop `fields` (a list of `{attr, kind, label, required, options?, max?}`, kinds `text`, `textarea`, `select`, `multi`, `number`, `date`, `url` and `bool`; a kit ships the list) plus `fixed` (values set on every new entry), `days_attr` (the date field set to today plus `days`, default 30) and `signin_path`, and a signed-in contributor fills the form, previews it and sends it. The name is the form's own field. Nothing else changes for a section without `fields`. A post that has no link-like text outside `apply_url` and passes `submit_hold` is queued; the cron job `pending` offers it to the run `publish_entries`, and the entry is live a few minutes later with the address `<name>-<post number>`. `submit_hold` decides which posts wait for the owner: `first` (a contributor's first post), `all` or `none`.
+- **Waiting for you.** Posts that wait (a link in another field, a text edit, or `submit_hold`) are in the Submissions tab under "Waiting for you" (owner only). The owner approves a clean post, stages one for review (it then reads "Review in Changes" and is decided in core's review) or rejects it.
+- **Automatic updates.** The run `publish_entries` has a standing rule: it may set `status`, `valid_through`, `featured` and `featured_until`, create entries of the content type `listing` and carry one web link in `apply_url`. The owner allows it on the Automatic updates tab, and has to allow it again after every update of the plugin that changes the rule (approval is needed after every update). Until then posts stay queued and move to Waiting for you after a few minutes.
+- **Close, renew, expiry.** A contributor closes or renews a live entry from the dashboard (`POST /c/entry/{id}/{action}`; the prop `submit_path` of the dashboard is the form page for Edit). An entry past `valid_through` closes on its own at the next minute; an entry with the status `filled` is never closed or reopened. Renewing sets the end date to the later of today and the old end date plus the post's days, and reopens the entry. Dates are UTC.
+- **Ownership.** A contributor owns an entry made from their post through an approved claim of method `submission`, written when the entry goes live and linked by its address only (never by name, phone or postcode). Only the managers of that claim edit, close or renew it. Revoking the claim removes the rights; the entry still expires. Deleting an account removes its claims and posts, not the entries.
 - **Owner tabs.** Edits, Submissions, Claims (waiting, approved and rejected, with the manual-check note, who asked, and Approve, Reject, Revoke and Transfer) and Contributors (masked address, created, last sign-in, open claims, and Delete). Both are for the owner only; addresses are masked.
 - **Delete.** A contributor can delete their own account from the dashboard, and the owner can delete any account. Sessions and claims go with it, and the entry stops being claimed when it had no other manager.
 - **Hourly job `contributors`.** Deletes what the retention rules below say and re-derives the claimed mark of every entry.
@@ -421,6 +426,7 @@ The table `lst_contributors` has one row per contributor.
 - `email_hash`: a keyed hash of the lowercased address (unique), to find the account without comparing addresses.
 - `created_at`: when the first link was used.
 - `last_signin_at`: the last sign-in, for the 30-day rule.
+- `last_active_at`: the last time the contributor sent or changed a post, for the `contributor_retention_months` rule.
 
 The table `lst_signin_tokens` has one row per sign-in link.
 
@@ -494,6 +500,39 @@ The table `lst_submissions` has one row per proposed new entry.
 | `lst_submissions` | contributor, proposed entry, match keys, status | the Submissions tab and the link to the published entry | 30 days after it is published or declined; open and sent rows wait for the owner |
 
 The decline note is mailed to the contributor and never stored. An account with an open or sent suggestion or submission is not deleted for being idle. The hourly `contributors` job applies these rules.
+
+The table `lst_pending` has one row per post a contributor makes, and the few changes the plugin queues for an entry on its own (closing at the end date).
+
+- `id`: the row's number, used by the owner routes and in the source key `pending:<id>`.
+- `contributor_id`: the sender; the row goes with the account. Empty only for the changes the plugin queues itself.
+- `kind`: `create` (a new entry), `edit` (a change to a live entry by its contributor) or `update` (close, renew or expiry).
+- `action`: `close`, `renew` or `expire` for an `update`, otherwise empty.
+- `entity_id`: the entry the row is about, empty for a `create` until it is live.
+- `schema_slug`: the content type.
+- `name`: the entry's name, kept to build the entry's address and to show in the owner view.
+- `attrs`: the values to write, as sent by the contributor, at most 12,000 bytes.
+- `state`: `draft`, `waiting_review` (waiting for the owner), `queued`, `ready` (offered to the run), `staged`, `published` or `rejected`.
+- `reason`: why a post waits: `first_post`, `all_posts`, `link`, `text_edit` or `not_auto`; empty otherwise.
+- `days`: how many days the entry stays open, 1 to 365.
+- `ready_at`: when the row was offered to the run.
+- `decided_at`, `decided_by`: when it was published or rejected and by whom (the owner's user id, or `expired`).
+- `created_at`, `updated_at`: when it was made and last changed.
+
+The table `lst_entry_expiry` has one row per entry made from a post. It holds no contributor: the owner of the entry is the approved claim of method `submission`, so an entry still expires after its contributor deletes the account.
+
+- `entity_id`: the entry (primary key).
+- `ends_at`: the last day the entry is open (UTC date); the entry is closed after it.
+- `pending_id`: the number of the first post, used in the source key that later updates carry.
+- `days`: the plan length used when the entry is renewed.
+- `reopen`: the status value of an open entry, used to tell live from closed and to renew.
+- `created_at`, `updated_at`: when the row was made and last changed.
+
+| Table | Holds | Why | Kept |
+|---|---|---|---|
+| `lst_pending` | contributor, kind, entry, name, values, state | the post preview, the Waiting for you view and the run | finished posts 7 days after the decision; drafts and staged posts 30 days after the last change (staged ones become rejected); posts waiting for the owner until decided |
+| `lst_entry_expiry` | entry, end date, days, open status | closing and renewing an entry | as long as the entry exists; it is deleted with the entry |
+
+A contributor who owns only closed entries made from posts, with no open post, is deleted `contributor_retention_months` (default 24 months) after the last sign-in or activity. A contributor with any other claim is kept by the usual rules.
 
 The table `lst_reviews` has one row per review.
 
@@ -608,6 +647,7 @@ The plugin also keeps these kv keys while installed: `review_dash_path` (the pag
 - The Claims and Contributors tabs show 50 rows a page; the Edits and Submissions tabs 20.
 - A contributor may send 10 suggestions a day and an entry takes 10; 3 new entries a contributor and 50 for the site a day. A run payload is at most 4096 bytes.
 - Reviews: 3 reviews a day for one address, 20 for one entry, 20 for one network and `reviews_per_visitor_day` (default 3) for one visitor; 300 a day for the whole site when the host gives no visitor key. Reports: 10 a day for one address and 10 for one visitor. A confirmed review text is 1 to 4000 characters; the block lists at most 50 reviews and the func output stays under 56 KiB (the host cap is 64 KiB), the rest is counted as `more`. The Reviews and Reports tabs show 50 rows a page.
+- Posts: 20 a contributor and 300 for the site a day; the plugin queues at most 55 creates and 190 updates an hour, and a post holds at most 12,000 bytes. A post waits at most about 2.5 minutes for the run before it moves to Waiting for you.
 - Prices are read as whole units with up to two decimals, from 0 to under 10^12; anything else is stored as empty.
 
 ## Contract

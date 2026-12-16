@@ -2,6 +2,15 @@
 
 ## 0.12.0
 
+- Posting entries: a signed-in contributor fills a form the site declares (the prop `fields` of `listing_submit`, with `fixed`, `days_attr`, `days` and `signin_path`), previews it and sends it. The post becomes an entry through the run `publish_entries` when the owner's rule allows it, otherwise it waits in the new "Waiting for you" view of the Submissions tab, where the owner approves it, stages it to Changes or rejects it. Without `fields` the section works as before.
+- A contributor owns what they post through an approved claim of method `submission`. The dashboard (`contributor_dashboard`, mode `dashboard`) lists their entries with status, days left, and Edit, Close and Renew (prop `submit_path` names the form page). An entry past its end date closes on its own; renewing sets a new end date.
+- Automatic updates: the run `publish_entries` has a standing rule (status, `valid_through`, `featured`, `featured_until`; entries may carry one web link in `apply_url`). The owner allows it on the Automatic updates tab, and has to allow it again after every update of the plugin that changes it. A post the plugin predicts to need review (a link anywhere else, a text edit) is never sent through the rule.
+- 1 new route: `POST /c/entry/{id}/{action}` (`close`, `renew`). The post form posts to the existing `/c/submit`, and the owner queue is `GET /admin/submissions?view=posts` with the actions `post_approve`, `post_stage` and `post_reject`.
+- New cron job `pending` (every minute); new run `publish_entries` (cron `publish`, every minute) with a standing rule the owner allows on the Automatic updates tab (entries may carry one web link in `apply_url`).
+- New settings `submit_hold` (`none`, `first` or `all`, default `first`) and `contributor_retention_months` (default 24).
+- Retention: finished posts are deleted 7 days after the decision, drafts and staged posts after 30 days; a contributor whose entries are all closed is deleted `contributor_retention_months` after their last activity. Deleting an account removes its claims and posts; the entries stay and still expire.
+- Limits: 20 posts per contributor and 300 per site a day, 55 creates and 190 updates an hour, 12,000 bytes per post.
+- Adds migration `106_entry_expiry.sql`. It creates the tables `lst_pending` and `lst_entry_expiry` and adds `last_active_at` to `lst_contributors`.
 - Two plain sections for a home page: `placed_entries` (prop `scope`, `home` for the site front page) shows up to `featured_cap` active placements, each labelled "Featured · paid placement", and `latest_reviews` (prop `limit`, default 6, at most 12) shows the newest published reviews. Both render nothing when there is nothing to show and are not in `render_page`, so the page stays cached.
 - New template funcs `placed` and `latest` give the sections their data one field at a time. Both lists are cached in kv for five minutes and refreshed when a placement starts, ends or is cancelled or refunded, and when a review is published, edited, removed or deleted.
 - No new permission.
