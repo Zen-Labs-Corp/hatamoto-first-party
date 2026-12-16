@@ -19,6 +19,7 @@ type manifestFile struct {
 	Description    string   `json:"description"`
 	Permissions    []string `json:"permissions"`
 	AllowedHosts   []string `json:"allowed_hosts"`
+	RedirectHosts  []string `json:"redirect_hosts"`
 	RequestHeaders []string `json:"request_headers"`
 	Routes         []struct {
 		Method string   `json:"method"`
@@ -76,7 +77,7 @@ func TestManifest(t *testing.T) {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	got := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+\.\d+)\.\d+`).FindStringSubmatch(readFile(t, "go.mod"))
-	if got == nil || m.SDK != "^"+got[1] || m.SDK != "^0.30" {
+	if got == nil || m.SDK != "^"+got[1] || m.SDK != "^0.33" {
 		t.Errorf("sdk range %q, go.mod %q", m.SDK, got)
 	}
 	want := []string{"db", "entities.read", "http.fetch", "kv", "log", "mail.send", "settings"}
@@ -88,8 +89,22 @@ func TestManifest(t *testing.T) {
 			t.Errorf("%s must not be requested", banned)
 		}
 	}
-	if !slices.Equal(m.AllowedHosts, []string{"api.stripe.com"}) {
+	if !slices.Equal(m.AllowedHosts, []string{"api.stripe.com", "checkout.stripe.com", "billing.stripe.com"}) {
 		t.Errorf("allowed_hosts = %v", m.AllowedHosts)
+	}
+	if !slices.Equal(m.RedirectHosts, []string{"checkout.stripe.com", "billing.stripe.com"}) {
+		t.Errorf("redirect_hosts = %v", m.RedirectHosts)
+	}
+	for _, h := range m.RedirectHosts {
+		if !slices.Contains(m.AllowedHosts, h) {
+			t.Errorf("%s not in allowed_hosts", h)
+		}
+		if !checkoutHosts[h] && !portalHosts[h] {
+			t.Errorf("%s is not a host the routes redirect to", h)
+		}
+	}
+	if len(checkoutHosts)+len(portalHosts) != len(m.RedirectHosts) {
+		t.Error("checkoutHosts/portalHosts differ from redirect_hosts")
 	}
 	if !slices.Equal(m.RequestHeaders, []string{"stripe-signature"}) {
 		t.Errorf("request_headers = %v", m.RequestHeaders)

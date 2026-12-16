@@ -2,7 +2,7 @@
   "name": "donations",
   "version": "0.1.0",
   "description": "Donations through Stripe: one-off and monthly gifts to funds or campaigns, goals with progress bars, Gift Aid, receipts, a manage-my-gift link and an owner view of every gift.",
-  "sdk": "^0.30",
+  "sdk": "^0.33",
   "permissions": [
     "settings",
     "http.fetch",
@@ -13,7 +13,13 @@
     "log"
   ],
   "allowed_hosts": [
-    "api.stripe.com"
+    "api.stripe.com",
+    "checkout.stripe.com",
+    "billing.stripe.com"
+  ],
+  "redirect_hosts": [
+    "checkout.stripe.com",
+    "billing.stripe.com"
   ],
   "request_headers": [
     "stripe-signature"
