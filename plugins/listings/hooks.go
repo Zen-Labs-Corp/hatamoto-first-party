@@ -69,7 +69,7 @@ func onEntity(ev sdk.EntityEvent) error {
 	syncRating(ev.ID) // a re-indexed entry gets its rating back at once
 	enqueueGeocode(e, s)
 	noteSuggestionOutcome(e)
-	if fresh {
+	if linked := notePostOutcome(ev, e, s); !linked && fresh {
 		linkSubmission(e, s)
 	}
 	return nil
@@ -103,6 +103,7 @@ func onEntityDeleted(ev sdk.EntityEvent) error {
 	}
 	dropLatestCache()
 	dropMapPage(ev.ID)
+	dropExpiry(ev.ID)
 	if loadSettings().accepts(ev.SchemaSlug) {
 		dropRow(ev.ID)
 	}

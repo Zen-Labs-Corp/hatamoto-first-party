@@ -139,10 +139,14 @@ func TestHookReadSaysNotPublishedOrGone(t *testing.T) {
 func TestHookDeleted(t *testing.T) {
 	h := hostWith(t, nil)
 	fire(t, sdk.EntityDeleted, event("e1", "listing", "published"))
-	if len(h.calls) != 4 || h.calls[0].sql != deleteReviewsSQL || h.calls[0].args[0] != "e1" || h.calls[1].sql != dropMapPageSQL {
-		t.Fatalf("calls = %+v", h.calls)
+	calls := hookCalls(h)
+	if len(calls) != 4 || calls[0].sql != deleteReviewsSQL || calls[0].args[0] != "e1" || calls[1].sql != dropMapPageSQL {
+		t.Fatalf("calls = %+v", calls)
 	}
-	assertDrop(t, h.calls[2:])
+	assertDrop(t, calls[2:])
+	if n := sqlCalls(h, dropExpirySQL); n != 1 {
+		t.Errorf("expiry drops = %d", n)
+	}
 	if len(h.entityCalls) != 0 {
 		t.Error("entities.get called on delete")
 	}
@@ -164,7 +168,7 @@ func TestHookOtherTypesOnlyForgetTheMapPage(t *testing.T) {
 		h := hostWith(t, map[string]string{"e1": publishedEntry})
 		h.answer = notReferenced
 		fire(t, hook, event("e1", "article", "published"))
-		calls := h.calls
+		calls := hookCalls(h)
 		wantCalls := 2
 		if hook == sdk.EntityDeleted {
 			// a delete drops the reviews and forgets the map page
