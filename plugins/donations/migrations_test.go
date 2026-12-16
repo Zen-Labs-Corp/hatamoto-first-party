@@ -65,6 +65,27 @@ func TestOfflineMigration(t *testing.T) {
 	}
 }
 
+func TestGiftAidMigration(t *testing.T) {
+	text := readFile(t, "migrations/004_giftaid.sql")
+	if !strings.HasPrefix(text, "-- +goose Up") {
+		t.Error("the migration does not start with -- +goose Up")
+	}
+	if strings.Contains(strings.ToLower(text), "goose down") {
+		t.Error("the migration has a Down section")
+	}
+	upper := strings.ToUpper(text)
+	for _, banned := range []string{"CREATE FUNCTION", "TRIGGER", "PG_", "PUBLIC.", "SET ROLE"} {
+		if strings.Contains(upper, banned) {
+			t.Errorf("the migration holds %q", banned)
+		}
+	}
+	for _, want := range []string{"CREATE TABLE giftaid_declarations (", "email_lc", "declaration_text", "ended_at", "end_reason", "giftaid_declarations_gift_idx"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the migration lacks %q", want)
+		}
+	}
+}
+
 func TestMigrationsPassCoreGuard(t *testing.T) {
 	files, err := filepath.Glob("migrations/*.sql")
 	if err != nil || len(files) == 0 {
