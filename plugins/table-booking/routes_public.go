@@ -16,6 +16,12 @@ const (
 	pathConfirmed = "/reserve/confirmed"
 	pathManage    = "/my-reservation"
 	pathEnquire   = "/enquire"
+
+	// The gift card pages.
+	pathGiftCards   = "/gift-cards"
+	pathGiftThanks  = "/gift-cards/thanks"
+	pathGiftBalance = "/gift-cards/balance"
+	pathGiftCard    = "/gift-card"
 )
 
 // afterConfirm runs once a booking is confirmed; the mail part delivers the
