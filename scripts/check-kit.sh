@@ -123,12 +123,13 @@ pending=$(for p in "${plugs[@]}"; do
   done
 done | jq -cs .)
 
-# 1. files: only what core allows in a kit directory (core packs only kit.json and docs; kits/dealer and kits/directory
+# 1. files: only what core allows in a kit directory (core packs only kit.json and docs; kits/dealer, kits/directory and kits/jobs
 # also carry their contract sources as flat files, which `kit pack` leaves out)
 allow='kit\.json|README\.md|LICENSE|CHANGELOG\.md'
 case $name in
   dealer) allow="$allow|CONTRACT\.md|listing\.schema\.json|forms\.json|check-contract\.sh" ;;
   directory) allow="$allow|CONTRACT\.md|forms\.md|listing\.schema\.json|category\.schema\.json|area\.schema\.json|check-contract\.sh" ;;
+  jobs) allow="$allow|CONTRACT\.md|listing\.schema\.json|company\.schema\.json|forms\.json|check-contract\.sh" ;;
 esac
 extra=$(git ls-files --cached --others --exclude-standard -- "$dir" | sed "s#^$dir/##" \
   | { grep -vxE "$allow" || true; } | sed 's/^/unexpected file: /')

@@ -1,0 +1,232 @@
+{
+  "slug": "listing",
+  "name": "Jobs",
+  "settings": {
+    "url_pattern": "/jobs/{slug}"
+  },
+  "schema": {
+    "type": "object",
+    "title": "Job",
+    "description": "A job posted on the board.",
+    "required": [
+      "status",
+      "employment_type",
+      "salary_min",
+      "salary_currency",
+      "salary_period"
+    ],
+    "x-schema-org-type": "JobPosting",
+    "x-hm-order": [
+      "status",
+      "featured",
+      "featured_until",
+      "valid_through",
+      "company_name",
+      "company",
+      "location",
+      "country",
+      "workplace",
+      "remote_regions",
+      "employment_type",
+      "category",
+      "seniority",
+      "salary_min",
+      "salary_max",
+      "salary_currency",
+      "salary_period",
+      "apply_mode",
+      "apply_url",
+      "body",
+      "benefits",
+      "visa_sponsorship"
+    ],
+    "properties": {
+      "status": {
+        "type": "string",
+        "title": "Status",
+        "x-hm-group": "Status",
+        "enum": [
+          "open",
+          "closed",
+          "filled"
+        ],
+        "default": "open"
+      },
+      "featured": {
+        "type": "boolean",
+        "title": "Featured",
+        "default": false,
+        "x-hm-group": "Status"
+      },
+      "featured_until": {
+        "type": "string",
+        "title": "Featured until",
+        "x-hm-group": "Status",
+        "format": "date"
+      },
+      "valid_through": {
+        "type": "string",
+        "title": "Valid through",
+        "x-hm-group": "Status",
+        "format": "date",
+        "x-schema-org-property": "validThrough"
+      },
+      "company_name": {
+        "type": "string",
+        "title": "Company name",
+        "x-hm-group": "Company",
+        "maxLength": 80
+      },
+      "company": {
+        "type": "array",
+        "title": "Company",
+        "description": "The company profile for this job.",
+        "items": {
+          "type": "string"
+        },
+        "x-entity-schema": "company",
+        "x-multiple": false,
+        "maxItems": 1,
+        "x-hm-group": "Company"
+      },
+      "location": {
+        "type": "string",
+        "title": "Location",
+        "x-hm-group": "Location",
+        "maxLength": 80
+      },
+      "country": {
+        "type": "string",
+        "title": "Country",
+        "x-hm-group": "Location",
+        "description": "Two-letter ISO country code.",
+        "maxLength": 2
+      },
+      "workplace": {
+        "type": "string",
+        "title": "Workplace",
+        "x-hm-group": "Location",
+        "enum": [
+          "on_site",
+          "hybrid",
+          "remote"
+        ]
+      },
+      "remote_regions": {
+        "type": "array",
+        "title": "Remote regions",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 10,
+        "x-hm-group": "Location"
+      },
+      "employment_type": {
+        "type": "string",
+        "title": "Employment type",
+        "x-hm-group": "Job",
+        "enum": [
+          "FULL_TIME",
+          "PART_TIME",
+          "CONTRACTOR",
+          "TEMPORARY",
+          "INTERN"
+        ],
+        "x-schema-org-property": "employmentType"
+      },
+      "category": {
+        "type": "string",
+        "title": "Category",
+        "x-hm-group": "Job",
+        "enum": [
+          "design",
+          "product",
+          "engineering",
+          "research",
+          "content",
+          "marketing"
+        ],
+        "x-schema-org-property": "occupationalCategory"
+      },
+      "seniority": {
+        "type": "string",
+        "title": "Seniority",
+        "x-hm-group": "Job",
+        "enum": [
+          "junior",
+          "mid",
+          "senior",
+          "lead"
+        ]
+      },
+      "salary_min": {
+        "type": "number",
+        "title": "Salary minimum",
+        "minimum": 0,
+        "x-hm-group": "Pay"
+      },
+      "salary_max": {
+        "type": "number",
+        "title": "Salary maximum",
+        "minimum": 0,
+        "x-hm-group": "Pay"
+      },
+      "salary_currency": {
+        "type": "string",
+        "title": "Salary currency",
+        "x-hm-group": "Pay",
+        "maxLength": 3,
+        "default": "GBP"
+      },
+      "salary_period": {
+        "type": "string",
+        "title": "Salary period",
+        "x-hm-group": "Pay",
+        "enum": [
+          "YEAR",
+          "MONTH",
+          "DAY",
+          "HOUR"
+        ]
+      },
+      "apply_mode": {
+        "type": "string",
+        "title": "How to apply",
+        "x-hm-group": "Apply",
+        "enum": [
+          "on_site",
+          "link"
+        ],
+        "default": "on_site"
+      },
+      "apply_url": {
+        "type": "string",
+        "title": "Apply link",
+        "format": "uri"
+      },
+      "body": {
+        "type": "string",
+        "title": "Description",
+        "x-hm-group": "Job",
+        "x-hm-field": "richtext",
+        "x-schema-org-property": "description"
+      },
+      "benefits": {
+        "type": "array",
+        "title": "Benefits",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 12,
+        "x-hm-group": "Job",
+        "x-hm-field": "lines",
+        "x-schema-org-property": "jobBenefits"
+      },
+      "visa_sponsorship": {
+        "type": "boolean",
+        "title": "Visa sponsorship",
+        "x-hm-group": "Job"
+      }
+    }
+  }
+}

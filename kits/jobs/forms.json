@@ -1,0 +1,221 @@
+[
+  {
+    "slug": "listing-enquiry",
+    "name": "Job application",
+    "settings": {
+      "store_submissions": true,
+      "retention_days": 180,
+      "enable_captcha": false,
+      "confirmation_email": false,
+      "success_message": "Thank you. Your application has been sent.",
+      "no_ip": true
+    },
+    "fields": [
+      {
+        "id": "name",
+        "type": "text",
+        "label": "Name",
+        "name": "name",
+        "required": true,
+        "position": 0
+      },
+      {
+        "id": "email",
+        "type": "email",
+        "label": "Email",
+        "name": "email",
+        "required": true,
+        "position": 1
+      },
+      {
+        "id": "phone",
+        "type": "phone",
+        "label": "Phone",
+        "name": "phone",
+        "required": false,
+        "position": 2
+      },
+      {
+        "id": "cv",
+        "type": "file",
+        "label": "CV",
+        "name": "cv",
+        "required": true,
+        "validation": {
+          "accept": [
+            "pdf",
+            "docx"
+          ],
+          "max_mb": 10
+        },
+        "position": 3
+      },
+      {
+        "id": "profile_url",
+        "type": "url",
+        "label": "Profile link",
+        "name": "profile_url",
+        "required": false,
+        "position": 4
+      },
+      {
+        "id": "note",
+        "type": "textarea",
+        "label": "Note",
+        "name": "note",
+        "required": false,
+        "position": 5
+      },
+      {
+        "id": "right_to_work",
+        "type": "select",
+        "label": "Right to work",
+        "name": "right_to_work",
+        "required": true,
+        "options": [
+          {
+            "label": "Yes",
+            "value": "yes"
+          },
+          {
+            "label": "I would need sponsorship",
+            "value": "sponsorship"
+          },
+          {
+            "label": "Not sure",
+            "value": "unsure"
+          }
+        ],
+        "position": 6
+      },
+      {
+        "id": "consent",
+        "type": "consent",
+        "label": "I agree to share this application with the employer named on this job, kept for 180 days",
+        "name": "consent",
+        "required": true,
+        "link": "/candidate-privacy",
+        "position": 7
+      }
+    ]
+  },
+  {
+    "slug": "listing-report",
+    "name": "Report a job",
+    "settings": {
+      "store_submissions": true,
+      "retention_days": 365,
+      "enable_captcha": false,
+      "confirmation_email": false,
+      "success_message": "Thank you. We will look into it.",
+      "no_ip": true
+    },
+    "fields": [
+      {
+        "id": "path",
+        "type": "hidden",
+        "label": "Entry path",
+        "name": "path",
+        "required": false,
+        "hidden": {
+          "source": "param",
+          "param": "entry"
+        },
+        "position": 0
+      },
+      {
+        "id": "reason",
+        "type": "select",
+        "label": "What is wrong?",
+        "name": "reason",
+        "required": true,
+        "options": [
+          {
+            "label": "Misleading",
+            "value": "misleading"
+          },
+          {
+            "label": "Scam",
+            "value": "scam"
+          },
+          {
+            "label": "Discriminatory",
+            "value": "discriminatory"
+          },
+          {
+            "label": "Expired",
+            "value": "expired"
+          },
+          {
+            "label": "Something else",
+            "value": "other"
+          }
+        ],
+        "position": 1
+      },
+      {
+        "id": "details",
+        "type": "textarea",
+        "label": "Details",
+        "name": "details",
+        "required": true,
+        "position": 2
+      },
+      {
+        "id": "email",
+        "type": "email",
+        "label": "Your email",
+        "name": "email",
+        "required": false,
+        "position": 3
+      }
+    ]
+  },
+  {
+    "slug": "contact",
+    "name": "Contact us",
+    "settings": {
+      "store_submissions": true,
+      "retention_days": 365,
+      "enable_captcha": false,
+      "confirmation_email": false,
+      "success_message": "Thank you. We will reply shortly.",
+      "no_ip": true
+    },
+    "fields": [
+      {
+        "id": "name",
+        "type": "text",
+        "label": "Name",
+        "name": "name",
+        "required": true,
+        "position": 0
+      },
+      {
+        "id": "email",
+        "type": "email",
+        "label": "Email",
+        "name": "email",
+        "required": true,
+        "position": 1
+      },
+      {
+        "id": "message",
+        "type": "textarea",
+        "label": "Message",
+        "name": "message",
+        "required": true,
+        "position": 2
+      },
+      {
+        "id": "consent",
+        "type": "consent",
+        "label": "I agree to be contacted about this request",
+        "name": "consent",
+        "required": true,
+        "link": "/privacy",
+        "position": 3
+      }
+    ]
+  }
+]
