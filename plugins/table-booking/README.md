@@ -56,6 +56,7 @@ The booking pages use these sections, filled by the plugin on the pages above. T
 - `tb_notice`: a short message with a link back, for a booking that is not found, an ended hold or a booking too close to its time.
 - `booking_widget`: a date and party search you can place on any page; it opens `/p/table-booking/slots`.
 - `space_cards`: a listing of the published `space` entries, each with an "Ask about a date" button to `/enquire`.
+- `experience_cards`: a listing of the published `experience` entries, each with the lowest price ("From €65 per guest"), the party size, the length, the first photo and a "Book this" button to `/reserve?exp=<code>`. An entry without a valid `code` is not listed. It reads entries only, so a page that carries it stays cached.
 - `tb_enquire_button`: a button to `/enquire` (the `label` prop sets its text; the `space` prop, the slug of a space entry, prefills that space).
 - `tb_gift_buy`, `tb_gift_thanks`, `tb_gift_balance`, `tb_gift_card`: the gift card pages (buy, thanks, balance check and the printable card).
 - `giftcard_cta`: a banner with a "Buy a gift card" button to `/gift-cards` (the `title`, `text` and `label` props set its words); it needs no host calls, so any page can carry it.
