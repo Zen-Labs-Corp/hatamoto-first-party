@@ -248,3 +248,64 @@ func TestReadQueryAcceptsMapView(t *testing.T) {
 		t.Error("view parsing")
 	}
 }
+
+func TestSearchViewRatings(t *testing.T) {
+	res := searchResult{Total: 3, Rows: []searchRow{
+		{Name: "A", RatingAvg: f64p(4.26), RatingCount: 1234},
+		{Name: "B", RatingCount: 0},
+		{Name: "C", RatingAvg: f64p(1), RatingCount: 2},
+	}}
+	off := viewSpec(t, nil)
+	for i, c := range cardsOf(searchView("/p", off, readQuery(nil, off, nil), res, nil, nil, false, defaultSettings(), false)) {
+		for _, k := range []string{"rating", "stars", "rating_count", "no_reviews"} {
+			if _, ok := c[k]; ok {
+				t.Errorf("card %d has %q without the ratings prop", i, k)
+			}
+		}
+	}
+	on := viewSpec(t, map[string]any{"ratings": true})
+	c := cardsOf(searchView("/p", on, readQuery(nil, on, nil), res, nil, nil, false, defaultSettings(), false))
+	if c[0]["rating"] != "4.3" || c[0]["stars"] != "★★★★☆" || c[0]["rating_count"] != "(1,234)" {
+		t.Errorf("rated card = %v", c[0])
+	}
+	if _, ok := c[1]["rating"]; ok || c[1]["no_reviews"] != "No reviews yet" {
+		t.Errorf("unrated card = %v", c[1])
+	}
+	if c[2]["stars"] != "★☆☆☆☆" {
+		t.Errorf("stars = %v", c[2]["stars"])
+	}
+	html := renderSection(t, "listing_search", map[string]any{"lst": map[string]any{"action": "/p", "cards": c}})
+	for _, want := range []string{`<p class="lst-rating" aria-label="4.3 / 5">★★★★☆ 4.3 (1,234)</p>`, `<p class="lst-rating">No reviews yet</p>`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %s:\n%s", want, html)
+		}
+	}
+}
+
+func f64p(v float64) *float64 { return &v }
+
+func TestSearchViewRankingLink(t *testing.T) {
+	res := searchResult{Total: 0}
+	spec := viewSpec(t, nil)
+	if v := searchView("/p", spec, readQuery(nil, spec, nil), res, nil, nil, false, defaultSettings(), false); v["ranking_href"] != nil || v["ranking_text"] != nil {
+		t.Errorf("link without the prop: %v", v)
+	}
+	for _, bad := range []any{"//evil.example/x", "https://evil.example", "/a?b=1", "/a#b", "no-slash", 5.0} {
+		spec = viewSpec(t, map[string]any{"text": map[string]any{"ranking_path": bad}})
+		if v := searchView("/p", spec, readQuery(nil, spec, nil), res, nil, nil, false, defaultSettings(), false); v["ranking_href"] != nil {
+			t.Errorf("accepted %v", bad)
+		}
+	}
+	spec = viewSpec(t, map[string]any{"text": map[string]any{"ranking_path": "/how-we-rank", "ranking": "How we rank"}})
+	v := searchView("/p", spec, readQuery(nil, spec, nil), res, nil, nil, false, defaultSettings(), false)
+	if v["ranking_href"] != "/how-we-rank" || v["ranking_text"] != "How we rank" {
+		t.Errorf("view = %v", v)
+	}
+	html := renderSection(t, "listing_search", map[string]any{"lst": v})
+	if !strings.Contains(html, `<a class="lst-ranking" href="/how-we-rank">How we rank</a>`) {
+		t.Errorf("html = %s", html)
+	}
+	if strings.Contains(renderSection(t, "listing_search", map[string]any{"lst": sampleLst()}), "lst-ranking") {
+		t.Error("ranking link without the view keys")
+	}
+}

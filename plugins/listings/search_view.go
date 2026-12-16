@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"math"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -60,11 +62,24 @@ func searchView(path string, spec searchSpec, q searchQuery, res searchResult, h
 	view["views"] = views
 	cards := make([]map[string]any, 0, len(res.Rows))
 	for _, r := range res.Rows {
-		cards = append(cards, cardView(r, spec, archive))
+		c := cardView(r, spec, archive)
+		if q.Near != nil {
+			nearView(c, r, spec, *q.Near, s)
+		}
+		cards = append(cards, c)
 	}
 	view["cards"] = cards
 	if p := pagerView(path, spec, q, res.Total, t); p != nil {
 		view["pager"] = p
+	}
+	if spec.RankingPath != "" && t["ranking"] != "" {
+		view["ranking_href"], view["ranking_text"] = spec.RankingPath, t["ranking"]
+	}
+	if spec.NearMe && hasMap && t["near"] != "" {
+		view["near_button"], view["near_label"], view["near_value"] = true, t["near"], ""
+		if q.Near != nil {
+			view["near_value"] = nearText(*q.Near)
+		}
 	}
 	if res.Total == 0 {
 		view["none_text"] = t["none"]
@@ -86,7 +101,12 @@ func hrefFor(path string, spec searchSpec, q searchQuery, drop string) string {
 			v.Set(f.Key, val)
 		}
 	}
-	if q.Sort != "" && q.Sort != spec.Sort {
+	if q.Near != nil {
+		v.Set("near", nearText(*q.Near))
+		if q.Sort != "" && q.Sort != "distance" { // with a point the nearest is the default
+			v.Set("sort", q.Sort)
+		}
+	} else if q.Sort != "" && q.Sort != spec.Sort {
 		v.Set("sort", q.Sort)
 	}
 	if q.View == "list" || q.View == "map" {
@@ -114,9 +134,9 @@ func filterViews(spec searchSpec, q searchQuery, areas []option) []map[string]an
 			opts = areas
 		}
 		m := map[string]any{"key": f.Key, "label": f.Label, "any_label": anyLabel, "value": val,
-			"kind_select": f.Kind != "bool" && (f.Key == "area" || len(f.Options) > 0 || (f.Auto && f.Kind == "select")),
-			"kind_bool":   f.Kind == "bool", "checked": f.Kind == "bool" && val == "1"}
-		m["kind_number"] = f.Kind != "bool" && !m["kind_select"].(bool)
+			"kind_select": f.Kind != "bool" && f.Kind != "claimed" && (f.Key == "area" || f.Kind == "ref_any" || len(f.Options) > 0 || (f.Auto && f.Kind == "select")),
+			"kind_bool":   f.Kind == "bool" || f.Kind == "claimed", "checked": (f.Kind == "bool" || f.Kind == "claimed") && val == "1"}
+		m["kind_number"] = f.Kind != "bool" && f.Kind != "claimed" && !m["kind_select"].(bool)
 		if f.Step != "" {
 			m["step"] = f.Step
 		}
@@ -138,6 +158,14 @@ func filterViews(spec searchSpec, q searchQuery, areas []option) []map[string]an
 				om["p"] = o.Parent
 			}
 			os = append(os, om)
+		}
+		if f.Kind == "ref_any" && strings.Contains(val, ",") && !slices.ContainsFunc(opts, func(o option) bool { return o.Text == val }) {
+			// A link may carry several ids; the select shows them as one extra choice.
+			var names []string
+			for _, id := range strings.Split(val, ",") {
+				names = append(names, optionLabel(opts, id))
+			}
+			os = append(os, map[string]any{"v": val, "l": strings.Join(names, ", "), "sel": true})
 		}
 		m["options"] = os
 		out = append(out, m)
@@ -164,6 +192,9 @@ func cardView(r searchRow, spec searchSpec, archive bool) map[string]any {
 	}
 	if r.PriceMinor != nil && r.PreviousPriceMinor != nil && *r.PreviousPriceMinor > *r.PriceMinor {
 		c["reduced"] = t["reduced"]
+	}
+	if spec.Ratings {
+		ratingView(c, r, t)
 	}
 	switch {
 	case archive:
@@ -299,5 +330,32 @@ func alertView(key []byte, path string, spec searchSpec, q searchQuery, areas []
 		"summary": t["alert"], "email_label": t["alert_email"], "daily": t["alert_daily"], "instant": t["alert_instant"],
 		"create": t["alert_create"], "note": t["alert_note"], "title": alertTitle(spec, q, areas, s),
 		"instant_on": s.AlertFrequency == "instant", "daily_on": s.AlertFrequency != "instant",
+	}
+}
+
+// ratingView adds the rating of a card: the average with its stars and the
+// number of reviews, or the "no reviews" word for an unrated entry.
+func ratingView(c map[string]any, r searchRow, t map[string]string) {
+	if r.RatingCount <= 0 || r.RatingAvg == nil {
+		c["no_reviews"] = t["no_reviews"]
+		return
+	}
+	avg := math.Min(5, math.Max(0, *r.RatingAvg))
+	full := int(math.Round(avg))
+	c["rating"] = strconv.FormatFloat(avg, 'f', 1, 64)
+	c["stars"] = strings.Repeat("★", full) + strings.Repeat("☆", 5-full)
+	c["rating_count"] = strings.ReplaceAll(t["rating_count"], "{n}", groupDigits(r.RatingCount))
+}
+
+// nearView adds the distance of a card, measured to the public point of the
+// entry, so the number never reveals a precision the entry does not publish.
+// The stored point is not put in the view.
+func nearView(c map[string]any, r searchRow, spec searchSpec, near [2]float64, s settings) {
+	if r.Lat == nil || r.Lng == nil {
+		return
+	}
+	lat, lng, _ := publicPoint(r.ID, *r.Lat, *r.Lng, r.Precision, s.AreaRadiusM)
+	if d := distanceText(greatCircleM(near[0], near[1], lat, lng), spec); d != "" {
+		c["distance"] = d
 	}
 }

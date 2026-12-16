@@ -16,16 +16,24 @@ var genericLD = map[string]bool{"": true, "Thing": true, "WebPage": true, "ItemP
 
 // ldRow is the part of an index row the structured data reads.
 type ldRow struct {
-	PriceMinor *int64   `json:"price_minor"`
-	Currency   string   `json:"currency"`
-	Status     string   `json:"status"`
-	ListedAt   string   `json:"listed_at"`
-	Latitude   *float64 `json:"latitude"`
-	Longitude  *float64 `json:"longitude"`
-	Precision  string   `json:"precision"`
-	Period     any      `json:"period"`
-	Qualifier  any      `json:"qualifier"`
+	PriceMinor  *int64   `json:"price_minor"`
+	Currency    string   `json:"currency"`
+	Status      string   `json:"status"`
+	ListedAt    string   `json:"listed_at"`
+	Latitude    *float64 `json:"latitude"`
+	Longitude   *float64 `json:"longitude"`
+	Precision   string   `json:"precision"`
+	Period      any      `json:"period"`
+	Qualifier   any      `json:"qualifier"`
+	LD          *entryLD `json:"ld"` // schema type and opening hours kept at index time
+	RatingAvg   *float64 `json:"rating_avg"`
+	RatingCount int      `json:"rating_count"`
 }
+
+// maxLDReviews is the most review items a document may carry. This plugin
+// stores no review text, so it emits none; the reviews feature adds them from
+// its own table, up to this cap.
+const maxLDReviews = 5
 
 // enrichListing makes the document of an indexed entry a RealEstateListing
 // (a document with a specific @type keeps it and only gains the Offer)
@@ -54,7 +62,8 @@ func enrichListing(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 	var a argList
 	sql := `SELECT jsonb_build_object('price_minor', price_minor, 'currency', currency, 'status', status, 'listed_at', listed_at,
  'latitude', latitude, 'longitude', longitude, 'precision', location_precision,
- 'period', facets -> ` + a.add(s.attr("price_period_attr")) + `::text, 'qualifier', facets -> ` + a.add(s.attr("price_qualifier_attr")) + `::text)
+ 'period', facets -> ` + a.add(s.attr("price_period_attr")) + `::text, 'qualifier', facets -> ` + a.add(s.attr("price_qualifier_attr")) + `::text,
+ 'ld', ld, 'rating_avg', rating_avg, 'rating_count', rating_count)
  FROM lst_entries WHERE entity_id = ` + a.add(d.Entity.ID) + `::text AND published AND ` + statusCond(s.HiddenStatuses, true).Build(&a)
 	var r ldRow
 	if dbJSON(sql, &r, a.args...) != nil || r.ListedAt == "" {
@@ -69,10 +78,31 @@ func enrichListing(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 			doc[key] = v
 		}
 	}
+	extras := func() {
+		if r.LD != nil && len(r.LD.Hours) > 0 {
+			add("openingHoursSpecification", hoursLD(r.LD.Hours))
+		}
+		if r.RatingCount >= 1 && r.RatingAvg != nil {
+			add("aggregateRating", map[string]any{"@type": "AggregateRating", "ratingValue": math.Round(*r.RatingAvg*10) / 10,
+				"reviewCount": r.RatingCount, "bestRating": 5, "worstRating": 1})
+		}
+	}
 	if specific {
 		if offer := offerFor(r, doc, s); offer != nil {
 			add("offers", offer)
 		}
+		extras()
+		d.Doc = doc
+		return d, nil
+	}
+	if r.LD != nil && r.LD.Type != "" {
+		// A typed entry is that type, not a property listing: no posting date
+		// and no place; an Offer only when it has a price.
+		doc["@type"] = r.LD.Type
+		if offer := offerFor(r, doc, s); offer != nil {
+			add("offers", offer)
+		}
+		extras()
 		d.Doc = doc
 		return d, nil
 	}
@@ -91,8 +121,22 @@ func enrichListing(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 		add("contentLocation", map[string]any{"@type": "Place",
 			"geo": map[string]any{"@type": "GeoCoordinates", "latitude": lat, "longitude": lng}})
 	}
+	extras()
 	d.Doc = doc
 	return d, nil
+}
+
+// hoursLD is the openingHoursSpecification list of the stored hours rows.
+func hoursLD(rows []hoursRow) []any {
+	out := make([]any, 0, len(rows))
+	for _, h := range rows {
+		days := make([]any, 0, len(h.Days))
+		for _, d := range h.Days {
+			days = append(days, d)
+		}
+		out = append(out, map[string]any{"@type": "OpeningHoursSpecification", "dayOfWeek": days, "opens": h.Opens, "closes": h.Closes})
+	}
+	return out
 }
 
 // offerFor is the Offer of a row, nil without a price or for a price on request.

@@ -26,11 +26,14 @@ type cond struct {
 
 // searchSQL is the filter of one search section, ready to become statements.
 type searchSQL struct {
-	Base  []cond // hidden, archived and fixed: never dropped
-	User  []cond // one per active visitor filter, q first, then the spec order
-	Order string // chosen from a fixed map by sort id, never from input
-	cols  [5]string
-	deps  map[string][]string // parent filter key -> its dependents' keys
+	Base  []cond      // hidden, archived and fixed: never dropped
+	User  []cond      // one per active visitor filter, q first, then the spec order
+	Order string      // chosen from a fixed map by sort id, never from input
+	Near  *[2]float64 // visitor point: adds the dist column the distance order reads
+	// Radius is the area radius in metres the public point is computed with.
+	Radius int
+	cols   [5]string
+	deps   map[string][]string // parent filter key -> its dependents' keys
 }
 
 // orders are the sort clauses by id. The tiebreak keeps pages stable.
@@ -39,6 +42,9 @@ var orders = map[string]string{
 	"oldest":     "listed_at ASC, entity_id",
 	"price_asc":  "price_minor ASC NULLS LAST, entity_id",
 	"price_desc": "price_minor DESC NULLS LAST, entity_id",
+	"rating":     "rating_avg DESC NULLS LAST, rating_count DESC, entity_id",
+	"reviews":    "rating_count DESC, rating_avg DESC NULLS LAST, entity_id",
+	"distance":   "dist ASC NULLS LAST, entity_id",
 }
 
 const archiveNewest = "COALESCE(price_changed_at, listed_at) DESC, entity_id"
@@ -78,8 +84,8 @@ func statusCond(list []string, not bool) cond {
 
 // buildSearch turns the spec and the accepted query into conditions.
 func buildSearch(spec searchSpec, q searchQuery, s settings, archive bool) searchSQL {
-	b := searchSQL{Order: orders["newest"]}
-	if o, ok := orders[q.Sort]; ok {
+	b := searchSQL{Order: orders["newest"], Near: q.Near, Radius: s.AreaRadiusM}
+	if o, ok := orders[q.Sort]; ok && (q.Sort != "distance" || q.Near != nil) {
 		b.Order = o
 	}
 	if archive && (q.Sort == "newest" || q.Sort == "") {
@@ -115,12 +121,22 @@ func buildSearch(spec searchSpec, q searchQuery, s settings, archive bool) searc
 	}
 	if q.Q != "" {
 		cols := b.cols[:3]
+		fields := spec.QFields
 		pattern := "%" + likeEscape(q.Q) + "%"
 		b.User = append(b.User, cond{Key: "q", Build: func(a *argList) string {
 			p := a.add(pattern)
-			parts := make([]string, len(cols))
-			for i, c := range cols {
-				parts[i] = "COALESCE(facets ->> " + a.add(c) + "::text, '') ILIKE " + p + `::text ESCAPE '\'`
+			var parts []string
+			for _, f := range qFieldsOrDefault(fields) {
+				switch f {
+				case "address":
+					for _, c := range cols {
+						parts = append(parts, "COALESCE(facets ->> "+a.add(c)+"::text, '') ILIKE "+p+`::text ESCAPE '\'`)
+					}
+				case "name":
+					parts = append(parts, "name ILIKE "+p+`::text ESCAPE '\'`)
+				case "text":
+					parts = append(parts, "search_text ILIKE "+p+`::text ESCAPE '\'`)
+				}
 			}
 			return "(" + strings.Join(parts, " OR ") + ")"
 		}})
@@ -179,6 +195,14 @@ func nestDoc(attr string, v any) map[string]any {
 	return doc
 }
 
+// qFieldsOrDefault is the q_fields of a spec; a replayed alert may carry none.
+func qFieldsOrDefault(f []string) []string {
+	if len(f) == 0 {
+		return []string{"address"}
+	}
+	return f
+}
+
 // filterCond is the condition of one accepted filter value.
 func filterCond(f filterSpec, v string) (cond, bool) {
 	c := cond{Key: f.Key}
@@ -194,7 +218,36 @@ func filterCond(f filterSpec, v string) (cond, bool) {
 		}
 		c.Build = func(a *argList) string { return "price_minor " + op + " " + a.add(units*100) + "::bigint" }
 	case f.Key == "area":
+		if f.Descendants {
+			c.Build = func(a *argList) string {
+				e := a.add(v)
+				return "(area_id = " + e + "::text OR ancestors @> ARRAY[" + e + "::text])"
+			}
+			break
+		}
 		c.Build = func(a *argList) string { return "area_id = " + a.add(v) + "::text" }
+	case f.Kind == "rating_min":
+		c.Build = func(a *argList) string { return "(rating_count > 0 AND rating_avg >= " + a.add(v) + "::text::numeric)" }
+	case f.Kind == "claimed":
+		c.Build = func(*argList) string { return "claimed" }
+	case f.Kind == "ref_any":
+		ids := strings.Split(v, ",")
+		if len(ids) > maxRefValues {
+			return c, false
+		}
+		for _, id := range ids {
+			if !entryIDRe.MatchString(id) {
+				return c, false
+			}
+		}
+		list := "{" + v + "}" // ids hold no comma, quote or brace
+		c.Build = func(a *argList) string {
+			e := a.add(list)
+			if f.Descendants {
+				return "(refs && " + e + "::text[] OR ancestors && " + e + "::text[])"
+			}
+			return "refs && " + e + "::text[]"
+		}
 	case f.Kind == "bool":
 		c.Build = func(a *argList) string { return facetRef(a, f.Attr, false) + " = 'true'::jsonb" }
 	case f.Kind == "range" || f.Kind == "max":
@@ -244,14 +297,19 @@ func (b searchSQL) pageSQL(limit, offset int) (string, []any) {
 		col[i] = a.add(c)
 	}
 	lim, off := a.add(limit), a.add(offset)
+	from, point := "lst_entries", ""
+	if b.Near != nil {
+		from, point = b.geoRows(&a), ", 'lat', x.lat, 'lng', x.lng, 'precision', x.location_precision"
+	}
 	sql := `SELECT jsonb_build_object(
  'total', (SELECT count(*) FROM lst_entries WHERE ` + w + `),
  'rows', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', x.entity_id, 'name', x.name, 'status', x.status,
     'price_minor', x.price_minor, 'previous_price_minor', x.previous_price_minor, 'currency', x.currency,
     'path', x.path, 'photo', x.photo, 'area_id', x.area_id,
     'address', x.facets -> ` + col[0] + `::text, 'town', x.facets -> ` + col[1] + `::text, 'postcode', x.facets -> ` + col[2] + `::text,
-    'qualifier', x.facets -> ` + col[3] + `::text, 'period', x.facets -> ` + col[4] + `::text) ORDER BY ` + qualify(b.Order, "x") + `)
-  FROM (SELECT * FROM lst_entries WHERE ` + w + ` ORDER BY ` + b.Order + ` LIMIT ` + lim + `::int OFFSET ` + off + `::int) x), '[]'::jsonb))`
+    'qualifier', x.facets -> ` + col[3] + `::text, 'period', x.facets -> ` + col[4] + `::text,
+    'rating_avg', x.rating_avg, 'rating_count', x.rating_count` + point + `) ORDER BY ` + qualify(b.Order, "x") + `)
+  FROM (SELECT * FROM ` + from + ` WHERE ` + w + ` ORDER BY ` + b.Order + ` LIMIT ` + lim + `::int OFFSET ` + off + `::int) x), '[]'::jsonb))`
 	return sql, a.args
 }
 
@@ -264,14 +322,44 @@ func (b searchSQL) mapSQL(limit int) (string, []any) {
 	var a argList
 	w := where(&a, b.Base, b.User)
 	lim := a.add(limit)
+	geo := b.geoRows(&a)
 	sql := `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', x.entity_id, 'path', x.path, 'price_minor', x.price_minor,
     'currency', x.currency, 'precision', x.location_precision, 'lat', x.lat, 'lng', x.lng) ORDER BY ` + qualify(b.Order, "x") + `), '[]'::jsonb)
-FROM (SELECT * FROM (SELECT e.*,
-    CASE WHEN e.latitude IS NOT NULL AND e.longitude IS NOT NULL THEN e.latitude ELSE g.latitude END AS lat,
-    CASE WHEN e.latitude IS NOT NULL AND e.longitude IS NOT NULL THEN e.longitude ELSE g.longitude END AS lng
-  FROM lst_entries e LEFT JOIN lst_geocode g ON e.address_hash <> '' AND g.address_hash = e.address_hash) j
+FROM (SELECT * FROM ` + geo + `
   WHERE ` + w + ` AND j.lat IS NOT NULL AND j.lng IS NOT NULL ORDER BY ` + b.Order + ` LIMIT ` + lim + `::int) x`
 	return sql, a.args
+}
+
+// geoRows is the aliased (j) set of entries with their point, the manual pair
+// when both coordinates are set, else the cached geocode pair. With a visitor
+// point it also has dist, a flat-earth distance in degrees that only orders
+// rows (no row shows it); rows without a point have a NULL dist. The distance
+// is to the public point the cards show (publicPoint in privacy.go, repeated
+// here in SQL: grid cell centre plus the sha256(id) offset), never to the
+// stored point of an area-precision entry, so the order matches the shown
+// distances and cannot be probed for the hidden point.
+func (b searchSQL) geoRows(a *argList) string {
+	const rows = `(SELECT e.*,
+    CASE WHEN e.latitude IS NOT NULL AND e.longitude IS NOT NULL THEN e.latitude ELSE g.latitude END AS lat,
+    CASE WHEN e.latitude IS NOT NULL AND e.longitude IS NOT NULL THEN e.longitude ELSE g.longitude END AS lng
+  FROM lst_entries e LEFT JOIN lst_geocode g ON e.address_hash <> '' AND g.address_hash = e.address_hash) j`
+	if b.Near == nil {
+		return rows
+	}
+	la, ln, r := a.add(b.Near[0])+"::float8", a.add(b.Near[1])+"::float8", a.add(b.Radius)+"::float8"
+	m := strconv.FormatFloat(metresPerDegree, 'f', -1, 64)
+	cosOf := func(lat string) string { return "greatest(cos(radians(" + lat + ")), 0.01)" } // lngScale
+	return `(SELECT j.*, sqrt(power(CASE WHEN j.location_precision = 'exact' THEN j.lat ELSE p4.lat END - ` + la + `, 2)
+    + power((CASE WHEN j.location_precision = 'exact' THEN j.lng ELSE p4.lng END - ` + ln + `) * cos(radians(` + la + `)), 2)) AS dist
+  FROM ` + rows + `
+  CROSS JOIN LATERAL (SELECT sha256(convert_to(j.entity_id, 'UTF8')) AS h) p0
+  CROSS JOIN LATERAL (SELECT (floor(j.lat / (` + r + ` / ` + m + `)) + 0.5) * (` + r + ` / ` + m + `) AS lat) p1
+  CROSS JOIN LATERAL (SELECT (floor(j.lng / (` + r + ` / (` + m + ` * ` + cosOf("p1.lat") + `))) + 0.5) * (` + r + ` / (` + m + ` * ` + cosOf("p1.lat") + `)) AS lng,
+    (get_byte(p0.h, 0) * 256 + get_byte(p0.h, 1)) / 65536.0 * 2 * pi() AS ang,
+    (get_byte(p0.h, 2) * 256 + get_byte(p0.h, 3)) / 65536.0 * ` + r + ` / 4 AS d) p2
+  CROSS JOIN LATERAL (SELECT least(90, greatest(-90, p1.lat + p2.d * cos(p2.ang) / ` + m + `)) AS lat) p3
+  CROSS JOIN LATERAL (SELECT p2.lng + p2.d * sin(p2.ang) / (` + m + ` * ` + cosOf("p3.lat") + `) AS lng,
+    p3.lat AS lat) p4) j`
 }
 
 // qualify prefixes the columns of an order clause with a table alias.
@@ -311,20 +399,25 @@ func (b searchSQL) widenSQL() (string, []any) {
 // searchRow is one result row as pageSQL returns it. Address, Town,
 // Postcode, Qualifier and Period are raw facet values.
 type searchRow struct {
-	ID                 string `json:"id"`
-	Name               string `json:"name"`
-	Status             string `json:"status"`
-	PriceMinor         *int64 `json:"price_minor"`
-	PreviousPriceMinor *int64 `json:"previous_price_minor"`
-	Currency           string `json:"currency"`
-	Path               string `json:"path"`
-	Photo              string `json:"photo"`
-	AreaID             string `json:"area_id"`
-	Address            any    `json:"address"`
-	Town               any    `json:"town"`
-	Postcode           any    `json:"postcode"`
-	Qualifier          any    `json:"qualifier"`
-	Period             any    `json:"period"`
+	ID                 string   `json:"id"`
+	Name               string   `json:"name"`
+	Status             string   `json:"status"`
+	PriceMinor         *int64   `json:"price_minor"`
+	PreviousPriceMinor *int64   `json:"previous_price_minor"`
+	Currency           string   `json:"currency"`
+	Path               string   `json:"path"`
+	Photo              string   `json:"photo"`
+	AreaID             string   `json:"area_id"`
+	Address            any      `json:"address"`
+	Town               any      `json:"town"`
+	Postcode           any      `json:"postcode"`
+	Qualifier          any      `json:"qualifier"`
+	Period             any      `json:"period"`
+	RatingAvg          *float64 `json:"rating_avg"`
+	RatingCount        int      `json:"rating_count"`
+	Lat                *float64 `json:"lat"` // only with a visitor point; never shown
+	Lng                *float64 `json:"lng"`
+	Precision          string   `json:"precision"`
 }
 
 // searchResult is the document pageSQL answers.

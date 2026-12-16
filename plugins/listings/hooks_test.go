@@ -148,15 +148,25 @@ func TestHookDeleted(t *testing.T) {
 	}
 }
 
+const referencedSQL = `SELECT to_jsonb(EXISTS (SELECT 1 FROM lst_entries WHERE refs @> ARRAY[$1::text] OR ancestors @> ARRAY[$1::text]))`
+
+// notReferenced answers the reference check with false.
+func notReferenced(c call) (string, error) { return "false", nil }
+
 const dropMapPageSQL = "DELETE FROM lst_map_pages WHERE entity_id = $1"
 
 // TestHookOtherTypesOnlyForgetTheMapPage: an entry of another type costs the
-// settings read and one lst_map_pages delete, never an entity read.
+// settings read, one lst_map_pages delete and one reference check, never an entity read.
 func TestHookOtherTypesOnlyForgetTheMapPage(t *testing.T) {
 	for _, hook := range []sdk.Action[sdk.EntityEvent]{sdk.EntityCreated, sdk.EntityPublished, sdk.EntityUpdated, sdk.EntityDeleted} {
 		h := hostWith(t, map[string]string{"e1": publishedEntry})
+		h.answer = notReferenced
 		fire(t, hook, event("e1", "article", "published"))
-		if len(h.calls) != 1 || h.calls[0].sql != dropMapPageSQL || h.calls[0].args[0] != "e1" {
+		wantCalls := 2
+		if hook == sdk.EntityDeleted {
+			wantCalls = 1 // a delete only forgets the map page
+		}
+		if len(h.calls) != wantCalls || h.calls[0].sql != dropMapPageSQL || h.calls[0].args[0] != "e1" {
 			t.Errorf("%s: calls = %+v", hook.Name, h.calls)
 		}
 		if len(h.entityCalls) != 0 || len(h.logs) != 0 || len(h.kvCalls) != 0 {
@@ -177,10 +187,12 @@ func TestHookEmptyIDDoesNothing(t *testing.T) {
 func TestHookConfiguredTypes(t *testing.T) {
 	h := hostWith(t, map[string]string{"e1": `{"id":"e1","schema_slug":"offer","status":"published"}`})
 	h.settings = `{"schema_slugs":"offer"}`
+	h.answer = notReferenced
 	fire(t, sdk.EntityCreated, event("e1", "offer", "published"))
 	fire(t, sdk.EntityCreated, event("e2", "listing", "published"))
-	// e1 is upserted; e2 is of a type that is not indexed and only loses its map page
-	if len(h.calls) != 2 || h.calls[0].sql != upsertSQL || h.calls[1].sql != dropMapPageSQL || h.calls[1].args[0] != "e2" {
+	// e1 is upserted; e2 is of a type that is not indexed: it loses its map page and is checked for references
+	if len(h.calls) != 3 || h.calls[0].sql != upsertSQL || h.calls[1].sql != dropMapPageSQL || h.calls[1].args[0] != "e2" ||
+		h.calls[2].sql != referencedSQL {
 		t.Fatalf("calls = %+v", h.calls)
 	}
 }

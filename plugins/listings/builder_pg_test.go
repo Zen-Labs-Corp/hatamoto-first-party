@@ -149,3 +149,28 @@ func TestPGPayRow(t *testing.T) {
 		t.Error("an unknown entry must not be read")
 	}
 }
+
+func TestPGBuilderByRef(t *testing.T) {
+	e := builderFixture(t)
+	// l1 is in category c1 (child of c0) and area A1; l2 in c1; l3 in c2 (child of c0); l4 in c0.
+	seed(t, e, `UPDATE lst_entries SET refs = '{A1,c1}', ancestors = '{c0}' WHERE entity_id = 'l1'`)
+	seed(t, e, `UPDATE lst_entries SET refs = '{A1,c1}', ancestors = '{c0}' WHERE entity_id = 'l2'`)
+	seed(t, e, `UPDATE lst_entries SET refs = '{A2,c2}', ancestors = '{c0}' WHERE entity_id = 'l3'`)
+	seed(t, e, `UPDATE lst_entries SET refs = '{A2,c0}' WHERE entity_id = 'l4'`)
+	seed(t, e, `UPDATE lst_entries SET refs = '{c1}' WHERE entity_id = 'l6'`) // archived: never listed
+	wantIDs(t, "descendants", builderIDs(t, "", "by_ref", map[string]any{"entry": "c0"}), "l1", "l2", "l3", "l4")
+	wantIDs(t, "no descendants", builderIDs(t, "", "by_ref", map[string]any{"entry": "c0", "descendants": "0"}), "l4")
+	wantIDs(t, "leaf", builderIDs(t, "", "by_ref", map[string]any{"entry": "c1", "attr": "categories"}), "l1", "l2")
+	wantIDs(t, "entry from the page", builderIDs(t, "c2", "by_ref", nil), "l3")
+	wantIDs(t, "limit", builderIDs(t, "", "by_ref", map[string]any{"entry": "c0", "limit": 2.0}), "l1", "l2")
+	wantIDs(t, "market", builderIDs(t, "", "by_ref", map[string]any{"entry": "A1", "market": "rent"}))
+	wantIDs(t, "area attr", builderIDs(t, "", "by_ref", map[string]any{"entry": "A2", "attr": "area"}), "l3", "l4")
+	wantIDs(t, "wrong attr", builderIDs(t, "", "by_ref", map[string]any{"entry": "c0", "attr": "price"}))
+	wantIDs(t, "no entry", builderIDs(t, "", "by_ref", nil))
+	wantIDs(t, "placed_first is a no-op", builderIDs(t, "", "by_ref", map[string]any{"entry": "c0", "placed_first": "1"}), "l1", "l2", "l3", "l4")
+	for _, it := range askBuilder(t, sdk.BuilderDataRequest{Requests: []sdk.BuilderDataQuery{{ID: "q", Source: "ext.listings.by_ref", Params: map[string]any{"entry": "c0", "placed_first": true}}}}).Results[0].Items {
+		if _, ok := it.Attrs["placement"]; ok {
+			t.Error("placement attr without a placement source")
+		}
+	}
+}

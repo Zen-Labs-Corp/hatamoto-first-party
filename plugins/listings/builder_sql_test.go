@@ -15,7 +15,7 @@ func sqlFor(t *testing.T, name string, p sourceParams) (string, []any) {
 }
 
 func TestSourceSQLBase(t *testing.T) {
-	for _, name := range []string{"latest", "featured", "similar", "by_contact", "by_area", "archived"} {
+	for _, name := range []string{"latest", "featured", "similar", "by_contact", "by_area", "by_ref", "archived"} {
 		sql, args := sqlFor(t, name, sourceParams{Limit: 6, Entry: "e1"})
 		for _, want := range []string{"schema_slug IN (SELECT jsonb_array_elements_text(", "published", "@> to_jsonb(status)", "LIMIT $"} {
 			if !strings.Contains(sql, want) {
@@ -87,7 +87,7 @@ func TestSourceSQLSimilar(t *testing.T) {
 }
 
 func TestSourceSQLNotOK(t *testing.T) {
-	for _, name := range []string{"by_contact", "by_area", "similar", "nope", ""} {
+	for _, name := range []string{"by_contact", "by_area", "by_ref", "similar", "nope", ""} {
 		if _, _, ok := sourceSQL(name, sourceParams{Limit: 6}, defaultSettings()); ok {
 			t.Errorf("%q without an entry must not be ok", name)
 		}
@@ -96,7 +96,7 @@ func TestSourceSQLNotOK(t *testing.T) {
 
 func TestSourceSQLNoParamText(t *testing.T) {
 	p := sourceParams{Limit: 6, Market: "MARKETX", FilterAttr: "attrx", FilterValue: "VALUEX", Entry: "ENTRYX", TypeAttr: "typex"}
-	for _, name := range []string{"latest", "similar", "by_area", "archived"} {
+	for _, name := range []string{"latest", "similar", "by_area", "by_ref", "archived"} {
 		sql, _ := sqlFor(t, name, p)
 		for _, bad := range []string{"MARKETX", "attrx", "VALUEX", "ENTRYX", "typex", "withdrawn", "listing"} {
 			if strings.Contains(sql, bad) {
@@ -153,5 +153,44 @@ func TestReadParams(t *testing.T) {
 	}
 	if got := readParams(nil, 0, "bad id!").Entry; got != "" {
 		t.Errorf("bad entity id = %q", got)
+	}
+}
+
+func TestSourceSQLByRef(t *testing.T) {
+	sql, args := sqlFor(t, "by_ref", sourceParams{Limit: 6, Entry: "c1", Descendants: true})
+	if !strings.Contains(sql, "(x.refs @> ARRAY[$") || !strings.Contains(sql, "OR x.ancestors @> ARRAY[$") || !hasArg(args, "c1") {
+		t.Errorf("descendants: %s %v", sql, args)
+	}
+	sql, _ = sqlFor(t, "by_ref", sourceParams{Limit: 6, Entry: "c1"})
+	if strings.Contains(sql, "ancestors") || !strings.Contains(sql, "x.refs @> ARRAY[$") {
+		t.Errorf("no descendants: %s", sql)
+	}
+	for _, attr := range []string{"categories", "area", ""} {
+		if _, _, ok := sourceSQL("by_ref", sourceParams{Limit: 6, Entry: "c1", Attr: attr}, defaultSettings()); !ok {
+			t.Errorf("attr %q must be ok", attr)
+		}
+	}
+	if _, _, ok := sourceSQL("by_ref", sourceParams{Limit: 6, Entry: "c1", Attr: "price"}, defaultSettings()); ok {
+		t.Error("an attr that is no reference attribute must not be ok")
+	}
+	// placed_first changes nothing: there is no placement source yet.
+	a, _ := sqlFor(t, "by_ref", sourceParams{Limit: 6, Entry: "c1", PlacedFirst: true})
+	b, _ := sqlFor(t, "by_ref", sourceParams{Limit: 6, Entry: "c1"})
+	if a != b {
+		t.Error("placed_first changed the statement")
+	}
+}
+
+func TestReadParamsByRef(t *testing.T) {
+	p := readParams(map[string]any{"attr": "area", "descendants": "0", "placed_first": false, "entry": "c1"}, 0, "")
+	if p.Attr != "area" || p.Descendants || p.PlacedFirst || p.Entry != "c1" {
+		t.Errorf("params = %+v", p)
+	}
+	p = readParams(nil, 0, "page1")
+	if !p.Descendants || !p.PlacedFirst || p.Attr != "" || p.Entry != "page1" {
+		t.Errorf("defaults = %+v", p)
+	}
+	if p = readParams(map[string]any{"attr": "bad attr!", "descendants": "maybe"}, 0, ""); p.Attr != "" || !p.Descendants {
+		t.Errorf("bad values = %+v", p)
 	}
 }

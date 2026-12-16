@@ -1,8 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"testing"
 )
@@ -196,5 +198,210 @@ func TestPGSearchText(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM lst_entries`); n != 60 {
 		t.Fatal("table changed")
+	}
+}
+
+// dirFixture indexes four directory entries: l1 in area A3 (A3 < A2 < A1) with
+// three categories, the first below the category c0; l2 in A2; l3 in A1; l4
+// with no references.
+func dirFixture(t *testing.T) *pgEnvT {
+	t.Helper()
+	e := openPG(t)
+	row := func(id, name, area string, refs, ancestors []string, text string) entryRow {
+		var areaID *string
+		if area != "" {
+			areaID = &area
+		}
+		return entryRow{EntityID: id, SchemaSlug: "listing", Status: "open", Currency: "GBP", LocationPrecision: "area", Name: name,
+			Version: 1, Path: "/d/" + id, AreaID: areaID, Refs: refs, Ancestors: ancestors, SearchText: text,
+			Facets: map[string]any{"market": "sale"}}
+	}
+	err := upsertRows([]entryRow{
+		row("l1", "Harbour Cafe", "A3", []string{"A3", "c1", "c2", "c3"}, []string{"A2", "A1", "c0"}, "Fresh bread. Cafes Pubs Bars"),
+		row("l2", "Old Pub", "A2", []string{"A2", "c2"}, []string{"A1"}, "Ales. Pubs"),
+		row("l3", "Wine Bar", "A1", []string{"A1", "c3"}, nil, "Wine. Bars"),
+		row("l4", "Plain", "", nil, nil, ""),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed(t, e, `UPDATE lst_entries SET listed_at = now() - (substr(entity_id, 2)::int || ' hours')::interval`)
+	return e
+}
+
+func runDir(t *testing.T, props map[string]any, query map[string]string) []string {
+	t.Helper()
+	s := loadSettings()
+	spec := parseSpec(props, s)
+	for i, f := range spec.Filters {
+		if f.Kind == "ref_any" {
+			spec.Filters[i].Options = []option{{Text: "c0"}, {Text: "c1"}, {Text: "c2"}, {Text: "c3"}}
+		}
+	}
+	q := readQuery(query, spec, map[string]bool{"A1": true, "A2": true, "A3": true})
+	sql, args := buildSearch(spec, q, s, false).pageSQL(20, 0)
+	var res searchResult
+	if err := dbJSON(sql, &res, args...); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, r := range res.Rows {
+		ids = append(ids, r.ID)
+	}
+	return ids
+}
+
+// TestPGSearchDirectory: ref_any, area descendants and q_fields give the rows
+// of independent hand-written queries.
+func TestPGSearchDirectory(t *testing.T) {
+	e := dirFixture(t)
+	filters := func(fs ...map[string]any) map[string]any {
+		l := make([]any, len(fs))
+		for i, f := range fs {
+			l[i] = f
+		}
+		return map[string]any{"filters": l}
+	}
+	check := func(name string, props map[string]any, query map[string]string, where string) {
+		t.Helper()
+		got := runDir(t, props, query)
+		want := handIDs(t, e, where, "listed_at DESC, entity_id", 20, 0)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", name, got, want)
+		}
+	}
+	area := map[string]any{"key": "area"}
+	areaDesc := map[string]any{"key": "area", "descendants": true}
+	check("area equality", filters(area), map[string]string{"area": "A1"}, `area_id = 'A1'`)
+	check("area descendants", filters(areaDesc), map[string]string{"area": "A1"}, `area_id = 'A1' OR 'A1' = ANY(ancestors)`)
+	check("area leaf", filters(areaDesc), map[string]string{"area": "A3"}, `area_id = 'A3'`)
+	any1 := map[string]any{"key": "f1", "kind": "ref_any"}
+	check("one category", filters(any1), map[string]string{"f1": "c1"}, `'c1' = ANY(refs)`)
+	check("any of two", filters(any1), map[string]string{"f1": "c2,c3"}, `'c2' = ANY(refs) OR 'c3' = ANY(refs)`)
+	check("no descendants", filters(any1), map[string]string{"f1": "c0"}, `'c0' = ANY(refs)`)
+	check("descendants", filters(map[string]any{"key": "f1", "kind": "ref_any", "descendants": true}), map[string]string{"f1": "c0"}, `'c0' = ANY(refs) OR 'c0' = ANY(ancestors)`)
+	check("unknown id ignored", filters(any1), map[string]string{"f1": "c9"}, `true`)
+	check("q name", map[string]any{"q_fields": []any{"name"}}, map[string]string{"q": "harbour"}, `name ILIKE '%harbour%'`)
+	check("q text", map[string]any{"q_fields": []any{"text"}}, map[string]string{"q": "pubs"}, `search_text ILIKE '%pubs%'`)
+	check("q default misses name", nil, map[string]string{"q": "harbour"}, `false`)
+	check("q all", map[string]any{"q_fields": []any{"address", "name", "text"}}, map[string]string{"q": "wine"}, `name ILIKE '%wine%' OR search_text ILIKE '%wine%'`)
+}
+
+// TestPGSearchRating: rating and review orders put unrated rows last; rating_min
+// and claimed keep what a hand-written query keeps.
+func TestPGSearchRating(t *testing.T) {
+	e := dirFixture(t)
+	seed(t, e, `UPDATE lst_entries SET rating_avg = 4.8, rating_count = 3 WHERE entity_id = 'l1'`)
+	seed(t, e, `UPDATE lst_entries SET rating_avg = 4.3, rating_count = 21, claimed = true WHERE entity_id = 'l2'`)
+	seed(t, e, `UPDATE lst_entries SET rating_avg = 4.3, rating_count = 5 WHERE entity_id = 'l3'`)
+	props := map[string]any{
+		"sort": map[string]any{"options": []any{"newest", "rating", "reviews"}},
+		"filters": []any{
+			map[string]any{"key": "f1", "kind": "rating_min", "options": []any{3.0, 4.0, 4.5}},
+			map[string]any{"key": "f2", "kind": "claimed"},
+		},
+	}
+	for name, c := range map[string]struct {
+		query map[string]string
+		want  []string
+	}{
+		"rating":     {map[string]string{"sort": "rating"}, []string{"l1", "l2", "l3", "l4"}},
+		"reviews":    {map[string]string{"sort": "reviews"}, []string{"l2", "l3", "l1", "l4"}},
+		"rating_min": {map[string]string{"f1": "4", "sort": "rating"}, []string{"l1", "l2", "l3"}},
+		"min 4.5":    {map[string]string{"f1": "4.5", "sort": "rating"}, []string{"l1"}},
+		"claimed":    {map[string]string{"f2": "1"}, []string{"l2"}},
+		"both":       {map[string]string{"f1": "4.5", "f2": "1"}, nil},
+	} {
+		got := runDir(t, props, c.query)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+	if want := handIDs(t, e, `rating_count > 0 AND rating_avg >= 4`, "rating_avg DESC, entity_id", 10, 0); !slices.Equal(want, []string{"l1", "l2", "l3"}) {
+		t.Errorf("hand query = %v", want)
+	}
+}
+
+// TestPGSearchNear: the distance order puts the nearest point first and rows
+// without a point last; the manual pair wins over a cached geocode pair.
+func TestPGSearchNear(t *testing.T) {
+	e := dirFixture(t)
+	seed(t, e, `UPDATE lst_entries SET latitude = 52.10, longitude = -1.90 WHERE entity_id = 'l1'`)
+	seed(t, e, `UPDATE lst_entries SET latitude = 52.50, longitude = -1.90 WHERE entity_id = 'l2'`)
+	seed(t, e, `UPDATE lst_entries SET address_hash = 'h3' WHERE entity_id = 'l3'`)
+	seed(t, e, `INSERT INTO lst_geocode (address_hash, latitude, longitude) VALUES ('h3', 52.30, -1.90)`)
+	props := map[string]any{"sort": map[string]any{"options": []any{"newest", "distance"}}}
+	for name, c := range map[string]struct {
+		query map[string]string
+		want  []string
+	}{
+		"from the south": {map[string]string{"near": "52.0,-1.9"}, []string{"l1", "l3", "l2", "l4"}},
+		"from the north": {map[string]string{"near": "52.6,-1.9"}, []string{"l2", "l3", "l1", "l4"}},
+		"no point":       {map[string]string{"sort": "distance"}, []string{"l1", "l2", "l3", "l4"}},
+	} {
+		if got := runDir(t, props, c.query); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+	s := loadSettings()
+	spec := parseSpec(props, s)
+	q := readQuery(map[string]string{"near": "52.0,-1.9"}, spec, nil)
+	sql, args := buildSearch(spec, q, s, false).pageSQL(2, 1)
+	var res searchResult
+	if err := dbJSON(sql, &res, args...); err != nil {
+		t.Fatal(err)
+	}
+	if res.Total != 4 || len(res.Rows) != 2 || res.Rows[0].ID != "l3" || res.Rows[0].Lat == nil || *res.Rows[0].Lat != 52.30 {
+		t.Errorf("page 2: %+v", res)
+	}
+	msql, margs := buildSearch(spec, q, s, false).mapSQL(10)
+	var pts []mapRow
+	if err := dbJSON(msql, &pts, margs...); err != nil || len(pts) != 3 || pts[0].ID != "l1" || pts[2].ID != "l2" {
+		t.Errorf("map order: %v %+v", err, pts)
+	}
+}
+
+// TestPGSearchNearPublicPoint: the distance order follows the public point the
+// cards show, not the stored one. The stored points of area-precision rows move
+// inside their grid cell and the order stays that of publicPoint; an exact row
+// keeps its stored point.
+func TestPGSearchNearPublicPoint(t *testing.T) {
+	e := dirFixture(t)
+	seed(t, e, `UPDATE lst_entries SET location_precision = 'exact' WHERE entity_id = 'l4'`)
+	s := loadSettings()
+	dLat := float64(s.AreaRadiusM) / metresPerDegree
+	cLat := (math.Floor(52.5/dLat) + 0.5) * dLat
+	dLng := float64(s.AreaRadiusM) / (metresPerDegree * lngScale(cLat))
+	cLng := (math.Floor(-1.9/dLng) + 0.5) * dLng
+	props := map[string]any{"sort": map[string]any{"options": []any{"newest", "distance"}}}
+	near := [2]float64{52.5, -1.9}
+	ids := []string{"l1", "l2", "l3", "l4"}
+	for _, spread := range []float64{0.05, -0.05, 0.2} {
+		type pd struct {
+			id string
+			d  float64
+		}
+		var ps []pd
+		for i, id := range ids {
+			// Inside the cell, apart per row and per round.
+			lat := cLat + dLat*spread*float64(i+1)/4
+			lng := cLng - dLng*spread*float64(4-i)/4
+			seed(t, e, fmt.Sprintf(`UPDATE lst_entries SET latitude = %v, longitude = %v WHERE entity_id = '%s'`, lat, lng, id))
+			prec := "area"
+			if id == "l4" {
+				prec = "exact"
+			}
+			plat, plng, _ := publicPoint(id, lat, lng, prec, s.AreaRadiusM)
+			ps = append(ps, pd{id, math.Hypot(plat-near[0], (plng-near[1])*math.Cos(near[0]*math.Pi/180))})
+		}
+		slices.SortFunc(ps, func(a, b pd) int { return cmp.Compare(a.d, b.d) })
+		var want []string
+		for _, p := range ps {
+			want = append(want, p.id)
+		}
+		got := runDir(t, props, map[string]string{"near": "52.5,-1.9"})
+		if !slices.Equal(got, want) {
+			t.Errorf("spread %v: order %v, want %v (by public point)", spread, got, want)
+		}
 	}
 }

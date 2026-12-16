@@ -4,7 +4,7 @@
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
-const { parseGeo, parsePoints, initMap, refreshMap } = require(path.join(__dirname, "..", "assets", "map.js"));
+const { formatNear, parseGeo, parsePoints, initMap, refreshMap } = require(path.join(__dirname, "..", "assets", "map.js"));
 
 assert.deepEqual(parseGeo("52.5,-1.9,0"), { lat: 52.5, lng: -1.9, r: 0 });
 assert.deepEqual(parseGeo("52.5,-1.9,800"), { lat: 52.5, lng: -1.9, r: 800 });
@@ -115,5 +115,9 @@ global.document = { createElement: () => ({}) };
   assert.deepEqual(log.order, ["fit", "invalidate", "fit"]);
   assert.deepEqual(log.fit[1], log.fit[0]);
 }
+
+assert.equal(formatNear(52.51234, -1.9), "52.512,-1.900");
+assert.equal(formatNear(0, 0), "0.000,0.000");
+assert.equal(formatNear(-33.8688, 151.2093), "-33.869,151.209");
 
 console.log("map_test ok");

@@ -2,6 +2,7 @@ package main
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -30,6 +31,10 @@ var filterKeys = map[string]bool{
 // sortIDs are the sort orders, in the order they are offered.
 var sortIDs = []string{"newest", "oldest", "price_asc", "price_desc"}
 
+// extraSortIDs are the sort orders a section may list besides sortIDs; they are
+// never offered unless the section lists them.
+var extraSortIDs = []string{"rating", "reviews", "distance"}
+
 // defaultText are the words of the section; the text prop overrides them.
 var defaultText = map[string]string{
 	"search": "Search", "q_label": "Search", "q_hint": "", "any": "Any", "sort": "Sort",
@@ -37,7 +42,9 @@ var defaultText = map[string]string{
 	"grid": "Grid", "list": "List", "map": "Map", "map_note": "The map needs JavaScript.", "prev": "Previous", "next": "Next",
 	"count": "{n} entries", "count_one": "1 entry", "none": "No entries match. Try:",
 	"reduced": "Reduced", "enquire": "", "similar": "See similar entries",
-	"alert": "Email me new matches", "alert_email": "Your email", "alert_daily": "Daily", "alert_instant": "Instant",
+	"rating": "Best rated", "reviews": "Most reviewed", "distance": "Nearest", "near": "Use my location", "km": "{d} km", "mi": "{d} mi", "no_reviews": "No reviews yet", "rating_count": "({n})",
+	"ranking": "How results are ranked",
+	"alert":   "Email me new matches", "alert_email": "Your email", "alert_daily": "Daily", "alert_instant": "Instant",
 	"alert_create": "Create alert", "alert_note": "Check your inbox to confirm. Nothing is sent until you do.",
 }
 
@@ -59,8 +66,9 @@ type option struct {
 }
 
 type filterSpec struct {
-	Key, Attr, Label, Any, Kind string // Kind: select | range | bool | max
-	Schema                      string // area only: the content type of the areas
+	Key, Attr, Label, Any, Kind string // Kind: select | range | bool | max | ref_any | rating_min | claimed
+	Schema                      string // area and ref_any: the content type of the options
+	Descendants                 bool   // area and ref_any: also match entries below the chosen one
 	Options                     []option
 	Auto                        bool   // options: "auto", the list comes from the index
 	DependsOn                   string // key of the parent filter (auto select only)
@@ -83,6 +91,11 @@ type searchSpec struct {
 	Qualifiers  map[string]string
 	Periods     map[string]string
 	SimilarPath string
+	Ratings     bool     // cards show the rating (prop ratings)
+	RankingPath string   // site path of the page that explains the ranking (text.ranking_path)
+	QFields     []string // columns the search text looks at: address, name, text
+	NearMe      bool     // the form offers the near-me button (prop near)
+	Units       string   // distance unit on cards: km or mi (prop units)
 }
 
 var tones = map[string]bool{"neutral": true, "positive": true, "warning": true, "muted": true}
@@ -111,6 +124,13 @@ func parseSpec(content map[string]any, s settings) searchSpec {
 	spec := searchSpec{Fixed: map[string][]any{}, Labels: map[string]statusLabel{}, PerPage: s.PerPage,
 		Text: map[string]string{}, Qualifiers: map[string]string{}, Periods: map[string]string{}}
 	spec.Filters = parseFilters(content["filters"])
+	spec.QFields = parseQFields(content["q_fields"])
+	spec.Ratings = content["ratings"] == true
+	spec.NearMe = content["near"] == true
+	spec.Units = "km"
+	if u, _ := content["units"].(string); u == "mi" {
+		spec.Units = u
+	}
 	spec.Fixed = parseFixed(content["fixed"])
 	spec.Sorts, spec.Sort = parseSort(content["sort"])
 	if m, ok := content["labels"].(map[string]any); ok {
@@ -149,6 +169,7 @@ func parseSpec(content map[string]any, s settings) searchSpec {
 				spec.Text[k] = label(v)
 			}
 		}
+		spec.RankingPath = sitePathProp(m["ranking_path"])
 		spec.Qualifiers = wordMap(m["qualifiers"])
 		spec.Periods = wordMap(m["periods"])
 	}
@@ -263,16 +284,25 @@ func parseFilters(v any) []filterSpec {
 			if !slugRe.MatchString(f.Schema) {
 				f.Schema = "area"
 			}
+			f.Descendants = m["descendants"] == true
 		case "type":
 		default:
 			switch k := strAt(m, "kind"); k {
-			case "range", "bool", "max":
+			case "range", "bool", "max", "rating_min", "claimed":
 				f.Kind = k
+			case "ref_any":
+				f.Kind = k
+				f.Schema = strAt(m, "schema")
+				if !slugRe.MatchString(f.Schema) {
+					f.Schema = "category"
+				}
+				f.Descendants = m["descendants"] == true
+				f.Options = nil // the options come from the entries of the schema
 			case "min":
 				f.Kind = "range" // same comparison (>=)
 			}
 		}
-		if key != "min" && key != "max" && key != "area" {
+		if key != "min" && key != "max" && key != "area" && !attrless(f.Kind) {
 			f.Attr = strAt(m, "attr")
 			if _, ok := parsePath(f.Attr); !ok {
 				continue
@@ -295,8 +325,11 @@ func parseFilters(v any) []filterSpec {
 				continue
 			}
 		}
-		if f.Kind == "bool" {
+		if f.Kind == "bool" || f.Kind == "claimed" {
 			f.Options = nil
+		}
+		if f.Kind == "rating_min" && len(f.Options) == 0 {
+			continue
 		}
 		f.Options = optionsFitting(f, f.Options)
 		seen[key] = true
@@ -304,6 +337,30 @@ func parseFilters(v any) []filterSpec {
 		out = append(out, f)
 	}
 	linkDependents(out, rawDeps)
+	return out
+}
+
+// attrless reports the filter kinds that read an index column, not an attribute.
+func attrless(kind string) bool {
+	return kind == "ref_any" || kind == "rating_min" || kind == "claimed"
+}
+
+// qFieldIDs are the columns the search text may look at; the first is the default.
+var qFieldIDs = []string{"address", "name", "text"}
+
+// parseQFields reads the q_fields prop: a subset of qFieldIDs, in the order
+// written; anything else gives the default (address).
+func parseQFields(v any) []string {
+	var out []string
+	list, _ := v.([]any)
+	for _, x := range list {
+		if id, _ := x.(string); slices.Contains(qFieldIDs, id) && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	if len(out) == 0 {
+		return []string{"address"}
+	}
 	return out
 }
 
@@ -351,7 +408,7 @@ func valueFormat(f filterSpec) *regexp.Regexp {
 	switch {
 	case f.Key == "min" || f.Key == "max":
 		return intText
-	case f.Kind == "range" || f.Kind == "max":
+	case f.Kind == "range" || f.Kind == "max" || f.Kind == "rating_min":
 		return decimalText
 	}
 	return nil
@@ -389,7 +446,7 @@ func parseFixed(v any) map[string][]any {
 func parseSort(v any) (sorts []string, def string) {
 	m, _ := v.(map[string]any)
 	allowed := map[string]bool{}
-	for _, id := range sortIDs {
+	for _, id := range slices.Concat(sortIDs, extraSortIDs) {
 		allowed[id] = true
 	}
 	seen := map[string]bool{}
@@ -429,7 +486,8 @@ type searchQuery struct {
 	Vals map[string]string // filter key -> accepted raw value
 	Sort string
 	Page int
-	View string // grid | list | map
+	View string      // grid | list | map
+	Near *[2]float64 // visitor point (lat, lng), 3 decimals; never logged or stored
 }
 
 // readQuery keeps a value only when the spec allows it; everything else is
@@ -451,9 +509,22 @@ func readQuery(q map[string]string, spec searchSpec, areaIDs map[string]bool) se
 			delete(out.Vals, f.Key)
 		}
 	}
+	if slices.Contains(spec.Sorts, "distance") {
+		out.Near = parseNear(q["near"])
+	}
+	sortSet := false
 	for _, id := range spec.Sorts {
 		if q["sort"] == id {
-			out.Sort = id
+			out.Sort, sortSet = id, true
+		}
+	}
+	switch {
+	case out.Near != nil && !sortSet:
+		out.Sort = "distance"
+	case out.Near == nil && out.Sort == "distance":
+		out.Sort = "newest" // the default is the nearest but there is no point
+		if i := slices.IndexFunc(spec.Sorts, func(id string) bool { return id != "distance" }); i >= 0 {
+			out.Sort = spec.Sorts[i]
 		}
 	}
 	if v := q["view"]; v == "list" || v == "map" {
@@ -469,8 +540,11 @@ func acceptValue(f filterSpec, v string, areaIDs map[string]bool) bool {
 	if f.Key == "area" {
 		return areaIDs[v]
 	}
-	if f.Kind == "bool" {
+	if f.Kind == "bool" || f.Kind == "claimed" {
 		return v == "1"
+	}
+	if f.Kind == "ref_any" {
+		return acceptRefs(f, v)
 	}
 	if re := valueFormat(f); re != nil && !re.MatchString(v) {
 		return false
@@ -490,4 +564,37 @@ func acceptValue(f filterSpec, v string, areaIDs map[string]bool) bool {
 		return false
 	}
 	return valueFormat(f) != nil
+}
+
+// maxRefValues bounds the ids of one ref_any value.
+const maxRefValues = 20
+
+// acceptRefs accepts a comma list of 1 to maxRefValues distinct ids that the
+// filter lists.
+func acceptRefs(f filterSpec, v string) bool {
+	parts := strings.Split(v, ",")
+	if len(parts) > maxRefValues {
+		return false
+	}
+	known := make(map[string]bool, len(f.Options))
+	for _, o := range f.Options {
+		known[o.Text] = true
+	}
+	seen := map[string]bool{}
+	for _, p := range parts {
+		if !known[p] || seen[p] {
+			return false
+		}
+		seen[p] = true
+	}
+	return true
+}
+
+// sitePathProp is a clean site path from a prop, "" for anything else.
+func sitePathProp(v any) string {
+	p, _ := v.(string)
+	if strings.ContainsAny(p, "?#") {
+		return ""
+	}
+	return sitePath(p)
 }

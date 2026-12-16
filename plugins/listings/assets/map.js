@@ -179,7 +179,43 @@
     if (html.classList.contains("lst-show-map")) refresh();
   }
 
+  // formatNear is the near query value: the point rounded to 3 decimals.
+  function formatNear(lat, lng) {
+    return lat.toFixed(3) + "," + lng.toFixed(3);
+  }
+
+  // initNear shows each near-me button when the browser can locate. Nothing is
+  // asked until the visitor clicks; an error leaves the page as it is.
+  function initNear() {
+    var geo = root.navigator && root.navigator.geolocation;
+    if (!geo) return;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-lst-near]"), function (btn) {
+      btn.hidden = false;
+      btn.addEventListener("click", function () {
+        var form = btn.form || btn.closest("form");
+        if (!form) return;
+        geo.getCurrentPosition(
+          function (pos) {
+            var input = form.querySelector("input[name=near]");
+            if (!input) return;
+            input.value = formatNear(pos.coords.latitude, pos.coords.longitude);
+            var sort = form.querySelector("select[name=sort]");
+            if (sort) {
+              var has = Array.prototype.some.call(sort.options, function (o) {
+                return o.value === "distance";
+              });
+              if (has) sort.value = "distance";
+            }
+            form.submit();
+          },
+          function () {}
+        );
+      });
+    });
+  }
+
   function init() {
+    initNear();
     var tiles = meta("lst-map-tiles");
     var L = root.L;
     if (!tiles || !L) return;
@@ -201,5 +237,5 @@
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
     else init();
   }
-  if (typeof module !== "undefined") module.exports = { parseGeo: parseGeo, parsePoints: parsePoints, initMap: initMap, refreshMap: refreshMap };
+  if (typeof module !== "undefined") module.exports = { formatNear: formatNear, parseGeo: parseGeo, parsePoints: parsePoints, initMap: initMap, refreshMap: refreshMap };
 })(this);

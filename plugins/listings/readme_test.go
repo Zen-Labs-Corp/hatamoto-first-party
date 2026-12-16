@@ -117,7 +117,7 @@ func TestReadmeExplainsAlertColumns(t *testing.T) {
 	if cols != 15+3+4 {
 		t.Errorf("columns parsed = %d, want 22", cols)
 	}
-	for _, col := range []string{"previous_status", "status_changed_at"} {
+	for _, col := range []string{"previous_status", "status_changed_at", "refs", "ancestors", "rating_avg", "rating_count", "claimed", "search_text", "ld"} {
 		if !strings.Contains(section, "`"+col+"`") {
 			t.Errorf("README Data kept does not explain lst_entries.%s", col)
 		}

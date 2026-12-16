@@ -23,6 +23,7 @@ type alertFilters struct {
 	Fixed   map[string][]any  `json:"fixed"`
 	Q       map[string]string `json:"q"`
 	IAT     int64             `json:"iat"`
+	QFields []string          `json:"q_fields,omitempty"` // only when not the default
 }
 
 // alertFilter is one filter the visitor used. Value is the typed option value
@@ -34,6 +35,7 @@ type alertFilter struct {
 	Kind  string `json:"kind"`
 	Value any    `json:"value,omitempty"`
 	Auto  bool   `json:"auto,omitempty"` // an auto select: the value is plain text
+	Desc  bool   `json:"desc,omitempty"` // area and ref_any: entries below the chosen one match too
 }
 
 // snapshot captures the accepted query of a search section. Only filters with
@@ -50,7 +52,7 @@ func snapshot(path string, spec searchSpec, q searchQuery, areas []option, s set
 		if !ok {
 			continue
 		}
-		af := alertFilter{Key: f.Key, Attr: f.Attr, Kind: f.Kind, Auto: f.Auto}
+		af := alertFilter{Key: f.Key, Attr: f.Attr, Kind: f.Kind, Auto: f.Auto, Desc: f.Descendants}
 		if f.Kind == "select" && f.Key != "area" {
 			for _, o := range f.Options {
 				if o.Text == v {
@@ -63,6 +65,9 @@ func snapshot(path string, spec searchSpec, q searchQuery, areas []option, s set
 	}
 	if q.Q != "" {
 		a.Q["q"] = q.Q
+		if qf := qFieldsOrDefault(spec.QFields); !slices.Equal(qf, []string{"address"}) {
+			a.QFields = qf
+		}
 	}
 	a.Title = alertTitle(spec, q, areas, s)
 	return a
@@ -87,7 +92,7 @@ func (a alertFilters) spec() (searchSpec, searchQuery) {
 				continue
 			}
 		}
-		fs := filterSpec{Key: f.Key, Attr: f.Attr, Kind: f.Kind, Auto: f.Auto}
+		fs := filterSpec{Key: f.Key, Attr: f.Attr, Kind: f.Kind, Auto: f.Auto, Descendants: f.Desc}
 		if f.Kind == "select" && f.Key != "area" {
 			fs.Options = []option{{Value: f.Value, Text: v}}
 		}
@@ -95,6 +100,7 @@ func (a alertFilters) spec() (searchSpec, searchQuery) {
 		q.Vals[f.Key] = v
 	}
 	q.Q = a.Q["q"]
+	spec.QFields = parseQFields(anySlice(a.QFields))
 	return spec, q
 }
 
@@ -116,9 +122,15 @@ func alertTitle(spec searchSpec, q searchQuery, areas []option, s settings) stri
 			parts = append(parts, priceRange(minV, maxV, s.Currency))
 		case f.Key == "area":
 			parts = append(parts, optionLabel(areas, v))
-		case f.Kind == "bool":
+		case f.Kind == "bool" || f.Kind == "claimed":
 			parts = append(parts, f.Label)
-		case f.Kind == "range":
+		case f.Kind == "ref_any":
+			var names []string
+			for _, id := range strings.Split(v, ",") {
+				names = append(names, optionLabel(f.Options, id))
+			}
+			parts = append(parts, strings.Join(names, ", "))
+		case f.Kind == "range" || f.Kind == "rating_min":
 			word := strings.ToLower(f.Label)
 			if f.Label == "" {
 				word = f.Key
@@ -194,3 +206,11 @@ func shortPrice(units, currency string) string {
 }
 
 func trimZero(s string) string { return strings.TrimSuffix(s, ".0") }
+
+func anySlice(v []string) []any {
+	out := make([]any, len(v))
+	for i, x := range v {
+		out[i] = x
+	}
+	return out
+}

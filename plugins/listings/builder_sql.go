@@ -19,6 +19,9 @@ var entryIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 type sourceParams struct {
 	Limit                                            int // 1..48
 	Market, FilterAttr, FilterValue, Entry, TypeAttr string
+	Attr                                             string // by_ref: the reference attribute followed, "" for any
+	Descendants                                      bool   // by_ref: include the children of the entry (default true)
+	PlacedFirst                                      bool   // by_ref: read and kept; placements arrive with a later phase (default true)
 }
 
 // paramText reads a text param: text as is, a number as its plain form.
@@ -32,10 +35,30 @@ func paramText(v any) string {
 	return ""
 }
 
+// paramBool reads a bool param: a bool, or the text 1/true and 0/false; def
+// for anything else.
+func paramBool(v any, def bool) bool {
+	switch x := v.(type) {
+	case bool:
+		return x
+	case string:
+		switch strings.ToLower(strings.TrimSpace(x)) {
+		case "1", "true":
+			return true
+		case "0", "false":
+			return false
+		}
+	}
+	return def
+}
+
 // readParams checks the params of one request. The limit comes from the
 // param, else from the request, else 6; an entry param wins over entityID.
 func readParams(p map[string]any, reqLimit int, entityID string) sourceParams {
-	out := sourceParams{Limit: defaultSourceLimit}
+	out := sourceParams{Limit: defaultSourceLimit, Descendants: paramBool(p["descendants"], true), PlacedFirst: paramBool(p["placed_first"], true)}
+	if v := strings.TrimSpace(paramText(p["attr"])); attrNameRe.MatchString(v) {
+		out.Attr = v
+	}
 	if n, ok := intInRange(p["limit"], 1, maxSourceLimit); ok {
 		out.Limit = n
 	} else if reqLimit >= 1 && reqLimit <= maxSourceLimit {
@@ -94,6 +117,21 @@ func sourceSQL(name string, p sourceParams, s settings) (sql string, args []any,
 			col = "area_id"
 		}
 		base = append(base, cond{Build: func(a *argList) string { return col + " = " + a.add(p.Entry) + "::text" }})
+	case "by_ref":
+		// The index holds the category and area ids of an entry in one refs
+		// column; ids are unique, so the entry alone picks the rows. attr only
+		// has to name one of the two reference attributes.
+		if p.Entry == "" || (p.Attr != "" && p.Attr != s.attr("category_attr") && p.Attr != s.attr("area_attr")) {
+			return "", nil, false
+		}
+		// placed_first is read and ignored: no placement data exists yet.
+		base = append(base, cond{Build: func(a *argList) string {
+			e := a.add(p.Entry) + "::text"
+			if p.Descendants {
+				return "(x.refs @> ARRAY[" + e + "] OR x.ancestors @> ARRAY[" + e + "])"
+			}
+			return "x.refs @> ARRAY[" + e + "]"
+		}})
 	case "archived":
 		order = "COALESCE(x.status_changed_at, x.listed_at) DESC, x.entity_id DESC"
 	case "similar":
