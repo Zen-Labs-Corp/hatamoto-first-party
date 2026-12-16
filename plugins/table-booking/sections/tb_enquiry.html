@@ -1,0 +1,36 @@
+{{define "plugin/table_booking/enquiry_style"}}<style>
+.tb-flow{box-sizing:border-box;max-width:var(--tb-flow-width,640px);margin:0 auto;padding:var(--tb-flow-padding,24px 16px);color:inherit;font:inherit}
+.tb-flow *,.tb-flow *::before,.tb-flow *::after{box-sizing:inherit}
+.tb-flow h1,.tb-flow h2,.tb-flow p{margin:0}
+.tb-venue{font-weight:700;margin-bottom:1rem}
+.tb-notice{margin:0 0 1rem;padding:.6rem .8rem;border:1px solid var(--tb-border,rgba(128,128,128,.4));border-radius:var(--tb-radius,6px)}
+.tb-form{display:grid;gap:.9rem}
+.tb-form label{display:block}
+.tb-form input[type=text],.tb-form input[type=email],.tb-form input[type=tel],.tb-form input[type=date],.tb-form input[type=time],.tb-form input[type=number],.tb-form select{display:block;width:100%;margin-top:.25rem;padding:.5rem .6rem;font:inherit;color:inherit;background:transparent;border:1px solid var(--tb-border,rgba(128,128,128,.5));border-radius:var(--tb-radius,6px)}
+.tb-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.tb-hint{opacity:.75;font-size:.9em}
+.tb-btn{padding:.6rem 1.2rem;font:inherit;color:inherit;background:transparent;border:2px solid currentColor;border-radius:var(--tb-radius,6px);cursor:pointer}
+.tb-btn:focus-visible,.tb-form input:focus-visible,.tb-form select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+</style>{{end}}
+
+{{define "section-tb_enquiry"}}{{$id := .ID}}{{with .Content}}{{$c := .}}<div class="tb-flow tb-enquiry">{{template "plugin/table_booking/enquiry_style"}}
+<p class="tb-venue">{{.venue}}</p>
+{{with .message}}<p class="tb-notice" role="status">{{.}}</p>{{end}}
+<form class="tb-form" method="post" action="/p/table-booking/enquire">
+<div><label for="tb-e-date-{{$id}}">Date</label><input type="date" id="tb-e-date-{{$id}}" name="date" value="{{.date}}" min="{{.min_date}}" required></div>
+<div><label for="tb-e-time-{{$id}}">Time</label><input type="time" id="tb-e-time-{{$id}}" name="time" value="{{.time}}"></div>
+<div><label for="tb-e-party-{{$id}}">Guests</label><input type="number" id="tb-e-party-{{$id}}" name="party" value="{{.party}}" min="1" max="1000" required></div>
+{{if .spaces}}<div><label for="tb-e-space-{{$id}}">Space</label><select id="tb-e-space-{{$id}}" name="space"><option value="">No preference</option>{{range .spaces}}{{if .selected}}<option value="{{.slug}}" selected>{{.name}}</option>{{else}}<option value="{{.slug}}">{{.name}}</option>{{end}}{{end}}</select></div>{{end}}
+<div><label for="tb-e-occasion-{{$id}}">Occasion</label><input type="text" id="tb-e-occasion-{{$id}}" name="occasion" maxlength="80"></div>
+<div><label for="tb-e-budget-{{$id}}">Budget per head</label><input type="text" id="tb-e-budget-{{$id}}" name="budget" maxlength="40"></div>
+<div><label for="tb-e-name-{{$id}}">Name</label><input type="text" id="tb-e-name-{{$id}}" name="name" maxlength="100" autocomplete="name" required></div>
+<div><label for="tb-e-email-{{$id}}">Email</label><input type="email" id="tb-e-email-{{$id}}" name="email" maxlength="254" autocomplete="email" required></div>
+<div><label for="tb-e-phone-{{$id}}">Phone</label><input type="tel" id="tb-e-phone-{{$id}}" name="phone" maxlength="30" autocomplete="tel"></div>
+<div><label for="tb-e-notes-{{$id}}">Anything else</label><input type="text" id="tb-e-notes-{{$id}}" name="notes" maxlength="1000"></div>
+<input type="hidden" name="ft" value="{{.ft}}">
+<label class="tb-hp" aria-hidden="true">Leave this empty<input type="text" name="website" value="" tabindex="-1" autocomplete="off"></label>
+<button class="tb-btn" type="submit">Send enquiry</button>
+</form>
+<p class="tb-hint">We reply within one working day. Nothing is booked or charged yet.</p>
+{{with .contact}}<p class="tb-hint">{{.}}</p>{{end}}
+</div>{{end}}{{end}}
