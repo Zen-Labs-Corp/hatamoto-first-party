@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"html/template"
+	"maps"
 	"net/url"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -165,6 +168,9 @@ func staffSubject(s settings, kind string, e *entryRef) string {
 	case kindOffer:
 		return "Offer: " + t
 	}
+	if kind != "" {
+		return kindTitle(kind) + ": " + t
+	}
 	return "Enquiry: " + t
 }
 
@@ -177,7 +183,57 @@ func kindLabel(s settings, kind string) string {
 	case kindOffer:
 		return "Offer"
 	}
-	return ""
+	return kindTitle(kind)
+}
+
+const maxExtraFields = 30
+
+var fieldKeyRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+
+// mailedElsewhere are the answers staffBody shows on their own or never mails.
+var mailedElsewhere = map[string]bool{
+	fieldName: true, fieldEmail: true, fieldPhone: true, fieldMessage: true,
+	fieldKind: true, fieldTimes: true, fieldPosition: true, "consent": true,
+}
+
+// extraRows is every other text answer, sorted by key, at most 30, each capped
+// at maxFieldText; file answers are only counted.
+func extraRows(fields map[string]any) []labelled {
+	var rows []labelled
+	files := 0
+	for _, k := range slices.Sorted(maps.Keys(fields)) {
+		if mailedElsewhere[k] || !fieldKeyRe.MatchString(k) {
+			continue
+		}
+		files += fileCount(fields[k])
+		if len(rows) >= maxExtraFields {
+			continue
+		}
+		if v := fieldText(fields, k, false, maxFieldText); v != "" {
+			rows = append(rows, labelled{kindTitle(k), v})
+		}
+	}
+	if files > 0 {
+		rows = append(rows, labelled{"Files", strconv.Itoa(files) + " attached"})
+	}
+	return rows
+}
+
+// fileCount counts file answers: objects with a string "id", or lists of them.
+func fileCount(v any) int {
+	switch x := v.(type) {
+	case map[string]any:
+		if id, ok := x["id"].(string); ok && id != "" {
+			return 1
+		}
+	case []any:
+		n := 0
+		for _, e := range x {
+			n += fileCount(e)
+		}
+		return n
+	}
+	return 0
 }
 
 type labelled struct{ Label, Value string }
@@ -203,6 +259,7 @@ func staffBody(s settings, e *entryRef, kind string, ev sdk.FormSubmittedEvent) 
 	add("Phone", fieldPhone)
 	add("Preferred times", fieldTimes)
 	add("Position", fieldPosition)
+	rows = append(rows, extraRows(ev.Fields)...)
 	message := fieldText(ev.Fields, fieldMessage, true, maxMessage)
 	reply := ""
 	if validEmail(email) {
