@@ -2,6 +2,7 @@
 <h2 class="lst-submit-title">{{$l.title}}</h2>
 {{with $l.message}}<p class="lst-submit-message" role="status">{{.}}{{with $l.claim}} <a class="lst-submit-claim" href="{{.href}}">{{.label}}</a>{{end}}</p>{{end}}
 {{with $l.signin}}<p class="lst-submit-signin">{{.text}} <a href="{{.href}}">{{.label}}</a></p>{{end}}
+{{with $l.signin_form}}<form method="post" action="{{.action}}" class="lst-submit-signin-form"><label>{{.email}} <input type="email" name="email" required maxlength="254" autocomplete="email"></label><input type="hidden" name="b" value="{{.b}}"><button type="submit">{{.send}}</button><p class="lst-submit-note">{{.note}}</p></form>{{end}}
 {{with $l.preview}}{{$w := .w}}<dl class="lst-submit-preview">{{range .rows}}<dt>{{.label}}</dt><dd>{{.value}}</dd>{{end}}</dl>
 {{with .send}}<form method="post" action="{{.action}}" class="lst-submit-send"><input type="hidden" name="b" value="{{.b}}"><input type="hidden" name="c" value="{{.c}}"><input type="hidden" name="s" value="{{.s}}"><input type="hidden" name="p" value="{{.p}}"><button type="submit" name="a" value="send">{{$w.send_post}}</button></form>{{end}}
 <h3 class="lst-submit-edit">{{$w.edit_post}}</h3>{{end}}

@@ -42,7 +42,25 @@ func TestFieldsPageSignedOut(t *testing.T) {
 	fieldsHost(t, false, false)
 	out, _ := searchPage(dashCtx("", false, fieldsBlock()))
 	html := renderSection(t, "listing_submit", out.Blocks[0].Content)
-	if !strings.Contains(html, `href="/employers"`) || strings.Contains(html, "<form") {
+	if strings.Contains(html, `href="/employers"`) {
+		t.Errorf("fields mode links to the sign-in page: %s", html)
+	}
+	for _, want := range []string{`<form method="post" action="/p/listings/c/signin"`, `type="email"`, `name="email"`, `name="b"`, `Continue`, "We send a sign-in link. No password."} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q: %s", want, html)
+		}
+	}
+	if strings.Contains(html, `name="c"`) || strings.Contains(html, `name="a"`) {
+		t.Errorf("a signed-out form carries no CSRF field: %s", html)
+	}
+}
+
+func TestFieldsPageSignedOutTextOverride(t *testing.T) {
+	fieldsHost(t, false, false)
+	b := submitBlock(map[string]any{"fields": kitFields(), "text": map[string]any{"signin_note": "Link by mail.", "signin_continue": "Go"}})
+	out, _ := searchPage(dashCtx("", false, b))
+	html := renderSection(t, "listing_submit", out.Blocks[0].Content)
+	if !strings.Contains(html, "Link by mail.") || !strings.Contains(html, ">Go<") || strings.Contains(html, "No password") {
 		t.Errorf("html = %s", html)
 	}
 }
