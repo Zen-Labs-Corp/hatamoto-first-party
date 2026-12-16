@@ -152,6 +152,11 @@ func TestManifestRoutes(t *testing.T) {
 		"GET /admin/bookings",
 		"POST /admin/bookings/{id}/no-show",
 		"POST /admin/bookings/{id}/refund",
+		"POST /enquire",
+		"GET /admin/enquiries",
+		"POST /admin/enquiries/{id}/reply",
+		"POST /admin/enquiries/{id}/deposit",
+		"POST /admin/enquiries/{id}/status",
 	}
 	var got []string
 	for _, r := range m.Routes {
@@ -189,8 +194,29 @@ func TestManifestPaymentsBudget(t *testing.T) {
 	if n != 5 || n > 6 {
 		t.Errorf("payments routes = %d, want 5 (budget 6)", n)
 	}
-	if len(m.Routes) != 16 || len(m.Routes) > 64 {
-		t.Errorf("routes = %d, want 16 (max 64)", len(m.Routes))
+	if len(m.Routes) != 21 || len(m.Routes) > 64 {
+		t.Errorf("routes = %d, want 21 (max 64)", len(m.Routes))
+	}
+}
+
+// TestManifestSpacesBudget keeps the spaces routes inside the contract budget.
+func TestManifestSpacesBudget(t *testing.T) {
+	m := loadManifest(t)
+	spaces := map[string]bool{
+		"POST /enquire": true, "GET /admin/enquiries": true, "POST /admin/enquiries/{id}/reply": true,
+		"POST /admin/enquiries/{id}/deposit": true, "POST /admin/enquiries/{id}/status": true,
+	}
+	n := 0
+	for _, r := range m.Routes {
+		if spaces[r.Method+" "+r.Path] {
+			n++
+		}
+	}
+	if n != 5 || n > 6 {
+		t.Errorf("spaces routes = %d, want 5 (budget 6)", n)
+	}
+	if len(m.Routes) != 21 || len(m.Routes) > 64 {
+		t.Errorf("routes = %d, want 21 (max 64)", len(m.Routes))
 	}
 }
 

@@ -23,7 +23,12 @@
     { "method": "POST", "path": "/stripe/webhook", "public": true },
     { "method": "GET", "path": "/admin/bookings", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/bookings/{id}/no-show", "roles": ["owner", "editor"] },
-    { "method": "POST", "path": "/admin/bookings/{id}/refund" }
+    { "method": "POST", "path": "/admin/bookings/{id}/refund" },
+    { "method": "POST", "path": "/enquire", "public": true },
+    { "method": "GET", "path": "/admin/enquiries", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/enquiries/{id}/reply", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/enquiries/{id}/deposit", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/enquiries/{id}/status", "roles": ["owner", "editor"] }
   ],
   "page_paths": [
     "/reserve",
@@ -242,7 +247,7 @@
       "retention_enquiry_months": {
         "type": "integer",
         "title": "Keep enquiries (months)",
-        "description": "Private-space enquiries are deleted this long after they arrive.",
+        "description": "Names, contact details and notes of private-space enquiries are erased this long after the date has passed.",
         "default": 24,
         "minimum": 1,
         "maximum": 120
