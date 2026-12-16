@@ -53,9 +53,10 @@ func facetSQL(spec searchSpec, b searchSQL, live bool) (string, []any) {
 		w := where(&a, b.Base, user)
 		var sub string
 		if f.Kind == "select" {
-			parent := "NULL::jsonb"
+			parent, parentOK := "NULL::jsonb", ""
 			if p, ok := filterByKey(spec, f.DependsOn); ok && f.DependsOn != "" {
 				parent = facetRef(&a, p.Attr, false)
+				parentOK = " AND jsonb_typeof(p) IN ('string', 'number', 'boolean')" // a dependent option needs a scalar parent
 			}
 			value := facetRef(&a, f.Attr, false)
 			maxLen, lim := a.add(maxOptionText), a.add(maxAutoOptions)
@@ -63,7 +64,7 @@ func facetSQL(spec searchSpec, b searchSQL, live bool) (string, []any) {
  (SELECT v, p, count(*) AS n, (CASE WHEN jsonb_typeof(v) = 'number' THEN (v #>> '{}')::numeric END) AS o1,
    lower(v #>> '{}') AS o2, v #>> '{}' AS o3
   FROM (SELECT ` + value + ` AS v, ` + parent + ` AS p FROM lst_entries WHERE ` + w + `) x
-  WHERE jsonb_typeof(v) IN ('string', 'number', 'boolean') AND length(v #>> '{}') BETWEEN 1 AND ` + maxLen + `::int
+  WHERE jsonb_typeof(v) IN ('string', 'number', 'boolean') AND length(v #>> '{}') BETWEEN 1 AND ` + maxLen + `::int` + parentOK + `
   GROUP BY v, p ORDER BY o1 NULLS LAST, o2, o3 LIMIT ` + lim + `::int) s`
 		} else {
 			j, t := facetRefs(&a, f.Attr)
