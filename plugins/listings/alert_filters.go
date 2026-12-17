@@ -162,7 +162,11 @@ func alertTitle(spec searchSpec, q searchQuery, areas []option, s settings) stri
 			}
 			parts = append(parts, strings.Join(names, ", "))
 		case f.Kind == "within_days":
-			parts = append(parts, "last "+v+" days")
+			if v == "1" {
+				parts = append(parts, "last day")
+			} else {
+				parts = append(parts, "last "+v+" days")
+			}
 		case f.Kind == "multi":
 			var names []string
 			for _, p := range strings.Split(v, ",") {

@@ -65,3 +65,14 @@ func TestFitAlertDropsBrokenNewKinds(t *testing.T) {
 		t.Errorf("kept %+v %v", spec.Filters, q.Vals)
 	}
 }
+
+func TestFitAlertTitleWithinOneDayIsSingular(t *testing.T) {
+	s := defaultSettings()
+	spec := parseSpec(map[string]any{"filters": []any{
+		map[string]any{"key": "f6", "kind": "within_days", "label": "Posted", "options": []any{1.0, 7.0}},
+	}}, s)
+	a := snapshot("/jobs", spec, readQuery(map[string]string{"f6": "1"}, spec, nil), nil, s)
+	if !contains(a.Title, "last day") || contains(a.Title, "1 days") {
+		t.Errorf("title = %q", a.Title)
+	}
+}
