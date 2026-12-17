@@ -895,7 +895,7 @@ The manifest has 61 routes after this part (60 before).
 
 | Name | Value | Phase | Notes |
 |---|---|---|---|
-| `GET /feed` | public; query `s` (a signed saved search); RSS 2.0, the 50 newest matches, `Cache-Control: public, max-age=300` | fit | the kit contract names it `GET /feed.xml` and an open-entries feed (deviations 1 and 2) |
+| `GET /feed` | public; query `s` (a signed saved search); RSS 2.0, the 50 newest matches, asks `Cache-Control: public, max-age=300`, which the host rewrites to private/no-store because the plugin declares cookies | fit | the kit contract names it `GET /feed.xml` and an open-entries feed (deviations 1 and 2) |
 
 ### Settings
 
