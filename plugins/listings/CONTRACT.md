@@ -31,6 +31,7 @@ Adding a permission before the first release is free; after it the owner must ap
 | `mail.send` | permission | alerts | confirm mail and digests |
 | `client.key` | permission | alerts | warning permission; sign-up limits via `addr_key` and `net_key`, no address stored |
 | `builder.data` | permission | blocks | builder sources, section 7 |
+| `forms.files.link` | permission | responses | warning permission; needs `forms.read`; `forms.file_link` mints a link to an uploaded file that works for 7 days; existing installs must grant it again |
 
 Not requested: `http.fetch.any`, `entities.filter`, `data.seal`, `media.read`, `terms.read`.
 
@@ -259,8 +260,8 @@ Appended by the enquiries phase; these rows win over section 13's removal of the
 | `GET /admin/enquiries.csv` | owner | enquiries | submission fields read at export time |
 | `lst_enquiries` columns | `003_enquiries.sql` | enquiries | adds status, confirmed_at, routed, staff_mail, reply_mail, confirm_mail, sweep_pass, updated_at; still ids only |
 | kv key `hmac` | kv | enquiries | signing key of the calendar link (hex), created on first use |
-| kv key `enquiry_sweep` | kv | enquiries | state of the daily cleanup of rows whose submission is gone |
-| cron `maintain` prune step | daily, UTC hour 4 | enquiries | the daily cleanup (UTC hour 4) runs before the reconcile in the same tick and budget |
+| kv key `enquiry_sweep` | kv | enquiries | state of the cleanup of rows whose submission is gone (every 8 hours from section 26 on) |
+| cron `maintain` prune step | every 8 hours, UTC hours 4, 12 and 20 | enquiries | the cleanup runs before the reconcile in the same tick and budget; it was daily at UTC hour 4 before section 26 |
 | `owner_email` | empty | enquiries | setting |
 | `owner_copy` | `true` | enquiries | setting |
 | `visit_label` | `Viewing` | enquiries | setting |
@@ -823,3 +824,63 @@ The manifest has 78 settings after this part (75 before).
 6. Credits lapse 12 months after the payment (the free credit after the grant). The books are kept 7 years.
 7. Every ledger statement takes the clock from the plugin (a bound timestamp), never from SQL `now()`.
 8. Sections 1 to 24 keep their names.
+
+## 26. Responses
+
+Phase `responses`; these rows add to sections 2, 5, 6, 7, 10, 11 and 12 and follow the words of sections 20, 24 and 25 ("entry", "contributor", "response", "stage", "submitter"). An enquiry sent from the page of an entry that has a `submission` claim goes to the holder of that claim, who keeps a stage and a note per response and gets the answers by mail. Rows copied from the kit contract carry their value unchanged; deviations are listed in the Notes. Sections stay 8 of 8, query keys 16 of 16 and cookies 1 of 8.
+
+### Routes
+
+The manifest has 60 routes after this part (57 before).
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `POST /c/responses/{id}/{action}` | `stage`, `note`, `decline`, `link` (re-mint); id `all` with `digest` | responses | public route with a session check; the kit contract names it `POST /responses/{id}/{action}` (deviation 1) |
+| `GET /c/responses.csv` | query `e` (entry id); session-checked | responses | only for the holder of the entry's `submission` claim; changes nothing; 503 when the submissions cannot all be read in time |
+| `GET /out/{entry}` | counted outbound click to the entry's `apply_url`, `utm_source` added | responses | public; answers 200 with a page that continues by itself for another site and 303 for a path of this site (deviation 2) |
+
+### Settings
+
+The manifest has 80 settings after this part (78 before).
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| setting `response_digest_default` | enum `instant daily`, default `instant` | responses | each submitter's own choice (`lst_digest_prefs`) wins |
+| setting `response_decline_text` (addition) | text up to 1000 characters, default a short thanks | responses | mailed to the applicant by Decline (deviation 5) |
+
+### Cron
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| cron `responses` | every 1h | responses | mails the daily digests from the submitter's hour in site time and flushes responses that stayed pending over 15 minutes; mints at most 50 links a run (deviation 3) |
+| cron `maintain` prune step (change) | every 8 hours, UTC hours 4, 12 and 20 | responses | was daily; a response row goes with its enquiry row |
+
+### Sections, view kinds, status words
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `contributor_dashboard` prop `stages` | `[{id, label}]`, at most 8, ids `[a-z][a-z0-9_]{0,31}`, first is initial | responses | without it: New, Shortlisted, Interview, Declined, Hired |
+| `contributor_dashboard` mode view `responses` | the responses to one entry | responses | no new mode; view kind `responses` of `t` with the entry id `e` |
+| status words of `t` (addition) | `stage_saved`, `note_saved`, `digest_saved`, `no_change`, `no_file`, `gone`, `unavailable` | responses | keys of the `text` prop of the dashboard |
+| entries table (addition) | the response and click counts and a Responses link | responses | counts are read per entry |
+
+### Tables (migration `108_responses.sql`)
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| table `lst_responses` | `enquiry_id`, `entity_id`, `contributor_id`, `stage`, `note`, `file_field`, `notify_mail`, `notified_at`, `decline_mail`, `declined_at`, `received_at`, `updated_at` | responses | ids, stage and the submitter's note only; gone with its enquiry row (cascade), so with the core submission |
+| table `lst_out_clicks` | `entity_id`, `day`, `count` | responses | one row per entry and UTC day; no visitor data |
+| table `lst_digest_prefs` | `contributor_id`, `mode`, `hour`, `last_sent_at`, `updated_at` | responses | gone with the contributor |
+| `lst_enquiries.routed` value `submitter` (addition) | enquiries routed to the submitter of a posted entry | responses | widens the check of `102_contributors.sql` |
+| permission `forms.files.link` | see section 2 | responses | `forms.file_link {submission_id, field, ttl_s: 604800}` returns `{url, expires_at}`; the sdk stays `^0.33` |
+
+### Notes
+
+1. Routes sit under `/c/` like the other contributor routes (D4); the kit contract's `/responses/...` is the same pair of routes without the prefix. The digest preference uses the id `all` with the action `digest`.
+2. `/out/{entry}` cannot redirect to another site: core allows an absolute redirect only to hosts the manifest lists, and this plugin lists none. It answers a page with a meta refresh and a plain link instead of a 302 (D8). The target is only ever the entry's own `apply_url`, a plain https address.
+3. The cron is named `responses` (D7) and is hourly; a daily digest is due from the submitter's hour (08:00 by default) in site time, once a day.
+4. The submitter's note lives in the column `note` (D10), kept only for the submitter, up to 1000 characters.
+5. The decline text is a setting, `response_decline_text` (D13), so the owner can word it; the applicant's address is read from the core submission when declining and is never stored.
+6. The plugin stores no applicant name, email, phone, message or file name, and logs none: log lines carry ids and host codes only. File links come from `forms.file_link` and are never attached to mail.
+7. The only job word is the attribute `company_name`, which names the organisation in the applicant's auto-reply (D12).
+8. Sections 1 to 25 keep their names.

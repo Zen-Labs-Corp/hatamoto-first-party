@@ -1,6 +1,6 @@
 {
   "name": "listings",
-  "version": "0.14.1",
+  "version": "0.15.0",
   "sdk": "^0.33",
   "cookies": ["sid"],
   "description": "Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.",
@@ -15,7 +15,8 @@
     "client.key",
     "http.fetch",
     "site.scripts",
-    "builder.data"
+    "builder.data",
+    "forms.files.link"
   ],
   "allowed_hosts": [
     "nominatim.openstreetmap.org",
@@ -382,6 +383,21 @@
       "method": "POST",
       "path": "/c/entry/{id}/{action}",
       "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/c/responses/{id}/{action}",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/c/responses.csv",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/out/{entry}",
+      "public": true
     }
   ],
   "cron": [
@@ -420,6 +436,10 @@
     {
       "name": "publish",
       "every": "1m"
+    },
+    {
+      "name": "responses",
+      "every": "1h"
     }
   ],
   "funcs": [
@@ -1349,6 +1369,22 @@
         "minimum": 1,
         "maximum": 120,
         "default": 24
+      },
+      "response_digest_default": {
+        "type": "string",
+        "title": "Responses: default delivery",
+        "description": "How the person who posted an entry gets the responses to it: instant mails each one, daily sends one digest a day from 08:00 site time. Each person can change it on their dashboard.",
+        "enum": [
+          "instant",
+          "daily"
+        ],
+        "default": "instant"
+      },
+      "response_decline_text": {
+        "type": "string",
+        "title": "Responses: decline text",
+        "description": "The message mailed to an applicant when the poster declines the response. Plain text, up to 1000 characters.",
+        "default": "Thank you for your interest. We have decided not to take this further."
       }
     }
   }
