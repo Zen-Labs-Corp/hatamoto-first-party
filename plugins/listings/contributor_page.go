@@ -73,6 +73,13 @@ var dashText = map[string]string{
 	"post_queued": "Thanks. Your entry goes live in a few minutes.", "post_held": "Thanks. Your entry goes live after the site owner checks it.",
 	"field_missing":       "Fill in %s.",
 	"delete_entries_note": "Your live entries stay until they expire.",
+	// The responses view of one entry and the words of its actions.
+	"resp_title": "Responses · %s", "resp_col_name": "Name", "resp_col_applied": "Received", "resp_col_stage": "Stage",
+	"resp_today": "today", "resp_days": "%d days", "resp_unknown": "Response from %s", "resp_file": "File", "resp_note": "Note",
+	"resp_save": "Save", "resp_decline": "Decline", "resp_export": "Export CSV", "resp_digest": "Email me", "resp_instant": "each response",
+	"resp_daily": "a daily summary", "resp_hour": "at", "resp_back": "Back", "resp_empty": "No responses yet.", "resp_declined": "Declined",
+	"stage_saved": "The stage is saved.", "note_saved": "The note is saved.", "declined_sent": "The decline was sent.",
+	"no_file": "This response has no file.", "digest_saved": "Your email setting is saved.",
 }
 
 // dashWords is dashText with the block's text prop applied.
@@ -142,7 +149,7 @@ func dashPage(p sdk.PageContext, b sdk.Block, s settings) (sdk.Block, bool) {
 			lst["review"] = box
 		}
 	}
-	if w, ok := words[v.M]; ok && v.M != "" && (v.K == "msg" || v.K == "claim") {
+	if w, ok := words[v.M]; ok && v.M != "" && (v.K == "msg" || v.K == "claim" || v.K == "responses") {
 		lst["message"] = w
 	}
 	if me == nil {
@@ -161,10 +168,12 @@ func dashPage(p sdk.PageContext, b sdk.Block, s settings) (sdk.Block, bool) {
 			ok = claimView(lst, s, me, target, v, words)
 		} else if v.K == "edit" {
 			ok = editView(lst, s, me, target, words)
+		} else if v.K == "responses" {
+			ok = responsesView(lst, s, me, v.E, words, dashStages(b.Content), p.Path)
 		} else {
 			ok = dashView(lst, key, p.Path, me, words)
 			if ok {
-				entriesView(lst, key, me, words, dashSubmitPath(b))
+				entriesView(lst, key, me, words, dashSubmitPath(b), p.Path)
 			}
 		}
 		if !ok {

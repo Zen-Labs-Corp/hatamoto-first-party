@@ -140,10 +140,10 @@ func TestHookDeleted(t *testing.T) {
 	h := hostWith(t, nil)
 	fire(t, sdk.EntityDeleted, event("e1", "listing", "published"))
 	calls := hookCalls(h)
-	if len(calls) != 4 || calls[0].sql != deleteReviewsSQL || calls[0].args[0] != "e1" || calls[1].sql != dropMapPageSQL {
+	if len(calls) != 5 || calls[0].sql != deleteReviewsSQL || calls[0].args[0] != "e1" || calls[1].sql != deleteClicksSQL || calls[2].sql != dropMapPageSQL {
 		t.Fatalf("calls = %+v", calls)
 	}
-	assertDrop(t, calls[2:])
+	assertDrop(t, calls[3:])
 	if n := sqlCalls(h, dropExpirySQL); n != 1 {
 		t.Errorf("expiry drops = %d", n)
 	}
@@ -159,6 +159,8 @@ func notReferenced(c call) (string, error) { return "false", nil }
 
 const deleteReviewsSQL = "DELETE FROM lst_reviews WHERE entity_id = $1"
 
+const deleteClicksSQL = "DELETE FROM lst_out_clicks WHERE entity_id = $1"
+
 const dropMapPageSQL = "DELETE FROM lst_map_pages WHERE entity_id = $1"
 
 // TestHookOtherTypesOnlyForgetTheMapPage: an entry of another type costs the
@@ -171,11 +173,11 @@ func TestHookOtherTypesOnlyForgetTheMapPage(t *testing.T) {
 		calls := hookCalls(h)
 		wantCalls := 2
 		if hook == sdk.EntityDeleted {
-			// a delete drops the reviews and forgets the map page
-			if len(calls) == 0 || calls[0].sql != deleteReviewsSQL {
+			// a delete drops the reviews and the clicks and forgets the map page
+			if len(calls) < 2 || calls[0].sql != deleteReviewsSQL || calls[1].sql != deleteClicksSQL {
 				t.Fatalf("%s: calls = %+v", hook.Name, calls)
 			}
-			calls, wantCalls = calls[1:], 1
+			calls, wantCalls = calls[2:], 1
 		}
 		if len(calls) != wantCalls || calls[0].sql != dropMapPageSQL || calls[0].args[0] != "e1" {
 			t.Errorf("%s: calls = %+v", hook.Name, h.calls)

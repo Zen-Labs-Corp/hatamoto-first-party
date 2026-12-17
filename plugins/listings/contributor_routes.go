@@ -34,6 +34,10 @@ func serveContributors(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 		return serveSessionPost(r, replyAction(r.PathValues["review"])), true
 	case post && r.Pattern == "/c/entry/{id}/{action}":
 		return serveSessionPost(r, entryAction(r.PathValues["id"], r.PathValues["action"])), true
+	case post && r.Pattern == "/c/responses/{id}/{action}":
+		return serveSessionPost(r, responseAction(r.PathValues["id"], r.PathValues["action"])), true
+	case r.Method == http.MethodGet && r.Pattern == "/c/responses.csv":
+		return serveResponsesCSV(r), true
 	case post && r.Pattern == "/c/delete-me":
 		return serveSessionPost(r, deleteMe), true
 	}

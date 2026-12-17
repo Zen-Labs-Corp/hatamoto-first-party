@@ -195,6 +195,20 @@ Visitors review an entry; the owner checks, a manager of the entry may reply onc
 - **Words.** The review text, the reply text and the reasons are shown as plain text. The policy links ("How we check reviews", "Content rules") appear when the section's prop `text` holds `review_policy_path` and `content_rules_path`.
 - **Hourly job `reviews`.** Deletes what the retention rules below say and re-derives the rating of every entry.
 
+## Responses
+
+A response is an enquiry sent from the page of an entry that a contributor posted (see Posting entries under Contributors). It goes to the person who posted the entry, the holder of the entry's approved `submission` claim, and not to the site owner. Other managers of the entry get the staff mail, and with `owner_copy` on the owner gets a copy at once. An entry with no such claim keeps the routing described under Enquiries; the `routed` value of a response is `submitter`. Reports about an entry never go to the poster.
+
+- **What the poster gets.** A mail with the applicant's name, email, phone and answers, and one link per uploaded file (at most 3 a mail). Each link works for 7 days; the mail says the day it stops. After that, **Download** in the dashboard makes a fresh one. A link and every download is logged by core on the submission. A file that gets no link (more files than the mail takes, or the host is busy) is shown as a line that sends the poster to the dashboard.
+- **Instant or daily.** The setting `response_digest_default` (`instant` or `daily`, default `instant`) is the site default; each poster picks their own on the dashboard (daily mails one digest from the hour they choose, 08:00 by default, in the site's time zone). An instant response is mailed at once; one that could not be mailed (the mail host was busy) is tried again by the hourly job `responses`, which also sends the daily digests, at most 20 responses to a mail.
+- **The dashboard.** The `contributor_dashboard` section lists the responses to each entry (Responses link in the entries table, with counts), 100 at a time. Each shows when it arrived, a stage, the applicant's name, a note and the actions Download and Decline. The names and answers are read from the core submission when the view opens; nothing of them is copied. A response whose submission was purged is no longer shown.
+- **Stages.** The prop `stages` of `contributor_dashboard` is a list of `{id, label}` (at most 8; ids are a lowercase letter then up to 31 letters, digits or underscores; the first is the initial one). Without it the stages are New, Shortlisted, Interview, Declined and Hired. The stage and a private note of up to 1000 characters are kept on the response; only the poster sees them.
+- **Decline.** Decline mails the applicant the text of `response_decline_text` once (it names no applicant data and defaults to a short thanks), to the address in their own submission, and sets the stage Declined.
+- **Auto-reply.** The applicant's acknowledgement names the organisation: the entry's `company_name` attribute when it has one, else the entry's title. It repeats nothing the applicant typed.
+- **CSV.** `GET /p/listings/c/responses.csv?e=<entry id>` gives the poster a file of the responses to one entry (at most 1000, newest first: when, stage, name, email, phone, message, file names, note). It is only for the holder of the claim, never changes anything, and answers 503 when the submissions could not all be read in time.
+- **Outbound link.** A card or page can link to `/p/listings/out/<entry id>` instead of the entry's `apply_url`. The route counts one click for the entry per day and then sends the visitor on: a page on this site by redirect, a link to another site by a short page that continues by itself and shows the link. The link target is only ever the entry's own stored `apply_url` (a plain https address), with `utm_source` set to the site host (`site_host`, else the entry's host). The poster sees the click counts beside the response counts. No visitor is recorded, only a count per entry and day.
+- **Retention.** A response row goes with its enquiry row, so within a day of the core purge of the submission (the cleanup runs every 8 hours). The click counts go with the entry, and a poster's delivery preference with the poster's account.
+
 ## Builder sources
 
 Seven page-builder sources, `ext.listings.<name>`, each an items source for a loop. Hidden statuses (`hidden_statuses`) are never returned, and every source except `archived` also leaves out archived statuses (`archived_statuses`). Only published entries of the indexed content types are returned. The order is newest first.
@@ -333,6 +347,8 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `reviews_per_visitor_day` | `3` | Most reviews one visitor can submit per day (1 to 50). |
 | `submit_hold` | `first` | Which new entries from contributors wait for the owner before the automatic-update rule publishes them: `first` (a contributor's first entry), `all` or `none`. |
 | `contributor_retention_months` | `24` | Contributors whose entries are all closed are deleted this many months after their last activity (1 to 120). |
+| `response_digest_default` | `instant` | How the person who posted an entry gets the responses to it: `instant` or `daily`. Each person can change it. |
+| `response_decline_text` | a short thanks | The message mailed to an applicant when the poster declines the response (up to 1000 characters). |
 
 A missing or invalid value falls back to the default of that key.
 
@@ -350,6 +366,7 @@ A missing or invalid value falls back to the default of that key.
 - `site.scripts`: loads Leaflet and the map script on pages with a map and on entries only.
 - `client.key`: read the keyed visitor and network identifiers of a request, only to cap alert sign-ups and the reviews and reports of one visitor. Only keyed hashes of them are stored, never an address.
 - `builder.data`: answers the page-builder sources above; no host function. New in 0.6.0: existing installs grant it again on update.
+- `forms.files.link`: Send the person who posted an entry a link to the file uploaded with a response to it. Each link expires after 7 days; every link and download is logged on the submission. Existing installs must grant it again.
 
 ## Data kept
 
@@ -400,7 +417,7 @@ The table `lst_enquiries` has one row per enquiry. It holds no name, email, phon
 - `sweep_pass`: the marker the cleanup uses to tell present submissions from gone ones.
 - `created_at`, `updated_at`: when the row was written and last changed.
 
-A row is deleted by the daily cleanup (around 04:00 UTC) once its core submission is gone, which follows the form's retention (365 days on the kit form). The cleanup reads at most 8000 submissions of a form per run and deletes nothing when it cannot read them all. The cleanup is the first step of the hourly `maintain` job: it prunes, then reconciles the index.
+A row is deleted by the cleanup, which runs every 8 hours (around 04:00, 12:00 and 20:00 UTC), once its core submission is gone, which follows the form's retention (365 days on the kit form). A response row (`lst_responses`) goes with its enquiry row, so within a day of the core purge. The cleanup reads at most 8000 submissions of a form per run and deletes nothing when it cannot read them all. The cleanup is the first step of the hourly `maintain` job: it prunes, then reconciles the index.
 
 The table `lst_geocode` caches one answer per normalised address (hash, latitude, longitude, provider, time); empty coordinates are a cached miss. The table `lst_geocode_queue` holds the addresses waiting for the cron (subject, hash, address text, site host, attempts, next try); a row is removed when answered. The table `lst_map_pages` lists the entries whose page holds a map, so only those load the map script. The queue holds address text, so it is the one place a postal address is stored outside the entry; rows leave it within hours.
 
@@ -674,10 +691,42 @@ The table `lst_credits` is the credit ledger: one row per movement of credits. I
 - `applied_at`, `featured_until`, `unfeatured_at`: when the featured update of a spend was queued, the last date it featured the entry, and when the update that ends it was queued.
 - `created_at`, `updated_at`: when it was made and last changed.
 
+The table `lst_responses` has one row per enquiry that went to the person who posted the entry. It holds no applicant name, email, phone, message or file name: those stay in the core submission.
+
+- `enquiry_id`: the enquiry the response belongs to; the row goes with it.
+- `entity_id`: the entry the response is about.
+- `contributor_id`: the poster it went to; set to empty when the account is deleted.
+- `stage`: the poster's stage id for it (empty means the first stage).
+- `note`: the poster's private note (up to 1000 characters).
+- `file_field`: the key of the first uploaded-file answer, so a fresh link can be made; never the file name.
+- `notify_mail`: the status of the last mail to the poster (`sent`, `unavailable`, `rate_limited`, `failed` or `none`).
+- `notified_at`: when that mail went out; empty while the response waits for a mail.
+- `decline_mail`: the status of the decline mail.
+- `declined_at`: when the response was declined.
+- `received_at`: when the response arrived.
+- `updated_at`: when the row last changed.
+
+The table `lst_out_clicks` counts outbound clicks, one row per entry and day. It holds no visitor data.
+
+- `entity_id`: the entry.
+- `day`: the UTC day.
+- `count`: the clicks that day.
+
+The table `lst_digest_prefs` holds a poster's choice of how responses are mailed.
+
+- `contributor_id`: the account; the row goes with it.
+- `mode`: `instant` or `daily`.
+- `hour`: the hour of the daily mail, in the site's time zone (0 to 23).
+- `last_sent_at`: when the last daily digest was sent.
+- `updated_at`: when the choice last changed.
+
 | Table | Holds | Why | Kept |
 |---|---|---|---|
 | `lst_credit_plans` | the credit plans | the offers and the Credits and sales tab | until the owner deletes them (then hidden, not erased) |
 | `lst_credits` | grants, spends, sales, amounts, Stripe references | credits left, the sales list and the books | 7 years, for accounting; the buyer link is cleared when the account is deleted. An open sale that was never paid expires after 2 hours |
+| `lst_responses` | ids, stage, the poster's note, mail statuses | the responses view and the digest | with its enquiry row (within a day of the core purge of the submission) |
+| `lst_out_clicks` | clicks per entry and day | the click counts | with the entry |
+| `lst_digest_prefs` | delivery mode and hour | the daily digest | with the poster's account |
 
 The `placements` job also expires unpaid credit sales and queues the featured updates; Stripe events stay 90 days as before.
 
@@ -698,7 +747,8 @@ The plugin also keeps these kv keys while installed: `review_dash_path` (the pag
 
 ## Limits
 
-- The daily cleanup covers 5 distinct form slugs.
+- The cleanup covers 5 distinct form slugs.
+- Responses: a digest mail holds at most 20 responses and at most 3 file links each; the job mints at most 50 links a run and mails at most 20 posters a run (it runs hourly); the dashboard lists 100 responses a view and the CSV 1000.
 - The enquiries inbox shows 50 rows a page; its CSV holds at most 10000 rows and 700 KiB. The inbox and the CSV read submissions 100 at a time.
 - 200 entries a page when reading entries, 50 rows a page on the Inventory tab, at most 1000 pages.
 - Search text up to 100 characters; status and market filters up to 64.

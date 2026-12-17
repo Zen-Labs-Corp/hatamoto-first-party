@@ -97,3 +97,6 @@ func funcPaymentExport() int32 { return guest.Run(guest.FuncExport("payment")) }
 func funcCreditStatementExport() int32 {
 	return guest.Run(guest.FuncExport("credit_statement"))
 }
+
+//go:wasmexport on_cron_responses
+func onCronResponses() int32 { return guest.Run(guest.CronExport("responses")) }

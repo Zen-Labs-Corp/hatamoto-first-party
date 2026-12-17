@@ -23,9 +23,9 @@ type sweepState struct {
 	Missed map[string][]string `json:"missed,omitempty"`
 }
 
-// sweepDue reports whether the daily cleanup should run now: never ran, last
-// run (complete or not) over 26 hours ago, or it is 04:00 UTC and the last run is over
-// 20 hours old. A not-due tick costs one kv read; an unreadable state is not due.
+// sweepDue reports whether the cleanup should run now: never ran, last run
+// (complete or not) over 9 hours ago, or the UTC hour is 4, 12 or 20 and the
+// last run is over 6 hours old, so it runs every 8 hours. A not-due tick costs one kv read; an unreadable state is not due.
 func sweepDue() (sweepState, bool) {
 	var st sweepState
 	if _, err := kvGet(keySweep, &st); err != nil {
@@ -37,7 +37,7 @@ func sweepDue() (sweepState, bool) {
 	}
 	t := now().UTC()
 	age := t.Sub(last)
-	return st, age > 26*time.Hour || (t.Hour() == 4 && age > 20*time.Hour)
+	return st, age > 9*time.Hour || (t.Hour()%8 == 4 && age > 6*time.Hour)
 }
 
 // latestRun is the time of the newest sweep, complete or not: an attempt that

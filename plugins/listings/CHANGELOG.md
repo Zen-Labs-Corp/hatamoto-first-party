@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.15.0
+
+- Responses: an enquiry sent from the page of an entry that a contributor posted now goes to the person who posted it (the holder of the entry's approved `submission` claim), not to the owner. Other managers get the staff mail and the owner copy is unchanged. The new Responses section of the README has the details.
+- The poster's mail has the applicant's answers and a link to each uploaded file. Each link works for 7 days; the dashboard makes a fresh one. The applicant's auto-reply names the organisation (`company_name` of the entry, else its title).
+- The dashboard lists the responses to each entry with a stage (prop `stages` of `contributor_dashboard`, default New, Shortlisted, Interview, Declined, Hired), a private note, Download and Decline, and a CSV of them. The entries table shows response and click counts.
+- Each poster chooses instant mail or a daily digest from an hour in site time. The new cron job `responses` (every hour) sends the digests and retries mails that did not go out.
+- New route `GET /out/{entry}` counts a click for an entry's `apply_url` and sends the visitor on with `utm_source` added. New routes `POST /c/responses/{id}/{action}` and `GET /c/responses.csv`.
+- New settings `response_digest_default` (`instant` or `daily`, default `instant`) and `response_decline_text`.
+- Needs the new permission `forms.files.link` (re-grant): it makes the 7-day file links.
+- Enquiry cleanup runs every 8 hours (around 04:00, 12:00 and 20:00 UTC) instead of daily; a response row goes with its enquiry row.
+- Adds migration `108_responses.sql`. It creates the tables `lst_responses`, `lst_out_clicks` and `lst_digest_prefs` and allows the `routed` value `submitter`.
+
 ## 0.14.1
 
 - Entry pages under `/places/` (the manifest now declares `page_path_prefixes`) get the `listing_reviews` block when the page holds none: the summary, the reviews and replies, the report links, the review form, links to `/review-policy` and `/content-rules`, and the claim line ("Is this yours? Claim it" linking `/claim?t=<id>`, or "Claimed").

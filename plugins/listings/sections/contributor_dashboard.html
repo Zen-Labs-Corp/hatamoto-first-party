@@ -84,9 +84,22 @@
 {{with $l.entries}}{{$en := .}}<div class="lst-dash-entries">
 <h2 class="lst-dash-title">{{.title}}</h2>
 <table><thead><tr><th>{{.col_entry}}</th><th>{{.col_status}}</th><th>{{.col_days}}</th><th>{{.col_responses}}</th><th>{{.col_clicks}}</th><th></th></tr></thead>
-<tbody>{{range .rows}}<tr class="lst-dash-entry"><td>{{if .href}}<a href="{{.href}}">{{.name}}</a>{{else}}{{.name}}{{end}}</td><td>{{.status}}{{with .change}} <span class="lst-dash-state">{{.}}</span>{{end}}</td><td>{{.days}}</td><td>{{.responses}}</td><td>{{.clicks}}</td>
+<tbody>{{range .rows}}<tr class="lst-dash-entry"><td>{{if .href}}<a href="{{.href}}">{{.name}}</a>{{else}}{{.name}}{{end}}</td><td>{{.status}}{{with .change}} <span class="lst-dash-state">{{.}}</span>{{end}}</td><td>{{.days}}</td><td>{{if .responses_href}}<a href="{{.responses_href}}">{{.responses}}</a>{{else}}{{.responses}}{{end}}</td><td>{{.clicks}}</td>
 <td>{{with .edit_href}}<a class="lst-dash-edit" href="{{.}}">{{$en.act_edit}}</a> {{end}}{{with .close}}<form method="post" action="{{.action}}" class="lst-dash-close"><input type="hidden" name="b" value="{{.b}}"><input type="hidden" name="c" value="{{.c}}"><button type="submit">{{.label}}</button></form> {{end}}{{with .renew}}<form method="post" action="{{.action}}" class="lst-dash-renew"><input type="hidden" name="b" value="{{.b}}"><input type="hidden" name="c" value="{{.c}}"><button type="submit">{{.label}}</button></form>{{end}}{{with .feature}} <form method="post" action="{{.action}}" class="lst-dash-feature"><input type="hidden" name="b" value="{{.b}}"><input type="hidden" name="c" value="{{.c}}"><button type="submit">{{.label}}</button></form>{{end}}</td></tr>
 {{end}}</tbody></table>
+</div>{{end}}
+{{with $l.responses}}{{$r := .}}<div class="lst-dash-responses">
+<h2 class="lst-dash-title">{{.title}}</h2>
+<p><a class="lst-dash-back" href="{{.back_href}}">{{.back}}</a> <a class="lst-dash-export" href="{{.csv_href}}">{{.export}}</a></p>
+<form method="post" action="{{.digest_action}}" class="lst-dash-digest"><label>{{.digest_label}} <select name="mode">{{range .modes}}{{if .on}}<option value="{{.v}}" selected>{{.l}}</option>{{else}}<option value="{{.v}}">{{.l}}</option>{{end}}{{end}}</select></label>
+<label>{{.hour_label}} <select name="hour">{{range .hours}}{{if .on}}<option value="{{.v}}" selected>{{.l}}</option>{{else}}<option value="{{.v}}">{{.l}}</option>{{end}}{{end}}</select></label>
+<input type="hidden" name="b" value="{{.b}}"><input type="hidden" name="c" value="{{.c}}"><button type="submit">{{.save}}</button></form>
+{{if .rows}}<table><thead><tr><th>{{.col_name}}</th><th>{{.col_applied}}</th><th>{{.col_stage}}</th><th>{{.note_label}}</th><th></th></tr></thead>
+<tbody>{{range .rows}}<tr class="lst-dash-response"><td>{{.name}}</td><td>{{.applied}}</td>
+<td><form method="post" action="{{.stage_action}}" class="lst-dash-stage"><select name="stage">{{range .stages}}{{if .on}}<option value="{{.v}}" selected>{{.l}}</option>{{else}}<option value="{{.v}}">{{.l}}</option>{{end}}{{end}}</select> <input type="hidden" name="b" value="{{$r.b}}"><input type="hidden" name="c" value="{{$r.c}}"><button type="submit">{{$r.save}}</button></form></td>
+<td><form method="post" action="{{.note_action}}" class="lst-dash-note-form"><input type="text" name="note" maxlength="1000" value="{{.note}}"> <input type="hidden" name="b" value="{{$r.b}}"><input type="hidden" name="c" value="{{$r.c}}"><button type="submit">{{$r.save}}</button></form></td>
+<td>{{with .link_action}}<form method="post" action="{{.}}" class="lst-dash-link"><input type="hidden" name="b" value="{{$r.b}}"><input type="hidden" name="c" value="{{$r.c}}"><button type="submit">{{$r.file}}</button></form> {{end}}{{with .decline_action}}<form method="post" action="{{.}}" class="lst-dash-decline"><input type="hidden" name="b" value="{{$r.b}}"><input type="hidden" name="c" value="{{$r.c}}"><button type="submit">{{$r.decline}}</button></form>{{end}}</td></tr>
+{{end}}</tbody></table>{{else}}<p>{{.empty}}</p>{{end}}
 </div>{{end}}
 {{with $l.me}}<form method="post" action="{{$l.base}}/signout-all" class="lst-dash-signout-all"><input type="hidden" name="b" value="{{$l.b}}"><input type="hidden" name="c" value="{{$l.c}}"><button type="submit">{{.signout_all}}</button></form>
 <form method="post" action="{{$l.base}}/delete-me" class="lst-dash-delete"><label><input type="checkbox" name="confirm" value="1" required> {{.delete_confirm}}{{with .delete_note}} {{.}}{{end}}</label> <input type="hidden" name="b" value="{{$l.b}}"><input type="hidden" name="c" value="{{$l.c}}"><button type="submit">{{.delete}}</button></form>{{end}}

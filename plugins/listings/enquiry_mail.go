@@ -104,7 +104,9 @@ func logMailStep(step string, err error) {
 }
 
 // mailStatus is what the hook reports for the row.
-type mailStatus struct{ Staff, Reply string }
+// Submitter is the status of the mail to the submitter alone ("" when none was
+// sent); Staff also covers it.
+type mailStatus struct{ Staff, Reply, Submitter string }
 
 // worse picks the more serious of two mail statuses.
 func worse(a, b string) string {
@@ -117,8 +119,9 @@ func worse(a, b string) string {
 
 // sendEnquiryMails sends the staff mail, the owner copy and the auto-reply. The
 // staff recipient comes from routeFor only; the enquirer's own address is used
-// for the reply and nothing else.
-func sendEnquiryMails(s settings, rt route, e *entryRef, kind string, ev sdk.FormSubmittedEvent) mailStatus {
+// for the reply and nothing else. instant is false only for a submitter in
+// daily mode: the cron mails that response later.
+func sendEnquiryMails(s settings, rt route, e *entryRef, kind string, ev sdk.FormSubmittedEvent, instant bool) mailStatus {
 	var st mailStatus
 	staff := func(m outMail, step string) {
 		err := sendMail(m)
@@ -128,6 +131,8 @@ func sendEnquiryMails(s settings, rt route, e *entryRef, kind string, ev sdk.For
 		st.Staff = worse(st.Staff, mailCode(err))
 	}
 	switch {
+	case rt.Kind == "submitter":
+		sendSubmitterMails(s, rt, e, kind, ev, instant, &st, staff)
 	case rt.Kind == "contributors":
 		text, html := staffBody(s, e, kind, ev)
 		subject := staffSubject(s, kind, e)
@@ -151,6 +156,9 @@ func sendEnquiryMails(s settings, rt route, e *entryRef, kind string, ev sdk.For
 		return st
 	}
 	subject, text, html := replyBodyFor(s, e, kind)
+	if rt.Kind == "submitter" {
+		subject, text, html = responseReply(s, e, kind)
+	}
 	err := sendMail(outMail{To: to, Subject: subject, Text: text, HTML: html})
 	if err != nil {
 		logMailStep("reply", err)

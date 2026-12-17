@@ -247,13 +247,18 @@ func TestSweepDueRules(t *testing.T) {
 		last    string
 		wantDue bool
 	}{
-		{"04:30 and 21 h ago", at(4, 30), "2026-12-31T07:30:00Z", true},
-		{"05:30 and 21 h ago", at(5, 30), "2026-12-31T08:30:00Z", false},
-		{"27 h ago at noon", at(12, 0), "2026-12-31T09:00:00Z", true},
+		{"04:30 and 7 h ago", at(4, 30), "2026-12-31T21:30:00Z", true},
+		{"12:30 and 7 h ago", at(12, 30), "2027-01-01T05:30:00Z", true},
+		{"20:10 and 7 h ago", at(20, 10), "2027-01-01T13:10:00Z", true},
+		{"04:30 and 5 h ago", at(4, 30), "2026-12-31T23:30:00Z", false},
+		{"13:30 and 7 h ago", at(13, 30), "2027-01-01T06:30:00Z", false},
+		{"05:30 and 8 h ago", at(5, 30), "2026-12-31T21:30:00Z", false},
+		{"15:00 and 10 h ago", at(15, 0), "2027-01-01T05:00:00Z", true},
+		{"15:00 and exactly 9 h ago", at(15, 0), "2027-01-01T06:00:00Z", false},
 		{"never", at(12, 0), "", true},
 		{"recent", at(4, 30), "2027-01-01T03:00:00Z", false},
-		{"04:30 UTC seen from UTC+5", time.Date(2027, 1, 1, 9, 30, 0, 0, time.FixedZone("x", 5*3600)), "2026-12-31T07:30:00Z", true},
-		{"05:30 UTC seen from UTC+5", time.Date(2027, 1, 1, 10, 30, 0, 0, time.FixedZone("x", 5*3600)), "2026-12-31T08:30:00Z", false},
+		{"12:30 UTC seen from UTC+5", time.Date(2027, 1, 1, 17, 30, 0, 0, time.FixedZone("x", 5*3600)), "2027-01-01T05:30:00Z", true},
+		{"13:30 UTC seen from UTC+5", time.Date(2027, 1, 1, 18, 30, 0, 0, time.FixedZone("x", 5*3600)), "2027-01-01T06:30:00Z", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -294,7 +299,7 @@ func TestSweepIncompleteAttemptBacksOff(t *testing.T) {
 	}
 	h.kv[keySweep] = json.RawMessage(`{"pass":3,"last_complete_at":"2026-12-25T00:00:00Z","last_attempt_at":"2026-12-31T08:00:00Z"}`)
 	if _, due := sweepDue(); !due {
-		t.Fatal("an attempt over 26 h ago is not due")
+		t.Fatal("an attempt over 9 h ago is not due")
 	}
 }
 
