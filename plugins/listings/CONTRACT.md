@@ -49,7 +49,7 @@ Geocoding sends a per-site UA header (plugin name plus the site host) and paces 
 
 The page sections are declared in `render_page.sections` beside `full_blocks`, spelled as in the fleet core contract.
 
-`render_page.sections` alone is enough: no `page_paths` or `page_path_prefixes` is declared, so only pages holding one of these sections call `render.page` and are uncached. It needs `sdk` `^0.33` (a range that admits 0.31 is refused).
+`render_page.sections` plus one prefix, `page_path_prefixes: ["/places/"]` (the entry reviews block, section 12): pages holding one of these sections, and pages under `/places/`, call `render.page` and are uncached. No `page_paths` is declared. It needs `sdk` `^0.33` (a range that admits 0.31 is refused).
 
 | Name | Value | Phase | Notes |
 |---|---|---|---|
@@ -598,7 +598,7 @@ The manifest has 8 sections after this part, the host maximum, and 6 cron jobs.
 |---|---|---|---|
 | section `placement_plans` | props `text` | placements | plans on offer, the buy form of each claimed entry for a signed-in manager, the contributor's own spots and the leave, paid and cancel panels; `render.page` only; no card field, no script |
 | prop `kind` `site` of `placement_plans` | props as `listing_search` cards, `limit` (1 to 6), `text.ranking_path` | placements | the same section type shows the active spots of kind `site`, cached five minutes, instead of the offers (the host allows 8 sections, so one type serves both) |
-| section `placed_entries` | prop `scope` (`home`, the site scope) | placements, home | plain section, not in `render_page`; shows at most `featured_cap` active spots of kind `site`, each labelled "Featured · paid placement"; nothing when there are none; data from the func `placed <scope> <i> <field>` (fields of a card) read from kv `placed:home` (TTL 5 m, dropped on start, end, cancel and refund) |
+| section `placed_entries` | prop `scope` (`home`, the site scope); `text.ranking_path`, `text.ranking` (a link "How results are ranked" while a spot exists) | placements, home | plain section, not in `render_page`; shows at most `featured_cap` active spots of kind `site`, each labelled "Featured · paid placement"; nothing when there are none; data from the func `placed <scope> <i> <field>` (fields of a card) read from kv `placed:home` (TTL 5 m, dropped on start, end, cancel and refund) |
 | cron `placements` | every 5m | placements | releases holds past `hold_until`, ends spots past `ends_at`, mails reminders (at most 20 a run), applies retention; 8 s budget |
 | view key `lst.featured` | list of cards | placements | in `listing_search`; each card has `placement` = "Featured · paid placement"; absent when there is none; `cards` is never changed |
 | view key `lst.featured_label` | text | placements | "Featured · paid placement" |
@@ -664,6 +664,9 @@ The manifest has 73 settings after this part (68 before).
 | func `rating` | `rating <entry id>` gives `<average>;<count>` | reviews | plain text; the average has one decimal; an empty string when the count is 0 or the entry is not indexed; reads `lst_entries` |
 | func `reviews` | `reviews "entry" <entry id>` and `reviews "latest" <n>` | reviews | JSON; `entry` gives the entry name, `rating` (`avg`, `count`, `stars`), up to 50 `items` newest first and at most 56 KiB, `more` and `form` (`min`, `max`, `months`); `latest` gives up to 12 newest published reviews with `href`; never an address |
 | section `listing_reviews` | prop `entry` (the entry id) or prop `kind` `latest` with `limit` (default 6, at most 12); `text.review_policy_path`, `text.content_rules_path` | reviews | in `render_page` (filled by render.page as `lst`); the review block of an entry, or with `kind` `latest` the newest reviews of the site (nothing when there are none); one type serves both because the host allows 8 sections |
+| `page_path_prefixes` | `["/places/"]` | reviews | calls `render.page` on entry pages under the prefix; they are uncached, locale-prefixed URLs are not matched; equals the Go constant `entryReviewsPrefix` |
+| section `listing_reviews` | prop `claim` (truthy) | reviews | sets `lst.claimed` and prints the claim line ("Is this yours? Claim it" to `/claim?t=<id>`, or "✓ Claimed"); absent: no claim query, no claim markup |
+| appended block | `listing_reviews` with `entry`, `claim` and the policy paths `/review-policy`, `/content-rules` | reviews | added by `render.page` when the path starts with the prefix, the entity is indexed with a content type in `schema_slugs`, the page holds no non-`latest` `listing_reviews` block (hidden counts) and has fewer than 200 blocks |
 | section `latest_reviews` | prop `limit` (default 6, at most 12) | reviews | plain section, not in `render_page`; the newest published reviews (stars, excerpt, entry name, link); nothing when there are none; data from the func `latest <limit> <i> <field>` (`stars_text`, `entry`, `href`, `body`, `name`) read from kv `reviews:latest` (TTL 5 m, dropped when a rating is re-derived and when an entry is deleted) |
 | `render_page.sections` | adds `listing_reviews` (the list stays at the host maximum of 8) | reviews | a plugin template may call only the plugin's own funcs, so render.page sets the view model `lst` instead of the template decoding the `reviews` func |
 | kv key `review_dash_path` | the path of a page that holds `contributor_dashboard` | reviews | learned when `render.page` fills that section; written only when it changes; checked again before redirecting |
