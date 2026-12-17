@@ -13,11 +13,11 @@ import (
 func servePlacements(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 	switch {
 	case r.Method == http.MethodPost && r.Pattern == "/checkout":
-		return serveSessionPost(r, buyPlacement), true
+		return serveSessionPost(r, checkoutAction), true
 	case r.Method == http.MethodPost && r.Pattern == "/stripe/webhook":
 		return serveStripeWebhook(r), true
 	case (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.Pattern == "/checkout/return":
-		return serveCheckoutReturn(r), true
+		return serveCheckoutReturnAny(r), true
 	}
 	if !strings.HasPrefix(r.Pattern, "/admin/plans") && !strings.HasPrefix(r.Pattern, "/admin/placements") {
 		return sdk.HTTPResponse{}, false
