@@ -71,6 +71,7 @@ func suggestKeys(s settings) []string {
 // filterSuggest keeps only the keys suggestKeys allows. It is pure and runs
 // twice: at the public route and again in the run.
 func filterSuggest(s settings, f map[string]any) map[string]any {
+	f = normalStoredAttrs(s, f)
 	out := make(map[string]any, len(f))
 	for _, k := range suggestKeys(s) {
 		if v, ok := f[k]; ok {

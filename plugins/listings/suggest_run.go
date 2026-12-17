@@ -206,11 +206,42 @@ func submitKeys(s settings) []string {
 	}
 }
 
-// filterSubmit keeps only the attributes submitKeys allows.
+// normalStoredAttrs rewrites shapes older versions stored: the area id as a
+// one-element list and hours days as mon..sun. Pure, idempotent, never
+// changes f.
+func normalStoredAttrs(s settings, f map[string]any) map[string]any {
+	out := maps.Clone(f)
+	if out == nil {
+		return out
+	}
+	if a, ok := out[s.attr("area_attr")].(string); ok {
+		out[s.attr("area_attr")] = []any{a}
+	}
+	if list, ok := out[s.attr("hours_attr")].([]any); ok {
+		rows := make([]any, len(list))
+		for i, it := range list {
+			rows[i] = it // anything that is not a row with a known day stays as it was
+			m, ok := it.(map[string]any)
+			if !ok {
+				continue
+			}
+			d, _ := m["day"].(string)
+			if k, ok := dayKey(d); ok && k != d {
+				m = maps.Clone(m)
+				m["day"] = k
+				rows[i] = m
+			}
+		}
+		out[s.attr("hours_attr")] = rows
+	}
+	return out
+}
+
+// filterSubmit keeps only the attributes submitKeys allows, in the current shapes.
 func filterSubmit(s settings, f map[string]any) map[string]any {
 	keys := submitKeys(s)
 	out := make(map[string]any, len(f))
-	for k, v := range f {
+	for k, v := range normalStoredAttrs(s, f) {
 		if slices.Contains(keys, k) {
 			out[k] = v
 		}
