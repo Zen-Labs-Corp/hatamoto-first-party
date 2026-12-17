@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+The README's "After applying" steps now start with the site address and the Stripe webhook address.
+No change to what the kit installs.
+
 ## 0.1.0
 
 First release: service-booking, reviews, social-feeds, popups, form-alerts and subscriber-sync; the
