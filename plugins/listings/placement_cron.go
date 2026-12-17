@@ -88,6 +88,7 @@ func onPlacements(sdk.CronEvent) error {
 	if err := dbExec(deletePlacementsSQL, at, placementKeepYears); err != nil {
 		fail(5)
 	}
+	ledgerMaintain(at, over, fail)
 	return nil
 }
 

@@ -39,6 +39,8 @@ func TestPlacementCronUsesTheGoClock(t *testing.T) {
 		remindSQL:           {stamp(now()), 10, remindersPerRun},
 		deleteEventsSQL:     {stamp(now()), stripeEventsDays},
 		deletePlacementsSQL: {stamp(now()), placementKeepYears},
+		ledgerExpireSQL:     {stamp(now())},
+		ledgerPurgeSQL:      {stamp(now()), placementKeepYears},
 	}
 	seen := 0
 	for _, c := range h.dbCalls() {
