@@ -754,6 +754,66 @@ async function reviewsAndReportsTabs() {
   assert.ok(textOf(ctx.els["#reports-rows"]).includes("No reports here."));
 }
 
+async function salesTab() {
+  const respond = (method, p, body, query) => {
+    if (p === "/admin/inventory") return reply(200, { ...PAGE, role: "owner" });
+    if (method === "GET" && p === "/admin/plans") {
+      return reply(200, { plans: [{ id: 3, title: "Five entries", price_minor: 9900, currency: "GBP", credits: 5, days: 30, featured_days: 0, active: true, sort: 1, sold: 4 }],
+        revenue: [{ currency: "GBP", amount_minor: 39600, count: 4 }], live: 61, featured: 9, stripe_ready: true, test_mode: false });
+    }
+    if (method === "GET" && p === "/admin/placements") {
+      return reply(200, { rows: [{ id: 8, created_at: "2027-01-01T09:00:00Z", paid_at: "2027-01-01T09:05:00Z", plan: "Five entries", status: "paid", paid_minor: 9900, currency: "GBP", credits: 5, used: 2 }], total: 1, per_page: 50 });
+    }
+    if (method === "GET" && p === "/admin/contributors") return reply(200, { rows: [{ id: 9, email: "j@example.com", created_at: "2026-12-20T09:12:00Z", last_signin_at: null, claims: 0, credits: 3 }, { id: 10, email: "k@example.com", created_at: "2026-12-20T09:12:00Z", last_signin_at: null, claims: 0, credits: 0 }], total: 2, per_page: 50 });
+    return reply(200, { ok: true });
+  };
+  const ctx = await load(respond);
+  await ctx.els["#tab-sales"].handlers.click();
+  assert.equal(ctx.els["#panel-sales"].hidden, false);
+  same(ctx.routes[1].query, { kind: "credits" });
+  const sales = ctx.routes.find((r) => r.p === "/admin/placements");
+  same(sales.query, { kind: "credits" });
+  const summary = ctx.els["#sales-summary"].textContent;
+  assert.ok(summary.includes("£396") && summary.includes("4 sales") && summary.includes("61 live") && summary.includes("9 featured") && summary.includes("- responses"), summary);
+  const plan = ctx.els["#cplans-rows"].children[0];
+  assert.deepEqual(plan.children.slice(0, 6).map((c) => textOf(c).trim()), ["Five entries", "£99", "5", "30", "0", "4"]);
+  const sale = ctx.els["#sales-rows"].children[0];
+  assert.deepEqual(sale.children.map((c) => textOf(c).trim()).slice(1), ["Five entries", "£99", "Paid", "2 of 5 used"]);
+  assert.ok(textOf(ctx.els["#sales-csv"]).includes("/admin/placements.csv?kind=credits") || find(ctx.els["#sales-csv"], (n) => n.value).some((n) => n.value.endsWith("/admin/placements.csv?kind=credits")));
+
+  // the add form posts to the credits plan route, never a price from text it cannot read
+  const form = ctx.els["#cplans-form"].children[0];
+  form.fields.save.handlers.click();
+  assert.equal(ctx.routes.filter((r) => r.method === "POST").length, 0, "no title, no post");
+  form.fields.title.value = "Ten entries";
+  form.fields.price.value = "150.00";
+  form.fields.currency.value = "gbp";
+  form.fields.credits.value = "10";
+  await form.fields.save.handlers.click();
+  const post = ctx.routes.filter((r) => r.method === "POST").at(-1);
+  assert.equal(post.p, "/admin/plans");
+  same(post.query, { kind: "credits" });
+  same(post.body, { plan: { id: 0, title: "Ten entries", price_minor: 15000, currency: "GBP", credits: 10, days: 30, featured_days: 0, sort: 0, active: true } });
+
+  // an empty list
+  const empty = await load((m, p) => (p === "/admin/inventory" ? reply(200, { ...PAGE, role: "owner" }) : reply(200, { plans: [], revenue: [], rows: [], total: 0, per_page: 50 })));
+  await empty.els["#tab-sales"].handlers.click();
+  assert.ok(textOf(empty.els["#sales-rows"]).includes("No sales yet."));
+  assert.ok(textOf(empty.els["#cplans-rows"]).includes("No credit plans yet."));
+
+  // contributors: remove credits asks first and only shows with credits
+  await ctx.els["#tab-contributors"].handlers.click();
+  const [withCredits, without] = ctx.els["#contributors-rows"].children;
+  assert.equal(textOf(withCredits.children[4]).trim(), "3");
+  assert.equal(find(without, (n) => n.tag === "button" && n.textContent === "Remove credits").length, 0);
+  const remove = find(withCredits, (n) => n.tag === "button" && n.textContent === "Remove credits")[0];
+  remove.handlers.click();
+  assert.equal(ctx.routes.filter((r) => r.method === "POST" && r.p.includes("remove_credits")).length, 0, "asks first");
+  await find(withCredits, (n) => n.tag === "button" && n.textContent === "Yes")[0].handlers.click();
+  assert.equal(ctx.routes.filter((r) => r.method === "POST").at(-1).p, "/admin/contributors/9/remove_credits");
+  assert.equal(ctx.els["#notice"].textContent, "Credits removed");
+}
+
 (async () => {
   // the sandbox has no modal dialogs, markup injection, network or storage
   for (const bad of [/\b(confirm|alert|prompt)\s*\(/, /innerHTML|insertAdjacentHTML/, /\beval\s*\(/, /hatamoto\.host/, /localStorage/, /\bfetch\s*\(/, /100vh/, /\.download\b|download=|saveAs|createObjectURL/]) {
@@ -860,6 +920,7 @@ async function reviewsAndReportsTabs() {
   await claimsTab();
   await suggestTabs();
   await placementTabs();
+  await salesTab();
   await reviewsAndReportsTabs();
 
   console.log("ui_test: ok");

@@ -148,6 +148,42 @@ func TestUIHasPlacementTabs(t *testing.T) {
 	}
 }
 
+// The Credits and sales tab sits before the Featured tab, starts hidden, has its
+// panel, and the page never shows a key or a card.
+func TestUISalesTab(t *testing.T) {
+	html := readUI(t, "index.html")
+	tabs := regexp.MustCompile(`id="tab-([a-z]+)"`).FindAllStringSubmatch(html, -1)
+	idx := map[string]int{}
+	for i, m := range tabs {
+		idx[m[1]] = i
+	}
+	if s, ok := idx["sales"]; !ok || s >= idx["featured"] {
+		t.Errorf("tab-sales is missing or not before tab-featured: %v", tabs)
+	}
+	if m := regexp.MustCompile(`<button id="tab-sales"[^>]*>`).FindString(html); !strings.Contains(m, "hidden") || strings.Contains(m, "disabled") {
+		t.Errorf("tab-sales must start hidden and not disabled: %q", m)
+	}
+	for _, id := range []string{"panel-sales", "sales-summary", "sales-notes", "cplans", "cplans-rows", "cplans-form", "sales", "sales-rows", "sales-pager", "sales-csv"} {
+		if !strings.Contains(html, `id="`+id+`"`) {
+			t.Errorf("ui/index.html lacks #%s", id)
+		}
+	}
+	for _, want := range []string{"Promotion codes, receipts and refunds are handled in your Stripe account.", "After a refund, remove the buyer's unused credits in Contributors."} {
+		if !strings.Contains(html, want) {
+			t.Errorf("ui/index.html lacks %q", want)
+		}
+	}
+	js := readUI(t, "app.js")
+	for _, bad := range []string{"stripe_secret_key", "stripe_webhook_secret", "payment_intent", "confirm(", "/admin/packages", "/admin/sales.csv"} {
+		if strings.Contains(js, bad) {
+			t.Errorf("ui/app.js mentions %q", bad)
+		}
+	}
+	if n := strings.Count(js, `"reports", "sales", "featured"`); n != 2 {
+		t.Errorf("sales is in %d of the 2 tab lists", n)
+	}
+}
+
 // The Reviews and Reports tabs start hidden (the owner sees them), have their
 // panels, and call only the owner routes the manifest declares.
 func TestUIReviewsAndReportsTabs(t *testing.T) {
