@@ -23,7 +23,7 @@ Before-values measured on 2026-12-17 against `plugins/listings/plugin.json` 0.8.
 | builder sources | 6 + 1 = 7 / 8 | E1 | adds `by_ref` |
 | `page_query` keys | 15 + 1 = 16 / 16 | E1 | adds `near`; nothing else may add a key |
 | cookies | 0 + 1 = 1 / 8 | E2 | `sid` |
-| routes | 19 + 34 = 53 / 64 | E1 | section 7 lists 34 rows; the earlier target of 32 was a plan target, 34 is fine under the 64 cap; admin actions use one `{action}` segment route per resource |
+| routes | 20 + 34 = 54 / 64 | E1 | section 7 lists 34 rows; the earlier target of 32 was a plan target, 34 is fine under the 64 cap; admin actions use one `{action}` segment route per resource |
 | cron jobs | 3 + 3 = 6 / 16 | E2 | `contributors` daily, `reviews` hourly, `placements` every 15 minutes; these win over the brief's shared daily `retention` job and its 5 minute placements job |
 | funcs | 3 + 2 = 5 / 64 | E2 | before: `geo`, `payment`, `credit_statement`; `price` and `badge` are reserved by dealer, so 7 counting them; adds `rating`, `claimed` |
 | `redirect_hosts` | 0 + 1 = 1 / 4 | E5 | `checkout.stripe.com`, also in `allowed_hosts` |
@@ -191,7 +191,7 @@ The owner decided on 2026-12-10 that contributor edits and new entry submissions
 
 ## 11. Pages
 
-The 19 kit page slugs and the block each holds. Directory words are allowed here.
+The 20 kit page slugs and the block each holds. Directory words are allowed here.
 
 | Name | Value | Owner | Notes |
 |---|---|---|---|
@@ -203,6 +203,7 @@ The 19 kit page slugs and the block each holds. Directory words are allowed here
 | `claim` | `contributor_dashboard` mode `claim` | kit |  |
 | `sign-in` | `contributor_dashboard` mode `signin` | kit |  |
 | `account` | `contributor_dashboard` mode `dashboard` | kit |  |
+| `alerts` | `listing_alerts` | kit | the page the `alerts_path` setting (default `/alerts`) points at; without it the site address is unknown, Stripe checkout and alert mail do not work; in no menu |
 | `advertise` | `placement_plans` and form `advertise` | kit |  |
 | `review-policy` | text | kit | how reviews are collected and moderated |
 | `ranking` | text | kit | how results are ordered |
@@ -227,7 +228,7 @@ diff <(grep '^## [0-9]' $c) <(printf '## %s\n' '1. Budgets' '2. Sections' '3. Pa
 awk -F'|' '/^## 11\./{on=0;next} /^## [0-9]+\./{on=1;next} on && /^\| / && !/^\| Name / && !/^\|---/ {o=$4; gsub(/ /,"",o); if (o !~ /^(E1|E2|E3|E4|E5|kit|site-type|theme|core|none)$/) print "bad owner: " $0}' $c
 # neutral words in sections 1 to 10 (prints nothing)
 awk '/^## 1\./{on=1} /^## 11\./{on=0} on' $c | grep -inwE 'business(es)?|shops?|directory|places?'
-# route count: rows of section 7 starting with a verb, 19 + count <= 64
+# route count: rows of section 7 starting with a verb, 20 + count <= 64
 # spelling
 grep -c 'runs\[\]\.suggests' $c; ! grep -n 'runs\.suggests' $c
 ```

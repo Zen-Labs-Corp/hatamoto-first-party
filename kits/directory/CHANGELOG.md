@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1
+
+- New page Saved searches at `/alerts`, holding the `listing_alerts` section. `listings` reads the
+  site address from it: without the page, "Hold this spot and pay" on Advertise answered "Payments
+  are not set up on this site" even with Stripe keys saved, and saved-search mail was never sent.
+  The page is in no menu; alert mail links lead to it. The kit now has 20 pages.
+- Needs `listings` 0.12.1 or later and the `hinata` theme 0.4.1 or later.
+- README: Stripe checkout needs the new page, and the finance and test-drive settings that the
+  Listings settings page shows are not used by a directory.
+
 ## 0.1.0
 
 First release: listings, form-alerts, subscriber-sync and share-buttons, the hinata theme, the

@@ -3,9 +3,9 @@
 Sets a site up as a local directory: visitors find businesses by what they do and where they are,
 read and write reviews, owners claim and manage their listing, and paid featured spots are
 labelled. It uses the `listings` plugin, plus `form-alerts`, `subscriber-sync` and `share-buttons`,
-the `hinata` theme, three content types, four forms, 19 pages and a header and a footer menu. It
+the `hinata` theme, three content types, four forms, 20 pages and a header and a footer menu. It
 needs a Hatamoto with the `kit.forms`, `kit.theme-settings`, `plugin.page-sections` and
-`plugin.suggest-edits` features (`sdk ^0.33`) and `listings` 0.12.0 or later. Plugin details:
+`plugin.suggest-edits` features (`sdk ^0.33`) and `listings` 0.12.1 or later. Plugin details:
 [listings](../../plugins/listings/README.md),
 [form-alerts](../../plugins/form-alerts/README.md),
 [subscriber-sync](../../plugins/subscriber-sync/README.md),
@@ -17,11 +17,13 @@ needs a Hatamoto with the `kit.forms`, `kit.theme-settings`, `plugin.page-sectio
   Area (`/area/<path>`). Their fields are listed in [CONTRACT.md](CONTRACT.md).
 - Four forms: Enquiry, Report a problem, Contact and Advertise. Each keeps its answers for 365 days
   and stores no IP address. They are listed in [forms.md](forms.md).
-- 19 pages:
+- 20 pages:
   - Home: a search box, categories, featured places, new places, recent reviews and a call to
     action to add a business.
   - Search (with a map), Categories, Areas and Guides.
   - Add your business, Claim, Sign in and Your account.
+  - Saved searches (`/alerts`), the page that alert mail links lead to. It is in no menu. Keep it:
+    the plugin finds your site address through it, and Stripe checkout does not work without it.
   - Advertise, with the featured spot plans and a form.
   - How we check reviews, How results are ranked, Content rules, Report a problem, About, Contact,
     Terms, Privacy and Cookies, with text you check and replace.
@@ -60,7 +62,9 @@ On the command line these are `--grant listings:site.scripts,listings:client.key
    page.
 3. Set up payments in the Listings settings: paste your Stripe keys and the webhook secret, then
    add your plans and prices in the Plans tab. Use Stripe test mode first and switch to live keys
-   once a test payment works.
+   once a test payment works. Checkout needs the Saved searches page (`/alerts`) that the kit
+   adds; do not delete it or change the Listings setting `alerts_path`. Leave the finance and
+   test-drive fields empty: the settings page shows them, a directory does not use them.
 4. Choose the mail sender under Settings > Email. Sign-in links, claim codes, review confirmations
    and reminders all go by email; on a busy site raise the plugin mail quota.
 5. Read and replace the texts: How we check reviews, How results are ranked, Content rules, Terms,
