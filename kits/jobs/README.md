@@ -4,7 +4,7 @@ Sets a site up as a niche job board: visitors search open jobs, apply with a CV,
 alerts; employers buy posting credits, post a job and manage the people who applied. It uses the
 `listings` plugin, plus `form-alerts`, `subscriber-sync` and `share-buttons`, the `hinata` theme, two
 content types, three forms, 16 pages and a header and a footer menu. It needs a Hatamoto with the
-`kit.forms` and `plugin.page-sections` features (`sdk ^0.33`) and `listings` 0.16.0 or later (applicant responses, CV download links and the search filters below). Plugin details: [listings](../../plugins/listings/README.md),
+`kit.forms` and `plugin.page-sections` features (`sdk ^0.33`) `hinata` 0.5.0 or later and `listings` 0.16.0 or later (applicant responses, CV download links and the search filters below). Plugin details: [listings](../../plugins/listings/README.md),
 [form-alerts](../../plugins/form-alerts/README.md),
 [subscriber-sync](../../plugins/subscriber-sync/README.md),
 [share-buttons](../../plugins/share-buttons/README.md).
@@ -38,7 +38,7 @@ text.
 
 - Use Home as the homepage.
 - Make `hinata` the active theme (a fresh site does this by itself).
-- `listings` declares `client.key` and `site.scripts`, and, from the later release, `forms.files.link`.
+- `listings` declares `client.key`, `site.scripts` and `forms.files.link`.
   Those are your own ticks (see Permissions).
 - Comments on jobs stay off: the kit does not use them.
 
@@ -47,7 +47,7 @@ text.
 `grant: "all"` covers all four plugins. Every permission the review screen marks "Handle with care"
 stays a separate tick; the plugin READMEs list the rest.
 
-- `forms.files.link` (Handle with care, needs the later `listings` release): lets `listings` send links to files people upload in your
+- `forms.files.link` (Handle with care): lets `listings` send links to files people upload in your
   forms, here the CV, to the employer of the job. Each link expires after 7 days and every download
   is logged on the submission.
 - `client.key`: `listings` uses it to limit sign-ups and alert requests per visitor. No address is
@@ -84,7 +84,7 @@ On the command line these are `--grant listings:forms.files.link,listings:client
 | Job application: name, email, phone, CV file, profile link, note, right to work, consent | the employer reads the application | 180 days |
 | Report a job: job address, reason, details, email | the owner follows up the report | 365 days |
 | Contact: name, email, message, consent | answering the message | 365 days |
-| CV download links (later `listings` release) | the employer opens the CV | each link expires after 7 days; every download is logged on the submission |
+| CV download links | the employer opens the CV | each link expires after 7 days; every download is logged on the submission |
 | Employer accounts: email | sign in, posting, applications | until deleted on request, or 30 days after the last claim and sign-in are gone; an account that owns only closed jobs made from posts is deleted 24 months after its last activity (`contributor_retention_months`) |
 | Job posts and drafts (`lst_pending`): employer, values | the post preview, the Waiting for you view and publishing | finished posts 7 days after the decision; drafts and staged posts 30 days after the last change; posts waiting for you until decided |
 | Application records (`lst_enquiries`): ids only | link an application to its job | removed with the core submission |
