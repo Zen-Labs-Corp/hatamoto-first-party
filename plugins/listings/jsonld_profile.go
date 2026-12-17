@@ -102,9 +102,10 @@ func profileDoc(p ldProfile, r ldRow, doc map[string]any, s settings, base strin
 	return doc
 }
 
-// ended reports an entry whose status has ended or whose validThrough has passed.
+// ended reports an entry whose status has ended (closed, filled, archived or hidden) or whose validThrough has passed.
 func ended(r ldRow, doc map[string]any, s settings) bool {
-	if slices.Contains(endedStatuses, r.Status) || slices.Contains(s.ArchivedStatuses, r.Status) {
+	if slices.Contains(endedStatuses, r.Status) || slices.Contains(s.ArchivedStatuses, r.Status) ||
+		slices.Contains(s.HiddenStatuses, r.Status) {
 		return true
 	}
 	v, _ := doc["validThrough"].(string)

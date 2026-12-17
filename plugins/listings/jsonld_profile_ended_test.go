@@ -3,6 +3,7 @@ package main
 import (
 	"hatamoto.dev/sdk"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -125,5 +126,18 @@ func TestJSONLDRealtySoldStillShowsSoldOut(t *testing.T) {
 	offer, _ := got["offers"].(map[string]any)
 	if got["@type"] != "RealEstateListing" || offer["availability"] != "https://schema.org/SoldOut" {
 		t.Errorf("doc = %v", got)
+	}
+}
+
+func TestJSONLDProfileHiddenStatusEndsTheEntry(t *testing.T) {
+	h := ldHost(t, "")
+	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "@> to_jsonb(status)") {
+			return "", nil // the row query leaves hidden statuses out
+		}
+		return profileRow("withdrawn", profileFacets), nil
+	}
+	if got := enrich(t, jobDoc()).Doc; got["@type"] != "WebPage" {
+		t.Errorf("a hidden status ends the entry: %v", got)
 	}
 }
