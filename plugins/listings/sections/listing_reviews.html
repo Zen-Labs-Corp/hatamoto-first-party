@@ -7,6 +7,7 @@
 </section>{{end}}{{else}}{{$id := .id}}{{$name := .entry.name}}{{$form := .form}}
 <section class="lst lst-reviews-block" id="reviews">
 <h2>Reviews</h2>
+{{if $c.claim}}<p class="lst-claim">{{if .claimed}}<span class="lst-claimed">✓ Claimed</span>{{else}}<a class="lst-claim-link" href="/claim?t={{$id}}">Is this yours? Claim it</a>{{end}}</p>{{end}}
 {{if .rating.count}}<p class="lst-summary"><span class="lst-stars" aria-label="{{.rating.avg}} out of 5">{{.rating.stars}}</span> {{.rating.avg}} · {{.rating.count}} reviews</p>{{else}}<p class="lst-summary">No reviews yet.</p>{{end}}
 {{if .items}}<ul class="lst-reviews">{{range .items}}{{$rid := .id}}
 <li><p class="lst-stars" aria-label="{{.stars_text}}">{{.stars_text}}</p><p><strong>{{.name}}</strong> visited {{.visited}}</p><p>{{.body}}</p>
