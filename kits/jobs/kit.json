@@ -1187,7 +1187,7 @@
           "type": "content",
           "props": {
             "headline": "Thank you",
-            "body": "<p>Your job is in. A first job is checked before it goes live; we email you when it is published. Replace this text with your own.</p>"
+            "body": "<p>Your job is in. A first job is checked before it goes live. Replace this text with your own.</p>"
           }
         }
       ]
