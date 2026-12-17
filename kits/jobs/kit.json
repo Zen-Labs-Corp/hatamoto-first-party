@@ -986,6 +986,315 @@
           }
         }
       ]
+    },
+    {
+      "slug": "post-a-job",
+      "name": "Post a job",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Post a job",
+            "body": "<p>Choose a package, then fill in the job. Salary is required on every post. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "placement_plans",
+          "props": {
+            "kind": "credits"
+          }
+        },
+        {
+          "type": "listing_submit",
+          "props": {
+            "fixed": {
+              "status": "open"
+            },
+            "days_attr": "valid_through",
+            "signin_path": "/employers",
+            "text": {
+              "post_title": "Post a job",
+              "preview_title": "Check your job",
+              "save": "Preview",
+              "send_post": "Post job",
+              "edit_post": "Edit the job",
+              "post_queued": "Thanks. Your job goes live in a few minutes.",
+              "post_held": "Thanks. Your job goes live after we have checked it.",
+              "see_entries": "See your jobs",
+              "signin": "Sign in to post a job."
+            },
+            "fields": [
+              {
+                "attr": "company_name",
+                "kind": "text",
+                "label": "Company name",
+                "required": true,
+                "max": 80
+              },
+              {
+                "attr": "location",
+                "kind": "text",
+                "label": "Location",
+                "max": 80
+              },
+              {
+                "attr": "country",
+                "kind": "text",
+                "label": "Country (two-letter code)",
+                "max": 2
+              },
+              {
+                "attr": "workplace",
+                "kind": "select",
+                "label": "Workplace",
+                "options": [
+                  {
+                    "value": "on_site",
+                    "label": "On site"
+                  },
+                  {
+                    "value": "hybrid",
+                    "label": "Hybrid"
+                  },
+                  {
+                    "value": "remote",
+                    "label": "Remote"
+                  }
+                ]
+              },
+              {
+                "attr": "remote_regions",
+                "kind": "multi",
+                "label": "Remote regions",
+                "max": 10
+              },
+              {
+                "attr": "employment_type",
+                "kind": "select",
+                "label": "Employment type",
+                "required": true,
+                "options": [
+                  {
+                    "value": "FULL_TIME",
+                    "label": "Full time"
+                  },
+                  {
+                    "value": "PART_TIME",
+                    "label": "Part time"
+                  },
+                  {
+                    "value": "CONTRACTOR",
+                    "label": "Contract"
+                  },
+                  {
+                    "value": "TEMPORARY",
+                    "label": "Temporary"
+                  },
+                  {
+                    "value": "INTERN",
+                    "label": "Internship"
+                  }
+                ]
+              },
+              {
+                "attr": "category",
+                "kind": "select",
+                "label": "Category"
+              },
+              {
+                "attr": "seniority",
+                "kind": "select",
+                "label": "Seniority",
+                "options": [
+                  {
+                    "value": "junior",
+                    "label": "Junior"
+                  },
+                  {
+                    "value": "mid",
+                    "label": "Mid level"
+                  },
+                  {
+                    "value": "senior",
+                    "label": "Senior"
+                  },
+                  {
+                    "value": "lead",
+                    "label": "Lead"
+                  }
+                ]
+              },
+              {
+                "attr": "salary_min",
+                "kind": "number",
+                "label": "Salary from",
+                "required": true
+              },
+              {
+                "attr": "salary_max",
+                "kind": "number",
+                "label": "Salary to"
+              },
+              {
+                "attr": "salary_currency",
+                "kind": "text",
+                "label": "Currency (three letters)",
+                "required": true,
+                "max": 3
+              },
+              {
+                "attr": "salary_period",
+                "kind": "select",
+                "label": "Per",
+                "required": true,
+                "options": [
+                  {
+                    "value": "YEAR",
+                    "label": "Year"
+                  },
+                  {
+                    "value": "MONTH",
+                    "label": "Month"
+                  },
+                  {
+                    "value": "DAY",
+                    "label": "Day"
+                  },
+                  {
+                    "value": "HOUR",
+                    "label": "Hour"
+                  }
+                ]
+              },
+              {
+                "attr": "apply_mode",
+                "kind": "select",
+                "label": "How to apply",
+                "options": [
+                  {
+                    "value": "on_site",
+                    "label": "On this site, with a CV"
+                  },
+                  {
+                    "value": "link",
+                    "label": "On our own site"
+                  }
+                ]
+              },
+              {
+                "attr": "apply_url",
+                "kind": "url",
+                "label": "Apply link"
+              },
+              {
+                "attr": "body",
+                "kind": "textarea",
+                "label": "Description",
+                "required": true
+              },
+              {
+                "attr": "benefits",
+                "kind": "textarea",
+                "label": "Benefits, one per line",
+                "max": 12
+              },
+              {
+                "attr": "visa_sponsorship",
+                "kind": "bool",
+                "label": "Visa sponsorship"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "slug": "post-done",
+      "name": "Job sent",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Thank you",
+            "body": "<p>Your job is in. A first job is checked before it goes live; we email you when it is published. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "employers",
+      "name": "Employers",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "contributor_dashboard",
+          "props": {
+            "mode": "dashboard",
+            "stages": [
+              {
+                "id": "new",
+                "label": "New"
+              },
+              {
+                "id": "shortlisted",
+                "label": "Shortlisted"
+              },
+              {
+                "id": "interview",
+                "label": "Interview"
+              },
+              {
+                "id": "declined",
+                "label": "Declined"
+              },
+              {
+                "id": "hired",
+                "label": "Hired"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "slug": "pricing",
+      "name": "Pricing",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Pricing",
+            "body": "<p>What a job post costs and what a featured post adds. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "placement_plans",
+          "props": {
+            "kind": "credits"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "job-alerts",
+      "name": "Job alerts",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Job alerts",
+            "body": "<p>Save a search on the Jobs page and get new matches by email. Manage your alerts here. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "listing_alerts",
+          "props": {}
+        }
+      ]
     }
   ],
   "menus": [
