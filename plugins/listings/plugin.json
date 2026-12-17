@@ -432,6 +432,7 @@
     "placed",
     "latest"
   ],
+  "page_path_prefixes": ["/places/"],
   "render_page": {
     "full_blocks": true,
     "sections": [
