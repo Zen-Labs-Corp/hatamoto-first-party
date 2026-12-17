@@ -187,11 +187,13 @@ func approveOrRefuse(id int64, by string) (string, *sdk.HTTPResponse) {
 	return "approved", nil
 }
 
-// contributorsAdminSQL answers one page of the contributors. Arg: $1 offset.
+// contributorsAdminSQL answers one page of the contributors. Args: $1 offset,
+// $2 the clock (credits left are the unexpired remaining ones).
 const contributorsAdminSQL = `SELECT jsonb_build_object(
  'rows', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', x.id, 'email', x.email, 'created_at', x.created_at,
-    'last_signin_at', x.last_signin_at, 'claims', x.claims) ORDER BY x.created_at DESC, x.id DESC)
-  FROM (SELECT c.*, (SELECT count(*) FROM lst_claims k WHERE k.contributor_id = c.id AND k.status IN ('pending', 'waiting', 'approved')) AS claims
+    'last_signin_at', x.last_signin_at, 'claims', x.claims, 'credits', x.credits) ORDER BY x.created_at DESC, x.id DESC)
+  FROM (SELECT c.*, (SELECT count(*) FROM lst_claims k WHERE k.contributor_id = c.id AND k.status IN ('pending', 'waiting', 'approved')) AS claims,
+    (SELECT coalesce(sum(g.remaining), 0) FROM lst_credits g WHERE g.contributor_id = c.id AND g.remaining > 0 AND g.expires_at > $2::timestamptz) AS credits
     FROM lst_contributors c ORDER BY c.created_at DESC, c.id DESC LIMIT 50 OFFSET $1::int) x), '[]'::jsonb),
  'total', (SELECT count(*) FROM lst_contributors))`
 
@@ -208,7 +210,7 @@ func serveContributorsAdmin(r sdk.HTTPRequest) sdk.HTTPResponse {
 		Rows  []map[string]any `json:"rows"`
 		Total int              `json:"total"`
 	}
-	if err := dbJSON(contributorsAdminSQL, &out, (page-1)*perPage); err != nil {
+	if err := dbJSON(contributorsAdminSQL, &out, (page-1)*perPage, stamp(now())); err != nil {
 		return unavailable()
 	}
 	for _, row := range out.Rows {
@@ -218,16 +220,21 @@ func serveContributorsAdmin(r sdk.HTTPRequest) sdk.HTTPResponse {
 	return jsonReply(http.StatusOK, map[string]any{"rows": out.Rows, "total": out.Total, "page": page, "per_page": perPage})
 }
 
-// serveContributorAction is POST /admin/contributors/{id}/{action}, owner only.
-// The only action is delete: the account goes with its sessions and claims.
+// serveContributorAction is POST /admin/contributors/{id}/{action}, owner
+// only. delete removes the account with its sessions and claims;
+// remove_credits takes back the credits it has left (ledger_owner.go).
 func serveContributorAction(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !isOwner(r.User) {
 		return forbidden()
 	}
-	if !alertIDRe.MatchString(r.PathValues["id"]) || r.PathValues["action"] != "delete" {
+	action := r.PathValues["action"]
+	if !alertIDRe.MatchString(r.PathValues["id"]) || (action != "delete" && action != "remove_credits") {
 		return plain(http.StatusNotFound, "not found")
 	}
 	id, _ := strconv.ParseInt(r.PathValues["id"], 10, 64)
+	if resp, ok := ledgerOwnerAction(id, action); ok {
+		return resp
+	}
 	if err := deleteContributor(id); err != nil {
 		return unavailable()
 	}
