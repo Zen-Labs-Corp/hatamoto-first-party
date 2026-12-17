@@ -884,3 +884,61 @@ The manifest has 80 settings after this part (78 before).
 6. The plugin stores no applicant name, email, phone, message or file name, and logs none: log lines carry ids and host codes only. File links come from `forms.file_link` and are never attached to mail.
 7. The only job word is the attribute `company_name`, which names the organisation in the applicant's auto-reply (D12).
 8. Sections 1 to 25 keep their names.
+
+## 27. Search fit and feed
+
+Phase `fit`; these rows add to sections 5, 6 and 7 and follow the words of section 26 ("entry", "filter", "feed"). Rows copied from the kit contract carry their value unchanged; deviations are listed in the Notes. Sections stay 8 of 8, query keys 16 of 16 and cookies 1 of 8.
+
+### Routes
+
+The manifest has 61 routes after this part (60 before).
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `GET /feed` | public; query `s` (a signed saved search); RSS 2.0, the 50 newest matches, asks `Cache-Control: public, max-age=300`, which the host rewrites to private/no-store because the plugin declares cookies | fit | the kit contract names it `GET /feed.xml` and an open-entries feed (deviations 1 and 2) |
+
+### Settings
+
+The manifest has 80 settings after this part (no new setting).
+
+### Filter kinds
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| filter kind `within_days` | entries listed in the last N days; options are whole numbers 1 to 365; no `attr` | fit | on `f1` to `f6`; reads the listing date |
+| filter kind `range_at_least` | props `attr` (lower end) and `attr_max` (upper end); matches when the upper value, or the lower one when there is no upper value, is at least the number | fit | both are attribute paths; a value that is not a number never matches |
+| filter kind `multi` | static `options`; one comma list in the query key, at most 8 distinct listed values, any of them matches | fit | on `f1` to `f6` and on `type`; matches single and list attributes; the host keeps the first value of a repeated key, so the list is one value (deviation 3) |
+| saved searches | the three kinds replay in alerts and feeds; the snapshot version stays 1 | fit | the fields `attr_max` and `values` are additive |
+
+### Feed
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| token `s` | the saved search of a section, signed under the domain `feed:` | fit | alerts sign under `alert:`, so neither is accepted for the other; at most 8 KiB; no expiry |
+| section link | a plain link to `/p/listings/feed?s=<token>` on every live search section | fit | text key `feed`; none on an archive section or without a signing key |
+
+### Structured data type profiles
+
+The profile is chosen by the `@type` of the page's document, which the content type declares (`x-schema-org-type`); the plugin never looks at the content type's slug. Today the only profile is `JobPosting`. A key the document has is never replaced.
+
+| Role | Attribute | Result |
+|---|---|---|
+| organization name | `company_name` | `hiringOrganization` `Organization` name when there is no usable reference |
+| organization reference | `company` (exactly one entry id) | one read of that entry: its name, `sameAs` from its `website` (http or https), `logo` as an absolute https address (a site path is made absolute with the site address) |
+| place | `location`, `country` | `jobLocation` `Place` with a `PostalAddress` (`addressLocality`, `addressCountry`) |
+| work mode | `workplace` equal to `remote` | `jobLocationType` `TELECOMMUTE`, no `jobLocation` |
+| remote regions | `remote_regions` (else `country`) | `applicantLocationRequirements`, one `Country` each |
+| apply | `apply_mode` equal to `on_site` | `directApply: true`; otherwise the key is left out |
+| amount range | the one prefix `P` with a three-letter `P_currency` and a numeric `P_min` and/or `P_max` | `baseSalary` `MonetaryAmount` with a `QuantitativeValue` (`minValue`, `maxValue`, `unitText` from `P_period`); none when no prefix or more than one qualifies |
+| title and date | the entry name; the listing date | `title`; `datePosted` |
+
+An entry of a profile type that has ended gets `{"@type": "WebPage", "url", "name"}` in place of its document: the status is `closed`, `filled` or one of `archived_statuses`, or `validThrough` (a date or a time) is before today in UTC. No `offers`, hours or rating is added to a profile type.
+
+### Notes
+
+1. The route is `GET /feed`, not `GET /feed.xml` (D5): the plugin's public routes sit under `/p/listings/` without file endings.
+2. A route has no page to read the search from, so the feed takes the saved search of the section that links it (D4); there is no feed from bare filter keys.
+3. `multi` is a select of combinations without JavaScript (D6) and needs static options (D7).
+4. The profile is read from the type and the role attributes, not from the content type's schema or from settings: the plugin cannot read a schema (D1).
+5. The only vertical words in code are the role attribute names above and the schema.org type name `JobPosting`.
+6. Sections 1 to 26 keep their names.

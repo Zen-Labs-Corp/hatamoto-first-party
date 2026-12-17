@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.0
+
+- Search gains three filter kinds that work without JavaScript. `within_days` ("posted within") matches entries listed in the last N days, N one of the filter's own options (1 to 365). `range_at_least` (props `attr` and `attr_max`) matches an entry whose range reaches the chosen number: the upper attribute is at least that, or the lower one when there is no upper value. `multi` (static `options` only, on `f1` to `f6` or `type`) matches any of several listed values in one comma list, at most 8, on single and list attributes. Without JavaScript a multi filter is one select of combinations (add or remove one value a time).
+- Saved searches keep the new kinds: an alert made from such a search replays the same conditions and is titled in words.
+- Every live search section links an RSS feed of its search. The new public route `GET /feed?s=<token>` answers RSS 2.0 with the 50 newest matches (it asks for `Cache-Control: public, max-age=300`, but the host serves a route of a plugin that declares cookies as `private`/`no-store`, so readers and proxies do not cache it). The token is the saved search, signed under its own domain, so an alert field never works as a feed token; a missing or bad token answers 404.
+- Structured data has a type profile for the schema.org type `JobPosting`, chosen by the `@type` the content type declares. It adds `title`, `datePosted`, `baseSalary` (a `MonetaryAmount` from the `*_min`, `*_max`, `*_currency` and `*_period` attributes), `hiringOrganization` (from the entry the `company` attribute names, else `company_name`), `jobLocation`, or `jobLocationType: TELECOMMUTE` with `applicantLocationRequirements` for remote work, and `directApply` only for on-site apply; never `offers`. An entry that has ended (status `closed`, `filled` or one of `archived_statuses`, or a `validThrough` in the past) gets a plain `WebPage` node instead. Entries of other types are unchanged.
+- No new permission, setting, query key, cookie or migration. The manifest has 61 routes.
+
 ## 0.15.0
 
 - Responses: an enquiry sent from the page of an entry that a contributor posted now goes to the person who posted it (the holder of the entry's approved `submission` claim), not to the owner. Other managers get the staff mail and the owner copy is unchanged. The new Responses section of the README has the details.

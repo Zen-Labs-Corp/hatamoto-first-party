@@ -220,7 +220,7 @@ func TestReadmeAndChangelogCoverBlocks(t *testing.T) {
 
 // The 0.7.0 release is described: version, changelog, props, markup and kv keys.
 func TestReadmeAndChangelogCoverFacets(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.14.0" && m.Version != "0.14.1" && m.Version != "0.15.0" {
+	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.14.0" && m.Version != "0.14.1" && m.Version != "0.15.0" && m.Version != "0.16.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -245,7 +245,7 @@ func TestReadmeAndChangelogCoverFacets(t *testing.T) {
 
 // The 0.8.0 release is described: version, changelog, settings, func and mode.
 func TestReadmeAndChangelogCoverFormsCredit(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.14.0" && m.Version != "0.14.1" && m.Version != "0.15.0" {
+	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.14.0" && m.Version != "0.14.1" && m.Version != "0.15.0" && m.Version != "0.16.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -269,7 +269,7 @@ func TestReadmeAndChangelogCoverFormsCredit(t *testing.T) {
 // The 0.9.0 release is described: version, changelog and the README sections of
 // contributors, with the cookie, settings, job and migration named.
 func TestReadmeAndChangelogCoverContributors(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.14.0" && m.Version != "0.14.1" && m.Version != "0.15.0" {
+	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.14.0" && m.Version != "0.14.1" && m.Version != "0.15.0" && m.Version != "0.16.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -352,7 +352,7 @@ func TestReadmeExplainsSuggestionColumns(t *testing.T) {
 }
 
 func TestReadmeAndChangelogCoverSuggestions(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.14.0" && m.Version != "0.14.1" && m.Version != "0.15.0" {
+	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.14.0" && m.Version != "0.14.1" && m.Version != "0.15.0" && m.Version != "0.16.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -450,7 +450,7 @@ func TestReadmeAndChangelogCoverPlacements(t *testing.T) {
 // The 0.11.0 release is described: version, changelog and the README sections
 // of reviews, with the jobs, funcs, sections, routes and migration named.
 func TestReadmeAndChangelogCoverReviews(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.14.0" && m.Version != "0.14.1" && m.Version != "0.15.0" {
+	if m := loadManifest(t); m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.14.0" && m.Version != "0.14.1" && m.Version != "0.15.0" && m.Version != "0.16.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -593,7 +593,7 @@ func TestReadmeExplainsPendingColumns(t *testing.T) {
 // The 0.13.0 release is described: version, changelog, README and contract
 // section 24 name the route, settings, jobs, run and migration.
 func TestReadmeAndChangelogCoverPosts(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.13.0" && m.Version != "0.14.0" && m.Version != "0.14.1" && m.Version != "0.15.0" {
+	if m := loadManifest(t); m.Version != "0.13.0" && m.Version != "0.14.0" && m.Version != "0.14.1" && m.Version != "0.15.0" && m.Version != "0.16.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -681,7 +681,7 @@ func TestReadmeExplainsLedgerColumns(t *testing.T) {
 // The 0.14.0 release is described: version, changelog, README and contract
 // section 25 name the settings, the block, the migration and the missing route.
 func TestReadmeAndChangelogCoverCredits(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.14.0" && m.Version != "0.14.1" && m.Version != "0.15.0" {
+	if m := loadManifest(t); m.Version != "0.14.0" && m.Version != "0.14.1" && m.Version != "0.15.0" && m.Version != "0.16.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log, _, _ := strings.Cut(readFile(t, "CHANGELOG.md"), "\n## 0.13.0")
@@ -706,7 +706,7 @@ func TestReadmeAndChangelogCoverCredits(t *testing.T) {
 
 // The 0.14.1 release is described: changelog and README.
 func TestRelease0141(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.14.1" && m.Version != "0.15.0" {
+	if m := loadManifest(t); m.Version != "0.14.1" && m.Version != "0.15.0" && m.Version != "0.16.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -782,7 +782,7 @@ func TestReadmeExplainsResponseColumns(t *testing.T) {
 // The 0.15.0 release is described: the permission text, the settings, the
 // cron job, the routes and the migration in the README, CHANGELOG and CONTRACT.
 func TestReadmeAndChangelogCoverResponses(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.15.0" {
+	if m := loadManifest(t); m.Version != "0.15.0" && m.Version != "0.16.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log, _, _ := strings.Cut(readFile(t, "CHANGELOG.md"), "\n## 0.14.1")
@@ -799,6 +799,32 @@ func TestReadmeAndChangelogCoverResponses(t *testing.T) {
 	}
 	contract := readFile(t, "CONTRACT.md")
 	for _, key := range []string{"\n## 26. Responses\n", "| `forms.files.link` | permission |", "`POST /c/responses/{id}/{action}`", "`GET /c/responses.csv`", "`GET /out/{entry}`", "cron `responses`", "`108_responses.sql`", "`response_digest_default`"} {
+		if !strings.Contains(contract, key) {
+			t.Errorf("CONTRACT lacks %q", key)
+		}
+	}
+}
+
+// The 0.16.0 release is described: the filter kinds, the feed route and the
+// structured data profile in the CHANGELOG, README and CONTRACT.
+func TestReadmeAndChangelogCoverSearchFit(t *testing.T) {
+	if m := loadManifest(t); m.Version != "0.16.0" {
+		t.Fatalf("version = %s", m.Version)
+	}
+	log, _, _ := strings.Cut(readFile(t, "CHANGELOG.md"), "\n## 0.15.0")
+	for _, key := range []string{"## 0.16.0\n", "`within_days`", "`range_at_least`", "`multi`", "`GET /feed?s=<token>`", "`JobPosting`", "`WebPage`", "No new permission, setting, query key, cookie or migration"} {
+		if !strings.Contains(log, key) {
+			t.Errorf("CHANGELOG 0.16.0 lacks %q", key)
+		}
+	}
+	readme := readFile(t, "README.md")
+	for _, key := range []string{"`within_days`", "`range_at_least`", "`attr_max`", "`multi`", "\n## Feed\n", "/p/listings/feed?s=", "**Type profiles.**", "TELECOMMUTE"} {
+		if !strings.Contains(readme, key) {
+			t.Errorf("README lacks %q", key)
+		}
+	}
+	contract := readFile(t, "CONTRACT.md")
+	for _, key := range []string{"\n## 27. Search fit and feed\n", "The manifest has 61 routes after this part (60 before).", "The manifest has 80 settings after this part (no new setting).", "query keys 16 of 16", "`GET /feed`", "filter kind `within_days`", "filter kind `range_at_least`", "filter kind `multi`", "### Structured data type profiles"} {
 		if !strings.Contains(contract, key) {
 			t.Errorf("CONTRACT lacks %q", key)
 		}

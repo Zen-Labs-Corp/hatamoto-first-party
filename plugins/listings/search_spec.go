@@ -43,8 +43,8 @@ var defaultText = map[string]string{
 	"count": "{n} entries", "count_one": "1 entry", "none": "No entries match. Try:",
 	"reduced": "Reduced", "enquire": "", "similar": "See similar entries",
 	"rating": "Best rated", "reviews": "Most reviewed", "distance": "Nearest", "near": "Use my location", "km": "{d} km", "mi": "{d} mi", "no_reviews": "No reviews yet", "rating_count": "({n})",
-	"ranking": "How results are ranked",
-	"alert":   "Email me new matches", "alert_email": "Your email", "alert_daily": "Daily", "alert_instant": "Instant",
+	"ranking": "How results are ranked", "feed": "RSS feed of this search",
+	"alert": "Email me new matches", "alert_email": "Your email", "alert_daily": "Daily", "alert_instant": "Instant",
 	"alert_create": "Create alert", "alert_note": "Check your inbox to confirm. Nothing is sent until you do.",
 }
 
@@ -66,7 +66,8 @@ type option struct {
 }
 
 type filterSpec struct {
-	Key, Attr, Label, Any, Kind string // Kind: select | range | bool | max | ref_any | rating_min | claimed
+	Key, Attr, Label, Any, Kind string // Kind: select | range | bool | max | ref_any | rating_min | claimed | within_days | range_at_least | multi
+	AttrMax                     string // range_at_least: the attribute with the upper end of the range
 	Schema                      string // area and ref_any: the content type of the options
 	Descendants                 bool   // area and ref_any: also match entries below the chosen one
 	Options                     []option
@@ -288,6 +289,9 @@ func parseFilters(v any) []filterSpec {
 			}
 			f.Descendants = m["descendants"] == true
 		case "type":
+			if strAt(m, "kind") == "multi" {
+				f.Kind = "multi"
+			}
 		default:
 			switch k := strAt(m, "kind"); k {
 			case "range", "bool", "max", "rating_min", "claimed":
@@ -302,6 +306,8 @@ func parseFilters(v any) []filterSpec {
 				f.Options = nil // the options come from the entries of the schema
 			case "min":
 				f.Kind = "range" // same comparison (>=)
+			case "within_days", "range_at_least", "multi":
+				f.Kind = k
 			}
 		}
 		if key != "min" && key != "max" && key != "area" && !attrless(f.Kind) {
@@ -326,6 +332,15 @@ func parseFilters(v any) []filterSpec {
 			if f.Kind == "select" && len(f.Options) == 0 && !f.Auto {
 				continue
 			}
+			if f.Kind == "range_at_least" {
+				f.AttrMax = strAt(m, "attr_max")
+				if _, ok := parsePath(f.AttrMax); !ok {
+					continue
+				}
+			}
+			if f.Kind == "multi" && (f.Auto || len(f.Options) == 0) {
+				continue // the facet counts handle only auto select
+			}
 		}
 		if f.Kind == "bool" || f.Kind == "claimed" {
 			f.Options = nil
@@ -334,6 +349,12 @@ func parseFilters(v any) []filterSpec {
 			continue
 		}
 		f.Options = optionsFitting(f, f.Options)
+		if f.Kind == "within_days" && len(f.Options) == 0 {
+			continue
+		}
+		if f.Kind == "multi" && len(f.Options) == 0 {
+			continue
+		}
 		seen[key] = true
 		rawDeps[key] = strAt(m, "depends_on")
 		out = append(out, f)
@@ -344,7 +365,7 @@ func parseFilters(v any) []filterSpec {
 
 // attrless reports the filter kinds that read an index column, not an attribute.
 func attrless(kind string) bool {
-	return kind == "ref_any" || kind == "rating_min" || kind == "claimed"
+	return kind == "ref_any" || kind == "rating_min" || kind == "claimed" || kind == "within_days"
 }
 
 // qFieldIDs are the columns the search text may look at; the first is the default.
@@ -413,14 +434,23 @@ func linkDependents(filters []filterSpec, raw map[string]string) {
 // filter compares against (a number for min, max and range filters).
 func optionsFitting(f filterSpec, opts []option) []option {
 	re := valueFormat(f)
-	if re == nil {
+	if re == nil && f.Kind != "multi" {
 		return opts
 	}
 	var out []option
 	for _, o := range opts {
-		if re.MatchString(o.Text) {
-			out = append(out, o)
+		if f.Kind == "multi" && (o.Text == "" || strings.Contains(o.Text, ",")) {
+			continue // a comma would split the option in the list
 		}
+		if re != nil && !re.MatchString(o.Text) {
+			continue
+		}
+		if f.Kind == "within_days" {
+			if n, _ := strconv.Atoi(o.Text); n < 1 || n > maxWithinDays {
+				continue
+			}
+		}
+		out = append(out, o)
 	}
 	return out
 }
@@ -430,8 +460,10 @@ func valueFormat(f filterSpec) *regexp.Regexp {
 	switch {
 	case f.Key == "min" || f.Key == "max":
 		return intText
-	case f.Kind == "range" || f.Kind == "max" || f.Kind == "rating_min":
+	case f.Kind == "range" || f.Kind == "max" || f.Kind == "rating_min" || f.Kind == "range_at_least":
 		return decimalText
+	case f.Kind == "within_days":
+		return intText
 	}
 	return nil
 }
@@ -568,6 +600,9 @@ func acceptValue(f filterSpec, v string, areaIDs map[string]bool) bool {
 	if f.Kind == "ref_any" {
 		return acceptRefs(f, v)
 	}
+	if f.Kind == "multi" {
+		return acceptMulti(f, v)
+	}
 	if re := valueFormat(f); re != nil && !re.MatchString(v) {
 		return false
 	}
@@ -596,6 +631,33 @@ const maxRefValues = 20
 func acceptRefs(f filterSpec, v string) bool {
 	parts := strings.Split(v, ",")
 	if len(parts) > maxRefValues {
+		return false
+	}
+	known := make(map[string]bool, len(f.Options))
+	for _, o := range f.Options {
+		known[o.Text] = true
+	}
+	seen := map[string]bool{}
+	for _, p := range parts {
+		if !known[p] || seen[p] {
+			return false
+		}
+		seen[p] = true
+	}
+	return true
+}
+
+// maxMultiValues bounds the values of one multi filter.
+const maxMultiValues = 8
+
+// maxWithinDays is the largest window of a within_days option.
+const maxWithinDays = 365
+
+// acceptMulti accepts a comma list of 1 to maxMultiValues distinct values that
+// the filter lists.
+func acceptMulti(f filterSpec, v string) bool {
+	parts := strings.Split(v, ",")
+	if len(parts) > maxMultiValues {
 		return false
 	}
 	known := make(map[string]bool, len(f.Options))

@@ -178,7 +178,7 @@ var submitSettings = map[string]any{"submit_hold": "first", "contributor_retenti
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.15.0" {
+	if m.Name != "listings" || m.Version != "0.16.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if !slices.Equal(m.Cookies, []string{"sid"}) {
@@ -217,7 +217,7 @@ func TestManifest(t *testing.T) {
 		"GET /admin/enquiries.csv", "GET /admin/geocode", "POST /admin/geocode/{id}", "GET /ics/{token}",
 		"POST /alerts", "GET /alerts/confirm/{token}", "POST /alerts/confirm", "POST /alerts/update",
 		"GET /alerts/unsubscribe/{token}", "POST /alerts/unsubscribe",
-		"GET /payment",
+		"GET /payment", "GET /feed",
 		"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/suggest", "POST /c/submit", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me",
 		"POST /r/new", "GET /r/confirm/{token}", "GET /r/manage/{token}", "POST /r/manage/{token}", "POST /r/report",
 		"POST /c/reply/{review}",
@@ -236,7 +236,7 @@ func TestManifest(t *testing.T) {
 		gotRoutes = append(gotRoutes, route)
 		wantRoles := []string{"owner", "editor"}
 		switch route {
-		case "GET /ics/{token}", "GET /payment", "POST /alerts", "GET /alerts/confirm/{token}", "POST /alerts/confirm", "POST /alerts/update",
+		case "GET /ics/{token}", "GET /payment", "GET /feed", "POST /alerts", "GET /alerts/confirm/{token}", "POST /alerts/confirm", "POST /alerts/update",
 			"GET /alerts/unsubscribe/{token}", "POST /alerts/unsubscribe",
 			"POST /c/signin", "GET /c/link/{token}", "POST /c/link", "POST /c/claim", "POST /c/claim/code", "POST /c/suggest", "POST /c/submit", "POST /c/signout", "POST /c/signout-all", "POST /c/delete-me",
 			"POST /checkout", "GET /checkout/return", "POST /stripe/webhook",
@@ -557,7 +557,7 @@ func TestManifestRunsSuggests(t *testing.T) {
 	if !slices.Equal(m.Permissions, want) {
 		t.Errorf("permissions = %v, want %v", m.Permissions, want)
 	}
-	if m.Version != "0.15.0" || m.SDK != "^0.33" {
+	if m.Version != "0.16.0" || m.SDK != "^0.33" {
 		t.Errorf("version %s sdk %s", m.Version, m.SDK)
 	}
 }
@@ -695,8 +695,8 @@ func TestManifestBuilderSources(t *testing.T) {
 // the counts it states are the manifest's.
 func TestManifestMatchesSuggestContract(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Routes) != 60 || len(m.Settings.Properties) != 80 || len(m.RenderPage.Sections) != 8 {
-		t.Errorf("routes %d, settings %d, sections %d; want 60, 80, 8", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections))
+	if len(m.Routes) != 61 || len(m.Settings.Properties) != 80 || len(m.RenderPage.Sections) != 8 {
+		t.Errorf("routes %d, settings %d, sections %d; want 61, 80, 8", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections))
 	}
 	contract := readFile(t, "CONTRACT.md")
 	for _, want := range []string{"The manifest has 37 routes after this part", "The manifest has 62 settings after this part"} {

@@ -166,8 +166,53 @@ func filterViews(spec searchSpec, q searchQuery, areas []option) []map[string]an
 			}
 			os = append(os, map[string]any{"v": val, "l": strings.Join(names, ", "), "sel": true})
 		}
+		if f.Kind == "multi" {
+			os = multiChoices(opts, val)
+		}
 		m["options"] = os
 		out = append(out, m)
+	}
+	return out
+}
+
+// multiChoices are the choices of a multi filter in a plain select, which sends
+// one value: the current combination, then each way to add one option and, when
+// more than one is chosen, to remove one. Values are comma lists in option
+// order; picking a choice and submitting again walks to the next combination.
+func multiChoices(opts []option, val string) []map[string]any {
+	chosen := map[string]bool{}
+	for _, p := range strings.Split(val, ",") {
+		if p != "" {
+			chosen[p] = true
+		}
+	}
+	// combo is the value and label of the options with the toggle applied.
+	combo := func(toggle string) (string, string) {
+		var texts, labels []string
+		for _, o := range opts {
+			if chosen[o.Text] != (o.Text == toggle) { // chosen and not removed, or added
+				texts, labels = append(texts, o.Text), append(labels, o.Label)
+			}
+		}
+		return strings.Join(texts, ","), strings.Join(labels, ", ")
+	}
+	var out []map[string]any
+	curVal, cur := combo("")
+	if len(chosen) > 0 {
+		out = append(out, map[string]any{"v": curVal, "l": cur, "sel": true})
+	}
+	for _, o := range opts {
+		switch {
+		case chosen[o.Text] && len(chosen) > 1:
+			v, _ := combo(o.Text)
+			out = append(out, map[string]any{"v": v, "l": cur + " \u2212 " + o.Label, "sel": false})
+		case !chosen[o.Text] && len(chosen) < maxMultiValues: // a longer list would be dropped
+			v, l := combo(o.Text)
+			if len(chosen) > 0 {
+				l = cur + " + " + o.Label
+			}
+			out = append(out, map[string]any{"v": v, "l": l, "sel": false})
+		}
 	}
 	return out
 }
@@ -315,6 +360,9 @@ func groupDigits(n int) string {
 // alertRoute is the sign-up route, under the plugin's public prefix.
 const alertRoute = "/p/listings/alerts"
 
+// feedRoute is the public RSS route, under the plugin's public prefix.
+const feedRoute = "/p/listings/feed"
+
 // alertView is the content key "alert" of a search section: the sign-up form
 // of the current filters. The hidden field s is the signed snapshot; the
 // visitor cannot change it without the form being refused.
@@ -330,6 +378,19 @@ func alertView(key []byte, path string, spec searchSpec, q searchQuery, areas []
 		"create": t["alert_create"], "note": t["alert_note"], "title": alertTitle(spec, q, areas, s),
 		"instant_on": s.AlertFrequency == "instant", "daily_on": s.AlertFrequency != "instant",
 	}
+}
+
+// feedView is the RSS link of a search: the route with the snapshot signed
+// under the feed domain. The snapshot carries no issue time, so the link of one
+// search stays the same.
+func feedView(key []byte, path string, spec searchSpec, q searchQuery, areas []option, s settings) map[string]any {
+	snap := snapshot(path, spec, q, areas, s)
+	snap.IAT = 0
+	raw, err := json.Marshal(snap)
+	if err != nil {
+		return nil
+	}
+	return map[string]any{"href": feedRoute + "?s=" + signFeed(key, raw), "label": spec.Text["feed"]}
 }
 
 // ratingView adds the rating of a card: the average with its stars and the

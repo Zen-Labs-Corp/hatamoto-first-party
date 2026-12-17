@@ -1,6 +1,6 @@
 {
   "name": "listings",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "sdk": "^0.33",
   "cookies": ["sid"],
   "description": "Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.",
@@ -142,6 +142,11 @@
     {
       "method": "GET",
       "path": "/payment",
+      "public": true
+    },
+    {
+      "method": "GET",
+      "path": "/feed",
       "public": true
     },
     {

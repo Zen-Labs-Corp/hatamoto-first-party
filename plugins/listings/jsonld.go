@@ -29,6 +29,8 @@ type ldRow struct {
 	RatingAvg   *float64   `json:"rating_avg"`
 	RatingCount int        `json:"rating_count"`
 	Reviews     []ldReview `json:"reviews"`
+	// Facets are the attributes of the entry, read by a type profile.
+	Facets map[string]any `json:"facets"`
 }
 
 // ldReview is one published review of the entry: the public name, the stars,
@@ -61,8 +63,10 @@ func enrichListing(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 		return d, nil
 	}
 	specific := false
+	profile, hasProfile := ldProfile{}, false
 	switch t := d.Doc["@type"].(type) {
 	case string:
+		profile, hasProfile = ldProfiles[t]
 		specific = !genericLD[t] && t != "RealEstateListing"
 	case nil:
 	default:
@@ -72,10 +76,13 @@ func enrichListing(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 	sql := `SELECT jsonb_build_object('price_minor', price_minor, 'currency', currency, 'status', status, 'listed_at', listed_at,
  'latitude', latitude, 'longitude', longitude, 'precision', location_precision,
  'period', facets -> ` + a.add(s.attr("price_period_attr")) + `::text, 'qualifier', facets -> ` + a.add(s.attr("price_qualifier_attr")) + `::text,
- 'ld', ld, 'rating_avg', rating_avg, 'rating_count', rating_count,
+ 'ld', ld, 'rating_avg', rating_avg, 'rating_count', rating_count, 'facets', facets,
  'reviews', (SELECT COALESCE(jsonb_agg(x ORDER BY x.p DESC, x.id DESC), '[]'::jsonb) FROM (SELECT id, published_at AS p, stars, public_name, body, to_char(published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS d
   FROM lst_reviews WHERE entity_id = ` + a.add(d.Entity.ID) + `::text AND status = 'published' ORDER BY published_at DESC, id DESC LIMIT ` + strconv.Itoa(maxLDReviews) + `) x))
- FROM lst_entries WHERE entity_id = ` + a.add(d.Entity.ID) + `::text AND published AND ` + statusCond(s.HiddenStatuses, true).Build(&a)
+ FROM lst_entries WHERE entity_id = ` + a.add(d.Entity.ID) + `::text AND published`
+	if !hasProfile { // a profile reads a hidden entry too: its page is served, and the ended rule needs the row
+		sql += ` AND ` + statusCond(s.HiddenStatuses, true).Build(&a)
+	}
 	var r ldRow
 	if dbJSON(sql, &r, a.args...) != nil || r.ListedAt == "" {
 		return d, nil // listed_at is never null: an empty row is no row
@@ -88,6 +95,10 @@ func enrichListing(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 		if _, exists := doc[key]; !exists {
 			doc[key] = v
 		}
+	}
+	if hasProfile {
+		d.Doc = profileDoc(profile, r, doc, s, d.BaseURL)
+		return d, nil
 	}
 	extras := func() {
 		if r.LD != nil && len(r.LD.Hours) > 0 {
