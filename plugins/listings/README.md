@@ -276,12 +276,15 @@ Mail goes through the site's own sender. When mail is not configured, or the hou
 | `tile_attribution` | `© OpenStreetMap contributors` | Credit printed under every map. |
 | `geocoder` | `nominatim` | Turns saved addresses into map points, only when an entry is saved. Busy sites: set a MapTiler or Geoapify key. `off` never looks up an address. |
 | `geocoder_key` | empty | Key for MapTiler or Geoapify. Stored here and never shown again. |
-| `stripe_secret_key` | empty | Stripe restricted key (`rk_` or `sk_`) for paid placements. Stored here and never shown again. |
+| `stripe_secret_key` | empty | Stripe restricted key (`rk_` or `sk_`) for paid placements and credit plans. Stored here and never shown again. |
 | `stripe_webhook_secret` | empty | Signing secret (`whsec_`) of the Stripe webhook endpoint that points at this plugin. Stored here and never shown again. |
 | `placement_hold_minutes` | `30` | Minutes a slot is held while a business pays, 30 to 120. |
 | `reminder_days` | `7` | Days before a placement ends that the business gets one reminder mail, 1 to 30. |
 | `featured_cap` | `3` | Most paid cards above the organic results of one page, 1 to 6. |
 | `test_mode_note` | on | Shows "Stripe test mode is on" in the admin page while a test key is set. |
+| `free_first_entry` | off | A contributor's first entry needs no credit. Only matters while a credit plan is for sale. |
+| `stripe_tax` | off | Lets Stripe add tax to credit checkouts (set up tax in your Stripe account first). |
+| `stripe_invoices` | off | Stripe emails an invoice for each credit sale. |
 | `site_host` | empty | Host named to the geocoder when entries carry no site address. |
 | `office_address` | empty | Shown by a map section in point mode, geocoded within a few minutes of a change. |
 | `alerts_path` | `/alerts` | Site path of the page that holds the `listing_alerts` section. Alert mail links lead there. |
