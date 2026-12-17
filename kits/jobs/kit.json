@@ -1295,6 +1295,104 @@
           "props": {}
         }
       ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About",
+            "body": "<p>Who runs this job board: [your name or company]. Which jobs it lists: [your field and region]. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact",
+            "body": "<p>Questions about a job or a post. Replace this text with your own.</p><p>[form slug=\"contact\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "report",
+      "name": "Report a job",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Report a job",
+            "body": "<p>Tell us what is wrong with a job post. Replace this text with your own.</p><p>[form slug=\"listing-report\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "posting-terms",
+      "name": "Posting terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Posting terms",
+            "body": "<h3>Who may post?</h3><p>[ ]</p><h3>What may a post not contain?</h3><p>[ ]</p><h3>When do you remove a post?</h3><p>[ ]</p><h3>Refunds: when and how?</h3><p>[ ]</p><h3>How long does a post stay up?</h3><p>Until its Valid through date, set from the package. [ ]</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "candidate-privacy",
+      "name": "Candidate privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Candidate privacy",
+            "body": "<h3>Who receives an application?</h3><p>The employer of the job. [ ]</p><h3>What do you collect?</h3><p>The answers on the Job application form. [ ]</p><h3>How long is an application kept?</h3><p>The Job application form deletes it after 180 days. [ ]</p><h3>How does the employer get the CV?</h3><p>Through a link that expires after 7 days. Every download is logged. [ ]</p><h3>Which cookie is set?</h3><p>sid, only when an employer signs in. [ ]</p><h3>Who do I contact?</h3><p>[ ]</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<h3>Who is responsible for your data?</h3><p>[ ]</p><h3>What does each form keep, and for how long?</h3><p>Contact and Report a job: 365 days. Job application: 180 days. No IP address is stored. [ ]</p><h3>Who handles payments?</h3><p>[ ]</p><h3>What do job alert emails involve?</h3><p>[ ]</p><h3>What are your rights, and who do you ask?</h3><p>[ ]</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "cookies",
+      "name": "Cookies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Cookies",
+            "body": "<h3>Which cookies does this site set?</h3><p>sid, the employer sign-in session. [ ] other cookies.</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
     }
   ],
   "menus": [
