@@ -12,7 +12,7 @@
   "plugins": [
     {
       "name": "listings",
-      "range": ">=0.14.0 <1.0.0",
+      "range": ">=0.16.0 <1.0.0",
       "grant": "all"
     },
     {
@@ -710,7 +710,8 @@
                     "value": "INTERN",
                     "label": "Internship"
                   }
-                ]
+                ],
+                "kind": "multi"
               },
               {
                 "key": "f4",
@@ -738,8 +739,9 @@
               },
               {
                 "key": "f5",
-                "kind": "min",
+                "kind": "range_at_least",
                 "attr": "salary_min",
+                "attr_max": "salary_max",
                 "label": "Salary at least",
                 "any": "Any salary",
                 "options": [
@@ -748,6 +750,19 @@
                   60000,
                   80000,
                   100000
+                ]
+              },
+              {
+                "key": "f6",
+                "kind": "within_days",
+                "label": "Posted within",
+                "any": "Any time",
+                "options": [
+                  1,
+                  3,
+                  7,
+                  14,
+                  30
                 ]
               }
             ],
@@ -838,7 +853,8 @@
                     "value": "INTERN",
                     "label": "Internship"
                   }
-                ]
+                ],
+                "kind": "multi"
               },
               {
                 "key": "f4",
@@ -866,8 +882,9 @@
               },
               {
                 "key": "f5",
-                "kind": "min",
+                "kind": "range_at_least",
                 "attr": "salary_min",
+                "attr_max": "salary_max",
                 "label": "Salary at least",
                 "any": "Any salary",
                 "options": [
@@ -876,6 +893,19 @@
                   60000,
                   80000,
                   100000
+                ]
+              },
+              {
+                "key": "f6",
+                "kind": "within_days",
+                "label": "Posted within",
+                "any": "Any time",
+                "options": [
+                  1,
+                  3,
+                  7,
+                  14,
+                  30
                 ]
               }
             ],

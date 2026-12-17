@@ -82,7 +82,7 @@ Name "Companies", title "Company", `url_pattern` `/companies/{slug}`, `x-schema-
 |---|---|---|---|
 | `home` | theme `search_hero`; builder `ext.listings.featured`, `ext.listings.latest`, both with `filter_attr` `status` and `filter_value` `open`; calls to action | jobs-kit | `search_hero` ships with realty-theme-jobs |
 | `jobs` | `listing_search`: `fixed` `{status:["open"]}`, sort default `newest`, `q_attrs` `["company_name","location"]`, filters `f1` category select `options:"auto"`, `f2` workplace select, `f3` employment_type select, `f4` seniority select | jobs-kit | closed and filled jobs are hidden by `fixed`, not by `archived_statuses` |
-| `jobs` filters | `f5` kind `range_at_least` with `attr` `salary_min` and `attr_max` `salary_max`; `f6` kind `within_days`; `type` kind `multi` on `remote_regions` | listings-fit | kinds are section 6 additions |
+| `jobs` filters | `f5` kind `range_at_least` with `attr` `salary_min` and `attr_max` `salary_max`; `f6` kind `within_days`; `f3` (employment type) kind `multi` | listings-fit | kinds are section 6 additions |
 | `remote-jobs` | `listing_search` with `fixed` `{status:["open"], workplace:["remote"]}` | jobs-kit | |
 | `companies` | company archive | jobs-kit | |
 | `post-a-job` | `placement_plans` prop `kind` `credits`, then `listing_submit` | jobs-kit | |
@@ -145,7 +145,7 @@ Neutral names appended to `listings`; a later part copies these rows into a new 
 | structured data: remote regions and direct apply | remote region values become `applicantLocationRequirements`; an `apply_mode` of `on_site` gives `directApply` | listings-fit | |
 | structured data: no `offers` | enrich adds no `offers` to root types that take none | listings-fit | |
 | structured data: place and remote | location attrs become `Place`; a remote value gives `jobLocationType` `TELECOMMUTE` | listings-fit | |
-| `GET /feed.xml` | open entries feed | listings-fit | |
+| `GET /feed` | open entries feed, from the signed search token `s` of a search section | listings-fit | |
 | manifest version and re-approval | sdk range only as core accepts at load; run and permission changes need owner re-approval | listings-jobs-release | |
 | Stripe events | the shipped 4 only; no `charge.refunded` (refunds stay owner-initiated) | none | |
 | shipped key `t` | alerts manage view | listings | already shipped, reused |
