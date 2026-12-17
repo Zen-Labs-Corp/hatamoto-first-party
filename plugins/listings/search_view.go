@@ -360,6 +360,9 @@ func groupDigits(n int) string {
 // alertRoute is the sign-up route, under the plugin's public prefix.
 const alertRoute = "/p/listings/alerts"
 
+// feedRoute is the public RSS route, under the plugin's public prefix.
+const feedRoute = "/p/listings/feed"
+
 // alertView is the content key "alert" of a search section: the sign-up form
 // of the current filters. The hidden field s is the signed snapshot; the
 // visitor cannot change it without the form being refused.
@@ -375,6 +378,19 @@ func alertView(key []byte, path string, spec searchSpec, q searchQuery, areas []
 		"create": t["alert_create"], "note": t["alert_note"], "title": alertTitle(spec, q, areas, s),
 		"instant_on": s.AlertFrequency == "instant", "daily_on": s.AlertFrequency != "instant",
 	}
+}
+
+// feedView is the RSS link of a search: the route with the snapshot signed
+// under the feed domain. The snapshot carries no issue time, so the link of one
+// search stays the same.
+func feedView(key []byte, path string, spec searchSpec, q searchQuery, areas []option, s settings) map[string]any {
+	snap := snapshot(path, spec, q, areas, s)
+	snap.IAT = 0
+	raw, err := json.Marshal(snap)
+	if err != nil {
+		return nil
+	}
+	return map[string]any{"href": feedRoute + "?s=" + signFeed(key, raw), "label": spec.Text["feed"]}
 }
 
 // ratingView adds the rating of a card: the average with its stars and the

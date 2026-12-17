@@ -188,6 +188,9 @@ func fillSearch(p sdk.PageContext, blocks []sdk.Block, s settings, areaSets area
 			if a := alertView(k, path, spec, q, areas, s); a != nil {
 				view["alert"] = a
 			}
+			if f := feedView(k, path, spec, q, areas, s); f != nil {
+				view["feed"] = f
+			}
 		}
 		if sc := placementScope(spec, q); sc != "" && !archive {
 			if f := featuredCards(sc, spec, q, s, archive); len(f) > 0 {

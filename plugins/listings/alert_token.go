@@ -54,19 +54,29 @@ func emailHash(key []byte, email string) string {
 
 // signFilters makes the form field of a search: base64url(raw) "." mac. The
 // MAC covers the payload text under the "alert:" domain.
-func signFilters(key []byte, raw []byte) string {
-	payload := base64.RawURLEncoding.EncodeToString(raw)
-	return payload + "." + mac(key, "alert:"+payload)[:filterMACLen]
-}
+func signFilters(key []byte, raw []byte) string { return signUnder("alert:", key, raw) }
 
 // verifyFilters returns the signed bytes of a field made by signFilters. A
 // wrong shape, a wrong MAC or a payload over 8 KiB is !ok.
-func verifyFilters(key []byte, s string) ([]byte, bool) {
+func verifyFilters(key []byte, s string) ([]byte, bool) { return verifyUnder("alert:", key, s) }
+
+// signFeed and verifyFeed are the same scheme under the "feed:" domain, so a
+// feed token never passes as an alert sign-up field and the reverse holds too.
+func signFeed(key []byte, raw []byte) string { return signUnder("feed:", key, raw) }
+
+func verifyFeed(key []byte, s string) ([]byte, bool) { return verifyUnder("feed:", key, s) }
+
+func signUnder(domain string, key []byte, raw []byte) string {
+	payload := base64.RawURLEncoding.EncodeToString(raw)
+	return payload + "." + mac(key, domain+payload)[:filterMACLen]
+}
+
+func verifyUnder(domain string, key []byte, s string) ([]byte, bool) {
 	payload, sum, ok := strings.Cut(s, ".")
 	if !ok || len(sum) != filterMACLen || len(payload) > base64.RawURLEncoding.EncodedLen(maxFilterBytes) {
 		return nil, false
 	}
-	if !hmac.Equal([]byte(sum), []byte(mac(key, "alert:"+payload)[:filterMACLen])) {
+	if !hmac.Equal([]byte(sum), []byte(mac(key, domain+payload)[:filterMACLen])) {
 		return nil, false
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(payload)

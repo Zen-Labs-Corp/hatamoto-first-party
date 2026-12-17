@@ -43,8 +43,8 @@ var defaultText = map[string]string{
 	"count": "{n} entries", "count_one": "1 entry", "none": "No entries match. Try:",
 	"reduced": "Reduced", "enquire": "", "similar": "See similar entries",
 	"rating": "Best rated", "reviews": "Most reviewed", "distance": "Nearest", "near": "Use my location", "km": "{d} km", "mi": "{d} mi", "no_reviews": "No reviews yet", "rating_count": "({n})",
-	"ranking": "How results are ranked",
-	"alert":   "Email me new matches", "alert_email": "Your email", "alert_daily": "Daily", "alert_instant": "Instant",
+	"ranking": "How results are ranked", "feed": "RSS feed of this search",
+	"alert": "Email me new matches", "alert_email": "Your email", "alert_daily": "Daily", "alert_instant": "Instant",
 	"alert_create": "Create alert", "alert_note": "Check your inbox to confirm. Nothing is sent until you do.",
 }
 
