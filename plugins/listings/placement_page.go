@@ -155,8 +155,9 @@ func shortDate(t *time.Time) string {
 // it was.
 func fillPlans(p sdk.PageContext, blocks []sdk.Block, s settings) {
 	fillPlaced(p, blocks, s)
+	fillLedger(p, blocks, s)
 	for i, b := range blocks {
-		if b.Type != plansType || b.Hidden || isPlacedBlock(b) {
+		if b.Type != plansType || b.Hidden || isPlacedBlock(b) || isLedgerBlock(b) {
 			continue
 		}
 		if nb, ok := plansPage(p, b, s); ok {
