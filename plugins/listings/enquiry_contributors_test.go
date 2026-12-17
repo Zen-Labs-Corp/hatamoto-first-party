@@ -9,10 +9,14 @@ import (
 
 // managersHost is enquiryHost whose database also answers the managers read
 // with the given cell (a JSON array of addresses), or fails it when cell is "".
+// The submitter read (method = 'submission') finds no submitter.
 func managersHost(t *testing.T, settings, cell string) (*mailHost, *[]call) {
 	h, updates := enquiryHost(t, settings)
 	inner := h.answer
 	h.answer = func(c call) (string, error) {
+		if strings.Contains(c.sql, "method = 'submission'") {
+			return "null", nil
+		}
 		if strings.Contains(c.sql, "lst_claims") {
 			if cell == "" {
 				return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}

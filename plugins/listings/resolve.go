@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -112,31 +113,39 @@ func contactOf(s settings, e *entryRef) (string, string) {
 	return id, email
 }
 
-// route is the staff recipients of one enquiry. Kind is contributors, contact,
-// owner or none; Managers is set for contributors only.
+// route is the staff recipients of one enquiry. Kind is submitter,
+// contributors, contact, owner or none; Managers is set for contributors and
+// holds the managers other than the submitter for a submitter.
 type route struct {
-	Kind      string
-	To        string
-	ContactID string
-	EntityID  string
-	Managers  []string
+	Kind        string
+	To          string
+	ContactID   string
+	EntityID    string
+	SubmitterID int64
+	Managers    []string
 }
 
 // reportKind is the enquiry kind of a report about an entry; it never goes to
 // the entry's managers.
 const reportKind = "report"
 
-// routeFor decides who is mailed. The verified managers of the entry come
-// first (not for a report), then its contact person, then the site owner. It
+// routeFor decides who is mailed. The submitter of a posted entry comes first,
+// then the verified managers of the entry (neither for a report), then its
+// contact person, then the site owner. It
 // takes no submission fields: a recipient never comes from what the enquirer
-// typed. A failed managers read falls through, so the enquiry still reaches
-// someone.
+// typed. A failed submitter or managers read falls through, so the enquiry
+// still reaches someone.
 func routeFor(s settings, sourcePath, kind string) (route, *entryRef) {
 	e := resolveEntry(s, sourcePath)
 	rt := route{Kind: "owner", To: s.OwnerEmail}
 	if e != nil {
 		rt.EntityID = e.ID
 		if kind != reportKind {
+			if sub, err := submitterOf(e.ID); err == nil && sub != nil {
+				managers, _ := managersOf(e.ID)
+				managers = slices.DeleteFunc(managers, func(m string) bool { return strings.EqualFold(m, sub.Email) })
+				return route{Kind: "submitter", To: sub.Email, SubmitterID: sub.ID, EntityID: e.ID, Managers: managers}, e
+			}
 			if m, err := managersOf(e.ID); err == nil && len(m) > 0 {
 				return route{Kind: "contributors", Managers: m, EntityID: e.ID}, e
 			}
