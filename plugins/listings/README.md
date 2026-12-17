@@ -400,7 +400,7 @@ The table `lst_enquiries` has one row per enquiry. It holds no name, email, phon
 - `sweep_pass`: the marker the cleanup uses to tell present submissions from gone ones.
 - `created_at`, `updated_at`: when the row was written and last changed.
 
-A row is deleted by the daily cleanup (around 04:00 UTC) once its core submission is gone, which follows the form's retention (365 days on the kit form). The cleanup reads at most 8000 submissions of a form per run and deletes nothing when it cannot read them all. The cleanup is the first step of the hourly `maintain` job: it prunes, then reconciles the index.
+A row is deleted by the cleanup, which runs every 8 hours (around 04:00, 12:00 and 20:00 UTC), once its core submission is gone, which follows the form's retention (365 days on the kit form). A response row (`lst_responses`) goes with its enquiry row, so within a day of the core purge. The cleanup reads at most 8000 submissions of a form per run and deletes nothing when it cannot read them all. The cleanup is the first step of the hourly `maintain` job: it prunes, then reconciles the index.
 
 The table `lst_geocode` caches one answer per normalised address (hash, latitude, longitude, provider, time); empty coordinates are a cached miss. The table `lst_geocode_queue` holds the addresses waiting for the cron (subject, hash, address text, site host, attempts, next try); a row is removed when answered. The table `lst_map_pages` lists the entries whose page holds a map, so only those load the map script. The queue holds address text, so it is the one place a postal address is stored outside the entry; rows leave it within hours.
 
@@ -698,7 +698,7 @@ The plugin also keeps these kv keys while installed: `review_dash_path` (the pag
 
 ## Limits
 
-- The daily cleanup covers 5 distinct form slugs.
+- The cleanup covers 5 distinct form slugs.
 - The enquiries inbox shows 50 rows a page; its CSV holds at most 10000 rows and 700 KiB. The inbox and the CSV read submissions 100 at a time.
 - 200 entries a page when reading entries, 50 rows a page on the Inventory tab, at most 1000 pages.
 - Search text up to 100 characters; status and market filters up to 64.
