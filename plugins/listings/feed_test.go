@@ -156,3 +156,20 @@ func TestFeedIsPublicAndGetOnly(t *testing.T) {
 		t.Error("POST reached the feed")
 	}
 }
+
+func TestFeedGonePageAnswers404(t *testing.T) {
+	feedHost(t, 1, "https://example.org/jobs")
+	tok := feedToken(t, func(a *alertFilters) { a.Path = "/gone" })
+	if res := feedGet(tok); res.Status != http.StatusNotFound {
+		t.Errorf("gone page: status %d", res.Status)
+	}
+}
+
+func TestFeedSettingsFailureAnswers503(t *testing.T) {
+	h := feedHost(t, 1, "https://example.org/jobs")
+	h.settingsErr = &sdk.HostError{Code: sdk.ErrUnavailable, Message: "x"}
+	tok := feedToken(t, nil)
+	if res := feedGet(tok); res.Status != http.StatusServiceUnavailable {
+		t.Errorf("settings down: status %d", res.Status)
+	}
+}

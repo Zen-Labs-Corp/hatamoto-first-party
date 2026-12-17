@@ -95,7 +95,7 @@ Each card shows the photo, the name with a link to the entry, the place, the pri
 
 ## Feed
 
-Every live search section (not an archive) links the RSS feed of its search. `GET /p/listings/feed?s=<token>` answers RSS 2.0 with the 50 newest matches, newest first. The route asks for `Cache-Control: public, max-age=300`, but the plugin declares a cookie, so the host makes the response private and uncacheable (`Vary: Cookie`): every poll reaches the plugin. The token is the section's saved search, signed with the plugin's key under its own domain: it holds only the public search terms, never expires, and is not accepted as an alert sign-up field (nor the reverse). A missing, bad or changed token answers 404; an unknown site address answers 503.
+Every live search section (not an archive) links the RSS feed of its search. `GET /p/listings/feed?s=<token>` answers RSS 2.0 with the 50 newest matches, newest first. The route asks for `Cache-Control: public, max-age=300`, but the plugin declares a cookie, so the host makes the response private and uncacheable (`Vary: Cookie`): every poll reaches the plugin. The token is the section's saved search, signed with the plugin's key under its own domain: it holds only the public search terms, never expires, and is not accepted as an alert sign-up field (nor the reverse). A missing, bad or changed token answers 404, as does a token for a page that is gone; an unknown site address or a host error answers 503.
 
 ## Map
 

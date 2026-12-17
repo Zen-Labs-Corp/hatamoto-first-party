@@ -36,7 +36,10 @@ func serveFeed(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !ok || json.Unmarshal(raw, &snap) != nil || snap.V != alertSnapshotV || sitePath(snap.Path) == "" {
 		return plain(http.StatusNotFound, feedNotFound)
 	}
-	s := loadSettings()
+	s, ok := readSettings()
+	if !ok {
+		return plain(http.StatusServiceUnavailable, "unavailable")
+	}
 	spec, q := snap.spec()
 	b := buildSearch(spec, q, s, false)
 	sql, args := feedSQL(b)
@@ -49,7 +52,11 @@ func serveFeed(r sdk.HTTPRequest) sdk.HTTPResponse {
 	var site struct {
 		URL string `json:"url"`
 	}
-	if err := callHost(sdk.FnEntitiesGet, map[string]any{"path": snap.Path}, &site); err != nil || originOf(site.URL) == "" {
+	err = callHost(sdk.FnEntitiesGet, map[string]any{"path": snap.Path}, &site)
+	if isNotFound(err) { // the page was deleted or unpublished
+		return plain(http.StatusNotFound, feedNotFound)
+	}
+	if err != nil || originOf(site.URL) == "" {
 		return plain(http.StatusServiceUnavailable, "unavailable")
 	}
 	origin := originOf(site.URL)
