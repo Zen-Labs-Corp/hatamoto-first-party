@@ -127,6 +127,8 @@ type settings struct {
 
 	Place placeSettings // paid placements (placement_settings.go)
 
+	Ledger ledgerSettings // credit plans (ledger_settings.go)
+
 	PayDepositPct int     // payment estimate deposit in percent, 0..95
 	PayRatePct    float64 // payment estimate yearly rate in percent, 0..25
 	PayYears      int     // payment estimate term in years, 1..50
@@ -320,6 +322,7 @@ func readSettings() (settings, bool) {
 		s.CreditFRN = v
 	}
 	s.Place = readPlaceSettings(raw)
+	s.Ledger = readLedgerSettings(raw)
 	readReviewSettings(raw, &s)
 	readSubmitSettings(raw, &s)
 	return s, true

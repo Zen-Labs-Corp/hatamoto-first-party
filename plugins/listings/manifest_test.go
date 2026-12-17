@@ -70,6 +70,7 @@ type manifestFile struct {
 		Properties map[string]struct {
 			WriteOnly bool     `json:"writeOnly"`
 			Default   any      `json:"default"`
+			Type      string   `json:"type"`
 			Enum      []string `json:"enum"`
 		} `json:"properties"`
 	} `json:"settings_schema"`
@@ -264,8 +265,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 75 {
-		t.Errorf("%d settings, want 75", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 78 {
+		t.Errorf("%d settings, want 78", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
@@ -355,12 +356,13 @@ func TestManifestSettings(t *testing.T) {
 		_, contributor := contributorSettings[k]
 		_, review := reviewSettings[k]
 		_, submit := submitSettings[k]
+		ledger := k == "free_first_entry" || k == "stripe_tax" || k == "stripe_invoices"
 		_, scaffold := scaffoldSettings[k]
 		_, refs := refSettings[k]
 		_, enquiry := enquirySettings[k]
 		_, search := searchSettings[k]
 		_, mapped := mapSettings[k]
-		if !scaffold && !enquiry && !search && !mapped && !refs && !alert && !payment && !credit && !contributor && !placementSettingKeys[k] && !review && !submit && k != "credit_apr" {
+		if !scaffold && !enquiry && !search && !mapped && !refs && !alert && !payment && !credit && !contributor && !placementSettingKeys[k] && !review && !submit && !ledger && k != "credit_apr" {
 			t.Errorf("unexpected setting %q", k)
 		}
 		if p.WriteOnly != (k == "geocoder_key" || k == "stripe_secret_key" || k == "stripe_webhook_secret") {
@@ -685,8 +687,8 @@ func TestManifestBuilderSources(t *testing.T) {
 // the counts it states are the manifest's.
 func TestManifestMatchesSuggestContract(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Routes) != 57 || len(m.Settings.Properties) != 75 || len(m.RenderPage.Sections) != 8 {
-		t.Errorf("routes %d, settings %d, sections %d; want 57, 75, 8", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections))
+	if len(m.Routes) != 57 || len(m.Settings.Properties) != 78 || len(m.RenderPage.Sections) != 8 {
+		t.Errorf("routes %d, settings %d, sections %d; want 57, 78, 8", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections))
 	}
 	contract := readFile(t, "CONTRACT.md")
 	for _, want := range []string{"The manifest has 37 routes after this part", "The manifest has 62 settings after this part"} {
@@ -740,5 +742,21 @@ func TestManifestMatchesSuggestContract(t *testing.T) {
 	}
 	if seen != 9 {
 		t.Errorf("section 21 rows checked = %d, want 9", seen)
+	}
+}
+
+// TestManifestLedgerSettings pins the three settings the jobs contract names
+// for credit plans: boolean, default off.
+func TestManifestLedgerSettings(t *testing.T) {
+	m := loadManifest(t)
+	for _, k := range []string{"free_first_entry", "stripe_tax", "stripe_invoices"} {
+		p, ok := m.Settings.Properties[k]
+		if !ok {
+			t.Errorf("setting %s missing", k)
+			continue
+		}
+		if p.Type != "boolean" || p.Default != false {
+			t.Errorf("%s: type %q default %v, want boolean false", k, p.Type, p.Default)
+		}
 	}
 }

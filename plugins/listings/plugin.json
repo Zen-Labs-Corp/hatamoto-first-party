@@ -1226,7 +1226,7 @@
       "stripe_secret_key": {
         "type": "string",
         "title": "Stripe restricted key",
-        "description": "A restricted key from your Stripe dashboard (rk_ or sk_) for paid placements. Stored here and never shown again.",
+        "description": "A restricted key from your Stripe dashboard (rk_ or sk_) for paid placements and credit plans. Stored here and never shown again.",
         "default": "",
         "writeOnly": true,
         "pattern": "^$|^(sk|rk)_(test|live)_[A-Za-z0-9]{10,200}$"
@@ -1268,6 +1268,24 @@
         "title": "Show test mode note",
         "description": "Show 'Stripe test mode is on' in the admin page while a test key is set.",
         "default": true
+      },
+      "free_first_entry": {
+        "type": "boolean",
+        "title": "Free first entry",
+        "description": "A contributor's first entry needs no credit.",
+        "default": false
+      },
+      "stripe_tax": {
+        "type": "boolean",
+        "title": "Stripe tax",
+        "description": "Let Stripe add tax to credit checkouts (set up tax in your Stripe account first).",
+        "default": false
+      },
+      "stripe_invoices": {
+        "type": "boolean",
+        "title": "Stripe invoices",
+        "description": "Stripe emails an invoice for each credit sale.",
+        "default": false
       },
       "review_hold": {
         "type": "string",
