@@ -17,13 +17,14 @@ const (
 // several waiting spends takes one per tick, so they stack: each runs
 // featured_days from the later of today and the end of the one before. A spend
 // whose entry is not indexed yet, or has another change open, waits for the
-// next tick. At most 20 spends a tick.
+// next tick. A spend that was given back never features. At most 20 spends a tick.
 const ledgerApplySQL = `WITH s AS (
   SELECT c.id, coalesce(nullif(c.entity_id, ''), x.entity_id) AS entity_id, c.featured_days, n.schema_slug
   FROM lst_credits c
   LEFT JOIN lst_entry_expiry x ON c.entity_id = '' AND x.pending_id = c.pending_id
   JOIN lst_entries n ON n.entity_id = coalesce(nullif(c.entity_id, ''), x.entity_id) AND n.published
   WHERE c.applied_at IS NULL AND c.featured_days > 0 AND c.delta < 0
+    AND NOT EXISTS (SELECT 1 FROM lst_credits r WHERE r.grant_id = c.id AND r.reason = 'returned')
     AND NOT EXISTS (SELECT 1 FROM lst_pending p WHERE p.entity_id = coalesce(nullif(c.entity_id, ''), x.entity_id)
       AND p.state IN ('waiting_review', 'queued', 'ready', 'staged'))
   ORDER BY c.created_at, c.id LIMIT 20),

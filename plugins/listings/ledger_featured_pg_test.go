@@ -189,3 +189,24 @@ func TestPGLedgerFeaturedRenewKeepsIt(t *testing.T) {
 		t.Errorf("feature rows = %d, want only the first", n)
 	}
 }
+
+func TestPGLedgerFeaturedSkipsReturnedSpend(t *testing.T) {
+	e := openPG(t)
+	cid := ledgerSeedContributor(t, e)
+	ledgerGrantPaid(t, e, cid, 1, "cs_featret")
+	featuredEntry(t, e, "ent7", 47)
+	sp, err := ledgerSpend(cid, "renew", "ent7", nil, now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed(t, e, `UPDATE lst_credits SET featured_days = 7 WHERE id = $1`, sp.ID)
+	if ok, err := ledgerReturn(sp.ID, now()); err != nil || !ok {
+		t.Fatalf("return = %v, %v", ok, err)
+	}
+	if err := ledgerFeatured(now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, rows := queuedFeature(t, e, "ent7", "feature"); rows != 0 {
+		t.Errorf("a returned spend queued %d feature updates", rows)
+	}
+}
