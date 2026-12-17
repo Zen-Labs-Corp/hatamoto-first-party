@@ -246,7 +246,7 @@ func readSuggestHours(form url.Values, cur any) (any, bool) {
 		if opens == "" && closes == "" {
 			continue
 		}
-		if !opensRe.MatchString(opens) || !closesRe.MatchString(closes) {
+		if !opensRe.MatchString(opens) || !opensRe.MatchString(closes) { // the kit schema has no 24:00
 			return nil, false
 		}
 		rows = append(rows, map[string]any{"day": day, "opens": opens, "closes": closes})
