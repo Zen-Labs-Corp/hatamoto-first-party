@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"hatamoto.dev/sdk"
 )
 
 func TestStatusRefusesWithoutUser(t *testing.T) {
@@ -62,13 +64,16 @@ func TestStatusSyncsWhenDue(t *testing.T) {
 		}
 		return `{"ok":true,"staff":[],"services":[]}`, nil
 	}
-	h.entities = func(string, map[string]any) (string, error) {
+	h.entities = func(fn string, _ map[string]any) (string, error) {
+		if fn == sdk.FnEntitiesGet {
+			return `{"url":"https://salon.test/appointments"}`, nil
+		}
 		return `{"items":[{"id":"s1","name":"Cut","status":"published"}],"next_cursor":null}`, nil
 	}
 	if code, _ := adminGet(t, "/admin/status", asOwner, nil); code != http.StatusOK {
 		t.Fatal(code)
 	}
-	if len(h.entityCalls) != 2 {
+	if len(h.entityCalls) != 3 { // both schemas listed, plus the site address lookup
 		t.Errorf("entity calls = %d, want both schemas listed", len(h.entityCalls))
 	}
 }
@@ -86,6 +91,9 @@ func TestStatusWarnsWithoutStripeKeys(t *testing.T) {
 	run := func(settings string) map[string]any {
 		h := newFakeHost(t)
 		h.settings = settings
+		h.entities = func(string, map[string]any) (string, error) {
+			return `{"url":"https://salon.test/appointments"}`, nil
+		}
 		h.answer = func(c call) (string, error) {
 			if strings.HasPrefix(c.sql, "WITH c AS") {
 				return "false", nil
@@ -122,5 +130,21 @@ func TestStatusWarnsWithoutStripeKeys(t *testing.T) {
 	raw, _ := json.Marshal(keyed)
 	if strings.Contains(string(raw), "sk_test_") || strings.Contains(string(raw), "whsec_") {
 		t.Errorf("the answer carries key text: %s", raw)
+	}
+}
+
+func TestStatusWarnsWithoutSiteAddress(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(c call) (string, error) {
+		if strings.HasPrefix(c.sql, "WITH c AS") {
+			return "false", nil
+		}
+		return `{"ok":true,"staff":[],"services":[],"services_need_payment":0}`, nil
+	}
+	h.entities = func(string, map[string]any) (string, error) { return `{"url":""}`, nil }
+	code, body := adminGet(t, "/admin/status", asOwner, nil)
+	warn, _ := body["warnings"].([]any)
+	if code != http.StatusOK || len(warn) != 1 || warn[0] != siteAddressWarning {
+		t.Errorf("%d warnings = %v", code, body["warnings"])
 	}
 }

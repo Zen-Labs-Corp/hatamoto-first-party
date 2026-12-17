@@ -2,7 +2,7 @@
 
 Appointments with your team: a service menu, staff hours and rooms, online booking with deposits or a card on file, reminders, gift vouchers and a front desk.
 
-This version (0.1.0) is the setup, the day book, online booking, online payment and the front desk: your team, rooms and services, a day view where you enter phone bookings, block time and add time off, booking pages where clients choose a time, pay a deposit or leave a card, and move or cancel by a link in their email, Stripe payments with refunds and a no-show fee, and a front desk with the day's visits, client records with sealed notes, CSV exports retention and gift vouchers.
+This version (0.1.1) is the setup, the day book, online booking, online payment and the front desk: your team, rooms and services, a day view where you enter phone bookings, block time and add time off, booking pages where clients choose a time, pay a deposit or leave a card, and move or cancel by a link in their email, Stripe payments with refunds and a no-show fee, and a front desk with the day's visits, client records with sealed notes, CSV exports retention and gift vouchers.
 
 ## Use
 

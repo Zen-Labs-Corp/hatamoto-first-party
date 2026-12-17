@@ -70,28 +70,36 @@ nothing else breaks.
 
 ## After applying
 
-1. Open Settings > Plugins > Service booking. Paste the Stripe secret key (`stripe_secret_key`) and
-   the webhook signing secret (`stripe_webhook_secret`), test mode first. The webhook address is in
-   the [service-booking README](../../plugins/service-booking/README.md).
-2. Fill in `contact_email`, `phone`, `address`, `timezone` and `currency`.
-3. Open Settings > Locales > Business details and set your business type. Also turn on
+1. Set the site address in Settings > General > Site address (the full address with `https://`, for
+   example `https://salon.example.com`). Until it is set, the booking pages say "Online booking is
+   not open", and the plugin's Status tab shows a warning. A site made in the setup wizard with the
+   "Your site" address left blank has none.
+2. Open Settings > Plugins > Service booking. Paste the Stripe secret key (`stripe_secret_key`) and
+   the webhook signing secret (`stripe_webhook_secret`), test mode first. In the Stripe dashboard
+   create a webhook endpoint at `https://<your site>/p/service-booking/stripe/webhook` with the
+   events `checkout.session.completed`, `checkout.session.expired`, `payment_intent.succeeded`,
+   `payment_intent.payment_failed` and `charge.refunded`; its signing secret (`whsec_`) is the
+   webhook secret. Both keys must be set before a service that takes a deposit or a card can be
+   booked online. More in the [service-booking README](../../plugins/service-booking/README.md).
+3. Fill in `contact_email`, `phone`, `address`, `timezone` and `currency`.
+4. Open Settings > Locales > Business details and set your business type. Also turn on
    **This locale has an office** and fill in the address, or no business details are printed.
-4. Create team members under Content > Team and services under Content > Services (name, duration
+5. Create team members under Content > Team and services under Content > Services (name, duration
    and from-price). Do this before you open the plugin's Team tab: the plugin builds its staff
    from the Team pages, and a person added by hand there is listed twice once their page exists.
-5. Open Plugins > Appointments. On the Team tab set working hours and time off. On the Rooms tab
+6. Open Plugins > Appointments. On the Team tab set working hours and time off. On the Rooms tab
    add the rooms or stations. On the Services tab set who does what, the buffer, the payment rule,
    the no-show fee and, for a service that needs a patch test or test visit, the test rule.
-6. In Settings > Plugins > Service booking, set the deposit rule (`deposit_percent_default`), the
+7. In Settings > Plugins > Service booking, set the deposit rule (`deposit_percent_default`), the
    cancellation window (`cancel_window_hours`), `test_valid_days` and `test_lead_hours`.
-7. For gift vouchers, set `voucher_amounts` and `voucher_validity_months`. Check your local law on
+8. For gift vouchers, set `voucher_amounts` and `voucher_validity_months`. Check your local law on
    voucher validity first.
-8. Replace the draft policies, privacy and voucher terms, and have a lawyer check them.
-9. Choose the mail sender under Settings > Email, and set the reviews place ID in `reviews`.
-10. Connect your Instagram account in `social-feeds`, and add photos with your clients' consent.
-11. Set the retention periods (`retention_client_months`, `retention_test_months`,
+9. Replace the draft policies, privacy and voucher terms, and have a lawyer check them.
+10. Choose the mail sender under Settings > Email, and set the reviews place ID in `reviews`.
+11. Connect your Instagram account in `social-feeds`, and add photos with your clients' consent.
+12. Set the retention periods (`retention_client_months`, `retention_test_months`,
     `retention_voucher_years`). The plugin reads them in a later version.
-12. Create the contact, enquiry and careers forms in Hatamoto's forms, and point `form-alerts` at
+13. Create the contact, enquiry and careers forms in Hatamoto's forms, and point `form-alerts` at
     them.
 
 ## Data kept
