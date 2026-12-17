@@ -4,10 +4,7 @@ Sets a site up as a niche job board: visitors search open jobs, apply with a CV,
 alerts; employers buy posting credits, post a job and manage the people who applied. It uses the
 `listings` plugin, plus `form-alerts`, `subscriber-sync` and `share-buttons`, the `hinata` theme, two
 content types, three forms, 16 pages and a header and a footer menu. It needs a Hatamoto with the
-`kit.forms` and `plugin.page-sections` features (`sdk ^0.33`) and `listings` 0.14.0 or later. Some
-parts need a later `listings` release than 0.14.x: the `forms.files.link` permission, applicant
-responses (the stages in Employers) and the CV download links. Until then applications arrive
-without a CV link, and the 7 day link wording below does not apply yet. Plugin details: [listings](../../plugins/listings/README.md),
+`kit.forms` and `plugin.page-sections` features (`sdk ^0.33`) and `listings` 0.16.0 or later (applicant responses, CV download links and the search filters below). Plugin details: [listings](../../plugins/listings/README.md),
 [form-alerts](../../plugins/form-alerts/README.md),
 [subscriber-sync](../../plugins/subscriber-sync/README.md),
 [share-buttons](../../plugins/share-buttons/README.md).
@@ -31,9 +28,8 @@ without a CV link, and the 7 day link wording below does not apply yet. Plugin d
   Cookies. A location that already holds a menu is kept: add the items by hand.
 - The four plugins and the `hinata` theme, from the registry.
 
-The search filters work on `listings` 0.14.x: category, workplace, employment type, seniority and
-a minimum salary. The Posted filter, a salary range match and a multi-value remote regions filter
-come with the later `listings` release.
+The search filters are category, workplace, employment type (several at once), seniority, a minimum
+salary that matches a job's salary range, and Posted within (1 to 30 days).
 
 Not included: sample jobs or companies, plugin settings, packages and prices, payment keys and legal
 text.
