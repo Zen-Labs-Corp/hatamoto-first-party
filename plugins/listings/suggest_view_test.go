@@ -88,6 +88,23 @@ func TestDashEditFormShowsCurrentValues(t *testing.T) {
 	}
 }
 
+func TestDashEditFormShowsShortDayHours(t *testing.T) {
+	attrs := map[string]any{}
+	if err := jsonInto(`{"phone":"01234 567890","hours":[{"day":"mon","opens":"07:30","closes":"17:30"},{"day":"sun","closed":true}]}`, &attrs); err != nil {
+		t.Fatal(err)
+	}
+	h, key := dashHost(t, true, "[]", "true", attrs)
+	probeAnswers(&sdk.HostError{Code: sdk.ErrPhaseDenied, Message: "x"})
+	h.settings = `{"suggest_fields":"phone,hours"}`
+	out, _ := searchPage(dashCtx(editToken(key, "p1"), true, dashBlock("")))
+	html := renderSection(t, "contributor_dashboard", out.Blocks[0].Content)
+	for _, want := range []string{`name="hours_0_opens" value="07:30"`, `name="hours_6_closed" value="1" checked`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q", want)
+		}
+	}
+}
+
 func TestDashEditRefusesNonManager(t *testing.T) {
 	for _, claim := range []string{"false", "null"} {
 		_, key := editHost(t, claim)

@@ -100,13 +100,13 @@ func editField(k string, cur any) map[string]any {
 
 // editHoursRows is the 7-day grid with the current values.
 func editHoursRows(list []any) []map[string]any {
-	rows := make([]map[string]any, len(dayNames))
-	for i, day := range dayNames {
+	rows := make([]map[string]any, len(dayKeys))
+	for i, key := range dayKeys {
 		p := "hours_" + strconv.Itoa(i)
-		row := map[string]any{"day": day, "opens_name": p + "_opens", "closes_name": p + "_closes", "closed_name": p + "_closed"}
+		row := map[string]any{"day": dayNames[i], "opens_name": p + "_opens", "closes_name": p + "_closes", "closed_name": p + "_closed"}
 		for _, it := range list {
 			m, _ := it.(map[string]any)
-			if m["day"] != day {
+			if d, _ := m["day"].(string); d != key {
 				continue
 			}
 			if c, _ := m["closed"].(bool); c {

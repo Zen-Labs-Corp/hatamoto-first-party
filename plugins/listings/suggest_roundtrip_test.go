@@ -53,6 +53,7 @@ func TestEditFormPostedBackUnchangedIsNoChange(t *testing.T) {
 		{"padded text", `{"body":"  spaced  ","hours_note":"\tTue\u00a0only "}`, nil},
 		{"body over the cap", `{"body":"` + long + `"}`, []string{"body"}},
 		{"note over the cap", `{"hours_note":"` + strings.Repeat("n", maxSuggestText+1) + `","price_range":"$$"}`, []string{"hours_note"}},
+		{"short day keys", `{"hours":[{"day":"mon","opens":"09:00","closes":"17:00"},{"day":"sun","closed":true}]}`, nil},
 		{"short day names", `{"hours":[{"day":"Mon","opens":"09:00","closes":"17:00"}]}`, []string{"hours"}},
 		{"split shift", `{"hours":[{"day":"Monday","opens":"09:00","closes":"12:00"},{"day":"Monday","opens":"13:00","closes":"17:00"}]}`, []string{"hours"}},
 		{"unsorted with closed false", `{"hours":[{"day":"Tuesday","opens":"09:00","closes":"17:00","closed":false},{"day":"Monday","opens":"08:00","closes":"16:00"}]}`, nil},
