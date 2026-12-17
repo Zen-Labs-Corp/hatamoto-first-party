@@ -19,7 +19,7 @@ const (
 	minSubmitName     = 2
 	maxSubmitName     = 120
 	maxSubmitPostcode = 12
-	maxSubmitAddress  = 200
+	maxSubmitAddress  = 120 // the address field's maxLength in the kits' schemas
 )
 
 // bizSubmission is a new entry a signed-in contributor proposes: the entry
@@ -83,7 +83,10 @@ func readBizForm(s settings, form url.Values) (bizSubmission, string) {
 		s.attr("postcode_attr"): postcode,
 	}
 	if v := strings.TrimSpace(form.Get("area")); entityIDRe.MatchString(v) {
-		attrs[s.attr("area_attr")] = v
+		if s.attr("area_attr") == s.attr("category_attr") {
+			return bizSubmission{}, "missing" // the area would replace the categories
+		}
+		attrs[s.attr("area_attr")] = []string{v}
 	}
 	if v := capRunes(plainText(form.Get("address"), false), maxSubmitAddress); v != "" {
 		attrs[s.attr("address_line_attr")] = v
@@ -211,8 +214,8 @@ func submitRefsOK(s settings, attrs map[string]any) bool {
 		return false // a colliding attribute setting overwrote the list
 	}
 	ids := slices.Clone(cats)
-	if a, ok := attrs[s.attr("area_attr")].(string); ok {
-		ids = append(ids, a)
+	if a, ok := attrs[s.attr("area_attr")].([]string); ok {
+		ids = append(ids, a...)
 	}
 	return refIDsOK(s, ids)
 }
