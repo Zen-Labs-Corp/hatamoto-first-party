@@ -28,6 +28,10 @@ func servePlacements(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 	get := r.Method == http.MethodGet || r.Method == http.MethodHead
 	post := r.Method == http.MethodPost
 	switch {
+	case get && r.Pattern == "/admin/plans" && isLedgerAdmin(r):
+		return serveLedgerPlans(r), true
+	case post && r.Pattern == "/admin/plans" && isLedgerAdmin(r):
+		return serveLedgerPlanSave(r), true
 	case get && r.Pattern == "/admin/plans":
 		return servePlansAdmin(r), true
 	case post && r.Pattern == "/admin/plans":
