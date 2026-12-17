@@ -23,6 +23,7 @@ const (
 	maxVisitLabel      = 40
 	maxReply           = 1000
 	defaultReply       = "Thanks, we have your request and will be in touch soon."
+	defaultDeclineText = "Thank you for your interest. We have decided not to take this further."
 	maxEmail           = 254
 
 	defaultPerPage    = 12
@@ -125,6 +126,9 @@ type settings struct {
 
 	Replies map[string]string // kind -> auto-reply text, only the kinds the owner set
 
+	ResponseDigest string // response_digest_default: instant | daily, how a submitter gets responses
+	DeclineText    string // response_decline_text: mailed to a sender when the submitter declines
+
 	Place placeSettings // paid placements (placement_settings.go)
 
 	Ledger ledgerSettings // credit plans (ledger_settings.go)
@@ -162,6 +166,7 @@ func defaultSettings() settings {
 	return settings{
 		SchemaSlugs: []string{defaultSlug}, Currency: defaultCurr, Attr: attr,
 		EnquiryForm: defaultEnquiryForm, OwnerCopy: true, VisitLabel: defaultVisitLabel, Replies: map[string]string{},
+		ResponseDigest: "instant", DeclineText: defaultDeclineText,
 		PerPage: defaultPerPage, ArchivedStatuses: []string{"sold", "let"}, HiddenStatuses: []string{"withdrawn"},
 		DefaultPrecision: "area", AreaRadiusM: defaultAreaRadius, TileURL: defaultTileURL,
 		TileCredit: defaultTileCredit, Geocoder: "nominatim",
@@ -224,6 +229,12 @@ func readSettings() (settings, bool) {
 		if v := capRunes(plainText(text("reply_"+k), true), maxReply); v != "" {
 			s.Replies[k] = v
 		}
+	}
+	if v := text("response_digest_default"); v == "instant" || v == "daily" {
+		s.ResponseDigest = v
+	}
+	if v := capRunes(plainText(text("response_decline_text"), true), maxReply); v != "" {
+		s.DeclineText = v
 	}
 	if n, ok := perPageValue(raw["per_page"]); ok {
 		s.PerPage = n
