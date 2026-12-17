@@ -1022,7 +1022,8 @@
               "post_queued": "Thanks. Your job goes live in a few minutes.",
               "post_held": "Thanks. Your job goes live after we have checked it.",
               "see_entries": "See your jobs",
-              "signin": "Sign in to post a job."
+              "signin": "Sign in to post a job.",
+              "name": "Job title"
             },
             "fields": [
               {
@@ -1279,7 +1280,8 @@
                 "id": "hired",
                 "label": "Hired"
               }
-            ]
+            ],
+            "submit_path": "/post-a-job"
           }
         }
       ]
