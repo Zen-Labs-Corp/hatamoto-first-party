@@ -67,14 +67,25 @@ func TestReadSuggestFormHours(t *testing.T) {
 	form := url.Values{"hours_0_opens": {"09:00"}, "hours_0_closes": {"17:00"}, "hours_6_closed": {"on"}}
 	got := readSuggestForm(s, form, nil)
 	want := []any{
-		map[string]any{"day": "Monday", "opens": "09:00", "closes": "17:00"},
-		map[string]any{"day": "Sunday", "closed": true},
+		map[string]any{"day": "mon", "opens": "09:00", "closes": "17:00"},
+		map[string]any{"day": "sun", "closed": true},
 	}
 	if !reflect.DeepEqual(got["hours"], want) {
 		t.Errorf("hours = %v", got["hours"])
 	}
 	if got := readSuggestForm(s, form, map[string]any{"hours": want}); len(got) != 0 {
 		t.Errorf("unchanged hours read: %v", got)
+	}
+	full := []any{
+		map[string]any{"day": "Monday", "opens": "09:00", "closes": "17:00"},
+		map[string]any{"day": "Sunday", "closed": true},
+	}
+	if got := readSuggestForm(s, form, map[string]any{"hours": full}); len(got) != 0 {
+		t.Errorf("unchanged full-name hours read: %v", got)
+	}
+	dup := []any{map[string]any{"day": "Monday", "closed": true}, map[string]any{"day": "mon", "closed": true}}
+	if got := readSuggestForm(s, form, map[string]any{"hours": dup}); len(got) != 0 {
+		t.Errorf("a day given twice was overwritten: %v", got)
 	}
 	multi := map[string]any{"hours": []any{map[string]any{"days": []any{"Mon", "Tue"}, "opens": "09:00", "closes": "17:00"}}}
 	if got := readSuggestForm(s, form, multi); len(got) != 0 {

@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -174,8 +173,8 @@ func displayValue(v any) string {
 }
 
 func abbrevDay(day string) string {
-	if i := slices.Index(dayNames, day); i >= 0 {
-		return day[:3]
+	if k, ok := dayKey(day); ok {
+		return strings.ToUpper(k[:1]) + k[1:] // "Mon"
 	}
 	return day
 }

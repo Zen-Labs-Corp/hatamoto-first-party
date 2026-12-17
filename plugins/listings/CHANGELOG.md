@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.1
+
+- New-entry submissions publish: the area is stored as a one-item list, opening hours days as `mon` to `sun`, and the address is capped at 120 characters. Submissions and suggestions stored by 0.13.0 are converted when they are staged.
+- The edit form shows the opening-hours grid for entries whose days are stored as `mon` to `sun` (full day names still work); a changed grid is saved as `mon` to `sun`.
+- No new permission.
+
 ## 0.13.0
 
 - Posting entries: a signed-in contributor fills a form the site declares (the prop `fields` of `listing_submit`, with `fixed`, `days_attr`, `days` and `signin_path`), previews it and sends it. The post becomes an entry through the run `publish_entries` when the owner's rule allows it, otherwise it waits in the new "Waiting for you" view of the Submissions tab, where the owner approves it, stages it to Changes or rejects it. Without `fields` the section works as before.

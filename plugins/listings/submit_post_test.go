@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"hatamoto.dev/sdk"
 )
@@ -55,11 +56,16 @@ func TestReadBizFormTable(t *testing.T) {
 	if _, ok := sub.Attrs["website"]; ok {
 		t.Error("a website without a scheme was kept")
 	}
-	if sub.Attrs["area"] != catD || sub.Attrs["address_line"] != "1 Low St" || sub.Attrs["phone"] != "01632 960 411" || sub.Attrs["hours"] == nil {
+	if !reflect.DeepEqual(sub.Attrs["area"], []string{catD}) || sub.Attrs["address_line"] != "1 Low St" || sub.Attrs["phone"] != "01632 960 411" || sub.Attrs["hours"] == nil {
 		t.Errorf("attrs = %v", sub.Attrs)
 	}
 	if sub.NameKey != "corrandaughters" || sub.PostcodeKey != "KW42NP" || sub.PhoneKey != "01632960411" {
 		t.Errorf("keys = %+v", sub)
+	}
+
+	sub, _ = readBizForm(s, bizForm(url.Values{"address": {strings.Repeat("é", 121)}}))
+	if n := utf8.RuneCountInString(sub.Attrs["address_line"].(string)); n != 120 {
+		t.Errorf("address kept %d characters, want 120", n)
 	}
 
 	s.Attr = map[string]string{"postcode_attr": "zip"}

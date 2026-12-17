@@ -24,7 +24,7 @@
 {{range .categories}}{{if .required}}<label>{{$w.category}} <select name="category" required><option value="">{{$w.none}}</option>{{range .options}}<option value="{{.id}}">{{.name}}</option>{{end}}</select></label>
 {{else}}<label>{{$w.category}} <select name="category"><option value="">{{$w.none}}</option>{{range .options}}<option value="{{.id}}">{{.name}}</option>{{end}}</select></label>
 {{end}}{{end}}<label>{{$w.area}} <select name="area"><option value="">{{$w.none}}</option>{{range .areas}}<option value="{{.id}}">{{.name}}</option>{{end}}</select></label>
-<label>{{$w.address}} <input type="text" name="address" maxlength="200"></label>
+<label>{{$w.address}} <input type="text" name="address" maxlength="120"></label>
 <label>{{$w.postcode}} <input type="text" name="postcode" required maxlength="12"></label>
 <label>{{$w.phone}} <input type="tel" name="phone" maxlength="30"></label>
 <label>{{$w.website}} <input type="url" name="website" maxlength="300"></label>

@@ -160,3 +160,11 @@ func TestDeclinedMailEscapes(t *testing.T) {
 		t.Errorf("text = %s", m.Text)
 	}
 }
+
+func TestAbbrevDay(t *testing.T) {
+	for in, want := range map[string]string{"mon": "Mon", "Monday": "Mon", "sun": "Sun", "other": "other"} {
+		if got := abbrevDay(in); got != want {
+			t.Errorf("abbrevDay(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

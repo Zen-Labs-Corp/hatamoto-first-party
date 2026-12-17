@@ -216,10 +216,10 @@ func readSuggestRefs(k string, form url.Values, cur any) (any, bool) {
 }
 
 // readSuggestHours reads the 7-day grid: hours_<n>_opens, _closes and _closed
-// for Monday (0) to Sunday (6).
+// for Monday (0) to Sunday (6), written as mon..sun.
 func readSuggestHours(form url.Values, cur any) (any, bool) {
 	posted := false
-	for i := range dayNames {
+	for i := range dayKeys {
 		p := "hours_" + strconv.Itoa(i)
 		if _, ok := form[p+"_opens"]; ok {
 			posted = true
@@ -236,7 +236,7 @@ func readSuggestHours(form url.Values, cur any) (any, bool) {
 		return nil, false
 	}
 	rows := []any{}
-	for i, day := range dayNames {
+	for i, day := range dayKeys {
 		p := "hours_" + strconv.Itoa(i)
 		if form.Get(p+"_closed") != "" {
 			rows = append(rows, map[string]any{"day": day, "closed": true})
@@ -246,7 +246,7 @@ func readSuggestHours(form url.Values, cur any) (any, bool) {
 		if opens == "" && closes == "" {
 			continue
 		}
-		if !opensRe.MatchString(opens) || !closesRe.MatchString(closes) {
+		if !opensRe.MatchString(opens) || !opensRe.MatchString(closes) { // the kit schema has no 24:00
 			return nil, false
 		}
 		rows = append(rows, map[string]any{"day": day, "opens": opens, "closes": closes})
@@ -257,11 +257,11 @@ func readSuggestHours(form url.Values, cur any) (any, bool) {
 	return rows, true
 }
 
-// normalHours is the current hours as the grid writes them: Monday to Sunday,
+// normalHours is the current hours as the grid writes them: mon to sun,
 // one row per day, a closed day as {day, closed}, open days as {day, opens,
 // closes}, and "closed": false dropped. ok is false when the grid cannot hand
-// the value back unchanged: not a list of objects, a day that is not spelled
-// in full, a day twice, other keys or times the grid would refuse.
+// the value back unchanged: not a list of objects, a day that is neither
+// mon..sun nor a full name, a day twice, other keys or times the grid would refuse.
 func normalHours(cur any) ([]any, bool) {
 	list, isList := cur.([]any)
 	if cur != nil && !isList {
@@ -273,8 +273,9 @@ func normalHours(cur any) ([]any, bool) {
 		if !ok {
 			return nil, false
 		}
-		day, _ := m["day"].(string)
-		if !slices.Contains(dayNames, day) || byDay[day] != nil {
+		name, _ := m["day"].(string)
+		day, ok := dayKey(name)
+		if !ok || byDay[day] != nil {
 			return nil, false
 		}
 		for key := range m {
@@ -300,7 +301,7 @@ func normalHours(cur any) ([]any, bool) {
 		byDay[day] = map[string]any{"day": day, "opens": opens, "closes": closes}
 	}
 	rows := []any{}
-	for _, day := range dayNames {
+	for _, day := range dayKeys {
 		if m := byDay[day]; m != nil {
 			rows = append(rows, m)
 		}

@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"net/url"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -117,6 +119,73 @@ func TestStageRunUpsertsDraft(t *testing.T) {
 	}
 	if len(h.finished) != 1 {
 		t.Errorf("finished = %v", h.finished)
+	}
+}
+
+func TestStageRunNormalisesStoredShapes(t *testing.T) {
+	const area = "11111111-1111-4111-8111-111111111111"
+	old := map[string]any{"area": area, "hours": []any{map[string]any{"day": "Monday", "opens": "09:00", "closes": "17:00"}}}
+
+	h := newRunHost(t, "")
+	h.params = payloadParams(t, stagePayload{K: "new", ID: 7, N: "Corran", F: old})
+	if _, err := onStageStep(sdk.RunStep{Phase: sdk.RunPhaseTransform}); err != nil {
+		t.Fatal(err)
+	}
+	a := h.staged[0].args[0].(map[string]any)
+	attrs, _ := a["attributes"].(map[string]any)
+	hours, _ := attrs["hours"].([]any)
+	if got, _ := attrs["area"].([]any); len(got) != 1 || got[0] != area || len(hours) != 1 || hours[0].(map[string]any)["day"] != "mon" {
+		t.Errorf("attributes = %v", attrs)
+	}
+
+	h = newRunHost(t, "")
+	h.settings = `{"suggest_fields":"hours"}`
+	h.params = payloadParams(t, stagePayload{K: "edit", ID: 4, E: probeEntity, F: old})
+	if _, err := onStageStep(sdk.RunStep{Phase: sdk.RunPhaseTransform}); err != nil {
+		t.Fatal(err)
+	}
+	fields, _ := h.staged[0].args[0].(map[string]any)["fields"].(map[string]any)
+	if hours, _ := fields["hours"].([]any); len(hours) != 1 || hours[0].(map[string]any)["day"] != "mon" {
+		t.Errorf("suggest fields = %v", fields)
+	}
+}
+
+func TestNormalStoredAttrs(t *testing.T) {
+	s := defaultSettings()
+	in := map[string]any{"area": "a1", "hours": []any{
+		map[string]any{"day": "Sunday", "closed": true}, "odd", map[string]any{"day": "Mon"},
+	}}
+	once := normalStoredAttrs(s, in)
+	if !reflect.DeepEqual(once, normalStoredAttrs(s, once)) {
+		t.Errorf("not idempotent: %v", once)
+	}
+	if in["area"] != "a1" || in["hours"].([]any)[0].(map[string]any)["day"] != "Sunday" {
+		t.Errorf("input changed: %v", in)
+	}
+	rows := once["hours"].([]any)
+	if rows[0].(map[string]any)["day"] != "sun" || rows[1] != "odd" || rows[2].(map[string]any)["day"] != "Mon" {
+		t.Errorf("hours = %v", rows)
+	}
+}
+
+func TestNormalStoredAttrsCapsAddress(t *testing.T) {
+	s := defaultSettings()
+	long := strings.Repeat("é", 150)
+	got := normalStoredAttrs(s, map[string]any{"address_line": long})["address_line"].(string)
+	if n := len([]rune(got)); n != maxSubmitAddress {
+		t.Errorf("address has %d runes, want %d", n, maxSubmitAddress)
+	}
+}
+
+func TestReadSuggestHoursRefuses2400(t *testing.T) {
+	form := func(closes string) url.Values {
+		return url.Values{"hours_0_opens": {"09:00"}, "hours_0_closes": {closes}}
+	}
+	if _, ok := readSuggestHours(form("24:00"), nil); ok {
+		t.Error("24:00 closing accepted")
+	}
+	if _, ok := readSuggestHours(form("00:00"), nil); !ok {
+		t.Error("00:00 closing refused")
 	}
 }
 
