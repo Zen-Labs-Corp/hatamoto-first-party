@@ -108,3 +108,27 @@ func TestDashboardNoEntryLineOnlyWhenNothingListed(t *testing.T) {
 		t.Errorf("the empty line is gone with nothing listed: %s", html)
 	}
 }
+
+func TestPGDashboardFeatureButton(t *testing.T) {
+	e, _, _, _ := pgSigninHost(t)
+	a, sid := pgClaimer(t, e, "a@example.com")
+	seedManaged(t, e, entryOne, a, "open", "2999-01-01")
+	seedManaged(t, e, entryTwo, a, "closed", "2020-01-01")
+	feature := `action="/p/listings/c/entry/` + entryOne + `/feature"`
+	if _, html := entriesPage(t, sid); strings.Contains(html, "/feature\"") {
+		t.Errorf("a Feature button without a feature credit: %s", html)
+	}
+	seed(t, e, `INSERT INTO lst_credit_plans (title, price_minor, currency, credits, days, featured_days, created_at, updated_at) VALUES ('Boost', 500, 'GBP', 0, 30, 7, now(), now())`)
+	id := ledgerPurchase(t, e, a, 1, "cs_dash", 0)
+	seed(t, e, "UPDATE lst_credits SET kind = 'feature', featured_days = 7 WHERE id = $1", id)
+	if got, err := ledgerGrant(id, "cs_dash", "pi_1", 500, now()); err != nil || got == nil {
+		t.Fatalf("grant = %v, %v", got, err)
+	}
+	_, html := entriesPage(t, sid)
+	if !strings.Contains(html, feature) || !strings.Contains(html, "lst-dash-feature") || !strings.Contains(html, ">Feature<") {
+		t.Errorf("no Feature button for the live entry: %s", html)
+	}
+	if strings.Contains(html, `/entry/`+entryTwo+`/feature"`) {
+		t.Error("a Feature button on a closed entry")
+	}
+}

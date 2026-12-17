@@ -143,6 +143,9 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if seen {
 		return webhookReply(http.StatusOK, "duplicate")
 	}
+	if strings.HasPrefix(obj.ClientReference, ledgerRefPrefix) {
+		return ledgerWebhook(ev)
+	}
 	var row *sessionPlacement
 	if err := dbJSON(placementOfSessionSQL, &row, obj.ID, obj.ClientReference); err != nil {
 		return unavailable()

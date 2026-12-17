@@ -152,9 +152,6 @@ func TestRenewDate(t *testing.T) {
 			t.Errorf("renewDate(%q, %d) = %q, want %q", c.current, c.days, got, c.want)
 		}
 	}
-	if id, ok := spendAllowance(1, "renew", "e", 2); id != 0 || !ok {
-		t.Error("spendAllowance stub")
-	}
 }
 
 // The end date of an entry is a UTC day, whatever the time zone of the session.
@@ -162,6 +159,20 @@ func TestPendingSQLUsesTheUTCDate(t *testing.T) {
 	for name, sql := range map[string]string{"expire": expireSQL, "link": linkPostSQL, "entries": entriesSQL} {
 		if strings.Contains(sql, "current_date") || !strings.Contains(sql, "(now() AT TIME ZONE 'UTC')::date") {
 			t.Errorf("%s SQL does not use the UTC date", name)
+		}
+	}
+}
+
+// Without a credit plan for sale the seam allows the spend and writes nothing.
+func TestSpendAllowanceWithoutCreditPlans(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return "false", nil }
+	if id, ok := spendAllowance(1, "renew", "e", 2); id != 0 || !ok {
+		t.Errorf("spendAllowance = %d, %v; want 0, true", id, ok)
+	}
+	for _, c := range h.dbCalls() {
+		if !strings.Contains(c.sql, "EXISTS") {
+			t.Errorf("unexpected SQL: %.60s", c.sql)
 		}
 	}
 }

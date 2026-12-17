@@ -53,6 +53,12 @@ func entriesView(lst map[string]any, key []byte, me *contributor, words map[stri
 	form := func(id, action string) map[string]any {
 		return map[string]any{"action": dashBase + "/entry/" + id + "/" + action, "b": b, "c": c, "label": words["act_"+action]}
 	}
+	// One balance read for the whole table; an error shows no Feature button.
+	featureCredits := func() bool {
+		bal, err := ledgerBalance(me.ID, now())
+		return err == nil && bal.Feature > 0
+	}
+	var canFeature *bool
 	items := make([]map[string]any, 0, len(rows))
 	for _, r := range rows {
 		it := map[string]any{"name": plainText(r.Name, false), "responses": "-", "clicks": "-", "days": "-"}
@@ -70,6 +76,13 @@ func entriesView(lst map[string]any, key []byte, me *contributor, words map[stri
 			case live:
 				it["edit_href"] = submitPath + "?t=" + signView(key, view{K: "post_edit", E: r.ID, X: now().Add(editViewTTL).Unix()})
 				it["close"] = form(r.ID, "close")
+				if canFeature == nil {
+					ok := featureCredits()
+					canFeature = &ok
+				}
+				if *canFeature {
+					it["feature"] = form(r.ID, "feature")
+				}
 				if r.DaysLeft <= renewSoonDays {
 					it["renew"] = form(r.ID, "renew")
 				}

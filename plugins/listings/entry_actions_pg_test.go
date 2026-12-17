@@ -127,3 +127,48 @@ func TestPGEntryRevokedClaim(t *testing.T) {
 		t.Errorf("rows = %d, want 0", rows)
 	}
 }
+
+func TestPGEntryFeature(t *testing.T) {
+	n := newEntryEnv(t)
+	a, sid := pgClaimer(t, n.e, "a@example.com")
+	n.manage(t, a, "open", "2030-01-01")
+	if m := n.act(t, sid, postEntity, "feature"); m != "no_feature_credit" {
+		t.Fatalf("feature without a credit answered %q", m)
+	}
+	if rows := count(t, n.e, "SELECT count(*) FROM lst_credits"); rows != 0 {
+		t.Fatalf("%d ledger rows without a credit", rows)
+	}
+	seed(t, n.e, `INSERT INTO lst_credit_plans (title, price_minor, currency, credits, days, featured_days, created_at, updated_at) VALUES ('Boost', 500, 'GBP', 0, 30, 7, now(), now())`)
+	id := ledgerPurchase(t, n.e, a, 1, "cs_feat", 0)
+	seed(t, n.e, "UPDATE lst_credits SET kind = 'feature', featured_days = 7 WHERE id = $1", id)
+	if got, err := ledgerGrant(id, "cs_feat", "pi_1", 500, now()); err != nil || got == nil {
+		t.Fatalf("grant = %v, %v", got, err)
+	}
+	if m := n.act(t, sid, postEntity, "feature"); m != "entry_featuring" {
+		t.Fatalf("feature answered %q", m)
+	}
+	if rows := count(t, n.e, "SELECT count(*) FROM lst_credits WHERE reason = 'feature' AND delta = -1 AND kind = 'feature' AND featured_days = 7 AND entity_id = $1", postEntity); rows != 1 {
+		t.Errorf("feature spends = %d, want 1", rows)
+	}
+	if _, _, _, rows := n.queued(t); rows != 0 {
+		t.Error("the action queued an update itself")
+	}
+	if m := n.act(t, sid, postEntity, "feature"); m != "no_feature_credit" {
+		t.Errorf("second feature answered %q", m)
+	}
+}
+
+func TestPGEntryFeatureNotYoursOrNotLive(t *testing.T) {
+	n := newEntryEnv(t)
+	a, sidA := pgClaimer(t, n.e, "a@example.com")
+	_, sidB := pgClaimer(t, n.e, "b@example.com")
+	n.manage(t, a, "closed", "2030-01-01")
+	for name, sid := range map[string]string{"closed entry": sidA, "another contributor": sidB} {
+		if m := n.act(t, sid, postEntity, "feature"); m != "gone" {
+			t.Errorf("%s answered %q", name, m)
+		}
+	}
+	if rows := count(t, n.e, "SELECT count(*) FROM lst_credits"); rows != 0 {
+		t.Errorf("%d ledger rows after a refused feature", rows)
+	}
+}

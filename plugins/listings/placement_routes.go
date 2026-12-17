@@ -13,11 +13,11 @@ import (
 func servePlacements(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 	switch {
 	case r.Method == http.MethodPost && r.Pattern == "/checkout":
-		return serveSessionPost(r, buyPlacement), true
+		return serveSessionPost(r, checkoutAction), true
 	case r.Method == http.MethodPost && r.Pattern == "/stripe/webhook":
 		return serveStripeWebhook(r), true
 	case (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.Pattern == "/checkout/return":
-		return serveCheckoutReturn(r), true
+		return serveCheckoutReturnAny(r), true
 	}
 	if !strings.HasPrefix(r.Pattern, "/admin/plans") && !strings.HasPrefix(r.Pattern, "/admin/placements") {
 		return sdk.HTTPResponse{}, false
@@ -28,6 +28,14 @@ func servePlacements(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 	get := r.Method == http.MethodGet || r.Method == http.MethodHead
 	post := r.Method == http.MethodPost
 	switch {
+	case get && r.Pattern == "/admin/plans" && isLedgerAdmin(r):
+		return serveLedgerPlans(r), true
+	case post && r.Pattern == "/admin/plans" && isLedgerAdmin(r):
+		return serveLedgerPlanSave(r), true
+	case get && r.Pattern == "/admin/placements" && isLedgerAdmin(r):
+		return serveLedgerSales(r), true
+	case get && r.Pattern == "/admin/placements.csv" && isLedgerAdmin(r):
+		return serveLedgerCSV(r), true
 	case get && r.Pattern == "/admin/plans":
 		return servePlansAdmin(r), true
 	case post && r.Pattern == "/admin/plans":

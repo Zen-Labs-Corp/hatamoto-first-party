@@ -153,6 +153,11 @@ func servePendingAction(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case n == 0:
 		return changed
 	}
+	if action == "post_reject" {
+		if _, err := ledgerReturnForPending(id, now()); err != nil {
+			logID("listings ledger return failed", strconv.FormatInt(id, 10))
+		}
+	}
 	state := map[string]string{"post_approve": "queued", "post_stage": "staged", "post_reject": "rejected"}[action]
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "state": state})
 }

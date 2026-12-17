@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.14.0
+
+- Credit plans: the owner sells credits under Credits and sales, and a `placement_plans` block with the prop `kind` set to `credits` offers them. A contributor buys a plan (and an optional featured upgrade) on hosted Stripe Checkout, with promotion codes; `stripe_tax` and `stripe_invoices` switch on Stripe's tax and invoices. The price always comes from the plan row, never from the form.
+- A credit ledger (`lst_credits`): the webhook grants credits once, when Stripe confirms the payment, from the same four events as paid placements. Credits last 12 months.
+- Once the owner sells an entry plan, a new post and a renew each spend one credit; an edit spends nothing. The days of the plan become the entry's days. A post or renew that cannot be queued gets its credit back, and so does a post the owner rejects. With no entry plan on sale, posting stays free.
+- Featured days and the new dashboard action `feature` feature an entry through `publish_entries`: the plugin queues an update of `featured` and `featured_until`, and another that clears it when the last date has passed.
+- The owner's "Remove credits" action on the Contributors tab, and a Credits and sales tab with the plans, this month's takings, the sales list and its CSV (`?kind=credits` on the existing plan and placement routes).
+- New settings `free_first_entry`, `stripe_tax` and `stripe_invoices` (all off by default).
+- Refunds stay in Stripe; remove unused credits by hand.
+- No new route.
+- Adds migration `107_credits.sql`. It creates the tables `lst_credit_plans` and `lst_credits`.
+- No new permission.
+
 ## 0.13.1
 
 - New-entry submissions publish: the area is stored as a one-item list, opening hours days as `mon` to `sun`, and the address is capped at 120 characters. Submissions and suggestions stored by 0.13.0 are converted when they are staged.

@@ -90,6 +90,15 @@ const STRINGS = {
   needPlan: "Enter a title and a price such as 29.00.",
   planCols: { title: "Title", kind: "Where", ids: "Scope ids (comma list)", days: "Days", price: "Price", currency: "Currency", spots: "Spots", active: "On sale" },
   noContributors: "No contributors yet.",
+  noCreditPlans: "No credit plans yet.",
+  noSales: "No sales yet.",
+  creditPlanCols: { title: "Title", credits: "Entries", days: "Days", featured: "Featured days", price: "Price", currency: "Currency", sort: "Order", active: "On sale" },
+  creditSummary: (month, amounts, n, live, featured) => `${amounts ? `${month}: ${amounts} from ${n} ${n === 1 ? "sale" : "sales"}` : `${month}: no sales`} \u00b7 ${live} live \u00b7 ${featured} featured \u00b7 - responses`,
+  saleStatus: { open: "Awaiting payment", paid: "Paid", expired: "Expired", cancelled: "Cancelled" },
+  creditsUsed: (used, n) => `${used} of ${n} used`,
+  removeCredits: "Remove credits",
+  removeCreditsAsk: "Remove all unused credits of this account? Spent credits stay spent.",
+  creditsRemoved: "Credits removed",
   switchWord: { waiting: "Waiting", approved: "Approved", rejected: "Rejected" },
   methods: { listed_code: "Code to listed email", domain_code: "Code to website domain", manual: "Manual", submission: "Added the entry" },
   noEdits: "No suggested edits here.",
@@ -317,7 +326,7 @@ async function load() {
     return;
   }
   say("");
-  for (const t of ["alerts", "claims", "contributors", "edits", "submissions", "waiting", "reviews", "reports", "featured", "plans"]) $(`#tab-${t}`).hidden = data.role !== "owner";
+  for (const t of ["alerts", "claims", "contributors", "edits", "submissions", "waiting", "reviews", "reports", "sales", "featured", "plans"]) $(`#tab-${t}`).hidden = data.role !== "owner";
   const items = data.items || [];
   fillOptions($("#status"), data.statuses);
   fillOptions($("#market"), data.markets);
@@ -697,7 +706,19 @@ function contributorRow(it) {
       say(e.message, true);
     }
   });
-  return el("tr", {}, cell(it.email), cell(when(it.created_at)), cell(when(it.last_signin_at)), cell(String(it.claims ?? 0)), cell(del));
+  const actions = cell(del);
+  if (it.credits > 0) {
+    actions.append(askFirst(STRINGS.removeCredits, STRINGS.removeCreditsAsk, async () => {
+      try {
+        await api("POST", `/admin/contributors/${it.id}/remove_credits`);
+        await loadContributors();
+        say(STRINGS.creditsRemoved);
+      } catch (e) {
+        say(e.message, true);
+      }
+    }));
+  }
+  return el("tr", {}, cell(it.email), cell(when(it.created_at)), cell(when(it.last_signin_at)), cell(String(it.claims ?? 0)), cell(String(it.credits ?? 0)), actions);
 }
 
 async function loadContributors() {
@@ -713,7 +734,7 @@ async function loadContributors() {
   if (rows.length) {
     $("#contributors-rows").replaceChildren(...rows.map(contributorRow));
   } else {
-    $("#contributors-rows").replaceChildren(el("tr", {}, el("td", { colSpan: 5, className: "muted", textContent: STRINGS.noContributors })));
+    $("#contributors-rows").replaceChildren(el("tr", {}, el("td", { colSpan: 6, className: "muted", textContent: STRINGS.noContributors })));
   }
   pageControls(contributorsView, $("#contributors-pager"), data.total, data.per_page, loadContributors);
 }
@@ -1311,10 +1332,108 @@ async function loadPlans() {
   $("#plans-form").replaceChildren(planForm(null, { currency: "" }, loadPlans));
 }
 
+// ---- Credits and sales tab (owner) ----
+
+const salesView = { page: 1 };
+const CREDITS_KIND = { kind: "credits" };
+
+// creditPlanForm is the add or edit form of one credit plan; onSaved runs after a save.
+function creditPlanForm(plan, defaults, onSaved) {
+  const p = plan || { id: 0, title: "", price_minor: 0, currency: defaults.currency, credits: 1, days: 30, featured_days: 0, sort: 0, active: true };
+  const cols = STRINGS.creditPlanCols;
+  const title = el("input", { type: "text", name: "title", maxLength: 80, value: p.title });
+  const credits = el("input", { type: "number", name: "credits", min: 0, max: 100, value: String(p.credits) });
+  const days = el("input", { type: "number", name: "days", min: 1, max: 365, value: String(p.days) });
+  const featured = el("input", { type: "number", name: "featured_days", min: 0, max: 366, value: String(p.featured_days) });
+  const price = el("input", { type: "text", name: "price", value: p.price_minor ? (p.price_minor / 100).toFixed(2) : "" });
+  const currency = el("input", { type: "text", name: "currency", maxLength: 3, value: p.currency });
+  const sort = el("input", { type: "number", name: "sort", min: 0, max: 999, value: String(p.sort) });
+  const active = el("input", { type: "checkbox", name: "active", checked: p.active });
+  const save = button(plan ? STRINGS.save : STRINGS.planAdd, async () => {
+    const minor = priceToMinor(price.value);
+    if (!title.value.trim() || minor === null) {
+      say(STRINGS.needPlan, true);
+      return;
+    }
+    const body = { plan: { id: p.id, title: title.value.trim(), price_minor: minor, currency: currency.value.trim().toUpperCase(), credits: Number(credits.value), days: Number(days.value), featured_days: Number(featured.value), sort: Number(sort.value), active: active.checked } };
+    try {
+      await api("POST", "/admin/plans", body, CREDITS_KIND);
+      say(STRINGS.planSaved);
+      await onSaved();
+    } catch (e) {
+      say(e.message, true);
+    }
+  });
+  const field = (word, input) => el("label", {}, `${word} `, input);
+  const root = el("div", { className: "row" },
+    field(cols.title, title), field(cols.credits, credits), field(cols.days, days), field(cols.featured, featured),
+    field(cols.price, price), field(cols.currency, currency), field(cols.sort, sort), field(cols.active, active), save);
+  root.fields = { title, credits, days, featured, price, currency, sort, active, save };
+  return root;
+}
+
+async function deleteCreditPlan(p) {
+  try {
+    await api("POST", "/admin/plans", { delete: p.id }, CREDITS_KIND);
+    await loadSales();
+    say(STRINGS.planDeleted);
+  } catch (e) {
+    say(e.message, true);
+  }
+}
+
+function creditPlanRow(p) {
+  const edit = el("td", {});
+  edit.append(button(STRINGS.edit, () => edit.replaceChildren(creditPlanForm(p, { currency: p.currency }, loadSales))), askFirst(STRINGS.planDelete, STRINGS.planDeleteAsk, () => deleteCreditPlan(p)));
+  return el("tr", {}, cell(p.title), cell(money(p.price_minor, p.currency)), cell(String(p.credits)), cell(String(p.days)),
+    cell(String(p.featured_days)), cell(String(p.sold ?? 0)), cell(p.active ? STRINGS.dash : label("off")), edit);
+}
+
+function saleRow(it) {
+  const paid = it.paid_minor === null || it.paid_minor === undefined ? STRINGS.dash : money(it.paid_minor, it.currency);
+  const when = it.paid_at || it.created_at;
+  return el("tr", {}, cell(when ? whenLabel(when) : STRINGS.dash), cell(it.plan), cell(paid), cell(STRINGS.saleStatus[it.status] || label(it.status)),
+    cell(STRINGS.creditsUsed(it.used || 0, it.credits || 0)));
+}
+
+async function loadSales() {
+  let plans;
+  let sales;
+  try {
+    plans = await api("GET", "/admin/plans", null, CREDITS_KIND);
+    sales = await api("GET", "/admin/placements", null, salesView.page > 1 ? { ...CREDITS_KIND, page: String(salesView.page) } : CREDITS_KIND);
+  } catch (e) {
+    say(e.message, true);
+    return;
+  }
+  say("");
+  $("#sales-notes").replaceChildren(
+    ...[plans.test_mode ? STRINGS.testMode : "", plans.stripe_ready ? "" : STRINGS.stripeOff].filter(Boolean).map((t) => el("p", { className: "muted", textContent: t })));
+  const revenue = plans.revenue || [];
+  const amounts = revenue.map((r) => money(r.amount_minor, r.currency)).join(", ");
+  const n = revenue.reduce((sum, r) => sum + r.count, 0);
+  $("#sales-summary").textContent = STRINGS.creditSummary(new Date().toLocaleString("en", { month: "long" }), amounts, n, plans.live || 0, plans.featured || 0);
+  const list = plans.plans || [];
+  if (list.length) {
+    $("#cplans-rows").replaceChildren(...list.map(creditPlanRow));
+  } else {
+    $("#cplans-rows").replaceChildren(el("tr", {}, el("td", { colSpan: 8, className: "muted", textContent: STRINGS.noCreditPlans })));
+  }
+  $("#cplans-form").replaceChildren(creditPlanForm(null, { currency: "" }, loadSales));
+  $("#sales-csv").replaceChildren(copyField(`${BASE}/admin/placements.csv?kind=credits`), el("span", { className: "muted", textContent: STRINGS.csvHint }));
+  const rows = sales.rows || [];
+  if (rows.length) {
+    $("#sales-rows").replaceChildren(...rows.map(saleRow));
+  } else {
+    $("#sales-rows").replaceChildren(el("tr", {}, el("td", { colSpan: 5, className: "muted", textContent: STRINGS.noSales })));
+  }
+  pageControls(salesView, $("#sales-pager"), sales.total, sales.per_page, loadSales);
+}
+
 // ---- Tabs ----
 
 function showTab(name) {
-  for (const t of ["inventory", "enquiries", "map", "alerts", "claims", "contributors", "edits", "submissions", "waiting", "reviews", "reports", "featured", "plans"]) {
+  for (const t of ["inventory", "enquiries", "map", "alerts", "claims", "contributors", "edits", "submissions", "waiting", "reviews", "reports", "sales", "featured", "plans"]) {
     $(`#panel-${t}`).hidden = t !== name;
     $(`#tab-${t}`).classList.toggle("active", t === name);
   }
@@ -1329,6 +1448,7 @@ function showTab(name) {
   if (name === "waiting") return loadWaiting();
   if (name === "reviews") return loadReviews();
   if (name === "reports") return loadReports();
+  if (name === "sales") return loadSales();
   if (name === "featured") return loadFeatured();
   if (name === "plans") return loadPlans();
 }
@@ -1344,11 +1464,12 @@ $("#tab-submissions").addEventListener("click", () => showTab("submissions"));
 $("#tab-waiting").addEventListener("click", () => showTab("waiting"));
 $("#tab-reviews").addEventListener("click", () => showTab("reviews"));
 $("#tab-reports").addEventListener("click", () => showTab("reports"));
+$("#tab-sales").addEventListener("click", () => showTab("sales"));
 $("#tab-featured").addEventListener("click", () => showTab("featured"));
 $("#tab-plans").addEventListener("click", () => showTab("plans"));
 
 const started = hatamoto.ready.then(load);
 
 if (typeof module !== "undefined") {
-  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, humanKind, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries, loadAlerts, loadClaims, loadContributors, claimRow, claimsSwitch, claimsView, loadEdits, loadSubmissions, loadWaiting, loadFeatured, loadPlans, loadReviews, loadReports, reviewItem, reportItem, featuredRow, planForm, priceToMinor };
+  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, humanKind, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries, loadAlerts, loadClaims, loadContributors, claimRow, claimsSwitch, claimsView, loadEdits, loadSubmissions, loadWaiting, loadFeatured, loadPlans, loadSales, contributorRow, loadReviews, loadReports, reviewItem, reportItem, featuredRow, planForm, priceToMinor };
 }

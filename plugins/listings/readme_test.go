@@ -220,7 +220,7 @@ func TestReadmeAndChangelogCoverBlocks(t *testing.T) {
 
 // The 0.7.0 release is described: version, changelog, props, markup and kv keys.
 func TestReadmeAndChangelogCoverFacets(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.13.1" {
+	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.14.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -245,7 +245,7 @@ func TestReadmeAndChangelogCoverFacets(t *testing.T) {
 
 // The 0.8.0 release is described: version, changelog, settings, func and mode.
 func TestReadmeAndChangelogCoverFormsCredit(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.13.1" {
+	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.14.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -269,7 +269,7 @@ func TestReadmeAndChangelogCoverFormsCredit(t *testing.T) {
 // The 0.9.0 release is described: version, changelog and the README sections of
 // contributors, with the cookie, settings, job and migration named.
 func TestReadmeAndChangelogCoverContributors(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.13.1" {
+	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.14.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -352,7 +352,7 @@ func TestReadmeExplainsSuggestionColumns(t *testing.T) {
 }
 
 func TestReadmeAndChangelogCoverSuggestions(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.13.1" {
+	if m := loadManifest(t); m.Version != "0.10.0" && m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.14.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -450,7 +450,7 @@ func TestReadmeAndChangelogCoverPlacements(t *testing.T) {
 // The 0.11.0 release is described: version, changelog and the README sections
 // of reviews, with the jobs, funcs, sections, routes and migration named.
 func TestReadmeAndChangelogCoverReviews(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.13.1" {
+	if m := loadManifest(t); m.Version != "0.11.0" && m.Version != "0.12.0" && m.Version != "0.13.0" && m.Version != "0.14.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -593,7 +593,7 @@ func TestReadmeExplainsPendingColumns(t *testing.T) {
 // The 0.13.0 release is described: version, changelog, README and contract
 // section 24 name the route, settings, jobs, run and migration.
 func TestReadmeAndChangelogCoverPosts(t *testing.T) {
-	if m := loadManifest(t); m.Version != "0.13.0" && m.Version != "0.13.1" {
+	if m := loadManifest(t); m.Version != "0.13.0" && m.Version != "0.14.0" {
 		t.Fatalf("version = %s", m.Version)
 	}
 	log := readFile(t, "CHANGELOG.md")
@@ -623,5 +623,83 @@ func TestReadmeAndChangelogCoverPosts(t *testing.T) {
 func TestReadmeNamesTheMinimumHostForAutoPublish(t *testing.T) {
 	if !strings.Contains(readFile(t, "README.md"), "`read_store` (SDK 0.34 or newer)") {
 		t.Error("README does not name the host that honours read_store")
+	}
+}
+
+func TestReadmeExplainsLedgerColumns(t *testing.T) {
+	sql, err := os.ReadFile("migrations/107_credits.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, after, ok := strings.Cut(readFile(t, "README.md"), "\n## Data kept\n")
+	if !ok {
+		t.Fatal("README has no Data kept section")
+	}
+	section, _, _ := strings.Cut(after, "\n## ")
+	tables := []string{"lst_credit_plans", "lst_credits"}
+	cols := 0
+	for i, table := range tables {
+		start := strings.Index(section, "The table `"+table+"` ")
+		if start < 0 {
+			t.Fatalf("README Data kept has no paragraph for %s", table)
+		}
+		block := section[start:]
+		if i+1 < len(tables) {
+			block, _, _ = strings.Cut(block, "The table `"+tables[i+1]+"` ")
+		} else {
+			block, _, _ = strings.Cut(block, "\n| Table |")
+		}
+		if !strings.Contains(section, "| `"+table+"` |") {
+			t.Errorf("README retention table has no row for %s", table)
+		}
+		body := regexp.MustCompile(`(?s)CREATE TABLE ` + table + ` \((.*?)\n\);`).FindStringSubmatch(string(sql))
+		if body == nil {
+			t.Fatalf("no %s table in 107_credits.sql", table)
+		}
+		for _, line := range strings.Split(body[1], "\n") {
+			f := strings.Fields(line)
+			if len(f) == 0 || f[0] == "PRIMARY" || f[0] == "CHECK" || f[0] == "CONSTRAINT" {
+				continue
+			}
+			col := strings.TrimSuffix(f[0], ",")
+			cols++
+			if !strings.Contains(block, "`"+col+"`") {
+				t.Errorf("README Data kept does not explain %s.%s", table, col)
+			}
+		}
+	}
+	if cols != 12+28 {
+		t.Errorf("columns parsed = %d, want 40", cols)
+	}
+	for _, word := range []string{"7 years", "no card data", "no billing address", "no email address", "12 months"} {
+		if !strings.Contains(section, word) {
+			t.Errorf("README Data kept lacks %q", word)
+		}
+	}
+}
+
+// The 0.14.0 release is described: version, changelog, README and contract
+// section 25 name the settings, the block, the migration and the missing route.
+func TestReadmeAndChangelogCoverCredits(t *testing.T) {
+	if m := loadManifest(t); m.Version != "0.14.0" {
+		t.Fatalf("version = %s", m.Version)
+	}
+	log, _, _ := strings.Cut(readFile(t, "CHANGELOG.md"), "\n## 0.13.0")
+	if !strings.Contains(log, "## 0.14.0\n") {
+		t.Error("CHANGELOG has no 0.14.0 entry")
+	}
+	for _, key := range []string{"free_first_entry", "stripe_tax", "stripe_invoices", "No new route.", "`107_credits.sql`", "No new permission.", "`kind` set to `credits`", "Refunds stay in Stripe"} {
+		if !strings.Contains(log, key) {
+			t.Errorf("CHANGELOG 0.14.0 lacks %q", key)
+		}
+	}
+	readme := readFile(t, "README.md")
+	for _, key := range []string{"\n## Credit plans\n", "free_first_entry", "stripe_tax", "stripe_invoices", "Remove credits", "Credits and sales", "lst_credits", "checkout.session.expired", "Refunds happen in Stripe"} {
+		if !strings.Contains(readme, key) {
+			t.Errorf("README lacks %q", key)
+		}
+	}
+	if strings.Contains(readme+log, "charge.refunded") {
+		t.Error("the docs mention charge.refunded")
 	}
 }

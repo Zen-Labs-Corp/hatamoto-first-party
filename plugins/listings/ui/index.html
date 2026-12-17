@@ -20,6 +20,7 @@
       <button id="tab-waiting" type="button" class="tab" hidden>Waiting for you</button>
       <button id="tab-reviews" type="button" class="tab" hidden>Reviews</button>
       <button id="tab-reports" type="button" class="tab" hidden>Reports</button>
+      <button id="tab-sales" type="button" class="tab" hidden>Credits and sales</button>
       <button id="tab-featured" type="button" class="tab" hidden>Featured spots</button>
       <button id="tab-plans" type="button" class="tab" hidden>Plans</button>
     </nav>
@@ -119,7 +120,7 @@
       <div class="table-scroll">
         <table id="contributors">
           <thead>
-            <tr><th>Email</th><th>Created</th><th>Last sign-in</th><th>Claims</th><th></th></tr>
+            <tr><th>Email</th><th>Created</th><th>Last sign-in</th><th>Claims</th><th>Credits</th><th></th></tr>
           </thead>
           <tbody id="contributors-rows"></tbody>
         </table>
@@ -164,6 +165,32 @@
         </table>
       </div>
       <div id="waiting-pager" class="row"></div>
+    </section>
+
+    <section id="panel-sales" hidden>
+      <div id="sales-notes"></div>
+      <p id="sales-summary"></p>
+      <div class="table-scroll">
+        <table id="cplans">
+          <thead>
+            <tr><th>Plan</th><th>Price</th><th>Entries</th><th>Days</th><th>Featured days</th><th>Sold</th><th>Off</th><th></th></tr>
+          </thead>
+          <tbody id="cplans-rows"></tbody>
+        </table>
+      </div>
+      <div id="cplans-form"></div>
+      <div id="sales-csv" class="row"></div>
+      <div class="table-scroll">
+        <table id="sales">
+          <thead>
+            <tr><th>Date</th><th>Plan</th><th>Paid</th><th>Status</th><th>Credits</th></tr>
+          </thead>
+          <tbody id="sales-rows"></tbody>
+        </table>
+      </div>
+      <div id="sales-pager" class="row"></div>
+      <p class="muted">Promotion codes, receipts and refunds are handled in your Stripe account.</p>
+      <p class="muted">After a refund, remove the buyer's unused credits in Contributors.</p>
     </section>
 
     <section id="panel-featured" hidden>
