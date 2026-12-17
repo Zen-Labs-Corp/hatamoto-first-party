@@ -231,3 +231,76 @@ func responseReply(s settings, e *entryRef, kind string) (subject, text, html st
 	}{c, intro, body}
 	return "Your message was sent", b.String(), render(responseReplyTmpl, data)
 }
+
+// mintResponseLinks mints a link for each of the first maxLinksPerMail file
+// answers. failed counts the file answers left without one.
+func mintResponseLinks(e *entryRef, ev sdk.FormSubmittedEvent) (links []responseLink, failed int) {
+	all := fileAnswers(ev.Fields, maxFileAnswers)
+	origin := ""
+	if e != nil {
+		origin = originOf(e.URL)
+	}
+	for i, a := range all {
+		if i >= maxLinksPerMail {
+			failed++
+			continue
+		}
+		l, err := mintFileLink(ev.SubmissionID, a.Field, origin)
+		if err != nil {
+			logMailStep("file link", err)
+			failed++
+			continue
+		}
+		links = append(links, responseLinkFor(a, l))
+	}
+	return links, failed
+}
+
+// maxFileAnswers bounds the file answers counted for the "no link" line.
+const maxFileAnswers = 30
+
+// dashboardURL is the link to the contributor dashboard, "" when unknown.
+func dashboardURL() string {
+	path, origin := dashLookup()
+	if path == "" || origin == "" {
+		return ""
+	}
+	return origin + path
+}
+
+// sendSubmitterMails sends the mail of a response routed to a submitter: the
+// submitter's own mail (instant only), the other managers' staff mail and the
+// owner copy. The owner copy is instant whatever the submitter's mode (D15) and
+// carries the same links, minted once.
+func sendSubmitterMails(s settings, rt route, e *entryRef, kind string, ev sdk.FormSubmittedEvent, instant bool, st *mailStatus, staff func(outMail, string)) {
+	copyTo := ""
+	if s.OwnerCopy && s.OwnerEmail != "" && !strings.EqualFold(s.OwnerEmail, rt.To) {
+		copyTo = s.OwnerEmail
+	}
+	var links []responseLink
+	failed, dash := 0, ""
+	if instant || copyTo != "" {
+		links, failed = mintResponseLinks(e, ev)
+		dash = dashboardURL()
+	}
+	if instant {
+		subject, text, html := responseBody(s, e, ev, links, failed, dash)
+		err := sendMail(outMail{To: rt.To, Subject: subject, Text: text, HTML: html})
+		if err != nil {
+			logMailStep("submitter", err)
+		}
+		st.Submitter = mailCode(err)
+		st.Staff = worse(st.Staff, st.Submitter)
+	}
+	if len(rt.Managers) > 0 {
+		text, html := staffBody(s, e, kind, ev)
+		subject := staffSubject(s, kind, e)
+		for _, to := range rt.Managers {
+			staff(outMail{To: to, Subject: subject, Text: text, HTML: html}, "manager")
+		}
+	}
+	if copyTo != "" {
+		subject, text, html := responseBody(s, e, ev, links, failed, dash)
+		staff(outMail{To: copyTo, Subject: "Copy: " + subject, Text: text, HTML: html}, "owner copy")
+	}
+}

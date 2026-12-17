@@ -24,13 +24,37 @@ func onFormSubmitted(ev sdk.FormSubmittedEvent) error {
 	if err != nil {
 		logID("listings: enquiry write failed", ev.SubmissionID) // still mail: it must reach someone
 	}
-	st := sendEnquiryMails(s, rt, entry, kind, ev)
+	// A response that is not stored, or a failed enquiry write, always mails
+	// instantly: the daily digest reads the stored rows.
+	instant, stored := true, false
+	if rt.Kind == "submitter" && err == nil {
+		if ierr := insertResponse(id, rt, firstFileField(ev.Fields)); ierr != nil {
+			logID("listings: response write failed", ev.SubmissionID)
+		} else {
+			stored = true
+			instant = digestMode(s, rt.SubmitterID) == "instant"
+		}
+	}
+	st := sendEnquiryMails(s, rt, entry, kind, ev, instant)
 	if err == nil {
 		if err := saveMailStatus(id, rt.Kind, st); err != nil {
 			logID("listings: enquiry update failed", ev.SubmissionID)
 		}
+		if stored && instant {
+			if err := markNotified(id, st.Submitter); err != nil {
+				logID("listings: response update failed", ev.SubmissionID)
+			}
+		}
 	}
 	return nil
+}
+
+// firstFileField is the key of the first file answer, "" when there is none.
+func firstFileField(fields map[string]any) string {
+	if a := fileAnswers(fields, 1); len(a) > 0 {
+		return a[0].Field
+	}
+	return ""
 }
 
 const insertEnquirySQL = `WITH ins AS (INSERT INTO lst_enquiries (submission_id, form_slug, entity_id, contact_id, kind, routed)
