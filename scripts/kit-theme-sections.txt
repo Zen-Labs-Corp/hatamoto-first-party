@@ -28,6 +28,10 @@ hinata entry_list
 # vehicle, place), headline, lede, action, chips ({label, href}), status. The directory kit home uses
 # variant place and needs the theme's directory minor to draw what (q) + where (area) fields.
 hinata search_hero
+# hinata 0.1+ (jobs kit home): sections/featured_entries.html, the entries whose attr (default featured) is true.
+# Props: heading, schema, attr, limit, linkText, linkUrl. The jobs kit home also uses search_hero variant jobs
+# (headline, lede, action), drawn by the theme's jobs minor.
+hinata featured_entries
 # kazahana 1.3+: no sections dir for these; the publisher kit uses core's default-theme hero (the page
 # h1) and entry_list (the authors list), reached through the lookup chain. Props: hero: headline;
 # entry_list: schema, order, limit, display, showImage, showExcerpt, emptyText
