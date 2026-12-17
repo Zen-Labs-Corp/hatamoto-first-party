@@ -1,6 +1,6 @@
 {
   "name": "listings",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "sdk": "^0.33",
   "cookies": ["sid"],
   "description": "Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.",
@@ -432,6 +432,7 @@
     "placed",
     "latest"
   ],
+  "page_path_prefixes": ["/places/"],
   "render_page": {
     "full_blocks": true,
     "sections": [

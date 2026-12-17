@@ -64,3 +64,31 @@ func TestHomeLatestReviewsSection(t *testing.T) {
 		t.Errorf("limit prop not passed: %v", limits[0])
 	}
 }
+
+func TestHomePlacedRankingLink(t *testing.T) {
+	old := placedStub
+	t.Cleanup(func() { placedStub = old })
+	spots := func(n int) {
+		placedStub = func(scope any, i int, field string) string {
+			if i >= n {
+				return ""
+			}
+			return map[string]string{"name": "Spot", "href": "/e/x"}[field]
+		}
+	}
+	text := func(m map[string]any) map[string]any { return map[string]any{"scope": "home", "text": m} }
+	spots(2)
+	if out := renderSection(t, "placed_entries", text(map[string]any{"ranking_path": "/ranking"})); !strings.Contains(out, `<a class="lst-ranking" href="/ranking">How results are ranked</a>`) {
+		t.Errorf("default text:\n%s", out)
+	}
+	if out := renderSection(t, "placed_entries", text(map[string]any{"ranking_path": "/ranking", "ranking": "Our ranking"})); !strings.Contains(out, `href="/ranking">Our ranking</a>`) {
+		t.Errorf("custom text:\n%s", out)
+	}
+	if out := renderSection(t, "placed_entries", map[string]any{"scope": "home"}); strings.Contains(out, "lst-ranking") {
+		t.Errorf("link without text:\n%s", out)
+	}
+	spots(0)
+	if out := renderSection(t, "placed_entries", text(map[string]any{"ranking_path": "/ranking"})); strings.Contains(out, "<section") || strings.Contains(out, "lst-ranking") {
+		t.Errorf("link without a spot: %q", out)
+	}
+}

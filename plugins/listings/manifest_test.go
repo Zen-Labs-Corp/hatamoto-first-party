@@ -15,14 +15,15 @@ import (
 const contractDescription = "Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources."
 
 type manifestFile struct {
-	Name         string   `json:"name"`
-	Version      string   `json:"version"`
-	SDK          string   `json:"sdk"`
-	Cookies      []string `json:"cookies"`
-	Description  string   `json:"description"`
-	Permissions  []string `json:"permissions"`
-	AllowedHosts []string `json:"allowed_hosts"`
-	Routes       []struct {
+	Name             string   `json:"name"`
+	Version          string   `json:"version"`
+	SDK              string   `json:"sdk"`
+	Cookies          []string `json:"cookies"`
+	Description      string   `json:"description"`
+	Permissions      []string `json:"permissions"`
+	AllowedHosts     []string `json:"allowed_hosts"`
+	PagePathPrefixes []string `json:"page_path_prefixes"`
+	Routes           []struct {
 		Method string   `json:"method"`
 		Path   string   `json:"path"`
 		Public bool     `json:"public"`
@@ -177,7 +178,7 @@ var submitSettings = map[string]any{"submit_hold": "first", "contributor_retenti
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.14.0" {
+	if m.Name != "listings" || m.Version != "0.14.1" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if !slices.Equal(m.Cookies, []string{"sid"}) {
@@ -548,7 +549,7 @@ func TestManifestRunsSuggests(t *testing.T) {
 	if !slices.Equal(m.Permissions, want) {
 		t.Errorf("permissions = %v, want %v", m.Permissions, want)
 	}
-	if m.Version != "0.14.0" || m.SDK != "^0.33" {
+	if m.Version != "0.14.1" || m.SDK != "^0.33" {
 		t.Errorf("version %s sdk %s", m.Version, m.SDK)
 	}
 }
@@ -645,10 +646,9 @@ func TestManifestSectionsShipped(t *testing.T) {
 	if err := json.Unmarshal(raw, &keys); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"page_paths", "page_path_prefixes"} {
-		if _, ok := keys[k]; ok {
-			t.Errorf("plugin.json declares %s: every page would be uncached", k)
-		}
+	// The one allowed prefix is pinned by TestManifestEntryPrefix.
+	if _, ok := keys["page_paths"]; ok {
+		t.Error("plugin.json declares page_paths: every page would be uncached")
 	}
 }
 
@@ -758,5 +758,14 @@ func TestManifestLedgerSettings(t *testing.T) {
 		if p.Type != "boolean" || p.Default != false {
 			t.Errorf("%s: type %q default %v, want boolean false", k, p.Type, p.Default)
 		}
+	}
+}
+
+// TestManifestEntryPrefix pins the one path prefix that calls render.page on
+// entry pages; it must equal the Go constant that appends the reviews block.
+func TestManifestEntryPrefix(t *testing.T) {
+	m := loadManifest(t)
+	if !slices.Equal(m.PagePathPrefixes, []string{entryReviewsPrefix}) {
+		t.Errorf("page_path_prefixes = %v, want [%s]", m.PagePathPrefixes, entryReviewsPrefix)
 	}
 }

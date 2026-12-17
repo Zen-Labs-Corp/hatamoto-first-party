@@ -174,3 +174,41 @@ func TestFillReviewsLeavesUnavailableBlocksAlone(t *testing.T) {
 		}
 	}
 }
+
+func renderReviewsClaimed(t *testing.T, content map[string]any, claimed bool) string {
+	t.Helper()
+	m := reviewsDoc(reviewsDocJSON).(map[string]any)
+	m["id"] = content["entry"]
+	if claimed {
+		m["claimed"] = true
+	}
+	if truthyProp(content["claim"]) {
+		m["claim"] = true
+	}
+	c := map[string]any{"lst": m}
+	for k, v := range content {
+		c[k] = v
+	}
+	return renderSection(t, "listing_reviews", c)
+}
+
+func TestReviewBlockClaimLink(t *testing.T) {
+	out := renderReviewsClaimed(t, map[string]any{"entry": "e1", "claim": true}, false)
+	if !strings.Contains(out, `<a class="lst-claim-link" href="/claim?t=e1">Is this yours? Claim it</a>`) || strings.Contains(out, "Claimed") {
+		t.Errorf("out = %s", out)
+	}
+}
+
+func TestReviewBlockClaimed(t *testing.T) {
+	out := renderReviewsClaimed(t, map[string]any{"entry": "e1", "claim": true}, true)
+	if !strings.Contains(out, "✓ Claimed") || strings.Contains(out, "lst-claim-link") {
+		t.Errorf("out = %s", out)
+	}
+}
+
+func TestReviewBlockNoClaimWithoutProp(t *testing.T) {
+	out := renderReviewsClaimed(t, map[string]any{"entry": "e1"}, true)
+	if strings.Contains(out, "lst-claim") {
+		t.Errorf("claim markup without the prop: %s", out)
+	}
+}

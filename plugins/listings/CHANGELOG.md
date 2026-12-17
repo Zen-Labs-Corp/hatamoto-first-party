@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.1
+
+- Entry pages under `/places/` (the manifest now declares `page_path_prefixes`) get the `listing_reviews` block when the page holds none: the summary, the reviews and replies, the report links, the review form, links to `/review-policy` and `/content-rules`, and the claim line ("Is this yours? Claim it" linking `/claim?t=<id>`, or "Claimed").
+- Those pages are no longer page-cached (private, `Vary: Cookie`), so new reviews show at once. Locale-prefixed URLs are not covered.
+- New prop `claim` on `listing_reviews`: it prints the claim line. A block without it is unchanged.
+- `placed_entries` takes `text.ranking_path` and `text.ranking` and then links "How results are ranked" while a spot exists.
+- No new permission or setting.
+
 ## 0.14.0
 
 - Credit plans: the owner sells credits under Credits and sales, and a `placement_plans` block with the prop `kind` set to `credits` offers them. A contributor buys a plan (and an optional featured upgrade) on hosted Stripe Checkout, with promotion codes; `stripe_tax` and `stripe_invoices` switch on Stripe's tax and invoices. The price always comes from the plan row, never from the form.

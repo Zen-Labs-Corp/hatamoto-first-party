@@ -276,6 +276,9 @@ for p in "${plugs[@]}"; do
   out=$(jq -r --slurpfile m "plugins/$p/plugin.json" --argjson psec "$psec" --argjson anchors "$anchor_plugins" --argjson free "$free_sections" --arg p "$p" "$fp_def"'
     def has_sec: ($psec | map(select(. as $s | ($free | index($p + " " + $s)) | not))) as $paged
       | any(.blocks[]?; (.type as $t | $paged | index($t) != null) or (($anchors | index($p)) != null and (.props.anchor? // "") == $p));
+    # a section in render_page.sections calls render.page by itself: its page needs no declared path
+    def has_path_sec: ($psec | map(select(. as $s | (($free | index($p + " " + $s)) | not) and (($m[0].render_page.sections // []) | index($s) | not)))) as $paged
+      | any(.blocks[]?; (.type as $t | $paged | index($t) != null) or (($anchors | index($p)) != null and (.props.anchor? // "") == $p));
     . as $root
     | ($m[0].page_paths // []) as $paths
     | ($m[0].page_path_prefixes // []) as $prefixes
@@ -285,7 +288,7 @@ for p in "${plugs[@]}"; do
     | ($paths[] | select(. != "/") | . as $path
        | select(any($fp[]; .path == $path and (.pg | has_sec)) | not)
        | "\($p): page path \($path) has no kit page at that path with a \($p) section"),
-      ($fp[] | select((($paths + $prefixes) | length) > 0 and (.pg | has_sec) and (.home | not)) | .path as $path | .pg.slug as $s
+      ($fp[] | select((($paths + $prefixes) | length) > 0 and (.pg | has_path_sec) and (.home | not)) | .path as $path | .pg.slug as $s
        | select(($paths | index($path) | not) and (any($prefixes[]; . as $x | $path | startswith($x)) | not))
        | "\($p): kit page \($s) (\($path)) carries a \($p) section but \($path) is not in its page_paths or page_path_prefixes")' "$k")
   [ -z "$out" ] || probs+="$out"$'\n'

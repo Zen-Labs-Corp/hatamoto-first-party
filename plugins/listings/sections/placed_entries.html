@@ -1,5 +1,5 @@
 {{define "section-placed_entries"}}{{$s := .Content.scope}}{{if plugin_listings_placed $s 0 "name"}}
-<section class="lst lst-featured lst-home-placed"><ul class="lst-results lst-grid">{{range $i := 6}}{{with plugin_listings_placed $s $i "name"}}
+<section class="lst lst-featured lst-home-placed">{{with .Content.text}}{{$t := .}}{{with $t.ranking_path}}<p class="lst-featured-label"><a class="lst-ranking" href="{{.}}">{{with $t.ranking}}{{.}}{{else}}How results are ranked{{end}}</a></p>{{end}}{{end}}<ul class="lst-results lst-grid">{{range $i := 6}}{{with plugin_listings_placed $s $i "name"}}
 <li class="lst-card lst-card-placed">{{with plugin_listings_placed $s $i "photo"}}<img src="{{.}}" alt="" loading="lazy">{{end}}
 <p class="lst-price">{{plugin_listings_placed $s $i "price"}}</p><a class="lst-name" href="{{plugin_listings_placed $s $i "href"}}">{{.}}</a>
 <p class="lst-place">{{plugin_listings_placed $s $i "place"}}</p>
