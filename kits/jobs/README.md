@@ -29,6 +29,10 @@ details: [listings](../../plugins/listings/README.md),
   Cookies. A location that already holds a menu is kept: add the items by hand.
 - The four plugins and the `hinata` theme, from the registry.
 
+The search filters work on `listings` 0.14.x: category, workplace, employment type, seniority and
+a minimum salary. The Posted filter, a salary range match and a multi-value remote regions filter
+come with the later `listings` release.
+
 Not included: sample jobs or companies, plugin settings, packages and prices, payment keys and legal
 text.
 

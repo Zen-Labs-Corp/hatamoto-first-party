@@ -738,9 +738,8 @@
               },
               {
                 "key": "f5",
-                "kind": "range_at_least",
+                "kind": "min",
                 "attr": "salary_min",
-                "attr_max": "salary_max",
                 "label": "Salary at least",
                 "any": "Any salary",
                 "options": [
@@ -750,34 +749,6 @@
                   80000,
                   100000
                 ]
-              },
-              {
-                "key": "f6",
-                "kind": "within_days",
-                "label": "Posted",
-                "any": "Any time",
-                "options": [
-                  {
-                    "value": 1,
-                    "label": "Last 24 hours"
-                  },
-                  {
-                    "value": 7,
-                    "label": "Last 7 days"
-                  },
-                  {
-                    "value": 30,
-                    "label": "Last 30 days"
-                  }
-                ]
-              },
-              {
-                "key": "type",
-                "kind": "multi",
-                "attr": "remote_regions",
-                "label": "Remote regions",
-                "any": "Any region",
-                "options": "auto"
               }
             ],
             "labels": {
@@ -895,9 +866,8 @@
               },
               {
                 "key": "f5",
-                "kind": "range_at_least",
+                "kind": "min",
                 "attr": "salary_min",
-                "attr_max": "salary_max",
                 "label": "Salary at least",
                 "any": "Any salary",
                 "options": [
@@ -907,34 +877,6 @@
                   80000,
                   100000
                 ]
-              },
-              {
-                "key": "f6",
-                "kind": "within_days",
-                "label": "Posted",
-                "any": "Any time",
-                "options": [
-                  {
-                    "value": 1,
-                    "label": "Last 24 hours"
-                  },
-                  {
-                    "value": 7,
-                    "label": "Last 7 days"
-                  },
-                  {
-                    "value": 30,
-                    "label": "Last 30 days"
-                  }
-                ]
-              },
-              {
-                "key": "type",
-                "kind": "multi",
-                "attr": "remote_regions",
-                "label": "Remote regions",
-                "any": "Any region",
-                "options": "auto"
               }
             ],
             "labels": {
