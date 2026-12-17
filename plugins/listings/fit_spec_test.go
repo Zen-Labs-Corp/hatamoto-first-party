@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func fitSpec(t *testing.T, filter map[string]any) searchSpec {
 	t.Helper()
@@ -102,5 +105,22 @@ func TestFitSpecMultiValidation(t *testing.T) {
 	// type without kind stays a plain select
 	if spec := fitSpec(t, map[string]any{"key": "type", "attr": "kind", "options": []any{"a"}}); spec.Filters[0].Kind != "select" {
 		t.Errorf("kind = %q", spec.Filters[0].Kind)
+	}
+}
+
+func TestMultiChoicesStopAtTheCap(t *testing.T) {
+	var opts []option
+	var chosen []string
+	for i := 0; i <= maxMultiValues; i++ {
+		o := option{Text: string(rune('a' + i)), Label: string(rune('A' + i))}
+		opts = append(opts, o)
+		if i < maxMultiValues {
+			chosen = append(chosen, o.Text)
+		}
+	}
+	for _, c := range multiChoices(opts, strings.Join(chosen, ",")) {
+		if n := len(strings.Split(c["v"].(string), ",")); n > maxMultiValues {
+			t.Errorf("choice %v has %d values", c["l"], n)
+		}
 	}
 }

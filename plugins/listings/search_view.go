@@ -206,7 +206,7 @@ func multiChoices(opts []option, val string) []map[string]any {
 		case chosen[o.Text] && len(chosen) > 1:
 			v, _ := combo(o.Text)
 			out = append(out, map[string]any{"v": v, "l": cur + " \u2212 " + o.Label, "sel": false})
-		case !chosen[o.Text]:
+		case !chosen[o.Text] && len(chosen) < maxMultiValues: // a longer list would be dropped
 			v, l := combo(o.Text)
 			if len(chosen) > 0 {
 				l = cur + " + " + o.Label
