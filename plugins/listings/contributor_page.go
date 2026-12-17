@@ -164,7 +164,7 @@ func dashPage(p sdk.PageContext, b sdk.Block, s settings) (sdk.Block, bool) {
 		} else {
 			ok = dashView(lst, key, p.Path, me, words)
 			if ok {
-				entriesView(lst, key, me, words, dashSubmitPath(b))
+				entriesView(lst, key, me, words, dashSubmitPath(b), p.Path)
 			}
 		}
 		if !ok {

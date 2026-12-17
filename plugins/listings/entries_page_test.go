@@ -132,3 +132,51 @@ func TestPGDashboardFeatureButton(t *testing.T) {
 		t.Error("a Feature button on a closed entry")
 	}
 }
+
+func entryRows(t *testing.T, l map[string]any) map[string]map[string]any {
+	t.Helper()
+	box, _ := l["entries"].(map[string]any)
+	rows, _ := box["rows"].([]map[string]any)
+	out := map[string]map[string]any{}
+	for _, r := range rows {
+		out[r["name"].(string)] = r
+	}
+	return out
+}
+
+func TestPGDashboardEntriesCounts(t *testing.T) {
+	e, _, _, _ := pgSigninHost(t)
+	a, sidA := pgClaimer(t, e, "a@example.com")
+	b, sidB := pgClaimer(t, e, "b@example.com")
+	seedManaged(t, e, entryOne, a, "open", "2999-01-01")
+	seed(t, e, `INSERT INTO lst_claims (entity_id, contributor_id, method, status, slot) VALUES ($1, $2, 'listed_code', 'approved', 2)`, entryOne, b)
+	seedManaged(t, e, entryTwo, b, "open", "2999-01-01")
+	seed(t, e, `INSERT INTO lst_pending (contributor_id, kind, schema_slug, name, attrs, state) VALUES ($1, 'create', 'listing', 'Draft post', '{}', 'draft')`, a)
+	for _, id := range []string{"1", "2"} {
+		seed(t, e, `INSERT INTO lst_enquiries (submission_id, form_slug, entity_id, kind, routed) VALUES ($1, 'f', $2, '', 'submitter')`, "s"+id, entryOne)
+		seed(t, e, `INSERT INTO lst_responses (enquiry_id, entity_id, contributor_id) SELECT id, $1, $2 FROM lst_enquiries WHERE submission_id = $3`, entryOne, a, "s"+id)
+	}
+	seed(t, e, `INSERT INTO lst_out_clicks (entity_id, day, count) VALUES ($1, '2026-01-01', 2), ($1, '2026-01-02', 3)`, entryOne)
+
+	l, _ := entriesPage(t, sidA)
+	rows := entryRows(t, l)
+	mine := rows["Job 555"]
+	if mine["responses"] != "2" || mine["clicks"] != "5" {
+		t.Errorf("counts = %v/%v, want 2/5", mine["responses"], mine["clicks"])
+	}
+	if href, _ := mine["responses_href"].(string); !strings.HasPrefix(href, "/employers?t=") {
+		t.Errorf("responses_href = %q", href)
+	}
+	if d := rows["Draft post"]; d["responses"] != "-" || d["clicks"] != "-" || d["responses_href"] != nil {
+		t.Errorf("post row = %v", d)
+	}
+
+	l, _ = entriesPage(t, sidB)
+	rows = entryRows(t, l)
+	if other := rows["Job 555"]; other["responses"] != "2" || other["clicks"] != "5" || other["responses_href"] != nil {
+		t.Errorf("co-manager row = %v, want counts and no link", other)
+	}
+	if own := rows["Job 666"]; own["responses"] != "0" || own["responses_href"] == nil {
+		t.Errorf("own row = %v", own)
+	}
+}
