@@ -85,8 +85,8 @@ func TestFeaturedBlockAndOrganicUnchanged(t *testing.T) {
 		t.Errorf("%d labels on %d placed cards", n, len(f))
 	}
 	strip := regexp.MustCompile(`(?s)<section class="lst-featured">.*?</section>`)
-	// Each host signs the alert form with its own key.
-	sig := regexp.MustCompile(`name="s" value="[^"]*"`)
+	// Each host signs the alert form and the feed link with its own key.
+	sig := regexp.MustCompile(`name="s" value="[^"]*"|/feed\?s=[^"]*`)
 	got := sig.ReplaceAllString(strip.ReplaceAllString(html, ""), "")
 	if got != sig.ReplaceAllString(organic, "") {
 		t.Error("organic markup changed")
