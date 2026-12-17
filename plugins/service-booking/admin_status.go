@@ -37,6 +37,7 @@ func serveStatus(u *sdk.HTTPUser) sdk.HTTPResponse {
 		return unavailable()
 	}
 	statusPayments(out)
+	statusSite(out)
 	return jsonReply(http.StatusOK, out)
 }
 
@@ -68,4 +69,19 @@ func statusPayments(out map[string]any) {
 			" refunds waiting. Update the keys in Settings.")
 	}
 	out["warnings"] = warnings
+}
+
+// siteAddressWarning is the Status line shown while the site address is
+// blank: the booking pages then say "Online booking is not open".
+const siteAddressWarning = "The site address is not set, so the booking pages say Online booking is not open. " +
+	"Set it in Settings > General > Site address."
+
+// statusSite puts a warning first while the plugin cannot learn the site's
+// address (the booking page has no public URL yet).
+func statusSite(out map[string]any) {
+	if siteOrigin() != "" {
+		return
+	}
+	warnings, _ := out["warnings"].([]string)
+	out["warnings"] = append([]string{siteAddressWarning}, warnings...)
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- Status warns when the site address is not set: the booking pages say "Online booking is not open" until it is.
+- The admin page fits a phone: Desk buttons wrap and wide tables (Vouchers) scroll inside the page.
+
 ## 0.1.0
 
 - First version: installs with its tables, permissions and settings.
