@@ -208,6 +208,11 @@ func qFieldsOrDefault(f []string) []string {
 	return f
 }
 
+// numericOf reads a facet as a number: NULL unless it is a JSON number.
+func numericOf(jsonRef, textRef string) string {
+	return "(CASE WHEN jsonb_typeof(" + jsonRef + ") = 'number' THEN (" + textRef + ")::numeric END)"
+}
+
 // filterCond is the condition of one accepted filter value.
 func filterCond(f filterSpec, v string) (cond, bool) {
 	c := cond{Key: f.Key}
@@ -255,6 +260,40 @@ func filterCond(f filterSpec, v string) (cond, bool) {
 		}
 	case f.Kind == "bool":
 		c.Build = func(a *argList) string { return facetRef(a, f.Attr, false) + " = 'true'::jsonb" }
+	case f.Kind == "within_days":
+		days, err := strconv.Atoi(v)
+		if err != nil || days < 1 || days > maxWithinDays {
+			return c, false
+		}
+		c.Build = func(a *argList) string {
+			return "listed_at >= now() - make_interval(days => " + a.add(strconv.Itoa(days)) + "::text::int)"
+		}
+	case f.Kind == "range_at_least":
+		c.Build = func(a *argList) string {
+			hi, hiText := facetRefs(a, f.AttrMax)
+			lo, loText := facetRefs(a, f.Attr)
+			return "COALESCE(" + numericOf(hi, hiText) + ", " + numericOf(lo, loText) + ") >= " + a.add(v) + "::text::numeric"
+		}
+	case f.Kind == "multi":
+		var docs [][2]string // per value: the scalar form and the array form
+		for _, part := range strings.Split(v, ",") {
+			for _, o := range f.Options {
+				if o.Text == part {
+					docs = append(docs, [2]string{jsonText(nestDoc(f.Attr, o.Value)), jsonText(nestDoc(f.Attr, []any{o.Value}))})
+				}
+			}
+		}
+		if len(docs) == 0 {
+			return c, false
+		}
+		c.Build = func(a *argList) string {
+			parts := make([]string, len(docs))
+			for i, d := range docs {
+				// a nested @> never matches a scalar against an array element, so test both forms
+				parts[i] = "(facets @> " + a.add(d[0]) + "::jsonb OR facets @> " + a.add(d[1]) + "::jsonb)"
+			}
+			return "(" + strings.Join(parts, " OR ") + ")"
+		}
 	case f.Kind == "range" || f.Kind == "max":
 		cmp := ">="
 		if f.Kind == "max" {
@@ -262,7 +301,7 @@ func filterCond(f filterSpec, v string) (cond, bool) {
 		}
 		c.Build = func(a *argList) string {
 			j, t := facetRefs(a, f.Attr)
-			return "(CASE WHEN jsonb_typeof(" + j + ") = 'number' THEN (" + t + ")::numeric END) " + cmp + " " + a.add(v) + "::text::numeric"
+			return numericOf(j, t) + " " + cmp + " " + a.add(v) + "::text::numeric"
 		}
 	case f.Auto && f.Kind == "select":
 		c.Build = func(a *argList) string { return facetRef(a, f.Attr, true) + " = " + a.add(v) + "::text" }
