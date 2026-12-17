@@ -145,6 +145,11 @@
       "public": true
     },
     {
+      "method": "GET",
+      "path": "/feed",
+      "public": true
+    },
+    {
       "method": "POST",
       "path": "/c/signin",
       "public": true
