@@ -1,6 +1,6 @@
 {
   "name": "directory",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.33",
   "title": "Local directory",
@@ -14,7 +14,7 @@
   "plugins": [
     {
       "name": "listings",
-      "range": ">=0.12.0 <1.0.0",
+      "range": ">=0.12.1 <1.0.0",
       "grant": "all"
     },
     {
@@ -36,7 +36,7 @@
   "themes": [
     {
       "name": "hinata",
-      "range": ">=0.2.0 <1.0.0",
+      "range": ">=0.4.1 <1.0.0",
       "activate": true
     }
   ],
@@ -686,6 +686,17 @@
           "props": {
             "mode": "dashboard"
           }
+        }
+      ]
+    },
+    {
+      "slug": "alerts",
+      "name": "Saved searches",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "listing_alerts",
+          "props": {}
         }
       ]
     },

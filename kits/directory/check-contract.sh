@@ -28,9 +28,9 @@ p=$(awk '/^## 1\./{on=1} /^## 11\./{on=0} on' "$c" | grep -inwE 'business(es)?|s
 # C4: spelling of the suggests run key
 if [ "$(grep -c 'runs\[\]\.suggests' "$c")" -ge 1 ] && ! grep -q 'runs\.suggests' "$c"; then ok C4 "runs[].suggests spelling"; else bad C4 "runs[].suggests spelling"; fi
 
-# C5: route count, 19 pages + routes <= 64
+# C5: route count, 20 pages + routes <= 64
 n=$(awk '/^## 7\./{on=1;next} /^## /{on=0} on && /^\| `(GET|POST) /' "$c" | wc -l)
-if [ $((19 + n)) -le 64 ]; then ok C5 "$n routes, 19 + $n <= 64"; else bad C5 "$n routes, 19 + $n > 64"; fi
+if [ $((20 + n)) -le 64 ]; then ok C5 "$n routes, 20 + $n <= 64"; else bad C5 "$n routes, 20 + $n > 64"; fi
 
 # K1: kit.json schemas are the three flat files, in order
 if jq -e --slurpfile l $d/listing.schema.json --slurpfile ca $d/category.schema.json --slurpfile a $d/area.schema.json \
@@ -44,8 +44,8 @@ if jq -e -S --slurpfile f "$f" '.forms == $f[0]' "$k" >/dev/null && [ -s "$f" ];
 
 # K3: counts, top level, requires, switches, grants
 p=$(jq -r '
-  (if (.plugins | length) == 4 and (.themes | length) == 1 and (.schemas | length) == 3 and (.pages | length) == 19 and (.forms | length) == 4 then empty else "counts" end),
-  (if .pages | map(.slug) == ["home","search","categories","areas","add-business","claim","sign-in","account","advertise","review-policy","ranking","content-rules","report","about","contact","terms","privacy","cookies","guides"] then empty else "page slugs differ from contract section 11" end),
+  (if (.plugins | length) == 4 and (.themes | length) == 1 and (.schemas | length) == 3 and (.pages | length) == 20 and (.forms | length) == 4 then empty else "counts" end),
+  (if .pages | map(.slug) == ["home","search","categories","areas","add-business","claim","sign-in","account","alerts","advertise","review-policy","ranking","content-rules","report","about","contact","terms","privacy","cookies","guides"] then empty else "page slugs differ from contract section 11" end),
   (if .requires == ["kit.forms","kit.theme-settings","plugin.page-sections","plugin.suggest-edits"] then empty else "requires" end),
   (if .switches == {"homepage":"home"} then empty else "switches" end),
   (if [.plugins[].grant] | all(. == "all") then empty else "a plugin grant is not all" end),
@@ -73,6 +73,7 @@ p=$(jq -r '
   (if prop("claim"; "contributor_dashboard"; "mode") == "claim" then empty else "claim mode" end),
   (if prop("sign-in"; "contributor_dashboard"; "mode") == "signin" then empty else "sign-in mode" end),
   (if prop("account"; "contributor_dashboard"; "mode") == "dashboard" then empty else "account mode" end),
+  (if types("alerts") | index("listing_alerts") then empty else "alerts block" end),
   (if types("add-business") | index("listing_submit") then empty else "add-business block" end),
   (if types("advertise") | index("placement_plans") then empty else "advertise block" end),
   (if has_body("advertise"; "[form slug=\"advertise\"]") then empty else "advertise form" end),
