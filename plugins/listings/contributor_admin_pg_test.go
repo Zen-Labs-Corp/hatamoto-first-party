@@ -21,7 +21,7 @@ func claimStatus(t *testing.T, e *pgEnvT, id int64) string {
 	return s
 }
 
-func entryClaimed(t *testing.T, e *pgEnvT, entity string) bool {
+func claimedInDB(t *testing.T, e *pgEnvT, entity string) bool {
 	return count(t, e, `SELECT count(*) FROM lst_entries WHERE entity_id = $1 AND claimed`, entity) == 1
 }
 
@@ -32,7 +32,7 @@ func TestPGAdminClaimTransitions(t *testing.T) {
 	if code, body := adminClaim(t, ids[0], "approve"); code != http.StatusOK || body["status"] != "approved" {
 		t.Fatalf("approve = %d %v", code, body)
 	}
-	if claimStatus(t, e, ids[0]) != "approved" || !entryClaimed(t, e, "a1") {
+	if claimStatus(t, e, ids[0]) != "approved" || !claimedInDB(t, e, "a1") {
 		t.Fatal("approve did not claim the entry")
 	}
 	if len(mm.sent) != 1 || mm.sent[0].To != "a1-c0@example.com" || !strings.Contains(mm.sent[0].Text, "was approved.") {
@@ -50,7 +50,7 @@ func TestPGAdminClaimTransitions(t *testing.T) {
 	if code, _ := adminClaim(t, ids[0], "revoke"); code != http.StatusOK || claimStatus(t, e, ids[0]) != "revoked" {
 		t.Errorf("revoke failed")
 	}
-	if entryClaimed(t, e, "a1") {
+	if claimedInDB(t, e, "a1") {
 		t.Error("entry still claimed after the last revoke")
 	}
 	if code, _ := adminClaim(t, ids[0], "revoke"); code != http.StatusConflict {
@@ -94,7 +94,7 @@ func TestPGAdminClaimFullThenTransfer(t *testing.T) {
 	if n := count(t, e, `SELECT count(*) FROM lst_claims WHERE entity_id = 'a3' AND status = 'approved'`); n != 1 {
 		t.Errorf("approved after transfer = %d, want 1", n)
 	}
-	if claimStatus(t, e, ids[3]) != "approved" || claimStatus(t, e, ids[0]) != "revoked" || !entryClaimed(t, e, "a3") {
+	if claimStatus(t, e, ids[3]) != "approved" || claimStatus(t, e, ids[0]) != "revoked" || !claimedInDB(t, e, "a3") {
 		t.Error("transfer left the wrong claims")
 	}
 	// Transfer on an approved claim keeps only that one.
@@ -151,7 +151,7 @@ func TestPGAdminListsAndDeleteContributor(t *testing.T) {
 	if n := count(t, e, `SELECT (SELECT count(*) FROM lst_contributors WHERE id = $1) + (SELECT count(*) FROM lst_claims WHERE contributor_id = $1) + (SELECT count(*) FROM lst_sessions WHERE contributor_id = $1)`, cid); n != 0 {
 		t.Errorf("rows left after delete: %d", n)
 	}
-	if entryClaimed(t, e, "a4") {
+	if claimedInDB(t, e, "a4") {
 		t.Error("entry still claimed after its only manager was deleted")
 	}
 	if n := count(t, e, `SELECT count(*) FROM lst_claim_notes`); n != 1 {

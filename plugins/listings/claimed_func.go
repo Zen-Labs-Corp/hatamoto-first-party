@@ -26,9 +26,17 @@ func claimedFunc(args []jsontext.Value) (out string, err error) {
 	if err := json.Unmarshal(args[0], &id); err != nil || !entryIDRe.MatchString(id) {
 		return "", nil
 	}
-	var yes bool
-	if dbJSON(`SELECT to_jsonb(EXISTS (SELECT 1 FROM lst_claims WHERE entity_id = $1::text AND status = 'approved'))`, &yes, id) != nil || !yes {
+	if !entryClaimed(id) {
 		return "", nil
 	}
 	return "1", nil
+}
+
+// entryClaimed reports whether the entry has an approved manager; false on any error.
+func entryClaimed(id string) bool {
+	if !entryIDRe.MatchString(id) {
+		return false
+	}
+	var yes bool
+	return dbJSON(`SELECT to_jsonb(EXISTS (SELECT 1 FROM lst_claims WHERE entity_id = $1::text AND status = 'approved'))`, &yes, id) == nil && yes
 }

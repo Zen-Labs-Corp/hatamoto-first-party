@@ -37,6 +37,9 @@ func fillReviews(blocks []sdk.Block) {
 		}
 		if doc, ok := reviewsDoc(reviewsEntry(id)).(map[string]any); ok {
 			doc["id"] = id
+			if truthyProp(b.Content["claim"]) {
+				doc["claimed"] = entryClaimed(id)
+			}
 			blocks[i].Content = withLst(b.Content, doc)
 		}
 	}
@@ -75,4 +78,16 @@ func latestLimit(v any) int {
 		}
 	}
 	return latestDefaultLimit
+}
+
+// truthyProp reads a boolean prop: true, or the text "true" or "1".
+func truthyProp(v any) bool {
+	switch x := v.(type) {
+	case bool:
+		return x
+	case string:
+		x = strings.TrimSpace(x)
+		return x == "true" || x == "1"
+	}
+	return false
 }
