@@ -41,6 +41,8 @@ func TestPlacementCronUsesTheGoClock(t *testing.T) {
 		deletePlacementsSQL: {stamp(now()), placementKeepYears},
 		ledgerExpireSQL:     {stamp(now())},
 		ledgerPurgeSQL:      {stamp(now()), placementKeepYears},
+		ledgerApplySQL:      {stamp(now())},
+		ledgerUnfeatureSQL:  {stamp(now())},
 	}
 	seen := 0
 	for _, c := range h.dbCalls() {

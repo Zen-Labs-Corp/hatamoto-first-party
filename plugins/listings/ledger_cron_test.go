@@ -11,7 +11,7 @@ func TestLedgerMaintainRunsBothStepsWithTheClock(t *testing.T) {
 	h := newMailHost(t)
 	ledgerMaintain(stamp(now()), func() bool { return false }, func(int) { t.Error("a step failed") })
 	calls := h.dbCalls()
-	if len(calls) != 2 || calls[0].sql != ledgerExpireSQL || calls[1].sql != ledgerPurgeSQL {
+	if len(calls) != 4 || calls[0].sql != ledgerExpireSQL || calls[1].sql != ledgerPurgeSQL || calls[2].sql != ledgerApplySQL || calls[3].sql != ledgerUnfeatureSQL {
 		t.Fatalf("calls = %v", calls)
 	}
 	if calls[0].args[0] != stamp(now()) || calls[1].args[0] != stamp(now()) || toInt(calls[1].args[1]) != placementKeepYears {
@@ -35,7 +35,7 @@ func TestLedgerMaintainStepFailureDoesNotStopTheNext(t *testing.T) {
 	}
 	var failed []int
 	ledgerMaintain(stamp(now()), func() bool { return false }, func(n int) { failed = append(failed, n) })
-	if len(failed) != 1 || failed[0] != 6 || len(h.dbCalls()) != 2 {
+	if len(failed) != 1 || failed[0] != 6 || len(h.dbCalls()) != 4 {
 		t.Errorf("failed %v, calls %d", failed, len(h.dbCalls()))
 	}
 }
@@ -58,7 +58,7 @@ func TestOnPlacementsRunsTheLedgerSteps(t *testing.T) {
 		last = append(last, c.sql)
 	}
 	n := len(last)
-	if n < 2 || last[n-2] != ledgerExpireSQL || last[n-1] != ledgerPurgeSQL {
-		t.Errorf("last statements = %.60q", last[max(n-2, 0):])
+	if n < 4 || last[n-4] != ledgerExpireSQL || last[n-3] != ledgerPurgeSQL || last[n-2] != ledgerApplySQL || last[n-1] != ledgerUnfeatureSQL {
+		t.Errorf("last statements = %.60q", last[max(n-4, 0):])
 	}
 }

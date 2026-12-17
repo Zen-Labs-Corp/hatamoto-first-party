@@ -12,7 +12,7 @@ const (
 	ledgerPurgeSQL = `DELETE FROM lst_credits WHERE coalesce(expires_at, paid_at, created_at) < $1::timestamptz - make_interval(years => $2::int)`
 )
 
-// ledgerMaintain runs the ledger steps 6 and 7 of onPlacements; each is
+// ledgerMaintain runs the ledger steps 6 to 8 of onPlacements; each is
 // skipped once the job is over its budget, and a failing step is reported by
 // its number without stopping the next.
 func ledgerMaintain(at string, over func() bool, fail func(int)) {
@@ -28,5 +28,10 @@ func ledgerMaintain(at string, over func() bool, fail func(int)) {
 	if err := dbExec(ledgerPurgeSQL, at, placementKeepYears); err != nil {
 		fail(7)
 	}
-	// Step 8 (featured updates) is appended here.
+	if over() {
+		return
+	}
+	if err := ledgerFeatured(now()); err != nil {
+		fail(8)
+	}
 }
