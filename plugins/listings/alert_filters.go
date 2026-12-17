@@ -37,6 +37,10 @@ type alertFilter struct {
 	Value any    `json:"value,omitempty"`
 	Auto  bool   `json:"auto,omitempty"` // an auto select: the value is plain text
 	Desc  bool   `json:"desc,omitempty"` // area and ref_any: entries below the chosen one match too
+	// AttrMax is the upper-end attribute of a range_at_least filter.
+	AttrMax string `json:"attr_max,omitempty"`
+	// Values are the typed option values of a multi filter, in the order of its comma list.
+	Values []any `json:"values,omitempty"`
 }
 
 // snapshot captures the accepted query of a search section. Only filters with
@@ -53,7 +57,12 @@ func snapshot(path string, spec searchSpec, q searchQuery, areas []option, s set
 		if !ok {
 			continue
 		}
-		af := alertFilter{Key: f.Key, Attr: f.Attr, Kind: f.Kind, Auto: f.Auto, Desc: f.Descendants}
+		af := alertFilter{Key: f.Key, Attr: f.Attr, AttrMax: f.AttrMax, Kind: f.Kind, Auto: f.Auto, Desc: f.Descendants}
+		if f.Kind == "multi" {
+			for _, part := range strings.Split(v, ",") {
+				af.Values = append(af.Values, optionValue(f.Options, part))
+			}
+		}
 		if f.Kind == "select" && f.Key != "area" {
 			for _, o := range f.Options {
 				if o.Text == v {
@@ -97,6 +106,23 @@ func (a alertFilters) spec() (searchSpec, searchQuery) {
 			}
 		}
 		fs := filterSpec{Key: f.Key, Attr: f.Attr, Kind: f.Kind, Auto: f.Auto, Descendants: f.Desc}
+		switch f.Kind {
+		case "range_at_least":
+			if _, ok := parsePath(f.AttrMax); !ok || f.Attr == "" {
+				continue
+			}
+			fs.AttrMax = f.AttrMax
+		case "within_days":
+			fs.Options = []option{{Value: v, Text: v}}
+		case "multi":
+			parts := strings.Split(v, ",")
+			if len(parts) != len(f.Values) {
+				continue
+			}
+			for i, part := range parts {
+				fs.Options = append(fs.Options, option{Value: f.Values[i], Text: part, Label: part})
+			}
+		}
 		if f.Kind == "select" && f.Key != "area" {
 			fs.Options = []option{{Value: f.Value, Text: v}}
 		}
@@ -135,7 +161,15 @@ func alertTitle(spec searchSpec, q searchQuery, areas []option, s settings) stri
 				names = append(names, optionLabel(f.Options, id))
 			}
 			parts = append(parts, strings.Join(names, ", "))
-		case f.Kind == "range" || f.Kind == "rating_min":
+		case f.Kind == "within_days":
+			parts = append(parts, "last "+v+" days")
+		case f.Kind == "multi":
+			var names []string
+			for _, p := range strings.Split(v, ",") {
+				names = append(names, optionLabel(f.Options, p))
+			}
+			parts = append(parts, strings.Join(names, ", "))
+		case f.Kind == "range" || f.Kind == "rating_min" || f.Kind == "range_at_least":
 			word := strings.ToLower(f.Label)
 			if f.Label == "" {
 				word = f.Key
@@ -165,6 +199,16 @@ func alertTitle(spec searchSpec, q searchQuery, areas []option, s settings) stri
 		return title
 	}
 	return "All entries"
+}
+
+// optionValue is the typed value of the option with that text, nil when none.
+func optionValue(opts []option, text string) any {
+	for _, o := range opts {
+		if o.Text == text {
+			return o.Value
+		}
+	}
+	return nil
 }
 
 func optionLabel(opts []option, text string) string {
