@@ -166,8 +166,53 @@ func filterViews(spec searchSpec, q searchQuery, areas []option) []map[string]an
 			}
 			os = append(os, map[string]any{"v": val, "l": strings.Join(names, ", "), "sel": true})
 		}
+		if f.Kind == "multi" {
+			os = multiChoices(opts, val)
+		}
 		m["options"] = os
 		out = append(out, m)
+	}
+	return out
+}
+
+// multiChoices are the choices of a multi filter in a plain select, which sends
+// one value: the current combination, then each way to add one option and, when
+// more than one is chosen, to remove one. Values are comma lists in option
+// order; picking a choice and submitting again walks to the next combination.
+func multiChoices(opts []option, val string) []map[string]any {
+	chosen := map[string]bool{}
+	for _, p := range strings.Split(val, ",") {
+		if p != "" {
+			chosen[p] = true
+		}
+	}
+	// combo is the value and label of the options with the toggle applied.
+	combo := func(toggle string) (string, string) {
+		var texts, labels []string
+		for _, o := range opts {
+			if chosen[o.Text] != (o.Text == toggle) { // chosen and not removed, or added
+				texts, labels = append(texts, o.Text), append(labels, o.Label)
+			}
+		}
+		return strings.Join(texts, ","), strings.Join(labels, ", ")
+	}
+	var out []map[string]any
+	curVal, cur := combo("")
+	if len(chosen) > 0 {
+		out = append(out, map[string]any{"v": curVal, "l": cur, "sel": true})
+	}
+	for _, o := range opts {
+		switch {
+		case chosen[o.Text] && len(chosen) > 1:
+			v, _ := combo(o.Text)
+			out = append(out, map[string]any{"v": v, "l": cur + " \u2212 " + o.Label, "sel": false})
+		case !chosen[o.Text]:
+			v, l := combo(o.Text)
+			if len(chosen) > 0 {
+				l = cur + " + " + o.Label
+			}
+			out = append(out, map[string]any{"v": v, "l": l, "sel": false})
+		}
 	}
 	return out
 }
