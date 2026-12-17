@@ -25,6 +25,9 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 	if get && r.Pattern == routeICS {
 		return serveICS(r), nil
 	}
+	if get && r.Pattern == routeOut {
+		return serveOut(r), nil
+	}
 	if get && r.Pattern == routePayment {
 		return servePayment(r), nil
 	}

@@ -107,6 +107,9 @@ func onEntityDeleted(ev sdk.EntityEvent) error {
 	if err := dbExec(`DELETE FROM lst_reviews WHERE entity_id = $1`, ev.ID); err != nil {
 		logID("listings: delete failed", ev.ID)
 	}
+	if err := dbExec(`DELETE FROM lst_out_clicks WHERE entity_id = $1`, ev.ID); err != nil {
+		logID("listings: delete failed", ev.ID)
+	}
 	dropLatestCache()
 	dropMapPage(ev.ID)
 	dropExpiry(ev.ID)
