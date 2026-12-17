@@ -83,6 +83,12 @@ fixture; mutate '.menus[0].items[0].url = "/feed.xml"'; BUILTIN_PATHS=/blog expe
 fixture; pmutate 'del(.page_paths, .page_path_prefixes)'; mutate '.pages += [{"slug":"extra","name":"Extra","schema":"page","blocks":[{"type":"hn_feed","props":{}}]}]'
 out=$(cd "$r" && scripts/check-kit.sh kits/hn 2>&1 || true)
 if grep -q '^ok    page parity' <<<"$out"; then echo "ok   section of a plugin without page_paths on any page passes"; else echo "FAIL plugin without page_paths: $out"; fails=$((fails + 1)); fi
+# a section in render_page.sections calls render.page by itself: its page needs no declared path
+xpage() { mutate '.pages += [{"slug":"extra","name":"Extra","schema":"page","blocks":[{"type":"'"$1"'","props":{}}]}]'; }
+fixture; pmutate '.render_page = {"sections": ["hn_threads"]}'; xpage hn_threads
+out=$(cd "$r" && scripts/check-kit.sh kits/hn 2>&1 || true)
+if grep -q '^ok    page parity' <<<"$out"; then echo "ok   render_page section on a page without a declared path passes"; else echo "FAIL render_page section: $out"; fails=$((fails + 1)); fi
+fixture; pmutate '.render_page = {"sections": ["hn_threads"]}'; xpage hn_feed; expect_fail "section outside render_page.sections still needs a declared path" 'FAIL  page parity'
 fixture; printf 'see /ho%s/someone/x\n' me >>"$r/kits/hn/README.md"; expect_fail "private path" 'FAIL  neutrality'
 fixture; mkdir "$r/kits/hn/sections"; touch "$r/kits/hn/sections/x.html"; expect_fail "extra file" 'FAIL  files'
 fixture; touch "$r/kits/hn/CONTRACT.md"; expect_fail "contract file outside kits/dealer" 'FAIL  files'
