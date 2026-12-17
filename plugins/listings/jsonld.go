@@ -94,8 +94,7 @@ func enrichListing(d sdk.JSONLDDoc) (out sdk.JSONLDDoc, err error) {
 		}
 	}
 	if hasProfile {
-		profileDoc(profile, r, doc)
-		d.Doc = doc
+		d.Doc = profileDoc(profile, r, doc, s, d.BaseURL)
 		return d, nil
 	}
 	extras := func() {

@@ -1,8 +1,13 @@
 package main
 
 import (
+	"net/url"
 	"regexp"
+	"slices"
 	"strings"
+	"time"
+
+	"hatamoto.dev/sdk"
 )
 
 // ldProfile is what enrich adds to a document of one schema.org root type,
@@ -29,9 +34,27 @@ var ldRole = struct{ OrgName, OrgRef, Locality, Country, Mode, RemoteValue, Regi
 
 var currencyCodeRe = regexp.MustCompile(`^[A-Za-z]{3}$`)
 
-// profileDoc applies a profile to doc, which is a copy the caller owns. Only
-// keys the document lacks are added; no offers, hours or rating are.
-func profileDoc(p ldProfile, r ldRow, doc map[string]any) {
+// endedStatuses are the statuses that end an entry whatever the settings say.
+var endedStatuses = []string{"closed", "filled"}
+
+// profileDoc applies a profile to doc, which is a copy the caller owns, and
+// returns the document to publish. Only keys the document lacks are added; no
+// offers, hours or rating are. An ended entry of a DropEnded profile gets a
+// plain WebPage node instead (a nil document would be ignored by the host and
+// an empty one would leave it nothing to build on).
+func profileDoc(p ldProfile, r ldRow, doc map[string]any, s settings, base string) map[string]any {
+	if p.DropEnded && ended(r, doc, s) {
+		page := map[string]any{"@context": "https://schema.org", "@type": "WebPage"}
+		if c, ok := doc["@context"]; ok {
+			page["@context"] = c
+		}
+		for _, k := range []string{"url", "name"} {
+			if v, ok := doc[k].(string); ok && v != "" {
+				page[k] = v
+			}
+		}
+		return page
+	}
 	add := func(key string, v any) {
 		if _, exists := doc[key]; !exists && key != "" {
 			doc[key] = v
@@ -46,8 +69,8 @@ func profileDoc(p ldProfile, r ldRow, doc map[string]any) {
 	if amt := amountOf(r.Facets); amt != nil {
 		add(p.Amount, amt)
 	}
-	if company := plainText(attrText(r.Facets[ldRole.OrgName]), false); company != "" {
-		add(p.Org, map[string]any{"@type": "Organization", "name": company})
+	if org := organizationOf(r, base); org != nil {
+		add(p.Org, org)
 	}
 	locality := plainText(attrText(r.Facets[ldRole.Locality]), false)
 	country := plainText(attrText(r.Facets[ldRole.Country]), false)
@@ -76,6 +99,82 @@ func profileDoc(p ldProfile, r ldRow, doc map[string]any) {
 	if p.DirectApply && attrText(r.Facets[ldRole.Apply]) == ldRole.DirectValue {
 		add("directApply", true)
 	}
+	return doc
+}
+
+// ended reports an entry whose status has ended or whose validThrough has passed.
+func ended(r ldRow, doc map[string]any, s settings) bool {
+	if slices.Contains(endedStatuses, r.Status) || slices.Contains(s.ArchivedStatuses, r.Status) {
+		return true
+	}
+	v, _ := doc["validThrough"].(string)
+	if v == "" {
+		return false
+	}
+	if t, err := time.Parse(time.RFC3339, v); err == nil {
+		return t.Before(now())
+	}
+	if t, err := time.Parse("2006-01-02", v); err == nil {
+		return t.Before(now().UTC().Truncate(24 * time.Hour)) // valid through the end of that day
+	}
+	return false
+}
+
+// organizationOf is the organization of an entry: the entry its reference
+// attribute names (one host read, any problem falls back), else the name
+// attribute alone.
+func organizationOf(r ldRow, base string) map[string]any {
+	name := plainText(attrText(r.Facets[ldRole.OrgName]), false)
+	if id := singleRef(r.Facets[ldRole.OrgRef]); id != "" {
+		var e entryRef
+		if callHost(sdk.FnEntitiesGet, map[string]any{"id": id}, &e) == nil && e.ID == id && e.Status == "published" {
+			if n := plainText(e.Name, false); n != "" {
+				org := map[string]any{"@type": "Organization", "name": n}
+				if site := webURL(attrText(e.Attributes[ldRole.OrgSite]), ""); site != "" {
+					org["sameAs"] = site
+				}
+				if logo := webURL(attrText(e.Attributes[ldRole.OrgLogo]), base); logo != "" {
+					org["logo"] = logo
+				}
+				return org
+			}
+		}
+	}
+	if name == "" {
+		return nil
+	}
+	return map[string]any{"@type": "Organization", "name": name}
+}
+
+// singleRef is the entry id of a reference attribute that holds exactly one.
+func singleRef(v any) string {
+	switch x := v.(type) {
+	case string:
+		if entryIDRe.MatchString(x) {
+			return x
+		}
+	case []any:
+		if len(x) == 1 {
+			return singleRef(x[0])
+		}
+	}
+	return ""
+}
+
+// webURL is an absolute http(s) address: raw itself when it is one (https only
+// when base is set, as for a logo), else a site path made absolute under base.
+func webURL(raw, base string) string {
+	if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") && !strings.ContainsAny(raw, " \\\r\n\t") {
+		if o := originOf(base); o != "" {
+			return o + raw
+		}
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || strings.ContainsAny(raw, " \r\n\t") || (u.Scheme != "https" && (base != "" || u.Scheme != "http")) {
+		return ""
+	}
+	return u.String()
 }
 
 // textList is the plain text items of a list attribute, empty ones dropped.
