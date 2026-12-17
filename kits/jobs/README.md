@@ -4,8 +4,10 @@ Sets a site up as a niche job board: visitors search open jobs, apply with a CV,
 alerts; employers buy posting credits, post a job and manage the people who applied. It uses the
 `listings` plugin, plus `form-alerts`, `subscriber-sync` and `share-buttons`, the `hinata` theme, two
 content types, three forms, 16 pages and a header and a footer menu. It needs a Hatamoto with the
-`kit.forms` and `plugin.page-sections` features (`sdk ^0.33`) and `listings` 0.14.0 or later. Plugin
-details: [listings](../../plugins/listings/README.md),
+`kit.forms` and `plugin.page-sections` features (`sdk ^0.33`) and `listings` 0.14.0 or later. Some
+parts need a later `listings` release than 0.14.x: the `forms.files.link` permission, applicant
+responses (the stages in Employers) and the CV download links. Until then applications arrive
+without a CV link, and the 7 day link wording below does not apply yet. Plugin details: [listings](../../plugins/listings/README.md),
 [form-alerts](../../plugins/form-alerts/README.md),
 [subscriber-sync](../../plugins/subscriber-sync/README.md),
 [share-buttons](../../plugins/share-buttons/README.md).
@@ -40,8 +42,8 @@ text.
 
 - Use Home as the homepage.
 - Make `hinata` the active theme (a fresh site does this by itself).
-- `listings` declares `forms.files.link`, `client.key` and `site.scripts`. Those are your own ticks
-  (see Permissions).
+- `listings` declares `client.key` and `site.scripts`, and, from the later release, `forms.files.link`.
+  Those are your own ticks (see Permissions).
 - Comments on jobs stay off: the kit does not use them.
 
 ## Permissions
@@ -49,7 +51,7 @@ text.
 `grant: "all"` covers all four plugins. Every permission the review screen marks "Handle with care"
 stays a separate tick; the plugin READMEs list the rest.
 
-- `forms.files.link` (Handle with care): lets `listings` send links to files people upload in your
+- `forms.files.link` (Handle with care, needs the later `listings` release): lets `listings` send links to files people upload in your
   forms, here the CV, to the employer of the job. Each link expires after 7 days and every download
   is logged on the submission.
 - `client.key`: `listings` uses it to limit sign-ups and alert requests per visitor. No address is
@@ -86,12 +88,14 @@ On the command line these are `--grant listings:forms.files.link,listings:client
 | Job application: name, email, phone, CV file, profile link, note, right to work, consent | the employer reads the application | 180 days |
 | Report a job: job address, reason, details, email | the owner follows up the report | 365 days |
 | Contact: name, email, message, consent | answering the message | 365 days |
-| CV download links | the employer opens the CV | each link expires after 7 days; every download is logged on the submission |
-| Employer accounts: email | sign in, posting, applications | until deleted on request, or 30 days after the last claim and sign-in are gone |
+| CV download links (later `listings` release) | the employer opens the CV | each link expires after 7 days; every download is logged on the submission |
+| Employer accounts: email | sign in, posting, applications | until deleted on request, or 30 days after the last claim and sign-in are gone; an account that owns only closed jobs made from posts is deleted 24 months after its last activity (`contributor_retention_months`) |
+| Job posts and drafts (`lst_pending`): employer, values | the post preview, the Waiting for you view and publishing | finished posts 7 days after the decision; drafts and staged posts 30 days after the last change; posts waiting for you until decided |
+| Application records (`lst_enquiries`): ids only | link an application to its job | removed with the core submission |
 | Sessions (`sid` cookie) | keep an employer signed in | until `session_days` runs out (default 30) |
-| Job alerts: email, saved search | mail new jobs | an unconfirmed alert 7 days; an unsubscribed one at once |
+| Job alerts: email, saved search | mail new jobs | an unconfirmed alert 7 days; an unsubscribed one at once; a confirmed one 14 days after an unanswered yearly confirmation mail (sent after 12 months) |
 | Credits ledger: grants, spends, amounts, Stripe references | credits left, the sales list and the books | 7 years, for accounting |
-| Responses: stage and note per application | the employer sorts applicants | gone when the application is purged |
+| Responses (later `listings` release): stage and note per application | the employer sorts applicants | gone when the application is purged |
 | Entry expiry: job, end date | close and renew jobs | as long as the job exists |
 | Stripe event ids | ignore a replayed event | 90 days |
 
