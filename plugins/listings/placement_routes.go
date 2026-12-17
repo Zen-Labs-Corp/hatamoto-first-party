@@ -32,6 +32,10 @@ func servePlacements(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 		return serveLedgerPlans(r), true
 	case post && r.Pattern == "/admin/plans" && isLedgerAdmin(r):
 		return serveLedgerPlanSave(r), true
+	case get && r.Pattern == "/admin/placements" && isLedgerAdmin(r):
+		return serveLedgerSales(r), true
+	case get && r.Pattern == "/admin/placements.csv" && isLedgerAdmin(r):
+		return serveLedgerCSV(r), true
 	case get && r.Pattern == "/admin/plans":
 		return servePlansAdmin(r), true
 	case post && r.Pattern == "/admin/plans":
