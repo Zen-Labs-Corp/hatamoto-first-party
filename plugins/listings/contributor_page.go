@@ -66,8 +66,9 @@ var dashText = map[string]string{
 	// The entries table of a contributor who posted.
 	"entries_title": "Your entries", "col_entry": "Entry", "col_status": "Status", "col_days": "Days left", "col_responses": "Responses", "col_clicks": "Clicks",
 	"st_live": "Live", "st_closed": "Closed", "st_review": "In review", "st_draft": "Draft", "st_rejected": "Not accepted", "st_change": "Change waiting",
-	"act_edit": "Edit", "act_close": "Close", "act_renew": "Renew",
+	"act_edit": "Edit", "act_close": "Close", "act_renew": "Renew", "act_feature": "Feature",
 	"entry_closing": "Closing. This takes a few minutes.", "entry_renewing": "Renewing. This takes a few minutes.",
+	"entry_featuring": "Featuring. This takes a few minutes.", "no_feature_credit": "You have no featured credit. Buy one first.",
 	"no_allowance": "You have nothing left to renew with.", "page_changed": "This form changed. Reload the page and try again.",
 	"post_queued": "Thanks. Your entry goes live in a few minutes.", "post_held": "Thanks. Your entry goes live after the site owner checks it.",
 	"field_missing":       "Fill in %s.",
