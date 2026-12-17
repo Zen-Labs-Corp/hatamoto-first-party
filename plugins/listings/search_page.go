@@ -19,7 +19,9 @@ const (
 func init() { guest.OnFilter(sdk.RenderPage, searchPage) }
 
 // searchPage fills every listing_search block of the page (at most two) with
-// results, then every listing_map block and the listing_alerts block. It never fails a render: bad props,
+// results, then every listing_map block and the listing_alerts block. An
+// indexed entry page under entryReviewsPrefix first gets a listing_reviews
+// block appended when it holds none (withEntryReviews). It never fails a render: bad props,
 // a host error or a panic leaves the page, or that block, as it was. A page
 // without such a block makes no host call (beyond recording a map section).
 func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
@@ -28,6 +30,7 @@ func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 			out, err = p, nil
 		}
 	}()
+	p.Blocks = withEntryReviews(p)
 	visible := func(typ string) bool {
 		return slices.ContainsFunc(p.Blocks, func(b sdk.Block) bool { return b.Type == typ && !b.Hidden })
 	}
