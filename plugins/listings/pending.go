@@ -195,10 +195,11 @@ func holdReason(submitHold string, hasPublished bool) string {
 	return ""
 }
 
-// spendAllowance is the seam the packages part replaces with a real spend.
-// Until then every spend is allowed.
+// spendAllowance spends one credit of the contributor for a post, renew or
+// feature (ledger_seam.go). allowanceID is the spend row, 0 when nothing was
+// spent.
 func spendAllowance(contributorID int64, kind, entityID string, pendingID int64) (allowanceID int64, ok bool) {
-	return 0, true
+	return ledgerAllowance(contributorID, kind, entityID, pendingID, now())
 }
 
 // renewDate is max(today, current) + days as YYYY-MM-DD in UTC; a current
