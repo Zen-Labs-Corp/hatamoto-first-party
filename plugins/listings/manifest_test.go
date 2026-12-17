@@ -177,7 +177,7 @@ var submitSettings = map[string]any{"submit_hold": "first", "contributor_retenti
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.13.1" {
+	if m.Name != "listings" || m.Version != "0.14.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if !slices.Equal(m.Cookies, []string{"sid"}) {
@@ -548,7 +548,7 @@ func TestManifestRunsSuggests(t *testing.T) {
 	if !slices.Equal(m.Permissions, want) {
 		t.Errorf("permissions = %v, want %v", m.Permissions, want)
 	}
-	if m.Version != "0.13.1" || m.SDK != "^0.33" {
+	if m.Version != "0.14.0" || m.SDK != "^0.33" {
 		t.Errorf("version %s sdk %s", m.Version, m.SDK)
 	}
 }
@@ -745,7 +745,7 @@ func TestManifestMatchesSuggestContract(t *testing.T) {
 	}
 }
 
-// TestManifestLedgerSettings pins the three settings the jobs contract names
+// TestManifestLedgerSettings pins the three settings the kit contract names
 // for credit plans: boolean, default off.
 func TestManifestLedgerSettings(t *testing.T) {
 	m := loadManifest(t)

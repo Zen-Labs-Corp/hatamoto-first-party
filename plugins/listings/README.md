@@ -162,6 +162,20 @@ A business that manages an entry can buy a featured spot: its entry is shown in 
 - **Stripe setup.** Set `stripe_secret_key` (a restricted `rk_` key that can write Checkout Sessions and Refunds, or an `sk_` key) and `stripe_webhook_secret`. In Stripe add a webhook endpoint at `https://<your site>/p/listings/stripe/webhook` for the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired`. While a test key is set and `test_mode_note` is on, the Featured spots tab says "Stripe test mode is on."; use test mode to try the flow before you go live. The keys are write-only and never logged or returned.
 - **What the buyer sees.** Prices, the length, how many spots are left, their own spots ("Featured until 6 January", "Payment pending", "Ended", "Refunded"), the reminder and no-renewal copy, and "Receipt sent by Stripe". You buy position in a labelled block, never ratings or reviews.
 
+## Credit plans
+
+The site owner can sell credits instead of featured spots. A credit pays for one new entry or one renewal; a featured credit features one entry for the days its plan names. The owner sets this up under Admin > Listings > Credits and sales, and puts the offer on a page of their choice with the `placement_plans` section and the prop `kind` set to `credits`. The block belongs on the page that holds the post form, before `listing_submit`, and on the pricing page.
+
+- **Plans.** A plan has a title, a price, a currency, a number of entry credits (0 to 100), the days each entry runs (1 to 365), the days of featuring it grants (0 to 366), an order and an on-sale switch. A plan that sells no entry credits must name featured days: it grants one featured credit. A plan is retired, not erased, because sales point at it. The tab lists each plan with how many were sold, this month's takings per currency and the live and featured entry counts.
+- **Buying.** A signed-in contributor picks a plan (and, with an entry plan, an optional featured upgrade of the same currency) and presses "Continue to payment". The visitor lands on a "You are leaving for secure checkout" panel and then on hosted Stripe Checkout, with promotion codes allowed. Card details never reach this site and no page has a card field. The price and currency are read from the plan on the server, never from the form, and a contributor can start 10 checkouts a day. `stripe_tax` and `stripe_invoices` switch on Stripe's automatic tax and invoice creation for these checkouts.
+- **Granting.** Credits are granted once, when Stripe confirms the payment (the webhook, the same endpoint and the same four `checkout.session.*` events as paid placements), never when the buyer comes back. A replayed event grants nothing. Credits last 12 months from the payment.
+- **Spending.** While at least one active entry plan is for sale, a new post and a renewal each spend one credit from the contributor's soonest expiring grant, and a contributor with none is told so. An edit of a live entry spends nothing. The days of the spent credit's plan become the days of the entry. If the post or renewal cannot be queued after the spend, the credit comes back; a post the owner rejects gets its credit back too. With no active entry plan nothing changes: posting and renewing stay free. Turning every entry plan off restores free posting. `free_first_entry` gives each contributor one free entry credit the first time they post.
+- **Featuring.** A spent credit of a plan with featured days, and the dashboard action Feature (one featured credit, a live entry), queue an update of the entry's `featured` and `featured_until`; the run `publish_entries` publishes it under the owner's automatic-update rule within a few minutes. Several credits on one entry add up one after another. When the last date has passed, an update clears `featured`.
+- **Stripe setup.** Use the same `stripe_secret_key` and `stripe_webhook_secret` as for paid placements; a restricted key needs write access to Checkout Sessions. The webhook endpoint is the same `https://<your site>/p/listings/stripe/webhook`, with the same four events. No other event is handled.
+- **Refunds.** Refunds happen in Stripe and are not seen here. After a refund, open Contributors, find the buyer and press Remove credits: it sets the unused credits to 0 and keeps one negative row per grant in the ledger; credits already spent stay spent.
+- **Owner tools.** Credits and sales lists the sales (no contributor, no email, no payment reference) and exports them as CSV. The Contributors tab shows each contributor's credits left.
+- **What the buyer sees.** The plans, what each grants, "Use within 12 months", their credits left and when the soonest expire, and the confirmation words of the checkout. Every word is a key of the block's `text` prop.
+
 ## Reviews
 
 Visitors review an entry; the owner checks, a manager of the entry may reply once, and anyone may report a review or a reply. Put the section `listing_reviews` (prop `entry`) on the entry page for the summary, the reviews and the form, and the same section with the prop `kind` set to `latest` (and `limit`, default 6, at most 12) on a home page for the newest reviews of the site. It is in the `render_page` list: the plugin fills it while the page renders (core lets a plugin template call only the plugin's own funcs, so a template cannot decode the JSON of a func), and a page holding one is not cached. A theme that places the block itself reads the `reviews` func with `fromJSON` (theme templates only).
@@ -330,7 +344,7 @@ A missing or invalid value falls back to the default of that key.
 - `forms.read`: receive enquiry submissions and read their answers at view and export time. Nothing is copied into the plugin's table.
 - No new permission: suggested edits are staged through a run, so the plugin never writes an entry.
 - `mail.send`: mail the contact person, the owner copy, the auto-reply and the confirmation.
-- `http.fetch`: geocoding of saved addresses from the 5-minute cron only, to the three geocoder hosts in allowed_hosts; and the Stripe API (`api.stripe.com`) for Checkout sessions and refunds, called only from the checkout and refund routes, never from a page render. The webhook route reads the header `stripe-signature` (`request_headers`). No new permission.
+- `http.fetch`: geocoding of saved addresses from the 5-minute cron only, to the three geocoder hosts in allowed_hosts; and the Stripe API (`api.stripe.com`) for Checkout sessions (placements and credit plans) and refunds, called only from the checkout and refund routes, never from a page render. The webhook route reads the header `stripe-signature` (`request_headers`). No new permission.
 - `site.scripts`: loads Leaflet and the map script on pages with a map and on entries only.
 - `client.key`: read the keyed visitor and network identifiers of a request, only to cap alert sign-ups and the reviews and reports of one visitor. Only keyed hashes of them are stored, never an address.
 - `builder.data`: answers the page-builder sources above; no host function. New in 0.6.0: existing installs grant it again on update.
@@ -621,6 +635,50 @@ The table `lst_stripe_events` has one row per Stripe event handled, so a replay 
 
 The `placements` job runs every five minutes: it releases holds past their time, ends spots past their end, mails the reminders and deletes what the table above says.
 
+The table `lst_credit_plans` has one row per credit plan the owner defines. It holds no personal data.
+
+- `id`: the row's number.
+- `title`: the plan's name (1 to 80 characters).
+- `price_minor`, `currency`: the price in minor units and its three letter currency.
+- `credits`: the entry credits it grants (0 to 100).
+- `days`: the days each entry runs (1 to 365).
+- `featured_days`: the days of featuring it grants (0 to 366); a plan grants entry credits, featured days or both.
+- `active`: whether the plan is on sale.
+- `sort`: the order of the plans (0 to 999).
+- `created_at`, `updated_at`: when it was made and last changed.
+- `deleted_at`: when the owner deleted it; the row stays because sales point at it.
+
+The table `lst_credits` is the credit ledger: one row per movement of credits. It holds no card data, no billing address, no tax id and no email address; the buyer is the contributor account only.
+
+- `id`: the row's number.
+- `contributor_id`: the account; set to empty when the account is deleted.
+- `delta`: the credits moved: positive for a grant, negative for a spend, a give-back or a removal (never 0).
+- `reason`: `purchase` (a sale), `addon` (the featured upgrade of a sale), `free` (the free first entry), `entry`, `renew` or `feature` (a spend), `returned` or `removed`.
+- `kind`: `entry` or `feature`, the kind of credit.
+- `plan_id`: the plan a grant came from.
+- `grant_id`: the grant a spend, give-back or removal draws on.
+- `entity_id`: the entry a renew or feature spend is for; filled for a post once its entry is featured.
+- `pending_id`: the post a spend paid for.
+- `remaining`: the credits of a grant still unspent.
+- `days`, `featured_days`: the plan's days and featured days when it was bought, kept as a snapshot.
+- `status`: `open`, `paid`, `expired` or `cancelled` on a sale, `done` on every other row.
+- `addon_plan_id`: the featured upgrade of a sale, if any.
+- `plan_title`: the plan's name when it was bought (with the upgrade's).
+- `session_id`, `checkout_url`: the Stripe Checkout session and the hosted page address; the address only goes to the buyer's browser after a check that the host is `checkout.stripe.com`.
+- `payment_intent`: the Stripe reference for the books; never shown in the admin list.
+- `amount_minor`, `paid_minor`, `currency`: the price when it was bought and what Stripe reported as paid.
+- `expires_at`: when the unspent credits of a grant lapse, 12 months after the payment.
+- `paid_at`: when Stripe confirmed the payment.
+- `applied_at`, `featured_until`, `unfeatured_at`: when the featured update of a spend was queued, the last date it featured the entry, and when the update that ends it was queued.
+- `created_at`, `updated_at`: when it was made and last changed.
+
+| Table | Holds | Why | Kept |
+|---|---|---|---|
+| `lst_credit_plans` | the credit plans | the offers and the Credits and sales tab | until the owner deletes them (then hidden, not erased) |
+| `lst_credits` | grants, spends, sales, amounts, Stripe references | credits left, the sales list and the books | 7 years, for accounting; the buyer link is cleared when the account is deleted. An open sale that was never paid expires after 2 hours |
+
+The `placements` job also expires unpaid credit sales and queues the featured updates; Stripe events stay 90 days as before.
+
 The plugin also keeps these kv keys while installed: `review_dash_path` (the page that holds the contributor dashboard, learned when it is shown, so the manage link can lead there), `backfill_cursor` (the reconcile position and the time of the last complete check), `backfill_requested` (the time of the last import), `catchup_failed` (when a `catchup` pass last failed; `catchup` waits 10 minutes after it and leaves the retry to the hourly run), `hmac` (the random key that signs calendar links, alert sign-up forms and contributor values, and keys the hashes of alerts and contributors), `enquiry_sweep` (when the cleanup last ran), `geocode_last` (time of the last geocoder request), `ua_host` (site host for the geocoder header), `office_hash` and `office_point` (the office address and its point), `index_version` (a token that every index write replaces) and `facets_<hash>` (cached option lists of the auto filters, kept at most one day) and `placed:site` (the cached list of site front page spots, five minutes).
 
 ## Index updates
@@ -651,6 +709,7 @@ The plugin also keeps these kv keys while installed: `review_dash_path` (the pag
 - A contributor may send 10 suggestions a day and an entry takes 10; 3 new entries a contributor and 50 for the site a day. A run payload is at most 4096 bytes.
 - Reviews: 3 reviews a day for one address, 20 for one entry, 20 for one network and `reviews_per_visitor_day` (default 3) for one visitor; 300 a day for the whole site when the host gives no visitor key. Reports: 10 a day for one address and 10 for one visitor. A confirmed review text is 1 to 4000 characters; the block lists at most 50 reviews and the func output stays under 56 KiB (the host cap is 64 KiB), the rest is counted as `more`. The Reviews and Reports tabs show 50 rows a page.
 - Posts: 20 a contributor and 300 for the site a day; the plugin queues at most 55 creates and 190 updates an hour, and a post holds at most 12,000 bytes. A post waits at most about 2.5 minutes for the run before it moves to Waiting for you.
+- Credit plans: 10 credit checkouts a contributor a day, 100 credits a grant at most, 20 featured updates a five-minute run; the Credits and sales list shows 50 sales a page and its CSV holds at most 5000 rows and 700 KiB.
 - Prices are read as whole units with up to two decimals, from 0 to under 10^12; anything else is stored as empty.
 
 ## Contract

@@ -761,3 +761,62 @@ The manifest has 75 settings after this part (73 before).
 6. `allowance` is the seam where the packages part adds its credit check; here it never refuses.
 7. Deleting an account cascades its claims and posts; the expiry row stays, so the entry still expires.
 8. Sections 1 to 23 keep their names.
+
+## 25. Credit plans and the credit ledger
+
+Phase `packages`; these rows add to sections 5, 6, 7, 10, 11 and 12 and follow the words of sections 20 and 22 ("entry", "contributor", "credit", "plan"). A contributor buys credits through hosted Stripe Checkout, Stripe's webhook grants them once, and a new post or a renewal spends one. The plugin never sees a card. No permission is added. Rows copied from the kit contract carry their value unchanged; rows marked "addition" were made by this part. Sections stay 8 of 8, query keys 16 of 16 and cookies 1 of 8.
+
+### Routes
+
+The manifest has 57 routes after this part (no new route).
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `POST /checkout` (addition) | form `cplan` (credit plan id), optional `addon`, `b`, `c` | packages | the shipped route of section 22; a form with `cplan` buys credits, every other form holds a spot unchanged. Amount, currency and credits come from the plan row, never from the form; 10 purchases a contributor a day |
+| `GET /checkout/return` (addition) | query `s` (the sale id) with `b`, `x` | packages | changes nothing: answers `303` to the page of `b` with a `credits_paid` view, or a `credits_cancel` view when `x` is `1` |
+| `POST /stripe/webhook` (addition) | a `client_reference_id` that starts with `lcr-` | packages | the shipped route; the same four `checkout.session.*` events; a credits session grants once and any other event answers `ignored` |
+| `GET /admin/plans` (addition) | `kind=credits` | packages | owner only; the credit plans with how many were sold, this month's takings per currency, the live and featured entry counts, `stripe_ready`, `test_mode` |
+| `POST /admin/plans` (addition) | `kind=credits`, `{"plan": {...}}` or `{"delete": id}` | packages | owner only; creates (id 0), updates or soft-deletes a credit plan |
+| `GET /admin/placements` (addition) | `kind=credits`, `page` | packages | owner only; one page of sales: no contributor id, no email, no payment reference |
+| `GET /admin/placements.csv` (addition) | `kind=credits` | packages | owner only; the sales for the books, with the payment reference; no contributor id |
+| `POST /admin/contributors/{id}/{action}` (addition) | `remove_credits` | packages | owner only; sets the contributor's unused credits to 0 and writes one negative `removed` row per grant; spent credits stay spent |
+| `POST /c/entry/{id}/{action}` (addition) | `feature` (one feature credit) | packages | a manager of a live entry that has an `lst_entry_expiry` row; spends one feature credit and answers `entry_featuring`, or `no_feature_credit`; the featured update is queued by the `placements` job |
+
+### Settings
+
+The manifest has 78 settings after this part (75 before).
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| setting `free_first_entry` | bool, default off | packages | a contributor's first entry needs no credit |
+| setting `stripe_tax` | bool, default off | packages | `automatic_tax[enabled]` on a credits Checkout Session |
+| setting `stripe_invoices` | bool, default off | packages | `invoice_creation[enabled]` on a credits Checkout Session |
+
+### Sections, status words
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| `placement_plans` prop `kind` value `credits` | plans that sell entry credits | packages | the same section type sells credits instead of spots (the host allows 8 section types); the plans, an optional featured upgrade, the contributor's credits left, the leave, paid and cancel panels; no card field, no script |
+| view keys of a credits block | `credit_plans`, `balance`, `leave`, `free_first`, `signed_out`, `message`, `kind`, `action`, `b`, `c` | packages | `balance` and the forms only for a signed-in contributor |
+| view kinds of `t` (addition) | `leave_credits`, `credits_paid`, `credits_cancel` | packages | the value of the view is the sale id; the leave address is shown only for the contributor's own open sale |
+| status words of `t` (addition) | `entry_featuring`, `no_feature_credit` | packages | keys of the `text` prop of the dashboard; the dashboard action is `act_feature` |
+| `contributor_dashboard` entries table (addition) | a Feature button on a live entry while the contributor has a feature credit | packages | no new mode |
+
+### Tables (migration `107_credits.sql`)
+
+| Name | Value | Phase | Notes |
+|---|---|---|---|
+| table `lst_credits` (migration `107_credits.sql`) | ledger: contributor, delta, reason, placement or plan ref | packages | one row per movement; a sale is a `purchase` row that becomes the grant when Stripe confirms the payment; a spend is a negative row; no card data, address or email |
+| `lst_credit_plans` (addition) | `id`, `title`, `price_minor`, `currency`, `credits`, `days`, `featured_days`, `active`, `sort`, `created_at`, `updated_at`, `deleted_at` | packages | soft-deleted; `credits` or `featured_days` is above 0 |
+| Stripe metadata `credit_id` | set on a credits Checkout Session beside the shipped `placement_id` | packages | the sale's row id; `client_reference_id` is `lcr-<id>` |
+
+### Notes
+
+1. Credits are required only while an active, undeleted plan with entry credits exists. Without one, a post and a renewal behave as before this part and the ledger is not written.
+2. Spend, give-back and removal are each one statement, so a credit moves once: two spenders of one last credit give one success and one `no_allowance`. A spend is given back once when the post or renewal is not queued, and when the owner rejects a held post.
+3. An edit of a live entry spends nothing. The days of the spent credit's plan become the days of the post.
+4. Featured effects never write an entry: a spend with featured days queues one update of `featured` and `featured_until` through `lst_pending`, which `publish_entries` publishes under the owner's rule; an update that clears `featured` follows when the last date has passed.
+5. The webhook handles the four events of section 22 only. A refund is not an event this plugin acts on: the owner removes the buyer's unused credits by hand.
+6. Credits lapse 12 months after the payment (the free credit after the grant). The books are kept 7 years.
+7. Every ledger statement takes the clock from the plugin (a bound timestamp), never from SQL `now()`.
+8. Sections 1 to 24 keep their names.

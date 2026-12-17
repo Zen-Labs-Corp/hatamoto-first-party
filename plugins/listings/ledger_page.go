@@ -11,7 +11,7 @@ import (
 )
 
 // isLedgerBlock is a placement_plans block with the prop kind "credits": it
-// sells credit plans instead of featured spots (jobs contract section 4).
+// sells credit plans instead of featured spots (kit contract section 4).
 func isLedgerBlock(b sdk.Block) bool {
 	return b.Type == plansType && paramText(b.Content["kind"]) == "credits"
 }

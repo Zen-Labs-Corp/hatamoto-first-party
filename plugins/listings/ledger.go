@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// The credit ledger (jobs contract section 6): lst_credits holds one row per
+// The credit ledger (kit contract section 6): lst_credits holds one row per
 // movement. A grant is a positive delta with remaining credits, a spend is a
 // negative delta, a give-back or a removal says so in reason. Every statement
 // here is one writable CTE, so a credit moves at most once whatever the

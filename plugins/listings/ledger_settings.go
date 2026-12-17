@@ -1,6 +1,6 @@
 package main
 
-// ledgerSettings are the credit plan settings (jobs contract section 6).
+// ledgerSettings are the credit plan settings (kit contract section 6).
 type ledgerSettings struct {
 	FreeFirstEntry bool // free_first_entry: a contributor's first entry needs no credit
 	StripeTax      bool // stripe_tax: automatic_tax on credits Checkout
