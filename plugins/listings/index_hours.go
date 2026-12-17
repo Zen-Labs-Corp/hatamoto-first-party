@@ -7,6 +7,20 @@ import (
 
 const maxHoursRows = 14
 
+// dayKeys are the short day names the hours attribute is written with, Monday first.
+var dayKeys = []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
+
+// dayKey maps an exact short key ("mon") or an exact full name ("Monday") to the short key.
+// Strict on purpose: "Mon" or "mo" are not taken (the grid would not hand them back unchanged).
+func dayKey(s string) (string, bool) {
+	for i := range dayKeys {
+		if s == dayKeys[i] || s == dayNames[i] {
+			return dayKeys[i], true
+		}
+	}
+	return "", false
+}
+
 var (
 	dayNames = []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
 	opensRe  = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
