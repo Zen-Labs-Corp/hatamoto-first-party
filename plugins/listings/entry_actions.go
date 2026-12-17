@@ -24,6 +24,7 @@ func entryAction(id, action string) sessionAction {
 			return unavailableReply()
 		}
 		s := loadSettings()
+		var spendID int64
 		attrs := map[string]any{}
 		done := "entry_closing"
 		if action == "close" {
@@ -35,7 +36,8 @@ func entryAction(id, action string) sessionAction {
 			if x.Reopen == "" {
 				return msgBack(key, b, "gone")
 			}
-			if _, ok := spendAllowance(c.ID, "renew", id, 0); !ok {
+			var ok bool
+			if spendID, ok = spendAllowance(c.ID, "renew", id, 0); !ok {
 				return msgBack(key, b, "no_allowance")
 			}
 			attrs[validThroughAttr] = renewDate(now(), x.EndsAt, x.Days)
@@ -44,8 +46,10 @@ func entryAction(id, action string) sessionAction {
 		}
 		switch err := queueUpdate(&c.ID, id, x.Schema, "-", action, attrs); {
 		case errors.Is(err, errBusy):
+			ledgerGiveBack(spendID)
 			return msgBack(key, b, "busy")
 		case err != nil:
+			ledgerGiveBack(spendID)
 			return unavailableReply()
 		}
 		return msgBack(key, b, done)

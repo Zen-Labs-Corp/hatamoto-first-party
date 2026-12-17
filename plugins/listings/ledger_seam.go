@@ -77,3 +77,14 @@ func ledgerAllowance(cid int64, kind, entityID string, pendingID int64, at time.
 	}
 	return sp.ID, true
 }
+
+// ledgerGiveBack returns the credit of a spend whose action did not go
+// through. A failure is logged and the caller's reply stays as it was.
+func ledgerGiveBack(spendID int64) {
+	if spendID <= 0 {
+		return
+	}
+	if _, err := ledgerReturn(spendID, now()); err != nil {
+		logID("listings credit not given back", strconv.FormatInt(spendID, 10))
+	}
+}

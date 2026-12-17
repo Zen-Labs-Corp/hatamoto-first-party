@@ -153,7 +153,12 @@ func postSend(key []byte, b back, c *contributor, form url.Values, sp postSpec) 
 	if reason == "" && row.Schema != suggestSchema {
 		reason = "not_covered" // the standing rule covers the listing type only; nothing is staged
 	}
-	if _, ok := spendAllowance(c.ID, "post", row.EntityID, id); !ok {
+	action := "post"
+	if row.Kind == "edit" {
+		action = "edit" // changes to a live entry spend nothing
+	}
+	spendID, ok := spendAllowance(c.ID, action, row.EntityID, id)
+	if !ok {
 		return msgBack(key, b, "no_allowance")
 	}
 	state, word := "queued", "post_queued"
@@ -162,10 +167,13 @@ func postSend(key []byte, b back, c *contributor, form url.Values, sp postSpec) 
 	}
 	switch err := sendPending(c.ID, id, kind, state, reason); {
 	case err == errBusy:
+		ledgerGiveBack(spendID)
 		return msgBack(key, b, "busy")
 	case err == errNoRows:
+		ledgerGiveBack(spendID)
 		return msgBack(key, b, "gone")
 	case err != nil:
+		ledgerGiveBack(spendID)
 		return unavailableReply()
 	}
 	return msgBack(key, b, word)
