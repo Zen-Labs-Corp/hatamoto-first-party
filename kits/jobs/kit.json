@@ -1221,8 +1221,8 @@
               },
               {
                 "attr": "benefits",
-                "kind": "textarea",
-                "label": "Benefits, one per line",
+                "kind": "multi",
+                "label": "Benefits, separated by commas",
                 "max": 12
               },
               {
