@@ -155,3 +155,47 @@ func TestPGLedgerGiveBackOnce(t *testing.T) {
 	}
 	ledgerGiveBack(0) // nothing was spent: nothing to return
 }
+
+func TestPGLedgerSeamRejectReturns(t *testing.T) {
+	p := newPostEnv(t, "all")
+	a, sid := pgClaimer(t, p.e, "a@example.com")
+	ledgerOffer(t, p.e)
+	ledgerGive(t, p.e, a, 30, "cs_reject")
+	id, v := p.create(t, sid, nil)
+	if v.M != "post_held" {
+		t.Fatalf("post answered %q, want it held", v.M)
+	}
+	if bal, _ := ledgerBalance(a, now()); bal.Entry != 0 {
+		t.Fatalf("balance after the post = %d", bal.Entry)
+	}
+	if res := postsAct(t, owner, id, "post_reject"); res.Status != 200 {
+		t.Fatalf("reject = %d %s", res.Status, res.Body)
+	}
+	if rows := spendRows(t, p.e, "reason = 'returned'"); rows != 1 {
+		t.Errorf("returned rows = %d, want 1", rows)
+	}
+	if bal, _ := ledgerBalance(a, now()); bal.Entry != 1 {
+		t.Errorf("balance after the reject = %d, want 1", bal.Entry)
+	}
+	if res := postsAct(t, owner, id, "post_reject"); res.Status != 409 {
+		t.Errorf("second reject = %d, want 409", res.Status)
+	}
+	if rows := spendRows(t, p.e, "reason = 'returned'"); rows != 1 {
+		t.Errorf("returned rows = %d after the second reject", rows)
+	}
+}
+
+func TestPGLedgerSeamRejectWithoutSpend(t *testing.T) {
+	p := newPostEnv(t, "all")
+	a, sid := pgClaimer(t, p.e, "a@example.com")
+	id, v := p.create(t, sid, nil) // no credit plan: nothing is spent
+	if v.M != "post_held" {
+		t.Fatalf("post answered %q", v.M)
+	}
+	if res := postsAct(t, owner, id, "post_reject"); res.Status != 200 {
+		t.Fatalf("reject = %d %s", res.Status, res.Body)
+	}
+	if rows := spendRows(t, p.e, "contributor_id = "+strconv.FormatInt(a, 10)); rows != 0 {
+		t.Errorf("a reject without a spend wrote %d ledger rows", rows)
+	}
+}

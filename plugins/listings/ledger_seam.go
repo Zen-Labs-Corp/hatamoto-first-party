@@ -88,3 +88,17 @@ func ledgerGiveBack(spendID int64) {
 		logID("listings credit not given back", strconv.FormatInt(spendID, 10))
 	}
 }
+
+// ledgerPendingSpendSQL finds the entry spend of a post (pending id $1).
+const ledgerPendingSpendSQL = `SELECT coalesce((SELECT to_jsonb(id) FROM lst_credits WHERE pending_id = $1::bigint AND reason = 'entry' AND delta < 0 ORDER BY id DESC LIMIT 1), 'null'::jsonb)`
+
+// ledgerReturnForPending gives back the entry credit spent on a post the
+// owner rejected, once. A post without a spend returns false. Renewals spend
+// with no pending id and are not given back.
+func ledgerReturnForPending(pendingID int64, at time.Time) (bool, error) {
+	var spend *int64
+	if err := dbJSON(ledgerPendingSpendSQL, &spend, pendingID); err != nil || spend == nil {
+		return false, err
+	}
+	return ledgerReturn(*spend, at)
+}
