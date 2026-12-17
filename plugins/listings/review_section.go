@@ -38,6 +38,7 @@ func fillReviews(blocks []sdk.Block) {
 		if doc, ok := reviewsDoc(reviewsEntry(id)).(map[string]any); ok {
 			doc["id"] = id
 			if truthyProp(b.Content["claim"]) {
+				doc["claim"] = true
 				doc["claimed"] = entryClaimed(id)
 			}
 			blocks[i].Content = withLst(b.Content, doc)

@@ -182,6 +182,9 @@ func renderReviewsClaimed(t *testing.T, content map[string]any, claimed bool) st
 	if claimed {
 		m["claimed"] = true
 	}
+	if truthyProp(content["claim"]) {
+		m["claim"] = true
+	}
 	c := map[string]any{"lst": m}
 	for k, v := range content {
 		c[k] = v

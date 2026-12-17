@@ -51,6 +51,25 @@ func TestFillReviewsNotClaimed(t *testing.T) {
 	}
 }
 
+func TestFillReviewsClaimPropOnlyTruthy(t *testing.T) {
+	for _, prop := range []any{"false", "0", "no", false, ""} {
+		h := claimHost(t, "false")
+		lst := fillOne(map[string]any{"entry": "e1", "claim": prop})
+		if _, ok := lst["claim"]; ok || claimCalls(h) != 0 {
+			t.Errorf("claim %#v: lst = %+v", prop, lst)
+		}
+		if out := renderSection(t, "listing_reviews", map[string]any{"lst": lst, "claim": prop}); strings.Contains(out, "lst-claim") {
+			t.Errorf("claim %#v printed claim markup: %s", prop, out)
+		}
+	}
+	for _, prop := range []any{true, "true", "1"} {
+		claimHost(t, "false")
+		if lst := fillOne(map[string]any{"entry": "e1", "claim": prop}); lst["claim"] != true {
+			t.Errorf("claim %#v: lst = %+v", prop, lst)
+		}
+	}
+}
+
 func TestFillReviewsNoClaimProp(t *testing.T) {
 	h := claimHost(t, "true")
 	lst := fillOne(map[string]any{"entry": "e1"})
