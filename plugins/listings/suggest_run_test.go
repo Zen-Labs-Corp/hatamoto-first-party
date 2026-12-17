@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"net/url"
 	"reflect"
 	"strconv"
 	"strings"
@@ -164,6 +165,27 @@ func TestNormalStoredAttrs(t *testing.T) {
 	rows := once["hours"].([]any)
 	if rows[0].(map[string]any)["day"] != "sun" || rows[1] != "odd" || rows[2].(map[string]any)["day"] != "Mon" {
 		t.Errorf("hours = %v", rows)
+	}
+}
+
+func TestNormalStoredAttrsCapsAddress(t *testing.T) {
+	s := defaultSettings()
+	long := strings.Repeat("é", 150)
+	got := normalStoredAttrs(s, map[string]any{"address_line": long})["address_line"].(string)
+	if n := len([]rune(got)); n != maxSubmitAddress {
+		t.Errorf("address has %d runes, want %d", n, maxSubmitAddress)
+	}
+}
+
+func TestReadSuggestHoursRefuses2400(t *testing.T) {
+	form := func(closes string) url.Values {
+		return url.Values{"hours_0_opens": {"09:00"}, "hours_0_closes": {closes}}
+	}
+	if _, ok := readSuggestHours(form("24:00"), nil); ok {
+		t.Error("24:00 closing accepted")
+	}
+	if _, ok := readSuggestHours(form("00:00"), nil); !ok {
+		t.Error("00:00 closing refused")
 	}
 }
 

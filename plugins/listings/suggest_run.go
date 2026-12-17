@@ -207,7 +207,7 @@ func submitKeys(s settings) []string {
 }
 
 // normalStoredAttrs rewrites shapes older versions stored: the area id as a
-// one-element list and hours days as mon..sun. Pure, idempotent, never
+// one-element list, hours days as mon..sun and an address cut to its limit. Pure, idempotent, never
 // changes f.
 func normalStoredAttrs(s settings, f map[string]any) map[string]any {
 	out := maps.Clone(f)
@@ -216,6 +216,9 @@ func normalStoredAttrs(s settings, f map[string]any) map[string]any {
 	}
 	if a, ok := out[s.attr("area_attr")].(string); ok {
 		out[s.attr("area_attr")] = []any{a}
+	}
+	if a, ok := out[s.attr("address_line_attr")].(string); ok {
+		out[s.attr("address_line_attr")] = capRunes(a, maxSubmitAddress)
 	}
 	if list, ok := out[s.attr("hours_attr")].([]any); ok {
 		rows := make([]any, len(list))
