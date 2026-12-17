@@ -1,6 +1,6 @@
 {
   "name": "directory",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.33",
   "title": "Local directory",
@@ -14,7 +14,7 @@
   "plugins": [
     {
       "name": "listings",
-      "range": ">=0.12.1 <1.0.0",
+      "range": ">=0.14.1 <1.0.0",
       "grant": "all"
     },
     {
@@ -463,7 +463,11 @@
         {
           "type": "placed_entries",
           "props": {
-            "scope": "home"
+            "scope": "home",
+            "text": {
+              "ranking": "How results are ranked",
+              "ranking_path": "/ranking"
+            }
           }
         },
         {

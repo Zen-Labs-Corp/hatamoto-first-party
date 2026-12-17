@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2
+
+- Place pages show the reviews, the review form, the links to the review policy and the content
+  rules, and the claim link. They come from `listings` 0.14.1; no kit page changed.
+- The featured row on the home page links "How results are ranked" (`/ranking`) while a spot exists.
+- Needs `listings` 0.14.1 or later and the `hinata` theme 0.4.1 or later.
+
 ## 0.1.1
 
 - New page Saved searches at `/alerts`, holding the `listing_alerts` section. `listings` reads the
