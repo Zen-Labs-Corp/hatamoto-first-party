@@ -1100,7 +1100,33 @@
               {
                 "attr": "category",
                 "kind": "select",
-                "label": "Category"
+                "label": "Category",
+                "options": [
+                  {
+                    "value": "design",
+                    "label": "Design"
+                  },
+                  {
+                    "value": "product",
+                    "label": "Product"
+                  },
+                  {
+                    "value": "engineering",
+                    "label": "Engineering"
+                  },
+                  {
+                    "value": "research",
+                    "label": "Research"
+                  },
+                  {
+                    "value": "content",
+                    "label": "Content"
+                  },
+                  {
+                    "value": "marketing",
+                    "label": "Marketing"
+                  }
+                ]
               },
               {
                 "attr": "seniority",

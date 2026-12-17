@@ -182,6 +182,7 @@ p=$(jq -r '
   (if prop("post-a-job"; "placement_plans"; "kind") == "credits" then empty else "post-a-job credits" end),
   (if prop("post-a-job"; "listing_submit"; "days_attr") == "valid_through" and prop("post-a-job"; "listing_submit"; "fixed") == {"status":"open"} then empty else "post-a-job submit props" end),
   (if [prop("post-a-job"; "listing_submit"; "fields")[] | select(.attr == "salary_min") | .required] == [true] then empty else "salary_min must be required" end),
+  (if [(prop("post-a-job"; "listing_submit"; "fields") // [])[] | select(.kind == "select" and ((.options // []) | length) == 0)] == [] then empty else "listing_submit select without options" end),
   (if prop("employers"; "contributor_dashboard"; "mode") == "dashboard" and ([prop("employers"; "contributor_dashboard"; "stages")[].id] == ["new","shortlisted","interview","declined","hired"]) then empty else "employers dashboard" end),
   (if prop("pricing"; "placement_plans"; "kind") == "credits" then empty else "pricing credits" end),
   (if types("job-alerts") | index("listing_alerts") then empty else "job-alerts block" end),

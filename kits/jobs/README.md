@@ -62,7 +62,8 @@ On the command line these are `--grant listings:forms.files.link,listings:client
 2. Create your packages and prices in Credits and sales. A start set: a single post for 30 days, a
    pack of 3 posts, and a featured upgrade. The prices are yours.
 3. Edit the Category list of the Job type (Content > Job > category) so it names your own fields of
-   work. Do this before the next step.
+   work. Then make the same change in the post form's Category options (Pages > Post a job) and in
+   the Home category links (Pages > Home, Browse by category). Do this before the next step.
 4. Approve the automatic posting rule under Plugins > listings > Automatic updates. You sign in
    again to confirm. Approve it again after any edit of the Job type, and after you upgrade
    `listings`.
