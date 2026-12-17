@@ -1,0 +1,1449 @@
+{
+  "name": "jobs",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.33",
+  "title": "Jobs",
+  "description": "Turns this site into a niche job board: job pages, search, applications with CV, paid posting packages and job alerts.",
+  "requires": [
+    "kit.forms",
+    "plugin.page-sections"
+  ],
+  "plugins": [
+    {
+      "name": "listings",
+      "range": ">=0.14.0 <1.0.0",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "share-buttons",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "hinata",
+      "range": ">=0.2.0 <1.0.0",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "listing",
+      "name": "Jobs",
+      "settings": {
+        "url_pattern": "/jobs/{slug}"
+      },
+      "schema": {
+        "type": "object",
+        "title": "Job",
+        "description": "A job posted on the board.",
+        "required": [
+          "status",
+          "employment_type",
+          "salary_min",
+          "salary_currency",
+          "salary_period"
+        ],
+        "x-schema-org-type": "JobPosting",
+        "x-hm-order": [
+          "status",
+          "featured",
+          "featured_until",
+          "valid_through",
+          "company_name",
+          "company",
+          "location",
+          "country",
+          "workplace",
+          "remote_regions",
+          "employment_type",
+          "category",
+          "seniority",
+          "salary_min",
+          "salary_max",
+          "salary_currency",
+          "salary_period",
+          "apply_mode",
+          "apply_url",
+          "body",
+          "benefits",
+          "visa_sponsorship"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "x-hm-group": "Status",
+            "enum": [
+              "open",
+              "closed",
+              "filled"
+            ],
+            "default": "open"
+          },
+          "featured": {
+            "type": "boolean",
+            "title": "Featured",
+            "default": false,
+            "x-hm-group": "Status"
+          },
+          "featured_until": {
+            "type": "string",
+            "title": "Featured until",
+            "x-hm-group": "Status",
+            "format": "date"
+          },
+          "valid_through": {
+            "type": "string",
+            "title": "Valid through",
+            "x-hm-group": "Status",
+            "format": "date",
+            "x-schema-org-property": "validThrough"
+          },
+          "company_name": {
+            "type": "string",
+            "title": "Company name",
+            "x-hm-group": "Company",
+            "maxLength": 80
+          },
+          "company": {
+            "type": "array",
+            "title": "Company",
+            "description": "The company profile for this job.",
+            "items": {
+              "type": "string"
+            },
+            "x-entity-schema": "company",
+            "x-multiple": false,
+            "maxItems": 1,
+            "x-hm-group": "Company"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location",
+            "x-hm-group": "Location",
+            "maxLength": 80
+          },
+          "country": {
+            "type": "string",
+            "title": "Country",
+            "x-hm-group": "Location",
+            "description": "Two-letter ISO country code.",
+            "maxLength": 2
+          },
+          "workplace": {
+            "type": "string",
+            "title": "Workplace",
+            "x-hm-group": "Location",
+            "enum": [
+              "on_site",
+              "hybrid",
+              "remote"
+            ]
+          },
+          "remote_regions": {
+            "type": "array",
+            "title": "Remote regions",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "x-hm-group": "Location"
+          },
+          "employment_type": {
+            "type": "string",
+            "title": "Employment type",
+            "x-hm-group": "Job",
+            "enum": [
+              "FULL_TIME",
+              "PART_TIME",
+              "CONTRACTOR",
+              "TEMPORARY",
+              "INTERN"
+            ],
+            "x-schema-org-property": "employmentType"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "x-hm-group": "Job",
+            "enum": [
+              "design",
+              "product",
+              "engineering",
+              "research",
+              "content",
+              "marketing"
+            ],
+            "x-schema-org-property": "occupationalCategory"
+          },
+          "seniority": {
+            "type": "string",
+            "title": "Seniority",
+            "x-hm-group": "Job",
+            "enum": [
+              "junior",
+              "mid",
+              "senior",
+              "lead"
+            ]
+          },
+          "salary_min": {
+            "type": "number",
+            "title": "Salary minimum",
+            "minimum": 0,
+            "x-hm-group": "Pay"
+          },
+          "salary_max": {
+            "type": "number",
+            "title": "Salary maximum",
+            "minimum": 0,
+            "x-hm-group": "Pay"
+          },
+          "salary_currency": {
+            "type": "string",
+            "title": "Salary currency",
+            "x-hm-group": "Pay",
+            "maxLength": 3,
+            "default": "GBP"
+          },
+          "salary_period": {
+            "type": "string",
+            "title": "Salary period",
+            "x-hm-group": "Pay",
+            "enum": [
+              "YEAR",
+              "MONTH",
+              "DAY",
+              "HOUR"
+            ]
+          },
+          "apply_mode": {
+            "type": "string",
+            "title": "How to apply",
+            "x-hm-group": "Apply",
+            "enum": [
+              "on_site",
+              "link"
+            ],
+            "default": "on_site"
+          },
+          "apply_url": {
+            "type": "string",
+            "title": "Apply link",
+            "format": "uri"
+          },
+          "body": {
+            "type": "string",
+            "title": "Description",
+            "x-hm-group": "Job",
+            "x-hm-field": "richtext",
+            "x-schema-org-property": "description"
+          },
+          "benefits": {
+            "type": "array",
+            "title": "Benefits",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "x-hm-group": "Job",
+            "x-hm-field": "lines",
+            "x-schema-org-property": "jobBenefits"
+          },
+          "visa_sponsorship": {
+            "type": "boolean",
+            "title": "Visa sponsorship",
+            "x-hm-group": "Job"
+          }
+        }
+      }
+    },
+    {
+      "slug": "company",
+      "name": "Companies",
+      "settings": {
+        "url_pattern": "/companies/{slug}"
+      },
+      "schema": {
+        "type": "object",
+        "title": "Company",
+        "description": "A company that posts jobs.",
+        "x-schema-org-type": "Organization",
+        "x-hm-order": [
+          "logo",
+          "website",
+          "about",
+          "size",
+          "location"
+        ],
+        "properties": {
+          "logo": {
+            "type": "string",
+            "title": "Logo",
+            "x-hm-field": "image",
+            "x-schema-org-property": "logo",
+            "x-hm-group": "Company"
+          },
+          "website": {
+            "type": "string",
+            "title": "Website",
+            "format": "uri",
+            "x-schema-org-property": "url",
+            "x-hm-group": "Company"
+          },
+          "about": {
+            "type": "string",
+            "title": "About",
+            "x-hm-field": "textarea",
+            "x-schema-org-property": "description",
+            "x-hm-group": "Company"
+          },
+          "size": {
+            "type": "string",
+            "title": "Size",
+            "enum": [
+              "s1_10",
+              "s11_50",
+              "s51_200",
+              "s201_1000",
+              "s1000_plus"
+            ],
+            "x-hm-group": "Company"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location",
+            "maxLength": 80,
+            "x-hm-group": "Company"
+          }
+        }
+      }
+    }
+  ],
+  "forms": [
+    {
+      "slug": "listing-enquiry",
+      "name": "Job application",
+      "settings": {
+        "store_submissions": true,
+        "retention_days": 180,
+        "enable_captcha": false,
+        "confirmation_email": false,
+        "success_message": "Thank you. Your application has been sent.",
+        "no_ip": true
+      },
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false,
+          "position": 2
+        },
+        {
+          "id": "cv",
+          "type": "file",
+          "label": "CV",
+          "name": "cv",
+          "required": true,
+          "validation": {
+            "accept": [
+              "pdf",
+              "docx"
+            ],
+            "max_mb": 10
+          },
+          "position": 3
+        },
+        {
+          "id": "profile_url",
+          "type": "url",
+          "label": "Profile link",
+          "name": "profile_url",
+          "required": false,
+          "position": 4
+        },
+        {
+          "id": "note",
+          "type": "textarea",
+          "label": "Note",
+          "name": "note",
+          "required": false,
+          "position": 5
+        },
+        {
+          "id": "right_to_work",
+          "type": "select",
+          "label": "Right to work",
+          "name": "right_to_work",
+          "required": true,
+          "options": [
+            {
+              "label": "Yes",
+              "value": "yes"
+            },
+            {
+              "label": "I would need sponsorship",
+              "value": "sponsorship"
+            },
+            {
+              "label": "Not sure",
+              "value": "unsure"
+            }
+          ],
+          "position": 6
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree to share this application with the employer named on this job, kept for 180 days",
+          "name": "consent",
+          "required": true,
+          "link": "/candidate-privacy",
+          "position": 7
+        }
+      ]
+    },
+    {
+      "slug": "listing-report",
+      "name": "Report a job",
+      "settings": {
+        "store_submissions": true,
+        "retention_days": 365,
+        "enable_captcha": false,
+        "confirmation_email": false,
+        "success_message": "Thank you. We will look into it.",
+        "no_ip": true
+      },
+      "fields": [
+        {
+          "id": "path",
+          "type": "hidden",
+          "label": "Entry path",
+          "name": "path",
+          "required": false,
+          "hidden": {
+            "source": "param",
+            "param": "entry"
+          },
+          "position": 0
+        },
+        {
+          "id": "reason",
+          "type": "select",
+          "label": "What is wrong?",
+          "name": "reason",
+          "required": true,
+          "options": [
+            {
+              "label": "Misleading",
+              "value": "misleading"
+            },
+            {
+              "label": "Scam",
+              "value": "scam"
+            },
+            {
+              "label": "Discriminatory",
+              "value": "discriminatory"
+            },
+            {
+              "label": "Expired",
+              "value": "expired"
+            },
+            {
+              "label": "Something else",
+              "value": "other"
+            }
+          ],
+          "position": 1
+        },
+        {
+          "id": "details",
+          "type": "textarea",
+          "label": "Details",
+          "name": "details",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Your email",
+          "name": "email",
+          "required": false,
+          "position": 3
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact us",
+      "settings": {
+        "store_submissions": true,
+        "retention_days": 365,
+        "enable_captcha": false,
+        "confirmation_email": false,
+        "success_message": "Thank you. We will reply shortly.",
+        "no_ip": true
+      },
+      "fields": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": true,
+          "position": 2
+        },
+        {
+          "id": "consent",
+          "type": "consent",
+          "label": "I agree to be contacted about this request",
+          "name": "consent",
+          "required": true,
+          "link": "/privacy",
+          "position": 3
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "search_hero",
+          "props": {
+            "variant": "jobs",
+            "headline": "Find your next job",
+            "lede": "Search open roles by what you do and where you work.",
+            "action": "/jobs"
+          }
+        },
+        {
+          "type": "featured_entries",
+          "props": {
+            "heading": "Featured jobs",
+            "schema": "listing",
+            "attr": "featured",
+            "limit": 6,
+            "linkText": "All jobs",
+            "linkUrl": "/jobs"
+          }
+        },
+        {
+          "type": "listing_search",
+          "props": {
+            "filters": [],
+            "fixed": {
+              "status": [
+                "open"
+              ]
+            },
+            "sort": {
+              "options": [
+                "newest"
+              ],
+              "default": "newest"
+            },
+            "per_page": 10,
+            "text": {
+              "count": "{n} open jobs",
+              "count_one": "1 open job",
+              "none": "No open jobs yet."
+            }
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Browse by category",
+            "body": "<ul><li><a href=\"/jobs?f1=design\">Design</a></li><li><a href=\"/jobs?f1=product\">Product</a></li><li><a href=\"/jobs?f1=engineering\">Engineering</a></li><li><a href=\"/jobs?f1=research\">Research</a></li><li><a href=\"/jobs?f1=content\">Content</a></li><li><a href=\"/jobs?f1=marketing\">Marketing</a></li></ul>"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Get new jobs by email",
+            "subheadline": "Save a search and we send you new matches.",
+            "buttonText": "Set up job alerts",
+            "buttonUrl": "/job-alerts"
+          }
+        },
+        {
+          "type": "cta",
+          "props": {
+            "headline": "Hiring?",
+            "subheadline": "Post a job and manage applications in one place.",
+            "buttonText": "Post a job",
+            "buttonUrl": "/post-a-job"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "jobs",
+      "name": "Jobs",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "listing_search",
+          "props": {
+            "fixed": {
+              "status": [
+                "open"
+              ]
+            },
+            "sort": {
+              "options": [
+                "newest",
+                "oldest"
+              ],
+              "default": "newest"
+            },
+            "per_page": 20,
+            "q_attrs": [
+              "company_name",
+              "location"
+            ],
+            "filters": [
+              {
+                "key": "f1",
+                "attr": "category",
+                "label": "Category",
+                "any": "Any category",
+                "options": "auto"
+              },
+              {
+                "key": "f2",
+                "attr": "workplace",
+                "label": "Workplace",
+                "any": "Anywhere",
+                "options": [
+                  {
+                    "value": "on_site",
+                    "label": "On site"
+                  },
+                  {
+                    "value": "hybrid",
+                    "label": "Hybrid"
+                  },
+                  {
+                    "value": "remote",
+                    "label": "Remote"
+                  }
+                ]
+              },
+              {
+                "key": "f3",
+                "attr": "employment_type",
+                "label": "Type",
+                "any": "Any type",
+                "options": [
+                  {
+                    "value": "FULL_TIME",
+                    "label": "Full time"
+                  },
+                  {
+                    "value": "PART_TIME",
+                    "label": "Part time"
+                  },
+                  {
+                    "value": "CONTRACTOR",
+                    "label": "Contract"
+                  },
+                  {
+                    "value": "TEMPORARY",
+                    "label": "Temporary"
+                  },
+                  {
+                    "value": "INTERN",
+                    "label": "Internship"
+                  }
+                ]
+              },
+              {
+                "key": "f4",
+                "attr": "seniority",
+                "label": "Seniority",
+                "any": "Any level",
+                "options": [
+                  {
+                    "value": "junior",
+                    "label": "Junior"
+                  },
+                  {
+                    "value": "mid",
+                    "label": "Mid level"
+                  },
+                  {
+                    "value": "senior",
+                    "label": "Senior"
+                  },
+                  {
+                    "value": "lead",
+                    "label": "Lead"
+                  }
+                ]
+              },
+              {
+                "key": "f5",
+                "kind": "min",
+                "attr": "salary_min",
+                "label": "Salary at least",
+                "any": "Any salary",
+                "options": [
+                  20000,
+                  40000,
+                  60000,
+                  80000,
+                  100000
+                ]
+              }
+            ],
+            "labels": {
+              "open": {
+                "label": "Open",
+                "tone": "positive"
+              },
+              "closed": {
+                "label": "Closed",
+                "tone": "muted"
+              },
+              "filled": {
+                "label": "Filled",
+                "tone": "muted"
+              }
+            },
+            "text": {
+              "q_label": "Search jobs",
+              "count": "{n} jobs",
+              "count_one": "1 job",
+              "none": "No jobs match. Try:",
+              "alert": "Email me new jobs like these"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "slug": "remote-jobs",
+      "name": "Remote jobs",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "listing_search",
+          "props": {
+            "fixed": {
+              "status": [
+                "open"
+              ],
+              "workplace": [
+                "remote"
+              ]
+            },
+            "sort": {
+              "options": [
+                "newest",
+                "oldest"
+              ],
+              "default": "newest"
+            },
+            "per_page": 20,
+            "q_attrs": [
+              "company_name",
+              "location"
+            ],
+            "filters": [
+              {
+                "key": "f1",
+                "attr": "category",
+                "label": "Category",
+                "any": "Any category",
+                "options": "auto"
+              },
+              {
+                "key": "f3",
+                "attr": "employment_type",
+                "label": "Type",
+                "any": "Any type",
+                "options": [
+                  {
+                    "value": "FULL_TIME",
+                    "label": "Full time"
+                  },
+                  {
+                    "value": "PART_TIME",
+                    "label": "Part time"
+                  },
+                  {
+                    "value": "CONTRACTOR",
+                    "label": "Contract"
+                  },
+                  {
+                    "value": "TEMPORARY",
+                    "label": "Temporary"
+                  },
+                  {
+                    "value": "INTERN",
+                    "label": "Internship"
+                  }
+                ]
+              },
+              {
+                "key": "f4",
+                "attr": "seniority",
+                "label": "Seniority",
+                "any": "Any level",
+                "options": [
+                  {
+                    "value": "junior",
+                    "label": "Junior"
+                  },
+                  {
+                    "value": "mid",
+                    "label": "Mid level"
+                  },
+                  {
+                    "value": "senior",
+                    "label": "Senior"
+                  },
+                  {
+                    "value": "lead",
+                    "label": "Lead"
+                  }
+                ]
+              },
+              {
+                "key": "f5",
+                "kind": "min",
+                "attr": "salary_min",
+                "label": "Salary at least",
+                "any": "Any salary",
+                "options": [
+                  20000,
+                  40000,
+                  60000,
+                  80000,
+                  100000
+                ]
+              }
+            ],
+            "labels": {
+              "open": {
+                "label": "Open",
+                "tone": "positive"
+              },
+              "closed": {
+                "label": "Closed",
+                "tone": "muted"
+              },
+              "filled": {
+                "label": "Filled",
+                "tone": "muted"
+              }
+            },
+            "text": {
+              "q_label": "Search jobs",
+              "count": "{n} remote jobs",
+              "count_one": "1 remote job",
+              "none": "No jobs match. Try:",
+              "alert": "Email me new jobs like these"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "slug": "companies",
+      "name": "Companies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Companies",
+            "body": "<p>The companies hiring here. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "entry_list",
+          "props": {
+            "heading": "All companies",
+            "schema": "company",
+            "order": "title",
+            "limit": 48,
+            "showImage": true,
+            "showExcerpt": true
+          }
+        }
+      ]
+    },
+    {
+      "slug": "post-a-job",
+      "name": "Post a job",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Post a job",
+            "body": "<p>Choose a package, then fill in the job. Salary is required on every post. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "placement_plans",
+          "props": {
+            "kind": "credits"
+          }
+        },
+        {
+          "type": "listing_submit",
+          "props": {
+            "fixed": {
+              "status": "open"
+            },
+            "days_attr": "valid_through",
+            "signin_path": "/employers",
+            "text": {
+              "post_title": "Post a job",
+              "preview_title": "Check your job",
+              "save": "Preview",
+              "send_post": "Post job",
+              "edit_post": "Edit the job",
+              "post_queued": "Thanks. Your job goes live in a few minutes.",
+              "post_held": "Thanks. Your job goes live after we have checked it.",
+              "see_entries": "See your jobs",
+              "signin": "Sign in to post a job.",
+              "name": "Job title"
+            },
+            "fields": [
+              {
+                "attr": "company_name",
+                "kind": "text",
+                "label": "Company name",
+                "required": true,
+                "max": 80
+              },
+              {
+                "attr": "location",
+                "kind": "text",
+                "label": "Location",
+                "max": 80
+              },
+              {
+                "attr": "country",
+                "kind": "text",
+                "label": "Country (two-letter code)",
+                "max": 2
+              },
+              {
+                "attr": "workplace",
+                "kind": "select",
+                "label": "Workplace",
+                "options": [
+                  {
+                    "value": "on_site",
+                    "label": "On site"
+                  },
+                  {
+                    "value": "hybrid",
+                    "label": "Hybrid"
+                  },
+                  {
+                    "value": "remote",
+                    "label": "Remote"
+                  }
+                ]
+              },
+              {
+                "attr": "remote_regions",
+                "kind": "multi",
+                "label": "Remote regions",
+                "max": 10
+              },
+              {
+                "attr": "employment_type",
+                "kind": "select",
+                "label": "Employment type",
+                "required": true,
+                "options": [
+                  {
+                    "value": "FULL_TIME",
+                    "label": "Full time"
+                  },
+                  {
+                    "value": "PART_TIME",
+                    "label": "Part time"
+                  },
+                  {
+                    "value": "CONTRACTOR",
+                    "label": "Contract"
+                  },
+                  {
+                    "value": "TEMPORARY",
+                    "label": "Temporary"
+                  },
+                  {
+                    "value": "INTERN",
+                    "label": "Internship"
+                  }
+                ]
+              },
+              {
+                "attr": "category",
+                "kind": "select",
+                "label": "Category",
+                "options": [
+                  {
+                    "value": "design",
+                    "label": "Design"
+                  },
+                  {
+                    "value": "product",
+                    "label": "Product"
+                  },
+                  {
+                    "value": "engineering",
+                    "label": "Engineering"
+                  },
+                  {
+                    "value": "research",
+                    "label": "Research"
+                  },
+                  {
+                    "value": "content",
+                    "label": "Content"
+                  },
+                  {
+                    "value": "marketing",
+                    "label": "Marketing"
+                  }
+                ]
+              },
+              {
+                "attr": "seniority",
+                "kind": "select",
+                "label": "Seniority",
+                "options": [
+                  {
+                    "value": "junior",
+                    "label": "Junior"
+                  },
+                  {
+                    "value": "mid",
+                    "label": "Mid level"
+                  },
+                  {
+                    "value": "senior",
+                    "label": "Senior"
+                  },
+                  {
+                    "value": "lead",
+                    "label": "Lead"
+                  }
+                ]
+              },
+              {
+                "attr": "salary_min",
+                "kind": "number",
+                "label": "Salary from",
+                "required": true
+              },
+              {
+                "attr": "salary_max",
+                "kind": "number",
+                "label": "Salary to"
+              },
+              {
+                "attr": "salary_currency",
+                "kind": "text",
+                "label": "Currency (three letters)",
+                "required": true,
+                "max": 3
+              },
+              {
+                "attr": "salary_period",
+                "kind": "select",
+                "label": "Per",
+                "required": true,
+                "options": [
+                  {
+                    "value": "YEAR",
+                    "label": "Year"
+                  },
+                  {
+                    "value": "MONTH",
+                    "label": "Month"
+                  },
+                  {
+                    "value": "DAY",
+                    "label": "Day"
+                  },
+                  {
+                    "value": "HOUR",
+                    "label": "Hour"
+                  }
+                ]
+              },
+              {
+                "attr": "apply_mode",
+                "kind": "select",
+                "label": "How to apply",
+                "options": [
+                  {
+                    "value": "on_site",
+                    "label": "On this site, with a CV"
+                  },
+                  {
+                    "value": "link",
+                    "label": "On our own site"
+                  }
+                ]
+              },
+              {
+                "attr": "apply_url",
+                "kind": "url",
+                "label": "Apply link"
+              },
+              {
+                "attr": "body",
+                "kind": "textarea",
+                "label": "Description",
+                "required": true
+              },
+              {
+                "attr": "benefits",
+                "kind": "multi",
+                "label": "Benefits, separated by commas",
+                "max": 12
+              },
+              {
+                "attr": "visa_sponsorship",
+                "kind": "bool",
+                "label": "Visa sponsorship"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "slug": "post-done",
+      "name": "Job sent",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Thank you",
+            "body": "<p>Your job is in. A first job is checked before it goes live. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "employers",
+      "name": "Employers",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "contributor_dashboard",
+          "props": {
+            "mode": "dashboard",
+            "stages": [
+              {
+                "id": "new",
+                "label": "New"
+              },
+              {
+                "id": "shortlisted",
+                "label": "Shortlisted"
+              },
+              {
+                "id": "interview",
+                "label": "Interview"
+              },
+              {
+                "id": "declined",
+                "label": "Declined"
+              },
+              {
+                "id": "hired",
+                "label": "Hired"
+              }
+            ],
+            "submit_path": "/post-a-job"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "pricing",
+      "name": "Pricing",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Pricing",
+            "body": "<p>What a job post costs and what a featured post adds. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "placement_plans",
+          "props": {
+            "kind": "credits"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "job-alerts",
+      "name": "Job alerts",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Job alerts",
+            "body": "<p>Save a search on the Jobs page and get new matches by email. Manage your alerts here. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "listing_alerts",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About",
+            "body": "<p>Who runs this job board: [your name or company]. Which jobs it lists: [your field and region]. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact",
+            "body": "<p>Questions about a job or a post. Replace this text with your own.</p><p>[form slug=\"contact\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "report",
+      "name": "Report a job",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Report a job",
+            "body": "<p>Tell us what is wrong with a job post. Replace this text with your own.</p><p>[form slug=\"listing-report\"]</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "posting-terms",
+      "name": "Posting terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Posting terms",
+            "body": "<h3>Who may post?</h3><p>[ ]</p><h3>What may a post not contain?</h3><p>[ ]</p><h3>When do you remove a post?</h3><p>[ ]</p><h3>Refunds: when and how?</h3><p>[ ]</p><h3>How long does a post stay up?</h3><p>Until its Valid through date, set from the package. [ ]</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "candidate-privacy",
+      "name": "Candidate privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Candidate privacy",
+            "body": "<h3>Who receives an application?</h3><p>The employer of the job. [ ]</p><h3>What do you collect?</h3><p>The answers on the Job application form. [ ]</p><h3>How long is an application kept?</h3><p>The Job application form deletes it after 180 days. [ ]</p><h3>How does the employer get the CV?</h3><p>Through a link that expires after 7 days. Every download is logged. [ ]</p><h3>Which cookie is set?</h3><p>sid, only when an employer signs in. [ ]</p><h3>Who do I contact?</h3><p>[ ]</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy",
+            "body": "<h3>Who is responsible for your data?</h3><p>[ ]</p><h3>What does each form keep, and for how long?</h3><p>Contact and Report a job: 365 days. Job application: 180 days. No IP address is stored. [ ]</p><h3>Who handles payments?</h3><p>[ ]</p><h3>What do job alert emails involve?</h3><p>[ ]</p><h3>What are your rights, and who do you ask?</h3><p>[ ]</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "cookies",
+      "name": "Cookies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Cookies",
+            "body": "<h3>Which cookies does this site set?</h3><p>sid, the employer sign-in session. [ ] other cookies.</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Jobs",
+          "url": "/jobs"
+        },
+        {
+          "label": "Remote",
+          "url": "/remote-jobs"
+        },
+        {
+          "label": "Companies",
+          "url": "/companies"
+        },
+        {
+          "label": "Job alerts",
+          "url": "/job-alerts"
+        },
+        {
+          "label": "Pricing",
+          "url": "/pricing"
+        },
+        {
+          "label": "Employers",
+          "url": "/employers"
+        },
+        {
+          "label": "Post a job",
+          "url": "/post-a-job"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Pricing",
+          "url": "/pricing"
+        },
+        {
+          "label": "Employers",
+          "url": "/employers"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Report a job",
+          "url": "/report"
+        },
+        {
+          "label": "Posting terms",
+          "url": "/posting-terms"
+        },
+        {
+          "label": "Candidate privacy",
+          "url": "/candidate-privacy"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Cookies",
+          "url": "/cookies"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}

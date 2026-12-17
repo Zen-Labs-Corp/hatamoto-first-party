@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# check-contract.sh: acceptance of kits/jobs/CONTRACT.md, listing.schema.json, company.schema.json and forms.json.
+# check-contract.sh: acceptance of kits/jobs/CONTRACT.md, listing.schema.json, company.schema.json and forms.json,
+# and of kit.json and README.md against those sources.
 # Usage: bash kits/jobs/check-contract.sh   (env HATAMOTO_BIN as scripts/check-kit.sh)
 # A2 and A3 run the real checkers (scripts/check-kit.sh on a throwaway kit) and need no change when core's rules move.
 set -euo pipefail
@@ -11,6 +12,7 @@ c=$d/CONTRACT.md
 ls=$d/listing.schema.json
 cs=$d/company.schema.json
 f=$d/forms.json
+kj=$d/kit.json
 P=plugins/listings/plugin.json
 L=plugins/listings/CONTRACT.md
 fails=0
@@ -109,13 +111,14 @@ r=$(jq '.routes | length' "$P")
 [ $((n + r)) -le 64 ] || p="$p"$'\n'"routes $r + $n exceed 64"
 for m in $(col1 "$c" 6 | grep -oE '[0-9]{3}_[a-z_]+\.sql'); do
   [ "${m%%_*}" -ge 106 ] || p="$p"$'\n'"migration $m is below 106"
-  [ -e "plugins/listings/migrations/$m" ] && p="$p"$'\n'"migration $m already exists"
-  ls plugins/listings/migrations | grep -q "^${m%%_*}_" && p="$p"$'\n'"migration number ${m%%_*} is taken"
+  # a migration the contract names may have shipped since, under the same name; another file on its number is a clash
+  other=$(ls plugins/listings/migrations | grep "^${m%%_*}_" | grep -vxF "$m" || true)
+  [ -z "$other" ] || p="$p"$'\n'"migration number ${m%%_*} is taken by $other"
 done
 for a in status featured; do
   grep -qx "$a" <(names "$L" 12) || p="$p"$'\n'"default attr $a is not in listings section 12"
 done
-[ -z "$p" ] && ok A5 "no new section, key or cookie; sections known; $((n + r)) of 64 routes; migrations 106 and up" || bad A5 "${p#$'\n'}"
+[ -z "$p" ] && ok A5 "no new section, key or cookie; sections known; $((n + r)) of 64 routes; migrations 106 and up, none clashing" || bad A5 "${p#$'\n'}"
 
 # A6: the contract tables equal the JSON files
 p=""
@@ -135,6 +138,87 @@ while IFS='|' read -r slug cell; do
   [ -z "$k" ] || p="$p"$'\n'"section 3 $slug fields differ from forms.json:"$'\n'"$k"
 done < <(awk -F'|' '/^## /{on = ($0 ~ /^## 3\./)} on && /^\| `/ { s = $2; gsub(/[ `]/, "", s); print s "|" $3 }' "$c")
 [ -z "$p" ] && ok A6 "contract sections 2 and 3 match the schemas and forms.json" || bad A6 "${p#$'\n'}"
+
+# K1: kit.json schemas are the two flat files, in order
+if jq -e --slurpfile l "$ls" --slurpfile co "$cs" '.schemas == [$l[0], $co[0]]' "$kj" >/dev/null; then ok K1 "kit.json schemas equal the schema files"; else bad K1 "kit.json schemas differ from the listing and company schema files"; fi
+
+# K2: kit.json forms are forms.json, verbatim
+if jq -e --slurpfile fm "$f" '.forms == $fm[0]' "$kj" >/dev/null; then ok K2 "kit.json forms equal forms.json"; else bad K2 "kit.json forms differ from forms.json"; fi
+
+# K3: counts, slugs, requires, switches, grants, ranges, nothing a kit must not set
+p=$(jq -r '
+  (if (.plugins | length) == 4 and (.themes | length) == 1 and (.schemas | length) == 2 and (.pages | length) == 16 and (.forms | length) == 3 then empty else "counts" end),
+  (if .pages | map(.slug) == ["home","jobs","remote-jobs","companies","post-a-job","post-done","employers","pricing","job-alerts","about","contact","report","posting-terms","candidate-privacy","privacy","cookies"] then empty else "page slugs differ from the brief" end),
+  (if .requires == ["kit.forms","plugin.page-sections"] then empty else "requires" end),
+  (if .switches == {"homepage":"home"} then empty else "switches" end),
+  (if [.plugins[].grant] | all(. == "all") then empty else "a plugin grant is not all" end),
+  (if .plugins | map(.name) == ["listings","form-alerts","subscriber-sync","share-buttons"] then empty else "plugin names" end),
+  (if (.plugins[0].range | test("^>=0\\.[0-9]+\\.0 <1\\.0\\.0$")) and ([.plugins[1:][].range] | all(. == "^0.1")) then empty else "plugin ranges" end),
+  (if .themes == [{"name":"hinata","range":.themes[0].range,"activate":true}] and (.themes[0].range | test("^>=0\\.[0-9]+\\.0 <1\\.0\\.0$")) then empty else "theme" end),
+  (if (keys - ["name","version","kit","sdk","title","description","requires","plugins","themes","schemas","forms","pages","menus","switches"]) == [] then empty else "unexpected top-level key (sample entries, settings, theme_settings?)" end),
+  (if [.plugins[] | has("settings")] | any then "plugin settings in a kit" else empty end)' "$kj")
+[ -z "$p" ] && ok K3 "counts, slugs, requires, switches, grants, ranges" || bad K3 "$p"
+
+# K4: menus as contract section 5, each url a kit page
+p=$(jq -r '
+  (.pages | map("/" + .slug)) as $paths
+  | (if [.menus[] | select(.location == "header") | .items[].label] == ["Jobs","Remote","Companies","Job alerts","Pricing","Employers","Post a job"] then empty else "header labels" end),
+    (if [.menus[] | select(.location == "footer") | .items[].label] == ["About","Pricing","Employers","Contact","Report a job","Posting terms","Candidate privacy","Privacy","Cookies"] then empty else "footer labels" end),
+    (.menus[].items[] | select(.url as $u | $paths | index($u) | not) | "menu url is no kit page: " + .url)' "$kj")
+[ -z "$p" ] && ok K4 "menus: 7 header, 9 footer, every url a kit page" || bad K4 "$p"
+
+# K5: the sections and forms each page holds
+p=$(jq -r '
+  def types(s): [.pages[] | select(.slug == s) | .blocks[].type];
+  def prop(s; t; key): [.pages[] | select(.slug == s) | .blocks[] | select(.type == t) | .props[key]][0];
+  def has_body(s; w): [.pages[] | select(.slug == s) | .blocks[] | .props.body? // "" | select(contains(w))] | length > 0;
+  (if types("home") | index("search_hero") and index("featured_entries") and index("listing_search") then empty else "home blocks" end),
+  (if types("home") | map(select(. == "cta")) | length == 2 then empty else "home needs 2 cta" end),
+  (if prop("home"; "search_hero"; "variant") == "jobs" and prop("home"; "search_hero"; "action") == "/jobs" then empty else "home search_hero" end),
+  (if prop("home"; "listing_search"; "fixed") == {"status":["open"]} then empty else "home fixed status" end),
+  (if prop("jobs"; "listing_search"; "fixed") == {"status":["open"]} then empty else "jobs fixed" end),
+  (if prop("remote-jobs"; "listing_search"; "fixed") == {"status":["open"],"workplace":["remote"]} then empty else "remote-jobs fixed" end),
+  (if prop("companies"; "entry_list"; "schema") == "company" then empty else "companies entry_list" end),
+  (if prop("post-a-job"; "placement_plans"; "kind") == "credits" then empty else "post-a-job credits" end),
+  (if prop("post-a-job"; "listing_submit"; "days_attr") == "valid_through" and prop("post-a-job"; "listing_submit"; "fixed") == {"status":"open"} then empty else "post-a-job submit props" end),
+  (if [(prop("post-a-job"; "listing_submit"; "fields") // [])[] | select(.attr == "salary_min") | .required] == [true] then empty else "salary_min must be required" end),
+  (if [(prop("post-a-job"; "listing_submit"; "fields") // [])[] | select(.kind == "select" and ((.options // []) | length) == 0)] == [] then empty else "listing_submit select without options" end),
+  (if prop("employers"; "contributor_dashboard"; "mode") == "dashboard" and ([(prop("employers"; "contributor_dashboard"; "stages") // [])[].id] == ["new","shortlisted","interview","declined","hired"]) then empty else "employers dashboard" end),
+  (if prop("employers"; "contributor_dashboard"; "submit_path") == "/post-a-job" then empty else "employers submit_path" end),
+  (if prop("pricing"; "placement_plans"; "kind") == "credits" then empty else "pricing credits" end),
+  (if types("job-alerts") | index("listing_alerts") then empty else "job-alerts block" end),
+  (if has_body("contact"; "[form slug=\"contact\"]") then empty else "contact form" end),
+  (if has_body("report"; "[form slug=\"listing-report\"]") then empty else "report form" end),
+  (if has_body("cookies"; "sid") then empty else "cookies page names sid" end),
+  (if has_body("candidate-privacy"; "180") and has_body("candidate-privacy"; "7 days") then empty else "candidate-privacy facts" end),
+  (if [.pages[].blocks[].type | select(startswith("ext."))] | length == 0 then empty else "ext. block type" end)' "$kj")
+[ -z "$p" ] && ok K5 "page blocks and forms as the contract" || bad K5 "$p"
+
+# K6: the owner marker on the text and form pages
+p=$(jq -r '["companies","post-a-job","post-done","pricing","about","contact","report","posting-terms","candidate-privacy","privacy","cookies"][] as $s
+  | (.pages[] | select(.slug == $s)) as $pg
+  | select([$pg.blocks[].props.body? // ""] | join(" ") | contains("Replace this text with your own.") | not)
+  | "no owner marker on " + $s' "$kj")
+[ -z "$p" ] && ok K6 "owner marker on 11 pages" || bad K6 "$p"
+
+# K7: nothing a kit must not carry
+if jq -e '[.. | strings | select(test("<script|<svg|\\bselect \\*|\\binsert into\\b"; "i"))] | length == 0' "$kj" >/dev/null; then ok K7 "no script or SQL"; else bad K7 "script or SQL text in kit.json"; fi
+
+# R1: the README setup, the care permissions and the licence
+p=""
+[ "$(grep '^## ' $d/README.md | tr '\n' '|')" = "## What it creates|## What the owner ticks on the review screen|## Permissions|## After applying|## Data kept|## Updating an existing site|## Apply|" ] \
+  || p="README headings differ from the 7 expected sections"
+[ "$(awk '/^## After applying/{on=1;next} /^## /{on=0} on && /^[0-9]+\. /' $d/README.md | wc -l)" -eq 8 ] || p="$p"$'\n'"README After applying must hold 8 numbered steps"
+cat_line=$(awk '/^## After applying/{on=1;next} /^## /{on=0} on && /^[0-9]+\. / && /Category/ {print NR; exit}' $d/README.md)
+rule_line=$(awk '/^## After applying/{on=1;next} /^## /{on=0} on && /^[0-9]+\. / && /Automatic updates/ {print NR; exit}' $d/README.md)
+{ [ -n "$cat_line" ] && [ -n "$rule_line" ] && [ "$cat_line" -lt "$rule_line" ]; } || p="$p"$'\n'"README: the Category step must come before the Automatic updates step"
+for w in forms.files.link client.key site.scripts "Handle with care"; do
+  grep -qF "$w" $d/README.md || p="$p"$'\n'"README must name $w"
+done
+awk '/^## Data kept/{on=1;next} /^## /{on=0} on' $d/README.md | grep -q '180 days' && awk '/^## Data kept/{on=1;next} /^## /{on=0} on' $d/README.md | grep -q '7 days' \
+  || p="$p"$'\n'"README Data kept must mention 180 days and 7 days"
+cmp -s kits/directory/LICENSE $d/LICENSE || p="$p"$'\n'"LICENSE differs from kits/directory/LICENSE"
+[ -z "$p" ] && ok R1 "README sections, steps, care permissions, licence" || bad R1 "${p#$'\n'}"
 
 # no en or em dash, and no private path, in the contract sources
 files=("$d"/*)

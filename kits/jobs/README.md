@@ -1,0 +1,118 @@
+# jobs kit
+
+Sets a site up as a niche job board: visitors search open jobs, apply with a CV, and sign up for job
+alerts; employers buy posting credits, post a job and manage the people who applied. It uses the
+`listings` plugin, plus `form-alerts`, `subscriber-sync` and `share-buttons`, the `hinata` theme, two
+content types, three forms, 16 pages and a header and a footer menu. It needs a Hatamoto with the
+`kit.forms` and `plugin.page-sections` features (`sdk ^0.33`) and `listings` 0.14.0 or later. Some
+parts need a later `listings` release than 0.14.x: the `forms.files.link` permission, applicant
+responses (the stages in Employers) and the CV download links. Until then applications arrive
+without a CV link, and the 7 day link wording below does not apply yet. Plugin details: [listings](../../plugins/listings/README.md),
+[form-alerts](../../plugins/form-alerts/README.md),
+[subscriber-sync](../../plugins/subscriber-sync/README.md),
+[share-buttons](../../plugins/share-buttons/README.md).
+
+## What it creates
+
+- Content types Job (`listing`, addressed as `/jobs/<slug>`) and Company (`/companies/<slug>`). Their
+  fields are listed in [CONTRACT.md](CONTRACT.md).
+- Three forms: Job application (a CV as a pdf or docx file up to 10 MB, kept 180 days), Report a job
+  and Contact (both kept 365 days). None stores an IP address.
+- 16 pages:
+  - Home: a search box, featured jobs, open jobs, categories, and calls to action for job alerts
+    and for posting a job.
+  - Jobs, Remote jobs and Companies.
+  - Post a job, Job sent, Employers and Pricing, with the posting credits and the post form.
+  - Job alerts.
+  - About, Contact, Report a job, Posting terms, Candidate privacy, Privacy and Cookies. The
+    legal pages hold questions and blanks for you to fill in, not finished text.
+- Header menu: Jobs, Remote, Companies, Job alerts, Pricing, Employers, Post a job. Footer menu:
+  About, Pricing, Employers, Contact, Report a job, Posting terms, Candidate privacy, Privacy,
+  Cookies. A location that already holds a menu is kept: add the items by hand.
+- The four plugins and the `hinata` theme, from the registry.
+
+The search filters work on `listings` 0.14.x: category, workplace, employment type, seniority and
+a minimum salary. The Posted filter, a salary range match and a multi-value remote regions filter
+come with the later `listings` release.
+
+Not included: sample jobs or companies, plugin settings, packages and prices, payment keys and legal
+text.
+
+## What the owner ticks on the review screen
+
+- Use Home as the homepage.
+- Make `hinata` the active theme (a fresh site does this by itself).
+- `listings` declares `client.key` and `site.scripts`, and, from the later release, `forms.files.link`.
+  Those are your own ticks (see Permissions).
+- Comments on jobs stay off: the kit does not use them.
+
+## Permissions
+
+`grant: "all"` covers all four plugins. Every permission the review screen marks "Handle with care"
+stays a separate tick; the plugin READMEs list the rest.
+
+- `forms.files.link` (Handle with care, needs the later `listings` release): lets `listings` send links to files people upload in your
+  forms, here the CV, to the employer of the job. Each link expires after 7 days and every download
+  is logged on the submission.
+- `client.key`: `listings` uses it to limit sign-ups and alert requests per visitor. No address is
+  stored.
+- `site.scripts`: `listings` uses it only for the map, which this kit does not use. Leave it off.
+
+On the command line these are `--grant listings:forms.files.link,listings:client.key`.
+
+## After applying
+
+1. Add your Stripe keys and the webhook secret in the Listings settings, and set the currency, tax
+   and invoices you want. Use Stripe test mode first and switch to live keys once a test payment
+   works.
+2. Create your packages and prices in Credits and sales. A start set: a single post for 30 days, a
+   pack of 3 posts, and a featured upgrade. The prices are yours.
+3. Edit the Category list of the Job type (Content > Job > category) so it names your own fields of
+   work. Then make the same change in the post form's Category options (Pages > Post a job) and in
+   the Home category links (Pages > Home, Browse by category). Do this before the next step.
+4. Approve the automatic posting rule under Plugins > listings > Automatic updates. You sign in
+   again to confirm. Approve it again after any edit of the Job type, and after you upgrade
+   `listings`.
+5. Read and replace the four legal pages (Posting terms, Candidate privacy, Privacy, Cookies) and
+   About. Add your refund policy to the posting terms.
+6. Application retention is already set: the Job application form deletes answers after 180 days.
+   Change it only in that form's settings. There is nothing to do here.
+7. Choose the mail sender under Settings > Email. Sign-in links, application mail and job alerts all
+   go by email.
+8. Set your alerts channel in `form-alerts` and your newsletter keys in `subscriber-sync`.
+
+## Data kept
+
+| What | Why | Kept |
+|---|---|---|
+| Job application: name, email, phone, CV file, profile link, note, right to work, consent | the employer reads the application | 180 days |
+| Report a job: job address, reason, details, email | the owner follows up the report | 365 days |
+| Contact: name, email, message, consent | answering the message | 365 days |
+| CV download links (later `listings` release) | the employer opens the CV | each link expires after 7 days; every download is logged on the submission |
+| Employer accounts: email | sign in, posting, applications | until deleted on request, or 30 days after the last claim and sign-in are gone; an account that owns only closed jobs made from posts is deleted 24 months after its last activity (`contributor_retention_months`) |
+| Job posts and drafts (`lst_pending`): employer, values | the post preview, the Waiting for you view and publishing | finished posts 7 days after the decision; drafts and staged posts 30 days after the last change; posts waiting for you until decided |
+| Application records (`lst_enquiries`): ids only | link an application to its job | removed with the core submission |
+| Sessions (`sid` cookie) | keep an employer signed in | until `session_days` runs out (default 30) |
+| Job alerts: email, saved search | mail new jobs | an unconfirmed alert 7 days; an unsubscribed one at once; a confirmed one 14 days after an unanswered yearly confirmation mail (sent after 12 months) |
+| Credits ledger: grants, spends, amounts, Stripe references | credits left, the sales list and the books | 7 years, for accounting |
+| Responses (later `listings` release): stage and note per application | the employer sorts applicants | gone when the application is purged |
+| Entry expiry: job, end date | close and renew jobs | as long as the job exists |
+| Stripe event ids | ignore a replayed event | 90 days |
+
+Card details never reach the site. Application answers are stored in Hatamoto, not in the plugin. If
+a number here differs from a plugin README, the plugin README wins.
+
+## Updating an existing site
+
+Update the plugins and the theme first, then apply the kit again. Pages, forms, types and menus that
+already exist are kept as they are: only the missing ones are added.
+
+## Apply
+
+```
+hatamoto kit apply jobs                                       # fresh site
+hatamoto kit apply jobs --activate-theme --homepage \
+  --grant listings:forms.files.link,listings:client.key       # existing site
+```
+
+Add `--dry-run` to print the steps and change nothing. In the admin, the same is under Settings > Kits.
