@@ -16,6 +16,7 @@
 {{else if eq .kind "number"}}<label>{{.label}}{{if .required}} *{{end}} <input type="number" name="{{.name}}" value="{{.value}}" max="{{.max}}"></label>
 {{else if eq .kind "date"}}<label>{{.label}}{{if .required}} *{{end}} <input type="date" name="{{.name}}" value="{{.value}}"></label>
 {{else if eq .kind "url"}}<label>{{.label}}{{if .required}} *{{end}} <input type="url" name="{{.name}}" value="{{.value}}" maxlength="2048"></label>
+{{else if eq .kind "textarea"}}<label>{{.label}}{{if .required}} *{{end}} <input type="text" name="{{.name}}" value="{{.value}}" maxlength="{{.max}}" data-lst-textarea="1" data-lst-value="{{.value}}"></label>
 {{else}}<label>{{.label}}{{if .required}} *{{end}} <input type="text" name="{{.name}}" value="{{.value}}" maxlength="{{.max}}"></label>
 {{end}}{{end}}<input type="hidden" name="b" value="{{.b}}"><input type="hidden" name="c" value="{{.c}}"><input type="hidden" name="s" value="{{.s}}">{{with .p}}<input type="hidden" name="p" value="{{.}}">{{end}}
 <button type="submit" name="a" value="save">{{$w.save}}</button>

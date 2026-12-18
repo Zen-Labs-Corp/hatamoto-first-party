@@ -70,7 +70,7 @@ func TestFieldsPageForm(t *testing.T) {
 	out, _ := searchPage(dashCtx("", true, fieldsBlock()))
 	html := renderSection(t, "listing_submit", out.Blocks[0].Content)
 	for _, want := range []string{`action="/p/listings/c/submit"`, `name="name"`, `name="f_employment_type"`, `name="f_summary"`,
-		`name="f_body" value="" maxlength="5000"`, `name="f_salary_min"`, `type="number"`, `name="f_start_date"`, `type="date"`, `type="url"`,
+		`name="f_body" value="" maxlength="5000" data-lst-textarea="1" data-lst-value=""`, `name="f_salary_min"`, `type="number"`, `name="f_start_date"`, `type="date"`, `type="url"`,
 		`name="f_remote" value="1"`, `name="f_remote_regions"`, `Separate with commas`, `name="f_tags" value="b"`, `name="s"`, `name="a" value="save"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("html lacks %q", want)
@@ -104,6 +104,21 @@ func TestFieldsPagePreviewOwnDraftOnly(t *testing.T) {
 	html = renderSection(t, "listing_submit", out.Blocks[0].Content)
 	if strings.Contains(html, "lst-submit-preview") || strings.Contains(html, "Night baker") || !strings.Contains(html, `name="f_body"`) {
 		t.Errorf("another contributor's draft shows: %s", html)
+	}
+}
+
+// The long text input carries the saved value, paragraph breaks kept, in an
+// attribute the page script reads: a text input flattens newlines in value.
+func TestFieldsPageLongTextKeepsParagraphs(t *testing.T) {
+	_, key := fieldsHost(t, true, false)
+	tok := signView(key, view{K: "post", E: "5", X: now().Add(viewMsgTTL).Unix()})
+	out, _ := searchPage(dashCtx(tok, true, fieldsBlock()))
+	html := renderSection(t, "listing_submit", out.Blocks[0].Content)
+	if !strings.Contains(html, `data-lst-textarea="1" data-lst-value="One`) || !(strings.Contains(html, "One\n\nTwo&amp;") || strings.Contains(html, "One&#10;&#10;Two&amp;")) {
+		t.Errorf("html = %s", html)
+	}
+	if strings.Count(html, "data-lst-textarea") != 1 || strings.Contains(html, "<textarea") {
+		t.Errorf("only the textarea field is marked: %s", html)
 	}
 }
 
