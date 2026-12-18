@@ -85,7 +85,7 @@ Files `sections/<type>.html`, each defines `section-<type>`. A theme must not de
 |---|---|---|---|
 | `listing_search` | page section | search | filter form (GET to the same page), result list, pager; props `filters`, `fixed`, `sort`, `labels`, `per_page`, `text`, `similar_path` |
 | `listing_map` | page section or theme dispatch | map | prop or content `mode`: `results` (page section, reads the page query and `fixed`), `entry` (theme dispatch, content `{entry: <id>}`), `point` (office point from `office_address`); area precision draws a circle, never the exact point |
-| `listing_alerts` | page section | alerts | sign-up form and, with `t`, the manage view; props `labels`. Without `t` it shows the sign-up form for all entries (saved with an empty search path, so digests have no "and N more" link). A `t` of `sent`, `limit`, `gone` or `unavailable` shows that status message; an expired or unknown view token shows a link-expired message |
+| `listing_alerts` | page section | alerts | sign-up form and, with `t`, the manage view; props `labels`. Without `t` it shows the sign-up form for all entries (saved with an empty search path, so digests have no "and N more" link). A `t` of `sent`, `limit`, `gone`, `unavailable`, `confirmed` or `no_address` shows that status message; an expired or unknown view token shows a link-expired message |
 | `payment_estimate` | entry section, theme dispatch | blocks | content `{entry: <id>}` (pattern of stay-booking `room_from_price`); renders nothing without a price or for a `price_period` other than `none`; defaults from the func `payment` |
 | prop `filters` | list of `{key, attr, label, kind, options?, any?, schema?}` | search | `key` is one of `f1` to `f6`, `area`, `type`, `min`, `max`; `kind` is one of `select` (equal to the value), `range` (at least the value) or `bool` (true when the value is `1`); `min` and `max` always mean the price; `options` is a list of `{value, label}` or plain scalars; `any` is the label of the empty option; `schema` is the area content type (default `area`) |
 | prop `fixed` | object, attribute to value or list of values | search | e.g. `{"market": "sale"}`, `{"status": ["sold","let"]}` |
@@ -117,7 +117,7 @@ Files `sections/<type>.html`, each defines `section-<type>`. A theme must not de
 | `f5` | search pages | search | facet slot |
 | `f6` | search pages | search | facet slot |
 | `view` | search pages | search | `grid` (default) or `list`; the map phase appends `map` |
-| `t` | alerts page | alerts | view token: random 32 bytes, 30 minutes, scoped to one alert, stored hashed in `lst_alerts` (`view_token_hash`, `view_expires_at`), minted by `GET /alerts/confirm/{token}` or `GET /alerts/unsubscribe/{token}`; never the long-lived mail token |
+| `t` | alerts page | alerts | a status word (`sent`, `limit`, `gone`, `unavailable`, `confirmed`, `no_address`), a view token, or `stop-` plus a view token (the one-button unsubscribe view). The view token is random 32 bytes, 30 minutes, scoped to one alert, stored hashed in `lst_alerts` (`view_token_hash`, `view_expires_at`), minted by `GET /alerts/manage/{token}` or `GET /alerts/unsubscribe/{token}`; never the long-lived mail token |
 
 ## 7. Builder sources
 
@@ -151,11 +151,13 @@ Public routes are served at `/p/listings<path>` with `public: true`; wildcards a
 | Name | Value | Phase | Notes |
 |---|---|---|---|
 | `POST /alerts` | public | alerts | sign-up; limits by `addr_key`, `net_key` and the recipient email hash, section 11; sends the confirm mail |
-| `GET /alerts/confirm/{token}` | public | alerts | `{token}` is the mail token from the confirm mail; 303 to `alerts_path?t=<view token>`, no change to the alert (mints a fresh view token; mail scanners prefetch GET, and a scanner GET landing after the user's may expire the user's view token, accepted: the user reopens the mail link); the redirect on a public route needs a test on a 0.32 host |
+| `GET /alerts/confirm/{token}` | public | alerts | `{token}` is the mail token from the confirm or renewal mail; activates the alert at once (the same update as `POST /alerts/confirm`) and answers 303 to `alerts_path?t=confirmed`; 404 for an unknown token |
+| `GET /alerts/manage/{token}` | public | alerts | `{token}` is the mail token; 303 to `alerts_path?t=<view token>`, no change to the alert (mints a fresh view token; mail scanners prefetch GET, and a scanner GET landing after the user's may expire the user's view token, accepted: the user reopens the mail link); the manage view masks the email |
 | `POST /alerts/confirm` | public | alerts | form field `t` |
 | `POST /alerts/update` | public | alerts | field `t`; frequency only in 0.4.0 (a visitor saves a new search to change filters) |
-| `GET /alerts/unsubscribe/{token}` | public | alerts | `{token}` is the mail token from the mail body link; also the manage link in digests; 303 to `alerts_path?t=<view token>`, no change to the alert (mints a fresh view token; the scanner prefetch race above applies, accepted); the manage view masks the email |
-| `POST /alerts/unsubscribe` | public | alerts | field `t`, the view token, like the other alerts POST routes; form POST from the manage view; the unsubscribe link is in the mail body, and digests and renewals also send it as the `List-Unsubscribe` header when the site origin is https (no one-click header) |
+| `GET /alerts/unsubscribe/{token}` | public | alerts | `{token}` is the mail token from the Unsubscribe link of every mail, and of the manage link of mails sent before 0.16.1; 303 to `alerts_path?t=stop-<view token>`, no change to the alert (mints a fresh view token; the scanner prefetch race above applies, accepted); the page shows one Unsubscribe button and a link to the manage view |
+| `POST /alerts/unsubscribe/{token}` | public | alerts | the RFC 8058 one-click unsubscribe of a mail client; the mail token in the path is the proof and the body is not read (size cap only); deletes the alert and its sends and answers 200; 404 for an unknown token |
+| `POST /alerts/unsubscribe` | public | alerts | field `t`, the view token, like the other alerts POST routes; form POST from the one-button view and the manage view; digests and renewals send the unsubscribe link as the `List-Unsubscribe` header together with `List-Unsubscribe-Post: List-Unsubscribe=One-Click` when the site origin is https |
 | `GET /admin/status` | owner+editor | scaffold | |
 | `GET /admin/geocode` | owner+editor | map | |
 | `POST /admin/geocode/{id}` | owner+editor | map | |
@@ -245,7 +247,7 @@ These names are the ones to use.
 | `{id}.ics` and `GET /ics/{token}` | removed before release, no data model in the first version |
 | Leaflet routes | files under `assets/`, no route |
 | `address_attr` | `address_line_attr` |
-| `POST /alerts/unsubscribe/{token}` | `POST /alerts/unsubscribe`, field `t` |
+| `POST /alerts/unsubscribe/{token}` | `POST /alerts/unsubscribe`, field `t`; the path form came back in 0.16.1 as the one-click route of section 28 |
 
 ## 14. Enquiries additions
 
@@ -942,3 +944,15 @@ An entry of a profile type that has ended gets `{"@type": "WebPage", "url", "nam
 4. The profile is read from the type and the role attributes, not from the content type's schema or from settings: the plugin cannot read a schema (D1).
 5. The only vertical words in code are the role attribute names above and the schema.org type name `JobPosting`.
 6. Sections 1 to 26 keep their names.
+
+## 28. Alert links
+
+Decisions (0.16.1, a patch release that adds two routes and one text key):
+
+- D1. A mail link that changes data must survive a mail scanner that opens every link. The confirm link confirms when opened, because a wrongly confirmed alert is mailbox-local, rate limited and has a one-click unsubscribe in every later mail. Unsubscribe never deletes on GET: the body link opens a page with one button, and mail clients use the RFC 8058 POST.
+- D2. The page query keys stay at 16 of 16. The one-button view is reached as `t=stop-<view token>`, a third value form of the key `t`.
+- D3. The plugin stays generic. The words "entries" come from `defaultText`, and a kit sets its own words in the prop `text`. The one new key is `alert_all`, the alert title when no filter is chosen.
+- D4. The site name for mails is the `site.info` title, else the host of the site address, read once per run or request.
+- D5. A sign-up while the site address is empty answers `?t=no_address` and logs one line without the email address.
+
+The manifest has 63 routes after this part (61 before).

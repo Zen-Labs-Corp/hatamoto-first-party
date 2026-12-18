@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.1
+
+- Alert mails name the site in the subject ("<subject> - <site>") and in the body with its address. The name is the site title, else the site host.
+- "Manage alerts" and "Unsubscribe" are two links. `GET /alerts/manage/{token}` opens the manage view. `GET /alerts/unsubscribe/{token}` opens a page with one Unsubscribe button for that alert. Links in mails sent before keep working.
+- The confirm link confirms the alert when opened. Unsubscribe links still change nothing when opened, because mail scanners open links.
+- Digest and renewal mails on an https site carry `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. The new route `POST /alerts/unsubscribe/{token}` deletes the alert for the one-click unsubscribe of a mail client.
+- A sign-up while the site address is empty says so (`?t=no_address`) and logs a line for the owner.
+- New text key `alert_all` on `listing_search` and `listing_alerts` (default "All entries"): the alert title when no filter is chosen. Card images and alert mail photos have the entry name as alt text.
+- No new permission, setting, query key, cookie or migration. The manifest has 63 routes.
+
 ## 0.16.0
 
 - Search gains three filter kinds that work without JavaScript. `within_days` ("posted within") matches entries listed in the last N days, N one of the filter's own options (1 to 365). `range_at_least` (props `attr` and `attr_max`) matches an entry whose range reaches the chosen number: the upper attribute is at least that, or the lower one when there is no upper value. `multi` (static `options` only, on `f1` to `f6` or `type`) matches any of several listed values in one comma list, at most 8, on single and list attributes. Without JavaScript a multi filter is one select of combinations (add or remove one value a time).
