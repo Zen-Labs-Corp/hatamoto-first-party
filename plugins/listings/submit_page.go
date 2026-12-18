@@ -37,6 +37,8 @@ var submitText = map[string]string{
 	"see_entries": "See your entries", "field_missing": "Fill in %s.", "field_invalid": "Check %s and try again.",
 	"page_changed": "This form changed. Reload the page and try again.", "no_allowance": "You cannot send more entries right now.",
 	"comma_hint": "Separate with commas", "yes": "Yes", "no": "No",
+	// Empty until a kit or block sets them: nothing renders by default.
+	"step_form": "", "step_preview": "", "cost_note": "",
 }
 
 // submitStatusWords are the dashText words the section shows as a message.
@@ -181,7 +183,7 @@ func postPage(p sdk.PageContext, b sdk.Block, sp postSpec, key []byte, words map
 		return b, false
 	}
 	rememberPostPath(p.Path)
-	lst := map[string]any{"title": words["post_title"], "note": words["note"]}
+	lst := map[string]any{"title": words["post_title"], "note": words["note"], "step": words["step_form"]}
 	var v view
 	if t := p.Query["t"]; t != "" {
 		if rv, ok := readView(key, t); ok {
@@ -213,6 +215,7 @@ func postPage(p sdk.PageContext, b sdk.Block, sp postSpec, key []byte, words map
 		switch {
 		case haveRow:
 			lst["title"] = words["preview_title"]
+			lst["step"] = words["step_preview"]
 			f := form(row.EntityID, row.Name, row.Attrs, row.ID)
 			lst["post"] = f
 			lst["preview"] = map[string]any{
@@ -227,6 +230,9 @@ func postPage(p sdk.PageContext, b sdk.Block, sp postSpec, key []byte, words map
 			lst["post"] = form("", "", nil, 0)
 		default:
 			lst["post"] = form("", "", nil, 0)
+		}
+		if !haveRow {
+			lst["cost"] = words["cost_note"]
 		}
 	}
 	c := maps.Clone(b.Content)

@@ -205,3 +205,30 @@ func TestFieldsPageLinkViewShowsFinishForm(t *testing.T) {
 		t.Errorf("the finish step shows the email form: %s", html)
 	}
 }
+
+func TestFieldsPageStepAndCostWords(t *testing.T) {
+	_, key := fieldsHost(t, true, false)
+	out, _ := searchPage(dashCtx("", true, fieldsBlock()))
+	html := renderSection(t, "listing_submit", out.Blocks[0].Content)
+	if strings.Contains(html, "lst-submit-step") || strings.Contains(html, "lst-submit-cost") {
+		t.Errorf("no text keys, yet step or cost render: %s", html)
+	}
+	text := map[string]any{"step_form": "Step 1 of 2", "step_preview": "Step 2 of 2", "cost_note": "Posting uses 1 credit."}
+	b := submitBlock(map[string]any{"fields": kitFields(), "signin_path": "/employers", "text": text})
+	out, _ = searchPage(dashCtx("", true, b))
+	html = renderSection(t, "listing_submit", out.Blocks[0].Content)
+	for _, want := range []string{"Step 1 of 2", "Posting uses 1 credit."} {
+		if !strings.Contains(html, want) {
+			t.Errorf("form page lacks %q: %s", want, html)
+		}
+	}
+	if strings.Contains(html, "Step 2 of 2") {
+		t.Errorf("form page shows the preview step: %s", html)
+	}
+	tok := signView(key, view{K: "post", E: "5", X: now().Add(viewMsgTTL).Unix()})
+	out, _ = searchPage(dashCtx(tok, true, b))
+	html = renderSection(t, "listing_submit", out.Blocks[0].Content)
+	if !strings.Contains(html, "Step 2 of 2") || strings.Contains(html, "Step 1 of 2") {
+		t.Errorf("preview step wrong: %s", html)
+	}
+}

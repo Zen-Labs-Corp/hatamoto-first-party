@@ -1,4 +1,5 @@
 {{define "section-listing_submit"}}{{$c := .Content}}{{if $c.lst}}{{$l := $c.lst}}<section class="lst lst-submit">
+{{with $l.step}}<p class="lst-submit-step">{{.}}</p>{{end}}
 <h2 class="lst-submit-title">{{$l.title}}</h2>
 {{with $l.message}}<p class="lst-submit-message" role="status">{{.}}{{with $l.claim}} <a class="lst-submit-claim" href="{{.href}}">{{.label}}</a>{{end}}</p>{{end}}
 {{with $l.signin}}<p class="lst-submit-signin">{{.text}} <a href="{{.href}}">{{.label}}</a></p>{{end}}
@@ -19,6 +20,7 @@
 {{else if eq .kind "textarea"}}<label>{{.label}}{{if .required}} *{{end}} <input type="text" name="{{.name}}" value="{{.value}}" maxlength="{{.max}}" data-lst-textarea="1" data-lst-value="{{.value}}"></label>
 {{else}}<label>{{.label}}{{if .required}} *{{end}} <input type="text" name="{{.name}}" value="{{.value}}" maxlength="{{.max}}"></label>
 {{end}}{{end}}<input type="hidden" name="b" value="{{.b}}"><input type="hidden" name="c" value="{{.c}}"><input type="hidden" name="s" value="{{.s}}">{{with .p}}<input type="hidden" name="p" value="{{.}}">{{end}}
+{{with $l.cost}}<p class="lst-submit-cost">{{.}}</p>{{end}}
 <button type="submit" name="a" value="save">{{$w.save}}</button>
 </form>{{end}}
 {{with $l.form}}{{$f := .}}{{$w := .w}}<form method="post" action="{{.action}}" class="lst-submit-form">
