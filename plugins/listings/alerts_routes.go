@@ -11,14 +11,22 @@ import (
 
 // serveAlerts answers the public alerts routes, which carry no user. ok is
 // false for any other route. Every unknown, tampered or expired token answers
-// the same 404. GET routes never change an alert: mail scanners fetch links.
-// Every change is a POST with the view token in the field t.
+// the same 404. GET confirm confirms the alert at once. GET manage and GET
+// unsubscribe never change an alert, because mail scanners fetch links: they
+// only lead to a page. Every other change is a POST, with the view token in the
+// field t, or the one-click POST of a mail client with the mail token in the path.
 func serveAlerts(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 	switch {
 	case r.Method == http.MethodPost && r.Pattern == "/alerts":
 		return serveAlertSignup(r), true
-	case r.Method == http.MethodGet && (r.Pattern == "/alerts/confirm/{token}" || r.Pattern == "/alerts/unsubscribe/{token}"):
-		return serveAlertLink(r), true
+	case r.Method == http.MethodGet && r.Pattern == "/alerts/confirm/{token}":
+		return serveAlertConfirmLink(r), true
+	case r.Method == http.MethodGet && r.Pattern == "/alerts/manage/{token}":
+		return serveAlertLink(r, ""), true
+	case r.Method == http.MethodGet && r.Pattern == "/alerts/unsubscribe/{token}":
+		return serveAlertLink(r, stopPrefix), true
+	case r.Method == http.MethodPost && r.Pattern == "/alerts/unsubscribe/{token}":
+		return serveOneClick(r), true
 	case r.Method == http.MethodPost && r.Pattern == "/alerts/confirm":
 		return serveAlertPost(r, confirmAlert), true
 	case r.Method == http.MethodPost && r.Pattern == "/alerts/update":
@@ -31,11 +39,50 @@ func serveAlerts(r sdk.HTTPRequest) (resp sdk.HTTPResponse, ok bool) {
 
 func notFound() sdk.HTTPResponse { return plain(http.StatusNotFound, "not found") }
 
-// serveAlertLink is GET /alerts/confirm/{token} and /alerts/unsubscribe/{token}:
+// serveAlertConfirmLink is GET /alerts/confirm/{token}: it activates the alert
+// of the mail token and lands on the alerts page with the confirmed message.
+func serveAlertConfirmLink(r sdk.HTTPRequest) sdk.HTTPResponse {
+	tok := r.PathValues["token"]
+	if !tokenRe.MatchString(tok) {
+		return notFound()
+	}
+	n, err := dbExecN(`UPDATE lst_alerts SET status = 'active', confirmed_at = now(), checked_at = COALESCE(checked_at, now()), renewal_sent_at = NULL
+ WHERE token = $1 AND status IN ('pending', 'active')`, tok)
+	switch {
+	case err != nil:
+		return plain(http.StatusServiceUnavailable, "unavailable")
+	case n == 0:
+		return notFound()
+	}
+	return alertsBack(loadSettings(), "confirmed")
+}
+
+// serveOneClick is POST /alerts/unsubscribe/{token}, the RFC 8058 one-click
+// unsubscribe of a mail client. The mail token in the path is the proof; the
+// body (a form or multipart "List-Unsubscribe=One-Click") is not read.
+func serveOneClick(r sdk.HTTPRequest) sdk.HTTPResponse {
+	tok := r.PathValues["token"]
+	if !tokenRe.MatchString(tok) {
+		return notFound()
+	}
+	if len(r.Body) > maxBodyBytes {
+		return plain(http.StatusBadRequest, "bad request")
+	}
+	n, err := dbExecN(`DELETE FROM lst_alerts WHERE token = $1`, tok)
+	switch {
+	case err != nil:
+		return plain(http.StatusServiceUnavailable, "unavailable")
+	case n == 0:
+		return notFound()
+	}
+	return plain(http.StatusOK, "unsubscribed")
+}
+
+// serveAlertLink is GET /alerts/manage/{token} and /alerts/unsubscribe/{token}:
 // it makes a fresh 30 minute view token for the alert of the mail token and
-// sends the visitor to the alerts page with it. The alert itself is not
-// changed.
-func serveAlertLink(r sdk.HTTPRequest) sdk.HTTPResponse {
+// sends the visitor to the alerts page with it (prefix is stopPrefix for the
+// one-button unsubscribe view). The alert itself is not changed.
+func serveAlertLink(r sdk.HTTPRequest, prefix string) sdk.HTTPResponse {
 	tok := r.PathValues["token"]
 	if !tokenRe.MatchString(tok) {
 		return notFound()
@@ -51,7 +98,7 @@ func serveAlertLink(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case n == 0:
 		return notFound()
 	}
-	return alertsBack(loadSettings(), view)
+	return alertsBack(loadSettings(), prefix+view)
 }
 
 // alertScope is what a view token proves: one alert and its mailbox.

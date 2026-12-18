@@ -46,13 +46,14 @@ func viewFor(t *testing.T, tok string) string {
 	return view
 }
 
-func TestPGAlertLinkMintsViewTokenWithoutChangingAlert(t *testing.T) {
+func TestPGAlertLinksMintViewTokenWithoutChangingAlert(t *testing.T) {
 	e := openPG(t)
 	seedAlerts(t, e)
-	for _, pat := range []string{"/alerts/confirm/{token}", "/alerts/unsubscribe/{token}"} {
+	for pat, prefix := range map[string]string{"/alerts/manage/{token}": "/alerts?t=", "/alerts/unsubscribe/{token}": "/alerts?t=stop-"} {
 		r, _ := serveAlerts(getReq(pat, tokA))
-		if loc := location(t, r); !strings.HasPrefix(loc, "/alerts?t=") {
-			t.Errorf("%s: location %q", pat, loc)
+		loc, found := strings.CutPrefix(location(t, r), prefix)
+		if !found || !tokenRe.MatchString(loc) {
+			t.Errorf("%s: location %q", pat, location(t, r))
 		}
 	}
 	if n := count(t, e, `SELECT count(*) FROM lst_alerts WHERE id = 1 AND status = 'pending' AND confirmed_at IS NULL AND view_token_hash IS NOT NULL AND view_expires_at > now()`); n != 1 {
@@ -67,11 +68,48 @@ func TestPGAlertLinkMintsViewTokenWithoutChangingAlert(t *testing.T) {
 	}
 }
 
+func TestPGAlertConfirmLinkActivatesAtOnce(t *testing.T) {
+	e := openPG(t)
+	seedAlerts(t, e)
+	r, _ := serveAlerts(getReq("/alerts/confirm/{token}", tokA))
+	if loc := location(t, r); loc != "/alerts?t=confirmed" {
+		t.Errorf("location %q", loc)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_alerts WHERE id = 1 AND status = 'active' AND confirmed_at IS NOT NULL`); n != 1 {
+		t.Error("alert 1 not active")
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_alerts WHERE status = 'active'`); n != 1 {
+		t.Error("another alert was confirmed")
+	}
+	if r, _ := serveAlerts(getReq("/alerts/confirm/{token}", strings.Repeat("0", 64))); r.Status != 404 {
+		t.Errorf("unknown token: %d", r.Status)
+	}
+}
+
+func TestPGOneClickUnsubscribeDeletesRowAndSends(t *testing.T) {
+	e := openPG(t)
+	seedAlerts(t, e)
+	req := getReq("/alerts/unsubscribe/{token}", tokA)
+	req.Method, req.Body = "POST", "List-Unsubscribe=One-Click"
+	if r, _ := serveAlerts(req); r.Status != 200 {
+		t.Fatalf("status %d", r.Status)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_alerts WHERE id = 1`) + count(t, e, `SELECT count(*) FROM lst_alert_sends WHERE alert_id = 1`); n != 0 {
+		t.Error("alert 1 or its sends remain")
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_alerts`); n != 2 {
+		t.Errorf("other rows changed: %d", n)
+	}
+	if r, _ := serveAlerts(req); r.Status != 404 {
+		t.Errorf("second POST: %d", r.Status)
+	}
+}
+
 func TestPGAlertRoutesAnswer404ForBadTokens(t *testing.T) {
 	e := openPG(t)
 	seedAlerts(t, e)
 	tampered := strings.Repeat("0", 64)
-	for _, pat := range []string{"/alerts/confirm/{token}", "/alerts/unsubscribe/{token}"} {
+	for _, pat := range []string{"/alerts/confirm/{token}", "/alerts/manage/{token}", "/alerts/unsubscribe/{token}"} {
 		for _, tok := range []string{tampered, "short", strings.ToUpper(tokA)} {
 			if r, _ := serveAlerts(getReq(pat, tok)); r.Status != 404 {
 				t.Errorf("GET %s %q: %d", pat, tok, r.Status)
@@ -192,5 +230,28 @@ func TestAlertRoutesArePublicInServe(t *testing.T) {
 	}
 	if _, ok := serveAlerts(sdk.HTTPRequest{Method: "GET", Pattern: "/admin/alerts"}); ok {
 		t.Error("admin route taken by the public dispatcher")
+	}
+}
+
+// The one-click POST and the GET links route without a database: the GET
+// unsubscribe link never reaches a DELETE.
+func TestAlertLinkRoutesStatements(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) { return "null", nil }
+	for _, c := range []struct{ method, pat, verb string }{
+		{"GET", "/alerts/manage/{token}", "UPDATE"}, {"GET", "/alerts/unsubscribe/{token}", "UPDATE"},
+		{"GET", "/alerts/confirm/{token}", "UPDATE"}, {"POST", "/alerts/unsubscribe/{token}", "DELETE"},
+	} {
+		h.calls = nil
+		req := getReq(c.pat, tokA)
+		req.Method = c.method
+		if _, ok := serveAlerts(req); !ok {
+			t.Fatalf("%s %s not routed", c.method, c.pat)
+		}
+		for _, q := range h.dbCalls() {
+			if strings.HasPrefix(q.sql, "DELETE") != (c.verb == "DELETE") {
+				t.Errorf("%s %s ran %.20q", c.method, c.pat, q.sql)
+			}
+		}
 	}
 }
