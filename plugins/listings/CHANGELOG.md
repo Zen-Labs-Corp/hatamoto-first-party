@@ -14,6 +14,9 @@
 - The owner copy of a response no longer carries a live file link or a dashboard link; it says the file is in the admin under Forms. Links are made only for the submitter's own instant mail. This reverses the 0.15.0 choice to share one set of links.
 - The Enquiries tab calls the status Booked, and hides the book-a-time action, unless the enquiries include a viewing, question or offer. The dashboard empty text shows only for an account with no claims and no posts. Held posts show readable attribute labels and plain long text.
 - The owner address setting no longer has an email format, so another setting can be saved on a fresh install; the plugin still ignores an address that is not valid.
+- A home with the precision `area` shows its town only in the auto-reply mail, on search and builder cards, in the feed description and in the alert digest. A home with the precision `exact` is unchanged. The confirmed-viewing mail and its calendar file still carry the full address; the README says so.
+- New alerts count `jo+a@` and `jo+b@` as one mailbox for the one-pending-per-day and ten-in-all limits. An address without a tag is counted as before.
+- The map is a named region (the block label, or "Map of the area" on an entry) with a "Skip map" link before it.
 - No new permission, setting, query key, cookie, route or migration. The manifest has 63 routes.
 
 ## 0.16.1
