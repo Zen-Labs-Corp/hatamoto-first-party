@@ -64,7 +64,7 @@ func siteOrigin(s settings) string {
 var alertTmpl = template.Must(template.New("alert").Parse(
 	`<div><p><strong>{{.Heading}}</strong></p>{{if .Intro}}<p>{{.Intro}}</p>{{end}}` +
 		`{{if .ActionLink}}<p><a href="{{.ActionLink}}">{{.Action}}</a></p>{{end}}` +
-		`{{range .Items}}<div>{{if .Card.Photo}}<p><img src="{{.Card.Photo}}" alt="" width="320"></p>{{end}}` +
+		`{{range .Items}}<div>{{if .Card.Photo}}<p><img src="{{.Card.Photo}}" alt="{{.Card.Name}}" width="320"></p>{{end}}` +
 		`<p>{{.Kind}}: <strong>{{if .Card.Link}}<a href="{{.Card.Link}}">{{.Card.Name}}</a>{{else}}{{.Card.Name}}{{end}}</strong>` +
 		`{{if .Card.Price}}<br>{{.Card.Price}}{{end}}{{if .Card.Address}}<br>{{.Card.Address}}{{end}}</p></div>{{end}}` +
 		`{{if .More}}<p>{{.More}}{{if .MoreLink}} <a href="{{.MoreLink}}">{{.MoreText}}</a>{{end}}</p>{{end}}` +

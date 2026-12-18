@@ -109,6 +109,11 @@ func TestAlertTitle(t *testing.T) {
 	if got := only(map[string]string{"x": "y"}); got != "All entries" {
 		t.Errorf("unknown key = %q", got)
 	}
+	words := spec
+	words.Text = map[string]string{"alert_all": "All homes for sale"}
+	if got := alertTitle(words, readQuery(map[string]string{"x": "y"}, words, nil), nil, s); got != "All homes for sale" {
+		t.Errorf("kit words = %q", got)
+	}
 	if got := only(map[string]string{"min": "1500000"}); got != "from £1.5m" {
 		t.Errorf("min only = %q", got)
 	}
