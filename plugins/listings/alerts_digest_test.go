@@ -278,3 +278,17 @@ func TestPGDigestSchedule(t *testing.T) {
 		})
 	}
 }
+
+func TestDigestCardCarriesCompanyPlaceAndPay(t *testing.T) {
+	pay := int64(4500000)
+	row := searchRow{ID: "j", Name: "Tinsmith", Path: "/jobs/tinsmith", PriceMinor: &pay, Currency: "GBP",
+		Card: &entryCard{Company: "Tinsmith Labs", Place: "Leeds", Period: "year"}}
+	c := digestCard(defaultSettings(), "https://site.example", row)
+	if c.Company != "Tinsmith Labs" || c.Address != "Leeds" || c.Price != "£45,000 a year" || c.Link != "https://site.example/jobs/tinsmith" {
+		t.Errorf("card = %+v", c)
+	}
+	m := digestMail("https://site.example", alertRef{Email: "a@example.com", Token: strings.Repeat("a", 64), Title: "Jobs"}, []alertItem{{Card: c, Kind: "new"}}, 0)
+	if !strings.Contains(m.HTML, "Tinsmith Labs") || !strings.Contains(m.Text, "Tinsmith Labs") {
+		t.Errorf("mail lacks the company: %s", m.Text)
+	}
+}

@@ -89,7 +89,7 @@ var alertTmpl = template.Must(template.New("alert").Parse(
 		`{{if .ActionLink}}<p><a href="{{.ActionLink}}">{{.Action}}</a></p>{{end}}` +
 		`{{range .Items}}<div>{{if .Card.Photo}}<p><img src="{{.Card.Photo}}" alt="{{.Card.Name}}" width="320"></p>{{end}}` +
 		`<p>{{.Kind}}: <strong>{{if .Card.Link}}<a href="{{.Card.Link}}">{{.Card.Name}}</a>{{else}}{{.Card.Name}}{{end}}</strong>` +
-		`{{if .Card.Price}}<br>{{.Card.Price}}{{end}}{{if .Card.Address}}<br>{{.Card.Address}}{{end}}</p></div>{{end}}` +
+		`{{if .Card.Company}}<br>{{.Card.Company}}{{end}}{{if .Card.Price}}<br>{{.Card.Price}}{{end}}{{if .Card.Address}}<br>{{.Card.Address}}{{end}}</p></div>{{end}}` +
 		`{{if .More}}<p>{{.More}}{{if .MoreLink}} <a href="{{.MoreLink}}">{{.MoreText}}</a>{{end}}</p>{{end}}` +
 		`<hr><p>{{.SiteLine}}</p><p><a href="{{.Manage}}">Manage alerts</a> | <a href="{{.Unsubscribe}}">Unsubscribe</a></p></div>`))
 
@@ -122,7 +122,7 @@ func alertBody(origin string, a alertRef, heading, intro, action, actionLink str
 	for _, it := range items {
 		d.Items = append(d.Items, itemData{it.Card, kindWords[it.Kind]})
 		b.WriteString(kindWords[it.Kind] + ": " + it.Card.Name + "\n")
-		for _, v := range []string{it.Card.Price, it.Card.Address, it.Card.Link} {
+		for _, v := range []string{it.Card.Company, it.Card.Price, it.Card.Address, it.Card.Link} {
 			if v != "" {
 				b.WriteString(v + "\n")
 			}

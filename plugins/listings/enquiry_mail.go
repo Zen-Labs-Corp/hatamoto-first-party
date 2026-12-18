@@ -361,7 +361,7 @@ func replyBodyFor(s settings, e *entryRef, kind string) (subject, text, html str
 }
 
 // card is the entry as shown in the auto-reply.
-type card struct{ Photo, Name, Price, Address, Link string }
+type card struct{ Photo, Name, Company, Price, Address, Link string }
 
 func cardOf(s settings, e *entryRef) card {
 	if e == nil {
