@@ -70,6 +70,7 @@ type manifestFile struct {
 	} `json:"limits"`
 	Settings struct {
 		Properties map[string]struct {
+			Format    string   `json:"format"`
 			WriteOnly bool     `json:"writeOnly"`
 			Default   any      `json:"default"`
 			Type      string   `json:"type"`
@@ -779,5 +780,20 @@ func TestManifestEntryPrefix(t *testing.T) {
 	m := loadManifest(t)
 	if !slices.Equal(m.PagePathPrefixes, []string{entryReviewsPrefix}) {
 		t.Errorf("page_path_prefixes = %v, want [%s]", m.PagePathPrefixes, entryReviewsPrefix)
+	}
+}
+
+// TestManifestEmptyDefaultsHaveNoFormat: a string with default "" and a format
+// is refused by `plugin settings set` on a fresh install, because the empty
+// default does not match the format. Addresses are checked in Go instead.
+func TestManifestEmptyDefaultsHaveNoFormat(t *testing.T) {
+	m := loadManifest(t)
+	for k, p := range m.Settings.Properties {
+		if p.Default == "" && p.Format != "" {
+			t.Errorf("%s has default \"\" and format %q", k, p.Format)
+		}
+	}
+	if _, ok := m.Settings.Properties["owner_email"]; !ok {
+		t.Error("owner_email is missing")
 	}
 }
