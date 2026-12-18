@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2
+
+- The sale, rent and sold pages hold a Listing map next to the search, so the map and the List/Map
+  toggle show.
+- The sale, rent, sold and valuation pages and the home hero carry real copy in place of the
+  "Replace this text" placeholder.
+
 ## 0.1.1
 
 - The Properties type has the archive `/properties`, so the links that the theme makes to it (the
