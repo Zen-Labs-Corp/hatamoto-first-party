@@ -94,6 +94,7 @@ func fillAlerts(p sdk.PageContext, blocks []sdk.Block, s settings, key func() []
 		if b.Type != alertsSectionType || b.Hidden {
 			continue
 		}
+		rememberAlertsPath(p.Path)
 		if nb, ok := alertsPage(b, p.Query["t"], s, key); ok {
 			blocks[i] = nb
 		}

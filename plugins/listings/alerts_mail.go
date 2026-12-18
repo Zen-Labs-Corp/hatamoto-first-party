@@ -82,19 +82,6 @@ type alertItem struct {
 
 var kindWords = map[string]string{"new": "New", "drop": "Price reduced", "back": "Back on the market"}
 
-// siteOrigin is scheme and host of the public site, read from the url the host
-// gives the alerts page. "" when the site address is not set: mail links need
-// an absolute address, so no alert mail is made then.
-func siteOrigin(s settings) string {
-	var e struct {
-		URL string `json:"url"`
-	}
-	if err := callHost(sdk.FnEntitiesGet, map[string]any{"path": s.AlertsPath}, &e); err != nil {
-		return ""
-	}
-	return originOf(e.URL)
-}
-
 // alertTmpl is the html of every alert mail. html/template escapes every
 // value; no image is loaded except an entry photo the entry itself names.
 var alertTmpl = template.Must(template.New("alert").Parse(

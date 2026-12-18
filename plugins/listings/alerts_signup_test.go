@@ -153,3 +153,22 @@ func flip(c byte) string {
 	}
 	return "0"
 }
+
+func TestSignupRedirectUsesRememberedAlertsPage(t *testing.T) {
+	h := originHost(t)
+	h.kv[keyAlertsPage] = json.RawMessage(`"/job-alerts"`)
+	r := serveAlertSignup(signupReq("not an email", signedField(t, 0), "ak", "nk"))
+	if loc := location(t, r); loc != "/job-alerts?t=sent" {
+		t.Errorf("location %q", loc)
+	}
+}
+
+func TestAlertsBackHonoursOwnerPath(t *testing.T) {
+	h := newFakeHost(t)
+	h.kv[keyAlertsPage] = json.RawMessage(`"/job-alerts"`)
+	s := defaultSettings()
+	s.AlertsPath = "/x"
+	if loc := location(t, alertsBack(s, "sent")); loc != "/x?t=sent" {
+		t.Errorf("location %q", loc)
+	}
+}

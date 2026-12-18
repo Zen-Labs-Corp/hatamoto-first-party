@@ -85,7 +85,7 @@ func alertsPage(b sdk.Block, t string, s settings, key func() []byte) (sdk.Block
 			}
 			view["stop"] = map[string]any{"t": v, "id": row.ID, "title": title, "question": words["unsubscribe_q"],
 				"button": words["unsubscribe"], "base": alertRoute,
-				"manage_href": s.AlertsPath + "?t=" + v, "manage_text": words["manage_link"]}
+				"manage_href": alertsPathOf(s) + "?t=" + v, "manage_text": words["manage_link"]}
 		}
 	case !tokenRe.MatchString(t):
 		view["message"] = words["expired"]
