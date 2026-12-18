@@ -23,6 +23,7 @@ var ledgerText = map[string]string{
 	"featured_days": "Featured for %d days", "feature_only": "1 featured upgrade",
 	"use_within": "Use within 12 months", "addon": "Add a featured upgrade", "buy": "Continue to payment",
 	"balance": "%d credits left. Use them by %s.", "feature_balance": "%d featured upgrades left.",
+	"balance_one": "1 credit left. Use it by %s.", "feature_balance_one": "1 featured upgrade left.",
 	"free_first":  "Your first entry is free.",
 	"leave_title": "You are leaving for secure checkout", "leave_text": "You will pay on Stripe. Card details never reach this site.",
 	"leave_button": "Continue to secure checkout",
@@ -168,9 +169,16 @@ func ledgerPage(p sdk.PageContext, b sdk.Block, s settings) (sdk.Block, bool) {
 func ledgerBalanceLines(d ledgerPageData, words map[string]string) []string {
 	var out []string
 	if d.Entry > 0 && d.Until != nil {
-		out = append(out, fmt.Sprintf(words["balance"], d.Entry, d.Until.UTC().Format("2 January 2006")))
+		until := d.Until.UTC().Format("2 January 2006")
+		if d.Entry == 1 {
+			out = append(out, fmt.Sprintf(words["balance_one"], until))
+		} else {
+			out = append(out, fmt.Sprintf(words["balance"], d.Entry, until))
+		}
 	}
-	if d.Feature > 0 {
+	if d.Feature == 1 {
+		out = append(out, words["feature_balance_one"])
+	} else if d.Feature > 0 {
 		out = append(out, fmt.Sprintf(words["feature_balance"], d.Feature))
 	}
 	return out
