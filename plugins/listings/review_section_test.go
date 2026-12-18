@@ -21,7 +21,7 @@ func claimHost(t *testing.T, claimed string) *fakeHost {
 
 func fillOne(content map[string]any) map[string]any {
 	blocks := []sdk.Block{{Type: reviewsSectionType, Content: content}}
-	fillReviews(blocks)
+	fillReviews(blocks, loadSettings())
 	lst, _ := blocks[0].Content["lst"].(map[string]any)
 	return lst
 }

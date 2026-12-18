@@ -18,8 +18,10 @@ const (
 
 // withEntryReviews returns the page blocks with a listing_reviews block for the
 // entry appended, or p.Blocks unchanged when the page is not an indexed entry
-// under the prefix or already holds an entry reviews block.
-func withEntryReviews(p sdk.PageContext) []sdk.Block {
+// under the prefix or already holds an entry reviews block. get loads the
+// settings (once per render, shared with the caller) and is called only when
+// the page is an entry page that needs them.
+func withEntryReviews(p sdk.PageContext, get func() settings) []sdk.Block {
 	if p.Entity == nil || !strings.HasPrefix(p.Path, entryReviewsPrefix) || !entryIDRe.MatchString(p.Entity.ID) || len(p.Blocks) >= maxPageBlocks {
 		return p.Blocks
 	}
@@ -28,7 +30,7 @@ func withEntryReviews(p sdk.PageContext) []sdk.Block {
 	}) {
 		return p.Blocks // hidden ones count: the owner hid it on purpose
 	}
-	if !loadSettings().accepts(p.Entity.SchemaSlug) {
+	if s := get(); !s.accepts(p.Entity.SchemaSlug) {
 		return p.Blocks
 	}
 	return append(slices.Clone(p.Blocks), sdk.Block{Type: reviewsSectionType, Content: map[string]any{

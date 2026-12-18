@@ -93,7 +93,7 @@ func TestEntryReviewsOtherPagesUnchanged(t *testing.T) {
 	}
 	for name, p := range cases {
 		h := claimHost(t, "false")
-		if got := withEntryReviews(p); !reflect.DeepEqual(got, p.Blocks) {
+		if got := withEntryReviews(p, loadSettings); !reflect.DeepEqual(got, p.Blocks) {
 			t.Errorf("%s: blocks changed", name)
 		}
 		out, _ := searchPage(p)
@@ -103,5 +103,36 @@ func TestEntryReviewsOtherPagesUnchanged(t *testing.T) {
 		if len(h.dbCalls()) != 0 {
 			t.Errorf("%s: db calls %+v", name, h.dbCalls())
 		}
+	}
+}
+
+// settingsGets counts the settings.get calls the host sees while fn runs.
+func settingsGets(t *testing.T, fn func()) int {
+	t.Helper()
+	n := 0
+	inner := callHost
+	callHost = func(name string, args, out any) error {
+		if name == sdk.FnSettingsGet {
+			n++
+		}
+		return inner(name, args, out)
+	}
+	defer func() { callHost = inner }()
+	fn()
+	return n
+}
+
+func TestEntryPageReadsSettingsOnce(t *testing.T) {
+	h := searchHost(t, 3)
+	search := sdk.Block{ID: "s1", Type: sectionType, Content: searchFixtureProps(t)}
+	p := entryPage("/places/x", search)
+	if n := settingsGets(t, func() { searchPage(p) }); n != 1 {
+		t.Errorf("%d settings.get calls on an entry page with a search block, want 1", n)
+	}
+	if n := settingsGets(t, func() { searchPage(sdk.PageContext{Path: "/about"}) }); n != 0 {
+		t.Errorf("%d settings.get calls on a plain page, want 0", n)
+	}
+	if len(h.dbCalls()) == 0 {
+		t.Error("the search block was not filled")
 	}
 }

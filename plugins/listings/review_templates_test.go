@@ -167,7 +167,7 @@ func TestFillReviewsLeavesUnavailableBlocksAlone(t *testing.T) {
 		{Type: reviewsSectionType, Hidden: true, Content: map[string]any{"entry": "e1"}},
 		{Type: "other"},
 	}
-	fillReviews(blocks)
+	fillReviews(blocks, loadSettings())
 	for i, b := range blocks {
 		if _, has := b.Content["lst"]; has {
 			t.Errorf("block %d got a view model", i)

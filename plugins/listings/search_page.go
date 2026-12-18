@@ -30,7 +30,15 @@ func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 			out, err = p, nil
 		}
 	}()
-	p.Blocks = withEntryReviews(p)
+	var cached *settings
+	get := func() settings {
+		if cached == nil {
+			s := loadSettings()
+			cached = &s
+		}
+		return *cached
+	}
+	p.Blocks = withEntryReviews(p, get)
 	visible := func(typ string) bool {
 		return slices.ContainsFunc(p.Blocks, func(b sdk.Block) bool { return b.Type == typ && !b.Hidden })
 	}
@@ -43,7 +51,7 @@ func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 	if !hasSearch && !hasMapBlock && !hasAlerts && !hasDash && !hasSubmit && !hasPlans && !hasReviews {
 		return p, nil
 	}
-	s := loadSettings()
+	s := get()
 	blocks := slices.Clone(p.Blocks)
 	areas := areaCache{}
 	key := lazyAlertKey()
@@ -63,7 +71,7 @@ func searchPage(p sdk.PageContext) (out sdk.PageContext, err error) {
 		fillPlans(p, blocks, s)
 	}
 	if hasReviews {
-		fillReviews(blocks)
+		fillReviews(blocks, s)
 	}
 	if hasMapBlock {
 		fillMaps(p, blocks, s, areas)
