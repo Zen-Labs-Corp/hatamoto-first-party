@@ -153,8 +153,8 @@ p=$(jq -r '
   (if .switches == {"homepage":"home"} then empty else "switches" end),
   (if [.plugins[].grant] | all(. == "all") then empty else "a plugin grant is not all" end),
   (if .plugins | map(.name) == ["listings","form-alerts","subscriber-sync","share-buttons"] then empty else "plugin names" end),
-  (if (.plugins[0].range | test("^>=0\\.[0-9]+\\.0 <1\\.0\\.0$")) and ([.plugins[1:][].range] | all(. == "^0.1")) then empty else "plugin ranges" end),
-  (if .themes == [{"name":"hinata","range":.themes[0].range,"activate":true}] and (.themes[0].range | test("^>=0\\.[0-9]+\\.0 <1\\.0\\.0$")) then empty else "theme" end),
+  (if (.plugins[0].range | test("^>=0\\.[0-9]+\\.[0-9]+ <1\\.0\\.0$")) and ([.plugins[1:][].range] | all(. == "^0.1")) then empty else "plugin ranges" end),
+  (if .themes == [{"name":"hinata","range":.themes[0].range,"activate":true}] and (.themes[0].range | test("^>=0\\.[0-9]+\\.[0-9]+ <1\\.0\\.0$")) then empty else "theme" end),
   (if (keys - ["name","version","kit","sdk","title","description","requires","plugins","themes","schemas","forms","pages","menus","switches"]) == [] then empty else "unexpected top-level key (sample entries, settings, theme_settings?)" end),
   (if [.plugins[] | has("settings")] | any then "plugin settings in a kit" else empty end)' "$kj")
 [ -z "$p" ] && ok K3 "counts, slugs, requires, switches, grants, ranges" || bad K3 "$p"
@@ -186,6 +186,11 @@ p=$(jq -r '
   (if prop("employers"; "contributor_dashboard"; "mode") == "dashboard" and ([(prop("employers"; "contributor_dashboard"; "stages") // [])[].id] == ["new","shortlisted","interview","declined","hired"]) then empty else "employers dashboard" end),
   (if prop("employers"; "contributor_dashboard"; "submit_path") == "/post-a-job" then empty else "employers submit_path" end),
   (if prop("pricing"; "placement_plans"; "kind") == "credits" then empty else "pricing credits" end),
+  (if ([.pages[] | select(.slug == "jobs" or .slug == "remote-jobs" or .slug == "employers") | .blocks[0] | select(.type == "content" and ((.props.headline // "") | length) > 0)] | length) == 3 then empty else "jobs, remote-jobs and employers open with a headline block" end),
+  (if has_body("employers"; "How it works") and has_body("employers"; "/pricing") then empty else "employers pitch, steps and pricing teaser" end),
+  (if (prop("jobs"; "listing_search"; "q_fields") // []) | (index("name") and index("text")) then empty else "jobs q_fields must include name and text" end),
+  (if types("jobs") | index("featured_entries") then empty else "jobs featured block" end),
+  (if prop("post-a-job"; "listing_submit"; "text") | (.step_form != null and .step_preview != null and .cost_note != null) then empty else "post-a-job step and cost text" end),
   (if types("job-alerts") | index("listing_alerts") then empty else "job-alerts block" end),
   (if has_body("contact"; "[form slug=\"contact\"]") then empty else "contact form" end),
   (if has_body("report"; "[form slug=\"listing-report\"]") then empty else "report form" end),
@@ -194,12 +199,27 @@ p=$(jq -r '
   (if [.pages[].blocks[].type | select(startswith("ext."))] | length == 0 then empty else "ext. block type" end)' "$kj")
 [ -z "$p" ] && ok K5 "page blocks and forms as the contract" || bad K5 "$p"
 
-# K6: the owner marker on the text and form pages
-p=$(jq -r '["companies","post-a-job","post-done","pricing","about","contact","report","posting-terms","candidate-privacy","privacy","cookies"][] as $s
+# K6: the owner marker stays on the pages that need the owner's own text; finished pages carry none
+p=$(jq -r '(["about","posting-terms","candidate-privacy","privacy","cookies"][] as $s
   | (.pages[] | select(.slug == $s)) as $pg
   | select([$pg.blocks[].props.body? // ""] | join(" ") | contains("Replace this text with your own.") | not)
-  | "no owner marker on " + $s' "$kj")
-[ -z "$p" ] && ok K6 "owner marker on 11 pages" || bad K6 "$p"
+  | "no owner marker on " + $s),
+  (["companies","post-a-job","post-done","pricing","contact","report","employers","jobs","remote-jobs"][] as $s
+  | (.pages[] | select(.slug == $s)) as $pg
+  | select([$pg.blocks[].props.body? // ""] | join(" ") | contains("Replace this text with your own."))
+  | "placeholder sentence left on " + $s)' "$kj")
+[ -z "$p" ] && ok K6 "owner marker on 5 pages, finished copy on the rest" || bad K6 "$p"
+
+# K8: one category list. The Job type enum and the post form options match; the search pages and the home read the live list
+p=$(jq -r --slurpfile ls "$ls" '
+  ($ls[0].schema.properties.category.enum) as $enum
+  | ([.pages[] | select(.slug == "post-a-job") | .blocks[] | select(.type == "listing_submit") | .props.fields[] | select(.attr == "category") | .options[].value]) as $form
+  | (if $form == $enum then empty else "post form category options differ from the Job type enum" end),
+    (.pages[] | select(.slug == "home" or .slug == "jobs" or .slug == "remote-jobs") as $pg
+      | select([$pg.blocks[] | select(.type == "listing_search") | .props.filters[]? | select(.attr == "category" and .options == "auto")] | length == 0)
+      | "page " + $pg.slug + " has no auto category filter"),
+    (if ([.pages[] | .blocks[] | .props.body? // "" | select(contains("/jobs?f1="))] | length) == 0 then empty else "a page lists category links by hand" end)' "$kj")
+[ -z "$p" ] && ok K8 "category list: enum, post form, auto filters on home, jobs and remote jobs" || bad K8 "$p"
 
 # K7: nothing a kit must not carry
 if jq -e '[.. | strings | select(test("<script|<svg|\\bselect \\*|\\binsert into\\b"; "i"))] | length == 0' "$kj" >/dev/null; then ok K7 "no script or SQL"; else bad K7 "script or SQL text in kit.json"; fi

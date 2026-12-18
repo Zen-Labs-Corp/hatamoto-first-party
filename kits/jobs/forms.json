@@ -7,8 +7,9 @@
       "retention_days": 180,
       "enable_captcha": false,
       "confirmation_email": false,
-      "success_message": "Thank you. Your application has been sent.",
-      "no_ip": true
+      "success_message": "Application sent. We emailed you a copy; the employer replies to you directly.",
+      "no_ip": true,
+      "submit_button_text": "Send application"
     },
     "fields": [
       {
@@ -96,6 +97,18 @@
         "required": true,
         "link": "/candidate-privacy",
         "position": 7
+      },
+      {
+        "id": "kind",
+        "type": "hidden",
+        "label": "Kind",
+        "name": "kind",
+        "required": false,
+        "hidden": {
+          "source": "static",
+          "value": "application"
+        },
+        "position": 8
       }
     ]
   },
@@ -112,6 +125,14 @@
     },
     "fields": [
       {
+        "id": "job",
+        "type": "text",
+        "label": "Which job? Its title or its link",
+        "name": "job",
+        "required": true,
+        "position": 0
+      },
+      {
         "id": "path",
         "type": "hidden",
         "label": "Entry path",
@@ -121,7 +142,7 @@
           "source": "param",
           "param": "entry"
         },
-        "position": 0
+        "position": 1
       },
       {
         "id": "reason",
@@ -151,7 +172,7 @@
             "value": "other"
           }
         ],
-        "position": 1
+        "position": 2
       },
       {
         "id": "details",
@@ -159,7 +180,7 @@
         "label": "Details",
         "name": "details",
         "required": true,
-        "position": 2
+        "position": 3
       },
       {
         "id": "email",
@@ -167,7 +188,7 @@
         "label": "Your email",
         "name": "email",
         "required": false,
-        "position": 3
+        "position": 4
       }
     ]
   },
