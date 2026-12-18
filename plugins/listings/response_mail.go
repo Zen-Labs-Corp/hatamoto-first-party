@@ -279,20 +279,19 @@ func dashboardURL() string {
 
 // sendSubmitterMails sends the mail of a response routed to a submitter: the
 // submitter's own mail (instant only), the other managers' staff mail and the
-// owner copy. The owner copy is instant whatever the submitter's mode (D15) and
-// carries the same links, minted once.
+// owner copy. The owner copy is instant whatever the submitter's mode (D15). It carries no
+// file link: the owner copy goes to an inbox the submitter does not control, so
+// it points to the dashboard instead of holding a live link to the file. Links
+// are minted only for the submitter's own instant mail.
 func sendSubmitterMails(s settings, rt route, e *entryRef, kind string, ev sdk.FormSubmittedEvent, instant bool, st *mailStatus, staff func(outMail, string)) {
 	copyTo := ""
 	if s.OwnerCopy && s.OwnerEmail != "" && !strings.EqualFold(s.OwnerEmail, rt.To) {
 		copyTo = s.OwnerEmail
 	}
 	var links []responseLink
-	failed, dash := 0, ""
-	if instant || copyTo != "" {
-		links, failed = mintResponseLinks(e, ev)
-		dash = dashboardURL()
-	}
+	failed, dash := 0, dashboardURL()
 	if instant {
+		links, failed = mintResponseLinks(e, ev)
 		subject, text, html := responseBody(s, e, ev, links, failed, dash)
 		err := sendMail(outMail{To: rt.To, Subject: subject, Text: text, HTML: html})
 		if err != nil {
@@ -309,7 +308,7 @@ func sendSubmitterMails(s settings, rt route, e *entryRef, kind string, ev sdk.F
 		}
 	}
 	if copyTo != "" {
-		subject, text, html := responseBody(s, e, ev, links, failed, dash)
+		subject, text, html := responseBody(s, e, ev, nil, len(fileAnswers(ev.Fields, maxFileAnswers)), dash)
 		staff(outMail{To: copyTo, Subject: "Copy: " + subject, Text: text, HTML: html}, "owner copy")
 	}
 }

@@ -108,7 +108,7 @@ func TestResponseInstantMailsSubmitterCopyAndReply(t *testing.T) {
 	if strings.Contains(m.Text, secretFile) {
 		t.Error("file name in the mail")
 	}
-	if c := r.mailTo("owner@example.com"); !strings.HasPrefix(c.Subject, "Copy: New response") || !strings.Contains(c.Text, "tok-cv") {
+	if c := r.mailTo("owner@example.com"); !strings.HasPrefix(c.Subject, "Copy: New response") || strings.Contains(c.Text, "/-/ff/") || !strings.Contains(c.Text, dashboardLine) {
 		t.Errorf("owner copy = %+v", c)
 	}
 	if strings.Contains(r.mailTo("second@example.com").Text, "tok-cv") {
@@ -118,7 +118,7 @@ func TestResponseInstantMailsSubmitterCopyAndReply(t *testing.T) {
 		t.Errorf("auto-reply = %s", a.Text)
 	}
 	if len(r.minted) != 1 {
-		t.Errorf("minted %v, want one mint shared by the submitter and the copy", r.minted)
+		t.Errorf("minted %v, want one mint for the submitter only", r.minted)
 	}
 	if len(r.inserts) != 1 || fmt.Sprint(r.inserts[0].args) != "[7 e1 9 cv]" {
 		t.Errorf("inserts = %+v", r.inserts)
@@ -138,8 +138,11 @@ func TestResponseDailyLeavesSubmitterMailToTheCron(t *testing.T) {
 	if len(r.inserts) != 1 || len(r.updates) != 0 {
 		t.Errorf("inserts %d updates %d: notified_at must stay NULL", len(r.inserts), len(r.updates))
 	}
-	if !strings.Contains(r.mailTo("owner@example.com").Text, "tok-cv") {
-		t.Error("owner copy is instant with links whatever the mode")
+	if c := r.mailTo("owner@example.com"); c == nil || strings.Contains(c.Text, "/-/ff/") || !strings.Contains(c.Text, dashboardLine) {
+		t.Errorf("owner copy is instant without a link whatever the mode: %+v", c)
+	}
+	if len(r.minted) != 0 {
+		t.Errorf("digest mode minted %v", r.minted)
 	}
 	r.assertNoApplicantInLogs(t)
 }
