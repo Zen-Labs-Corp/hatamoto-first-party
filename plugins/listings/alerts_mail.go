@@ -150,7 +150,7 @@ func alertConfirmMail(origin string, a alertRef) outMail {
 	text, html := alertBody(origin, a, "Confirm your email alert",
 		"Someone asked for email alerts from "+siteLine(origin, a.Site)+" for this address. If this was not you, ignore this message. Nothing is sent until you confirm.",
 		"Confirm", origin+alertLinkBase+"confirm/"+a.Token, nil, 0)
-	return outMail{To: a.Email, Subject: withSite("Confirm your email alert", a.Site), Text: text, HTML: html}
+	return outMail{To: a.Email, Subject: withSite("Confirm your email alert", a.Site), Text: text, HTML: html, Headers: unsubscribeHeader(origin, a)}
 }
 
 // renewalMail asks for the yearly confirmation; the alert is deleted when it
