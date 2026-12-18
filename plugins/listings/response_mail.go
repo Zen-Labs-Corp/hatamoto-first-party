@@ -216,7 +216,12 @@ var responseReplyTmpl = template.Must(template.New("response-reply").Parse(
 // the entry and echoes nothing the sender typed.
 func responseReply(s settings, e *entryRef, kind string) (subject, text, html string) {
 	c := cardOf(s, e)
+	subject = "Your message was sent"
 	intro := "Your message about " + entryTitle(s, e) + " was sent to " + orgName(s, e) + "."
+	if kind == kindApplication {
+		subject = "Your application was sent"
+		intro = "Your application for " + entryTitle(s, e) + " was sent to " + orgName(s, e) + "."
+	}
 	body := s.replyText(kind)
 	var b strings.Builder
 	b.WriteString(intro + "\n\n" + body + "\n\n" + c.Name + "\n")
@@ -229,7 +234,7 @@ func responseReply(s settings, e *entryRef, kind string) (subject, text, html st
 		card
 		Intro, Body string
 	}{c, intro, body}
-	return "Your message was sent", b.String(), render(responseReplyTmpl, data)
+	return subject, b.String(), render(responseReplyTmpl, data)
 }
 
 // mintResponseLinks mints a link for each of the first maxLinksPerMail file

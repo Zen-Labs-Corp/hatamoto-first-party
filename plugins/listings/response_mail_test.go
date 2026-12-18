@@ -131,3 +131,22 @@ func TestDigestBodyListsResponsesInOrder(t *testing.T) {
 		t.Errorf("subject = %q", s)
 	}
 }
+
+func TestResponseReplyApplicationWords(t *testing.T) {
+	s := defaultSettings()
+	e := orchard(t, map[string]any{"company_name": "Harbour Works Ltd"})
+	subject, text, _ := responseReply(s, e, kindApplication)
+	for _, want := range []string{"Your application for 4 Orchard Row, Kingsbridge was sent to Harbour Works Ltd.",
+		"Application sent. We emailed you a copy; the employer replies to you directly."} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text lacks %q: %s", want, text)
+		}
+	}
+	if subject != "Your application was sent" {
+		t.Errorf("subject = %q", subject)
+	}
+	subject, text, _ = responseReply(s, e, "")
+	if subject != "Your message was sent" || !strings.Contains(text, "Your message about ") || !strings.Contains(text, defaultReply) || strings.Contains(text, "Application sent") {
+		t.Errorf("default kind changed: %q %s", subject, text)
+	}
+}

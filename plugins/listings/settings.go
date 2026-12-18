@@ -23,8 +23,10 @@ const (
 	maxVisitLabel      = 40
 	maxReply           = 1000
 	defaultReply       = "Thanks, we have your request and will be in touch soon."
-	defaultDeclineText = "Thank you for your interest. We have decided not to take this further."
-	maxEmail           = 254
+	// defaultApplicationReply is the candidate's reply text for kindApplication.
+	defaultApplicationReply = "Application sent. We emailed you a copy; the employer replies to you directly."
+	defaultDeclineText      = "Thank you for your interest. We have decided not to take this further."
+	maxEmail                = 254
 
 	defaultPerPage    = 12
 	defaultAlertsPath = "/alerts"
@@ -154,6 +156,9 @@ var replyKinds = []string{"info", "test_drive", "finance", "part_exchange"}
 func (s settings) replyText(kind string) string {
 	if v := s.Replies[kind]; v != "" {
 		return v
+	}
+	if kind == kindApplication {
+		return defaultApplicationReply
 	}
 	return defaultReply
 }
