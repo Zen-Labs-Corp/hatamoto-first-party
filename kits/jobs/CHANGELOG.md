@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.1
+
+Fixes from the first fresh-install run. Needs `listings` 0.16.2 or later, `hinata` 0.6.2 or later and Hatamoto 1.5.9 or later.
+
+- The search text on Jobs and Remote jobs also matches the job title and summary. Jobs shows featured jobs above the results, and Jobs, Remote jobs and Employers open with a headline.
+- Employers explains who the board is for, how posting works and what it costs, and links Pricing. Pricing, Post a job, Companies, Job sent, Job alerts, Contact and Report a job have finished copy instead of the placeholder sentence.
+- The Home category list is the live category list with a job count for each, so a category you add to the Job type shows up without editing the page. The post form's category options are still edited by hand, and `check-contract.sh` compares them with the Job type.
+- Report a job asks which job it is (title or link) and keeps the hidden `path` field for sites with the page script on.
+- The Job application form sends a hidden `kind` of `application`, so the candidate gets job wording in the mail and on the page, and the button says Send application.
+- The post page shows a step line (1 of 2 and 2 of 2), a note that a post uses one credit, and credits named as job posts and job credits.
+- README and CONTRACT cover the `forms.files.link` grant, the 7-day CV link and the optional `site.scripts` grant for the multi-line description box.
+
 ## 0.1.0
 
 First release: listings, form-alerts, subscriber-sync and share-buttons, the hinata theme, the Job and

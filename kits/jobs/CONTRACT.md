@@ -9,12 +9,12 @@ The Owner column names the part that ships each item: `listings` (already shippe
 | Name | Value | Owner | Notes |
 |---|---|---|---|
 | kit name | `jobs` | jobs-kit | title "Jobs"; `sdk` `^0.33` |
-| requires | `kit.forms`, `plugin.page-sections` | jobs-kit | not `forms.file-links`: that is not a core feature; the file link is the listings permission `forms.files.link` (section 6) |
-| plugin `listings` | the minor that `listings-jobs-release` ships | listings-jobs-release | range set at release |
+| requires | `kit.forms`, `plugin.page-sections` | jobs-kit | a Hatamoto 1.5.9 or later in practice (`.Forms` on kit pages, background kit apply); not `forms.file-links`: that is not a core feature; the file link is the listings permission `forms.files.link` (section 6) |
+| plugin `listings` | `>=0.16.2 <1.0.0` | jobs-kit | 0.16.2 resolves the site origin, links posts to the employer and fills the search cards for job attributes |
 | plugin `form-alerts` | `^0.1` | jobs-kit | |
 | plugin `subscriber-sync` | `^0.1` | jobs-kit | |
 | plugin `share-buttons` | `^0.1` | jobs-kit | |
-| theme `hinata` | activate | realty-theme-jobs | the jobs variant ships with the theme |
+| theme `hinata` | `>=0.6.2 <1.0.0`, activate | realty-theme-jobs | the jobs variant ships with the theme; 0.6.2 carries the jobs fixes |
 | content type `listing` | `/jobs/{slug}` | jobs-kit | section 2 |
 | content type `company` | `/companies/{slug}` | jobs-kit | section 2 |
 | switches | homepage `home`, comments off | jobs-kit | |
@@ -72,24 +72,24 @@ Name "Companies", title "Company", `url_pattern` `/companies/{slug}`, `x-schema-
 
 | Name | Fields | Limits | Owner | Notes |
 |---|---|---|---|---|
-| `listing-enquiry` | `name`, `email`, `phone`, `cv`, `profile_url`, `note`, `right_to_work`, `consent` | 1 file x 10 MB (pdf, docx) of the 25 MB cap | jobs-kit | "Job application"; kept 180 days; `cv` required; `right_to_work` options `yes`, `sponsorship`, `unsure`; `consent` links `/candidate-privacy`; routed by the `listing-` prefix |
-| `listing-report` | `path`, `reason`, `details`, `email` | none | jobs-kit | "Report a job"; kept 365 days; `path` is hidden, filled from the `entry` param; `reason` options `misleading`, `scam`, `discriminatory`, `expired`, `other`; kind `report` from the slug |
+| `listing-enquiry` | `name`, `email`, `phone`, `cv`, `profile_url`, `note`, `right_to_work`, `consent`, `kind` | 1 file x 10 MB (pdf, docx) of the 25 MB cap | jobs-kit | "Job application"; kept 180 days; `cv` required; `right_to_work` options `yes`, `sponsorship`, `unsure`; `consent` links `/candidate-privacy`; `kind` is a hidden static field with the value `application`, which gives the candidate reply job wording; the button says Send application; routed by the `listing-` prefix |
+| `listing-report` | `job`, `path`, `reason`, `details`, `email` | none | jobs-kit | "Report a job"; kept 365 days; `job` is a visible required field (title or link), the fallback when the page script is off; `path` is hidden, filled from the `entry` param (needs the page script); `reason` options `misleading`, `scam`, `discriminatory`, `expired`, `other`; kind `report` from the slug |
 | `contact` | `name`, `email`, `message`, `consent` | none | jobs-kit | kept 365 days; `consent` links `/privacy` |
 
 ## 4. Pages
 
 | Name | Value | Owner | Notes |
 |---|---|---|---|
-| `home` | theme `search_hero`; builder `ext.listings.featured`, `ext.listings.latest`, both with `filter_attr` `status` and `filter_value` `open`; calls to action | jobs-kit | `search_hero` ships with realty-theme-jobs |
-| `jobs` | `listing_search`: `fixed` `{status:["open"]}`, sort default `newest`, `q_attrs` `["company_name","location"]`, filters `f1` category select `options:"auto"`, `f2` workplace select, `f3` employment_type select, `f4` seniority select | jobs-kit | closed and filled jobs are hidden by `fixed`, not by `archived_statuses` |
+| `home` | theme `search_hero`; `featured_entries`; `listing_search` with the category filter `f1` `options:"auto"` (the one live category list, with counts); two calls to action | jobs-kit | `search_hero` ships with realty-theme-jobs |
+| `jobs` | `listing_search`: `fixed` `{status:["open"]}`, sort default `newest`, `q_attrs` `["company_name","location"]`, `q_fields` `["address","name","text"]` (title and summary), a content block with the headline first and a `featured_entries` block, filters `f1` category select `options:"auto"`, `f2` workplace select, `f3` employment_type select, `f4` seniority select | jobs-kit | closed and filled jobs are hidden by `fixed`, not by `archived_statuses` |
 | `jobs` filters | `f5` kind `range_at_least` with `attr` `salary_min` and `attr_max` `salary_max`; `f6` kind `within_days`; `f3` (employment type) kind `multi` | listings-fit | kinds are section 6 additions |
-| `remote-jobs` | `listing_search` with `fixed` `{status:["open"], workplace:["remote"]}` | jobs-kit | |
+| `remote-jobs` | headline block, then `listing_search` with `fixed` `{status:["open"], workplace:["remote"]}` and the same `q_fields` | jobs-kit | |
 | `companies` | company archive | jobs-kit | |
-| `post-a-job` | `placement_plans` prop `kind` `credits`, then `listing_submit` | jobs-kit | |
+| `post-a-job` | finished copy, `placement_plans` prop `kind` `credits`, then `listing_submit`; text props `step_form`, `step_preview`, `cost_note` and the credit labels | jobs-kit | |
 | `post-a-job` credits | `placement_plans` prop `kind` `credits` | listings-packages | |
 | `post-a-job` form | `listing_submit` props `fields[]`, `fixed` `{status:"open"}`, `days_attr` `valid_through`, `signin_path` `/employers` | listings-submit | listings-submit confirms the signed-out `contributor_dashboard` offers sign-in, else the kit needs a sign-in page |
 | `post-done` | text | jobs-kit | |
-| `employers` | `contributor_dashboard` mode `dashboard` | jobs-kit | |
+| `employers` | a content block (pitch, how it works, pricing teaser), then `contributor_dashboard` mode `dashboard` | jobs-kit | |
 | `employers` stages | prop `stages` `[{id:"new"},{id:"shortlisted"},{id:"interview"},{id:"declined"},{id:"hired"}]` with labels | listings-responses | stage ids are kit data |
 | `pricing` | `placement_plans` kind `credits` | jobs-kit | |
 | `job-alerts` | `listing_alerts` | jobs-kit | |
@@ -131,10 +131,10 @@ Neutral names appended to `listings`; a later part copies these rows into a new 
 | setting `stripe_tax` / `stripe_invoices` | bool, default off; `automatic_tax` / `invoice_creation` | listings-packages | |
 | `contributor_dashboard` prop `stages` | `[{id, label}]`, at most 8, ids `[a-z][a-z0-9_]{0,31}`, first is initial | listings-responses | |
 | table `lst_responses` (migration `108_responses.sql`) | enquiry id, entry id, stage, note; gone when the core submission is purged | listings-responses | |
-| permission `forms.files.link` | `forms.file_link {submission_id, field, ttl_s: 604800}` returns `{url, expires_at}`; needs `forms.read`, present; existing installs re-grant | listings-responses | the CV link; core code floors the sdk at 0.32 while its docs say 0.34, listings is `^0.33`, so listings-responses checks the floor against the core pin |
+| permission `forms.files.link` | `forms.file_link {submission_id, field, ttl_s: 604800}` returns `{url, expires_at}`; needs `forms.read`, present; existing installs re-grant | listings-responses | the CV link, each link valid 7 days; a signed-in click in the dashboard makes a fresh one; the kit lists it in the review screen and the README says to tick it; core code floors the sdk at 0.32 while its docs say 0.34, listings is `^0.33`, so listings-responses checks the floor against the core pin |
 | setting `response_digest_default` | enum `instant daily`, default `instant` | listings-responses | |
-| `POST /responses/{id}/{action}` | `stage`, `note`, `decline`, `link` (re-mint) | listings-responses | one route instead of several |
-| `GET /responses.csv` | session-checked | listings-responses | |
+| `POST /c/responses/{id}/{action}` | `stage`, `note`, `decline`, `link` (re-mint) | listings-responses | one route instead of several |
+| `GET /c/responses.csv` | session-checked | listings-responses | |
 | `GET /out/{entry}` | counted 302 to the entry's link attr, `utm_source` added | listings-responses | `apply_url` |
 | filter kind `within_days` | entries published in the last N days | listings-fit | |
 | filter kind `range_at_least` | a min/max attr pair whose range reaches the value; props `attr` (min) and `attr_max` | listings-fit | |

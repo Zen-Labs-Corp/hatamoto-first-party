@@ -4,7 +4,7 @@ Sets a site up as a niche job board: visitors search open jobs, apply with a CV,
 alerts; employers buy posting credits, post a job and manage the people who applied. It uses the
 `listings` plugin, plus `form-alerts`, `subscriber-sync` and `share-buttons`, the `hinata` theme, two
 content types, three forms, 16 pages and a header and a footer menu. It needs a Hatamoto with the
-`kit.forms` and `plugin.page-sections` features (`sdk ^0.33`), `hinata` 0.5.0 or later and `listings` 0.16.0 or later (applicant responses, CV download links and the search filters below). Plugin details: [listings](../../plugins/listings/README.md),
+`kit.forms` and `plugin.page-sections` features (`sdk ^0.33`), `hinata` 0.6.2 or later and `listings` 0.16.2 or later (applicant responses, CV download links, the search filters below and the fixes for job boards) and core 1.5.9 or later. Plugin details: [listings](../../plugins/listings/README.md),
 [form-alerts](../../plugins/form-alerts/README.md),
 [subscriber-sync](../../plugins/subscriber-sync/README.md),
 [share-buttons](../../plugins/share-buttons/README.md).
@@ -16,19 +16,21 @@ content types, three forms, 16 pages and a header and a footer menu. It needs a 
 - Three forms: Job application (a CV as a pdf or docx file up to 10 MB, kept 180 days), Report a job
   and Contact (both kept 365 days). None stores an IP address.
 - 16 pages:
-  - Home: a search box, featured jobs, open jobs, categories, and calls to action for job alerts
-    and for posting a job.
-  - Jobs, Remote jobs and Companies.
-  - Post a job, Job sent, Employers and Pricing, with the posting credits and the post form.
+  - Home: a search box, featured jobs, open jobs with a category list that shows how many jobs each
+    category holds, and calls to action for job alerts and for posting a job.
+  - Jobs (featured jobs first, then the search), Remote jobs and Companies.
+  - Post a job, Job sent, Employers and Pricing, with the posting credits and the post form. Employers
+    explains how posting works before the sign-in box.
   - Job alerts.
   - About, Contact, Report a job, Posting terms, Candidate privacy, Privacy and Cookies. The
-    legal pages hold questions and blanks for you to fill in, not finished text.
+    legal pages and About hold questions and blanks for you to fill in, not finished text. The
+    other pages have finished copy you can edit.
 - Header menu: Jobs, Remote, Companies, Job alerts, Pricing, Employers, Post a job. Footer menu:
   About, Pricing, Employers, Contact, Report a job, Posting terms, Candidate privacy, Privacy,
   Cookies. A location that already holds a menu is kept: add the items by hand.
 - The four plugins and the `hinata` theme, from the registry.
 
-The search filters are category, workplace, employment type (several at once), seniority, a minimum
+The search text matches the job title, its summary, the company and the place. The search filters are category, workplace, employment type (several at once), seniority, a minimum
 salary that matches a job's salary range, and Posted within (1 to 30 days).
 
 Not included: sample jobs or companies, plugin settings, packages and prices, payment keys and legal
@@ -49,12 +51,15 @@ stays a separate tick; the plugin READMEs list the rest.
 
 - `forms.files.link` (Handle with care): lets `listings` send links to files people upload in your
   forms, here the CV, to the employer of the job. Each link expires after 7 days and every download
-  is logged on the submission.
+  is logged on the submission. An employer who signs in gets a fresh link from the dashboard.
 - `client.key`: `listings` uses it to limit sign-ups and alert requests per visitor. No address is
   stored.
-- `site.scripts`: `listings` uses it only for the map, which this kit does not use. Leave it off.
+- `site.scripts`: optional. With it, the Description box of the post form is a multi-line box
+  (`listings` loads a small script on the post page). Without it the description is one line and the
+  form still works. The map also needs it, and this kit does not use the map.
 
-On the command line these are `--grant listings:forms.files.link,listings:client.key`.
+On the command line these are `--grant listings:forms.files.link,listings:client.key`. Add
+`listings:site.scripts` for the multi-line description box.
 
 ## After applying
 
@@ -64,8 +69,9 @@ On the command line these are `--grant listings:forms.files.link,listings:client
 2. Create your packages and prices in Credits and sales. A start set: a single post for 30 days, a
    pack of 3 posts, and a featured upgrade. The prices are yours.
 3. Edit the Category list of the Job type (Content > Job > category) so it names your own fields of
-   work. Then make the same change in the post form's Category options (Pages > Post a job) and in
-   the Home category links (Pages > Home, Browse by category). Do this before the next step.
+   work. Then make the same change in the post form's Category options (Pages > Post a job). The
+   Home and Jobs pages read the live list, with counts, and need no change. Do this before the next
+   step.
 4. Approve the automatic posting rule under Plugins > listings > Automatic updates. You sign in
    again to confirm. Approve it again after any edit of the Job type, and after you upgrade
    `listings`.
@@ -91,7 +97,7 @@ On the command line these are `--grant listings:forms.files.link,listings:client
 | Sessions (`sid` cookie) | keep an employer signed in | until `session_days` runs out (default 30) |
 | Job alerts: email, saved search | mail new jobs | an unconfirmed alert 7 days; an unsubscribed one at once; a confirmed one 14 days after an unanswered yearly confirmation mail (sent after 12 months) |
 | Credits ledger: grants, spends, amounts, Stripe references | credits left, the sales list and the books | 7 years, for accounting |
-| Responses (later `listings` release): stage and note per application | the employer sorts applicants | gone when the application is purged |
+| Responses: stage and note per application | the employer sorts applicants | gone when the application is purged |
 | Entry expiry: job, end date | close and renew jobs | as long as the job exists |
 | Stripe event ids | ignore a replayed event | 90 days |
 

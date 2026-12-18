@@ -1,6 +1,6 @@
 {
   "name": "jobs",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.33",
   "title": "Jobs",
@@ -12,7 +12,7 @@
   "plugins": [
     {
       "name": "listings",
-      "range": ">=0.16.0 <1.0.0",
+      "range": ">=0.16.2 <1.0.0",
       "grant": "all"
     },
     {
@@ -34,7 +34,7 @@
   "themes": [
     {
       "name": "hinata",
-      "range": ">=0.5.0 <1.0.0",
+      "range": ">=0.6.2 <1.0.0",
       "activate": true
     }
   ],
@@ -342,8 +342,9 @@
         "retention_days": 180,
         "enable_captcha": false,
         "confirmation_email": false,
-        "success_message": "Thank you. Your application has been sent.",
-        "no_ip": true
+        "success_message": "Application sent. We emailed you a copy; the employer replies to you directly.",
+        "no_ip": true,
+        "submit_button_text": "Send application"
       },
       "fields": [
         {
@@ -431,6 +432,18 @@
           "required": true,
           "link": "/candidate-privacy",
           "position": 7
+        },
+        {
+          "id": "kind",
+          "type": "hidden",
+          "label": "Kind",
+          "name": "kind",
+          "required": false,
+          "hidden": {
+            "source": "static",
+            "value": "application"
+          },
+          "position": 8
         }
       ]
     },
@@ -447,6 +460,14 @@
       },
       "fields": [
         {
+          "id": "job",
+          "type": "text",
+          "label": "Which job? Its title or its link",
+          "name": "job",
+          "required": true,
+          "position": 0
+        },
+        {
           "id": "path",
           "type": "hidden",
           "label": "Entry path",
@@ -456,7 +477,7 @@
             "source": "param",
             "param": "entry"
           },
-          "position": 0
+          "position": 1
         },
         {
           "id": "reason",
@@ -486,7 +507,7 @@
               "value": "other"
             }
           ],
-          "position": 1
+          "position": 2
         },
         {
           "id": "details",
@@ -494,7 +515,7 @@
           "label": "Details",
           "name": "details",
           "required": true,
-          "position": 2
+          "position": 3
         },
         {
           "id": "email",
@@ -502,7 +523,7 @@
           "label": "Your email",
           "name": "email",
           "required": false,
-          "position": 3
+          "position": 4
         }
       ]
     },
@@ -584,7 +605,15 @@
         {
           "type": "listing_search",
           "props": {
-            "filters": [],
+            "filters": [
+              {
+                "key": "f1",
+                "attr": "category",
+                "label": "Browse by category",
+                "any": "All categories",
+                "options": "auto"
+              }
+            ],
             "fixed": {
               "status": [
                 "open"
@@ -602,13 +631,6 @@
               "count_one": "1 open job",
               "none": "No open jobs yet."
             }
-          }
-        },
-        {
-          "type": "content",
-          "props": {
-            "headline": "Browse by category",
-            "body": "<ul><li><a href=\"/jobs?f1=design\">Design</a></li><li><a href=\"/jobs?f1=product\">Product</a></li><li><a href=\"/jobs?f1=engineering\">Engineering</a></li><li><a href=\"/jobs?f1=research\">Research</a></li><li><a href=\"/jobs?f1=content\">Content</a></li><li><a href=\"/jobs?f1=marketing\">Marketing</a></li></ul>"
           }
         },
         {
@@ -636,6 +658,22 @@
       "name": "Jobs",
       "schema": "page",
       "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Jobs",
+            "body": "<p>Open jobs, newest first. Narrow them by category, workplace, type, level, salary and date.</p>"
+          }
+        },
+        {
+          "type": "featured_entries",
+          "props": {
+            "heading": "Featured jobs",
+            "schema": "listing",
+            "attr": "featured",
+            "limit": 3
+          }
+        },
         {
           "type": "listing_search",
           "props": {
@@ -786,7 +824,12 @@
               "count_one": "1 job",
               "none": "No jobs match. Try:",
               "alert": "Email me new jobs like these"
-            }
+            },
+            "q_fields": [
+              "address",
+              "name",
+              "text"
+            ]
           }
         }
       ]
@@ -796,6 +839,13 @@
       "name": "Remote jobs",
       "schema": "page",
       "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Remote jobs",
+            "body": "<p>Jobs you can do from anywhere they list. Narrow them by category, type, level, salary and date.</p>"
+          }
+        },
         {
           "type": "listing_search",
           "props": {
@@ -929,7 +979,12 @@
               "count_one": "1 remote job",
               "none": "No jobs match. Try:",
               "alert": "Email me new jobs like these"
-            }
+            },
+            "q_fields": [
+              "address",
+              "name",
+              "text"
+            ]
           }
         }
       ]
@@ -943,7 +998,7 @@
           "type": "content",
           "props": {
             "headline": "Companies",
-            "body": "<p>The companies hiring here. Replace this text with your own.</p>"
+            "body": "<p>The companies hiring here.</p>"
           }
         },
         {
@@ -968,13 +1023,22 @@
           "type": "content",
           "props": {
             "headline": "Post a job",
-            "body": "<p>Choose a package, then fill in the job. Salary is required on every post. Replace this text with your own.</p>"
+            "body": "<p>Choose a package, then fill in the job. Each post uses one credit and runs for the days of its package. Salary is required on every post, and a first job is checked before it goes live.</p>"
           }
         },
         {
           "type": "placement_plans",
           "props": {
-            "kind": "credits"
+            "kind": "credits",
+            "text": {
+              "title": "Choose a package",
+              "entries": "%d job posts",
+              "entry": "1 job post",
+              "balance": "%d job credits left. Use them by %s.",
+              "balance_one": "1 job credit left. Use it by %s.",
+              "feature_balance": "%d featured upgrades left.",
+              "feature_balance_one": "1 featured upgrade left."
+            }
           }
         },
         {
@@ -995,7 +1059,11 @@
               "post_held": "Thanks. Your job goes live after we have checked it.",
               "see_entries": "See your jobs",
               "signin": "Sign in to post a job.",
-              "name": "Job title"
+              "name": "Job title",
+              "note": "A first job is checked before it goes live.",
+              "step_form": "Step 1 of 2: the job",
+              "step_preview": "Step 2 of 2: check it, then post",
+              "cost_note": "Posting uses one job credit."
             },
             "fields": [
               {
@@ -1217,7 +1285,7 @@
           "type": "content",
           "props": {
             "headline": "Thank you",
-            "body": "<p>Your job is in. A first job is checked before it goes live. Replace this text with your own.</p>"
+            "body": "<p>Your job is in. A first job is checked before it goes live; after that, jobs go live in a few minutes.</p>"
           }
         }
       ]
@@ -1227,6 +1295,13 @@
       "name": "Employers",
       "schema": "page",
       "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Employers",
+            "body": "<p>Post a job and reach people who are looking for work in this field. Buy credits, post when you are ready and read every application in one place.</p><h3>How it works</h3><ol><li>Buy a package of job credits.</li><li>Fill in the job, check the preview and post it. A first job is checked before it goes live.</li><li>Candidates apply with a CV. You get each application by email and in your dashboard, and you move people from New to Hired.</li></ol><h3>What it costs</h3><p>One credit pays for one job post. A featured upgrade shows a post first in search and on the home page. <a href=\"/pricing\">See the packages</a>.</p>"
+          }
+        },
         {
           "type": "contributor_dashboard",
           "props": {
@@ -1267,13 +1342,22 @@
           "type": "content",
           "props": {
             "headline": "Pricing",
-            "body": "<p>What a job post costs and what a featured post adds. Replace this text with your own.</p>"
+            "body": "<p>Job posts are sold as credits. One credit pays for one post for the days its package names. A featured upgrade shows a post first in search and on the home page. You pay on Stripe and card details never reach this site.</p><p>New here? <a href=\"/employers\">See how it works</a>.</p>"
           }
         },
         {
           "type": "placement_plans",
           "props": {
-            "kind": "credits"
+            "kind": "credits",
+            "text": {
+              "title": "Choose a package",
+              "entries": "%d job posts",
+              "entry": "1 job post",
+              "balance": "%d job credits left. Use them by %s.",
+              "balance_one": "1 job credit left. Use it by %s.",
+              "feature_balance": "%d featured upgrades left.",
+              "feature_balance_one": "1 featured upgrade left."
+            }
           }
         }
       ]
@@ -1287,7 +1371,7 @@
           "type": "content",
           "props": {
             "headline": "Job alerts",
-            "body": "<p>Save a search on the Jobs page and get new matches by email. Manage your alerts here. Replace this text with your own.</p>"
+            "body": "<p>Save a search on the Jobs page and get new matches by email. Manage your alerts here.</p>"
           }
         },
         {
@@ -1319,7 +1403,7 @@
           "type": "content",
           "props": {
             "headline": "Contact",
-            "body": "<p>Questions about a job or a post. Replace this text with your own.</p><p>[form slug=\"contact\"]</p>"
+            "body": "<p>Questions about a job or a post.</p><p>[form slug=\"contact\"]</p>"
           }
         }
       ]
@@ -1333,7 +1417,7 @@
           "type": "content",
           "props": {
             "headline": "Report a job",
-            "body": "<p>Tell us what is wrong with a job post. Replace this text with your own.</p><p>[form slug=\"listing-report\"]</p>"
+            "body": "<p>Tell us what is wrong with a job post. Say which job it is.</p><p>[form slug=\"listing-report\"]</p>"
           }
         }
       ]
