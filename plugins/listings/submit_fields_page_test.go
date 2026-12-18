@@ -149,3 +149,18 @@ func TestFieldsPageNoFieldsUnchanged(t *testing.T) {
 		t.Errorf("lst = %v", l)
 	}
 }
+
+func TestFieldsPageLinkViewShowsFinishForm(t *testing.T) {
+	_, key := fieldsHost(t, false, false)
+	tok := signView(key, view{K: "link", L: strings.Repeat("a", 64), X: now().Add(5 * 60 * 1e9).Unix()})
+	out, _ := searchPage(dashCtx(tok, false, fieldsBlock()))
+	html := renderSection(t, "listing_submit", out.Blocks[0].Content)
+	for _, want := range []string{`action="/p/listings/c/link"`, `name="t"`, "Finish signing in"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html lacks %q: %s", want, html)
+		}
+	}
+	if strings.Contains(html, `name="email"`) {
+		t.Errorf("the finish step shows the email form: %s", html)
+	}
+}

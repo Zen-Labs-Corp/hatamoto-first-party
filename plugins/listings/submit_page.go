@@ -29,6 +29,7 @@ var submitText = map[string]string{
 	"postcode": "Postcode", "phone": "Phone", "website": "Website", "hours": "Opening hours", "closed": "Closed",
 	"send": "Send for checking", "note": "We check every new place before it appears.",
 	"signin": "Sign in to add your business.", "signin_label": "Sign in", "none": "-",
+	"finish_title": "Finish signing in", "finish": "Finish signing in",
 	"signin_email": "Your work email", "signin_continue": "Continue", "signin_note": "We send a sign-in link. No password.",
 	// The fields mode (a form the site declares).
 	"post_title": "Add an entry", "preview_title": "Check your entry", "save": "Preview", "send_post": "Send", "edit_post": "Edit",
@@ -190,7 +191,9 @@ func postPage(p sdk.PageContext, b sdk.Block, sp postSpec, key []byte, words map
 		postMessage(lst, v, words, sp.SigninPath)
 	}
 	me := sessionOf(p.Cookies)
-	if bk := signBack(key, back{P: p.Path}); me == nil && bk != "" {
+	if bk := signBack(key, back{P: p.Path}); me == nil && v.K == "link" {
+		lst["finish"] = map[string]any{"action": submitBase + "/link", "title": words["finish_title"], "button": words["finish"], "t": p.Query["t"]}
+	} else if me == nil && bk != "" {
 		lst["signin_form"] = map[string]any{"action": submitBase + "/signin", "b": bk, "email": words["signin_email"], "send": words["signin_continue"], "note": words["signin_note"]}
 	} else if me == nil || bk == "" {
 		lst["signin"] = map[string]any{"text": words["signin"], "href": sp.SigninPath, "label": words["signin_label"]}
