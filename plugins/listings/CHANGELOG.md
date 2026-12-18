@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.16.2
+
+- Search cards show the company, the place, work-mode and employment chips, the pay period after the price and a Featured tag. Alert mail cards show the company, the place and the pay period. The index keeps this card data, and an entry with no price attribute takes its price and currency from the single amount role.
+- The catchup cron runs one full pass when the index rows have an older format or `schema_slugs` changed, and checks the ten newest entries of each type instead of one. The plugin asks for 512 memory pages instead of 256, so search pages on large directories no longer run out of memory. Pages with a search block read the settings once.
+- The alerts section remembers its page, so mail links, redirects and the manage link find the site origin when `alerts_path` is left at its default. An alert on an auto select filter is titled with the option label. The alert confirmation mail carries the one-click unsubscribe headers on https sites.
+- A sign-in link opened on the post page shows a Finish signing in button. The post page says Check your inbox after a link is requested, You are signed in after it is used, and tells a visitor over the daily sign-in limit. New text keys: `finish`, `finish_title`, `signed_in` and `signin_limit`.
+- A post that waits as `not_staged` links to its entry when the entry appears, and the pending cron links recent posts by their slug when the entity event does not reach the plugin. A publish run with nothing to stage fails with a plain reason.
+- The post page loads `post.js`, which turns marked long text inputs into multi-line boxes. It needs the `site.scripts` permission and is optional: without it the form is single-line and still works. An empty title says Fill in the name of the title field.
+- The post page shows a step line and a cost note when the text prop sets `step_form`, `step_preview` or `cost_note`; all are empty by default. The credits block reads `balance_one` and `feature_balance_one` in the singular. The employer mail says Download CV and no longer repeats the note.
+- A form that sends the hidden field `kind` with the value `application` gets the reply "Your application was sent" and a reply that says the employer answers the candidate directly. The CSV message column falls back to the note answer.
+- The owner copy of a response no longer carries a live file link; it says the file is in the dashboard. Links are made only for the submitter's own instant mail. This reverses the 0.15.0 choice to share one set of links.
+- The Enquiries tab calls the status Booked, and hides the book-a-time action, unless the enquiries include a viewing, question or offer. The dashboard empty text shows only for an account with no claims and no posts. Held posts show readable attribute labels and plain long text.
+- The owner address setting no longer has an email format, so another setting can be saved on a fresh install; the plugin still ignores an address that is not valid.
+- No new permission, setting, query key, cookie, route or migration. The manifest has 63 routes.
+
 ## 0.16.1
 
 - Alert mails name the site in the subject ("<subject> - <site>") and in the body with its address. The name is the site title, else the site host.
