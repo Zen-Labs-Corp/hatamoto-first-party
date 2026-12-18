@@ -1,6 +1,6 @@
 {
   "name": "retail",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.30",
   "title": "Small shop",
@@ -40,7 +40,7 @@
   "themes": [
     {
       "name": "ichi-go-ichi-e",
-      "range": "^0.1",
+      "range": ">=0.2.0 <0.4.0",
       "activate": true
     }
   ],
