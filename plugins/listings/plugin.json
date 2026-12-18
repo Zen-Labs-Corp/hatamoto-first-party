@@ -1,6 +1,6 @@
 {
   "name": "listings",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "sdk": "^0.33",
   "cookies": ["sid"],
   "description": "Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.",
@@ -120,6 +120,11 @@
       "public": true
     },
     {
+      "method": "GET",
+      "path": "/alerts/manage/{token}",
+      "public": true
+    },
+    {
       "method": "POST",
       "path": "/alerts/confirm",
       "public": true
@@ -131,6 +136,11 @@
     },
     {
       "method": "GET",
+      "path": "/alerts/unsubscribe/{token}",
+      "public": true
+    },
+    {
+      "method": "POST",
       "path": "/alerts/unsubscribe/{token}",
       "public": true
     },

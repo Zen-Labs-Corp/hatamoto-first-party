@@ -1,6 +1,6 @@
 {
   "name": "realty",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.32",
   "title": "Realty",
@@ -12,7 +12,7 @@
   "plugins": [
     {
       "name": "listings",
-      "range": ">=0.2.0 <1.0.0",
+      "range": ">=0.16.1 <1.0.0",
       "grant": "all"
     },
     {
@@ -386,7 +386,8 @@
         "x-schema-org-type": "RealEstateListing"
       },
       "settings": {
-        "url_pattern": "/property/{slug}"
+        "url_pattern": "/property/{slug}",
+        "archive_path": "/properties"
       }
     },
     {
@@ -832,7 +833,13 @@
               ],
               "default": "newest"
             },
-            "per_page": 3
+            "per_page": 3,
+            "text": {
+              "count": "{n} featured homes",
+              "count_one": "1 featured home",
+              "none": "No featured homes yet.",
+              "alert_all": "All featured homes"
+            }
           }
         },
         {
@@ -958,7 +965,14 @@
                 "tone": "warning"
               }
             },
-            "per_page": 12
+            "per_page": 12,
+            "text": {
+              "count": "{n} homes for sale",
+              "count_one": "1 home for sale",
+              "none": "No homes match. Try:",
+              "similar": "See similar homes",
+              "alert_all": "All homes for sale"
+            }
           }
         }
       ]
@@ -1067,7 +1081,14 @@
                 "tone": "warning"
               }
             },
-            "per_page": 12
+            "per_page": 12,
+            "text": {
+              "count": "{n} homes to rent",
+              "count_one": "1 home to rent",
+              "none": "No homes match. Try:",
+              "similar": "See similar homes",
+              "alert_all": "All homes to rent"
+            }
           }
         }
       ]
@@ -1119,7 +1140,13 @@
                 "tone": "muted"
               }
             },
-            "per_page": 12
+            "per_page": 12,
+            "text": {
+              "count": "{n} homes sold or let",
+              "count_one": "1 home sold or let",
+              "none": "No sold or let homes yet.",
+              "alert_all": "Sold and let homes"
+            }
           }
         }
       ]
@@ -1327,7 +1354,11 @@
         },
         {
           "type": "listing_alerts",
-          "props": {}
+          "props": {
+            "text": {
+              "alert_all": "All homes"
+            }
+          }
         }
       ]
     },

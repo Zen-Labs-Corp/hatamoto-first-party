@@ -77,7 +77,8 @@ func serveAlertSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	origin := siteOrigin(s)
 	if origin == "" {
-		return alertsBack(s, "unavailable")
+		logLine("listings: alert sign-up refused, the site address is not set (Settings > General)")
+		return alertsBack(s, "no_address")
 	}
 	if r.AddrKey == "" && r.NetKey == "" {
 		// No key from the host: one shared bucket keeps a single client from
@@ -127,7 +128,7 @@ func serveAlertSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if alertRoom() <= 0 {
 		return alertsBack(s, "sent")
 	}
-	if err := sendMail(alertConfirmMail(origin, alertRef{Email: email, Token: tok})); err != nil {
+	if err := sendMail(alertConfirmMail(origin, alertRef{Email: email, Token: tok, Site: siteName(origin)})); err != nil {
 		logMailStep("alert confirm", err)
 	} else {
 		countAlertMail()

@@ -1,13 +1,17 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
 
 var testAlert = alertRef{Email: "jo@example.com", Token: tokA, Title: "2+ bed <i>", SearchHref: "/homes?min=1"}
 
-const testManage = "https://shop.example/p/listings/alerts/unsubscribe/" + tokA
+const (
+	testManage = "https://shop.example/p/listings/alerts/manage/" + tokA
+	testUnsub  = "https://shop.example/p/listings/alerts/unsubscribe/" + tokA
+)
 
 func TestAlertMailsEndWithManageAndUnsubscribe(t *testing.T) {
 	items := []alertItem{{Card: card{Name: "7 Quay Street", Price: "£310,000", Link: "https://shop.example/q"}, Kind: "drop"}}
@@ -19,12 +23,12 @@ func TestAlertMailsEndWithManageAndUnsubscribe(t *testing.T) {
 		if m.To != "jo@example.com" {
 			t.Errorf("%s: to %q", name, m.To)
 		}
-		for _, want := range []string{"Manage alerts: " + testManage, "Unsubscribe: " + testManage} {
+		for _, want := range []string{"Manage alerts: " + testManage, "Unsubscribe: " + testUnsub} {
 			if !strings.Contains(m.Text, want) {
 				t.Errorf("%s: text lacks %q", name, want)
 			}
 		}
-		for _, want := range []string{`<a href="` + testManage + `">Manage alerts</a>`, `<a href="` + testManage + `">Unsubscribe</a>`} {
+		for _, want := range []string{`<a href="` + testManage + `">Manage alerts</a>`, `<a href="` + testUnsub + `">Unsubscribe</a>`} {
 			if !strings.Contains(m.HTML, want) {
 				t.Errorf("%s: html lacks %q", name, want)
 			}
@@ -39,10 +43,15 @@ func TestAlertConfirmAndRenewalLinks(t *testing.T) {
 	if c.Subject != "Confirm your email alert" || r.Subject != "Keep your alert: 2+ bed <i>" {
 		t.Errorf("subjects %q %q", c.Subject, r.Subject)
 	}
-	for _, m := range []outMail{c, r} {
-		if !strings.Contains(m.Text, link) || !strings.Contains(m.HTML, `href="`+link+`"`) {
-			t.Errorf("%q lacks the confirm link", m.Subject)
-		}
+	if !strings.Contains(c.Text, link) || !strings.Contains(c.HTML, `href="`+link+`"`) {
+		t.Errorf("%q lacks the confirm link", c.Subject)
+	}
+	manage := "https://shop.example/p/listings/alerts/manage/" + tokA
+	if !strings.Contains(r.HTML, `href="`+manage+`"`) {
+		t.Error("renewal mail does not link the keep button to the manage view")
+	}
+	if strings.Contains(r.Text+r.HTML, "alerts/confirm/") {
+		t.Error("renewal mail links the confirm route, which a scanner would open")
 	}
 	if strings.Contains(c.Text+c.HTML+c.Subject, "2+ bed") {
 		t.Error("search text in the confirm mail")
@@ -86,12 +95,12 @@ func TestDigestSubjectsAndCards(t *testing.T) {
 
 func TestRecurringAlertMailsCarryListUnsubscribe(t *testing.T) {
 	items := []alertItem{{Card: card{Name: "7 Quay Street"}, Kind: "new"}}
-	want := map[string]string{"List-Unsubscribe": "<" + testManage + ">"}
+	want := map[string]string{"List-Unsubscribe": "<" + testUnsub + ">", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
 	for name, m := range map[string]outMail{
 		"digest":  digestMail("https://shop.example", testAlert, items, 0),
 		"renewal": renewalMail("https://shop.example", testAlert),
 	} {
-		if len(m.Headers) != 1 || m.Headers["List-Unsubscribe"] != want["List-Unsubscribe"] {
+		if len(m.Headers) != 2 || m.Headers["List-Unsubscribe"] != want["List-Unsubscribe"] || m.Headers["List-Unsubscribe-Post"] != want["List-Unsubscribe-Post"] {
 			t.Errorf("%s: headers = %v", name, m.Headers)
 		}
 	}
@@ -116,7 +125,43 @@ func TestSendMailPassesHeadersOnlyWhenSet(t *testing.T) {
 	if err := sendMail(outMail{To: "jo@example.com", Subject: "s", Text: "t", HTML: "<p>t</p>"}); err != nil {
 		t.Fatal(err)
 	}
-	if len(h.sent) != 2 || h.sent[0].Headers["List-Unsubscribe"] != "<"+testManage+">" || h.sent[1].Headers != nil {
+	if len(h.sent) != 2 || h.sent[0].Headers["List-Unsubscribe"] != "<"+testUnsub+">" || h.sent[1].Headers != nil {
 		t.Fatalf("sent = %+v", h.sent)
+	}
+}
+
+func TestAlertMailsNameTheSite(t *testing.T) {
+	a := testAlert
+	a.Site = "Example Homes"
+	items := []alertItem{{Card: card{Name: "7 Quay Street"}, Kind: "new"}}
+	for subject, m := range map[string]outMail{
+		"Confirm your email alert - Example Homes":    alertConfirmMail("https://shop.example", a),
+		"Keep your alert: 2+ bed <i> - Example Homes": renewalMail("https://shop.example", a),
+		"1 new match for your alert - Example Homes":  digestMail("https://shop.example", a, items, 0),
+	} {
+		if m.Subject != subject {
+			t.Errorf("subject %q, want %q", m.Subject, subject)
+		}
+		for _, body := range []string{m.Text, m.HTML} {
+			if !strings.Contains(body, "Example Homes (https://shop.example)") {
+				t.Errorf("%q: body lacks the site and address", subject)
+			}
+		}
+	}
+}
+
+func TestSiteName(t *testing.T) {
+	h := newFakeHost(t)
+	h.siteInfo = "{\"title\":\"  Example\\n Homes \"}"
+	if got := siteName("https://shop.example"); got != "Example Homes" {
+		t.Errorf("cleaned title = %q", got)
+	}
+	h.siteInfo = `{"title":""}`
+	if got := siteName("https://shop.example"); got != "shop.example" {
+		t.Errorf("empty title = %q", got)
+	}
+	callHost = func(string, any, any) error { return errors.New("down") }
+	if got := siteName("https://shop.example"); got != "shop.example" {
+		t.Errorf("host error = %q", got)
 	}
 }

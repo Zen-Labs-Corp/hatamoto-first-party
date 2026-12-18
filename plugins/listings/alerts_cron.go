@@ -40,7 +40,7 @@ func onAlerts(sdk.CronEvent) error {
 		logLine("listings: alerts not mailed, the site address is not set")
 		return nil
 	}
-	run := &alertRun{s: s, origin: origin, deadline: deadline, budget: alertBudget(s)}
+	run := &alertRun{s: s, origin: origin, site: siteName(origin), deadline: deadline, budget: alertBudget(s)}
 	run.retryConfirms()
 	run.renewals()
 	run.digests()
@@ -113,7 +113,8 @@ type alertRun struct {
 	origin   string
 	deadline time.Time
 	budget   int
-	stopped  bool // the mailer refused: nothing more this run
+	site     string // the site name for mail subjects and bodies
+	stopped  bool   // the mailer refused: nothing more this run
 }
 
 func (r *alertRun) canSend() bool {
@@ -144,6 +145,13 @@ type alertRow struct {
 	Frequency string       `json:"frequency"`
 	Filters   alertFilters `json:"filters"`
 	CheckedAt string       `json:"checked_at"`
+}
+
+// ref is the mail view of a row, with the site name of this run.
+func (r *alertRun) ref(a alertRow) alertRef {
+	x := a.ref()
+	x.Site = r.site
+	return x
 }
 
 func (a alertRow) ref() alertRef {
@@ -191,7 +199,7 @@ func (r *alertRun) retryConfirms() {
 		if !r.canSend() {
 			return
 		}
-		if r.send(alertConfirmMail(r.origin, a.ref()), "alert confirm") {
+		if r.send(alertConfirmMail(r.origin, r.ref(a)), "alert confirm") {
 			markSent(`UPDATE lst_alerts SET confirm_sent_at = $2::timestamptz WHERE id = $1`, a.ID)
 		}
 	}
@@ -214,7 +222,7 @@ func (r *alertRun) renewals() {
 		if !r.canSend() {
 			return
 		}
-		if r.send(renewalMail(r.origin, a.ref()), "alert renewal") {
+		if r.send(renewalMail(r.origin, r.ref(a)), "alert renewal") {
 			markSent(`UPDATE lst_alerts SET renewal_sent_at = $2::timestamptz WHERE id = $1`, a.ID)
 		}
 	}

@@ -167,6 +167,20 @@ func TestSectionArchiveHasNoEnquiryLink(t *testing.T) {
 	}
 }
 
+func TestSectionCardImageAltIsEntryName(t *testing.T) {
+	l := sampleLst()
+	card := map[string]any{"href": "/entries/a", "name": "Mill <House>", "photo": "/m/a.jpg", "status": "Sold", "tone_class": "lst-tone-muted"}
+	l["cards"] = []map[string]any{card}
+	l["featured"] = []map[string]any{card}
+	out := renderSection(t, "listing_search", map[string]any{"lst": l})
+	if n := strings.Count(out, `alt="Mill &lt;House&gt;"`); n != 2 {
+		t.Errorf("alt count = %d, want 2: %s", n, out)
+	}
+	if strings.Contains(out, `alt=""`) {
+		t.Errorf("empty alt left: %s", out)
+	}
+}
+
 func TestSectionEmptyWithoutResults(t *testing.T) {
 	for _, c := range []map[string]any{nil, {}, {"filters": []any{}}} {
 		if out := renderSection(t, "listing_search", c); strings.TrimSpace(out) != "" {

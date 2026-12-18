@@ -13,7 +13,7 @@ a Hatamoto with the `kit.forms` and `plugin.page-sections` features (`sdk ^0.32`
 
 ## What it creates
 
-- Content types Properties (`listing`), addressed as `/property/<slug>`, Agents (`agent`), addressed as
+- Content types Properties (`listing`), addressed as `/property/<slug>` and all listed at `/properties`, Agents (`agent`), addressed as
   `/team/<slug>`, and Areas (`area`), addressed as `/areas/<slug>`.
 - Three forms: Property enquiry (7 fields), Book a valuation (9 fields) and Contact us (4 fields).
   Each keeps its answers for 365 days, stores no IP address and sends no confirmation email.
@@ -68,22 +68,28 @@ stays a separate tick; the plugin READMEs list the rest.
 - `client.key`: `listings` uses it to limit alert sign-ups per visitor. No address is stored.
 
 On the command line these are `--grant listings:site.scripts,appointments:site.scripts,listings:client.key`.
+Add them to the first apply as well: without them the map stays empty. A grant added later with
+`hatamoto package install --grant` takes effect after Hatamoto restarts.
 
 ## After applying
 
-1. Add your listings, photos, agents and areas in the editor (Content > Properties, Agents and Areas).
-2. Choose a map tile provider in the Listings settings (`tile_url` and `tile_attribution`), for
+1. Set the site address in Settings > General > Site address (the full address with `https://`).
+   Alert mails need it; until it is set, the alert form says the site address is missing.
+2. Set the Notification email in Settings > General: it receives the valuation and contact form
+   mail. The setup wizard sets it to your address; `hatamoto kit apply` leaves it empty.
+3. Add your listings, photos, agents and areas in the editor (Content > Properties, Agents and Areas).
+4. Choose a map tile provider in the Listings settings (`tile_url` and `tile_attribution`), for
    example OpenStreetMap's tile server or a MapTiler or Geoapify key. Without it the map shows a
    marker list only.
-3. Write the legal texts: Fees, Complaints, your redress scheme membership, Privacy (name your
+5. Write the legal texts: Fees, Complaints, your redress scheme membership, Privacy (name your
    map tile provider's host) and Cookies.
-4. Set the valuation scheduler link in Appointments; it shows on Valuation requested.
-5. Add your CRM, alert channel and newsletter keys (`crm-sync`, `form-alerts`, `subscriber-sync`).
-6. Set the `reviews` source.
-7. Choose the mail sender under Settings > Email. Enquiry routing and alerts need it.
-8. Fill in the email of each agent on their Agent entry.
-9. Set the office address in the Listings settings (it feeds the Contact page map).
-10. Set the currency in the Listings settings if you do not price in pounds.
+6. Set the valuation scheduler link in Appointments; it shows on Valuation requested.
+7. Add your CRM, alert channel and newsletter keys (`crm-sync`, `form-alerts`, `subscriber-sync`).
+8. Set the `reviews` source.
+9. Choose the mail sender under Settings > Email. Enquiry routing and alerts need it.
+10. Fill in the email of each agent on their Agent entry.
+11. Set the office address in the Listings settings (it feeds the Contact page map).
+12. Set the currency in the Listings settings if you do not price in pounds.
 
 ## Data kept
 
@@ -97,10 +103,14 @@ list. If a number here differs from a plugin README, the plugin README wins.
 Update the plugins and the theme first, then apply the kit again. Pages, forms, types and menus that
 already exist are kept as they are: only the missing ones are added.
 
+A site that applied 0.1.0 keeps its Properties type, so set the archive path to `/properties` by hand
+(Content types > Properties). Its search and alert sections keep their words until you edit them.
+
 ## Apply
 
 ```
-hatamoto kit apply realty                                    # fresh site
+hatamoto kit apply realty \
+  --grant listings:site.scripts,appointments:site.scripts,listings:client.key   # fresh site
 hatamoto kit apply realty --activate-theme --homepage \
   --grant listings:site.scripts,appointments:site.scripts,listings:client.key   # existing site
 ```
