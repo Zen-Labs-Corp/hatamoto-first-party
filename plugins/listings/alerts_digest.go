@@ -129,7 +129,7 @@ func (r *alertRun) digests() {
 			items[i] = alertItem{Card: digestCard(r.s, r.origin, row.searchRow), Kind: row.Kind}
 			ids[i] = row.ID
 		}
-		if !r.send(digestMail(r.origin, a.ref(), items, res.Total-len(items)), "alert digest") {
+		if !r.send(digestMail(r.origin, r.ref(a), items, res.Total-len(items)), "alert digest") {
 			continue
 		}
 		advanceChecked(a.ID, res.Now, true)

@@ -61,6 +61,7 @@ func signupReq(email, s, addr, net string) sdk.HTTPRequest {
 
 func originHost(t *testing.T) *fakeHost {
 	h := newFakeHost(t)
+	h.siteInfo = `{"title":"Example Homes"}`
 	h.entities = func(fn string, args map[string]any) (string, error) {
 		return `{"id":"p1","url":"https://shop.example/alerts"}`, nil
 	}

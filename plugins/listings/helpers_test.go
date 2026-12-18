@@ -52,6 +52,8 @@ type fakeHost struct {
 	// fetch answers http.fetch; nil fails the test: only the geocode drain
 	// may fetch.
 	fetch func(args map[string]any) (map[string]any, error)
+	// siteInfo, when set, is the site.info answer (JSON); empty fails the test.
+	siteInfo string
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
@@ -106,6 +108,12 @@ func newFakeHost(t *testing.T) *fakeHost {
 			}
 			raw, _ := json.Marshal(res)
 			return jsonInto(string(raw), out)
+		case sdk.FnSiteInfo:
+			if h.siteInfo == "" {
+				t.Errorf("unexpected host call %q", fn)
+				return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "fake host: unexpected call " + fn}
+			}
+			return jsonInto(h.siteInfo, out)
 		case sdk.FnEntitiesList, sdk.FnEntitiesGet:
 			h.entityCalls = append(h.entityCalls, call{fn: fn})
 			if h.entities == nil {

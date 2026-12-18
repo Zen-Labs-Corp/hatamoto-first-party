@@ -127,7 +127,7 @@ func serveAlertSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if alertRoom() <= 0 {
 		return alertsBack(s, "sent")
 	}
-	if err := sendMail(alertConfirmMail(origin, alertRef{Email: email, Token: tok})); err != nil {
+	if err := sendMail(alertConfirmMail(origin, alertRef{Email: email, Token: tok, Site: siteName(origin)})); err != nil {
 		logMailStep("alert confirm", err)
 	} else {
 		countAlertMail()

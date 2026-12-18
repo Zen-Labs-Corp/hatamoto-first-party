@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -118,5 +119,41 @@ func TestSendMailPassesHeadersOnlyWhenSet(t *testing.T) {
 	}
 	if len(h.sent) != 2 || h.sent[0].Headers["List-Unsubscribe"] != "<"+testManage+">" || h.sent[1].Headers != nil {
 		t.Fatalf("sent = %+v", h.sent)
+	}
+}
+
+func TestAlertMailsNameTheSite(t *testing.T) {
+	a := testAlert
+	a.Site = "Example Homes"
+	items := []alertItem{{Card: card{Name: "7 Quay Street"}, Kind: "new"}}
+	for subject, m := range map[string]outMail{
+		"Confirm your email alert - Example Homes":    alertConfirmMail("https://shop.example", a),
+		"Keep your alert: 2+ bed <i> - Example Homes": renewalMail("https://shop.example", a),
+		"1 new match for your alert - Example Homes":  digestMail("https://shop.example", a, items, 0),
+	} {
+		if m.Subject != subject {
+			t.Errorf("subject %q, want %q", m.Subject, subject)
+		}
+		for _, body := range []string{m.Text, m.HTML} {
+			if !strings.Contains(body, "Example Homes (https://shop.example)") {
+				t.Errorf("%q: body lacks the site and address", subject)
+			}
+		}
+	}
+}
+
+func TestSiteName(t *testing.T) {
+	h := newFakeHost(t)
+	h.siteInfo = "{\"title\":\"  Example\\n Homes \"}"
+	if got := siteName("https://shop.example"); got != "Example Homes" {
+		t.Errorf("cleaned title = %q", got)
+	}
+	h.siteInfo = `{"title":""}`
+	if got := siteName("https://shop.example"); got != "shop.example" {
+		t.Errorf("empty title = %q", got)
+	}
+	callHost = func(string, any, any) error { return errors.New("down") }
+	if got := siteName("https://shop.example"); got != "shop.example" {
+		t.Errorf("host error = %q", got)
 	}
 }
