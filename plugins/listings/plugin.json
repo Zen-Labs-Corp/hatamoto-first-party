@@ -784,7 +784,7 @@
     }
   ],
   "limits": {
-    "memory_pages": 256,
+    "memory_pages": 512,
     "max_instances": 4,
     "hook_timeouts_ms": {
       "form.submitted": 9000,

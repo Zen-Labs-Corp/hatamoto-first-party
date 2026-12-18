@@ -66,6 +66,7 @@ type manifestFile struct {
 	} `json:"cron"`
 	Limits struct {
 		HookTimeouts map[string]int `json:"hook_timeouts_ms"`
+		MemoryPages  int            `json:"memory_pages"`
 	} `json:"limits"`
 	Settings struct {
 		Properties map[string]struct {
@@ -207,6 +208,9 @@ func TestManifest(t *testing.T) {
 	}
 	if len(m.Limits.HookTimeouts) != 4 || m.Limits.HookTimeouts["form.submitted"] != 9000 || m.Limits.HookTimeouts["render.page"] != 500 || m.Limits.HookTimeouts["builder.data"] != 500 {
 		t.Errorf("hook_timeouts_ms = %v, want form.submitted 9000, render.page 500, on_cron_geocode and builder.data 500", m.Limits.HookTimeouts)
+	}
+	if m.Limits.MemoryPages != 512 {
+		t.Errorf("memory_pages = %d, want 512", m.Limits.MemoryPages)
 	}
 	if !slices.Equal(m.Funcs, []string{"geo", "payment", "credit_statement", "claimed", "rating", "reviews", "placed", "latest"}) {
 		t.Errorf("funcs = %v, want [geo payment credit_statement claimed rating reviews placed latest]", m.Funcs)
