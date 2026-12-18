@@ -37,7 +37,7 @@ func TestResponsesViewListsRowsNewestFirst(t *testing.T) {
 	}
 	for _, want := range []string{"Responses · Entry One", "call back", "x", `action="/p/listings/c/responses/12/stage"`, `action="/p/listings/c/responses/12/link"`,
 		`action="/p/listings/c/responses/12/decline"`, `action="/p/listings/c/responses/all/digest"`, `/p/listings/c/responses.csv?e=p1`,
-		`<option value="new" selected>New</option>`, `<option value="interview" selected>Interview</option>`, "Response from 2999-01-01"} {
+		`<option value="new" selected>New</option>`, `<option value="interview" selected>Interview</option>`, "Response from 2999-01-01", ">Download file</button>"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("html lacks %q", want)
 		}
@@ -81,8 +81,8 @@ func TestResponsesViewOfAnotherEntryIsGone(t *testing.T) {
 
 func TestResponsesViewTextOverride(t *testing.T) {
 	key := responsesHost(t, responsesRows)
-	html, _ := responsesCtx(t, key, map[string]any{"text": map[string]any{"resp_title": "Applications · %s", "resp_decline": "Reject"}})
-	if !strings.Contains(html, "Applications · Entry One") || !strings.Contains(html, ">Reject<") {
+	html, _ := responsesCtx(t, key, map[string]any{"text": map[string]any{"resp_title": "Applications · %s", "resp_decline": "Reject", "resp_file": "Download CV"}})
+	if !strings.Contains(html, "Applications · Entry One") || !strings.Contains(html, ">Reject<") || !strings.Contains(html, ">Download CV</button>") {
 		t.Error("text override not applied")
 	}
 }

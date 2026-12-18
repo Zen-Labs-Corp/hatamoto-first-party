@@ -75,7 +75,7 @@ var dashText = map[string]string{
 	"delete_entries_note": "Your live entries stay until they expire.",
 	// The responses view of one entry and the words of its actions.
 	"resp_title": "Responses · %s", "resp_col_name": "Name", "resp_col_applied": "Received", "resp_col_stage": "Stage",
-	"resp_today": "today", "resp_days": "%d days", "resp_unknown": "Response from %s", "resp_file": "File", "resp_note": "Note",
+	"resp_today": "today", "resp_days": "%d days", "resp_unknown": "Response from %s", "resp_file": "Download file", "resp_note": "Note",
 	"resp_save": "Save", "resp_decline": "Decline", "resp_export": "Export CSV", "resp_digest": "Email me", "resp_instant": "each response",
 	"resp_daily": "a daily summary", "resp_hour": "at", "resp_back": "Back", "resp_empty": "No responses yet.", "resp_declined": "Declined",
 	"stage_saved": "The stage is saved.", "note_saved": "The note is saved.", "declined_sent": "The decline was sent.",
