@@ -225,6 +225,9 @@ func cardView(r searchRow, spec searchSpec, archive bool) map[string]any {
 			place = append(place, p)
 		}
 	}
+	if len(place) == 0 && r.Card != nil && r.Card.Place != "" {
+		place = append(place, r.Card.Place)
+	}
 	l, ok := spec.Labels[r.Status]
 	if !ok {
 		l = statusLabel{Label: humanise(r.Status), Tone: "neutral"}
@@ -236,6 +239,16 @@ func cardView(r searchRow, spec searchSpec, archive bool) map[string]any {
 	}
 	if r.PriceMinor != nil && r.PreviousPriceMinor != nil && *r.PreviousPriceMinor > *r.PriceMinor {
 		c["reduced"] = t["reduced"]
+	}
+	c["company"], c["chips"], c["featured"] = "", []string{}, ""
+	if r.Card != nil {
+		c["company"] = plainText(r.Card.Company, false)
+		if len(r.Card.Chips) > 0 {
+			c["chips"] = r.Card.Chips
+		}
+	}
+	if r.Featured {
+		c["featured"] = t["featured_tag"]
 	}
 	if spec.Ratings {
 		ratingView(c, r, t)
@@ -254,6 +267,10 @@ func cardView(r searchRow, spec searchSpec, archive bool) map[string]any {
 	}
 	return c
 }
+
+// periodWords turn the period of a card (the unit of an amount role) into the
+// words after the price.
+var periodWords = map[string]string{"year": "a year", "month": "a month", "week": "a week", "day": "a day", "hour": "an hour"}
 
 // priceWords is the price with its qualifier word before and period suffix
 // after; "on_request" shows the word alone.
@@ -279,6 +296,10 @@ func priceWords(r searchRow, spec searchSpec) string {
 			out += " " + w
 		} else {
 			out += " " + strings.ToLower(humanise(period))
+		}
+	} else if r.Card != nil && period == "" {
+		if w, ok := periodWords[r.Card.Period]; ok {
+			out += " " + w
 		}
 	}
 	return strings.TrimSpace(out)

@@ -38,7 +38,8 @@ var dashText = map[string]string{
 	"no_domain": "Your address is not at this entry's website domain.", "already": "You already have a request for this entry.",
 	"busy": "Too many requests are open for this entry. Try again later.", "bad_code": "Enter the six digits of the code.",
 	"expired": "That did not work. Ask for a new code.", "gone": "This entry is not available.", "limit": "Too many tries. Try again tomorrow.",
-	"locked": "Too many tries. Try again tomorrow.", "mail_failed": "We could not send the email. Try again later.",
+	"signin_limit": "You asked for too many sign-in links today. Use the last link we sent, or try again tomorrow.",
+	"locked":       "Too many tries. Try again tomorrow.", "mail_failed": "We could not send the email. Try again later.",
 	"no_claim": "Start a claim first.", "note_needed": "Tell us your role.", "unavailable": "This is not available right now.",
 	"verified": "You now manage this entry.", "wait": "A code was sent a moment ago. Use it, or try again later.", "waiting": "The site owner checks your request.",
 	"full":      "This entry has no free manager slot.",
@@ -75,7 +76,7 @@ var dashText = map[string]string{
 	"delete_entries_note": "Your live entries stay until they expire.",
 	// The responses view of one entry and the words of its actions.
 	"resp_title": "Responses · %s", "resp_col_name": "Name", "resp_col_applied": "Received", "resp_col_stage": "Stage",
-	"resp_today": "today", "resp_days": "%d days", "resp_unknown": "Response from %s", "resp_file": "File", "resp_note": "Note",
+	"resp_today": "today", "resp_days": "%d days", "resp_unknown": "Response from %s", "resp_file": "Download file", "resp_note": "Note",
 	"resp_save": "Save", "resp_decline": "Decline", "resp_export": "Export CSV", "resp_digest": "Email me", "resp_instant": "each response",
 	"resp_daily": "a daily summary", "resp_hour": "at", "resp_back": "Back", "resp_empty": "No responses yet.", "resp_declined": "Declined",
 	"stage_saved": "The stage is saved.", "note_saved": "The note is saved.", "declined_sent": "The decline was sent.",

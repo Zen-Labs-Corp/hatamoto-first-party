@@ -29,6 +29,7 @@ var submitText = map[string]string{
 	"postcode": "Postcode", "phone": "Phone", "website": "Website", "hours": "Opening hours", "closed": "Closed",
 	"send": "Send for checking", "note": "We check every new place before it appears.",
 	"signin": "Sign in to add your business.", "signin_label": "Sign in", "none": "-",
+	"finish_title": "Finish signing in", "finish": "Finish signing in",
 	"signin_email": "Your work email", "signin_continue": "Continue", "signin_note": "We send a sign-in link. No password.",
 	// The fields mode (a form the site declares).
 	"post_title": "Add an entry", "preview_title": "Check your entry", "save": "Preview", "send_post": "Send", "edit_post": "Edit",
@@ -36,10 +37,12 @@ var submitText = map[string]string{
 	"see_entries": "See your entries", "field_missing": "Fill in %s.", "field_invalid": "Check %s and try again.",
 	"page_changed": "This form changed. Reload the page and try again.", "no_allowance": "You cannot send more entries right now.",
 	"comma_hint": "Separate with commas", "yes": "Yes", "no": "No",
+	// Empty until a kit or block sets them: nothing renders by default.
+	"step_form": "", "step_preview": "", "cost_note": "",
 }
 
 // submitStatusWords are the dashText words the section shows as a message.
-var submitStatusWords = []string{"submit_sent", "duplicate", "claim_instead", "missing", "bad_category", "limit", "too_long", "unavailable", "signed_out", "gone", "busy"}
+var submitStatusWords = []string{"submit_sent", "duplicate", "claim_instead", "missing", "bad_category", "limit", "too_long", "unavailable", "signed_out", "gone", "busy", "sent", "signed_in", "signin_limit"}
 
 func submitWords(b sdk.Block) map[string]string {
 	words := maps.Clone(submitText)
@@ -179,7 +182,8 @@ func postPage(p sdk.PageContext, b sdk.Block, sp postSpec, key []byte, words map
 	if hash == "" {
 		return b, false
 	}
-	lst := map[string]any{"title": words["post_title"], "note": words["note"]}
+	rememberPostPath(p.Path)
+	lst := map[string]any{"title": words["post_title"], "note": words["note"], "step": words["step_form"]}
 	var v view
 	if t := p.Query["t"]; t != "" {
 		if rv, ok := readView(key, t); ok {
@@ -190,7 +194,9 @@ func postPage(p sdk.PageContext, b sdk.Block, sp postSpec, key []byte, words map
 		postMessage(lst, v, words, sp.SigninPath)
 	}
 	me := sessionOf(p.Cookies)
-	if bk := signBack(key, back{P: p.Path}); me == nil && bk != "" {
+	if bk := signBack(key, back{P: p.Path}); me == nil && v.K == "link" {
+		lst["finish"] = map[string]any{"action": submitBase + "/link", "title": words["finish_title"], "button": words["finish"], "t": p.Query["t"]}
+	} else if me == nil && bk != "" {
 		lst["signin_form"] = map[string]any{"action": submitBase + "/signin", "b": bk, "email": words["signin_email"], "send": words["signin_continue"], "note": words["signin_note"]}
 	} else if me == nil || bk == "" {
 		lst["signin"] = map[string]any{"text": words["signin"], "href": sp.SigninPath, "label": words["signin_label"]}
@@ -209,6 +215,7 @@ func postPage(p sdk.PageContext, b sdk.Block, sp postSpec, key []byte, words map
 		switch {
 		case haveRow:
 			lst["title"] = words["preview_title"]
+			lst["step"] = words["step_preview"]
 			f := form(row.EntityID, row.Name, row.Attrs, row.ID)
 			lst["post"] = f
 			lst["preview"] = map[string]any{
@@ -223,6 +230,9 @@ func postPage(p sdk.PageContext, b sdk.Block, sp postSpec, key []byte, words map
 			lst["post"] = form("", "", nil, 0)
 		default:
 			lst["post"] = form("", "", nil, 0)
+		}
+		if !haveRow {
+			lst["cost"] = words["cost_note"]
 		}
 	}
 	c := maps.Clone(b.Content)
@@ -240,6 +250,9 @@ func postMessage(lst map[string]any, v view, words map[string]string, signinPath
 	w, ok := words[v.M]
 	if !ok || v.M == "" {
 		return
+	}
+	if v.L == "name" {
+		v.L = words["name"] // the built-in name input: say what the kit calls it
 	}
 	if strings.Contains(w, "%s") {
 		w = fmt.Sprintf(w, plainText(v.L, false))

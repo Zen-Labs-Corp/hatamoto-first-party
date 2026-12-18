@@ -273,3 +273,15 @@ func TestSectionPaymentEmpty(t *testing.T) {
 		}
 	}
 }
+
+func TestSectionRendersJobCard(t *testing.T) {
+	l := sampleLst()
+	cards := l["cards"].([]map[string]any)
+	cards[0]["company"], cards[0]["chips"], cards[0]["featured"] = "Tinsmith Labs", []string{"Remote", "Full time"}, "Featured"
+	out := renderSection(t, "listing_search", map[string]any{"lst": l})
+	for _, want := range []string{`class="lst-company">Tinsmith Labs`, `<ul class="lst-chips"><li>Remote</li><li>Full time</li></ul>`, `class="lst-featured-tag">Featured`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q", want)
+		}
+	}
+}

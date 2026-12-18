@@ -554,16 +554,21 @@ func catchup(t *testing.T) {
 	}
 }
 
-// catchupHost wraps listHost: a limit-1 list is the drift probe and answers the
-// newest entry "n1" (version 3); the count query answers held (1) or not (0).
-// probes counts the drift calls.
+// catchupHost wraps listHost: a limit-10 list is the drift probe and answers the
+// ten newest entries n1..n10 (version 3); the count query answers how many of
+// the probed entries the index holds: all (held) or none. probes counts the
+// drift calls.
 func catchupHost(t *testing.T, held bool, probes *int) *fakeHost {
 	h := listHost(t, map[string][][]string{"listing": {ids("a", 0, 3)}})
 	list := h.entities
 	h.entities = func(fn string, a map[string]any) (string, error) {
-		if a["limit"] == 1 {
+		if a["limit"] == probeSize {
 			*probes++
-			return `{"items":[{"id":"n1","version":3,"status":"published"}],"next_cursor":null}`, nil
+			var items []string
+			for i := 1; i <= probeSize; i++ {
+				items = append(items, fmt.Sprintf(`{"id":"n%d","version":3,"status":"published"}`, i))
+			}
+			return `{"items":[` + strings.Join(items, ",") + `],"next_cursor":null}`, nil
 		}
 		return list(fn, a)
 	}
@@ -571,7 +576,9 @@ func catchupHost(t *testing.T, held bool, probes *int) *fakeHost {
 	h.answer = func(c call) (string, error) {
 		if strings.Contains(c.sql, "count(*)") {
 			if held {
-				return `{"n":1}`, nil
+				var ids []json.RawMessage
+				_ = json.Unmarshal([]byte(c.args[0].(string)), &ids)
+				return fmt.Sprintf(`{"n":%d}`, len(ids)), nil
 			}
 			return `{"n":0}`, nil
 		}
@@ -580,7 +587,51 @@ func catchupHost(t *testing.T, held bool, probes *int) *fakeHost {
 	return h
 }
 
-const completedFiveMinAgo = `{"started_at":"2027-01-01T11:54:00Z","slugs":["listing"],"slug_idx":0,"cursor":"","active":false,"last_complete_at":"2027-01-01T11:55:00Z"}`
+const completedFiveMinAgo = `{"started_at":"2027-01-01T11:54:00Z","slugs":["listing"],"slug_idx":0,"cursor":"","active":false,"last_complete_at":"2027-01-01T11:55:00Z","rows_ver":2}`
+
+func TestCatchupDueRules(t *testing.T) {
+	var probes int
+	h := catchupHost(t, true, &probes)
+	s := defaultSettings()
+	s.SchemaSlugs = []string{"listing"}
+	st := passState{Slugs: []string{"listing"}, LastCompleteAt: "2027-01-01T11:55:00Z", RowsVer: rowsVersion}
+	if catchupDue(st, request{}, s) {
+		t.Error("an up to date index is due")
+	}
+	old := st
+	old.RowsVer = 0
+	if !catchupDue(old, request{}, s) {
+		t.Error("an old rows stamp is not due")
+	}
+	moved := st
+	moved.Slugs = []string{"offer"}
+	if !catchupDue(moved, request{}, s) {
+		t.Error("changed schema_slugs are not due")
+	}
+	answer := h.answer
+	h.answer = func(c call) (string, error) { // item 4 of the 10 is missing
+		if strings.Contains(c.sql, "count(*)") {
+			return `{"n":9}`, nil
+		}
+		return answer(c)
+	}
+	if !catchupDue(st, request{}, s) {
+		t.Error("one of the ten newest missing is not due")
+	}
+}
+
+func TestCatchupPassWritesRowsStamp(t *testing.T) {
+	var probes int
+	h := catchupHost(t, true, &probes)
+	h.kv[keyCursor] = json.RawMessage(strings.Replace(completedFiveMinAgo, `,"rows_ver":2`, "", 1))
+	catchup(t)
+	if st := state(t, h); st.RowsVer != rowsVersion || st.Active {
+		t.Fatalf("state = %+v", st)
+	}
+	if n, _ := upserts(h); n != 1 {
+		t.Errorf("upserts %d, want one full pass", n)
+	}
+}
 
 func TestCatchupFirstTickFillsTheIndex(t *testing.T) {
 	var probes int

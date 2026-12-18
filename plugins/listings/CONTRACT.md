@@ -956,3 +956,21 @@ Decisions (0.16.1, a patch release that adds two routes and one text key):
 - D5. A sign-up while the site address is empty answers `?t=no_address` and logs one line without the email address.
 
 The manifest has 63 routes after this part (61 before).
+
+## 29. Listings and jobs fixes
+
+Decisions (0.16.2, a patch release with no new route, setting, permission or migration):
+
+- D1. The manifest limit `memory_pages` is 512 (was 256), for search pages on large directories.
+- D2. The setting `owner_email` has no `format`, so a save of any other setting on a fresh install is not refused over its empty default. The plugin ignores an address that is not valid.
+- D3. The index rows carry card data in the column `ld.card`, read from the role attributes (`company_name`, place, work mode, employment type, pay period). Search rows, builder sources and placed entries return it with a `featured` flag; the index format number moves, and the catchup cron runs one full pass for older rows or a changed `schema_slugs`, and checks the ten newest entries of each type.
+- D4. The pending cron looks up recent unlinked posts by slug and links those whose entry is live, so a post is linked when the entity event is missed.
+- D5. The kv keys `alerts_page_path` and `post_page_path` hold the site path of the page that holds `listing_alerts` and of the post page. The first lets the origin be found when `alerts_path` is at its default; the second lets the head hook load `post.js` there. Both are written only when the path changes.
+- D6. `assets/post.js` is loaded by the head hook on the post page and needs `site.scripts`; it is optional. Long text fields of the post form are single-line inputs marked for the script, which makes them multi-line boxes.
+- D7. The enquiry kind `application` is chosen by the hidden form field `kind` and changes the words of the reply to the candidate.
+- D8. The owner copy of a response holds no file link; it says the file is in the dashboard. The submitter's own instant mail is the only one that mints links. This reverses the shared set of links of section 26.
+- D9. New text keys: `finish`, `finish_title`, `signed_in` and `signin_limit` (sign-in on the post page), `step_form`, `step_preview` and `cost_note` (empty by default), `balance_one` and `feature_balance_one` (singular credits), and `featured_tag` (search cards).
+- D10. A publish run with nothing to stage fails with a plain reason instead of finishing an empty changeset.
+
+The manifest still has 63 routes. Sections 1 to 28 keep their names.
+

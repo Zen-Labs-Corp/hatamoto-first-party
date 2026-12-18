@@ -12,6 +12,11 @@ const (
 	kindFallback  = "enquiry"  // neutral kind when the slug suffix is not a valid id
 )
 
+// kindApplication is the kind of a job application. A form picks it with a
+// hidden "kind" field, which kindFor reads, so the reply to the candidate uses
+// application words.
+const kindApplication = "application"
+
 var kindRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 
 // isEnquiryForm reports whether submissions of the form are enquiries: the

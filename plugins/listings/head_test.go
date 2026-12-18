@@ -129,3 +129,76 @@ func TestMapHeadDBErrorLeavesInput(t *testing.T) {
 		t.Errorf("out %+v err %v", out, err)
 	}
 }
+
+func countTag(tags []sdk.HeadTag, src string) int {
+	n := 0
+	for _, t := range tags {
+		if strings.Contains(t.Attrs["src"], src) {
+			n++
+		}
+	}
+	return n
+}
+
+func TestMapHeadPostPage(t *testing.T) {
+	h := newFakeHost(t)
+	h.kv[keyPostPage] = []byte(`"/post"`)
+	out, _ := mapHead(sdk.HeadContext{Path: "/post", SchemaSlug: "page", EntityID: "p1"})
+	if countTag(out.Tags, "post.js") != 1 || len(out.Tags) != 1 || !strings.HasSuffix(out.Tags[0].Attrs["src"], "/post.js?v=0.6.0") {
+		t.Errorf("post page tags: %+v", out.Tags)
+	}
+	// An entity page that is a map page too: map tags first, post.js last.
+	h.settings = `{"tile_url":"https://tiles.example.test/{z}/{x}/{y}.png"}`
+	h.answer = func(call) (string, error) { return "true", nil }
+	out, _ = mapHead(sdk.HeadContext{Path: "/post", SchemaSlug: "page", EntityID: "p1"})
+	last := out.Tags[len(out.Tags)-1]
+	if countTag(out.Tags, "post.js") != 1 || !strings.HasSuffix(last.Attrs["src"], "/post.js?v=0.6.0") || countTag(out.Tags, "map.js") != 1 {
+		t.Errorf("map and post page tags: %+v", out.Tags)
+	}
+	// Another page gets no post tag.
+	out, _ = mapHead(sdk.HeadContext{Path: "/other", SchemaSlug: "page", EntityID: "p2"})
+	if countTag(out.Tags, "post.js") != 0 {
+		t.Errorf("another page got post.js: %+v", out.Tags)
+	}
+}
+
+func TestMapHeadPostPageKVErrorLeavesTheHead(t *testing.T) {
+	newFakeHost(t)
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnKVGet {
+			return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+		}
+		return inner(fn, args, out)
+	}
+	t.Cleanup(func() { callHost = inner })
+	in := sdk.HeadContext{Path: "/post", SchemaSlug: "page", EntityID: "p1", Tags: []sdk.HeadTag{{Kind: "meta", Attrs: map[string]string{"name": "x", "content": "y"}}}}
+	out, err := mapHead(in)
+	if err != nil || len(out.Tags) != 1 {
+		t.Errorf("tags %+v err %v", out.Tags, err)
+	}
+}
+
+func TestRememberPostPathWritesOncePerPath(t *testing.T) {
+	h := newFakeHost(t)
+	rememberPostPath("/post")
+	rememberPostPath("/post")
+	if len(h.kvSets) != 1 {
+		t.Fatalf("kv sets = %v", h.kvSets)
+	}
+	rememberPostPath("/jobs/post")
+	rememberPostPath("//evil")
+	if len(h.kvSets) != 2 || !isPostPage("/jobs/post") || isPostPage("/post") {
+		t.Errorf("kv sets = %v", h.kvSets)
+	}
+}
+
+func TestPostPageRemembersItsPath(t *testing.T) {
+	h, _ := fieldsHost(t, false, false)
+	p := dashCtx("", false, fieldsBlock())
+	searchPage(p)
+	searchPage(p)
+	if n := strings.Count("|"+strings.Join(h.kvSets, "|")+"|", "|"+keyPostPage+"|"); n != 1 {
+		t.Errorf("%d writes of %s: %v", n, keyPostPage, h.kvSets)
+	}
+}

@@ -1,7 +1,9 @@
 {{define "section-listing_submit"}}{{$c := .Content}}{{if $c.lst}}{{$l := $c.lst}}<section class="lst lst-submit">
+{{with $l.step}}<p class="lst-submit-step">{{.}}</p>{{end}}
 <h2 class="lst-submit-title">{{$l.title}}</h2>
 {{with $l.message}}<p class="lst-submit-message" role="status">{{.}}{{with $l.claim}} <a class="lst-submit-claim" href="{{.href}}">{{.label}}</a>{{end}}</p>{{end}}
 {{with $l.signin}}<p class="lst-submit-signin">{{.text}} <a href="{{.href}}">{{.label}}</a></p>{{end}}
+{{with $l.finish}}<form method="post" action="{{.action}}" class="lst-submit-finish"><p class="lst-submit-title">{{.title}}</p><input type="hidden" name="t" value="{{.t}}"><button type="submit">{{.button}}</button></form>{{end}}
 {{with $l.signin_form}}<form method="post" action="{{.action}}" class="lst-submit-signin-form"><label>{{.email}} <input type="email" name="email" required maxlength="254" autocomplete="email"></label><input type="hidden" name="b" value="{{.b}}"><button type="submit">{{.send}}</button><p class="lst-submit-note">{{.note}}</p></form>{{end}}
 {{with $l.preview}}{{$w := .w}}<dl class="lst-submit-preview">{{range .rows}}<dt>{{.label}}</dt><dd>{{.value}}</dd>{{end}}</dl>
 {{with .send}}<form method="post" action="{{.action}}" class="lst-submit-send"><input type="hidden" name="b" value="{{.b}}"><input type="hidden" name="c" value="{{.c}}"><input type="hidden" name="s" value="{{.s}}"><input type="hidden" name="p" value="{{.p}}"><button type="submit" name="a" value="send">{{$w.send_post}}</button></form>{{end}}
@@ -15,8 +17,10 @@
 {{else if eq .kind "number"}}<label>{{.label}}{{if .required}} *{{end}} <input type="number" name="{{.name}}" value="{{.value}}" max="{{.max}}"></label>
 {{else if eq .kind "date"}}<label>{{.label}}{{if .required}} *{{end}} <input type="date" name="{{.name}}" value="{{.value}}"></label>
 {{else if eq .kind "url"}}<label>{{.label}}{{if .required}} *{{end}} <input type="url" name="{{.name}}" value="{{.value}}" maxlength="2048"></label>
+{{else if eq .kind "textarea"}}<label>{{.label}}{{if .required}} *{{end}} <input type="text" name="{{.name}}" value="{{.value}}" maxlength="{{.max}}" data-lst-textarea="1" data-lst-value="{{.value}}"></label>
 {{else}}<label>{{.label}}{{if .required}} *{{end}} <input type="text" name="{{.name}}" value="{{.value}}" maxlength="{{.max}}"></label>
 {{end}}{{end}}<input type="hidden" name="b" value="{{.b}}"><input type="hidden" name="c" value="{{.c}}"><input type="hidden" name="s" value="{{.s}}">{{with .p}}<input type="hidden" name="p" value="{{.}}">{{end}}
+{{with $l.cost}}<p class="lst-submit-cost">{{.}}</p>{{end}}
 <button type="submit" name="a" value="save">{{$w.save}}</button>
 </form>{{end}}
 {{with $l.form}}{{$f := .}}{{$w := .w}}<form method="post" action="{{.action}}" class="lst-submit-form">

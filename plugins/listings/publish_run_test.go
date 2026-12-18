@@ -104,8 +104,16 @@ func TestPublishRunSkipsATakenSlug(t *testing.T) {
 	h := newPublishHost(t, `[{"id":7,"kind":"create","entity_id":"","schema_slug":"listing","name":"Night Baker","attrs":{},"create_pending":null}]`)
 	h.taken["night-baker-7"] = true
 	h.step(t)
-	if len(h.upserts) != 0 || len(h.finished) != 1 {
-		t.Errorf("upserts %v finished %v", h.upserts, h.finished)
+	if len(h.upserts) != 0 || len(h.finished) != 0 || len(h.failed) != 1 {
+		t.Errorf("upserts %v finished %v failed %v", h.upserts, h.finished, h.failed)
+	}
+}
+
+func TestPublishRunEmptyQueueFailsInsteadOfStagingNothing(t *testing.T) {
+	h := newPublishHost(t, "[]")
+	h.step(t)
+	if len(h.upserts) != 0 || len(h.finished) != 0 || len(h.failed) != 1 || !strings.Contains(h.failed[0], "Nothing to publish") {
+		t.Errorf("upserts %v finished %v failed %v", h.upserts, h.finished, h.failed)
 	}
 }
 
@@ -130,14 +138,14 @@ func TestPublishRunReadDenied(t *testing.T) {
 	h := newPublishHost(t, "[]")
 	h.readErr = &sdk.HostError{Code: sdk.ErrPhaseDenied, Message: "no"}
 	h.step(t)
-	if len(h.upserts) != 0 || len(h.failed) != 0 || len(h.finished) != 1 || !strings.Contains(h.finished[0], `"read":"denied"`) {
+	if len(h.upserts) != 0 || len(h.finished) != 0 || len(h.failed) != 1 || !strings.Contains(h.failed[0], "could not be read") {
 		t.Errorf("upserts %v finished %v failed %v", h.upserts, h.finished, h.failed)
 	}
 	h.readErr = &sdk.HostError{Code: sdk.ErrBlocked, Message: "no"}
-	h.finished = nil
+	h.failed = nil
 	h.step(t)
-	if len(h.finished) != 1 || !strings.Contains(h.finished[0], `"denied"`) {
-		t.Errorf("blocked: finished %v", h.finished)
+	if len(h.finished) != 0 || len(h.failed) != 1 {
+		t.Errorf("blocked: finished %v failed %v", h.finished, h.failed)
 	}
 }
 

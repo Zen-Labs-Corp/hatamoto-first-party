@@ -23,7 +23,7 @@ func seeOther(path string) sdk.HTTPResponse {
 
 // alertsBack is the alerts page with a status word or a view token in t.
 func alertsBack(s settings, t string) sdk.HTTPResponse {
-	return seeOther(s.AlertsPath + "?t=" + url.QueryEscape(t))
+	return seeOther(alertsPathOf(s) + "?t=" + url.QueryEscape(t))
 }
 
 // formBody reads a form post of at most 16 KiB.

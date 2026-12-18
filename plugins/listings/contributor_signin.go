@@ -57,7 +57,7 @@ func signinLimits(key []byte, r sdk.HTTPRequest, email string, s settings) (unde
 // on (it exists, it was just rendered and signed), else from the alerts page.
 // "" when neither gives an address.
 func signinOrigin(s settings, b back) string {
-	for _, path := range []string{b.P, s.AlertsPath} {
+	for _, path := range []string{b.P, alertsPathOf(s)} {
 		var e struct {
 			URL string `json:"url"`
 		}
@@ -118,7 +118,7 @@ func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case err != nil:
 		return unavailableReply()
 	case !under:
-		return msgBack(key, b, "limit")
+		return msgBack(key, b, "signin_limit")
 	}
 	raw, err := newToken()
 	if err != nil {

@@ -66,9 +66,11 @@ type manifestFile struct {
 	} `json:"cron"`
 	Limits struct {
 		HookTimeouts map[string]int `json:"hook_timeouts_ms"`
+		MemoryPages  int            `json:"memory_pages"`
 	} `json:"limits"`
 	Settings struct {
 		Properties map[string]struct {
+			Format    string   `json:"format"`
 			WriteOnly bool     `json:"writeOnly"`
 			Default   any      `json:"default"`
 			Type      string   `json:"type"`
@@ -178,7 +180,7 @@ var submitSettings = map[string]any{"submit_hold": "first", "contributor_retenti
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.16.1" {
+	if m.Name != "listings" || m.Version != "0.16.2" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if !slices.Equal(m.Cookies, []string{"sid"}) {
@@ -207,6 +209,9 @@ func TestManifest(t *testing.T) {
 	}
 	if len(m.Limits.HookTimeouts) != 4 || m.Limits.HookTimeouts["form.submitted"] != 9000 || m.Limits.HookTimeouts["render.page"] != 500 || m.Limits.HookTimeouts["builder.data"] != 500 {
 		t.Errorf("hook_timeouts_ms = %v, want form.submitted 9000, render.page 500, on_cron_geocode and builder.data 500", m.Limits.HookTimeouts)
+	}
+	if m.Limits.MemoryPages != 512 {
+		t.Errorf("memory_pages = %d, want 512", m.Limits.MemoryPages)
 	}
 	if !slices.Equal(m.Funcs, []string{"geo", "payment", "credit_statement", "claimed", "rating", "reviews", "placed", "latest"}) {
 		t.Errorf("funcs = %v, want [geo payment credit_statement claimed rating reviews placed latest]", m.Funcs)
@@ -557,7 +562,7 @@ func TestManifestRunsSuggests(t *testing.T) {
 	if !slices.Equal(m.Permissions, want) {
 		t.Errorf("permissions = %v, want %v", m.Permissions, want)
 	}
-	if m.Version != "0.16.1" || m.SDK != "^0.33" {
+	if m.Version != "0.16.2" || m.SDK != "^0.33" {
 		t.Errorf("version %s sdk %s", m.Version, m.SDK)
 	}
 }
@@ -775,5 +780,20 @@ func TestManifestEntryPrefix(t *testing.T) {
 	m := loadManifest(t)
 	if !slices.Equal(m.PagePathPrefixes, []string{entryReviewsPrefix}) {
 		t.Errorf("page_path_prefixes = %v, want [%s]", m.PagePathPrefixes, entryReviewsPrefix)
+	}
+}
+
+// TestManifestEmptyDefaultsHaveNoFormat: a string with default "" and a format
+// is refused by `plugin settings set` on a fresh install, because the empty
+// default does not match the format. Addresses are checked in Go instead.
+func TestManifestEmptyDefaultsHaveNoFormat(t *testing.T) {
+	m := loadManifest(t)
+	for k, p := range m.Settings.Properties {
+		if p.Default == "" && p.Format != "" {
+			t.Errorf("%s has default \"\" and format %q", k, p.Format)
+		}
+	}
+	if _, ok := m.Settings.Properties["owner_email"]; !ok {
+		t.Error("owner_email is missing")
 	}
 }

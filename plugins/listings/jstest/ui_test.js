@@ -173,16 +173,22 @@ async function enquiriesTab() {
   assert.ok(textOf(rows[3]).includes("submission no longer kept"));
   assert.ok(textOf(rows[3]).includes("mail not configured"));
 
-  // rows of other kinds are booked, not "confirmed as a viewing"
+  // without a realty kind there are no appointment or viewing words and no book action
   const kindsRows = ENQ().items.slice(0, 1).flatMap((i) => ["finance", "site_visit"].map((kind, n) => ({ ...i, id: 20 + n, kind })));
   const ctxKinds = await load(withEnq({ items: kindsRows, total: 2, kinds: { finance: 2, site_visit: 1 } }));
   await ctxKinds.els["#tab-enquiries"].handlers.click();
   for (const i of [0, 2]) {
-    const c = cellsOf(ctxKinds.els["#enq-rows"].children[i])[4];
-    assert.match(c, /Book a time/);
-    assert.ok(!/Confirm viewing/.test(c), c);
+    const row = textOf(ctxKinds.els["#enq-rows"].children[i]);
+    assert.ok(!/Appointment|[Vv]iewing|Book a time/.test(row), row);
+    assert.equal(find(ctxKinds.els["#enq-rows"].children[i].children[4], (n) => n.tag === "button").length, 0);
   }
-  assert.equal(textOf(ctxKinds.els["#enq-visit"]).trim(), "Appointment");
+  assert.equal(textOf(ctxKinds.els["#enq-visit"]).trim(), "Confirmed");
+  // a mix keeps the appointment words and the book action for the other kinds
+  const mixRows = ["viewing", "finance"].map((kind, n) => ({ ...ENQ().items[0], id: 40 + n, kind }));
+  const ctxMix = await load(withEnq({ items: mixRows, total: 2, kinds: { viewing: 1, finance: 1 } }));
+  await ctxMix.els["#tab-enquiries"].handlers.click();
+  assert.match(cellsOf(ctxMix.els["#enq-rows"].children[2])[4], /Book a time/);
+  assert.equal(textOf(ctxMix.els["#enq-visit"]).trim(), "Appointment");
   // realty's own kinds and the empty kind keep "Confirm viewing"
   const realRows = ["", "viewing", "info", "offer"].map((kind, n) => ({ ...ENQ().items[0], id: 30 + n, kind }));
   const ctxOwn = await load(withEnq({ items: realRows, total: 4, kinds: { viewing: 3, info: 1, offer: 1 } }));
@@ -221,7 +227,13 @@ async function enquiriesTab() {
   assert.equal(ctx.api.whenLabel(new Date(2027, 0, 14, 10, 30).toISOString()), "Thu 14 Jan 10:30");
   assert.equal(ctx.api.isoWithOffset(""), null);
   assert.match(ctx.api.isoWithOffset("2027-01-14T10:30"), /^\d{4}-\d\d-\d\dT\d\d:\d\d:00[+-]\d\d:\d\d$/);
-  assert.equal(ctx.api.STATUS_LABELS.booked, "Appointment booked");
+  assert.equal(ctx.api.STATUS_LABELS.booked, "Booked");
+  assert.equal(ctx.api.hasRealty({ kinds: { finance: 1 }, items: [] }), false);
+  assert.equal(ctx.api.hasRealty({ kinds: { info: 1 } }), true);
+  assert.equal(ctx.api.hasRealty({ kinds: {}, items: [{ kind: "" }] }), true);
+  assert.match(textOf(find(rows[2], (n) => n.tag === "select")[0]), /Appointment booked/);
+  assert.match(textOf(find(ctxKinds.els["#enq-rows"].children[0], (n) => n.tag === "select")[0]), /Booked/);
+  assert.ok(!/Appointment/.test(textOf(find(ctxKinds.els["#enq-rows"].children[0], (n) => n.tag === "select")[0])));
 
   // status change posts and reloads
   const sel = find(rows[0], (n) => n.tag === "select")[0];

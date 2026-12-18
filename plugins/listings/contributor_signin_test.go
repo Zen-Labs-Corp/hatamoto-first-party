@@ -78,7 +78,7 @@ func TestSigninInvalidEmailSaysSentAndDoesNothing(t *testing.T) {
 	}
 }
 
-func TestSigninOverLimitSaysLimit(t *testing.T) {
+func TestSigninOverLimitSaysSigninLimit(t *testing.T) {
 	h, mm, key := signinHost(t)
 	inner := callHost
 	callHost = func(fn string, args, out any) error {
@@ -89,7 +89,7 @@ func TestSigninOverLimitSaysLimit(t *testing.T) {
 	}
 	t.Cleanup(func() { callHost = inner })
 	r := serveSignin(contributorFormReq("/c/signin", url.Values{"email": {"jo@example.com"}, "b": {signedBack(t, key)}}, nil))
-	if _, v := viewOf(t, key, location(t, r)); v.M != "limit" {
+	if _, v := viewOf(t, key, location(t, r)); v.M != "signin_limit" {
 		t.Errorf("view %+v", v)
 	}
 	if len(mm.sent) != 0 {

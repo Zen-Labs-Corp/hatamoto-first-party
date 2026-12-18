@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -101,6 +102,9 @@ func bizDuplicate(dupOf string) map[string]any {
 	return map[string]any{"entity": dupOf, "name": plainText(e.Name, false), "edit": true}
 }
 
+// richMarkup matches the paragraph markup richText leaves in a text attribute.
+var richMarkup = regexp.MustCompile(`</?p>|<br>`)
+
 // bizAttrRows shows the attributes as label and text rows in key order. The
 // category and area ids show the entry names (at most four lookups); a failed
 // lookup shows the id.
@@ -118,6 +122,9 @@ func bizAttrRows(s settings, attrs map[string]any) []map[string]string {
 	rows := make([]map[string]string, 0, len(keys))
 	for _, k := range keys {
 		text := displayValue(attrs[k])
+		if rich, ok := attrs[k].(string); ok && richMarkup.MatchString(rich) {
+			text = capRunes(plainRich(rich), maxFieldText)
+		}
 		if k == s.attr("category_attr") || k == s.attr("area_attr") {
 			var names []string
 			ids, _ := attrs[k].([]any)
@@ -140,7 +147,7 @@ func bizAttrRows(s settings, attrs map[string]any) []map[string]string {
 		}
 		label, ok := labels[k]
 		if !ok {
-			label = k
+			label = humanise(k)
 		}
 		rows = append(rows, map[string]string{"label": label, "value": text})
 	}

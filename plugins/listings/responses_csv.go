@@ -43,13 +43,17 @@ func responsesCSV(rows []responseRow, subs map[string]map[string]submission) (st
 		if stage == "" {
 			stage = "new"
 		}
+		msg := text(fieldMessage, maxMessage)
+		if msg == "" {
+			msg = text("note", maxMessage)
+		}
 		var names []string
 		for _, f := range fileAnswers(d, maxFileAnswers) {
 			names = append(names, plainText(f.Name, false))
 		}
 		rec := []string{
 			utcText(r.ReceivedAt), csvCell(stage), text(fieldName, 120), text(fieldEmail, maxEmail), text(fieldPhone, 60),
-			text(fieldMessage, maxMessage), csvCell(capRunes(strings.Join(names, ", "), maxFieldText)), csvCell(r.Note),
+			msg, csvCell(capRunes(strings.Join(names, ", "), maxFieldText)), csvCell(r.Note),
 		}
 		if err := w.Write(rec); err != nil {
 			return "", err

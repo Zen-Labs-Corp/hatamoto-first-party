@@ -198,7 +198,7 @@ func TestUIReviewsAndReportsTabs(t *testing.T) {
 			t.Errorf("ui/index.html lacks #%s", id)
 		}
 	}
-	if !strings.Contains(html, "only you remove. Every decision goes by email with the reason.") {
+	if !strings.Contains(html, "only you remove reviews. Every decision goes by email with the reason.") {
 		t.Error("ui/index.html lacks the fairness note of the Reports tab")
 	}
 	js := readUI(t, "app.js")

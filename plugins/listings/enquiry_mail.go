@@ -220,12 +220,13 @@ var mailedElsewhere = map[string]bool{
 }
 
 // extraRows is every other text answer, sorted by key, at most 30, each capped
-// at maxFieldText; file answers are only counted.
-func extraRows(fields map[string]any) []labelled {
+// at maxFieldText; file answers are only counted. The keys in skip are left
+// out (the answer already shown as the message).
+func extraRows(fields map[string]any, skip ...string) []labelled {
 	var rows []labelled
 	files := 0
 	for _, k := range slices.Sorted(maps.Keys(fields)) {
-		if mailedElsewhere[k] || !fieldKeyRe.MatchString(k) {
+		if mailedElsewhere[k] || slices.Contains(skip, k) || !fieldKeyRe.MatchString(k) {
 			continue
 		}
 		files += fileCount(fields[k])
@@ -361,7 +362,7 @@ func replyBodyFor(s settings, e *entryRef, kind string) (subject, text, html str
 }
 
 // card is the entry as shown in the auto-reply.
-type card struct{ Photo, Name, Price, Address, Link string }
+type card struct{ Photo, Name, Company, Price, Address, Link string }
 
 func cardOf(s settings, e *entryRef) card {
 	if e == nil {

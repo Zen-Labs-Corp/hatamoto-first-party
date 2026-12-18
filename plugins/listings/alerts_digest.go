@@ -89,7 +89,7 @@ SELECT jsonb_build_object('now', now(), 'total', (SELECT count(*) FROM hits WHER
  'rows', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', h.entity_id, 'name', h.name, 'status', h.status,
     'price_minor', h.price_minor, 'previous_price_minor', h.previous_price_minor, 'currency', h.currency,
     'path', h.path, 'photo', h.photo, 'kind', h.kind,
-    'address', h.facets -> ` + col[0] + `::text, 'town', h.facets -> ` + col[1] + `::text) ORDER BY h.listed_at DESC, h.entity_id)
+    'address', h.facets -> ` + col[0] + `::text, 'town', h.facets -> ` + col[1] + `::text, 'card', h.ld -> 'card') ORDER BY h.listed_at DESC, h.entity_id)
   FROM (SELECT * FROM hits WHERE kind IS NOT NULL ORDER BY listed_at DESC, entity_id LIMIT ` + strconv.Itoa(maxDigestCards) + `) h), '[]'::jsonb))`
 	return sql, args.args
 }
@@ -168,11 +168,22 @@ func digestCard(s settings, origin string, r searchRow) card {
 			cur = s.Currency
 		}
 		c.Price = formatPrice(*r.PriceMinor, cur)
+		if r.Card != nil {
+			if w, ok := periodWords[r.Card.Period]; ok {
+				c.Price += " " + w
+			}
+		}
 	}
 	var place []string
 	for _, v := range []any{r.Address, r.Town} {
 		if p := plainText(attrText(v), false); p != "" {
 			place = append(place, p)
+		}
+	}
+	if r.Card != nil {
+		c.Company = capRunes(plainText(r.Card.Company, false), maxFieldText)
+		if len(place) == 0 && r.Card.Place != "" {
+			place = append(place, plainText(r.Card.Place, false))
 		}
 	}
 	c.Address = strings.Join(place, ", ")

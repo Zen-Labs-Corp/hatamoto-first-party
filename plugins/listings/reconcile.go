@@ -1,8 +1,8 @@
 package main
 
 import (
+	"encoding/json"
 	"slices"
-	"strconv"
 	"time"
 
 	"hatamoto.dev/sdk"
@@ -32,8 +32,17 @@ type passState struct {
 	Active         bool     `json:"active"`
 	Limit          int      `json:"limit,omitempty"` // page size; halved when a page ran out of time
 	LastCompleteAt string   `json:"last_complete_at"`
+	RowsVer        int      `json:"rows_ver,omitempty"`   // rowsVersion of the last completed pass
 	UpdatedAt      string   `json:"updated_at,omitempty"` // when the state was last saved (set by save)
 }
+
+// rowsVersion is the format of the index rows a pass writes. Bump it when rowFor
+// writes new data: every install then runs one full pass after the upgrade.
+// 2 = card data (company, place, pay, chips) in the ld column.
+const rowsVersion = 2
+
+// probeSize is how many of the newest entries of each type catchupDue checks.
+const probeSize = 10
 
 // request is the kv key backfill_requested: when the last import finished.
 type request struct {
@@ -112,7 +121,7 @@ func catchupDue(st passState, rq request, s settings) bool {
 		return false // a maintain or catchup tick is mid-pass
 	}
 	switch {
-	case st.LastCompleteAt == "", st.Active:
+	case st.LastCompleteAt == "", st.Active, st.RowsVer < rowsVersion, !slices.Equal(st.Slugs, s.SchemaSlugs):
 		return true
 	case importedAfter(rq.At, st.LastCompleteAt):
 		return true
@@ -126,29 +135,44 @@ func recentlySaved(st passState) bool {
 	return err == nil && now().Sub(at) < catchupQuiet
 }
 
-// newestMissing asks for the newest published entry of each configured type and
-// reports whether the index lacks it (no row, or an older version).
+// newestMissing asks for the newest published entries of each configured type
+// and reports whether the index lacks one of them (no row, or an older
+// version).
 func newestMissing(s settings) bool {
 	for _, slug := range s.SchemaSlugs {
 		var page struct {
 			Items []entityDTO `json:"items"`
 		}
-		args := map[string]any{"schema_slug": slug, "status": "published", "limit": 1}
+		args := map[string]any{"schema_slug": slug, "status": "published", "limit": probeSize}
 		if err := callHost(sdk.FnEntitiesList, args, &page); err != nil {
 			continue // not found: no entries; any other error: try again next minute
 		}
-		if len(page.Items) == 0 || page.Items[0].ID == "" {
+		type probe struct {
+			ID      string `json:"id"`
+			Version int    `json:"v"`
+		}
+		probes := make([]probe, 0, len(page.Items))
+		for _, it := range page.Items {
+			if it.ID != "" {
+				probes = append(probes, probe{it.ID, it.Version})
+			}
+		}
+		if len(probes) == 0 {
 			continue
+		}
+		raw, err := json.Marshal(probes)
+		if err != nil {
+			return false
 		}
 		var res struct {
 			N int `json:"n"`
 		}
-		err := dbJSON(`SELECT jsonb_build_object('n', count(*)) FROM lst_entries WHERE entity_id = $1 AND version >= $2::int`,
-			&res, page.Items[0].ID, strconv.Itoa(page.Items[0].Version))
+		err = dbJSON(`SELECT jsonb_build_object('n', count(*)) FROM lst_entries x JOIN jsonb_to_recordset($1::jsonb) AS r(id text, v int) ON x.entity_id = r.id AND x.version >= r.v`,
+			&res, string(raw))
 		if err != nil {
 			return false
 		}
-		if res.N == 0 {
+		if res.N < len(probes) {
 			return true
 		}
 	}
@@ -256,7 +280,7 @@ func reconcile(s settings, deadline time.Time) (failed bool) {
 		return true
 	}
 	bumpIndexVersion()
-	st.Active, st.Cursor = false, ""
+	st.Active, st.Cursor, st.RowsVer = false, "", rowsVersion
 	if done, err := dbNow(); err == nil {
 		st.LastCompleteAt = done
 	} else {

@@ -73,7 +73,7 @@ func reviewsFunc(args []jsontext.Value) (out string, err error) {
 		if json.Unmarshal(args[1], &id) != nil || !entryIDRe.MatchString(id) {
 			return "", nil
 		}
-		return reviewsEntry(id), nil
+		return reviewsEntry(id, loadSettings()), nil
 	case "latest":
 		var n int
 		if json.Unmarshal(args[1], &n) != nil {
@@ -111,7 +111,7 @@ type reviewItem struct {
 
 func starsLabel(n int) string { return strconv.Itoa(n) + " out of 5" }
 
-func reviewsEntry(id string) string {
+func reviewsEntry(id string, set settings) string {
 	var row struct {
 		Name  string   `json:"name"`
 		Avg   *float64 `json:"avg"`
@@ -137,7 +137,6 @@ func reviewsEntry(id string) string {
 	if row.Avg != nil && row.Count > 0 {
 		rating = map[string]any{"avg": ratingText(*row.Avg), "count": row.Count, "stars": starsText(*row.Avg)}
 	}
-	set := loadSettings() // never fails: defaults on a host error
 	doc := map[string]any{
 		"entry":  map[string]any{"name": row.Name},
 		"rating": rating,

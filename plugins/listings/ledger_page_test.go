@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -82,7 +83,7 @@ func TestLedgerPageSignedInForms(t *testing.T) {
 	out := ledgerHost(t).render(true, "", ledgerBlock(nil))
 	html := renderSection(t, "placement_plans", out.Blocks[0].Content)
 	for _, want := range []string{`name="cplan" value="1"`, `name="cplan" value="2"`, `name="addon" value="2"`, `name="c"`, `name="b"`,
-		"3 credits left. Use them by 1 June 2027.", "1 featured upgrades left."} {
+		"3 credits left. Use them by 1 June 2027.", "1 featured upgrade left."} {
 		if !strings.Contains(html, want) {
 			t.Errorf("html lacks %q:\n%s", want, html)
 		}
@@ -184,5 +185,23 @@ func TestLedgerSectionHasNoCardField(t *testing.T) {
 		if strings.Contains(html, bad) {
 			t.Errorf("markup has %q", bad)
 		}
+	}
+}
+
+func TestLedgerBalanceLinesSingular(t *testing.T) {
+	until := time.Date(2027, 3, 4, 0, 0, 0, 0, time.UTC)
+	words := ledgerWords(ledgerBlock(nil))
+	one := ledgerBalanceLines(ledgerPageData{Entry: 1, Feature: 1, Until: &until}, words)
+	if len(one) != 2 || one[0] != "1 credit left. Use it by 4 March 2027." || one[1] != "1 featured upgrade left." {
+		t.Errorf("singular lines = %q", one)
+	}
+	three := ledgerBalanceLines(ledgerPageData{Entry: 3, Feature: 2, Until: &until}, words)
+	if len(three) != 2 || three[0] != "3 credits left. Use them by 4 March 2027." || three[1] != "2 featured upgrades left." {
+		t.Errorf("plural lines = %q", three)
+	}
+	custom := ledgerWords(ledgerBlock(map[string]any{"balance_one": "One pack left until %s."}))
+	got := ledgerBalanceLines(ledgerPageData{Entry: 1, Until: &until}, custom)
+	if len(got) != 1 || got[0] != "One pack left until 4 March 2027." {
+		t.Errorf("override lines = %q", got)
 	}
 }

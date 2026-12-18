@@ -318,3 +318,19 @@ func TestSearchViewRankingLink(t *testing.T) {
 		t.Error("ranking link without the view keys")
 	}
 }
+
+func TestSearchViewJobCard(t *testing.T) {
+	spec := viewSpec(t, nil)
+	pay := i64p(4500000)
+	res := searchResult{Total: 1, Rows: []searchRow{{ID: "j", Name: "Tinsmith", Path: "/jobs/tinsmith", Status: "open", PriceMinor: pay, Currency: "GBP", Featured: true,
+		Card: &entryCard{Company: "Tinsmith Labs", Place: "Leeds", Chips: []string{"Remote", "Full time"}, Period: "year"}}}}
+	c := cardsOf(searchView("/jobs", spec, readQuery(nil, spec, nil), res, nil, nil, false, defaultSettings(), false))[0]
+	chips, _ := c["chips"].([]string)
+	if c["company"] != "Tinsmith Labs" || c["place"] != "Leeds" || c["featured"] != "Featured" || c["price"] != "£45,000 a year" || len(chips) != 2 {
+		t.Errorf("card = %v", c)
+	}
+	plain := cardsOf(searchView("/jobs", spec, readQuery(nil, spec, nil), searchResult{Total: 1, Rows: []searchRow{{ID: "p", Name: "P"}}}, nil, nil, false, defaultSettings(), false))[0]
+	if plain["company"] != "" || plain["featured"] != "" {
+		t.Errorf("plain card = %v", plain)
+	}
+}

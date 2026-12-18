@@ -58,6 +58,7 @@ func onPending(sdk.CronEvent) error {
 		demoteStale,
 		func() error { return dbExec(promoteSQL, promoteUpdates, updatesPerHour, "update") },
 		func() error { return dbExec(promoteSQL, 1, createsPerHour, "create") },
+		func() error { return relinkPosts(s) },
 	}
 	for i, step := range steps {
 		if now().Sub(start) > sweepBudget {
@@ -74,7 +75,8 @@ func onPending(sdk.CronEvent) error {
 // run did not publish waits for the owner. When its slug is free a held
 // changeset may still publish it, so a late event links (not_auto); when the
 // slug is taken the run never staged it (stageCreate refuses a taken slug), so
-// it is not_staged and never links.
+// it is not_staged; it still links when an entry of its exact slug turns up
+// (the slug carries the row id, linkPost checks it).
 // An update whose values are live is confirmed; any other waits.
 func demoteStale() error {
 	var rows []pendingRow

@@ -20,7 +20,7 @@ const (
 // reviews func (core only lets it call the plugin's own funcs), so the data
 // reaches the section through render.page like every other listings section.
 // A block whose data is not available is left as it was and renders nothing.
-func fillReviews(blocks []sdk.Block) {
+func fillReviews(blocks []sdk.Block, s settings) {
 	for i, b := range blocks {
 		if b.Hidden || b.Type != reviewsSectionType {
 			continue
@@ -35,7 +35,7 @@ func fillReviews(blocks []sdk.Block) {
 		if !entryIDRe.MatchString(id) {
 			continue
 		}
-		if doc, ok := reviewsDoc(reviewsEntry(id)).(map[string]any); ok {
+		if doc, ok := reviewsDoc(reviewsEntry(id, s)).(map[string]any); ok {
 			doc["id"] = id
 			if truthyProp(b.Content["claim"]) {
 				doc["claim"] = true

@@ -82,19 +82,6 @@ type alertItem struct {
 
 var kindWords = map[string]string{"new": "New", "drop": "Price reduced", "back": "Back on the market"}
 
-// siteOrigin is scheme and host of the public site, read from the url the host
-// gives the alerts page. "" when the site address is not set: mail links need
-// an absolute address, so no alert mail is made then.
-func siteOrigin(s settings) string {
-	var e struct {
-		URL string `json:"url"`
-	}
-	if err := callHost(sdk.FnEntitiesGet, map[string]any{"path": s.AlertsPath}, &e); err != nil {
-		return ""
-	}
-	return originOf(e.URL)
-}
-
 // alertTmpl is the html of every alert mail. html/template escapes every
 // value; no image is loaded except an entry photo the entry itself names.
 var alertTmpl = template.Must(template.New("alert").Parse(
@@ -102,7 +89,7 @@ var alertTmpl = template.Must(template.New("alert").Parse(
 		`{{if .ActionLink}}<p><a href="{{.ActionLink}}">{{.Action}}</a></p>{{end}}` +
 		`{{range .Items}}<div>{{if .Card.Photo}}<p><img src="{{.Card.Photo}}" alt="{{.Card.Name}}" width="320"></p>{{end}}` +
 		`<p>{{.Kind}}: <strong>{{if .Card.Link}}<a href="{{.Card.Link}}">{{.Card.Name}}</a>{{else}}{{.Card.Name}}{{end}}</strong>` +
-		`{{if .Card.Price}}<br>{{.Card.Price}}{{end}}{{if .Card.Address}}<br>{{.Card.Address}}{{end}}</p></div>{{end}}` +
+		`{{if .Card.Company}}<br>{{.Card.Company}}{{end}}{{if .Card.Price}}<br>{{.Card.Price}}{{end}}{{if .Card.Address}}<br>{{.Card.Address}}{{end}}</p></div>{{end}}` +
 		`{{if .More}}<p>{{.More}}{{if .MoreLink}} <a href="{{.MoreLink}}">{{.MoreText}}</a>{{end}}</p>{{end}}` +
 		`<hr><p>{{.SiteLine}}</p><p><a href="{{.Manage}}">Manage alerts</a> | <a href="{{.Unsubscribe}}">Unsubscribe</a></p></div>`))
 
@@ -135,7 +122,7 @@ func alertBody(origin string, a alertRef, heading, intro, action, actionLink str
 	for _, it := range items {
 		d.Items = append(d.Items, itemData{it.Card, kindWords[it.Kind]})
 		b.WriteString(kindWords[it.Kind] + ": " + it.Card.Name + "\n")
-		for _, v := range []string{it.Card.Price, it.Card.Address, it.Card.Link} {
+		for _, v := range []string{it.Card.Company, it.Card.Price, it.Card.Address, it.Card.Link} {
 			if v != "" {
 				b.WriteString(v + "\n")
 			}
@@ -163,7 +150,7 @@ func alertConfirmMail(origin string, a alertRef) outMail {
 	text, html := alertBody(origin, a, "Confirm your email alert",
 		"Someone asked for email alerts from "+siteLine(origin, a.Site)+" for this address. If this was not you, ignore this message. Nothing is sent until you confirm.",
 		"Confirm", origin+alertLinkBase+"confirm/"+a.Token, nil, 0)
-	return outMail{To: a.Email, Subject: withSite("Confirm your email alert", a.Site), Text: text, HTML: html}
+	return outMail{To: a.Email, Subject: withSite("Confirm your email alert", a.Site), Text: text, HTML: html, Headers: unsubscribeHeader(origin, a)}
 }
 
 // renewalMail asks for the yearly confirmation; the alert is deleted when it

@@ -99,6 +99,7 @@ func TestRecurringAlertMailsCarryListUnsubscribe(t *testing.T) {
 	for name, m := range map[string]outMail{
 		"digest":  digestMail("https://shop.example", testAlert, items, 0),
 		"renewal": renewalMail("https://shop.example", testAlert),
+		"confirm": alertConfirmMail("https://shop.example", testAlert),
 	} {
 		if len(m.Headers) != 2 || m.Headers["List-Unsubscribe"] != want["List-Unsubscribe"] || m.Headers["List-Unsubscribe-Post"] != want["List-Unsubscribe-Post"] {
 			t.Errorf("%s: headers = %v", name, m.Headers)
@@ -108,7 +109,7 @@ func TestRecurringAlertMailsCarryListUnsubscribe(t *testing.T) {
 		"http digest":  digestMail("http://shop.example", testAlert, items, 0),
 		"http renewal": renewalMail("http://shop.example", testAlert),
 		"long origin":  digestMail("https://"+strings.Repeat("a", 900)+".example", testAlert, items, 0),
-		"confirm":      alertConfirmMail("https://shop.example", testAlert),
+		"http confirm": alertConfirmMail("http://shop.example", testAlert),
 	} {
 		if m.Headers != nil {
 			t.Errorf("%s: headers = %v", name, m.Headers)

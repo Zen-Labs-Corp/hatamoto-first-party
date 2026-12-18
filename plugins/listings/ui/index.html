@@ -57,7 +57,7 @@
           <option value="">All</option>
           <option value="new">New</option>
           <option value="contacted">Contacted</option>
-          <option value="booked">Appointment booked</option>
+          <option value="booked">Booked</option>
           <option value="closed">Closed</option>
         </select>
         <label for="enq-kind">Kind</label>
@@ -69,7 +69,7 @@
       <div class="table-scroll">
         <table id="enq">
           <thead>
-            <tr><th>Received</th><th>Entry</th><th>Kind</th><th>Status</th><th id="enq-visit">Viewing</th></tr>
+            <tr><th>Received</th><th>Entry</th><th>Kind</th><th>Status</th><th id="enq-visit">Confirmed</th></tr>
           </thead>
           <tbody id="enq-rows"></tbody>
         </table>
@@ -232,7 +232,7 @@
       <div id="reports-switch" class="row"></div>
       <div id="reports-rows"></div>
       <div id="reports-pager" class="row"></div>
-      <p class="muted">Businesses can reply and report; only you remove. Every decision goes by email with the reason.</p>
+      <p class="muted">Managers can reply and report; only you remove reviews. Every decision goes by email with the reason.</p>
     </section>
   </main>
   <script src="/plugin-ui/_sdk/bridge.js"></script>

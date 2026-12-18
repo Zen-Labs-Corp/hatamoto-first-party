@@ -69,3 +69,28 @@ func TestResponsesCSVRouteIncompleteReadIs503(t *testing.T) {
 		t.Errorf("incomplete read = %d, want 503", r.Status)
 	}
 }
+
+func TestResponsesCSVMessageFallsBackToNote(t *testing.T) {
+	rows := []responseRow{
+		{SubmissionID: "1", FormSlug: "apply", ReceivedAt: "2027-01-02T10:00:00Z"},
+		{SubmissionID: "2", FormSlug: "apply", ReceivedAt: "2027-01-03T10:00:00Z"},
+		{SubmissionID: "3", FormSlug: "apply", ReceivedAt: "2027-01-04T10:00:00Z"},
+	}
+	subs := map[string]map[string]submission{"apply": {
+		"1": {Data: map[string]any{"note": "Hi"}},
+		"2": {Data: map[string]any{"message": "A", "note": "B"}},
+		"3": {Data: map[string]any{"note": "=1+1"}},
+	}}
+	out, err := responsesCSV(rows, subs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"2027-01-02T10:00:00Z,new,,,,Hi,,", "2027-01-03T10:00:00Z,new,,,,A,,", "2027-01-04T10:00:00Z,new,,,,'=1+1,,"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("CSV lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, ",B,") {
+		t.Errorf("note shown beside a message:\n%s", out)
+	}
+}

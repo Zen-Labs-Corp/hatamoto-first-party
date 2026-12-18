@@ -352,7 +352,8 @@ func (b searchSQL) pageSQL(limit, offset int) (string, []any) {
     'path', x.path, 'photo', x.photo, 'area_id', x.area_id,
     'address', x.facets -> ` + col[0] + `::text, 'town', x.facets -> ` + col[1] + `::text, 'postcode', x.facets -> ` + col[2] + `::text,
     'qualifier', x.facets -> ` + col[3] + `::text, 'period', x.facets -> ` + col[4] + `::text,
-    'rating_avg', x.rating_avg, 'rating_count', x.rating_count` + point + `) ORDER BY ` + qualify(b.Order, "x") + `)
+    'rating_avg', x.rating_avg, 'rating_count', x.rating_count,
+    'card', x.ld -> 'card', 'featured', x.featured` + point + `) ORDER BY ` + qualify(b.Order, "x") + `)
   FROM (SELECT * FROM ` + from + ` WHERE ` + w + ` ORDER BY ` + b.Order + ` LIMIT ` + lim + `::int OFFSET ` + off + `::int) x), '[]'::jsonb))`
 	return sql, a.args
 }
@@ -443,25 +444,27 @@ func (b searchSQL) widenSQL() (string, []any) {
 // searchRow is one result row as pageSQL returns it. Address, Town,
 // Postcode, Qualifier and Period are raw facet values.
 type searchRow struct {
-	ID                 string   `json:"id"`
-	Name               string   `json:"name"`
-	Status             string   `json:"status"`
-	PriceMinor         *int64   `json:"price_minor"`
-	PreviousPriceMinor *int64   `json:"previous_price_minor"`
-	Currency           string   `json:"currency"`
-	Path               string   `json:"path"`
-	Photo              string   `json:"photo"`
-	AreaID             string   `json:"area_id"`
-	Address            any      `json:"address"`
-	Town               any      `json:"town"`
-	Postcode           any      `json:"postcode"`
-	Qualifier          any      `json:"qualifier"`
-	Period             any      `json:"period"`
-	RatingAvg          *float64 `json:"rating_avg"`
-	RatingCount        int      `json:"rating_count"`
-	Lat                *float64 `json:"lat"` // only with a visitor point; never shown
-	Lng                *float64 `json:"lng"`
-	Precision          string   `json:"precision"`
+	ID                 string     `json:"id"`
+	Name               string     `json:"name"`
+	Status             string     `json:"status"`
+	PriceMinor         *int64     `json:"price_minor"`
+	PreviousPriceMinor *int64     `json:"previous_price_minor"`
+	Currency           string     `json:"currency"`
+	Path               string     `json:"path"`
+	Photo              string     `json:"photo"`
+	AreaID             string     `json:"area_id"`
+	Address            any        `json:"address"`
+	Town               any        `json:"town"`
+	Postcode           any        `json:"postcode"`
+	Qualifier          any        `json:"qualifier"`
+	Period             any        `json:"period"`
+	RatingAvg          *float64   `json:"rating_avg"`
+	RatingCount        int        `json:"rating_count"`
+	Lat                *float64   `json:"lat"` // only with a visitor point; never shown
+	Lng                *float64   `json:"lng"`
+	Precision          string     `json:"precision"`
+	Card               *entryCard `json:"card"`
+	Featured           bool       `json:"featured"`
 }
 
 // searchResult is the document pageSQL answers.

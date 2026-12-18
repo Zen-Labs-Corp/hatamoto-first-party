@@ -2,6 +2,7 @@ package main
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,10 +86,10 @@ func TestPGPostNotLinkedWhenTheSlugOrTypeDiffers(t *testing.T) {
 	}
 }
 
-// A row the plugin never staged (refused slug, schema guard) must not link
+// A row the plugin never staged (schema guard, held for the owner) must not link
 // when an entry with its slug is published later, say a republished one.
 func TestPGPostNotLinkedFromAnUnstagedRow(t *testing.T) {
-	for _, reason := range []string{"not_staged", "not_covered", "first_post"} {
+	for _, reason := range []string{"not_covered", "first_post"} {
 		e := openPG(t)
 		c := pgContributor(t, e, "a@example.com")
 		pgLiveEntity(e, "listing", map[string]any{"status": "open"})
@@ -214,5 +215,32 @@ func TestPGPostRenameNotConfirmedUntilLive(t *testing.T) {
 	firePost(t, "n8", "listing", "night-baker")
 	if st, _, _ := (postEnv{}).state(t, id); st != "staged" {
 		t.Errorf("a rename was confirmed with the old name live: %s", st)
+	}
+}
+
+func TestPGPostDoesNotLinkFromNotStaged(t *testing.T) {
+	e := openPG(t)
+	c := pgContributor(t, e, "a@example.com")
+	pgLiveEntity(e, "listing", map[string]any{"status": "open", "valid_through": "2030-06-01"})
+	id := pgPost(t, e, c, "waiting_review", "Night Baker")
+	seed(t, e, `UPDATE lst_pending SET reason = 'not_staged' WHERE id = $1`, id)
+	held := pgPost(t, e, c, "waiting_review", "Day Baker")
+	seed(t, e, `UPDATE lst_pending SET reason = 'first_post' WHERE id = $1`, held)
+	firePost(t, "n1", "listing", entrySlug("Night Baker", id))
+	firePost(t, "n2", "listing", entrySlug("Day Baker", held))
+	if n := count(t, e, `SELECT count(*) FROM lst_pending WHERE state = 'waiting_review' AND entity_id IS NULL`); n != 2 {
+		t.Errorf("waiting rows left = %d, want 2", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_entry_expiry`); n != 0 {
+		t.Errorf("expiry rows = %d", n)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_claims`); n != 0 {
+		t.Errorf("claims = %d", n)
+	}
+}
+
+func TestLinkableCreateExcludesNotStaged(t *testing.T) {
+	if strings.Contains(linkableCreate, "not_staged") {
+		t.Error("a not_staged post must not be linkable: its slug belongs to another entry")
 	}
 }

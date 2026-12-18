@@ -288,3 +288,30 @@ func TestDashboardSetsNoCookie(t *testing.T) {
 		t.Errorf("render set cookies: %v", out.SetCookies)
 	}
 }
+
+// A contributor with posts but no claims is not told they manage nothing.
+func TestDashboardEmptyTextOnlyWithoutPosts(t *testing.T) {
+	const empty = "You manage no entry yet."
+	h, _ := dashHost(t, true, `[]`, "null", nil)
+	base := h.answer
+	posts := `[{"id":"5","kind":"post","name":"Night baker","status":"waiting_review"}]`
+	for name, c := range map[string]struct {
+		rows string
+		want bool
+	}{"no posts": {`[]`, true}, "one pending post": {posts, false}} {
+		h.answer = func(call call) (string, error) {
+			if strings.Contains(call.sql, "json_agg(r ORDER BY") {
+				return c.rows, nil
+			}
+			return base(call)
+		}
+		out, _ := searchPage(dashCtx("", true, dashBlock("")))
+		html := renderSection(t, "contributor_dashboard", out.Blocks[0].Content)
+		if got := strings.Contains(html, empty); got != c.want {
+			t.Errorf("%s: empty text shown = %v, want %v\n%s", name, got, c.want, html)
+		}
+		if !c.want && !strings.Contains(html, "Night baker") {
+			t.Errorf("%s: the post is not listed", name)
+		}
+	}
+}

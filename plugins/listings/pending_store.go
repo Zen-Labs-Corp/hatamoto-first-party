@@ -30,6 +30,7 @@ type pendingRow struct {
 	Reason        string         `json:"reason"`
 	Attrs         map[string]any `json:"attrs"`
 	Days          int            `json:"days"`
+	CreatedAt     string         `json:"created_at"`
 }
 
 // expiryRow is an lst_entry_expiry row with the live status and schema of its
@@ -46,7 +47,7 @@ type expiryRow struct {
 
 const pendingCols = `jsonb_build_object('id', id, 'contributor_id', contributor_id, 'kind', kind, 'action', action,
  'entity_id', coalesce(entity_id, ''), 'schema_slug', schema_slug, 'name', name, 'state', state, 'reason', reason,
- 'attrs', attrs, 'days', days)`
+ 'attrs', attrs, 'days', days, 'created_at', created_at)`
 
 const insertDraftSQL = `WITH r AS (
 INSERT INTO lst_pending (contributor_id, kind, entity_id, schema_slug, name, attrs, days)
