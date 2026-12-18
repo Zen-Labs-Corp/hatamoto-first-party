@@ -32,7 +32,7 @@ func TestResponseBodyHasLinkUntilAndReplyLine(t *testing.T) {
 	if !strings.HasPrefix(subject, "New response: 4 Orchard Row") {
 		t.Errorf("subject = %q", subject)
 	}
-	for _, want := range []string{"https://site.example/-/ff/tok1", "Download cv (PDF, 402 KB)", "works until 9 Jan 2026 (UTC)",
+	for _, want := range []string{"https://site.example/-/ff/tok1", "Download CV (PDF, 402 KB)", "works until 9 Jan 2026 (UTC)",
 		"Reply to ann@example.com to write to Ann Example.", "Phone: " + enquirerPhone, enquirerMessage, "https://site.example/dash"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("text lacks %q:\n%s", want, text)
@@ -148,5 +148,24 @@ func TestResponseReplyApplicationWords(t *testing.T) {
 	subject, text, _ = responseReply(s, e, "")
 	if subject != "Your message was sent" || !strings.Contains(text, "Your message about ") || !strings.Contains(text, defaultReply) || strings.Contains(text, "Application sent") {
 		t.Errorf("default kind changed: %q %s", subject, text)
+	}
+}
+
+func TestResponseBodyShowsNoteOnce(t *testing.T) {
+	ev := enquiryEvent("/entries/orchard-row")
+	delete(ev.Fields, "message")
+	ev.Fields["note"] = "Hello from the note"
+	_, text, _ := responseBody(defaultSettings(), orchard(t, nil), ev, testLinks(), 0, "")
+	if n := strings.Count(text, "Hello from the note"); n != 1 {
+		t.Errorf("note shown %d times:\n%s", n, text)
+	}
+	if !strings.Contains(text, "Download CV (") {
+		t.Errorf("text lacks the CV label:\n%s", text)
+	}
+	ev = enquiryEvent("/entries/orchard-row")
+	ev.Fields["note"] = "Side note"
+	_, text, _ = responseBody(defaultSettings(), orchard(t, nil), ev, nil, 0, "")
+	if strings.Count(text, "Side note") != 1 || strings.Count(text, enquirerMessage) != 1 {
+		t.Errorf("message and note should each show once:\n%s", text)
 	}
 }

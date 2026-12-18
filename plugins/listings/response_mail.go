@@ -30,8 +30,12 @@ func responseLinkFor(a fileAnswer, l fileLink) responseLink {
 	if size := fileSizeText(a.Size); size != "" {
 		detail += ", " + size
 	}
+	word := strings.ToLower(kindTitle(a.Field))
+	if len(a.Field) <= 3 {
+		word = strings.ToUpper(a.Field)
+	}
 	return responseLink{
-		Label: "Download " + strings.ToLower(kindTitle(a.Field)) + " (" + detail + ")",
+		Label: "Download " + word + " (" + detail + ")",
 		URL:   l.URL,
 		Until: l.Expires.UTC().Format(linkDateLayout),
 	}
@@ -66,15 +70,15 @@ func sectionOf(s settings, it digestItem) responseSection {
 	add("Name", fieldName)
 	email := add("Email", fieldEmail)
 	add("Phone", fieldPhone)
-	for _, r := range extraRows(it.Fields) {
+	message, shown := fieldText(it.Fields, fieldMessage, true, maxMessage), ""
+	if message == "" {
+		message, shown = fieldText(it.Fields, "note", true, maxMessage), "note"
+	}
+	for _, r := range extraRows(it.Fields, shown) {
 		if r.Label == "Files" && strings.HasSuffix(r.Value, " attached") {
 			continue
 		}
 		rows = append(rows, r)
-	}
-	message := fieldText(it.Fields, fieldMessage, true, maxMessage)
-	if message == "" {
-		message = fieldText(it.Fields, "note", true, maxMessage)
 	}
 	sec := responseSection{
 		Title:   entryTitle(s, it.Entry),
