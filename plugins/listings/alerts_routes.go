@@ -41,13 +41,15 @@ func notFound() sdk.HTTPResponse { return plain(http.StatusNotFound, "not found"
 
 // serveAlertConfirmLink is GET /alerts/confirm/{token}: it activates the alert
 // of the mail token and lands on the alerts page with the confirmed message.
+// It touches pending alerts only: a scanner opening a renewal mail must not
+// renew an active alert.
 func serveAlertConfirmLink(r sdk.HTTPRequest) sdk.HTTPResponse {
 	tok := r.PathValues["token"]
 	if !tokenRe.MatchString(tok) {
 		return notFound()
 	}
 	n, err := dbExecN(`UPDATE lst_alerts SET status = 'active', confirmed_at = now(), checked_at = COALESCE(checked_at, now()), renewal_sent_at = NULL
- WHERE token = $1 AND status IN ('pending', 'active')`, tok)
+ WHERE token = $1 AND status = 'pending'`, tok)
 	switch {
 	case err != nil:
 		return plain(http.StatusServiceUnavailable, "unavailable")

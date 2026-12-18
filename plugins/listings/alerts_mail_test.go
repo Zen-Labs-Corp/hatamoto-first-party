@@ -43,10 +43,15 @@ func TestAlertConfirmAndRenewalLinks(t *testing.T) {
 	if c.Subject != "Confirm your email alert" || r.Subject != "Keep your alert: 2+ bed <i>" {
 		t.Errorf("subjects %q %q", c.Subject, r.Subject)
 	}
-	for _, m := range []outMail{c, r} {
-		if !strings.Contains(m.Text, link) || !strings.Contains(m.HTML, `href="`+link+`"`) {
-			t.Errorf("%q lacks the confirm link", m.Subject)
-		}
+	if !strings.Contains(c.Text, link) || !strings.Contains(c.HTML, `href="`+link+`"`) {
+		t.Errorf("%q lacks the confirm link", c.Subject)
+	}
+	manage := "https://shop.example/p/listings/alerts/manage/" + tokA
+	if !strings.Contains(r.HTML, `href="`+manage+`"`) {
+		t.Error("renewal mail does not link the keep button to the manage view")
+	}
+	if strings.Contains(r.Text+r.HTML, "alerts/confirm/") {
+		t.Error("renewal mail links the confirm route, which a scanner would open")
 	}
 	if strings.Contains(c.Text+c.HTML+c.Subject, "2+ bed") {
 		t.Error("search text in the confirm mail")

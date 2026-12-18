@@ -61,7 +61,7 @@ func capBytes(s string, n int) string {
 
 type outMail struct {
 	To, Subject, Text, HTML string
-	Headers                 map[string]string // only List-Unsubscribe (the mail.send allowlist)
+	Headers                 map[string]string // List-Unsubscribe and List-Unsubscribe-Post (the mail.send allowlist)
 }
 
 // sendMail sends one message to one recipient. The subject is one line. The

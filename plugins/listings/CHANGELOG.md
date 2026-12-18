@@ -4,7 +4,7 @@
 
 - Alert mails name the site in the subject ("<subject> - <site>") and in the body with its address. The name is the site title, else the site host.
 - "Manage alerts" and "Unsubscribe" are two links. `GET /alerts/manage/{token}` opens the manage view. `GET /alerts/unsubscribe/{token}` opens a page with one Unsubscribe button for that alert. Links in mails sent before keep working.
-- The confirm link confirms the alert when opened. Unsubscribe links still change nothing when opened, because mail scanners open links.
+- The confirm link confirms a pending alert when opened; it never renews an active one. The renewal mail links to the manage view, where "Keep this alert" is a button. Unsubscribe links still change nothing when opened, because mail scanners open links.
 - Digest and renewal mails on an https site carry `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. The new route `POST /alerts/unsubscribe/{token}` deletes the alert for the one-click unsubscribe of a mail client.
 - A sign-up while the site address is empty says so (`?t=no_address`) and logs a line for the owner.
 - New text key `alert_all` on `listing_search` and `listing_alerts` (default "All entries"): the alert title when no filter is chosen. Card images and alert mail photos have the entry name as alt text.

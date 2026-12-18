@@ -234,7 +234,8 @@ func TestAlertRoutesArePublicInServe(t *testing.T) {
 }
 
 // The one-click POST and the GET links route without a database: the GET
-// unsubscribe link never reaches a DELETE.
+// unsubscribe link never reaches a DELETE, and the confirm link only ever
+// updates pending alerts (a scanner must not renew an active one).
 func TestAlertLinkRoutesStatements(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(call) (string, error) { return "null", nil }
@@ -249,6 +250,9 @@ func TestAlertLinkRoutesStatements(t *testing.T) {
 			t.Fatalf("%s %s not routed", c.method, c.pat)
 		}
 		for _, q := range h.dbCalls() {
+			if c.pat == "/alerts/confirm/{token}" && !strings.Contains(q.sql, "status = 'pending'") {
+				t.Errorf("confirm link statement not limited to pending: %q", q.sql)
+			}
 			if strings.HasPrefix(q.sql, "DELETE") != (c.verb == "DELETE") {
 				t.Errorf("%s %s ran %.20q", c.method, c.pat, q.sql)
 			}

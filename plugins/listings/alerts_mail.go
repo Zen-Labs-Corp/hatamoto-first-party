@@ -167,11 +167,12 @@ func alertConfirmMail(origin string, a alertRef) outMail {
 }
 
 // renewalMail asks for the yearly confirmation; the alert is deleted when it
-// is not confirmed.
+// is not confirmed. The link opens the manage view, where keeping is a button
+// (a POST), because mail scanners open GET links.
 func renewalMail(origin string, a alertRef) outMail {
 	text, html := alertBody(origin, a, "Keep your alert: "+a.Title,
 		"You have had this alert for a year. Confirm to keep it, or it will be deleted in 14 days.",
-		"Keep this alert", origin+alertLinkBase+"confirm/"+a.Token, nil, 0)
+		"Keep this alert", origin+alertLinkBase+"manage/"+a.Token, nil, 0)
 	return outMail{To: a.Email, Subject: withSite("Keep your alert: "+a.Title, a.Site), Text: text, HTML: html, Headers: unsubscribeHeader(origin, a)}
 }
 
