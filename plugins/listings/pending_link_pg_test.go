@@ -2,6 +2,7 @@ package main
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -217,7 +218,7 @@ func TestPGPostRenameNotConfirmedUntilLive(t *testing.T) {
 	}
 }
 
-func TestPGPostLinksFromNotStaged(t *testing.T) {
+func TestPGPostDoesNotLinkFromNotStaged(t *testing.T) {
 	e := openPG(t)
 	c := pgContributor(t, e, "a@example.com")
 	pgLiveEntity(e, "listing", map[string]any{"status": "open", "valid_through": "2030-06-01"})
@@ -226,18 +227,20 @@ func TestPGPostLinksFromNotStaged(t *testing.T) {
 	held := pgPost(t, e, c, "waiting_review", "Day Baker")
 	seed(t, e, `UPDATE lst_pending SET reason = 'first_post' WHERE id = $1`, held)
 	firePost(t, "n1", "listing", entrySlug("Night Baker", id))
-	firePost(t, "n1", "listing", entrySlug("Night Baker", id))
 	firePost(t, "n2", "listing", entrySlug("Day Baker", held))
-	if n := count(t, e, `SELECT count(*) FROM lst_pending WHERE id = $1 AND state = 'published' AND entity_id = 'n1'`, id); n != 1 {
-		t.Errorf("not_staged row not linked: %d", n)
+	if n := count(t, e, `SELECT count(*) FROM lst_pending WHERE state = 'waiting_review' AND entity_id IS NULL`); n != 2 {
+		t.Errorf("waiting rows left = %d, want 2", n)
 	}
-	if n := count(t, e, `SELECT count(*) FROM lst_entry_expiry WHERE entity_id = 'n1'`); n != 1 {
+	if n := count(t, e, `SELECT count(*) FROM lst_entry_expiry`); n != 0 {
 		t.Errorf("expiry rows = %d", n)
 	}
-	if n := count(t, e, `SELECT count(*) FROM lst_claims WHERE entity_id = 'n1' AND method = 'submission' AND status = 'approved'`); n != 1 {
-		t.Errorf("approved claims = %d", n)
+	if n := count(t, e, `SELECT count(*) FROM lst_claims`); n != 0 {
+		t.Errorf("claims = %d", n)
 	}
-	if n := count(t, e, `SELECT count(*) FROM lst_pending WHERE id = $1 AND state = 'waiting_review'`, held); n != 1 {
-		t.Error("a held post was linked")
+}
+
+func TestLinkableCreateExcludesNotStaged(t *testing.T) {
+	if strings.Contains(linkableCreate, "not_staged") {
+		t.Error("a not_staged post must not be linkable: its slug belongs to another entry")
 	}
 }

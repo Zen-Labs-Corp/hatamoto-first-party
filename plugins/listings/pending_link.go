@@ -15,11 +15,11 @@ import (
 
 // linkableCreate is the condition a create can be linked under: this plugin
 // staged it (ready, staged), or demoted it after the run did not publish it in
-// time (waiting_review with reason not_auto or not_staged: a held changeset or
-// a late run may still publish it, and the slug check in linkPost ties the
-// entry to the row). A post held for the owner has not been staged, so no
-// entry can be its result.
-const linkableCreate = `kind = 'create' AND (state IN ('ready', 'staged') OR (state = 'waiting_review' AND reason IN ('not_auto', 'not_staged')))`
+// time (waiting_review with reason not_auto: a held changeset or a late run may
+// still publish it, and the slug check in linkPost ties the entry to the row).
+// A post held for the owner has not been staged, and one waiting as not_staged
+// found its slug taken by another entry, so no entry can be its result.
+const linkableCreate = `kind = 'create' AND (state IN ('ready', 'staged') OR (state = 'waiting_review' AND reason = 'not_auto'))`
 
 // linkPostSQL marks the create published and writes its expiry row in one
 // statement. $1 entity id, $2 pending id, $3 status attribute, $4 end date

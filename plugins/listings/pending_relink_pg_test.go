@@ -27,7 +27,7 @@ func TestPGPendingTickLinksRunPublishedPosts(t *testing.T) {
 	ids := map[string]int64{}
 	for _, st := range []struct{ name, state, reason string }{
 		{"Baker One", "ready", ""}, {"Baker Two", "staged", ""},
-		{"Baker Three", "waiting_review", "not_auto"}, {"Baker Four", "waiting_review", "not_staged"},
+		{"Baker Three", "waiting_review", "not_auto"},
 	} {
 		id := pgPost(t, e, c, st.state, st.name)
 		if st.reason != "" {
@@ -45,10 +45,10 @@ func TestPGPendingTickLinksRunPublishedPosts(t *testing.T) {
 			t.Errorf("%s: not linked", name)
 		}
 	}
-	if n := count(t, e, `SELECT count(*) FROM lst_entry_expiry`); n != 4 {
+	if n := count(t, e, `SELECT count(*) FROM lst_entry_expiry`); n != 3 {
 		t.Errorf("expiry rows = %d", n)
 	}
-	if n := count(t, e, `SELECT count(*) FROM lst_claims WHERE method = 'submission' AND status = 'approved'`); n != 4 {
+	if n := count(t, e, `SELECT count(*) FROM lst_claims WHERE method = 'submission' AND status = 'approved'`); n != 3 {
 		t.Errorf("approved claims = %d", n)
 	}
 }
