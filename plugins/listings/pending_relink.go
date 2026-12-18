@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"strconv"
 	"time"
 
@@ -39,6 +40,7 @@ func relinkPosts(s settings) error {
 			continue
 		}
 		if linkPost(slug, r.ID, e, s) {
+			refreshEndDate(e)
 			logID("listings: post linked by the cron", strconv.FormatInt(r.ID, 10))
 		}
 	}
@@ -50,6 +52,19 @@ func relinkPosts(s settings) error {
 const entryTakenSQL = `SELECT to_jsonb(EXISTS (SELECT 1 FROM lst_entry_expiry WHERE entity_id = $1::text)
  OR EXISTS (SELECT 1 FROM lst_claims WHERE entity_id = $1::text AND status = 'approved'))`
 
+// relinkAttrsLive compares the post's attributes with the live ones, except
+// valid_through: the run rewrites it from the day it stages the post, so the
+// live date may only be the same or later.
+func relinkAttrsLive(r pendingRow, e entityDTO) bool {
+	want := maps.Clone(r.Attrs)
+	delete(want, validThroughAttr)
+	if !attrsLive(want, e.Attributes) {
+		return false
+	}
+	posted, live := attrText(r.Attrs[validThroughAttr]), attrText(e.Attributes[validThroughAttr])
+	return !validDate(posted) || !validDate(live) || live >= posted
+}
+
 // ownEntry is the provenance check of the cron, which has no event to say the
 // entry is new: the entity was published after the post was created, it carries
 // the post's name and attributes, and nobody holds it yet. The host does not
@@ -60,7 +75,7 @@ func ownEntry(r pendingRow, e entityDTO) bool {
 	if err1 != nil || err2 != nil || published.Before(created) {
 		return false
 	}
-	if !nameLive(r.Name, e.Name) || !attrsLive(r.Attrs, e.Attributes) {
+	if !nameLive(r.Name, e.Name) || !relinkAttrsLive(r, e) {
 		return false
 	}
 	var taken bool

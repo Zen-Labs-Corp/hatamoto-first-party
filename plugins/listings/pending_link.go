@@ -46,13 +46,19 @@ func notePostOutcome(ev sdk.EntityEvent, e entityDTO, s settings, mayLink bool) 
 	if id, ok := slugPendingID(ev.Slug); ok && mayLink {
 		linked = linkPost(ev.Slug, id, e, s)
 	}
+	refreshEndDate(e)
+	confirmOpenUpdates(e)
+	return linked
+}
+
+// refreshEndDate sets the end date of the entry's expiry row to the live
+// valid_through. It fails open and logs by id only.
+func refreshEndDate(e entityDTO) {
 	if d := attrText(e.Attributes[validThroughAttr]); validDate(d) {
 		if err := dbExec(`UPDATE lst_entry_expiry SET ends_at = $2::date, updated_at = now() WHERE entity_id = $1::text AND ends_at <> $2::date`, e.ID, d); err != nil {
 			logID("listings: end date refresh failed", e.ID)
 		}
 	}
-	confirmOpenUpdates(e)
-	return linked
 }
 
 func linkPost(slug string, id int64, e entityDTO, s settings) bool {
