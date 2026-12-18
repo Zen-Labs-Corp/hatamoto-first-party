@@ -1,10 +1,13 @@
 {
   "name": "restaurant",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "kit": 1,
   "sdk": "^0.30",
   "title": "Restaurant or cafe",
   "description": "Menus with diet filters and allergens, table booking with deposits, private dining enquiries and gift cards, paid through your own Stripe account.",
+  "requires": [
+    "kit.theme-settings"
+  ],
   "plugins": [
     {
       "name": "table-booking",
@@ -40,10 +43,16 @@
   "themes": [
     {
       "name": "itadakimasu",
-      "range": "^0.1",
+      "range": "^0.2",
       "activate": true
     }
   ],
+  "theme_settings": {
+    "itadakimasu": {
+      "booking_url": "/reserve",
+      "visit_path": "/visit"
+    }
+  },
   "switches": {
     "homepage": "home"
   },

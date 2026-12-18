@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+Sets the itadakimasu theme settings on apply: the Book buttons point to /reserve and the visit page
+path is /visit. Needs itadakimasu 0.2 and Hatamoto v1.5.8 or newer (the kit requires kit.theme-settings).
+
 ## 0.1.0
 
 First release: table-booking, reviews, social-feeds, popups, form-alerts and subscriber-sync; the
