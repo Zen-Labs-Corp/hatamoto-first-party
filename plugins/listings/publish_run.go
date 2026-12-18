@@ -50,10 +50,9 @@ type liveEntity struct {
 func publishTransform() (sdk.RunStepResult, error) {
 	var items []readyItem
 	if err := dbJSON(readySQL, &items); err != nil {
-		if guest.PhaseDenied(err) || hostCode(err, sdk.ErrBlocked) {
-			return sdk.RunStepResult{}, guest.RunFinish(callHost, map[string]any{"read": "denied"})
-		}
-		return sdk.RunStepResult{}, guest.RunFinish(callHost, map[string]any{"read": "failed"})
+		// A failed run discards its changeset; finishing one that staged
+		// nothing is refused by core as an empty changeset.
+		return sdk.RunStepResult{}, guest.RunFail(callHost, "Nothing to publish: the queue could not be read.")
 	}
 	updates := false
 	for _, it := range items {
@@ -74,6 +73,9 @@ func publishTransform() (sdk.RunStepResult, error) {
 		if ok {
 			staged++
 		}
+	}
+	if staged == 0 {
+		return sdk.RunStepResult{}, guest.RunFail(callHost, "Nothing to publish.")
 	}
 	return sdk.RunStepResult{}, guest.RunFinish(callHost, map[string]any{"staged": staged})
 }
