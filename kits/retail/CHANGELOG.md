@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+Accepts the ichi-go-ichi-e theme 0.2 and 0.3 (the range was ^0.1, which no listed theme satisfies, so the kit could not be applied). The registry lists one version of a theme, so the range spans the releases that exist and moves up with the kit. The 0.2 theme restyles the shop; it works with the cart 0.1 plugin and shows its extra blocks once the cart plugin that has them is installed.
+
 ## 0.1.1
 
 Needs cart 0.1.1. The product summary is a plain-text box (it opened the rich-text editor, so pages showed `<p>` tags), and product structured data carries the shop currency. Summaries saved with tags before this version still show them on the product page until they are saved again.
