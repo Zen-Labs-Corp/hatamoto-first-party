@@ -25,7 +25,7 @@ func recordMail(t *testing.T) *alertMail {
 		}
 		a, _ := args.(map[string]any)
 		for k := range a {
-			if k != "to" && k != "subject" && k != "text" && k != "html" {
+			if k != "to" && k != "subject" && k != "text" && k != "html" && k != "headers" {
 				t.Errorf("mail.send got the key %q", k)
 			}
 		}
