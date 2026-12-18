@@ -17,6 +17,7 @@ const maxOrgName = 80
 const (
 	linkDateLayout = "2 Jan 2006"
 	dashboardLine  = "Open the response in your dashboard to download the file."
+	ownerFileLine  = "The file is in the admin under Forms."
 	freshLinkLine  = "After that, open the response in your dashboard to get a fresh one."
 )
 
@@ -47,7 +48,7 @@ type responseSection struct {
 	Rows                        []labelled
 	Links                       []responseLink
 	Until, LinkNote             string
-	Failed                      bool
+	Failed, Owner               bool
 }
 
 // digestItem is one response in a digest mail.
@@ -105,6 +106,18 @@ func sectionOf(s settings, it digestItem) responseSection {
 	return sec
 }
 
+// failedLine says where the file is when the mail holds no link to it. The
+// owner copy goes to the site owner, who has no contributor dashboard.
+func (sec responseSection) failedLine() string {
+	if sec.Owner {
+		return ownerFileLine
+	}
+	return dashboardLine
+}
+
+// FailedLine is failedLine for the templates.
+func (sec responseSection) FailedLine() string { return sec.failedLine() }
+
 func (sec responseSection) text() string {
 	var b strings.Builder
 	b.WriteString(sec.Title + "\n")
@@ -126,7 +139,7 @@ func (sec responseSection) text() string {
 		b.WriteString(sec.LinkNote + "\n")
 	}
 	if sec.Failed {
-		b.WriteString("\n" + dashboardLine + "\n")
+		b.WriteString("\n" + sec.failedLine() + "\n")
 	}
 	if sec.Reply != "" {
 		b.WriteString("\n" + sec.Reply + "\n")
@@ -138,7 +151,7 @@ const sectionTmpl = `{{define "section"}}<p><strong>{{if .Link}}<a href="{{.Link
 	`<table>{{range .Rows}}<tr><td>{{.Label}}</td><td>{{.Value}}</td></tr>{{end}}</table>` +
 	`{{if .Message}}<p>Message:</p><p style="white-space:pre-wrap">{{.Message}}</p>{{end}}` +
 	`{{if .Links}}<p>{{range .Links}}<a href="{{.URL}}">{{.Label}}</a><br>{{end}}{{.LinkNote}}</p>{{end}}` +
-	`{{if .Failed}}<p>` + dashboardLine + `</p>{{end}}` +
+	`{{if .Failed}}<p>{{.FailedLine}}</p>{{end}}` +
 	`{{if .Reply}}<p>{{.Reply}}</p>{{end}}{{end}}`
 
 var responseTmpl = template.Must(template.Must(template.New("response").Parse(sectionTmpl)).Parse(
@@ -153,7 +166,18 @@ var digestTmpl = template.Must(template.Must(template.New("digest").Parse(sectio
 // failed counts the file answers that got no link; dash is the dashboard URL
 // or "".
 func responseBody(s settings, e *entryRef, ev sdk.FormSubmittedEvent, links []responseLink, failed int, dash string) (subject, text, html string) {
-	sec := sectionOf(s, digestItem{Entry: e, Fields: ev.Fields, Links: links, Failed: failed})
+	return responseBodyOf(sectionOf(s, digestItem{Entry: e, Fields: ev.Fields, Links: links, Failed: failed}), s, e, dash)
+}
+
+// ownerCopyBody is the owner copy: no file link and no dashboard link, only a
+// line saying the file is in the admin.
+func ownerCopyBody(s settings, e *entryRef, ev sdk.FormSubmittedEvent, failed int) (subject, text, html string) {
+	sec := sectionOf(s, digestItem{Entry: e, Fields: ev.Fields, Failed: failed})
+	sec.Owner = true
+	return responseBodyOf(sec, s, e, "")
+}
+
+func responseBodyOf(sec responseSection, s settings, e *entryRef, dash string) (subject, text, html string) {
 	text = sec.text()
 	if dash != "" {
 		text += "\nDashboard: " + dash + "\n"
@@ -281,7 +305,7 @@ func dashboardURL() string {
 // submitter's own mail (instant only), the other managers' staff mail and the
 // owner copy. The owner copy is instant whatever the submitter's mode (D15). It carries no
 // file link: the owner copy goes to an inbox the submitter does not control, so
-// it points to the dashboard instead of holding a live link to the file. Links
+// it says the file is in the admin instead of holding a live link to the file, and has no dashboard link: the owner is not a contributor. Links
 // are minted only for the submitter's own instant mail.
 func sendSubmitterMails(s settings, rt route, e *entryRef, kind string, ev sdk.FormSubmittedEvent, instant bool, st *mailStatus, staff func(outMail, string)) {
 	copyTo := ""
@@ -308,7 +332,7 @@ func sendSubmitterMails(s settings, rt route, e *entryRef, kind string, ev sdk.F
 		}
 	}
 	if copyTo != "" {
-		subject, text, html := responseBody(s, e, ev, nil, len(fileAnswers(ev.Fields, maxFileAnswers)), dash)
+		subject, text, html := ownerCopyBody(s, e, ev, len(fileAnswers(ev.Fields, maxFileAnswers)))
 		staff(outMail{To: copyTo, Subject: "Copy: " + subject, Text: text, HTML: html}, "owner copy")
 	}
 }

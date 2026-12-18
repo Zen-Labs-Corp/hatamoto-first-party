@@ -108,7 +108,7 @@ func TestResponseInstantMailsSubmitterCopyAndReply(t *testing.T) {
 	if strings.Contains(m.Text, secretFile) {
 		t.Error("file name in the mail")
 	}
-	if c := r.mailTo("owner@example.com"); !strings.HasPrefix(c.Subject, "Copy: New response") || strings.Contains(c.Text, "/-/ff/") || !strings.Contains(c.Text, dashboardLine) {
+	if c := r.mailTo("owner@example.com"); !strings.HasPrefix(c.Subject, "Copy: New response") || strings.Contains(c.Text, "/-/ff/") || !strings.Contains(c.Text, ownerFileLine) || strings.Contains(c.Text, "dashboard") {
 		t.Errorf("owner copy = %+v", c)
 	}
 	if strings.Contains(r.mailTo("second@example.com").Text, "tok-cv") {
@@ -138,7 +138,7 @@ func TestResponseDailyLeavesSubmitterMailToTheCron(t *testing.T) {
 	if len(r.inserts) != 1 || len(r.updates) != 0 {
 		t.Errorf("inserts %d updates %d: notified_at must stay NULL", len(r.inserts), len(r.updates))
 	}
-	if c := r.mailTo("owner@example.com"); c == nil || strings.Contains(c.Text, "/-/ff/") || !strings.Contains(c.Text, dashboardLine) {
+	if c := r.mailTo("owner@example.com"); c == nil || strings.Contains(c.Text, "/-/ff/") || !strings.Contains(c.Text, ownerFileLine) || strings.Contains(c.Text, "dashboard") {
 		t.Errorf("owner copy is instant without a link whatever the mode: %+v", c)
 	}
 	if len(r.minted) != 0 {

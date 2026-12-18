@@ -169,3 +169,14 @@ func TestResponseBodyShowsNoteOnce(t *testing.T) {
 		t.Errorf("message and note should each show once:\n%s", text)
 	}
 }
+
+func TestOwnerCopyPointsToTheAdminNotTheDashboard(t *testing.T) {
+	ev := enquiryEvent("/entries/orchard-row")
+	ev.Fields["cv"] = map[string]any{"id": "f1", "name": "cv.pdf"}
+	_, text, html := ownerCopyBody(defaultSettings(), orchard(t, nil), ev, 1)
+	for _, body := range []string{text, html} {
+		if !strings.Contains(body, ownerFileLine) || strings.Contains(strings.ToLower(body), "dashboard") || strings.Contains(body, "/-/ff/") {
+			t.Errorf("owner copy = %s", body)
+		}
+	}
+}
