@@ -139,3 +139,21 @@ func TestBizActionStageAndDecline(t *testing.T) {
 		t.Errorf("unknown action = %d, want 404", code)
 	}
 }
+
+// Held posts read as labelled plain text: no raw key, no paragraph markup.
+func TestBizAttrRowsLabelAndPlainText(t *testing.T) {
+	rows := bizAttrRows(defaultSettings(), map[string]any{"company_name": "Tinsmith", "body": "<p>Line one</p><p>Line two</p>"})
+	want := []map[string]string{{"label": "Body", "value": "Line one\n\nLine two"}, {"label": "Company name", "value": "Tinsmith"}}
+	if len(rows) != len(want) {
+		t.Fatalf("rows = %v", rows)
+	}
+	for i := range want {
+		if rows[i]["label"] != want[i]["label"] || rows[i]["value"] != want[i]["value"] {
+			t.Errorf("row %d = %v, want %v", i, rows[i], want[i])
+		}
+	}
+	long := bizAttrRows(defaultSettings(), map[string]any{"body": "<p>" + strings.Repeat("x", 500) + "</p>"})
+	if n := len([]rune(long[0]["value"])); n != maxFieldText {
+		t.Errorf("long text has %d runes", n)
+	}
+}
