@@ -74,11 +74,16 @@ function stubLeaflet() {
   return { L, log };
 }
 
-const el = (attrs) => ({
-  getAttribute: (k) => (k in attrs ? attrs[k] : null),
-  querySelector: () => ({}),
-  appendChild() {},
-});
+const el = (attrs) => {
+  const e = {
+    attrs: {},
+    getAttribute: (k) => (k in attrs ? attrs[k] : null),
+    setAttribute(k, v) { e.attrs[k] = v; },
+    querySelector: () => ({}),
+    appendChild() {},
+  };
+  return e;
+};
 global.document = { createElement: () => ({}) };
 
 {
@@ -114,6 +119,24 @@ global.document = { createElement: () => ({}) };
   refreshMap(map);
   assert.deepEqual(log.order, ["fit", "invalidate", "fit"]);
   assert.deepEqual(log.fit[1], log.fit[0]);
+}
+
+{
+  // The focusable map is a named region and has a skip link around it.
+  const { L } = stubLeaflet();
+  const inserted = [];
+  const parent = { insertBefore: (n, ref) => inserted.push([n, ref]) };
+  const entry = el({ "data-lst-mode": "entry", "data-lst-geo": "52.5,-1.9,500" });
+  entry.parentNode = parent;
+  initMap(L, entry, "t", "c");
+  assert.equal(entry.attrs.role, "region");
+  assert.equal(entry.attrs["aria-label"], "Map of the area");
+  assert.equal(inserted.length, 2);
+  assert.equal(inserted[0][0].className, "lst-map-skip");
+  assert.equal(inserted[0][0].href, "#" + inserted[1][0].id);
+  const results = el({ "data-lst-mode": "results", "data-lst-points": "[]", "data-lst-label": "Homes on the map" });
+  initMap(L, results, "t", "c");
+  assert.equal(results.attrs["aria-label"], "Homes on the map");
 }
 
 assert.equal(formatNear(52.51234, -1.9), "52.512,-1.900");

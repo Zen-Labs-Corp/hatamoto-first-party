@@ -3,6 +3,16 @@
 html:not(.lst-js) .lst-map-wrap { display: none; }
 html.lst-js .lst-map-note { display: none; }
 
+.lst-map-skip {
+  position: absolute;
+  left: -9999px;
+}
+.lst-map-skip:focus {
+  position: static;
+  display: inline-block;
+  margin: 0 0 4px;
+}
+
 .lst-map-credit {
   position: absolute;
   right: 0;

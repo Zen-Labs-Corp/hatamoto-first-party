@@ -343,7 +343,7 @@ func (b searchSQL) pageSQL(limit, offset int) (string, []any) {
 	lim, off := a.add(limit), a.add(offset)
 	from, point := "lst_entries", ""
 	if b.Near != nil {
-		from, point = b.geoRows(&a), ", 'lat', x.lat, 'lng', x.lng, 'precision', x.location_precision"
+		from, point = b.geoRows(&a), ", 'lat', x.lat, 'lng', x.lng"
 	}
 	sql := `SELECT jsonb_build_object(
  'total', (SELECT count(*) FROM lst_entries WHERE ` + w + `),
@@ -353,7 +353,7 @@ func (b searchSQL) pageSQL(limit, offset int) (string, []any) {
     'address', x.facets -> ` + col[0] + `::text, 'town', x.facets -> ` + col[1] + `::text, 'postcode', x.facets -> ` + col[2] + `::text,
     'qualifier', x.facets -> ` + col[3] + `::text, 'period', x.facets -> ` + col[4] + `::text,
     'rating_avg', x.rating_avg, 'rating_count', x.rating_count,
-    'card', x.ld -> 'card', 'featured', x.featured` + point + `) ORDER BY ` + qualify(b.Order, "x") + `)
+    'card', x.ld -> 'card', 'featured', x.featured, 'precision', x.location_precision` + point + `) ORDER BY ` + qualify(b.Order, "x") + `)
   FROM (SELECT * FROM ` + from + ` WHERE ` + w + ` ORDER BY ` + b.Order + ` LIMIT ` + lim + `::int OFFSET ` + off + `::int) x), '[]'::jsonb))`
 	return sql, a.args
 }
@@ -465,6 +465,17 @@ type searchRow struct {
 	Precision          string     `json:"precision"`
 	Card               *entryCard `json:"card"`
 	Featured           bool       `json:"featured"`
+}
+
+// street is the street address of the row for a public card: only an entry
+// that publishes its exact location shows it, an area entry shows the town.
+func (r searchRow) street() any { return streetFor(r.Precision, r.Address) }
+
+func streetFor(precision string, address any) any {
+	if precision == "exact" {
+		return address
+	}
+	return nil
 }
 
 // searchResult is the document pageSQL answers.

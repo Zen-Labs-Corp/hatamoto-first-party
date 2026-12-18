@@ -26,7 +26,7 @@ func askBuilder(t *testing.T, req sdk.BuilderDataRequest) sdk.BuilderDataRequest
 
 const builderRowsJSON = `[{"id":"e1","name":"Seaview House","status":"under_offer","price_minor":42500000,"previous_price_minor":45000000,
 "currency":"GBP","path":"/for-sale/seaview","photo":"https://img.test/a.jpg","area_id":"a1","market":"sale",
-"listed_at":"2026-12-01T10:00:00+00:00","address":"1 High St","town":"Brighton","qualifier":"","period":""},
+"listed_at":"2026-12-01T10:00:00+00:00","address":"1 High St","town":"Brighton","precision":"exact","qualifier":"","period":""},
 {"id":"e2","name":"Flat 2","status":"available","price_minor":10000,"currency":"GBP","path":"/p2","photo":"","area_id":"","market":"rent",
 "listed_at":"2026-11-01T10:00:00+00:00","address":null,"town":null,"qualifier":"","period":"month"}]`
 

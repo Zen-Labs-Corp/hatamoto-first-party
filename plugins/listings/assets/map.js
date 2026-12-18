@@ -80,8 +80,29 @@
     };
   }
 
+  var skipCount = 0;
+
+  // nameMap gives the focusable map region an accessible name and puts a skip
+  // link before it, so a keyboard user can pass the zoom and credit links.
+  function nameMap(el, name) {
+    el.setAttribute("role", "region");
+    el.setAttribute("aria-label", name);
+    var parent = el.parentNode;
+    if (!parent || typeof parent.insertBefore !== "function") return;
+    var id = "lst-map-end-" + ++skipCount;
+    var skip = document.createElement("a");
+    skip.className = "lst-map-skip";
+    skip.href = "#" + id;
+    skip.textContent = "Skip map";
+    var end = document.createElement("span");
+    end.id = id;
+    parent.insertBefore(skip, el);
+    parent.insertBefore(end, el.nextSibling);
+  }
+
   function initMap(L, el, tiles, credit) {
     var map = L.map(el, { attributionControl: false, scrollWheelZoom: false });
+    nameMap(el, el.getAttribute("data-lst-label") || (el.getAttribute("data-lst-mode") === "entry" ? "Map of the area" : "Map"));
     L.tileLayer(tiles, { maxZoom: 19 }).addTo(map);
     ensureCredit(el, credit);
     var mode = el.getAttribute("data-lst-mode") || "results";

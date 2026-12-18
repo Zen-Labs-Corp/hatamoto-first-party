@@ -220,7 +220,7 @@ func multiChoices(opts []option, val string) []map[string]any {
 func cardView(r searchRow, spec searchSpec, archive bool) map[string]any {
 	t := spec.Text
 	place := make([]string, 0, 2)
-	for _, v := range []any{r.Address, r.Town} {
+	for _, v := range []any{r.street(), r.Town} {
 		if p := plainText(attrText(v), false); p != "" {
 			place = append(place, p)
 		}

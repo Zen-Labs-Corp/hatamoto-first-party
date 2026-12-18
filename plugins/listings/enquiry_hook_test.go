@@ -11,7 +11,7 @@ import (
 
 const (
 	hookEntry = `{"id":"e1","schema_slug":"listing","name":"4 Orchard Row","status":"published","url":"https://site.example/entries/orchard-row",` +
-		`"attributes":{"contact":["c1"],"price":425000,"town":"Kingsbridge","address_line":"4 Orchard Row","postcode":"TQ7 1AA","gallery":["/media/a.jpg"]}}`
+		`"attributes":{"contact":["c1"],"price":425000,"town":"Kingsbridge","address_line":"4 Orchard Row","location_precision":"exact","postcode":"TQ7 1AA","gallery":["/media/a.jpg"]}}`
 	enquirerPhone   = "07700 900123"
 	enquirerMessage = "Is the garden south facing?"
 )

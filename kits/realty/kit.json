@@ -1,6 +1,6 @@
 {
   "name": "realty",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "kit": 1,
   "sdk": "^0.32",
   "title": "Realty",
@@ -813,7 +813,7 @@
           "type": "hero",
           "props": {
             "headline": "Find your next home",
-            "subheadline": "<p>Search homes for sale and to rent in your area. Replace this text with your own.</p>",
+            "subheadline": "<p>Search homes for sale and to rent in your area.</p>",
             "primaryCta": "Property for sale",
             "ctaUrl": "/property-for-sale",
             "secondaryCta": "Property to rent",
@@ -866,7 +866,7 @@
           "type": "content",
           "props": {
             "headline": "Homes for sale",
-            "body": "<p>Search our homes for sale. Replace this text with your own.</p>"
+            "body": "<p>Search our homes for sale by area, price and bedrooms, then book a viewing.</p>"
           }
         },
         {
@@ -974,6 +974,12 @@
               "alert_all": "All homes for sale"
             }
           }
+        },
+        {
+          "type": "listing_map",
+          "props": {
+            "mode": "results"
+          }
         }
       ]
     },
@@ -986,7 +992,7 @@
           "type": "content",
           "props": {
             "headline": "Homes to rent",
-            "body": "<p>Search our homes to rent. Replace this text with your own.</p>"
+            "body": "<p>Browse homes to rent by area, rent and bedrooms, then ask us about a viewing.</p>"
           }
         },
         {
@@ -1090,6 +1096,12 @@
               "alert_all": "All homes to rent"
             }
           }
+        },
+        {
+          "type": "listing_map",
+          "props": {
+            "mode": "results"
+          }
         }
       ]
     },
@@ -1102,7 +1114,7 @@
           "type": "content",
           "props": {
             "headline": "Recently sold and let",
-            "body": "<p>A look at homes we have recently sold or let. Replace this text with your own.</p>"
+            "body": "<p>A look at homes we have recently sold or let.</p>"
           }
         },
         {
@@ -1148,6 +1160,12 @@
               "alert_all": "Sold and let homes"
             }
           }
+        },
+        {
+          "type": "listing_map",
+          "props": {
+            "mode": "results"
+          }
         }
       ]
     },
@@ -1160,7 +1178,7 @@
           "type": "content",
           "props": {
             "headline": "Book a valuation",
-            "body": "<p>Tell us about your property and we will arrange a free valuation visit. Replace this text with your own.</p><p>[form slug=\"valuation\"]</p>"
+            "body": "<p>Tell us about your property and we will arrange a free valuation visit.</p><p>[form slug=\"valuation\"]</p>"
           }
         }
       ]

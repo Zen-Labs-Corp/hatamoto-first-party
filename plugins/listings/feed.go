@@ -71,11 +71,12 @@ func serveFeed(r sdk.HTTPRequest) sdk.HTTPResponse {
 }
 
 type feedRow struct {
-	Name     string `json:"name"`
-	Path     string `json:"path"`
-	ListedAt string `json:"listed_at"`
-	Address  any    `json:"address"`
-	Town     any    `json:"town"`
+	Name      string `json:"name"`
+	Path      string `json:"path"`
+	ListedAt  string `json:"listed_at"`
+	Address   any    `json:"address"`
+	Town      any    `json:"town"`
+	Precision string `json:"precision"`
 }
 
 // feedSQL selects the newest entries within the conditions of the search
@@ -85,7 +86,7 @@ func feedSQL(b searchSQL) (string, []any) {
 	w := where(&a, b.Base, b.User)
 	col := [2]string{a.add(b.cols[0]), a.add(b.cols[1])} // address and town
 	sql := `SELECT jsonb_build_object('rows', COALESCE((SELECT jsonb_agg(jsonb_build_object('name', h.name, 'path', h.path,
-    'listed_at', h.listed_at, 'address', h.facets -> ` + col[0] + `::text, 'town', h.facets -> ` + col[1] + `::text) ORDER BY h.listed_at DESC, h.entity_id)
+    'listed_at', h.listed_at, 'address', h.facets -> ` + col[0] + `::text, 'town', h.facets -> ` + col[1] + `::text, 'precision', h.location_precision) ORDER BY h.listed_at DESC, h.entity_id)
   FROM (SELECT * FROM lst_entries WHERE ` + w + ` ORDER BY listed_at DESC, entity_id LIMIT ` + a.add(feedItems) + `::int) h), '[]'::jsonb))`
 	return sql, a.args
 }
@@ -145,7 +146,7 @@ func feedXML(origin string, snap alertFilters, token string, rows []feedRow) (st
 			it.PubDate = t.UTC().Format(time.RFC1123Z)
 		}
 		var place []string
-		for _, v := range []any{r.Address, r.Town} {
+		for _, v := range []any{streetFor(r.Precision, r.Address), r.Town} {
 			if p := plainText(attrText(v), false); p != "" {
 				place = append(place, p)
 			}

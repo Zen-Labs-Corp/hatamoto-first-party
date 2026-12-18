@@ -86,3 +86,20 @@ func TestMaskEmail(t *testing.T) {
 		}
 	}
 }
+
+func TestMailboxHashIgnoresPlusTags(t *testing.T) {
+	base := mailboxHash(testKey, "jo@example.com")
+	for _, e := range []string{"jo+a@example.com", "Jo+b+c@Example.com", "JO@example.com"} {
+		if mailboxHash(testKey, e) != base {
+			t.Errorf("%s hashes apart from jo@example.com", e)
+		}
+	}
+	if mailboxHash(testKey, "jo@example.com") != emailHash(testKey, "jo@example.com") {
+		t.Error("an address without a tag changed its hash")
+	}
+	for _, e := range []string{"joe@example.com", "jo@example.org", "+a@example.com"} {
+		if mailboxHash(testKey, e) == base {
+			t.Errorf("%s shares the hash of jo@example.com", e)
+		}
+	}
+}
