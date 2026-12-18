@@ -180,6 +180,7 @@ func postPage(p sdk.PageContext, b sdk.Block, sp postSpec, key []byte, words map
 	if hash == "" {
 		return b, false
 	}
+	rememberPostPath(p.Path)
 	lst := map[string]any{"title": words["post_title"], "note": words["note"]}
 	var v view
 	if t := p.Query["t"]; t != "" {
