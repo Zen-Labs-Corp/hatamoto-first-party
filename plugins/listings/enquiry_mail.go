@@ -375,8 +375,14 @@ func cardOf(s settings, e *entryRef) card {
 	if m := priceMinor(e.Attributes[s.attr("price_attr")]); m != nil {
 		c.Price = formatPrice(*m, s.Currency)
 	}
+	// The mail may go to an address nobody verified: an entry that keeps its
+	// location at area precision shows the town only.
+	keys := []string{"town_attr"}
+	if precisionOf(e.Attributes, s) == "exact" {
+		keys = []string{"address_line_attr", "town_attr", "postcode_attr"}
+	}
 	var parts []string
-	for _, k := range []string{"address_line_attr", "town_attr", "postcode_attr"} {
+	for _, k := range keys {
 		if v := plainText(attrText(e.Attributes[s.attr(k)]), false); v != "" {
 			parts = append(parts, v)
 		}

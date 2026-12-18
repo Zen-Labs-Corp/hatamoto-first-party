@@ -80,21 +80,26 @@ const (
 	maxLinkBytes  = 512               // longest path or photo address kept
 )
 
+// precisionOf is "exact" or "area": the entry's own precision attribute, else
+// the default of the settings.
+func precisionOf(attrs map[string]any, s settings) string {
+	switch attrText(attrs[s.attr("location_precision_attr")]) {
+	case "exact":
+		return "exact"
+	case "area":
+		return "area"
+	}
+	if s.DefaultPrecision == "exact" {
+		return "exact"
+	}
+	return "area"
+}
+
 // rowFor maps an entity to its index row. The attribute names come from the
 // settings; a missing or odd value becomes the column default or NULL.
 func rowFor(e entityDTO, s settings) entryRow {
 	attr := func(key string) any { return e.Attributes[s.attr(key)] }
 	facets := facetsFor(e.Attributes, s.attr("latitude_attr"), s.attr("longitude_attr"))
-	precision := "area"
-	if s.DefaultPrecision == "exact" {
-		precision = "exact"
-	}
-	switch attrText(attr("location_precision_attr")) {
-	case "exact":
-		precision = "exact"
-	case "area":
-		precision = "area"
-	}
 	var ld *entryLD
 	if h := hoursRows(attr("hours_attr")); len(h) > 0 {
 		ld = &entryLD{Hours: h}
@@ -123,7 +128,7 @@ func rowFor(e entityDTO, s settings) entryRow {
 		ContactID:         refID(attr("contact_attr")),
 		Latitude:          coord(attr("latitude_attr"), 90),
 		Longitude:         coord(attr("longitude_attr"), 180),
-		LocationPrecision: precision,
+		LocationPrecision: precisionOf(e.Attributes, s),
 		Facets:            facets,
 		Name:              capRunes(strings.TrimSpace(e.Name), 200),
 		ListedAt:          timestamp(e.PublishedAt),
