@@ -92,7 +92,7 @@ func TestSearchViewCardText(t *testing.T) {
 		"text":   map[string]any{"qualifiers": map[string]any{"guide": "Guide price"}, "periods": map[string]any{"monthly": "a month"}},
 	})
 	res := searchResult{Total: 4, Rows: []searchRow{
-		{Name: "4 Orchard Row", Status: "available", PriceMinor: i64p(42500000), Currency: "GBP", Qualifier: "guide", Address: "4 Orchard Row", Town: "Kingsbridge"},
+		{Name: "4 Orchard Row", Status: "available", PriceMinor: i64p(42500000), Currency: "GBP", Qualifier: "guide", Address: "4 Orchard Row", Town: "Kingsbridge", Precision: "exact"},
 		{Name: "B", Status: "under_offer", PriceMinor: i64p(95000), Currency: "GBP", Period: "monthly"},
 		{Name: "C", PriceMinor: i64p(95000), Currency: "GBP", Qualifier: "on_request"},
 		{Name: "D", PriceMinor: i64p(95000), Currency: "GBP", Qualifier: "none", Period: "none"},

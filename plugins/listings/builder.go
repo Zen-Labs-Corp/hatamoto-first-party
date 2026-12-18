@@ -82,7 +82,7 @@ func handleBuilder(req sdk.BuilderDataRequest) (out sdk.BuilderDataRequest, err 
 // every string below the host's limit.
 func itemFor(r builderRow) sdk.BuilderDataItem {
 	place := make([]string, 0, 2)
-	for _, v := range []any{r.Address, r.Town} {
+	for _, v := range []any{r.street(), r.Town} {
 		if p := plainText(attrText(v), false); p != "" {
 			place = append(place, p)
 		}

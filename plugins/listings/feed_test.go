@@ -17,7 +17,7 @@ func feedHost(t *testing.T, n int, url string) *fakeHost {
 	h.answer = func(c call) (string, error) {
 		var rows []string
 		for i := 1; i <= n; i++ {
-			rows = append(rows, fmt.Sprintf(`{"name":"Role %d & <b>co</b>","path":"/jobs/r%d","listed_at":"2026-12-%02dT10:00:00+00:00","address":"1 High St","town":"Leeds"}`, i, i, 1+i%28))
+			rows = append(rows, fmt.Sprintf(`{"name":"Role %d & <b>co</b>","path":"/jobs/r%d","listed_at":"2026-12-%02dT10:00:00+00:00","address":"1 High St","town":"Leeds","precision":"exact"}`, i, i, 1+i%28))
 		}
 		return `{"rows":[` + strings.Join(rows, ",") + `]}`, nil
 	}

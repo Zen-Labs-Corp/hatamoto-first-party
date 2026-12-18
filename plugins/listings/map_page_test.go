@@ -16,7 +16,7 @@ const mapRows = `[
 func mapHost(t *testing.T) *fakeHost {
 	h := newFakeHost(t)
 	h.answer = func(c call) (string, error) {
-		if strings.Contains(c.sql, "'precision', x.location_precision") {
+		if strings.Contains(c.sql, "'currency', x.currency, 'precision'") {
 			return mapRows, nil
 		}
 		return `{"total":0,"rows":[]}`, nil
@@ -84,7 +84,7 @@ func TestMapResultsFollowTheSearchBlock(t *testing.T) {
 	out, _ := searchPage(p)
 	var mapCall *call
 	for i, c := range h.calls {
-		if strings.Contains(c.sql, "'precision', x.location_precision") {
+		if strings.Contains(c.sql, "'currency', x.currency, 'precision'") {
 			mapCall = &h.calls[i]
 		}
 	}
