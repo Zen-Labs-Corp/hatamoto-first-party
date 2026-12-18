@@ -5,8 +5,8 @@
 .tb-flow ul,.tb-flow ol{list-style:none;padding:0}
 .tb-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem 1rem;margin-bottom:1rem}
 .tb-venue{font-weight:700}
-.tb-steps{display:flex;gap:.75rem;opacity:.7}
-.tb-step.tb-is-current{font-weight:700;opacity:1}
+.tb-steps{display:flex;gap:.75rem}
+.tb-step.tb-is-current{font-weight:700}
 .tb-notice{margin:0 0 1rem;padding:.6rem .8rem;border:1px solid var(--tb-border,rgba(128,128,128,.4));border-radius:var(--tb-radius,6px)}
 .tb-summary{margin-bottom:1.25rem;font-size:1.1em}
 .tb-summary strong{display:block}
@@ -14,13 +14,14 @@
 .tb-form label{display:block}
 .tb-form input[type=text],.tb-form input[type=email],.tb-form input[type=tel],.tb-form select{display:block;width:100%;margin-top:.25rem;padding:.5rem .6rem;font:inherit;color:inherit;background:transparent;border:1px solid var(--tb-border,rgba(128,128,128,.5));border-radius:var(--tb-radius,6px)}
 .tb-form .tb-check{display:flex;gap:.5rem;align-items:start}
-.tb-hint{opacity:.75;font-size:.9em}
+.tb-hint{font-size:.9em}
 .tb-pay{display:grid;gap:.75rem}
 .tb-pay-amount{font-size:1.2em;font-weight:700}
 .tb-options{display:grid;gap:.5rem;border:0;padding:0;margin:0;min-width:0}
 .tb-pay .tb-notice{margin:0}
 .tb-pay a.tb-btn{display:inline-block;text-decoration:none}
-.tb-btn{padding:.6rem 1.2rem;font:inherit;color:inherit;background:transparent;border:2px solid currentColor;border-radius:var(--tb-radius,6px);cursor:pointer}
+.tb-btn{padding:.6rem 1.2rem;font:inherit;background:transparent;border:2px solid currentColor;border-radius:var(--tb-radius,6px);cursor:pointer}
+button.tb-btn,.tb-time button{color:inherit}
 .tb-btn:focus-visible,.tb-form input:focus-visible,.tb-form select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 </style>{{end}}
 
