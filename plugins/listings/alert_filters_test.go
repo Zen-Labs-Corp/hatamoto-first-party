@@ -168,3 +168,22 @@ func TestSnapshotKeepsQAttrs(t *testing.T) {
 		t.Errorf("fixture does not search the attribute: %s", w1)
 	}
 }
+
+func TestAlertTitleAutoSelectUsesOptionLabel(t *testing.T) {
+	title := func(opts []option, v string) string {
+		spec := searchSpec{Filters: []filterSpec{{Key: "cat", Kind: "select", Auto: true, Options: opts}}}
+		return alertTitle(spec, searchQuery{Vals: map[string]string{"cat": v}}, nil, defaultSettings())
+	}
+	if got := title([]option{{Value: "design", Text: "design", Label: "Product design"}}, "design"); got != "Product design" {
+		t.Errorf("label title = %q", got)
+	}
+	if got := title([]option{{Value: "design", Text: "design", Label: "Design (4)"}}, "design"); got != "Design" {
+		t.Errorf("counted label title = %q", got)
+	}
+	if got := title(nil, "full_time"); got != "Full time" {
+		t.Errorf("no options title = %q", got)
+	}
+	if got := title([]option{{Value: "design", Text: "design", Label: "Design"}}, "design"); got != "Design" {
+		t.Errorf("plain title = %q", got)
+	}
+}

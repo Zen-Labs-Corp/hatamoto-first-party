@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -184,7 +185,11 @@ func alertTitle(spec searchSpec, q searchQuery, areas []option, s settings) stri
 			}
 			parts = append(parts, v+"+ "+word)
 		case f.Auto && f.Kind == "select":
-			parts = append(parts, v)
+			l := countSuffix.ReplaceAllString(optionLabel(f.Options, v), "")
+			if l == "" || l == v {
+				l = humanise(v)
+			}
+			parts = append(parts, l)
 		case f.Kind == "max":
 			word := strings.ToLower(f.Label)
 			if f.Label == "" {
@@ -218,6 +223,10 @@ func optionValue(opts []option, text string) any {
 	}
 	return nil
 }
+
+// countSuffix is the " (12)" an auto option label ends with when the search
+// shows entry counts.
+var countSuffix = regexp.MustCompile(` \(\d+\)$`)
 
 func optionLabel(opts []option, text string) string {
 	for _, o := range opts {
