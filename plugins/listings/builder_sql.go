@@ -169,7 +169,8 @@ func sourceSQL(name string, p sourceParams, s settings) (sql string, args []any,
     'price_minor', y.price_minor, 'previous_price_minor', y.previous_price_minor, 'currency', y.currency,
     'path', y.path, 'photo', y.photo, 'area_id', y.area_id, 'market', y.market, 'listed_at', y.listed_at,
     'address', y.facets -> ` + col[0] + `::text, 'town', y.facets -> ` + col[1] + `::text, 'postcode', y.facets -> ` + col[2] + `::text,
-    'qualifier', y.facets -> ` + col[3] + `::text, 'period', y.facets -> ` + col[4] + `::text) ORDER BY y.rn), '[]'::jsonb)
+    'qualifier', y.facets -> ` + col[3] + `::text, 'period', y.facets -> ` + col[4] + `::text,
+    'card', y.ld -> 'card', 'featured', y.featured) ORDER BY y.rn), '[]'::jsonb)
   FROM (SELECT x.*, row_number() OVER (ORDER BY ` + order + `) AS rn FROM lst_entries x` + from +
 		` WHERE ` + w + ` ORDER BY ` + order + ` LIMIT ` + lim + `::int) y`
 	return sql, a.args, true

@@ -39,7 +39,8 @@ const placedColumns = `jsonb_build_object('id', y.entity_id, 'name', y.name, 'st
     'path', y.path, 'photo', y.photo, 'area_id', y.area_id, 'market', y.market, 'listed_at', y.listed_at,
     'address', y.facets -> $1::text, 'town', y.facets -> $2::text, 'postcode', y.facets -> $3::text,
     'qualifier', y.facets -> $4::text, 'period', y.facets -> $5::text,
-    'rating_avg', y.rating_avg, 'rating_count', y.rating_count) ORDER BY y.ps, y.pslot`
+    'rating_avg', y.rating_avg, 'rating_count', y.rating_count,
+    'card', y.ld -> 'card', 'featured', y.featured) ORDER BY y.ps, y.pslot`
 
 // featuredSQL builds one SELECT of the active placements of one scope joined
 // to published entries, started at the clock, at most limit of them, oldest

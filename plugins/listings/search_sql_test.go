@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -144,5 +145,23 @@ func TestQAttrsSQL(t *testing.T) {
 	}
 	if again, _ := where(map[string]any{"q_attrs": []any{}}); again != def {
 		t.Errorf("no q_attrs must keep the SQL:\n%s\n%s", again, def)
+	}
+}
+
+func TestSearchSQLReturnsCardAndFeatured(t *testing.T) {
+	s := defaultSettings()
+	spec := parseSpec(map[string]any{}, s)
+	page, _ := buildSearch(spec, readQuery(map[string]string{}, spec, nil), s, false).pageSQL(12, 0)
+	for _, want := range []string{"'card', x.ld -> 'card'", "'featured', x.featured"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page SQL lacks %q", want)
+		}
+	}
+	var row searchRow
+	if err := json.Unmarshal([]byte(`{"id":"a","featured":true,"card":{"company":"Tinsmith Labs","chips":["Remote"],"period":"year"}}`), &row); err != nil {
+		t.Fatal(err)
+	}
+	if !row.Featured || row.Card == nil || row.Card.Company != "Tinsmith Labs" || row.Card.Period != "year" {
+		t.Errorf("row = %+v", row)
 	}
 }

@@ -194,3 +194,12 @@ func TestReadParamsByRef(t *testing.T) {
 		t.Errorf("bad values = %+v", p)
 	}
 }
+
+func TestSourceSQLReturnsCardAndFeatured(t *testing.T) {
+	sql, _ := sqlFor(t, "latest", sourceParams{Limit: 6})
+	for _, want := range []string{"'card', y.ld -> 'card'", "'featured', y.featured"} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("missing %q in %s", want, sql)
+		}
+	}
+}
