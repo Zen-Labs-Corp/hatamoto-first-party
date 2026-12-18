@@ -105,15 +105,18 @@ func TestSignupBadEmailMakesNoRow(t *testing.T) {
 	}
 }
 
-func TestSignupWithoutSiteAddressIsUnavailable(t *testing.T) {
+func TestSignupWithoutSiteAddressIsNoAddress(t *testing.T) {
 	h := newFakeHost(t) // entities.get fails
 	mm := recordMail(t)
 	r := serveAlertSignup(signupReq("a@example.com", signedField(t, 0), "ak", "nk"))
-	if loc := location(t, r); loc != "/alerts?t=unavailable" {
+	if loc := location(t, r); loc != "/alerts?t=no_address" {
 		t.Errorf("location %q", loc)
 	}
 	if len(h.dbCalls()) != 0 || len(mm.sent) != 0 {
 		t.Error("no origin: nothing may be stored or sent")
+	}
+	if len(h.logs) != 1 || !strings.Contains(h.logs[0], "site address") || strings.Contains(h.logs[0], "a@example.com") {
+		t.Errorf("logs = %v", h.logs)
 	}
 }
 
