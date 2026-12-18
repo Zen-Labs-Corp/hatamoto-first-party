@@ -2,6 +2,7 @@ package main
 
 import (
 	"strconv"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -34,9 +35,37 @@ func relinkPosts(s settings) error {
 		if e.SchemaSlug == "" {
 			e.SchemaSlug = r.Schema
 		}
+		if !ownEntry(r, e) {
+			continue
+		}
 		if linkPost(slug, r.ID, e, s) {
 			logID("listings: post linked by the cron", strconv.FormatInt(r.ID, 10))
 		}
 	}
 	return nil
+}
+
+// entryTakenSQL is true when the entry already has an expiry row or an
+// approved claim, so it belongs to a post or a manager already. $1 entity id.
+const entryTakenSQL = `SELECT to_jsonb(EXISTS (SELECT 1 FROM lst_entry_expiry WHERE entity_id = $1::text)
+ OR EXISTS (SELECT 1 FROM lst_claims WHERE entity_id = $1::text AND status = 'approved'))`
+
+// ownEntry is the provenance check of the cron, which has no event to say the
+// entry is new: the entity was published after the post was created, it carries
+// the post's name and attributes, and nobody holds it yet. The host does not
+// return the changeset source key, so this stands in for it. It fails closed.
+func ownEntry(r pendingRow, e entityDTO) bool {
+	created, err1 := time.Parse(time.RFC3339Nano, r.CreatedAt)
+	published, err2 := time.Parse(time.RFC3339Nano, e.PublishedAt)
+	if err1 != nil || err2 != nil || published.Before(created) {
+		return false
+	}
+	if !nameLive(r.Name, e.Name) || !attrsLive(r.Attrs, e.Attributes) {
+		return false
+	}
+	var taken bool
+	if err := dbJSON(entryTakenSQL, &taken, e.ID); err != nil || taken {
+		return false
+	}
+	return true
 }

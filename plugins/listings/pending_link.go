@@ -24,10 +24,11 @@ const linkableCreate = `kind = 'create' AND (state IN ('ready', 'staged') OR (st
 // linkPostSQL marks the create published and writes its expiry row in one
 // statement. $1 entity id, $2 pending id, $3 status attribute, $4 end date
 // attribute. It returns the contributor id of the row it linked, nothing when
-// the post was linked already.
+// the post was linked already or the entry already has an expiry row (then the
+// pending row is left as it is).
 const linkPostSQL = `WITH p AS (
 UPDATE lst_pending SET state = 'published', entity_id = $1::text, decided_at = now(), updated_at = now()
-WHERE id = $2::bigint AND ` + linkableCreate + ` RETURNING id, contributor_id, days, attrs)
+WHERE id = $2::bigint AND ` + linkableCreate + ` AND NOT EXISTS (SELECT 1 FROM lst_entry_expiry WHERE entity_id = $1::text) RETURNING id, contributor_id, days, attrs)
 INSERT INTO lst_entry_expiry (entity_id, ends_at, pending_id, days, reopen)
 SELECT $1::text, CASE WHEN attrs->>$4::text ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN (attrs->>$4::text)::date ELSE (now() AT TIME ZONE 'UTC')::date + days END,
  id, days, coalesce(attrs->>$3::text, '') FROM p
