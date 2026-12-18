@@ -40,7 +40,7 @@ var submitText = map[string]string{
 }
 
 // submitStatusWords are the dashText words the section shows as a message.
-var submitStatusWords = []string{"submit_sent", "duplicate", "claim_instead", "missing", "bad_category", "limit", "too_long", "unavailable", "signed_out", "gone", "busy"}
+var submitStatusWords = []string{"submit_sent", "duplicate", "claim_instead", "missing", "bad_category", "limit", "too_long", "unavailable", "signed_out", "gone", "busy", "sent", "signed_in", "signin_limit"}
 
 func submitWords(b sdk.Block) map[string]string {
 	words := maps.Clone(submitText)

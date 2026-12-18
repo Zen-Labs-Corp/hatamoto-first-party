@@ -141,6 +141,17 @@ func TestFieldsPageMessageAndSent(t *testing.T) {
 	}
 }
 
+func TestFieldsPageShowsSigninMessages(t *testing.T) {
+	_, key := fieldsHost(t, false, false)
+	for m, want := range map[string]string{"sent": "Check your inbox", "signed_in": "You are signed in.", "signin_limit": "too many sign-in links"} {
+		tok := signView(key, view{K: "msg", M: m, X: now().Add(viewMsgTTL).Unix()})
+		out, _ := searchPage(dashCtx(tok, false, fieldsBlock()))
+		if got, _ := dashLst(t, out)["message"].(string); !strings.Contains(got, want) {
+			t.Errorf("%s: message = %q, want it to hold %q", m, got, want)
+		}
+	}
+}
+
 func TestFieldsPageNoFieldsUnchanged(t *testing.T) {
 	submitPageHost(t, true)
 	out, _ := searchPage(dashCtx("", true, submitBlock(nil)))

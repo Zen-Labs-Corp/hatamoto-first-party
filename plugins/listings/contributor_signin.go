@@ -118,7 +118,7 @@ func serveSignin(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case err != nil:
 		return unavailableReply()
 	case !under:
-		return msgBack(key, b, "limit")
+		return msgBack(key, b, "signin_limit")
 	}
 	raw, err := newToken()
 	if err != nil {
