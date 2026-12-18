@@ -5,8 +5,8 @@
 .tb-flow ul,.tb-flow ol{list-style:none;padding:0}
 .tb-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem 1rem;margin-bottom:1rem}
 .tb-venue{font-weight:700}
-.tb-steps{display:flex;gap:.75rem;opacity:.7}
-.tb-step.tb-is-current{font-weight:700;opacity:1}
+.tb-steps{display:flex;gap:.75rem}
+.tb-step.tb-is-current{font-weight:700}
 .tb-notice{margin:0 0 1rem;padding:.6rem .8rem;border:1px solid var(--tb-border,rgba(128,128,128,.4));border-radius:var(--tb-radius,6px)}
 .tb-search{display:flex;flex-wrap:wrap;gap:.75rem 1rem;align-items:end;margin-bottom:1.25rem}
 .tb-search label,.tb-search legend{display:block}
@@ -17,7 +17,8 @@
 .tb-chip input{position:absolute;opacity:0;width:1px;height:1px}
 .tb-chip:has(input:checked){font-weight:700;border-width:2px}
 .tb-chip:has(input:focus-visible),.tb-btn:focus-visible,.tb-time button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-.tb-btn,.tb-time button{padding:.5rem 1rem;font:inherit;color:inherit;background:transparent;border:2px solid currentColor;border-radius:var(--tb-radius,6px);cursor:pointer}
+.tb-btn,.tb-time button{padding:.5rem 1rem;font:inherit;background:transparent;border:2px solid currentColor;border-radius:var(--tb-radius,6px);cursor:pointer}
+button.tb-btn,.tb-time button{color:inherit}
 .tb-service{margin-top:1.25rem}
 .tb-service h2{margin-bottom:.5rem;font-size:1.1em}
 .tb-times{display:flex;flex-wrap:wrap;gap:.5rem}
