@@ -2,6 +2,7 @@ package main
 
 import (
 	"maps"
+	"strings"
 
 	"hatamoto.dev/sdk"
 )
@@ -17,10 +18,16 @@ var alertsText = map[string]string{
 	"pending": "Waiting for your confirmation", "delete": "Delete", "delete_all": "Delete all my alerts",
 	"sent": "Check your inbox. Nothing is sent until you confirm.", "limit": "Too many alerts were created from here today. Try again tomorrow.",
 	"gone": "Your alert was deleted.", "unavailable": "Alerts are not available right now.",
-	"expired": "This link has expired. Open the link in your latest alert email again.",
+	"expired":     "This link has expired. Open the link in your latest alert email again.",
+	"confirmed":   "Your alert is on. Every alert email has links to change or stop it.",
+	"no_address":  "Email alerts cannot start yet because the site address is not set. Please let the site owner know.",
+	"unsubscribe": "Unsubscribe", "unsubscribe_q": "Stop emails for this alert?", "manage_link": "Change this alert instead",
 }
 
-var alertsSentinels = []string{"sent", "limit", "gone", "unavailable"}
+var alertsSentinels = []string{"sent", "limit", "gone", "unavailable", "confirmed", "no_address"}
+
+// stopPrefix starts the t of the one-button unsubscribe view: stop-<view token>.
+const stopPrefix = "stop-"
 
 // manageRow is one alert in the manage view.
 type manageRow struct {
@@ -58,6 +65,28 @@ func alertsPage(b sdk.Block, t string, s settings, key func() []byte) (sdk.Block
 		view["alert"] = a
 	case isSentinel(t):
 		view["message"] = words[t]
+	case strings.HasPrefix(t, stopPrefix):
+		v := strings.TrimPrefix(t, stopPrefix)
+		if !tokenRe.MatchString(v) {
+			view["message"] = words["expired"]
+			break
+		}
+		var row manageRow
+		err := dbJSON(`SELECT jsonb_build_object('id', id, 'title', COALESCE(filters->>'title', '')) FROM lst_alerts WHERE view_token_hash = $1 AND view_expires_at > now()`, &row, tokenHash(v))
+		switch {
+		case err == errNoRows:
+			view["message"] = words["expired"]
+		case err != nil:
+			return b, false
+		default:
+			title := plainText(row.Title, false)
+			if title == "" {
+				title = words["alert_all"]
+			}
+			view["stop"] = map[string]any{"t": v, "id": row.ID, "title": title, "question": words["unsubscribe_q"],
+				"button": words["unsubscribe"], "base": alertRoute,
+				"manage_href": s.AlertsPath + "?t=" + v, "manage_text": words["manage_link"]}
+		}
 	case !tokenRe.MatchString(t):
 		view["message"] = words["expired"]
 	default:

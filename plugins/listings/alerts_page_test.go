@@ -31,6 +31,7 @@ func alertsLst(t *testing.T, out sdk.PageContext) map[string]any {
 func TestAlertsPageSentinelMessages(t *testing.T) {
 	h := newFakeHost(t)
 	for tok, want := range map[string]string{"sent": "Check your inbox. Nothing is sent until you confirm.", "gone": "Deleted.",
+		"confirmed": alertsText["confirmed"], "no_address": alertsText["no_address"], "stop-short": alertsText["expired"],
 		"limit": alertsText["limit"], "unavailable": alertsText["unavailable"], "bogus": alertsText["expired"]} {
 		out, _ := searchPage(alertsCtx(tok, alertsBlock()))
 		if m := alertsLst(t, out)["message"]; m != want {
@@ -129,6 +130,34 @@ func TestPGAlertsPageExpiredToken(t *testing.T) {
 	out, _ := searchPage(alertsCtx(view, alertsBlock()))
 	if alertsLst(t, out)["message"] != alertsText["expired"] || alertsLst(t, out)["manage"] != nil {
 		t.Errorf("lst = %v", alertsLst(t, out))
+	}
+}
+
+func TestPGAlertsPageStopView(t *testing.T) {
+	e := openPG(t)
+	seedAlerts(t, e)
+	seed(t, e, `UPDATE lst_alerts SET filters = '{"title":"2+ bed"}'::jsonb WHERE id = 1`)
+	view := viewFor(t, tokA)
+	out, _ := searchPage(alertsCtx(stopPrefix+view, alertsBlock()))
+	l := alertsLst(t, out)
+	st, _ := l["stop"].(map[string]any)
+	if st == nil || st["id"] != int64(1) || st["title"] != "2+ bed" || l["manage"] != nil {
+		t.Fatalf("lst = %v", l)
+	}
+	for _, tok := range []string{stopPrefix + strings.Repeat("0", 64), stopPrefix + "x"} {
+		out, _ = searchPage(alertsCtx(tok, alertsBlock()))
+		if l := alertsLst(t, out); l["message"] != alertsText["expired"] || l["stop"] != nil {
+			t.Errorf("%s: lst = %v", tok, l)
+		}
+	}
+}
+
+func TestSectionAlertsStopView(t *testing.T) {
+	stop := map[string]any{"t": "tok", "id": 7, "title": "2+ bed", "question": "Stop?", "button": "Unsubscribe", "base": "/p/listings/alerts",
+		"manage_href": "/alerts?t=tok", "manage_text": "Change this alert instead"}
+	out := renderSection(t, "listing_alerts", map[string]any{"lst": map[string]any{"stop": stop}})
+	if strings.Count(out, "<button") != 1 || !strings.Contains(out, `action="/p/listings/alerts/unsubscribe"`) || strings.Contains(out, "Delete") {
+		t.Errorf("stop view: %s", out)
 	}
 }
 
