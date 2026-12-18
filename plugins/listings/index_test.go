@@ -261,3 +261,19 @@ func TestFacetsForKeepsShortPlainBodyLabel(t *testing.T) {
 		t.Errorf("page keys kept: %v", got)
 	}
 }
+
+func TestRowForJobCarriesCardAndRolePrice(t *testing.T) {
+	e := entityDTO{ID: "j1", SchemaSlug: "listing", Name: "Tinsmith", Status: "published", Attributes: jobAttrs()}
+	r := rowFor(e, defaultSettings())
+	if r.PriceMinor == nil || *r.PriceMinor != 4500000 || r.Currency != "GBP" {
+		t.Errorf("price %v %q", deref(r.PriceMinor), r.Currency)
+	}
+	if r.LD == nil || r.LD.Card == nil || r.LD.Card.Company != "Tinsmith Labs" || r.LD.Card.Period != "year" {
+		t.Errorf("ld = %+v", r.LD)
+	}
+	e.Attributes = map[string]any{"price": 425000.0, "town": "Bath"}
+	r = rowFor(e, defaultSettings())
+	if r.PriceMinor == nil || *r.PriceMinor != 42500000 || r.Currency != defaultSettings().Currency {
+		t.Errorf("realty price %v %q", deref(r.PriceMinor), r.Currency)
+	}
+}

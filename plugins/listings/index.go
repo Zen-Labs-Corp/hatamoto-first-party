@@ -61,6 +61,7 @@ type entryRow struct {
 type entryLD struct {
 	Type  string     `json:"type,omitempty"`
 	Hours []hoursRow `json:"hours,omitempty"`
+	Card  *entryCard `json:"card,omitempty"`
 }
 
 // hoursRow is one opening-hours rule: day names, then opens and closes as HH:MM.
@@ -98,13 +99,25 @@ func rowFor(e entityDTO, s settings) entryRow {
 	if h := hoursRows(attr("hours_attr")); len(h) > 0 {
 		ld = &entryLD{Hours: h}
 	}
+	price, currency := priceMinor(attr("price_attr")), s.Currency
+	if price == nil {
+		if p, c := rolePrice(facets); p != nil {
+			price, currency = p, c
+		}
+	}
+	if card := cardFor(e.Attributes, s, facets); card != nil {
+		if ld == nil {
+			ld = &entryLD{}
+		}
+		ld.Card = card
+	}
 	return entryRow{
 		EntityID:          e.ID,
 		SchemaSlug:        e.SchemaSlug,
 		Status:            attrText(attr("status_attr")),
 		Market:            attrText(attr("market_attr")),
-		PriceMinor:        priceMinor(attr("price_attr")),
-		Currency:          s.Currency,
+		PriceMinor:        price,
+		Currency:          currency,
 		Featured:          isTrue(attr("featured_attr")),
 		AreaID:            refID(attr("area_attr")),
 		ContactID:         refID(attr("contact_attr")),
