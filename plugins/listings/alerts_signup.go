@@ -116,7 +116,7 @@ func serveAlertSignup(r sdk.HTTPRequest) sdk.HTTPResponse {
  SELECT $1, $2, $3::jsonb, $4, $5
  WHERE NOT EXISTS (SELECT 1 FROM lst_alerts WHERE email_hash = $2 AND status = 'pending' AND created_at > now() - interval '24 hours')
  AND (SELECT count(*) FROM lst_alerts WHERE email_hash = $2) < $6`,
-		email, emailHash(key, email), string(raw), freq, tok, maxAlertsPerEmail)
+		email, mailboxHash(key, email), string(raw), freq, tok, maxAlertsPerEmail)
 	if err != nil {
 		return plain(http.StatusServiceUnavailable, "unavailable")
 	}
