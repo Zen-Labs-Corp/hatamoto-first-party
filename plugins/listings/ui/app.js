@@ -34,6 +34,8 @@ const STRINGS = {
   confirmWord: (w) => `Confirm ${w}`,
   bookTime: "Book a time",
   appointment: "Appointment",
+  appointmentBooked: "Appointment booked",
+  confirmedColumn: "Confirmed",
   save: "Save",
   pickTime: "Pick a date and time.",
   confirmSent: "Confirmation sent",
@@ -169,7 +171,7 @@ const STRINGS = {
   askedWord: "Proof asked",
 };
 
-const STATUS_LABELS = { new: "New", contacted: "Contacted", booked: "Appointment booked", closed: "Closed" };
+const STATUS_LABELS = { new: "New", contacted: "Contacted", booked: "Booked", closed: "Closed" };
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -441,10 +443,14 @@ async function act(promise, after) {
   }
 }
 
-function statusSelect(it) {
+function bookedLabel(realty) {
+  return realty ? STRINGS.appointmentBooked : STATUS_LABELS.booked;
+}
+
+function statusSelect(it, realty) {
   const sel = el("select", {});
   for (const v of ["new", "contacted", "booked", "closed"]) {
-    sel.append(el("option", { value: v, textContent: STATUS_LABELS[v], disabled: v === "booked" }));
+    sel.append(el("option", { value: v, textContent: v === "booked" ? bookedLabel(realty) : STATUS_LABELS[v], disabled: v === "booked" }));
   }
   sel.value = it.status;
   sel.addEventListener("change", () => act(api("POST", `/admin/enquiries/${it.id}/status`, { status: sel.value })));
@@ -455,13 +461,21 @@ function statusSelect(it) {
 const realtyKinds = new Set(["viewing", "info", "offer"]);
 const visitKinds = new Set(["", ...realtyKinds]);
 
-function visitCell(it, visit) {
+// hasRealty is true when the enquiries carry a kind the plugin's own forms
+// send; only then do the viewing and appointment words apply.
+function hasRealty(data) {
+  return Object.keys(data.kinds || {}).some((k) => realtyKinds.has(k))
+    || (data.items || []).some((it) => visitKinds.has(it.kind || ""));
+}
+
+function visitCell(it, visit, realty) {
   const td = cell();
   if (it.confirmed_at) {
     td.append(whenLabel(it.confirmed_at));
     return td;
   }
   if (it.kind !== "viewing" && it.status === "closed") return td;
+  if (!visitKinds.has(it.kind || "") && !realty) return td;
   const word = visitKinds.has(it.kind || "") ? STRINGS.confirmWord(visit.toLowerCase()) : STRINGS.bookTime;
   td.append(button(word, () => {
     const when = el("input", { type: "datetime-local" });
@@ -478,10 +492,10 @@ function visitCell(it, visit) {
   return td;
 }
 
-function enquiryRows(it, visit) {
+function enquiryRows(it, visit, realty) {
   const main = el("tr", {},
     cell(received(it.created_at)), cell(it.entry_name || STRINGS.dash), cell(kindLabel(it.kind, visit)),
-    cell(statusSelect(it)), visitCell(it, visit));
+    cell(statusSelect(it, realty)), visitCell(it, visit, realty));
   const detail = cell(`${it.name || STRINGS.dash} | ${it.email || STRINGS.dash} | `);
   detail.colSpan = 5;
   detail.append(copyField(it.submission_id), " ", it.found ? STRINGS.idHint : it.unknown ? STRINGS.dash : STRINGS.gone);
@@ -515,8 +529,12 @@ async function loadEnquiries() {
   enquiriesLoaded = true;
   say("");
   const visit = data.visit_label || "Viewing";
+  const realty = hasRealty(data);
   const other = Object.keys(data.kinds || {}).some((k) => !realtyKinds.has(k));
-  $("#enq-visit").textContent = other ? STRINGS.appointment : visit;
+  $("#enq-visit").textContent = !realty ? STRINGS.confirmedColumn : other ? STRINGS.appointment : visit;
+  for (const o of Array.from($("#enq-status").children || [])) {
+    if (o.value === "booked") o.textContent = bookedLabel(realty);
+  }
   const entries = $("#enq-entry");
   if (!entries.filled) {
     entries.filled = true;
@@ -540,7 +558,7 @@ async function loadEnquiries() {
   if (!owner) $("#enq-csv").hidden = true;
   const items = data.items || [];
   if (items.length) {
-    $("#enq-rows").replaceChildren(...items.flatMap((it) => enquiryRows(it, visit)));
+    $("#enq-rows").replaceChildren(...items.flatMap((it) => enquiryRows(it, visit, realty)));
   } else {
     const text = enq.status || enq.entry || enq.kind ? STRINGS.noEnquiriesMatch : STRINGS.noEnquiries;
     $("#enq-rows").replaceChildren(el("tr", {}, el("td", { colSpan: 5, className: "muted", textContent: text })));
@@ -1471,5 +1489,5 @@ $("#tab-plans").addEventListener("click", () => showTab("plans"));
 const started = hatamoto.ready.then(load);
 
 if (typeof module !== "undefined") {
-  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, humanKind, received, whenLabel, isoWithOffset, STATUS_LABELS, enq, loadEnquiries, loadAlerts, loadClaims, loadContributors, claimRow, claimsSwitch, claimsView, loadEdits, loadSubmissions, loadWaiting, loadFeatured, loadPlans, loadSales, contributorRow, loadReviews, loadReports, reviewItem, reportItem, featuredRow, planForm, priceToMinor };
+  module.exports = { started, label, money, priceCell, csvPath, STRINGS, state, kindLabel, humanKind, received, whenLabel, isoWithOffset, STATUS_LABELS, hasRealty, enq, loadEnquiries, loadAlerts, loadClaims, loadContributors, claimRow, claimsSwitch, claimsView, loadEdits, loadSubmissions, loadWaiting, loadFeatured, loadPlans, loadSales, contributorRow, loadReviews, loadReports, reviewItem, reportItem, featuredRow, planForm, priceToMinor };
 }
