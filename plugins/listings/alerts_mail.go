@@ -14,15 +14,18 @@ const alertLinkBase = "/p/listings/alerts/"
 // maxListUnsubscribe is the host's cap on a List-Unsubscribe value.
 const maxListUnsubscribe = 900
 
-// unsubscribeHeader is the List-Unsubscribe header of a recurring alert mail:
-// the unsubscribe link of the mail body, only for an https origin (the host
+func manageLink(origin, tok string) string      { return origin + alertLinkBase + "manage/" + tok }
+func unsubscribeLink(origin, tok string) string { return origin + alertLinkBase + "unsubscribe/" + tok }
+
+// unsubscribeHeader are the List-Unsubscribe headers of a recurring alert mail:
+// the unsubscribe link of the mail body and the RFC 8058 one-click marker, only for an https origin (the host
 // refuses anything else, and a refused header would drop the mail).
 func unsubscribeHeader(origin string, a alertRef) map[string]string {
-	v := "<" + origin + alertLinkBase + "unsubscribe/" + a.Token + ">"
+	v := "<" + unsubscribeLink(origin, a.Token) + ">"
 	if !strings.HasPrefix(origin, "https://") || len(v) > maxListUnsubscribe {
 		return nil
 	}
-	return map[string]string{"List-Unsubscribe": v}
+	return map[string]string{"List-Unsubscribe": v, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
 }
 
 // maxDigestCards is how many entries one digest shows; the rest is a count
@@ -101,7 +104,7 @@ var alertTmpl = template.Must(template.New("alert").Parse(
 		`<p>{{.Kind}}: <strong>{{if .Card.Link}}<a href="{{.Card.Link}}">{{.Card.Name}}</a>{{else}}{{.Card.Name}}{{end}}</strong>` +
 		`{{if .Card.Price}}<br>{{.Card.Price}}{{end}}{{if .Card.Address}}<br>{{.Card.Address}}{{end}}</p></div>{{end}}` +
 		`{{if .More}}<p>{{.More}}{{if .MoreLink}} <a href="{{.MoreLink}}">{{.MoreText}}</a>{{end}}</p>{{end}}` +
-		`<hr><p>{{.SiteLine}}</p><p><a href="{{.Manage}}">Manage alerts</a> | <a href="{{.Manage}}">Unsubscribe</a></p></div>`))
+		`<hr><p>{{.SiteLine}}</p><p><a href="{{.Manage}}">Manage alerts</a> | <a href="{{.Unsubscribe}}">Unsubscribe</a></p></div>`))
 
 // itemData is an alertItem with the word for its kind.
 type itemData struct {
@@ -113,13 +116,13 @@ type alertBodyData struct {
 	Heading, Intro, Action, ActionLink string
 	Items                              []itemData
 	More, MoreText, MoreLink           string
-	Manage, SiteLine                   string
+	Manage, Unsubscribe, SiteLine      string
 }
 
 // alertBody writes the text and html of one alert mail. Every mail ends with
 // the manage and unsubscribe links, which carry the mail token.
 func alertBody(origin string, a alertRef, heading, intro, action, actionLink string, items []alertItem, more int) (text, html string) {
-	d := alertBodyData{Heading: heading, Intro: intro, Action: action, ActionLink: actionLink, Manage: origin + alertLinkBase + "unsubscribe/" + a.Token,
+	d := alertBodyData{Heading: heading, Intro: intro, Action: action, ActionLink: actionLink, Manage: manageLink(origin, a.Token), Unsubscribe: unsubscribeLink(origin, a.Token),
 		SiteLine: "You get this email because you signed up for email alerts on " + siteLine(origin, a.Site) + "."}
 	var b strings.Builder
 	b.WriteString(heading + "\n\n")
@@ -149,7 +152,7 @@ func alertBody(origin string, a alertRef, heading, intro, action, actionLink str
 		b.WriteString("\n")
 	}
 	b.WriteString(d.SiteLine + "\n\n")
-	b.WriteString("Manage alerts: " + d.Manage + "\nUnsubscribe: " + d.Manage + "\n")
+	b.WriteString("Manage alerts: " + d.Manage + "\nUnsubscribe: " + d.Unsubscribe + "\n")
 	return b.String(), render(alertTmpl, d)
 }
 

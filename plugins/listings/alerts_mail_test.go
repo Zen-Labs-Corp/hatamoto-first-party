@@ -8,7 +8,10 @@ import (
 
 var testAlert = alertRef{Email: "jo@example.com", Token: tokA, Title: "2+ bed <i>", SearchHref: "/homes?min=1"}
 
-const testManage = "https://shop.example/p/listings/alerts/unsubscribe/" + tokA
+const (
+	testManage = "https://shop.example/p/listings/alerts/manage/" + tokA
+	testUnsub  = "https://shop.example/p/listings/alerts/unsubscribe/" + tokA
+)
 
 func TestAlertMailsEndWithManageAndUnsubscribe(t *testing.T) {
 	items := []alertItem{{Card: card{Name: "7 Quay Street", Price: "£310,000", Link: "https://shop.example/q"}, Kind: "drop"}}
@@ -20,12 +23,12 @@ func TestAlertMailsEndWithManageAndUnsubscribe(t *testing.T) {
 		if m.To != "jo@example.com" {
 			t.Errorf("%s: to %q", name, m.To)
 		}
-		for _, want := range []string{"Manage alerts: " + testManage, "Unsubscribe: " + testManage} {
+		for _, want := range []string{"Manage alerts: " + testManage, "Unsubscribe: " + testUnsub} {
 			if !strings.Contains(m.Text, want) {
 				t.Errorf("%s: text lacks %q", name, want)
 			}
 		}
-		for _, want := range []string{`<a href="` + testManage + `">Manage alerts</a>`, `<a href="` + testManage + `">Unsubscribe</a>`} {
+		for _, want := range []string{`<a href="` + testManage + `">Manage alerts</a>`, `<a href="` + testUnsub + `">Unsubscribe</a>`} {
 			if !strings.Contains(m.HTML, want) {
 				t.Errorf("%s: html lacks %q", name, want)
 			}
@@ -87,12 +90,12 @@ func TestDigestSubjectsAndCards(t *testing.T) {
 
 func TestRecurringAlertMailsCarryListUnsubscribe(t *testing.T) {
 	items := []alertItem{{Card: card{Name: "7 Quay Street"}, Kind: "new"}}
-	want := map[string]string{"List-Unsubscribe": "<" + testManage + ">"}
+	want := map[string]string{"List-Unsubscribe": "<" + testUnsub + ">", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
 	for name, m := range map[string]outMail{
 		"digest":  digestMail("https://shop.example", testAlert, items, 0),
 		"renewal": renewalMail("https://shop.example", testAlert),
 	} {
-		if len(m.Headers) != 1 || m.Headers["List-Unsubscribe"] != want["List-Unsubscribe"] {
+		if len(m.Headers) != 2 || m.Headers["List-Unsubscribe"] != want["List-Unsubscribe"] || m.Headers["List-Unsubscribe-Post"] != want["List-Unsubscribe-Post"] {
 			t.Errorf("%s: headers = %v", name, m.Headers)
 		}
 	}
@@ -117,7 +120,7 @@ func TestSendMailPassesHeadersOnlyWhenSet(t *testing.T) {
 	if err := sendMail(outMail{To: "jo@example.com", Subject: "s", Text: "t", HTML: "<p>t</p>"}); err != nil {
 		t.Fatal(err)
 	}
-	if len(h.sent) != 2 || h.sent[0].Headers["List-Unsubscribe"] != "<"+testManage+">" || h.sent[1].Headers != nil {
+	if len(h.sent) != 2 || h.sent[0].Headers["List-Unsubscribe"] != "<"+testUnsub+">" || h.sent[1].Headers != nil {
 		t.Fatalf("sent = %+v", h.sent)
 	}
 }
