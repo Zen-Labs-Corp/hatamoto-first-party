@@ -244,6 +244,9 @@ func postMessage(lst map[string]any, v view, words map[string]string, signinPath
 	if !ok || v.M == "" {
 		return
 	}
+	if v.L == "name" {
+		v.L = words["name"] // the built-in name input: say what the kit calls it
+	}
 	if strings.Contains(w, "%s") {
 		w = fmt.Sprintf(w, plainText(v.L, false))
 	}

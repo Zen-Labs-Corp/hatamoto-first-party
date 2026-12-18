@@ -152,6 +152,21 @@ func TestFieldsPageShowsSigninMessages(t *testing.T) {
 	}
 }
 
+func TestFieldsPageNameMissingUsesTheNameLabel(t *testing.T) {
+	_, key := fieldsHost(t, true, false)
+	tok := signView(key, view{K: "msg", M: "field_missing", L: "name", X: now().Add(viewMsgTTL).Unix()})
+	for text, want := range map[string]string{"": "Fill in Name.", "Job title": "Fill in Job title."} {
+		b := fieldsBlock()
+		if text != "" {
+			b.Content["text"] = map[string]any{"name": text}
+		}
+		out, _ := searchPage(dashCtx(tok, true, b))
+		if m := dashLst(t, out)["message"]; m != want {
+			t.Errorf("name label %q: message = %v, want %q", text, m, want)
+		}
+	}
+}
+
 func TestFieldsPageNoFieldsUnchanged(t *testing.T) {
 	submitPageHost(t, true)
 	out, _ := searchPage(dashCtx("", true, submitBlock(nil)))
