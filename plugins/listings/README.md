@@ -383,6 +383,8 @@ A missing or invalid value falls back to the default of that key.
 
 The enquiry kind is a short id (at most 32 characters of `a-z`, `0-9` and `_`), enforced by a format check since migration 007. The payment calculator stores nothing.
 
+The viewing confirmation mail and its calendar file carry the full address of the home, also for an entry with the precision `area`, because staff confirm the viewing and the visitor needs to know where to go; every other mail, card and feed shows the town only for such an entry.
+
 The table `lst_entries` has one row per published entry of a configured content type. It holds no personal data.
 
 - `entity_id`: the entry's id (primary key).

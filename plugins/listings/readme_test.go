@@ -868,3 +868,10 @@ func TestReadmeAndContractCoverListingsJobsFixes(t *testing.T) {
 		t.Error("CHANGELOG lacks 0.16.2")
 	}
 }
+
+// The confirmation shows the full address on purpose; the README says so.
+func TestReadmeStatesConfirmedViewingAddress(t *testing.T) {
+	if !strings.Contains(readFile(t, "README.md"), "carry the full address of the home, also for an entry with the precision `area`") {
+		t.Error("README does not say that the confirmed viewing carries the full address")
+	}
+}
