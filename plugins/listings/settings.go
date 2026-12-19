@@ -126,6 +126,8 @@ type settings struct {
 	SubmitHold      string // submit_hold: first | all | none
 	RetentionMonths int    // contributor_retention_months, 1..120
 
+	HoldNewLinkHosts bool // hold_new_link_hosts: hold a create whose link host is new
+
 	Replies map[string]string // kind -> auto-reply text, only the kinds the owner set
 
 	ResponseDigest string // response_digest_default: instant | daily, how a submitter gets responses
@@ -179,7 +181,7 @@ func defaultSettings() settings {
 		SigninMinutes: 15, SessionDays: 30, ClaimMaxManagers: 3, ClaimCodeMinutes: 15, ClaimCodeTries: 5,
 		ClaimAutoApprove: "listed_and_domain", SuggestFields: slices.Clone(suggestAllow),
 		ReviewHold: "first", ReviewMinChars: 50, ReviewMaxChars: 2000, ReviewConfirmHours: 24, ReviewsPerVisitorDay: 3,
-		SubmitHold: "first", RetentionMonths: 24,
+		SubmitHold: "first", RetentionMonths: 24, HoldNewLinkHosts: true,
 		PayDepositPct: 10, PayRatePct: 5, PayYears: 25,
 		CreditTerms: []int{24, 36, 48, 60}, CreditMinDepositPct: 10,
 		Place: defaultPlaceSettings(),
@@ -344,7 +346,7 @@ func readSettings() (settings, bool) {
 	return s, true
 }
 
-// readSubmitSettings reads the two contributor post settings; an invalid
+// readSubmitSettings reads the contributor post settings; an invalid
 // value keeps the default.
 func readSubmitSettings(raw map[string]any, s *settings) {
 	switch v, _ := raw["submit_hold"].(string); strings.TrimSpace(v) {
@@ -353,6 +355,9 @@ func readSubmitSettings(raw map[string]any, s *settings) {
 	}
 	if n, ok := intInRange(raw["contributor_retention_months"], 1, 120); ok {
 		s.RetentionMonths = n
+	}
+	if v, ok := raw["hold_new_link_hosts"].(bool); ok {
+		s.HoldNewLinkHosts = v
 	}
 }
 

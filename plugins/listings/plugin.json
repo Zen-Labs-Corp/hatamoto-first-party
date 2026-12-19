@@ -1376,6 +1376,12 @@
         ],
         "default": "first"
       },
+      "hold_new_link_hosts": {
+        "type": "boolean",
+        "title": "Hold links to new sites",
+        "description": "A new entry whose link field points to a site no live entry links to waits for you. Links to this site never wait.",
+        "default": true
+      },
       "contributor_retention_months": {
         "type": "integer",
         "title": "Keep contributors who posted entries (months)",
