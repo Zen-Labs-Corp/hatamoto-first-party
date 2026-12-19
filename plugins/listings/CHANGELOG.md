@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.4
+
+- Every mail is sent private. A host on Hatamoto 1.5.10 or later keeps the time, the plugin, the status and the subject in its email log, drops the body and masks the addresses. Subjects never hold what a visitor typed.
+- Needs SDK 0.36 (`^0.36`), so a host older than Hatamoto 1.5.10 does not load this version.
+- Log entries written before the update keep their body until the host's retention removes it.
+- No new permission, setting, text key, route or migration. The manifest still has 63 routes.
+
 ## 0.16.3
 
 - A post with image markup in its name or any attribute (an `img` tag, a markdown image, a `data:` address, also when HTML-escaped or percent-encoded) is refused at send with the text `image_markup`. This covers new posts and edits. The post stays a draft, nothing is sent and no credit is spent.
