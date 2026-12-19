@@ -2,9 +2,9 @@
 
 ## 0.1.3
 
-Needs Hatamoto 1.5.10 or later and `listings` 0.16.3 or later.
+Needs Hatamoto 1.5.10 or later and `listings` 0.16.4 or later.
 
-- Candidate privacy and Privacy describe the email log as core now keeps it: form mails keep no text, a confirmation keeps a masked address, the job board's own mails keep text up to 30 days and the record up to 90 days by default. The README Data kept table says the same.
+- Candidate privacy and Privacy say that no email the site sends keeps its text in the log, the owner copy included, and that the log keeps a record with a masked address for up to 90 days by default. The README Data kept table says the same.
 
 ## 0.1.2
 

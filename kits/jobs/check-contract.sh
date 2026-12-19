@@ -195,7 +195,7 @@ p=$(jq -r '
   (if has_body("contact"; "[form slug=\"contact\"]") then empty else "contact form" end),
   (if has_body("report"; "[form slug=\"listing-report\"]") then empty else "report form" end),
   (if has_body("cookies"; "hmp_listings_sid") then empty else "cookies page names hmp_listings_sid" end),
-  (if has_body("candidate-privacy"; "180") and has_body("candidate-privacy"; "7 days") and has_body("candidate-privacy"; "10 minutes") and has_body("candidate-privacy"; "30 days") then empty else "candidate-privacy facts" end),
+  (if has_body("candidate-privacy"; "180") and has_body("candidate-privacy"; "7 days") and has_body("candidate-privacy"; "10 minutes") and has_body("candidate-privacy"; "90 days") then empty else "candidate-privacy facts" end),
   (if [.pages[].blocks[].type | select(startswith("ext."))] | length == 0 then empty else "ext. block type" end)' "$kj")
 [ -z "$p" ] && ok K5 "page blocks and forms as the contract" || bad K5 "$p"
 
