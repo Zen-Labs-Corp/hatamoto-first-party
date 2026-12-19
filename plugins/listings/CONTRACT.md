@@ -990,3 +990,13 @@ Decisions (0.16.3, a patch release with one new setting and no new route, permis
 - D10. The session cookie is `hmp_listings_sid` in the browser. The plugin cannot set `Secure`; the host adds it when the site is served over HTTPS.
 
 The manifest still has 63 routes. Sections 1 to 29 keep their names.
+
+## 31. Private mail
+
+Decisions (0.16.4, a patch release with no new route, permission, setting or migration):
+
+- D1. `sendMail` is the only caller of `mail.send` and sets `private: true` on every message. A host on SDK 0.36 or later keeps the body out of its email log and masks the recipients.
+- D2. The subject stays in the host's log. It is fixed text, an entry title or name, the site name, a date or a count, and never a field a visitor submitted. A test pins this for the enquiry and the application flow.
+- D3. The plugin needs SDK `^0.36` and so Hatamoto 1.5.10 or later. An older host decodes `mail.send` strictly and refuses the member, so it does not load this version.
+
+The manifest still has 63 routes. Sections 1 to 30 keep their names.

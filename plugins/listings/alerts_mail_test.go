@@ -40,7 +40,7 @@ func TestAlertConfirmAndRenewalLinks(t *testing.T) {
 	link := "https://shop.example/p/listings/alerts/confirm/" + tokA
 	c := alertConfirmMail("https://shop.example", testAlert)
 	r := renewalMail("https://shop.example", testAlert)
-	if c.Subject != "Confirm your email alert" || r.Subject != "Keep your alert: 2+ bed <i>" {
+	if c.Subject != "Confirm your email alert" || r.Subject != "Keep your email alert" {
 		t.Errorf("subjects %q %q", c.Subject, r.Subject)
 	}
 	if !strings.Contains(c.Text, link) || !strings.Contains(c.HTML, `href="`+link+`"`) {
@@ -136,9 +136,9 @@ func TestAlertMailsNameTheSite(t *testing.T) {
 	a.Site = "Example Homes"
 	items := []alertItem{{Card: card{Name: "7 Quay Street"}, Kind: "new"}}
 	for subject, m := range map[string]outMail{
-		"Confirm your email alert - Example Homes":    alertConfirmMail("https://shop.example", a),
-		"Keep your alert: 2+ bed <i> - Example Homes": renewalMail("https://shop.example", a),
-		"1 new match for your alert - Example Homes":  digestMail("https://shop.example", a, items, 0),
+		"Confirm your email alert - Example Homes":   alertConfirmMail("https://shop.example", a),
+		"Keep your email alert - Example Homes":      renewalMail("https://shop.example", a),
+		"1 new match for your alert - Example Homes": digestMail("https://shop.example", a, items, 0),
 	} {
 		if m.Subject != subject {
 			t.Errorf("subject %q, want %q", m.Subject, subject)

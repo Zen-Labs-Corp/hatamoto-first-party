@@ -25,9 +25,12 @@ func recordMail(t *testing.T) *alertMail {
 		}
 		a, _ := args.(map[string]any)
 		for k := range a {
-			if k != "to" && k != "subject" && k != "text" && k != "html" && k != "headers" {
+			if k != "to" && k != "subject" && k != "text" && k != "html" && k != "headers" && k != "private" {
 				t.Errorf("mail.send got the key %q", k)
 			}
+		}
+		if p, ok := a["private"].(bool); !ok || !p {
+			t.Errorf("mail.send to %v without private: %v", a["to"], a["private"])
 		}
 		to, _ := a["to"].([]string)
 		subject, _ := a["subject"].(string)
