@@ -116,7 +116,8 @@ func TestPGPostsQueueActions(t *testing.T) {
 	e := openPG(t)
 	cid := pgContributor(t, e, "jo@example.com")
 	clean := seedHeld(t, e, cid, "Night baker", "waiting_review", "first_post", `{"body":"Bake bread"}`)
-	link := seedHeld(t, e, cid, "Link post", "waiting_review", "link", `{"body":"x"}`)
+	link := seedHeld(t, e, cid, "Link post", "waiting_review", "link", `{"body":"see www.example.org"}`)
+	newHost := seedHeld(t, e, cid, "New host", "waiting_review", "link", `{"apply_url":"https://fresh.example.net/a"}`)
 	heldLink := seedHeld(t, e, cid, "Held link", "waiting_review", "first_post", `{"body":"see www.example.org"}`)
 	other := seedHeld(t, e, cid, "Other", "waiting_review", "link", `{"body":"x"}`)
 
@@ -125,6 +126,9 @@ func TestPGPostsQueueActions(t *testing.T) {
 	}
 	if res := postsAct(t, owner, clean, "post_approve"); res.Status != http.StatusConflict {
 		t.Errorf("approve again: %d", res.Status)
+	}
+	if res := postsAct(t, owner, newHost, "post_approve"); res.Status != 200 || pendingState(t, newHost) != "queued" {
+		t.Errorf("approve a new link host: %d %s", res.Status, pendingState(t, newHost))
 	}
 	for _, id := range []int64{link, heldLink} {
 		if res := postsAct(t, owner, id, "post_approve"); res.Status != http.StatusConflict || pendingState(t, id) != "waiting_review" {
