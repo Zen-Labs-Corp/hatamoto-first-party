@@ -66,13 +66,16 @@ type outMail struct {
 
 // sendMail sends one message to one recipient. The subject is one line. The
 // host takes to, subject, text and html, and headers only when there are any:
-// no reply-to, no from.
+// no reply-to, no from. Every message is private: a host on SDK 0.36+ keeps the
+// body out of its email log and masks the recipients. The subject stays in the
+// log, so it never carries what a visitor typed.
 func sendMail(m outMail) error {
 	args := map[string]any{
 		"to":      []string{m.To},
 		"subject": capBytes(plainText(m.Subject, false), maxSubject),
 		"text":    m.Text,
 		"html":    m.HTML,
+		"private": true,
 	}
 	if len(m.Headers) > 0 {
 		args["headers"] = m.Headers
