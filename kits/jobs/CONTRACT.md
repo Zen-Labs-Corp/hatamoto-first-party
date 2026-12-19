@@ -9,7 +9,7 @@ The Owner column names the part that ships each item: `listings` (already shippe
 | Name | Value | Owner | Notes |
 |---|---|---|---|
 | kit name | `jobs` | jobs-kit | title "Jobs"; `sdk` `^0.33` |
-| requires | `kit.forms`, `plugin.page-sections` | jobs-kit | a Hatamoto 1.5.9 or later in practice (`.Forms` on kit pages, background kit apply); not `forms.file-links`: that is not a core feature; the file link is the listings permission `forms.files.link` (section 6) |
+| requires | `kit.forms`, `plugin.page-sections` | jobs-kit | a Hatamoto 1.5.10 or later in practice (`.Forms` on kit pages, background kit apply, an email log that keeps no text of form mails); not `forms.file-links`: that is not a core feature; the file link is the listings permission `forms.files.link` (section 6) |
 | plugin `listings` | `>=0.16.3 <1.0.0` | jobs-kit | 0.16.2 resolves the site origin, links posts to the employer and fills the search cards for job attributes; 0.16.3 holds risky posts before the credit, routes off-site jobs to the owner and shortens dashboard file links |
 | plugin `form-alerts` | `^0.1` | jobs-kit | |
 | plugin `subscriber-sync` | `^0.1` | jobs-kit | |
@@ -97,7 +97,7 @@ Name "Companies", title "Company", `url_pattern` `/companies/{slug}`, `x-schema-
 | `contact` | form `contact` | jobs-kit | |
 | `report` | form `listing-report`, linked as `/report?entry=<path>` | jobs-kit | |
 | `posting-terms` | text | jobs-kit | |
-| `candidate-privacy` | 180 days, file links 7 days (dashboard 10 minutes), owner copy, email log 30/90 days, cookie `hmp_listings_sid` | jobs-kit | |
+| `candidate-privacy` | 180 days, file links 7 days (dashboard 10 minutes), owner copy, email log (form mails no text, plugin mails 30/90 days), cookie `hmp_listings_sid` | jobs-kit | |
 | `privacy` | text | jobs-kit | |
 | `cookies` | names `hmp_listings_sid` (manifest name `sid`) | jobs-kit | |
 
