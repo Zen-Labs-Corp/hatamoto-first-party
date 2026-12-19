@@ -20,6 +20,7 @@ type respEnv struct {
 	a, b       int64
 	sidA, sidB string
 	mints      int
+	mintTTL    []int
 }
 
 func newRespEnv(t *testing.T) *respEnv {
@@ -40,6 +41,9 @@ func newRespEnv(t *testing.T) *respEnv {
 		switch fn {
 		case sdk.FnFormsFileLink:
 			n.mints++
+			if a, ok := args.(sdk.FormsFileLinkArgs); ok {
+				n.mintTTL = append(n.mintTTL, a.TTLSeconds)
+			}
 			*(out.(*sdk.FormsFileLink)) = sdk.FormsFileLink{URL: "/-/ff/tok", ExpiresAt: "2999-01-08T12:00:00Z"}
 			return nil
 		case sdk.FnFormsSubmissions:
@@ -183,6 +187,9 @@ func TestPGResponseLinkRedirectsToTheMintedPath(t *testing.T) {
 	r := n.act(t, n.sidA, n.id(t, "s2"), "link", nil)
 	if loc := location(t, r); loc != "/-/ff/tok" || n.mints != 1 {
 		t.Errorf("location %q, mints %d", loc, n.mints)
+	}
+	if len(n.mintTTL) != 1 || n.mintTTL[0] != 600 {
+		t.Errorf("dashboard link ttl = %v, want [600]", n.mintTTL)
 	}
 	seed(t, n.e, `UPDATE lst_responses SET file_field = ''`)
 	if w := n.word(t, n.act(t, n.sidA, n.id(t, "s2"), "link", nil)); w != "no_file" {

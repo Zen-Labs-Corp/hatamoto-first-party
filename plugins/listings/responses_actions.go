@@ -82,7 +82,7 @@ func responseAction(id, action string) sessionAction {
 		if row.FileField == "" {
 			return back("no_file")
 		}
-		link, err := mintFileLink(row.SubmissionID, row.FileField, "")
+		link, err := mintFileLinkTTL(row.SubmissionID, row.FileField, "", dashFileLinkTTL)
 		if err != nil {
 			logID("listings response link failed", strconv.FormatInt(row.ID, 10))
 			return back("unavailable")
