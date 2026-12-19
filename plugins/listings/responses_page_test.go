@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"hatamoto.dev/sdk"
 )
 
 const responsesRows = `{"name":"Entry One","mode":"","hour":8,"rows":[
@@ -37,7 +39,7 @@ func TestResponsesViewListsRowsNewestFirst(t *testing.T) {
 	}
 	for _, want := range []string{"Responses · Entry One", "call back", "x", `action="/p/listings/c/responses/12/stage"`, `action="/p/listings/c/responses/12/link"`,
 		`action="/p/listings/c/responses/12/decline"`, `action="/p/listings/c/responses/all/digest"`, `/p/listings/c/responses.csv?e=p1`,
-		`<option value="new" selected>New</option>`, `<option value="interview" selected>Interview</option>`, "Response from 2999-01-01", ">Download file</button>"} {
+		`<option value="new" selected>New</option>`, `<option value="interview" selected>Interview</option>`, ">Download file</button>"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("html lacks %q", want)
 		}
@@ -47,6 +49,36 @@ func TestResponsesViewListsRowsNewestFirst(t *testing.T) {
 	}
 	if i, j := strings.Index(html, "/responses/12/"), strings.Index(html, "/responses/11/"); i < 0 || j < i {
 		t.Error("rows are not newest first")
+	}
+}
+
+func TestResponsesViewHidesRowsAGoneSubmissionLeft(t *testing.T) {
+	key := responsesHost(t, responsesRows)
+	html, _ := responsesCtx(t, key, nil)
+	// Submission 404 is not in the complete list: its row is hidden.
+	if strings.Contains(html, "/responses/10/") || !strings.Contains(html, "/responses/12/") || !strings.Contains(html, "/responses/11/") {
+		t.Error("the row of a purged submission is shown, or a found row is hidden")
+	}
+}
+
+func TestResponsesViewShowsEveryRowOnAReadError(t *testing.T) {
+	_, key := dashHost(t, true, responsesRows, "null", nil)
+	inner := callHost
+	t.Cleanup(func() { callHost = inner })
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnFormsSubmissions {
+			return &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+		}
+		return inner(fn, args, out)
+	}
+	html, _ := responsesCtx(t, key, nil)
+	for _, id := range []string{"12", "11", "10"} {
+		if !strings.Contains(html, "/responses/"+id+"/") {
+			t.Errorf("row %s hidden after a read error", id)
+		}
+	}
+	if !strings.Contains(html, "Response from 2999-01-01") {
+		t.Error("a row whose name is unknown has no date label")
 	}
 }
 

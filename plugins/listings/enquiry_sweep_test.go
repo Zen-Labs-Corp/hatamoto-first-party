@@ -275,6 +275,24 @@ func TestSweepDueRules(t *testing.T) {
 			}
 		})
 	}
+	for _, c := range []struct {
+		name, state string
+		due         bool
+	}{
+		{"complete with misses, 61 minutes ago", `{"pass":2,"last_complete_at":"2027-01-01T10:59:00Z","missed":{"apply":["5"]}}`, true},
+		{"complete with misses, 30 minutes ago", `{"pass":2,"last_complete_at":"2027-01-01T11:30:00Z","missed":{"apply":["5"]}}`, false},
+		{"incomplete attempt with misses, 2 h ago", `{"pass":2,"last_complete_at":"2027-01-01T05:00:00Z","last_attempt_at":"2027-01-01T10:00:00Z","missed":{"apply":["5"]}}`, false},
+		{"complete without misses, 61 minutes ago", `{"pass":2,"last_complete_at":"2027-01-01T10:59:00Z"}`, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newFakeHost(t)
+			withClock(t, func() time.Time { return at(12, 0) })
+			h.kv[keySweep] = json.RawMessage(c.state)
+			if _, due := sweepDue(); due != c.due {
+				t.Errorf("due = %v, want %v", due, c.due)
+			}
+		})
+	}
 	t.Run("kv error", func(t *testing.T) {
 		newFakeHost(t)
 		inner := callHost

@@ -93,7 +93,7 @@ func responsesView(lst map[string]any, s settings, me *contributor, entityID str
 	box := *found
 	b, _ := lst["b"].(string)
 	c, _ := lst["c"].(string)
-	names := responseNames(box.Rows)
+	names, gone := responseNames(box.Rows)
 	first := stages[0].ID
 	labels := map[string]string{"declined": words["resp_declined"]}
 	for _, st := range stages {
@@ -101,6 +101,9 @@ func responsesView(lst map[string]any, s settings, me *contributor, entityID str
 	}
 	items := make([]map[string]any, 0, len(box.Rows))
 	for _, r := range box.Rows {
+		if gone[r.SubmissionID] { // a full walk did not find it: hidden until the sweep deletes the row
+			continue
+		}
 		id := strconv.FormatInt(r.ID, 10)
 		cur := r.Stage
 		if cur == "" {
@@ -175,19 +178,29 @@ func appliedWords(t time.Time, words map[string]string) string {
 }
 
 // responseNames reads the sender names of the rows from core, per form, within
-// the view's budget. A name not found stays missing.
-func responseNames(rows []responseRow) map[string]string {
+// the view's budget. A name not found stays missing. gone holds the ids a
+// complete, error-free walk of their form did not find: the submission is
+// purged, so the row is hidden and the sweep deletes it.
+func responseNames(rows []responseRow) (names map[string]string, gone map[string]bool) {
 	byForm := map[string][]string{}
 	for _, r := range rows {
 		byForm[r.FormSlug] = append(byForm[r.FormSlug], r.SubmissionID)
 	}
 	deadline := now().Add(responsesBudget)
-	out := map[string]string{}
+	names, gone = map[string]string{}, map[string]bool{}
 	for form, ids := range byForm {
-		found, _, _ := findSubmissions(form, ids, responsesPages, deadline)
+		found, complete, err := findSubmissions(form, ids, responsesPages, deadline)
 		for id, sub := range found {
-			out[id] = fieldText(sub.Data, "name", false, 80)
+			names[id] = fieldText(sub.Data, "name", false, 80)
+		}
+		if err != nil || !complete {
+			continue
+		}
+		for _, id := range ids {
+			if _, ok := found[id]; !ok {
+				gone[id] = true
+			}
 		}
 	}
-	return out
+	return names, gone
 }
