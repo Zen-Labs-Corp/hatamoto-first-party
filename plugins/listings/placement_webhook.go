@@ -31,6 +31,9 @@ type stripeEvent struct {
 			AmountTotal     int64  `json:"amount_total"`
 			Currency        string `json:"currency"`
 			PaymentIntent   string `json:"payment_intent"`
+			TotalDetails    struct {
+				AmountDiscount int64 `json:"amount_discount"`
+			} `json:"total_details"`
 		} `json:"object"`
 	} `json:"data"`
 }

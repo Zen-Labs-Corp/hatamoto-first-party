@@ -11,7 +11,7 @@ import (
 // ledgerOfSessionSQL is our purchase row of a Stripe session: the row id in
 // the client reference and the stored session id must both name it. $1 id,
 // $2 session id.
-const ledgerOfSessionSQL = `SELECT coalesce((SELECT jsonb_build_object('id', id, 'status', status, 'currency', currency)
+const ledgerOfSessionSQL = `SELECT coalesce((SELECT jsonb_build_object('id', id, 'status', status, 'currency', currency, 'amount_minor', amount_minor)
  FROM lst_credits WHERE id = $1::bigint AND reason = 'purchase' AND session_id = $2::text AND session_id <> ''), 'null'::jsonb)`
 
 // ledgerEndedSQL closes an open purchase whose session ended unpaid.
@@ -26,6 +26,8 @@ type ledgerPurchaseRow struct {
 	ID       int64  `json:"id"`
 	Status   string `json:"status"`
 	Currency string `json:"currency"`
+
+	AmountMinor int64 `json:"amount_minor"`
 }
 
 // ledgerWebhook applies one verified, not yet seen checkout.session event
@@ -33,8 +35,9 @@ type ledgerPurchaseRow struct {
 // serveStripeWebhook after the signature, the event type and the replay
 // check, so only the shipped four event types arrive here. The grant is
 // guarded by the row status; the event is recorded after its effect. The
-// amount paid is not compared with the row: the price was fixed when the
-// session was created and a promotion code or tax changes the total.
+// amount is compared with the stored price: a total below it is refused
+// unless Stripe reports a discount (the plugin allows promotion codes), and a
+// higher total (tax) is accepted.
 func ledgerWebhook(ev stripeEvent) sdk.HTTPResponse {
 	obj := ev.Data.Object
 	unavailable := func() sdk.HTTPResponse { return webhookReply(http.StatusServiceUnavailable, "unavailable") }
@@ -49,7 +52,7 @@ func ledgerWebhook(ev stripeEvent) sdk.HTTPResponse {
 	if row == nil { // not a purchase of ours: the account may serve other checkouts
 		return webhookReply(http.StatusOK, "ignored")
 	}
-	outcome, err := ledgerEffect(ev.Type, row, obj.ID, obj.PaymentStatus, obj.PaymentIntent, obj.AmountTotal, obj.Currency)
+	outcome, err := ledgerEffect(ev.Type, row, obj.ID, obj.PaymentStatus, obj.PaymentIntent, obj.AmountTotal, obj.TotalDetails.AmountDiscount, obj.Currency)
 	if err != nil {
 		return unavailable()
 	}
@@ -60,7 +63,7 @@ func ledgerWebhook(ev stripeEvent) sdk.HTTPResponse {
 }
 
 // ledgerEffect applies one event to the purchase row and names the outcome.
-func ledgerEffect(typ string, row *ledgerPurchaseRow, sessionID, payStatus, intent string, amount int64, currency string) (string, error) {
+func ledgerEffect(typ string, row *ledgerPurchaseRow, sessionID, payStatus, intent string, amount, discount int64, currency string) (string, error) {
 	rid := strconv.FormatInt(row.ID, 10)
 	at := now()
 	switch {
@@ -76,6 +79,9 @@ func ledgerEffect(typ string, row *ledgerPurchaseRow, sessionID, payStatus, inte
 	case payStatus != "paid" && payStatus != "no_payment_required":
 		return "pending", nil
 	case !strings.EqualFold(currency, row.Currency) || (payStatus == "paid" && !stripeIDRe.MatchString(intent)):
+		logID("credits payment mismatch", rid)
+		return "mismatch", nil
+	case amount < row.AmountMinor && discount <= 0: // less than the price with no promotion code
 		logID("credits payment mismatch", rid)
 		return "mismatch", nil
 	}

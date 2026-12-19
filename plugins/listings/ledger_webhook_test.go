@@ -12,9 +12,15 @@ import (
 // ledgerEventFor is a checkout.session event of purchase id, as Stripe sends
 // it: session cs_test_c<id>, client reference lcr-<id>.
 func ledgerEventFor(purchase, id, typ, status string, amount int64, currency, intent string) string {
+	return ledgerEventDiscount(purchase, id, typ, status, amount, 0, currency, intent)
+}
+
+// ledgerEventDiscount is ledgerEventFor with the discount Stripe reports in
+// total_details.
+func ledgerEventDiscount(purchase, id, typ, status string, amount, discount int64, currency, intent string) string {
 	obj := map[string]any{
 		"id": "cs_test_c" + purchase, "client_reference_id": "lcr-" + purchase, "payment_status": status,
-		"amount_total": amount, "currency": currency,
+		"amount_total": amount, "currency": currency, "total_details": map[string]any{"amount_discount": discount},
 	}
 	if intent != "" {
 		obj["payment_intent"] = intent
@@ -41,7 +47,7 @@ func ledgerWebhookHost(t *testing.T, seen bool, status string, granted bool) *fa
 			if c.args[0] != int64(31) && c.args[0] != float64(31) || c.args[1] != "cs_test_c31" {
 				return "null", nil
 			}
-			return `{"id":31,"status":"` + status + `","currency":"GBP"}`, nil
+			return `{"id":31,"status":"` + status + `","currency":"GBP","amount_minor":9900}`, nil
 		case c.sql == ledgerGrantSQL:
 			if granted {
 				return `{"contributor":7,"n":5}`, nil
@@ -74,7 +80,7 @@ func TestLedgerWebhookRefusesForgedAndStale(t *testing.T) {
 
 func TestLedgerWebhookGrantsWithRowValues(t *testing.T) {
 	h := ledgerWebhookHost(t, false, "open", true)
-	code, word := replyStatus(t, serveStripeWebhook(signedWebhook(ledgerEvent("evt_2", "checkout.session.completed", "paid", 8000, "gbp"))))
+	code, word := replyStatus(t, serveStripeWebhook(signedWebhook(ledgerEventDiscount("31", "evt_2", "checkout.session.completed", "paid", 8000, 1900, "gbp", "pi_test_abc123"))))
 	if code != 200 || word != "granted" {
 		t.Fatalf("%d %q", code, word)
 	}
@@ -122,7 +128,11 @@ func TestLedgerWebhookGuards(t *testing.T) {
 		"other session":     {strings.Replace(ledgerEvent("evt_8", "checkout.session.completed", "paid", 9900, "gbp"), "cs_test_c31", "cs_test_zzz", 1), "ignored", false},
 		"other row":         {ledgerEventFor("99", "evt_9", "checkout.session.completed", "paid", 9900, "gbp", "pi_test_abc123"), "ignored", false},
 		"bad reference":     {strings.Replace(ledgerEvent("evt_10", "checkout.session.completed", "paid", 9900, "gbp"), "lcr-31", "lcr-x", 1), "ignored", false},
-		"free order":        {ledgerEventFor("31", "evt_11", "checkout.session.completed", "no_payment_required", 0, "gbp", ""), "granted", true},
+		"free order":        {ledgerEventDiscount("31", "evt_11", "checkout.session.completed", "no_payment_required", 0, 9900, "gbp", ""), "granted", true},
+		"free no discount":  {ledgerEventFor("31", "evt_15", "checkout.session.completed", "no_payment_required", 0, "gbp", ""), "mismatch", false},
+		"lower total":       {ledgerEvent("evt_16", "checkout.session.completed", "paid", 100, "gbp"), "mismatch", false},
+		"lower with code":   {ledgerEventDiscount("31", "evt_17", "checkout.session.completed", "paid", 4950, 4950, "gbp", "pi_test_abc123"), "granted", true},
+		"tax on top":        {ledgerEvent("evt_18", "checkout.session.completed", "paid", 11880, "gbp"), "granted", true},
 	}
 	for name, tc := range cases {
 		h := ledgerWebhookHost(t, false, "open", true)
