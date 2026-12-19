@@ -130,7 +130,7 @@ const STRINGS = {
   waitingWhy: {
     first_post: "first entry · new contributor",
     all_posts: "every entry is checked",
-    link: "has an outside link",
+    link: "has an outside link, or a link to a site not linked before",
     text_edit: "text edited after going live",
     not_auto: "not published automatically",
     not_covered: "type not covered by the standing rule",

@@ -153,6 +153,9 @@ func postSend(key []byte, b back, c *contributor, form url.Values, sp postSpec) 
 		}
 		reason = holdReason(s.SubmitHold, has)
 	}
+	if reason == "" && row.Kind == "create" && s.HoldNewLinkHosts && !knownLinkHost(linkHostOf(row.Attrs), s) {
+		reason = "new_link_host"
+	}
 	if reason == "" && row.Schema != suggestSchema {
 		reason = "not_covered" // the standing rule covers the listing type only; nothing is staged
 	}
@@ -171,6 +174,9 @@ func postSend(key []byte, b back, c *contributor, form url.Values, sp postSpec) 
 		state, word = "waiting_review", "post_held_link"
 	default:
 		state, word = "waiting_review", "post_held"
+	}
+	if reason == "new_link_host" {
+		reason = "link" // the stored reasons are a fixed set; a clean post held as "link" is a new-host hold
 	}
 	switch err := sendPending(c.ID, id, kind, state, reason); {
 	case err == errBusy:

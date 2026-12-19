@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/url"
 	"strconv"
 	"testing"
@@ -92,6 +93,7 @@ func TestPGPostSendOutcomes(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			p := newPostEnv(t, c.hold)
+			p.e.kv["link_host:jobs.example.org"] = json.RawMessage(`"2026-12-01"`) // a live entry already links there
 			_, sid := pgClaimer(t, p.e, "a@example.com")
 			id, v := p.create(t, sid, c.extra)
 			if v.M != c.word {
@@ -99,6 +101,30 @@ func TestPGPostSendOutcomes(t *testing.T) {
 			}
 			if st, why, kind := p.state(t, id); st != c.state || why != c.why || kind != "create" {
 				t.Errorf("row = %s/%s/%s, want %s/%s/create", st, why, kind, c.state, c.why)
+			}
+		})
+	}
+}
+
+func TestPGPostNewLinkHost(t *testing.T) {
+	apply := url.Values{"f_apply_url": {"https://fresh.example.net/apply"}}
+	for _, c := range []struct {
+		name, settings, state, why, word string
+	}{
+		{"unseen host waits", `{"submit_hold":"none"}`, "waiting_review", "link", "post_held_link"},
+		{"setting off queues", `{"submit_hold":"none","hold_new_link_hosts":false}`, "queued", "", "post_queued"},
+		{"site host passes", `{"submit_hold":"none","site_host":"fresh.example.net"}`, "queued", "", "post_queued"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := newPostEnv(t, "none")
+			p.e.settings = c.settings
+			_, sid := pgClaimer(t, p.e, "a@example.com")
+			id, v := p.create(t, sid, apply)
+			if v.M != c.word {
+				t.Errorf("message = %q, want %q", v.M, c.word)
+			}
+			if st, why, _ := p.state(t, id); st != c.state || why != c.why {
+				t.Errorf("row = %s/%s, want %s/%s", st, why, c.state, c.why)
 			}
 		})
 	}
