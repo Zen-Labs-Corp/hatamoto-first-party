@@ -194,9 +194,6 @@ func staffSubject(s settings, kind string, e *entryRef) string {
 	case kindOffer:
 		return "Offer: " + t
 	}
-	if kind != "" {
-		return kindTitle(kind) + ": " + t
-	}
 	return "Enquiry: " + t
 }
 

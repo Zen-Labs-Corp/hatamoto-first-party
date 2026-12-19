@@ -96,7 +96,7 @@ func bizDeclinedMail(to, name, note string) outMail {
 	note = plainText(note, true)
 	text := name + " was not added: " + note + "\n"
 	body := "<p>" + html.EscapeString(name) + " was not added: " + html.EscapeString(note) + "</p>"
-	return outMail{To: to, Subject: name + " was not added", Text: text, HTML: body}
+	return outMail{To: to, Subject: "Your suggested entry was not added", Text: text, HTML: body}
 }
 
 // bizListedMail tells the sender that a proposed entry is listed and managed by them.

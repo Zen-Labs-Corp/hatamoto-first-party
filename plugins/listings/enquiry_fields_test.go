@@ -52,13 +52,13 @@ func TestExtraRowsLimits(t *testing.T) {
 
 func TestSubjectForOtherKinds(t *testing.T) {
 	s := defaultSettings()
-	if got := staffSubject(s, "finance", nil); got != "Finance: "+fallbackTitle {
+	if got := staffSubject(s, "finance", nil); got != "Enquiry: "+fallbackTitle {
 		t.Errorf("finance subject = %q", got)
 	}
 	if got := staffSubject(s, "", nil); got != "Enquiry: "+fallbackTitle {
 		t.Errorf("empty kind subject = %q", got)
 	}
-	if got := staffSubject(s, "site_visit", nil); got != "Site visit: "+fallbackTitle {
+	if got := staffSubject(s, "site_visit", nil); got != "Enquiry: "+fallbackTitle {
 		t.Errorf("site_visit subject = %q", got)
 	}
 }
