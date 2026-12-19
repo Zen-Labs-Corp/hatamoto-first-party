@@ -888,6 +888,19 @@ func TestReadmeAndContractCoverHoldPrecheck(t *testing.T) {
 	}
 }
 
+func TestReadmeAndContractCoverPrivateMail(t *testing.T) {
+	readme, contract := readFile(t, "README.md"), readFile(t, "CONTRACT.md")
+	if !strings.Contains(readme, "Every mail is sent private") {
+		t.Error("README lacks the private mail rule")
+	}
+	if !strings.Contains(contract, "\n## 31. Private mail\n") || !strings.Contains(contract, "`private: true`") {
+		t.Error("CONTRACT lacks section 31 on private mail")
+	}
+	if m := loadManifest(t); m.Version == "0.16.4" && !strings.Contains(readFile(t, "CHANGELOG.md"), "## 0.16.4\n") {
+		t.Error("CHANGELOG lacks 0.16.4")
+	}
+}
+
 // The confirmation shows the full address on purpose; the README says so.
 func TestReadmeStatesConfirmedViewingAddress(t *testing.T) {
 	if !strings.Contains(readFile(t, "README.md"), "carry the full address of the home, also for an entry with the precision `area`") {
