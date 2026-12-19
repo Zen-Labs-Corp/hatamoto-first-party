@@ -31,7 +31,7 @@ Adding a permission before the first release is free; after it the owner must ap
 | `mail.send` | permission | alerts | confirm mail and digests |
 | `client.key` | permission | alerts | warning permission; sign-up limits via `addr_key` and `net_key`, no address stored |
 | `builder.data` | permission | blocks | builder sources, section 7 |
-| `forms.files.link` | permission | responses | warning permission; needs `forms.read`; `forms.file_link` mints a link to an uploaded file that works for 7 days; existing installs must grant it again |
+| `forms.files.link` | permission | responses | warning permission; needs `forms.read`; `forms.file_link` mints a link to an uploaded file that works for 7 days (a dashboard link 10 minutes); existing installs must grant it again |
 
 Not requested: `http.fetch.any`, `entities.filter`, `data.seal`, `media.read`, `terms.read`.
 
@@ -435,7 +435,7 @@ Phase `directory`; these rows add to sections 5, 6, 7, 10, 11 and 12. Names are 
 
 | Name | Value | Phase | Notes |
 |---|---|---|---|
-| cookie `sid` | session id, 64 hex characters | directory | declared in the manifest `cookies`; the browser name is `hmp_listings_sid`, HttpOnly, SameSite=Lax, `Path=/`; lives `session_days`; only its SHA-256 hash is stored |
+| cookie `sid` | session id, 64 hex characters | directory | declared in the manifest `cookies`; the browser name is `hmp_listings_sid`, HttpOnly, SameSite=Lax, `Path=/`, and `Secure` on HTTPS (set by the host); lives `session_days`; only its SHA-256 hash is stored |
 
 ### Routes
 
@@ -974,3 +974,19 @@ Decisions (0.16.2, a patch release with no new route, setting, permission or mig
 
 The manifest still has 63 routes. Sections 1 to 28 keep their names.
 
+## 30. Submit precheck
+
+Decisions (0.16.3, a patch release with one new setting and no new route, permission or migration):
+
+- D1. A post with image markup in its name or any attribute (keys included) is refused at send with the text `image_markup`. It is never stored as held and spends no credit: the draft stays and the poster reads the reason. The scan is a copy of the host's standing-rule check (tags, attributes, CSS `url(`, markdown images, `data:` addresses, decoded until stable).
+- D2. The link test of the precheck also reads the host's link forms, media paths and markdown links, and map keys. A hit is the `link` hold with today's credit flow: the credit is spent at send and given back on reject.
+- D3. The setting `hold_new_link_hosts` (boolean, default true) holds a new post whose strict `apply_url` host is neither the site host nor known. The kv keys with the prefix `link_host:` (then the host) mark known hosts. It is written for every published entry with a strict `apply_url` and lives 400 days from the last event. A kv error counts as unknown. The reason is `new_link_host`; the row stores the reason `link`, because the stored reasons are a fixed set. Approve queues a `link` post only when its text has no link of its own.
+- D4. The text keys are `image_markup` and `post_held_link`. A post held for `link` or `new_link_host` shows `post_held_link`; the other holds keep `post_held`. Bare domains, email addresses, phone numbers and payment wording in text are not detected, as in the host.
+- D5. The `/out/{entry}` page link has `rel="nofollow ugc noopener noreferrer"` and the response carries `X-Robots-Tag: noindex, nofollow`. The same-site redirect is unchanged.
+- D6. An enquiry that is not a report, on an entry whose `apply_mode` is set to something other than `on_site`, goes to the owner (or to nobody). It writes no `lst_responses` row and mails no submitter, manager or contact.
+- D7. A credits event whose `amount_total` is below the stored `amount_minor` and whose `amount_discount` is 0 is a mismatch: nothing is granted and the sale stays open. An equal or higher total, or a lower one with a discount, grants.
+- D8. `dashFileLinkTTL` is 600 seconds for the dashboard Download. Links in mails keep 604800.
+- D9. The responses view and the CSV leave out a response whose submission a complete, error-free read did not find. The cleanup deletes it after a second complete read: it is due an hour after a complete run that missed rows, instead of at the next 8-hour run.
+- D10. The session cookie is `hmp_listings_sid` in the browser. The plugin cannot set `Secure`; the host adds it when the site is served over HTTPS.
+
+The manifest still has 63 routes. Sections 1 to 29 keep their names.
