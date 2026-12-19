@@ -13,8 +13,11 @@ import (
 )
 
 const (
-	// fileLinkTTL is the longest life core allows: 7 days.
+	// fileLinkTTL is the longest life core allows: 7 days, for links in mails.
 	fileLinkTTL = sdk.MaxFormFileLinkTTL
+	// dashFileLinkTTL is the life of a link made by a click in the signed-in
+	// dashboard: it is opened at once, so 10 minutes.
+	dashFileLinkTTL = 600
 	// maxLinksPerMail caps the links minted for one mail (forms.file_link is
 	// limited to 60 a minute).
 	maxLinksPerMail = 3
@@ -61,12 +64,18 @@ type fileLink struct {
 	Expires time.Time
 }
 
-// mintFileLink asks core for a 7-day link to the file answer field of a
-// submission. A relative URL is made absolute with origin ("" keeps it
-// relative). Errors carry the host code only.
+// mintFileLink asks core for a 7-day link (mails) to the file answer field of
+// a submission.
 func mintFileLink(submissionID, field, origin string) (fileLink, error) {
+	return mintFileLinkTTL(submissionID, field, origin, fileLinkTTL)
+}
+
+// mintFileLinkTTL is mintFileLink with a life of ttl seconds (60 to 604800). A
+// relative URL is made absolute with origin ("" keeps it relative). Errors
+// carry the host code only.
+func mintFileLinkTTL(submissionID, field, origin string, ttl int) (fileLink, error) {
 	var out sdk.FormsFileLink
-	err := callHost(sdk.FnFormsFileLink, sdk.FormsFileLinkArgs{SubmissionID: submissionID, Field: field, TTLSeconds: fileLinkTTL}, &out)
+	err := callHost(sdk.FnFormsFileLink, sdk.FormsFileLinkArgs{SubmissionID: submissionID, Field: field, TTLSeconds: ttl}, &out)
 	if err != nil {
 		return fileLink{}, err
 	}

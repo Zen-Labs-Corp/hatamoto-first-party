@@ -25,7 +25,10 @@ type sweepState struct {
 
 // sweepDue reports whether the cleanup should run now: never ran, last run
 // (complete or not) over 9 hours ago, or the UTC hour is 4, 12 or 20 and the
-// last run is over 6 hours old, so it runs every 8 hours. A not-due tick costs one kv read; an unreadable state is not due.
+// last run is over 6 hours old, so it runs every 8 hours. A complete run that
+// missed rows is confirmed after an hour, so a purged response leaves the
+// dashboard within about one sweep. A not-due tick costs one kv read; an
+// unreadable state is not due.
 func sweepDue() (sweepState, bool) {
 	var st sweepState
 	if _, err := kvGet(keySweep, &st); err != nil {
@@ -37,7 +40,8 @@ func sweepDue() (sweepState, bool) {
 	}
 	t := now().UTC()
 	age := t.Sub(last)
-	return st, age > 9*time.Hour || (t.Hour()%8 == 4 && age > 6*time.Hour)
+	confirm := st.LastAttemptAt == "" && len(st.Missed) > 0 && age > time.Hour
+	return st, confirm || age > 9*time.Hour || (t.Hour()%8 == 4 && age > 6*time.Hour)
 }
 
 // latestRun is the time of the newest sweep, complete or not: an attempt that

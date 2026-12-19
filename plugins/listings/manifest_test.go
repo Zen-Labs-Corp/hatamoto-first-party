@@ -176,11 +176,11 @@ var contributorSettings = map[string]any{"signin_minutes": float64(15), "session
 var reviewSettings = map[string]any{"review_hold": "first", "review_min_chars": float64(50), "review_max_chars": float64(2000),
 	"review_confirm_hours": float64(24), "reviews_per_visitor_day": float64(3)}
 
-var submitSettings = map[string]any{"submit_hold": "first", "contributor_retention_months": float64(24)}
+var submitSettings = map[string]any{"submit_hold": "first", "contributor_retention_months": float64(24), "hold_new_link_hosts": true}
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "listings" || m.Version != "0.16.2" {
+	if m.Name != "listings" || m.Version != "0.16.3" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	if !slices.Equal(m.Cookies, []string{"sid"}) {
@@ -273,8 +273,8 @@ func TestManifest(t *testing.T) {
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Settings.Properties) != 80 {
-		t.Errorf("%d settings, want 80", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 81 {
+		t.Errorf("%d settings, want 81", len(m.Settings.Properties))
 	}
 	for k, def := range scaffoldSettings {
 		p, ok := m.Settings.Properties[k]
@@ -562,7 +562,7 @@ func TestManifestRunsSuggests(t *testing.T) {
 	if !slices.Equal(m.Permissions, want) {
 		t.Errorf("permissions = %v, want %v", m.Permissions, want)
 	}
-	if m.Version != "0.16.2" || m.SDK != "^0.33" {
+	if m.Version != "0.16.3" || m.SDK != "^0.33" {
 		t.Errorf("version %s sdk %s", m.Version, m.SDK)
 	}
 }
@@ -700,8 +700,8 @@ func TestManifestBuilderSources(t *testing.T) {
 // the counts it states are the manifest's.
 func TestManifestMatchesSuggestContract(t *testing.T) {
 	m := loadManifest(t)
-	if len(m.Routes) != 63 || len(m.Settings.Properties) != 80 || len(m.RenderPage.Sections) != 8 {
-		t.Errorf("routes %d, settings %d, sections %d; want 63, 80, 8", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections))
+	if len(m.Routes) != 63 || len(m.Settings.Properties) != 81 || len(m.RenderPage.Sections) != 8 {
+		t.Errorf("routes %d, settings %d, sections %d; want 63, 81, 8", len(m.Routes), len(m.Settings.Properties), len(m.RenderPage.Sections))
 	}
 	contract := readFile(t, "CONTRACT.md")
 	for _, want := range []string{"The manifest has 37 routes after this part", "The manifest has 62 settings after this part"} {

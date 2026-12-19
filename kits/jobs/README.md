@@ -4,7 +4,7 @@ Sets a site up as a niche job board: visitors search open jobs, apply with a CV,
 alerts; employers buy posting credits, post a job and manage the people who applied. It uses the
 `listings` plugin, plus `form-alerts`, `subscriber-sync` and `share-buttons`, the `hinata` theme, two
 content types, three forms, 16 pages and a header and a footer menu. It needs a Hatamoto with the
-`kit.forms` and `plugin.page-sections` features (`sdk ^0.33`), `hinata` 0.6.2 or later and `listings` 0.16.2 or later (applicant responses, CV download links, the search filters below and the fixes for job boards) and core 1.5.9 or later. Plugin details: [listings](../../plugins/listings/README.md),
+`kit.forms` and `plugin.page-sections` features (`sdk ^0.33`), `hinata` 0.6.2 or later and `listings` 0.16.3 or later (applicant responses, CV download links, the search filters below and the fixes for job boards) and core 1.5.9 or later. Plugin details: [listings](../../plugins/listings/README.md),
 [form-alerts](../../plugins/form-alerts/README.md),
 [subscriber-sync](../../plugins/subscriber-sync/README.md),
 [share-buttons](../../plugins/share-buttons/README.md).
@@ -74,7 +74,9 @@ On the command line these are `--grant listings:forms.files.link,listings:client
    step.
 4. Approve the automatic posting rule under Plugins > listings > Automatic updates. You sign in
    again to confirm. Approve it again after any edit of the Job type, and after you upgrade
-   `listings`.
+   `listings`. A post whose apply link points to a site no live job links to waits for you
+   (`hold_new_link_hosts` in `listings`); Approve queues it. Bare domains, emails and phone numbers
+   in a description are not detected, so Report a job is the backstop.
 5. Read and replace the four legal pages (Posting terms, Candidate privacy, Privacy, Cookies) and
    About. Add your refund policy to the posting terms.
 6. Application retention is already set: the Job application form deletes answers after 180 days.
@@ -90,14 +92,16 @@ On the command line these are `--grant listings:forms.files.link,listings:client
 | Job application: name, email, phone, CV file, profile link, note, right to work, consent | the employer reads the application | 180 days |
 | Report a job: job address, reason, details, email | the owner follows up the report | 365 days |
 | Contact: name, email, message, consent | answering the message | 365 days |
-| CV download links | the employer opens the CV | each link expires after 7 days; every download is logged on the submission |
+| CV download links | the employer opens the CV | a link in the email expires after 7 days, a dashboard link after 10 minutes; every download is logged on the submission |
 | Employer accounts: email | sign in, posting, applications | until deleted on request, or 30 days after the last claim and sign-in are gone; an account that owns only closed jobs made from posts is deleted 24 months after its last activity (`contributor_retention_months`) |
 | Job posts and drafts (`lst_pending`): employer, values | the post preview, the Waiting for you view and publishing | finished posts 7 days after the decision; drafts and staged posts 30 days after the last change; posts waiting for you until decided |
 | Application records (`lst_enquiries`): ids only | link an application to its job | removed with the core submission |
-| Sessions (`sid` cookie) | keep an employer signed in | until `session_days` runs out (default 30) |
+| Sessions (`hmp_listings_sid` cookie) | keep an employer signed in | until `session_days` runs out (default 30) |
 | Job alerts: email, saved search | mail new jobs | an unconfirmed alert 7 days; an unsubscribed one at once; a confirmed one 14 days after an unanswered yearly confirmation mail (sent after 12 months) |
 | Credits ledger: grants, spends, amounts, Stripe references | credits left, the sales list and the books | 7 years, for accounting |
-| Responses: stage and note per application | the employer sorts applicants | gone when the application is purged |
+| Responses: stage and note per application | the employer sorts applicants | removed within about a day after the application is purged, and hidden at once |
+| Owner copy of each application | the owner sees what was sent | in the owner's mailbox |
+| Email log (Hatamoto) | proof a mail went out | text up to 30 days, record and address up to 90 days by default |
 | Entry expiry: job, end date | close and renew jobs | as long as the job exists |
 | Stripe event ids | ignore a replayed event | 90 days |
 

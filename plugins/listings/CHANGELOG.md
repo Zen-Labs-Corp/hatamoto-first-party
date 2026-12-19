@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.16.3
+
+- A post with image markup in its name or any attribute (an `img` tag, a markdown image, a `data:` address, also when HTML-escaped or percent-encoded) is refused at send with the text `image_markup`. This covers new posts and edits. The post stays a draft, nothing is sent and no credit is spent.
+- The link test of the post precheck now also reads encoded and HTML link forms, media paths and markdown links, and looks at the keys of nested values. It flags more than before on purpose, and a post it flags still waits for the owner as before.
+- New setting `hold_new_link_hosts` (on by default). A new post whose `apply_url` points to a host that is not the site host and that no live entry links to waits for the owner, and Approve queues it. After the update the first post to each host that is already live waits once. Known hosts are kept in kv for 400 days after the last event of an entry that links to them.
+- A post held for a link shows the new text `post_held_link`, which says the link is the reason.
+- The link on the `/out/{entry}` page is `nofollow ugc noopener noreferrer`, and the page is `noindex`.
+- An enquiry on an entry whose `apply_mode` is not `on_site` goes to the owner, or to nobody without an owner address. No response row is written and the submitter, the managers and the contact get no mail.
+- A credits payment that is lower than the price, with no Stripe discount (`total_details.amount_discount`), is a mismatch and grants nothing. A higher total (tax) or a discounted total still grants.
+- The Download link in the dashboard lasts 10 minutes. Links in mails last 7 days as before.
+- The responses view and the CSV leave out a response whose submission a complete read did not find. The cleanup confirms it an hour later instead of at the next 8-hour run, and then deletes the row.
+- The README and the CONTRACT give the browser name of the session cookie, `hmp_listings_sid`, and say that the host adds `Secure` on HTTPS.
+- New setting `hold_new_link_hosts`. New text keys `image_markup` and `post_held_link`. No new permission, query key, cookie, route or migration. The manifest has 63 routes.
+
 ## 0.16.2
 
 - Search cards show the company, the place, work-mode and employment chips, the pay period after the price and a Featured tag. Alert mail cards show the company, the place and the pay period. The index keeps this card data, and an entry with no price attribute takes its price and currency from the single amount role.

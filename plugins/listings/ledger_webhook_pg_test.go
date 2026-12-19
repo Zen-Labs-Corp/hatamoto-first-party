@@ -64,3 +64,18 @@ func TestPGLedgerWebhookExpiredThenPaid(t *testing.T) {
 		t.Errorf("remaining = %d, want 3", n)
 	}
 }
+
+func TestPGLedgerWebhookLowerTotalIsRefused(t *testing.T) {
+	e := openPG(t)
+	e.settings = stripeSettings
+	cid := ledgerSeedContributor(t, e)
+	id := pgPurchase(t, e, cid)
+	idStr := strconv.FormatInt(id, 10)
+	low := ledgerEventFor(idStr, "evt_pg5", "checkout.session.completed", "paid", 100, "gbp", "pi_test_abc123")
+	if code, word := replyStatus(t, serveStripeWebhook(signedWebhook(low))); code != 200 || word != "mismatch" {
+		t.Fatalf("lower total: %d %q", code, word)
+	}
+	if n := count(t, e, `SELECT count(*) FROM lst_credits WHERE id = $1 AND status = 'open'`, id); n != 1 {
+		t.Error("a refused payment changed the purchase")
+	}
+}

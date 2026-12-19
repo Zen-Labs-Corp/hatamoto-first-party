@@ -27,8 +27,8 @@ const responsesCSVSQL = `SELECT CASE WHEN EXISTS (SELECT 1 FROM lst_claims k WHE
  ELSE 'null'::jsonb END`
 
 // responsesCSV renders the BOM, the header and one record per response. subs
-// holds the submissions by form and id; a response without one has empty
-// applicant cells. Every cell goes through csvCell.
+// holds the submissions by form and id; a response without one is gone (the
+// caller reads every form completely) and is left out. Every cell goes through csvCell.
 func responsesCSV(rows []responseRow, subs map[string]map[string]submission) (string, error) {
 	var buf bytes.Buffer
 	buf.WriteString(csvBOM)
@@ -37,7 +37,11 @@ func responsesCSV(rows []responseRow, subs map[string]map[string]submission) (st
 		return "", err
 	}
 	for _, r := range rows {
-		d := subs[r.FormSlug][r.SubmissionID].Data
+		sub, ok := subs[r.FormSlug][r.SubmissionID]
+		if !ok {
+			continue
+		}
+		d := sub.Data
 		text := func(key string, max int) string { return csvCell(fieldText(d, key, false, max)) }
 		stage := r.Stage
 		if stage == "" {

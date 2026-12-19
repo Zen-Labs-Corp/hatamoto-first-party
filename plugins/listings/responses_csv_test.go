@@ -24,10 +24,25 @@ func TestResponsesCSVGuardsFormulasAndListsFiles(t *testing.T) {
 	if !strings.HasPrefix(out, csvBOM+"received_utc,stage,name,email,phone,message,files,note\n") {
 		t.Errorf("head = %.80q", out)
 	}
-	for _, want := range []string{"2027-01-02T10:00:00Z,new,'=cmd", "a@example.org", "cv one.pdf", "'@sum", "2027-01-01T10:00:00Z,hired,,,,,,"} {
+	for _, want := range []string{"2027-01-02T10:00:00Z,new,'=cmd", "a@example.org", "cv one.pdf", "'@sum"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("CSV lacks %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestResponsesCSVLeavesOutGoneRows(t *testing.T) {
+	rows := []responseRow{
+		{SubmissionID: "1", FormSlug: "apply", ReceivedAt: "2027-01-02T10:00:00Z"},
+		{SubmissionID: "2", FormSlug: "apply", Stage: "hired", ReceivedAt: "2027-01-01T10:00:00Z"},
+	}
+	subs := map[string]map[string]submission{"apply": {"1": {Data: map[string]any{"name": "Pat"}}}}
+	out, err := responsesCSV(rows, subs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "2027-01-02T10:00:00Z,new,Pat") || strings.Contains(out, "2027-01-01T10:00:00Z") {
+		t.Errorf("CSV = %q", out)
 	}
 }
 

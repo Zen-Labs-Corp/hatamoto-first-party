@@ -34,7 +34,9 @@ var submitText = map[string]string{
 	// The fields mode (a form the site declares).
 	"post_title": "Add an entry", "preview_title": "Check your entry", "save": "Preview", "send_post": "Send", "edit_post": "Edit",
 	"post_queued": "Thanks. Your entry goes live in a few minutes.", "post_held": "Thanks. Your entry goes live after the site owner checks it.",
-	"see_entries": "See your entries", "field_missing": "Fill in %s.", "field_invalid": "Check %s and try again.",
+	"image_markup":   "Your entry has image code in it (for example <img or ![...]). Images cannot be posted here. Remove it and send again.",
+	"post_held_link": "Thanks. Your entry has a link to another site, so it goes live after the site owner checks it.",
+	"see_entries":    "See your entries", "field_missing": "Fill in %s.", "field_invalid": "Check %s and try again.",
 	"page_changed": "This form changed. Reload the page and try again.", "no_allowance": "You cannot send more entries right now.",
 	"comma_hint": "Separate with commas", "yes": "Yes", "no": "No",
 	// Empty until a kit or block sets them: nothing renders by default.
@@ -190,7 +192,7 @@ func postPage(p sdk.PageContext, b sdk.Block, sp postSpec, key []byte, words map
 			v = rv
 		}
 	}
-	if v.K == "msg" {
+	if v.K == "msg" || (v.K == "post" && v.M != "") {
 		postMessage(lst, v, words, sp.SigninPath)
 	}
 	me := sessionOf(p.Cookies)
@@ -258,7 +260,7 @@ func postMessage(lst map[string]any, v view, words map[string]string, signinPath
 		w = fmt.Sprintf(w, plainText(v.L, false))
 	}
 	lst["message"] = w
-	if v.M == "post_queued" || v.M == "post_held" {
+	if v.M == "post_queued" || v.M == "post_held" || v.M == "post_held_link" {
 		lst["claim"] = map[string]any{"href": signinPath, "label": words["see_entries"]}
 	}
 }

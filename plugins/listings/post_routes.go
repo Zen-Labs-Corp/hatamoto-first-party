@@ -126,6 +126,9 @@ func postSend(key []byte, b back, c *contributor, form url.Values, sp postSpec) 
 	case err != nil:
 		return unavailableReply()
 	}
+	if imageMarkup(row.Name, row.Attrs) { // the host never publishes it automatically: nothing is sent or spent
+		return seeOther(backURL(b, signView(key, view{K: "post", E: strconv.FormatInt(id, 10), M: "image_markup", X: now().Add(viewMsgTTL).Unix()})))
+	}
 	s := loadSettings()
 	var live map[string]any
 	liveName := ""
@@ -150,6 +153,9 @@ func postSend(key []byte, b back, c *contributor, form url.Values, sp postSpec) 
 		}
 		reason = holdReason(s.SubmitHold, has)
 	}
+	if reason == "" && row.Kind == "create" && s.HoldNewLinkHosts && !knownLinkHost(linkHostOf(row.Attrs), s) {
+		reason = "new_link_host"
+	}
 	if reason == "" && row.Schema != suggestSchema {
 		reason = "not_covered" // the standing rule covers the listing type only; nothing is staged
 	}
@@ -162,8 +168,15 @@ func postSend(key []byte, b back, c *contributor, form url.Values, sp postSpec) 
 		return msgBack(key, b, "no_allowance")
 	}
 	state, word := "queued", "post_queued"
-	if reason != "" {
+	switch reason {
+	case "":
+	case "link", "new_link_host":
+		state, word = "waiting_review", "post_held_link"
+	default:
 		state, word = "waiting_review", "post_held"
+	}
+	if reason == "new_link_host" {
+		reason = "link" // the stored reasons are a fixed set; a clean post held as "link" is a new-host hold
 	}
 	switch err := sendPending(c.ID, id, kind, state, reason); {
 	case err == errBusy:

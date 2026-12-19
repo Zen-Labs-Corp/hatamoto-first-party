@@ -56,9 +56,11 @@ var postActions = map[string]string{
 }
 
 // postCanQueue reports whether Approve may queue a post: only a create
-// held by the standing hold setting whose content is predicted clean.
+// held by the standing hold setting or for a link, whose content is predicted
+// clean. A link hold with clean content is a new link host: a link the rule
+// would not accept never passes the content check.
 func postCanQueue(kind, schema, name, reason string, attrs map[string]any) bool {
-	return kind == "create" && schema == suggestSchema && (reason == "first_post" || reason == "all_posts") && waitReason("create", name, attrs, nil, nil) == ""
+	return kind == "create" && schema == suggestSchema && (reason == "first_post" || reason == "all_posts" || reason == "link") && waitReason("create", name, attrs, nil, nil) == ""
 }
 
 // servePendingAdmin lists the posts that wait for the owner, owner only.

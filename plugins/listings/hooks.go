@@ -72,6 +72,7 @@ func handleEntity(ev sdk.EntityEvent, mayLink bool) error {
 		logID("listings: write failed", ev.ID)
 		return nil
 	}
+	noteLinkHost(e)
 	syncRating(ev.ID) // a re-indexed entry gets its rating back at once
 	enqueueGeocode(e, s)
 	noteSuggestionOutcome(e)

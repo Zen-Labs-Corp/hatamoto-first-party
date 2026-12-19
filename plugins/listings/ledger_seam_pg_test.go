@@ -75,6 +75,23 @@ func TestPGLedgerSeamPostSpendsOne(t *testing.T) {
 	}
 }
 
+func TestPGLedgerSeamImageMarkupSpendsNothing(t *testing.T) {
+	p := newPostEnv(t, "none")
+	a, sid := pgClaimer(t, p.e, "a@example.com")
+	ledgerOffer(t, p.e)
+	ledgerGive(t, p.e, a, 30, "cs_image")
+	id, v := p.create(t, sid, url.Values{"f_body": {"&lt;img src=x&gt;"}})
+	if v.M != "image_markup" {
+		t.Fatalf("post answered %q", v.M)
+	}
+	if rows := spendRows(t, p.e, "delta < 0"); rows != 0 {
+		t.Errorf("spend rows = %d after an image refusal", rows)
+	}
+	if st, _, _ := p.state(t, id); st != "draft" {
+		t.Errorf("state = %s, want draft", st)
+	}
+}
+
 func TestPGLedgerSeamSecondSendNeverSpends(t *testing.T) {
 	p := newPostEnv(t, "none")
 	a, sid := pgClaimer(t, p.e, "a@example.com")

@@ -50,6 +50,16 @@ func TestMintFileLinkArgsAndAbsoluteURL(t *testing.T) {
 	}
 }
 
+func TestMintFileLinkTTLSendsTheGivenLife(t *testing.T) {
+	got := linkHost(t, sdk.FormsFileLink{URL: "/-/ff/tok123", ExpiresAt: "2026-01-09T10:00:00Z"}, nil)
+	if _, err := mintFileLinkTTL("sub-1", "cv", "", dashFileLinkTTL); err != nil {
+		t.Fatal(err)
+	}
+	if want := []sdk.FormsFileLinkArgs{{SubmissionID: "sub-1", Field: "cv", TTLSeconds: 600}}; !reflect.DeepEqual(*got, want) {
+		t.Errorf("args = %+v, want %+v", *got, want)
+	}
+}
+
 func TestMintFileLinkAbsoluteStaysAbsolute(t *testing.T) {
 	linkHost(t, sdk.FormsFileLink{URL: "https://site.example/-/ff/tok", ExpiresAt: "2026-01-09T10:00:00Z"}, nil)
 	l, err := mintFileLink("s", "cv", "https://other.example")

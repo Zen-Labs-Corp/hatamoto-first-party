@@ -363,6 +363,21 @@ func TestSettingsSuggestFields(t *testing.T) {
 	}
 }
 
+func TestSettingsHoldNewLinkHosts(t *testing.T) {
+	h := newFakeHost(t)
+	for raw, want := range map[string]bool{
+		`{}`:                            true,
+		`{"hold_new_link_hosts":false}`: false,
+		`{"hold_new_link_hosts":true}`:  true,
+		`{"hold_new_link_hosts":"no"}`:  true,
+	} {
+		h.settings = raw
+		if got := loadSettings().HoldNewLinkHosts; got != want {
+			t.Errorf("%s: %v, want %v", raw, got, want)
+		}
+	}
+}
+
 func TestSettingsSubmit(t *testing.T) {
 	h := newFakeHost(t)
 	for raw, want := range map[string]struct {

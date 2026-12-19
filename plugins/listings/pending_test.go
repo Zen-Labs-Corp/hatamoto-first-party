@@ -96,6 +96,14 @@ func TestWaitReason(t *testing.T) {
 		{"http apply", "Designer", map[string]any{"apply_url": "http://x.example"}, "link"},
 		{"other url", "Designer", map[string]any{"site": "https://jobs.example/a"}, "link"},
 		{"other url empty", "Designer", map[string]any{"site": ""}, ""},
+		{"escaped img", "Designer", map[string]any{"body": "<p>&lt;img src=x onerror=alert(2)&gt;</p>"}, "image_markup"},
+		{"name markdown image", "Dev ![x](y)", nil, "image_markup"},
+		{"escaped anchor", "Designer", map[string]any{"body": "<p>&lt;a href=tickets&gt;x&lt;/a&gt;</p>"}, "link"},
+		{"media path", "Designer", map[string]any{"body": "see /media/a.jpg"}, "link"},
+		{"markdown link", "Designer", map[string]any{"body": "read [this](notes)"}, "link"},
+		{"image in map key", "Designer", map[string]any{"extra": map[string]any{"<img src=x>": ""}}, "image_markup"},
+		{"image in apply_url", "Designer", map[string]any{"apply_url": "https://jobs.example/url(a)"}, "image_markup"},
+		{"clean body with apply", "Designer", map[string]any{"body": "<p>Hello</p><h2>Title</h2>", "apply_url": "https://jobs.example/a"}, ""},
 	} {
 		if got := create(c.name, c.attrs); got != c.want {
 			t.Errorf("%s: %q, want %q", c.label, got, c.want)
