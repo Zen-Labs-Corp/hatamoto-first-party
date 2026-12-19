@@ -86,8 +86,9 @@ func TestPGPostSendOutcomes(t *testing.T) {
 		{"first holds the first post", "first", nil, "waiting_review", "first_post", "post_held"},
 		{"all holds", "all", nil, "waiting_review", "all_posts", "post_held"},
 		{"strict apply link is clean", "none", url.Values{"f_apply_url": {"https://jobs.example.org/apply"}}, "queued", "", "post_queued"},
-		{"http link waits", "none", url.Values{"f_apply_url": {"http://jobs.example.org/apply"}}, "waiting_review", "link", "post_held"},
-		{"link in the body waits", "none", url.Values{"f_body": {"see www.example.org"}}, "waiting_review", "link", "post_held"},
+		{"http link waits", "none", url.Values{"f_apply_url": {"http://jobs.example.org/apply"}}, "waiting_review", "link", "post_held_link"},
+		{"image markup is refused", "none", url.Values{"f_body": {"<img src=x onerror=alert(2)>"}}, "draft", "", "image_markup"},
+		{"link in the body waits", "none", url.Values{"f_body": {"see www.example.org"}}, "waiting_review", "link", "post_held_link"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			p := newPostEnv(t, c.hold)
@@ -142,6 +143,18 @@ func TestPGPostEdits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// An edit with image markup is refused and stays a draft.
+	id3, err := saveDraft(a, 0, "edit", postEntity, "listing", "Live entry", map[string]any{"summary": "&lt;img src=x&gt;"}, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := p.post(t, sid, postEntity, url.Values{"a": {"send"}, "p": {strconv.FormatInt(id3, 10)}}); v.K != "post" || v.M != "image_markup" {
+		t.Errorf("image edit answered %+v", v)
+	}
+	if st, _, _ := p.state(t, id3); st != "draft" {
+		t.Errorf("image edit state = %s, want draft", st)
+	}
+	seed(t, p.e, `UPDATE lst_pending SET state = 'rejected' WHERE id = $1`, id3)
 	if v := p.post(t, sid, postEntity, url.Values{"a": {"send"}, "p": {strconv.FormatInt(id2, 10)}}); v.M != "post_queued" {
 		t.Errorf("rule edit answered %q", v.M)
 	}

@@ -72,6 +72,8 @@ var dashText = map[string]string{
 	"entry_featuring": "Featuring. This takes a few minutes.", "no_feature_credit": "You have no featured credit. Buy one first.",
 	"no_allowance": "You have nothing left to renew with.", "page_changed": "This form changed. Reload the page and try again.",
 	"post_queued": "Thanks. Your entry goes live in a few minutes.", "post_held": "Thanks. Your entry goes live after the site owner checks it.",
+	"image_markup":        "Your entry has image code in it (for example <img or ![...]). Images cannot be posted here. Remove it and send again.",
+	"post_held_link":      "Thanks. Your entry has a link to another site, so it goes live after the site owner checks it.",
 	"field_missing":       "Fill in %s.",
 	"delete_entries_note": "Your live entries stay until they expire.",
 	// The responses view of one entry and the words of its actions.
