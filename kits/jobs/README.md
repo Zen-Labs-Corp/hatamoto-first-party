@@ -4,7 +4,7 @@ Sets a site up as a niche job board: visitors search open jobs, apply with a CV,
 alerts; employers buy posting credits, post a job and manage the people who applied. It uses the
 `listings` plugin, plus `form-alerts`, `subscriber-sync` and `share-buttons`, the `hinata` theme, two
 content types, three forms, 16 pages and a header and a footer menu. It needs a Hatamoto with the
-`kit.forms` and `plugin.page-sections` features (`sdk ^0.33`), `hinata` 0.6.2 or later and `listings` 0.16.3 or later (applicant responses, CV download links, the search filters below and the fixes for job boards) and core 1.5.9 or later. Plugin details: [listings](../../plugins/listings/README.md),
+`kit.forms` and `plugin.page-sections` features (`sdk ^0.33`), `hinata` 0.6.2 or later and `listings` 0.16.4 or later (applicant responses, CV download links, the search filters below and the fixes for job boards) and core 1.5.10 or later (private mail in the email log). Plugin details: [listings](../../plugins/listings/README.md),
 [form-alerts](../../plugins/form-alerts/README.md),
 [subscriber-sync](../../plugins/subscriber-sync/README.md),
 [share-buttons](../../plugins/share-buttons/README.md).
@@ -101,7 +101,7 @@ On the command line these are `--grant listings:forms.files.link,listings:client
 | Credits ledger: grants, spends, amounts, Stripe references | credits left, the sales list and the books | 7 years, for accounting |
 | Responses: stage and note per application | the employer sorts applicants | removed within about a day after the application is purged, and hidden at once |
 | Owner copy of each application | the owner sees what was sent | in the owner's mailbox |
-| Email log (Hatamoto) | proof a mail went out | text up to 30 days, record and address up to 90 days by default |
+| Email log (Hatamoto) | proof a mail went out | no mail keeps its text (owner copy and responses included); the record keeps a masked address and metadata up to 90 days by default |
 | Entry expiry: job, end date | close and renew jobs | as long as the job exists |
 | Stripe event ids | ignore a replayed event | 90 days |
 

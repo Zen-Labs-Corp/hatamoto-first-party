@@ -1,6 +1,6 @@
 {
   "name": "jobs",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "kit": 1,
   "sdk": "^0.33",
   "title": "Jobs",
@@ -12,7 +12,7 @@
   "plugins": [
     {
       "name": "listings",
-      "range": ">=0.16.3 <1.0.0",
+      "range": ">=0.16.4 <1.0.0",
       "grant": "all"
     },
     {
@@ -1445,7 +1445,7 @@
           "type": "content",
           "props": {
             "headline": "Candidate privacy",
-            "body": "<h3>Who receives an application?</h3><p>The employer of the job. The site owner also gets a copy by email. [ ]</p><h3>What do you collect?</h3><p>The answers on the Job application form. [ ]</p><h3>How long is an application kept?</h3><p>The Job application form deletes it after 180 days. [ ]</p><h3>How does the employer get the CV?</h3><p>Through a link in the email that expires after 7 days, or from the employer's dashboard through a link that expires after 10 minutes. Every download is logged. [ ]</p><h3>Does the site keep copies of the emails?</h3><p>The site keeps a log of the emails it sends. By default an email's text stays in the log for up to 30 days and the record that it was sent, with the address, for up to 90 days. [ ]</p><h3>Which cookie is set?</h3><p>hmp_listings_sid, only when an employer signs in. It is sent only over HTTPS on a site served over HTTPS. [ ]</p><h3>Who do I contact?</h3><p>[ ]</p><p>Replace this text with your own.</p>"
+            "body": "<h3>Who receives an application?</h3><p>The employer of the job. The site owner also gets a copy by email. [ ]</p><h3>What do you collect?</h3><p>The answers on the Job application form. [ ]</p><h3>How long is an application kept?</h3><p>The Job application form deletes it after 180 days. [ ]</p><h3>How does the employer get the CV?</h3><p>Through a link in the email that expires after 7 days, or from the employer's dashboard through a link that expires after 10 minutes. Every download is logged. [ ]</p><h3>Does the site keep copies of the emails?</h3><p>The site keeps a log of the emails it sends. No email the site sends keeps its text in the log, the owner's copy of an application included. The log keeps only that a mail was sent, with a masked address, for up to 90 days by default. [ ]</p><h3>Which cookie is set?</h3><p>hmp_listings_sid, only when an employer signs in. It is sent only over HTTPS on a site served over HTTPS. [ ]</p><h3>Who do I contact?</h3><p>[ ]</p><p>Replace this text with your own.</p>"
           }
         }
       ]
@@ -1459,7 +1459,7 @@
           "type": "content",
           "props": {
             "headline": "Privacy",
-            "body": "<h3>Who is responsible for your data?</h3><p>[ ]</p><h3>What does each form keep, and for how long?</h3><p>Contact and Report a job: 365 days. Job application: 180 days. No IP address is stored. Emails the site sends are logged: text up to 30 days, the record up to 90 days by default. [ ]</p><h3>Who handles payments?</h3><p>[ ]</p><h3>What do job alert emails involve?</h3><p>[ ]</p><h3>What are your rights, and who do you ask?</h3><p>[ ]</p><p>Replace this text with your own.</p>"
+            "body": "<h3>Who is responsible for your data?</h3><p>[ ]</p><h3>What does each form keep, and for how long?</h3><p>Contact and Report a job: 365 days. Job application: 180 days. No IP address is stored. Emails the site sends are logged: emails keep no text in the log, only a record with a masked address for up to 90 days by default. [ ]</p><h3>Who handles payments?</h3><p>[ ]</p><h3>What do job alert emails involve?</h3><p>[ ]</p><h3>What are your rights, and who do you ask?</h3><p>[ ]</p><p>Replace this text with your own.</p>"
           }
         }
       ]
