@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2
+
+Needs `listings` 0.16.3 or later.
+
+- Candidate privacy says the site owner also gets a copy of each application, that the CV link in the email lasts 7 days and the dashboard link 10 minutes, that the site keeps an email log (text up to 30 days, the record up to 90 days by default) and that the cookie is `hmp_listings_sid`, sent only over HTTPS on an HTTPS site.
+- Privacy gives the email log periods. Cookies names `hmp_listings_sid`.
+- The README Data kept table lists the owner copy and the email log, the two CV link lifetimes and the cookie name, and says a response is hidden at once and removed within about a day after its application is purged. The README says that apply links to a site not linked before wait for the owner and that bare domains, emails and phone numbers in a description are not detected, so Report a job is the backstop.
+
 ## 0.1.1
 
 Fixes from the first fresh-install run. Needs `listings` 0.16.2 or later, `hinata` 0.6.2 or later and Hatamoto 1.5.9 or later.

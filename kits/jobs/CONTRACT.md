@@ -10,7 +10,7 @@ The Owner column names the part that ships each item: `listings` (already shippe
 |---|---|---|---|
 | kit name | `jobs` | jobs-kit | title "Jobs"; `sdk` `^0.33` |
 | requires | `kit.forms`, `plugin.page-sections` | jobs-kit | a Hatamoto 1.5.9 or later in practice (`.Forms` on kit pages, background kit apply); not `forms.file-links`: that is not a core feature; the file link is the listings permission `forms.files.link` (section 6) |
-| plugin `listings` | `>=0.16.2 <1.0.0` | jobs-kit | 0.16.2 resolves the site origin, links posts to the employer and fills the search cards for job attributes |
+| plugin `listings` | `>=0.16.3 <1.0.0` | jobs-kit | 0.16.2 resolves the site origin, links posts to the employer and fills the search cards for job attributes; 0.16.3 holds risky posts before the credit, routes off-site jobs to the owner and shortens dashboard file links |
 | plugin `form-alerts` | `^0.1` | jobs-kit | |
 | plugin `subscriber-sync` | `^0.1` | jobs-kit | |
 | plugin `share-buttons` | `^0.1` | jobs-kit | |
@@ -97,9 +97,9 @@ Name "Companies", title "Company", `url_pattern` `/companies/{slug}`, `x-schema-
 | `contact` | form `contact` | jobs-kit | |
 | `report` | form `listing-report`, linked as `/report?entry=<path>` | jobs-kit | |
 | `posting-terms` | text | jobs-kit | |
-| `candidate-privacy` | 180 days, file links 7 days, cookie `sid` | jobs-kit | |
+| `candidate-privacy` | 180 days, file links 7 days (dashboard 10 minutes), owner copy, email log 30/90 days, cookie `hmp_listings_sid` | jobs-kit | |
 | `privacy` | text | jobs-kit | |
-| `cookies` | names `sid` | jobs-kit | |
+| `cookies` | names `hmp_listings_sid` (manifest name `sid`) | jobs-kit | |
 
 The `listing_submit` `fields[]` list: `company_name`, `location`, `country`, `workplace`, `remote_regions` (multi), `employment_type`, `category`, `seniority`, `salary_min` (required), `salary_max`, `salary_currency`, `salary_period`, `apply_mode`, `apply_url`, `body`, `benefits`, `visa_sponsorship`.
 
@@ -131,7 +131,7 @@ Neutral names appended to `listings`; a later part copies these rows into a new 
 | setting `stripe_tax` / `stripe_invoices` | bool, default off; `automatic_tax` / `invoice_creation` | listings-packages | |
 | `contributor_dashboard` prop `stages` | `[{id, label}]`, at most 8, ids `[a-z][a-z0-9_]{0,31}`, first is initial | listings-responses | |
 | table `lst_responses` (migration `108_responses.sql`) | enquiry id, entry id, stage, note; gone when the core submission is purged | listings-responses | |
-| permission `forms.files.link` | `forms.file_link {submission_id, field, ttl_s: 604800}` returns `{url, expires_at}`; needs `forms.read`, present; existing installs re-grant | listings-responses | the CV link, each link valid 7 days; a signed-in click in the dashboard makes a fresh one; the kit lists it in the review screen and the README says to tick it; core code floors the sdk at 0.32 while its docs say 0.34, listings is `^0.33`, so listings-responses checks the floor against the core pin |
+| permission `forms.files.link` | `forms.file_link {submission_id, field, ttl_s: 604800}` returns `{url, expires_at}`; needs `forms.read`, present; existing installs re-grant | listings-responses | the CV link, each link valid 7 days; a signed-in click in the dashboard makes a fresh one, and a dashboard click makes a 10-minute link; the kit lists it in the review screen and the README says to tick it; core code floors the sdk at 0.32 while its docs say 0.34, listings is `^0.33`, so listings-responses checks the floor against the core pin |
 | setting `response_digest_default` | enum `instant daily`, default `instant` | listings-responses | |
 | `POST /c/responses/{id}/{action}` | `stage`, `note`, `decline`, `link` (re-mint) | listings-responses | one route instead of several |
 | `GET /c/responses.csv` | session-checked | listings-responses | |
