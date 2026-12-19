@@ -129,9 +129,20 @@ type route struct {
 // the entry's managers.
 const reportKind = "report"
 
+// appliesElsewhere reports an entry that takes its responses on another site:
+// an apply_mode role value other than on_site (contract section 27). Such an
+// entry gets no response through this site.
+func appliesElsewhere(e *entryRef) bool {
+	m, ok := e.Attributes["apply_mode"].(string)
+	return ok && strings.TrimSpace(m) != "" && m != "on_site"
+}
+
 // routeFor decides who is mailed. The submitter of a posted entry comes first,
 // then the verified managers of the entry (neither for a report), then its
-// contact person, then the site owner. It
+// contact person, then the site owner. An entry that takes responses on
+// another site skips the submitter, the managers and the contact for anything
+// but a report, so the enquiry goes to the owner and no response row is
+// written. It
 // takes no submission fields: a recipient never comes from what the enquirer
 // typed. A failed submitter or managers read falls through, so the enquiry
 // still reaches someone.
@@ -140,7 +151,8 @@ func routeFor(s settings, sourcePath, kind string) (route, *entryRef) {
 	rt := route{Kind: "owner", To: s.OwnerEmail}
 	if e != nil {
 		rt.EntityID = e.ID
-		if kind != reportKind {
+		away := kind != reportKind && appliesElsewhere(e)
+		if kind != reportKind && !away {
 			if sub, err := submitterOf(e.ID); err == nil && sub != nil {
 				managers, _ := managersOf(e.ID)
 				managers = slices.DeleteFunc(managers, func(m string) bool { return strings.EqualFold(m, sub.Email) })
@@ -150,7 +162,7 @@ func routeFor(s settings, sourcePath, kind string) (route, *entryRef) {
 				return route{Kind: "contributors", Managers: m, EntityID: e.ID}, e
 			}
 		}
-		if id, email := contactOf(s, e); id != "" {
+		if id, email := contactOf(s, e); id != "" && !away {
 			return route{Kind: "contact", To: email, ContactID: id, EntityID: e.ID}, e
 		}
 	}

@@ -54,6 +54,42 @@ func TestRouteForSubmitter(t *testing.T) {
 	}
 }
 
+func TestRouteForEntryThatAppliesElsewhere(t *testing.T) {
+	const sub = `{"id":9,"email":"poster@example.com"}`
+	for _, tc := range []struct {
+		name, owner, mode, kind string
+		wantKind, wantTo        string
+	}{
+		{"link mode goes to the owner", `{"owner_email":"owner@example.com"}`, "link", "application", "owner", "owner@example.com"},
+		{"link mode without an owner goes nowhere", `{}`, "link", "application", "none", ""},
+		{"on_site keeps the submitter", `{"owner_email":"owner@example.com"}`, "on_site", "application", "submitter", "poster@example.com"},
+		{"no mode keeps the submitter", `{"owner_email":"owner@example.com"}`, "", "application", "submitter", "poster@example.com"},
+		{"report on a link entry is unchanged", `{"owner_email":"owner@example.com"}`, "link", "report", "contact", "jo@example.com"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := submitterHost(t, tc.owner, sub, `["poster@example.com","m2@example.org"]`)
+			entry := hookEntry
+			if tc.mode != "" {
+				entry = strings.Replace(entry, `"attributes":{`, `"attributes":{"apply_mode":"`+tc.mode+`",`, 1)
+			}
+			inner := h.entities
+			h.entities = func(fn string, a map[string]any) (string, error) {
+				if a["path"] == "/entries/orchard-row" {
+					return entry, nil
+				}
+				return inner(fn, a)
+			}
+			rt, _ := routeFor(loadSettings(), "/entries/orchard-row", tc.kind)
+			if rt.Kind != tc.wantKind || rt.To != tc.wantTo {
+				t.Fatalf("route = %+v", rt)
+			}
+			if tc.wantKind != "submitter" && (rt.SubmitterID != 0 || len(rt.Managers) != 0 || rt.EntityID != "e1") {
+				t.Errorf("route = %+v", rt)
+			}
+		})
+	}
+}
+
 func TestRouteForNeverTakesRecipientFromFields(t *testing.T) {
 	// routeFor has no fields parameter; a crafted address in the event is only
 	// ever an applicant address, never a staff recipient.
