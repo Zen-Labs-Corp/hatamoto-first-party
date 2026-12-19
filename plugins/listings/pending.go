@@ -116,27 +116,25 @@ func strictLink(v string) bool {
 	return !mediaExtRe.MatchString(path)
 }
 
-// linkLikeText reports link-like text at any depth of v.
+// linkLikeText reports link-like text at any depth of v, map keys included:
+// the plugin's own pattern plus the host's link, media path and markdown tests.
 func linkLikeText(v any) bool {
-	switch t := v.(type) {
-	case string:
-		return linkLikeRe.MatchString(t) || strings.HasPrefix(t, "/") || strings.HasPrefix(t, `\`)
-	case []string:
-		return slices.ContainsFunc(t, func(s string) bool { return linkLikeText(s) })
-	case []any:
-		return slices.ContainsFunc(t, linkLikeText)
-	case map[string]any:
-		for _, e := range t {
-			if linkLikeText(e) {
-				return true
-			}
-		}
-	}
-	return false
+	return anyString(v, func(t string) bool {
+		return linkLikeRe.MatchString(t) || strings.HasPrefix(t, "/") || strings.HasPrefix(t, `\`) ||
+			looksLikeURLOrPath(t) || mentionsMediaPath(t) || hasMarkdownLink(t)
+	})
+}
+
+// imageMarkup reports image markup in the name or anywhere in attrs, keys
+// included. The host never publishes such an item automatically.
+func imageMarkup(name string, attrs map[string]any) bool {
+	return mentionsImageMarkup(name) || anyString(attrs, mentionsImageMarkup)
 }
 
 // waitReason predicts whether core's rule would hold the item. "" is
-// predicted clean. It over-flags and never under-flags.
+// predicted clean. The reasons are "image_markup" (a create with image markup
+// in the name or any attribute), "link", and "text_edit". It over-flags and
+// never under-flags.
 func waitReason(kind, name string, attrs map[string]any, urlAttrs []string, live map[string]any) string {
 	if kind == "edit" {
 		for k, v := range attrs {
@@ -146,6 +144,9 @@ func waitReason(kind, name string, attrs map[string]any, urlAttrs []string, live
 			return "text_edit"
 		}
 		return ""
+	}
+	if imageMarkup(name, attrs) {
+		return "image_markup"
 	}
 	if linkLikeText(name) {
 		return "link"
