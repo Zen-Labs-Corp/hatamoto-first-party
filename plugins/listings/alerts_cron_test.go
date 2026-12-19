@@ -206,7 +206,7 @@ func TestPGCronRenewalThenDeletion(t *testing.T) {
 	kept := seedAlert(t, e, alertSeed{confirmed: ago(364 * day), checked: ago(time.Hour), freq: "weekly"})
 	_ = kept
 	_ = onAlerts(sdk.CronEvent{})
-	if len(mm.sent) != 1 || !strings.HasPrefix(mm.sent[0].Subject, "Keep your alert") || !strings.Contains(mm.sent[0].Text, "/alerts/confirm/"+tok) {
+	if len(mm.sent) != 1 || !strings.HasPrefix(mm.sent[0].Subject, "Keep your email alert") || !strings.Contains(mm.sent[0].Text, "/alerts/confirm/"+tok) {
 		t.Fatalf("mails = %+v", mm.sent)
 	}
 	_ = onAlerts(sdk.CronEvent{})

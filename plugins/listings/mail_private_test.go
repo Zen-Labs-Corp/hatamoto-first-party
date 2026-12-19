@@ -61,7 +61,7 @@ func TestMailSubjectsHoldNoApplicant(t *testing.T) {
 			t.Fatal("no mail sent")
 		}
 		for _, m := range sent {
-			for _, typed := range []string{"Ann", "ann@example.com", enquirerPhone, enquirerMessage} {
+			for _, typed := range []string{"Ann", "ann@example.com", "Visitor", "Ann_visitor", enquirerPhone, enquirerMessage} {
 				if strings.Contains(m.Subject, typed) {
 					t.Errorf("subject %q to %s holds %q", m.Subject, m.To, typed)
 				}
@@ -79,5 +79,19 @@ func TestMailSubjectsHoldNoApplicant(t *testing.T) {
 		ev.Fields["kind"] = "application"
 		submit(t, ev)
 		check(t, r.sent)
+	})
+	// Text a visitor types: a proposed entry's name, an alert's title, the
+	// kind field of a form.
+	const typed = "Ann Visitor ann@example.com"
+	t.Run("declined suggestion", func(t *testing.T) {
+		check(t, []outMail{bizDeclinedMail("jo@example.com", typed, "no")})
+	})
+	t.Run("alert renewal", func(t *testing.T) {
+		a := testAlert
+		a.Title = typed
+		check(t, []outMail{renewalMail("https://shop.example", a)})
+	})
+	t.Run("staff subject kind", func(t *testing.T) {
+		check(t, []outMail{{Subject: staffSubject(defaultSettings(), "ann_visitor", nil)}})
 	})
 }
