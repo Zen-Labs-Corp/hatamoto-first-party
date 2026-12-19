@@ -42,6 +42,12 @@ func TestPGOutCountsAndShowsTheLink(t *testing.T) {
 	if !strings.Contains(r.Body, `<meta http-equiv="refresh" content="0;url=`+want+`">`) || !strings.Contains(r.Body, `href="`+want+`"`) {
 		t.Errorf("body = %s", r.Body)
 	}
+	if !strings.Contains(r.Body, `rel="nofollow ugc noopener noreferrer"`) {
+		t.Errorf("the link has no nofollow ugc rel: %s", r.Body)
+	}
+	if r.Headers["X-Robots-Tag"] != "noindex, nofollow" {
+		t.Errorf("X-Robots-Tag = %q", r.Headers["X-Robots-Tag"])
+	}
 	if n := clicks(t, e); n != 1 {
 		t.Errorf("clicks = %d, want 1", n)
 	}
@@ -98,6 +104,9 @@ func TestPGOutSamePathIsRedirected(t *testing.T) {
 	r := outGet(http.MethodGet, outEntry)
 	if r.Status != 303 || r.Headers["Location"] != "/jobs/apply" || clicks(t, e) != 1 {
 		t.Errorf("status %d, location %q, clicks %d", r.Status, r.Headers["Location"], clicks(t, e))
+	}
+	if r.Headers["X-Robots-Tag"] != "" {
+		t.Errorf("the redirect carries X-Robots-Tag %q", r.Headers["X-Robots-Tag"])
 	}
 }
 

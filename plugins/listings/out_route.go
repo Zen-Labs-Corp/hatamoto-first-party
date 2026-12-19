@@ -23,7 +23,7 @@ const (
 // configured type, and only when it is a plain https address (no user, no
 // port). Core allows an absolute redirect only to hosts the manifest lists, so
 // a link to another site is an interstitial page with a meta refresh and a
-// plain link. A same-site path is a 303. Only GET counts; HEAD does not.
+// link marked nofollow ugc; the page is noindex. A same-site path is a 303. Only GET counts; HEAD does not.
 func serveOut(r sdk.HTTPRequest) sdk.HTTPResponse {
 	id := r.PathValues["entry"]
 	if !entryIDRe.MatchString(id) {
@@ -58,9 +58,9 @@ func serveOut(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	count()
 	link := html.EscapeString(u.String())
-	body := "<!doctype html><meta charset=utf-8><title>Opening the link</title><body style=\"" + outPageStyle + "\">" +
-		`<meta http-equiv="refresh" content="0;url=` + link + `"><p><a href="` + link + `" rel="noopener noreferrer">Continue to ` + html.EscapeString(u.Host) + `</a></p>`
-	return sdk.HTTPResponse{Status: http.StatusOK, Headers: map[string]string{"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"}, Body: body}
+	body := "<!doctype html><meta charset=utf-8><meta name=robots content=\"noindex, nofollow\"><title>Opening the link</title><body style=\"" + outPageStyle + "\">" +
+		`<meta http-equiv="refresh" content="0;url=` + link + `"><p><a href="` + link + `" rel="nofollow ugc noopener noreferrer">Continue to ` + html.EscapeString(u.Host) + `</a></p>`
+	return sdk.HTTPResponse{Status: http.StatusOK, Headers: map[string]string{"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow"}, Body: body}
 }
 
 // outSourceHost is the site host put in utm_source: the site_host setting, else
