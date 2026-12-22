@@ -78,11 +78,17 @@ type confirmData struct {
 	Greeting  string
 	EventName string
 	When      string
+	Zone      string // "All times are in Lisbon time." for a booked time
 	OnlineURL string
 	Tickets   []mailTicket
 	Receipt   []receiptRow // what was paid, empty for a free order
 	Notes     []string     // the confirmation_text, one entry per line
 	Signature string
+
+	// The meeting point and links of a booked time; empty for a plain event.
+	MeetName, MeetAddress, MeetDirections string
+	MapURL, CalendarURL                   string
+	ManageURL                             string // set by the manage link; empty until then
 }
 
 // receiptRow is one line of the receipt in the confirmation of a paid order.
@@ -96,6 +102,11 @@ type mailTicket struct {
 var confirmTmpl = template.Must(template.New("confirm").Parse(`<p>{{.Greeting}}</p>
 <p>Your booking for <strong>{{.EventName}}</strong> is confirmed.</p>
 {{if .When}}<p>When: {{.When}}</p>
+{{end}}{{if .Zone}}<p>{{.Zone}}</p>
+{{end}}{{if or .MeetName .MeetAddress}}<p>Meet at {{.MeetName}}{{if and .MeetName .MeetAddress}}, {{end}}{{.MeetAddress}}.{{if .MeetDirections}} {{.MeetDirections}}{{end}}</p>
+{{end}}{{if .MapURL}}<p><a href="{{.MapURL}}">Open in maps</a></p>
+{{end}}{{if .CalendarURL}}<p><a href="{{.CalendarURL}}">Add to calendar</a></p>
+{{end}}{{if .ManageURL}}<p><a href="{{.ManageURL}}">Change or cancel</a></p>
 {{end}}{{if .OnlineURL}}<p>Join online: <a href="{{.OnlineURL}}">{{.OnlineURL}}</a></p>
 {{end}}{{range .Tickets}}<hr>
 <p><strong>{{.Type}}</strong><br>Ticket code: {{.Code}}<br>Ticket page: <a href="{{.Link}}">{{.Link}}</a></p>
@@ -114,6 +125,21 @@ func (d confirmData) text() string {
 	b.WriteString(d.Greeting + "\n\nYour booking for " + d.EventName + " is confirmed.\n")
 	if d.When != "" {
 		b.WriteString("\nWhen: " + d.When + "\n")
+	}
+	if d.Zone != "" {
+		b.WriteString(d.Zone + "\n")
+	}
+	if meet := (meetPoint{Name: d.MeetName, Address: d.MeetAddress}).text(); meet != "" {
+		b.WriteString("\nMeet at " + meet + "." + spaced(d.MeetDirections) + "\n")
+	}
+	if d.MapURL != "" {
+		b.WriteString("Open in maps: " + d.MapURL + "\n")
+	}
+	if d.CalendarURL != "" {
+		b.WriteString("Add to calendar: " + d.CalendarURL + "\n")
+	}
+	if d.ManageURL != "" {
+		b.WriteString("Change or cancel: " + d.ManageURL + "\n")
 	}
 	if d.OnlineURL != "" {
 		b.WriteString("\nJoin online: " + d.OnlineURL + "\n")
@@ -142,9 +168,18 @@ func (d confirmData) text() string {
 // the plain type name.
 const ticketNameSQL = "t.name || coalesce(', ' || a.seat_label, '')"
 
+// spaced puts a space before a non-empty s.
+func spaced(s string) string {
+	if s == "" {
+		return ""
+	}
+	return " " + s
+}
+
 // orderMail is an order as the confirmation reads it.
 type orderMail struct {
 	EventID    string `json:"event_id"`
+	SlotID     int64  `json:"slot_id"` // 0 for a plain event
 	Name       string `json:"name"`
 	Email      string `json:"email"`
 	Anonymised bool   `json:"anonymised"`
@@ -170,7 +205,7 @@ type orderMail struct {
 func readOrderMail(orderID int64) (*orderMail, error) {
 	var o *orderMail
 	err := dbJSON(`SELECT coalesce((SELECT jsonb_build_object('event_id', o.event_id, 'name', o.name, 'email', o.email,
-    'anonymised', o.anonymised_at IS NOT NULL,
+    'anonymised', o.anonymised_at IS NOT NULL, 'slot_id', coalesce(o.slot_id, 0),
     'tickets', (SELECT coalesce(jsonb_agg(jsonb_build_object('code', a.code, 'type_name', `+ticketNameSQL+`) ORDER BY a.id), '[]'::jsonb)
                 FROM attendees a JOIN ticket_types t ON t.id = a.type_id
                 WHERE a.order_id = o.id AND a.status = 'active'),
@@ -225,31 +260,55 @@ func composeConfirm(orderID int64) (m outMail, ok bool, err error) {
 		return outMail{}, false, err
 	}
 	s := loadSettings()
-	e, err := eventFacts(o.EventID, s)
-	if err != nil {
-		return outMail{}, false, err
-	}
-	origin := originOf(e.URL, s.SiteURL)
-	d := confirmData{
-		Greeting:  greeting(o.Name),
-		EventName: eventTitle(e),
-		Notes:     paragraphs(s.ConfirmationText),
-		Signature: s.SenderName,
-	}
-	if !e.Start.IsZero() {
-		d.When = whenText(e)
-	}
-	if e.OnlineURL != "" && (e.Mode == "online" || e.Mode == "hybrid") {
-		d.OnlineURL = e.OnlineURL
+	var (
+		d       confirmData
+		origin  string
+		subject string
+	)
+	if o.SlotID != 0 {
+		b, found, err := readSlotBooking(o.EventID, o.SlotID, s.SiteURL)
+		if err != nil {
+			return outMail{}, false, err
+		}
+		name := "your booking"
+		if found && b.Entry.Name != "" {
+			name = b.Entry.Name
+		}
+		origin = b.Origin
+		subject = "Your booking: " + name
+		d = confirmData{Greeting: greeting(o.Name), EventName: name, Notes: paragraphs(s.ConfirmationText), Signature: s.SenderName}
+		if found { // a slot that is gone leaves a plain confirmation of the tickets
+			d.When, d.Zone = b.When, b.ZoneLine
+			m := b.Entry.Meet
+			d.MeetName, d.MeetAddress, d.MeetDirections, d.MapURL = m.Name, m.Address, m.Directions, m.mapURL()
+			subject += ", " + b.When
+		}
+	} else {
+		e, err := eventFacts(o.EventID, s)
+		if err != nil {
+			return outMail{}, false, err
+		}
+		origin = originOf(e.URL, s.SiteURL)
+		d = confirmData{Greeting: greeting(o.Name), EventName: eventTitle(e), Notes: paragraphs(s.ConfirmationText), Signature: s.SenderName}
+		if !e.Start.IsZero() {
+			d.When = whenText(e)
+		}
+		if e.OnlineURL != "" && (e.Mode == "online" || e.Mode == "hybrid") {
+			d.OnlineURL = e.OnlineURL
+		}
+		subject = "Your tickets for " + eventTitle(e)
 	}
 	if o.Total > 0 {
 		d.Receipt = receiptRows(o)
 	}
-	for _, t := range o.Tickets {
+	for i, t := range o.Tickets {
 		tok := signCode(key, kindTicket, t.Code)
 		mt := mailTicket{Type: t.TypeName, Code: groupCode(t.Code), Link: ticketURL(origin, tok)}
 		if origin != "" {
 			mt.Img = ticketURL(origin, tok) + "/qr.png"
+			if i == 0 && o.SlotID != 0 {
+				d.CalendarURL = ticketURL(origin, tok) + "/event.ics"
+			}
 		}
 		d.Tickets = append(d.Tickets, mt)
 	}
@@ -257,7 +316,7 @@ func composeConfirm(orderID int64) (m outMail, ok bool, err error) {
 	if err := confirmTmpl.Execute(&buf, d); err != nil {
 		return outMail{}, false, err
 	}
-	return outMail{To: o.Email, Subject: "Your tickets for " + eventTitle(e), Text: d.text(), HTML: buf.String()}, true, nil
+	return outMail{To: o.Email, Subject: subject, Text: d.text(), HTML: buf.String()}, true, nil
 }
 
 // receiptRows is what a paid order cost: a row per ticket type, the discount,
