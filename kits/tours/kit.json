@@ -1,0 +1,408 @@
+{
+  "name": "tours",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.30",
+  "title": "Tour operator",
+  "description": "Tour pages, booking by date and time with card payments, online cancel and change, and a week board for your departures.",
+  "plugins": [
+    {
+      "name": "event-tickets",
+      "range": "^0.7",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "share-buttons",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "yuugen",
+      "range": ">=0.3.0 <1.0.0",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "tour",
+      "name": "Tours",
+      "settings": {
+        "url_pattern": "/tours/{slug}",
+        "archive_path": "/tours"
+      },
+      "schema": {
+        "type": "object",
+        "title": "Tour",
+        "description": "A tour or experience guests book a time for.",
+        "required": [
+          "summary"
+        ],
+        "x-schema-org-type": "TouristTrip",
+        "x-schema-org-site-org": [
+          "provider"
+        ],
+        "x-hm-order": [
+          "summary",
+          "body",
+          "gallery",
+          "highlights",
+          "itinerary",
+          "meeting_point",
+          "price_from",
+          "languages",
+          "tourist_type",
+          "included",
+          "not_included",
+          "what_to_bring",
+          "accessibility",
+          "guides"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "maxLength": 300,
+            "format": "textarea",
+            "x-hm-field": "plaintext",
+            "x-hm-group": "Tour",
+            "x-schema-org-property": "description"
+          },
+          "body": {
+            "type": "string",
+            "title": "Description",
+            "x-hm-field": "richtext",
+            "x-hm-group": "Tour"
+          },
+          "gallery": {
+            "type": "array",
+            "title": "Photos",
+            "items": {
+              "type": "string",
+              "x-hm-field": "image"
+            },
+            "maxItems": 20,
+            "x-hm-group": "Media",
+            "x-schema-org-property": "image"
+          },
+          "highlights": {
+            "type": "array",
+            "title": "Highlights",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "maxItems": 8,
+            "x-hm-field": "lines",
+            "x-hm-group": "Tour"
+          },
+          "itinerary": {
+            "type": "object",
+            "title": "Itinerary",
+            "x-hm-group": "Route",
+            "x-schema-org-type": "ItemList",
+            "x-schema-org-property": "itinerary",
+            "properties": {
+              "stops": {
+                "type": "array",
+                "title": "Stops",
+                "maxItems": 20,
+                "x-schema-org-property": "itemListElement",
+                "items": {
+                  "type": "object",
+                  "x-schema-org-type": "Place",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "title": "Stop",
+                      "maxLength": 120,
+                      "x-schema-org-property": "name"
+                    },
+                    "description": {
+                      "type": "string",
+                      "title": "What you see",
+                      "maxLength": 300,
+                      "x-schema-org-property": "description"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ]
+                }
+              }
+            }
+          },
+          "meeting_point": {
+            "type": "object",
+            "title": "Meeting point",
+            "x-hm-group": "Route",
+            "properties": {
+              "name": {
+                "type": "string",
+                "title": "Name",
+                "maxLength": 120
+              },
+              "address": {
+                "type": "string",
+                "title": "Address",
+                "maxLength": 200
+              },
+              "directions": {
+                "type": "string",
+                "title": "How to find it",
+                "maxLength": 600,
+                "format": "textarea",
+                "x-hm-field": "plaintext"
+              },
+              "map_query": {
+                "type": "string",
+                "title": "Map search text",
+                "maxLength": 200
+              }
+            }
+          },
+          "price_from": {
+            "type": "object",
+            "title": "Price from",
+            "x-hm-group": "Price",
+            "x-schema-org-type": "Offer",
+            "x-schema-org-property": "offers",
+            "properties": {
+              "price": {
+                "type": "number",
+                "title": "Lowest price per person",
+                "minimum": 0,
+                "x-schema-org-property": "price"
+              },
+              "price_currency": {
+                "type": "string",
+                "title": "Currency",
+                "pattern": "^[A-Z]{3}$",
+                "x-schema-org-property": "priceCurrency"
+              }
+            }
+          },
+          "languages": {
+            "type": "array",
+            "title": "Languages",
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "maxItems": 10,
+            "x-hm-group": "Tour"
+          },
+          "tourist_type": {
+            "type": "array",
+            "title": "Good for",
+            "items": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "maxItems": 6,
+            "x-hm-group": "Tour",
+            "x-schema-org-property": "touristType"
+          },
+          "included": {
+            "type": "array",
+            "title": "Included",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "maxItems": 12,
+            "x-hm-field": "lines",
+            "x-hm-group": "Details"
+          },
+          "not_included": {
+            "type": "array",
+            "title": "Not included",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "maxItems": 12,
+            "x-hm-field": "lines",
+            "x-hm-group": "Details"
+          },
+          "what_to_bring": {
+            "type": "array",
+            "title": "What to bring",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "maxItems": 12,
+            "x-hm-field": "lines",
+            "x-hm-group": "Details"
+          },
+          "accessibility": {
+            "type": "string",
+            "title": "Accessibility",
+            "maxLength": 600,
+            "format": "textarea",
+            "x-hm-field": "plaintext",
+            "x-hm-group": "Details"
+          },
+          "guides": {
+            "type": "array",
+            "title": "Guides",
+            "items": {
+              "type": "string"
+            },
+            "x-entity-schema": "guide",
+            "maxItems": 8,
+            "x-hm-group": "Guides"
+          }
+        }
+      }
+    },
+    {
+      "slug": "guide",
+      "name": "Guides",
+      "settings": {
+        "url_pattern": "/guides/{slug}",
+        "archive_path": "/guides"
+      },
+      "schema": {
+        "type": "object",
+        "title": "Guide",
+        "description": "A person who leads tours.",
+        "x-schema-org-type": "Person",
+        "x-hm-order": [
+          "photo",
+          "role",
+          "short_bio",
+          "body",
+          "languages",
+          "specialties"
+        ],
+        "properties": {
+          "photo": {
+            "type": "string",
+            "title": "Photo",
+            "x-hm-field": "image",
+            "x-schema-org-property": "image"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "maxLength": 80,
+            "x-schema-org-property": "jobTitle"
+          },
+          "short_bio": {
+            "type": "string",
+            "title": "Short bio",
+            "maxLength": 300,
+            "format": "textarea",
+            "x-hm-field": "plaintext",
+            "x-schema-org-property": "description"
+          },
+          "body": {
+            "type": "string",
+            "title": "About",
+            "x-hm-field": "richtext"
+          },
+          "languages": {
+            "type": "array",
+            "title": "Languages",
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "maxItems": 10,
+            "x-schema-org-property": "knowsLanguage"
+          },
+          "specialties": {
+            "type": "array",
+            "title": "Specialties",
+            "items": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "maxItems": 8,
+            "x-hm-field": "lines",
+            "x-schema-org-property": "knowsAbout"
+          }
+        }
+      }
+    }
+  ],
+  "pages": [],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Tours",
+          "url": "/tours"
+        },
+        {
+          "label": "Private tours",
+          "url": "/private-tours"
+        },
+        {
+          "label": "Guides",
+          "url": "/guides"
+        },
+        {
+          "label": "Reviews",
+          "url": "/reviews"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Book now",
+          "url": "/tours"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "About",
+          "url": "/about"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Meeting points",
+          "url": "/meeting-points"
+        },
+        {
+          "label": "Booking terms",
+          "url": "/booking-terms"
+        },
+        {
+          "label": "Cancellation policy",
+          "url": "/cancellation-policy"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        }
+      ]
+    }
+  ],
+  "switches": {
+    "homepage": "home"
+  }
+}
