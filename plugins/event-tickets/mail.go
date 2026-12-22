@@ -15,10 +15,12 @@ import (
 )
 
 const (
-	kindConfirm        = "confirm"
-	kindWaitlistJoined = "waitlist_joined"
-	kindWaitlistOffer  = "waitlist_offer"
-	kindRefund         = "refund"
+	kindConfirm          = "confirm"
+	kindWaitlistJoined   = "waitlist_joined"
+	kindWaitlistOffer    = "waitlist_offer"
+	kindRefund           = "refund"
+	kindBookingCancelled = "booking_cancelled"
+	kindBookingMoved     = "booking_moved"
 
 	maxMailAttempts = 10
 	mailBackoff     = 5 * time.Minute
@@ -508,6 +510,10 @@ func compose(kind string, ref int64) (outMail, bool, error) {
 		return composeConfirm(ref)
 	case kindRefund:
 		return composeRefund(ref)
+	case kindBookingCancelled:
+		return composeBookingCancelled(ref)
+	case kindBookingMoved:
+		return composeBookingMoved(ref)
 	case kindWaitlistJoined, kindWaitlistOffer:
 		return composeWaitlist(kind, ref)
 	}
