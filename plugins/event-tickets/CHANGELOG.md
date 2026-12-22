@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Times: schedules make bookable times with their own capacity, booked per time, with reminder and thank-you mails per time (shown in the schedule's zone) and a below-minimum alert to the owner.
+- Book a time: a picker for any entry with times (days with places, times, party, private booking), a no-JavaScript list of the next 14 days, Weekly times and Next times sources, entries list source, and confirmation, ticket page, calendar file, reminder and thank-you per time with the meeting point.
 
 ## 0.6.0
 - Seating: maps with grid sections (rows, seats per row, price tier, blocked seats) and GA zones in a new Seating tab, bound to ticket types per event. A Seat picker widget lets buyers choose seats, held for 10 minutes with a countdown, and checkout turns the hold into the order; without picking, buyers get the best available seats in their tier. Tickets, mails, check-in, attendees, orders and the CSV show the seat (`seat` column in the CSV).
