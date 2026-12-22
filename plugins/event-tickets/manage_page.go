@@ -162,18 +162,35 @@ func (v *manageView) closed() sdk.HTTPResponse {
 	return htmlPage(http.StatusConflict, pageData{Title: "Changes are closed", Lines: v.closedLines(), Facts: v.facts(), Links: v.ticketLinks()})
 }
 
+// contactBlock is the last thing on an open page: how to reach the owner.
+func (v *manageView) contactBlock() []pageBlock {
+	if lines := v.contactLine(); lines != nil {
+		return []pageBlock{{Lines: lines}}
+	}
+	return nil
+}
+
 func (v *manageView) overview() sdk.HTTPResponse {
 	p := pageData{Title: "Your booking", Facts: v.facts()}
-	if v.open {
-		p.Lines = append(p.Lines, v.moneyLine())
-		p.Links = append(p.Links, pageLink{managePath(v.tok) + "?do=cancel", "Cancel this booking"})
-		if v.canMove {
-			p.Links = append(p.Links, pageLink{managePath(v.tok) + "?do=move", "Choose another time"})
-		}
-	} else {
+	if !v.open {
 		p.Lines = v.closedLines()
+		p.Links = v.ticketLinks()
+		return htmlPage(http.StatusOK, p)
 	}
-	p.Links = append(p.Links, v.ticketLinks()...)
+	if v.canMove {
+		p.Blocks = append(p.Blocks, pageBlock{
+			Title: "Change date",
+			Lines: []string{"Move to another time of this tour with room for " + strconv.Itoa(v.m.Count) + "."},
+			Links: []pageLink{{managePath(v.tok) + "?do=move", "Pick a new time"}},
+		})
+	}
+	cancel := "Cancel this booking"
+	if v.s.CancelRefund == "full" && v.m.Total-v.m.Refunded > 0 {
+		cancel = "Cancel and refund"
+	}
+	p.Blocks = append(p.Blocks, pageBlock{Title: "Cancel", Lines: []string{v.moneyLine()}, Links: []pageLink{{managePath(v.tok) + "?do=cancel", cancel}}})
+	p.Blocks = append(p.Blocks, pageBlock{Links: v.ticketLinks()})
+	p.Blocks = append(p.Blocks, v.contactBlock()...)
 	return htmlPage(http.StatusOK, p)
 }
 
@@ -188,10 +205,11 @@ func (v *manageView) confirmCancel() sdk.HTTPResponse {
 	}
 	sig := manageSig(v.key, "cancel", v.hash, "", now())
 	return htmlPage(http.StatusOK, pageData{
-		Title: "Cancel this booking?",
-		Facts: v.facts(),
-		Lines: []string{v.moneyLine()},
-		Links: []pageLink{{managePath(v.tok) + "?cancel=" + sig, "Yes, cancel this booking"}, {managePath(v.tok), "Keep my booking"}},
+		Title:  "Cancel this booking?",
+		Facts:  v.facts(),
+		Lines:  []string{v.moneyLine()},
+		Links:  []pageLink{{managePath(v.tok) + "?cancel=" + sig, "Yes, cancel this booking"}, {managePath(v.tok), "Keep my booking"}},
+		Blocks: v.contactBlock(),
 	})
 }
 
@@ -253,9 +271,10 @@ func (v *manageView) moveChoice(slot string) sdk.HTTPResponse {
 			when := v.targetWhen(t)
 			sig := manageSig(v.key, "move", v.hash, slot, now())
 			return htmlPage(http.StatusOK, pageData{
-				Title: "Move to " + when + "?",
-				Lines: []string{"Your tickets and what you paid stay the same."},
-				Links: []pageLink{{managePath(v.tok) + "?move=" + slot + "&t=" + sig, "Yes, move my booking"}, {managePath(v.tok) + "?do=move", "Choose another time"}},
+				Title:  "Move to " + when + "?",
+				Lines:  []string{"Your tickets and what you paid stay the same."},
+				Links:  []pageLink{{managePath(v.tok) + "?move=" + slot + "&t=" + sig, "Yes, move my booking"}, {managePath(v.tok) + "?do=move", "Choose another time"}},
+				Blocks: v.contactBlock(),
 			})
 		}
 	}

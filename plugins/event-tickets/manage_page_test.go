@@ -108,7 +108,7 @@ func TestManagePageOverview(t *testing.T) {
 	if st != http.StatusOK {
 		t.Fatalf("%d %s", st, body)
 	}
-	for _, want := range []string{"Old Harbour Walk", "Fri 9 Jul 2027, 18:00 to 20:00", "1 ticket", "Cancel this booking", "?do=cancel", "Choose another time", "not refunded", "Ticket (Adult)"} {
+	for _, want := range []string{"Old Harbour Walk", "Fri 9 Jul 2027, 18:00 to 20:00", "1 ticket", "Cancel this booking", "?do=cancel", "Change date", "Move to another time of this tour with room for 1.", "Pick a new time", "<h2>Cancel</h2>", "not refunded", "Ticket (Adult)", "Too late to change online? Call or message us: Call 555 0100"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("lacks %q: %s", want, body)
 		}
@@ -142,7 +142,7 @@ func TestManagePageNotOfferedWithoutTheSetting(t *testing.T) {
 
 func TestManagePageCancelNeedsTwoHops(t *testing.T) {
 	h := newPageHost(t, manageSettings, manageEarly)
-	if st, body := manageGet(t, manageTok, map[string]string{"do": "cancel"}); st != http.StatusOK || !strings.Contains(body, "?cancel=") || h.cancels != 0 {
+	if st, body := manageGet(t, manageTok, map[string]string{"do": "cancel"}); st != http.StatusOK || !strings.Contains(body, "?cancel=") || !strings.Contains(body, "Call or message us: Call 555 0100") || h.cancels != 0 {
 		t.Fatalf("%d %s", st, body)
 	}
 	if st, _ := manageGet(t, manageTok, map[string]string{"cancel": "1.00"}); st != http.StatusNotFound {
@@ -167,7 +167,7 @@ func TestManagePageMoveFlow(t *testing.T) {
 		t.Fatalf("%d %s", st, body)
 	}
 	st, body = manageGet(t, manageTok, map[string]string{"do": "move", "slot": "6"})
-	if st != http.StatusOK || !strings.Contains(body, "Move to Sat 10 Jul 2027") || !strings.Contains(body, "?move=6&amp;t=") {
+	if st != http.StatusOK || !strings.Contains(body, "Move to Sat 10 Jul 2027") || !strings.Contains(body, "?move=6&amp;t=") || !strings.Contains(body, "Call or message us: Call 555 0100") {
 		t.Fatalf("%d %s", st, body)
 	}
 	if _, body = manageGet(t, manageTok, map[string]string{"do": "move", "slot": "99"}); !strings.Contains(body, "no longer available") {
@@ -291,7 +291,7 @@ func TestManagePagePlainEventCancelsButDoesNotMove(t *testing.T) {
 	h.live = `{"id":8,"slot_id":0,"event_id":"p1","status":"paid","currency":"EUR","total_cents":1000,"refunded_cents":0,"starts_at":"2027-07-04T17:00:00Z",
 "tickets":[{"code":"0123456789abcdef0123456789abcdef","type_name":"Adult","type_id":1,"places":1}],"places":1,"count":1,"whole":false}`
 	st, body := manageGet(t, manageTok, nil)
-	if st != http.StatusOK || !strings.Contains(body, "?do=cancel") || strings.Contains(body, "?do=move") || strings.Contains(body, "Choose another time") {
+	if st != http.StatusOK || !strings.Contains(body, "?do=cancel") || strings.Contains(body, "?do=move") || strings.Contains(body, "Pick a new time") {
 		t.Errorf("%d %s", st, body)
 	}
 	if st, _ := manageGet(t, manageTok, map[string]string{"do": "move"}); st != http.StatusConflict {
