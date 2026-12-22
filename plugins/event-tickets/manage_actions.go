@@ -99,7 +99,7 @@ func moveBooking(orderID, from, to int64, hours, windowDays int, auditID, outcom
         coalesce(sc.min_party, 1) AS mn, coalesce(sc.max_party, 10) AS mx
     FROM slots s LEFT JOIN schedules sc ON sc.id = coalesce(s.schedule_id, (SELECT min(x.id) FROM schedules x WHERE x.entity_id = s.entity_id))
     WHERE s.id = $3 AND s.id IN (SELECT id FROM lk) AND s.entity_id = (SELECT event_id FROM orders WHERE id = $1)),
- c AS (SELECT EXISTS (SELECT 1 FROM cur) AND EXISTS (SELECT 1 FROM src WHERE starts_at - make_interval(hours => $4::int) > now())
+ c AS (SELECT EXISTS (SELECT 1 FROM cur) AND $2::bigint <> $3::bigint AND EXISTS (SELECT 1 FROM src WHERE starts_at - make_interval(hours => $4::int) > now())
         AND EXISTS (SELECT 1 FROM tg WHERE status = 'open' AND starts_at - make_interval(hours => nh) > now()
             AND starts_at <= now() + make_interval(days => $5::int)) AS open,
     EXISTS (SELECT 1 FROM tg, a0 WHERE NOT a0.whole AND a0.places > 0 AND a0.tickets BETWEEN tg.mn AND tg.mx)

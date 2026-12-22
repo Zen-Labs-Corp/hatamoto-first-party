@@ -185,6 +185,16 @@ func TestManagePageMoveFlow(t *testing.T) {
 	}
 }
 
+// A replayed move link (the booking is already on the target) is a neutral
+// page: no statement, no mail.
+func TestManagePageMoveReplayOnCurrentTime(t *testing.T) {
+	h := newPageHost(t, manageSettings, manageEarly)
+	st, body := manageGet(t, manageTok, map[string]string{"move": "5", "t": manageSigAt(t, "move", "5", manageEarly.Add(-time.Minute))})
+	if st != http.StatusOK || !strings.Contains(body, "Already moved") || len(h.moves) != 0 || len(h.mails) != 0 {
+		t.Fatalf("%d moves=%d mails=%d %s", st, len(h.moves), len(h.mails), body)
+	}
+}
+
 // writes counts the statements that change bookings: everything but a read
 // and the first-use insert of the signing key.
 func (h *pageHost) writes() int {

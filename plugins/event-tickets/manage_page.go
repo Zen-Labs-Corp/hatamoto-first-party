@@ -279,6 +279,10 @@ func (v *manageView) actMove(slot, sig string) sdk.HTTPResponse {
 	if state == "bad" || perr != nil || target < 1 {
 		return notFound()
 	}
+	if target == v.m.SlotID {
+		// A replayed link: the booking is already on that time. Nothing is written or sent.
+		return htmlPage(http.StatusOK, pageData{Title: "Already moved", Lines: []string{"Your booking is already on that time."}, Links: v.ticketLinks()})
+	}
 	switch {
 	case !v.open:
 		return v.closed()

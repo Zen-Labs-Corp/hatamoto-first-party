@@ -190,7 +190,7 @@ func TestMoveBookingStatement(t *testing.T) {
 	if err != nil || !res.Moved || res.Full || res.Closed || res.Party {
 		t.Fatalf("%+v %v", res, err)
 	}
-	for _, want := range []string{"ORDER BY id FOR UPDATE", "o.id = $1 AND o.slot_id = $2", "o.anonymised_at IS NULL", "slots.taken + a0.places <= slots.capacity",
+	for _, want := range []string{"ORDER BY id FOR UPDATE", "o.id = $1 AND o.slot_id = $2", "o.anonymised_at IS NULL", "slots.taken + a0.places <= slots.capacity", "$2::bigint <> $3::bigint",
 		"UPDATE slots SET taken = slots.taken - a0.places", "UPDATE orders SET slot_id = $3", "UPDATE attendees SET slot_id = $3", "'manage'", "slot_types"} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("statement lacks %q", want)

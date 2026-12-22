@@ -266,6 +266,35 @@ func TestPGManageCrossingMoves(t *testing.T) {
 	f.onSlot(y).taken(t, 1)
 }
 
+// A replayed move link finds the booking already on the target: nothing moves,
+// no counter drifts and no mail goes out.
+func TestPGManageMoveReplay(t *testing.T) {
+	f := slotFixture(t, needPG(t), 4, adultType)
+	stubProvidersWith(t, f.d, manageSettingsJSON)
+	slotB := f.newSlot(t, 4, 3)
+	order := f.paidOrder(t, f.slotID, "g1", "stripe", "pi_1", item{"adult", 1})
+	tok := f.manageToken(t, order, 1)
+	if a := serveManageAnswer(tok, moveValue(t, tok, slotB)); a.status != http.StatusOK {
+		t.Fatalf("first move: %d", a.status)
+	}
+	f.taken(t, 0)
+	f.onSlot(slotB).taken(t, 1)
+	a := serveManageAnswer(tok, moveValue(t, tok, slotB))
+	if a.status != http.StatusOK || !strings.Contains(a.body, "Already moved") {
+		t.Errorf("replay: %d %s", a.status, a.body)
+	}
+	f.taken(t, 0)
+	f.onSlot(slotB).taken(t, 1)
+	res, err := moveBooking(order, slotB, slotB, 1, 30, "move:replay", "same time")
+	if err != nil || res.Moved {
+		t.Errorf("same-time statement: %+v %v", res, err)
+	}
+	f.onSlot(slotB).taken(t, 1)
+	if got := f.d.sql(t, `SELECT count(*) FROM payment_events WHERE provider = 'manage';`); got != "1" {
+		t.Errorf("%s audit rows, want 1", got)
+	}
+}
+
 // A plain event (no times) cancels through the same page and gives its seats back.
 func TestPGManagePlainEvent(t *testing.T) {
 	d := needPG(t)
