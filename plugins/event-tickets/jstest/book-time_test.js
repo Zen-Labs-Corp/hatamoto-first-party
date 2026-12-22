@@ -66,16 +66,62 @@ function setup(route, entry = "e1") {
   note.className = "note";
   box.append(list, note);
   const calls = [];
+  const timers = [];
+  let t = new Date(2026, 3, 8, 12).getTime();
   const env = {
     doc,
-    now: () => new Date(2026, 3, 8, 12).getTime(),
+    now: () => t,
+    delay: (fn, ms) => timers.push({ fn, at: t + ms }),
     fetch: async (url, opt = {}) => {
       calls.push({ url, method: opt.method || "GET", body: opt.body ? JSON.parse(opt.body) : null });
       return route(url, opt);
     },
   };
-  return { box, env, calls, list, note };
+  // advance moves the clock and runs the timers that are due, in order.
+  async function advance(ms) {
+    const end = t + ms;
+    for (;;) {
+      timers.sort((a, b) => a.at - b.at);
+      if (!timers.length || timers[0].at > end) break;
+      const x = timers.shift();
+      t = Math.max(t, x.at);
+      x.fn();
+      await flush();
+    }
+    t = end;
+  }
+  return { box, env, calls, list, note, advance };
 }
+
+const TYPES = [
+  { id: 1, name: "Adult", price: "\u20ac29.00", price_cents: 2900, seats_each: 1, whole_slot: false },
+  { id: 2, name: "Family", price: "\u20ac90.00", price_cents: 9000, seats_each: 4, whole_slot: false },
+  { id: 3, name: "Student", price: "\u20ac25.00", price_cents: 2500, seats_each: 1, whole_slot: false },
+  { id: 9, name: "Whole walk", price: "\u20ac290.00", price_cents: 29000, seats_each: 1, whole_slot: true },
+];
+
+// router answers slots, token and quote; quote is a function of the request body.
+function router(opts = {}) {
+  return async (url, opt) => {
+    if (url.startsWith("/p/event-tickets/token")) return answer(200, { token: "1.ab", types: TYPES, fields: [], providers: [] });
+    if (url === "/p/event-tickets/quote") return opts.quote ? opts.quote(JSON.parse(opt.body)) : answer(200, { ok: true, display: { total: "\u20ac83.00" } });
+    const slots = JSON.parse(JSON.stringify(SLOTS));
+    Object.assign(slots.times[0], opts.time || {});
+    return answer(200, slots);
+  };
+}
+
+// pick mounts, picks the 18:00 time and waits for the party step.
+async function pick(opts) {
+  const h = setup(router(opts));
+  const p = b.mount(h.box, h.env);
+  await flush();
+  await p.view.byClass("time-button")[0].click();
+  await flush();
+  return { h, p };
+}
+
+const byLabel = (p, label) => p.all((n) => n.attrs["aria-label"] === label)[0];
 
 async function main() {
   assert.deepEqual(b.monthSpan(2026, 12), { from: "2026-12-01", to: "2027-01-01" });
@@ -95,7 +141,7 @@ async function main() {
 
   // render: URL, calendar, times, zone, live region
   {
-    const h = setup(async () => answer(200, SLOTS));
+    const h = setup(router());
     const p = b.mount(h.box, h.env);
     await flush();
     assert.equal(h.list.hidden, true);
@@ -142,6 +188,61 @@ async function main() {
     const p = b.mount(h.box, h.env);
     await flush();
     assert.equal(p.live.textContent, b.LATER);
+  }
+
+  // party: types filtered by the time, the stepper stops at the places left
+  {
+    const { h, p } = await pick({ time: { types: [1, 2], max_party: 10 } });
+    assert.equal(h.calls.filter((c) => c.url.startsWith("/p/event-tickets/token")).length, 1);
+    assert.equal(h.calls.find((c) => c.url.startsWith("/p/event-tickets/token")).url, "/p/event-tickets/token?event=e1");
+    assert.deepEqual(p.party.byClass("name").map((n) => n.textContent), ["Adult", "Family"]);
+    assert.equal(p.party.all((n) => n.tag === "h3")[0].textContent, "Who is coming  Thu 9 Apr \u00b7 18:00");
+    assert.equal(p.party.byClass("left-line")[0].textContent, "0 of the 3 places left.");
+    const more = byLabel(p.party, "More Family");
+    assert.equal(more.disabled, true, "a family takes 4 places, 3 are left");
+    assert.equal(byLabel(p.party, "Fewer Adult").disabled, true);
+    const plus = byLabel(p.party, "More Adult");
+    for (let i = 0; i < 3; i++) plus.click();
+    assert.equal(p.party.byClass("count")[0].textContent, "3");
+    assert.equal(plus.disabled, true);
+    assert.equal(p.live.textContent, "3 of the 3 places left.");
+    assert.equal(p.party.byClass("private").length, 0, "no private option when whole_ok is false");
+    assert.equal(p.party.byClass("continue")[0].disabled, true, "no total yet");
+  }
+
+  // quote: payload, display total, Continue gated by min_party
+  {
+    const { h, p } = await pick({ time: { whole_ok: true, min_party: 2, types: null } });
+    assert.equal(p.party.byClass("name").length, 3, "the whole-slot type is not a row");
+    const plus = byLabel(p.party, "More Adult");
+    plus.click();
+    await h.advance(500);
+    const q = h.calls.filter((c) => c.url === "/p/event-tickets/quote").at(-1);
+    assert.deepEqual(q.body, { event: "e1", slot: 11, items: [{ type: 1, qty: 1 }], coupon: "" });
+    assert.equal(p.party.byClass("totals")[0].textContent, "Total \u20ac83.00");
+    assert.equal(p.party.byClass("continue")[0].disabled, true, "one ticket, minimum two");
+    plus.click();
+    await h.advance(500);
+    assert.equal(p.party.byClass("continue")[0].disabled, false);
+
+    // private: one whole-slot ticket, steppers locked
+    assert.equal(p.party.byClass("private-line")[0].textContent, "Make it private: book the whole 18:00 time for your group, up to 3 people: \u20ac290.00.");
+    p.party.byClass("private")[0].click();
+    await h.advance(500);
+    assert.equal(p.party.byClass("private")[0].attrs["aria-pressed"], "true");
+    assert.equal(plus.disabled, true);
+    const pq = h.calls.filter((c) => c.url === "/p/event-tickets/quote").at(-1);
+    assert.deepEqual(pq.body.items, [{ type: 9, qty: 1 }]);
+    assert.equal(pq.body.slot, 11);
+  }
+
+  // refusals from the quote route
+  for (const [error, text] of [["slot_full", b.FULL_NOW], ["slot_closed", b.CLOSED_NOW], ["party", "Choose between 1 and 10 tickets."]]) {
+    const { h, p } = await pick({ quote: () => answer(409, { ok: false, error }) });
+    byLabel(p.party, "More Adult").click();
+    await h.advance(500);
+    assert.equal(p.party.byClass("problem")[0].textContent, text);
+    assert.equal(p.party.byClass("continue")[0].disabled, true);
   }
 
   console.log("book-time ok");
