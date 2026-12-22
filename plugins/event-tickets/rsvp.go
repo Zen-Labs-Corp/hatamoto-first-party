@@ -20,6 +20,7 @@ import (
 
 const (
 	maxTicketsPerOrder = 10
+	maxSlotTickets     = 100 // CONTRACT 4.1 max_party CHECK
 	maxOrdersPerEmail  = 3
 	maxOrdersPerHour   = 200
 	maxWaitingPerEvent = 500
@@ -48,6 +49,7 @@ type rsvpBody struct {
 	Answers      map[string]string `json:"answers"`
 	Token        string            `json:"token"`
 	Website      string            `json:"website"`
+	Slot         int64             `json:"slot"` // the time to book on a scheduled entry
 }
 
 // tokenType is a ticket type as the form sees it, with live counts.
@@ -59,6 +61,8 @@ type tokenType struct {
 	Waitlist  bool   `json:"waitlist"`
 	Price     int64  `json:"price_cents"`
 	PriceText string `json:"price"`
+	SeatsEach int    `json:"seats_each"`
+	WholeSlot bool   `json:"whole_slot"`
 }
 
 func rsvpOK(extra map[string]any) sdk.HTTPResponse {
@@ -88,7 +92,7 @@ func serveToken(query map[string][]string) sdk.HTTPResponse {
 		if t.OnSale {
 			left := max(t.Capacity-t.Taken, 0)
 			out = append(out, tokenType{ID: t.ID, Name: t.Name, Left: left, SoldOut: left == 0, Waitlist: t.Waitlist && t.Price == 0,
-				Price: t.Price, PriceText: formatMoney(t.Price, currency)})
+				Price: t.Price, PriceText: formatMoney(t.Price, currency), SeatsEach: max(t.SeatsEach, 1), WholeSlot: t.WholeSlot})
 		}
 	}
 	if len(out) == 0 {
@@ -221,6 +225,12 @@ func serveRSVP(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if bad != nil {
 		return *bad
 	}
+	if b.Slot != 0 {
+		if b.WaitlistType != 0 {
+			return failReply(http.StatusUnprocessableEntity, fieldsError)
+		}
+		return serveSlotRSVP(b, g)
+	}
 	waitlisting := b.WaitlistType != 0
 	if !idOK(b.Event) || waitlisting == (len(b.Items) > 0) {
 		return failReply(http.StatusUnprocessableEntity, fieldsError)
@@ -228,6 +238,11 @@ func serveRSVP(r sdk.HTTPRequest) sdk.HTTPResponse {
 	items, ok := cleanItems(b.Items)
 	if !waitlisting && !ok {
 		return failReply(http.StatusUnprocessableEntity, fieldsError)
+	}
+	if scheduled, err := scheduledEntry(b.Event); err != nil {
+		return failReply(http.StatusServiceUnavailable, laterError)
+	} else if scheduled {
+		return slotRequired()
 	}
 	env, bad := loadCartEnv(b.Event, g.Email)
 	if bad != nil {
@@ -254,17 +269,20 @@ func serveRSVP(r sdk.HTTPRequest) sdk.HTTPResponse {
 
 // cleanItems checks the requested seats: every quantity at least one, types
 // not repeated, at most maxTicketsPerOrder seats in all.
-func cleanItems(in []rsvpItem) ([]rsvpItem, bool) {
+func cleanItems(in []rsvpItem) ([]rsvpItem, bool) { return cleanItemsMax(in, maxTicketsPerOrder) }
+
+// cleanItemsMax is cleanItems with a cap of limit seats in all (and per type).
+func cleanItemsMax(in []rsvpItem, limit int) ([]rsvpItem, bool) {
 	total := 0
 	seen := map[int64]bool{}
 	for _, it := range in {
-		if it.Qty < 1 || it.Qty > maxTicketsPerOrder || it.Type < 1 || seen[it.Type] {
+		if it.Qty < 1 || it.Qty > limit || it.Type < 1 || seen[it.Type] {
 			return nil, false
 		}
 		seen[it.Type] = true
 		total += it.Qty
 	}
-	if total < 1 || total > maxTicketsPerOrder {
+	if total < 1 || total > limit {
 		return nil, false
 	}
 	return in, true

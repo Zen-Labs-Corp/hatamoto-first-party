@@ -51,3 +51,25 @@ func TestAlertEmailSetting(t *testing.T) {
 		t.Error("254 bytes must be kept")
 	}
 }
+
+func TestReviewURLSetting(t *testing.T) {
+	for name, c := range map[string]struct{ raw, want string }{
+		"unset":      {`{}`, ""},
+		"https":      {`{"review_url":"https://reviews.example.org/walk?x=1"}`, "https://reviews.example.org/walk?x=1"},
+		"trimmed":    {`{"review_url":" https://reviews.example.org/walk "}`, "https://reviews.example.org/walk"},
+		"http":       {`{"review_url":"http://reviews.example.org/walk"}`, ""},
+		"javascript": {`{"review_url":"javascript:alert(1)"}`, ""},
+		"data":       {`{"review_url":"data:text/html,x"}`, ""},
+		"no host":    {`{"review_url":"https://"}`, ""},
+		"space":      {`{"review_url":"https://reviews.example.org/a b"}`, ""},
+		"control":    {`{"review_url":"https://reviews.example.org/a\u0007b"}`, ""},
+		"empty":      {`{"review_url":""}`, ""},
+		"too long":   {`{"review_url":"https://example.org/` + strings.Repeat("a", 300) + `"}`, ""},
+		"300":        {`{"review_url":"https://example.org/` + strings.Repeat("a", 300-len("https://example.org/")) + `"}`, "https://example.org/" + strings.Repeat("a", 300-len("https://example.org/"))},
+	} {
+		fakeSettings(t, c.raw, nil)
+		if got := loadSettings().ReviewURL; got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}

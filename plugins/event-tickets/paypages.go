@@ -39,6 +39,7 @@ type payOrderRow struct {
 	EventID  string `json:"event_id"`
 	PayCode  string `json:"pay_code"`
 	Charged  bool   `json:"charged"` // paid_at is set: money may have moved
+	SlotID   int64  `json:"slot_id"` // 0 for a plain event
 }
 
 // orderByToken verifies a return or cancel token and reads its order.
@@ -52,7 +53,7 @@ func orderByToken(tok string) (key []byte, o *payOrderRow, ok bool) {
 		return nil, nil, false
 	}
 	err = dbJSON(`SELECT coalesce((SELECT jsonb_build_object('id', id, 'status', status, 'provider', coalesce(provider, ''),
-    'provider_ref', coalesce(provider_ref, ''), 'event_id', event_id, 'pay_code', pay_code, 'charged', paid_at IS NOT NULL)
+    'provider_ref', coalesce(provider_ref, ''), 'event_id', event_id, 'pay_code', pay_code, 'charged', paid_at IS NOT NULL, 'slot_id', coalesce(slot_id, 0))
 FROM orders WHERE pay_code = $1), 'null'::jsonb)`, &o, payCode)
 	if err != nil || o == nil {
 		return nil, nil, false
@@ -64,6 +65,9 @@ FROM orders WHERE pay_code = $1), 'null'::jsonb)`, &o, payCode)
 func eventLink(eventID string) []pageLink {
 	if e, ok, _ := readEvent(eventID, loadSettings()); ok && e.URL != "" {
 		return []pageLink{{e.URL, "Back to the event"}}
+	}
+	if e, ok, _ := readSlotEntry(eventID); ok && e.URL != "" {
+		return []pageLink{{e.URL, "Back to " + e.Name}}
 	}
 	return nil
 }
@@ -100,7 +104,7 @@ func servePayReturn(tok string, query map[string][]string) sdk.HTTPResponse {
 	back := eventLink(o.EventID)
 	switch status {
 	case "paid", "confirmed":
-		return paidPage(key, o.ID, back)
+		return paidPage(key, o, back)
 	case "refunded":
 		return htmlPage(http.StatusOK, pageData{Title: "Order refunded", Lines: []string{"This order was refunded. The tickets are no longer valid."}, Links: back})
 	case "pending":
@@ -138,17 +142,32 @@ func reconcilePayPal(o *payOrderRow) (string, error) {
 }
 
 // paidPage thanks the buyer and links the ticket pages.
-func paidPage(key []byte, orderID int64, back []pageLink) sdk.HTTPResponse {
+func paidPage(key []byte, o *payOrderRow, back []pageLink) sdk.HTTPResponse {
 	var tickets []struct {
 		Code     string `json:"code"`
 		TypeName string `json:"type_name"`
 	}
 	err := dbJSON(`SELECT coalesce(jsonb_agg(jsonb_build_object('code', a.code, 'type_name', `+ticketNameSQL+`) ORDER BY a.id), '[]'::jsonb)
-FROM attendees a JOIN ticket_types t ON t.id = a.type_id WHERE a.order_id = $1 AND a.status = 'active'`, &tickets, orderID)
+FROM attendees a JOIN ticket_types t ON t.id = a.type_id WHERE a.order_id = $1 AND a.status = 'active'`, &tickets, o.ID)
 	if err != nil {
 		return plain(http.StatusServiceUnavailable, "unavailable")
 	}
 	p := pageData{Title: "Payment received", Lines: []string{"Thank you. Your tickets are below and are sent to you by email."}}
+	if o.SlotID != 0 {
+		p.Title = "You're booked."
+		if b, ok, _ := readSlotBooking(o.EventID, o.SlotID, loadSettings().SiteURL); ok {
+			p.Facts = append(p.Facts, pageFact{"When", b.When}, pageFact{"Time zone", b.ZoneLine})
+			if meet := b.Entry.Meet.text(); meet != "" {
+				p.Facts = append(p.Facts, pageFact{"Meet", meet})
+			}
+			if u := b.Entry.Meet.mapURL(); u != "" {
+				p.Links = append(p.Links, pageLink{u, "Open in maps"})
+			}
+			if len(tickets) > 0 {
+				p.Links = append(p.Links, pageLink{ticketPath(signCode(key, kindTicket, tickets[0].Code)) + "/event.ics", "Add to calendar"})
+			}
+		}
+	}
 	for _, t := range tickets {
 		p.Links = append(p.Links, pageLink{ticketPath(signCode(key, kindTicket, t.Code)), "Open ticket: " + plainText(t.TypeName, false)})
 	}

@@ -348,3 +348,15 @@ func TestEventDetailOffersMaps(t *testing.T) {
 		t.Errorf("type = %v", ty)
 	}
 }
+
+func TestListTypesReadsSlotColumns(t *testing.T) {
+	h := newAdminHost(t)
+	h.types = `[{"id":5,"event_id":"e1","name":"Family","capacity":10,"on_sale":true,"seats_each":4,"whole_slot":true}]`
+	got, err := listTypes("e1")
+	if err != nil || len(got) != 1 || got[0].SeatsEach != 4 || !got[0].WholeSlot {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if c := h.sawSQL("SELECT coalesce(jsonb_agg(to_jsonb(t)"); !strings.Contains(c.sql, "seats_each, whole_slot FROM ticket_types") {
+		t.Errorf("sql %s", c.sql)
+	}
+}

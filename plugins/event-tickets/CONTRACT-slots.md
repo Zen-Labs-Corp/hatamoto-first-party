@@ -227,7 +227,8 @@ Name is a short rule label, Value is the rule.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `GET /slots/{entry}` | query `from=YYYY-MM-DD` and `to=YYYY-MM-DD`, dates in the zone of the time zone rule | event-tickets-slots-booking | open times of one entry with places left; the span is capped by the part that ships it; JSON for the picker island |
+| `GET /slots/{entry}` | query `from=YYYY-MM-DD` and `to=YYYY-MM-DD`, dates in the zone of the time zone rule | event-tickets-slots-booking | open times of one entry with places left; JSON for the picker island. Span at most 62 days; optional `day=YYYY-MM-DD` selects the day whose times are listed; reply keys per day `date, places_left, status (open\|few\|full)` and per time `id, time, starts_at, minutes, places_left, status (open\|full), whole_ok, min_party, max_party, types, notice_hours`; `Cache-Control: public, max-age=30` |
+| `GET /ticket/{token}/event.ics` | calendar file of a slot ticket (signed ticket token) | event-tickets-slots-booking | `text/calendar`, no-store private; DTSTART/DTEND UTC, LOCATION = meeting point address |
 | `GET /manage/{token}` | the booking and the contact line | event-tickets-manage | Cancel and Change date show only when `cancel_hours` is set and the start is further away than it |
 | `POST /manage/{token}/cancel` | frees the places | event-tickets-manage | refund per `cancel_refund` |
 | `POST /manage/{token}/move` | body `slot`: the target slot id, same entry, open, with room for the party | event-tickets-manage | never changes the price |
@@ -240,7 +241,7 @@ Manifest `builder_sources` entries; core prefixes `ext.event-tickets.`. With `ti
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `ext.event-tickets.next` | `next`, items | event-tickets-slots-booking | upcoming times of the page's entry, or of every scheduled entry when the page has none (a home band of next times). Item: `title` is the entry title, `url` the entry url, attrs `starts_at` (ISO 8601 with offset), `date` (local YYYY-MM-DD), `time` (local HH:MM), `left` (places left) |
+| `ext.event-tickets.next` | `next`, items | event-tickets-slots-booking | upcoming times of the page's entry, or of every scheduled entry when the page has none (a home band of next times). Item: `title` is the entry title, `url` the entry url, attrs `starts_at` (ISO 8601 with offset), `date` (local YYYY-MM-DD), `time` (local HH:MM), `left` (places left), `entry_id` (the entry's id, for the Book a time island), `full` ("1" when no place is left, else empty); horizon 14 days, or the single next later time when those are empty |
 | `ext.event-tickets.times` | `times`, value, class text | event-tickets-slots-booking | the weekly line of the page's entry, for example "Daily 18:00, Sat also 10:00" |
 | `ext.event-tickets.entries` | `entries`, items, param `type` (text, a content type slug) | event-tickets-slots-booking | published entries with a schedule; item `title`, `url`, `image`, `excerpt`, attrs `next` (next time text), `times` (weekly text), `price_from` (lowest ticket price as a formatted number), `currency`. No paging, at most 48 items (the builder cap). List cards and the home band loop over it |
 
@@ -252,6 +253,7 @@ Folders under `plugins/event-tickets/widgets/`.
 |---|---|---|---|
 | `widgets/book-time` | label **Book a time**, island (`island.js`) | event-tickets-slots-booking | date strip and times from `GET /slots/{entry}`, party size, then the existing checkout |
 | `widgets/weekly-times` | label **Weekly times** | event-tickets-slots-booking | prints `ext.event-tickets.times` |
+| `widgets/slot-time` | label **Time** | event-tickets-slots-booking | one time of the no-JS list inside Book a time |
 
 ## 9. Settings
 
@@ -259,7 +261,7 @@ New `settings_schema` keys. Kits cannot set plugin settings, so there is no kit-
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
-| `review_url` | string, empty or an https:// address, maxLength 300, default empty | event-tickets-manage | review link in the thank-you mail; empty means no link |
+| `review_url` | string, empty or an https:// address, maxLength 300, default empty | event-tickets-manage | review link in the thank-you mail; empty means no link; read in Go by the thank-you mail since event-tickets-slots-booking; the schema key ships with its owner |
 | `cancel_hours` | string, 0 to 3 digits, default empty | event-tickets-manage | empty means guests cannot cancel or move online; a number allows it until that many hours before the start, for every booking (slot or plain event) |
 | `cancel_refund` | enum `full` or `none`, default `full` | event-tickets-manage | `full` refunds the order total including the plugin's own fee through its provider; `none` frees the places without money back. One site-wide window |
 | `slot_window_days` | integer 1 to 366, default 180 | event-tickets-slots | how far ahead times are made and sold |

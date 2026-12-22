@@ -32,6 +32,7 @@ type checkoutBody struct {
 	Token    string            `json:"token"`
 	Website  string            `json:"website"`
 	Hold     string            `json:"hold"` // token of the seats the buyer picked, if any
+	Slot     int64             `json:"slot"` // the time to book on a scheduled entry
 }
 
 // quoteBody is the JSON the island posts to show a total.
@@ -39,6 +40,7 @@ type quoteBody struct {
 	Event  string     `json:"event"`
 	Items  []rsvpItem `json:"items"`
 	Coupon string     `json:"coupon"`
+	Slot   int64      `json:"slot"` // the time to price a cart for, on a scheduled entry
 }
 
 // cartLines prices the requested seats from the ticket types read from the
@@ -87,9 +89,17 @@ func serveQuote(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if bad := readPostJSON(r, maxQuoteBody, &b); bad != nil {
 		return *bad
 	}
+	if b.Slot != 0 {
+		return serveSlotQuote(b)
+	}
 	items, ok := cleanItems(b.Items)
 	if !idOK(b.Event) || !ok {
 		return failReply(http.StatusUnprocessableEntity, fieldsError)
+	}
+	if scheduled, err := scheduledEntry(b.Event); err != nil {
+		return failReply(http.StatusServiceUnavailable, laterError)
+	} else if scheduled {
+		return slotRequired()
 	}
 	s := loadSettings()
 	e, found, err := readEvent(b.Event, s)
@@ -139,9 +149,17 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if bad != nil {
 		return *bad
 	}
+	if b.Slot != 0 {
+		return serveSlotCheckout(b, g)
+	}
 	items, ok := cleanItems(b.Items)
 	if !idOK(b.Event) || !ok || (b.Provider != "stripe" && b.Provider != "paypal") {
 		return failReply(http.StatusUnprocessableEntity, fieldsError)
+	}
+	if scheduled, err := scheduledEntry(b.Event); err != nil {
+		return failReply(http.StatusServiceUnavailable, laterError)
+	} else if scheduled {
+		return slotRequired()
 	}
 	env, bad := loadCartEnv(b.Event, g.Email)
 	if bad != nil {
@@ -285,6 +303,12 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 // heldNothing explains why a cart could not be held.
 func heldNothing(res holdResult) sdk.HTTPResponse {
 	switch {
+	case res.SlotClosed:
+		return slotRefusal("slot_closed")
+	case res.Party:
+		return slotRefusal("party")
+	case res.SlotFull:
+		return slotRefusal("slot_full")
 	case res.HoldGone:
 		return holdEnded()
 	case len(res.Changed) > 0:

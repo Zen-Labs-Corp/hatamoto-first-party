@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "x-hm": {
+    "label": "Time",
+    "hint": "One time of the Book a time list"
+  },
+  "properties": {
+    "entry_id": {
+      "type": "string",
+      "maxLength": 2048,
+      "x-hm-bind": "text"
+    },
+    "date": {
+      "type": "string",
+      "maxLength": 2048,
+      "x-hm-bind": "text"
+    },
+    "time": {
+      "type": "string",
+      "maxLength": 2048,
+      "x-hm-bind": "text"
+    },
+    "left": {
+      "type": "string",
+      "maxLength": 2048,
+      "x-hm-bind": "text"
+    },
+    "full": {
+      "type": "string",
+      "maxLength": 2048,
+      "x-hm-bind": "text"
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 2048,
+      "x-hm-bind": "text"
+    }
+  }
+}

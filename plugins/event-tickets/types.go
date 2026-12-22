@@ -37,6 +37,11 @@ type ticketType struct {
 	SectionID *int64 `json:"section_id"`
 	Seated    bool   `json:"seated"`
 	Unbind    bool   `json:"-"`
+
+	// SeatsEach is the places one ticket takes of a time (a family ticket is 4)
+	// and WholeSlot marks the private-booking type; both apply to slot sales only.
+	SeatsEach int  `json:"seats_each"`
+	WholeSlot bool `json:"whole_slot"`
 }
 
 // field is a question asked once per order.
@@ -71,7 +76,7 @@ func listTypes(eventID string) ([]ticketType, error) {
 	out := []ticketType{}
 	err := dbJSON(`SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.position, t.id), '[]'::jsonb) FROM (
 SELECT id, event_id, name, capacity, taken, waitlist, on_sale, position, price_cents, section_id,
- coalesce(section_id IN (SELECT ms.id FROM map_sections ms WHERE ms.kind = 'grid'), false) AS seated FROM ticket_types WHERE event_id = $1) t`, &out, eventID)
+ coalesce(section_id IN (SELECT ms.id FROM map_sections ms WHERE ms.kind = 'grid'), false) AS seated, seats_each, whole_slot FROM ticket_types WHERE event_id = $1) t`, &out, eventID)
 	return out, err
 }
 

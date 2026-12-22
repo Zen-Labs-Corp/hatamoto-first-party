@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"html"
 	"regexp"
 	"strings"
 	"testing"
@@ -415,5 +416,85 @@ func TestConfirmMailPrintsTheSeat(t *testing.T) {
 	}
 	if strings.Contains(h.orderSQL, "'type_name', t.name)") || strings.Contains(h.orderSQL, "jsonb_agg(t.name ORDER") {
 		t.Error("a ticket list still prints the bare type name")
+	}
+}
+
+const slotOrderJSON = `{"event_id":"p1","slot_id":5,"name":"Ana","email":"ana@example.com","anonymised":false,"tickets":[
+{"code":"0123456789abcdef0123456789abcdef","type_name":"Adult"},{"code":"fedcba9876543210fedcba9876543210","type_name":"Child"}]}`
+
+func TestConfirmMailOfABookedTime(t *testing.T) {
+	h := newMailHost(t)
+	h.entity, h.order = walkEntity, slotOrderJSON
+	fakeSlots(walkFacts)
+	m, ok, err := composeConfirm(7)
+	if err != nil || !ok {
+		t.Fatalf("%v %v", ok, err)
+	}
+	if m.Subject != "Your booking: Old Harbour Walk, Fri 9 Jul 2027, 18:00 to 20:00" {
+		t.Errorf("subject %q", m.Subject)
+	}
+	ics := regexp.MustCompile(`https://example\.org/p/event-tickets/ticket/[0-9a-f]{32}\.[0-9a-f]{32}/event\.ics`)
+	for _, body := range []string{html.UnescapeString(m.HTML), m.Text} {
+		for _, want := range []string{"Fri 9 Jul 2027, 18:00 to 20:00", "All times are in Lisbon time.", "Meet at Lighthouse steps, Quay Street 4, Old Town.", "Look for the green flag.",
+			"https://www.openstreetmap.org/search?query=Quay+Street+4+Lisbon", "Open in maps", "Add to calendar"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("lacks %q: %s", want, body)
+			}
+		}
+		if got := ics.FindAllString(body, -1); len(got) != 1 {
+			t.Errorf("%d calendar links: %s", len(got), body)
+		}
+		if strings.Contains(body, "Change or cancel") {
+			t.Error("no manage link is issued here")
+		}
+	}
+	if n := strings.Count(m.HTML, "/qr.png"); n != 2 {
+		t.Errorf("%d QR images", n)
+	}
+}
+
+func TestConfirmMailOfABookedTimeWithoutAMeetingPoint(t *testing.T) {
+	h := newMailHost(t)
+	h.entity, h.order = strings.Replace(walkEntity, `"meeting_point"`, `"other"`, 1), slotOrderJSON
+	fakeSlots(walkFacts)
+	m, ok, err := composeConfirm(7)
+	if err != nil || !ok {
+		t.Fatalf("%v %v", ok, err)
+	}
+	for _, body := range []string{m.HTML, m.Text} {
+		if strings.Contains(body, "Meet at") || strings.Contains(body, "Open in maps") {
+			t.Errorf("no meeting block: %s", body)
+		}
+		if !strings.Contains(body, "Lisbon time") || !strings.Contains(body, "Add to calendar") {
+			t.Errorf("time and calendar stay: %s", body)
+		}
+	}
+}
+
+func TestConfirmMailOfABookedTimeWithTheSlotOrEntryGone(t *testing.T) {
+	h := newMailHost(t)
+	h.entity, h.order = strings.Replace(walkEntity, `"published"`, `"draft"`, 1), slotOrderJSON
+	fakeSlots(walkFacts)
+	m, ok, err := composeConfirm(7)
+	if err != nil || !ok || m.Subject != "Your booking: your booking, Fri 9 Jul 2027, 18:00 to 20:00" {
+		t.Errorf("%v %v %q", ok, err, m.Subject)
+	}
+	fakeSlots("null")
+	if m, ok, err = composeConfirm(7); err != nil || !ok || m.Subject != "Your booking: your booking" || strings.Contains(m.Text, "Meet at") {
+		t.Errorf("%v %v %q %s", ok, err, m.Subject, m.Text)
+	}
+}
+
+func TestConfirmMailShowsTheManageLinkOnlyWhenSet(t *testing.T) {
+	d := confirmData{Greeting: "Hello,", EventName: "Walk"}
+	var buf strings.Builder
+	if err := confirmTmpl.Execute(&buf, d); err != nil || strings.Contains(buf.String(), "Change or cancel") || strings.Contains(d.text(), "Change or cancel") {
+		t.Errorf("%v %s", err, buf.String())
+	}
+	d.ManageURL = "https://example.org/p/event-tickets/manage/x"
+	buf.Reset()
+	_ = confirmTmpl.Execute(&buf, d)
+	if !strings.Contains(buf.String(), `<a href="https://example.org/p/event-tickets/manage/x">Change or cancel</a>`) || !strings.Contains(d.text(), "Change or cancel: https://") {
+		t.Errorf("%s", buf.String())
 	}
 }

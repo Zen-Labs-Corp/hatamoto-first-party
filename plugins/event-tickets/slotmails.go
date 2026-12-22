@@ -155,12 +155,28 @@ func composeSlotAuto(s sendRow) (m outMail, ok bool, err error) {
 	case "reminder":
 		subject = "Reminder: " + title + ", " + when
 		d.Lines = append(d.Lines, "A reminder that your time for "+title+" is coming up.", "When: "+when, zoneLine)
+		if meet := entry.Meet; !meet.empty() {
+			if text := meet.text(); text != "" {
+				d.Lines = append(d.Lines, "Meet at "+text+".")
+			}
+			if meet.Directions != "" {
+				d.Lines = append(d.Lines, meet.Directions)
+			}
+		}
 		for _, t := range o.Tickets {
 			d.Links = append(d.Links, pageLink{ticketURL(origin, signCode(key, kindTicket, t.Code)), "Your ticket (" + plainText(t.TypeName, false) + ")"})
 		}
+		if u := entry.Meet.mapURL(); u != "" {
+			d.Links = append(d.Links, pageLink{u, "Open in maps"})
+		}
+		d.Links = append(d.Links, pageLink{ticketURL(origin, signCode(key, kindTicket, o.Tickets[0].Code)) + "/event.ics", "Add to calendar"})
 	case "thanks":
 		subject = "Thank you for coming to " + title
 		d.Lines = append(d.Lines, "Thank you for coming to "+title+" on "+when+". We hope to see you again.", zoneLine)
+		if set.ReviewURL != "" {
+			d.Lines = append(d.Lines, "Tell others how it went:")
+			d.Links = append(d.Links, pageLink{set.ReviewURL, "Leave a review"})
+		}
 	default:
 		return outMail{}, false, nil
 	}

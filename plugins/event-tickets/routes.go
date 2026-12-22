@@ -58,6 +58,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 			return serveToken(r.Query), nil
 		case "/seats/{event}":
 			return serveSeatMap(r.PathValues["event"]), nil
+		case "/slots/{entry}":
+			return serveSlots(r.PathValues["entry"], r.Query), nil
 		case "/waitlist/{token}/claim":
 			return serveClaim(r.PathValues["token"], r.Query), nil
 		case "/waitlist/{token}/leave":
@@ -76,6 +78,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 			return serveTicket(r.PathValues["token"]), nil
 		case "/ticket/{token}/qr.png":
 			return serveTicketQR(r.PathValues["token"]), nil
+		case "/ticket/{token}/event.ics":
+			return serveTicketICS(r.PathValues["token"]), nil
 		}
 	}
 	if r.Method == http.MethodPost {

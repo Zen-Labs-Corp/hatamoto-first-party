@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -77,7 +78,7 @@ func readWidget(t *testing.T, name, file string) string {
 func TestWidgetsValid(t *testing.T) {
 	dirs := widgetDirs(t)
 	slices.Sort(dirs)
-	if want := []string{"seat-picker", "ticket-type", "tickets"}; !slices.Equal(dirs, want) {
+	if want := []string{"book-time", "seat-picker", "slot-time", "ticket-type", "tickets", "weekly-times"}; !slices.Equal(dirs, want) {
 		t.Fatalf("widgets = %v, want %v", dirs, want)
 	}
 	if len(dirs) > 16 {
@@ -324,6 +325,84 @@ func TestTicketsSeed(t *testing.T) {
 	}
 }
 
+func loadSeed(t *testing.T, name string) []seedNode {
+	t.Helper()
+	var sc struct {
+		XHM struct {
+			Children bool       `json:"children"`
+			Seed     []seedNode `json:"seed"`
+		} `json:"x-hm"`
+	}
+	if err := json.Unmarshal([]byte(readWidget(t, name, "schema.json")), &sc); err != nil {
+		t.Fatal(err)
+	}
+	if !sc.XHM.Children || len(sc.XHM.Seed) != 1 {
+		t.Fatalf("%s: children=%v seed=%d", name, sc.XHM.Children, len(sc.XHM.Seed))
+	}
+	return sc.XHM.Seed
+}
+
+func TestBookTimeSeed(t *testing.T) {
+	loop := loadSeed(t, "book-time")[0]
+	src, _ := loop.P["source"].(string)
+	if loop.T != "loop" || loop.P["from"] != "source" || src != sourceNext || !sourceRe.MatchString(src) {
+		t.Fatalf("loop = %+v", loop)
+	}
+	if len(loop.C) != 2 || loop.C[0].T != "event-tickets_slot-time" || loop.C[1].T != "loopempty" {
+		t.Fatalf("loop children = %+v", loop.C)
+	}
+	var row struct {
+		Properties map[string]struct {
+			Bind string `json:"x-hm-bind"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal([]byte(readWidget(t, "slot-time", "schema.json")), &row); err != nil {
+		t.Fatal(err)
+	}
+	bound := loop.C[0].B
+	if len(bound) != len(row.Properties) {
+		t.Errorf("seed binds %d props, the row has %d", len(bound), len(row.Properties))
+	}
+	for p, def := range row.Properties {
+		from, ok := bound[p]
+		if !ok || !strings.HasPrefix(from, "loop.item.") {
+			t.Errorf("prop %s is bound to %q", p, from)
+		}
+		if def.Bind != "text" {
+			t.Errorf("prop %s binds %q; loop attributes bind to text props", p, def.Bind)
+		}
+	}
+	// every attribute the seed reads is one the source sets
+	item := nextItem(nextRow{EntityID: "e", Starts: time.Now()}, slotEntry{})
+	for p, from := range bound {
+		if k, ok := strings.CutPrefix(from, "loop.item.attributes."); ok {
+			if _, has := item.Attrs[k]; !has {
+				t.Errorf("prop %s reads attribute %s the source never sets", p, k)
+			}
+		} else if from != "loop.item.title" {
+			t.Errorf("prop %s reads %s", p, from)
+		}
+	}
+	for _, name := range []string{"slot-time", "book-time"} {
+		var props struct {
+			Properties map[string]any `json:"properties"`
+		}
+		_ = json.Unmarshal([]byte(readWidget(t, name, "schema.json")), &props)
+		for _, m := range regexp.MustCompile(`\.P\.([a-z_]+)`).FindAllStringSubmatch(readWidget(t, name, "widget.html"), -1) {
+			if _, ok := props.Properties[m[1]]; !ok {
+				t.Errorf("%s template reads undeclared prop %s", name, m[1])
+			}
+		}
+	}
+}
+
+func TestWeeklyTimesSeed(t *testing.T) {
+	node := loadSeed(t, "weekly-times")[0]
+	if node.T != "text" || node.B["text"] != sourceTimes || !sourceRe.MatchString(node.B["text"]) {
+		t.Errorf("seed = %+v", node)
+	}
+}
+
 // TestSeedDepth keeps every seed within the host's nesting limit of three.
 func TestSeedDepth(t *testing.T) {
 	var depth func(nodes []seedNode) int
@@ -350,5 +429,14 @@ func TestSeedDepth(t *testing.T) {
 		if d := depth(sc.XHM.Seed); d > 3 {
 			t.Errorf("%s: seed depth %d, max 3", name, d)
 		}
+	}
+}
+
+// The island hides the no-JS times list with the hidden attribute; the list's
+// own display rule would win over the browser's [hidden] unless one is given.
+func TestBookTimeCSSHidesTheNoJSList(t *testing.T) {
+	css := readWidget(t, "book-time", "widget.css")
+	if !strings.Contains(css, ".hm-event-tickets_book-time .times-list[hidden]{display:none}") {
+		t.Error("no [hidden] rule for .times-list")
 	}
 }

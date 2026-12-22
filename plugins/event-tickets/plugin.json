@@ -8,7 +8,11 @@
   "request_headers": ["stripe-signature", "paypal-transmission-id", "paypal-transmission-time", "paypal-transmission-sig", "paypal-cert-url", "paypal-auth-algo"],
   "ui": { "title": "Event tickets", "entry": "index.html", "roles": ["owner", "editor"], "allow": ["camera"] },
   "builder_sources": [
-    { "name": "tickets", "label": "Tickets of this event", "kind": "items" }
+    { "name": "tickets", "label": "Tickets of this event", "kind": "items" },
+    { "name": "next", "label": "Next times", "kind": "items" },
+    { "name": "times", "label": "Weekly times", "kind": "value", "class": "text" },
+    { "name": "entries", "label": "Entries with times", "kind": "items",
+      "params": [{ "name": "type", "label": "Content type (slug)", "type": "text" }] }
   ],
   "limits": {
     "memory_pages": 256,
@@ -80,7 +84,9 @@
     { "method": "POST", "path": "/admin/sections/{id}/seats", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/seats/{event}", "public": true },
     { "method": "POST", "path": "/seats/hold", "public": true },
-    { "method": "DELETE", "path": "/seats/hold/{token}", "public": true }
+    { "method": "DELETE", "path": "/seats/hold/{token}", "public": true },
+    { "method": "GET", "path": "/slots/{entry}", "public": true },
+    { "method": "GET", "path": "/ticket/{token}/event.ics", "public": true }
   ],
   "cron": [
     { "name": "mail", "every": "5m" },

@@ -18,20 +18,24 @@ import (
 // payHost fakes the host for /quote and /checkout: settings, the event, the
 // database (each statement answered by a canned cell) and the provider APIs.
 type payHost struct {
-	settings string
-	types    string
-	counts   string
-	coupon   string // answer of lookupCoupon
-	bundles  string
-	hold     string   // answer of holdCart
-	held     string   // answer of heldSeats
-	avail    string   // answer of seatAvailability
-	seatHold []string // answers of successive holdSeat statements; the last one repeats
-	complete string   // answer of completeFree
-	setRef   int64    // rows the provider_ref update changes
-	answers  map[string][2]string
-	key      []byte
-	clock    time.Time
+	settings  string
+	types     string
+	counts    string
+	coupon    string // answer of lookupCoupon
+	bundles   string
+	hold      string   // answer of holdCart
+	held      string   // answer of heldSeats
+	avail     string   // answer of seatAvailability
+	seatHold  []string // answers of successive holdSeat statements; the last one repeats
+	complete  string   // answer of completeFree
+	sale      string   // answer of readSlotSale
+	saleAfter string   // answer of readSlotSale once lapsed holds were released
+	expired   bool     // the lapsed holds were released
+	sched     string   // answer of the "has times" statement
+	setRef    int64    // rows the provider_ref update changes
+	answers   map[string][2]string
+	key       []byte
+	clock     time.Time
 
 	calls   []call
 	fetches []fetched
@@ -48,6 +52,7 @@ func newPayHost(t *testing.T) *payHost {
 			`","paypal_secret":"` + testPayPalSecret + `","paypal_sandbox":true,"fee_fixed_cents":30}`,
 		types: payTypes, counts: `{"by_email":0,"hour":0,"waiting":0,"pending_by_email":0}`, coupon: `null`, bundles: `[]`,
 		hold: `{"order_id":77,"full":[],"changed":[],"coupon_gone":false}`, complete: `true`, setRef: 1,
+		sale: `null`, sched: `false`,
 		answers: map[string][2]string{}, key: []byte("0123456789abcdef0123456789abcdef"),
 		clock: time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC),
 	}
@@ -66,6 +71,13 @@ func newPayHost(t *testing.T) *payHost {
 			h.calls = append(h.calls, call{fn, sql, ar})
 		}
 		switch {
+		case strings.HasPrefix(sql, "SELECT to_jsonb(EXISTS (SELECT 1 FROM schedules"):
+			return cell(h.sched)
+		case strings.Contains(sql, "'open', s.status = 'open'") && !strings.Contains(sql, "INSERT INTO"):
+			if h.expired && h.saleAfter != "" {
+				return cell(h.saleAfter)
+			}
+			return cell(h.sale)
 		case strings.Contains(sql, "INSERT INTO seat_holds"):
 			v := h.seatHold[0]
 			if len(h.seatHold) > 1 {
@@ -111,6 +123,7 @@ func newPayHost(t *testing.T) *payHost {
 		case strings.Contains(sql, "FROM coupons"):
 			return cell(h.coupon)
 		case strings.HasPrefix(sql, "WITH o AS (UPDATE orders SET status = 'expired'"):
+			h.expired = true
 			return cell(`{"released":0,"sessions":[]}`)
 		case strings.HasPrefix(sql, "WITH o AS (UPDATE orders SET status = $2"):
 			return cell(`true`)
@@ -761,5 +774,19 @@ func TestCheckoutUnseatedCartTouchesNoSeats(t *testing.T) {
 	}
 	if got := h.with("INSERT INTO orders")[0].args[15]; got != "" {
 		t.Errorf("hold code %v", got)
+	}
+}
+
+func TestScheduledEntryNeedsATimeOnQuoteAndCheckout(t *testing.T) {
+	h := newPayHost(t)
+	h.sched = `true`
+	if code, m := postQuote(t, h, nil); code != 409 || m["error"] != "slot_required" {
+		t.Errorf("quote: %d %v", code, m)
+	}
+	if code, m := h.checkout(t, nil); code != 409 || m["error"] != "slot_required" {
+		t.Errorf("checkout: %d %v", code, m)
+	}
+	if len(h.with("INSERT INTO orders")) != 0 || len(h.fetches) != 0 {
+		t.Error("a plain cart for a scheduled entry wrote or paid")
 	}
 }

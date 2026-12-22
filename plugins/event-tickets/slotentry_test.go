@@ -40,7 +40,12 @@ func TestReadSlotEntry(t *testing.T) {
 			t.Error("a draft is refused before the database is asked")
 		}
 	}
-	h := &eventHost{getErr: errors.New("boom")}
+	h := &eventHost{entity: page("published", `{"meeting_point":{"name":"Lighthouse steps","address":"Quay Street 4"}}`), hasTypes: true}
+	h.install(t)
+	if e, ok, err := readSlotEntry("p1"); err != nil || !ok || e.Meet.Name != "Lighthouse steps" || e.Meet.Address != "Quay Street 4" {
+		t.Errorf("meeting point: %+v %v %v", e, ok, err)
+	}
+	h = &eventHost{getErr: errors.New("boom")}
 	h.install(t)
 	if _, ok, err := readSlotEntry("p1"); ok || err == nil {
 		t.Errorf("a host failure is an error: %v %v", ok, err)

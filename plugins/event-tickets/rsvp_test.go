@@ -25,6 +25,12 @@ type rsvpHost struct {
 	writes    []call
 	mails     []map[string]any
 	nextOrder int64
+	sched     string // answer of the "has times" statement
+	sale      string // answer of readSlotSale
+	saleAfter string // answer of readSlotSale once lapsed holds were released
+	expired   bool   // the lapsed holds were released
+	hold      string // answer of holdSlot
+	booked    string // answer of the per-time order count (empty = 0)
 }
 
 const (
@@ -36,7 +42,7 @@ const (
 
 func newRSVPHost(t *testing.T) *rsvpHost {
 	h := &rsvpHost{entity: gigEntity, types: twoTypes, fields: `[]`, counts: `{"by_email":0,"hour":0,"waiting":0}`,
-		soldOut: map[int64]bool{}, clock: time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC), nextOrder: 41}
+		soldOut: map[int64]bool{}, sched: `false`, sale: `null`, hold: `{"order_id":41,"full":[],"changed":[],"coupon_gone":false}`, clock: time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC), nextOrder: 41}
 	now = func() time.Time { return h.clock }
 	t.Cleanup(func() { now = time.Now })
 	callHost = func(fn string, args, out any) error {
@@ -62,6 +68,22 @@ func newRSVPHost(t *testing.T) *rsvpHost {
 			return nil
 		case strings.Contains(sql, "FROM meta"):
 			return cell(`"` + h.key + `"`)
+		case strings.HasPrefix(sql, "SELECT to_jsonb(EXISTS (SELECT 1 FROM schedules"):
+			return cell(h.sched)
+		case strings.Contains(sql, "'open', s.status = 'open'") && !strings.Contains(sql, "INSERT INTO"):
+			if h.expired && h.saleAfter != "" {
+				return cell(h.saleAfter)
+			}
+			return cell(h.sale)
+		case strings.HasPrefix(sql, "WITH o AS (UPDATE orders SET status = 'expired'"):
+			h.expired = true
+			return cell(`{"released":0,"sessions":[]}`)
+		case strings.Contains(sql, "INSERT INTO orders") && strings.Contains(sql, "UPDATE slots SET taken"):
+			write()
+			return cell(h.hold)
+		case strings.Contains(sql, "total_cents = 0 RETURNING"):
+			write()
+			return cell(`true`)
 		case strings.Contains(sql, "FROM ticket_types WHERE event_id"):
 			return cell(h.types)
 		case strings.Contains(sql, "FROM fields"):
@@ -87,6 +109,11 @@ func newRSVPHost(t *testing.T) *rsvpHost {
 				return cell(`null`)
 			}
 			return cell(`9`)
+		case strings.Contains(sql, "o.slot_id = $1 AND lower(o.email)"):
+			if h.booked == "" {
+				return cell(`0`)
+			}
+			return cell(h.booked)
 		case strings.Contains(sql, "FROM orders o WHERE"):
 			return cell(twoTickets)
 		case strings.Contains(sql, "FROM waitlist w JOIN"):
@@ -466,5 +493,40 @@ func TestTokenShowsPrices(t *testing.T) {
 	}
 	if b.Types[0].PriceText != "Free" || b.Types[1].Price != 2500 || b.Types[1].PriceText != "25.00 USD" || b.Types[1].Waitlist {
 		t.Errorf("types = %+v", b.Types)
+	}
+}
+
+func TestTokenShowsSlotFields(t *testing.T) {
+	h := newRSVPHost(t)
+	h.types = `[{"id":5,"event_id":"e1","name":"Family","capacity":10,"taken":0,"on_sale":true,"seats_each":4},
+{"id":6,"event_id":"e1","name":"Private","capacity":1,"taken":0,"on_sale":true,"whole_slot":true,"price_cents":29000},
+{"id":7,"event_id":"e1","name":"Plain","capacity":10,"taken":0,"on_sale":true}]`
+	r := publicGet(t, "/token", nil, map[string][]string{"event": {"e1"}})
+	var b struct{ Types []map[string]any }
+	if err := json.Unmarshal([]byte(r.Body), &b); err != nil || len(b.Types) != 3 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	want := []struct {
+		each  float64
+		whole bool
+	}{{4, false}, {1, true}, {1, false}}
+	for i, w := range want {
+		each, ok1 := b.Types[i]["seats_each"].(float64)
+		whole, ok2 := b.Types[i]["whole_slot"].(bool)
+		if !ok1 || !ok2 || each != w.each || whole != w.whole {
+			t.Errorf("type %d = %v", i, b.Types[i])
+		}
+	}
+}
+
+func TestRSVPOnAScheduledEntryNeedsATime(t *testing.T) {
+	h := newRSVPHost(t)
+	h.sched = `true`
+	code, body := rsvpJSON(t, h, map[string]any{"items": items(5, 1)})
+	if code != 409 || body["error"] != "slot_required" {
+		t.Fatalf("%d %v", code, body)
+	}
+	if len(h.wrote("INSERT INTO orders")) != 0 {
+		t.Error("a plain reservation was written")
 	}
 }

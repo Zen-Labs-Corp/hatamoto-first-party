@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func slotCart() holdIn {
+func slotHoldCart() holdIn {
 	return holdIn{
 		EventID: "e1", Buyer: orderIn{Name: "Ana", Email: "ana@example.com"},
 		Q:        quote{Lines: []cartLine{{Type: 5, Name: "Adult", Qty: 2, Unit: 1000}}, Subtotal: 2000, Total: 2000, Currency: "USD"},
@@ -17,7 +17,7 @@ func slotCart() holdIn {
 
 func TestHoldSlotIsOneGuardedStatement(t *testing.T) {
 	h := newHoldHost(t)
-	res, err := holdSlot(slotCart())
+	res, err := holdSlot(slotHoldCart())
 	if err != nil || res.OrderID == nil || *res.OrderID != 77 {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -50,7 +50,7 @@ func TestHoldSlotIsOneGuardedStatement(t *testing.T) {
 func TestHoldSlotWindowAndDecoding(t *testing.T) {
 	h := newHoldHost(t)
 	h.hold = `{"order_id":null,"full":null,"changed":null,"coupon_gone":false,"slot_full":true,"slot_closed":true,"party":true}`
-	in := slotCart()
+	in := slotHoldCart()
 	in.WindowDays = 30
 	res, err := holdSlot(in)
 	if err != nil || res.OrderID != nil || !res.SlotFull || !res.SlotClosed || !res.Party || res.Full == nil || res.Changed == nil {
@@ -63,12 +63,12 @@ func TestHoldSlotWindowAndDecoding(t *testing.T) {
 
 func TestHoldSlotNeedsASlotAndNoSeats(t *testing.T) {
 	h := newHoldHost(t)
-	in := slotCart()
+	in := slotHoldCart()
 	in.SlotID = 0
 	if _, err := holdSlot(in); err == nil {
 		t.Error("no slot must fail")
 	}
-	in = slotCart()
+	in = slotHoldCart()
 	in.HoldCode = "hc"
 	if _, err := holdSlot(in); err == nil {
 		t.Error("a seat hold code must fail")
@@ -140,4 +140,16 @@ func TestPGHoldShareRefusalHasReason(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 	f.taken(t, 20)
+}
+
+// Real Postgres: 12 places on an empty time of 14 are held (the share cap
+// looks at other people's holds, not at the cart's own size).
+func TestPGHoldShareIgnoresOwnSize(t *testing.T) {
+	d := needPG(t)
+	f := slotFixture(t, d, 14, familyType)
+	res, err := holdSlot(f.cart(f.slotID, "a", "stripe", item{"family", 3}))
+	if err != nil || res.OrderID == nil || res.SlotFull {
+		t.Fatalf("%+v %v", res, err)
+	}
+	f.taken(t, 12)
 }

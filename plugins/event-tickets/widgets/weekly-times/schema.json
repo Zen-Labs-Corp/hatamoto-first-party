@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "x-hm": {
+    "label": "Weekly times",
+    "hint": "The weekly line of this page's times, for example Daily 18:00",
+    "children": true,
+    "seed": [
+      {
+        "t": "text",
+        "b": {
+          "text": "ext.event-tickets.times"
+        }
+      }
+    ]
+  },
+  "properties": {
+    "label": {
+      "type": "string",
+      "maxLength": 40
+    }
+  }
+}
