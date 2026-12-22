@@ -158,6 +158,7 @@ func TestManifest(t *testing.T) {
 		{"GET", "/slots/{entry}", true}, {"GET", "/ticket/{token}/event.ics", true},
 		{"GET", "/admin/schedules", false}, {"POST", "/admin/schedules", false}, {"GET", "/admin/entries", false},
 		{"GET", "/admin/times", false}, {"GET", "/admin/times/{id}", false},
+		{"POST", "/admin/times", false}, {"POST", "/admin/times/{id}", false},
 	}
 	// Refund, order cancel, coupon changes and bundle rules move or give away money: the owner only (the handlers check again).
 	ownerOnly := map[string]bool{"/admin/orders/{id}/refund": true, "/admin/orders/{id}/cancel": true,

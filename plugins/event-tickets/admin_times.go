@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -204,4 +205,136 @@ func serveTime(u *sdk.HTTPUser, rawID string) sdk.HTTPResponse {
 		reply["refund_cents"], reply["currency"], reply["providers"] = d.RefundCents, loadSettings().Currency, d.Providers
 	}
 	return jsonReply(http.StatusOK, reply)
+}
+
+type addTimeBody struct {
+	Entry    string `json:"entry"`
+	Date     string `json:"date"` // YYYY-MM-DD, in the entry's zone
+	Time     string `json:"time"` // HH:MM
+	Duration int    `json:"duration_minutes"`
+	Capacity int    `json:"capacity"`
+}
+
+// serveAddTime answers POST /admin/times: one extra time of an entry, outside
+// any schedule. The clock is read in the zone of the entry's first schedule,
+// else the entry's time zone, else UTC.
+func serveAddTime(r sdk.HTTPRequest) sdk.HTTPResponse {
+	if r.User == nil {
+		return forbidden()
+	}
+	var b addTimeBody
+	if msg := decodeBody(r, &b); msg != "" {
+		return failReply(http.StatusBadRequest, msg)
+	}
+	day, err := time.Parse(dateLayout, b.Date)
+	if !idOK(b.Entry) || err != nil || !clockRe.MatchString(b.Time) || b.Duration < 1 || b.Duration > 1440 || b.Capacity < 1 || b.Capacity > 100000 {
+		return failReply(http.StatusBadRequest, "bad request")
+	}
+	e, ok, err := readAnyEntry(b.Entry)
+	if err != nil {
+		return unavailable()
+	}
+	if !ok {
+		return failReply(http.StatusNotFound, "not found")
+	}
+	var tz string
+	if err := dbJSON(`SELECT coalesce((SELECT to_jsonb(time_zone) FROM schedules WHERE entity_id = $1 ORDER BY id LIMIT 1), '""'::jsonb)`, &tz, b.Entry); err != nil {
+		return unavailable()
+	}
+	loc := slotZone(slotFacts{TZ: tz}, e)
+	var hh, mm int
+	_, _ = fmt.Sscanf(b.Time, "%d:%d", &hh, &mm)
+	starts := time.Date(day.Year(), day.Month(), day.Day(), hh, mm, 0, 0, loc)
+	if !starts.After(time.Now()) {
+		return failReply(http.StatusUnprocessableEntity, "pick a time in the future")
+	}
+	var id *int64
+	if err := dbJSON(`WITH i AS (INSERT INTO slots (entity_id, schedule_id, starts_at, ends_at, capacity) VALUES ($1, NULL, $2::timestamptz, $3::timestamptz, $4)
+ ON CONFLICT (entity_id, starts_at) DO NOTHING RETURNING id)
+SELECT coalesce((SELECT to_jsonb(id) FROM i), 'null'::jsonb)`, &id, b.Entry, starts.UTC().Format(time.RFC3339),
+		starts.Add(time.Duration(b.Duration)*time.Minute).UTC().Format(time.RFC3339), b.Capacity); err != nil {
+		return unavailable()
+	}
+	if id == nil {
+		return failReply(http.StatusConflict, "there is already a time then")
+	}
+	return jsonReply(http.StatusOK, map[string]any{"ok": true, "id": *id})
+}
+
+// timeEditBody is the body of POST /admin/times/{id}: one of a status or a size.
+type timeEditBody struct {
+	Status   *string `json:"status"`
+	Capacity *int    `json:"capacity"`
+}
+
+// serveEditTime answers POST /admin/times/{id}: close or reopen a time
+// (status) or change its size (capacity), one of the two per request.
+func serveEditTime(r sdk.HTTPRequest, rawID string) sdk.HTTPResponse {
+	if r.User == nil {
+		return forbidden()
+	}
+	id, ok := parseID(rawID)
+	if !ok {
+		return failReply(http.StatusBadRequest, "bad id")
+	}
+	var b timeEditBody
+	if msg := decodeBody(r, &b); msg != "" || (b.Status == nil) == (b.Capacity == nil) {
+		return failReply(http.StatusBadRequest, "bad request")
+	}
+	if b.Status != nil {
+		if *b.Status != "open" && *b.Status != "closed" {
+			return failReply(http.StatusBadRequest, "bad request")
+		}
+		return setTimeStatus(id, *b.Status)
+	}
+	if *b.Capacity < 1 || *b.Capacity > 100000 {
+		return failReply(http.StatusBadRequest, "bad request")
+	}
+	return setTimeCapacity(id, *b.Capacity)
+}
+
+// setTimeStatus closes a time to new bookings or opens it again. A cancelled
+// or finished time stays as it is.
+func setTimeStatus(id int64, status string) sdk.HTTPResponse {
+	n, err := dbExecN(`UPDATE slots SET status = $2 WHERE id = $1 AND status IN ('open','closed') AND ends_at > now()`, id, status)
+	if err != nil {
+		return unavailable()
+	}
+	if n == 0 {
+		var cur *string
+		if err := dbJSON(`SELECT coalesce((SELECT to_jsonb(status) FROM slots WHERE id = $1), 'null'::jsonb)`, &cur, id); err != nil {
+			return unavailable()
+		}
+		if cur == nil {
+			return failReply(http.StatusNotFound, "not found")
+		}
+		return failReply(http.StatusConflict, "this time is cancelled or over")
+	}
+	return jsonReply(http.StatusOK, map[string]any{"ok": true, "status": status})
+}
+
+// setTimeCapacity changes the size of one time. The size cannot go below the
+// places already taken (held places count); the guard is in the update itself.
+func setTimeCapacity(id int64, capacity int) sdk.HTTPResponse {
+	var res *struct {
+		OK       bool   `json:"ok"`
+		Capacity int    `json:"capacity"`
+		Booked   int    `json:"booked"`
+		Status   string `json:"status"`
+	}
+	if err := dbJSON(`WITH u AS (UPDATE slots SET capacity = $2 WHERE id = $1 AND status <> 'cancelled' AND taken <= $2 RETURNING capacity, taken)
+SELECT coalesce((SELECT jsonb_build_object('ok', true, 'capacity', capacity, 'booked', taken) FROM u),
+  (SELECT jsonb_build_object('ok', false, 'booked', taken, 'status', status) FROM slots WHERE id = $1), 'null'::jsonb)`, &res, id, capacity); err != nil {
+		return unavailable()
+	}
+	switch {
+	case res == nil:
+		return failReply(http.StatusNotFound, "not found")
+	case res.OK:
+		return jsonReply(http.StatusOK, map[string]any{"ok": true, "capacity": res.Capacity, "booked": res.Booked})
+	case res.Status == "cancelled":
+		return failReply(http.StatusConflict, "this time is cancelled")
+	}
+	return jsonReply(http.StatusConflict, map[string]any{"ok": false, "booked": res.Booked,
+		"error": fmt.Sprintf("%d places are booked; the size cannot be below that", res.Booked)})
 }

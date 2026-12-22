@@ -184,3 +184,166 @@ func TestTimeDetailErrors(t *testing.T) {
 		t.Errorf("an unpublished entry still shows its time: %d %v", code, body)
 	}
 }
+
+// editHost fakes the host for the routes that change a time.
+type editHost struct {
+	scheduleTZ string // the entry's first schedule zone
+	inserted   string // answer of the one-off insert: an id or null
+	updated    int64  // rows the status update changes
+	statusRead string // the status read after a refused update
+	capacity   string // answer of the guarded size update
+	calls      []call
+}
+
+func newEditHost(t *testing.T) *editHost {
+	h := &editHost{scheduleTZ: `""`, inserted: `31`, updated: 1, statusRead: `null`, capacity: `null`}
+	callHost = func(fn string, args, out any) error {
+		a, _ := args.(map[string]any)
+		sql, _ := a["sql"].(string)
+		ar, _ := a["args"].([]any)
+		h.calls = append(h.calls, call{fn, sql, ar})
+		cell := func(v string) error { return jsonInto(`{"rows":[[`+v+`]]}`, out) }
+		switch {
+		case fn == sdk.FnSettingsGet:
+			return jsonInto(`{}`, out)
+		case fn == sdk.FnEntitiesGet:
+			return jsonInto(`{"id":"e1","schema_slug":"page","name":"Harbour walk","status":"published","attributes":{"time_zone":"Europe/Paris"}}`, out)
+		case strings.Contains(sql, "SELECT to_jsonb(time_zone) FROM schedules"):
+			return cell(h.scheduleTZ)
+		case strings.HasPrefix(sql, "WITH i AS (INSERT INTO slots"):
+			return cell(h.inserted)
+		case strings.HasPrefix(sql, "UPDATE slots SET status"):
+			return jsonInto(`{"rows_affected":`+jsonText(h.updated)+`}`, out)
+		case strings.Contains(sql, "SELECT to_jsonb(status) FROM slots"):
+			return cell(h.statusRead)
+		case strings.HasPrefix(sql, "WITH u AS (UPDATE slots SET capacity"):
+			return cell(h.capacity)
+		}
+		t.Errorf("unexpected host call %q %q", fn, sql)
+		return nil
+	}
+	return h
+}
+
+func (h *editHost) sql(prefix string) *call {
+	for i, c := range h.calls {
+		if strings.HasPrefix(c.sql, prefix) {
+			return &h.calls[i]
+		}
+	}
+	return nil
+}
+
+func TestTimeCapacity(t *testing.T) {
+	h := newEditHost(t)
+	h.capacity = `{"ok":false,"booked":6,"status":"open"}`
+	code, body := post(t, "/admin/times/{id}", "7", editor, `{"capacity":5}`)
+	if code != 409 || body["booked"] != float64(6) || !strings.Contains(body["error"].(string), "6 places are booked") {
+		t.Errorf("below the booked places: %d %v", code, body)
+	}
+	c := h.sql("WITH u AS (UPDATE slots SET capacity")
+	if c == nil || !strings.Contains(c.sql, "taken <= $2") || !strings.Contains(c.sql, "status <> 'cancelled'") {
+		t.Fatalf("the guard sits in the update: %+v", c)
+	}
+	h.capacity = `{"ok":true,"capacity":6,"booked":6}`
+	if code, body := post(t, "/admin/times/{id}", "7", editor, `{"capacity":6}`); code != 200 || body["capacity"] != float64(6) {
+		t.Errorf("at the booked places: %d %v", code, body)
+	}
+	h.capacity = `{"ok":false,"booked":0,"status":"cancelled"}`
+	if code, body := post(t, "/admin/times/{id}", "7", editor, `{"capacity":6}`); code != 409 || body["error"] != "this time is cancelled" {
+		t.Errorf("cancelled: %d %v", code, body)
+	}
+	h.capacity = `null`
+	if code, _ := post(t, "/admin/times/{id}", "7", editor, `{"capacity":6}`); code != 404 {
+		t.Errorf("missing: %d", code)
+	}
+	for _, b := range []string{`{"capacity":0}`, `{"capacity":100001}`, `{"capacity":1,"x":1}`, `{}`, `{"capacity":3,"status":"closed"}`} {
+		if code, _ := post(t, "/admin/times/{id}", "7", editor, b); code != 400 {
+			t.Errorf("%s: %d", b, code)
+		}
+	}
+	if code, _ := post(t, "/admin/times/{id}", "0", editor, `{"capacity":3}`); code != 400 {
+		t.Errorf("bad id: %d", code)
+	}
+}
+
+func TestTimeStatus(t *testing.T) {
+	h := newEditHost(t)
+	if code, body := post(t, "/admin/times/{id}", "7", editor, `{"status":"closed"}`); code != 200 || body["status"] != "closed" {
+		t.Fatalf("%d %v", code, body)
+	}
+	c := h.sql("UPDATE slots SET status")
+	if c == nil || !strings.Contains(c.sql, "status IN ('open','closed')") || !strings.Contains(c.sql, "ends_at > now()") {
+		t.Errorf("only an open or closed, unfinished time changes: %+v", c)
+	}
+	h.updated, h.statusRead = 0, `"cancelled"`
+	if code, body := post(t, "/admin/times/{id}", "7", editor, `{"status":"open"}`); code != 409 || body["error"] != "this time is cancelled or over" {
+		t.Errorf("cancelled: %d %v", code, body)
+	}
+	h.statusRead = `null`
+	if code, _ := post(t, "/admin/times/{id}", "7", editor, `{"status":"open"}`); code != 404 {
+		t.Errorf("missing: %d", code)
+	}
+	for _, b := range []string{`{"status":"cancelled"}`, `{"status":""}`, `{}`, `{"status":"open","x":1}`} {
+		if code, _ := post(t, "/admin/times/{id}", "7", editor, b); code != 400 {
+			t.Errorf("%s: %d", b, code)
+		}
+	}
+}
+
+func TestAddTime(t *testing.T) {
+	h := newEditHost(t)
+	body := `{"entry":"e1","date":"2037-01-15","time":"18:00","duration_minutes":90,"capacity":8}`
+	if code, b := post(t, "/admin/times", "", editor, body); code != 200 || b["id"] != float64(31) {
+		t.Fatalf("%d %v", code, b)
+	}
+	// no schedule: the entry's own zone (Paris, UTC+1 in winter)
+	c := h.sql("WITH i AS (INSERT INTO slots")
+	if c.args[1] != "2037-01-15T17:00:00Z" || c.args[2] != "2037-01-15T18:30:00Z" || !strings.Contains(c.sql, "ON CONFLICT (entity_id, starts_at) DO NOTHING") {
+		t.Errorf("one-off %v", c.args)
+	}
+	h.scheduleTZ = `"Europe/Lisbon"`
+	h.calls = nil
+	if code, _ := post(t, "/admin/times", "", editor, body); code != 200 {
+		t.Fatal(code)
+	}
+	if got := h.sql("WITH i AS (INSERT INTO slots").args[1]; got != "2037-01-15T18:00:00Z" {
+		t.Errorf("the first schedule's zone wins: %v", got)
+	}
+	h.scheduleTZ = `"Europe/Lisbon"`
+	if code, _ := post(t, "/admin/times", "", editor, strings.Replace(body, "2037-01-15", "2037-07-15", 1)); code != 200 {
+		t.Fatal(code)
+	}
+	h.calls = nil
+	post(t, "/admin/times", "", editor, strings.Replace(body, "2037-01-15", "2037-07-15", 1))
+	if got := h.sql("WITH i AS (INSERT INTO slots").args[1]; got != "2037-07-15T17:00:00Z" {
+		t.Errorf("summer in Lisbon: %v", got)
+	}
+}
+
+func TestAddTimeRefusals(t *testing.T) {
+	h := newEditHost(t)
+	h.inserted = `null`
+	body := `{"entry":"e1","date":"2037-01-15","time":"18:00","duration_minutes":90,"capacity":8}`
+	if code, b := post(t, "/admin/times", "", editor, body); code != 409 || b["error"] != "there is already a time then" {
+		t.Errorf("duplicate: %d %v", code, b)
+	}
+	if code, b := post(t, "/admin/times", "", editor, strings.Replace(body, "2037", "2020", 1)); code != 422 || b["error"] != "pick a time in the future" {
+		t.Errorf("past: %d %v", code, b)
+	}
+	for name, mut := range map[string][2]string{
+		"bad date":      {"2037-01-15", "15/01/2037"},
+		"24:00":         {"18:00", "24:00"},
+		"length 0":      {`"duration_minutes":90`, `"duration_minutes":0`},
+		"size 0":        {`"capacity":8`, `"capacity":0`},
+		"bad entry":     {`"e1"`, `"a b"`},
+		"unknown field": {`"capacity":8`, `"capacity":8,"x":1`},
+	} {
+		if code, _ := post(t, "/admin/times", "", editor, strings.Replace(body, mut[0], mut[1], 1)); code != 400 {
+			t.Errorf("%s: %d", name, code)
+		}
+	}
+	if code, _ := post(t, "/admin/times", "", nil, body); code != 403 {
+		t.Errorf("no user: %d", code)
+	}
+}

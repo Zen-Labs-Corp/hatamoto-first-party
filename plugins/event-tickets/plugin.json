@@ -91,7 +91,9 @@
     { "method": "POST", "path": "/admin/schedules", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/admin/entries", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/admin/times", "roles": ["owner", "editor"] },
-    { "method": "GET", "path": "/admin/times/{id}", "roles": ["owner", "editor"] }
+    { "method": "GET", "path": "/admin/times/{id}", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/times", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/times/{id}", "roles": ["owner", "editor"] }
   ],
   "cron": [
     { "name": "mail", "every": "5m" },
