@@ -135,3 +135,86 @@ Names event-tickets 0.6.0 already uses. A new name never reuses one of them.
 | `attrs.venue_name` | entry attribute | 0.6.0 |  |
 | `attrs.venue_address` | entry attribute | 0.6.0 |  |
 | `attrs.venue_city` | entry attribute | 0.6.0 |  |
+
+## 3. Tables
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `schedules` | weekly pattern of times of one entry | event-tickets-slots |  |
+| `slots` | one bookable time; also one-off times with `schedule_id` null | event-tickets-slots |  |
+| `slot_types` | which of the entry's ticket types a slot sells; no rows means all types | event-tickets-slots |  |
+
+## 4. Columns
+
+Value is the SQL type and constraint. All of it ships in `007_slots.sql`.
+
+### 4.1 schedules
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `schedules.id` | bigserial PRIMARY KEY | event-tickets-slots |  |
+| `schedules.entity_id` | text NOT NULL | event-tickets-slots | the scheduled entry, any content type, for example a `page` |
+| `schedules.starts_on` | date NOT NULL | event-tickets-slots |  |
+| `schedules.ends_on` | date NULL | event-tickets-slots | null is open-ended; slots are made up to `slot_window_days` ahead |
+| `schedules.weekdays` | smallint[] | event-tickets-slots | ISO 1-7, Monday is 1 |
+| `schedules.times` | jsonb array of objects with `at` as HH:MM and an optional `weekdays` list | event-tickets-slots | `weekdays` narrows that one time (a Saturday-only extra time); at most 48 times a day |
+| `schedules.duration_minutes` | int, 1 to 1440 | event-tickets-slots |  |
+| `schedules.capacity` | int, 1 to 100000 | event-tickets-slots | places per time |
+| `schedules.closed_dates` | date[] | event-tickets-slots | no times on these days |
+| `schedules.time_zone` | text, IANA name | event-tickets-slots | the editor prefills it from the browser |
+| `schedules.notice_hours` | int >= 0, default 0 | event-tickets-slots | booking closes this long before the start |
+| `schedules.min_party` | int >= 1, default 1 | event-tickets-slots |  |
+| `schedules.max_party` | int NULL | event-tickets-slots | null means the plugin's per-booking cap of 10 tickets |
+| `schedules.min_guests` | int NULL | event-tickets-slots | null means no minimum |
+| `schedules.decide_hours` | int NULL | event-tickets-slots | when the minimum is judged, in hours before the start |
+
+### 4.2 slots
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `slots.id` | bigserial PRIMARY KEY | event-tickets-slots |  |
+| `slots.entity_id` | text NOT NULL | event-tickets-slots |  |
+| `slots.schedule_id` | bigint NULL REFERENCES schedules | event-tickets-slots | null is a one-off time |
+| `slots.starts_at` | timestamptz NOT NULL | event-tickets-slots | UNIQUE (`entity_id`, `starts_at`) |
+| `slots.ends_at` | timestamptz NOT NULL | event-tickets-slots |  |
+| `slots.capacity` | int | event-tickets-slots | places in this time |
+| `slots.taken` | int >= 0, `taken <= capacity` | event-tickets-slots |  |
+| `slots.status` | text: open, closed or cancelled | event-tickets-slots |  |
+| `slots.cancel_reason` | text NULL | event-tickets-slots | owner-typed, shown in the `slot-cancelled` mail; no personal data |
+| `slots.alerted_at` | timestamptz NULL | event-tickets-slots | the minimum alert went out; once per slot |
+
+### 4.3 slot_types
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `slot_types.slot_id` | bigint REFERENCES slots ON DELETE CASCADE | event-tickets-slots | PRIMARY KEY (`slot_id`, `type_id`), nothing else |
+| `slot_types.type_id` | bigint REFERENCES ticket_types | event-tickets-slots |  |
+
+### 4.4 Changed 0.6.0 tables
+
+All are ALTER TABLE ADD COLUMN.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `ticket_types.seats_each` | int NOT NULL default 1, 1 to 100 | event-tickets-slots | places one ticket takes, for example a family ticket of 4; not seating |
+| `ticket_types.whole_slot` | boolean NOT NULL default false | event-tickets-slots | one ticket books the whole time at its fixed price; only sold while `slots.taken` is 0 and takes all of `slots.capacity` |
+| `orders.slot_id` | bigint NULL REFERENCES slots | event-tickets-slots |  |
+| `attendees.slot_id` | bigint NULL REFERENCES slots | event-tickets-slots |  |
+| `orders.manage_hash` | hex SHA-256 of the manage token, text NULL UNIQUE | event-tickets-manage | token: 32 random bytes as 64 lowercase hex (`^[0-9a-f]{64}$`), unlike the signed `<32 hex>.<32 hex>` tokens so neither parses as the other; same rate limits as `GET /ticket/{token}`; null until a link was issued |
+
+## 5. Rules
+
+Name is a short rule label, Value is the rule.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `scheduled entry` | any published entity with a `schedules` row or a one-off `slots` row; it skips the `schema_slug` content-type filter and has an `events` row with `starts_at` null | event-tickets-slots | `settings.accepts` (plugin.go:87) and `readEvent` (events.go:73) are bypassed |
+| `slot open rule` | a time sells when `slots.status` is open, the entry is published, now is before `starts_at` minus `notice_hours`, `starts_at` is within `slot_window_days` of now, and `taken` plus places fits `capacity`; party size within `min_party` to `max_party` | event-tickets-slots | replaces the start check of `event.open` (events.go:195) for scheduled entries only |
+| `slot pool` | places are the sum of quantity times `seats_each`; taken with one conditional UPDATE on the `slots` row; type `capacity` and `taken` are not consulted for slot sales | event-tickets-slots |  |
+| `plain events` | rows with `slot_id` null keep the 0.6.0 per-type pool and behaviour unchanged | event-tickets-slots |  |
+| `time zone` | a schedule's times are in `schedules.time_zone`; a one-off time uses the entry's first schedule (lowest `schedules.id`); an entry with no schedule uses `attrs.time_zone`, else UTC; mails, ticket and picker show times in that zone with its city | event-tickets-slots | for example "times in Lisbon time" |
+| `schedule edits` | editing a schedule never moves or deletes a slot that has bookings; such slots are listed for the owner | event-tickets-slots-admin |  |
+| `minimum` | at `starts_at` minus `decide_hours`, if `taken` is below `min_guests`, one `min-guests` alert goes to the owner and sets `alerted_at`; it never cancels by itself | event-tickets-slots |  |
+| `move price` | all times of an entry share its ticket types and prices, so a move never changes the price | event-tickets-slots |  |
+| `seating` | seating maps are not used on scheduled entries; `ticket_types.section_id` stays null there | event-tickets-slots |  |
+| `retention` | slot and schedule rows hold no personal data; attendee data keeps `retention_months`; card data never reaches the site | event-tickets-slots |  |
