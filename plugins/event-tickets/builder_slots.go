@@ -232,7 +232,9 @@ func weeklyText(ws []weekly) string {
 	return capString(strings.Join(lines, "; "))
 }
 
-const entriesListSize = 200 // first page of the content type, no paging
+// A small page: at most 48 items are shown, and a large page of entries with
+// rich documents can pass the host's result cap.
+const entriesListSize = 50
 
 // entriesSQL reads, for the scheduled ones of the ids in $1 (a JSON array),
 // the live schedules, the lowest price of the types on sale and the next
@@ -272,7 +274,7 @@ func entriesItems(typ string, limit int) ([]sdk.BuilderDataItem, error) {
 	err := callHost(sdk.FnEntitiesList, map[string]any{"schema_slug": typ, "status": "published", "limit": entriesListSize}, &list)
 	if err != nil {
 		var he *sdk.HostError
-		if errors.As(err, &he) && he.Code == sdk.ErrNotFound {
+		if errors.As(err, &he) && (he.Code == sdk.ErrNotFound || he.Code == sdk.ErrInvalidArgument) { // no such type, or a page too large
 			return nil, nil
 		}
 		return nil, err

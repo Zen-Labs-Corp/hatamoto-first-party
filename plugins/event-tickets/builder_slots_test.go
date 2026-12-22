@@ -343,3 +343,28 @@ func TestEntriesDBErrorFailsTheFilter(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// The entries list asks for a small page, and a page the host refuses as too
+// large is no items rather than a failed filter.
+func TestEntriesSmallPageAndInvalidArgumentIsNoItems(t *testing.T) {
+	var limit any
+	newNextHost(t, &nextHost{})
+	callHost = func(fn string, args, out any) error {
+		switch fn {
+		case sdk.FnSettingsGet:
+			return jsonInto(`{"currency":"EUR"}`, out)
+		case sdk.FnEntitiesList:
+			limit = args.(map[string]any)["limit"]
+			return &sdk.HostError{Code: sdk.ErrInvalidArgument}
+		}
+		t.Fatalf("unexpected host call %s", fn)
+		return nil
+	}
+	items, err := entriesItems("tour", 48)
+	if err != nil || len(items) != 0 {
+		t.Errorf("items = %+v, err %v", items, err)
+	}
+	if limit != 50 {
+		t.Errorf("limit = %v, want 50", limit)
+	}
+}
