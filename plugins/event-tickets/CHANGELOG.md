@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Guests manage their booking: the confirmation carries a link (when you set an online cancel window) to cancel, refunded in full through Stripe or PayPal or not refunded as you choose, or to move to another time of the same entry with room; each change is mailed to the guest and kept in a log.
 - Times tab: schedules per entry (season, days, start times, places, minimum and decision time, booking notice, party size, closed dates, time zone), a week board of every time (booked of places, closed, full, below minimum), one-off times, close and reopen, change the size (never below what is booked), cancel a time (owner only) with a reason: new bookings stop at once, every paid order is refunded through Stripe or PayPal and every guest mailed with a link to pick another time, within minutes; attendees, check-in and the CSV (new `time` column) per time.
 - Times: schedules make bookable times with their own capacity, booked per time, with reminder and thank-you mails per time (shown in the schedule's zone) and a below-minimum alert to the owner.
 - Book a time: a picker for any entry with times (days with places, times, party, private booking), a no-JavaScript list of the next 14 days, Weekly times and Next times sources, entries list source, and confirmation, ticket page, calendar file, reminder and thank-you per time with the meeting point.
