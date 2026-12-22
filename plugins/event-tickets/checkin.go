@@ -91,7 +91,10 @@ func serveCheckinState(u *sdk.HTTPUser, eventID string, query map[string][]strin
 		Checked int `json:"checked"`
 		Total   int `json:"total"`
 	}
-	slot := slotFilter(query)
+	slot, ok := slotFilter(query)
+	if !ok {
+		return failReply(http.StatusBadRequest, "bad time")
+	}
 	err := dbJSON(`SELECT jsonb_build_object('checked', count(*) FILTER (WHERE checked_in_at IS NOT NULL), 'total', count(*))
 FROM attendees WHERE event_id = $1 AND status = 'active' AND ($2::bigint = 0 OR slot_id = $2)`, &counts, eventID, slot)
 	if err != nil {

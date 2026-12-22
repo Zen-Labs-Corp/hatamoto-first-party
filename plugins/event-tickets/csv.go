@@ -114,7 +114,10 @@ func serveAttendeesCSV(u *sdk.HTTPUser, eventID string, query map[string][]strin
 	if !idOK(eventID) {
 		return failReply(http.StatusBadRequest, "bad id")
 	}
-	slot := slotFilter(query)
+	slot, ok := slotFilter(query)
+	if !ok {
+		return failReply(http.StatusBadRequest, "bad time")
+	}
 	fields, err := listFields(eventID)
 	if err != nil {
 		return unavailable()

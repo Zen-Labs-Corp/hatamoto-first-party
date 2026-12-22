@@ -43,7 +43,10 @@ func serveAttendees(u *sdk.HTTPUser, eventID string, query map[string][]string) 
 		page = 1
 	}
 	offset := (page - 1) * attendeesPerPage
-	slot := slotFilter(query)
+	slot, ok := slotFilter(query)
+	if !ok {
+		return failReply(http.StatusBadRequest, "bad time")
+	}
 	attendees, waiting := []json.RawMessage{}, []json.RawMessage{}
 	err = dbJSON(`SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id), '[]'::jsonb) FROM (
 SELECT a.id, a.order_id, CASE WHEN o.anonymised_at IS NULL THEN o.name ELSE '(removed)' END AS name, o.email,
@@ -74,10 +77,15 @@ WHERE w.event_id = $1 ORDER BY w.id LIMIT $2 OFFSET $3) x`, &waiting, eventID, a
 	})
 }
 
-// slotFilter reads the slot query of the guest lists: a time id, 0 for every time.
-func slotFilter(query map[string][]string) int64 {
-	id, _ := parseID(queryValue(query["slot"]))
-	return id
+// slotFilter reads the slot query of the guest lists: a time id, 0 for every
+// time when it is absent or empty. A value that is not an id is ok = false,
+// so the caller refuses it rather than listing every time.
+func slotFilter(query map[string][]string) (id int64, ok bool) {
+	raw := queryValue(query["slot"])
+	if raw == "" {
+		return 0, true
+	}
+	return parseID(raw)
 }
 
 // entryTimes lists the times of an entry for a select: id and label in the

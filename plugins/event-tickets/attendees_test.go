@@ -384,10 +384,31 @@ func TestAttendeeListFiltersByTime(t *testing.T) {
 	}
 
 	h.sql = nil
-	get(t, "/admin/events/{id}/attendees", "e1", editor, map[string][]string{"slot": {"abc"}})
+	for _, bad := range []string{"abc", "0", "-1", "7x", "99999999999999999999"} {
+		q := map[string][]string{"slot": {bad}}
+		for _, path := range []string{"/admin/events/{id}/attendees", "/admin/events/{id}/checkin"} {
+			if code, _ := get(t, path, "e1", editor, q); code != 400 {
+				t.Errorf("%s slot=%s: %d, want 400", path, bad, code)
+			}
+		}
+		in, _ := json.Marshal(sdk.HTTPRequest{Method: "GET", Pattern: "/admin/events/{id}/attendees.csv", PathValues: map[string]string{"id": "e1"}, User: editor, Query: q})
+		out, err := guest.Handle(guest.HTTPExport, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var resp sdk.HTTPResponse
+		if err := json.Unmarshal(out, &resp); err != nil || resp.Status != 400 {
+			t.Errorf("csv slot=%s: %d %v", bad, resp.Status, err)
+		}
+	}
+	for _, c := range h.sql {
+		t.Errorf("a refused slot reached the database: %q", c.sql)
+	}
+	h.sql = nil
+	get(t, "/admin/events/{id}/attendees", "e1", editor, map[string][]string{"slot": {""}})
 	for _, c := range h.sql {
 		if strings.Contains(c.sql, "a.event_id = $1") && !same(c.args[3], 0) {
-			t.Errorf("slot=abc args %v", c.args)
+			t.Errorf("empty slot args %v", c.args)
 		}
 	}
 	if h.saw("SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id)") < 2 {
