@@ -339,7 +339,200 @@
       }
     }
   ],
-  "pages": [],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "hero",
+          "props": {
+            "headline": "Walks and tours with local guides",
+            "subheadline": "<p>Small groups, set departure times, booking online in a minute. Replace this text with your own.</p>",
+            "primaryCta": "See our tours",
+            "ctaUrl": "/tours",
+            "secondaryCta": "Private tours",
+            "secondaryCtaUrl": "/private-tours"
+          }
+        },
+        {
+          "type": "tour_cards",
+          "props": {
+            "heading": "Our tours",
+            "linkLabel": "See all tours",
+            "linkUrl": "/tours",
+            "limit": 6
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        },
+        {
+          "type": "guide_cards",
+          "props": {
+            "heading": "Meet the guides",
+            "linkLabel": "All guides",
+            "linkUrl": "/guides",
+            "limit": 6
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Private tours",
+            "body": "<p>Coming with a group, a family or your company? We run any of our tours just for you, on a date that suits you. <a href=\"/private-tours\">Ask about a private tour</a>. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Before you book",
+            "body": "<p>Read the <a href=\"/faq\">questions we get most</a>, see where each tour starts on the <a href=\"/meeting-points\">meeting points</a> page, and check the <a href=\"/cancellation-policy\">cancellation policy</a>. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "private-tours",
+      "name": "Private tours",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Tours just for your group",
+            "body": "<p>Any of our tours can run privately for your group, family or company, at a time that suits you. Tell us the tour you like, the date you have in mind and how many of you there will be, and we will come back with what is possible. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Ask for a date",
+            "body": "<p>Use the form below or <a href=\"/contact\">contact us</a>. Add your enquiry form here (Forms, with form-alerts to send each enquiry to your team chat). Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "reviews",
+      "name": "Reviews",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "What our guests say",
+            "body": "<p>Ratings and quotes from people who joined one of our tours. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "reviews",
+          "props": {}
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About us",
+            "body": "<p>Tell guests who you are: how the tours started, who guides them and what makes your way of showing the place different. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Frequently asked questions",
+            "body": "<h3>Where do we meet?</h3><p>Each tour page names its meeting point, and the booking email repeats it with directions. All of them are also on the <a href=\"/meeting-points\">meeting points</a> page.</p><h3>Can I cancel or change my booking?</h3><p>Yes, with the manage link in your confirmation email. See the <a href=\"/cancellation-policy\">cancellation policy</a> for the deadline.</p><h3>What if it rains?</h3><p>Say here which tours run in the rain and what happens when one is called off.</p><h3>Is the tour accessible?</h3><p>Each tour page lists what to expect on the way. Write here how guests can ask for help.</p><h3>Can children join?</h3><p>Each tour page shows the ages it suits. Write here how you treat children and families. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "meeting-points",
+      "name": "Meeting points",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Where we meet",
+            "body": "<p>Each tour page shows its own meeting point, and the booking email adds directions and a map link. List your meeting points here, with a short description of how to recognise your guide. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact us",
+            "body": "<p>Give a phone number, an email address and the hours you answer, and where your office is if guests can visit. Add your licence number here if the law of your country asks for it. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "booking-terms",
+      "name": "Booking terms",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Terms of booking",
+            "body": "<p><strong>Edit before publishing:</strong> this is starter text, not legal advice. Have it checked against the law of your country and what you really offer.</p><p>A booking is made when you pay and receive a confirmation email. Tours run in small groups at the set date and time. Please arrive at the meeting point a few minutes before the start. A guest who arrives late may not be able to join, and the price is not refunded. We may change the route or cancel a tour for safety or weather, and if we cancel we refund the full price or offer another date. Say here what guests must do to take part (fitness, age, equipment) and what you are not responsible for.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "cancellation-policy",
+      "name": "Cancellation policy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Cancelling or changing a booking",
+            "body": "<p><strong>Edit before publishing:</strong> this is starter text, not legal advice. Set the cancellation window in the booking settings and write the same window here.</p><p>Tours booked for a set date and time are leisure services for a specific date. In the EU this means the 14-day right of withdrawal does not apply (Consumer Rights Directive 2011/83/EU, Article 16(l)). Our own rules apply instead.</p><p>Free cancellation up to [24] hours before the start. After that the price is not refunded. You can cancel or move your booking to another time with the manage link in your confirmation email. If we cancel a tour, we refund the full price.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Privacy notice",
+            "body": "<p><strong>Edit before publishing:</strong> this is starter text, not legal advice. Write the notice for your own business.</p><p>When you book we keep your name, your email address and your answers to the booking questions, to run the tour and to send you the confirmation. We erase these details after the number of months set in the booking settings (24 by default). Card data stays with Stripe or PayPal: this site never receives or stores it. The reviews on this site are public Google and Trustpilot reviews. Say here who you are, how people can ask to see or erase their data, and which cookies you use.</p>"
+          }
+        }
+      ]
+    }
+  ],
   "menus": [
     {
       "location": "header",
