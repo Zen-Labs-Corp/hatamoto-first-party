@@ -1071,11 +1071,11 @@ async function refreshCheckin() {
   $("#ck-matches").replaceChildren(...list.map(matchRow));
 }
 
-// timeSummary is "13 of 14 booked · 9 checked in · minimum 4 reached" for the
-// time chosen on the Check-in tab, or "" when none is.
+// timeSummary is "Sat 10 Apr 2027, 18:00 · 13 of 14 booked · 9 checked in ·
+// minimum 4 reached" for the time chosen on the Check-in tab, or "" when none is.
 function timeSummary(t, checked) {
   if (!t) return "";
-  let s = `${t.booked} of ${t.capacity} booked · ${checked} checked in`;
+  let s = `${t.label ? `${t.label} · ` : ""}${t.booked} of ${t.capacity} booked · ${checked} checked in`;
   if (t.min_guests) s += t.min_reached ? ` · minimum ${t.min_guests} reached` : ` · below minimum ${t.min_guests}`;
   return s;
 }

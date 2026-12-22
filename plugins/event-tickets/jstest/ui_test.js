@@ -558,6 +558,7 @@ const quiet = (method, p) => reply(200, p.endsWith("/settings") ? {} : { events:
   assert.equal(api.timeSummary({ booked: 13, capacity: 14, min_guests: 4, min_reached: true }, 9), "13 of 14 booked · 9 checked in · minimum 4 reached");
   assert.equal(api.timeSummary({ booked: 2, capacity: 14, min_guests: 4, min_reached: false }, 0), "2 of 14 booked · 0 checked in · below minimum 4");
   assert.equal(api.timeSummary({ booked: 2, capacity: 14, min_guests: 0, min_reached: true }, 1), "2 of 14 booked · 1 checked in");
+  assert.equal(api.timeSummary({ label: "Sat 10 Apr 2027, 18:00", booked: 13, capacity: 14, min_guests: 4, min_reached: true }, 9), "Sat 10 Apr 2027, 18:00 · 13 of 14 booked · 9 checked in · minimum 4 reached");
   assert.equal(api.timeSummary(undefined, 1), "");
   {
     const ck = await load({ respond: (m, p) => (p.endsWith("/checkin") ? reply(200, { checked: 9, total: 14, matches: [], times: [{ id: 7, label: "Today · 18:00" }], time: { booked: 13, capacity: 14, min_guests: 4, min_reached: true } }) : quiet(m, p)) });
