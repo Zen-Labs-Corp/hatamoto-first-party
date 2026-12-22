@@ -367,8 +367,12 @@ func TestMaintainRetentionOfPaidState(t *testing.T) {
 		t.Errorf("payment events are deleted after 90 days: %+v", p)
 	}
 	q := h.first("DELETE FROM mail_queue")
-	if !strings.Contains(q.sql, "q.kind IN ('confirm', 'refund')") || !strings.Contains(q.sql, "q.kind NOT IN ('confirm', 'refund')") {
+	kinds := "('confirm', 'refund', 'booking_cancelled', 'booking_moved')"
+	if !strings.Contains(q.sql, "q.kind IN "+kinds) || !strings.Contains(q.sql, "q.kind NOT IN "+kinds) {
 		t.Errorf("a refund mail refers to an order, not a waitlist entry: %s", q.sql)
+	}
+	if u := h.first("UPDATE orders SET name = ''"); u == nil || !strings.Contains(u.sql, "manage_hash = NULL") {
+		t.Errorf("anonymising clears the manage link: %+v", u)
 	}
 	for _, c := range h.calls {
 		if len(c.args) == 2 && strings.HasPrefix(c.sql, "DELETE FROM") && (c.args[0] != 24 || c.args[1] != retainBatch) {

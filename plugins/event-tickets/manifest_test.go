@@ -137,7 +137,7 @@ func TestManifest(t *testing.T) {
 		{"GET", "/admin/events/{id}/attendees.csv", false}, {"POST", "/admin/attendees/{id}/resend", false},
 		{"POST", "/admin/attendees/{id}/cancel", false}, {"GET", "/admin/settings", false},
 		{"GET", "/token", true}, {"POST", "/rsvp", true},
-		{"GET", "/waitlist/{token}/claim", true}, {"GET", "/waitlist/{token}/leave", true},
+		{"GET", "/waitlist/{token}/{action}", true},
 		{"GET", "/ticket/{token}", true}, {"GET", "/ticket/{token}/qr.png", true},
 		{"POST", "/quote", true}, {"POST", "/checkout", true}, {"POST", "/stripe/webhook", true},
 		{"POST", "/paypal/webhook", true}, {"GET", "/return/{token}", true}, {"GET", "/cancel/{token}", true},
@@ -160,6 +160,7 @@ func TestManifest(t *testing.T) {
 		{"GET", "/admin/times", false}, {"GET", "/admin/times/{id}", false},
 		{"POST", "/admin/times", false}, {"POST", "/admin/times/{id}", false},
 		{"POST", "/admin/times/{id}/cancel", false},
+		{"GET", "/manage/{token}", true},
 	}
 	// Refund, order cancel, coupon changes and bundle rules move or give away money: the owner only (the handlers check again).
 	ownerOnly := map[string]bool{"/admin/orders/{id}/refund": true, "/admin/orders/{id}/cancel": true, "/admin/times/{id}/cancel": true,

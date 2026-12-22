@@ -154,7 +154,8 @@ WHERE t.id = x.id AND t.taken <> x.n AND t.touched_at < now() - interval '10 min
 
 // anonymise clears the personal data of orders past retention, deletes the
 // waitlist entries of those events and the queued mail that points at nothing
-// any more. The attendee rows stay: counts and ticket codes are not personal.
+// any more. The manage link dies with the order's personal data (its hash is
+// cleared) and the booking mails go with it. The attendee rows stay: counts and ticket codes are not personal.
 // Paid orders are anonymised like free ones and keep their amounts and provider
 // ids. Abandoned checkouts (a hold that lapsed or was cancelled, never paid) are
 // deleted after 7 days, only when nothing shows that money moved: no payment or
@@ -162,15 +163,15 @@ WHERE t.id = x.id AND t.taken <> x.n AND t.touched_at < now() - interval '10 min
 // deletes name $1 only to keep the call shape of the other steps.
 func anonymise(months int, over func() bool) {
 	steps := []string{
-		`UPDATE orders SET name = '', email = '', answers = '{}'::jsonb, anonymised_at = now()
+		`UPDATE orders SET name = '', email = '', answers = '{}'::jsonb, manage_hash = NULL, anonymised_at = now()
 WHERE id IN (SELECT o.id FROM orders o LEFT JOIN events e ON e.entity_id = o.event_id
   LEFT JOIN slots sl ON sl.id = o.slot_id
   WHERE o.anonymised_at IS NULL AND coalesce(sl.ends_at, coalesce(e.ends_at, e.starts_at, o.created_at)) < now() - make_interval(months => $1) LIMIT $2)`,
 		`DELETE FROM waitlist WHERE id IN (SELECT w.id FROM waitlist w LEFT JOIN events e ON e.entity_id = w.event_id
   WHERE coalesce(e.ends_at, e.starts_at, w.created_at) < now() - make_interval(months => $1) LIMIT $2)`,
 		`DELETE FROM mail_queue WHERE id IN (SELECT q.id FROM mail_queue q
-  WHERE (q.kind IN ('confirm', 'refund') AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.id = q.ref_id AND o.anonymised_at IS NULL))
-     OR (q.kind NOT IN ('confirm', 'refund') AND NOT EXISTS (SELECT 1 FROM waitlist w WHERE w.id = q.ref_id)) LIMIT $2)`,
+  WHERE (q.kind IN ('confirm', 'refund', 'booking_cancelled', 'booking_moved') AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.id = q.ref_id AND o.anonymised_at IS NULL))
+     OR (q.kind NOT IN ('confirm', 'refund', 'booking_cancelled', 'booking_moved') AND NOT EXISTS (SELECT 1 FROM waitlist w WHERE w.id = q.ref_id)) LIMIT $2)`,
 		`DELETE FROM orders WHERE id IN (SELECT id FROM orders
   WHERE status IN ('expired', 'cancelled') AND paid_at IS NULL AND provider IS NOT NULL
   AND payment_ref IS NULL AND problem IS NULL AND refunded_cents = 0

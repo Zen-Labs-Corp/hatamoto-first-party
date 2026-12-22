@@ -20,6 +20,15 @@ type pageData struct {
 	QR    template.URL
 	Code  string
 	Links []pageLink
+	// Blocks follow the links: a titled section with text and buttons. A block
+	// without a title is plain text or buttons.
+	Blocks []pageBlock
+}
+
+type pageBlock struct {
+	Title string
+	Lines []string
+	Links []pageLink
 }
 
 type pageFact struct{ Label, Value string }
@@ -36,6 +45,7 @@ h1{font-size:1.4rem;margin:0 0 12px}
 dl{margin:0 0 16px}dt{font-size:.8rem;text-transform:uppercase;color:#666;margin-top:8px}dd{margin:0}
 img{display:block;margin:16px auto;width:240px;height:240px}
 code{display:block;text-align:center;font-size:.95rem;letter-spacing:.04em}
+h2{font-size:1.1rem;margin:20px 0 4px}section p{margin:4px 0}
 a{color:#0b5fff}.btn{display:inline-block;margin:8px 8px 0 0;padding:8px 14px;border-radius:8px;background:#0b5fff;color:#fff;text-decoration:none}
 </style></head><body><main>
 <h1>{{.Title}}</h1>
@@ -44,6 +54,10 @@ a{color:#0b5fff}.btn{display:inline-block;margin:8px 8px 0 0;padding:8px 14px;bo
 {{end}}{{if .QR}}<img src="{{.QR}}" alt="QR code of this ticket" width="240" height="240">
 {{end}}{{if .Code}}<code>{{.Code}}</code>
 {{end}}{{range .Links}}<a class="btn" href="{{.Href}}">{{.Text}}</a>
+{{end}}{{range .Blocks}}<section>{{if .Title}}<h2>{{.Title}}</h2>
+{{end}}{{range .Lines}}<p>{{.}}</p>
+{{end}}{{range .Links}}<a class="btn" href="{{.Href}}">{{.Text}}</a>
+{{end}}</section>
 {{end}}</main></body></html>
 `))
 

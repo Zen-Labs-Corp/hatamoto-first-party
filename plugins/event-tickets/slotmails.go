@@ -133,7 +133,8 @@ func composeSlotAuto(s sendRow) (m outMail, ok bool, err error) {
 	if f != nil && found && origin == "" {
 		return outMail{}, false, nil
 	}
-	due := f != nil && found && f.Status != "cancelled"
+	// A guest who moved to another time gets no reminder for the old one.
+	due := f != nil && found && f.Status != "cancelled" && o.SlotID == s.RefID
 	if due && s.Kind == "thanks" {
 		due = !f.Ends.After(now())
 	} else if due {

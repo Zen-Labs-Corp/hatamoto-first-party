@@ -42,8 +42,7 @@
     { "method": "GET", "path": "/admin/settings", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/token", "public": true },
     { "method": "POST", "path": "/rsvp", "public": true },
-    { "method": "GET", "path": "/waitlist/{token}/claim", "public": true },
-    { "method": "GET", "path": "/waitlist/{token}/leave", "public": true },
+    { "method": "GET", "path": "/waitlist/{token}/{action}", "public": true },
     { "method": "GET", "path": "/ticket/{token}", "public": true },
     { "method": "GET", "path": "/ticket/{token}/qr.png", "public": true },
     { "method": "POST", "path": "/quote", "public": true },
@@ -93,7 +92,8 @@
     { "method": "GET", "path": "/admin/times/{id}", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/times", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/times/{id}", "roles": ["owner", "editor"] },
-    { "method": "POST", "path": "/admin/times/{id}/cancel", "roles": ["owner"] }
+    { "method": "POST", "path": "/admin/times/{id}/cancel", "roles": ["owner"] },
+    { "method": "GET", "path": "/manage/{token}", "public": true }
   ],
   "cron": [
     { "name": "mail", "every": "5m" },

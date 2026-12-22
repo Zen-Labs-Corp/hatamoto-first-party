@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,11 +20,18 @@ var freeType = typeSpec{"free", 0, 1, false}
 
 // pgRefunds stubs the providers on top of the Postgres harness and counts the
 // refund calls; the entry reads answer a published entry e-slot.
-type pgRefunds struct{ stripe, paypal int }
+type pgRefunds struct {
+	mu             sync.Mutex
+	stripe, paypal int
+}
 
-func stubProviders(t *testing.T, d *pgDB) *pgRefunds {
+func stubProviders(t *testing.T, d *pgDB) *pgRefunds { return stubProvidersWith(t, d, "") }
+
+// stubProvidersWith is stubProviders with more settings: extra is JSON members
+// that follow the provider keys, for example `,"cancel_hours":"1"`.
+func stubProvidersWith(t *testing.T, d *pgDB, extra string) *pgRefunds {
 	t.Helper()
-	d.install(t, `{"stripe_secret_key":"`+testStripeKey+`","paypal_client_id":"`+testPayPalClient+`","paypal_secret":"`+testPayPalSecret+`","paypal_sandbox":true}`)
+	d.install(t, `{"stripe_secret_key":"`+testStripeKey+`","paypal_client_id":"`+testPayPalClient+`","paypal_secret":"`+testPayPalSecret+`","paypal_sandbox":true`+extra+`}`)
 	inner, c := callHost, &pgRefunds{}
 	callHost = func(fn string, args, out any) error {
 		a, _ := args.(map[string]any)
@@ -36,10 +44,14 @@ func stubProviders(t *testing.T, d *pgDB) *pgRefunds {
 			case strings.HasSuffix(url, "/v1/oauth2/token"):
 				return jsonInto(`{"status":200,"body":`+jsonText(`{"access_token":"`+testPayPalToken+`","expires_in":32400}`)+`}`, out)
 			case strings.HasSuffix(url, "/v1/refunds"):
+				c.mu.Lock()
 				c.stripe++
+				c.mu.Unlock()
 				return jsonInto(`{"status":200,"body":`+jsonText(`{"id":"re_1"}`)+`}`, out)
 			case strings.HasSuffix(url, "/refund"):
+				c.mu.Lock()
 				c.paypal++
+				c.mu.Unlock()
 				return jsonInto(`{"status":201,"body":`+jsonText(`{"id":"RF1","status":"COMPLETED"}`)+`}`, out)
 			}
 			return fmt.Errorf("unexpected fetch %s", url)

@@ -52,8 +52,7 @@ Names event-tickets 0.6.0 already uses. A new name never reuses one of them.
 |---|---|---|---|
 | `GET /token` | public route | 0.6.0 |  |
 | `POST /rsvp` | public route | 0.6.0 |  |
-| `GET /waitlist/{token}/claim` | public route | 0.6.0 |  |
-| `GET /waitlist/{token}/leave` | public route | 0.6.0 |  |
+| `GET /waitlist/{token}/{action}` | public route | 0.6.0 | `action` is `claim` or `leave` |
 | `GET /ticket/{token}` | public route | 0.6.0 |  |
 | `GET /ticket/{token}/qr.png` | public route | 0.6.0 |  |
 | `POST /quote` | public route | 0.6.0 |  |
@@ -68,6 +67,7 @@ Names event-tickets 0.6.0 already uses. A new name never reuses one of them.
 | `GET /seats/{event}` | public route | 0.6.0 |  |
 | `POST /seats/hold` | public route | 0.6.0 |  |
 | `DELETE /seats/hold/{token}` | public route | 0.6.0 |  |
+| `GET /manage/{token}` | public route | event-tickets-manage | the guest's booking; see section 6 |
 | `/admin/` | 37 owner/editor routes | 0.6.0 | new admin routes are added here by event-tickets-slots-admin and never reuse a 0.6.0 path |
 
 ### Builder source and widgets
@@ -220,7 +220,7 @@ Name is a short rule label, Value is the rule.
 | `seating` | seating maps are not used on scheduled entries; `ticket_types.section_id` stays null there | event-tickets-slots |  |
 | `retention` | slot and schedule rows hold no personal data; attendee data keeps `retention_months`, counted from `slots.ends_at` for slot orders (waitlist and other paths follow the same clock); card data never reaches the site | event-tickets-slots | `anonymise` (maintain.go:166-181) uses `coalesce(slots.ends_at, e.ends_at, e.starts_at, o.created_at)` |
 | `slot mails` | for slot bookings `reminder` and `thanks` are timed from `slots.starts_at` and `slots.ends_at`, and `email_sends.ref_id` holds `slots.id` (plain events keep 0) | event-tickets-slots | the unique key (`kind`, `ref_id`, `event_id`, `email_hash`) then lets one guest have a mail per booked time. 0.6.0 SQL that reads `events.starts_at`/`ends_at` and must branch on slots: the reminder and thanks selects (automations.go:101, :110), `eventOpenSQL` and `eventOverSQL` (waitlist.go:24-35, mail.go:350) and `anonymise` |
-| `manage token` | issued once, in the `confirm` mail only; later mails and the ticket page carry no manage link; the ticket page shows the cancel and move text only when the guest arrives from the confirm mail link; the admin resend (`/admin/attendees/{id}/resend`) re-issues the token, which invalidates the old link | event-tickets-manage | the clear token exists only in the mail that issued it, because only `orders.manage_hash` is stored |
+| `manage token` | issued only while `cancel_hours` is set, once, in the `confirm` mail only; later mails and the ticket page carry no manage link; the ticket page shows the cancel and move text only when the guest arrives from the confirm mail link; the admin resend (`/admin/attendees/{id}/resend`) re-issues the token, which invalidates the old link | event-tickets-manage | the clear token exists only in the mail that issued it, because only `orders.manage_hash` is stored |
 | `move scope` | `GET /manage/{token}` shows Change date only for slot bookings | event-tickets-manage | a plain event booking has nothing to move to |
 
 ## 6. Public routes
@@ -230,8 +230,10 @@ Name is a short rule label, Value is the rule.
 | `GET /slots/{entry}` | query `from=YYYY-MM-DD` and `to=YYYY-MM-DD`, dates in the zone of the time zone rule | event-tickets-slots-booking | open times of one entry with places left; JSON for the picker island. Span at most 62 days; optional `day=YYYY-MM-DD` selects the day whose times are listed; reply keys per day `date, places_left, status (open\|few\|full)` and per time `id, time, starts_at, minutes, places_left, status (open\|full), whole_ok, min_party, max_party, types, notice_hours`; `Cache-Control: public, max-age=30` |
 | `GET /ticket/{token}/event.ics` | calendar file of a slot ticket (signed ticket token) | event-tickets-slots-booking | `text/calendar`, no-store private; DTSTART/DTEND UTC, LOCATION = meeting point address |
 | `GET /manage/{token}` | the booking and the contact line | event-tickets-manage | Cancel and Change date show only when `cancel_hours` is set and the start is further away than it |
-| `POST /manage/{token}/cancel` | frees the places | event-tickets-manage | refund per `cancel_refund` |
-| `POST /manage/{token}/move` | body `slot`: the target slot id, same entry, open, with room for the party | event-tickets-manage | never changes the price |
+| `GET /manage/{token}?cancel=<signed>` | frees the places | event-tickets-manage | refund per `cancel_refund` |
+| `GET /manage/{token}?move=<slot>&t=<signed>` | the target slot id, same entry, open, with room for the party | event-tickets-manage | never changes the price |
+
+Plugin pages are served with a sandbox CSP that blocks forms, so writes are signed confirm links (as unsubscribe); one route, 64-route core limit.
 
 The existing `POST /rsvp`, `POST /quote` and `POST /checkout` bodies get one new member, `slot` (a slot id), required for a scheduled entry (section 5, `slot sale`) and unknown to plain events. Their bodies reject unknown members, so a later part adding a member must not reuse `slot`.
 
@@ -266,6 +268,7 @@ New `settings_schema` keys. Kits cannot set plugin settings, so there is no kit-
 | `cancel_refund` | enum `full` or `none`, default `full` | event-tickets-manage | `full` refunds the order total including the plugin's own fee through its provider; `none` frees the places without money back. One site-wide window |
 | `slot_window_days` | integer 1 to 366, default 180 | event-tickets-slots | how far ahead times are made and sold |
 | `alert_email` | string, empty or an email address, maxLength 254, default empty | event-tickets-slots-admin | where the `min_guests` mail goes; empty means no alert mail, and the slot list still flags the time |
+| `contact_line` | string, at most 200 characters, default empty | event-tickets-manage | shown on the manage page |
 
 ## 10. Mails
 

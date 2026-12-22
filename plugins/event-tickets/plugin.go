@@ -8,9 +8,11 @@
 package main
 
 import (
+	"encoding/json"
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -35,6 +37,8 @@ var (
 	stripeKeyRe     = regexp.MustCompile(`^(sk|rk)_(test|live)_[A-Za-z0-9]{10,200}$`)
 	stripeWebhookRe = regexp.MustCompile(`^whsec_[A-Za-z0-9]{10,200}$`)
 	paypalHookRe    = regexp.MustCompile(`^[A-Z0-9]{8,40}$`)
+
+	cancelHoursRe = regexp.MustCompile(`^[0-9]{1,3}$`)
 )
 
 // now is the clock seam of tests.
@@ -69,6 +73,12 @@ type settings struct {
 	SlotWindowDays int    // 0 = default (180); how far ahead times are made and sold
 	AlertEmail     string // empty = no min_guests mail
 	ReviewURL      string // review link of the thank-you mail; empty = none
+
+	// Guest manage link. Read in Go only, like the slot settings above.
+	CancelOn     bool   // cancel_hours is set: guests may cancel or move online
+	CancelHours  int    // 0 to 999; the window closes this many hours before the start
+	CancelRefund string // "full" (default) or "none"
+	ContactLine  string // shown on the manage page; empty = no contact line
 }
 
 const defaultSlotWindow = 180
@@ -82,7 +92,7 @@ func (s settings) slotWindow() int {
 }
 
 func defaultSettings() settings {
-	return settings{Currency: defaultCurrency, DefaultCapacity: defaultCapacity, RetentionMonths: defaultRetain}
+	return settings{Currency: defaultCurrency, DefaultCapacity: defaultCapacity, RetentionMonths: defaultRetain, CancelRefund: "full"}
 }
 
 // stripeReady reports whether Stripe checkout can be offered: it needs the key
@@ -136,6 +146,11 @@ func loadSettingsErr() (settings, error) {
 		SlotWindowDays      int    `json:"slot_window_days"`
 		AlertEmail          string `json:"alert_email"`
 		ReviewURL           string `json:"review_url"`
+
+		// A raw value, so a JSON number cannot fail the whole settings read.
+		CancelHours  json.RawMessage `json:"cancel_hours"`
+		CancelRefund string          `json:"cancel_refund"`
+		ContactLine  string          `json:"contact_line"`
 	}
 	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
 		return s, err
@@ -193,6 +208,17 @@ func loadSettingsErr() (settings, error) {
 	}
 	if u := strings.TrimSpace(raw.ReviewURL); validReviewURL(u) {
 		s.ReviewURL = u
+	}
+	var ch string
+	if json.Unmarshal(raw.CancelHours, &ch) == nil && cancelHoursRe.MatchString(ch) {
+		n, _ := strconv.Atoi(ch)
+		s.CancelOn, s.CancelHours = true, n
+	}
+	if raw.CancelRefund == "none" {
+		s.CancelRefund = "none"
+	}
+	if c := strings.TrimSpace(raw.ContactLine); len([]rune(c)) <= 200 && !strings.ContainsAny(c, "\r\n") {
+		s.ContactLine = c
 	}
 	return s, nil
 }

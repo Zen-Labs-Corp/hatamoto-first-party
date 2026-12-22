@@ -15,10 +15,12 @@ import (
 )
 
 const (
-	kindConfirm        = "confirm"
-	kindWaitlistJoined = "waitlist_joined"
-	kindWaitlistOffer  = "waitlist_offer"
-	kindRefund         = "refund"
+	kindConfirm          = "confirm"
+	kindWaitlistJoined   = "waitlist_joined"
+	kindWaitlistOffer    = "waitlist_offer"
+	kindRefund           = "refund"
+	kindBookingCancelled = "booking_cancelled"
+	kindBookingMoved     = "booking_moved"
 
 	maxMailAttempts = 10
 	mailBackoff     = 5 * time.Minute
@@ -320,6 +322,15 @@ func composeConfirm(orderID int64) (m outMail, ok bool, err error) {
 		}
 		d.Tickets = append(d.Tickets, mt)
 	}
+	if s.CancelOn && origin != "" && (o.Status == "paid" || o.Status == "confirmed") {
+		// Every compose rotates the hash, so a resend or a retry invalidates the
+		// older link. A failed issue sends the mail without the link.
+		if tok, hash, err := newManageToken(); err == nil {
+			if dbExec(`UPDATE orders SET manage_hash = $2 WHERE id = $1`, orderID, hash) == nil {
+				d.ManageURL = manageURL(origin, tok)
+			}
+		}
+	}
 	var buf bytes.Buffer
 	if err := confirmTmpl.Execute(&buf, d); err != nil {
 		return outMail{}, false, err
@@ -499,6 +510,10 @@ func compose(kind string, ref int64) (outMail, bool, error) {
 		return composeConfirm(ref)
 	case kindRefund:
 		return composeRefund(ref)
+	case kindBookingCancelled:
+		return composeBookingCancelled(ref)
+	case kindBookingMoved:
+		return composeBookingMoved(ref)
 	case kindWaitlistJoined, kindWaitlistOffer:
 		return composeWaitlist(kind, ref)
 	}

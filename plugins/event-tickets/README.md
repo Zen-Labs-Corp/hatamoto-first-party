@@ -76,12 +76,12 @@ All of it lives in the plugin's own database:
 
 - **Ticket types and fields** of each event, with how many tickets are taken.
 - **Seating maps** you draw (`seat_maps`, `map_sections`, `seats`) and **seat holds** (`seat_holds`): a random hold code, the seat and when the hold ends. A hold carries no name, email address or other personal data; expired holds are removed hourly. A ticket keeps the seat it was sold (`attendees.seat_label`, for example *Stalls A-12*) as text, so it stays readable if the map changes later.
-- **Orders**: the buyer's name, email address and answers, when the confirmation was sent, and for paid orders the amounts, currency, provider ids and status. Card data never reaches this plugin.
+- **Orders**: the buyer's name, email address and answers, when the confirmation was sent, and for paid orders the amounts, currency, provider ids and status. A hash of the manage link (not the link), cleared when the order is anonymised. Card data never reaches this plugin.
 - **Schedules and times** (`schedules`, `slots`, `slot_types`): the weekly pattern of an entry and the bookable times made from it, with their capacity and how many places are taken. No personal data. Past times without bookings are removed a week after they end; times with bookings are kept with their counts. A cancelled time keeps the reason you gave (`cancel_reason`); the cancellation mails are logged in the send log like the other mails.
 - **Coupons and bundle rules** you define.
 - **Split rules**: for each event, the payee's name, payout email and share. Removed some months after the event ends, like orders (see below).
 - **Payout records**: the month, payee name and email, currency, the amount owed when you marked it paid, the date, your reference and the id of the admin user who marked it. Removed after the same number of months, counted from the paid date.
-- **Payment events**: the ids of processed provider events, kept 90 days so a repeated event is ignored.
+- **Payment events**: the ids of processed provider events, kept 90 days so a repeated event is ignored. Each guest cancel or move adds a row there (what was done and the first 8 characters of the link hash), kept the same 90 days.
 - **PayPal access token**: cached in the plugin database for a short time.
 - **Attendees**: one row per ticket, with its status and a random ticket code. The code is part of the ticket link. A checked-in ticket also keeps the check-in time and the id of the admin user who checked it in.
 - **Waitlist**: name, email address and status of everyone who joined.
@@ -103,8 +103,21 @@ For a booked time, the confirmation, the ticket page, the reminder and the retur
 
 The cancellation mail names the reason you gave and a link to the entry so the guest can pick another time. It says any payment is refunded in full. It has no unsubscribe link, because it is about a booking the guest made, and it is sent even to an address that unsubscribed from other mails.
 
+## Guest changes
+
+A guest can cancel or move a booking from the link in the confirmation mail.
+
+- **Window**: the `cancel_hours` setting, a number of hours before the start. Empty means guests cannot change a booking online, and the link is only in confirmations sent while the setting is set.
+- **Cancel**: `cancel_refund` is `full` (the whole order is refunded through Stripe or PayPal) or `none` (the places are freed, no money goes back).
+- **Contact line**: `contact_line` is shown on the page, for guests who are too late to change online.
+- **Change date**: only for times with room and the same entry. A private (whole time) booking can cancel only.
+- Each change is mailed to the guest, and an audit row is kept for 90 days.
+
+These settings arrive in the form with the release that declares them, like `review_url`; until then they are not offered.
+
 ## Routes
 
+- Public, guests: `GET /manage/{token}` (the booking from the confirmation link; cancel and change date are confirm links on the page, because plugin pages cannot hold forms; core limits public routes per address).
 - Public, times: `GET /slots/{entry}` (open days and times of one entry with the places left; never names, emails or order ids; shared for 30 seconds; at most 62 days per request, `day` picks the day whose times are listed) and `GET /ticket/{token}/event.ics` (the calendar file of a booked time, opened with the ticket's own token). `POST /quote`, `POST /checkout` and `POST /rsvp` take one more member, `slot` (the time's id), required for an entry with times. They answer 409 with `slot_required` (no time given), `slot_full` (not enough places left), `slot_closed` (the time is closed, cancelled or past its booking notice) or `party` (the party is smaller or larger than the schedule allows).
 - Public: `GET /seats/{event}` (the seat map of an event, shared for 5 seconds, no buyer data), `POST /seats/hold` (hold one seat) and `DELETE /seats/hold/{token}` (let seats go).
 - Admin (owner and editor): `GET /admin/maps`, `GET /admin/maps/{id}`, `POST /admin/maps`, `POST /admin/maps/{id}/delete`, `POST /admin/maps/{id}/sections`, `POST /admin/sections/{id}/delete` and `POST /admin/sections/{id}/seats`.
@@ -138,7 +151,6 @@ The other routes are listed in the plugin manifest.
 - The check-in time is the time the server received the scan, so a scan that waited in the queue is stamped when it syncs.
 - One photo per scan: the camera dialog takes a still picture, not a video stream, and a QR code that is blurred or cut off needs a new photo.
 - Check-in is for the owner and editor accounts of the admin; there is no separate door-staff role yet.
-- Attendees cannot cancel their own tickets yet; you cancel them from the Attendees tab.
 - Payouts are a report. The plugin sends no money and does not connect to Stripe Connect or PayPal payouts.
 - Owed is the share of (paid total - refunds - this plugin's fee) per order, never below 0. Stripe or PayPal fees are not known to the plugin and are not deducted.
 - A period is a calendar month in UTC by payment date. A refund counts in the month the order was paid.
