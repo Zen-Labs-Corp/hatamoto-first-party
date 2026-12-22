@@ -418,3 +418,24 @@ func TestPGSlotBookingsAreCountedPerTime(t *testing.T) {
 		t.Errorf("first time: %d %v", n, err)
 	}
 }
+
+// The last places sit in a hold that lapsed: both routes give them back
+// before the cart is judged against the places left.
+const fullSale = `{"open":true,"left":0,"capacity":10,"taken":10,"min_party":1,"max_party":6,"types":[]}`
+
+func TestSlotRSVPReleasesLapsedHoldsFirst(t *testing.T) {
+	h := rsvpSlotHost(t)
+	h.sale, h.saleAfter = fullSale, openSale
+	if code, body := rsvpJSON(t, h, map[string]any{"slot": 3, "items": items(5, 1)}); code != 200 {
+		t.Errorf("%d %v", code, body)
+	}
+}
+
+func TestSlotCheckoutReleasesLapsedHoldsFirst(t *testing.T) {
+	h := slotPayHost(t)
+	h.settings = `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `"}`
+	h.sale, h.saleAfter = fullSale, openSale
+	if code, m := h.checkout(t, slotCheckoutFields(nil)); code == 409 {
+		t.Errorf("refused as full before the lapsed holds were released: %d %v", code, m)
+	}
+}

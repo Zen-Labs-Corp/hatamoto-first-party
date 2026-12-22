@@ -27,6 +27,8 @@ type rsvpHost struct {
 	nextOrder int64
 	sched     string // answer of the "has times" statement
 	sale      string // answer of readSlotSale
+	saleAfter string // answer of readSlotSale once lapsed holds were released
+	expired   bool   // the lapsed holds were released
 	hold      string // answer of holdSlot
 	booked    string // answer of the per-time order count (empty = 0)
 }
@@ -69,7 +71,13 @@ func newRSVPHost(t *testing.T) *rsvpHost {
 		case strings.HasPrefix(sql, "SELECT to_jsonb(EXISTS (SELECT 1 FROM schedules"):
 			return cell(h.sched)
 		case strings.Contains(sql, "'open', s.status = 'open'") && !strings.Contains(sql, "INSERT INTO"):
+			if h.expired && h.saleAfter != "" {
+				return cell(h.saleAfter)
+			}
 			return cell(h.sale)
+		case strings.HasPrefix(sql, "WITH o AS (UPDATE orders SET status = 'expired'"):
+			h.expired = true
+			return cell(`{"released":0,"sessions":[]}`)
 		case strings.Contains(sql, "INSERT INTO orders") && strings.Contains(sql, "UPDATE slots SET taken"):
 			write()
 			return cell(h.hold)

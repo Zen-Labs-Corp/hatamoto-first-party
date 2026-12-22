@@ -18,22 +18,24 @@ import (
 // payHost fakes the host for /quote and /checkout: settings, the event, the
 // database (each statement answered by a canned cell) and the provider APIs.
 type payHost struct {
-	settings string
-	types    string
-	counts   string
-	coupon   string // answer of lookupCoupon
-	bundles  string
-	hold     string   // answer of holdCart
-	held     string   // answer of heldSeats
-	avail    string   // answer of seatAvailability
-	seatHold []string // answers of successive holdSeat statements; the last one repeats
-	complete string   // answer of completeFree
-	sale     string   // answer of readSlotSale
-	sched    string   // answer of the "has times" statement
-	setRef   int64    // rows the provider_ref update changes
-	answers  map[string][2]string
-	key      []byte
-	clock    time.Time
+	settings  string
+	types     string
+	counts    string
+	coupon    string // answer of lookupCoupon
+	bundles   string
+	hold      string   // answer of holdCart
+	held      string   // answer of heldSeats
+	avail     string   // answer of seatAvailability
+	seatHold  []string // answers of successive holdSeat statements; the last one repeats
+	complete  string   // answer of completeFree
+	sale      string   // answer of readSlotSale
+	saleAfter string   // answer of readSlotSale once lapsed holds were released
+	expired   bool     // the lapsed holds were released
+	sched     string   // answer of the "has times" statement
+	setRef    int64    // rows the provider_ref update changes
+	answers   map[string][2]string
+	key       []byte
+	clock     time.Time
 
 	calls   []call
 	fetches []fetched
@@ -72,6 +74,9 @@ func newPayHost(t *testing.T) *payHost {
 		case strings.HasPrefix(sql, "SELECT to_jsonb(EXISTS (SELECT 1 FROM schedules"):
 			return cell(h.sched)
 		case strings.Contains(sql, "'open', s.status = 'open'") && !strings.Contains(sql, "INSERT INTO"):
+			if h.expired && h.saleAfter != "" {
+				return cell(h.saleAfter)
+			}
 			return cell(h.sale)
 		case strings.Contains(sql, "INSERT INTO seat_holds"):
 			v := h.seatHold[0]
@@ -118,6 +123,7 @@ func newPayHost(t *testing.T) *payHost {
 		case strings.Contains(sql, "FROM coupons"):
 			return cell(h.coupon)
 		case strings.HasPrefix(sql, "WITH o AS (UPDATE orders SET status = 'expired'"):
+			h.expired = true
 			return cell(`{"released":0,"sessions":[]}`)
 		case strings.HasPrefix(sql, "WITH o AS (UPDATE orders SET status = $2"):
 			return cell(`true`)

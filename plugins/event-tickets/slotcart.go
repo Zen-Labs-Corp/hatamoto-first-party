@@ -183,6 +183,14 @@ func serveSlotQuote(b quoteBody) sdk.HTTPResponse {
 		"places": places, "places_left": c.Sale.Left})
 }
 
+// releaseLapsedHolds gives back the places of lapsed holds of the entry, so
+// the cart that needs them is judged after they are free.
+func releaseLapsedHolds(entryID string) {
+	if sessions, err := expireHolds(entryID, holdSweepBatch); err == nil && len(sessions) > 0 {
+		onHoldsExpired(sessions)
+	}
+}
+
 // serveSlotCheckout holds the places of a paid cart for one time and sends the
 // buyer to the payment provider: serveCheckout without seats. When anything
 // after the hold fails, the hold is released again.
@@ -191,6 +199,7 @@ func serveSlotCheckout(b checkoutBody, g guardedPost) sdk.HTTPResponse {
 	if !idOK(b.Event) || !ok || (b.Provider != "stripe" && b.Provider != "paypal") || b.Hold != "" {
 		return failReply(http.StatusUnprocessableEntity, fieldsError)
 	}
+	releaseLapsedHolds(b.Event)
 	c, bad := loadSlotCart(b.Event, b.Slot, g.Email)
 	if bad != nil {
 		return *bad
@@ -218,11 +227,6 @@ func serveSlotCheckout(b checkoutBody, g guardedPost) sdk.HTTPResponse {
 	answers, bad := buyerAnswers(b.Event, b.Answers)
 	if bad != nil {
 		return *bad
-	}
-
-	// Places of lapsed holds of this entry come back before this cart asks for them.
-	if sessions, err := expireHolds(b.Event, holdSweepBatch); err == nil && len(sessions) > 0 {
-		onHoldsExpired(sessions)
 	}
 
 	var cp *coupon
@@ -312,6 +316,7 @@ func serveSlotRSVP(b rsvpBody, g guardedPost) sdk.HTTPResponse {
 	if !idOK(b.Event) || !ok {
 		return failReply(http.StatusUnprocessableEntity, fieldsError)
 	}
+	releaseLapsedHolds(b.Event)
 	c, bad := loadSlotCart(b.Event, b.Slot, g.Email)
 	if bad != nil {
 		return *bad
