@@ -92,6 +92,17 @@ function formatMoney(cents, cur, exp = exponent()) {
   return cents > 0 ? `${centsText(cents, exp)} ${cur || ""}`.trim() : "Free";
 }
 
+// formatMoneySymbol is "Free" or "€12.50": the currency's symbol before the
+// plain decimal text, or the code after it when the symbol is unknown.
+function formatMoneySymbol(cents, cur, exp = exponent()) {
+  if (!(cents > 0)) return "Free";
+  try {
+    const part = new Intl.NumberFormat("en", { style: "currency", currency: cur }).formatToParts(0).find((p) => p.type === "currency");
+    if (part && part.value !== cur) return `${part.value}${centsText(cents, exp)}`;
+  } catch { /* not a currency code */ }
+  return formatMoney(cents, cur, exp);
+}
+
 // parseMoney reads what the owner typed as minor units; null when it is not a
 // plain amount with at most exp decimals, or above the provider cap.
 function parseMoney(text, exp = exponent()) {
@@ -1343,7 +1354,7 @@ $("#cm-send").append(confirmButton("Send", "Confirm send", "Click Confirm send t
 // ---- Tabs
 
 seating.init({ el, api, say, confirmButton });
-times.init({ el, api, say, confirmButton, editEntry: (id) => { showTab("events"); openEditor(id); }, openGuests: (entry, slot) => openAttendees(entry, slot), isOwner, formatMoney });
+times.init({ el, api, say, confirmButton, editEntry: (id) => { showTab("events"); openEditor(id); }, openGuests: (entry, slot) => openAttendees(entry, slot), isOwner, formatMoney: formatMoneySymbol });
 
 const TABS = { events: () => loadEvents(false), times: () => times.open(), seating: () => seating.open(), attendees: () => loadAttendees(1), orders: openOrders, checkin: openCheckin, payouts: openPayouts, emails: openEmails, settings: loadSettings };
 const loaded = new Set();
@@ -1371,7 +1382,7 @@ hatamoto.ready.then(async () => {
 
 if (typeof module !== "undefined") {
   module.exports = {
-    csvPath, loadAttendees, openAttendees, refreshCheckin, timeSummary, resendAttendee, cancelAttendee, parseMoney, centsText, formatMoney, orderTickets, orderStatus, refundRequest, bundlesBody, bundlesText, couponRequest, splitsBody, parsePercent,
+    csvPath, loadAttendees, openAttendees, refreshCheckin, timeSummary, resendAttendee, cancelAttendee, parseMoney, centsText, formatMoney, formatMoneySymbol, orderTickets, orderStatus, refundRequest, bundlesBody, bundlesText, couponRequest, splitsBody, parsePercent,
     periodOptions, defaultPeriod, markRequest, shareText, automationsBody, percentText, segmentText, campaignRequest, segmentRequest,
     typeRow, addMapTypes, renderEditor, sectionOptions, feesText, submitRefund, openRefund, state, showScanResult, clockTime, scanClick, ckQueue,
   };

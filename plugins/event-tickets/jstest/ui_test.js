@@ -198,6 +198,10 @@ const quiet = (method, p) => reply(200, p.endsWith("/settings") ? {} : { events:
   assert.equal(api.centsText(1200, 0), "1200");
   assert.equal(api.formatMoney(11200, "USD", 2), "112.00 USD");
   assert.equal(api.formatMoney(0, "USD", 2), "Free");
+  assert.equal(api.formatMoneySymbol(8300, "EUR", 2), "€83.00");
+  assert.equal(api.formatMoneySymbol(8300, "USD", 2), "$83.00");
+  assert.equal(api.formatMoneySymbol(8300, "XYZ", 2), "83.00 XYZ");
+  assert.equal(api.formatMoneySymbol(0, "EUR", 2), "Free");
 
   // order rows read like the brief: tickets, money, status
   const paid = { id: 1042, status: "paid", total_cents: 11200, refunded_cents: 0, currency: "USD", lines: [{ qty: 2, name: "GA" }, { qty: 1, name: "VIP" }] };
