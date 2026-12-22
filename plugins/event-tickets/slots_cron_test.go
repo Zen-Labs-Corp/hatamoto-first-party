@@ -123,3 +123,12 @@ func TestMaterialiseStatementShape(t *testing.T) {
 		}
 	}
 }
+
+func TestDueQueryLeavesOutSchedulesFilledToTheirEnd(t *testing.T) {
+	h := newSlotCronHost(t)
+	materialiseSlots(180, func() bool { return false })
+	q := h.calls[h.index("SELECT coalesce(jsonb_agg")]
+	if !strings.Contains(q.sql, "coalesce(ends_on, 'infinity'::date)") {
+		t.Errorf("the due query does not stop at ends_on: %s", q.sql)
+	}
+}

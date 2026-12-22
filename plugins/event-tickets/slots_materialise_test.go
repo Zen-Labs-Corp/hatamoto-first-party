@@ -156,3 +156,26 @@ func TestPGMaterialiseBudget(t *testing.T) {
 	}
 	t.Logf("20 schedules finished in %d steps", steps)
 }
+
+// Real Postgres: schedules filled to their end date leave the due set, so
+// more than slotDueBatch of them never keep an open-ended schedule waiting.
+func TestPGEndedSchedulesDoNotStarveOpenOnes(t *testing.T) {
+	d := needPG(t)
+	d.applyMigrations(t, "")
+	d.install(t, `{}`)
+	d.sql(t, schedSQL("open-one", "UTC", `[{"at":"09:00"}]`))
+	for i := range slotDueBatch + 10 {
+		d.sql(t, fmt.Sprintf(`INSERT INTO schedules (entity_id, starts_on, ends_on, weekdays, times, duration_minutes, capacity, time_zone)
+VALUES ('ended-%d', current_date, current_date + 1, '{1,2,3,4,5,6,7}', '[{"at":"09:00"}]', 60, 8, 'UTC');`, i))
+	}
+	materialiseSlots(30, neverOver) // the first batch: the open one and 49 ended ones
+	materialiseSlots(30, neverOver) // the rest, filled to their end
+	before := atoi(t, d.sql(t, `SELECT count(*) FROM slots WHERE entity_id = 'open-one';`))
+	materialiseSlots(180, neverOver) // the window grows: only the open one is due
+	if n := atoi(t, d.sql(t, `SELECT count(*) FROM slots WHERE entity_id = 'open-one';`)); n <= before {
+		t.Errorf("the open-ended schedule has %d slots, had %d: ended schedules took its place", n, before)
+	}
+	if n := atoi(t, d.sql(t, `SELECT count(*) FROM schedules WHERE ends_on IS NOT NULL AND filled_until >= ends_on;`)); n != slotDueBatch+10 {
+		t.Errorf("%d ended schedules filled to their end, want %d", n, slotDueBatch+10)
+	}
+}

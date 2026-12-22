@@ -31,14 +31,14 @@ func slotsStep(s settings, budget time.Duration) {
 }
 
 // materialiseSlots fills the schedules that are due, least filled first, up to
-// window days ahead. A schedule with an unknown zone is skipped.
+// window days ahead. A schedule filled to its end date is not due. A schedule with an unknown zone is skipped.
 func materialiseSlots(window int, over func() bool) {
 	var due []struct {
 		ID int64  `json:"id"`
 		TZ string `json:"tz"`
 	}
 	err := dbJSON(`SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'tz', time_zone) ORDER BY filled_until NULLS FIRST, id), '[]'::jsonb)
-FROM (SELECT id, time_zone, filled_until FROM schedules WHERE filled_until IS NULL OR filled_until < current_date + $1::int - 1
+FROM (SELECT id, time_zone, filled_until FROM schedules WHERE filled_until IS NULL OR filled_until < least(coalesce(ends_on, 'infinity'::date), current_date + $1::int - 1)
       ORDER BY filled_until NULLS FIRST, id LIMIT $2) x`, &due, window, slotDueBatch)
 	if err != nil {
 		return
