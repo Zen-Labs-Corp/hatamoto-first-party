@@ -162,7 +162,7 @@ Value is the SQL type and constraint. All of it ships in `007_slots.sql`.
 | `schedules.time_zone` | text NOT NULL, IANA name | event-tickets-slots | the editor prefills it from the browser |
 | `schedules.notice_hours` | int NOT NULL >= 0, default 0 | event-tickets-slots | booking closes this long before the start |
 | `schedules.min_party` | int NOT NULL >= 1, default 1 | event-tickets-slots | counts tickets, not places |
-| `schedules.max_party` | int NULL | event-tickets-slots | counts tickets, not places; null means the plugin's per-booking cap of 10 tickets (maxTicketsPerOrder, rsvp.go:22); a larger value, up to 100, raises that cap for slot sales only; plain events keep 10 |
+| `schedules.max_party` | int NULL | event-tickets-slots | counts tickets, not places; null means the plugin's per-booking cap of 10 tickets (maxTicketsPerOrder, rsvp.go:22); CHECK null or 1 to 100 and at least `min_party`; a larger value than 10 raises that cap for slot sales only; plain events keep 10 |
 | `schedules.min_guests` | int NULL | event-tickets-slots | null means no minimum |
 | `schedules.decide_hours` | int NULL | event-tickets-slots | when the minimum is judged, in hours before the start |
 
@@ -179,7 +179,7 @@ Value is the SQL type and constraint. All of it ships in `007_slots.sql`.
 | `slots.taken` | int NOT NULL default 0, CHECK `taken >= 0 AND taken <= capacity` | event-tickets-slots |  |
 | `slots.status` | text NOT NULL default `open`, CHECK in (open, closed, cancelled) | event-tickets-slots |  |
 | `slots.cancel_reason` | text NULL | event-tickets-slots | owner-typed, shown in the `slot_cancelled` mail; no personal data |
-| `slots.alerted_at` | timestamptz NULL | event-tickets-slots | the minimum alert went out; once per slot |
+| `slots.alerted_at` | timestamptz NULL | event-tickets-slots | the minimum was judged (alert sent, or none because `alert_email` is empty); once per slot |
 
 ### 4.3 slot_types
 
@@ -198,7 +198,7 @@ All are ALTER TABLE ADD COLUMN.
 | `ticket_types.whole_slot` | boolean NOT NULL default false | event-tickets-slots | one ticket books the whole time at its fixed price; only sold while `slots.taken` is 0 and takes all of `slots.capacity` |
 | `orders.slot_id` | bigint NULL REFERENCES slots | event-tickets-slots |  |
 | `attendees.slot_id` | bigint NULL REFERENCES slots | event-tickets-slots |  |
-| `orders.manage_hash` | hex SHA-256 of the manage token, text NULL UNIQUE | event-tickets-manage | token: 32 random bytes as 64 lowercase hex (`^[0-9a-f]{64}$`), unlike the signed `<32 hex>.<32 hex>` tokens so neither parses as the other; null until a link was issued; the route is limited by core's public-route limits, the plugin adds none; issue rule in section 5 (`manage token`) |
+| `orders.manage_hash` | hex SHA-256 of the manage token, text NULL UNIQUE | event-tickets-manage | token: 32 random bytes as 64 lowercase hex (`^[0-9a-f]{64}$`), unlike the signed `<32 hex>.<32 hex>` tokens so neither parses as the other; null until a link was issued; the ticket page never links to it; the route is limited by core's public-route limits, the plugin adds none; issue rule in section 5 (`manage token`) |
 
 ## 5. Rules
 
@@ -218,7 +218,7 @@ Name is a short rule label, Value is the rule.
 | `seating` | seating maps are not used on scheduled entries; `ticket_types.section_id` stays null there | event-tickets-slots |  |
 | `retention` | slot and schedule rows hold no personal data; attendee data keeps `retention_months`, counted from `slots.ends_at` for slot orders (waitlist and other paths follow the same clock); card data never reaches the site | event-tickets-slots | `anonymise` (maintain.go:166-181) uses `coalesce(slots.ends_at, e.ends_at, e.starts_at, o.created_at)` |
 | `slot mails` | for slot bookings `reminder` and `thanks` are timed from `slots.starts_at` and `slots.ends_at`, and `email_sends.ref_id` holds `slots.id` (plain events keep 0) | event-tickets-slots | the unique key (`kind`, `ref_id`, `event_id`, `email_hash`) then lets one guest have a mail per booked time. 0.6.0 SQL that reads `events.starts_at`/`ends_at` and must branch on slots: the reminder and thanks selects (automations.go:101, :110), `eventOpenSQL` and `eventOverSQL` (waitlist.go:24-35, mail.go:350) and `anonymise` |
-| `manage token` | issued once, in the `confirm` mail only; later mails link to the ticket page, which links to manage; the admin resend (`/admin/attendees/{id}/resend`) re-issues it and invalidates the old link | event-tickets-manage | the clear token exists only when issued, because only `orders.manage_hash` is stored |
+| `manage token` | issued once, in the `confirm` mail only; later mails and the ticket page carry no manage link; the ticket page shows the cancel and move text only when the guest arrives from the confirm mail link; the admin resend (`/admin/attendees/{id}/resend`) re-issues the token, which invalidates the old link | event-tickets-manage | the clear token exists only in the mail that issued it, because only `orders.manage_hash` is stored |
 | `move scope` | `GET /manage/{token}` shows Change date only for slot bookings | event-tickets-manage | a plain event booking has nothing to move to |
 
 ## 6. Public routes
@@ -308,7 +308,7 @@ A museum sells timed entry on one `page` entry, for example its Visit page. One 
 
 ### Conference
 
-A conference sells seats in workshop sessions. Each session entry has one-off times: `slots` rows with `slots.schedule_id` null and their own `slots.capacity`. There is no weekly schedule, so the time zone is the entry's `attrs.time_zone`, else UTC (the site zone is also allowed where the site zone can be read) (the time zone rule in section 5). The workshop's ticket types and `GET /slots/{entry}` work as for any entry, and `slot_cancelled` tells attendees when a session is dropped. A session entry may be any content type; it is a scheduled entry and its start date in the `events` row stays null. Ticket sales for the main event stay plain events (`orders.slot_id` null). No conference-specific name is needed.
+A conference sells seats in workshop sessions. Each session entry has one-off times: `slots` rows with `slots.schedule_id` null and their own `slots.capacity`. There is no weekly schedule, so the time zone is the entry's `attrs.time_zone`, else UTC (the time zone rule in section 5). The workshop's ticket types and `GET /slots/{entry}` work as for any entry, and `slot_cancelled` tells attendees when a session is dropped. A session entry may be any content type; it is a scheduled entry and its start date in the `events` row stays null. Ticket sales for the main event stay plain events (`orders.slot_id` null). No conference-specific name is needed.
 
 ## 14. Kit-owned names
 
