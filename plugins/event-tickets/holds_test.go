@@ -23,6 +23,7 @@ type holdHost struct {
 	calls    []call
 	expireAt []int // call index of each expire statement
 	drainAt  []int
+	sweepAt  []int
 	clock    time.Time
 }
 
@@ -53,6 +54,9 @@ func newHoldHost(t *testing.T) *holdHost {
 			v := h.expire[0]
 			h.expire = h.expire[1:]
 			return cell(v)
+		case strings.Contains(sql, "FROM orders o JOIN slots s ON s.id = o.slot_id"):
+			h.sweepAt = append(h.sweepAt, len(h.calls)-1)
+			return cell(`[]`)
 		case strings.Contains(sql, "SET status = 'pending', expires_at"):
 			return cell(h.retake)
 		case strings.Contains(sql, "FROM mail_queue WHERE next_at"):
@@ -343,6 +347,9 @@ func TestMailCronExpiresHoldsBeforeSending(t *testing.T) {
 	}
 	if len(h.expireAt) != 1 || len(h.drainAt) != 1 || h.expireAt[0] > h.drainAt[0] {
 		t.Errorf("expiry at %v, drain at %v: lapsed holds go first", h.expireAt, h.drainAt)
+	}
+	if len(h.sweepAt) != 1 || h.sweepAt[0] < h.expireAt[0] || h.sweepAt[0] > h.drainAt[0] {
+		t.Errorf("expiry at %v, cancel sweep at %v, drain at %v: the sweep runs between", h.expireAt, h.sweepAt, h.drainAt)
 	}
 	if got := h.calls[h.expireAt[0]].args; jsonText(got) != `["",50]` {
 		t.Errorf("the cron expires holds of every event: %s", jsonText(got))
