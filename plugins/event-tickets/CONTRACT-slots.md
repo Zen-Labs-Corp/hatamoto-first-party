@@ -218,3 +218,75 @@ Name is a short rule label, Value is the rule.
 | `move price` | all times of an entry share its ticket types and prices, so a move never changes the price | event-tickets-slots |  |
 | `seating` | seating maps are not used on scheduled entries; `ticket_types.section_id` stays null there | event-tickets-slots |  |
 | `retention` | slot and schedule rows hold no personal data; attendee data keeps `retention_months`; card data never reaches the site | event-tickets-slots |  |
+
+## 6. Public routes
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `GET /slots/{entry}` | query `from=YYYY-MM-DD` and `to=YYYY-MM-DD`, dates in the entry's zone | event-tickets-slots-booking | open times of one entry with places left; the span is capped by the part that ships it; JSON for the picker island |
+| `GET /manage/{token}` | the booking and the contact line | event-tickets-manage | Cancel and Change date show only when `cancel_hours` is set and the start is further away than it |
+| `POST /manage/{token}/cancel` | frees the places | event-tickets-manage | refund per `cancel_refund` |
+| `POST /manage/{token}/move` | body `slot`: the target slot id, same entry, open, with room for the party | event-tickets-manage | never changes the price |
+
+## 7. Builder sources
+
+Manifest `builder_sources` entries; core prefixes `ext.event-tickets.`. With `tickets` that makes 4 of core's 8 sources.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `ext.event-tickets.next` | `next`, items | event-tickets-slots-booking | upcoming times of the page's entry, or of every scheduled entry when the page has none (a home band of next times). Item: `title` is the entry title, `url` the entry url, attrs `starts_at` (ISO 8601 with offset), `date` (local YYYY-MM-DD), `time` (local HH:MM), `left` (places left) |
+| `ext.event-tickets.times` | `times`, value, class text | event-tickets-slots-booking | the weekly line of the page's entry, for example "Daily 18:00, Sat also 10:00" |
+| `ext.event-tickets.entries` | `entries`, items, param `type` (text, a content type slug) | event-tickets-slots-booking | published entries with a schedule; item `title`, `url`, `image`, `excerpt`, attrs `next` (next time text), `times` (weekly text), `price_from` (lowest ticket price), `currency`. No paging, at most 48 items (the builder cap). List cards and the home band loop over it |
+
+## 8. Widgets
+
+Folders under `plugins/event-tickets/widgets/`.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `widgets/book-time` | label **Book a time**, island (`island.js`) | event-tickets-slots-booking | date strip and times from `GET /slots/{entry}`, party size, then the existing checkout |
+| `widgets/weekly-times` | label **Weekly times** | event-tickets-slots-booking | prints `ext.event-tickets.times` |
+
+## 9. Settings
+
+New `settings_schema` keys. Kits cannot set plugin settings, so there is no kit-specific default.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `review_url` | string, empty or an https:// address, maxLength 300, default empty | event-tickets-manage | review link in the thank-you mail; empty means no link |
+| `cancel_hours` | string, 0 to 3 digits, default empty | event-tickets-manage | empty means guests cannot cancel or move online; a number allows it until that many hours before the start, for every booking (slot or plain event) |
+| `cancel_refund` | enum `full` or `none`, default `full` | event-tickets-manage | `full` refunds the order total including the plugin's own fee through its provider; `none` frees the places without money back. One site-wide window |
+| `slot_window_days` | integer 1 to 366, default 180 | event-tickets-slots | how far ahead times are made and sold |
+
+## 10. Mails
+
+New kinds. The migration extends the kind CHECK of `mail_queue` and `email_sends` with these names as written; 0.6.0 kinds use underscores.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `slot-cancelled` | to every guest of a cancelled time: `slots.cancel_reason` and a rebook link | event-tickets-slots-admin |  |
+| `min-guests` | owner alert, once per slot (`slots.alerted_at`) | event-tickets-slots-admin |  |
+| `booking-cancelled` | guest, after a self-service cancel | event-tickets-manage |  |
+| `booking-moved` | guest, after a move | event-tickets-manage |  |
+
+The existing `confirm`, `reminder` and `thanks` mails (section 2) are sent per slot booking, with the time in the slot's zone.
+
+## 11. Entry attributes read
+
+Read through `entities.read`, on any entry; absent means no meeting block.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `attrs.meeting_point` | object | event-tickets-slots-booking | museum: the entrance |
+| `attrs.meeting_point.name` | string | event-tickets-slots-booking |  |
+| `attrs.meeting_point.address` | string | event-tickets-slots-booking |  |
+| `attrs.meeting_point.directions` | string | event-tickets-slots-booking |  |
+| `attrs.meeting_point.map_query` | string | event-tickets-slots-booking | map search text, used to build a map link |
+
+## 12. UI words
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `Times` | the word for bookable times in every screen, mail and admin tab; never a kit-specific word | contract | widget labels are in section 8 and the zone line in section 5 |
+
+Widget labels and "times in <city> time" are in sections 8 and 5; they are not separate rows.
