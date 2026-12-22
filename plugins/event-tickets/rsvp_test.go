@@ -468,3 +468,26 @@ func TestTokenShowsPrices(t *testing.T) {
 		t.Errorf("types = %+v", b.Types)
 	}
 }
+
+func TestTokenShowsSlotFields(t *testing.T) {
+	h := newRSVPHost(t)
+	h.types = `[{"id":5,"event_id":"e1","name":"Family","capacity":10,"taken":0,"on_sale":true,"seats_each":4},
+{"id":6,"event_id":"e1","name":"Private","capacity":1,"taken":0,"on_sale":true,"whole_slot":true,"price_cents":29000},
+{"id":7,"event_id":"e1","name":"Plain","capacity":10,"taken":0,"on_sale":true}]`
+	r := publicGet(t, "/token", nil, map[string][]string{"event": {"e1"}})
+	var b struct{ Types []map[string]any }
+	if err := json.Unmarshal([]byte(r.Body), &b); err != nil || len(b.Types) != 3 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	want := []struct {
+		each  float64
+		whole bool
+	}{{4, false}, {1, true}, {1, false}}
+	for i, w := range want {
+		each, ok1 := b.Types[i]["seats_each"].(float64)
+		whole, ok2 := b.Types[i]["whole_slot"].(bool)
+		if !ok1 || !ok2 || each != w.each || whole != w.whole {
+			t.Errorf("type %d = %v", i, b.Types[i])
+		}
+	}
+}

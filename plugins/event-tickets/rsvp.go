@@ -59,6 +59,8 @@ type tokenType struct {
 	Waitlist  bool   `json:"waitlist"`
 	Price     int64  `json:"price_cents"`
 	PriceText string `json:"price"`
+	SeatsEach int    `json:"seats_each"`
+	WholeSlot bool   `json:"whole_slot"`
 }
 
 func rsvpOK(extra map[string]any) sdk.HTTPResponse {
@@ -88,7 +90,7 @@ func serveToken(query map[string][]string) sdk.HTTPResponse {
 		if t.OnSale {
 			left := max(t.Capacity-t.Taken, 0)
 			out = append(out, tokenType{ID: t.ID, Name: t.Name, Left: left, SoldOut: left == 0, Waitlist: t.Waitlist && t.Price == 0,
-				Price: t.Price, PriceText: formatMoney(t.Price, currency)})
+				Price: t.Price, PriceText: formatMoney(t.Price, currency), SeatsEach: max(t.SeatsEach, 1), WholeSlot: t.WholeSlot})
 		}
 	}
 	if len(out) == 0 {
