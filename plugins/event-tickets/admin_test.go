@@ -190,6 +190,12 @@ func TestEventDetail(t *testing.T) {
 	if code, _ := get(t, "/admin/events/{id}", "e1", editor, nil); code != 404 {
 		t.Errorf("not an event: %d", code)
 	}
+	h.exists = true
+	code, body = get(t, "/admin/events/{id}", "e1", editor, nil)
+	if code != 200 || body["scheduled"] != true || body["event"].(map[string]any)["name"] != "Gig" {
+		t.Errorf("an entry with times of another content type: %d %v", code, body)
+	}
+	h.exists = false
 	h.dbErr = errors.New("pq: relation missing")
 	h.entity = gigEntity
 	code, body = get(t, "/admin/events/{id}", "e1", editor, nil)

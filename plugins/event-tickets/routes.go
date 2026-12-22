@@ -35,7 +35,7 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		case "/admin/events/{id}/attendees":
 			return serveAttendees(r.User, r.PathValues["id"], r.Query), nil
 		case "/admin/events/{id}/attendees.csv":
-			return serveAttendeesCSV(r.User, r.PathValues["id"]), nil
+			return serveAttendeesCSV(r.User, r.PathValues["id"], r.Query), nil
 		case "/admin/events/{id}/checkin":
 			return serveCheckinState(r.User, r.PathValues["id"], r.Query), nil
 		case "/admin/settings":
@@ -52,6 +52,12 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 			return serveEmails(r.User), nil
 		case "/admin/maps":
 			return serveMaps(r.User), nil
+		case "/admin/times":
+			return serveTimes(r.User, r.Query), nil
+		case "/admin/times/{id}":
+			return serveTime(r.User, r.PathValues["id"]), nil
+		case "/admin/schedules":
+			return serveSchedules(r.User, r.Query), nil
 		case "/admin/maps/{id}":
 			return serveMap(r.User, r.PathValues["id"]), nil
 		case "/token":
@@ -136,6 +142,14 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 			return serveCancelCampaign(r.User, r.PathValues["id"]), nil
 		case "/admin/maps":
 			return serveSaveMap(r), nil
+		case "/admin/times":
+			return serveAddTime(r), nil
+		case "/admin/times/{id}":
+			return serveEditTime(r, r.PathValues["id"]), nil
+		case "/admin/times/{id}/cancel":
+			return serveCancelTime(r, r.PathValues["id"]), nil
+		case "/admin/schedules":
+			return serveSaveSchedule(r), nil
 		case "/admin/maps/{id}/delete":
 			return serveDeleteMap(r.User, r.PathValues["id"]), nil
 		case "/admin/maps/{id}/sections":

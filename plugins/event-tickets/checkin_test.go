@@ -34,12 +34,15 @@ type checkinHost struct {
 	counts   string
 	matches  string
 	queries  []call
+	times    string // the entry's times for the select, as the jsonb cell
+	slotInfo string // facts of the chosen time
+	slotArgs []any  // arguments of the counts read
 	dbErr    error
 	stmts    []string // scan statements: the guarded update and the state read
 }
 
 func newCheckinHost(t *testing.T) *checkinHost {
-	h := &checkinHost{mailHost: newMailHost(t), counts: `{"checked":0,"total":0}`, matches: `[]`}
+	h := &checkinHost{mailHost: newMailHost(t), counts: `{"checked":0,"total":0}`, matches: `[]`, times: `[]`, slotInfo: `null`}
 	next := callHost
 	callHost = func(fn string, args, out any) error {
 		a, _ := args.(map[string]any)
@@ -90,7 +93,12 @@ func newCheckinHost(t *testing.T) *checkinHost {
 				}
 			}
 			return jsonInto(`{"rows_affected":0}`, out)
+		case strings.Contains(sql, "'booked', s.taken"):
+			return jsonInto(`{"rows":[[`+h.slotInfo+`]]}`, out)
+		case strings.Contains(sql, "FROM slots s LEFT JOIN schedules sc"):
+			return jsonInto(`{"rows":[[`+h.times+`]]}`, out)
 		case strings.Contains(sql, "count(*) FILTER"):
+			h.slotArgs = ar
 			h.queries = append(h.queries, call{fn, sql, ar})
 			return jsonInto(`{"rows":[[`+h.counts+`]]}`, out)
 		case strings.Contains(sql, "strpos(lower(o.name)"):
@@ -375,5 +383,37 @@ func TestCheckinSurfacesPrintTheSeat(t *testing.T) {
 	}
 	if !strings.Contains(h.stmts[0], "(SELECT t.name FROM ticket_types t WHERE t.id = a.type_id) || coalesce(', ' || a.seat_label, '') AS type_name") {
 		t.Errorf("the scan does not return the seat: %s", h.stmts[0])
+	}
+}
+
+// With a time chosen the counts and the search take it, and the state says
+// whether its minimum is reached; a plain event answers no times.
+func TestCheckinStatePerTime(t *testing.T) {
+	h := newCheckinHost(t)
+	h.counts = `{"checked":9,"total":13}`
+	h.times = `[{"id":7,"starts_at":"2027-04-10T17:00:00Z","tz":"Europe/Lisbon"}]`
+	h.slotInfo = `{"starts_at":"2027-04-10T17:00:00Z","tz":"Europe/Lisbon","booked":13,"capacity":14,"min_guests":4}`
+	code, body := get(t, "/admin/events/{id}/checkin", "e1", editor, map[string][]string{"slot": {"7"}, "q": {"an"}})
+	if code != 200 || len(h.queries) != 2 {
+		t.Fatalf("%d %+v", code, body)
+	}
+	if !same(h.slotArgs[1], 7) || !strings.Contains(h.queries[0].sql, "slot_id = $2") {
+		t.Errorf("counts %+v", h.queries[0])
+	}
+	if sq := h.queries[1]; !same(sq.args[len(sq.args)-1], 7) || !strings.Contains(sq.sql, "a.slot_id = $4") {
+		t.Errorf("search %+v", sq)
+	}
+	tm := body["time"].(map[string]any)
+	if tm["label"] != "Sat 10 Apr 2027, 18:00" || !same(tm["booked"], 13) || !same(tm["capacity"], 14) || tm["min_reached"] != true {
+		t.Errorf("time %+v", tm)
+	}
+	if ts := body["times"].([]any); len(ts) != 1 || ts[0].(map[string]any)["label"] != "Sat 10 Apr 2027, 18:00" {
+		t.Errorf("times %+v", body["times"])
+	}
+
+	h.times, h.slotInfo = `[]`, `null`
+	_, body = get(t, "/admin/events/{id}/checkin", "e1", editor, nil)
+	if _, has := body["time"]; has || len(body["times"].([]any)) != 0 || !same(h.slotArgs[1], 0) {
+		t.Errorf("plain event %+v args %v", body, h.slotArgs)
 	}
 }

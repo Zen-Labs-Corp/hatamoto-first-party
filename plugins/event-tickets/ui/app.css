@@ -32,3 +32,9 @@ button.primary { padding: 8px 16px; font-weight: 600; }
 .st-label { min-width: 32px; font-weight: 600; }
 .st-seat { min-width: 28px; padding: 2px 4px; }
 .st-seat.st-blocked { opacity: 0.45; text-decoration: line-through; }
+
+.tm-board td.tm-day { min-width: 84px; }
+.tm-board td.tm-day button { margin: 2px 0; }
+.tm-flag { font-size: 12px; }
+.tm-below_min, .tm-cancelled { color: var(--color-danger, #b3261e); }
+.tm-full { color: var(--color-success, #1b6e3c); }

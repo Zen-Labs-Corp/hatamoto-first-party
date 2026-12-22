@@ -144,11 +144,11 @@ func slotRecorder(t *testing.T, answer string) *[]string {
 // slot places back through the same statements that give seats back.
 func TestSlotGiveBackInOwnerPaths(t *testing.T) {
 	sqls := slotRecorder(t, `{"status":"refunded","refunded_cents":10}`)
-	if _, err := refundRows(1, 10, 0, true, `[]`); err != nil {
+	if _, err := refundRows(1, 10, 0, true, `[]`, 0); err != nil {
 		t.Fatal(err)
 	}
 	sqls2 := slotRecorder(t, `true`)
-	if _, err := cancelPaidOrder(1); err != nil {
+	if _, err := cancelPaidOrder(1, 0); err != nil {
 		t.Fatal(err)
 	}
 	sqls3 := slotRecorder(t, `0`)

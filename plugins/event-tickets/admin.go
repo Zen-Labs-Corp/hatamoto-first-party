@@ -142,6 +142,20 @@ GROUP BY tt.event_id) t`, &rows, string(doc))
 	return jsonReply(http.StatusOK, map[string]any{"events": events, "next_cursor": next})
 }
 
+// readAdminEntry is readEvent, or for a published entry with a schedule or a
+// time, that entry as an event with no dates (Scheduled is set).
+func readAdminEntry(id string, s settings) (event, bool, error) {
+	e, ok, err := readEvent(id, s)
+	if err != nil || ok {
+		return e, ok, err
+	}
+	se, ok, err := readSlotEntry(id)
+	if err != nil || !ok {
+		return event{}, ok, err
+	}
+	return event{ID: se.ID, SchemaSlug: se.SchemaSlug, Name: se.Name, URL: se.URL, Status: "published", Scheduled: true}, true, nil
+}
+
 // serveEventDetail answers GET /admin/events/{id}: the event, its ticket
 // types and fields. Reading it also records its dates, so the retention job
 // knows when it ended as soon as tickets exist.
@@ -153,7 +167,7 @@ func serveEventDetail(u *sdk.HTTPUser, id string) sdk.HTTPResponse {
 		return failReply(http.StatusBadRequest, "bad id")
 	}
 	s := loadSettings()
-	e, ok, err := readEvent(id, s)
+	e, ok, err := readAdminEntry(id, s)
 	if err != nil {
 		return unavailable()
 	}
@@ -186,7 +200,7 @@ func serveEventDetail(u *sdk.HTTPUser, id string) sdk.HTTPResponse {
 	}
 	reply := map[string]any{
 		"event": ev, "types": types, "fields": fields, "bundles": bundles, "default_capacity": s.DefaultCapacity,
-		"maps": maps,
+		"maps": maps, "scheduled": e.Scheduled,
 	}
 	if u.Role == "owner" {
 		splits, err := listSplits(id)
@@ -213,6 +227,9 @@ type typeBody struct {
 	Price    *int64 `json:"price_cents"`
 
 	SectionID *int64 `json:"section_id"`
+
+	SeatsEach *int  `json:"seats_each"`
+	WholeSlot *bool `json:"whole_slot"`
 }
 
 // serveSaveType answers POST /admin/events/{id}/types: add a ticket type, or
@@ -229,7 +246,7 @@ func serveSaveType(r sdk.HTTPRequest, eventID string) sdk.HTTPResponse {
 		return failReply(http.StatusBadRequest, msg)
 	}
 	s := loadSettings()
-	t := ticketType{ID: b.ID, EventID: eventID, Waitlist: true, OnSale: true, Position: b.Position, Capacity: s.DefaultCapacity}
+	t := ticketType{ID: b.ID, EventID: eventID, SeatsEach: 1, Waitlist: true, OnSale: true, Position: b.Position, Capacity: s.DefaultCapacity}
 	name, ok := cleanText(b.Name, maxNameRunes)
 	if !ok || b.ID < 0 || b.Position < 0 || b.Position > maxPosition {
 		return failReply(http.StatusBadRequest, "bad request")
@@ -256,22 +273,37 @@ func serveSaveType(r sdk.HTTPRequest, eventID string) sdk.HTTPResponse {
 	if b.SectionID != nil && *b.SectionID < 0 {
 		return failReply(http.StatusBadRequest, "bad request")
 	}
-	e, found, err := readEvent(eventID, s)
+	if b.SeatsEach != nil && (*b.SeatsEach < 1 || *b.SeatsEach > 100) {
+		return failReply(http.StatusBadRequest, "bad request")
+	}
+	e, found, err := readAdminEntry(eventID, s)
 	if err != nil {
 		return unavailable()
 	}
 	if !found {
 		return failReply(http.StatusNotFound, "not found")
 	}
-	switch {
-	case b.SectionID == nil && b.ID != 0: // unchanged: a bound type stays bound
+	if b.ID != 0 && (b.SectionID == nil || b.SeatsEach == nil || b.WholeSlot == nil) {
+		// unchanged fields keep their value: a bound type stays bound
 		cur, err := listTypes(eventID)
 		if err != nil {
 			return unavailable()
 		}
 		if i := slices.IndexFunc(cur, func(c ticketType) bool { return c.ID == b.ID }); i >= 0 {
-			t.SectionID = cur[i].SectionID
+			if b.SectionID == nil {
+				t.SectionID = cur[i].SectionID
+			}
+			t.SeatsEach, t.WholeSlot = cur[i].SeatsEach, cur[i].WholeSlot
 		}
+	}
+	if b.SeatsEach != nil {
+		t.SeatsEach = *b.SeatsEach
+	}
+	if b.WholeSlot != nil {
+		t.WholeSlot = *b.WholeSlot
+	}
+	switch {
+	case b.SectionID == nil: // unchanged
 	case b.SectionID != nil && *b.SectionID > 0:
 		t.SectionID = b.SectionID
 	case b.SectionID != nil:
@@ -334,7 +366,7 @@ func serveSaveFields(r sdk.HTTPRequest, eventID string) sdk.HTTPResponse {
 	if err != nil {
 		return failReply(http.StatusBadRequest, err.Error())
 	}
-	if _, found, err := readEvent(eventID, loadSettings()); err != nil {
+	if _, found, err := readAdminEntry(eventID, loadSettings()); err != nil {
 		return unavailable()
 	} else if !found {
 		return failReply(http.StatusNotFound, "not found")

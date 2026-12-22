@@ -108,6 +108,9 @@ func saveType(t ticketType) error {
 	if t.Price > 0 {
 		t.Waitlist = false
 	}
+	if t.SeatsEach < 1 {
+		t.SeatsEach = 1
+	}
 	if t.SectionID != nil {
 		return saveBound(t)
 	}
@@ -115,10 +118,10 @@ func saveType(t ticketType) error {
 		return unbindType(t)
 	}
 	if t.ID == 0 {
-		n, err := dbExecN(`INSERT INTO ticket_types (event_id, name, capacity, waitlist, on_sale, position, price_cents)
-SELECT $1, $2, $3, $4, $5, $6, $8
+		n, err := dbExecN(`INSERT INTO ticket_types (event_id, name, capacity, waitlist, on_sale, position, price_cents, seats_each, whole_slot)
+SELECT $1, $2, $3, $4, $5, $6, $8, $9, $10
 WHERE (SELECT count(*) FROM ticket_types WHERE event_id = $1) < $7`,
-			t.EventID, t.Name, t.Capacity, t.Waitlist, t.OnSale, t.Position, maxTypesPerEvent, t.Price)
+			t.EventID, t.Name, t.Capacity, t.Waitlist, t.OnSale, t.Position, maxTypesPerEvent, t.Price, t.SeatsEach, t.WholeSlot)
 		if err != nil {
 			return err
 		}
@@ -127,9 +130,9 @@ WHERE (SELECT count(*) FROM ticket_types WHERE event_id = $1) < $7`,
 		}
 		return nil
 	}
-	n, err := dbExecN(`UPDATE ticket_types SET name = $3, capacity = $4, waitlist = $5, on_sale = $6, position = $7, price_cents = $8, touched_at = now()
+	n, err := dbExecN(`UPDATE ticket_types SET name = $3, capacity = $4, waitlist = $5, on_sale = $6, position = $7, price_cents = $8, seats_each = $9, whole_slot = $10, touched_at = now()
 WHERE id = $1 AND event_id = $2 AND taken <= $4 AND section_id IS NULL`,
-		t.ID, t.EventID, t.Name, t.Capacity, t.Waitlist, t.OnSale, t.Position, t.Price)
+		t.ID, t.EventID, t.Name, t.Capacity, t.Waitlist, t.OnSale, t.Position, t.Price, t.SeatsEach, t.WholeSlot)
 	if err != nil {
 		return err
 	}

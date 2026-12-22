@@ -1,4 +1,4 @@
-// Event tickets admin page: Events, Seating, Attendees, Orders, Check-in, Payouts, Emails and Settings. It runs in a
+// Event tickets admin page: Events, Times, Seating, Attendees, Orders, Check-in, Payouts, Emails and Settings. It runs in a
 // sandboxed iframe and reaches the plugin only through the hatamoto bridge.
 // Text is set with textContent or value, never as markup. The frame cannot
 // download, so the CSV address is shown in a field that selects on click.
@@ -34,9 +34,10 @@ async function run(fn) {
   try { return await fn(); } catch (e) { say(e.message, true); return undefined; }
 }
 
-// csvPath is the address of an event's attendee list as CSV.
-function csvPath(eventID) {
-  return `${BASE}/admin/events/${encodeURIComponent(eventID)}/attendees.csv`;
+// csvPath is the address of an event's attendee list as CSV, of one time of it when slot is given.
+function csvPath(eventID, slot) {
+  const path = `${BASE}/admin/events/${encodeURIComponent(eventID)}/attendees.csv`;
+  return slot ? `${path}?slot=${encodeURIComponent(slot)}` : path;
 }
 
 function day(iso) {
@@ -64,10 +65,10 @@ const STATUSES = [["", "Any status"], ["paid", "Paid"], ["pending", "Waiting for
 const PROVIDERS = { stripe: "Stripe", paypal: "PayPal" };
 
 const state = {
-  events: [], cursor: "", search: "", editing: null, attendeeEvent: "", page: 1,
+  events: [], cursor: "", search: "", editing: null, attendeeEvent: "", attendeeSlot: "", page: 1,
   settings: {}, orders: [], orderCursor: "", orderFilter: { status: "", event: "", q: "" }, refunding: null,
   coupons: [], coupon: { id: 0, type_id: 0 }, payouts: null, emails: null,
-  checkinEvent: "", checkinLog: [],
+  checkinEvent: "", checkinSlot: "", checkinLog: [],
 };
 
 // ---- Money. Amounts are whole minor units (cents) everywhere; the decimals of a
@@ -89,6 +90,17 @@ function centsText(cents, exp = exponent()) {
 // formatMoney is "Free" or "12.50 USD".
 function formatMoney(cents, cur, exp = exponent()) {
   return cents > 0 ? `${centsText(cents, exp)} ${cur || ""}`.trim() : "Free";
+}
+
+// formatMoneySymbol is "Free" or "€12.50": the currency's symbol before the
+// plain decimal text, or the code after it when the symbol is unknown.
+function formatMoneySymbol(cents, cur, exp = exponent()) {
+  if (!(cents > 0)) return "Free";
+  try {
+    const part = new Intl.NumberFormat("en", { style: "currency", currency: cur }).formatToParts(0).find((p) => p.type === "currency");
+    if (part && part.value !== cur) return `${part.value}${centsText(cents, exp)}`;
+  } catch { /* not a currency code */ }
+  return formatMoney(cents, cur, exp);
 }
 
 // parseMoney reads what the owner typed as minor units; null when it is not a
@@ -136,7 +148,7 @@ async function openEditor(id) {
   if (!data) return;
   say("");
   state.editing = {
-    id, name: data.event.name, types: data.types || [], fields: data.fields || [], defaultCapacity: data.default_capacity,
+    id, name: data.event.name, scheduled: Boolean(data.scheduled), types: data.types || [], fields: data.fields || [], defaultCapacity: data.default_capacity,
     bundles: (data.bundles || []).map(bundleRule),
     splits: (data.splits || []).map(splitRule),
     maps: data.maps || [], mapPick: "",
@@ -185,12 +197,16 @@ function typeRow(t) {
   // A seated type takes its capacity from the seats of its section.
   cap.disabled = was !== "";
   seats.addEventListener("change", () => { cap.disabled = seats.value !== ""; });
+  const scheduled = Boolean(state.editing.scheduled);
+  const each = el("input", { type: "number", value: String(t.seats_each || 1), min: "1", max: "100" });
+  const whole = el("input", { type: "checkbox", checked: Boolean(t.whole_slot) });
   const save = button("Save", () => run(async () => {
     const cents = price.value.trim() === "" ? 0 : parseMoney(price.value);
     if (cents === null) throw new Error("Enter the price as a number, for example 12.50, or leave it empty for free.");
     // A priced ticket has no waitlist: nobody can pay for a seat that frees up later.
     const body = { name: name.value, capacity: Number(cap.value), waitlist: wait.checked && cents === 0, on_sale: sale.checked, position: t.position, price_cents: cents };
     if (t.id) body.id = t.id;
+    if (scheduled) { body.seats_each = Number(each.value); body.whole_slot = whole.checked; }
     if (!t.id ? seats.value !== "" : seats.value !== was) body.section_id = seats.value === "" ? 0 : Number(seats.value);
     const data = await api("POST", `/admin/events/${encodeURIComponent(state.editing.id)}/types`, body);
     state.editing.types = data.types;
@@ -201,7 +217,8 @@ function typeRow(t) {
   const kids = [
     el("label", {}, "Name ", name), el("label", {}, "Tickets ", cap), el("label", {}, `Price (${state.settings.currency || ""}) `, price),
     el("label", {}, wait, " Waitlist (free tickets only)"), el("label", {}, sale, " On sale"),
-    ...(state.editing.maps.length || was ? [el("label", {}, "Seats ", seats)] : []), save,
+    ...(state.editing.maps.length || was ? [el("label", {}, "Seats ", seats)] : []),
+    ...(scheduled ? [el("label", {}, "Places each ", each), el("label", {}, whole, " Whole time")] : []), save,
   ];
   if (t.id) {
     kids.push(el("span", { className: "muted", textContent: `${t.taken} taken` }));
@@ -415,16 +432,23 @@ $("#ed-close").addEventListener("click", () => { state.editing = null; renderEdi
 
 // ---- Attendees
 
+// guestEntries are the entries whose guests can be listed: the events, and the
+// entries of other content types that have times.
+function guestEntries() {
+  const have = new Set(state.events.map((e) => e.id));
+  return state.events.concat(times.entries().filter((e) => !have.has(e.id)));
+}
+
 function fillEventPicker() {
   const sel = $("#at-event");
-  sel.replaceChildren(...state.events.map((e) => el("option", { value: e.id, textContent: e.name })));
+  sel.replaceChildren(...guestEntries().map((e) => el("option", { value: e.id, textContent: e.name })));
   if (state.attendeeEvent) sel.value = state.attendeeEvent;
   const events = [el("option", { value: "", textContent: "Any event" })].concat(state.events.map((e) => el("option", { value: e.id, textContent: e.name })));
   const keep = $("#or-event").value;
   $("#or-event").replaceChildren(...events);
   $("#or-event").value = keep;
   const keepCk = state.checkinEvent;
-  $("#ck-event").replaceChildren(...state.events.map((e) => el("option", { value: e.id, textContent: e.name })));
+  $("#ck-event").replaceChildren(...guestEntries().map((e) => el("option", { value: e.id, textContent: e.name })));
   if (keepCk) $("#ck-event").value = keepCk;
   $("#cp-event").replaceChildren(...events.map((o) => el("option", { value: o.value, textContent: o.textContent })));
   const keepCm = $("#cm-event").value;
@@ -432,8 +456,10 @@ function fillEventPicker() {
   $("#cm-event").value = keepCm;
 }
 
-function openAttendees(id) {
+function openAttendees(id, slot) {
   state.attendeeEvent = id;
+  state.attendeeSlot = slot ? String(slot) : "";
+  fillEventPicker();
   $("#at-event").value = id;
   showTab("attendees");
 }
@@ -446,10 +472,12 @@ async function loadAttendees(page = 1) {
   }
   state.attendeeEvent = id;
   state.page = page;
-  $("#at-csv").value = csvPath(id);
-  const data = await run(() => api("GET", `/admin/events/${encodeURIComponent(id)}/attendees`, null, { page }));
+  const slot = state.attendeeSlot;
+  $("#at-csv").value = csvPath(id, slot);
+  const data = await run(() => api("GET", `/admin/events/${encodeURIComponent(id)}/attendees`, null, slot ? { page, slot } : { page }));
   if (!data) return;
   say("");
+  fillTimeSelect("#at-slot", data.times, slot);
   const list = data.attendees || [];
   const waiting = data.waitlist || [];
   $("#at-state").textContent = list.length ? "" : "No tickets booked yet.";
@@ -460,6 +488,16 @@ async function loadAttendees(page = 1) {
   $("#wl-rows").replaceChildren(...waiting.map((w) => el("tr", {},
     cell(w.name), cell(w.email || ""), cell(w.type_name), cell(w.status), cell(day(w.created_at)))));
   $("#at-more").hidden = !data.has_more;
+}
+
+// fillTimeSelect lists the times of an entry in a select (hidden when it has
+// none) and keeps the chosen one.
+function fillTimeSelect(sel, list, chosen, all = "All times") {
+  const box = $(sel);
+  const items = list || [];
+  box.replaceChildren(el("option", { value: "", textContent: all }), ...items.map((t) => el("option", { value: String(t.id), textContent: t.label })));
+  box.value = items.some((t) => String(t.id) === chosen) ? chosen : "";
+  box.hidden = !items.length;
 }
 
 function attendeeRow(a) {
@@ -510,7 +548,8 @@ async function cancelAttendee(id, btn) {
   loadEvents(false);
 }
 
-$("#at-event").addEventListener("change", () => loadAttendees(1));
+$("#at-event").addEventListener("change", () => { state.attendeeSlot = ""; loadAttendees(1); });
+$("#at-slot").addEventListener("change", () => { state.attendeeSlot = $("#at-slot").value; loadAttendees(1); });
 $("#at-more").addEventListener("click", () => loadAttendees(state.page + 1));
 $("#at-csv").addEventListener("click", () => {
   const f = $("#at-csv");
@@ -1017,13 +1056,28 @@ async function refreshCheckin() {
   const id = state.checkinEvent;
   if (!id) return;
   const q = $("#ck-search").value.trim();
-  const data = await run(() => api("GET", `/admin/events/${encodeURIComponent(id)}/checkin`, null, q ? { q } : {}));
+  const slot = state.checkinSlot;
+  const query = {};
+  if (q) query.q = q;
+  if (slot) query.slot = slot;
+  const data = await run(() => api("GET", `/admin/events/${encodeURIComponent(id)}/checkin`, null, query));
   if (!data || id !== state.checkinEvent) return;
   $("#ck-count").textContent = `${data.checked}/${data.total} checked in`;
+  fillTimeSelect("#ck-slot", data.times, slot, "All times");
+  $("#ck-time").textContent = timeSummary(data.time, data.checked);
   const list = data.matches || [];
   $("#ck-match-table").hidden = !list.length;
   $("#ck-match-state").textContent = q && !list.length ? "Nobody matches." : "";
   $("#ck-matches").replaceChildren(...list.map(matchRow));
+}
+
+// timeSummary is "Sat 10 Apr 2027, 18:00 · 13 of 14 booked · 9 checked in ·
+// minimum 4 reached" for the time chosen on the Check-in tab, or "" when none is.
+function timeSummary(t, checked) {
+  if (!t) return "";
+  let s = `${t.label ? `${t.label} · ` : ""}${t.booked} of ${t.capacity} booked · ${checked} checked in`;
+  if (t.min_guests) s += t.min_reached ? ` · minimum ${t.min_guests} reached` : ` · below minimum ${t.min_guests}`;
+  return s;
 }
 
 function searchCheckin() { return refreshCheckin(); }
@@ -1101,7 +1155,8 @@ function scanClick() {
 $("#ck-scan").addEventListener("click", scanClick);
 $("#ck-go").addEventListener("click", searchCheckin);
 $("#ck-search").addEventListener("keydown", (e) => { if (e.key === "Enter") searchCheckin(); });
-$("#ck-event").addEventListener("change", () => { state.checkinEvent = $("#ck-event").value; refreshCheckin(); });
+$("#ck-event").addEventListener("change", () => { state.checkinEvent = $("#ck-event").value; state.checkinSlot = ""; refreshCheckin(); });
+$("#ck-slot").addEventListener("change", () => { state.checkinSlot = $("#ck-slot").value; refreshCheckin(); });
 window.addEventListener("online", () => ckQueue.sync());
 
 // ---- Emails (owner only)
@@ -1299,8 +1354,9 @@ $("#cm-send").append(confirmButton("Send", "Confirm send", "Click Confirm send t
 // ---- Tabs
 
 seating.init({ el, api, say, confirmButton });
+times.init({ el, api, say, confirmButton, editEntry: (id) => { showTab("events"); openEditor(id); }, openGuests: (entry, slot) => openAttendees(entry, slot), isOwner, formatMoney: formatMoneySymbol });
 
-const TABS = { events: () => loadEvents(false), seating: () => seating.open(), attendees: () => loadAttendees(1), orders: openOrders, checkin: openCheckin, payouts: openPayouts, emails: openEmails, settings: loadSettings };
+const TABS = { events: () => loadEvents(false), times: () => times.open(), seating: () => seating.open(), attendees: () => loadAttendees(1), orders: openOrders, checkin: openCheckin, payouts: openPayouts, emails: openEmails, settings: loadSettings };
 const loaded = new Set();
 
 function showTab(name) {
@@ -1309,7 +1365,7 @@ function showTab(name) {
     $(`#tab-${tab}`).classList.toggle("active", tab === name);
   }
   say("");
-  if (name === "seating" || name === "attendees" || name === "orders" || name === "checkin" || name === "payouts" || name === "emails" || !loaded.has(name)) {
+  if (name === "times" || name === "seating" || name === "attendees" || name === "orders" || name === "checkin" || name === "payouts" || name === "emails" || !loaded.has(name)) {
     loaded.add(name);
     TABS[name]();
   }
@@ -1326,7 +1382,7 @@ hatamoto.ready.then(async () => {
 
 if (typeof module !== "undefined") {
   module.exports = {
-    csvPath, resendAttendee, cancelAttendee, parseMoney, centsText, formatMoney, orderTickets, orderStatus, refundRequest, bundlesBody, bundlesText, couponRequest, splitsBody, parsePercent,
+    csvPath, loadAttendees, openAttendees, refreshCheckin, timeSummary, resendAttendee, cancelAttendee, parseMoney, centsText, formatMoney, formatMoneySymbol, orderTickets, orderStatus, refundRequest, bundlesBody, bundlesText, couponRequest, splitsBody, parsePercent,
     periodOptions, defaultPeriod, markRequest, shareText, automationsBody, percentText, segmentText, campaignRequest, segmentRequest,
     typeRow, addMapTypes, renderEditor, sectionOptions, feesText, submitRefund, openRefund, state, showScanResult, clockTime, scanClick, ckQueue,
   };

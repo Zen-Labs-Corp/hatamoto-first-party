@@ -126,11 +126,12 @@ type sendRow struct {
 }
 
 // claimSend takes the next due send in one statement; the lease hides it from
-// a run that overlaps. Changes go first, campaigns last. nil when none is due.
+// a run that overlaps. A cancelled
+// time goes first, then changes; campaigns last. nil when none is due.
 func claimSend() (*sendRow, error) {
 	var s *sendRow
 	err := dbJSON(`WITH c AS (SELECT id FROM email_sends WHERE status = 'queued' AND next_at <= now()
-    ORDER BY CASE kind WHEN 'changed' THEN 0 WHEN 'reminder' THEN 1 WHEN 'thanks' THEN 2 ELSE 3 END, id
+    ORDER BY CASE kind WHEN 'slot_cancelled' THEN 0 WHEN 'changed' THEN 1 WHEN 'reminder' THEN 2 WHEN 'thanks' THEN 3 ELSE 4 END, id
     LIMIT 1 FOR UPDATE SKIP LOCKED),
  u AS (UPDATE email_sends s SET next_at = now() + interval '`+mailLease+`' FROM c WHERE s.id = c.id
     RETURNING s.id, s.kind, s.ref_id, s.order_id, s.event_id, s.email_hash, s.code, s.attempts)
@@ -175,11 +176,13 @@ func drainSends(a automations, over func() bool, limit int) (sent int) {
 			setSend(s.ID, "skipped")
 			continue
 		}
-		if gone, err := unsubscribed(s.EmailHash); err != nil {
-			return sent
-		} else if gone {
-			setSend(s.ID, "skipped")
-			continue
+		if s.Kind != "slot_cancelled" { // transactional: everyone who booked a cancelled time is told
+			if gone, err := unsubscribed(s.EmailHash); err != nil {
+				return sent
+			} else if gone {
+				setSend(s.ID, "skipped")
+				continue
+			}
 		}
 		compose := composers[s.Kind]
 		if compose == nil {

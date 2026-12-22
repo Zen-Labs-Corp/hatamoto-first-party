@@ -86,7 +86,14 @@
     { "method": "POST", "path": "/seats/hold", "public": true },
     { "method": "DELETE", "path": "/seats/hold/{token}", "public": true },
     { "method": "GET", "path": "/slots/{entry}", "public": true },
-    { "method": "GET", "path": "/ticket/{token}/event.ics", "public": true }
+    { "method": "GET", "path": "/ticket/{token}/event.ics", "public": true },
+    { "method": "GET", "path": "/admin/schedules", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/schedules", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/times", "roles": ["owner", "editor"] },
+    { "method": "GET", "path": "/admin/times/{id}", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/times", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/times/{id}", "roles": ["owner", "editor"] },
+    { "method": "POST", "path": "/admin/times/{id}/cancel", "roles": ["owner"] }
   ],
   "cron": [
     { "name": "mail", "every": "5m" },

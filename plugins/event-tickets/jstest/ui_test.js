@@ -10,6 +10,7 @@ const vm = require("node:vm");
 const src = fs.readFileSync(path.join(__dirname, "..", "ui", "app.js"), "utf8");
 const checkinSrc = fs.readFileSync(path.join(__dirname, "..", "ui", "checkin.js"), "utf8");
 const seatingSrc = fs.readFileSync(path.join(__dirname, "..", "ui", "seating.js"), "utf8");
+const timesSrc = fs.readFileSync(path.join(__dirname, "..", "ui", "times.js"), "utf8");
 
 class Node {
   constructor(tag) {
@@ -30,6 +31,9 @@ class Node {
 }
 
 const IDS = [
+  "#tab-times", "#panel-times", "#tm-week", "#tm-entry", "#tm-prev", "#tm-today", "#tm-next", "#tm-add", "#tm-edit-sched", "#tm-new", "#tm-state", "#tm-board", "#tm-head", "#tm-rows", "#tm-foot",
+  "#tm-detail", "#tm-d-title", "#tm-d-facts", "#tm-d-cancelled", "#tm-d-actions", "#tm-d-guests", "#tm-d-close", "#tm-d-cap", "#tm-d-size", "#tm-d-cancel", "#tm-d-cancel-title", "#tm-d-cancel-text", "#tm-d-reason", "#tm-d-cancel-act",
+  "#tm-oneoff", "#tm-o-date", "#tm-o-time", "#tm-o-minutes", "#tm-o-cap", "#tm-o-save", "#tm-o-close", "#tm-pick", "#tm-p-type", "#tm-p-q", "#tm-p-go", "#tm-p-close", "#tm-p-state", "#tm-p-rows", "#tm-sched", "#tm-s-title", "#tm-s-which", "#tm-s-start", "#tm-s-end", "#tm-s-days", "#tm-s-times", "#tm-s-minutes", "#tm-s-cap", "#tm-s-min", "#tm-s-decide", "#tm-s-notice", "#tm-s-party-min", "#tm-s-party-max", "#tm-s-closed", "#tm-s-zone", "#tm-s-save", "#tm-s-prices", "#tm-s-close", "#tm-s-note", "#tm-s-needs-title", "#tm-s-needs", "#at-slot", "#ck-slot", "#ck-time",
   "#tab-seating", "#panel-seating", "#st-maps", "#st-new-name", "#st-add-map", "#st-ed", "#st-name", "#st-rename", "#st-sections", "#st-add-section", "#st-add-zone", "#st-block", "#st-form", "#st-grid",
   "#notice", "#tab-events", "#tab-attendees", "#tab-settings", "#panel-events", "#panel-attendees", "#panel-settings",
   "#ev-search", "#ev-go", "#ev-state", "#ev-table", "#ev-rows", "#ev-more", "#ed", "#ed-title", "#ed-types", "#ed-map-row", "#ed-add",
@@ -58,6 +62,7 @@ async function load({ respond, timers = [], camera = { available: false } }) {
   for (const id of IDS) els[id] = new Node(id);
   const routes = [];
   const bodies = [];
+  const queries = [];
   const document = { querySelector: (s) => els[s], createElement: (t) => new Node(t), execCommand: () => true };
   const hatamoto = {
     ready: Promise.resolve(),
@@ -65,6 +70,7 @@ async function load({ respond, timers = [], camera = { available: false } }) {
     route: async (method, p, body, query) => {
       routes.push({ method, p });
       bodies.push(body);
+      queries.push(query);
       return respond(method, p);
     },
   };
@@ -78,15 +84,18 @@ async function load({ respond, timers = [], camera = { available: false } }) {
   });
   vm.runInContext(checkinSrc, context);
   vm.runInContext(seatingSrc, context);
+  vm.runInContext(timesSrc, context);
   vm.runInContext(src, context);
   await new Promise((r) => setTimeout(r, 10));
   routes.length = 0;
-  return { els, routes, bodies, api: mod.exports };
+  queries.length = 0;
+  return { els, routes, bodies, queries, api: mod.exports };
 }
 
 // same compares values that were built inside the page's own context.
 const same = (got, want, msg) => assert.equal(JSON.stringify(got), JSON.stringify(want), msg);
 const reply = (status, obj) => ({ status, body: JSON.stringify(obj) });
+const kidsOf = (n, tag, out = []) => { for (const c of n.children) if (c && typeof c === "object") { if (c.tag === tag) out.push(c); kidsOf(c, tag, out); } return out; };
 const quiet = (method, p) => reply(200, p.endsWith("/settings") ? {} : { events: [], attendees: [], waitlist: [], ok: true });
 
 (async () => {
@@ -189,6 +198,10 @@ const quiet = (method, p) => reply(200, p.endsWith("/settings") ? {} : { events:
   assert.equal(api.centsText(1200, 0), "1200");
   assert.equal(api.formatMoney(11200, "USD", 2), "112.00 USD");
   assert.equal(api.formatMoney(0, "USD", 2), "Free");
+  assert.equal(api.formatMoneySymbol(8300, "EUR", 2), "€83.00");
+  assert.equal(api.formatMoneySymbol(8300, "USD", 2), "$83.00");
+  assert.equal(api.formatMoneySymbol(8300, "XYZ", 2), "83.00 XYZ");
+  assert.equal(api.formatMoneySymbol(0, "EUR", 2), "Free");
 
   // order rows read like the brief: tickets, money, status
   const paid = { id: 1042, status: "paid", total_cents: 11200, refunded_cents: 0, currency: "USD", lines: [{ qty: 2, name: "GA" }, { qty: 1, name: "VIP" }] };
@@ -456,7 +469,6 @@ const quiet = (method, p) => reply(200, p.endsWith("/settings") ? {} : { events:
       { id: 12, name: "Stalls", kind: "grid", tier: "Std" }, { id: 13, name: "Balcony", kind: "grid", tier: "VIP" }, { id: 14, name: "Standing", kind: "zone", tier: "" }] }];
     const typesReply = { ok: true, types: [] };
     const tc = await load({ respond: (m, p) => (p.endsWith("/types") ? reply(200, typesReply) : quiet(m, p)) });
-    const kidsOf = (n, tag, out = []) => { for (const c of n.children) if (c && typeof c === "object") { if (c.tag === tag) out.push(c); kidsOf(c, tag, out); } return out; };
     tc.api.state.settings = { currency: "USD" };
     tc.api.state.editing = { id: "e1", name: "Show", types: [], fields: [], bundles: [], splits: [], maps, mapPick: "", defaultCapacity: 50 };
     same(tc.api.sectionOptions(maps).map((o) => o[1]), ["none", "Main Hall / Stalls (Std)", "Main Hall / Balcony (VIP)", "Main Hall / Standing"]);
@@ -509,6 +521,80 @@ const quiet = (method, p) => reply(200, p.endsWith("/settings") ? {} : { events:
     const row2 = refuse.api.typeRow({ id: 0, name: "Std", capacity: 50, taken: 0, waitlist: false, on_sale: true, position: 0, price_cents: 0, section_id: 12 });
     await kidsOf(row2, "button").find((b) => b.textContent === "Save").handlers.click();
     assert.equal(refuse.els["#notice"].textContent, "A seat section needs a price above zero");
+  }
+
+  // the CSV address of one time
+  assert.equal(api.csvPath("e1", 7), "/api/v1/p/event-tickets/admin/events/e1/attendees.csv?slot=7");
+  assert.equal(api.csvPath("e1"), "/api/v1/p/event-tickets/admin/events/e1/attendees.csv");
+
+  // the guest list of a time: the slot goes in the query and the CSV address; a plain event sends none
+  {
+    const lists = await load({ respond: (m, p) => (p.endsWith("/attendees") ? reply(200, { attendees: [], waitlist: [], times: [{ id: 7, label: "Thu 8 Apr 2027, 18:00" }, { id: 8, label: "Fri 9 Apr 2027, 18:00" }] }) : quiet(m, p)) });
+    lists.api.openAttendees("e1", 7);
+    await new Promise((r) => setTimeout(r, 10));
+    const at = lists.routes.findIndex((r) => r.p === "/admin/events/e1/attendees");
+    assert.ok(at >= 0, "the guest list was loaded");
+    assert.equal(lists.queries[at].slot, "7");
+    assert.equal(lists.els["#at-csv"].value, "/api/v1/p/event-tickets/admin/events/e1/attendees.csv?slot=7");
+    assert.equal(lists.els["#at-slot"].hidden, false);
+    assert.equal(lists.els["#at-slot"].value, "7");
+    assert.equal(lists.els["#at-slot"].children.length, 3, "All times and two times");
+    lists.routes.length = 0;
+    lists.queries.length = 0;
+    lists.els["#at-slot"].value = "";
+    await lists.els["#at-slot"].handlers.change();
+    assert.ok(!("slot" in lists.queries[0]), "all times sends no slot");
+
+    const plain = await load({ respond: (m, p) => (p.endsWith("/attendees") ? reply(200, { attendees: [], waitlist: [], times: [] }) : quiet(m, p)) });
+    plain.api.openAttendees("e2");
+    await new Promise((r) => setTimeout(r, 10));
+    const pi = plain.routes.findIndex((r) => r.p === "/admin/events/e2/attendees");
+    assert.deepEqual(Object.keys(plain.queries[pi]), ["page"]);
+    assert.equal(plain.els["#at-slot"].hidden, true, "a plain event has no times select");
+    assert.equal(plain.els["#at-csv"].value, "/api/v1/p/event-tickets/admin/events/e2/attendees.csv");
+  }
+
+  // check-in per time: the select, the slot in the query and the summary line
+  assert.equal(api.timeSummary({ booked: 13, capacity: 14, min_guests: 4, min_reached: true }, 9), "13 of 14 booked · 9 checked in · minimum 4 reached");
+  assert.equal(api.timeSummary({ booked: 2, capacity: 14, min_guests: 4, min_reached: false }, 0), "2 of 14 booked · 0 checked in · below minimum 4");
+  assert.equal(api.timeSummary({ booked: 2, capacity: 14, min_guests: 0, min_reached: true }, 1), "2 of 14 booked · 1 checked in");
+  assert.equal(api.timeSummary({ label: "Sat 10 Apr 2027, 18:00", booked: 13, capacity: 14, min_guests: 4, min_reached: true }, 9), "Sat 10 Apr 2027, 18:00 · 13 of 14 booked · 9 checked in · minimum 4 reached");
+  assert.equal(api.timeSummary(undefined, 1), "");
+  {
+    const ck = await load({ respond: (m, p) => (p.endsWith("/checkin") ? reply(200, { checked: 9, total: 14, matches: [], times: [{ id: 7, label: "Today · 18:00" }], time: { booked: 13, capacity: 14, min_guests: 4, min_reached: true } }) : quiet(m, p)) });
+    ck.api.state.checkinEvent = "e1";
+    ck.api.state.checkinSlot = "7";
+    await ck.api.refreshCheckin();
+    const i = ck.routes.findIndex((r) => r.p === "/admin/events/e1/checkin");
+    assert.equal(ck.queries[i].slot, "7");
+    assert.equal(ck.els["#ck-time"].textContent, "13 of 14 booked · 9 checked in · minimum 4 reached");
+    assert.equal(ck.els["#ck-slot"].hidden, false);
+    assert.equal(ck.els["#ck-slot"].value, "7");
+  }
+
+  // a scheduled entry's ticket types have places each and a whole-time box, sent with the save; a plain event's do not
+  {
+    const sc = await load({ respond: (m, p) => (p.endsWith("/types") ? reply(200, { types: [] }) : quiet(m, p)) });
+    sc.api.state.settings = { currency: "EUR" };
+    sc.api.state.editing = { id: "e1", name: "Harbour evening", scheduled: true, types: [], fields: [], bundles: [], splits: [], maps: [], mapPick: "" };
+    const row = sc.api.typeRow({ id: 4, name: "Private", capacity: 14, taken: 0, waitlist: false, on_sale: true, position: 0, price_cents: 29000, seats_each: 14, whole_slot: true });
+    const numbers = kidsOf(row, "input").filter((i) => i.type === "number");
+    const each = numbers.find((i) => i.min === "1" && i.max === "100");
+    assert.ok(each, "places each");
+    assert.equal(each.value, "14");
+    const whole = kidsOf(row, "input").filter((i) => i.type === "checkbox").at(-1);
+    assert.equal(whole.checked, true);
+    sc.bodies.length = 0;
+    await kidsOf(row, "button").find((b) => b.textContent === "Save").handlers.click();
+    assert.equal(sc.bodies[0].seats_each, 14);
+    assert.equal(sc.bodies[0].whole_slot, true);
+
+    sc.api.state.editing.scheduled = false;
+    const plainRow = sc.api.typeRow({ id: 5, name: "GA", capacity: 50, taken: 0, waitlist: false, on_sale: true, position: 0, price_cents: 0 });
+    assert.equal(kidsOf(plainRow, "input").filter((i) => i.type === "number").length, 1, "only the tickets box");
+    sc.bodies.length = 0;
+    await kidsOf(plainRow, "button").find((b) => b.textContent === "Save").handlers.click();
+    assert.ok(!("seats_each" in sc.bodies[0]) && !("whole_slot" in sc.bodies[0]));
   }
 
   console.log("ok");

@@ -23,6 +23,23 @@ type slotEntry struct {
 // schedule nor a slot. The schema slug is not checked: a page or any
 // other content type passes as well as an event.
 func readSlotEntry(id string) (slotEntry, bool, error) {
+	e, ok, err := readAnyEntry(id)
+	if err != nil || !ok {
+		return slotEntry{}, false, err
+	}
+	var scheduled bool
+	if err := dbJSON(`SELECT to_jsonb(EXISTS (SELECT 1 FROM schedules WHERE entity_id = $1) OR EXISTS (SELECT 1 FROM slots WHERE entity_id = $1))`, &scheduled, id); err != nil {
+		return slotEntry{}, false, err
+	}
+	if !scheduled {
+		return slotEntry{}, false, nil
+	}
+	return e, true, nil
+}
+
+// readAnyEntry reads a published entity of any content type, scheduled or not.
+// It reports false, with no error, when the entity is gone or not published.
+func readAnyEntry(id string) (slotEntry, bool, error) {
 	var raw entityDTO
 	if err := callHost(sdk.FnEntitiesGet, map[string]any{"id": id}, &raw); err != nil {
 		var he *sdk.HostError
@@ -32,13 +49,6 @@ func readSlotEntry(id string) (slotEntry, bool, error) {
 		return slotEntry{}, false, err
 	}
 	if raw.ID == "" || raw.Status != "published" {
-		return slotEntry{}, false, nil
-	}
-	var scheduled bool
-	if err := dbJSON(`SELECT to_jsonb(EXISTS (SELECT 1 FROM schedules WHERE entity_id = $1) OR EXISTS (SELECT 1 FROM slots WHERE entity_id = $1))`, &scheduled, id); err != nil {
-		return slotEntry{}, false, err
-	}
-	if !scheduled {
 		return slotEntry{}, false, nil
 	}
 	var attrs map[string]any

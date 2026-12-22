@@ -39,14 +39,24 @@ type csvRow struct {
 	BookedAt   time.Time         `json:"booked_at"`
 	Code       string            `json:"code"`
 	Seat       string            `json:"seat"`
+	SlotStarts *time.Time        `json:"slot_starts"`
+	SlotTZ     string            `json:"slot_tz"`
 	Answers    map[string]string `json:"answers"`
+}
+
+// timeCell is the booked time in its own zone, empty for a plain event.
+func (r csvRow) timeCell() string {
+	if r.SlotStarts == nil {
+		return ""
+	}
+	return r.SlotStarts.In(zoneOrUTC(r.SlotTZ)).Format("2006-01-02 15:04")
 }
 
 // attendeesCSV renders the header and rows, one column per custom field. It
 // stops before the output would pass maxBytes and reports how many rows it
 // wrote. Every text cell, field labels included, goes through csvCell.
 func attendeesCSV(fields []field, rows []csvRow, maxBytes int) (string, int, error) {
-	head := []string{"attendee_id", "order_id", "ticket_type", "name", "email", "status", "booked_at", "ticket_code", "seat"}
+	head := []string{"attendee_id", "order_id", "ticket_type", "name", "email", "status", "booked_at", "ticket_code", "seat", "time"}
 	for _, f := range fields {
 		head = append(head, csvCell(f.Label))
 	}
@@ -58,7 +68,7 @@ func attendeesCSV(fields []field, rows []csvRow, maxBytes int) (string, int, err
 	for i, r := range rows {
 		rec := []string{
 			strconv.FormatInt(r.AttendeeID, 10), strconv.FormatInt(r.OrderID, 10), csvCell(r.TicketType), csvCell(r.Name), csvCell(r.Email),
-			r.Status, r.BookedAt.UTC().Format(time.RFC3339), r.Code, csvCell(r.Seat),
+			r.Status, r.BookedAt.UTC().Format(time.RFC3339), r.Code, csvCell(r.Seat), r.timeCell(),
 		}
 		for _, f := range fields {
 			rec = append(rec, csvCell(r.Answers[f.Key]))
@@ -79,14 +89,17 @@ func attendeesCSV(fields []field, rows []csvRow, maxBytes int) (string, int, err
 }
 
 // csvBatchRows reads the next rows after the given attendee id.
-func csvBatchRows(eventID string, after int64) ([]csvRow, error) {
+func csvBatchRows(eventID string, after, slot int64) ([]csvRow, error) {
 	var rows []csvRow
 	err := dbJSON(`SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.attendee_id), '[]'::jsonb) FROM (
 SELECT a.id AS attendee_id, a.order_id, t.name AS ticket_type,
   CASE WHEN o.anonymised_at IS NULL THEN o.name ELSE '(removed)' END AS name, o.email, a.status,
-  a.created_at AS booked_at, a.code, coalesce(a.seat_label, '') AS seat, o.answers
+  a.created_at AS booked_at, a.code, coalesce(a.seat_label, '') AS seat, o.answers,
+  sl.starts_at AS slot_starts, coalesce(sc.time_zone, '') AS slot_tz
 FROM attendees a JOIN orders o ON o.id = a.order_id JOIN ticket_types t ON t.id = a.type_id
-WHERE a.event_id = $1 AND a.id > $2 ORDER BY a.id LIMIT $3) x`, &rows, eventID, after, csvBatch)
+LEFT JOIN slots sl ON sl.id = a.slot_id
+LEFT JOIN schedules sc ON sc.id = coalesce(sl.schedule_id, (SELECT min(x.id) FROM schedules x WHERE x.entity_id = sl.entity_id))
+WHERE a.event_id = $1 AND a.id > $2 AND ($4::bigint = 0 OR a.slot_id = $4) ORDER BY a.id LIMIT $3) x`, &rows, eventID, after, csvBatch, slot)
 	return rows, err
 }
 
@@ -94,12 +107,16 @@ WHERE a.event_id = $1 AND a.id > $2 ORDER BY a.id LIMIT $3) x`, &rows, eventID, 
 // download: up to maxCSVRows tickets and about maxCSVBytes bytes. An event
 // that does not fit is refused with 413 rather than cut short, because core
 // passes no custom header and a partial file would look complete.
-func serveAttendeesCSV(u *sdk.HTTPUser, eventID string) sdk.HTTPResponse {
+func serveAttendeesCSV(u *sdk.HTTPUser, eventID string, query map[string][]string) sdk.HTTPResponse {
 	if u == nil {
 		return forbidden()
 	}
 	if !idOK(eventID) {
 		return failReply(http.StatusBadRequest, "bad id")
+	}
+	slot, ok := slotFilter(query)
+	if !ok {
+		return failReply(http.StatusBadRequest, "bad time")
 	}
 	fields, err := listFields(eventID)
 	if err != nil {
@@ -111,7 +128,7 @@ func serveAttendeesCSV(u *sdk.HTTPUser, eventID string) sdk.HTTPResponse {
 		if len(rows) > 0 {
 			after = rows[len(rows)-1].AttendeeID
 		}
-		batch, err := csvBatchRows(eventID, after)
+		batch, err := csvBatchRows(eventID, after, slot)
 		if err != nil {
 			return unavailable()
 		}

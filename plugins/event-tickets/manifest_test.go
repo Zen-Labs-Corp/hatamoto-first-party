@@ -156,9 +156,13 @@ func TestManifest(t *testing.T) {
 		{"POST", "/admin/sections/{id}/delete", false}, {"POST", "/admin/sections/{id}/seats", false},
 		{"GET", "/seats/{event}", true}, {"POST", "/seats/hold", true}, {"DELETE", "/seats/hold/{token}", true},
 		{"GET", "/slots/{entry}", true}, {"GET", "/ticket/{token}/event.ics", true},
+		{"GET", "/admin/schedules", false}, {"POST", "/admin/schedules", false},
+		{"GET", "/admin/times", false}, {"GET", "/admin/times/{id}", false},
+		{"POST", "/admin/times", false}, {"POST", "/admin/times/{id}", false},
+		{"POST", "/admin/times/{id}/cancel", false},
 	}
 	// Refund, order cancel, coupon changes and bundle rules move or give away money: the owner only (the handlers check again).
-	ownerOnly := map[string]bool{"/admin/orders/{id}/refund": true, "/admin/orders/{id}/cancel": true,
+	ownerOnly := map[string]bool{"/admin/orders/{id}/refund": true, "/admin/orders/{id}/cancel": true, "/admin/times/{id}/cancel": true,
 		"/admin/coupons/{id}/delete": true, "/admin/events/{id}/bundles": true,
 		"/admin/events/{id}/splits": true, "/admin/payouts": true,
 		"/admin/payouts.csv": true, "/admin/payouts/mark": true, "/admin/payouts/unmark": true,

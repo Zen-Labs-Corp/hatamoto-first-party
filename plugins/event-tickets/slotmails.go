@@ -57,14 +57,15 @@ type slotFacts struct {
 	Status    string    `json:"status"`
 	Taken     int       `json:"taken"`
 	MinGuests int       `json:"min_guests"`
-	TZ        string    `json:"tz"` // the zone of the slot's schedule, else of the entry's first schedule, else empty
+	Reason    string    `json:"reason"` // the owner's words for a cancelled time
+	TZ        string    `json:"tz"`     // the zone of the slot's schedule, else of the entry's first schedule, else empty
 }
 
 // readSlotFacts reads one slot; nil when it is gone.
 func readSlotFacts(id int64) (*slotFacts, error) {
 	var f *slotFacts
 	err := dbJSON(`SELECT coalesce((SELECT jsonb_build_object('starts_at', sl.starts_at, 'ends_at', sl.ends_at, 'status', sl.status, 'taken', sl.taken,
-    'min_guests', coalesce(sc.min_guests, 0), 'tz', coalesce(sc.time_zone, ''))
+    'min_guests', coalesce(sc.min_guests, 0), 'reason', coalesce(sl.cancel_reason, ''), 'tz', coalesce(sc.time_zone, ''))
   FROM slots sl LEFT JOIN schedules sc ON sc.id = coalesce(sl.schedule_id, (SELECT min(x.id) FROM schedules x WHERE x.entity_id = sl.entity_id))
   WHERE sl.id = $1), 'null'::jsonb)`, &f, id)
 	return f, err
