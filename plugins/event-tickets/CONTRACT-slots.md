@@ -165,6 +165,7 @@ Value is the SQL type and constraint. All of it ships in `007_slots.sql`.
 | `schedules.max_party` | int NULL | event-tickets-slots | counts tickets, not places; null means the plugin's per-booking cap of 10 tickets (maxTicketsPerOrder, rsvp.go:22); CHECK null or 1 to 100 and at least `min_party`; a larger value than 10 raises that cap for slot sales only; plain events keep 10 |
 | `schedules.min_guests` | int NULL | event-tickets-slots | null means no minimum |
 | `schedules.decide_hours` | int NULL | event-tickets-slots | when the minimum is judged, in hours before the start |
+| `schedules.filled_until` | date NULL | event-tickets-slots | materialiser bookkeeping: times exist up to this local date; null means fill again; not shown anywhere |
 
 ### 4.2 slots
 
@@ -199,6 +200,7 @@ All are ALTER TABLE ADD COLUMN.
 | `orders.slot_id` | bigint NULL REFERENCES slots | event-tickets-slots |  |
 | `attendees.slot_id` | bigint NULL REFERENCES slots | event-tickets-slots |  |
 | `orders.manage_hash` | hex SHA-256 of the manage token, text NULL UNIQUE | event-tickets-manage | token: 32 random bytes as 64 lowercase hex (`^[0-9a-f]{64}$`), unlike the signed `<32 hex>.<32 hex>` tokens so neither parses as the other; null until a link was issued; the ticket page never links to it; the route is limited by core's public-route limits, the plugin adds none; issue rule in section 5 (`manage token`) |
+| `attendees.places` | int NOT NULL default 1, 1 to 100000 | event-tickets-slots | places this ticket took at booking time (`seats_each`, or the slot capacity for `whole_slot`); give-back, cancel and move use it, never a re-read of `seats_each` |
 
 ## 5. Rules
 

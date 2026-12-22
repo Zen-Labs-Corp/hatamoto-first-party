@@ -76,11 +76,15 @@ func promoteCount(typeID int64) int {
 func cancelAttendee(id int64) (typeID int64, promoted int, ok bool) {
 	var tid *int64
 	err := dbJSON(`WITH a AS (UPDATE attendees SET status = 'cancelled', cancelled_at = now()
-    WHERE id = $1 AND status = 'active' RETURNING type_id),
- t AS (UPDATE ticket_types t SET taken = taken - 1, touched_at = now() FROM a WHERE t.id = a.type_id RETURNING t.id)
-SELECT coalesce((SELECT to_jsonb(id) FROM t), 'null'::jsonb)`, &tid, id)
+    WHERE id = $1 AND status = 'active' RETURNING type_id, slot_id, places),
+ t AS (UPDATE ticket_types t SET taken = taken - 1, touched_at = now() FROM a WHERE t.id = a.type_id AND a.slot_id IS NULL RETURNING t.id),
+ s AS (UPDATE slots sl SET taken = sl.taken - a.places FROM a WHERE sl.id = a.slot_id RETURNING sl.id)
+SELECT coalesce((SELECT to_jsonb(id) FROM t), (SELECT to_jsonb(0) FROM s), 'null'::jsonb)`, &tid, id)
 	if err != nil || tid == nil {
 		return 0, 0, false
+	}
+	if *tid == 0 { // a slot ticket: its places went back to the slot, no waitlist
+		return 0, 0, true
 	}
 	return *tid, promoteCount(*tid), true
 }

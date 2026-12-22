@@ -19,7 +19,7 @@ const (
 
 func init() {
 	guest.OnCron("maintain", func(sdk.CronEvent) error {
-		maintain(maintainBudget)
+		maintainCron()
 		return nil
 	})
 }
@@ -143,9 +143,10 @@ func entityGone(id string) bool {
 // expireHolds again, and an undercount sells a seat twice.
 // Only rows untouched for 10 minutes are looked at, in the subquery and again
 // in the update, so a reservation that races this statement is never undone.
+// Slot tickets are left out: their places are counted on the slot row.
 func repairDrift() {
 	_ = dbExec(`UPDATE ticket_types t SET taken = x.n FROM (
-SELECT tt.id, (SELECT count(*) FROM attendees a WHERE a.type_id = tt.id AND a.status IN ('active', 'pending'))
+SELECT tt.id, (SELECT count(*) FROM attendees a WHERE a.type_id = tt.id AND a.status IN ('active', 'pending') AND a.slot_id IS NULL)
   + (SELECT count(*) FROM waitlist w WHERE w.type_id = tt.id AND w.status = 'offered') AS n
 FROM ticket_types tt WHERE tt.touched_at < now() - interval '10 minutes') x
 WHERE t.id = x.id AND t.taken <> x.n AND t.touched_at < now() - interval '10 minutes'`)
@@ -163,7 +164,8 @@ func anonymise(months int, over func() bool) {
 	steps := []string{
 		`UPDATE orders SET name = '', email = '', answers = '{}'::jsonb, anonymised_at = now()
 WHERE id IN (SELECT o.id FROM orders o LEFT JOIN events e ON e.entity_id = o.event_id
-  WHERE o.anonymised_at IS NULL AND coalesce(e.ends_at, e.starts_at, o.created_at) < now() - make_interval(months => $1) LIMIT $2)`,
+  LEFT JOIN slots sl ON sl.id = o.slot_id
+  WHERE o.anonymised_at IS NULL AND coalesce(sl.ends_at, coalesce(e.ends_at, e.starts_at, o.created_at)) < now() - make_interval(months => $1) LIMIT $2)`,
 		`DELETE FROM waitlist WHERE id IN (SELECT w.id FROM waitlist w LEFT JOIN events e ON e.entity_id = w.event_id
   WHERE coalesce(e.ends_at, e.starts_at, w.created_at) < now() - make_interval(months => $1) LIMIT $2)`,
 		`DELETE FROM mail_queue WHERE id IN (SELECT q.id FROM mail_queue q
