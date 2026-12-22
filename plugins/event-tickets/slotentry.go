@@ -15,6 +15,7 @@ type slotEntry struct {
 	URL        string
 	SchemaSlug string
 	TimeZone   string // attrs.time_zone when it is a known zone, else empty
+	Meet       meetPoint
 }
 
 // readSlotEntry reads an entity that sells timed slots. It reports false, with
@@ -50,5 +51,6 @@ func readSlotEntry(id string) (slotEntry, bool, error) {
 			e.TimeZone = tz
 		}
 	}
+	e.Meet = meetingPoint(attrs)
 	return e, true, nil
 }
