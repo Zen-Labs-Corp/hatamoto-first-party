@@ -58,6 +58,23 @@ const times = (() => {
 
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+  // whole reads a count: an integer, or null for an empty field; NaN is a mistake.
+  function whole(text) {
+    const s = String(text).trim();
+    return s === "" ? null : /^\d{1,6}$/.test(s) ? Number(s) : NaN;
+  }
+
+  // cancelText is the sentence under "Cancel <time>?". Money and providers are
+  // only in the reply for an owner.
+  function cancelText(d, money) {
+    let s = `${plural(d.bookings, "booking", "bookings")}, ${plural(d.guests, "guest", "guests")}. Each gets a mail with your reason and a link to pick another time`;
+    if (d.refund_cents > 0) {
+      const names = (d.providers || []).map((p) => PROVIDERS[p] || p).sort().join(" and ");
+      s += `, and a full refund of ${money(d.refund_cents, d.currency)} in total through ${names}`;
+    }
+    return `${s}. This cannot be undone.`;
+  }
+
   // ---- Board
 
   async function run(fn) {
@@ -75,6 +92,7 @@ const times = (() => {
   function timeButton(t) {
     const flag = flagText(t);
     const b = h.el("button", { type: "button", textContent: cellText(t) });
+    b.addEventListener("click", () => showTime(t.id));
     return h.el("div", {}, b, ...(flag ? [h.el("div", { className: `muted tm-flag tm-${t.flag}`, textContent: flag })] : []));
   }
 
@@ -108,15 +126,78 @@ const times = (() => {
 
   function shift(n) { state.from = shiftWeek(state.from, n); return loadBoard(); }
 
+  // ---- Time detail
+
+  async function showTime(id) {
+    const d = await run(() => h.api("GET", `/admin/times/${encodeURIComponent(id)}`));
+    if (!d) return;
+    state.detail = d.id;
+    q("#tm-detail").hidden = false;
+    q("#tm-d-title").textContent = `${d.label} · ${d.entry.name}`;
+    let facts = `${d.booked} of ${d.capacity} booked`;
+    if (d.min_guests) facts += ` · minimum ${d.min_guests}`;
+    if (d.min_guests && d.decide_at_label) facts += ` · decision time ${d.decide_at_label}`;
+    q("#tm-d-facts").textContent = facts;
+    const cancelled = d.status === "cancelled";
+    q("#tm-d-cancelled").hidden = !cancelled;
+    if (cancelled) q("#tm-d-cancelled").textContent = `Cancelled · ${d.cancel_reason}${d.left > 0 ? ` · ${d.left} left to refund` : ""}`;
+    q("#tm-d-actions").hidden = cancelled;
+    q("#tm-d-guests").textContent = `Guest list (${d.bookings})`;
+    state.act = { guests: () => h.openGuests(d.entry.id, d.id), close: () => setStatus(d.id, d.status === "closed" ? "open" : "closed"), size: () => setSize(d.id) };
+    q("#tm-d-close").textContent = d.status === "closed" ? "Open sales" : "Close sales";
+    q("#tm-d-cap").value = String(d.capacity);
+    // Money is the owner's: the reply carries refund_cents only for an owner.
+    const mayCancel = h.isOwner() && !cancelled && typeof d.refund_cents === "number";
+    q("#tm-d-cancel").hidden = !mayCancel;
+    if (mayCancel) {
+      const text = cancelText(d, h.formatMoney);
+      q("#tm-d-cancel-title").textContent = `Cancel ${d.label}?`;
+      q("#tm-d-cancel-text").textContent = text;
+      q("#tm-d-reason").value = DEFAULT_REASON;
+      q("#tm-d-cancel-act").replaceChildren(h.confirmButton("Cancel this time", "Cancel and refund", text, () => doCancel(d.id)));
+    }
+  }
+
+  const refresh = async (id) => { await loadBoard(); await showTime(id); };
+
+  function setStatus(id, status) {
+    return run(async () => {
+      await h.api("POST", `/admin/times/${encodeURIComponent(id)}`, { status });
+      h.say(status === "closed" ? "Sales are closed for this time." : "Sales are open again.");
+      await refresh(id);
+    });
+  }
+
+  function setSize(id) {
+    return run(async () => {
+      const capacity = whole(q("#tm-d-cap").value);
+      if (!(capacity >= 1 && capacity <= 100000)) throw new Error("Give the places as a number, 1 to 100000.");
+      await h.api("POST", `/admin/times/${encodeURIComponent(id)}`, { capacity });
+      h.say("Saved.");
+      await refresh(id);
+    });
+  }
+
+  function doCancel(id) {
+    return run(async () => {
+      const data = await h.api("POST", `/admin/times/${encodeURIComponent(id)}/cancel`, { reason: q("#tm-d-reason").value.trim() });
+      h.say(data.already ? "This time was already cancelled." : "Cancelled. Guests are mailed and refunds run in the next minutes; progress shows here.");
+      await refresh(id);
+    });
+  }
+
   function init(helpers) {
     h = helpers;
     q("#tm-prev").addEventListener("click", () => shift(-1));
     q("#tm-next").addEventListener("click", () => shift(1));
     q("#tm-today").addEventListener("click", () => { state.from = weekStart(isoOf(new Date())); return loadBoard(); });
     q("#tm-entry").addEventListener("change", () => { state.entry = q("#tm-entry").value; return loadBoard(); });
+    q("#tm-d-guests").addEventListener("click", () => state.act && state.act.guests());
+    q("#tm-d-close").addEventListener("click", () => state.act && state.act.close());
+    q("#tm-d-size").addEventListener("click", () => state.act && state.act.size());
   }
 
-  return { init, open, entries: () => state.entries, weekStart, shiftWeek, weekLabel, cellText, flagText };
+  return { init, open, entries: () => state.entries, showTime, weekStart, shiftWeek, weekLabel, cellText, flagText, cancelText };
 })();
 
 if (typeof module !== "undefined") module.exports = times;

@@ -91,5 +91,89 @@ assert.equal(times.flagText({ flag: "" }), "");
   assert.equal(calls.at(-1).query.from, times.shiftWeek(first, 1));
   await els["#tm-prev"].click();
   assert.equal(calls.at(-1).query.from, first);
+
+  // the cancel sentence: counts, the money and the providers (owner only)
+  const money = (cents, cur) => `${cur === "EUR" ? "€" : ""}${(cents / 100).toFixed(2)}`;
+  assert.equal(
+    times.cancelText({ bookings: 2, guests: 3, refund_cents: 8300, currency: "EUR", providers: ["stripe"] }, money),
+    "2 bookings, 3 guests. Each gets a mail with your reason and a link to pick another time, and a full refund of €83.00 in total through Stripe. This cannot be undone.");
+  assert.match(times.cancelText({ bookings: 1, guests: 1, refund_cents: 500, currency: "EUR", providers: ["stripe", "paypal"] }, money), /^1 booking, 1 guest\..*through PayPal and Stripe\./);
+  assert.equal(times.cancelText({ bookings: 0, guests: 0, refund_cents: 0, providers: [] }, money),
+    "0 bookings, 0 guests. Each gets a mail with your reason and a link to pick another time. This cannot be undone.");
+
+  // detail: an owner gets the cancel box, an editor does not (and never sees money)
+  const detail = (extra) => ({
+    id: 5, entry: { id: "e1", name: "Harbour evening" }, label: "Thu 8 Apr 2027, 18:00", booked: 2, capacity: 14, status: "open", min_guests: 4,
+    decide_at_label: "Wed 7 Apr 2027, 18:00", bookings: 2, guests: 3, left: 0, cancel_reason: "", ...extra,
+  });
+  const posts = [];
+  const notices = [];
+  const buttons = [];
+  let reply = { ...detail({ refund_cents: 8300, currency: "EUR", providers: ["stripe"] }) };
+  let owner = true;
+  const guests = [];
+  times.init({
+    el, say: (m, bad) => notices.push([m, bad]), editEntry() {}, openGuests: (e, s) => guests.push([e, s]), isOwner: () => owner, formatMoney: money,
+    confirmButton: (label, armed, hint, act) => { const b = el("button", { textContent: label }); b.act = act; b.hint = hint; b.armed = armed; buttons.push(b); return b; },
+    api: async (method, path, body) => {
+      if (method === "POST") { posts.push({ path, body }); return path.endsWith("/cancel") ? { ok: true, already: posts.filter((p) => p.path.endsWith("/cancel")).length > 1 } : { ok: true }; }
+      return path.startsWith("/admin/times/") ? reply : { ...board, from: "2027-04-05" };
+    },
+  });
+  await times.showTime(5);
+  assert.equal(els["#tm-d-title"].textContent, "Thu 8 Apr 2027, 18:00 · Harbour evening");
+  assert.equal(els["#tm-d-facts"].textContent, "2 of 14 booked · minimum 4 · decision time Wed 7 Apr 2027, 18:00");
+  assert.equal(els["#tm-d-guests"].textContent, "Guest list (2)");
+  assert.equal(els["#tm-d-close"].textContent, "Close sales");
+  assert.equal(els["#tm-d-cancel"].hidden, false);
+  assert.equal(els["#tm-d-reason"].value, "Too few guests for this time. Sorry about that.");
+  assert.match(els["#tm-d-cancel-text"].textContent, /€83\.00 in total through Stripe/);
+  const cancel = buttons.at(-1);
+  assert.equal(cancel.textContent, "Cancel this time");
+  assert.equal(cancel.armed, "Cancel and refund");
+
+  // guest list, close, size
+  els["#tm-d-guests"].click();
+  assert.deepEqual(guests, [["e1", 5]]);
+  await els["#tm-d-close"].click();
+  assert.deepEqual(posts.at(-1), { path: "/admin/times/5", body: { status: "closed" } });
+  els["#tm-d-cap"].value = "20";
+  await els["#tm-d-size"].click();
+  assert.deepEqual(posts.at(-1), { path: "/admin/times/5", body: { capacity: 20 } });
+
+  // the cancel posts the reason; a second submit shows the already notice
+  els["#tm-d-reason"].value = "Storm warning";
+  await cancel.act();
+  assert.deepEqual(posts.at(-1), { path: "/admin/times/5/cancel", body: { reason: "Storm warning" } });
+  await cancel.act();
+  assert.deepEqual(notices.filter(([m]) => m === "This time was already cancelled.").length, 1);
+
+  // a server refusal (size below booked) shows the server text as an error
+  times.init({
+    el, say: (m, bad) => notices.push([m, bad]), editEntry() {}, openGuests() {}, isOwner: () => true, formatMoney: money, confirmButton: () => el("button"),
+    api: async (method, path) => { if (method === "POST") throw new Error("3 places are booked; the size cannot be below that"); return reply; },
+  });
+  await els["#tm-d-size"].click();
+  assert.deepEqual(notices.at(-1), ["3 places are booked; the size cannot be below that", true]);
+
+  // an editor sees no cancel box and no money: the reply has none
+  owner = false;
+  times.init({
+    el, say() {}, editEntry() {}, openGuests() {}, isOwner: () => owner, formatMoney: money, confirmButton: () => el("button"),
+    api: async () => detail({}),
+  });
+  els["#tm-d-cancel"].hidden = false;
+  await times.showTime(5);
+  assert.equal(els["#tm-d-cancel"].hidden, true);
+
+  // a cancelled time shows the reason and what is left to refund, and no actions
+  times.init({
+    el, say() {}, editEntry() {}, openGuests() {}, isOwner: () => true, formatMoney: money, confirmButton: () => el("button"),
+    api: async () => detail({ status: "cancelled", cancel_reason: "Storm", left: 1, refund_cents: 100, providers: ["stripe"] }),
+  });
+  await times.showTime(5);
+  assert.equal(els["#tm-d-cancelled"].textContent, "Cancelled · Storm · 1 left to refund");
+  assert.equal(els["#tm-d-actions"].hidden, true);
+  assert.equal(els["#tm-d-cancel"].hidden, true);
   console.log("times_test: ok");
 })();

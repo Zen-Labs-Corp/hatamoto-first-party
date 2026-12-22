@@ -86,6 +86,24 @@
         <tbody id="tm-rows"></tbody>
       </table>
       <p id="tm-foot" class="muted"></p>
+
+      <section id="tm-detail" class="panel-box" hidden>
+        <h2 id="tm-d-title"></h2>
+        <p id="tm-d-facts"></p>
+        <p id="tm-d-cancelled" class="notice error" hidden></p>
+        <div id="tm-d-actions" class="row">
+          <button id="tm-d-guests" type="button">Guest list</button>
+          <button id="tm-d-close" type="button">Close sales</button>
+          <label>Places <input id="tm-d-cap" type="number" min="1" max="100000"></label>
+          <button id="tm-d-size" type="button">Change size</button>
+        </div>
+        <div id="tm-d-cancel" class="panel-box" hidden>
+          <h2 id="tm-d-cancel-title"></h2>
+          <p id="tm-d-cancel-text"></p>
+          <label>Reason shown to guests <input id="tm-d-reason" type="text" maxlength="500" size="60"></label>
+          <div id="tm-d-cancel-act" class="row"></div>
+        </div>
+      </section>
     </section>
 
     <section id="panel-seating" hidden>

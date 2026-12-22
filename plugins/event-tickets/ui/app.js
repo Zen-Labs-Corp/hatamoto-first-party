@@ -1299,7 +1299,7 @@ $("#cm-send").append(confirmButton("Send", "Confirm send", "Click Confirm send t
 // ---- Tabs
 
 seating.init({ el, api, say, confirmButton });
-times.init({ el, api, say, confirmButton, editEntry: (id) => { showTab("events"); openEditor(id); }, openGuests: (entry, slot) => openAttendees(entry, slot), isOwner });
+times.init({ el, api, say, confirmButton, editEntry: (id) => { showTab("events"); openEditor(id); }, openGuests: (entry, slot) => openAttendees(entry, slot), isOwner, formatMoney });
 
 const TABS = { events: () => loadEvents(false), times: () => times.open(), seating: () => seating.open(), attendees: () => loadAttendees(1), orders: openOrders, checkin: openCheckin, payouts: openPayouts, emails: openEmails, settings: loadSettings };
 const loaded = new Set();

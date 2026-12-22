@@ -32,6 +32,7 @@ class Node {
 
 const IDS = [
   "#tab-times", "#panel-times", "#tm-week", "#tm-entry", "#tm-prev", "#tm-today", "#tm-next", "#tm-add", "#tm-edit-sched", "#tm-new", "#tm-state", "#tm-board", "#tm-head", "#tm-rows", "#tm-foot",
+  "#tm-detail", "#tm-d-title", "#tm-d-facts", "#tm-d-cancelled", "#tm-d-actions", "#tm-d-guests", "#tm-d-close", "#tm-d-cap", "#tm-d-size", "#tm-d-cancel", "#tm-d-cancel-title", "#tm-d-cancel-text", "#tm-d-reason", "#tm-d-cancel-act",
   "#tab-seating", "#panel-seating", "#st-maps", "#st-new-name", "#st-add-map", "#st-ed", "#st-name", "#st-rename", "#st-sections", "#st-add-section", "#st-add-zone", "#st-block", "#st-form", "#st-grid",
   "#notice", "#tab-events", "#tab-attendees", "#tab-settings", "#panel-events", "#panel-attendees", "#panel-settings",
   "#ev-search", "#ev-go", "#ev-state", "#ev-table", "#ev-rows", "#ev-more", "#ed", "#ed-title", "#ed-types", "#ed-map-row", "#ed-add",
