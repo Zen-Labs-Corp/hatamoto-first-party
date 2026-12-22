@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
@@ -273,5 +274,91 @@ func TestPGGuestListsPerTime(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(resp.Body), "\n")
 	if resp.Status != 200 || len(lines) != 2 || !strings.Contains(lines[0], ",seat,time") || !regexp.MustCompile(`,\d{4}-\d\d-\d\d \d\d:\d\d$`).MatchString(lines[1]) {
 		t.Errorf("csv %d %q", resp.Status, resp.Body)
+	}
+}
+
+// A refund that keeps failing must not pin the front of the sweep: with a
+// budget for one provider call per run, the orders of another cancelled time
+// are still refunded, and an order that failed sweepMaxTries times is flagged
+// for the owner and no longer tried.
+func TestPGSweepFailingOrdersDoNotStarveOthers(t *testing.T) {
+	d := needPG(t)
+	f := slotFixture(t, d, 20, adultType)
+	other := f.newSlot(t, 20, 3)
+	paid := func(slot int64, who, ref string) int64 {
+		res, err := holdSlot(f.cart(slot, who, "stripe", item{"adult", 1}))
+		if err != nil || res.OrderID == nil {
+			t.Fatalf("hold %s: %+v %v", who, res, err)
+		}
+		if ok, err := payOrder(*res.OrderID, "stripe", ref, 1000, "EUR"); err != nil || !ok {
+			t.Fatalf("pay %s: %v %v", who, ok, err)
+		}
+		return *res.OrderID
+	}
+	bad1, bad2 := paid(f.slotID, "b1", "pi_bad1"), paid(f.slotID, "b2", "pi_bad2")
+	good1, good2 := paid(other, "g1", "pi_good1"), paid(other, "g2", "pi_good2")
+	for _, s := range []int64{f.slotID, other} {
+		d.sql(t, fmt.Sprintf(`UPDATE slots SET status = 'cancelled' WHERE id = %d;`, s))
+	}
+
+	// Every provider call takes 2 s of a fake clock: the 4 s budget of a run
+	// starts one call.
+	clock := time.Now()
+	d.install(t, `{"stripe_secret_key":"`+testStripeKey+`"}`)
+	origNow, inner := now, callHost
+	now = func() time.Time { return clock }
+	fetched := map[string]int{}
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnEntitiesGet {
+			return jsonInto(`{"id":"e-slot","schema_slug":"page","name":"Harbour walk","status":"published","url":"https://example.org/harbour"}`, out)
+		}
+		if fn == sdk.FnHTTPFetch {
+			clock = clock.Add(2 * time.Second)
+			a, _ := args.(map[string]any)
+			body, _ := a["body"].(string)
+			ref := ""
+			for _, r := range []string{"pi_bad1", "pi_bad2", "pi_good1", "pi_good2"} {
+				if strings.Contains(body, r) {
+					ref = r
+				}
+			}
+			fetched[ref]++
+			if strings.HasPrefix(ref, "pi_bad") {
+				return jsonInto(`{"status":400,"body":"{}"}`, out)
+			}
+			return jsonInto(`{"status":200,"body":`+jsonText(`{"id":"re_1"}`)+`}`, out)
+		}
+		return inner(fn, args, out)
+	}
+	t.Cleanup(func() { now, callHost = origNow, inner })
+	age := func() {
+		d.sql(t, `UPDATE orders SET refund_claimed_at = refund_claimed_at - interval '2 days' WHERE refund_claimed_at IS NOT NULL;`)
+	}
+	status := func(id int64) string {
+		return d.sql(t, fmt.Sprintf(`SELECT status || '/' || coalesce(problem, '') FROM orders WHERE id = %d;`, id))
+	}
+
+	for run := 0; run < 4; run++ { // the cron comes every 5 minutes: claims are free again
+		slotCancelStep(4 * time.Second)
+		age()
+	}
+	if status(good1) != "refunded/" || status(good2) != "refunded/" {
+		t.Fatalf("the failing orders starved the others: %q %q (calls %v)", status(good1), status(good2), fetched)
+	}
+	for run := 0; run < 30; run++ {
+		slotCancelStep(4 * time.Second)
+		age()
+	}
+	if fetched["pi_bad1"] != sweepMaxTries || fetched["pi_bad2"] != sweepMaxTries {
+		t.Errorf("tries of the failing orders: %v, want %d each", fetched, sweepMaxTries)
+	}
+	for _, id := range []int64{bad1, bad2} {
+		if got := status(id); got != "paid/refund_failed" {
+			t.Errorf("order %d is %q, want it flagged for the owner", id, got)
+		}
+	}
+	code, body := get(t, "/admin/times/{id}", fmt.Sprint(f.slotID), owner, nil)
+	if code != 200 || !same(body["stuck"], 2) {
+		t.Errorf("time detail: %d %v", code, body)
 	}
 }

@@ -71,6 +71,8 @@ func newOrderHost(t *testing.T) *orderHost {
 			return cell(h.claim)
 		case strings.HasPrefix(sql, "UPDATE orders SET refund_claimed_at = NULL"):
 			return nil
+		case strings.HasPrefix(sql, "WITH f AS (INSERT INTO payment_events"):
+			return nil
 		case strings.HasPrefix(sql, "WITH o AS (UPDATE orders SET refunded_cents"):
 			return cell(h.refunded)
 		case strings.HasPrefix(sql, "WITH o AS (UPDATE orders SET status = 'cancelled'"):

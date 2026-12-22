@@ -146,6 +146,7 @@ const timeDetailSQL = `SELECT coalesce((SELECT jsonb_build_object('id', s.id, 'e
   'bookings', (SELECT count(*) FROM orders o WHERE o.slot_id = s.id AND o.status IN ('paid', 'confirmed')),
   'guests', (SELECT coalesce(sum(a.places), 0) FROM attendees a WHERE a.slot_id = s.id AND a.status = 'active'),
   'left', (SELECT count(*) FROM orders o WHERE o.slot_id = s.id AND o.status IN ('pending', 'paid', 'confirmed')),
+  'stuck', (SELECT count(*) FROM orders o WHERE o.slot_id = s.id AND o.status = 'paid' AND o.problem = 'refund_failed'),
   'refund_cents', (SELECT coalesce(sum(o.total_cents - o.refunded_cents), 0) FROM orders o
      WHERE o.slot_id = s.id AND o.status = 'paid' AND o.provider IN ('stripe', 'paypal')),
   'providers', (SELECT coalesce(jsonb_agg(DISTINCT o.provider), '[]'::jsonb) FROM orders o
@@ -159,6 +160,7 @@ type timeDetail struct {
 	DecideHours  *int     `json:"decide_hours"`
 	Bookings     int      `json:"bookings"`
 	Guests       int      `json:"guests"`
+	Stuck        int      `json:"stuck"`
 	RefundCents  int64    `json:"refund_cents"`
 	Providers    []string `json:"providers"`
 }
@@ -192,7 +194,7 @@ func serveTime(u *sdk.HTTPUser, rawID string) sdk.HTTPResponse {
 		"id": d.ID, "entry": map[string]any{"id": e.ID, "name": e.Name, "url": e.URL},
 		"label": timeLabel(d.StartsAt, loc), "zone_city": zoneCity(loc),
 		"booked": d.Taken, "capacity": d.Capacity, "status": d.Status, "min_guests": d.MinGuests,
-		"bookings": d.Bookings, "guests": d.Guests, "left": d.Left, "cancel_reason": d.CancelReason,
+		"bookings": d.Bookings, "guests": d.Guests, "left": d.Left, "stuck": d.Stuck, "cancel_reason": d.CancelReason,
 	}
 	if d.MinGuests != nil {
 		decide := d.StartsAt.Add(-time.Duration(defaultDecide) * time.Hour)

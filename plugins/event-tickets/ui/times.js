@@ -218,7 +218,7 @@ const times = (() => {
     q("#tm-d-facts").textContent = facts;
     const cancelled = d.status === "cancelled";
     q("#tm-d-cancelled").hidden = !cancelled;
-    if (cancelled) q("#tm-d-cancelled").textContent = `Cancelled · ${d.cancel_reason}${d.left > 0 ? ` · ${d.left} left to refund` : ""}`;
+    if (cancelled) q("#tm-d-cancelled").textContent = `Cancelled · ${d.cancel_reason}${d.left > 0 ? ` · ${d.left} left to refund` : ""}${d.stuck > 0 ? ` · ${d.stuck} need your attention, refund from Orders` : ""}`;
     q("#tm-d-actions").hidden = cancelled;
     q("#tm-d-guests").textContent = `Guest list (${d.bookings})`;
     state.act = { guests: () => h.openGuests(d.entry.id, d.id), close: () => setStatus(d.id, d.status === "closed" ? "open" : "closed"), size: () => setSize(d.id) };

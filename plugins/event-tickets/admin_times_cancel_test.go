@@ -234,6 +234,9 @@ func TestSlotCancelStepProviderFailureKeepsTheClaim(t *testing.T) {
 	if n, _ := countStmts(h, "UPDATE orders SET refund_claimed_at = NULL"); n != 0 {
 		t.Error("the claim was released: the retry would not wait")
 	}
+	if n, st := countStmts(h, "WITH f AS (INSERT INTO payment_events"); n != 1 || !same(st.args[0], 1) || !same(st.args[1], sweepMaxTries) {
+		t.Errorf("%d failure notes, last %+v", n, st)
+	}
 }
 
 func TestSlotCancelStepSkipsRefundsWithoutTime(t *testing.T) {
