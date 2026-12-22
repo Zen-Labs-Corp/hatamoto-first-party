@@ -58,6 +58,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 			return serveToken(r.Query), nil
 		case "/seats/{event}":
 			return serveSeatMap(r.PathValues["event"]), nil
+		case "/slots/{entry}":
+			return serveSlots(r.PathValues["entry"], r.Query), nil
 		case "/waitlist/{token}/claim":
 			return serveClaim(r.PathValues["token"], r.Query), nil
 		case "/waitlist/{token}/leave":
