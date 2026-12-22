@@ -19,7 +19,7 @@ const (
 
 func init() {
 	guest.OnCron("maintain", func(sdk.CronEvent) error {
-		maintain(maintainBudget)
+		maintainCron()
 		return nil
 	})
 }
