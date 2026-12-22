@@ -61,6 +61,21 @@ type settings struct {
 	FeeBP               int   // hundredths of a percent
 	FeePerTicket        bool  // fee_per = ticket
 	FeeAbsorbed         bool  // fee_payer = organizer
+
+	// Timed slots. Read in Go only; the settings_schema declaration ships with
+	// the version bump of the release that adds the slot screens.
+	SlotWindowDays int    // 0 = default (180); how far ahead times are made and sold
+	AlertEmail     string // empty = no min_guests mail
+}
+
+const defaultSlotWindow = 180
+
+// slotWindow is how many days ahead slots are made and sold.
+func (s settings) slotWindow() int {
+	if s.SlotWindowDays == 0 {
+		return defaultSlotWindow
+	}
+	return s.SlotWindowDays
 }
 
 func defaultSettings() settings {
@@ -108,6 +123,8 @@ func loadSettings() settings {
 		FeeBP               int    `json:"fee_percent_bp"`
 		FeePer              string `json:"fee_per"`
 		FeePayer            string `json:"fee_payer"`
+		SlotWindowDays      int    `json:"slot_window_days"`
+		AlertEmail          string `json:"alert_email"`
 	}
 	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
 		return s
@@ -157,5 +174,17 @@ func loadSettings() settings {
 	}
 	s.FeePerTicket = raw.FeePer == "ticket"
 	s.FeeAbsorbed = raw.FeePayer == "organizer"
+	if raw.SlotWindowDays >= 1 && raw.SlotWindowDays <= 366 {
+		s.SlotWindowDays = raw.SlotWindowDays
+	}
+	if e := strings.TrimSpace(raw.AlertEmail); validAlertEmail(e) {
+		s.AlertEmail = e
+	}
 	return s
+}
+
+// validAlertEmail accepts at most 254 bytes with one @, text on both sides and no space.
+func validAlertEmail(e string) bool {
+	local, domain, ok := strings.Cut(e, "@")
+	return ok && len(e) <= 254 && local != "" && domain != "" && !strings.ContainsAny(e, " \t\r\n") && !strings.Contains(domain, "@")
 }
