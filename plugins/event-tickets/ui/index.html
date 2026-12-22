@@ -191,7 +191,10 @@
     </section>
 
     <section id="panel-attendees" hidden>
-      <label>Event <select id="at-event"></select></label>
+      <div class="row">
+        <label>Event <select id="at-event"></select></label>
+        <select id="at-slot" aria-label="Time" hidden></select>
+      </div>
       <p id="at-state" class="muted"></p>
       <table id="at-table" hidden>
         <thead>
@@ -274,8 +277,10 @@
     <section id="panel-checkin" hidden>
       <div class="row">
         <label>Event <select id="ck-event"></select></label>
+        <select id="ck-slot" aria-label="Time" hidden></select>
         <strong id="ck-count"></strong>
       </div>
+      <p id="ck-time" class="muted"></p>
       <div class="row">
         <button id="ck-scan" type="button" class="primary">Scan QR (camera)</button>
         <label>or search <input id="ck-search" type="text" maxlength="64" placeholder="Name or ticket code"></label>
