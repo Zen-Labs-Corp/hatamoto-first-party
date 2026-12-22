@@ -30,10 +30,10 @@ const hashSQL = `encode(sha256(convert_to(lower(o.email), 'UTF8')), 'hex')`
 const codeSQL = `replace(gen_random_uuid()::text, '-', '')`
 
 func init() {
-	fanouts = append(fanouts, fanoutChanges, fanoutReminders, fanoutThanks)
+	fanouts = append(fanouts, fanoutChanges, fanoutReminders, fanoutThanks, fanoutSlotReminders, fanoutSlotThanks)
 	composers["changed"] = composeAuto
-	composers["reminder"] = composeAuto
-	composers["thanks"] = composeAuto
+	composers["reminder"] = composeTimed
+	composers["thanks"] = composeTimed
 }
 
 const (
