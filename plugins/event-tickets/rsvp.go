@@ -20,6 +20,7 @@ import (
 
 const (
 	maxTicketsPerOrder = 10
+	maxSlotTickets     = 100 // CONTRACT 4.1 max_party CHECK
 	maxOrdersPerEmail  = 3
 	maxOrdersPerHour   = 200
 	maxWaitingPerEvent = 500
@@ -256,17 +257,20 @@ func serveRSVP(r sdk.HTTPRequest) sdk.HTTPResponse {
 
 // cleanItems checks the requested seats: every quantity at least one, types
 // not repeated, at most maxTicketsPerOrder seats in all.
-func cleanItems(in []rsvpItem) ([]rsvpItem, bool) {
+func cleanItems(in []rsvpItem) ([]rsvpItem, bool) { return cleanItemsMax(in, maxTicketsPerOrder) }
+
+// cleanItemsMax is cleanItems with a cap of limit seats in all (and per type).
+func cleanItemsMax(in []rsvpItem, limit int) ([]rsvpItem, bool) {
 	total := 0
 	seen := map[int64]bool{}
 	for _, it := range in {
-		if it.Qty < 1 || it.Qty > maxTicketsPerOrder || it.Type < 1 || seen[it.Type] {
+		if it.Qty < 1 || it.Qty > limit || it.Type < 1 || seen[it.Type] {
 			return nil, false
 		}
 		seen[it.Type] = true
 		total += it.Qty
 	}
-	if total < 1 || total > maxTicketsPerOrder {
+	if total < 1 || total > limit {
 		return nil, false
 	}
 	return in, true

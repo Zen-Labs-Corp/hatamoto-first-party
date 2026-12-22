@@ -1,0 +1,191 @@
+package main
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+)
+
+const (
+	openSale = `{"open":true,"left":8,"capacity":10,"taken":2,"min_party":1,"max_party":6,"types":[]}`
+
+	// Adult 5 (10.00), Family 6 (seats_each 4, 30.00), Private 7 (whole_slot, 200.00),
+	// Seated 8, Off 9 (not on sale).
+	slotTypes = `[{"id":5,"event_id":"e1","name":"Adult","capacity":0,"taken":0,"waitlist":false,"on_sale":true,"position":0,"price_cents":1000,"seats_each":1,"whole_slot":false},
+{"id":6,"event_id":"e1","name":"Family","capacity":0,"taken":0,"waitlist":false,"on_sale":true,"position":1,"price_cents":3000,"seats_each":4,"whole_slot":false},
+{"id":7,"event_id":"e1","name":"Private","capacity":0,"taken":0,"waitlist":false,"on_sale":true,"position":2,"price_cents":20000,"seats_each":1,"whole_slot":true},
+{"id":8,"event_id":"e1","name":"Seated","capacity":0,"taken":0,"waitlist":false,"on_sale":true,"position":3,"price_cents":1000,"seated":true,"seats_each":1,"whole_slot":false},
+{"id":9,"event_id":"e1","name":"Off","capacity":0,"taken":0,"waitlist":false,"on_sale":false,"position":4,"price_cents":1000,"seats_each":1,"whole_slot":false}]`
+)
+
+// slotPayHost is payHost for a scheduled entry with an open time (slot 3).
+func slotPayHost(t *testing.T) *payHost {
+	t.Helper()
+	h := newPayHost(t)
+	h.types, h.sale, h.sched = slotTypes, openSale, `true`
+	return h
+}
+
+func TestReadSlotSaleDecodes(t *testing.T) {
+	h := slotPayHost(t)
+	got, err := readSlotSale("e1", 3, 180)
+	if err != nil || got == nil || !got.Open || got.Left != 8 || got.Capacity != 10 || got.MaxParty != 6 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	c := h.with("'open', s.status")[0]
+	if len(c.args) != 3 || c.args[0] != "e1" || c.args[1] != int64(3) || c.args[2] != 180 {
+		t.Errorf("args %v", c.args)
+	}
+	h.sale = `null`
+	if got, err := readSlotSale("e1", 4, 180); err != nil || got != nil {
+		t.Errorf("another entry's slot: %+v %v", got, err)
+	}
+}
+
+func TestLoadSlotCartFiltersTypes(t *testing.T) {
+	h := slotPayHost(t)
+	c, bad := loadSlotCart("e1", 3, "")
+	if bad != nil {
+		t.Fatalf("%d", bad.Status)
+	}
+	var ids []int64
+	for _, ty := range c.Types {
+		ids = append(ids, ty.ID)
+	}
+	if !same(ids, []int64{5, 6, 7}) { // seated and off-sale types are dropped
+		t.Errorf("types %v", ids)
+	}
+	h.sale = `{"open":true,"left":8,"capacity":10,"taken":2,"min_party":1,"max_party":6,"types":[6]}`
+	c, bad = loadSlotCart("e1", 3, "")
+	if bad != nil || len(c.Types) != 1 || c.Types[0].ID != 6 {
+		t.Errorf("slot_types filter: %+v", c.Types)
+	}
+	h.sale = `{"open":false,"left":8,"capacity":10,"taken":2,"min_party":1,"max_party":6,"types":[]}`
+	if _, bad = loadSlotCart("e1", 3, ""); bad == nil || bad.Status != http.StatusConflict || !strings.Contains(bad.Body, "slot_closed") {
+		t.Errorf("closed time: %+v", bad)
+	}
+	h.sale = `null`
+	if _, bad = loadSlotCart("e1", 3, ""); bad == nil || bad.Status != http.StatusConflict {
+		t.Errorf("not the entry's time: %+v", bad)
+	}
+	h.sched = `false`
+	if _, bad = loadSlotCart("e1", 3, ""); bad == nil || bad.Status != http.StatusNotFound {
+		t.Errorf("entry without times: %+v", bad)
+	}
+}
+
+func TestSlotPlaces(t *testing.T) {
+	types := []ticketType{{ID: 5, SeatsEach: 1}, {ID: 6, SeatsEach: 4}, {ID: 7, WholeSlot: true, SeatsEach: 1}, {ID: 8}}
+	for _, c := range []struct {
+		name          string
+		items         []rsvpItem
+		places, count int
+		ok            bool
+	}{
+		{"seats each", []rsvpItem{{Type: 6, Qty: 2}}, 8, 2, true},
+		{"mixed", []rsvpItem{{Type: 5, Qty: 3}, {Type: 6, Qty: 1}}, 7, 4, true},
+		{"unset seats_each is one", []rsvpItem{{Type: 8, Qty: 2}}, 2, 2, true},
+		{"whole alone", []rsvpItem{{Type: 7, Qty: 1}}, 12, 1, true},
+		{"whole with another line", []rsvpItem{{Type: 7, Qty: 1}, {Type: 5, Qty: 1}}, 0, 0, false},
+		{"whole twice", []rsvpItem{{Type: 7, Qty: 2}}, 0, 0, false},
+		{"unknown type", []rsvpItem{{Type: 99, Qty: 1}}, 0, 0, false},
+	} {
+		p, n, ok := slotPlaces(types, c.items, 12)
+		if p != c.places || n != c.count || ok != c.ok {
+			t.Errorf("%s: %d %d %v", c.name, p, n, ok)
+		}
+	}
+}
+
+func TestSlotCheck(t *testing.T) {
+	sale := slotSale{Open: true, Left: 6, Capacity: 10, Taken: 4, MinParty: 2, MaxParty: 5}
+	for _, c := range []struct {
+		name            string
+		places, tickets int
+		want            string
+	}{
+		{"fits", 4, 4, ""},
+		{"below min", 1, 1, "party"},
+		{"above max", 6, 6, "party"},
+		{"too many places", 8, 4, "slot_full"},
+		{"whole time while taken", 10, 1, "slot_full"},
+	} {
+		got := slotCheck(sale, c.places, c.tickets)
+		switch {
+		case c.want == "" && got != nil:
+			t.Errorf("%s: refused %s", c.name, got.Body)
+		case c.want != "" && (got == nil || got.Status != http.StatusConflict || !strings.Contains(got.Body, `"`+c.want+`"`)):
+			t.Errorf("%s: %+v", c.name, got)
+		}
+	}
+	empty := slotSale{Open: true, Left: 10, Capacity: 10, MinParty: 2, MaxParty: 5}
+	if got := slotCheck(empty, 10, 1); got != nil { // whole time, party limits do not apply
+		t.Errorf("whole time of an empty slot refused: %s", got.Body)
+	}
+}
+
+func slotQuote(t *testing.T, h *payHost, fields map[string]any) (int, map[string]any) {
+	t.Helper()
+	body := map[string]any{"event": "e1", "slot": 3, "items": items(5, 2, 6, 1)}
+	for k, v := range fields {
+		body[k] = v
+	}
+	return postJSON(t, "/quote", "application/json", jsonText(body), "")
+}
+
+func TestSlotQuoteUsesDatabasePrices(t *testing.T) {
+	h := slotPayHost(t)
+	code, m := slotQuote(t, h, nil)
+	q, _ := m["quote"].(map[string]any)
+	// 2 x 10.00 + 1 x 30.00, fee 0.30; places 2 + 4
+	if code != 200 || q["subtotal_cents"] != float64(5000) || q["total_cents"] != float64(5030) ||
+		m["places"] != float64(6) || m["places_left"] != float64(8) {
+		t.Fatalf("%d %v", code, m)
+	}
+	if d, _ := m["display"].(map[string]any); d["total"] != "50.30 USD" {
+		t.Errorf("display %v", d)
+	}
+	if len(h.with("INSERT")) != 0 {
+		t.Error("a quote wrote")
+	}
+	// the body has no price key: a client price is an unknown member
+	if code, _ := slotQuote(t, h, map[string]any{"price": 1}); code != 400 {
+		t.Errorf("price member: %d", code)
+	}
+}
+
+func TestSlotQuoteRefusals(t *testing.T) {
+	h := slotPayHost(t)
+	for _, c := range []struct {
+		name   string
+		fields map[string]any
+		sale   string
+		code   int
+		err    string
+	}{
+		{"seated type", map[string]any{"items": items(8, 1)}, openSale, 422, ""},
+		{"off sale type", map[string]any{"items": items(9, 1)}, openSale, 422, ""},
+		{"party above max", map[string]any{"items": items(5, 7)}, openSale, 409, "party"},
+		{"more places than left", map[string]any{"items": items(6, 3)}, openSale, 409, "slot_full"},
+		{"closed time", nil, `{"open":false,"left":8,"capacity":10,"taken":2,"min_party":1,"max_party":6,"types":[]}`, 409, "slot_closed"},
+		{"time of another entry", nil, `null`, 409, "slot_closed"},
+	} {
+		h.sale = c.sale
+		code, m := slotQuote(t, h, c.fields)
+		if code != c.code || (c.err != "" && m["error"] != c.err) {
+			t.Errorf("%s: %d %v", c.name, code, m)
+		}
+	}
+}
+
+func TestSlotQuoteAllowsAPartyBeyondTen(t *testing.T) {
+	h := slotPayHost(t)
+	h.sale = `{"open":true,"left":40,"capacity":40,"taken":0,"min_party":1,"max_party":30,"types":[]}`
+	code, m := slotQuote(t, h, map[string]any{"items": items(5, 25)})
+	if code != 200 || m["places"] != float64(25) {
+		t.Errorf("%d %v", code, m)
+	}
+	if code, _ := postQuote(t, h, map[string]any{"slot": 0, "items": items(5, 25)}); code != 422 {
+		t.Errorf("a plain cart keeps its cap of 10: %d", code)
+	}
+}

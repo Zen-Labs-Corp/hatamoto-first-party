@@ -32,6 +32,7 @@ type checkoutBody struct {
 	Token    string            `json:"token"`
 	Website  string            `json:"website"`
 	Hold     string            `json:"hold"` // token of the seats the buyer picked, if any
+	Slot     int64             `json:"slot"` // the time to book on a scheduled entry
 }
 
 // quoteBody is the JSON the island posts to show a total.
@@ -39,6 +40,7 @@ type quoteBody struct {
 	Event  string     `json:"event"`
 	Items  []rsvpItem `json:"items"`
 	Coupon string     `json:"coupon"`
+	Slot   int64      `json:"slot"` // the time to price a cart for, on a scheduled entry
 }
 
 // cartLines prices the requested seats from the ticket types read from the
@@ -86,6 +88,9 @@ func serveQuote(r sdk.HTTPRequest) sdk.HTTPResponse {
 	var b quoteBody
 	if bad := readPostJSON(r, maxQuoteBody, &b); bad != nil {
 		return *bad
+	}
+	if b.Slot != 0 {
+		return serveSlotQuote(b)
 	}
 	items, ok := cleanItems(b.Items)
 	if !idOK(b.Event) || !ok {
