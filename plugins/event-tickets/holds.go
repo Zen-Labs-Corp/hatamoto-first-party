@@ -167,9 +167,11 @@ func releaseHold(orderID int64, to string) (bool, error) {
 	}
 	var done bool
 	err := dbJSON(`WITH o AS (UPDATE orders SET status = $2 WHERE id = $1 AND status = 'pending' RETURNING id, coupon_id),
- a AS (UPDATE attendees SET status = 'expired' WHERE order_id IN (SELECT id FROM o) AND status = 'pending' RETURNING type_id),
+ a AS (UPDATE attendees SET status = 'expired' WHERE order_id IN (SELECT id FROM o) AND status = 'pending' RETURNING type_id, slot_id, places),
  t AS (UPDATE ticket_types t SET taken = t.taken - x.n, touched_at = now()
-    FROM (SELECT type_id, count(*)::int AS n FROM a GROUP BY type_id) x WHERE t.id = x.type_id RETURNING t.id),
+    FROM (SELECT type_id, (count(*) FILTER (WHERE slot_id IS NULL))::int AS n FROM a GROUP BY type_id HAVING count(*) FILTER (WHERE slot_id IS NULL) > 0) x WHERE t.id = x.type_id RETURNING t.id),
+ s AS (UPDATE slots sl SET taken = sl.taken - x.n
+    FROM (SELECT slot_id, sum(places)::int AS n FROM a WHERE slot_id IS NOT NULL GROUP BY slot_id) x WHERE sl.id = x.slot_id RETURNING sl.id),
  c AS (UPDATE coupons SET used = used - 1 WHERE id IN (SELECT coupon_id FROM o) AND used > 0 RETURNING id)
 SELECT to_jsonb(EXISTS (SELECT 1 FROM o))`, &done, orderID, to)
 	return done, err
@@ -194,9 +196,11 @@ func releaseLapsed(eventID string, limit int) (stripeSessions []string, released
         WHERE status = 'pending' AND expires_at < now() AND ($1 = '' OR event_id = $1)
         ORDER BY expires_at LIMIT $2 FOR UPDATE SKIP LOCKED)
     RETURNING id, coupon_id, provider, provider_ref),
- a AS (UPDATE attendees SET status = 'expired' WHERE order_id IN (SELECT id FROM o) AND status = 'pending' RETURNING type_id),
+ a AS (UPDATE attendees SET status = 'expired' WHERE order_id IN (SELECT id FROM o) AND status = 'pending' RETURNING type_id, slot_id, places),
  t AS (UPDATE ticket_types t SET taken = t.taken - x.n, touched_at = now()
-    FROM (SELECT type_id, count(*)::int AS n FROM a GROUP BY type_id) x WHERE t.id = x.type_id RETURNING t.id),
+    FROM (SELECT type_id, (count(*) FILTER (WHERE slot_id IS NULL))::int AS n FROM a GROUP BY type_id HAVING count(*) FILTER (WHERE slot_id IS NULL) > 0) x WHERE t.id = x.type_id RETURNING t.id),
+ s AS (UPDATE slots sl SET taken = sl.taken - x.n
+    FROM (SELECT slot_id, sum(places)::int AS n FROM a WHERE slot_id IS NOT NULL GROUP BY slot_id) x WHERE sl.id = x.slot_id RETURNING sl.id),
  c AS (UPDATE coupons SET used = greatest(used - x.n, 0)
     FROM (SELECT coupon_id, count(*)::int AS n FROM o WHERE coupon_id IS NOT NULL GROUP BY coupon_id) x
     WHERE coupons.id = x.coupon_id RETURNING coupons.id)
@@ -224,21 +228,29 @@ func retakeHold(orderID int64) (bool, error) {
 	err := dbJSON(`WITH o AS (SELECT id, coupon_id, event_id FROM orders WHERE id = $1 AND status IN ('expired', 'cancelled') AND paid_at IS NULL
     AND refund_claimed_at IS NULL FOR UPDATE),
  want AS (SELECT a.type_id, count(*)::int AS qty FROM attendees a
-    WHERE a.order_id IN (SELECT id FROM o) AND a.status = 'expired' GROUP BY a.type_id),
+    WHERE a.order_id IN (SELECT id FROM o) AND a.status = 'expired' AND a.slot_id IS NULL GROUP BY a.type_id),
+ sw AS (SELECT a.slot_id, sum(a.places)::int AS n FROM attendees a
+    WHERE a.order_id IN (SELECT id FROM o) AND a.status = 'expired' AND a.slot_id IS NOT NULL GROUP BY a.slot_id),
+ sl AS (SELECT s.id, s.taken, s.capacity FROM slots s WHERE s.id IN (SELECT slot_id FROM sw)
+    AND s.status = 'open' AND s.starts_at > now() FOR UPDATE),
  sd AS (SELECT a.seat_id FROM attendees a
     WHERE a.order_id IN (SELECT id FROM o) AND a.status = 'expired' AND a.seat_id IS NOT NULL),
  lk AS (SELECT t.id, t.taken, t.capacity FROM ticket_types t WHERE t.id IN (SELECT type_id FROM want) ORDER BY t.id FOR UPDATE),
- ok AS (SELECT (SELECT count(*) FROM o) = 1 AND (SELECT count(*) FROM want) > 0
+ ok AS (SELECT (SELECT count(*) FROM o) = 1 AND (SELECT count(*) FROM want) + (SELECT count(*) FROM sw) > 0
     AND NOT EXISTS (SELECT 1 FROM attendees b WHERE b.event_id = (SELECT event_id FROM o) AND b.order_id <> $1
         AND b.seat_id IN (SELECT seat_id FROM sd) AND b.status IN ('pending', 'active'))
     AND NOT EXISTS (SELECT 1 FROM seat_holds h WHERE h.event_id = (SELECT event_id FROM o)
         AND h.seat_id IN (SELECT seat_id FROM sd) AND h.expires_at > now())
-    AND (SELECT count(*) FROM lk JOIN want w ON w.type_id = lk.id WHERE lk.taken + w.qty <= lk.capacity) = (SELECT count(*) FROM want) AS go),
+    AND (SELECT count(*) FROM lk JOIN want w ON w.type_id = lk.id WHERE lk.taken + w.qty <= lk.capacity) = (SELECT count(*) FROM want)
+    AND (SELECT count(*) FROM sl JOIN sw ON sw.slot_id = sl.id WHERE sl.taken + sw.n <= sl.capacity) = (SELECT count(*) FROM sw) AS go),
  t AS (UPDATE ticket_types tt SET taken = tt.taken + w.qty, touched_at = now()
     FROM want w, ok WHERE ok.go AND tt.id = w.type_id AND tt.taken + w.qty <= tt.capacity RETURNING tt.id),
+ s AS (UPDATE slots SET taken = slots.taken + sw.n FROM sw, ok
+    WHERE ok.go AND slots.id = sw.slot_id AND slots.taken + sw.n <= slots.capacity RETURNING slots.id),
  u AS (UPDATE orders SET status = 'pending', expires_at = now() + interval '`+holdWindow+`'
     FROM ok WHERE ok.go AND orders.id = $1 AND orders.status IN ('expired', 'cancelled')
-    AND (SELECT count(*) FROM t) = (SELECT count(*) FROM want) RETURNING orders.id),
+    AND (SELECT count(*) FROM t) = (SELECT count(*) FROM want)
+    AND (SELECT count(*) FROM s) = (SELECT count(*) FROM sw) RETURNING orders.id),
  a AS (UPDATE attendees SET status = 'pending' WHERE order_id IN (SELECT id FROM u) AND status = 'expired' RETURNING id),
  c AS (UPDATE coupons SET used = used + 1 WHERE id IN (SELECT coupon_id FROM o) AND EXISTS (SELECT 1 FROM u) RETURNING id)
 SELECT to_jsonb(EXISTS (SELECT 1 FROM u))`, &done, orderID)
