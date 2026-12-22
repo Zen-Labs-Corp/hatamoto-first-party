@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -130,5 +131,25 @@ func TestDueQueryLeavesOutSchedulesFilledToTheirEnd(t *testing.T) {
 	q := h.calls[h.index("SELECT coalesce(jsonb_agg")]
 	if !strings.Contains(q.sql, "coalesce(ends_on, 'infinity'::date)") {
 		t.Errorf("the due query does not stop at ends_on: %s", q.sql)
+	}
+}
+
+func TestMaintainCronSkipsSlotStepWhenSettingsFail(t *testing.T) {
+	h := newSlotCronHost(t)
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		if fn == sdk.FnSettingsGet {
+			return errors.New("unavailable")
+		}
+		return inner(fn, args, out)
+	}
+	maintainCron()
+	for _, p := range []string{"SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'tz'", "WITH sc AS", "DELETE FROM slots", "WITH due AS"} {
+		if h.index(p) >= 0 {
+			t.Errorf("a slot statement (%s) ran without settings", p)
+		}
+	}
+	if h.index("UPDATE orders SET name") < 0 {
+		t.Error("the upkeep did not run")
 	}
 }

@@ -15,8 +15,11 @@ const (
 // what is left of its budget.
 func maintainCron() {
 	start := now()
-	s := loadSettings()
-	slotsStep(s, slotBudget)
+	// Without the settings the window and the alert address are only guesses:
+	// the slot steps wait for the next run, the upkeep goes on.
+	if s, err := loadSettingsErr(); err == nil {
+		slotsStep(s, slotBudget)
+	}
 	maintain(maintainBudget - now().Sub(start))
 }
 

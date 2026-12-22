@@ -103,6 +103,13 @@ func (s settings) accepts(slug string) bool { return slices.Contains(s.slugs(), 
 
 // loadSettings never fails: an unreadable or out-of-range setting yields its default.
 func loadSettings() settings {
+	s, _ := loadSettingsErr()
+	return s
+}
+
+// loadSettingsErr is loadSettings that also reports a failed host read. The
+// settings are then the defaults.
+func loadSettingsErr() (settings, error) {
 	s := defaultSettings()
 	var raw struct {
 		Currency         string `json:"currency"`
@@ -127,7 +134,7 @@ func loadSettings() settings {
 		AlertEmail          string `json:"alert_email"`
 	}
 	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
-		return s
+		return s, err
 	}
 	if currencyRe.MatchString(raw.Currency) {
 		s.Currency = raw.Currency
@@ -180,7 +187,7 @@ func loadSettings() settings {
 	if e := strings.TrimSpace(raw.AlertEmail); validAlertEmail(e) {
 		s.AlertEmail = e
 	}
-	return s
+	return s, nil
 }
 
 // validAlertEmail accepts at most 254 bytes with one @, text on both sides and no space.
