@@ -131,6 +131,11 @@ assert.equal(times.flagText({ flag: "" }), "");
   const cancel = buttons.at(-1);
   assert.equal(cancel.textContent, "Cancel this time");
   assert.equal(cancel.armed, "Cancel and refund");
+  const keepIt = els["#tm-d-cancel-act"].children.at(-1);
+  assert.equal(keepIt.textContent, "Keep it");
+  keepIt.click();
+  assert.equal(els["#tm-d-cancel"].hidden, true, "Keep it closes the panel");
+  els["#tm-d-cancel"].hidden = false;
 
   // guest list, close, size
   els["#tm-d-guests"].click();

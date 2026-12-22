@@ -232,7 +232,9 @@ const times = (() => {
       q("#tm-d-cancel-title").textContent = `Cancel ${d.label}?`;
       q("#tm-d-cancel-text").textContent = text;
       q("#tm-d-reason").value = DEFAULT_REASON;
-      q("#tm-d-cancel-act").replaceChildren(h.confirmButton("Cancel this time", "Cancel and refund", text, () => doCancel(d.id)));
+      const keep = h.el("button", { type: "button", textContent: "Keep it" });
+      keep.addEventListener("click", () => { q("#tm-d-cancel").hidden = true; });
+      q("#tm-d-cancel-act").replaceChildren(h.confirmButton("Cancel this time", "Cancel and refund", text, () => doCancel(d.id)), keep);
     }
   }
 
