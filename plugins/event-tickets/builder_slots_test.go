@@ -82,7 +82,7 @@ func newNextHost(t *testing.T, h *nextHost) *nextHost {
 			if h.err != nil {
 				return h.err
 			}
-			if strings.Contains(sql, "EXISTS (SELECT 1 FROM schedules") {
+			if strings.HasPrefix(sql, "SELECT to_jsonb(EXISTS") {
 				return jsonInto(`{"rows":[[true]]}`, out)
 			}
 			for k, v := range h.rows {
@@ -230,5 +230,116 @@ func TestTimesDBErrorFailsTheFilter(t *testing.T) {
 	req := sdk.BuilderDataRequest{EntityID: "t1", Requests: []sdk.BuilderDataQuery{{ID: "w", Source: sourceTimes}}}
 	if _, err := answerBuilder(req); err == nil {
 		t.Error("want an error")
+	}
+}
+
+func entriesQuery(typ string) sdk.BuilderDataRequest {
+	return sdk.BuilderDataRequest{Requests: []sdk.BuilderDataQuery{{ID: "e", Source: sourceEntries, Limit: 48, Params: map[string]any{"type": typ}}}}
+}
+
+const entriesList = `{"items":[
+{"id":"t1","schema_slug":"tour","name":"Old Harbour at Dusk","status":"published","url":"/tours/old-harbour","attributes":{"gallery":[{"url":"/media/a.jpg"},"/media/b.jpg"],"summary":"A walk"}},
+{"id":"t2","schema_slug":"tour","name":"Market Morning","status":"published","url":"/tours/market","attributes":{"image":"/media/m.jpg","gallery":["/media/x.jpg"],"excerpt":"Taste","summary":"ignored"}},
+{"id":"t3","schema_slug":"tour","name":"No Times","status":"published","url":"/tours/none","attributes":{}}]}`
+
+func TestEntriesItems(t *testing.T) {
+	h := newNextHost(t, &nextHost{list: entriesList, rows: map[string]string{"jsonb_array_elements_text": `[
+{"entity_id":"t2","schedules":[{"weekdays":[1,2,3,4,5,6,7],"times":[{"at":"09:00"}]}],"min_price":null,"next_at":"2026-04-10T08:00:00Z","next_tz":"Europe/Lisbon"},
+{"entity_id":"t1","schedules":[{"weekdays":[1,2,3,4,5,6,7],"times":[{"at":"18:00"},{"at":"10:00","weekdays":[6]}]}],"min_price":2900,"next_at":"2026-04-09T17:00:00Z","next_tz":"Europe/Lisbon"},
+{"entity_id":"t3","schedules":[],"min_price":null,"next_at":null,"next_tz":null},
+{"entity_id":"t4","schedules":[],"min_price":null,"next_at":null,"next_tz":null}]`}})
+	got, _ := runBuilder(t, entriesQuery("tour"))
+	items := got.Results[0].Items
+	if len(items) != 3 {
+		t.Fatalf("items = %+v", items)
+	}
+	// ascending by next time; t4 is not in the list and is dropped; none without next goes last
+	if items[0].Title != "Old Harbour at Dusk" || items[1].Title != "Market Morning" {
+		t.Errorf("order = %q, %q", items[0].Title, items[1].Title)
+	}
+	a := items[0].Attrs
+	want := map[string]string{"next": "Thu 9 Apr, 18:00", "times": "Daily 18:00, Sat also 10:00", "price_from": "29.00", "currency": "EUR"}
+	if len(a) != len(want) {
+		t.Errorf("attrs = %+v", a)
+	}
+	for k, v := range want {
+		if a[k] != v {
+			t.Errorf("attr %s = %q, want %q", k, a[k], v)
+		}
+	}
+	if items[0].Image != "/media/a.jpg" || items[0].Excerpt != "A walk" || items[0].URL != "/tours/old-harbour" {
+		t.Errorf("first = %+v", items[0])
+	}
+	m := items[1]
+	if m.Image != "/media/m.jpg" || m.Excerpt != "Taste" || m.Attrs["price_from"] != "" {
+		t.Errorf("second = %+v", m)
+	}
+	if items[2].Title != "No Times" || items[2].Attrs["next"] != "" {
+		t.Errorf("third = %+v", items[2])
+	}
+	if h.count(sdk.FnEntitiesList) != 1 || h.count(sdk.FnDBQuery) != 1 || len(h.calls) != 2 {
+		t.Errorf("calls = %+v", h.calls)
+	}
+}
+
+func TestEntriesGalleryStringAndSummaryFallback(t *testing.T) {
+	newNextHost(t, &nextHost{list: entriesList, rows: map[string]string{"jsonb_array_elements_text": `[
+{"entity_id":"t1","schedules":[],"min_price":null,"next_at":null,"next_tz":null}]`}})
+	items, err := entriesItems("tour", 48)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("items = %+v, err %v", items, err)
+	}
+	if items[0].Excerpt != "A walk" || items[0].Image != "/media/a.jpg" {
+		t.Errorf("item = %+v", items[0])
+	}
+	if got := entryImage(map[string]any{"gallery": []any{"/media/b.jpg"}}); got != "/media/b.jpg" {
+		t.Errorf("gallery string = %q", got)
+	}
+}
+
+func TestEntriesUnscheduledDropped(t *testing.T) {
+	newNextHost(t, &nextHost{list: entriesList, rows: map[string]string{"jsonb_array_elements_text": `[]`}})
+	items, err := entriesItems("tour", 48)
+	if err != nil || len(items) != 0 {
+		t.Errorf("items = %+v, err %v", items, err)
+	}
+}
+
+func TestEntriesLimitAndPriceFormat(t *testing.T) {
+	newNextHost(t, &nextHost{list: entriesList, rows: map[string]string{"jsonb_array_elements_text": `[
+{"entity_id":"t1","schedules":[],"min_price":2900,"next_at":"2026-04-09T17:00:00Z","next_tz":""},
+{"entity_id":"t2","schedules":[],"min_price":100,"next_at":"2026-04-10T17:00:00Z","next_tz":""}]`}})
+	items, _ := entriesItems("tour", 1)
+	if len(items) != 1 || items[0].Attrs["price_from"] != "29.00" || items[0].Attrs["next"] != "Thu 9 Apr, 17:00" {
+		t.Errorf("items = %+v", items)
+	}
+}
+
+func TestEntriesTypeMissingOrInvalidNoHostCall(t *testing.T) {
+	h := newNextHost(t, &nextHost{list: entriesList})
+	for _, typ := range []string{"", "Bad Type", "x;drop", "1tour"} {
+		got, _ := runBuilder(t, entriesQuery(typ))
+		if len(got.Results) != 1 || len(got.Results[0].Items) != 0 {
+			t.Errorf("type %q: results = %+v", typ, got.Results)
+		}
+	}
+	if len(h.calls) != 0 {
+		t.Errorf("host calls = %+v", h.calls)
+	}
+}
+
+func TestEntriesListNotFoundIsEmpty(t *testing.T) {
+	h := newNextHost(t, &nextHost{})
+	items, err := entriesItems("tour", 48)
+	if err != nil || len(items) != 0 || h.count(sdk.FnDBQuery) != 0 {
+		t.Errorf("items = %+v, err %v, calls %+v", items, err, h.calls)
+	}
+}
+
+func TestEntriesDBErrorFailsTheFilter(t *testing.T) {
+	newNextHost(t, &nextHost{list: entriesList, err: errors.New("pq: boom secret")})
+	_, err := answerBuilder(entriesQuery("tour"))
+	if !errors.Is(err, errTicketsUnavailable) || strings.Contains(err.Error(), "boom") {
+		t.Errorf("err = %v", err)
 	}
 }

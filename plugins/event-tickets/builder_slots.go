@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -228,4 +229,145 @@ func weeklyText(ws []weekly) string {
 		}
 	}
 	return capString(strings.Join(lines, "; "))
+}
+
+const entriesListSize = 200 // first page of the content type, no paging
+
+// entriesSQL reads, for the scheduled ones of the ids in $1 (a JSON array),
+// the live schedules, the lowest price of the types on sale and the next
+// sellable time ($2 the sale window in days).
+const entriesSQL = `SELECT coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb) FROM (
+ SELECT i.id AS entity_id,
+  (SELECT coalesce(jsonb_agg(jsonb_build_object('weekdays', x.weekdays, 'times', x.times) ORDER BY x.id), '[]'::jsonb)
+    FROM schedules x WHERE x.entity_id = i.id AND (x.ends_on IS NULL OR x.ends_on >= current_date)) AS schedules,
+  (SELECT min(p.price_cents) FROM ticket_types p WHERE p.event_id = i.id AND p.on_sale AND p.price_cents > 0) AS min_price,
+  (SELECT s.starts_at FROM slots s LEFT JOIN schedules sc ON sc.id = coalesce(s.schedule_id, (SELECT min(y.id) FROM schedules y WHERE y.entity_id = s.entity_id))
+    WHERE s.entity_id = i.id AND s.status = 'open' AND s.starts_at > now() + make_interval(hours => coalesce(sc.notice_hours, 0))
+    AND s.starts_at <= now() + make_interval(days => $2) ORDER BY s.starts_at LIMIT 1) AS next_at,
+  (SELECT coalesce(sc.time_zone, '') FROM slots s LEFT JOIN schedules sc ON sc.id = coalesce(s.schedule_id, (SELECT min(y.id) FROM schedules y WHERE y.entity_id = s.entity_id))
+    WHERE s.entity_id = i.id AND s.status = 'open' AND s.starts_at > now() + make_interval(hours => coalesce(sc.notice_hours, 0))
+    AND s.starts_at <= now() + make_interval(days => $2) ORDER BY s.starts_at LIMIT 1) AS next_tz
+ FROM (SELECT jsonb_array_elements_text($1::jsonb) AS id) i
+ WHERE EXISTS (SELECT 1 FROM schedules z WHERE z.entity_id = i.id) OR EXISTS (SELECT 1 FROM slots z WHERE z.entity_id = i.id)) t`
+
+type entryRow struct {
+	EntityID  string     `json:"entity_id"`
+	Schedules []weekly   `json:"schedules"`
+	MinPrice  *int64     `json:"min_price"`
+	NextAt    *time.Time `json:"next_at"`
+	NextTZ    string     `json:"next_tz"`
+}
+
+// entriesItems lists the published entries of content type typ that have a
+// schedule or a slot: one entities.list for the entries, one statement for
+// their times and prices.
+func entriesItems(typ string, limit int) ([]sdk.BuilderDataItem, error) {
+	if !slugRe.MatchString(typ) {
+		return nil, nil
+	}
+	var list struct {
+		Items []entityDTO `json:"items"`
+	}
+	err := callHost(sdk.FnEntitiesList, map[string]any{"schema_slug": typ, "status": "published", "limit": entriesListSize}, &list)
+	if err != nil {
+		var he *sdk.HostError
+		if errors.As(err, &he) && he.Code == sdk.ErrNotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	byID := map[string]entityDTO{}
+	var ids []string
+	for _, e := range list.Items {
+		if idOK(e.ID) && e.Status == "published" {
+			byID[e.ID] = e
+			ids = append(ids, e.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	idsJSON, _ := json.Marshal(ids)
+	settings := loadSettings()
+	var rows []entryRow
+	if err := dbJSON(entriesSQL, &rows, string(idsJSON), settings.slotWindow()); err != nil {
+		return nil, err
+	}
+	// Next time ascending, entries without a next time last (stable on the list order).
+	slices.SortStableFunc(rows, func(a, b entryRow) int {
+		switch {
+		case a.NextAt == nil && b.NextAt == nil:
+			return 0
+		case a.NextAt == nil:
+			return 1
+		case b.NextAt == nil:
+			return -1
+		}
+		return a.NextAt.Compare(*b.NextAt)
+	})
+	var items []sdk.BuilderDataItem
+	for _, r := range rows[:min(len(rows), limit)] {
+		e, ok := byID[r.EntityID]
+		if !ok {
+			continue
+		}
+		items = append(items, entryItem(e, r, settings.Currency))
+	}
+	return items, nil
+}
+
+func entryItem(e entityDTO, r entryRow, currency string) sdk.BuilderDataItem {
+	var attrs map[string]any
+	if len(e.Attributes) > 0 && json.Unmarshal(e.Attributes, &attrs) != nil {
+		attrs = nil
+	}
+	next := ""
+	if r.NextAt != nil {
+		zone := slotEntry{}
+		if tz := attrString(attrs, "time_zone"); tz != "" {
+			if _, err := time.LoadLocation(tz); err == nil {
+				zone.TimeZone = tz
+			}
+		}
+		next = r.NextAt.In(slotZone(slotFacts{TZ: r.NextTZ}, zone)).Format("Mon 2 Jan, 15:04")
+	}
+	price := ""
+	if r.MinPrice != nil && *r.MinPrice > 0 {
+		price = decimalAmount(*r.MinPrice, currency)
+	}
+	excerpt := attrString(attrs, "excerpt")
+	if excerpt == "" {
+		excerpt = attrString(attrs, "summary")
+	}
+	return sdk.BuilderDataItem{
+		Title:   capString(e.Name),
+		URL:     capString(e.URL),
+		Image:   capString(entryImage(attrs)),
+		Excerpt: capString(excerpt),
+		Attrs: map[string]string{
+			"next":       next,
+			"times":      weeklyText(r.Schedules),
+			"price_from": price,
+			"currency":   capString(currency),
+		},
+	}
+}
+
+// entryImage is the attribute image, else the first picture of the gallery
+// (a string or an object with a url).
+func entryImage(attrs map[string]any) string {
+	if s := attrString(attrs, "image"); s != "" {
+		return s
+	}
+	g, _ := attrs["gallery"].([]any)
+	if len(g) == 0 {
+		return ""
+	}
+	switch v := g[0].(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case map[string]any:
+		return attrString(v, "url")
+	}
+	return ""
 }

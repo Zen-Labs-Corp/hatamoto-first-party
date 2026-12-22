@@ -15,6 +15,7 @@ const (
 	sourceTickets = "ext.event-tickets.tickets"
 	sourceNext    = "ext.event-tickets.next"
 	sourceTimes   = "ext.event-tickets.times"
+	sourceEntries = "ext.event-tickets.entries"
 )
 
 func init() { guest.OnFilter(sdk.BuilderData, answerBuilder) }
@@ -63,6 +64,10 @@ func answerBuilder(r sdk.BuilderDataRequest) (sdk.BuilderDataRequest, error) {
 			v, err := timesValue(r.EntityID)
 			failed = failed || err != nil
 			res.Value = v
+		case sourceEntries:
+			items, err := entriesItems(paramString(q.Params, "type"), limitOf(q.Limit))
+			failed = failed || err != nil
+			res.Items = items
 		default:
 			continue
 		}
@@ -80,6 +85,12 @@ func limitOf(limit int) int {
 		return sdk.MaxBuilderDataItems
 	}
 	return limit
+}
+
+// paramString reads a text param of a loop query, empty when absent.
+func paramString(params map[string]any, key string) string {
+	s, _ := params[key].(string)
+	return strings.TrimSpace(s)
 }
 
 func ticketItem(t ticketType, currency string) sdk.BuilderDataItem {
