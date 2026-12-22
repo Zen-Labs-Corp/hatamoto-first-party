@@ -72,6 +72,7 @@ All of it lives in the plugin's own database:
 - **Ticket types and fields** of each event, with how many tickets are taken.
 - **Seating maps** you draw (`seat_maps`, `map_sections`, `seats`) and **seat holds** (`seat_holds`): a random hold code, the seat and when the hold ends. A hold carries no name, email address or other personal data; expired holds are removed hourly. A ticket keeps the seat it was sold (`attendees.seat_label`, for example *Stalls A-12*) as text, so it stays readable if the map changes later.
 - **Orders**: the buyer's name, email address and answers, when the confirmation was sent, and for paid orders the amounts, currency, provider ids and status. Card data never reaches this plugin.
+- **Schedules and times** (`schedules`, `slots`, `slot_types`): the weekly pattern of an entry and the bookable times made from it, with their capacity and how many places are taken. No personal data. Past times without bookings are removed a week after they end; times with bookings are kept with their counts.
 - **Coupons and bundle rules** you define.
 - **Split rules**: for each event, the payee's name, payout email and share. Removed some months after the event ends, like orders (see below).
 - **Payout records**: the month, payee name and email, currency, the amount owed when you marked it paid, the date, your reference and the id of the admin user who marked it. Removed after the same number of months, counted from the paid date.
@@ -87,7 +88,11 @@ All of it lives in the plugin's own database:
 - **Event dates**, copied from the event so the retention job knows when it ended.
 - **Signing key**: the key that signs the booking form's token is generated on first use and kept in the plugin database. It is never a setting and is never shown.
 
-Orders are anonymised the number of months set in **Keep attendee details for** after the event ends: name, email and answers are cleared. The waitlist rows of that event are removed then, and queued mails that point at nothing are dropped. The ticket rows stay, since counts and codes are not personal. Split rules are deleted at the same time, and payout records the same number of months after their paid date, but never while a split rule for that payee still exists, so a paid month does not come back as owed. Checkouts that were started but never paid are deleted after 7 days. Everything is removed when you remove the plugin's data.
+Orders are anonymised the number of months set in **Keep attendee details for** after the event ends: name, email and answers are cleared. Bookings of a time are anonymised the same number of months after that time ends. The waitlist rows of that event are removed then, and queued mails that point at nothing are dropped. The ticket rows stay, since counts and codes are not personal. Split rules are deleted at the same time, and payout records the same number of months after their paid date, but never while a split rule for that payee still exists, so a paid month does not come back as owed. Checkouts that were started but never paid are deleted after 7 days. Everything is removed when you remove the plugin's data.
+
+## Mails for times
+
+For entries with schedules, the reminder and the thank-you go once per booked time, not once per entry: a guest with two booked times gets two mails. They are timed from that time and show it in the zone of the schedule, with the city (for example "All times are in Lisbon time."). The owner gets one "below minimum" mail per time, at the address in the `alert_email` setting, when fewer places than the schedule's minimum are taken at its decide time. It names no guest, it is not sent when the setting is empty, and the plugin never cancels a time by itself.
 
 ## Routes
 
@@ -100,6 +105,10 @@ The other routes are listed in the plugin manifest.
 
 - The counts on a cached page can be up to 5 minutes old. They are checked again when someone books, so a page is never oversold.
 - There is one ticket pool per event: the dates of a recurring event share it.
+- An entry with schedules sells places per time, and all its ticket types share the capacity of that time.
+- Seated ticket types are not sold on times.
+- The waitlist is not offered on times.
+- Downgrade: migration 007 is forward only. Version 0.6 ignores the slot columns and tables, so bookings of times made after the upgrade are not sold or counted correctly by 0.6.
 - Tickets are held for 15 minutes while a buyer pays. A Stripe session can stay open up to 30 minutes; a payment that arrives after the hold ended re-takes the tickets if they are still free, and is refunded otherwise.
 - Seats are held 10 minutes while the buyer chooses; after the buyer starts paying, the 15 minutes above apply. A buyer can hold at most 10 seats at once. While 200 hold codes have a live seat hold, an event starts no new ones from the seat picker: one client can fill that ceiling (up to about 2,000 seats for 10 minutes at a time) and keep new pickers out for as long as it keeps re-holding, and a hold that lapses frees its place after 10 minutes. Checkout's automatic best seats are not limited by it. If another buyer takes a seat in the instant a checkout converts the hold, that second checkout is answered with a try-again-later message; nobody is sold the same seat twice.
 - A seating map has at most 20 sections, 60 rows of up to 100 seats and 5,000 seats; a site has at most 50 maps. A row label is 1 to 4 letters or digits. Seated tickets are sold only through paid checkout (a seated type needs a price), and picking seats needs JavaScript on the page like the rest of the booking form.
