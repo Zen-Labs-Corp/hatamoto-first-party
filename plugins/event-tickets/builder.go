@@ -11,11 +11,15 @@ import (
 )
 
 // sourceTickets lists the ticket types on sale for the page's own event.
-const sourceTickets = "ext.event-tickets.tickets"
+const (
+	sourceTickets = "ext.event-tickets.tickets"
+	sourceNext    = "ext.event-tickets.next"
+	sourceTimes   = "ext.event-tickets.times"
+)
 
 func init() { guest.OnFilter(sdk.BuilderData, answerBuilder) }
 
-var errTicketsUnavailable = errors.New("ticket types unavailable")
+var errTicketsUnavailable = errors.New("builder data unavailable")
 
 // answerBuilder answers the tickets source and leaves other requests alone.
 // It reads one table and never the event itself, so no event attribute (the
@@ -29,32 +33,38 @@ func answerBuilder(r sdk.BuilderDataRequest) (sdk.BuilderDataRequest, error) {
 	loaded := false
 	failed := false
 	for _, q := range r.Requests {
-		if q.Source != sourceTickets {
-			continue
-		}
 		res := sdk.BuilderDataResult{ID: q.ID}
-		if r.EntityID != "" {
-			if !loaded {
-				loaded = true
-				currency = loadSettings().Currency
-				all, err := listTypes(r.EntityID)
-				if err != nil {
-					failed = true
-				} else {
-					for _, t := range all {
-						if t.OnSale {
-							types = append(types, t)
+		switch q.Source {
+		case sourceTickets:
+			if r.EntityID != "" {
+				if !loaded {
+					loaded = true
+					currency = loadSettings().Currency
+					all, err := listTypes(r.EntityID)
+					if err != nil {
+						failed = true
+					} else {
+						for _, t := range all {
+							if t.OnSale {
+								types = append(types, t)
+							}
 						}
 					}
 				}
+				for _, t := range types[:min(len(types), limitOf(q.Limit))] {
+					res.Items = append(res.Items, ticketItem(t, currency))
+				}
 			}
-			limit := q.Limit
-			if limit <= 0 || limit > sdk.MaxBuilderDataItems {
-				limit = sdk.MaxBuilderDataItems
-			}
-			for _, t := range types[:min(len(types), limit)] {
-				res.Items = append(res.Items, ticketItem(t, currency))
-			}
+		case sourceNext:
+			items, err := nextItems(r.EntityID, limitOf(q.Limit))
+			failed = failed || err != nil
+			res.Items = items
+		case sourceTimes:
+			v, err := timesValue(r.EntityID)
+			failed = failed || err != nil
+			res.Value = v
+		default:
+			continue
 		}
 		r.Results = append(r.Results, res)
 	}
@@ -62,6 +72,14 @@ func answerBuilder(r sdk.BuilderDataRequest) (sdk.BuilderDataRequest, error) {
 		return r, errTicketsUnavailable
 	}
 	return r, nil
+}
+
+// limitOf clamps a query's item limit to what the host accepts.
+func limitOf(limit int) int {
+	if limit <= 0 || limit > sdk.MaxBuilderDataItems {
+		return sdk.MaxBuilderDataItems
+	}
+	return limit
 }
 
 func ticketItem(t ticketType, currency string) sdk.BuilderDataItem {
