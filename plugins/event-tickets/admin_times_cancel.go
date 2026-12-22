@@ -161,7 +161,8 @@ type sweepOrder struct {
 }
 
 // slotCancelStep settles the orders of cancelled times that ended less than
-// 30 days ago: pending holds are released, free orders cancelled and paid
+// 30 days ago: pending holds are released, free orders cancelled (a free
+// booking is a paid order with a zero total) and paid
 // Stripe or PayPal orders refunded in full. Refunding goes through the claim,
 // the same idempotency key as the owner's refund and a guarded statement, so
 // a second run, or an owner's refund of the same amount, never pays twice. A
@@ -176,7 +177,8 @@ func slotCancelStep(budget time.Duration) {
     coalesce(o.payment_ref, '') AS payment_ref, o.total_cents, o.refunded_cents, coalesce(o.currency, '') AS currency
   FROM orders o JOIN slots s ON s.id = o.slot_id
   WHERE s.status = 'cancelled' AND s.ends_at > now() - interval '30 days'
-    AND (o.status IN ('pending', 'confirmed') OR (o.status = 'paid' AND o.provider IN ('stripe', 'paypal') AND coalesce(o.payment_ref, '') <> ''
+    AND (o.status IN ('pending', 'confirmed') OR (o.status = 'paid' AND o.total_cents = 0)
+      OR (o.status = 'paid' AND o.total_cents > 0 AND o.provider IN ('stripe', 'paypal') AND coalesce(o.payment_ref, '') <> ''
       AND o.refunded_cents < o.total_cents AND (o.refund_claimed_at IS NULL OR o.refund_claimed_at < now() - interval '`+refundClaimTTL+`')))
   ORDER BY o.id LIMIT $1) x`, &rows, sweepBatch)
 	if err != nil || len(rows) == 0 {
@@ -194,6 +196,10 @@ func slotCancelStep(budget time.Duration) {
 		case "confirmed":
 			_, err = cancelPaidOrder(o.ID, o.SlotID)
 		case "paid":
+			if o.Total == 0 { // a free booking: no money to return
+				_, err = cancelPaidOrder(o.ID, o.SlotID)
+				break
+			}
 			if deadline.Sub(now()) < minRefundTime {
 				return
 			}

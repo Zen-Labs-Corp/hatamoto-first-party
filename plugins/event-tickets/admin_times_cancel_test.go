@@ -168,6 +168,7 @@ const sweepRows = `[
  {"id":1,"slot_id":7,"status":"paid","provider":"stripe","pay_code":"pcs","payment_ref":"pi_1","total_cents":3000,"refunded_cents":0,"currency":"EUR"},
  {"id":2,"slot_id":7,"status":"paid","provider":"paypal","pay_code":"pcp","payment_ref":"CAP1","total_cents":2000,"refunded_cents":0,"currency":"USD"},
  {"id":3,"slot_id":7,"status":"confirmed","provider":"","pay_code":"","payment_ref":"","total_cents":0,"refunded_cents":0,"currency":""},
+ {"id":5,"slot_id":7,"status":"paid","provider":"none","pay_code":"pcf","payment_ref":"","total_cents":0,"refunded_cents":0,"currency":"EUR"},
  {"id":4,"slot_id":7,"status":"pending","provider":"","pay_code":"","payment_ref":"","total_cents":3000,"refunded_cents":0,"currency":"EUR"}]`
 
 func countStmts(h *orderHost, prefix string) (n int, last call) {
@@ -194,7 +195,7 @@ func TestSlotCancelStepSettlesEveryOrderOnce(t *testing.T) {
 	if n, st := countStmts(h, "WITH o AS (UPDATE orders SET refunded_cents"); n != 2 || !same(st.args[5], 7) || st.args[3] != true {
 		t.Errorf("%d refund statements, last %+v", n, st)
 	}
-	if n, st := countStmts(h, "WITH o AS (UPDATE orders SET status = 'cancelled'"); n != 1 || !same(st.args[0], 3) || !same(st.args[1], 7) {
+	if n, st := countStmts(h, "WITH o AS (UPDATE orders SET status = 'cancelled'"); n != 2 || !same(st.args[0], 5) || !same(st.args[1], 7) {
 		t.Errorf("%d cancel statements, last %+v", n, st)
 	}
 	if n, st := countStmts(h, "WITH o AS (UPDATE orders SET status = $2"); n != 1 || !same(st.args[0], 4) || !same(st.args[1], "cancelled") {
