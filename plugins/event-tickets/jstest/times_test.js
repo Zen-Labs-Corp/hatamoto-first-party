@@ -27,8 +27,8 @@ class Node {
 }
 
 // Every id the page looks up is made on first use.
-const els = {};
-globalThis.document = { querySelector: (s) => (els[s] ||= new Node(s)) };
+const els = new Proxy({}, { get: (all, s) => (all[s] ||= new Node(s)) });
+globalThis.document = { querySelector: (s) => els[s] };
 const times = require("../ui/times.js");
 
 const el = (tag, props = {}, ...kids) => {
@@ -175,5 +175,128 @@ assert.equal(times.flagText({ flag: "" }), "");
   assert.equal(els["#tm-d-cancelled"].textContent, "Cancelled · Storm · 1 left to refund");
   assert.equal(els["#tm-d-actions"].hidden, true);
   assert.equal(els["#tm-d-cancel"].hidden, true);
+
+  // times of day: "18:00, Sat 10:00"
+  assert.deepEqual(JSON.parse(JSON.stringify(times.parseTimes("18:00, Sat 10:00"))), [{ at: "18:00" }, { at: "10:00", weekdays: [6] }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(times.parseTimes("sat/sun 09:30"))), [{ at: "09:30", weekdays: [6, 7] }]);
+  assert.ok(times.parseTimes("25:00").error);
+  assert.ok(times.parseTimes("Sat").error);
+  assert.ok(times.parseTimes("Xyz 10:00").error);
+  assert.ok(times.parseTimes("").error);
+  assert.equal(times.timesText([{ at: "18:00" }, { at: "10:00", weekdays: [6] }]), "18:00, Sat 10:00");
+  assert.deepEqual(times.parseDates("2027-04-18, 2027-05-01"), ["2027-04-18", "2027-05-01"]);
+  assert.deepEqual(times.parseDates(""), []);
+  assert.ok(times.parseDates("18 April").error);
+
+  // the zone starts as the schedule's own, else the browser's
+  assert.equal(times.zoneFor({ time_zone: "Europe/Lisbon" }, "Asia/Tokyo"), "Europe/Lisbon");
+  assert.equal(times.zoneFor({}, "Asia/Tokyo"), "Asia/Tokyo");
+
+  // the schedule body, and what it refuses
+  const form = {
+    id: 0, entry: "e1", starts_on: "2027-04-01", ends_on: "2027-10-31", days: [true, true, true, true, true, true, true], times: "18:00, Sat 10:00",
+    minutes: "120", capacity: "14", min_guests: "4", decide_hours: "24", notice_hours: "2", min_party: "1", max_party: "10", closed: "2027-04-18, 2027-05-01", time_zone: "Europe/Lisbon",
+  };
+  assert.deepEqual(JSON.parse(JSON.stringify(times.scheduleRequest(form))), {
+    id: 0, entry: "e1", starts_on: "2027-04-01", ends_on: "2027-10-31", weekdays: [1, 2, 3, 4, 5, 6, 7], times: [{ at: "18:00" }, { at: "10:00", weekdays: [6] }],
+    duration_minutes: 120, capacity: 14, closed_dates: ["2027-04-18", "2027-05-01"], time_zone: "Europe/Lisbon", notice_hours: 2, min_party: 1, max_party: 10, min_guests: 4, decide_hours: 24,
+  });
+  const open = times.scheduleRequest({ ...form, ends_on: "", min_guests: "", max_party: "", closed: "" });
+  assert.equal(open.ends_on, "");
+  assert.equal(open.min_guests, null);
+  assert.equal(open.decide_hours, null, "no minimum, no decision time");
+  assert.equal(open.max_party, null);
+  assert.deepEqual(open.closed_dates, []);
+  assert.ok(times.scheduleRequest({ ...form, days: [false, false, false, false, false, false, false] }).error);
+  assert.ok(times.scheduleRequest({ ...form, times: "late" }).error);
+  assert.ok(times.scheduleRequest({ ...form, min_guests: "15" }).error, "minimum above the places");
+  assert.ok(times.scheduleRequest({ ...form, starts_on: "April" }).error);
+  assert.ok(times.scheduleRequest({ ...form, time_zone: " " }).error);
+  assert.ok(times.scheduleRequest({ ...form, max_party: "0" }).error);
+
+  // the editor: a new schedule is prefilled, a save sends the body and lists the times that need the owner
+  const sched = { id: 7, entry: "e1", starts_on: "2027-04-01", ends_on: "", weekdays: [1, 2], times: [{ at: "18:00" }], duration_minutes: 90, capacity: 12, closed_dates: [], time_zone: "", notice_hours: 0, min_party: 1, max_party: null, min_guests: null, decide_hours: null };
+  const sent = [];
+  const said = [];
+  times.init({
+    el, say: (m, bad) => said.push([m, bad]), editEntry: (id) => said.push(["edit", id]), openGuests() {}, isOwner: () => true, formatMoney: money, confirmButton: () => el("button"),
+    api: async (method, path, body, query) => {
+      if (method === "POST" && path === "/admin/schedules") { sent.push(body); return { ok: true, id: 7, schedules: [{ ...sched, ...body, id: 7 }], needs_you: [{ id: 3, label: "Thu 8 Apr 2027, 10:00", booked: 3, schedule_id: 7 }] }; }
+      if (path === "/admin/schedules") return { entry: { id: "e1", name: "Harbour evening" }, schedules: [sched], needs_you: [], window_days: 180 };
+      return { ...board, from: query.from };
+    },
+  });
+  await times.open();
+  els["#tm-entry"].value = "e1";
+  await els["#tm-entry"].handlers.change();
+  assert.equal(els["#tm-edit-sched"].hidden, false);
+  await els["#tm-edit-sched"].click();
+  assert.equal(els["#tm-s-title"].textContent, "Schedule · Harbour evening");
+  assert.equal(els["#tm-s-times"].value, "18:00");
+  assert.equal(els["#tm-s-minutes"].value, "90");
+  assert.match(els["#tm-s-zone"].value, /\S/, "the browser zone fills an empty one");
+  assert.equal(els["#tm-s-decide"].value, "24");
+  assert.deepEqual(els["#tm-s-days"].children.map((l) => l.children[0].checked), [true, true, false, false, false, false, false]);
+  els["#tm-s-times"].value = "18:00, Sat 10:00";
+  els["#tm-s-zone"].value = "Europe/Lisbon";
+  await els["#tm-s-save"].click();
+  assert.equal(sent[0].id, 7);
+  assert.equal(sent[0].entry, "e1");
+  assert.deepEqual(JSON.parse(JSON.stringify(sent[0].times)), [{ at: "18:00" }, { at: "10:00", weekdays: [6] }]);
+  assert.equal(els["#tm-s-needs"].children.length, 1);
+  assert.equal(els["#tm-s-needs"].children[0].textContent, "Thu 8 Apr 2027, 10:00 · 3 booked · no longer in the schedule");
+  assert.equal(els["#tm-s-needs-title"].hidden, false);
+  assert.deepEqual(said.at(-1), ["Saved. Times without bookings were remade; times with bookings are kept.", undefined]);
+  // a mistake is shown and nothing is sent
+  els["#tm-s-times"].value = "late";
+  await els["#tm-s-save"].click();
+  assert.equal(sent.length, 1);
+  assert.equal(said.at(-1)[1], true);
+  els["#tm-s-prices"].click();
+  assert.deepEqual(said.at(-1), ["edit", "e1"]);
+
+  // the picker lists entries of a type and opens the editor for an unscheduled one
+  els["#tm-p-type"].value = "page";
+  els["#tm-p-q"].value = "harbour";
+  const pickCalls = [];
+  times.init({
+    el, say() {}, editEntry() {}, openGuests() {}, isOwner: () => true, formatMoney: money, confirmButton: () => el("button"),
+    api: async (method, path, body, query) => {
+      pickCalls.push(query);
+      if (query.type) return { entries: [{ id: "e9", name: "Old quay", scheduled: false }, { id: "e1", name: "Harbour evening", scheduled: true }] };
+      return { entry: { id: query.entry, name: "Old quay" }, schedules: [], needs_you: [], window_days: 180 };
+    },
+  });
+  await els["#tm-p-go"].click();
+  assert.deepEqual(pickCalls[0], { type: "page", q: "harbour" });
+  assert.equal(els["#tm-p-rows"].children.length, 2);
+  const addTimes = els["#tm-p-rows"].children[0].all((n) => n.textContent === "Add times")[0];
+  assert.ok(addTimes);
+  await addTimes.click();
+  assert.equal(els["#tm-s-title"].textContent, "Schedule · Old quay");
+  assert.equal(els["#tm-s-start"].value.length, 10, "a new schedule starts today");
+  assert.equal(els["#tm-sched"].hidden, false);
+
+  // a one-off time needs an entry, then posts its fields
+  const oneoff = [];
+  times.init({
+    el, say: (m, bad) => said.push([m, bad]), editEntry() {}, openGuests() {}, isOwner: () => true, formatMoney: money, confirmButton: () => el("button"),
+    api: async (method, path, body, query) => { if (method === "POST") { oneoff.push([path, body]); return { ok: true }; } return { ...board, from: query.from }; },
+  });
+  await times.open();
+  els["#tm-entry"].value = "";
+  await els["#tm-entry"].handlers.change();
+  els["#tm-add"].click();
+  assert.deepEqual(said.at(-1), ["Pick an entry first.", true]);
+  els["#tm-entry"].value = "e1";
+  await els["#tm-entry"].handlers.change();
+  els["#tm-add"].click();
+  assert.equal(els["#tm-oneoff"].hidden, false);
+  els["#tm-o-date"].value = "2027-04-10";
+  els["#tm-o-time"].value = "18:00";
+  els["#tm-o-minutes"].value = "120";
+  els["#tm-o-cap"].value = "14";
+  await els["#tm-o-save"].click();
+  assert.deepEqual(oneoff, [["/admin/times", { entry: "e1", date: "2027-04-10", time: "18:00", duration_minutes: 120, capacity: 14 }]]);
   console.log("times_test: ok");
 })();

@@ -104,6 +104,66 @@
           <div id="tm-d-cancel-act" class="row"></div>
         </div>
       </section>
+
+      <section id="tm-oneoff" class="panel-box" hidden>
+        <h2>Add one-off time</h2>
+        <div class="row">
+          <label>Day <input id="tm-o-date" type="text" maxlength="10" size="10" placeholder="2027-04-10"></label>
+          <label>Start <input id="tm-o-time" type="text" maxlength="5" size="5" placeholder="18:00"></label>
+          <label>Minutes <input id="tm-o-minutes" type="number" min="1" max="1440" value="120"></label>
+          <label>Places <input id="tm-o-cap" type="number" min="1" max="100000" value="10"></label>
+          <button id="tm-o-save" type="button">Add</button>
+          <button id="tm-o-close" type="button">Close</button>
+        </div>
+      </section>
+
+      <section id="tm-pick" class="panel-box" hidden>
+        <h2>Make an entry bookable</h2>
+        <div class="row">
+          <label>Content type <input id="tm-p-type" type="text" maxlength="64"></label>
+          <label>Search <input id="tm-p-q" type="text" maxlength="80"></label>
+          <button id="tm-p-go" type="button">Search</button>
+          <button id="tm-p-close" type="button">Close</button>
+        </div>
+        <p id="tm-p-state" class="muted"></p>
+        <table><tbody id="tm-p-rows"></tbody></table>
+      </section>
+
+      <section id="tm-sched" class="panel-box" hidden>
+        <h2 id="tm-s-title"></h2>
+        <div class="row"><label>Schedule <select id="tm-s-which"></select></label></div>
+        <div class="row">
+          <label>First day <input id="tm-s-start" type="text" maxlength="10" size="10" placeholder="2027-04-01"></label>
+          <label>Last day <input id="tm-s-end" type="text" maxlength="10" size="10" placeholder="open"></label>
+          <span id="tm-s-days"></span>
+        </div>
+        <div class="row">
+          <label>Start times <input id="tm-s-times" type="text" maxlength="400" size="30" placeholder="18:00, Sat 10:00"></label>
+          <label>Takes (minutes) <input id="tm-s-minutes" type="number" min="1" max="1440"></label>
+          <label>Places per time <input id="tm-s-cap" type="number" min="1" max="100000"></label>
+        </div>
+        <div class="row">
+          <label>Minimum to run <input id="tm-s-min" type="number" min="1" max="100000"></label>
+          <label>Decided hours before <input id="tm-s-decide" type="number" min="0" max="720"></label>
+          <label>Booking closes hours before <input id="tm-s-notice" type="number" min="0" max="720"></label>
+        </div>
+        <div class="row">
+          <label>Party size from <input id="tm-s-party-min" type="number" min="1" max="100"></label>
+          <label>to <input id="tm-s-party-max" type="number" min="1" max="100"></label>
+        </div>
+        <div class="row">
+          <label>Closed dates <input id="tm-s-closed" type="text" maxlength="800" size="40" placeholder="2027-04-18, 2027-05-01"></label>
+          <label>Time zone <input id="tm-s-zone" type="text" maxlength="64" size="20"></label>
+        </div>
+        <div class="row">
+          <button id="tm-s-save" type="button" class="primary">Save schedule</button>
+          <button id="tm-s-prices" type="button">Prices and questions</button>
+          <button id="tm-s-close" type="button">Close</button>
+        </div>
+        <p id="tm-s-note" class="muted"></p>
+        <h2 id="tm-s-needs-title" hidden>Booked times that need you</h2>
+        <ul id="tm-s-needs"></ul>
+      </section>
     </section>
 
     <section id="panel-seating" hidden>
