@@ -181,7 +181,7 @@ func serveRefund(r sdk.HTTPRequest, rawID string) sdk.HTTPResponse {
 	}
 	which, _ := json.Marshal(b.Attendees)
 	full := b.Amount == o.Total-o.Refunded
-	res, err := refundRows(id, b.Amount, o.Refunded, full, string(which))
+	res, err := refundRows(id, b.Amount, o.Refunded, full, string(which), 0)
 	if err != nil {
 		return unavailable()
 	}
@@ -200,7 +200,7 @@ type refundRes struct {
 
 // refundRows books a refund on the order and gives the refunded tickets'
 // seats, or slot places, back. It returns nil when the order changed.
-func refundRows(id, amount, refunded int64, full bool, which string) (*refundRes, error) {
+func refundRows(id, amount, refunded int64, full bool, which string, mailSlot int64) (*refundRes, error) {
 	var res *refundRes
 	err := dbJSON(`WITH o AS (UPDATE orders SET refunded_cents = refunded_cents + $2,
     status = CASE WHEN refunded_cents + $2 = total_cents THEN 'refunded' ELSE status END, refund_claimed_at = NULL
@@ -211,15 +211,19 @@ func refundRows(id, amount, refunded int64, full bool, which string) (*refundRes
  t AS (UPDATE ticket_types t SET taken = t.taken - x.n, touched_at = now()
     FROM (SELECT type_id, count(*)::int AS n FROM a WHERE slot_id IS NULL GROUP BY type_id) x WHERE t.id = x.type_id RETURNING t.id),
  s AS (UPDATE slots sl SET taken = sl.taken - x.n
-    FROM (SELECT slot_id, sum(places)::int AS n FROM a WHERE slot_id IS NOT NULL GROUP BY slot_id) x WHERE sl.id = x.slot_id RETURNING sl.id)
+    FROM (SELECT slot_id, sum(places)::int AS n FROM a WHERE slot_id IS NOT NULL GROUP BY slot_id) x WHERE sl.id = x.slot_id RETURNING sl.id),
+ m AS (INSERT INTO email_sends (kind, ref_id, event_id, order_id, email_hash, code)
+    SELECT 'slot_cancelled', $6::bigint, x.event_id, x.id, encode(sha256(convert_to(lower(x.email), 'UTF8')), 'hex'), `+codeSQL+`
+    FROM orders x WHERE $6::bigint > 0 AND x.id IN (SELECT id FROM o) AND x.email <> '' AND x.anonymised_at IS NULL
+    ON CONFLICT DO NOTHING RETURNING id)
 SELECT coalesce((SELECT jsonb_build_object('status', status, 'refunded_cents', refunded_cents) FROM o), 'null'::jsonb)`,
-		&res, id, amount, refunded, full, which)
+		&res, id, amount, refunded, full, which, mailSlot)
 	return res, err
 }
 
 // cancelPaidOrder cancels a paid or confirmed order and its active tickets,
 // giving their seats, or slot places, back. It reports whether it did.
-func cancelPaidOrder(id int64) (bool, error) {
+func cancelPaidOrder(id, mailSlot int64) (bool, error) {
 	var done bool
 	err := dbJSON(`WITH o AS (UPDATE orders SET status = 'cancelled' WHERE id = $1 AND status IN ('paid', 'confirmed') RETURNING id),
  a AS (UPDATE attendees SET status = 'cancelled', cancelled_at = now()
@@ -227,8 +231,12 @@ func cancelPaidOrder(id int64) (bool, error) {
  t AS (UPDATE ticket_types t SET taken = t.taken - x.n, touched_at = now()
     FROM (SELECT type_id, count(*)::int AS n FROM a WHERE slot_id IS NULL GROUP BY type_id) x WHERE t.id = x.type_id RETURNING t.id),
  s AS (UPDATE slots sl SET taken = sl.taken - x.n
-    FROM (SELECT slot_id, sum(places)::int AS n FROM a WHERE slot_id IS NOT NULL GROUP BY slot_id) x WHERE sl.id = x.slot_id RETURNING sl.id)
-SELECT to_jsonb(EXISTS (SELECT 1 FROM o))`, &done, id)
+    FROM (SELECT slot_id, sum(places)::int AS n FROM a WHERE slot_id IS NOT NULL GROUP BY slot_id) x WHERE sl.id = x.slot_id RETURNING sl.id),
+ m AS (INSERT INTO email_sends (kind, ref_id, event_id, order_id, email_hash, code)
+    SELECT 'slot_cancelled', $2::bigint, x.event_id, x.id, encode(sha256(convert_to(lower(x.email), 'UTF8')), 'hex'), `+codeSQL+`
+    FROM orders x WHERE $2::bigint > 0 AND x.id IN (SELECT id FROM o) AND x.email <> '' AND x.anonymised_at IS NULL
+    ON CONFLICT DO NOTHING RETURNING id)
+SELECT to_jsonb(EXISTS (SELECT 1 FROM o))`, &done, id, mailSlot)
 	return done, err
 }
 
@@ -248,7 +256,7 @@ func serveCancelOrder(u *sdk.HTTPUser, rawID string) sdk.HTTPResponse {
 		return unavailable()
 	}
 	if !done {
-		done, err = cancelPaidOrder(id)
+		done, err = cancelPaidOrder(id, 0)
 		if err != nil {
 			return unavailable()
 		}

@@ -389,7 +389,7 @@ func TestPGSlotGiveBack(t *testing.T) {
 		t.Fatalf("pay: %v %v", ok, err)
 	}
 	f.taken(t, 4)
-	if res, err := refundRows(id, 3000, 0, true, `[]`); err != nil || res == nil || res.Status != "refunded" {
+	if res, err := refundRows(id, 3000, 0, true, `[]`, 0); err != nil || res == nil || res.Status != "refunded" {
 		t.Fatalf("refund: %+v %v", res, err)
 	}
 	f.taken(t, 0)
@@ -398,7 +398,7 @@ func TestPGSlotGiveBack(t *testing.T) {
 	if ok, err := payOrder(id, "stripe", "pi_d", 3000, "EUR"); err != nil || !ok {
 		t.Fatalf("pay: %v %v", ok, err)
 	}
-	if ok, err := cancelPaidOrder(id); err != nil || !ok {
+	if ok, err := cancelPaidOrder(id, 0); err != nil || !ok {
 		t.Fatalf("cancel: %v %v", ok, err)
 	}
 	f.taken(t, 0)

@@ -345,3 +345,37 @@ func TestRefundOfACancelledPaidOrder(t *testing.T) {
 		}
 	}
 }
+
+// A refund or cancel made for a cancelled time carries the time id into the
+// statement, which queues the guest's slot_cancelled mail with the money
+// change; callers outside a cancel pass 0 and the mail CTE inserts nothing.
+func TestOrderStatementsQueueSlotCancelledMail(t *testing.T) {
+	var sqls []string
+	var args [][]any
+	orig := callHost
+	t.Cleanup(func() { callHost = orig })
+	callHost = func(fn string, a, out any) error {
+		m, _ := a.(map[string]any)
+		sql, _ := m["sql"].(string)
+		ar, _ := m["args"].([]any)
+		sqls, args = append(sqls, sql), append(args, ar)
+		return jsonInto(`{"rows":[[null]]}`, out)
+	}
+	if _, err := refundRows(1, 10, 0, true, `[]`, 7); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cancelPaidOrder(2, 0); err != nil {
+		t.Fatal(err)
+	}
+	if len(args[0]) != 6 || !same(args[0][5], 7) {
+		t.Errorf("refund args %+v", args[0])
+	}
+	if len(args[1]) != 2 || !same(args[1][1], 0) {
+		t.Errorf("cancel args %+v", args[1])
+	}
+	for i, sql := range sqls {
+		if !strings.Contains(sql, "'slot_cancelled'") || !strings.Contains(sql, "ON CONFLICT DO NOTHING") {
+			t.Errorf("statement %d lacks the mail CTE", i)
+		}
+	}
+}
