@@ -271,17 +271,17 @@ func TestSchedulesNeedsYou(t *testing.T) {
 func TestEntryChoices(t *testing.T) {
 	h := newSchedHost(t)
 	h.list = map[string]string{"page": `{"items":[{"id":"p1","name":"Harbour walk","status":"published"},{"id":"p2","name":"Draft","status":"draft"}]}`}
-	code, body := get(t, "/admin/entries", "", editor, map[string][]string{"type": {"page"}, "q": {"har"}})
+	code, body := get(t, "/admin/schedules", "", editor, map[string][]string{"type": {"page"}, "q": {"har"}})
 	if code != 200 {
 		t.Fatalf("%d %v", code, body)
 	}
 	if got := jsonText(body["entries"]); got != `[{"id":"p1","name":"Harbour walk","scheduled":true}]` {
 		t.Errorf("%s", got)
 	}
-	if code, body := get(t, "/admin/entries", "", editor, map[string][]string{"type": {"nope"}}); code != 200 || len(body["entries"].([]any)) != 0 {
+	if code, body := get(t, "/admin/schedules", "", editor, map[string][]string{"type": {"nope"}}); code != 200 || len(body["entries"].([]any)) != 0 {
 		t.Errorf("unknown type: %d %v", code, body)
 	}
-	if code, body := get(t, "/admin/entries", "", editor, map[string][]string{"type": {"Bad Type"}}); code != 200 || len(body["entries"].([]any)) != 0 {
+	if code, body := get(t, "/admin/schedules", "", editor, map[string][]string{"type": {"Bad Type"}}); code != 200 || len(body["entries"].([]any)) != 0 {
 		t.Errorf("bad type: %d %v", code, body)
 	}
 }

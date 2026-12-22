@@ -248,10 +248,14 @@ func schedulesReply(e slotEntry) (map[string]any, error) {
 }
 
 // serveSchedules answers GET /admin/schedules?entry=: the schedules of one
-// entry and the booked times they no longer make.
+// entry and the booked times they no longer make. With type= (and q=) it
+// answers the entry picker instead: the route budget of a manifest is small.
 func serveSchedules(u *sdk.HTTPUser, query map[string][]string) sdk.HTTPResponse {
 	if u == nil {
 		return forbidden()
+	}
+	if _, picker := query["type"]; picker {
+		return serveEntryChoices(u, query)
 	}
 	id := queryValue(query["entry"])
 	if !idOK(id) {
@@ -340,7 +344,7 @@ WHERE id = $1 AND entity_id = $2`, id, b.Entry, b.StartsOn, end, string(weekdays
 	return jsonReply(http.StatusOK, reply)
 }
 
-// serveEntryChoices answers GET /admin/entries?type=&q=: published entries of
+// serveEntryChoices answers GET /admin/schedules?type=&q=: published entries of
 // one content type, for the entry picker, and whether each has times.
 func serveEntryChoices(u *sdk.HTTPUser, query map[string][]string) sdk.HTTPResponse {
 	if u == nil {

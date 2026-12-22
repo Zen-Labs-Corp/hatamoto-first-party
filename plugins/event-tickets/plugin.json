@@ -89,7 +89,6 @@
     { "method": "GET", "path": "/ticket/{token}/event.ics", "public": true },
     { "method": "GET", "path": "/admin/schedules", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/schedules", "roles": ["owner", "editor"] },
-    { "method": "GET", "path": "/admin/entries", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/admin/times", "roles": ["owner", "editor"] },
     { "method": "GET", "path": "/admin/times/{id}", "roles": ["owner", "editor"] },
     { "method": "POST", "path": "/admin/times", "roles": ["owner", "editor"] },

@@ -156,7 +156,7 @@ func TestManifest(t *testing.T) {
 		{"POST", "/admin/sections/{id}/delete", false}, {"POST", "/admin/sections/{id}/seats", false},
 		{"GET", "/seats/{event}", true}, {"POST", "/seats/hold", true}, {"DELETE", "/seats/hold/{token}", true},
 		{"GET", "/slots/{entry}", true}, {"GET", "/ticket/{token}/event.ics", true},
-		{"GET", "/admin/schedules", false}, {"POST", "/admin/schedules", false}, {"GET", "/admin/entries", false},
+		{"GET", "/admin/schedules", false}, {"POST", "/admin/schedules", false},
 		{"GET", "/admin/times", false}, {"GET", "/admin/times/{id}", false},
 		{"POST", "/admin/times", false}, {"POST", "/admin/times/{id}", false},
 	}

@@ -58,8 +58,6 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 			return serveTime(r.User, r.PathValues["id"]), nil
 		case "/admin/schedules":
 			return serveSchedules(r.User, r.Query), nil
-		case "/admin/entries":
-			return serveEntryChoices(r.User, r.Query), nil
 		case "/admin/maps/{id}":
 			return serveMap(r.User, r.PathValues["id"]), nil
 		case "/token":
