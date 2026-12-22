@@ -52,6 +52,10 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 			return serveEmails(r.User), nil
 		case "/admin/maps":
 			return serveMaps(r.User), nil
+		case "/admin/times":
+			return serveTimes(r.User, r.Query), nil
+		case "/admin/times/{id}":
+			return serveTime(r.User, r.PathValues["id"]), nil
 		case "/admin/schedules":
 			return serveSchedules(r.User, r.Query), nil
 		case "/admin/entries":
