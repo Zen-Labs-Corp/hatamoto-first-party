@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"html/template"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -137,4 +139,91 @@ func entryLink(e slotEntry, siteURL string) string {
 		return origin + e.URL
 	}
 	return ""
+}
+
+const (
+	sweepBatch    = 20
+	minRefundTime = 3 * time.Second // a provider call starts only with this much time left
+)
+
+// sweepOrder is an order of a cancelled time that still needs its money or
+// its places given back.
+type sweepOrder struct {
+	ID       int64  `json:"id"`
+	SlotID   int64  `json:"slot_id"`
+	Status   string `json:"status"`
+	Provider string `json:"provider"`
+	PayCode  string `json:"pay_code"`
+	Ref      string `json:"payment_ref"`
+	Total    int64  `json:"total_cents"`
+	Refunded int64  `json:"refunded_cents"`
+	Currency string `json:"currency"`
+}
+
+// slotCancelStep settles the orders of cancelled times that ended less than
+// 30 days ago: pending holds are released, free orders cancelled and paid
+// Stripe or PayPal orders refunded in full. Refunding goes through the claim,
+// the same idempotency key as the owner's refund and a guarded statement, so
+// a second run, or an owner's refund of the same amount, never pays twice. A
+// provider failure keeps the claim: the order is tried again after
+// refundClaimTTL. A paid order with no provider reference is left for the
+// owner. Errors end the step; the next run goes on.
+func slotCancelStep(budget time.Duration) {
+	deadline := now().Add(budget)
+	var rows []sweepOrder
+	err := dbJSON(`SELECT coalesce(jsonb_agg(x ORDER BY x.id), '[]'::jsonb) FROM (
+  SELECT o.id, o.slot_id, o.status, coalesce(o.provider, '') AS provider, coalesce(o.pay_code, '') AS pay_code,
+    coalesce(o.payment_ref, '') AS payment_ref, o.total_cents, o.refunded_cents, coalesce(o.currency, '') AS currency
+  FROM orders o JOIN slots s ON s.id = o.slot_id
+  WHERE s.status = 'cancelled' AND s.ends_at > now() - interval '30 days'
+    AND (o.status IN ('pending', 'confirmed') OR (o.status = 'paid' AND o.provider IN ('stripe', 'paypal') AND coalesce(o.payment_ref, '') <> ''
+      AND o.refunded_cents < o.total_cents AND (o.refund_claimed_at IS NULL OR o.refund_claimed_at < now() - interval '`+refundClaimTTL+`')))
+  ORDER BY o.id LIMIT $1) x`, &rows, sweepBatch)
+	if err != nil || len(rows) == 0 {
+		return
+	}
+	set := loadSettings()
+	for _, o := range rows {
+		if !now().Before(deadline) {
+			return
+		}
+		var err error
+		switch o.Status {
+		case "pending":
+			_, err = releaseHold(o.ID, "cancelled")
+		case "confirmed":
+			_, err = cancelPaidOrder(o.ID, o.SlotID)
+		case "paid":
+			if deadline.Sub(now()) < minRefundTime {
+				return
+			}
+			err = refundForCancelledTime(set, o, deadline)
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+// refundForCancelledTime refunds what is left of a paid order in full and
+// books it, with the guest's slot_cancelled mail, in one statement. A
+// provider failure is not an error of the step: the claim stays.
+func refundForCancelledTime(set settings, o sweepOrder, deadline time.Time) error {
+	claimed, err := claimRefund(o.ID, o.Refunded)
+	if err != nil || !claimed {
+		return err
+	}
+	amount := o.Total - o.Refunded
+	key := idemKey(o.PayCode, "refund-"+strconv.FormatInt(o.Refunded, 10)+"-"+strconv.FormatInt(amount, 10))
+	dl := newDeadline(min(8*time.Second, deadline.Sub(now())))
+	if o.Provider == "stripe" {
+		_, err = stripeRefund(set, o.Ref, amount, key, dl)
+	} else {
+		_, err = paypalRefund(set, o.Ref, amount, o.Currency, key, dl)
+	}
+	if err != nil {
+		return nil
+	}
+	_, err = refundRows(o.ID, amount, o.Refunded, true, "[]", o.SlotID)
+	return err
 }

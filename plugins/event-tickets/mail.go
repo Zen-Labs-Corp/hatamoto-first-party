@@ -28,10 +28,18 @@ const (
 
 func init() {
 	guest.OnCron("mail", func(sdk.CronEvent) error {
-		expireHoldsStep(2 * time.Second)
-		drainMail(6*time.Second, 100)
+		mailCron()
 		return nil
 	})
+}
+
+// mailCron runs the 10 s cron: lapsed holds (2 s), the refunds of cancelled
+// times (4 s), then the mail with what is left of 8.5 s.
+func mailCron() {
+	start := now()
+	expireHoldsStep(2 * time.Second)
+	slotCancelStep(4 * time.Second)
+	drainMail(max(time.Second, 8500*time.Millisecond-now().Sub(start)), 100)
 }
 
 // outMail is one message, ready for mail.send.

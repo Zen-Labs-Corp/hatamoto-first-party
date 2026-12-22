@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 )
@@ -143,5 +144,138 @@ func TestComposeSlotCancelled(t *testing.T) {
 	last := h.calls[len(h.calls)-1]
 	if !strings.HasPrefix(last.sql, "DELETE FROM email_sends") || !same(last.args[0], 9) {
 		t.Errorf("queued row not deleted: %+v", last)
+	}
+}
+
+const sweepSelectPart = "FROM orders o JOIN slots s ON s.id = o.slot_id"
+
+// sweepHost is the order fake with the sweep select added.
+func sweepHost(t *testing.T, rows string) *orderHost {
+	h := newOrderHost(t)
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		a, _ := args.(map[string]any)
+		if sql, _ := a["sql"].(string); strings.Contains(sql, sweepSelectPart) {
+			h.calls = append(h.calls, call{fn, sql, nil})
+			return jsonInto(`{"rows":[[`+rows+`]]}`, out)
+		}
+		return inner(fn, args, out)
+	}
+	return h
+}
+
+const sweepRows = `[
+ {"id":1,"slot_id":7,"status":"paid","provider":"stripe","pay_code":"pcs","payment_ref":"pi_1","total_cents":3000,"refunded_cents":0,"currency":"EUR"},
+ {"id":2,"slot_id":7,"status":"paid","provider":"paypal","pay_code":"pcp","payment_ref":"CAP1","total_cents":2000,"refunded_cents":0,"currency":"USD"},
+ {"id":3,"slot_id":7,"status":"confirmed","provider":"","pay_code":"","payment_ref":"","total_cents":0,"refunded_cents":0,"currency":""},
+ {"id":4,"slot_id":7,"status":"pending","provider":"","pay_code":"","payment_ref":"","total_cents":3000,"refunded_cents":0,"currency":"EUR"}]`
+
+func countStmts(h *orderHost, prefix string) (n int, last call) {
+	for _, c := range h.calls {
+		if strings.HasPrefix(c.sql, prefix) {
+			n, last = n+1, c
+		}
+	}
+	return
+}
+
+func TestSlotCancelStepSettlesEveryOrderOnce(t *testing.T) {
+	h := sweepHost(t, sweepRows)
+	slotCancelStep(10 * time.Second)
+	var keys []string
+	for _, f := range h.fetches {
+		if k := f.headers["Idempotency-Key"] + f.headers["PayPal-Request-Id"]; k != "" {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) != 2 || keys[0] != "et-pcs-refund-0-3000" || keys[1] != "et-pcp-refund-0-2000" {
+		t.Errorf("provider refunds %v", keys)
+	}
+	if n, st := countStmts(h, "WITH o AS (UPDATE orders SET refunded_cents"); n != 2 || !same(st.args[5], 7) || st.args[3] != true {
+		t.Errorf("%d refund statements, last %+v", n, st)
+	}
+	if n, st := countStmts(h, "WITH o AS (UPDATE orders SET status = 'cancelled'"); n != 1 || !same(st.args[0], 3) || !same(st.args[1], 7) {
+		t.Errorf("%d cancel statements, last %+v", n, st)
+	}
+	if n, st := countStmts(h, "WITH o AS (UPDATE orders SET status = $2"); n != 1 || !same(st.args[0], 4) || !same(st.args[1], "cancelled") {
+		t.Errorf("%d release statements, last %+v", n, st)
+	}
+	if h.mails != 0 {
+		t.Errorf("%d refund mails, the slot_cancelled mail says it", h.mails)
+	}
+
+	// The next run finds nothing left to settle.
+	h.fetches = nil
+	h.calls = nil
+	callHost = func(fn string, args, out any) error {
+		a, _ := args.(map[string]any)
+		if sql, _ := a["sql"].(string); !strings.Contains(sql, sweepSelectPart) {
+			t.Errorf("unexpected call %q", sql)
+		}
+		return jsonInto(`{"rows":[[[]]]}`, out)
+	}
+	slotCancelStep(10 * time.Second)
+	if len(h.fetches) != 0 {
+		t.Errorf("%d provider calls on the second sweep", len(h.fetches))
+	}
+}
+
+func TestSlotCancelStepProviderFailureKeepsTheClaim(t *testing.T) {
+	h := sweepHost(t, strings.SplitN(sweepRows, "},\n", 2)[0]+`}]`)
+	delete(h.answers, "POST https://api.stripe.com/v1/refunds")
+	slotCancelStep(10 * time.Second)
+	if len(h.fetches) != 1 {
+		t.Fatalf("%d provider calls", len(h.fetches))
+	}
+	if n, _ := countStmts(h, "WITH o AS (UPDATE orders SET refunded_cents"); n != 0 {
+		t.Error("the order changed although the provider refused")
+	}
+	if n, _ := countStmts(h, "UPDATE orders SET refund_claimed_at = NULL"); n != 0 {
+		t.Error("the claim was released: the retry would not wait")
+	}
+}
+
+func TestSlotCancelStepSkipsRefundsWithoutTime(t *testing.T) {
+	h := sweepHost(t, sweepRows)
+	slotCancelStep(2 * time.Second) // under minRefundTime
+	if len(h.fetches) != 0 {
+		t.Errorf("%d provider calls with 2 s left", len(h.fetches))
+	}
+	if n, _ := countStmts(h, "WITH o AS (UPDATE orders SET refund_claimed_at"); n != 0 {
+		t.Error("an order was claimed with no time to refund it")
+	}
+}
+
+func TestSlotCancelStepNotClaimedNoCall(t *testing.T) {
+	h := sweepHost(t, strings.SplitN(sweepRows, "},\n", 2)[0]+`}]`)
+	h.claim = `false`
+	slotCancelStep(10 * time.Second)
+	if len(h.fetches) != 0 {
+		t.Errorf("%d provider calls without a claim", len(h.fetches))
+	}
+}
+
+// The cron runs the sweep after the lapsed holds and before the mail drain.
+func TestMailCronRunsTheSweepBetweenExpireAndDrain(t *testing.T) {
+	var order []string
+	orig := callHost
+	t.Cleanup(func() { callHost = orig })
+	callHost = func(fn string, args, out any) error {
+		a, _ := args.(map[string]any)
+		sql, _ := a["sql"].(string)
+		switch {
+		case strings.Contains(sql, sweepSelectPart):
+			order = append(order, "sweep")
+		case strings.Contains(sql, "mail_queue"):
+			order = append(order, "drain")
+		default:
+			order = append(order, "expire")
+		}
+		return jsonInto(`{"rows":[[null]]}`, out)
+	}
+	mailCron()
+	got := strings.Join(order, ",")
+	if !strings.HasPrefix(got, "expire") || strings.Index(got, "sweep") < 0 || strings.Index(got, "drain") < strings.Index(got, "sweep") {
+		t.Errorf("order %s", got)
 	}
 }
