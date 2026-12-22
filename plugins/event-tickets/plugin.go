@@ -8,10 +8,12 @@
 package main
 
 import (
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"hatamoto.dev/sdk"
 )
@@ -66,6 +68,7 @@ type settings struct {
 	// the version bump of the release that adds the slot screens.
 	SlotWindowDays int    // 0 = default (180); how far ahead times are made and sold
 	AlertEmail     string // empty = no min_guests mail
+	ReviewURL      string // review link of the thank-you mail; empty = none
 }
 
 const defaultSlotWindow = 180
@@ -132,6 +135,7 @@ func loadSettingsErr() (settings, error) {
 		FeePayer            string `json:"fee_payer"`
 		SlotWindowDays      int    `json:"slot_window_days"`
 		AlertEmail          string `json:"alert_email"`
+		ReviewURL           string `json:"review_url"`
 	}
 	if err := callHost(sdk.FnSettingsGet, struct{}{}, &raw); err != nil {
 		return s, err
@@ -187,7 +191,20 @@ func loadSettingsErr() (settings, error) {
 	if e := strings.TrimSpace(raw.AlertEmail); validAlertEmail(e) {
 		s.AlertEmail = e
 	}
+	if u := strings.TrimSpace(raw.ReviewURL); validReviewURL(u) {
+		s.ReviewURL = u
+	}
 	return s, nil
+}
+
+// validReviewURL accepts an https address of at most 300 bytes with a host and
+// no space or control character.
+func validReviewURL(v string) bool {
+	if !strings.HasPrefix(v, "https://") || len(v) > 300 || strings.ContainsFunc(v, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return false
+	}
+	u, err := url.Parse(v)
+	return err == nil && u.Host != ""
 }
 
 // validAlertEmail accepts at most 254 bytes with one @, text on both sides and no space.
