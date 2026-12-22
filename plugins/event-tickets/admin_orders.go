@@ -181,20 +181,7 @@ func serveRefund(r sdk.HTTPRequest, rawID string) sdk.HTTPResponse {
 	}
 	which, _ := json.Marshal(b.Attendees)
 	full := b.Amount == o.Total-o.Refunded
-	var res *struct {
-		Status   string `json:"status"`
-		Refunded int64  `json:"refunded_cents"`
-	}
-	err = dbJSON(`WITH o AS (UPDATE orders SET refunded_cents = refunded_cents + $2,
-    status = CASE WHEN refunded_cents + $2 = total_cents THEN 'refunded' ELSE status END, refund_claimed_at = NULL
-    WHERE id = $1 AND (status = 'paid' OR (status = 'cancelled' AND paid_at IS NOT NULL)) AND refunded_cents = $3 AND refunded_cents + $2 <= total_cents
-    RETURNING id, status, refunded_cents),
- a AS (UPDATE attendees SET status = 'refunded' WHERE order_id IN (SELECT id FROM o) AND status = 'active'
-    AND ($4::boolean OR id IN (SELECT jsonb_array_elements_text($5::jsonb)::bigint)) RETURNING type_id),
- t AS (UPDATE ticket_types t SET taken = t.taken - x.n, touched_at = now()
-    FROM (SELECT type_id, count(*)::int AS n FROM a GROUP BY type_id) x WHERE t.id = x.type_id RETURNING t.id)
-SELECT coalesce((SELECT jsonb_build_object('status', status, 'refunded_cents', refunded_cents) FROM o), 'null'::jsonb)`,
-		&res, id, b.Amount, o.Refunded, full, string(which))
+	res, err := refundRows(id, b.Amount, o.Refunded, full, string(which))
 	if err != nil {
 		return unavailable()
 	}
@@ -203,6 +190,46 @@ SELECT coalesce((SELECT jsonb_build_object('status', status, 'refunded_cents', r
 	}
 	sendNow(kindRefund, id)
 	return jsonReply(http.StatusOK, map[string]any{"ok": true, "status": res.Status, "refunded_cents": res.Refunded})
+}
+
+// refundRes is what a refund statement reports about the order it changed.
+type refundRes struct {
+	Status   string `json:"status"`
+	Refunded int64  `json:"refunded_cents"`
+}
+
+// refundRows books a refund on the order and gives the refunded tickets'
+// seats, or slot places, back. It returns nil when the order changed.
+func refundRows(id, amount, refunded int64, full bool, which string) (*refundRes, error) {
+	var res *refundRes
+	err := dbJSON(`WITH o AS (UPDATE orders SET refunded_cents = refunded_cents + $2,
+    status = CASE WHEN refunded_cents + $2 = total_cents THEN 'refunded' ELSE status END, refund_claimed_at = NULL
+    WHERE id = $1 AND (status = 'paid' OR (status = 'cancelled' AND paid_at IS NOT NULL)) AND refunded_cents = $3 AND refunded_cents + $2 <= total_cents
+    RETURNING id, status, refunded_cents),
+ a AS (UPDATE attendees SET status = 'refunded' WHERE order_id IN (SELECT id FROM o) AND status = 'active'
+    AND ($4::boolean OR id IN (SELECT jsonb_array_elements_text($5::jsonb)::bigint)) RETURNING type_id, slot_id, places),
+ t AS (UPDATE ticket_types t SET taken = t.taken - x.n, touched_at = now()
+    FROM (SELECT type_id, count(*)::int AS n FROM a WHERE slot_id IS NULL GROUP BY type_id) x WHERE t.id = x.type_id RETURNING t.id),
+ s AS (UPDATE slots sl SET taken = sl.taken - x.n
+    FROM (SELECT slot_id, sum(places)::int AS n FROM a WHERE slot_id IS NOT NULL GROUP BY slot_id) x WHERE sl.id = x.slot_id RETURNING sl.id)
+SELECT coalesce((SELECT jsonb_build_object('status', status, 'refunded_cents', refunded_cents) FROM o), 'null'::jsonb)`,
+		&res, id, amount, refunded, full, which)
+	return res, err
+}
+
+// cancelPaidOrder cancels a paid or confirmed order and its active tickets,
+// giving their seats, or slot places, back. It reports whether it did.
+func cancelPaidOrder(id int64) (bool, error) {
+	var done bool
+	err := dbJSON(`WITH o AS (UPDATE orders SET status = 'cancelled' WHERE id = $1 AND status IN ('paid', 'confirmed') RETURNING id),
+ a AS (UPDATE attendees SET status = 'cancelled', cancelled_at = now()
+    WHERE order_id IN (SELECT id FROM o) AND status = 'active' RETURNING type_id, slot_id, places),
+ t AS (UPDATE ticket_types t SET taken = t.taken - x.n, touched_at = now()
+    FROM (SELECT type_id, count(*)::int AS n FROM a WHERE slot_id IS NULL GROUP BY type_id) x WHERE t.id = x.type_id RETURNING t.id),
+ s AS (UPDATE slots sl SET taken = sl.taken - x.n
+    FROM (SELECT slot_id, sum(places)::int AS n FROM a WHERE slot_id IS NOT NULL GROUP BY slot_id) x WHERE sl.id = x.slot_id RETURNING sl.id)
+SELECT to_jsonb(EXISTS (SELECT 1 FROM o))`, &done, id)
+	return done, err
 }
 
 // serveCancelOrder answers POST /admin/orders/{id}/cancel. A pending order
@@ -221,12 +248,7 @@ func serveCancelOrder(u *sdk.HTTPUser, rawID string) sdk.HTTPResponse {
 		return unavailable()
 	}
 	if !done {
-		err = dbJSON(`WITH o AS (UPDATE orders SET status = 'cancelled' WHERE id = $1 AND status IN ('paid', 'confirmed') RETURNING id),
- a AS (UPDATE attendees SET status = 'cancelled', cancelled_at = now()
-    WHERE order_id IN (SELECT id FROM o) AND status = 'active' RETURNING type_id),
- t AS (UPDATE ticket_types t SET taken = t.taken - x.n, touched_at = now()
-    FROM (SELECT type_id, count(*)::int AS n FROM a GROUP BY type_id) x WHERE t.id = x.type_id RETURNING t.id)
-SELECT to_jsonb(EXISTS (SELECT 1 FROM o))`, &done, id)
+		done, err = cancelPaidOrder(id)
 		if err != nil {
 			return unavailable()
 		}

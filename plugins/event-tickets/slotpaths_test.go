@@ -124,3 +124,62 @@ INSERT INTO slots (entity_id, starts_at, ends_at, capacity) VALUES ('e1', now() 
 	}
 	taken("0")
 }
+
+// slotRecorder records every db statement and answers each with one cell.
+func slotRecorder(t *testing.T, answer string) *[]string {
+	t.Helper()
+	var sqls []string
+	orig := callHost
+	t.Cleanup(func() { callHost = orig })
+	callHost = func(fn string, args, out any) error {
+		a, _ := args.(map[string]any)
+		sql, _ := a["sql"].(string)
+		sqls = append(sqls, sql)
+		return jsonInto(`{"rows":[[`+answer+`]]}`, out)
+	}
+	return &sqls
+}
+
+// The owner's refund, the owner's cancel and the single-ticket cancel give
+// slot places back through the same statements that give seats back.
+func TestSlotGiveBackInOwnerPaths(t *testing.T) {
+	sqls := slotRecorder(t, `{"status":"refunded","refunded_cents":10}`)
+	if _, err := refundRows(1, 10, 0, true, `[]`); err != nil {
+		t.Fatal(err)
+	}
+	sqls2 := slotRecorder(t, `true`)
+	if _, err := cancelPaidOrder(1); err != nil {
+		t.Fatal(err)
+	}
+	sqls3 := slotRecorder(t, `0`)
+	cancelAttendee(1)
+	for name, c := range map[string]struct {
+		sql, prefix string
+	}{
+		"refund":   {(*sqls)[0], "WITH o AS (UPDATE orders SET refunded_cents"},
+		"cancel":   {(*sqls2)[0], "WITH o AS (UPDATE orders SET status = 'cancelled'"},
+		"attendee": {(*sqls3)[0], "WITH a AS (UPDATE attendees SET status = 'cancelled'"},
+	} {
+		if !strings.HasPrefix(c.sql, c.prefix) {
+			t.Errorf("%s starts %q", name, c.sql[:30])
+		}
+		if !strings.Contains(c.sql, "UPDATE slots sl SET taken = sl.taken - ") || !strings.Contains(c.sql, "slot_id, places") {
+			t.Errorf("%s lacks the slot branch", name)
+		}
+		if !strings.Contains(c.sql, "slot_id IS NULL") {
+			t.Errorf("%s still counts slot tickets against the ticket type", name)
+		}
+	}
+}
+
+// A slot ticket answers 0: its places are back, and no waitlist is offered.
+func TestCancelAttendeeOfSlotTicketPromotesNothing(t *testing.T) {
+	sqls := slotRecorder(t, `0`)
+	typeID, promoted, ok := cancelAttendee(5)
+	if !ok || typeID != 0 || promoted != 0 {
+		t.Fatalf("%d %d %v", typeID, promoted, ok)
+	}
+	if len(*sqls) != 1 {
+		t.Errorf("%d statements, want only the cancel", len(*sqls))
+	}
+}
