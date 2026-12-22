@@ -127,3 +127,17 @@ INSERT INTO slots (entity_id, starts_at, ends_at, capacity) VALUES ('e1', now() 
 		t.Errorf("orders %s, want 1", got)
 	}
 }
+
+// Real Postgres: a refusal because unpaid holds would pass the hold share of
+// the slot is reported as slot_full, never as a result with no reason.
+func TestPGHoldShareRefusalHasReason(t *testing.T) {
+	d := needPG(t)
+	f := slotFixture(t, d, 40, adultType) // share: greatest(10, 40/2) = 20 places held
+	f.hold(t, "a", item{"adult", 10})
+	f.hold(t, "b", item{"adult", 10})
+	res, err := holdSlot(f.cart(f.slotID, "c", "stripe", item{"adult", 1})) // 21 held, 19 places left
+	if err != nil || res.OrderID != nil || !res.SlotFull || res.SlotClosed || res.Party {
+		t.Fatalf("%+v %v", res, err)
+	}
+	f.taken(t, 20)
+}

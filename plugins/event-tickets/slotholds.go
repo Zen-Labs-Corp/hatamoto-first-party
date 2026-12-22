@@ -89,7 +89,8 @@ SELECT jsonb_build_object('order_id', (SELECT id FROM o), 'full', '[]'::jsonb,
     'coupon_gone', ($8::bigint IS NOT NULL AND NOT EXISTS (SELECT 1 FROM cp)),
     'slot_closed', NOT EXISTS (SELECT 1 FROM sl WHERE sl.status = 'open' AND sl.starts_at - make_interval(hours => sl.notice_hours) > now()
         AND sl.starts_at <= now() + make_interval(days => $18::int)),
-    'slot_full', EXISTS (SELECT 1 FROM sl, p WHERE sl.taken + p.places > sl.capacity),
+    'slot_full', EXISTS (SELECT 1 FROM sl, p WHERE sl.taken + p.places > sl.capacity
+        OR (NOT p.whole AND sl.held + p.places > greatest(10, sl.capacity / 2))),
     'party', EXISTS (SELECT 1 FROM sl, p WHERE NOT p.whole AND p.tickets NOT BETWEEN sl.min_party AND sl.max_party))`,
 		&res, h.EventID, string(lines), string(codes), h.Buyer.Name, h.Buyer.Email, string(answers), h.Q.Currency,
 		couponID, h.Q.Subtotal, h.Q.Discount, h.Q.Fee, h.Q.FeeAbsorbed, h.Q.Total, h.Provider, h.PayCode, h.HoldCode,
