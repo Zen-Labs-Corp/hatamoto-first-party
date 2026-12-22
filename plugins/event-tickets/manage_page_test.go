@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -25,10 +26,12 @@ type pageHost struct {
 	moves   [][]any
 	cancels int
 	calls   int
+	live    string // the booking a known token finds
+	sqls    []string
 }
 
 func newPageHost(t *testing.T, settings string, at time.Time) *pageHost {
-	h := &pageHost{mailHost: newMailHost(t)}
+	h := &pageHost{mailHost: newMailHost(t), live: liveBooking}
 	h.settings, h.entity, h.order = settings, walkEntity, cancelledBooking
 	fakeSlots(walkFacts)
 	fixedNow(t, at)
@@ -38,12 +41,15 @@ func newPageHost(t *testing.T, settings string, at time.Time) *pageHost {
 		sql, _ := a["sql"].(string)
 		ar, _ := a["args"].([]any)
 		h.calls++
+		if sql != "" {
+			h.sqls = append(h.sqls, sql)
+		}
 		switch {
 		case strings.Contains(sql, "o.manage_hash = $1"):
 			if ar[0] != manageHash(manageTok) {
 				return jsonInto(`{"rows":[[null]]}`, out)
 			}
-			return jsonInto(`{"rows":[[`+liveBooking+`]]}`, out)
+			return jsonInto(`{"rows":[[`+h.live+`]]}`, out)
 		case strings.HasPrefix(sql, "WITH o AS (UPDATE orders SET status = 'cancelled'"):
 			h.cancels++
 			return jsonInto(`{"rows":[[true]]}`, out)
@@ -176,5 +182,122 @@ func TestManagePageMoveFlow(t *testing.T) {
 	}
 	if got := h.moves[0]; len(got) != 7 || !same(got[0], 7) || !same(got[1], 5) || !same(got[2], 6) || !same(got[3], 24) {
 		t.Errorf("move args %v", got)
+	}
+}
+
+// writes counts the statements that change bookings: everything but a read
+// and the first-use insert of the signing key.
+func (h *pageHost) writes() int {
+	n := 0
+	for _, q := range h.sqls {
+		if q = strings.TrimSpace(q); !strings.HasPrefix(q, "SELECT") && !strings.HasPrefix(q, "INSERT INTO meta") {
+			n++
+		}
+	}
+	return n
+}
+
+func TestManagePageWindowBoundaries(t *testing.T) {
+	// The walk starts at 17:00 UTC on 9 July: 20 hours before is inside the 24 hour window.
+	h := newPageHost(t, `{"cancel_hours":"24"}`, time.Date(2027, 7, 8, 21, 0, 0, 0, time.UTC))
+	st, body := manageGet(t, manageTok, nil)
+	if st != http.StatusOK || strings.Contains(body, "?do=") || strings.Contains(body, "Cancel this booking") ||
+		!strings.Contains(body, "Online changes closed on") || !strings.Contains(body, "(24 hours before the start)") {
+		t.Errorf("%d %s", st, body)
+	}
+	sig := manageSigAt(t, "cancel", "", now().Add(-10*time.Second))
+	if st, body := manageGet(t, manageTok, map[string]string{"cancel": sig}); st != http.StatusConflict || !strings.Contains(body, "(24 hours before the start)") {
+		t.Errorf("late cancel: %d %s", st, body)
+	}
+	if h.writes() != 0 || h.cancels != 0 {
+		t.Errorf("%d write statements after the window closed", h.writes())
+	}
+
+	// Thirty hours before the start both links are offered.
+	newPageHost(t, `{"cancel_hours":"24"}`, time.Date(2027, 7, 8, 11, 0, 0, 0, time.UTC))
+	if _, body := manageGet(t, manageTok, nil); !strings.Contains(body, "?do=cancel") || !strings.Contains(body, "?do=move") {
+		t.Errorf("no links: %s", body)
+	}
+}
+
+// The core limiter that caps public routes per address is not tested here; the
+// plugin keeps no counter of its own, so there is nothing of ours to assert.
+func TestManageUnknownLooksLikeEveryOtherNo(t *testing.T) {
+	h := newPageHost(t, manageSettings, manageEarly)
+	ref := serveManage(strings.Repeat("0", 64), nil)
+	if ref.Status != http.StatusNotFound {
+		t.Fatalf("unknown token: %d", ref.Status)
+	}
+	var read string
+	for _, q := range h.sqls {
+		if strings.Contains(q, "o.manage_hash = $1") {
+			read = q
+		}
+	}
+	for _, want := range []string{"o.anonymised_at IS NULL", "o.status IN ('paid', 'confirmed')"} {
+		if !strings.Contains(read, want) {
+			t.Errorf("the booking read lacks %q", want)
+		}
+	}
+	for _, tok := range []string{"abc", manageTok[:63], strings.ToUpper(manageTok), strings.Repeat("0", 32) + "." + strings.Repeat("1", 32)} {
+		before := h.calls
+		if got := serveManage(tok, nil); !reflect.DeepEqual(got, ref) {
+			t.Errorf("%q answers differently: %+v", tok, got)
+		}
+		if h.calls != before {
+			t.Errorf("%q made host calls", tok)
+		}
+	}
+	if got := serveManage(strings.Repeat("0", 64), map[string][]string{"cancel": {"1.00"}}); !reflect.DeepEqual(got, ref) {
+		t.Errorf("an action on an unknown token answers differently: %+v", got)
+	}
+	// A bad value on a live order gives the same answer.
+	if got := serveManage(manageTok, map[string][]string{"cancel": {"1.00"}}); !reflect.DeepEqual(got, ref) {
+		t.Errorf("a bad value answers differently: %+v", got)
+	}
+	if got := serveManage(manageTok, map[string][]string{"move": {"6"}, "t": {"x"}}); !reflect.DeepEqual(got, ref) {
+		t.Errorf("a bad move value answers differently: %+v", got)
+	}
+}
+
+func TestManagePageOffNeverWrites(t *testing.T) {
+	h := newPageHost(t, `{"contact_line":"Call 555 0100"}`, manageEarly)
+	st, body := manageGet(t, manageTok, nil)
+	if st != http.StatusOK || strings.Contains(body, "?do=") || !strings.Contains(body, "Call 555 0100") || !strings.Contains(body, "/ticket/") {
+		t.Errorf("%d %s", st, body)
+	}
+	for _, q := range []map[string]string{{"do": "cancel"}, {"do": "move"}, {"cancel": manageSigAt(t, "cancel", "", manageEarly.Add(-10*time.Second))}, {"move": "6", "t": manageSigAt(t, "move", "6", manageEarly.Add(-10*time.Second))}} {
+		if st, body := manageGet(t, manageTok, q); st != http.StatusConflict || !strings.Contains(body, "not offered online") {
+			t.Errorf("%v: %d %s", q, st, body)
+		}
+	}
+	if h.writes() != 0 {
+		t.Errorf("writes: %v", h.sqls)
+	}
+}
+
+func TestManagePagePlainEventCancelsButDoesNotMove(t *testing.T) {
+	h := newPageHost(t, `{"cancel_hours":"24"}`, manageEarly)
+	h.live = `{"id":8,"slot_id":0,"event_id":"p1","status":"paid","currency":"EUR","total_cents":1000,"refunded_cents":0,"starts_at":"2027-07-04T17:00:00Z",
+"tickets":[{"code":"0123456789abcdef0123456789abcdef","type_name":"Adult","type_id":1,"places":1}],"places":1,"count":1,"whole":false}`
+	st, body := manageGet(t, manageTok, nil)
+	if st != http.StatusOK || !strings.Contains(body, "?do=cancel") || strings.Contains(body, "?do=move") || strings.Contains(body, "Choose another time") {
+		t.Errorf("%d %s", st, body)
+	}
+	if st, _ := manageGet(t, manageTok, map[string]string{"do": "move"}); st != http.StatusConflict {
+		t.Errorf("move on a plain event: %d", st)
+	}
+}
+
+func TestManagePageStaleValueNeverWrites(t *testing.T) {
+	h := newPageHost(t, manageSettings, manageEarly)
+	for _, age := range []time.Duration{2 * time.Second, 2 * time.Hour} {
+		st, body := manageGet(t, manageTok, map[string]string{"cancel": manageSigAt(t, "cancel", "", manageEarly.Add(-age))})
+		if st != http.StatusOK || !strings.Contains(body, "Confirm again") {
+			t.Errorf("%v: %d %s", age, st, body)
+		}
+	}
+	if h.writes() != 0 || h.cancels != 0 {
+		t.Errorf("writes: %v", h.sqls)
 	}
 }
