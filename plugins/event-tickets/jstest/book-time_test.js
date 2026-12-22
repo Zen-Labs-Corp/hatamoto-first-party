@@ -12,6 +12,9 @@ class Node {
     this.className = "";
     this.disabled = false;
     this.hidden = false;
+    this.value = "";
+    this.name = "";
+    this.checked = false;
   }
   append(...kids) { this.children.push(...kids); }
   replaceChildren(...kids) { this.children = [...kids]; }
@@ -103,10 +106,12 @@ const TYPES = [
 // router answers slots, token and quote; quote is a function of the request body.
 function router(opts = {}) {
   return async (url, opt) => {
-    if (url.startsWith("/p/event-tickets/token")) return answer(200, { token: "1.ab", types: TYPES, fields: [], providers: [] });
+    if (url.startsWith("/p/event-tickets/token")) return answer(200, { token: "1.ab", types: opts.types || TYPES, fields: opts.fields || [], providers: opts.providers || ["stripe"] });
+    if (opts.post && opt.method === "POST" && (url === "/p/event-tickets/checkout" || url === "/p/event-tickets/rsvp")) return opts.post(url, JSON.parse(opt.body));
     if (url === "/p/event-tickets/quote") return opts.quote ? opts.quote(JSON.parse(opt.body)) : answer(200, { ok: true, display: { total: "\u20ac83.00" } });
     const slots = JSON.parse(JSON.stringify(SLOTS));
     Object.assign(slots.times[0], opts.time || {});
+    if (opts.meeting) slots.meeting_point = opts.meeting;
     return answer(200, slots);
   };
 }
@@ -243,6 +248,119 @@ async function main() {
     await h.advance(500);
     assert.equal(p.party.byClass("problem")[0].textContent, text);
     assert.equal(p.party.byClass("continue")[0].disabled, true);
+  }
+
+  // details: fill the form and press the button
+  const fill = (p, name, email) => {
+    const inputs = p.details.all((n) => n.tag === "input");
+    inputs.find((n) => n.name === "name").value = name;
+    inputs.find((n) => n.name === "email").value = email;
+    return inputs;
+  };
+  const FIELDS = [{ key: "allergies", label: "Food allergies", kind: "text", required: false }, { key: "mobile", label: "Mobile", kind: "text", required: true }];
+  async function toDetails(opts, adults = 2) {
+    const { h, p } = await pick(opts);
+    for (let i = 0; i < adults; i++) byLabel(p.party, "More Adult").click();
+    await h.advance(3500);
+    p.party.byClass("continue")[0].click();
+    return { h, p };
+  }
+  const inputOf = (p, name) => p.details.all((n) => n.name === name)[0];
+
+  // priced payload: exact keys, no price
+  {
+    const { h, p } = await toDetails({ fields: FIELDS, post: () => answer(200, { ok: true, redirect: "https://checkout.stripe.com/c/pay/x" }) });
+    assert.equal(p.details.byClass("field").length, 4 + 1);
+    const labels = p.details.all((n) => n.tag === "label").map((n) => n.textContent);
+    assert.deepEqual(labels, ["Name (required)", "Email (required)", "Food allergies", "Mobile (required)", "Promo code"]);
+    const goTo = [];
+    h.env.go = (u) => goTo.push(u);
+    // missing answers: marked, nothing posted
+    p.details.byClass("pay")[0].click();
+    await flush();
+    assert.equal(inputOf(p, "name").attrs["aria-invalid"], "true");
+    assert.equal(h.calls.some((c) => c.url.endsWith("/checkout")), false);
+    fill(p, "Ana Example", "ana@example.com");
+    inputOf(p, "mobile").value = "+351 000 000 000";
+    p.details.byClass("pay")[0].click();
+    await flush();
+    await flush();
+    const post = h.calls.find((c) => c.url === "/p/event-tickets/checkout");
+    assert.deepEqual(Object.keys(post.body).sort(), ["answers", "coupon", "email", "event", "items", "name", "provider", "slot", "token", "website"]);
+    assert.equal(post.body.slot, 11);
+    assert.equal(post.body.provider, "stripe");
+    assert.deepEqual(post.body.answers, { allergies: "", mobile: "+351 000 000 000" });
+    assert.deepEqual(goTo, ["https://checkout.stripe.com/c/pay/x"]);
+  }
+
+  // a redirect to a host that is not a provider is refused
+  {
+    const { h, p } = await toDetails({ post: () => answer(200, { ok: true, redirect: "https://evil.example/pay" }) });
+    const goTo = [];
+    h.env.go = (u) => goTo.push(u);
+    fill(p, "Ana Example", "ana@example.com");
+    p.details.byClass("pay")[0].click();
+    await flush();
+    await flush();
+    assert.deepEqual(goTo, []);
+    assert.equal(p.live.textContent, b.LATER);
+    assert.equal(b.redirectOK("https://www.paypal.com/x"), true);
+    assert.equal(b.redirectOK("https://www.paypal.com:444/x"), false);
+  }
+
+  // a full time goes back to the times, reloaded
+  {
+    const { h, p } = await toDetails({ post: () => answer(409, { ok: false, error: "slot_full" }) });
+    fill(p, "Ana Example", "ana@example.com");
+    const before = h.calls.filter((c) => c.url.startsWith("/p/event-tickets/slots")).length;
+    p.details.byClass("pay")[0].click();
+    await flush();
+    await flush();
+    await flush();
+    assert.equal(h.calls.filter((c) => c.url.startsWith("/p/event-tickets/slots")).length, before + 1);
+    assert.equal(h.calls.filter((c) => c.url.startsWith("/p/event-tickets/slots")).at(-1).url, "/p/event-tickets/slots/e1?from=2026-04-01&to=2026-05-01&day=2026-04-09");
+    assert.equal(p.live.textContent, b.FULL_NOW);
+    assert.equal(p.details.children.length, 0);
+    assert.equal(p.view.hidden, false);
+    assert.equal(p.party.children.length, 0);
+  }
+
+  // a free cart posts to /rsvp and shows the confirmation
+  const FREE = TYPES.map((x) => ({ ...x, price: "Free", price_cents: 0 }));
+  {
+    const meeting = { name: "Lighthouse steps", address: "Quay Street 4", directions: "Look for the green flag.", map_url: "https://maps.example.com/?q=x" };
+    const { h, p } = await toDetails({ types: FREE, meeting, post: () => answer(200, { ok: true, tickets: ["/p/event-tickets/ticket/aa.bb", "/p/event-tickets/ticket/cc.dd"] }) });
+    assert.equal(p.details.byClass("pay")[0].textContent, "Book");
+    assert.equal(p.details.all((n) => n.name === "coupon").length, 0);
+    fill(p, "Ana Example", "ana@example.com");
+    p.details.byClass("pay")[0].click();
+    await flush();
+    await flush();
+    const post = h.calls.find((c) => c.url === "/p/event-tickets/rsvp");
+    assert.deepEqual(Object.keys(post.body).sort(), ["answers", "email", "event", "items", "name", "slot", "token", "website"]);
+    assert.equal(post.body.slot, 11);
+    assert.equal(p.details.all((n) => n.tag === "h3")[0].textContent, "You're booked.");
+    assert.equal(p.details.byClass("summary")[0].textContent, "Thu 9 April, 18:00 \u00b7 2 guests");
+    assert.equal(p.details.byClass("meet")[0].textContent, "Meet at Lighthouse steps, Quay Street 4.");
+    assert.equal(p.details.byClass("directions")[0].textContent, "Look for the green flag.");
+    const links = p.details.all((n) => n.tag === "a").map((n) => [n.textContent, n.attrs.href]);
+    assert.deepEqual(links, [
+      ["Open in maps", "https://maps.example.com/?q=x"],
+      ["Add to calendar", "/p/event-tickets/ticket/aa.bb/event.ics"],
+      ["Ticket 1", "/p/event-tickets/ticket/aa.bb"],
+      ["Ticket 2", "/p/event-tickets/ticket/cc.dd"],
+    ]);
+  }
+
+  // no map link unless it is https
+  {
+    const meeting = { name: "Steps", address: "", directions: "", map_url: "http://maps.example.com/?q=x" };
+    const { h, p } = await toDetails({ types: FREE, meeting, post: () => answer(200, { ok: true, tickets: ["/p/event-tickets/ticket/aa.bb"] }) });
+    fill(p, "Ana Example", "ana@example.com");
+    p.details.byClass("pay")[0].click();
+    await flush();
+    await flush();
+    assert.deepEqual(p.details.all((n) => n.tag === "a").map((n) => n.textContent), ["Add to calendar", "Ticket"]);
   }
 
   console.log("book-time ok");

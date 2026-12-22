@@ -18,6 +18,25 @@ const TOKEN_MIN_MS = 3100;
 const TOKEN_RENEW_MS = 50 * 60 * 1000;
 const QUOTE_MS = 400;
 
+const CHECK = "Please check the highlighted fields.";
+const CLOSED = "Booking is closed.";
+const COUPON_BAD = "This coupon code is not valid.";
+const CHANGED = "Prices changed. Please check the total and try again.";
+const NO_PAY = "Online payment is not available yet.";
+const PAYING = "Taking you to the payment page...";
+
+// The only pages the browser is sent to for payment: https, no login part, no
+// port, one of the providers' checkout hosts. The server checks the same list.
+const PAY_HOSTS = ["checkout.stripe.com", "www.paypal.com", "www.sandbox.paypal.com"];
+const PAY_LABELS = { stripe: "Pay with Stripe", paypal: "Pay with PayPal" };
+
+function redirectOK(raw) {
+  if (typeof raw !== "string" || raw.length > 2048 || !raw.startsWith("https:")) return false;
+  let u;
+  try { u = new URL(raw); } catch (e) { return false; }
+  return u.protocol === "https:" && !u.username && !u.password && u.port === "" && u.host === u.hostname && PAY_HOSTS.includes(u.hostname);
+}
+
 const pad = (n) => String(n).padStart(2, "0");
 
 function safePath(p) {
@@ -92,11 +111,12 @@ function mount(box, env) {
   live.setAttribute("aria-live", "polite");
   const view = make(doc, "div", "picker");
   const party = make(doc, "div", "party");
+  const details = make(doc, "div", "details");
   const list = box.querySelector(".times-list");
   const note = box.querySelector(".note");
   if (list) list.hidden = true;
   if (note) note.hidden = true;
-  box.append(view, party, live);
+  box.append(view, party, details, live);
   if (!entry || !api) {
     live.textContent = NONE;
     return { live, view };
@@ -112,8 +132,10 @@ function mount(box, env) {
   let token = "";
   let issued = 0;
   let types = [];
+  let fields = [];
+  let providers = [];
 
-  async function load(y, m, day) {
+  async function load(y, m, day, msg) {
     const mine = ++seq;
     const span = monthSpan(y, m);
     const url = api + "/" + encodeURIComponent(entry) + "?from=" + span.from + "&to=" + span.to + (day ? "&day=" + day : "");
@@ -133,9 +155,13 @@ function mount(box, env) {
     st.day = typeof body.day === "string" ? body.day : "";
     st.time = null;
     seat++;
+    party.hidden = false;
     party.replaceChildren();
+    details.replaceChildren();
+    view.hidden = false;
     render();
-    live.textContent = st.day ? "Times for " + longDate(st.day) + " loaded" : "No times this month";
+    live.textContent = msg || (st.day ? "Times for " + longDate(st.day) + " loaded" : "No times this month");
+    if (msg) focusOn(view.querySelector(".step"));
   }
 
   function dayButtons() {
@@ -182,7 +208,7 @@ function mount(box, env) {
     const next = button(doc, "next", ">", "Next month", () => load(st.m === 12 ? st.y + 1 : st.y, st.m === 12 ? 1 : st.m + 1, ""));
     prev.disabled = st.y * 12 + st.m <= base.y * 12 + base.m;
     nav.append(prev, make(doc, "strong", "month", MONTHS[st.m - 1] + " " + st.y), next);
-    const heading = make(doc, "h3", "", (box.getAttribute("data-heading") || "").trim() || "Pick a day");
+    const heading = make(doc, "h3", "step", (box.getAttribute("data-heading") || "").trim() || "Pick a day");
     heading.tabIndex = -1;
     const zone = make(doc, "p", "zone", st.data.city ? "times in " + st.data.city + " time" : "");
     const kids = [heading, nav, make(doc, "div", "days", ""), zone];
@@ -200,9 +226,9 @@ function mount(box, env) {
     view.replaceChildren(...kids);
   }
 
-  // getTypes asks the plugin for the ticket types (and a signed token), once
-  // per token life.
-  async function getTypes() {
+  // getToken asks the plugin for a signed token, the ticket types, the
+  // questions and the payment providers, once per token life.
+  async function getToken() {
     if (token && env.now() - issued < TOKEN_RENEW_MS) return true;
     try {
       const r = await env.fetch(tokenApi + "?event=" + encodeURIComponent(entry), { headers: { Accept: "application/json" } });
@@ -212,14 +238,24 @@ function mount(box, env) {
       token = body.token;
       issued = env.now();
       types = body.types;
+      fields = Array.isArray(body.fields) ? body.fields : [];
+      providers = Array.isArray(body.providers) ? body.providers.filter((x) => typeof x === "string") : [];
       return true;
     } catch (e) {
       return false;
     }
   }
 
+  // ensureToken has a token that is old enough and not about to expire.
+  async function ensureToken() {
+    if (!(await getToken())) return false;
+    const wait = TOKEN_MIN_MS - (env.now() - issued);
+    if (wait > 0) await new Promise((resolve) => env.delay(resolve, wait));
+    return true;
+  }
+
   function focusOn(el) {
-    if (el.focus) el.focus();
+    if (el && el.focus) el.focus();
   }
 
   // choose keeps the picked time and opens the party step.
@@ -228,7 +264,7 @@ function mount(box, env) {
     render();
     live.textContent = t.places_left + (t.places_left === 1 ? " place" : " places") + " left at " + t.time;
     const mine = ++seat;
-    const ok = await getTypes();
+    const ok = await getToken();
     if (mine !== seat) return;
     if (!ok) {
       live.textContent = LATER;
@@ -252,7 +288,7 @@ function mount(box, env) {
     const places = () => rows.reduce((n, x) => n + (qty[x.id] || 0) * per(x), 0);
     const cart = () => (priv ? [{ type: whole.id, qty: 1 }] : rows.filter((x) => qty[x.id] > 0).map((x) => ({ type: x.id, qty: qty[x.id] })));
 
-    const heading = make(doc, "h3", "", "Who is coming  " + shortDate(time.day) + " \u00b7 " + time.time);
+    const heading = make(doc, "h3", "step", "Who is coming  " + shortDate(time.day) + " \u00b7 " + time.time);
     heading.tabIndex = -1;
     const ctl = {};
     const kids = [heading];
@@ -281,9 +317,7 @@ function mount(box, env) {
     }
     const total = make(doc, "p", "totals");
     const problem = make(doc, "p", "problem");
-    const go = button(doc, "continue", "Continue", "", () => {
-      if (env.onContinue) env.onContinue({ time, cart: cart(), types: own, token, issued });
-    });
+    const go = button(doc, "continue", "Continue", "", () => showDetails());
     go.disabled = true;
     kids.push(total, problem, go);
     party.replaceChildren(...kids);
@@ -322,6 +356,9 @@ function mount(box, env) {
     }
 
     // requote asks for the totals; only the server's display text is shown.
+    let couponInput = null;
+    const priced = () => (priv ? whole.price_cents > 0 : rows.some((x) => qty[x.id] > 0 && x.price_cents > 0));
+
     function requote() {
       const my = ++quoteSeq;
       quoteOK = false;
@@ -337,7 +374,7 @@ function mount(box, env) {
           r = await env.fetch(quoteApi, {
             method: "POST",
             headers: { "Content-Type": "application/json", Accept: "application/json" },
-            body: JSON.stringify({ event: entry, slot: time.slot, items: cart(), coupon: "" }),
+            body: JSON.stringify({ event: entry, slot: time.slot, items: cart(), coupon: couponInput ? couponInput.value.trim() : "" }),
           });
           body = await r.json();
         } catch (e) { /* handled below */ }
@@ -345,6 +382,7 @@ function mount(box, env) {
         if (r && r.status === 200 && body && body.ok === true && body.display) {
           quoteOK = true;
           total.textContent = "Total " + body.display.total;
+          problem.textContent = couponInput && couponInput.value.trim() && body.coupon_ok === false ? COUPON_BAD : "";
           refresh();
         } else if (r && r.status === 409) {
           const e = body && body.error;
@@ -355,11 +393,225 @@ function mount(box, env) {
       }, QUOTE_MS);
     }
 
+    // showDetails is step 3: who the booking is for, then pay or book.
+    function showDetails() {
+      const heading = make(doc, "h3", "step", "Your details");
+      heading.tabIndex = -1;
+      const inputs = {};
+      const wrap = (id, text, input, required) => {
+        const w = make(doc, "div", "field");
+        const label = make(doc, "label", "", text + (required ? " (required)" : ""));
+        label.htmlFor = id;
+        input.id = id;
+        if (required) input.setAttribute("aria-required", "true");
+        w.append(label, input);
+        return w;
+      };
+      const nameInput = make(doc, "input");
+      nameInput.name = "name";
+      nameInput.maxLength = 80;
+      const emailInput = make(doc, "input");
+      emailInput.name = "email";
+      emailInput.type = "email";
+      emailInput.maxLength = 254;
+      const kids2 = [heading, wrap("hm-book-name", "Name", nameInput, true), wrap("hm-book-email", "Email", emailInput, true)];
+      for (const f of fields) {
+        let input;
+        if (f.kind === "select") {
+          input = make(doc, "select");
+          input.append(make(doc, "option", "", ""));
+          for (const o of f.options || []) {
+            const opt = make(doc, "option", "", o);
+            opt.value = o;
+            input.append(opt);
+          }
+        } else {
+          input = make(doc, "input");
+          input.type = f.kind === "checkbox" ? "checkbox" : "text";
+          if (f.kind !== "checkbox") input.maxLength = 200;
+        }
+        input.name = f.key;
+        inputs[f.key] = input;
+        kids2.push(wrap("hm-book-" + f.key, f.label, input, f.required));
+      }
+      const paid = priced();
+      if (paid) {
+        couponInput = make(doc, "input");
+        couponInput.name = "coupon";
+        couponInput.maxLength = 32;
+        couponInput.setAttribute("autocomplete", "off");
+        couponInput.addEventListener("input", requote);
+        kids2.push(wrap("hm-book-coupon", "Promo code", couponInput, false));
+      }
+      // The honeypot: people never see it, scripts that fill every field do.
+      const trapWrap = make(doc, "div", "trap");
+      trapWrap.setAttribute("aria-hidden", "true");
+      const trap = make(doc, "input");
+      trap.type = "text";
+      trap.name = "website";
+      trap.tabIndex = -1;
+      trap.setAttribute("autocomplete", "off");
+      trapWrap.append(trap);
+      const act = make(doc, "div", "row");
+      const back = button(doc, "back", "Back", "", () => {
+        details.replaceChildren();
+        view.hidden = false;
+        party.hidden = false;
+        party.replaceChildren(...kids);
+        focusOn(heading0());
+      });
+      const heading0 = () => party.querySelector(".step");
+      let busy = false;
+      const buttons = [];
+      const setBusy = (on) => {
+        busy = on;
+        for (const x of buttons) x.disabled = on;
+      };
+      if (paid) {
+        const list = providers.filter((x) => PAY_LABELS[x]);
+        if (!list.length) act.append(make(doc, "p", "note", NO_PAY));
+        for (const x of list) buttons.push(button(doc, "pay", PAY_LABELS[x], "", () => send(x)));
+      } else {
+        buttons.push(button(doc, "pay", "Book", "", () => send("")));
+      }
+      act.append(back, ...buttons);
+      kids2.push(trapWrap, paid ? make(doc, "p", "note", "Your places are held for 15 minutes while you pay.") : make(doc, "p", "note", ""), total, problem, act);
+      view.hidden = true;
+      party.hidden = true;
+      details.replaceChildren(...kids2);
+      focusOn(heading);
+
+      function answers() {
+        const out = {};
+        for (const f of fields) {
+          const i = inputs[f.key];
+          out[f.key] = f.kind === "checkbox" ? (i.checked ? "yes" : "") : String(i.value || "").trim();
+        }
+        return out;
+      }
+
+      // invalid marks the missing name, email and required answers.
+      function invalid() {
+        const bad = [];
+        if (!nameInput.value.trim()) bad.push(nameInput);
+        const mail = emailInput.value.trim();
+        if (!mail || !mail.includes("@")) bad.push(emailInput);
+        const a = answers();
+        for (const f of fields) if (f.required && !a[f.key]) bad.push(inputs[f.key]);
+        for (const i of [nameInput, emailInput, ...Object.values(inputs)]) {
+          const on = bad.includes(i);
+          i.className = on ? "invalid" : "";
+          i.setAttribute("aria-invalid", on ? "true" : "false");
+        }
+        if (bad.length) focusOn(bad[0]);
+        return bad.length > 0;
+      }
+
+      // buildPayload is the body of the post. There is no price in it.
+      function buildPayload(provider) {
+        const out = { event: entry, slot: time.slot, items: cart(), name: nameInput.value.trim(), email: emailInput.value.trim(), answers: answers() };
+        if (provider) {
+          out.coupon = couponInput ? couponInput.value.trim() : "";
+          out.provider = provider;
+        }
+        out.token = token;
+        out.website = String(trap.value || "");
+        return out;
+      }
+
+      // refused puts the buyer back at the times, reloaded, with the reason.
+      function refused(text) {
+        token = "";
+        load(st.y, st.m, st.day, text);
+      }
+
+      async function send(provider) {
+        if (invalid()) {
+          live.textContent = CHECK;
+          return;
+        }
+        const api = provider ? swapRoute(safePath(box.getAttribute("data-api")), "checkout") : safePath(box.getAttribute("data-api"));
+        setBusy(true);
+        live.textContent = "";
+        let leaving = false;
+        try {
+          if (!api || !(await ensureToken())) {
+            live.textContent = LATER;
+            return;
+          }
+          const r = await env.fetch(api, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(buildPayload(provider)) });
+          let body = null;
+          try { body = await r.json(); } catch (e) { /* not JSON */ }
+          const err = body && body.error;
+          if (r.status === 200 && body && body.ok === true) {
+            if (typeof body.redirect === "string") {
+              if (redirectOK(body.redirect)) {
+                leaving = true;
+                live.textContent = PAYING;
+                env.go(body.redirect);
+              } else {
+                live.textContent = LATER;
+              }
+            } else {
+              confirmed(body);
+            }
+          } else if (r.status === 409 && (err === "coupon" || err === "changed")) {
+            token = "";
+            live.textContent = err === "coupon" ? COUPON_BAD : CHANGED;
+            requote();
+          } else if (r.status === 409) {
+            refused(err === "slot_closed" ? CLOSED_NOW : err === "party" ? "Choose between " + time.min_party + " and " + time.max_party + " tickets." : err === "slot_required" ? "Pick a time first." : FULL_NOW);
+          } else if (r.status === 404) {
+            live.textContent = CLOSED;
+          } else {
+            live.textContent = r.status === 400 || r.status === 422 ? CHECK : LATER;
+          }
+        } catch (e) {
+          live.textContent = LATER;
+        } finally {
+          if (leaving) env.delay(() => setBusy(false), 15000);
+          else if (busy) setBusy(false);
+        }
+      }
+
+      // confirmed is the end of a free booking.
+      function confirmed(body) {
+        const meet = st.data.meeting_point;
+        const guests = priv ? "private booking" : tickets() + (tickets() === 1 ? " guest" : " guests");
+        const h1 = doc.querySelector ? doc.querySelector("h1") : null;
+        const title = h1 && h1.textContent ? h1.textContent.trim() + " \u00b7 " : "";
+        const done = make(doc, "h3", "step", "You're booked.");
+        done.tabIndex = -1;
+        const out = [done, make(doc, "p", "summary", title + longDate(time.day) + ", " + time.time + " \u00b7 " + guests)];
+        if (meet) {
+          const where = [meet.name, meet.address].filter(Boolean).join(", ");
+          if (where) out.push(make(doc, "p", "meet", "Meet at " + where + "."));
+          if (meet.directions) out.push(make(doc, "p", "directions", meet.directions));
+        }
+        const paths = Array.isArray(body.tickets) ? body.tickets.map(safePath).filter(Boolean) : [];
+        const links = make(doc, "ul", "links");
+        const link = (text, href) => {
+          const li = make(doc, "li");
+          const a = make(doc, "a", "", text);
+          a.setAttribute("href", href);
+          li.append(a);
+          links.append(li);
+        };
+        if (meet && typeof meet.map_url === "string" && meet.map_url.startsWith("https:")) link("Open in maps", meet.map_url);
+        if (paths.length) link("Add to calendar", paths[0] + "/event.ics");
+        paths.forEach((x, n) => link(paths.length > 1 ? "Ticket " + (n + 1) : "Ticket", x));
+        out.push(links);
+        details.replaceChildren(...out);
+        live.textContent = "You're booked.";
+        focusOn(done);
+      }
+    }
+
     refresh();
   }
 
   load(st.y, st.m, "");
-  return { live, view, party, state: st, load };
+  return { live, view, party, details, state: st, load };
 }
 
 if (typeof document !== "undefined") {
@@ -373,4 +625,4 @@ if (typeof document !== "undefined") {
   for (const box of document.querySelectorAll(".hm-event-tickets_book-time")) mount(box, env);
 }
 
-if (typeof module !== "undefined") module.exports = { LATER, NONE, FULL_NOW, CLOSED_NOW, swapRoute, monthSpan, dayLabel, longDate, duration, safePath, mount };
+if (typeof module !== "undefined") module.exports = { CHECK, CLOSED, COUPON_BAD, CHANGED, NO_PAY, PAYING, redirectOK, LATER, NONE, FULL_NOW, CLOSED_NOW, swapRoute, monthSpan, dayLabel, longDate, duration, safePath, mount };
