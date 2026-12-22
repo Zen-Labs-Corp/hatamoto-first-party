@@ -141,3 +141,15 @@ func TestPGHoldShareRefusalHasReason(t *testing.T) {
 	}
 	f.taken(t, 20)
 }
+
+// Real Postgres: 12 places on an empty time of 14 are held (the share cap
+// looks at other people's holds, not at the cart's own size).
+func TestPGHoldShareIgnoresOwnSize(t *testing.T) {
+	d := needPG(t)
+	f := slotFixture(t, d, 14, familyType)
+	res, err := holdSlot(f.cart(f.slotID, "a", "stripe", item{"family", 3}))
+	if err != nil || res.OrderID == nil || res.SlotFull {
+		t.Fatalf("%+v %v", res, err)
+	}
+	f.taken(t, 12)
+}

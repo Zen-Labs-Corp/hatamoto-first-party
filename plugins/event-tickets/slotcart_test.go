@@ -124,6 +124,17 @@ func TestSlotCheck(t *testing.T) {
 	}
 }
 
+func TestSlotCheckHoldShareIsOthersHolds(t *testing.T) {
+	fresh := slotSale{Open: true, Left: 14, Capacity: 14, MinParty: 1, MaxParty: 10}
+	if got := slotCheck(fresh, 12, 3); got != nil { // 3 family tickets of 4 on an empty time
+		t.Errorf("12 places on an empty time of 14 refused: %s", got.Body)
+	}
+	crowded := slotSale{Open: true, Left: 4, Capacity: 14, Taken: 10, Held: 10, MinParty: 1, MaxParty: 10}
+	if got := slotCheck(crowded, 1, 1); got == nil || !strings.Contains(got.Body, `"slot_full"`) {
+		t.Errorf("holds at the share not refused: %+v", got)
+	}
+}
+
 func slotQuote(t *testing.T, h *payHost, fields map[string]any) (int, map[string]any) {
 	t.Helper()
 	body := map[string]any{"event": "e1", "slot": 3, "items": items(5, 2, 6, 1)}

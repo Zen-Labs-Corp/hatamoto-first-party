@@ -17,6 +17,7 @@ type slotSale struct {
 	Left     int     `json:"left"` // capacity - taken
 	Capacity int     `json:"capacity"`
 	Taken    int     `json:"taken"`
+	Held     int     `json:"held"` // places in unpaid holds that have not lapsed
 	MinParty int     `json:"min_party"`
 	MaxParty int     `json:"max_party"` // coalesce(max_party, 10)
 	Types    []int64 `json:"types"`     // slot_types ids, empty = all
@@ -29,6 +30,8 @@ func readSlotSale(entryID string, slotID int64, windowDays int) (*slotSale, erro
     'open', s.status = 'open' AND s.starts_at - make_interval(hours => coalesce(sc.notice_hours, 0)) > now()
         AND s.starts_at <= now() + make_interval(days => $3::int),
     'left', greatest(s.capacity - s.taken, 0), 'capacity', s.capacity, 'taken', s.taken,
+    'held', (SELECT coalesce(sum(a.places), 0)::int FROM attendees a JOIN orders o ON o.id = a.order_id
+        WHERE a.slot_id = s.id AND a.status = 'pending' AND o.status = 'pending' AND o.expires_at > now()),
     'min_party', coalesce(sc.min_party, 1), 'max_party', coalesce(sc.max_party, 10),
     'types', (SELECT coalesce(jsonb_agg(st.type_id ORDER BY st.type_id), '[]'::jsonb) FROM slot_types st WHERE st.slot_id = s.id))
     FROM slots s LEFT JOIN schedules sc ON sc.id = coalesce(s.schedule_id, (SELECT min(x.id) FROM schedules x WHERE x.entity_id = s.entity_id))
@@ -116,7 +119,7 @@ func slotCheck(sale slotSale, places, tickets int) *sdk.HTTPResponse {
 	if !whole && (tickets < sale.MinParty || tickets > sale.MaxParty) {
 		return replyPtr(slotRefusal("party"))
 	}
-	if places > sale.Left {
+	if places > sale.Left || (!whole && sale.Held >= max(10, sale.Capacity/2)) { // as holdSlot: others' holds reached the share
 		return replyPtr(slotRefusal("slot_full"))
 	}
 	return nil
