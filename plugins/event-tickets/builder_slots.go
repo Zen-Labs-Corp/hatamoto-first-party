@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -129,7 +130,7 @@ func nextItem(r nextRow, e slotEntry) sdk.BuilderDataItem {
 		"starts_at": at.Format(time.RFC3339),
 		"date":      at.Format(dateLayout),
 		"time":      at.Format("15:04"),
-		"left":      itoa(int64(r.Left)),
+		"left":      strconv.Itoa(r.Left),
 		"full":      full,
 		"entry_id":  capString(r.EntityID),
 	}}
