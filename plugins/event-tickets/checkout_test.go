@@ -770,3 +770,17 @@ func TestCheckoutUnseatedCartTouchesNoSeats(t *testing.T) {
 		t.Errorf("hold code %v", got)
 	}
 }
+
+func TestScheduledEntryNeedsATimeOnQuoteAndCheckout(t *testing.T) {
+	h := newPayHost(t)
+	h.sched = `true`
+	if code, m := postQuote(t, h, nil); code != 409 || m["error"] != "slot_required" {
+		t.Errorf("quote: %d %v", code, m)
+	}
+	if code, m := h.checkout(t, nil); code != 409 || m["error"] != "slot_required" {
+		t.Errorf("checkout: %d %v", code, m)
+	}
+	if len(h.with("INSERT INTO orders")) != 0 || len(h.fetches) != 0 {
+		t.Error("a plain cart for a scheduled entry wrote or paid")
+	}
+}

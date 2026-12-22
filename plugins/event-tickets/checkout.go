@@ -96,6 +96,11 @@ func serveQuote(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !idOK(b.Event) || !ok {
 		return failReply(http.StatusUnprocessableEntity, fieldsError)
 	}
+	if scheduled, err := scheduledEntry(b.Event); err != nil {
+		return failReply(http.StatusServiceUnavailable, laterError)
+	} else if scheduled {
+		return slotRequired()
+	}
 	s := loadSettings()
 	e, found, err := readEvent(b.Event, s)
 	if err != nil {
@@ -144,9 +149,17 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if bad != nil {
 		return *bad
 	}
+	if b.Slot != 0 {
+		return serveSlotCheckout(b, g)
+	}
 	items, ok := cleanItems(b.Items)
 	if !idOK(b.Event) || !ok || (b.Provider != "stripe" && b.Provider != "paypal") {
 		return failReply(http.StatusUnprocessableEntity, fieldsError)
+	}
+	if scheduled, err := scheduledEntry(b.Event); err != nil {
+		return failReply(http.StatusServiceUnavailable, laterError)
+	} else if scheduled {
+		return slotRequired()
 	}
 	env, bad := loadCartEnv(b.Event, g.Email)
 	if bad != nil {
@@ -290,6 +303,12 @@ func serveCheckout(r sdk.HTTPRequest) sdk.HTTPResponse {
 // heldNothing explains why a cart could not be held.
 func heldNothing(res holdResult) sdk.HTTPResponse {
 	switch {
+	case res.SlotClosed:
+		return slotRefusal("slot_closed")
+	case res.Party:
+		return slotRefusal("party")
+	case res.SlotFull:
+		return slotRefusal("slot_full")
 	case res.HoldGone:
 		return holdEnded()
 	case len(res.Changed) > 0:

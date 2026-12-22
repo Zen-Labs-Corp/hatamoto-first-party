@@ -189,3 +189,113 @@ func TestSlotQuoteAllowsAPartyBeyondTen(t *testing.T) {
 		t.Errorf("a plain cart keeps its cap of 10: %d", code)
 	}
 }
+
+func slotCheckoutFields(fields map[string]any) map[string]any {
+	out := map[string]any{"slot": 3, "items": items(5, 2)}
+	for k, v := range fields {
+		out[k] = v
+	}
+	return out
+}
+
+func TestSlotCheckoutHoldsThePlacesAndRedirects(t *testing.T) {
+	h := slotPayHost(t)
+	code, m := h.checkout(t, slotCheckoutFields(map[string]any{"items": items(5, 2, 6, 1)}))
+	if code != 200 || m["redirect"] != "https://checkout.stripe.com/c/pay/cs_test_1" {
+		t.Fatalf("%d %v", code, m)
+	}
+	holds := h.with("INSERT INTO orders")
+	if len(holds) != 1 || len(holds[0].args) != 18 {
+		t.Fatalf("hold statements %+v", holds)
+	}
+	ar := holds[0].args
+	if !same(ar[0], "e1") || !same(ar[16], 3) || !same(ar[17], 180) || !same(ar[13], "stripe") || !same(ar[12], 5030) {
+		t.Errorf("hold args %v", ar)
+	}
+	if ar[15] != "" {
+		t.Errorf("a slot cart carries a seat hold code: %v", ar[15])
+	}
+	if !strings.Contains(holds[0].sql, "UPDATE slots SET taken") || strings.Contains(holds[0].sql, "UPDATE ticket_types") {
+		t.Error("not the slot hold statement")
+	}
+	if len(h.fetches) != 1 || len(h.with("UPDATE orders SET provider_ref")) != 1 {
+		t.Errorf("payment not opened once: %+v", h.fetches)
+	}
+}
+
+func TestSlotCheckoutHoldRefusals(t *testing.T) {
+	for _, c := range []struct{ name, hold, want string }{
+		{"full", `{"order_id":null,"full":[],"changed":[],"coupon_gone":false,"slot_full":true}`, "slot_full"},
+		{"closed", `{"order_id":null,"full":[],"changed":[],"coupon_gone":false,"slot_closed":true}`, "slot_closed"},
+		{"party", `{"order_id":null,"full":[],"changed":[],"coupon_gone":false,"party":true}`, "party"},
+	} {
+		h := slotPayHost(t)
+		h.hold = c.hold
+		code, m := h.checkout(t, slotCheckoutFields(nil))
+		if code != 409 || m["error"] != c.want {
+			t.Errorf("%s: %d %v", c.name, code, m)
+		}
+		if len(h.fetches) != 0 {
+			t.Errorf("%s: a provider was called", c.name)
+		}
+	}
+}
+
+// A crafted POST for a time that is full never reaches the database write.
+func TestSlotCheckoutRefusesAFullTimeBeforeHolding(t *testing.T) {
+	h := slotPayHost(t)
+	h.sale = `{"open":true,"left":1,"capacity":10,"taken":9,"min_party":1,"max_party":6,"types":[]}`
+	if code, m := h.checkout(t, slotCheckoutFields(nil)); code != 409 || m["error"] != "slot_full" {
+		t.Fatalf("%d %v", code, m)
+	}
+	if len(h.with("INSERT INTO orders")) != 0 {
+		t.Error("held a full time")
+	}
+}
+
+func TestSlotCheckoutRefusals(t *testing.T) {
+	h := slotPayHost(t)
+	for _, c := range []struct {
+		name   string
+		fields map[string]any
+	}{
+		{"seat hold token", map[string]any{"hold": "anything"}},
+		{"seated type", map[string]any{"items": items(8, 1)}},
+		{"all free", map[string]any{"items": items(5, 2), "coupon": ""}},
+		{"bad provider", map[string]any{"provider": "cash"}},
+	} {
+		types := slotTypes
+		if c.name == "all free" {
+			h.types = strings.ReplaceAll(slotTypes, `"price_cents":1000,"seats_each":1`, `"price_cents":0,"seats_each":1`)
+		}
+		code, _ := h.checkout(t, slotCheckoutFields(c.fields))
+		h.types = types
+		if code != 422 {
+			t.Errorf("%s: %d", c.name, code)
+		}
+	}
+	if len(h.with("INSERT INTO orders")) != 0 {
+		t.Error("a refused cart was held")
+	}
+}
+
+func TestSlotCheckoutReleasesTheHoldWhenPaymentCannotStart(t *testing.T) {
+	h := slotPayHost(t)
+	h.answers["POST https://api.stripe.com/v1/checkout/sessions"] = [2]string{"500", `{}`}
+	if code, _ := h.checkout(t, slotCheckoutFields(nil)); code != 503 || len(h.with("WITH o AS (UPDATE orders SET status = $2")) != 1 {
+		t.Fatalf("%d", code)
+	}
+}
+
+func TestSlotCheckoutCouponCoveringEverythingCompletes(t *testing.T) {
+	h := slotPayHost(t)
+	h.coupon = `{"id":4,"code":"FREE100","kind":"percent","value":100,"event_id":"","type_id":0}`
+	h.settings = `{"stripe_secret_key":"` + testStripeKey + `","stripe_webhook_secret":"` + testStripeSecret + `"}`
+	code, m := h.checkout(t, slotCheckoutFields(map[string]any{"coupon": "FREE100"}))
+	if tickets, _ := m["tickets"].([]any); code != 200 || len(tickets) != 2 || len(h.fetches) != 0 {
+		t.Fatalf("%d %v", code, m)
+	}
+	if ar := h.with("INSERT INTO orders")[0].args; !same(ar[12], 0) || !same(ar[13], "none") {
+		t.Errorf("hold args %v", ar)
+	}
+}

@@ -179,3 +179,116 @@ func serveSlotQuote(b quoteBody) sdk.HTTPResponse {
 	return rsvpOK(map[string]any{"quote": q, "coupon_ok": cp != nil, "display": display,
 		"places": places, "places_left": c.Sale.Left})
 }
+
+// serveSlotCheckout holds the places of a paid cart for one time and sends the
+// buyer to the payment provider: serveCheckout without seats. When anything
+// after the hold fails, the hold is released again.
+func serveSlotCheckout(b checkoutBody, g guardedPost) sdk.HTTPResponse {
+	items, ok := cleanItemsMax(b.Items, maxSlotTickets)
+	if !idOK(b.Event) || !ok || (b.Provider != "stripe" && b.Provider != "paypal") || b.Hold != "" {
+		return failReply(http.StatusUnprocessableEntity, fieldsError)
+	}
+	c, bad := loadSlotCart(b.Event, b.Slot, g.Email)
+	if bad != nil {
+		return *bad
+	}
+	s := c.S
+	origin := originOf(c.E.URL, s.SiteURL)
+	ready := (b.Provider == "stripe" && s.stripeReady()) || (b.Provider == "paypal" && s.paypalReady())
+	if !ready || origin == "" || !paymentsCurrencyOK(s.Currency) {
+		return failReply(http.StatusServiceUnavailable, laterError)
+	}
+	lines, ok := cartLines(c.Types, items)
+	if !ok || !hasPriced(lines) { // an all-free cart is an RSVP
+		return failReply(http.StatusUnprocessableEntity, fieldsError)
+	}
+	places, tickets, ok := slotPlaces(c.Types, items, c.Sale.Capacity)
+	if !ok {
+		return failReply(http.StatusUnprocessableEntity, fieldsError)
+	}
+	if bad := slotCheck(c.Sale, places, tickets); bad != nil {
+		return *bad
+	}
+	if c.Counts.PendingByEmail >= maxPendingHolds {
+		return failReply(http.StatusTooManyRequests, tooManyError)
+	}
+	answers, bad := buyerAnswers(b.Event, b.Answers)
+	if bad != nil {
+		return *bad
+	}
+
+	// Places of lapsed holds of this entry come back before this cart asks for them.
+	if sessions, err := expireHolds(b.Event, holdSweepBatch); err == nil && len(sessions) > 0 {
+		onHoldsExpired(sessions)
+	}
+
+	var cp *coupon
+	if b.Coupon != "" {
+		var err error
+		if cp, err = lookupCoupon(b.Coupon, b.Event); err != nil {
+			return failReply(http.StatusServiceUnavailable, laterError)
+		}
+		if cp == nil {
+			return jsonReply(http.StatusConflict, map[string]any{"ok": false, "error": "coupon"})
+		}
+	}
+	rules, err := listBundles(b.Event)
+	if err != nil {
+		return failReply(http.StatusServiceUnavailable, laterError)
+	}
+	q, err := priceCart(lines, cp, rules, s.feeRule(), s.Currency)
+	if err != nil {
+		return failReply(http.StatusUnprocessableEntity, fieldsError)
+	}
+
+	var codes []holdCode
+	var paths []string
+	for _, l := range q.Lines {
+		for range l.Qty {
+			code, err := newCode()
+			if err != nil {
+				return failReply(http.StatusServiceUnavailable, laterError)
+			}
+			codes = append(codes, holdCode{Type: l.Type, Code: code})
+			paths = append(paths, ticketPath(signCode(g.Key, kindTicket, code)))
+		}
+	}
+	payCode, err := newCode()
+	if err != nil {
+		return failReply(http.StatusServiceUnavailable, laterError)
+	}
+	provider := b.Provider
+	if q.Total == 0 {
+		provider = "none"
+	}
+	res, err := holdSlot(holdIn{
+		EventID: b.Event, Buyer: orderIn{Name: g.Name, Email: g.Email, Answers: answers},
+		Q: q, Codes: codes, Provider: provider, PayCode: payCode, SlotID: b.Slot, WindowDays: s.slotWindow(),
+	})
+	if err != nil {
+		return failReply(http.StatusServiceUnavailable, laterError)
+	}
+	if res.OrderID == nil {
+		return heldNothing(res)
+	}
+	orderID := *res.OrderID
+
+	if q.Total == 0 { // a coupon covered everything: no payment to wait for
+		done, err := completeFree(orderID)
+		if err != nil {
+			_, _ = releaseHold(orderID, "cancelled")
+			return failReply(http.StatusServiceUnavailable, laterError)
+		}
+		if done {
+			sendNow(kindConfirm, orderID)
+		}
+		return rsvpOK(map[string]any{"tickets": paths})
+	}
+
+	redirect, err := openPayment(s, g.Key, b.Provider, orderID, payCode, origin, event{ID: c.E.ID, Name: c.E.Name, URL: c.E.URL}, g.Email, q)
+	if err != nil {
+		_, _ = releaseHold(orderID, "cancelled")
+		return failReply(http.StatusServiceUnavailable, laterError)
+	}
+	return rsvpOK(map[string]any{"redirect": redirect})
+}
