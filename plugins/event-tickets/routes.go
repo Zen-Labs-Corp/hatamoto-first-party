@@ -35,7 +35,7 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 		case "/admin/events/{id}/attendees":
 			return serveAttendees(r.User, r.PathValues["id"], r.Query), nil
 		case "/admin/events/{id}/attendees.csv":
-			return serveAttendeesCSV(r.User, r.PathValues["id"]), nil
+			return serveAttendeesCSV(r.User, r.PathValues["id"], r.Query), nil
 		case "/admin/events/{id}/checkin":
 			return serveCheckinState(r.User, r.PathValues["id"], r.Query), nil
 		case "/admin/settings":

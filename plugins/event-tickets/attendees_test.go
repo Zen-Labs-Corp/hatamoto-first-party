@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
@@ -23,11 +24,12 @@ type attendeesHost struct {
 	resendID  string // answer of the resend guard: an order id or null
 	cancelTyp string // answer of the cancel statement: a type id or null
 	promote   []string
+	times     string // the entry's times with attendees, as the jsonb cell
 	sql       []call
 }
 
 func newAttendeesHost(t *testing.T) *attendeesHost {
-	h := &attendeesHost{mailHost: newMailHost(t), list: `[]`, waiting: `[]`, fields: `[]`, resendID: `null`, cancelTyp: `null`}
+	h := &attendeesHost{mailHost: newMailHost(t), list: `[]`, waiting: `[]`, times: `[]`, fields: `[]`, resendID: `null`, cancelTyp: `null`}
 	next := callHost
 	callHost = func(fn string, args, out any) error {
 		a, _ := args.(map[string]any)
@@ -47,7 +49,11 @@ func newAttendeesHost(t *testing.T) *attendeesHost {
 			h.sql = append(h.sql, call{fn, sql, ar})
 			return cell(h.list)
 		case strings.Contains(sql, "FROM waitlist w JOIN ticket_types"):
+			h.sql = append(h.sql, call{fn, sql, ar})
 			return cell(h.waiting)
+		case strings.Contains(sql, "FROM slots s LEFT JOIN schedules sc"):
+			h.sql = append(h.sql, call{fn, sql, ar})
+			return cell(h.times)
 		case strings.Contains(sql, "FROM fields"):
 			return cell(h.fields)
 		case strings.HasPrefix(sql, "WITH u AS (UPDATE orders SET resent_at"):
@@ -73,7 +79,7 @@ func newAttendeesHost(t *testing.T) *attendeesHost {
 }
 
 func (h *attendeesHost) csvRow(id int) string {
-	return fmt.Sprintf(`{"attendee_id":%d,"order_id":%d,"ticket_type":"Standard","name":"Ana %d","email":"ana@example.com","status":"active","booked_at":"2027-01-01T12:00:00+00:00","code":"c%d","seat":"Stalls A-%d","answers":{}}`, id, id, id, id, id)
+	return fmt.Sprintf(`{"attendee_id":%d,"order_id":%d,"ticket_type":"Standard","name":"Ana %d","email":"ana@example.com","status":"active","booked_at":"2027-01-01T12:00:00+00:00","code":"c%d","seat":"Stalls A-%d","slot_starts":null,"slot_tz":"","answers":{}}`, id, id, id, id, id)
 }
 
 func (h *attendeesHost) saw(prefix string) int {
@@ -200,10 +206,10 @@ func TestCSVColumnsAndFormulas(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	lines := strings.Split(strings.TrimSpace(rows), "\n")
-	if lines[0] != "attendee_id,order_id,ticket_type,name,email,status,booked_at,ticket_code,seat,Diet,'=SUM(A1),'@x" {
+	if lines[0] != "attendee_id,order_id,ticket_type,name,email,status,booked_at,ticket_code,seat,time,Diet,'=SUM(A1),'@x" {
 		t.Errorf("header = %s", lines[0])
 	}
-	if lines[1] != "1,2,'-VIP,'=SUM(A1),a@example.com,active,0001-01-01T00:00:00Z,abc,'=Stalls A-12,'+cmd,yes," {
+	if lines[1] != "1,2,'-VIP,'=SUM(A1),a@example.com,active,0001-01-01T00:00:00Z,abc,'=Stalls A-12,,'+cmd,yes," {
 		t.Errorf("row = %s", lines[1])
 	}
 
@@ -213,7 +219,7 @@ func TestCSVColumnsAndFormulas(t *testing.T) {
 	if resp.Status != 200 || resp.Headers["Content-Type"] != "text/csv; charset=utf-8" || resp.Headers["Content-Disposition"] != `attachment; filename="attendees.csv"` {
 		t.Fatalf("%d %+v", resp.Status, resp.Headers)
 	}
-	if got := strings.Split(resp.Body, "\n")[0]; got != "attendee_id,order_id,ticket_type,name,email,status,booked_at,ticket_code,seat,Diet,'=SUM(A1)" {
+	if got := strings.Split(resp.Body, "\n")[0]; got != "attendee_id,order_id,ticket_type,name,email,status,booked_at,ticket_code,seat,time,Diet,'=SUM(A1)" {
 		t.Errorf("header = %s", got)
 	}
 }
@@ -239,7 +245,7 @@ func TestCSVHeaderOnlyWithoutAttendees(t *testing.T) {
 	h := newAttendeesHost(t)
 	h.fields = `[{"key":"diet","label":"Diet","kind":"text","options":[],"required":false}]`
 	resp := csvRequest(t, editor, "e1")
-	if resp.Status != 200 || strings.TrimSpace(resp.Body) != "attendee_id,order_id,ticket_type,name,email,status,booked_at,ticket_code,seat,Diet" {
+	if resp.Status != 200 || strings.TrimSpace(resp.Body) != "attendee_id,order_id,ticket_type,name,email,status,booked_at,ticket_code,seat,time,Diet" {
 		t.Errorf("%d %q", resp.Status, resp.Body)
 	}
 }
@@ -338,7 +344,7 @@ func TestCSVSeatColumn(t *testing.T) {
 	h.rows = 2
 	resp := csvRequest(t, editor, "e1")
 	lines := strings.Split(strings.TrimSpace(resp.Body), "\n")
-	if resp.Status != 200 || len(lines) != 3 || !strings.HasSuffix(lines[0], ",ticket_code,seat") || !strings.HasSuffix(lines[2], ",c2,Stalls A-2") {
+	if resp.Status != 200 || len(lines) != 3 || !strings.HasSuffix(lines[0], ",ticket_code,seat,time") || !strings.HasSuffix(lines[2], ",c2,Stalls A-2,") {
 		t.Fatalf("%d %q", resp.Status, resp.Body)
 	}
 	var sql string
@@ -351,3 +357,75 @@ func TestCSVSeatColumn(t *testing.T) {
 		t.Errorf("export SQL: %s", sql)
 	}
 }
+
+// The slot query reaches the statements as an id; anything else is every time.
+func TestAttendeeListFiltersByTime(t *testing.T) {
+	h := newAttendeesHost(t)
+	h.times = `[{"id":7,"starts_at":"2027-04-10T17:00:00Z","tz":"Europe/Lisbon"},{"id":6,"starts_at":"2027-01-10T17:00:00Z","tz":""}]`
+	code, body := get(t, "/admin/events/{id}/attendees", "e1", editor, map[string][]string{"slot": {"7"}})
+	if code != 200 {
+		t.Fatalf("%d %+v", code, body)
+	}
+	var list *call
+	for i, c := range h.sql {
+		if strings.Contains(c.sql, "a.event_id = $1") {
+			list = &h.sql[i]
+		}
+		if strings.Contains(c.sql, "FROM waitlist") {
+			t.Error("the waitlist is not read for one time")
+		}
+	}
+	if list == nil || len(list.args) != 4 || !same(list.args[3], 7) || !strings.Contains(list.sql, "a.slot_id = $4") {
+		t.Fatalf("list statement %+v", list)
+	}
+	times := body["times"].([]any)
+	if len(times) != 2 || times[0].(map[string]any)["label"] != "Sat 10 Apr 2027, 18:00" || times[1].(map[string]any)["label"] != "Sun 10 Jan 2027, 17:00" {
+		t.Errorf("times %+v", times)
+	}
+
+	h.sql = nil
+	get(t, "/admin/events/{id}/attendees", "e1", editor, map[string][]string{"slot": {"abc"}})
+	for _, c := range h.sql {
+		if strings.Contains(c.sql, "a.event_id = $1") && !same(c.args[3], 0) {
+			t.Errorf("slot=abc args %v", c.args)
+		}
+	}
+	if h.saw("SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id)") < 2 {
+		t.Error("with no time the waitlist is read")
+	}
+
+	h.times = `[]`
+	if _, body = get(t, "/admin/events/{id}/attendees", "e1", editor, nil); len(body["times"].([]any)) != 0 {
+		t.Errorf("a plain event has no times: %+v", body["times"])
+	}
+}
+
+// A time shows in its own zone, in a column after the seat; a plain event's cell is empty.
+func TestCSVTimeColumn(t *testing.T) {
+	rows, _, err := attendeesCSV(nil, []csvRow{
+		{AttendeeID: 1, Seat: "", SlotStarts: ptr(time.Date(2027, 4, 10, 17, 0, 0, 0, time.UTC)), SlotTZ: "Europe/Lisbon"},
+		{AttendeeID: 2, SlotStarts: ptr(time.Date(2027, 4, 10, 17, 0, 0, 0, time.UTC))},
+		{AttendeeID: 3},
+	}, maxCSVBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(rows), "\n")
+	if !strings.HasSuffix(lines[0], ",ticket_code,seat,time") || !strings.HasSuffix(lines[1], ",,2027-04-10 18:00") || !strings.HasSuffix(lines[2], ",,2027-04-10 17:00") || !strings.HasSuffix(lines[3], ",,") {
+		t.Errorf("rows %q", lines)
+	}
+
+	h := newAttendeesHost(t)
+	h.rows = 1
+	in, _ := json.Marshal(sdk.HTTPRequest{Method: "GET", Pattern: "/admin/events/{id}/attendees.csv", PathValues: map[string]string{"id": "e1"}, User: editor, Query: map[string][]string{"slot": {"7"}}})
+	if _, err := guest.Handle(guest.HTTPExport, in); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range h.sql {
+		if strings.Contains(c.sql, "a.id > $2") && (len(c.args) != 4 || !same(c.args[3], 7) || !strings.Contains(c.sql, "a.slot_id = $4")) {
+			t.Errorf("export statement %+v", c)
+		}
+	}
+}
+
+func ptr[T any](v T) *T { return &v }

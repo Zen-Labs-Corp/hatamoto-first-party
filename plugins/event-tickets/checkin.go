@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -90,8 +91,9 @@ func serveCheckinState(u *sdk.HTTPUser, eventID string, query map[string][]strin
 		Checked int `json:"checked"`
 		Total   int `json:"total"`
 	}
+	slot := slotFilter(query)
 	err := dbJSON(`SELECT jsonb_build_object('checked', count(*) FILTER (WHERE checked_in_at IS NOT NULL), 'total', count(*))
-FROM attendees WHERE event_id = $1 AND status = 'active'`, &counts, eventID)
+FROM attendees WHERE event_id = $1 AND status = 'active' AND ($2::bigint = 0 OR slot_id = $2)`, &counts, eventID, slot)
 	if err != nil {
 		return unavailable()
 	}
@@ -103,17 +105,45 @@ FROM attendees WHERE event_id = $1 AND status = 'active'`, &counts, eventID)
 			byCode = " OR a.code LIKE $4 || '%'"
 			args = append(args, q)
 		}
+		args = append(args, slot)
+		slotArg := "$" + strconv.Itoa(len(args))
 		err = dbJSON(`SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.name, x.id), '[]'::jsonb) FROM (
 SELECT a.id, CASE WHEN o.anonymised_at IS NULL THEN o.name ELSE '(removed)' END AS name,
   `+ticketNameSQL+` AS type_name, a.status, a.checked_in_at, a.checked_in_by
 FROM attendees a JOIN orders o ON o.id = a.order_id JOIN ticket_types t ON t.id = a.type_id
 WHERE a.event_id = $1 AND ((o.anonymised_at IS NULL AND strpos(lower(o.name), lower($2)) > 0)`+byCode+`)
+  AND (`+slotArg+`::bigint = 0 OR a.slot_id = `+slotArg+`)
 ORDER BY o.name, a.id LIMIT $3) x`, &matches, args...)
 		if err != nil {
 			return unavailable()
 		}
 	}
-	return jsonReply(http.StatusOK, map[string]any{"ok": true, "checked": counts.Checked, "total": counts.Total, "matches": matches})
+	times, err := entryTimes(eventID, `s.starts_at >= now() - interval '12 hours' AND s.starts_at <= now() + interval '36 hours'`, "s.starts_at", 50)
+	if err != nil {
+		return unavailable()
+	}
+	reply := map[string]any{"ok": true, "checked": counts.Checked, "total": counts.Total, "matches": matches, "times": times}
+	if slot != 0 {
+		var facts *struct {
+			Starts    time.Time `json:"starts_at"`
+			TZ        string    `json:"tz"`
+			Booked    int       `json:"booked"`
+			Capacity  int       `json:"capacity"`
+			MinGuests int       `json:"min_guests"`
+		}
+		err := dbJSON(`SELECT coalesce((SELECT jsonb_build_object('starts_at', s.starts_at, 'tz', coalesce(sc.time_zone, ''), 'booked', s.taken,
+    'capacity', s.capacity, 'min_guests', coalesce(sc.min_guests, 0))
+  FROM slots s LEFT JOIN schedules sc ON sc.id = coalesce(s.schedule_id, (SELECT min(x.id) FROM schedules x WHERE x.entity_id = s.entity_id))
+  WHERE s.id = $1 AND s.entity_id = $2), 'null'::jsonb)`, &facts, slot, eventID)
+		if err != nil {
+			return unavailable()
+		}
+		if facts != nil {
+			reply["time"] = map[string]any{"label": timeLabel(facts.Starts, zoneOrUTC(facts.TZ)), "booked": facts.Booked, "capacity": facts.Capacity,
+				"min_guests": facts.MinGuests, "min_reached": facts.Booked >= facts.MinGuests}
+		}
+	}
+	return jsonReply(http.StatusOK, reply)
 }
 
 // serveCheckinScan answers POST /admin/events/{id}/checkin with {"scan": text}
