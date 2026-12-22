@@ -290,3 +290,26 @@ Read through `entities.read`, on any entry; absent means no meeting block.
 | `Times` | the word for bookable times in every screen, mail and admin tab; never a kit-specific word | contract | widget labels are in section 8 and the zone line in section 5 |
 
 Widget labels and "times in <city> time" are in sections 8 and 5; they are not separate rows.
+
+## 13. Other uses
+
+Prose only: these paragraphs check that the names above cover two other kinds of site.
+
+### Museum
+
+A museum sells timed entry on one `page` entry, for example its Visit page. One `schedules` row covers the season: `schedules.weekdays` 1 to 7 and `schedules.times` every 15 minutes from 09:00 to 20:45, which is 48 times a day, the maximum. It sets `schedules.capacity` per time, `schedules.closed_dates` for holidays and its own `schedules.time_zone`. Free entry types are ticket types with price 0; `slot_types` limits them to the times that sell them (for example the first Sunday morning of the month), and a time with no `slot_types` rows sells every type. A family ticket uses `ticket_types.seats_each`. The entrance is `attrs.meeting_point`. The page carries `widgets/book-time` and `widgets/weekly-times`. No museum-specific name is needed.
+
+### Conference
+
+A conference sells seats in workshop sessions. Each session entry has one-off times: `slots` rows with `slots.schedule_id` null and their own `slots.capacity`. There is no weekly schedule, so the time zone is the entry's `attrs.time_zone`, else UTC (the time zone rule in section 5). The workshop's ticket types and `GET /slots/{entry}` work as for any entry, and `slot-cancelled` tells attendees when a session is dropped. Ticket sales for the main event stay plain events (`orders.slot_id` null). No conference-specific name is needed.
+
+## 14. Kit-owned names
+
+Not event-tickets names. The tours kit (and its site type and theme) owns these content types; event-tickets never reads them except `attrs.meeting_point` (section 11). The schema files are `kits/tours/contract/tour.json` and `kits/tours/contract/guide.json`; the kit copies them unchanged into its `kit.json`.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `tour` | content type "Tours", url `/tours/{slug}`, archive `/tours` | tours-kit | `TouristTrip`, `provider` from the site organisation, never `Event`; fields `summary`, `body`, `gallery`, `highlights`, `itinerary` (an `ItemList` of `Place` `stops`), `meeting_point`, `price_from`, `languages`, `tourist_type`, `included`, `not_included`, `what_to_bring`, `accessibility`, `guides` |
+| `guide` | content type "Guides", url `/guides/{slug}`, archive `/guides` | tours-kit | `Person`; fields `photo`, `role`, `short_bio`, `body`, `languages`, `specialties` |
+| `price_from` | object: `price` (number), `price_currency` | tours-kit | an `Offer` object so JSON-LD prints `offers` (a bare number cannot); typed by the owner, and `price_from.price` is the attr to read, not a number attr; the list-card price comes from `ext.event-tickets.entries` attr `price_from` instead |
+| `schedule entry` | a `tour` entry gets its `schedules` in the event-tickets admin | tours-kit | |
