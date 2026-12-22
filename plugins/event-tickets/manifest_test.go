@@ -19,7 +19,13 @@ type manifestFile struct {
 	AllowedHosts   []string `json:"allowed_hosts"`
 	RequestHeaders []string `json:"request_headers"`
 	BuilderSources []struct {
-		Name string `json:"name"`
+		Name   string `json:"name"`
+		Kind   string `json:"kind"`
+		Class  string `json:"class"`
+		Params []struct {
+			Name string `json:"name"`
+			Type string `json:"type"`
+		} `json:"params"`
 	} `json:"builder_sources"`
 	UI struct {
 		Title string   `json:"title"`
@@ -102,8 +108,20 @@ func TestManifest(t *testing.T) {
 	if !slices.Equal(m.RequestHeaders, wantHeaders) {
 		t.Errorf("request_headers = %v, want %v", m.RequestHeaders, wantHeaders)
 	}
-	if len(m.BuilderSources) != 1 || m.BuilderSources[0].Name != "tickets" {
-		t.Errorf("builder_sources = %+v", m.BuilderSources)
+	wantSources := []struct{ name, kind, class string }{
+		{"tickets", "items", ""}, {"next", "items", ""}, {"times", "value", "text"}, {"entries", "items", ""},
+	}
+	if len(m.BuilderSources) != len(wantSources) {
+		t.Fatalf("builder_sources = %+v", m.BuilderSources)
+	}
+	for i, w := range wantSources {
+		g := m.BuilderSources[i]
+		if g.Name != w.name || g.Kind != w.kind || g.Class != w.class {
+			t.Errorf("builder source %d = %+v, want %+v", i, g, w)
+		}
+	}
+	if ps := m.BuilderSources[3].Params; len(ps) != 1 || ps[0].Name != "type" {
+		t.Errorf("entries params = %+v", ps)
 	}
 	if len(m.Cron) != 3 || m.Cron[2].Name != "emails" || m.Cron[2].Every != "5m" || m.Cron[0].Name != "mail" || m.Cron[0].Every != "5m" || m.Cron[1].Name != "maintain" || m.Cron[1].Every != "1h" {
 		t.Errorf("cron = %+v", m.Cron)
@@ -137,6 +155,7 @@ func TestManifest(t *testing.T) {
 		{"POST", "/admin/maps/{id}/delete", false}, {"POST", "/admin/maps/{id}/sections", false},
 		{"POST", "/admin/sections/{id}/delete", false}, {"POST", "/admin/sections/{id}/seats", false},
 		{"GET", "/seats/{event}", true}, {"POST", "/seats/hold", true}, {"DELETE", "/seats/hold/{token}", true},
+		{"GET", "/slots/{entry}", true}, {"GET", "/ticket/{token}/event.ics", true},
 	}
 	// Refund, order cancel, coupon changes and bundle rules move or give away money: the owner only (the handlers check again).
 	ownerOnly := map[string]bool{"/admin/orders/{id}/refund": true, "/admin/orders/{id}/cancel": true,
