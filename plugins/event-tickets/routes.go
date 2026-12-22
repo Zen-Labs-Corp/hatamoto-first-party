@@ -78,6 +78,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 			return serveTicket(r.PathValues["token"]), nil
 		case "/ticket/{token}/qr.png":
 			return serveTicketQR(r.PathValues["token"]), nil
+		case "/ticket/{token}/event.ics":
+			return serveTicketICS(r.PathValues["token"]), nil
 		}
 	}
 	if r.Method == http.MethodPost {
