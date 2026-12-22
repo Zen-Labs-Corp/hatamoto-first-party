@@ -296,6 +296,14 @@ func serveSlotCheckout(b checkoutBody, g guardedPost) sdk.HTTPResponse {
 	return rsvpOK(map[string]any{"redirect": redirect})
 }
 
+// countSlotBookings counts the orders of an address on one time that still hold places.
+func countSlotBookings(slotID int64, email string) (int, error) {
+	var n int
+	err := dbJSON(`SELECT to_jsonb(count(*)) FROM orders o WHERE o.slot_id = $1 AND lower(o.email) = lower($2)
+    AND EXISTS (SELECT 1 FROM attendees a WHERE a.order_id = o.id AND a.status = 'active')`, &n, slotID, email)
+	return n, err
+}
+
 // serveSlotRSVP books free tickets for one time: the places are held on the
 // slot with provider "none" and completed at once. Priced lines go through
 // /checkout, and there is no waitlist for a time.
@@ -308,7 +316,12 @@ func serveSlotRSVP(b rsvpBody, g guardedPost) sdk.HTTPResponse {
 	if bad != nil {
 		return *bad
 	}
-	if c.Counts.ByEmail >= maxOrdersPerEmail {
+	// The cap is per time: a guest may come back to a recurring entry.
+	booked, err := countSlotBookings(b.Slot, g.Email)
+	if err != nil {
+		return failReply(http.StatusServiceUnavailable, laterError)
+	}
+	if booked >= maxOrdersPerEmail {
 		return failReply(http.StatusTooManyRequests, tooManyError)
 	}
 	lines, ok := cartLines(c.Types, items)

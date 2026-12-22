@@ -28,6 +28,7 @@ type rsvpHost struct {
 	sched     string // answer of the "has times" statement
 	sale      string // answer of readSlotSale
 	hold      string // answer of holdSlot
+	booked    string // answer of the per-time order count (empty = 0)
 }
 
 const (
@@ -100,6 +101,11 @@ func newRSVPHost(t *testing.T) *rsvpHost {
 				return cell(`null`)
 			}
 			return cell(`9`)
+		case strings.Contains(sql, "o.slot_id = $1 AND lower(o.email)"):
+			if h.booked == "" {
+				return cell(`0`)
+			}
+			return cell(h.booked)
 		case strings.Contains(sql, "FROM orders o WHERE"):
 			return cell(twoTickets)
 		case strings.Contains(sql, "FROM waitlist w JOIN"):

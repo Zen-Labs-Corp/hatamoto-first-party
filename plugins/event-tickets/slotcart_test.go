@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -371,5 +372,49 @@ func TestSlotRSVPRefusals(t *testing.T) {
 	}
 	if len(h2.wrote("total_cents = 0 RETURNING")) != 0 {
 		t.Error("a refused hold was completed")
+	}
+}
+
+// A free recurring entry: the per-email cap counts the bookings of this time,
+// not every time the entry ever ran.
+func TestSlotRSVPCapIsPerTime(t *testing.T) {
+	h := rsvpSlotHost(t)
+	h.counts = `{"by_email":9,"hour":0,"waiting":0}` // four other times already booked, and more
+	if code, body := rsvpJSON(t, h, map[string]any{"slot": 3, "items": items(5, 1)}); code != 200 {
+		t.Errorf("a returning guest on a new time: %d %v", code, body)
+	}
+	h2 := rsvpSlotHost(t)
+	h2.booked = `3`
+	if code, _ := rsvpJSON(t, h2, map[string]any{"slot": 3, "items": items(5, 1)}); code != 429 {
+		t.Errorf("fourth booking of one time: %d", code)
+	}
+}
+
+// Real Postgres: one address booking four different times of one entry stays
+// under the cap; the same time counts every order.
+func TestPGSlotBookingsAreCountedPerTime(t *testing.T) {
+	d := needPG(t)
+	f := slotFixture(t, d, 30, typeSpec{"free", 0, 1, false})
+	var first int64
+	for i := 0; i < 4; i++ {
+		slot := f.newSlot(t, 30, 3+i)
+		if i == 0 {
+			first = slot
+		}
+		c := f.cart(slot, fmt.Sprintf("t%d", i), "none", item{"free", 1})
+		c.Buyer.Email = "same@example.org"
+		res, err := holdSlot(c)
+		if err != nil || res.OrderID == nil {
+			t.Fatalf("hold %d: %+v %v", i, res, err)
+		}
+		if ok, err := completeFree(*res.OrderID); err != nil || !ok {
+			t.Fatalf("complete %d: %v %v", i, ok, err)
+		}
+		if n, err := countSlotBookings(slot, "Same@example.org"); err != nil || n != 1 {
+			t.Errorf("time %d: %d %v, want 1", i, n, err)
+		}
+	}
+	if n, err := countSlotBookings(first, "same@example.org"); err != nil || n != 1 {
+		t.Errorf("first time: %d %v", n, err)
 	}
 }
