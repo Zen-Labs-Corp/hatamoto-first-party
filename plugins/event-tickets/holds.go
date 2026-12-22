@@ -37,6 +37,11 @@ type holdIn struct {
 	// HoldCode is the seat hold code whose live seat holds the cart converts
 	// (the seats named in Codes); empty for a cart without picked seats.
 	HoldCode string
+
+	// SlotID is the time a slot cart books (holdSlot); 0 for holdCart.
+	SlotID int64
+	// WindowDays is slot_window_days for holdSlot; 0 means defaultSlotWindow.
+	WindowDays int
 }
 
 // holdResult is the answer of holdCart: OrderID is nil when nothing was held.
@@ -50,6 +55,12 @@ type holdResult struct {
 	Changed    []int64 `json:"changed"`
 	CouponGone bool    `json:"coupon_gone"`
 	HoldGone   bool    `json:"hold_gone"`
+
+	// Only holdSlot sets these: the time is full for the cart, is not open to
+	// sales (status, notice or window), or the party is outside the limits.
+	SlotFull   bool `json:"slot_full"`
+	SlotClosed bool `json:"slot_closed"`
+	Party      bool `json:"party"`
 }
 
 // heldShareOK limits the seats that unpaid, unexpired holds may take of one
