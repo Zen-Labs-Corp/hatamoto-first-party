@@ -1,0 +1,104 @@
+# tours kit
+
+Sets a site up for a tour operator or experience host: booking by date and time with card payments,
+online cancel and change, and a week board for your departures with the `event-tickets` plugin, plus
+`reviews`, `form-alerts` and `share-buttons`, the `yuugen` theme, Tours and Guides, 10 pages and a
+header and a footer menu. It needs Hatamoto with `sdk ^0.30`. Plugin details:
+[event-tickets](../../plugins/event-tickets/README.md), [reviews](../../plugins/reviews/README.md),
+[form-alerts](../../plugins/form-alerts/README.md),
+[share-buttons](../../plugins/share-buttons/README.md).
+
+## What it creates
+
+- Content type **Tours** (`tour`), addressed as `/tours/<slug>`, with its list at `/tours`, and
+  **Guides** (`guide`), addressed as `/guides/<slug>`, with its list at `/guides`. The `yuugen` theme
+  draws both lists. The kit creates no page with those names, so the lists stay live.
+- 10 pages:
+  - **Home**: a hero, tour cards, your rating, guide cards, a private tours band and a "Before you
+    book" band. The cards show nothing until you publish tours and guides. The home has no band with
+    the next departures yet.
+  - **Private tours**: what a private tour is, and the place for your enquiry form.
+  - **Reviews**: an introduction and your rating and quotes.
+  - About, FAQ, Meeting points and Contact, with placeholder text you replace.
+  - **Booking terms**, **Cancellation policy** and **Privacy**, starter text that starts with
+    "Edit before publishing".
+- Header menu: Tours, Private tours, Guides, Reviews, FAQ, Book now (to `/tours`). Footer menu: About,
+  Contact, Meeting points, Booking terms, Cancellation policy, Privacy. A location that already holds
+  a menu is kept: add the items by hand.
+- The four plugins and the `yuugen` theme, from the registry.
+
+Not included: sample tours, guides, times, prices, photos or an enquiry form. Prices and times come
+from what you enter in `event-tickets`.
+
+## What the owner ticks on the review screen
+
+- Use **Home** as the homepage.
+- Make `yuugen` the active theme (a fresh site does this by itself).
+- `event-tickets` declares `builder.island`, which the review screen marks "Handle with care": it is
+  your own tick. The camera permission for check-in is asked on the plugin's own tab.
+- Comments stay off: the kit does not use them.
+
+## Permissions
+
+`grant: "all"` covers all four plugins. Every permission the review screen marks "Handle with care"
+stays a separate tick.
+
+- `event-tickets`: `settings`, `db`, `entities.read`, `mail.send`, `http.fetch`, `builder.data` and
+  `builder.island`, and the web addresses `api.stripe.com`, `api-m.paypal.com` and
+  `api-m.sandbox.paypal.com`.
+- `reviews`: `settings`, `http.fetch`, `db`, `builder.data` and `log`, and the web addresses
+  `places.googleapis.com` and `api.trustpilot.com`.
+- `form-alerts`: `forms.read`, `settings`, `http.fetch`, `db` and `log`, and the web addresses
+  `hooks.slack.com`, `api.telegram.org`, `chat.googleapis.com`, `*.logic.azure.com` and
+  `*.environment.api.powerplatform.com`.
+- `share-buttons`: `settings`.
+
+## After applying
+
+1. Open Settings > Plugins > Event tickets. Paste the Stripe secret key and the webhook signing
+   secret (PayPal is optional), and test a booking in test mode before you take real ones. The
+   webhook address and events are in the [event-tickets README](../../plugins/event-tickets/README.md).
+2. Set the currency, the sender name, the site address, the months to keep attendee details, the review link
+   (`review_url`), the cancellation window (`cancel_hours`, 24 is a good start) and `cancel_refund`.
+   Online cancel and change stay off until you set the window. The settings `review_url`, `cancel_hours`,
+   `cancel_refund` and `slot_window_days` appear in the form from event-tickets 0.7.
+3. For each tour: open the Times tab, choose "Make an entry bookable" and set its schedule. Then set the
+   price categories, the private price and the questions you want to ask (phone, pick-up, diet). Open
+   the tour in the page builder and drop the **Book a time** widget on it (and **Weekly times** if you
+   want it).
+4. The private tour enquiry form: create it under Forms, route it to your team chat with `form-alerts`,
+   and place it on the Private tours page.
+5. In `reviews`, enter your Google place ID and API key, or your Trustpilot business unit.
+6. Replace the starter Booking terms, Cancellation policy (use the window from step 2) and Privacy with
+   your own text. Put your licence number in the `yuugen` footer setting and your contact details on
+   the Contact page.
+7. Add photos, your tours (with meeting point and price from) and your guides, and list your meeting
+   points on the Meeting points page.
+
+## Data kept
+
+All of it by `event-tickets`, in the plugin's own database:
+
+- Orders and bookings of a time (name, email, answers): cleared the number of months set in **Keep
+  attendee details for** after the tour (24 by default).
+- Checkouts that were started but never paid: deleted after 7 days.
+- A record of each guest cancel or move: 90 days.
+- Card data: only at Stripe or PayPal. The site never receives, stores or logs it.
+
+`reviews`, `form-alerts` and `share-buttons` keep what their own READMEs list. If a number here differs
+from the event-tickets README, the plugin README wins.
+
+## Updating an existing site
+
+Update the plugins and `yuugen` first, then apply the kit again. It only adds: pages, menus and content
+types that already exist (including a `tour` or `guide` type you changed) are kept as they are, new pages
+are created, and new menu items go in by hand. Applying again changes nothing.
+
+## Apply
+
+```
+hatamoto kit apply tours                                # fresh site
+hatamoto kit apply tours --activate-theme --homepage    # existing site
+```
+
+Add `--dry-run` to print the steps and change nothing.

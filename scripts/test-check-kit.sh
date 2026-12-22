@@ -109,6 +109,11 @@ touch "$r/kits/jobs/"{CONTRACT.md,listing.schema.json,company.schema.json,forms.
 if (cd "$r" && scripts/check-kit.sh kits/jobs >/dev/null 2>&1); then echo "ok   jobs contract files pass"; else echo "FAIL jobs contract files refused"; fails=$((fails + 1)); fi
 touch "$r/kits/jobs/forms.md"
 if out=$(cd "$r" && scripts/check-kit.sh kits/jobs 2>&1) || ! grep -q 'FAIL  files' <<<"$out"; then echo "FAIL jobs forms.md passed"; fails=$((fails + 1)); else echo "ok   jobs forms.md refused"; fi
+fixture; mv "$r/kits/hn" "$r/kits/tours"; jq '.name = "tours"' "$r/kits/tours/kit.json" >"$tmp/m" && mv "$tmp/m" "$r/kits/tours/kit.json"
+mkdir "$r/kits/tours/contract"; touch "$r/kits/tours/contract/"{tour,guide}.json "$r/kits/tours/check-contract.sh"
+if (cd "$r" && scripts/check-kit.sh kits/tours >/dev/null 2>&1); then echo "ok   tours contract files pass"; else echo "FAIL tours contract files refused"; fails=$((fails + 1)); fi
+touch "$r/kits/tours/contract/other.json"
+if out=$(cd "$r" && scripts/check-kit.sh kits/tours 2>&1) || ! grep -q 'FAIL  files' <<<"$out"; then echo "FAIL tours other contract file passed"; fails=$((fails + 1)); else echo "ok   tours other contract file refused"; fi
 fixture; mutate '.plugins[0].grant = ["site.scripts"]'; expect_fail "care permission in a grant list" 'FAIL  grants'
 fixture; sed -i 's/site[.]scripts/the script permission/g' "$r/kits/hn/README.md"; expect_fail "care permission not in the README" 'FAIL  grants'
 

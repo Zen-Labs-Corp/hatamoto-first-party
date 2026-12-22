@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# check-contract.sh: acceptance of kits/tours/kit.json and README.md against contract/tour.json and contract/guide.json.
+# Usage: bash kits/tours/check-contract.sh
+set -euo pipefail
+export LC_ALL=C.UTF-8
+cd "$(git rev-parse --show-toplevel)"
+
+d=kits/tours
+kj=$d/kit.json
+fails=0
+ok() { printf 'ok    %-4s %s\n' "$1" "$2"; }
+bad() { printf 'FAIL  %-4s %s\n' "$1" "${2//$'\n'/$'\n'            }"; fails=$((fails + 1)); }
+
+# K1: kit.json schemas are the two contract files, in order
+if jq -e --slurpfile t $d/contract/tour.json --slurpfile g $d/contract/guide.json '.schemas == [$t[0], $g[0]]' "$kj" >/dev/null; then
+  ok K1 "kit.json schemas equal the contract files"
+else bad K1 "kit.json schemas differ from contract/tour.json and contract/guide.json"; fi
+
+# K3: plugins, theme, page slugs, switches, no requires, no unexpected key
+p=$(jq -r '
+  (if .plugins | map(.name) == ["event-tickets","reviews","form-alerts","share-buttons"] then empty else "plugin names" end),
+  (if .plugins | map(.range) == ["^0.7","^0.1","^0.1","^0.1"] then empty else "plugin ranges" end),
+  (if [.plugins[].grant] | all(. == "all") then empty else "a plugin grant is not all" end),
+  (if [.plugins[] | has("settings")] | any then "plugin settings in a kit" else empty end),
+  (if .themes == [{"name":"yuugen","range":">=0.3.0 <1.0.0","activate":true}] then empty else "theme" end),
+  (if .pages | map(.slug) == ["home","private-tours","reviews","about","faq","meeting-points","contact","booking-terms","cancellation-policy","privacy"] then empty else "page slugs" end),
+  (if .switches == {"homepage":"home"} then empty else "switches" end),
+  (if has("requires") then "requires must be absent" else empty end),
+  (if (keys - ["name","version","kit","sdk","title","description","plugins","themes","schemas","pages","menus","switches"]) == [] then empty else "unexpected top-level key" end)' "$kj")
+[ -z "$p" ] && ok K3 "plugins, ranges, grants, theme, page slugs, switches" || bad K3 "$p"
+
+# K4: menus; every url is a kit page, /tours or /guides
+p=$(jq -r '
+  (.pages | map("/" + .slug) + ["/tours", "/guides"]) as $paths
+  | (if [.menus[] | select(.location == "header") | .items[].label] == ["Tours","Private tours","Guides","Reviews","FAQ","Book now"] then empty else "header labels" end),
+    (if [.menus[] | select(.location == "footer") | .items[].label] == ["About","Contact","Meeting points","Booking terms","Cancellation policy","Privacy"] then empty else "footer labels" end),
+    (.menus[].items[] | select(.url as $u | $paths | index($u) | not) | "menu url is no kit page: " + .url)' "$kj")
+[ -z "$p" ] && ok K4 "menus: 6 header, 6 footer, every url a kit page or archive" || bad K4 "$p"
+
+# K5: home blocks
+p=$(jq -r '
+  ([.pages[] | select(.slug == "home") | .blocks[].type]) as $t
+  | (if $t == ["hero","tour_cards","reviews","guide_cards","content","content"] then empty else "home block types" end),
+    (if [.pages[].blocks[].type | select(startswith("ext."))] | length == 0 then empty else "ext. block type" end)' "$kj")
+[ -z "$p" ] && ok K5 "home blocks, no ext. block type" || bad K5 "$p"
+
+# K6: legal pages carry the owner marker; the cancellation page the EU note
+p=$(jq -r '
+  (["booking-terms","cancellation-policy","privacy"][] as $s
+    | select([.pages[] | select(.slug == $s) | .blocks[].props.body? // ""] | join(" ") | contains("Edit before publishing") | not)
+    | "no Edit before publishing on " + $s),
+  (if [.pages[] | select(.slug == "cancellation-policy") | .blocks[].props.body? // ""] | join(" ") | contains("14-day") then empty else "cancellation-policy lacks the 14-day note" end)' "$kj")
+[ -z "$p" ] && ok K6 "legal markers and the withdrawal note" || bad K6 "$p"
+
+# K7: no sample content, no script
+if jq -e '(keys | any(. == "entries" or . == "forms" or . == "theme_settings") | not)
+    and ([.. | strings | select(test("\\b[0-2]?[0-9]:[0-5][0-9]\\b|<script|<svg|\\bselect \\*|\\binsert into\\b"; "i"))] | length == 0)' "$kj" >/dev/null; then
+  ok K7 "no entries, forms, theme settings, times or script"
+else bad K7 "sample content, forms, theme settings, a time of day or script text in kit.json"; fi
+
+# R1: README sections, setup steps, care permission, licence
+p=""
+[ "$(grep '^## ' $d/README.md | tr '\n' '|')" = "## What it creates|## What the owner ticks on the review screen|## Permissions|## After applying|## Data kept|## Updating an existing site|## Apply|" ] \
+  || p="README headings differ from the 7 expected sections"
+[ "$(awk '/^## After applying/{on=1;next} /^## /{on=0} on && /^[0-9]+\. /' $d/README.md | wc -l)" -eq 7 ] || p="$p"$'\n'"README After applying must hold 7 numbered steps"
+grep -qF builder.island $d/README.md || p="$p"$'\n'"README must name builder.island"
+cmp -s kits/hotel/LICENSE $d/LICENSE || p="$p"$'\n'"LICENSE differs from kits/hotel/LICENSE"
+[ -z "$p" ] && ok R1 "README sections, 7 steps, care permission, licence" || bad R1 "${p#$'\n'}"
+
+# no en or em dash, and no private path, in the kit files
+files=("$d"/*.* "$d"/contract/*)
+if LC_ALL=C grep -nP '\xe2\x80[\x93\x94]' "${files[@]}" >/dev/null; then bad dash "en or em dash found"; else ok dash "no en or em dash"; fi
+priv="\.p""i/|Goland""Projects|/ho""me/"
+if grep -nE "$priv" "${files[@]}" >/dev/null; then bad priv "private path found"; else ok priv "no private path"; fi
+
+exit $((fails > 0))
