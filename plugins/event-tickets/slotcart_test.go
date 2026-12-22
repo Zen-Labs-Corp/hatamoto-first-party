@@ -299,3 +299,66 @@ func TestSlotCheckoutCouponCoveringEverythingCompletes(t *testing.T) {
 		t.Errorf("hold args %v", ar)
 	}
 }
+
+// rsvpSlotHost is rsvpHost for a scheduled entry with an open time (slot 3).
+func rsvpSlotHost(t *testing.T) *rsvpHost {
+	t.Helper()
+	h := newRSVPHost(t)
+	h.types = `[{"id":5,"event_id":"e1","name":"Free","capacity":0,"taken":0,"waitlist":false,"on_sale":true,"position":0,"price_cents":0,"seats_each":2,"whole_slot":false},
+{"id":6,"event_id":"e1","name":"Paid","capacity":0,"taken":0,"waitlist":false,"on_sale":true,"position":1,"price_cents":900,"seats_each":1,"whole_slot":false}]`
+	h.sched, h.sale = `true`, openSale
+	return h
+}
+
+func TestSlotRSVPHoldsWithProviderNoneAndCompletes(t *testing.T) {
+	h := rsvpSlotHost(t)
+	code, body := rsvpJSON(t, h, map[string]any{"slot": 3, "items": items(5, 2)})
+	tickets, _ := body["tickets"].([]any)
+	if code != 200 || body["ok"] != true || len(tickets) != 2 || !strings.HasPrefix(tickets[0].(string), "/p/event-tickets/ticket/") {
+		t.Fatalf("%d %v", code, body)
+	}
+	holds := h.wrote("INSERT INTO orders")
+	if len(holds) != 1 || len(holds[0].args) != 18 {
+		t.Fatalf("holds %+v", holds)
+	}
+	if ar := holds[0].args; !same(ar[13], "none") || !same(ar[12], 0) || !same(ar[16], 3) || !same(ar[17], 180) {
+		t.Errorf("hold args %v", ar)
+	}
+	if len(h.wrote("total_cents = 0 RETURNING")) != 1 {
+		t.Error("the booking was not completed once")
+	}
+	if len(h.wrote("UPDATE ticket_types")) != 0 || len(h.wrote("reserve")) != 0 {
+		t.Error("the plain reservation path ran")
+	}
+}
+
+func TestSlotRSVPRefusals(t *testing.T) {
+	h := rsvpSlotHost(t)
+	for _, c := range []struct {
+		name   string
+		fields map[string]any
+		code   int
+		err    string
+	}{
+		{"priced line", map[string]any{"items": items(6, 1)}, 422, ""},
+		{"waitlist with a time", map[string]any{"items": nil, "waitlist_type": 5}, 422, ""},
+		{"more places than left", map[string]any{"items": items(5, 5)}, 409, "slot_full"},
+	} {
+		fields := map[string]any{"slot": 3}
+		for k, v := range c.fields {
+			fields[k] = v
+		}
+		code, body := rsvpJSON(t, h, fields)
+		if code != c.code || (c.err != "" && body["error"] != c.err) {
+			t.Errorf("%s: %d %v", c.name, code, body)
+		}
+	}
+	h2 := rsvpSlotHost(t)
+	h2.hold = `{"order_id":null,"full":[],"changed":[],"coupon_gone":false,"slot_full":true}`
+	if code, body := rsvpJSON(t, h2, map[string]any{"slot": 3, "items": items(5, 1)}); code != 409 || body["error"] != "slot_full" {
+		t.Errorf("full at hold time: %d %v", code, body)
+	}
+	if len(h2.wrote("total_cents = 0 RETURNING")) != 0 {
+		t.Error("a refused hold was completed")
+	}
+}

@@ -25,6 +25,9 @@ type rsvpHost struct {
 	writes    []call
 	mails     []map[string]any
 	nextOrder int64
+	sched     string // answer of the "has times" statement
+	sale      string // answer of readSlotSale
+	hold      string // answer of holdSlot
 }
 
 const (
@@ -36,7 +39,7 @@ const (
 
 func newRSVPHost(t *testing.T) *rsvpHost {
 	h := &rsvpHost{entity: gigEntity, types: twoTypes, fields: `[]`, counts: `{"by_email":0,"hour":0,"waiting":0}`,
-		soldOut: map[int64]bool{}, clock: time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC), nextOrder: 41}
+		soldOut: map[int64]bool{}, sched: `false`, sale: `null`, hold: `{"order_id":41,"full":[],"changed":[],"coupon_gone":false}`, clock: time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC), nextOrder: 41}
 	now = func() time.Time { return h.clock }
 	t.Cleanup(func() { now = time.Now })
 	callHost = func(fn string, args, out any) error {
@@ -62,6 +65,16 @@ func newRSVPHost(t *testing.T) *rsvpHost {
 			return nil
 		case strings.Contains(sql, "FROM meta"):
 			return cell(`"` + h.key + `"`)
+		case strings.HasPrefix(sql, "SELECT to_jsonb(EXISTS (SELECT 1 FROM schedules"):
+			return cell(h.sched)
+		case strings.Contains(sql, "'open', s.status = 'open'") && !strings.Contains(sql, "INSERT INTO"):
+			return cell(h.sale)
+		case strings.Contains(sql, "INSERT INTO orders") && strings.Contains(sql, "UPDATE slots SET taken"):
+			write()
+			return cell(h.hold)
+		case strings.Contains(sql, "total_cents = 0 RETURNING"):
+			write()
+			return cell(`true`)
 		case strings.Contains(sql, "FROM ticket_types WHERE event_id"):
 			return cell(h.types)
 		case strings.Contains(sql, "FROM fields"):
@@ -489,5 +502,17 @@ func TestTokenShowsSlotFields(t *testing.T) {
 		if !ok1 || !ok2 || each != w.each || whole != w.whole {
 			t.Errorf("type %d = %v", i, b.Types[i])
 		}
+	}
+}
+
+func TestRSVPOnAScheduledEntryNeedsATime(t *testing.T) {
+	h := newRSVPHost(t)
+	h.sched = `true`
+	code, body := rsvpJSON(t, h, map[string]any{"items": items(5, 1)})
+	if code != 409 || body["error"] != "slot_required" {
+		t.Fatalf("%d %v", code, body)
+	}
+	if len(h.wrote("INSERT INTO orders")) != 0 {
+		t.Error("a plain reservation was written")
 	}
 }

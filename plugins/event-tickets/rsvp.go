@@ -49,6 +49,7 @@ type rsvpBody struct {
 	Answers      map[string]string `json:"answers"`
 	Token        string            `json:"token"`
 	Website      string            `json:"website"`
+	Slot         int64             `json:"slot"` // the time to book on a scheduled entry
 }
 
 // tokenType is a ticket type as the form sees it, with live counts.
@@ -224,6 +225,12 @@ func serveRSVP(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if bad != nil {
 		return *bad
 	}
+	if b.Slot != 0 {
+		if b.WaitlistType != 0 {
+			return failReply(http.StatusUnprocessableEntity, fieldsError)
+		}
+		return serveSlotRSVP(b, g)
+	}
 	waitlisting := b.WaitlistType != 0
 	if !idOK(b.Event) || waitlisting == (len(b.Items) > 0) {
 		return failReply(http.StatusUnprocessableEntity, fieldsError)
@@ -231,6 +238,11 @@ func serveRSVP(r sdk.HTTPRequest) sdk.HTTPResponse {
 	items, ok := cleanItems(b.Items)
 	if !waitlisting && !ok {
 		return failReply(http.StatusUnprocessableEntity, fieldsError)
+	}
+	if scheduled, err := scheduledEntry(b.Event); err != nil {
+		return failReply(http.StatusServiceUnavailable, laterError)
+	} else if scheduled {
+		return slotRequired()
 	}
 	env, bad := loadCartEnv(b.Event, g.Email)
 	if bad != nil {

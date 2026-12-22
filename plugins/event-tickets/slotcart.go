@@ -292,3 +292,70 @@ func serveSlotCheckout(b checkoutBody, g guardedPost) sdk.HTTPResponse {
 	}
 	return rsvpOK(map[string]any{"redirect": redirect})
 }
+
+// serveSlotRSVP books free tickets for one time: the places are held on the
+// slot with provider "none" and completed at once. Priced lines go through
+// /checkout, and there is no waitlist for a time.
+func serveSlotRSVP(b rsvpBody, g guardedPost) sdk.HTTPResponse {
+	items, ok := cleanItemsMax(b.Items, maxSlotTickets)
+	if !idOK(b.Event) || !ok {
+		return failReply(http.StatusUnprocessableEntity, fieldsError)
+	}
+	c, bad := loadSlotCart(b.Event, b.Slot, g.Email)
+	if bad != nil {
+		return *bad
+	}
+	if c.Counts.ByEmail >= maxOrdersPerEmail {
+		return failReply(http.StatusTooManyRequests, tooManyError)
+	}
+	lines, ok := cartLines(c.Types, items)
+	if !ok || hasPriced(lines) { // a priced ticket is only sold through /checkout
+		return failReply(http.StatusUnprocessableEntity, fieldsError)
+	}
+	places, tickets, ok := slotPlaces(c.Types, items, c.Sale.Capacity)
+	if !ok {
+		return failReply(http.StatusUnprocessableEntity, fieldsError)
+	}
+	if bad := slotCheck(c.Sale, places, tickets); bad != nil {
+		return *bad
+	}
+	answers, bad := buyerAnswers(b.Event, b.Answers)
+	if bad != nil {
+		return *bad
+	}
+	var codes []holdCode
+	var paths []string
+	for _, l := range lines {
+		for range l.Qty {
+			code, err := newCode()
+			if err != nil {
+				return failReply(http.StatusServiceUnavailable, laterError)
+			}
+			codes = append(codes, holdCode{Type: l.Type, Code: code})
+			paths = append(paths, ticketPath(signCode(g.Key, kindTicket, code)))
+		}
+	}
+	q, err := priceCart(lines, nil, nil, c.S.feeRule(), c.S.Currency)
+	if err != nil {
+		return failReply(http.StatusUnprocessableEntity, fieldsError)
+	}
+	res, err := holdSlot(holdIn{
+		EventID: b.Event, Buyer: orderIn{Name: g.Name, Email: g.Email, Answers: answers},
+		Q: q, Codes: codes, Provider: "none", SlotID: b.Slot, WindowDays: c.S.slotWindow(),
+	})
+	if err != nil {
+		return failReply(http.StatusServiceUnavailable, laterError)
+	}
+	if res.OrderID == nil {
+		return heldNothing(res)
+	}
+	done, err := completeFree(*res.OrderID)
+	if err != nil {
+		_, _ = releaseHold(*res.OrderID, "cancelled")
+		return failReply(http.StatusServiceUnavailable, laterError)
+	}
+	if done {
+		sendNow(kindConfirm, *res.OrderID)
+	}
+	return rsvpOK(map[string]any{"tickets": paths})
+}
