@@ -431,3 +431,12 @@ func TestSeedDepth(t *testing.T) {
 		}
 	}
 }
+
+// The island hides the no-JS times list with the hidden attribute; the list's
+// own display rule would win over the browser's [hidden] unless one is given.
+func TestBookTimeCSSHidesTheNoJSList(t *testing.T) {
+	css := readWidget(t, "book-time", "widget.css")
+	if !strings.Contains(css, ".hm-event-tickets_book-time .times-list[hidden]{display:none}") {
+		t.Error("no [hidden] rule for .times-list")
+	}
+}
