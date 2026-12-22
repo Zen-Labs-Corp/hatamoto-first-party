@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"html"
 	"strings"
 	"testing"
 
@@ -185,5 +187,54 @@ func TestPaidPageNamesTheSeat(t *testing.T) {
 	}
 	if !strings.Contains(ticketSQL, "t.name || coalesce(', ' || a.seat_label, '')") {
 		t.Errorf("the read does not ask for the seat label: %s", ticketSQL)
+	}
+}
+
+// slotReturn makes the order of the pay pages a booked time of the walk entry.
+func slotReturn(w *shop) {
+	fakeSlots(walkFacts)
+	inner := callHost
+	callHost = func(fn string, args, out any) error {
+		a, _ := args.(map[string]any)
+		switch sql, _ := a["sql"].(string); {
+		case fn == sdk.FnEntitiesGet:
+			return jsonInto(walkEntity, out)
+		case strings.Contains(sql, "FROM orders WHERE pay_code = $1") && !strings.Contains(sql, "'slot_id', coalesce(slot_id, 0)"):
+			return errMissingSlotID
+		case strings.Contains(sql, "FROM orders WHERE pay_code = $1"):
+			return jsonInto(`{"rows":[[{"id":42,"status":"`+w.status+`","provider":"stripe","provider_ref":"`+w.ref+`","event_id":"p1","pay_code":"`+w.payCode+`","charged":true,"slot_id":5}]]}`, out)
+		}
+		return inner(fn, args, out)
+	}
+}
+
+var errMissingSlotID = errors.New("the order read does not ask for slot_id")
+
+func TestReturnPageOfAPaidTimeShowsWhenAndLinksBack(t *testing.T) {
+	w := newShop(t)
+	w.status, w.attend = "paid", "active"
+	slotReturn(w)
+	r := w.page(t, "/return/{token}", w.orderToken(), nil)
+	body := html.UnescapeString(r.Body)
+	if r.Status != 200 {
+		t.Fatalf("%d: %s", r.Status, r.Body)
+	}
+	for _, want := range []string{"You're booked.", "Fri 9 Jul 2027, 18:00 to 20:00", "All times are in Lisbon time.", "Lighthouse steps, Quay Street 4, Old Town",
+		"https://www.openstreetmap.org/search?query=Quay+Street+4+Lisbon", "/event.ics", "Add to calendar", "Open ticket: GA", `href="https://example.org/walk"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("lacks %q: %s", want, body)
+		}
+	}
+}
+
+func TestPayPagesLinkBackToAScheduledEntry(t *testing.T) {
+	w := newShop(t)
+	w.status = "cancelled"
+	slotReturn(w)
+	for _, pattern := range []string{"/return/{token}", "/cancel/{token}"} {
+		r := w.page(t, pattern, w.orderToken(), nil)
+		if r.Status != 200 || !strings.Contains(r.Body, `href="https://example.org/walk"`) || !strings.Contains(r.Body, "Back to Old Harbour Walk") {
+			t.Errorf("%s: %d: %s", pattern, r.Status, r.Body)
+		}
 	}
 }

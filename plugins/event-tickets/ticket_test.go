@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"html"
 	"image/png"
 	"strings"
 	"testing"
@@ -230,5 +231,63 @@ func TestTicketPageShowsTheSeat(t *testing.T) {
 	}
 	if !strings.Contains(h.lookupSQL, "t.name || coalesce(', ' || a.seat_label, '') AS type_name") {
 		t.Errorf("lookup does not read the seat label: %s", h.lookupSQL)
+	}
+}
+
+const slotHolderRow = `{"status":"active","event_id":"p1","holder":"Ana","type_name":"Adult","event_name":"Walk (stored)","slot_id":5}`
+
+func TestTicketPageOfABookedTime(t *testing.T) {
+	h := newTicketHost(t)
+	h.ticket, h.entity = slotHolderRow, walkEntity
+	fakeSlots(walkFacts)
+	tok := h.token(t, kindTicket)
+	r := getTicket(t, tok)
+	if r.Status != 200 {
+		t.Fatalf("status %d: %s", r.Status, r.Body)
+	}
+	body := html.UnescapeString(r.Body)
+	for _, want := range []string{"<h1>Old Harbour Walk</h1>", "Fri 9 Jul 2027, 18:00 to 20:00", "All times are in Lisbon time.", "Meet", "Lighthouse steps, Quay Street 4, Old Town", "Look for the green flag.",
+		`href="https://www.openstreetmap.org/search?query=Quay+Street+4+Lisbon"`, `href="/p/event-tickets/ticket/` + tok + `/event.ics"`, "Add to calendar", "Adult"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("lacks %q: %s", want, body)
+		}
+	}
+	// a cancelled ticket keeps the time but gets no map and calendar links
+	h.ticket = strings.Replace(slotHolderRow, `"active"`, `"cancelled"`, 1)
+	if r := getTicket(t, tok); strings.Contains(r.Body, "event.ics") || strings.Contains(r.Body, "Open in maps") || !strings.Contains(r.Body, "Fri 9 Jul 2027") {
+		t.Errorf("a cancelled ticket keeps the time but has no links: %s", r.Body)
+	}
+}
+
+func TestTicketPageOfABookedTimeWithoutAMeetingPoint(t *testing.T) {
+	h := newTicketHost(t)
+	h.ticket, h.entity = slotHolderRow, strings.Replace(walkEntity, `"meeting_point"`, `"other"`, 1)
+	fakeSlots(walkFacts)
+	r := getTicket(t, h.token(t, kindTicket))
+	if r.Status != 200 || strings.Contains(r.Body, "Meet") || strings.Contains(r.Body, "Open in maps") || !strings.Contains(r.Body, "Add to calendar") {
+		t.Errorf("%d: %s", r.Status, r.Body)
+	}
+}
+
+func TestTicketLookupAsksForTheSlot(t *testing.T) {
+	h := newTicketHost(t)
+	getTicket(t, h.token(t, kindTicket))
+	if !strings.Contains(h.lookupSQL, "coalesce(a.slot_id, 0) AS slot_id") {
+		t.Errorf("the lookup does not read the slot: %s", h.lookupSQL)
+	}
+	if r := getTicket(t, h.token(t, kindTicket)); strings.Contains(r.Body, "event.ics") || strings.Contains(r.Body, "Time zone") {
+		t.Errorf("a plain ticket has no slot facts: %s", r.Body)
+	}
+}
+
+func TestQRRouteOfABookedTimeUsesTheEntryOrigin(t *testing.T) {
+	h := newTicketHost(t)
+	h.ticket, h.entity = slotHolderRow, walkEntity
+	fakeSlots(walkFacts)
+	tok := h.token(t, kindTicket)
+	r := publicGet(t, "/ticket/{token}/qr.png", map[string]string{"token": tok}, nil)
+	want, _ := qrPNG(ticketURL("https://example.org", tok), qrSize)
+	if r.Status != 200 || r.BodyB64 != base64.StdEncoding.EncodeToString(want) {
+		t.Errorf("status %d, the QR holds the entry's origin", r.Status)
 	}
 }

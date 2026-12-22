@@ -72,6 +72,7 @@ type ticketRow struct {
 	Holder    string `json:"holder"`
 	TypeName  string `json:"type_name"`
 	EventName string `json:"event_name"`
+	SlotID    int64  `json:"slot_id"` // 0 for a plain event
 }
 
 // lookupTicket finds the ticket of a code; nil when it is unknown or the
@@ -79,7 +80,7 @@ type ticketRow struct {
 func lookupTicket(code string) (*ticketRow, error) {
 	var row *ticketRow
 	err := dbJSON(`SELECT coalesce((SELECT to_jsonb(x) FROM (
-SELECT a.status, a.event_id, o.name AS holder, `+ticketNameSQL+` AS type_name, coalesce(e.name, '') AS event_name
+SELECT a.status, a.event_id, o.name AS holder, `+ticketNameSQL+` AS type_name, coalesce(e.name, '') AS event_name, coalesce(a.slot_id, 0) AS slot_id
 FROM attendees a
 JOIN orders o ON o.id = a.order_id
 JOIN ticket_types t ON t.id = a.type_id
@@ -105,7 +106,12 @@ func ticketContext(tok string) (code string, t *ticketRow, e event, origin strin
 	}
 	s := loadSettings()
 	// A host error leaves e empty: the ticket still shows, with the stored name.
-	if ev, found, err := readEvent(t.EventID, s); err == nil && found {
+	if t.SlotID != 0 {
+		// A booked time has no event dates: only the entry's address is read, for the links' origin.
+		if entry, found, err := readSlotEntry(t.EventID); err == nil && found {
+			e.URL = entry.URL
+		}
+	} else if ev, found, err := readEvent(t.EventID, s); err == nil && found {
 		e = ev
 	}
 	return code, t, e, originOf(e.URL, s.SiteURL), true
@@ -126,7 +132,27 @@ func serveTicket(tok string) sdk.HTTPResponse {
 	if p.Title == "" {
 		p.Title = "Your ticket"
 	}
-	if !e.Start.IsZero() {
+	var b slotBooking
+	if t.SlotID != 0 {
+		if sb, ok, _ := readSlotBooking(t.EventID, t.SlotID, loadSettings().SiteURL); ok {
+			b = sb
+		}
+		if b.Entry.Name != "" {
+			p.Title = b.Entry.Name
+		}
+		if b.Origin != "" {
+			origin = b.Origin
+		}
+		if b.When != "" {
+			p.Facts = append(p.Facts, pageFact{"When", b.When}, pageFact{"Time zone", b.ZoneLine})
+		}
+		if meet := b.Entry.Meet.text(); meet != "" {
+			p.Facts = append(p.Facts, pageFact{"Meet", meet})
+		}
+		if d := b.Entry.Meet.Directions; d != "" {
+			p.Facts = append(p.Facts, pageFact{"Directions", d})
+		}
+	} else if !e.Start.IsZero() {
 		p.Facts = append(p.Facts, pageFact{"When", whenText(e)})
 	}
 	p.Facts = append(p.Facts,
@@ -135,6 +161,14 @@ func serveTicket(tok string) sdk.HTTPResponse {
 		pageFact{"Status", ticketStatusText(t.Status)})
 	if t.Status == "active" {
 		p.QR = template.URL(qrDataURI(ticketURL(origin, tok)))
+		if t.SlotID != 0 {
+			if u := b.Entry.Meet.mapURL(); u != "" {
+				p.Links = append(p.Links, pageLink{u, "Open in maps"})
+			}
+			if b.When != "" {
+				p.Links = append(p.Links, pageLink{ticketPath(tok) + "/event.ics", "Add to calendar"})
+			}
+		}
 		if e.OnlineURL != "" && (e.Mode == "online" || e.Mode == "hybrid") {
 			p.Links = append(p.Links, pageLink{e.OnlineURL, "Join online"})
 		}
