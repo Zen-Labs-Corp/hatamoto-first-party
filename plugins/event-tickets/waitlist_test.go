@@ -116,7 +116,7 @@ func waitGet(t *testing.T, action, tok string, yes bool) sdk.HTTPResponse {
 	if yes {
 		q["yes"] = []string{"1"}
 	}
-	return publicGet(t, "/waitlist/{token}/"+action, map[string]string{"token": tok}, q)
+	return publicGet(t, "/waitlist/{token}/{action}", map[string]string{"token": tok, "action": action}, q)
 }
 
 func TestCancelAttendeePromotes(t *testing.T) {

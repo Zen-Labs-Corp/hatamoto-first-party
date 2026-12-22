@@ -66,10 +66,16 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 			return serveSeatMap(r.PathValues["event"]), nil
 		case "/slots/{entry}":
 			return serveSlots(r.PathValues["entry"], r.Query), nil
-		case "/waitlist/{token}/claim":
-			return serveClaim(r.PathValues["token"], r.Query), nil
-		case "/waitlist/{token}/leave":
-			return serveLeave(r.PathValues["token"], r.Query), nil
+		case "/waitlist/{token}/{action}":
+			switch r.PathValues["action"] {
+			case "claim":
+				return serveClaim(r.PathValues["token"], r.Query), nil
+			case "leave":
+				return serveLeave(r.PathValues["token"], r.Query), nil
+			}
+			return notFound(), nil
+		case "/manage/{token}":
+			return serveManage(r.PathValues["token"], r.Query), nil
 		case "/return/{token}":
 			return servePayReturn(r.PathValues["token"], r.Query), nil
 		case "/cancel/{token}":
