@@ -10,6 +10,7 @@ const vm = require("node:vm");
 const src = fs.readFileSync(path.join(__dirname, "..", "ui", "app.js"), "utf8");
 const checkinSrc = fs.readFileSync(path.join(__dirname, "..", "ui", "checkin.js"), "utf8");
 const seatingSrc = fs.readFileSync(path.join(__dirname, "..", "ui", "seating.js"), "utf8");
+const timesSrc = fs.readFileSync(path.join(__dirname, "..", "ui", "times.js"), "utf8");
 
 class Node {
   constructor(tag) {
@@ -30,6 +31,7 @@ class Node {
 }
 
 const IDS = [
+  "#tab-times", "#panel-times", "#tm-week", "#tm-entry", "#tm-prev", "#tm-today", "#tm-next", "#tm-add", "#tm-edit-sched", "#tm-new", "#tm-state", "#tm-board", "#tm-head", "#tm-rows", "#tm-foot",
   "#tab-seating", "#panel-seating", "#st-maps", "#st-new-name", "#st-add-map", "#st-ed", "#st-name", "#st-rename", "#st-sections", "#st-add-section", "#st-add-zone", "#st-block", "#st-form", "#st-grid",
   "#notice", "#tab-events", "#tab-attendees", "#tab-settings", "#panel-events", "#panel-attendees", "#panel-settings",
   "#ev-search", "#ev-go", "#ev-state", "#ev-table", "#ev-rows", "#ev-more", "#ed", "#ed-title", "#ed-types", "#ed-map-row", "#ed-add",
@@ -78,6 +80,7 @@ async function load({ respond, timers = [], camera = { available: false } }) {
   });
   vm.runInContext(checkinSrc, context);
   vm.runInContext(seatingSrc, context);
+  vm.runInContext(timesSrc, context);
   vm.runInContext(src, context);
   await new Promise((r) => setTimeout(r, 10));
   routes.length = 0;

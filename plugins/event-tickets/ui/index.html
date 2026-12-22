@@ -10,6 +10,7 @@
     <h1>Event tickets</h1>
     <nav class="tabs">
       <button id="tab-events" type="button" class="tab">Events</button>
+      <button id="tab-times" type="button" class="tab">Times</button>
       <button id="tab-seating" type="button" class="tab">Seating</button>
       <button id="tab-attendees" type="button" class="tab">Attendees</button>
       <button id="tab-orders" type="button" class="tab">Orders</button>
@@ -66,6 +67,25 @@
         </div>
         <button id="ed-close" type="button">Close</button>
       </section>
+    </section>
+
+    <section id="panel-times" hidden>
+      <div class="row">
+        <strong id="tm-week"></strong>
+        <label>Entry <select id="tm-entry"></select></label>
+        <button id="tm-prev" type="button">&lt;</button>
+        <button id="tm-today" type="button">Today</button>
+        <button id="tm-next" type="button">&gt;</button>
+        <button id="tm-add" type="button">Add one-off time</button>
+        <button id="tm-edit-sched" type="button" hidden>Edit schedule</button>
+        <button id="tm-new" type="button">Make an entry bookable</button>
+      </div>
+      <p id="tm-state" class="muted"></p>
+      <table id="tm-board" class="tm-board" hidden>
+        <thead id="tm-head"></thead>
+        <tbody id="tm-rows"></tbody>
+      </table>
+      <p id="tm-foot" class="muted"></p>
     </section>
 
     <section id="panel-seating" hidden>
@@ -300,6 +320,7 @@
   <script src="jsqr.js"></script>
   <script src="checkin.js"></script>
   <script src="seating.js"></script>
+  <script src="times.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
