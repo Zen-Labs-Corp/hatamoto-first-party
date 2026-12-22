@@ -5,6 +5,7 @@
 .hm-event-tickets_book-time .zone{margin:0 0 var(--hm-space-2,.5rem);color:var(--hm-color-muted,#5b6475)}
 .hm-event-tickets_book-time .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.25rem;margin:0 0 var(--hm-space-2,.5rem)}
 .hm-event-tickets_book-time .day,.hm-event-tickets_book-time .time-button,.hm-event-tickets_book-time button{min-width:44px;min-height:44px;padding:.4rem .5rem;font:inherit;cursor:pointer;border:1px solid var(--hm-color-border,#d8dce3);border-radius:var(--hm-radius,.5rem);background:transparent;color:inherit}
+.hm-event-tickets_book-time .dow{text-align:center;font-size:.75rem;color:var(--hm-color-muted,#5b6475)}
 .hm-event-tickets_book-time .day{display:flex;flex-direction:column;align-items:center;justify-content:center}
 .hm-event-tickets_book-time .day .state{font-size:.75rem}
 .hm-event-tickets_book-time .day[aria-pressed="true"],.hm-event-tickets_book-time .time-button[aria-pressed="true"]{border-width:2px;font-weight:600}

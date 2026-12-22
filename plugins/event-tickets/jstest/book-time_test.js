@@ -364,6 +364,17 @@ async function main() {
     assert.deepEqual(p.details.all((n) => n.tag === "a").map((n) => n.textContent), ["Add to calendar", "Ticket"]);
   }
 
+  // the calendar has a weekday header, hidden from screen readers (the day labels name the weekday)
+  {
+    const h = setup(router());
+    const p = b.mount(h.box, h.env);
+    await flush();
+    const dow = p.view.byClass("dow");
+    assert.deepEqual(dow.map((n) => n.textContent), ["M", "T", "W", "T", "F", "S", "S"]);
+    assert.ok(dow.every((n) => n.attrs["aria-hidden"] === "true"));
+    assert.equal(p.view.byClass("days")[0].children[0], dow[0], "header cells come first");
+  }
+
   // keyboard focus survives a day or month pick (the pressed control is replaced)
   {
     const h = setup(router());

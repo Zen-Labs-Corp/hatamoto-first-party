@@ -171,7 +171,11 @@ function mount(box, env) {
     for (const d of st.data.days) info[d.date] = d;
     const total = new Date(Date.UTC(st.y, st.m, 0)).getUTCDate();
     const first = parts(st.y + "-" + pad(st.m) + "-01").wd;
-    const cells = [];
+    const cells = DAYS.map((d) => {
+      const h = make(doc, "span", "dow", d[0]);
+      h.setAttribute("aria-hidden", "true");
+      return h;
+    });
     for (let i = 0; i < first; i++) cells.push(make(doc, "span", "pad"));
     for (let n = 1; n <= total; n++) {
       const date = st.y + "-" + pad(st.m) + "-" + pad(n);
