@@ -146,6 +146,8 @@ func serve(r sdk.HTTPRequest) (sdk.HTTPResponse, error) {
 			return serveAddTime(r), nil
 		case "/admin/times/{id}":
 			return serveEditTime(r, r.PathValues["id"]), nil
+		case "/admin/times/{id}/cancel":
+			return serveCancelTime(r, r.PathValues["id"]), nil
 		case "/admin/schedules":
 			return serveSaveSchedule(r), nil
 		case "/admin/maps/{id}/delete":

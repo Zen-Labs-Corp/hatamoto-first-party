@@ -268,3 +268,20 @@ func TestRunEmailsFailsClosedWhenTheSwitchesCannotBeRead(t *testing.T) {
 		t.Error("loadAutomations must report the read error")
 	}
 }
+
+// A cancelled time is told to an address that unsubscribed since; a reminder
+// to the same address is still skipped.
+func TestDrainSendsSlotCancelledIgnoresUnsubscribe(t *testing.T) {
+	h := newEmailsHost(t, 2)
+	composers["slot_cancelled"] = func(sendRow) (outMail, bool, error) {
+		return outMail{To: "ana@example.com", Subject: "Cancelled"}, true, nil
+	}
+	h.queue[0].Kind = "slot_cancelled"
+	h.queue[1].Kind = "reminder"
+	h.unsub[h.queue[0].EmailHash] = true
+	h.unsub[h.queue[1].EmailHash] = true
+	sent := drainSends(defaultAutomations(), func() bool { return false }, 10)
+	if sent != 1 || h.status[1] != "sent" || h.status[2] != "skipped" {
+		t.Errorf("sent %d status %v", sent, h.status)
+	}
+}
