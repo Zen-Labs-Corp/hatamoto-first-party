@@ -131,6 +131,7 @@ assert.equal(times.flagText({ flag: "" }), "");
   const cancel = buttons.at(-1);
   assert.equal(cancel.textContent, "Cancel this time");
   assert.equal(cancel.armed, "Cancel and refund");
+  assert.equal(cancel.hint, "", "the sentence is in the panel, not repeated in the top notice");
   const keepIt = els["#tm-d-cancel-act"].children.at(-1);
   assert.equal(keepIt.textContent, "Keep it");
   keepIt.click();
