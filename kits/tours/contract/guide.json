@@ -1,0 +1,20 @@
+{
+  "slug": "guide",
+  "name": "Guides",
+  "settings": { "url_pattern": "/guides/{slug}", "archive_path": "/guides" },
+  "schema": {
+    "type": "object",
+    "title": "Guide",
+    "description": "A person who leads tours.",
+    "x-schema-org-type": "Person",
+    "x-hm-order": ["photo", "role", "short_bio", "body", "languages", "specialties"],
+    "properties": {
+      "photo": { "type": "string", "title": "Photo", "x-hm-field": "image", "x-schema-org-property": "image" },
+      "role": { "type": "string", "title": "Role", "maxLength": 80, "x-schema-org-property": "jobTitle" },
+      "short_bio": { "type": "string", "title": "Short bio", "maxLength": 300, "format": "textarea", "x-hm-field": "plaintext", "x-schema-org-property": "description" },
+      "body": { "type": "string", "title": "About", "x-hm-field": "richtext" },
+      "languages": { "type": "array", "title": "Languages", "items": { "type": "string", "maxLength": 40 }, "maxItems": 10, "x-schema-org-property": "knowsLanguage" },
+      "specialties": { "type": "array", "title": "Specialties", "items": { "type": "string", "maxLength": 60 }, "maxItems": 8, "x-hm-field": "lines", "x-schema-org-property": "knowsAbout" }
+    }
+  }
+}
