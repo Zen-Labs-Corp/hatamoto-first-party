@@ -27,6 +27,7 @@ func slotsStep(s settings, budget time.Duration) {
 	over := func() bool { return !now().Before(deadline) }
 	materialiseSlots(s.slotWindow(), over)
 	cleanSlots(over)
+	judgeMinimum(s.AlertEmail, over)
 }
 
 // materialiseSlots fills the schedules that are due, least filled first, up to
