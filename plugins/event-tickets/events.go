@@ -57,6 +57,7 @@ type event struct {
 	JoinPublic  bool
 	Venue       string // change key: "id:<entity id>", "text:<name|address|city>" or ""
 	VenueText   string // venue name and city for mails, empty when only a venue entity is chosen
+	Scheduled   bool   // set by readAdminEntry: an entry of another content type that has times
 }
 
 // readEvent reads one event entity. It reports false, with no error, when the

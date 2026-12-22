@@ -17,7 +17,7 @@ func TestSaveTypeAdds(t *testing.T) {
 		t.Fatal("no insert")
 	}
 	// defaults: the default capacity of the settings, waitlist and sale on
-	if got := jsonText(c.args); got != `["e1","Standard",30,true,true,2,20,0]` {
+	if got := jsonText(c.args); got != `["e1","Standard",30,true,true,2,20,0,1,false]` {
 		t.Errorf("args %s", got)
 	}
 	if !strings.Contains(c.sql, "price_cents") {
@@ -58,6 +58,34 @@ func TestSaveTypeValidation(t *testing.T) {
 	}
 	if h.sawSQL("INSERT INTO ticket_types") != nil {
 		t.Error("an invalid body must store nothing")
+	}
+}
+
+func TestSaveTypePlaces(t *testing.T) {
+	h := newAdminHost(t)
+	for name, body := range map[string]string{
+		"seats_each zero": `{"name":"x","seats_each":0}`,
+		"seats_each big":  `{"name":"x","seats_each":101}`,
+	} {
+		if code, _ := post(t, "/admin/events/{id}/types", "e1", editor, body); code != 400 {
+			t.Errorf("%s: %d", name, code)
+		}
+	}
+	if h.sawSQL("INSERT INTO ticket_types") != nil {
+		t.Error("an invalid body must store nothing")
+	}
+	if code, body := post(t, "/admin/events/{id}/types", "e1", editor, `{"name":"Family","seats_each":4,"whole_slot":true}`); code != 200 {
+		t.Fatalf("%d %v", code, body)
+	}
+	if got := jsonText(h.sawSQL("INSERT INTO ticket_types").args); got != `["e1","Family",30,true,true,0,20,0,4,true]` {
+		t.Errorf("insert args %s", got)
+	}
+	h.types = `[{"id":7,"event_id":"e1","name":"Family","capacity":30,"seats_each":4,"whole_slot":true}]`
+	if code, _ := post(t, "/admin/events/{id}/types", "e1", editor, `{"id":7,"name":"Family","capacity":5}`); code != 200 {
+		t.Fatal(code)
+	}
+	if got := jsonText(h.sawSQL("UPDATE ticket_types SET name").args); got != `[7,"e1","Family",5,true,true,0,0,4,true]` {
+		t.Errorf("an unchanged update keeps the places: %s", got)
 	}
 }
 
@@ -197,14 +225,14 @@ func TestSaveTypeWithPrice(t *testing.T) {
 	}
 	c := h.sawSQL("INSERT INTO ticket_types")
 	// a priced type has no waitlist, whatever was sent
-	if got := jsonText(c.args); got != `["e1","VIP",30,false,true,0,20,2500]` {
+	if got := jsonText(c.args); got != `["e1","VIP",30,false,true,0,20,2500,1,false]` {
 		t.Errorf("insert args %s", got)
 	}
 	if code, _ := post(t, "/admin/events/{id}/types", "e1", editor, `{"id":7,"name":"VIP","capacity":5,"price_cents":99999999}`); code != 200 {
 		t.Fatal(code)
 	}
 	u := h.sawSQL("UPDATE ticket_types SET name")
-	if !strings.Contains(u.sql, "price_cents = $8") || jsonText(u.args) != `[7,"e1","VIP",5,false,true,0,99999999]` {
+	if !strings.Contains(u.sql, "price_cents = $8") || jsonText(u.args) != `[7,"e1","VIP",5,false,true,0,99999999,1,false]` {
 		t.Errorf("update %s %s", u.sql, jsonText(u.args))
 	}
 }
