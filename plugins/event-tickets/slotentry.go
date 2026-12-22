@@ -19,8 +19,8 @@ type slotEntry struct {
 
 // readSlotEntry reads an entity that sells timed slots. It reports false, with
 // no error, when the entity is gone, is not published or has neither a
-// schedule nor a slot. The schema slug is not checked: a page or a tour passes
-// as well as an event.
+// schedule nor a slot. The schema slug is not checked: a page or any
+// other content type passes as well as an event.
 func readSlotEntry(id string) (slotEntry, bool, error) {
 	var raw entityDTO
 	if err := callHost(sdk.FnEntitiesGet, map[string]any{"id": id}, &raw); err != nil {
