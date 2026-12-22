@@ -115,6 +115,9 @@ func TestBoardFlags(t *testing.T) {
 	if m := findTime(t, body, 4); m["left"] != float64(3) {
 		t.Errorf("a cancelled time shows what is left: %v", m)
 	}
+	if m := findTime(t, body, 4); m["reason"] != "storm" {
+		t.Errorf("a cancelled time shows its reason: %v", m)
+	}
 	if m := findTime(t, body, 1); m["left"] != nil {
 		t.Errorf("only a cancelled time has left: %v", m)
 	}

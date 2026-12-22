@@ -53,6 +53,8 @@ assert.equal(times.flagText({ flag: "full" }), "full");
 assert.equal(times.flagText({ flag: "closed" }), "closed");
 assert.equal(times.flagText({ flag: "cancelled", left: 1 }), "cancelled · 1 left");
 assert.equal(times.flagText({ flag: "cancelled", left: 0 }), "cancelled");
+assert.equal(times.flagText({ flag: "cancelled", left: 0, reason: "storm" }), "cancelled · storm");
+assert.equal(times.flagText({ flag: "cancelled", left: 2, reason: "storm" }), "cancelled · storm · 2 left");
 assert.equal(times.flagText({ flag: "" }), "");
 
 (async () => {

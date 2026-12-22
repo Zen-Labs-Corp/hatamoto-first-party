@@ -45,13 +45,13 @@ const times = (() => {
   // cellText is a time on the board: "18:00 9/14".
   function cellText(t) { return `${t.time} ${t.booked}/${t.capacity}`; }
 
-  // flagText is what the board says under a time, or "".
+  // flagText is what the board says under a time, or "": "cancelled · storm · 1 left".
   function flagText(t) {
     switch (t.flag) {
       case "below_min": return "below min";
       case "full": return "full";
       case "closed": return "closed";
-      case "cancelled": return t.left > 0 ? `cancelled · ${t.left} left` : "cancelled";
+      case "cancelled": return ["cancelled", t.reason, t.left > 0 ? `${t.left} left` : ""].filter(Boolean).join(" · ");
       default: return "";
     }
   }

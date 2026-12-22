@@ -38,6 +38,7 @@ type boardTime struct {
 	Capacity  int       `json:"capacity"`
 	Taken     int       `json:"taken"`
 	Status    string    `json:"status"`
+	Reason    string    `json:"cancel_reason"`
 	TZ        string    `json:"tz"`
 	MinGuests *int      `json:"min_guests"`
 	Left      int       `json:"left"`
@@ -123,6 +124,7 @@ func serveTimes(u *sdk.HTTPUser, query map[string][]string) sdk.HTTPResponse {
 				"booked": t.Taken, "capacity": t.Capacity, "status": t.Status, "flag": flag}
 			if flag == "cancelled" {
 				row["left"] = t.Left
+				row["reason"] = t.Reason
 			}
 			times = append(times, row)
 		}
