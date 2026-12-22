@@ -21,6 +21,7 @@ class Node {
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   addEventListener(type, fn) { this.handlers[type] = fn; }
+  focus() { Node.focused = this; }
   click() { return this.handlers.click(); }
   all(pred, out = []) {
     if (pred(this)) out.push(this);
@@ -361,6 +362,24 @@ async function main() {
     await flush();
     await flush();
     assert.deepEqual(p.details.all((n) => n.tag === "a").map((n) => n.textContent), ["Add to calendar", "Ticket"]);
+  }
+
+  // keyboard focus survives a day or month pick (the pressed control is replaced)
+  {
+    const h = setup(router());
+    const p = b.mount(h.box, h.env);
+    await flush();
+    await p.view.byClass("day")[9].click();
+    await flush();
+    const days = p.view.byClass("day");
+    const pressed = days.find((d) => d.attrs["aria-pressed"] === "true"); // the fake answers for 9 April
+    assert.ok(pressed && Node.focused === pressed, "the picked day has focus");
+    await p.view.byClass("next")[0].click();
+    await flush();
+    assert.equal(Node.focused, p.view.byClass("next")[0], "the next-month button keeps focus");
+    await p.view.byClass("prev")[0].click();
+    await flush();
+    assert.equal(Node.focused, p.view.byClass("step")[0], "a disabled previous button hands focus to the heading");
   }
 
   console.log("book-time ok");

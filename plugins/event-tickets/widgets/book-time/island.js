@@ -134,8 +134,9 @@ function mount(box, env) {
   let types = [];
   let fields = [];
   let providers = [];
+  let refs = {}; // the controls of the last render that keep focus after a pick
 
-  async function load(y, m, day, msg) {
+  async function load(y, m, day, msg, keep) {
     const mine = ++seq;
     const span = monthSpan(y, m);
     const url = api + "/" + encodeURIComponent(entry) + "?from=" + span.from + "&to=" + span.to + (day ? "&day=" + day : "");
@@ -162,6 +163,7 @@ function mount(box, env) {
     render();
     live.textContent = msg || (st.day ? "Times for " + longDate(st.day) + " loaded" : "No times this month");
     if (msg) focusOn(view.querySelector(".step"));
+    else if (keep) focusOn(refs[keep] && !refs[keep].disabled ? refs[keep] : refs.step); // the pressed control was replaced
   }
 
   function dayButtons() {
@@ -174,11 +176,12 @@ function mount(box, env) {
     for (let n = 1; n <= total; n++) {
       const date = st.y + "-" + pad(st.m) + "-" + pad(n);
       const i = info[date];
-      const b = button(doc, "day" + (i && i.status === "few" ? " few" : ""), "", dayLabel(date, i), () => load(st.y, st.m, date));
+      const b = button(doc, "day" + (i && i.status === "few" ? " few" : ""), "", dayLabel(date, i), () => load(st.y, st.m, date, "", "day"));
       b.append(make(doc, "span", "num", String(n)));
       if (i && i.status !== "open") b.append(make(doc, "span", "state", i.status === "few" ? "few left" : "full"));
       b.disabled = !i;
       b.setAttribute("aria-pressed", date === st.day ? "true" : "false");
+      if (date === st.day) refs.day = b;
       cells.push(b);
     }
     return cells;
@@ -204,12 +207,13 @@ function mount(box, env) {
 
   function render() {
     const nav = make(doc, "div", "row");
-    const prev = button(doc, "prev", "<", "Previous month", () => load(st.m === 1 ? st.y - 1 : st.y, st.m === 1 ? 12 : st.m - 1, ""));
-    const next = button(doc, "next", ">", "Next month", () => load(st.m === 12 ? st.y + 1 : st.y, st.m === 12 ? 1 : st.m + 1, ""));
+    const prev = button(doc, "prev", "<", "Previous month", () => load(st.m === 1 ? st.y - 1 : st.y, st.m === 1 ? 12 : st.m - 1, "", "", "prev"));
+    const next = button(doc, "next", ">", "Next month", () => load(st.m === 12 ? st.y + 1 : st.y, st.m === 12 ? 1 : st.m + 1, "", "", "next"));
     prev.disabled = st.y * 12 + st.m <= base.y * 12 + base.m;
     nav.append(prev, make(doc, "strong", "month", MONTHS[st.m - 1] + " " + st.y), next);
     const heading = make(doc, "h3", "step", (box.getAttribute("data-heading") || "").trim() || "Pick a day");
     heading.tabIndex = -1;
+    refs = { step: heading, prev, next };
     const zone = make(doc, "p", "zone", st.data.city ? "times in " + st.data.city + " time" : "");
     const kids = [heading, nav, make(doc, "div", "days", ""), zone];
     kids[2].append(...dayButtons());
