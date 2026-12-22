@@ -21,7 +21,7 @@ func fakeSettings(t *testing.T, raw string, err error) {
 }
 
 func TestLoadSettingsDefaults(t *testing.T) {
-	want := settings{Currency: "USD", DefaultCapacity: 50, RetentionMonths: 24}
+	want := settings{Currency: "USD", DefaultCapacity: 50, RetentionMonths: 24, CancelRefund: "full"}
 	for name, c := range map[string]struct {
 		raw string
 		err error
@@ -42,7 +42,7 @@ func TestLoadSettingsOutOfRange(t *testing.T) {
 		t.Errorf("%+v, want %+v", got, want)
 	}
 	fakeSettings(t, `{"currency":"EUR","sender_name":" Club ","default_capacity":10,"retention_months":6,"site_url":"https://example.org","schema_slug":"gig","confirmation_text":"Door at 7"}`, nil)
-	want := settings{Currency: "EUR", SenderName: "Club", ConfirmationText: "Door at 7", DefaultCapacity: 10, RetentionMonths: 6, SiteURL: "https://example.org", SchemaSlug: "gig"}
+	want := settings{Currency: "EUR", SenderName: "Club", ConfirmationText: "Door at 7", DefaultCapacity: 10, RetentionMonths: 6, SiteURL: "https://example.org", SchemaSlug: "gig", CancelRefund: "full"}
 	if got := loadSettings(); got != want {
 		t.Errorf("%+v, want %+v", got, want)
 	}
