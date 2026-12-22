@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "x-hm": {
+    "label": "Book a time",
+    "hint": "Pick a day and a time with places left, then book. Place it on a page with times",
+    "children": true,
+    "seed": [
+      {
+        "t": "loop",
+        "p": {
+          "from": "source",
+          "source": "ext.event-tickets.next",
+          "limit": 48
+        },
+        "c": [
+          {
+            "t": "event-tickets_slot-time",
+            "b": {
+              "entry_id": "loop.item.attributes.entry_id",
+              "date": "loop.item.attributes.date",
+              "time": "loop.item.attributes.time",
+              "left": "loop.item.attributes.left",
+              "full": "loop.item.attributes.full",
+              "title": "loop.item.title"
+            }
+          },
+          {
+            "t": "loopempty"
+          }
+        ]
+      }
+    ]
+  },
+  "properties": {
+    "heading": {
+      "type": "string",
+      "maxLength": 120
+    }
+  }
+}

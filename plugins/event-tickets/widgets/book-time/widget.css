@@ -1,0 +1,23 @@
+.hm-event-tickets_book-time{display:block;margin:var(--hm-space-4,1rem) 0;padding:var(--hm-space-4,1rem);border:1px solid var(--hm-color-border,#d8dce3);border-radius:var(--hm-radius,.5rem)}
+.hm-event-tickets_book-time h3{margin:0 0 var(--hm-space-2,.5rem);font-size:1.25rem}
+.hm-event-tickets_book-time .times-list{display:block}
+.hm-event-tickets_book-time .note,.hm-event-tickets_book-time .status{margin:var(--hm-space-2,.5rem) 0 0;color:var(--hm-color-muted,#5b6475)}
+.hm-event-tickets_book-time .zone{margin:0 0 var(--hm-space-2,.5rem);color:var(--hm-color-muted,#5b6475)}
+.hm-event-tickets_book-time .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.25rem;margin:0 0 var(--hm-space-2,.5rem)}
+.hm-event-tickets_book-time .day,.hm-event-tickets_book-time .time-button,.hm-event-tickets_book-time button{min-width:44px;min-height:44px;padding:.4rem .5rem;font:inherit;cursor:pointer;border:1px solid var(--hm-color-border,#d8dce3);border-radius:var(--hm-radius,.5rem);background:transparent;color:inherit}
+.hm-event-tickets_book-time .day{display:flex;flex-direction:column;align-items:center;justify-content:center}
+.hm-event-tickets_book-time .day .state{font-size:.75rem}
+.hm-event-tickets_book-time .day[aria-pressed="true"],.hm-event-tickets_book-time .time-button[aria-pressed="true"]{border-width:2px;font-weight:600}
+.hm-event-tickets_book-time .day[disabled],.hm-event-tickets_book-time .time-button[disabled]{cursor:not-allowed;opacity:.6}
+.hm-event-tickets_book-time .day.few .state{font-weight:600}
+.hm-event-tickets_book-time .times{display:flex;flex-direction:column;gap:.25rem;margin:0 0 var(--hm-space-2,.5rem)}
+.hm-event-tickets_book-time .time-button{display:flex;justify-content:space-between;gap:1rem;text-align:start}
+.hm-event-tickets_book-time button:focus-visible,.hm-event-tickets_book-time input:focus-visible,.hm-event-tickets_book-time select:focus-visible{outline:3px solid var(--hm-color-focus,#1a56db);outline-offset:2px}
+.hm-event-tickets_book-time .field{display:flex;flex-direction:column;gap:.25rem;margin:0 0 var(--hm-space-2,.5rem)}
+.hm-event-tickets_book-time .field input,.hm-event-tickets_book-time .field select{min-height:44px;padding:.4rem .5rem;border:1px solid var(--hm-color-border,#d8dce3);border-radius:var(--hm-radius,.5rem);font:inherit;max-width:100%}
+.hm-event-tickets_book-time .field .invalid{border-color:var(--hm-color-danger,#b3261e)}
+.hm-event-tickets_book-time .row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:0 0 var(--hm-space-2,.5rem)}
+.hm-event-tickets_book-time .totals{margin:0 0 var(--hm-space-2,.5rem);font-weight:600}
+.hm-event-tickets_book-time .trap{width:0;height:0;margin:0;padding:0;border:0;overflow:hidden;opacity:0}
+.hm-event-tickets_book-time[hidden]{display:none}
+@media (max-width:30rem){.hm-event-tickets_book-time .days{gap:.125rem}}
