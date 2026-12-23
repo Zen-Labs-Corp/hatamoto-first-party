@@ -1,0 +1,245 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+type manifestFile struct {
+	Name           string   `json:"name"`
+	Version        string   `json:"version"`
+	SDK            string   `json:"sdk"`
+	Description    string   `json:"description"`
+	Permissions    []string `json:"permissions"`
+	AllowedHosts   []string `json:"allowed_hosts"`
+	RequestHeaders []string `json:"request_headers"`
+	Routes         []struct {
+		Method string   `json:"method"`
+		Path   string   `json:"path"`
+		Public bool     `json:"public"`
+		Roles  []string `json:"roles"`
+	} `json:"routes"`
+	UI struct {
+		Title string   `json:"title"`
+		Roles []string `json:"roles"`
+	} `json:"ui"`
+	PagePaths []string `json:"page_paths"`
+	PageQuery []string `json:"page_query"`
+	Funcs     []string `json:"funcs"`
+	Cron      []struct {
+		Name  string `json:"name"`
+		Every string `json:"every"`
+	} `json:"cron"`
+	Limits struct {
+		HookTimeouts map[string]int `json:"hook_timeouts_ms"`
+	} `json:"limits"`
+	Settings struct {
+		Properties map[string]struct {
+			WriteOnly bool `json:"writeOnly"`
+			Default   any  `json:"default"`
+		} `json:"properties"`
+	} `json:"settings_schema"`
+}
+
+func loadManifest(t *testing.T) manifestFile {
+	t.Helper()
+	raw, err := os.ReadFile("plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m manifestFile
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func readFile(t *testing.T, name string) string {
+	t.Helper()
+	raw, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func sorted(s []string) []string {
+	c := slices.Clone(s)
+	slices.Sort(c)
+	return c
+}
+
+func TestManifest(t *testing.T) {
+	m := loadManifest(t)
+	if m.Name != "quotes" || m.Version != "0.1.0" || m.SDK != "^0.30" {
+		t.Fatalf("name/version/sdk = %q %q %q", m.Name, m.Version, m.SDK)
+	}
+	if len(m.Description) == 0 || len(m.Description) > 200 || strings.ContainsAny(m.Description, "\"\\|&") {
+		t.Errorf("description is out of bounds: %q", m.Description)
+	}
+	wantPerms := []string{"db", "forms.read", "entities.read", "mail.send", "http.fetch", "settings", "log"}
+	if !reflect.DeepEqual(sorted(m.Permissions), sorted(wantPerms)) {
+		t.Errorf("permissions = %v", m.Permissions)
+	}
+	if !reflect.DeepEqual(m.AllowedHosts, []string{"api.stripe.com"}) {
+		t.Errorf("allowed_hosts = %v", m.AllowedHosts)
+	}
+	if !reflect.DeepEqual(m.RequestHeaders, []string{"stripe-signature"}) {
+		t.Errorf("request_headers = %v", m.RequestHeaders)
+	}
+	if !reflect.DeepEqual(m.PagePaths, []string{"/quote", "/coverage"}) {
+		t.Errorf("page_paths = %v", m.PagePaths)
+	}
+	for _, r := range m.Routes {
+		if r.Public {
+			t.Errorf("route %s %s is public", r.Method, r.Path)
+		}
+	}
+	if len(m.Cron) != 0 {
+		t.Errorf("cron = %v, want none in this part", m.Cron)
+	}
+	for _, p := range []string{"site.scripts", "kv"} {
+		if slices.Contains(m.Permissions, p) {
+			t.Errorf("permission %q must not be declared", p)
+		}
+	}
+}
+
+// TestManifestSDKValidate runs the manifest through the validation core
+// applies at load.
+func TestManifestSDKValidate(t *testing.T) {
+	var m sdk.Manifest
+	if err := json.Unmarshal([]byte(readFile(t, "plugin.json")), &m); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Validate(); err != nil {
+		t.Errorf("core would refuse this manifest: %v", err)
+	}
+}
+
+// routeRoles is the one table of every route with its access (contract
+// section 6). access is "owner,editor", or "owner": the owner-only route
+// carries no roles key and is not public. Check the manifest by hand with:
+//
+//	jq -r '.routes[] | [.method, .path, (.public // false), (.roles | tostring)] | @tsv' plugins/quotes/plugin.json
+//
+// Later parts append their rows here.
+var routeRoles = []struct{ method, path, access string }{
+	{"GET", "/admin/inbox", "owner,editor"},
+	{"GET", "/admin/requests/{id}", "owner,editor"},
+	{"POST", "/admin/requests/{id}", "owner,editor"},
+	{"POST", "/admin/requests/{id}/status", "owner,editor"},
+	{"POST", "/admin/requests/{id}/notes", "owner,editor"},
+	{"GET", "/admin/customers", "owner,editor"},
+	{"GET", "/admin/exports/customers.csv", "owner"},
+}
+
+func TestManifestRoles(t *testing.T) {
+	m := loadManifest(t)
+	if !reflect.DeepEqual(m.UI.Roles, []string{"owner", "editor"}) || m.UI.Title != "Quotes" {
+		t.Errorf("ui = %+v", m.UI)
+	}
+	if len(m.Routes) != len(routeRoles) {
+		t.Fatalf("manifest has %d routes, table has %d", len(m.Routes), len(routeRoles))
+	}
+	for _, want := range routeRoles {
+		found := false
+		for _, r := range m.Routes {
+			if r.Method != want.method || r.Path != want.path {
+				continue
+			}
+			found = true
+			if slices.Contains(r.Roles, "viewer") || r.Public {
+				t.Errorf("%s %s: viewer or public access", r.Method, r.Path)
+			}
+			if got := strings.Join(r.Roles, ","); got != want.access && !(want.access == "owner" && got == "") {
+				t.Errorf("%s %s: roles %q, want %q", r.Method, r.Path, got, want.access)
+			}
+		}
+		if !found {
+			t.Errorf("manifest lacks %s %s", want.method, want.path)
+		}
+	}
+}
+
+// TestManifestRoutesInContract keeps the manifest inside the closed route
+// list of CONTRACT.md section 6.
+func TestManifestRoutesInContract(t *testing.T) {
+	contract := readFile(t, "CONTRACT.md")
+	for _, r := range loadManifest(t).Routes {
+		if strings.Contains(contract, "`"+r.Method+" "+r.Path+"`") {
+			continue
+		}
+		// The contract writes `GET\|POST /admin/requests/{id}` for a shared path.
+		shared := regexp.MustCompile("`[A-Z\\\\|]*" + r.Method + "[A-Z\\\\|]* " + regexp.QuoteMeta(r.Path) + "`")
+		if !shared.MatchString(contract) {
+			t.Errorf("%s %s is not in CONTRACT.md", r.Method, r.Path)
+		}
+	}
+}
+
+func TestManifestSettings(t *testing.T) {
+	m := loadManifest(t)
+	for _, k := range []string{"notify_email", "retention_open_months", "retention_accepted_years"} {
+		if _, ok := m.Settings.Properties[k]; !ok {
+			t.Errorf("settings_schema lacks %q", k)
+		}
+	}
+	if len(m.Settings.Properties) != 4 {
+		t.Errorf("settings_schema has %d keys, want 4", len(m.Settings.Properties))
+	}
+	p := m.Settings.Properties
+	if p["notify_email"].Default != "" || p["retention_open_months"].Default != 12.0 || p["retention_accepted_years"].Default != 6.0 {
+		t.Errorf("defaults = %v %v %v", p["notify_email"].Default, p["retention_open_months"].Default, p["retention_accepted_years"].Default)
+	}
+	forms, ok := p["request_forms"].Default.([]any)
+	if !ok || len(forms) != 2 {
+		t.Fatalf("request_forms default = %v", p["request_forms"].Default)
+	}
+	var slugs []string
+	for _, f := range forms {
+		slugs = append(slugs, f.(map[string]any)["form"].(string))
+	}
+	if !reflect.DeepEqual(slugs, []string{"quote-request", "callback"}) {
+		t.Errorf("default forms = %v", slugs)
+	}
+}
+
+func TestManifestWasmExports(t *testing.T) {
+	m := loadManifest(t)
+	raw := readFile(t, "exports_wasip1.go")
+	has := func(name string) bool {
+		return regexp.MustCompile(`(?m)^//go:wasmexport ` + regexp.QuoteMeta(name) + `$`).MatchString(raw)
+	}
+	for _, c := range m.Cron {
+		if name := "on_cron_" + c.Name; !has(name) {
+			t.Errorf("cron job %q has no //go:wasmexport %s", c.Name, name)
+		}
+	}
+	for hook := range m.Limits.HookTimeouts {
+		name := hook
+		if strings.Contains(hook, ".") {
+			// Filters export as filter_<hook>, actions as on_<hook>.
+			prefix := "on_"
+			if slices.Contains(sdk.FilterNames, hook) {
+				prefix = "filter_"
+			}
+			name = prefix + strings.ReplaceAll(hook, ".", "_")
+		}
+		if !has(name) {
+			t.Errorf("hook timeout %q has no //go:wasmexport %s", hook, name)
+		}
+	}
+	for _, f := range m.Funcs {
+		if name := "func_" + f; !has(name) {
+			t.Errorf("func %q has no //go:wasmexport %s", f, name)
+		}
+	}
+}
