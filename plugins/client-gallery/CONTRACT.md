@@ -62,9 +62,9 @@ Shipped by the plugin as section packs (`sections/<type>.html`, defining `sectio
 
 | Name | Props | Phase | Notes |
 |---|---|---|---|
-| `client_gallery_door` | `title`, `date`, `count`, `closes`, `mode` (`password`, `email`, `both`), `action`, `error`, `wait` | view | never shows a file before access; `link` mode skips the door |
-| `client_gallery_grid` | `title`, `cover`, `message`, `sets` (`[{key, label, href, current}]`), `tiles` (`[{id, thumb, href, name, picked}]`), `more_href`, `picked`, `limit`, `closed` | view | proof adds `can_pick`; deliver adds `download` (`{action, modes, sizes, pin, parts}`) for `view=download` |
-| `client_gallery_photo` | `set_label`, `index`, `total`, `prev_href`, `next_href`, `src`, `name`, `picked` | view | proof adds `note`, `can_pick`, `pick_action`, `note_action`; deliver adds `download_href` |
+| `client_gallery_door` | `title`, `date`, `count`, `closes`, `mode` (`password`, `email`, `both`), `password` and `email` (booleans set from `mode`), `action`, `error`, `wait` | view | never shows a file before access; `link` mode skips the door; `mode` empty means an error only, no form |
+| `client_gallery_grid` | `title`, `cover`, `message`, `sets` (`[{key, label, href, current}]`), `tiles` (`[{id, thumb, href, name, picked}]`), `more_href`, `picked`, `limit`, `closed`, `error` | view | proof adds `can_pick`; deliver adds `download` (`{action, modes, sizes, pin, parts}`) for `view=download` |
+| `client_gallery_photo` | `set_label`, `index`, `total`, `prev_href`, `next_href`, `back_href`, `src`, `name`, `picked` | view | proof adds `note`, `can_pick`, `pick_action`, `note_action`; deliver adds `download_href` |
 | `client_gallery_picks` | `count`, `limit`, `left`, `sent`, `sent_at`, `message`, `action`, `tiles` | proof | renders `view=favourites` and `view=send` |
 | `client_gallery_find` | `heading`, `intro`, `action`, `sent` | view | `heading` and `intro` are set by the kit page; one reply for every address |
 
@@ -138,9 +138,9 @@ Admin (roles owner and editor unless marked owner):
 | Name | Value | Phase | Notes |
 |---|---|---|---|
 | cookie | `s` | contract | browser name `hmp_client-gallery_s`, HttpOnly, Lax; one random token, sessions server-side per (token, gallery), 30 days or gallery close |
-| cron `expiry` | every `1h`, export `on_cron_expiry` | contract | stub by scaffold; reminders and closing by deliver |
+| cron `expiry` | every `1h`, export `on_cron_expiry` | contract | view purges expired sessions, door failures after 24 h and the mail log after 90 days; deliver adds reminders and closing |
 | cron `retention` | every `24h`, export `on_cron_retention` | contract | stub by scaffold; deletion by deliver |
-| hook `render.page` | `/g/*` and `/galleries` | scaffold | stub by scaffold; pages by view |
+| hook `render.page` | `/g/*` and `/galleries` | scaffold | stub by scaffold; pages by view (door, closed notice, grid, single file, owner preview, find) |
 | hook `render.head` | `/galleries` and `/g/*` | view | adds `<meta name="robots" content="noindex, nofollow">`; no host call |
 | manifest `render_page.full_blocks` | `true` | view | keeps the kit's find heading and intro when the plugin fills the block |
 | manifest `limits.hook_timeouts_ms` `render.page` | `2000` | view | pages make up to two db and two `media.sign` calls |
