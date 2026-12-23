@@ -16,7 +16,7 @@
     },
     {
       "name": "service-booking",
-      "range": "^0.1",
+      "range": "^0.2",
       "grant": "all"
     },
     {
