@@ -1,37 +1,22 @@
 // Command client-gallery is a Hatamoto plugin. Private galleries on your own domain: sets from private media folders, a door with password or email, picks with a limit, downloads and closing dates.
 //
-// Starting point from the first-party template: a render.head filter that
-// reads one setting and adds a meta tag. Replace it with the real hooks; keep
-// the logic in plain Go (this file) and the //go:wasmexport lines in
-// exports_wasip1.go, so everything but the exports builds and tests on the host.
+// This part holds the data (migrations/001_init.sql), the scaffold admin
+// routes and the stubs the later parts fill: the render.page filter and the
+// two cron jobs do nothing yet. Logic stays in plain Go in this package and
+// the //go:wasmexport lines in exports_wasip1.go, so everything but the
+// exports builds and tests on the host.
 package main
 
 import (
-	"strings"
-
 	"hatamoto.dev/sdk"
 	"hatamoto.dev/sdk/guest"
 )
 
 func init() {
-	guest.OnFilter(sdk.RenderHead, addMeta)
+	guest.OnFilter(sdk.RenderPage, passPage) // stub: the view part fills it
+	guest.OnCron("expiry", func(sdk.CronEvent) error { return nil })
+	guest.OnCron("retention", func(sdk.CronEvent) error { return nil })
 }
 
-// addMeta never fails the render: an unreadable or empty setting adds nothing.
-func addMeta(c sdk.HeadContext) (sdk.HeadContext, error) {
-	var s struct {
-		Greeting string `json:"greeting"`
-	}
-	if err := callHost("settings.get", struct{}{}, &s); err != nil {
-		return c, nil
-	}
-	g := strings.TrimSpace(s.Greeting)
-	if g == "" {
-		return c, nil
-	}
-	c.Tags = append(c.Tags, sdk.HeadTag{
-		Kind:  "meta",
-		Attrs: map[string]string{"name": "client-gallery", "content": g},
-	})
-	return c, nil
-}
+// passPage returns the page unchanged and makes no host call.
+func passPage(c sdk.PageContext) (sdk.PageContext, error) { return c, nil }
