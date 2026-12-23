@@ -205,7 +205,10 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
 	// $1 order id, $2 now, $3 payment intent, $4 amount_total, $5 email,
 	// $6 name, $7 phone, $8 ship name, $9 line1, $10 line2, $11 city,
 	// $12 state, $13 postal code, $14 country, $15 address_check,
-	// $16 JSON list of mail kinds, $17 email hash ('' is NULL). A paid order
+	// $16 JSON list of mail kinds, $17 email hash ('' is NULL), $18 download
+	// limit, $19 download days. A digital line mints one downloads row per file
+	// (at most 5) in the same statement and queues download_ready when it did;
+	// token_hash is the hash of dlToken, computed here the same way. A paid order
 	// keeps its discount use; when the hold had lapsed the use was given back
 	// and is taken again without the cap: the money is already taken (plan D3).
 	sellSQL = `WITH cur AS (
@@ -216,7 +219,7 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
     payment_intent = $3, paid_amount = $4, email = $5, name = $6, phone = $7, ship_name = $8, ship_line1 = $9, ship_line2 = $10,
     ship_city = $11, ship_state = $12, ship_postal_code = $13, ship_country = $14, address_check = $15::boolean
   FROM cur WHERE orders.id = cur.id
-  RETURNING orders.id, orders.cart_id, orders.number, orders.discount_id, cur.was
+  RETURNING orders.id, orders.cart_id, orders.number, orders.discount_id, orders.token, cur.was
 ), n AS (
   SELECT l.product_id, l.variant_key, sum(l.qty)::int AS q FROM order_lines l JOIN o ON l.order_id = o.id
   WHERE l.tracked GROUP BY l.product_id, l.variant_key
@@ -243,9 +246,21 @@ SELECT jsonb_build_object('id', (SELECT id FROM o), 'lines', (SELECT count(*) FR
   SELECT st.product_id, st.variant_key, -n.q, 'sale', (SELECT number FROM o)::text, 'system', $2::timestamptz
   FROM st JOIN n ON n.product_id = st.product_id AND n.variant_key = st.variant_key
   RETURNING 1
+), dl AS (
+  INSERT INTO downloads (order_id, pos, media_id, token_hash, max_uses, until)
+  SELECT o.id, l.pos, f.media_id,
+    encode(sha256(convert_to(left(encode(sha256(convert_to('cart-dl:' || o.token || ':' || l.pos || ':' || f.media_id, 'UTF8')), 'hex'), 32), 'UTF8')), 'hex'),
+    $18::int, $2::timestamptz + make_interval(days => $19::int)
+  FROM o JOIN order_lines l ON l.order_id = o.id
+  JOIN variants v ON v.product_id = l.product_id AND v.key = l.variant_key AND v.kind = 'digital'
+  CROSS JOIN LATERAL jsonb_array_elements_text(v.files) WITH ORDINALITY AS f(media_id, n)
+  WHERE f.n <= 5
+  ON CONFLICT (order_id, pos, media_id) DO NOTHING
+  RETURNING 1
 ), m AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
-  SELECT k, o.id, k || ':' || o.id, $2::timestamptz, $2::timestamptz FROM o, jsonb_array_elements_text($16::jsonb) AS k
+  SELECT k.k, o.id, k.k || ':' || o.id, $2::timestamptz, $2::timestamptz
+  FROM o, (SELECT jsonb_array_elements_text($16::jsonb) UNION ALL SELECT 'download_ready' WHERE EXISTS (SELECT 1 FROM dl)) AS k(k)
   ON CONFLICT (dedupe) DO NOTHING
   RETURNING 1
 ), ev AS (
@@ -260,13 +275,13 @@ SELECT jsonb_build_object('outcome', (SELECT CASE WHEN was = 'held' THEN 'sold' 
 	// paidShortSQL records a payment that arrived after the hold lapsed and
 	// the units were gone. $1 order id, $2 now, $3 payment intent, $4 amount,
 	// $5..$14 as sellSQL $5..$14, $15 address_check, $16 mail kinds, $17 email
-	// hash. The discount use is booked like a late sale.
+	// hash, $18 and $19 as sellSQL (downloads are minted the same way). The discount use is booked like a late sale.
 	paidShortSQL = `WITH o AS (
   UPDATE orders SET status = 'paid_short', hold_state = 'none', number = nextval('order_no'), paid_at = $2::timestamptz, updated_at = $2::timestamptz,
     payment_intent = $3, paid_amount = $4, email = $5, name = $6, phone = $7, ship_name = $8, ship_line1 = $9, ship_line2 = $10,
     ship_city = $11, ship_state = $12, ship_postal_code = $13, ship_country = $14, address_check = $15::boolean
   WHERE id = $1 AND hold_state = 'released' AND status = 'expired'
-  RETURNING id, discount_id
+  RETURNING id, token, discount_id
 ), du AS (
   INSERT INTO discount_uses (order_id, discount_id, email_hash)
   SELECT o.id, o.discount_id, NULLIF($17, '') FROM o WHERE o.discount_id IS NOT NULL
@@ -277,9 +292,21 @@ SELECT jsonb_build_object('outcome', (SELECT CASE WHEN was = 'held' THEN 'sold' 
   FROM (SELECT discount_id, count(*)::int AS n FROM du GROUP BY discount_id) c
   WHERE d.id = c.discount_id
   RETURNING 1
+), dl AS (
+  INSERT INTO downloads (order_id, pos, media_id, token_hash, max_uses, until)
+  SELECT o.id, l.pos, f.media_id,
+    encode(sha256(convert_to(left(encode(sha256(convert_to('cart-dl:' || o.token || ':' || l.pos || ':' || f.media_id, 'UTF8')), 'hex'), 32), 'UTF8')), 'hex'),
+    $18::int, $2::timestamptz + make_interval(days => $19::int)
+  FROM o JOIN order_lines l ON l.order_id = o.id
+  JOIN variants v ON v.product_id = l.product_id AND v.key = l.variant_key AND v.kind = 'digital'
+  CROSS JOIN LATERAL jsonb_array_elements_text(v.files) WITH ORDINALITY AS f(media_id, n)
+  WHERE f.n <= 5
+  ON CONFLICT (order_id, pos, media_id) DO NOTHING
+  RETURNING 1
 ), m AS (
   INSERT INTO mail_queue (kind, order_id, dedupe, next_at, created_at)
-  SELECT k, o.id, k || ':' || o.id, $2::timestamptz, $2::timestamptz FROM o, jsonb_array_elements_text($16::jsonb) AS k
+  SELECT k.k, o.id, k.k || ':' || o.id, $2::timestamptz, $2::timestamptz
+  FROM o, (SELECT jsonb_array_elements_text($16::jsonb) UNION ALL SELECT 'download_ready' WHERE EXISTS (SELECT 1 FROM dl)) AS k(k)
   ON CONFLICT (dedupe) DO NOTHING
   RETURNING 1
 ), ev AS (
@@ -503,6 +530,7 @@ type paidIn struct {
 	ShipName, Line1, Line2, City, State, Postal, ShipCtry string
 	AddressCheck, OwnerMail                               bool
 	EmailHash                                             string // only for a once-per-email discount
+	DownloadLimit, DownloadDays                           int    // what a digital line mints
 }
 
 // mailKinds is the queue rows a payment makes. paidShort replaces the new
@@ -524,7 +552,7 @@ func (p paidIn) mailKinds(paidShort bool) string {
 }
 
 func (p paidIn) args(kinds string) []any {
-	return []any{p.OrderID, stamp(now()), p.Intent, p.Amount, p.Email, p.Name, p.Phone, p.ShipName, p.Line1, p.Line2, p.City, p.State, p.Postal, p.ShipCtry, p.AddressCheck, kinds, p.EmailHash}
+	return []any{p.OrderID, stamp(now()), p.Intent, p.Amount, p.Email, p.Name, p.Phone, p.ShipName, p.Line1, p.Line2, p.City, p.State, p.Postal, p.ShipCtry, p.AddressCheck, kinds, p.EmailHash, p.DownloadLimit, p.DownloadDays}
 }
 
 // Outcomes of sellOrder.

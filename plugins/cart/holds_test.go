@@ -328,7 +328,7 @@ func TestHoldStatementsGuardTheDiscountUse(t *testing.T) {
 		}
 	}
 	for name, sql := range map[string]string{"sell": sellSQL, "paidShort": paidShortSQL} {
-		if !strings.Contains(sql, "INSERT INTO discount_uses") || !strings.Contains(sql, "ON CONFLICT DO NOTHING") || strings.Contains(sql, "max_uses") {
+		if !strings.Contains(sql, "INSERT INTO discount_uses") || !strings.Contains(sql, "ON CONFLICT DO NOTHING") || strings.Contains(sql, "d.uses < d.max_uses") {
 			t.Errorf("%s must book the use without the cap", name)
 		}
 	}
@@ -336,7 +336,7 @@ func TestHoldStatementsGuardTheDiscountUse(t *testing.T) {
 
 func TestPaidInArgsCarryTheEmailHash(t *testing.T) {
 	args := paidIn{OrderID: 3, EmailHash: "ab"}.args("[]")
-	if len(args) != 17 || args[16] != "ab" {
+	if len(args) != 19 || args[16] != "ab" {
 		t.Errorf("args = %v", args)
 	}
 }

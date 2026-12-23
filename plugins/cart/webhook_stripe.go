@@ -385,6 +385,7 @@ func bookPayment(f flow, ev stripeEvent, o *orderView) (string, error) {
 	}
 	p := paymentOf(ev, o.ID)
 	p.OwnerMail = f.OwnerEmail != ""
+	p.DownloadLimit, p.DownloadDays = f.DownloadLimit, f.DownloadDays
 	if o.DiscountOnce {
 		p.EmailHash = emailHash(o.CheckoutEmail)
 	}
