@@ -156,7 +156,105 @@ func TestMaintainNoFollowupDaysSkipsTheQuery(t *testing.T) {
 }
 
 func TestMaintainSQLGuardWords(t *testing.T) {
-	for _, q := range []string{dueExpirySQL, expireSQL, dueFollowupsSQL, claimFollowupSQL} {
+	for _, q := range []string{dueExpirySQL, expireSQL, dueFollowupsSQL, claimFollowupSQL, dueReviewsSQL, claimReviewSQL} {
 		assertGuardWords(t, q)
+	}
+}
+
+const twoReviews = `[{"request_id":11,"name":"Priya Shah","email":"priya@example.com"},{"request_id":12,"name":"Sam Lee","email":"sam@example.com"}]`
+
+func reviewHost(t *testing.T, settings string) *fakeHost {
+	h := maintainHost(t)
+	h.settings = settings
+	h.entity = func(map[string]any) (string, error) { return `{"url":"https://example.com/quote"}`, nil }
+	h.answer = func(c call) (string, error) {
+		if c.sql == dueReviewsSQL {
+			return twoReviews, nil
+		}
+		return "[]", nil
+	}
+	return h
+}
+
+func reviewCalls(h *fakeHost) (lists, claims []call) {
+	for _, c := range h.dbCalls() {
+		switch c.sql {
+		case dueReviewsSQL:
+			lists = append(lists, c)
+		case claimReviewSQL:
+			claims = append(claims, c)
+		}
+	}
+	return lists, claims
+}
+
+func TestMaintainReviewMails(t *testing.T) {
+	h := reviewHost(t, `{"review_link":"https://g.page/r/x"}`)
+	if err := onCronMaintain(sdk.CronEvent{Name: "maintain"}); err != nil {
+		t.Fatal(err)
+	}
+	lists, claims := reviewCalls(h)
+	if len(lists) != 1 || lists[0].args[0] != now().Add(-7*24*time.Hour) {
+		t.Fatalf("list calls = %+v", lists)
+	}
+	if len(claims) != 2 || len(h.mails) != 2 {
+		t.Fatalf("claims %d, mails %d, want 2 and 2", len(claims), len(h.mails))
+	}
+	for i, c := range claims {
+		hash, _ := c.args[1].(string)
+		if len(hash) != 64 || c.args[2] != now() {
+			t.Errorf("claim args = %v", c.args)
+		}
+		text, _ := h.mails[i]["text"].(string)
+		_, tok, ok := strings.Cut(text, "https://example.com/p/quotes/optout?t=")
+		if !ok || hashToken(tok[:tokenLen]) != hash {
+			t.Errorf("the mail link does not match the claim: %q", text)
+		}
+		hd, _ := h.mails[i]["headers"].(map[string]string)
+		if hd[sdk.HeaderListUnsubscribePost] != sdk.ListUnsubscribeOneClick || hd[sdk.HeaderListUnsubscribe] == "" {
+			t.Errorf("headers = %v", h.mails[i]["headers"])
+		}
+		if subj, _ := h.mails[i]["subject"].(string); subj != "How did we do?" {
+			t.Errorf("subject = %q", subj)
+		}
+	}
+}
+
+func TestMaintainReviewClaimLostSendsNothing(t *testing.T) {
+	h := reviewHost(t, `{"review_link":"https://g.page/r/x"}`)
+	h.affected = func(call) int64 { return 0 }
+	if err := onCronMaintain(sdk.CronEvent{}); err != nil || len(h.mails) != 0 {
+		t.Errorf("claim lost: err %v, mails %d", err, len(h.mails))
+	}
+}
+
+func TestMaintainReviewOffOrNoLink(t *testing.T) {
+	for _, settings := range []string{`{"review_link":"https://g.page/r/x","review_request":false}`, `{}`, `{"review_link":"ftp://x"}`} {
+		h := reviewHost(t, settings)
+		if err := onCronMaintain(sdk.CronEvent{}); err != nil {
+			t.Fatal(err)
+		}
+		if lists, _ := reviewCalls(h); len(lists) != 0 || len(h.mails) != 0 {
+			t.Errorf("%s: review step ran", settings)
+		}
+	}
+}
+
+func TestMaintainReviewUnknownOrigin(t *testing.T) {
+	h := reviewHost(t, `{"review_link":"https://g.page/r/x"}`)
+	h.entity = nil
+	if err := onCronMaintain(sdk.CronEvent{}); err != nil {
+		t.Fatal(err)
+	}
+	lists, claims := reviewCalls(h)
+	if len(lists) != 0 || len(claims) != 0 || len(h.mails) != 0 {
+		t.Error("the review step ran without a site origin")
+	}
+	warned := false
+	for _, l := range h.logs {
+		warned = warned || strings.Contains(l, "site address is unknown")
+	}
+	if !warned {
+		t.Errorf("no warning: %v", h.logs)
 	}
 }
