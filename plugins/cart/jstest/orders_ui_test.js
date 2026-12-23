@@ -421,5 +421,27 @@ const panel = (ctx) => ctx.els["#panel-orders"];
   await buttons(panel(ctx), "Save tags")[0].handlers.click();
   same(ctx.posts, [{ p: "/admin/orders/5/tags", body: { tags: ["wholesale", "gift"] } }]);
 
+  // a digital line lists its files with uses and expiry; only the owner can reset them
+  const dls = { method: "digital", downloads: [
+    { pos: 1, media_id: "a", used: 2, max_uses: 5, until: "2027-04-10T09:00:00Z" },
+    { pos: 1, media_id: "b", used: 0, max_uses: 5, until: "2027-04-10T09:00:00Z" },
+  ] };
+  ctx = await boot("editor", { order: dls });
+  await buttons(panel(ctx), "HL-1042")[0].handlers.click();
+  assert.match(textOf(panel(ctx)), /Downloads Waffle tea towel, Moss File 1: 2 of 5 used, until .*File 2: 0 of 5 used/);
+  assert.equal(buttons(panel(ctx), "Reset downloads").length, 0);
+  assert.doesNotMatch(textOf(panel(ctx)), /Ship to/);
+  ctx = await boot("owner", { order: dls });
+  await buttons(panel(ctx), "HL-1042")[0].handlers.click();
+  assert.equal(buttons(panel(ctx), "Reset downloads").length, 1);
+  ctx.posts.length = 0;
+  await buttons(panel(ctx), "Reset downloads")[0].handlers.click();
+  same(ctx.posts, [{ p: "/admin/orders/5/downloads/reset", body: { pos: 1 } }]);
+  assert.equal(ctx.notice().textContent, "Downloads reset.");
+  // an order without downloads shows no such block
+  ctx = await boot("owner");
+  await buttons(panel(ctx), "HL-1042")[0].handlers.click();
+  assert.doesNotMatch(textOf(panel(ctx)), /Downloads/);
+
   console.log("orders_ui_test: ok");
 })().catch((e) => { console.error(e); process.exit(1); });

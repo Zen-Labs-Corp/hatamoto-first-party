@@ -242,7 +242,7 @@ const OrdersTab = (() => {
     if (o.method === "collection") {
       const pk = o.pickup || {};
       field(left, "Collect from", [pk.name, pk.address].filter(Boolean).join(", "));
-    } else {
+    } else if (o.method !== "digital") {
       field(left, "Ship to", addressLines(o).join(", "));
       field(left, "Region", o.region);
       field(left, "Delivery", o.rate_name);
@@ -272,11 +272,35 @@ const OrdersTab = (() => {
     if (canShip) heads.push(th("Ship qty", "num"));
     const right = el("div", {}, scrolling(el("table", {}, el("thead", {}, el("tr", {}, ...heads)), lines)));
     if (o.note) right.append(p(`Note: ${o.note}`));
+    const dls = downloadsBox(o);
+    if (dls) right.append(dls);
     out.push(el("div", { className: "detail" }, left, right));
     for (const w of o.withdrawals || []) out.push(p(`Withdrawal ${when(w.requested_at)}: ${WITHDRAWAL[w.status] || w.status}${w.lines && w.lines.length ? `, ${withdrawnText(w.lines)}` : ""}${w.reason ? `, ${w.reason}` : ""}`, "muted"));
     extraBox = el("div");
     out.push(actions(o, extraBox, shipQty), extraBox, timeline(o), tagsEditor(o), noteForm(o));
     panel().replaceChildren(...out);
+  }
+
+  // downloadsBox lists the files of each digital line with their uses and expiry;
+  // the owner can give a line's downloads back. Null when the order has none.
+  function downloadsBox(o) {
+    const byPos = new Map();
+    for (const d of o.downloads || []) byPos.set(d.pos, [...(byPos.get(d.pos) || []), d]);
+    if (!byPos.size) return null;
+    const box = el("div", {}, el("h3", { textContent: "Downloads" }));
+    for (const [pos, files] of byPos) {
+      const l = (o.lines || []).find((x) => x.pos === pos) || {};
+      const name = l.variant_label ? `${l.name}, ${l.variant_label}` : l.name || `Line ${pos}`;
+      const list = el("ul", {}, ...files.map((d, i) => el("li", { textContent: `File ${i + 1}: ${d.used} of ${d.max_uses} used, until ${when(d.until)}` })));
+      const row = el("div", { className: "row" }, el("strong", { textContent: name }));
+      if (isOwner()) {
+        const b = button("Reset downloads", () => step(o, "downloads/reset", { pos }, "Downloads reset."));
+        b.setAttribute("aria-label", `Reset downloads: ${name}`);
+        row.append(b);
+      }
+      box.append(row, list);
+    }
+    return box;
   }
 
   // shippedText is the shipped quantity of a line and the parcels it left in.

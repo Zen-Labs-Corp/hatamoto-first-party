@@ -5,12 +5,16 @@
 // is named by its product and variant for screen readers.
 const ProductsTab = (() => {
   const LIST_HEADS = ["Product", "Status", "Variants", "Options", ""];
-  const HEADS_OWNER = ["Select", "Variant", "Price", "Was", "SKU", "Tax class", "Stock", "At zero", "Actions"];
-  const HEADS_EDITOR = ["Variant", "Price", "Was", "SKU", "Stock", "At zero", "Actions"];
+  const HEADS_OWNER = ["Select", "Variant", "Kind", "Price", "Was", "SKU", "Tax class", "Stock", "At zero", "Actions"];
+  const HEADS_EDITOR = ["Variant", "Kind", "Price", "Was", "SKU", "Stock", "At zero", "Actions"];
   const TAX_CLASSES = [["", "Standard"], ["reduced", "Reduced"], ["zero", "Zero"]];
   // a stored "standard" is the same class as none
   const taxOf = (v) => (v.tax_class === "standard" ? "" : v.tax_class || "");
   const taxText = (v) => (TAX_CLASSES.find(([k]) => k === taxOf(v)) || TAX_CLASSES[0])[1];
+  const KINDS = [["physical", "Physical"], ["digital", "Digital"]];
+  const kindOf = (v) => (v.kind === "digital" ? "digital" : "physical");
+  const kindText = (v) => (kindOf(v) === "digital" ? "Digital" : "Physical");
+  const MAX_FILES = 5; // files per variant; the server takes at most 5
   const CHUNK = 25; // rows per POST; the server takes at most 25
   const MAX_ON_HAND = 99999;
 
@@ -135,6 +139,10 @@ const ProductsTab = (() => {
       }
       cells.push(cell(v.archived ? `${v.label} (archived)` : v.label));
       if (owner && !v.archived) {
+        r.kind = named(select(KINDS, kindOf(v)), `Kind: ${what}`);
+        cells.push(cell(r.kind));
+      } else cells.push(cell(kindText(v)));
+      if (owner && !v.archived) {
         r.price = named(el("input", { type: "text", className: "money", value: v.price == null ? "" : plainMoney(v.price, cur), placeholder: pr.price == null ? "" : plainMoney(pr.price, cur) }), `Price: ${what}`);
         r.was = named(el("input", { type: "text", className: "money", value: v.compare_at == null ? "" : plainMoney(v.compare_at, cur) }), `Was price: ${what}`);
         r.sku = named(el("input", { type: "text", className: "code", value: v.sku || "", maxLength: 64 }), `SKU: ${what}`);
@@ -170,11 +178,67 @@ const ProductsTab = (() => {
       }
       cells.push(acts);
       body.append(labelRow(heads, ...cells));
+      if (owner && !v.archived) body.append(digitalRow(r, heads.length, cur));
       if (historyOpen.has(v.key)) body.append(historyRow(data, v, heads.length));
       rows.push(r);
     }
     const table = el("table", { className: "stack edit" }, el("thead", {}, el("tr", {}, ...heads.map((h) => th(h, h === "Price" || h === "Was" ? "num" : "")))), body);
     return { rows, table };
+  }
+
+  // digitalRow holds what only a digital variant has: the name-your-price
+  // bounds and its files. It is hidden while the kind is Physical. The files are
+  // picked from the private folders of the media library; the server checks them
+  // again on save.
+  function digitalRow(r, span, cur) {
+    const { v, what } = r;
+    r.files = [...(v.files || [])];
+    r.names = {};
+    r.min = named(el("input", { type: "text", className: "money", value: v.pwyw_min == null ? "" : plainMoney(v.pwyw_min, cur) }), `Name your price, minimum: ${what}`);
+    r.suggested = named(el("input", { type: "text", className: "money", value: v.pwyw_suggested == null ? "" : plainMoney(v.pwyw_suggested, cur) }), `Name your price, suggested: ${what}`);
+    const list = el("ul", { className: "files" });
+    const picker = el("div", { className: "panel-box" });
+    picker.hidden = true;
+    const drawFiles = () => {
+      list.replaceChildren(...r.files.map((id) => el("li", {}, r.names[id] || id, " ",
+        named(button("Remove", () => { r.files = r.files.filter((x) => x !== id); drawFiles(); }), `Remove file ${r.names[id] || id}: ${what}`))));
+    };
+    const pick = () => {
+      picker.hidden = false;
+      const folder = named(el("input", { type: "text", maxLength: 61, placeholder: "Folder, e.g. /Downloads" }), `Folder: ${what}`);
+      const found = el("div");
+      const show = async (offset) => {
+        const q = { offset: String(offset) };
+        if (folder.value.trim()) q.folder = folder.value.trim();
+        const res = await run(() => api("GET", "/admin/media", null, q));
+        if (!res) return;
+        const rows = (res.items || []).map((it) => {
+          const add = named(button("Add", () => {
+            if (r.files.includes(it.id)) return;
+            if (r.files.length >= MAX_FILES) { say(`A variant takes at most ${MAX_FILES} files.`, true); return; }
+            r.files.push(it.id);
+            r.names[it.id] = it.filename;
+            drawFiles();
+          }), `Add file ${it.filename}: ${what}`);
+          return el("div", { className: "row" }, `${it.filename} `, add);
+        });
+        const kids = rows.length ? rows : [p("No private files here. Upload them to a private folder in Media.", "muted")];
+        if (res.next > 0) kids.push(named(button("Next page", () => show(res.next)), `Next page of files: ${what}`));
+        found.replaceChildren(...kids);
+      };
+      picker.replaceChildren(labelled("Folder", folder), " ", named(button("List files", () => show(0)), `List files: ${what}`), found);
+      show(0);
+    };
+    drawFiles();
+    const tr = el("tr", { className: "digital" }, el("td", { colSpan: span },
+      el("div", { className: "row" }, labelled("Name your price: minimum", r.min), labelled("suggested", r.suggested),
+        el("span", { className: "muted", textContent: "Leave the minimum empty for a fixed price." })),
+      el("div", {}, el("strong", { textContent: "Files" }), list,
+        named(button("Pick from a private folder", pick), `Pick files: ${what}`), picker)));
+    const sync = () => { tr.hidden = r.kind.value !== "digital"; };
+    r.kind.addEventListener("change", sync);
+    sync();
+    return tr;
   }
 
   function historyRow(data, v, span) {
@@ -240,18 +304,20 @@ const ProductsTab = (() => {
     }
     if (g.rows.some((r) => r.stock || r.price)) {
       out.push(el("div", { className: "row" }, named(button("Save changes", () => saveGrid(data, g.rows, cur), { className: "primary" }), `Save changes: ${pr.name}`),
-        el("span", { className: "muted", textContent: owner ? "Saves prices, codes, the at-zero rule and stock." : "Saves stock counts." })));
+        el("span", { className: "muted", textContent: owner ? "Saves prices, kinds, files, codes, the at-zero rule and stock." : "Saves stock counts." })));
     }
     panel().replaceChildren(...out);
   }
 
-  // factsText is the read-only product line: the kind (physical until the
-  // digital kinds arrive), the tax class the variants share or "Per variant", the weight.
+  // factsText is the read-only product line: the kind the variants share or
+  // "Per variant", the tax class the same way, the weight.
   function factsText(pr, live) {
+    const kinds = new Set(live.map(kindOf));
+    const kind = kinds.size > 1 ? "Per variant" : kindText({ kind: [...kinds][0] });
     const classes = new Set(live.map(taxOf));
     const tax = classes.size > 1 ? "Per variant" : taxText({ tax_class: [...classes][0] || "" });
     const weight = pr.weight_g > 0 ? `${pr.weight_g} g` : "-";
-    return `Kind Physical \u00b7 Tax class ${tax} \u00b7 Weight ${weight}`;
+    return `Kind ${kind} \u00b7 Tax class ${tax} \u00b7 Weight ${weight}`;
   }
 
   // editContent opens the content editor where the host supports it.
@@ -307,6 +373,11 @@ const ProductsTab = (() => {
           return true;
         };
         if (!field(r.price, v.price, "price", "the price") || !field(r.was, v.compare_at, "compare_at", "the was price")) return;
+        if (r.kind.value !== kindOf(v)) ch.kind = r.kind.value;
+        if (r.kind.value === "digital") {
+          if (!field(r.min, v.pwyw_min, "pwyw_min", "the minimum") || !field(r.suggested, v.pwyw_suggested, "pwyw_suggested", "the suggested amount")) return;
+          if (JSON.stringify(r.files) !== JSON.stringify(v.files || [])) ch.files = r.files;
+        }
         if (r.sku.value.trim() !== (v.sku || "")) ch.sku = r.sku.value.trim();
         if (r.tax.value !== taxOf(v)) ch.tax_class = r.tax.value;
         const os = r.oversell.value;
