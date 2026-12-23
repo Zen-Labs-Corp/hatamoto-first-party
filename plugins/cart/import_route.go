@@ -272,6 +272,7 @@ FROM import_items WHERE import_id = $1 AND batch = $2::int AND state = 'staged'`
 // serveImportGet answers GET /admin/products/import (owner): the progress of
 // the newest import and the inputs of the next batch of the run.
 func serveImportGet(r sdk.HTTPRequest) sdk.HTTPResponse {
+	sweepFor("import sweep")
 	var st struct {
 		Import    *string `json:"import"`
 		Total     int     `json:"total"`

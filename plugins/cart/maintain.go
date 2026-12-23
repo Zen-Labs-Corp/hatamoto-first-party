@@ -54,6 +54,12 @@ func maintain(budget time.Duration) {
 	if err := pruneRecovery(); err != nil {
 		logStep("recovery", err)
 	}
+	if err := applySweep(func() bool { return !now().Before(deadline) }); err != nil {
+		logStep("import apply", err)
+	}
+	if err := pruneImportItems(); err != nil {
+		logStep("import prune", err)
+	}
 	if err := refreshStale(func() bool { return !now().Before(deadline) }); err != nil {
 		logStep("collections", err)
 	}
