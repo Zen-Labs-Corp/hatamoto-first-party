@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2
+
+New sites get two sample tours, Sample tour: old town walk and Sample tour: food tasting, whose page already holds the
+Book a time widget, so a tour can be booked without a page builder step once you set its times. Tours you add yourself
+still start empty: drop Book a time on them in the builder. The Tours content type no longer requires a Summary (a kit
+can create a tour only without field values). The widget still needs your builder.island tick for event-tickets. The
+kit now needs Hatamoto with sdk ^0.36 and the kit.page-doc feature. A site set up with 0.1.0 or 0.1.1 keeps a required Summary:
+see the README, Updating an existing site, before applying 0.1.2.
+
 ## 0.1.1
 
 New sites get a live enquiry form, Private tour enquiry (name, email, phone, preferred date, group size and

@@ -3,8 +3,9 @@
 Sets a site up for a tour operator or experience host: booking by date and time with card payments,
 online cancel and change, and a week board for your departures with the `event-tickets` plugin, plus
 `reviews`, `form-alerts` and `share-buttons`, the `yuugen` theme, the Tours and Guides content
-types, 10 pages, plus the Tours and Guides lists, a private tour enquiry form and a header and a footer
-menu. It needs Hatamoto with `sdk ^0.33`. Plugin details:
+types, 10 pages and 2 sample tours, plus the Tours and Guides lists, a private tour enquiry form and a
+header and a footer menu. It needs Hatamoto with `sdk ^0.36` and the core feature `kit.page-doc` (an
+older Hatamoto refuses the kit). Plugin details:
 [event-tickets](../../plugins/event-tickets/README.md), [reviews](../../plugins/reviews/README.md),
 [form-alerts](../../plugins/form-alerts/README.md),
 [share-buttons](../../plugins/share-buttons/README.md).
@@ -14,7 +15,7 @@ menu. It needs Hatamoto with `sdk ^0.33`. Plugin details:
 - Content type **Tours** (`tour`), addressed as `/tours/<slug>`, with its list at `/tours`, and
   **Guides** (`guide`), addressed as `/guides/<slug>`, with its list at `/guides`. The `yuugen` theme
   draws both lists. The kit creates no page with those names, so the lists stay live.
-- 10 pages, plus the Tours and Guides lists:
+- 10 pages and 2 sample tours, plus the Tours and Guides lists:
   - **Home**: a hero, tour cards, your rating, guide cards, a private tours band and a "Before you
     book" band. The cards show nothing until you publish tours and guides. The home has no band with
     the next departures yet.
@@ -23,6 +24,10 @@ menu. It needs Hatamoto with `sdk ^0.33`. Plugin details:
   - About, FAQ, Meeting points and Contact, with placeholder text you replace.
   - **Booking terms**, **Cancellation policy** and **Privacy**, starter text that starts with
     "Edit before publishing".
+  - **Sample tour: old town walk** and **Sample tour: food tasting** (`/tours/sample-old-town-walk`,
+    `/tours/sample-food-tasting`): empty tours whose page already holds the **Book a time** widget.
+    Fill them in as your own tours, or set them to draft. A sample tour you delete comes back if you
+    apply the kit again. The Home tour cards show the two sample tours.
 - Header menu: Tours, Private tours, Guides, Reviews, FAQ, Book now (to `/tours`). Footer menu: About,
   Contact, Meeting points, Booking terms, Cancellation policy, Privacy. A location that already holds
   a menu is kept: add the items by hand.
@@ -30,7 +35,7 @@ menu. It needs Hatamoto with `sdk ^0.33`. Plugin details:
   and message. It is live on the Private tours page; submissions are kept 365 days, with no IP address.
 - The four plugins and the `yuugen` theme, from the registry.
 
-Not included: sample tours, guides, times, prices or photos. Prices and times come
+Not included: guides, times, prices or photos, or text on the sample tours. Prices and times come
 from what you enter in `event-tickets`.
 
 ## What the owner ticks on the review screen
@@ -39,8 +44,8 @@ from what you enter in `event-tickets`.
 - Make `yuugen` the active theme (a fresh site does this by itself).
 - `event-tickets` declares `builder.island`, which the review screen marks "Handle with care": it is
   your own tick. The camera permission for check-in is asked on the plugin's own tab. Leave
-  `builder.island` unticked and the Book a time widget shows only "Turn on JavaScript to book a
-  time". You can tick it later (see step 3).
+  `builder.island` unticked and the Book a time widget, on the sample tours too, shows only "Turn on
+  JavaScript to book a time". You can tick it later (see step 3).
 - Comments stay off: the kit does not use them.
 
 ## Permissions
@@ -67,10 +72,12 @@ stays a separate tick.
    (`review_url`), the cancellation window (`cancel_hours`, 24 is a good start) and `cancel_refund`.
    Online cancel and change stay off until you set the window. The settings `review_url`, `cancel_hours`,
    `cancel_refund` and `slot_window_days` appear in the form from event-tickets 0.7.
-3. For each tour: open the Times tab, choose "Make an entry bookable" and set its schedule. Then set the
-   price categories, the private price and the questions you want to ask (phone, pick-up, diet). Open
-   the tour in the page builder and drop the **Book a time** widget on it (and **Weekly times** if you
-   want it). The widget needs `builder.island` for `event-tickets`. If you left it unticked on the review
+3. For each tour (the two sample tours too): open the Times tab, choose "Make an entry bookable" and set
+   its schedule. Then set the
+   price categories, the private price and the questions you want to ask (phone, pick-up, diet). The
+   sample tours already hold the **Book a time** widget; a tour you add yourself starts empty: open it
+   in the page builder and drop **Book a time** on it (and **Weekly times** if you want it). The widget
+   needs `builder.island` for `event-tickets`. If you left it unticked on the review
    screen, tick `builder.island` under Settings > Plugins > Event tickets > Permissions (a later
    `hatamoto kit apply` does not grant it; `--grant event-tickets:builder.island` works only on the
    first apply). Until then the tour page shows "Turn on JavaScript to book a time". Check-in by QR
@@ -82,8 +89,8 @@ stays a separate tick.
 6. Replace the starter Booking terms, Cancellation policy (use the window from step 2) and Privacy with
    your own text. Put your licence number in the `yuugen` footer setting and your contact details on
    the Contact page.
-7. Add photos, your tours (with meeting point and price from) and your guides, and list your meeting
-   points on the Meeting points page.
+7. Add photos, a summary and the rest of each tour (with meeting point and price from), and your guides,
+   and list your meeting points on the Meeting points page.
 
 ## Data kept
 
@@ -109,6 +116,13 @@ are created, and new menu items go in by hand. Applying again changes nothing.
 
 From 0.1.0: applying creates the form Private tour enquiry, but your Private tours page is kept as it is.
 Put `[form slug="private-tour"]` on that page in place of the placeholder text.
+
+From 0.1.0 or 0.1.1: 0.1.2 adds only the two sample tours with Book a time. Your Tours content type was
+created by 0.1.0 or 0.1.1 with a required Summary, and applying never changes a content type, so applying 0.1.2 stops at
+the first sample tour with `missing properties: 'summary'`; every other page, menu and form is already
+in place by then and nothing is changed or lost. Either do not apply 0.1.2 and keep dropping Book a time
+on each tour in the builder (step 3), or first make Summary optional on the Tours content type, then
+apply.
 
 ## Apply
 
