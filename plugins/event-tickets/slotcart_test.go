@@ -253,6 +253,18 @@ func TestSlotCheckoutHoldRefusals(t *testing.T) {
 	}
 }
 
+func TestSlotCheckoutRefusesTooManyOpenHolds(t *testing.T) {
+	h := slotPayHost(t)
+	h.counts = `{"by_email":0,"hour":0,"waiting":0,"pending_by_email":2}`
+	code, m := h.checkout(t, slotCheckoutFields(nil))
+	if code != 429 || m["error"] != "holds" || m["message"] != holdsText {
+		t.Errorf("%d %v", code, m)
+	}
+	if len(h.with("INSERT INTO orders")) != 0 {
+		t.Error("a refused cart was held")
+	}
+}
+
 // A crafted POST for a time that is full never reaches the database write.
 func TestSlotCheckoutRefusesAFullTimeBeforeHolding(t *testing.T) {
 	h := slotPayHost(t)

@@ -222,7 +222,7 @@ func serveSlotCheckout(b checkoutBody, g guardedPost) sdk.HTTPResponse {
 		return *bad
 	}
 	if c.Counts.PendingByEmail >= maxPendingHolds {
-		return failReply(http.StatusTooManyRequests, tooManyError)
+		return tooManyHolds()
 	}
 	answers, bad := buyerAnswers(b.Event, b.Answers)
 	if bad != nil {
