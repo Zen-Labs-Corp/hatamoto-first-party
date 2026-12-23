@@ -1,0 +1,124 @@
+{
+  "slug": "health-history",
+  "title": "General health history",
+  "valid_months": 12,
+  "definition": {
+    "version": 1,
+    "steps": [
+      {
+        "title": "About you",
+        "fields": [
+          {
+            "type": "date",
+            "key": "birth_date",
+            "label": "Date of birth",
+            "required": true
+          },
+          {
+            "type": "phone",
+            "key": "phone",
+            "label": "Phone number",
+            "required": true
+          },
+          {
+            "type": "email",
+            "key": "email",
+            "label": "Email address"
+          },
+          {
+            "type": "address",
+            "key": "address",
+            "label": "Home address",
+            "required": true
+          }
+        ]
+      },
+      {
+        "title": "Your health",
+        "fields": [
+          {
+            "type": "yesno",
+            "key": "under_care",
+            "label": "Are you being looked after by a doctor at the moment?",
+            "more_on": "yes"
+          },
+          {
+            "type": "yesno",
+            "key": "medicines",
+            "label": "Do you take any medicines?",
+            "more_on": "yes"
+          },
+          {
+            "type": "yesno",
+            "key": "allergies",
+            "label": "Do you have any allergies?",
+            "more_on": "yes",
+            "flag_if": "yes"
+          },
+          {
+            "type": "multi",
+            "key": "history",
+            "label": "Have you had any of these? Tick all that apply.",
+            "options": [
+              "Heart problems",
+              "High blood pressure",
+              "Diabetes",
+              "Asthma",
+              "Epilepsy",
+              "Cancer",
+              "None of these"
+            ]
+          },
+          {
+            "type": "yesno",
+            "key": "pregnant",
+            "label": "Are you pregnant, or could you be?",
+            "more_on": "none"
+          },
+          {
+            "type": "number",
+            "key": "sleep_hours",
+            "label": "How many hours do you usually sleep at night?"
+          },
+          {
+            "type": "textarea",
+            "key": "other",
+            "label": "Is there anything else you would like us to know?"
+          }
+        ]
+      },
+      {
+        "title": "Consent",
+        "fields": [
+          {
+            "type": "consent",
+            "key": "consent_privacy",
+            "label": "I have read how my answers are used and kept",
+            "required": true,
+            "text": "privacy"
+          },
+          {
+            "type": "consent",
+            "key": "consent_agreement",
+            "label": "I agree to the terms of my visits",
+            "required": true,
+            "text": "agreement"
+          },
+          {
+            "type": "consent",
+            "key": "consent_news",
+            "label": "You may send me news and offers by email (optional)",
+            "text": "news"
+          },
+          {
+            "type": "signature",
+            "key": "signature",
+            "label": "Type your full name to sign",
+            "required": true,
+            "help": "Typing your name counts as your signature."
+          }
+        ]
+      }
+    ]
+  }
+}

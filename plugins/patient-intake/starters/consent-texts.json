@@ -1,0 +1,22 @@
+[
+  {
+    "key": "privacy",
+    "title": "How we use your answers",
+    "body": "[Your clinic name] will use your answers to prepare for your visit and to look after you. [Say who can read them.] [How long do you keep them?] [Say who you share them with, if anyone.] You can ask to see, correct or delete your answers: [How can they ask?]\n\n[Before you publish: have this checked by your indemnity provider or lawyer. Delete this line.]"
+  },
+  {
+    "key": "agreement",
+    "title": "Terms of your visits",
+    "body": "By signing you agree to [your clinic name]'s terms. [What happens if someone cancels late?] [What does a visit cost, and when is it paid?] [Anything else the person should know before the visit?]\n\n[Before you publish: have this checked by your indemnity provider or lawyer. Delete this line.]"
+  },
+  {
+    "key": "guardian",
+    "title": "Parent or guardian agreement",
+    "body": "I am the parent or legal guardian of the child named in this form. I have read how [your clinic name] uses the answers and I agree on the child's behalf. [Who may bring the child to a visit?]\n\n[Before you publish: have this checked by your indemnity provider or lawyer. Delete this line.]"
+  },
+  {
+    "key": "news",
+    "title": "News and offers",
+    "body": "[Your clinic name] would like to send you news and offers by email. [How often?] This is your choice: leaving it empty changes nothing about your care. You can stop at any time by [how?].\n\n[Before you publish: have this checked by your indemnity provider or lawyer. Delete this line.]"
+  }
+]

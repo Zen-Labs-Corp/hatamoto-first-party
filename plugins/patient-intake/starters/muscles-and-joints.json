@@ -1,0 +1,124 @@
+{
+  "slug": "muscles-and-joints",
+  "title": "Muscles and joints",
+  "valid_months": 12,
+  "definition": {
+    "version": 1,
+    "steps": [
+      {
+        "title": "About you",
+        "fields": [
+          {
+            "type": "date",
+            "key": "birth_date",
+            "label": "Date of birth",
+            "required": true
+          },
+          {
+            "type": "phone",
+            "key": "phone",
+            "label": "Phone number",
+            "required": true
+          },
+          {
+            "type": "email",
+            "key": "email",
+            "label": "Email address"
+          },
+          {
+            "type": "address",
+            "key": "address",
+            "label": "Home address",
+            "required": true
+          }
+        ]
+      },
+      {
+        "title": "Your problem",
+        "fields": [
+          {
+            "type": "text",
+            "key": "problem_where",
+            "label": "Where is the problem?",
+            "required": true
+          },
+          {
+            "type": "scale",
+            "key": "pain_today",
+            "label": "Pain today, 0 to 10",
+            "buckets": [
+              "0",
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+              "6",
+              "7",
+              "8",
+              "9",
+              "10"
+            ]
+          },
+          {
+            "type": "choice",
+            "key": "started",
+            "label": "When did it start?",
+            "options": [
+              "Today",
+              "This week",
+              "This month",
+              "In the last 6 months",
+              "Over 6 months ago",
+              "Over a year ago"
+            ]
+          },
+          {
+            "type": "yesno",
+            "key": "numbness",
+            "label": "Do you have any numbness or tingling?",
+            "more_on": "yes",
+            "flag_if": "yes"
+          },
+          {
+            "type": "textarea",
+            "key": "goal",
+            "label": "What would you like to be able to do again?"
+          }
+        ]
+      },
+      {
+        "title": "Consent",
+        "fields": [
+          {
+            "type": "consent",
+            "key": "consent_privacy",
+            "label": "I have read how my answers are used and kept",
+            "required": true,
+            "text": "privacy"
+          },
+          {
+            "type": "consent",
+            "key": "consent_agreement",
+            "label": "I agree to the terms of my visits",
+            "required": true,
+            "text": "agreement"
+          },
+          {
+            "type": "consent",
+            "key": "consent_news",
+            "label": "You may send me news and offers by email (optional)",
+            "text": "news"
+          },
+          {
+            "type": "signature",
+            "key": "signature",
+            "label": "Type your full name to sign",
+            "required": true,
+            "help": "Typing your name counts as your signature."
+          }
+        ]
+      }
+    ]
+  }
+}

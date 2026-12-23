@@ -1,0 +1,135 @@
+{
+  "slug": "dental-history",
+  "title": "Dental history",
+  "valid_months": 12,
+  "definition": {
+    "version": 1,
+    "steps": [
+      {
+        "title": "About you",
+        "fields": [
+          {
+            "type": "date",
+            "key": "birth_date",
+            "label": "Date of birth",
+            "required": true
+          },
+          {
+            "type": "phone",
+            "key": "phone",
+            "label": "Phone number",
+            "required": true
+          },
+          {
+            "type": "email",
+            "key": "email",
+            "label": "Email address"
+          },
+          {
+            "type": "address",
+            "key": "address",
+            "label": "Home address",
+            "required": true
+          }
+        ]
+      },
+      {
+        "title": "Your teeth",
+        "fields": [
+          {
+            "type": "date",
+            "key": "last_visit",
+            "label": "When did you last see a dentist?"
+          },
+          {
+            "type": "choice",
+            "key": "brushing",
+            "label": "How often do you brush your teeth?",
+            "options": [
+              "More than twice a day",
+              "Twice a day",
+              "Once a day",
+              "Less than once a day"
+            ]
+          },
+          {
+            "type": "multi",
+            "key": "concerns",
+            "label": "What brings you in? Tick all that apply.",
+            "options": [
+              "Check-up",
+              "Pain",
+              "Bleeding gums",
+              "Sensitive teeth",
+              "Appearance",
+              "Something else"
+            ]
+          },
+          {
+            "type": "yesno",
+            "key": "pain_now",
+            "label": "Do you have pain in your mouth today?",
+            "more_on": "yes",
+            "flag_if": "yes"
+          },
+          {
+            "type": "scale",
+            "key": "worry",
+            "label": "How worried do you feel about the visit?",
+            "buckets": [
+              "Not at all",
+              "A little",
+              "Quite a lot",
+              "Very much"
+            ]
+          },
+          {
+            "type": "yesno",
+            "key": "allergies",
+            "label": "Do you have any allergies?",
+            "more_on": "yes",
+            "flag_if": "yes"
+          },
+          {
+            "type": "yesno",
+            "key": "medicines",
+            "label": "Do you take any medicines?",
+            "more_on": "yes"
+          }
+        ]
+      },
+      {
+        "title": "Consent",
+        "fields": [
+          {
+            "type": "consent",
+            "key": "consent_privacy",
+            "label": "I have read how my answers are used and kept",
+            "required": true,
+            "text": "privacy"
+          },
+          {
+            "type": "consent",
+            "key": "consent_agreement",
+            "label": "I agree to the terms of my visits",
+            "required": true,
+            "text": "agreement"
+          },
+          {
+            "type": "consent",
+            "key": "consent_news",
+            "label": "You may send me news and offers by email (optional)",
+            "text": "news"
+          },
+          {
+            "type": "signature",
+            "key": "signature",
+            "label": "Type your full name to sign",
+            "required": true,
+            "help": "Typing your name counts as your signature."
+          }
+        ]
+      }
+    ]
+  }
+}
