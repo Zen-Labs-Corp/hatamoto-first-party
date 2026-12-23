@@ -70,7 +70,7 @@ func readFile(t *testing.T, name string) string {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "service-booking" || m.Version != "0.1.1" {
+	if m.Name != "service-booking" || m.Version != "0.2.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	got := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+\.\d+\.\d+)`).FindStringSubmatch(readFile(t, "go.mod"))
