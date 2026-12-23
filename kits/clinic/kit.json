@@ -422,6 +422,237 @@
       ]
     },
     {
+      "slug": "new-patients",
+      "name": "New patients",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "What to expect at your first visit",
+            "body": "<p>How long is a first visit? What should a patient bring? Who will they see? [Your answers]. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Before you come",
+            "body": "<p>After you book we email a link to your health form. Please fill it in before your visit.</p><p><a href=\"/appointments\">Book an appointment</a> or see our <a href=\"/fees\">fees</a>.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "fees",
+      "name": "Fees",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Our fees",
+            "body": "<table><thead><tr><th>Treatment</th><th>Length</th><th>Price</th></tr></thead><tbody><tr><td>[Treatment]</td><td>[length]</td><td>[price]</td></tr><tr><td>[Treatment]</td><td>[length]</td><td>[price]</td></tr></tbody></table><p>Insurers we work with: [insurers you work with]. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Deposits and paying at the clinic",
+            "body": "<p>Do you take a deposit when a patient books online? Can a patient pay at the clinic instead? [Your answers]. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "video-appointments",
+      "name": "Video appointments",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "How video appointments work",
+            "body": "<p>The video link comes in your confirmation email. Open it at the time of your appointment. Which device and browser work? [Your answer]</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Which treatments can be done by video",
+            "body": "<p>[which treatments can be done by video] Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "visit",
+      "name": "Visit us",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Find us",
+            "body": "<p>Address: [address]. Opening hours: [hours]. Parking: [parking]. Step-free access: [step-free access]. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "name": "About",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "About [Your clinic]",
+            "body": "<p>Who are you, when did you start and what do you care about? [Your story] Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "faq",
+      "name": "FAQ",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Frequently asked questions",
+            "body": "<p><strong>How do I book?</strong><br>[Your answer]</p><p><strong>Can I change or cancel an appointment?</strong><br>[Your answer]</p><p><strong>Do I need a referral?</strong><br>[Your answer]</p><p><strong>Can I bring someone with me?</strong><br>[Your answer]</p><p>Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "policies",
+      "name": "Policies",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Cancellation",
+            "body": "<p>How much notice do you need? What happens to a deposit? [...] Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Deposits",
+            "body": "<p>When is a deposit taken and when is it returned? [...] Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Late arrival",
+            "body": "<p>What happens if a patient arrives late? [...] Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Children and guardians",
+            "body": "<p>From what age may a patient come alone? When must a guardian come? [...] Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Complaints",
+            "body": "<p>Who handles a complaint, how, and how fast? [...] Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "privacy",
+      "name": "Privacy",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Who we are",
+            "body": "<p>[Your clinic], [address], [contact for privacy questions].</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "What we collect",
+            "body": "<p>What do you collect when someone books, fills in a form or writes to you? [...]</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Why we may hold health details",
+            "body": "<p>Why we may hold health details: [the legal basis that applies to you]</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "How long we keep forms",
+            "body": "<p>How long we keep forms: [...]</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Who reads your forms",
+            "body": "<p>Who reads your forms: [...]</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Your rights",
+            "body": "<p>Your rights: [...]</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Check this page",
+            "body": "<p>Have this page checked for your country and profession before you publish it.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "schema": "page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Contact us",
+            "body": "<p>Phone: [phone]. Email: [email]. Address: [address]. Hours: [hours]. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Send us a message",
+            "body": "<p>[form slug=\"contact\"]</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Health details",
+            "body": "<p>Please do not send health details through this form.</p>"
+          }
+        }
+      ]
+    },
+    {
       "slug": "appointments",
       "name": "Book an appointment",
       "schema": "service-booking-page",
@@ -552,7 +783,76 @@
       ]
     }
   ],
-  "menus": [],
+  "menus": [
+    {
+      "location": "header",
+      "name": "Header",
+      "items": [
+        {
+          "label": "Treatments",
+          "url": "/treatments"
+        },
+        {
+          "label": "Conditions",
+          "url": "/conditions"
+        },
+        {
+          "label": "Practitioners",
+          "url": "/practitioners"
+        },
+        {
+          "label": "New patients",
+          "url": "/new-patients"
+        },
+        {
+          "label": "Fees",
+          "url": "/fees"
+        },
+        {
+          "label": "Book",
+          "url": "/appointments"
+        }
+      ]
+    },
+    {
+      "location": "footer",
+      "name": "Footer",
+      "items": [
+        {
+          "label": "Visit us",
+          "url": "/visit"
+        },
+        {
+          "label": "Video appointments",
+          "url": "/video-appointments"
+        },
+        {
+          "label": "Policies",
+          "url": "/policies"
+        },
+        {
+          "label": "FAQ",
+          "url": "/faq"
+        },
+        {
+          "label": "Privacy",
+          "url": "/privacy"
+        },
+        {
+          "label": "Contact",
+          "url": "/contact"
+        },
+        {
+          "label": "Manage my booking",
+          "url": "/my-appointment"
+        },
+        {
+          "label": "About",
+          "url": "/about"
+        }
+      ]
+    }
+  ],
   "switches": {
     "homepage": "home"
   }
