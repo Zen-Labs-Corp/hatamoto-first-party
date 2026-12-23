@@ -103,6 +103,31 @@
     { "method": "POST", "path": "/admin/products/import" },
     { "method": "GET", "path": "/admin/products/import" }
   ],
+  "runs": [
+    {
+      "name": "import_products",
+      "title": "Import products (start it from the Products tab)",
+      "inputs": [
+        { "name": "payload", "label": "Prepared by the Products tab", "type": "text", "required": true },
+        { "name": "payload_2", "label": "Continued (filled in by the Products tab)", "type": "text" },
+        { "name": "payload_3", "label": "Continued (filled in by the Products tab)", "type": "text" },
+        { "name": "payload_4", "label": "Continued (filled in by the Products tab)", "type": "text" },
+        { "name": "payload_5", "label": "Continued (filled in by the Products tab)", "type": "text" },
+        { "name": "payload_6", "label": "Continued (filled in by the Products tab)", "type": "text" },
+        { "name": "payload_7", "label": "Continued (filled in by the Products tab)", "type": "text" },
+        { "name": "payload_8", "label": "Continued (filled in by the Products tab)", "type": "text" },
+        { "name": "payload_9", "label": "Continued (filled in by the Products tab)", "type": "text" },
+        { "name": "payload_10", "label": "Continued (filled in by the Products tab)", "type": "text" },
+        { "name": "payload_11", "label": "Continued (filled in by the Products tab)", "type": "text" },
+        { "name": "payload_12", "label": "Continued (filled in by the Products tab)", "type": "text" },
+        { "name": "payload_13", "label": "Continued (filled in by the Products tab)", "type": "text" },
+        { "name": "payload_14", "label": "Continued (filled in by the Products tab)", "type": "text" },
+        { "name": "payload_15", "label": "Continued (filled in by the Products tab)", "type": "text" },
+        { "name": "status", "label": "New products are", "type": "select", "options": ["published", "draft"] }
+      ],
+      "stages": ["fetch", "transform"]
+    }
+  ],
   "cron": [
     { "name": "maintain", "every": "5m" },
     { "name": "mail", "every": "5m" },

@@ -22,6 +22,9 @@ func filterBuilderDataExport() int32 { return guest.Run(sdk.BuilderData.Export()
 //go:wasmexport func_availability
 func funcAvailabilityExport() int32 { return guest.Run(guest.FuncExport("availability")) }
 
+//go:wasmexport on_run_step
+func onRunStepExport() int32 { return guest.Run(sdk.RunStepExport) }
+
 //go:wasmexport http_handle
 func httpHandle() int32 { return guest.Run(guest.HTTPExport) }
 
