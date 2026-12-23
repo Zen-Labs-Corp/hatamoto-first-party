@@ -37,6 +37,7 @@ var adminRoutes = []adminRoute{
 	{"GET", "/admin/orders.csv", true, serveOrdersCSV},
 	{"GET", "/admin/stock", false, serveStock},
 	{"POST", "/admin/stock", false, serveStockPost},
+	{"GET", routeAdminStockCSV, true, serveStockCSV},
 	{"GET", "/admin/zones", true, serveZones},
 	{"POST", "/admin/zones", true, serveZonesPost},
 	{"GET", "/admin/pickups", true, servePickups},

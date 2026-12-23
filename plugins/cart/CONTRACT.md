@@ -714,6 +714,7 @@ New tabs of the admin page (section 9 `ui`): Products, Collections, Discounts, T
 | `POST /admin/gift-cards` | owner | 0.3 | cart-giftcards | issue, disable |
 | `GET /admin/reports` | owner | 0.3 | cart-reports-import | |
 | `GET /admin/reports.csv` | owner | 0.3 | cart-reports-import | |
+| `GET /admin/stock.csv` | owner | 0.3 | cart-reports-import | stock list as a file: product, variant, sku, on hand, reserved, available, cost, value |
 
 ## 28. Settings keys 0.2 to 0.4
 
