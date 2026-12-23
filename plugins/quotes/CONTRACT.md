@@ -81,3 +81,63 @@ Routes live under `/p/quotes/`. Every form post works without JavaScript and ans
 | status edges | `new` to `quoted` to `accepted` to `done`; `new` or `quoted` to `lost`; `quoted` to `quoted` (a new version); `accepted` to `lost` only by the owner, with a reason (a refund happens outside the plugin) | scaffold | an expired quote moves its request to `lost` with reason "expired" |
 
 The route list is closed by the scaffold; additions are additive.
+
+## 7. Settings keys (`settings_schema`)
+
+Every key has a default that works without editing, because a kit cannot set plugin settings. Money is in integer minor units, tax in basis points. Write-only secrets are never echoed. There is no `business_type` key: the owner sets Business type and Areas served in Settings > Business.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `request_forms` | list of `{form: <slug>, map: {role: field_id}}`; default `quote-request` and `callback` | scaffold | roles `name`, `email`, `phone`, `postcode`, `service`, `message`, `urgency`, `consent`, `photos` (a list of field ids); unmapped fields are shown as label/value, never parsed |
+| mapping roles added later | `date`, `units`, `resource`, `budget` | venue (later part) | additive roles; no role is renamed (section 18) |
+| `notify_email` | empty | scaffold | owner notices; empty turns them off and shows an admin warning |
+| `currency` | `EUR` | builder | ISO 4217 |
+| `tax_rate_bp` | `0` | builder | 0 to 10000; 0 means no tax line |
+| `prices_include_tax` | `false` | builder | |
+| `deposit_rule` | `percent` | builder | `none`, `fixed` or `percent` |
+| `deposit_percent` | `20` | builder | |
+| `deposit_fixed_minor` | `0` | builder | |
+| `valid_days` | `30` | builder | |
+| `follow_up_days` | `[3, 7]` | client | days after sending |
+| `quote_prefix` | `Q-` | builder | |
+| `quote_terms` | empty text | builder | |
+| `cancellation_notice` | empty text | builder | empty hides the notice |
+| `early_start_request` | `false` | client | |
+| `review_request` | `true` | aftercare | |
+| `review_link` | empty URL | aftercare | empty means no review mail |
+| `no_match_url` | `/contact` | areas | the "no" result of the coverage check links here |
+| `stripe_secret_key` | empty, `writeOnly` | client | |
+| `stripe_webhook_secret` | empty, `writeOnly` | client | |
+| `retention_open_months` | `12` | aftercare | open and lost requests |
+| `retention_accepted_years` | `6` | aftercare | accepted requests and their quotes |
+
+## 8. Migrations and tables
+
+Tables live in schema `plugin_quotes` without a prefix; the schema isolates them.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `001_requests.sql` | `customers`, `requests`, `request_events` | scaffold | unique `(form_id, submission_id)` on `requests`; `requests` keep `submission_id` and `photo_count` only (photos stay in core forms) |
+| `002_quotes.sql` | `quotes`, `quote_versions`, `quote_lines` | builder | unique `(quote_id, version)` on `quote_versions` |
+| `003_acceptance.sql` | `acceptances`, `payments`, `webhook_events`, `followups` | client | unique `event_id` on `webhook_events` |
+| `004_aftercare.sql` | `review_requests` | aftercare | |
+| quote link token | 32 random bytes, base64url, stored as SHA-256 only | builder | one per quote; survives new versions; viewing works until retention purges the quote; accept and checkout only on the current version before `valid_until`; the owner can revoke (a new token on the next send) |
+| version hash | SHA-256 over the canonical JSON of the frozen version | builder | lines, optional flags, tax, deposit rule, `valid_until`, terms, notice text; stored on the version and on the acceptance |
+
+## 9. Cron
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `maintain` | every 1h | client | follow-ups and expiry |
+| `purge` | every 24h | aftercare | retention (section 7) |
+| hook timeouts | as `plugins/stay-booking/plugin.json` | scaffold | |
+
+## 10. Hooks
+
+All hooks fail open: a hook never fails a render or a request because of its own settings or a host error.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `form.submitted` | intake for the forms in `request_forms` | scaffold | spam submissions never arrive; file fields are references `{id, name, size, type}` |
+| `render.page` | `/quote` and `/coverage` | client (quote), areas (coverage) | |
+| `jsonld.enrich` | `service-area` entity nodes only | areas | section 17 |
