@@ -27,7 +27,7 @@ const STRINGS = {
   lineDesc: "Description", lineQty: "Qty", lineUnit: "Unit", linePrice: "Price", lineOptional: "Optional", lineTicked: "Included",
   addLine: "+ Add line", removeLine: "Remove", maxLines: "A quote has at most 50 lines.",
   depositLabel: "Deposit", depositSettings: "As in Settings", depositNone: "No deposit", depositFixed: "Fixed amount", depositPercent: "Percent of total",
-  summary: (tax, incl, dep) => `Tax ${tax}${incl ? " (included)" : ""} · ${dep}`,
+  summary: (tax, incl, dep) => (tax ? `Tax ${tax}${incl ? " (included)" : ""} · ${dep}` : dep),
   depositText: { none: () => "No deposit", fixed: (a) => `Deposit ${a}`, percent: (p) => `Deposit ${p}%` },
   subtotal: "Subtotal", tax: "Tax", total: "Total", depositDue: "Deposit due",
   extrasNote: (a) => `(optional extras not ticked: ${a})`, unsavedTotals: "Unsaved changes: save to update the totals.",
@@ -431,8 +431,8 @@ function paintQuote(box) {
   parts.push(el("div", { className: "row" }, add));
 
   parts.push(depositRow(doc, draft, touch, box));
-  parts.push(p(STRINGS.summary(percentText(doc.defaults.tax_rate_bp), doc.defaults.prices_include_tax, depositSummary(doc, draft)), "muted"));
-  parts.push(totalsBlock(doc, doc.draft ? doc.draft.totals : null));
+  parts.push(p(STRINGS.summary(doc.defaults.tax_rate_bp > 0 ? percentText(doc.defaults.tax_rate_bp) : "", doc.defaults.prices_include_tax, depositSummary(doc, draft)), "muted"));
+  parts.push(totalsBlock(doc, doc.draft ? doc.draft.totals : null, doc.defaults.tax_rate_bp));
   if (qs.dirty) parts.push(p(STRINGS.unsavedTotals, "muted"));
   parts.push(quoteButtons(box));
   parts.push(sentList(doc));
@@ -472,10 +472,11 @@ function depositRow(doc, d, touch, box) {
   return row;
 }
 
-function totalsBlock(doc, t) {
+function totalsBlock(doc, t, taxBP) {
   if (!t) return p("");
   const cur = doc.currency;
-  const rows = [[STRINGS.subtotal, t.subtotal_minor], [STRINGS.tax, t.tax_minor], [STRINGS.total, t.total_minor], [STRINGS.depositDue, t.deposit_minor]];
+  const rows = [[STRINGS.subtotal, t.subtotal_minor], [STRINGS.tax, t.tax_minor], [STRINGS.total, t.total_minor], [STRINGS.depositDue, t.deposit_minor]]
+    .filter(([label]) => taxBP > 0 || label !== STRINGS.tax);
   const table = el("table", { className: "totals" }, el("tbody", {}, ...rows.map(([label, minor]) => el("tr", {}, td(label), td(formatMoney(minor, cur), "num")))));
   const out = [table];
   if (t.extras_minor > 0) out.push(p(STRINGS.extrasNote(formatMoney(t.extras_minor, cur)), "muted"));
@@ -550,7 +551,7 @@ function openPreview(box) {
     el("h2", { textContent: STRINGS.previewTitle(doc.ref, doc.draft ? 0 : v.version) }),
     p(STRINGS.previewNote, "muted"),
     el("table", {}, el("tbody", {}, ...included.map(row))),
-    totalsBlock({ currency: cur }, totals),
+    totalsBlock({ currency: cur }, totals, doc.draft ? doc.defaults.tax_rate_bp : v.tax_rate_bp),
   ];
   if (extras.length) out.push(el("h3", { textContent: STRINGS.previewExtras }), el("table", {}, el("tbody", {}, ...extras.map(row))));
   const terms = doc.draft ? "" : v.terms;
