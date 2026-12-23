@@ -309,6 +309,24 @@ The builder routes of section 7 (`GET forms` to `POST consent-texts`) ship with 
 | `more_on` values | `yes`, `no`, `none` | scaffold | as section 16 |
 | cron `upkeep` | stub | scaffold | declared now; jobs per section 11 |
 
+## 23. Fill additions
+
+What the fill part settles on top of sections 6, 11, 13 and 17. `POST /unchanged` stays a section 6 name but is not served or declared yet.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `POST /unchanged`, `pti_unchanged` | deferred to the link part | link | "anything changed?" needs the returning-person match; the manifest does not declare the route in fill |
+| `GET /start` query | `?f=<slug>` in fill; `?v=&d=` for a link | fill | `?f=` is a site start, `?v=&d=` is a booking link (section 17) |
+| `intake_cta` | the button renders for any `form` slug | fill | `/start` shows "This form is not open" for a form that is not live or has no `site_start` |
+| `notify_email` empty | no staff notice | fill | the host gives no admin email to fall back on |
+| staff notice body | text pointing to Forms in the site admin | fill | no URL, no answers |
+| `step` query | `N`, `Ns`, `Ne`, `Nbig`, `Nbusy` | fill | step N; saved; errors shown; step too large; save busy |
+| post names | `a.<key>`, `m.<key>`, `_name`, `_sign` | fill | answer, more-detail answer, the person name, the typed signature |
+| site starts | at most 300 per hour | fill | over the limit shows the same friendly page |
+| cron `upkeep` | 4 of the 6 jobs | fill | mail queue, drafts past `draft_until`, links past `expires_at`, people with nothing left |
+| site start person | one person per start, not merged | fill | merging is the link part's returning-person match |
+| guardian rule | reads the field `birth_date` | fill | a signer under `guardian_age` signs as guardian |
+
 ## Appendix: intake-page schema
 
 ```json

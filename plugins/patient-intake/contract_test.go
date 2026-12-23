@@ -108,7 +108,8 @@ func TestContractNames(t *testing.T) {
 
 // TestContractRoutes: every manifest route is a row of section 7 or 22 with the
 // same access, every scaffold row and the nine builder rows are in the manifest,
-// and no route is public.
+// the public routes are section 6 rows declared public without roles, and
+// POST /unchanged stays out of the manifest while section 23 defers it.
 func TestContractRoutes(t *testing.T) {
 	access := map[string]string{}
 	scaffold := map[string]bool{}
@@ -132,12 +133,23 @@ func TestContractRoutes(t *testing.T) {
 	if builder != 9 {
 		t.Fatalf("%d fill builder rows in section 7, want 9", builder)
 	}
+	public := map[string]bool{}
+	for _, r := range contractRows(contractSection(t, "6")) {
+		if key, ok := routeKey(r[0]); ok {
+			public[key] = true
+		}
+	}
 	got := map[string]bool{}
 	for _, r := range loadManifest(t).Routes {
 		key := r.Method + " " + strings.TrimPrefix(r.Path, "/admin/")
 		got[key] = true
 		if r.Public {
-			t.Errorf("%s is public", key)
+			pk := r.Method + " " + r.Path
+			if !public[pk] || len(r.Roles) != 0 {
+				t.Errorf("%s is public but not a section 6 row, or has roles", pk)
+			}
+			delete(public, pk)
+			continue
 		}
 		switch a, ok := access[key]; {
 		case !ok || !strings.HasPrefix(r.Path, "/admin/"):
@@ -154,6 +166,21 @@ func TestContractRoutes(t *testing.T) {
 		if !got[key] {
 			t.Errorf("plugin.json lacks %s", key)
 		}
+	}
+	deferred := false
+	for _, r := range contractRows(contractSection(t, "23")) {
+		deferred = deferred || strings.HasPrefix(unquote(r[0]), "POST /unchanged")
+	}
+	if !deferred {
+		t.Error("section 23 has no POST /unchanged row")
+	}
+	for _, key := range []string{"GET /start", "POST /step", "POST /sign"} {
+		if !got[key] || got[key] && public[key] {
+			t.Errorf("section 6 row %s is not declared public in plugin.json", key)
+		}
+	}
+	if got["POST /unchanged"] {
+		t.Error("plugin.json declares POST /unchanged, which section 23 defers")
 	}
 }
 
