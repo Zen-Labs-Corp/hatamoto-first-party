@@ -582,11 +582,16 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `orders.digital_consent_at` | timestamptz | 0.3 | cart-digital | the digital content consent tick |
 | `cart_lines.pwyw` | bigint, minor units | 0.3 | cart-digital | the buyer's amount of a pay what you want line; NULL is the variant price; added by `011_downloads.sql` |
 | `orders.method` | adds `digital` | 0.3 | cart-digital | an order of digital lines only; 011 replaces the 002 CHECK |
-| `012_gift_cards.sql` | `gift_cards`, `gift_card_moves`, `gift_card_fails`, `orders.giftcard_total` | 0.3 | cart-giftcards | |
-| `gift_cards` columns | `id`, `code_hash`, `last4`, `initial`, `balance`, `currency`, `order_id`, `actor`, `recipient_email`, `message`, `send_at`, `sent_at`, `expires_at`, `disabled_at` | 0.3 | cart-giftcards | `code_hash` sha-256 of the normalised code, the code is never stored; `order_id` NULL and `actor` set when staff issue it; `expires_at` NULL is never |
-| `gift_card_moves` columns | `card_id`, `order_id`, `delta`, `at` | 0.3 | cart-giftcards | |
+| `012_gift_cards.sql` | `gift_cards`, `gift_card_moves`, `gift_card_fails`, `orders.giftcard_total`, `orders.giftcard_id`, `carts.giftcard_id`, `cart_lines.gc_email`, `cart_lines.gc_message`, `cart_lines.gc_send_on` | 0.3 | cart-giftcards | |
+| `gift_cards` columns | `id`, `code_hash`, `last4`, `initial`, `balance`, `currency`, `order_id`, `pos`, `actor`, `recipient_email`, `message`, `send_at`, `sent_at`, `expires_at`, `disabled_at`, `created_at` | 0.3 | cart-giftcards | `code_hash` sha-256 of the normalised code, the code is never stored, and it is NULL until the code is handed out (sent, or shown once to the owner who issued it); a card of an order is inactive (balance 0, no `sale` or `issue` move) until the order is paid; `order_id` and `pos` NULL and `actor` set when staff issue it; `expires_at` NULL is never |
+| `gift_card_moves` columns | `id`, `card_id`, `order_id`, `delta`, `reason`, `at` | 0.3 | cart-giftcards | `reason` is `sale`, `issue`, `spend`, `release` or `refund` |
 | `gift_card_fails` columns | `scope`, `hour`, `n` | 0.3 | cart-giftcards | the gift card guard counters: `scope` is `cart:<cart cookie id>` or `all`, `hour` the UTC hour; `all` only feeds the alarm and never blocks a lookup; rows older than 2 hours are deleted by `maintain` |
 | `orders.giftcard_total` | minor units | 0.3 | cart-giftcards | |
+| `orders.giftcard_id` | bigint | 0.3 | cart-giftcards | the card that pays part of the order; NULL when none |
+| `carts.giftcard_id` | bigint | 0.3 | cart-giftcards | the card applied to the cart; NULL when none |
+| `cart_lines.gc_email` | text | 0.3 | cart-giftcards | the recipient address of a gift card line |
+| `cart_lines.gc_message` | text | 0.3 | cart-giftcards | the message of a gift card line |
+| `cart_lines.gc_send_on` | date | 0.3 | cart-giftcards | the send date of a gift card line; NULL sends at payment |
 | `gift card code` | 16 characters of Crockford base32 (`0-9` and `A-Z` without `I`, `L`, `O`, `U`), 80 bits, shown in groups of 4 | 0.3 | cart-giftcards | generated from the host random source; read as upper case with spaces and dashes dropped; `code_hash` is the sha-256 of those 16 characters |
 | `max_gift_fails_cart` | 5 | 0.3 | cart-giftcards | a code limit: failed codes per cart cookie per hour |
 | `max_gift_fails_all` | 200 | 0.3 | cart-giftcards | an alarm threshold, not a limit: failed codes for the whole site per hour; past it the plugin logs a warning and sends `owner_gift_card_alarm` to `owner_email` at most once per hour; the global counter never blocks a lookup, so one client cannot lock out other buyers |

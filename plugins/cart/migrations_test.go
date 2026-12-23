@@ -98,8 +98,8 @@ func migrationText(t *testing.T) string {
 
 func TestCatalogueTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
-	if len(files) != 11 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/005_variants.sql" || files[5] != "migrations/006_collections.sql" || files[6] != "migrations/007_discounts.sql" || files[7] != "migrations/008_tax_rates.sql" || files[8] != "migrations/009_orders_v2.sql" || files[9] != "migrations/010_mail_texts.sql" || files[10] != "migrations/011_downloads.sql" {
-		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql, 005_variants.sql, 006_collections.sql, 007_discounts.sql, 008_tax_rates.sql, 009_orders_v2.sql, 010_mail_texts.sql and 011_downloads.sql", files)
+	if len(files) != 12 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/005_variants.sql" || files[5] != "migrations/006_collections.sql" || files[6] != "migrations/007_discounts.sql" || files[7] != "migrations/008_tax_rates.sql" || files[8] != "migrations/009_orders_v2.sql" || files[9] != "migrations/010_mail_texts.sql" || files[10] != "migrations/011_downloads.sql" || files[11] != "migrations/012_gift_cards.sql" {
+		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql, 005_variants.sql, 006_collections.sql, 007_discounts.sql, 008_tax_rates.sql, 009_orders_v2.sql, 010_mail_texts.sql, 011_downloads.sql and 012_gift_cards.sql", files)
 	}
 	text := migrationText(t)
 	for _, want := range []string{
@@ -322,6 +322,33 @@ func TestDownloadsMigration(t *testing.T) {
 		if strings.Contains(body, no) {
 			t.Errorf("011_downloads.sql must not contain %q", no)
 		}
+	}
+}
+
+func TestGiftCardsMigration(t *testing.T) {
+	raw, err := os.ReadFile("migrations/012_gift_cards.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, want := range []string{
+		"CREATE TABLE gift_cards", "code_hash text UNIQUE", "CHECK (balance >= 0 AND balance <= initial)",
+		"CREATE TABLE gift_card_moves", "CREATE TABLE gift_card_fails",
+		"orders ADD COLUMN giftcard_total", "orders ADD COLUMN giftcard_id", "carts ADD COLUMN giftcard_id",
+		"cart_lines ADD COLUMN gc_email", "cart_lines ADD COLUMN gc_message", "cart_lines ADD COLUMN gc_send_on",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("012_gift_cards.sql lacks %q", want)
+		}
+	}
+	body := strings.ToLower(sqlLiteral.ReplaceAllString(sqlLineComment.ReplaceAllString(text, ""), "''"))
+	for _, no := range []string{"drop table", "drop column", "code text", "create function", "create trigger", "create extension"} {
+		if strings.Contains(body, no) {
+			t.Errorf("012_gift_cards.sql must not contain %q", no)
+		}
+	}
+	if strings.Contains(body, "orders (id) on delete cascade") {
+		t.Error("a gift card must outlive its order")
 	}
 }
 
