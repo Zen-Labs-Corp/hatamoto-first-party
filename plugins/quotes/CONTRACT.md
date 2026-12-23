@@ -1,0 +1,396 @@
+# Quotes contract
+
+Canonical names for quotes, service-booking-visits, hearth and the trades kit. Later releases may append; never rename or renumber.
+
+The Phase/owner column names the part that ships each item: `scaffold`, `builder`, `client`, `areas`, `aftercare` (quotes), `visits` (service-booking), `hearth` (theme), `kit` (kit).
+
+## 1. Plugin
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `name` | `quotes` | scaffold | manifest `name`, folder, route prefix `/p/quotes/` |
+| DB schema | `plugin_quotes` | scaffold | one schema per plugin; tables inside carry no prefix (section 8) |
+| version | `0.1.0` | scaffold | the plugin's own semver |
+| `sdk` | `^0.30` | scaffold | the lowest range that serves `page_paths`, `forms.read` file refs and `settings`; `plugin.json` `sdk` matches the `hatamoto.dev/sdk` version in `go.mod`. The admin link is feature-detected with `typeof hatamoto.openAdmin === "function"`, so there is no `^0.32` floor |
+| description | "Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests." | scaffold | at most 200 characters; no `"`, backslash, pipe or `&` |
+| neutral words | requests, customers, quotes, versions, lines, areas, visits | all | every name the plugin owns (table, route, setting, section, template) uses these words; no word that names a line of work |
+| distribution | listed in the public registry | kit | |
+
+## 2. Permissions
+
+All plain; nothing is Handle with care. The scaffold declares every permission, `allowed_hosts` and `request_headers`, so the install review does not change between 0.1.0 parts (adding one later needs a re-grant); the code that uses them arrives with the later parts. There is no `kv` (the database holds everything) and no `site.scripts`.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `db` | own tables in `plugin_quotes` | scaffold | |
+| `forms.read` | receive `form.submitted` for the forms named in `request_forms` | scaffold | file fields arrive as references, never as files |
+| `entities.read` | service names and `service-area` entries | scaffold | coverage check and the service list on a request |
+| `mail.send` | quote links, follow-ups, owner notices, review request | scaffold | |
+| `http.fetch` | Stripe Checkout sessions, only the host in section 3 | scaffold | |
+| `settings` | the keys in section 7 | scaffold | |
+| `log` | operational log lines, never a secret or a link token | scaffold | |
+
+## 3. `allowed_hosts` and `request_headers`
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `allowed_hosts` | `["api.stripe.com"]` | scaffold | Checkout session create and retrieve |
+| `request_headers` | `["stripe-signature"]` | scaffold | the only header the webhook route reads |
+| `redirect_hosts` | none | client | no route sends a visitor to another site; Checkout is reached by a link on the same-site `/quote` page (section 5), as `plugins/service-booking/CONTRACT.md` section 14 does, so `sdk` stays `^0.30` |
+
+## 4. Page paths and kit pages
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `page_paths` | `/quote`, `/coverage` | scaffold | exact paths; a locale-prefixed copy is not covered |
+| `page_query` on `/quote` | `t` (quote link token), `v` (printable version), `s` (state: `pay`, `nopay` and the Checkout return states) | client | |
+| `page_query` on `/coverage` | `postcode` | areas | |
+| kit page `quote` | title "Quote", path `/quote`, built-in `page` type, one placeholder block (`props.anchor` `quotes`) | kit | a `page` page is `/<slug>`, so no page schema is needed; `render.page` replaces the placeholder with section `quotes_quote` (section 11) |
+| kit page `coverage` | title "Cover check", path `/coverage`, built-in `page` type, one placeholder block (`props.anchor` `quotes`) | kit | `render.page` replaces the placeholder with sections `quotes_coverage` and `quotes_coverage_result` (section 11) |
+| placeholder block | content block with `props.anchor` `quotes` | scaffold | the scaffold adds the `quotes` line to `scripts/kit-anchor-plugins.txt`, so `check-kit.sh` step 6 holds for `/quote` and `/coverage`; without a placeholder the page hook appends |
+| free sections | `quotes_coverage`, `quotes_cta` | scaffold | the scaffold lists both in `scripts/kit-free-sections.txt` (they render without `render.page`, so a kit may put them on any page, the home page included); `quotes_quote` and `quotes_coverage_result` are page-only and are not listed |
+| kit page `get-a-quote` | path `/get-a-quote`, holds form `quote-request` | kit | the kit's page, not a `page_path` of the plugin |
+
+## 5. Public routes
+
+Routes live under `/p/quotes/`. Every form post works without JavaScript and answers with a same-site `Location` redirect.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| coverage check | `POST /coverage` | areas | reads `postcode`, redirects to `/coverage?postcode=...` |
+| accept | `POST /q/accept` | client | current version, before `valid_until`, ticks stored with the acceptance |
+| decline | `POST /q/decline` | client | |
+| ask | `POST /q/ask` | client | a question to the owner; mails `owner_asked` |
+| checkout | `POST /q/checkout` | client | creates the Stripe Checkout session, stores its URL on the `payments` row and answers 303 to the same-site `/quote?t=<token>&s=pay`, where `quotes_quote` links to the stored `checkout.stripe.com` URL with a plain `<a href>`; no keys, no deposit due or a failure: `/quote?t=<token>&s=nopay` |
+| Stripe webhook | `POST /stripe/webhook` | client | signed with `stripe_webhook_secret`, idempotent by event id (section 13) |
+
+## 6. Admin `ui` and admin routes
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `ui` title | "Quotes" | scaffold | roles `owner`, `editor` |
+| inbox | `GET /admin/inbox` | scaffold | |
+| request | `GET\|POST /admin/requests/{id}` | scaffold | unmapped fields shown as label/value |
+| request status | `POST /admin/requests/{id}/status` | scaffold | edges below |
+| request notes | `POST /admin/requests/{id}/notes` | scaffold | |
+| request done | `POST /admin/requests/{id}/done` | client | accepted to done |
+| quote editor | `GET\|POST /admin/quotes/{id}` | builder | |
+| quote send | `POST /admin/quotes/{id}/send` | builder | |
+| quote print | `GET /admin/quotes/{id}/print` | builder | |
+| customers | `GET /admin/customers` | scaffold | |
+| customers export | `GET /admin/exports/customers.csv` | aftercare | role `owner` only |
+| admin link | `hatamoto.openAdmin({screen: "form.submission" \| "entity.edit", id})` | scaffold | feature-detected with `typeof hatamoto.openAdmin === "function"` (`ready.functions` lists host functions only and does not name it); without it the link is not shown |
+| statuses | `new`, `quoted`, `accepted`, `done`, `lost` | scaffold | |
+| status edges | `new` to `quoted` to `accepted` to `done`; `new` or `quoted` to `lost`; `quoted` to `quoted` (a new version); `accepted` to `lost` only by the owner, with a reason (a refund happens outside the plugin) | scaffold | an expired quote moves its request to `lost` with reason "expired" |
+
+The route list is closed by the scaffold; additions are additive.
+
+## 7. Settings keys (`settings_schema`)
+
+Every key has a default that works without editing, because a kit cannot set plugin settings. Money is in integer minor units, tax in basis points. Write-only secrets are never echoed. There is no `business_type` key: the owner sets Business type and Areas served in Settings > Business.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `request_forms` | list of `{form: <slug>, map: {role: field_id}}`; default `quote-request` and `callback` | scaffold | roles `name`, `email`, `phone`, `postcode`, `service`, `message`, `urgency`, `consent`, `photos` (a list of field ids); unmapped fields are shown as label/value, never parsed |
+| mapping roles added later | `date`, `units`, `resource`, `budget` | venue (later part) | additive roles; no role is renamed (section 18) |
+| `notify_email` | empty | scaffold | owner notices; empty turns them off and shows an admin warning |
+| `currency` | `EUR` | builder | ISO 4217 |
+| `tax_rate_bp` | `0` | builder | 0 to 10000; 0 means no tax line |
+| `prices_include_tax` | `false` | builder | |
+| `deposit_rule` | `percent` | builder | `none`, `fixed` or `percent` |
+| `deposit_percent` | `20` | builder | |
+| `deposit_fixed_minor` | `0` | builder | |
+| `valid_days` | `30` | builder | |
+| `follow_up_days` | `[3, 7]` | client | days after sending |
+| `quote_prefix` | `Q-` | builder | |
+| `quote_terms` | empty text | builder | |
+| `cancellation_notice` | empty text | builder | empty hides the notice |
+| `early_start_request` | `false` | client | |
+| `review_request` | `true` | aftercare | |
+| `review_link` | empty URL | aftercare | empty means no review mail |
+| `no_match_url` | `/contact` | areas | the "no" result of the coverage check links here |
+| `stripe_secret_key` | empty, `writeOnly` | client | |
+| `stripe_webhook_secret` | empty, `writeOnly` | client | |
+| `retention_open_months` | `12` | aftercare | open and lost requests |
+| `retention_accepted_years` | `6` | aftercare | accepted requests and their quotes |
+
+## 8. Migrations and tables
+
+Tables live in schema `plugin_quotes` without a prefix; the schema isolates them.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `001_requests.sql` | `customers`, `requests`, `request_events` | scaffold | unique `(form_id, submission_id)` on `requests`; `requests` keep `submission_id` and `photo_count` only (photos stay in core forms) |
+| `002_quotes.sql` | `quotes`, `quote_versions`, `quote_lines` | builder | unique `(quote_id, version)` on `quote_versions` |
+| `003_acceptance.sql` | `acceptances`, `payments`, `webhook_events`, `followups` | client | unique `event_id` on `webhook_events`; `payments.checkout_url` holds the Stripe Checkout URL (a session lasts 24 hours, so a session with more than 5 minutes left is reused) |
+| `004_aftercare.sql` | `review_requests` | aftercare | |
+| quote link token | 32 random bytes, base64url, stored as SHA-256 only | builder | one per quote; survives new versions; viewing works until retention purges the quote; accept and checkout only on the current version before `valid_until`; the owner can revoke (a new token on the next send) |
+| version hash | SHA-256 over the canonical JSON of the frozen version | builder | lines, optional flags, tax, deposit rule, `valid_until`, terms, notice text; stored on the version and on the acceptance |
+
+## 9. Cron
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `maintain` | every 1h | client | follow-ups and expiry |
+| `purge` | every 24h | aftercare | retention (section 7) |
+| hook timeouts | `limits.hook_timeouts_ms`: `render.page` 5000, `http_handle` 10000, `jsonld.enrich` 1000, `on_cron_maintain` 10000, `on_cron_purge` 10000 | scaffold | only keys core accepts (a hook name, `http_handle`, `on_cron_<job>` of a declared job, `func_<name>` of a declared func); quotes declares no funcs; `form.submitted` keeps the action default |
+
+## 10. Hooks
+
+All hooks fail open: a hook never fails a render or a request because of its own settings or a host error.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `form.submitted` | intake for the forms in `request_forms` | scaffold | spam submissions never arrive; file fields are references `{id, name, size, type}` |
+| `render.page` | `/quote` and `/coverage` | client (quote), areas (coverage) | replaces the `props.anchor` `quotes` placeholder (section 4) with the sections of section 11; `page_paths` scope the hook, and the manifest does not use `render_page.sections` (it needs `sdk` 0.32 or later, the contract fixes `^0.30`) |
+| `jsonld.enrich` | `service-area` entity nodes only | areas | section 17 |
+
+## 11. Sections and CSS hooks
+
+Themes call `quotes_coverage` and `quotes_cta` only through `section-dispatch`, which renders nothing when quotes is absent. `quotes_quote` and `quotes_coverage_result` are emitted by `render.page` in place of the placeholder; a theme never places them. No `plugin/quotes/` partial exists for a theme to call.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| section `quotes_coverage` | Content props `heading`, `placeholder`, `button_label` | areas | postcode form posting to `POST /coverage`; free (section 4) |
+| section `quotes_quote` | no props; prints the quote page: version, `hm-quotes-lines`, the optional-line ticks, the accept form, the decline and ask forms, the notices, the status banner and the pay link (section 5) | client | page-only, placed by `render.page` on `/quote` |
+| section `quotes_coverage_result` | no props; prints the answer for `?postcode=` (`hm-quotes-result--yes` or `--no`, the `no` result links to `no_match_url`) | areas | page-only, placed by `render.page` on `/coverage` after `quotes_coverage` |
+| section `quotes_cta` | Content props `service` (a service slug), `label`; links to `/get-a-quote?service=<slug>` | scaffold | free (section 4); the link carries `?service=` whether or not the form prefills (section 14, Q1) |
+| `hm-quotes-coverage` | the coverage form | hearth | the class list is closed for the first release; additions append |
+| `hm-quotes-result--yes`, `hm-quotes-result--no` | the coverage result | hearth | |
+| `hm-quotes-quote` | the quote page | hearth | |
+| `hm-quotes-lines` | the line table | hearth | |
+| `hm-quotes-optional` | the optional-line tick | hearth | |
+| `hm-quotes-accept` | the accept panel | hearth | |
+| `hm-quotes-notice` | the notice box | hearth | |
+| `hm-quotes-status` | the status banner | hearth | |
+
+Hearth styles exactly these classes and no other quotes markup.
+
+## 12. Mail templates
+
+Plain text plus simple HTML. Subjects are not owner-editable in the first release.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `quote_sent` | to the customer, with the quote link | builder | |
+| `followup` | to the customer, at each day in `follow_up_days` | client | |
+| `expired` | to the customer, when the quote passes `valid_until` | client | |
+| `owner_accepted` | to `notify_email` | client | |
+| `owner_declined` | to `notify_email` | client | |
+| `owner_asked` | to `notify_email` | client | |
+| `owner_paid` | to `notify_email`, after the deposit is paid | client | |
+| `review_request` | to the customer after the request is done | aftercare | only when `review_request` is true and `review_link` is set |
+
+Owner mail needs `notify_email`.
+
+## 13. Stripe
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| Checkout mode | `payment` | client | card data never reaches the site |
+| metadata | `hm_plugin=quotes`, `quote_id`, `version`, `acceptance_id` | client | |
+| events | `checkout.session.completed`, `checkout.session.expired` | client | |
+| idempotency | `event.id`, stored in `webhook_events` | client | a repeated event is acknowledged and ignored |
+| foreign event | metadata `hm_plugin` is not `quotes` (another plugin's session on the same Stripe account, such as service-booking) | client | answered 200, ignored, not stored in `webhook_events` |
+| outgoing idempotency | `Idempotency-Key: quotes-<acceptance_id>-<attempt>`, attempt = the count of earlier `payments` rows of that acceptance | client | `POST /q/checkout` inserts a `pending` row with the session id when it creates each session; an open session with more than 5 minutes left is reused, so a double click opens one session |
+| amount | recomputed from the stored version and the stored ticks | client | never from the request |
+
+## 14. Forms
+
+Forms use the `kit.forms` shape `{slug, name, fields[{id, type, label, name, required, options, validation{accept, max_mb}, position}], settings{submit_button_text, success_message, store_submissions, retention_days, no_ip, confirmation_email}}`. Field `id` equals `name` equals the mapping role (section 7). A kit holds at most 12 forms and sets no `notify_email`. Consent fields use type `consent`; photo fields are type `file` with `accept` `jpg`, `jpeg`, `png`, `webp` and `max_mb` 10.
+
+### `quote-request`
+
+| Field id = name | Type | Required | Notes |
+|---|---|---|---|
+| `service` | `select` | no | options are the site's services plus "Other" |
+| `message` | `textarea` | yes | |
+| `urgency` | `select` | no | "As soon as possible", "In the next 2 weeks", "In the next 2 months", "Just planning" |
+| `photo_1`, `photo_2`, `photo_3` | `file` | no | role `photos` lists the three ids |
+| `name` | `text` | no | |
+| `phone` | `text` | yes | |
+| `email` | `email` | yes | |
+| `postcode` | `text` | yes | |
+| `consent` | `consent` | yes | |
+
+Settings: `confirmation_email` true, `retention_days` 365, `no_ip` true, `success_message` "Thanks, we have your request" with a link to `/appointments?service=survey`.
+
+### `callback`
+
+| Field id = name | Type | Required | Notes |
+|---|---|---|---|
+| `name` | `text` | yes | |
+| `phone` | `text` | yes | |
+| `postcode` | `text` | yes | |
+| `best_time` | `select` | no | label/value only, no role |
+| `consent` | `consent` | yes | |
+
+Settings: `retention_days` 365.
+
+### `contact`
+
+| Field id = name | Type | Required | Notes |
+|---|---|---|---|
+| `name` | `text` | yes | |
+| `email` | `email` | yes | |
+| `message` | `textarea` | yes | |
+| `consent` | `consent` | yes | |
+
+Settings: `retention_days` 365. `contact` is the kit's general form; it is not in the default `request_forms`.
+
+Open question Q1: how `?service=` prefills the `service` select. Default: a plain select with an "Other" option; `quotes_cta` passes `?service=` either way. Settled by the fleet core contract; the answer changes no name here.
+
+## 15. Shared schemas
+
+The schemas are bare: `kit-schemas/<slug>.json` is the schema and `kit-schemas/<slug>.settings.json` holds the settings each kit entry must carry, as in service-booking (`plugins/service-booking/CONTRACT.md` section 18). They are not packed: a packed `schemas/` directory would make core install the types itself, without `url_pattern`. A kit pastes each schema byte for byte as `.schemas[].schema` and compares with `jq -S`; `check-kit.sh` step 4 enforces both files for a kit that lists the plugin. Comments stay off.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| `service-area` | `/areas/{slug}`, files `kit-schemas/service-area.json`, `kit-schemas/service-area.settings.json` | scaffold | read by `areas` (coverage check, `jsonld.enrich`) and `kit`; fields `towns`, `postcode_prefixes`, `local_text`, `reply_time`, `image` |
+| `project` | `/projects/{slug}`, files `kit-schemas/project.json`, `kit-schemas/project.settings.json` | scaffold | read by `kit` and `hearth`; fields `pairs`, `service`, `area`, `summary`, `finished_on`, `consent_recorded` |
+| `service` | cited, not copied: `plugins/service-booking/kit-schemas/service.json` | service-booking | owned by `plugins/service-booking/CONTRACT.md` section 18 |
+| `service-booking-page` | cited, not copied: `plugins/service-booking/kit-schemas/service-booking-page.json` | service-booking | same |
+
+## 16. Visits fields
+
+An additive request to service-booking (part `visits`). Nothing here changes `service.json`.
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| service rule `location` | `at_business` or `at_customer`; default `at_business` | visits | |
+| setting `area_type` | content type slug read for coverage; default `service-area` | visits | |
+| setting `travel_minutes` | `30` | visits | |
+| arrival windows | `[{label, start, end}]` per service; default `08:00`-`12:00` and `12:00`-`16:00` | visits | |
+| booking fields | `address` (text), `postcode`, `access_notes` | visits | |
+| page paths | unchanged | visits | `/appointments` gains an address step when the service is `at_customer` |
+
+## 17. JSON-LD split
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| quotes | `jsonld.enrich` on `service-area` entity nodes only: `areaServed` (the towns as `Place` names) and `provider` `{"@id": "<base>#organization"}` | areas | the id is the site organization node of core `backend/internal/render/graph_org.go` |
+| service-booking | `jsonld.enrich` on `service` entity nodes only | service-booking | `plugins/service-booking/CONTRACT.md` section 12 |
+| core business node | untouched by both | core | `#localbusiness-<id>`, its `@type`, `telephone` and `areaServed` (core `backend/internal/render/graph_lb.go`); the owner sets Business type and Areas served in Settings > Business |
+
+## 18. Extensibility
+
+| Name | Value | Phase/owner | Notes |
+|---|---|---|---|
+| mapping roles | venue adds `date`, `units`, `resource`, `budget` to the roles of section 7 | venue (later part) | additive; no role, key, table or route is renamed |
+| unmapped fields | keep showing as label/value | scaffold | |
+| new tables, routes, keys | append rows to their sections | any | never renumber |
+
+## 19. Renamed
+
+| Was | Now |
+|---|---|
+| `plugins/quotes/schemas/{service-area,project}.json` | `plugins/quotes/kit-schemas/<slug>.json` plus `<slug>.settings.json` (section 15) |
+| partial `plugin/quotes/cta` | section `quotes_cta`, called through `section-dispatch` (section 11) |
+| admin link screens `form_submission` and `entity` | `form.submission` and `entity.edit` (section 6) |
+| admin link detection through `hatamoto.ready.functions` | `typeof hatamoto.openAdmin === "function"` (sections 1 and 6) |
+| a `business_type` setting | none; core Settings > Business owns it (section 7, section 17) |
+| seven mail templates | eight: `owner_paid` added (section 12) |
+| kit pages `quote` and `coverage` filled by `render.page` with no named section | each holds a `props.anchor` `quotes` placeholder; sections `quotes_quote` and `quotes_coverage_result` (sections 4 and 11) |
+| hook timeouts "as `plugins/stay-booking/plugin.json`" | the exact map in section 9 (stay-booking's `func_from_price`, `on_cron_mail` and `on_cron_ical` keys are refused for quotes) |
+| `POST /q/checkout` redirects to Stripe | 303 to the same-site `/quote`, which links to Checkout (section 5) |
+
+## 20. Schema notes
+
+- `x-hm-field` kinds used: `plaintext`, `richtext`, `lines`, `image`. `finished_on` is `"format": "date"`; `consent_recorded` is a boolean.
+- The plugin normalises postcode prefixes (uppercase, no spaces); the `pattern` only guards input.
+- Themes never print `consent_recorded`.
+- `project.service` and `project.area` hold entry slugs as plain text.
+
+## Appendix: service-area schema
+
+```json
+{
+  "type": "object",
+  "title": "Service area",
+  "description": "An area you cover: its towns and postcode prefixes.",
+  "properties": {
+    "towns": {
+      "type": "array",
+      "title": "Towns",
+      "items": { "type": "string" },
+      "x-hm-field": "lines"
+    },
+    "postcode_prefixes": {
+      "type": "array",
+      "title": "Postcode prefixes",
+      "description": "One per line, uppercase, no spaces, 1-8 characters.",
+      "items": { "type": "string", "pattern": "^[A-Z0-9]{1,8}$" },
+      "x-hm-field": "lines"
+    },
+    "local_text": {
+      "type": "string",
+      "title": "Local text",
+      "x-hm-field": "richtext"
+    },
+    "reply_time": {
+      "type": "string",
+      "title": "Reply time",
+      "x-hm-field": "plaintext"
+    },
+    "image": {
+      "type": "string",
+      "title": "Image",
+      "x-hm-field": "image"
+    }
+  },
+  "x-hm-order": ["towns", "postcode_prefixes", "local_text", "reply_time", "image"]
+}
+```
+
+## Appendix: project schema
+
+```json
+{
+  "type": "object",
+  "title": "Project",
+  "description": "A finished piece of work with before and after photos.",
+  "properties": {
+    "pairs": {
+      "type": "array",
+      "title": "Before and after",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "properties": {
+          "before": { "type": "string", "title": "Before", "x-hm-field": "image" },
+          "after": { "type": "string", "title": "After", "x-hm-field": "image" },
+          "caption": { "type": "string", "title": "Caption", "x-hm-field": "plaintext" }
+        }
+      }
+    },
+    "service": {
+      "type": "string",
+      "title": "Service",
+      "description": "Slug of a service entry.",
+      "x-hm-field": "plaintext"
+    },
+    "area": {
+      "type": "string",
+      "title": "Area",
+      "description": "Slug of a service-area entry.",
+      "x-hm-field": "plaintext"
+    },
+    "summary": {
+      "type": "string",
+      "title": "Summary",
+      "x-hm-field": "plaintext"
+    },
+    "finished_on": {
+      "type": "string",
+      "title": "Finished on",
+      "format": "date"
+    },
+    "consent_recorded": {
+      "type": "boolean",
+      "title": "Customer agreed to publish",
+      "description": "For your records; themes never print it."
+    }
+  },
+  "x-hm-order": ["pairs", "service", "area", "summary", "finished_on", "consent_recorded"]
+}
+```

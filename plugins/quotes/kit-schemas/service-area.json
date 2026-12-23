@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "title": "Service area",
+  "description": "An area you cover: its towns and postcode prefixes.",
+  "properties": {
+    "towns": {
+      "type": "array",
+      "title": "Towns",
+      "items": { "type": "string" },
+      "x-hm-field": "lines"
+    },
+    "postcode_prefixes": {
+      "type": "array",
+      "title": "Postcode prefixes",
+      "description": "One per line, uppercase, no spaces, 1-8 characters.",
+      "items": { "type": "string", "pattern": "^[A-Z0-9]{1,8}$" },
+      "x-hm-field": "lines"
+    },
+    "local_text": {
+      "type": "string",
+      "title": "Local text",
+      "x-hm-field": "richtext"
+    },
+    "reply_time": {
+      "type": "string",
+      "title": "Reply time",
+      "x-hm-field": "plaintext"
+    },
+    "image": {
+      "type": "string",
+      "title": "Image",
+      "x-hm-field": "image"
+    }
+  },
+  "x-hm-order": ["towns", "postcode_prefixes", "local_text", "reply_time", "image"]
+}
