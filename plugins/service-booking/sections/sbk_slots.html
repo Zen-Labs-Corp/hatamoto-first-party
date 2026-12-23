@@ -17,6 +17,13 @@
 {{range .}}<li><a href="{{.href}}">{{.name}}</a></li>
 {{end}}</ul>
 </details>
+{{end}}{{if $c.postcode_form}}{{with $c.postcode_form}}<form method="get" action="{{.action}}">
+<p><label>Your postcode <input type="text" name="postcode" maxlength="20" autocomplete="postal-code" required></label></p>
+<input type="hidden" name="service" value="{{.service}}">
+{{with .staff}}<input type="hidden" name="staff" value="{{.}}">
+{{end}}<button type="submit">Next</button>
+</form>
+{{end}}{{else}}{{with $c.coverage}}<p class="sbk-coverage">{{.}}</p>
 {{end}}<nav aria-label="With">
 <p>With
 {{range $c.people}}{{if .current}}<strong><a href="{{.href}}" aria-current="true">{{.name}}</a></strong>{{else}}<a href="{{.href}}">{{.name}}</a>{{end}}
@@ -28,13 +35,22 @@
 {{end}}{{with $c.later}}<a href="{{.}}">Later</a>{{end}}</p>
 </nav>
 {{with $c.rule_note}}<p>{{.}}</p>{{end}}
-{{if $c.times}}<form method="post" action="{{$c.action}}">
+{{if or $c.windows $c.times}}<form method="post" action="{{$c.action}}">
 <fieldset>
-<legend>Times on {{$c.date}}</legend>
+{{if $c.windows}}<legend>Arrival on {{$c.date}}</legend>
+{{with $c.total}}<p class="sbk-total">{{.}}</p>
+{{end}}
+{{range $c.windows}}<div class="sbk-slot"><label><input type="radio" name="window" value="{{.value}}" required{{if .full}} disabled{{end}}> {{.label}}{{if .full}} (full){{end}}</label></div>
+{{end}}{{else}}<legend>Times on {{$c.date}}</legend>
 {{with $c.total}}<p class="sbk-total">{{.}}</p>
 {{end}}
 {{range $c.times}}<div class="sbk-slot"><label><input type="radio" name="start" value="{{.value}}" required> {{.label}}{{with .end}} to {{.}}{{end}}</label></div>
-{{end}}</fieldset>
+{{end}}{{end}}</fieldset>
+{{if $c.windows}}<input type="hidden" name="postcode" value="{{$c.postcode}}">
+<p><label>Address <input type="text" name="address" minlength="5" maxlength="300" autocomplete="street-address" required></label></p>
+<p><label>Access notes (optional) <input type="text" name="access_notes" maxlength="500"></label></p>
+{{with $c.reminder}}<p>{{.}}</p>
+{{end}}{{end}}
 {{range $c.service_ids}}<input type="hidden" name="service" value="{{.}}">
 {{end}}{{with $c.staff}}<input type="hidden" name="staff" value="{{.}}">
 {{end}}<input type="hidden" name="date" value="{{$c.date}}">
@@ -43,4 +59,4 @@
 <button type="submit">Continue</button>
 </form>
 {{else}}<p>{{$c.no_times}}</p>
-{{end}}{{end}}</section>{{end}}{{end}}
+{{end}}{{end}}{{end}}</section>{{end}}{{end}}

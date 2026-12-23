@@ -58,7 +58,7 @@ All six pages use kit schema `service-booking-page`, url_pattern `/{path}`. The 
 | `/voucher` | kit slug `voucher` (root) | vouchers | printable voucher by token (`sbk_voucher_view`) |
 | placeholder block | content block with `props.anchor` `service-booking` | book | the page hook replaces it; without one it appends |
 
-## 5. `page_query` (5 keys)
+## 5. `page_query` (6 keys)
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -67,8 +67,9 @@ All six pages use kit schema `service-booking-page`, url_pattern `/{path}`. The 
 | `date` | /appointments, /my-appointment (`step=move`) | book | `YYYY-MM-DD`, site timezone (setting `timezone`) |
 | `t` | /appointments/details, /appointments/confirmed, /my-appointment, /gift-vouchers, /voucher | book, vouchers | signed token (section 15); on /gift-vouchers the return from Stripe |
 | `step` | /appointments/details, /my-appointment | book, pay | `pay` on details; `move` or `cancel` on my-appointment |
+| `postcode` | /appointments | book | the customer's postcode for a service at the customer's address (cleaned, at most 10 bytes); checked against the published areas before windows are shown; never logged |
 
-5 of 16 (`MaxPageQueryKeys`); first value only; values over 256 bytes dropped.
+6 of 16 (`MaxPageQueryKeys`); first value only; values over 256 bytes dropped.
 
 ## 6. Public routes
 

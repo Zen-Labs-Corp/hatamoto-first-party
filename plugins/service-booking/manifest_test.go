@@ -389,7 +389,7 @@ func TestManifestBookSurface(t *testing.T) {
 		t.Fatal(err)
 	}
 	var query []string
-	if err := json.Unmarshal(raw["page_query"], &query); err != nil || !slices.Equal(query, []string{"service", "staff", "date", "t", "step"}) {
+	if err := json.Unmarshal(raw["page_query"], &query); err != nil || !slices.Equal(query, []string{"service", "staff", "date", "t", "step", "postcode"}) {
 		t.Errorf("page_query = %s", raw["page_query"])
 	}
 	for _, k := range []string{"page_path_prefixes", "render_page"} {

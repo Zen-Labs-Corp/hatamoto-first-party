@@ -15,7 +15,7 @@
   "allowed_hosts": ["api.stripe.com"],
   "request_headers": ["stripe-signature"],
   "page_paths": ["/appointments", "/appointments/details", "/appointments/confirmed", "/my-appointment", "/gift-vouchers", "/voucher"],
-  "page_query": ["service", "staff", "date", "t", "step"],
+  "page_query": ["service", "staff", "date", "t", "step", "postcode"],
   "funcs": ["price_line", "bookable", "staff_line", "menu", "team"],
   "ui": { "title": "Appointments", "roles": ["owner", "editor"] },
   "routes": [
