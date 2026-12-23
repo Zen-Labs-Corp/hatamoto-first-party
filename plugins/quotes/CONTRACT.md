@@ -10,7 +10,7 @@ The Phase/owner column names the part that ships each item: `scaffold`, `builder
 |---|---|---|---|
 | `name` | `quotes` | scaffold | manifest `name`, folder, route prefix `/p/quotes/` |
 | DB schema | `plugin_quotes` | scaffold | one schema per plugin; tables inside carry no prefix (section 8) |
-| version | `0.3.0` | scaffold, bumped for the quote builder and the customer page | the plugin's own semver |
+| version | `0.4.0` | scaffold, bumped for the quote builder and the customer page, then for the coverage check | the plugin's own semver |
 | `sdk` | `^0.30` | scaffold | the lowest range that serves `page_paths`, `forms.read` file refs and `settings`; `plugin.json` `sdk` matches the `hatamoto.dev/sdk` version in `go.mod`. The admin link is feature-detected with `typeof hatamoto.openAdmin === "function"`, so there is no `^0.32` floor |
 | description | "Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests." | scaffold | at most 200 characters; no `"`, backslash, pipe or `&` |
 | neutral words | requests, customers, quotes, versions, lines, areas, visits | all | every name the plugin owns (table, route, setting, section, template) uses these words; no word that names a line of work |
@@ -156,7 +156,7 @@ Themes call `quotes_coverage` and `quotes_cta` only through `section-dispatch`, 
 |---|---|---|---|
 | section `quotes_coverage` | Content props `heading`, `placeholder`, `button_label` | areas | postcode form posting to `POST /coverage`; free (section 4) |
 | section `quotes_quote` | no props; prints the quote page: version, `hm-quotes-lines`, the optional-line ticks, the accept form, the decline and ask forms, the notices, the status banner and the pay link (section 5) | client | page-only, placed by `render.page` on `/quote` |
-| section `quotes_coverage_result` | no props; prints the answer for `?postcode=` (`hm-quotes-result--yes` or `--no`, the `no` result links to `no_match_url`) | areas | page-only, placed by `render.page` on `/coverage` after `quotes_coverage` |
+| section `quotes_coverage_result` | no props; prints the answer for `?postcode=` (`hm-quotes-result--yes` or `--no`, the `no` result links to `no_match_url`) | areas | page-only, placed by `render.page` on `/coverage` after `quotes_coverage`; the yes result names the towns and the reply time and links to `/get-a-quote` and `/appointments` (kit pages) |
 | section `quotes_cta` | Content props `service` (a service slug), `label`; links to `/get-a-quote?service=<slug>` | scaffold | free (section 4); the link carries `?service=` whether or not the form prefills (section 14, Q1) |
 | `hm-quotes-coverage` | the coverage form | hearth | the class list is closed for the first release; additions append |
 | `hm-quotes-result--yes`, `hm-quotes-result--no` | the coverage result | hearth | |

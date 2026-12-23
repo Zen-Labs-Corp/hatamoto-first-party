@@ -2,7 +2,7 @@
 
 Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests.
 
-This version turns the answers of the forms you watch into requests in an inbox for the owner and editors, and lets you write a quote on a request, send it to the customer by email with a private link, and look at a print view of it. This version adds the customer page at `/quote` (it works without JavaScript): the customer opens the private link, ticks optional lines, accepts with a typed name, declines or asks for a change. A deposit is paid on Stripe Checkout and confirmed by a signed Stripe webhook, and an hourly job sends follow-ups and expires quotes nobody answered. The coverage check and review requests come in later versions.
+This version turns the answers of the forms you watch into requests in an inbox for the owner and editors, and lets you write a quote on a request, send it to the customer by email with a private link, and look at a print view of it. This version adds the customer page at `/quote` (it works without JavaScript): the customer opens the private link, ticks optional lines, accepts with a typed name, declines or asks for a change. A deposit is paid on Stripe Checkout and confirmed by a signed Stripe webhook, and an hourly job sends follow-ups and expires quotes nobody answered. This version adds the postcode coverage check and `areaServed` on service area pages; review requests come in a later version.
 
 ## Use
 
@@ -22,6 +22,9 @@ This version turns the answers of the forms you watch into requests in an inbox 
 14. Follow-ups and expiry run every hour: a quote nobody answered gets a reminder on each of the `follow_up_days` after it was sent, and once the valid-until day has ended in the site's time zone the request is marked lost as expired and the customer is told. Answering, accepting or declining stops the reminders. A quote the customer has accepted (even when the deposit is not paid yet) is never expired by the job, and neither is one with a payment session still open; the owner decides those.
 15. Have a lawyer check the cancellation notice and the early start text before you use them.
 16. Customer print copy: the accepted quote page has a "Print or save this quote" link to `GET /p/quotes/q/print?t=<token>`, the same A4 page with the extras the customer ticked. The private link is the only access control; a quote that is not accepted answers 404.
+
+17. Coverage check: add a page at `/coverage` with a content block whose anchor is `quotes`, and publish `service-area` entries with their postcode prefixes and towns. A visitor types a postcode in the `quotes_coverage` section (on that page or any other) and gets a yes with the area's towns, its reply time and links to `/get-a-quote` and `/appointments`, or a no that links to `no_match_url`. Matching ignores case, spaces and dashes; the longest prefix wins (KF3 before KF); draft areas never match. Works without JavaScript.
+18. Area pages: each `service-area` page's structured data gets `areaServed` (its towns) and `provider` (the site organisation). Pick the business type and the site-wide areas in Settings > Business; the plugin does not change them.
 
 Each form field is matched to a part of the request by its id (see Settings). Fields without a match are kept as plain "Label: value" text and shown on the request.
 
@@ -52,7 +55,7 @@ Each form field is matched to a part of the request by its id (see Settings). Fi
 
 - `db`: requests, customers and request history in the plugin's own tables.
 - `forms.read`: receive the answers of the forms named in `request_forms`; file fields arrive as references, never as files.
-- `entities.read`: show the title of the page a request came from, and read the address of the `/quote` page for the link in the quote email (later: service and area entries).
+- `entities.read`: show the title of the page a request came from, and read the address of the `/quote` page for the link in the quote email, and read the published service areas for the coverage check and the towns of an area page.
 - `mail.send`: sends the quote email with the private link to the customer (`quote_sent`). The permission was already declared in 0.1.0, so updating needs no new grant. The email, link included, appears in the site's email log, because this plugin API version cannot mark a message private. It also sends the follow-up and expiry emails to customers, and notices to `notify_email` when a customer accepts, declines, asks a question or the deposit is paid (`owner_accepted`, `owner_declined`, `owner_asked`, `owner_paid`). Follow-up and expiry emails carry no link.
 - `http.fetch`: creates Stripe Checkout sessions on api.stripe.com only. The webhook route reads the header `stripe-signature` and checks it before anything is stored.
 - `settings`: reads the keys listed above.
@@ -79,6 +82,8 @@ Every personal field the plugin stores, why, and for how long. Nothing is kept f
 | Follow-up log: which reminders went out | So a reminder is never sent twice | With its quote |
 | Photo count and submission id | Photos stay in the form answer on the site and follow that form's own `retention_days` (365 by default); the request keeps only the count and the id | With its request |
 
+The postcode a visitor checks is not stored or logged; it only travels in the page address.
+
 Retention: open and lost requests 12 months (`retention_open_months`), accepted requests and their customer 6 years (`retention_accepted_years`). The deletion job ships in a later version; until then nothing is deleted by the plugin.
 
 ## Limits
@@ -94,6 +99,7 @@ Retention: open and lost requests 12 months (`retention_open_months`), accepted 
 - A question to the quote is at most 2000 characters, a decline detail 500 and a typed name 200.
 - A Checkout link lasts 1 hour; the quote page makes a new one when the customer asks.
 - Follow-ups are at most 5 days, each from 1 to 60. The hourly job handles 20 quotes per kind (follow-ups, expiry) per run.
+- The coverage check reads up to 500 published areas; a postcode is cut to 10 characters.
 - Needs Hatamoto with plugin API 0.30 or later (`sdk` `^0.30`).
 
 ## Build
