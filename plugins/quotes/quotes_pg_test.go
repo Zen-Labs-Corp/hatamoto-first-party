@@ -1,9 +1,13 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func seedRequest(t *testing.T, e *pgEnvT, status string) int64 {
@@ -170,5 +174,80 @@ func TestPGQuoteConstraints(t *testing.T) {
 	}
 	if n := count(t, e, `SELECT count(*) FROM quote_lines`); n != 0 {
 		t.Errorf("lines = %d after refused saves", n)
+	}
+}
+
+// A save that starts before a send commits must not delete the lines of the
+// version the send froze: the delete follows the rows the update changed.
+func TestPGSaveRacingSendKeepsFrozenLines(t *testing.T) {
+	e := openPG(t)
+	id, err := createQuote(seedRequest(t, e, "new"), "Q-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft := draftInput{Lines: []quoteLine{{Description: "Blueprint", QtyH: 100, UnitPriceMinor: 680000}}}
+	if ok, err := saveDraft(id, 1, draft); err != nil || !ok {
+		t.Fatalf("save = %v, %v", ok, err)
+	}
+	ctx := context.Background()
+	begin := func() pgx.Tx {
+		tx, err := e.pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, "SET LOCAL search_path = "+e.schema); err != nil {
+			t.Fatal(err)
+		}
+		return tx
+	}
+	send := begin()
+	defer func() { _ = send.Rollback(ctx) }()
+	if _, err := send.Exec(ctx, `UPDATE quote_versions SET sent_at = now(), hash = repeat('a', 64) WHERE quote_id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+
+	type result struct {
+		n   int64
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		save := begin()
+		defer func() { _ = save.Rollback(ctx) }()
+		tag, err := save.Exec(ctx, saveDraftSQL, id, 2, "", "percent", 20, int64(0), `[]`)
+		if err == nil {
+			err = save.Commit(ctx)
+		}
+		done <- result{tag.RowsAffected(), err}
+	}()
+
+	// Wait until the save is blocked on the row the send holds.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		// The activity view is cached for the rest of a transaction.
+		if _, err := send.Exec(ctx, `SELECT pg_stat_clear_snapshot()`); err != nil {
+			t.Fatal(err)
+		}
+		var blocked int
+		if err := send.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the save never blocked on the send")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := send.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r := <-done
+	if r.err != nil || r.n != 0 {
+		t.Fatalf("save after the send = %d rows, %v, want 0", r.n, r.err)
+	}
+	if n := count(t, e, `SELECT count(*) FROM quote_lines`); n != 1 {
+		t.Fatalf("lines of the sent version = %d, want 1", n)
 	}
 }

@@ -64,7 +64,7 @@ u AS (
     deposit_percent = $5::int, deposit_fixed_minor = $6::bigint, updated_at = now()
   FROM d WHERE v.id = d.id AND v.sent_at IS NULL RETURNING v.id),
 del AS (
-  DELETE FROM quote_lines WHERE version_id IN (SELECT id FROM d))
+  DELETE FROM quote_lines WHERE version_id IN (SELECT id FROM u))
 INSERT INTO quote_lines (version_id, position, description, qty_h, unit, unit_price_minor, optional, ticked)
 SELECT t.id, l.position, l.description, l.qty_h, l.unit, l.unit_price_minor, l.optional, l.ticked
 FROM (SELECT id FROM u UNION ALL SELECT id FROM nv) t
