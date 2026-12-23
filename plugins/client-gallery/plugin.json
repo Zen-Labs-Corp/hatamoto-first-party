@@ -5,6 +5,7 @@
   "description": "Private galleries on your own domain: sets from private media folders, a door with password or email, picks with a limit, downloads and closing dates.",
   "permissions": ["db", "settings", "mail.send", "media.read", "media.private", "entities.write.own", "client.key", "site.scripts"],
   "entity_schema": "gallery",
+  "entity_fields": ["no_index", "seo"],
   "page_path_prefixes": ["/g/"],
   "page_paths": ["/galleries"],
   "page_query": ["set", "photo", "view"],

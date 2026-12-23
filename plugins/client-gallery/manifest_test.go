@@ -40,6 +40,9 @@ func TestContractNames(t *testing.T) {
 	if m.EntitySchema != "gallery" {
 		t.Errorf("entity_schema = %q", m.EntitySchema)
 	}
+	if !slices.Equal(m.EntityFields, []string{"no_index", "seo"}) {
+		t.Errorf("entity_fields = %v", m.EntityFields)
+	}
 	if !slices.Equal(m.PagePathPrefixes, []string{"/g/"}) {
 		t.Errorf("page_path_prefixes = %v", m.PagePathPrefixes)
 	}

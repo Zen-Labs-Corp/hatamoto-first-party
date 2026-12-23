@@ -32,7 +32,7 @@ Permissions (manifest `permissions`, all asked from 0.1.0 so the install review 
 
 | Name | Value | Phase | Notes |
 |---|---|---|---|
-| manifest `entity_schema` | `gallery` | contract | needs `entities.write.own`; no `entity_fields` (the plugin writes only the entry name and status) |
+| manifest `entity_schema` | `gallery` | contract | needs `entities.write.own`; `entity_fields` is exactly `["no_index","seo"]` (the plugin writes the entry name, status, `no_index` and `seo`, nothing else) |
 | schema file | `schemas/gallery.json` | contract | `{"type":"object","title":"Gallery",...,"properties":{}}`; no properties, so no names can be stored in the entry |
 | entry name | `Private gallery` | scaffold | never the client's name |
 | entry slug | 10 characters `[a-z0-9]`, random | scaffold | the gallery code in `/g/<code>` |
