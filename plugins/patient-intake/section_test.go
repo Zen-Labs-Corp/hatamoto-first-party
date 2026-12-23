@@ -80,9 +80,9 @@ func TestIntakeCTASection(t *testing.T) {
 	}
 }
 
-// stepContent is a pti_step content map with one field of each kind; the text
+// sampleStepContent is a pti_step content map with one field of each kind; the text
 // field "city" is invalid.
-func stepContent() map[string]any {
+func sampleStepContent() map[string]any {
 	opts := func(id string, vals ...string) []map[string]any {
 		var out []map[string]any
 		for i, v := range vals {
@@ -118,7 +118,7 @@ var (
 )
 
 func TestStepSectionAccessibility(t *testing.T) {
-	out := renderSection(t, "pti_step", stepContent())
+	out := renderSection(t, "pti_step", sampleStepContent())
 	ids := map[string]bool{}
 	for _, m := range idRe.FindAllStringSubmatch(out, -1) {
 		ids[m[1]] = true
@@ -173,7 +173,7 @@ func TestStepSectionAccessibility(t *testing.T) {
 }
 
 func TestStepSectionEscapesValues(t *testing.T) {
-	c := stepContent()
+	c := sampleStepContent()
 	c["fields"].([]map[string]any)[0]["value"] = `"><b>x</b>`
 	out := renderSection(t, "pti_step", c)
 	if strings.Contains(out, "<b>x</b>") {
