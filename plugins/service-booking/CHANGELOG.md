@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- Video appointments, a form link, discreet messages, a sealed date of birth and team credentials: settings and tables are in place.
+
 ## 0.2.0
 
 - Visits at the customer's address: a service can be set to "At the customer's address" with up to 6 arrival windows. The customer gives a postcode, sees whether you cover it, picks a window and types the address and access notes.

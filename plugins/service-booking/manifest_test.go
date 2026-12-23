@@ -70,7 +70,7 @@ func readFile(t *testing.T, name string) string {
 
 func TestManifest(t *testing.T) {
 	m := loadManifest(t)
-	if m.Name != "service-booking" || m.Version != "0.2.0" {
+	if m.Name != "service-booking" || m.Version != "0.3.0" {
 		t.Errorf("name %q version %q", m.Name, m.Version)
 	}
 	got := regexp.MustCompile(`hatamoto\.dev/sdk v(\d+\.\d+\.\d+)`).FindStringSubmatch(readFile(t, "go.mod"))
@@ -98,7 +98,7 @@ func TestManifest(t *testing.T) {
 	}
 }
 
-// TestManifestSettings pins the 29 settings keys of the contract (section 8)
+// TestManifestSettings pins the 33 settings keys of the contract (section 8)
 // and their defaults.
 func TestManifestSettings(t *testing.T) {
 	m := loadManifest(t)
@@ -113,9 +113,10 @@ func TestManifestSettings(t *testing.T) {
 		"retention_client_months": 24.0, "retention_test_months": 24.0, "retention_voucher_years": 6.0,
 		"stripe_secret_key": "", "stripe_webhook_secret": "",
 		"area_type": "service-area", "travel_minutes": 30.0, "after_visit_email": false, "review_url": "",
+		"discreet_messages": false, "ask_birth_date": "off", "intake_link_key": "", "accepting_new": true,
 	}
-	if len(m.Settings.Properties) != 29 || len(want) != 29 {
-		t.Errorf("%d settings, want 29", len(m.Settings.Properties))
+	if len(m.Settings.Properties) != 33 || len(want) != 33 {
+		t.Errorf("%d settings, want 33", len(m.Settings.Properties))
 	}
 	for k, def := range want {
 		p, ok := m.Settings.Properties[k]
@@ -134,7 +135,7 @@ func TestManifestSettings(t *testing.T) {
 		if p.Title == "" || p.Description == "" {
 			t.Errorf("%s lacks a title or description", k)
 		}
-		secret := k == "stripe_secret_key" || k == "stripe_webhook_secret"
+		secret := k == "stripe_secret_key" || k == "stripe_webhook_secret" || k == "intake_link_key"
 		if p.WriteOnly != secret {
 			t.Errorf("%s writeOnly = %v, want %v", k, p.WriteOnly, secret)
 		}
@@ -389,7 +390,7 @@ func TestManifestBookSurface(t *testing.T) {
 		t.Fatal(err)
 	}
 	var query []string
-	if err := json.Unmarshal(raw["page_query"], &query); err != nil || !slices.Equal(query, []string{"service", "staff", "date", "t", "step", "postcode"}) {
+	if err := json.Unmarshal(raw["page_query"], &query); err != nil || !slices.Equal(query, []string{"service", "staff", "date", "t", "step", "postcode", "mode"}) {
 		t.Errorf("page_query = %s", raw["page_query"])
 	}
 	for _, k := range []string{"page_path_prefixes", "render_page"} {

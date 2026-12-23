@@ -2,7 +2,7 @@
 
 Appointments with your team: a service menu, staff hours and rooms, online booking with deposits or a card on file, reminders, gift vouchers and a front desk.
 
-This version (0.1.1) is the setup, the day book, online booking, online payment and the front desk: your team, rooms and services, a day view where you enter phone bookings, block time and add time off, booking pages where clients choose a time, pay a deposit or leave a card, and move or cancel by a link in their email, Stripe payments with refunds and a no-show fee, and a front desk with the day's visits, client records with sealed notes, CSV exports retention and gift vouchers.
+This version (0.3.0) is the setup, the day book, online booking, online payment and the front desk: your team, rooms and services, a day view where you enter phone bookings, block time and add time off, booking pages where clients choose a time, pay a deposit or leave a card, and move or cancel by a link in their email, Stripe payments with refunds and a no-show fee, and a front desk with the day's visits, client records with sealed notes, CSV exports retention and gift vouchers.
 
 ## Use
 
@@ -125,6 +125,10 @@ Off by default. Turn on `after_visit_email` and set `review_url`; both are neede
 - `travel_minutes`: minutes kept free before and after each visit at a customer's address. 0 to 240, a multiple of 5, default 30.
 - `after_visit_email`: send the client an email two hours after a visit ends, with a link to leave a review. Off by default; needs `review_url`.
 - `review_url`: the https page where clients leave a review, printed in the after-visit email.
+- `discreet_messages`: pages, emails and calendar files say "Appointment with" the team member and never the service. Off by default.
+- `ask_birth_date`: `off`, `optional` or `required`; asks for a date of birth when booking. Stored sealed, never in an email or calendar file.
+- `intake_link_key`: write-only; the key from the forms plugin (starts `pik1_`), used to build the form link.
+- `accepting_new`: tells search engines the business takes new clients. On by default.
 
 ## Permissions
 

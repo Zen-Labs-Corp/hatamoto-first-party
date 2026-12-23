@@ -58,7 +58,7 @@ All six pages use kit schema `service-booking-page`, url_pattern `/{path}`. The 
 | `/voucher` | kit slug `voucher` (root) | vouchers | printable voucher by token (`sbk_voucher_view`) |
 | placeholder block | content block with `props.anchor` `service-booking` | book | the page hook replaces it; without one it appends |
 
-## 5. `page_query` (6 keys)
+## 5. `page_query` (7 keys)
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
@@ -68,8 +68,9 @@ All six pages use kit schema `service-booking-page`, url_pattern `/{path}`. The 
 | `t` | /appointments/details, /appointments/confirmed, /my-appointment, /gift-vouchers, /voucher | book, vouchers | signed token (section 15); on /gift-vouchers the return from Stripe |
 | `step` | /appointments/details, /my-appointment | book, pay | `pay` on details; `move` or `cancel` on my-appointment |
 | `postcode` | /appointments | book | the customer's postcode for a service at the customer's address (cleaned, at most 10 bytes); checked against the published areas before windows are shown; never logged |
+| `mode` | /appointments | clinic-ready | `in_person` or `video` (section 28); a service that is only one of them ignores it |
 
-6 of 16 (`MaxPageQueryKeys`); first value only; values over 256 bytes dropped.
+7 of 16 (`MaxPageQueryKeys`); first value only; values over 256 bytes dropped.
 
 ## 6. Public routes
 
@@ -166,6 +167,10 @@ All declared by the scaffold. Value is the default; WO = write-only. Notes give 
 | `travel_minutes` | 30 | visits | 0-240, multiple of 5; kept free before and after a visit at the customer's address; read by book |
 | `after_visit_email` | false | visits | off by default; read by mail |
 | `review_url` | "" | visits | https only, max 500; printed in the after-visit email, so not write-only; read by mail |
+| `discreet_messages` | false | clinic-ready | pages, mails and the calendar file say "Appointment with {staff}" (section 28) |
+| `ask_birth_date` | "off" | clinic-ready | `off`, `optional` or `required`; read by book |
+| `intake_link_key` | WO | clinic-ready | starts `pik1_`; read by mail and book (section 28) |
+| `accepting_new` | true | clinic-ready | read by the site graph (section 28) |
 
 No business-type setting: core prints the business type, `hasOfferCatalog` and `ReserveAction` from Settings > Business; the plugin fills gaps only (section 12).
 
@@ -184,6 +189,7 @@ Per plugin, goose Up only, plugin role, no functions or triggers; append, never 
 | `005_vouchers.sql` | `sbk_vouchers`, `sbk_voucher_ledger` | vouchers | |
 | `006_desk.sql` | `sbk_client_notes` | desk | |
 | `007_visits.sql` | columns only: `sbk_services.location`, `arrival_windows`; `sbk_booking_items.travel_minutes`; `sbk_holds.visit`; `sbk_bookings.location`, `address`, `postcode`, `access_notes`, `window_starts_at`, `window_ends_at`, `after_visit_queued_at` | visits | see section 27 |
+| `008_mode.sql` | columns only: `sbk_services.mode`, `intake_form`, `requires_mode`; `sbk_staff.video_link`; `sbk_bookings.mode`; `sbk_clients.birth_date` | clinic-ready | see section 28 |
 | `sbk_meta` | `key`, `value`; keys `token_key`, `entries_synced_at` | scaffold | |
 | `sbk_staff` | `id` (integer), `entry_id` (team-member entry or NULL), `name`, `email`, `active`, `sort` | scaffold | |
 | `sbk_hours` | `staff_id`, `weekday` (ISO 1-7), `start_minute`, `end_minute` | scaffold | several rows a day, gaps are breaks |
@@ -284,6 +290,8 @@ Plugin `sections/`. The menu sections read plugin data through the funcs of sect
 | HMAC key | `sbk_meta` key `token_key` | scaffold | |
 | seal context `client:<id>:note` | `sbk_client_notes.body_sealed` | desk | `data.seal`; the context at most 128 bytes, the plaintext up to 65536 |
 | seal context `client:<id>:test` | `sbk_test_records.notes_sealed` | desk | `result` stays plain (the booking rule reads it) |
+| seal context `staff:<id>:video_link` | `sbk_staff.video_link` | clinic-ready | section 28 |
+| seal context `client:<id>:birth_date` | `sbk_clients.birth_date` | clinic-ready | section 28 |
 
 ## 16. Mail kinds
 

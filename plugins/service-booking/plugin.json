@@ -1,6 +1,6 @@
 {
   "name": "service-booking",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "sdk": "^0.36",
   "description": "Appointments with your team: a service menu, staff hours and rooms, online booking with deposits or a card on file, reminders, gift vouchers and a front desk.",
   "permissions": [
@@ -15,7 +15,7 @@
   "allowed_hosts": ["api.stripe.com"],
   "request_headers": ["stripe-signature"],
   "page_paths": ["/appointments", "/appointments/details", "/appointments/confirmed", "/my-appointment", "/gift-vouchers", "/voucher"],
-  "page_query": ["service", "staff", "date", "t", "step", "postcode"],
+  "page_query": ["service", "staff", "date", "t", "step", "postcode", "mode"],
   "funcs": ["price_line", "bookable", "staff_line", "menu", "team"],
   "ui": { "title": "Appointments", "roles": ["owner", "editor"] },
   "routes": [
@@ -315,6 +315,33 @@
         "description": "The https page where clients can leave a review. Printed in the after-visit email.",
         "default": "",
         "maxLength": 500
+      },
+      "discreet_messages": {
+        "type": "boolean",
+        "title": "Discreet messages",
+        "description": "Pages, emails and calendar files say \"Appointment with\" the team member, never the service.",
+        "default": false
+      },
+      "ask_birth_date": {
+        "type": "string",
+        "title": "Ask date of birth",
+        "description": "Ask for a date of birth when booking. It is stored sealed and never put in an email or calendar file.",
+        "enum": ["off", "optional", "required"],
+        "default": "off"
+      },
+      "intake_link_key": {
+        "type": "string",
+        "title": "Form link key",
+        "description": "The key from the forms plugin (starts pik1_). Stored here and never shown again.",
+        "default": "",
+        "writeOnly": true,
+        "pattern": "^$|^pik1_[A-Za-z0-9_-]{43}$"
+      },
+      "accepting_new": {
+        "type": "boolean",
+        "title": "Accepting new clients",
+        "description": "Tell search engines the business takes new clients.",
+        "default": true
       }
     }
   }

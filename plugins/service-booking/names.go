@@ -27,6 +27,17 @@ const (
 	qToken    = "t"
 	qStep     = "step"
 	qPostcode = "postcode"
+	qMode     = "mode"
+)
+
+// Appointment modes of a service (and, for a booking, in_person or video) and
+// the prerequisite rules.
+const (
+	modeInPerson      = "in_person"
+	modeVideo         = "video"
+	modeEither        = "either"
+	requiresOffer     = "offer"
+	requiresOnlyAfter = "only_after"
 )
 
 // Steps: the notice a redirect asks the page to show.
