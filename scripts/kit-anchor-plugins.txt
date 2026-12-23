@@ -16,3 +16,5 @@ table-booking
 donations
 # quotes: page.go placeBlock and coverage_page.go match props.anchor "quotes" on /quote and /coverage (its CONTRACT.md section 4)
 quotes
+# patient-intake: page.go placeholderAnchor = "patient-intake" (its CONTRACT.md section 4)
+patient-intake

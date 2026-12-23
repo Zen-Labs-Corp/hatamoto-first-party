@@ -15,3 +15,5 @@ table-booking tb_book_button
 table-booking tb_enquire_button
 # quotes: CONTRACT.md section 4/11, the postcode form posting to POST /coverage; renders without render.page
 quotes quotes_coverage
+# patient-intake: CONTRACT.md section 13, a link button to /p/patient-intake/start; renders without render.page
+patient-intake intake_cta
