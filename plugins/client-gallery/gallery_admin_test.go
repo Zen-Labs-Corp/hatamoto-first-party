@@ -151,3 +151,19 @@ func TestAdminRoutesRefuseAnonymous(t *testing.T) {
 		}
 	}
 }
+
+// TestGalleryDeleteEntryRefused checks a gallery whose entry core will never delete
+// (archived or scheduled, or no longer the plugin's) can still be deleted.
+func TestGalleryDeleteEntryRefused(t *testing.T) {
+	for _, hostErr := range []string{sdk.ErrNotOwned, sdk.ErrInvalidArgument} {
+		h := newFakeHost(t)
+		h.answer = func(c call) (string, error) {
+			return `{"code":"abc1234567","entry_id":"e-4","password_version":1}`, nil
+		}
+		h.entities = func(string, map[string]any) (string, error) { return "", &sdk.HostError{Code: hostErr} }
+		code, body := adminRequest(t, idRequest(http.MethodPost, "/admin/galleries/{id}/delete", "3", asOwner))
+		if code != 200 || body["ok"] != true || len(dbSQL(h, "DELETE FROM cg_galleries")) != 1 {
+			t.Errorf("%s: %d %v", hostErr, code, body)
+		}
+	}
+}

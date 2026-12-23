@@ -75,9 +75,20 @@ func loadEntryOf(id int64) (*galleryEntryOf, error) {
 	return g, err
 }
 
+// entryUntouchable reports whether core refuses to delete the entry for good:
+// it is gone, archived or scheduled, or no longer the plugin's. Retrying cannot
+// help, so the gallery must still be deletable; the entry is left to the owner.
+func entryUntouchable(err error) bool {
+	switch hostCode(err) {
+	case string(sdk.ErrNotFound), string(sdk.ErrInvalidArgument), string(sdk.ErrNotOwned):
+		return true
+	}
+	return false
+}
+
 // serveGalleryDelete answers POST /admin/galleries/{id}/delete: it deletes the
-// entry first (not_found is fine; any other failure keeps the gallery so the
-// owner can retry), then the gallery row, which removes every other row by cascade.
+// entry first (not_found, not_owned and invalid_argument do not block; any
+// other failure keeps the gallery so the owner can retry), then the gallery row, which removes every other row by cascade.
 func serveGalleryDelete(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if r.User == nil {
 		return forbidden()
@@ -94,7 +105,7 @@ func serveGalleryDelete(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return notFound()
 	}
 	if g.EntryID != nil && *g.EntryID != "" {
-		if err := deleteEntry(*g.EntryID); err != nil {
+		if err := deleteEntry(*g.EntryID); err != nil && !entryUntouchable(err) {
 			return unavailable()
 		}
 	}
