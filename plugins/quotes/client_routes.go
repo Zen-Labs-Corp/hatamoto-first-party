@@ -32,6 +32,9 @@ func servePublic(r sdk.HTTPRequest) (sdk.HTTPResponse, bool) {
 	if r.Method == http.MethodGet && r.Pattern == "/q/print" {
 		return serveClientPrint(r), true
 	}
+	if r.Pattern == "/optout" && (r.Method == http.MethodGet || r.Method == http.MethodPost) {
+		return serveOptOut(r), true
+	}
 	if r.Method != http.MethodPost {
 		return sdk.HTTPResponse{}, false
 	}

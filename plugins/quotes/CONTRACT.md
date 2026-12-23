@@ -53,12 +53,13 @@ All plain; nothing is Handle with care. The scaffold declares every permission, 
 
 ## 5. Public routes
 
-Routes live under `/p/quotes/`. Every form post works without JavaScript and answers with a same-site `Location` redirect.
+Routes live under `/p/quotes/`. Every form post works without JavaScript and answers with a same-site `Location` redirect; the opt-out route answers a small page instead.
 
 | Name | Value | Phase/owner | Notes |
 |---|---|---|---|
 | coverage check | `POST /coverage` | areas | reads `postcode`, redirects to `/coverage?postcode=...` |
 | print | `GET /q/print` | client | with `?t=<token>`: the A4 print view of the accepted version with the ticked extras, for the customer's "Print or save this quote" link; 404 for a bad token or a quote not accepted yet |
+| opt-out | `GET\|POST /optout` | aftercare | with `?t=<token>` from a review mail: sets the customer's opt-out time once; GET is the link in the mail, POST the mail client's one-click unsubscribe (RFC 8058); answers a small page, no redirect |
 | accept | `POST /q/accept` | client | current version, before `valid_until`, ticks stored with the acceptance |
 | decline | `POST /q/decline` | client | |
 | ask | `POST /q/ask` | client | a question to the owner; mails `owner_asked` |

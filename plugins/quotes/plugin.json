@@ -134,6 +134,16 @@
       "public": true
     },
     {
+      "method": "GET",
+      "path": "/optout",
+      "public": true
+    },
+    {
+      "method": "POST",
+      "path": "/optout",
+      "public": true
+    },
+    {
       "method": "POST",
       "path": "/q/accept",
       "public": true
