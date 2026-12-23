@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/service-booking/slots"
@@ -112,11 +113,26 @@ func serveMove(r sdk.HTTPRequest) sdk.HTTPResponse {
 	case inWindow(b.start(), set):
 		return g.back(stepCall, "")
 	}
-	start, err := time.Parse(time.RFC3339, formValue(g.V, "start"))
-	if err != nil || start.Unix()%300 != 0 {
-		return g.back(stepTaken, date)
+	windowText := formValue(g.V, "window") // set when the visit is at the customer's address
+	if windowText != "" != b.atCustomer() {
+		return g.back(stepGone, "") // a start for a visit at the address, or a window for one at the business
 	}
-	start = start.UTC()
+	var start, visitDay time.Time
+	if b.atCustomer() {
+		d, ok := parseDate(date)
+		if !ok {
+			return g.back(stepTaken, "")
+		}
+		visitDay = d
+		start = localMidnight(d, set.Loc).UTC()
+	} else {
+		var err error
+		start, err = time.Parse(time.RFC3339, formValue(g.V, "start"))
+		if err != nil || start.Unix()%300 != 0 {
+			return g.back(stepTaken, date)
+		}
+		start = start.UTC()
+	}
 	day := localMidnight(start.In(set.Loc), set.Loc)
 	avail, err := readAvailability(b.serviceIDs(), b.StaffID, day, day.AddDate(0, 0, 2), b.ID)
 	if err != nil {
@@ -125,7 +141,11 @@ func serveMove(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if !avail.complete(len(b.Items)) {
 		return g.back(stepGone, "")
 	}
-	candidates := slots.At(avail.input(set, b.StaffID), start)
+	in := avail.input(set, b.StaffID)
+	if b.atCustomer() {
+		return moveToWindow(g, b, set, in, avail.Services[0], windowText, visitDay)
+	}
+	candidates := slots.At(in, start)
 	if len(candidates) == 0 {
 		return g.back(stepTaken, date)
 	}
@@ -136,21 +156,60 @@ func serveMove(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if slot.Start.Equal(b.start()) {
 		return g.back(stepMoved, "") // already there: a repeated post
 	}
-	moved, err := moveBooking(b.ID, slot, b.Moves, set.ContactEmail)
+	out, _ := tryMove(g, b, slot, date, nil, set)
+	return out
+}
+
+// moveToWindow is serveMove for a visit at the customer's address: the client
+// picked an arrival window of the day; the same person takes the earliest
+// start of it, and a lost race tries the next.
+func moveToWindow(g managePost, b *flowBooking, set settings, in slots.Input, svc availService, windowText string, day time.Time) sdk.HTTPResponse {
+	date := day.Format(dateLayout)
+	ws := engineWindows(windowsOrDefault(svc.Windows))
+	idx, err := strconv.Atoi(windowText)
+	if err != nil || idx < 0 || idx >= len(ws) {
+		return g.back(stepGone, "")
+	}
+	ws0, we := ws[idx].Bounds(day, set.Loc)
+	if cur := parseUTC(b.WindowStart); cur.Equal(ws0) && parseUTC(b.WindowEnd).Equal(we) {
+		return g.back(stepMoved, "") // already in this window: a repeated post
+	}
+	floor := b.testFloor([]availService{svc}, set)
+	tries := 0
+	for _, slot := range windowCandidates(in, ws[idx], day) {
+		if slot.Start.Before(floor) {
+			continue
+		}
+		if tries == holdTries+1 {
+			break
+		}
+		tries++
+		res, lost := tryMove(g, b, slot, date, &[2]time.Time{ws0, we}, set)
+		if !lost {
+			return res
+		}
+	}
+	return g.back(stepTaken, date)
+}
+
+// tryMove moves the booking to the slot and answers. lost is true for a lost
+// race (the caller may try another slot).
+func tryMove(g managePost, b *flowBooking, slot slots.Slot, date string, win *[2]time.Time, set settings) (res sdk.HTTPResponse, lost bool) {
+	moved, err := moveBooking(b.ID, slot, b.Moves, set.ContactEmail, win)
 	switch {
 	case isLostRace(err):
-		return g.back(stepTaken, date)
+		return g.back(stepTaken, date), true
 	case err != nil:
-		return formError(http.StatusServiceUnavailable)
+		return formError(http.StatusServiceUnavailable), false
 	case !moved:
 		// The booking changed since it was read. If it now sits at the chosen
 		// time (a double post), that is the answer; else the time is not ours.
 		if cur, _, err := bookingByToken(g.Key, kindBooking, g.Token); err == nil && cur != nil && cur.Status == "confirmed" && cur.start().Equal(slot.Start) {
-			return g.back(stepMoved, "")
+			return g.back(stepMoved, ""), false
 		}
-		return g.back(stepGone, "")
+		return g.back(stepGone, ""), false
 	}
-	return g.back(stepMoved, "")
+	return g.back(stepMoved, ""), false
 }
 
 // serveCancelBooking is POST /my-booking/cancel. A cancel is allowed until the visit starts;

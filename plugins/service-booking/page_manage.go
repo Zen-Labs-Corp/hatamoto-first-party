@@ -203,14 +203,19 @@ func pageManage(p sdk.PageContext, set settings) sdk.PageContext {
 			return notice(p, set, "error", "", "")
 		}
 		c["move"], c["action"] = true, routePrefix+routeMove
-		c["days"], c["times"], c["date"] = g.Days, g.Times, g.Date
+		c["days"], c["date"] = g.Days, g.Date
+		if b.atCustomer() {
+			c["windows"] = g.Windows
+		} else {
+			c["times"] = g.Times
+		}
 		if g.Earlier != "" {
 			c["earlier"] = g.Earlier
 		}
 		if g.Later != "" {
 			c["later"] = g.Later
 		}
-		if len(g.Times) == 0 {
+		if len(g.Times) == 0 && len(g.Windows) == 0 {
 			c["no_times"] = "No times this day. Pick another day."
 		}
 		c["back_href"] = manageHrefTo(tok, "", "")
@@ -231,7 +236,14 @@ func moveGrid(b *flowBooking, set settings, date, tok string) (slotGrid, error) 
 	if !avail.complete(len(b.Items)) {
 		return slotGrid{Date: start.Format(dateLayout)}, nil
 	}
-	return buildGrid(avail.input(set, b.StaffID), set, start, today, date, b.testFloor(avail.Services, set), func(day string) string {
+	in := avail.input(set, b.StaffID)
+	g := buildGrid(in, set, start, today, date, b.testFloor(avail.Services, set), func(day string) string {
 		return manageHrefTo(tok, stepMove, day)
-	}), nil
+	})
+	if b.atCustomer() && len(g.Times) > 0 { // windows, never start times
+		d, _ := parseDate(g.Date)
+		g.Windows = windowRows(in, d, engineWindows(windowsOrDefault(avail.Services[0].Windows)))
+		g.Times = nil
+	}
+	return g, nil
 }

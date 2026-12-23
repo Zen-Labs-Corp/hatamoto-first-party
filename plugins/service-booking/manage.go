@@ -29,8 +29,10 @@ func freeUntil(start time.Time, set settings) time.Time {
 // [{k,id,s,e}] of the new time, $3 the lines [{position,starts_at,ends_at,
 // resource_id}], $4 the new start, $5 the new end, $6 the moves the caller
 // read (a booking that changed meanwhile is left alone; one that has started is not moved), $7 the owner's
-// address ("" = none). The row b is read first in the answer: its lock must be
-// taken before u changes the row.
+// address ("" = none), $8 and $9 the bounds of the arrival window the new time
+// lies in (NULL = none: a visit at the business, or a time outside every
+// window). The row b is read first in the answer: its lock must be taken
+// before u changes the row.
 const moveSQL = `WITH b AS (SELECT id, client_id FROM sbk_bookings WHERE id = $1::bigint AND status = 'confirmed' AND moves = $6::int AND starts_at > now() FOR UPDATE),
  r AS (SELECT * FROM jsonb_to_recordset($2::jsonb) AS x(k text, id bigint, s timestamptz, e timestamptz)),
  want AS (SELECT DISTINCT r.k, r.id, g AS c FROM r, b, generate_series(r.s, r.e - interval '5 minutes', interval '5 minutes') g),
@@ -48,7 +50,7 @@ const moveSQL = `WITH b AS (SELECT id, client_id FROM sbk_bookings WHERE id = $1
    WHERE sbk_booking_items.booking_id = $1::bigint AND sbk_booking_items.kind = 'service' AND sbk_booking_items.position = x.position
      AND EXISTS (SELECT 1 FROM b) RETURNING 1),
  u AS (UPDATE sbk_bookings SET starts_at = $4::timestamptz, ends_at = $5::timestamptz, moves = sbk_bookings.moves + 1,
-     reminder_queued_at = NULL, cells_wanted = (SELECT count(*) FROM want), cells_taken = (SELECT count(*) FROM c), updated_at = now()
+     reminder_queued_at = NULL, window_starts_at = $8::timestamptz, window_ends_at = $9::timestamptz, cells_wanted = (SELECT count(*) FROM want), cells_taken = (SELECT count(*) FROM c), updated_at = now()
    FROM b WHERE sbk_bookings.id = b.id
    RETURNING sbk_bookings.id, sbk_bookings.moves),
  m AS (INSERT INTO sbk_mail_queue (kind, ref, to_email)
@@ -68,8 +70,8 @@ type moveItem struct {
 // moveBooking moves a confirmed booking to the slot. moved is false when the
 // booking is no longer confirmed or has moved since the caller read it
 // (nothing is written). A time taken meanwhile is the error for which
-// isLostRace is true.
-func moveBooking(id int64, s slots.Slot, oldMoves int, contact string) (moved bool, err error) {
+// isLostRace is true. win is the arrival window of the new time, nil for none.
+func moveBooking(id int64, s slots.Slot, oldMoves int, contact string, win *[2]time.Time) (moved bool, err error) {
 	ranges, _ := json.Marshal(rangesOf(s))
 	lines := make([]moveItem, 0, len(s.Items))
 	for i, it := range s.Items {
@@ -79,7 +81,11 @@ func moveBooking(id int64, s slots.Slot, oldMoves int, contact string) (moved bo
 	var out struct {
 		ID *int64 `json:"id"`
 	}
-	err = dbJSON(moveSQL, &out, id, string(ranges), string(items), utcText(s.Start), utcText(s.Items[len(s.Items)-1].End), oldMoves, contact)
+	var winStart, winEnd any
+	if win != nil {
+		winStart, winEnd = utcText(win[0]), utcText(win[1])
+	}
+	err = dbJSON(moveSQL, &out, id, string(ranges), string(items), utcText(s.Start), utcText(s.Items[len(s.Items)-1].End), oldMoves, contact, winStart, winEnd)
 	return out.ID != nil, err
 }
 

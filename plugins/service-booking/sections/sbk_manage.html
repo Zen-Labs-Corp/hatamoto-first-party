@@ -15,11 +15,13 @@
 {{range $c.days}}{{if .empty}}<span aria-disabled="true">{{.label}}</span>{{else if .current}}<strong><a href="{{.href}}" aria-current="date">{{.label}}</a></strong>{{else}}<a href="{{.href}}">{{.label}}</a>{{end}}
 {{end}}{{with $c.later}}<a href="{{.}}">Later</a>{{end}}</p>
 </nav>
-{{if $c.times}}<form method="post" action="{{$c.action}}">
+{{if or $c.windows $c.times}}<form method="post" action="{{$c.action}}">
 <fieldset>
-<legend>Times on {{$c.date}}</legend>
+{{if $c.windows}}<legend>Arrival on {{$c.date}}</legend>
+{{range $c.windows}}<div class="sbk-slot"><label>{{if .full}}<input type="radio" name="window" value="{{.value}}" required disabled> {{.label}} (full){{else}}<input type="radio" name="window" value="{{.value}}" required> {{.label}}{{end}}</label></div>
+{{end}}{{else}}<legend>Times on {{$c.date}}</legend>
 {{range $c.times}}<div class="sbk-slot"><label><input type="radio" name="start" value="{{.value}}" required> {{.label}}{{with .end}} to {{.}}{{end}}</label></div>
-{{end}}</fieldset>
+{{end}}{{end}}</fieldset>
 <input type="hidden" name="t" value="{{$c.token}}">
 <input type="hidden" name="date" value="{{$c.date}}">
 <button type="submit">Move</button>

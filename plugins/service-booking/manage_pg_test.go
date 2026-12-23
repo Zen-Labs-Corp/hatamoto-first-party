@@ -178,7 +178,7 @@ func TestPGMoveToTakenTime(t *testing.T) {
 	}
 	slot := firstSlotAt(t, a, set, "2027-01-16T10:00:00Z")
 	seed(t, e, `INSERT INTO sbk_cells (owner_kind, owner_id, cell_start, block_id) VALUES ('staff', 1, '2027-01-16T10:30:00Z', 99)`)
-	if moved, err := moveBooking(id, slot, 0, ""); moved || !isLostRace(err) {
+	if moved, err := moveBooking(id, slot, 0, "", nil); moved || !isLostRace(err) {
 		t.Errorf("move onto a cell taken meanwhile = %v, %v", moved, err)
 	}
 	if n := count(t, e, `SELECT count(*) FROM sbk_cells WHERE booking_id = $1 AND cell_start >= '2027-01-15T10:00:00Z' AND cell_start < '2027-01-15T11:45:00Z'`, id); n != cells {
@@ -186,7 +186,7 @@ func TestPGMoveToTakenTime(t *testing.T) {
 	}
 	// A booking that moved since it was read is left alone.
 	slot = firstSlotAt(t, a, set, "2027-01-16T12:00:00Z")
-	if moved, err := moveBooking(id, slot, 5, ""); moved || err != nil {
+	if moved, err := moveBooking(id, slot, 5, "", nil); moved || err != nil {
 		t.Errorf("stale move = %v, %v", moved, err)
 	}
 }
@@ -432,7 +432,7 @@ func TestPGNoCancelOrMoveOnceStarted(t *testing.T) {
 	slot := firstSlotAt(t, a, defaultSettings(), "2027-01-16T09:00:00Z")
 	seed(t, e, `UPDATE sbk_bookings SET starts_at = now() - interval '1 hour', ends_at = now() - interval '30 minutes' WHERE id = $1`, id)
 
-	if moved, err := moveBooking(id, slot, 0, ""); moved || err != nil {
+	if moved, err := moveBooking(id, slot, 0, "", nil); moved || err != nil {
 		t.Errorf("move of a started visit = %v, %v", moved, err)
 	}
 	if ok, err := cancelBooking(id, ownerMail, false); ok || err != nil {

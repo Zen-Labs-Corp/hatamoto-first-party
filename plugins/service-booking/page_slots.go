@@ -53,8 +53,9 @@ func queryServices(v string) (ids []string, ok bool) {
 type slotGrid struct {
 	Days    []map[string]any
 	Times   []map[string]any
-	Date    string // the selected day, YYYY-MM-DD
-	Minutes int    // length of every visit of the day, 0 with none or when they differ
+	Windows []map[string]any // the arrival windows of the selected day, set for a visit at the customer's address
+	Date    string           // the selected day, YYYY-MM-DD
+	Minutes int              // length of every visit of the day, 0 with none or when they differ
 	Earlier string
 	Later   string
 }

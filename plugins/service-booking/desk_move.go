@@ -94,7 +94,11 @@ func serveDeskMove(r sdk.HTTPRequest) sdk.HTTPResponse {
 	if slot.Start.Equal(b.start()) {
 		return jsonReply(http.StatusOK, map[string]any{"ok": true, "moved": false})
 	}
-	moved, err := moveBooking(b.ID, slot, b.Moves, set.ContactEmail)
+	var win *[2]time.Time // the window holding the new start; none when the owner picks a time outside every one
+	if b.atCustomer() {
+		win = windowAt(avail.Services[0].Windows, slot.Start, set.Loc)
+	}
+	moved, err := moveBooking(b.ID, slot, b.Moves, set.ContactEmail, win)
 	switch {
 	case isLostRace(err):
 		return failReply(http.StatusConflict, "that time is taken")

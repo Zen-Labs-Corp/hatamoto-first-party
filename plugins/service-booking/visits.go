@@ -131,3 +131,16 @@ func oneLine(s string) string {
 		return r
 	}, s))
 }
+
+// windowAt is the bounds of the window of raw (the stored windows of the
+// service) that holds start, nil when none does.
+func windowAt(raw json.RawMessage, start time.Time, loc *time.Location) *[2]time.Time {
+	ws := engineWindows(windowsOrDefault(raw))
+	i := slots.WindowOf(ws, start, loc)
+	if i < 0 {
+		return nil
+	}
+	l := start.In(loc)
+	ws0, we := ws[i].Bounds(time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, time.UTC), loc)
+	return &[2]time.Time{ws0, we}
+}
