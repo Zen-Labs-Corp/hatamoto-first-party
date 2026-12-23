@@ -197,11 +197,11 @@ func TestManifestDiscovery(t *testing.T) {
 		}
 	}
 	keys := settingKeys(t, m)
-	if len(keys) != 33 {
-		t.Errorf("settings = %v, want 33 keys", keys)
+	if len(keys) != 34 {
+		t.Errorf("settings = %v, want 34 keys", keys)
 	}
 	eq("settings", keys, []string{
-		"allow_promotion_codes", "collect_phone", "confirmation_text", "currency", "discount_codes", "download_days", "download_limit", "feed_enabled", "hold_minutes",
+		"allow_promotion_codes", "collect_phone", "confirmation_text", "currency", "discount_codes", "download_days", "download_limit", "feed_enabled", "gift_card_expiry_months", "hold_minutes",
 		"invoice_creation", "low_stock_hour", "low_stock_threshold", "new_product_stock", "order_prefix", "oversell_default", "owner_email", "prices_include_tax",
 		"retention_years", "return_address", "return_days", "sender_name", "shop_country", "shop_name",
 		"stripe_automatic_tax", "stripe_secret_key", "stripe_webhook_secret", "tax_id_collection", "tax_mode", "tax_rate_percent", "terms_path",

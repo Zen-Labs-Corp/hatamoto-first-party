@@ -35,6 +35,8 @@ const (
 	routeSummary  = "/summary"
 
 	routeDiscount       = "/discount"
+	routeGiftCard       = "/gift-card"
+	routeGiftCardApply  = "/gift-card/apply"
 	routeAdminDiscounts = "/admin/discounts"
 
 	routeDL           = "/dl/{id}"
@@ -179,6 +181,7 @@ const (
 	sRetentionYears = "retention_years"
 	sDownloadLimit  = "download_limit"
 	sDownloadDays   = "download_days"
+	sGiftExpiry     = "gift_card_expiry_months"
 	sFeedEnabled    = "feed_enabled"
 
 	// tax_mode values.
@@ -209,6 +212,8 @@ const (
 	qSent           = "sent"
 	fieldEmail      = "email"
 	secLookup       = "cart_lookup"
+	pathGiftCard    = "/gift-card"
+	secGiftCard     = "cart_gift_card"
 	scopeSite       = "site"
 	scopeTest       = "test"
 	maxLookupsEmail = 3  // lookup mails per address per hour
@@ -216,6 +221,13 @@ const (
 	maxTestMails    = 5  // email test sends per hour
 	maxLookupOrders = 20 // orders in one lookup mail
 	lookupMonths    = 24 // how far back a lookup looks
+
+	// Gift cards (CONTRACT.md sections 24 and 25).
+	maxGiftFailsCart  = 5   // failed codes per cart cookie per hour
+	maxGiftFailsAll   = 200 // failed codes per hour for the site, an alarm threshold
+	giftSendHour      = 8   // UTC hour of a dated gift card send
+	stripeMinCharge   = 50  // the smallest amount Stripe takes, in minor units
+	taxCodeNontaxable = "txcd_00000000"
 
 	// Email kinds written by this part (section 16.2).
 	mailOrderConfirmed    = "order_confirmed"
@@ -229,6 +241,9 @@ const (
 	mailOwnerWithdrawal    = "owner_withdrawal"
 	mailOrdersLookup       = "orders_lookup"
 	mailDownloadReady      = "download_ready"
+	mailGiftCardSent       = "gift_card_sent"
+	mailGiftCardReceipt    = "gift_card_receipt"
+	mailOwnerGiftAlarm     = "owner_gift_card_alarm"
 
 	// Email kinds the owner screens write (section 16.2). The dedupe key of
 	// order_refunded ends in the refunded total after that refund.
@@ -241,6 +256,7 @@ const (
 	// Variant kinds, the files of one variant and the download links (section 25).
 	kindPhysical       = "physical"
 	kindDigital        = "digital"
+	kindGiftCard       = "gift_card"
 	maxFilesPerVariant = 5
 	dlLinkTTL          = 600 // seconds a signed link stays valid
 	dlTokenPrefix      = "cart-dl:"

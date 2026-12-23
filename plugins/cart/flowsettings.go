@@ -28,6 +28,7 @@ type flow struct {
 	FeedEnabled                                           bool
 	DiscountCodes                                         bool
 	DownloadLimit, DownloadDays                           int
+	GiftExpiryMonths                                      int
 }
 
 var (
@@ -125,6 +126,7 @@ func readFlow() (flow, error) {
 	whole(sRetentionYears, 1, 12, &f.RetentionYears)
 	whole(sDownloadLimit, 1, maxDownloadLimit, &f.DownloadLimit)
 	whole(sDownloadDays, 1, maxDownloadDays, &f.DownloadDays)
+	whole(sGiftExpiry, 0, 120, &f.GiftExpiryMonths)
 	f.ReturnAddress = capRunes(plainText(str(sReturnAddress), false), 300)
 	f.FeedEnabled = flag(sFeedEnabled, true)
 	return f, nil
