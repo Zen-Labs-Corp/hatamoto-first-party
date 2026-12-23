@@ -1,0 +1,22 @@
+Handle,Title,Body (HTML),Vendor,Option1 Name,Option1 Value,Option2 Name,Option2 Value,Option3 Name,Option3 Value,Variant SKU,Variant Grams,Variant Inventory Tracker,Variant Inventory Qty,Variant Price,Variant Compare At Price,Cost per item,Image Src,Status
+canvas-tote,Canvas Tote,"<p>Heavy cotton canvas, two handles.</p>",Larkspur,Size,Small,Color,Natural,,,TOTE-S-N,300,shopify,10,24.00,30.00,9.50,https://img.example.com/tote-1.jpg,active
+canvas-tote,,,,,Small,,Black,,,TOTE-S-B,300,shopify,4,24.00,,9.50,https://img.example.com/tote-2.jpg,
+canvas-tote,,,,,Medium,,Natural,,,TOTE-M-N,340,shopify,6,26.00,,10.50,,
+canvas-tote,,,,,Medium,,Black,,,TOTE-M-B,340,shopify,0,26.00,,10.50,,
+canvas-tote,,,,,Large,,Natural,,,TOTE-L-N,380,shopify,2,28.00,,11.50,,
+canvas-tote,,,,,Large,,Black,,,TOTE-L-B,380,shopify,3,28.00,,11.50,,
+canvas-tote,,,,,,,,,,,,,,,,,https://img.example.com/tote-3.jpg,
+wool-socks,Wool Socks,<p>Warm and itchy-free.</p>,Larkspur,Size,S,Color,Grey,Pack,1 pair,SOCK-S-G-1,90,shopify,20,12.00,,4.00,,active
+wool-socks,,,,,S,,Grey,,3 pairs,SOCK-S-G-3,270,shopify,8,32.00,36.00,12.00,,
+wool-socks,,,,,S,,Navy,,1 pair,SOCK-S-N-1,90,shopify,15,12.00,,4.00,,
+wool-socks,,,,,S,,Navy,,3 pairs,SOCK-S-N-3,270,shopify,5,32.00,36.00,12.00,,
+wool-socks,,,,,L,,Grey,,1 pair,SOCK-L-G-1,100,shopify,12,13.00,,4.50,,
+wool-socks,,,,,L,,Navy,,1 pair,SOCK-L-N-1,100,,0,13.00,,4.50,,
+beeswax-candle,Beeswax Candle,<p>Hand poured.</p>,Larkspur,Title,Default Title,,,,,CAN-1,250,shopify,40,9.50,,3.10,https://img.example.com/candle.jpg,active
+ceramic-mug,Ceramic Mug,<p>Retired glaze.</p>,Larkspur,Title,Default Title,,,,,MUG-1,400,shopify,3,14.00,,5.00,,archived
+mystery-box,,<p>No name yet.</p>,Larkspur,Title,Default Title,,,,,BOX-1,500,shopify,1,20.00,,,,active
+enamel-pin,Enamel Pin,<p>Fox design.</p>,Larkspur,Title,Default Title,,,,,PIN-1,20,shopify,100,"3,50",,,,active
+linen-apron,Linen Apron,<p>Stone washed.</p>,Larkspur,Title,Default Title,,,,,APR-1,260,,0,38.00,,15.00,,draft
+paper-notebook,Paper Notebook,"<p>Dotted pages,
+recycled paper.</p>",Larkspur,Title,Default Title,,,,,NOTE-1,180,shopify,25,7.25,,2.00,,active
+brass-keyring,Brass Keyring,,Larkspur,,,,,,,KEY-1,30,shopify,60,5.00,,1.20,,active
