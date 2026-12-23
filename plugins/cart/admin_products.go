@@ -700,10 +700,7 @@ up AS (
     archived_at = CASE WHEN r.archive IS NULL THEN v.archived_at WHEN r.archive THEN COALESCE(v.archived_at, $3::timestamptz) END
   FROM r WHERE v.product_id = $1 AND v.key = r.key AND (SELECT known AND keeps AND restorable FROM chk)
   RETURNING v.key),
-st AS (
-  INSERT INTO stock (product_id, variant_key, on_hand, reserved, tracked, updated_at)
-  SELECT $1, up.key, 0, 0, false, $3::timestamptz FROM up JOIN r ON r.key = up.key WHERE r.kind = 'digital'
-  ON CONFLICT (product_id, variant_key) DO NOTHING RETURNING 1)
+` + digitalStockCTE + `
 SELECT jsonb_build_object('known', (SELECT known FROM chk), 'keeps', (SELECT keeps FROM chk),
   'restorable', (SELECT restorable FROM chk),
   'saved', COALESCE((SELECT jsonb_agg(key) FROM up), '[]'::jsonb))`
