@@ -96,7 +96,8 @@ const (
 	sqlCouponsDue = `SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'token', token, 'attempt', session_attempt) ORDER BY id), '[]') FROM (
   SELECT id, token, session_attempt FROM orders WHERE coupon_state = 'open' AND NOT (status = 'pending' AND hold_state = 'held')
   ORDER BY id LIMIT $1) x`
-	sqlCouponDone = `UPDATE orders SET coupon_state = 'done', updated_at = $2::timestamptz WHERE id = $1 AND coupon_state = 'open'`
+	sqlCouponDone = `UPDATE orders SET coupon_state = 'done', updated_at = $2::timestamptz WHERE id = $1 AND coupon_state = 'open' AND session_attempt = $3
+  AND NOT (status = 'pending' AND hold_state = 'held')`
 )
 
 // cleanCoupons deletes the Stripe coupon of every session attempt of the orders
@@ -141,7 +142,7 @@ func cleanCoupons(over func() bool) error {
 				err = stripeDeleteCoupon(f, couponID(o.Token, a), dl)
 			}
 			if err == nil {
-				err = dbExec(sqlCouponDone, o.ID, stamp(now()))
+				err = dbExec(sqlCouponDone, o.ID, stamp(now()), o.Attempt)
 			}
 			if err != nil {
 				failed++
