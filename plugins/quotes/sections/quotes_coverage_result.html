@@ -1,0 +1,24 @@
+{{define "section-quotes_coverage_result"}}{{$c := .Content}}{{$state := print $c.state}}{{if eq $state "yes"}}<section class="hm-quotes-result--yes">
+<style>
+.hm-quotes-result--yes,.hm-quotes-result--no{max-width:720px;margin:0 auto;padding:16px;box-sizing:border-box}
+.hm-quotes-result--yes .hm-quotes-button,.hm-quotes-result--no .hm-quotes-button{display:inline-block;min-height:44px;padding:10px 20px;font:inherit;color:inherit;text-decoration:none;text-align:center;background:transparent;border:1px solid currentColor;border-radius:8px}
+.hm-quotes-result--yes .hm-quotes-primary{color:Canvas;background:CanvasText;border-color:CanvasText}
+</style>
+<p><strong>Yes, we cover {{$c.code}}.</strong>{{if $c.towns}} That's {{$c.towns}}.{{end}}</p>
+{{if $c.reply_time}}<p>Usual reply time: {{$c.reply_time}}.</p>{{end}}
+<p><a class="hm-quotes-button hm-quotes-primary" href="/get-a-quote">Get a quote</a> <a class="hm-quotes-button" href="/appointments">Book a visit</a></p>
+</section>{{else if eq $state "no"}}<section class="hm-quotes-result--no">
+<style>
+.hm-quotes-result--yes,.hm-quotes-result--no{max-width:720px;margin:0 auto;padding:16px;box-sizing:border-box}
+.hm-quotes-result--yes .hm-quotes-button,.hm-quotes-result--no .hm-quotes-button{display:inline-block;min-height:44px;padding:10px 20px;font:inherit;color:inherit;text-decoration:none;text-align:center;background:transparent;border:1px solid currentColor;border-radius:8px}
+</style>
+<p>Sorry, {{$c.code}} is outside the areas we cover.</p>
+<p>We may still help with bigger jobs: <a class="hm-quotes-button" href="{{$c.no_match_url}}">Ask us to call you back</a></p>
+</section>{{else if eq $state "unavailable"}}<section class="hm-quotes-result--no">
+<style>
+.hm-quotes-result--yes,.hm-quotes-result--no{max-width:720px;margin:0 auto;padding:16px;box-sizing:border-box}
+.hm-quotes-result--yes .hm-quotes-button,.hm-quotes-result--no .hm-quotes-button{display:inline-block;min-height:44px;padding:10px 20px;font:inherit;color:inherit;text-decoration:none;text-align:center;background:transparent;border:1px solid currentColor;border-radius:8px}
+</style>
+<p>We could not check your postcode just now.</p>
+<p><a class="hm-quotes-button" href="{{$c.no_match_url}}">Ask us to call you back</a></p>
+</section>{{end}}{{end}}
