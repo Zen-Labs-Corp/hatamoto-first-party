@@ -39,6 +39,9 @@ const STRINGS = {
   depositPercent: "Deposit percent", depositAmount: "Or fixed deposit", noShowFee: "No-show fee", bookableOnline: "Bookable online",
   needsTest: "Needs a test visit", noTest: "No test visit", leadHours: "Test at least (hours) before", validDays: "Test valid (days)",
   minutes: "Minutes", price: "Price", sameAsPage: "as page",
+  how: "Appointment", inPerson: "In person", byVideo: "Video", eitherWay: "Either, the client chooses",
+  formToSend: "Form to send", formHint: "The form's address name from the forms plugin. Empty = none.",
+  ifMissing: "If missing", offerIt: "Offer it with this booking", onlyAfter: "Only bookable after it",
   where: "Where", atBusiness: "At your place", atCustomer: "At the customer's address",
   arrivalWindows: "Arrival windows", windowLabel: "Label", windowFrom: "From", windowTo: "To", addWindow: "Add window", removeWindow: "Remove",
   statusHint: "Team and services come from your Team and Services pages.",
@@ -1133,6 +1136,12 @@ function windowEditor(initial, dis) {
   return { node: box, rows: () => rows.map((r) => ({ label: r.label.value, start: r.start.value, end: r.end.value })) };
 }
 
+// modeRules is the part of a service save that sets how it is held, the form
+// to send and what a missing prerequisite does.
+function modeRules(mode, form, ifMissing) {
+  return { mode, intake_form: form.trim(), requires_mode: ifMissing };
+}
+
 function serviceCard(s, all, rooms, staff, defaults) {
   const dis = !isOwner();
   const roomBoxes = rooms.map((r) => ({ r, box: el("input", { type: "checkbox", checked: s.resource_ids.includes(r.id), disabled: dis }) }));
@@ -1163,6 +1172,11 @@ function serviceCard(s, all, rooms, staff, defaults) {
   const syncWhere = () => { windows.node.hidden = where.value !== "at_customer"; };
   where.addEventListener("change", syncWhere);
   syncWhere();
+  const how = select([["in_person", STRINGS.inPerson], ["video", STRINGS.byVideo], ["either", STRINGS.eitherWay]], s.mode || "in_person");
+  how.disabled = dis;
+  const form = el("input", { type: "text", value: s.intake_form || "", maxlength: 63, placeholder: "first-visit", title: STRINGS.formHint, disabled: dis });
+  const ifMissing = select([["offer", STRINGS.offerIt], ["only_after", STRINGS.onlyAfter]], s.requires_mode || "offer");
+  ifMissing.disabled = dis;
 
   const line = (label, ...controls) => el("div", { className: "row" }, el("strong", { textContent: label }), ...controls);
   const submit = () => run(async () => {
@@ -1188,6 +1202,7 @@ function serviceCard(s, all, rooms, staff, defaults) {
       requires_valid_days: needs.value ? parseCount(valid.value) : null,
       resource_ids: roomBoxes.filter((x) => x.box.checked).map((x) => x.r.id), staff: staffOut,
       ...visitRules(where.value, windows.rows()),
+      ...modeRules(how.value, form.value, needs.value ? ifMissing.value : "offer"),
     });
     say(STRINGS.saved);
   });
@@ -1195,6 +1210,8 @@ function serviceCard(s, all, rooms, staff, defaults) {
     el("h2", { textContent: s.name }),
     text(`${durationText(s.duration_minutes)}${s.price_from_cents === null ? "" : `, from ${moneyText(s.price_from_cents, moneyExp())}`}${s.active ? "" : " (page removed)"}`, "muted"),
     line(STRINGS.where, where),
+    line(STRINGS.how, how),
+    line(STRINGS.formToSend, form, text(STRINGS.formHint, "muted")),
     windows.node,
     line(STRINGS.needsRoom, ...roomBoxes.map((x) => labelled(x.r.name, x.box))),
     line(STRINGS.whoDoes, ...staffRows.map((x) => el("span", { className: "row" }, labelled(x.p.name, x.box), x.minutes, x.price))),
@@ -1202,7 +1219,7 @@ function serviceCard(s, all, rooms, staff, defaults) {
     line(STRINGS.payment, mode, labelled(STRINGS.depositPercent, pct), labelled(STRINGS.depositAmount, fixed)),
     line(STRINGS.noShowFee, noShow),
     line(STRINGS.bookableOnline, online),
-    line(STRINGS.needsTest, needs, labelled(STRINGS.leadHours, lead), labelled(STRINGS.validDays, valid)),
+    line(STRINGS.needsTest, needs, labelled(STRINGS.leadHours, lead), labelled(STRINGS.validDays, valid), labelled(STRINGS.ifMissing, ifMissing)),
     ownerOnly(button(STRINGS.save, submit, { className: "primary" })));
 }
 
@@ -1367,7 +1384,7 @@ if (typeof module !== "undefined") {
     TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
     itemLabel, travelBars, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
     paidText, paidForm, voucherButtons, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
-    state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult, visitRules, staffRow,
+    state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult, visitRules, staffRow, modeRules,
   };
 }
 

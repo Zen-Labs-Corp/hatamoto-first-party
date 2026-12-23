@@ -127,7 +127,7 @@ func TestServiceSaveSendsJSONArrays(t *testing.T) {
 	if strings.Contains(strings.ToUpper(c.sql), "DELETE FROM SBK_SERVICES") {
 		t.Error("a service is never deleted")
 	}
-	if len(c.args) != 14 || c.args[12] != locBusiness || c.args[13] != nil || c.args[0] != "svc-root" || c.args[1] != "deposit" || c.args[3] == nil || c.args[7] != nil ||
+	if len(c.args) != 17 || c.args[14] != modeInPerson || c.args[15] != "" || c.args[16] != requiresOffer || c.args[12] != locBusiness || c.args[13] != nil || c.args[0] != "svc-root" || c.args[1] != "deposit" || c.args[3] == nil || c.args[7] != nil ||
 		c.args[10] != "[3]" || c.args[11] != `[{"staff_id":1,"duration_minutes":null,"price_cents":6400}]` {
 		t.Errorf("args = %#v", c.args)
 	}
@@ -166,6 +166,45 @@ func TestServiceWriteVisitRules(t *testing.T) {
 	}
 	if len(h.calls) != 0 {
 		t.Error("a refused visit rule reached the database")
+	}
+}
+
+func TestServiceWriteModeRules(t *testing.T) {
+	h := newFakeHost(t)
+	h.answer = func(call) (string, error) {
+		return `{"service_ok":true,"requires_ok":true,"unknown_resources":0,"unknown_staff":0}`, nil
+	}
+	post := func(extra string) (int, map[string]any) {
+		body := `{"op":"save","row":{"service_id":"svc-survey","payment_mode":"none","buffer_after_minutes":0,"bookable_online":true` + extra + `}}`
+		return adminPost(t, "/admin/services", nil, asOwner, body)
+	}
+	if code, b := post(`,"mode":"video","intake_form":"first-visit","requires_service_id":"svc-root","requires_mode":"only_after"`); code != http.StatusOK {
+		t.Fatalf("valid save: %d %v", code, b)
+	}
+	c := h.dbCalls()[0]
+	if c.args[14] != "video" || c.args[15] != "first-visit" || c.args[16] != "only_after" {
+		t.Errorf("mode args = %#v", c.args[14:])
+	}
+	assertGuardWords(t, c.sql)
+	h.calls = nil
+	bad := []struct{ name, extra, msg string }{
+		{"unknown mode", `,"mode":"phone"`, "an appointment is in person, by video or either"},
+		{"video at customer", `,"mode":"video","location":"at_customer","arrival_windows":[{"label":"Morning","start":"07:00","end":"11:00"}]`, "A visit at the customer's address cannot be a video appointment."},
+		{"either at customer", `,"mode":"either","location":"at_customer","arrival_windows":[{"label":"Morning","start":"07:00","end":"11:00"}]`, "A visit at the customer's address cannot be a video appointment."},
+		{"upper form", `,"intake_form":"First"`, "Form slug: lowercase letters, digits and dashes."},
+		{"dash first", `,"intake_form":"-a"`, "Form slug: lowercase letters, digits and dashes."},
+		{"long form", `,"intake_form":"` + strings.Repeat("a", 64) + `"`, "Form slug: lowercase letters, digits and dashes."},
+		{"unknown requires mode", `,"requires_service_id":"svc-root","requires_mode":"never"`, "if missing is offer or only after"},
+		{"only after alone", `,"requires_mode":"only_after"`, "only after needs a required service"},
+	}
+	for _, b := range bad {
+		code, body := post(b.extra)
+		if code != http.StatusBadRequest || body["error"] != b.msg {
+			t.Errorf("%s: %d %v, want 400 %q", b.name, code, body["error"], b.msg)
+		}
+	}
+	if len(h.calls) != 0 {
+		t.Error("a refused mode rule reached the database")
 	}
 }
 

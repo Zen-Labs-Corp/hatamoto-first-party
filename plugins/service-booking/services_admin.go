@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"regexp"
 
 	"hatamoto.dev/sdk"
 )
@@ -21,6 +22,7 @@ const serviceListSQL = `SELECT COALESCE(jsonb_agg(jsonb_build_object(
    'bookable_online', s.bookable_online, 'requires_service_id', s.requires_service_id,
    'location', s.location, 'arrival_windows', COALESCE(s.arrival_windows, $1::jsonb),
    'requires_lead_hours', s.requires_lead_hours, 'requires_valid_days', s.requires_valid_days,
+   'mode', s.mode, 'intake_form', s.intake_form, 'requires_mode', s.requires_mode,
    'resource_ids', COALESCE((SELECT jsonb_agg(r.resource_id ORDER BY r.resource_id)
      FROM sbk_service_resources r WHERE r.service_id = s.service_id), '[]'::jsonb),
    'staff', COALESCE((SELECT jsonb_agg(jsonb_build_object('staff_id', ss.staff_id, 'name', p.name,
@@ -81,7 +83,15 @@ type serviceRowIn struct {
 	// only count for at_customer.
 	Location       string          `json:"location"`
 	ArrivalWindows []arrivalWindow `json:"arrival_windows"`
+	// Mode is in_person (also when empty), video or either. IntakeForm is the
+	// slug of the form to send ("" = none). RequiresMode is offer (also when
+	// empty) or only_after.
+	Mode         string `json:"mode"`
+	IntakeForm   string `json:"intake_form"`
+	RequiresMode string `json:"requires_mode"`
 }
+
+var intakeFormRe = regexp.MustCompile(`^$|^[a-z0-9][a-z0-9-]{0,62}$`)
 
 // inRange reports whether v is unset or lo..hi.
 func inRange(v *int64, lo, hi int64) bool { return v == nil || (*v >= lo && *v <= hi) }
@@ -121,6 +131,16 @@ func validateServiceRow(row serviceRowIn) string {
 		return "a visit is at the business or at the customer's address"
 	case row.Location == locCustomer && len(row.ResourceIDs) > 0:
 		return "A visit at the customer's address cannot need a room."
+	case row.Mode != "" && row.Mode != modeInPerson && row.Mode != modeVideo && row.Mode != modeEither:
+		return "an appointment is in person, by video or either"
+	case row.Location == locCustomer && row.Mode != "" && row.Mode != modeInPerson:
+		return "A visit at the customer's address cannot be a video appointment."
+	case !intakeFormRe.MatchString(row.IntakeForm):
+		return "Form slug: lowercase letters, digits and dashes."
+	case row.RequiresMode != "" && row.RequiresMode != requiresOffer && row.RequiresMode != requiresOnlyAfter:
+		return "if missing is offer or only after"
+	case row.RequiresMode == requiresOnlyAfter && row.Requires == "":
+		return "only after needs a required service"
 	}
 	if row.Location == locCustomer {
 		if msg := validWindows(row.ArrivalWindows); msg != "" {
@@ -164,7 +184,8 @@ const serviceSaveSQL = `WITH ids AS (SELECT jsonb_array_elements_text($11::jsonb
  sv AS (UPDATE sbk_services SET payment_mode = $2::text, deposit_percent = $3::int, deposit_cents = $4::bigint,
     noshow_fee_cents = $5::bigint, buffer_after_minutes = $6::int, bookable_online = $7::boolean,
     requires_service_id = $8::text, requires_lead_hours = $9::int, requires_valid_days = $10::int,
-    location = $13::text, arrival_windows = $14::jsonb, updated_at = now()
+    location = $13::text, arrival_windows = $14::jsonb,
+    mode = $15::text, intake_form = $16::text, requires_mode = $17::text, updated_at = now()
   WHERE service_id = $1 AND EXISTS (SELECT 1 FROM go) RETURNING 1),
  rd AS (DELETE FROM sbk_service_resources WHERE service_id = $1 AND resource_id NOT IN (SELECT id FROM ids)
   AND EXISTS (SELECT 1 FROM go) RETURNING 1),
@@ -225,6 +246,13 @@ func serveServiceWrite(r sdk.HTTPRequest) sdk.HTTPResponse {
 			windows = string(raw)
 		}
 	}
+	mode, requiresMode := row.Mode, row.RequiresMode
+	if mode == "" {
+		mode = modeInPerson
+	}
+	if requiresMode == "" {
+		requiresMode = requiresOffer
+	}
 	var out struct {
 		ServiceOK        bool  `json:"service_ok"`
 		RequiresOK       bool  `json:"requires_ok"`
@@ -233,7 +261,7 @@ func serveServiceWrite(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	if err := dbJSON(serviceSaveSQL, &out, row.ServiceID, row.PaymentMode, row.DepositPct, row.DepositCents,
 		row.NoShowFee, row.Buffer, *row.Bookable, requires, row.LeadHours, row.ValidDays,
-		string(roomsJSON), string(staffJSON), location, windows); err != nil {
+		string(roomsJSON), string(staffJSON), location, windows, mode, row.IntakeForm, requiresMode); err != nil {
 		return unavailable()
 	}
 	switch {

@@ -25,7 +25,7 @@ const {
   TABS, ROUTES, OWNER_ROUTES, routePath, clockToMin, minToClock, gridRows, dayRange, canWrite, shiftDate, dateLabel,
   itemLabel, travelBars, hoursSummary, durationText, doesText, columnHead, parseMoney, moneyText, parseCount, paymentLine,
   paidText, paidForm, voucherButtons, deskActions, noShowChoice, noShowLabel, reveal, noShowMessage, bookingsCsvPath, recordLine, testText,
-  state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult, visitRules, staffRow,
+  state, voucherStatus, voucherTable, voucherLedger, voucherCsvRow, voucherCsvPath, sellResult, visitRules, staffRow, modeRules,
 } = require("./app.js");
 
 assert.deepEqual(TABS, ["desk", "clients", "day", "team", "rooms", "services", "status", "vouchers"]);
@@ -334,3 +334,7 @@ assert.deepEqual(visitRules("at_customer", [{ label: " Morning ", start: "08:00 
 assert.deepEqual(staffRow({ id: 3 }, "a@x.test", true, "", false), { id: 3, email: "a@x.test", bookable: true });
 assert.deepEqual(staffRow({ id: 3 }, "a@x.test", true, "https://meet.example/r", false), { id: 3, email: "a@x.test", bookable: true, video_link: "https://meet.example/r" });
 assert.deepEqual(staffRow({ id: 3 }, "", false, "https://meet.example/r", true), { id: 3, email: "", bookable: false, video_link: "" });
+
+// A service save carries how it is held, the form slug and the prerequisite rule.
+assert.deepEqual(modeRules("video", " first-visit ", "only_after"), { mode: "video", intake_form: "first-visit", requires_mode: "only_after" });
+assert.deepEqual(modeRules("in_person", "", "offer"), { mode: "in_person", intake_form: "", requires_mode: "offer" });

@@ -95,4 +95,3 @@ func openWith(ctx, sealed string) (string, bool) {
 	}
 	return res.Plaintext, true
 }
-
