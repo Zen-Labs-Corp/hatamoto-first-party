@@ -163,7 +163,13 @@ func TestContractScaffoldRoutes(t *testing.T) {
 func TestContractScaffoldSettings(t *testing.T) {
 	props := loadManifest(t).Settings.Properties
 	want := map[string]bool{}
-	for _, r := range scaffoldRows(contractSection(t, "8")) {
+	var rows [][]string
+	for _, r := range contractRows(contractSection(t, "8")) {
+		if r[2] == "scaffold" || r[2] == "visits" {
+			rows = append(rows, r)
+		}
+	}
+	for _, r := range rows {
 		key := unquote(r[0])
 		want[key] = true
 		p, ok := props[key]
@@ -179,6 +185,10 @@ func TestContractScaffoldSettings(t *testing.T) {
 		case strings.HasPrefix(v, `"`):
 			if p.Default != strings.Trim(v, `"`) {
 				t.Errorf("%s default = %v, want %s", key, p.Default, v)
+			}
+		case v == "false":
+			if p.Default != false {
+				t.Errorf("%s default = %v, want false", key, p.Default)
 			}
 		default:
 			var n float64

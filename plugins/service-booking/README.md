@@ -107,6 +107,10 @@ Search engines: a service page gets `Service` structured data with an offer, and
 - `retention_client_months`: a client with no visit for this many months is deleted with its notes and test records; its bookings stay without the client. Audit rows older than this are deleted too. 6 to 120, default 24.
 - `retention_test_months`: test records older than this are deleted. 6 to 120, default 24.
 - `retention_voucher_years`: how long a voucher is kept after its last day (6).
+- `area_type`: the page type whose pages list the postcode prefixes of the areas you visit (`service-area`).
+- `travel_minutes`: minutes kept free before and after each visit at a customer's address. 0 to 240, a multiple of 5, default 30.
+- `after_visit_email`: send the client an email two hours after a visit ends, with a link to leave a review. Off by default; needs `review_url`.
+- `review_url`: the https page where clients leave a review, printed in the after-visit email.
 
 ## Permissions
 

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -42,6 +43,11 @@ type settings struct {
 	VoucherPrefix         string `json:"voucher_prefix"`          // up to four capitals
 	RetentionVoucherYears int64  `json:"retention_voucher_years"` // 1-10
 
+	AreaType        string `json:"area_type"`         // content type slug of the areas
+	TravelMinutes   int64  `json:"travel_minutes"`    // 0-240, a multiple of 5
+	AfterVisitEmail bool   `json:"after_visit_email"` // default off
+	ReviewURL       string `json:"review_url"`        // https only, up to 500; "" = none
+
 	// Loc is Timezone loaded; UTC when the name is unknown.
 	Loc *time.Location `json:"-"`
 	// BadTimezone is the configured name that did not load ("" when fine).
@@ -57,6 +63,7 @@ func defaultSettings() settings {
 		RetentionClientMonths: 24, RetentionTestMonths: 24,
 		VoucherValidityMonths: 60, VoucherAmounts: "25,50,100", VoucherMin: 10, VoucherMax: 500,
 		RetentionVoucherYears: 6,
+		AreaType:              "service-area", TravelMinutes: 30,
 	}
 }
 
@@ -126,10 +133,28 @@ func (s *settings) normalize() {
 	if !voucherAmountsRe.MatchString(s.VoucherAmounts) {
 		s.VoucherAmounts = d.VoucherAmounts
 	}
+	if !areaTypeRe.MatchString(s.AreaType) {
+		s.AreaType = d.AreaType
+	}
+	s.TravelMinutes = clamp(s.TravelMinutes, 0, 240, d.TravelMinutes)
+	s.TravelMinutes -= s.TravelMinutes % 5
+	if !httpsURL(s.ReviewURL) {
+		s.ReviewURL = ""
+	}
+}
+
+// httpsURL reports an absolute https URL of up to 500 bytes with a host.
+func httpsURL(v string) bool {
+	if v == "" || len(v) > 500 || !plainText(v, 500) || strings.ContainsAny(v, " \"'<>\\") {
+		return false
+	}
+	u, err := url.Parse(v)
+	return err == nil && u.Scheme == "https" && u.Host != "" && u.Opaque == ""
 }
 
 var (
 	voucherPrefixRe  = regexp.MustCompile(`^[A-Z]{0,4}$`)
+	areaTypeRe       = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 	voucherAmountsRe = regexp.MustCompile(`^[0-9]{1,5}(,[0-9]{1,5}){0,7}$`)
 )
 

@@ -161,6 +161,10 @@ All declared by the scaffold. Value is the default; WO = write-only. Notes give 
 | `retention_voucher_years` | 6 | scaffold | after expiry; read by vouchers (its `maintain` addition) |
 | `stripe_secret_key` | WO | scaffold | read by pay |
 | `stripe_webhook_secret` | WO | scaffold | read by pay |
+| `area_type` | "service-area" | visits | page type slug of the areas, `^[a-z][a-z0-9-]{0,62}$`; read by book |
+| `travel_minutes` | 30 | visits | 0-240, multiple of 5; kept free before and after a visit at the customer's address; read by book |
+| `after_visit_email` | false | visits | off by default; read by mail |
+| `review_url` | "" | visits | https only, max 500; printed in the after-visit email, so not write-only; read by mail |
 
 No business-type setting: core prints the business type, `hasOfferCatalog` and `ReserveAction` from Settings > Business; the plugin fills gaps only (section 12).
 
