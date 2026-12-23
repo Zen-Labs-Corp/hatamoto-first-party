@@ -39,6 +39,26 @@ WHERE id = $1 AND status = 'pending' AND hold_state = 'held'`
 
 var errNoOrigin = errors.New("site address unknown")
 
+// digitalOnly reports a cart of downloads alone: nothing to deliver or collect.
+func (b basket) digitalOnly() bool {
+	for _, l := range b.Lines {
+		if !l.V.digital() {
+			return false
+		}
+	}
+	return len(b.Lines) > 0
+}
+
+// hasDigital reports a cart with at least one download.
+func (b basket) hasDigital() bool {
+	for _, l := range b.Lines {
+		if l.V.digital() {
+			return true
+		}
+	}
+	return false
+}
+
 // basketLine is a cart line priced from its entry.
 type basketLine struct {
 	Line cartLine
@@ -321,33 +341,44 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 	if err := cartDiscount(f, &b, id); err != nil {
 		return refuse(pathCheckout, "error", 0)
 	}
-	postcode := capRunes(form.Get(fieldPostcode), maxPostcodeInput)
-	c, ok := resolveMethod(form.Get(fieldMethod), b, zs, pickups, country, postcode)
-	if !ok {
-		if postcodeRefused(c, b, postcode) {
-			return refuse(pathCheckout, "postcode", 0)
-		}
-		return refuse(pathCheckout, "method", 0)
-	}
+	var c choice
 	region := ""
-	if opts := regionOptions(c, country); len(opts) > 0 {
-		region = form.Get(fieldRegion)
-		if !hasOption(opts, region) {
-			return refuse(pathCheckout, "region", 0)
+	if b.digitalOnly() {
+		c = choice{Method: methodDigital}
+	} else {
+		postcode := capRunes(form.Get(fieldPostcode), maxPostcodeInput)
+		var ok bool
+		c, ok = resolveMethod(form.Get(fieldMethod), b, zs, pickups, country, postcode)
+		if !ok {
+			if postcodeRefused(c, b, postcode) {
+				return refuse(pathCheckout, "postcode", 0)
+			}
+			return refuse(pathCheckout, "method", 0)
+		}
+		if opts := regionOptions(c, country); len(opts) > 0 {
+			region = form.Get(fieldRegion)
+			if !hasOption(opts, region) {
+				return refuse(pathCheckout, "region", 0)
+			}
 		}
 	}
 	if !ticked(form, b) {
 		return refuse(pathCheckout, "ticks", 0)
 	}
+	consent := b.hasDigital() && f.withdrawalOn()
+	if consent && form.Get(fieldConsentDigital) != "1" {
+		return refuse(pathCheckout, "consent", 0)
+	}
 
 	o := newOrder{CartID: id, Method: c.Method, Country: country, Region: region, Currency: f.Currency,
-		Items: b.Items, Untracked: f.NewStock == "untracked", HoldUntil: now().Add(time.Duration(f.HoldMinutes)*time.Minute + holdGrace)}
+		Items: b.Items, DigitalConsent: consent, Untracked: f.NewStock == "untracked", HoldUntil: now().Add(time.Duration(f.HoldMinutes)*time.Minute + holdGrace)}
 	if o.Token, err = newToken(); err != nil {
 		return refuse(pathCheckout, "error", 0)
 	}
-	if c.Method == methodDelivery {
+	switch c.Method {
+	case methodDelivery:
 		o.ZoneID, o.RateKey, o.RateName = &c.Zone.ID, c.Rate.Key, c.Rate.Name
-	} else {
+	case methodCollection:
 		o.PickupID = &c.Pickup.ID
 		o.Pickup = orderPickup{Name: c.Pickup.Name, Address: c.Pickup.Address, Hours: c.Pickup.Hours, Instructions: c.Pickup.Instructions, ReadyText: c.Pickup.ReadyText}
 	}
@@ -358,7 +389,7 @@ func startPayment(form url.Values, cookie string) sdk.HTTPResponse {
 		}
 	}
 	taxCountry := country
-	if c.Method == methodCollection {
+	if c.Method != methodDelivery {
 		taxCountry = f.Country
 	}
 	pr := priceOrder(f, b, c, table, taxCountry, region)

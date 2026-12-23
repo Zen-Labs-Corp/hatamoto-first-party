@@ -1036,3 +1036,60 @@ func TestRepricedPWYWUnit(t *testing.T) {
 		t.Error("unit 400 under the minimum still reprices")
 	}
 }
+
+// digitalHost makes product p2 a download and p1 stay physical.
+func digitalHost(t *testing.T, settings string, lines ...string) *coHostT {
+	h := newCoHost(t, lines...)
+	h.settings = `{"currency":"GBP",` + settings + `"stripe_secret_key":"` + coKey + `","stripe_webhook_secret":"` + coHook + `"}`
+	h.variants = func(c call) (string, error) {
+		if c.args[0] != "p2" {
+			return "null", nil
+		}
+		return `{"variants":[{"key":"","kind":"digital","position":1}]}`, nil
+	}
+	return h
+}
+
+func TestCheckoutDigitalOnlyHasNoMethodStep(t *testing.T) {
+	h := digitalHost(t, `"withdrawal":"off",`, cl("p2", "", 2))
+	res := postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1"))
+	if res.Status != 303 || !strings.HasPrefix(res.Headers["Location"], "/checkout?step=pay&t=") {
+		t.Fatalf("answer = %+v", res)
+	}
+	a := reserveArgs(h)
+	if a == nil || a[2] != "digital" || a[3] != (*int64)(nil) || a[6] != (*int64)(nil) || a[12] != int64(0) || a[13] != int64(1500) || a[25] != "" {
+		t.Errorf("reserve args = %#v", a)
+	}
+	if !h.called(sqlStoreSession) {
+		t.Error("session not stored")
+	}
+}
+
+func TestCheckoutDigitalConsent(t *testing.T) {
+	eu := `"shop_country":"DE","withdrawal":"auto",`
+	h := digitalHost(t, eu, cl("p2", "", 1))
+	wantSee(t, postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1")), "/checkout", "consent")
+	if reserveArgs(h) != nil {
+		t.Error("held without the consent tick")
+	}
+	h = digitalHost(t, eu, cl("p2", "", 1))
+	postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1", "consent_digital", "1"))
+	if a := reserveArgs(h); a == nil || a[25] == "" {
+		t.Errorf("reserve args = %#v", a)
+	}
+	h = digitalHost(t, `"shop_country":"US","withdrawal":"auto",`, cl("p2", "", 1))
+	postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1"))
+	if a := reserveArgs(h); a == nil || a[25] != "" {
+		t.Errorf("non-EU reserve args = %#v", a)
+	}
+}
+
+// A mixed cart still needs a method and carries the consent when withdrawal is on.
+func TestCheckoutMixedCartKeepsTheMethodStep(t *testing.T) {
+	h := digitalHost(t, `"shop_country":"DE","withdrawal":"on",`, cl("p1", "moss", 1), cl("p2", "", 1))
+	wantSee(t, postCheckout(t, form("do", "pay", "email", "buyer@example.com", "terms", "1", "confirm_0", "1", "consent_digital", "1")), "/checkout", "method")
+	postCheckout(t, payForm("confirm_0", "1", "consent_digital", "1"))
+	if a := reserveArgs(h); a == nil || a[2] != "delivery" || a[25] == "" {
+		t.Errorf("reserve args = %#v", a)
+	}
+}
