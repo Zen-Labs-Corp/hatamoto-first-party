@@ -2,19 +2,62 @@
 
 Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests.
 
+This version is the first part: it turns the answers of the forms you watch into requests in an inbox for the owner and editors. Quotes, mail, payments and the coverage check come in later versions.
+
 ## Use
 
 1. Install the plugin from Admin > Settings > Plugins.
 2. Grant the permissions it asks for.
-3. Open its **Settings** tab.
+3. The forms `quote-request` and `callback` are watched by default. Every answer of a watched form that is not spam becomes one request. A repeated delivery of the same answer changes nothing, and a form you do not watch leaves nothing behind.
+4. Open **Quotes** in the admin: the Inbox lists requests by status, a request shows what the customer sent, and Customers lists everyone who asked.
+5. Move a request along its statuses: new to quoted to accepted to done. A new or quoted request can be marked lost. An accepted request can be marked lost only by the owner, with a reason (a refund happens outside the plugin). Any other move is refused with a short message.
+6. The owner can export the customers as a CSV: the Customers tab shows the address; copy it into a new browser tab.
+
+Each form field is matched to a part of the request by its id (see Settings). Fields without a match are kept as plain "Label: value" text and shown on the request.
+
+## Settings
+
+- `request_forms`: the watched forms. Each entry has the form slug and a map from a part of the request (name, email, phone, postcode, service, message, urgency, consent, photos) to the id of the form field that holds it; photos is a list of field ids. Fields that are not mapped are kept as label and value text, up to 4 KiB per request.
+- `notify_email`: where owner notices will go from a later version. Empty turns them off.
+- `retention_open_months`: how long open and lost requests are kept, 12 by default. The purge job arrives in a later version; the period is stated now.
+- `retention_accepted_years`: how long accepted requests are kept, 6 by default. Same note.
 
 ## Permissions
 
-- `settings`: reads its own settings.
+- `db`: requests, customers and request history in the plugin's own tables.
+- `forms.read`: receive the answers of the forms named in `request_forms`; file fields arrive as references, never as files.
+- `entities.read`: show the title of the page a request came from (later: service and area entries).
+- `mail.send`: declared now so the install review does not change between versions; used from a later version for quote links, follow-ups and owner notices. This version sends no mail.
+- `http.fetch`: declared now for the same reason, only for api.stripe.com (and the header stripe-signature); used from a later version for deposits. This version makes no outside call.
+- `settings`: reads the keys listed above.
+- `log`: operational lines only, never personal data.
+
+## Data kept
+
+Every personal field the plugin stores, why, and for how long. Nothing is kept for a form that is not in `request_forms`. The plugin never sees an IP address or a user agent (the host does not send them).
+
+| Data | Why | Kept |
+|---|---|---|
+| Customer name, email, phone, postcode | To answer and to quote | 12 months after the last open or lost request; 6 years when a request was accepted |
+| Address | Typed by the owner, for the quote | With its request |
+| Message, service, urgency | What the customer asked | With its request |
+| Other answers (unmapped fields) | Shown to staff as label and value | With its request |
+| Notes | Written by staff | With its request |
+| Status history and the admin user id | Who moved a request, and when | With its request |
+| Photo count and submission id | Photos stay in the form answer on the site and follow that form's own `retention_days` (365 by default); the request keeps only the count and the id | With its request |
+
+Retention: open and lost requests 12 months (`retention_open_months`), accepted requests and their customer 6 years (`retention_accepted_years`). The deletion job ships in a later version; until then nothing is deleted by the plugin.
+
+## Limits
+
+- 50 rows per page in the Inbox and in Customers.
+- The customers CSV holds up to 10,000 customers and 700 KiB; a larger list is refused.
+- Unmapped answers are cut at 4 KiB, notes at 4000 characters, the address at 300 characters.
+- Needs Hatamoto with plugin API 0.30 or later (`sdk` `^0.30`).
 
 ## Build
 
-From the repository root: `scripts/build-plugin.sh plugins/quotes`.
+From the repository root: `GOWORK=off scripts/build-plugin.sh plugins/quotes`. The database tests run when `QUOTES_PG_URL` points at a Postgres database with a plain (not superuser) role; they are skipped otherwise.
 
 ## License
 
