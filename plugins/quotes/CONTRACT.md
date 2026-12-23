@@ -11,7 +11,7 @@ The Phase/owner column names the part that ships each item: `scaffold`, `builder
 | `name` | `quotes` | scaffold | manifest `name`, folder, route prefix `/p/quotes/` |
 | DB schema | `plugin_quotes` | scaffold | one schema per plugin; tables inside carry no prefix (section 8) |
 | version | `0.1.0` | scaffold | the plugin's own semver |
-| `sdk` | `^0.30` | scaffold | the lowest range that serves `page_paths`, `forms.read` file refs and `settings`; `plugin.json` `sdk` matches the `hatamoto.dev/sdk` version in `go.mod`. The admin link is feature-detected through `hatamoto.ready.functions`, so there is no `^0.32` floor |
+| `sdk` | `^0.30` | scaffold | the lowest range that serves `page_paths`, `forms.read` file refs and `settings`; `plugin.json` `sdk` matches the `hatamoto.dev/sdk` version in `go.mod`. The admin link is feature-detected with `typeof hatamoto.openAdmin === "function"`, so there is no `^0.32` floor |
 | description | "Quote requests from your forms, online quotes customers accept and pay a deposit on, follow-ups, a postcode coverage check and review requests." | scaffold | at most 200 characters; no `"`, backslash, pipe or `&` |
 | neutral words | requests, customers, quotes, versions, lines, areas, visits | all | every name the plugin owns (table, route, setting, section, template) uses these words; no word that names a line of work |
 | distribution | listed in the public registry | kit | |
@@ -79,7 +79,7 @@ Routes live under `/p/quotes/`. Every form post works without JavaScript and ans
 | quote print | `GET /admin/quotes/{id}/print` | builder | |
 | customers | `GET /admin/customers` | scaffold | |
 | customers export | `GET /admin/exports/customers.csv` | aftercare | role `owner` only |
-| admin link | `hatamoto.openAdmin({screen: "form.submission" \| "entity.edit", id})` | scaffold | feature-detected through `hatamoto.ready.functions` |
+| admin link | `hatamoto.openAdmin({screen: "form.submission" \| "entity.edit", id})` | scaffold | feature-detected with `typeof hatamoto.openAdmin === "function"` (`ready.functions` lists host functions only and does not name it); without it the link is not shown |
 | statuses | `new`, `quoted`, `accepted`, `done`, `lost` | scaffold | |
 | status edges | `new` to `quoted` to `accepted` to `done`; `new` or `quoted` to `lost`; `quoted` to `quoted` (a new version); `accepted` to `lost` only by the owner, with a reason (a refund happens outside the plugin) | scaffold | an expired quote moves its request to `lost` with reason "expired" |
 
@@ -285,6 +285,7 @@ An additive request to service-booking (part `visits`). Nothing here changes `se
 | `plugins/quotes/schemas/{service-area,project}.json` | `plugins/quotes/kit-schemas/<slug>.json` plus `<slug>.settings.json` (section 15) |
 | partial `plugin/quotes/cta` | section `quotes_cta`, called through `section-dispatch` (section 11) |
 | admin link screens `form_submission` and `entity` | `form.submission` and `entity.edit` (section 6) |
+| admin link detection through `hatamoto.ready.functions` | `typeof hatamoto.openAdmin === "function"` (sections 1 and 6) |
 | a `business_type` setting | none; core Settings > Business owns it (section 7, section 17) |
 | seven mail templates | eight: `owner_paid` added (section 12) |
 | kit pages `quote` and `coverage` filled by `render.page` with no named section | each holds a `props.anchor` `quotes` placeholder; sections `quotes_quote` and `quotes_coverage_result` (sections 4 and 11) |
