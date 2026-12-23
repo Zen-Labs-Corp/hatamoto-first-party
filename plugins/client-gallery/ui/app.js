@@ -17,6 +17,7 @@ const STRINGS = {
   newGallery: "New gallery", editGallery: "Edit gallery",
   addFolder: "+ Add folder", folderName: "Folder name as shown in Media", check: "Check",
   up: "Up", down: "Down", remove: "Remove", alreadyIn: "Already in", noCover: "No cover file",
+  pinRequired: "Set a 4-digit PIN or turn downloads off. Your setting asks for a PIN before full-size downloads.",
   keepHint: "unchanged", saveBtn: "Save and preview", saved: "Saved. Preview opens once gallery pages are installed. Gallery address:",
   invite: "Send invite", inviteHint: "Comes with the delivery update",
   del: "Delete gallery", delArmed: "Confirm delete", delHint: "Click Confirm delete to remove this gallery and its sets.",
@@ -250,8 +251,19 @@ function body() {
   };
 }
 
+// pinMissing is true when the default asks for a PIN, downloads are on and no PIN is typed or stored.
+function pinMissing() {
+  const pin = $("#f-pin");
+  return state.defaults.pin_full === true && $("#f-downloads").value === "all" && pin.value === "" && !state.hasPin;
+}
+
 // save stores the gallery, asks for a preview session and shows the gallery address.
 async function save() {
+  if (pinMissing()) {
+    say(STRINGS.pinRequired, true);
+    $("#f-pin").focus();
+    return;
+  }
   const saved = await run(() => api("POST", state.editing === null ? "/admin/galleries" : `/admin/galleries/${state.editing}`, body()));
   if (!saved) return;
   const id = state.editing === null ? saved.id : state.editing;
@@ -273,6 +285,7 @@ function monthsSelect() {
 }
 
 function drawEdit(g) {
+  state.hasPin = g.has_pin;
   const panel = $("#panel-edit");
   const access = el("select", { id: "f-access" });
   for (const [v, t] of ACCESS) access.append(el("option", { value: v, textContent: t }));
@@ -308,7 +321,7 @@ function drawEdit(g) {
     field("Cover", el("select", { id: "f-cover" })),
     field("Access", access, el("input", { id: "f-password", type: "password", autocomplete: "new-password", placeholder: g.has_password ? STRINGS.keepHint : "Password" })),
     field("Pick limit (0 = no limit)", el("input", { id: "f-limit", type: "number", min: 0, max: 10000, value: String(g.pick_limit) })),
-    field("Downloads", downloads, el("input", { id: "f-pin", type: "password", inputMode: "numeric", maxLength: 4, autocomplete: "off", placeholder: g.has_pin ? STRINGS.keepHint : "4-digit PIN" })),
+    field("Downloads", downloads, el("input", { id: "f-pin", type: "password", required: state.defaults.pin_full === true && !g.has_pin, inputMode: "numeric", maxLength: 4, autocomplete: "off", placeholder: g.has_pin ? STRINGS.keepHint : "4-digit PIN" })),
     field("Closes", months, closes),
     field("Message shown in the gallery (optional)", el("textarea", { id: "f-message", maxLength: 2000, rows: 4, value: g.message || "" })),
     buttons, address,

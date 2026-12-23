@@ -16,7 +16,7 @@ Type folder names as they are shown in Media. Only private folders can be sets, 
 ## Settings
 
 - `default_access`: what a visitor gives to open a new gallery (password, email, both or link only).
-- `default_pin_full`: new galleries ask for a 4-digit PIN before full-size downloads.
+- `default_pin_full`: new galleries ask for a 4-digit PIN before full-size downloads. While it is on, a gallery with downloads on and no PIN is refused.
 - `default_close_months`: new galleries close after this many months (0 = never).
 - `default_pick_limit`: pick limit for new galleries (0 = no limit).
 - `retention_months`: how long visitor data is kept after a gallery closes (default 12).

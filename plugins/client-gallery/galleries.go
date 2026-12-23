@@ -215,6 +215,15 @@ func insertGallery(code string, in *galleryInput, passHash, pinHash any, sets st
 	return id, err
 }
 
+// pinRequiredMsg is the owner message when the default asks for a PIN and none is set.
+const pinRequiredMsg = "Set a 4-digit PIN or turn downloads off. Your setting asks for a PIN before full-size downloads."
+
+// pinMissing reports whether default_pin_full is on, downloads are on and the
+// gallery would have no PIN: none typed and none stored (hasPIN).
+func pinMissing(in *galleryInput, hasPIN bool) bool {
+	return in.Downloads == "all" && in.PIN == "" && !hasPIN && loadSettings().DefaultPinFull
+}
+
 // serveGalleryCreate answers POST /admin/galleries: validate, check the
 // folders, insert the gallery with its sets, create and publish the entry,
 // link it. Any failure after the insert removes what was made.
@@ -228,6 +237,9 @@ func serveGalleryCreate(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	if msg := in.validate(true); msg != "" {
 		return badRequest(msg)
+	}
+	if pinMissing(&in, false) {
+		return badRequest(pinRequiredMsg)
 	}
 	infos, files, msg, err := checkSets(in.Sets, 0)
 	if err != nil {

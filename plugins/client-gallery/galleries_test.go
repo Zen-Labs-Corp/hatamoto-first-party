@@ -246,3 +246,47 @@ func TestGalleryCreatePublishFailureKeepsLinkedRow(t *testing.T) {
 		t.Error("row deleted although the entry is still there")
 	}
 }
+
+// TestGalleryPinRequiredByDefault checks that with default_pin_full on, a gallery
+// with downloads on and no PIN is refused on create and on update without a stored
+// PIN, with no write; downloads off, a typed PIN, a stored PIN or the setting off pass.
+func TestGalleryPinRequiredByDefault(t *testing.T) {
+	h := galleryHost(t)
+	code, body := adminPost(t, "/admin/galleries", nil, asOwner, createBody(map[string]any{"pin": ""}))
+	if code != http.StatusBadRequest || body["error"] != pinRequiredMsg {
+		t.Fatalf("create: %d %v", code, body)
+	}
+	if len(h.calls) != 0 {
+		t.Errorf("host calls before the refusal: %+v", h.calls)
+	}
+	if code, _ := adminPost(t, "/admin/galleries", nil, asOwner, createBody(map[string]any{"pin": "", "downloads": "none"})); code != http.StatusCreated {
+		t.Errorf("downloads none: %d", code)
+	}
+	if code, _ := adminPost(t, "/admin/galleries", nil, asOwner, createBody(nil)); code != http.StatusCreated {
+		t.Errorf("with PIN: %d", code)
+	}
+	h.settings = `{"default_pin_full":false}`
+	if code, _ := adminPost(t, "/admin/galleries", nil, asOwner, createBody(map[string]any{"pin": ""})); code != http.StatusCreated {
+		t.Errorf("setting off: %d", code)
+	}
+}
+
+// TestGalleryUpdatePinRequiredByDefault checks update needs a PIN only when none is stored.
+func TestGalleryUpdatePinRequiredByDefault(t *testing.T) {
+	h := editHost(t)
+	if code, _ := postUpdate(t, "7", asOwner, updateBody(nil)); code != http.StatusOK {
+		t.Errorf("stored PIN: %d", code)
+	}
+	base := h.answer
+	h.answer = func(c call) (string, error) {
+		cell, err := base(c)
+		return strings.Replace(cell, `"has_pin":true`, `"has_pin":false`, 1), err
+	}
+	code, body := postUpdate(t, "7", asOwner, updateBody(nil))
+	if code != http.StatusBadRequest || body["error"] != pinRequiredMsg {
+		t.Fatalf("no stored PIN: %d %v", code, body)
+	}
+	if code, _ := postUpdate(t, "7", asOwner, updateBody(map[string]any{"pin": "4321"})); code != http.StatusOK {
+		t.Errorf("new PIN: %d", code)
+	}
+}

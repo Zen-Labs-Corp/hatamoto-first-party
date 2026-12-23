@@ -142,6 +142,7 @@ func serveGalleryUpdate(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	var cur struct {
 		HasPassword bool     `json:"has_password"`
+		HasPIN      bool     `json:"has_pin"`
 		Sets        []setRow `json:"sets"`
 	}
 	if json.Unmarshal(raw, &cur) != nil {
@@ -149,6 +150,9 @@ func serveGalleryUpdate(r sdk.HTTPRequest) sdk.HTTPResponse {
 	}
 	if needsPassword(in.Access) && in.Password == "" && !cur.HasPassword {
 		return badRequest("A password is required for this door.")
+	}
+	if pinMissing(&in, cur.HasPIN) {
+		return badRequest(pinRequiredMsg)
 	}
 	infos, files, msg, err := checkSets(in.Sets, id)
 	if err != nil {
