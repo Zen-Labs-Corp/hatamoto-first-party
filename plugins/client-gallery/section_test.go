@@ -1,0 +1,207 @@
+package main
+
+import (
+	"fmt"
+	"html/template"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// parseSection parses a section file. The sections use no plugin template funcs.
+func parseSection(t *testing.T, file string) *template.Template {
+	t.Helper()
+	tpl, err := template.New(filepath.Base(file)).ParseFiles(file)
+	if err != nil {
+		t.Fatalf("%s does not parse: %v", file, err)
+	}
+	return tpl
+}
+
+// renderSection renders section-<name> with the given content.
+func renderSection(t *testing.T, name string, content map[string]any) string {
+	t.Helper()
+	var sb strings.Builder
+	err := parseSection(t, "sections/"+name+".html").ExecuteTemplate(&sb, "section-"+name, map[string]any{"Content": content})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sb.String()
+}
+
+// The host refuses a whole plugin template pack that breaks its markup rules,
+// so every section is checked against the same banned list here.
+func TestSectionsAvoidBannedMarkup(t *testing.T) {
+	files, err := filepath.Glob("sections/*.html")
+	if err != nil || len(files) != 4 {
+		t.Fatalf("sections found: %v %v", files, err)
+	}
+	for _, file := range files {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src := string(raw)
+		for _, bad := range []string{"<textarea", "<script", "<style", "<meta", "<iframe", "<svg", "<link", "<object", "<embed", "<base", "<noscript",
+			"<dialog", "<template", "<title", "<math", "formaction", "http-equiv", "srcdoc", "xlink:href", "javascript:", "data:", "vbscript:"} {
+			if strings.Contains(strings.ToLower(src), bad) {
+				t.Errorf("%s contains %q", file, bad)
+			}
+		}
+		if regexp.MustCompile(`(?i)\son\w+\s*=`).MatchString(src) {
+			t.Errorf("%s has an on* attribute", file)
+		}
+		define := "section-" + strings.TrimSuffix(filepath.Base(file), ".html")
+		if !strings.Contains(src, `{{define "`+define+`"}}`) {
+			t.Errorf("%s does not define %s", file, define)
+		}
+		if regexp.MustCompile(`<[a-z][^>"']*\{\{`).MatchString(src) {
+			t.Errorf("%s: an action sits inside a tag outside quotes", file)
+		}
+		if !strings.Contains(src, `<div class="cg" data-cg-mode="dark">`) {
+			t.Errorf("%s lacks the cg wrapper", file)
+		}
+		parseSection(t, file)
+	}
+}
+
+// tiles returns n tiles with signed-looking URLs of 200 bytes.
+func tiles(n int) []map[string]any {
+	out := make([]map[string]any, n)
+	for i := range out {
+		id := fmt.Sprintf("0b8d3a52-0000-4000-8000-%012d", i)
+		out[i] = map[string]any{
+			"id": id, "name": fmt.Sprintf("IMG_%04d.jpg", i), "href": "?photo=" + id,
+			"thumb": "/-/pm/t-" + id + "-" + strings.Repeat("x", 200-len("/-/pm/t--")-len(id)),
+		}
+	}
+	return out
+}
+
+// TestGridSize checks 120 tiles render under 100 KB, all lazy.
+func TestGridSize(t *testing.T) {
+	out := renderSection(t, "client_gallery_grid", map[string]any{
+		"title": "Spring", "tiles": tiles(120), "more_href": "?view=2",
+		"sets": []map[string]any{{"key": "a", "label": "Ceremony", "href": "?set=a", "current": true}, {"key": "b", "label": "Party", "href": "?set=b"}},
+	})
+	if len(out) >= 100<<10 {
+		t.Errorf("grid is %d bytes, want under 100 KB", len(out))
+	}
+	if n := strings.Count(out, `loading="lazy"`); n != 120 {
+		t.Errorf("%d lazy tiles, want 120", n)
+	}
+	for _, want := range []string{`aria-current="page" href="?set=a"`, `<a class="cg-tab" href="?set=b">`, `class="cg-more" href="?view=2"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("grid lacks %q", want)
+		}
+	}
+	if strings.Contains(out, "<script") {
+		t.Error("script in grid")
+	}
+}
+
+// TestGridClosedHasNoImages checks the closed grid shows the notice only.
+func TestGridClosedHasNoImages(t *testing.T) {
+	out := renderSection(t, "client_gallery_grid", map[string]any{"title": "Spring", "closed": true, "cover": "/-/pm/c", "tiles": tiles(3)})
+	if strings.Contains(out, "<img") || strings.Contains(out, "cg-tab") || !strings.Contains(out, `class="cg-closed"`) {
+		t.Errorf("closed grid = %s", out)
+	}
+}
+
+// TestGridErrorShowsNoTiles checks an error line renders and an empty tile list makes an empty grid.
+func TestGridErrorShowsNoTiles(t *testing.T) {
+	out := renderSection(t, "client_gallery_grid", map[string]any{"title": "Spring", "error": "Try again in a minute."})
+	if !strings.Contains(out, `class="cg-error"`) || strings.Contains(out, "<img") {
+		t.Errorf("grid = %s", out)
+	}
+}
+
+// TestGridCover checks the cover sits above the tabs.
+func TestGridCover(t *testing.T) {
+	out := renderSection(t, "client_gallery_grid", map[string]any{"title": "Spring", "cover": "/-/pm/c1", "sets": []map[string]any{{"label": "A", "href": "?set=a"}}})
+	if c, tabs := strings.Index(out, "cg-cover"), strings.Index(out, "cg-tabs"); c < 0 || c > tabs {
+		t.Errorf("cover at %d, tabs at %d", c, tabs)
+	}
+}
+
+// TestDoorForms checks the fields per mode, and no form without a mode.
+func TestDoorForms(t *testing.T) {
+	base := map[string]any{"title": "Spring", "date": "2026-05-01", "count": 40, "closes": "2027-05-01", "action": "/p/client-gallery/door/abc1234567"}
+	with := func(extra map[string]any) string {
+		c := map[string]any{}
+		for k, v := range base {
+			c[k] = v
+		}
+		for k, v := range extra {
+			c[k] = v
+		}
+		return renderSection(t, "client_gallery_door", c)
+	}
+	pw := with(map[string]any{"password": true})
+	if !strings.Contains(pw, `method="post" action="/p/client-gallery/door/abc1234567"`) || !strings.Contains(pw, `name="password"`) || strings.Contains(pw, `name="email"`) {
+		t.Errorf("password door = %s", pw)
+	}
+	if !strings.Contains(pw, "40 files") || !strings.Contains(pw, "Open until 2027-05-01") {
+		t.Errorf("password door lacks count or closing date: %s", pw)
+	}
+	if em := with(map[string]any{"email": true}); !strings.Contains(em, `name="email"`) || strings.Contains(em, `name="password"`) {
+		t.Errorf("email door = %s", em)
+	}
+	if both := with(map[string]any{"email": true, "password": true, "wait": "Too many tries. Wait a few minutes."}); !strings.Contains(both, `name="email"`) || !strings.Contains(both, `name="password"`) || !strings.Contains(both, `role="alert"`) {
+		t.Errorf("both door = %s", both)
+	}
+	if none := with(map[string]any{"error": "Not available."}); strings.Contains(none, "<form") || !strings.Contains(none, "Not available.") {
+		t.Errorf("door without mode = %s", none)
+	}
+}
+
+// TestFileNav checks the links and that missing neighbours leave no empty link.
+func TestFileNav(t *testing.T) {
+	out := renderSection(t, "client_gallery_photo", map[string]any{
+		"set_label": "Ceremony", "index": 2, "total": 118, "back_href": "?set=ceremony", "prev_href": "?photo=a", "next_href": "?photo=c",
+		"src": "/-/pm/l-b", "name": "IMG_0002.jpg",
+	})
+	for _, want := range []string{`rel="prev" href="?photo=a"`, `rel="next"`, `href="?set=ceremony">Ceremony</a>`, "2 / 118", `src="/-/pm/l-b"`, "data-cg-hint hidden"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("file page lacks %q in %s", want, out)
+		}
+	}
+	first := renderSection(t, "client_gallery_photo", map[string]any{"set_label": "A", "back_href": "?set=a", "next_href": "?x", "src": "/s", "name": "n"})
+	if strings.Contains(first, "rel=\"prev\"") {
+		t.Errorf("first file has a previous link: %s", first)
+	}
+}
+
+// TestFindSection checks the form, and the reply line only when sent.
+func TestFindSection(t *testing.T) {
+	c := map[string]any{"heading": "Find your gallery", "intro": "Enter your email.", "action": "/p/client-gallery/find"}
+	out := renderSection(t, "client_gallery_find", c)
+	if !strings.Contains(out, `method="post" action="/p/client-gallery/find"`) || !strings.Contains(out, "Find your gallery") || strings.Contains(out, "on their way") {
+		t.Errorf("find = %s", out)
+	}
+	c["sent"] = true
+	if out := renderSection(t, "client_gallery_find", c); !strings.Contains(out, `role="status"`) {
+		t.Errorf("sent find = %s", out)
+	}
+}
+
+// TestPluginCSSIsSelfContained checks the stylesheet is scoped and loads nothing.
+func TestPluginCSSIsSelfContained(t *testing.T) {
+	raw, err := os.ReadFile("assets/plugin.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(raw)
+	for _, bad := range []string{"@import", "url(", "http://", "https://"} {
+		if strings.Contains(css, bad) {
+			t.Errorf("plugin.css contains %q", bad)
+		}
+	}
+	for _, want := range []string{"repeat(auto-fill, minmax(110px, 1fr))", "object-fit: cover", "overflow-x: auto", ":focus-visible", "[hidden]"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("plugin.css lacks %q", want)
+		}
+	}
+}

@@ -1,0 +1,9 @@
+{{define "section-client_gallery_photo"}}{{$c := .Content}}<div class="cg" data-cg-mode="dark">
+<nav class="cg-nav" aria-label="Files">
+{{with $c.prev_href}}<a rel="prev" href="{{.}}">Previous</a>{{end}}
+<span><a href="{{$c.back_href}}">{{$c.set_label}}</a> {{$c.index}} / {{$c.total}}</span>
+{{with $c.next_href}}<a rel="next" href="{{.}}">Next</a>{{end}}
+</nav>
+<figure class="cg-photo"><img src="{{$c.src}}" alt="{{$c.name}}"><figcaption>{{$c.name}}</figcaption></figure>
+<p class="cg-hint" data-cg-hint hidden>Swipe or use the arrow keys.</p>
+</div>{{end}}

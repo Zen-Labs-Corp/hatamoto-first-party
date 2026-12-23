@@ -1,0 +1,11 @@
+{{define "section-client_gallery_grid"}}{{$c := .Content}}<div class="cg" data-cg-mode="dark">
+<h1>{{$c.title}}</h1>
+{{if $c.closed}}<p class="cg-closed">This gallery has closed. Ask the owner to reopen it.</p>{{else}}
+{{with $c.cover}}<img class="cg-cover" src="{{.}}" alt="">{{end}}
+{{with $c.message}}<p class="cg-message">{{.}}</p>{{end}}
+<nav class="cg-tabs" aria-label="Sets">{{range $c.sets}}{{if .current}}<a class="cg-tab" aria-current="page" href="{{.href}}">{{.label}}</a>{{else}}<a class="cg-tab" href="{{.href}}">{{.label}}</a>{{end}}{{end}}</nav>
+{{with $c.error}}<p class="cg-error" role="alert">{{.}}</p>{{end}}
+<ul class="cg-grid">{{range $c.tiles}}<li><a class="cg-tile" href="{{.href}}"><img src="{{.thumb}}" alt="{{.name}}" loading="lazy" decoding="async" width="150" height="150"></a></li>{{end}}</ul>
+{{with $c.more_href}}<a class="cg-more" href="{{.}}">More</a>{{end}}
+{{end}}
+</div>{{end}}
