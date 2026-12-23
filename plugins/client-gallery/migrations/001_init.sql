@@ -136,6 +136,12 @@ CREATE TABLE cg_mail_log (
 CREATE INDEX cg_mail_log_sent_at_idx ON cg_mail_log (sent_at);
 CREATE INDEX cg_mail_log_recipient_hash_sent_at_idx ON cg_mail_log (recipient_hash, sent_at);
 
+-- Find mail limit: one row per address hash, so one atomic upsert decides who sends. Holds a hash, never the address. Purged after 1 hour.
+CREATE TABLE cg_find_limits (
+  recipient_hash text PRIMARY KEY,
+  sent_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- Failed door attempts per gallery and per client key, for the lockout window. Deleted when the window ends.
 CREATE TABLE cg_door_fails (
   gallery_id bigint NOT NULL REFERENCES cg_galleries (id) ON DELETE CASCADE,

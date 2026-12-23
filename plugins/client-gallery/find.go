@@ -10,11 +10,12 @@ import (
 	"hatamoto.dev/sdk"
 )
 
-// sqlFindLimit records a find mail for the address hash unless one went out in
-// the last hour; it changes 0 rows when limited. $1 recipient hash.
-const sqlFindLimit = `INSERT INTO cg_mail_log (kind, recipient_hash)
-SELECT 'find_links', $1::text WHERE NOT EXISTS (SELECT 1 FROM cg_mail_log
-  WHERE kind = 'find_links' AND recipient_hash = $1::text AND sent_at > now() - interval '1 hour')`
+// sqlFindLimit claims the find mail slot of an address hash in one atomic
+// upsert: it changes 1 row for the single post that wins the hour and 0 rows
+// when a mail went out in the last hour, even under concurrent posts. $1 recipient hash.
+const sqlFindLimit = `INSERT INTO cg_find_limits (recipient_hash) VALUES ($1::text)
+ON CONFLICT (recipient_hash) DO UPDATE SET sent_at = now()
+WHERE cg_find_limits.sent_at < now() - interval '1 hour'`
 
 // sqlFindGalleries lists the open galleries of an address with an absolute
 // entry address (relative ones would not work in a mail). $1 lower-case

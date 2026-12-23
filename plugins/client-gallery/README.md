@@ -52,6 +52,7 @@ This is everything the plugin stores, with the retention below.
 | Picks (`cg_picks`), notes (`cg_notes`), sends (`cg_sends`) | proofing | same as visitors |
 | Downloads log (`cg_downloads`): visitor, file or bundle, size, bytes, time | limits and the owner's activity view | same as visitors |
 | Mail log (`cg_mail_log`): kind, recipient hash (never the address), time | one mail per address per hour, reminders once | 90 days |
+| Find limit (`cg_find_limits`): address hash (never the address), time of the last find mail | one find mail per address per hour, also under parallel posts | 1 hour |
 | Door failures (`cg_door_fails`): per-gallery and per pseudonymous visitor key counter | slow down wrong passwords and PINs | 24 hours |
 | Gallery entry (site content): name "Private gallery", random 10-character address, noindex | makes `/g/<code>` resolve | deleted with the gallery; holds no names |
 

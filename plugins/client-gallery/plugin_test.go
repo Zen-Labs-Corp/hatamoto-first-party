@@ -48,7 +48,7 @@ func TestRetentionStubMakesNoHostCall(t *testing.T) {
 	}
 }
 
-// TestExpiryPurges checks the expiry job runs its three DELETEs and goes on after an error.
+// TestExpiryPurges checks the expiry job runs its four DELETEs and goes on after an error.
 func TestExpiryPurges(t *testing.T) {
 	h := newFakeHost(t)
 	h.answer = func(c call) (string, error) {
@@ -60,10 +60,10 @@ func TestExpiryPurges(t *testing.T) {
 	if _, err := guest.Handle(guest.CronExport("expiry"), []byte(`{"name":"expiry"}`)); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"cg_sessions", "cg_door_fails", "cg_mail_log"}
+	want := []string{"cg_sessions", "cg_door_fails", "cg_find_limits", "cg_mail_log"}
 	got := h.fnCalls(sdk.FnDBExec)
 	if len(got) != len(want) {
-		t.Fatalf("db.exec calls = %d, want 3", len(got))
+		t.Fatalf("db.exec calls = %d, want 4", len(got))
 	}
 	for i, c := range got {
 		if !strings.HasPrefix(c.sql, "DELETE FROM "+want[i]) {

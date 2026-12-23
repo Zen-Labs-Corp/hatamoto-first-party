@@ -174,7 +174,8 @@ Tables (prefix `cg_`), all created by migration `001_init.sql`, so later phases 
 | `cg_notes` | notes per file | scaffold | used from proof |
 | `cg_sends` | sent picks with message and time | scaffold | used from proof |
 | `cg_downloads` | downloads log: visitor, file or bundle, size, time | scaffold | used from deliver |
-| `cg_mail_log` | mails sent, kept 90 days | scaffold | used from view (find) |
+| `cg_mail_log` | mails sent, kept 90 days | scaffold | used from view |
+| `cg_find_limits` | one row per address hash, one find mail per hour by atomic upsert, purged after 1 h | view | used from view (find) |
 | `cg_door_fails` | per-gallery wrong password and PIN counter, 24 h | scaffold | used from view |
 
 ## 9. Mail templates

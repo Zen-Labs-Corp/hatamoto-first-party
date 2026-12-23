@@ -76,6 +76,9 @@ func TestPGCreateAndDeleteGallery(t *testing.T) {
 		t.Fatalf("delete: %d %v", code, body)
 	}
 	for _, tbl := range contractTables {
+		if tbl == "cg_find_limits" { // keyed by address hash, no gallery column
+			continue
+		}
 		if n := galleryRows(t, e, tbl, a); n != 0 {
 			t.Errorf("%s: %d rows of the deleted gallery left", tbl, n)
 		}

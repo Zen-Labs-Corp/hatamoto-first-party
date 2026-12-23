@@ -96,7 +96,7 @@ func migrationText(t *testing.T) string {
 	return b.String()
 }
 
-var contractTables = []string{"cg_galleries", "cg_sets", "cg_files", "cg_visitors", "cg_sessions", "cg_picks", "cg_notes", "cg_sends", "cg_downloads", "cg_mail_log", "cg_door_fails"}
+var contractTables = []string{"cg_galleries", "cg_sets", "cg_files", "cg_visitors", "cg_sessions", "cg_picks", "cg_notes", "cg_sends", "cg_downloads", "cg_mail_log", "cg_find_limits", "cg_door_fails"}
 
 // TestContractTables checks every contract table is created, in one file.
 func TestContractTables(t *testing.T) {
@@ -120,7 +120,7 @@ func TestGalleryRowsCascade(t *testing.T) {
 	const ref = "REFERENCES cg_galleries (id) ON DELETE CASCADE"
 	for _, block := range strings.Split(migrationText(t), "CREATE TABLE ")[1:] {
 		name, _, _ := strings.Cut(block, " ")
-		if name == "cg_galleries" {
+		if name == "cg_galleries" || name == "cg_find_limits" { // the limit table is keyed by address hash, not by gallery
 			continue
 		}
 		create, _, _ := strings.Cut(block, "\n);")
