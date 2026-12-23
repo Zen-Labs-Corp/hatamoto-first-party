@@ -25,6 +25,13 @@
 - Orders has a Not paid tab: the checkouts of the last 30 days that were cancelled or ran out of time, with the reminder state.
 - Reminder and alert rows are deleted 12 months after they were sent or unsubscribed, unconfirmed alerts after 7 days, and with the cart or the customer erase.
 - The shop now has 21 editable emails: the checkout reminder and the two back in stock mails are new.
+- New Shop / Reports tab (owner): sales, orders, average order, refunds, discount codes used, top products, gift card balance owed and stock value at cost, by day or month in the site time zone, with a CSV.
+- CSV buttons now save a real file on a Hatamoto with the download bridge; without it the copy box stays.
+- New stock CSV: every variant with on hand, reserved, available, cost and value.
+- The CSV size limit is now about 4 MiB.
+- The low-stock hour is read in site time. Existing values are kept and now mean site time; on the day of the update one email may be skipped or sent twice.
+- Product import from a Shopify or WooCommerce CSV through the `import_products` run, with a dry run first. Images are not imported.
+- Migration 014: `refunds.created_at` (backfilled approximately for older refunds) and `import_items`, kept 30 days.
 - Not in this release: clean `/collections/<slug>` addresses, which need SDK 0.34.
 
 ## 0.2.0

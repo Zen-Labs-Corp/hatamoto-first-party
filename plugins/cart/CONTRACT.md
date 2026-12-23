@@ -716,6 +716,9 @@ New tabs of the admin page (section 9 `ui`): Products, Collections, Discounts, T
 | `GET /admin/reports.csv` | owner | 0.3 | cart-reports-import | |
 | `GET /admin/stock.csv` | owner | 0.3 | cart-reports-import | stock list as a file: product, variant, sku, on hand, reserved, available, cost, value |
 | `GET /admin/products/import` | owner | 0.3 | cart-reports-import | import progress and the inputs of the next batch of the `import_products` run |
+| `import_products` (run) | owner | 0.3 | cart-reports-import | inputs `payload`, `payload_2` to `payload_15`, `status`; started from the Products tab; source key `product:<slug>`; no images in 0.3 |
+| `Reports tab` | owner | 0.3 | cart-reports-import | owner only as the routes; days in the site time zone |
+| `import parts` | owner | 0.3 | cart-reports-import | body `import`, `part`, `parts`, `source`, `header`, `rows`, `lines`, `total`; at most 900 KiB a part, 2000 rows a file; `dry=1` writes nothing |
 
 ## 28. Settings keys 0.2 to 0.4
 
@@ -733,6 +736,7 @@ Appended to section 16.1; the keys there keep their meaning. Value is the defaul
 | `download_limit` | 5 | 0.3 | cart-digital | downloads per file |
 | `download_days` | 30 | 0.3 | cart-digital | days after payment |
 | `stripe_customer` | false | 0.4 | cart-accounts | one Stripe customer per member |
+| `low_stock_hour` | `08:00` | 0.3 | cart-reports-import | from 0.3 in the site time zone from `site.info`, UTC when the host refuses it; this replaces the note of section 16.1 |
 
 36 settings keys after 0.4 (27 plus 9; `variants_cap` is not one).
 
