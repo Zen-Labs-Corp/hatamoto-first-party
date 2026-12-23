@@ -92,6 +92,7 @@ func TestAdminAccess(t *testing.T) {
 func TestAdminEveryRouteHasAHandler(t *testing.T) {
 	h := newFakeHost(t)
 	h.settings = "{}"
+	callHost = (&fakeMedia{}).wrap(callHost) // the file picker reads the media library
 	for _, rt := range adminRoutes {
 		r := adminRequest(rt.method, rt.pattern, "owner")
 		r.PathValues = map[string]string{"id": "1"}

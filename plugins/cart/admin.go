@@ -63,7 +63,7 @@ var adminRoutes = []adminRoute{
 	{"GET", "/admin/emails/{name}/preview", true, serveEmailPreview},
 	{"POST", "/admin/emails/{name}/test", true, serveEmailTest},
 	{"POST", routeAdminDLReset, true, serveNotYet},
-	{"GET", routeAdminMedia, true, serveNotYet},
+	{"GET", routeAdminMedia, true, serveMediaPicker},
 }
 
 // serveNotYet answers a route that plugin.json declares before its handler
