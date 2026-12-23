@@ -118,6 +118,7 @@ func serveStripeWebhook(r sdk.HTTPRequest) sdk.HTTPResponse {
 		return webhookReply(http.StatusBadRequest, "not configured")
 	}
 	if !verifyStripeSignature(s.StripeHook, headerValue(r.Headers, "stripe-signature"), r.Body, now()) {
+		logf("warn", "quotes: webhook signature check failed; check stripe_webhook_secret")
 		return webhookReply(http.StatusBadRequest, "bad signature")
 	}
 	var ev stripeEvent

@@ -228,6 +228,19 @@ func startCheckout(c *clientCall) sdk.HTTPResponse {
 	if origin == "" || err != nil || t.DepositMinor <= 0 {
 		return backToQuote(c.token, "nopay")
 	}
+	// The webhook may never have arrived (a wrong signing secret): do not open a
+	// second session for a deposit whose last session the customer completed.
+	dl := newDeadline(checkoutBudget)
+	if p := cq.Payment; p != nil {
+		done, err := stripeSessionDone(c.s.StripeKey, p.SessionID, dl)
+		if err != nil {
+			logf("warn", "quotes: last checkout session not readable")
+			return backToQuote(c.token, "nopay")
+		}
+		if done {
+			return backToQuote(c.token, "paid")
+		}
+	}
 	attempt, err := paymentAttempts(a.ID)
 	if err != nil {
 		logf("warn", "quotes: payment attempts unreadable")
@@ -238,7 +251,7 @@ func startCheckout(c *clientCall) sdk.HTTPResponse {
 		Email: cq.CustomerEmail, Currency: v.Currency, Amount: t.DepositMinor,
 		SuccessURL: origin + quoteHref(c.token, "paid", 0), CancelURL: origin + quoteHref(c.token, "cancel", 0),
 		ExpiresAt: at.Add(stripeSessionLife)}
-	id, pageURL, err := stripeCreateSession(c.s.StripeKey, in, newDeadline(checkoutBudget))
+	id, pageURL, err := stripeCreateSession(c.s.StripeKey, in, dl)
 	if err != nil {
 		logf("warn", "quotes: checkout session not created")
 		return backToQuote(c.token, "nopay")

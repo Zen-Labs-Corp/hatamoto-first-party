@@ -109,6 +109,7 @@ func checkoutURLOK(raw string) bool {
 type stripeSession struct {
 	ID            string `json:"id"`
 	URL           string `json:"url"`
+	Status        string `json:"status"`
 	PaymentStatus string `json:"payment_status"`
 }
 
@@ -191,6 +192,20 @@ func stripeCreateSession(key string, o checkoutIn, dl deadline) (id, pageURL str
 		return "", "", errProviderBadAnswer
 	}
 	return res.ID, res.URL, nil
+}
+
+// stripeSessionDone reports whether Checkout session id was completed by the
+// customer. It only blocks a second charge; a payment is still confirmed by the
+// signed webhook alone.
+func stripeSessionDone(key, id string, dl deadline) (bool, error) {
+	if !idRe.MatchString(id) || !strings.HasPrefix(id, "cs_") {
+		return false, errProviderRefused
+	}
+	var res stripeSession
+	if err := stripeCall(key, "GET", "/v1/checkout/sessions/"+id, nil, "", dl, &res); err != nil {
+		return false, err
+	}
+	return res.Status == "complete", nil
 }
 
 // verifyStripeSignature checks a Stripe-Signature header against the raw body:

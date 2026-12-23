@@ -279,13 +279,20 @@ func TestCheckoutReusesOpenSession(t *testing.T) {
 	e.payment = `{"id":1,"attempt":0,"session_id":"cs_test_0","checkout_url":"https://checkout.stripe.com/c/pay/cs_test_0","status":"pending","expires_at":"` +
 		now().Add(4*time.Minute).UTC().Format(time.RFC3339) + `"}`
 	e.attempts = "1"
+	create := e.fetch
+	e.fetch = func(a map[string]any) (string, error) {
+		if a["method"] == "GET" {
+			return `{"status":200,"body":"{\"id\":\"cs_test_0\",\"status\":\"expired\"}"}`, nil
+		}
+		return create(a)
+	}
 	if loc := e.location(e.post("/q/checkout", e.form(nil))); loc != "/quote?s=pay&t="+e.token {
 		t.Errorf("location = %q", loc)
 	}
-	if len(e.fetches) != 1 {
-		t.Fatalf("fetches = %d, want 1", len(e.fetches))
+	if len(e.fetches) != 2 || e.fetches[0]["method"] != "GET" || e.fetches[0]["url"] != "https://api.stripe.com/v1/checkout/sessions/cs_test_0" {
+		t.Fatalf("fetches = %v", e.fetches)
 	}
-	if h, _ := e.fetches[0]["headers"].(map[string]string); !strings.HasPrefix(h["Idempotency-Key"], "quotes-3-1-") {
+	if h, _ := e.fetches[1]["headers"].(map[string]string); !strings.HasPrefix(h["Idempotency-Key"], "quotes-3-1-") {
 		t.Errorf("headers = %v", h)
 	}
 	w := e.writes()
@@ -294,6 +301,37 @@ func TestCheckoutReusesOpenSession(t *testing.T) {
 	}
 	if exp := w[0].args[6].(time.Time); !exp.Equal(now().Add(time.Hour)) {
 		t.Errorf("expires_at = %v, want one hour from now", exp)
+	}
+}
+
+// A wrong webhook secret means the payment never shows in the database: the
+// last session is asked of Stripe, and a completed one blocks a second charge.
+func TestCheckoutRefusesASecondSessionAfterAPaidOne(t *testing.T) {
+	for status, want := range map[string]string{"complete": "/quote?s=paid&t=", "open": "/quote?s=pay&t="} {
+		e := newClientEnv(t, pendingAcceptance)
+		e.payment = `{"id":1,"attempt":0,"session_id":"cs_test_0","checkout_url":"https://checkout.stripe.com/c/pay/cs_test_0","status":"pending","expires_at":"` +
+			now().Add(time.Minute).UTC().Format(time.RFC3339) + `"}`
+		e.attempts = "1"
+		create := e.fetch
+		e.fetch = func(a map[string]any) (string, error) {
+			if a["method"] == "GET" {
+				return `{"status":200,"body":"{\"id\":\"cs_test_0\",\"status\":\"` + status + `\"}"}`, nil
+			}
+			return create(a)
+		}
+		if loc := e.location(e.post("/q/checkout", e.form(nil))); loc != want+e.token {
+			t.Errorf("%s: location = %q", status, loc)
+		}
+		if status == "complete" && (len(e.fetches) != 1 || len(e.writes()) != 0) {
+			t.Errorf("a second session was created: fetches %d, writes %v", len(e.fetches), e.writes())
+		}
+	}
+	// Stripe cannot be asked: nothing is created.
+	e := newClientEnv(t, pendingAcceptance)
+	e.payment = `{"id":1,"attempt":0,"session_id":"cs_test_0","checkout_url":"https://checkout.stripe.com/c/pay/cs_test_0","status":"expired","expires_at":"2027-01-10T10:00:00Z"}`
+	e.fetch = func(map[string]any) (string, error) { return `{"status":503,"body":""}`, nil }
+	if loc := e.location(e.post("/q/checkout", e.form(nil))); loc != "/quote?s=nopay&t="+e.token || len(e.fetches) != 1 {
+		t.Errorf("location = %q, fetches %d", loc, len(e.fetches))
 	}
 }
 
