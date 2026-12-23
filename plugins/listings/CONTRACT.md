@@ -12,7 +12,7 @@ The Phase column names the phase that ships each item: `scaffold`, `search`, `ma
 | description | Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources. | scaffold | at most 200 characters, exactly this text |
 | DB schema | `plugin_listings` | scaffold | one schema per plugin |
 | version | `0.1.0` | scaffold | the plugin's own semver |
-| `sdk` | `^0.33` | scaffold | SDK v0.33.0, the first release at or above 0.32 that the public proxy serves; `plugin.json` `sdk` must match the `hatamoto.dev/sdk` version in `go.mod` |
+| `sdk` | `^0.36` | scaffold | SDK v0.36.0, the first release that accepts `private` on `mail.send`; `plugin.json` `sdk` must match the `hatamoto.dev/sdk` version in `go.mod` |
 
 ## 2. Permissions
 
@@ -990,3 +990,13 @@ Decisions (0.16.3, a patch release with one new setting and no new route, permis
 - D10. The session cookie is `hmp_listings_sid` in the browser. The plugin cannot set `Secure`; the host adds it when the site is served over HTTPS.
 
 The manifest still has 63 routes. Sections 1 to 29 keep their names.
+
+## 31. Private mail
+
+Decisions (0.16.4, a patch release with no new route, permission, setting or migration):
+
+- D1. `sendMail` is the only caller of `mail.send` and sets `private: true` on every message. A host on SDK 0.36 or later keeps the body out of its email log and masks the recipients.
+- D2. The subject stays in the host's log. It is fixed text, an entry title or name, the site name, a date or a count, and never a field a visitor submitted. A test pins this for the enquiry and the application flow.
+- D3. The plugin needs SDK `^0.36` and so Hatamoto 1.5.10 or later. An older host decodes `mail.send` strictly and refuses the member, so it does not load this version.
+
+The manifest still has 63 routes. Sections 1 to 30 keep their names.

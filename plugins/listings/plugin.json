@@ -1,7 +1,7 @@
 {
   "name": "listings",
-  "version": "0.16.3",
-  "sdk": "^0.33",
+  "version": "0.16.4",
+  "sdk": "^0.36",
   "cookies": ["sid"],
   "description": "Entries with a price, status and place: search with filters, a map, email alerts for saved searches and builder sources.",
   "permissions": [
