@@ -151,7 +151,7 @@ func TestFetchJSONRefusesBeforeTheHost(t *testing.T) {
 	}
 }
 
-func TestStripeIdempotencyKeyFollowsTheParameters(t *testing.T) {
+func TestStripeIdempotencyKeyIgnoresTheExpiry(t *testing.T) {
 	h := newFakeHost(t)
 	h.fetch = func(map[string]any) (string, error) {
 		return `{"status":200,"body":"{\"id\":\"cs_test_abc\",\"url\":\"https://checkout.stripe.com/c/pay/cs_test_abc\"}"}`, nil
@@ -164,7 +164,15 @@ func TestStripeIdempotencyKeyFollowsTheParameters(t *testing.T) {
 		}
 	}
 	key := func(i int) string { return h.fetches[i]["headers"].(map[string]string)["Idempotency-Key"] }
-	if key(0) != key(1) || key(0) == key(2) {
+	if key(0) != key(1) || key(0) != key(2) {
 		t.Errorf("keys = %q %q %q", key(0), key(1), key(2))
+	}
+	other := checkoutArgs()
+	other.Amount++
+	if _, _, err := stripeCreateSession(testStripeKey, other, deadline{}); err != nil {
+		t.Fatal(err)
+	}
+	if key(3) == key(0) {
+		t.Error("a changed amount kept the key")
 	}
 }

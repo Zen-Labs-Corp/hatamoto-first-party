@@ -251,7 +251,7 @@ func startCheckout(c *clientCall) sdk.HTTPResponse {
 		Email: cq.CustomerEmail, Currency: v.Currency, Amount: t.DepositMinor,
 		SuccessURL: origin + quoteHref(c.token, "paid", 0), CancelURL: origin + quoteHref(c.token, "cancel", 0),
 		ExpiresAt: at.Add(stripeSessionLife)}
-	id, pageURL, err := stripeCreateSession(c.s.StripeKey, in, dl)
+	id, pageURL, err := stripeCreateSession(c.s.StripeKey, in, newDeadline(checkoutBudget)) // its own budget: a slow read must not starve it
 	if err != nil {
 		logf("warn", "quotes: checkout session not created")
 		return backToQuote(c.token, "nopay")
