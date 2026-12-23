@@ -1,0 +1,315 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"hatamoto.dev/sdk"
+)
+
+// collectionPageHost serves n product fixtures, the saved collections rows
+// and a fresh cache row for every slug in cached (all products).
+type collectionPageHost struct {
+	*fakeHost
+	rows   []collection
+	cached map[string]bool
+	stale  bool // cache rows are stale
+	taken  bool // another request holds the claim of every missing cache
+	fail   bool
+}
+
+func newCollectionPageHost(t *testing.T, n int, rows ...collection) *collectionPageHost {
+	h := &collectionPageHost{fakeHost: newFakeHost(t), rows: rows, cached: map[string]bool{}}
+	h.settings = `{"currency":"EUR"}`
+	fixtures := productFixtures(n)
+	h.list = pagedList(fixtures, 100)
+	h.entities = func(args map[string]any) (string, error) {
+		id, _ := args["id"].(string)
+		for _, f := range fixtures {
+			if strings.Contains(f, `"id":"`+id+`"`) {
+				return f, nil
+			}
+		}
+		return "", &sdk.HostError{Code: sdk.ErrNotFound, Message: "no such entry"}
+	}
+	var members []memberSummary
+	for _, f := range fixtures {
+		var e entry
+		if err := jsonInto(f, &e); err != nil {
+			t.Fatal(err)
+		}
+		pr, _ := parseProduct(e, "EUR")
+		members = append(members, summarize(pr))
+	}
+	h.answer = func(c call) (string, error) {
+		if h.fail && (c.sql == sqlCollectionBySlug || c.sql == sqlCollectionsPublished) {
+			return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "down"}
+		}
+		switch c.sql {
+		case sqlCollectionBySlug:
+			var out []collection
+			for _, r := range h.rows {
+				if r.Slug == c.args[0] {
+					out = append(out, r)
+				}
+			}
+			raw, _ := json.Marshal(out)
+			return string(raw), nil
+		case sqlCollectionsPublished:
+			var out []collection
+			for _, r := range h.rows {
+				if r.Published {
+					out = append(out, r)
+				}
+			}
+			raw, _ := json.Marshal(out)
+			return string(raw), nil
+		case sqlMemberCounts:
+			counts := map[string]int{}
+			for slug := range h.cached {
+				counts[slug] = len(members)
+			}
+			raw, _ := json.Marshal(counts)
+			return string(raw), nil
+		case sqlMembersRead:
+			if !h.cached[c.args[0].(string)] {
+				return "null", nil
+			}
+			raw, _ := json.Marshal(map[string]any{"items": members, "fresh": !h.stale})
+			return string(raw), nil
+		case sqlMembersClaim:
+			return fmt.Sprintf(`{"claimed":%v}`, !h.cached[c.args[0].(string)] && !h.taken), nil
+		case sqlStockMany:
+			return `{}`, nil
+		}
+		return "null", nil
+	}
+	return h
+}
+
+func (h *collectionPageHost) statements(sql string) int {
+	n := 0
+	for _, c := range h.calls {
+		if c.sql == sql {
+			n++
+		}
+	}
+	return n
+}
+
+func (h *collectionPageHost) total() int {
+	return len(h.calls) + len(h.variantCalls) + h.entityCalls + h.listCalls
+}
+
+func summer(published bool) collection {
+	return collection{ID: 1, Slug: "summer", Title: "Summer", Description: "Light things", Kind: kindRules, Match: matchAll,
+		Rules: []collectionRule{}, EntryIDs: []string{}, Sort: sortNew, Published: published}
+}
+
+func collectionsPageIn(path string, q map[string]string) sdk.PageContext {
+	return sdk.PageContext{Path: path, Query: q, Blocks: []sdk.Block{{ID: "b1", Type: "content"}}, Cookies: map[string]string{}}
+}
+
+func TestCollectionsPageList(t *testing.T) {
+	h := newCollectionPageHost(t, 5, summer(true), collection{ID: 2, Slug: "later", Title: "Later", Kind: kindRules})
+	h.cached["all"] = true
+	out := runFilter(t, collectionsPageIn("/collections", nil))
+	if len(out.Blocks) != 2 || out.Blocks[1].Type != secCollection {
+		t.Fatalf("blocks = %+v", out.Blocks)
+	}
+	html := renderSection(t, "cart_collection", out.Blocks[1].Content)
+	for _, want := range []string{`href="/collections?c=all"`, "5 products", `href="/collections?c=summer"`, "Summer"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("list lacks %q:\n%s", want, html)
+		}
+	}
+	if strings.Contains(html, "Later") {
+		t.Error("a draft collection is listed")
+	}
+	if h.listCalls != 0 || h.entityCalls != 0 {
+		t.Errorf("the list walked the catalogue: %d lists, %d reads", h.listCalls, h.entityCalls)
+	}
+}
+
+func TestCollectionsPageOne(t *testing.T) {
+	h := newCollectionPageHost(t, 30, summer(true))
+	h.cached["summer"] = true
+	out := runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer", "page": "2", "sort": "title"}))
+	if len(out.Blocks) != 2 {
+		t.Fatalf("blocks = %+v", out.Blocks)
+	}
+	html := renderSection(t, "cart_collection", out.Blocks[1].Content)
+	for _, want := range []string{"<h2>Summer</h2>", "Light things", "30 products", "Item 7", `<option value="title" selected>`, `aria-current="page">2<`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("page lacks %q:\n%s", want, html)
+		}
+	}
+	if strings.Contains(html, "Item 1<") {
+		t.Error("page 1 product on page 2")
+	}
+	if h.listCalls != 0 {
+		t.Error("a fresh cache was recomputed")
+	}
+}
+
+func TestCollectionsPageAllIsBuiltin(t *testing.T) {
+	h := newCollectionPageHost(t, 3)
+	h.cached["all"] = true
+	out := runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "all"}))
+	if html := renderSection(t, "cart_collection", out.Blocks[1].Content); !strings.Contains(html, "All products") || !strings.Contains(html, "3 products") {
+		t.Errorf("all:\n%s", html)
+	}
+	if h.statements(sqlCollectionBySlug) != 0 {
+		t.Error("the built-in collection was read from the table")
+	}
+}
+
+func TestCollectionsPageMissingCacheComputes(t *testing.T) {
+	h := newCollectionPageHost(t, 4, summer(true))
+	out := runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer"}))
+	if html := renderSection(t, "cart_collection", out.Blocks[1].Content); !strings.Contains(html, "4 products") {
+		t.Errorf("page:\n%s", html)
+	}
+	if h.listCalls != 1 || h.statements(sqlMembersUpsert) != 1 {
+		t.Errorf("walks %d, cache writes %d", h.listCalls, h.statements(sqlMembersUpsert))
+	}
+}
+
+func TestCollectionsPageStaleCacheIsServedNotWalked(t *testing.T) {
+	h := newCollectionPageHost(t, 4, summer(true))
+	h.cached["summer"], h.stale = true, true
+	out := runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer"}))
+	if html := renderSection(t, "cart_collection", out.Blocks[1].Content); !strings.Contains(html, "4 products") {
+		t.Errorf("page:\n%s", html)
+	}
+	if h.listCalls != 0 || h.statements(sqlMembersUpsert) != 0 || h.statements(sqlMembersClaim) != 0 {
+		t.Errorf("a view refreshed a stale cache: %d walks, %d writes", h.listCalls, h.statements(sqlMembersUpsert))
+	}
+}
+
+func TestCollectionsPageMissingCacheOtherWalkerFallsBack(t *testing.T) {
+	h := newCollectionPageHost(t, 4, summer(true))
+	h.taken = true
+	in := collectionsPageIn("/collections", map[string]string{"c": "summer"})
+	out := runFilter(t, in)
+	if len(out.Blocks) != len(in.Blocks) {
+		t.Errorf("a page without a cache placed a block: %+v", out.Blocks)
+	}
+	if h.listCalls != 0 {
+		t.Errorf("a request without the claim walked: %d", h.listCalls)
+	}
+}
+
+func TestCollectionsPageUnknownShowsList(t *testing.T) {
+	newCollectionPageHost(t, 2, summer(true))
+	out := runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "nope"}))
+	if html := renderSection(t, "cart_collection", out.Blocks[1].Content); !strings.Contains(html, `href="/collections?c=summer"`) {
+		t.Errorf("an unknown c did not show the list:\n%s", html)
+	}
+}
+
+func TestCollectionsPageDraftHidden(t *testing.T) {
+	newCollectionPageHost(t, 2, summer(false))
+	out := runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer"}))
+	html := renderSection(t, "cart_collection", out.Blocks[1].Content)
+	if strings.Contains(html, "Summer") || !strings.Contains(html, "All products") {
+		t.Errorf("a draft collection leaked:\n%s", html)
+	}
+}
+
+func TestCollectionPrefixPublished(t *testing.T) {
+	h := newCollectionPageHost(t, 3, summer(true))
+	h.cached["summer"] = true
+	out := runFilter(t, collectionsPageIn("/collections/summer", nil))
+	if len(out.Blocks) != 2 || out.Blocks[1].Type != secCollection {
+		t.Fatalf("blocks = %+v", out.Blocks)
+	}
+	if html := renderSection(t, "cart_collection", out.Blocks[1].Content); !strings.Contains(html, "<h2>Summer</h2>") {
+		t.Errorf("page:\n%s", html)
+	}
+}
+
+func TestCollectionPrefixUnknownAddsNothing(t *testing.T) {
+	h := newCollectionPageHost(t, 3, summer(false))
+	for _, path := range []string{"/collections/nope", "/collections/summer", "/collections/a/b", "/collections/", "/collections/Bad_Slug"} {
+		h.calls = nil
+		out := runFilter(t, collectionsPageIn(path, nil))
+		if len(out.Blocks) != 1 {
+			t.Errorf("%s: blocks = %+v", path, out.Blocks)
+		}
+		if n := h.total(); n > 1 {
+			t.Errorf("%s: %d host calls", path, n)
+		}
+	}
+}
+
+func TestCollectionsPageHostErrorFailsOpen(t *testing.T) {
+	h := newCollectionPageHost(t, 3, summer(true))
+	h.fail = true
+	for _, p := range []sdk.PageContext{
+		collectionsPageIn("/collections", nil),
+		collectionsPageIn("/collections", map[string]string{"c": "summer"}),
+		collectionsPageIn("/collections/summer", nil),
+	} {
+		if out := runFilter(t, p); len(out.Blocks) != 1 {
+			t.Errorf("%s: blocks = %+v", p.Path, out.Blocks)
+		}
+	}
+	// A failing product read leaves the page as it was too.
+	h.fail = false
+	h.cached["summer"] = true
+	h.entities = nil
+	if out := runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer"})); len(out.Blocks) != 1 {
+		t.Errorf("product read failed: blocks = %+v", out.Blocks)
+	}
+}
+
+func TestCollectionsPageFilters(t *testing.T) {
+	h := newCollectionPageHost(t, 10, summer(true))
+	h.cached["summer"] = true
+	// Items with variants (even index 1,3,...) cost 14..16: "from"; max 14 EUR keeps the plain ones.
+	out := runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer", "max": "14", "sort": "price_desc"}))
+	html := renderSection(t, "cart_collection", out.Blocks[1].Content)
+	if !strings.Contains(html, "10 products") {
+		t.Errorf("lowest prices are all 14, all stay:\n%s", html)
+	}
+	out = runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer", "min": "15"}))
+	if html := renderSection(t, "cart_collection", out.Blocks[1].Content); !strings.Contains(html, "0 products") || !strings.Contains(html, "No products match.") {
+		t.Errorf("min 15:\n%s", html)
+	}
+	// avail reads the stock of every member in one statement.
+	h.calls = nil
+	runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer", "avail": "1"}))
+	if n := h.statements(sqlStockMany); n != 1 {
+		t.Errorf("stock statements = %d", n)
+	}
+}
+
+func TestCollectionsPageCallBudget(t *testing.T) {
+	h := newCollectionPageHost(t, 100, summer(true))
+	h.cached["summer"] = true
+	runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer"}))
+	if h.entityCalls > collectionPageSize {
+		t.Errorf("entities.get = %d", h.entityCalls)
+	}
+	if n := len(h.calls) + len(h.variantCalls); n > 6 {
+		t.Errorf("statements = %d", n)
+	}
+	if h.listCalls != 0 {
+		t.Errorf("walks = %d", h.listCalls)
+	}
+}
+
+func TestCollectionsPageListNoCountWithStockRule(t *testing.T) {
+	stocked := collection{ID: 2, Slug: "stocked", Title: "Stocked", Kind: kindRules, Match: matchAll,
+		Rules: []collectionRule{{Field: ruleInStock}}, Published: true}
+	h := newCollectionPageHost(t, 5, summer(true), stocked)
+	h.cached["summer"], h.cached["stocked"] = true, true
+	out := runFilter(t, collectionsPageIn("/collections", nil))
+	html := renderSection(t, "cart_collection", out.Blocks[1].Content)
+	if n := strings.Count(html, "5 products"); n != 1 {
+		t.Errorf("%d counts shown, want only the collection without a stock rule:\n%s", n, html)
+	}
+}

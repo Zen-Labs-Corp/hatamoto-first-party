@@ -31,6 +31,10 @@ func pageFilter(p sdk.PageContext) (out sdk.PageContext, err error) {
 		return lookupPage(p), nil
 	case p.Path == pathOrder:
 		return orderPage(p), nil
+	case p.Path == pathCollections:
+		return collectionsPage(p), nil
+	case strings.HasPrefix(p.Path, prefixCollections):
+		return collectionPrefixPage(p), nil
 	case strings.HasPrefix(p.Path, prefixProducts) && p.Entity != nil && p.Entity.SchemaSlug == schemaProduct:
 		return buyPage(p), nil
 	}

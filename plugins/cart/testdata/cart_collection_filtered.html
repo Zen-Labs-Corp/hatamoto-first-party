@@ -1,0 +1,26 @@
+<div class="cart cart-filter">
+<h2>Summer</h2>
+<p>Light &amp; bright</p>
+<form method="get" action="/collections">
+<input type="hidden" name="c" value="summer">
+<input type="hidden" name="opt" value="1:Red,2:S%2CM">
+<label>From <input type="number" name="min" min="0" value="10"></label>
+<label>To <input type="number" name="max" min="0" value="50"></label>
+<label><input type="checkbox" name="avail" value="1" checked> In stock only</label>
+<label>Sort <select class="cart-sort" name="sort">
+<option value="new">Newest</option>
+<option value="price_asc" selected>Price, low to high</option>
+<option value="price_desc">Price, high to low</option>
+<option value="title">Title</option>
+</select></label>
+<button class="cart-button" type="submit">Show</button>
+</form>
+<p>Colour: <a href="/collections?c=summer&amp;min=10&amp;max=50&amp;avail=1&amp;opt=2%3AS%252CM&amp;sort=price_asc" aria-current="true">Red (on)</a> <a href="/collections?c=summer&amp;min=10&amp;max=50&amp;avail=1&amp;opt=1%3ARed%2C2%3AS%252CM%2C1%3ABlue&amp;sort=price_asc">Blue</a></p>
+<p>Size: <a href="/collections?c=summer&amp;min=10&amp;max=50&amp;avail=1&amp;opt=1%3ARed&amp;sort=price_asc" aria-current="true">S,M (on)</a> <a href="/collections?c=summer&amp;min=10&amp;max=50&amp;avail=1&amp;opt=1%3ARed%2C2%3AS%252CM%2C2%3AL&amp;sort=price_asc">L</a></p>
+<p><a href="/collections?c=summer&amp;sort=price_asc">Clear filters</a></p>
+<p>2 products</p>
+<ul>
+<li><a href="/products/p01">P01</a> <span>£10 <span>was £12</span></span></li>
+<li><a href="/products/p02">P02</a> <span>£10</span> <span>Only 2 left</span></li>
+</ul>
+</div>

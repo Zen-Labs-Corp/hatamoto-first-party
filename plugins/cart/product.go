@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Zen-Labs-Corp/hatamoto-first-party/plugins/cart/cartmath"
@@ -24,6 +25,8 @@ type entry struct {
 	URL        string           `json:"url"`
 	Attributes map[string]any   `json:"attributes"`
 	Terms      []sdk.EntityTerm `json:"terms"`
+	// PublishedAt is RFC 3339, empty when the host sends none.
+	PublishedAt string `json:"published_at"`
 }
 
 // variant is one choice of a product. Price is in minor units.
@@ -69,7 +72,8 @@ type product struct {
 	// Discovery facts: the absolute entity url, brand, gtin, first image, summary, terms.
 	URL, Brand, GTIN, Image, Summary string
 	Terms                            []sdk.EntityTerm
-	NoWithdrawal                     bool // the product has no right of withdrawal
+	NoWithdrawal                     bool      // the product has no right of withdrawal
+	PublishedAt                      time.Time // zero when the entry carries none
 }
 
 // varExtra is what a variant overrides of its product for the order lines.
@@ -243,6 +247,7 @@ func parseProduct(e entry, cur string) (product, bool) {
 		p.URL = e.URL
 	}
 	p.Terms = e.Terms
+	p.PublishedAt, _ = time.Parse(time.RFC3339, e.PublishedAt)
 	return p, true
 }
 

@@ -113,6 +113,9 @@ func importVariants(e entry, cur string) (int, error) {
 	if err := dbJSON(importSQL, &res, e.ID, optName, string(valuesJSON), string(rowsJSON), stamp(now())); err != nil {
 		return 0, err
 	}
+	if res.Imported > 0 {
+		markStale("variants import")
+	}
 	return res.Imported, nil
 }
 

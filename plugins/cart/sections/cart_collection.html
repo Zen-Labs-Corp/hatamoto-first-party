@@ -1,0 +1,29 @@
+{{define "section-cart_collection"}}{{$c := .Content}}{{if $c.collections}}<div class="cart">
+<h2>{{$c.title}}</h2>
+<ul>{{range $c.collections}}
+<li><a href="{{.href}}">{{.title}}</a>{{if .count_text}} <span>{{.count_text}}</span>{{end}}{{if .description}}
+<p>{{.description}}</p>{{end}}</li>{{end}}
+</ul>
+</div>{{else if $c.slug}}<div class="cart cart-filter">
+<h2>{{$c.title}}</h2>{{if $c.description}}
+<p>{{$c.description}}</p>{{end}}
+<form method="get" action="/collections">
+<input type="hidden" name="c" value="{{$c.slug}}">{{if $c.opt}}
+<input type="hidden" name="opt" value="{{$c.opt}}">{{end}}
+<label>From <input type="number" name="min" min="0" value="{{$c.min}}"></label>
+<label>To <input type="number" name="max" min="0" value="{{$c.max}}"></label>
+<label>{{if $c.avail}}<input type="checkbox" name="avail" value="1" checked>{{else}}<input type="checkbox" name="avail" value="1">{{end}} In stock only</label>
+<label>Sort <select class="cart-sort" name="sort">{{range $c.sorts}}
+{{if .selected}}<option value="{{.value}}" selected>{{.label}}</option>{{else}}<option value="{{.value}}">{{.label}}</option>{{end}}{{end}}
+</select></label>
+<button class="cart-button" type="submit">Show</button>
+</form>{{range $c.groups}}
+<p>{{.label}}:{{range .values}} {{if .selected}}<a href="{{.href}}" aria-current="true">{{.label}} (on)</a>{{else}}<a href="{{.href}}">{{.label}}</a>{{end}}{{end}}</p>{{end}}{{if $c.clear_href}}
+<p><a href="{{$c.clear_href}}">Clear filters</a></p>{{end}}
+<p>{{$c.count_text}}</p>{{if $c.items}}
+<ul>{{range $c.items}}
+<li><a href="{{.url}}">{{.title}}</a> <span>{{.price_text}}{{if .compare_text}} <span>was {{.compare_text}}</span>{{end}}</span>{{if .stock_text}} <span>{{.stock_text}}</span>{{end}}</li>{{end}}
+</ul>{{else}}
+<p>No products match.</p>{{end}}{{if $c.pager}}
+<nav class="cart-pager" aria-label="Pages">{{if $c.pager.prev}}<a href="{{$c.pager.prev}}">Previous page</a> {{end}}{{range $c.pager.pages}}{{if .current}}<span aria-current="page">{{.n}}</span>{{else}}<a href="{{.href}}">{{.n}}</a>{{end}} {{end}}{{if $c.pager.next}}<a href="{{$c.pager.next}}">Next page</a>{{end}}</nav>{{end}}
+</div>{{end}}{{end}}

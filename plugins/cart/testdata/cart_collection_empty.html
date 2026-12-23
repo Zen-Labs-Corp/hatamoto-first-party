@@ -1,0 +1,18 @@
+<div class="cart cart-filter">
+<h2>Summer</h2>
+<form method="get" action="/collections">
+<input type="hidden" name="c" value="summer">
+<label>From <input type="number" name="min" min="0" value=""></label>
+<label>To <input type="number" name="max" min="0" value=""></label>
+<label><input type="checkbox" name="avail" value="1"> In stock only</label>
+<label>Sort <select class="cart-sort" name="sort">
+<option value="new" selected>Newest</option>
+<option value="price_asc">Price, low to high</option>
+<option value="price_desc">Price, high to low</option>
+<option value="title">Title</option>
+</select></label>
+<button class="cart-button" type="submit">Show</button>
+</form>
+<p>0 products</p>
+<p>No products match.</p>
+</div>

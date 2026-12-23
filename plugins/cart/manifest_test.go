@@ -81,18 +81,25 @@ func TestManifestDiscovery(t *testing.T) {
 	eq("allowed_hosts", m.AllowedHosts, []string{"api.stripe.com"})
 	eq("cookies", m.Cookies, []string{"cart", "msg"})
 	eq("request_headers", m.RequestHeaders, []string{"stripe-signature", "sec-fetch-site"})
-	eq("page_paths", m.PagePaths, []string{"/cart", "/checkout", "/order", "/orders"})
-	eq("page_path_prefixes", m.PagePathPrefixes, []string{"/products/"})
-	eq("page_query", m.PageQuery, []string{"t", "step", "new", "w", "sent"})
+	eq("page_paths", m.PagePaths, []string{"/cart", "/checkout", "/order", "/orders", "/collections"})
+	eq("page_path_prefixes", m.PagePathPrefixes, []string{"/products/", "/collections/"})
+	eq("page_query", m.PageQuery, []string{"t", "step", "new", "w", "sent", "c", "min", "max", "avail", "opt", "sort", "page"})
 	eq("funcs", m.Funcs, []string{"availability"})
-	if len(m.BuilderSources) != 1 || m.BuilderSources[0].Name != "products" || len(m.BuilderSources[0].Params) != 2 ||
-		m.BuilderSources[0].Params[0].Name != "category" || m.BuilderSources[0].Params[1].Name != "ids" {
+	var params []string
+	if len(m.BuilderSources) == 1 {
+		for _, prm := range m.BuilderSources[0].Params {
+			params = append(params, prm.Name)
+		}
+	}
+	if len(m.BuilderSources) != 1 || m.BuilderSources[0].Name != "products" ||
+		!slices.Equal(params, []string{"category", "ids", "collection", "related_to", "sort"}) ||
+		len(m.BuilderSources[0].Params[4].Options) != 5 {
 		t.Errorf("builder_sources = %+v", m.BuilderSources)
 	}
 	if want := (&sdk.AdminUI{Title: "Shop", Roles: []string{"owner", "editor"}}); !reflect.DeepEqual(m.UI, want) {
 		t.Errorf("ui = %+v, want %+v", m.UI, want)
 	}
-	if len(m.Routes) != 43 {
+	if len(m.Routes) != 45 {
 		t.Fatalf("routes = %v", m.Routes)
 	}
 	for i, p := range []string{"/add", "/update", "/remove", "/note", "/checkout", "/pay", "/stripe/webhook", "/withdraw"} {
@@ -118,6 +125,7 @@ func TestManifestDiscovery(t *testing.T) {
 		{"GET", "/admin/tax", true}, {"POST", "/admin/tax", true},
 		{"GET", "/admin/products", false}, {"GET", "/admin/products/{id}", false},
 		{"POST", "/admin/products/{id}", true}, {"POST", "/admin/products/{id}/variants", true},
+		{"GET", "/admin/collections", false}, {"POST", "/admin/collections", true},
 	}
 	for i, a := range admin {
 		r := m.Routes[9+i]
@@ -141,23 +149,23 @@ func TestManifestDiscovery(t *testing.T) {
 		if !a.owner {
 			roles = []string{"owner", "editor"}
 		}
-		r := m.Routes[31+i]
+		r := m.Routes[33+i]
 		if r.Method != a.method || r.Path != a.path || r.Public || !slices.Equal(r.Roles, roles) {
-			t.Errorf("route %d = %+v, want %s %s roles %v", 31+i, r, a.method, a.path, roles)
+			t.Errorf("route %d = %+v, want %s %s roles %v", 33+i, r, a.method, a.path, roles)
 		}
 	}
-	if r := m.Routes[37]; r.Method != "GET" || r.Path != "/summary" || !r.Public || len(r.Roles) != 0 {
-		t.Errorf("route 37 = %+v, want public GET /summary", r)
+	if r := m.Routes[39]; r.Method != "GET" || r.Path != "/summary" || !r.Public || len(r.Roles) != 0 {
+		t.Errorf("route 39 = %+v, want public GET /summary", r)
 	}
-	if r := m.Routes[38]; r.Method != "POST" || r.Path != "/orders" || !r.Public || len(r.Roles) != 0 {
-		t.Errorf("route 38 = %+v, want public POST /orders", r)
+	if r := m.Routes[40]; r.Method != "POST" || r.Path != "/orders" || !r.Public || len(r.Roles) != 0 {
+		t.Errorf("route 40 = %+v, want public POST /orders", r)
 	}
 	for i, a := range []struct{ method, path string }{
 		{"GET", "/admin/emails"}, {"POST", "/admin/emails"},
 		{"GET", "/admin/emails/{name}/preview"}, {"POST", "/admin/emails/{name}/test"},
 	} {
-		if r := m.Routes[39+i]; r.Method != a.method || r.Path != a.path || r.Public || len(r.Roles) != 0 {
-			t.Errorf("route %d = %+v, want owner-only %s %s", 39+i, r, a.method, a.path)
+		if r := m.Routes[41+i]; r.Method != a.method || r.Path != a.path || r.Public || len(r.Roles) != 0 {
+			t.Errorf("route %d = %+v, want owner-only %s %s", 41+i, r, a.method, a.path)
 		}
 	}
 	if len(m.Cron) != 3 || m.Cron[0].Name != "maintain" || m.Cron[0].Every != "5m" || m.Cron[1].Name != "mail" || m.Cron[1].Every != "5m" ||
@@ -223,7 +231,7 @@ func TestManifestWasmExports(t *testing.T) {
 		got = append(got, sub[1])
 	}
 	slices.Sort(got)
-	if want := []string{"filter_builder_data", "filter_jsonld_enrich", "filter_render_page", "func_availability", "http_handle", "on_cron_daily", "on_cron_mail", "on_cron_maintain"}; !slices.Equal(got, want) {
+	if want := []string{"filter_builder_data", "filter_jsonld_enrich", "filter_render_page", "func_availability", "http_handle", "on_cron_daily", "on_cron_mail", "on_cron_maintain", "on_entity_deleted", "on_entity_published", "on_entity_updated", "on_import_completed"}; !slices.Equal(got, want) {
 		t.Errorf("exports = %v, want %v", got, want)
 	}
 	for _, fn := range m.Funcs {

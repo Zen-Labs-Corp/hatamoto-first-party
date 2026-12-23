@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+Needs a cart with collections. A Collections page (`/collections`) carries the cart plugin's anchor block, so the cart plugin lists the collections there and shows one for `?c=<slug>`.
+
 ## 0.1.2
 
 Accepts the ichi-go-ichi-e theme 0.2 and 0.3 (the range was ^0.1, which no listed theme satisfies, so the kit could not be applied). The registry lists one version of a theme, so the range spans the releases that exist and moves up with the kit. The 0.2 theme restyles the shop; it works with the cart 0.1 plugin and shows its extra blocks once the cart plugin that has them is installed.

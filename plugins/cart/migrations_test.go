@@ -98,8 +98,8 @@ func migrationText(t *testing.T) string {
 
 func TestCatalogueTables(t *testing.T) {
 	files, _ := filepath.Glob("migrations/*.sql")
-	if len(files) != 8 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/005_variants.sql" || files[5] != "migrations/008_tax_rates.sql" || files[6] != "migrations/009_orders_v2.sql" || files[7] != "migrations/010_mail_texts.sql" {
-		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql, 005_variants.sql, 008_tax_rates.sql, 009_orders_v2.sql and 010_mail_texts.sql", files)
+	if len(files) != 9 || files[0] != "migrations/001_catalogue.sql" || files[1] != "migrations/002_checkout.sql" || files[2] != "migrations/003_one_hold_per_cart.sql" || files[3] != "migrations/004_admin.sql" || files[4] != "migrations/005_variants.sql" || files[5] != "migrations/006_collections.sql" || files[6] != "migrations/008_tax_rates.sql" || files[7] != "migrations/009_orders_v2.sql" || files[8] != "migrations/010_mail_texts.sql" {
+		t.Fatalf("migrations = %v, want 001_catalogue.sql, 002_checkout.sql, 003_one_hold_per_cart.sql, 004_admin.sql, 005_variants.sql, 006_collections.sql, 008_tax_rates.sql, 009_orders_v2.sql and 010_mail_texts.sql", files)
 	}
 	text := migrationText(t)
 	for _, want := range []string{
@@ -274,5 +274,24 @@ func TestMailTextsTable(t *testing.T) {
 	}
 	if strings.Contains(body, "email") {
 		t.Error("010_mail_texts.sql must not hold an address column")
+	}
+}
+
+func TestCollectionsMigrationAdditive(t *testing.T) {
+	raw, err := os.ReadFile("migrations/006_collections.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, want := range []string{"CREATE TABLE collections", "CREATE TABLE collection_members"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("006_collections.sql lacks %q", want)
+		}
+	}
+	body := strings.ToLower(sqlLiteral.ReplaceAllString(sqlLineComment.ReplaceAllString(text, ""), "''"))
+	for _, no := range []string{"drop", "rename", "alter column", "delete", "update", "truncate", "insert"} {
+		if regexp.MustCompile(`\b` + no + `\b`).MatchString(body) {
+			t.Errorf("006_collections.sql must stay additive: found %q", no)
+		}
 	}
 }

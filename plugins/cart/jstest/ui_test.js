@@ -42,12 +42,13 @@ const { load, reply, UI } = require("./dom.js");
 
   // an editor sees orders, stock and delivery but not tax; the panels say "Coming soon" until the tab modules load
   ctx = await load({ status: { role: "editor" } });
-  for (const t of ["orders", "stock", "delivery"]) assert.equal(ctx.els[`#tab-${t}`].hidden, false, `editor: ${t}`);
+  for (const t of ["orders", "stock", "collections", "delivery"]) assert.equal(ctx.els[`#tab-${t}`].hidden, false, `editor: ${t}`);
   assert.equal(ctx.els["#tab-tax"].hidden, true);
   assert.equal(ctx.els["#tab-emails"].hidden, true);
   ctx = await load({ status: { role: "owner" } });
   assert.equal(ctx.els["#tab-tax"].hidden, false);
   assert.equal(ctx.els["#tab-emails"].hidden, false);
+  assert.equal(ctx.els["#tab-collections"].hidden, false);
   ctx = await load({ status: { role: "editor" } });
   assert.equal(ctx.els["#panel-orders"].hidden, false);
   assert.equal(ctx.els["#panel-stock"].hidden, true);
@@ -75,6 +76,10 @@ const { load, reply, UI } = require("./dom.js");
   assert.equal(ctx.els["#panel-customers"].hidden, false);
   assert.equal(ctx.els["#panel-orders"].hidden, true);
   assert.match(ctx.els["#panel-customers"].children[0].textContent, /Coming soon/);
+
+  // collections.js loads before app.js, which lists the tab for every role
+  assert.ok(order.includes("collections.js") && order.indexOf("collections.js") < order.indexOf("app.js"));
+  assert.ok(ctx.get("TABS").includes("collections") && ctx.get("typeof OPENERS.collections") === "function");
 
   // a failed status shows the server's text and hides the tabs
   ctx = await load({ status: null, respond: () => reply(503, { error: "The shop could not answer; try again." }) });

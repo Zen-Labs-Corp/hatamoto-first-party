@@ -128,7 +128,11 @@ func TestPageOtherPathsCostNothing(t *testing.T) {
 	post.Entity.SchemaSlug = "post"
 	elsewhere := productPage()
 	elsewhere.Path = "/about"
-	for name, p := range map[string]sdk.PageContext{"about": elsewhere, "no entity": noEntity, "other type": post} {
+	collections := productPage()
+	collections.Path = "/collection"
+	shop := productPage()
+	shop.Path = "/shop/collections"
+	for name, p := range map[string]sdk.PageContext{"about": elsewhere, "no entity": noEntity, "other type": post, "near miss": collections, "nested": shop} {
 		if out := runFilter(t, p); len(out.Blocks) != 1 {
 			t.Errorf("%s: blocks = %+v", name, out.Blocks)
 		}

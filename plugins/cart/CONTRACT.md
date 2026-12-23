@@ -175,6 +175,10 @@ Item fields follow core's builder item shape; see section 21.
 | `on_cron_maintain` | section 13 | cart-catalogue | |
 | `on_cron_mail` | section 13 | cart-checkout | |
 | `on_cron_daily` | section 13 | cart-admin | |
+| `entity.published` | from 0.2: a product marks the collection caches stale | cart-collections | no permission; returns before any host call for another schema |
+| `entity.updated` | from 0.2: a product marks the collection caches stale | cart-collections | as `entity.published` |
+| `entity.deleted` | from 0.2: a product marks the collection caches stale | cart-collections | as `entity.published` |
+| `import.completed` | from 0.2: marks the collection caches stale | cart-collections | |
 
 ## 15. Database
 
@@ -536,8 +540,10 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `variants` fallback | the entry's `variants[]` | 0.2 | cart-variants | imported once into `variants`; the code cap of 100 for the entry list stays; the table cap is `variants_cap` (section 28) |
 | `stock_moves` columns | `product_id`, `variant_key`, `delta`, `reason`, `ref`, `actor`, `at` | 0.2 | cart-variants | one row per stock change; `stock` stays the running total |
 | `order_lines.backordered` | boolean, true when a `continue` line was taken without held units | 0.2 | cart-variants | added by `005_variants.sql` |
-| `006_collections.sql` | `collections` | 0.2 | cart-collections | |
-| `collections` columns | `id`, `slug`, `title`, `description`, `kind`, `match`, `rules`, `entry_ids`, `sort`, `published` | 0.2 | cart-collections | `slug` unique, the `c` value; `kind` `rules` or `manual`; `match` `all` or `any`; `rules` jsonb, at most 12; `entry_ids` jsonb for `manual`; `sort` a section 26 `sort` value |
+| `006_collections.sql` | `collections`, `collection_members` | 0.2 | cart-collections | |
+| `collections` columns | `id`, `slug`, `title`, `description`, `kind`, `match`, `rules`, `entry_ids`, `sort`, `published`, `created_at`, `updated_at` | 0.2 | cart-collections | `slug` unique, the `c` value, never `all` (the built-in collection of every product is code, not a row); `kind` `rules` or `manual`; `match` `all` or `any`; `rules` jsonb, at most 12; `entry_ids` jsonb for `manual`; `sort` a section 26 `sort` value; `updated_at` is the optimistic concurrency token of the admin save |
+| `collection_members` columns | `slug`, `items`, `stale`, `gen`, `computed_at` | 0.2 | cart-collections | a cache of member summaries per collection slug (`all` included), never the source of truth; `gen` rises with every stale mark so a walk that began before a mark leaves the row stale; `stale` is set when a product, variant or import changes, a row older than 60 minutes counts as stale; a view serves a stale row as it is and `on_cron_maintain` rebuilds it (it also builds the missing ones), a collection page with no row yet is walked by one request at a time (a placeholder row with `computed_at` at the epoch is the claim) within 1.2 s, the others get the page fallback; the page builder never walks, a grid whose collection has no row is empty until maintain builds it; stock is never cached |
+| `collections.rules` elements | `{"field":"term","kind":"category","slug":"knitwear"}`, `{"field":"brand","value":"Acme"}`, `{"field":"price","min":0,"max":8000}`, `{"field":"on_sale"}`, `{"field":"in_stock"}`, `{"field":"newest","days":30}` | 0.2 | cart-collections | `price` in minor units, `max` 0 is no upper limit; `days` 1 to 365 |
 | `007_discounts.sql` | `discounts`, `discount_uses`, `orders.discount_id`, `orders.discount_code`, `orders.discount_total`, `orders.checkout_email` | 0.2 | cart-discounts | also creates `discounts.access_level` and `discounts.access_tiers`, empty until 0.4 |
 | `discounts` columns | `id`, `code`, `type`, `value`, `scope`, `scope_ids`, `min_spend`, `min_qty`, `starts_at`, `ends_at`, `max_uses`, `once_per_email`, `access_level`, `access_tiers` | 0.2 | cart-discounts | `code` unique case-folded, NULL is an automatic offer |
 | `discount_uses` columns | `discount_id`, `order_id`, `email_hash` | 0.2 | cart-discounts | `email_hash` is sha-256 of the case-folded email, for `once_per_email`; set to NULL by the `retention_years` anonymiser |
@@ -585,6 +591,8 @@ Schema `plugin_cart`, goose Up only, as section 15. File names and numbers are f
 | `orders.subject` | access subject of the member who ordered | 0.4 | cart-accounts | added by cart-accounts with the next free migration number |
 | `max_options` | 3 | 0.2 | cart-variants | a code limit |
 | `max_collection_rules` | 12 | 0.2 | cart-collections | a code limit |
+| `max_collections` | 100 | 0.2 | cart-collections | a code limit |
+| `max_collection_entries` | 500 | 0.2 | cart-collections | a code limit: products in one manual collection |
 | `max_rate_bands` | 8 | 0.2 | cart-shipping-tax | a code limit; example: 8 weight steps per rate |
 | `max_alert_mails_hour` | 20 | 0.3 | cart-recovery | a code limit: `stock_alert_confirm` mails per hour for the whole site; the default `mail.send` quota is 360 recipients per hour |
 | `max_alert_pending` | 500 | 0.3 | cart-recovery | a code limit: stock alert rows with `confirm_sent_at` NULL for the whole site; past it `POST /alert` stores nothing and still answers the same 303 |
