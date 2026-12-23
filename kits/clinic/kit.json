@@ -1,0 +1,559 @@
+{
+  "name": "clinic",
+  "version": "0.1.0",
+  "kit": 1,
+  "sdk": "^0.36",
+  "title": "Private clinic",
+  "description": "Online booking with video appointments, encrypted pre-visit health forms, and treatment, condition and practitioner pages for a private clinic.",
+  "requires": [
+    "kit.forms"
+  ],
+  "plugins": [
+    {
+      "name": "service-booking",
+      "range": "^0.3",
+      "grant": "all"
+    },
+    {
+      "name": "patient-intake",
+      "range": "^0.3",
+      "grant": "all"
+    },
+    {
+      "name": "reviews",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "form-alerts",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "subscriber-sync",
+      "range": "^0.1",
+      "grant": "all"
+    },
+    {
+      "name": "popups",
+      "range": "^0.1",
+      "grant": "all"
+    }
+  ],
+  "themes": [
+    {
+      "name": "ikigai",
+      "range": ">=0.3.0 <1.0.0",
+      "activate": true
+    }
+  ],
+  "schemas": [
+    {
+      "slug": "service",
+      "name": "Treatments",
+      "schema": {
+        "type": "object",
+        "title": "Service",
+        "description": "A service clients can book, with its time and price.",
+        "properties": {
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "x-hm-field": "image"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "description": "Groups the menu, for example Basics or Extras."
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "title": "Duration (minutes)",
+            "description": "A multiple of 5.",
+            "minimum": 5,
+            "maximum": 600
+          },
+          "price_from": {
+            "type": "number",
+            "title": "Price from",
+            "minimum": 0
+          },
+          "price_to": {
+            "type": "number",
+            "title": "Price to",
+            "minimum": 0
+          },
+          "price_note": {
+            "type": "string",
+            "title": "Price note",
+            "description": "Shown beside the price, for example: by length.",
+            "x-hm-field": "plaintext"
+          },
+          "aftercare": {
+            "type": "array",
+            "title": "Aftercare",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "order": {
+            "type": "integer",
+            "title": "Order",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "duration_minutes"
+        ],
+        "x-hm-order": [
+          "image",
+          "summary",
+          "category",
+          "duration_minutes",
+          "price_from",
+          "price_to",
+          "price_note",
+          "aftercare",
+          "order"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/treatments/{slug}",
+        "archive_path": "/treatments"
+      }
+    },
+    {
+      "slug": "team-member",
+      "name": "Practitioners",
+      "schema": {
+        "type": "object",
+        "title": "Team member",
+        "description": "A person clients can book.",
+        "properties": {
+          "photo": {
+            "type": "string",
+            "title": "Photo",
+            "x-hm-field": "image"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "specialities": {
+            "type": "array",
+            "title": "Specialities",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "days_in": {
+            "type": "string",
+            "title": "Days in",
+            "x-hm-field": "plaintext"
+          },
+          "profession": {
+            "type": "string",
+            "title": "Profession",
+            "x-hm-field": "plaintext"
+          },
+          "regulator": {
+            "type": "string",
+            "title": "Regulator",
+            "x-hm-field": "plaintext"
+          },
+          "registration_number": {
+            "type": "string",
+            "title": "Registration number",
+            "x-hm-field": "plaintext"
+          },
+          "register_url": {
+            "type": "string",
+            "title": "Register link",
+            "format": "uri"
+          },
+          "languages": {
+            "type": "array",
+            "title": "Languages",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "offers_video": {
+            "type": "boolean",
+            "title": "Offers video appointments"
+          },
+          "order": {
+            "type": "integer",
+            "title": "Order",
+            "minimum": 0
+          }
+        },
+        "x-hm-order": [
+          "photo",
+          "role",
+          "specialities",
+          "days_in",
+          "profession",
+          "regulator",
+          "registration_number",
+          "register_url",
+          "languages",
+          "offers_video",
+          "order"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/practitioners/{slug}",
+        "archive_path": "/practitioners"
+      }
+    },
+    {
+      "slug": "condition",
+      "name": "Conditions",
+      "schema": {
+        "type": "object",
+        "title": "Condition",
+        "description": "A problem people come with: what it feels like, how you help and who to see.",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "x-hm-field": "plaintext"
+          },
+          "image": {
+            "type": "string",
+            "title": "Image",
+            "x-hm-field": "image"
+          },
+          "symptoms": {
+            "type": "array",
+            "title": "Symptoms",
+            "items": {
+              "type": "string"
+            },
+            "x-hm-field": "lines"
+          },
+          "how_we_help": {
+            "type": "string",
+            "title": "How we help",
+            "x-hm-field": "richtext"
+          },
+          "treatments": {
+            "type": "array",
+            "title": "Treatments",
+            "items": {
+              "type": "string"
+            },
+            "x-entity-schema": "service",
+            "maxItems": 12
+          },
+          "practitioners": {
+            "type": "array",
+            "title": "Practitioners",
+            "items": {
+              "type": "string"
+            },
+            "x-entity-schema": "team-member",
+            "maxItems": 12
+          },
+          "urgent_care": {
+            "type": "string",
+            "title": "When to get urgent care",
+            "description": "When to see a GP or get emergency care.",
+            "x-hm-field": "richtext"
+          },
+          "order": {
+            "type": "integer",
+            "title": "Order",
+            "minimum": 0
+          }
+        },
+        "x-hm-order": [
+          "summary",
+          "image",
+          "symptoms",
+          "how_we_help",
+          "treatments",
+          "practitioners",
+          "urgent_care",
+          "order"
+        ]
+      },
+      "settings": {
+        "url_pattern": "/conditions/{slug}",
+        "archive_path": "/conditions"
+      }
+    },
+    {
+      "slug": "service-booking-page",
+      "name": "Booking pages",
+      "schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "settings": {
+        "url_pattern": "/{path}"
+      }
+    },
+    {
+      "slug": "intake-page",
+      "name": "Form pages",
+      "schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "settings": {
+        "url_pattern": "/{path}"
+      }
+    }
+  ],
+  "forms": [
+    {
+      "slug": "contact",
+      "name": "Contact",
+      "fields": [
+        {
+          "id": "f_name",
+          "type": "text",
+          "label": "Your name",
+          "name": "name",
+          "required": true,
+          "position": 0
+        },
+        {
+          "id": "f_email",
+          "type": "email",
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "position": 1
+        },
+        {
+          "id": "f_phone",
+          "type": "phone",
+          "label": "Phone",
+          "name": "phone",
+          "required": false,
+          "position": 2
+        },
+        {
+          "id": "f_message",
+          "type": "textarea",
+          "label": "Message",
+          "name": "message",
+          "required": true,
+          "help_text": "Please do not send health details here.",
+          "position": 3
+        }
+      ],
+      "settings": {
+        "submit_button_text": "Send",
+        "success_message": "Thank you. We will reply as soon as we can.",
+        "store_submissions": true,
+        "retention_days": 365,
+        "no_ip": true
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "home",
+      "name": "Home",
+      "schema": "page",
+      "homepage": true,
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "headline": "Welcome",
+            "body": "<p>Welcome to [Your clinic]. Say who you are, where you are and what you do best. Replace this text with your own.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Treatments",
+            "body": "<p><a href=\"/treatments\">See our treatments</a></p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Conditions",
+            "body": "<p><a href=\"/conditions\">Conditions we help with</a></p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Our practitioners",
+            "body": "<p><a href=\"/practitioners\">Meet our practitioners</a></p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "New patients",
+            "body": "<p><a href=\"/new-patients\">What to expect at your first visit</a></p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Book online",
+            "body": "<p><a href=\"/appointments\">Book an appointment</a></p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "If you need urgent help",
+            "body": "<p>If you need urgent help, call [your emergency line]. Replace this text with your own.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "appointments",
+      "name": "Book an appointment",
+      "schema": "service-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Book an appointment",
+            "body": "<p>Online booking is not available on this page right now. Please call us to book or to change an appointment.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "details",
+      "name": "Your details",
+      "schema": "service-booking-page",
+      "parent": "appointments",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Your details",
+            "body": "<p>Online booking is not available on this page right now. Please call us to book or to change an appointment.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "confirmed",
+      "name": "Appointment confirmed",
+      "schema": "service-booking-page",
+      "parent": "appointments",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Appointment confirmed",
+            "body": "<p>Online booking is not available on this page right now. Please call us to book or to change an appointment.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "my-appointment",
+      "name": "My appointment",
+      "schema": "service-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "My appointment",
+            "body": "<p>Online booking is not available on this page right now. Please call us to book or to change an appointment.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "gift-vouchers",
+      "name": "Gift vouchers",
+      "schema": "service-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Gift vouchers",
+            "body": "<p>Online booking is not available on this page right now. Please call us to book or to change an appointment.</p>"
+          }
+        },
+        {
+          "type": "content",
+          "props": {
+            "headline": "Gift vouchers",
+            "body": "<p>Gift vouchers are optional. If you do not sell them, leave this page out of your menus.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "voucher",
+      "name": "Your gift voucher",
+      "schema": "service-booking-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "service-booking",
+            "headline": "Your gift voucher",
+            "body": "<p>Online booking is not available on this page right now. Please call us to book or to change an appointment.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "intake",
+      "name": "Your form",
+      "schema": "intake-page",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "patient-intake",
+            "headline": "Your form",
+            "body": "<p>Online forms are not available on this page right now. Please use the link in your booking email, or call us.</p>"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "done",
+      "name": "Thank you",
+      "schema": "intake-page",
+      "parent": "intake",
+      "blocks": [
+        {
+          "type": "content",
+          "props": {
+            "anchor": "patient-intake",
+            "headline": "Thank you",
+            "body": "<p>Online forms are not available on this page right now. Please use the link in your booking email, or call us.</p>"
+          }
+        }
+      ]
+    }
+  ],
+  "menus": [],
+  "switches": {
+    "homepage": "home"
+  }
+}
