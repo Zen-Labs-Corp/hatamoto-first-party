@@ -1,3 +1,4 @@
 {
-  "url_pattern": "/areas/{slug}"
+  "url_pattern": "/areas/{slug}",
+  "schema_org_type": "Service"
 }
