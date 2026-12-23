@@ -195,13 +195,16 @@ func TestCollectionsPageStaleCacheIsServedNotWalked(t *testing.T) {
 	}
 }
 
-func TestCollectionsPageMissingCacheOtherWalkerFallsBack(t *testing.T) {
+func TestCollectionsPageMissingCacheOtherWalkerShowsNotice(t *testing.T) {
 	h := newCollectionPageHost(t, 4, summer(true))
 	h.taken = true
 	in := collectionsPageIn("/collections", map[string]string{"c": "summer"})
 	out := runFilter(t, in)
-	if len(out.Blocks) != len(in.Blocks) {
-		t.Errorf("a page without a cache placed a block: %+v", out.Blocks)
+	if len(out.Blocks) != len(in.Blocks)+1 {
+		t.Fatalf("a page without a cache placed no notice: %+v", out.Blocks)
+	}
+	if html := renderSection(t, "cart_collection", out.Blocks[1].Content); !strings.Contains(html, "cannot be shown right now") {
+		t.Errorf("notice missing:\n%s", html)
 	}
 	if h.listCalls != 0 {
 		t.Errorf("a request without the claim walked: %d", h.listCalls)
@@ -254,6 +257,7 @@ func TestCollectionPrefixUnknownAddsNothing(t *testing.T) {
 func TestCollectionsPageHostErrorFailsOpen(t *testing.T) {
 	h := newCollectionPageHost(t, 3, summer(true))
 	h.fail = true
+	// The list page and a collection that cannot be read (no title known) stay as they were.
 	for _, p := range []sdk.PageContext{
 		collectionsPageIn("/collections", nil),
 		collectionsPageIn("/collections", map[string]string{"c": "summer"}),
@@ -263,12 +267,49 @@ func TestCollectionsPageHostErrorFailsOpen(t *testing.T) {
 			t.Errorf("%s: blocks = %+v", p.Path, out.Blocks)
 		}
 	}
-	// A failing product read leaves the page as it was too.
-	h.fail = false
-	h.cached["summer"] = true
-	h.entities = nil
-	if out := runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer"})); len(out.Blocks) != 1 {
-		t.Errorf("product read failed: blocks = %+v", out.Blocks)
+}
+
+func TestCollectionsPageHostErrorShowsNotice(t *testing.T) {
+	break_ := map[string]func(h *collectionPageHost){
+		"members": func(h *collectionPageHost) {
+			inner := h.answer
+			h.answer = func(c call) (string, error) {
+				if c.sql == sqlMembersVersion || c.sql == sqlMembersRead {
+					return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "secret detail"}
+				}
+				return inner(c)
+			}
+		},
+		"stock": func(h *collectionPageHost) {
+			inner := h.answer
+			h.answer = func(c call) (string, error) {
+				if c.sql == sqlStockMany {
+					return "", &sdk.HostError{Code: sdk.ErrUnavailable, Message: "secret detail"}
+				}
+				return inner(c)
+			}
+		},
+		"product": func(h *collectionPageHost) { h.entities = nil },
+	}
+	for name, breakIt := range break_ {
+		h := newCollectionPageHost(t, 3, summer(true))
+		h.cached["summer"] = true
+		breakIt(h)
+		for _, path := range []string{"/collections", "/collections/summer"} {
+			q := map[string]string{"c": "summer"}
+			if path != "/collections" {
+				q = nil
+			}
+			out := runFilter(t, collectionsPageIn(path, q))
+			if len(out.Blocks) != 2 {
+				t.Fatalf("%s %s: blocks = %+v", name, path, out.Blocks)
+			}
+			html := renderSection(t, "cart_collection", out.Blocks[1].Content)
+			if strings.Contains(html, "secret") {
+				t.Errorf("%s: host error text leaked:\n%s", name, html)
+			}
+			goldenFile(t, "cart_collection_unavailable.html", html)
+		}
 	}
 }
 
@@ -285,11 +326,49 @@ func TestCollectionsPageFilters(t *testing.T) {
 	if html := renderSection(t, "cart_collection", out.Blocks[1].Content); !strings.Contains(html, "0 products") || !strings.Contains(html, "No products match.") {
 		t.Errorf("min 15:\n%s", html)
 	}
-	// avail reads the stock of every member in one statement.
+	// avail reads the stock of the members that pass the other filters in one statement.
 	h.calls = nil
 	runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer", "avail": "1"}))
 	if n := h.statements(sqlStockMany); n != 1 {
 		t.Errorf("stock statements = %d", n)
+	}
+	h.calls = nil
+	runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer", "avail": "1", "max": "14"}))
+	if ids := stockIDs(t, h); len(ids) != 10 {
+		t.Errorf("max 14 passes all 10 members, stock read for %d", len(ids))
+	}
+	h.calls = nil
+	runFilter(t, collectionsPageIn("/collections", map[string]string{"c": "summer", "avail": "1", "min": "15"}))
+	if ids := stockIDs(t, h); len(ids) != 0 {
+		t.Errorf("min 15 passes none, stock read for %v", ids)
+	}
+}
+
+// stockIDs are the product ids of the sqlStockMany arguments of the calls so far.
+func stockIDs(t *testing.T, h *collectionPageHost) []string {
+	t.Helper()
+	var all []string
+	for _, c := range h.calls {
+		if c.sql != sqlStockMany {
+			continue
+		}
+		var ids []string
+		if err := jsonInto(c.args[0].(string), &ids); err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, ids...)
+	}
+	return all
+}
+
+func TestPreFilterKeepsPriceAndOptionMatches(t *testing.T) {
+	items := []memberSummary{{ID: "a", Price: 10}, {ID: "b", Price: 20}, {ID: "c", Price: 30}}
+	got := preFilter(items, collectionView{Min: 15, Max: 25, Avail: true})
+	if len(got) != 1 || got[0].ID != "b" {
+		t.Errorf("preFilter = %+v", got)
+	}
+	if len(items) != 3 {
+		t.Error("input changed")
 	}
 }
 

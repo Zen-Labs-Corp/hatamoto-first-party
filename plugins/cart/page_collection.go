@@ -252,38 +252,43 @@ func collectionListPage(p sdk.PageContext) sdk.PageContext {
 }
 
 // collectionBlock places one collection: members from the cache (served stale;
-// a missing one is built by one request at a time, the others get the fallback), filter, sort and page in memory, stock read once, then only the
-// shown products are read.
+// a missing one is built by one request at a time, the others get the
+// notice), filter, sort and page in memory, stock read once, then only the
+// shown products are read. A host error places the notice, never nothing.
 func collectionBlock(p sdk.PageContext, c collection) sdk.PageContext {
 	s, err := readSettings()
 	if err != nil {
-		return p
+		return collectionUnavailable(p, c)
 	}
 	members, err := membersFor(c, s.Currency)
 	if err != nil {
-		return p
+		return collectionUnavailable(p, c)
 	}
 	v := parseCollectionQuery(p.Query, c, s.Currency)
-	// Stock is live. A stock rule or avail needs it for every member; else
-	// only the shown ones are read.
+	// Stock is live. A stock rule needs it for every member; avail only for the
+	// members that pass the other filters; else only the shown ones are read.
 	var stock map[string]map[string]int
-	if hasStockRule(c) || v.Avail {
+	if hasStockRule(c) {
 		if stock, err = stockFor(memberIDs(members)); err != nil {
-			return p
+			return collectionUnavailable(p, c)
 		}
 		members = slices.DeleteFunc(slices.Clone(members), func(m memberSummary) bool {
 			return !liveMember(c, m, stock[m.ID], s.NewStock)
 		})
+	} else if v.Avail {
+		if stock, err = stockFor(memberIDs(preFilter(members, v))); err != nil {
+			return collectionUnavailable(p, c)
+		}
 	}
 	page, total, pages := applyView(members, v, stock, s.NewStock)
 	v.Page = min(max(v.Page, 1), pages)
 	shown, err := shownProducts(memberIDs(page), s.Currency)
 	if err != nil {
-		return p
+		return collectionUnavailable(p, c)
 	}
 	if stock == nil {
 		if stock, err = stockFor(memberIDs(page)); err != nil {
-			return p
+			return collectionUnavailable(p, c)
 		}
 	}
 	cards := make([]productCard, len(shown))
@@ -292,6 +297,14 @@ func collectionBlock(p sdk.PageContext, c collection) sdk.PageContext {
 	}
 	groups := optGroups(members, shown)
 	return placeBlock(p, secCollection, collectionContent(c, v, groups, cards, total, pages, s.Currency))
+}
+
+// collectionUnavailable places the collection block with a short notice
+// instead of its products: a host error or a cache that is still being built.
+// The notice carries no error text.
+func collectionUnavailable(p sdk.PageContext, c collection) sdk.PageContext {
+	return placeBlock(p, secCollection, map[string]any{"slug": c.Slug, "title": c.Title,
+		"unavailable": "This collection cannot be shown right now. Please try again in a moment."})
 }
 
 func memberIDs(ms []memberSummary) []string {
